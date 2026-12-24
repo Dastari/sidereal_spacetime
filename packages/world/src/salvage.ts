@@ -21,6 +21,19 @@ import {
   parseLootTableJson,
   rollLootTable,
 } from "@sidereal/sim/salvage";
+import {
+  parseContainerSlotPolicy,
+  planSlotPolicyStock,
+} from "@sidereal/sim/inventory-slot-policy";
+import type { Bill } from "@sidereal/content/manufacturing";
+import {
+  addDebris,
+  debrisKindOf,
+  readDebris,
+  writeDebris,
+  type Debris,
+} from "@sidereal/content/salvage-debris";
+import { isPlayerCargoSizeClass } from "@sidereal/content/cargo-containers";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { conditionOf } from "@sidereal/sim/combat-damage";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
@@ -41,10 +54,11 @@ import { acceptedStationVisitorAccess } from "./construction-passenger-views";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { itemDefinitions } from "./item-definitions";
-import { recordItemMove } from "./lifecycle";
+import { recordItemMove, type LifecycleCause } from "./lifecycle";
 import { createRoll, forgetRoll } from "./item-rolls";
 import { bindPickedUp, holdsBoundItem, requireBoundMove } from "./item-binding";
 import { spaceObserver } from "./shared-world-views";
+import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 export {
   visibleSalvageContainerProjection,
@@ -292,7 +306,8 @@ function holdsLoot(ctx: Pick<ReadContext, "db">, containerId: string) {
   return false;
 }
 
-function projectSalvage(row: SalvageRow) {
+function projectSalvage(ctx: Pick<ReadContext, "db">, row: SalvageRow) {
+  const beam = ctx.db.shipSalvageBeam?.salvageId.find(row.id);
   return {
     id: row.id,
     kind: row.kind,
@@ -305,6 +320,11 @@ function projectSalvage(row: SalvageRow) {
     containerId: row.containerId,
     expiresMicros: row.expiresMicros,
     revision: row.revision,
+    theme: row.theme,
+    debris: row.debris,
+    pulledBy: beam?.shipId ?? "",
+    pulledMount: beam?.mountId ?? "",
+    pullSeconds: beam ? Number(beam.endMicros - beam.startMicros) / 1e6 : 0,
   };
 }
 
@@ -433,10 +453,237 @@ export function spawnCorpseSalvage(
     containerId,
     expiresMicros,
     revision: 1n,
+    theme: "",
+    debris: "",
   };
   ctx.db.salvageContainer.insert(row);
   registerSalvageExpiry(ctx, row.id, row.expiresMicros);
   return row;
+}
+
+/** Colours and pieces of what is left of a whole ship. */
+function wreckOf(ctx: Pick<Context, "db">, shipId: string) {
+  const ship =
+    shipId && ctx.db.constructionInstance
+      ? shipPrefabBinding(ctx.db, shipId)
+      : null;
+  let debris: Debris = { hull: 200 };
+  for (const { component } of ship?.doc.mounts ?? []) {
+    const kg = Math.round((ship!.catalog.get(component)?.massKg ?? 0) / 10);
+    debris = addDebris(debris, { [debrisKindOf(component)]: kg });
+  }
+  return { theme: ship?.doc.theme ?? "", debris: writeDebris(debris) };
+}
+
+/** A pile in space with nothing in it yet. */
+function newPile(
+  ctx: Context,
+  of: {
+    kind: "ship_wreck" | "scrap";
+    sourceId: string;
+    sourceName: string;
+    systemId: string;
+    x: number;
+    y: number;
+    ttlMicros: bigint;
+    theme: string;
+    debris: string;
+  },
+): SalvageRow {
+  const { ttlMicros, ...rest } = of;
+  const { cellX, cellY } = spatialCell(of);
+  const containerId = ctx.newUuidV4().toString();
+  ctx.db.inventoryContainer.insert({
+    id: containerId,
+    characterId: "",
+    parentItemId: "",
+    kind: "grid",
+    name: of.sourceName,
+    width: SALVAGE_GRID_WIDTH,
+    height: SALVAGE_GRID_HEIGHT,
+    maxMassKg: WRECK_MAX_MASS_KG,
+    capacityLitres: 0,
+    amountLitres: 0,
+    liquidType: "",
+    shipId: "",
+    localX: of.x,
+    localY: of.y,
+    carried: false,
+  });
+  const row: SalvageRow = {
+    ...rest,
+    id: ctx.newUuidV4().toString(),
+    shipId: "",
+    deckId: "",
+    cellX: BigInt(cellX),
+    cellY: BigInt(cellY),
+    containerId,
+    expiresMicros: ctx.timestamp.microsSinceUnixEpoch + ttlMicros,
+    revision: 1n,
+  };
+  ctx.db.salvageContainer.insert(row);
+  registerSalvageExpiry(ctx, row.id, row.expiresMicros);
+  return row;
+}
+
+/** New goods in a pile. */
+function insertGoods(
+  ctx: Context,
+  defs: ReturnType<typeof itemDefinitions> | undefined,
+  containerId: string,
+  goods: { itemId: string; quantity: number },
+  slot: { x: number; y: number; rotated: boolean },
+) {
+  const itemId = ctx.newUuidV4().toString();
+  const definitionId = goods.itemId;
+  if (ctx.db.inventoryItemPin && defs?.find({ id: "", definitionId })) {
+    const pin = defs.pin({ id: itemId, definitionId });
+    ctx.db.inventoryItemPin.insert({
+      itemId,
+      definitionId,
+      itemRevision: pin.itemRevision,
+      weaponRevision: pin.weaponRevision,
+      source: "salvage",
+      pinnedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+  }
+  ctx.db.inventoryItem.insert({
+    id: itemId,
+    characterId: "",
+    definitionId,
+    containerId,
+    equipmentSlot: "",
+    x: slot.x,
+    y: slot.y,
+    rotated: slot.rotated,
+    quantity: goods.quantity,
+  });
+  if (ctx.db.inventoryItemMembership)
+    ctx.db.inventoryItemMembership.insert({
+      itemId,
+      revision: 1n,
+      containerId,
+      rootContainerId: containerId,
+      rootCharacterId: "",
+    });
+  return itemId;
+}
+
+/** Scrap joins a pile this near instead of making another. */
+const SAME_PLACE_M = 6;
+
+/**
+ * Lays scrap in space (#981): on the pile that is already there, of a wreck too, or on a new one.
+ * Writes at most `maxRows` items and returns what is still to come. What does not fit in a full
+ * pile is lost, and so is a material that cannot be carried as an item yet.
+ */
+export function layScrap(
+  ctx: Context,
+  from: {
+    sourceId: string;
+    sourceName: string;
+    systemId: string;
+    x: number;
+    y: number;
+    theme: string;
+    debris: string;
+  },
+  bill: Readonly<Bill>,
+  maxRows: number,
+): { rest: Bill; rows: number } {
+  const defs = itemDefinitions(ctx);
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const goods = Object.entries(bill).flatMap(([definitionId, units]) => {
+    const def = defs.find({ id: "", definitionId });
+    return def && units > 0 ? [{ definitionId, units, def }] : [];
+  });
+  if (!goods.length) return { rest: {}, rows: 0 };
+
+  let pile: SalvageRow | undefined;
+  let nearest = SAME_PLACE_M;
+  for (const row of ctx.db.salvageContainer.by_system.filter(from.systemId)) {
+    const apart = Math.hypot(row.x - from.x, row.y - from.y);
+    if (row.shipId || row.kind === "corpse" || row.expiresMicros <= now)
+      continue;
+    if (apart <= nearest) [pile, nearest] = [row, apart];
+  }
+  const ttlMicros = SALVAGE_LIMITS.scrapTtlMicros;
+  if (pile) {
+    const expiresMicros =
+      pile.expiresMicros > now + ttlMicros
+        ? pile.expiresMicros
+        : now + ttlMicros;
+    const debris = writeDebris(
+      addDebris(readDebris(pile.debris), readDebris(from.debris)),
+    );
+    pile = { ...pile, expiresMicros, debris, revision: pile.revision + 1n };
+    ctx.db.salvageContainer.id.update(pile);
+    registerSalvageExpiry(ctx, pile.id, expiresMicros);
+  } else
+    pile = newPile(ctx, {
+      kind: "scrap",
+      sourceId: from.sourceId,
+      sourceName: from.sourceName,
+      systemId: from.systemId,
+      x: from.x,
+      y: from.y,
+      ttlMicros,
+      theme: from.theme,
+      debris: from.debris,
+    });
+
+  const inside = itemsInContainer(ctx, pile.containerId);
+  const occupied = inside.map((item) => {
+    const { width: w, height: h } = itemDims(defs, item);
+    return { x: item.x, y: item.y, w, h };
+  });
+  const rest: Bill = {};
+  let rows = 0;
+  for (const { definitionId, units, def } of goods) {
+    const stack = def.maxStack ?? 1;
+    let left = units;
+    for (const item of inside) {
+      if (item.definitionId !== definitionId || item.characterId) continue;
+      const add = Math.min(left, stack - item.quantity);
+      if (add <= 0) continue;
+      ctx.db.inventoryItem.id.update({
+        ...item,
+        quantity: item.quantity + add,
+      });
+      left -= add;
+    }
+    while (left > 0 && occupied.length < SALVAGE_LIMITS.maxItemsPerSalvage) {
+      if (rows >= maxRows) {
+        rest[definitionId] = left;
+        break;
+      }
+      const slot = findGridSlot(
+        SALVAGE_GRID_WIDTH,
+        SALVAGE_GRID_HEIGHT,
+        occupied,
+        def.width,
+        def.height,
+      );
+      if (!slot) break;
+      const quantity = Math.min(left, stack);
+      insertGoods(
+        ctx,
+        defs,
+        pile.containerId,
+        { itemId: definitionId, quantity },
+        slot,
+      );
+      occupied.push({
+        x: slot.x,
+        y: slot.y,
+        w: slot.rotated ? def.height : def.width,
+        h: slot.rotated ? def.width : def.height,
+      });
+      left -= quantity;
+      rows++;
+    }
+  }
+  return { rest, rows };
 }
 
 /**
@@ -457,9 +704,8 @@ export function spawnShipWreckSalvage(
   lootLevel = 1,
 ): SalvageRow {
   if (!systemId) fail("Ship wreck requires a valid system ID");
-  let cell: { cellX: number; cellY: number };
   try {
-    cell = spatialCell({ x, y });
+    spatialCell({ x, y });
   } catch {
     fail("Ship wreck coordinates must be finite and within system bounds");
   }
@@ -485,47 +731,18 @@ export function spawnShipWreckSalvage(
     }
   }
 
-  const salvageId = ctx.newUuidV4().toString();
-  const containerId = ctx.newUuidV4().toString();
   const ship = shipId ? ctx.db.ship?.id.find(shipId) : undefined;
-  const sourceName = ship?.name ? `${ship.name} Wreck` : "Ship Wreck";
-
-  ctx.db.inventoryContainer.insert({
-    id: containerId,
-    characterId: "",
-    parentItemId: "",
-    kind: "grid",
-    name: sourceName,
-    width: SALVAGE_GRID_WIDTH,
-    height: SALVAGE_GRID_HEIGHT,
-    maxMassKg: WRECK_MAX_MASS_KG,
-    capacityLitres: 0,
-    amountLitres: 0,
-    liquidType: "",
-    shipId: "",
-    localX: x,
-    localY: y,
-    carried: false,
-  });
-
-  const row: SalvageRow = {
-    id: salvageId,
+  const row = newPile(ctx, {
     kind: "ship_wreck",
     sourceId: shipId,
-    sourceName,
+    sourceName: ship?.name ? `${ship.name} Wreck` : "Ship Wreck",
     systemId,
-    shipId: "",
-    deckId: "",
     x,
     y,
-    cellX: BigInt(cell.cellX),
-    cellY: BigInt(cell.cellY),
-    containerId,
-    expiresMicros: now + SALVAGE_LIMITS.shipWreckTtlMicros,
-    revision: 1n,
-  };
-  ctx.db.salvageContainer.insert(row);
-  registerSalvageExpiry(ctx, row.id, row.expiresMicros);
+    ttlMicros: SALVAGE_LIMITS.shipWreckTtlMicros,
+    ...wreckOf(ctx, shipId),
+  });
+  const { id: salvageId, containerId } = row;
 
   const defs = ctx.db.contentDefinition ? itemDefinitions(ctx) : undefined;
   const occupied: { x: number; y: number; w: number; h: number }[] = [];
@@ -625,29 +842,7 @@ export function spawnShipWreckSalvage(
         h,
       );
       if (!slot) break;
-      const itemId = ctx.newUuidV4().toString();
-      if (ctx.db.inventoryItemPin && defs && def) {
-        const pin = defs.pin({ id: itemId, definitionId: drop.itemId });
-        ctx.db.inventoryItemPin.insert({
-          itemId,
-          definitionId: drop.itemId,
-          itemRevision: pin.itemRevision,
-          weaponRevision: pin.weaponRevision,
-          source: "salvage",
-          pinnedMicros: now,
-        });
-      }
-      ctx.db.inventoryItem.insert({
-        id: itemId,
-        characterId: "",
-        definitionId: drop.itemId,
-        containerId,
-        equipmentSlot: "",
-        x: slot.x,
-        y: slot.y,
-        rotated: slot.rotated,
-        quantity: drop.quantity,
-      });
+      const itemId = insertGoods(ctx, defs, containerId, drop, slot);
       createRoll(ctx, {
         itemId,
         definitionId: drop.itemId,
@@ -656,15 +851,6 @@ export function spawnShipWreckSalvage(
         event: `wreck:${salvageId}:${placedItems}`,
         characterId: cause?.actorId,
       });
-      if (ctx.db.inventoryItemMembership) {
-        ctx.db.inventoryItemMembership.insert({
-          itemId,
-          revision: 1n,
-          containerId,
-          rootContainerId: containerId,
-          rootCharacterId: "",
-        });
-      }
       occupied.push({
         x: slot.x,
         y: slot.y,
@@ -676,6 +862,375 @@ export function spawnShipWreckSalvage(
   }
 
   return row;
+}
+
+/**
+ * Spawn a deck-local salvage container holding dropped cargo materials (e.g. a
+ * destroyed production machine, #700). Lootable via `lootSalvageItem` on both
+ * ship and station decks.
+ */
+export function spawnDeckSalvageGoods(
+  ctx: Context,
+  input: {
+    shipId: string;
+    deckId: string;
+    x: number;
+    y: number;
+    sourceId: string;
+    sourceName: string;
+    goods: Record<string, number>;
+    cause?: { readonly causationId: string; readonly actorId?: string };
+  },
+): SalvageRow | undefined {
+  const defs = itemDefinitions(ctx);
+  const entries = Object.entries(input.goods).filter(
+    ([id, n]) =>
+      Number.isSafeInteger(n) &&
+      n > 0 &&
+      !!defs.find({ id: "", definitionId: id }),
+  );
+  if (!entries.length) return undefined;
+
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const salvageId = ctx.newUuidV4().toString();
+  const containerId = ctx.newUuidV4().toString();
+  const systemId = input.shipId
+    ? (shipMotionOf(ctx.db, input.shipId)?.systemId ?? "")
+    : "";
+  const container = {
+    id: containerId,
+    characterId: "",
+    parentItemId: "",
+    kind: "grid",
+    name: input.sourceName,
+    width: SALVAGE_GRID_WIDTH,
+    height: SALVAGE_GRID_HEIGHT,
+    maxMassKg: WRECK_MAX_MASS_KG,
+    capacityLitres: 0,
+    amountLitres: 0,
+    liquidType: "",
+    shipId: input.shipId,
+    localX: input.x,
+    localY: input.y,
+    carried: false,
+  };
+  ctx.db.inventoryContainer.insert(container);
+
+  const occupied: { x: number; y: number; w: number; h: number }[] = [];
+  let inserted = 0;
+  for (const [definitionId, total] of entries) {
+    const def = defs.find({ id: "", definitionId });
+    if (!def) continue;
+    const stackLimit = Math.max(1, def.maxStack ?? 1);
+    const w = def.width ?? 1;
+    const h = def.height ?? 1;
+    let left = total;
+    while (left > 0 && inserted < SALVAGE_LIMITS.maxItemsPerSalvage) {
+      const quantity = Math.min(left, stackLimit);
+      const slot = findGridSlot(
+        SALVAGE_GRID_WIDTH,
+        SALVAGE_GRID_HEIGHT,
+        occupied,
+        w,
+        h,
+      );
+      if (!slot) break;
+      const itemId = ctx.newUuidV4().toString();
+      if (ctx.db.inventoryItemPin) {
+        const pin = defs.pin({ id: itemId, definitionId });
+        ctx.db.inventoryItemPin.insert({
+          itemId,
+          definitionId,
+          itemRevision: pin.itemRevision,
+          weaponRevision: pin.weaponRevision,
+          source: "salvage",
+          pinnedMicros: now,
+        });
+      }
+      ctx.db.inventoryItem.insert({
+        id: itemId,
+        characterId: "",
+        definitionId,
+        containerId,
+        x: slot.x,
+        y: slot.y,
+        rotated: slot.rotated,
+        quantity,
+        equipmentSlot: "",
+      });
+      occupied.push({
+        x: slot.x,
+        y: slot.y,
+        w: slot.rotated ? h : w,
+        h: slot.rotated ? w : h,
+      });
+      inserted++;
+      left -= quantity;
+    }
+  }
+  if (!inserted) {
+    ctx.db.inventoryContainer.id.delete(containerId);
+    return undefined;
+  }
+
+  const row: SalvageRow = {
+    id: salvageId,
+    kind: "machine_wreck",
+    sourceId: input.sourceId,
+    sourceName: input.sourceName,
+    systemId,
+    shipId: input.shipId,
+    deckId: input.deckId,
+    x: input.x,
+    y: input.y,
+    cellX: 0n,
+    cellY: 0n,
+    containerId,
+    expiresMicros: now + SALVAGE_LIMITS.shipWreckTtlMicros,
+    revision: 1n,
+    theme: "",
+    debris: "",
+  };
+  ctx.db.salvageContainer.insert(row);
+  registerSalvageExpiry(ctx, row.id, row.expiresMicros);
+  return row;
+}
+
+interface Stowing {
+  dest: ContainerRow;
+  /** Of a pack; empty for the hold of a ship. */
+  ownerId: string;
+  carried: boolean;
+}
+type Room =
+  | { refusal: string; placement?: never }
+  | { refusal?: never; placement: { x: number; y: number; rotated: boolean } };
+/** Where this item would lie in a container, or why it does not fit. */
+function roomFor(
+  ctx: Context,
+  item: ItemRow,
+  { dest, ownerId, carried }: Stowing,
+): Room {
+  const cargoRow = ctx.db.shipCargoContainer?.id.find(dest.id);
+  const defs = ctx.db.contentDefinition ? itemDefinitions(ctx) : undefined;
+  const def = defs?.find(item);
+  const itemW = def?.width ?? 1;
+  const itemH = def?.height ?? 1;
+  const itemMassKg = (def?.massKg ?? 1) * (item.quantity ?? 1);
+
+  const destItems = itemsInContainer(ctx, dest.id);
+  const destMassBefore = containerMassKg(ctx, defs, dest.id);
+  if (destMassBefore + itemMassKg > dest.maxMassKg + 1e-8)
+    return { refusal: "Target container mass limit exceeded" };
+
+  if (carried) {
+    const carriedBefore = carriedMassKg(ctx, defs, ownerId);
+    if (carriedBefore + itemMassKg > CHARACTER_CARRY_LIMIT_KG + 1e-8)
+      return { refusal: "Character carry weight limit exceeded" };
+  }
+
+  if (cargoRow) {
+    const spec = cargoContainerSpec(cargoRow.sizeClass);
+    if (spec) {
+      let usedCells = 0;
+      for (const existingItem of destItems) {
+        const d = itemDims(defs, existingItem);
+        usedCells += d.width * d.height;
+      }
+      if (usedCells + itemW * itemH > spec.slotCount)
+        return { refusal: "Target cargo container slot capacity reached" };
+    }
+  }
+
+  const policyRow = ctx.db.inventoryContainerSlotPolicy?.containerId.find(
+    dest.id,
+  );
+  if (policyRow) {
+    const policy = parseContainerSlotPolicy(policyRow.policyJson, dest);
+    if (!policy)
+      return {
+        refusal: "slot-policy-invalid: Target container slot policy is invalid",
+      };
+    if ((item.quantity ?? 1) > policy.maxQuantityPerSlot)
+      return {
+        refusal: `slot-capacity: Item stack (${item.quantity ?? 1}) exceeds slot limit (${policy.maxQuantityPerSlot})`,
+      };
+    if (!def) return { refusal: "slot-incompatible: Unknown item definition" };
+    const planned = planSlotPolicyStock(
+      { width: dest.width, height: dest.height },
+      policy,
+      destItems,
+      [def],
+      (existingItem) => defs?.find(existingItem),
+    );
+    if (!planned.ok) return { refusal: `${planned.code}: ${planned.message}` };
+    const slot = planned.placements[0];
+    if (!slot) return { refusal: "No room in target container" };
+    return { placement: { x: slot.x, y: slot.y, rotated: slot.rotated } };
+  }
+
+  const occupied = destItems.map((existingItem) => {
+    const d = itemDims(defs, existingItem);
+    return { x: existingItem.x, y: existingItem.y, w: d.width, h: d.height };
+  });
+  const placement = findGridSlot(
+    dest.width,
+    dest.height,
+    occupied,
+    itemW,
+    itemH,
+  );
+  if (!placement) return { refusal: "No room in target container" };
+  return { placement };
+}
+
+/** Goods go from a pile into a container, whoever carries them: by hand, in a beam or with a
+ * drone. Room, weight and the records are the same for all. Says why, if they do not fit. */
+function stow(
+  ctx: Context,
+  salvage: SalvageRow,
+  item: ItemRow,
+  to: Stowing & { shipId: string; cause: LifecycleCause },
+):
+  | { refusal: string; revision?: never }
+  | { refusal?: never; revision: bigint } {
+  const { dest, ownerId, carried, shipId, cause } = to;
+  const { placement, refusal } = roomFor(ctx, item, to);
+  if (refusal !== undefined) return { refusal };
+  const cargoRow = ctx.db.shipCargoContainer?.id.find(dest.id);
+
+  // Atomic commit preserving exact item UUID.
+  const moved: ItemRow = {
+    ...item,
+    characterId: ownerId,
+    containerId: dest.id,
+    equipmentSlot: "",
+    x: placement.x,
+    y: placement.y,
+    rotated: placement.rotated,
+  };
+  ctx.db.inventoryItem.id.update(moved);
+  if (carried) bindPickedUp(ctx, ownerId, item.id);
+
+  if (ctx.db.objectLifecycle) recordItemMove(ctx, item, moved, cause);
+
+  const destScope = ctx.db.inventoryContainerScope?.containerId.find(dest.id);
+  const destRootId = destScope?.rootContainerId ?? dest.id;
+  if (ctx.db.inventoryItemMembership) {
+    const mem = ctx.db.inventoryItemMembership.itemId.find(item.id);
+    if (mem) {
+      ctx.db.inventoryItemMembership.itemId.update({
+        ...mem,
+        containerId: dest.id,
+        rootContainerId: destRootId,
+        rootCharacterId: ownerId,
+        revision: mem.revision + 1n,
+      });
+    } else {
+      ctx.db.inventoryItemMembership.insert({
+        itemId: item.id,
+        revision: 1n,
+        containerId: dest.id,
+        rootContainerId: destRootId,
+        rootCharacterId: ownerId,
+      });
+    }
+  }
+
+  const nextSalvageRevision = salvage.revision + 1n;
+  ctx.db.salvageContainer.id.update({
+    ...salvage,
+    revision: nextSalvageRevision,
+  });
+
+  if (cargoRow) {
+    ctx.db.shipCargoContainer.id.update({
+      ...cargoRow,
+      revision: cargoRow.revision + 1n,
+      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+  }
+  if (destScope) {
+    ctx.db.inventoryContainerScope.containerId.update({
+      ...destScope,
+      revision: destScope.revision + 1n,
+    });
+  }
+  if (ownerId && ctx.db.inventoryState) {
+    const state = ctx.db.inventoryState.characterId.find(ownerId);
+    if (state)
+      ctx.db.inventoryState.characterId.update({
+        ...state,
+        revision: state.revision + 1n,
+      });
+  }
+
+  if (ctx.db.constructionFlightBinding) {
+    if (shipId) markShipFlightDirty(ctx, shipId);
+    if (ownerId) markCharacterFlightDirty(ctx, ownerId);
+  }
+  return { revision: nextSalvageRevision };
+}
+
+/** The crates of a ship that take loose goods. */
+export function shipHolds(ctx: Pick<Context, "db">, shipId: string) {
+  return [...ctx.db.shipCargoContainer.by_ship.filter(shipId)].flatMap(
+    (crate) => {
+      const spec = cargoContainerSpec(crate.sizeClass),
+        dest = ctx.db.inventoryContainer.id.find(crate.id);
+      return isPlayerCargoSizeClass(crate.sizeClass) &&
+        spec?.freightKind === "dry" &&
+        dest?.kind === "grid" &&
+        !crateInStationBeam(ctx.db, crate.id)
+        ? [dest]
+        : [];
+    },
+  );
+}
+
+/** Something in the pile would fit into the hold of this ship. */
+export function holdHasRoom(ctx: Context, pile: SalvageRow, shipId: string) {
+  const holds = shipHolds(ctx, shipId);
+  return itemsInContainer(ctx, pile.containerId).some(
+    (item) =>
+      !item.characterId &&
+      holds.some(
+        (dest) =>
+          !!roomFor(ctx, item, { dest, ownerId: "", carried: false }).placement,
+      ),
+  );
+}
+
+/**
+ * Takes what fits of a pile into the hold of a ship, at most `maxItems` in one go. It does not ask
+ * who does it: the beam of a ship today, a drone when there is one (#981). The caller checks that
+ * it may and that it can reach the pile. `done`: nothing more will fit, or nothing is left.
+ */
+export function collectPile(
+  ctx: Context,
+  salvageId: string,
+  shipId: string,
+  cause: LifecycleCause,
+  maxItems: number,
+): { moved: number; done: boolean } {
+  const pile = ctx.db.salvageContainer.id.find(salvageId);
+  if (!pile) return { moved: 0, done: true };
+  const holds = shipHolds(ctx, shipId);
+  let moved = 0;
+  for (const item of itemsInContainer(ctx, pile.containerId)) {
+    if (item.characterId || holdsBoundItem(ctx, item.id)) continue;
+    if (moved >= maxItems) return { moved, done: false };
+    for (const dest of holds) {
+      // Every move counts up the revision of the pile.
+      const now = ctx.db.salvageContainer.id.find(salvageId)!;
+      const to = { dest, ownerId: "", carried: false, shipId, cause };
+      if (stow(ctx, now, item, to).refusal === undefined) {
+        moved++;
+        break;
+      }
+    }
+  }
+  return { moved, done: true };
 }
 
 export interface LootSalvageItemArgs {
@@ -720,13 +1275,28 @@ export function lootSalvageItem(ctx: Context, args: LootSalvageItemArgs) {
     const loc = ctx.db.constructionLocation?.characterId.find(actor.id);
     if (loc && salvage.deckId && loc.deckId !== salvage.deckId)
       fail("Move onto the salvage deck to loot it");
-    if (ctx.db.constructionInstance?.id.find(salvage.shipId)) {
+    const instance = ctx.db.constructionInstance?.id.find(salvage.shipId);
+    if (instance) {
       const deckId = loc?.deckId ?? salvage.deckId;
       if (
         !ownedGameShipAccess(ctx, salvage.shipId, deckId, now).readInterior &&
-        !acceptedPassengerAccess(ctx, actor.id).readInterior
+        !acceptedPassengerAccess(ctx, actor.id).readInterior &&
+        !acceptedStationVisitorAccess(ctx, actor.id, now).readInterior
       )
         fail("Ship interior access required to loot this salvage");
+      const deck =
+        deckId && ctx.db.constructionDeck?.id
+          ? ctx.db.constructionDeck.id.find(deckId)
+          : undefined;
+      if (
+        deck &&
+        deck.instanceId === instance.id &&
+        !resolveInteriorVisibility(ctx, actor, instance, deck).isPointVisible(
+          salvage.x,
+          salvage.y,
+        )
+      )
+        fail("Move where you can see the salvage to loot it");
     }
     if (
       !isSalvageReachable(
@@ -803,125 +1373,18 @@ export function lootSalvageItem(ctx: Context, args: LootSalvageItemArgs) {
       fail("Target ship container is out of reach");
   }
 
-  const defs = ctx.db.contentDefinition ? itemDefinitions(ctx) : undefined;
-  const def = defs?.find(item);
-  const itemW = def?.width ?? 1;
-  const itemH = def?.height ?? 1;
-  const itemMassKg = (def?.massKg ?? 1) * (item.quantity ?? 1);
-
-  const destItems = itemsInContainer(ctx, dest.id);
-  const destMassBefore = containerMassKg(ctx, defs, dest.id);
-  if (destMassBefore + itemMassKg > dest.maxMassKg + 1e-8)
-    fail("Target container mass limit exceeded");
-
-  if (destCarried) {
-    const carriedBefore = carriedMassKg(ctx, defs, actor.id);
-    if (carriedBefore + itemMassKg > CHARACTER_CARRY_LIMIT_KG + 1e-8)
-      fail("Character carry weight limit exceeded");
-  }
-
-  if (cargoRow) {
-    const spec = cargoContainerSpec(cargoRow.sizeClass);
-    if (spec) {
-      let usedCells = 0;
-      for (const existingItem of destItems) {
-        const d = itemDims(defs, existingItem);
-        usedCells += d.width * d.height;
-      }
-      if (usedCells + itemW * itemH > spec.slotCount)
-        fail("Target cargo container slot capacity reached");
-    }
-  }
-
-  const occupied = destItems.map((existingItem) => {
-    const d = itemDims(defs, existingItem);
-    return { x: existingItem.x, y: existingItem.y, w: d.width, h: d.height };
-  });
-  const placement = findGridSlot(
-    dest.width,
-    dest.height,
-    occupied,
-    itemW,
-    itemH,
-  );
-  if (!placement) fail("No room in target container");
-
-  // Atomic commit preserving exact item UUID.
-  const moved: ItemRow = {
-    ...item,
-    characterId: destOwnerId,
-    containerId: dest.id,
-    equipmentSlot: "",
-    x: placement.x,
-    y: placement.y,
-    rotated: placement.rotated,
-  };
-  ctx.db.inventoryItem.id.update(moved);
-  if (destCarried) bindPickedUp(ctx, actor.id, item.id);
-
-  if (ctx.db.objectLifecycle)
-    recordItemMove(ctx, item, moved, {
+  const { refusal, revision } = stow(ctx, salvage, item, {
+    dest,
+    ownerId: destOwnerId,
+    carried: destCarried,
+    shipId: destShipId,
+    cause: {
       causationId: `salvage-loot:${args.operationId}`,
       actorId: actor.id,
-    });
-
-  const destScope = ctx.db.inventoryContainerScope?.containerId.find(dest.id);
-  const destRootId = destScope?.rootContainerId ?? dest.id;
-  if (ctx.db.inventoryItemMembership) {
-    const mem = ctx.db.inventoryItemMembership.itemId.find(item.id);
-    if (mem) {
-      ctx.db.inventoryItemMembership.itemId.update({
-        ...mem,
-        containerId: dest.id,
-        rootContainerId: destRootId,
-        rootCharacterId: destOwnerId,
-        revision: mem.revision + 1n,
-      });
-    } else {
-      ctx.db.inventoryItemMembership.insert({
-        itemId: item.id,
-        revision: 1n,
-        containerId: dest.id,
-        rootContainerId: destRootId,
-        rootCharacterId: destOwnerId,
-      });
-    }
-  }
-
-  const nextSalvageRevision = salvage.revision + 1n;
-  ctx.db.salvageContainer.id.update({
-    ...salvage,
-    revision: nextSalvageRevision,
+    },
   });
-
-  if (cargoRow) {
-    ctx.db.shipCargoContainer.id.update({
-      ...cargoRow,
-      revision: cargoRow.revision + 1n,
-      updatedMicros: now,
-    });
-  }
-  if (destScope) {
-    ctx.db.inventoryContainerScope.containerId.update({
-      ...destScope,
-      revision: destScope.revision + 1n,
-    });
-  }
-  if (destOwnerId && ctx.db.inventoryState) {
-    const state = ctx.db.inventoryState.characterId.find(destOwnerId);
-    if (state)
-      ctx.db.inventoryState.characterId.update({
-        ...state,
-        revision: state.revision + 1n,
-      });
-  }
-
-  if (ctx.db.constructionFlightBinding) {
-    if (destShipId) markShipFlightDirty(ctx, destShipId);
-    if (destOwnerId) markCharacterFlightDirty(ctx, destOwnerId);
-  }
-
-  writeReceipt(ctx, receipt.key, actor.id, requestJson, nextSalvageRevision);
+  if (refusal !== undefined) fail(refusal);
+  writeReceipt(ctx, receipt.key, actor.id, requestJson, revision);
 }
 
 /**
@@ -1098,7 +1561,7 @@ export function visibleSalvageContainers(ctx: ReadContext) {
         if (instance && deck && deck.instanceId === instance.id)
           visibility ??= resolveInteriorVisibility(ctx, actor, instance, deck);
         if (visibility && !visibility.isPointVisible(row.x, row.y)) continue;
-        found.set(row.id, projectSalvage(row));
+        found.set(row.id, projectSalvage(ctx, row));
       }
     }
   }
@@ -1121,7 +1584,7 @@ export function visibleSalvageContainers(ctx: ReadContext) {
             origin.sees(row) &&
             holdsLoot(ctx, row.containerId)
           )
-            found.set(row.id, projectSalvage(row));
+            found.set(row.id, projectSalvage(ctx, row));
         } catch {
           continue;
         }

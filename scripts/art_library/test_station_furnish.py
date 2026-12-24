@@ -59,7 +59,7 @@ class Furnish(unittest.TestCase):
     def test_tall_pieces_do_not_stand_face_to_face(self):
         """Showers, lockers and cases need a person's room in front; back to back they need none (#768)."""
         size = {p["id"]: p["size"] for p in PIECES}
-        away = "plant", "rug", "person", "cover", "barrel", "crate", "divider", "cage", "fence", "slats"
+        away = "plant", "rug", "person", "cover", "barrel", "crate", "divider", "cage", "fence", "slats", "riser", "walkway", "rack.p", "rack.end"
         rooms = json.loads((ROOT / "packages/content/src/station-keystone-furnish.v1.json").read_text())["rooms"]
 
         def covers(row, x, y):
@@ -77,6 +77,48 @@ class Furnish(unittest.TestCase):
                         x, y = a[1] + math.sin(t) * g + math.cos(t) * u, a[2] - math.cos(t) * g + math.sin(t) * u
                         hits += any(covers(b, x, y) for b in tall if b is not a)
                 self.assertLess(hits, 4, f"{room}: {a}")
+
+    def test_rule_f2_reports_off_grid_and_free_angle_pieces(self):
+        """Rule F2 (#743): solid floor pieces >= 0.9 m snap to half-tiles / wall face and right angles."""
+        import dress  # noqa: E402
+        import rooms as furnish_rooms  # noqa: E402
+
+        facts = {p["id"]: p for p in PIECES}
+        room = "lobby"
+        r = furnish_rooms.ROOMS[room]
+        w, d = r["rect"][2] - r["rect"][0], r["rect"][3] - r["rect"][1]
+        # Desk (2.0 x 0.9 m) snapped cleanly to half-tile lines in the open room: OK.
+        desk = facts["desk.office"]
+        dw, dd = desk["size"][:2]
+        ok_free = [("desk.office", 4.0, 4.0, 0.0, 0.0, "faction")]
+        self.assertEqual(dress.snap_faults(room, ok_free, facts), [])
+        # Bench against the north wall at rooms.BACK with along-wall edges on half-tiles: OK.
+        bench = facts["bench.2"]
+        _, by0, _ = bench["bounds"][0]
+        _, by1, _ = bench["bounds"][1]
+        ok_wall = [("bench.2", 4.0, d - furnish_rooms.BACK - by1, 0.0, 0.0, "faction")]
+        self.assertEqual(dress.snap_faults(room, ok_wall, facts), [])
+        # Loose piece (chair / plant) at a free angle: OK.
+        ok_loose = [
+            ("chair.desk", 3.13, 3.27, 0.0, 33.0, "faction"),
+            ("plant.big", 2.21, 2.34, 0.0, 17.0, "faction"),
+        ]
+        self.assertEqual(dress.snap_faults(room, ok_loose, facts), [])
+        # Solid piece off the 0.5 m grid: reported.
+        off_grid = [("desk.office", 4.2, 4.0, 0.0, 0.0, "faction")]
+        self.assertTrue(
+            any("half-tile" in msg for msg in dress.snap_faults(room, off_grid, facts)),
+            f"expected half-tile fault for {dw}x{dd} desk at x=4.2",
+        )
+        # Solid piece at a free angle: reported.
+        angled = [("desk.office", 4.0, 4.0, 0.0, 30.0, "faction")]
+        self.assertTrue(
+            any("free angle" in msg for msg in dress.snap_faults(room, angled, facts)),
+        )
+        # A room not in LEGACY_SNAP_ROOMS fails dress.check() when a piece breaks F2.
+        self.assertTrue(
+            any("half-tile" in msg for msg in dress.check(room, off_grid, facts, check_snap=True)),
+        )
 
 
 if __name__ == "__main__":

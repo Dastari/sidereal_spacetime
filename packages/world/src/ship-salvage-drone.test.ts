@@ -1,0 +1,401 @@
+import { describe, expect, test } from "vitest";
+import * as worldModule from "./index";
+import { saveCharacter } from "./character-place";
+import { layScrap } from "./salvage";
+import {
+  findHitShipSalvageDrone,
+  stepShipSalvageDrones,
+} from "./ship-salvage-drone";
+import { FED_BASTION_PIN } from "./prefab-ship-pins";
+import { createWorldTestContext } from "./module-test-harness";
+
+function addCargoCrate(
+  db: ReturnType<typeof createWorldTestContext>["harness"]["db"],
+  shipId: string,
+  id: string,
+  width = 6,
+  height = 6,
+) {
+  db.shipCargoContainer.insert({
+    id,
+    shipId,
+    deckId: "deck-0",
+    sizeClass: "cargo-crate-quarter",
+    label: "Cargo Crate",
+    x: 0,
+    y: 0,
+    baseZM: 0,
+    quarterTurns: 0,
+    revision: 1n,
+    updatedMicros: 0n,
+  });
+  db.inventoryContainer.insert({
+    id,
+    characterId: "",
+    parentItemId: "",
+    kind: "grid",
+    name: "Cargo Crate",
+    width,
+    height,
+    maxMassKg: 100_000,
+    capacityLitres: 0,
+    amountLitres: 0,
+    liquidType: "",
+    shipId,
+    localX: 0,
+    localY: 0,
+    carried: false,
+  });
+}
+
+describe("ship salvage drones (#1034)", () => {
+  test(
+    "refuses clearly when no bay, no crate, full, too far, enemy near, or already claimed; collects via collectPile; destroyed if shot",
+    { timeout: 30_000 },
+    () => {
+      const worldCtx = createWorldTestContext();
+      const { harness } = worldCtx;
+      worldCtx.configureStarterPrefab(FED_BASTION_PIN);
+
+      const alice0 = worldCtx.connectDevPlayer("alice-salvage-drone");
+      const { shipId } = worldCtx.enterPlayer(alice0, "Alice");
+
+      // Step world once so power is fresh, then seat Alice at the helm.
+      worldCtx.stepWorldTicks(2);
+      const seat = (session: typeof alice0) => {
+        const st = harness.db.station.shipId.find(shipId)!;
+        harness.withReducerTx(session.auth, (ctx) => {
+          worldModule.claimInputControl(ctx, {});
+          const actor = [...ctx.db.character.iter()].find((c) =>
+            c.owner.isEqual(ctx.sender),
+          )!;
+          saveCharacter(ctx, {
+            ...actor,
+            localX: st.localX,
+            localY: st.localY,
+          });
+        });
+        const flight = [
+          ...worldModule.ownAuthoredFlights(harness.viewContext(session.auth)),
+        ].find((row) => row.shipId === shipId)!;
+        harness.withReducerTx(session.auth, (ctx) => {
+          worldModule.enterAuthoredPilot(ctx, {
+            stationId: flight.stationId,
+            expectedStationRevision: flight.stationRevision,
+            operationId: `seat-${Math.random()}`,
+          });
+        });
+      };
+
+      const pose = () => harness.db.shipWorldMotion.shipId.find(shipId)!;
+      const spawnPile = (dx: number, dy: number, units = 30) => {
+        const at = pose();
+        let salvageId = "";
+        harness.withReducerTx(alice0.auth, (ctx) => {
+          layScrap(
+            ctx,
+            {
+              sourceId: `raider-${dx}-${dy}`,
+              systemId: at.systemId,
+              x: at.x + dx,
+              y: at.y + dy,
+              sourceName: "Raider Scrap",
+              theme: "riftjack",
+              debris: "hull:400",
+            },
+            { "iron-ingot": units },
+            24,
+          );
+          const all = [...ctx.db.salvageContainer.iter()];
+          salvageId = all[all.length - 1]!.id;
+        });
+        return salvageId;
+      };
+
+      // 1. Ship without a drone bay refuses cleanly.
+      seat(alice0);
+      const pileNoBay = spawnPile(60, 0, 20);
+      expect(() =>
+        harness.withReducerTx(alice0.auth, (ctx) => {
+          worldModule.collectSalvageByDrone(ctx, {
+            shipId,
+            salvageId: pileNoBay,
+          });
+        }),
+      ).toThrow("This ship has no drone bay");
+
+      // Leave helm, upgrade Bastion to have a drone bay, and re-seat.
+      harness.withReducerTx(alice0.auth, (ctx) => {
+        worldModule.leaveAuthoredPilot(ctx, {});
+      });
+      const { session: alice } = worldCtx.upgradeBastionToRepairBay(
+        alice0,
+        shipId,
+        "salvage-drone-refit",
+      );
+      worldCtx.stepWorldTicks(2);
+      seat(alice);
+
+      // 2. No cargo crate -> clear refusal.
+      expect(() =>
+        harness.withReducerTx(alice.auth, (ctx) => {
+          worldModule.collectSalvageByDrone(ctx, {
+            shipId,
+            salvageId: pileNoBay,
+          });
+        }),
+      ).toThrow("This ship has no cargo crate");
+
+      // 3. Add a tiny 1x1 cargo crate, fill it -> "The hold is full".
+      addCargoCrate(harness.db, shipId, "crate-tiny", 1, 1);
+      harness.db.inventoryItem.insert({
+        id: "blocker-item",
+        characterId: "",
+        containerId: "crate-tiny",
+        definitionId: "iron-ingot",
+        x: 0,
+        y: 0,
+        rotated: false,
+        quantity: 20,
+        equipmentSlot: "",
+      });
+      expect(() =>
+        harness.withReducerTx(alice.auth, (ctx) => {
+          worldModule.collectSalvageByDrone(ctx, {
+            shipId,
+            salvageId: pileNoBay,
+          });
+        }),
+      ).toThrow("The hold is full");
+
+      // Replace with a roomy cargo crate.
+      harness.db.inventoryItem.id.delete("blocker-item");
+      harness.db.inventoryContainer.id.delete("crate-tiny");
+      harness.db.shipCargoContainer.id.delete("crate-tiny");
+      addCargoCrate(harness.db, shipId, "crate-main", 8, 8);
+
+      // 4. Pile beyond bay range (drone-bay.lg = 3500 m) -> "Too far away".
+      const farPile = spawnPile(4200, 0, 10);
+      expect(() =>
+        harness.withReducerTx(alice.auth, (ctx) => {
+          worldModule.collectSalvageByDrone(ctx, {
+            shipId,
+            salvageId: farPile,
+          });
+        }),
+      ).toThrow("Too far away");
+
+      // 5. Enemy near -> "Enemy near".
+      const bob = worldCtx.connectDevPlayer("bob-hostile");
+      const { shipId: enemyShipId } = worldCtx.enterPlayer(bob, "Bob");
+      const at = pose();
+      const enemyMotion = harness.db.shipWorldMotion.shipId.find(enemyShipId)!;
+      harness.db.shipWorldMotion.shipId.update({
+        ...enemyMotion,
+        systemId: at.systemId,
+        x: at.x + 120,
+        y: at.y + 40,
+      });
+      const now = harness.clock.now().microsSinceUnixEpoch;
+      harness.db.shipDefense.insert({
+        shipId,
+        attacker: enemyShipId,
+        untilMicros: now + 60_000_000n,
+        connection: "",
+        dueMicros: now,
+        heading: 0,
+        lastDamage: 0,
+        pilotId: "",
+        shotsLeft: 0,
+        status: "",
+        updatedMicros: now,
+      });
+      expect(() =>
+        harness.withReducerTx(alice.auth, (ctx) => {
+          worldModule.collectSalvageByDrone(ctx, {
+            shipId,
+            salvageId: pileNoBay,
+          });
+        }),
+      ).toThrow("Enemy near");
+
+      // Clear enemy threat.
+      harness.db.shipDefense.shipId.delete(shipId);
+
+      // 6. Dispatch salvage drone -> visible in view, mutually exclusive with ship beam!
+      harness.withReducerTx(alice.auth, (ctx) => {
+        worldModule.collectSalvageByDrone(ctx, {
+          shipId,
+          salvageId: pileNoBay,
+        });
+      });
+      const visible = worldModule.visibleShipSalvageDrones(
+        harness.viewContext(alice.auth),
+      );
+      expect(visible).toHaveLength(1);
+      expect(visible[0]!.salvageId).toBe(pileNoBay);
+
+      // Beam cannot steal a pile held by a drone.
+      expect(() =>
+        harness.withReducerTx(alice.auth, (ctx) => {
+          worldModule.collectSalvage(ctx, {
+            shipId,
+            salvageId: pileNoBay,
+          });
+        }),
+      ).toThrow("Another beam has it");
+
+      // Advance halfway through flight (keep power fresh): row stays intact (no per-step mutation) and pile is not yet unloaded.
+      const job = harness.db.shipSalvageDrone.salvageId.find(pileNoBay)!;
+      const beforeItems = [
+        ...harness.db.inventoryItem.by_container.filter("crate-main"),
+      ].length;
+      expect(beforeItems).toBe(0);
+      worldCtx.advanceMicros(
+        job.arriveMicros + 100_000n - harness.clock.now().microsSinceUnixEpoch,
+      );
+      worldCtx.stepShipPowerTicks(1);
+      harness.withReducerTx(alice.auth, (ctx) => {
+        stepShipSalvageDrones(ctx);
+      });
+      expect(
+        harness.db.shipSalvageDrone.salvageId.find(pileNoBay),
+      ).toBeDefined();
+      expect([
+        ...harness.db.inventoryItem.by_container.filter("crate-main"),
+      ]).toHaveLength(0);
+
+      // Advance past returnMicros with fresh power -> drone delivers goods into crate-main via collectPile!
+      worldCtx.advanceMicros(
+        job.returnMicros + 100_000n - harness.clock.now().microsSinceUnixEpoch,
+      );
+      worldCtx.stepShipPowerTicks(1);
+      harness.withReducerTx(alice.auth, (ctx) => {
+        stepShipSalvageDrones(ctx);
+      });
+      expect(harness.db.shipSalvageDrone.salvageId.find(pileNoBay)).toBeNull();
+      const emptiedPile = harness.db.salvageContainer.id.find(pileNoBay);
+      expect(
+        emptiedPile
+          ? [
+              ...harness.db.inventoryItem.by_container.filter(
+                emptiedPile.containerId,
+              ),
+            ]
+          : [],
+      ).toHaveLength(0);
+      expect(
+        worldModule
+          .visibleSalvageContainers(harness.viewContext(alice.auth))
+          .some((row) => row.id === pileNoBay),
+      ).toBe(false);
+      const delivered = [
+        ...harness.db.inventoryItem.by_container.filter("crate-main"),
+      ];
+      expect(delivered.length).toBeGreaterThan(0);
+
+      // Zero work when no salvage drone jobs exist.
+      harness.withReducerTx(alice.auth, (ctx) => {
+        stepShipSalvageDrones(ctx);
+      });
+    },
+  );
+
+  test(
+    "destroys a flying salvage drone when shot in space and leaves the pile intact",
+    { timeout: 30_000 },
+    () => {
+      const worldCtx = createWorldTestContext();
+      const { harness } = worldCtx;
+      worldCtx.configureStarterPrefab(FED_BASTION_PIN);
+
+      const alice0 = worldCtx.connectDevPlayer("alice-drone-shot");
+      const { shipId } = worldCtx.enterPlayer(alice0, "Alice");
+      worldCtx.stepWorldTicks(2);
+      const { session: alice } = worldCtx.upgradeBastionToRepairBay(
+        alice0,
+        shipId,
+        "salvage-drone-shot-refit",
+      );
+      worldCtx.stepWorldTicks(2);
+      addCargoCrate(harness.db, shipId, "crate-shot", 6, 6);
+
+      const st = harness.db.station.shipId.find(shipId)!;
+      harness.withReducerTx(alice.auth, (ctx) => {
+        worldModule.claimInputControl(ctx, {});
+        const actor = [...ctx.db.character.iter()].find((c) =>
+          c.owner.isEqual(ctx.sender),
+        )!;
+        saveCharacter(ctx, { ...actor, localX: st.localX, localY: st.localY });
+      });
+      const flight = [
+        ...worldModule.ownAuthoredFlights(harness.viewContext(alice.auth)),
+      ].find((row) => row.shipId === shipId)!;
+      harness.withReducerTx(alice.auth, (ctx) => {
+        worldModule.enterAuthoredPilot(ctx, {
+          stationId: flight.stationId,
+          expectedStationRevision: flight.stationRevision,
+          operationId: "seat-shot-test",
+        });
+      });
+
+      const bob = worldCtx.connectDevPlayer("bob-shooter");
+      const { shipId: enemyShipId } = worldCtx.enterPlayer(bob, "Bob");
+      const at = harness.db.shipWorldMotion.shipId.find(shipId)!;
+      let shotPile = "";
+      harness.withReducerTx(alice.auth, (ctx) => {
+        layScrap(
+          ctx,
+          {
+            sourceId: "raider-shot",
+            systemId: at.systemId,
+            x: at.x,
+            y: at.y + 80,
+            sourceName: "Raider Scrap",
+            theme: "riftjack",
+            debris: "hull:400",
+          },
+          { "iron-ingot": 15 },
+          24,
+        );
+        const all = [...ctx.db.salvageContainer.iter()];
+        shotPile = all[all.length - 1]!.id;
+        worldModule.collectSalvageByDrone(ctx, {
+          shipId,
+          salvageId: shotPile,
+        });
+      });
+
+      const shotJob = harness.db.shipSalvageDrone.salvageId.find(shotPile)!;
+      worldCtx.advanceMicros(
+        shotJob.arriveMicros +
+          100_000n -
+          harness.clock.now().microsSinceUnixEpoch,
+      );
+      let hitResult: ReturnType<typeof findHitShipSalvageDrone>;
+      harness.withReducerTx(bob.auth, (ctx) => {
+        const origin: [number, number] = [
+          shotJob.targetX - 30,
+          shotJob.targetY,
+        ];
+        hitResult = findHitShipSalvageDrone(
+          ctx,
+          shotJob.systemId,
+          origin,
+          Math.PI / 2,
+          100,
+          enemyShipId,
+        );
+        if (hitResult)
+          ctx.db.shipSalvageDrone.salvageId.delete(hitResult.salvageId);
+      });
+      expect(hitResult!).toBeDefined();
+      expect(hitResult!.salvageId).toBe(shotPile);
+      expect(harness.db.shipSalvageDrone.salvageId.find(shotPile)).toBeNull();
+      expect(harness.db.salvageContainer.id.find(shotPile)).toBeDefined();
+      expect([
+        ...harness.db.inventoryItem.by_container.filter("crate-shot"),
+      ]).toHaveLength(0);
+    },
+  );
+});

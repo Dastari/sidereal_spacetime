@@ -1,0 +1,547 @@
+/**
+ * The window in which somebody builds a ship: the picture with the design in it, the hand, the camera
+ * and the panels. Players (#985, `mode.ts`) and developers (#876) use the same one. It knows nothing
+ * of money, stock, berths or the server: whoever opens it says what the panels show, what happens to
+ * a step and when it closes.
+ */
+import { mountCanvasOverlay } from "@sidereal/canvas-ui/canvas-overlay";
+import { createAlertDialog, createToasts } from "@sidereal/canvas-ui/kit";
+import {
+  createShipDesigner,
+  createShipDesignerCanvas,
+  designerLayout,
+  type DesignerPartGroup,
+  type ShipDesignerProps,
+} from "@sidereal/canvas-ui/vessel-designer";
+import {
+  prefabBounds,
+  volumeGeometry,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
+import type { FreeCamera, FreeCameraView, LooseShow } from "@sidereal/render";
+import { shipOrder } from "@sidereal/sim/ship-order";
+import type { VesselPiece } from "@sidereal/sim/vessel-edit";
+import type { VesselPlan } from "@sidereal/sim/vessel-plan";
+import type { FlightKey } from "../developer/flight";
+import { createBuilderCamera } from "./camera";
+import { pieceHeight, type ShipDesign } from "./design";
+import { pieceUnder, planFrame, type ShipPose } from "./plan-frame";
+import {
+  numberGroups,
+  pieceView,
+  shelfGroups,
+  statsOf,
+  swapGroups,
+  worldView,
+  type ShipShop,
+} from "./view";
+
+/** A design, and where the ship lies that the renderer builds from `design.original`. */
+export interface BenchShip {
+  readonly name: string;
+  readonly design: ShipDesign;
+  readonly pose: ShipPose & { readonly floorM: number };
+}
+export interface ShipBenchHost {
+  readonly renderer: {
+    setFreeCamera(next: FreeCamera | undefined): void;
+    showLoosePieces(next: LooseShow | undefined): void;
+    readonly freeCameraView: FreeCameraView;
+  };
+  /** The canvas of the game, which gets no input while the window is open. */
+  readonly covered: HTMLCanvasElement;
+  /** The renderer has built the ship. */
+  readonly built: () => boolean;
+  /** That has just changed: the scene has to be drawn anew. */
+  readonly builtChanged: () => void;
+  /** "Ship builder", and a line under it: "AT THE SHIP HALL". */
+  readonly title: string;
+  readonly place: () => string;
+  /** Where parts come from, with prices. Left out: every part there is, without any. */
+  readonly shop?: () => ShipShop;
+  /** The ground the design has to stay on. Left out: no border is drawn. */
+  readonly border?: (ship: ShipPrefabDocumentV1) => VesselPlan;
+  /** What is to be paid, with the button for it. Left out: no money is shown. */
+  readonly order?: () => NonNullable<ShipDesignerProps["order"]>;
+  /** Optional notice in the ship panel (e.g. a newer design version, #1065). */
+  readonly notice?: () => ShipDesignerProps["notice"];
+  /** Asked before leaving; undefined when nothing would be lost. */
+  readonly leaving?: () => { title: string; message: string } | undefined;
+  /** Nothing can be done now: an answer is on its way. */
+  readonly busy?: () => boolean;
+  /** Dialogs of the host, drawn over the panels. */
+  readonly over?: () => void;
+  readonly closed: () => void;
+}
+
+const KEYS: Readonly<Record<string, FlightKey>> = {
+  KeyW: "forward",
+  ArrowUp: "forward",
+  KeyS: "back",
+  ArrowDown: "back",
+  KeyA: "left",
+  ArrowLeft: "left",
+  KeyD: "right",
+  ArrowRight: "right",
+  Equal: "nearer",
+  Minus: "farther",
+};
+/** Shelves are looked at again this often. */
+const SHELVES_MS = 5_000;
+/** Without a border the camera goes this far from the ship. */
+const AROUND_M = 4;
+const around = ([x0, y0, x1, y1]: readonly number[]) =>
+  [
+    ...[x0! - AROUND_M, y0! - AROUND_M],
+    ...[x1! + AROUND_M, y1! + AROUND_M],
+  ] as unknown as readonly [number, number, number, number];
+
+/** What the ship looks like with the design, for the renderer. */
+export function looseShow(design: ShipDesign, modelled = true): LooseShow {
+  const order = shipOrder(design.original, design.ship, design.catalog),
+    preview = design.preview(),
+    inside = ({ kind }: VesselPiece) => kind === "part" || kind === "furniture",
+    inHand = new Set(preview?.pieces.map(({ id }) => id)),
+    { from } = design.held ?? {};
+  return {
+    ship: design.ship,
+    catalog: design.catalog,
+    pieces: modelled
+      ? [
+          ...[...order.goesIn, ...order.moves.map(({ to }) => to)]
+            .filter((p) => inside(p) && !inHand.has(p.id))
+            .map((piece) => ({ piece, tint: "plan" as const })),
+          ...(preview?.pieces ?? []).map((piece) => ({
+            piece,
+            tint: preview!.why ? ("blocked" as const) : ("fits" as const),
+          })),
+        ]
+      : [],
+    hidden: [
+      ...[...order.comesOut, ...order.moves.map((m) => m.from)]
+        .filter(inside)
+        .map(({ id }) => id),
+      // The pilot's chair goes along with the helm.
+      ...(from ? inHand : []),
+    ],
+  };
+}
+export function openShipBench(host: ShipBenchHost, first: BenchShip) {
+  const overlay = mountCanvasOverlay(
+    `${host.title}. Click a part and click where it should stand. R turns it, M moves, X swaps, Delete takes out, Escape puts away or leaves. Q and E turn the ship, F shows all of it.`,
+    host.covered,
+  );
+  const { canvas } = overlay,
+    ui = createShipDesignerCanvas(canvas),
+    still = () =>
+      globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
+      false;
+  ui.reducedMotion = still;
+  const { renderer } = host,
+    screen = createShipDesigner(ui),
+    leaving = createAlertDialog(ui, "designer-leave-ask"),
+    toasts = createToasts(ui, "designer-notes"),
+    busy = () => !!host.busy?.();
+
+  let closed = false,
+    ship = first,
+    { design } = ship,
+    frame = planFrame(design.original, ship.pose),
+    before = statsOf(design, design.original),
+    hovered: VesselPiece | undefined,
+    shelf:
+      | { ship: ShipPrefabDocumentV1; at: number; groups: DesignerPartGroup[] }
+      | undefined;
+
+  // ---------------------------------------------------------------- camera
+  const corners = ([x0, y0, x1, y1]: readonly [
+    number,
+    number,
+    number,
+    number,
+  ]) =>
+    (
+      [
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1],
+      ] as const
+    ).map(frame.toWorld);
+  const hull = prefabBounds(design.original.volumes.map(volumeGeometry));
+  // The hull keeps its size in the first version, and so the camera its stage.
+  const camera = createBuilderCamera(
+    {
+      hull: corners(hull),
+      plan: corners(host.border?.(design.original).rect ?? around(hull)),
+      ...{ floorM: ship.pose.floorM, topM: 2.5, heading: ship.pose.heading },
+    },
+    () => ({
+      ...{ width: ui.width, height: ui.height },
+      clear: designerLayout(ui.width, ui.height).world,
+    }),
+    still,
+  );
+  /** A point of the page to the plan, at a height above the floor. */
+  const planAt = (clientX: number, clientY: number, z = 0) => {
+    const at = renderer.freeCameraView.ground(
+      clientX,
+      clientY,
+      ship.pose.floorM + z,
+    );
+    return at && frame.toPlan([at.x, at.y]);
+  };
+  const project = (x: number, y: number, z: number) => {
+    const [wx, wy] = frame.toWorld([x, y]),
+      at = renderer.freeCameraView.project(wx, wy, ship.pose.floorM + z);
+    return at && { x: at.x * ui.width, y: at.y * ui.height };
+  };
+
+  // ---------------------------------------------------------------- design
+  let shown = "";
+  /** The renderer shows the ship with the design in it. */
+  const show = () => {
+    if (closed || !host.built()) return;
+    const next = looseShow(design),
+      key = JSON.stringify([
+        next.pieces.map(({ piece, tint }) => [
+          ...[piece.id, piece.what, piece.at, piece.turn],
+          tint,
+        ]),
+        next.hidden,
+      ]);
+    if (key === shown) return;
+    shown = key;
+    renderer.showLoosePieces(next);
+  };
+  const changed = () => {
+    hovered = undefined;
+    show();
+    ui.invalidate();
+  };
+  /** Says why something did not work, where the player looks. */
+  const tell = (said: readonly { text: string }[]) => {
+    if (said.length)
+      toasts.push({
+        ...{ id: "why", tone: "warning", title: said[0]!.text },
+        duration: 5000,
+      });
+    changed();
+  };
+  // ---------------------------------------------------------------- picture
+  const groups = () => {
+    const now = performance.now();
+    if (!shelf || shelf.ship !== design.ship || now - shelf.at > SHELVES_MS)
+      shelf = {
+        ...{ ship: design.ship, at: now },
+        groups: shelfGroups(design, host.shop?.()),
+      };
+    return shelf.groups;
+  };
+  /** Parts that can be had now, for a swap. */
+  const offered = () => {
+    const shop = host.shop?.();
+    return design.catalog
+      .list()
+      .filter(({ id }) => {
+        if (!shop) return true;
+        const offer = shop.part(id);
+        return !!offer && offer.left + (offer.own ?? 0) > 0;
+      })
+      .map(({ id }) => id);
+  };
+  const step = (label: string | undefined, run: () => void) =>
+    label
+      ? {
+          label,
+          run: () => {
+            run();
+            changed();
+          },
+        }
+      : undefined;
+  const leave = () => {
+    if (busy()) return;
+    if (host.leaving?.()) leaving.open();
+    else close();
+    ui.invalidate();
+  };
+  const piece = () => pieceView(design, offered, changed);
+  ui.draw = () => {
+    screen.draw({
+      ...{ title: host.title, shipName: ship.name, place: host.place() },
+      undo: step(design.undoLabel, design.undo),
+      redo: step(design.redoLabel, design.redo),
+      leave,
+      shelf: {
+        groups: design.swapping ? swapGroups(design, host.shop?.()) : groups(),
+        picked:
+          design.fitting?.what ??
+          (design.held?.from ? undefined : design.held?.what),
+        pick: (id) => {
+          if (design.swapping) return tell(design.swapFor(id));
+          design.pick(id);
+          changed();
+        },
+      },
+      piece: piece(),
+      numbers: numberGroups(before, statsOf(design)),
+      problems: design.problems.map(({ text }) => text),
+      notice: host.notice?.(),
+      order: host.order?.(),
+      camera: {
+        nearer: () => camera.zoom(0.75),
+        farther: () => camera.zoom(1 / 0.75),
+        turnLeft: () => camera.step(1),
+        turnRight: () => camera.step(-1),
+        whole: camera.whole,
+      },
+      world: host.built()
+        ? worldView(
+            design,
+            project,
+            hovered,
+            true,
+            host.border?.(design.original),
+          )
+        : undefined,
+    });
+    host.over?.();
+    const ask = host.leaving?.();
+    if (ask)
+      leaving.draw({
+        ...ask,
+        ...{ acceptLabel: "Leave", cancelLabel: "Keep building" },
+        accept: () => close(),
+      });
+    toasts.draw();
+  };
+  ui.escape = () => {
+    if (design.held || design.swapping || design.fitting) {
+      design.drop();
+      changed();
+    } else if (design.selected) {
+      design.select(undefined);
+      changed();
+    } else leave();
+  };
+  ui.frameRevision = () => {
+    const p = camera.pose;
+    return `${p.x}:${p.y}:${p.halfExtent}:${p.alpha}:${p.beta}`;
+  };
+
+  // ---------------------------------------------------------------- input
+  let grabbing = false;
+  const release = () => {
+    camera.held.clear();
+    grabbing = false;
+  };
+  const act = (id: string) =>
+    piece()
+      ?.actions.find((a) => a.id === id)
+      ?.run();
+  const keyDown = (e: KeyboardEvent) => {
+    const typing =
+      e.target instanceof HTMLInputElement ||
+      e.target instanceof HTMLTextAreaElement;
+    // The canvas UI had this key first. What is left must not reach the game below.
+    if (!typing) e.stopImmediatePropagation();
+    if (typing || ui.blocked() || busy()) return;
+    if (e.ctrlKey || e.metaKey) {
+      const back = e.code === "KeyZ" && !e.shiftKey,
+        again = e.code === "KeyY" || (e.code === "KeyZ" && e.shiftKey);
+      if (!back && !again) return;
+      e.preventDefault();
+      (back ? design.undo : design.redo)();
+      return changed();
+    }
+    if (e.altKey) return;
+    const key = KEYS[e.code];
+    if (key) {
+      e.preventDefault();
+      camera.held.add(key);
+      return;
+    }
+    if (e.code === "Space") {
+      e.preventDefault();
+      grabbing = true;
+      canvas.style.cursor = "grab";
+      return;
+    }
+    if (e.repeat) return;
+    const look = {
+      KeyQ: () => camera.step(1),
+      KeyE: () => camera.step(-1),
+      ...{ KeyF: camera.whole, Home: camera.whole },
+    }[e.code];
+    if (look) {
+      e.preventDefault();
+      return look();
+    }
+    const action = {
+      ...{ KeyR: "turn", KeyM: "move", KeyX: "swap" },
+      ...{ Delete: "out", Backspace: "out" },
+    }[e.code];
+    if (!action) return;
+    e.preventDefault();
+    act(action);
+  };
+  const keyUp = (e: KeyboardEvent) => {
+    const key = KEYS[e.code];
+    if (key) camera.held.delete(key);
+    if (e.code === "Space") {
+      grabbing = false;
+      canvas.style.cursor = "";
+    }
+  };
+  window.addEventListener("keydown", keyDown, true);
+  window.addEventListener("keyup", keyUp, true);
+  window.addEventListener("blur", release);
+
+  const under = (e: { clientX: number; clientY: number }) =>
+    pieceUnder(
+      design.pieces.map((p) => ({
+        ...p,
+        height: pieceHeight(p.what, design.catalog),
+      })),
+      (z) => planAt(e.clientX, e.clientY, z),
+    );
+  const carry = (e: { clientX: number; clientY: number }) => {
+    const at = planAt(e.clientX, e.clientY);
+    if (at) design.point(at);
+    show();
+    ui.invalidate();
+  };
+  let press:
+    | { id: number; button: number; x: number; y: number; moved: boolean }
+    | undefined;
+  canvas.addEventListener("pointerdown", (e) => {
+    canvas.focus();
+    canvas.setPointerCapture(e.pointerId);
+    press = {
+      // With the space bar the hand only moves the view.
+      ...{ id: e.pointerId, button: e.button, moved: grabbing },
+      ...{ x: e.clientX, y: e.clientY },
+    };
+    if (design.held && !grabbing) carry(e);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (press?.id === e.pointerId) {
+      if (
+        !press.moved &&
+        Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5
+      )
+        return;
+      press.moved = true;
+      // The left button, or the left and the right one together.
+      if (press.button === 0 || (e.buttons & 3) === 3) {
+        const z = ship.pose.floorM,
+          from = renderer.freeCameraView.ground(press.x, press.y, z),
+          to = renderer.freeCameraView.ground(e.clientX, e.clientY, z);
+        if (from && to) camera.drag(from, to);
+      } else
+        camera.turn(
+          (press.x - e.clientX) * 0.006,
+          (press.y - e.clientY) * 0.004,
+        );
+      press.x = e.clientX;
+      press.y = e.clientY;
+      return;
+    }
+    if (grabbing) return;
+    if (ui.pointerBlocked()) {
+      canvas.style.cursor = "";
+      return;
+    }
+    if (design.held) {
+      canvas.style.cursor = "crosshair";
+      return carry(e);
+    }
+    const next = under(e);
+    canvas.style.cursor = next ? "pointer" : "";
+    if (next?.id === hovered?.id) return;
+    hovered = next;
+    ui.invalidate();
+  });
+  const up = (e: PointerEvent) => {
+    const was = press;
+    if (was?.id !== e.pointerId) return;
+    press = undefined;
+    if (e.type !== "pointerup" || was.moved || was.button !== 0) return;
+    if (design.held) {
+      carry(e);
+      return tell(design.place());
+    }
+    const hit = under(e);
+    if (design.fitting) return hit && tell(design.fitInto(hit.id));
+    design.select(hit?.id);
+    changed();
+  };
+  canvas.addEventListener("pointerup", up);
+  canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      if (ui.pointerBlocked()) return;
+      const lines = e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? 400 : 1;
+      camera.zoom(
+        Math.exp(Math.max(-300, Math.min(300, e.deltaY * lines)) * 0.0016),
+        renderer.freeCameraView.ground(e.clientX, e.clientY, ship.pose.floorM),
+      );
+    },
+    { passive: false },
+  );
+
+  // ---------------------------------------------------------------- run
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    clearInterval(timer);
+    window.removeEventListener("keydown", keyDown, true);
+    window.removeEventListener("keyup", keyUp, true);
+    window.removeEventListener("blur", release);
+    renderer.showLoosePieces(undefined);
+    renderer.setFreeCamera(undefined);
+    ui.dispose();
+    overlay.dispose();
+    host.closed();
+  };
+  let wasBuilt = false;
+  const timer = setInterval(() => {
+    if (host.built() === wasBuilt) return;
+    wasBuilt = !wasBuilt;
+    shown = "";
+    host.builtChanged();
+    changed();
+  }, 100);
+  renderer.setFreeCamera((seconds) => camera.next(seconds));
+  ui.invalidate();
+
+  return {
+    ui,
+    toasts,
+    close,
+    /** Something outside the window is different: the design, the prices, an answer. */
+    refresh() {
+      shelf = undefined;
+      changed();
+    },
+    /** Another ship on the bench, or the same one after it was built. */
+    show(next: BenchShip) {
+      ship = next;
+      ({ design } = ship);
+      frame = planFrame(design.original, ship.pose);
+      before = statsOf(design, design.original);
+      shelf = undefined;
+      shown = "";
+      changed();
+    },
+    /** What the camera looks at, for the scene underneath. */
+    get pose() {
+      return camera.pose;
+    },
+  };
+}
+export type ShipBench = ReturnType<typeof openShipBench>;

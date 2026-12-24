@@ -11,5 +11,6 @@ import {
 } from "spacetimedb";
 
 export const params = {
+  kind: __t.string(),
 };
 export const returnType = __t.string()

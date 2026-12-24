@@ -13,13 +13,19 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { machineBuildPrice } from "@sidereal/content/build-prices";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { FACTORY_GOODS_IDS } from "@sidereal/content/factory-goods";
 import type { Bill } from "@sidereal/content/industry-core";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import {
+  applyScheduledMachineRepairs,
   createFloor,
+  damageMachineInFloor,
+  machineRepairPatchKits,
+  nextScheduledRepairMicros,
   rebuildFloor,
+  repairMachineInFloor,
   type Floor,
 } from "@sidereal/sim/factory-floor";
 import {
@@ -58,6 +64,7 @@ import {
   stationDeckId,
   wingToStation,
 } from "@sidereal/sim/station-structure";
+import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { activeCharacterFor } from "./active-character";
 import { commitPin, itemDefinitions } from "./item-definitions";
 import { forgetRoll } from "./item-rolls";
@@ -73,14 +80,18 @@ import { canAccessShipCargo } from "./cargo-containers";
 import { cargoOnGround, stowCrates } from "./factory-stow";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { spawnDeckSalvageGoods } from "./salvage";
+import type { LifecycleCause } from "./lifecycle";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { prefabBindingOf } from "./combat-damage";
 import { stationLinePowered } from "./factory-station-power";
 import { wakeAt } from "./factory-timer";
 import { payBatches } from "./progression";
+import { consumePatchKits } from "./patch-kits";
 import { reachNow } from "./seat-reach";
 import { stepStationPower } from "./station-power";
+import { shotAtStationProperty } from "./station-watch";
 import {
   stationPeople,
   stationPlace,
@@ -182,6 +193,7 @@ function writeCrate(
   crate: Crate,
   before: Record<string, number>,
   after: Record<string, number>,
+  source?: string,
 ) {
   const { container, items, taken } = crate;
   const put = (item: Item, quantity: number) =>
@@ -210,7 +222,17 @@ function writeCrate(
     const { maxStack = 1 } = defs.preview(id);
     for (const item of mine) {
       const n = Math.min(change, maxStack - (item.quantity ?? 1));
-      if (n > 0) put(item, (item.quantity ?? 1) + n);
+      if (n > 0) {
+        put(item, (item.quantity ?? 1) + n);
+        if (source === CRAFTED_ITEM_SOURCE) {
+          const pin = ctx.db.inventoryItemPin.itemId.find(item.id);
+          if (pin && pin.source !== CRAFTED_ITEM_SOURCE)
+            ctx.db.inventoryItemPin.itemId.update({
+              ...pin,
+              source: CRAFTED_ITEM_SOURCE,
+            });
+        }
+      }
       change -= Math.max(0, n);
     }
     for (let y = 0; y < container.height && change; y++)
@@ -232,7 +254,7 @@ function writeCrate(
           rotated: false,
           quantity,
         });
-        commitPin(ctx, defs, itemId);
+        commitPin(ctx, defs, itemId, source);
         ctx.db.inventoryItemMembership.insert({
           itemId,
           revision: 1n,
@@ -262,12 +284,13 @@ export function addToCrate(
   containerId: string,
   id: string,
   quantity: number,
+  source?: string,
 ) {
   const defs = itemDefinitions(ctx);
   const crate = crateOf(ctx, defs, containerId);
   const { stock, capacity } = stockOf(crate, defs, [id]);
   const n = Math.min(quantity, capacity - (stock[id] ?? 0));
-  if (n > 0) writeCrate(ctx, defs, crate, { [id]: 0 }, { [id]: n });
+  if (n > 0) writeCrate(ctx, defs, crate, { [id]: 0 }, { [id]: n }, source);
   return Math.max(0, n);
 }
 
@@ -381,7 +404,14 @@ export function settleLine(
   }
   const { defs, floor, stock, crates } = open;
   for (const [id, crate] of crates)
-    writeCrate(ctx, defs, crate, stock[id]!.stock, floor.state.bins[id]!.stock);
+    writeCrate(
+      ctx,
+      defs,
+      crate,
+      stock[id]!.stock,
+      floor.state.bins[id]!.stock,
+      CRAFTED_ITEM_SOURCE,
+    );
   const { at, turns, finished, behind } = done;
   payOrders(ctx, lineId, finished);
   let turned = turns.length < run.turns.length;
@@ -391,6 +421,10 @@ export function settleLine(
     turned ||= floor.state.powered !== on;
     floor.state.powered = on;
   }
+  const autoRepaired = applyScheduledMachineRepairs(
+    floor,
+    Number(nowOf(ctx) / 1000n),
+  );
   change?.(floor);
   ctx.db.factoryRun.lineId.update({
     lineId,
@@ -398,9 +432,11 @@ export function settleLine(
     stockJson: stockJson(floor, stock),
     savedMicros: at,
     turns,
-    restMicros: change || turned || behind ? 0n : run.restMicros,
+    restMicros:
+      change || turned || behind || autoRepaired ? 0n : run.restMicros,
   });
-  if (change || turned || behind) wakeAt(ctx, lineId, nowOf(ctx) + SOON_MICROS);
+  if (change || turned || behind || autoRepaired)
+    wakeAt(ctx, lineId, nowOf(ctx) + SOON_MICROS);
   syncLoad(ctx, line, floor.state.powered);
   return floor;
 }
@@ -411,6 +447,12 @@ export function settleLine(
 export function relayLine(ctx: Context, line: LineRow, layout: FactoryLayout) {
   const run = ctx.db.factoryRun.lineId.find(line.id)!;
   const { floor } = openLine(ctx, line, run);
+  const produced = new Set<string>();
+  for (const plant of Object.values(floor.state.plants)) {
+    if (plant.target) produced.add(plant.target);
+    if (plant.job?.product) produced.add(plant.job.product);
+    for (const id of Object.keys(plant.output)) produced.add(id);
+  }
   const goods: Bill = rebuildFloor(
     floor,
     layout,
@@ -428,7 +470,8 @@ export function relayLine(ctx: Context, line: LineRow, layout: FactoryLayout) {
   for (const { id } of [...ctx.db.factoryOrder.by_line.filter(line.id)])
     if (!floor.state.plants[id.slice(line.id.length + 1)])
       ctx.db.factoryOrder.id.delete(id);
-  return goods;
+  const crafted = new Set(Object.keys(goods).filter((id) => produced.has(id)));
+  return { goods, crafted };
 }
 
 // ------------------------------------------------------------------- the timer
@@ -446,8 +489,21 @@ export function wakeLine(ctx: Context, { wake }: { wake: { lineId: string } }) {
   const floor = settleLine(ctx, lineId);
   const run = ctx.db.factoryRun.lineId.find(lineId);
   if (!floor || !run) return; // It cannot go on.
+  const nextRepair = nextScheduledRepairMicros(floor);
+  const dueRepair =
+    nextRepair !== undefined && nextRepair > nowOf(ctx)
+      ? nextRepair
+      : undefined;
   // The ship woke it, but nothing changed: it still stops when it would have.
-  if (run.restMicros > nowOf(ctx)) wakeAt(ctx, lineId, run.restMicros);
+  if (run.restMicros > nowOf(ctx)) {
+    const next =
+      dueRepair !== undefined && dueRepair < run.restMicros
+        ? dueRepair
+        : run.restMicros;
+    wakeAt(ctx, lineId, next);
+  } else if (run.restMicros && dueRepair !== undefined) {
+    wakeAt(ctx, lineId, dueRepair);
+  }
   if (run.restMicros) return;
   // Behind: the next timer is set already.
   if (ticksBetween(run.savedMicros, nowOf(ctx))) return;
@@ -456,9 +512,19 @@ export function wakeLine(ctx: Context, { wake }: { wake: { lineId: string } }) {
   const rest =
     ticks === undefined ? 0n : run.savedMicros + BigInt(ticks) * TICK_MICROS;
   ctx.db.factoryRun.lineId.update({ ...run, restMicros: rest });
-  if (ticks === undefined)
-    wakeAt(ctx, lineId, nowOf(ctx) + UNKNOWN_REST_MICROS);
-  else if (rest > nowOf(ctx)) wakeAt(ctx, lineId, rest);
+  const planned =
+    ticks === undefined
+      ? nowOf(ctx) + UNKNOWN_REST_MICROS
+      : rest > nowOf(ctx)
+        ? rest
+        : undefined;
+  const nextWake =
+    planned !== undefined && dueRepair !== undefined
+      ? planned < dueRepair
+        ? planned
+        : dueRepair
+      : (planned ?? dueRepair);
+  if (nextWake !== undefined) wakeAt(ctx, lineId, nextWake);
   syncLoad(ctx, line, floor.state.powered);
   // What it made weighs other than what it took.
   if (!readStationDeckId(line.deckId))
@@ -1170,4 +1236,166 @@ export function setFactoryMachineDamaged(
     if (!floor) fail("No such line");
     return { machine: args.machineId, damaged: args.damaged };
   });
+}
+
+/** Apply real handheld shot damage to a factory machine (#700). */
+export function damageFactoryMachineByShot(
+  ctx: Context,
+  lineId: string,
+  machineId: string,
+  damage: number,
+  cause: LifecycleCause,
+): {
+  damage: number;
+  targetState: string;
+  targetHp: number;
+  targetMaxHp: number;
+} {
+  const line = ctx.db.factoryLine?.id.find(lineId);
+  if (!line) return { damage: 0, targetState: "", targetHp: 0, targetMaxHp: 0 };
+  const layoutBefore = layoutOf(line.layoutJson).layout;
+  const spot = layoutBefore.machines.find((m) => m.id === machineId);
+  if (!spot) return { damage: 0, targetState: "", targetHp: 0, targetMaxHp: 0 };
+
+  const isStationOwned = !!readStationDeckId(line.deckId);
+  const buildRow = ctx.db.factoryBuild?.lineId.find(lineId);
+  const paid: Record<string, Bill> = buildRow
+    ? JSON.parse(buildRow.paidJson)
+    : {};
+  const buildCost =
+    paid[machineId] ?? machineBuildPrice(spot.facility, spot.size);
+
+  let outcome: ReturnType<typeof damageMachineInFloor>;
+  let nextLayout: FactoryLayout | undefined;
+  settleLine(ctx, lineId, (floor) => {
+    outcome = damageMachineInFloor(floor, machineId, damage, buildCost, {
+      keepDestroyed: isStationOwned,
+      nowMs: Number(nowOf(ctx) / 1000n),
+    });
+    if (outcome?.destroyed) nextLayout = floor.state.layout;
+  });
+  if (!outcome)
+    return { damage: 0, targetState: "", targetHp: 0, targetMaxHp: 0 };
+
+  // Public station machines react with the same Watch/wanted rules as other station property.
+  if (isStationOwned && cause.actorId)
+    shotAtStationProperty(ctx, cause.actorId);
+
+  if (outcome.destroyed && nextLayout) {
+    ctx.db.factoryOrder.id.delete(orderIdOf(lineId, machineId));
+    if (buildRow) {
+      delete paid[machineId];
+      ctx.db.factoryBuild.lineId.update({
+        ...buildRow,
+        paidJson: JSON.stringify(paid),
+      });
+    }
+    const latest = ctx.db.factoryLine.id.find(lineId);
+    if (latest) {
+      if (
+        !nextLayout.pieces.length &&
+        !nextLayout.machines.length &&
+        !nextLayout.stores.length
+      ) {
+        dropLine(ctx, latest);
+      } else {
+        ctx.db.factoryLine.id.update({
+          ...latest,
+          layoutJson: JSON.stringify(nextLayout),
+        });
+      }
+    }
+    spawnDeckSalvageGoods(ctx, {
+      shipId: line.instanceId,
+      deckId: line.deckId,
+      x: line.x + spot.x + 0.5,
+      y: line.y + spot.y + 0.5,
+      sourceId: `${lineId}#${machineId}`,
+      sourceName: `Destroyed ${spot.facility}`,
+      goods: outcome.dropped,
+      cause,
+    });
+  }
+
+  return {
+    damage: outcome.applied,
+    targetState: outcome.destroyed ? "destroyed" : "damaged",
+    targetHp: outcome.hp,
+    targetMaxHp: outcome.maxHp,
+  };
+}
+
+/** Repair a damaged factory machine so it resumes right where it stopped (#700). */
+export function repairFactoryMachine(
+  ctx: Context,
+  args: { lineId: string; machineId: string },
+) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) return fail("Active character required");
+  const line = ctx.db.factoryLine.id.find(args.lineId);
+  if (!line) return fail("No such line");
+  const stationDeck = readStationDeckId(line.deckId);
+  if (stationDeck) {
+    const visit = ctx.db.stationVisit?.characterId.find(actor.id);
+    if (
+      !visit ||
+      visit.stationId !== stationDeck.stationId ||
+      visit.deck !== stationDeck.deck
+    )
+      return fail("Move onto the machine deck to repair it");
+  } else {
+    const loc = ctx.db.constructionLocation.characterId.find(actor.id);
+    if (
+      !loc ||
+      loc.instanceId !== line.instanceId ||
+      loc.deckId !== line.deckId
+    )
+      return fail("Move onto the machine deck to repair it");
+    if (
+      !canAccessShipCargo(
+        ctx,
+        line.instanceId,
+        actor,
+        ctx.timestamp.microsSinceUnixEpoch,
+      )
+    )
+      return fail("You need access to the cargo of this ship");
+  }
+  const layout = layoutOf(line.layoutJson).layout;
+  const spot = layout.machines.find((m) => m.id === args.machineId);
+  if (!spot) return fail("No such machine");
+  if (
+    machineGapM(layout, args.machineId, [
+      actor.localX - line.x,
+      actor.localY - line.y,
+    ]) > FIXTURE_REACH_M
+  )
+    return fail("Move closer to repair this machine");
+
+  const current = settleLine(ctx, args.lineId);
+  if (!current) return fail("Unable to repair machine");
+  if (!current.state.plants[args.machineId]) return fail("No such machine");
+  const kitsNeeded = machineRepairPatchKits(current, args.machineId);
+  if (kitsNeeded <= 0) return fail("Machine is not damaged");
+
+  consumePatchKits(ctx, {
+    actor,
+    count: kitsNeeded,
+    reason: "machine-repair",
+    causationId: `machine-repair:${args.lineId}:${args.machineId}@${nowOf(ctx)}`,
+    shipId: stationDeck ? undefined : line.instanceId,
+    deckId: line.deckId,
+    onLineCrate: (crateLineId) => {
+      settleLine(ctx, crateLineId, () => {});
+    },
+  });
+
+  let repaired = false;
+  const floor = settleLine(ctx, args.lineId, (f) => {
+    const res = repairMachineInFloor(f, args.machineId);
+    if (!res) return fail("No such machine");
+    if (!res.repaired) return fail("Machine is not damaged");
+    repaired = true;
+  });
+  if (!floor || !repaired) return fail("Unable to repair machine");
 }

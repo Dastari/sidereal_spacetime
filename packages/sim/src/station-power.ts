@@ -5,6 +5,7 @@
  * battery is full or empty. Until then nothing has to run. Pure; the server keeps
  * the state.
  */
+import { turretDraw } from "./mount-draw";
 import type { StationPlan } from "@sidereal/content/station-plan";
 import type { StationServices } from "@sidereal/content/station-services";
 import { shipComponentCatalogFor } from "./prefab-ship-systems";
@@ -17,7 +18,12 @@ import type { ShipSystemsInput, ShipSystemsMode } from "./ship-systems";
 import type { StationPowerLevel } from "./station-sections";
 
 /** Trunk sizes of the service network catalogue. */
-export const STATION_TRUNK_W = { SM: 150e3, MD: 600e3, LG: 2400e3 } as const;
+export const STATION_TRUNK_W = {
+  SM: 150e3,
+  MD: 600e3,
+  LG: 2400e3,
+  XL: 9600e3,
+} as const;
 /** Standing loads that are no ship component. Proposed values. */
 export const STATION_LOADS = {
   lightsWPerM2: 4,
@@ -113,6 +119,7 @@ export function compileStationPower(
       hardpoints: [],
     },
     components: services.equipment.map((e) => ({
+      mountDraw: e.arm ? turretDraw(known.get(e.component)!) : undefined,
       id: e.id,
       componentId: e.component,
       position: [e.at[0], e.at[1], 0],

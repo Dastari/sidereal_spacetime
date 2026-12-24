@@ -61,6 +61,7 @@ import {
   takeRows,
   type SchemaTables,
 } from "./developer-rows";
+import { goLive, mapBefore } from "./developer-draft-system";
 import { takeLeftCharactersAlong } from "./developer-safety";
 import {
   shipsDockedTo,
@@ -131,6 +132,7 @@ type Effect =
       before: Pick<Host, "name" | "stage" | "planId" | "planRevision">;
     }
   | { did: "named"; id: string; before: string }
+  | { did: "charted"; id: string }
   | {
       did: "revised";
       kind: "item" | "weapon";
@@ -1047,6 +1049,8 @@ function undo(w: Work, operationId: string): Effect {
       return editStation(w, effect.id, effect.before);
     case "named":
       return rename(w, "ship", effect.id, effect.before);
+    case "charted":
+      return { did: "charted", id: mapBefore(w, operationId) };
     case "revised": {
       const had = new Map(
         effect.moved.flatMap(([to, from, items]) =>
@@ -1137,6 +1141,11 @@ function perform(w: Work, change: DeveloperChange): Effect {
         change.tank,
         change.fuelL,
       );
+    case "map":
+      return {
+        did: "charted",
+        id: goLive(w, change.draftId, change.revision),
+      };
     case "undo":
       return undo(w, change.operationId);
   }
@@ -1278,6 +1287,7 @@ const KIND_OF: Readonly<Record<string, string>> = {
   named: "ship",
   edited: "station",
   "jump-drive": "ship",
+  charted: "system",
 };
 /** Designs that can be put into the world now. */
 export function developerDesigns(ctx: Context): string {

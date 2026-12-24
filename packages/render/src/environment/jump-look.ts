@@ -6,8 +6,6 @@
  * rides in a small bubble that light bends round. Numbers only; `hyperspace.ts` draws them.
  */
 export type JumpPhase = "build-up" | "travel" | "exit";
-/** `cut`: walls like cut crystal. `river`: soft flowing light. */
-export type JumpStyle = "cut" | "river";
 /** Goes with the light of the gate. */
 export type JumpColour = "blue" | "red";
 
@@ -16,7 +14,6 @@ export interface JumpMoment {
   /** Seconds since the phase began, and how long it lasts. */
   readonly elapsed: number;
   readonly length: number;
-  readonly style?: JumpStyle;
   readonly colour?: JumpColour;
   /** Half of the ship, metres: along the bow and across. */
   readonly ship: { readonly length: number; readonly width: number };

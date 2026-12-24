@@ -76,6 +76,7 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
     worldAdmission: "characterId",
     authSession: "owner",
     shipPropellant: "id",
+    shipRun: "id",
     shieldSector: "key",
     shieldImpact: "key",
     shipDisruption: "key",
@@ -1769,7 +1770,7 @@ test.each(["fed.s.wren", "fed.l.bastion"])(
     // The totals and the charge, not the wide rows of the solve and the battery.
     expect(m.take().writes).toEqual({
       "worldStep.update": 1,
-      "shipRunning.update": 1,
+      "shipRun.update": 1,
       "shipCharge.update": 1,
     });
   },

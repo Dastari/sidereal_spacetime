@@ -14,17 +14,26 @@ vi.mock("spacetimedb/server", () => ({
         unique() {
           return this;
         },
+        default() {
+          return this;
+        },
       }),
     },
   ),
 }));
 
 import {
+  NO_PATCH_KIT_REFUSAL,
   applyShipVoxelDamage,
   ownShipVoxelDamage,
   repairShipVoxel,
 } from "./ship-voxel-damage";
-import { VOXEL_MAX_CELLS_PER_HIT } from "@sidereal/sim/ship-voxel-damage";
+import { hullPiece, pieceShed } from "./scrap";
+import WREN_R2 from "./fixtures/fed-s-wren-r2.prefab.json";
+import {
+  VOXEL_MAX_CELLS_PER_HIT,
+  voxelToMetresCenter,
+} from "@sidereal/sim/ship-voxel-damage";
 
 function mockTable(indexes: Record<string, string> = {}, primary = "id") {
   const rows: any[] = [];
@@ -89,6 +98,14 @@ function fixture() {
       { by_principal: "principal" },
       "operationId",
     ),
+    inventoryContainer: mockTable({ by_character: "characterId" }),
+    inventoryItem: mockTable({ by_container: "containerId" }),
+    inventoryState: mockTable({}, "characterId"),
+    shipRepairBay: mockTable({ by_ship: "shipId" }, "deviceId"),
+    shipCargoContainer: mockTable({ by_ship: "shipId" }),
+    shipInventoryGrant: mockTable({ by_grantee: "granteeOwner" }),
+    shipPieceShed: mockTable({ by_ship: "shipId" }, "key"),
+    prefabShipPin: mockTable({}, "pin"),
   };
 
   // Seed ship-A owned by Alice, ship-B owned by Bob.
@@ -200,6 +217,40 @@ function fixture() {
   db.constructionPassengerVisit.insert({
     characterId: "char-charlie",
     shipId: "ship-a",
+  });
+
+  // Give Alice a carried pack with patch kits by default for reach/CAS/EVA tests.
+  db.inventoryContainer.insert({
+    id: "pack-alice",
+    characterId: "char-alice",
+    parentItemId: "",
+    kind: "grid",
+    name: "Pack",
+    width: 6,
+    height: 6,
+    maxMassKg: 50,
+    capacityLitres: 0,
+    amountLitres: 0,
+    liquidType: "",
+    shipId: "",
+    localX: 0,
+    localY: 0,
+    carried: true,
+  });
+  db.inventoryItem.insert({
+    id: "kits-alice",
+    characterId: "char-alice",
+    definitionId: "patch-kit",
+    containerId: "pack-alice",
+    equipmentSlot: "",
+    x: 0,
+    y: 0,
+    rotated: false,
+    quantity: 5,
+  });
+  db.inventoryState.insert({
+    characterId: "char-alice",
+    revision: 1n,
   });
 
   const makeCtx = (sender: Identity) =>
@@ -525,4 +576,319 @@ test("repairShipVoxel supports EVA exterior hull repairs within 4.0 m and reject
       operationId: "eva-repair-far",
     }),
   ).toThrow(/4\.0 m/);
+});
+
+test("repairShipVoxel takes patch kits once on success, nothing on refusal, and follows bag -> repair bay -> crate priority", () => {
+  const f = fixture();
+  applyShipVoxelDamage(f.ctxAlice, "ship-a", {
+    deckIndex: 0,
+    x: 1.0,
+    y: 0.0,
+    z: 0.5,
+    radiusM: 0.08,
+    damage: 0.8,
+    maxCells: 1,
+  });
+  const damaged = f.db.shipVoxelDamage.rows[0];
+
+  // Clear Alice's bag -> refusal takes nothing and leaves voxel untouched.
+  f.db.inventoryItem.id.delete("kits-alice");
+  expect(() =>
+    repairShipVoxel(f.ctxAlice, {
+      shipId: "ship-a",
+      deckIndex: damaged.deckIndex,
+      vx: damaged.vx,
+      vy: damaged.vy,
+      vz: damaged.vz,
+      amount: 0.25,
+      expectedRevision: 1n,
+      operationId: "no-kits-1",
+    }),
+  ).toThrow(NO_PATCH_KIT_REFUSAL);
+  expect(f.db.shipVoxelDamage.id.find(damaged.id)?.revision).toBe(1n);
+  expect(f.db.shipVoxelRepairReceipt.rows).toHaveLength(0);
+
+  // Seed 1 kit in Alice's bag, 1 in ship's repair bay, 2 in ship cargo crate.
+  f.db.inventoryItem.insert({
+    id: "bag-kit",
+    characterId: "char-alice",
+    definitionId: "patch-kit",
+    containerId: "pack-alice",
+    equipmentSlot: "",
+    x: 0,
+    y: 0,
+    rotated: false,
+    quantity: 1,
+  });
+  f.db.shipRepairBay.insert({
+    deviceId: "bay-1",
+    shipId: "ship-a",
+    mountId: "mount:bay-1",
+    enabled: true,
+    revision: 1n,
+    stateJson: JSON.stringify({
+      stock: { "patch-kit": 1 },
+      bench: { facility: "fabricator_sm" },
+    }),
+  });
+  f.db.shipCargoContainer.insert({
+    id: "crate-1",
+    shipId: "ship-a",
+    deckId: "deck-a-0",
+    sizeClass: "cargo-crate-small",
+    x: 0,
+    y: 0,
+    quarterTurns: 0,
+    label: "Hold",
+    revision: 1n,
+    updatedMicros: 1n,
+  });
+  f.db.inventoryContainer.insert({
+    id: "crate-1",
+    characterId: "",
+    parentItemId: "",
+    kind: "grid",
+    name: "Hold",
+    width: 8,
+    height: 4,
+    maxMassKg: 500,
+    capacityLitres: 0,
+    amountLitres: 0,
+    liquidType: "",
+    shipId: "ship-a",
+    localX: 0,
+    localY: 0,
+    carried: false,
+  });
+  f.db.inventoryItem.insert({
+    id: "crate-kit",
+    characterId: "",
+    definitionId: "patch-kit",
+    containerId: "crate-1",
+    equipmentSlot: "",
+    x: 0,
+    y: 0,
+    rotated: false,
+    quantity: 2,
+  });
+
+  // Refused repair (stale revision) takes NOTHING from bag, bay, or crate.
+  expect(() =>
+    repairShipVoxel(f.ctxAlice, {
+      shipId: "ship-a",
+      deckIndex: damaged.deckIndex,
+      vx: damaged.vx,
+      vy: damaged.vy,
+      vz: damaged.vz,
+      amount: 0.25,
+      expectedRevision: 99n,
+      operationId: "stale-takes-nothing",
+    }),
+  ).toThrow(/revision conflict/i);
+  expect(f.db.inventoryItem.id.find("bag-kit")?.quantity).toBe(1);
+  expect(
+    JSON.parse(f.db.shipRepairBay.deviceId.find("bay-1").stateJson).stock[
+      "patch-kit"
+    ],
+  ).toBe(1);
+  expect(f.db.inventoryItem.id.find("crate-kit")?.quantity).toBe(2);
+
+  // 1st repair takes from bag first; replaying same opId takes nothing.
+  repairShipVoxel(f.ctxAlice, {
+    shipId: "ship-a",
+    deckIndex: damaged.deckIndex,
+    vx: damaged.vx,
+    vy: damaged.vy,
+    vz: damaged.vz,
+    amount: 0.2,
+    expectedRevision: 1n,
+    operationId: "take-bag-1",
+  });
+  expect(f.db.inventoryItem.id.find("bag-kit")).toBeUndefined();
+  expect(
+    JSON.parse(f.db.shipRepairBay.deviceId.find("bay-1").stateJson).stock[
+      "patch-kit"
+    ],
+  ).toBe(1);
+  repairShipVoxel(f.ctxAlice, {
+    shipId: "ship-a",
+    deckIndex: damaged.deckIndex,
+    vx: damaged.vx,
+    vy: damaged.vy,
+    vz: damaged.vz,
+    amount: 0.2,
+    expectedRevision: 1n,
+    operationId: "take-bag-1",
+  });
+  expect(
+    JSON.parse(f.db.shipRepairBay.deviceId.find("bay-1").stateJson).stock[
+      "patch-kit"
+    ],
+  ).toBe(1);
+
+  // 2nd repair (bag empty) takes from repair bay stock.
+  repairShipVoxel(f.ctxAlice, {
+    shipId: "ship-a",
+    deckIndex: damaged.deckIndex,
+    vx: damaged.vx,
+    vy: damaged.vy,
+    vz: damaged.vz,
+    amount: 0.2,
+    expectedRevision: 2n,
+    operationId: "take-bay-2",
+  });
+  expect(
+    JSON.parse(f.db.shipRepairBay.deviceId.find("bay-1").stateJson).stock[
+      "patch-kit"
+    ],
+  ).toBeUndefined();
+  expect(f.db.shipRepairBay.deviceId.find("bay-1").revision).toBe(2n);
+  expect(f.db.inventoryItem.id.find("crate-kit")?.quantity).toBe(2);
+
+  // Passenger Charlie without a cargo grant cannot draw from ship crates.
+  expect(() =>
+    repairShipVoxel(f.ctxCharlie, {
+      shipId: "ship-a",
+      deckIndex: damaged.deckIndex,
+      vx: damaged.vx,
+      vy: damaged.vy,
+      vz: damaged.vz,
+      amount: 0.2,
+      expectedRevision: 3n,
+      operationId: "charlie-no-grant",
+    }),
+  ).toThrow(NO_PATCH_KIT_REFUSAL);
+  expect(f.db.inventoryItem.id.find("crate-kit")?.quantity).toBe(2);
+
+  // Grant Charlie ship cargo access -> Charlie can use the ship crate's patch kit.
+  f.db.shipInventoryGrant.insert({
+    id: "grant-charlie",
+    shipId: "ship-a",
+    granteeOwner: f.charlie,
+    granteeId: "char-charlie",
+    capability: "inventory.transfer",
+    revoked: false,
+    expiresMicros: 999_999_999n,
+  });
+  repairShipVoxel(f.ctxCharlie, {
+    shipId: "ship-a",
+    deckIndex: damaged.deckIndex,
+    vx: damaged.vx,
+    vy: damaged.vy,
+    vz: damaged.vz,
+    amount: 0.2,
+    expectedRevision: 3n,
+    operationId: "charlie-from-crate",
+  });
+  expect(f.db.inventoryItem.id.find("crate-kit")?.quantity).toBe(1);
+  expect(f.db.shipCargoContainer.id.find("crate-1").revision).toBe(2n);
+});
+
+test("repairShipVoxel calls forgetShed only when a hull edge metre is whole and kits spent exceed its scrap", () => {
+  const f = fixture();
+  f.db.constructionInstance.insert({
+    id: "ship-a",
+    owner: f.alice,
+    documentJson: JSON.stringify({
+      prefab: { document: WREN_R2, catalog: "ship-components-v1@1" },
+    }),
+    revision: 10n,
+  });
+
+  // Two damaged voxels in the same hull edge metre, plus a shed record with 1 kg alloy-sheet scrap.
+  applyShipVoxelDamage(f.ctxAlice, "ship-a", {
+    deckIndex: 0,
+    x: 1.0,
+    y: 0.0,
+    z: 0.5,
+    radiusM: 0.02,
+    damage: 0.8,
+    maxCells: 1,
+  });
+  applyShipVoxelDamage(f.ctxAlice, "ship-a", {
+    deckIndex: 0,
+    x: 1.125,
+    y: 0.0,
+    z: 0.5,
+    radiusM: 0.02,
+    damage: 0.8,
+    maxCells: 1,
+  });
+  const [v1, v2] = f.db.shipVoxelDamage.rows;
+  const [x1, y1] = voxelToMetresCenter(v1);
+  const piece = hullPiece(WREN_R2 as any, [x1, y1]);
+  expect(
+    hullPiece(
+      WREN_R2 as any,
+      voxelToMetresCenter(v2).slice(0, 2) as [number, number],
+    ),
+  ).toBe(piece);
+
+  // Seed scrap of 1 alloy-sheet (1 kg, 5 cr). 1 kit = 1 kg (6 cr), so 1 kit is NOT > 1 kg; 2 kits IS > 1 kg.
+  f.db.shipPieceShed.insert({
+    key: `ship-a|${piece}`,
+    shipId: "ship-a",
+    piece,
+    cells: 2,
+    billJson: JSON.stringify({ "alloy-sheet": 1 }),
+    kitsSpent: 0,
+  });
+
+  // Repairing first voxel leaves v2 damaged -> metre is NOT whole yet; shed stays with kitsSpent=1.
+  repairShipVoxel(f.ctxAlice, {
+    shipId: "ship-a",
+    deckIndex: v1.deckIndex,
+    vx: v1.vx,
+    vy: v1.vy,
+    vz: v1.vz,
+    amount: 1,
+    expectedRevision: 1n,
+    operationId: "shed-1",
+  });
+  expect(pieceShed(f.db, "ship-a", piece)).toEqual({ "alloy-sheet": 1 });
+  expect(f.db.shipPieceShed.key.find(`ship-a|${piece}`).kitsSpent).toBe(1);
+
+  // Repairing second voxel makes the metre whole with 2 kits spent (2 kg, 12 cr > 1 kg, 5 cr) -> forgetShed!
+  repairShipVoxel(f.ctxAlice, {
+    shipId: "ship-a",
+    deckIndex: v2.deckIndex,
+    vx: v2.vx,
+    vy: v2.vy,
+    vz: v2.vz,
+    amount: 1,
+    expectedRevision: 1n,
+    operationId: "shed-2",
+  });
+  expect(pieceShed(f.db, "ship-a", piece)).toEqual({});
+
+  // Now test when kits spent do NOT exceed scrap: 1 voxel damaged, 3 kg scrap, 1 kit spent -> kept!
+  applyShipVoxelDamage(f.ctxAlice, "ship-a", {
+    deckIndex: 0,
+    x: 1.0,
+    y: 0.0,
+    z: 0.5,
+    radiusM: 0.02,
+    damage: 0.8,
+    maxCells: 1,
+  });
+  const v3 = f.db.shipVoxelDamage.rows[0];
+  f.db.shipPieceShed.insert({
+    key: `ship-a|${piece}`,
+    shipId: "ship-a",
+    piece,
+    cells: 16,
+    billJson: JSON.stringify({ "alloy-sheet": 3 }),
+    kitsSpent: 0,
+  });
+  repairShipVoxel(f.ctxAlice, {
+    shipId: "ship-a",
+    deckIndex: v3.deckIndex,
+    vx: v3.vx,
+    vy: v3.vy,
+    vz: v3.vz,
+    amount: 1,
+    expectedRevision: 1n,
+    operationId: "shed-3-underpaid",
+  });
+  expect(pieceShed(f.db, "ship-a", piece)).toEqual({ "alloy-sheet": 3 });
 });

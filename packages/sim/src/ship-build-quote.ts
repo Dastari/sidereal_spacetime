@@ -1,0 +1,189 @@
+/**
+ * What a change of a ship costs, and where everything for it comes from (#985). Pure, so that the
+ * window shows exactly what the server will take.
+ */
+import type { PrefabComponentCatalog } from "@sidereal/content/ship-prefab";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import {
+  addBill,
+  partMaterials,
+  SHIP_MATERIAL_PRICE,
+  type ShipMaterial,
+} from "@sidereal/content/ship-materials";
+import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
+import type { ShipContents } from "./ship-build-contents";
+import type { ShipBuildMode } from "./ship-build-queue";
+import type { ShipDesignUpdate } from "./ship-design-upgrade";
+import type { ShipOrder } from "./ship-order";
+import {
+  askPrice,
+  planShelves,
+  shelfNow,
+  type Shelf,
+  type ShelfRow,
+} from "./station-economy";
+
+/** The counter where a ship is changed. */
+export const SHIP_BUILD_SHOP_ID = "ship-hall";
+
+export interface ShipQuoteLine {
+  definitionId: string;
+  quantity: number;
+  credits: number;
+  /** Undefined for material that no shop has a shelf for. */
+  shelf?: Shelf;
+}
+export interface ShipQuote {
+  credits: number;
+  /** Taken from what already waits for this player at the Freight exchange: costs nothing. */
+  own: Record<string, number>;
+  bought: ShipQuoteLine[];
+  /** All of it goes to the Freight exchange. */
+  back: Record<string, number>;
+  /** What the shops do not have now. The order is refused as long as there is one. */
+  missing: { definitionId: string; name: string; quantity: number }[];
+}
+
+const COMMON = "common";
+/** Material is weighed out: priced by the ten, and rounded once for the whole order. */
+const WEIGHED = 10;
+
+export function quoteShipOrder(
+  order: ShipOrder,
+  {
+    catalog,
+    planId,
+    shelfOf,
+    ownOf,
+    nowMicros,
+  }: {
+    catalog: PrefabComponentCatalog;
+    planId: string;
+    shelfOf: (shopId: string, definitionId: string) => ShelfRow | undefined;
+    ownOf: (definitionId: string) => number;
+    nowMicros: bigint;
+  },
+): ShipQuote {
+  const parts: Record<string, number> = {},
+    names = new Map<string, string>(),
+    back = { ...order.left };
+  for (const { kind, what, name } of order.goesIn) {
+    if (kind === "furniture") continue;
+    addBill(parts, { [shipPartItemId(what)]: 1 });
+    names.set(shipPartItemId(what), name);
+  }
+  for (const piece of order.comesOut) {
+    if (piece.kind === "furniture") continue;
+    const item = shipPartItemId(piece.what);
+    // A part that is no goods comes back as what it is made of.
+    addBill(
+      back,
+      shipPart(item)
+        ? { [item]: 1 }
+        : partMaterials(piece.what, catalog.get(piece.what)?.massKg ?? 0),
+    );
+  }
+  // Only what is made of parts can be needed and left over at the same time.
+  const needs = { ...parts, ...order.needs };
+  for (const id of Object.keys(needs)) {
+    const both = Math.min(needs[id]!, back[id] ?? 0);
+    if (!both) continue;
+    addBill(needs, { [id]: both }, -1);
+    addBill(back, { [id]: both }, -1);
+  }
+
+  const quote: ShipQuote = {
+    credits: 0,
+    own: {},
+    bought: [],
+    back,
+    missing: [],
+  };
+  let material = 0;
+  for (const [definitionId, needed] of Object.entries(needs)) {
+    const own = Math.min(needed, ownOf(definitionId));
+    if (own) quote.own[definitionId] = own;
+    let left = needed - own;
+    const loose = SHIP_MATERIAL_PRICE[definitionId as ShipMaterial];
+    const shelves = planShelves(planId)
+      .filter(
+        ({ shop, offer }) =>
+          offer.definitionId === definitionId &&
+          offer.quality === COMMON &&
+          !shop.faction,
+      )
+      .map((shelf) => {
+        const { quantity } = shelfNow(
+          shelfOf(shelf.shop.id, definitionId),
+          shelf,
+          nowMicros,
+        );
+        const { offer } = shelf;
+        const each =
+          loose === undefined
+            ? askPrice(shelf, quantity)
+            : askPrice(
+                { ...shelf, offer: { ...offer, price: offer.price * WEIGHED } },
+                quantity,
+              ) / WEIGHED;
+        return { shelf, quantity, each };
+      })
+      .sort((a, b) => a.each - b.each);
+    const buy = (quantity: number, each: number, shelf?: Shelf) => {
+      if (!quantity) return;
+      left -= quantity;
+      const credits = quantity * each;
+      if (loose === undefined) quote.credits += credits;
+      else material += credits;
+      quote.bought.push({ definitionId, quantity, credits, shelf });
+    };
+    for (const { shelf, quantity, each } of shelves)
+      buy(Math.min(left, quantity), each, shelf);
+    // The yard orders by itself what no shop of the station sells yet.
+    if (!shelves.length && loose !== undefined) buy(left, loose);
+    if (left)
+      quote.missing.push({
+        definitionId,
+        name:
+          parts[definitionId] === undefined
+            ? inventoryDefinition(definitionId).name
+            : names.get(definitionId)!,
+        quantity: left,
+      });
+  }
+  quote.credits += Math.ceil(material - 1e-6);
+  return quote;
+}
+
+/** The answer as the window reads it; whole numbers that may be long are text. */
+export interface ShipsAtCounter {
+  stationId: string;
+  planId: string;
+  nowMicros: string;
+  /** Server switch (#986): "instant" (first version, credits) or "queue" (drones build over time). */
+  buildMode?: ShipBuildMode;
+  ships: {
+    shipId: string;
+    name: string;
+    revision: string;
+    documentJson: string;
+    deckId: string;
+    floorM: number;
+    x: number;
+    y: number;
+    heading: number;
+    contents: ShipContents;
+    /** Present when a newer revision of this ship's prefab design exists (#1065). */
+    designUpdate?: ShipDesignUpdate;
+    /** Why it cannot be changed now, in words for the player. */
+    problem: string;
+  }[];
+  shelves: {
+    shopId: string;
+    definitionId: string;
+    quantity: number;
+    sinceMicros: string;
+  }[];
+  /** Goods on ships that are on their way. */
+  coming: { definitionId: string; arrivesMicros: string }[];
+}

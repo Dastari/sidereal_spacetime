@@ -55,6 +55,8 @@ export interface SharedWorldDatabase {
   worldJoinReceipt: Table<JoinReceiptRow, "id"> & {
     by_owner: { filter(owner: Identity): Iterable<JoinReceiptRow> };
   };
+  /** Not there in the databases of older tests. */
+  systemMapDefinition?: { id: { find(id: string): unknown } };
   legacyBodyAlias: Table<LegacyAliasRow, "legacyBodyId"> & {
     by_ship: { filter(shipId: string): Iterable<LegacyAliasRow> };
   };
@@ -194,6 +196,7 @@ function descriptor(
     height: body.height,
     massKg: body.massKg,
     charted: body.kind !== "asteroid",
+    name: "",
   };
 }
 /** Trusted pinned seed only. No account, caller coordinates, random or latest-art lookup.
@@ -220,13 +223,17 @@ export function ensureCanonicalSystem(db: SharedWorldDatabase): SystemRow {
       existing.migrationRevision !== expected.migrationRevision)
   )
     throw new SenderError("Explicit canonical seed migration required");
+  // Once a map was saved, that map says what the planets are like, and which there are (#1063).
+  const charted = !!db.systemMapDefinition?.id.find(expected.id);
   for (const body of SHARED_SYSTEM_SEED.bodies) {
+    if (existing && charted && body.kind !== "asteroid") continue;
     const prior = db.systemBody.id.find(body.id),
       motion = db.bodyWorldMotion.bodyId.find(body.id);
     if (existing) {
       if (
         !prior ||
-        snapshot(prior) !== snapshot(descriptor(body)) ||
+        snapshot({ ...prior, name: prior.name ?? "" }) !==
+          snapshot(descriptor(body)) ||
         !motion ||
         motion.systemId !== expected.id
       )

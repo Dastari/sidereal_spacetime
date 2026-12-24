@@ -117,6 +117,34 @@ describe("ship-mounts pure rules", () => {
         .ok,
     ).toBe(true);
 
+    // #1056: hull.face.* is for drives only; side guns require hull.gun.*.
+    const sideGunOnDrive = validateComponentForMountFrame(
+      "hull.face.sm",
+      "side-cannon.sm",
+      catalog,
+    );
+    expect(sideGunOnDrive.ok).toBe(false);
+    expect(sideGunOnDrive.reason).toMatch(/This slot is for a drive/);
+    expect(
+      validateComponentForMountFrame("hull.face.md", "side-cannon.md", catalog)
+        .ok,
+    ).toBe(false);
+    expect(
+      validateComponentForMountFrame("hull.face.sm", "ion-drive.sm", catalog)
+        .ok,
+    ).toBe(true);
+    expect(
+      validateComponentForMountFrame("hull.gun.sm", "side-cannon.sm", catalog)
+        .ok,
+    ).toBe(true);
+    expect(
+      validateComponentForMountFrame("hull.gun.md", "side-cannon.md", catalog)
+        .ok,
+    ).toBe(true);
+    expect(
+      validateComponentForMountFrame("hull.gun.sm", "ion-drive.sm", catalog).ok,
+    ).toBe(false);
+
     // Wrong socket/family rejected (weapon on interior frame, handheld pistol anywhere).
     expect(
       validateComponentForMountFrame("interior.md", "autocannon.sm", catalog)

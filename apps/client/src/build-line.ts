@@ -8,6 +8,7 @@ import {
   type BuildLineState,
   type BuildTool,
 } from "@sidereal/canvas-ui/build-line";
+import { FACILITY_NAMES, machineName } from "@sidereal/canvas-ui/machines";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { Heading } from "@sidereal/content/conveyor";
 import type { Bill } from "@sidereal/content/industry-core";
@@ -114,10 +115,30 @@ const TOOLS: readonly BuildTool[] = [
   },
   {
     id: "smelter",
-    name: "Small smelter",
-    short: "Smelter",
+    name: machineName(
+      BUILD_MACHINES.smelter.facility,
+      BUILD_MACHINES.smelter.size,
+    ),
+    short: FACILITY_NAMES[BUILD_MACHINES.smelter.facility],
     text: goodsText(BUILD_PRICES.smelter).replace(" and ", ", "),
     icon: "smelter",
+  },
+  {
+    id: "press",
+    name: machineName(BUILD_MACHINES.press.facility, BUILD_MACHINES.press.size),
+    short: FACILITY_NAMES[BUILD_MACHINES.press.facility],
+    text: goodsText(BUILD_PRICES.press).replace(" and ", ", "),
+    icon: "hammer",
+  },
+  {
+    id: "refinery",
+    name: machineName(
+      BUILD_MACHINES.refinery.facility,
+      BUILD_MACHINES.refinery.size,
+    ),
+    short: FACILITY_NAMES[BUILD_MACHINES.refinery.facility],
+    text: goodsText(BUILD_PRICES.refinery).replace(" and ", ", "),
+    icon: "flask",
   },
   {
     id: "take",
@@ -146,6 +167,8 @@ const pieceNames: Record<BuildKind, readonly [string, string]> = {
   merger: ["a merger", "mergers"],
   crate: ["a crate", "crates"],
   smelter: ["a smelter", "smelters"],
+  press: ["a press", "presses"],
+  refinery: ["a refinery", "refineries"],
 };
 /** `3 belts, a crate and a smelter` */
 export function piecesText(kinds: readonly BuildKind[]) {
@@ -405,8 +428,10 @@ export function openBuildLineService(
     Math.floor(x),
     Math.floor(y),
   ];
+  const isDeckFixture = (t: Tool) =>
+    t === "crate" || Object.hasOwn(BUILD_MACHINES, t);
   /** Crates and machines always stand on the deck. */
-  const levelNow = () => (tool === "crate" || tool === "smelter" ? 0 : level);
+  const levelNow = () => (isDeckFixture(tool) ? 0 : level);
   const beltEnd = ([x, y]: StationPoint, on: number): BeltEnd =>
     on ? [x, y, on] : [x, y];
   /** What a press at the pointer would do. */
@@ -441,7 +466,7 @@ export function openBuildLineService(
   let lookKey = "";
   function planned(now: Place): Look {
     // Belts are planned by the cell, so a small move asks for no new route.
-    const whole = tool !== "crate" && tool !== "smelter";
+    const whole = !isDeckFixture(tool);
     const at = pointer && lineAt(now, pointer);
     const key = JSON.stringify([
       placeKey,

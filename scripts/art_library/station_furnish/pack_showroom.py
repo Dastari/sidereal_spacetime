@@ -1,17 +1,19 @@
-"""Pack the showroom stands for GitHub's checks, which do not fetch LFS files.
+"""Pack one group of pieces for GitHub's checks, which do not fetch LFS files: the showroom stands, or the group named.
 Run after build.py:
 
-  python3 scripts/art_library/station_furnish/pack_showroom.py
+  python3 scripts/art_library/station_furnish/pack_showroom.py [power]
 """
 import hashlib
 import json
 import lzma
+import sys
 import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-MODEL = ROOT / "assets/runtime/station/furnish-r005/showroom.glb"
-ARCHIVE = "assets/ci/station-showroom-r001-lfs.tar.xz"
+GROUP = sys.argv[1] if len(sys.argv) > 1 else "showroom"
+MODEL = ROOT / f"assets/runtime/station/furnish-r005/{GROUP}.glb"
+ARCHIVE = f"assets/ci/station-{GROUP}-r001-lfs.tar.xz"
 LIST = ROOT / "assets/ci/lfs-objects-r001.json"
 
 sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()

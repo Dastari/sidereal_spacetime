@@ -20,6 +20,7 @@ import {
   firstInventoryPlacement,
   validateInventory,
 } from "@sidereal/sim/inventory";
+import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { isTestCopy } from "./armoury";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import type { access } from "./inventory";
@@ -179,7 +180,10 @@ export function changePack(
   a: Access,
   change: Bill,
   reason: string,
+  sourceFor?: string | ((id: string) => string | undefined),
 ) {
+  const sourceOf = (id: string) =>
+    typeof sourceFor === "function" ? sourceFor(id) : sourceFor;
   const items = planned(ctx, a, change);
   if (!items)
     throw new SenderError(
@@ -214,6 +218,17 @@ export function changePack(
       });
     } else if (count(item) !== count(old)) {
       ctx.db.inventoryItem.id.update(item);
+      if (
+        count(item) > count(old) &&
+        sourceOf(item.definitionId) === CRAFTED_ITEM_SOURCE
+      ) {
+        const pin = ctx.db.inventoryItemPin.itemId.find(item.id);
+        if (pin && pin.source !== CRAFTED_ITEM_SOURCE)
+          ctx.db.inventoryItemPin.itemId.update({
+            ...pin,
+            source: CRAFTED_ITEM_SOURCE,
+          });
+      }
       recordLifecycleEvent(ctx, ref(item), "object.updated", cause, {
         quantity: count(item),
         reason,
@@ -223,7 +238,7 @@ export function changePack(
   for (const item of items) {
     if (before.has(item.id)) continue;
     ctx.db.inventoryItem.insert(item);
-    commitPin(ctx, a.defs, item.id);
+    commitPin(ctx, a.defs, item.id, sourceOf(item.definitionId));
     recordLifecycleEvent(ctx, ref(item), "object.created", cause, {
       reason,
       quantity: count(item),

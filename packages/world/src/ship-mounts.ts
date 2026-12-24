@@ -32,6 +32,8 @@ import {
   CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "@sidereal/content/inventory";
+import { validateMount } from "@sidereal/content/ship-prefab";
+import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import {
   SHIP_COMPONENT_CATALOG_ID,
   SHIP_COMPONENT_CATALOG_REVISION,
@@ -613,6 +615,27 @@ export function socketShipComponent(
   );
   if (!compat.ok || !compat.componentDefinitionId)
     fail(compat.reason ?? "Item is incompatible with mount frame");
+
+  // Side guns (#1056) must sit on whole tiles and have free barrel clearance in the ship design.
+  if (compat.frame?.kind.startsWith("hull.gun.")) {
+    const instance = ctx.db.constructionInstance?.id.find(args.shipId);
+    const binding = instance ? prefabBindingOf(instance) : undefined;
+    if (binding) {
+      const baseMount = binding.doc.mounts.find((m) => m.id === mountId);
+      if (baseMount) {
+        const issues = validateMount(
+          binding.doc,
+          { ...baseMount, component: compat.componentDefinitionId! },
+          prefabComponentCatalogFor(binding.catalog),
+        );
+        const sideIssue = issues.find(
+          (issue) =>
+            issue.code === "mount.face-grid" || issue.code === "mount.barrels",
+        );
+        if (sideIssue) fail(sideIssue.message);
+      }
+    }
+  }
 
   // Detach physical item from its container while preserving its exact UUID row.
   const previousContainerId = item.containerId;

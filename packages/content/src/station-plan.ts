@@ -177,6 +177,8 @@ export interface StationFixture {
   at: StationPoint;
   rotationDeg: number;
   size?: [number, number, number];
+  /** Stands on a base of this height, metres. */
+  raisedM?: number;
   material?: string;
   group?: string;
   /** What a sign or a neon says, when it is not simply the room's name. */

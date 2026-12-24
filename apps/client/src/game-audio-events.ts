@@ -20,12 +20,14 @@ import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { gameAudio } from "./game-audio";
 import { createFactorySounds } from "./factory-sounds";
+import { createGateSounds, type GateListener } from "./gate-sounds";
+import type { jumpGateScene } from "./jump-gate";
 import { createSoundPaths, type SoundPaths } from "@sidereal/sim/sound-path";
 import { shipSoundPlan, type ShipCabin } from "./ship-sound-plan";
 import { createStationSounds, falloff } from "./station-sounds";
 type Audio = Pick<
   typeof gameAudio,
-  "play" | "weapon" | "arm" | "cancelWeapon" | "update" | "cameraAlpha"
+  "play" | "stop" | "weapon" | "arm" | "cancelWeapon" | "update" | "cameraAlpha"
 >;
 /** Whether the renderer sends weapon events for this action (the rule in combat-fx.ts). */
 function sendsEvents(a: CombatActionState) {
@@ -305,18 +307,41 @@ export function createWorldSound(audio: Audio = gameAudio) {
     previous ? panOf(previous, x, y) : 0,
   );
   const factory = createFactorySounds();
+  const gates = createGateSounds(play, audio.stop);
+  /** The field of a gate takes hold of the whole hull. A suit that floats free hears nothing. */
+  const atGates = (s: SceneState): GateListener => ({
+    shipId: s.mountShipId,
+    placeOf(x, y) {
+      if (s.eva && s.eva.phase !== "maglocked" && !s.eva.cycling) return;
+      const c = Math.cos(s.heading),
+        sin = Math.sin(s.heading),
+        dx = x - s.x,
+        dy = y - s.y,
+        lx = dx * c + dy * sin,
+        ly = dy * c - dx * sin;
+      return {
+        metres: Math.hypot(lx - s.localX, ly - s.localY),
+        pan: panOf(s, lx, ly),
+      };
+    },
+  });
   let cabinOf: ShipCabin | undefined,
     cabin: ReturnType<typeof shipSoundPlan>,
     paths: SoundPaths | undefined,
     linesAt = 0;
   const walkers = new Map<string, { x: number; y: number; gone: number }>();
   /** What keeps sounding where it stands. */
-  const standing = (s: SceneState) => ({
-    ...onStation.update(s),
-    ...factory.update(s.factoryLines, (x, y, deck) =>
-      placeOf(s, x, y, { deck }),
-    ),
-  });
+  const standing = (s: SceneState) => {
+    const here = onStation.update(s),
+      gate = gates.update(atGates(s));
+    return {
+      loops: [...(here.loops ?? []), ...(gate.loops ?? [])],
+      soon: [...(here.soon ?? []), ...(gate.soon ?? [])],
+      ...factory.update(s.factoryLines, (x, y, deck) =>
+        placeOf(s, x, y, { deck }),
+      ),
+    };
+  };
   let previous: SceneState | undefined,
     last: Feedback | undefined,
     mix: SoundState | undefined,
@@ -344,6 +369,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       recent.clear();
       doors.clear();
       onStation.clear();
+      gates.clear();
       factory.clear();
       walkers.clear();
       audio.update();
@@ -782,6 +808,11 @@ export function createWorldSound(audio: Audio = gameAudio) {
       const s = previous;
       if (onStation.moment(moment) && s?.stationWays && mix)
         audio.update((mix = { ...mix, ...standing(s) }));
+    },
+    /** In each frame: what the gates in view do now. */
+    gateMoment(scene: ReturnType<typeof jumpGateScene>) {
+      if (previous && gates.moment(scene, atGates(previous)) && mix)
+        audio.update((mix = { ...mix, ...standing(previous) }));
     },
     /** In each frame with machines in view. What they do changes without a word
      * from the server, so they are read a few times a second. */

@@ -9,6 +9,7 @@ import {
   npcProfile,
   type NpcManner,
   type NpcTrade,
+  servesShop,
 } from "./npcs";
 
 export const NPC_OCCASIONS = [
@@ -25,14 +26,23 @@ export interface NpcRemark {
   id: string;
   on: NpcOccasion;
   text: string;
-  /** Who would say it; everybody when left out. */
+  /** Who would say it; everybody in a shop when left out. Guards, dock staff
+   * and visitors sell nothing: they say only the lines of their trade. */
   manners?: readonly NpcManner[];
   trades?: readonly NpcTrade[];
+  /** Only in a shop with a room of its own: nobody comes "in" at a kiosk. */
+  room?: true;
   /** Ids of the people it belongs to, for what is only true at their place. */
   npcs?: readonly string[];
   /** Reserved for the conditions of #879. Until they exist such a line stays unsaid. */
   when?: unknown;
 }
+/*
+ * A line that says something about the player must be true whenever it can be
+ * said. Nobody here knows what the player wears, carries or did before: ask, or
+ * talk about the shop. `buy` comes only after a purchase of that player.
+ */
+
 /** What fits in a bubble of two lines or three short ones. */
 export const NPC_REMARK_MAX = 80;
 
@@ -69,7 +79,7 @@ export function readNpcRemarks(data: unknown): readonly NpcRemark[] {
 }
 export const NPC_REMARKS = readNpcRemarks(file);
 
-const mix = (text: string) => {
+export const mix = (text: string) => {
   let n = 0x811c9dc5;
   for (const letter of text)
     n = Math.imul(n ^ letter.charCodeAt(0), 0x01000193);
@@ -86,7 +96,7 @@ const SLOT_S = 20;
  * nothing else.
  */
 export function npcRemark(
-  npc: { id: string; manner: NpcManner; trade: NpcTrade },
+  npc: { id: string; manner: NpcManner; trade: NpcTrade; indoors?: boolean },
   on: NpcOccasion,
   sharedMs: number,
   heard: readonly string[] = [],
@@ -96,8 +106,11 @@ export function npcRemark(
     (r) =>
       r.on === on &&
       r.when === undefined &&
+      (!r.room || !!npc.indoors) &&
       (!r.manners || r.manners.includes(npc.manner)) &&
-      (!r.trades || r.trades.includes(npc.trade)) &&
+      (r.trades
+        ? r.trades.includes(npc.trade)
+        : !!r.npcs || servesShop(npc.trade)) &&
       (!r.npcs || r.npcs.includes(npc.id)),
   );
   const fresh = fits.filter((r) => !heard.includes(r.id)),

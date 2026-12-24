@@ -15,6 +15,7 @@ import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
 import type { characterSight } from "./character-sight-tables";
 import type world from "./index";
 import { sightOf } from "./interior-visibility";
+import { checkCargoReach, syncCargoReach } from "./scoped-inventory-authority";
 
 type Sight = Infer<typeof characterSight.rowType>;
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
@@ -51,8 +52,10 @@ export function syncSight(db: Partial<Db>, row: Character) {
     sights.id.update(next);
   if (known.size >= MAX_KNOWN) known.clear();
   known.set(row.id, spot(row));
+  syncCargoReach(db, row);
 }
 /** World step: covers a table that was just added, and a position changed without `saveCharacter`. */
 export function checkSight(db: Partial<Db>, row: Character) {
   if (known.get(row.id) !== spot(row)) syncSight(db, row);
+  else checkCargoReach(db, row);
 }

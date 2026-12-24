@@ -26,6 +26,21 @@ export const retiredIdentity = table(
     linkedMicros: t.u64(),
   },
 );
+/**
+ * Derived per-owner game view read gate (#758).
+ *
+ * `auth_session` changes on token refresh (`bind_game_session`) and multi-tab socket
+ * connects/disconnects, while views only care whether the owner currently has any live
+ * non-retired game session. Writing this row only when `allowed` flips avoids re-running
+ * ~100 subscribed views on every session refresh or extra socket lifecycle event.
+ */
+export const gameReadAccess = table(
+  { name: "game_read_access" },
+  {
+    owner: t.identity().primaryKey(),
+    allowed: t.bool(),
+  },
+);
 export const identityLink = table(
   {
     name: "identity_link",

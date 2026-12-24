@@ -59,14 +59,29 @@ export function fitSilencer(
       if (silencer.definitionId !== kind.id)
         fail(`This gun takes the ${kind.name.toLowerCase()}`);
       if (isTestCopy(ctx, silencer.id)) fail("Test parts stay at the station");
-      detachCarried(ctx, a.actor.id, silencer.id);
-      ctx.db.itemRoll.itemId.update({ ...row, silencerId: silencer.id });
+      const silencerSource = detachCarried(ctx, a.actor.id, silencer.id);
+      ctx.db.itemRoll.itemId.update({
+        ...row,
+        silencerId: silencer.id,
+        silencerSource,
+      });
       note(silencer.id, gun.id, "on");
       return;
     }
     const id = row.silencerId || fail("It has no silencer");
-    const containerId = returnToBags(ctx, a, id, kind.id, "silencer");
-    ctx.db.itemRoll.itemId.update({ ...row, silencerId: "" });
+    const containerId = returnToBags(
+      ctx,
+      a,
+      id,
+      kind.id,
+      "silencer",
+      row.silencerSource,
+    );
+    ctx.db.itemRoll.itemId.update({
+      ...row,
+      silencerId: "",
+      silencerSource: "",
+    });
     note(id, containerId, "off");
   });
 }

@@ -68,6 +68,7 @@ import {
   saveFigures,
   settleCharge,
   withFigures,
+  tanksOf,
 } from "./ship-running";
 import { shipMotionsIn, type ShipMotionRow } from "./ship-motion";
 import { systemsWithShips } from "./star-system";
@@ -135,7 +136,7 @@ function reconcile(
   shipId: string,
   catalog: string,
   compiled: PrefabShipSystemsCompile,
-  policy: "issue" | "compile" | "legacy",
+  policy: "issue" | "compile" | "legacy" | "refit",
 ) {
   let changed = false;
   /** Before the first change: which devices store energy is about to be another list. */
@@ -189,7 +190,7 @@ function reconcile(
         id,
         shipId,
         capacityL,
-        remainingL: policy === "compile" ? 0 : capacityL,
+        remainingL: policy === "compile" || policy === "refit" ? 0 : capacityL,
       });
     recordLifecycleEvent(
       ctx,
@@ -205,13 +206,50 @@ function reconcile(
       { mountId: d.id, energyJ, policy },
     );
   }
+  const fuel = new Map(
+    tanksOf(ctx.db, shipId).map((tank) => [tank.id, tank.remainingL]),
+  );
+  let spareJ = 0,
+    spareL = 0;
   for (const row of old)
     if (!seen.has(row.id)) {
       change();
+      spareJ += row.energyJ;
+      spareL += fuel.get(row.id) ?? 0;
       retire(ctx, row);
     }
+  if (policy === "refit") pourOver(ctx, shipId, devices, spareJ, spareL);
   if (changed) syncFuel(ctx.db, shipId);
   return changed ? devicesOf(ctx.db, shipId) : old;
+}
+/** A shipyard fills what it leaves in the ship with what was in the tanks and batteries that it took
+ * out. New ones are empty, so changing parts never makes fuel or charge. */
+function pourOver(
+  ctx: Context,
+  shipId: string,
+  devices: ReturnType<typeof powerDevices>,
+  energyJ: number,
+  fuelL: number,
+) {
+  const capacityJ = new Map(devices.map((d) => [d.id, d.capacityJ]));
+  for (const row of devicesOf(ctx.db, shipId)) {
+    const more = Math.min(
+      energyJ,
+      (capacityJ.get(row.mountId) ?? 0) - row.energyJ,
+    );
+    if (!(more > 0)) continue;
+    energyJ -= more;
+    ctx.db.shipPowerDevice.id.update({ ...row, energyJ: row.energyJ + more });
+  }
+  for (const tank of tanksOf(ctx.db, shipId)) {
+    const more = Math.min(fuelL, tank.capacityL - tank.remainingL);
+    if (!(more > 0)) continue;
+    fuelL -= more;
+    ctx.db.shipPropellant.id.update({
+      ...tank,
+      remainingL: tank.remainingL + more,
+    });
+  }
 }
 function retire(
   ctx: Context,
@@ -243,7 +281,11 @@ function retire(
   ctx.db.shipPowerDevice.id.delete(row.id);
 }
 /** Called only by trusted prefab install. Existing matching devices retain their UUID/J. */
-export function installPrefabPower(ctx: Context, shipId: string) {
+export function installPrefabPower(
+  ctx: Context,
+  shipId: string,
+  policy: "issue" | "refit" = "issue",
+) {
   const marker = ctx.db.shipPowerInstallation.shipId.find(shipId);
   if (!marker)
     ctx.db.shipPowerInstallation.insert({
@@ -268,7 +310,7 @@ export function installPrefabPower(ctx: Context, shipId: string) {
       });
   }
   const pinned = pinnedShip(ctx, shipId);
-  reconcile(ctx, shipId, pinned.binding.catalog, compile(ctx, pinned), "issue");
+  reconcile(ctx, shipId, pinned.binding.catalog, compile(ctx, pinned), policy);
   ctx.db.shipPowerState.shipId.delete(shipId);
   dropPowerLevel(ctx.db, shipId);
 }
