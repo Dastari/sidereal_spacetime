@@ -1,25 +1,35 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
-import { crewPublicAssets } from "../crew-public-assets";
+import { assetContentType, crewPublicAssets } from "../crew-public-assets";
 
 const path = (relative: string) =>
   fileURLToPath(new URL(relative, import.meta.url));
-/** Item pictures come from the source tree; no prepared app is needed. */
-const itemPictures: Plugin = {
-  name: "item-pictures",
+/** Pictures and models come from the source tree; no prepared app is needed. */
+const sourceAssets: Plugin = {
+  name: "source-assets",
   configureServer(server) {
     server.middlewares.use((request, response, next) => {
       const name =
-        /^\/assets\/((?:equipment|crew\/items\/r\d+)\/icons\/(?:grid\/)?[a-z0-9-]+\.png)(?:\?|$)/.exec(
+        /^\/assets\/((?:[a-z0-9_-][a-z0-9._-]*\/)*[a-z0-9_-][a-z0-9._-]*)(?:\?|$)/i.exec(
           request.url ?? "",
         )?.[1];
       if (!name) return next();
       readFile(path("../../assets/runtime/" + name)).then(
-        (data) => response.setHeader("Content-Type", "image/png").end(data),
-        next,
+        (data) =>
+          response.setHeader("Content-Type", assetContentType(name)).end(data),
+        () => next(),
       );
     });
+  },
+};
+/** There is no scene here: the interface paints straight onto its canvas. */
+const noScene: Plugin = {
+  name: "no-scene",
+  enforce: "pre",
+  load(id) {
+    if (id.split("?")[0]!.endsWith("/canvas-ui/src/scene-surface.ts"))
+      return "export const sceneSurface = () => undefined;";
   },
 };
 export default defineConfig({
@@ -27,7 +37,7 @@ export default defineConfig({
   root: path("."),
   publicDir: path("../../apps/client/public"),
   cacheDir: path("../../output/vite-game-ui"),
-  plugins: [itemPictures, crewPublicAssets()],
+  plugins: [noScene, sourceAssets, crewPublicAssets()],
   server: {
     host: "127.0.0.1",
     port: 5492,

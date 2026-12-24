@@ -6,6 +6,7 @@ export * from "./button";
 export * from "./card";
 export * from "./composed";
 export * from "./flow-line";
+export * from "./hit-direction";
 export * from "./hud";
 export * from "./icon";
 export * from "./input-hint";

@@ -54,6 +54,7 @@ import {
   type SpeechBubble,
 } from "./speech-bubble";
 export type { SpeechBubble } from "./speech-bubble";
+export type { WarningView } from "./talk";
 import { createContextNotice, type ContextNotice } from "./context-notice";
 export type { ContextNotice } from "./context-notice";
 import {
@@ -146,6 +147,13 @@ import {
 } from "./toolkit";
 import { sceneSurface } from "./scene-surface";
 import {
+  drawWarning,
+  WARNING_H,
+  warningRect,
+  warningRevision,
+  type WarningView,
+} from "./talk";
+import {
   airlockCountdown,
   drawAirlockStatus,
   type AirlockStatus,
@@ -175,10 +183,17 @@ import {
   combatSupplyLine,
   createCombatFeedback,
   type CombatHitFeedback,
+  type BodyCompass,
+  type StruckFeedback,
   type VitalsFeedback,
 } from "./combat-feedback";
 export { carriedRefills } from "./combat-feedback";
-export type { CombatHitFeedback, VitalsFeedback } from "./combat-feedback";
+export type {
+  BodyCompass,
+  CombatHitFeedback,
+  StruckFeedback,
+  VitalsFeedback,
+} from "./combat-feedback";
 import { cargoReload, type RearmIntent } from "./ship-rearm";
 import { actionBarRect, playerStatusRect, contextHudRects } from "./action-bar";
 import { drawEffectStatus, type EffectStatus } from "./effect-status";
@@ -306,6 +321,8 @@ export type GameUIState = {
   };
   /** Own authoritative health (own_character_vitals). */
   vitals?: VitalsFeedback;
+  /** The sides that the last hits came from (own_struck). */
+  struck?: StruckFeedback;
   /** Fires, stuns and shields at work on the player. */
   effects?: readonly EffectStatus[];
   suit?: CrewStatus["suit"];
@@ -400,6 +417,7 @@ export type GameUIActions = FireActions &
     /** Project tracked contacts and points with the displayed camera. */
     targetFrames?: ReadTargetFrames;
     hatchGuidance?: () => readonly HatchCue[];
+    bodyCompass?: BodyCompass;
     /** The station nearby and the own berth, read each frame. */
     docking?: DockingPanelActions & {
       read(): DockingPanelState | undefined;
@@ -410,6 +428,8 @@ export type GameUIActions = FireActions &
     speech?: () => readonly SpeechBubble[];
     /** Their short remarks, on or off. */
     chatter?: (on: boolean) => void;
+    /** What somebody shouts at the player, with the time they give; read each frame. */
+    warning?: () => WarningView | undefined;
     audio?: (patch: Partial<AudioMix>) => void;
     sound?: (cue: "open" | "close" | "click" | "scan") => void;
     graphics?: (patch: Partial<GraphicsSettings>) => void;
@@ -1032,6 +1052,7 @@ export function createGameUI(
     const { framed, edge } = bearings();
     const cue =
       dockingRevision(dockingState()) +
+      warningRevision(warned()) +
       noticeMeterRevision(noticedState()) +
       speechRevision(speechNow()) +
       ";" +
@@ -1068,6 +1089,10 @@ export function createGameUI(
       cue + (helmAim ?? "") + overlayRevision(overlay, ui.width, ui.height)
     );
   };
+  const warned = () =>
+    state.hasActor && state.connected && !menu
+      ? actions.warning?.()
+      : undefined;
   const docking = createDockingPanel();
   const noticedState = () =>
     state.hasActor && state.connected && !menu && !inventory?.isOpen()
@@ -1078,6 +1103,7 @@ export function createGameUI(
     state.connected &&
     !menu &&
     !inventory?.isOpen() &&
+    !warned() &&
     !actions.readService?.()
       ? (actions.speech?.() ?? [])
       : [];
@@ -1686,7 +1712,19 @@ export function createGameUI(
       });
       hudReadings = readings;
       if (lock) drawAirlockStatus(ui, airlock, lock);
-      const { stationLift, stationNotice, stationStaff } = state;
+      const { stationLift, stationStaff } = state,
+        shout = warned(),
+        // The guard says it already.
+        stationNotice =
+          shout &&
+          state.stationNotice?.kind === "watch" &&
+          state.stationNotice.stage === "wary"
+            ? undefined
+            : state.stationNotice;
+      if (shout) {
+        const r = warningRect(ui);
+        drawWarning(ui, { ...r, y: Math.max(topHud.bottom + 6, r.y) }, shout);
+      }
       if (stationLift && state.connected) {
         const width = Math.min(230, w - 24),
           height = stationLiftPanelHeight(stationLift.stops.length);
@@ -1735,7 +1773,10 @@ export function createGameUI(
           ui,
           {
             x: (w - width) / 2,
-            y: Math.max(topHud.bottom + 6, h * 0.24) + (stationNotice ? 64 : 0),
+            y: Math.max(
+              topHud.bottom + 6 + (shout ? WARNING_H + 8 : 0),
+              h * 0.24 + (stationNotice ? 64 : 0),
+            ),
             w: width,
             h: NOTICE_METER_H,
           },
@@ -1863,6 +1904,7 @@ export function createGameUI(
         effectsTop,
         // On a phone the prompt sits above the weapon.
         prompt && w < 600 ? Math.min(interaction.y, weapon.y) : weapon.y,
+        actions.bodyCompass,
       );
     if (state.status !== "ready" || !state.connected) {
       const label = state.connected ? state.status : "No connection";

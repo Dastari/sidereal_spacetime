@@ -7,6 +7,7 @@ import * as hudKit from "./kit/display/hud";
 import type { DockingPanelState } from "./docking-panel";
 import type { CanvasServiceView } from "./ship-systems";
 import type { SpeechBubble } from "./speech-bubble";
+import type { WarningView } from "./talk";
 import { shipActionRects } from "./ship-hud";
 import { actionBarRect, playerStatusRect } from "./action-bar";
 import type { Rect } from "./layout";
@@ -141,6 +142,7 @@ function hud(overrides: Partial<GameUIState> = {}) {
     flash: vi.fn(),
     chatter: vi.fn(),
     speech: vi.fn((): SpeechBubble[] => []),
+    warning: vi.fn((): WarningView | undefined => undefined),
     readService: vi.fn((): CanvasServiceView | undefined => undefined),
     camera: vi.fn(),
     focusDestination: vi.fn(),
@@ -259,6 +261,28 @@ test("Display lets the player silence the people on stations", () => {
   draw();
   ui.hits.find((hit) => hit.id === "chatter")!.action!();
   expect(actions.chatter).toHaveBeenLastCalledWith(true);
+});
+
+test("nobody chats while a guard warns the player", () => {
+  const { ui, actions, draw } = hud();
+  actions.speech.mockReturnValue([
+    { id: "a", text: "Fly safe!", shown: 99, x: 480, y: 300 },
+  ]);
+  const words = vi.spyOn(ui, "text");
+  const said = (line: string) => words.mock.calls.some(([t]) => t === line);
+  draw();
+  expect(said("Fly safe!")).toBe(true);
+  words.mockClear();
+  actions.warning.mockReturnValue({
+    who: "Common Watch",
+    text: "Put it away, please.",
+    tone: "warning",
+    leftMs: 5000,
+    ofMs: 8000,
+  });
+  draw();
+  expect(said("Put it away, please.")).toBe(true);
+  expect(said("Fly safe!")).toBe(false);
 });
 
 test("remarks above heads take no clicks and hide behind a window", () => {

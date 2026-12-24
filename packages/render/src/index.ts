@@ -3830,6 +3830,36 @@ async function buildWorld(
         return [{ x: p.x, y: p.y, dx, dy, status, distance }];
       });
     },
+    /** The own body on the screen, in HUD pixels, and where a metre along +X and +Y of the deck
+     * (or of space) leads. */
+    bodyCompass(space: boolean) {
+      const w = canvas.clientWidth,
+        h = canvas.clientHeight;
+      if (focusedBodyId || !(w > 0 && h > 0)) return;
+      const body = (
+        state.seated && !state.eva ? shipRoot : avatar
+      ).getAbsolutePosition();
+      const viewport = camera.viewport.toGlobal(w, h),
+        turn = Matrix.RotationY(space ? 0 : displayed.heading);
+      const project = (x: number, y: number) =>
+        Vector3.Project(
+          Vector3.TransformNormal(new Vector3(x, 0.9, -y), turn).add(body),
+          Matrix.Identity(),
+          scene.getTransformMatrix(),
+          viewport,
+        );
+      const at = project(0, 0),
+        x = project(1, 0),
+        y = project(0, 1);
+      if (at.z < 0 || at.z > 1 || !Number.isFinite(at.x + at.y + x.x + y.y))
+        return;
+      return {
+        x: at.x,
+        y: at.y,
+        alongX: [x.x - at.x, x.y - at.y] as const,
+        alongY: [y.x - at.x, y.y - at.y] as const,
+      };
+    },
     groundItemLabels: () => groundItems.labels(),
     /** Holds somebody on the station in a conversation; without `how` they go
      * back to their work. */

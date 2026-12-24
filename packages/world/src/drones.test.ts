@@ -15,6 +15,7 @@ vi.mock("spacetimedb/server", () => {
   };
 });
 vi.mock("./auth", () => ({ requireGame: () => {} }));
+import { anglesOf, sideOf } from "@sidereal/sim/first-shot";
 import { DRONES, MAX_DRONES } from "@sidereal/sim/drones";
 import {
   arenaBoard,
@@ -107,6 +108,7 @@ function world() {
     constructionPilotSeat: table("characterId"),
     constructionInstance: table("id"),
     tractorBeam: table("characterId"),
+    characterStruck: table("characterId"),
     activeCharacterSession: table("owner"),
   };
   db.stationPlanHost.insert({
@@ -318,6 +320,29 @@ describe("a fight", () => {
       w.db.characterVitals.characterId.find("c2").health,
     ).toBeGreaterThanOrEqual(1);
     expect(w.db.characterVitals.characterId.find("c2").health).toBeLessThan(50);
+  });
+  test("a hit says its side, and a drone keeps its full damage (#887)", () => {
+    w.add(2, [140, 20]);
+    spawnDrones(w.as(1), {
+      ...order,
+      droneType: "brute",
+      behaviour: "hunt",
+    });
+    const vitals = () => w.db.characterVitals.characterId.find("c2");
+    let seen = 0;
+    for (let i = 0; i < 400 && !seen; i++) {
+      w.run(50);
+      const row = w.db.characterStruck.characterId.find("c2");
+      if (!row) continue;
+      seen++;
+      const shooters = drones().map(
+        (d: any) => anglesOf(1 << sideOf(Math.atan2(d.x - 140, d.y - 20)))[0],
+      );
+      for (const side of anglesOf(row.sides)) expect(shooters).toContain(side);
+      expect(row).toMatchObject({ space: false, openedMicros: 0n });
+    }
+    expect(seen).toBe(1);
+    expect(vitals()?.health ?? 100).toBeLessThan(100);
   });
   test("fire off is quiet, and nobody in the arena is left alone", () => {
     spawnDrones(w.as(1), order);
