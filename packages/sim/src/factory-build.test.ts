@@ -389,7 +389,13 @@ test("the line an operator set up can be changed in the same way", () => {
 test("a piece snaps to the grid under the cursor", () => {
   expect(snapFixture("crate", 0, [2.2, 3.9])).toEqual([2, 4]);
   expect(snapFixture("smelter", 1, [1.4, 6.6])).toEqual([1.5, 6.5]);
-  for (const kind of ["smelter", "press", "refinery"] as const)
+  for (const kind of [
+    "smelter",
+    "press",
+    "refinery",
+    "polymer",
+    "fabricator",
+  ] as const)
     for (const turns of [0, 1, 2, 3] as const) {
       const [x, y] = snapFixture(kind, turns, [2.3, 4.7]);
       expect(
@@ -424,6 +430,174 @@ test("press and refinery build on the grid, count toward the machine limit, and 
     elsewhere: { machines: 4, belts: 0 },
   }).draft([{ do: "press", x: pressAt[0], y: pressAt[1], turns: 1 }]);
   expect(capped.problem).toMatch("4 machines");
+});
+
+/** Build the requested small machines across the Bastion's cargo wings and run a manual chain from raw stock. */
+function runChain(
+  machines: readonly (keyof typeof BUILD_MACHINES)[],
+  steps: readonly {
+    machine: keyof typeof BUILD_MACHINES;
+    product: string;
+    batches?: number;
+  }[],
+  raw: Record<string, number>,
+) {
+  // Three machines fit in cargo-s (fabricator at y=1, 3 m machines at y=4.5 and y=10.5); a 4th goes in cargo-p.
+  const starboardSpots: Record<string, readonly [number, number]> = {
+    fabricator: [1.5, 1],
+    press: [1.5, 11],
+  };
+  const fallbackSpots: readonly [number, number][] = [
+    [1.5, 4.5],
+    [1.5, 10.5],
+    [1.5, 1.5],
+  ];
+  const starboard = machines.slice(0, 3);
+  const port = machines.slice(3);
+  let slot = 0;
+  const toEdits = (
+    list: readonly (keyof typeof BUILD_MACHINES)[],
+  ): BuildEdit[] =>
+    list.map((kind) => {
+      const pt = starboardSpots[kind] ?? fallbackSpots[slot++]!;
+      const [x, y] = snapFixture(kind, 1, [pt[0], pt[1]]);
+      return { do: kind, x, y, turns: 1 };
+    });
+  const sDraft = wing().draft(toEdits(starboard));
+  expect(sDraft.problem).toBeUndefined();
+  const sFloor = createFloor(catalog, { ...sDraft.layout, ...EMPTY }, {}, {});
+  rebuildFloor(sFloor, sDraft.layout, (m) => {
+    const entry = Object.values(BUILD_MACHINES).find(
+      (b) => b.facility === m.facility,
+    );
+    return entry?.target ?? "";
+  });
+  const byFacility = new Map<string, { floor: Floor; id: string }>(
+    sDraft.layout.machines.map((m) => [
+      m.facility,
+      { floor: sFloor, id: m.id },
+    ]),
+  );
+  if (port.length) {
+    slot = 0;
+    const pDraft = siteOf("fed.l.bastion", "cargo-p", {
+      elsewhere: { machines: starboard.length, belts: 0 },
+    }).draft(toEdits(port));
+    expect(pDraft.problem).toBeUndefined();
+    const pFloor = createFloor(catalog, { ...pDraft.layout, ...EMPTY }, {}, {});
+    rebuildFloor(pFloor, pDraft.layout, (m) => {
+      const entry = Object.values(BUILD_MACHINES).find(
+        (b) => b.facility === m.facility,
+      );
+      return entry?.target ?? "";
+    });
+    for (const m of pDraft.layout.machines)
+      byFacility.set(m.facility, { floor: pFloor, id: m.id });
+  }
+  const stock: Record<string, number> = { ...raw };
+  for (const { machine, product, batches = 1 } of steps) {
+    const { floor, id } = byFacility.get(BUILD_MACHINES[machine].facility)!;
+    const recipe = catalog.get(product)!.recipe!;
+    expect(orderLimit(floor, id, product, any)).toBeUndefined();
+    startOrder(floor, id, product, batches, any);
+    for (let b = 0; b < batches; b++) {
+      for (const [inp, need] of Object.entries(recipe.inputs)) {
+        expect(
+          stock[inp] ?? 0,
+          `need ${need} ${inp} for ${product}`,
+        ).toBeGreaterThanOrEqual(need);
+        expect(
+          handRoom(floor, id, inp).room,
+          `room for ${inp}`,
+        ).toBeGreaterThanOrEqual(need);
+        handLoad(floor, id, inp, need);
+        stock[inp]! -= need;
+        advanceFloor(floor, 20);
+      }
+      advanceFloor(floor, Math.ceil(recipe.seconds * 20) + 40);
+    }
+    const made = handStock(floor, id, "out");
+    expect(made[product]).toBe(recipe.output * batches);
+    handTake(floor, id, "out", { [product]: made[product]! });
+    stock[product] = (stock[product] ?? 0) + made[product]!;
+  }
+  return stock;
+}
+
+test("ship material chain 1/6: Alloy sheet from raw iron ore on placed machines", () => {
+  const stock = runChain(
+    ["smelter", "press"],
+    [
+      { machine: "smelter", product: "iron-ingot", batches: 2 },
+      { machine: "press", product: "alloy-sheet", batches: 1 },
+    ],
+    { "iron-ore": 20 },
+  );
+  expect(stock["alloy-sheet"]).toBe(10);
+});
+
+test("ship material chain 2/6: Metal frame from raw iron and nickel ore on placed machines", () => {
+  const stock = runChain(
+    ["smelter", "press"],
+    [
+      { machine: "smelter", product: "iron-ingot", batches: 1 },
+      { machine: "smelter", product: "nickel-ingot", batches: 1 },
+      { machine: "press", product: "metal-frame", batches: 1 },
+    ],
+    { "iron-ore": 10, "nickel-ore": 10 },
+  );
+  expect(stock["metal-frame"]).toBe(10);
+});
+
+test("ship material chain 3/6: Pressure seal from raw carbonaceous rock on placed machines", () => {
+  const stock = runChain(
+    ["smelter", "refinery", "polymer", "fabricator"],
+    [
+      { machine: "smelter", product: "carbon-powder", batches: 1 },
+      { machine: "refinery", product: "plastics-feedstock", batches: 2 },
+      { machine: "polymer", product: "polymer-resin", batches: 1 },
+      { machine: "polymer", product: "reinforced-polymer", batches: 1 },
+      { machine: "fabricator", product: "pressure-seal", batches: 1 },
+    ],
+    { "carbonaceous-rock": 30 },
+  );
+  expect(stock["pressure-seal"]).toBe(1);
+});
+
+test("ship material chain 4/6: Wiring from raw copper ore and carbonaceous rock on placed machines", () => {
+  const stock = runChain(
+    ["smelter", "refinery", "polymer", "fabricator"],
+    [
+      { machine: "smelter", product: "copper-cathode", batches: 1 },
+      { machine: "refinery", product: "plastics-feedstock", batches: 2 },
+      { machine: "polymer", product: "polymer-resin", batches: 1 },
+      { machine: "fabricator", product: "wire", batches: 1 },
+    ],
+    { "copper-ore": 10, "carbonaceous-rock": 20 },
+  );
+  expect(stock.wire).toBe(2);
+});
+
+test("ship material chain 5/6: Hull paint from raw carbonaceous rock and iron ore on placed machines", () => {
+  const stock = runChain(
+    ["refinery", "polymer"],
+    [
+      { machine: "refinery", product: "plastics-feedstock", batches: 2 },
+      { machine: "polymer", product: "polymer-resin", batches: 1 },
+      { machine: "refinery", product: "hull-paint", batches: 1 },
+    ],
+    { "carbonaceous-rock": 20, "iron-ore": 5 },
+  );
+  expect(stock["hull-paint"]).toBe(9);
+});
+
+test("ship material chain 6/6: Glass panes from raw silica on placed smelter", () => {
+  const stock = runChain(
+    ["smelter"],
+    [{ machine: "smelter", product: "glass", batches: 1 }],
+    { silica: 10 },
+  );
+  expect(stock.glass).toBe(9);
 });
 
 test("a request with anything else in it is refused", () => {
