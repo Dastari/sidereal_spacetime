@@ -66,7 +66,9 @@ it.skipIf(pack.toString("ascii", 0, 7) === "version")(
         )
       ) {
         const doors = new Set(
-          slots.map((name) => name.split("~")[1]).filter(Boolean),
+          slots
+            .map((name) => name.split("~")[1])
+            .filter((tag) => tag && tag !== "load"),
         );
         expect(
           [new Set(["slideL", "slideR"]), new Set(["slideUp", "slideDown"])],
@@ -99,9 +101,13 @@ it.skipIf(pack.toString("ascii", 0, 7) === "version")(
         ).toBe(true);
       }
       // Guns of the shared kit and the medical bed wear plain paint, so none of their faces has a place on a texture.
-      const gun = !!gunKitPiece(id.replace("module.", "")),
-        plain = gun || id === "prop.props_quarters.bed_single";
-      if (gun) expect(slots.some((n) => n.endsWith("~yaw"))).toBe(true);
+      const gun = gunKitPiece(id.replace("module.", "")),
+        plain = !!gun || id === "prop.props_quarters.bed_single";
+      // Every gun turns but the torpedo launcher.
+      if (gun)
+        expect(slots.some((n) => n.endsWith("~yaw"))).toBe(
+          !gun.side || !!gun.axis,
+        );
       for (const p of json.meshes[0].primitives)
         expect(p.attributes.TEXCOORD_0 === undefined, id).toBe(plain);
     }

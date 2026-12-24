@@ -26305,6 +26305,54 @@
           "bytes": 655024
         }
       ]
+    },
+    {
+      "path": "assets/ci/side-guns-r001-lfs.tar.xz",
+      "bytes": 44068,
+      "sha256": "e7bd5c6c2bfda02cd54b01cf2847607da44735381265795f48bf12a49dc78072",
+      "status": "provisional, not owner-approved; CI-only runtime fixtures",
+      "objects": [
+        {
+          "sha256": "021bc1ffe55de7c0ffc79c208c6cdb095d235c842fccf5783780cf1c1e813366",
+          "bytes": 59996
+        },
+        {
+          "sha256": "056ff1be13265b77a82e32c226c53772441e8cf06256e6b5b21ff15dc0f808da",
+          "bytes": 47348
+        },
+        {
+          "sha256": "06aa14f92462beec6ee74d06d09cc017f0a154c54af25687c300cb6ff53b8a41",
+          "bytes": 30104
+        },
+        {
+          "sha256": "092984f6a62fbb81057f7b8f42f2d47a603e9f3e667e46ce0559967a6b98bf8c",
+          "bytes": 67756
+        },
+        {
+          "sha256": "1b3d66464566cba7cd97f2161f8a49387d0b046bbe8dd207c934c073feb3e10c",
+          "bytes": 28528
+        },
+        {
+          "sha256": "2b9418c1a7abb07d1065592ed90c691d7947b998ed3f17f433c708cd9aba0342",
+          "bytes": 25492
+        },
+        {
+          "sha256": "3c0653c1b4141a4743af23b5459081f1fb3ea99654e2bd366b4d9bb9d6c5288f",
+          "bytes": 50964
+        },
+        {
+          "sha256": "53cdf8156acbc8123c60a3f07b884074e8f19b5570332fd0a868e8b07cea303d",
+          "bytes": 81644
+        },
+        {
+          "sha256": "956bb7c8781915879dd9873f5ea772d6f17fe1e943e6f329cd28653e79062d7e",
+          "bytes": 84360
+        },
+        {
+          "sha256": "ae1e718302e85e44602b3e1c9d7c5f7caeced42abf6d643c882fc76707a3cace",
+          "bytes": 36224
+        }
+      ]
     }
   ]
 }
