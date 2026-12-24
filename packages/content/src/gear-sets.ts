@@ -3,6 +3,7 @@
  * the armoury shows it (#490). Both are worked out from the item catalogue, so a
  * new item appears by itself; nothing here names a single item.
  */
+import { FACTORY_GOODS_IDS } from "./factory-goods";
 import { CHARACTER_COMPONENT_SETS } from "./character-components";
 import { crewWardrobeItem, EVA_SUIT_SET } from "./crew-wardrobe";
 import { factionUnique, type UniqueFaction } from "./faction-uniques";
@@ -96,9 +97,12 @@ export interface ArmouryEntry {
   name: string;
   items: readonly string[];
 }
-/** Crated ship parts, food and contraband are goods, not gear to try. */
+/** Raw material, crated ship parts, food and contraband are goods, not gear to try. */
 export const isArmouryGear = ({ id }: InventoryDefinition) =>
-  !shipPart(id) && !provision(id) && !isContraband(id);
+  !FACTORY_GOODS_IDS.includes(id) &&
+  !shipPart(id) &&
+  !provision(id) &&
+  !isContraband(id);
 /** Each weapon, set, tool and ammunition type once. */
 export const ARMOURY_ENTRIES: readonly ArmouryEntry[] = (() => {
   const worn = GEAR_SETS.map((set): ArmouryEntry => {

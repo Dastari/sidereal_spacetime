@@ -25825,6 +25825,16 @@
     "icon": "/assets/crew/field-items-r001/icons/part_flight_controller.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_glass",
+    "name": "Part glass",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_glass.glb",
+    "triangles": 1036,
+    "materials": ["slot:accent@orion", "slot:dark@orion", "slot:metal@orion"],
+    "icon": "/assets/crew/field-items-r001/icons/part_glass.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_iron_ingot",
     "name": "Part iron ingot",
     "group": "Equipment",
@@ -25920,6 +25930,22 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/part_patch_kit.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_polymer_resin",
+    "name": "Part polymer resin",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_polymer_resin.glb",
+    "triangles": 1424,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_polymer_resin.png"
   },
   {
     "id": "crew/field-items-r001/field/part_pressure_seal",
