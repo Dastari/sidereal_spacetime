@@ -26,8 +26,9 @@ import { ownWorldAdmission, spaceObserver } from "./shared-world-views";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 const PAGE_M = EXPLORATION_CHUNK_M * PAGE;
-/** The stored place may be this old, or this far away. */
-const CURSOR_MICROS = 250_000n,
+/** The stored place may be this old, or this far away (#558: 1.5 s keeps cursor WAL low while
+ * distance flushing at 100 m still preserves continuous discovery trails at speed). */
+const CURSOR_MICROS = 1_500_000n,
   CURSOR_M = SPACE_DISCOVERY_RADIUS_METERS / 4;
 /** Four steps after the oldest stored place: a gap longer than that is no path. */
 const BRIDGE_MICROS = CURSOR_MICROS + 200_000n;

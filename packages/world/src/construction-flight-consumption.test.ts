@@ -3,7 +3,7 @@ import {
   lastBurn,
   recordFlightConsumption,
 } from "./construction-flight-consumption";
-import { SIDE } from "./ship-running";
+import { SIDE, burnTickOf, clearTransientBurns } from "./ship-running";
 import { fixture as world } from "./shared-world-test-fixture";
 
 function fixture() {
@@ -89,6 +89,23 @@ test("a burn from before the small rows still counts, until the next one", () =>
   recordFlightConsumption(f.ctx, 9n, f.usage);
   expect(f.old.size).toBe(0);
   expect(lastBurn(f.db, "ship")!.tick).toBe(9n);
+});
+test("transient burns hand off impulse without writing ship_running or ship_running_order", () => {
+  clearTransientBurns();
+  const f = fixture();
+  recordFlightConsumption(f.ctx, 20n, f.usage, { transient: true });
+  expect(f.db.shipRunning.writes).toBe(0);
+  expect(f.db.shipRunningOrder.writes).toBe(0);
+  expect(burnTickOf(f.db, "ship")).toBe(20n);
+  expect(lastBurn(f.db, "ship", 20n)).toEqual({
+    tick: 20n,
+    burns: new Map([
+      ["mount:block", Math.fround(12.1)],
+      ["mount:block" + SIDE, 3],
+    ]),
+  });
+  clearTransientBurns("ship");
+  expect(burnTickOf(f.db, "ship")).toBe(0n);
 });
 test("invalid later samples reject before any records are written", () => {
   const f = fixture();

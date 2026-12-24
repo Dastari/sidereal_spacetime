@@ -27,7 +27,9 @@ const TABLES = [
   "spaceContacts",
   "shipPowerLevel",
   "shipBurnerShown",
+  "shipBurnerMeter",
   "shipFuelShown",
+  "shipFuelMeter",
   "shipTanksShown",
   "scannerSight",
 ] as const;
@@ -463,7 +465,9 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
         operator(what, (ctx) => {
           for (const name of TABLES) {
             const key =
-              name === "systemPlace"
+              name === "systemPlace" ||
+              name === "shipBurnerMeter" ||
+              name === "shipFuelMeter"
                 ? "id"
                 : name === "spaceContacts" || name === "scannerSight"
                   ? "observerId"
@@ -475,8 +479,13 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       empty("the release adds the tables");
       step("after the release");
       for (const name of TABLES)
-        // Engine heat is written when it changes; until then the view rounds the exact row.
-        if (name !== "shipBurnerShown" && !db[name].count())
+        // Engine heat is written when it changes; legacy shown tables are superseded by meters.
+        if (
+          name !== "shipBurnerShown" &&
+          name !== "shipBurnerMeter" &&
+          name !== "shipFuelShown" &&
+          !db[name].count()
+        )
           untrue.push(`${name} was not filled`);
       // An operator's SQL goes around every function: right again within a second.
       act(world.operatorAuth, "sql", (ctx) =>

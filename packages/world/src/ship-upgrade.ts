@@ -111,7 +111,7 @@ import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
 import { shipBuildId } from "./ship-feature-qualification";
-import { settleShip } from "./ship-running";
+import { dropCompactShown, settleShip } from "./ship-running";
 import { settleShipMotion, shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -1072,6 +1072,7 @@ export function upgradePrefabShip(ctx: Context, args: UpgradePrefabShipArgs) {
 
   // The kept tanks and batteries get their contents back before the small rows go.
   settleShip(ctx.db, S);
+  dropCompactShown(ctx.db, S);
   settleShipMotion(ctx.db, S);
   // 1. Archive and delete the rebuilt ship rows (containers, items and bindings stay).
   for (const [table, column] of UPGRADE_REBUILT_SHIP_TABLES)

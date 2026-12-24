@@ -50,6 +50,35 @@ export const shipEnginesShown = table(
     percent: t.array(t.u8()).default([]),
   },
 );
+/** Compact per-ship engine plumes and thrust percent, keyed by `ship_running_order.runId` (#558).
+ * Replaces both `ship_engines_shown` and `ship_jets_shown` for ships that have a `runId`. */
+export const shipPlumes = table(
+  { name: "ship_plumes" },
+  {
+    id: t.u32().primaryKey(),
+    percent: t.array(t.u8()),
+    redline: t.bool(),
+  },
+);
+/** Compact per-ship shown fuel in tenths of a litre, keyed by `ship_running_order.runId` (#558). */
+export const shipFuelMeter = table(
+  { name: "ship_fuel_meter" },
+  {
+    id: t.u32().primaryKey(),
+    remainingTenths: t.u32(),
+    capacityL: t.f64(),
+  },
+);
+/** Compact per-ship shown afterburner state, keyed by `ship_running_order.runId` (#558).
+ * `flags`: bit 0 = requested, bit 1 = active (`mode === "burn"`), bit 2 = locked. */
+export const shipBurnerMeter = table(
+  { name: "ship_burner_meter" },
+  {
+    id: t.u32().primaryKey(),
+    flags: t.u8(),
+    heatPct: t.u8(),
+  },
+);
 /** Which ships are inside each scanner's range and arc, as of the last committed step. Not whether
  * the scanner works. JSON, see scanner-sight.ts. */
 export const scannerSight = table(

@@ -18,6 +18,7 @@ import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { remembers } from "./ship-place";
 import {
   burnerOf,
+  ensureRunId,
   sameRow,
   saveDrives,
   saveHeat,
@@ -35,7 +36,10 @@ type Shown =
   | "shipFuelShown"
   | "shipTanksShown"
   | "shipJetsShown"
-  | "shipEnginesShown";
+  | "shipEnginesShown"
+  | "shipPlumes"
+  | "shipFuelMeter"
+  | "shipBurnerMeter";
 /** Small databases of older tests have none of these tables. */
 type ShownDb = Partial<Pick<Db, Shown>>;
 type ShownRow = { shipId: string };
@@ -47,11 +51,29 @@ type ShownTable<T extends ShownRow> = {
   };
   insert(row: T): unknown;
 };
+type CompactRow = { id: number };
+type CompactTable<T extends CompactRow> = {
+  id: {
+    find(id: number): T | null | undefined;
+    update(row: T): unknown;
+    delete(id: number): unknown;
+  };
+  insert(row: T): unknown;
+};
 function show<T extends ShownRow>(table: ShownTable<T> | undefined, next: T) {
   if (!table) return;
   const old = table.shipId.find(next.shipId);
   if (!old) table.insert(next);
   else if (!sameRow(old, next)) table.shipId.update(next);
+}
+function showById<T extends CompactRow>(
+  table: CompactTable<T> | undefined,
+  next: T,
+) {
+  if (!table) return;
+  const old = table.id.find(next.id);
+  if (!old) table.insert(next);
+  else if (!sameRow(old, next)) table.id.update(next);
 }
 
 type Burner = Infer<typeof shipAfterburner.rowType>;
@@ -63,9 +85,18 @@ const burnerShown = ({ shipId, requested, mode, locked, heat }: Burner) => ({
   locked,
   heat: Math.round(heat * 100) / 100,
 });
+const burnerFlags = ({ requested, mode, locked }: Burner) =>
+  (requested ? 1 : 0) | (mode === "burn" ? 2 : 0) | (locked ? 4 : 0);
+const burnerHeatPct = (heat: number) =>
+  Math.max(0, Math.min(255, Math.round(heat * 100)));
 /** The one way to write engine heat and the burner request. */
 export function saveAfterburner(db: object, row: Burner) {
-  const { shipAfterburner, shipBurnerShown } = db as RunningDb & ShownDb,
+  const {
+      shipAfterburner,
+      shipBurnerShown,
+      shipBurnerMeter,
+      shipRunningOrder,
+    } = db as RunningDb & ShownDb,
     old = shipAfterburner.shipId.find(row.shipId);
   if (!old) {
     shipAfterburner.insert(row);
@@ -80,11 +111,34 @@ export function saveAfterburner(db: object, row: Burner) {
   }
   if (saveHeat(db as RunningDb, row.shipId, row.heat))
     wakeShipFlight(db, row.shipId);
-  show(shipBurnerShown, burnerShown(row));
+  if (shipBurnerMeter && shipRunningOrder) {
+    const id = ensureRunId(db as RunningDb, row.shipId);
+    showById(shipBurnerMeter, {
+      id,
+      flags: burnerFlags(row),
+      heatPct: burnerHeatPct(row.heat),
+    });
+    if (shipBurnerShown?.shipId.find(row.shipId))
+      shipBurnerShown.shipId.delete(row.shipId);
+  } else {
+    show(shipBurnerShown, burnerShown(row));
+  }
 }
 export function shownBurner(db: ReadDb, shipId: string) {
-  const shown = remembers(db) && db.shipBurnerShown?.shipId.find(shipId);
-  if (shown) return shown;
+  if (remembers(db)) {
+    const runId = orderOf(db, shipId)?.runId ?? 0;
+    const compact = runId > 0 ? db.shipBurnerMeter?.id.find(runId) : undefined;
+    if (compact)
+      return {
+        shipId,
+        requested: Boolean(compact.flags & 1),
+        active: Boolean(compact.flags & 2),
+        locked: Boolean(compact.flags & 4),
+        heat: compact.heatPct / 100,
+      };
+    const shown = db.shipBurnerShown?.shipId.find(shipId);
+    if (shown) return shown;
+  }
   const row = burnerOf(db, shipId);
   return row && burnerShown(row);
 }
@@ -119,26 +173,54 @@ function tanksOf(db: FuelDb, shipId: string, banks: readonly Tank[]) {
 }
 /** After any change of what is in the tanks of a ship, or of which are installed. */
 export function syncFuel(db: FuelDb & ShownDb, shipId: string) {
-  if (!db.shipFuelShown || !db.shipTanksShown) return;
+  if ((!db.shipFuelMeter && !db.shipFuelShown) || !db.shipTanksShown) return;
   const banks = fuelIn(db, shipId);
-  show(db.shipFuelShown, { shipId, ...fuelOf(banks) });
+  const fuel = fuelOf(banks);
+  if (db.shipFuelMeter && db.shipRunningOrder) {
+    const id = ensureRunId(db as unknown as RunningDb, shipId);
+    showById(db.shipFuelMeter, {
+      id,
+      remainingTenths: Math.max(
+        0,
+        Math.min(0xffffffff, Math.round(fuel.remainingL * 10)),
+      ),
+      capacityL: fuel.capacityL,
+    });
+    if (db.shipFuelShown?.shipId.find(shipId))
+      db.shipFuelShown.shipId.delete(shipId);
+  } else {
+    show(db.shipFuelShown, { shipId, ...fuel });
+  }
   show(db.shipTanksShown, {
     shipId,
     tanksJson: JSON.stringify(tanksOf(db, shipId, banks)),
   });
 }
 /** False once after the release that adds the rows, or when an operator removed one. */
-export const fuelIsShown = (db: ShownDb, shipId: string) =>
-  !db.shipFuelShown ||
-  !db.shipTanksShown ||
-  (!!db.shipFuelShown.shipId.find(shipId) &&
-    !!db.shipTanksShown.shipId.find(shipId));
+export function fuelIsShown(db: ShownDb, shipId: string) {
+  if (!db.shipTanksShown) return true;
+  if (!db.shipTanksShown.shipId.find(shipId)) return false;
+  if (db.shipFuelMeter && (db as Partial<RunningDb>).shipRunningOrder) {
+    const runId = orderOf(db, shipId)?.runId ?? 0;
+    return runId > 0 && !!db.shipFuelMeter.id.find(runId);
+  }
+  return !db.shipFuelShown || !!db.shipFuelShown.shipId.find(shipId);
+}
 export function shownFuel(db: ReadDb, shipId: string) {
-  const shown =
-    (remembers(db) && db.shipFuelShown?.shipId.find(shipId)) ||
-    fuelOf(fuelIn(db, shipId));
+  let shown: { remainingL: number; capacityL: number } | undefined;
+  if (remembers(db)) {
+    const runId = orderOf(db, shipId)?.runId ?? 0;
+    const compact = runId > 0 ? db.shipFuelMeter?.id.find(runId) : undefined;
+    if (compact)
+      shown = {
+        remainingL: compact.remainingTenths / 10,
+        capacityL: compact.capacityL,
+      };
+    else shown = db.shipFuelShown?.shipId.find(shipId) ?? undefined;
+  }
+  const resolved = shown ?? fuelOf(fuelIn(db, shipId));
   // A ship without a tank has no fuel line.
-  return shown.capacityL > 0 ? shown : undefined;
+  return resolved.capacityL > 0 ? resolved : undefined;
 }
 export function shownTanks(db: ReadDb, shipId: string): ShownTank[] {
   const shown = remembers(db) && db.shipTanksShown?.shipId.find(shipId);
@@ -216,8 +298,12 @@ export function saveJets(
   engines: readonly { id: string; throttle: number }[],
   redline = false,
 ): number {
-  const { shipJetsShown, shipEnginesShown, constructionFlightCompiled } =
-      db as ShownDb & Pick<Db, "constructionFlightCompiled">,
+  const {
+      shipPlumes,
+      shipJetsShown,
+      shipEnginesShown,
+      constructionFlightCompiled,
+    } = db as ShownDb & Pick<Db, "constructionFlightCompiled">,
     compiled = constructionFlightCompiled?.shipId.find(shipId),
     names = new Map(
       compiled?.status === "ready"
@@ -236,6 +322,30 @@ export function saveJets(
     sources: engines.map(({ id }) => names.get(id) ?? ""),
   });
   saveDrives(db as RunningDb, shipId, drives);
+  if (shipPlumes && (db as Partial<RunningDb>).shipRunningOrder) {
+    const id = ensureRunId(db as RunningDb, shipId);
+    const before = shipPlumes.id.find(id);
+    const old =
+      before?.percent ?? shipEnginesShown?.shipId.find(shipId)?.percent ?? [];
+    const oldRedline = Boolean(
+      before?.redline ?? shipJetsShown?.shipId.find(shipId)?.redline,
+    );
+    const percent = engines.map(({ throttle }, i) => {
+      const raw = percentOf(throttle);
+      const prev = old[i] ?? 0;
+      if (raw !== 0 && prev !== 0 && raw !== 100 && Math.abs(raw - prev) < 10)
+        return prev;
+      return raw;
+    });
+    showById(shipPlumes, { id, percent, redline });
+    if (shipJetsShown?.shipId.find(shipId)) shipJetsShown.shipId.delete(shipId);
+    if (shipEnginesShown?.shipId.find(shipId))
+      shipEnginesShown.shipId.delete(shipId);
+    return (
+      percent.filter((value, i) => value !== (old[i] ?? 0)).length +
+      Number(oldRedline !== redline)
+    );
+  }
   const before = shipJetsShown?.shipId.find(shipId),
     oldSteps = before?.steps ?? [],
     oldRedline = !!before?.redline;
@@ -276,8 +386,10 @@ export function saveJets(
  * run. */
 export function dropJets(db: object, shipId: string) {
   wakeShipFlight(db, shipId);
-  const { shipJetsShown, shipEnginesShown, shipRunning } = db as ShownDb &
-    Partial<RunningDb>;
+  const { shipPlumes, shipJetsShown, shipEnginesShown, shipRunning } =
+    db as ShownDb & Partial<RunningDb>;
+  const runId = orderOf(db, shipId)?.runId ?? 0;
+  if (runId > 0 && shipPlumes?.id.find(runId)) shipPlumes.id.delete(runId);
   for (const table of [shipJetsShown, shipEnginesShown])
     if (table?.shipId.find(shipId)) table.shipId.delete(shipId);
   if (shipRunning?.shipId.find(shipId)?.throttles.length)
@@ -287,12 +399,27 @@ const orderOf = (db: object, shipId: string) =>
   (db as Partial<RunningDb>).shipRunningOrder?.shipId.find(shipId);
 /** The jets of a ship that can be seen firing. */
 export function shownJets(db: object, shipId: string): ShownJet[] {
-  const row = (db as ShownDb).shipJetsShown?.shipId.find(shipId),
-    order = row && orderOf(db, shipId);
+  const order = orderOf(db, shipId);
   if (!order) return [];
-  const redline = Boolean(row!.redline);
+  const compact =
+    order.runId > 0
+      ? (db as ShownDb).shipPlumes?.id.find(order.runId)
+      : undefined;
+  if (compact) {
+    const redline = Boolean(compact.redline);
+    return order.sources.flatMap((sourceId, i) => {
+      if (!sourceId) return [];
+      const step = plumeSteps((compact.percent[i] ?? 0) / 100);
+      return step
+        ? [{ sourceId, throttle: step / EXHAUST_THROTTLE_STEPS, redline }]
+        : [];
+    });
+  }
+  const row = (db as ShownDb).shipJetsShown?.shipId.find(shipId);
+  if (!row) return [];
+  const redline = Boolean(row.redline);
   return order.sources.flatMap((sourceId, i) => {
-    const step = row!.steps[i];
+    const step = row.steps[i];
     return sourceId && step
       ? [{ sourceId, throttle: step / EXHAUST_THROTTLE_STEPS, redline }]
       : [];
@@ -303,11 +430,16 @@ export function shownThrottles(
   db: object,
   shipId: string,
 ): (actuatorId: string) => number {
-  const row = (db as ShownDb).shipEnginesShown?.shipId.find(shipId),
-    percent = new Map(
-      row
-        ? orderOf(db, shipId)?.engines.map((id, i) => [id, row.percent[i] ?? 0])
-        : [],
-    );
+  const order = orderOf(db, shipId);
+  const compact =
+    order && order.runId > 0
+      ? (db as ShownDb).shipPlumes?.id.find(order.runId)
+      : undefined;
+  const rawPercent =
+    compact?.percent ??
+    (db as ShownDb).shipEnginesShown?.shipId.find(shipId)?.percent;
+  const percent = new Map(
+    rawPercent ? order?.engines.map((id, i) => [id, rawPercent[i] ?? 0]) : [],
+  );
   return (id) => (percent.get(id) ?? 0) / 100;
 }

@@ -23,10 +23,13 @@ import {
 } from "./scanner-marks";
 import {
   scannerSight,
+  shipBurnerMeter,
   shipBurnerShown,
+  shipFuelMeter,
   shipFuelShown,
   shipEnginesShown,
   shipJetsShown,
+  shipPlumes,
   shipTanksShown,
 } from "./shown-figures-tables";
 import {
@@ -1058,10 +1061,13 @@ const db = schema(
     shipPowerLevel,
     shipRest,
     shipBurnerShown,
+    shipBurnerMeter,
     shipFuelShown,
+    shipFuelMeter,
     shipTanksShown,
     shipJetsShown,
     shipEnginesShown,
+    shipPlumes,
     scannerSight,
     activeCharacterSession,
     characterSelectionReceipt,
@@ -1359,6 +1365,7 @@ export const ownEditReceipts = db.view(
       : [...ctx.db.editReceipt.by_owner.filter(ctx.sender)],
 );
 export const init = db.init((ctx) => {
+  shipFigures.clearTransientBurns();
   validateShipOperatorConfig(ctx);
   ctx.db.movementTimer.insert({
     scheduledId: 0n,
@@ -2269,7 +2276,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           );
         },
         recordConsumption: (sampleTick, usage) =>
-          recordFlightConsumption(ctx, sampleTick, usage),
+          recordFlightConsumption(ctx, sampleTick, usage, { transient: true }),
         definitionForShip: (shipId) =>
           resolveShipFlightDefinition(
             {
