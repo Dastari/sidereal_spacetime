@@ -820,3 +820,43 @@ it("warns only on changes in the listener's readings and re-arms on recovery", (
     "tractor-stop",
   ]);
 });
+
+it("feeds the incoming missile alarm while aboard and suppresses it in EVA", () => {
+  const update = vi.fn();
+  const tick = createWorldSound({
+    ...createGameAudio(),
+    play: vi.fn(),
+    update,
+  });
+  const aboard = {
+    ...deck,
+    selfCharacterId: "me",
+    mountShipId: "ship",
+    seated: true,
+    interior: false,
+  };
+  tick(aboard, { cruise: false, incoming: false });
+  expect(update.mock.lastCall![0].alarms).toEqual([]);
+  tick(aboard, { cruise: false, incoming: true });
+  expect(update.mock.lastCall![0].alarms).toEqual(["incoming"]);
+  // EVA suppresses ship cabin alarms.
+  tick(
+    {
+      ...aboard,
+      eva: {
+        phase: "free",
+        forward: 0,
+        strafe: 0,
+        turn: 0,
+        walking: false,
+        cycling: false,
+        elevation: 0,
+        localHeading: 0,
+      },
+    },
+    { cruise: false, incoming: true },
+  );
+  expect(update.mock.lastCall![0].alarms).toEqual([]);
+  tick(aboard, { cruise: false, incoming: false });
+  expect(update.mock.lastCall![0].alarms).toEqual([]);
+});
