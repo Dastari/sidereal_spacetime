@@ -1496,7 +1496,7 @@ describe("a gate with a picture (#248)", () => {
     f.db.stationVisit.insert({ characterId: "char-passenger" });
     expect(() => f.ask()).toThrow("on a station");
     f.db.stationVisit.characterId.delete("char-passenger");
-    for (let i = 0; i < 59; i++)
+    for (let i = 0; i < 255; i++)
       f.db.shipWorldMotion.insert({
         shipId: `full-${i}`,
         systemId: "sys-beta",
@@ -1622,12 +1622,12 @@ describe("a gate with a picture (#248)", () => {
       destinationSystemId: "sys-beta",
       destinationGateId: "beacon",
     });
-    for (let i = 0; i < 58; i++)
+    for (let i = 0; i < 254; i++)
       f.db.shipWorldMotion.insert({
         shipId: `full-${i}`,
         systemId: "sys-beta",
       });
-    // 1 ship in sys-beta already (ship-remote) + 58 = 59, plus 1 in transit = 60 -> refused.
+    // 1 ship in sys-beta already (ship-remote) + 254 = 255, plus 1 in transit = 256 -> refused.
     f.db.transitGateState.insert({
       gateId: "gate-other",
       systemId: "sys-alpha",

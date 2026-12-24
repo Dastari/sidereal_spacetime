@@ -919,10 +919,11 @@ test("drafts are ignored; every one of 60 admitted ships solves at 20 Hz; corrup
     dy: 1,
     sprint: true,
   });
-  f.db.shipWorldMotion.insert({
-    shipId: "corrupt-extra",
-    systemId: SHARED_SYSTEM_SEED.systemId,
-  });
+  for (let i = 0; i < 197; i++)
+    f.db.shipWorldMotion.insert({
+      shipId: `corrupt-extra-${i}`,
+      systemId: SHARED_SYSTEM_SEED.systemId,
+    });
   expect(() => f.tick()).not.toThrow();
   expect(currentShipPower(f.ctx, "ship")).toBeUndefined();
   expect(f.db.input.characterId.find("pilot")).toMatchObject({
@@ -1856,7 +1857,7 @@ test("the shared clock never vouches for a ship that left the island, an overflo
   expect(prefabPowerReady(f.ctx, "ship")).toBe(true);
   const clock = { ...f.db.shipPowerClock.id.find(0) };
   const lastSolve = f.ctx.timestamp.microsSinceUnixEpoch;
-  for (let i = 0; i < 60; i++)
+  for (let i = 0; i < 256; i++)
     f.db.shipWorldMotion.insert({
       shipId: `extra-${i}`,
       systemId: SHARED_SYSTEM_SEED.systemId,
@@ -1881,6 +1882,35 @@ test("the shared clock never vouches for a ship that left the island, an overflo
     expect(prefabPowerReady(f.ctx, "ship")).toBe(false);
   }
   expect(f.device("battery")).toEqual(battery);
+});
+
+test("resting ships do not consume the 60-ship power budget and >60 awake ships solve fairly (#361)", () => {
+  const f = fixture();
+  const source = f.db.constructionInstance.id.find("ship");
+  f.compile();
+  f.tick();
+  // Admit 69 more ships (70 total > 60 active budget), compile them and let them solve fairly.
+  const ids = ["ship"];
+  for (let i = 0; i < 69; i++) {
+    const id = `fleet-${i}`;
+    ids.push(id);
+    f.db.ship.insert({ id, owner: OWNER });
+    f.db.shipWorldMotion.insert({
+      shipId: id,
+      systemId: SHARED_SYSTEM_SEED.systemId,
+      serverTick: 0n,
+    });
+    f.db.constructionInstance.insert({ ...source, id });
+    markShipSystemsDirty(f.ctx, id, "install");
+  }
+  for (let i = 0; i < 40; i++) stepShipSystems(f.ctx);
+  // Two ticks are enough for all 70 awake ships to get solved under the 60/tick cap.
+  f.tick();
+  expect(f.db.shipPowerClock.id.find(0).admissionValid).toBe(true);
+  f.tick();
+  expect(f.db.shipPowerClock.id.find(0).admissionValid).toBe(true);
+  expect(f.db.shipPowerState.rows).toHaveLength(70);
+  for (const id of ids) expect(prefabPowerReady(f.ctx, id)).toBe(true);
 });
 
 test("dropping an unchanged solve keeps its tick, so a reinstall or recompile cannot solve twice", () => {
