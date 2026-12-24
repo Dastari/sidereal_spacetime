@@ -54,6 +54,12 @@ import {
   visibilityLeakSmoke,
   watchRemoteExhaust,
 } from "./visibility-leak-smoke";
+import {
+  parseSmokeGroups,
+  SMOKE_GROUP_NAMES,
+  SmokeStepRunner,
+  type SmokeGroupName,
+} from "./smoke-runner";
 import { prefabWalkFrame } from "../packages/sim/src/prefab-construction";
 import { canOccupyDeck } from "../packages/sim/src/construction-collision";
 import { SHARED_SYSTEM_SEED } from "../packages/content/src/shared-system";
@@ -61,6 +67,12 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DbConnection, tables } from "../packages/net/src/generated";
+
+if (process.argv.includes("--list-groups")) {
+  console.log(SMOKE_GROUP_NAMES.join("\n"));
+  process.exit(0);
+}
+
 function requiredEnv(name: string): string {
   const value = process.env[name];
   if (!value)
@@ -73,8 +85,9 @@ const host = requiredEnv("SIDEREAL_SMOKE_URL");
 const database = requiredEnv("SIDEREAL_SMOKE_DATABASE");
 const evidenceDirectory = process.env.SIDEREAL_SMOKE_EVIDENCE_DIR ?? ".runtime";
 const evidencePath = (name: string) => join(evidenceDirectory, name);
-if (!database.endsWith("-smoke"))
-  throw new Error("Smoke requires an isolated -smoke database");
+if (!database.endsWith("-smoke") || new URL(host).port === "3100")
+  throw new Error("Smoke requires an isolated -smoke database off port 3100");
+
 const wait = async (fn: () => boolean, message: string) => {
   // Long on purpose: a step that is right arrives late on a busy machine.
   const end = Date.now() + 20_000;
@@ -84,6 +97,7 @@ const wait = async (fn: () => boolean, message: string) => {
   }
   throw new Error("Timeout: " + message);
 };
+
 /**
  * Holds a walk key like the game does: the command is sent again until `done`. The server uses a
  * walk command for 300 ms only, so a single one is lost when a busy machine delays the world step.
@@ -110,6 +124,7 @@ const holdWalk = async (
   }
   throw new Error("Timeout: " + message);
 };
+
 async function client(token?: string) {
   let saved = "";
   let ready = false;
@@ -157,6 +172,7 @@ async function client(token?: string) {
   await wait(() => ready, "subscription");
   return { connection, token: saved };
 }
+
 /** Join public descriptors and accepted motion; fixture seed supplies labels only. */
 const sharedBodies = (c: DbConnection) =>
   [...c.db.visibleBodyDescriptions.iter()].flatMap((d) => {
@@ -175,10 +191,17 @@ const sharedBodies = (c: DbConnection) =>
         ]
       : [];
   });
-const summary: Record<string, unknown> = {
-  date: new Date().toISOString(),
-  database,
-};
+
+const operator = (reducer: string, ...args: string[]) =>
+  operatorCall(host, database, reducer, ...args);
+const sqlQuery = (query: string) => operatorSql(host, database, query);
+const putCharacter = (id: string, x: number, y: number) =>
+  operatorSql(
+    host,
+    database,
+    `UPDATE character SET local_x = ${x}, local_y = ${y} WHERE id = '${id}'`,
+  );
+
 const restore = process.argv.includes("--verify-restart");
 if (restore) {
   const evidence = JSON.parse(
@@ -306,11 +329,17 @@ if (restore) {
     a.disconnect();
   }
 } else {
-  // New characters wait for a ship unless an operator configures a starter.
-  // This isolated -smoke database configures the owner-picked starter (Wren).
-  operatorCall(
-    host,
+  const groups = parseSmokeGroups(process.argv.slice(2));
+  const runner = new SmokeStepRunner();
+  const summary: Record<string, unknown> = {
+    date: new Date().toISOString(),
     database,
+    groups,
+  };
+  const restartEvidence: Record<string, unknown> = { database };
+
+  // Every isolated -smoke database starts with the owner-picked starter prefab (Wren).
+  operator(
     "operator_set_starter_prefab",
     JSON.stringify(`smoke-starter-${Date.now()}`),
     JSON.stringify(STARTER_PREFAB_ID),
@@ -318,783 +347,977 @@ if (restore) {
     "false",
   );
   summary.starter_prefab = STARTER_PREFAB_ID;
-  const first = await client(),
-    second = await client();
-  const a = first.connection,
-    b = second.connection;
-  try {
-    await a.reducers.enterLab({ name: "Smoke Alpha" });
-    await b.reducers.enterLab({ name: "Smoke Beta" });
-    await a.reducers.claimInputControl({});
-    await b.reducers.claimInputControl({});
-    await wait(
-      () => a.db.ownShips.count() === 1n && b.db.ownShips.count() === 1n,
-      "two private ships",
-    );
-    const ship = [...a.db.ownShips.iter()][0];
-    const other = [...b.db.ownShips.iter()][0];
-    for (const row of [ship, other])
-      for (const column of ["massKg", "thrustN", "turnAcceleration"])
-        assert.equal(
-          Object.hasOwn(row, column),
-          false,
-          "obsolete flight rating leaked: " + column,
-        );
-    summary.compiled_only_ship_projection = true;
-    assert.notEqual(ship.id, other.id);
-    assert.deepEqual(
-      [ship.x, ship.y, other.x, other.y],
-      [0, 0, 50, 0],
-      "Collision proof requires the first two canonical berths. Use managed smoke --smoke-name LABEL --fresh-smoke; never reuse/reset an occupied review system.",
-    );
-    assert.equal(a.db.ownShips.count(), 1n);
-    assert.equal(b.db.ownShips.count(), 1n);
-    summary.isolated_views = true;
-    await assert.rejects(
-      b.reducers.renameShip({
-        shipId: ship.id,
-        name: "Intrusion",
-        expectedRevision: ship.revision,
-        operationId: "forbidden-edit",
-      }),
-    );
-    summary.unauthorized_edit_rejected = true;
-    let privateRejected = false;
-    const attack = b
-      .subscriptionBuilder()
-      .onError(() => (privateRejected = true))
-      .subscribe("SELECT * FROM ship");
-    await wait(() => privateRejected, "private table rejection");
-    summary.private_table_rejected = true;
-    // Exterior only: Beta sees Alpha's hull and pose, and no view carries Alpha's interior.
-    summary.visibility_leak = await visibilityLeakSmoke({
-      host,
-      database,
-      owner: a,
-      observer: b,
-      observerToken: second.token,
-      sql: ownerSql(host, database),
-      wait,
-    });
-    await wait(
-      () =>
-        sharedBodies(a).length === SHARED_SYSTEM_SEED.bodies.length &&
-        sharedBodies(b).length === SHARED_SYSTEM_SEED.bodies.length,
-      "canonical shared bodies",
-    );
-    const bodyIds = new Set(sharedBodies(a).map((r) => r.id));
-    assert.deepEqual(
-      new Set(sharedBodies(b).map((r) => r.id)),
-      bodyIds,
-      "both accounts discover the same canonical bodies",
-    );
-    assert.equal(
-      a.db.ownSpaceBodies.count(),
-      0n,
-      "fresh shared entry exposes no private fixture bodies",
-    );
-    assert.equal(b.db.ownSpaceBodies.count(), 0n);
-    assert.equal(a.db.ownWorldAdmission.count(), 1n);
-    assert.equal(b.db.ownWorldAdmission.count(), 1n);
-    let bodiesRejected = false;
-    b.subscriptionBuilder()
-      .onError(() => (bodiesRejected = true))
-      .subscribe("SELECT * FROM space_body");
-    await wait(() => bodiesRejected, "private body table rejected");
-    await a.reducers.enterLab({ name: "Smoke Alpha" });
-    assert.equal(
-      sharedBodies(a).length,
-      SHARED_SYSTEM_SEED.bodies.length,
-      "enter is idempotent",
-    );
-    assert.deepEqual(
-      new Set(sharedBodies(a).map((r) => r.id)),
-      bodyIds,
-      "catalog refresh preserves all placed body UUIDs",
-    );
-    const celestial = sharedBodies(a).filter((r) => r.kind === "planet");
-    assert.equal(
-      celestial.length,
-      SHARED_SYSTEM_SEED.bodies.filter((b) => b.kind === "planet").length,
-      "the current authored planet and moon chart is admitted for observation",
-    );
-    assert(
-      celestial.every((r) =>
-        SHARED_SYSTEM_SEED.bodies.some(
-          (b) => b.id === r.id && b.appearance === r.appearance,
-        ),
-      ),
-      "every celestial appearance matches its server-authored pin",
-    );
-    assert(
-      celestial.filter((r) => Math.hypot(r.x, r.y) > 1000).length >= 8,
-      "new planet destinations are distributed across the lab",
-    );
-    summary.canonical_shared_bodies = true;
-    // Beta watches Alpha's thrusters fire through the exterior-only exhaust view.
-    // Open the observer socket before seating Alpha so connection setup latency
-    // cannot push the ship's fresh power solve past its 100 ms gate.
-    const exhaustWatch = await watchRemoteExhaust({
-      host,
-      database,
-      owner: a,
-      observer: b,
-      observerToken: second.token,
-      wait,
-    });
-    await enterNativePilotSeatFresh({
-      phase: "alpha:enter-pilot",
-      conn: a,
-      walkToApproach: () => walkStarterTo(a, STARTER_PILOT_POSE.approach),
-    });
-    // Alpha starts on the approach rock axis and can only send piloting intent. Contact and impulse must come from the
-    // scheduled authority; there is no transform/velocity/collision reducer.
-    // A gentle approach (the starter prefab accelerates hard): stop commanding
-    // thrust at first contact so the rock stays within discovery range for the
-    // restart proof.
-    const rockMoving = () =>
-      sharedBodies(b).some(
-        (r) => r.key === "approach-rock" && r.vy > 0 && r.tick > 0n,
+
+  async function runShipsGroup() {
+    const first = await client();
+    const second = await client();
+    const a = first.connection;
+    const b = second.connection;
+    try {
+      let ship!: ReturnType<typeof a.db.ownShips.iter> extends Iterable<infer R>
+        ? R
+        : never;
+      let celestialId = "";
+      let movingRockId = "";
+
+      const setup = await runner.step(
+        "ships",
+        "starter-prefab-and-views",
+        async () => {
+          await a.reducers.enterLab({ name: "Smoke Alpha" });
+          await b.reducers.enterLab({ name: "Smoke Beta" });
+          await a.reducers.claimInputControl({});
+          await b.reducers.claimInputControl({});
+          await wait(
+            () => a.db.ownShips.count() === 1n && b.db.ownShips.count() === 1n,
+            "two private ships",
+          );
+          ship = [...a.db.ownShips.iter()][0]!;
+          const other = [...b.db.ownShips.iter()][0]!;
+          for (const row of [ship, other])
+            for (const column of ["massKg", "thrustN", "turnAcceleration"])
+              assert.equal(
+                Object.hasOwn(row, column),
+                false,
+                "obsolete flight rating leaked: " + column,
+              );
+          summary.compiled_only_ship_projection = true;
+          assert.notEqual(ship.id, other.id);
+          assert.deepEqual(
+            [ship.x, ship.y, other.x, other.y],
+            [0, 0, 50, 0],
+            "Collision proof requires the first two canonical berths. Use managed smoke --smoke-name LABEL --fresh-smoke; never reuse/reset an occupied review system.",
+          );
+          assert.equal(a.db.ownShips.count(), 1n);
+          assert.equal(b.db.ownShips.count(), 1n);
+          summary.isolated_views = true;
+          await assert.rejects(
+            b.reducers.renameShip({
+              shipId: ship.id,
+              name: "Intrusion",
+              expectedRevision: ship.revision,
+              operationId: "forbidden-edit",
+            }),
+          );
+          summary.unauthorized_edit_rejected = true;
+          let privateRejected = false;
+          b.subscriptionBuilder()
+            .onError(() => (privateRejected = true))
+            .subscribe("SELECT * FROM ship");
+          await wait(() => privateRejected, "private table rejection");
+          summary.private_table_rejected = true;
+        },
       );
-    await runSmokePhase(
-      "alpha:asteroid-approach",
-      async () => {
-        for (let i = 1; i <= 300 && !rockMoving(); i++) {
+
+      if (setup.ok) {
+        await runner.step("ships", "visibility-leak", async () => {
+          summary.visibility_leak = await visibilityLeakSmoke({
+            host,
+            database,
+            owner: a,
+            observer: b,
+            observerToken: second.token,
+            sql: ownerSql(host, database),
+            wait,
+          });
+        });
+
+        await runner.step("ships", "shared-bodies", async () => {
+          await wait(
+            () =>
+              sharedBodies(a).length === SHARED_SYSTEM_SEED.bodies.length &&
+              sharedBodies(b).length === SHARED_SYSTEM_SEED.bodies.length,
+            "canonical shared bodies",
+          );
+          const bodyIds = new Set(sharedBodies(a).map((r) => r.id));
+          assert.deepEqual(
+            new Set(sharedBodies(b).map((r) => r.id)),
+            bodyIds,
+            "both accounts discover the same canonical bodies",
+          );
+          assert.equal(
+            a.db.ownSpaceBodies.count(),
+            0n,
+            "fresh shared entry exposes no private fixture bodies",
+          );
+          assert.equal(b.db.ownSpaceBodies.count(), 0n);
+          assert.equal(a.db.ownWorldAdmission.count(), 1n);
+          assert.equal(b.db.ownWorldAdmission.count(), 1n);
+          let bodiesRejected = false;
+          b.subscriptionBuilder()
+            .onError(() => (bodiesRejected = true))
+            .subscribe("SELECT * FROM space_body");
+          await wait(() => bodiesRejected, "private body table rejected");
+          await a.reducers.enterLab({ name: "Smoke Alpha" });
+          assert.equal(
+            sharedBodies(a).length,
+            SHARED_SYSTEM_SEED.bodies.length,
+            "enter is idempotent",
+          );
+          assert.deepEqual(
+            new Set(sharedBodies(a).map((r) => r.id)),
+            bodyIds,
+            "catalog refresh preserves all placed body UUIDs",
+          );
+          const celestial = sharedBodies(a).filter((r) => r.kind === "planet");
+          assert.equal(
+            celestial.length,
+            SHARED_SYSTEM_SEED.bodies.filter((b) => b.kind === "planet").length,
+            "the current authored planet and moon chart is admitted for observation",
+          );
+          assert(
+            celestial.every((r) =>
+              SHARED_SYSTEM_SEED.bodies.some(
+                (b) => b.id === r.id && b.appearance === r.appearance,
+              ),
+            ),
+            "every celestial appearance matches its server-authored pin",
+          );
+          assert(
+            celestial.filter((r) => Math.hypot(r.x, r.y) > 1000).length >= 8,
+            "new planet destinations are distributed across the lab",
+          );
+          celestialId = celestial[0]!.id;
+          summary.canonical_shared_bodies = true;
+        });
+
+        await runner.step(
+          "ships",
+          "asteroid-collision-and-exhaust",
+          async () => {
+            // Beta watches Alpha's thrusters fire through the exterior-only exhaust view.
+            // Open the observer socket before seating Alpha so connection setup latency
+            // cannot push the ship's fresh power solve past its 100 ms gate.
+            const exhaustWatch = await watchRemoteExhaust({
+              host,
+              database,
+              owner: a,
+              observer: b,
+              observerToken: second.token,
+              wait,
+            });
+            await enterNativePilotSeatFresh({
+              phase: "alpha:enter-pilot",
+              conn: a,
+              walkToApproach: () =>
+                walkStarterTo(a, STARTER_PILOT_POSE.approach),
+            });
+            const rockMoving = () =>
+              sharedBodies(b).some(
+                (r) => r.key === "approach-rock" && r.vy > 0 && r.tick > 0n,
+              );
+            await runSmokePhase(
+              "alpha:asteroid-approach",
+              async () => {
+                for (let i = 1; i <= 300 && !rockMoving(); i++) {
+                  await sendSeatedPilotIntent({
+                    phase: "alpha:asteroid-approach:set-intent",
+                    conn: a,
+                    nextSequence,
+                    throttle: 0.15,
+                    turn: 0,
+                    minTickDelta: i === 1 ? 1n : 2n,
+                    extraDiagnostics: { iteration: i },
+                  });
+                }
+                await a.reducers.setIntent({
+                  sprint: false,
+                  sequence: nextSequence(a),
+                  throttle: 0,
+                  turn: 0,
+                  dx: 0,
+                  dy: 0,
+                });
+              },
+              () => smokePilotDiagnostics(a),
+            );
+            summary.remote_exhaust = await exhaustWatch.finish();
+            await wait(
+              () =>
+                sharedBodies(b).some(
+                  (r) => r.key === "approach-rock" && r.vy > 0 && r.tick > 0n,
+                ),
+              "server asteroid collision",
+            );
+            const movingRock = sharedBodies(b).find(
+              (r) => r.key === "approach-rock",
+            )!;
+            movingRockId = movingRock.id;
+            const collisionShip = [...a.db.ownShips.iter()][0]!;
+            assert(
+              collisionShip.vy < 10,
+              "ship loses forward speed on contact",
+            );
+            assert(
+              sharedBodies(a).find((r) => r.id === movingRock.id)!.vy > 0,
+              "the same canonical rock's impulse is visible to both accounts",
+            );
+            summary.server_asteroid_collision = {
+              rockVx: movingRock.vx,
+              rockVy: movingRock.vy,
+              rockX: movingRock.x,
+              rockY: movingRock.y,
+            };
+          },
+        );
+      } else {
+        for (const dep of [
+          "visibility-leak",
+          "shared-bodies",
+          "asteroid-collision-and-exhaust",
+        ]) {
+          runner.skip("ships", dep, "starter-prefab-and-views failed");
+        }
+      }
+
+      await runner.step("ships", "ifcs-flight", async () => {
+        const { connection: flight } = await client();
+        try {
+          await flight.reducers.enterLab({ name: "IFCS proof" });
+          await flight.reducers.claimInputControl({});
+          await wait(() => flight.db.ownShips.count() === 1n, "IFCS fixture");
+          await enterNativePilotSeatFresh({
+            phase: "ifcs:enter-pilot",
+            conn: flight,
+            walkToApproach: () =>
+              walkStarterTo(flight, STARTER_PILOT_POSE.approach),
+          });
+          const actuatorCount = BigInt(
+            STARTER_FLIGHT_MODEL.fittings.filter((f) => f.role === "actuator")
+              .length,
+          );
+          await wait(
+            () => flight.db.ownActuatorOutputs.count() === actuatorCount,
+            "bounded fixture output rows",
+          );
+          assert(
+            [...flight.db.ownActuatorOutputs.iter()].every(
+              (o) => o.shipId === [...flight.db.ownShips.iter()][0]!.id,
+            ),
+            "telemetry is scoped to own ship",
+          );
+          let outputRejected = false;
+          flight
+            .subscriptionBuilder()
+            .onError(() => (outputRejected = true))
+            .subscribe("SELECT * FROM actuator_output");
+          await wait(() => outputRejected, "private actuator table rejected");
+          const commandFlight = async (
+            subPhase: string,
+            iteration: number,
+            throttle: number,
+            turn: number,
+          ) => {
+            if (throttle !== 0 || turn !== 0) {
+              await sendSeatedPilotIntent({
+                phase: `ifcs:${subPhase}`,
+                conn: flight,
+                nextSequence,
+                throttle,
+                turn,
+                minTickDelta: iteration === 0 ? 1n : 2n,
+                extraDiagnostics: { iteration },
+              });
+              return;
+            }
+            const seq = nextSequence(flight);
+            await runSmokePhase(
+              `ifcs:${subPhase}`,
+              () =>
+                flight.reducers.setIntent({
+                  sprint: false,
+                  sequence: seq,
+                  throttle,
+                  turn,
+                  dx: 0,
+                  dy: 0,
+                }),
+              () =>
+                smokePilotDiagnostics(flight, {
+                  iteration,
+                  sequence: seq.toString(),
+                  throttle,
+                  turn,
+                }),
+            );
+            await new Promise((r) => setTimeout(r, 100));
+          };
+          for (let i = 0; i < 6; i++) await commandFlight("accel", i, 1, 1);
+          const moving = [...flight.db.ownShips.iter()][0]!;
+          const physics = [...flight.db.ownAuthoredFlightPhysics.iter()].find(
+            (p) => p.shipId === moving.id,
+          )!;
+          assert.equal(
+            physics.status,
+            "ready",
+            "live physical compilation is ready",
+          );
+          const envelope = JSON.parse(physics.envelopeJson);
+          assert(
+            Math.hypot(moving.vx, moving.vy) > 0.25 &&
+              envelope.angularPositive > 0 &&
+              moving.omega > 0.01 &&
+              moving.omega <= PREFAB_FLIGHT_PROFILE.maxAngularSpeed + 1e-6,
+            `available engines accelerate and turn by allocated torque within the rate limit: ${JSON.stringify(
+              {
+                speed: Math.hypot(moving.vx, moving.vy),
+                omega: moving.omega,
+                angularPositive: envelope.angularPositive,
+              },
+            )}`,
+          );
+          const brakingFiring = () =>
+            [...flight.db.ownActuatorOutputs.iter()].some(
+              (o) => o.throttle > 0,
+            );
+          let brakingSeen = false;
+          for (let i = 0; i < 45; i++) {
+            await commandFlight("brake", i, 0, 0);
+            brakingSeen ||= brakingFiring();
+          }
+          assert(brakingSeen, "achieved braking output is subscribed");
+          const stopped = [...flight.db.ownShips.iter()][0]!;
+          assert(
+            Math.hypot(stopped.vx, stopped.vy) < 0.03,
+            "fresh released input applies reverse thrust",
+          );
+          assert(
+            Math.abs(stopped.omega) < 0.003,
+            "fresh released input applies counter-torque",
+          );
+          for (let i = 0; i < 4; i++)
+            await commandFlight("coast-setup", i, 1, 1);
+          await new Promise((r) => setTimeout(r, 500));
+          await wait(
+            () =>
+              [...flight.db.ownActuatorOutputs.iter()].every(
+                (o) => o.throttle === 0,
+              ),
+            "expiry clears achieved output",
+          );
+          const expired = [...flight.db.ownShips.iter()][0]!;
+          await new Promise((r) => setTimeout(r, 300));
+          const coast = [...flight.db.ownShips.iter()][0]!;
+          const expiredCOM = toCenterOfMassMotion(expired, physics);
+          const coastCOM = toCenterOfMassMotion(coast, physics);
+          assert(
+            Math.abs(coastCOM.vx - expiredCOM.vx) < 1e-10,
+            "expired control preserves COM velocity X",
+          );
+          assert(
+            Math.abs(coastCOM.vy - expiredCOM.vy) < 1e-10,
+            "expired control preserves COM velocity Y",
+          );
+          assert.equal(
+            coast.omega,
+            expired.omega,
+            "expired control cannot continue assisted torque",
+          );
+          await leaveNativePilot(flight);
+          await commandFlight("unseated-zero", 0, 0, 0);
+          const unseated = [...flight.db.ownShips.iter()][0]!;
+          assert.equal(
+            unseated.omega,
+            coast.omega,
+            "walking input cannot reactivate flight computer",
+          );
+          summary.ifcs_engine_braking_and_authority_expiry = true;
+        } finally {
+          flight.disconnect();
+        }
+      });
+
+      if (setup.ok) {
+        await runner.step("ships", "ship-rename-and-movement", async () => {
+          await a.reducers.renameShip({
+            shipId: ship.id,
+            name: "Persistent Ship",
+            expectedRevision: ship.revision,
+            operationId: "persistent-edit",
+          });
+          await a.reducers.renameShip({
+            shipId: ship.id,
+            name: "Persistent Ship",
+            expectedRevision: ship.revision,
+            operationId: "persistent-edit",
+          });
+          await assert.rejects(
+            a.reducers.renameShip({
+              shipId: ship.id,
+              name: "Stale",
+              expectedRevision: ship.revision,
+              operationId: "stale-edit",
+            }),
+          );
+          await assert.rejects(
+            a.reducers.renameShip({
+              shipId: ship.id,
+              name: "Wrong payload",
+              expectedRevision: ship.revision,
+              operationId: "persistent-edit",
+            }),
+          );
+          await wait(
+            () => a.db.ownEditReceipts.count() === 1n,
+            "one idempotent receipt",
+          );
+          summary.revision_idempotency = true;
+          await enterNativePilotSeatFresh({
+            phase: "alpha:authoritative-flight:enter-pilot",
+            conn: a,
+            walkToApproach: () => walkStarterTo(a, STARTER_PILOT_POSE.approach),
+          });
           await sendSeatedPilotIntent({
-            phase: "alpha:asteroid-approach:set-intent",
+            phase: "alpha:authoritative-flight:set-intent",
             conn: a,
             nextSequence,
-            throttle: 0.15,
+            throttle: 1,
             turn: 0,
-            minTickDelta: i === 1 ? 1n : 2n,
-            extraDiagnostics: { iteration: i },
+            minTickDelta: 1n,
           });
-        }
-        await a.reducers.setIntent({
-          sprint: false,
-          sequence: nextSequence(a),
-          throttle: 0,
-          turn: 0,
-          dx: 0,
-          dy: 0,
-        });
-      },
-      () => smokePilotDiagnostics(a),
-    );
-    summary.remote_exhaust = await exhaustWatch.finish();
-    await wait(
-      () =>
-        sharedBodies(b).some(
-          (r) => r.key === "approach-rock" && r.vy > 0 && r.tick > 0n,
-        ),
-      "server asteroid collision",
-    );
-    const movingRock = sharedBodies(b).find((r) => r.key === "approach-rock")!;
-    const collisionShip = [...a.db.ownShips.iter()][0];
-    assert(collisionShip.vy < 10, "ship loses forward speed on contact");
-    assert(
-      sharedBodies(a).find((r) => r.id === movingRock.id)!.vy > 0,
-      "the same canonical rock's impulse is visible to both accounts",
-    );
-    summary.server_asteroid_collision = {
-      rockVx: movingRock.vx,
-      rockVy: movingRock.vy,
-      rockX: movingRock.x,
-      rockY: movingRock.y,
-    };
-    const { connection: flight } = await client();
-    try {
-      await flight.reducers.enterLab({ name: "IFCS proof" });
-      await flight.reducers.claimInputControl({});
-      await wait(() => flight.db.ownShips.count() === 1n, "IFCS fixture");
-      await enterNativePilotSeatFresh({
-        phase: "ifcs:enter-pilot",
-        conn: flight,
-        walkToApproach: () =>
-          walkStarterTo(flight, STARTER_PILOT_POSE.approach),
-      });
-      const actuatorCount = BigInt(
-        STARTER_FLIGHT_MODEL.fittings.filter((f) => f.role === "actuator")
-          .length,
-      );
-      await wait(
-        () => flight.db.ownActuatorOutputs.count() === actuatorCount,
-        "bounded fixture output rows",
-      );
-      assert(
-        [...flight.db.ownActuatorOutputs.iter()].every(
-          (o) => o.shipId === [...flight.db.ownShips.iter()][0].id,
-        ),
-        "telemetry is scoped to own ship",
-      );
-      let outputRejected = false;
-      flight
-        .subscriptionBuilder()
-        .onError(() => (outputRejected = true))
-        .subscribe("SELECT * FROM actuator_output");
-      await wait(() => outputRejected, "private actuator table rejected");
-      const commandFlight = async (
-        subPhase: string,
-        iteration: number,
-        throttle: number,
-        turn: number,
-      ) => {
-        if (throttle !== 0 || turn !== 0) {
-          await sendSeatedPilotIntent({
-            phase: `ifcs:${subPhase}`,
-            conn: flight,
-            nextSequence,
-            throttle,
-            turn,
-            minTickDelta: iteration === 0 ? 1n : 2n,
-            extraDiagnostics: { iteration },
-          });
-          return;
-        }
-        const seq = nextSequence(flight);
-        await runSmokePhase(
-          `ifcs:${subPhase}`,
-          () =>
-            flight.reducers.setIntent({
+          await wait(
+            () => [...a.db.ownShips.iter()][0]!.vy > 0,
+            "authority thrust",
+          );
+          summary.authoritative_flight = true;
+          await leaveNativePilot(a);
+          await assert.rejects(
+            a.reducers.setIntent({
               sprint: false,
-              sequence: seq,
-              throttle,
-              turn,
+              sequence: nextSequence(a),
+              throttle: 1,
+              turn: 0,
               dx: 0,
               dy: 0,
             }),
-          () =>
-            smokePilotDiagnostics(flight, {
-              iteration,
-              sequence: seq.toString(),
-              throttle,
-              turn,
+            /Occupy the control station to pilot/,
+          );
+          summary.unseated_control_rejected = true;
+          await holdWalk(
+            a,
+            { dx: 1, dy: 0, sprint: false },
+            () => [...a.db.ownCharacters.iter()][0]!.localX > 0,
+            "local-frame walking",
+          );
+          summary.authoritative_walk = true;
+          await assert.rejects(
+            a.reducers.setIntent({
+              sprint: false,
+              sequence: nextSequence(a),
+              throttle: 0,
+              turn: 0,
+              dx: 100,
+              dy: 0,
             }),
-        );
-        await new Promise((r) => setTimeout(r, 100));
-      };
-      for (let i = 0; i < 6; i++) await commandFlight("accel", i, 1, 1);
-      const moving = [...flight.db.ownShips.iter()][0];
-      const physics = [...flight.db.ownAuthoredFlightPhysics.iter()].find(
-        (p) => p.shipId === moving.id,
-      )!;
-      assert.equal(
-        physics.status,
-        "ready",
-        "live physical compilation is ready",
-      );
-      const envelope = JSON.parse(physics.envelopeJson);
-      // Fly-by-wire (2026-09-29): facing and speed are separate intents. The nose turns by allocated
-      // torque (the envelope has yaw authority) up to the computer's rate limit, never faster.
-      assert(
-        // Attitude has priority in the allocator, so a full-stick turn from rest trades some of
-        // the first half second's forward acceleration for yaw.
-        Math.hypot(moving.vx, moving.vy) > 0.25 &&
-          envelope.angularPositive > 0 &&
-          moving.omega > 0.01 &&
-          moving.omega <= PREFAB_FLIGHT_PROFILE.maxAngularSpeed + 1e-6,
-        `available engines accelerate and turn by allocated torque within the rate limit: ${JSON.stringify(
-          {
-            speed: Math.hypot(moving.vx, moving.vy),
-            omega: moving.omega,
-            angularPositive: envelope.angularPositive,
-          },
-        )}`,
-      );
-      // Released keys brake: achieved braking output is visible while it burns (sampled through
-      // the braking; the burn ends once the ship is at rest).
-      const brakingFiring = () =>
-        [...flight.db.ownActuatorOutputs.iter()].some((o) => o.throttle > 0);
-      let brakingSeen = false;
-      for (let i = 0; i < 45; i++) {
-        await commandFlight("brake", i, 0, 0);
-        brakingSeen ||= brakingFiring();
-      }
-      assert(brakingSeen, "achieved braking output is subscribed");
-      const stopped = [...flight.db.ownShips.iter()][0];
-      assert(
-        Math.hypot(stopped.vx, stopped.vy) < 0.03,
-        "fresh released input applies reverse thrust",
-      );
-      assert(
-        Math.abs(stopped.omega) < 0.003,
-        "fresh released input applies counter-torque",
-      );
-      for (let i = 0; i < 4; i++) await commandFlight("coast-setup", i, 1, 1);
-      await new Promise((r) => setTimeout(r, 500));
-      await wait(
-        () =>
-          [...flight.db.ownActuatorOutputs.iter()].every(
-            (o) => o.throttle === 0,
-          ),
-        "expiry clears achieved output",
-      );
-      const expired = [...flight.db.ownShips.iter()][0];
-      await new Promise((r) => setTimeout(r, 300));
-      const coast = [...flight.db.ownShips.iter()][0];
-      const expiredCOM = toCenterOfMassMotion(expired, physics);
-      const coastCOM = toCenterOfMassMotion(coast, physics);
-      assert(
-        Math.abs(coastCOM.vx - expiredCOM.vx) < 1e-10,
-        "expired control preserves COM velocity X",
-      );
-      assert(
-        Math.abs(coastCOM.vy - expiredCOM.vy) < 1e-10,
-        "expired control preserves COM velocity Y",
-      );
-      assert.equal(
-        coast.omega,
-        expired.omega,
-        "expired control cannot continue assisted torque",
-      );
-      await leaveNativePilot(flight);
-      await commandFlight("unseated-zero", 0, 0, 0);
-      const unseated = [...flight.db.ownShips.iter()][0];
-      assert.equal(
-        unseated.omega,
-        coast.omega,
-        "walking input cannot reactivate flight computer",
-      );
-      summary.ifcs_engine_braking_and_authority_expiry = true;
-    } finally {
-      flight.disconnect();
-    }
+          );
+          summary.invalid_input_rejected = true;
+          await enterNativePilotSeatFresh({
+            phase: "alpha:sprint-anchor:enter-pilot",
+            conn: a,
+            walkToApproach: () => walkStarterTo(a, STARTER_PILOT_POSE.approach),
+          });
+          await runSmokePhase(
+            "alpha:sprint-anchor:leave-pilot",
+            () => leaveNativePilot(a),
+            () => smokePilotDiagnostics(a),
+          );
+          const ownActor = () => [...a.db.ownCharacters.iter()][0]!;
+          const sprintStartX = ownActor().localX;
+          await holdWalk(
+            a,
+            { dx: 1, dy: 0, sprint: true },
+            () => ownActor().sprinting && ownActor().localX > sprintStartX,
+            "authoritative sprint displacement",
+          );
+          await a.reducers.setIntent({
+            sequence: nextSequence(a),
+            throttle: 0,
+            turn: 0,
+            dx: 0,
+            dy: 0,
+            sprint: true,
+          });
+          await wait(
+            () => !ownActor().sprinting,
+            "zero movement clears sprint",
+          );
+          const stopped = { x: ownActor().localX, y: ownActor().localY };
+          const staleSequence = intentSequences.get(a)! - 1n;
+          await a.reducers.setIntent({
+            sequence: staleSequence,
+            throttle: 0,
+            turn: 0,
+            dx: 1,
+            dy: 0,
+            sprint: true,
+          });
+          await new Promise((r) => setTimeout(r, 200));
+          assert.equal(
+            ownActor().localX,
+            stopped.x,
+            "stale input leaves accepted stop unchanged",
+          );
+          assert.equal(ownActor().localY, stopped.y);
+          assert.equal(ownActor().sprinting, false);
+          summary.stale_input_is_noop = true;
 
-    await a.reducers.renameShip({
-      shipId: ship.id,
-      name: "Persistent Ship",
-      expectedRevision: ship.revision,
-      operationId: "persistent-edit",
-    });
-    await a.reducers.renameShip({
-      shipId: ship.id,
-      name: "Persistent Ship",
-      expectedRevision: ship.revision,
-      operationId: "persistent-edit",
-    });
-    await assert.rejects(
-      a.reducers.renameShip({
-        shipId: ship.id,
-        name: "Stale",
-        expectedRevision: ship.revision,
-        operationId: "stale-edit",
-      }),
-    );
-    await assert.rejects(
-      a.reducers.renameShip({
-        shipId: ship.id,
-        name: "Wrong payload",
-        expectedRevision: ship.revision,
-        operationId: "persistent-edit",
-      }),
-    );
-    await wait(
-      () => a.db.ownEditReceipts.count() === 1n,
-      "one idempotent receipt",
-    );
-    summary.revision_idempotency = true;
-    await sendSeatedPilotIntent({
-      phase: "alpha:authoritative-flight:set-intent",
-      conn: a,
-      nextSequence,
-      throttle: 1,
-      turn: 0,
-      minTickDelta: 1n,
-    });
-    await wait(() => [...a.db.ownShips.iter()][0].vy > 0, "authority thrust");
-    summary.authoritative_flight = true;
-    await leaveNativePilot(a);
-    await assert.rejects(
-      a.reducers.setIntent({
-        sprint: false,
-        sequence: nextSequence(a),
-        throttle: 1,
-        turn: 0,
-        dx: 0,
-        dy: 0,
-      }),
-      /Occupy the control station to pilot/,
-    );
-    summary.unseated_control_rejected = true;
-    await holdWalk(
-      a,
-      { dx: 1, dy: 0, sprint: false },
-      () => [...a.db.ownCharacters.iter()][0].localX > 0,
-      "local-frame walking",
-    );
-    summary.authoritative_walk = true;
-    await assert.rejects(
-      a.reducers.setIntent({
-        sprint: false,
-        sequence: nextSequence(a),
-        throttle: 0,
-        turn: 0,
-        dx: 100,
-        dy: 0,
-      }),
-    );
-    summary.invalid_input_rejected = true;
-    // Anchor each short sprint near the seat so timing variance cannot make
-    // the later acquisition assertion depend on network round-trip latency.
-    await enterNativePilotSeatFresh({
-      phase: "alpha:sprint-anchor:enter-pilot",
-      conn: a,
-      walkToApproach: () => walkStarterTo(a, STARTER_PILOT_POSE.approach),
-    });
-    await runSmokePhase(
-      "alpha:sprint-anchor:leave-pilot",
-      () => leaveNativePilot(a),
-      () => smokePilotDiagnostics(a),
-    );
-    const ownActor = () => [...a.db.ownCharacters.iter()][0];
-    const sprintStartX = ownActor().localX;
-    await holdWalk(
-      a,
-      { dx: 1, dy: 0, sprint: true },
-      () => ownActor().sprinting && ownActor().localX > sprintStartX,
-      "authoritative sprint displacement",
-    );
-    await a.reducers.setIntent({
-      sequence: nextSequence(a),
-      throttle: 0,
-      turn: 0,
-      dx: 0,
-      dy: 0,
-      sprint: true,
-    });
-    await wait(() => !ownActor().sprinting, "zero movement clears sprint");
-    // Replayed input is an idempotent no-op, not a rejected promise. It must not
-    // refresh the movement timeout or replace the newer accepted stop.
-    const stopped = { x: ownActor().localX, y: ownActor().localY };
-    const staleSequence = intentSequences.get(a)! - 1n;
-    await a.reducers.setIntent({
-      sequence: staleSequence,
-      throttle: 0,
-      turn: 0,
-      dx: 1,
-      dy: 0,
-      sprint: true,
-    });
-    await new Promise((r) => setTimeout(r, 200));
-    assert.equal(
-      ownActor().localX,
-      stopped.x,
-      "stale input leaves accepted stop unchanged",
-    );
-    assert.equal(ownActor().localY, stopped.y);
-    assert.equal(ownActor().sprinting, false);
-    summary.stale_input_is_noop = true;
+          await enterNativePilotSeatFresh({
+            phase: "alpha:sprint-timeout:enter-pilot",
+            conn: a,
+            walkToApproach: () => walkStarterTo(a, STARTER_PILOT_POSE.approach),
+          });
+          await runSmokePhase(
+            "alpha:sprint-timeout:leave-pilot",
+            () => leaveNativePilot(a),
+            () => smokePilotDiagnostics(a),
+          );
+          await holdWalk(
+            a,
+            { dx: 0, dy: -1, sprint: true },
+            () => ownActor().sprinting,
+            "sprint before input timeout",
+          );
+          await wait(
+            () => !ownActor().sprinting,
+            "input timeout clears sprint",
+          );
+          await enterNativePilotSeatFresh({
+            phase: "alpha:seated-walk-block:enter-pilot",
+            conn: a,
+            walkToApproach: () => walkStarterTo(a, STARTER_PILOT_POSE.approach),
+          });
+          await a.reducers.setIntent({
+            sequence: nextSequence(a),
+            throttle: 0,
+            turn: 0,
+            dx: 1,
+            dy: 0,
+            sprint: true,
+          });
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          assert.equal(ownActor().sprinting, false);
+          assert.equal(ownActor().localX, STARTER_PILOT_POSE.position[0]);
+          assert.equal(ownActor().localY, STARTER_PILOT_POSE.position[1]);
+          await runSmokePhase(
+            "alpha:seated-walk-block:leave-pilot",
+            () => leaveNativePilot(a),
+            () => smokePilotDiagnostics(a),
+          );
+          await holdWalk(
+            a,
+            { dx: 0.15, dy: 0, sprint: true },
+            () => ownActor().sprinting,
+            "sprint before station acquisition",
+          );
+          await enterNativePilotSeatFresh({
+            phase: "alpha:sprint-acquisition:acquire-pilot",
+            conn: a,
+          });
+          await wait(
+            () => !ownActor().sprinting,
+            "station acquisition clears sprint",
+          );
+          await runSmokePhase(
+            "alpha:sprint-acquisition:leave-pilot",
+            () => leaveNativePilot(a),
+            () => smokePilotDiagnostics(a),
+          );
+          summary.authoritative_sprint_and_resets = true;
 
-    await enterNativePilotSeatFresh({
-      phase: "alpha:sprint-timeout:enter-pilot",
-      conn: a,
-      walkToApproach: () => walkStarterTo(a, STARTER_PILOT_POSE.approach),
-    });
-    await runSmokePhase(
-      "alpha:sprint-timeout:leave-pilot",
-      () => leaveNativePilot(a),
-      () => smokePilotDiagnostics(a),
-    );
-    await holdWalk(
-      a,
-      { dx: 0, dy: -1, sprint: true },
-      () => ownActor().sprinting,
-      "sprint before input timeout",
-    );
-    await wait(() => !ownActor().sprinting, "input timeout clears sprint");
-    await enterNativePilotSeatFresh({
-      phase: "alpha:seated-walk-block:enter-pilot",
-      conn: a,
-      walkToApproach: () => walkStarterTo(a, STARTER_PILOT_POSE.approach),
-    });
-    await a.reducers.setIntent({
-      sequence: nextSequence(a),
-      throttle: 0,
-      turn: 0,
-      dx: 1,
-      dy: 0,
-      sprint: true,
-    });
-    // An idle shared ship correctly emits no motion ticks. Allow consumption
-    // time, then prove the seated actor cannot walk or enter sprint state.
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    assert.equal(ownActor().sprinting, false);
-    assert.equal(ownActor().localX, STARTER_PILOT_POSE.position[0]);
-    assert.equal(ownActor().localY, STARTER_PILOT_POSE.position[1]);
-    await runSmokePhase(
-      "alpha:seated-walk-block:leave-pilot",
-      () => leaveNativePilot(a),
-      () => smokePilotDiagnostics(a),
-    );
-    // Keep a live sprint inside pilot reach while waiting for the next power
-    // sample. Full lateral sprint clears that radius in two ticks.
-    await holdWalk(
-      a,
-      { dx: 0.15, dy: 0, sprint: true },
-      () => ownActor().sprinting,
-      "sprint before station acquisition",
-    );
-    await enterNativePilotSeatFresh({
-      phase: "alpha:sprint-acquisition:acquire-pilot",
-      conn: a,
-    });
-    await wait(
-      () => !ownActor().sprinting,
-      "station acquisition clears sprint",
-    );
-    await runSmokePhase(
-      "alpha:sprint-acquisition:leave-pilot",
-      () => leaveNativePilot(a),
-      () => smokePilotDiagnostics(a),
-    );
-    summary.authoritative_sprint_and_resets = true;
-
-    // Re-seat to a known server-owned position, then walk toward an actual room bulkhead.
-    await enterNativePilotSeatFresh({
-      phase: "alpha:hull-collision:enter-pilot",
-      conn: a,
-      walkToApproach: () => walkStarterTo(a, STARTER_PILOT_POSE.approach),
-    });
-    await runSmokePhase(
-      "alpha:hull-collision:leave-pilot",
-      () => leaveNativePilot(a),
-      () => smokePilotDiagnostics(a),
-    );
-    const walkFor = async (dx: number, dy: number, duration: number) => {
-      const end = Date.now() + duration;
-      while (Date.now() < end) {
-        await a.reducers.setIntent({
-          sprint: false,
-          sequence: nextSequence(a),
-          throttle: 0,
-          turn: 0,
-          dx,
-          dy,
+          await enterNativePilotSeatFresh({
+            phase: "alpha:hull-collision:enter-pilot",
+            conn: a,
+            walkToApproach: () => walkStarterTo(a, STARTER_PILOT_POSE.approach),
+          });
+          await runSmokePhase(
+            "alpha:hull-collision:leave-pilot",
+            () => leaveNativePilot(a),
+            () => smokePilotDiagnostics(a),
+          );
+          const walkFor = async (dx: number, dy: number, duration: number) => {
+            const end = Date.now() + duration;
+            while (Date.now() < end) {
+              await a.reducers.setIntent({
+                sprint: false,
+                sequence: nextSequence(a),
+                throttle: 0,
+                turn: 0,
+                dx,
+                dy,
+              });
+              await new Promise((r) => setTimeout(r, 100));
+            }
+            await a.reducers.setIntent({
+              sprint: false,
+              sequence: nextSequence(a),
+              throttle: 0,
+              turn: 0,
+              dx: 0,
+              dy: 0,
+            });
+          };
+          const walkFrame = prefabWalkFrame(STARTER_PREFAB, STARTER_CATALOG);
+          const standing = (x: number, y: number) =>
+            canOccupyDeck(
+              walkFrame,
+              {
+                shipId: walkFrame.shipId,
+                deckId: walkFrame.deckId,
+                position: [x, y],
+              },
+              0.3,
+            );
+          const bow =
+            STARTER_PILOT_POSE.position[1] > STARTER_PILOT_POSE.approach[1]
+              ? 1
+              : -1;
+          await walkFor(0, bow, 2500);
+          const atHull = ownActor();
+          assert(
+            standing(atHull.localX, atHull.localY) &&
+              !standing(atHull.localX, atHull.localY + bow * 0.5),
+            `authority stops crew at the hull: ${atHull.localX},${atHull.localY}`,
+          );
+          summary.authoritative_native_hull_collision = true;
         });
-        await new Promise((r) => setTimeout(r, 100));
+
+        await runner.step("ships", "system-map-denial", async () => {
+          summary.system_map_denial = await systemMapDenialSmoke(a);
+        });
+
+        await runner.step("ships", "construction-denial", async () => {
+          summary.construction_authority_denials =
+            await constructionDenialSmoke(a, b);
+        });
+
+        restartEvidence.token = first.token;
+        restartEvidence.shipId = ship.id;
+        restartEvidence.bodyId = celestialId;
+        restartEvidence.collisionToken = second.token;
+        restartEvidence.movingRockId = movingRockId;
+      } else {
+        for (const dep of [
+          "ship-rename-and-movement",
+          "system-map-denial",
+          "construction-denial",
+        ]) {
+          runner.skip("ships", dep, "starter-prefab-and-views failed");
+        }
       }
-      await a.reducers.setIntent({
-        sprint: false,
-        sequence: nextSequence(a),
-        throttle: 0,
-        turn: 0,
-        dx: 0,
-        dy: 0,
-      });
-    };
-    // Push toward the bow from the pilot approach: the authority stops the body at
-    // the hull, on a standing-valid point, with the hull just ahead.
-    const walkFrame = prefabWalkFrame(STARTER_PREFAB, STARTER_CATALOG);
-    const standing = (x: number, y: number) =>
-      canOccupyDeck(
-        walkFrame,
-        {
-          shipId: walkFrame.shipId,
-          deckId: walkFrame.deckId,
-          position: [x, y],
-        },
-        0.3,
-      );
-    const bow =
-      STARTER_PILOT_POSE.position[1] > STARTER_PILOT_POSE.approach[1] ? 1 : -1;
-    await walkFor(0, bow, 2500);
-    const atHull = ownActor();
-    assert(
-      standing(atHull.localX, atHull.localY) &&
-        !standing(atHull.localX, atHull.localY + bow * 0.5),
-      `authority stops crew at the hull: ${atHull.localX},${atHull.localY}`,
-    );
-    summary.authoritative_native_hull_collision = true;
-    const inventoryClient = await client();
-    let inventoryEvidence;
-    try {
-      inventoryEvidence = await inventorySmoke(
-        inventoryClient.connection,
-        b,
-        wait,
-        (reducer, ...args) => operatorCall(host, database, reducer, ...args),
-      );
     } finally {
-      inventoryClient.connection.disconnect();
+      a.disconnect();
+      b.disconnect();
     }
-    summary.inventory_authority_packing_equipment_hotbar_privacy = true;
-    const combatClient = await client();
-    let combatEvidence;
-    try {
-      combatEvidence = await combatSmoke(combatClient.connection, b, wait);
-    } finally {
-      combatClient.connection.disconnect();
-    }
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    const combatReconnect = await client(combatClient.token);
-    try {
-      await combatReconnect.connection.reducers.enterLab({
-        name: "Combat Smoke",
-      });
-      await wait(
-        () => combatReconnect.connection.db.ownCombat.count() === 1n,
-        "combat reconnect",
-      );
-      const combatRow = [...combatReconnect.connection.db.ownCombat.iter()][0];
-      assert.equal(combatRow.weaponItemId, combatEvidence.itemId);
-      assert.equal(combatRow.revision.toString(), combatEvidence.revision);
-      assert.equal(
-        combatRow.shotSequence.toString(),
-        combatEvidence.shotSequence,
-      );
-      assert.equal(combatRow.aimActive, false);
-      assert(
-        combatRow.energy >= combatEvidence.energy &&
-          combatRow.energy <= combatRow.capacity,
-      );
-    } finally {
-      combatReconnect.connection.disconnect();
-    }
-    summary.combat_authority_energy_aim_cooldown_retry_persistence = true;
-    summary.system_map_denial = await systemMapDenialSmoke(a);
-    summary.construction_authority_denials = await constructionDenialSmoke(
-      a,
-      b,
-    );
-    summary.character_components = await characterComponentsSmoke(client, wait);
-    const persistenceEvidence = await persistenceSmoke(client, wait);
+  }
+
+  async function runInventoryGroup() {
     const lifecycleSql = ownerSql(host, database);
-    const lifecycleEvidence = await lifecycleSmoke(client, wait, lifecycleSql);
-    summary.lifecycle_created_restored_one_event_per_move_private = {
-      characterSequence: lifecycleEvidence.characterSequence,
-      movedItems: lifecycleEvidence.movedItems,
-    };
-    summary.lifecycle_log = assertLogInvariants(lifecycleSql);
-    summary.content_definitions_x1 = await contentDefinitionsSmoke(
-      host,
-      database,
-      wait,
-      (reducer, ...args) => operatorCall(host, database, reducer, ...args),
-      lifecycleSql,
-    );
-    summary.developer_mode = await developerSmoke(
-      host,
-      database,
-      wait,
-      (reducer, ...args) => operatorCall(host, database, reducer, ...args),
-      lifecycleSql,
-    );
-    summary.crew_equipment = await crewEquipmentSmoke(
-      client,
-      wait,
-      (reducer, ...args) => operatorCall(host, database, reducer, ...args),
-    );
-    summary.item_definitions_x2 = await itemDefinitionsSmoke(
-      host,
-      database,
-      wait,
-      (reducer, ...args) => operatorCall(host, database, reducer, ...args),
-      lifecycleSql,
-    );
-    summary.component_definitions_x3b = await componentDefinitionsSmoke(
-      host,
-      database,
-      wait,
-      (reducer, ...args) => operatorCall(host, database, reducer, ...args),
-      lifecycleSql,
-    );
-    // X-2 views once revisions are published and other players' items are pinned.
-    summary.item_definition_leak = await itemDefinitionLeakSmoke({
-      host,
-      database,
-      owner: a,
-      observer: b,
-      observerToken: second.token,
-      sql: lifecycleSql,
-      wait,
+
+    await runner.step("inventory", "inventory-authority", async () => {
+      const inventoryClient = await client();
+      const peer = await client();
+      try {
+        await peer.connection.reducers.enterLab({ name: "Inventory Peer" });
+        await peer.connection.reducers.claimInputControl({});
+        const inventoryEvidence = await inventorySmoke(
+          inventoryClient.connection,
+          peer.connection,
+          wait,
+          operator,
+        );
+        restartEvidence.inventoryToken = inventoryClient.token;
+        restartEvidence.inventoryEvidence = inventoryEvidence;
+        summary.inventory_authority_packing_equipment_hotbar_privacy = true;
+      } finally {
+        inventoryClient.connection.disconnect();
+        peer.connection.disconnect();
+      }
     });
-    summary.plan_station_visit = await stationSmoke(
-      client,
-      wait,
-      (reducer, ...args) => operatorCall(host, database, reducer, ...args),
-    );
-    summary.plan_station_berth = await stationDockSmoke(
-      client,
-      wait,
-      (reducer, ...args) => operatorCall(host, database, reducer, ...args),
-    );
-    summary.plan_station_hangar = await stationHangarSmoke(
-      client,
-      wait,
-      (reducer, ...args) => operatorCall(host, database, reducer, ...args),
-    );
-    summary.plan_station_defence = await stationDefenceSmoke(
-      client,
-      wait,
-      (reducer, ...args) => operatorCall(host, database, reducer, ...args),
-      (query) => operatorSql(host, database, query),
-    );
-    summary.plan_station_airlock = await stationAirlockSmoke(
-      client,
-      wait,
-      (reducer, ...args) => operatorCall(host, database, reducer, ...args),
-    );
-    summary.plan_station_cargo = await stationCargoSmoke(
-      client,
-      wait,
-      (reducer, ...args) => operatorCall(host, database, reducer, ...args),
-    );
-    const operator = (reducer: string, ...args: string[]) =>
-      operatorCall(host, database, reducer, ...args);
-    const put = (id: string, x: number, y: number) =>
-      operatorSql(
+
+    await runner.step("inventory", "character-components", async () => {
+      summary.character_components = await characterComponentsSmoke(
+        client,
+        wait,
+      );
+    });
+
+    await runner.step("inventory", "persistence", async () => {
+      const persistenceEvidence = await persistenceSmoke(client, wait);
+      restartEvidence.persistenceEvidence = persistenceEvidence;
+      summary.two_account_appearance_inventory_equipment_reconnect = true;
+    });
+
+    await runner.step("inventory", "lifecycle", async () => {
+      const lifecycleEvidence = await lifecycleSmoke(
+        client,
+        wait,
+        lifecycleSql,
+      );
+      summary.lifecycle_created_restored_one_event_per_move_private = {
+        characterSequence: lifecycleEvidence.characterSequence,
+        movedItems: lifecycleEvidence.movedItems,
+      };
+      summary.lifecycle_log = assertLogInvariants(lifecycleSql);
+      restartEvidence.lifecycleEvidence = {
+        token: lifecycleEvidence.token,
+        characterId: lifecycleEvidence.characterId,
+        characterSequence: lifecycleEvidence.characterSequence,
+      };
+    });
+
+    await runner.step("inventory", "content-definitions", async () => {
+      summary.content_definitions_x1 = await contentDefinitionsSmoke(
         host,
         database,
-        `UPDATE character SET local_x = ${x}, local_y = ${y} WHERE id = '${id}'`,
-      );
-    summary.arena_and_armoury = await arenaSmoke(client, wait, operator, put);
-    summary.contraband = await contrabandSmoke(
-      client,
-      wait,
-      operator,
-      (query) => operatorSql(host, database, query),
-    );
-    // Its player stays aboard, so nobody can move the station after it.
-    summary.station_watch = await watchSmoke(client, wait, operator, put);
-    summary.factory_line = await factorySmoke(client, wait, operator, (query) =>
-      operatorSql(host, database, query),
-    );
-    summary.two_account_appearance_inventory_equipment_reconnect = true;
-    if (process.env.SIDEREAL_SMOKE_OIDC_TOKEN_FILE)
-      summary.real_oidc_identity_link = await identityLinkSmoke(
-        client,
-        readFileSync(process.env.SIDEREAL_SMOKE_OIDC_TOKEN_FILE, "utf8").trim(),
         wait,
+        operator,
+        lifecycleSql,
       );
+    });
+
+    await runner.step("inventory", "developer-mode", async () => {
+      summary.developer_mode = await developerSmoke(
+        host,
+        database,
+        wait,
+        operator,
+        lifecycleSql,
+      );
+    });
+
+    await runner.step("inventory", "crew-equipment", async () => {
+      summary.crew_equipment = await crewEquipmentSmoke(client, wait, operator);
+    });
+
+    await runner.step("inventory", "item-definitions", async () => {
+      summary.item_definitions_x2 = await itemDefinitionsSmoke(
+        host,
+        database,
+        wait,
+        operator,
+        lifecycleSql,
+      );
+    });
+
+    await runner.step("inventory", "component-definitions", async () => {
+      summary.component_definitions_x3b = await componentDefinitionsSmoke(
+        host,
+        database,
+        wait,
+        operator,
+        lifecycleSql,
+      );
+    });
+
+    await runner.step("inventory", "item-definition-leak", async () => {
+      const owner = await client();
+      const observer = await client();
+      try {
+        await owner.connection.reducers.enterLab({ name: "Pin Owner" });
+        await observer.connection.reducers.enterLab({ name: "Pin Observer" });
+        await owner.connection.reducers.claimStarterKit({});
+        await observer.connection.reducers.claimStarterKit({});
+        await wait(
+          () =>
+            owner.connection.db.ownInventoryItems.count() > 0n &&
+            observer.connection.db.ownInventoryItems.count() > 0n,
+          "owner and observer starter items for X-2 leak check",
+        );
+        summary.item_definition_leak = await itemDefinitionLeakSmoke({
+          host,
+          database,
+          owner: owner.connection,
+          observer: observer.connection,
+          observerToken: observer.token,
+          sql: lifecycleSql,
+          wait,
+        });
+      } finally {
+        owner.connection.disconnect();
+        observer.connection.disconnect();
+      }
+    });
+
+    if (process.env.SIDEREAL_SMOKE_OIDC_TOKEN_FILE) {
+      await runner.step("inventory", "oidc-identity-link", async () => {
+        summary.real_oidc_identity_link = await identityLinkSmoke(
+          client,
+          readFileSync(
+            process.env.SIDEREAL_SMOKE_OIDC_TOKEN_FILE!,
+            "utf8",
+          ).trim(),
+          wait,
+        );
+      });
+    }
+  }
+
+  async function runCombatGroup() {
+    await runner.step("combat", "combat-authority", async () => {
+      const combatClient = await client();
+      const peer = await client();
+      let combatEvidence;
+      try {
+        await peer.connection.reducers.enterLab({ name: "Combat Peer" });
+        await peer.connection.reducers.claimInputControl({});
+        combatEvidence = await combatSmoke(
+          combatClient.connection,
+          peer.connection,
+          wait,
+        );
+      } finally {
+        combatClient.connection.disconnect();
+        peer.connection.disconnect();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const combatReconnect = await client(combatClient.token);
+      try {
+        await combatReconnect.connection.reducers.enterLab({
+          name: "Combat Smoke",
+        });
+        await wait(
+          () => combatReconnect.connection.db.ownCombat.count() === 1n,
+          "combat reconnect",
+        );
+        const combatRow = [
+          ...combatReconnect.connection.db.ownCombat.iter(),
+        ][0]!;
+        assert.equal(combatRow.weaponItemId, combatEvidence.itemId);
+        assert.equal(combatRow.revision.toString(), combatEvidence.revision);
+        assert.equal(
+          combatRow.shotSequence.toString(),
+          combatEvidence.shotSequence,
+        );
+        assert.equal(combatRow.aimActive, false);
+        assert(
+          combatRow.energy >= combatEvidence.energy &&
+            combatRow.energy <= combatRow.capacity,
+        );
+      } finally {
+        combatReconnect.connection.disconnect();
+      }
+      restartEvidence.combatToken = combatClient.token;
+      restartEvidence.combatEvidence = combatEvidence;
+      summary.combat_authority_energy_aim_cooldown_retry_persistence = true;
+    });
+
+    await runner.step("combat", "station-defence", async () => {
+      summary.plan_station_defence = await stationDefenceSmoke(
+        client,
+        wait,
+        operator,
+        sqlQuery,
+      );
+    });
+
+    await runner.step("combat", "arena-and-armoury", async () => {
+      summary.arena_and_armoury = await arenaSmoke(
+        client,
+        wait,
+        operator,
+        putCharacter,
+      );
+    });
+
+    await runner.step("combat", "contraband", async () => {
+      summary.contraband = await contrabandSmoke(
+        client,
+        wait,
+        operator,
+        sqlQuery,
+      );
+    });
+
+    // Its player stays aboard, so nobody can move the station after it.
+    await runner.step("combat", "station-watch", async () => {
+      summary.station_watch = await watchSmoke(
+        client,
+        wait,
+        operator,
+        putCharacter,
+      );
+    });
+  }
+
+  async function runStationGroup() {
+    await runner.step("station", "station-visit", async () => {
+      summary.plan_station_visit = await stationSmoke(client, wait, operator);
+    });
+
+    await runner.step("station", "station-berth", async () => {
+      summary.plan_station_berth = await stationDockSmoke(
+        client,
+        wait,
+        operator,
+      );
+    });
+
+    await runner.step("station", "station-hangar", async () => {
+      summary.plan_station_hangar = await stationHangarSmoke(
+        client,
+        wait,
+        operator,
+      );
+    });
+
+    await runner.step("station", "station-airlock", async () => {
+      summary.plan_station_airlock = await stationAirlockSmoke(
+        client,
+        wait,
+        operator,
+      );
+    });
+
+    await runner.step("station", "station-cargo", async () => {
+      summary.plan_station_cargo = await stationCargoSmoke(
+        client,
+        wait,
+        operator,
+      );
+    });
+
+    await runner.step("station", "factory-line", async () => {
+      summary.factory_line = await factorySmoke(
+        client,
+        wait,
+        operator,
+        sqlQuery,
+      );
+    });
+  }
+
+  const groupRunners: Record<SmokeGroupName, () => Promise<void>> = {
+    ships: runShipsGroup,
+    inventory: runInventoryGroup,
+    combat: runCombatGroup,
+    station: runStationGroup,
+  };
+
+  for (const group of groups) {
+    await groupRunners[group]();
+  }
+
+  summary.steps = runner.records;
+  summary.faults = runner.faults();
+
+  if (groups.length === SMOKE_GROUP_NAMES.length && !runner.faults().length) {
     writeFileSync(
       evidencePath("smoke-identity.json"),
-      JSON.stringify({
-        database,
-        persistenceEvidence,
-        token: first.token,
-        shipId: ship.id,
-        bodyId: celestial[0]!.id,
-        collisionToken: second.token,
-        movingRockId: movingRock.id,
-        inventoryToken: inventoryClient.token,
-        inventoryEvidence,
-        combatToken: combatClient.token,
-        combatEvidence,
-        lifecycleEvidence: {
-          token: lifecycleEvidence.token,
-          characterId: lifecycleEvidence.characterId,
-          characterSequence: lifecycleEvidence.characterSequence,
-        },
-      }),
+      JSON.stringify(restartEvidence),
       { mode: 0o600 },
     );
-    writeFileSync(
-      evidencePath("smoke-results.json"),
-      JSON.stringify(summary, null, 2) + "\n",
-    );
-    console.log(JSON.stringify(summary, null, 2));
-  } finally {
-    a.disconnect();
-    b.disconnect();
+  }
+  const resultsFile =
+    groups.length === SMOKE_GROUP_NAMES.length
+      ? "smoke-results.json"
+      : `smoke-results-${groups.join("-")}.json`;
+  writeFileSync(
+    evidencePath(resultsFile),
+    JSON.stringify(summary, null, 2) + "\n",
+  );
+  console.log(runner.formatReport());
+  console.log(JSON.stringify(summary, null, 2));
+  if (runner.faults().length > 0) {
+    process.exitCode = 1;
   }
 }

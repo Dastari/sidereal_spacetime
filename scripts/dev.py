@@ -580,6 +580,10 @@ def main():
     parser.add_argument('--prefab', action='store_true', help='Assign, walk and fly a developer prefab ship in an isolated module copy')
     parser.add_argument('--smoke-name', help='Separate named smoke database; additive publication, never reset')
     parser.add_argument('--fresh-smoke', action='store_true', help='Reserve an unused numbered fixture for a named smoke run; never reset')
+    parser.add_argument('--group', help='Smoke group(s) to run (ships, inventory, combat, station, comma-separated, or all); smoke only')
+    parser.add_argument('--parallel', action='store_true', help='Run selected smoke groups side by side in separate isolated -smoke databases; smoke only')
+    parser.add_argument('--private-server', action='store_true', help='Start a private throw-away SpacetimeDB server off port 3100 for this smoke run; smoke only')
+    parser.add_argument('--private-port', type=int, help='Explicit non-3100 port for --private-server')
     parser.add_argument('--archive', help='Private cold archive; restore-review-prepare only')
     parser.add_argument('--expected-sha256', help='Pinned cold archive digest; restore-review-prepare only')
     parser.add_argument('--database', help='Explicit database name; env-list and env-set only')
@@ -600,6 +604,12 @@ def main():
         parser.error('--capacity requires smoke --clients 50|100 --smoke-name LABEL --fresh-smoke')
     if args.clients is not None and not args.capacity:
         parser.error('--clients requires --capacity')
+    if (args.group is not None or args.parallel or args.private_server or args.private_port is not None) and command != 'smoke':
+        parser.error('--group, --parallel, --private-server and --private-port require the smoke command')
+    if (args.group is not None or args.parallel) and (args.prefab or args.capacity):
+        parser.error('--group and --parallel cannot be combined with --prefab or --capacity')
+    if args.private_port is not None and not args.private_server:
+        parser.error('--private-port requires --private-server')
     if args.capacity:
         from capacity_smoke_module import validate_target
         validate_target(sys.modules[__name__])
@@ -732,6 +742,32 @@ def main():
                     raise RuntimeError('Capacity driver failed; inspect the sanitized capacity-result.json') from None
             finally:
                 down('database')
+            return
+        if command == 'smoke' and (args.group is not None or args.parallel or args.private_server) and not args.prefab and not args.capacity:
+            from smoke_groups import parse_groups, private_smoke_server, run_smoke_groups
+            try:
+                selected_groups = parse_groups(args.group)
+            except ValueError as error:
+                parser.error(str(error))
+            if args.private_server:
+                with private_smoke_server(sys.modules[__name__], port=args.private_port) as private_url:
+                    run_smoke_groups(
+                        sys.modules[__name__],
+                        selected_groups,
+                        url=private_url,
+                        smoke_name=args.smoke_name,
+                        parallel=args.parallel,
+                        reset=args.smoke_name is None,
+                    )
+            else:
+                run_smoke_groups(
+                    sys.modules[__name__],
+                    selected_groups,
+                    url=DB_URL,
+                    smoke_name=args.smoke_name,
+                    parallel=args.parallel,
+                    reset=args.smoke_name is None,
+                )
             return
         evidence = None
         if args.fresh_smoke:

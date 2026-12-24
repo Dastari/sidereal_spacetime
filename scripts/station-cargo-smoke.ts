@@ -8,7 +8,9 @@ import { KEYSTONE_PLAN as plan } from "../packages/content/src/station-plan";
 import { tables } from "../packages/net/src/generated";
 import { prefabComponentCatalogFor } from "../packages/sim/src/prefab-catalog";
 import { prefabPilotPose } from "../packages/sim/src/construction-pilot";
+import { prefabCargoSockets } from "../packages/sim/src/prefab-cargo-sockets";
 import { prefabWalkRoute } from "../packages/sim/src/prefab-construction";
+import { waitForServerTicks } from "./smoke-runner";
 import { prefabFlightModel } from "../packages/sim/src/prefab-flight";
 import { shipLogicModel } from "../packages/sim/src/ship-logic-model";
 import { prefabEvaModel } from "../packages/sim/src/eva";
@@ -30,7 +32,6 @@ import { placeKeystone, stationPlayer } from "./station-smoke";
 type Client = Parameters<typeof stationPlayer>[0];
 type Wait = Parameters<typeof stationPlayer>[1];
 type Operator = (reducer: string, ...args: string[]) => void;
-const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 let serial = 0;
 const operation = () => `cargo-smoke-${Date.now()}-${++serial}`;
 
@@ -97,6 +98,11 @@ export async function stationCargoSmoke(
         tables.visibleShipLogic,
         tables.ownConstructionLocation,
         tables.ownCharacterVitals,
+        tables.ownSimulationStats,
+        tables.ownInventoryItems,
+        tables.ownInventoryState,
+        tables.ownReachableCargoContainers,
+        tables.ownReachableCargoItems,
       ]);
     await wait(() => applied, "cargo rows");
     const shipId = p.actor().shipId,
@@ -183,6 +189,41 @@ export async function stationCargoSmoke(
     await release(ids, false);
     await wait(() => own(ids[0]!)?.note === "door", "the door is shut");
 
+    // Put on the freighter's EVA suit before opening the cargo hold to vacuum so a slow
+    // machine never lets the player suffocate between bay steps (#970).
+    const suitSocket = prefabCargoSockets(doc, 0, catalog).find(
+      ({ key }) => key === "lock/shipyard.equipment.wall-locker",
+    );
+    if (suitSocket?.approachesM[0]) {
+      await walkTo(suitSocket.approachesM[0]);
+      const suitParts = () =>
+        [...c.db.ownReachableCargoItems.iter()].filter(({ definitionId }) =>
+          definitionId.startsWith("wardrobe-suit-"),
+        );
+      await wait(
+        () => suitParts().length > 0,
+        "freighter suit locker in reach",
+      );
+      for (const itemId of suitParts().map(({ id }) => id)) {
+        const part = c.db.ownReachableCargoItems.id.find(itemId)!;
+        await c.reducers.equipScopedCargoItem({
+          operationId: operation(),
+          itemId,
+          expectedItemRevision: part.revision,
+          sourceContainerId: part.containerId,
+          expectedSourceRevision: c.db.ownReachableCargoContainers.id.find(
+            part.containerId,
+          )!.revision,
+          expectedCharacterRevision: [...c.db.ownInventoryState.iter()][0]!
+            .revision,
+        });
+        await wait(
+          () => !!c.db.ownInventoryItems.id.find(itemId)?.equipmentSlot,
+          part.definitionId + " is on",
+        );
+      }
+    }
+
     const panel = logic.panels.find(
       ({ side, room: at, deviceId }) =>
         side === "interior" && at === door.room && /inside/.test(deviceId),
@@ -191,14 +232,32 @@ export async function stationCargoSmoke(
     await c.reducers.pressShipButton({ shipId, deviceId: panel.deviceId });
     const started = Date.now(),
       seen = new Set<string>();
-    const until = async (done: () => boolean, what: string) => {
-      for (const end = Date.now() + 150_000; !done(); await sleep(50)) {
-        for (const row of c.db.visibleStationCargo.iter()) seen.add(row.place);
-        assert(
-          Date.now() < end,
-          `${what}: ${JSON.stringify([...c.db.ownStationCargo.iter()].map((r) => [r.place, r.released, r.note]))}`,
-        );
-      }
+    const readTick = () => [...c.db.ownSimulationStats.iter()][0]?.tick;
+    const until = async (
+      done: () => boolean,
+      what: string,
+      maxTicks = 3000n,
+    ) => {
+      await waitForServerTicks({
+        done,
+        message: what,
+        readTick,
+        maxTicks,
+        pollMs: 50,
+        onPoll: () => {
+          for (const row of c.db.visibleStationCargo.iter())
+            seen.add(row.place);
+        },
+        diagnostics: () =>
+          JSON.stringify({
+            cargo: [...c.db.ownStationCargo.iter()].map((r) => [
+              r.place,
+              r.released,
+              r.note,
+            ]),
+            vitals: [...c.db.ownCharacterVitals.iter()][0]?.state ?? null,
+          }),
+      });
     };
     await until(
       () => ids.every((id) => own(id)?.place === "store"),
@@ -207,16 +266,16 @@ export async function stationCargoSmoke(
     assert(seen.has("beam") && seen.has("landing"));
     assert(!added().length, "no longer aboard");
     const unloadMs = Date.now() - started;
-    // The open hold has no air, so the player without a suit dies there and comes back a little later.
-    // The dead give no orders.
+    // Guard against any residual recovery before issuing the load order.
     await until(
       () => [...c.db.ownCharacterVitals.iter()][0]?.state === "active",
       "alive again",
+      1200n,
     );
     await release([ids[0]!], true);
     await until(() => added().length === 1, "one crate back aboard");
     assert.equal(added()[0]!.id, ids[0]);
-    await wait(() => !own(ids[0]!), "nothing left of it at the station");
+    await until(() => !own(ids[0]!), "nothing left of it at the station", 600n);
     assert.equal(own(ids[1]!)?.place, "store");
     return { bay: bay.id, unloadMs, loadMs: Date.now() - started - unloadMs };
   } finally {
