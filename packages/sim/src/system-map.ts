@@ -1,5 +1,6 @@
 import { compileZonePath } from "./zone-path";
 import { compileZones, zoneContains } from "./zones";
+import { gateLook } from "@sidereal/content/jump-gates";
 import { systemCenter } from "@sidereal/content/system-map";
 import {
   MAP_BACKGROUNDS,
@@ -12,6 +13,8 @@ import {
 export const MAP_LIMITS = {
   bodies: 64,
   fields: 16,
+  gates: 16,
+  depots: 16,
   vertices: 64,
   perField: 2048,
   asteroids: 8192,
@@ -307,6 +310,39 @@ export function validateSystemMap(doc: SystemMapDocument) {
   }
   if (count > MAP_LIMITS.asteroids)
     throw Error("System asteroid budget exceeded");
+  if (doc.gates !== undefined) {
+    if (!Array.isArray(doc.gates) || doc.gates.length > MAP_LIMITS.gates)
+      throw Error("Jump gate budget exceeded");
+    for (const g of doc.gates) {
+      unique(g.id);
+      name(g.name);
+      finite(g.x, -MAP_LIMITS.coordinate, MAP_LIMITS.coordinate, "Gate X");
+      finite(g.y, -MAP_LIMITS.coordinate, MAP_LIMITS.coordinate, "Gate Y");
+      finite(g.heading, -Math.PI * 4, Math.PI * 4, "Gate heading");
+      if (Math.hypot(g.x - center.x, g.y - center.y) > doc.radius + 1e-7)
+        throw Error("Jump gate is outside the system sphere");
+      if (g.look !== undefined && g.look !== "" && !gateLook(g.look))
+        throw Error("Unknown jump gate look");
+      if (g.destinationSystemId) id(g.destinationSystemId);
+      if (g.destinationGateId) id(g.destinationGateId);
+    }
+  }
+  if (doc.depots !== undefined) {
+    if (!Array.isArray(doc.depots) || doc.depots.length > MAP_LIMITS.depots)
+      throw Error("Service depot budget exceeded");
+    for (const d of doc.depots) {
+      unique(d.id);
+      name(d.name);
+      finite(d.x, -MAP_LIMITS.coordinate, MAP_LIMITS.coordinate, "Depot X");
+      finite(d.y, -MAP_LIMITS.coordinate, MAP_LIMITS.coordinate, "Depot Y");
+      finite(d.radiusM, 10, 100_000, "Depot radius");
+      if (
+        Math.hypot(d.x - center.x, d.y - center.y) + d.radiusM >
+        doc.radius + 1e-7
+      )
+        throw Error("Service depot is outside the system sphere");
+    }
+  }
   return count;
 }
 function random(seed: number) {

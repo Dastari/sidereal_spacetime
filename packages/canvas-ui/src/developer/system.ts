@@ -47,6 +47,17 @@ export interface SystemThingMark extends Place {
   readonly name: string;
   readonly icon: KitIcon;
 }
+/** A jump gate or service depot placed on the map: selectable and draggable. */
+export interface SystemPointMark extends Place {
+  readonly id: string;
+  readonly name: string;
+  readonly icon: KitIcon;
+  readonly color: string;
+  /** Direction in radians (0 = +Y). Drawn as an arrow when set. */
+  readonly heading?: number;
+  /** Radius in metres (e.g., service depot reach). Drawn as a dashed ring when set. */
+  readonly radiusM?: number;
+}
 export interface SystemHandle extends Place {
   readonly id: string;
   readonly label: string;
@@ -71,6 +82,7 @@ export interface DeveloperSystemProps {
     readonly edge: Place & { readonly radius: number };
     readonly bodies: readonly SystemBodyMark[];
     readonly areas: readonly SystemAreaMark[];
+    readonly points?: readonly SystemPointMark[];
     readonly things: readonly SystemThingMark[];
   };
   readonly status?: CollectionStatus;
@@ -128,7 +140,7 @@ const circle = (at: Place, radius: number, n = 96) =>
 /** The map of a star system to work on: everything in it as a list, on the chart and as a form. */
 export function createDeveloperSystem(ui: CanvasUI, id: string) {
   const outliner = createDeveloperOutliner(ui, id + "-list", {
-      expanded: ["bodies", "fields", "zones"],
+      expanded: ["bodies", "fields", "zones", "gates", "depots"],
     }),
     grid = createPropertyGrid(ui, id + "-fields", { label: "Values" }),
     portrait = chartPortraits(ui),
@@ -273,6 +285,74 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
           if (chosen && !marks.some((m) => m.id === chosen.id))
             marks.push(...seen([chosen]));
           drawBodies(ui, marks, portrait, []);
+          for (const pt of map.points ?? []) {
+            const at = project(pt),
+              key = `${id}-point-${pt.id}`,
+              on = pt.id === p.selected,
+              lit = on || ui.hover === key;
+            if (pt.radiusM) {
+              const pr = pt.radiusM / frame.camera.scale;
+              if (pr >= 6 && pr <= 2000) {
+                c.save();
+                c.beginPath();
+                c.setLineDash([5, 5]);
+                c.arc(at.x, at.y, pr, 0, Math.PI * 2);
+                c.strokeStyle = alpha(pt.color, on ? 0.9 : 0.45);
+                c.lineWidth = on ? 1.8 : 1.2;
+                c.stroke();
+                c.restore();
+              }
+            }
+            if (pt.heading !== undefined) {
+              const dx = Math.sin(pt.heading),
+                dy = -Math.cos(pt.heading),
+                tipX = at.x + dx * 22,
+                tipY = at.y + dy * 22;
+              c.save();
+              c.beginPath();
+              c.moveTo(at.x + dx * 12, at.y + dy * 12);
+              c.lineTo(tipX, tipY);
+              c.strokeStyle = on ? palette.gold : pt.color;
+              c.lineWidth = 2;
+              c.stroke();
+              c.restore();
+            }
+            c.save();
+            c.beginPath();
+            c.arc(at.x, at.y, 12, 0, Math.PI * 2);
+            c.fillStyle = "#061527";
+            c.fill();
+            c.strokeStyle = lit ? palette.gold : pt.color;
+            c.lineWidth = on ? 2.2 : 1.5;
+            c.stroke();
+            c.restore();
+            drawIcon(ui, { x: at.x - 8, y: at.y - 8, w: 16, h: 16 }, pt.icon, {
+              color: lit ? palette.gold : pt.color,
+            });
+            const label = pt.name.toUpperCase(),
+              tw = textWidth(ui, label, 11);
+            drawText(ui, label, at.x - tw / 2, at.y + 15, {
+              size: 11,
+              color: lit ? palette.text : alpha(palette.text, 0.85),
+            });
+            if (p.placing) continue;
+            pushControl(ui, {
+              id: key,
+              label: pt.name,
+              rect: { x: at.x - 14, y: at.y - 14, w: 28, h: 28 },
+              a11y: { role: "button", label: pt.name, selected: on },
+              action: () => p.select(pt.id),
+              ...grip(
+                key,
+                frame,
+                pt,
+                on && p.move
+                  ? (to, done) => p.move!(pt.id, to, done)
+                  : undefined,
+              ),
+              ...(on && p.move ? { cursor: "move" as const } : {}),
+            });
+          }
           for (const m of marks) {
             const body = bodies.find((b) => b.id === m.id)!,
               size = Math.min(m.radius, 2000),
