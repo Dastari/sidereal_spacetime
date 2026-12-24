@@ -8,7 +8,13 @@ vi.mock("spacetimedb/server", () => ({
   table: () => ({}),
   t: new Proxy(
     {},
-    { get: () => () => ({ primaryKey: () => ({}), unique: () => ({}) }) },
+    {
+      get: () => () => ({
+        primaryKey: () => ({}),
+        unique: () => ({}),
+        default: () => ({}),
+      }),
+    },
   ),
 }));
 import { createNativePressureRoomDocument } from "@sidereal/sim/construction-pressure-document";
