@@ -52,6 +52,7 @@ export const WIPED_SHIP_TABLES = [
   "shipPieceShed",
   "scrapPending",
   "shipSalvageBeam",
+  "shipSalvageDrone",
   "shipRepairBay",
   "shipPowerDevice",
   "shipDeviceSwitch",

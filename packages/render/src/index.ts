@@ -157,7 +157,12 @@ import {
   createSalvagePiles,
   type SalvagePileSceneState,
 } from "./salvage-piles";
+import {
+  createSalvageDroneView,
+  type SalvageDroneSceneState,
+} from "./salvage-drones";
 export type { SalvagePileSceneState } from "./salvage-piles";
+export type { SalvageDroneSceneState } from "./salvage-drones";
 import { createDebugFeatures, type DebugFeature } from "./debug-features";
 import { createDebugCollisionSource } from "./debug-collision-source";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -502,6 +507,7 @@ export type SceneState = {
   /** Accepted EVA links. Only visible and currently drawn endpoints can be joined. */
   evaTethers?: readonly EvaTetherSceneState[];
   salvagePiles?: readonly SalvagePileSceneState[];
+  salvageDrones?: readonly SalvageDroneSceneState[];
   /** How far the beam of the suit or of the flown ship reaches a pile. None: no beam. */
   salvageReachM?: number;
   evaDocking?: {
@@ -2957,6 +2963,7 @@ async function buildWorld(
       frameStarted,
     );
     salvagePiles.update(state.salvagePiles ?? [], displayed, dt);
+    salvageDrones.update(state.salvageDrones, displayed, dt, Date.now());
     if (
       mountEffects.update(
         state.mountEvents ?? [],
@@ -3136,6 +3143,7 @@ async function buildWorld(
     fastSnapshot?.invalidate();
     flightActiveSet.invalidate();
   });
+  const salvageDrones = createSalvageDroneView(scene);
   const evaTethers = createEvaTethers(scene, shipRoot, (id, out) =>
     id === state.selfCharacterId
       ? !!state.eva && evaTetherMount(crew?.socketNodes["socket.belt"], out)
@@ -4479,6 +4487,7 @@ async function buildWorld(
       evaCollars.dispose();
       evaTethers.dispose();
       salvagePiles.dispose();
+      salvageDrones.dispose();
       evaCrew?.dispose();
       evaCrew = undefined;
       ownEva?.dispose();

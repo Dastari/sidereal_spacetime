@@ -37,7 +37,9 @@ export type TipCommand =
   /** Pull a pile in space, or let go of it. */
   | { kind: "beam"; pile: string }
   /** The projector of the flown ship brings it into the hold. */
-  | { kind: "collect"; pile: string };
+  | { kind: "collect"; pile: string }
+  /** A drone bay of the flown ship dispatches a drone to bring it in. */
+  | { kind: "drone-collect"; pile: string };
 export interface TipOffer extends OfferedAction {
   run: TipCommand;
 }

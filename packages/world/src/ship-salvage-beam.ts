@@ -73,6 +73,7 @@ export function collectSalvage(
   if (held?.shipId === shipId) return;
   if (
     held ||
+    ctx.db.shipSalvageDrone?.salvageId.find(salvageId) ||
     ctx.db.tractorBeamLink.by_target
       .filter(["salvage_container", salvageId])
       [Symbol.iterator]()

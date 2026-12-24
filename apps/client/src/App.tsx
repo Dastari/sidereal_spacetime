@@ -229,6 +229,9 @@ import { stationThingText } from "@sidereal/content/station-things";
 import {
   beamForScene,
   pilesForScene,
+  SALVAGE_DRONE_ENEMY_RADIUS_M,
+  salvageDroneBays,
+  salvageDronesForScene,
   salvageProjectors,
   shipSalvageBeams,
   shipSalvageTips,
@@ -1752,6 +1755,10 @@ export default function App({
     () => (prefabShip ? salvageProjectors(prefabShip.doc) : []),
     [prefabShip],
   );
+  const salvageBays = useMemo(
+    () => (prefabShip ? salvageDroneBays(prefabShip.doc) : []),
+    [prefabShip],
+  );
   const ownsCurrentShip =
     !!c &&
     !!actor &&
@@ -2854,10 +2861,27 @@ export default function App({
           ...shipSalvageTips({
             ship: evaShipPose,
             projectors: salvageBeams,
+            droneBays: salvageBays,
+            drones: [...c.db.visibleShipSalvageDrones.iter()],
             piles: pilesInSpace(c.db),
             hold: [...c.db.ownShipCargoContainers.iter()].some(
               (row) => row.shipId === evaShipPose.id,
             ),
+            enemyNear: (() => {
+              const hostileIds = new Set(
+                [...c.db.ownScannerContacts.iter()]
+                  .filter((row) => row.hostile)
+                  .map((row) => row.shipId),
+              );
+              return contacts.some(
+                (contact) =>
+                  hostileIds.has(contact.shipId) &&
+                  Math.hypot(
+                    contact.x - evaShipPose.x,
+                    contact.y - evaShipPose.y,
+                  ) <= SALVAGE_DRONE_ENEMY_RADIUS_M,
+              );
+            })(),
           }),
         ];
     }
@@ -3625,6 +3649,13 @@ export default function App({
       case "collect":
         return void perform(() =>
           current.reducers.collectSalvage({
+            shipId: live.current.ship!.id,
+            salvageId: command.pile,
+          }),
+        );
+      case "drone-collect":
+        return void perform(() =>
+          current.reducers.collectSalvageByDrone({
             shipId: live.current.ship!.id,
             salvageId: command.pile,
           }),
@@ -4672,6 +4703,10 @@ export default function App({
       ready && c && actor?.connected
         ? pilesForScene(c.db, evaShipPose, salvageBeams)
         : [];
+    const salvageDrones =
+      ready && c && actor?.connected
+        ? salvageDronesForScene(c.db, evaShipPose, salvageBays)
+        : [];
     const deliverInterior =
       acceptedInterior && installedSceneKey.current === sceneKey;
     // Bodies in view that are using a medkit, own included.
@@ -4973,10 +5008,15 @@ export default function App({
             ]
           : [],
       salvagePiles,
+      salvageDrones,
       salvageReachM: evaBody
         ? TRACTOR_BEAM_LIMITS.maxRangeM
         : seated
-          ? Math.max(0, ...salvageBeams.map(({ rangeM }) => rangeM))
+          ? Math.max(
+              0,
+              ...salvageBeams.map(({ rangeM }) => rangeM),
+              ...salvageBays.map(({ rangeM }) => rangeM),
+            )
           : 0,
       evaBodies:
         ready && c && actor?.connected && evaShipPose
