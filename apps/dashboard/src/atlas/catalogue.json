@@ -25765,6 +25765,38 @@
     "icon": "/assets/crew/field-items-r001/icons/part_battery_cell.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_carbon_powder",
+    "name": "Part carbon powder",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_carbon_powder.glb",
+    "triangles": 1378,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_carbon_powder.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_carbonaceous_rock",
+    "name": "Part carbonaceous rock",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_carbonaceous_rock.glb",
+    "triangles": 908,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_carbonaceous_rock.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_copper_cathode",
     "name": "Part copper cathode",
     "group": "Equipment",
@@ -25964,6 +25996,49 @@
     "icon": "/assets/crew/field-items-r001/icons/part_patch_kit.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_phase_quartz",
+    "name": "Part phase quartz",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_phase_quartz.glb",
+    "triangles": 1026,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_phase_quartz.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_phase_quartz_lattice",
+    "name": "Part phase quartz lattice",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_phase_quartz_lattice.glb",
+    "triangles": 1308,
+    "materials": ["slot:dark@orion", "slot:metal@orion", "slot:primary@orion"],
+    "icon": "/assets/crew/field-items-r001/icons/part_phase_quartz_lattice.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_plastics_feedstock",
+    "name": "Part plastics feedstock",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_plastics_feedstock.glb",
+    "triangles": 1318,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_plastics_feedstock.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_polymer_resin",
     "name": "Part polymer resin",
     "group": "Equipment",
@@ -25994,6 +26069,70 @@
       "slot:primary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/part_pressure_seal.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_pressure_vessel",
+    "name": "Part pressure vessel",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_pressure_vessel.glb",
+    "triangles": 1464,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_pressure_vessel.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_reinforced_polymer",
+    "name": "Part reinforced polymer",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_reinforced_polymer.glb",
+    "triangles": 688,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_reinforced_polymer.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_silica",
+    "name": "Part silica",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_silica.glb",
+    "triangles": 1100,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_silica.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_water_ice",
+    "name": "Part water ice",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_water_ice.glb",
+    "triangles": 1026,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_water_ice.png"
   },
   {
     "id": "crew/field-items-r001/field/part_weld_head",
