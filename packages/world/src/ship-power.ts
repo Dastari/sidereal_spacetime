@@ -1224,13 +1224,17 @@ export function prefabPowerStatus(
 export function prefabPowerReady(
   ctx: { db: ReadContext["db"]; timestamp?: Context["timestamp"] },
   shipId: string,
+  instance?: InstanceRow | null,
 ) {
-  const instance = ctx.db.constructionInstance.id.find(shipId);
+  const row =
+    instance === undefined
+      ? ctx.db.constructionInstance.id.find(shipId)
+      : instance;
   // The power runtime governs prefab ships only; other construction admissions retain their gate.
   return (
-    !instance ||
-    !prefabBindingOf(instance) ||
-    !!currentShipPower(ctx, shipId, instance)?.corePowered
+    !row ||
+    !prefabBindingOf(row) ||
+    !!currentShipPower(ctx, shipId, row)?.corePowered
   );
 }
 export function powerSupplyOf(

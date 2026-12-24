@@ -110,7 +110,7 @@ function parseCompiledJson(
     throw Error("invalid-compiled-flight-devices");
   const envelope = JSON.parse(compiled.envelopeJson) as FlightEnvelope;
   const key = `${compiled.shipId}|${compiled.revision}|${compiled.inputHash}|${compiled.definitionHash}`;
-  if (PARSED_COMPILED.size >= 128) PARSED_COMPILED.clear();
+  if (PARSED_COMPILED.size >= 512) PARSED_COMPILED.clear();
   const entry: ParsedCompiledJson = deepFreeze({
     centerX: compiled.centerX,
     centerY: compiled.centerY,

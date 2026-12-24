@@ -25,6 +25,24 @@ interface Transition extends ZoneChange {
   reason: string;
   mapRevision: string;
 }
+const PARSED_ZONES = new Map<string, CompiledZone[]>();
+function compiledZonesFor(
+  systemId: string,
+  rows: readonly { id: string; revision: bigint; definitionJson: string }[],
+): CompiledZone[] {
+  const key =
+    systemId + "|" + rows.map((r) => `${r.id}:${r.revision}`).join(",");
+  const cached = PARSED_ZONES.get(key);
+  if (cached) return cached;
+  if (PARSED_ZONES.size >= 32) PARSED_ZONES.clear();
+  const zones = rows
+    .map((r) => JSON.parse(r.definitionJson) as CompiledZone)
+    .sort(
+      (a, b) => a.level - b.level || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+  PARSED_ZONES.set(key, zones);
+  return zones;
+}
 function planState(
   ctx: Context,
   systemId: string,
@@ -43,7 +61,6 @@ function planState(
       ? JSON.parse(old.activeJson)
       : zoneMembership(zones, { ...ship, height: 0 });
   let sequence = old?.sequence ?? 0n;
-  let history: Transition[] = old ? JSON.parse(old.transitionsJson) : [];
   let segment = 0;
   const pending: (Omit<
     Transition,
@@ -107,6 +124,18 @@ function planState(
       active = result.active;
     }
   }
+  const hasEvents = pending.some(Boolean);
+  const activeJson = JSON.stringify(active);
+  if (
+    !hasEvents &&
+    old &&
+    old.systemId === systemId &&
+    old.mapRevision === revision &&
+    old.sequence === sequence &&
+    old.activeJson === activeJson
+  )
+    return undefined;
+  let history: Transition[] = old ? JSON.parse(old.transitionsJson) : [];
   for (const event of pending)
     if (event) {
       sequence++;
@@ -119,14 +148,6 @@ function planState(
     }
   if (history.length > ZONE_LIMITS.history)
     history = history.slice(-ZONE_LIMITS.history);
-  if (
-    old &&
-    old.systemId === systemId &&
-    old.mapRevision === revision &&
-    old.sequence === sequence &&
-    old.activeJson === JSON.stringify(active)
-  )
-    return undefined;
   return {
     shipId: ship.shipId,
     systemId,
@@ -136,7 +157,7 @@ function planState(
     earliestSequence: history.length
       ? BigInt(history[0].sequence)
       : sequence + 1n,
-    activeJson: JSON.stringify(active),
+    activeJson,
     transitionsJson: JSON.stringify(history),
   };
 }
@@ -214,11 +235,17 @@ export function stepZones(
     } else publishZones(ctx, JSON.parse(map.documentJson), map.revision);
     return stepZones(ctx, systemId, ships, trace, tick);
   }
-  const zones = rows
-    .map((r) => JSON.parse(r.definitionJson) as CompiledZone)
-    .sort(
-      (a, b) => a.level - b.level || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-    );
+  const zones = compiledZonesFor(systemId, rows);
+  const traceByBody = new Map<string, MotionSegment[]>();
+  for (const seg of trace) {
+    let list = traceByBody.get(seg.bodyId);
+    if (!list) {
+      list = [];
+      traceByBody.set(seg.bodyId, list);
+    }
+    list.push(seg);
+  }
+  const emptyTrace: readonly MotionSegment[] = [];
   const work = { remaining: 6_000_000 };
   const plans = ships.map((ship) =>
     planState(
@@ -227,7 +254,7 @@ export function stepZones(
       ship,
       zones,
       rows[0].revision,
-      trace,
+      traceByBody.get(ship.shipId) ?? emptyTrace,
       tick,
       "reconcile",
       work,

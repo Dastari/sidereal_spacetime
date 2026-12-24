@@ -6,7 +6,7 @@ import { readConstructionFlightInput } from "./construction-flight-input";
 import { commitFlightCharacter } from "./construction-flight-dirty";
 import { wakeShipFlight } from "./ship-rest";
 import {
-  ownedGameShipAccess,
+  ownedGameShipAccessForInstance,
   GAME_OWNED_TEMPLATE_NAMESPACE,
 } from "./game-ship-access-authority";
 import {
@@ -51,31 +51,84 @@ export type ConstructionPilotContext = Omit<ConstructionFlightContext, "db"> & {
   };
 };
 const support = createConstructionStandingSupport();
+export interface PilotPrecomputed {
+  shipId: string;
+  instance?: ReturnType<
+    ConstructionPilotContext["db"]["constructionInstance"]["id"]["find"]
+  >;
+  flight?: ReturnType<typeof resolveShipFlightDefinition>;
+  inputLeaseVerified?: boolean;
+  corePowered?: boolean;
+}
 export function constructionPilotRepository(
   ctx: ConstructionPilotContext,
   characterId: string,
   compilePendingForCommand = false,
+  precomputed?: PilotPrecomputed,
 ): PilotRepository {
-  const actorRow = () => ctx.db.character.id.find(characterId);
+  // Read-only `canConsumeConstructionPilot` callers pass `precomputed`; memoize
+  // character and location lookups within that single read-only check.
+  const readOnly = Boolean(precomputed);
+  let cachedActor:
+    | ReturnType<ConstructionPilotContext["db"]["character"]["id"]["find"]>
+    | undefined;
+  let hasActor = false;
+  const actorRow = () => {
+    if (readOnly) {
+      if (!hasActor) {
+        cachedActor = ctx.db.character.id.find(characterId);
+        hasActor = true;
+      }
+      return cachedActor;
+    }
+    return ctx.db.character.id.find(characterId);
+  };
+  let cachedLoc:
+    | ReturnType<
+        ConstructionPilotContext["db"]["constructionLocation"]["characterId"]["find"]
+      >
+    | undefined;
+  let hasLoc = false;
+  const locationOf = (id: string) => {
+    if (readOnly && id === characterId) {
+      if (!hasLoc) {
+        cachedLoc = ctx.db.constructionLocation.characterId.find(id);
+        hasLoc = true;
+      }
+      return cachedLoc;
+    }
+    return ctx.db.constructionLocation.characterId.find(id);
+  };
+  const instanceOf = (id: string) =>
+    precomputed &&
+    precomputed.instance !== undefined &&
+    precomputed.shipId === id
+      ? precomputed.instance
+      : ctx.db.constructionInstance.id.find(id);
   const owner = actorRow()?.owner;
   const principalId =
     ctx.sender.isEqual(ctx.databaseIdentity) && owner
       ? owner.toHexString()
       : ctx.sender.toHexString();
-  const flight = (shipId: string) =>
-    resolveShipFlightDefinition(
+  const flight = (shipId: string) => {
+    if (
+      !compilePendingForCommand &&
+      precomputed?.flight &&
+      precomputed.shipId === shipId
+    )
+      return precomputed.flight;
+    return resolveShipFlightDefinition(
       {
         binding: (id) => ctx.db.constructionFlightBinding.shipId.find(id),
-        constructionInstanceExists: (id) =>
-          !!ctx.db.constructionInstance.id.find(id),
-        currentInstanceRevision: (id) =>
-          ctx.db.constructionInstance.id.find(id)?.revision,
+        constructionInstanceExists: (id) => !!instanceOf(id),
+        currentInstanceRevision: (id) => instanceOf(id)?.revision,
         fittings: (id) => ctx.db.constructionFlightFitting.by_ship.filter(id),
         compiled: (id) => ctx.db.constructionFlightCompiled.shipId.find(id),
         dirty: (id) => !!ctx.db.constructionFlightDirty.shipId.find(id),
       },
       shipId,
     );
+  };
   return {
     principalId,
     requireLiveGame: () => {
@@ -83,9 +136,8 @@ export function constructionPilotRepository(
     },
     actor: () => {
       const a = actorRow(),
-        location = ctx.db.constructionLocation.characterId.find(characterId);
-      const instance =
-          location && ctx.db.constructionInstance.id.find(location.instanceId),
+        location = locationOf(characterId);
+      const instance = location && instanceOf(location.instanceId),
         deck = location && ctx.db.constructionDeck.id.find(location.deckId);
       if (!a || !location || !instance || !deck) return;
       let height: number;
@@ -148,8 +200,8 @@ export function constructionPilotRepository(
       ctx.db.constructionPilotSeat.characterId.find(id) ?? undefined,
     hasCurrentAccess: (a, s) => {
       const row = actorRow(),
-        instance = ctx.db.constructionInstance.id.find(s.shipId),
-        location = ctx.db.constructionLocation.characterId.find(a.id),
+        instance = instanceOf(s.shipId),
+        location = locationOf(a.id),
         admission = ctx.db.worldAdmission.characterId.find(a.id);
       if (
         !row ||
@@ -164,10 +216,11 @@ export function constructionPilotRepository(
       )
         return false;
       if (instance.workspaceId === GAME_OWNED_TEMPLATE_NAMESPACE)
-        return ownedGameShipAccess(
+        return ownedGameShipAccessForInstance(
           { ...ctx, sender: row.owner },
           instance.id,
           s.deckId,
+          instance,
           ctx.timestamp.microsSinceUnixEpoch,
         ).useObjects;
       return ["draft.read", "instance.spawn"].every((capability) => {
@@ -182,6 +235,7 @@ export function constructionPilotRepository(
       });
     },
     hasInputLease: (id) => {
+      if (precomputed?.inputLeaseVerified && id === characterId) return true;
       if (!ctx.sender.isEqual(ctx.databaseIdentity)) {
         const connectionId = ctx.connectionId?.toHexString();
         if (
@@ -194,7 +248,15 @@ export function constructionPilotRepository(
       return consumeInputControl(ctx, id);
     },
     hasOperationalFlight: (id) => {
-      if (!prefabPowerReady(ctx, id)) return false;
+      if (
+        precomputed &&
+        precomputed.corePowered !== undefined &&
+        precomputed.shipId === id
+      ) {
+        if (!precomputed.corePowered) return false;
+      } else if (!prefabPowerReady(ctx, id, instanceOf(id))) {
+        return false;
+      }
       // Entry/input recording already checked current actor/deck permission. Compile this one
       // pending ship before checking the exact same operational computer gate;
       // the final walking step must not cause a transient false power loss.
@@ -368,9 +430,10 @@ export function canRecordConstructionPilot(
 export function canConsumeConstructionPilot(
   ctx: ConstructionPilotContext,
   characterId: string,
+  precomputed?: PilotPrecomputed,
 ) {
   return constructionPilotCanControl(
-    constructionPilotRepository(ctx, characterId),
+    constructionPilotRepository(ctx, characterId, false, precomputed),
     characterId,
   );
 }
