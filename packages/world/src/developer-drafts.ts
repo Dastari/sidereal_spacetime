@@ -25,6 +25,7 @@ import {
 } from "@sidereal/sim/developer-draft";
 import { requireDeveloper } from "./developer";
 import { PEOPLE_DRAFTS } from "./developer-draft-people";
+import { STATION_DRAFTS } from "./developer-draft-station";
 import { SYSTEM_DRAFTS } from "./developer-draft-system";
 import { VESSEL_DRAFTS } from "./developer-draft-vessel";
 import { requireOperationId } from "./ship-operator";
@@ -65,6 +66,7 @@ export interface DraftBook<Document> {
 }
 const BOOKS: Readonly<Record<DraftKind, DraftBook<unknown>>> = {
   vessel: VESSEL_DRAFTS as DraftBook<unknown>,
+  station: STATION_DRAFTS as DraftBook<unknown>,
   system: SYSTEM_DRAFTS as DraftBook<unknown>,
   people: PEOPLE_DRAFTS as DraftBook<unknown>,
 };

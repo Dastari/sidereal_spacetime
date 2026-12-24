@@ -1,0 +1,213 @@
+/**
+ * Drafts of station plans in developer mode (#876): every step runs through the shared
+ * `editStation` rule engine (`stationPlanErrors` + live-referenced ID protection).
+ * Publishing writes an immutable `constructionBlueprint` row under workspace
+ * `developer:station` and never touches `stationPlanHost` or any live station table.
+ */
+import { SenderError } from "spacetimedb/server";
+import {
+  KEYSTONE_PLAN,
+  type StationPlan,
+} from "@sidereal/content/station-plan";
+import { stableStringify } from "@sidereal/sim/layout-geometry";
+import {
+  canonicalStationPlanJson,
+  DEVELOPER_STATION_WORKSPACE,
+  editStation,
+  parseStationPlanBlueprint,
+  parseStationPlanJson,
+  readStationCommands,
+  STATION_BLUEPRINT_SCHEMA,
+  stationPlanHash,
+  stationStepWords,
+  validateStationDraft,
+} from "@sidereal/sim/station-draft";
+import { receipt } from "./construction";
+import type { DraftBook } from "./developer-drafts";
+
+export { DEVELOPER_STATION_WORKSPACE, STATION_BLUEPRINT_SCHEMA };
+export const STATION_BLUEPRINT_PREFIX = "bp:";
+const MAX_PUBLISHED_BLUEPRINTS = 256;
+
+const PLANS: readonly StationPlan[] = [KEYSTONE_PLAN];
+
+const fail = (why: string): never => {
+  throw new SenderError(why);
+};
+
+const baselineOf = (planId: string): StationPlan | undefined =>
+  PLANS.find((p) => p.id === planId);
+
+export function stationPlanFromBlueprint(canonical: string): StationPlan {
+  try {
+    return parseStationPlanBlueprint(canonical);
+  } catch (error) {
+    return fail(
+      error instanceof Error
+        ? error.message
+        : "This published blueprint does not contain a station plan",
+    );
+  }
+}
+
+export const STATION_DRAFTS: DraftBook<StationPlan> = {
+  parse: parseStationPlanJson,
+  write: canonicalStationPlanJson,
+  start(ctx, from) {
+    if ("design" in from && from.design.startsWith(STATION_BLUEPRINT_PREFIX)) {
+      const bpId = from.design.slice(STATION_BLUEPRINT_PREFIX.length);
+      const bp = ctx.db.constructionBlueprint.id.find(bpId);
+      if (!bp || bp.workspaceId !== DEVELOPER_STATION_WORKSPACE)
+        return fail("The game does not have this published station plan");
+      const document = stationPlanFromBlueprint(bp.canonical);
+      return { document, source: from.design };
+    }
+    if ("design" in from) {
+      const plan = baselineOf(from.design);
+      if (!plan) return fail("The game does not have this station plan");
+      return { document: plan, source: from.design };
+    }
+    const document = parseStationPlanJson(
+      JSON.stringify(from.document) ?? "null",
+    );
+    const wrong = validateStationDraft(document, baselineOf(document.id))[0];
+    if (wrong) return fail(wrong.text);
+    return { document, source: "" };
+  },
+  edit(_ctx, before, given) {
+    const commands = readStationCommands(given);
+    const done = editStation(before, commands, {
+      baseline: baselineOf(before.id) ?? before,
+    });
+    if (!done.ok) return fail(done.problems.map(({ text }) => text).join("; "));
+    return {
+      document: done.document,
+      commands,
+      undo: done.undo,
+      words: stationStepWords(before, commands),
+    };
+  },
+  designs(ctx) {
+    const published = [
+      ...ctx.db.constructionBlueprint.by_workspace.filter(
+        DEVELOPER_STATION_WORKSPACE,
+      ),
+    ]
+      .sort((a, b) =>
+        a.draftId === b.draftId
+          ? a.sourceRevision < b.sourceRevision
+            ? 1
+            : -1
+          : a.draftId.localeCompare(b.draftId),
+      )
+      .flatMap((bp) => {
+        try {
+          const plan = stationPlanFromBlueprint(bp.canonical);
+          return [
+            {
+              id: `${STATION_BLUEPRINT_PREFIX}${bp.id}`,
+              name: `${plan.name} (rev ${bp.sourceRevision})`,
+              detail: `Published rev ${bp.sourceRevision} · ${plan.rooms.length} rooms · ${plan.wings.length} wing${plan.wings.length === 1 ? "" : "s"}`,
+              plan: false,
+              published: true,
+              revision: Number(bp.sourceRevision),
+              designId: bp.draftId,
+            },
+          ];
+        } catch {
+          return [];
+        }
+      });
+    const authored = PLANS.map((p) => ({
+      id: p.id,
+      name: p.name,
+      detail: `rev ${p.revision} · ${p.rooms.length} rooms · ${p.doors.length} doors`,
+      plan: false,
+      designId: p.id,
+    }));
+    return [...published, ...authored];
+  },
+  problems: (_ctx, document) =>
+    validateStationDraft(document, baselineOf(document.id)),
+  publish(ctx, draft, document, operationId) {
+    const baseline = baselineOf(document.id);
+    const errors = validateStationDraft(document, baseline);
+    if (errors.length)
+      fail(
+        `Fix these before publishing: ${errors.map((e) => e.text).join("; ")}`,
+      );
+    const allPublished = [
+      ...ctx.db.constructionBlueprint.by_workspace.filter(
+        DEVELOPER_STATION_WORKSPACE,
+      ),
+    ];
+    if (allPublished.length >= MAX_PUBLISHED_BLUEPRINTS)
+      fail("Workspace publication limit reached");
+
+    let designKey = draft.source || document.id;
+    if (designKey.startsWith(STATION_BLUEPRINT_PREFIX)) {
+      const originBp = ctx.db.constructionBlueprint.id.find(
+        designKey.slice(STATION_BLUEPRINT_PREFIX.length),
+      );
+      designKey = originBp?.draftId || document.id;
+    }
+
+    const existing = allPublished.filter((b) => b.draftId === designKey);
+    const latest = existing.reduce<(typeof existing)[number] | undefined>(
+      (best, row) =>
+        !best || row.sourceRevision > best.sourceRevision ? row : best,
+      undefined,
+    );
+
+    const contentHash = stationPlanHash(document);
+    if (latest && latest.sha256 === contentHash)
+      fail(
+        `No changes since published revision ${latest.sourceRevision}; edit the draft first`,
+      );
+    if (!latest && baseline && stationPlanHash(baseline) === contentHash)
+      fail(
+        `No changes since authored revision ${baseline.revision}; edit the draft first`,
+      );
+
+    const baseRev = BigInt(Math.max(0, baseline?.revision ?? 0));
+    const latestRev = latest ? latest.sourceRevision : baseRev;
+    const nextRevision = (latestRev > baseRev ? latestRev : baseRev) + 1n;
+
+    const publishedPlan: StationPlan = {
+      ...document,
+      revision: Number(nextRevision),
+    };
+    const canonical = stableStringify({
+      schema: STATION_BLUEPRINT_SCHEMA,
+      plan: publishedPlan,
+    });
+    const blueprintId = ctx.newUuidV4().toString();
+    ctx.db.constructionBlueprint.insert({
+      id: blueprintId,
+      workspaceId: DEVELOPER_STATION_WORKSPACE,
+      draftId: designKey,
+      sourceRevision: nextRevision,
+      canonical,
+      sha256: contentHash,
+      readinessJson: JSON.stringify({ ready: true }),
+      publishedBy: ctx.sender,
+    });
+    const receiptKey = `${ctx.sender.toHexString()}:${operationId}`;
+    if (!ctx.db.constructionReceipt.id.find(receiptKey)) {
+      receipt(
+        ctx,
+        receiptKey,
+        JSON.stringify({
+          kind: "developer-station-publish",
+          workspaceId: DEVELOPER_STATION_WORKSPACE,
+          draftId: draft.id,
+          designKey,
+          revision: nextRevision.toString(),
+        }),
+        blueprintId,
+        nextRevision,
+      );
+    }
+    return { resultId: blueprintId, revision: nextRevision };
+  },
+};
