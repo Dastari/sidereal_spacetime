@@ -162,3 +162,20 @@ test("review dialog supports a price-changed notice and custom primary label", (
   expect(accept).toHaveBeenCalledOnce();
   f.ui.dispose();
 });
+
+test("ship panel notice renders update action when present (#1065)", () => {
+  const apply = vi.fn();
+  const { ui } = open(1920, {
+    notice: {
+      tone: "primary",
+      title: "Newer design available (r2)",
+      detail: "Cooling +20 kW",
+      action: { label: "Apply update", run: apply },
+    },
+  });
+  const btn = ui.hits.find((h) => h.id === "designer-notice-action");
+  expect(btn?.label).toBe("Apply update");
+  btn?.action?.();
+  expect(apply).toHaveBeenCalledOnce();
+  ui.dispose();
+});

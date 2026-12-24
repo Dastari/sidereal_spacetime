@@ -26,6 +26,7 @@ type Door = Pick<
 const callsOf = (c: DbConnection): ShipBuilderCalls => ({
   ships: () => c.procedures.shipsAtCounter({}),
   change: (args) => c.reducers.changeShip(args),
+  upgrade: (args) => c.reducers.upgradeChangedShip(args),
 });
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 

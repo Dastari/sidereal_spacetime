@@ -3743,7 +3743,8 @@ export const ShipBuild = __t.object("ShipBuild", {
   characterId: __t.string(),
   operationId: __t.string(),
   commands: __t.string(),
-  goods: __t.string(),
+  parts: __t.string(),
+  materialsRevision: __t.u32(),
   credits: __t.u64(),
   createdMicros: __t.i64(),
 });
