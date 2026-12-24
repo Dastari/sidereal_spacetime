@@ -5314,6 +5314,12 @@ export default function App({
     };
     view.current?.update(builder.scene(developer.scene(sceneState.current)));
     worldSound(sceneState.current, {
+      station: !!stationHere,
+      field:
+        !!sharedAdmission &&
+        !stationHere &&
+        !deliverInterior &&
+        readFieldBodies().length > 0,
       weaponDefinitionId: combat?.weaponDefinitionId,
       cabin:
         !stationHere && constructionInstance && constructionVisit

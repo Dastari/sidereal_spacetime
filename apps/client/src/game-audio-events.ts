@@ -28,7 +28,8 @@ import { createStationSounds, falloff } from "./station-sounds";
 type Audio = Pick<
   typeof gameAudio,
   "play" | "stop" | "weapon" | "arm" | "cancelWeapon" | "update" | "cameraAlpha"
->;
+> &
+  Partial<Pick<typeof gameAudio, "combatMusic">>;
 /** Whether the renderer sends weapon events for this action (the rule in combat-fx.ts). */
 function sendsEvents(a: CombatActionState) {
   if (a.mode === "melee" || a.mode === "thrown") return false;
@@ -78,6 +79,8 @@ function battery(id: string): SoundCue {
     : "cannon";
 }
 type Feedback = {
+  station?: boolean;
+  field?: boolean;
   cruise: boolean;
   weaponDefinitionId?: string;
   locked?: boolean;
@@ -365,7 +368,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     previous = s;
     last = meta;
     if (!s.selfCharacterId) {
-      previous = last = undefined;
+      previous = last = mix = undefined;
       recent.clear();
       doors.clear();
       onStation.clear();
@@ -396,6 +399,25 @@ export function createWorldSound(audio: Audio = gameAudio) {
     audio.update(
       (mix = {
         ...standing(s),
+        jump:
+          prev &&
+          prev.mountShipId === s.mountShipId &&
+          prev.selfCharacterId === s.selfCharacterId
+            ? mix?.jump
+            : undefined,
+        musicZone: meta.station
+          ? "station"
+          : meta.field
+            ? "field"
+            : s.interior &&
+                !eva &&
+                (s.shipSystems?.dark ||
+                  meta.powered === false ||
+                  s.shipSystems?.power?.corePowered === false)
+              ? "dark"
+              : s.interior && !s.seated && !eva
+                ? "cabin"
+                : undefined,
         scene: eva ? "eva" : s.seated ? "helm" : "deck",
         thrust,
         drives: engines?.drives,
@@ -451,6 +473,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
         fresh("gun:" + e.key, e.activatedMicros, baseline) &&
         timely(e.activatedMicros)
       ) {
+        if (e.shipId && e.shipId === s.mountShipId) audio.combatMusic?.();
         const cue = battery(e.componentId ?? e.mountId);
         // The render clock follows each muzzle release, including hidden roof guns.
         if (s.mountAudio && (cue === "pdc" || cue === "cannon")) continue;
@@ -471,8 +494,10 @@ export function createWorldSound(audio: Audio = gameAudio) {
       if (
         fresh("shield:" + e.key, e.activatedMicros, baseline) &&
         timely(e.activatedMicros)
-      )
+      ) {
+        if (e.shipId && e.shipId === s.mountShipId) audio.combatMusic?.();
         play("shield", e.shipId === s.mountShipId ? 1 : 0.32, e.localX / 14);
+      }
     }
     for (const e of s.ordnanceImpacts ?? []) {
       if (
@@ -501,7 +526,9 @@ export function createWorldSound(audio: Audio = gameAudio) {
           undefined,
       );
       const { damage, family } = splitProfile(profile);
-      if (fresh("shot:" + characterId, shot, seed) && !directed) {
+      const fired = fresh("shot:" + characterId, shot, seed);
+      if (self && fired) audio.combatMusic?.();
+      if (fired && !directed) {
         const place = self ? undefined : placeOf(s, a.originX, a.originY);
         if (a.mode === "thrown") {
           // The arm and the pin; the charge itself is heard where it goes off.
@@ -685,11 +712,16 @@ export function createWorldSound(audio: Audio = gameAudio) {
       systems.damage !== prior.damage
     ) {
       const health = new Map(prior.damage?.map((d) => [d.id, d.hp]));
-      if (systems.damage?.some((d) => d.hp < (health.get(d.id) ?? d.maxHp)))
+      if (systems.damage?.some((d) => d.hp < (health.get(d.id) ?? d.maxHp))) {
+        audio.combatMusic?.();
         play("hull-hit", 0.68);
+      }
     }
     if (s.dead && !prev.dead) play("death");
-    else if ((meta.health ?? Infinity) < (before.health ?? 0)) play("hurt");
+    else if ((meta.health ?? Infinity) < (before.health ?? 0)) {
+      audio.combatMusic?.();
+      play("hurt");
+    }
     if ((meta.mass ?? 0) > (before.mass ?? Infinity)) play("pickup");
     if (
       s.heldItem &&
@@ -811,8 +843,20 @@ export function createWorldSound(audio: Audio = gameAudio) {
     },
     /** In each frame: what the gates in view do now. */
     gateMoment(scene: ReturnType<typeof jumpGateScene>) {
-      if (previous && gates.moment(scene, atGates(previous)) && mix)
-        audio.update((mix = { ...mix, ...standing(previous) }));
+      if (!previous || !mix) return;
+      const ship = previous.mountShipId;
+      const phase = scene?.jump?.phase;
+      const jump =
+        phase === "travel" || phase === "build-up"
+          ? phase
+          : ship &&
+              scene?.gates.some(
+                (g) => g.shipId === ship && g.phase === "charging",
+              )
+            ? "build-up"
+            : undefined;
+      if (gates.moment(scene, atGates(previous)) || jump !== mix.jump)
+        audio.update((mix = { ...mix, jump, ...standing(previous) }));
     },
     /** In each frame with machines in view. What they do changes without a word
      * from the server, so they are read a few times a second. */

@@ -1,77 +1,139 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import type { SongSource } from "soundplan";
-import { createBeds } from "./game-sound-bed";
+import { createBeds, listMusic } from "./game-sound-bed";
+import { createFallback } from "./music-fallback";
 
-const ctx = {} as BaseAudioContext;
-const output = {} as AudioNode;
-const cue = {
-  score: {} as SongSource,
-  hashes: { "part.flac": "a".repeat(64) },
-};
-
-it("ships silent in every scene and never constructs a player", () => {
-  const factory = vi.fn();
-  const beds = createBeds(ctx, output, undefined, factory);
-  for (const scene of ["menu", "deck", "eva", "helm", "training"] as const) {
-    beds.update({ scene });
-    beds.duck(1);
-  }
-  beds.dispose();
-  expect(factory).not.toHaveBeenCalled();
+vi.mock("./music-fallback", () => ({
+  createFallback: vi.fn(() => ({ update: vi.fn(), dispose: vi.fn() })),
+}));
+afterEach(() => {
+  vi.useRealTimers();
+  vi.clearAllMocks();
 });
 
-it("uses one transport on the existing bus and accepts only listed phrases", async () => {
-  const track = {
+function setup() {
+  vi.useFakeTimers();
+  const ctx = {
+    currentTime: 0,
+    state: "running",
+    createGain: () => ({
+      gain: { setTargetAtTime: vi.fn() },
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+    }),
+  };
+  const transport = () => ({
+    play: vi.fn(),
+    dispose: vi.fn(),
+    duck: vi.fn(),
     load: vi.fn(),
-    play: vi.fn(),
-    duck: vi.fn(),
-    dispose: vi.fn(),
-  };
-  const factory = vi.fn(
-    async (
-      _ctx: BaseAudioContext,
-      _out: AudioNode,
-      _resolve: (file: string) => string,
-    ) => track,
-  );
-  const beds = createBeds(ctx, output, { deck: cue, helm: cue }, factory);
-  beds.update({ scene: "deck" });
-  await vi.waitFor(() => expect(track.play).toHaveBeenCalledOnce());
-  beds.update({ scene: "helm" });
-  beds.duck(1.5);
-  expect(track.duck).toHaveBeenCalledWith(1.5, 0.72);
-  expect(factory).toHaveBeenCalledExactlyOnceWith(
-    ctx,
-    output,
-    expect.any(Function),
-  );
-  const resolve = factory.mock.calls[0][2];
-  expect(resolve("part.flac")).toBe(
-    "/audio/music/" + "a".repeat(64) + "/part.flac",
-  );
-  expect(() => resolve("../part.flac")).toThrow();
-  beds.dispose();
-  expect(track.dispose).toHaveBeenCalledOnce();
-});
-
-it("ignores a stale decode after leaving the scene or shutting down", async () => {
-  let resolve!: () => void;
-  const pending = new Promise<void>((done) => {
-    resolve = done;
+    transitionTo: vi.fn(() => ctx.currentTime + 0.5),
+    setState: vi.fn(),
+    addLayer: vi.fn(async () => true),
   });
-  const track = {
-    load: vi.fn(() => pending),
-    play: vi.fn(),
-    duck: vi.fn(),
-    dispose: vi.fn(),
+  const first = transport(),
+    second = transport();
+  const factory = vi
+    .fn()
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce(second);
+  const read = vi.fn(async (name: string): Promise<SongSource> => ({
+    name,
+    recording: [{ name, floor: 1, quantize: "beat", fadeBeats: 1, clips: [] }],
+    bpm: 80,
+    beatsPerBar: 4,
+    stepsPerBeat: 96,
+    loopBars: 20,
+    masterGainDb: 0,
+    swing: 0,
+    channels: [],
+    patterns: {},
+  }));
+  const beds = createBeds(
+    ctx as unknown as BaseAudioContext,
+    {} as AudioNode,
+    factory,
+    read,
+  );
+  const advance = async (seconds = 0) => {
+    ctx.currentTime += seconds;
+    await vi.advanceTimersByTimeAsync(seconds * 1000);
   };
-  const beds = createBeds(ctx, output, { menu: cue }, async () => track);
+  return { beds, ctx, advance, first, second, factory, read };
+}
+it("keeps the existing bed through failed loads and ignores a stale decode", async () => {
+  const { beds, ctx, advance, read, first, second } = setup();
+  const fallback = vi.mocked(createFallback).mock.results[0]!.value;
+  ctx.state = "suspended";
   beds.update({ scene: "menu" });
-  await vi.waitFor(() => expect(track.load).toHaveBeenCalledOnce());
-  beds.update({ scene: "deck" });
-  beds.dispose();
+  expect(read).not.toHaveBeenCalled();
+  ctx.state = "running";
+  read.mockRejectedValueOnce(Error("offline"));
+  beds.update({ scene: "menu" });
+  await advance();
+  expect(fallback.dispose).not.toHaveBeenCalled();
+  let resolve!: () => void;
+  first.load.mockReturnValue(
+    new Promise<void>((done) => {
+      resolve = done;
+    }),
+  );
+  beds.update({ scene: "deck", musicZone: "station" });
+  await advance();
+  beds.update({ scene: "helm" });
   resolve();
-  await pending;
-  expect(track.play).not.toHaveBeenCalled();
-  expect(track.dispose).toHaveBeenCalledOnce();
+  await advance();
+  expect(first.play).not.toHaveBeenCalled();
+  expect(first.dispose).toHaveBeenCalledOnce();
+  expect(second.play).toHaveBeenCalledOnce();
+  await advance(2);
+  expect(fallback.dispose).toHaveBeenCalledOnce();
+  beds.dispose();
+});
+it("adds combat only when needed and leaves on the same running clock", async () => {
+  const { beds, advance, first, read, factory } = setup();
+  beds.update({ scene: "helm" });
+  await advance();
+  expect(read.mock.calls).toEqual([["26-flight-synth-v01"]]);
+  beds.combat();
+  await advance();
+  expect(first.addLayer).toHaveBeenCalledWith(
+    expect.objectContaining({ floor: 0, name: "Combat" }),
+  );
+  expect(first.setState).toHaveBeenCalledWith("combat");
+  await advance(7);
+  beds.combat();
+  await advance(2);
+  expect(first.setState).not.toHaveBeenCalledWith("calm");
+  await advance(7);
+  expect(first.setState).toHaveBeenCalledWith("calm");
+  expect(factory).toHaveBeenCalledOnce();
+  expect(first.addLayer).toHaveBeenCalledOnce();
+  beds.dispose();
+});
+it("holds a listening choice until stopped and fades to the latest zone", async () => {
+  const { beds, advance, read, first, second } = setup();
+  expect(listMusic().find((t) => t.id === "24-dark-pulse-v05")).toMatchObject({
+    format: "interim",
+    seconds: 64,
+  });
+  expect(beds.playMusic("not-a-track")).toBe(false);
+  expect(beds.playMusic("27-story-v01")).toBe(true);
+  await advance();
+  beds.update({ scene: "deck", musicZone: "dark" });
+  beds.update({ scene: "deck", musicZone: "station" });
+  await advance(2);
+  expect(read.mock.calls).toEqual([["27-story-v01"]]);
+  beds.stopMusic();
+  await advance();
+  expect(read).toHaveBeenLastCalledWith("25-station-synth-v01");
+  expect(first.transitionTo).toHaveBeenCalledWith(
+    second,
+    expect.objectContaining({ quantize: "beat" }),
+  );
+  expect(first.dispose).not.toHaveBeenCalled();
+  await advance(3);
+  expect(first.dispose).toHaveBeenCalledOnce();
+  beds.dispose();
+  expect(second.dispose).toHaveBeenCalledOnce();
 });

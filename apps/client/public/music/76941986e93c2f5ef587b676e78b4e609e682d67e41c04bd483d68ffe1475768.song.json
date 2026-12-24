@@ -1,0 +1,54 @@
+{
+  "name": "24-dark-heartbeat-v01",
+  "bpm": 62.22222222222222,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 14,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 14,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 1.1886459,
+      "clips": [
+        {
+          "file": "9fbac82e2c163732d20db5fc20ccc6c832d67a60c9e4a9784f2c0b1b8c63c188.opus",
+          "step": 0,
+          "frames": 740571,
+          "offset": 0.0
+        },
+        {
+          "file": "ddb77fbf87f682a51d07c8ed5ff3d5d338687aa5a56bec02bff47e7673c63224.opus",
+          "step": 1536,
+          "frames": 740572,
+          "offset": 0.12
+        },
+        {
+          "file": "5dabadab9dad72b43711b127c413387b8ecc107405d768995dfe141cdb615ad8.opus",
+          "step": 3072,
+          "frames": 740571,
+          "offset": 0.12
+        },
+        {
+          "file": "fccb42fc03bf4fca446ab696a6a3544b2cc19fda7b3d4d69a0292785bfd41924.opus",
+          "step": 4608,
+          "frames": 370286,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

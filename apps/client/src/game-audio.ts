@@ -1,5 +1,6 @@
 import {
   createSoundscape,
+  listMusic,
   type MountAudio,
   type SoundCue,
   type SoundFrom,
@@ -66,6 +67,7 @@ export function createGameAudio() {
     const { master, buses } = createMixer(ctx);
     const sound = createSoundscape(ctx, buses);
     function apply() {
+      sound.enableMusic(!mix.muted && mix.master > 0 && mix.music > 0);
       const t = ctx.currentTime;
       master.gain.setTargetAtTime(mix.muted ? 0 : mix.master, t, 0.018);
       for (const id of channels)
@@ -128,6 +130,14 @@ export function createGameAudio() {
     return mix.effects > 0 ? emit : undefined;
   };
   return {
+    listMusic,
+    playMusic(id: string) {
+      if (!listMusic().some((track) => track.id === id)) return false;
+      wake();
+      return graph?.sound.playMusic(id) ?? false;
+    },
+    stopMusic: () => graph?.sound.stopMusic(),
+    combatMusic: () => audible()?.combatMusic(),
     install() {
       try {
         mix = normalizeMix(JSON.parse(localStorage.getItem(key) ?? "null"));

@@ -1,0 +1,48 @@
+{
+  "name": "12-scifi-c-eerie-v01",
+  "bpm": 57.6,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 12,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 12,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.4930243,
+      "clips": [
+        {
+          "file": "bdbba02128b3e69533889e039f83a48f6cb8ece0f03430d777ed8e16d401a215.opus",
+          "step": 0,
+          "frames": 800000,
+          "offset": 0.0
+        },
+        {
+          "file": "7c9351ac2cf5bb47a9ae50a58dc76283e995008aca62593f196bf20c4706313e.opus",
+          "step": 1536,
+          "frames": 800000,
+          "offset": 0.12
+        },
+        {
+          "file": "1791c284e7ca32401dd00a5e92fb8495c0df15ed7c00ecc60ba3b6db6db5245f.opus",
+          "step": 3072,
+          "frames": 800000,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

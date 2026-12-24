@@ -1,0 +1,60 @@
+{
+  "name": "27-story-v01",
+  "bpm": 72.0,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 18,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 18,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.9100465,
+      "clips": [
+        {
+          "file": "a721f389fd13efb6a4490532a4641825c10ea2400f4880dd625ead81a3f5e542.opus",
+          "step": 0,
+          "frames": 640000,
+          "offset": 0.0
+        },
+        {
+          "file": "488ea724b3df8c0cc0d50595fc89778ab6c42b8df0756e9bd6bffc54d86837d6.opus",
+          "step": 1536,
+          "frames": 640000,
+          "offset": 0.12
+        },
+        {
+          "file": "f64d4492347bd3ea40a4125c654deb86e82d29e92ab8899a3916d87097895a28.opus",
+          "step": 3072,
+          "frames": 640000,
+          "offset": 0.12
+        },
+        {
+          "file": "7fb1b289481402aef267fa0ca63fe8e5b588951b76c72ea432cfd116dba63976.opus",
+          "step": 4608,
+          "frames": 640000,
+          "offset": 0.12
+        },
+        {
+          "file": "b134f4a0165415400a53e184b9fce2abdccb07f7ec20865c56b975b7e5596fac.opus",
+          "step": 6144,
+          "frames": 320000,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

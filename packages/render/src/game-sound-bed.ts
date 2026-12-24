@@ -1,83 +1,296 @@
 import type { Player, SongSource } from "soundplan";
 import type { SoundState } from "./game-sound";
+import catalogue from "./music-catalogue.json";
+import { createFallback } from "./music-fallback";
 
-type MusicCue = {
-  score: SongSource;
-  /** Build-time mapping of phrase filenames to their delivered content hashes. */
-  hashes: Readonly<Record<string, string>>;
+const title = "06-theme-finale-v02b";
+const station = "25-station-synth-v01";
+const flight = "26-flight-synth-v01";
+const cabin = "21-station-quiet-v02";
+const combat = "19-riff-combat-v01";
+const quantum = "22-quantum-v02";
+const dark = ["24-dark-bass-v03b", "24-dark-pulse-v05"];
+const field = ["23-uneasy-v01", "23-detuned-violin-v01", "23-close-v01"];
+const byId = new Map(catalogue.map((row) => [row.id, row]));
+export function listMusic() {
+  return catalogue.map(({ id, title, tag, seconds, bytes, format }) => ({
+    id,
+    title,
+    tag,
+    seconds,
+    bytes,
+    format,
+  }));
+}
+type State = Pick<SoundState, "scene" | "musicZone" | "jump">;
+type Transport = Pick<
+  Player,
+  | "load"
+  | "play"
+  | "duck"
+  | "addLayer"
+  | "setState"
+  | "transitionTo"
+  | "dispose"
+>;
+type Active = {
+  id: string;
+  player: Transport;
+  adaptive: boolean;
+  layer?: "loading" | "ready";
 };
-type Scene = SoundState["scene"];
-type Catalogue = Partial<Record<Scene, MusicCue>>;
-type Transport = Pick<Player, "load" | "play" | "duck" | "dispose">;
-type Factory = (
+
+function resolve(file: string) {
+  if (!/^[a-f0-9]{64}\.opus$/.test(file)) throw Error("Invalid music file");
+  return "/music/" + file;
+}
+async function readScore(id: string): Promise<SongSource> {
+  const file = byId.get(id)?.score;
+  if (!file || !/^[a-f0-9]{64}\.song\.json$/.test(file))
+    throw Error("Unknown music");
+  const response = await fetch("/music/" + file, {
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw Error("Missing score");
+  const data = await response.arrayBuffer();
+  if (globalThis.crypto?.subtle) {
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+    if (
+      Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("") !==
+      file.slice(0, 64)
+    )
+      throw Error("Music checksum");
+  }
+  const score: SongSource = JSON.parse(new TextDecoder().decode(data));
+  if (score.name !== id || !score.recording?.[0]?.clips.length)
+    throw Error("Empty music");
+  return score;
+}
+async function createPlayer(
   ctx: BaseAudioContext,
   output: AudioNode,
-  resolve: (file: string) => string,
-) => Promise<Transport>;
+): Promise<Transport> {
+  const { Player, PCM_BUDGET } = await import("soundplan");
+  return new Player(
+    ctx,
+    output,
+    resolve,
+    PCM_BUDGET * Math.max(1, ctx.sampleRate / 48000),
+  );
+}
 
-const createPlayer: Factory = async (ctx, output, resolve) => {
-  const { Player } = await import("soundplan");
-  return new Player(ctx, output, resolve);
-};
-
-// Shipping an empty catalogue keeps the music bus silent. No context, audio
-// node, timer, dynamic import or asset request is needed for an unscored scene.
-const catalogue: Catalogue = {};
-
+/** Only the current performance, one incoming load and an optional combat layer.
+ * Keep playing through slow fetches. Use the existing bed until the first success. */
 export function createBeds(
   ctx: BaseAudioContext,
   music: AudioNode,
-  cues: Catalogue = catalogue,
-  factory: Factory = createPlayer,
+  factory = createPlayer,
+  read = readScore,
 ) {
-  let closed = false;
-  let active: MusicCue | undefined;
-  let player: Transport | undefined;
-  let generation = 0;
-
-  function clear() {
-    generation++;
-    player?.dispose();
-    player = undefined;
-    active = undefined;
+  const initial = ctx.createGain();
+  initial.connect(music);
+  let fallback: ReturnType<typeof createFallback> | undefined = createFallback(
+    ctx,
+    initial,
+  );
+  let state: State = { scene: "menu" };
+  let auto = title,
+    override: string | undefined;
+  let enabled = true,
+    closed = false;
+  let darkVisits = 0,
+    fieldVisits = 0;
+  let current: Active | undefined,
+    pending: Transport | undefined,
+    retiring: Transport | undefined;
+  let requested: string | undefined,
+    generation = 0;
+  let fadeEnd = 0,
+    combatEnd = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function tick() {
+    clearTimeout(timer);
+    const now = ctx.currentTime;
+    if (combatEnd && now >= combatEnd) {
+      combatEnd = 0;
+      if (current?.layer === "ready") current.player.setState("calm");
+    }
+    if (fadeEnd && now >= fadeEnd) {
+      fadeEnd = 0;
+      retiring?.dispose();
+      retiring = undefined;
+      fallback?.dispose();
+      fallback = undefined;
+      initial.disconnect();
+      choose();
+    }
+    const next = Math.min(fadeEnd || Infinity, combatEnd || Infinity);
+    if (Number.isFinite(next))
+      timer = setTimeout(tick, Math.max(100, (next - now) * 1000));
   }
-
-  async function prepare(cue: MusicCue, token: number) {
+  async function engage(active: Active) {
+    if (
+      !active.adaptive ||
+      active.layer === "loading" ||
+      override ||
+      ctx.currentTime >= combatEnd
+    )
+      return;
+    if (!active.layer) {
+      active.layer = "loading";
+      try {
+        const score = await read(combat);
+        if (current !== active || closed) return;
+        const layer = score.recording![0]!;
+        if (
+          !(await active.player.addLayer({
+            ...layer,
+            name: "Combat",
+            floor: 0,
+            fadeBeats: 2,
+          }))
+        ) {
+          active.layer = undefined;
+          return;
+        }
+        active.layer = "ready";
+      } catch {
+        active.layer = undefined;
+        return;
+      }
+    }
+    if (
+      current === active &&
+      !closed &&
+      !override &&
+      ctx.currentTime < combatEnd
+    )
+      active.player.setState("combat");
+  }
+  async function prepare(id: string, token: number) {
+    let next: Transport | undefined;
     try {
-      const next = await factory(ctx, music, (file) => {
-        const hash = cue.hashes[file];
-        if (!/^[a-f0-9]{64}$/.test(hash ?? "") || !/^[\w.-]+\.flac$/.test(file))
-          throw new Error("Unlisted music asset");
-        return "/audio/music/" + hash + "/" + file;
-      });
-      if (generation !== token) {
+      const score = await read(id);
+      if (token !== generation) return;
+      next = await factory(ctx, music);
+      if (token !== generation) {
         next.dispose();
         return;
       }
-      player = next;
-      await next.load(cue.score);
-      if (generation === token) next.play({ repeat: true, intensity: 0 });
+      pending = next;
+      const adaptive = [station, flight, cabin].includes(id);
+      if (adaptive)
+        Object.assign(score.recording![0]!, { ceiling: 0, fadeBeats: 2 });
+      await next.load(score);
+      if (token !== generation) return;
+      const from =
+        id === quantum && !override && state.jump === "travel" ? 16.8 : 0;
+      const options = { repeat: true, intensity: 0, from };
+      if (current) {
+        const overlap = id === quantum || current.id === quantum ? 6 : 2;
+        fadeEnd =
+          current.player.transitionTo(next as Player, {
+            ...options,
+            overlap,
+            quantize: "beat",
+          }) + overlap;
+        retiring = current.player;
+      } else {
+        next.play(options);
+        const t = ctx.currentTime + 0.05;
+        initial.gain.setTargetAtTime(0, t, 0.12);
+        fadeEnd = t + 1;
+      }
+      current = { id, player: next, adaptive };
+      pending = undefined;
+      tick();
+      void engage(current);
     } catch {
-      // Keep effects and speech running. Retry only on a later scene change.
-      if (generation === token) {
-        player?.dispose();
-        player = undefined;
+      if (token === generation) {
+        next?.dispose();
+        pending = undefined;
       }
     }
   }
+  function choose() {
+    if (closed) return;
+    const id =
+      enabled && ctx.state === "running" ? (override ?? auto) : undefined;
+    if (id === requested) return;
+    generation++;
+    pending?.dispose();
+    pending = undefined;
+    requested = undefined;
+    if (!id || fadeEnd) return;
+    requested = id;
+    if (id !== current?.id) void prepare(id, generation);
+  }
+  ctx.addEventListener?.("statechange", choose);
   return {
-    update({ scene }: Pick<SoundState, "scene">) {
-      if (closed || active === cues[scene]) return;
-      clear();
-      active = cues[scene];
-      if (active) void prepare(active, generation);
+    update(next: State) {
+      if (closed) return;
+      if (next.musicZone !== state.musicZone) {
+        if (next.musicZone === "dark") darkVisits++;
+        if (next.musicZone === "field") fieldVisits++;
+      }
+      state = next;
+      fallback?.update(state);
+      if (state.scene === "menu") {
+        auto = title;
+        combatEnd = 0;
+      } else if (state.jump) auto = quantum;
+      else if (state.musicZone === "dark")
+        auto = dark[(darkVisits - 1) % dark.length]!;
+      else if (state.musicZone === "field")
+        auto = field[(fieldVisits - 1) % field.length]!;
+      else if (state.musicZone === "station") auto = station;
+      else if (state.musicZone === "cabin") auto = cabin;
+      else auto = flight;
+      choose();
+    },
+    enable(value: boolean) {
+      enabled = value;
+      choose();
+    },
+    playMusic(id: string) {
+      if (closed || !byId.has(id)) return false;
+      override = id;
+      if (current?.layer === "ready") current.player.setState("calm");
+      choose();
+      return true;
+    },
+    stopMusic() {
+      override = undefined;
+      choose();
+      if (current) void engage(current);
+    },
+    combat() {
+      if (
+        closed ||
+        override ||
+        !enabled ||
+        ctx.state !== "running" ||
+        state.scene === "menu"
+      )
+        return;
+      combatEnd = ctx.currentTime + 8;
+      tick();
+      if (current) void engage(current);
     },
     duck(seconds: number) {
-      player?.duck(seconds, 0.72);
+      current?.player.duck(seconds, 0.72);
+      retiring?.duck(seconds, 0.72);
     },
     dispose() {
       closed = true;
-      clear();
+      ctx.removeEventListener?.("statechange", choose);
+      generation++;
+      clearTimeout(timer);
+      pending?.dispose();
+      current?.player.dispose();
+      retiring?.dispose();
+      fallback?.dispose();
+      initial.disconnect();
     },
   };
 }

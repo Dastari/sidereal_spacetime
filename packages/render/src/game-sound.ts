@@ -1,3 +1,4 @@
+export { listMusic } from "./game-sound-bed";
 import { createBeds } from "./game-sound-bed";
 import { CLEAR, muffled } from "./muffle";
 import type { ShipCue as SoundCue } from "./ship-sound-catalogue";
@@ -33,6 +34,8 @@ export type SoundFrom = {
 };
 export type SoundState = ShipTelemetry & {
   scene: "menu" | "deck" | "helm" | "eva" | "training";
+  musicZone?: "station" | "cabin" | "field" | "dark";
+  jump?: "build-up" | "travel";
   /** Normalized achieved thrust and absolute speed in m/s. */
   thrust: number;
   speed: number;
@@ -159,7 +162,6 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
   const last = new Map<string, number>();
   const playing = new Map<AudioBufferSourceNode, SoundCue>();
   let scene: SoundState["scene"] = "menu";
-  beds.update({ scene });
 
   const held = new Map<AudioBufferSourceNode, () => void>();
   const volumes = new WeakMap<AudioBufferSourceNode, GainNode>();
@@ -273,6 +275,10 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
 
   return {
     mountAudio,
+    playMusic: beds.playMusic,
+    stopMusic: beds.stopMusic,
+    combatMusic: beds.combat,
+    enableMusic: beds.enable,
     clearRounds() {
       rounds.clear();
       weapons.clear();

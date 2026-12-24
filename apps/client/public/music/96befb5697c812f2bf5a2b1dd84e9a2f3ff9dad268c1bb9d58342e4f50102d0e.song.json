@@ -1,0 +1,54 @@
+{
+  "name": "24-dark-bass-v03a",
+  "bpm": 61.935483870967744,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 16,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 16,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.427467,
+      "clips": [
+        {
+          "file": "35cea594e2a767258f978e01e6e80e5d8f4044f56fbd8725fe90fffd105680e2.opus",
+          "step": 0,
+          "frames": 744000,
+          "offset": 0.0
+        },
+        {
+          "file": "d26efd880cd1ee73d354a5a262eb963378e8db74dac6effd124567385f088940.opus",
+          "step": 1536,
+          "frames": 744000,
+          "offset": 0.12
+        },
+        {
+          "file": "8ac9df0feceb950b1f66f927637a8a885c1e9526ec61ccadeb4d0d41076c40cd.opus",
+          "step": 3072,
+          "frames": 744000,
+          "offset": 0.12
+        },
+        {
+          "file": "d59b8a21c5d03d13e81d6db3c949548032949beeaad576e431aa5606a6208ede.opus",
+          "step": 4608,
+          "frames": 744000,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}
