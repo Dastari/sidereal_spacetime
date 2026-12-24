@@ -13,6 +13,8 @@ export const stationEconomy = table(
     purseMicros: t.i64(),
     /** Movements so far: the number in the id of the latest record. */
     movements: t.u64(),
+    /** Which goods have a shelf row, as `goodsKey` names them. A release with new goods changes it. */
+    goodsKey: t.string().default(""),
   },
 );
 /** The next visit of one ship. */
@@ -37,9 +39,9 @@ export const stationStockChange = table(
     /** JSON [stationId, number]. */
     id: t.string().primaryKey(),
     stationId: t.string(),
-    /** opening | upgrade | new-goods | supply | parts | player-buy | player-sell */
+    /** opening | new-goods | supply | parts | ship-called | player-buy | player-sell */
     kind: t.string(),
-    /** The character who bought or sold, or empty. */
+    /** The character who bought or sold, the account that called the ship, or empty. */
     actorId: t.string(),
     /** The receipt of the sale or the visit of the ship. */
     ref: t.string(),

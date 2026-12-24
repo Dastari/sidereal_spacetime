@@ -138,6 +138,21 @@ describe("shop economy on the server", () => {
       ),
     ).toBe(before);
   });
+  it("gives new goods a shelf row, also when the first look of a release was lost", () => {
+    step();
+    const id = idOf("weapons", "rifle");
+    // As a release leaves it that did not know the rifle yet.
+    ctx.db.stationShopStock.id.delete(id);
+    ctx.db.stationEconomy.stationId.update({
+      ...ctx.db.stationEconomy.stationId.find("s1"),
+      goodsKey: "older",
+    });
+    step();
+    expect(left(id)).toBeDefined();
+    expect(kinds()).toEqual(["opening", "new-goods"]);
+    step();
+    expect(kinds()).toHaveLength(2);
+  });
   it("pays from the purse only what is in it, and changes nothing otherwise", () => {
     setUpShelves(ctx, "s1", "keystone");
     const sell = (paid: bigint) =>
@@ -160,10 +175,13 @@ describe("shop economy on the server", () => {
       .iter()
       .find((d: any) => d.route === "parts");
     expect(arrivesMicros - now).toBeGreaterThan(60n * MINUTE);
-    callDelivery(ctx, "s1", "parts");
+    callDelivery(ctx, "s1", "parts", "tester");
     for (let i = 0; i < 3; i++) step();
-    expect(kinds()).toEqual(["opening", "parts"]);
-    expect(JSON.parse(records()[1].goods).length).toBeGreaterThan(0);
-    expect(() => callDelivery(ctx, "s1", "nothing")).toThrow(/No such ship/);
+    expect(kinds()).toEqual(["opening", "ship-called", "parts"]);
+    expect(records()[1].actorId).toBe("tester");
+    expect(JSON.parse(records()[2].goods).length).toBeGreaterThan(0);
+    expect(() => callDelivery(ctx, "s1", "nothing", "")).toThrow(
+      /No such ship/,
+    );
   });
 });
