@@ -30,6 +30,7 @@ export type KnowsId = (
 ) => boolean;
 
 const NAME = /^[a-z][a-z0-9-]{0,39}$/;
+const TRACK = /^[a-z0-9][a-z0-9-]{0,63}$/;
 type Row = Record<string, unknown>;
 export const isRow = (v: unknown): v is Row =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -51,6 +52,11 @@ export class RuleCheck {
     if (typeof v === "string" && NAME.test(v)) return true;
     this.add(path, "Use small letters, digits and -, starting with a letter");
     return false;
+  }
+  music(v: unknown, path: string) {
+    if (v === undefined) return;
+    if (typeof v !== "string" || !TRACK.test(v))
+      this.add(path, "Use small letters, digits and -, up to 64 characters");
   }
   text(v: unknown, path: string, max: number = RULE_LIMITS.textLength) {
     if (typeof v !== "string" || !v.trim()) this.add(path, "Write a text");
@@ -393,6 +399,7 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
       "summary",
       "giver",
       "level",
+      "music",
       // A job has its own wait, steps and pay.
       ...(job ? ["job"] : ["when", "repeatMinutes", "steps", "reward"]),
     ],
@@ -403,6 +410,7 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
   if (v.off !== undefined && typeof v.off !== "boolean")
     check.add("off", "Yes or no");
   check.line(v.summary, "summary");
+  check.music(v.music, "music");
   const known = (kind: Parameters<KnowsId>[0], id: unknown, at: string) => {
     if (typeof id !== "string" || !knows(kind, id) || id.endsWith("*"))
       check.add(at, `Unknown ${kind}`);
@@ -429,6 +437,8 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
         "id",
         "kind",
         "text",
+        "when",
+        "music",
         "hidden",
         "editor",
         target,
@@ -441,6 +451,8 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
     ids.add(s.id);
     check.oneOf(s.kind, QUEST_STEPS, `${at}.kind`);
     check.text(s.text, `${at}.text`, RULE_LIMITS.choiceLength);
+    check.condition(s.when, `${at}.when`);
+    check.music(s.music, `${at}.music`);
     if (s.hidden !== undefined && typeof s.hidden !== "boolean")
       check.add(`${at}.hidden`, "Yes or no");
     check.editor(s.editor, `${at}.editor`);

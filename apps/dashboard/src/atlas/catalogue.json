@@ -21754,799 +21754,6 @@
     ]
   },
   {
-    "id": "crew/armor-v1/parts/armor.back.backpack-t0",
-    "name": "Armor back backpack t0",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.back.backpack-t0.glb",
-    "triangles": 1336,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.back.backpack-t1",
-    "name": "Armor back backpack t1",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.back.backpack-t1.glb",
-    "triangles": 1768,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.emit",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.back.backpack-t2",
-    "name": "Armor back backpack t2",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.back.backpack-t2.glb",
-    "triangles": 1984,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.emit",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.back.backpack-t3",
-    "name": "Armor back backpack t3",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.back.backpack-t3.glb",
-    "triangles": 2416,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.emit",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.back.jetpack-heavy",
-    "name": "Armor back jetpack heavy",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.back.jetpack-heavy.glb",
-    "triangles": 2424,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.emit",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.back.jetpack-light",
-    "name": "Armor back jetpack light",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.back.jetpack-light.glb",
-    "triangles": 2208,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.emit",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.back.medpack",
-    "name": "Armor back medpack",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.back.medpack.glb",
-    "triangles": 1132,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.back.oxygen-single",
-    "name": "Armor back oxygen single",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.back.oxygen-single.glb",
-    "triangles": 1004,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.back.oxygen-twin",
-    "name": "Armor back oxygen twin",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.back.oxygen-twin.glb",
-    "triangles": 1768,
-    "materials": ["crew.dark", "crew.metal", "crew.suit_secondary"]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.back.radio",
-    "name": "Armor back radio",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.back.radio.glb",
-    "triangles": 1112,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.emit",
-      "crew.metal",
-      "crew.suit_primary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.back.recon-cloak",
-    "name": "Armor back recon cloak",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.back.recon-cloak.glb",
-    "triangles": 324,
-    "materials": ["crew.suit_primary", "crew.suit_secondary"]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.back.toolpack",
-    "name": "Armor back toolpack",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.back.toolpack.glb",
-    "triangles": 1400,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.belt.heavy",
-    "name": "Armor belt heavy",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.belt.heavy.glb",
-    "triangles": 4904,
-    "materials": [
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.belt.holster",
-    "name": "Armor belt holster",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.belt.holster.glb",
-    "triangles": 4736,
-    "materials": [
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.belt.medic",
-    "name": "Armor belt medic",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.belt.medic.glb",
-    "triangles": 3688,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.belt.medical-satchel",
-    "name": "Armor belt medical satchel",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.belt.medical-satchel.glb",
-    "triangles": 3176,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.belt.plain",
-    "name": "Armor belt plain",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.belt.plain.glb",
-    "triangles": 1864,
-    "materials": ["crew.dark", "crew.metal", "crew.suit_secondary"]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.belt.sash",
-    "name": "Armor belt sash",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.belt.sash.glb",
-    "triangles": 2080,
-    "materials": ["crew.accent", "crew.metal"]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.belt.standard",
-    "name": "Armor belt standard",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.belt.standard.glb",
-    "triangles": 4736,
-    "materials": [
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.belt.tool",
-    "name": "Armor belt tool",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.belt.tool.glb",
-    "triangles": 4444,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.belt.utility",
-    "name": "Armor belt utility",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.belt.utility.glb",
-    "triangles": 3040,
-    "materials": [
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.boots.dress",
-    "name": "Armor boots dress",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.boots.dress.glb",
-    "triangles": 2176,
-    "materials": [
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.boots.flight",
-    "name": "Armor boots flight",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.boots.flight.glb",
-    "triangles": 2400,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.boots.heavy",
-    "name": "Armor boots heavy",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.boots.heavy.glb",
-    "triangles": 3256,
-    "materials": [
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.boots.light",
-    "name": "Armor boots light",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.boots.light.glb",
-    "triangles": 2400,
-    "materials": ["crew.dark", "crew.suit_primary", "crew.suit_secondary"]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.boots.sneaker",
-    "name": "Armor boots sneaker",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.boots.sneaker.glb",
-    "triangles": 2592,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.boots.standard",
-    "name": "Armor boots standard",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.boots.standard.glb",
-    "triangles": 2608,
-    "materials": [
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.chest.coat",
-    "name": "Armor chest coat",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.chest.coat.glb",
-    "triangles": 5864,
-    "materials": [
-      "crew.accent",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.chest.engineer-rig",
-    "name": "Armor chest engineer rig",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.chest.engineer-rig.glb",
-    "triangles": 3696,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.chest.flight",
-    "name": "Armor chest flight",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.chest.flight.glb",
-    "triangles": 4576,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.emit",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.chest.harness",
-    "name": "Armor chest harness",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.chest.harness.glb",
-    "triangles": 2608,
-    "materials": [
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.chest.hazard",
-    "name": "Armor chest hazard",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.chest.hazard.glb",
-    "triangles": 7828,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.emit",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.chest.heavy",
-    "name": "Armor chest heavy",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.chest.heavy.glb",
-    "triangles": 6968,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.emit",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.chest.jacket",
-    "name": "Armor chest jacket",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.chest.jacket.glb",
-    "triangles": 5320,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.emit",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.chest.labcoat",
-    "name": "Armor chest labcoat",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.chest.labcoat.glb",
-    "triangles": 5440,
-    "materials": [
-      "crew.accent",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.chest.mechanic-rig",
-    "name": "Armor chest mechanic rig",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.chest.mechanic-rig.glb",
-    "triangles": 4856,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.chest.medic",
-    "name": "Armor chest medic",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.chest.medic.glb",
-    "triangles": 6648,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.emit",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.chest.overalls",
-    "name": "Armor chest overalls",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.chest.overalls.glb",
-    "triangles": 3768,
-    "materials": [
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.chest.plate",
-    "name": "Armor chest plate",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.chest.plate.glb",
-    "triangles": 5768,
-    "materials": [
-      "crew.dark",
-      "crew.emit",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.chest.research",
-    "name": "Armor chest research",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.chest.research.glb",
-    "triangles": 6304,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.glass",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.chest.tactical",
-    "name": "Armor chest tactical",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.chest.tactical.glb",
-    "triangles": 7280,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.chest.uniform-command",
-    "name": "Armor chest uniform command",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.chest.uniform-command.glb",
-    "triangles": 648,
-    "materials": ["crew.accent", "crew.metal"]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.chest.uniform-engineering",
-    "name": "Armor chest uniform engineering",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.chest.uniform-engineering.glb",
-    "triangles": 1088,
-    "materials": ["crew.metal", "crew.suit_primary"]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.chest.uniform-medical",
-    "name": "Armor chest uniform medical",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.chest.uniform-medical.glb",
-    "triangles": 880,
-    "materials": ["crew.accent", "crew.suit_primary"]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.chest.uniform-security",
-    "name": "Armor chest uniform security",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.chest.uniform-security.glb",
-    "triangles": 648,
-    "materials": ["crew.accent", "crew.suit_primary"]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.chest.vest",
-    "name": "Armor chest vest",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.chest.vest.glb",
-    "triangles": 6312,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.emit",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.gloves.fabric",
-    "name": "Armor gloves fabric",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.gloves.fabric.glb",
-    "triangles": 1952,
-    "materials": ["crew.suit_primary", "crew.suit_secondary"]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.gloves.heavy",
-    "name": "Armor gloves heavy",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.gloves.heavy.glb",
-    "triangles": 4408,
-    "materials": [
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.gloves.light",
-    "name": "Armor gloves light",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.gloves.light.glb",
-    "triangles": 3048,
-    "materials": [
-      "crew.accent",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.gloves.standard",
-    "name": "Armor gloves standard",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.gloves.standard.glb",
-    "triangles": 3920,
-    "materials": [
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.gloves.work",
-    "name": "Armor gloves work",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.gloves.work.glb",
-    "triangles": 3264,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.legs.cargo",
-    "name": "Armor legs cargo",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.legs.cargo.glb",
-    "triangles": 648,
-    "materials": ["crew.accent", "crew.suit_secondary"]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.legs.heavy",
-    "name": "Armor legs heavy",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.legs.heavy.glb",
-    "triangles": 2376,
-    "materials": ["crew.metal", "crew.suit_primary", "crew.suit_secondary"]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.legs.light",
-    "name": "Armor legs light",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.legs.light.glb",
-    "triangles": 1080,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.legs.standard",
-    "name": "Armor legs standard",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.legs.standard.glb",
-    "triangles": 1728,
-    "materials": ["crew.metal", "crew.suit_primary", "crew.suit_secondary"]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.shoulders.cloth",
-    "name": "Armor shoulders cloth",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.shoulders.cloth.glb",
-    "triangles": 216,
-    "materials": ["crew.suit_secondary"]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.shoulders.epaulette",
-    "name": "Armor shoulders epaulette",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.shoulders.epaulette.glb",
-    "triangles": 656,
-    "materials": ["crew.accent", "crew.suit_secondary"]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.shoulders.flight",
-    "name": "Armor shoulders flight",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.shoulders.flight.glb",
-    "triangles": 432,
-    "materials": ["crew.accent", "crew.suit_primary"]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.shoulders.heavy",
-    "name": "Armor shoulders heavy",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.shoulders.heavy.glb",
-    "triangles": 1496,
-    "materials": ["crew.suit_primary", "crew.suit_secondary"]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.shoulders.light",
-    "name": "Armor shoulders light",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.shoulders.light.glb",
-    "triangles": 552,
-    "materials": ["crew.suit_primary"]
-  },
-  {
-    "id": "crew/armor-v1/parts/armor.shoulders.standard",
-    "name": "Armor shoulders standard",
-    "group": "Crew",
-    "category": "Armor modules",
-    "path": "/assets/crew/armor-v1/parts/armor.shoulders.standard.glb",
-    "triangles": 872,
-    "materials": ["crew.suit_primary", "crew.suit_secondary"]
-  },
-  {
     "id": "crew/components/captain-back",
     "name": "Captain back",
     "group": "Crew",
@@ -25765,6 +24972,38 @@
     "icon": "/assets/crew/field-items-r001/icons/part_battery_cell.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_carbon_powder",
+    "name": "Part carbon powder",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_carbon_powder.glb",
+    "triangles": 1378,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_carbon_powder.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_carbonaceous_rock",
+    "name": "Part carbonaceous rock",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_carbonaceous_rock.glb",
+    "triangles": 908,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_carbonaceous_rock.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_copper_cathode",
     "name": "Part copper cathode",
     "group": "Equipment",
@@ -25964,6 +25203,49 @@
     "icon": "/assets/crew/field-items-r001/icons/part_patch_kit.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_phase_quartz",
+    "name": "Part phase quartz",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_phase_quartz.glb",
+    "triangles": 1026,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_phase_quartz.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_phase_quartz_lattice",
+    "name": "Part phase quartz lattice",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_phase_quartz_lattice.glb",
+    "triangles": 1308,
+    "materials": ["slot:dark@orion", "slot:metal@orion", "slot:primary@orion"],
+    "icon": "/assets/crew/field-items-r001/icons/part_phase_quartz_lattice.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_plastics_feedstock",
+    "name": "Part plastics feedstock",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_plastics_feedstock.glb",
+    "triangles": 1318,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_plastics_feedstock.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_polymer_resin",
     "name": "Part polymer resin",
     "group": "Equipment",
@@ -25994,6 +25276,70 @@
       "slot:primary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/part_pressure_seal.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_pressure_vessel",
+    "name": "Part pressure vessel",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_pressure_vessel.glb",
+    "triangles": 1464,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_pressure_vessel.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_reinforced_polymer",
+    "name": "Part reinforced polymer",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_reinforced_polymer.glb",
+    "triangles": 688,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_reinforced_polymer.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_silica",
+    "name": "Part silica",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_silica.glb",
+    "triangles": 1100,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_silica.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_water_ice",
+    "name": "Part water ice",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_water_ice.glb",
+    "triangles": 1026,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_water_ice.png"
   },
   {
     "id": "crew/field-items-r001/field/part_weld_head",
@@ -28130,346 +27476,6 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/gun-looks-r001/icons/wicket-ballistic.mk4.webp"
-  },
-  {
-    "id": "crew/heads/v1/accessories",
-    "name": "Accessories",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/accessories.glb",
-    "triangles": 44944,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.emit",
-      "crew.glass",
-      "crew.metal",
-      "crew.skin",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
-    "id": "crew/heads/v1/details",
-    "name": "Details",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/details.glb",
-    "triangles": 1952,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.emit",
-      "crew.glass",
-      "crew.metal",
-      "crew.skin",
-      "crew.suit_primary"
-    ]
-  },
-  {
-    "id": "crew/heads/v1/facial-hair",
-    "name": "Facial hair",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/facial-hair.glb",
-    "triangles": 9728,
-    "materials": ["crew.hair", "crew.metal", "crew.skin"]
-  },
-  {
-    "id": "crew/heads/v1/hair/afro",
-    "name": "Afro",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/afro.glb",
-    "triangles": 20226,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/blunt_bob",
-    "name": "Blunt bob",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/blunt_bob.glb",
-    "triangles": 27376,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/broad_spikes",
-    "name": "Broad spikes",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/broad_spikes.glb",
-    "triangles": 33170,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/close_crop",
-    "name": "Close crop",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/close_crop.glb",
-    "triangles": 21350,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/curly_top",
-    "name": "Curly top",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/curly_top.glb",
-    "triangles": 12088,
-    "materials": ["crew.hair", "crew.skin"]
-  },
-  {
-    "id": "crew/heads/v1/hair/flat_top",
-    "name": "Flat top",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/flat_top.glb",
-    "triangles": 27010,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/gathered_fringe",
-    "name": "Gathered fringe",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/gathered_fringe.glb",
-    "triangles": 46904,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/hanging_locks",
-    "name": "Hanging locks",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/hanging_locks.glb",
-    "triangles": 44036,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/high_bun",
-    "name": "High bun",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/high_bun.glb",
-    "triangles": 19010,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/layered_bob",
-    "name": "Layered bob",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/layered_bob.glb",
-    "triangles": 49308,
-    "materials": ["crew.hair", "crew.skin"]
-  },
-  {
-    "id": "crew/heads/v1/hair/long_bob",
-    "name": "Long bob",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/long_bob.glb",
-    "triangles": 31836,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/long_gathered",
-    "name": "Long gathered",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/long_gathered.glb",
-    "triangles": 34894,
-    "materials": ["crew.hair", "crew.skin"]
-  },
-  {
-    "id": "crew/heads/v1/hair/long_side_fringe",
-    "name": "Long side fringe",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/long_side_fringe.glb",
-    "triangles": 37744,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/long_straight",
-    "name": "Long straight",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/long_straight.glb",
-    "triangles": 38720,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/messy_bun",
-    "name": "Messy bun",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/messy_bun.glb",
-    "triangles": 26220,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/mohawk",
-    "name": "Mohawk",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/mohawk.glb",
-    "triangles": 9788,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/pointed_quiff",
-    "name": "Pointed quiff",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/pointed_quiff.glb",
-    "triangles": 19166,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/pompadour",
-    "name": "Pompadour",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/pompadour.glb",
-    "triangles": 18504,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/short_spikes",
-    "name": "Short spikes",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/short_spikes.glb",
-    "triangles": 26790,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/short_waves",
-    "name": "Short waves",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/short_waves.glb",
-    "triangles": 21814,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/side_bob",
-    "name": "Side bob",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/side_bob.glb",
-    "triangles": 28288,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/side_undercut",
-    "name": "Side undercut",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/side_undercut.glb",
-    "triangles": 29370,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/silver_bob",
-    "name": "Silver bob",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/silver_bob.glb",
-    "triangles": 42838,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/spiked_quiff",
-    "name": "Spiked quiff",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/spiked_quiff.glb",
-    "triangles": 25000,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/straight_bob",
-    "name": "Straight bob",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/straight_bob.glb",
-    "triangles": 30556,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/swept_quiff",
-    "name": "Swept quiff",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/swept_quiff.glb",
-    "triangles": 19860,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/tall_crest",
-    "name": "Tall crest",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/tall_crest.glb",
-    "triangles": 17678,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/hair/topknot_sweep",
-    "name": "Topknot sweep",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/hair/topknot_sweep.glb",
-    "triangles": 15116,
-    "materials": ["crew.hair"]
-  },
-  {
-    "id": "crew/heads/v1/heads",
-    "name": "Heads",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/heads.glb",
-    "triangles": 4872,
-    "materials": ["crew.face", "crew.skin"]
-  },
-  {
-    "id": "crew/heads/v1/helmets",
-    "name": "Helmets",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/helmets.glb",
-    "triangles": 72528,
-    "materials": [
-      "crew.accent",
-      "crew.accent.001",
-      "crew.emit",
-      "crew.glass",
-      "crew.glass.001",
-      "crew.metal",
-      "crew.suit_primary",
-      "crew.suit_primary.001",
-      "crew.suit_secondary",
-      "crew.suit_secondary.001"
-    ]
-  },
-  {
-    "id": "crew/heads/v1/masks",
-    "name": "Masks",
-    "group": "Crew",
-    "category": "Heads and accessories",
-    "path": "/assets/crew/heads/v1/masks.glb",
-    "triangles": 3788,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.emit",
-      "crew.metal",
-      "crew.suit_primary"
-    ]
   },
   {
     "id": "crew/items/r001/fx/beam-lance",
@@ -35092,25 +34098,6 @@
     ]
   },
   {
-    "id": "crew/voxel/r005/crew-body",
-    "name": "Crew body",
-    "group": "Crew",
-    "category": "Character rigs",
-    "path": "/assets/crew/voxel/r005/crew-body.glb",
-    "triangles": 37932,
-    "materials": [
-      "crew.accent",
-      "crew.dark",
-      "crew.emit",
-      "crew.face",
-      "crew.hair",
-      "crew.metal",
-      "crew.skin",
-      "crew.suit_primary",
-      "crew.suit_secondary"
-    ]
-  },
-  {
     "id": "factory/conveyor/r002/pieces",
     "name": "Belt pieces",
     "group": "Interiors",
@@ -35340,6 +34327,56 @@
     "category": "Factory machines",
     "path": "/assets/factory/industry/r005/chemical_refinery/federation-sm.glb",
     "triangles": 6660,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Copper",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Indigo",
+      "Marine",
+      "Output",
+      "Porcelain",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
+    "id": "factory/industry/r005/fabricator_sm/federation-sm",
+    "name": "Small fabricator · Small · Orion Crest",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r005/fabricator_sm/federation-sm.glb",
+    "triangles": 4356,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Copper",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Indigo",
+      "Marine",
+      "Output",
+      "Porcelain",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
+    "id": "factory/industry/r005/polymer_plant/federation-sm",
+    "name": "Polymer plant · Small · Orion Crest",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r005/polymer_plant/federation-sm.glb",
+    "triangles": 5376,
     "materials": [
       "Active",
       "Alarm",

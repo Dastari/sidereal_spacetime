@@ -1,170 +1,296 @@
+import type { Player, SongSource } from "soundplan";
 import type { SoundState } from "./game-sound";
+import catalogue from "./music-catalogue.json";
+import { createFallback } from "./music-fallback";
 
-type Source = AudioBufferSourceNode | OscillatorNode;
+const title = "06-theme-finale-v02b";
+const station = "25-station-synth-v01";
+const flight = "26-flight-synth-v01";
+const cabin = "21-station-quiet-v02";
+const combat = "19-riff-combat-v01";
+const quantum = "22-quantum-v02";
+const dark = ["24-dark-bass-v03b", "24-dark-pulse-v05"];
+const field = ["23-uneasy-v01", "23-detuned-violin-v01", "23-close-v01"];
+const byId = new Map(catalogue.map((row) => [row.id, row]));
+export function listMusic() {
+  return catalogue.map(({ id, title, tag, seconds, bytes, format }) => ({
+    id,
+    title,
+    tag,
+    seconds,
+    bytes,
+    format,
+  }));
+}
+type State = Pick<SoundState, "scene" | "musicZone" | "jump">;
+type Transport = Pick<
+  Player,
+  | "load"
+  | "play"
+  | "duck"
+  | "addLayer"
+  | "setState"
+  | "transitionTo"
+  | "dispose"
+>;
+type Active = {
+  id: string;
+  player: Transport;
+  adaptive: boolean;
+  layer?: "loading" | "ready";
+};
 
-// Long independent phrases are envelopes at 32 Hz, not streams of sampled
-// music. The audio clock keeps playing them through stalls in the render loop.
-export function createBeds(ctx: BaseAudioContext, music: AudioNode) {
-  const sources: Source[] = [];
-  function gain(output: AudioNode, value = 0) {
-    const g = ctx.createGain();
-    g.gain.value = value;
-    g.connect(output);
-    return g;
+function resolve(file: string) {
+  if (!/^[a-f0-9]{64}\.opus$/.test(file)) throw Error("Invalid music file");
+  return "/music/" + file;
+}
+async function readScore(id: string): Promise<SongSource> {
+  const file = byId.get(id)?.score;
+  if (!file || !/^[a-f0-9]{64}\.song\.json$/.test(file))
+    throw Error("Unknown music");
+  const response = await fetch("/music/" + file, {
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw Error("Missing score");
+  const data = await response.arrayBuffer();
+  if (globalThis.crypto?.subtle) {
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+    if (
+      Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("") !==
+      file.slice(0, 64)
+    )
+      throw Error("Music checksum");
   }
-  function pan(output: AudioNode, position: number) {
-    const p = ctx.createStereoPanner();
-    p.pan.value = position;
-    p.connect(output);
-    return p;
-  }
-  function tone(output: AudioNode, hz: number, wave?: PeriodicWave) {
-    const o = ctx.createOscillator();
-    o.frequency.value = hz;
-    if (wave) o.setPeriodicWave(wave);
-    o.connect(output);
-    sources.push(o);
-    return o;
-  }
-  function loop(output: AudioNode | AudioParam, buffer: AudioBuffer, rate = 1) {
-    const sample = ctx.createBufferSource();
-    sample.buffer = buffer;
-    sample.loop = true;
-    sample.playbackRate.value = rate;
-    // AudioNode.connect has distinct overloads for audio and automation.
-    if ("numberOfInputs" in output) sample.connect(output);
-    else sample.connect(output);
-    sources.push(sample);
-    return sample;
-  }
-  function motion(
-    param: AudioParam,
-    period: number,
-    shape: (t: number) => number,
-  ) {
-    const buffer = ctx.createBuffer(1, period * 32, 8000);
-    const values = buffer.getChannelData(0);
-    for (let i = 0; i < values.length; i++) values[i] = shape(i / 32);
-    loop(param, buffer, 32 / 8000);
-  }
-  const score = gain(music);
-  const organ = ctx.createPeriodicWave(
-    new Float32Array(8),
-    new Float32Array([0, 1, 0.36, 0.098, 0.08, 0.017, 0, 0.016]),
+  const score: SongSource = JSON.parse(new TextDecoder().decode(data));
+  if (score.name !== id || !score.recording?.[0]?.clips.length)
+    throw Error("Empty music");
+  return score;
+}
+async function createPlayer(
+  ctx: BaseAudioContext,
+  output: AudioNode,
+): Promise<Transport> {
+  const { Player, PCM_BUDGET } = await import("soundplan");
+  return new Player(
+    ctx,
+    output,
+    resolve,
+    PCM_BUDGET * Math.max(1, ctx.sampleRate / 48000),
   );
-  const glass = ctx.createPeriodicWave(
-    new Float32Array(9),
-    new Float32Array([0, 1, 0.14, 0, 0.046, 0, 0.033, 0, 0.016]),
+}
+
+/** Only the current performance, one incoming load and an optional combat layer.
+ * Keep playing through slow fetches. Use the existing bed until the first success. */
+export function createBeds(
+  ctx: BaseAudioContext,
+  music: AudioNode,
+  factory = createPlayer,
+  read = readScore,
+) {
+  const initial = ctx.createGain();
+  initial.connect(music);
+  let fallback: ReturnType<typeof createFallback> | undefined = createFallback(
+    ctx,
+    initial,
   );
-  // The low open fifth moves very slightly against a detuned string.
-  const fundamental = 73.416;
-  function drone(ratio: number, side: number, volume: number, period: number) {
-    const swell = gain(pan(score, side));
-    const voice = tone(swell, fundamental * ratio, organ);
-    motion(
-      swell.gain,
-      period,
-      (t) => volume * (0.65 + 0.35 * Math.sin((2 * Math.PI * t) / period)),
-    );
-    motion(
-      voice.detune,
-      period + 4,
-      (t) => 3.5 * Math.sin((2 * Math.PI * t) / (period + 4)),
-    );
+  let state: State = { scene: "menu" };
+  let auto = title,
+    override: string | undefined;
+  let enabled = true,
+    closed = false;
+  let darkVisits = 0,
+    fieldVisits = 0;
+  let current: Active | undefined,
+    pending: Transport | undefined,
+    retiring: Transport | undefined;
+  let requested: string | undefined,
+    generation = 0;
+  let fadeEnd = 0,
+    combatEnd = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function tick() {
+    clearTimeout(timer);
+    const now = ctx.currentTime;
+    if (combatEnd && now >= combatEnd) {
+      combatEnd = 0;
+      if (current?.layer === "ready") current.player.setState("calm");
+    }
+    if (fadeEnd && now >= fadeEnd) {
+      fadeEnd = 0;
+      retiring?.dispose();
+      retiring = undefined;
+      fallback?.dispose();
+      fallback = undefined;
+      initial.disconnect();
+      choose();
+    }
+    const next = Math.min(fadeEnd || Infinity, combatEnd || Infinity);
+    if (Number.isFinite(next))
+      timer = setTimeout(tick, Math.max(100, (next - now) * 1000));
   }
-  drone(1, -0.16, 0.031, 31);
-  drone(1.003, 0.19, 0.019, 43);
-  drone(1.5, 0.32, 0.017, 37);
-  // D minor/add9, with a much more distant minor second hanging in the
-  // pauses. The octaves have different phrase lengths and stereo positions.
-  function phrase(
-    semitones: number,
-    side: number,
-    level: number,
-    period: number,
-    notes: [number, number][],
-  ) {
-    const volume = gain(pan(score, side));
-    const voice = tone(
-      volume,
-      fundamental * 2 ** (semitones / 12),
-      semitones < 20 ? organ : glass,
-    );
-    motion(volume.gain, period, (t) => {
-      for (const [start, duration] of notes) {
-        const f = (t - start) / duration;
-        if (f >= 0 && f < 1)
-          return level * Math.sin(f * Math.PI) ** 2 * (1.45 - f);
+  async function engage(active: Active) {
+    if (
+      !active.adaptive ||
+      active.layer === "loading" ||
+      override ||
+      ctx.currentTime >= combatEnd
+    )
+      return;
+    if (!active.layer) {
+      active.layer = "loading";
+      try {
+        const score = await read(combat);
+        if (current !== active || closed) return;
+        const layer = score.recording![0]!;
+        if (
+          !(await active.player.addLayer({
+            ...layer,
+            name: "Combat",
+            floor: 0,
+            fadeBeats: 2,
+          }))
+        ) {
+          active.layer = undefined;
+          return;
+        }
+        active.layer = "ready";
+      } catch {
+        active.layer = undefined;
+        return;
       }
-      return 0;
-    });
-    motion(
-      voice.detune,
-      17,
-      (t) => 5 * Math.sin((t * 2 * Math.PI) / 17 + side),
-    );
+    }
+    if (
+      current === active &&
+      !closed &&
+      !override &&
+      ctx.currentTime < combatEnd
+    )
+      active.player.setState("combat");
   }
-  phrase(12, -0.66, 0.017, 79, [
-    [0, 22],
-    [37, 29],
-  ]);
-  phrase(15, 0.53, 0.016, 79, [
-    [4, 15],
-    [51, 17],
-  ]);
-  phrase(10, 0.13, 0.012, 79, [
-    [17, 23],
-    [58, 18],
-  ]);
-  phrase(14, -0.39, 0.011, 79, [
-    [14, 16],
-    [43, 12],
-  ]);
-  phrase(19, 0.7, 0.008, 67, [
-    [2, 13],
-    [29, 21],
-  ]);
-  phrase(24, -0.39, 0.007, 67, [
-    [7, 8],
-    [22, 5],
-    [51, 10],
-  ]);
-  phrase(25, 0.5, 0.0033, 67, [
-    [17, 7],
-    [49, 6],
-  ]);
-  phrase(31, -0.72, 0.0037, 67, [
-    [3, 6],
-    [32, 9],
-  ]);
-  for (const node of sources) node.start();
-  const last = new Map<AudioParam, number>();
-  const target = (param: AudioParam, value: number, time = 0.45) => {
-    if (last.get(param) === value) return;
-    last.set(param, value);
-    param.setTargetAtTime(value, ctx.currentTime, time);
-  };
+  async function prepare(id: string, token: number) {
+    let next: Transport | undefined;
+    try {
+      const score = await read(id);
+      if (token !== generation) return;
+      next = await factory(ctx, music);
+      if (token !== generation) {
+        next.dispose();
+        return;
+      }
+      pending = next;
+      const adaptive = [station, flight, cabin].includes(id);
+      if (adaptive)
+        Object.assign(score.recording![0]!, { ceiling: 0, fadeBeats: 2 });
+      await next.load(score);
+      if (token !== generation) return;
+      const from =
+        id === quantum && !override && state.jump === "travel" ? 16.8 : 0;
+      const options = { repeat: true, intensity: 0, from };
+      if (current) {
+        const overlap = id === quantum || current.id === quantum ? 6 : 2;
+        fadeEnd =
+          current.player.transitionTo(next as Player, {
+            ...options,
+            overlap,
+            quantize: "beat",
+          }) + overlap;
+        retiring = current.player;
+      } else {
+        next.play(options);
+        const t = ctx.currentTime + 0.05;
+        initial.gain.setTargetAtTime(0, t, 0.12);
+        fadeEnd = t + 1;
+      }
+      current = { id, player: next, adaptive };
+      pending = undefined;
+      tick();
+      void engage(current);
+    } catch {
+      if (token === generation) {
+        next?.dispose();
+        pending = undefined;
+      }
+    }
+  }
+  function choose() {
+    if (closed) return;
+    const id =
+      enabled && ctx.state === "running" ? (override ?? auto) : undefined;
+    if (id === requested) return;
+    generation++;
+    pending?.dispose();
+    pending = undefined;
+    requested = undefined;
+    if (!id || fadeEnd) return;
+    requested = id;
+    if (id !== current?.id) void prepare(id, generation);
+  }
+  ctx.addEventListener?.("statechange", choose);
   return {
-    update({ scene }: SoundState) {
-      target(
-        score.gain,
-        scene === "menu"
-          ? 1
-          : scene === "eva"
-            ? 0.94
-            : scene === "helm"
-              ? 0.77
-              : 0.62,
-        1.5,
-      );
+    update(next: State) {
+      if (closed) return;
+      if (next.musicZone !== state.musicZone) {
+        if (next.musicZone === "dark") darkVisits++;
+        if (next.musicZone === "field") fieldVisits++;
+      }
+      state = next;
+      fallback?.update(state);
+      if (state.scene === "menu") {
+        auto = title;
+        combatEnd = 0;
+      } else if (state.jump) auto = quantum;
+      else if (state.musicZone === "dark")
+        auto = dark[(darkVisits - 1) % dark.length]!;
+      else if (state.musicZone === "field")
+        auto = field[(fieldVisits - 1) % field.length]!;
+      else if (state.musicZone === "station") auto = station;
+      else if (state.musicZone === "cabin") auto = cabin;
+      else auto = flight;
+      choose();
+    },
+    enable(value: boolean) {
+      enabled = value;
+      choose();
+    },
+    playMusic(id: string) {
+      if (closed || !byId.has(id)) return false;
+      override = id;
+      if (current?.layer === "ready") current.player.setState("calm");
+      choose();
+      return true;
+    },
+    stopMusic() {
+      override = undefined;
+      choose();
+      if (current) void engage(current);
+    },
+    combat() {
+      if (
+        closed ||
+        override ||
+        !enabled ||
+        ctx.state !== "running" ||
+        state.scene === "menu"
+      )
+        return;
+      combatEnd = ctx.currentTime + 8;
+      tick();
+      if (current) void engage(current);
+    },
+    duck(seconds: number) {
+      current?.player.duck(seconds, 0.72);
+      retiring?.duck(seconds, 0.72);
     },
     dispose() {
-      for (const node of sources) {
-        node.stop();
-        node.disconnect();
-      }
-      sources.length = 0;
-      last.clear();
+      closed = true;
+      ctx.removeEventListener?.("statechange", choose);
+      generation++;
+      clearTimeout(timer);
+      pending?.dispose();
+      current?.player.dispose();
+      retiring?.dispose();
+      fallback?.dispose();
+      initial.disconnect();
     },
   };
 }

@@ -4,19 +4,9 @@ import { describe, expect, test, vi } from "vitest";
 
 // Match the existing world authority fixtures: mock only the embedded SDK's
 // schema descriptors, then exercise the real reducer and private-row adapter.
-vi.mock("spacetimedb/server", () => ({
-  SenderError: class extends Error {},
-  t: new Proxy(
-    {},
-    {
-      get: () => () => ({
-        primaryKey() {
-          return this;
-        },
-      }),
-    },
-  ),
-}));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 import {
   PLAYER_GEAR_SCHEMES,
   RESERVED_GEAR_SCHEMES,

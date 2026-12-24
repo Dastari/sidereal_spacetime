@@ -1,0 +1,60 @@
+{
+  "name": "21-ship-to-19-combat-and-back-v01",
+  "bpm": 80.0,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 20,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 20,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.4033452,
+      "clips": [
+        {
+          "file": "11647106b49af53127b01067ec371e56981f18a19b8c91a243811e86dae38cd5.opus",
+          "step": 0,
+          "frames": 576000,
+          "offset": 0.0
+        },
+        {
+          "file": "2a79f79b311fb06e7480cf1837cc93f95fcf31cbc820304f6b4a3d4abb5d8ee2.opus",
+          "step": 1536,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "988dcd8bc510a854b930d82f53297720b9a041cae8045f1745cfe8f0669ec536.opus",
+          "step": 3072,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "d2694a94b0b84d96d679dea14218c529fdb9a6ea324d18bc3e9eb202fc4f4d2a.opus",
+          "step": 4608,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "1fc3a2065ff88672e085356734d6352fbd949e5b2764c25455a9fccd0c7f3c38.opus",
+          "step": 6144,
+          "frames": 576000,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

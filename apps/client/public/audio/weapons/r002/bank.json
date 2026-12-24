@@ -1663,19 +1663,6 @@
       "bytes": 51860
     }
   },
-  "quiet.heavy": {
-    "count": 5,
-    "frames": 35040,
-    "channels": 1,
-    "opus": {
-      "sha256": "6f76b6b95036462526bec6591e302bc8aad1781efa3d4a255cf0dfb7ef03478b",
-      "bytes": 34721
-    },
-    "mp3": {
-      "sha256": "d3352080b595cef1bb8f8e4c3a763c20855b8afcfdae86aa8cc7acaa4a8e5cbe",
-      "bytes": 37220
-    }
-  },
   "quiet.heavy.room": {
     "count": 2,
     "frames": 68640,
@@ -1689,19 +1676,6 @@
       "bytes": 35156
     }
   },
-  "quiet.light": {
-    "count": 5,
-    "frames": 25440,
-    "channels": 1,
-    "opus": {
-      "sha256": "22e16f5de3ae2e393463823123acdb4081701b74be95f6f94579d59232c340f5",
-      "bytes": 22354
-    },
-    "mp3": {
-      "sha256": "9f6bb370b6ddf0c34776b644033b065331566a2ef90675e3144fd17209a63f91",
-      "bytes": 27140
-    }
-  },
   "quiet.light.room": {
     "count": 2,
     "frames": 68640,
@@ -1713,19 +1687,6 @@
     "mp3": {
       "sha256": "efa8bbbc880f35ce32d8da028e60037ad7aaa9a4162b51c821fa4fc1781bbd8d",
       "bytes": 35156
-    }
-  },
-  "quiet.rifle": {
-    "count": 5,
-    "frames": 25440,
-    "channels": 1,
-    "opus": {
-      "sha256": "9e5a42b0fa45af19f9ffee4918ef478f2b72ca615efc548cf1549526d495112d",
-      "bytes": 22563
-    },
-    "mp3": {
-      "sha256": "a33a13473da2b3c201a5dc7b1a04ea3782a6aa4383d09cec4f9c580ec2f5b9e2",
-      "bytes": 27140
     }
   },
   "quiet.rifle.room": {

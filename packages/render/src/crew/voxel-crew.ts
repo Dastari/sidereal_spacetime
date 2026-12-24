@@ -39,7 +39,6 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import "@babylonjs/loaders/glTF";
@@ -47,12 +46,8 @@ import {
   VOXEL_CREW_ANKLE_HEIGHT_M,
   VOXEL_CREW_DEFAULT_OUTFIT,
   voxelCrewOutfitFor,
-  VOXEL_CREW_FACE_ATLAS_URL,
-  VOXEL_CREW_FACE_IMAGE_URL,
   VOXEL_CREW_SOCKETS,
   VOXEL_CREW_UPPER_BONES,
-  voxelCrewExpressionAt,
-  voxelCrewHiddenRegions,
   type VoxelCrewAction,
   type VoxelCrewOutfit,
   type VoxelCrewRegion,
@@ -60,12 +55,8 @@ import {
   type VoxelCrewVariant,
   VOXEL_CREW_CLIP_FALLBACK,
 } from "@sidereal/content/crew-voxel-bundle";
-import {
-  hexToRgb,
-  type FaceAtlas,
-  type FaceAtlasImage,
-} from "@sidereal/content/crew-voxel-face";
-import { createVoxelFace, loadVoxelFaceAtlas } from "./voxel-face";
+import { hexToRgb } from "@sidereal/content/crew-voxel-face";
+import { createVoxelFace } from "./voxel-face";
 import {
   createFootPlanting,
   slideWithinReach,
@@ -75,16 +66,7 @@ import {
 } from "./voxel-ik";
 import { setMeshRole } from "../mesh-roles";
 import { resolveCrewAppearance, type CrewAppearance } from "./appearance";
-import {
-  crewWardrobeItem,
-  EVA_SUIT_SET,
-} from "@sidereal/content/crew-wardrobe";
-import type { CrewArmorSlot } from "@sidereal/content/crew-armor";
-import {
-  createCrewRegionalLayers,
-  createStudyBaseCoverage,
-  crewArmorClothRegions,
-} from "./voxel-crew-regions";
+import { createStudyBaseCoverage } from "./voxel-crew-regions";
 import {
   inUse,
   isStudyStride,
@@ -140,30 +122,6 @@ const UPPER = new Set<string>([
  */
 export const CREW_EMISSIVE_INTENSITY = 0.9;
 
-/** Map legacy appearance roles onto the voxel material slots (colour only, never geometry). */
-export function voxelCrewSlotColors(
-  appearance: CrewAppearance,
-): Record<string, string> {
-  const r = resolveCrewAppearance(appearance);
-  const darker = (hex: string, k: number) => {
-    const c = Color3.FromHexString(hex);
-    return new Color3(c.r * k, c.g * k, c.b * k).toHexString();
-  };
-  // An equipped department uniform (wardrobe item) tints the suit layer; appearance otherwise.
-  const uniformId = appearance.equippedComponents?.uniform;
-  const uniform = uniformId ? crewWardrobeItem(uniformId)?.suit : undefined;
-  return {
-    skin: r.skin,
-    hair: r.hair,
-    suit_primary: uniform?.primary ?? r.suit,
-    suit_secondary: uniform?.secondary ?? darker(r.suit, 0.6),
-    accent: uniform?.accent ?? r.accent,
-    metal: r.trim,
-    emit: r.light,
-    glass: r.visor,
-  };
-}
-
 /** A body parsed for one crew only (previews, tests, in-memory assets). */
 async function loadOwnedCrewBody(
   scene: Scene,
@@ -197,17 +155,16 @@ export function voxelCrewVariant(appearance: CrewAppearance): VoxelCrewVariant {
 const MELEE_CLIP_S = 25 / 24;
 
 /**
- * Presentation only: pinned provisional crew-study v2 by default, with source animations
- * retargeted onto the existing gameplay state mapper. Explicit legacy assets retain their
- * original assembly and scale for compatibility tests/review.
+ * Presentation only: pinned crew-study v2 body, with source animations retargeted onto the
+ * gameplay state mapper.
  */
 export async function createVoxelCrewVisual(
   scene: Scene,
   parent: TransformNode,
   assetUrl: string | ArrayBufferView = crewStudyUrl(CREW_STUDY.body.file),
   options: {
-    /** Face atlas; omitted = fetch the default atlas (browser); false = keep the GLB's baked face. */
-    faceAtlas?: { atlas: FaceAtlas; image: FaceAtlasImage } | false;
+    /** Ignored legacy option kept for test call sites; face textures come from the study composer. */
+    faceAtlas?: false;
     random?: () => number;
     /**
      * Clone the body from one per-scene parsed GLB (shared vertex/index buffers; per-body skeleton,
@@ -236,8 +193,7 @@ export async function createVoxelCrewVisual(
   root.parent = parent;
   const visual = new TransformNode("crew-model", scene);
   visual.parent = root;
-  const study = container.skeletons[0]?.bones.length === 32;
-  const modelScale = study ? CREW_STUDY_SCALE : 1;
+  const modelScale = CREW_STUDY_SCALE;
   visual.scaling.setAll(modelScale);
   // crew_rig faces Blender +Y, exported as glTF -Z, which is already gameplay forward.
   for (const mesh of container.meshes) setMeshRole(mesh, "crew");
@@ -288,34 +244,32 @@ export async function createVoxelCrewVisual(
     const node = bone.getTransformNode();
     if (node) joints.set(bone.name, node);
   }
-  // Shape the entire study head branch at the neck. Hair, helmet skins and
+  // Shape the entire head branch at the neck. Hair, helmet skins and
   // face sockets inherit the fit without changing the shoulders or limbs.
-  const studyHead = study ? joints.get("head") : undefined;
+  const studyHead = joints.get("head");
   studyHead?.scaling.set(0.86, 0.95, 0.9);
   let studyAnimationSource: AssetContainer | undefined;
   let gaitSet: GaitSet | undefined;
-  if (study) {
-    visual.setEnabled(false);
-    try {
-      studyAnimationSource = options.studyAnimation
-        ? await SceneLoader.LoadAssetContainerAsync(
-            "",
-            options.studyAnimation,
-            scene,
-            undefined,
-            ".glb",
-          )
-        : await loadFirstStudyAnimations(scene);
-      gaitSet = options.gaitAnimation
-        ? parseGaitSet(options.gaitAnimation, CREW_GAITS)
-        : options.gaitAnimation === false || options.studyAnimation
-          ? undefined
-          : await loadStudyGaits(scene);
-    } catch (error) {
-      container.dispose();
-      root.dispose();
-      throw error;
-    }
+  visual.setEnabled(false);
+  try {
+    studyAnimationSource = options.studyAnimation
+      ? await SceneLoader.LoadAssetContainerAsync(
+          "",
+          options.studyAnimation,
+          scene,
+          undefined,
+          ".glb",
+        )
+      : await loadFirstStudyAnimations(scene);
+    gaitSet = options.gaitAnimation
+      ? parseGaitSet(options.gaitAnimation, CREW_GAITS)
+      : options.gaitAnimation === false || options.studyAnimation
+        ? undefined
+        : await loadStudyGaits(scene);
+  } catch (error) {
+    container.dispose();
+    root.dispose();
+    throw error;
   }
   const attached = new Set<AssetContainer>();
   // support-hand IK: after animations, pin socket.hand.L onto the held item's support socket
@@ -342,9 +296,7 @@ export async function createVoxelCrewVisual(
         }
       : undefined;
   const legs = [legChain("L"), legChain("R")].filter((l) => !!l);
-  const bootContact = study
-    ? studyBootContact(container.skeletons[0])
-    : undefined;
+  const bootContact = studyBootContact(container.skeletons[0]);
   const footPlanting =
     legs.length === 2
       ? createFootPlanting(visual, parent, legs, {
@@ -396,32 +348,28 @@ export async function createVoxelCrewVisual(
     backStale = true;
     flightNeck?.forget();
   };
-  const flightNeck =
-    study && !options.mannequin
-      ? createFlightNeck(joints, container.skeletons[0], () =>
-          root.getChildMeshes(),
-        )
-      : undefined;
-  let heldStock: StockProfile | undefined;
-  const heldMotion = study
-    ? createHeldMotion(
-        joints,
-        rigRoot,
-        visual,
-        gaitSet && !options.mannequin
-          ? () => (headgear ??= headProfile(root.getChildMeshes()))
-          : undefined,
-        () => heldStock,
-        () => gaze?.sight ?? 0,
-        () => gaze?.braced ?? 0,
-        gaitSet && !options.mannequin ? root : undefined,
+  const flightNeck = !options.mannequin
+    ? createFlightNeck(joints, container.skeletons[0], () =>
+        root.getChildMeshes(),
       )
     : undefined;
+  let heldStock: StockProfile | undefined;
+  const heldMotion = createHeldMotion(
+    joints,
+    rigRoot,
+    visual,
+    gaitSet && !options.mannequin
+      ? () => (headgear ??= headProfile(root.getChildMeshes()))
+      : undefined,
+    () => heldStock,
+    () => gaze?.sight ?? 0,
+    () => gaze?.braced ?? 0,
+    gaitSet && !options.mannequin ? root : undefined,
+  );
   let slungRoom: SlungPose["room"] | undefined;
   let gripGuide: HandGuide | undefined, freeHandGuide: HandGuide | undefined;
   let jobGuide: ((side: "R" | "L") => ReturnType<HandGuide>) | undefined;
-  const using =
-    study && !options.mannequin ? createCrewUse(root, visual) : undefined;
+  const using = !options.mannequin ? createCrewUse(root, visual) : undefined;
   const armChain = (side: "L" | "R") => ({
     root: rigRoot,
     upper: joints.get("upper_arm." + side)!,
@@ -430,7 +378,7 @@ export async function createVoxelCrewVisual(
     effector: joints.get("prop." + side)!,
   });
   const vaulting =
-    study && !options.mannequin && legs.length === 2 && joints.has("prop.L")
+    !options.mannequin && legs.length === 2 && joints.has("prop.L")
       ? createCrewVault(
           root,
           visual,
@@ -439,15 +387,15 @@ export async function createVoxelCrewVisual(
           { L: armChain("L"), R: armChain("R") },
         )
       : undefined;
-  const slingArms =
-    study && !options.mannequin
-      ? createSlingArms(joints, container.skeletons[0])
-      : undefined;
+  const slingArms = !options.mannequin
+    ? createSlingArms(joints, container.skeletons[0])
+    : undefined;
   let gripWeight = 0,
     proneWeight = 0;
-  const hairMotion =
-    study && !options.mannequin ? createHairMotion(joints, root) : undefined;
-  const followThrough = study ? flightlineMotion(joints) : undefined;
+  const hairMotion = !options.mannequin
+    ? createHairMotion(joints, root)
+    : undefined;
+  const followThrough = flightlineMotion(joints);
   const stride =
     gaitSet && !options.mannequin
       ? createCrewStride(
@@ -551,61 +499,53 @@ export async function createVoxelCrewVisual(
       upper: joints.get("upper_arm.L")!,
       lower: joints.get("forearm.L")!,
       end: joints.get("hand.L")!,
-      effector:
-        (study ? joints.get("prop.L") : socketNodes["socket.hand.L"]) ??
-        joints.get("hand.L")!,
+      effector: joints.get("prop.L") ?? joints.get("hand.L")!,
     };
-    if (study) {
-      const item = joints.get("prop.R");
-      const hand = joints.get("prop.L");
-      if (
-        !item ||
-        !hand ||
-        !gripClip ||
-        !gripDriver ||
-        !studyGripWorld(
-          CREW_STUDY.clips[gripClip],
-          gripDriver.group,
-          item,
-          supportTarget,
-          gripScratch,
-          gripGoal,
-        )
+    const item = joints.get("prop.R");
+    const hand = joints.get("prop.L");
+    if (
+      !item ||
+      !hand ||
+      !gripClip ||
+      !gripDriver ||
+      !studyGripWorld(
+        CREW_STUDY.clips[gripClip],
+        gripDriver.group,
+        item,
+        supportTarget,
+        gripScratch,
+        gripGoal,
       )
-        return;
-      gripping = true;
-      // A mask or gait swap changes the driver, but both clips can still
-      // own the same contact. Never drop a planted hand on that first frame.
-      // The raise itself brings the hand there from wherever it was.
-      gripWeight = heldMotion?.rising
-        ? 1
-        : Math.max(gripWeight, gripDriver.weight);
-      Vector3.TransformNormalFromFloatsToRef(
-        0,
-        0,
-        1,
-        item.getWorldMatrix(),
-        gripBack,
-      );
-      slideWithinReach(chain, gripGoal, gripBack.normalize(), GRIP_SLIDE);
-      // Keep authored motion as the starting point of a blend. Once settled,
-      // skip the expensive solve when the baked grip is already on target.
-      const current = hand.computeWorldMatrix(true);
-      supportError = Vector3.Distance(
-        current.getTranslation(),
-        gripGoal.getTranslation(),
-      );
-      if (supportError < 0.00025) return;
-      if (gripWeight < 1) {
-        Matrix.DecomposeLerpToRef(current, gripGoal, gripWeight, gripScratch);
-        gripGoal.copyFrom(gripScratch);
-      }
+    )
+      return;
+    gripping = true;
+    // A mask or gait swap changes the driver, but both clips can still
+    // own the same contact. Never drop a planted hand on that first frame.
+    // The raise itself brings the hand there from wherever it was.
+    gripWeight = heldMotion?.rising
+      ? 1
+      : Math.max(gripWeight, gripDriver.weight);
+    Vector3.TransformNormalFromFloatsToRef(
+      0,
+      0,
+      1,
+      item.getWorldMatrix(),
+      gripBack,
+    );
+    slideWithinReach(chain, gripGoal, gripBack.normalize(), GRIP_SLIDE);
+    // Keep authored motion as the starting point of a blend. Once settled,
+    // skip the expensive solve when the baked grip is already on target.
+    const current = hand.computeWorldMatrix(true);
+    supportError = Vector3.Distance(
+      current.getTranslation(),
+      gripGoal.getTranslation(),
+    );
+    if (supportError < 0.00025) return;
+    if (gripWeight < 1) {
+      Matrix.DecomposeLerpToRef(current, gripGoal, gripWeight, gripScratch);
+      gripGoal.copyFrom(gripScratch);
     }
-    supportError =
-      solveTwoBone(
-        chain,
-        study ? gripGoal : supportTarget.computeWorldMatrix(true),
-      ) * modelScale;
+    supportError = solveTwoBone(chain, gripGoal) * modelScale;
   }
   /** Lead a hand towards something that moves by itself. */
   function leadHand(side: "R" | "L", guide: HandGuide | undefined) {
@@ -741,7 +681,7 @@ export async function createVoxelCrewVisual(
           VOXEL_CREW_ANKLE_HEIGHT_M * modelScale +
           seatContact.footSupport -
           seatContact.lift;
-        if (study && seatContact.footForward !== undefined)
+        if (seatContact.footForward !== undefined)
           at.z = -seatContact.footForward;
         goal.setTranslation(
           Vector3.TransformCoordinates(at, root.getWorldMatrix()),
@@ -797,7 +737,7 @@ export async function createVoxelCrewVisual(
         footPlanting.step(
           frameS,
           !m.reducedMotion && footSettleS === 0,
-          study && !m.reducedMotion,
+          !m.reducedMotion,
         );
       } else footPlanting.reset();
     }
@@ -864,13 +804,13 @@ export async function createVoxelCrewVisual(
   };
   if (studyAnimationSource) addStudyClips(studyAnimationSource);
   /** Only the clips for the first picture are here yet. */
-  let awaitingClips = study && !options.studyAnimation && !options.mannequin;
+  let awaitingClips = !options.studyAnimation && !options.mannequin;
   const hasClip = (name: string) =>
-    clips.has(name) || studyClips.has(name) || (study && isMedkitClip(name));
+    clips.has(name) || studyClips.has(name) || isMedkitClip(name);
   const ensureClip = (name: string): AnimationGroup | undefined => {
     const existing = clips.get(name);
     if (existing) return existing;
-    if (study && isMedkitClip(name)) {
+    if (isMedkitClip(name)) {
       const built = createMedkitClip(name, ensureClip("idle")!);
       clips.set(name, built);
       owned.push(built);
@@ -972,7 +912,7 @@ export async function createVoxelCrewVisual(
       // Non-looping base clips (death) play once and hold; loops restart if something stopped them.
       if (fresh || w.restart || (w.loop && !g.isPlaying)) {
         g.start(w.loop, w.speed, g.from, g.to);
-        if (study && fresh && w.loop && w.mask !== "upper" && !reducedMotion) {
+        if (fresh && w.loop && w.mask !== "upper" && !reducedMotion) {
           const previous = tracks.get(footPoseKey)?.group;
           const at = previous?.animatables[0]?.masterFrame;
           if (
@@ -992,7 +932,7 @@ export async function createVoxelCrewVisual(
         }
         g.setWeightForAllAnimatables(t.weight);
       }
-      if (study && w.mask !== "lower") {
+      if (w.mask !== "lower") {
         gripDriver = t;
         gripClip = w.clip;
       }
@@ -1017,10 +957,10 @@ export async function createVoxelCrewVisual(
     const legs = wanted.find((w) => w.mask !== "upper");
     const nextFootPose = legs ? `${legs.clip}|${legs.mask}` : "";
     if (nextFootPose !== footPoseKey) {
-      const stride = study && footClip && isStudyStride(footClip);
+      const stride = footClip && isStudyStride(footClip);
       const arriving = legs?.clip;
       if (!stride || footClip !== arriving || reducedMotion) {
-        const forward = study && !reducedMotion;
+        const forward = !reducedMotion;
         const start =
           forward &&
           footClip === "idle" &&
@@ -1098,27 +1038,21 @@ export async function createVoxelCrewVisual(
   let layers: VoxelCrewLayers | undefined;
   let variant: VoxelCrewVariant = "male";
   let armedClass: string | null = null;
-  // Only the compact study props have an authored alternate arm track.
+  // Compact props have an authored alternate one-handed arm track.
   const poseClass = (motion: VoxelCrewMotion) =>
-    study && motion.secondaryHandOccupied && armedClass === "pistol"
+    motion.secondaryHandOccupied && armedClass === "pistol"
       ? "pistol1h"
       : armedClass;
   const armedLoops = (clip: string) =>
     /\.(idle_armed|walk_armed|run_armed|aim)$/.test(clip);
   const loops = (clip: VoxelCrewAction) =>
-    (study ? CREW_STUDY.clips[clip]?.loop : undefined) ??
+    CREW_STUDY.clips[clip]?.loop ??
     (clip.includes(".") ? armedLoops(clip) : voxelCrewLoops(clip));
   let outfit: VoxelCrewOutfit = { ...VOXEL_CREW_DEFAULT_OUTFIT };
   // Review harnesses may force a layer; the game derives the outfit from equipment.
   let outfitOverride: Partial<VoxelCrewOutfit> = {};
-  const regionalLayers = study
-    ? undefined
-    : createCrewRegionalLayers(container.meshes);
-  const studyCoverage = study
-    ? createStudyBaseCoverage(container.meshes)
-    : undefined;
+  const studyCoverage = createStudyBaseCoverage(container.meshes);
   let studyCovered = new Set<string>();
-  let armourCloth = crewArmorClothRegions([]);
   const face = createVoxelFace(
     scene,
     container.materials.find(
@@ -1126,32 +1060,19 @@ export async function createVoxelCrewVisual(
         m instanceof PBRMaterial && /^crew\.face(\.\d+)?$/.test(m.name),
     ),
     options.random,
-    { flipRows: !study },
+    { flipRows: false },
   );
 
-  const studyRegistry = study ? studyMaterials(container.materials) : undefined;
+  const studyRegistry = studyMaterials(container.materials);
   const customize = (next: CrewAppearance) => {
     if (operatorPose) return;
     if (disposed) return;
     appearance = { ...appearance, ...next };
-    const colors = study
-      ? studyCrewPalette(appearance)
-      : voxelCrewSlotColors(appearance);
-    studyRegistry?.setPalette(colors);
+    const colors = studyCrewPalette(appearance);
+    studyRegistry.setPalette(colors);
     for (const material of container.materials) {
       if (!(material instanceof PBRMaterial)) continue;
       setPbrLightBudget(material, GAME_PBR_LIGHT_LIMIT);
-      if (studyRegistry) continue;
-      const slot = material.name.replace(/^crew\./, "").replace(/\.\d+$/, "");
-      if (slot === "face") continue;
-      const hex = colors[slot];
-      if (hex && /^#[0-9a-f]{6}$/i.test(hex)) {
-        const linear = Color3.FromHexString(hex).toLinearSpace();
-        material.albedoColor = linear;
-        if (slot === "emit") material.emissiveColor = linear;
-      }
-      if (material.emissiveIntensity > CREW_EMISSIVE_INTENSITY)
-        material.emissiveIntensity = CREW_EMISSIVE_INTENSITY;
     }
     face.setTints({ skin: hexToRgb(colors.skin), hair: hexToRgb(colors.hair) });
     variant = voxelCrewVariant(appearance);
@@ -1173,7 +1094,6 @@ export async function createVoxelCrewVisual(
   let hairHiddenByLook = false;
   const refreshRegions = (hairHidden = hairHiddenByLook) => {
     hairHiddenByLook = hairHidden;
-    const byOutfit = new Set(voxelCrewHiddenRegions(outfit));
     for (const mesh of container.meshes) {
       const match =
         /^GEO-crew-(base|hands|head_low|head|suit|gear|hair-default)-(male|female|neutral)/.exec(
@@ -1184,28 +1104,14 @@ export async function createVoxelCrewVisual(
         match[1] === "hair-default" ? "hair" : match[1]
       ) as VoxelCrewBodyRegion;
       const hidden =
-        (!study && byOutfit.has(region)) ||
-        (study &&
-          (region as string) === "head_low" &&
-          !studyCovered.has("scalp")) ||
-        (study && region === "head" && studyCovered.has("scalp")) ||
-        (study &&
-          (region as string) === "head_low" &&
-          hiddenRegions.has("head")) ||
+        ((region as string) === "head_low" && !studyCovered.has("scalp")) ||
+        (region === "head" && studyCovered.has("scalp")) ||
+        ((region as string) === "head_low" && hiddenRegions.has("head")) ||
         hiddenRegions.has(region) ||
         (region === "hair" && (hairHidden || hiddenRegions.has("head")));
       mesh.setEnabled(match[2] === meshVariant() && !hidden);
     }
-    const uniform = appearance.equippedComponents?.uniform;
-    const eva = !!uniform && crewWardrobeItem(uniform)?.set === EVA_SUIT_SET;
-    studyCoverage?.refresh(meshVariant(), studyCovered);
-    regionalLayers?.refresh(
-      meshVariant(),
-      outfit.suit,
-      armourCloth,
-      eva,
-      hiddenRegions,
-    );
+    studyCoverage.refresh(meshVariant(), studyCovered);
   };
   // face: the driving clip's expression track each frame, plus the blink timer
   const faceObserver = animationScene?.onBeforeRenderObservable.add(() => {
@@ -1217,34 +1123,16 @@ export async function createVoxelCrewVisual(
     if (driver) {
       const g = oneShot?.group ?? clips.get(driver);
       const frame = g?.animatables[0]?.masterFrame ?? 0;
-      const authoredFrame = study
-        ? ((frame - (g?.from ?? 0)) * 24) /
-          (g?.targetedAnimations[0]?.animation.framePerSecond ?? 60)
-        : frame - (g?.from ?? 0);
-      const expression = study
-        ? CREW_STUDY.clips[driver]?.expressionTrack
-            ?.filter(([at, id]) => at <= authoredFrame && id !== "blink")
-            .at(-1)?.[1]
-        : voxelCrewExpressionAt(driver, authoredFrame);
+      const authoredFrame =
+        ((frame - (g?.from ?? 0)) * 24) /
+        (g?.targetedAnimations[0]?.animation.framePerSecond ?? 60);
+      const expression = CREW_STUDY.clips[driver]?.expressionTrack
+        ?.filter(([at, id]) => at <= authoredFrame && id !== "blink")
+        .at(-1)?.[1];
       face.setTrackExpression(expression);
     }
     face.tick(dt);
   });
-  if (options.faceAtlas)
-    face.setAtlas(options.faceAtlas.atlas, options.faceAtlas.image);
-  else if (
-    !study &&
-    options.faceAtlas === undefined &&
-    typeof fetch === "function" &&
-    typeof OffscreenCanvas !== "undefined"
-  )
-    loadVoxelFaceAtlas(VOXEL_CREW_FACE_ATLAS_URL, VOXEL_CREW_FACE_IMAGE_URL)
-      .then(({ atlas, image }) => {
-        if (!disposed) face.setAtlas(atlas, image);
-      })
-      .catch(() => {
-        // keep the GLB's baked neutral face
-      });
 
   let override: Partial<VoxelCrewMotion> | undefined;
   let lastInput: VoxelCrewMotion = { moving: false, seated: false };
@@ -1274,14 +1162,12 @@ export async function createVoxelCrewVisual(
     );
     const previous = layers && ("full" in layers ? layers.full : layers.lower);
     layers = selectVoxelCrewLayers(motion, weapon);
-    if (study) {
-      const base = "full" in layers ? layers.full : layers.lower;
-      const travel = studyTravelClip(base, motion, previous);
-      if (travel !== base && hasClip(travel)) {
-        if ("full" in layers) layers.full = travel;
-        else layers.lower = travel;
-        layers.speedRatio = voxelCrewSpeedRatio(travel, motion);
-      }
+    const base = "full" in layers ? layers.full : layers.lower;
+    const travel = studyTravelClip(base, motion, previous);
+    if (travel !== base && hasClip(travel)) {
+      if ("full" in layers) layers.full = travel;
+      else layers.lower = travel;
+      layers.speedRatio = voxelCrewSpeedRatio(travel, motion);
     }
     const activeClass = poseClass(motion);
     if (
@@ -1506,11 +1392,10 @@ export async function createVoxelCrewVisual(
           speed: layers.upperSpeedRatio ?? 1,
         });
     }
-    if (study)
-      for (const request of wanted) {
-        if (CREW_STUDY.clips[request.clip]?.nominalSpeed)
-          request.speed /= modelScale;
-      }
+    for (const request of wanted) {
+      if (CREW_STUDY.clips[request.clip]?.nominalSpeed)
+        request.speed /= modelScale;
+    }
     setDesired(wanted, reduced);
   };
 
@@ -1538,7 +1423,6 @@ export async function createVoxelCrewVisual(
     /** Parent of the body's glTF root; armour parts attach beside it. */
     model: visual,
     bundle: "voxel" as const,
-    study,
     modelScale,
     update,
     customize(next: CrewAppearance) {
@@ -1619,12 +1503,6 @@ export async function createVoxelCrewVisual(
       for (const r of regions) hiddenRegions.add(r);
       refreshRegions();
     },
-    /** Only successfully loaded equipment owns cloth/masks; no inventory inference. */
-    setArmorCloth(slots: Iterable<CrewArmorSlot>) {
-      if (disposed) return;
-      armourCloth = crewArmorClothRegions(slots);
-      refreshRegions();
-    },
     /** Wardrobe: a suit replaces the underwear base body; gear gloves replace the bare hands. */
     setOutfit(next: Partial<VoxelCrewOutfit>) {
       outfitOverride = { ...outfitOverride, ...next };
@@ -1663,7 +1541,7 @@ export async function createVoxelCrewVisual(
       if (operatorPose) return;
       seatContact = contact;
       // Source pelvis rests within the authored chair pan. The accepted actor root stays put.
-      if (study) visual.position.z = -(contact?.forward ?? 0);
+      visual.position.z = -(contact?.forward ?? 0);
     },
     setHairMotion(style: string | undefined, packed: boolean) {
       hairMotion?.fit(style, packed);
@@ -1742,7 +1620,7 @@ export async function createVoxelCrewVisual(
     },
     /** Whether a held item currently owns the support-hand target (review diagnostics). */
     get supportActive() {
-      return study ? gripping : supportTarget !== null;
+      return gripping;
     },
     /** Remaining support-hand error (m) from the last solve (0 when the grip is reachable). */
     get supportError() {
@@ -1828,10 +1706,10 @@ export async function createVoxelCrewVisual(
     play(action: VoxelCrewAction, lastsS?: number) {
       if (operatorPose || options.mannequin) return;
       const clip = resolveClip(action);
-      const study = CREW_STUDY.clips[clip];
+      const studyClip = CREW_STUDY.clips[clip];
       const ownS = isMedkitClip(clip)
         ? medkitClipSeconds(clip)
-        : study && study.frames / study.fps;
+        : studyClip && studyClip.frames / studyClip.fps;
       startOneShot(clip, lastMotion, lastsS && ownS ? ownS / lastsS : 1);
     },
     /** Break an action off. The body goes back to what it was doing. */
@@ -1858,8 +1736,7 @@ export async function createVoxelCrewVisual(
       if (options.studyAnimation) studyAnimationSource?.dispose();
       for (const part of attached) part.dispose();
       attached.clear();
-      regionalLayers?.dispose();
-      studyCoverage?.dispose();
+      studyCoverage.dispose();
       headCut(false);
       container.dispose();
       root.dispose();

@@ -2,9 +2,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import { Geometry } from "@babylonjs/core/Meshes/geometry";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
-import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import type { CrewArmorSlot } from "@sidereal/content/crew-armor";
 import { setMeshRole } from "../mesh-roles";
 
 export const CREW_CLOTH_REGIONS = [
@@ -28,25 +26,6 @@ export function crewBoneRegion(bone: string): Region {
   if (/^(thigh|shin)\./.test(bone)) return "legs";
   if (/^(foot|toe)\./.test(bone)) return "feet";
   return "unclassified";
-}
-
-/** Presentation coverage, never an inferred inventory item or protection grant. */
-export function crewArmorClothRegions(
-  slots: Iterable<CrewArmorSlot>,
-): Set<CrewClothRegion> {
-  const regions = new Set<CrewClothRegion>();
-  for (const slot of slots) {
-    const owned: Partial<Record<CrewArmorSlot, readonly CrewClothRegion[]>> = {
-      chest: ["torso", "neck", "upperArms", "forearms"],
-      shoulders: ["upperArms"],
-      gloves: ["forearms"],
-      belt: ["hips"],
-      legs: ["hips", "legs"],
-      boots: ["feet"],
-    };
-    for (const region of owned[slot] ?? []) regions.add(region);
-  }
-  return regions;
 }
 
 /** Rigid skins only: mixed/missing weights remain base geometry instead of becoming a hole. */
@@ -237,179 +216,6 @@ export function createStudyBaseCoverage(meshes: readonly AbstractMesh[]) {
         resetSubset(mesh, source);
         mesh.dispose(false, false);
       }
-    },
-  };
-}
-
-type Layer = {
-  source: Mesh;
-  union: Mesh;
-  neck?: Mesh;
-  variant: string;
-  kind: "base" | "suit";
-};
-export function createCrewRegionalLayers(meshes: readonly AbstractMesh[]) {
-  const layers: Layer[] = [];
-  const builtVariants = new Set<string>();
-  const hands: { source: Mesh; mesh: Mesh; variant: string }[] = [];
-  let pressure: PBRMaterial | undefined;
-  const cloth = () =>
-    meshes.find(
-      (m) =>
-        m.material instanceof PBRMaterial &&
-        /^crew\.suit_primary/.test(m.material.name),
-    )?.material;
-  const clone = (source: Mesh, suffix: string) => {
-    const mesh = source.clone(`${source.name}-${suffix}`, source.parent, true);
-    setMeshRole(mesh, "crew");
-    mesh.setEnabled(false);
-    return mesh;
-  };
-  const build = (variant: string) => {
-    if (builtVariants.has(variant)) return;
-    builtVariants.add(variant);
-    const material = cloth();
-    if (!pressure && material instanceof PBRMaterial)
-      pressure = material.clone("crew.suit_primary.pressure");
-    for (const source of meshes) {
-      if (
-        !(source instanceof Mesh) ||
-        !source.geometry ||
-        !source.getTotalVertices()
-      )
-        continue;
-      const match = /^GEO-crew-(base|suit|hands)-(male|female|neutral)/.exec(
-        source.name,
-      );
-      if (!match || match[2] !== variant) continue;
-      if (match[1] === "hands") {
-        if (pressure) {
-          const mesh = clone(source, "pressure");
-          mesh.material = pressure;
-          hands.push({ source, mesh, variant });
-        }
-        continue;
-      }
-      const union = clone(source, "regional-union");
-      const neck =
-        match[1] === "base" && pressure && poolFor(source).buckets.has("neck")
-          ? clone(source, "pressure-neck")
-          : undefined;
-      if (neck) neck.material = pressure!;
-      layers.push({
-        source,
-        union,
-        neck,
-        variant,
-        kind: match[1] as Layer["kind"],
-      });
-    }
-  };
-  return {
-    refresh(
-      variant: string,
-      suit: boolean,
-      regions: ReadonlySet<CrewClothRegion>,
-      eva: boolean,
-      hidden: ReadonlySet<string>,
-    ) {
-      if (!regions.size && !eva && !suit && !builtVariants.size) return;
-      build(variant);
-      const material = cloth();
-      if (pressure && material instanceof PBRMaterial)
-        pressure.albedoColor = material.albedoColor.clone();
-      const available = new Set<CrewClothRegion>();
-      const donors = layers.filter(
-        (layer) => layer.variant === variant && layer.kind === "suit",
-      );
-      // r005's six material primitives together form the garment. A surviving accent alone
-      // cannot replace all skin in its bone region if a donor is absent or malformed.
-      const complete =
-        [
-          "suit_primary",
-          "suit_secondary",
-          "accent",
-          "metal",
-          "dark",
-          "emit",
-        ].every((slot) =>
-          donors.some((layer) =>
-            new RegExp(`^crew\\.${slot}(\\.\\d+)?$`).test(
-              layer.source.material?.name ?? "",
-            ),
-          ),
-        ) &&
-        donors.every(
-          (layer) => !poolFor(layer.source).buckets.has("unclassified"),
-        );
-      const wholeSuit = suit && complete;
-      for (const layer of layers)
-        if (complete && layer.variant === variant && layer.kind === "suit")
-          for (const region of poolFor(layer.source).buckets.keys())
-            if (region !== "unclassified") available.add(region);
-      const covered = new Set<Region>(
-        [...regions].filter(
-          (region) =>
-            available.has(region) || (region === "neck" && !!pressure),
-        ),
-      );
-      if (wholeSuit) for (const region of available) covered.add(region);
-      if (wholeSuit && pressure) covered.add("neck");
-      if (eva && pressure) covered.add("neck");
-      const regional = covered.size > 0 || wholeSuit;
-      for (const layer of layers) {
-        const active = layer.variant === variant;
-        const showUnion =
-          active &&
-          !hidden.has(layer.kind) &&
-          (layer.kind === "base" ? regional : !wholeSuit);
-        const selected =
-          layer.kind === "suit"
-            ? new Set(
-                [...covered].filter(
-                  (r) => r !== "neck" && r !== "unclassified",
-                ),
-              )
-            : new Set(ALL_REGIONS.filter((r) => !covered.has(r)));
-        if (layer.kind === "base" && active && regional)
-          layer.source.setEnabled(false);
-        if (active && suit && !complete)
-          layer.source.setEnabled(
-            layer.kind === "base" && !hidden.has("base") && !regional,
-          );
-        const show =
-          showUnion && selectSubset(layer.union, layer.source, selected);
-        layer.union.setEnabled(show);
-        if (!show) resetSubset(layer.union, layer.source);
-        if (layer.neck) {
-          const showNeck =
-            active &&
-            covered.has("neck") &&
-            !hidden.has("base") &&
-            selectSubset(layer.neck, layer.source, new Set<Region>(["neck"]));
-          layer.neck.setEnabled(showNeck);
-          if (!showNeck) resetSubset(layer.neck, layer.source);
-        }
-      }
-      for (const hand of hands) {
-        const show = hand.variant === variant && eva && !hidden.has("hands");
-        hand.mesh.setEnabled(show);
-        if (show) hand.source.setEnabled(false);
-      }
-    },
-    get meshes() {
-      return [
-        ...layers.flatMap((l) => (l.neck ? [l.union, l.neck] : [l.union])),
-        ...hands.map((h) => h.mesh),
-      ];
-    },
-    dispose() {
-      for (const layer of layers) {
-        layer.union.dispose(false, false);
-        layer.neck?.dispose(false, false);
-      }
-      for (const hand of hands) hand.mesh.dispose(false, false);
-      pressure?.dispose(false, false);
     },
   };
 }

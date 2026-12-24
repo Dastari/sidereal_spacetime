@@ -184,6 +184,8 @@ export function conditionSummary(c: Condition | undefined): string {
       return "Weapon raised";
     case "wanted":
       return "Wanted here";
+    case "tester":
+      return "Is a tester";
     case "in-room":
       return `In ${c.rooms.join(", ")}`;
     case "has-item":
@@ -239,6 +241,8 @@ export function defaultCondition(id: ConditionId): Condition {
       return { is: "weapon-raised" };
     case "wanted":
       return { is: "wanted" };
+    case "tester":
+      return { is: "tester" };
     case "in-room":
       return { is: "in-room", rooms: [cat.rooms[0]?.value ?? "atrium"] };
     case "has-item":

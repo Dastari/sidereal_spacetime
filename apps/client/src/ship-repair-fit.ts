@@ -10,6 +10,10 @@ import type {
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { ShipComponentCatalog } from "@sidereal/content/ship-components";
 import { buildShipComponentCatalog } from "@sidereal/content/ship-components-source";
+import {
+  prefabOrigin,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
 import type { DbConnection } from "@sidereal/net";
 import { worldToShip } from "@sidereal/sim/eva";
 import {
@@ -24,7 +28,6 @@ import {
 } from "@sidereal/sim/ship-mounts";
 import {
   VOXEL_REPAIR_REACH_M,
-  voxelCellKey,
   voxelRepairDistanceM,
   voxelToMetresCenter,
 } from "@sidereal/sim/ship-voxel-damage";
@@ -120,18 +123,101 @@ export function availablePatchKits(
   return total;
 }
 
+const SIZE_WORDS: Readonly<Record<string, string>> = {
+  sm: "small",
+  md: "medium",
+  lg: "large",
+  xl: "extra-large",
+  xxl: "capital",
+};
+
+/** Plain-word description of a mount frame kind (never exposes raw `interior.sm` tokens). */
+export function describeFrameKind(frameKind: string): string {
+  const parts = frameKind.split(".");
+  const size = SIZE_WORDS[parts.at(-1) ?? ""] ?? "";
+  const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
+  if (parts[0] === "interior") return cap(`${size} interior mount`.trim());
+  if (parts[0] === "roof") {
+    const style = parts[1] === "turret" ? "turret" : "fixed";
+    return cap(`${size} ${style} roof mount`.trim());
+  }
+  if (parts[0] === "hull") {
+    const place =
+      parts[1] === "rear"
+        ? "stern"
+        : parts[1] === "bottom"
+          ? "ventral"
+          : parts[1] === "edge"
+            ? "hull edge"
+            : "hull side";
+    return cap(`${size} ${place} mount`.trim());
+  }
+  return cap(`${size} mount`.trim());
+}
+
+function shipSideLabel(cx: number, cy: number): string {
+  if (Math.abs(cx) >= 0.4) return cx < 0 ? "port side" : "starboard side";
+  if (cy >= 0.4) return "bow";
+  if (cy <= -0.4) return "stern";
+  return "midships";
+}
+
+function nearestRoomLabel(
+  cx: number,
+  cy: number,
+  deckIndex: number,
+  doc: ShipPrefabDocumentV1 | undefined,
+): string | undefined {
+  if (!doc?.rooms?.length) return undefined;
+  const [ox, oy] = prefabOrigin(doc);
+  const tx = cy + ox;
+  const ty = oy - cx;
+  const onDeck = doc.rooms.filter((r) => r.deck === deckIndex);
+  const pool = onDeck.length ? onDeck : doc.rooms;
+  let best: string | undefined;
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (const room of pool) {
+    const [rx, ry, rw, rh] = room.rect;
+    const dx = Math.max(rx - tx, 0, tx - (rx + rw));
+    const dy = Math.max(ry - ty, 0, ty - (ry + rh));
+    const d = Math.hypot(dx, dy);
+    if (d < bestDist) {
+      bestDist = d;
+      best = room.label;
+    }
+  }
+  return best;
+}
+
+/** Plain-word hull location from nearest room and ship side (e.g. "Hull at the bridge, port side"). */
+export function hullSpotBaseName(
+  cx: number,
+  cy: number,
+  deckIndex: number,
+  doc?: ShipPrefabDocumentV1,
+): string {
+  const side = shipSideLabel(cx, cy);
+  const room = nearestRoomLabel(cx, cy, deckIndex, doc)?.trim();
+  if (room) {
+    const clean = room.replace(/^the\s+/i, "").toLowerCase();
+    return `Hull at the ${clean}, ${side}`;
+  }
+  return `Hull, deck ${deckIndex + 1}, ${side}`;
+}
+
 /** Build `Hull` tab directory entries from `ownShipVoxelDamage` for `shipId`. */
 export function hullDamageDirectoryEntries(
   db: DbConnection["db"],
   shipId: string,
+  doc?: ShipPrefabDocumentV1,
 ): ComponentDirectory {
   const pos = actorShipLocalPos(db, shipId);
   const kitsHave = availablePatchKits(db, shipId);
   const rows = [...(db.ownShipVoxelDamage?.iter() ?? [])].filter(
     (r) => r.shipId === shipId && r.integrity < 1,
   );
-  const entries = rows.map((row) => {
-    const [cx, cy, cz] = voxelToMetresCenter(row);
+  const raw = rows.map((row) => {
+    const [cx, cy] = voxelToMetresCenter(row);
     const distanceM = pos
       ? voxelRepairDistanceM(pos.x, pos.y, row)
       : Number.POSITIVE_INFINITY;
@@ -140,35 +226,49 @@ export function hullDamageDirectoryEntries(
       Math.max(0.01, 1 - row.integrity),
     );
     const hasKits = kitsHave >= kitsNeeded;
-    const pct = Math.round(row.integrity * 100);
+    const baseName = hullSpotBaseName(cx, cy, row.deckIndex, doc);
     return {
-      id: `hull:${row.id}`,
-      group: "Hull" as const,
-      name: `Hull Deck ${row.deckIndex + 1} (${cx.toFixed(1)}, ${cy.toFixed(1)})`,
-      status: `${pct}% integrity · ${Number.isFinite(distanceM) ? distanceM.toFixed(1) + " m" : "Out of reach"}`,
-      details: [
-        `Cell ${voxelCellKey(row)} at (${cx.toFixed(2)}, ${cy.toFixed(2)}, ${cz.toFixed(2)}) m`,
-      ],
-      links: [],
-      ports: [],
-      hullRepair: {
-        spotId: row.id,
-        deckIndex: row.deckIndex,
-        integrity: row.integrity,
-        distanceM: Number.isFinite(distanceM) ? distanceM : 999,
-        reachM: VOXEL_REPAIR_REACH_M,
-        inReach,
-        refusal: !inReach
-          ? `Move within ${VOXEL_REPAIR_REACH_M.toFixed(1)} m of this damaged hull spot`
-          : !hasKits
-            ? "No patch kit in your bag or aboard"
-            : undefined,
-        materialNote: `${kitsNeeded} ${kitsNeeded === 1 ? "PATCH KIT" : "PATCH KITS"} · YOU HAVE ${kitsHave}`,
+      baseName,
+      entry: {
+        id: `hull:${row.id}`,
+        group: "Hull" as const,
+        name: baseName,
+        status: Number.isFinite(distanceM)
+          ? `${distanceM.toFixed(1)} m`
+          : "Out of reach",
+        details: [],
+        links: [],
+        ports: [],
+        hullRepair: {
+          spotId: row.id,
+          deckIndex: row.deckIndex,
+          integrity: row.integrity,
+          distanceM: Number.isFinite(distanceM) ? distanceM : 999,
+          reachM: VOXEL_REPAIR_REACH_M,
+          inReach,
+          refusal: !inReach
+            ? `Move within ${VOXEL_REPAIR_REACH_M.toFixed(1)} m of this damaged hull spot`
+            : !hasKits
+              ? "No patch kit in your bag or aboard"
+              : undefined,
+          materialNote: `${kitsNeeded} ${kitsNeeded === 1 ? "PATCH KIT" : "PATCH KITS"} · YOU HAVE ${kitsHave}`,
+        },
       },
     };
   });
-  entries.sort((a, b) => a.hullRepair.distanceM - b.hullRepair.distanceM);
-  return entries;
+  raw.sort(
+    (a, b) => a.entry.hullRepair.distanceM - b.entry.hullRepair.distanceM,
+  );
+  const counts = new Map<string, number>();
+  for (const item of raw)
+    counts.set(item.baseName, (counts.get(item.baseName) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return raw.map(({ baseName, entry }) => {
+    if ((counts.get(baseName) ?? 0) <= 1) return entry;
+    const n = (seen.get(baseName) ?? 0) + 1;
+    seen.set(baseName, n);
+    return { ...entry, name: `${baseName} ${n}` };
+  });
 }
 
 function defaultFrameForMount(
@@ -252,22 +352,35 @@ export function enrichMountDirectoryEntries(
         item.definitionId,
         catalog,
       );
+      const refusal = compat.ok
+        ? undefined
+        : compat.reason
+            ?.replace(
+              `'${frameKind}'`,
+              describeFrameKind(frameKind).toLowerCase(),
+            )
+            .replace(/\b(sm|md|lg|xl|xxl)\b/gi, (m) => {
+              const word = SIZE_WORDS[m.toLowerCase()];
+              return word ?? m;
+            });
       return {
         itemId: item.id,
         name,
         compatible: compat.ok,
-        refusal: compat.reason ?? undefined,
+        refusal,
       };
     });
     const socketedComp = slot?.componentDefinitionId
       ? catalog.components.find((c) => c.id === slot.componentDefinitionId)
       : undefined;
+    const frameLabel = describeFrameKind(frameKind);
     return {
       ...entry,
       mountFit: {
         mountId,
         deckId,
         frameKind,
+        frameLabel,
         frameInstalled: Boolean(slot),
         socketedItemId: slot?.socketedItemId || undefined,
         socketedName:
@@ -278,7 +391,7 @@ export function enrichMountDirectoryEntries(
           : !deckId && !slot
             ? "Deck unavailable for mount frame installation"
             : !frameSpec
-              ? `Unsupported frame kind: ${frameKind}`
+              ? "Unsupported mount frame"
               : undefined,
         bagParts,
       },

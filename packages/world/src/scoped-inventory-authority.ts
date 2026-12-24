@@ -28,7 +28,9 @@ import {
   equipScopedCargo,
   transferScopedCargo,
   inspectScopedCargo,
+  inspectScopedCargoPolicyContainerIds,
   inspectSpatiallyVerifiedCargo,
+  inspectSpatiallyVerifiedCargoPolicyContainerIds,
   qualifyCargoAccessPoint,
   resolveCargoAccess,
   resolveCargoRight,
@@ -1266,25 +1268,46 @@ export function reachableCargoItems(ctx: ReadContext) {
 export function reachableCargoSlotPolicies(ctx: ReadContext) {
   const policyTable = ctx.db.inventoryContainerSlotPolicy;
   if (!policyTable) return [];
+  const hasContainerPolicy = (containerId: string) =>
+    Boolean(policyTable.containerId.find(containerId));
   const hasPolicy = (rootId: string) => {
     for (const m of ctx.db.inventoryContainerScope.by_root.filter(rootId)) {
-      if (policyTable.containerId.find(m.containerId)) return true;
+      if (hasContainerPolicy(m.containerId)) return true;
     }
     return false;
   };
   const reach = rememberedReachableRoots(ctx);
-  let containers: ReturnType<typeof inspectCandidateRoots>["containers"];
+  let containerIds: string[];
   if (reach.hit) {
     const policyRoots = reach.rootIds.filter(hasPolicy);
     if (!policyRoots.length) return [];
-    containers = inspectRememberedRoots(ctx, policyRoots).containers;
+    const reader = steady(readCargoBase(ctx, 0n, { skipRackReach: true })),
+      right = resolveCargoRight(reader);
+    if ("ok" in right || !right.actor.supportedStanding) return [];
+    containerIds = policyRoots.flatMap((id) =>
+      inspectSpatiallyVerifiedCargoPolicyContainerIds(
+        reader,
+        id,
+        right,
+        hasContainerPolicy,
+      ),
+    );
   } else {
     if (!reach.candidateRoots.length) return [];
     const policyRoots = reach.candidateRoots.filter((r) =>
       hasPolicy(r.containerId),
     );
     if (!policyRoots.length) return [];
-    containers = inspectCandidateRoots(ctx, policyRoots).containers;
+    const reader = withCargoCarrierApproaches(ctx, steady(readCargoBase(ctx))),
+      access = resolveCargoAccess(reader);
+    containerIds = policyRoots.flatMap((r) =>
+      inspectScopedCargoPolicyContainerIds(
+        reader,
+        r.containerId,
+        hasContainerPolicy,
+        access,
+      ),
+    );
   }
   const policies: {
     containerId: string;
@@ -1292,8 +1315,8 @@ export function reachableCargoSlotPolicies(ctx: ReadContext) {
     policyJson: string;
     revision: bigint;
   }[] = [];
-  for (const c of containers) {
-    const row = policyTable.containerId.find(c.id);
+  for (const id of containerIds) {
+    const row = policyTable.containerId.find(id);
     if (!row) continue;
     policies.push({
       containerId: row.containerId,

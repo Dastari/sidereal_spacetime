@@ -1,0 +1,106 @@
+/**
+ * Every tuning number for hull plan licences (#987, #940) in one place so the owner can tune them
+ * without touching simulation or server rules.
+ *
+ * Owner decision (2026-12-25): target about 10 hours for M, 30 hours for L and 60 hours for XL
+ * counted from the start (step hours: 10 h S→M, 20 h M→L, 30 h L→XL), scaled to today's live
+ * earning rates without counting on mining:
+ *
+ * - Experience (`@sidereal/content/progression`): `hourlyLimit = 1,200 XP/hr` before the daily
+ *   bonus; steady normal play earns ~1,000 non-daily-bonus XP/hr → 10,000 / 20,000 / 30,000 XP per
+ *   step (10,000 / 30,000 / 60,000 cumulative = 10 h / 30 h / 60 h).
+ * - Skills (`rankStart(r) = 1,000 * r * (r + 1) / 2`): every deed pays one skill without the daily
+ *   bonus, so the sum of skill XP equals total non-daily-bonus XP:
+ *     - M (10,000 XP): 2 skills at rank 2 = 2 × 3,000 = 6,000 XP (60% of budget)
+ *     - L (30,000 XP): 3 skills at rank 3 = 3 × 6,000 = 18,000 XP (60% of budget)
+ *     - XL (60,000 XP): 4 skills at rank 4 = 4 × 10,000 = 40,000 XP (67% of budget)
+ * - Shipyard work Option A — research data (planned; ~10 data per wreck, ~1 wreck/hr):
+ *     100 / 200 / 300 data per step (10 / 20 / 30 wrecks inside each 10 h / 20 h / 30 h step).
+ * - Shipyard work Option B — crafted trial material (`SHIP_GOODS` from production chains, no mining):
+ *     Station patrols pay 600 cr / 15 min = 2,400 cr/hr (`STATION_JOBS`); `iron-ingot` is 4 cr/kg
+ *     at station shops (`station-shops.ts`); `advanced_alloy_forge` turns 10 iron-ingot into
+ *     10 alloy-sheet in 6 s (`manufacturing.ts`).
+ *     - M: 2,000 kg (2 t) → 8,000 cr of ingots (~3.3 h of patrols) + 20 min forge time.
+ *     - L: 6,000 kg (6 t) → 24,000 cr of ingots (~10 h of patrols) + 1 h forge time.
+ *     - XL: 12,000 kg (12 t) → 48,000 cr of ingots (~20 h of patrols) + 2 h forge time.
+ */
+import type { BlueprintSizeClassId } from "./construction-grammar";
+
+export const HULL_PLANS_REVISION = 1;
+
+export type HullPlanId = BlueprintSizeClassId;
+
+export const HULL_PLAN_ORDER: readonly HullPlanId[] = [
+  "XS",
+  "S",
+  "M",
+  "L",
+  "XL",
+];
+
+/** Plans every character starts with for good. */
+export const STARTER_HULL_PLANS: readonly HullPlanId[] = ["XS", "S"];
+
+export type UnlockableHullPlanId = "M" | "L" | "XL";
+
+/**
+ * While true, plans above S are visible and usable only to testers and operators
+ * (same `stationTester` gate as jump gates). Flip to `false` to open M/L/XL to everyone.
+ */
+export const HULL_PLANS_TESTER_ONLY_ABOVE_S = true;
+
+export interface HullPlanRequirement {
+  readonly plan: UnlockableHullPlanId;
+  readonly previous: HullPlanId;
+  /** Target cumulative play hours from the start (owner decision 2026-12-25). */
+  readonly targetHoursFromStart: number;
+  /** Target play hours for this step since `previous`. */
+  readonly stepHours: number;
+  /** Non-daily-bonus experience earned since unlocking `previous` (continues past level 50). */
+  readonly xpSincePrevious: number;
+  /** How many distinct skills must reach at least `skillRankRequired`. */
+  readonly skillsRequired: number;
+  readonly skillRankRequired: number;
+  /** Shipyard work option A: research data delivered. */
+  readonly researchData: number;
+  /** Shipyard work option B: crafted production-chain material (kg) delivered and kept by the yard. */
+  readonly trialKg: number;
+}
+
+export const HULL_PLAN_REQUIREMENTS: Readonly<
+  Record<UnlockableHullPlanId, HullPlanRequirement>
+> = Object.freeze({
+  M: Object.freeze({
+    plan: "M",
+    previous: "S",
+    targetHoursFromStart: 10,
+    stepHours: 10,
+    xpSincePrevious: 10_000,
+    skillsRequired: 2,
+    skillRankRequired: 2,
+    researchData: 100,
+    trialKg: 2_000,
+  }),
+  L: Object.freeze({
+    plan: "L",
+    previous: "M",
+    targetHoursFromStart: 30,
+    stepHours: 20,
+    xpSincePrevious: 20_000,
+    skillsRequired: 3,
+    skillRankRequired: 3,
+    researchData: 200,
+    trialKg: 6_000,
+  }),
+  XL: Object.freeze({
+    plan: "XL",
+    previous: "L",
+    targetHoursFromStart: 60,
+    stepHours: 30,
+    xpSincePrevious: 30_000,
+    skillsRequired: 4,
+    skillRankRequired: 4,
+    researchData: 300,
+    trialKg: 12_000,
+  }),
+});

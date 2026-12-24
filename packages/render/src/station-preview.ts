@@ -30,6 +30,7 @@ import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
+import { withSceneCoordinateContext } from "./scene-coordinate-context";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
@@ -407,8 +408,10 @@ export async function stationPreview(
   scene.clearColor = new Color4(0.004, 0.009, 0.033, 1);
   const stop = () => {
     engine.stopRenderLoop();
-    scene.dispose();
-    engine.dispose();
+    withSceneCoordinateContext(scene, () => {
+      scene.dispose();
+      engine.dispose();
+    });
   };
   try {
     const camera = new ArcRotateCamera(
@@ -1132,14 +1135,18 @@ export function stationOrbitPreview(
         canvas.removeEventListener("dblclick", pick);
         observer.disconnect();
         engine.stopRenderLoop();
-        model.dispose();
-        scene.dispose();
-        engine.dispose();
+        withSceneCoordinateContext(scene, () => {
+          model.dispose();
+          scene.dispose();
+          engine.dispose();
+        });
       },
     };
   } catch (error) {
-    scene.dispose();
-    engine.dispose();
+    withSceneCoordinateContext(scene, () => {
+      scene.dispose();
+      engine.dispose();
+    });
     throw error;
   }
 }

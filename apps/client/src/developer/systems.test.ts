@@ -247,3 +247,36 @@ it("keeps the number of asteroids when a field is stretched", async () => {
   expect(count()).toMatchObject({ value: 250 });
   expect([...b.drafts.values()][0]!.document.fields[0]!.width).toBeCloseTo(6e6);
 });
+it("places, edits, and lists jump gates and service depots on the map", async () => {
+  const b = bench();
+  b.room.open();
+  await b.settle();
+  await b.press("draft");
+  let view = await b.press("new-gates");
+  view.placing!.put({ x: 2e6, y: -1e6 });
+  view = await b.settle();
+  expect(view.selected).toMatch(/^gates:/);
+  expect(view.form!.detail).toBe("Jump gate");
+  const lookField = view
+    .form!.groups.flatMap((g) => g.fields)
+    .find((f) => f.id === "look") as { onChange: (v: string) => void };
+  lookField.onChange("ring");
+  view = await b.settle();
+  expect([...b.drafts.values()][0]!.document.gates?.[0]?.look).toBe("ring");
+
+  view = await b.press("new-depots");
+  view.placing!.put({ x: -2e6, y: 1e6 });
+  view = await b.settle();
+  expect(view.selected).toMatch(/^depots:/);
+  expect(view.form!.detail).toBe("Service depot");
+  const radiusField = view
+    .form!.groups.flatMap((g) => g.fields)
+    .find((f) => f.id === "radius") as { onChange: (v: number) => void };
+  radiusField.onChange(450);
+  view = await b.settle();
+  expect([...b.drafts.values()][0]!.document.depots?.[0]?.radiusM).toBe(450);
+  expect(view.map!.points).toHaveLength(2);
+  expect(view.outliner.nodes.map((n) => n.id)).toEqual(
+    expect.arrayContaining(["gates", "depots"]),
+  );
+});

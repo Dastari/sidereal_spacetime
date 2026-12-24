@@ -158,6 +158,8 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownAuthoredFlightPowerFittings: "flight",
     ownShipSwitches: "flight",
     ownRepairBays: "flight",
+    ownShipBuildQueue: "admission",
+    ownHullPlans: "admission",
     ownActuatorOutputs: "flight",
     // Ship logic, power, atmosphere, damage, cargo containers & zones
     visibleShipLogic: "shipLogic",
@@ -257,6 +259,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleStationBerths: "eva",
     visibleStationHatches: "eva",
     visibleTransitGates: "eva",
+    visibleShipJumpDrives: "eva",
     visibleShipTows: "eva",
     ownStationBerth: "eva",
     visibleStationCargo: "eva",

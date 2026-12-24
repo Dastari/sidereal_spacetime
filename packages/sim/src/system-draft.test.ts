@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 import {
   newAsteroidField,
+  newMapDepot,
+  newMapGate,
   newSystemMap,
   type SystemMapDocument,
 } from "@sidereal/content/system-map";
@@ -98,4 +100,62 @@ test("the step between two maps makes the one out of the other", () => {
   // What is left out in the second map is taken away.
   const { document } = editSystemMap(after, systemCommands(after, home));
   expect(document.color).toBeUndefined();
+});
+
+test("gates and depots can be added, edited, removed, validated, and undone", () => {
+  const gate = {
+    ...newMapGate("gate-acubens", planet.x + 2000, planet.y),
+    name: "Acubens gate",
+    look: "ring",
+    destinationSystemId: ACUBENS.id,
+  };
+  const depot = {
+    ...newMapDepot("depot-berth", planet.x - 1500, planet.y),
+    name: "Berth depot",
+    radiusM: 320,
+  };
+  const added = step(
+    home,
+    { do: "put", list: "gates", item: gate },
+    { do: "put", list: "depots", item: depot },
+  );
+  expect(systemDifference(home, added.document)).toEqual([
+    "New jump gate: Acubens gate",
+    "New service depot: Berth depot",
+  ]);
+  const edited = step(
+    added.document,
+    {
+      do: "put",
+      list: "gates",
+      item: { ...gate, look: "halves", heading: 1.5 },
+    },
+    { do: "put", list: "depots", item: { ...depot, radiusM: 500 } },
+  );
+  expect(systemDifference(added.document, edited.document)).toEqual([
+    expect.stringMatching(/^Acubens gate turns and looks like /),
+    "Berth depot reaches 500 m",
+  ]);
+  // Undo back to home cleanly.
+  const back1 = editSystemMap(edited.document, edited.undo, true);
+  expect(back1.document).toEqual(added.document);
+  const back2 = editSystemMap(back1.document, added.undo, true);
+  expect(systemDifference(home, back2.document)).toEqual([]);
+  expect(back2.document.gates).toEqual([]);
+  expect(back2.document.depots).toEqual([]);
+  // Validation rejects unknown gate look and out-of-range depot radius.
+  expect(() =>
+    step(home, {
+      do: "put",
+      list: "gates",
+      item: { ...gate, look: "bogus" },
+    }),
+  ).toThrow("Unknown jump gate look");
+  expect(() =>
+    step(home, {
+      do: "put",
+      list: "depots",
+      item: { ...depot, radiusM: 2 },
+    }),
+  ).toThrow("Depot radius");
 });

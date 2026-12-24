@@ -8,3 +8,5 @@ export * from "./change";
 export * from "./definitions";
 export * from "./stories";
 export * from "./system";
+export * from "./people";
+export * from "./music";

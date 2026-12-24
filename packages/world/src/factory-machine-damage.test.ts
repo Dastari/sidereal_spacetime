@@ -281,6 +281,62 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
       );
       const wreck = visible.find((r) => r.kind === "machine_wreck");
       expect(wreck).toBeDefined();
+      expect(wreck!.sourceName).toBe("Destroyed smelter");
+
+      // Destroying an `advanced_alloy_forge` uses the readable name ("Destroyed press"), never the raw facility ID.
+      const pressLineId = `${shipId}/built:test-press`;
+      const pressLayout = {
+        ...emptyLayout(6, 6),
+        machines: [
+          {
+            id: "press-1",
+            facility: "advanced_alloy_forge" as const,
+            size: "sm" as const,
+            x: 0,
+            y: 0,
+            turns: 0 as const,
+          },
+        ],
+      };
+      const pressFloor = createFloor(
+        manufacturingCatalog(),
+        pressLayout,
+        { "press-1": "alloy-sheet" },
+        {},
+      );
+      harness.db.factoryLine.insert({
+        id: pressLineId,
+        instanceId: shipId,
+        deckId: loc.deckId,
+        designId: "built",
+        name: "Press line",
+        x: lineX,
+        y: lineY,
+        layoutJson: JSON.stringify(pressLayout),
+        createdMicros: now,
+      });
+      harness.db.factoryRun.insert({
+        lineId: pressLineId,
+        stateJson: saveLine(pressFloor),
+        stockJson: "{}",
+        savedMicros: now,
+        restMicros: 0n,
+        turns: [],
+      });
+      harness.db.factoryBuild.insert({
+        lineId: pressLineId,
+        paidJson: JSON.stringify({ "press-1": { "iron-ingot": 4 } }),
+      });
+      harness.withReducerTx(alice.auth, (ctx) => {
+        damageFactoryMachineByShot(ctx, pressLineId, "press-1", 500, {
+          causationId: "shot:press-kill",
+          actorId: actor.id,
+        });
+      });
+      const pressWreck = [...harness.db.salvageContainer.iter()].find(
+        (r) => r.sourceId === `${pressLineId}#press-1`,
+      );
+      expect(pressWreck?.sourceName).toBe("Destroyed press");
       const items = [
         ...harness.db.inventoryItem.by_container.filter(wreck!.containerId),
       ];

@@ -91,3 +91,41 @@ it("puts a new thing where the map is pressed, also on top of another", () => {
   expect(Math.hypot(to.x, to.y)).toBeLessThan(1e5);
   expect(f.state.select).not.toHaveBeenCalled();
 });
+it("selects and drags jump gate and service depot point marks", () => {
+  const f = open({
+    selected: "gates:g1",
+    map: {
+      edge: { x: 0, y: 0, radius: 1e7 },
+      bodies: [world("sun", 0, 0)],
+      areas: [],
+      points: [
+        {
+          id: "gates:g1",
+          name: "Acubens gate",
+          icon: "jump-gate",
+          color: "#4fd1c5",
+          x: 4e6,
+          y: 2e6,
+          heading: 0.5,
+        },
+        {
+          id: "depots:d1",
+          name: "Berth depot",
+          icon: "fuel",
+          color: "#d4a660",
+          x: -4e6,
+          y: -2e6,
+          radiusM: 400,
+        },
+      ],
+      things: [],
+    },
+  });
+  f.click("map-point-depots:d1");
+  expect(f.state.select).toHaveBeenLastCalledWith("depots:d1");
+  f.pull("map-point-gates:g1", 40, -20);
+  const [id, to, done] = vi.mocked(f.state.move!).mock.calls.at(-1)!;
+  expect([id, done]).toEqual(["gates:g1", true]);
+  expect(to.x).toBeGreaterThan(4e6);
+  expect(to.y).toBeGreaterThan(2e6);
+});

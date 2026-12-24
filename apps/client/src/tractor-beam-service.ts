@@ -307,6 +307,7 @@ export async function snapPersonalTractorToGrid(c: DbConnection) {
     expectedRevision: crate.revision,
     operationId: createOperationId(),
   });
+  return true;
 }
 
 export async function releasePersonalTractor(c: DbConnection) {

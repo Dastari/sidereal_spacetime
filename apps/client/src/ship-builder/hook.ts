@@ -27,6 +27,8 @@ const callsOf = (c: DbConnection): ShipBuilderCalls => ({
   ships: () => c.procedures.shipsAtCounter({}),
   change: (args) => c.reducers.changeShip(args),
   upgrade: (args) => c.reducers.upgradeChangedShip(args),
+  startQueue: (args) => c.reducers.startShipBuildQueue(args),
+  cancelQueue: (args) => c.reducers.cancelShipBuildQueue(args),
 });
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -81,6 +83,10 @@ export function useShipBuilder(door: Door) {
             connection.current
               ? purse(connection.current, "credits")?.balance
               : undefined,
+          queue: () =>
+            [...(connection.current?.db.ownShipBuildQueue.iter() ?? [])].find(
+              (q) => q.shipId === ship.shipId,
+            ),
           newOperation: createOperationId,
           changed: (what) => {
             if (what === "place") now.current.refresh();
