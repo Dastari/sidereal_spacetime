@@ -97,6 +97,7 @@ function insertSystem(ctx: Context, system: StarSystem) {
       height: body.height,
       massKg: body.massKg,
       charted: true,
+      name: body.name,
     });
     db.bodyWorldMotion.insert({
       ...{ bodyId: body.id, systemId: system.id, x: body.x, y: body.y },
@@ -115,11 +116,29 @@ function insertSystem(ctx: Context, system: StarSystem) {
 }
 
 function removeSystem({ db }: Context, id: string) {
+  const map = db.systemMapDefinition.id.find(id);
+  if (map && map.revision > 1n)
+    throw new SenderError(
+      "This system has an edited live map and cannot be closed",
+    );
+  const activeGateState = [...(db.transitGateState?.iter() ?? [])].some(
+    (row) =>
+      row.phase !== "standby" &&
+      row.phase !== "cooldown" &&
+      row.phase !== "denied" &&
+      row.phase !== "cancelled" &&
+      row.phase !== "fault" &&
+      row.phase !== "power_loss" &&
+      (row.systemId === id ||
+        row.originSystemId === id ||
+        row.destinationSystemId === id),
+  );
   const inUse =
     [...shipMotionsIn(db, id)].length > 0 ||
     [...db.stationPlanHost.by_system.filter(id)].length > 0 ||
     [...db.worldAdmission.by_system.filter(id)].length > 0 ||
     [...db.evaBody.iter()].some((row) => row.systemId === id) ||
+    activeGateState ||
     [...db.transitGateStructure.iter()].some(
       (row) =>
         row.lifecycle === "active" &&
@@ -137,6 +156,8 @@ function removeSystem({ db }: Context, id: string) {
     db.fieldAsteroid.id.delete(row.id);
   for (const row of [...db.systemZone.by_system.filter(id)])
     db.systemZone.id.delete(row.id);
+  for (const row of [...(db.shipZoneState?.by_system?.filter(id) ?? [])])
+    db.shipZoneState.shipId.delete(row.shipId);
   db.systemMapDefinition.id.delete(id);
   db.worldSystem.id.delete(id);
 }

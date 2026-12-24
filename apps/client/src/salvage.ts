@@ -26,7 +26,15 @@ import { boxAt, type TipObject } from "./object-tip";
 import { createOperationId } from "./operation-id";
 
 type Point = { x: number; y: number };
-type Pile = Point & { id: string; containerId: string; sourceName: string };
+type Pile = Point & {
+  id: string;
+  containerId: string;
+  sourceName: string;
+  kind?: string;
+  shipId?: string;
+  deckId?: string;
+  expiresMicros?: bigint;
+};
 type ShipPile = Pile & { pulledBy: string };
 type SalvageDroneClaim = {
   salvageId: string;
@@ -37,19 +45,43 @@ type SalvageDroneClaim = {
 const HOLD_M = 2.5;
 /** Later than any pull takes, so that a pile which is stuck does not drain the suit. */
 const PULL_MS = 8000;
+const CORPSE_MAX_MASS_KG = 500;
 const between = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 const inSpace = (db: DbConnection["db"]) => [...db.ownEvaBody.iter()][0];
 export const pilesInSpace = (db: DbConnection["db"]) =>
   [...db.visibleSalvageContainers.iter()].filter((row) => !row.shipId);
-/** Those the player can take things out of now. */
-export function openPiles(db: DbConnection["db"]) {
-  const body = inSpace(db);
-  return body
-    ? pilesInSpace(db).filter(
-        (pile) => between(pile, body) <= SALVAGE_LIMITS.maxReachEvaM,
+/** Bodies or salvage lying on the player's current ship or station deck. */
+export const salvageOnDeck = (
+  db: DbConnection["db"],
+  shipId: string,
+  deckId = "",
+) =>
+  shipId
+    ? [...db.visibleSalvageContainers.iter()].filter(
+        (row) =>
+          row.shipId === shipId &&
+          (!deckId || !row.deckId || row.deckId === deckId),
       )
     : [];
+/** Those the player can take things out of now (wrecks/bodies in EVA, or bodies on foot). */
+export function openPiles(db: DbConnection["db"]) {
+  const body = inSpace(db);
+  if (body)
+    return pilesInSpace(db).filter(
+      (pile) => between(pile, body) <= SALVAGE_LIMITS.maxReachEvaM,
+    );
+  const actor = [...(db.ownCharacters?.iter() ?? [])].find((c) => c.connected);
+  if (!actor || !actor.shipId) return [];
+  const deckId =
+    [...(db.ownConstructionLocation?.iter() ?? [])].find(
+      (loc) => loc.characterId === actor.id,
+    )?.deckId ?? "";
+  return salvageOnDeck(db, actor.shipId, deckId).filter(
+    (pile) =>
+      between(pile, { x: actor.localX, y: actor.localY }) <=
+      SALVAGE_LIMITS.maxReachAboardM,
+  );
 }
 /** Like a thing on the floor: nothing goes in, and there is nowhere to drop it. */
 export const pileContainer = (
@@ -61,14 +93,45 @@ export const pileContainer = (
   name: pile.sourceName,
   width: SALVAGE_LIMITS.gridWidth,
   height: SALVAGE_LIMITS.gridHeight,
-  maxMassKg: SALVAGE_LIMITS.maxMassKg,
+  maxMassKg:
+    pile.kind === "corpse" ? CORPSE_MAX_MASS_KG : SALVAGE_LIMITS.maxMassKg,
   capacityLitres: 0,
   amountLitres: 0,
   liquidType: "",
   placementId: `ground:${pile.id}`,
   scopedCargo: true,
+  takeOnly: true,
+  salvageKind: pile.kind === "corpse" ? "corpse" : "ship_wreck",
+  ...(pile.expiresMicros !== undefined && {
+    expiresAtMs: Number(pile.expiresMicros / 1000n),
+  }),
   carried: false,
 });
+
+/** Tooltip offers for bodies and salvage lying on a ship or station deck. */
+export function deckSalvageTips(input: {
+  at: Point;
+  piles: readonly Pile[];
+}): TipObject[] {
+  return input.piles.map((pile): TipObject => {
+    const distanceM = between(pile, input.at);
+    return {
+      id: `salvage:${pile.id}`,
+      name: pile.sourceName,
+      box: boxAt(pile.x, pile.y, 0.55, 0, 0.7),
+      offers: [
+        {
+          id: "open",
+          verb: "salvage",
+          label: "Open",
+          distanceM,
+          reachM: SALVAGE_LIMITS.maxReachAboardM,
+          run: { kind: "container", id: pile.containerId },
+        },
+      ],
+    };
+  });
+}
 
 export function salvageTips(input: {
   /** The picture is drawn from this ship. */

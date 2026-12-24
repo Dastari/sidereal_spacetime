@@ -211,7 +211,9 @@ const bodyFound = (db: Db, body: Row): DeveloperFound => {
   return {
     kind: "body",
     id: String(body.id),
-    name: readableName(String(body.authoredKey || body.id)),
+    name:
+      String(body.name || "") ||
+      readableName(String(body.authoredKey || body.id)),
     detail: readableName(String(body.kind)),
     at: m
       ? { systemId: m.systemId, x: m.x, y: m.y }
@@ -261,7 +263,10 @@ const ON_SHELF: Record<
   },
   *body(db) {
     for (const row of db.systemBody.iter())
-      yield { row, words: `${readableName(row.authoredKey)} ${row.kind}` };
+      yield {
+        row,
+        words: `${row.name ?? ""} ${readableName(row.authoredKey)} ${row.kind}`,
+      };
   },
   *rock(db) {
     for (const row of db.fieldAsteroid.iter())
@@ -442,7 +447,7 @@ export function developerLook(
             ? [
                 {
                   id: b.id,
-                  name: readableName(b.authoredKey || b.id),
+                  name: b.name || readableName(b.authoredKey || b.id),
                   ...{ kind: b.kind, appearance: b.appearance, seed: b.seed },
                   ...{ radius: b.radius, height: b.height },
                   ...{ x: m.x, y: m.y, vx: m.vx, vy: m.vy },
@@ -514,6 +519,8 @@ const NEVER_SHOWN = new Set([
   "constructionGrant",
   "stationTester",
   "developerSession",
+  "developerDraft",
+  "developerDraftStep",
   "shipOperatorOperation",
   "shipWipeArchive",
 ]);

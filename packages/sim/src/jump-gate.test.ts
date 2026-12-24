@@ -1,8 +1,10 @@
 import { expect, it } from "vitest";
 import { GATE_LOOKS } from "@sidereal/content/jump-gates";
+import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import {
   gateAdvice,
   gateApproach,
+  gateFare,
   gatePull,
   gateThrow,
   gateToWorld,
@@ -64,4 +66,15 @@ it.each(LOOKS)("%s: takes a ship down the middle and lets it go", (_, look) => {
   expect(inGateExit(gate, look, out(0.5), 8)).toBe(true);
   // Those who wait are not in the way of those who come.
   expect(inGateExit(gate, look, at, 8)).toBe(false);
+});
+
+it("asks for the fare at home, and lets everybody home", () => {
+  const { fares } = GATE_LOOKS.ring!;
+  expect(gateFare(fares, "S", HOME_SYSTEM, 0)).toEqual({ fare: 0, short: 0 });
+  expect(gateFare(fares, "M", HOME_SYSTEM, 40)).toEqual({
+    fare: 100,
+    short: 60,
+  });
+  expect(gateFare(fares, "L", "far", 40)).toEqual({ fare: 40, short: 0 });
+  expect(gateFare(fares, "L", "far", 900)).toEqual({ fare: 300, short: 0 });
 });

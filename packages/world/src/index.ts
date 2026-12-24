@@ -4,6 +4,7 @@ import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
 import { activeCharacterFor } from "./active-character";
 import { characterPlace } from "./character-place-tables";
 import { characterSight } from "./character-sight-tables";
+import { characterCargoReach } from "./character-cargo-reach-tables";
 import {
   shipCell,
   shipPlace,
@@ -406,7 +407,12 @@ import {
   constructionDoor,
 } from "./construction-tables";
 import * as auth from "./auth";
-import { authSession, retiredIdentity, identityLink } from "./auth-tables";
+import {
+  authSession,
+  gameReadAccess,
+  retiredIdentity,
+  identityLink,
+} from "./auth-tables";
 import { connectionPresence, connected, lastDisconnected } from "./presence";
 import {
   characterAppearance,
@@ -922,6 +928,7 @@ const db = schema(
     constructionDoor,
     connectionPresence,
     authSession,
+    gameReadAccess,
     retiredIdentity,
     identityLink,
     characterAppearance,
@@ -1018,6 +1025,7 @@ const db = schema(
     character,
     characterPlace,
     characterSight,
+    characterCargoReach,
     shipPlace,
     shipCell,
     systemPlace,

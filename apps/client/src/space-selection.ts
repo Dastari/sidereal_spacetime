@@ -1,11 +1,12 @@
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 import { tables, type DbConnection } from "@sidereal/net";
-import { bodyDestinations } from "./shared-body-presentation";
+import { bodyDisplayName } from "./shared-body-presentation";
 
 type Motion = { x: number; y: number; vx: number; vy: number; heading: number };
 type Body = Motion & {
   id: string;
   key: string;
+  name?: string;
   kind: string;
   appearance: string;
   radius: number;
@@ -166,7 +167,7 @@ export function spaceDetails(
       key,
       ship,
       body,
-      bodyDestinations([body])[0]?.name ?? body.key,
+      bodyDisplayName(body),
       body.kind,
       intel,
       undefined,

@@ -62,6 +62,8 @@ export const shipPieceShed = table(
     cells: t.u32(),
     /** Goods and units. */
     billJson: t.string(),
+    /** Patch kits spent mending this piece since it shed. */
+    kitsSpent: t.u32().default(0),
   },
 );
 

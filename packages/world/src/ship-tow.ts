@@ -99,7 +99,13 @@ function heldBack(ctx: Context, shipId: string): string | undefined {
   const systemId = shipMotionOf(ctx.db, shipId)?.systemId;
   if (!systemId || systemId === HOME_SYSTEM)
     return "A tow comes only to ships in another star system";
-  if (isShipLockedInTransit(ctx.db, shipId))
+  if (
+    isShipLockedInTransit(ctx.db, shipId) ||
+    [...(ctx.db.transitGateState?.by_active_ship?.filter(shipId) ?? [])].some(
+      ({ phase }) =>
+        phase === "alignment" || phase === "charging" || phase === "opening",
+    )
+  )
     return "A jump gate has the ship already";
   if (isShipActivelyDocked(ctx.db, shipId)) return "Undock first";
   return shipHeldBack(ctx, shipId, {
@@ -136,7 +142,7 @@ export function stepShipTows(ctx: Context) {
     const { shipId } = row;
     if (now < row.endsMicros) continue;
     const from = shipMotionOf(ctx.db, shipId)?.systemId;
-    if (!from || from === HOME_SYSTEM) {
+    if (!from || from === HOME_SYSTEM || !ctx.db.ship.id.find(shipId)) {
       ctx.db.shipTow.shipId.delete(shipId);
       continue;
     }
