@@ -1,7 +1,8 @@
 /** Machines and belts that stand near the player, for sound (#494). The renderer
  * runs the lines the server sent; this reads what each machine does there. */
 import { BELT_SPEEDS, SLOT_M, TICK_MS } from "@sidereal/content/conveyor";
-import type { Belt, Machine } from "@sidereal/render/ship-sound";
+import { pieceState } from "@sidereal/sim/conveyor-network";
+import type { Belt, Machine, ShipTelemetry } from "@sidereal/render/ship-sound";
 import {
   machineCells,
   type FactoryLayout,
@@ -55,13 +56,16 @@ function readLine({ x, y, deckId, instanceId, layoutJson }: FactoryLineRow) {
     belts: pieces.map(({ id, kind, x: px, y: py }) => ({
       ...{ id, kind, x: x + px + 0.5, y: y + py + 0.5 },
       state: "idle" as Belt["state"],
+      turn: undefined as number | undefined,
     })),
+    beat: -1,
     load: 0,
   };
 }
 
 export function createFactorySounds() {
   const known = new Map<string, ReturnType<typeof readLine>>();
+  let sequence = 0;
   let live: ReadonlyMap<string, LiveLine> | undefined;
 
   return {
@@ -76,22 +80,58 @@ export function createFactorySounds() {
     update(
       rows: readonly FactoryLineRow[] | undefined,
       placeOf: PlaceOf,
-    ): { machines?: Machine[]; belts?: Belt[] } {
+    ): Pick<ShipTelemetry, "machines" | "belts" | "beltBeat"> {
+      const events: (Place & { cue: "gate" | "merge" | "jam" })[] = [];
       for (const row of rows ?? []) {
         let line = known.get(row.id);
         if (line?.layoutJson !== row.layoutJson)
           known.set(row.id, (line = readLine(row)));
-        const state = live?.get(row.id)?.floor.state;
-        if (!state) continue;
+        const floor = live?.get(row.id)?.floor;
+        if (!floor) continue;
+        const { state, net } = floor;
         const { status, faults, belts } = state;
         for (const m of line.machines) m.state = STATES[status[m.id]] ?? "idle";
-        for (const b of line.belts)
+        // A turn advances only when the junction lets a load through.
+        // Seed silently on first sight and when the simulation rewinds.
+        for (const b of line.belts) {
+          const i = net.byId.get(b.id);
+          if (i === undefined) continue;
+          const prior = b.state;
+          const piece = net.pieces[i];
+          const junction =
+            b.kind === "splitter" || b.kind === "sorter" || b.kind === "merger";
+          const stopped =
+            belts.still[piece.first] && (junction || belts.loads[piece.first]);
           b.state =
             state.powered === false
               ? "unpowered"
               : faults[b.id]
                 ? "damaged"
-                : "running";
+                : stopped && pieceState(net, belts, i) === "blocked"
+                  ? "blocked"
+                  : "running";
+          const turn = belts.turns[i];
+          if (
+            b.turn !== undefined &&
+            belts.beat > line.beat &&
+            prior === "running"
+          ) {
+            const cue =
+              b.state === "blocked"
+                ? "jam"
+                : b.state === "running" && junction && b.turn !== turn
+                  ? b.kind === "merger"
+                    ? "merge"
+                    : "gate"
+                  : undefined;
+            if (cue) {
+              const at = placeOf(b.x, b.y, line.deck);
+              if (at.distance < 18 && !at.muffle) events.push({ ...at, cue });
+            }
+          }
+          b.turn = turn;
+        }
+        line.beat = belts.beat;
         line.load =
           belts.loads.filter(Boolean).length / (belts.loads.length || 1);
       }
@@ -130,7 +170,7 @@ export function createFactorySounds() {
             ...{ kind, state, speed: BELT_M_S, load: line.load },
           });
       }
-      return { machines, belts };
+      return { machines, belts, beltBeat: { beat: ++sequence, events } };
     },
   };
 }

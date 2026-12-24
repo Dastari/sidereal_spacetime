@@ -1,3 +1,4 @@
+import { gameAudio } from "./game-audio";
 import type { InventoryState } from "@sidereal/canvas-ui";
 import {
   createFreightWindow,
@@ -267,13 +268,19 @@ export function createOrders(
   let notice: ShopFront["notice"];
   return {
     state: () => ({ pending, notice }),
-    async send(done: string | (() => string), send: () => Promise<unknown>) {
+    async send(
+      done: string | (() => string),
+      send: () => Promise<unknown>,
+      cue?: "buy" | "sell" | "loader-seat",
+    ) {
       if (disposed || pending || !connection.isActive) return;
       pending = true;
       notice = undefined;
       host.invalidate();
       try {
         await send();
+        if (cue && !disposed && connection.isActive)
+          gameAudio.play(cue, cue === "loader-seat" ? 0.65 : 0.6);
         const text = typeof done === "string" ? done : done();
         notice = text ? { text, tone: "success" } : undefined;
       } catch (e) {
@@ -329,12 +336,15 @@ function openFreight(
       const before = waiting(row?.stationId).find((g) => g.id === freightId);
       if (!shipId || !before) return;
       const { name } = inventoryDefinition(before.definitionId)!;
-      void orders.send(`Loaded ${name}`, () =>
-        connection.reducers.loadStationFreight({
-          freightId,
-          shipId,
-          operationId: createOperationId(),
-        }),
+      void orders.send(
+        `Loaded ${name}`,
+        () =>
+          connection.reducers.loadStationFreight({
+            freightId,
+            shipId,
+            operationId: createOperationId(),
+          }),
+        "loader-seat",
       );
     },
     close: host.close,
@@ -373,7 +383,11 @@ export function openStationShopService(
 ) {
   const shop = stationShop(shopId);
   if (!shop) return undefined;
-  if (shop.service === "freight") return openFreight(connection, shop, host);
+  if (shop.service === "freight") {
+    gameAudio.prepare("loader-seat");
+    return openFreight(connection, shop, host);
+  }
+  gameAudio.prepare("buy", "sell");
   const named = (list: readonly ShopOffer[]) =>
     list.flatMap((offer) => {
       const definition = inventoryDefinition(offer.definitionId);
@@ -521,6 +535,7 @@ export function openStationShopService(
             expectedRevision: expectedRevision(),
             operationId: createOperationId(),
           }),
+        "buy",
       ),
     sell: (itemId: string, credits: number) =>
       void order(
@@ -537,6 +552,7 @@ export function openStationShopService(
             expectedRevision: expectedRevision(),
             operationId: createOperationId(),
           }),
+        "sell",
       ),
     jobs: {
       take: (jobId: string) =>

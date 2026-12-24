@@ -28,6 +28,7 @@ import type { MissileVariant } from "@sidereal/sim/ship-defense";
 import { weaponsCold } from "@sidereal/sim/running-dark";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { isRackContainer, rackContainerId } from "@sidereal/sim/station-racks";
+import { berthOpensToSpace } from "@sidereal/content/station-plan";
 import { hostedStation, stationDeckId } from "@sidereal/sim/station-structure";
 import { helmLayout, helmTrigger } from "./helm-mounts";
 import { enterOnFreshPower, isStalePower } from "./pilot-power";
@@ -251,6 +252,7 @@ import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import {
   crateTractorOffers,
   engagePersonalTractor,
+  ownTractorLink,
   pullPersonalTractorCloser,
   releasePersonalTractor,
   rotatePersonalTractor,
@@ -3393,15 +3395,18 @@ export default function App({
           deviceSwitchAction(row) === action,
       );
       if (!control) return;
-      void perform(() =>
-        connectionNow.reducers.setShipDeviceEnabled({
+      gameAudio.prepare("engine-switch");
+      void perform(async () => {
+        await connectionNow.reducers.setShipDeviceEnabled({
           shipId: control.shipId,
           mountId: control.mountId,
           deviceId: control.deviceId,
           enabled: !control.enabled,
           expectedRevision: control.revision,
-        }),
-      );
+        });
+        if (connection.current === connectionNow)
+          gameAudio.play("engine-switch", 0.69);
+      });
       return;
     }
     if (
@@ -3743,6 +3748,7 @@ export default function App({
           }),
         );
       case "tractor":
+        gameAudio.prepare("tractor-start", "tractor-stop", "tractor-catch");
         return void perform(async () => {
           if (command.action === "engage")
             await engagePersonalTractor(
@@ -3754,9 +3760,13 @@ export default function App({
             await pullPersonalTractorCloser(current);
           else if (command.action === "rotate")
             await rotatePersonalTractor(current);
-          else if (command.action === "snap")
-            await snapPersonalTractorToGrid(current);
-          else await releasePersonalTractor(current);
+          else if (command.action === "snap") {
+            if (
+              (await snapPersonalTractorToGrid(current)) &&
+              connection.current === current
+            )
+              gameAudio.play("tractor-catch", 0.76);
+          } else await releasePersonalTractor(current);
         });
       case "drone-collect":
         return void perform(() =>
@@ -5313,7 +5323,48 @@ export default function App({
       bodies: !staticConstruction ? navigationBodies : [],
     };
     view.current?.update(builder.scene(developer.scene(sceneState.current)));
+    const reserve = uiState.suit?.reserves?.oxygenLitres;
+    const sectors =
+      !stationHere && !evaBody ? uiState.shipHud?.shields : undefined;
+    const capacity = sectors?.reduce((sum, b) => sum + b.capacityHp, 0);
+    const claim =
+      ready && c && ship && !stationHere && !evaBody
+        ? c.db.ownStationBerth.shipId.find(ship.id)
+        : undefined;
+    const host = claim && c?.db.visibleStations.stationId.find(claim.stationId);
+    const berth =
+      host &&
+      hostedStation(host)?.plan.berths.find((b) => b.id === claim?.berthId);
+    const rounds =
+      combat && combat.shotCost > 0
+        ? Math.floor(combat.energy / combat.shotCost)
+        : undefined;
     worldSound(sceneState.current, {
+      helmetSealed: evaSuitRow?.helmetSealed,
+      lowAir:
+        reserve && reserve.max > 0
+          ? reserve.current <= reserve.max * 0.2
+          : undefined,
+      lowMagazine:
+        combat && rounds !== undefined
+          ? rounds > 0 &&
+            rounds <=
+              Math.min(3, Math.ceil((0.2 * combat.capacity) / combat.shotCost))
+          : undefined,
+      detected:
+        uiState.stationNotice?.kind === "watch" ||
+        !!sceneState.current.watch?.notices.some(
+          (n) => n.group !== "arena" && n.alerted,
+        ),
+      shield:
+        sectors && capacity
+          ? sectors.reduce((sum, b) => sum + (b.powered ? b.chargeHp : 0), 0) /
+            capacity
+          : undefined,
+      crouched: !!stances.get(actor?.id ?? "")?.crouched,
+      tractor: ready && c ? ownTractorLink(c.db)?.targetId : undefined,
+      collar:
+        berth && !berthOpensToSpace(berth.kind) ? claim?.phase : undefined,
       weaponDefinitionId: combat?.weaponDefinitionId,
       cabin:
         !stationHere && constructionInstance && constructionVisit

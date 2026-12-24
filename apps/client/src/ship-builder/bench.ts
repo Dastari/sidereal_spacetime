@@ -1,3 +1,4 @@
+import { gameAudio } from "../game-audio";
 /**
  * The window in which somebody builds a ship: the picture with the design in it, the hand, the camera
  * and the panels. Players (#985, `mode.ts`) and developers (#876) use the same one. It knows nothing
@@ -127,6 +128,7 @@ export function looseShow(design: ShipDesign, modelled = true): LooseShow {
   };
 }
 export function openShipBench(host: ShipBenchHost, first: BenchShip) {
+  gameAudio.prepare("snap");
   const overlay = mountCanvasOverlay(
     `${host.title}. Click a part and click where it should stand. R turns it, M moves, X swaps, Delete takes out, Escape puts away or leaves. Q and E turn the ship, F shows all of it.`,
     host.covered,
@@ -468,12 +470,16 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     if (was?.id !== e.pointerId) return;
     press = undefined;
     if (e.type !== "pointerup" || was.moved || was.button !== 0) return;
-    if (design.held) {
-      carry(e);
-      return tell(design.place());
-    }
     const hit = under(e);
-    if (design.fitting) return hit && tell(design.fitInto(hit.id));
+    if (design.held || design.fitting) {
+      if (design.held) carry(e);
+      else if (!hit) return;
+      const prior = design.ship;
+      const problems = design.held ? design.place() : design.fitInto(hit!.id);
+      if (prior !== design.ship && !problems.length)
+        gameAudio.play("snap", 0.58);
+      return tell(problems);
+    }
     design.select(hit?.id);
     changed();
   };

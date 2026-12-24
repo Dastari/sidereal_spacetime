@@ -19,6 +19,7 @@ import {
   estimateShipSystems,
 } from "./ship-systems-budget";
 import { componentDirectory } from "./component-inspector";
+import { gameAudio } from "./game-audio";
 import { shipEngines } from "./engine-names";
 import { systemsDesignSource } from "./systems-design-source";
 import type { openSystemsDesign } from "./systems-design";
@@ -40,6 +41,7 @@ export function openShipSystemsService(
     canvas: () => HTMLCanvasElement | null;
   },
 ) {
+  gameAudio.prepare("engine-switch");
   let disposed = false,
     ready = false,
     pending = "",
@@ -301,6 +303,8 @@ export function openShipSystemsService(
         mountId,
         enabled,
       });
+      if (!disposed && connection.isActive)
+        gameAudio.play("engine-switch", 0.69);
     } catch (e) {
       if (!disposed) {
         error = String(e);

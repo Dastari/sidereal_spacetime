@@ -682,8 +682,12 @@ it("plays no weapon while muted, hidden or with effects at zero, and stops what 
     fire();
     expect(started).toHaveLength(0);
     window.dispatchEvent(new Event("pointerdown"));
+    // The first shot primes a cold clip. Only the next trigger can play it.
     fire();
-    await vi.waitFor(() => expect(started).toHaveLength(1));
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(started).toHaveLength(0);
+    fire();
+    expect(started).toHaveLength(1);
     audio.set({ muted: true });
     expect(started[0].stop).toHaveBeenCalled();
     fire();
@@ -767,4 +771,45 @@ it("reports new damage and coupling without replaying them on baseline", () => {
     tick(state, { cruise: false });
   expect(play.mock.calls.map((c) => c[0])).toEqual(["clamps", "hull-hit"]);
   expect(update.mock.lastCall![0].alarms).toEqual(["oxygen"]);
+});
+
+it("warns only on changes in the listener's readings and re-arms on recovery", () => {
+  const play = vi.fn(),
+    update = vi.fn();
+  const tick = createWorldSound({ ...createGameAudio(), play, update });
+  const state = { ...deck, selfCharacterId: "me", mountShipId: "my ship" };
+  const healthy = {
+    cruise: false,
+    shield: 0.75,
+    lowAir: false,
+    detected: false,
+  };
+  const low = {
+    ...healthy,
+    shield: 0.24,
+    lowAir: true,
+    detected: true,
+    tractor: "crate",
+  };
+  tick(state, low);
+  expect(play).not.toHaveBeenCalled();
+  tick(state, healthy);
+  play.mockClear();
+  tick(state, low);
+  tick(state, low);
+  expect(update.mock.lastCall![0].loops).toContainEqual(
+    expect.objectContaining({ kind: "tractor-hold" }),
+  );
+  tick(state, { ...low, shield: 0 });
+  tick(state, { ...low, shield: 0.08 });
+  tick(state, healthy);
+  expect(play.mock.calls.map(([cue]) => cue)).toEqual([
+    "alarm-detected",
+    "alarm-air",
+    "field-low",
+    "tractor-start",
+    "shield-down",
+    "shield-up",
+    "tractor-stop",
+  ]);
 });
