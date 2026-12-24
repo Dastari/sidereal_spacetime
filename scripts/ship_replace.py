@@ -18,6 +18,15 @@ from ship_wipe import (call, export, ledger, load_backup, require_operation_id, 
                        table, map_fingerprint, WIPED_SHIP_TABLES)
 from ship_upgrade import quote, target_pin, MOTION_COLUMNS, EVA_MOVING_COLUMNS
 
+# Compact u32-keyed flight telemetry tables whose rows move continuously as other
+# ships fly on (and whose primary key is `run_id`, not `ship_id`).
+MOVING_TABLES = frozenset({
+    'ship_fuel_meter',
+    'ship_plumes',
+    'ship_burner_meter',
+    'ship_run',
+})
+
 
 def plan(args):
     actor = sql(args.server, args.database,
@@ -144,6 +153,8 @@ def verify(args):
     target_decks = {r['id'] for r in before['construction_deck'] if r['instance_id'] == sid}
     refs = {'id', 'ship_id', 'instance_id', 'deck_id', 'body_id'}
     for name in WIPED_SHIP_TABLES:
+        if name in MOVING_TABLES:
+            continue
         if name in ('construction_location', 'world_admission', 'input', 'couch_seat', 'construction_pilot_seat'):
             keep = lambda r: r.get('character_id') != aid
         else:

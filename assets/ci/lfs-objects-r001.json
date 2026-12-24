@@ -28508,6 +28508,157 @@
       ]
     },
     {
+      "path": "assets/ci/recorded-jump-drive-r001-lfs.tar.xz",
+      "sha256": "6648ce6fd1ca1aa21b70569bd1863cd0ee1b8ee78f2fe4c6f3af022580800bd5",
+      "bytes": 1562896,
+      "objects": [
+        {
+          "sha256": "02dee222c04c355a0f7bdd54b0b9608efffd411aa48b8919e34d893604d231df",
+          "bytes": 120404
+        },
+        {
+          "sha256": "0dff81fcfb96b32a6cd0eb4a33093fe4ce5709d7b145cf21439ca9cbc0e7e165",
+          "bytes": 34622
+        },
+        {
+          "sha256": "0faa3fe60f64f83acbd7c1e7d25d2064cdec22e90928e8d53eed04bbf85cfb60",
+          "bytes": 30294
+        },
+        {
+          "sha256": "157fe4b50fdb40eccc78af189a0adf36f38fc039bb8b0a6a72ffd886a7a359bc",
+          "bytes": 34004
+        },
+        {
+          "sha256": "16c35ecf84a1c4e7cd791195415d3f9f8ae43f39af5af6916df4e2f43646f2f7",
+          "bytes": 124403
+        },
+        {
+          "sha256": "19c44af931748c252ec5979f69c8800029534bfa63cc573d401a3c0db1a0f563",
+          "bytes": 26101
+        },
+        {
+          "sha256": "20b2dd42a8db7cffa0be1c53e3c825bc1092fb1d8c75c6b59b39e11381c83f73",
+          "bytes": 36500
+        },
+        {
+          "sha256": "2f2c623a06c41014240711cfeb0ac01ab8cecbf8c675af84b08bafd7f7f281e3",
+          "bytes": 160532
+        },
+        {
+          "sha256": "304348fa5cff3768dd824d0ff38a623bdd32163f73be9133f81b29256e2c4fe9",
+          "bytes": 56473
+        },
+        {
+          "sha256": "3e4ca7112cc05ebe8368fbd4f8c81cb2aab519cac3feb2393b58da1c5145a83e",
+          "bytes": 25155
+        },
+        {
+          "sha256": "4c4fd8df8cd4558c00ca816a205e89a8fc24cdbf65bfced7784770389dfdf57b",
+          "bytes": 19220
+        },
+        {
+          "sha256": "4dc0040f7acbaa0557223ea9ca9b12470f210800e26e1705a118dd4d5dc6a716",
+          "bytes": 15380
+        },
+        {
+          "sha256": "5bfb83235f4f18ea61bfe4c5494d1437436572124ded1bb57bc5aa498723c91f",
+          "bytes": 15593
+        },
+        {
+          "sha256": "5f725738a1d7c29edda6bd04c335ca5dbb118d83123a5b0a6526d7dddd9120c3",
+          "bytes": 26320
+        },
+        {
+          "sha256": "6b4bd4e5f39a66abd1825c4275758e8144ef619ec963e0446b2cf258399b6df2",
+          "bytes": 34004
+        },
+        {
+          "sha256": "6fc604b9582f0c621ae1dd4e12ad725a93b2c72a4d07858cd1495dba6f2e0f08",
+          "bytes": 36127
+        },
+        {
+          "sha256": "72352ef399f05139eaa0e29e5da4bac7666af6069b4c2c89811386038d47f337",
+          "bytes": 34004
+        },
+        {
+          "sha256": "793ec7af45332b8aa330c257696e49e6f94628033bc2b7065c1575a5d9266182",
+          "bytes": 12038
+        },
+        {
+          "sha256": "7c8f421a4962c357ec469a73ca8a5dbdd75b3a1a67c2b5f7a8eee7b995c04184",
+          "bytes": 17651
+        },
+        {
+          "sha256": "81ffb2b5e8a3d0a3a24f2aff78f8f0c4a0ed1fc4037c97f2cd315c2b1a6d30a5",
+          "bytes": 50132
+        },
+        {
+          "sha256": "83e621afb24aef0937420324c160ef8ec0541410736368ac8590e81b57787d1c",
+          "bytes": 38147
+        },
+        {
+          "sha256": "84a142bdac6ca9e90476bb4e5c77ab32b0a29b263f9673449e78504e30c9b35b",
+          "bytes": 15380
+        },
+        {
+          "sha256": "8c330a36ac2a5ff5f43b95a4ae6d3e05a1fcc3b5507c0cd48eaf41e00b14f6c0",
+          "bytes": 92711
+        },
+        {
+          "sha256": "99bbc4b106a3a83f403f4d8673b73bc1639a360e7cbf53d92848cc49a5dbf354",
+          "bytes": 22580
+        },
+        {
+          "sha256": "9d40f4fa1b0f6930290967782d5f4822c8a600fb90887e17050b17b9b8a1d834",
+          "bytes": 52580
+        },
+        {
+          "sha256": "a8b32c3952a35f79823350dff507f9fe1e33d41f936c5a4d124cd7236a761c45",
+          "bytes": 55740
+        },
+        {
+          "sha256": "b493effcee2398163e61a8273b8b3ba18bcbd3d981ecae3038d226be1b0ca30b",
+          "bytes": 60500
+        },
+        {
+          "sha256": "bdb1990d4fed72a861dff566c31f4af8eb2ffe1d3e72eb5ab857c4512053218b",
+          "bytes": 11789
+        },
+        {
+          "sha256": "c0fb3c1927887769a2c936f32ed96852335dbde4c47c97bef8898226a1dcdacc",
+          "bytes": 44660
+        },
+        {
+          "sha256": "c4de848358e3d413666ef4f097e6512eabe19207af4234c39aa19ff9e9f38843",
+          "bytes": 24884
+        },
+        {
+          "sha256": "c56ccb3e2a576ecbc63f32a199a8b7da530fab927a07eaa1e5fc7d4aeff075ce",
+          "bytes": 50132
+        },
+        {
+          "sha256": "c86c1b5807722b63da8f488b86abea482373c46bdea636bdfe2f52ced1df3558",
+          "bytes": 32180
+        },
+        {
+          "sha256": "d4e491e6661a3763a489e4242c383f169f616b3a11b1f6bedda0cce69e84b29b",
+          "bytes": 34004
+        },
+        {
+          "sha256": "d7f2d1d0ace9aac1f72da075040848a17b6171a5ffb8f7a7e96915b247eb93ad",
+          "bytes": 50047
+        },
+        {
+          "sha256": "e3859797d8ecb1032f3b45b00aa809caaaf8be244b3b68915e8752298a75bc51",
+          "bytes": 26155
+        },
+        {
+          "sha256": "f433c0ffdfee04c4b06cbad218139e68c341880574da0aec809c91b6af0b3e82",
+          "bytes": 60500
+        }
+      ]
+    },
+    {
       "path": "assets/ci/jump-drive-r002-lfs.tar.xz",
       "bytes": 451408,
       "sha256": "8de47b98a1395d4b2ac675453147cd735f1f5b603b173536a69c566dd95e1b3e",

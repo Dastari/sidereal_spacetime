@@ -1,0 +1,155 @@
+/**
+ * One-time loader for published developer station plans (#876).
+ * Published station plans are immutable per `(planId, planRevision)`, so each
+ * revision is fetched once from the server via `publishedStationPlan`, parsed
+ * and registered into `@sidereal/sim/station-structure` before drawing or walking.
+ */
+import type { DbConnection } from "@sidereal/net";
+import {
+  isDeveloperStationRevision,
+  parseStationPlanBlueprint,
+} from "@sidereal/sim/station-draft";
+import {
+  hasStationPlan,
+  registerPublishedStationPlan,
+} from "@sidereal/sim/station-structure";
+
+export interface StationPlanTarget {
+  readonly planId: string;
+  readonly planRevision: number;
+}
+
+export interface StationPlanFetcher {
+  readonly isActive?: boolean;
+  readonly procedures: {
+    publishedStationPlan(args: {
+      planId: string;
+      planRevision: number;
+    }): Promise<string>;
+  };
+}
+
+const RETRY_BACKOFF_MS = 1_500;
+
+interface PendingLoad {
+  readonly promise: Promise<boolean>;
+  readonly callbacks: Set<() => void>;
+}
+
+const inFlight = new Map<string, PendingLoad>();
+const retryAfter = new Map<string, number>();
+let totalFetches = 0;
+
+const planKey = (planId: string, planRevision: number) =>
+  `${planId}@${planRevision}`;
+
+/** Diagnostics for tests and live verification. */
+export function stationPlanLoaderStats(): { readonly fetches: number } {
+  return { fetches: totalFetches };
+}
+
+/** Clears transient backoff/counters (for tests). */
+export function resetStationPlanLoaderForTest(): void {
+  inFlight.clear();
+  retryAfter.clear();
+  totalFetches = 0;
+}
+
+/**
+ * Ensures one published station plan revision is registered locally.
+ * Shipped revisions and already-registered revisions resolve immediately with
+ * zero RPC calls. Concurrent callers share a single RPC.
+ */
+export function ensurePublishedStationPlan(
+  conn: StationPlanFetcher | null | undefined,
+  planId: string,
+  planRevision: number,
+  onLoaded?: () => void,
+  now: () => number = Date.now,
+): Promise<boolean> {
+  if (
+    hasStationPlan(planId, planRevision) ||
+    !isDeveloperStationRevision(planRevision)
+  ) {
+    return Promise.resolve(true);
+  }
+  if (!conn || conn.isActive === false) return Promise.resolve(false);
+  const key = planKey(planId, planRevision);
+  const existing = inFlight.get(key);
+  if (existing) {
+    if (onLoaded) existing.callbacks.add(onLoaded);
+    return existing.promise;
+  }
+  const waitUntil = retryAfter.get(key) ?? 0;
+  if (now() < waitUntil) return Promise.resolve(false);
+
+  const callbacks = new Set<() => void>();
+  if (onLoaded) callbacks.add(onLoaded);
+  totalFetches += 1;
+
+  const promise = conn.procedures
+    .publishedStationPlan({ planId, planRevision })
+    .then((canonical) => {
+      if (!canonical) {
+        retryAfter.set(key, now() + RETRY_BACKOFF_MS);
+        return false;
+      }
+      const plan = parseStationPlanBlueprint(canonical);
+      registerPublishedStationPlan(plan, plan.baseRevision);
+      retryAfter.delete(key);
+      for (const notify of callbacks) notify();
+      return true;
+    })
+    .catch(() => {
+      retryAfter.set(key, now() + RETRY_BACKOFF_MS);
+      return false;
+    })
+    .finally(() => {
+      inFlight.delete(key);
+    });
+
+  inFlight.set(key, { promise, callbacks });
+  return promise;
+}
+
+/**
+ * Fetches any missing published station plans among `stations`.
+ * Returns `undefined` when every visible station plan is already registered
+ * locally (zero RPCs), or a promise resolving to `true` once all missing plans
+ * in this batch are loaded (`false` if any returned empty/errored and needs a
+ * brief retry).
+ */
+export function syncVisibleStationPlans(
+  conn: StationPlanFetcher | null | undefined,
+  stations: Iterable<StationPlanTarget>,
+  onLoaded: () => void,
+  now: () => number = Date.now,
+): Promise<boolean> | undefined {
+  if (!conn || conn.isActive === false) return undefined;
+  const seen = new Set<string>();
+  const pending: Promise<boolean>[] = [];
+  for (const station of stations) {
+    if (
+      !isDeveloperStationRevision(station.planRevision) ||
+      hasStationPlan(station.planId, station.planRevision)
+    ) {
+      continue;
+    }
+    const key = planKey(station.planId, station.planRevision);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    pending.push(
+      ensurePublishedStationPlan(
+        conn,
+        station.planId,
+        station.planRevision,
+        onLoaded,
+        now,
+      ),
+    );
+  }
+  if (!pending.length) return undefined;
+  return Promise.all(pending).then((results) => results.every(Boolean));
+}
+
+export type StationPlanConnection = DbConnection;
