@@ -31,6 +31,8 @@ const MOUNTS: [string, string[]][] = [
   ],
   // Plans that are not in the catalogue yet: `ship-structure.ts?plan=<name>`.
   ["/assets/ship-plans/", ["output/ship-plans"]],
+  // Models that wait for the owner's word: `jump-drive.html`.
+  ["/assets/jump-drive/", ["output/jump-drive"]],
   ["/reviewed-planets/", ["assets/reviewed-celestials/reviewed-planets"]],
   ["/assets/ship-kit/", ["assets/runtime/ship-kit"]],
   ["/assets/materials/", ["assets/runtime/materials"]],
