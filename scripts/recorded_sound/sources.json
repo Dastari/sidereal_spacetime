@@ -80,6 +80,7 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "276417b86edc2b1354d3b5c90f4ba768842ad1897540d521e42f96cd9841e5fa",
     "clips": [
+      "ship/gate-hum",
       "ship/reactor",
       "ship/reactor-breaker-off",
       "ship/reactor-breaker-on",
@@ -208,7 +209,13 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "a0d8ad24c6a388a1ecb1a5b26d7751169c8aa1c25bbdbf882c1734afb3bc65db",
-    "clips": ["ship/air", "ship/cargo", "ship/corridor"]
+    "clips": [
+      "ship/air",
+      "ship/cargo",
+      "ship/corridor",
+      "ship/gate-hum",
+      "ship/jump-travel"
+    ]
   },
   {
     "id": "169170",
@@ -609,6 +616,8 @@
       "ship/hull-hit",
       "ship/incoming",
       "ship/jump",
+      "ship/jump-enter",
+      "ship/jump-exit",
       "ship/missile",
       "ship/pdc",
       "ship/railgun",
@@ -1856,6 +1865,8 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "f6b795ee025a84757e4166589d86ef3f02e00498fdc353f2db242680f3ba9acd",
     "clips": [
+      "ship/gate-charge",
+      "ship/gate-hum",
       "ship/machine-idle",
       "ship/power-loss",
       "ship/rail-charge",
@@ -2095,6 +2106,7 @@
       "ship/extractor",
       "ship/fabricator_lg",
       "ship/fabricator_md",
+      "ship/gate-charge",
       "ship/goods-doors-close",
       "ship/goods-doors-open",
       "ship/hatch",
@@ -2350,7 +2362,12 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "09c8a88b55593476c5ffeb84df0810b5cfc2f6eafe14166c388801aef208cf3f",
-    "clips": ["ship/burn", "ship/drive-lg"]
+    "clips": [
+      "ship/burn",
+      "ship/drive-lg",
+      "ship/jump-exit",
+      "ship/jump-travel"
+    ]
   },
   {
     "id": "540131",
@@ -2479,7 +2496,10 @@
     "sha256": "e711d96a4a25f7a6e0b011cd30ab0055885dd91132d7d85d04411c57a2962608",
     "clips": [
       "ship/explosion",
+      "ship/gate-charge",
       "ship/jump",
+      "ship/jump-enter",
+      "ship/jump-travel",
       "ship/ship-plasma",
       "weapons/plasma.assault-rifle",
       "weapons/plasma.assault-rifle.room",
@@ -3019,9 +3039,13 @@
       "ship/drive-lg",
       "ship/drive-md",
       "ship/drive-sm",
+      "ship/gate-charge",
       "ship/idle",
       "ship/ignite",
       "ship/jump",
+      "ship/jump-enter",
+      "ship/jump-exit",
+      "ship/jump-travel",
       "ship/pass",
       "ship/shutdown"
     ]
@@ -3839,7 +3863,11 @@
     "sha256": "f12c329a6ec18d9a59accfa06dca48a20a7925857aa69430e659bf1978899da5",
     "clips": [
       "ship/airlock",
+      "ship/gate-charge",
+      "ship/gate-hum",
       "ship/jet-burst",
+      "ship/jump-exit",
+      "ship/jump-travel",
       "ship/repressurize",
       "ship/rush",
       "ship/suit"
@@ -4002,6 +4030,8 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "3104c195a1c9b29533c724591d38dc279fb3765ad0711cf9cc0fff37fcad1547",
     "clips": [
+      "ship/jump-enter",
+      "ship/jump-travel",
       "ship/railgun",
       "weapons/impact.laser.armor",
       "weapons/impact.laser.body",
@@ -4108,6 +4138,7 @@
       "ship/fault",
       "ship/fire",
       "ship/gate",
+      "ship/gate-charge",
       "ship/glass-door-close",
       "ship/glass-door-open",
       "ship/ignite",

@@ -17697,8 +17697,8 @@
     },
     {
       "path": "assets/ci/recorded-ship-r002-lfs.tar.xz",
-      "sha256": "4ad32feada22f1d02ce627d739be83f5dbfbd504e2ba9ded524b98adf92b55eb",
-      "bytes": 16123500,
+      "sha256": "9f91cb3846ad19ce095f03b1d4cc88b3c1c274a1ce815c9c34c9e0a5c2b494e2",
+      "bytes": 16779548,
       "objects": [
         {
           "sha256": "003e12a4a864744286de62c37657d1ce87c79baaa4ff94e438cc07fec235e654",
@@ -17751,6 +17751,10 @@
         {
           "sha256": "064cb08ac9ccbc2eec3b5fac1cdfafdb5c670adef51b219a9b84e8ee0ec25353",
           "bytes": 130004
+        },
+        {
+          "sha256": "06dbc2642a9583e9d619326a1957dc020107f5313be31d3ea5a2fe8ca5e7e447",
+          "bytes": 25521
         },
         {
           "sha256": "0751746926427393aaf5de47829510a73d0a653f9c3f56886e2190bb67c84550",
@@ -18033,6 +18037,10 @@
           "bytes": 130004
         },
         {
+          "sha256": "414322fd383c5335e063f80dbae5207e4842f21a861694676266df232a0e82ab",
+          "bytes": 36980
+        },
+        {
           "sha256": "42238c13f9761eebc549235161205ccd8f8612d7dceea5aecda0eda62ace624d",
           "bytes": 42020
         },
@@ -18085,6 +18093,10 @@
           "bytes": 50282
         },
         {
+          "sha256": "4ea82daf21f6f5b11bee16e71532ed60968643d6bbad7934b5d03dde6076e409",
+          "bytes": 130004
+        },
+        {
           "sha256": "4ed4ac0a11338556cbc3c4a4b538e93691fe4d6988d6bb3041987317595c953a",
           "bytes": 28820
         },
@@ -18099,6 +18111,10 @@
         {
           "sha256": "523af5e61016cf739d6ee538f9e6397d5be7d4d1d82ca4dfcdee1fb5861d28e7",
           "bytes": 99877
+        },
+        {
+          "sha256": "52e2297c4eabe113abb014a09d2f3c7a6de3f7f70d4178321523800acb1ae272",
+          "bytes": 95991
         },
         {
           "sha256": "53210998c7794723c7151b9ba868e218738e67003d97ef97137e418b284f2f99",
@@ -18181,12 +18197,20 @@
           "bytes": 35580
         },
         {
+          "sha256": "6965a1d81392bcf6d4acd0481f25019e49d77d7f78a865b5f8ee892b0f7653c0",
+          "bytes": 130004
+        },
+        {
           "sha256": "6a82d3095101b1239eb0aba69cb0c8214516151dcc5ebe924ba778d82fdf4789",
           "bytes": 18020
         },
         {
           "sha256": "6bb68cefc5ff7d3adfc65290059fb22c3a31767848939c3f81e8f58cf3e567ae",
           "bytes": 41923
+        },
+        {
+          "sha256": "6d4bce34027311d66e125917baddf59859d874e46cb09dc35a30f5cbb4325fca",
+          "bytes": 31127
         },
         {
           "sha256": "6d92f8e6349432d5d0fea9508f16623c019732bc9203510f0ab7a81e72571bb2",
@@ -18207,6 +18231,10 @@
         {
           "sha256": "70c58fa2739e74186212e344012aabca8771f5036a33efeaa50f664a1f290e0b",
           "bytes": 27140
+        },
+        {
+          "sha256": "71a201f05142c3a3ade6e50b664f7bfb7086b3c1b176e733a86dbeb4aa8b5317",
+          "bytes": 118636
         },
         {
           "sha256": "7371e22d2344cbaf30877b52692ece84ee0e900b84e6d2b37974fd962aa28a8c",
@@ -18445,6 +18473,10 @@
           "bytes": 9860
         },
         {
+          "sha256": "a152045c3db20abc94035d3e8d86d5d82cd8b510685020f588f8ca1bee0921d4",
+          "bytes": 36980
+        },
+        {
           "sha256": "a1d4e1df8df765a97f3ab2bc4518f0a006367b97a57e74a2f61e34081931bc57",
           "bytes": 30020
         },
@@ -18653,6 +18685,10 @@
           "bytes": 34580
         },
         {
+          "sha256": "ca564cf0af6054d496cd52b37ac5e6ba6b7d54ca661500a39c2c91a698c8b93b",
+          "bytes": 27039
+        },
+        {
           "sha256": "caad2f4ec1bd1ebf9dc9c5dfe55b6459f3e8305ca02c5bf97c8c0be9baaa25d7",
           "bytes": 34580
         },
@@ -18719,6 +18755,10 @@
         {
           "sha256": "d54e44f7b4bbbb7497ef84b96a21a940fc05cb8be20bb528ef8f13877a8cbdd6",
           "bytes": 23031
+        },
+        {
+          "sha256": "d6347d377fcc1b13f5569431ac7c756c2cdd1bd46623070b203c9f821bc5f294",
+          "bytes": 36020
         },
         {
           "sha256": "d731a5a78e1b4b4823aeed178a7e55312d4cfdbe8122d9246fce67e357b3bdf0",

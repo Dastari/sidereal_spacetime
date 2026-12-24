@@ -830,6 +830,8 @@ async function buildWorld(
     NonNullable<NonNullable<typeof options.sharedWorld>["gates"]>
   >;
   let inTheLight: ReadonlySet<string> = new Set();
+  /** The own ship's jump, by a gate or shown by a test page. */
+  const jumpNow = () => state.jump ?? gatesNow?.jump;
   const stationBerths = { berths: () => docksNow?.berths };
   let vesselPresented = !!(
     options.construction ||
@@ -2514,6 +2516,7 @@ async function buildWorld(
         y: constructionFrame.centerY,
       };
     const deckView = playerView === "deck";
+    const jumping = jumpNow();
     const framing = playerCamera.frame({
       view: playerView,
       actor: {
@@ -2541,7 +2544,7 @@ async function buildWorld(
         ? evaZoom
         : Math.max(
             deckView ? zoom : flightZoom,
-            state.jump && !state.reducedMotion && jumpDrawsBack(state.jump)
+            jumping && !state.reducedMotion && jumpDrawsBack(jumping)
               ? JUMP_VIEW[deckView ? "deck" : "flight"]
               : 0,
           ),
@@ -2776,7 +2779,7 @@ async function buildWorld(
       planetsEnabled: debugFeatures.snapshot().planets,
       reducedMotion: state.reducedMotion ?? false,
       bodies: insideStation ? bodiesFromStation(bodies) : bodies,
-      jump: focusedBodyId ? undefined : (state.jump ?? gatesNow?.jump),
+      jump: focusedBodyId ? undefined : jumpNow(),
     });
     debugFeatures.afterFrame();
     localGlow.sync();
