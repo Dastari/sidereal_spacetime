@@ -3,7 +3,7 @@ import { shipBatchesEnabled } from "./prefab-ship/ship-palette";
 import { playback } from "./orbital-motion";
 import { sessionTemplate } from "./orbital-session";
 import { shipSystems } from "./prefab-ship/orbital-systems";
-import { usesShipStructure } from "./structure/switch";
+import { engineGlow, usesShipStructure } from "./structure/switch";
 import { isWayfarerHullAccessProfile } from "@sidereal/content/hull-access-profile";
 import { readFurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import { isWayfarerAccessProfile } from "@sidereal/content/wayfarer-access-profile";
@@ -172,6 +172,7 @@ export async function loadPrefabShipPresentation(
   };
   try {
     const controls = playback();
+    controls.glow = engineGlow(scene, doc);
     const thrustByMount = new Map<string, number>();
     controls.thrustByMount = thrustByMount;
     const local =
@@ -201,6 +202,7 @@ export async function loadPrefabShipPresentation(
       doc.id === "fed.m.wayfarer" ? shipRoot : view.root,
       doc.theme,
       {
+        glow: controls.glow,
         onGlowMesh(mesh) {
           includeGlowMesh(mesh);
         },

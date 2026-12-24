@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { componentPaint, componentWears } from "./ship-component-paint";
+import {
+  componentGlow,
+  componentPaint,
+  componentWears,
+} from "./ship-component-paint";
 import type { ShipThemeId } from "./ship-prefab";
 import { shipStructurePaint } from "./ship-structure-paint";
 import { SHIP_THEMES } from "./ship-themes";
@@ -42,6 +46,18 @@ describe("paint of outside parts beside a hull built from layers", () => {
       ).not.toEqual(componentPaint(theme, "drive.ion-drive.md", "secondary"));
   });
 
+  it("gives nozzle rings the light of the faction", () => {
+    const ring = (theme: ShipThemeId) =>
+      componentPaint(theme, "drive.ion-drive.md", "blue");
+    // The Federation keeps the usual blue of the model.
+    expect(componentGlow("federation")).toBeUndefined();
+    expect(ring("federation")).toBeUndefined();
+    const [r, g, b] = ring("aurelian")!;
+    expect(Math.min(r, b)).toBeGreaterThan(4 * g);
+    const orange = ring("riftjack")!;
+    expect(orange[0]).toBeGreaterThan(4 * orange[1]);
+  });
+
   it("lets a model name its paint", () => {
     const { hull, deep } = shipStructurePaint("federation");
     expect(componentWears("drive.rcs.sm", "hull_accent")).toBe(true);
@@ -56,9 +72,8 @@ describe("paint of outside parts beside a hull built from layers", () => {
   it("leaves lamps, metal and models of others alone", () => {
     expect(componentWears("drive.ion-drive.md", "emit_a@high")).toBe(false);
     expect(componentWears("drive.ion-drive.md", "metal")).toBe(false);
-    // Orange pipes and blue nozzle rings are strong already.
+    // Orange pipes are strong already.
     expect(componentWears("drive.ion-drive.md", "orange")).toBe(false);
-    expect(componentWears("drive.ion-drive.md", "blue")).toBe(false);
     expect(componentWears("reactor.lg", "primary")).toBe(false);
     expect(
       componentPaint("federation", "reactor.lg", "primary"),

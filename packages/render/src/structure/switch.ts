@@ -1,6 +1,8 @@
 /** Which ships wear the structure built from layers (issue #509), and what of
  * today's kit it replaces. Small, because every ship asks; the rules load later. */
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Scene } from "@babylonjs/core/scene";
+import { componentGlow } from "@sidereal/content/ship-component-paint";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import type { StructureInput } from "@sidereal/sim/structure/build";
 import { shipWearsStructure } from "@sidereal/content/ship-structure-paint";
@@ -27,6 +29,17 @@ const plainParts = new WeakSet<Scene>(),
   plainShapes = new WeakSet<Scene>();
 /** For before and after: `?shipParts=old` keeps the old paint on outside parts. */
 export const usesPartsPaint = (scene: Scene) => !plainParts.has(scene);
+/** The colour of engine light and plumes on this ship. Undefined: the usual blue. */
+export const engineGlow = (
+  scene: Scene,
+  doc: Pick<ShipPrefabDocumentV1, "id" | "theme">,
+) => {
+  const glow =
+    usesShipStructure(scene, doc) &&
+    usesPartsPaint(scene) &&
+    componentGlow(doc.theme);
+  return glow ? Color3.FromArray(glow) : undefined;
+};
 /** `?shipParts=paint` keeps today's shapes and changes only the paint. */
 export const usesPartLooks = (scene: Scene) =>
   usesPartsPaint(scene) && !plainShapes.has(scene);

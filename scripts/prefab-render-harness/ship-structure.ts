@@ -399,6 +399,20 @@ void (async () => {
       1000,
       true,
     );
+  // `covers=engines,radiators,thrusters,dishes`: the covers over these parts.
+  const covers = params.get("covers");
+  if (covers) {
+    shown.setCovers?.(covers);
+    const from = Date.now();
+    while (
+      !scene.transformNodes.some(
+        (n) => /^ship-covers:/.test(n.name) && n.isEnabled(),
+      )
+    ) {
+      if (Date.now() - from > 60_000) throw Error("The covers did not load");
+      await new Promise((done) => setTimeout(done, 100));
+    }
+  }
   // `burn`: the engines run, 0 to 1.
   const burn = Number(params.get("burn")),
     actuators = burn

@@ -42,6 +42,8 @@ export type Playback = {
   thrustByMount?: ReadonlyMap<string, number>;
   /** Live cruise or overload. Changes engine colour only. */
   redline?: boolean;
+  /** Light of the engines, when it is not the usual blue. */
+  glow?: Color3;
   display?: number;
   supply?: number;
   /** How far the ship has gone dark (0 to 1): its engines, and its rooms. */
@@ -271,7 +273,7 @@ export function machineryMotion(
       );
       if (broken) lamp.emissiveColor.set(1, 0.09, 0.012);
       else if (drive) {
-        ionColour(lamp.emissiveColor, driveHeat);
+        ionColour(lamp.emissiveColor, driveHeat, controls.glow);
         if (controls.dark) emberColour(lamp.emissiveColor, controls.dark);
       } else if (state === "overload") lamp.emissiveColor.set(1, 0.32, 0.025);
       else lamp.emissiveColor.copyFrom(colour);

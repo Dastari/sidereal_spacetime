@@ -7,6 +7,7 @@
  */
 import type { ShipKitSlot } from "./ship-kit";
 import type { ShipThemeId } from "./ship-prefab";
+import { SHIP_THEMES } from "./ship-themes";
 import {
   shipStructurePaint,
   type ShipStructurePaint,
@@ -19,7 +20,9 @@ type Role =
   /** The large plates: the main colour of the hull, or black where that is only a dull grey. */
   | "body"
   /** The strongest colour beside them: cobalt, or the yellow of the raiders. */
-  | "bold";
+  | "bold"
+  /** The light of the engines: rings round the nozzles. */
+  | "glow";
 type Paint = readonly [
   colour: ShipKitSlot | "slate" | "deep" | Role,
   shade?: number,
@@ -30,7 +33,7 @@ interface Family {
   surfaces: Readonly<Record<string, Paint>>;
 }
 
-// Orange pipes, blue nozzle rings and all lights are strong already: no entry, they stay.
+// Orange pipes and all lights are strong already: no entry, they stay.
 const FAMILIES: readonly Family[] = [
   // Plain body, coloured panels and barrels.
   {
@@ -40,6 +43,7 @@ const FAMILIES: readonly Family[] = [
       secondary: ["body"],
       trim: ["bold"],
       accent: ["accent"],
+      blue: ["glow"],
     },
   },
   {
@@ -49,6 +53,7 @@ const FAMILIES: readonly Family[] = [
       secondary: ["slate"],
       trim: ["bold"],
       accent: ["accent"],
+      blue: ["glow"],
     },
   },
   // The hoods, doors and shutters over them (`ship-covers.ts`).
@@ -101,7 +106,7 @@ const chroma = (c: RGB) => Math.max(...c) - Math.min(...c);
 /** 0 grey, 1 pure: a pale grey-blue loses against a deep blue. */
 const purity = (c: RGB) => chroma(c) / Math.max(...c, 1e-6);
 const slotOf = (
-  role: Role,
+  role: Exclude<Role, "glow">,
   { primary, secondary, trim }: ShipStructurePaint["hull"],
 ): ShipKitSlot | "slate" => {
   if (role === "body")
@@ -116,6 +121,10 @@ const slotOf = (
     : best;
 };
 
+/** Light of engines, their rings and their plumes. Undefined: the usual blue. */
+export const componentGlow = (theme: ShipThemeId): RGB | undefined =>
+  theme === "federation" ? undefined : SHIP_THEMES[theme].plume;
+
 const paints = new Map<ShipThemeId, ShipStructurePaint>();
 /** The colour of a surface, or undefined when the model's usual paint stays. */
 export function componentPaint(
@@ -129,6 +138,8 @@ export function componentPaint(
   if (!rule) return;
   let paint = paints.get(theme);
   if (!paint) paints.set(theme, (paint = shipStructurePaint(theme)));
+  if (rule[0] === "glow")
+    return componentGlow(theme)?.map((v) => 0.8 * v * v) as RGB | undefined;
   const [wish, shade = 1] = rule,
     colour =
       wish === "bold" || wish === "body" ? slotOf(wish, paint.hull) : wish,
