@@ -4,7 +4,7 @@ import type {
   PrefabComponentCatalog,
 } from "@sidereal/content/ship-prefab";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
-import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import { PILOT_CHAIR, prefabOrigin } from "@sidereal/content/ship-prefab";
 import {
   CREW_STUDY_SCALE,
   CREW_STUDY_SEATED_PELVIS_UNDERSIDE_M,
@@ -80,6 +80,8 @@ export function stationSeatPresentation(
 }
 import { dressShip } from "@sidereal/sim/ship-dresser";
 
+const FACING_TURNS = { fore: 0, port: 1, aft: 2, starboard: 3 } as const;
+
 type CachedChair = {
   x: number;
   y: number;
@@ -128,15 +130,33 @@ function seatLayoutFor(ship: {
     } else {
       const underside = CREW_STUDY_SEATED_PELVIS_UNDERSIDE_M * CREW_STUDY_SCALE;
       const [ox, oy] = prefabOrigin(ship.doc);
-      for (const c of dressShip(ship.doc, { catalog: ship.catalog })
-        .components) {
-        if (
-          c.component !== "console.navigation.sm" ||
-          c.placement.mount.attach !== "interior"
-        )
-          continue;
-        const p = c.placement,
-          width = p.rect[2] - p.rect[0],
+      const dressed = dressShip(ship.doc, { catalog: ship.catalog });
+      // The chair that stands in front of the console, or else the one drawn in its place.
+      const placed = dressed.objects.filter(
+        (o) => o.fixture && o.designId === PILOT_CHAIR,
+      );
+      const drawn = placed.length
+        ? placed.map((o) => ({
+            rect: [
+              o.at[0],
+              o.at[1],
+              o.at[0] + o.size[0],
+              o.at[1] + o.size[1],
+            ] as const,
+            anchor: [o.at[0] + o.size[0] / 2, o.at[1] + o.size[1] / 2] as const,
+            anchorZ: G.deck.floorTopTexels,
+            z: [0, o.heightTexels] as const,
+            quarterTurns: FACING_TURNS[o.facing],
+          }))
+        : dressed.components
+            .filter(
+              (c) =>
+                c.component === "console.navigation.sm" &&
+                c.placement.mount.attach === "interior",
+            )
+            .map((c) => c.placement);
+      for (const p of drawn) {
+        const width = p.rect[2] - p.rect[0],
           depth = p.rect[3] - p.rect[1];
         // Same source-preserving envelope fit as fittedObjectMatrix in the actual authored renderer.
         const scale = Math.min(
@@ -217,7 +237,10 @@ export function prefabSeatPresentation(
     return using(
       {
         kind: "bench",
-        height: Math.min(seat.supportHeight - CUSHION_GIVES_M, SOFT_SEAT_M),
+        height: seat.sofa.rest
+          ? seat.supportHeight
+          : Math.min(seat.supportHeight - CUSHION_GIVES_M, SOFT_SEAT_M),
+        rest: seat.sofa.rest,
         behind: -seat.sofa.front,
         backrest: !seatHasPackRoom(seat.sofa),
         under: seat.sofa.under,

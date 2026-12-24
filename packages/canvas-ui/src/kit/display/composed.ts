@@ -73,6 +73,7 @@ export function drawCrewSlot(
           slot,
         );
         drawText(ui, slot.name, r.x + r.w / 2, y + r.h - 19, {
+          name: true,
           size: 13,
           color,
           align: "center",
@@ -131,7 +132,12 @@ export function drawCrewSlot(
             color: palette.muted,
           }) + 8
         : 0;
-      drawText(ui, slot.name, x, top, { size, color, width: end - x });
+      drawText(ui, slot.name, x, top, {
+        name: true,
+        size,
+        color,
+        width: end - x,
+      });
       drawText(ui, slot.role.toUpperCase(), x, top + size + 6, {
         size: sub,
         color: slot.disabled ? colors.textMuted : palette.blue,
@@ -304,7 +310,7 @@ export function drawCrewDetails(
         color: palette.muted,
       }) + 10
     : 0;
-  drawText(ui, crew.name, x, y, { size: 30, width: w - level });
+  drawText(ui, crew.name, x, y, { name: true, size: 30, width: w - level });
   y += 40;
   if (crew.quote)
     y += drawQuote(ui, { x, y, w, h: 0 }, crew.quote, { lines: 2 }) + 8;
@@ -357,7 +363,11 @@ export function drawCrewDetails(
         drawIcon(ui, { x: box.x + 14, y: box.y + 8, w: 30, h: 30 }, item.icon, {
           color: palette.text,
         });
-      drawText(ui, item.name, x + 72, y + 25, { size: 16, width: w - 72 });
+      drawText(ui, item.name, x + 72, y + 25, {
+        name: true,
+        size: 16,
+        width: w - 72,
+      });
       if (item.detail)
         drawText(ui, item.detail, x + 72, y + 46, {
           size: 14,

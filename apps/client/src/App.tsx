@@ -6,6 +6,7 @@ import {
 } from "./space-selection";
 import { flushSync } from "react-dom";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
+import { useDeveloperMode } from "./developer/hook";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
 import { flightReading } from "./flight-diagnostics";
@@ -214,6 +215,7 @@ import { STATION_THING_PREFIX, stationObjectDetails } from "./station-objects";
 import {
   boxAt,
   ownSeatObject,
+  pointerOffers,
   readObjectTip,
   type ObjectTip,
   type TipInput,
@@ -221,6 +223,14 @@ import {
   type TipOffer,
 } from "./object-tip";
 import { groundTips, shipTips, spaceTips } from "./ship-tips";
+import {
+  beamForScene,
+  beamOf,
+  letGo,
+  pilesInSpace,
+  pullIn,
+  salvageTips,
+} from "./salvage";
 import { stationTips } from "./station-tips";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
@@ -233,6 +243,9 @@ import {
   stationWayTo,
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
+import { createQuests } from "./quests";
+import { talkOfPanel } from "./npc-talk";
+import { createTalk } from "./talk";
 import {
   openDroneService,
   type FixtureAction,
@@ -278,7 +291,7 @@ import {
   type EquipmentCatalog,
 } from "./objects";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
-import type { SceneState } from "@sidereal/render";
+import type { SceneState, SpaceBodyState } from "@sidereal/render";
 import { boardingAhead, type ShipInside } from "./station-boarding";
 import {
   combatActionsFromView,
@@ -418,9 +431,11 @@ export default function App({
   const stationSpot = useRef<StationSpot | undefined>(undefined),
     fixture = useRef<FixtureAction | undefined>(undefined);
   const servicePanelOpen = useRef("");
+  const developerOpen = useRef(false),
+    developerBuilt = useRef<() => string | undefined>(() => undefined);
   servicePanelOpen.current = furnishingEdit
     ? "furnishing-editor"
-    : servicePanel;
+    : servicePanel || (developerOpen.current ? "developer" : "");
   const serviceDisplay = useRef<CanvasServiceView | undefined>(undefined);
   type InventoryRequest = Parameters<typeof openInventoryOperations>[3];
   const supplyRequest = useRef<InventoryRequest>(undefined);
@@ -435,12 +450,14 @@ export default function App({
     cargoDrag.current = undefined;
     setServicePanel("");
   }, []);
+  const openDeveloper = useRef<() => unknown>(() => {});
   const closeFurnishingPlacement = useCallback(() => {
     setFurnishingEdit(undefined);
     setPlacementState(undefined);
   }, []);
   const openServicePanel = useCallback(
     (name: string, supplyId?: InventoryRequest) => {
+      if (name === "developer") return void openDeveloper.current();
       if (name === "training") {
         window.open(
           location.pathname + "?training=station&from=game",
@@ -449,6 +466,8 @@ export default function App({
         );
         return;
       }
+      const person = talkOfPanel(name);
+      if (person) return talk.start(person);
       supplyRequest.current = supplyId;
       cargoDrag.current = undefined;
       furnishingCancel.current?.();
@@ -616,6 +635,39 @@ export default function App({
     ReturnType<(typeof import("@sidereal/render"))["createWorld"]>
   > | null>(null);
   const gui = useRef<ReturnType<typeof createGameUI> | null>(null);
+  const [talk] = useState(() =>
+    createTalk({
+      connection: () => connection.current,
+      spot: () => stationSpot.current,
+      guide(room) {
+        const spot = stationSpot.current;
+        if (spot) setStationWayLit(stationWayTo(spot, room));
+      },
+      openShop: (panel) => openServicePanel(panel),
+      closeShop: () => closeServicePanel(),
+      failed: (reason) => setError(cargoFailure(reason)),
+      still: () => sceneState.current.reducedMotion ?? false,
+      changed: () => gui.current?.invalidate(),
+    }),
+  );
+  useEffect(() => () => talk.dispose(), [talk]);
+  const [quests] = useState(() =>
+    createQuests({
+      connection: () => connection.current,
+      spot: () => stationSpot.current,
+      guide(room) {
+        const spot = stationSpot.current;
+        if (spot) setStationWayLit(stationWayTo(spot, room));
+      },
+      failed: (reason) => setError(cargoFailure(reason)),
+      changed: () => gui.current?.invalidate(),
+    }),
+  );
+  const questLogOpen = useRef(false);
+  useEffect(
+    () => (shopOfPanel(servicePanel) ? () => talk.goodsClosed() : undefined),
+    [talk, servicePanel],
+  );
   const sceneState = useRef<SceneState>({
     vx: 0,
     vy: 0,
@@ -732,6 +784,7 @@ export default function App({
         return openStationShopService(connection, shop.shopId, {
           definitionId: shop.definitionId,
           close: closeServicePanel,
+          talk: () => talk.behind(shop.shopId),
           invalidate,
           inventory: () => inventoryView(connection, live.current.ready),
           look: () => shopLook.current.look,
@@ -829,6 +882,12 @@ export default function App({
           });
         case "wallet":
           return openWalletService(connection, closeServicePanel);
+        case "quests":
+          questLogOpen.current = true;
+          return {
+            display: quests.open(closeServicePanel),
+            dispose: () => (questLogOpen.current = false),
+          };
         case "station-map":
           return openStationMap({
             spot: () => stationSpot.current,
@@ -873,6 +932,7 @@ export default function App({
           "contraband",
           "law",
           "wallet",
+          "quests",
         ].includes(servicePanel) || !!shopOfPanel(servicePanel),
     };
     invalidate();
@@ -922,6 +982,9 @@ export default function App({
             .filter(Boolean)
         : [],
     [shipZones?.activeJson, activeSpaceRegion, sharedAdmission?.systemId],
+  );
+  const developerField = useRef<() => readonly SpaceBodyState[] | undefined>(
+    () => undefined,
   );
   const readFieldBodies = () => {
     const conn = connection.current;
@@ -1142,6 +1205,36 @@ export default function App({
         : undefined,
     authoredFlightEffects: true,
   };
+  const developer = useDeveloperMode({
+    connection,
+    current: c,
+    ready: status === "ready",
+    entered: enteredWorld,
+    canvas,
+    renderer: view,
+    hud: gui,
+    scene: sceneState,
+    character: () => {
+      const { actor } = live.current,
+        at = c && [...c.db.ownWorldAdmission.iter()][0];
+      return actor && at
+        ? { id: actor.id, floorId: actor.shipId, systemId: at.systemId }
+        : undefined;
+    },
+    builtKey: installedSceneKey,
+    showStore: (store) =>
+      sharedPresentation.select(
+        store ??
+          (sharedEnabled && c ? getSharedWorldBinding(c)?.store : undefined),
+      ),
+    refresh: () => refresh((v) => v + 1),
+    notice: setError,
+  });
+  developerOpen.current = developer.active;
+  openDeveloper.current = developer.open;
+  developerField.current = developer.rocks;
+  developerBuilt.current = developer.builtVesselId;
+  const developerVessel = developer.vessel();
   // The last picture stands still until the connection and its place are back.
   const [holdScene] = useState(() =>
     createSceneHold<{ interior: boolean; vessel: typeof vesselNow }>(),
@@ -1151,7 +1244,22 @@ export default function App({
     scene: { interior: acceptedInterior, vessel: vesselInput },
     held: paused,
   } = holdScene(
-    { key: keyNow, scene: { interior: interiorNow, vessel: vesselNow } },
+    developerVessel
+      ? {
+          key: developerVessel.key,
+          scene: {
+            interior: interiorNow,
+            vessel: {
+              ...vesselNow,
+              evaReturnShipId: ownedVesselId,
+              construction: undefined,
+              constructionEgress: undefined,
+              station: undefined,
+              ...developerVessel.input,
+            } as typeof vesselNow,
+          },
+        }
+      : { key: keyNow, scene: { interior: interiorNow, vessel: vesselNow } },
     {
       started: worldStarted,
       ready: status === "ready",
@@ -1323,7 +1431,7 @@ export default function App({
       constructionTraversal: null,
       constructionSupportElevation: undefined,
     };
-    view.current?.update(sceneState.current);
+    view.current?.update(developer.scene(sceneState.current));
     setSelectedObject(undefined);
   }, [acceptedInterior, sceneKey]);
   const station = (
@@ -1954,6 +2062,7 @@ export default function App({
           ? [{ id: "cargo", label: "Cargo manager" }]
           : []),
         ...(ready ? shopsInReach(c) : []),
+        ...(ready ? [{ id: "quests", label: "Quests" }] : []),
         ...(ready && c && hasWallet(c)
           ? [{ id: "wallet", label: "Wallet" }]
           : []),
@@ -1967,6 +2076,7 @@ export default function App({
         ...(testShips !== undefined
           ? [{ id: "test-ships", label: `Shipyard test ships (${testShips})` }]
           : []),
+        ...developer.menu,
       ];
   const routeScope =
     ship && sharedAdmission && actor
@@ -2569,23 +2679,33 @@ export default function App({
       return (
         evaView &&
         evaShipPose && {
-          near: spaceTips({
-            ship: evaShipPose,
-            button: evaAction,
-            hull: evaAction?.hull && {
-              ...evaAction.hull,
-              ...(evaAction.shipId === evaShipPose.id && { pose: evaShipPose }),
-            },
-            hatch: stationAirlock?.at && {
-              id: stationAirlock.hatchId,
-              stationId: stationAirlock.stationId,
-              name: "Airlock",
-              label: stationAirlock.label,
-              refusal: stationAirlock.refusal,
-              x: stationAirlock.at[0],
-              y: stationAirlock.at[1],
-            },
-          }),
+          near: [
+            ...spaceTips({
+              ship: evaShipPose,
+              button: evaAction,
+              hull: evaAction?.hull && {
+                ...evaAction.hull,
+                ...(evaAction.shipId === evaShipPose.id && {
+                  pose: evaShipPose,
+                }),
+              },
+              hatch: stationAirlock?.at && {
+                id: stationAirlock.hatchId,
+                stationId: stationAirlock.stationId,
+                name: "Airlock",
+                label: stationAirlock.label,
+                refusal: stationAirlock.refusal,
+                x: stationAirlock.at[0],
+                y: stationAirlock.at[1],
+              },
+            }),
+            ...salvageTips({
+              ship: evaShipPose,
+              body: evaBody,
+              piles: pilesInSpace(c.db),
+              held: beamOf(c.db)?.targetId,
+            }),
+          ],
           object: () => undefined,
           actor: { pose: "space", dead },
           at: { x: evaView.localX, y: evaView.localY },
@@ -3335,16 +3455,19 @@ export default function App({
     facing?: number;
     tip?: ObjectTip;
   }>({});
+  /** With a weapon up the pointer aims, and from the outside view it only looks. */
+  const pointerAsks = () => {
+    const { uiState } = live.current;
+    return uiState.seated ? !!uiState.interior : !uiState.combat?.enabled;
+  };
   const readTip = () => {
-    const { tipsHere, selectedObject, uiState } = live.current,
+    // The window of a talk has the keys, and stands where the tooltip would.
+    if (talk.read()) return undefined;
+    const { tipsHere, selectedObject } = live.current,
       last = lastTip.current,
-      flying = uiState.seated && !uiState.interior,
       facing = view.current?.playerFacing() ?? 0,
-      // With a weapon up the pointer aims, and from the outside view it only looks.
       pointer =
-        flying || (uiState.combat?.enabled && !uiState.seated)
-          ? undefined
-          : canvas.current?.dataset.prefabObject || undefined;
+        (pointerAsks() && canvas.current?.dataset.prefabObject) || undefined;
     if (
       last.of === tipsHere &&
       last.pointer === pointer &&
@@ -3363,6 +3486,36 @@ export default function App({
         });
     lastTip.current = { of: tipsHere, pointer, facing, tip };
     return tip;
+  };
+  /** The tooltip would show an action of this thing if the pointer were on it:
+   * only then does the picture outline it. */
+  const asked = useRef<{
+    of?: unknown;
+    selected?: string;
+    answers: Map<string, boolean>;
+    here?: ReturnType<typeof tipsHere>;
+  }>({ answers: new Map() });
+  const offersAction = (id: string) => {
+    const { tipsHere, selectedObject } = live.current;
+    if (!pointerAsks()) return false;
+    if (
+      asked.current.of !== tipsHere ||
+      asked.current.selected !== selectedObject
+    )
+      asked.current = {
+        of: tipsHere,
+        selected: selectedObject,
+        answers: new Map(),
+        here: tipsHere(),
+      };
+    const { here, answers } = asked.current;
+    let answer = answers.get(id);
+    if (answer === undefined)
+      answers.set(
+        id,
+        (answer = !!here && pointerOffers(here, id, selectedObject)),
+      );
+    return answer;
   };
   /** What the tooltip shows, beside its object as the picture has it now. */
   const objectTip = () => {
@@ -3416,6 +3569,10 @@ export default function App({
       case "container":
         lookAtFactory(current);
         return void gui.current?.openContainer(command.id);
+      case "beam":
+        return void perform(() =>
+          command.pile ? pullIn(current, command.pile) : letGo(current),
+        );
       case "fixture":
         return openFixture(command.action);
       case "door":
@@ -3505,7 +3662,7 @@ export default function App({
                       sharedPresentation.store,
                       nowMs,
                     );
-                    const field = readFieldBodies();
+                    const field = developerField.current() ?? readFieldBodies();
                     return field.length > 0 ? [...shared, ...field] : shared;
                   },
                   docks: () =>
@@ -3518,7 +3675,10 @@ export default function App({
                   // Other players' ships: exterior only, from the accepted visible_ship_* views.
                   ships: {
                     store: sharedPresentation.store,
-                    localShipId: () => localShipId.current,
+                    localShipId: () =>
+                      developerOpen.current
+                        ? developerBuilt.current()
+                        : localShipId.current,
                     warmShipId: () => live.current.ship?.id,
                     exhaust: () => {
                       const conn = connection.current;
@@ -4008,12 +4168,14 @@ export default function App({
                   bodyCompass: (space) => view.current?.bodyCompass(space),
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
+                  quests: () => quests.read(),
                   speech: () => view.current?.speech() ?? [],
                   faces: () => view.current?.faces() ?? [],
                   warning: () =>
                     connection.current
                       ? reactionWarning(connection.current.db)
                       : undefined,
+                  talk,
                   inventory: {
                     openOperation: (section, id) =>
                       openServicePanel("inventory-operations", { section, id }),
@@ -4239,6 +4401,7 @@ export default function App({
               loadingRef.current ||
               (live.current.combatEnabled && !live.current.uiState.seated) ||
               !!servicePanelOpen.current,
+            offersAction,
             onObjectSelected: (id, menu) => {
               if (lifecycle.disposed) return;
               if (id?.startsWith("space:")) {
@@ -4716,14 +4879,18 @@ export default function App({
           : undefined,
       evaTethers:
         ready && c && actor?.connected && evaShipPose
-          ? evaTethersForScene(
-              evaShipPose,
-              sharedAdmission?.systemId ?? evaBody?.systemId,
-              c.db.visibleEvaTetherLinks.iter(),
-              c.db.ownEvaTetherLinks.iter(),
-              c.db.visibleShipMotion.iter(),
-            )
+          ? [
+              ...evaTethersForScene(
+                evaShipPose,
+                sharedAdmission?.systemId ?? evaBody?.systemId,
+                c.db.visibleEvaTetherLinks.iter(),
+                c.db.ownEvaTetherLinks.iter(),
+                c.db.visibleShipMotion.iter(),
+              ),
+              ...(evaBody ? beamForScene(evaShipPose, c.db) : []),
+            ]
           : [],
+      salvagePiles: ready && c && actor?.connected ? pilesInSpace(c.db) : [],
       evaBodies:
         ready && c && actor?.connected && evaShipPose
           ? evaBodiesForScene(
@@ -4877,12 +5044,12 @@ export default function App({
           );
         },
         get busy() {
-          return !!serviceDisplay.current;
+          return !!serviceDisplay.current || !!talk.read();
         },
       },
       bodies: !staticConstruction ? navigationBodies : [],
     };
-    view.current?.update(sceneState.current);
+    view.current?.update(developer.scene(sceneState.current));
     worldSound(sceneState.current, {
       weaponDefinitionId: combat?.weaponDefinitionId,
       cabin:
@@ -5335,6 +5502,11 @@ export default function App({
         if (!e.repeat) toggleVesselView();
         return;
       }
+      if (e.code === "KeyJ" && !e.repeat && questLogOpen.current) {
+        e.preventDefault();
+        closeServicePanel();
+        return;
+      }
       if (
         (servicePanelOpen.current && (!movement || seated)) ||
         entryBlocked.current ||
@@ -5393,6 +5565,11 @@ export default function App({
         e.preventDefault();
         if (!stopField()) requestField(true);
         send();
+        return;
+      }
+      if (e.code === "KeyJ" && !e.repeat) {
+        e.preventDefault();
+        openServicePanel("quests");
         return;
       }
       if (e.code === "KeyX" && !e.repeat && live.current.cruiseRelation) {

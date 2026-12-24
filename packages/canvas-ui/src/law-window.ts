@@ -101,7 +101,7 @@ export function createLawWindow(read: () => LawView, actions: LawActions) {
           count > 1 ? `${count} × ${d.name}` : d.name,
           r.x + 58,
           y + 18,
-          { size: 17, width: r.w - 150 },
+          { name: true, size: 17, width: r.w - 150 },
         );
         drawText(ui, "Banned", r.x + r.w - 14, y + 19, {
           size: 15,

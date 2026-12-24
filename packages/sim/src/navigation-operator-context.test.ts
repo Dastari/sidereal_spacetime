@@ -6,6 +6,7 @@ import {
   type AdmittedNavigationContext,
   type NavigationOperatorRegistration,
 } from "./navigation-operator-context";
+import { every } from "@sidereal/content/test-every";
 
 // Synthetic test arguments only: these hashes never enter production registration DATA.
 const registration: NavigationOperatorRegistration = {
@@ -85,28 +86,32 @@ test("one finite exact source is admitted once; ambiguous registration fails clo
 });
 
 describe("current source, exact mount orientation and floor datum", () => {
-  test.each([
-    { blueprintSha256: "9".repeat(64) },
-    { catalogRevision: 5 },
-    { catalogSha256: "8".repeat(64) },
-    { mountSourceId: "other-helm" },
-    { storedMappingAgrees: false },
-    { internalQuarterTurns: 1 },
-    { internalQuarterTurns: 2 },
-    { internalQuarterTurns: 3 },
-    { artQuarterTurns: 0 },
-    { deckElevationM: 1 },
-    { floorElevationM: 0 },
-    { stationX: NaN },
-    { stationY: 3.6 },
-  ])("withdraws qualification for %j", (change) => {
-    expect(
-      registeredNavigationContext([registration], () => ({
-        ...context,
-        ...change,
-      })),
-    ).toBeNull();
-  });
+  test("withdraws qualification for every changed fact", () =>
+    every(
+      [
+        { blueprintSha256: "9".repeat(64) },
+        { catalogRevision: 5 },
+        { catalogSha256: "8".repeat(64) },
+        { mountSourceId: "other-helm" },
+        { storedMappingAgrees: false },
+        { internalQuarterTurns: 1 },
+        { internalQuarterTurns: 2 },
+        { internalQuarterTurns: 3 },
+        { artQuarterTurns: 0 },
+        { deckElevationM: 1 },
+        { floorElevationM: 0 },
+        { stationX: NaN },
+        { stationY: 3.6 },
+      ],
+      (change) => {
+        expect(
+          registeredNavigationContext([registration], () => ({
+            ...context,
+            ...change,
+          })),
+        ).toBeNull();
+      },
+    ));
 });
 
 describe("accepted current occupant and coherent epoch", () => {
@@ -117,24 +122,31 @@ describe("accepted current occupant and coherent epoch", () => {
       tuple,
     });
   });
-  test.each([
-    { connected: false },
-    { dead: true },
-    { recoveryRequested: true },
-    { operational: false },
-    { occupantId: "different-body" },
-    { lifecycle: "installed-dormant" },
-    { seatInstanceRevision: "2" },
-    { bindingInstanceRevision: "2" },
-    { seatRevision: "0" },
-    { visitId: "" },
-    { acceptedX: Infinity },
-    { acceptedY: 3.51 },
-    { standingElevationM: 0 },
-  ])("refuses stale/unavailable accepted rows %j", (change) => {
-    const matched = registeredNavigationContext([registration], () => context)!;
-    expect(
-      acceptedNavigationOperator(matched, { ...tuple, ...change }),
-    ).toBeNull();
-  });
+  test("refuses every stale or unavailable accepted row", () =>
+    every(
+      [
+        { connected: false },
+        { dead: true },
+        { recoveryRequested: true },
+        { operational: false },
+        { occupantId: "different-body" },
+        { lifecycle: "installed-dormant" },
+        { seatInstanceRevision: "2" },
+        { bindingInstanceRevision: "2" },
+        { seatRevision: "0" },
+        { visitId: "" },
+        { acceptedX: Infinity },
+        { acceptedY: 3.51 },
+        { standingElevationM: 0 },
+      ],
+      (change) => {
+        const matched = registeredNavigationContext(
+          [registration],
+          () => context,
+        )!;
+        expect(
+          acceptedNavigationOperator(matched, { ...tuple, ...change }),
+        ).toBeNull();
+      },
+    ));
 });

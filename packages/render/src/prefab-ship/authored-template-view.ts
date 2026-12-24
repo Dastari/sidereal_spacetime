@@ -1,5 +1,12 @@
 import type { ShipStructureView } from "../structure/ship";
-import { replacedByStructure, usesShipStructure } from "../structure/switch";
+import {
+  engineLight,
+  replacedByStructure,
+  usesPartLooks,
+  usesPartsPaint,
+  usesShipStructure,
+} from "../structure/switch";
+import { partLooks } from "./part-looks";
 import { shipBatchesEnabled, tintShipPaint } from "./ship-palette";
 import { structuralDetail } from "./structural-detail";
 import { routePaint } from "./orbital-route-paint";
@@ -34,6 +41,10 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { MOLDED_FINISH_KEY } from "../molded-plastic";
 import { canopyShift, hullPaint } from "@sidereal/content/ship-hull-paint";
+import {
+  componentPaint,
+  componentWears,
+} from "@sidereal/content/ship-component-paint";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { ShipKitSlot } from "@sidereal/content/ship-kit";
 import { compileAuthoredTemplatePlan } from "@sidereal/sim/authored-template-plan";
@@ -58,7 +69,12 @@ import {
 } from "./authored-template-objects";
 import { authoredTemplatePropulsion } from "./authored-template-propulsion";
 import { machineryMotion, playback } from "../orbital-motion";
-import { fleetComponents, fleetFixtures, fleetRoof } from "./fleet-components";
+import {
+  cabinProps,
+  fleetComponents,
+  fleetFixtures,
+  fleetRoof,
+} from "./fleet-components";
 import { mountExhaust, orbitalExhaust } from "./orbital-exhaust";
 import { gunLamps } from "./gun-lamps";
 import { gunPlinth, raisePlate } from "../gun-kit/plinths";
@@ -105,13 +121,17 @@ export async function buildAuthoredTemplateView(
   // Hull, walls, floors and doors built from layers (#509) take the place of the kit's.
   const layered =
     !review && !options.standinComponents && usesShipStructure(scene, doc);
+  // Engines and radiators wear the strong colours of the faction (#885).
+  const dressedParts =
+    !review && !options.standinComponents && usesPartsPaint(scene, doc);
+  const lit = dressedParts && !!engineLight(scene, doc);
   const decor = resolveOrbitalDecor(doc, review);
   const level = options.installations?.deckIndex ?? review?.level ?? 0;
   // Assign the same panel layout before fetching art for either the local
   // model or the public exterior. Distant hulls bake from this exterior.
   if (!review && !options.standinComponents && !layered)
     applyOrbitalRoof(doc, plan, fleetRoof, false, dressed.decals);
-  const equipment =
+  const kitParts =
     review ??
     (options.standinComponents
       ? undefined
@@ -134,6 +154,16 @@ export async function buildAuthoredTemplateView(
                   .map((r) => r.piece),
               ),
         ));
+  const { kit, props, lighting } = await templateAssets();
+  // New shapes for some of the outside parts.
+  const looks =
+    dressedParts && kitParts && usesPartLooks(scene)
+      ? await partLooks(kitParts.pieces)
+      : undefined;
+  const equipment =
+    kitParts && looks?.size
+      ? { ...kitParts, pieces: new Map([...kitParts.pieces, ...looks]) }
+      : kitParts;
   const rake =
     equipment &&
     !layered &&
@@ -150,13 +180,13 @@ export async function buildAuthoredTemplateView(
     applyOrbitalRoof(doc, plan, review.pieces, review.covered, dressed.decals);
     applyOrbitalShoulders(doc, plan, review.pieces, review.above);
   } else if (!options.exteriorOnly && !layered) lineCabins(plan);
-  const { kit, props, lighting } = await templateAssets();
   const propMap = new Map(
     props.pieces.map((p) => [
       p.id,
       { ...p, triangles: review?.pieces.get(p.id)?.triangles ?? p.triangles },
     ]),
   );
+  for (const piece of cabinProps()) propMap.set(piece.id, piece);
   const infusion = review?.pieces.get("medical.infusion");
   if (infusion)
     propMap.set("medical.infusion", {
@@ -342,7 +372,14 @@ export async function buildAuthoredTemplateView(
     const replacement = equipment?.pieces.get(id);
     if (replacement) local.set(id, replacement.bytes);
   }
-  const replacements = review?.pieces ?? (await fleetFixtures(objectRows));
+  const replacements = review
+    ? new Map([
+        ...review.pieces,
+        ...(await fleetFixtures(
+          objectRows.filter(({ piece }) => piece.startsWith("prop.cabin.")),
+        )),
+      ])
+    : await fleetFixtures(objectRows);
   for (const piece of [...kit.pieces, ...propMap.values()]) {
     const replacement = replacements.get(piece.id);
     if (!replacement) continue;
@@ -489,6 +526,9 @@ export async function buildAuthoredTemplateView(
             gunLamps: !options.exteriorOnly,
             themed: true,
             paintKit: !review && shipBatchesEnabled(scene) ? local : undefined,
+            named: dressedParts
+              ? (piece, name) => componentWears(piece, name, lit)
+              : undefined,
             reuseSources: true,
             parent,
             transformGeometry: (row, geometry, transform, materialName) => {
@@ -912,7 +952,12 @@ export async function buildAuthoredTemplateView(
               (r: { piece: string }) => r.piece.startsWith("dorsal."),
             );
           if (
-            tintShipPaint(mesh, (name) => {
+            tintShipPaint(mesh, (name, piece) => {
+              const own =
+                dressedParts &&
+                piece &&
+                componentPaint(theme, piece, name, lit);
+              if (own) return own;
               if (raiderPanel && name === "trim") return gunmetal;
               const slot = authoredThemeSlot(name, kit.palette);
               return slot
@@ -946,6 +991,14 @@ export async function buildAuthoredTemplateView(
     return {
       plan,
       layered,
+      /** Marks of a hull built from layers; it has its own places for them. */
+      decals: layered
+        ? banks.flatMap(({ tag, structure }) =>
+            (structure?.decals ?? []).filter(
+              ({ view }) => tag === "flight" || view === "deck",
+            ),
+          )
+        : undefined,
       footings,
       cargoFloor,
       mapExhaust: mountExhaust(doc, options.catalog, propulsion),

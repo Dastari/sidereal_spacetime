@@ -23,7 +23,6 @@ import {
 } from "@sidereal/sim/prefab-ship-systems";
 import { powerDevices, stepPower } from "@sidereal/sim/ship-power";
 import {
-  activateShipMount,
   ownShipWeapons,
   ownScannerContacts,
   ownTargetIntel,
@@ -31,7 +30,6 @@ import {
   setShipFireMode,
   visibleShipBarrels,
   readShipArmament,
-  fireLockedMissile,
   launchShipMissile,
   setMissileLock,
   ownMissileLock,
@@ -269,21 +267,26 @@ function fixture(
   return { ctx, actor, seat, power, events, advance };
 }
 
+/** The pilot's fire key, straight ahead. */
+const fire = (ctx: any, command: typeof cmd) =>
+  fireShipMountAt(ctx, { ...command, localHeading: 0 });
+/** The pilot's missile key: the lock gives the bearing. */
+const launch = (ctx: any, command: typeof guided) =>
+  launchShipMissile(ctx, { ...command, payload: "he", localHeading: 0 });
+
 test("powered Wren accepts all three roof mounts independently and bounds replay history", () => {
   const { ctx, events, advance } = fixture();
   for (const mountId of ["turret", "guns-a", "guns-b"])
-    activateShipMount(ctx, { ...cmd, mountId });
+    fire(ctx, { ...cmd, mountId });
   expect(events.size).toBe(3);
-  expect(() =>
-    activateShipMount(ctx, { ...cmd, operationId: "early" }),
-  ).toThrow(/cooling/);
+  expect(() => fire(ctx, { ...cmd, operationId: "early" })).toThrow(/cooling/);
   advance();
-  activateShipMount(ctx, { ...cmd, operationId: "second" });
+  fire(ctx, { ...cmd, operationId: "second" });
   advance();
-  activateShipMount(ctx, cmd);
+  fire(ctx, cmd);
   expect(events.get("wren/turret").sequence).toBe(2n);
   for (let i = 3; i <= 22; i++) {
-    activateShipMount(ctx, { ...cmd, operationId: String(i) });
+    fire(ctx, { ...cmd, operationId: String(i) });
     advance();
   }
   expect(events.get("wren/turret").recentRequests).toHaveLength(16);
@@ -292,34 +295,28 @@ test("powered Wren accepts all three roof mounts independently and bounds replay
 
 test("owner alone cannot activate a mount, including after pilot authority is lost", () => {
   const { ctx, actor, seat, events } = fixture();
-  expect(() => activateShipMount(ctx, { ...cmd, shipId: "other" })).toThrow(
-    /pilot/,
-  );
+  expect(() => fire(ctx, { ...cmd, shipId: "other" })).toThrow(/pilot/);
   seat.occupantId = "stranger";
-  expect(() => activateShipMount(ctx, cmd)).toThrow(/pilot/);
+  expect(() => fire(ctx, cmd)).toThrow(/pilot/);
   seat.occupantId = actor.id;
   ctx.pilot = "revoked";
-  expect(() => activateShipMount(ctx, cmd)).toThrow(/pilot/);
+  expect(() => fire(ctx, cmd)).toThrow(/pilot/);
   expect(() => fireShipMountAt(ctx, { ...cmd, localHeading: 0 })).toThrow(
     /pilot/,
   );
   ctx.pilot = actor.id;
   ctx.db.evaBody.characterId.find = () => ({});
-  expect(() => activateShipMount(ctx, cmd)).toThrow(/pilot/);
+  expect(() => fire(ctx, cmd)).toThrow(/pilot/);
   expect(events.size).toBe(0);
 });
 
 test("invalid ID, non-weapon, missing and unsocketed mounts fail closed", () => {
   const { ctx, events } = fixture();
-  expect(() => activateShipMount(ctx, { ...cmd, operationId: "" })).toThrow(
-    /Invalid/,
-  );
-  expect(() => activateShipMount(ctx, { ...cmd, mountId: "sensor" })).toThrow(
+  expect(() => fire(ctx, { ...cmd, operationId: "" })).toThrow(/Invalid/);
+  expect(() => fire(ctx, { ...cmd, mountId: "sensor" })).toThrow(
     /Incompatible/,
   );
-  expect(() => activateShipMount(ctx, { ...cmd, mountId: "missing" })).toThrow(
-    /Unknown/,
-  );
+  expect(() => fire(ctx, { ...cmd, mountId: "missing" })).toThrow(/Unknown/);
   ctx.db.shipMountSlot.by_ship.filter = () => [
     {
       mountId: "turret",
@@ -327,29 +324,29 @@ test("invalid ID, non-weapon, missing and unsocketed mounts fail closed", () => 
       componentDefinitionId: "",
     },
   ];
-  expect(() => activateShipMount(ctx, cmd)).toThrow(/Incompatible/);
+  expect(() => fire(ctx, cmd)).toThrow(/Incompatible/);
   expect(events.size).toBe(0);
 });
 
 test("fresh power, compiled availability and per-placement supply are required", () => {
   const { ctx, power, events } = fixture();
   ctx.timestamp.microsSinceUnixEpoch += 100_001n;
-  expect(() => activateShipMount(ctx, cmd)).toThrow(/unavailable/);
+  expect(() => fire(ctx, cmd)).toThrow(/unavailable/);
   ctx.timestamp.microsSinceUnixEpoch = power.solvedMicros;
   power.corePowered = false;
-  expect(() => activateShipMount(ctx, cmd)).toThrow(/unavailable/);
+  expect(() => fire(ctx, cmd)).toThrow(/unavailable/);
   power.corePowered = true;
   power.supplyJson = JSON.stringify({ ...runtime.supply, "mount:turret": 0 });
-  expect(() => activateShipMount(ctx, cmd)).toThrow(/unavailable/);
+  expect(() => fire(ctx, cmd)).toThrow(/unavailable/);
   power.supplyJson = JSON.stringify(runtime.supply);
   ctx.db.shipSystemsDirty.shipId.find = () => ({});
-  expect(() => activateShipMount(ctx, cmd)).toThrow(/unavailable/);
+  expect(() => fire(ctx, cmd)).toThrow(/unavailable/);
   expect(events.size).toBe(0);
 });
 
 test("only the occupied helm and discovered ship observers receive public effects, without receipts", () => {
   const { ctx } = fixture();
-  activateShipMount(ctx, cmd);
+  fire(ctx, cmd);
   const expected = [
     {
       key: "wren/turret",
@@ -370,19 +367,15 @@ test("only the occupied helm and discovered ship observers receive public effect
 
 test("replays and cooldowns cannot drain reserves twice", () => {
   const { ctx } = fixture();
-  activateShipMount(ctx, cmd);
+  fire(ctx, cmd);
   const [first] = ownShipDefense(ctx);
   expect(first.shotsLeft).toBeGreaterThan(0);
-  activateShipMount(ctx, cmd);
-  expect(() =>
-    activateShipMount(ctx, { ...cmd, operationId: "retry" }),
-  ).toThrow(/cooling/);
+  fire(ctx, cmd);
+  expect(() => fire(ctx, { ...cmd, operationId: "retry" })).toThrow(/cooling/);
   expect(ownShipDefense(ctx)).toEqual([first]);
   const [row] = ctx.db.shipReserve.values.values();
   row.spentGrams = 999999999n;
-  expect(() => activateShipMount(ctx, { ...cmd, mountId: "guns-b" })).toThrow(
-    /Magazine/,
-  );
+  expect(() => fire(ctx, { ...cmd, mountId: "guns-b" })).toThrow(/Magazine/);
 });
 test("auto ignores neutral ships, pauses in cruise and clears on lease loss", () => {
   const { ctx, events, advance } = fixture();
@@ -476,9 +469,6 @@ test("manual turret bearings cross the stern while fixed cones still constrain m
   ]);
   setShipDefense(ctx, { shipId, enabled: true });
   advance();
-  activateShipMount(ctx, cmd);
-  expect(ownShipDefense(ctx)[0].enabled).toBe(true);
-  expect(events.get("wren/turret").sequence).toBe(1n);
   fireShipMountAt(ctx, { ...cmd, operationId: "other", localHeading: Math.PI });
   expect(events.get("wren/turret").sequence).toBe(2n);
   fireShipMountAt(ctx, { ...cmd, mountId: "guns-a", localHeading: -0.2 });
@@ -934,7 +924,7 @@ test("supercruise blocks weapons before the first power solve even without a spr
   expect(online()).toBe(true);
   ctx.db.shipTransit = { shipId: { find: () => ({ reason: "", speed: 0 }) } };
   expect(online()).toBe(false);
-  expect(() => activateShipMount(ctx, { ...cmd, mountId: "guns" })).toThrow(
+  expect(() => fire(ctx, { ...cmd, mountId: "guns" })).toThrow(
     /Leave cruise before firing/,
   );
   expect(() => setMissileLock(ctx, designation)).toThrow(
@@ -952,7 +942,7 @@ test("seeker acquires over server time, follows target motion, and honours repla
     readyMicros: 1800000n,
   });
   expect(ownMissileLock({ ...ctx, sender: "other" })).toEqual([]);
-  expect(() => fireLockedMissile(ctx, guided)).toThrow(/lock/);
+  expect(() => launch(ctx, guided)).toThrow(/lock/);
   advance(600000n);
   stepMissileLocks(ctx);
   setMissileLock(ctx, designation);
@@ -962,17 +952,15 @@ test("seeker acquires over server time, follows target motion, and honours repla
   stepMissileLocks(ctx);
   expect(ownMissileLock(ctx)[0].ready).toBe(true);
   target.x += 17;
-  expect(() =>
-    fireLockedMissile(ctx, { ...guided, variant: "breaker" }),
-  ).toThrow(/lock/);
-  expect(() => fireLockedMissile(ctx, { ...guided, mountId: "guns" })).toThrow(
+  expect(() => launch(ctx, { ...guided, variant: "breaker" })).toThrow(/lock/);
+  expect(() => launch(ctx, { ...guided, mountId: "guns" })).toThrow(
     /unavailable/,
   );
-  fireLockedMissile(ctx, guided);
-  fireLockedMissile(ctx, guided);
-  expect(() =>
-    fireLockedMissile(ctx, { ...guided, operationId: "again" }),
-  ).toThrow(/cooling/);
+  launch(ctx, guided);
+  launch(ctx, guided);
+  expect(() => launch(ctx, { ...guided, operationId: "again" })).toThrow(
+    /cooling/,
+  );
   expect(events.size).toBe(1);
   expect(visibleShipMountTraces(ctx)[0]).toMatchObject({
     hit: false,
@@ -986,9 +974,7 @@ test("seeker acquires over server time, follows target motion, and honours repla
   stepMissileLocks(ctx);
   expect(ownMissileLock(ctx)[0].ready).toBe(true);
   advance(48000000n);
-  expect(() =>
-    fireLockedMissile(ctx, { ...guided, operationId: "late" }),
-  ).toThrow(/lock/);
+  expect(() => launch(ctx, { ...guided, operationId: "late" })).toThrow(/lock/);
   stepMissileLocks(ctx);
   expect(ownMissileLock(ctx)).toEqual([]);
 });
@@ -1020,7 +1006,7 @@ test("locked launch remains scoped to live scanner, line of sight, cone, target 
         "mount:sensor": 0,
       });
     if (kind === "pilot") ctx.pilot = "revoked";
-    expect(() => fireLockedMissile(ctx, guided), kind).toThrow();
+    expect(() => launch(ctx, guided), kind).toThrow();
     expect(ctx.db.shipReserve.values.size).toBe(0);
     advance();
     stepMissileLocks(ctx);
@@ -1050,9 +1036,7 @@ test("breaker needs a closer contact and longer acquisition, cancellations preve
   });
   setMissileLock(ctx, breaker);
   expect(ownMissileLock(ctx)).toEqual([]);
-  expect(() =>
-    fireLockedMissile(ctx, { ...guided, variant: "breaker" }),
-  ).toThrow(/lock/);
+  expect(() => launch(ctx, { ...guided, variant: "breaker" })).toThrow(/lock/);
 });
 
 test("triple heavy gun rotates through all three sockets and shares cooldown with full salvo", () => {
@@ -1732,9 +1716,7 @@ test("registered defense platforms refuse manual firing even with stale seat cre
   db.defensePlatform = { shipId: { find: () => ({ id: "sentinel", shipId }) } };
   ctx.pilot = seat.occupantId = actor.id;
   seat.operational = true;
-  expect(() =>
-    activateShipMount(ctx, { ...cmd, mountId: guns[0].mount }),
-  ).toThrow(/pilot/);
+  expect(() => fire(ctx, { ...cmd, mountId: guns[0].mount })).toThrow(/pilot/);
   tick();
   expect(events.size).toBe(0);
 });
@@ -1802,7 +1784,7 @@ test("the chart filters admitted ships by powered scanner arc and current return
     atWar: true,
   });
   expect(view()[0]).toMatchObject({
-    faction: "Federation",
+    faction: "Orion Crest",
     hostile: true,
     atWar: true,
     platform: true,
@@ -1927,7 +1909,7 @@ test("offline, EVA and unowned sensors return no plot, gravity is passive and ac
   expect(plot().gravity.map((b) => b.bodyId)).toEqual(["sun", "planet"]);
   expect(plot().echoes[0]).toMatchObject({
     station: true,
-    faction: "Federation",
+    faction: "Orion Crest",
   });
   local.heading = Math.PI;
   expect(plot().echoes).toEqual([]);

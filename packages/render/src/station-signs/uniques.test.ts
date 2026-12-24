@@ -1,8 +1,5 @@
 import { expect, it } from "vitest";
-import {
-  UNIQUE_FACTIONS,
-  type UniqueFaction,
-} from "@sidereal/content/faction-uniques";
+import { type UniqueFaction } from "@sidereal/content/faction-uniques";
 import type { SignAtlas } from "./atlas";
 import { SignQuads } from "./quads";
 import { uniquesSign } from "./uniques";
@@ -30,16 +27,14 @@ function drawn(faction?: UniqueFaction) {
 
 it("heads each faction's rack with its name and emblem", () => {
   const { marks, words } = drawn("aurelian");
-  expect(words).toContain("AURELIAN");
+  expect(words).toContain("HAMAL");
   expect(marks).toContain("faction-sun");
 });
 
 it("never shows the name or the emblem of a faction players only hear rumours of", () => {
   const { marks, words } = drawn("covert");
-  expect(words).toContain("UNKNOWN");
+  expect(words).toBe("UNKNOWN");
   expect(marks.filter((m) => m.startsWith("faction-"))).toEqual([]);
-  for (const word of UNIQUE_FACTIONS.covert.name.toUpperCase().split(" "))
-    expect(words).not.toContain(word);
 });
 
 it("stands in front of the rack's hood, so that every line can be read", () => {

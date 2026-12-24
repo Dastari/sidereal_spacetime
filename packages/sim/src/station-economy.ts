@@ -1,0 +1,278 @@
+/**
+ * The shop economy of a station (#924): what is on a shelf, what the shops can pay, and what the
+ * ships bring. Pure, for server and browser alike; the numbers are `@sidereal/content/shop-economy`.
+ * Nothing here refills by itself except the basics, up to their reserve.
+ */
+import { hash01 } from "@sidereal/content/construction-grammar";
+import {
+  DELIVERY_LEAD_HOURS,
+  DELIVERY_ROUTES,
+  type DeliveryRoute,
+  PARTS_PIECES,
+  SHOP_PRICES,
+  SHOP_PURSE,
+  SHOP_STOCK,
+  type StockKind,
+  stockKind,
+  SUPPLY_FILL,
+  SUPPLY_LINES,
+} from "@sidereal/content/shop-economy";
+import type { InventoryDefinition } from "@sidereal/content/inventory";
+import {
+  shopOffers,
+  STATION_SHOPS,
+  type ShopOffer,
+  type StationShop,
+  wareKey,
+} from "@sidereal/content/station-shops";
+
+/** What the database remembers about one kind of goods in one shop. */
+export interface ShelfRow {
+  quantity: number;
+  /** Basics: since when the reserve is being filled up, microseconds. */
+  sinceMicros: bigint;
+}
+/** One shelf of a plan: a model in one quality, in one shop. */
+export interface Shelf {
+  shop: StationShop;
+  offer: ShopOffer;
+  kind: StockKind;
+}
+const MINUTE = 60_000_000n;
+const HOUR = 60n * MINUTE;
+const RESERVE_MICROS = BigInt(SHOP_STOCK.reserveMinutes) * MINUTE;
+
+const plans = new Map<string, readonly Shelf[]>();
+/** Every shelf of the shops of a plan. */
+export function planShelves(planId: string): readonly Shelf[] {
+  let shelves = plans.get(planId);
+  if (!shelves) {
+    shelves = STATION_SHOPS.filter((s) => s.planId === planId).flatMap((shop) =>
+      shopOffers(shop).map((offer) => ({
+        shop,
+        offer,
+        kind: stockKind(shop, offer),
+      })),
+    );
+    plans.set(planId, shelves);
+  }
+  return shelves;
+}
+const keys = new Map<string, string>();
+/** Names the goods of all shelves of a plan. */
+export function goodsKey(planId: string): string {
+  let key = keys.get(planId);
+  if (key === undefined) {
+    const names = planShelves(planId).map(
+      ({ shop, offer }) => `${shop.id} ${wareKey(offer)}`,
+    );
+    key = `${names.length}/${hash01(...names)}`;
+    keys.set(planId, key);
+  }
+  return key;
+}
+
+/** The station keeps this much of its basics by itself. */
+export const reserveOf = (full: number) =>
+  Math.ceil(full * SHOP_STOCK.reserveShare);
+/** What is on a shelf now. A basic one fills up again, but only to its reserve. */
+export function shelfNow(
+  row: ShelfRow | undefined,
+  { shop, offer }: Pick<Shelf, "shop" | "offer">,
+  nowMicros: bigint,
+): ShelfRow {
+  // The browser may know a shop before its shelves.
+  if (!row) return { quantity: offer.full, sinceMicros: nowMicros };
+  const reserve = reserveOf(offer.full);
+  if (stockKind(shop, offer) !== "basic" || row.quantity >= reserve)
+    return { quantity: row.quantity, sinceMicros: nowMicros };
+  const passed = nowMicros - row.sinceMicros;
+  const made =
+    passed > 0n ? Number((passed * BigInt(reserve)) / RESERVE_MICROS) : 0;
+  return row.quantity + made >= reserve
+    ? { quantity: reserve, sinceMicros: nowMicros }
+    : {
+        quantity: row.quantity + made,
+        // What is half made stays half made.
+        sinceMicros:
+          row.sinceMicros + (BigInt(made) * RESERVE_MICROS) / BigInt(reserve),
+      };
+}
+
+/** What one costs now. Basics and the goods of a faction keep their price. */
+export function askPrice(
+  { shop, offer }: Pick<Shelf, "shop" | "offer">,
+  quantity: number,
+): number {
+  const kind = stockKind(shop, offer);
+  if (kind === "basic" || kind === "issue") return offer.price;
+  const { empty, full, least } = SHOP_PRICES.ask,
+    filled = quantity / offer.full;
+  const times =
+    filled <= 1
+      ? empty - (empty - full) * filled
+      : Math.max(least, full - (full - least) * (filled - 1));
+  // Rounded up, or cheap goods would fall below the least a shop may ask.
+  return Math.ceil(offer.price * times - 1e-9);
+}
+/** What a shop pays for something of this worth. Without a shelf for it: as for a full one. */
+export function payPrice(
+  worth: bigint,
+  shelf?: { quantity: number; full: number },
+): bigint {
+  const { empty, full, least } = SHOP_PRICES.pay,
+    filled = shelf ? shelf.quantity / shelf.full : 1;
+  const share =
+    filled <= 1
+      ? empty - (empty - full) * filled
+      : Math.max(least, full - (full - least) * (filled - 1));
+  return BigInt(Math.floor(Number(worth) * share + 1e-9));
+}
+
+/** A shelf on the first day, always the same for the same station and goods. */
+export function openingAmount(stationId: string, shelf: Shelf): number {
+  const { full } = shelf.offer;
+  const chance = (what: string) =>
+    hash01(
+      stationId,
+      shelf.shop.id,
+      shelf.offer.definitionId,
+      shelf.offer.quality,
+      what,
+    );
+  if (shelf.kind === "basic") return full;
+  if (shelf.kind === "scarce") return Math.round(chance("fill") * full);
+  if (chance("empty") < SHOP_STOCK.emptyShare) return 0;
+  const { leastShare } = SHOP_STOCK;
+  return Math.max(
+    1,
+    Math.round((leastShare + chance("fill") * (1 - leastShare)) * full),
+  );
+}
+
+export interface PurseRow {
+  credits: bigint;
+  /** Up to when the daily money has been counted. */
+  sinceMicros: bigint;
+}
+const MICROS_PER_CREDIT = (24n * HOUR) / BigInt(SHOP_PURSE.aDay);
+const PURSE_MOST = BigInt(SHOP_PURSE.most);
+/** What the shops can pay now. Money comes in evenly over the day. */
+export function purseNow(row: PurseRow, nowMicros: bigint): PurseRow {
+  if (row.credits >= PURSE_MOST)
+    return { credits: row.credits, sinceMicros: nowMicros };
+  const passed = nowMicros - row.sinceMicros;
+  const came = passed > 0n ? passed / MICROS_PER_CREDIT : 0n;
+  return row.credits + came >= PURSE_MOST
+    ? { credits: PURSE_MOST, sinceMicros: nowMicros }
+    : {
+        credits: row.credits + came,
+        sinceMicros: row.sinceMicros + came * MICROS_PER_CREDIT,
+      };
+}
+export const openingPurse = (nowMicros: bigint): PurseRow => ({
+  credits: BigInt(SHOP_PURSE.aDay),
+  sinceMicros: nowMicros,
+});
+/** The purse after a sale. What it holds never goes over the limit by it. */
+export function purseAfterSale({ credits }: PurseRow, spent: bigint): bigint {
+  const share = BigInt(Math.floor(Number(spent) * SHOP_PURSE.spentShare));
+  return credits >= PURSE_MOST
+    ? credits
+    : credits + share > PURSE_MOST
+      ? PURSE_MOST
+      : credits + share;
+}
+/** Whether a shop still takes one more of something it has a shelf for. */
+export const takesMore = (quantity: number, full: number) =>
+  quantity < full * SHOP_STOCK.most;
+
+/** The first visit of a route after this moment. A visit that was missed is not made up for. */
+export function nextVisit(route: DeliveryRoute, afterMicros: bigint): bigint {
+  const { everyHours, offsetHours } = DELIVERY_ROUTES[route],
+    every = BigInt(everyHours) * HOUR,
+    offset = BigInt(offsetHours) * HOUR;
+  return ((afterMicros - offset) / every + 1n) * every + offset;
+}
+export const loadedAt = (arrivesMicros: bigint) =>
+  arrivesMicros - BigInt(DELIVERY_LEAD_HOURS) * HOUR;
+
+/** Goods aboard a ship as they are written down: shop, model, quality, count. */
+export type Cargo = [string, string, string, number][];
+export const parseCargo = (goods: string) => JSON.parse(goods) as Cargo;
+
+export interface StockedShelf extends Shelf {
+  quantity: number;
+}
+export interface DeliveryLine {
+  shelf: Shelf;
+  count: number;
+}
+/** What a ship takes aboard, by what is short when it leaves. The emptiest shelves come first,
+ * with some luck in it, so that no shelf waits for ever. */
+export function loadDelivery(
+  route: DeliveryRoute,
+  shelves: readonly StockedShelf[],
+  /** Names the visit: the same visit is always loaded the same way. */
+  visit: string,
+  massOf: (definitionId: string) => InventoryDefinition["massKg"],
+): DeliveryLine[] {
+  let massLeft = DELIVERY_ROUTES[route].massKg;
+  const lines: DeliveryLine[] = [];
+  const luck = ({ shop, offer }: Shelf) =>
+    hash01(visit, shop.id, offer.definitionId, offer.quality);
+  const load = (
+    from: readonly StockedShelf[],
+    most: number,
+    luckShare: number,
+    batchOf: (shelf: StockedShelf) => number,
+  ) => {
+    const order = from
+      .map((shelf) => ({
+        shelf,
+        turn: shelf.quantity / shelf.offer.full + luck(shelf) * luckShare,
+      }))
+      .sort((a, b) => a.turn - b.turn);
+    let taken = 0;
+    for (const { shelf } of order) {
+      if (taken >= most) break;
+      const mass = Math.max(massOf(shelf.offer.definitionId), 0.01);
+      const count = Math.min(
+        batchOf(shelf),
+        shelf.offer.full - shelf.quantity,
+        Math.floor(massLeft / mass),
+      );
+      if (count <= 0) continue;
+      lines.push({ shelf, count });
+      massLeft -= count * mass;
+      taken++;
+    }
+  };
+  const below = (share: number, ...kinds: StockKind[]) =>
+    shelves.filter(
+      ({ kind, quantity, offer }) =>
+        kinds.includes(kind) && quantity < Math.max(1, offer.full * share),
+    );
+  if (route === "parts") {
+    load(below(0.5, "scarce"), PARTS_PIECES.scarce, 0.6, () => 1);
+    load(below(0.5, "issue"), PARTS_PIECES.issue, 0.6, () => 1);
+    return lines;
+  }
+  const ordinary = shelves.filter(({ kind }) => kind === "ordinary");
+  const filled =
+    ordinary.reduce(
+      (sum, s) => sum + Math.min(1, s.quantity / s.offer.full),
+      0,
+    ) / Math.max(1, ordinary.length);
+  // At 35% it brings the most, at the share it fills up to the least.
+  const short = Math.min(1, Math.max(0, (SUPPLY_FILL - filled) / 0.4));
+  load(
+    below(SUPPLY_FILL, "ordinary", "basic"),
+    Math.round(
+      SUPPLY_LINES.least + (SUPPLY_LINES.most - SUPPLY_LINES.least) * short,
+    ),
+    4,
+    ({ offer }) => Math.ceil(offer.full / 4),
+  );
+  return lines;
+}

@@ -1,3 +1,4 @@
+import { nameText } from "./kit/display/text";
 import type { Scene } from "@babylonjs/core/scene";
 import { SHIP_COMPONENT_CHANNEL_UNITS } from "@sidereal/content/ship-components";
 import {
@@ -282,7 +283,11 @@ export function createSystemsInspectionUI(
       return;
     }
     const x = r.x + 12;
-    drawText(ui, component.name, x, r.y + 13, { size: 18, width: r.w - 64 });
+    drawText(ui, component.name, x, r.y + 13, {
+      name: true,
+      size: 18,
+      width: r.w - 64,
+    });
     drawIconButton(
       ui,
       "inspector-focus",
@@ -437,7 +442,7 @@ export function createSystemsInspectionUI(
     if (frame.w >= 640)
       drawText(
         ui,
-        `${name} · Local plan · Live ship unchanged`,
+        `${nameText(name)} · Local plan · Live ship unchanged`,
         frame.x + frame.w - 58,
         frame.y + 15,
         { size: 14, align: "right", color: palette.muted, width: frame.w / 2 },

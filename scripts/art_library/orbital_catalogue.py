@@ -200,6 +200,11 @@ def grid(mount, footprint, envelope, stats, *, inset=0):
     return result
 
 
+# The file of a gun keeps its first name; players read these (#899).
+FACTION = {"federation": "Orion Crest"}
+SHOWN = {"Bastion": "Redan", "Vantage": "Coupure"}
+
+
 def label(stem):
     words = re.sub(r"(?<!\d)\.|\.(?!\d)|[-_@#]", " ", stem).strip()
     return words.replace("  ", " ").capitalize()
@@ -304,7 +309,7 @@ def classify(path, crew):
             return "Equipment", "Firearms", f"{code.upper()} {title.title()}"
         if revision == "faction-uniques-r001":
             _, faction, chassis = stem.split("_")
-            house = {"industrial": "Frontier Industrial", "aegis": "Aegis Naval", "helix": "Helix Research", "corsair": "Corsair Salvage", "verdant": "Verdant Logistics", "umbra": "Umbra Syndicate", "security": "Common Watch", "covert": "", "aurelian": "Aurelian Synod", "crystalline": "Vitreous Choir"}
+            house = {**FACTION, "industrial": "Windarra Industrial", "aegis": "Kossol Naval", "helix": "Astrarium Research", "corsair": "Scroby Salvage", "verdant": "Dufflin Logistics", "umbra": "Almonde Syndicate", "security": "Common Watch", "covert": "", "aurelian": "Hamal Synod", "crystalline": "Vitreous Nonet"}
             return "Equipment", "Firearms", f"{house.get(faction, faction.title())} {chassis.title()}".strip()  # players only hear rumours of the covert faction
         if revision == FIELD.split("/")[1]:
             return "Equipment", "Field equipment", name
@@ -435,7 +440,7 @@ def classify(path, crew):
             "fabricator_lg": "Large fabricator",
         }.get(parent, label(parent))
         size = {"sm": "Small", "md": "Medium", "lg": "Large", "xl": "Extra large"}[size]
-        return "Interiors", "Factory machines", f"{machine} · {size} · {label(theme)}"
+        return "Interiors", "Factory machines", f"{machine} · {size} · {FACTION.get(theme, label(theme))}"
     raise ValueError(f"Unclassified asset {path}")
 
 
@@ -573,6 +578,8 @@ def build():
             name = cargo["displayName"]
         else:
             group, category, name = classify(path, crew)
+            if category == "Firearms":
+                name = " ".join(SHOWN.get(word, word) for word in name.split(" "))
         row = dict(
             id=kit.get(relative, relative[:-4]),
             name=name,

@@ -3,7 +3,7 @@ import { shipBatchesEnabled } from "./prefab-ship/ship-palette";
 import { playback } from "./orbital-motion";
 import { sessionTemplate } from "./orbital-session";
 import { shipSystems } from "./prefab-ship/orbital-systems";
-import { usesShipStructure } from "./structure/switch";
+import { engineLight, usesShipStructure } from "./structure/switch";
 import { isWayfarerHullAccessProfile } from "@sidereal/content/hull-access-profile";
 import { readFurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import { isWayfarerAccessProfile } from "@sidereal/content/wayfarer-access-profile";
@@ -57,6 +57,8 @@ export interface PrefabShipViewHandle {
   darkRooms?(): number;
   /** The covers fitted over its outside parts (`visible_ship_covers`). Says if the picture changed. */
   setCovers?(kinds: string): boolean;
+  /** The name its player gave it, on the hull; empty for the design's. Says if it changed. */
+  setName?(name: string): boolean;
   /** Animate door leaves (airlock outer door from the EVA cycle, interior doors on approach). */
   updateDoors(input: import("./prefab-ship/doors").DoorUpdate): void;
   /** Wall button lights and press flashes by button device id (ship logic). */
@@ -176,6 +178,7 @@ export async function loadPrefabShipPresentation(
     controls.thrustByMount = thrustByMount;
     const local =
       !visualVariant && sessionTemplate(scene.getEngine().getRenderingCanvas());
+    if (!visualVariant && !local) controls.plume = engineLight(scene, doc);
     const view = await createPrefabShipView(scene, doc, {
       playback: controls,
       localTemplate: local ? { ...local, playback: controls } : undefined,
@@ -201,6 +204,7 @@ export async function loadPrefabShipPresentation(
       doc.id === "fed.m.wayfarer" ? shipRoot : view.root,
       doc.theme,
       {
+        plume: controls.plume,
         onGlowMesh(mesh) {
           includeGlowMesh(mesh);
         },
@@ -479,6 +483,7 @@ export async function loadPrefabShipPresentation(
       onError: (error) => console.warn("ship covers unavailable", error),
     });
     cleanups.push(() => covers.dispose());
+    let painted = "";
     const handle: PrefabShipViewHandle = {
       updateSystems(state, now, reduced) {
         const changed = systems(state, now, reduced, interior);
@@ -487,6 +492,11 @@ export async function loadPrefabShipPresentation(
         return changed;
       },
       setCovers: (kinds) => covers.set(kinds),
+      setName(name) {
+        if (name === painted) return false;
+        view.setName((painted = name));
+        return true;
+      },
       darkRooms: () => controls.darkRooms ?? 0,
       setFlightScale: detail?.update,
       setDormant(dormant) {

@@ -26,14 +26,14 @@ import { createStationVessel } from "./station/vessel";
  * No two surfaces of ways, walls and floors in one plane (#769): a graphics card
  * draws such a pair in shreds that change with every step of the camera, and the
  * software pictures of a review hardly show it. Everything here is what the game
- * draws, from all four sides and all four corners, so with the near sides cut low.
+ * draws, from all four sides and all four corners, so with the near walls cut low.
  *
  * `STATION_PLANES=all` asks every stop of every stair, lift and hoist and every
  * room; that takes minutes. Furniture and devices have their own test (#768).
  */
 const ALL = process.env.STATION_PLANES === "all";
 const TILT = 0.95,
-  /** Quarter turns of the camera; from a corner two sides are cut low at once. */
+  /** Quarter turns of the camera; from a corner two walls are cut low at once. */
   SIDES = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5],
   /** Bigger than what the eye can find: 5 cm². */
   LEAST_M2 = 5e-4;
@@ -151,6 +151,7 @@ const places: Place[] = ALL
       before("hoist-152-60", 1), // in a corner where the wall across ends
       before("l3-lift-9", 1), // hoists beside each other are near
       inside("exchange"), // a counter that belongs to two rooms
+      inside("counter"), // over a lift whose wall is cut on the deck below
     ];
 let visits = 0;
 

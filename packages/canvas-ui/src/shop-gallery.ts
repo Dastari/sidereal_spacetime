@@ -8,6 +8,7 @@ import {
   SHOP_BUY_LIMIT,
   shopCurrency,
   shopOffers,
+  showroomOffers,
   stationShop,
   wareKey,
 } from "@sidereal/content/station-shops";
@@ -15,6 +16,7 @@ import type { InventoryState } from "./inventory";
 import type { KitPage, KitPageFrame } from "./kit/gallery-page";
 import { drawSurface } from "./kit/display/card";
 import { inset } from "./kit/display/layout";
+import { nameText } from "./kit/display/text";
 import { createFreightWindow, type FreightView } from "./shop-freight";
 import { createKioskWindow } from "./shop-kiosk";
 import type { ShopJob } from "./shop-jobs";
@@ -39,6 +41,7 @@ const worn = (
 /** A shop with local stock and money. Nothing here reaches the game. */
 export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
   const shop = stationShop(shopId)!;
+  const hall = showroomOffers(shop);
   const stock = new Map(shopOffers(shop).map((o) => [wareKey(o), o.full]));
   let balance = shop.faction ? 185 : 2_400;
   let state: ShopJob["state"] = "free";
@@ -54,16 +57,30 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
     sign: shop.neon.text,
     icon: shopIcon(shop.neon.icon),
     accent: shop.neon.color,
-    goods: shopOffers(shop).map((o) => ({
+    goods: [
+      ...shopOffers(shop).map((o) => ({ ...o, soldAt: undefined })),
+      ...(hall?.offers ?? []).map((o) => ({
+        ...o,
+        soldAt: `${hall!.shop.name}, deck 2`,
+      })),
+    ].map((o) => ({
       definition: INVENTORY_DEFINITIONS.find((d) => d.id === o.definitionId)!,
       section: o.section,
       quality: o.quality,
       level: o.level,
       price: o.price,
       opensAt: o.opensAt,
-      left: stock.get(wareKey(o))!,
+      freight: o.freight,
+      soldAt: o.soldAt,
+      left: stock.get(wareKey(o)) ?? o.full,
     })),
     resale: resale.slice(sold),
+    trade: {
+      ship: { name: "Supply ship", when: "in 2 h 10 min", brings: 9 },
+      short: shop.faction ? [] : ["Escarp service rifle", "Field pack"],
+      wanted: ["Rifles", "Close range"],
+      purse: 5_300,
+    },
     currency: shopCurrency(shop),
     balance,
     faction: shop.faction && {
@@ -99,7 +116,7 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
       stock.set(ware, stock.get(ware)! - quantity);
       balance -= price * quantity;
       notice = {
-        text: `Bought ${quantity > 1 ? quantity + " × " : ""}${inventoryDefinition(id).name}`,
+        text: `Bought ${quantity > 1 ? quantity + " × " : ""}${nameText(inventoryDefinition(id).name)}`,
         tone: "success",
       };
       ui.invalidate();

@@ -64,13 +64,14 @@ import { createRemoteDarkness } from "./remote-dark";
 import { createShipCovers, type ShipCovers } from "./ship-covers";
 import { advanceDark } from "./running-dark";
 import { createPrefabShipView } from "./ship-view";
-import { usesShipStructure } from "../structure/switch";
+import { engineLight, usesShipStructure } from "../structure/switch";
 import {
   createFederationFleetAccessDoors,
   isFederationFleet,
   usesFleetAccessDoors,
 } from "./federation-fleet-access";
 import { createExteriorPanelLibrary } from "./logic-panels";
+import { ownName } from "./name-boards";
 import type { ShipAccessDoorPiece } from "@sidereal/content/ship-access-doors";
 import {
   WAYFARER_ACCESS_DOORS,
@@ -95,6 +96,7 @@ export interface RemoteShipSnapshot {
     shipId: string;
     publishedExteriorAssetId: string;
     appearanceRevision: bigint;
+    displayName?: string;
   }[];
 }
 /** The accepted shared-world store (packages/net SharedWorldStore). */
@@ -184,6 +186,8 @@ export interface RemoteExteriorPrototype {
   readonly sources: readonly Mesh[];
   /** Hull theme (exhaust colour) and nozzle geometry keyed by flight source id (exhaust.ts). */
   readonly theme: ShipPrefabDocumentV1["theme"];
+  /** Light of its engines, when it is not the usual blue. */
+  readonly plume?: Color3;
   readonly mapExhaust?: (jets: ExhaustJet[]) => ExhaustJet[];
   readonly nozzles: readonly Omit<ExhaustJet, "throttle">[];
   readonly metrics: {
@@ -204,6 +208,8 @@ export interface RemoteExteriorPrototype {
     /** Allocate the expensive native instances only when selected for full detail. */
     prepareFull?: (px?: number) => void;
     releaseFull?: () => void;
+    /** A name of its own on the hull; undefined for the design's. */
+    setName?: (name: string | undefined) => void;
   };
   dispose(): void;
 }
@@ -367,6 +373,7 @@ export async function loadRemoteExteriorPrototype(
       return bank.sources.length ? [...sources, ...bank.sources] : sources;
     },
     theme: resolved.doc.theme,
+    plume: engineLight(scene, resolved.doc),
     nozzles,
     mapExhaust: view.mapExhaust,
     metrics: {
@@ -512,6 +519,9 @@ interface Entry extends ExteriorMotion {
   accessNeedsSync?: boolean;
   prepareFull?: (px?: number) => void;
   releaseFull?: () => void;
+  setName?: (name: string | undefined) => void;
+  /** What its player called it, where that is not the design's name. */
+  name?: string;
   lastFullAt?: number;
   detailed?: boolean;
   rankedTier?: ShipLodTier;
@@ -669,7 +679,7 @@ export function createRemoteShipExteriors(
     entry.rankedTier = undefined;
     entry.extendedShell = false;
     entry.full = entry.proxy = entry.prototype = entry.tier = undefined;
-    entry.prepareFull = entry.releaseFull = undefined;
+    entry.prepareFull = entry.releaseFull = entry.setName = undefined;
     entry.activeMounts = entry.updateMotion = undefined;
     entry.lastFullAt = undefined;
     entry.detailed = false;
@@ -790,6 +800,7 @@ export function createRemoteShipExteriors(
     instance.full.setEnabled(false);
     instance.proxy.setEnabled(false);
     Object.assign(entry, { prototype, ...instance });
+    entry.setName?.(entry.name);
     if (entry.shipId === (options.warmShipId?.() ?? options.localShipId()))
       prepareWarm(entry);
   };
@@ -905,6 +916,8 @@ export function createRemoteShipExteriors(
         entry.key = resolved?.key;
       }
       if (resolved) {
+        entry.name = ownName(d?.displayName, resolved.doc);
+        entry.setName?.(entry.name);
         request(resolved);
         attach(entry);
         if (id === warm && entry.prototype) prepareWarm(entry);
@@ -974,6 +987,11 @@ export function createRemoteShipExteriors(
           (full?.isEnabled() || proxy?.isEnabled())
         )
           yield { root, doc: prototype.nativeAccess.doc };
+    },
+    /** The name of its own on a ship's hull, empty for its design's. Undefined: not known yet. */
+    ownName(id: string) {
+      const entry = entries.get(id);
+      return entry?.key ? (entry.name ?? "") : undefined;
     },
     get nearbyReserveMs() {
       return nearbyReserveMs;
@@ -1310,6 +1328,7 @@ export function createRemoteShipExteriors(
             scene,
             entry.root,
             entry.prototype.theme,
+            { plume: entry.prototype.plume },
           );
           const active = jetsFromLayout(
             entry.prototype.nozzles,

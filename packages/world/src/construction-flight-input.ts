@@ -47,8 +47,7 @@ import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
 import {
   PREFAB_FLIGHT_DEFINITION,
   prefabFlightInput,
-  prefabDocumentOf,
-  prefabFlightModel,
+  sharedPrefabFlightModel,
   prefabPlacedObjectId,
   type PrefabFlightModel,
 } from "@sidereal/sim/prefab-flight";
@@ -104,8 +103,7 @@ class FlightSource {
   }
   flightModel() {
     if (!this.model) {
-      const { document, catalog } = prefabDocumentOf(this.documentJson);
-      const model = prefabFlightModel(document, catalog);
+      const model = sharedPrefabFlightModel(this.documentJson);
       const placed = model.parts.map(({ sourceId, ...part }) => ({
         ...part,
         id: prefabPlacedObjectId(this.shipId, sourceId),

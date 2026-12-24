@@ -11,7 +11,7 @@ export const FEDERATION_FLEET_PINS: readonly PinnedPrefabShip[] = [
     flightDefinitionSha256:
       "4f11706461ca241a59edf4f777f2c7ea39dd2223dc5a5c966acc595b01bffe29",
     description:
-      "Petrel (provisional Federation Survey cutter, size S, fleet r1)",
+      "Petrel (provisional Orion Crest Survey cutter, size S, fleet r1)",
     issueStock: [
       {
         socketKey: "lock/shipyard.equipment.wall-locker",
@@ -29,7 +29,7 @@ export const FEDERATION_FLEET_PINS: readonly PinnedPrefabShip[] = [
     flightDefinitionSha256:
       "835089467474b63d1bf2d7deb3632cc8132156348ca1685639b510076d46c6ce",
     description:
-      "Heron (provisional Federation Medical tender, size M, fleet r1)",
+      "Heron (provisional Orion Crest Medical tender, size M, fleet r1)",
     issueStock: [
       {
         socketKey: "lock/shipyard.equipment.wall-locker",
@@ -47,7 +47,7 @@ export const FEDERATION_FLEET_PINS: readonly PinnedPrefabShip[] = [
     flightDefinitionSha256:
       "7362f24f8adcd79c7458a74f963775048c05410cdba394ff09ce086199ad56e1",
     description:
-      "Kestrel (provisional Federation Patrol frigate, size L, fleet r1)",
+      "Lapwing (provisional Orion Crest Patrol frigate, size L, fleet r1)",
     issueStock: [
       {
         socketKey: "lock/shipyard.equipment.wall-locker",
@@ -65,7 +65,7 @@ export const FEDERATION_FLEET_PINS: readonly PinnedPrefabShip[] = [
     flightDefinitionSha256:
       "c6b6bcfa92596b0c17451fbc1b802026376aa0b94ac6317c6b086c515a166f9d",
     description:
-      "Albatross (provisional Federation Freight support, size L, fleet r1)",
+      "Albatross (provisional Orion Crest Freight support, size L, fleet r1)",
     issueStock: [
       {
         socketKey: "lock/shipyard.equipment.wall-locker",

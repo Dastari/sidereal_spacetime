@@ -39,12 +39,12 @@ import type { StationRayPoint } from "./cursor";
 const ROOM_ROW = -1;
 /** Of stairs and lifts only what is on this deck can be pointed at. */
 const DECK_M = { from: -0.1, to: 3 };
-/** What is this small on every side is taken by its box, not only by its
- * triangles: nobody aims between the leaves of a fern. */
+/** What is this small on every side has all that is drawn within its box, not
+ * only its triangles: nobody aims at one leaf of a fern. */
 const LOOSE_M = 1.3;
-/** What stands flush with a wall is before it all the same. */
-const SLACK_M = 0.03,
-  DOOR_SLACK_M = 0.6;
+/** What is drawn there may stand this much out of the shape that is known here:
+ * the face of a wall before its door, the glass of a lift, a lit sign. */
+const SLACK_M = { piece: 0.05, fixture: 0.15, door: 0.6, link: 0.3 };
 /** Leaves are drawn in the middle of a wall this thick. */
 const DOOR_HALF_M = 0.15;
 
@@ -60,20 +60,24 @@ export interface StationThingShape {
 export interface StationThing {
   /** As the client gets it: `station:<sort>:<id>`. */
   id: string;
+  sort: keyof typeof SLACK_M;
+  /** Height of the floor of its deck in the station. */
+  floorM: number;
   /** Rooms it can be seen from. */
   rooms: readonly string[];
   /** Station frame, height from the floor of its deck. */
   at: readonly [x: number, y: number, z: number];
   turn: number;
   row: number;
-  shape(low: boolean): StationThingShape;
+  /** `open`: of a door that stands open only its frame is there. */
+  shape(low: boolean, open?: boolean): StationThingShape;
   /** The wall that takes it away when it is cut, or that it is a part of. */
   wall?: Pick<StationSide, "normal" | "at">;
   /** Gone with its wall, instead of cut with it. */
   hung?: boolean;
+  /** Metres from its middle to the seats, for a planter with seats round it. */
+  seatsFromM?: number;
   door?: StationOpening;
-  /** Only when nothing else is there: a way that is mostly air. */
-  airy?: boolean;
 }
 export interface StationThingHit {
   thing: StationThing;
@@ -85,6 +89,31 @@ export interface StationThingLook {
   player: StationPoint;
   toCamera: StationPoint;
   open: ReadonlySet<string>;
+  /** Heights of a ray are measured from here: the floor of the player's deck.
+   * One also looks down into the halls of the decks below. */
+  floorM: number;
+}
+
+const ROUND_PLANTER_M = 0.92,
+  /** The ring of seats round the big tree, as a share of its width. */
+  TREE_RING = 2.37 / 7.2;
+/** What gets the outline: all of a thing, but of a planter only its seats. The
+ * leaves over the soil would cut its line into shreds. */
+export function outlinedIndices(
+  { seatsFromM }: StationThing,
+  { positions, indices }: StationThingShape,
+) {
+  if (!seatsFromM) return indices;
+  const inside = (corner: number) =>
+    Math.hypot(positions[corner * 3]!, positions[corner * 3 + 2]!) < seatsFromM;
+  return indices.filter((_, i) => {
+    const first = i - (i % 3);
+    return !(
+      inside(indices[first]!) &&
+      inside(indices[first + 1]!) &&
+      inside(indices[first + 2]!)
+    );
+  });
 }
 
 const shapeOf = (
@@ -120,6 +149,10 @@ const shapeOf = (
   return { positions, indices, paints: raw.paints, min, max };
 };
 
+/** A little more than the box: what is drawn may stand on its edge. */
+const EDGE_M = 0.05;
+const within = ({ min, max }: StationThingShape, at: StationRayPoint) =>
+  at.every((v, k) => v > min[k]! - EDGE_M && v < max[k]! + EDGE_M);
 /** Way along a ray to where it enters a box, or Infinity. */
 function enter(
   { min, max }: StationThingShape,
@@ -196,6 +229,7 @@ export function createStationThings(
     if (!shape) shapes.set(key, (shape = make()));
     return shape;
   };
+  const floorOf = (deck: number) => station.decks.get(deck)!.elevationM;
   const wingOf = (id: string) => plan.wings.find((wing) => wing.id === id)!,
     angle = (deg: number) => (deg * Math.PI) / 180;
 
@@ -207,6 +241,7 @@ export function createStationThings(
       walls = stationFurnishWalls(station.furnish, roomId),
       sides = walls.size ? stationRoomLayout(station, roomId)!.sides : [],
       rows = stationPieceRows(station.furnish, roomId);
+    const floorM = floorOf(room.deck);
     return rows.flatMap(
       ({ id, index, row: [kind, x, y, z, turnDeg, paint] }) => {
         // What fills a shelf belongs to it.
@@ -219,11 +254,14 @@ export function createStationThings(
         return [
           {
             id: stationThingId("piece", id),
+            sort: "piece",
+            floorM,
             rooms: [roomId],
             at: [at[0], at[1], z],
             turn,
             row,
             ...(wall && { wall, hung: true }),
+            ...(kind === "planter.round" && { seatsFromM: ROUND_PLANTER_M }),
             shape: () =>
               shared(`piece:${kind}:${paint ?? ""}`, () =>
                 shapeOf((sink) => dress(sink, sink, { row: alone })),
@@ -257,10 +295,13 @@ export function createStationThings(
       return [
         {
           id: stationThingId("fixture", id),
+          sort: "fixture",
+          floorM: floorOf(station.rooms.get(roomId)!.deck),
           rooms: [roomId],
           at: [at[0], at[1], 0],
           turn: angle(wing.angleDeg + fixture.rotationDeg),
           row,
+          ...(kind === "tree" && { seatsFromM: TREE_RING * size[0] }),
           shape,
         },
       ];
@@ -278,6 +319,8 @@ export function createStationThings(
       return [
         {
           id: stationThingId("door", id),
+          sort: "door",
+          floorM: floorOf(deck),
           rooms: rooms.filter((r) => r),
           at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0],
           turn: Math.atan2(b[1] - a[1], b[0] - a[0]),
@@ -287,13 +330,13 @@ export function createStationThings(
             at: a,
             normal: [-(b[1] - a[1]) / width, (b[0] - a[0]) / width],
           },
-          shape: (low) =>
-            shared(`door:${kind}:${width.toFixed(2)}:${low}`, () =>
+          shape: (low, open = false) =>
+            shared(`door:${kind}:${width.toFixed(2)}:${low}:${open}`, () =>
               shapeOf(
                 (sink) => {
                   const height = low ? STATION_CUT_M : top;
                   if (kind === "counter") pieces.counter(sink, { width });
-                  else
+                  else if (!open)
                     sink.box(
                       kind === "window" ? "glass" : "primary",
                       [-width / 2, -DOOR_HALF_M, 0],
@@ -330,11 +373,12 @@ export function createStationThings(
       return [
         {
           id: stationThingId("link", area.id),
+          sort: "link",
+          floorM: floorOf(deck),
           rooms: [roomId],
           at: [x, y, 0],
           turn: angle(wingOf(spec.wing).angleDeg),
           row,
-          airy: true,
           shape: () =>
             shared(`link:${area.id}:${deck}`, () => {
               const own = shapeOf(
@@ -390,10 +434,70 @@ export function createStationThings(
     if (!thing.rooms.some((room) => look.rooms.has(room))) return undefined;
     const low = isLow(thing, look);
     if (thing.hung && low) return undefined;
-    const shape = thing.shape(low);
+    const shape = thing.shape(
+      low,
+      !!thing.door && look.open.has(thing.door.id),
+    );
     // Some fixtures have no model here, for example hanging signs.
     return shape.indices.length ? shape : undefined;
   };
+  /** How far a thing reaches from its place over the floor, at its largest. */
+  const reaches = new Map<StationThing, number>();
+  const reachOf = (thing: StationThing) => {
+    let reach = reaches.get(thing);
+    if (reach === undefined) {
+      const { min, max } = thing.shape(false);
+      reach = Math.hypot(
+        Math.max(-min[0], max[0], 0),
+        Math.max(-min[2], max[2], 0),
+      );
+      reaches.set(thing, reach);
+    }
+    return reach;
+  };
+  /** Calls `each` for what a ray comes near to over the floor, until it says
+   * true. The distance is asked first: it is the cheap way out for nearly all. */
+  function around(
+    [x, y]: StationRayPoint,
+    [dx, dy]: StationRayPoint,
+    look: StationThingLook,
+    each: (thing: StationThing, shape: StationThingShape) => boolean | void,
+    nearM = Infinity,
+  ) {
+    const flat = Math.hypot(dx, dy) || 1,
+      [px, py] = look.player;
+    for (const room of look.rooms)
+      for (const thing of of(room)) {
+        const [tx, ty] = thing.at,
+          reach = reachOf(thing);
+        if (
+          Math.abs((tx - x) * dy - (ty - y) * dx) > reach * flat ||
+          (nearM < Infinity &&
+            (thing.floorM !== look.floorM ||
+              Math.hypot(tx - px, ty - py) > nearM + reach))
+        )
+          continue;
+        const shape = shown(thing, look);
+        if (shape && each(thing, shape)) return true;
+      }
+    return false;
+  }
+  /** A ray in the own frame of a thing. */
+  function local(
+    { at: [px, py, pz], turn, floorM }: StationThing,
+    [x, y, z]: StationRayPoint,
+    [dx, dy, dz]: StationRayPoint,
+    look: StationThingLook,
+  ) {
+    const c = Math.cos(turn),
+      s = Math.sin(turn),
+      [ox, oy] = [x - px, y - py],
+      up = z + look.floorM - floorM - pz;
+    return {
+      o: [ox * c + oy * s, up, ox * s - oy * c] as StationRayPoint,
+      d: [dx * c + dy * s, dz, dx * s - dy * c] as StationRayPoint,
+    };
+  }
   const ready = new Set<string>();
   return {
     of,
@@ -407,7 +511,9 @@ export function createStationThings(
         for (const thing of of(room)) {
           if (performance.now() > end) return false;
           thing.shape(false);
-          if (thing.door) thing.shape(true);
+          if (thing.door)
+            for (const open of [false, true])
+              for (const low of [false, true]) thing.shape(low, open);
         }
         ready.add(room);
       }
@@ -423,57 +529,66 @@ export function createStationThings(
         }
       return undefined;
     },
+    /** Whether the ray comes by something that `asked` says yes to, no farther
+     * than `nearM` from the player. Only boxes, so this costs next to nothing. */
+    passes(
+      from: StationRayPoint,
+      along: StationRayPoint,
+      look: StationThingLook,
+      nearM: number,
+      asked: (id: string) => boolean,
+    ) {
+      return around(
+        from,
+        along,
+        look,
+        (thing, shape) => {
+          const { o, d } = local(thing, from, along, look);
+          return enter(shape, o, d) < Infinity && asked(thing.id);
+        },
+        nearM,
+      );
+    },
     /**
-     * The first thing on a ray in the station frame. `limit`: nothing is seen
-     * behind it, walls and shut doors for example.
+     * The first thing on a ray in the station frame that is in the picture.
+     * `seen`: the way to the first solid surface that is drawn there. What lies
+     * behind that is hidden, and what has nothing drawn there is not meant.
      */
     pick(
       from: StationRayPoint,
       along: StationRayPoint,
       look: StationThingLook,
-      limit = Infinity,
+      seen = Infinity,
     ): StationThingHit | undefined {
-      const [x, y, z] = from,
-        [dx, dy, dz] = along,
-        flat = Math.hypot(dx, dy) || 1;
-      let best: StationThingHit | undefined, loose: StationThingHit | undefined;
-      for (const room of look.rooms)
-        for (const thing of of(room)) {
-          const shape = shown(thing, look);
-          if (!shape) continue;
-          const [px, py, pz] = thing.at,
-            { min, max } = shape,
-            // Far from the ray over the floor: the cheap way out for nearly all.
-            reach = Math.hypot(
-              Math.max(-min[0], max[0]),
-              Math.max(-min[2], max[2]),
-            );
-          if (Math.abs((px - x) * dy - (py - y) * dx) > reach * flat) continue;
-          const c = Math.cos(thing.turn),
-            s = Math.sin(thing.turn),
-            [ox, oy] = [x - px, y - py],
-            o: StationRayPoint = [ox * c + oy * s, z - pz, ox * s - oy * c],
-            d: StationRayPoint = [dx * c + dy * s, dz, dx * s - dy * c],
-            near = enter(shape, o, d),
-            most = Math.min(
-              // The wall and its door are one and the same face.
-              limit + (thing.door ? DOOR_SLACK_M : SLACK_M),
-              best?.at ?? Infinity,
-            );
-          if (near >= most) continue;
-          // An open door is a frame around nothing.
-          const airy =
-            thing.airy || (!!thing.door && look.open.has(thing.door.id));
-          const at = airy ? Infinity : strike(shape, o, d);
-          if (at < most) best = { thing, at };
-          else if (
-            at === Infinity &&
-            near < (loose?.at ?? Infinity) &&
-            (airy || max.every((v, k) => v - min[k]! < LOOSE_M))
-          )
-            loose = { thing, at: near };
-        }
-      return best ?? loose;
+      let best: StationThingHit | undefined,
+        loose: StationThingHit | undefined,
+        pane: StationThingHit | undefined;
+      around(from, along, look, (thing, shape) => {
+        const { o, d } = local(thing, from, along, look),
+          near = enter(shape, o, d),
+          drawn: StationRayPoint = [
+            o[0] + d[0] * seen,
+            o[1] + d[1] * seen,
+            o[2] + d[2] * seen,
+          ],
+          most = Math.min(seen + SLACK_M[thing.sort], best?.at ?? Infinity);
+        if (near >= most) return;
+        const at = strike(shape, o, d);
+        // One points through a window, and at it only where nothing is behind.
+        if (at < most && thing.door?.kind === "window") pane = { thing, at };
+        else if (at < most) best = { thing, at };
+        else if (
+          // What is drawn there is a little beside its own triangles: leaves
+          // that move, the cabin of a lift. Only that has a floor of its own.
+          seen < (loose?.at ?? Infinity) &&
+          (thing.sort === "link" ||
+            (drawn[1] > EDGE_M &&
+              shape.max.every((v, k) => v - shape.min[k]! < LOOSE_M))) &&
+          within(shape, drawn)
+        )
+          loose = { thing, at: seen };
+      });
+      return best ?? loose ?? pane;
     },
     /** For measuring: kinds that were drawn so far. */
     stats: () => ({ shapes: shapes.size, things: byId.size }),

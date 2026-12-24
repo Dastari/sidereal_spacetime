@@ -8,12 +8,12 @@ export const LAYERS = [
   "Utilities",
 ] as const;
 export const THEMES = [
-  "Frontier Industrial",
-  "Aegis Naval",
-  "Helix Research",
-  "Corsair Salvage",
-  "Verdant Logistics",
-  "Umbra Syndicate",
+  "Windarra Industrial",
+  "Kossol Naval",
+  "Astrarium Research",
+  "Scroby Salvage",
+  "Dufflin Logistics",
+  "Almonde Syndicate",
 ] as const;
 export const DECK_HALF_WIDTH = 5;
 export const DECK_HALF_LENGTH = 9;

@@ -8,6 +8,8 @@ import {
 } from "@sidereal/content/station-furnish";
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
 import { ARMOURY_ROOM, armourySpare } from "@sidereal/sim/station-armoury";
+import { STATION_CHANNEL, stationChannel } from "@sidereal/sim/station-channel";
+import { berthFrame } from "@sidereal/sim/station-docking";
 import {
   stationDeckElevation,
   stationFixtureSize,
@@ -167,6 +169,39 @@ function wallsOfFloor(
   return out;
 }
 
+/** The channel of the berth in this bay, in the floor's own metres. */
+function channelOfFloor(
+  plan: CompiledStation["plan"],
+  roomId: string,
+  a: StationPoint,
+  b: StationPoint,
+  d: StationPoint,
+): StationFloorSpec["channel"] {
+  const berth = plan.berths.find(({ room }) => room === roomId),
+    channel = berth && stationChannel(plan, berth);
+  if (!channel) return undefined;
+  const { at, along, out } = berthFrame(plan, berth),
+    on = (end: StationPoint, x: number, y: number) =>
+      ((x - a[0]) * (end[0] - a[0]) + (y - a[1]) * (end[1] - a[1])) /
+      Math.hypot(end[0] - a[0], end[1] - a[1]),
+    [p, q] = (
+      [
+        [channel.sides[0], 0],
+        [channel.sides[1], channel.rows * STATION_CHANNEL.rowM],
+      ] as const
+    ).map(([u, v]) => {
+      const x = at[0] + along[0] * u - out[0] * v,
+        y = at[1] + along[1] * u - out[1] * v;
+      return [on(b, x, y), on(d, x, y)] as const;
+    }) as [readonly [number, number], readonly [number, number]];
+  return [
+    Math.min(p[0], q[0]),
+    Math.min(p[1], q[1]),
+    Math.max(p[0], q[0]),
+    Math.max(p[1], q[1]),
+  ];
+}
+
 const WALL_ANGLE = { s: 0, e: 90, n: 180, w: 270 } as const;
 /** The side of a room that a piece on one of its walls hangs on. */
 export function stationSideOfWall(
@@ -320,6 +355,7 @@ export function* stationRoomSteps(
       ...size,
       bay: room.kind === "bay",
       walls: wallsOfFloor(layout.sides, a, b, d),
+      channel: channelOfFloor(plan, roomId, a, b, d),
       // Many doors: people pass through here on their way.
       street:
         deck.openings.filter(({ rooms }) => rooms.includes(roomId)).length > 3,
@@ -371,7 +407,11 @@ export function* stationRoomSteps(
         wall.kind === "curtain" && stationCargoBay(station, roomId, side, from);
       if (cargo) pieces.cargoBay(sink, { ...cargo, length, part: "floor" });
       else if (wall.kind === "curtain") {
-        pieces.bayMouth(sink, { length });
+        // Covers of a channel lie there and move.
+        if (
+          !plan.berths.some((b) => b.room === roomId && stationChannel(plan, b))
+        )
+          pieces.bayMouth(sink, { length });
         // Its ends stay clear of the ends of the walls.
         pieces.curtain(
           curtains.at(from[0], from[1], 0, side.turn).at(0.005, 0),

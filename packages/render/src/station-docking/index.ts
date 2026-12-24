@@ -44,6 +44,10 @@ import {
 } from "@sidereal/sim/station-lanes";
 import { stationChamber, stationHatches } from "@sidereal/sim/station-airlock";
 import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
+import {
+  stationChannel,
+  type ShipOverChannel,
+} from "@sidereal/sim/station-channel";
 import { stationToWing } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
 import type { StationMounts } from "../ship-activation";
@@ -58,6 +62,7 @@ import {
   createBerthKit,
   createCollar,
 } from "./berth-kit";
+import { createChannel } from "./channel";
 import { createStationCargo, type StationCargoRow } from "./cargo";
 import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
 import { createStationGuns } from "./guns";
@@ -89,14 +94,18 @@ export interface StationDockingState {
   cargo?: { rows: readonly StationCargoRow[]; serverSeconds: number };
   /** The viewer walks on the station or in a ship: roofs and roof signs are away. */
   inside: boolean;
+  /** Ships whose lower hull is in the channel of a bay or comes near to one: its covers make way. */
+  deep?: readonly ShipOverChannel[];
   /** False when the viewer knows that no gun of the station can shoot. */
   gunsPowered?: boolean;
+  /** Is the floor of this room drawn now? The covers of a berth show only then. */
+  floorSeen?: (room: string) => boolean;
   /** For the walker on the station; the same object while nothing changes. */
   berths?: BerthPassages;
 }
 
 /** What there is to see of the docks: all from space; from the rooms of the
- * station only collars and the fields in its mouths; or nothing. */
+ * station only collars and the field in the mouth of a hangar that is drawn; or nothing. */
 export type DockSight = "all" | "docked" | "none";
 
 /** A hangar opens its roof to the pilot who has it, from here on (m). */
@@ -141,7 +150,7 @@ type Light = {
   | { kind: "gate" | "ring"; laneId: string }
   | { kind: "berth"; berthId: string }
   | { kind: "hatch"; berthId: string; inside: boolean; eva: boolean }
-  | { kind: "steady"; mouth?: true }
+  | { kind: "steady"; mouth?: string }
 );
 
 /** Every light of a plan as quads, with what each belongs to. */
@@ -260,7 +269,7 @@ export function stationLights(plan: StationPlan) {
     if (berth.kind !== "bay") continue;
     const f = berthFrame(plan, berth),
       half = berthHalfM(plan, berth);
-    const steady = { kind: "steady", mouth: true } as const;
+    const steady = { kind: "steady", mouth: berth.room } as const;
     add(
       {
         shape: GlowShape.Curtain,
@@ -556,6 +565,17 @@ function createStation(
             berth.id,
           ),
         })),
+      channels = shipBerths(plan).flatMap((berth) => {
+        const channel = stationChannel(plan, berth);
+        return channel
+          ? [
+              {
+                berth,
+                view: createChannel(scene, root, kit, plan, berth, channel),
+              },
+            ]
+          : [];
+      }),
       hatches = stationHatches(plan).map((berth) => ({
         berth,
         view: createHatch(scene, outside, kit, berthFrame(plan, berth), berth),
@@ -577,10 +597,12 @@ function createStation(
     });
     return {
       collars,
+      channels,
       hatches,
       lamps,
       dispose() {
-        for (const { view } of [...collars, ...hatches]) view.dispose();
+        for (const { view } of [...collars, ...channels, ...hatches])
+          view.dispose();
         for (const post of posts) post.dispose();
         lamps.dispose();
         kit.dispose();
@@ -676,8 +698,12 @@ function createStation(
           (light.kind === "berth" && light.signal !== "idle")
             ? 1
             : lampLevel(light.signal, light.run, seconds, reduced);
+        // The hangars beside the one where somebody stands are not drawn: no field hangs there.
         const seen =
-          sight === "all" || (light.kind === "steady" && !!light.mouth);
+          sight === "all" ||
+          (light.kind === "steady" &&
+            !!light.mouth &&
+            !!state.floorSeen?.(light.mouth));
         glow.set(light.quad, color, seen ? level * light.gain : 0);
       }
       glow.flush();
@@ -718,6 +744,16 @@ function createStation(
         )
           changed = true;
       }
+      for (const { berth, view } of berths?.channels ?? [])
+        if (
+          view.set(
+            state.floorSeen?.(berth.room) ?? false,
+            state.deep?.find(({ berthId }) => berthId === berth.id)?.ship,
+            dt,
+            detail,
+          )
+        )
+          changed = true;
       for (const { berth, view } of berths?.hatches ?? []) {
         const ship = state.ships.some((held) => held.berthId === berth.id);
         if (

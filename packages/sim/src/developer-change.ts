@@ -1,0 +1,239 @@
+/**
+ * What somebody may ask developer mode to change in the running world (#876). The client builds
+ * these and the server reads them again from text: nothing in here is believed before it is checked.
+ */
+export interface SpacePlace {
+  readonly systemId: string;
+  readonly x: number;
+  readonly y: number;
+  readonly heading: number;
+}
+/** A place on the floor of a ship or station, in its own frame. */
+export interface FloorPlace {
+  readonly vesselId: string;
+  readonly deck: number;
+  readonly x: number;
+  readonly y: number;
+}
+export const STATION_STAGE_NAMES = {
+  off: "Nobody",
+  testers: "Testers",
+  public: "Everybody",
+} as const;
+export type StationStage = keyof typeof STATION_STAGE_NAMES;
+export type VesselKind = "ship" | "station";
+export type DeveloperChange =
+  | {
+      readonly do: "move";
+      readonly kind: VesselKind;
+      readonly id: string;
+      readonly to: SpacePlace;
+    }
+  | { readonly do: "stand"; readonly id: string; readonly to: FloorPlace }
+  | {
+      readonly do: "make";
+      readonly kind: VesselKind;
+      /** Id of a ship design, or `plan@revision` of a station. */
+      readonly design: string;
+      readonly name: string;
+      readonly to: SpacePlace;
+    }
+  | {
+      readonly do: "copy";
+      readonly kind: VesselKind;
+      readonly id: string;
+      readonly name: string;
+      readonly to: SpacePlace;
+    }
+  | {
+      readonly do: "design";
+      readonly kind: VesselKind;
+      readonly id: string;
+      readonly design: string;
+    }
+  | {
+      readonly do: "name";
+      readonly kind: VesselKind;
+      readonly id: string;
+      readonly name: string;
+    }
+  | {
+      readonly do: "stage";
+      readonly id: string;
+      readonly stage: StationStage;
+    }
+  | {
+      readonly do: "remove";
+      readonly kind: VesselKind;
+      readonly id: string;
+    }
+  | { readonly do: "undo"; readonly operationId: string };
+
+export const VESSEL_NAME_MOST = 40;
+/** Farther out than this nothing is simulated well. */
+export const SPACE_MOST_M = 1e8;
+
+const TWO_PI = Math.PI * 2;
+/** Into (-half a turn, half a turn]. */
+export function turnOf(heading: number) {
+  const turn = heading - Math.round(heading / TWO_PI) * TWO_PI;
+  return turn <= -Math.PI ? Math.PI : turn;
+}
+
+type Fields = Readonly<Record<string, unknown>>;
+class Refused extends Error {}
+const refuse = (what: string): never => {
+  throw new Refused(what);
+};
+const text = (v: unknown, most: number, what: string) =>
+  typeof v === "string" && v.length > 0 && v.length <= most
+    ? v
+    : refuse(`Invalid ${what}`);
+const id = (v: unknown) => text(v, 160, "ID");
+const name = (v: unknown) => {
+  const given = text(v, 200, "name").replace(/\s+/g, " ").trim();
+  if (given.length < 2 || given.length > VESSEL_NAME_MOST)
+    refuse(`A name has 2 to ${VESSEL_NAME_MOST} characters`);
+  if (/[\u0000-\u001f\u007f<>]/.test(given)) refuse("Invalid name");
+  return given;
+};
+const number = (v: unknown, most: number) =>
+  typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= most
+    ? v
+    : refuse("Invalid place");
+const fields = (v: unknown): Fields =>
+  v && typeof v === "object" && !Array.isArray(v)
+    ? (v as Fields)
+    : refuse("Invalid change");
+const vessel = (v: unknown): VesselKind =>
+  v === "ship" || v === "station" ? v : refuse("Invalid kind");
+const space = (v: unknown): SpacePlace => {
+  const at = fields(v);
+  return {
+    systemId: id(at.systemId),
+    x: number(at.x, SPACE_MOST_M),
+    y: number(at.y, SPACE_MOST_M),
+    heading: turnOf(number(at.heading, 1e4)),
+  };
+};
+const floor = (v: unknown): FloorPlace => {
+  const at = fields(v),
+    deck = number(at.deck, 64);
+  if (!Number.isInteger(deck)) refuse("Invalid place");
+  return {
+    vesselId: id(at.vesselId),
+    deck,
+    x: number(at.x, 1e4),
+    y: number(at.y, 1e4),
+  };
+};
+const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
+  move: (v) => ({
+    do: "move",
+    kind: vessel(v.kind),
+    id: id(v.id),
+    to: space(v.to),
+  }),
+  stand: (v) => ({ do: "stand", id: id(v.id), to: floor(v.to) }),
+  make: (v) => ({
+    do: "make",
+    kind: vessel(v.kind),
+    design: id(v.design),
+    name: name(v.name),
+    to: space(v.to),
+  }),
+  copy: (v) => ({
+    do: "copy",
+    kind: vessel(v.kind),
+    id: id(v.id),
+    name: name(v.name),
+    to: space(v.to),
+  }),
+  design: (v) => ({
+    do: "design",
+    kind: vessel(v.kind),
+    id: id(v.id),
+    design: id(v.design),
+  }),
+  name: (v) => ({
+    do: "name",
+    kind: vessel(v.kind),
+    id: id(v.id),
+    name: name(v.name),
+  }),
+  stage: (v) => ({
+    do: "stage",
+    id: id(v.id),
+    stage: Object.hasOwn(STATION_STAGE_NAMES, String(v.stage))
+      ? (v.stage as StationStage)
+      : refuse("Invalid stage"),
+  }),
+  remove: (v) => ({ do: "remove", kind: vessel(v.kind), id: id(v.id) }),
+  undo: (v) => ({ do: "undo", operationId: id(v.operationId) }),
+};
+const CHANGE_MOST = 2000;
+/** The change, with nothing in it that was not asked for, or what is wrong with it. */
+export function readDeveloperChange(
+  json: string,
+): DeveloperChange | { readonly wrong: string } {
+  if (json.length > CHANGE_MOST) return { wrong: "The change is too long" };
+  try {
+    const value = fields(JSON.parse(json)),
+      read = Object.hasOwn(READ, String(value.do))
+        ? READ[String(value.do)]
+        : undefined;
+    return read ? read(value) : { wrong: "Unknown change" };
+  } catch (error) {
+    return {
+      wrong: error instanceof Refused ? error.message : "Invalid change",
+    };
+  }
+}
+
+// ------------------------------------------------------------------ what the server answers
+
+/** The answer to a trial run. The server did the whole change and took it back again. */
+export interface DeveloperPlan {
+  /** What will happen, in words. */
+  readonly lines: readonly string[];
+  /** What somebody loses or notices. With any of these the person has to agree first. */
+  readonly warnings: readonly string[];
+  /** Why it cannot be done. */
+  readonly blocked?: string;
+  /** What the answer rests on; the real run compares it. */
+  readonly basis: string;
+}
+export interface DeveloperDone {
+  readonly operationId: string;
+  readonly micros: string;
+  readonly by: string;
+  readonly mine: boolean;
+  readonly lines: readonly string[];
+  /** The operation that this one took back. */
+  readonly undoes?: string;
+  readonly undone: boolean;
+  /** What it was about. */
+  readonly kind?: string;
+  readonly id?: string;
+}
+/** Newest first. The next change that Undo takes back, and the next that Redo brings again. */
+export function undoAndRedo(history: readonly DeveloperDone[]) {
+  const mine = history.filter((h) => h.mine),
+    known = new Map(mine.map((h) => [h.operationId, h]));
+  /** An undo of an undo does the change again. */
+  const takesBack = (h: DeveloperDone): boolean => {
+    let back = false;
+    for (let at: DeveloperDone | undefined = h; at?.undoes; back = !back)
+      at = known.get(at.undoes);
+    return back;
+  };
+  const standing = mine.filter((h) => !h.undone);
+  const undo = standing.find((h) => !takesBack(h));
+  // Something new after an undo ends the way forward, as in every editor.
+  let redo: DeveloperDone | undefined;
+  for (const h of standing) {
+    if (takesBack(h)) redo = h;
+    if (redo || !h.undoes) break;
+  }
+  return { undo, redo };
+}

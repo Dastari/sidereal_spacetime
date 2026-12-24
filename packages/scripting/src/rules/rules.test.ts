@@ -23,6 +23,7 @@ const facts = (over: Partial<Facts> = {}): Facts => ({
   earned: () => 0,
   atWar: () => false,
   note: () => undefined,
+  quest: () => "locked",
   ...over,
 });
 const knows = (kind: string, id: string) =>
@@ -177,7 +178,7 @@ describe("what an author may publish", () => {
     [{ afterMs: 5, go: "told" }, ".afterMs", /whole number/],
     [{ afterMs: 500, go: "told", x: 1 }, ".x", /Unknown field/],
     [
-      { afterMs: 500, go: "told", do: [{ do: "give-money" }] },
+      { afterMs: 500, go: "told", do: [{ do: "print-money" }] },
       ".do.0.do",
       /Unknown action/,
     ],

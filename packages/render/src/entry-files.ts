@@ -4,7 +4,7 @@ import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
 import { fetchAhead } from "./asset-downloads";
 import { SKY_URLS } from "./environment";
 import { STATION_FURNISH_URLS } from "./station-furnish/game-furnish";
-import { STATION_KIT_URLS } from "./station-kit/game-kit";
+import { STATION_INSIDE_URLS } from "./station-kit/game-kit";
 
 /** Body moves and sky: every place needs them. */
 export const fetchWorldFiles = () =>
@@ -16,6 +16,7 @@ export const fetchWorldFiles = () =>
     ],
     "auto",
   );
-/** Walls and furniture, as soon as the player is known to be on a station. */
+/** Walls and furniture, as soon as the player is known to be on a station. Its fronts
+ * and roofs come with the outside, after the first picture. */
 export const fetchStationFiles = () =>
-  fetchAhead([...STATION_KIT_URLS, ...STATION_FURNISH_URLS], "auto");
+  fetchAhead([...STATION_INSIDE_URLS, ...STATION_FURNISH_URLS], "auto");

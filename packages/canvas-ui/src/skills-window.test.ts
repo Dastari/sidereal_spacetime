@@ -1,3 +1,4 @@
+import { nameText } from "./kit/display/text";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { TALENTS } from "@sidereal/content/progression";
 import { kitFixture } from "./kit/test-fixture";
@@ -57,7 +58,7 @@ test("a node with an effect can be learned; a waiting one has no button and says
     expect(ids.includes("learn-" + node.id), node.id).toBe(!!node.effect);
   const words = read();
   expect(words).toContain("Not in the game yet");
-  for (const node of TALENTS) expect(words).toContain(node.name);
+  for (const node of TALENTS) expect(words).toContain(nameText(node.name));
   expect(words).toContain("1 point to spend");
 });
 

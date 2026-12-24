@@ -66,7 +66,13 @@ function headless() {
 
 /** Minimal accepted store: rows plus a fixed pose per ship. */
 function fakeStore(
-  ships: { id: string; x: number; y: number; exterior?: string }[],
+  ships: {
+    id: string;
+    x: number;
+    y: number;
+    exterior?: string;
+    name?: string;
+  }[],
 ) {
   const listeners = new Set<() => void>();
   let snapshot: RemoteShipSnapshot;
@@ -81,6 +87,7 @@ function fakeStore(
           prefabById(s.exterior?.replace("prefab:", "") ?? "fed.s.wren")
             ?.revision ?? 1,
         ),
+        displayName: s.name,
       })),
     };
     for (const l of [...listeners]) l();
@@ -1135,4 +1142,92 @@ test("a ship that runs dark puts out its lamps for others and lights up again", 
   );
   expect(out("lit")).toBeGreaterThan(0);
   late.dispose();
+});
+
+test("a renamed ship has its own name on its hull, beside one with the design's", async () => {
+  const scene = headless();
+  const camera = new FreeCamera("camera", new Vector3(0, 60, 0), scene);
+  camera.fov = 0.8;
+  const ships = (name: string) => [
+    { id: "own", x: 15, y: 0, name },
+    { id: "plain", x: -15, y: 0, name: "Teal" },
+  ];
+  const store = fakeStore(ships("Late Again"));
+  const remote = createRemoteShipExteriors(scene, store, {
+    localShipId: () => undefined,
+    load: (s, r) =>
+      loadRemoteExteriorPrototype(s, r, { standinComponents: true }),
+  });
+  await remote.settled();
+  const update = (ms: number, height = 60) => {
+    camera.position.y = height;
+    camera.getViewMatrix(true);
+    remote.update({ x: 0, y: 0 }, ms, camera, 1000);
+  };
+  // Nothing of a hull is shown before its doors are there.
+  const doorsLoaded = async () => {
+    await vi.waitFor(() =>
+      expect(remote.diagnostics().ships.some((s) => s.accessPending)).toBe(
+        false,
+      ),
+    );
+    update(0);
+  };
+  store.replace(ships("Teal"));
+  update(0);
+  await doorsLoaded();
+  const shared = scene.textures.length;
+  store.replace(ships("Late Again"));
+  const drawn = (id: string) => {
+    const meshes = scene
+      .getTransformNodeByName(`remote-ship-${id}:full`)!
+      .getChildMeshes()
+      .filter((m) => m.isEnabled());
+    return {
+      marks: meshes.filter(
+        (m) =>
+          m instanceof InstancedMesh &&
+          m.sourceMesh.metadata?.nameMark === true,
+      ).length,
+      boards: meshes.filter((m) => m.name.endsWith(":name")).length,
+    };
+  };
+  // Near, and in the merged form of the middle distance.
+  for (const height of [30, 90]) {
+    update(0, height);
+    expect(drawn("own")).toEqual({ marks: 0, boards: 1 });
+    expect(drawn("plain").marks).toBeGreaterThan(0);
+    expect(drawn("plain").boards).toBe(0);
+    expect(
+      !!scene
+        .getTransformNodeByName("remote-ship-own:full:formation")
+        ?.isEnabled(),
+    ).toBe(height === 90);
+  }
+  expect(scene.textures.length).toBe(shared + 1);
+  // Another name goes into the same texture.
+  const board = scene.getMeshByName("remote-ship-own:full:name");
+  store.replace(ships("Early Again"));
+  update(16);
+  expect(remote.ownName("own")).toBe("Early Again");
+  expect(scene.getMeshByName("remote-ship-own:full:name")).toBe(board);
+  expect(scene.textures.length).toBe(shared + 1);
+  // The design's name again, by its old or its new one.
+  store.replace(ships("Wren"));
+  update(32);
+  expect(drawn("own")).toEqual(drawn("plain"));
+  expect(scene.textures.length).toBe(shared);
+  // Nothing is left once the detail is put away, or once the ship is gone.
+  store.replace(ships("Late Again"));
+  update(48);
+  expect(scene.textures.length).toBe(shared + 1);
+  update(64, 9000);
+  update(6000, 9000);
+  expect(scene.textures.length).toBe(shared);
+  update(6016);
+  await doorsLoaded();
+  expect(drawn("own")).toEqual({ marks: 0, boards: 1 });
+  store.replace(ships("Late Again").slice(1));
+  expect(scene.textures.length).toBe(shared);
+  remote.dispose();
 });

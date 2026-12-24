@@ -1,3 +1,4 @@
+import { shipName } from "@sidereal/content/display-names";
 import { systemsMap } from "./systems-map";
 import { tables, type DbConnection } from "@sidereal/net";
 import {
@@ -18,7 +19,7 @@ import {
   estimateShipSystems,
 } from "./ship-systems-budget";
 import { componentDirectory } from "./component-inspector";
-import { engineNames } from "./engine-names";
+import { shipEngines } from "./engine-names";
 import { systemsDesignSource } from "./systems-design-source";
 import type { openSystemsDesign } from "./systems-design";
 /** SDK state/commands only. All service and inspection chrome is drawn by CanvasUI. */
@@ -196,11 +197,10 @@ export function openShipSystemsService(
     } catch {
       /* A missing compile is disclosed by the status line. */
     }
-    const engines = [...connection.db.ownAuthoredFlightPowerFittings.iter()]
-      .filter((r) => r.shipId === actor?.shipId && r.kind === "actuator")
-      .sort((a, b) => a.sourceDeviceId.localeCompare(b.sourceDeviceId));
-    const names = engineNames(
-      engines.map((r) => r.sourceDeviceId),
+    const engines = shipEngines(
+      [...connection.db.ownAuthoredFlightPowerFittings.iter()].filter(
+        (r) => r.shipId === actor?.shipId,
+      ),
       source?.doc,
     );
     const fitted = new Set(
@@ -215,7 +215,7 @@ export function openShipSystemsService(
     );
     state = {
       ready,
-      name: source?.doc.name ?? "Current ship",
+      name: source ? shipName(source.doc) : "Current ship",
       status: budget
         ? budgetStatus(budget)
         : "No compatible power installation",
@@ -224,10 +224,10 @@ export function openShipSystemsService(
       budget: budget ? budgetLines(budget) : [],
       issues,
       canInspect: !!actor?.connected && !!source,
-      engines: engines.map((r, i) => ({
-        id: r.placedObjectId,
-        label: names[i],
-        connected: r.powered,
+      engines: engines.map(({ mountId, label, on }) => ({
+        id: mountId,
+        label,
+        connected: on,
         enabled: owned && binding?.lifecycle === "active",
       })),
       covers: coverKindsFor(
@@ -247,32 +247,22 @@ export function openShipSystemsService(
     refreshDirectory();
     callbacks.invalidate();
   }
-  async function power(id: string, connected: boolean) {
+  async function power(mountId: string, enabled: boolean) {
     if (disposed || pending || !ready || !connection.isActive) return;
     const { owned, binding } = context();
-    const engine = [
-      ...connection.db.ownAuthoredFlightPowerFittings.iter(),
-    ].find(
-      (r) =>
-        r.shipId === binding?.shipId &&
-        r.placedObjectId === id &&
-        r.kind === "actuator",
-    );
-    if (!owned || !binding || !engine) {
+    if (!owned || !binding) {
       error = "Your ship access changed. Reopen ship systems.";
       refresh();
       return;
     }
-    pending = id;
+    pending = mountId;
     error = "";
     refresh();
     try {
-      await connection.reducers.setConstructionEnginePower({
+      await connection.reducers.setShipEngineEnabled({
         shipId: binding.shipId,
-        enginePlacedObjectId: id,
-        connected,
-        expectedRevision: binding.revision,
-        operationId: createOperationId(),
+        mountId,
+        enabled,
       });
     } catch (e) {
       if (!disposed) {

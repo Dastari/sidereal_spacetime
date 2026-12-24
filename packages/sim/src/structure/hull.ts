@@ -15,237 +15,442 @@ import {
   EDGE,
   lengthOf,
   frameOf,
-  FACE,
   bevelled,
+  depthOf,
+  octagon,
 } from "./pen";
 import { bendAt, curveAt, mitreOf, SMOOTH, holds } from "./outline";
 import { hullDoor } from "./doors";
+import { belly } from "./belly";
+import { ARMOUR, armourBay, armourBays, armourChin } from "./armour";
+import { cutRim, CUT_RIM } from "./rim";
+import { glazingOf, noseSide } from "./cockpit";
 
+const HEAVY: [number, number] = [0.9, 0.95];
 interface Block {
   kind: string;
   w: number;
 }
-/** Blocks along a side of the hull: larger on longer sides, never the same one
- * twice in a row, the largest at most three times. */
-export function hullBlocks(texels: number, seed: string): Block[] {
-  const tiles = texels / 16,
-    large = tiles >= 20 ? 96 : tiles >= 10 ? 64 : tiles >= 5 ? 48 : 32,
-    kinds: [string, number][] = [
-      ["plate", large],
-      ["split", large * 0.75],
-      ["louvre", 32],
-      ["tiers", Math.max(32, large * 0.5)],
-      ["hatch", 32],
-      ["slash", 32],
-      ["service", Math.max(32, large * 0.5)],
+/** Bays along a side of the hull, each two to three metres: never the same one
+ * twice in a row, so that a long side has a rhythm and no pattern. */
+export function hullBlocks(
+  texels: number,
+  seed: string,
+  /** Which of the strong parts a long run starts with. */
+  first = 0,
+): Block[] {
+  const kinds: [string, number][] = [
+      ["panel", 42],
+      ["louvre", 36],
+      ["service", 36],
+      ["step", 44],
+      ["lid", 30],
+      ["pod", 32],
     ],
+    // A long free side gets fewer and larger parts, the strong ones first.
+    large = texels >= 64,
+    strong = ["lid", "louvre", "pod"],
     out: Block[] = [],
     used: Record<string, number> = {};
   let left = Math.round(texels),
     last = "",
     i = 0;
   while (left >= 24) {
-    const order = kinds
-        .map(([kind, w], k) => ({
-          kind,
-          w: Math.round(w / 8) * 8,
-          rank: (used[kind] ?? 0) * 2 + hash01(seed, i, k) + (k ? 0.35 : 0),
-        }))
-        .filter(
-          ({ kind, w }) =>
-            kind !== last &&
-            w <= left &&
-            !(kind === "plate" && (used.plate ?? 0) > 2),
-        )
-        .sort((a, b) => a.rank - b.rank),
-      pick = order[0];
-    if (!pick) {
-      out.push({ kind: last === "plate" ? "tiers" : "plate", w: left });
-      left = 0;
-      break;
-    }
+    const pick = kinds
+      .map(([kind, w], k) => ({
+        kind,
+        w: Math.min(large ? w + 10 : w, left),
+        rank:
+          (used[kind] ?? 0) * 2 +
+          hash01(seed, i, k) * 1.6 +
+          (large && i < 2 && kind === strong[(first + i) % 3] ? -4 : 0.1 * k),
+      }))
+      .filter(({ kind }) => kind !== last)
+      .sort((a, b) => a.rank - b.rank)[0]!;
     // No sliver at the end.
-    const w = left - pick.w < 14 ? left : pick.w;
+    const w = left - pick.w < 24 ? left : pick.w;
     out.push({ kind: pick.kind, w });
     used[pick.kind] = (used[pick.kind] ?? 0) + 1;
     last = pick.kind;
     left -= w;
     i++;
   }
-  if (left > 0) {
-    if (out.length) out[out.length - 1]!.w += left;
-    else out.push({ kind: "plate", w: left });
-  }
-  return out;
+  if (left > 0) out.push({ kind: "panel", w: left });
+  // Two short bays instead of one that is stretched.
+  return out.flatMap(({ kind, w }) =>
+    w > 64
+      ? [
+          { kind, w: Math.floor(w / 2) },
+          {
+            kind: kind === "panel" ? "louvre" : "panel",
+            w: Math.ceil(w / 2),
+          },
+        ]
+      : [{ kind, w }],
+  );
 }
-/** One block of hull plates. The hull line is across 0, space is below it. */
+/** Heights of a side, texels: the foot of the hull, the bays, and where the walls
+ * are cut while walking. A bay keeps its shape when it is cut. */
+interface Belt {
+  foot: number;
+  low: number;
+  high: number;
+  cut: number;
+  /** A bay has its small box on the foot of the hull. */
+  hangs: boolean;
+}
+/** One bay of the side, in three depths: a recess, the plate, and a proud block.
+ * The hull line is across 0, space is below it. */
 function hullBlock(
   pen: Pen,
   { kind }: Block,
   [a, b]: Range,
-  [z0, z1]: Range,
+  { foot, low, high, cut, hangs }: Belt,
   seed: string,
-  /** One hatch of a side wears the faction's colour. */
+  /** One lid of a side wears the strong colour. */
   bright: boolean,
+  /** Bays near the ends of a ship are dark. */
+  dark: boolean,
 ) {
   const w = b - a,
-    h = z1 - z0,
-    plate = (
+    h = high - low,
+    at = (share: number) => low + Math.round(h * share),
+    main: StructureSlot = dark ? "secondary" : "primary",
+    other: StructureSlot = dark ? "primary" : "secondary",
+    shade = 1 + (hash01(seed, "tone") - 0.5) * 0.12,
+    /** A block from one depth to another, cut off where the wall is. */
+    block = (
+      part: string,
+      slot: StructureSlot,
       u: Range,
       v: Range,
-      look: Partial<Look> & {
-        slot?: StructureSlot;
-        cut?: number;
-        deep?: number;
-      } = {},
+      [back, face]: Range,
+      look: Look & { cut?: number } = {},
     ) => {
-      const { slot = "primary", deep = 2, ...rest } = look;
-      pen.box("hull.plate", "plate", slot, "across", u, [-deep, 0], v, {
-        skip: ">",
-        soft: FACE,
-        cut: Math.min(
-          2,
-          Math.floor((v[1] - v[0]) / 4),
-          Math.floor((u[1] - u[0]) / 4),
-        ),
-        ...rest,
-      });
-    };
-  const slats = (u: Range, v: Range) => {
-    pen.box("hull.recess", "service", "dark", "across", u, [-1, 0], v, {
-      skip: ">",
-    });
-    for (let z = v[0] + 1; z < v[1]; z += 2)
+      // What stands further out ends a hair lower: no two tops share a plane.
+      const top = Math.min(v[1], cut) - 0.03 * face,
+        foot = v[0] + 0.03 * face;
+      if (top - foot < 1.5) return;
       pen.box(
-        "hull.slat",
-        "service",
-        "metal",
+        part,
+        part === "hull.plate" ? "plate" : "service",
+        slot,
         "across",
-        [u[0] + 1, u[1] - 1],
-        [-2, -1],
-        [z + 0.1, z + 1.1],
-        { skip: ">", soft: [0.3, 0.7], shade: 1.3 },
+        u,
+        [-face, -back],
+        [foot, top],
+        {
+          skip: ">",
+          ...(top - foot > 2 && { soft: HEAVY }),
+          ...(look.skin && { box: [u[0], v[0], u[1], v[1]] }),
+          shade,
+          ...look,
+        },
       );
-  };
-  const m = Math.round((a + b) / 2),
-    third = Math.round(h / 3);
-  if (h < 9 || w < 20) return plate([a, b], [z0, z1]);
-  switch (kind) {
-    case "split": {
-      const s = a + Math.round(w * (hash01(seed) < 0.5 ? 0.36 : 0.64));
-      plate([a, s], [z0, z1]);
-      plate([s, b], [z0, z1], { shade: 0.94 });
-      break;
-    }
-    case "tiers":
-      plate([a, b], [z0 + third, z1]);
-      plate([a, b], [z0, z0 + third], { slot: "secondary", shade: 1.2 });
-      break;
-    case "louvre":
-      plate([a, a + 5], [z0, z1], { cut: 1 });
-      plate([b - 5, b], [z0, z1], { cut: 1 });
-      plate([a + 5, b - 5], [z1 - 4, z1], { cut: 0 });
-      plate([a + 5, b - 5], [z0, z0 + 4], { cut: 0 });
-      slats([a + 5, b - 5], [z0 + 4, z1 - 4]);
-      break;
-    case "hatch":
-      plate([a, b], [z0, z1]);
+    },
+    lamp = (slot: "emit_a" | "emit_b", u: Range, v: Range, depth: number) => {
+      if (v[1] > cut) return;
       pen.box(
-        "hull.hatch",
-        "plate",
-        bright ? "accent" : "primary",
+        "hull.line",
+        "light",
+        slot,
         "across",
-        [m - 8, m + 8],
-        [-3, -2],
-        [z0 + 4, z1 - 3],
-        { skip: ">", soft: [0.5, 0.7], cut: 2, shade: 0.92 },
-      );
-      pen.box(
-        "hull.handle",
-        "paint",
-        bright ? "primary" : "accent",
-        "across",
-        [m - 3, m + 3],
-        [-3.35, -3],
-        [z0 + 6, z0 + 7.5],
-        { skip: ">", soft: [0.2, 0.2] },
-      );
-      break;
-    case "slash":
-      plate([a, b], [z0, z1]);
-      for (let i = 0; i < 3; i++) {
-        const u = a + 6 + i * 5,
-          lean = Math.min(6, h - 6);
-        pen.prism(
-          "hull.slash",
-          "paint",
-          "accent",
-          "across",
-          [
-            [u, z0 + 4],
-            [u + 3, z0 + 4],
-            [u + 3 + lean, z0 + 4 + lean],
-            [u + lean, z0 + 4 + lean],
-          ],
-          [-2.06, -2],
-          { skip: ">|" },
-        );
-      }
-      break;
-    case "service": {
-      plate([a, b], [z0 + third * 2, z1]);
-      pen.box(
-        "hull.recess",
-        "service",
-        "secondary",
-        "across",
-        [a, b],
-        [-1, 0],
-        [z0, z0 + third * 2],
+        u,
+        [-depth - 0.35, -depth],
+        v,
         { skip: ">" },
       );
-      for (let z = z0 + 2, k = 0; z < z0 + third * 2 - 2; z += 4, k++)
-        pen.box(
+      pen.lamp((u[0] + u[1]) / 2, -depth - 2, (v[0] + v[1]) / 2, 3, slot);
+    },
+    pipe = (z: number, r: number, u: Range, depth: number) => {
+      if (z + r < cut)
+        pen.strip(
           "hull.pipe",
           "service",
-          k % 2 ? "accent" : "trim",
-          "across",
-          [a + 2, b - 2],
-          [-3, -1],
-          [z, z + 2],
-          { skip: ">", soft: [0.7, 0.9] },
+          "metal",
+          octagon([-depth - r, r - depth], [z - r, z + r], r),
+          u,
+          [0, 0],
         );
-      for (let u = a + 6; u < b - 4; u += 14)
-        pen.box(
-          "hull.clamp",
-          "frame",
-          "secondary",
-          "across",
-          [u, u + 2],
-          [-4, -1],
-          [z0, z0 + third * 2],
-          { skip: ">", soft: EDGE },
-        );
+    },
+    /** A box under the bay, on the foot of the hull. */
+    under = (u: Range, slot: "emit_a" | "emit_b") => {
+      if (!hangs) return;
+      block("hull.post", "secondary", u, [foot - 1, foot + 5], [2, 6]);
+      const c = (u[0] + u[1]) / 2;
+      lamp(slot, [c - 2.5, c + 2.5], [foot + 1.4, foot + 2.6], 6);
+    },
+    m = Math.round((a + b) / 2),
+    all: Range = [low, high],
+    // Between two bays one sees the hull behind them.
+    whole: Range = [a + 0.6, b - 0.6],
+    back: Range = [a + 1.3, b - 1.3];
+  if (h < 9 || w < 20)
+    return block("hull.plate", main, whole, all, [0, 3], { skin: "rail" });
+  switch (kind) {
+    case "step": {
+      // Armour that hangs over a recess with a line of light.
+      block("hull.plate", main, whole, [at(0.46), high], [0, 8], {
+        skin: "panel",
+      });
+      block("hull.deep", "secondary", back, [low, at(0.46)], [0, 1], {
+        skin: "bay",
+      });
+      pipe(at(0.13), 1.55, [a + 1, b - 1], 3);
+      pipe(at(0.28), 1.1, [a + 1, b - 1], 2.8);
+      for (const u of [a + 5, b - 10])
+        block("hull.post", "secondary", [u, u + 5], [foot, at(0.46)], [0, 6]);
+      lamp("emit_a", [a + 13, b - 13], [at(0.38) + 0.4, at(0.38) + 1.5], 1);
+      under([m - 7, m + 7], "emit_b");
+      break;
+    }
+    case "louvre":
+      // A vent box in a recess, under a strong lintel.
+      block("hull.deep", "secondary", back, all, [0, 1], { skin: "panel" });
+      block(
+        "hull.plate",
+        "primary",
+        [a + 3, b - 3],
+        [at(0.08), at(0.78)],
+        [1, 7],
+        {
+          skin: "louvre",
+          cut: 2,
+        },
+      );
+      block("hull.plate", other, [a + 1, b - 1], [at(0.86), high], [1, 8], {
+        skin: "rail",
+      });
+      lamp("emit_b", [m - 6, m + 6], [at(0.8), at(0.8) + 1.1], 1);
+      under([a + 5, a + 17], "emit_a");
+      break;
+    case "lid":
+      // A hatch between two posts.
+      block("hull.deep", "secondary", back, all, [0, 1]);
+      for (const u of [a + 0.6, b - 4.6])
+        block("hull.post", "secondary", [u, u + 4], [foot, high], [0, 7], {
+          skin: "rail",
+        });
+      block(
+        "hull.plate",
+        bright ? "accent" : "primary",
+        [a + 5.4, b - 5.4],
+        [at(0.04), at(0.82)],
+        [1, 6],
+        { skin: "lid", cut: 2 },
+      );
+      block("hull.plate", main, [a + 3, b - 3], [at(0.88), high], [1, 8]);
+      lamp("emit_b", [m - 4, m + 4], [at(0.83) + 0.2, at(0.83) + 1], 1);
+      break;
+    case "service": {
+      // An open bay: pipes and a box deep in the hull.
+      block("hull.bay", "metal", back, all, [0, 1], {
+        skin: "bay",
+        soft: undefined,
+      });
+      for (const u of [a + 0.6, b - 6.6]) {
+        block("hull.plate", other, [u, u + 6], [foot + 1, high], [0, 8], {
+          skin: "rail",
+        });
+        lamp("emit_b", [u + 2.3, u + 3.7], [at(0.24), at(0.62)], 8);
+      }
+      for (const [z, r] of [
+        [at(0.16), 1.7],
+        [at(0.36), 1.2],
+      ] as const)
+        pipe(z, r, [a + 6.6, b - 6.6], 3.4);
+      const side = hash01(seed, "box") < 0.5 ? a + 9 : b - 21;
+      block("hull.plate", main, [side, side + 12], [at(0.5), at(0.8)], [1, 5], {
+        skin: "plate",
+      });
+      block("hull.plate", main, [a + 4, b - 4], [at(0.87), high], [1, 6], {
+        skin: "rail",
+      });
+      lamp("emit_a", [m - 5, m + 5], [at(0.84) - 0.4, at(0.84) + 0.6], 1);
+      break;
+    }
+    case "pod": {
+      // A strong box that stands far out, with its cable and its bracket.
+      block("hull.deep", "secondary", back, all, [0, 2], { skin: "panel" });
+      block(
+        "hull.pod",
+        "primary",
+        [a + 5, b - 5],
+        [at(0.26), at(0.88)],
+        [2, 9.8],
+        {
+          cut: 2.5,
+          skin: "plate",
+        },
+      );
+      block(
+        "hull.post",
+        "secondary",
+        [a + 3, b - 3],
+        [at(0.46), at(0.62)],
+        [2, 8],
+      );
+      for (const u of [a + 8, b - 14])
+        block("hull.post", "secondary", [u, u + 6], [foot, at(0.26)], [0, 6]);
+      lamp("emit_a", [m - 1, m + 1], [at(0.36), at(0.7)], 9.8);
       break;
     }
     default:
-      plate([a, b], [z0, z1]);
-      pen.screws("across", [a, b], [z0, z1], -2, -1);
+      // A plate with a second one bolted on it.
+      block("hull.plate", main, whole, all, [0, 4], { skin: "panel" });
+      block(
+        "hull.plate",
+        dark || hash01(seed, "two") < 0.3 ? other : main,
+        [a + 5, b - 5],
+        [at(0.24), at(0.76)],
+        [4, 8],
+        { skin: "plate", cut: 3 },
+      );
+      for (const u of [a + 8, b - 14])
+        block("hull.post", "secondary", [u, u + 6], [foot, at(0.24)], [0, 7]);
+      lamp("emit_b", [m - 5, m + 5], [at(0.83), at(0.83) + 1.1], 4);
   }
+}
+/** Where wings grow out of this side, along it. */
+function wingsOn(
+  input: StructureInput,
+  volume: StructureVolume,
+  a: Pt2,
+  b: Pt2,
+): Range[] {
+  const frame = frameOf(a, b),
+    length = lengthOf(a, b) * TEXELS,
+    out: Range[] = [];
+  for (let u = 4; u < length; u += 8) {
+    const beside = toPlan(frame, u, -8);
+    if (
+      !input.volumes.some(
+        (v) =>
+          v !== volume && v.z[1] > volume.z[0] && holds(v.outline, ...beside),
+      )
+    )
+      continue;
+    const last = out.at(-1);
+    if (last && last[1] >= u - 4) last[1] = u + 4;
+    else out.push([u - 4, u + 4]);
+  }
+  return out;
+}
+/** Starboard or port, by the way a side looks. */
+const halfOf = (a: Pt2, b: Pt2) =>
+  Math.cos(frameOf(a, b).turn) > 0 ? "s" : "p";
+/** What is mounted on this side, along it; `below`: only what reaches down there. */
+function sideMounts(
+  { mounts }: StructureInput,
+  a: Pt2,
+  b: Pt2,
+  below = Infinity,
+) {
+  const { turn } = frameOf(a, b),
+    [c, s] = [Math.cos(turn), Math.sin(turn)],
+    length = lengthOf(a, b) * TEXELS;
+  return mounts.flatMap(({ on, at, cells, door, z }): Range[] => {
+    if (on !== "side" || !(door || below > 1e3 || (z && z[0] < below)))
+      return [];
+    const [dx, dy] = [at[0] - a[0], at[1] - a[1]],
+      along = (dx * c + dy * s) * TEXELS,
+      half = (cells[0] * TEXELS) / 2 + 1;
+    return Math.abs(dy * c - dx * s) * TEXELS < 1 &&
+      along > -1 &&
+      along < length + 1
+      ? [[along - half, along + half]]
+      : [];
+  });
+}
+/** Where the name board stands on a side: in the middle of its longest free part. */
+function boardOn(
+  length: number,
+  letters: number,
+  low: readonly Range[],
+): Range | undefined {
+  const most = letters * 9 + 14;
+  let at = 0,
+    best: Range = [0, 0];
+  for (const [a, b] of [
+    ...[...low].sort((p, q) => p[0] - q[0]),
+    [length, length] as Range,
+  ]) {
+    if (a - at > best[1] - best[0]) best = [at, a];
+    at = Math.max(at, b);
+  }
+  const least = letters * 4.2 + 12,
+    free = best[1] - best[0],
+    // A short side gives the board a little more of its length.
+    w = Math.min(most, free - 10 < least ? free - 8 : free - 10);
+  if (w < least) return undefined;
+  const m = (best[0] + best[1]) / 2;
+  return [Math.round(m - w / 2), Math.round(m + w / 2)];
+}
+/** The name stands once on each half of a ship, on the free side nearest to the bow
+ * that does not look straight ahead. */
+function nameSides(
+  input: StructureInput,
+  volume: StructureVolume,
+  covered: readonly boolean[],
+) {
+  const { outline } = volume,
+    out = new Map<number, Range>();
+  if (!input.name || !input.belly || !volume.rooms) return out;
+  for (const half of [-1, 1]) {
+    let best = -1,
+      far = -Infinity;
+    outline.forEach((a, i) => {
+      const b = outline[(i + 1) % outline.length]!,
+        turn = turnOf(a, b),
+        x = (a[0] + b[0]) / 2;
+      if (
+        covered[i] ||
+        curveAt(outline, i) ||
+        // It looks to starboard (-1) or to port.
+        -Math.cos(turn) * half < 0.3 ||
+        x <= far ||
+        !boardOn(lengthOf(a, b) * TEXELS, input.name!, [
+          ...sideMounts(input, a, b),
+          ...wingsOn(input, volume, a, b),
+        ])
+      )
+        return;
+      [best, far] = [i, x];
+    });
+    if (best >= 0) {
+      const a = outline[best]!,
+        b = outline[(best + 1) % outline.length]!;
+      out.set(
+        best,
+        boardOn(lengthOf(a, b) * TEXELS, input.name, [
+          ...sideMounts(input, a, b),
+          ...wingsOn(input, volume, a, b),
+        ])!,
+      );
+    }
+  }
+  return out;
 }
 export function hullSides(
   out: BuiltStructure,
   input: StructureInput,
   volume: StructureVolume,
 ) {
-  const { outline } = volume,
+  const { outline, nose } = volume,
     // Wings keep their height: only what stands over a room is cut away.
     cut = volume.rooms ? (input.cut ?? Infinity) : Infinity,
     [z0, full] = volume.z,
     z1 = Math.min(full, cut),
     tall = full - z0 >= 24,
     skirt = tall ? 7 : 3,
-    rim = tall ? (cut < full ? 3 : 4) : 3,
+    open = cut < full,
+    rim = tall ? (open ? CUT_RIM : 6) : 3,
+    xs = outline.map((p) => p[0]),
+    [west, east] = [Math.min(...xs), Math.max(...xs)],
+    /** A ship is dark at its stern and at its bow. */
+    darkAt = (x: number) =>
+      !!input.front &&
+      ((x - west) / (east - west) < 0.2 || (x - west) / (east - west) > 0.84),
     turns = outline.map((a, i) =>
       turnOf(a, outline[(i + 1) % outline.length]!),
     ),
@@ -261,12 +466,40 @@ export function hullSides(
           holds(v.outline, x, y),
       );
     });
+  const named = nameSides(input, volume, covered),
+    /** Tall blocks of armour, from the lower hull to the rim. */
+    heavy = !!input.belly && volume.rooms && tall,
+    /** Once on each half of a ship: the red door and the number. */
+    seen = new Set<string>(),
+    depth = depthOf(input),
+    /** One place for a tall block at most on this half: the red door takes it. */
+    lonely = (half: string) =>
+      outline.flatMap((a, i) => {
+        const b = outline[(i + 1) % outline.length]!;
+        if (
+          covered[i] ||
+          named.has(i) ||
+          curveAt(outline, i) ||
+          halfOf(a, b) !== half
+        )
+          return [];
+        let at = 0;
+        const length = lengthOf(a, b) * TEXELS,
+          taken = [...sideMounts(input, a, b), ...wingsOn(input, volume, a, b)]
+            .sort((p, q) => p[0] - q[0])
+            .concat([[length, length]]);
+        return taken.filter(([u, v]) => {
+          const free = u - at;
+          at = Math.max(at, v);
+          return free >= 42;
+        });
+      }).length < 2;
   outline.forEach((a, i) => {
     const n = outline.length,
       b = outline[(i + 1) % n]!,
       length = lengthOf(a, b) * TEXELS,
       frame = frameOf(a, b),
-      pen = new Pen(out, "outside", frame);
+      pen = new Pen(out, "outside", frame, undefined, depth);
     if (covered[i]) {
       // While walking the other part is cut lower: its neighbour shows a side.
       const free = input.cut ?? full;
@@ -277,7 +510,7 @@ export function hullSides(
           "secondary",
           "across",
           [0, length],
-          [-1, 0],
+          [-1.2, 0],
           [free, full - 1],
           { skip: ">" },
         );
@@ -294,8 +527,34 @@ export function hullSides(
         v > length - 0.01 ? ends[1] : 0,
       ],
       glass = volume.glass.includes(i) && tall,
-      belt: Range = [z0 + skirt + 1, z1 - rim - (cut < full ? 0 : 1)],
-      sill = Math.min(input.floor + 11, belt[1]);
+      slanted = glazingOf(nose, i),
+      /** Upright glass goes down to the floor. */
+      foot = slanted?.upright ? 2.5 : skirt,
+      // Sides that meet in an inner corner cross: none has the height of the next.
+      own =
+        0.1 +
+        0.1 * (i === n - 1 && n % 3 === 1 ? 3 : i % 3) +
+        0.05 * (Math.floor(i / 3) % 2) +
+        0.017 * (Math.floor(i / 6) % 3) +
+        (curve ? 0.047 + 0.013 * (i % 7) : 0) +
+        0.037 * input.volumes.indexOf(volume),
+      knee = z0 - Math.round((input.belly ?? 0) * 0.52) - 3,
+      half = halfOf(a, b),
+      belt: Range = [
+        z0 + skirt + 1 + own,
+        z1 - rim - (open && tall ? 0 : 1) - own,
+      ],
+      bays: Belt = {
+        // A lower hull closes to the armour: nothing hangs under a bay.
+        foot: input.belly ? belt[0] : z0 + 1 + own,
+        hangs: !input.belly,
+        low: belt[0],
+        high: tall ? full - 7 - own : belt[1],
+        cut: belt[1],
+      },
+      sill = slanted
+        ? slanted.profile[0]![1]
+        : Math.min(input.floor + 11, belt[1]);
     const mounts = input.mounts
       .filter((m) => m.on === "side")
       .map((m) => {
@@ -332,7 +591,7 @@ export function hullSides(
         { skip: ">|", shade: 0.9 },
       );
       // Over the door, seen from outside.
-      if (cut >= full)
+      if (!open)
         pen.box(
           "hull.core",
           "core",
@@ -361,28 +620,19 @@ export function hullSides(
       pen.strip(
         "hull.skirt",
         "plate",
-        glass ? "primary" : "secondary",
+        glass && !slanted?.upright ? "primary" : "secondary",
         [
-          [0, z0 + skirt],
-          [-2, z0 + skirt],
-          [-2, z0 + skirt - 2],
+          [0, z0 + foot],
+          [-3, z0 + foot],
+          [-3, z0 + foot / 2],
+          [-1, z0],
           [0, z0],
         ],
         [u, v],
         endsOf(u, v),
-        { shade: glass ? 1 : 1.5, hide: [3] },
+        { hide: [4], skin: "foot" },
       );
-      // The stripe of the faction, all along the foot of the plates.
-      pen.strip(
-        "hull.stripe",
-        "plate",
-        "accent",
-        rectangle([-1, 0], [z0 + skirt, z0 + skirt + 0.9]),
-        [u, v],
-        endsOf(u, v),
-        { hide: [0, 1] },
-      );
-      if (cut >= full || glass) continue;
+      if (!open || glass) continue;
       // The top of the cut wall.
       pen.box(
         "hull.rail",
@@ -390,88 +640,153 @@ export function hullSides(
         "secondary",
         "up",
         [u, v],
-        [-2, 2],
+        [-2.4, 2],
         [z1 - 2, z1 + 0.1],
         { soft: EDGE, skip: "<" },
       );
-      if (tall)
-        pen.box(
-          "hull.band",
-          "frame",
-          "secondary",
-          "across",
-          [u, v],
-          [-1, 0],
-          [z1 - rim, z1 - 2],
-          { skip: ">" },
-        );
     }
-    const busy = (u: number, v: number) =>
-      mounts.some(
-        ({ m, along }) =>
-          along - m.cells[0] * 8 < v && along + m.cells[0] * 8 > u,
-      );
-    // One line of light low on the hull, not in every plate.
-    if (tall && length > 40)
-      for (let u = 24; u < length - 16; u += 64) {
-        if (busy(u - 2, u + 16)) continue;
-        pen.box(
-          "hull.line",
-          "light",
-          "emit_a",
-          "across",
-          [u, u + 14],
-          [-2.4, -2],
-          [z0 + skirt - 2, z0 + skirt - 1],
-          { skip: ">" },
-        );
-        pen.lamp(u + 7, -5, z0 + skirt, 5, "emit_a");
-      }
+    if (input.belly && volume.rooms)
+      belly(pen, {
+        length,
+        ends,
+        top: z0,
+        deep: input.belly,
+        seed: `${input.id}:${volume.id}:${i}`,
+        curve,
+        // Many sides of a curve reach under the ship at one place.
+        own: own + (curve ? 0.0011 * i : 0),
+        low: sideMounts(input, a, b, z0 + 8),
+        bare: heavy,
+        ...(slanted?.upright && { glazed: true, gilded: !!input.crystals }),
+        dark: (u) => darkAt(a[0] + (Math.cos(frame.turn) * u) / TEXELS),
+      });
+    // The armour stays as thick as it is when the roof is open.
+    if (open && tall && !glass)
+      cutRim(pen, {
+        length,
+        ends,
+        top: z1,
+        seed: `${input.id}:${volume.id}:rim:${i}`,
+        curve,
+        // Its edges are thin: the heights differ by less there.
+        own: own * 0.7,
+        closed,
+      });
     const top: Range = glass ? [belt[0], sill - 1] : belt;
-    let from = 0;
-    if (curve) curvedSide(pen, length, ends, curve, top, z0 + skirt, tall);
+    let from = 0,
+      runs = 0;
+    if (slanted) {
+      noseSide(pen, volume, slanted, i, {
+        length,
+        chin: [input.belly ? z0 + 6 : z0 + 1, sill - 2],
+        ends,
+        own,
+        cut,
+        dark: !heavy && darkAt((a[0] + b[0]) / 2),
+      });
+      if (heavy && !curve) {
+        const board = named.get(i),
+          high = Math.min(sill - 2.5, cut),
+          // Boards that meet round a corner keep a hand of air between them.
+          air = ends.map((by) => 2 + Math.abs(by) * ARMOUR) as Range;
+        if (board) armourChin(pen, board, { z: [knee, high], own }, "name");
+        else
+          armourChin(pen, [air[0], length - air[1]], {
+            z: [knee, Math.min(high, 14)],
+            own,
+          });
+      }
+      return;
+    }
+    if (curve)
+      curvedSide(pen, length, ends, curve, top, bays, heavy ? knee : undefined);
+    const bay = {
+        z: [knee, full - 6.6] as Range,
+        cut: open ? belt[1] : Infinity,
+        own,
+      },
+      /** Heavy blocks from one mount or corner to the next. */
+      armour = (from: number, to: number) => {
+        // In an inner corner the blocks of both sides would cross.
+        const lo =
+            from < 0.01
+              ? Math.max(1.37, -ends[0] * ARMOUR + 1.37)
+              : from + 1.37,
+          hi =
+            to > length - 0.01
+              ? length - Math.max(1.41, -ends[1] * ARMOUR + 1.41)
+              : to - 1.41,
+          board = named.get(i),
+          wings = wingsOn(input, volume, a, b),
+          run = (u: number, v: number, seed: string) => {
+            if (v - u < 7) return;
+            // Behind a wing stands nothing that one should see.
+            const wing = wings.find(([p, q]) => p < v - 1 && q > u + 1);
+            if (wing && (wing[0] > u + 7 || wing[1] < v - 7)) {
+              const [p, q] = [Math.max(wing[0], u), Math.min(wing[1], v)];
+              if (p - u >= 7) run(u, p, `${seed}:a`);
+              const under: Range = [p - u >= 7 ? p : u, v - q >= 7 ? q : v];
+              if (
+                under[1] - under[0] >= (input.small ? 28 : 60) &&
+                (input.patched || (input.small && input.front)) &&
+                !["sign", "slogan"].some((kind) =>
+                  seen.has(`${kind}:${half}`),
+                ) &&
+                lonely(half)
+              ) {
+                // The large number of a raider or a shuttle under its wing, where this half has no
+                // other board.
+                seen.add(`slogan:${half}`);
+                armourChin(
+                  pen,
+                  [under[0] + 3, under[1] - 3],
+                  { z: [knee, 14.5], own },
+                  "number",
+                );
+                armourBay(pen, "over", under, { ...bay, seed: `${seed}:w` });
+              } else run(...under, `${seed}:w`);
+              if (v - q >= 7) run(q, v, `${seed}:b`);
+              return;
+            }
+            const long = !wing && v - u >= 76,
+              want = {
+                cargo: !wing && v - u >= 44 && !seen.has(`cargo:${half}`),
+                sign: long && !!input.front && !seen.has(`sign:${half}`),
+                slogan:
+                  !wing &&
+                  v - u >= 38 &&
+                  !!input.front &&
+                  !seen.has(`slogan:${half}`),
+              };
+            let at = u;
+            for (const { kind, w } of armourBays(v - u, seed, want)) {
+              if (["cargo", "sign", "slogan"].includes(kind))
+                seen.add(`${kind}:${half}`);
+              armourBay(pen, kind, [at, at + w], { ...bay, seed: seed + at });
+              at += w;
+            }
+          },
+          name = `${input.id}:${volume.id}:${i}:${from}`;
+        if (board && board[0] >= from && board[1] <= to) {
+          run(lo, board[0] - 3, name);
+          armourChin(pen, board, { z: [knee, 14.5], own }, "name");
+          armourBay(pen, "over", board, { ...bay, seed: name });
+          run(board[1] + 3, hi, `${name}:b`);
+        } else run(lo, hi, name);
+      };
     const plates = (to: number) => {
       if (curve) return;
       if (to - from < 1) return;
-      const named = (input.marks ?? [])
-        .map(({ at, metres }) => {
-          const x = (at[0] - a[0]) * TEXELS,
-            y = (at[1] - a[1]) * TEXELS,
-            c = Math.cos(frame.turn),
-            s = Math.sin(frame.turn),
-            half = Math.ceil((metres * TEXELS) / 2) + 2,
-            m = Math.round(x * c + y * s);
-          return Math.abs(y * c - x * s) < 6
-            ? ([m - half, m + half] as Range)
-            : undefined;
-        })
-        .find((r) => r && r[0] >= from && r[1] <= to);
-      if (named) {
-        plates(named[0]);
-        // A dark plate for the name, so that its letters read.
-        pen.box(
-          "hull.plate",
-          "plate",
-          "secondary",
-          "across",
-          named,
-          [-2, 0],
-          top,
-          {
-            skip: ">",
-            soft: FACE,
-            cut: 2,
-            shade: 1.2,
-          },
-        );
-        pen.screws("across", named, top, -2, -1, 2);
-        from = named[1];
-        if (to - from < 1) return;
+      if (heavy && !glass) {
+        armour(from, to);
+        from = to;
+        return;
       }
       let u = from;
       const blocks = hullBlocks(
         to - from,
         `${input.id}:${volume.id}:${i}:${from}`,
+        to - from >= 64 ? runs++ : 0,
       );
       blocks.forEach((block, k) => {
         const range: Range = [u, u + block.w];
@@ -479,22 +794,11 @@ export function hullSides(
           pen,
           block,
           range,
-          top,
-          `${i}:${k}`,
-          blocks.findIndex(({ kind }) => kind === "hatch") === k,
+          glass ? { ...bays, high: top[1], cut: top[1] } : bays,
+          `${input.id}:${i}:${k}`,
+          blocks.findIndex(({ kind }) => kind === "lid") === k,
+          darkAt(a[0] + (Math.cos(frame.turn) * (u + block.w / 2)) / TEXELS),
         );
-        // A dark rib where two large blocks meet.
-        if (k && tall && !glass && blocks[k - 1]!.w + block.w >= 64)
-          pen.box(
-            "hull.rib",
-            "frame",
-            "secondary",
-            "across",
-            [u - 2.1, u + 2.1],
-            [-3.1, 0],
-            [z0 + skirt - 0.1, z1 - 3.1],
-            { skip: ">", soft: [0.6, 0.9] },
-          );
         u += block.w;
       });
       from = to;
@@ -516,7 +820,7 @@ export function hullSides(
     }
     plates(length);
     if (glass) {
-      const high = cut < full ? z1 - 2 : z1 - rim;
+      const high = open ? z1 - 2 : z1 - rim;
       pen.strip(
         "glass.sill",
         "frame",
@@ -559,7 +863,7 @@ export function hullSides(
           { skip: "<>" },
         );
       }
-      if (cut < full)
+      if (open)
         pen.strip(
           "glass.rail",
           "frame",
@@ -570,12 +874,12 @@ export function hullSides(
         );
     }
     // The band under the edge of the roof.
-    if (cut >= full)
+    if (!open)
       pen.strip(
         "hull.brow",
         "plate",
         glass ? "primary" : "secondary",
-        rectangle([-2, 0], [z1 - rim, z1 - 2]),
+        rectangle([-1.2, 0], [z1 - rim - 1.2, z1 - 2]),
         [0, length],
         ends,
         { hide: [1] },
@@ -585,36 +889,32 @@ export function hullSides(
       by = bendAt(outline, i + 1);
     if (by >= SMOOTH && !covered[(i + 1) % n]) {
       const at = new Pen(out, "outside", { x: b[0], y: b[1], turn: turns[i]! }),
-        reach = Math.tan(by / 2),
-        wedge = (r: number): Pt2[] => {
-          const e: Pt2 = [Math.sin(by) * r, -Math.cos(by) * r];
-          return [[0, 0], [0, -r], [reach * r, -r], e];
-        };
+        reach = Math.tan(by / 2);
+      // One strong post round the corner, as deep as the plates beside it.
+      const r = (heavy ? 9.4 : tall ? 6.4 : 3.4) * depth,
+        arm = reach * r + (heavy ? 4.5 : tall ? 7 : 3),
+        [c, s] = [Math.cos(by), Math.sin(by)];
       at.prism(
         "hull.corner",
         "frame",
-        "secondary",
+        !heavy && darkAt(b[0]) ? "secondary" : "primary",
         "up",
-        wedge(2),
-        [z0 + skirt, z1 - (cut < full ? 0 : rim)],
-        // Its two inner sides lie against the ends of the plates.
-        { soft: [0.3, 0.5], skip: "<", hide: [0, 3] },
+        [
+          [-(arm - reach * r), 0],
+          [-(arm - reach * r), -r],
+          [reach * r, -r],
+          [c * (arm - reach * r) + s * r, s * (arm - reach * r) - c * r],
+          [c * (arm - reach * r), s * (arm - reach * r)],
+          [0, 0],
+        ],
+        [heavy ? knee - 1 : z0 + 2, z1 - (open && !tall ? 0 : rim - 0.4)],
+        {
+          soft: tall ? HEAVY : [0.3, 0.5],
+          skip: "<",
+          hide: [4, 5],
+          skin: "plain",
+        },
       );
-      if (tall && !(glass && volume.glass.includes((i + 1) % n)))
-        for (const [turn, x] of [
-          [turns[i]!, -1],
-          [next, 0],
-        ] as const)
-          new Pen(out, "outside", { x: b[0], y: b[1], turn }).box(
-            "hull.rib",
-            "frame",
-            "secondary",
-            "across",
-            x ? [-3.1, reach * 2 + 0.1] : [-reach * 2 - 0.1, 3.1],
-            [-3.1, -1],
-            [z0 + skirt - 2.1, z1 - (cut < full ? 0.1 : 3)],
-            { skip: ">", soft: [0.6, 0.9] },
-          );
     }
   });
 }
@@ -626,41 +926,69 @@ function curvedSide(
   ends: Range,
   { plate, first, last }: NonNullable<ReturnType<typeof curveAt>>,
   [low, high]: Range,
-  foot: number,
-  tall: boolean,
+  { high: full }: Belt,
+  /** The armour starts down there, on the lower hull. */
+  knee?: number,
 ) {
-  const span: Range = [first ? 0.4 : 0, last ? length - 0.4 : length],
-    meet: Range = [first ? 0 : ends[0], last ? 0 : ends[1]];
   // Under a window there is only the foot.
-  if (high - low > 1)
-    pen.strip(
-      "hull.plate",
-      "plate",
-      "primary",
-      [
-        [0, low],
-        [0, high],
-        [-1.2, high],
-        [-2, high - 0.7],
-        [-2, low + 0.7],
-        [-1.2, low],
-      ],
-      span,
-      meet,
-      { skip: `${first ? "" : "<"}${last ? "" : ">"}` },
-    );
-  if (!tall || plate % 2) return;
-  pen.box(
-    "hull.line",
-    "light",
-    "emit_a",
-    "across",
+  if (high - low < 1) return;
+  // Thin seams: all plates together are one armoured corner.
+  const gap = knee === undefined ? 0.3 : 0.5,
+    span: Range = [first ? gap : 0, last ? length - gap : length],
+    foot = knee ?? low,
+    meet: Range = [first ? 0 : ends[0], last ? 0 : ends[1]],
+    tall = full - low >= 12,
+    step = low + (full - low) * 0.55;
+  pen.strip(
+    "hull.plate",
+    "plate",
+    tall ? "primary" : "secondary",
+    tall && step + 4 < high
+      ? [
+          [0, low],
+          [0, high],
+          [1.2 - 8, high],
+          [-8, high - 1.2],
+          ...(knee === undefined
+            ? ([
+                [-8, step],
+                [-5, step - 2],
+                [-5, low + 1],
+                [-4, low],
+              ] as Pt2[])
+            : ([
+                [-8, step - 5],
+                [-11, step - 7],
+                [-11, foot + 2],
+                [-9, foot],
+                [-6, foot],
+                [-6, low],
+              ] as Pt2[])),
+        ]
+      : [
+          [0, low],
+          [0, high],
+          [-4, high],
+          [-5, high - 1],
+          [-5, low + 1],
+          [-4, low],
+        ],
     span,
-    [-2.4, -2],
-    [foot - 2, foot - 1],
-    { skip: ">", glow: false },
+    meet,
+    { skip: `${first ? "" : "<"}${last ? "" : ">"}`, skin: "rail", hide: [0] },
   );
-  pen.lamp(length / 2, -5, foot, 1.6, "emit_a");
+  // A lamp low in every second plate.
+  if (tall && plate % 2 && !first && !last && length > 5)
+    pen.box(
+      "hull.line",
+      "light",
+      "emit_b",
+      "across",
+      [0.8, length - 0.8],
+      [-5.35, -5],
+      [low + 4, low + 5.4],
+      { skip: ">" },
+    );
 }
 /** Frame and socket for a part on the side of the hull, flush with its tiles. */
 function mountFrame(pen: Pen, [a, b]: Range, z: Range, belt: Range) {
@@ -676,15 +1004,16 @@ function mountFrame(pen: Pen, [a, b]: Range, z: Range, belt: Range) {
       pen.box(
         "hull.plate",
         "plate",
-        "primary",
+        "secondary",
         "across",
-        [a, b],
-        [-2, 0],
+        [a + 0.5, b - 0.5],
+        [-3, 0],
         [v0, v1],
         {
           skip: ">",
           // A low strip has no room for soft corners.
-          ...(v1 - v0 > 2 && { soft: FACE, cut: 1 }),
+          ...(v1 - v0 > 2 && { soft: HEAVY }),
+          skin: "rail",
         },
       );
   if (under) return;
@@ -701,9 +1030,9 @@ function mountFrame(pen: Pen, [a, b]: Range, z: Range, belt: Range) {
       "secondary",
       "across",
       [u0, u1],
-      [-3.2, 0],
+      [-5, 0],
       [v0, v1],
-      { skip: ">", soft: [0.5, 0.8] },
+      { skip: ">", soft: HEAVY },
     );
   pen.box(
     "mount.socket",
@@ -712,7 +1041,19 @@ function mountFrame(pen: Pen, [a, b]: Range, z: Range, belt: Range) {
     "across",
     [a + 2, b - 2],
     [-1, 0],
-    [z0 + 2, z1 - 2],
-    { skip: ">" },
+    [z0 + 2, z1 - 2.2],
+    { skip: ">", skin: "bay" },
   );
+  // Two lamps show the socket in the dark.
+  for (const u of [a + 1, b - 2])
+    pen.box(
+      "hull.line",
+      "light",
+      "emit_a",
+      "across",
+      [u - 0.3, u + 1.3],
+      [-5.3, -5],
+      [(z0 + z1) / 2 - 3, (z0 + z1) / 2 + 3],
+      { skip: ">" },
+    );
 }

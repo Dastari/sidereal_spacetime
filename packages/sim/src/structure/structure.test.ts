@@ -1,6 +1,10 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
-import { shipStructurePaint } from "@sidereal/content/ship-structure-paint";
+import {
+  shipStructurePaint,
+  shipWearsStructure,
+} from "@sidereal/content/ship-structure-paint";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -13,6 +17,7 @@ import {
   type BuiltStructure,
   type StructureInput,
 } from "./build";
+import { withCockpit } from "./cockpit";
 import { structureOfShip } from "./from-ship";
 import { areaOf, holds, insetOutline, partsIn } from "./outline";
 import {
@@ -91,20 +96,28 @@ describe("ship structure layers", () => {
         { low, high } = layerBounds(layer),
         k = a[0] === b[0] ? 0 : 1,
         line = a[k]! * 16;
-      expect(low[k]!, layer.part).toBeGreaterThan(line - 3);
-      expect(high[k]!, layer.part).toBeLessThan(line + 3);
+      // Shelves and lamps hang over the floor, a hand further out.
+      const most = /^wall\.(shelf|leaf|lamp)/.test(layer.part) ? 5 : 3;
+      expect(low[k]!, layer.part).toBeGreaterThan(line - most);
+      expect(high[k]!, layer.part).toBeLessThan(line + most);
       expect(high[2]!, layer.part).toBeLessThanOrEqual(input.wall);
       expect(layer.proud ?? [0], layer.part).toSatisfy((by: number[]) =>
         by.every((v) => Math.abs(v) < 0.5),
       );
     }
-    // The hull stands out by three texels at most, and in by four.
+    // Its armour stands out by less than a metre.
     for (const layer of built.layers.filter(
       (l) => l.zone === "outside" && l.role === "plate",
     )) {
+      if (/^hull\.(flank|keel|throat)$/.test(layer.part)) {
+        // The lower hull reaches inwards only under the floor.
+        for (const [across, up] of layer.points)
+          if (up > 2) expect(across, layer.part).toBeLessThanOrEqual(0.05);
+        continue;
+      }
       const { low, high } = layerBounds(layer);
-      expect(low[0]!, layer.part).toBeGreaterThanOrEqual(-4);
-      expect(high[0]!, layer.part).toBeLessThanOrEqual(12 * 16 + 4);
+      expect(low[0]!, layer.part).toBeGreaterThan(-16);
+      expect(high[0]!, layer.part).toBeLessThan(12 * 16 + 16);
     }
   });
   it("leaves the way through every door free", () => {
@@ -158,9 +171,13 @@ describe("no way to look inside", () => {
   it.each(ALL)("%s has a roof over every place", (id) => {
     const { built, input } = ship(id);
     expect(layerErrors(built.layers)).toEqual([]);
-    for (const volume of input.volumes)
+    for (const volume of withCockpit(input).volumes)
       expect(
-        openPlaces(input, built, "roof.base", volume.z[1] - 0.5, volume),
+        openPlaces(input, built, "deck.base", volume.z[1] - 0.5, {
+          ...volume,
+          // Slanted glass closes what lies before the edge of the roof.
+          outline: volume.nose?.roof ?? volume.outline,
+        }),
       ).toEqual([]);
   });
   it.each(ALL)("%s has a floor in every place", (id) => {
@@ -178,7 +195,9 @@ describe("no way to look inside", () => {
     }
   });
   it("runs a curve in strips that meet, a millimetre apart at most", () => {
-    const { built, input } = ship("au.s.lumen"),
+    // Without its glass, which has an edge of its own.
+    const { cockpit: _, ...input } = ship("au.s.lumen").input,
+      built = buildStructure(input),
       edges = built.layers.filter(({ part }) => part === "roof.edge"),
       ends = edges.map((l) =>
         ([0, 1] as const).map((end) => {
@@ -287,12 +306,13 @@ describe("a small station", () => {
       expect(
         cut
           ? openPlaces(input, built, "floor.base", 1.5)
-          : openPlaces(input, built, "roof.base", plan[3] + 3.5),
+          : openPlaces(input, built, "deck.base", plan[3] + 3.5),
       ).toEqual([]);
+      // Armour and lockers stand up to 0.8 m over the roof.
       const highest = Math.max(
         ...built.layers.map((layer) => layerBounds(layer).high[2]!),
       );
-      expect(highest).toBeLessThanOrEqual(cut ?? plan[3] + 8);
+      expect(highest).toBeLessThanOrEqual(cut ?? plan[3] + 17);
       expect(
         new Set(structureLeaves(input).map(({ run }) => run)).size,
       ).toBeGreaterThanOrEqual(cut ? 3 : 1);
@@ -312,10 +332,10 @@ describe("a small station", () => {
             return far ? at > 10 : at < 2;
           })
           .map(({ slot }) => slot);
+    expect(plates.filter(({ slot }) => slot === "accent")).toHaveLength(2);
     for (const k of [0, 1] as const)
       for (const far of [false, true]) {
         expect(ends(k, far)).toContain("secondary");
-        expect(ends(k, far)).toContain("accent");
         expect(ends(k, far)).not.toContain("primary");
       }
   });
@@ -386,7 +406,12 @@ describe("coloured floors", () => {
     );
   };
   it.each(ALL)("%s wears its colour in large rooms and long halls", (id) => {
-    for (const [{ rect }, plates] of fields(id)) {
+    for (const [{ rect, finish }, plates] of fields(id)) {
+      // Carpets and small tiles are a colour of their own.
+      if (finish?.floor === "carpet" || finish?.floor === "tile") {
+        expect(plates).toHaveLength(0);
+        continue;
+      }
       const [w, d] = [rect[2] - rect[0], rect[3] - rect[1]],
         large = Math.min(w, d) >= 4 && w * d >= 24;
       expect(plates.length > 0).toBe(large || Math.max(w, d) >= 10);
@@ -416,14 +441,22 @@ describe("coloured floors", () => {
 
 describe("wall equipment", () => {
   it.each(["fed.s.wren", "fed.l.bastion"])(
-    "gives every room of %s one piece, inside the depth of the wall",
+    "dresses the walls of every room of %s, and nothing stands in the way",
     (id) => {
       const { built, input } = ship(id, CUT),
         rooms = built.walls
           .filter(({ key }) => built.equipment.has(key))
           .map(({ room }) => room);
-      expect(new Set(rooms).size).toBe(rooms.length);
-      expect([...rooms].sort()).toEqual(input.rooms.map((r) => r.id).sort());
+      expect([...new Set(rooms)].sort()).toEqual(
+        input.rooms.map((r) => r.id).sort(),
+      );
+      // Boards and lamps stand out by a hand, desks under a window by two.
+      for (const { part, axis, to, points } of built.layers)
+        if (/^wall\.(shelf|leaf|lamp)/.test(part))
+          expect(
+            axis === "across" ? to : Math.max(...points.map((p) => p[1])),
+            part,
+          ).toBeLessThanOrEqual(7);
       for (const { part, axis, to, points } of built.layers)
         if (part === "wall.equipment")
           expect(
@@ -483,4 +516,72 @@ describe("paint", () => {
         expect(names, name).toContain(name);
     },
   );
+});
+
+describe("boards on the sides", () => {
+  const ids = ["fed.m.wayfarer-plan", "au.s.lumen-plan", "rj.m.marauder-plan"];
+  it.each(ids)("%s has boards that are large enough to read", (id) => {
+    const { names } = buildStructure(
+        structureOfShip(prefabById(id)!, defaultPrefabComponentCatalog(), 0),
+      ),
+      count = (what: string) => names.filter((n) => n.what === what).length;
+    expect(count("name")).toBeGreaterThan(0);
+    expect(count("slogan")).toBeLessThanOrEqual(2);
+    for (const { w, h } of names) expect(Math.min(w, h)).toBeGreaterThan(0.2);
+  });
+  it("bolts yellow plates on the raiders only, never under a name", () => {
+    const layers = (id: string) =>
+        buildStructure(
+          structureOfShip(prefabById(id)!, defaultPrefabComponentCatalog(), 0),
+        ).layers,
+      patches = (id: string) =>
+        layers(id).filter(
+          ({ part, slot }) =>
+            /^hull\.(plate|flank)$/.test(part) && slot === "trim",
+        );
+    expect(patches("rj.m.marauder-plan").length).toBeGreaterThan(
+      patches("fed.m.wayfarer-plan").length,
+    );
+    expect(
+      patches("rj.m.marauder-plan").every(({ skin }) => skin !== "plain"),
+    ).toBe(true);
+  });
+});
+describe("a ship in a hangar", () => {
+  const { pieces } = JSON.parse(
+      readFileSync(
+        new URL(
+          "../../../../scripts/art_library/station_kit/pieces.json",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    ) as { pieces: { id: string; bounds: [number[], number[]] }[] },
+    mouth = pieces.find(({ id }) => id === "dock.mouth.beam.4")!.bounds[0][2]!,
+    /** Lowest and highest point of the hull, metres from the dock's deck: a ship
+     * in its berth stands with its own deck at that height. */
+    span = (id: string) => {
+      const z = ship(id).built.layers.flatMap((layer) => {
+        const { low, high } = layerBounds(layer);
+        return [low[2]!, high[2]!];
+      });
+      return [Math.min(...z) / 16, Math.max(...z) / 16] as const;
+    };
+  it.each(ALL)("%s passes under the beam of the mouth with its roof", (id) => {
+    expect(span(id)[1]).toBeLessThan(mouth);
+  });
+  it("needs a channel in the floor before any ship wears the deeper hull", () => {
+    const deepest = Math.min(...ALL.map((id) => span(id)[0]));
+    // The channel and the cradle in it have to be deeper than this.
+    expect(deepest).toBeLessThan(0);
+    expect(deepest).toBeGreaterThanOrEqual(-1.125);
+    // From the lowest point to the roof the hull is higher than the mouth, so it
+    // does not fit by floating higher either.
+    expect(Math.max(...ALL.map((id) => span(id)[1])) - deepest).toBeGreaterThan(
+      mouth,
+    );
+    const channel = pieces.find(({ id }) => id.startsWith("dock.channel"));
+    if (channel) expect(channel.bounds[0][2]).toBeLessThan(deepest);
+    else expect(ALL.filter(shipWearsStructure)).toEqual([]);
+  });
 });

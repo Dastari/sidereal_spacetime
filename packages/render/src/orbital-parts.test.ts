@@ -91,6 +91,68 @@ it("acquires, jams and closes both slides without carrying a flight mesh", () =>
   expect(right.position.x).toBe(0);
   expect(scene.meshes).toHaveLength(2);
 });
+/** A part of a side gun that stands at x = 3 and points along +Z. */
+function sideGun(piece: string, tag: string, z: number) {
+  const m = part(tag, 0, "mount:gun");
+  m.bakeTransformIntoVertices(Matrix.Translation(3, 0, z));
+  m.metadata.orbitalFrame = Matrix.Translation(3, 0, 0);
+  m.metadata.orbitalPiece = `module.${piece}`;
+  return m;
+}
+it("turns a side cannon on its own axis in front of the hull and kicks towards the hull", () => {
+  const barrel = sideGun("side-cannon.lg", "recoil", 4),
+    controls = {
+      ...playback(),
+      mountHeadings: new Map([["mount:gun", Math.PI / 2]]),
+      mountKicks: new Map([["mount:gun", 0]]),
+      activeMounts: new Set(["mount:gun"]),
+    };
+  const step = articulateParts([barrel], controls)!,
+    middle = () =>
+      Vector3.TransformCoordinates(
+        new Vector3(3, 0, 4),
+        barrel.computeWorldMatrix(true),
+      );
+  step(0.05);
+  // The axis is 1.35 m off the hull, so the barrel's middle is 2.65 m from it.
+  expect(middle().x).toBeCloseTo(5.65);
+  expect(middle().z).toBeCloseTo(1.35);
+  controls.mountHeadings.set("mount:gun", 0);
+  controls.mountKicks.set("mount:gun", 1);
+  step(0.05);
+  expect(middle().x).toBeCloseTo(3);
+  expect(middle().z).toBeLessThan(4);
+});
+it("shows a torpedo until it has left and brings the next one from the loader", () => {
+  const load = sideGun("torpedo-launcher.md", "load", 2),
+    door = sideGun("torpedo-launcher.md", "slideUp", 4),
+    controls = playback();
+  const step = articulateParts([load, door], controls)!,
+    rear = () =>
+      Vector3.TransformCoordinates(
+        new Vector3(3, 0, 1.5),
+        load.computeWorldMatrix(true),
+      );
+  step(0.1);
+  expect(load.scaling.x).toBe(1);
+  controls.state = "firing";
+  const seen: [size: number, open: number][] = [];
+  for (let i = 0; i < 32; i++) {
+    step(0.05);
+    seen.push([load.scaling.x, door.position.y]);
+    // It shrinks into the loader and does not swing with a heading.
+    expect(Vector3.Distance(rear(), new Vector3(3, 0, 1.5))).toBeLessThan(1e-6);
+  }
+  const gone = seen.findIndex(([size]) => size < 0.01);
+  expect(gone).toBeGreaterThan(0);
+  expect(seen[gone]![1]).toBeGreaterThan(0.85);
+  // It only comes back behind shut doors.
+  for (const [size, open] of seen.slice(gone))
+    if (size > 0.01) expect(open).toBeLessThan(0.01);
+  controls.state = "off";
+  step(0.1);
+  expect(load.scaling.x).toBe(1);
+});
 it("keeps flight geometry independent of a powered idle or damaged housing", () => {
   const controls = playback(),
     id = "munition.torpedo.eclipse.xl";

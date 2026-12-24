@@ -31,7 +31,7 @@ def material(name, lamps, paint):
     or the colour of one that is the same on every ship."""
     slot = name.split("~")[0]
     lamp = next((v for v in lamps if v[0] == slot), None)
-    base = "emit_a" if lamp else paint.get(slot, slot.split("@")[0])
+    base = "emit_a" if lamp else "primary" if slot == "glass_cab" else paint.get(slot, slot.split("@")[0])
     data = PALETTE[base] if isinstance(base, str) else dict(PALETTE["primary"], colour=base)
     # Paint lies matt on these parts: a sheen from above turns red pale and dark blue black.
     family_ = data["family"] if lamp or slot in ("metal", "dark") else "rubber"
@@ -43,19 +43,26 @@ def material(name, lamps, paint):
     else:
         metal, rough = FINISH[family_]
         out["pbrMetallicRoughness"] = dict(baseColorFactor=[*data["colour"], 1], metallicFactor=metal, roughnessFactor=rough)
+    if slot == "glass_cab":  # clear panes: the shower
+        out["extras"].update(sr_family="glass", family="glass")
+        out.update(alphaMode="BLEND", pbrMetallicRoughness=dict(baseColorFactor=[0.25, 0.6, 0.85, 0.2], metallicFactor=0, roughnessFactor=0.05))
     return out
 
 
-def model(name, rows, lamps, paint):
+def model(name, rows, lamps, paint, given={}):
     """The bytes of one GLB, one primitive for each material, and its number of triangles.
 
-    rows: every face with its place on the ship, (material, points, normals)."""
-    groups = {}
-    for tag, points, normals in rows:
+    rows: every face with its place on the ship, (material, points, normals), and for a model that wears the detail maps
+    of the hull a fourth entry, the place of each corner in them.
+    given: materials that are taken as they are, by name."""
+    groups, mapped = {}, False
+    for tag, points, normals, *places in rows:
         seen, verts, index = groups.setdefault(tag, ({}, [], []))
-        ids = []
-        for p, n in zip(points, normals):
+        ids, mapped = [], bool(places)
+        for k, (p, n) in enumerate(zip(points, normals)):
             key = tuple(round(v, 5) + 0.0 for v in (p[0], p[2], -p[1])) + tuple(round(v, 4) + 0.0 for v in (n[0], n[2], -n[1]))
+            if mapped:
+                key += tuple(round(v, 5) for v in places[0][k])
             if key not in seen:
                 seen[key] = len(verts)
                 verts.append(key)
@@ -80,11 +87,12 @@ def model(name, rows, lamps, paint):
         total += len(index) // 3
         span = dict(min=[min(v[k] for v in verts) for k in range(3)], max=[max(v[k] for v in verts) for k in range(3)])
         position = put(b"".join(struct.pack("<3f", *v[:3]) for v in verts), 34962, componentType=5126, count=len(verts), type="VEC3", **span)
-        normal = put(b"".join(struct.pack("<3f", *v[3:]) for v in verts), 34962, componentType=5126, count=len(verts), type="VEC3")
+        normal = put(b"".join(struct.pack("<3f", *v[3:6]) for v in verts), 34962, componentType=5126, count=len(verts), type="VEC3")
+        places = dict(TEXCOORD_0=put(b"".join(struct.pack("<2f", *v[6:]) for v in verts), 34962, componentType=5126, count=len(verts), type="VEC2")) if mapped else {}
         faces = put(struct.pack(f"<{len(index)}H", *index), 34963, componentType=5123, count=len(index), type="SCALAR")
-        primitives.append(dict(attributes=dict(POSITION=position, NORMAL=normal), indices=faces, material=i))
-    doc = dict(asset=dict(version="2.0", generator="sidereal ship parts"), extensionsUsed=["KHR_materials_emissive_strength"], scene=0, scenes=[dict(nodes=[0])],
-               nodes=[dict(mesh=0, name=f"GEO-{name}")], meshes=[dict(name=name, primitives=primitives)], materials=[material(n, lamps, paint) for n in names],
+        primitives.append(dict(attributes=dict(POSITION=position, NORMAL=normal, **places), indices=faces, material=i))
+    doc = dict(asset=dict(version="2.0", generator="sidereal ship parts"), extensionsUsed=["KHR_materials_clearcoat"] * bool(given) + ["KHR_materials_emissive_strength"], scene=0, scenes=[dict(nodes=[0])],
+               nodes=[dict(mesh=0, name=f"GEO-{name}")], meshes=[dict(name=name, primitives=primitives)], materials=[given.get(n) or material(n, lamps, paint) for n in names],
                accessors=accessors, bufferViews=views, buffers=[dict(byteLength=len(data))])
     text = json.dumps(doc, separators=(",", ":")).encode()
     text += b" " * (-len(text) % 4)
