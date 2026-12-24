@@ -65,6 +65,19 @@ def hits(boxes, x, y, grow=0.0):
     return False
 
 
+def covered(boxes, nx, ny, step, off, grow):
+    """hits() for every point ((i + off) * step, (j + off) * step) of a grid. Each box looks only at the points near it."""
+    out = bytearray(nx * ny)
+    for b in boxes:
+        cx, cy, hw, hd, c, s, _ = b
+        ex, ey = (hw + grow) * abs(c) + (hd + grow) * abs(s), (hw + grow) * abs(s) + (hd + grow) * abs(c)
+        for j in range(max(0, int((cy - ey) / step - off) - 1), min(ny, int((cy + ey) / step - off) + 2)):
+            for i in range(max(0, int((cx - ex) / step - off) - 1), min(nx, int((cx + ex) / step - off) + 2)):
+                if not out[j * nx + i] and hits((b,), (i + off) * step, (j + off) * step, grow):
+                    out[j * nx + i] = 1
+    return out
+
+
 def box(x0, y0, x1, y1, h, at, turn):
     x, y = turned((x0 + x1) / 2, (y0 + y1) / 2, turn)
     return (at[0] + x, at[1] + y, (x1 - x0) / 2, (y1 - y0) / 2, cos(radians(turn)), sin(radians(turn)), h)
@@ -168,9 +181,11 @@ def arrive(room, mine, plan):
         shaft = [box(*a, 9, (0, 0), 0) for _, a in shafts(room)]
 
         def joined(boxes):
-            free = {(i, j) for i in range(int(w / step)) for j in range(int(d / step))
+            nx, ny = int(w / step), int(d / step)
+            shut = covered(boxes, nx, ny, step, 0, half)
+            free = {(i, j) for i in range(nx) for j in range(ny)
                     if FACE + half < i * step < w - FACE - half and FACE + half < j * step < d - FACE - half
-                    and not hits(boxes, i * step, j * step, half)}
+                    and not shut[j * nx + i]}
             start = lambda x, y: next(((i, j) for i in range(int(x / step) - 2, int(x / step) + 4) for j in range(int(y / step) - 2, int(y / step) + 4) if (i, j) in free), None)
             seen, todo = set(), deque([start(*main[0][1:])])
             while todo:
@@ -203,11 +218,12 @@ def walk(room, boxes, uses):
     w, d = x1 - x0, y1 - y0
     nx, ny = int(w / STEP), int(d / STEP)
     edge = FACE + BODY
-    free = lambda x, y: edge < x < w - edge and edge < y < d - edge and not hits(boxes, x, y, BODY)
+    shut = covered(boxes, nx, ny, STEP, 0.5, BODY)
+    free = lambda x, y: edge < x < w - edge and edge < y < d - edge
     grid = bytearray(nx * ny)
     for j in range(ny):
         for i in range(nx):
-            grid[j * nx + i] = free((i + 0.5) * STEP, (j + 0.5) * STEP)
+            grid[j * nx + i] = not shut[j * nx + i] and free((i + 0.5) * STEP, (j + 0.5) * STEP)
     bad, doors = [], []
     for q in PLAN["doors"]:
         if room not in (q["a"], q["b"]) or q["kind"] in ("window", "counter"):
