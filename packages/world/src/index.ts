@@ -3497,19 +3497,29 @@ export const developerDesigns = db.procedure(t.string(), (ctx) =>
   ),
 );
 export const developerDefinitionKinds = db.procedure(t.string(), (ctx) =>
-  ctx.withTx((tx) => developerDefinitionReads.developerDefinitionKinds(tx)),
+  developer.answerDeveloper(() =>
+    ctx.withTx((tx) => developerDefinitionReads.developerDefinitionKinds(tx)),
+  ),
 );
 export const developerDefinitions = db.procedure(
   { kind: t.string() },
   t.string(),
   (ctx, args) =>
-    ctx.withTx((tx) => developerDefinitionReads.developerDefinitions(tx, args)),
+    developer.answerDeveloper(() =>
+      ctx.withTx((tx) =>
+        developerDefinitionReads.developerDefinitions(tx, args),
+      ),
+    ),
 );
 export const developerDefinition = db.procedure(
   { kind: t.string(), id: t.string() },
   t.string(),
   (ctx, args) =>
-    ctx.withTx((tx) => developerDefinitionReads.developerDefinition(tx, args)),
+    developer.answerDeveloper(() =>
+      ctx.withTx((tx) =>
+        developerDefinitionReads.developerDefinition(tx, args),
+      ),
+    ),
 );
 
 export const ownConstructionInstances = db.view(

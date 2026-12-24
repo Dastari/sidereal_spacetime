@@ -1,5 +1,6 @@
 /** Definitions in developer mode (#876), against the real module. */
 import { beforeEach, describe, expect, test } from "vitest";
+import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import * as worldModule from "./index";
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
 import type {
@@ -27,7 +28,7 @@ const db = () => world.harness.db as any;
 const run = (who: TestSession, call: (ctx: any) => void) =>
   world.harness.withReducerTx(who.auth, call);
 const ask = <T>(who: TestSession, call: (ctx: any) => string) =>
-  JSON.parse(call(world.harness.procedureContext(who.auth))) as T;
+  readDeveloperAnswer<T>(call(world.harness.procedureContext(who.auth)));
 const grant = (who: TestSession, kind: string, capability: string) =>
   world.harness.withReducerTx(world.operatorAuth, (ctx) =>
     worldModule.operatorSetDefinitionGrant(ctx, {
