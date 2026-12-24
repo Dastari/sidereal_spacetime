@@ -5,7 +5,11 @@ import {
 } from "./component-preview";
 import { createIndexedPicker } from "./combat-pick";
 import { inHelmBatch } from "./prefab-ship/helm-detail-batches";
-import { doorInstancePoses, prefabDoorSpecs } from "./prefab-ship/doors";
+import {
+  doorInstancePoses,
+  interiorLeafM,
+  prefabDoorSpecs,
+} from "./prefab-ship/doors";
 import {
   readFurnishingOverrides,
   type FurnishingOverrides,
@@ -146,10 +150,7 @@ export function createPrefabBeamClip(
         const along = Math.abs(
           (x + t * d.x) * door.along[0] + (y - t * d.z) * door.along[1],
         );
-        if (
-          along > door.span / 2 ||
-          along < opening * Math.max(0.3, door.span / 2 - 0.375)
-        )
+        if (along > door.span / 2 || along < opening * interiorLeafM(door.span))
           continue;
         best = Math.max(0, t - 0.035 / Math.abs(rate));
       }
