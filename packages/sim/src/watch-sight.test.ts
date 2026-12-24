@@ -3,7 +3,11 @@ import { STATION_CAMERAS } from "@sidereal/content/station-cameras";
 import {
   beamAround,
   cameraEyes,
+  cameraHead,
   cameraInRay,
+  cameraSwings,
+  cameraTurnLimit,
+  cameraWatcher,
   CAMERA_LENS_M,
   CAMERA_RANGE_M,
 } from "./station-cameras";
@@ -309,17 +313,46 @@ describe("cameras on Keystone", () => {
     expect(differ).toBeLessThanOrEqual(out.length * 0.01);
     expect(out.some(Boolean)).toBe(true);
   });
-  it("breaks from a shot that ends at it, and not from one that passes", () => {
+  it("is hit by a shot that goes up to it, and not by one that passes", () => {
     const c = cameras.find(({ room }) => room === "guns")!,
       from = [
         c.x + Math.sin(c.wallYaw) * 6,
         c.y + Math.cos(c.wallYaw) * 6,
       ] as const,
       back = c.wallYaw + Math.PI;
-    expect(cameraInRay(station, c.deck, from, back, 6.4)?.id).toBe(c.id);
-    // Stopped halfway by somebody in between.
-    expect(cameraInRay(station, c.deck, from, back, 3)).toBeUndefined();
-    expect(cameraInRay(station, c.deck, from, back + 0.2, 6.4)).toBeUndefined();
-    expect(cameraInRay(station, c.deck + 1, from, back, 6.4)).toBeUndefined();
+    const shot = (turn = 0, reach = 6.4, up = 1.4, deck = c.deck) =>
+      cameraInRay(station, deck, from, back + turn, reach, up / 5.58)?.camera
+        .id;
+    expect(shot()).toBe(c.id);
+    // Level, stopped halfway, beside it, on another deck.
+    expect(shot(0, 6.4, 0)).toBeUndefined();
+    expect(shot(0, 3)).toBeUndefined();
+    expect(shot(0.2)).toBeUndefined();
+    expect(shot(0, 6.4, 1.4, c.deck + 1)).toBeUndefined();
+  });
+  it("turns after somebody at its own speed, as far as it can, and back", () => {
+    const c = cameras.find(({ room }) => room === "guns")!,
+      at = {
+        x: c.x + Math.sin(c.wallYaw + 1) * 5,
+        y: c.y + Math.cos(c.wallYaw + 1) * 5,
+      },
+      seen = { fromYaw: 0, goalYaw: 0, atMs: 1_000, seen: true };
+    expect(cameraHead(c, 1_000, seen, at)).toBeCloseTo(0);
+    expect(cameraHead(c, 1_400, seen, at)).toBeCloseTo(
+      SIGHT.camera.turnRate * 0.4,
+    );
+    expect(cameraHead(c, 9_000, seen, at)).toBeCloseTo(1);
+    const behind = {
+      x: c.x + Math.sin(c.wallYaw + 3),
+      y: c.y + Math.cos(c.wallYaw + 3),
+    };
+    expect(cameraHead(c, 9_000, seen, behind)).toBeCloseTo(cameraTurnLimit(c));
+    const lost = { fromYaw: 1, goalYaw: 1.2, atMs: 9_000, seen: false };
+    expect(cameraHead(c, 12_900, lost)).toBeCloseTo(1.2);
+    expect(cameraSwings(c, 12_900, lost)).toBe(false);
+    expect(cameraSwings(c, 18_000, lost)).toBe(true);
+    expect(cameraWatcher(c, 18_000, lost).yaw).toBeCloseTo(
+      cameraWatcher(c, 18_000).yaw,
+    );
   });
 });

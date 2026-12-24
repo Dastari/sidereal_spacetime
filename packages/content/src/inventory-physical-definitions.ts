@@ -1841,6 +1841,12 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       "part.armor-plate.medium.sm": 140,
       "part.armor-plate.heavy.sm": 260,
       "part.armor-plate.reactive.sm": 200,
+      "part.sensor-dish.sm": 120,
+      "part.airlock.exterior.md": 450,
+      "part.life-support.sm": 200,
+      "part.computer-core.sm": 80,
+      "part.console.navigation.sm": 110,
+      "part.crew-bunk.sm": 145,
     }).map(([id, massKg]): FlightPhysicalDefinition => ({
       id: "inventory:" + id,
       revision: 1,

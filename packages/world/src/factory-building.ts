@@ -156,7 +156,7 @@ export function buildFactoryLine(
         belts: others.reduce((n, { pieces }) => n + pieces.length, 0),
       },
     });
-    const { layout, added, removed, access, problem } = site.draft(edits);
+    const { layout, added, removed, back, access, problem } = site.draft(edits);
     if (problem) fail(problem);
     if (!added.length && !removed.length) fail("Nothing changes");
     const usable = usableNow(ctx, instance, deckId);
@@ -227,13 +227,13 @@ export function buildFactoryLine(
     // ------------------------------------------------- the price, both ways
     const old = db.factoryBuild.lineId.find(lineId);
     const paid: Record<string, Bill> = JSON.parse(old?.paidJson ?? "{}");
-    const back = [goods, ...removed.map((id) => paid[id] ?? {})];
-    for (const id of removed) delete paid[id];
+    const returns = [goods, ...back.map((id) => paid[id] ?? {})];
+    for (const id of back) delete paid[id];
     for (const { id, kind } of added) paid[id] = BUILD_PRICES[kind];
     const lost = Object.keys(goods).find((id) => !isInventoryItem(id));
     if (lost) fail("Stop its order and let the machine run empty first");
     const change = addBills([
-      ...back,
+      ...returns,
       ...added.map(({ kind }) => minus(BUILD_PRICES[kind])),
     ]);
     // The pack first, then the crates in this room, both ways.

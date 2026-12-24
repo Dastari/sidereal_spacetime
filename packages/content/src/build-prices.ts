@@ -37,6 +37,10 @@ export const OWNER_BUILD_PRICES = {
   belt: { "iron-ingot": 1 },
   crate: { "iron-ingot": 8 },
   smelter: { "iron-ingot": 16, "copper-cathode": 4 },
+  /** A ramp or a lift. */
+  ramp: { "iron-ingot": 2 },
+  /** A splitter or a merger. */
+  junction: { "iron-ingot": 4 },
 } as const satisfies Record<string, Bill>;
 
 /** A machine: a larger one costs the small one once for each lane. */
