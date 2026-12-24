@@ -97,16 +97,27 @@ const FAMILIES: readonly Family[] = [
     surfaces: {
       primary: ["show"],
       secondary: ["slate"],
-      trim: ["edge"],
+      trim: ["bold"],
       accent: ["accent"],
     },
   },
+  // Flat things without a foot: their frame carries the colour.
   {
-    of: /^module\.(shield-emitter|radar-array|docking-port|scanner-mast|relay-beacon|tractor-projector|salvage-arm|docking-clamp|solar-array)/,
+    of: /^module\.(docking-port|solar-array)/,
     surfaces: {
       primary: ["body"],
       secondary: ["bold"],
-      trim: ["edge"],
+      trim: ["bold"],
+      accent: ["accent"],
+    },
+  },
+  // Raiders: yellow wherever today is yellow or dull grey, with black between.
+  {
+    of: /^module\.(shield-emitter|radar-array|scanner-mast|relay-beacon|tractor-projector|salvage-arm|docking-clamp)/,
+    surfaces: {
+      primary: ["show"],
+      secondary: ["edge"],
+      trim: ["bold"],
       accent: ["accent"],
     },
   },

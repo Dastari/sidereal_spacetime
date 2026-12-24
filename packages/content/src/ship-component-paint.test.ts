@@ -49,8 +49,12 @@ describe("paint of outside parts beside a hull built from layers", () => {
     expect(ring("federation")).toBeUndefined();
     const [r, g, b] = ring("aurelian")!;
     expect(Math.min(r, b)).toBeGreaterThan(4 * g);
-    const orange = ring("riftjack")!;
-    expect(orange[0]).toBeGreaterThan(4 * orange[1]);
+    // Between the red of an overheated engine and the gold of the industrial ships.
+    const share = (c: readonly number[]) => c[1]! / c[0]!;
+    expect(share(ring("riftjack")!)).toBeGreaterThan(0.2);
+    expect(share(ring("riftjack")!)).toBeLessThan(
+      0.6 * share(ring("industrial")!),
+    );
   });
 
   it("lets a model name its paint", () => {
@@ -69,7 +73,14 @@ describe("paint of outside parts beside a hull built from layers", () => {
     const dish = (surface: string) =>
       componentPaint("riftjack", "module.sensor-dish.md", surface);
     expect(dish("primary")).toEqual(hull.trim);
-    expect(dish("trim")).toEqual(slate);
+    expect(dish("secondary")).toEqual(slate);
+    // Never less yellow than on the kit: its yellow and its dull grey are yellow.
+    for (const piece of ["sensor-dish", "docking-clamp", "scanner-mast"])
+      for (const surface of ["primary", "trim"])
+        expect(
+          componentPaint("riftjack", `module.${piece}.md`, surface),
+          piece,
+        ).toEqual(hull.trim);
     // On a coloured hull the dish wears the hull and its rim the strong colour.
     const federation = shipStructurePaint("federation").hull;
     const own = (surface: string) =>
