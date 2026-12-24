@@ -1003,7 +1003,7 @@ test("voxel breach severs routes & blocks free damage clearing; intact bypass ro
     x: 0,
     y: 0,
     rotated: false,
-    quantity: 2,
+    quantity: 1,
   });
   const breachedVoxel = db.shipVoxelDamage.rows[0];
   repairShipVoxel(ctxAs(alice), {
@@ -1018,13 +1018,36 @@ test("voxel breach severs routes & blocks free damage clearing; intact bypass ro
   });
   expect(db.shipVoxelDamage.rows).toHaveLength(0);
 
-  // Now repair the severed service route -> bumps graph revision to 5n & restores power!
+  // Splicing the severed service route with 0 patch kits is refused cleanly and leaves it severed (#422).
+  expect(() =>
+    repairShipServiceRoute(ctxAs(alice), {
+      shipId: "ship-a",
+      routeId: "pwr-core",
+      expectedRevision: severedRoute.revision,
+      operationId: "op-route-no-kits",
+    }),
+  ).toThrow(/Need 1 patch kit to repair \(have 0\)/);
+  expect(db.shipServiceRoute.key.find("ship-a/pwr-core").severed).toBe(true);
+
+  // Give Alice 1 patch kit -> splicing consumes it and restores power!
+  db.inventoryItem.insert({
+    id: "alice-patch-kit-route",
+    characterId: "char-alice",
+    definitionId: "patch-kit",
+    containerId: "alice-pack",
+    equipmentSlot: "",
+    x: 0,
+    y: 0,
+    rotated: false,
+    quantity: 1,
+  });
   repairShipServiceRoute(ctxAs(alice), {
     shipId: "ship-a",
     routeId: "pwr-core",
     expectedRevision: severedRoute.revision,
     operationId: "op-route-fix",
   });
+  expect(db.inventoryItem.id.find("alice-patch-kit-route")).toBeUndefined();
   expect(db.shipServiceRoute.key.find("ship-a/pwr-core").severed).toBe(false);
   expect(db.shipServiceGraphState.shipId.find("ship-a").revision).toBe(5n);
 

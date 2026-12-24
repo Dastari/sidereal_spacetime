@@ -6,7 +6,13 @@ import {
 } from "@sidereal/content/manufacturing";
 import { buildShipComponentCatalog } from "@sidereal/content/ship-components-source";
 import { runBatch, queueBatch, type Workcell } from "./manufacturing";
-import { loadDrone, installRepairBay, stepRepairBay } from "./repair-drones";
+import {
+  droneCarriedKits,
+  installRepairBay,
+  loadDrone,
+  repairPatchKitsForComponent,
+  stepRepairBay,
+} from "./repair-drones";
 import {
   condition,
   emptyStructure,
@@ -206,4 +212,55 @@ test("medium and large bays coordinate dispatch and refund recalled patches inde
     "docked",
     "docked",
   ]);
+});
+
+test("repair drones scale kit cost per target, refund exact multi-kit load on recall, and fall back to affordable targets (#422)", () => {
+  expect(repairPatchKitsForComponent(120, 120)).toBe(0);
+  expect(repairPatchKitsForComponent(0, 120)).toBe(1);
+  expect(repairPatchKitsForComponent(120, 240)).toBe(1);
+  expect(repairPatchKitsForComponent(119, 240)).toBe(2);
+  expect(repairPatchKitsForComponent(0, 360)).toBe(3);
+
+  const ship = emptyStructure();
+  const second = { ...cell, vx: cell.vx + 1 };
+  ship.damage["mount:big"] = {
+    cell,
+    layer: "hull",
+    hp: 0,
+    revision: 1,
+    kits: 3,
+  };
+  ship.damage["hull:small"] = {
+    cell: second,
+    layer: "hull",
+    hp: 0.5,
+    revision: 1,
+    kits: 1,
+  };
+
+  // With only 1 kit in stock, the drone skips the 3-kit mount and repairs the 1-kit hull hole.
+  const bay = bayOf("md");
+  const stock: Bill = { "repair-drone": 1, "patch-kit": 1 };
+  loadDrone(bay, stock);
+  stepRepairBay(bay, ship, stock, 50, bay.activeKw, true);
+  expect(bay.drones[0]!.target).toBe("hull:small");
+  expect(droneCarriedKits(bay.drones[0]!)).toBe(1);
+  expect(stock["patch-kit"]).toBe(0);
+  for (let i = 0; i < 200; i++)
+    stepRepairBay(bay, ship, stock, 50, bay.activeKw, true);
+  expect(ship.damage["hull:small"]).toBeUndefined();
+  expect(bay.drones[0]!.phase).toBe("docked");
+
+  // With 3 kits in stock, the drone takes all 3 for the big mount and refunds all 3 if recalled mid-flight.
+  stock["patch-kit"] = 3;
+  stepRepairBay(bay, ship, stock, 50, bay.activeKw, true);
+  expect(bay.drones[0]!.target).toBe("mount:big");
+  expect(droneCarriedKits(bay.drones[0]!)).toBe(3);
+  expect(stock["patch-kit"]).toBe(0);
+  for (let i = 0; i < 120; i++)
+    stepRepairBay(bay, ship, stock, 50, bay.activeKw, false);
+  expect(bay.drones[0]!.phase).toBe("docked");
+  expect(droneCarriedKits(bay.drones[0]!)).toBe(0);
+  expect(stock["patch-kit"]).toBe(3);
+  expect(ship.damage["mount:big"]).toBeDefined();
 });

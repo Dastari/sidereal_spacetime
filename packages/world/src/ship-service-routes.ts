@@ -21,8 +21,10 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { SERVICE_ROUTE_REPAIR_PATCH_KITS } from "@sidereal/sim/repair-drones";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import { canReadGame } from "./auth";
+import { consumePatchKits } from "./patch-kits";
 import { prefabBindingOf, requireAlive } from "./combat-damage";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { markShipFlightDirty } from "./construction-flight-dirty";
@@ -492,7 +494,7 @@ function requireRouteActor(
   } else {
     if (!ownsShip) fail("Ship ownership required to edit service routes");
   }
-  return { actor, ship, instance };
+  return { actor, ship, instance, ownsShip };
 }
 
 function checkDeckExistsOnShip(ctx: Context, shipId: string, deckId: string) {
@@ -1285,7 +1287,7 @@ export function repairShipServiceRoute(
   );
   if (args.expectedRevision < 0n) fail("Invalid expected revision");
 
-  const { actor } = requireRouteActor(ctx, args.shipId, true);
+  const { actor, ownsShip } = requireRouteActor(ctx, args.shipId, true);
 
   const canonicalRequest = stableStringify({
     op: "repairShipServiceRoute",
@@ -1326,6 +1328,16 @@ export function repairShipServiceRoute(
       );
     }
   }
+
+  consumePatchKits(ctx, {
+    actor,
+    count: SERVICE_ROUTE_REPAIR_PATCH_KITS,
+    reason: "service-route-repair",
+    causationId: `route-repair:${args.shipId}:${routeId}@${ctx.timestamp.microsSinceUnixEpoch}`,
+    shipId: args.shipId,
+    deckId: existing.deckId,
+    allowShipStock: ownsShip,
+  });
 
   const nextRevision = existing.revision + 1n;
   ctx.db.shipServiceRoute.key.update({
