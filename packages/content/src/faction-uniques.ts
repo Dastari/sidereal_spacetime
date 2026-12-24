@@ -141,7 +141,7 @@ export const UNIQUE_FACTIONS = {
     },
   },
   covert: {
-    name: "Sable Crest",
+    name: "Unknown",
     secret: true,
     silenced: true,
     guns: {

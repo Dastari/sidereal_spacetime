@@ -93,10 +93,10 @@ describe("details of things on a station", () => {
     const id = stationThingId("drone", "d"),
       told = stationObjectDetails(
         id,
-        input({ drones: [drone({ paint: "sable-crest" })] }),
+        input({ drones: [drone({ paint: "covert" })] }),
       );
     expect(value(told, "Belongs to")).toBe("Unknown");
-    expect(JSON.stringify(told)).not.toMatch(/sable crest/i);
+    expect(JSON.stringify(told)).not.toMatch(/covert/i);
   });
   it("names a player, and says when they sit or are knocked out", () => {
     const person = {
