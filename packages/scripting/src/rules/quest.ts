@@ -9,6 +9,10 @@ import type { Condition } from "./vocabulary";
 export type QuestStep = {
   readonly id: string;
   readonly text: string;
+  /** Optional condition from the shared rule system that must hold for this step to count. */
+  readonly when?: Condition;
+  /** Optional soundplan track id played while this step is active. */
+  readonly music?: string;
   /** Not named in the offer. The player reads it when they get there. */
   readonly hidden?: boolean;
   readonly editor?: EditorNote;
@@ -36,6 +40,8 @@ interface QuestBase {
   /** Gives it, and takes the report. */
   readonly giver: string;
   readonly level: number;
+  /** Optional soundplan track id played while this quest runs (overridden by step music). */
+  readonly music?: string;
 }
 export interface StepQuest extends QuestBase {
   /** Besides the level. */
@@ -80,15 +86,25 @@ export const countedSteps = (quest: StepQuest) =>
   quest.steps.filter(({ kind }) => kind !== "bring");
 export const broughtStep = (quest: StepQuest) =>
   quest.steps.find((step) => step.kind === "bring");
+/** Active music track id for a quest at `stepIndex`, or "" when none is set. */
+export function questMusicOf(quest: Quest, stepIndex: number): string {
+  if (isJobQuest(quest)) return quest.music ?? "";
+  return quest.steps[stepIndex]?.music ?? quest.music ?? "";
+}
 /** Of one that was taken. */
 export function openQuestState(
   quest: StepQuest,
   { step }: Pick<QuestProgress, "step">,
   itemCount: Facts["itemCount"],
+  facts?: Facts,
 ): "active" | "ready" {
   if (step < countedSteps(quest).length) return "active";
   const brings = broughtStep(quest);
-  return !brings || itemCount(brings.item) >= brings.count ? "ready" : "active";
+  if (!brings) return "ready";
+  return itemCount(brings.item) >= brings.count &&
+    (!brings.when || !facts || holds(brings.when, facts))
+    ? "ready"
+    : "active";
 }
 export function questState(
   quest: StepQuest,
@@ -96,7 +112,8 @@ export function questState(
   facts: Facts,
   nowMs: number,
 ): QuestState {
-  if (progress?.open) return openQuestState(quest, progress, facts.itemCount);
+  if (progress?.open)
+    return openQuestState(quest, progress, facts.itemCount, facts);
   if (progress?.finished) {
     if (!quest.repeatMinutes) return "done";
     if (nowMs < progress.finishedMs + quest.repeatMinutes * 60_000)
@@ -116,9 +133,11 @@ export function questStep(
   quest: StepQuest,
   progress: Pick<QuestProgress, "step" | "have">,
   event: QuestEvent,
+  facts?: Facts,
 ): { step: number; have: number } | undefined {
   const step = countedSteps(quest)[progress.step];
   if (step?.kind !== event.kind) return undefined;
+  if (step.when && facts && !holds(step.when, facts)) return undefined;
   if (step.kind === "buy") {
     const bought = event as Extract<QuestEvent, { kind: "buy" }>;
     if (step.item !== bought.item) return undefined;

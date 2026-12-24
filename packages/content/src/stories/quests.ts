@@ -65,4 +65,46 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
       experience: 40,
     },
   },
+  /** Tester-only check exercising every step kind, a step condition, and quest music. */
+  "quest-system-check": {
+    name: "Quest system check",
+    about:
+      "Tester-only verification quest exercising visit, talk, buy, bring, step conditions and quest music.",
+    summary:
+      "Walk to {place:keystone.atrium}, speak with {person:keystone.freight}, buy {item:drink-water|water}, and bring it back to {person:keystone.general}.",
+    giver: "keystone.general",
+    level: 1,
+    when: { is: "tester" },
+    steps: [
+      {
+        id: "visit",
+        kind: "visit",
+        place: "keystone.atrium",
+        when: { not: { is: "weapon-raised" } },
+        text: "Walk to the Atrium with weapons holstered",
+      },
+      {
+        id: "talk",
+        kind: "talk",
+        person: "keystone.freight",
+        text: "Talk to the clerk at the Freight exchange",
+      },
+      {
+        id: "buy",
+        kind: "buy",
+        item: "drink-water",
+        count: 1,
+        text: "Buy water at a station counter",
+      },
+      {
+        id: "bring",
+        kind: "bring",
+        item: "drink-water",
+        count: 1,
+        music: "27-story-v01",
+        text: "Bring the water back to the shopkeeper",
+      },
+    ],
+    reward: { credits: 50, experience: 10 },
+  },
 };
