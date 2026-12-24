@@ -1763,6 +1763,8 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       "copper-cathode": 1,
       "nickel-ore": 1,
       "nickel-ingot": 1,
+      glass: 1,
+      "polymer-resin": 1,
     }).map(([id, massKg]): FlightPhysicalDefinition => ({
       id: "inventory:" + id,
       revision: 1,

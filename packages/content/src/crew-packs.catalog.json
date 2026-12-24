@@ -1,7 +1,7 @@
 {
   "schema": "sidereal.crew-addition.v1",
   "revision": "packs-r001",
-  "status": "provisional, not owner-approved",
+  "status": "owner-approved 2026-12-24",
   "studyRevision": "study-v2-r003",
   "studyCommit": "b50fc654f45417d169ecb7431d60171bed7a0e05",
   "sourceBlendSha256": "82f7dcd1abee4d4a6d71ae6fa36bff827a74834af1d6e89307592ecc105b4101",

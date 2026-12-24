@@ -1,20 +1,13 @@
-/** Which way a sound comes to the player (#494): through open doors, or dull
+/** Which way a sound comes to a listener (#494): through open doors, or dull
  * through shut ones and walls. Rooms and doorways form a small net. It is worked
- * out from the player's own place, once after a step or a door that moves, and
- * only when something can be heard from another room. A sound then looks at the
- * doorways of its own room. No rays, and nothing the client was not sent. */
-import type { PrefabComponentCatalog } from "@sidereal/content/ship-prefab";
-import {
-  deriveInterior,
-  type ShipPrefabDocumentV1,
-} from "@sidereal/content/ship-prefab";
-import { createRoomMap, deckRooms } from "@sidereal/render/deck-rooms";
-import { AUTO_DOOR_APPROACH_M } from "@sidereal/sim/interior-visibility";
-import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
+ * out from one place, once after a step or a door that moves, and only when
+ * something can be heard from another room. A sound then looks at the doorways
+ * of its own room. No rays. The client listens for the player with it, the
+ * server for who hears a shot (#951): the way is the same in both directions. */
 import {
   stationOpeningAlwaysOpen,
   type CompiledStation,
-} from "@sidereal/sim/station-structure";
+} from "./station-structure";
 
 type Point = readonly [number, number];
 /** Where sound gets from one room into another. */
@@ -50,13 +43,16 @@ export interface SoundWay {
 const WALL = 1.6;
 /** Loudness decides between two ways: a shut door is worth this many metres. */
 const SHUT_M = 16;
+/** Metres of open floor that would take as much from a sound as its way does. */
+export const heardM = ({ metres, shut }: SoundWay) => metres + shut * SHUT_M;
 /** Longer ways are not followed. */
 const FAR_M = 90;
 const STEP_M = 0.25;
 
 const clamp = (v: number, low: number, high: number) =>
   Math.max(low, Math.min(high, v));
-const boxOf = (a: Point, b: Point) => ({
+/** The floor between two points. */
+export const boxOf = (a: Point, b: Point) => ({
   x0: Math.min(a[0], b[0]),
   y0: Math.min(a[1], b[1]),
   x1: Math.max(a[0], b[0]),
@@ -255,90 +251,4 @@ export function stationSoundPlan(station: CompiledStation): SoundPlan {
     }
   }
   return { gaps, roomAt: (deck, x, y) => station.roomAt(deck, x, y)?.id };
-}
-
-/** The deck of a ship as the client was sent it. */
-export interface ShipCabin {
-  documentJson: string;
-  deckId: string;
-  prefab?: { doc: ShipPrefabDocumentV1; catalog: PrefabComponentCatalog };
-}
-/** Live doors of a ship, as they are drawn. */
-export interface ShipDoors {
-  constructionDoors?: readonly { openingId: string; fraction: number }[];
-  logic?: ReadonlyMap<string, boolean>;
-  fields?: ReadonlySet<string>;
-  /** Everybody the client sees there: automatic doors open for them. */
-  bodies: readonly { x: number; y: number }[];
-}
-/** A muzzle or a wall panel is at most this far outside the floor of its room. */
-const SILL_M = 0.5;
-
-export function shipSoundPlan({ documentJson, deckId, prefab }: ShipCabin) {
-  const deck = deckRooms(documentJson, deckId);
-  if (!deck) return undefined;
-  const map = createRoomMap(deck.rooms);
-  const gaps: SoundGap[] = deck.portals
-    .filter(({ kind, roomIds }) => kind !== "glazed" && roomIds.length > 1)
-    .map(({ id, kind, a, b, roomIds }) => ({
-      id,
-      rooms: [roomIds[0], roomIds[1]],
-      ...boxOf(a, b),
-      door: kind === "door",
-    }));
-  /** Doors by the id ship logic uses, and which doorway of the live ship each is. */
-  const spots = new Map<string, { x: number; y: number; gap?: string }>();
-  const named = new Map<string, { id: string; field: boolean }>();
-  if (prefab) {
-    const toShip = prefabToShipMetres(prefab.doc);
-    for (const door of deriveInterior(prefab.doc, deck.order, prefab.catalog)
-      .doors) {
-      const [ax, ay] = toShip(door.a),
-        [bx, by] = toShip(door.b),
-        x = (ax + bx) / 2,
-        y = (ay + by) / 2;
-      const gap = gaps.find(
-        (g) =>
-          g.door &&
-          Math.hypot((g.x0 + g.x1) / 2 - x, (g.y0 + g.y1) / 2 - y) < 0.3,
-      );
-      spots.set(door.id, { x, y, gap: gap?.id });
-      if (gap)
-        named.set(gap.id, {
-          id: door.id,
-          field: door.type === "door.forcefield",
-        });
-    }
-  }
-  for (const g of gaps)
-    if (g.door)
-      spots.set(g.id, {
-        x: (g.x0 + g.x1) / 2,
-        y: (g.y0 + g.y1) / 2,
-        gap: g.id,
-      });
-  return {
-    gaps,
-    roomAt: (_deck: number, x: number, y: number) => map.roomAt(x, y),
-    /** Close to a room, or outside the hull. */
-    inside: (x: number, y: number) => map.nearest(x, y, SILL_M),
-    spots,
-    /** How shut a doorway is, by the rules the leaves are drawn with. */
-    shut(gap: SoundGap, now: ShipDoors): number {
-      const row = now.constructionDoors?.find((d) => d.openingId === gap.id);
-      if (row) return 1 - clamp(row.fraction, 0, 1);
-      const door = named.get(gap.id);
-      if (!door) return 1;
-      const open = now.logic?.get(door.id);
-      if (open !== undefined) return open && !now.fields?.has(door.id) ? 0 : 1;
-      if (door.field) return 0;
-      const x = (gap.x0 + gap.x1) / 2,
-        y = (gap.y0 + gap.y1) / 2;
-      return now.bodies.some(
-        (b) => Math.hypot(b.x - x, b.y - y) < AUTO_DOOR_APPROACH_M,
-      )
-        ? 0
-        : 1;
-    },
-  };
 }

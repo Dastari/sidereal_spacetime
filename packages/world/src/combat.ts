@@ -11,6 +11,9 @@ import {
   shotsAreFree,
 } from "./drones";
 import { firesQuietly } from "./station-sight";
+import { BLAST_CARRIES_M, shotCarriesM } from "@sidereal/content/weapon-noise";
+import { readStationDeckId } from "@sidereal/sim/station-structure";
+import { bangAt, bangOf } from "./station-hearing";
 import { attackedPerson, shotAtCamera } from "./station-watch";
 import { noteStationFight } from "./station-ways";
 import { calibreBallisticsForWeapon } from "@sidereal/sim/combat-damage";
@@ -426,13 +429,7 @@ function resolveRays(
     if (hit.kind === "character" && result?.damage)
       attackedPerson(ctx, actor.id, hit.targetId, quiet);
     if (hit.kind === "camera") {
-      const left = shotAtCamera(
-        ctx,
-        actor.id,
-        hit.targetId,
-        definition.damage,
-        quiet,
-      );
+      const left = shotAtCamera(ctx, actor.id, hit.targetId, definition.damage);
       if (left)
         applied = merge(applied, {
           damage: definition.damage,
@@ -630,6 +627,15 @@ function executeShot(
   if (ctx.db.combatImpact.characterId.find(actor.id))
     ctx.db.combatImpact.characterId.update(impact);
   else ctx.db.combatImpact.insert(impact);
+  if (!evaBody)
+    bangOf(
+      ctx,
+      actor.id,
+      shotCarriesM(
+        item.definitionId,
+        firesQuietly(ctx, actor.id, item.definitionId),
+      ),
+    );
   writeAction(ctx, actor.id, (action) => ({
     ...action,
     // EVA shots are in the world frame; decks never draw them.
@@ -934,6 +940,14 @@ function detonate(ctx: Context, action: CombatActionRow) {
   const thrower = ctx.db.character.id.find(action.characterId);
   writeAction(ctx, action.characterId, (row) => ({ ...row, detonated: true }));
   if (!definition || !(action.blastRadiusM > 0)) return;
+  const floor = readStationDeckId(action.deckId);
+  if (floor)
+    bangAt(
+      ctx,
+      floor.stationId,
+      { deck: floor.deck, x: action.landX, y: action.landY },
+      BLAST_CARRIES_M,
+    );
   let total = NO_DAMAGE;
   let count = 0;
   for (const body of ctx.db.character.by_ship.filter(action.shipId)) {
