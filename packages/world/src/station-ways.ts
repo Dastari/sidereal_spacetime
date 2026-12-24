@@ -266,16 +266,33 @@ export function stationPersonRooms(
 /** Testers count as staff until stations have staff. */
 const isStaff = (ctx: Context, owner: Context["sender"]) =>
   !!ctx.db.stationTester.owner.find(owner);
-function walkersOf(ctx: Context, stationId: string, station: CompiledStation) {
+function walkersOf(
+  ctx: Context,
+  stationId: string,
+  station: CompiledStation,
+  sweptFrom?: ReadonlyMap<string, readonly [number, number]>,
+) {
   const walkers: StationWalker[] = [];
   for (const person of stationPeople(ctx, stationId)) {
     const at = wingPlaceOf(station, person);
-    if (at)
-      walkers.push({
-        ...at,
-        id: person.body.id,
-        staff: isStaff(ctx, person.body.owner),
+    if (!at) continue;
+    const prev = sweptFrom?.get(person.body.id);
+    const fromPlace =
+      prev &&
+      wingPlaceOf(station, {
+        ...person,
+        x: prev[0],
+        y: prev[1],
       });
+    walkers.push({
+      ...at,
+      id: person.body.id,
+      staff: isStaff(ctx, person.body.owner),
+      from:
+        fromPlace && fromPlace.wing === at.wing && fromPlace.deck === at.deck
+          ? [fromPlace.x, fromPlace.y]
+          : undefined,
+    });
   }
   return walkers;
 }
@@ -283,11 +300,13 @@ function walkersOf(ctx: Context, stationId: string, station: CompiledStation) {
 const checkpointRules = (_station: CompiledStation) => OPEN_CHECKPOINT;
 
 /** Doors, lifts and gates of one station look at the people on it. Runs once each
- * world step while anybody is there, and at once when somebody presses a button. */
+ * world step while anybody is there, at once when somebody presses a button, and
+ * along the swept line when a walker moves between late steps (#639). */
 export function stepStationWaysFor(
   ctx: Context,
   stationId: string,
   pressed?: ReadonlySet<string>,
+  sweptFrom?: ReadonlyMap<string, readonly [number, number]>,
 ) {
   const station = stationStructureOf(ctx, stationId);
   if (!station) return;
@@ -304,7 +323,7 @@ export function stepStationWaysFor(
     ways,
     stationLive(ctx, stationId),
     {
-      people: walkersOf(ctx, stationId, station),
+      people: walkersOf(ctx, stationId, station, sweptFrom),
       doors: [...db.stationDoorState.by_station.filter(stationId)].map(
         (row) => row.wayId,
       ),

@@ -1848,8 +1848,10 @@ function walkFor(
   command: WalkCommand,
   micros: bigint,
   poweredAt = ctx.timestamp,
+  stationSweeps?: Map<string, Map<string, readonly [number, number]>>,
 ) {
   const before = ctx.db.character.id.find(characterId);
+  const beforeVisit = ctx.db.stationVisit.characterId.find(characterId);
   const paid = crewStanceRules.walkInStance(
     ctx.db,
     characterId,
@@ -1862,8 +1864,35 @@ function walkFor(
   if (
     after &&
     (after.localX !== before?.localX || after.localY !== before.localY)
-  )
+  ) {
     syncSight(ctx.db, after);
+    const afterVisit = ctx.db.stationVisit.characterId.find(characterId);
+    if (
+      before &&
+      beforeVisit &&
+      afterVisit &&
+      afterVisit.stationId === beforeVisit.stationId &&
+      afterVisit.deck === beforeVisit.deck &&
+      after.shipId === afterVisit.stationId
+    ) {
+      const from: readonly [number, number] = [before.localX, before.localY];
+      if (stationSweeps) {
+        let map = stationSweeps.get(afterVisit.stationId);
+        if (!map) {
+          map = new Map();
+          stationSweeps.set(afterVisit.stationId, map);
+        }
+        map.set(characterId, from);
+      } else {
+        stationWays.stepStationWaysFor(
+          ctx,
+          afterVisit.stationId,
+          undefined,
+          new Map([[characterId, from]]),
+        );
+      }
+    }
+  }
 }
 function walkSteps(
   ctx: WorldContext,
@@ -2204,6 +2233,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationDefence.stepStationDefence(ctx);
     stepStationGuns(ctx);
     const connected: { id: string }[] = [];
+    const stationSweeps = new Map<
+      string,
+      Map<string, readonly [number, number]>
+    >();
     for (const actor of ctx.db.character.iter()) {
       // Every write already did this; it also covers a row an operator changed with SQL.
       if (actor.connected) {
@@ -2246,8 +2279,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         if (actor.sprinting) saveCharacter(ctx, { ...actor, sprinting: false });
         continue;
       }
-      walkFor(ctx, actor.id, held, pay.walk);
+      walkFor(ctx, actor.id, held, pay.walk, ctx.timestamp, stationSweeps);
     }
+    for (const [stationId, sweptFrom] of stationSweeps)
+      stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
     if (!asleep && lifecycle.authorityTick(ctx) % 20n === 0n) {
       stationJobs.stepStationJobs(ctx);
       quests.stepQuestVisits(ctx);
