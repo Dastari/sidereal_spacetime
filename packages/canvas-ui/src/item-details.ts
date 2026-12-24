@@ -14,7 +14,7 @@ import {
   type SubstanceFigures,
 } from "@sidereal/content/contraband";
 import { provision } from "@sidereal/content/provisions";
-import { shipPart } from "@sidereal/content/ship-part-items";
+import { shipPart, shipPartSize } from "@sidereal/content/ship-part-items";
 import {
   ARSENAL_PARTS,
   type ArsenalWeight,
@@ -370,6 +370,13 @@ export function itemDetails(
                     ["Payload", d.storage.maxMassKg + " kg"],
                   ]
                 : []));
+  const size = shipPartSize(d.id);
+  if (size)
+    values.push(
+      ["Covers", size.tiles],
+      ["Real size", size.metres],
+      ["Real height", size.high],
+    );
   if (!weapon) {
     if (d.equipSlot) values.push(["Equipment slot", d.equipSlot]);
     values.push(["Footprint", d.width + " × " + d.height]);
