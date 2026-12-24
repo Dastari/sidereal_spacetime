@@ -191,7 +191,12 @@ async function main() {
       push();
       tick(0);
       zoomTo(zoom);
-      for (const from = wall(); wall() - from < wallMs;) {
+      // Until the first of the people near by is awake, however slow it loads.
+      const awake = () => scene!.getMeshByName("station-person:lit");
+      for (
+        const from = wall();
+        wall() - from < wallMs || (!awake() && wall() - from < 60_000);
+      ) {
         tick(0);
         await breath();
       }
