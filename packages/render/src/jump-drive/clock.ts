@@ -117,3 +117,42 @@ export function jumpDriveMoment(
     );
   return loop(dark ? "off" : "idle");
 }
+
+/** What a drive sounds like is told by name, one for each state that can be heard (#248). */
+export type JumpDriveHook =
+  | "jump-drive-idle"
+  | "jump-drive-charge"
+  | "jump-drive-ready"
+  | "jump-drive-jump"
+  | "jump-drive-cooldown"
+  | "jump-drive-damaged"
+  | "jump-drive-destroyed";
+const HOOKS: Partial<Record<JumpDriveClip, JumpDriveHook>> = {
+  idle: "jump-drive-idle",
+  charge: "jump-drive-charge",
+  hold: "jump-drive-ready",
+  jump: "jump-drive-jump",
+  cooldown: "jump-drive-cooldown",
+  damaged: "jump-drive-damaged",
+  destroyed: "jump-drive-destroyed",
+};
+/** `t`: how far the state is already, 0 to 1, for somebody who comes aboard in the middle of it. */
+export type JumpDriveHooks = (
+  hook: JumpDriveHook,
+  edge: "start" | "end",
+  t: number,
+) => void;
+
+/** Calls each hook once when its state begins and once when it ends. Without power nothing is heard. */
+export function createJumpDriveHooks(call: JumpDriveHooks) {
+  let now: JumpDriveHook | undefined;
+  /** With each frame, or undefined when one is no longer aboard. */
+  return (state: JumpDriveState | undefined) => {
+    const moment = state && jumpDriveMoment(state, 0),
+      next = moment && HOOKS[moment.clip];
+    if (next === now) return;
+    if (now) call(now, "end", 1);
+    now = next;
+    if (moment && next) call(next, "start", moment.t);
+  };
+}

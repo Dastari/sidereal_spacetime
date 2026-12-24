@@ -2625,6 +2625,41 @@
         "metal": "plastic"
       },
       "fixedGlow": true
+    },
+    "item.part_quantum_canister": {
+      "files": {
+        "lod0": {
+          "file": "field/part_quantum_canister.glb",
+          "sha256": "3ba5e38793fd8f173b7275803735a3978fe6785fd75293808188ca07ee796d2b",
+          "bytes": 50432,
+          "tris": 632
+        },
+        "lod1": {
+          "file": "field/part_quantum_canister.lod1.glb",
+          "sha256": "67163ff6ec1b8ba3575b9d3d46530c18c02783e6d47e88a23f93fe86e327d824",
+          "bytes": 22084,
+          "tris": 190
+        }
+      },
+      "palette": {
+        "dark": "#14161f",
+        "suit_secondary": "#262c5c",
+        "metal": "#a4a7b2",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#eaf5ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#e9ecf5",
+        "accent": "#ff9d1a"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor",
+        "metal": "plastic"
+      },
+      "fixedGlow": true
     }
   }
 }

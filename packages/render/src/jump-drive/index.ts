@@ -47,7 +47,7 @@ import {
   type JumpDriveMoment,
   type JumpDriveState,
 } from "./clock";
-import { createJumpLens } from "./lens";
+import { createJumpLens, type JumpLens } from "./lens";
 
 export * from "./clock";
 
@@ -317,6 +317,8 @@ export function createJumpDriveModel(
     clip = "",
     since = 0,
     turn = 0,
+    seen: JumpLens | undefined,
+    before: Vector3 | undefined,
     disposed = false;
   const ready = loadJumpPart(
     scene,
@@ -366,7 +368,8 @@ export function createJumpDriveModel(
       if (!still) turn = (turn + dt * (0.4 + light.rim)) % (2 * Math.PI);
       ball.computeWorldMatrix(true);
       middle.copyFrom(ball.absolutePosition);
-      lens.update(
+      before = person;
+      seen =
         bend && ball.isEnabled()
           ? {
               at: middle,
@@ -376,10 +379,11 @@ export function createJumpDriveModel(
               rim: light.rim,
               turn,
             }
-          : undefined,
-        person,
-      );
+          : undefined;
+      lens.update(seen, before);
     },
+    /** Nothing moved in the drive, but the camera may have: does the ball stand on the screen? */
+    look: () => lens.update(seen, before),
     /** The roof is on: nothing bends. */
     hide: () => lens.update(undefined),
     /** Whether the bending pass is on the camera (review, tests). */
@@ -512,7 +516,10 @@ export function createShipJumpDrive(scene: Scene, parent: TransformNode) {
           still,
         ),
         now = `${moment.clip}:${moment.t.toFixed(4)}:${state.fuel.toFixed(3)}:${!!tank}:${bend}`;
-      if (now === last && had && !drive?.settling) return false;
+      if (now === last && had && !drive?.settling) {
+        drive?.look();
+        return false;
+      }
       last = now;
       drive?.show(moment, dt, { still, bend, person });
       if (tank) {

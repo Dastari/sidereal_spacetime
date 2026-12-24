@@ -5,6 +5,10 @@ import type { SoundCue, SoundState } from "@sidereal/render/game-sound";
 import { JUMP_ENTRY_S } from "@sidereal/render/environment/jump-look";
 import { gateLook } from "@sidereal/content/jump-gates";
 import { DEFAULT_TRANSIT_DURATIONS_MICROS } from "@sidereal/sim/transit-gate";
+import {
+  createJumpDriveHooks,
+  type JumpDriveHooks,
+} from "@sidereal/render/jump-drive";
 import type { jumpGateScene } from "./jump-gate";
 import { falloff } from "./station-sounds";
 
@@ -50,8 +54,11 @@ function untilLight({ look, phase, elapsed, length }: Gate) {
 export function createGateSounds(
   play: (cue: SoundCue, level?: number, pan?: number) => void,
   stop: (cue: SoundCue) => void,
+  /** The drive of the own ship: each state calls its hook when it begins and when it ends. */
+  drive: JumpDriveHooks = () => {},
 ) {
   let scene: Scene;
+  const driveState = createJumpDriveHooks(drive);
   const seen = new Map<string, Gate>(),
     charging = new Set<string>();
   /** A gate is as large as the way in front of it: a ship that waits there hears it in full. */
@@ -70,6 +77,7 @@ export function createGateSounds(
     clear() {
       if (charging.size) stop("gate-charge");
       scene = undefined;
+      driveState(undefined);
       charging.clear();
       seen.clear();
     },
@@ -78,6 +86,7 @@ export function createGateSounds(
       const gates = next?.gates ?? [],
         jump = next?.jump,
         before = scene;
+      driveState(next?.drive);
       let turned = before?.jump?.phase !== jump?.phase;
       // Aboard it is heard in full, also when the other gate is in another star system.
       if (turned && before && jump && jump.elapsed < FRESH_S) {
