@@ -1,9 +1,13 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  FED_SENTINEL,
   PREFAB_SHIPS,
   prefabById,
+  RETIRED_SHIPS,
   SHIP_PLANS,
+  WATCH_SHIPS,
 } from "@sidereal/content/prefabs";
 import {
   shipStructurePaint,
@@ -22,6 +26,7 @@ import {
   type StructureInput,
 } from "./build";
 import { withCockpit } from "./cockpit";
+import { editVessel, PLAYER_PROFILE, type VesselCommand } from "../vessel-edit";
 import { structureOfShip } from "./from-ship";
 import { areaOf, holds, insetOutline, partsIn } from "./outline";
 import {
@@ -618,4 +623,174 @@ it("hangs no light in the air before the teeth when the deck is open", () => {
       .length;
   expect(count("horn.tooth", CUT)).toBe(count("horn.tooth"));
   expect(count("horn.line", CUT)).toBeLessThan(count("horn.line"));
+});
+
+it("keeps approved ship plan structure layers identical to release/train-40 (except fed.s.petrel-fleet curved seam fix)", () => {
+  const expected: Record<string, string> = {
+    "fed.s.wren-plan": "7eed012ced71b53d",
+    "fed.m.crest": "23967a8d18f2f64e",
+    "fed.l.bastion": "6bad8a1279ad85ac",
+    "rj.s.jackal": "6c44f3395aacca4b",
+    "rj.m.marauder": "5317485ad9caa3a9",
+    "rj.l.maw": "33f1d5a80ef4878c",
+    "au.s.lumen": "8950e649a033bbc2",
+    "au.m.crescent": "933e82197bb58e81",
+    "au.l.cathedral": "26b119db68286d41",
+    "ind.m.mule": "c65864c008b6ba50",
+    "cry.m.shard": "d93c00f9ae96d0fb",
+    "fed.m.wayfarer": "dc957e052b5f7e04",
+    // Only approved ship whose layers intentionally change: closes the vertical slits on its 3-plate curved bow.
+    "fed.s.petrel-fleet": "a79c417308b58c72",
+    "fed.m.heron-fleet": "a339642da8d1a9d3",
+    "fed.l.kestrel-fleet": "09ebed09053e2256",
+    "fed.l.albatross-fleet": "c13e92368b0b8de3",
+    "fed.m.wayfarer-plan": "32f6de402fb91b73",
+    "fed.s.petrel-plan": "3c37ca525f1dba2c",
+    "fed.m.crest-plan": "410283fd5e1c141c",
+    "fed.l.kestrel-plan": "beaa235e6d349866",
+    "fed.l.bastion-plan": "65678883dfa63927",
+    "au.s.lumen-plan": "1364f32b89fa57fd",
+    "au.m.crescent-plan": "d90c80f1d13f5da5",
+    "au.l.cathedral-plan": "9bbdca5006ac1f14",
+    "ind.m.mule-plan": "425b42a7fc116b32",
+    "cry.m.shard-plan": "bf54dd5c8439eec6",
+    "rj.m.marauder-plan": "7572d5d3ed637225",
+    "fed.m.heron-plan": "bcbe7ff18b2b24bb",
+    "fed.l.albatross-plan": "f89d201fa37271aa",
+    "rj.l.maw-plan": "72b3597b88cdb5b4",
+    "rj.s.jackal-plan": "0f40055cb591d7ab",
+    "cw.s.patrol-plan": "c42144b75bbc9f12",
+    "cw.m.cutter-plan": "e6940f6bcea7c036",
+    "fed.s.shuttle-plan": "17cc88494a0e20a4",
+    "au.s.shuttle-plan": "52a9340a304ea8ad",
+    "rj.s.shuttle-plan": "ad862ea0c6f00af8",
+    "cw.s.shuttle-plan": "afb13fe4159cc5b9",
+    "ind.s.shuttle-plan": "dec8024fa7115de0",
+    "cry.s.shuttle-plan": "43c691d6401e7d8d",
+    "cw.s.patrol": "b2ae055717f0c337",
+    "cw.m.cutter": "0fee308edbf7f6a7",
+    "fed.s.sentinel": "2f1f6b88ec66437e",
+    "fed.s.wren": "e21beecf5c4207f4",
+  };
+  const seen = new Set<string>();
+  const all = [
+    ...PREFAB_SHIPS,
+    ...SHIP_PLANS,
+    ...WATCH_SHIPS,
+    FED_SENTINEL,
+    ...RETIRED_SHIPS,
+  ].filter((p) => {
+    if (seen.has(p.id)) return false;
+    seen.add(p.id);
+    return true;
+  });
+  expect(all.map((p) => p.id).sort()).toEqual(Object.keys(expected).sort());
+  for (const p of all) {
+    const built = buildStructure(structureOfShip(p, catalog, 0, undefined));
+    const hash = createHash("sha256")
+      .update(JSON.stringify(built.layers))
+      .digest("hex")
+      .slice(0, 16);
+    expect(hash, p.id).toBe(expected[p.id]);
+  }
+});
+
+it("builds all 8 slope and convex arc hull tiles cleanly with zero layer errors (#940)", () => {
+  const cases: { id: string; cmds: VesselCommand[] }[] = [
+    {
+      id: "fed.s.wren-plan",
+      cmds: [
+        {
+          do: "hull-add",
+          cell: [5, 4],
+          shape: "arc2",
+          rot: 1,
+          reflected: false,
+        },
+        {
+          do: "hull-add",
+          cell: [7, 4],
+          shape: "slope2",
+          rot: 0,
+          reflected: false,
+        },
+        {
+          do: "hull-add",
+          cell: [5, -6],
+          shape: "arc2",
+          rot: 2,
+          reflected: false,
+        },
+      ],
+    },
+    {
+      id: "ind.m.mule-plan",
+      cmds: [
+        {
+          do: "hull-add",
+          cell: [13, 5],
+          shape: "arc3",
+          rot: 0,
+          reflected: false,
+        },
+        {
+          do: "hull-add",
+          cell: [17, 5],
+          shape: "slope3",
+          rot: 0,
+          reflected: false,
+        },
+        {
+          do: "hull-add",
+          cell: [2, -8],
+          shape: "arc3",
+          rot: 2,
+          reflected: false,
+        },
+        {
+          do: "hull-add",
+          cell: [17, -6],
+          shape: "slope2",
+          rot: 2,
+          reflected: true,
+        },
+      ],
+    },
+    ...(
+      [
+        "slope1",
+        "slope2",
+        "slope3",
+        "slope4",
+        "arc1",
+        "arc2",
+        "arc3",
+        "arc4",
+      ] as const
+    ).map((shape) => ({
+      id: "fed.l.albatross-plan",
+      cmds: [
+        {
+          do: "hull-add",
+          cell: [30, 8],
+          shape,
+          rot: 0,
+          reflected: false,
+        } satisfies VesselCommand,
+      ],
+    })),
+  ];
+  for (const { id, cmds } of cases) {
+    let doc = prefabById(id)!;
+    for (const cmd of cmds) {
+      const res = editVessel(doc, [cmd], { catalog, profile: PLAYER_PROFILE });
+      expect(res.ok, `${id} ${JSON.stringify(cmd)}`).toBe(true);
+      if (!res.ok) throw new Error(`${id} failed`);
+      doc = res.document;
+    }
+    for (const cut of [undefined, CUT] as const) {
+      const built = buildStructure(structureOfShip(doc, catalog, 0, cut));
+      expect(layerErrors(built.layers), `${id} cut=${cut}`).toEqual([]);
+    }
+  }
 });

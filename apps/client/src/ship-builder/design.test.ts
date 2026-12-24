@@ -7,6 +7,7 @@ import {
   hasFloorFor,
   HULL_ADD_TOOL,
   HULL_REMOVE_TOOL,
+  hullShapeToolId,
   roomStampToolId,
 } from "./design";
 import { looseShow } from "./bench";
@@ -379,4 +380,91 @@ test("meets Ship Builder Rooms speed budget on Heron and Albatross (#940)", () =
       `${prefabId} pointer move while holding room stamp`,
     ).toBeLessThan(15);
   }
+});
+
+test("places, rotates with R, previews polygon, and removes slope and arc hull tiles (#940)", () => {
+  const catalog = defaultPrefabComponentCatalog();
+  const mule = prefabById("ind.m.mule-plan")!;
+  const design = createShipDesign(mule, catalog);
+
+  const outside = shelfGroups(design, counter()).find(
+    (g) => g.id === "outside",
+  );
+  expect(outside).toBeDefined();
+  const slope2Tool = hullShapeToolId("slope2");
+  const arc2Tool = hullShapeToolId("arc2");
+  expect(outside!.parts.some((p) => p.id === slope2Tool)).toBe(true);
+  expect(outside!.parts.some((p) => p.id === arc2Tool)).toBe(true);
+  // Concave arcs are not offered until #1021 is fixed.
+  expect(outside!.parts.some((p) => p.id === hullShapeToolId("arc2c"))).toBe(
+    false,
+  );
+
+  // Pick Slope 1:2, rotate with R until a valid anchor exists along Heron's side, inspect polygon preview, place.
+  design.pick(slope2Tool);
+  const pv = pieceView(
+    design,
+    () => [],
+    () => {},
+  );
+  expect(pv?.actions.some((a) => a.id === "turn" && a.hint === "R")).toBe(true);
+
+  let foundCell: [number, number] | undefined;
+  for (let i = 0; i < 8; i++) {
+    if (design.hullCells.length > 0) {
+      foundCell = design.hullCells[0];
+      break;
+    }
+    design.turnHeld();
+  }
+  expect(foundCell).toBeDefined();
+  // Point at center of the 2x1 or 1x2 slope so snapped anchor lands on foundCell.
+  design.point([foundCell![0] + 0.5, foundCell![1] + 0.5]);
+  // Re-align pointer if the 2-cell dimension centered off by 1.
+  let prev = design.preview();
+  if (prev?.why) {
+    design.point([foundCell![0] + 1, foundCell![1] + 0.5]);
+    prev = design.preview();
+  }
+  if (prev?.why) {
+    design.point([foundCell![0] + 0.5, foundCell![1] + 1]);
+    prev = design.preview();
+  }
+  expect(prev?.why).toBeUndefined();
+  expect(prev?.polygon).toHaveLength(3);
+  const wv = worldView(design, (x, y, z) => ({ x: x * 20, y: y * 20 - z * 5 }));
+  expect(wv.held?.boxes[0]?.polygon).toHaveLength(3);
+  expect(design.place()).toEqual([]);
+
+  const ord = orderView(design, counter().quote);
+  expect(ord.changes.some((c) => c.label === "SLOPE 1:2 HULL TILE")).toBe(true);
+
+  // Remove the slope with HULL_REMOVE_TOOL and verify polygonal remove preview + 100% back.
+  design.pick(HULL_REMOVE_TOOL);
+  expect(design.hullRemoveTiles.some((t) => t.shape === "slope2")).toBe(true);
+  design.point([foundCell![0] + 0.5, foundCell![1] + 0.5]);
+  const remPrev = design.preview();
+  expect(remPrev?.why).toBeUndefined();
+  expect(remPrev?.polygon).toHaveLength(3);
+  expect(design.place()).toEqual([]);
+  expect(design.ship.volumes[0]!.tiles.length).toBe(
+    design.original.volumes[0]!.tiles.length,
+  );
+
+  // Also test Arc r2 placement on Heron and verify curved polygon preview (> 4 vertices).
+  design.pick(arc2Tool);
+  let arcCell: [number, number] | undefined;
+  for (let i = 0; i < 4; i++) {
+    if (design.hullCells.length > 0) {
+      arcCell = design.hullCells[0];
+      break;
+    }
+    design.turnHeld();
+  }
+  expect(arcCell).toBeDefined();
+  design.point([arcCell![0] + 1, arcCell![1] + 1]);
+  const arcPrev = design.preview();
+  expect(arcPrev?.why).toBeUndefined();
+  expect(arcPrev?.polygon?.length ?? 0).toBeGreaterThan(4);
+  expect(design.place()).toEqual([]);
 });

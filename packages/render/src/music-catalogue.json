@@ -119,10 +119,40 @@
     "pcmScale": 2.48034899,
     "snrDb": 24.64,
     "tracker": {
-      "enabled": false,
+      "enabled": true,
       "file": "099904d9fe8a647741e48400f8294808099df59c9b5e9045e032edf19c54e283.tracker.json",
       "bytes": 2620173
     }
+  },
+  {
+    "id": "25-station-synth-a2-v01",
+    "title": "25 · Station synth · A2 · v01",
+    "tag": "Stations, flight and background",
+    "bpm": 80,
+    "sourceHash": "2b988b30818b946030940bd79f2b4c8d7a63afa79c5dd21bfa26130f23ba4374",
+    "format": "interim",
+    "seconds": 60.0,
+    "score": "115ba9afe4110ed4327d51736b08d0f0775f17c37bb62b42dfa72832647f6e51.song.json",
+    "bytes": 1235669,
+    "sourceLufs": -20.1,
+    "gainDb": 0.1,
+    "pcmScale": 1.86430809,
+    "snrDb": 25.45
+  },
+  {
+    "id": "25-cabin-a3-v01",
+    "title": "25 · Cabin · A3 · v01",
+    "tag": "Stations, flight and background",
+    "bpm": 80,
+    "sourceHash": "f8018667c7f152de25c544244389673c71db55af0bc2d9c9d29b453de1c5cd1f",
+    "format": "interim",
+    "seconds": 60.0,
+    "score": "3dfa113bb2cb4b84beecb148130983a83e314b47c25a501303cff73db84d2184.song.json",
+    "bytes": 1235916,
+    "sourceLufs": -20.1,
+    "gainDb": 0.1,
+    "pcmScale": 1.88134897,
+    "snrDb": 25.66
   },
   {
     "id": "26-flight-synth-v01",
@@ -377,7 +407,8 @@
     "sourceLufs": -14.8,
     "gainDb": -5.2,
     "pcmScale": 1.53679729,
-    "snrDb": 24.67
+    "snrDb": 24.67,
+    "layers": "a4a275be3a08efe5f8128b7a0171991d1e6563f9f5fcef794f68c235eaa4bc74.song.json"
   },
   {
     "id": "05-space-combat-v01",

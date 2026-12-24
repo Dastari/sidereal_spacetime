@@ -89,6 +89,26 @@ function apply(
   return firstVisits;
 }
 
+/** Last position surveyed in this module instance so a moving ship does not re-sweep the
+ * same 100 m exploration cells 20 times/sec while waiting for `CURSOR_MICROS` to flush (#361). */
+const LAST_SURVEYED = new Map<
+  string,
+  {
+    systemId: string;
+    shipId: string;
+    revision: bigint;
+    eva: boolean;
+    x: number;
+    y: number;
+    cursorX: number;
+    cursorY: number;
+    cursorMicros: bigint;
+  }
+>();
+const MAX_LAST_SURVEYED = 1024;
+/** Minimum travel (metres) before re-sweeping the 100 m exploration grid between cursor flushes. */
+const SURVEY_STEP_M = 12;
+
 /** Called once per connected character after accepted ship and EVA movement. */
 export function stepExploration(
   ctx: Context,
@@ -120,6 +140,33 @@ export function stepExploration(
   const moved = same ? Math.hypot(x - last.x, y - last.y) : Infinity;
   if (moved < 1) return;
   const micros = ctx.timestamp.microsSinceUnixEpoch;
+  const prevSurvey = same ? LAST_SURVEYED.get(characterId) : undefined;
+  const sameSurvey = Boolean(
+    last &&
+    prevSurvey &&
+    prevSurvey.systemId === systemId &&
+    prevSurvey.shipId === shipId &&
+    prevSurvey.revision === revision &&
+    prevSurvey.eva === eva &&
+    prevSurvey.cursorMicros === last.micros &&
+    prevSurvey.cursorX === last.x &&
+    prevSurvey.cursorY === last.y,
+  );
+  const pageX = Math.floor(x / PAGE_M),
+    pageY = Math.floor(y / PAGE_M);
+  const needsCursorFlush =
+    !same ||
+    !last ||
+    micros <= last.micros ||
+    micros - last.micros >= CURSOR_MICROS ||
+    moved >= CURSOR_M;
+  if (
+    sameSurvey &&
+    !needsCursorFlush &&
+    Math.hypot(x - prevSurvey!.x, y - prevSurvey!.y) < SURVEY_STEP_M
+  )
+    return;
+  const bridgeFrom = sameSurvey ? prevSurvey! : (last ?? undefined);
   const bridge =
     same &&
     micros > last.micros &&
@@ -133,14 +180,12 @@ export function stepExploration(
     characterId,
     systemId,
     0,
-    explorationPatches(point, bridge ? last : undefined),
+    explorationPatches(point, bridge ? bridgeFrom : undefined),
   );
   if (first.length) {
     apply(ctx, characterId, systemId, 1, overviewPatches(first));
     payMapAreas(ctx, characterId, first.length);
   }
-  const pageX = Math.floor(x / PAGE_M),
-    pageY = Math.floor(y / PAGE_M);
   const anchor = ctx.db.explorationAnchor;
   const previous = anchor.characterId.find(characterId);
   const turned =
@@ -150,20 +195,32 @@ export function stepExploration(
   // Every step surveys, but the place is stored less often: a step reaches much less far than the
   // survey, so the line from an older place shows nothing else. A new page is always stored, so that
   // a ship that comes to rest beside the older place turns the page back.
-  if (
-    !same ||
-    turned ||
-    micros <= last.micros ||
-    micros - last.micros >= CURSOR_MICROS ||
-    moved >= CURSOR_M
-  ) {
+  let nextCursorX = last?.x ?? x;
+  let nextCursorY = last?.y ?? y;
+  let nextCursorMicros = last?.micros ?? micros;
+  if (needsCursorFlush || turned) {
     const cursor = {
       ...{ characterId, shipId, systemId, revision, eva },
       ...{ x, y, micros },
     };
     if (last) cursors.characterId.update(cursor);
     else cursors.insert(cursor);
+    nextCursorX = x;
+    nextCursorY = y;
+    nextCursorMicros = micros;
   }
+  if (LAST_SURVEYED.size >= MAX_LAST_SURVEYED) LAST_SURVEYED.clear();
+  LAST_SURVEYED.set(characterId, {
+    systemId,
+    shipId,
+    revision,
+    eva,
+    x,
+    y,
+    cursorX: nextCursorX,
+    cursorY: nextCursorY,
+    cursorMicros: nextCursorMicros,
+  });
   if (!turned) return;
   const next = { characterId, systemId, pageX, pageY };
   if (previous) anchor.characterId.update(next);

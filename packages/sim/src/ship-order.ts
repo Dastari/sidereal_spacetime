@@ -1,3 +1,7 @@
+import {
+  placedTileSize,
+  type ShapeTilePlacement,
+} from "@sidereal/content/construction-grammar";
 import type {
   PrefabComponentCatalog,
   PrefabRoom,
@@ -141,6 +145,66 @@ const sameRoom = (a: PrefabRoom, b: PrefabRoom) =>
   a.rect[3] === b.rect[3] &&
   (a.stampTurn ?? "fore") === (b.stampTurn ?? "fore");
 
+const hullTileKey = (t: ShapeTilePlacement) =>
+  `${t.shape}:${t.x},${t.y},${t.rot},${t.reflected ? 1 : 0}`;
+
+const hullAddCommand = (t: ShapeTilePlacement): VesselCommand => ({
+  do: "hull-add",
+  cell: [t.x, t.y],
+  ...(t.shape !== "square" || t.rot !== 0 || t.reflected
+    ? { shape: t.shape, rot: t.rot, reflected: t.reflected }
+    : {}),
+});
+
+function hullCellsOf(tiles: readonly ShapeTilePlacement[]): Set<string> {
+  const out = new Set<string>();
+  for (const t of tiles) {
+    const [w, h] = placedTileSize(t);
+    for (let dx = 0; dx < w; dx++)
+      for (let dy = 0; dy < h; dy++) out.add(`${t.x + dx},${t.y + dy}`);
+  }
+  return out;
+}
+
+function tileOverlapsCells(
+  t: ShapeTilePlacement,
+  cells: ReadonlySet<string>,
+): boolean {
+  const [w, h] = placedTileSize(t);
+  for (let dx = 0; dx < w; dx++)
+    for (let dy = 0; dy < h; dy++)
+      if (cells.has(`${t.x + dx},${t.y + dy}`)) return true;
+  return false;
+}
+
+/** Greedily applies hull commands whose preconditions hold now so chains/replacements stay valid at every step. */
+function applyValidHullSteps(
+  cursor: ShipPrefabDocumentV1,
+  pending: VesselCommand[],
+  catalog: PrefabComponentCatalog,
+): { cursor: ShipPrefabDocumentV1; applied: VesselCommand[] } {
+  const applied: VesselCommand[] = [];
+  while (pending.length) {
+    let progressed = false;
+    for (let i = 0; i < pending.length; i++) {
+      const cmd = pending[i]!;
+      const step = editVessel(cursor, [cmd], {
+        catalog,
+        profile: PLAYER_PROFILE,
+      });
+      if (step.ok) {
+        applied.push(cmd);
+        cursor = step.document;
+        pending.splice(i, 1);
+        progressed = true;
+        break;
+      }
+    }
+    if (!progressed) break;
+  }
+  return { cursor, applied };
+}
+
 /** The shortest way from one design to the other, for the server. All that somebody tried in
  * between is not told, so many steps still fit into one order. */
 export function orderCommands(
@@ -151,14 +215,23 @@ export function orderCommands(
   // Hull tile additions run before new exterior pieces and rooms; removals run after (#940).
   const hullOf = (doc: ShipPrefabDocumentV1) =>
     doc.volumes.find((v) => v.kind === "hull" && v.deck === 0)?.tiles ?? [];
-  const beforeCells = new Set(hullOf(before).map((t) => `${t.x},${t.y}`));
-  const afterCells = new Set(hullOf(after).map((t) => `${t.x},${t.y}`));
-  const hullAdds: VesselCommand[] = hullOf(after)
-    .filter((t) => !beforeCells.has(`${t.x},${t.y}`))
-    .map((t): VesselCommand => ({ do: "hull-add", cell: [t.x, t.y] }));
-  const hullRemovals: VesselCommand[] = hullOf(before)
-    .filter((t) => !afterCells.has(`${t.x},${t.y}`))
-    .map((t): VesselCommand => ({ do: "hull-remove", cell: [t.x, t.y] }));
+  const beforeHull = hullOf(before);
+  const afterHull = hullOf(after);
+  const beforeKeys = new Set(beforeHull.map(hullTileKey));
+  const afterKeys = new Set(afterHull.map(hullTileKey));
+  const beforeOccupied = hullCellsOf(beforeHull);
+  const addedTiles = afterHull.filter((t) => !beforeKeys.has(hullTileKey(t)));
+  const removedTiles = beforeHull.filter((t) => !afterKeys.has(hullTileKey(t)));
+  const disjointAdds = addedTiles
+    .filter((t) => !tileOverlapsCells(t, beforeOccupied))
+    .map(hullAddCommand);
+  const overlapAdds = addedTiles
+    .filter((t) => tileOverlapsCells(t, beforeOccupied))
+    .map(hullAddCommand);
+  const hullRemovals: VesselCommand[] = removedTiles.map((t) => ({
+    do: "hull-remove",
+    cell: [t.x, t.y],
+  }));
 
   const beforeRooms = before.rooms.filter((r) => (r.deck ?? 0) === 0);
   const afterRooms = after.rooms.filter((r) => (r.deck ?? 0) === 0);
@@ -177,7 +250,7 @@ export function orderCommands(
   const afterPieceList = vesselPieces(after, catalog);
   const afterPieceIdSet = new Set(afterPieceList.map((p) => p.id));
   // Only remove genuinely deleted exterior pieces (never replaced ones) before expanding hull tiles.
-  const removedExterior: VesselCommand[] = hullAdds.length
+  const removedExterior: VesselCommand[] = addedTiles.length
     ? beforePieceList
         .filter(
           (p) =>
@@ -190,23 +263,30 @@ export function orderCommands(
         .map((p): VesselCommand => ({ do: "remove", id: p.id }))
     : [];
 
-  if (!removedRooms.length && !movedRooms.length && !addedRooms.length) {
+  if (
+    !removedRooms.length &&
+    !movedRooms.length &&
+    !addedRooms.length &&
+    !overlapAdds.length &&
+    disjointAdds.length <= 1 &&
+    hullRemovals.length <= 1
+  ) {
     const rest = pieceDiffCommands(before, after, catalog);
     const removedExtIds = new Set(
       removedExterior.map((c) => ("id" in c ? c.id : "")),
     );
     return [
       ...removedExterior,
-      ...hullAdds,
+      ...disjointAdds,
       ...rest.filter((c) => !(c.do === "remove" && removedExtIds.has(c.id))),
       ...hullRemovals,
     ];
   }
 
-  // Apply structural steps onto a working copy so piece diffs after room stamps/moves stay exact.
+  // Apply structural steps onto a working copy so chains of hull tiles, replacements, and rooms replay cleanly.
   const prefix: VesselCommand[] = [];
   let cursor = before;
-  for (const cmd of [...removedExterior, ...hullAdds]) {
+  for (const cmd of removedExterior) {
     const applied = editVessel(cursor, [cmd], {
       catalog,
       profile: PLAYER_PROFILE,
@@ -214,9 +294,13 @@ export function orderCommands(
     if (applied.ok) {
       prefix.push(cmd);
       cursor = applied.document;
-    } else if (cmd.do === "hull-add") {
-      prefix.push(cmd);
     }
+  }
+  const pendingHullAdds: VesselCommand[] = [...disjointAdds];
+  {
+    const step = applyValidHullSteps(cursor, pendingHullAdds, catalog);
+    prefix.push(...step.applied);
+    cursor = step.cursor;
   }
 
   // Clear pieces removed from unchanged rooms first (e.g. freeing a doorway before stamping a room).
@@ -335,9 +419,30 @@ export function orderCommands(
     }
   }
 
-  return [
-    ...prefix,
-    ...pieceDiffCommands(cursor, after, catalog),
+  const pieceRest = pieceDiffCommands(cursor, after, catalog);
+  const appliedPieces: VesselCommand[] = [];
+  for (const cmd of pieceRest) {
+    const step = editVessel(cursor, [cmd], {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+    if (step.ok) cursor = step.document;
+    appliedPieces.push(cmd);
+  }
+
+  // Now peel remaining hull removals and add any tiles that replaced them (or chained off them).
+  const tailHull: VesselCommand[] = [];
+  const remainingHull: VesselCommand[] = [
     ...hullRemovals,
+    ...pendingHullAdds,
+    ...overlapAdds,
   ];
+  {
+    const step = applyValidHullSteps(cursor, remainingHull, catalog);
+    tailHull.push(...step.applied);
+    cursor = step.cursor;
+  }
+  tailHull.push(...remainingHull);
+
+  return [...prefix, ...appliedPieces, ...tailHull];
 }

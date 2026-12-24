@@ -28419,6 +28419,93 @@
           "bytes": 5197
         }
       ]
+    },
+    {
+      "path": "assets/ci/music-rotation-r001-lfs.tar.xz",
+      "bytes": 4949620,
+      "sha256": "3f89e45d6381903dde4a88d64f555a1cd70d7c799b49654f3e2056f03aeffb84",
+      "objects": [
+        {
+          "sha256": "08f7d47def662227f8080ecd8c663b81036f5306df324c0ba557c96e350b9632",
+          "bytes": 247951
+        },
+        {
+          "sha256": "09685065e44d59b031c611fee949cd22559ec0d7330d23bd1231b5971bd35403",
+          "bytes": 245270
+        },
+        {
+          "sha256": "175d29cba400361563e4481ba15fca95014f2f730d00596fd68a5f96591dfce5",
+          "bytes": 247906
+        },
+        {
+          "sha256": "1ee93313042811dbaa0e33479a200762b1f78797519d826fcfa650509c09562a",
+          "bytes": 247927
+        },
+        {
+          "sha256": "2046317844e508e3551dd5cd95c31e2c5e381725b1ef7fd8c99a54a70524ebe8",
+          "bytes": 247753
+        },
+        {
+          "sha256": "25869d5eb9f4e57bb0028d4faed6093b3b72f411dbdbf7ee1c1e3c8025fb2886",
+          "bytes": 247760
+        },
+        {
+          "sha256": "37f207c5f9d82bf008ad20057c66fb2dfde73ce83a03e373854191cf20c03d53",
+          "bytes": 247707
+        },
+        {
+          "sha256": "5d58721407ddf0805c30c80c2d168d67e6d779280bc5c0f548dd4b9198f9195f",
+          "bytes": 247955
+        },
+        {
+          "sha256": "7247f8a128b247ffdd6ff3dc54bb7e30226f03e22fcad576de8ae1a04547c263",
+          "bytes": 245500
+        },
+        {
+          "sha256": "89879b5d5b95444166eacece9f54a315801ce373190adc5673320973505f1d0d",
+          "bytes": 247719
+        },
+        {
+          "sha256": "8c07e1ce66789dcd2e09703f1323112a6d4cc359d69dcc96180ea89797154698",
+          "bytes": 247738
+        },
+        {
+          "sha256": "8d652ffb45b53ce57ea09c7ce8ab7bf69397b6cbdc4120b1fee4dbc27a613338",
+          "bytes": 247819
+        },
+        {
+          "sha256": "af918bed7d8ef363906e7eb3969ffb30e79e8ee86700e20f532bbaba37df89c9",
+          "bytes": 245499
+        },
+        {
+          "sha256": "c1887e136a12cb46f1f4afc62e7f5ca4bb0ec3294ea666bba8fa04b15ec54da0",
+          "bytes": 245469
+        },
+        {
+          "sha256": "c5e49026da8e3eee838e20d1ea1ababae4e6498f491d181ab0b164975947a8da",
+          "bytes": 245511
+        },
+        {
+          "sha256": "c9b8c94c339d58ff58d9938d5e8f172579c27bb2b9f934cca345c8e36062a5ea",
+          "bytes": 245512
+        },
+        {
+          "sha256": "d79fce1ac95c052d4cbc6d346c76b268bb54d63c07efb9b52f3bc0e8c439755b",
+          "bytes": 247737
+        },
+        {
+          "sha256": "dfb8510bcb157af898c7176509dfab680de69598da53a61b91530ac9cb3ec4cf",
+          "bytes": 247913
+        },
+        {
+          "sha256": "e9447c99a298ac7b037987683fb25105f46f7c9baa7500639367df0324c126d9",
+          "bytes": 245532
+        },
+        {
+          "sha256": "ef1e6d31bb47346e3e3e0981a74b479037ea5d9ee4c2dbbbb82edf67d6d997b8",
+          "bytes": 245416
+        }
+      ]
     }
   ]
 }
