@@ -30,7 +30,7 @@ import type { DronePart } from "../station-drones/view";
 import { still } from "../station-shops/bake";
 import type { StationRayPoint } from "./cursor";
 import type { ObjectBounds } from "../object-on-screen";
-import type { StationThingShape } from "./things";
+import { outlinedIndices, type StationThingShape } from "./things";
 import type { StationVessel } from "./vessel";
 
 type Portrait = Pick<ReturnType<typeof createComponentPreview>, "read">;
@@ -444,7 +444,7 @@ export function createStationInspector(
     const mesh = new Mesh("station-thing-outlined", scene),
       data = new VertexData();
     data.positions = shape.positions;
-    data.indices = shape.indices;
+    data.indices = outlinedIndices(thing, shape);
     data.applyToMesh(mesh);
     hiddenProxy(mesh, shipRoot);
     mesh.position.set(thing.at[0], elevationM + thing.at[2], -thing.at[1]);

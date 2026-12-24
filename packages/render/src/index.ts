@@ -2776,9 +2776,16 @@ async function buildWorld(
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
     }
+    docksNow = options.sharedWorld?.docks?.();
+    if (docksNow) {
+      const { stationId } = docksNow,
+        rooms = insideStation?.visible;
+      docksNow.floorSeen = (room) =>
+        rooms ? rooms.has(room) : stationExteriors.floorSeen(stationId, room);
+    }
     if (
       docks.update(
-        (docksNow = options.sharedWorld?.docks?.()),
+        docksNow,
         displayed,
         frameStarted / 1000,
         state.reducedMotion,

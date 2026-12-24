@@ -108,6 +108,9 @@ export interface StationFloorSpec extends StationLookSpec {
   }[];
   /** A street or a hall that many rooms open to. */
   street?: boolean;
+  /** The channel of a berth, x0, y0, x1, y1: an open pit whose covers are drawn
+   * with the docks. */
+  channel?: readonly [number, number, number, number];
 }
 const floor: StationPiece<StationFloorSpec> = (sink, { w, d, bay }) => {
   sink.plate(

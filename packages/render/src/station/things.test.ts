@@ -4,7 +4,11 @@ import {
   stationPieceRows,
   stationThingId,
 } from "@sidereal/content/station-things";
-import { hostedStation, wingToStation } from "@sidereal/sim/station-structure";
+import {
+  hostedStation,
+  stationFixtureSize,
+  wingToStation,
+} from "@sidereal/sim/station-structure";
 import {
   stationFurnishDress,
   stationFurnishFixtures,
@@ -14,7 +18,11 @@ import { castStationCursor, stationCursorBodies } from "./cursor";
 import { createStationGeometry } from "./geometry";
 import { stationRoomLayout } from "./layout";
 import { createStationPieces } from "./pieces";
-import { createStationThings, type StationThingLook } from "./things";
+import {
+  createStationThings,
+  outlinedIndices,
+  type StationThingLook,
+} from "./things";
 
 const kit = stationFurnishTestKit();
 const pieces = createStationPieces({
@@ -184,5 +192,37 @@ describe("things on a station under the cursor", () => {
       things.pick(from, [0, 0, -1], { ...how, open: new Set([door.id]) })?.thing
         .id,
     ).toBe(id);
+  });
+  it("outlines the seats of a planter, not the soil with its leaves", () => {
+    const round = allIn("atrium").find(
+        ({ row }) => row[0] === "planter.round",
+      )!,
+      tree = station.plan.fixtures.find(
+        ({ kind, room }) => kind === "tree" && room === "atrium",
+      )!;
+    for (const [id, wide] of [
+      [stationThingId("piece", round.id), 3],
+      [stationThingId("fixture", tree.id), stationFixtureSize(tree)![0]],
+    ] as const) {
+      const thing = things.find(id)!,
+        shape = thing.shape(false),
+        ring = outlinedIndices(thing, shape),
+        far = [...ring].map((corner) =>
+          Math.hypot(
+            shape.positions[corner * 3]!,
+            shape.positions[corner * 3 + 2]!,
+          ),
+        );
+      expect(ring.length % 3).toBe(0);
+      expect(ring.length).toBeLessThan(shape.indices.length);
+      expect(Math.min(...far), id).toBeGreaterThan(wide * 0.28);
+      expect(Math.max(...far), id).toBeGreaterThan(wide * 0.45);
+    }
+    const other = things.find(
+      stationThingId("piece", allIn("security")[0]!.id),
+    )!;
+    expect(outlinedIndices(other, other.shape(false))).toBe(
+      other.shape(false).indices,
+    );
   });
 });
