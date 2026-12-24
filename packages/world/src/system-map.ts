@@ -2,6 +2,7 @@ import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
 import { rockInStation } from "./station-rocks";
 import { bodiesChanged, placedCellOf } from "./ship-place";
 import { activeCharacterFor } from "./active-character";
+import { spaceVista } from "@sidereal/content/environment";
 import { celestialAsset } from "@sidereal/content/celestial-assets";
 import { publishZones } from "./zones";
 import { spaceRegion } from "@sidereal/sim/space-background";
@@ -64,7 +65,8 @@ function canRead(ctx: ReadContext) {
       !g.revoked,
   );
 }
-function liveBodies(ctx: ReadContext, systemId: string): MapBody[] {
+type Rows = Pick<ReadContext, "db">;
+function liveBodies(ctx: Rows, systemId: string): MapBody[] {
   return [...ctx.db.systemBody.by_system.filter(systemId)]
     .filter((b) => b.kind !== "asteroid")
     .map((b) => {
@@ -86,15 +88,46 @@ function liveBodies(ctx: ReadContext, systemId: string): MapBody[] {
     })
     .sort((a, b) => a.id.localeCompare(b.id));
 }
-function sourceFingerprint(ctx: ReadContext, systemId: string) {
+function sourceFingerprint(ctx: Rows, systemId: string) {
   return constructionHash(JSON.stringify(liveBodies(ctx, systemId)));
 }
-function projection(ctx: ReadContext, id: string) {
+// The first system is older than its map. Until one is saved, this is its sky, and a saved one begins
+// with it: changing a planet must not change what everybody sees behind it.
+const STARTER_SKY = {
+    backgroundId: "orion-veil",
+    radius: 76_000_000,
+    feather: 2_000_000,
+  },
+  STARTER_BANK = {
+    ...{ id: "orion-bank", shape: "ellipsoid" as const, x: 2000, y: 0 },
+    ...{ height: 0, width: 1800, length: 1200, depth: 480, feather: 175 },
+    ...{ vertices: [], backgroundId: "veil-expanse" },
+  };
+// Only presentation geometry, never seed bodies or undiscovered contacts.
+const starterScape = {
+  id: SHARED_SYSTEM_SEED.systemId,
+  backgroundId: STARTER_SKY.backgroundId,
+  regionsJson: JSON.stringify({
+    center: { x: -15000120, y: 210, height: 0 },
+    ...STARTER_SKY,
+    fields: [STARTER_BANK],
+  }),
+};
+function firstMap(id: string, bodies: MapBody[]): SystemMapDocument {
+  const map = { ...newSystemMap(id, bodies), name: "Bosona system" };
+  if (id !== starterScape.id) return map;
+  const { backgroundId } = STARTER_BANK;
+  return {
+    ...{ ...map, ...STARTER_SKY },
+    zones: [{ name: spaceVista(backgroundId).name, ...STARTER_BANK }],
+  };
+}
+function projection(ctx: Rows, id: string) {
   const stored = ctx.db.systemMapDefinition.id.find(id),
     bodies = liveBodies(ctx, id);
   const doc: SystemMapDocument = stored
     ? JSON.parse(stored.documentJson)
-    : { ...newSystemMap(id, bodies), name: "Bosona system" };
+    : firstMap(id, bodies);
   doc.bodies = bodies.map((b) => ({
     ...b,
     name: doc.bodies.find((old) => old.id === b.id)?.name ?? b.name,
@@ -140,33 +173,6 @@ function activeAdmissions(ctx: ReadContext) {
   }
   return [...ctx.db.worldAdmission.by_owner.filter(ctx.sender)];
 }
-// The original shared system predates editable system maps. Publish only
-// presentation geometry, never seed bodies or undiscovered contacts.
-const starterScape = {
-  id: SHARED_SYSTEM_SEED.systemId,
-  backgroundId: "orion-veil",
-  regionsJson: JSON.stringify({
-    center: { x: -15000120, y: 210, height: 0 },
-    radius: 76000000,
-    feather: 2000000,
-    backgroundId: "orion-veil",
-    fields: [
-      {
-        id: "orion-bank",
-        shape: "ellipsoid",
-        x: 2000,
-        y: 0,
-        height: 0,
-        width: 1800,
-        length: 1200,
-        depth: 480,
-        feather: 175,
-        vertices: [],
-        backgroundId: "veil-expanse",
-      },
-    ],
-  }),
-};
 export function admittedSystemScapes(ctx: ReadContext) {
   const ids = new Set<string>();
   for (const a of activeAdmissions(ctx)) {
@@ -222,8 +228,7 @@ export function writeMapFields(
 }
 const MAP_EDITS_MOST = 1000;
 /** The map of a system as it is now, with the live places of its bodies. */
-export const liveSystemMap = (ctx: ReadContext, id: string) =>
-  projection(ctx, id);
+export const liveSystemMap = (ctx: Rows, id: string) => projection(ctx, id);
 /**
  * A checked map becomes the live one: bodies, rocks, zones, a new revision, and the maps before and
  * after for the record. The caller has asked for the right and knows what is there now.

@@ -52,6 +52,8 @@ export interface SystemHandle extends Place {
   readonly label: string;
   /** The one the form is about. */
   readonly chosen?: boolean;
+  /** Drawn a little below its place, which has a name on it. */
+  readonly low?: boolean;
 }
 export interface DeveloperSystemProps {
   readonly outliner: DeveloperOutlinerProps;
@@ -311,6 +313,7 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
           const taken: Place[] = [];
           for (const h of p.placing ? [] : (p.handles ?? [])) {
             const at = project(h);
+            if (h.low) at.y += 20;
             if (taken.some((t) => Math.hypot(t.x - at.x, t.y - at.y) < 14))
               continue;
             taken.push(at);

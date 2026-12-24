@@ -13,6 +13,7 @@ import {
   type SystemMapDocument,
 } from "@sidereal/content/system-map";
 import * as worldModule from "./index";
+import { admittedSystemScapes } from "./system-map";
 import {
   createWorldTestContext,
   type TestSession,
@@ -148,6 +149,38 @@ describe("drafts of a star system", () => {
 });
 
 describe("going live", () => {
+  test("keeps the sky of the first system, and its name leads there", () => {
+    const sky = () => {
+        const [row] = world.harness.withReducerTx(admin.auth, (ctx) =>
+          admittedSystemScapes(ctx),
+        );
+        const { backgroundId, radius, feather, zones, fields } = JSON.parse(
+          row!.regionsJson,
+        );
+        return {
+          ...{ backgroundId, radius, feather },
+          inside: [...fields, ...(zones ?? [])]
+            .filter((z: any) => z.id !== row!.id)
+            .map((z: any) => [z.id, z.backgroundId, z.width]),
+        };
+      },
+      was = sky(),
+      id = open(),
+      leste = named(id, "Leste");
+    edit(id, put({ ...leste, x: leste.x + 1000 }));
+    act(goLive(id));
+    expect(sky()).toEqual(was);
+    const {
+      groups: [group],
+    } = readDeveloperAnswer<any>(
+      worldModule.developerSearch(asked(), {
+        ...{ text: "bosona", kinds: "system", within: "", limit: 5 },
+      }),
+    );
+    expect(group.found).toMatchObject([
+      { id: systemId, name: "Bosona system", at: { x: -15000120 } },
+    ]);
+  });
   test("shows first what changes and who is there, and can be taken back", () => {
     const was = bodies(),
       id = open(),

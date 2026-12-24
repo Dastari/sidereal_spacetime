@@ -1090,7 +1090,7 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
             ? [
                 {
                   ...{ id: "middle", x: area.item.x, y: area.item.y },
-                  label: "Move it",
+                  ...{ label: "Move it", low: true },
                 },
                 ...handles(area.item as Zone),
               ]
