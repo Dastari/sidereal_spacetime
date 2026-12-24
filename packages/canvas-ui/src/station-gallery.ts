@@ -10,6 +10,7 @@ import {
 } from "./drone-console";
 import { drawSpecimens, type KitPage } from "./kit/gallery-page";
 import { drawNoticeMeter } from "./notice-meter";
+import { drawSpeechBubble } from "./speech-bubble";
 import { drawWarning, WARNING_H } from "./talk";
 import {
   drawStationLiftPanel,
@@ -267,6 +268,34 @@ const lift: KitPage = {
                 ui,
                 { x: r.x, y: r.y + i * 46, w: Math.min(236, r.w), h: 40 },
                 state,
+              );
+          },
+        },
+        {
+          label: "Somebody says something",
+          height: 230,
+          draw: (r) => {
+            const area = { ...r, h: 230 };
+            for (const [i, [text, shown]] of (
+              [
+                ["Hello. Everything works. Mostly.", 99],
+                [
+                  "If you touch it, you hold it. If you drop it, it's yours.",
+                  99,
+                ],
+                ["They don't get cheaper if you stare.", 16],
+              ] as const
+            ).entries())
+              drawSpeechBubble(
+                ui,
+                {
+                  id: `gallery-${i}`,
+                  text,
+                  shown,
+                  x: r.x + 130 + (i % 2) * Math.max(0, r.w - 260),
+                  y: r.y + 110 + Math.floor(i / 2) * 100,
+                },
+                { bounds: area },
               );
           },
         },
