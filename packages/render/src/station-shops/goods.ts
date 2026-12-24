@@ -347,6 +347,10 @@ export function createShopGoods(scene: Scene) {
         for (const mesh of (empty ??= soldOutSign(scene, finishes)).parts) {
           const sign = mesh.createInstance(`shop-empty:${display.id}`);
           sign.parent = node;
+          // Large enough to read on a stand for a reactor.
+          sign.scaling.setAll(
+            Math.min(2.4, Math.max(1, display.box[0] * 0.75)),
+          );
           dress(sign);
         }
       node.setEnabled(near.has(display.id));
@@ -377,7 +381,11 @@ export function createShopGoods(scene: Scene) {
         for (const display of layout.displays) {
           const distance = Math.hypot(display.at[0] - x, display.at[1] - y),
             was = near.has(display.id),
-            is = stationFurnitureIsNear(distance, own, was);
+            // An empty stand means sold out, so what stands on a floor shows
+            // from anywhere in its own hall.
+            is =
+              (own && !!display.floor) ||
+              stationFurnitureIsNear(distance, own, was);
           if (is === was) continue;
           if (is) near.add(display.id);
           else near.delete(display.id);

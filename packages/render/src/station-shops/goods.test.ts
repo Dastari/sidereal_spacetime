@@ -224,6 +224,20 @@ describe("a shop's goods in the scene", () => {
     expect(on("shop-good").length).toBeGreaterThan(0);
     expect(on("shop-empty")).toEqual([]);
   });
+  it("shows what stands on a floor from anywhere in its own hall (#917)", async () => {
+    const layout = shopLayout(KEYSTONE, stationShop("power")!)!;
+    const shop = createShopGoods(scene).show(layout, wing);
+    const { id, at } = layout.displays.find((d) => d.floor)!;
+    const shown = () =>
+      copies().some((m) => m.name === `shop-good:${id}` && m.isEnabled());
+    const far: [number, number] = [at[0], at[1] - 45];
+    shop.look(far, true);
+    await shop.ready();
+    expect(shown()).toBe(true);
+    // Not through a door, from the next room.
+    shop.look(far, false);
+    expect(shown()).toBe(false);
+  });
   it("shows a neighbour's goods only close by and keeps them for later", async () => {
     const layout = shopLayout(KEYSTONE, stationShop("weapons")!)!;
     const shop = createShopGoods(scene).show(layout, wing);
