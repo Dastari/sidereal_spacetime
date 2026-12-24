@@ -23,7 +23,7 @@ import {
   drawText,
   type KitIcon,
 } from "./kit/display";
-import { alpha, chamfer, textWidth } from "./kit/display/text";
+import { alpha, chamfer, textWidth, nameText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import type { ComponentDirectory, ShipSystemsState } from "./ship-systems";
 import { planningDeckLayout } from "./systems-design-layout";
@@ -251,7 +251,7 @@ export function createSystemsMapView(ui: CanvasUI) {
       if (frame.w >= 640)
         drawText(
           ui,
-          `${state.name} · ${state.power ?? "Grid reading unavailable"}`,
+          `${nameText(state.name)} · ${state.power ?? "Grid reading unavailable"}`,
           frame.x + frame.w - 58,
           frame.y + 15,
           {
@@ -365,7 +365,7 @@ export function createSystemsMapView(ui: CanvasUI) {
                     id: row.id,
                     at,
                     text: String(i + 1),
-                    label: `${i + 1} ${row.name}`,
+                    label: `${i + 1} ${nameText(row.name)}`,
                     color: warmth(row),
                     press: true,
                     linked:
@@ -397,7 +397,13 @@ export function createSystemsMapView(ui: CanvasUI) {
               strip("Rejects", x + 78, r.y + 36, r.w - 94, REJECTS);
             }
             if (shown)
-              strip(shown.name, x, r.y + r.h - 32, r.w - 60, palette.text);
+              strip(
+                nameText(shown.name),
+                x,
+                r.y + r.h - 32,
+                r.w - 60,
+                palette.text,
+              );
           },
         },
       );
@@ -441,7 +447,7 @@ export function createSystemsMapView(ui: CanvasUI) {
                 "map-row-" + row.id,
                 at,
                 {
-                  title: `${i + 1}  ${row.name}`,
+                  title: `${i + 1}  ${nameText(row.name)}`,
                   detail: row.id.slice(row.id.indexOf(":") + 1),
                   tone: lines.some((l) => l.broken && touches(l, row.id))
                     ? "danger"
@@ -498,7 +504,7 @@ export function createSystemsMapView(ui: CanvasUI) {
                 y += size + 6;
               }
             };
-            for (const line of ui.wrap(entry.name, w, 18)) {
+            for (const line of ui.wrap(nameText(entry.name), w, 18)) {
               drawText(ui, line.trimEnd(), x, y, { size: 18 });
               y += 23;
             }

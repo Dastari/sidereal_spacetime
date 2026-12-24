@@ -1,7 +1,7 @@
 import { drawInventoryIcon } from "./inventory";
 import { drawButton } from "./kit/display/button";
 import { controlHeight } from "./kit/display/layout";
-import { clampLines, drawText } from "./kit/display/text";
+import { clampLines, drawText, nameText } from "./kit/display/text";
 import {
   buyBlock,
   creditText,
@@ -51,7 +51,14 @@ export function createKioskWindow(read: () => ShopView, actions: ShopActions) {
           const c = ui.ctx;
           c.save();
           if (!good.left) c.globalAlpha *= 0.45;
-          const text = clampLines(ui, d.name, r.w - 12, 2, 14, "label").lines;
+          const text = clampLines(
+            ui,
+            nameText(d.name),
+            r.w - 12,
+            2,
+            14,
+            "label",
+          ).lines;
           const art = Math.max(20, r.h - 62);
           drawInventoryIcon(ui, d, {
             x: r.x + 8,

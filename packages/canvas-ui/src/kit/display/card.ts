@@ -579,6 +579,7 @@ export function drawItemCard(
     );
   const y = r.y + r.h - footer + 11;
   drawText(ui, options.name, r.x + 12, y, {
+    name: true,
     size: 16,
     width: r.w - 24,
     color: off ? colors.textMuted : palette.text,

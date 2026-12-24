@@ -179,7 +179,7 @@ import { drawStatusDot } from "./kit/display/badge";
 import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
-import { drawText, textWidth } from "./kit/display/text";
+import { drawText, textWidth, nameText } from "./kit/display/text";
 import { drawBanner } from "./kit/overlays/toast";
 import {
   combatSupplyLine,
@@ -1537,10 +1537,7 @@ export function createGameUI(
         state.shipName || "Sidereal",
         x,
         vessel.y + (zone ? 5 : 12),
-        {
-          size: zone ? 18 : 20,
-          width: room,
-        },
+        { name: true, size: zone ? 18 : 20, width: room },
       );
       if (zone)
         drawText(ui, zone, x, vessel.y + 26, {
@@ -1899,8 +1896,9 @@ export function createGameUI(
       drawPlate(ui, r, { passive: true });
       drawText(
         ui,
-        (state.combat.weaponName || "Equip a weapon") +
-          (reading.suffix ? " · " + reading.suffix : ""),
+        (state.combat.weaponName
+          ? nameText(state.combat.weaponName)
+          : "Equip a weapon") + (reading.suffix ? " · " + reading.suffix : ""),
         r.x + 13,
         r.y + 8,
         { size: 16, width: r.w - 26 },
@@ -2074,7 +2072,7 @@ export function createGameUI(
       drawButton(
         ui,
         "destinations",
-        destination.name,
+        nameText(destination.name),
         { x: r.x + 10, y: r.y + 9, w: r.w - 20, h: 32 },
         () => {
           navExpanded = !navExpanded;
@@ -2150,7 +2148,7 @@ export function createGameUI(
             drawButton(
               ui,
               "destination-" + d.id,
-              d.name,
+              nameText(d.name),
               {
                 x: r.x + 12,
                 y: r.y + pagination.listTop + i * 34,

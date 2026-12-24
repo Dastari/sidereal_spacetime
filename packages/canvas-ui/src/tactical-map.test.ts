@@ -123,14 +123,14 @@ it("tracks the broadcast station and the saved bilateral verdict through Show al
   const { show, click, circles } = open({}, {
     factions: { rows: [fed], sentinel },
   } as Partial<GameUIState>);
-  expect(show()).not.toContain("Nore  ·  6 km");
+  expect(show()).not.toContain("NORE  ·  6 km");
   click("chart-fit");
   expect(show()).toEqual(
-    expect.arrayContaining(["Nore  ·  6 km", "Orion Crest  ·  At peace"]),
+    expect.arrayContaining(["NORE  ·  6 km", "ORION CREST  ·  At peace"]),
   );
   const verdict = (update: Partial<typeof fed> & { hostile?: boolean }) =>
     show({ factions: { rows: [{ ...fed, ...update }], sentinel } });
-  expect(verdict({ hostile: true })).toContain("Orion Crest  ·  Hostile");
+  expect(verdict({ hostile: true })).toContain("ORION CREST  ·  Hostile");
   // The reach of a hostile station, 400 m at the fitted scale.
   expect(
     circles.some(
@@ -138,10 +138,10 @@ it("tracks the broadcast station and the saved bilateral verdict through Show al
     ),
   ).toBe(true);
   for (const war of [{ theirWar: true }, { yourWar: true }])
-    expect(verdict(war)).toContain("Orion Crest  ·  AT WAR");
-  expect(verdict({ theirs: -75 })).toContain("Orion Crest  ·  Hostile");
-  expect(verdict({ theirs: -74 })).toContain("Orion Crest  ·  At peace");
-  expect(show({ factions: undefined })).not.toContain("Nore  ·  6 km");
+    expect(verdict(war)).toContain("ORION CREST  ·  AT WAR");
+  expect(verdict({ theirs: -75 })).toContain("ORION CREST  ·  Hostile");
+  expect(verdict({ theirs: -74 })).toContain("ORION CREST  ·  At peace");
+  expect(show({ factions: undefined })).not.toContain("NORE  ·  6 km");
 });
 
 it("sets waypoints from the menu of a place, a contact, an echo or the station", () => {

@@ -38,7 +38,19 @@ export function chamfer(ui: CanvasUI, r: Rect, cut: number, offset = 0.5) {
   c.closePath();
 }
 
+/** A name as the game shows it, whatever the data says (#944): in capitals.
+ * Units after a number stay as they are: "5.7 mm RIFLE". Descriptions and
+ * sentences keep the name as the data has it. */
+export const nameText = (name: string) =>
+  name
+    .split(/(\d\s?(?:mm|cm|m|km|g|kg|kN|kW|kWh|MJ|l)\b)/)
+    .map((part, i) => (i % 2 ? part : part.toUpperCase()))
+    .join("");
+
 export interface TextOptions {
+  /** A name as title, label, list entry or tag: capitals, and a little smaller
+   * rather than cut. */
+  readonly name?: boolean;
   /** Smaller sizes to try, down to this one, before the text is cut. */
   readonly least?: number;
   readonly size?: number;
@@ -90,17 +102,23 @@ export function fitText(
 /** One line of text with alignment and letter spacing. Returns its width. */
 export function drawText(
   ui: CanvasUI,
-  text: string,
+  words: string,
   x: number,
   y: number,
   options: TextOptions = {},
 ) {
+  const text = options.name ? nameText(words) : words;
   let size = options.size ?? type.body;
+  const least =
+    options.least ??
+    (options.name
+      ? Math.min(size, Math.max(11, Math.round(size * 0.75)))
+      : size);
   const face = options.face ?? "label";
   const spacing = options.tracking ?? 0;
   while (
     options.width !== undefined &&
-    size > (options.least ?? size) &&
+    size > least &&
     textWidth(ui, text, size, face, spacing) > options.width
   )
     size--;

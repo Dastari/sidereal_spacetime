@@ -128,6 +128,7 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
         color: live ? palette.blue : palette.muted,
       });
       drawText(ui, skill.name, x + 34, y + 1, {
+        name: true,
         size: 20,
         color: live ? palette.text : palette.muted,
         width: w - 150,
@@ -173,6 +174,7 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
       const top = y;
       if (paint) {
         drawText(ui, node.name, x, y, {
+          name: true,
           size: 18,
           color: node.effect ? palette.text : palette.muted,
           width: w - (side || 130) - 12,

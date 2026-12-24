@@ -31,7 +31,7 @@ import {
 import { createVirtualList } from "./kit/data/virtual-list";
 import { drawButton } from "./kit/display/button";
 import { drawIcon } from "./kit/display/icon";
-import { alpha, chamfer, drawText } from "./kit/display/text";
+import { alpha, chamfer, drawText, nameText } from "./kit/display/text";
 import { drawSearchBox } from "./kit/forms/text-fields";
 import type { Rect } from "./layout";
 import type { CanvasServiceView } from "./ship-systems";
@@ -148,7 +148,7 @@ export function deckScene(plan: StationPlan, wing: string, deck: number) {
       code = shortCode(room);
     return {
       id: room.id,
-      name: room.name,
+      name: nameText(room.name),
       short: open ? code : undefined,
       label: `${room.name}, ${code}`,
       tone: open ? "open" : "quiet",
@@ -376,7 +376,7 @@ export function createStationMap(
       return;
     }
     const area = plan.districts.find((d) => d.id === room.district)!;
-    drawText(ui, room.name, x, r.y + 9, { size: 18, width: w });
+    drawText(ui, room.name, x, r.y + 9, { name: true, size: 18, width: w });
     const distance =
       room.id === here.room
         ? "You are here"
@@ -385,7 +385,7 @@ export function createStationMap(
           : "No way there on foot";
     drawText(
       ui,
-      `${codeFrom(room, here.deck)} · ${area.name} · ${distance}`,
+      `${codeFrom(room, here.deck)} · ${nameText(area.name)} · ${distance}`,
       x,
       r.y + 33,
       {
@@ -505,6 +505,7 @@ export function createStationMap(
             c.fillStyle = color.get(item.district)!;
             c.fillRect(row.x + 4, row.y + 7, 5, 16);
             drawText(ui, item.heading, row.x + 16, row.y + 6, {
+              name: true,
               size: 14,
               color: color.get(item.district)!,
             });
@@ -515,7 +516,7 @@ export function createStationMap(
             `station-map-row-${item.room}`,
             row,
             {
-              title: item.name,
+              title: nameText(item.name),
               detail: `${item.code} · deck ${item.deck}`,
               meta:
                 item.room === here.room

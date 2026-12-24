@@ -21,7 +21,7 @@ import { clamp } from "./kit/data/interaction";
 import { drawButton, drawIconButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, iconPainter } from "./kit/display/icon";
-import { alpha, drawText, textWidth } from "./kit/display/text";
+import { alpha, drawText, textWidth, nameText } from "./kit/display/text";
 import {
   closeMenu,
   drawMenu,
@@ -303,14 +303,22 @@ export function drawStationBeacon(
   });
   write(
     ui,
-    GUN_PLATFORM_NAME + "  ·  " + units(station.distanceM),
+    nameText(GUN_PLATFORM_NAME) + "  ·  " + units(station.distanceM),
     x + 31,
     y + 6,
     14,
     palette.text,
     w - 36,
   );
-  write(ui, faction.name + "  ·  " + status, x + 10, y + 26, 13, tone, w - 18);
+  write(
+    ui,
+    nameText(faction.name) + "  ·  " + status,
+    x + 10,
+    y + 26,
+    13,
+    tone,
+    w - 18,
+  );
   c.restore();
   return { x, y, w, h };
 }
@@ -702,6 +710,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         (!docked && station && toRight(project(station))) ||
         (goal && toRight(project(goal))));
     drawText(ui, state.shipName, helm.x + (left ? -25 : 25), helm.y - 10, {
+      name: true,
       size: 15,
       color: sea,
       width: 142,
@@ -907,7 +916,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     );
     drawMenu(ui, MENU, entries, {
       title:
-        (target?.name ?? "This place") +
+        (target ? nameText(target.name) : "This place") +
         (id?.startsWith("body:") && gravity.has(id.slice(5))
           ? " · Gravity"
           : ""),
@@ -1081,7 +1090,11 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
               if (!label) continue;
               occupied.push(label);
               labels.set(target.id, label);
-              drawText(ui, q.name, label.x, label.y, { size: 14, width });
+              drawText(ui, q.name, label.x, label.y, {
+                name: true,
+                size: 14,
+                width,
+              });
               drawText(ui, standing(q), label.x, label.y + 18, {
                 size: 13,
                 color: contactTone(q),

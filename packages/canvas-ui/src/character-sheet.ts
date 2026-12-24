@@ -26,7 +26,12 @@ import { drawVital } from "./kit/display/composed";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { controlHeight } from "./kit/display/layout";
 import { drawHoloFrame } from "./kit/display/stage";
-import { drawSeparator, drawText, drawTextTip } from "./kit/display/text";
+import {
+  drawSeparator,
+  drawText,
+  drawTextTip,
+  nameText,
+} from "./kit/display/text";
 import { drawTabs } from "./kit/overlays/tabs";
 import { vitalColors } from "./kit/charts/colors";
 import { CanvasUI, palette } from "./toolkit";
@@ -451,7 +456,7 @@ export function createCharacterSheet(
       },
     ]);
     facts("COMBAT", [
-      { label: "In hand", value: held?.name ?? "Unarmed" },
+      { label: "In hand", value: held ? nameText(held.name) : "Unarmed" },
       { label: "Calibre", value: calibre?.label ?? "None" },
       {
         label: "Armour penetration",

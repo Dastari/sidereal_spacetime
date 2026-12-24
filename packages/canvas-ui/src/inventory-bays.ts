@@ -16,7 +16,7 @@ import { RACK_KINDS } from "@sidereal/content/rack-kinds";
 import type { InventoryItem } from "./inventory";
 import { itemRarity } from "./item-frame";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
-import { clampLines, drawText } from "./kit/display/text";
+import { clampLines, drawText, nameText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { drawSlot } from "./slot-grid";
 import { palette, type CanvasUI } from "./toolkit";
@@ -200,7 +200,7 @@ export function drawBay(
       w = box.x + box.w - x - 10,
       title = item?.name ?? name,
       size = view === "stand" ? 15 : 17,
-      { lines } = clampLines(ui, title, w, 2, size),
+      { lines } = clampLines(ui, nameText(title), w, 2, size),
       note = item
         ? view === "stand"
           ? name
@@ -218,6 +218,7 @@ export function drawBay(
     drawText(ui, note, x, y + 2, { size: 13, width: w, color: palette.muted });
   } else
     drawText(ui, item?.name ?? name, box.x + box.w / 2, box.y + box.h - 21, {
+      name: true,
       size: 13,
       align: "center",
       width: box.w - 12,

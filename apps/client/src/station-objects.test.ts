@@ -52,7 +52,7 @@ describe("details of things on a station", () => {
     )!;
     expect(locker.name).toMatch(/locker/i);
     expect(locker.about).toBeTruthy();
-    expect(value(locker, "Where")).toBe(station.rooms.get("arrivals")!.name);
+    expect(value(locker, "Where")).toBe("ARRIVALS HALL");
     expect(value(locker, "Belongs to")).toBeTruthy();
     // Nothing about what is inside, who used it or how it is guarded.
     expect(locker.actions).toEqual([]);
@@ -95,7 +95,7 @@ describe("details of things on a station", () => {
         id,
         input({ drones: [drone({ paint: "covert" })] }),
       );
-    expect(value(told, "Belongs to")).toBe("Unknown");
+    expect(value(told, "Belongs to")).toBe("UNKNOWN");
     expect(JSON.stringify(told)).not.toMatch(/covert/i);
   });
   it("names a player, and says when they sit or are knocked out", () => {

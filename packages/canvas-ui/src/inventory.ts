@@ -28,7 +28,7 @@ import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
 import { drawCallout, drawEmptyState } from "./kit/display/card";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { controlHeight, row } from "./kit/display/layout";
-import { alpha, drawText, textWidth } from "./kit/display/text";
+import { alpha, drawText, textWidth, nameText } from "./kit/display/text";
 import { scrollView } from "./kit/overlays/parts";
 import { popupPanel } from "./kit/overlays/place";
 import { drawTabs } from "./kit/overlays/tabs";
@@ -1562,6 +1562,7 @@ export function createInventoryUI(
       });
     if (named)
       drawText(ui, d.name, box.x + box.w / 2, box.y + box.h - 20, {
+        name: true,
         size: 13,
         color: dim ? palette.muted : palette.text,
         align: "center",
@@ -3515,6 +3516,7 @@ export function createInventoryUI(
     });
     const text = { x: r.x + 58, w: r.w - 204 };
     drawText(ui, d.name, text.x, r.y + 8, {
+      name: true,
       size: 16,
       color: palette.text,
       width: text.w,
@@ -3595,7 +3597,7 @@ export function createInventoryUI(
       : d.width + " × " + d.height;
     const switchHint = targets.length > 1 ? "   ·   Tab / LB switch" : "";
     drawFocusHint(
-      d.name + "   ·   " + size + switchHint,
+      nameText(d.name) + "   ·   " + size + switchHint,
       ui.gridHint() ?? "",
       reason,
     );

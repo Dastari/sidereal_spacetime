@@ -2742,10 +2742,10 @@ export class CanvasUI {
     }
     c.restore();
     this.text(
-      lettered ? heading : title,
+      heading,
       r.x + 23,
-      r.y + (lettered ? 11 : 9),
-      lettered ? 19 : 22,
+      r.y + (lettered ? 11 : 10),
+      lettered ? 19 : 20,
       focused ? palette.text : palette.muted,
       Math.max(0, r.w - closeReserve - 22),
       false,

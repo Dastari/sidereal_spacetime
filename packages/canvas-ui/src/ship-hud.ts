@@ -574,6 +574,7 @@ export function drawShipNavigation(
     width: r.w * 0.5,
   });
   drawText(ui, name, r.x + 42, r.y + (compact ? 11 : 10), {
+    name: true,
     size: compact ? 17 : 20,
     width: r.w - status - 64,
   });

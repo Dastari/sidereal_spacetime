@@ -17,6 +17,7 @@ import {
   drawText,
   textWidth,
   toneColor,
+  nameText,
 } from "../kit/display/text";
 import { drawGlassFocusRing } from "../glass-focus";
 import type { Rect } from "../layout";
@@ -116,12 +117,17 @@ export function createLineOverview(
       art,
     );
     if (tight)
-      clampLines(ui, s.name, right - x, 2, 13, "label").lines.forEach(
+      clampLines(ui, nameText(s.name), right - x, 2, 13, "label").lines.forEach(
         (line, i) => drawText(ui, line, x, r.y + 7 + i * 15, { size: 13 }),
       );
     else {
-      drawText(ui, s.name, x, r.y + 11, { size: 15, width: right - x });
+      drawText(ui, s.name, x, r.y + 11, {
+        name: true,
+        size: 15,
+        width: right - x,
+      });
       drawText(ui, v.output.item.name, x, r.y + 32, {
+        name: true,
         size: 13,
         color: palette.muted,
         width: right - x,
@@ -151,7 +157,7 @@ export function createLineOverview(
     const x = box.x + size + 7,
       w = r.x + r.w - 8 - x;
     const lines = tight
-      ? clampLines(ui, s.name, w, 2, 13, "label").lines
+      ? clampLines(ui, nameText(s.name), w, 2, 13, "label").lines
       : [s.name];
     const h = lines.length * 16 + 17;
     lines.forEach((line, i) =>
@@ -185,7 +191,13 @@ export function createLineOverview(
       s.held === undefined ? s.name : `${s.held} / ${s.capacity}`,
       r.x + r.w / 2,
       r.y + r.h - 18,
-      { size: 12, align: "center", color: palette.muted, width: r.w - 4 },
+      {
+        name: true,
+        size: 12,
+        align: "center",
+        color: palette.muted,
+        width: r.w - 4,
+      },
     );
   }
 

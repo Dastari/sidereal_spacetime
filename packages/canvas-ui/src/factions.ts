@@ -1,3 +1,4 @@
+import { nameText } from "./kit/display/text";
 import { GUN_PLATFORM_NAME } from "@sidereal/content/display-names";
 import { drawBalance } from "./kit/charts/meters";
 import { drawSlider, sliderHeight } from "./kit/choices/sliders";
@@ -104,7 +105,7 @@ export function createDiplomacy(
         drawButton(
           ui,
           "faction-" + f.id,
-          f.name,
+          nameText(f.name),
           { x: r.x + i * (each + gap), y: r.y, w: each, h },
           () => choose(f.id),
           { selected: f.id === row.id, fontSize: 15, description: stateOf(f) },
@@ -346,6 +347,7 @@ export function createDiplomacy(
         color: state === "At peace" ? palette.blue : palette.red,
       });
       drawText(ui, row.name, box.x + 34, box.y + 1, {
+        name: true,
         size: 22,
         width: box.w - badge - 44,
       });

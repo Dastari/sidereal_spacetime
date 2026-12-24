@@ -49,6 +49,7 @@ import {
   drawSeparator,
   drawText,
   textWidth,
+  nameText,
 } from "./kit/display/text";
 import { placePopup, popupPanel } from "./kit/overlays/place";
 import { ITEM_RARITY_PALETTES, itemRarity } from "./item-frame";
@@ -449,7 +450,7 @@ export function itemCard(
   const look = gunLookText(roll ?? {});
   const name = clampLines(
     ui,
-    look.mark ? `${d.name}, ${look.mark}` : d.name,
+    nameText(look.mark ? `${d.name}, ${look.mark}` : d.name),
     inner - 78,
     2,
     20,
@@ -468,7 +469,7 @@ export function itemCard(
     { label: quantity > 1 ? "Stack mass" : "Mass", value: mass },
     { label: "Size", value: `${d.width} × ${d.height}` },
     ...(quantity > 1 ? [{ label: "Quantity", value: String(quantity) }] : []),
-    ...(own?.maker ? [{ label: "Made by", value: own.maker }] : []),
+    ...(own?.maker ? [{ label: "Made by", value: nameText(own.maker) }] : []),
     ...(look.colours ? [{ label: "Colours", value: look.colours }] : []),
     ...(roll?.silenced ? [{ label: "Muzzle", value: "Silencer" }] : []),
   ].map((f) =>
