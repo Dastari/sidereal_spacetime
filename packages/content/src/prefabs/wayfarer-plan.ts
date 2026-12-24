@@ -39,8 +39,7 @@ const OUTLINE: Pt[] = [...SIDE, ...SIDE.map(([x, y]): Pt => [x, -y]).reverse()];
 
 const bed = "crew-bunk.sm",
   locker = "shipyard.equipment.wall-locker",
-  sofa = "shipyard.equipment.lounge-sofa",
-  table = "pale-studless.table.standard";
+  sofa = "shipyard.equipment.lounge-sofa";
 
 export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.m.wayfarer-plan",
@@ -77,7 +76,7 @@ export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
     room("plants", "PLANT ROOM", "hydro", [12, 1, 15, 5]),
     room("lounge", "LOUNGE", "lounge", [15, 1, 21, 8]),
     room("captain", "CAPTAIN", "quarters", [21, 1, 24, 4]),
-  ].map((r) => (r.id === "captain" ? r : { ...r, placedOnly: true as const })),
+  ].map((r) => ({ ...r, placedOnly: true as const })),
   edges: [
     // Pressure doors make three sections of the way.
     // The reactor lies across the way: its turning core shows through the glass beside the door.
@@ -161,27 +160,41 @@ export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
       "starboard",
     ),
     fixture("tools", locker, [14.3, -3.9], "aft"),
-    ...[-4.2, -3.4, -2.6].map((y, i) =>
-      fixture(`suits-${i}`, locker, [17.3, y], "aft"),
+    fixture("suits-a", "cabin.locker.suit", [15.2, -4.15], "fore"),
+    fixture("suits-b", "cabin.locker.suit", [17.3, -4], "aft"),
+    fixture("suit-bench", "cabin.bench.1", [17.3, -2.95], "aft"),
+    fixture("sink", "cabin.sink", [18.2, -4.8], "port"),
+    fixture("stove", "cabin.stove", [19.2, -4.8], "port"),
+    fixture("cold-store", "cabin.cold-store", [20.2, -4.8], "port"),
+    ...[19.3, 19.8, 20.3].map((x, i) =>
+      fixture(`bar-${i}`, "cabin.worktop", [x, -2.75], "starboard"),
     ),
-    ...[18.2, 18.95, 19.7].map((x, i) =>
-      fixture(
-        `kitchen-${i}`,
-        "pale-studless.kitchen.standard",
-        [x, -4.8],
-        "port",
-      ),
+    ...[19.4, 20.2].map((x, i) =>
+      fixture(`stool-${i}`, "cabin.stool", [x, -2.05], "port"),
     ),
-    fixture("counter", table, [19.3, -2.9], "port"),
+    fixture("mess", "cabin.mess.3", [16.3, 1.2], "port"),
     fixture("sofa-long", sofa, [15.2, 5.3], "fore"),
-    fixture("sofa-short", sofa, [16.9, 3.6], "port"),
-    fixture("table-a", table, [16.6, 1.6], "port"),
-    fixture("table-b", table, [18.1, 1.6], "port"),
+    fixture("sofa-short", "cabin.sofa.2", [17.1, 4.35], "port"),
+    fixture("low-table", "cabin.low-table.1", [17.6, 6.2], "port"),
+    fixture("cushion-a", "cabin.cushion", [18.7, 6.45], "aft"),
+    fixture("cushion-b", "cabin.cushion", [17.85, 7.25], "starboard"),
+    fixture("telescope", "cabin.telescope", [19.3, 6.3], "aft"),
+    fixture("finds", "cabin.finds", [20.3, 1.3], "aft"),
+    fixture("shower", "cabin.shower", [6.95, 3.95], "starboard"),
+    fixture("toilet", "cabin.toilet", [6.2, 4.1], "starboard"),
+    fixture("basin", "cabin.basin", [7.3, 2.5], "aft"),
     fixture("locker-a", locker, [8.2, 1.9], "fore"),
     fixture("locker-b", locker, [8.2, 2.7], "fore"),
-    fixture("desk", table, [9.8, 1.2], "port"),
+    fixture("desk", "cabin.desk", [9.8, 1.2], "port"),
+    fixture("desk-chair", "cabin.chair.desk", [10.15, 1.9], "starboard"),
+    fixture("captain-bed", "cabin.bed", [21.2, 2.85], "fore"),
+    fixture("safe", "cabin.safe", [23.15, 3.15], "starboard"),
+    fixture("captain-desk", "cabin.desk", [23.15, 1.2], "aft"),
+    fixture("captain-chair", "cabin.chair.desk", [22.35, 1.35], "fore"),
     fixture("sickbed", "shipyard.equipment.medical-bed", [21.3, -3.8], "port"),
-    fixture("arms", locker, [24.2, 3.75], "fore"),
+    fixture("sick-basin", "cabin.basin", [23.3, -2.75], "aft"),
+    fixture("map-table", "cabin.table.map", [24.3, -2.6], "fore"),
+    fixture("arms", "cabin.locker.gun", [24.2, 3.75], "fore"),
   ],
   logic: lockLogic({
     personnel: {

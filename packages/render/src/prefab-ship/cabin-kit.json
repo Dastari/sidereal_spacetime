@@ -1,0 +1,302 @@
+{
+  "bytes": 570606,
+  "sha256": "c9531666f6950857e6c4305c894da5d11ead1113af23567c55f37ce27306255c",
+  "pieces": [
+    {
+      "id": "prop.cabin.shower",
+      "sha256": "5779b303d867ce9d58352497f10e5b0c1838ad6f5a8e269daf89ffe9abc400aa",
+      "triangles": 1280,
+      "bytes": 47460,
+      "boundsMin": [-0.40625, -0.40625, 0],
+      "boundsMax": [0.40625, 0.40625, 2.0]
+    },
+    {
+      "id": "prop.cabin.toilet",
+      "sha256": "f98c8df9a9ea3d69eaa8d0cdd74687324edaa5ee6ecb9ca2df82d435ddbe1aa5",
+      "triangles": 1103,
+      "bytes": 59912,
+      "boundsMin": [-0.3125, -0.34375, 0],
+      "boundsMax": [0.3125, 0.34375, 1.0]
+    },
+    {
+      "id": "prop.cabin.basin",
+      "sha256": "69df90601f180552267b14f657b5985e9fb5f7b11b31108dbf7ba267ddfb63fa",
+      "triangles": 1835,
+      "bytes": 90228,
+      "boundsMin": [-0.4375, -0.25, 0],
+      "boundsMax": [0.4375, 0.25, 1.8]
+    },
+    {
+      "id": "prop.cabin.stove",
+      "sha256": "2cce64820c20c4c0c103d0228d86ddf6ac5a2c73960c5582ea1f501b06754347",
+      "triangles": 2170,
+      "bytes": 83020,
+      "boundsMin": [-0.5, -0.3125, 0],
+      "boundsMax": [0.5, 0.3125, 1.2]
+    },
+    {
+      "id": "prop.cabin.sink",
+      "sha256": "1cbec72c5856d1e26cc369617172cb0f17286cf7db735351adedc3b5e1ace90b",
+      "triangles": 2230,
+      "bytes": 98528,
+      "boundsMin": [-0.5, -0.3125, 0],
+      "boundsMax": [0.5, 0.3125, 1.2]
+    },
+    {
+      "id": "prop.cabin.galley",
+      "sha256": "72c6e1e2ea912469556f922342c73d5baa9dd2e807cf3e5b6c0b381dc5d09c09",
+      "triangles": 2239,
+      "bytes": 107580,
+      "boundsMin": [-0.5, -0.3125, 0],
+      "boundsMax": [0.5, 0.3125, 1.2]
+    },
+    {
+      "id": "prop.cabin.worktop",
+      "sha256": "8804b94c6c012b6b3feba4d56854b77ce5690d204d9cde92f322e29afc435661",
+      "triangles": 1284,
+      "bytes": 48488,
+      "boundsMin": [-0.25, -0.3125, 0],
+      "boundsMax": [0.25, 0.3125, 1.25]
+    },
+    {
+      "id": "prop.cabin.cold-store",
+      "sha256": "5064d911bd13c7068c41c441b68f3a1653c701093e0dd177479a8067f5e98665",
+      "triangles": 636,
+      "bytes": 25256,
+      "boundsMin": [-0.25, -0.3125, 0],
+      "boundsMax": [0.25, 0.3125, 1.8]
+    },
+    {
+      "id": "prop.cabin.table",
+      "sha256": "c5342e5c46f4a099fc5fb0e9d1bbee02adafe4c7bc7fdc2edb6c1f79ba5402ba",
+      "triangles": 1371,
+      "bytes": 67628,
+      "boundsMin": [-0.5, -0.5, 0],
+      "boundsMax": [0.5, 0.5, 0.58]
+    },
+    {
+      "id": "prop.cabin.table.wall",
+      "sha256": "c82f25028c53e1c1a985258735d972fe44434cd5213ec4678316d15b4b2210c8",
+      "triangles": 1113,
+      "bytes": 61132,
+      "boundsMin": [-0.34375, -0.34375, 0],
+      "boundsMax": [0.34375, 0.34375, 0.8]
+    },
+    {
+      "id": "prop.cabin.mess.2",
+      "sha256": "01b92c1052e2103f9aba522e00afeafcaf396c6ee4d13b198acf2cf09a7a12cf",
+      "triangles": 2989,
+      "bytes": 110556,
+      "boundsMin": [-1.0, -0.96875, 0],
+      "boundsMax": [1.0, 0.96875, 0.85]
+    },
+    {
+      "id": "prop.cabin.mess.3",
+      "sha256": "2383410cb8415bcc4674abce1d1263d79420ded33165756cb1d2ff328587ee4f",
+      "triangles": 3484,
+      "bytes": 122328,
+      "boundsMin": [-1.5, -0.96875, 0],
+      "boundsMax": [1.5, 0.96875, 0.85]
+    },
+    {
+      "id": "prop.cabin.low-table.1",
+      "sha256": "ed7a81ba110f50e16fb8e5ec1b3f06b6ebb4f9c71693d74861af2d7173d0ebe6",
+      "triangles": 1204,
+      "bytes": 44864,
+      "boundsMin": [-0.5, -0.5, 0],
+      "boundsMax": [0.5, 0.5, 0.45]
+    },
+    {
+      "id": "prop.cabin.low-table.2",
+      "sha256": "3641a6def131fb450b6ae8834b38524634018e235315ea7825a565a0c439351a",
+      "triangles": 2510,
+      "bytes": 80676,
+      "boundsMin": [-1.0, -1.0, 0],
+      "boundsMax": [1.0, 1.0, 0.45]
+    },
+    {
+      "id": "prop.cabin.chair",
+      "sha256": "966e166b400050b72ca85533ac56ec893efc83e982789741dbbf62215e19edd9",
+      "triangles": 716,
+      "bytes": 17636,
+      "boundsMin": [-0.25, -0.25, 0],
+      "boundsMax": [0.25, 0.25, 0.655]
+    },
+    {
+      "id": "prop.cabin.chair.desk",
+      "sha256": "035077aef772af4b98879262c0edaec9079a1a3c28a8724a2c44098155ed7e7e",
+      "triangles": 1192,
+      "bytes": 30396,
+      "boundsMin": [-0.35, -0.35, 0],
+      "boundsMax": [0.35, 0.35, 0.82]
+    },
+    {
+      "id": "prop.cabin.stool",
+      "sha256": "3d7a88276b07e37a2541009f60b2d2fa2443f4016c65a7e89e3dec9a854c4f6b",
+      "triangles": 536,
+      "bytes": 20556,
+      "boundsMin": [-0.25, -0.25, 0],
+      "boundsMax": [0.25, 0.25, 0.54]
+    },
+    {
+      "id": "prop.cabin.cushion",
+      "sha256": "51df2a53bf4614e7f19bd6a32a1d4f3a243753bb6ba70adca6c6b2c7d2b7cd25",
+      "triangles": 504,
+      "bytes": 17560,
+      "boundsMin": [-0.25, -0.25, 0],
+      "boundsMax": [0.25, 0.25, 0.3]
+    },
+    {
+      "id": "prop.cabin.bench.1",
+      "sha256": "38e9765ba7047dd022e2eb06fbaf06a6b849697851e0b39a5ae742ac24dd6f30",
+      "triangles": 360,
+      "bytes": 13992,
+      "boundsMin": [-0.5, -0.25, 0],
+      "boundsMax": [0.5, 0.25, 0.35]
+    },
+    {
+      "id": "prop.cabin.bench.2",
+      "sha256": "77c0493154cea6b789938aae570eb6202b493cd8708af803c0d7d6989349d34b",
+      "triangles": 596,
+      "bytes": 19708,
+      "boundsMin": [-1.0, -0.25, 0],
+      "boundsMax": [1.0, 0.25, 0.35]
+    },
+    {
+      "id": "prop.cabin.sofa.2",
+      "sha256": "5672731623cdd6ea4069264de3cc7865fb66921f6cacf949924fb0693354df21",
+      "triangles": 1734,
+      "bytes": 40152,
+      "boundsMin": [-1.0, -0.40625, 0],
+      "boundsMax": [1.0, 0.40625, 0.8]
+    },
+    {
+      "id": "prop.cabin.desk",
+      "sha256": "f22a60c8d5e86a2b362fc23ac8061b47eeb084897ed78d4044f0f08da99a377a",
+      "triangles": 2435,
+      "bytes": 109608,
+      "boundsMin": [-0.75, -0.3125, 0],
+      "boundsMax": [0.75, 0.3125, 1.0]
+    },
+    {
+      "id": "prop.cabin.bed",
+      "sha256": "44a4d69aaaa9ac1e744853d06aef533b26bb731e9a39e05b4ecbffe4b87ab895",
+      "triangles": 1828,
+      "bytes": 48744,
+      "boundsMin": [-0.46875, -0.9375, 0],
+      "boundsMax": [0.46875, 0.9375, 0.95]
+    },
+    {
+      "id": "prop.cabin.locker.suit",
+      "sha256": "c7a3e9ac302773b4e936e5ffcf331639f19fc39fc6e9060b901174e63c242813",
+      "triangles": 1016,
+      "bytes": 34852,
+      "boundsMin": [-0.5, -0.25, 0],
+      "boundsMax": [0.5, 0.25, 2.0]
+    },
+    {
+      "id": "prop.cabin.locker.gun",
+      "sha256": "f090bdf8f439c14d12d1e069a80ff2d4c158491fb2ac9acce36fea8fd348cb30",
+      "triangles": 1106,
+      "bytes": 38912,
+      "boundsMin": [-0.5, -0.25, 0],
+      "boundsMax": [0.5, 0.25, 2.0]
+    },
+    {
+      "id": "prop.cabin.safe",
+      "sha256": "ad33bd2ab058f017c51e9ef143173af4a08ba67211d2205daaa193b74e44be84",
+      "triangles": 1268,
+      "bytes": 42828,
+      "boundsMin": [-0.3125, -0.3125, 0],
+      "boundsMax": [0.3125, 0.3125, 1.1]
+    },
+    {
+      "id": "prop.cabin.finds",
+      "sha256": "10d4b43925b18ad6f67a1a7871f22491edaeb7dc33e1c7893547a0dc4b3dab32",
+      "triangles": 2607,
+      "bytes": 121088,
+      "boundsMin": [-0.75, -0.25, 0],
+      "boundsMax": [0.75, 0.25, 1.25]
+    },
+    {
+      "id": "prop.cabin.telescope",
+      "sha256": "a5e453b94f6271e4025916cf101c131b8f258d6f004809ce73253d6f77b4e5de",
+      "triangles": 1496,
+      "bytes": 48396,
+      "boundsMin": [-0.3125, -0.3125, 0],
+      "boundsMax": [0.3125, 0.3125, 1.25]
+    },
+    {
+      "id": "prop.cabin.table.map",
+      "sha256": "9368d44cda5e7c2179b7c74b70e22e811e456ee5e947c6fe7e40bf29d3d0347e",
+      "triangles": 1548,
+      "bytes": 49280,
+      "boundsMin": [-0.5, -0.5, 0],
+      "boundsMax": [0.5, 0.5, 1.15]
+    },
+    {
+      "id": "prop.cabin.table.operating",
+      "sha256": "3a79fcff88e82f27c40f56ee23383cf83ae11c3c60b4024553ccfc216b9aeac9",
+      "triangles": 1508,
+      "bytes": 48008,
+      "boundsMin": [-0.46875, -0.90625, 0],
+      "boundsMax": [0.46875, 0.90625, 1.15]
+    },
+    {
+      "id": "prop.cabin.scanner",
+      "sha256": "5eaf7b7c8cbdb1156e57b26870f354dece6f548e6e528106869bebf3416eaf6a",
+      "triangles": 1210,
+      "bytes": 42644,
+      "boundsMin": [-1.25, -0.25, 0],
+      "boundsMax": [1.25, 0.25, 1.6]
+    },
+    {
+      "id": "prop.cabin.stretcher",
+      "sha256": "c9a9cb7882447f8bd2ffe73ccebac4509b8a2062f91ba45e459049965cf35b2d",
+      "triangles": 1612,
+      "bytes": 43788,
+      "boundsMin": [-0.46875, -0.9375, 0],
+      "boundsMax": [0.46875, 0.9375, 0.95]
+    },
+    {
+      "id": "prop.cabin.cell.bed",
+      "sha256": "5ef935d3333ef4b92c3b00393986b799e294bdb7e7e80da2b7819f5cfc1c2add",
+      "triangles": 412,
+      "bytes": 12676,
+      "boundsMin": [-0.5, -1.0, 0],
+      "boundsMax": [0.5, 1.0, 0.7]
+    },
+    {
+      "id": "prop.cabin.cell.toilet",
+      "sha256": "1cf6f937abb4fb9846db1b63ae737ed655d689002148dc56af884c6c00575a2d",
+      "triangles": 304,
+      "bytes": 11288,
+      "boundsMin": [-0.3, -0.35, 0],
+      "boundsMax": [0.3, 0.35, 1.05]
+    },
+    {
+      "id": "prop.cabin.desk.custody",
+      "sha256": "45029ec84ec40d052aaacff9a84207e98013177f5fb3ce60265e56ae21a16684",
+      "triangles": 754,
+      "bytes": 23772,
+      "boundsMin": [-1.0, -1.0, 0],
+      "boundsMax": [1.0, 1.0, 0.58]
+    },
+    {
+      "id": "prop.cabin.tree",
+      "sha256": "6ce087aeec0f55e6e1375c1342d2bb8fe7da71279da33ab3b05d857307914e29",
+      "triangles": 4184,
+      "bytes": 222184,
+      "boundsMin": [-0.75, -0.75, 0],
+      "boundsMax": [0.75, 0.75, 2.15]
+    },
+    {
+      "id": "prop.cabin.crystal",
+      "sha256": "f709a5bd3e05d6d25fe10ae30f8f3dcc26c3fc620d15350018b32c630a9d50c8",
+      "triangles": 1372,
+      "bytes": 61740,
+      "boundsMin": [-0.75, -0.75, 0],
+      "boundsMax": [0.75, 0.75, 2.1]
+    }
+  ]
+}

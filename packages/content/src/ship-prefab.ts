@@ -9,6 +9,7 @@ import {
   placeScuFootprint,
   type ScuFootprintMask,
 } from "./scu-footprints";
+import { CABIN_DESIGNS, cabinPiece } from "./cabin-furniture";
 import { interiorArtQuarterTurns } from "./ship-furniture";
 import { fleetAccessDoorClearance } from "./fleet-access-physical";
 import {
@@ -280,6 +281,7 @@ export const PREFAB_FIXTURE_DESIGNS = [
   "shipyard.equipment.bridge-bank",
   "shipyard.equipment.command-console",
   "pale-studless.kitchen.standard",
+  ...CABIN_DESIGNS,
 ] as const;
 export type PrefabFixtureDesign = (typeof PREFAB_FIXTURE_DESIGNS)[number];
 
@@ -296,6 +298,8 @@ export interface PrefabFixture {
 export function fixtureDesignTexels(
   design: PrefabFixtureDesign,
 ): [number, number, number] {
+  const cabin = cabinPiece(design);
+  if (cabin) return [...cabin.texels];
   // Explicit fleet fixtures reserve the native study furniture's full plan envelope.
   // Auto-derived room sockets retain their original grammar dimensions/live pins.
   if (design === "shipyard.equipment.lounge-sofa") return [40, 26, 14];

@@ -32,6 +32,7 @@
     "./prefab-size-class": "./src/prefab-size-class.ts",
     "./prefab-catalog": "./src/prefab-catalog.ts",
     "./prefab-seats": "./src/prefab-seats.ts",
+    "./cabin-seats": "./src/cabin-seats.ts",
     "./prefab-cargo-sockets": "./src/prefab-cargo-sockets.ts",
     "./prefab-deck-objects": "./src/prefab-deck-objects.ts",
     "./prefab-beam": "./src/prefab-beam.ts",

@@ -58,7 +58,12 @@ import {
 } from "./authored-template-objects";
 import { authoredTemplatePropulsion } from "./authored-template-propulsion";
 import { machineryMotion, playback } from "../orbital-motion";
-import { fleetComponents, fleetFixtures, fleetRoof } from "./fleet-components";
+import {
+  cabinProps,
+  fleetComponents,
+  fleetFixtures,
+  fleetRoof,
+} from "./fleet-components";
 import { mountExhaust, orbitalExhaust } from "./orbital-exhaust";
 import { gunLamps } from "./gun-lamps";
 import { gunPlinth, raisePlate } from "../gun-kit/plinths";
@@ -157,6 +162,7 @@ export async function buildAuthoredTemplateView(
       { ...p, triangles: review?.pieces.get(p.id)?.triangles ?? p.triangles },
     ]),
   );
+  for (const piece of cabinProps()) propMap.set(piece.id, piece);
   const infusion = review?.pieces.get("medical.infusion");
   if (infusion)
     propMap.set("medical.infusion", {
@@ -342,7 +348,14 @@ export async function buildAuthoredTemplateView(
     const replacement = equipment?.pieces.get(id);
     if (replacement) local.set(id, replacement.bytes);
   }
-  const replacements = review?.pieces ?? (await fleetFixtures(objectRows));
+  const replacements = review
+    ? new Map([
+        ...review.pieces,
+        ...(await fleetFixtures(
+          objectRows.filter(({ piece }) => piece.startsWith("prop.cabin.")),
+        )),
+      ])
+    : await fleetFixtures(objectRows);
   for (const piece of [...kit.pieces, ...propMap.values()]) {
     const replacement = replacements.get(piece.id);
     if (!replacement) continue;

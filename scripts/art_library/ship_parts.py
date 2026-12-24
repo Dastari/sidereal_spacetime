@@ -27,13 +27,14 @@ FINISH = {"rubber": (0, 0.65), "plastic-light": (0, 0.32), "plastic-dark": (0, 0
 
 
 def material(name, lamps, paint):
-    """A lamp: (name, colour or None for the ship's own, strength at rest). `paint`: theme slot of the kit's own surfaces."""
+    """A lamp: (name, colour or None for the ship's own, strength at rest). `paint`: theme slot of the kit's own surfaces,
+    or the colour of one that is the same on every ship."""
     slot = name.split("~")[0]
     lamp = next((v for v in lamps if v[0] == slot), None)
-    base = "emit_a" if lamp else paint.get(slot, slot.split("@")[0])
-    data = PALETTE[base]
+    base = "emit_a" if lamp else "primary" if slot == "glass_cab" else paint.get(slot, slot.split("@")[0])
+    data = PALETTE[base] if isinstance(base, str) else dict(PALETTE["primary"], colour=base)
     # Paint lies matt on these parts: a sheen from above turns red pale and dark blue black.
-    family_ = data["family"] if lamp or slot in ("metal", "dark") else "rubber"
+    family_ = data["family"] if lamp or slot in ("metal", "dark") or slot.startswith("cab_metal") else "rubber"
     out = dict(name=name, doubleSided=True, extras=dict(sr_palette=slot, authored_source_name=slot, sourceSlotName=slot, sr_palette_kind=data["kind"], sr_family=family_, family=family_))
     if lamp:
         colour = lamp[1] or data["colour"]
@@ -42,6 +43,9 @@ def material(name, lamps, paint):
     else:
         metal, rough = FINISH[family_]
         out["pbrMetallicRoughness"] = dict(baseColorFactor=[*data["colour"], 1], metallicFactor=metal, roughnessFactor=rough)
+    if slot == "glass_cab":  # clear panes: the shower
+        out["extras"].update(sr_family="glass", family="glass")
+        out.update(alphaMode="BLEND", pbrMetallicRoughness=dict(baseColorFactor=[0.25, 0.6, 0.85, 0.2], metallicFactor=0, roughnessFactor=0.05))
     return out
 
 
@@ -83,7 +87,7 @@ def model(name, rows, lamps, paint):
         faces = put(struct.pack(f"<{len(index)}H", *index), 34963, componentType=5123, count=len(index), type="SCALAR")
         primitives.append(dict(attributes=dict(POSITION=position, NORMAL=normal), indices=faces, material=i))
     doc = dict(asset=dict(version="2.0", generator="sidereal ship parts"), extensionsUsed=["KHR_materials_emissive_strength"], scene=0, scenes=[dict(nodes=[0])],
-               nodes=[dict(mesh=0, name=f"GEO-module.{name}")], meshes=[dict(name=f"module.{name}", primitives=primitives)], materials=[material(n, lamps, paint) for n in names],
+               nodes=[dict(mesh=0, name=f"GEO-{name}")], meshes=[dict(name=name, primitives=primitives)], materials=[material(n, lamps, paint) for n in names],
                accessors=accessors, bufferViews=views, buffers=[dict(byteLength=len(data))])
     text = json.dumps(doc, separators=(",", ":")).encode()
     text += b" " * (-len(text) % 4)
@@ -99,9 +103,9 @@ def write(parts, lamps, paint):
         block = data[at : at + pin["bytes"]]
         at += pin["bytes"]
         name = pin["id"].removeprefix("module.")
-        if pin["id"].startswith("module.") and name in parts:
+        if pin["id"].startswith(("module.", "prop.")) and name in parts:
             missing.remove(name)
-            block, count = model(name, parts[name](), lamps, paint)
+            block, count = model(pin["id"], parts[name](), lamps, paint)
             digest = hashlib.sha256(block).hexdigest()
             print("SHIP", name, pin["triangles"], "->", count, len(block))
             if digest != pin["sha256"]:
