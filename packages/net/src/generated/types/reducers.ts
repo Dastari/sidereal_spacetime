@@ -175,6 +175,7 @@ import RequestShipTransitReducer from "../request_ship_transit_reducer";
 import RequestStationBerthReducer from "../request_station_berth_reducer";
 import ResetTalentsReducer from "../reset_talents_reducer";
 import ResizeShipPlanReducer from "../resize_ship_plan_reducer";
+import ResumeShipBuildQueueReducer from "../resume_ship_build_queue_reducer";
 import RetireDefinitionReducer from "../retire_definition_reducer";
 import ReturnAuthoredFlightReviewReducer from "../return_authored_flight_review_reducer";
 import ReturnShipPassengerReducer from "../return_ship_passenger_reducer";
@@ -409,6 +410,7 @@ export type RequestShipTransitParams = __Infer<typeof RequestShipTransitReducer>
 export type RequestStationBerthParams = __Infer<typeof RequestStationBerthReducer>;
 export type ResetTalentsParams = __Infer<typeof ResetTalentsReducer>;
 export type ResizeShipPlanParams = __Infer<typeof ResizeShipPlanReducer>;
+export type ResumeShipBuildQueueParams = __Infer<typeof ResumeShipBuildQueueReducer>;
 export type RetireDefinitionParams = __Infer<typeof RetireDefinitionReducer>;
 export type ReturnAuthoredFlightReviewParams = __Infer<typeof ReturnAuthoredFlightReviewReducer>;
 export type ReturnShipPassengerParams = __Infer<typeof ReturnShipPassengerReducer>;
