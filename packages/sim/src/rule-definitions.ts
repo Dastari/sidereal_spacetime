@@ -5,13 +5,19 @@
 import { CURRENCIES } from "@sidereal/content/currencies";
 import { FACTION_EMBLEMS } from "@sidereal/content/faction-emblems";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
-import { behaviourIssues, type KnowsId } from "@sidereal/scripting/rules";
-import { flag, text, type FieldSpec } from "./content-definition-schema";
+import { npcsOf } from "@sidereal/content/npcs";
+import {
+  behaviourIssues,
+  dialogueIssues,
+  RULE_LIMITS,
+  type KnowsId,
+} from "@sidereal/scripting/rules";
+import { flag, list, text, type FieldSpec } from "./content-definition-schema";
 import type { DefinitionKindSpec } from "./content-definitions";
 import { PINNED_STATION_PLANS } from "./station-structure";
 
 let ids: Partial<Record<Parameters<KnowsId>[0], ReadonlySet<string>>>;
-/** Does an id exist? People and quests come with the changes that bring them. */
+/** Does an id exist? Quests come with the change that brings them. */
 export const knowsId: KnowsId = (kind, id) => {
   if (!ids) {
     const rooms = PINNED_STATION_PLANS.flatMap(({ plan }) =>
@@ -29,6 +35,13 @@ export const knowsId: KnowsId = (kind, id) => {
         "choir",
       ]),
       room: new Set(rooms.map(([, room]) => room)),
+      // `<plan>.*` is everybody there.
+      person: new Set(
+        PINNED_STATION_PLANS.flatMap(({ plan }) => [
+          `${plan.id}.*`,
+          ...npcsOf(plan.id).map((npc) => npc.id),
+        ]),
+      ),
       place: new Set(rooms.map(([plan, room]) => `${plan}.${room}`)),
     };
   }
@@ -65,5 +78,54 @@ export const BEHAVIOUR_KIND: DefinitionKindSpec = {
     by: "station-watch",
     start: "calm",
     states: { calm: { rules: [] } },
+  }),
+};
+
+export const DIALOGUE_KIND: DefinitionKindSpec = {
+  kind: "dialogue",
+  label: "Dialogues",
+  description: "What people say, the answers a player has, and what they do.",
+  stage: "seeded",
+  landsIn: "#879",
+  studioEditor: "ST-8",
+  runtimeConsumer: "The people of a station",
+  seededFrom: "Authored defaults on the server, used until one is published",
+  validator: "dialogue/v1",
+  fields: [
+    text("name", "Name", 80, { required: true, minLength: 1 }),
+    text("about", "What it is for", 400),
+    flag("off", "Switched off"),
+    list(
+      "people",
+      "Who talks like this",
+      text("person", "Person", 80),
+      1,
+      RULE_LIMITS.people,
+      {
+        required: true,
+      },
+    ),
+    list(
+      "entries",
+      "Openings",
+      { key: "entry", type: "json", label: "Opening" },
+      1,
+      RULE_LIMITS.entries,
+      { required: true },
+    ),
+    { key: "nodes", type: "json", label: "Nodes", required: true },
+  ],
+  rules: (value) => dialogueIssues(value, knowsId),
+  template: () => ({
+    name: "New dialogue",
+    off: true,
+    people: ["keystone.*"],
+    entries: [{ go: "hello" }],
+    nodes: {
+      hello: {
+        text: "Hello, {player}.",
+        choices: [{ id: "bye", kind: "leave", text: "Goodbye.", go: "end" }],
+      },
+    },
   }),
 };

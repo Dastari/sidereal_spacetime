@@ -25,6 +25,25 @@ export const ActiveCharacterStatus = __t.object("ActiveCharacterStatus", {
 });
 export type ActiveCharacterStatus = __Infer<typeof ActiveCharacterStatus>;
 
+export const ActiveDialogue = __t.object("ActiveDialogue", {
+  characterId: __t.string(),
+  owner: __t.identity(),
+  stationId: __t.string(),
+  npcId: __t.string(),
+  ref: __t.string(),
+  node: __t.string(),
+  serial: __t.u64(),
+  startedMicros: __t.u64(),
+  text: __t.string(),
+  mood: __t.string(),
+  get choices() {
+    return __t.array(TalkChoiceRow);
+  },
+  choiceIds: __t.array(__t.string()),
+  shop: __t.bool(),
+});
+export type ActiveDialogue = __Infer<typeof ActiveDialogue>;
+
 export const ActiveEffect = __t.object("ActiveEffect", {
   id: __t.string(),
   targetId: __t.string(),
@@ -2613,6 +2632,22 @@ export type OwnCurrencyChange = __Infer<typeof OwnCurrencyChange>;
 
 export const OwnCurrencyChanges = __t.object("OwnCurrencyChanges", {});
 export type OwnCurrencyChanges = __Infer<typeof OwnCurrencyChanges>;
+
+export const OwnDialogue = __t.object("OwnDialogue", {});
+export type OwnDialogue = __Infer<typeof OwnDialogue>;
+
+export const OwnDialogueRow = __t.object("OwnDialogueRow", {
+  npcId: __t.string(),
+  startedMicros: __t.u64(),
+  serial: __t.u64(),
+  text: __t.string(),
+  mood: __t.string(),
+  get choices() {
+    return __t.array(TalkChoiceRow);
+  },
+  shop: __t.bool(),
+});
+export type OwnDialogueRow = __Infer<typeof OwnDialogueRow>;
 
 export const OwnDockedBoardingRequests = __t.object("OwnDockedBoardingRequests", {});
 export type OwnDockedBoardingRequests = __Infer<typeof OwnDockedBoardingRequests>;
@@ -5597,6 +5632,16 @@ export const SystemZone = __t.object("SystemZone", {
   definitionJson: __t.string(),
 });
 export type SystemZone = __Infer<typeof SystemZone>;
+
+export const TalkChoiceRow = __t.object("TalkChoiceRow", {
+  n: __t.u32(),
+  kind: __t.string(),
+  text: __t.string(),
+  locked: __t.string(),
+  hint: __t.string(),
+  hintText: __t.string(),
+});
+export type TalkChoiceRow = __Infer<typeof TalkChoiceRow>;
 
 export const TargetIntel = __t.object("TargetIntel", {
   key: __t.string(),

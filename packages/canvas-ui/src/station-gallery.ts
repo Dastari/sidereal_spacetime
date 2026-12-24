@@ -10,14 +10,32 @@ import {
 } from "./drone-console";
 import { drawSpecimens, type KitPage } from "./kit/gallery-page";
 import { drawNoticeMeter } from "./notice-meter";
+import {
+  drawTalkChoice,
+  drawWarning,
+  WARNING_H,
+  type TalkChoice,
+} from "./talk";
 import { drawSpeechBubble } from "./speech-bubble";
-import { drawWarning, WARNING_H } from "./talk";
 import {
   drawStationLiftPanel,
   drawStationStaffButton,
   drawStationWayNotice,
 } from "./station-lift";
 
+const ANSWERS: readonly TalkChoice[] = (
+  [
+    ["say", "Good to see you."],
+    ["ask", "What should I see on this station?"],
+    ["quest", "Do you have any work?", { hint: "reward" }],
+    ["shop", "Show me what you have."],
+    ["pay", "Take this for your trouble.", { hint: "price", hintText: "250" }],
+    ["give", "Here are your medkits.", { hint: "experience" }],
+    ["threat", "Hand it over.", { hint: "fight" }],
+    ["ask", "What about that good locker?", { locked: "Earn 100 Chits first" }],
+    ["leave", "I have to go.", { hint: "ends" }],
+  ] as const
+).map(([kind, text, more], i) => ({ n: i + 1, kind, text, ...more }));
 const SCORES: DroneConsoleState["scores"] = [
   ["Sample one", true, 300, 66, 45, 3, 33.4, 31.3],
   ["Sample two", false, 184, 58, 26, 1, 21.8, 22.6],
@@ -251,6 +269,21 @@ const lift: KitPage = {
                 warning,
               );
           },
+        },
+        {
+          label: "Answers in a talk",
+          height: ANSWERS.length * 46,
+          draw: (r) =>
+            ANSWERS.forEach((answer, i) =>
+              drawTalkChoice(
+                ui,
+                `gallery-answer-${i}`,
+                { ...r, w: Math.min(470, r.w), y: r.y + i * 46, h: 40 },
+                answer,
+                i,
+                { selected: !i, blocked: false, press() {} },
+              ),
+            ),
         },
         {
           label: "Somebody notices the player",

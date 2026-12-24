@@ -172,6 +172,14 @@ export const ACTIONS = [
     uses: ["reaction"],
     values: [],
   },
+  {
+    id: "open-shop",
+    label: "Open the shop",
+    about:
+      "The goods of this person open, and the talk waits behind them. Only in an answer that ends it.",
+    uses: ["request"],
+    values: [],
+  },
 ] as const satisfies readonly ActionSpec[];
 
 /** What the server tells a reaction about one person. */
@@ -238,7 +246,8 @@ export type Action =
     }
   | { readonly do: "remember"; readonly key: string; readonly add?: number }
   | { readonly do: "forget"; readonly key: string }
-  | { readonly do: "watch-warn" };
+  | { readonly do: "watch-warn" }
+  | { readonly do: "open-shop" };
 
 /** A definition over one of these is refused when it is published. */
 export const RULE_LIMITS = {
@@ -255,6 +264,12 @@ export const RULE_LIMITS = {
   behaviours: 8,
   /** Transitions in one look at a station. The rest come with the next look. */
   firesPerStep: 64,
+  /** Of one dialogue. */
+  people: 40,
+  entries: 16,
+  nodes: 64,
+  choices: 8,
+  choiceLength: 120,
   /** Notes one person keeps about one player. */
   notes: 16,
   /** Failures in a row before a definition stops. */

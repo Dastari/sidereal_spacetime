@@ -234,6 +234,8 @@ import {
   stationWayTo,
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
+import { talkOfPanel } from "./npc-talk";
+import { createTalk } from "./talk";
 import {
   openDroneService,
   type FixtureAction,
@@ -450,6 +452,8 @@ export default function App({
         );
         return;
       }
+      const person = talkOfPanel(name);
+      if (person) return talk.start(person);
       supplyRequest.current = supplyId;
       cargoDrag.current = undefined;
       furnishingCancel.current?.();
@@ -617,6 +621,26 @@ export default function App({
     ReturnType<(typeof import("@sidereal/render"))["createWorld"]>
   > | null>(null);
   const gui = useRef<ReturnType<typeof createGameUI> | null>(null);
+  const [talk] = useState(() =>
+    createTalk({
+      connection: () => connection.current,
+      spot: () => stationSpot.current,
+      guide(room) {
+        const spot = stationSpot.current;
+        if (spot) setStationWayLit(stationWayTo(spot, room));
+      },
+      openShop: (panel) => openServicePanel(panel),
+      closeShop: () => closeServicePanel(),
+      failed: (reason) => setError(cargoFailure(reason)),
+      still: () => sceneState.current.reducedMotion ?? false,
+      changed: () => gui.current?.invalidate(),
+    }),
+  );
+  useEffect(() => () => talk.dispose(), [talk]);
+  useEffect(
+    () => (shopOfPanel(servicePanel) ? () => talk.goodsClosed() : undefined),
+    [talk, servicePanel],
+  );
   const sceneState = useRef<SceneState>({
     vx: 0,
     vy: 0,
@@ -733,6 +757,7 @@ export default function App({
         return openStationShopService(connection, shop.shopId, {
           definitionId: shop.definitionId,
           close: closeServicePanel,
+          talk: () => talk.behind(shop.shopId),
           invalidate,
           inventory: () => inventoryView(connection, live.current.ready),
           look: () => shopLook.current.look,
@@ -3342,6 +3367,8 @@ export default function App({
     return uiState.seated ? !!uiState.interior : !uiState.combat?.enabled;
   };
   const readTip = () => {
+    // The window of a talk has the keys, and stands where the tooltip would.
+    if (talk.read()) return undefined;
     const { tipsHere, selectedObject } = live.current,
       last = lastTip.current,
       facing = view.current?.playerFacing() ?? 0,
@@ -4046,6 +4073,7 @@ export default function App({
                     connection.current
                       ? reactionWarning(connection.current.db)
                       : undefined,
+                  talk,
                   inventory: {
                     openOperation: (section, id) =>
                       openServicePanel("inventory-operations", { section, id }),
@@ -4910,7 +4938,7 @@ export default function App({
           );
         },
         get busy() {
-          return !!serviceDisplay.current;
+          return !!serviceDisplay.current || !!talk.read();
         },
       },
       bodies: !staticConstruction ? navigationBodies : [],

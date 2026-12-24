@@ -1,0 +1,144 @@
+/**
+ * A talk with one person (#879): nodes with a text and answers. An answer has a condition, does
+ * something and leads to a node or ends the talk. Nothing moves on by itself, so a talk cannot run
+ * in circles without the player.
+ */
+import type { EditorNote } from "./behaviour";
+import { explain, holds, type Answer, type Facts } from "./evaluate";
+import type { Action, Condition } from "./vocabulary";
+
+export const MOODS = [
+  "neutral",
+  "friendly",
+  "annoyed",
+  "alarmed",
+  "amused",
+  "worried",
+] as const;
+export type Mood = (typeof MOODS)[number];
+export const CHOICE_KINDS = [
+  "say",
+  "ask",
+  "quest",
+  "shop",
+  "pay",
+  "give",
+  "threat",
+  "leave",
+] as const;
+export type ChoiceKind = (typeof CHOICE_KINDS)[number];
+/** What the author may give away about an answer. */
+export const HINTS = [
+  "fight",
+  "reward",
+  "price",
+  "experience",
+  "ends",
+] as const;
+export type Hint = (typeof HINTS)[number];
+/** Where an answer leads that ends the talk. */
+export const TALK_END = "end";
+
+export interface DialogueEntry {
+  readonly when?: Condition;
+  readonly go: string;
+  /** Nothing new to say: the goods come first, and the talk waits behind them. */
+  readonly quiet?: boolean;
+}
+export interface DialogueChoice {
+  /** Stable, for the editor and for reports. The player gets a number instead. */
+  readonly id: string;
+  readonly kind: ChoiceKind;
+  readonly text: string;
+  readonly when?: Condition;
+  /** Shown greyed with this reason while `when` does not hold. Without it the answer is not sent. */
+  readonly locked?: string;
+  readonly hint?: Hint;
+  readonly hintText?: string;
+  readonly do?: readonly Action[];
+  readonly go: string;
+}
+export interface DialogueNode {
+  readonly text: string;
+  readonly mood?: Mood;
+  /** Done each time the talk comes here. */
+  readonly do?: readonly Action[];
+  readonly choices: readonly DialogueChoice[];
+  readonly editor?: EditorNote;
+}
+export interface Dialogue {
+  readonly name: string;
+  readonly about?: string;
+  readonly off?: boolean;
+  /** Ids of the people who talk like this, or `<place>.*` for everybody there without their own. */
+  readonly people: readonly string[];
+  /** The first one that holds opens the talk. */
+  readonly entries: readonly DialogueEntry[];
+  readonly nodes: Readonly<Record<string, DialogueNode>>;
+}
+
+/** Whose words are these? A name is stronger than "everybody here". 0 is nobody's. */
+export const dialogueFits = (dialogue: Dialogue, personId: string) =>
+  dialogue.people.includes(personId)
+    ? 2
+    : dialogue.people.includes(personId.slice(0, personId.indexOf(".")) + ".*")
+      ? 1
+      : 0;
+export const openingOf = (dialogue: Dialogue, facts: Facts) =>
+  dialogue.entries.find((entry) => holds(entry.when, facts));
+export const opensShop = (choice: DialogueChoice) =>
+  !!choice.do?.some((action) => action.do === "open-shop");
+
+export interface OfferedChoice {
+  readonly choice: DialogueChoice;
+  /** Why not now. */
+  readonly locked?: string;
+}
+/** The answers this player gets to see, in the author's order. */
+export const offeredChoices = (
+  node: DialogueNode,
+  facts: Facts,
+): OfferedChoice[] =>
+  node.choices.flatMap((choice) =>
+    holds(choice.when, facts)
+      ? [{ choice }]
+      : choice.locked
+        ? [{ choice, locked: choice.locked }]
+        : [],
+  );
+
+/** Which opening is taken, and why the ones before it are not. */
+export function explainOpening(dialogue: Dialogue, facts: Facts): Answer {
+  const parts = dialogue.entries.map((entry): Answer => ({
+    ok: holds(entry.when, facts),
+    why: `Opening ${entry.go}`,
+    ...(entry.when && { parts: [explain(entry.when, facts)] }),
+  }));
+  const open = openingOf(dialogue, facts);
+  return {
+    ok: !!open,
+    why: `${dialogue.name}: ${open ? `opens with ${open.go}${open.quiet ? ", goods first" : ""}` : "says nothing"}`,
+    parts,
+  };
+}
+/** Why each answer of a node is there, locked or hidden. */
+export function explainNode(
+  dialogue: Dialogue,
+  id: string,
+  facts: Facts,
+): Answer {
+  const node = dialogue.nodes[id];
+  if (!node) return { ok: false, why: `No node ${id}` };
+  return {
+    ok: true,
+    why: `${dialogue.name}: node ${id}`,
+    parts: node.choices.map((choice): Answer => {
+      const ok = holds(choice.when, facts);
+      return {
+        ok,
+        why: `Answer ${choice.id}${ok ? "" : choice.locked ? ", locked" : ", hidden"}`,
+        ...(choice.when && { parts: [explain(choice.when, facts)] }),
+      };
+    }),
+  };
+}

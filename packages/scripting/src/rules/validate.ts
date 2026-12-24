@@ -1,5 +1,12 @@
 /** Checks definitions when they are saved and published (#879), with messages for the author. */
 import type { Behaviour, BehaviourRule } from "./behaviour";
+import {
+  CHOICE_KINDS,
+  HINTS,
+  MOODS,
+  TALK_END,
+  type Dialogue,
+} from "./dialogue";
 import { parseText, type LinkKind } from "./text";
 import {
   ACTIONS,
@@ -76,6 +83,31 @@ export class RuleCheck {
       if (!Number.isFinite(v[key]) || Math.abs(v[key] as number) > 1e5)
         this.add(`${path}.${key}`, "A number up to 100000");
     if (v.note !== undefined) this.text(v.note, `${path}.note`, 400);
+  }
+  oneOf(v: unknown, of: readonly string[], path: string, optional = false) {
+    if (!(optional && v === undefined) && !of.includes(v as string))
+      this.add(path, `One of: ${of.join(", ")}`);
+  }
+  list(
+    v: unknown,
+    path: string,
+    min: number,
+    max: number,
+    each: (one: unknown, at: string, i: number, all: unknown[]) => void,
+  ) {
+    if (!Array.isArray(v) || v.length < min || v.length > max)
+      this.add(path, `A list of ${min} to ${max}`);
+    if (Array.isArray(v))
+      v.slice(0, max).forEach((one, i, all) =>
+        each(one, `${path}.${i}`, i, all),
+      );
+  }
+  noShop(v: unknown, path: string) {
+    if (Array.isArray(v))
+      v.forEach((a, i) => {
+        if (isRow(a) && a.do === "open-shop")
+          this.add(`${path}.${i}.do`, "Only in an answer that ends the talk");
+      });
   }
   private value(spec: ValueSpec, v: unknown, path: string) {
     if (v === undefined) {
@@ -216,6 +248,125 @@ export function behaviourIssues(v: unknown, knows: KnowsId): RuleIssue[] {
   }
   return check.issues;
 }
+export function dialogueIssues(v: unknown, knows: KnowsId): RuleIssue[] {
+  const check = new RuleCheck(knows);
+  if (!isRow(v)) return [{ path: "", message: "Not a dialogue" }];
+  check.only(v, ["name", "about", "off", "people", "entries", "nodes"], "");
+  check.text(v.name, "name", 80);
+  if (v.about !== undefined) check.text(v.about, "about", 400);
+  if (v.off !== undefined && typeof v.off !== "boolean")
+    check.add("off", "Yes or no");
+  check.list(v.people, "people", 1, RULE_LIMITS.people, (id, at) => {
+    if (typeof id !== "string" || !knows("person", id))
+      check.add(at, "Unknown person");
+  });
+  const nodes = isRow(v.nodes) ? v.nodes : {},
+    names = Object.keys(nodes),
+    leads = (go: unknown, at: string, end: boolean) => {
+      if (
+        typeof go !== "string" ||
+        !(Object.hasOwn(nodes, go) || (end && go === TALK_END))
+      )
+        check.add(at, `Not one of the nodes${end ? `, or ${TALK_END}` : ""}`);
+    };
+  if (!names.length || names.length > RULE_LIMITS.nodes)
+    check.add("nodes", `1 to ${RULE_LIMITS.nodes} nodes`);
+  if (Object.hasOwn(nodes, TALK_END))
+    check.add(`nodes.${TALK_END}`, "This name ends a talk");
+  check.list(v.entries, "entries", 1, RULE_LIMITS.entries, (e, at, i, all) => {
+    if (!isRow(e)) return check.add(at, "Not an opening");
+    check.only(e, ["when", "go", "quiet"], at);
+    check.condition(e.when, `${at}.when`);
+    leads(e.go, `${at}.go`, false);
+    if (e.quiet !== undefined && typeof e.quiet !== "boolean")
+      check.add(`${at}.quiet`, "Yes or no");
+    const node = e.quiet && nodes[String(e.go)];
+    if (
+      isRow(node) &&
+      !(
+        Array.isArray(node.choices) &&
+        node.choices.some(
+          (c) =>
+            isRow(c) &&
+            c.when === undefined &&
+            Array.isArray(c.do) &&
+            c.do.some((a) => isRow(a) && a.do === "open-shop"),
+        )
+      )
+    )
+      check.add(`${at}.quiet`, "Its node has no answer that opens the shop");
+    // Otherwise some player finds nobody to talk to.
+    if (i === all.length - 1 && e.when !== undefined)
+      check.add(`${at}.when`, "The last opening has no condition");
+  });
+  for (const name of names.slice(0, RULE_LIMITS.nodes)) {
+    const path = `nodes.${name}`,
+      node = nodes[name];
+    check.name(name, path);
+    if (!isRow(node)) {
+      check.add(path, "Not a node");
+      continue;
+    }
+    check.only(node, ["text", "mood", "do", "choices", "editor"], path);
+    check.line(node.text, `${path}.text`);
+    check.oneOf(node.mood, MOODS, `${path}.mood`, true);
+    check.actions(node.do, `${path}.do`, "request");
+    check.noShop(node.do, `${path}.do`);
+    check.editor(node.editor, `${path}.editor`);
+    const ids = new Set<unknown>();
+    let open = false;
+    check.list(
+      node.choices,
+      `${path}.choices`,
+      1,
+      RULE_LIMITS.choices,
+      (c, at) => {
+        if (!isRow(c)) return check.add(at, "Not an answer");
+        check.only(
+          c,
+          [
+            "id",
+            "kind",
+            "text",
+            "when",
+            "locked",
+            "hint",
+            "hintText",
+            "do",
+            "go",
+          ],
+          at,
+        );
+        if (check.name(c.id, `${at}.id`) && ids.has(c.id))
+          check.add(`${at}.id`, "Another answer here has this id");
+        ids.add(c.id);
+        check.oneOf(c.kind, CHOICE_KINDS, `${at}.kind`);
+        check.text(c.text, `${at}.text`, RULE_LIMITS.choiceLength);
+        check.condition(c.when, `${at}.when`);
+        if (c.locked !== undefined) {
+          check.text(c.locked, `${at}.locked`, RULE_LIMITS.choiceLength);
+          if (c.when === undefined)
+            check.add(`${at}.locked`, "Needs a condition");
+        }
+        check.oneOf(c.hint, HINTS, `${at}.hint`, true);
+        if (c.hintText !== undefined)
+          check.text(c.hintText, `${at}.hintText`, 12);
+        check.actions(c.do, `${at}.do`, "request");
+        leads(c.go, `${at}.go`, true);
+        if (c.go !== TALK_END) check.noShop(c.do, `${at}.do`);
+        if (c.when === undefined) open = true;
+      },
+    );
+    if (Array.isArray(node.choices) && node.choices.length && !open)
+      check.add(
+        `${path}.choices`,
+        "One answer needs no condition, so that nobody is stuck",
+      );
+  }
+  return check.issues;
+}
+/** Only after `dialogueIssues` found nothing. */
+export const asDialogue = (v: unknown) => v as Dialogue;
 /** Only after `behaviourIssues` found nothing. */
 export const asBehaviour = (v: unknown) => v as Behaviour;
 export type { BehaviourRule };

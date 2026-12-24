@@ -582,6 +582,7 @@ import * as drones from "./drones";
 import * as droneTables from "./drones-tables";
 import * as stationSight from "./station-sight";
 import * as stationSightTables from "./station-sight-tables";
+import * as dialogues from "./rules/dialogues";
 import * as reactions from "./rules/reactions";
 import * as ruleTables from "./rules/tables";
 import * as armoury from "./armoury";
@@ -1035,6 +1036,7 @@ const db = schema(
     stationCameraFault: stationSightTables.stationCameraFault,
     ruleState: ruleTables.ruleState,
     personNote: ruleTables.personNote,
+    activeDialogue: ruleTables.activeDialogue,
     ruleHealth: ruleTables.ruleHealth,
     ruleTrace: ruleTables.ruleTrace,
     armouryCopy: armouryTables.armouryCopy,
@@ -1309,6 +1311,7 @@ export const disconnect = db.clientDisconnected((ctx) => {
     tractorBeam.releaseTractorBeamForOwner(ctx, ctx.sender);
     auth.clearOwner(ctx, ctx.sender, "disconnect");
     reactions.leaveOwner(ctx, ctx.sender);
+    dialogues.leaveTalks(ctx, ctx.sender);
   }
 });
 export const claimInputControl = db.reducer((ctx) => {
@@ -4790,6 +4793,21 @@ export const ownReactions = db.view(
   t.array(ruleTables.ownReactionProjection),
   auth.gameView(reactions.ownReactions),
 );
+// Talks with the people of a station (#879).
+export const ownDialogue = db.view(
+  { name: "own_dialogue", public: true },
+  t.array(ruleTables.ownDialogueProjection),
+  auth.gameView(dialogues.ownDialogue),
+);
+export const startTalk = db.reducer(
+  { npcId: t.string() },
+  auth.gameAction(alive(dialogues.startTalk), true),
+);
+export const chooseDialogue = db.reducer(
+  { serial: t.u64(), choice: t.u32() },
+  auth.gameAction(alive(dialogues.chooseDialogue), true),
+);
+export const endTalk = db.reducer({}, auth.gameAction(dialogues.endTalk, true));
 export const visibleBrokenCameras = db.view(
   { name: "visible_broken_cameras", public: true },
   t.array(stationSightTables.brokenCameraProjection),

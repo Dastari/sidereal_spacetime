@@ -50,7 +50,7 @@ import {
   drawText,
   textWidth,
 } from "./kit/display/text";
-import { placePopup, popupPanel } from "./kit/overlays/place";
+import { placePopup, popupPanel, type PopupSide } from "./kit/overlays/place";
 import { ITEM_RARITY_PALETTES, itemRarity } from "./item-frame";
 import type { Rect } from "./layout";
 import { drawRarity } from "./slot-grid";
@@ -629,6 +629,7 @@ export function drawItemTooltip(
   d: InventoryDefinition,
   anchor: Rect,
   options: ItemCardOptions,
+  side: PopupSide = "right",
 ) {
   const room = ui.height - 16;
   let w = Math.min(ITEM_CARD_WIDTH, ui.width - 16),
@@ -642,7 +643,7 @@ export function drawItemTooltip(
     anchor,
     { w, h: card.height },
     { x: 0, y: 0, w: ui.width, h: ui.height },
-    { side: "right", align: "start", gap: 10 },
+    { side, align: "start", gap: 10 },
   );
   popupPanel(ui, placed.rect);
   card.draw(placed.rect);
