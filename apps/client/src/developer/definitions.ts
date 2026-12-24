@@ -91,7 +91,7 @@ const NUMBER = { number: true } as const;
 const COLUMNS: Partial<Record<DefinitionKind, readonly DefinitionColumn[]>> = {
   weapon: [
     { id: "damage", title: "Damage", ...NUMBER },
-    { id: "rate", title: "Shots per min", ...NUMBER, width: 130 },
+    { id: "rate", title: "Shots per min", ...NUMBER, width: 124 },
     { id: "rangeMeters", title: "Range", unit: "m", ...NUMBER },
     { id: "capacity", title: "Magazine", ...NUMBER },
   ],
@@ -863,7 +863,11 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
     draw(r: Rect) {
       const all = kind && rows.get(kind);
       if (all && (lines.of !== all || lines.work !== work?.value))
-        lines = { of: all, work: work?.value, all: all.map(lineOf) };
+        lines = {
+          of: all,
+          work: work?.value,
+          all: all.map(lineOf).sort((a, b) => a.name.localeCompare(b.name)),
+        };
       const spec = kind && DEFINITION_KIND_SPECS[kind],
         drafts = all?.filter((d) => d.draft).length ?? 0;
       view.draw(r, {

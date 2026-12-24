@@ -112,14 +112,14 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
           title: "Name",
           value: (d) => d.name,
           cell: (d) => ({ text: d.name, icon: d.icon }),
-          ...{ width: 250, grow: 1 },
+          ...{ width: 200, grow: 1 },
         },
         ...columns.map((c): TableColumn<DefinitionLine> => ({
           ...{ id: c.id, title: c.title, unit: c.unit },
           value: (d) => d.values[c.id] ?? "",
           align: c.number ? "end" : "start",
           filter: c.number ? "number" : "text",
-          width: c.width ?? 110,
+          width: c.width ?? 90,
         })),
         {
           id: "state",
@@ -127,7 +127,7 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
           value: (d) => d.state.label,
           cell: (d) => ({ badge: d.state }),
           filter: "choice",
-          ...{ width: 120, card: "badge" },
+          ...{ width: 106, card: "badge" },
         },
       ];
       table = createDataTable<DefinitionLine>(ui, `${id}-${tab}`, {
@@ -146,7 +146,7 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
     let y = body.y;
     const looks = body.h > 420 ? p.looks : undefined;
     if (looks) {
-      const h = Math.min(230, Math.round(body.h * 0.26));
+      const h = Math.round(Math.min(280, Math.max(184, body.h * 0.3)));
       looks.draw({ x: body.x, y, w: body.w, h });
       y += h + 8;
       if (looks.options.length > 1) {

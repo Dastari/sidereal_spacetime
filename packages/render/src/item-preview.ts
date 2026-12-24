@@ -13,6 +13,38 @@ import { withSceneCoordinateContext } from "./scene-coordinate-context";
 import { afterStudioPrefilter } from "./studio-prefilter";
 
 const FIELD_OF_VIEW = 0.5;
+/** How far away the camera is, so that a box of these half sizes just fits into the picture. */
+export function itemPreviewDistance(
+  half: readonly number[],
+  alpha: number,
+  beta: number,
+  aspect: number,
+) {
+  const high = Math.tan(FIELD_OF_VIEW / 2) * 0.88,
+    wide = high * aspect,
+    dot = (a: readonly number[], b: readonly number[]) =>
+      a.reduce((sum, v, i) => sum + v * b[i]!, 0);
+  // From the thing to the camera, to its right, and up.
+  const [ca, sa, cb, sb] = [
+      Math.cos(alpha),
+      Math.sin(alpha),
+      Math.cos(beta),
+      Math.sin(beta),
+    ],
+    back = [ca * sb, cb, sa * sb],
+    right = [-sa, 0, ca],
+    up = [-ca * cb, sb, -sa * cb];
+  let far = 0.05;
+  for (let corner = 0; corner < 8; corner++) {
+    const p = half.map((v, i) => (corner & (1 << i) ? v : -v));
+    far = Math.max(
+      far,
+      dot(p, back) +
+        Math.max(Math.abs(dot(p, right)) / wide, Math.abs(dot(p, up)) / high),
+    );
+  }
+  return far;
+}
 export function createItemPreview(onInvalidate: () => void) {
   return withSceneCoordinateContext(undefined, () => build(onInvalidate));
 }
@@ -85,7 +117,7 @@ function build(onInvalidate: () => void) {
     },
   );
   scene.environmentTexture = environment;
-  scene.environmentIntensity = 0.55;
+  scene.environmentIntensity = 0.9;
   const camera = new ArcRotateCamera(
     "item-camera",
     -Math.PI / 2 + 0.5,
@@ -108,21 +140,22 @@ function build(onInvalidate: () => void) {
       new Vector3(-0.8, -0.3, -0.7),
       scene,
     );
-  key.intensity = 2.8;
+  key.intensity = 3.6;
   fill.groundColor = new Color3(0.05, 0.09, 0.16);
-  fill.intensity = 0.7;
+  fill.intensity = 1;
   rim.diffuse = new Color3(0.4, 0.62, 1);
   rim.intensity = 1.8;
-  /** The whole thing fits, whichever way it is turned. */
+  /** As near as it can be with the whole thing in the picture, the way it is turned now. */
   const frame = () => {
     if (!model) return;
-    const { min, max } = model.root.getHierarchyBoundingVectors(),
-      radius = Math.max(0.02, max.subtract(min).length() / 2),
-      narrow = Math.min(1, canvas.width / canvas.height);
+    const { min, max } = model.root.getHierarchyBoundingVectors();
     camera.target.copyFrom(min.add(max).scale(0.5));
-    camera.radius =
-      (radius * 0.92) /
-      Math.sin(Math.atan(Math.tan(FIELD_OF_VIEW / 2) * narrow));
+    camera.radius = itemPreviewDistance(
+      max.subtract(min).scale(0.5).asArray(),
+      camera.alpha,
+      camera.beta,
+      canvas.width / canvas.height,
+    );
   };
   return {
     canvas,
@@ -158,6 +191,7 @@ function build(onInvalidate: () => void) {
     turn(sideways: number, up: number) {
       camera.alpha -= sideways;
       camera.beta = Math.min(2.6, Math.max(0.3, camera.beta - up));
+      withSceneCoordinateContext(scene, frame);
       wake();
     },
     /** False: it is as it was. */

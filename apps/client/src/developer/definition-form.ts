@@ -30,6 +30,9 @@ export function withValue(root: Payload, path: Path, next: unknown): Payload {
   };
   return put(root, path) as Payload;
 }
+/** `two_handed` as "Two handed". */
+const readable = (value: string) =>
+  value.charAt(0).toUpperCase() + value.slice(1).replace(/[-_]/g, " ");
 /** As the server names a place in its messages. */
 const named = (path: Path) =>
   path
@@ -141,7 +144,10 @@ export function definitionGroups(p: {
               value: typeof v === "string" ? v : NONE,
               options: [
                 ...(needed ? [] : [{ value: NONE, label: "None" }]),
-                ...spec.options.map((value) => ({ value, label: value })),
+                ...spec.options.map((value) => ({
+                  value,
+                  label: readable(value),
+                })),
               ],
               onChange: (next) => put(next === NONE && !needed ? none : next),
             }
