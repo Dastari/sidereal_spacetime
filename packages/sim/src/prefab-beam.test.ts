@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { withBow } from "@sidereal/content/bow-profiles";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   BEAM_HEIGHT_M,
@@ -9,7 +10,11 @@ import {
   castPrefabBeam,
   castSegmentBeam,
   prefabBeamModel,
+  withStanding,
 } from "./prefab-beam";
+import { BODY_HEIGHT_M, CROUCHED_AIM_M, MUZZLE_HEIGHT_M } from "./body";
+import { cargoBeamObjects } from "./cargo-containers";
+import { castCharacterBeam } from "./combat-damage";
 import { prefabToShipMetres } from "./prefab-construction";
 import { every } from "@sidereal/content/test-every";
 
@@ -24,6 +29,54 @@ const STARBOARD = Math.PI / 2; // ship +x
 const AFT = Math.PI;
 
 describe("prefab beam", () => {
+  it("lets a crate cover who crouches behind it, and not who stands there", () => {
+    // Along the hall, with the crate one step before the person.
+    const [from, behind] = [toShip([6.7, 2.5]), toShip([4.5, 2.5])];
+    const crates = cargoBeamObjects(
+      [
+        {
+          id: "c",
+          sizeClass: "cargo-crate-small",
+          x: 5,
+          y: 2,
+          quarterTurns: 0,
+        },
+      ],
+      prefabOrigin(wren),
+    );
+    const d = Math.hypot(behind[0] - from[0], behind[1] - from[1]);
+    const hits = (stance: "standing" | "crouched", things = crates) => {
+      const aimM = stance === "standing" ? MUZZLE_HEIGHT_M : CROUCHED_AIM_M,
+        rise = (aimM - MUZZLE_HEIGHT_M) / d,
+        wall = castPrefabBeam(
+          withStanding(model, () => things),
+          from,
+          AFT,
+          d,
+          MUZZLE_HEIGHT_M,
+          rise,
+        );
+      return !!castCharacterBeam(
+        from,
+        AFT,
+        wall.distanceM,
+        [
+          {
+            id: "p",
+            x: behind[0],
+            y: behind[1],
+            topM: BODY_HEIGHT_M[stance],
+          },
+        ],
+        undefined,
+        rise,
+      );
+    };
+    expect(hits("standing")).toBe(true);
+    expect(hits("crouched")).toBe(false);
+    expect(hits("crouched", [])).toBe(true);
+  });
+
   it("never leaves the ship from any deck position: every 60 m shot stops inside the hull", () => {
     for (const plan of [
       [8.625, 3.5],
