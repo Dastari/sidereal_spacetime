@@ -322,7 +322,10 @@ import type { StationMoment, StationWaysState } from "./station-ways-link";
 export type { StationMoment, StationWaysState } from "./station-ways-link";
 import { stationKitOrNone, stationPiecesFromKit } from "./station-kit/game-kit";
 import { stationFurnishPaintSets } from "./station-furnish/furnish";
-import { stationFurnishPieces } from "./station-furnish/game-furnish";
+import {
+  stationFurnishByRoom,
+  stationFurnishPieces,
+} from "./station-furnish/game-furnish";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
@@ -618,13 +621,14 @@ const STATION_SLICE_MS = 8;
 const RELOCATED_M = 8;
 /** The last picture of a station waits this long for somebody to be aboard their ship. */
 const LEAVING_S = 1;
-/** What draws the inside of a hosted station: walls and furniture. */
+/** What draws the inside of a hosted station: walls, and furniture room by room. */
 const stationInside = async () => {
-  const [kit, pieces] = await Promise.all([
-    stationKitOrNone(),
-    stationFurnishPieces(),
-  ]);
-  return { kit, pieces, paintSets: stationFurnishPaintSets() };
+  const kit = await stationKitOrNone();
+  return {
+    kit,
+    ...stationFurnishByRoom,
+    paintSets: stationFurnishPaintSets(),
+  };
 };
 async function buildWorld(
   canvas: HTMLCanvasElement,
@@ -2985,6 +2989,8 @@ async function buildWorld(
       firstFrame &&
       initialStateApplied &&
       !crewOutfit?.pending &&
+      // Not before the rooms in view stand.
+      (stationVessel?.station.settled() ?? true) &&
       firstFrameGate.open(performance.now()) &&
       !assetFailure
     ) {

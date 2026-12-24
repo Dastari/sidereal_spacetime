@@ -210,8 +210,9 @@ describe("station furniture", () => {
   it("leaves cups and papers out of the far view, and nothing else", () => {
     const small = stationFurnishSmall(kit);
     for (const id of ["top.mug", "good.can", "top.tablet"])
-      expect(small.has(id), id).toBe(true);
-    for (const id of small) expect(id).toMatch(/^(top|good)\./);
+      expect(small(id), id).toBe(true);
+    for (const id of kit.ids().filter(small))
+      expect(id).toMatch(/^(top|good)\./);
   });
   it("draws every fixture of the plan, and a lid that something else opens apart", () => {
     const own = stationFurnishFixtures(kit),
