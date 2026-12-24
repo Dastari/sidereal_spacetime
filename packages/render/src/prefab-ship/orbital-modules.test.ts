@@ -54,8 +54,9 @@ it.skipIf(pack.toString("ascii", 0, 7) === "version")(
           b[i] = Math.min(b[i], c / 2 - 0.125);
         });
       }
-      if (gunKitPiece(id)) {
-        // Guns follow the mount standard: whole tiles at the roof, barrels and body may stand over it.
+      const gun = gunKitPiece(id);
+      if (gun && !gun.side) {
+        // Roof guns follow the mount standard: whole tiles at the roof, barrels and body may stand over it.
         const [size] = mount.cells;
         a[1] = -(size + 1) * 0.6;
         b[1] = 2 * size;

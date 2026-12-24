@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SHIP_PLANS, WREN_PLAN } from "@sidereal/content/prefabs";
+import { SHIP_PLANS, SHUTTLE_PLAN, WREN_PLAN } from "@sidereal/content/prefabs";
 import {
   readShipPrefab,
   validateShipPrefabDraft,
@@ -10,6 +10,7 @@ import {
   DEVELOPER_PROFILE,
   PLAYER_PROFILE,
   canPlace,
+  carriedPieces,
   editVessel,
   snapPiece,
   vesselPieces,
@@ -133,6 +134,110 @@ describe("a machine", () => {
       { catalog },
     );
     expect(said.map((p) => p.code)).toContain("part.approach");
+  });
+});
+
+describe("the helm and its chair", () => {
+  const near = (doc: ShipPrefabDocumentV1) => {
+    const helm = vesselPieces(doc, catalog).find((p) => p.id === "helm")!;
+    const chair = vesselPieces(doc, catalog).find((p) => p.id === "chair")!;
+    return [chair.at[0] - helm.at[0], chair.at[1] - helm.at[1], chair.turn];
+  };
+  // Half a metre between the lines, as on the Wren.
+  const chair = "shipyard.equipment.pilot-seat";
+  const at = snapPiece(WREN_PLAN, chair, [11, 2], "fore", {
+    catalog,
+    grid: PLAYER_PROFILE.grid,
+  });
+  const ship = done(WREN_PLAN, [
+    { do: "place", id: "chair", what: chair, at, turn: "fore" },
+  ]).document;
+
+  it.each<[string, VesselCommand, unknown]>([
+    [
+      "the helm moves",
+      { do: "move", id: "helm", at: [12, -1.5] },
+      [-1, 0, "fore"],
+    ],
+    [
+      "the chair moves",
+      { do: "move", id: "chair", at: [11, -1.5] },
+      [-1, 0, "fore"],
+    ],
+  ])("go together when %s", (_, command, there) => {
+    expect(near(ship)).toEqual(there);
+    const now = done(ship, [command], PLAYER_PROFILE);
+    expect(near(now.document)).toEqual(there);
+    expect(piece(now.document, "helm")!.at).toEqual([12, -1.5]);
+    expect(now.changed.sort()).toEqual(["chair", "helm"]);
+    expect(done(now.document, now.undo, PLAYER_PROFILE).document).toEqual(ship);
+  });
+
+  it("say once what is in the way of both", () => {
+    expect(refused(ship, [{ do: "move", id: "helm", at: [12, 0.5] }])).toEqual([
+      "Short bench stands where people use Navigation console SM",
+    ]);
+  });
+
+  it("turn about the helm, whichever is turned", () => {
+    for (const id of ["helm", "chair"]) {
+      const { document, undo } = done(ship, [{ do: "turn", id, turn: "port" }]);
+      expect(near(document)).toEqual([0, -1, "port"]);
+      expect(done(document, undo).document).toEqual(ship);
+    }
+  });
+
+  it("are tried and drawn together", () => {
+    const helm = {
+      ...piece(SHUTTLE_PLAN, "helm")!,
+      at: [6, 1] as [number, number],
+    };
+    expect(
+      carriedPieces(SHUTTLE_PLAN, helm, { catalog }).map((p) => [p.id, p.at]),
+    ).toEqual([
+      ["helm", [6, 1]],
+      ["chair", [5, 1]],
+    ]);
+    // Out of the ship at the bow: the console no longer stands, whatever the chair does.
+    expect(
+      canPlace(SHUTTLE_PLAN, { ...helm, at: [8, 1] }, { catalog }),
+    ).not.toEqual([]);
+  });
+
+  it("the chair goes when the helm goes, and stays gone alone", () => {
+    const now = done(SHUTTLE_PLAN, [{ do: "remove", id: "helm" }]);
+    expect(piece(now.document, "chair")).toBeUndefined();
+    expect(done(now.document, now.undo).document).toEqual(SHUTTLE_PLAN);
+    const alone = done(SHUTTLE_PLAN, [{ do: "remove", id: "chair" }]);
+    expect(piece(alone.document, "helm")).toBeDefined();
+    expect(
+      snapPiece(
+        alone.document,
+        "shipyard.equipment.pilot-seat",
+        [3, 3],
+        "fore",
+        {
+          catalog,
+          grid: PLAYER_PROFILE.grid,
+        },
+      ),
+    ).toEqual(piece(SHUTTLE_PLAN, "chair")!.at);
+  });
+
+  it("a chair stands nowhere else", () => {
+    expect(
+      refused(WREN_PLAN, [
+        {
+          do: "place",
+          id: "seat",
+          what: "shipyard.equipment.pilot-seat",
+          at: [5, -2],
+          turn: "fore",
+        },
+      ]),
+    ).toEqual([
+      "Pilot chair has to stand right in front of the helm and look the same way",
+    ]);
   });
 });
 
@@ -269,12 +374,15 @@ describe("the quick test", () => {
             ? [Math.round(to.at[0]) + next(3) - 1, Math.round(to.at[1])]
             : [...to.at];
         const said = quick({ ...p, at });
+        const all = carriedPieces(plan, { ...p, at }, { catalog });
+        const now = (id: string) => all.find((x) => x.id === id);
         const moved = {
           ...plan,
-          mounts: plan.mounts.map((m) => (m.id === p.id ? { ...m, at } : m)),
-          fixtures: plan.fixtures?.map((f) =>
-            f.id === p.id ? { ...f, at } : f,
-          ),
+          mounts: plan.mounts.map((m) => ({ ...m, at: now(m.id)?.at ?? m.at })),
+          fixtures: plan.fixtures?.map((f) => ({
+            ...f,
+            at: now(f.id)?.at ?? f.at,
+          })),
         };
         const full = validateShipPrefabDraft(moved, catalog).filter(
           (x) => x.severity === "error" && x.code !== "rooms.station",

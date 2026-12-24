@@ -78,7 +78,7 @@ export const componentWears = (piece: string, surface: string, lit = false) => {
 
 /** Ships whose engines burn in the light of their faction: rings, lamps and flames. A ship
  * is named here only after the owner has said yes to it; the others keep the usual blue. */
-const LIT: ReadonlySet<string> = new Set(["au.s.lumen"]);
+const LIT: ReadonlySet<string> = new Set(["au.s.lumen", "au.s.lumen-plan"]);
 export const shipWearsEngineLight = (id: string) => LIT.has(id);
 
 /** Factions whose engines and radiators have this look. */

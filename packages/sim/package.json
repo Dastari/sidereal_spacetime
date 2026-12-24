@@ -17,6 +17,7 @@
     "./item-effects": "./src/item-effects.ts",
     "./station-jobs": "./src/station-jobs.ts",
     "./station-shops": "./src/station-shops.ts",
+    "./station-economy": "./src/station-economy.ts",
     "./contraband": "./src/contraband.ts",
     "./supercruise": "./src/supercruise.ts",
     "./station-seats": "./src/station-seats.ts",

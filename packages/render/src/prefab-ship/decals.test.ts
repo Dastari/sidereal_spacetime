@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import type { DecalPlacement } from "@sidereal/sim/ship-dresser";
+import { drawTextMask } from "./decal-art";
 import { decalInk } from "./decals";
 import { every } from "@sidereal/content/test-every";
 
@@ -39,3 +40,32 @@ test("the number and emblem of every theme stand out from the plate they are on"
       }
     },
   ));
+
+test("a long name is drawn smaller on its board, never cut", () => {
+  const drawn: { text: string; size: number }[] = [],
+    ctx = {
+      font: "",
+      clearRect() {},
+      size: () => Number(/(\d+)px/.exec(ctx.font)![1]),
+      // Capitals are wider than small letters.
+      measureText: (text: string) => ({
+        width:
+          ctx.size() *
+          [...text].reduce(
+            (w, c) => w + (c === c.toUpperCase() ? 0.9 : 0.6),
+            0,
+          ),
+      }),
+      fillText: (text: string) => drawn.push({ text, size: ctx.size() }),
+    };
+  for (const name of [
+    "Teal",
+    "The Longest Name That A Player Can Give To A Ship",
+  ]) {
+    drawTextMask(ctx as never, 512, 96, name);
+    const { text, size } = drawn.at(-1)!;
+    expect(text).toBe(name.toUpperCase());
+    expect(ctx.measureText(text).width).toBeLessThanOrEqual(512);
+    expect(size).toBeGreaterThan(5);
+  }
+});

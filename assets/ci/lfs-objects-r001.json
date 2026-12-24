@@ -26238,25 +26238,25 @@
       ]
     },
     {
-      "path": "assets/ci/ship-structure-r001-lfs.tar.xz",
-      "bytes": 3504204,
-      "sha256": "dc57f6d66a84ddba8ac0d7a8711693f4cf33108c201752757c989772d1eb69fe",
+      "path": "assets/ci/ship-structure-r002-lfs.tar.xz",
+      "bytes": 2892936,
+      "sha256": "034aea19dd87a9ae06ed6b842ff40c685c249a3fc462cb66d01e6bda0e4579c5",
       "objects": [
         {
-          "sha256": "181fa3554ba182a93590d16d2d8e18cb51f85f810a606852b4324227138a2d67",
-          "bytes": 798845
+          "sha256": "32fc4b749f606511494131576a44b0c0974553f63fdb19f6baa3905c8276f13e",
+          "bytes": 647016
         },
         {
-          "sha256": "ba3e1bc6643d8964671b5a1f495c3f593afde6b97433dc1ed170bbe49fa06995",
-          "bytes": 2043880
+          "sha256": "7d26b43c784941ab3e05b4bc13dbfcc35deea74238114ff83a1f51e0198b3192",
+          "bytes": 413980
         },
         {
-          "sha256": "c04c7a1e364f1c5a337c6a40907f3d73b3ce001da3a109b7a8afea94712a7898",
-          "bytes": 205434
+          "sha256": "86c14e7832f578b214c7f8f4ce8e3741e7e7db599eb94597f5ecacec4bd22421",
+          "bytes": 1649172
         },
         {
-          "sha256": "c2ac1cee98a4ee8dae924e7f20b46eb3547e62d185fab7eb020db74d31ebfb70",
-          "bytes": 480751
+          "sha256": "bcd81bfb129192246be65cecb31fa7d4b71425b8d01bb208add678df78bb7f5d",
+          "bytes": 180240
         }
       ]
     },
@@ -26296,13 +26296,61 @@
       ]
     },
     {
-      "path": "assets/ci/station-showroom-r001-lfs.tar.xz",
-      "bytes": 62836,
-      "sha256": "8274b9d4bc485c12dd03d64af6b7091af97e1f1e9fd33d1d22c6998893980301",
+      "path": "assets/ci/side-guns-r001-lfs.tar.xz",
+      "bytes": 44068,
+      "sha256": "e7bd5c6c2bfda02cd54b01cf2847607da44735381265795f48bf12a49dc78072",
+      "status": "provisional, not owner-approved; CI-only runtime fixtures",
       "objects": [
         {
-          "sha256": "d11aa7a68fcc30dde5306adbf9ffb3af3d1d74f2bc39fc4ae1c0f80c2eb2ff3c",
-          "bytes": 655024
+          "sha256": "021bc1ffe55de7c0ffc79c208c6cdb095d235c842fccf5783780cf1c1e813366",
+          "bytes": 59996
+        },
+        {
+          "sha256": "056ff1be13265b77a82e32c226c53772441e8cf06256e6b5b21ff15dc0f808da",
+          "bytes": 47348
+        },
+        {
+          "sha256": "06aa14f92462beec6ee74d06d09cc017f0a154c54af25687c300cb6ff53b8a41",
+          "bytes": 30104
+        },
+        {
+          "sha256": "092984f6a62fbb81057f7b8f42f2d47a603e9f3e667e46ce0559967a6b98bf8c",
+          "bytes": 67756
+        },
+        {
+          "sha256": "1b3d66464566cba7cd97f2161f8a49387d0b046bbe8dd207c934c073feb3e10c",
+          "bytes": 28528
+        },
+        {
+          "sha256": "2b9418c1a7abb07d1065592ed90c691d7947b998ed3f17f433c708cd9aba0342",
+          "bytes": 25492
+        },
+        {
+          "sha256": "3c0653c1b4141a4743af23b5459081f1fb3ea99654e2bd366b4d9bb9d6c5288f",
+          "bytes": 50964
+        },
+        {
+          "sha256": "53cdf8156acbc8123c60a3f07b884074e8f19b5570332fd0a868e8b07cea303d",
+          "bytes": 81644
+        },
+        {
+          "sha256": "956bb7c8781915879dd9873f5ea772d6f17fe1e943e6f329cd28653e79062d7e",
+          "bytes": 84360
+        },
+        {
+          "sha256": "ae1e718302e85e44602b3e1c9d7c5f7caeced42abf6d643c882fc76707a3cace",
+          "bytes": 36224
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/station-showroom-r001-lfs.tar.xz",
+      "bytes": 63848,
+      "sha256": "0f697d4a22e8ffba5c3e05e76b5926f903671045c463bbec9578fde3fc91966c",
+      "objects": [
+        {
+          "sha256": "de8d292cd7530b92cf51e5b8b5fc1e143280fe98c146c4c90f38b7a896ed8ba7",
+          "bytes": 657232
         }
       ]
     }

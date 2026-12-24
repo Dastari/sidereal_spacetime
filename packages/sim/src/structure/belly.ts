@@ -114,7 +114,8 @@ export function belly(
           [0.05, up],
           [2.4 - out, up],
           [-out, up - 2.4],
-          [-out, knee],
+          // Under a door of a small hull hardly anything is left of the side.
+          [-out, Math.min(knee, up - 2.6)],
           [7 - out, foot + own],
         ],
         u,

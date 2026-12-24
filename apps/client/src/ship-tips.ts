@@ -7,7 +7,11 @@
  */
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 import { inventoryDefinition } from "@sidereal/content/inventory";
-import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import {
+  PILOT_CHAIR,
+  prefabOrigin,
+  prefabPilotChair,
+} from "@sidereal/content/ship-prefab";
 import type { InteractionRow } from "@sidereal/net";
 import { shipToWorld, worldToShip, type ShipPose } from "@sidereal/sim/eva";
 import {
@@ -40,6 +44,26 @@ import { PREFAB_OBJECT_PREFIX } from "./prefab-objects";
 import { REFILL_SUIT_PROPELLANT } from "./suit-propellant";
 
 export const HELM_OBJECT = PREFAB_OBJECT_PREFIX + "mount:helm";
+const helmObjects = new WeakMap<PrefabShipBinding, string>();
+/** What one takes the helm at: the chair in front of the console, or the console itself. */
+export function helmObject(ship: PrefabShipBinding | undefined) {
+  if (!ship) return HELM_OBJECT;
+  let id = helmObjects.get(ship);
+  if (!id) {
+    const chair = prefabPilotChair(ship.doc, ship.catalog);
+    const drawn =
+      chair &&
+      prefabShipObjects(ship.doc, ship.catalog, ship.furnishings).find(
+        (o) =>
+          o.designId === PILOT_CHAIR &&
+          Math.abs((o.min[0] + o.max[0]) / 2 - chair.at[0]) < 1e-6 &&
+          Math.abs((o.min[1] + o.max[1]) / 2 - chair.at[1]) < 1e-6,
+      );
+    id = drawn ? PREFAB_OBJECT_PREFIX + drawn.id : HELM_OBJECT;
+    helmObjects.set(ship, id);
+  }
+  return id;
+}
 /** Everything on a deck that has no reach of its own (m). */
 const REACH_M = 1.8;
 /** Furniture is moved from a step further away (m). */
@@ -238,13 +262,15 @@ export function shipTips(input: ShipTipsInput): {
     });
     add(id, rows[0]!.name, box, offers);
   }
+  const atHelm = helmObject(ship),
+    helmBox = boxOf(atHelm);
   if (sits === "helm")
-    found.set(HELM_OBJECT, {
-      ...ownSeatObject("helm", at, HELM_OBJECT),
-      ...(boxOf(HELM_OBJECT) && { box: boxOf(HELM_OBJECT)! }),
+    found.set(atHelm, {
+      ...ownSeatObject("helm", at, atHelm),
+      ...(helmBox && { box: helmBox }),
     });
   else if (helm)
-    add(HELM_OBJECT, "Helm", boxOf(HELM_OBJECT) ?? boxAt(helm.x, helm.y), [
+    add(atHelm, "Helm", helmBox ?? boxAt(helm.x, helm.y), [
       {
         id: "helm",
         verb: "helm",

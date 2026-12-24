@@ -7,6 +7,7 @@ import { ROOM_PROPS } from "@sidereal/content/ship-furniture";
 import { mountTileRequired } from "@sidereal/content/ship-mount-tiles";
 import {
   FIXTURE_WALL_GAP_M,
+  PILOT_CHAIR,
   PREFAB_FIXTURE_DESIGNS,
   WAKE_ZONE_ID,
   deckApproachZones,
@@ -17,6 +18,7 @@ import {
   mountClearanceRects,
   mountOccupiedRects,
   placeMount,
+  prefabPilotChair,
   planRectsOverlap,
   readShipPrefab,
   storageExclusions,
@@ -124,6 +126,7 @@ export type VesselEdit =
   | { ok: false; problems: VesselProblem[] };
 
 export const VESSEL_COMMANDS_MAX = 64;
+const TOO_MANY = "These are too many changes in one step";
 
 type Rect = [number, number, number, number];
 type Catalog = PrefabComponentCatalog;
@@ -142,6 +145,7 @@ const NAMES: Readonly<Record<string, string>> = {
   "shipyard.equipment.wall-locker": "Wall locker",
   "cargo.standard.medium": "Cargo crate",
   "shipyard.equipment.bridge-bank": "Bridge screens",
+  [PILOT_CHAIR]: "Pilot chair",
   "shipyard.equipment.command-console": "Command console",
   "pale-studless.kitchen.standard": "Kitchen cupboard",
   ...Object.fromEntries(ROOM_PROPS.map(({ id, name }) => [id, name])),
@@ -248,6 +252,8 @@ const PLAIN: Readonly<Record<string, string>> = {
   "mount.tile-category": "does not go on a roof mount",
   "fixture.room": "has to stand on whole floor tiles inside one room",
   "fixture.wall": "is too close to the wall",
+  "fixture.chair":
+    "has to stand right in front of the helm and look the same way",
 };
 
 /** The issues of a piece in the words of the game. */
@@ -282,103 +288,200 @@ const once = (problems: VesselProblem[]) =>
       problems.findIndex((q) => q.piece === p.piece && q.text === p.text) === i,
   );
 
+type Made = { mount: PrefabMount } | { fixture: PrefabFixture };
+const idOf = (made: Made) =>
+  "mount" in made ? made.mount.id : made.fixture.id;
+
+/** What is wrong with these pieces where they are, new or in place of themselves in the design. */
 function issuesOf(
   doc: ShipPrefabDocumentV1,
-  found: { mount: PrefabMount } | { fixture: PrefabFixture },
+  pieces: readonly Made[],
   catalog: Catalog,
 ): VesselProblem[] {
   const { run, interior, taken } = benchOf(doc, catalog);
-  if ("fixture" in found) {
-    const f = found.fixture;
-    return fixtureIssues(
-      doc,
-      f,
-      interior,
-      taken,
-      (doc.fixtures ?? []).filter((x) => x.id !== f.id),
-    ).map((i) =>
-      say(doc, i, f.id, vesselPieceName(f.design, catalog), catalog),
-    );
-  }
-  const m = found.mount;
-  const name = vesselPieceName(m.component, catalog);
-  const said = run(() => {
-    const geoms = doc.volumes.map(volumeGeometry);
-    const with_ = {
-      ...doc,
-      mounts: [...doc.mounts.filter((x) => x.id !== m.id), m],
-    };
-    const tile = doc.mountTiles?.find((t) => t.id === m.tile);
-    return [
-      ...validateMount(doc, m, catalog, geoms),
-      ...(tile
-        ? validateMountTile(with_, tile, catalog, geoms).filter(
-            (i) => i.severity === "error",
-          )
-        : []),
-    ].map((i) => say(doc, i, m.id, name, catalog));
-  });
-  if (m.attach !== "interior") return said;
-  const own = placeMount(m, catalog.get(m.component), [], doc);
-  const body = [...mountOccupiedRects(own), ...mountClearanceRects(own)];
-  // The helm and the bunk where people wake also need the floor in front of them.
-  const front =
-    catalog.get(m.component)?.station === "pilot"
-      ? deckApproachZones([], own.anchor, () => false).map((z) => z.rect)
-      : [];
-  if (doc.wakeBeside === m.id) {
-    const wake = storageExclusions(
-      { ...doc, mounts: [m], logic: undefined },
+  const ids = new Set(pieces.map(idOf));
+  const mounts = doc.mounts.filter((m) => !ids.has(m.id));
+  const fixtures = (doc.fixtures ?? []).filter((f) => !ids.has(f.id));
+  const newMounts = pieces.flatMap((p) => ("mount" in p ? [p.mount] : []));
+  const newFixtures = pieces.flatMap((p) =>
+    "fixture" in p ? [p.fixture] : [],
+  );
+  const all = {
+    ...doc,
+    mounts: [...mounts, ...newMounts],
+    fixtures: [...fixtures, ...newFixtures],
+  };
+  const bodies = newMounts
+    .filter((m) => m.attach === "interior" && catalog.get(m.component))
+    .flatMap((m) => {
+      const own = placeMount(m, catalog.get(m.component), [], doc);
+      return [...mountOccupiedRects(own), ...mountClearanceRects(own)].map(
+        (rect) => ({ id: m.id, rect }),
+      );
+    });
+  // The floor in front of the helm and beside the bunk goes with them.
+  const chair = prefabPilotChair(all, catalog);
+  const helm = helmOf(all, catalog);
+  const own = [
+    ...(helm
+      ? deckApproachZones(
+          [],
+          chair?.at ?? placeMount(helm, catalog.get(helm.component), []).anchor,
+          () => false,
+        )
+      : []),
+    ...storageExclusions(
+      { ...all, logic: undefined },
       { ...interior, doors: [], station: null },
       0,
       catalog,
-    ).zones.find((z) => z.id === WAKE_ZONE_ID);
-    if (wake) front.push(wake.rect);
-  }
-  const hits = (rects: readonly Rect[], r: Rect) =>
-    rects.some((q) => planRectsOverlap(q, r));
-  for (const f of doc.fixtures ?? []) {
-    const r = fixtureRect(f);
-    const other = vesselPieceName(f.design, catalog);
-    if (hits(body, r))
-      said.push({
-        code: "fixture.module",
-        text: `${name} stands in ${other}`,
-        piece: m.id,
-      });
-    else if (hits(front, r))
-      said.push({
-        code: "fixture.approach",
-        text: `${other} stands where people use ${name}`,
-        piece: m.id,
-      });
-  }
-  // The rules of a ship never asked this of machines, and some old ships have one in a door.
-  if (
-    interior.doors.some((d) =>
-      taken.zones.some((z) => z.id === d.id && hits(body, z.rect)),
+    ).zones,
+  ];
+  const zones = [
+    ...taken.zones.filter((z) => !own.some((o) => o.id === z.id)),
+    ...own,
+  ];
+  const said = newFixtures.flatMap((f) =>
+    fixtureIssues(
+      doc,
+      f,
+      interior,
+      {
+        ...taken,
+        zones,
+        modules: [...taken.modules.filter((m) => !ids.has(m.id)), ...bodies],
+      },
+      [...fixtures, ...newFixtures.filter((x) => x.id !== f.id)],
+      chair?.id,
+    ).map((i) =>
+      say(all, i, f.id, vesselPieceName(f.design, catalog), catalog),
+    ),
+  );
+  const hits = (rects: readonly { rect: Rect }[], r: Rect) =>
+    rects.some((q) => planRectsOverlap(q.rect, r));
+  for (const m of newMounts) {
+    const name = vesselPieceName(m.component, catalog);
+    run(() => {
+      const geoms = doc.volumes.map(volumeGeometry);
+      const tile = doc.mountTiles?.find((t) => t.id === m.tile);
+      const others = all.mounts.filter((x) => x.id !== m.id);
+      for (const i of [
+        ...validateMount(doc, m, catalog, geoms, others),
+        ...(tile
+          ? validateMountTile(all, tile, catalog, geoms).filter(
+              (x) => x.severity === "error",
+            )
+          : []),
+      ])
+        said.push(say(all, i, m.id, name, catalog));
+    });
+    const body = bodies.filter((b) => b.id === m.id);
+    const add = (code: string, text: string) =>
+      said.push({ code, text, piece: m.id });
+    for (const f of fixtures)
+      if (hits(body, fixtureRect(f)))
+        add(
+          "fixture.module",
+          `${name} stands in ${vesselPieceName(f.design, catalog)}`,
+        );
+    // The rules of a ship never asked this of machines, and some old ships have one in a door.
+    if (
+      interior.doors.some((d) =>
+        taken.zones.some((z) => z.id === d.id && hits(body, z.rect)),
+      )
     )
-  )
-    said.push({
-      code: "part.approach",
-      text: `${name} blocks a door`,
-      piece: m.id,
-    });
-  const covers = (r: Rect) => {
-    const [x, y] = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2];
-    return body.some((q) => x > q[0] && x < q[2] && y > q[1] && y < q[3]);
-  };
-  if (taken.buttons.some((b) => covers(b.rect)))
-    said.push({
-      code: "part.button",
-      text: `${name} blocks a button on the wall`,
-      piece: m.id,
-    });
+      add("part.approach", `${name} blocks a door`);
+    if (
+      taken.buttons.some(({ rect: r }) => {
+        const [x, y] = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2];
+        return body.some(
+          ({ rect: q }) => x > q[0] && x < q[2] && y > q[1] && y < q[3],
+        );
+      })
+    )
+      add("part.button", `${name} blocks a button on the wall`);
+  }
+  // Furniture that stays may now stand where the pilot or the sleeper needs the floor.
+  const users: [PrefabMount | undefined, string][] = [
+    [
+      ids.has(helm?.id ?? "") || ids.has(chair?.id ?? "") ? helm : undefined,
+      "pilot-approach",
+    ],
+    [newMounts.find((m) => m.id === doc.wakeBeside), WAKE_ZONE_ID],
+  ];
+  for (const [user, zone] of users)
+    for (const f of user ? fixtures : [])
+      if (
+        f.design !== PILOT_CHAIR &&
+        hits(
+          own.filter((z) => z.id === zone),
+          fixtureRect(f),
+        )
+      )
+        said.push({
+          code: "fixture.approach",
+          text: `${vesselPieceName(f.design, catalog)} stands where people use ${vesselPieceName(user!.component, catalog)}`,
+          piece: user!.id,
+        });
   return said;
 }
 
+// ---------------------------------------------------------------- the helm and its chair
+/** The first console is the helm, as in `deriveInterior`. */
+const helmOf = (doc: ShipPrefabDocumentV1, catalog: Catalog) =>
+  doc.mounts.find(
+    (m) =>
+      m.attach === "interior" && catalog.get(m.component)?.station === "pilot",
+  );
+/** What stands in the design with this piece and goes where it goes: the helm and its chair. */
+function partnerOf(
+  doc: ShipPrefabDocumentV1,
+  id: string,
+  catalog: Catalog,
+): string | null {
+  const chair = prefabPilotChair(doc, catalog)?.id;
+  const helm = helmOf(doc, catalog)?.id;
+  if (!chair || !helm) return null;
+  return id === helm ? chair : id === chair ? helm : null;
+}
+const FRONT: Readonly<Record<Turn, readonly [number, number]>> = {
+  fore: [1, 0],
+  aft: [-1, 0],
+  port: [0, 1],
+  starboard: [0, -1],
+};
+/** The low corner of the chair in front of this console. */
+function chairSpot(helm: PrefabMount, catalog: Catalog): [number, number] {
+  const { anchor } = placeMount(helm, catalog.get(helm.component), []);
+  const [nx, ny] = FRONT[helm.normal ?? "fore"];
+  return [anchor[0] - nx - 0.5 + 0, anchor[1] - ny - 0.5 + 0];
+}
+/** The partner of `made`, moved to where it belongs then. */
+function follow(
+  doc: ShipPrefabDocumentV1,
+  made: Made,
+  partner: string,
+  catalog: Catalog,
+): Made {
+  const other = find(doc, partner)!;
+  if ("mount" in made && "fixture" in other)
+    return {
+      fixture: {
+        ...other.fixture,
+        at: chairSpot(made.mount, catalog),
+        facing: made.mount.normal ?? "fore",
+      },
+    };
+  if ("fixture" in made && "mount" in other) {
+    const { at, facing } = made.fixture;
+    const helm = { ...other.mount, normal: facing };
+    const off = chairSpot({ ...helm, at: [0, 0] }, catalog);
+    return { mount: { ...helm, at: [at[0] - off[0] + 0, at[1] - off[1] + 0] } };
+  }
+  return made;
+}
+
 type Wanted = Omit<StoredPiece, "order" | "wake">;
-type Made = { mount: PrefabMount } | { fixture: PrefabFixture };
 function pieceOf({ id, what, at, turn, on }: Wanted, catalog: Catalog): Made {
   if (isFurniture(what)) {
     if (on !== undefined)
@@ -429,6 +532,20 @@ function pieceOf({ id, what, at, turn, on }: Wanted, catalog: Catalog): Made {
   return { mount: { id, component: what, attach: "top", at } as PrefabMount };
 }
 
+/** The piece where it is wanted, and its partner where that goes then. */
+function wanted(doc: ShipPrefabDocumentV1, piece: Wanted, catalog: Catalog) {
+  const made = pieceOf(piece, catalog);
+  const partner = partnerOf(doc, piece.id, catalog);
+  return partner ? [made, follow(doc, made, partner, catalog)] : [made];
+}
+
+/** What a hand carries with this piece, to draw it: the piece, and the helm or its chair. */
+export const carriedPieces = (
+  doc: ShipPrefabDocumentV1,
+  piece: Wanted,
+  { catalog }: { catalog: Catalog },
+): Wanted[] => wanted(doc, piece, catalog).map(stored);
+
 /**
  * Whether one piece fits at a place, new or picked up from the design. It asks only what concerns
  * this piece, so it is quick enough for every step of a drag; `editVessel` has the last word.
@@ -439,7 +556,7 @@ export function canPlace(
   { catalog }: { catalog: Catalog },
 ): VesselProblem[] {
   try {
-    return once(issuesOf(doc, pieceOf(piece, catalog), catalog));
+    return once(issuesOf(doc, wanted(doc, piece, catalog), catalog));
   } catch (error) {
     return [problemOf(error)];
   }
@@ -473,12 +590,24 @@ export function snapPiece(
     id?: string;
   },
 ): [number, number] {
-  if (!isFurniture(what)) {
-    const [x0, y0, x1, y1] = placeMount(
-      { id: "", component: what, attach: "interior", at: [0, 0], normal: turn },
-      catalog.get(what),
-      [],
-    ).rect;
+  const helm = helmOf(doc, catalog);
+  const chair = what === PILOT_CHAIR;
+  const paired = id !== undefined && partnerOf(doc, id, catalog) !== null;
+  if (chair && helm && !paired) return chairSpot(helm, catalog);
+  if (chair ? paired : !isFurniture(what)) {
+    const [x0, y0, x1, y1] = chair
+      ? [0, 0, 1, 1]
+      : placeMount(
+          {
+            id: "",
+            component: what,
+            attach: "interior",
+            at: [0, 0],
+            normal: turn,
+          },
+          catalog.get(what),
+          [],
+        ).rect;
     return [x1 - x0, y1 - y0].map((size, i) => {
       const rest = from ? from[i] - round(from[i], grid.parts) : 0;
       return round(near[i] - size / 2 - rest, grid.parts) + rest;
@@ -634,7 +763,7 @@ export function readVesselCommands(value: unknown): VesselCommand[] {
   if (!Array.isArray(value) || !value.length)
     throw new Refused("command", "There is nothing to do");
   if (value.length > VESSEL_COMMANDS_MAX)
-    throw new Refused("command", "These are too many changes in one step");
+    throw new Refused("command", TOO_MANY);
   return value.map(readCommand);
 }
 
@@ -716,7 +845,7 @@ function put(
     fixtures: swapped(doc.fixtures ?? [], order, instead, made.fixture),
   };
 }
-const stored = (found: Found): Wanted =>
+const stored = (found: Made): Wanted =>
   "mount" in found
     ? {
         id: found.mount.id,
@@ -748,7 +877,7 @@ function otherBunk(w: Working, id: string): string {
       mounts: w.doc.mounts.filter((x) => x.id !== id),
       wakeBeside: m.id,
     };
-    return !issuesOf(doc, { mount: m }, w.catalog).length;
+    return !issuesOf(doc, [{ mount: m }], w.catalog).length;
   });
   if (free) return free.id;
   throw new Refused(
@@ -794,6 +923,12 @@ function apply(w: Working, c: VesselCommand) {
           "This piece belongs to the hull",
           c.id,
         );
+      const partner = partnerOf(w.doc, c.id, w.catalog);
+      // The two turn about the helm, so that it stays on the grid.
+      if (c.do === "turn" && partner && "fixture" in found) {
+        apply(w, { ...c, id: partner });
+        return;
+      }
       const was = stored(found);
       if (kind === "roof" && c.turn !== undefined)
         throw new Refused(
@@ -817,6 +952,17 @@ function apply(w: Working, c: VesselCommand) {
         },
         was,
       );
+      if (partner) {
+        const other = existing(w, partner);
+        const to = follow(w.doc, made, partner, w.catalog);
+        w.doc = put(
+          w.doc,
+          "mount" in to ? placed(w, stored(to), stored(other)) : to,
+          other.index,
+          1,
+        );
+        w.changed.add(partner);
+      }
       w.doc = put(w.doc, made, found.index, 1);
       w.changed.add(c.id);
       const { what: _, ...back } = was;
@@ -832,6 +978,9 @@ function apply(w: Working, c: VesselCommand) {
           "This piece belongs to the hull. It can only be replaced",
           c.id,
         );
+      const partner = partnerOf(w.doc, c.id, w.catalog);
+      // A chair without a console controls nothing; a console works without its chair.
+      if (partner && "mount" in found) apply(w, { do: "remove", id: partner });
       const wake = w.doc.wakeBeside === c.id;
       const beside = wake ? otherBunk(w, c.id) : w.doc.wakeBeside;
       w.doc =
@@ -857,6 +1006,7 @@ function apply(w: Working, c: VesselCommand) {
       if ("fixture" in found !== isFurniture(c.what))
         throw new Refused("what.place", "This does not go here", c.id);
       const was = stored(found);
+      const partner = partnerOf(w.doc, c.id, w.catalog);
       w.doc =
         "fixture" in found
           ? put(
@@ -888,6 +1038,17 @@ function apply(w: Working, c: VesselCommand) {
             ),
           },
         };
+      if (partner && "mount" in found) {
+        const chair = existing(w, partner);
+        const helm = { mount: w.doc.mounts[found.index] };
+        w.doc = put(
+          w.doc,
+          follow(w.doc, helm, partner, w.catalog),
+          chair.index,
+          1,
+        );
+        w.changed.add(partner);
+      }
       w.changed.add(c.id).add(c.newId);
       undo({ do: "replace", id: c.newId, newId: c.id, what: was.what });
       return;
@@ -932,6 +1093,8 @@ export function editVessel(
     if (doc.authoredGameplay)
       throw new Refused("ship.fixed", "The inside of this ship is fixed");
     for (const command of readVesselCommands(commands)) apply(w, command);
+    if (w.undo.length > VESSEL_COMMANDS_MAX)
+      throw new Refused("command", TOO_MANY);
     try {
       readShipPrefab(w.doc);
     } catch (error) {
@@ -944,13 +1107,13 @@ export function editVessel(
   for (const id of w.changed) {
     const was = find(doc, id);
     if (was)
-      for (const p of issuesOf(doc, was, catalog))
+      for (const p of issuesOf(doc, [was], catalog))
         old.add(`${p.code} ${p.text}`);
   }
   const worse = [...w.changed].flatMap((id) => {
     const now = find(w.doc, id);
     return now
-      ? issuesOf(w.doc, now, catalog).filter(
+      ? issuesOf(w.doc, [now], catalog).filter(
           (p) => !old.has(`${p.code} ${p.text}`),
         )
       : [];
