@@ -228,7 +228,7 @@ const ON_SHELF: Record<
   (db: Db, within: string) => Iterable<{ row: Row; words: string }>
 > = {
   *ship(db) {
-    for (const m of db.shipWorldMotion.iter()) {
+    for (const m of allShipMotions<ShipMotionRow>(db)) {
       const row = db.ship.id.find(m.shipId);
       yield {
         row: { id: m.shipId, name: row?.name ?? "" },
