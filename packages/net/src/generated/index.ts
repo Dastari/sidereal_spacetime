@@ -197,7 +197,6 @@ import SetArenaAmmoReducer from "./set_arena_ammo_reducer";
 import SetCharacterAppearanceReducer from "./set_character_appearance_reducer";
 import SetCombatAimReducer from "./set_combat_aim_reducer";
 import SetConstructionDoorReducer from "./set_construction_door_reducer";
-import SetConstructionEnginePowerReducer from "./set_construction_engine_power_reducer";
 import SetConstructionGrantReducer from "./set_construction_grant_reducer";
 import SetCrouchReducer from "./set_crouch_reducer";
 import SetEvaTetherModeReducer from "./set_eva_tether_mode_reducer";
@@ -211,6 +210,7 @@ import SetRunningDarkReducer from "./set_running_dark_reducer";
 import SetShipAmmoTestReducer from "./set_ship_ammo_test_reducer";
 import SetShipDefenseReducer from "./set_ship_defense_reducer";
 import SetShipDeviceEnabledReducer from "./set_ship_device_enabled_reducer";
+import SetShipEngineEnabledReducer from "./set_ship_engine_enabled_reducer";
 import SetShipFireModeReducer from "./set_ship_fire_mode_reducer";
 import SetShipGravityReducer from "./set_ship_gravity_reducer";
 import SetShipInventoryGrantReducer from "./set_ship_inventory_grant_reducer";
@@ -1884,7 +1884,6 @@ const reducersSchema = __reducers(
   __reducerSchema("set_character_appearance", SetCharacterAppearanceReducer),
   __reducerSchema("set_combat_aim", SetCombatAimReducer),
   __reducerSchema("set_construction_door", SetConstructionDoorReducer),
-  __reducerSchema("set_construction_engine_power", SetConstructionEnginePowerReducer),
   __reducerSchema("set_construction_grant", SetConstructionGrantReducer),
   __reducerSchema("set_crouch", SetCrouchReducer),
   __reducerSchema("set_eva_tether_mode", SetEvaTetherModeReducer),
@@ -1898,6 +1897,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_ship_ammo_test", SetShipAmmoTestReducer),
   __reducerSchema("set_ship_defense", SetShipDefenseReducer),
   __reducerSchema("set_ship_device_enabled", SetShipDeviceEnabledReducer),
+  __reducerSchema("set_ship_engine_enabled", SetShipEngineEnabledReducer),
   __reducerSchema("set_ship_fire_mode", SetShipFireModeReducer),
   __reducerSchema("set_ship_gravity", SetShipGravityReducer),
   __reducerSchema("set_ship_inventory_grant", SetShipInventoryGrantReducer),

@@ -17,9 +17,11 @@ import {
   canReachOnDeck,
   withoutPenetratedObstacles,
 } from "@sidereal/sim/construction-collision";
+import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { activeCharacterFor } from "./active-character";
 import { prefabBindingOf } from "./combat-damage";
 import { constructionCollision } from "./construction-doors";
+import { canConsumeConstructionPilot } from "./construction-pilot-authority";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { bodyPose, reachNow } from "./seat-reach";
 
@@ -193,13 +195,70 @@ export function setShipDeviceEnabled(
     throw new SenderError("Stand within reach of an installed switch");
   if (target.revision !== args.expectedRevision)
     throw new SenderError("Switch state changed");
-  if (target.enabled === args.enabled) return;
+  throwSwitch(ctx, args.shipId, args.deviceId, args.enabled);
+}
+
+/** One switch per installed device: the panel at the engine and the ship systems
+ * window turn the same one. The power step cuts supply, demand and flight from it. */
+function throwSwitch(
+  ctx: Context,
+  shipId: string,
+  deviceId: string,
+  enabled: boolean,
+) {
+  const old = ctx.db.shipDeviceSwitch.deviceId.find(deviceId);
+  if ((old?.enabled ?? true) === enabled) return;
   const row = {
-    shipId: target.shipId,
-    deviceId: target.deviceId,
-    enabled: args.enabled,
-    revision: target.revision + 1n,
+    shipId,
+    deviceId,
+    enabled,
+    revision: (old?.revision ?? 0n) + 1n,
   };
-  if (target.revision) ctx.db.shipDeviceSwitch.deviceId.update(row);
+  if (old) ctx.db.shipDeviceSwitch.deviceId.update(row);
   else ctx.db.shipDeviceSwitch.insert(row);
+}
+
+/** Ship systems: turn one engine or thruster, with all its nozzles, on or off from
+ * anywhere aboard. For the ship's owner and for whoever holds a valid control right. */
+export function setShipEngineEnabled(
+  ctx: Context,
+  {
+    shipId,
+    mountId,
+    enabled,
+  }: { shipId: string; mountId: string; enabled: boolean },
+) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  const visit = actor && ctx.db.constructionLocation.characterId.find(actor.id);
+  if (
+    !actor?.connected ||
+    actor.shipId !== shipId ||
+    visit?.instanceId !== shipId
+  )
+    throw new SenderError("You are not aboard this ship");
+  if (
+    !ownedGameShipAccess(
+      ctx,
+      shipId,
+      visit.deckId,
+      ctx.timestamp.microsSinceUnixEpoch,
+    ).useObjects &&
+    !canConsumeConstructionPilot(ctx, actor.id)
+  )
+    throw new SenderError("Only the owner or the pilot can switch engines");
+  const engine = [
+    ...ctx.db.constructionFlightFitting.by_ship.filter(shipId),
+  ].some(
+    (f) =>
+      f.kind === "actuator" &&
+      f.installed &&
+      prefabSourceMountId(f.sourceDeviceId) === mountId,
+  );
+  const device =
+    engine &&
+    [...ctx.db.shipPowerDevice.by_ship.filter(shipId)].find(
+      (d) => d.mountId === "mount:" + mountId,
+    );
+  if (!device) throw new SenderError("That engine is not on this ship");
+  throwSwitch(ctx, shipId, device.id, enabled);
 }
