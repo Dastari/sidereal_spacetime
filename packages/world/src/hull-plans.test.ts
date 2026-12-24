@@ -221,6 +221,20 @@ it("credits non-daily-bonus XP via the single progression hook, rejects bought s
       }),
     ),
   ).toThrow(/production chains/i);
+  // View reports the bought-only material in plain words and zero deliverable crafted stock.
+  const [boughtOnlyRow] = world.harness.withReducerTx(session.auth, (ctx) =>
+    ownHullPlans(ctx),
+  );
+  const boughtOnlySummary = JSON.parse(boughtOnlyRow!.summaryJson);
+  expect(boughtOnlySummary.trialStock.items).toEqual([]);
+  expect(boughtOnlySummary.trialStock.totalBoughtOnlyKg).toBe(20);
+  expect(boughtOnlySummary.trialStock.emptyReason).toMatch(
+    /Only crafted ship material counts/,
+  );
+  expect(boughtOnlySummary.berthedShips[0]).toMatchObject({
+    shipId: S,
+    currentSizeClass: "S",
+  });
   // Non-ship material is refused too.
   expect(() =>
     world.harness.withReducerTx(session.auth, (ctx) =>

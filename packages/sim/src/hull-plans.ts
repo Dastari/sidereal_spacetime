@@ -111,6 +111,43 @@ export interface NextHullPlanProgress {
   readonly missing: readonly string[];
 }
 
+export interface HullPlanTrialStockItem {
+  readonly definitionId: string;
+  readonly name: string;
+  /** Crafted units (kg) available across station freight, docked holds/crates, and carried bags. */
+  readonly craftedKg: number;
+  /** How many kg one delivery click will take (capped at remaining kg needed for the next plan). */
+  readonly deliverKg: number;
+}
+
+export interface HullPlanTrialStock {
+  readonly items: readonly HullPlanTrialStockItem[];
+  readonly totalCraftedKg: number;
+  /** Bought (non-crafted) ship goods present here that do NOT count toward the trial. */
+  readonly totalBoughtOnlyKg: number;
+  readonly remainingKg: number;
+  /** Plain-words explanation when nothing here can be delivered. */
+  readonly emptyReason?: string;
+}
+
+export interface BerthedShipPlanOption {
+  readonly plan: HullPlanId;
+  readonly label: string;
+  readonly maxLengthM: number;
+  readonly maxWidthM: number;
+  readonly maxMount: string;
+  readonly ok: boolean;
+  readonly reason?: string;
+}
+
+export interface BerthedShipPlanInfo {
+  readonly shipId: string;
+  readonly name: string;
+  readonly currentSizeClass: HullPlanId;
+  readonly instanceRevision: string;
+  readonly options: readonly BerthedShipPlanOption[];
+}
+
 export interface HullPlanStatus {
   readonly highestPlan: HullPlanId;
   readonly owned: readonly HullPlanSpecSummary[];
@@ -118,6 +155,10 @@ export interface HullPlanStatus {
   readonly next?: NextHullPlanProgress;
   /** True when plans above S are currently limited to testers while proposal numbers await approval. */
   readonly gatedAboveS: boolean;
+  /** Authoritative crafted ship material available at the current station for trial delivery. */
+  readonly trialStock?: HullPlanTrialStock;
+  /** Authoritative list of the actor's own ships currently berthed at this station for plan resizing. */
+  readonly berthedShips?: readonly BerthedShipPlanInfo[];
 }
 
 const fmt = (n: number) => Math.max(0, Math.floor(n)).toLocaleString("en-US");

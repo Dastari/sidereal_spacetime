@@ -117,7 +117,15 @@ export interface ShopActions {
   callShip?(): void;
   readonly jobs?: ShopJobActions;
   /** Hull plan actions at the Ship Hall counter (#987). */
-  readonly hullPlans?: { readonly claim: () => void };
+  readonly hullPlans?: {
+    readonly claim: () => void;
+    readonly deliverTrial?: (definitionId: string, quantity: number) => void;
+    readonly resizeShip?: (
+      shipId: string,
+      expectedInstanceRevision: string,
+      targetSizeClass: string,
+    ) => void;
+  };
   close(): void;
 }
 

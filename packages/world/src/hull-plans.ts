@@ -19,7 +19,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
-import { isShipGoods } from "@sidereal/content/factory-goods";
+import { isShipGoods, SHIP_GOODS } from "@sidereal/content/factory-goods";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { SHIP_MATERIALS_REVISION } from "@sidereal/content/ship-materials";
 import { validateShipPrefab } from "@sidereal/content/ship-prefab";
@@ -28,11 +28,16 @@ import {
   HULL_PLAN_REQUIREMENTS,
   canUseHullPlanSize,
   hullPlanProgress,
+  hullPlanSpec,
   isHullPlanId,
   nextHullPlan,
   normalizeHighestPlan,
+  type BerthedShipPlanInfo,
+  type BerthedShipPlanOption,
   type HullPlanId,
   type HullPlanStatus,
+  type HullPlanTrialStock,
+  type HullPlanTrialStockItem,
 } from "@sidereal/sim/hull-plans";
 import { skillProgress } from "@sidereal/sim/progression";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
@@ -50,9 +55,11 @@ import {
   shipInBerth,
 } from "./ship-build";
 import { shipBuildId } from "./ship-feature-qualification";
+import { shipPrefabBinding } from "./ship-logic";
 import { isShipOperator } from "./ship-operator";
 import { freightIsCrafted, freightRow, takeFreight } from "./station-freight";
 import { requireOpen, servedAt } from "./station-shops";
+import { stationPlaceOf } from "./station-visit";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -214,7 +221,7 @@ function writeHullPlanReceipt(
 
 // ------------------------------------------------------------------ crafted trial delivery
 
-function isCraftedItem(db: Db, itemId: string): boolean {
+function isCraftedItem(db: ReadContext["db"], itemId: string): boolean {
   return (
     db.inventoryItemPin.itemId.find(itemId)?.source === CRAFTED_ITEM_SOURCE ||
     db.itemRoll?.itemId.find(itemId)?.source === CRAFTED_ITEM_SOURCE
@@ -245,8 +252,8 @@ function bumpShipContainer(ctx: Context, containerId: string) {
 }
 
 function trialContainers(
-  db: Db,
-  actor: Actor,
+  db: ReadContext["db"],
+  actor: Pick<Actor, "id" | "owner">,
   stationId: string,
 ): { id: string; shipId?: string }[] {
   const seen = new Set<string>();
@@ -563,6 +570,181 @@ export function resizeShipPlan(ctx: Context, args: ResizeShipPlanArgs) {
   });
 }
 
+// ------------------------------------------------------------------ view helpers
+
+function trialStockAtStation(
+  ctx: ReadContext,
+  actor: Pick<Actor, "id" | "owner">,
+  stationId: string,
+  status: HullPlanStatus,
+): HullPlanTrialStock | undefined {
+  const { db } = ctx;
+  const next = status.next;
+  if (!next) return undefined;
+  const remainingKg = Math.max(0, next.trialKgNeed - next.trialKgHave);
+  if (next.shipyardWorkDone || remainingKg === 0) {
+    return {
+      items: [],
+      totalCraftedKg: 0,
+      totalBoughtOnlyKg: 0,
+      remainingKg: 0,
+      emptyReason: "Shipyard work for this plan is complete.",
+    };
+  }
+  const containers = trialContainers(db, actor, stationId);
+  const craftedByDef = new Map<string, number>();
+  const boughtByDef = new Map<string, number>();
+  for (const defId of SHIP_GOODS) {
+    const freight = freightRow(ctx, actor.id, stationId, defId, COMMON);
+    if (freight && freight.quantity > 0) {
+      if (freightIsCrafted(db, freight.id)) {
+        craftedByDef.set(
+          defId,
+          (craftedByDef.get(defId) ?? 0) + freight.quantity,
+        );
+      } else {
+        boughtByDef.set(
+          defId,
+          (boughtByDef.get(defId) ?? 0) + freight.quantity,
+        );
+      }
+    }
+  }
+  for (const container of containers) {
+    for (const item of db.inventoryItem.by_container.filter(container.id)) {
+      if (!isShipGoods(item.definitionId) || item.equipmentSlot) continue;
+      if ([...db.inventoryContainer.by_parent_item.filter(item.id)].length)
+        continue;
+      const qty = item.quantity ?? 1;
+      if (qty <= 0) continue;
+      if (isCraftedItem(db, item.id)) {
+        craftedByDef.set(
+          item.definitionId,
+          (craftedByDef.get(item.definitionId) ?? 0) + qty,
+        );
+      } else {
+        boughtByDef.set(
+          item.definitionId,
+          (boughtByDef.get(item.definitionId) ?? 0) + qty,
+        );
+      }
+    }
+  }
+  const items: HullPlanTrialStockItem[] = [];
+  let totalCraftedKg = 0;
+  let totalBoughtOnlyKg = 0;
+  for (const defId of SHIP_GOODS) {
+    const craftedKg = craftedByDef.get(defId) ?? 0;
+    const boughtKg = boughtByDef.get(defId) ?? 0;
+    totalCraftedKg += craftedKg;
+    totalBoughtOnlyKg += boughtKg;
+    if (craftedKg > 0) {
+      items.push({
+        definitionId: defId,
+        name: inventoryDefinition(defId)?.name ?? defId,
+        craftedKg,
+        deliverKg: Math.min(craftedKg, remainingKg),
+      });
+    }
+  }
+  let emptyReason: string | undefined;
+  if (items.length === 0) {
+    emptyReason =
+      totalBoughtOnlyKg > 0
+        ? `Only crafted ship material counts. You have ${totalBoughtOnlyKg.toLocaleString("en-US")} kg of bought shop goods here, which cannot be used.`
+        : "No crafted ship material here. Bring crafted alloy sheets, frames, seals, wire, paint or glass in your pack, hold, crates or station freight.";
+  }
+  return {
+    items,
+    totalCraftedKg,
+    totalBoughtOnlyKg,
+    remainingKg,
+    emptyReason,
+  };
+}
+
+function berthedShipsAtStation(
+  ctx: ReadContext,
+  actor: Pick<Actor, "id" | "owner">,
+  stationId: string,
+  status: HullPlanStatus,
+): BerthedShipPlanInfo[] {
+  const { db } = ctx;
+  const claims = [...db.stationBerthClaim.by_station.filter(stationId)]
+    .filter(
+      (claim) =>
+        claim.phase === "docked" &&
+        db.ship.id.find(claim.shipId)?.owner.isEqual(actor.owner),
+    )
+    .sort((a, b) => a.shipId.localeCompare(b.shipId));
+  const out: BerthedShipPlanInfo[] = [];
+  for (const claim of claims) {
+    const ship = db.ship.id.find(claim.shipId);
+    const inst = db.constructionInstance?.id.find(claim.shipId);
+    const binding = shipPrefabBinding(db, claim.shipId);
+    if (!ship || !inst || !binding) continue;
+    const current = binding.doc.sizeClass as HullPlanId;
+    const catalog = binding.catalog;
+    const queueRunning = !!db.shipBuildQueue?.shipId.find(claim.shipId);
+    const options: BerthedShipPlanOption[] = [];
+    for (const owned of status.owned) {
+      if (owned.id === current) continue;
+      const spec = hullPlanSpec(owned.id);
+      if (queueRunning) {
+        options.push({
+          plan: owned.id,
+          label: spec.label,
+          maxLengthM: spec.maxLengthM,
+          maxWidthM: spec.maxWidthM,
+          maxMount: spec.maxMount,
+          ok: false,
+          reason: "A build queue is already running on this ship",
+        });
+        continue;
+      }
+      const allowed = canUseHullPlanSize({
+        currentSizeClass: current,
+        targetSizeClass: owned.id,
+        highestPlan: status.highestPlan,
+        canUseAboveS: !status.gatedAboveS,
+      });
+      if (!allowed.ok) {
+        options.push({
+          plan: owned.id,
+          label: spec.label,
+          maxLengthM: spec.maxLengthM,
+          maxWidthM: spec.maxWidthM,
+          maxMount: spec.maxMount,
+          ok: false,
+          reason: allowed.reason,
+        });
+        continue;
+      }
+      const errors = validateShipPrefab(
+        { ...binding.doc, sizeClass: owned.id },
+        catalog,
+      ).filter((i) => i.severity === "error");
+      options.push({
+        plan: owned.id,
+        label: spec.label,
+        maxLengthM: spec.maxLengthM,
+        maxWidthM: spec.maxWidthM,
+        maxMount: spec.maxMount,
+        ok: errors.length === 0,
+        reason: errors[0]?.message,
+      });
+    }
+    out.push({
+      shipId: ship.id,
+      name: ship.name || binding.doc.name || "Ship",
+      currentSizeClass: current,
+      instanceRevision: inst.revision.toString(),
+      options,
+    });
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ view
 
 /** Actor-scoped filtered view: exposes only the active character's own hull plans and progress. */
@@ -570,7 +752,15 @@ export function ownHullPlans(ctx: ReadContext): HullPlansViewRow[] {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor) return [];
   const row = planRowOf(ctx.db, actor.id);
-  const status = hullPlanStatusFor(ctx, actor.id);
+  const base = hullPlanStatusFor(ctx, actor.id);
+  const place = stationPlaceOf(ctx, actor.id);
+  const status: HullPlanStatus = place
+    ? {
+        ...base,
+        trialStock: trialStockAtStation(ctx, actor, place.stationId, base),
+        berthedShips: berthedShipsAtStation(ctx, actor, place.stationId, base),
+      }
+    : base;
   return [
     {
       characterId: actor.id,

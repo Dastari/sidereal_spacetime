@@ -596,6 +596,29 @@ export function openStationShopService(
                   operationId: createOperationId(),
                 }),
               ),
+            deliverTrial: (definitionId: string, quantity: number) =>
+              void order(
+                `Delivered ${quantity.toLocaleString("en-US")} kg ${nameOf(inventoryDefinition(definitionId))} to shipyard trial.`,
+                () =>
+                  connection.reducers.deliverHullPlanTrial({
+                    definitionId,
+                    quantity,
+                    operationId: createOperationId(),
+                  }),
+              ),
+            resizeShip: (
+              shipId: string,
+              expectedInstanceRevision: string,
+              targetSizeClass: string,
+            ) =>
+              void order(`Ship hull plan changed to ${targetSizeClass}.`, () =>
+                connection.reducers.resizeShipPlan({
+                  shipId,
+                  expectedInstanceRevision: BigInt(expectedInstanceRevision),
+                  targetSizeClass,
+                  operationId: createOperationId(),
+                }),
+              ),
           },
         }
       : {}),

@@ -471,4 +471,87 @@ describe("Ship Hall hull plans tab (#987)", () => {
     f.click("shop-claim-hull-plan");
     expect(claim).toHaveBeenCalledTimes(1);
   });
+
+  it("delivers crafted ship material, explains when only bought goods exist, and resizes a berthed ship", () => {
+    const deliverTrial = vi.fn();
+    const resizeShip = vi.fn();
+    const base = hullPlanProgress({
+      highestPlan: "M",
+      xpSinceUnlock: 5_000,
+      trialDeliveredKg: 1_000,
+      researchDelivered: 0,
+      skillRanks: [3, 2],
+      canUseAboveS: true,
+    });
+    const hullPlans = {
+      ...base,
+      trialStock: {
+        items: [
+          {
+            definitionId: "alloy-sheet",
+            name: "Alloy sheet",
+            craftedKg: 600,
+            deliverKg: 600,
+          },
+        ],
+        totalCraftedKg: 600,
+        totalBoughtOnlyKg: 0,
+        remainingKg: 5_000,
+      },
+      berthedShips: [
+        {
+          shipId: "ship-wren",
+          name: "Wren",
+          currentSizeClass: "S" as const,
+          instanceRevision: "9",
+          options: [
+            {
+              plan: "XS" as const,
+              label: "Extra small",
+              maxLengthM: 10,
+              maxWidthM: 6,
+              maxMount: "SM",
+              ok: false,
+              reason: "Hull is 16 x 10 m; size XS allows 10 x 6 m",
+            },
+            {
+              plan: "M" as const,
+              label: "Medium",
+              maxLengthM: 30,
+              maxWidthM: 18,
+              maxMount: "LG",
+              ok: true,
+            },
+          ],
+        },
+      ],
+    };
+    const f = open("ship-hall", [1280, 760], { hullPlans });
+    Object.assign(f.actions, {
+      hullPlans: { claim: vi.fn(), deliverTrial, resizeShip },
+    });
+    f.click("Plans");
+    const text = said(f);
+    expect(text).toMatch(/Crafted here: 600 kg Alloy sheet · takes 600 kg/i);
+    expect(text).toMatch(/Ship in berth — Change plan size/);
+    f.click("shop-deliver-hull-trial");
+    expect(deliverTrial).toHaveBeenCalledWith("alloy-sheet", 600);
+    f.click("shop-resize-ship-ship-wren");
+    expect(resizeShip).toHaveBeenCalledWith("ship-wren", "9", "M");
+
+    // Plain reason when only bought shop goods are present
+    f.state.hullPlans = {
+      ...hullPlans,
+      trialStock: {
+        items: [],
+        totalCraftedKg: 0,
+        totalBoughtOnlyKg: 120,
+        remainingKg: 5_000,
+        emptyReason:
+          "Only crafted ship material counts. You have 120 kg of bought shop goods here, which cannot be used.",
+      },
+    };
+    const emptyText = said(f);
+    expect(emptyText).toMatch(/Only crafted ship material counts/);
+  });
 });
