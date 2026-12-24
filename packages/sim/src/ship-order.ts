@@ -1,9 +1,12 @@
 import type {
   PrefabComponentCatalog,
+  PrefabRoom,
   ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { addBill, shipMaterials } from "@sidereal/content/ship-materials";
 import {
+  editVessel,
+  PLAYER_PROFILE,
   vesselPieces,
   type VesselCommand,
   type VesselPiece,
@@ -83,9 +86,7 @@ export function shipOrder(
   return order;
 }
 
-/** The shortest way from one design to the other, for the server. All that somebody tried in
- * between is not told, so many steps still fit into one order. */
-export function orderCommands(
+function pieceDiffCommands(
   before: ShipPrefabDocumentV1,
   after: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
@@ -121,7 +122,33 @@ export function orderCommands(
       });
     else later.push({ do: "place", id: to.id, what: to.what, ...spot(to) });
   }
-  // Hull tile additions run before new exterior pieces; removals run after pieces leave those tiles (#940).
+  const isBunk = (p: VesselPiece) => (catalog.get(p.what)?.berths ?? 0) > 0;
+  const remove = (pieces: VesselPiece[]) =>
+    pieces.map(({ id }): VesselCommand => ({ do: "remove", id }));
+  return [
+    ...remove(gone.filter((p) => p.kind === "furniture")),
+    ...remove(gone.filter((p) => p.kind !== "furniture" && !isBunk(p))),
+    ...commands,
+    ...later,
+    ...remove(gone.filter(isBunk)),
+  ];
+}
+
+const sameRoom = (a: PrefabRoom, b: PrefabRoom) =>
+  a.rect[0] === b.rect[0] &&
+  a.rect[1] === b.rect[1] &&
+  a.rect[2] === b.rect[2] &&
+  a.rect[3] === b.rect[3] &&
+  (a.stampTurn ?? "fore") === (b.stampTurn ?? "fore");
+
+/** The shortest way from one design to the other, for the server. All that somebody tried in
+ * between is not told, so many steps still fit into one order. */
+export function orderCommands(
+  before: ShipPrefabDocumentV1,
+  after: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): VesselCommand[] {
+  // Hull tile additions run before new exterior pieces and rooms; removals run after (#940).
   const hullOf = (doc: ShipPrefabDocumentV1) =>
     doc.volumes.find((v) => v.kind === "hull" && v.deck === 0)?.tiles ?? [];
   const beforeCells = new Set(hullOf(before).map((t) => `${t.x},${t.y}`));
@@ -132,18 +159,185 @@ export function orderCommands(
   const hullRemovals: VesselCommand[] = hullOf(before)
     .filter((t) => !afterCells.has(`${t.x},${t.y}`))
     .map((t): VesselCommand => ({ do: "hull-remove", cell: [t.x, t.y] }));
-  // The chair goes before its helm, which would take it along, and a bunk last: people wake beside
-  // one, so another has to stand there first.
+
+  const beforeRooms = before.rooms.filter((r) => (r.deck ?? 0) === 0);
+  const afterRooms = after.rooms.filter((r) => (r.deck ?? 0) === 0);
+  const beforeRoomMap = new Map(beforeRooms.map((r) => [r.id, r]));
+  const afterRoomMap = new Map(afterRooms.map((r) => [r.id, r]));
+  const removedRooms = beforeRooms.filter((r) => !afterRoomMap.has(r.id));
+  const movedRooms = afterRooms.filter((r) => {
+    const prev = beforeRoomMap.get(r.id);
+    return prev !== undefined && !sameRoom(prev, r);
+  });
+  const addedRooms = afterRooms.filter(
+    (r) => !beforeRoomMap.has(r.id) && !!r.stamp,
+  );
+
+  const beforePieceList = vesselPieces(before, catalog);
+  const afterPieceList = vesselPieces(after, catalog);
+  const afterPieceIdSet = new Set(afterPieceList.map((p) => p.id));
+  // Only remove genuinely deleted exterior pieces (never replaced ones) before expanding hull tiles.
+  const removedExterior: VesselCommand[] = hullAdds.length
+    ? beforePieceList
+        .filter(
+          (p) =>
+            (p.kind === "side" || p.kind === "roof") &&
+            !afterPieceIdSet.has(p.id) &&
+            !afterPieceList.some(
+              (to) => to.kind === p.kind && samePlace(p, to),
+            ),
+        )
+        .map((p): VesselCommand => ({ do: "remove", id: p.id }))
+    : [];
+
+  if (!removedRooms.length && !movedRooms.length && !addedRooms.length) {
+    const rest = pieceDiffCommands(before, after, catalog);
+    const removedExtIds = new Set(
+      removedExterior.map((c) => ("id" in c ? c.id : "")),
+    );
+    return [
+      ...removedExterior,
+      ...hullAdds,
+      ...rest.filter((c) => !(c.do === "remove" && removedExtIds.has(c.id))),
+      ...hullRemovals,
+    ];
+  }
+
+  // Apply structural steps onto a working copy so piece diffs after room stamps/moves stay exact.
+  const prefix: VesselCommand[] = [];
+  let cursor = before;
+  for (const cmd of [...removedExterior, ...hullAdds]) {
+    const applied = editVessel(cursor, [cmd], {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+    if (applied.ok) {
+      prefix.push(cmd);
+      cursor = applied.document;
+    } else if (cmd.do === "hull-add") {
+      prefix.push(cmd);
+    }
+  }
+
+  // Clear pieces removed from unchanged rooms first (e.g. freeing a doorway before stamping a room).
+  const unchangedRects = beforeRooms
+    .filter((r) => {
+      const next = afterRoomMap.get(r.id);
+      return next !== undefined && sameRoom(r, next);
+    })
+    .map((r) => r.rect);
+  const inUnchanged = (p: VesselPiece) => {
+    const cx = (p.rect[0] + p.rect[2]) / 2;
+    const cy = (p.rect[1] + p.rect[3]) / 2;
+    return unchangedRects.some(
+      (r) => cx >= r[0] && cx <= r[2] && cy >= r[1] && cy <= r[3],
+    );
+  };
+  const afterPieceIds = new Set(vesselPieces(after, catalog).map((p) => p.id));
   const isBunk = (p: VesselPiece) => (catalog.get(p.what)?.berths ?? 0) > 0;
-  const remove = (pieces: VesselPiece[]) =>
-    pieces.map(({ id }): VesselCommand => ({ do: "remove", id }));
+  for (const p of vesselPieces(cursor, catalog)) {
+    if (
+      (p.kind === "furniture" || p.kind === "part") &&
+      !isBunk(p) &&
+      inUnchanged(p) &&
+      !afterPieceIds.has(p.id)
+    ) {
+      const cmd: VesselCommand = { do: "remove", id: p.id };
+      const step = editVessel(cursor, [cmd], {
+        catalog,
+        profile: PLAYER_PROFILE,
+      });
+      if (step.ok) {
+        prefix.push(cmd);
+        cursor = step.document;
+      }
+    }
+  }
+
+  // Remove rooms iteratively (leaf-first so connectivity holds at every step).
+  const pendingRemoves = [...removedRooms];
+  while (pendingRemoves.length) {
+    let progressed = false;
+    for (let i = 0; i < pendingRemoves.length; i++) {
+      const cmd: VesselCommand = {
+        do: "room-remove",
+        id: pendingRemoves[i]!.id,
+      };
+      const step = editVessel(cursor, [cmd], {
+        catalog,
+        profile: PLAYER_PROFILE,
+      });
+      if (step.ok) {
+        prefix.push(cmd);
+        cursor = step.document;
+        pendingRemoves.splice(i, 1);
+        progressed = true;
+        break;
+      }
+    }
+    if (!progressed) {
+      for (const rm of pendingRemoves.splice(0))
+        prefix.push({ do: "room-remove", id: rm.id });
+    }
+  }
+
+  // Move existing rooms.
+  for (const rm of movedRooms) {
+    const cmd: VesselCommand = {
+      do: "room-move",
+      id: rm.id,
+      at: [rm.rect[0], rm.rect[1]],
+      ...(rm.stampTurn ? { turn: rm.stampTurn } : {}),
+    };
+    const step = editVessel(cursor, [cmd], {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+    if (step.ok) cursor = step.document;
+    prefix.push(cmd);
+  }
+
+  // Stamp added rooms iteratively so chains of new rooms connect outward from existing rooms.
+  const pendingStamps = [...addedRooms];
+  while (pendingStamps.length) {
+    let progressed = false;
+    for (let i = 0; i < pendingStamps.length; i++) {
+      const rm = pendingStamps[i]!;
+      const cmd: VesselCommand = {
+        do: "room-stamp",
+        id: rm.id,
+        stamp: rm.stamp!,
+        at: [rm.rect[0], rm.rect[1]],
+        ...(rm.stampTurn ? { turn: rm.stampTurn } : {}),
+      };
+      const step = editVessel(cursor, [cmd], {
+        catalog,
+        profile: PLAYER_PROFILE,
+      });
+      if (step.ok) {
+        prefix.push(cmd);
+        cursor = step.document;
+        pendingStamps.splice(i, 1);
+        progressed = true;
+        break;
+      }
+    }
+    if (!progressed) {
+      for (const rm of pendingStamps.splice(0)) {
+        prefix.push({
+          do: "room-stamp",
+          id: rm.id,
+          stamp: rm.stamp!,
+          at: [rm.rect[0], rm.rect[1]],
+          ...(rm.stampTurn ? { turn: rm.stampTurn } : {}),
+        });
+      }
+    }
+  }
+
   return [
-    ...hullAdds,
-    ...remove(gone.filter((p) => p.kind === "furniture")),
-    ...remove(gone.filter((p) => p.kind !== "furniture" && !isBunk(p))),
-    ...commands,
-    ...later,
-    ...remove(gone.filter(isBunk)),
+    ...prefix,
+    ...pieceDiffCommands(cursor, after, catalog),
     ...hullRemovals,
   ];
 }

@@ -30,6 +30,10 @@ import {
   mountTileRequired,
 } from "@sidereal/content/ship-mount-tiles";
 import { STRUCTURE_MATERIALS } from "@sidereal/content/ship-materials";
+import {
+  roomStampEstimate,
+  SHIP_ROOM_STAMPS,
+} from "@sidereal/content/ship-room-stamps";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { insideOutline } from "@sidereal/content/construction-grammar";
 import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
@@ -48,7 +52,9 @@ import {
   HULL_ADD_TOOL,
   HULL_REMOVE_TOOL,
   isHullTool,
+  isRoomTool,
   pieceHeight,
+  roomStampToolId,
   type ShipDesign,
 } from "./design";
 
@@ -67,11 +73,14 @@ export interface ShipShop {
   readonly part: (componentId: string) => PartOffer | undefined;
   /** Undefined when the shops do not have the material for it. */
   readonly furniture: (id: string) => number | undefined;
+  /** Undefined when the shops do not have the material or parts for this room stamp. */
+  readonly room?: (stampId: string) => number | undefined;
 }
 /** For somebody who builds without money. */
 const FREE: ShipShop = {
   part: () => ({ price: 0, left: Infinity }),
   furniture: () => 0,
+  room: () => 0,
 };
 
 /** Pieces of prisons and hospitals are not for a small ship. */
@@ -214,6 +223,40 @@ export function shelfGroups(
       ];
     });
   return [
+    {
+      id: "rooms",
+      label: "Rooms",
+      icon: "room",
+      note: "Stamp a room onto free hull tiles. Doors open automatically where it meets another room.",
+      parts: SHIP_ROOM_STAMPS.map((stamp) => {
+        const toolId = roomStampToolId(stamp.id);
+        const fits = design.hasPlace(toolId);
+        const size = `${stamp.size[0]} × ${stamp.size[1]} m`;
+        if (queueMode) {
+          return {
+            id: toolId,
+            name: stamp.name,
+            size,
+            price: materialCostLabel(
+              roomStampEstimate(stamp, design.catalog).rawTotal,
+            ),
+            ...(fits ? {} : { off: "Add free hull tiles first" }),
+          };
+        }
+        const cost = shop?.room ? shop.room(stamp.id) : shop ? undefined : 0;
+        return {
+          id: toolId,
+          name: stamp.name,
+          size,
+          price: shop ? (cost === undefined ? "" : price(cost)) : "",
+          ...(!fits
+            ? { off: "Add free hull tiles first" }
+            : shop?.room && cost === undefined
+              ? { off: "No material for it here" }
+              : {}),
+        };
+      }),
+    },
     {
       id: "machines",
       label: "Machines",
@@ -455,10 +498,29 @@ export function orderView(
     doc.volumes.find((v) => v.kind === "hull" && v.deck === 0)?.tiles.length ??
     0;
   const hullDelta = hullCount(design.ship) - hullCount(design.original);
+  const origRooms = new Map(
+    design.original.rooms
+      .filter((r) => (r.deck ?? 0) === 0)
+      .map((r) => [r.id, r]),
+  );
+  const nowRooms = new Map(
+    design.ship.rooms.filter((r) => (r.deck ?? 0) === 0).map((r) => [r.id, r]),
+  );
+  const addedRooms = [...nowRooms.values()].filter((r) => !origRooms.has(r.id));
+  const removedRooms = [...origRooms.values()].filter(
+    (r) => !nowRooms.has(r.id),
+  );
+  const movedRooms = [...nowRooms.values()].filter((r) => {
+    const prev = origRooms.get(r.id);
+    return prev && prev.rect.join(",") !== r.rect.join(",");
+  });
   const material = quote.credits - parts;
   if (material > 0)
     prices.push({
-      label: hullDelta > 0 ? "Hull & build material" : "Material for furniture",
+      label:
+        hullDelta > 0 || addedRooms.length > 0
+          ? "Hull, walls & build material"
+          : "Material for furniture",
       price: credits(material),
     });
   if (hullDelta < 0)
@@ -466,11 +528,19 @@ export function orderView(
       label: `${-hullDelta} hull tile${hullDelta === -1 ? "" : "s"} removed (100% back)`,
       price: credits(0),
     });
+  for (const r of removedRooms)
+    prices.push({
+      label: `${nameText(r.label)} removed (100% back)`,
+      price: credits(0),
+    });
   for (const { name } of counted(order.comesOut))
     prices.push({ label: `${name}, taken out`, price: credits(0) });
-  if (!prices.length)
+  if (!prices.length) {
+    for (const r of movedRooms)
+      prices.push({ label: `${nameText(r.label)}, moved`, price: credits(0) });
     for (const { name } of counted(order.moves.map(({ to }) => to)))
       prices.push({ label: `${name}, moved`, price: credits(0) });
+  }
   const place = (p: VesselPiece) => roomAt(design, p) ?? "ON THE HULL";
   const changes: ChangeItem[] = [
     ...(hullDelta > 0
@@ -483,6 +553,12 @@ export function orderView(
           },
         ]
       : []),
+    ...addedRooms.map((r) => ({
+      id: `room-add-${r.id}`,
+      group: "Goes in",
+      label: `${nameText(r.label)} (${r.rect[2] - r.rect[0]} × ${r.rect[3] - r.rect[1]} m)`,
+      after: "DECK ROOM",
+    })),
     ...order.goesIn.map((p) => ({
       id: p.id,
       group: "Goes in",
@@ -500,6 +576,20 @@ export function orderView(
           },
         ]
       : []),
+    ...removedRooms.map((r) => ({
+      id: `room-rem-${r.id}`,
+      group: "Comes out",
+      label: nameText(r.label),
+      before: "DECK ROOM",
+      after: `${returnedMaterialText(order.left)} (100%)`,
+    })),
+    ...movedRooms.map((r) => ({
+      id: `room-move-${r.id}`,
+      group: "Moves",
+      label: nameText(r.label),
+      before: "DECK ROOM",
+      after: "NEW POSITION",
+    })),
     ...order.comesOut.map((p) => ({
       id: p.id,
       group: "Comes out",
@@ -621,9 +711,19 @@ export function worldView(
     rect: p.rect,
     z: [0, pieceHeight(p.what, design.catalog)] as const,
   });
-  const { held, selected, fitting, sideSlots, engineSlots, hullCells } = design,
+  const {
+      held,
+      selected,
+      selectedRoom,
+      fitting,
+      sideSlots,
+      engineSlots,
+      hullCells,
+      roomCells,
+    } = design,
     preview = design.preview(),
     holdingHull = !!held && isHullTool(held.what),
+    holdingRoom = !!held && (!!held.roomFrom || isRoomTool(held.what)),
     holdingSideGun =
       !!held &&
       !!design.catalog.get(held.what) &&
@@ -635,10 +735,34 @@ export function worldView(
       !!design.catalog.get(held.what)?.attach.includes("top") &&
       !design.catalog.get(held.what)?.attach.includes("interior"),
     holdingOutside =
-      holdingHull || holdingSideGun || holdingEngine || holdingRoof,
+      holdingHull ||
+      holdingRoom ||
+      holdingSideGun ||
+      holdingEngine ||
+      holdingRoof,
     firingArc =
       (holdingSideGun ? preview?.firingArc : undefined) ??
       (!held ? design.arcFor(selected) : undefined);
+  const doorBox = preview?.door
+    ? (() => {
+        const { a, b } = preview.door;
+        const horiz = a[1] === b[1];
+        const rect: [number, number, number, number] = horiz
+          ? [
+              Math.min(a[0], b[0]) + 0.1,
+              a[1] - 0.15,
+              Math.max(a[0], b[0]) - 0.1,
+              a[1] + 0.15,
+            ]
+          : [
+              a[0] - 0.15,
+              Math.min(a[1], b[1]) + 0.1,
+              a[0] + 0.15,
+              Math.max(a[1], b[1]) - 0.1,
+            ];
+        return { rect, z: [0, 2.2] as const };
+      })()
+    : undefined;
   return {
     project,
     ...(border
@@ -649,47 +773,75 @@ export function worldView(
           },
         }
       : {}),
-    modelled,
+    modelled: holdingRoom ? false : modelled,
     ...(fitting
       ? { places: fitting.places.map(box) }
-      : holdingHull && hullCells.length
+      : holdingRoom && roomCells.length
         ? {
-            places: hullCells.map(([x, y]) => ({
+            places: roomCells.map(([x, y]) => ({
               rect: [x, y, x + 1, y + 1] as const,
-              z: [0, 2.31] as const,
+              z: [0, 0.12] as const,
             })),
           }
-        : holdingSideGun && sideSlots.length
-          ? { places: sideSlots.map((s) => ({ rect: s.rect, z: s.z })) }
-          : holdingEngine && engineSlots.length
-            ? { places: engineSlots.map((s) => ({ rect: s.rect, z: s.z })) }
-            : {}),
+        : holdingHull && hullCells.length
+          ? {
+              places: hullCells.map(([x, y]) => ({
+                rect: [x, y, x + 1, y + 1] as const,
+                z: [0, 2.31] as const,
+              })),
+            }
+          : holdingSideGun && sideSlots.length
+            ? { places: sideSlots.map((s) => ({ rect: s.rect, z: s.z })) }
+            : holdingEngine && engineSlots.length
+              ? { places: engineSlots.map((s) => ({ rect: s.rect, z: s.z })) }
+              : {}),
     ...(held && !holdingOutside ? { floors: design.floors } : {}),
     ...(hovered && hovered.id !== selected?.id && !held
       ? { hovered: box(hovered) }
       : {}),
-    ...(selected && !held ? { selected: box(selected) } : {}),
+    ...(selected && !held
+      ? { selected: box(selected) }
+      : selectedRoom && !held
+        ? { selected: { rect: selectedRoom.rect, z: [0, 2.31] as const } }
+        : {}),
     ...(firingArc ? { firingArc } : {}),
-    ...(held?.from ? { from: box(held.from) } : {}),
+    ...(held?.from
+      ? { from: box(held.from) }
+      : held?.roomFrom
+        ? { from: { rect: held.roomFrom.rect, z: [0, 2.31] as const } }
+        : {}),
     ...(preview && held
       ? {
           held: {
-            boxes: preview.pieces.map((p) => ({
-              ...box(p),
-              ...(p.kind === "side" || p.kind === "roof"
-                ? {}
-                : { front: frontOf(p) }),
-            })),
+            boxes: [
+              ...preview.pieces.map((p) => ({
+                ...box(p),
+                ...(p.kind === "side" || p.kind === "roof"
+                  ? {}
+                  : { front: frontOf(p) }),
+              })),
+              ...(doorBox ? [doorBox] : []),
+            ],
             label:
               held.what === HULL_ADD_TOOL
                 ? "Add 1 × 1 m hull tile here"
                 : held.what === HULL_REMOVE_TOOL
                   ? "Remove hull tile (100% material back)"
-                  : holdingSideGun && preview.firingArc
-                    ? `${nameText(design.name(held.what))} fits here · arc ${preview.firingArc.freePercent}% free`
-                    : `${nameText(design.name(held.what))} fits here`,
+                  : holdingRoom
+                    ? `${nameText(held.roomFrom ? held.roomFrom.label : design.name(held.what))} fits here${preview.door ? ` · door to ${nameText(preview.door.neighborLabel)}` : ""}`
+                    : holdingSideGun && preview.firingArc
+                      ? `${nameText(design.name(held.what))} fits here · arc ${preview.firingArc.freePercent}% free`
+                      : `${nameText(design.name(held.what))} fits here`,
             ...(preview.why
-              ? { why: said(design, preview.why, design.name(held.what)) }
+              ? {
+                  why: said(
+                    design,
+                    preview.why,
+                    held.roomFrom
+                      ? held.roomFrom.label
+                      : design.name(held.what),
+                  ),
+                }
               : {}),
           },
         }
@@ -727,27 +879,34 @@ export function pieceView(
     };
   if (held) {
     const hullTool = isHullTool(held.what);
+    const roomTool = !!held.roomFrom || isRoomTool(held.what);
     const isSide =
       !!design.catalog.get(held.what) &&
       isSideGun(design.catalog.get(held.what)!);
     const isEngine = design.catalog.get(held.what)?.category === "propulsion";
     const noTurn = hullTool || isSide || isEngine;
     return {
-      name: design.name(held.what),
+      name: held.roomFrom
+        ? nameText(held.roomFrom.label)
+        : design.name(held.what),
       detail:
         held.what === HULL_ADD_TOOL
           ? "Click an adjacent 1 × 1 m tile inside your hull plan"
           : held.what === HULL_REMOVE_TOOL
             ? "Click an exterior hull tile outside rooms (100% material back)"
-            : isEngine
-              ? "Click a hull socket with clear exhaust behind it"
-              : isSide
-                ? held.from
-                  ? "Click a free port or starboard hull tile"
-                  : "Click a free port or starboard hull tile. The next click adds one more"
-                : held.from
-                  ? "Click where it should stand"
-                  : "Click where it should stand. The next click adds one more",
+            : roomTool
+              ? held.roomFrom
+                ? "Click free hull tiles next to another room (R turns). Door opens automatically"
+                : "Click free hull tiles next to another room (R turns). Door opens automatically"
+              : isEngine
+                ? "Click a hull socket with clear exhaust behind it"
+                : isSide
+                  ? held.from
+                    ? "Click a free port or starboard hull tile"
+                    : "Click a free port or starboard hull tile. The next click adds one more"
+                  : held.from
+                    ? "Click where it should stand"
+                    : "Click where it should stand. The next click adds one more",
       held: true,
       actions: [
         ...(noTurn
@@ -771,7 +930,37 @@ export function pieceView(
       ],
     };
   }
-  if (!selected) return undefined;
+  if (!selected) {
+    const room = design.selectedRoom;
+    if (!room) return undefined;
+    const w = room.rect[2] - room.rect[0];
+    const h = room.rect[3] - room.rect[1];
+    const blocked = design.roomRemoveBlocked(room.id);
+    return {
+      name: nameText(room.label),
+      detail: `${w} × ${h} m room${blocked ? ` · ${blocked}` : " · 100% material back on removal"}`,
+      actions: [
+        ...(!blocked
+          ? [
+              {
+                id: "move",
+                label: "Move",
+                icon: "move" as const,
+                hint: "M",
+                run: act(() => design.liftRoom(room.id)),
+              },
+              {
+                id: "out",
+                label: "Take out",
+                icon: "remove" as const,
+                danger: true,
+                run: act(() => void design.takeOutRoom(room.id)),
+              },
+            ]
+          : []),
+      ],
+    };
+  }
   if (design.swapping)
     return {
       name: selected.name,

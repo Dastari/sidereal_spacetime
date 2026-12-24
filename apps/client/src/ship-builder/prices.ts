@@ -5,6 +5,10 @@ import {
   type PrefabFixtureDesign,
 } from "@sidereal/content/ship-prefab";
 import { STRUCTURE_MATERIALS } from "@sidereal/content/ship-materials";
+import {
+  roomStampEstimate,
+  shipRoomStamp,
+} from "@sidereal/content/ship-room-stamps";
 import { shipPartItemId } from "@sidereal/content/ship-part-items";
 import {
   quoteShipOrder,
@@ -78,6 +82,24 @@ export function counterPrices(
           ...{ goesIn: [], comesOut: [], moves: [], stays: 0, renamed: [] },
           ...{ needs: { ...needs }, left: {} },
         });
+      return missing.length ? undefined : credits;
+    },
+    room(stampId: string): number | undefined {
+      const stamp = shipRoomStamp(stampId);
+      if (!stamp) return undefined;
+      const est = roomStampEstimate(stamp, catalog);
+      const goesIn = est.mounts.map((what, i) => ({
+        id: `est-${i}`,
+        kind: "part" as const,
+        what,
+        name: what,
+        at: [0, 0] as [number, number],
+        rect: [0, 0, 1, 1] as [number, number, number, number],
+      }));
+      const { credits, missing } = quote({
+        ...{ goesIn, comesOut: [], moves: [], stays: 0, renamed: [] },
+        ...{ needs: { ...est.built }, left: {} },
+      });
       return missing.length ? undefined : credits;
     },
   };
