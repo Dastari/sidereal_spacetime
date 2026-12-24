@@ -50,7 +50,7 @@ const stands = (
 ): StationPost["place"] => ({ deck, at: [x, y], faceDeg });
 
 const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
-  // Behind the scanner gates, looking at who comes from the ships.
+  // On both sides of the belt behind the scanner, where the bags come out.
   {
     id: "arrivals-gate",
     trade: "watch",
@@ -59,7 +59,7 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     manner: "cheerful",
     hair: ["hair.short_bob", "#8A8D93"],
     clothes: SECURITY,
-    place: stands(136.5, 101.6, -20),
+    place: stands(136.2, 101.4, -115),
     mate: "arrivals-baggage",
   },
   {
@@ -70,7 +70,7 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     manner: "bored",
     hair: ["hair.crop", "#1F1B1E"],
     clothes: SECURITY,
-    place: stands(138.8, 101.6, 20),
+    place: stands(138.9, 101.4, 115),
     mate: "arrivals-gate",
   },
   {
@@ -145,7 +145,7 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     bodyType: "female",
     manner: "bored",
     hair: ["hair.high_ponytail", "#5A3A28"],
-    clothes: CIVILIAN_F,
+    clothes: SCIENTIST,
     place: { seat: "lounge/chair.cafe-3/1" },
     mate: "visitor-lounge-1",
   },
@@ -156,7 +156,7 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     bodyType: "female",
     manner: "gentle",
     hair: ["hair.bun", "#1F1B1E"],
-    clothes: SCIENTIST,
+    clothes: CIVILIAN_F,
     place: { seat: "atrium/bench.2-3/1" },
   },
   {

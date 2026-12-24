@@ -740,7 +740,7 @@
     {
       "id": "leave-watch-3",
       "on": "leave",
-      "text": "Off you go, then. Mind the steps.",
+      "text": "Off you go, then. Have a good trip.",
       "trades": ["watch"]
     },
     {
