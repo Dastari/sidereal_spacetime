@@ -3929,7 +3929,48 @@ const BASTION_R4 = bastionPropulsion("bastion-propulsion-v2", 1.5, 8, 6);
 const BASTION_R5 = bastionPropulsion("bastion-propulsion-v3", 1.6, 9, 7);
 /** The plan that replaces it is 23 t heavier, with medium jets instead of small ones. */
 const BASTION_PLAN = bastionPropulsion("bastion-plan-propulsion-v1", 1.5, 5, 3);
+/** These plans have to fly like the lighter or stronger ships they replace. */
+function smallPlanPropulsion(
+  revision: string,
+  drive: string,
+  ahead: number,
+  astern: number,
+  rcs: number,
+) {
+  return {
+    revision,
+    lateralRcsMultiplier: 1,
+    scale(componentId: string, reverse = false) {
+      if (componentId === drive) return reverse ? astern : ahead;
+      return componentId === "rcs.md" ? rcs : 1;
+    },
+  };
+}
+const SMALL_PLANS = new Map([
+  [
+    "au.s.lumen-plan",
+    smallPlanPropulsion(
+      "lumen-plan-propulsion-v1",
+      "resonance-drive.aurelian.md",
+      1.3,
+      2,
+      1.3,
+    ),
+  ],
+  [
+    "fed.s.petrel-plan",
+    smallPlanPropulsion(
+      "petrel-plan-propulsion-v1",
+      "thrust-block.md",
+      1.15,
+      1.65,
+      1.3,
+    ),
+  ],
+]);
 export function installedPropulsion(doc: ShipPrefabDocumentV1) {
+  const small = SMALL_PLANS.get(doc.id);
+  if (small) return small;
   if (doc.id === "fed.l.bastion-plan") return BASTION_PLAN;
   if (doc.id !== "fed.l.bastion") return;
   if (doc.revision === 4) return BASTION_R4;
