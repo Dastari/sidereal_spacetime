@@ -472,6 +472,8 @@ export type SceneState = {
   /** The player's own choice; without one, weapon effects follow `reducedMotion`. */
   reducedFlash?: boolean;
   bodies?: readonly SpaceBodyState[];
+  /** The jump the ship is making. Drawn only; the server says when each part begins. */
+  jump?: import("./environment/jump-look").JumpMoment;
   crewAppearance?: CrewAppearance;
   /** Other characters on this deck (server views only; never inventory or health). */
   crewmates?: readonly RemoteCrewState[];
@@ -2702,6 +2704,7 @@ async function buildWorld(
       planetsEnabled: debugFeatures.snapshot().planets,
       reducedMotion: state.reducedMotion ?? false,
       bodies: insideStation ? bodiesFromStation(bodies) : bodies,
+      jump: focusedBodyId ? undefined : state.jump,
     });
     debugFeatures.afterFrame();
     localGlow.sync();
@@ -3496,6 +3499,10 @@ async function buildWorld(
   });
   return {
     updateFurnishings,
+    /** Nothing but the own ship is left in the picture of a jump; the rest may be hidden. */
+    get jumpCovers() {
+      return environment.jumpCovers;
+    },
     setVessel(input: VesselInput) {
       const source = options.construction;
       const owner = input.ownedVesselId;
