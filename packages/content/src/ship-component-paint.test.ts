@@ -70,12 +70,36 @@ describe("paint of engines and radiators", () => {
       );
   });
 
-  it("leaves every other part and the machines inside as they are", () => {
+  it("paints dishes, masts and docking parts in the strong colours", () => {
+    const { hull, slate } = shipStructurePaint("riftjack"),
+      raider = (piece: string, surface: string) =>
+        componentPaint("riftjack", piece, surface);
+    // Black machines with yellow; a dish would look like a hole in black.
+    expect(raider("module.shield-emitter.md", "primary")).toEqual(slate);
+    expect(raider("module.shield-emitter.md", "secondary")).toEqual(hull.trim);
+    expect(raider("module.sensor-dish.md", "primary")).toEqual(hull.trim);
+    // Flat parts have no yellow foot, so their frame is yellow.
+    for (const piece of ["module.docking-port.md", "module.solar-array.md"])
+      expect(raider(piece, "trim"), piece).toEqual(hull.trim);
+    for (const theme of themes) {
+      const { hull, slate } = shipStructurePaint(theme),
+        colours = [slate, ...Object.values(hull)];
+      for (const piece of [
+        "drive.rcs.sm",
+        "drive.resonance-drive.aurelian.sm",
+        "module.sensor-dish.md",
+        "module.relay-beacon.md",
+        "module.salvage-arm.md",
+      ])
+        for (const surface of ["primary", "secondary", "trim", "accent"])
+          expect(colours, `${theme} ${piece}`).toContainEqual(
+            componentPaint(theme, piece, surface),
+          );
+    }
+  });
+
+  it("leaves the machines inside as they are", () => {
     for (const piece of [
-      "drive.rcs.sm",
-      "drive.resonance-drive.aurelian.sm",
-      "module.sensor-dish.md",
-      "module.shield-emitter.md",
       "module.battery.md",
       "module.life-support.md",
       "reactor.lg",

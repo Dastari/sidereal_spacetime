@@ -18,6 +18,11 @@ type Role =
   | "body"
   /** The strongest colour beside them: cobalt, or the yellow of the raiders. */
   | "bold"
+  /** Great pale shapes such as a dish: like `body`, but in the strong colour where the hull is
+   * a dull grey. Black there would look like a hole. */
+  | "show"
+  /** Feet and rims beside them: strong, or black where the plates beside them are strong. */
+  | "edge"
   | "slate"
   | "accent"
   /** Bare cooling plates and the lips of nozzles: grey on every ship. */
@@ -44,10 +49,68 @@ const FAMILIES: readonly Family[] = [
       blue: "glow",
     },
   },
-  { of: /^drive\./, surfaces: { blue: "glow" } },
+  // The great fins of these are their primary: pale, so that they stand out from the hull.
+  {
+    of: /^drive\.resonance/,
+    surfaces: {
+      primary: "body",
+      secondary: "bold",
+      trim: "bold",
+      accent: "accent",
+      blue: "glow",
+    },
+  },
+  {
+    of: /^drive\.rcs/,
+    surfaces: {
+      primary: "body",
+      secondary: "slate",
+      trim: "bold",
+      accent: "accent",
+      blue: "glow",
+    },
+  },
+  {
+    of: /^drive\.(vtol|warp)/,
+    surfaces: {
+      primary: "bold",
+      secondary: "body",
+      trim: "bold",
+      accent: "accent",
+      blue: "glow",
+    },
+  },
+  {
+    of: /^module\.sensor-dish/,
+    surfaces: {
+      primary: "show",
+      secondary: "slate",
+      trim: "edge",
+      accent: "accent",
+    },
+  },
+  // Flat things without a foot: their frame carries the colour.
+  {
+    of: /^module\.(docking-port|solar-array)/,
+    surfaces: {
+      primary: "body",
+      secondary: "bold",
+      trim: "bold",
+      accent: "accent",
+    },
+  },
+  {
+    of: /^module\.(shield-emitter|radar-array|scanner-mast|relay-beacon|tractor-projector|salvage-arm|docking-clamp)/,
+    surfaces: {
+      primary: "body",
+      secondary: "bold",
+      trim: "edge",
+      accent: "accent",
+    },
+  },
   // Coloured boxes with plain teeth round the fans.
   {
-    of: /^module\.radiator/,
+    of: /^(cover$|module\.(radiator|heat-sink))/,
     surfaces: {
       primary: "body",
       secondary: "bold",
@@ -93,16 +156,16 @@ const slotOf = (
   { primary, secondary, trim }: ShipStructurePaint["hull"],
 ): ShipKitSlot | "slate" => {
   if (role === "accent") return "accent";
-  if (role === "body")
-    return chroma(primary) < 0.1 && Math.max(...primary) < 0.4
-      ? "slate"
-      : "primary";
+  const dull = chroma(primary) < 0.1 && Math.max(...primary) < 0.4;
+  if (role === "body" || (role === "show" && !dull))
+    return dull ? "slate" : "primary";
+  if (role === "edge" && dull) return "slate";
   // A dark hull without a strong second colour shows its signal colour.
   if (
     Math.max(chroma(trim), chroma(secondary)) < 0.1 &&
     Math.max(...primary) < 0.2
   )
-    return "accent";
+    return role === "edge" ? "slate" : "accent";
   return purity(trim) > purity(secondary) ? "trim" : "secondary";
 };
 
