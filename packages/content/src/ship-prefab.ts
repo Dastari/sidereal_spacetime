@@ -162,6 +162,8 @@ export interface PrefabRoom {
   rect: [number, number, number, number];
   /** Cargo-only loading area in plan metres, on half-metre boundaries. Replaces default furniture. */
   cargoGrid?: [number, number, number, number];
+  /** Only what the document places stands here: the room type adds no furniture of its own. */
+  placedOnly?: true;
   /**
    * Optional cosmetic dressing choice: omitted = default/inherit, null = disabled (bare),
    * integer 0..2147483647 = locked deterministic seed. Purely cosmetic; never creates
@@ -640,7 +642,7 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
         v,
         p,
         ["id", "label", "type", "deck", "rect"],
-        ["dressingSeed", "cargoGrid"],
+        ["dressingSeed", "cargoGrid", "placedOnly"],
       );
       const rect = arr(r.rect, `${p}.rect`, 4).map((n, k) =>
         int(n, `${p}.rect[${k}]`),
@@ -670,6 +672,10 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
         )
           fail(`${p}.cargoGrid`, "expected a rectangle inside a cargo room");
         room.cargoGrid = grid as PrefabRoom["rect"];
+      }
+      if (r.placedOnly !== undefined) {
+        if (r.placedOnly !== true) fail(`${p}.placedOnly`, "expected true");
+        room.placedOnly = true;
       }
       if (r.dressingSeed !== undefined) {
         room.dressingSeed =
@@ -1932,7 +1938,7 @@ export function deriveInterior(
       text: room.label,
       at: [(x0 + x1) / 2, (y0 + y1) / 2],
     });
-    if (room.cargoGrid) continue;
+    if (room.cargoGrid || room.placedOnly) continue;
     if (spec.control) {
       // Control rooms: the pilot seat faces fore on the room's centre line near the bow end;
       // consoles sit ahead of it (their operator looks fore) and banks behind it (worked from the
