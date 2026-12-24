@@ -38,6 +38,7 @@ import {
 } from "@sidereal/sim/ship-build-queue";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import { shipOrder } from "@sidereal/sim/ship-order";
+import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { editVessel, PLAYER_PROFILE } from "@sidereal/sim/vessel-edit";
 import { activeCharacterFor } from "./active-character";
 import { connectedActor } from "./cargo-containers";
@@ -67,7 +68,12 @@ import {
 } from "./ship-operator";
 import { devicesOf } from "./ship-running";
 import { berthClaimOf } from "./station-berths";
-import { freightRow, keepFreight, takeFreight } from "./station-freight";
+import {
+  freightIsCrafted,
+  freightRow,
+  keepFreight,
+  takeFreight,
+} from "./station-freight";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { requireOpen, servedAt } from "./station-shops";
 
@@ -367,16 +373,33 @@ function findGridSlot(
   return null;
 }
 
-/** Atomically deducts `bill` from station freight (when docked), ship hold, crates, and inventory. */
+function itemLabel(definitionId: string): string {
+  try {
+    return inventoryDefinition(definitionId).name;
+  } catch {
+    return definitionId;
+  }
+}
+
+function isCraftedItem(db: Db, itemId: string): boolean {
+  return (
+    db.inventoryItemPin.itemId.find(itemId)?.source === CRAFTED_ITEM_SOURCE ||
+    db.itemRoll?.itemId.find(itemId)?.source === CRAFTED_ITEM_SOURCE
+  );
+}
+
+/** Atomically deducts `bill` from station freight (when docked), ship hold, crates, and inventory.
+ * Returns definitionIds where any reserved unit came from a crafted stack (preserves #1081 cap). */
 function reserveMaterialBill(
   ctx: Context,
   actor: Actor,
   shipId: string,
   stationId: string,
   bill: Readonly<Bill>,
-) {
+): string[] {
   const containers = sourceContainers(ctx.db, actor.id, shipId);
   const touchedShip = new Set<string>();
+  const craftedDefs = new Set<string>();
   let touchedPersonal = false;
 
   for (const [definitionId, needed] of Object.entries(bill)) {
@@ -387,6 +410,7 @@ function reserveMaterialBill(
       const f = freightRow(ctx, actor.id, stationId, definitionId, COMMON);
       if (f && f.quantity > 0) {
         const take = Math.min(left, f.quantity);
+        if (freightIsCrafted(ctx.db, f.id)) craftedDefs.add(definitionId);
         takeFreight(ctx, f, take);
         left -= take;
       }
@@ -406,6 +430,7 @@ function reserveMaterialBill(
         if (left <= 0) break;
         const have = item.quantity ?? 1;
         const take = Math.min(left, have);
+        if (isCraftedItem(ctx.db, item.id)) craftedDefs.add(definitionId);
         if (take < have) {
           ctx.db.inventoryItem.id.update({ ...item, quantity: have - take });
         } else {
@@ -418,7 +443,7 @@ function reserveMaterialBill(
         else touchedPersonal = true;
       }
     }
-    if (left > 0) fail(`Missing material: ${definitionId}`);
+    if (left > 0) fail(`Missing material: ${itemLabel(definitionId)}`);
   }
 
   for (const cid of touchedShip) bumpShipContainerRevision(ctx, cid);
@@ -431,15 +456,160 @@ function reserveMaterialBill(
         revision: st.revision + 1n,
       });
   }
+  return [...craftedDefs].sort();
 }
 
-/** Returns materials/parts to station Freight exchange (when docked) or ship hold/crates/inventory. */
+type PlannedReturnOp =
+  | {
+      kind: "merge";
+      containerId: string;
+      isShip: boolean;
+      itemId: string;
+      definitionId: string;
+      add: number;
+    }
+  | {
+      kind: "insert";
+      containerId: string;
+      isShip: boolean;
+      definitionId: string;
+      x: number;
+      y: number;
+      rotated: boolean;
+      quantity: number;
+    };
+
+/** Dry-run planner for returning a full bill to ship hold/crates/inventory without overlap or overflow. */
+function planContainerReturn(
+  ctx: Context,
+  defs: ReturnType<typeof itemDefinitions>,
+  containers: readonly { id: string; isShip: boolean }[],
+  bill: Readonly<Bill>,
+):
+  | { ok: true; ops: PlannedReturnOp[] }
+  | { ok: false; definitionId: string; missing: number; reason: string } {
+  const sim = containers.map(({ id, isShip }) => {
+    const c = ctx.db.inventoryContainer.id.find(id)!;
+    const rawItems = [...ctx.db.inventoryItem.by_container.filter(id)];
+    const boxes: { x: number; y: number; w: number; h: number }[] = [];
+    const stacks: { id: string; definitionId: string; quantity: number }[] = [];
+    let usedMassKg = 0;
+    for (const item of rawItems) {
+      const d = defs.find(item);
+      const w = d ? (item.rotated ? d.height : d.width) : 1;
+      const h = d ? (item.rotated ? d.width : d.height) : 1;
+      boxes.push({ x: item.x, y: item.y, w, h });
+      const qty = item.quantity ?? 1;
+      usedMassKg += (d?.massKg ?? 0) * qty;
+      if (!item.equipmentSlot) {
+        stacks.push({
+          id: item.id,
+          definitionId: item.definitionId,
+          quantity: qty,
+        });
+      }
+    }
+    return {
+      id,
+      isShip,
+      width: c.width,
+      height: c.height,
+      maxMassKg: c.maxMassKg > 0 ? c.maxMassKg : Infinity,
+      usedMassKg,
+      boxes,
+      stacks,
+    };
+  });
+
+  const ops: PlannedReturnOp[] = [];
+  for (const [definitionId, total] of Object.entries(bill)) {
+    let left = total;
+    if (left <= 0) continue;
+    const def = defs.preview(definitionId);
+    const maxStack = def.maxStack ?? 1;
+    const unitMass = def.massKg ?? 0;
+    const massCapFor = (c: (typeof sim)[number], want: number) => {
+      if (unitMass <= 0 || !Number.isFinite(c.maxMassKg)) return want;
+      const roomKg = Math.max(0, c.maxMassKg - c.usedMassKg + 1e-9);
+      return Math.min(want, Math.floor(roomKg / unitMass));
+    };
+
+    // 1. Stack onto existing stacks first.
+    for (const c of sim) {
+      if (left <= 0) break;
+      for (const stack of c.stacks) {
+        if (left <= 0) break;
+        if (stack.definitionId !== definitionId || stack.quantity >= maxStack)
+          continue;
+        const add = massCapFor(c, Math.min(left, maxStack - stack.quantity));
+        if (add <= 0) continue;
+        stack.quantity += add;
+        c.usedMassKg += add * unitMass;
+        ops.push({
+          kind: "merge",
+          containerId: c.id,
+          isShip: c.isShip,
+          itemId: stack.id,
+          definitionId,
+          add,
+        });
+        left -= add;
+      }
+    }
+
+    // 2. Place remaining units as new stacks in genuinely free grid slots.
+    for (const c of sim) {
+      if (left <= 0) break;
+      while (left > 0) {
+        const units = massCapFor(c, Math.min(left, maxStack));
+        if (units <= 0) break;
+        const slot = findGridSlot(
+          c.width,
+          c.height,
+          c.boxes,
+          def.width,
+          def.height,
+        );
+        if (!slot) break;
+        const w = slot.rotated ? def.height : def.width;
+        const h = slot.rotated ? def.width : def.height;
+        c.boxes.push({ x: slot.x, y: slot.y, w, h });
+        c.usedMassKg += units * unitMass;
+        ops.push({
+          kind: "insert",
+          containerId: c.id,
+          isShip: c.isShip,
+          definitionId,
+          x: slot.x,
+          y: slot.y,
+          rotated: slot.rotated,
+          quantity: units,
+        });
+        left -= units;
+      }
+    }
+
+    if (left > 0) {
+      return {
+        ok: false,
+        definitionId,
+        missing: left,
+        reason: `Make room for ${left} ${itemLabel(definitionId)} first`,
+      };
+    }
+  }
+  return { ok: true, ops };
+}
+
+/** Returns materials/parts to station Freight exchange (when docked) or ship hold/crates/inventory.
+ * Preserves crafted provenance (#1081) and refuses cleanly if containers away from a station lack room. */
 function returnMaterials(
   ctx: Context,
   actor: Actor,
   shipId: string,
   stationId: string,
   bill: Readonly<Bill>,
+  craftedDefs: ReadonlySet<string>,
 ) {
   if (stationId) {
     for (const [definitionId, quantity] of Object.entries(bill)) {
@@ -452,126 +622,65 @@ function returnMaterials(
           COMMON,
           quantity,
           Infinity,
+          craftedDefs.has(definitionId) ? CRAFTED_ITEM_SOURCE : undefined,
         );
     }
     return;
   }
-  // Away from a station: place into ship crates/hold or personal inventory (never lose material).
   const defs = itemDefinitions(ctx);
   const containers = sourceContainers(ctx.db, actor.id, shipId);
+  const plan = planContainerReturn(ctx, defs, containers, bill);
+  if (!plan.ok) fail(plan.reason);
+
   const touchedShip = new Set<string>();
   let touchedPersonal = false;
-
-  for (const [definitionId, total] of Object.entries(bill)) {
-    let left = total;
-    if (left <= 0) continue;
-    const def = defs.preview(definitionId);
-    const maxStack = def.maxStack ?? 1;
-    // Stack onto existing stacks first.
-    for (const { id: containerId, isShip } of containers) {
-      if (left <= 0) break;
-      for (const item of ctx.db.inventoryItem.by_container.filter(
-        containerId,
-      )) {
-        if (left <= 0) break;
-        const have = item.quantity ?? 1;
-        if (
-          item.definitionId !== definitionId ||
-          item.equipmentSlot ||
-          have >= maxStack
-        )
-          continue;
-        const add = Math.min(left, maxStack - have);
-        ctx.db.inventoryItem.id.update({ ...item, quantity: have + add });
-        left -= add;
-        if (isShip) touchedShip.add(containerId);
-        else touchedPersonal = true;
-      }
-    }
-    // Place remaining units as new stacks in available grid slots.
-    for (const { id: containerId, isShip } of containers) {
-      if (left <= 0) break;
-      const c = ctx.db.inventoryContainer.id.find(containerId)!;
-      while (left > 0) {
-        const units = Math.min(left, maxStack);
-        const existing = [
-          ...ctx.db.inventoryItem.by_container.filter(containerId),
-        ].map((i) => {
-          const d = defs.find(i);
-          const w = d ? (i.rotated ? d.height : d.width) : 1;
-          const h = d ? (i.rotated ? d.width : d.height) : 1;
-          return { x: i.x, y: i.y, w, h };
-        });
-        const slot = findGridSlot(
-          c.width,
-          c.height,
-          existing,
-          def.width,
-          def.height,
-        );
-        if (!slot) break;
-        const itemId = ctx.newUuidV4().toString();
-        defs.stage(itemId, definitionId);
-        ctx.db.inventoryItem.insert({
-          id: itemId,
-          characterId: isShip ? "" : actor.id,
-          definitionId,
-          containerId,
-          equipmentSlot: "",
-          x: slot.x,
-          y: slot.y,
-          rotated: slot.rotated,
-          quantity: units,
-        });
-        const scope =
-          ctx.db.inventoryContainerScope.containerId.find(containerId);
-        if (scope) {
-          ctx.db.inventoryItemMembership.insert({
-            itemId,
-            containerId,
-            rootContainerId: scope.rootContainerId,
-            rootCharacterId: scope.rootCharacterId,
-            revision: 1n,
+  for (const op of plan.ops) {
+    const isCrafted = craftedDefs.has(op.definitionId);
+    if (op.kind === "merge") {
+      const item = ctx.db.inventoryItem.id.find(op.itemId)!;
+      ctx.db.inventoryItem.id.update({
+        ...item,
+        quantity: (item.quantity ?? 1) + op.add,
+      });
+      if (isCrafted) {
+        const pin = ctx.db.inventoryItemPin.itemId.find(item.id);
+        if (pin && pin.source !== CRAFTED_ITEM_SOURCE) {
+          ctx.db.inventoryItemPin.itemId.update({
+            ...pin,
+            source: CRAFTED_ITEM_SOURCE,
           });
         }
-        commitPin(ctx, defs, itemId, "created");
-        left -= units;
-        if (isShip) touchedShip.add(containerId);
-        else touchedPersonal = true;
       }
-    }
-    // If every container on the ship is completely full, keep any overflow in the first ship
-    // container stacked cleanly so cancel never destroys material.
-    if (left > 0 && containers.length > 0) {
-      const { id: containerId, isShip } = containers[0]!;
+    } else {
       const itemId = ctx.newUuidV4().toString();
-      defs.stage(itemId, definitionId);
+      defs.stage(itemId, op.definitionId);
       ctx.db.inventoryItem.insert({
         id: itemId,
-        characterId: isShip ? "" : actor.id,
-        definitionId,
-        containerId,
+        characterId: op.isShip ? "" : actor.id,
+        definitionId: op.definitionId,
+        containerId: op.containerId,
         equipmentSlot: "",
-        x: 0,
-        y: 0,
-        rotated: false,
-        quantity: left,
+        x: op.x,
+        y: op.y,
+        rotated: op.rotated,
+        quantity: op.quantity,
       });
-      const scope =
-        ctx.db.inventoryContainerScope.containerId.find(containerId);
+      const scope = ctx.db.inventoryContainerScope.containerId.find(
+        op.containerId,
+      );
       if (scope) {
         ctx.db.inventoryItemMembership.insert({
           itemId,
-          containerId,
+          containerId: op.containerId,
           rootContainerId: scope.rootContainerId,
           rootCharacterId: scope.rootCharacterId,
           revision: 1n,
         });
       }
-      commitPin(ctx, defs, itemId, "created");
-      if (isShip) touchedShip.add(containerId);
-      else touchedPersonal = true;
+      commitPin(ctx, defs, itemId, isCrafted ? CRAFTED_ITEM_SOURCE : "created");
     }
+    if (op.isShip) touchedShip.add(op.containerId);
+    else touchedPersonal = true;
   }
 
   for (const cid of touchedShip) bumpShipContainerRevision(ctx, cid);
@@ -683,7 +792,13 @@ export function startShipBuildQueue(
   if (!steps.length) fail("Nothing would change");
 
   // Atomically reserve all required materials in one step.
-  reserveMaterialBill(ctx, actor, shipId, dockedStationId, required);
+  const craftedDefs = reserveMaterialBill(
+    ctx,
+    actor,
+    shipId,
+    dockedStationId,
+    required,
+  );
 
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const firstEnd = now + BigInt(steps[0]!.durationMicros);
@@ -702,6 +817,7 @@ export function startShipBuildQueue(
     workSecondsUsed: 0,
     reservedJson: JSON.stringify(required),
     spentJson: JSON.stringify({}),
+    craftedJson: JSON.stringify(craftedDefs),
     status: "active",
     statusReason: "",
     materialsRevision: SHIP_MATERIALS_REVISION,
@@ -794,6 +910,26 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     contentsOf(ctx, shipId),
   );
   const storage = matchStorage(ctx, berthed, after);
+  const back: Bill = { ...step.backBill };
+  addBill(back, rounds);
+  if (!queue.stationId && Object.keys(back).length) {
+    const fit = planContainerReturn(
+      ctx,
+      itemDefinitions(ctx),
+      sourceContainers(ctx.db, actor.id, shipId),
+      back,
+    );
+    if (!fit.ok) {
+      db.shipBuildQueue.shipId.update({
+        ...queue,
+        status: "paused_no_room",
+        statusReason: fit.reason,
+        revision: queue.revision + 1n,
+      });
+      scheduleQueueWake(ctx, shipId, now + RETRY_NO_POWER_MICROS);
+      return;
+    }
+  }
   const revision = nextRevision(
     instance,
     `${queue.operationId}:step:${queue.currentStep}`,
@@ -804,11 +940,12 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   settleStorage(ctx, berthed, storage);
   settleGuns(ctx, shipId, order, catalog);
 
+  const craftedDefs = new Set<string>(
+    JSON.parse(queue.craftedJson || "[]") as string[],
+  );
   // Return any removed parts, material, and magazine rounds from this step.
-  const back: Bill = { ...step.backBill };
-  addBill(back, rounds);
   if (Object.keys(back).length) {
-    returnMaterials(ctx, actor, shipId, queue.stationId, back);
+    returnMaterials(ctx, actor, shipId, queue.stationId, back, craftedDefs);
   }
 
   // Move this step's material from reserved -> spent.
@@ -849,7 +986,14 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   if (nextIndex >= steps.length) {
     // Queue complete! Return any residual reserved material if non-empty.
     if (Object.keys(reserved).length)
-      returnMaterials(ctx, actor, shipId, queue.stationId, reserved);
+      returnMaterials(
+        ctx,
+        actor,
+        shipId,
+        queue.stationId,
+        reserved,
+        craftedDefs,
+      );
     clearQueueWake(db, shipId);
     db.shipBuildQueue.shipId.delete(shipId);
     return;
@@ -890,8 +1034,11 @@ export function cancelShipBuildQueue(
   if (queue.characterId !== actor.id) fail("This is not your build queue");
 
   const reserved = JSON.parse(queue.reservedJson) as Bill;
+  const craftedDefs = new Set<string>(
+    JSON.parse(queue.craftedJson || "[]") as string[],
+  );
   if (Object.keys(reserved).length) {
-    returnMaterials(ctx, actor, shipId, queue.stationId, reserved);
+    returnMaterials(ctx, actor, shipId, queue.stationId, reserved, craftedDefs);
   }
   clearQueueWake(db, shipId);
   db.shipBuildQueue.shipId.delete(shipId);

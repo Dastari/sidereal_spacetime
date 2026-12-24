@@ -28,7 +28,10 @@ import {
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { commitPin, itemDefinitions } from "./item-definitions";
 import { recordLifecycleEvent } from "./lifecycle";
-import { SHOP_ITEM_SOURCE } from "@sidereal/sim/station-shops";
+import {
+  CRAFTED_ITEM_SOURCE,
+  SHOP_ITEM_SOURCE,
+} from "@sidereal/sim/station-shops";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -50,6 +53,17 @@ const dockedShips = (ctx: Pick<Context, "db">, stationId: string) =>
     .map((claim) => claim.shipId)
     .sort();
 
+/** True if this waiting Freight exchange row holds any crafted units (#1081, #986). */
+export function freightIsCrafted(
+  db: Pick<ReadContext["db"], "stationFreightOrigin">,
+  freightId: string,
+): boolean {
+  return (
+    db.stationFreightOrigin?.freightId.find(freightId)?.source ===
+    CRAFTED_ITEM_SOURCE
+  );
+}
+
 /** Put up to `quantity` units into the crates and cabinets of a ship. Returns how many
  * found room; each unit or stack goes whole into one crate. */
 function loadShip(
@@ -60,6 +74,7 @@ function loadShip(
   definitionId: string,
   quantity: number,
   causationId: string,
+  itemSource: string = SHOP_ITEM_SOURCE,
 ): number {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const d = defs.preview(definitionId);
@@ -148,7 +163,7 @@ function loadShip(
         ...plan.placement!,
         quantity: units,
       });
-      commitPin(ctx, defs, id, SHOP_ITEM_SOURCE);
+      commitPin(ctx, defs, id, itemSource);
       ctx.db.inventoryItemMembership.insert({
         itemId: id,
         revision: 1n,
@@ -172,6 +187,15 @@ function loadShip(
       const target = ctx.db.inventoryItem.id.find(plan.mergeTargetItemId!)!;
       const total = plan.destinationQuantity!;
       ctx.db.inventoryItem.id.update({ ...target, quantity: total });
+      if (itemSource === CRAFTED_ITEM_SOURCE) {
+        const pin = ctx.db.inventoryItemPin.itemId.find(target.id);
+        if (pin && pin.source !== CRAFTED_ITEM_SOURCE) {
+          ctx.db.inventoryItemPin.itemId.update({
+            ...pin,
+            source: CRAFTED_ITEM_SOURCE,
+          });
+        }
+      }
       recordLifecycleEvent(ctx, mentioned(target.id), "object.updated", cause, {
         quantity: total,
         bought: units,
@@ -234,6 +258,8 @@ export function keepFreight(
   left: number,
   /** What is taken out of a ship always finds a place: it is no reason to refuse the work. */
   most = FREIGHT_QUANTITY_MAX,
+  /** Optional provenance; crafted goods stay marked so withdrawing cannot bypass the #1081 cap. */
+  source?: string,
 ) {
   const mine = [...ctx.db.stationFreight.by_character.filter(actor.id)];
   const same = mine.find(
@@ -244,6 +270,8 @@ export function keepFreight(
   );
   if ((same?.quantity ?? 0) + left > most)
     fail("Collect what waits at the Freight exchange first");
+  const id =
+    same?.id ?? JSON.stringify([actor.id, stationId, definitionId, quality]);
   if (same)
     ctx.db.stationFreight.id.update({
       ...same,
@@ -254,7 +282,7 @@ export function keepFreight(
     if (mine.length >= FREIGHT_ROWS_MAX)
       fail("Collect what waits at the Freight exchange first");
     ctx.db.stationFreight.insert({
-      id: JSON.stringify([actor.id, stationId, definitionId, quality]),
+      id,
       characterId: actor.id,
       stationId,
       definitionId,
@@ -263,12 +291,27 @@ export function keepFreight(
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
   }
+  if (source === CRAFTED_ITEM_SOURCE && ctx.db.stationFreightOrigin) {
+    const existing = ctx.db.stationFreightOrigin.freightId.find(id);
+    if (!existing)
+      ctx.db.stationFreightOrigin.insert({
+        freightId: id,
+        source: CRAFTED_ITEM_SOURCE,
+      });
+    else if (existing.source !== CRAFTED_ITEM_SOURCE)
+      ctx.db.stationFreightOrigin.freightId.update({
+        ...existing,
+        source: CRAFTED_ITEM_SOURCE,
+      });
+  }
 }
 /** Use up goods that wait there, as the caller has counted them in `freightRow`. */
 export function takeFreight(ctx: Context, row: Freight, quantity: number) {
   if (quantity > row.quantity) fail("There are not that many waiting");
-  if (quantity === row.quantity) ctx.db.stationFreight.id.delete(row.id);
-  else
+  if (quantity === row.quantity) {
+    ctx.db.stationFreight.id.delete(row.id);
+    ctx.db.stationFreightOrigin?.freightId.delete(row.id);
+  } else
     ctx.db.stationFreight.id.update({
       ...row,
       quantity: row.quantity - quantity,
@@ -308,6 +351,9 @@ export function loadFreight(
     )
   )
     fail("Dock your ship at this station first");
+  const itemSource = freightIsCrafted(ctx.db, row.id)
+    ? CRAFTED_ITEM_SOURCE
+    : SHOP_ITEM_SOURCE;
   const loaded = loadShip(
     ctx,
     actor,
@@ -316,10 +362,13 @@ export function loadFreight(
     row.definitionId,
     row.quantity,
     causationId,
+    itemSource,
   );
   if (!loaded) fail("Nothing on that ship has room for this");
-  if (loaded === row.quantity) ctx.db.stationFreight.id.delete(row.id);
-  else
+  if (loaded === row.quantity) {
+    ctx.db.stationFreight.id.delete(row.id);
+    ctx.db.stationFreightOrigin?.freightId.delete(row.id);
+  } else
     ctx.db.stationFreight.id.update({
       ...row,
       quantity: row.quantity - loaded,

@@ -19,7 +19,8 @@ import { ownShipBuildQueue, shipBuildMode } from "./ship-build-queue";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { placeOnStation } from "./station-plan-host";
-import { keepFreight } from "./station-freight";
+import { keepFreight, loadFreight } from "./station-freight";
+import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 
 const STATION = "queue-keystone";
 let world: ReturnType<typeof createWorldTestContext>;
@@ -510,4 +511,357 @@ it("finishes piece by piece while offline/restarted and requires a powered drone
       (f) => f.design === "cabin.stool",
     ),
   ).toBe(true);
+}, 120_000);
+
+const installTestDroneBay = (ctx: any) => {
+  if (!ctx.db.shipPowerDevice.id.find("test-bay-dev")) {
+    ctx.db.shipPowerDevice.insert({
+      id: "test-bay-dev",
+      shipId: S,
+      mountId: "mount:test-bay",
+      definition: "ship-components-v1@1/drone-bay.md@1",
+      energyJ: 0,
+      running: true,
+      issuedMicros: 0n,
+    });
+  }
+  if (!ctx.db.shipRepairBay.deviceId.find("test-bay-dev")) {
+    ctx.db.shipRepairBay.insert({
+      deviceId: "test-bay-dev",
+      shipId: S,
+      mountId: "mount:test-bay",
+      enabled: true,
+      stateJson: JSON.stringify({
+        stock: {},
+        bench: { facility: "fabricator_sm" },
+        bay: {
+          origin: [0, 0, 0],
+          rangeM: 25,
+          slots: 2,
+          activeKw: 20,
+          drones: [{ slot: 0 }, { slot: 1 }],
+        },
+      }),
+      revision: 1n,
+    });
+  }
+};
+
+it("preserves crafted provenance on cancel both away from station and through station freight (#1081, #986)", () => {
+  // Currently away from station (berth claim was deleted in previous test).
+  const holdId = [...db().instanceInventoryBinding.by_instance.filter(S)][0]!
+    .containerId;
+  // Clear old hold items first so we know exact pin sources.
+  operator((ctx) => {
+    installTestDroneBay(ctx);
+    for (const item of [...ctx.db.inventoryItem.by_container.filter(holdId)]) {
+      ctx.db.inventoryItem.id.delete(item.id);
+      ctx.db.inventoryItemMembership.itemId.delete(item.id);
+      ctx.db.inventoryItemPin.itemId.delete(item.id);
+    }
+    // Insert crafted alloy-sheet + normal metal-frame.
+    ctx.db.inventoryItem.insert({
+      id: "crafted-alloy-1",
+      characterId: "",
+      definitionId: "alloy-sheet",
+      containerId: holdId,
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 10,
+    });
+    ctx.db.inventoryItemPin.insert({
+      itemId: "crafted-alloy-1",
+      definitionId: "alloy-sheet",
+      itemRevision: 1n,
+      weaponRevision: 0n,
+      source: CRAFTED_ITEM_SOURCE,
+      pinnedMicros: 0n,
+    });
+    ctx.db.inventoryItem.insert({
+      id: "shop-frame-1",
+      characterId: "",
+      definitionId: "metal-frame",
+      containerId: holdId,
+      equipmentSlot: "",
+      x: 1,
+      y: 0,
+      rotated: false,
+      quantity: 10,
+    });
+    ctx.db.inventoryItemPin.insert({
+      itemId: "shop-frame-1",
+      definitionId: "metal-frame",
+      itemRevision: 1n,
+      weaponRevision: 0n,
+      source: "shop",
+      pinnedMicros: 0n,
+    });
+  });
+
+  const stoolCmd: VesselCommand[] = [
+    {
+      do: "place",
+      id: "crafted-check-stool",
+      what: "cabin.stool",
+      at: [6.8, 0.4],
+      turn: "port",
+    },
+  ];
+  // 1) Away from station: reserve crafted alloy-sheet, cancel -> returned item stays "crafted".
+  const awayArgs = {
+    shipId: S,
+    expectedInstanceRevision: instance().revision,
+    commandsJson: JSON.stringify(stoolCmd),
+    operationId: `crafted-away-${++ops}`,
+  };
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, awayArgs),
+  );
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.cancelShipBuildQueue(ctx, {
+      shipId: S,
+      operationId: `crafted-away-cancel-${++ops}`,
+    }),
+  );
+  const returnedAlloy = [
+    ...db().inventoryItem.by_container.filter(holdId),
+  ].find((i: any) => i.definitionId === "alloy-sheet");
+  expect(returnedAlloy).toBeTruthy();
+  expect(db().inventoryItemPin.itemId.find(returnedAlloy.id)?.source).toBe(
+    CRAFTED_ITEM_SOURCE,
+  );
+
+  // 2) Docked at station: reserve crafted alloy-sheet -> cancel sends to stationFreight
+  //    marked crafted -> loadFreight onto ship keeps "crafted" source (cannot launder to "shop").
+  const berth = shipBerths(KEYSTONE_PLAN).find((b) => b.kind === "collar")!;
+  const entryId = shipPrefabBinding(db(), S)!.eva!.entries[0]!.id;
+  operator((ctx) => {
+    // Clear existing station freight for alloy-sheet so we test a clean freight row.
+    for (const f of [...ctx.db.stationFreight.by_character.filter(me)]) {
+      if (
+        f.definitionId === "alloy-sheet" ||
+        f.definitionId === "metal-frame"
+      ) {
+        ctx.db.stationFreight.id.delete(f.id);
+        ctx.db.stationFreightOrigin.freightId.delete(f.id);
+      }
+    }
+    ctx.db.stationBerthClaim.insert({
+      shipId: S,
+      stationId: STATION,
+      berthKey: `${STATION}/${berth.id}`,
+      berthId: berth.id,
+      wantedBerthId: "",
+      entryId,
+      kind: "collar",
+      characterId: me,
+      phase: "docked",
+      collarM: 0,
+      shiftM: 0,
+      fromX: 0,
+      fromY: 0,
+      fromVx: 0,
+      fromVy: 0,
+      fromHeading: 0,
+      fromOmega: 0,
+      toX: 0,
+      toY: 0,
+      toHeading: 0,
+      moveSeconds: 0,
+      collarOut: true,
+      doorOpened: false,
+      queuedMicros: 0n,
+      expiresMicros: 0n,
+      phaseMicros: 0n,
+      revision: 1n,
+    });
+  });
+
+  const dockedArgs = {
+    shipId: S,
+    expectedInstanceRevision: instance().revision,
+    commandsJson: JSON.stringify(stoolCmd),
+    operationId: `crafted-docked-${++ops}`,
+  };
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, dockedArgs),
+  );
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.cancelShipBuildQueue(ctx, {
+      shipId: S,
+      operationId: `crafted-docked-cancel-${++ops}`,
+    }),
+  );
+  const freightAlloy = [...db().stationFreight.by_character.filter(me)].find(
+    (f: any) => f.definitionId === "alloy-sheet" && f.stationId === STATION,
+  );
+  expect(freightAlloy).toBeTruthy();
+  expect(
+    db().stationFreightOrigin.freightId.find(freightAlloy.id)?.source,
+  ).toBe(CRAFTED_ITEM_SOURCE);
+
+  // Withdraw from station freight into ship crate via loadFreight -> must stay "crafted"!
+  const crateId = [...db().shipCargoContainer.by_ship.filter(S)][0]!.id;
+  operator((ctx) => {
+    // Empty crate so loadFreight places cleanly into it.
+    for (const item of [...ctx.db.inventoryItem.by_container.filter(crateId)]) {
+      ctx.db.inventoryItem.id.delete(item.id);
+      ctx.db.inventoryItemMembership.itemId.delete(item.id);
+      ctx.db.inventoryItemPin.itemId.delete(item.id);
+    }
+  });
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    loadFreight(
+      ctx,
+      ctx.db.character.id.find(me)!,
+      STATION,
+      { freightId: freightAlloy.id, shipId: S },
+      `load-crafted-${++ops}`,
+    ),
+  );
+  const loadedAlloy = [...db().inventoryItem.by_container.filter(crateId)].find(
+    (i: any) => i.definitionId === "alloy-sheet",
+  );
+  expect(loadedAlloy).toBeTruthy();
+  expect(db().inventoryItemPin.itemId.find(loadedAlloy.id)?.source).toBe(
+    CRAFTED_ITEM_SOURCE,
+  );
+}, 120_000);
+
+it("refuses cancel away from a station when containers are full instead of overlapping at (0,0) (#986)", () => {
+  // Undock again so returns go to ship hold / crates / inventory.
+  const holdId = [...db().instanceInventoryBinding.by_instance.filter(S)][0]!
+    .containerId;
+  const crateId = [...db().shipCargoContainer.by_ship.filter(S)][0]!.id;
+  const pocketIds = [...db().inventoryContainer.by_character.filter(me)]
+    .filter((c: any) => c.kind === "grid")
+    .map((c: any) => c.id);
+
+  operator((ctx) => {
+    ctx.db.stationBerthClaim.shipId.delete(S);
+    installTestDroneBay(ctx);
+    // Clear hold and stock exact materials for a stool.
+    for (const item of [...ctx.db.inventoryItem.by_container.filter(holdId)]) {
+      ctx.db.inventoryItem.id.delete(item.id);
+      ctx.db.inventoryItemMembership.itemId.delete(item.id);
+      ctx.db.inventoryItemPin.itemId.delete(item.id);
+    }
+    ctx.db.inventoryItem.insert({
+      id: "overflow-alloy",
+      characterId: "",
+      definitionId: "alloy-sheet",
+      containerId: holdId,
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 10,
+    });
+    ctx.db.inventoryItem.insert({
+      id: "overflow-frame",
+      characterId: "",
+      definitionId: "metal-frame",
+      containerId: holdId,
+      equipmentSlot: "",
+      x: 1,
+      y: 0,
+      rotated: false,
+      quantity: 10,
+    });
+  });
+
+  const stoolCmd: VesselCommand[] = [
+    {
+      do: "place",
+      id: "overflow-check-stool",
+      what: "cabin.stool",
+      at: [6.8, 0.4],
+      turn: "port",
+    },
+  ];
+  const startArgs = {
+    shipId: S,
+    expectedInstanceRevision: instance().revision,
+    commandsJson: JSON.stringify(stoolCmd),
+    operationId: `overflow-start-${++ops}`,
+  };
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, startArgs),
+  );
+  // Pause the queue (power loss) and pack EVERY cell of hold, crates, and pockets with 1x1 filler.
+  const qBefore = db().shipBuildQueue.shipId.find(S)!;
+  const allContainerIds = [holdId, crateId, ...pocketIds];
+  operator((ctx) => {
+    ctx.db.shipBuildQueue.shipId.update({
+      ...qBefore,
+      status: "paused_no_power",
+      statusReason: "Drone bay has no power",
+    });
+    let fillerSeq = 0;
+    for (const cid of allContainerIds) {
+      for (const item of [...ctx.db.inventoryItem.by_container.filter(cid)]) {
+        ctx.db.inventoryItem.id.delete(item.id);
+        ctx.db.inventoryItemMembership.itemId.delete(item.id);
+        ctx.db.inventoryItemPin.itemId.delete(item.id);
+      }
+      const c = ctx.db.inventoryContainer.id.find(cid)!;
+      for (let y = 0; y < c.height; y++) {
+        for (let x = 0; x < c.width; x++) {
+          ctx.db.inventoryItem.insert({
+            id: `filler-${cid}-${++fillerSeq}`,
+            characterId: cid === holdId || cid === crateId ? "" : me,
+            definitionId: "ration-pack",
+            containerId: cid,
+            equipmentSlot: "",
+            x,
+            y,
+            rotated: false,
+            quantity: 1,
+          });
+        }
+      }
+    }
+  });
+
+  // Cancel must refuse clearly, keep the queue paused with everything reserved, and NEVER overlap (0,0).
+  expect(() =>
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.cancelShipBuildQueue(ctx, {
+        shipId: S,
+        operationId: `overflow-cancel-fail-${++ops}`,
+      }),
+    ),
+  ).toThrow(/Make room for \d+ .+ first/);
+
+  const qStillPaused = db().shipBuildQueue.shipId.find(S)!;
+  expect(qStillPaused).toBeTruthy();
+  expect(qStillPaused.status).toBe("paused_no_power");
+  expect(qStillPaused.reservedJson).toBe(qBefore.reservedJson);
+  // Verify cell (0,0) in hold still has only the single filler item (no overlapping stack!).
+  const atOrigin = [...db().inventoryItem.by_container.filter(holdId)].filter(
+    (i: any) => i.x === 0 && i.y === 0,
+  );
+  expect(atOrigin).toHaveLength(1);
+  expect(atOrigin[0].definitionId).toBe("ration-pack");
+
+  // Clear room in the hold -> cancel now succeeds and returns all reserved items cleanly!
+  operator((ctx) => {
+    for (const item of [...ctx.db.inventoryItem.by_container.filter(holdId)]) {
+      ctx.db.inventoryItem.id.delete(item.id);
+    }
+  });
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.cancelShipBuildQueue(ctx, {
+      shipId: S,
+      operationId: `overflow-cancel-ok-${++ops}`,
+    }),
+  );
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  const returned = [...db().inventoryItem.by_container.filter(holdId)];
+  expect(returned.length).toBeGreaterThanOrEqual(1);
+  // No overlapping coordinates.
+  const coords = new Set(returned.map((i: any) => `${i.x},${i.y}`));
+  expect(coords.size).toBe(returned.length);
 }, 120_000);
