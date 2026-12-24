@@ -23,6 +23,7 @@ import {
   STATION_SHOPS,
   type ShopOffer,
   type StationShop,
+  wareKey,
 } from "@sidereal/content/station-shops";
 
 /** What the database remembers about one kind of goods in one shop. */
@@ -56,6 +57,19 @@ export function planShelves(planId: string): readonly Shelf[] {
     plans.set(planId, shelves);
   }
   return shelves;
+}
+const keys = new Map<string, string>();
+/** Names the goods of all shelves of a plan. */
+export function goodsKey(planId: string): string {
+  let key = keys.get(planId);
+  if (key === undefined) {
+    const names = planShelves(planId).map(
+      ({ shop, offer }) => `${shop.id} ${wareKey(offer)}`,
+    );
+    key = `${names.length}/${hash01(...names)}`;
+    keys.set(planId, key);
+  }
+  return key;
 }
 
 /** The station keeps this much of its basics by itself. */
