@@ -13,6 +13,8 @@ import { top } from "./builders";
 import { FED_SENTINEL } from "./sentinel";
 export { FED_SENTINEL };
 import { WATCH_SHIPS } from "./common-watch";
+import { WAYFARER_PLAN } from "./wayfarer-plan";
+export { WAYFARER_PLAN };
 export {
   CW_CUTTER,
   CW_PATROL,
@@ -73,6 +75,8 @@ export function prefabById(
     return BASTION_REPAIR_FIT;
   // Range emplacements resolve for remote rendering without joining the player fleet.
   if (id === FED_SENTINEL.id) return FED_SENTINEL;
+  // A plan under review draws like a ship; nothing builds, sells or issues it.
+  if (id === WAYFARER_PLAN.id) return WAYFARER_PLAN;
   const named = (p: ShipPrefabDocumentV1) => p.id === id;
   // The Watch's own ships resolve the same way, outside the player fleet too.
   return PREFAB_SHIPS.find(named) ?? WATCH_SHIPS.find(named);
