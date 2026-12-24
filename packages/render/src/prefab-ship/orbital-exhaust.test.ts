@@ -209,6 +209,6 @@ it("splits only achieved main thrust over the exact authored outlets", async () 
     ])[0].nozzleY;
   expect(reverse(end + 0.5)).toBe(end + 0.5);
   expect(reverse(end - 1)).toBeCloseTo(
-    end + Math.min(...jets.map((j) => j.radius)),
+    end + 1.3 * Math.min(...jets.map((j) => j.radius)),
   );
 });

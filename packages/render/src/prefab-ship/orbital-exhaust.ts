@@ -79,7 +79,8 @@ export function orbitalNozzles(
 }
 
 /** Reverse jets start in the middle of the drive and come out at its sides. A model that is shorter
- * than the flight data would have them start in the air behind it, so they move into its nozzle. */
+ * than the flight data would have them start in the air behind it, so they move in, behind the lit
+ * floor of its nozzle. */
 function insideDrive(
   jet: ExhaustJet,
   exits: readonly { nozzleX: number; nozzleY: number; radius: number }[],
@@ -93,7 +94,7 @@ function insideDrive(
     ),
   );
   if (ahead >= 0) return jet;
-  const forward = Math.min(...exits.map((e) => e.radius)) - ahead;
+  const forward = 1.3 * Math.min(...exits.map((e) => e.radius)) - ahead;
   return {
     ...jet,
     nozzleX: jet.nozzleX + forward * jet.exhaustX,
