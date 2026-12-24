@@ -69,27 +69,15 @@ export interface ShipPrefabBinding {
 }
 
 const bindings = new Map<string, ShipPrefabBinding | null>();
-/** Parsed prefab binding of a construction instance (cached per instance revision), or null. */
-export function shipPrefabBinding(
-  db: {
-    constructionInstance: {
-      id: {
-        find(
-          id: string,
-        ):
-          | { id: string; revision: bigint; documentJson: string }
-          | null
-          | undefined;
-      };
-    };
-  },
-  shipId: string,
+/** Parsed prefab binding for an already-loaded construction instance (cached per revision), or null. */
+export function shipPrefabBindingOfInstance(
+  instance:
+    { id: string; revision: bigint; documentJson: string } | null | undefined,
 ): ShipPrefabBinding | null {
-  const instance = db.constructionInstance.id.find(shipId);
   if (!instance) return null;
   const key = instance.id + ":" + instance.revision;
   if (bindings.has(key)) return bindings.get(key)!;
-  if (bindings.size >= 128) bindings.clear();
+  if (bindings.size >= 512) bindings.clear();
   let binding: ShipPrefabBinding | null = null;
   try {
     const raw = (
@@ -124,7 +112,7 @@ export function shipPrefabBinding(
             }
           : model;
       binding = {
-        shipId,
+        shipId: instance.id,
         revision: instance.revision,
         doc,
         catalog,
@@ -137,6 +125,24 @@ export function shipPrefabBinding(
   }
   bindings.set(key, binding);
   return binding;
+}
+/** Parsed prefab binding of a construction instance (cached per instance revision), or null. */
+export function shipPrefabBinding(
+  db: {
+    constructionInstance: {
+      id: {
+        find(
+          id: string,
+        ):
+          | { id: string; revision: bigint; documentJson: string }
+          | null
+          | undefined;
+      };
+    };
+  },
+  shipId: string,
+): ShipPrefabBinding | null {
+  return shipPrefabBindingOfInstance(db.constructionInstance.id.find(shipId));
 }
 
 const stateKey = (shipId: string, deviceId: string) => `${shipId}/${deviceId}`;

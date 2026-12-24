@@ -45,21 +45,24 @@ export function stationBodies(
     );
     if (!near.length) continue;
     // Until it is public, only ships of people who know it can touch it.
-    const solidFor = new Set(
-      near
-        .filter(({ id, kind }) => {
-          if (kind === "rock") return true;
-          const owner = db.ship.id.find(id)?.owner;
-          return !!owner && stationKnownTo(db, host, owner);
-        })
-        .map(({ id }) => id),
-    );
-    if (!solidFor.size && host.stage !== "public") continue;
+    let solidFor: Set<string> | undefined;
+    if (host.stage !== "public") {
+      solidFor = new Set(
+        near
+          .filter(({ id, kind }) => {
+            if (kind === "rock") return true;
+            const owner = db.ship.id.find(id)?.owner;
+            return !!owner && stationKnownTo(db, host, owner);
+          })
+          .map(({ id }) => id),
+      );
+      if (!solidFor.size) continue;
+    }
     bodies.push(
       stationRigidBody(
         station,
         { id: `station:${host.stationId}`, ...poseOf(host) },
-        host.stage === "public" ? undefined : solidFor,
+        solidFor,
       ),
     );
   }
