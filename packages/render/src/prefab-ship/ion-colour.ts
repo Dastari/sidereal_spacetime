@@ -1,4 +1,6 @@
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import type { ShipThemeId } from "@sidereal/content/ship-prefab";
+import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 
 const blue = new Color3(0.045, 0.39, 1);
 const red = new Color3(1, 0.065, 0.022);
@@ -9,6 +11,11 @@ export function advanceIonHeat(heat: number, redline: boolean, dt: number) {
   return redline ? Math.min(1, heat + step) : Math.max(0, heat - step);
 }
 
+/** The light of the engines of a faction, strong enough for a flame. */
+export const driveColour = (theme: ShipThemeId) => {
+  const [r, g, b] = SHIP_THEMES[theme].plume;
+  return new Color3(r * r, g * g, b * b);
+};
 export function ionColour(out: Color3, heat: number, base = blue) {
   const blend = heat * heat * (3 - 2 * heat);
   Color3.LerpToRef(base, red, blend, out);

@@ -485,6 +485,8 @@ export async function loadAuthoredStudy(
     /** Generic templates mutate supported palette slots after import. */
     themed?: boolean;
     paintKit?: ReadonlyMap<string, unknown>;
+    /** Surfaces with a paint of their own, by model and by name. */
+    named?: (piece: string, material: string) => boolean;
     /** Source-pinned reusable object metadata; independent of scene and placement names. */
     assetLighting?: ReadonlyMap<string, AuthoredAssetLighting>;
     /** Optional grammar clipping/deformation, after the native node and instance transforms.
@@ -708,7 +710,11 @@ export async function loadAuthoredStudy(
           solid !== undefined
             ? solidKey(pooled)
             : paint
-              ? paintFamily(pooled, coated)
+              ? paintFamily(
+                  pooled,
+                  coated,
+                  options.named?.(piece.id, original.name),
+                )
               : undefined;
         pieceTriangles += data.indices.length / 3;
         importedPrimitives++;
@@ -860,6 +866,7 @@ export async function loadAuthoredStudy(
             start: group.geometry.positions.length / 3,
             name: original.name,
             colour: pooled.albedoColor.asArray(),
+            piece: piece.id,
             ...(solid !== undefined ? { finish: solid } : {}),
           });
           appendTransformed(
