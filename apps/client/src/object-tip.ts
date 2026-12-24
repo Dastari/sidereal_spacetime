@@ -35,6 +35,9 @@ export type TipCommand =
   | { kind: "airlock"; stationId: string }
   | { kind: "shuttle" };
 export interface TipOffer extends OfferedAction {
+  /** The whole of it in one line, where the title does not show: "Trade with
+   * Aisha Masuda". */
+  brief?: string;
   run: TipCommand;
 }
 /** x, y as on the deck, heights from its floor: from, to. */
@@ -50,6 +53,8 @@ export interface TipObject {
   /** As the picture knows it, so that a click and the pointer find it. */
   id: string;
   name: string;
+  /** Under the name: who that is, "Cook, Food terrace". */
+  note?: string;
   /** Used where the picture has no such object, or to mean a part of it. */
   box: TipBox;
   /** The box is a part of the object, for example one of four lockers. */
@@ -144,6 +149,11 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
         : (withStandUp(object.offers, actor) as readonly OfferedAction[]),
     actions = objectActions(offers, actor);
   if (!actions.length) return undefined;
+  const briefly = new Map(
+    choice.by === "near"
+      ? object.offers.map(({ id, brief }) => [id, brief])
+      : [],
+  );
   const runs = new Map<string, TipCommand>(
     object.offers.map(({ id, run }) => [id, run]),
   );
@@ -152,7 +162,7 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
     by: choice.by,
     rows: actions.map(({ id, label, allowed, key, why }) => ({
       id,
-      label,
+      label: briefly.get(id) ?? label,
       allowed,
       ...(key && { key }),
       ...(why && { why }),

@@ -9,6 +9,7 @@ import {
   DESK_REACH_M,
   shopLayout,
 } from "@sidereal/content/station-shop-layout";
+import { shopNpc } from "@sidereal/content/npcs";
 import {
   STATION_SHOPS,
   type StationShop,
@@ -86,6 +87,8 @@ type Crate = ReturnType<typeof openableFixtures>[number];
 interface Thing {
   id: string;
   name: string;
+  /** Under the name: the work of who serves there. */
+  note?: string;
   deck: number;
   room: string;
   box: TipBox;
@@ -260,7 +263,10 @@ function thingsOf(station: CompiledStation) {
           [x, y] = wingToStation(wing, desk.at);
         if (!made) continue;
         made.shop!.desks.push({ x, y });
-        made.name = shop.name;
+        // One deals with the person there, not with a counter (#915).
+        const npc = shopNpc(shop);
+        made.name = npc?.name ?? shop.name;
+        if (npc) made.note = `${npc.role}, ${shop.name}`;
       }
     for (const ware of layout.displays) {
       const [x, y] = wingToStation(wing, ware.at);
@@ -343,11 +349,12 @@ export function stationTips(
     const outside = !at.rooms.includes(room ?? ""),
       offers: TipOffer[] = [];
     if (at.desks.length) {
-      const { panel, label, refusal } = shops.counter(at.shop);
+      const { panel, label, brief, refusal } = shops.counter(at.shop);
       offers.push({
         id: "shop",
         verb: "screen",
         label,
+        ...(brief && { brief }),
         distanceM: Math.min(...at.desks.map(away)),
         reachM: DESK_REACH_M,
         blocked: outside,
@@ -430,7 +437,7 @@ export function stationTips(
   const under =
     input.sitting && stationSeatAt(station, spot.deck, spot.x, spot.y)?.piece;
   function read(thing: Thing): TipObject {
-    const { id, name, accent, seats, crates } = thing;
+    const { id, name, note, accent, seats, crates } = thing;
     if (under && id === stationThingId("piece", under))
       return { ...ownSeatObject("seated", spot, id, name), accent };
     let { box } = thing,
@@ -462,6 +469,7 @@ export function stationTips(
     return {
       id,
       name,
+      ...(note && { note }),
       box,
       ...(part && { part }),
       ...(accent && { accent }),

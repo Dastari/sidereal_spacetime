@@ -3375,6 +3375,7 @@ export default function App({
       hidden = object.own && !uiState.interior;
     return {
       name: object.name,
+      note: object.note,
       accent: object.accent,
       rows,
       brief: by === "near",

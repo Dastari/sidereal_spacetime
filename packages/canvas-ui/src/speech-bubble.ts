@@ -6,6 +6,8 @@ import { palette, rgba, type CanvasUI } from "./toolkit";
 /** What somebody in the world says in passing (#877). */
 export interface SpeechBubble {
   id: string;
+  /** Who says it. */
+  name?: string;
   text: string;
   /** Letters that are out: whole words show, so nothing reads half. */
   shown: number;
@@ -15,6 +17,8 @@ export interface SpeechBubble {
 }
 const SIZE = 15,
   LINE = 20,
+  NAME_SIZE = 12,
+  NAME = 16,
   PAD_X = 12,
   PAD_Y = 8,
   TAIL = 8,
@@ -45,9 +49,9 @@ export const speechRoom = ({ x, y, h }: FaceOnScreen): Rect[] => [
   { x: x - h / 2, y, w: h, h },
   {
     x: x - WIDEST / 2,
-    y: y - TAIL - LINE * 3 - PAD_Y * 2,
+    y: y - TAIL - NAME - LINE * 3 - PAD_Y * 2,
     w: WIDEST,
-    h: TAIL + LINE * 3 + PAD_Y * 2,
+    h: TAIL + NAME + LINE * 3 + PAD_Y * 2,
   },
 ];
 
@@ -131,13 +135,18 @@ export function drawSpeechBubble(
   const lines = ui
     .wrap(bubble.text, WIDEST, SIZE)
     .map((line) => line.trimEnd());
-  const { ctx } = ui;
+  const { ctx } = ui,
+    head = bubble.name ? NAME : 0;
   const w = Math.ceil(
-      Math.max(...lines.map((line) => textWidth(ui, line, SIZE))) + PAD_X * 2,
+      Math.max(
+        bubble.name ? textWidth(ui, bubble.name, NAME_SIZE) : 0,
+        ...lines.map((line) => textWidth(ui, line, SIZE)),
+      ) +
+        PAD_X * 2,
     ),
     rect = placeSpeech(
       bubble,
-      { w, h: lines.length * LINE + PAD_Y * 2 },
+      { w, h: head + lines.length * LINE + PAD_Y * 2 },
       options.bounds,
       options.avoid,
     );
@@ -159,6 +168,11 @@ export function drawSpeechBubble(
   ctx.fill();
   ctx.stroke();
   ctx.restore();
+  if (bubble.name)
+    drawText(ui, bubble.name, rect.x + PAD_X, rect.y + PAD_Y - 1, {
+      size: NAME_SIZE,
+      color: palette.blue,
+    });
   let left = said.length;
   lines.forEach((line, i) => {
     if (left > 0)
@@ -166,7 +180,7 @@ export function drawSpeechBubble(
         ui,
         line.slice(0, left),
         rect.x + PAD_X,
-        rect.y + PAD_Y + i * LINE + 1,
+        rect.y + PAD_Y + head + i * LINE + 1,
         { size: SIZE },
       );
     left -= line.length + 1;

@@ -86,3 +86,19 @@ it("keeps its size from the first word to the last, and takes no clicks", () => 
   expect(areas[2]).toEqual(areas[0]);
   expect(kit.ui.hits).toEqual([]);
 });
+
+it("says above the words who speaks", () => {
+  const drawn = (name?: string) => {
+    let area: { h: number } | undefined;
+    const text = vi.spyOn(kit.ui, "text");
+    text.mockClear();
+    kit.ui.draw = () => {
+      area = drawSpeechBubble(kit.ui, bubble({ name }), { bounds });
+    };
+    kit.paint();
+    return { h: area!.h, words: text.mock.calls.map(([words]) => words) };
+  };
+  const named = drawn("Oliver Shevchuk");
+  expect(named.words[0]).toBe("Oliver Shevchuk");
+  expect(named.h).toBeGreaterThan(drawn().h);
+});

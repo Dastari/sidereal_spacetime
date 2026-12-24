@@ -4,6 +4,7 @@
  * the same person stands at the same place with the same face and name, on every
  * computer and in every visit.
  */
+import PEOPLE from "./people-names.json";
 import { shopKeeperLook } from "./station-shop-keepers";
 import {
   FREIGHT_SHOP_ID,
@@ -61,19 +62,6 @@ export interface NpcProfile {
   at: { planId: string; shopId: string };
 }
 
-const FIRST = {
-  male: `Aldo Bram Cass Dov Emil Fenn Goran Hale Idris Joss Kaspar Levi Milo Nils Otto Pavel
-    Rafe Soren Tomas Ugo Viktor Wim Yusuf Zeno`.split(/\s+/),
-  female:
-    `Ada Bette Carla Dunya Edda Freya Greta Hana Imke Juno Kestrel Lena Mara Nadia Odile Petra
-    Runa Sabine Tilda Uma Vesna Wanda Ysolde Zofia`.split(/\s+/),
-};
-const LAST =
-  `Abara Brandt Castell Dvorak Eklund Ferro Garrick Hollis Ivers Jansen Kovac Lindqvist
-  Marsh Novak Okafor Pell Quist Renn Sato Thorne Umber Vance Whitlock Yarrow Zeller`.split(
-    /\s+/,
-  );
-
 /** A number for one question about somebody. The look has an older one of its own. */
 function chance(id: string, question: string) {
   let n = 0x811c9dc5;
@@ -85,6 +73,11 @@ function chance(id: string, question: string) {
 }
 const pick = <T>(from: readonly T[], id: string, question: string) =>
   from[chance(id, question) % from.length]!;
+
+/** One person for every post, drawn from sourced lists (#899, wiki
+ * Design/Names/People). A new post gets the next free pair written there;
+ * nobody makes up a name here. Until then they go by their work. */
+const NAMES: Readonly<Record<string, string>> = PEOPLE.posts;
 
 const JOBS: Readonly<Record<string, readonly [role: string, trade: NpcTrade]>> =
   {
@@ -120,7 +113,7 @@ function keeper(shop: StationShop): NpcProfile {
       KIOSK_JOBS[shop.neon.icon] ?? ["Shopkeeper", "supplies"];
   return {
     id,
-    name: `${pick(FIRST[look.bodyType], id, "first")} ${pick(LAST, id, "last")}`,
+    name: NAMES[id] ?? role,
     role,
     trade,
     manner: pick(NPC_MANNERS, id, "manner"),
@@ -136,6 +129,13 @@ const PROFILES: ReadonlyMap<string, NpcProfile> = new Map(
 export const npcProfile = (id: string) => PROFILES.get(id);
 export const npcsOf = (planId: string) =>
   [...PROFILES.values()].filter((npc) => npc.at.planId === planId);
+/** What a customer asks them for. */
+export const npcService = ({ trade }: Pick<NpcProfile, "trade">) =>
+  trade === "freight"
+    ? { label: "Collect freight", by: "from" }
+    : trade === "food" || trade === "bar" || trade === "coffee"
+      ? { label: "Order", by: "from" }
+      : { label: "Trade", by: "with" };
 /** Who serves in a shop. */
 export const shopNpc = (shop: Pick<StationShop, "id" | "planId">) =>
   PROFILES.get(npcId(shop.planId, shop.id));

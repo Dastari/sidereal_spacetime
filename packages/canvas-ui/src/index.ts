@@ -405,6 +405,8 @@ export type GameUIState = {
  * CSS pixels. */
 export interface ObjectTipState {
   name: string;
+  /** Under the name, when it was asked for. */
+  note?: string;
   rows: readonly ActionTipRow[];
   /** Nobody asked for it: only what the key does. */
   brief: boolean;

@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { STATION_SHOPS } from "./station-shops";
-import { NPC_MANNERS, npcProfile, npcsOf, shopNpc } from "./npcs";
+import { NPC_MANNERS, npcProfile, npcService, npcsOf, shopNpc } from "./npcs";
+import PEOPLE from "./people-names.json";
 import {
   NPC_OCCASIONS,
   NPC_REMARKS,
@@ -24,15 +25,41 @@ it("gives every shop one person with a name of their own and the known look", ()
 it("keeps people who they are", () => {
   // Players remember them: a change here renames somebody they know.
   expect(npcProfile("keystone.general")).toMatchObject({
-    name: "Idris Pell",
+    name: "Oliver Shevchuk",
     role: "Shopkeeper",
     manner: "grumpy",
   });
   expect(npcProfile("keystone.weapons")).toMatchObject({
-    name: "Hana Ivers",
+    name: "Aisha Masuda",
     role: "Armourer",
     manner: "cheerful",
   });
+});
+
+it("takes every name from the sourced lists, one from each of two countries", () => {
+  const first = { male: PEOPLE.male, female: PEOPLE.female },
+    lands: Record<string, string> = PEOPLE.last;
+  expect(Object.keys(PEOPLE.posts).sort()).toEqual(
+    everybody.map(({ id }) => id).sort(),
+  );
+  for (const { name, look } of everybody) {
+    const [given, family] = name.split(" ") as [string, string],
+      from = (first[look.bodyType] as Record<string, string>)[given];
+    expect(from, name).toBeDefined();
+    expect(lands[family], name).toBeDefined();
+    expect(lands[family], name).not.toBe(from);
+  }
+  for (const i of [0, 1])
+    expect(new Set(everybody.map(({ name }) => name.split(" ")[i])).size).toBe(
+      everybody.length,
+    );
+});
+
+it("asks everybody for what they do", () => {
+  const asks = (id: string) => npcService(npcProfile(`keystone.${id}`)!).label;
+  expect(
+    ["weapons", "food-terrace", "zenith-bar", "freight"].map(asks),
+  ).toEqual(["Trade", "Order", "Order", "Collect freight"]);
 });
 
 it("has something to say for everybody on every occasion, and not only one thing", () => {
