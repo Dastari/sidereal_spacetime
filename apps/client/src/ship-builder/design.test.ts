@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { WREN_PLAN } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import { createShipDesign } from "./design";
+import { createShipDesign, hasFloorFor } from "./design";
 import { orderView, shelfGroups } from "./view";
 
 const open = () => createShipDesign(WREN_PLAN, defaultPrefabComponentCatalog());
@@ -61,18 +61,24 @@ test("the list has outside parts too, and says why a part cannot be had", () => 
   expect(part("battery.sm").off).toBe("Sold out, more in 2 h");
   expect(part("crew-bunk.sm")).toMatchObject({ size: "2 × 1 tiles" });
   expect(part("crew-bunk.sm").off).toBeUndefined();
-  // The TEAL has no room for a large reactor and no place for a large drive.
-  expect(part("reactor.lg").off).toMatch(/^Needs /);
+  expect(hasFloorFor(design, [4, 4])).toBe(true);
+  expect(hasFloorFor(design, [12, 12])).toBe(false);
+  // It has guns of this kind on every mount, and no place at all for a large drive.
+  expect(part("autocannon.sm").off).toBe("Already in every place for it");
   expect(part("thrust-block.xl").off).toBe("No place for it on this ship");
   for (const p of groups.flatMap((g) => g.parts))
     expect(p.picture ?? p.id, p.id).toBeTruthy();
 });
 test("an outside part replaces one of its kind and size", () => {
   const design = open(),
-    gun = design.pieces.find((p) => p.what === "autocannon.sm")!;
+    gun = design.pieces.find((p) => p.id === "guns-a")!;
   design.pick("laser-cannon.sm");
   expect(design.fitting?.places.map(({ id }) => id)).toContain(gun.id);
   expect(design.fitInto(gun.id)).toEqual([]);
-  expect(design.pieces.some((p) => p.what === "autocannon.sm")).toBe(false);
+  // Two guns on one mount have to be alike, so both change.
+  expect(design.pieces.some((p) => p.id.startsWith("guns-"))).toBe(false);
+  expect(
+    design.pieces.filter((p) => p.what === "laser-cannon.sm"),
+  ).toHaveLength(2);
   expect(design.fitting).toBeUndefined();
 });

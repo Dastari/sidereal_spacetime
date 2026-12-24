@@ -263,6 +263,24 @@ describe("replace", () => {
   });
 });
 
+it("a player puts outside only what is alike", () => {
+  const swap = (id: string, what: string) =>
+    editVessel(WREN_PLAN, [{ do: "replace", id, newId: "other", what }], {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+  expect(swap("turret", "laser-cannon.sm").ok).toBe(true);
+  for (const [id, what] of [
+    ["main-s", "radiator.md"],
+    ["turret", "sensor-dish.sm"],
+    ["turret", "autocannon.md"],
+  ] as const)
+    expect(swap(id, what)).toMatchObject({
+      ok: false,
+      problems: [{ text: "Only a part of the same kind and size goes here" }],
+    });
+});
+
 describe("what is not allowed", () => {
   it("is refused with a reason and never thrown", () => {
     const say = (command: unknown, profile?: VesselProfile) =>

@@ -8,6 +8,8 @@
     "./structure/from-ship": "./src/structure/from-ship.ts",
     "./structure/build": "./src/structure/build.ts",
     "./vessel-edit": "./src/vessel-edit.ts",
+    "./ship-build-check": "./src/ship-build-check.ts",
+    "./ship-build-quote": "./src/ship-build-quote.ts",
     "./ship-order": "./src/ship-order.ts",
     "./developer-rights": "./src/developer-rights.ts",
     "./developer-change": "./src/developer-change.ts",

@@ -94,6 +94,8 @@ export interface VesselProfile {
   kinds: readonly VesselPieceKind[];
   /** Components and furniture designs that may be placed. Absent: all. */
   allowed?: readonly string[];
+  /** An outside part only takes the place of one of its kind and size: no gun in a drive's slot. */
+  alikeOutside?: true;
   /** Steps in metres. */
   grid: { parts: 1 | 0.5; furniture: 0.05 };
 }
@@ -104,6 +106,7 @@ export const DEVELOPER_PROFILE: VesselProfile = {
 /** The first version of the ship builder: the inside, and what stands on existing mounts. */
 export const PLAYER_PROFILE: VesselProfile = {
   kinds: ["part", "furniture", "roof", "side"],
+  alikeOutside: true,
   grid: { parts: 1, furniture: 0.05 },
 };
 
@@ -1011,6 +1014,23 @@ function apply(w: Working, c: VesselCommand) {
       mayPlace(w, c.what, c.newId);
       if ("fixture" in found !== isFurniture(c.what))
         throw new Refused("what.place", "This does not go here", c.id);
+      if (
+        w.profile.alikeOutside &&
+        "mount" in found &&
+        found.mount.attach !== "interior"
+      ) {
+        const old = w.catalog.get(found.mount.component),
+          now = w.catalog.get(c.what);
+        if (
+          old?.category !== now?.category ||
+          old?.sizeClass !== now?.sizeClass
+        )
+          throw new Refused(
+            "what.place",
+            "Only a part of the same kind and size goes here",
+            c.id,
+          );
+      }
       const was = stored(found);
       const partner = partnerOf(w.doc, c.id, w.catalog);
       w.doc =

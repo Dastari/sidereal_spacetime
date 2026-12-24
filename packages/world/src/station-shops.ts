@@ -147,7 +147,7 @@ export function requireOpen(ctx: Context, place: ShopPlace, shop: StationShop) {
 }
 
 /** The world step sets the shelves up; this is for an order that comes before it. */
-function requireShelves(ctx: Context, { stationId, plan }: ShopPlace) {
+export function requireShelves(ctx: Context, { stationId, plan }: ShopPlace) {
   if (!ctx.db.stationEconomy.stationId.find(stationId))
     setUpShelves(ctx, stationId, plan.id);
 }

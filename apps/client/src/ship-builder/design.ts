@@ -99,8 +99,15 @@ export function createShipDesign(
       a.attach.some((socket) => b.attach.includes(socket))
     );
   };
+  /** Linked guns share a mount and have to be alike, so they are changed together. */
+  const replacing = (id: string, what: string): VesselCommand[] => {
+    const tile = ship.mounts.find((m) => m.id === id)?.tile;
+    return ship.mounts
+      .filter((m) => m.id === id || (tile !== undefined && m.tile === tile))
+      .map((m) => ({ do: "replace", id: m.id, newId: freshId(what), what }));
+  };
   const canReplace = (id: string, what: string) =>
-    editVessel(ship, [{ do: "replace", id, newId: freshId(what), what }], {
+    editVessel(ship, replacing(id, what), {
       catalog,
       profile: PLAYER_PROFILE,
     }).ok;
@@ -110,11 +117,10 @@ export function createShipDesign(
     fitting = undefined;
   };
   const replace = (old: VesselPiece, what: string) => {
-    const newId = freshId(what);
-    const said = change(`Swap ${nameText(old.name)}`, [
-      { do: "replace", id: old.id, newId, what },
-    ]);
-    if (!said.length) selected = newId;
+    const swap = replacing(old.id, what);
+    const said = change(`Swap ${nameText(old.name)}`, swap);
+    const mine = swap.find((c) => c.do === "replace" && c.id === old.id);
+    if (!said.length && mine?.do === "replace") selected = mine.newId;
     return said;
   };
   /** The held piece where the pointer is now, on the lines of the grid. */

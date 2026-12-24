@@ -220,7 +220,19 @@ export function deliverFreight(
     if (loaded) where ||= shipId;
     left -= loaded;
   }
-  if (!left) return where;
+  if (left) keepFreight(ctx, actor, stationId, definitionId, quality, left);
+  return where || "freight";
+}
+
+/** Write goods down as waiting at the Freight exchange. */
+export function keepFreight(
+  ctx: Context,
+  actor: Character,
+  stationId: string,
+  definitionId: string,
+  quality: string,
+  left: number,
+) {
   const mine = [...ctx.db.stationFreight.by_character.filter(actor.id)];
   const same = mine.find(
     (row) =>
@@ -249,8 +261,28 @@ export function deliverFreight(
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
   }
-  return where || "freight";
 }
+/** Use up goods that wait there, as the caller has counted them in `freightRow`. */
+export function takeFreight(ctx: Context, row: Freight, quantity: number) {
+  if (quantity > row.quantity) fail("There are not that many waiting");
+  if (quantity === row.quantity) ctx.db.stationFreight.id.delete(row.id);
+  else
+    ctx.db.stationFreight.id.update({
+      ...row,
+      quantity: row.quantity - quantity,
+      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+}
+export const freightRow = (
+  ctx: Pick<ReadContext, "db">,
+  characterId: string,
+  stationId: string,
+  definitionId: string,
+  quality: string,
+) =>
+  ctx.db.stationFreight.id.find(
+    JSON.stringify([characterId, stationId, definitionId, quality]),
+  );
 
 /** Load waiting goods into a docked ship: as many as find room, at least one.
  * The caller has checked that the actor stands at the Freight exchange. */

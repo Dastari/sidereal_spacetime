@@ -121,7 +121,11 @@ export function shelfGroups(
       icon: "thruster",
       note: "For now an outside part can only take the place of one of the same kind and size.",
       parts: parts(false, ({ id }) =>
-        design.hasPlace(id) ? "" : "No place for it on this ship",
+        design.hasPlace(id)
+          ? ""
+          : design.pieces.some(({ what }) => what === id)
+            ? "Already in every place for it"
+            : "No place for it on this ship",
       ),
     },
   ];

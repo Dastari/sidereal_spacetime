@@ -1,0 +1,757 @@
+/**
+ * A player changes the inside of their own ship at the counter of the Ship Hall (#985).
+ *
+ * The client sends what it wants done and the price it saw. Everything is decided here, in one
+ * transaction: who stands where, whether the ship lies here at rest and empty, whether the design is
+ * allowed, what it costs. Either the whole order is carried out or nothing changes.
+ *
+ * The ship keeps its ID, its place, its name and every piece that stays: machines, their charge and
+ * fuel, storage with all that is in it, and crates. What comes out goes to the Freight exchange.
+ */
+import {
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import { CREDITS } from "@sidereal/content/currencies";
+import {
+  prefabOrigin,
+  readShipPrefab,
+  type PrefabComponentCatalog,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
+import {
+  cargoContainerSpec,
+  cargoFootprintForRotation,
+} from "@sidereal/sim/cargo-containers";
+import { canOccupyDeck } from "@sidereal/sim/construction-collision";
+import { constructionHash } from "@sidereal/sim/construction-transactions";
+import {
+  prefabCargoSockets,
+  type PrefabCargoSocket,
+} from "@sidereal/sim/prefab-cargo-sockets";
+import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import {
+  isPrefabConstruction,
+  PREFAB_DECK_ID,
+} from "@sidereal/sim/prefab-construction";
+import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
+import { shipBuildProblems } from "@sidereal/sim/ship-build-check";
+import { quoteShipOrder } from "@sidereal/sim/ship-build-quote";
+import { mountSlotKey } from "@sidereal/sim/ship-mounts";
+import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
+import {
+  editVessel,
+  PLAYER_PROFILE,
+  readVesselCommands,
+  vesselPieces,
+  type VesselCommand,
+} from "@sidereal/sim/vessel-edit";
+import { requireGame } from "./auth";
+import {
+  connectedActor,
+  resolveShipLocalCargoPlacement,
+} from "./cargo-containers";
+import { constructionCollision } from "./construction-doors";
+import { LINE_ABOARD } from "./factory-floor-space";
+import { forgetMoments } from "./developer-rows";
+import {
+  installPrefabShip,
+  trustedPrefabTemplateFor,
+} from "./prefab-ship-authority";
+import { qualifyCargoAccessPoint } from "./scoped-inventory";
+import { issueEmptySocketStorage } from "./ship-cargo-operator";
+import { shipBuildId } from "./ship-feature-qualification";
+import { settleShipMotion, shipMotionOf } from "./ship-motion";
+import { settleShip } from "./ship-running";
+import {
+  UPGRADE_REBUILT_SHIP_TABLES,
+  UPGRADE_REFUSED_SHIP_TABLES,
+} from "./ship-upgrade";
+import { berthClaimOf } from "./station-berths";
+import { moveStock, shelfRow } from "./station-economy";
+import { freightRow, keepFreight, takeFreight } from "./station-freight";
+import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
+import { requireOpen, requireShelves, servedAt } from "./station-shops";
+import { changeMoney } from "./wallet";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type Db = Context["db"];
+type Actor = ReturnType<typeof connectedActor>;
+type Row = Record<string, unknown>;
+type Point = readonly [number, number];
+
+/** The counter where a ship is changed. */
+export const SHIP_BUILD_SHOP_ID = "ship-hall";
+const COMMON = "common";
+const COMMANDS_TEXT_MOST = 20_000;
+/** Walking support of prefab decks above the deck datum (prefab-ship-authority.ts). */
+const STANDING_M = 6 / 32;
+const BODY_M = 0.3;
+
+function fail(message: string): never {
+  throw new SenderError(message);
+}
+
+/** Rows of one ship, by index where the table has one. */
+function rowsOf(db: Db, table: keyof Db, column: string, id: string): Row[] {
+  const handle = db[table] as unknown as Record<
+    string,
+    {
+      filter?(id: string): Iterable<Row>;
+      find?(id: string): Row | null | undefined;
+    }
+  > & { iter(): Iterable<Row> };
+  const index = { shipId: "by_ship", instanceId: "by_instance" }[column];
+  const many = index ? handle[index] : undefined;
+  if (many?.filter) return [...many.filter(id)];
+  if (handle[column]?.find) {
+    const row = handle[column].find(id);
+    return row ? [row] : [];
+  }
+  return [...handle.iter()].filter((row) => row[column] === id);
+}
+
+// ------------------------------------------------------------------ may it be changed
+
+/** The ship of this player at a berth of this station, at rest and with nobody in it. */
+function shipInBerth(
+  ctx: Context,
+  actor: Actor,
+  stationId: string,
+  shipId: string,
+) {
+  const { db } = ctx,
+    ship = db.ship.id.find(shipId),
+    access = db.gameShipAccess.shipId.find(shipId),
+    instance = db.constructionInstance.id.find(shipId),
+    claim = berthClaimOf(db, shipId);
+  if (
+    !ship?.owner.isEqual(actor.owner) ||
+    access?.characterId !== actor.id ||
+    access.lifecycle !== "active" ||
+    !instance
+  )
+    return fail("This is not your ship");
+  if (claim?.stationId !== stationId || claim.phase !== "docked")
+    fail(`${ship.name} has to lie at a berth of this station`);
+  const document = JSON.parse(instance.documentJson) as unknown;
+  const decks = [...db.constructionDeck.by_instance.filter(shipId)];
+  if (
+    !isPrefabConstruction(document) ||
+    decks.length !== 1 ||
+    decks[0]!.sourceDeckId !== PREFAB_DECK_ID
+  )
+    return fail("This ship cannot be changed here");
+  if (
+    [...db.character.by_ship.filter(shipId)].length ||
+    db.station.shipId.find(shipId)?.occupantId
+  )
+    fail(`Somebody is aboard ${ship.name}`);
+  // The parts of a damaged ship would come back whole.
+  if (
+    [...db.shipComponentDamage.by_ship.filter(shipId)].length ||
+    [...db.shipVoxelDamage.by_ship.filter(shipId)].length
+  )
+    fail(`Repair ${ship.name} first`);
+  if ([...db.factoryLine.by_instance.filter(shipId)].length)
+    fail(LINE_ABOARD[0]!.toUpperCase() + LINE_ABOARD.slice(1));
+  // Structure and wiring that no design of a player can have, so nothing here could keep it.
+  for (const [table, column] of [
+    ...UPGRADE_REFUSED_SHIP_TABLES.filter(
+      ([table]) =>
+        table !== "shipCargoContainer" &&
+        // Tied to the ship as it was: whoever may come aboard is asked again.
+        table !== "constructionPassengerGrant" &&
+        table !== "shipInventoryGrant",
+    ),
+    ...(
+      [
+        "shipMountSlot",
+        "shipServiceRoute",
+        "shipServiceFeedthrough",
+        "shipFurnishingState",
+      ] as const
+    ).map((table) => [table, "shipId"] as const),
+  ])
+    if (
+      rowsOf(
+        db,
+        table,
+        column === "deck" ? "deckId" : column,
+        column === "deck" ? decks[0]!.id : shipId,
+      ).length
+    )
+      fail("This ship cannot be changed here");
+  return {
+    ship,
+    instance,
+    deck: decks[0]!,
+    design: readShipPrefab(document.prefab.document),
+    catalog: prefabComponentCatalogFor(document.prefab.catalog),
+  };
+}
+type Berthed = ReturnType<typeof shipInBerth>;
+
+/** The orders of the client. New pieces get names that this ship never had, so that nothing which
+ * the server remembers about an old piece can fall to a new one. */
+function readOrder(commandsJson: string, revision: bigint): VesselCommand[] {
+  if (commandsJson.length > COMMANDS_TEXT_MOST) fail("This order is too long");
+  let commands: VesselCommand[];
+  try {
+    commands = readVesselCommands(JSON.parse(commandsJson));
+  } catch (error) {
+    return fail(
+      error instanceof SyntaxError
+        ? "This order cannot be read"
+        : (error as Error).message,
+    );
+  }
+  const names = new Map<string, string>();
+  const fresh = (id: string) => {
+    if (names.has(id)) fail("This order cannot be read");
+    const name = `b${revision}-${names.size + 1}`;
+    names.set(id, name);
+    return name;
+  };
+  const known = (id: string) => names.get(id) ?? id;
+  return commands.map((c): VesselCommand => {
+    switch (c.do) {
+      case "place":
+        return { ...c, id: fresh(c.id) };
+      case "replace":
+        return { ...c, id: known(c.id), newId: fresh(c.newId) };
+      case "restore":
+        return fail("This order cannot be read");
+      default:
+        return { ...c, id: known(c.id) };
+    }
+  });
+}
+
+/** The design after the order, or why it cannot be built, in words for the player. */
+function designAfter(
+  { design, catalog }: Berthed,
+  commands: readonly VesselCommand[],
+): ShipPrefabDocumentV1 {
+  const edit = editVessel(design, commands, {
+    catalog,
+    profile: PLAYER_PROFILE,
+  });
+  if (!edit.ok) return fail(edit.problems[0]!.text);
+  const wrong = shipBuildProblems(edit.document, catalog);
+  if (wrong.length) {
+    const before = new Set(
+      shipBuildProblems(design, catalog).map((p) => p.message),
+    );
+    const worse = wrong.find((p) => !before.has(p.message));
+    if (worse) fail(worse.message);
+  }
+  return edit.document;
+}
+
+// ------------------------------------------------------------------ storage
+
+interface Kept {
+  containerId: string;
+  definitionRevision: string;
+  to: PrefabCargoSocket;
+}
+/** Plan metres of the middle of a socket. */
+const planOf = (design: ShipPrefabDocumentV1, [x, y]: Point): Point => {
+  const [ox, oy] = prefabOrigin(design);
+  return [ox + y, oy - x];
+};
+const near = (a: Point, b: Point) =>
+  Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.01;
+
+/** Which box belongs to which piece of furniture before and after. The key of a socket counts the
+ * pieces of a room, so it changes when one of them goes; the piece itself does not. */
+function matchStorage(
+  { db }: Context,
+  { ship, deck, design, catalog }: Berthed,
+  after: ShipPrefabDocumentV1,
+) {
+  const pieces = (doc: ShipPrefabDocumentV1) => {
+    const furniture = vesselPieces(doc, catalog).filter(
+      (p) => p.kind === "furniture",
+    );
+    return prefabCargoSockets(doc, 0, catalog).map((socket) => {
+      const middle = planOf(doc, socket.centreM);
+      const piece = furniture.find(
+        ({ what, rect: [x0, y0, x1, y1] }) =>
+          what === socket.designId &&
+          near(middle, [(x0 + x1) / 2, (y0 + y1) / 2]),
+      );
+      return {
+        socket,
+        name: piece?.name ?? "Storage",
+        // One that comes with the room, and not from the list, stands where it stood.
+        id: piece?.id ?? `${socket.designId}@${middle.join()}`,
+      };
+    });
+  };
+  const now = pieces(after),
+    prefix = `${ship.id}:${deck.id}:`,
+    kept: Kept[] = [],
+    gone: string[] = [],
+    old = new Set<string>();
+  for (const was of pieces(design)) {
+    old.add(was.id);
+    const bound = db.instanceInventoryBinding.placedObjectId.find(
+      prefix + was.socket.key,
+    );
+    if (!bound) continue;
+    const to = now.find(({ id }) => id === was.id);
+    if (to)
+      kept.push({
+        containerId: bound.containerId,
+        definitionRevision: bound.definitionRevision,
+        to: to.socket,
+      });
+    else {
+      if (
+        [...db.inventoryItemMembership.by_root.filter(bound.containerId)].length
+      )
+        fail(`Empty the ${was.name.toUpperCase()} first`);
+      gone.push(bound.containerId);
+    }
+  }
+  const bound = [...db.instanceInventoryBinding.by_instance.filter(ship.id)];
+  if (bound.length !== kept.length + gone.length)
+    fail("This ship cannot be changed here");
+  return { kept, gone, fresh: now.filter(({ id }) => !old.has(id)) };
+}
+type Storage = ReturnType<typeof matchStorage>;
+
+/** Every box goes to its place in the new design, before the ship stands: its mass counts there. */
+function moveStorage(
+  { db }: Context,
+  { ship, deck }: Berthed,
+  storage: Storage,
+) {
+  for (const row of [
+    ...db.instanceInventoryBinding.by_instance.filter(ship.id),
+  ])
+    db.instanceInventoryBinding.placedObjectId.delete(row.placedObjectId);
+  for (const id of storage.gone) {
+    for (const scope of [...db.inventoryContainerScope.by_root.filter(id)])
+      db.inventoryContainerScope.containerId.delete(scope.containerId);
+    db.inventoryContainerSlotPolicy.containerId.delete(id);
+    db.inventoryContainer.id.delete(id);
+  }
+  for (const { containerId, definitionRevision, to } of storage.kept) {
+    const placedObjectId = `${ship.id}:${deck.id}:${to.key}`;
+    db.instanceInventoryBinding.insert({
+      placedObjectId,
+      containerId,
+      instanceId: ship.id,
+      deckId: deck.id,
+      definitionRevision,
+    });
+    for (const scope of [
+      ...db.inventoryContainerScope.by_root.filter(containerId),
+    ])
+      db.inventoryContainerScope.containerId.update({
+        ...scope,
+        placedObjectId,
+      });
+  }
+}
+
+/** Storage and crates stand in the changed ship: same box, same contents, checked again. */
+function settleStorage(
+  ctx: Context,
+  { ship, deck }: Berthed,
+  { kept, fresh }: Storage,
+) {
+  const { db } = ctx,
+    instance = db.constructionInstance.id.find(ship.id)!,
+    { revision } = instance,
+    frame = constructionCollision(ctx, instance, deck.id),
+    z = deck.elevation + STANDING_M;
+  const stand = (
+    containerId: string,
+    [accessX, accessY, accessZ]: readonly [number, number, number],
+    [localX, localY]: Point,
+  ) => {
+    const root = db.inventoryContainer.id.find(containerId)!;
+    db.inventoryContainer.id.update({ ...root, localX, localY });
+    for (const scope of [
+      ...db.inventoryContainerScope.by_root.filter(containerId),
+    ])
+      db.inventoryContainerScope.containerId.update({
+        ...scope,
+        instanceRevision: revision,
+        accessX,
+        accessY,
+        accessZ,
+        revision: scope.revision + 1n,
+      });
+  };
+  for (const { containerId, to } of kept) {
+    const placedObjectId = `${ship.id}:${deck.id}:${to.key}`;
+    const spot = to.approachesM.find(([x, y]) =>
+      qualifyCargoAccessPoint(
+        {
+          kind: "instance",
+          instanceId: ship.id,
+          deckId: deck.id,
+          placedObjectId,
+          instanceRevision: revision,
+          accessPointM: [x, y, z],
+        },
+        { instanceRevision: revision, frame, supportHeightAt: () => z },
+      ),
+    );
+    if (!spot)
+      return fail(
+        `Nobody could reach the ${db.inventoryContainer.id.find(containerId)!.name} there`,
+      );
+    stand(containerId, [...spot, z], to.centreM);
+  }
+  const crates = [...db.shipCargoContainer.by_ship.filter(ship.id)];
+  for (const crate of crates) {
+    const spec = cargoContainerSpec(crate.sizeClass),
+      size = spec && cargoFootprintForRotation(spec, crate.quarterTurns);
+    if (!spec || !size) return fail("This ship cannot be changed here");
+    let place;
+    try {
+      place = resolveShipLocalCargoPlacement(ctx, {
+        containerId: crate.id,
+        shipId: ship.id,
+        deckId: crate.deckId,
+        x: crate.x,
+        y: crate.y,
+        ...size,
+        baseZM: crate.baseZM ?? 0,
+        heightM: spec.heightM,
+        quarterTurns: crate.quarterTurns,
+        existingOnDeck: crates.filter((c) => c.deckId === crate.deckId),
+      });
+    } catch (error) {
+      if (!(error instanceof SenderError)) throw error;
+      return fail(`${crate.label} is in the way. Move it first`);
+    }
+    stand(crate.id, place.accessPointM, place.centreM);
+  }
+  // What somebody dropped lies where it lay.
+  const boxes = new Set(
+    [...kept.map((k) => k.containerId), ...crates.map((c) => c.id)].flatMap(
+      (id) =>
+        [...db.inventoryContainerScope.by_root.filter(id)].map(
+          (s) => s.containerId,
+        ),
+    ),
+  );
+  for (const box of db.inventoryContainer.by_ship.filter(ship.id))
+    if (
+      !boxes.has(box.id) &&
+      !box.carried &&
+      !box.parentItemId &&
+      !canOccupyDeck(
+        frame,
+        {
+          shipId: ship.id,
+          deckId: deck.id,
+          position: [box.localX, box.localY],
+        },
+        BODY_M,
+      )
+    )
+      fail("Something lies on the floor where a piece would stand");
+  for (const { socket, name } of fresh)
+    issueEmptySocketStorage(ctx, ship.id, socket.key, name);
+}
+
+// ------------------------------------------------------------------ building
+
+/** The number of the ship after an order. Some things that the server works out are remembered by
+ * ship and revision, also when the order is refused at the last moment. So every other order gets
+ * another number, and what was remembered of a refused one is never used. */
+const nextRevision = (instance: { revision: bigint }, order: string) =>
+  instance.revision +
+  1n +
+  BigInt(parseInt(constructionHash(order).slice(0, 5), 16));
+
+/** The same ship again, with the new design. */
+function rebuild(
+  ctx: Context,
+  actor: Actor,
+  { ship, instance, deck, catalog }: Berthed,
+  after: ShipPrefabDocumentV1,
+  revision: bigint,
+) {
+  const { db } = ctx,
+    S = ship.id;
+  // Charge, fuel and place go back into the wide rows before the small ones are dropped.
+  settleShip(db, S);
+  settleShipMotion(db, S);
+  const motion = shipMotionOf(db, S);
+  if (!motion) return fail("This ship cannot be changed here");
+  const identities = new Map(
+    [...db.constructionFlightFitting.by_ship.filter(S)].map((row) => [
+      row.sourceDeviceId,
+      row.id,
+    ]),
+  );
+  const helm = db.station.shipId.find(S);
+  if (helm) identities.set("station", helm.id);
+  forgetMoments(ctx, S);
+  for (const [table, column] of [
+    ...UPGRADE_REBUILT_SHIP_TABLES,
+    ["constructionPassengerGrant", "shipId"],
+    ["shipInventoryGrant", "shipId"],
+  ] as const)
+    for (const row of rowsOf(db, table, column, S))
+      (db[table] as unknown as { delete(row: Row): boolean }).delete(row);
+  const built = installPrefabShip(
+    ctx,
+    actor,
+    {
+      prefabId: after.id,
+      name: ship.name,
+      pose: {
+        kind: "at",
+        systemId: motion.systemId,
+        x: motion.x,
+        y: motion.y,
+        heading: motion.heading,
+      },
+    },
+    {
+      template: trustedPrefabTemplateFor(after, catalog),
+      reuseIds: [S, deck.id],
+      instanceRevision: revision,
+      flightIdentityBySource: identities,
+      boardActor: false,
+      refit: true,
+    },
+  );
+  const next = db.constructionInstance.id.find(S),
+    row = db.ship.id.find(S);
+  if (
+    built.shipId !== S ||
+    built.deckId !== deck.id ||
+    next?.revision !== revision ||
+    !row?.owner.isEqual(ship.owner) ||
+    db.constructionFlightBinding.shipId.find(S)?.lifecycle !== "active"
+  )
+    throw Error("The changed ship is not the same ship");
+  if (row.revision <= ship.revision)
+    db.ship.id.update({ ...row, revision: ship.revision + 1n });
+  // Its doors are shut again, so the berth opens the one to the station once more.
+  const claim = berthClaimOf(db, S)!;
+  db.stationBerthClaim.shipId.update({
+    ...claim,
+    doorOpened: false,
+    revision: claim.revision + 1n,
+  });
+  // Whoever is on the station and has to be brought back to the ship comes to its entrance.
+  for (const visit of [...db.stationVisit.iter()])
+    if (visit.returnShipId === S)
+      db.stationVisit.characterId.update({
+        ...visit,
+        returnX: next.spawnX,
+        returnY: next.spawnY,
+      });
+  return { ...next, was: instance.revision };
+}
+
+/** New guns come without a shot in them, and nothing stays of the ones that are gone. */
+function settleGuns(
+  { db }: Context,
+  shipId: string,
+  { goesIn, comesOut }: ShipOrder,
+  catalog: PrefabComponentCatalog,
+) {
+  for (const { id } of comesOut) {
+    const slot = mountSlotKey(shipId, id);
+    db.shipReserve.key.delete(slot);
+    db.shipWeaponCycle.key.delete(slot);
+    for (const row of [...db.shipAmmoSpent.by_slot.filter(slot)])
+      db.shipAmmoSpent.key.delete(row.key);
+  }
+  for (const { id, what, kind } of goesIn) {
+    const magazine =
+      kind === "furniture"
+        ? undefined
+        : prefabComponentDefinition(what, catalog.revision)?.magazine;
+    if (magazine)
+      db.shipReserve.insert({
+        key: mountSlotKey(shipId, id),
+        spentGrams: BigInt(Math.floor(1000 * magazine.capacityKg)),
+      });
+  }
+}
+
+export interface ChangeShipArgs {
+  shipId: string;
+  expectedInstanceRevision: bigint;
+  /** JSON of `VesselCommand[]`. */
+  commandsJson: string;
+  /** The most that the player agreed to pay. */
+  expectedCredits: bigint;
+  operationId: string;
+}
+export function changeShip(ctx: Context, args: ChangeShipArgs) {
+  const { db } = ctx,
+    actor = connectedActor(ctx),
+    { shipId } = args;
+  const request = JSON.stringify([
+    shipId,
+    args.expectedInstanceRevision.toString(),
+    args.commandsJson,
+    args.expectedCredits.toString(),
+  ]);
+  const operationId = `ship-build:${args.operationId}`;
+  const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
+  if (receipt.replay) return;
+  const { place, shop } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID);
+  requireOpen(ctx, place, shop);
+  requireShelves(ctx, place);
+  const { stationId } = place;
+
+  const berthed = shipInBerth(ctx, actor, stationId, shipId);
+  const { design, catalog, instance } = berthed;
+  if (instance.revision !== args.expectedInstanceRevision)
+    fail("Your ship has changed since. Open it again");
+  const revision = nextRevision(instance, request);
+  const commands = readOrder(args.commandsJson, revision);
+  const after = designAfter(berthed, commands);
+  const order = shipOrder(design, after, catalog);
+  if (!order.goesIn.length && !order.comesOut.length && !order.moves.length)
+    fail("Nothing would change");
+  const storage = matchStorage(ctx, berthed, after);
+
+  const quote = quoteShipOrder(order, {
+    catalog,
+    planId: place.plan.id,
+    shelfOf: (shopId, definitionId) =>
+      shelfRow(ctx, stationId, shopId, { definitionId, quality: COMMON }),
+    ownOf: (definitionId) =>
+      freightRow(ctx, actor.id, stationId, definitionId, COMMON)?.quantity ?? 0,
+    nowMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+  const [short] = quote.missing;
+  if (short) fail(`The shops do not have enough: ${short.name}`);
+  const credits = BigInt(quote.credits);
+  if (credits > args.expectedCredits)
+    fail("The price has changed. Look at it again");
+
+  for (const [definitionId, quantity] of Object.entries(quote.own))
+    takeFreight(
+      ctx,
+      freightRow(ctx, actor.id, stationId, definitionId, COMMON)!,
+      quantity,
+    );
+  if (credits)
+    changeMoney(ctx, actor, {
+      currency: CREDITS,
+      delta: -credits,
+      reason: "ship-build",
+      operationId,
+      ref: shipId,
+    });
+  if (quote.bought.length)
+    moveStock(ctx, stationId, {
+      kind: "ship-build",
+      actorId: actor.id,
+      ref: receipt.id,
+      moves: quote.bought.map(({ definitionId, quantity, shelf }) => ({
+        shop: shelf?.shop ?? shop,
+        offer: shelf?.offer,
+        ware: { definitionId, quality: COMMON },
+        change: -quantity,
+      })),
+      spent: credits,
+    });
+
+  moveStorage(ctx, berthed, storage);
+  const built = rebuild(ctx, actor, berthed, after, revision);
+  settleStorage(ctx, berthed, storage);
+  settleGuns(ctx, shipId, order, catalog);
+  for (const [definitionId, quantity] of Object.entries(quote.back))
+    keepFreight(ctx, actor, stationId, definitionId, COMMON, quantity);
+
+  db.shipBuild.insert({
+    id: shipBuildId(shipId, revision),
+    shipId,
+    blueprintSha256: built.blueprintSha256,
+    stationId,
+    characterId: actor.id,
+    operationId,
+    commands: JSON.stringify(commands),
+    goods: JSON.stringify({
+      own: quote.own,
+      bought: quote.bought.map((b) => [
+        b.shelf?.shop.id ?? "",
+        b.definitionId,
+        b.quantity,
+      ]),
+      back: quote.back,
+    }),
+    credits,
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+  writeStationReceipt(ctx, {
+    id: receipt.id,
+    actorId: actor.id,
+    stationId,
+    operationId,
+    kind: "ship-build",
+    request,
+    targetId: shipId,
+    creditsDelta: -credits,
+    resultingRevision: revision,
+  });
+}
+
+/**
+ * What the window needs to start: the ships of this player that lie here, with their design. Asked
+ * once when the window opens and after every order; only at the counter.
+ */
+export function shipsAtCounter(ctx: Context): string {
+  requireGame(ctx);
+  const { db } = ctx,
+    actor = connectedActor(ctx),
+    { place } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID),
+    { stationId } = place;
+  const ships = [...db.stationBerthClaim.by_station.filter(stationId)]
+    .map(({ shipId }) => shipId)
+    .filter((id) => db.ship.id.find(id)?.owner.isEqual(actor.owner))
+    .sort()
+    .map((shipId) => {
+      const instance = db.constructionInstance.id.find(shipId)!;
+      let problem = "";
+      try {
+        shipInBerth(ctx, actor, stationId, shipId);
+      } catch (error) {
+        if (!(error instanceof SenderError)) throw error;
+        problem = error.message;
+      }
+      return {
+        shipId,
+        name: db.ship.id.find(shipId)!.name,
+        revision: instance.revision.toString(),
+        documentJson: instance.documentJson,
+        deckId: instance.spawnDeckId,
+        /** Why it cannot be changed now, in words for the player. */
+        problem,
+      };
+    });
+  return JSON.stringify({ stationId, planId: place.plan.id, ships });
+}
+export type ShipsAtCounter = {
+  stationId: string;
+  planId: string;
+  ships: {
+    shipId: string;
+    name: string;
+    revision: string;
+    documentJson: string;
+    deckId: string;
+    problem: string;
+  }[];
+};
