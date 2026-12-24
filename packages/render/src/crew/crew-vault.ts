@@ -42,6 +42,8 @@ const ANKLE = 0.085,
   PALM = 0.045,
   /** From the ankle to the ball of the foot. */
   TOES = 0.13;
+/** Goods on a belt reach this far above its rails, less the sole that is over the ankle's way. */
+const GOODS_M = 0.15;
 /** Seconds to go from the clip into the vault and back into the clip. */
 const BLEND_S = 0.1;
 const ACROSS = Vector3.Right();
@@ -279,7 +281,11 @@ function stride(v: Vault): Moves {
  */
 function leap(v: Vault): Moves {
   const runs = v.quick,
-    h = v.heightM,
+    thick = v.highFarM - v.highNearM,
+    // Behind a mere rail lies what a belt carries: higher over that.
+    h =
+      v.heightM +
+      (thick < 0.15 && v.farM - v.nearM > thick + 0.3 ? GOODS_M : 0),
     length = vaultLengthM(v),
     // Up before the chest reaches the obstacle, and not down until the back has left it.
     a = Math.max(0.12, (v.nearM - 0.3) / length),
@@ -395,10 +401,10 @@ function leap(v: Vault): Moves {
       L: {
         along: (u) => Math.min(grip - (runs ? 0.1 : 0), clear(u)),
         up: c([
-          [0, h + 0.2],
-          [a, h + 0.14],
-          [a + (mid - a) * 0.5, h + PALM],
-          [1, h + PALM],
+          [0, v.heightM + 0.2],
+          [a, v.heightM + 0.14],
+          [a + (mid - a) * 0.5, v.heightM + PALM],
+          [1, v.heightM + PALM],
         ]),
         out: 0.2,
         on: c([
@@ -413,7 +419,7 @@ function leap(v: Vault): Moves {
       // The other arm is held up and out for balance.
       R: {
         along: (u) => Math.min(length * u + 0.22, clear(u)),
-        up: () => h + 0.42,
+        up: () => v.heightM + 0.42,
         out: 0.36,
         on: c([
           [0, 0],

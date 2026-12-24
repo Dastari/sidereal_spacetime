@@ -16,6 +16,7 @@ import { COVER_HEIGHT_M, findVault, VAULTABLE, vaultableDepthM } from "./cover";
 import { prefabDeckObstacles } from "./prefab-deck-objects";
 import { compileStation } from "./station-structure";
 import { stationDeckFrame } from "./station-walk";
+import { vaultSwings } from "./vault";
 
 const box = (
   id: string,
@@ -309,6 +310,25 @@ describe("things made as cover", () => {
     for (const part of ["lounge-sofa", "medical-bed", "command-console"])
       expect(new Set(answers(part)), part).toEqual(new Set([""]));
     expect(answers("equipment.crew-bunk")).toEqual(["0.05 too high"]);
+  });
+  it("lets one swing over a roller belt from both sides, but not over its crates", () => {
+    const station = compileStation(KEYSTONE_PLAN, KEYSTONE_FURNISH),
+      frame = stationDeckFrame(station, "s", 1, { doors: new Set() })!,
+      // Belt Street: the belt lies along y 79, a crate stands on it at x 93.
+      over = (x: number, side: 1 | -1) =>
+        findVault(
+          frame,
+          { x, y: 79 - side * 0.9 },
+          side > 0 ? 0 : Math.PI,
+          false,
+        );
+    for (const side of [1, -1] as const) {
+      const way = over(95, side)!;
+      expect((way.toY - 79) * side).toBeGreaterThan(0.8);
+      // A hand on the near rail: nobody steps on a running belt.
+      expect(vaultSwings(way)).toBe(true);
+      expect(over(93, side)).toBeUndefined();
+    }
   });
   it("keeps bodies off the few pieces that have a reason", () => {
     const station = compileStation(KEYSTONE_PLAN, KEYSTONE_FURNISH);
