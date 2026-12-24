@@ -1,3 +1,4 @@
+import { writeShipMotion } from "./ship-motion";
 import { expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
 import { readFileSync } from "node:fs";
@@ -757,7 +758,15 @@ test(
   "a parked fleet ship is replaced where it stands, and its owner and the other ships are untouched",
   HEAVY,
   () => {
-    const { f, args, shipId, characterId } = parkedFleet();
+    const { f, args, shipId, ownShipId, characterId } = parkedFleet();
+    // Both have flown, the parked ship first, and it lies turned: its motion row gets a new number.
+    for (const [id, heading] of [
+      [shipId, 2.25],
+      [ownShipId, 0],
+    ] as const) {
+      const { motionId: _, ...row } = f.db.shipWorldMotion.shipId.find(id);
+      writeShipMotion(f.db, { ...row, heading }, true);
+    }
     expect(() => replacePrefabShip(f.ctx, args)).toThrow("dry run first");
     replacePrefabShip(f.ctx, dryRun(args));
     const told = JSON.parse(

@@ -493,6 +493,17 @@ export function applyPrefabReplacement(
   if (currentComponentCatalog(ctx).revision !== p.target.catalogRevision)
     fail("current catalog changed");
   // Protect every nonselected row byte-for-byte within this transaction (no intervening world tick).
+  // A row of `ship_motion` carries a number, not the ship id: the wide row says whose it is.
+  const otherRows = (table: keyof Db) => {
+    const all = rows(ctx.db, table);
+    if (table !== "shipMotion") return all;
+    const named = new Set(
+      rows(ctx.db, "shipWorldMotion")
+        .filter((r) => r.shipId !== p.ship.id)
+        .map((r) => r.motionId),
+    );
+    return all.filter((r) => named.has(r.id));
+  };
   const protectedRows = new Map<keyof Db, string>();
   for (const [table, selected] of [...p.shipRows, ...p.inventoryRows]) {
     // Remembered answers, not facts: placing a ship drops them for every observer (ship-place.ts).
@@ -501,7 +512,7 @@ export function applyPrefabReplacement(
     protectedRows.set(
       table,
       rowFingerprint(
-        rows(ctx.db, table).filter((r) => !excluded.has(archiveJson(r))),
+        otherRows(table).filter((r) => !excluded.has(archiveJson(r))),
       ),
     );
   }
@@ -593,7 +604,7 @@ export function applyPrefabReplacement(
   );
   for (const id of [...newObjectIds, ...newStationIds]) related.add(id);
   for (const [table, before] of protectedRows) {
-    const after = rows(ctx.db, table).filter(
+    const after = otherRows(table).filter(
       (r) =>
         !related.has(r.id) &&
         !REF_FIELDS.some((k) => related.has(r[k])) &&
