@@ -7,6 +7,7 @@ import {
 import {
   sharedBodyPresentation,
   bodyDestinations,
+  bodyDisplayName,
 } from "./shared-body-presentation";
 const admission = {
   characterId: "actor",
@@ -96,4 +97,48 @@ it("labels authored planets and moons while preserving accepted navigation coord
       { id: moon.id, key: moon.key, kind: "planet", x: 123, y: 456 },
     ]),
   ).toEqual([{ id: moon.id, kind: "planet", name: "Bise I", x: 123, y: 456 }]);
+});
+
+it("prefers live server body names immediately for renamed and newly added bodies (#1066)", () => {
+  const store = new SharedWorldStore();
+  store.upsert("admission", admission);
+  store.upsert("bodyDescription", { ...description, name: "New Leste" });
+  store.upsert("bodyMotion", motion(456, 1n));
+  store.upsert("bodyDescription", {
+    bodyId: "brand-new-planet",
+    kind: "planet",
+    appearance: "ice-r026",
+    radius: 25,
+    height: -80,
+    seed: 9,
+    name: "Caldera",
+  });
+  store.upsert("bodyMotion", {
+    ...motion(900, 1n),
+    bodyId: "brand-new-planet",
+  });
+  store.upsert("bodyDescription", {
+    bodyId: "brand-new-moon",
+    kind: "moon",
+    appearance: "rocky-moon-1-r002",
+    radius: 6,
+    height: -55,
+    seed: 3,
+    name: "Caldera I",
+  });
+  store.upsert("bodyMotion", {
+    ...motion(950, 1n),
+    bodyId: "brand-new-moon",
+  });
+  const bodies = sharedBodyPresentation(store, 1000, false);
+  expect(bodies.map((b) => bodyDisplayName(b)).sort()).toEqual([
+    "Caldera",
+    "Caldera I",
+    "New Leste",
+  ]);
+  expect(
+    bodyDestinations(bodies)
+      .map((d) => d.name)
+      .sort(),
+  ).toEqual(["Caldera", "Caldera I", "New Leste"]);
 });

@@ -23,6 +23,7 @@ import {
   weaponCalibre,
   type WeaponCalibreSpec,
 } from "@sidereal/content/weapon-ammunition";
+import { gunItem } from "@sidereal/content/gun-items";
 import { beamDirection } from "./prefab-beam";
 import { catalogBaseRevision } from "./component-catalogs";
 
@@ -438,6 +439,21 @@ export function shieldSectorOf([x, y]: readonly [number, number]) {
       SHIELD_SECTORS) %
     SHIELD_SECTORS
   );
+}
+
+/** Map a handheld weapon definition to the ship-shield damage kind (#576). */
+export function handheldShieldDamageKind(
+  weaponDefinitionId?: string,
+): "laser" | "plasma" | "energy" | "distortion" | "physical" {
+  const gun = gunItem(weaponDefinitionId);
+  const fx = gun?.fxProfile;
+  if (fx?.startsWith("laser.")) return "laser";
+  if (fx?.startsWith("plasma.")) return "plasma";
+  if (fx?.startsWith("ballistic.")) return "physical";
+  const base = gun?.rules ?? weaponDefinitionId;
+  if (base === "beam-rifle") return "energy";
+  if (base === "stun-gun") return "distortion";
+  return "physical";
 }
 
 /** The shield charge cost differs from raw weapon damage. Return only the

@@ -5,6 +5,19 @@ import { reserveMaterials } from "./manufacturing";
 import type { Structure } from "./structure-strike";
 
 type Point = [number, number, number];
+/** Item definition ID consumed by repair drones and hand hull repairs. */
+export const REPAIR_PATCH_KIT_ITEM_ID = "patch-kit";
+/** Patch kits required to mend one damaged voxel cell (integrity delta in `(0, 1]`). */
+export const REPAIR_PATCH_KITS_PER_CELL = 1;
+
+/**
+ * Patch kits spent to restore `repairedIntegrity` (in `(0, 1]`) of a damaged hull voxel.
+ * Shared by repair drones and manual `repairShipVoxel` so both spend the same amount.
+ */
+export function repairPatchKitsForIntegrity(repairedIntegrity: number): number {
+  if (!Number.isFinite(repairedIntegrity) || repairedIntegrity <= 0) return 0;
+  return Math.max(1, Math.ceil(repairedIntegrity * REPAIR_PATCH_KITS_PER_CELL));
+}
 export interface RepairDrone {
   slot: number;
   position: Point;
@@ -87,7 +100,12 @@ export function stepRepairBay(
   let active = false;
   for (const d of bay.drones) {
     if (d.phase === "docked") {
-      if (!dispatch || !enabled || !(stock["patch-kit"] >= 1)) continue;
+      if (
+        !dispatch ||
+        !enabled ||
+        !((stock[REPAIR_PATCH_KIT_ITEM_ID] ?? 0) >= REPAIR_PATCH_KITS_PER_CELL)
+      )
+        continue;
       const candidate = Object.entries(ship.damage)
         .filter(
           ([id, f]) =>
@@ -97,7 +115,9 @@ export function stepRepairBay(
         .sort((a, b) => a[1].hp - b[1].hp || a[1].revision - b[1].revision)[0];
       if (!candidate) continue;
       const [id, f] = candidate;
-      reserveMaterials(stock, { "patch-kit": 1 });
+      const kits = repairPatchKitsForIntegrity(Math.max(0.01, 1 - f.hp));
+      if (!((stock[REPAIR_PATCH_KIT_ITEM_ID] ?? 0) >= kits)) continue;
+      reserveMaterials(stock, { [REPAIR_PATCH_KIT_ITEM_ID]: kits });
       assigned.add(id);
       d.phase = "launch";
       d.target = id;
@@ -109,7 +129,9 @@ export function stepRepairBay(
     if (!enabled || !flaw || flaw.revision !== d.targetRevision) recall(d);
     if (d.phase === "return") {
       if (fly(d, bay.origin, ms / 1000)) {
-        if (d.carryingPatch) stock["patch-kit"] = (stock["patch-kit"] ?? 0) + 1;
+        if (d.carryingPatch)
+          stock[REPAIR_PATCH_KIT_ITEM_ID] =
+            (stock[REPAIR_PATCH_KIT_ITEM_ID] ?? 0) + REPAIR_PATCH_KITS_PER_CELL;
         d.carryingPatch = false;
         d.phase = "docked";
       }

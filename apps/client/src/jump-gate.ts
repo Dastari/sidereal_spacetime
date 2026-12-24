@@ -7,25 +7,34 @@ import type {
   DockingPanelState,
   GateCommand,
 } from "@sidereal/canvas-ui/docking-panel";
-import type { JumpMoment } from "@sidereal/render/environment/jump-look";
+import {
+  JUMP_ENTRY_S,
+  type JumpMoment,
+} from "@sidereal/render/environment/jump-look";
 import type { JumpGateState } from "@sidereal/render/jump-gate";
+import { CREDITS } from "@sidereal/content/currencies";
 import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
 import {
   gateAdvice,
   gateApproach,
+  gateFare,
   gateWait,
   inGate,
 } from "@sidereal/sim/jump-gate";
+import { DEFAULT_TRANSIT_DURATIONS_MICROS } from "@sidereal/sim/transit-gate";
 import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
-import { serverSeconds, shipHalfSize } from "./station-docking";
+import { serverSeconds, shipHalfSize, shipSizeClass } from "./station-docking";
+import { purse } from "./wallet-service";
 
 /** The panel shows within this distance of a gate (m), and offers the way there from outside the second. */
 const PANEL_RANGE_M = 25_000,
   FLY_THERE_M = 250;
 /** The light where a ship comes out begins this long before it, and fades after it (s). */
 const ARRIVAL_BEFORE_S = 1.2,
-  ARRIVAL_AFTER_S = 1;
+  ARRIVAL_AFTER_S = 1,
+  OPENING_S =
+    Number(DEFAULT_TRANSIT_DURATIONS_MICROS.jump_gate.openingMicros) / 1e6;
 
 type Db = DbConnection["db"];
 type Gate =
@@ -65,13 +74,24 @@ function jumpOf(
     size = shipHalfSize(db, gate.activeShipId),
     ship = db.visibleShipMotion.shipId.find(gate.activeShipId);
   if (!phase || !size || !ship) return;
-  const key = `${gate.gateId}|${gate.sequenceId}`;
-  if (phase === "build-up" || entered.key !== key)
-    entered = { key, ahead: Math.max(0, -inGate(gate, ship).along) };
+  const key = `${gate.gateId}|${gate.sequenceId}`,
+    // A gate with a run brings the ship to the light first: that belongs to the time before the travel.
+    run = Math.max(0, look.light.pullS - JUMP_ENTRY_S),
+    since = Math.max(0, secondsIn(gate, now)),
+    running = phase === "travel" && since < run,
+    before = phase === "build-up" || running,
+    opening = phase === "build-up" ? lengthOf(gate) : OPENING_S;
+  if (before || entered.key !== key)
+    entered = {
+      key,
+      ahead: Math.max(0, look.light.atM - inGate(gate, ship).along),
+    };
   return {
-    phase,
-    elapsed: Math.max(0, secondsIn(gate, now)),
-    length: lengthOf(gate),
+    phase: running ? "build-up" : phase,
+    elapsed: running ? opening + since : since - (phase === "travel" ? run : 0),
+    length: before
+      ? opening + run
+      : lengthOf(gate) - (phase === "travel" ? run : 0),
     colour: look.light.sky,
     ship: size,
     mouth: { ahead: entered.ahead, radius: look.mouthM },
@@ -87,15 +107,23 @@ export function jumpGateScene(
   const now = serverSeconds(
       rows.map(({ phaseStartedAtMicros }) => phaseStartedAtMicros),
     ),
-    aboard = activeCharacter(db)?.shipId;
+    aboard = activeCharacter(db)?.shipId,
+    systemId =
+      aboard &&
+      (
+        db.visibleShipMotion.shipId.find(aboard) ??
+        db.visibleStations.stationId.find(aboard)
+      )?.systemId;
   let jump: JumpMoment | undefined;
-  const gates = rows.map((gate) => {
+  const gates = rows.flatMap((gate) => {
     const from = rows.find(
         ({ destinationGateId }) => destinationGateId === gate.gateId,
       ),
       look = gateLook(gate.look);
     if (look && aboard && gate.activeShipId === aboard)
       jump = jumpOf(db, gate, look, now);
+    // The other gate of a pair may stand in another star system.
+    if (systemId && gate.systemId !== systemId) return [];
     return {
       id: gate.gateId,
       look: gate.look,
@@ -141,6 +169,7 @@ export function gatePanel(
   const { gate, look, rangeM, ship } = near,
     out = db.visibleTransitGates.gateId.find(gate.destinationGateId),
     mine = gate.activeShipId === ship.shipId,
+    arriving = !!out && out.activeShipId === ship.shipId && using(out.phase),
     wait = gateWait(gate, look),
     distanceM = Math.hypot(wait.x - ship.x, wait.y - ship.y);
   const state = (
@@ -159,7 +188,7 @@ export function gatePanel(
     error: request.error || undefined,
     gate: { title, tone, text, command },
     approach:
-      rangeM > 0 && rangeM < 2000 && !mine
+      rangeM > 0 && rangeM < 2000 && !mine && !arriving
         ? {
             text,
             distanceM,
@@ -194,14 +223,22 @@ export function gatePanel(
           `To ${out?.name ?? "the other gate"}.`,
         );
     }
+  if (arriving) return state("Arriving", "ready", "Coming out of the gate.");
   if (using(gate.phase) || (out && using(out.phase)))
     return state("In use", "wait", "Another ship is on its way. Wait here.");
   if (gate.phase !== "standby")
     return state("Cooling", "wait", "The gate is ready again in a moment.");
-  const leads = `Leads to ${out?.name ?? "another gate"}.`;
+  const sizeClass = shipSizeClass(db, ship.shipId),
+    money = purse({ db }, CREDITS)?.balance,
+    { fare, short } = sizeClass
+      ? gateFare(look.fares, sizeClass, gate.systemId, money ?? Infinity)
+      : { fare: 0, short: 0 },
+    leads = `Leads to ${out?.name ?? "another gate"}. ${fare ? `${fare} credits` : "Free"}.`;
   if (rangeM > FLY_THERE_M)
     return state("", "ready", leads, { id: "fly", text: "Fly to the gate" });
-  const missing = gateAdvice(gate, look, ship);
+  const missing = short
+    ? `You need ${short} more credits`
+    : gateAdvice(gate, look, ship);
   return missing
     ? state("", "wait", `${missing}.`)
     : state("Ready", "ready", leads, { id: "open", text: "Open the gate" });

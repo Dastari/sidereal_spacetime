@@ -76,6 +76,13 @@ export interface ShopFront {
   };
   /** Back to the person who serves here, while the talk with them waits. */
   readonly talk?: () => void;
+  /** What this counter does besides selling. */
+  readonly service?: {
+    readonly label: string;
+    /** For a narrow window. */
+    readonly short: string;
+    readonly run: () => void;
+  };
 }
 export interface ShopView extends ShopFront {
   readonly goods: readonly ShopGood[];
@@ -228,24 +235,36 @@ export function drawShopFront(
     { size: 20, align: "right", color: palette.text, text: purse },
   );
   let end = right - purseW - 12;
-  if (view.talk) {
+  const beside = (
+    key: string,
+    label: string,
+    variant: "primary" | "secondary",
+    run: () => void,
+  ) => {
     const h = ui.pointerType === "touch" ? 44 : 30,
-      label = r.w < 520 ? "Talk" : "Back to the talk",
       w = textWidth(ui, label, labelSize(h)) + 28;
     end -= w;
-    drawButton(
-      ui,
-      id + "-talk",
-      label,
-      { x: end, y: cy - h / 2, w, h },
-      view.talk,
-      {
-        variant: "secondary",
-        disabled: view.pending || !view.connected,
-      },
-    );
+    drawButton(ui, id + key, label, { x: end, y: cy - h / 2, w, h }, run, {
+      variant,
+      disabled: view.pending || !view.connected,
+    });
     end -= 12;
-  }
+  };
+  const tight = r.w < 520;
+  if (view.talk)
+    beside(
+      "-talk",
+      tight ? "Talk" : "Back to the talk",
+      "secondary",
+      view.talk,
+    );
+  if (view.service)
+    beside(
+      "-service",
+      tight ? view.service.short : view.service.label,
+      "primary",
+      view.service.run,
+    );
   const size = r.w < 520 ? 20 : 26;
   const mark = size + 2;
   const signX = r.x + 24 + mark;
@@ -254,11 +273,11 @@ export function drawShopFront(
     const h = ui.pointerType === "touch" ? 44 : 30;
     const label = r.w < 520 ? "Test credits" : "Get test credits";
     const w = textWidth(ui, label, labelSize(h)) + 28;
-    const beside = end - w - 12;
+    const next = end - w - 12;
     const room =
       textWidth(ui, view.sign, SIGN_LEAST, "label", SIGN_TRACKING) <=
-      beside - signX;
-    if (room) end = beside;
+      next - signX;
+    if (room) end = next;
     else used += 8 + h;
     drawButton(
       ui,

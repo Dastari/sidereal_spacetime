@@ -1,0 +1,89 @@
+import { buttonWidth, drawButton, drawIconButton } from "../kit/display/button";
+import { drawPlate } from "../kit/display/hud";
+import type { KitIcon } from "../kit/display/icon";
+import { drawText, nameText, textWidth } from "../kit/display/text";
+import type { Rect } from "../layout";
+import { palette, type CanvasUI } from "../toolkit";
+
+export interface DesignerPieceProps {
+  readonly name: string;
+  readonly detail: string;
+  /** In the hand: it follows the pointer until it is placed. */
+  readonly held?: boolean;
+  readonly actions: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly icon: KitIcon;
+    readonly hint?: string;
+    readonly danger?: boolean;
+    /** Why it cannot be done. */
+    readonly blocked?: string;
+    readonly run: () => void;
+  }[];
+}
+
+/** The chosen piece with what can be done to it, at the foot of the picture. */
+export function drawDesignerPiece(
+  ui: CanvasUI,
+  area: Rect,
+  p: DesignerPieceProps,
+) {
+  const h = 62,
+    icons = area.w < 720,
+    widths = p.actions.map((a) =>
+      icons
+        ? 44
+        : buttonWidth(ui, a.label, {
+            icon: a.icon,
+            hint: a.hint,
+            size: "md",
+          }),
+    ),
+    tools = widths.reduce((sum, w) => sum + w + 8, 0),
+    name = nameText(p.name),
+    w = Math.min(
+      area.w,
+      Math.max(textWidth(ui, name, 17), textWidth(ui, p.detail, 13)) +
+        tools +
+        44,
+    ),
+    r = {
+      x: area.x + (area.w - w) / 2,
+      y: area.y + area.h - h - 4,
+      w,
+      h,
+    };
+  drawPlate(ui, r, {
+    opacity: 0.96,
+    accent: p.held ? palette.gold : palette.blue,
+  });
+  const text = w - tools - 34;
+  drawText(ui, p.name, r.x + 16, r.y + 12, {
+    size: 17,
+    width: text,
+    name: true,
+  });
+  drawText(ui, p.detail, r.x + 16, r.y + 36, {
+    size: 13,
+    color: palette.muted,
+    width: text,
+  });
+  let x = r.x + w - 12 - tools + 8;
+  p.actions.forEach((a, i) => {
+    const at = { x, y: r.y + 12, w: widths[i]!, h: 38 },
+      id = "designer-piece-" + a.id;
+    if (icons)
+      drawIconButton(ui, id, a.icon, a.blocked ?? a.label, at, a.run, {
+        disabled: !!a.blocked,
+      });
+    else
+      drawButton(ui, id, a.label, at, a.run, {
+        icon: a.icon,
+        hint: a.hint,
+        disabled: !!a.blocked,
+        reason: a.blocked,
+        ...(a.danger ? { variant: "danger" as const } : {}),
+      });
+    x += widths[i]! + 8;
+  });
+}

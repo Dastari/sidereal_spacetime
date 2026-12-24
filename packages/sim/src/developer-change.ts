@@ -74,11 +74,17 @@ export type DeveloperChange =
       readonly id: string;
       readonly revision: number;
     }
+  | {
+      /** The map of a star system becomes what this draft says. */
+      readonly do: "map";
+      readonly draftId: string;
+      readonly revision: number;
+    }
   | { readonly do: "undo"; readonly operationId: string };
 
 export const VESSEL_NAME_MOST = 40;
-/** Farther out than this nothing is simulated well. */
-export const SPACE_MOST_M = 1e8;
+/** As far as the maps of star systems reach. */
+export const SPACE_MOST_M = 1e9;
 
 const TWO_PI = Math.PI * 2;
 /** Into (-half a turn, half a turn]. */
@@ -136,6 +142,12 @@ const floor = (v: unknown): FloorPlace => {
     y: number(at.y, 1e4),
   };
 };
+const revisionOf = (v: unknown) => {
+  const revision = number(v, 1e6);
+  return Number.isInteger(revision) && revision > 0
+    ? revision
+    : refuse("Invalid revision");
+};
 const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
   move: (v) => ({
     do: "move",
@@ -178,18 +190,18 @@ const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
       : refuse("Invalid stage"),
   }),
   remove: (v) => ({ do: "remove", kind: vessel(v.kind), id: id(v.id) }),
-  revise: (v) => {
-    const revision = number(v.revision, 1e6);
-    if (!Number.isInteger(revision) || revision < 1) refuse("Invalid revision");
-    return {
-      do: "revise",
-      kind:
-        v.kind === "item" || v.kind === "weapon"
-          ? v.kind
-          : refuse("Invalid kind"),
-      ...{ id: id(v.id), revision },
-    };
-  },
+  revise: (v) => ({
+    do: "revise",
+    kind:
+      v.kind === "item" || v.kind === "weapon"
+        ? v.kind
+        : refuse("Invalid kind"),
+    ...{ id: id(v.id), revision: revisionOf(v.revision) },
+  }),
+  map: (v) => ({
+    do: "map",
+    ...{ draftId: id(v.draftId), revision: revisionOf(v.revision) },
+  }),
   undo: (v) => ({ do: "undo", operationId: id(v.operationId) }),
 };
 const CHANGE_MOST = 2000;

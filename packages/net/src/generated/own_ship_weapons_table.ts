@@ -30,4 +30,5 @@ export default __t.row({
   energyPerShotJ: __t.f64().name("energy_per_shot_j"),
   roundsPerShot: __t.u32().name("rounds_per_shot"),
   damagePerShot: __t.f64().name("damage_per_shot"),
+  maxFeedRounds: __t.i32().name("max_feed_rounds"),
 });

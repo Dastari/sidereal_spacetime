@@ -84,9 +84,15 @@ type BeltEvent = Located & {
     | "jam"
     | "power-loss";
 };
-/** Something that keeps running where it stands: a lift cabin, a drone, its siren. */
+/** Something that keeps running where it stands: a lift cabin, a drone, its siren, a jump gate. */
 export type LocatedLoop = Located & {
-  kind: "lift-cabin" | "drone-hover" | "drone-heavy" | "drone-siren";
+  kind:
+    | "lift-cabin"
+    | "drone-hover"
+    | "drone-heavy"
+    | "drone-siren"
+    | "gate-hum"
+    | "jump-travel";
   /** 0..1 before distance. */
   level?: number;
   rate?: number;

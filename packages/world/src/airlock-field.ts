@@ -29,6 +29,29 @@ export function airlockFieldPowered(
   return supply[`mount:${entry.id}`] === 1;
 }
 
+/**
+ * Stamp `updatedMicros` on resting atmosphere rows of a ship when a door opens
+ * or a breach changes, so subsequent pressure flow steps from `now` instead of
+ * charging idle time spent behind a closed door (#892). Writes nothing when the
+ * ship has no non-nominal or vented rows.
+ */
+export function touchShipAtmosphere(ctx: Context, shipId: string) {
+  const table = ctx.db.prefabCompartmentAtmosphere;
+  if (!table?.by_ship) return;
+  const rows = [...table.by_ship.filter(shipId)];
+  if (rows.length === 0) return;
+  const active = rows.some(
+    (r) => r.vented || r.pressureKpa !== COMPARTMENT_PRESSURE.nominalKpa,
+  );
+  if (!active) return;
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  for (const row of rows) {
+    if (row.updatedMicros !== now) {
+      table.id.update({ ...row, updatedMicros: now });
+    }
+  }
+}
+
 /** Track pressure from the first opening even if nobody has touched the
  * manual vent. Existing pressure and vent CAS revisions must survive cycles. */
 export function trackOpenHatch(
@@ -39,20 +62,29 @@ export function trackOpenHatch(
   const table = ctx.db.prefabCompartmentAtmosphere;
   if (!table) return;
   const door = binding.logic?.doors.find((d) => d.deviceId === deviceId);
-  if (!door?.exterior) return;
+  if (!door) return;
+  if (!door.exterior) {
+    touchShipAtmosphere(ctx, binding.shipId);
+    return;
+  }
   const entry = binding.eva.entries.find((e) => e.id === door.doorId);
   if (!entry?.room) return;
   const shipId = binding.shipId;
   const id = compartmentAtmosphereId(shipId, entry.room);
-  if (table.id.find(id)) return;
-  table.insert({
-    id,
-    shipId,
-    compartmentId: entry.room,
-    pressureKpa: COMPARTMENT_PRESSURE.nominalKpa,
-    vented: false,
-    powered: !!currentShipPower(ctx, shipId)?.corePowered,
-    revision: 0n,
-    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-  });
+  const existing = table.id.find(id);
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (!existing) {
+    table.insert({
+      id,
+      shipId,
+      compartmentId: entry.room,
+      pressureKpa: COMPARTMENT_PRESSURE.nominalKpa,
+      vented: false,
+      powered: !!currentShipPower(ctx, shipId)?.corePowered,
+      revision: 0n,
+      updatedMicros: now,
+    });
+  } else if (existing.updatedMicros !== now) {
+    table.id.update({ ...existing, updatedMicros: now });
+  }
 }

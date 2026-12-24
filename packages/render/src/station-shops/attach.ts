@@ -13,6 +13,7 @@ import {
   type PeopleFrame,
 } from "../station-people/people";
 import { NOTICE_ROOM_M } from "../station-people/mind";
+import { attachStationPosts } from "../station-people/posts";
 import { createShopGoods } from "./goods";
 
 /** What is left of a good. */
@@ -20,6 +21,13 @@ export interface ShopStock {
   shopId: string;
   definitionId: string;
   left: number;
+}
+
+/** What the player bought last, once the server has said yes. */
+export interface ShopPurchase {
+  shopId: string;
+  /** Goes up with every purchase, from 0 before the first. */
+  count: number;
 }
 
 /**
@@ -98,9 +106,11 @@ export function attachStationShops(scene: Scene, view: StationView) {
     }),
   ];
   const people = createStationPeople();
-  /** By person: where something was sold since the last frame. */
+  /** Those without a counter. */
+  const posts = attachStationPosts(scene, view, people, goods.keepers);
+  /** Who sold something to the player since the last frame. */
   const sold = new Set<string>();
-  let known = false;
+  let purchases: number | undefined;
   /** Behind the counter of each shop, where people see them. */
   const staff = shops.flatMap(({ shop, layout, wing, room }) =>
     layout.pieces
@@ -119,7 +129,7 @@ export function attachStationShops(scene: Scene, view: StationView) {
           people.add({
             npc,
             still: () => shown.get(shop.id)?.keeper(),
-            wake: (wanted) => goods.wake(shop.id, shop.fitout, wanted),
+            wake: (wanted) => goods.keepers.wake(npc.look, wanted),
             room,
             noticeM: "room" in shop.place ? NOTICE_ROOM_M : undefined,
             deck: layout.deck,
@@ -198,6 +208,7 @@ export function attachStationShops(scene: Scene, view: StationView) {
     look(deck: number, player: StationPoint) {
       // In a doorway somebody still belongs to the room they come from.
       own = view.station.roomAt(deck, ...player)?.id ?? own;
+      posts.look();
       for (const entry of shops) {
         const { shop, wing, room } = entry;
         if (seen.has(shop.id)) fill(entry);
@@ -205,26 +216,26 @@ export function attachStationShops(scene: Scene, view: StationView) {
           shown.get(shop.id)?.look(stationToWing(wing, player), own === room);
       }
     },
+    /** The last thing the player bought. Shelves cannot tell that: they show
+     * what anybody bought, and all of it at once when one walks in. */
+    bought(last: ShopPurchase) {
+      const before = purchases;
+      purchases = last.count;
+      // The first one read is from before this station was drawn.
+      if (before === undefined || before === last.count) return;
+      const npc = staff.find(({ id }) => id === last.shopId)?.npc;
+      if (npc) sold.add(npc);
+    },
     /** What is on the shelves, from the server's rows. */
     stock(rows: readonly ShopStock[]) {
       if (rows === stock) return;
-      // The first rows only tell how it is.
-      if (known)
-        for (const row of rows) {
-          const before = stock.find(
-            (r) =>
-              r.shopId === row.shopId && r.definitionId === row.definitionId,
-          );
-          const npc = staff.find(({ id }) => id === row.shopId)?.npc;
-          if (npc && before && row.left < before.left) sold.add(npc);
-        }
-      known = true;
       stock = rows;
       for (const [id, made] of shown) made.stock(leftIn(id));
     },
     ready: () => Promise.all([...shown.values()].map((s) => s.ready())),
     dispose() {
       for (const off of stop) off();
+      posts.dispose();
       people.dispose();
       for (const made of [...shown.values()]) made.dispose();
       goods.dispose();

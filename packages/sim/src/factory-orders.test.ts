@@ -235,3 +235,67 @@ test("two belts bring two parts, each from its own outlet", () => {
     "Needs 3 belts",
   );
 });
+
+test("small press stages multi-ingredient recipes one batch at a time and small refinery accepts hand-loaded liquid items", async () => {
+  const { handLoad, handRoom } = await import("./factory-orders");
+  const { isInventoryItem } = await import("@sidereal/content/inventory");
+  const layout = emptyLayout(10, 10);
+  layout.machines = [
+    {
+      id: "press",
+      facility: "advanced_alloy_forge",
+      size: "sm",
+      x: 3,
+      y: 3,
+      turns: 0,
+    },
+    {
+      id: "refinery",
+      facility: "chemical_refinery",
+      size: "sm",
+      x: 3.5,
+      y: 7,
+      turns: 0,
+    },
+  ];
+  const floor = createFloor(
+    catalog,
+    layout,
+    { press: "alloy-sheet", refinery: "hull-paint" },
+    {},
+  );
+  // Press can make plate and frame with real inventory items.
+  expect(
+    orderLimit(floor, "press", "alloy-sheet", isInventoryItem),
+  ).toBeUndefined();
+  expect(
+    orderLimit(floor, "press", "metal-frame", isInventoryItem),
+  ).toBeUndefined();
+  // Refinery accepts both polymer-resin and iron-ore by hand for hull-paint.
+  expect(
+    orderLimit(floor, "refinery", "hull-paint", isInventoryItem),
+  ).toBeUndefined();
+
+  // Sequential hand loading on the press caps each ingredient to one batch.
+  changeOrder(floor, "press", "stop");
+  startOrder(floor, "press", "metal-frame", 1, isInventoryItem);
+  expect(handRoom(floor, "press", "iron-ingot")).toEqual({ room: 8 });
+  handLoad(floor, "press", "iron-ingot", 8);
+  advanceFloor(floor, 20);
+  expect(handRoom(floor, "press", "iron-ingot").room).toBe(0);
+  expect(handRoom(floor, "press", "nickel-ingot")).toEqual({ room: 2 });
+  handLoad(floor, "press", "nickel-ingot", 2);
+  advanceFloor(floor, 200);
+  expect(floor.state.plants.press!.output).toEqual({ "metal-frame": 10 });
+
+  // Sequential hand loading on the refinery turns 5 polymer-resin + 5 iron-ore into 9 hull-paint.
+  changeOrder(floor, "refinery", "stop");
+  startOrder(floor, "refinery", "hull-paint", 1, isInventoryItem);
+  expect(handRoom(floor, "refinery", "polymer-resin")).toEqual({ room: 5 });
+  handLoad(floor, "refinery", "polymer-resin", 5);
+  advanceFloor(floor, 20);
+  expect(handRoom(floor, "refinery", "iron-ore")).toEqual({ room: 5 });
+  handLoad(floor, "refinery", "iron-ore", 5);
+  advanceFloor(floor, 300);
+  expect(floor.state.plants.refinery!.output).toEqual({ "hull-paint": 9 });
+});

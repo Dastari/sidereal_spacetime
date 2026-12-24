@@ -2,10 +2,8 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
-import type {
-  VesselDraftDetail,
-  VesselDraftList,
-} from "@sidereal/sim/vessel-draft";
+import type { DraftList } from "@sidereal/sim/developer-draft";
+import type { VesselDraftDetail } from "@sidereal/sim/vessel-draft";
 import * as worldModule from "./index";
 import {
   createWorldTestContext,
@@ -28,8 +26,8 @@ const grant = (who: TestSession, capability: string, revoked = false) =>
   );
 const asked = (who: TestSession) => world.harness.procedureContext(who.auth);
 const list = (who = admin) =>
-  readDeveloperAnswer<VesselDraftList>(
-    worldModule.developerDraftList(asked(who), {}),
+  readDeveloperAnswer<DraftList>(
+    worldModule.developerDraftList(asked(who), { kind: "vessel" }),
   );
 const read = (id: string, who = admin) =>
   readDeveloperAnswer<VesselDraftDetail>(
@@ -51,7 +49,7 @@ const change = (
   world.advanceMicros(1000n);
   // Read before the call: the test database answers one transaction at a time.
   const expectedRevision =
-    revision ?? db().vesselDraft.id.find(draftId)?.revision ?? 0n;
+    revision ?? db().developerDraft.id.find(draftId)?.revision ?? 0n;
   world.harness.withReducerTx(who.auth, (ctx) =>
     worldModule.developerDraftChange(ctx, {
       ...{ draftId, operationId, changeJson: JSON.stringify(what) },
@@ -62,7 +60,7 @@ const change = (
 };
 const open = (name = "My Wren", design = "fed.s.wren-plan") => {
   const id = randomUUID();
-  change(id, { do: "open", name, design });
+  change(id, { do: "open", kind: "vessel", name, design });
   return id;
 };
 const move = {
@@ -170,7 +168,12 @@ describe("a draft", () => {
       "Somebody else has changed this draft",
     );
     expect(() =>
-      change(id, { do: "open", name: "Again", design: "fed.s.wren-plan" }),
+      change(id, {
+        do: "open",
+        kind: "vessel",
+        name: "Again",
+        design: "fed.s.wren-plan",
+      }),
     ).toThrow("exists already");
   });
   test("refuses what the rules of a ship refuse, and keeps the design", () => {
@@ -195,11 +198,11 @@ describe("a draft", () => {
     change(id, { do: "bring" });
     expect(read(id).document).toEqual(document);
     const copy = randomUUID();
-    change(copy, { do: "open", name: "From a file", document });
+    change(copy, { do: "open", kind: "vessel", name: "From a file", document });
     expect(read(copy)).toMatchObject({ document, from: "" });
     expect(() =>
       change(randomUUID(), {
-        ...{ do: "open", name: "Broken" },
+        ...{ do: "open", kind: "vessel", name: "Broken" },
         document: { ...document, volumes: [] },
       }),
     ).toThrow();

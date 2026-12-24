@@ -4,6 +4,7 @@
  * to its checksum. Clothing and armour are drawn from the worn crew parts instead.
  */
 import icons from "./item-icons.catalog.json";
+import cabinIcons from "./cabin-icons.catalog.json";
 import partIcons from "./ship-part-icons.catalog.json";
 import {
   CREW_STUDY,
@@ -82,6 +83,20 @@ const PART_ICONS: Readonly<Record<string, { sha256: string }>> =
   partIcons.parts;
 const partIconUrl = (id: string) =>
   `/assets/ship-components/icons-r001/${id}.webp?v=${PART_ICONS[id].sha256.slice(0, 8)}`;
+
+/** The picture of a ship part, for lists of parts that are not items. */
+export const shipPartIcon = (id: string) =>
+  PART_ICONS[id] ? partIconUrl(id) : undefined;
+/** The same for the furniture of ships, from the models that a ship shows. */
+export const cabinIcon = (id: string) => {
+  const icon = (
+    cabinIcons.parts as Readonly<Record<string, { sha256: string }>>
+  )[id];
+  return (
+    icon &&
+    `/assets/ship-objects/icons-r001/${id}.webp?v=${icon.sha256.slice(0, 8)}`
+  );
+};
 
 export const itemIconUrl = (key: string) =>
   `/assets/crew/${FIELD_ITEMS.revision}/icons/${key.replace("item.", "")}.png?v=${ICONS[key].sha256.slice(0, 8)}`;

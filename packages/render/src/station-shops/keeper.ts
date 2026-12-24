@@ -14,6 +14,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { ShopFitout } from "@sidereal/content/station-shops";
 import type { CrewAppearance } from "../crew/appearance";
+import type { VoxelCrewUse } from "../crew/crew-use";
 import {
   shopFigureLook,
   shopKeeperLook,
@@ -122,7 +123,12 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       void serve();
     });
   /** The crew body with these clothes on, not drawn yet. */
-  async function fit(stage: TransformNode, look: Look, mannequin: boolean) {
+  async function fit(
+    stage: TransformNode,
+    look: Look,
+    mannequin: boolean,
+    seat?: VoxelCrewUse,
+  ) {
     const crew = await createVoxelCrewVisual(scene, stage, undefined, {
       shared: true,
       mannequin,
@@ -137,6 +143,14 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     try {
       crew.customize(look);
       outfit.apply(look);
+      if (seat)
+        // At once on the seat, without the way down to it.
+        crew.update({
+          moving: false,
+          seated: false,
+          reducedMotion: true,
+          use: seat,
+        });
       await dressed(stage, () => !outfit.pending && crew.face.ready);
     } catch (error) {
       leave();
@@ -177,11 +191,13 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
   async function make(
     name: string,
     look: Look,
+    seat?: VoxelCrewUse,
   ): Promise<TransformNode | undefined> {
     const stage = new TransformNode("shop-keeper-fitting", scene);
     let fitted: Awaited<ReturnType<typeof fit>> | undefined;
     try {
-      fitted = await fit(stage, look, true);
+      // A display body has no knees to bend: who sits is one that can move.
+      fitted = await fit(stage, look, !seat, seat);
       if (disposed || scene.isDisposed) return undefined;
       const { body } = fitted,
         features = fitted.crew.face;
@@ -217,10 +233,13 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       inLine(() =>
         make(`shop-keeper:${shopId}`, shopKeeperLook(shopId, fitout)),
       ),
+    /** Anybody else, on a `seat` when they have one. */
+    pose: (name: string, look: Look, seat?: VoxelCrewUse) =>
+      inLine(() => make(name, look, seat)),
     /** The same person with a body that moves; undefined when that is not
      * `wanted` any more by the time it is their turn. */
-    wake: (shopId: string, fitout: ShopFitout, wanted: () => boolean) =>
-      inLine(() => awake(shopKeeperLook(shopId, fitout), wanted), true),
+    wake: (look: Look, wanted: () => boolean) =>
+      inLine(() => awake(look, wanted), true),
     /** A shop figure in clothes that are for sale. */
     wear: (definitionIds: readonly string[]) =>
       inLine(() =>

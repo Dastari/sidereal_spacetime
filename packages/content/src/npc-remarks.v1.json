@@ -5,7 +5,8 @@
       "id": "greet-cheerful-1",
       "on": "greet",
       "text": "Hello there! Come in, come in.",
-      "manners": ["cheerful"]
+      "manners": ["cheerful"],
+      "room": true
     },
     {
       "id": "greet-cheerful-2",
@@ -47,7 +48,8 @@
       "id": "greet-gentle-2",
       "on": "greet",
       "text": "Welcome. No hurry at all in here.",
-      "manners": ["gentle"]
+      "manners": ["gentle"],
+      "room": true
     },
     {
       "id": "greet-dry-1",
@@ -59,7 +61,8 @@
       "id": "greet-dry-2",
       "on": "greet",
       "text": "Welcome. The exit is where you came in.",
-      "manners": ["dry"]
+      "manners": ["dry"],
+      "room": true
     },
     {
       "id": "greet-dry-3",
@@ -100,7 +103,7 @@
     {
       "id": "greet-grumpy-3",
       "on": "greet",
-      "text": "We're open. Sadly.",
+      "text": "Hello. Sadly, I work here.",
       "manners": ["grumpy"]
     },
     {
@@ -112,13 +115,13 @@
     {
       "id": "greet-guns-2",
       "on": "greet",
-      "text": "Safety on, please. Yours, I mean.",
+      "text": "If you carry one, keep the safety on, please.",
       "trades": ["guns"]
     },
     {
       "id": "greet-armour-1",
       "on": "greet",
-      "text": "That jacket won't stop much, you know.",
+      "text": "Expecting trouble? Dress for it.",
       "trades": ["armour"]
     },
     {
@@ -130,7 +133,7 @@
     {
       "id": "greet-space-1",
       "on": "greet",
-      "text": "Going outside? You'll want better boots.",
+      "text": "Going outside? Check your boots first.",
       "trades": ["space"]
     },
     {
@@ -154,7 +157,7 @@
     {
       "id": "greet-food-1",
       "on": "greet",
-      "text": "Hungry? You look hungry.",
+      "text": "Hungry? The kitchen is open.",
       "trades": ["food"]
     },
     {
@@ -178,7 +181,7 @@
     {
       "id": "greet-coffee-1",
       "on": "greet",
-      "text": "You have the look of someone before coffee.",
+      "text": "Before coffee, or after? It makes a difference.",
       "trades": ["coffee"]
     },
     {
@@ -220,7 +223,7 @@
     {
       "id": "greet-crest-2",
       "on": "greet",
-      "text": "The Crest thanks you for wiping your feet.",
+      "text": "The Crest thanks everybody who wipes their feet.",
       "trades": ["crest"]
     },
     {
@@ -292,7 +295,7 @@
     {
       "id": "browse-grumpy-2",
       "on": "browse",
-      "text": "You're letting the warm air out.",
+      "text": "Warm air costs money. So does everything else here.",
       "manners": ["grumpy"]
     },
     {
@@ -420,7 +423,7 @@
     {
       "id": "buy-brisk-2",
       "on": "buy",
-      "text": "Good choice. Quick, too.",
+      "text": "Good choice.",
       "manners": ["brisk"]
     },
     {
@@ -541,6 +544,13 @@
       "id": "leave-brisk-2",
       "on": "leave",
       "text": "Mind the door. It's faster than you.",
+      "manners": ["brisk"],
+      "room": true
+    },
+    {
+      "id": "leave-brisk-3",
+      "on": "leave",
+      "text": "Goodbye. Back to work, then.",
       "manners": ["brisk"]
     },
     {
@@ -588,7 +598,7 @@
     {
       "id": "leave-grumpy-2",
       "on": "leave",
-      "text": "Door. Behind you. Thank you.",
+      "text": "Goodbye. The way out knows where it is.",
       "manners": ["grumpy"]
     },
     {
@@ -698,6 +708,228 @@
       "on": "idle",
       "text": "Lost property, day nine. Still a left boot.",
       "trades": ["supplies", "goods"]
+    },
+    {
+      "id": "greet-watch-1",
+      "on": "greet",
+      "text": "Good day. Everything quiet. I like quiet.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "greet-watch-2",
+      "on": "greet",
+      "text": "Hello. Morning or evening, the lamps never say.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "greet-watch-3",
+      "on": "greet",
+      "text": "Keep to the right, please. Nobody does, but I keep asking.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "greet-watch-4",
+      "on": "greet",
+      "text": "Welcome to Keystone. Walk, don't run. They polish the floor.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "browse-watch-1",
+      "on": "browse",
+      "text": "Lost? The signs are right. Mostly.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "browse-watch-2",
+      "on": "browse",
+      "text": "You may stand here. I do it all day.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "browse-watch-3",
+      "on": "browse",
+      "text": "Nothing to see here. I check every hour.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "leave-watch-1",
+      "on": "leave",
+      "text": "Safe travels.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "leave-watch-2",
+      "on": "leave",
+      "text": "Good day. Stay out of trouble.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "leave-watch-3",
+      "on": "leave",
+      "text": "Off you go, then. Have a good trip.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "idle-watch-1",
+      "on": "idle",
+      "text": "Nine hours on these feet. Eight of them on the left.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "idle-watch-2",
+      "on": "idle",
+      "text": "The drones do the chasing. I do the smiling.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "idle-watch-3",
+      "on": "idle",
+      "text": "If that lamp hums once more, I'll hum back.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "idle-watch-4",
+      "on": "idle",
+      "text": "Nothing happened today. I wrote it down twice.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "greet-dock-1",
+      "on": "greet",
+      "text": "Mind the crates. They don't mind you.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "greet-dock-2",
+      "on": "greet",
+      "text": "Hello. If something beeps, step aside.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "greet-dock-3",
+      "on": "greet",
+      "text": "Careful here. Everything is heavier than it looks.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "browse-dock-1",
+      "on": "browse",
+      "text": "Want to help? Lift with the legs.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "browse-dock-2",
+      "on": "browse",
+      "text": "Don't lean on that. Or on that.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "browse-dock-3",
+      "on": "browse",
+      "text": "It says this side up. It lies.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "leave-dock-1",
+      "on": "leave",
+      "text": "Watch your toes out there.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "leave-dock-2",
+      "on": "leave",
+      "text": "Bye. Thanks for not touching anything heavy.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "idle-dock-1",
+      "on": "idle",
+      "text": "Paper says one pallet. My back says three.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "idle-dock-2",
+      "on": "idle",
+      "text": "Who labelled this 'stuff'? Thank you very much.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "idle-dock-3",
+      "on": "idle",
+      "text": "Fragile on top, fragile below. So which way up?",
+      "trades": ["dock"]
+    },
+    {
+      "id": "idle-dock-4",
+      "on": "idle",
+      "text": "Forty crates. Thirty-nine labels. Every time.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "greet-visitor-1",
+      "on": "greet",
+      "text": "Oh, hello.",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "greet-visitor-2",
+      "on": "greet",
+      "text": "Hi. Don't mind me, I'm only waiting.",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "greet-visitor-3",
+      "on": "greet",
+      "text": "Hello. Do you know when anything leaves here?",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "browse-visitor-1",
+      "on": "browse",
+      "text": "Lovely station. Shame about the chairs.",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "browse-visitor-2",
+      "on": "browse",
+      "text": "I would get up, but then the seat is gone.",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "leave-visitor-1",
+      "on": "leave",
+      "text": "Bye, then.",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "leave-visitor-2",
+      "on": "leave",
+      "text": "Have a good trip, wherever it goes.",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "idle-visitor-1",
+      "on": "idle",
+      "text": "Four hours to wait. I've counted the lamps twice.",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "idle-visitor-2",
+      "on": "idle",
+      "text": "I packed everything. Except the thing I need.",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "idle-visitor-3",
+      "on": "idle",
+      "text": "One more announcement and I'll answer it.",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "idle-visitor-4",
+      "on": "idle",
+      "text": "It looked closer on the map.",
+      "trades": ["visitor"]
     }
   ]
 }

@@ -188,7 +188,7 @@ export function hydrateAndConnectCharacter(
   moveWornNeckwear(ctx, target.id);
   giveStarterClothing(ctx, target.id);
   if (isAwaitingShip(target)) {
-    saveCharacter(ctx, { ...target, connected: true });
+    if (!target.connected) saveCharacter(ctx, { ...target, connected: true });
     return;
   }
   if (
@@ -196,7 +196,7 @@ export function hydrateAndConnectCharacter(
     ctx.db.stationVisit?.characterId.find(target.id) ||
     eva.isInEva(ctx.db, target.id)
   ) {
-    saveCharacter(ctx, { ...target, connected: true });
+    if (!target.connected) saveCharacter(ctx, { ...target, connected: true });
     return;
   }
   inventory.seedStorage(ctx, target.id);

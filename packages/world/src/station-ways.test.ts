@@ -31,6 +31,7 @@ import {
   noteStationFight,
   pressDoor,
   sendGoods,
+  stepStationWaysFor,
   visibleStationDoors,
   visibleStationGates,
   visibleStationLifts,
@@ -408,4 +409,17 @@ test("a station at rest writes nothing and keeps no rows", () => {
   tick(5);
   expect(writes).toBe(0);
   expect(db.stationDoorState.iter()).toEqual([]);
+});
+
+test("swept walker across a scanner gate triggers the scan (#639)", () => {
+  put(0, 131.3, 101.8);
+  stepStationWaysFor(
+    ctx,
+    "keystone",
+    undefined,
+    new Map([["c0", [131.3, 105.4]]]),
+  );
+  expect(db.stationGateState.id.find("keystone/scanner-gate-2")).toMatchObject({
+    shows: "scan",
+  });
 });

@@ -1,0 +1,311 @@
+import { buttonWidth, drawButton, drawIconButton } from "../kit/display/button";
+import { calloutHeight, drawCallout } from "../kit/display/card";
+import { drawPlate } from "../kit/display/hud";
+import { drawIcon } from "../kit/display/icon";
+import {
+  drawSectionHeading,
+  drawSeparator,
+  drawText,
+  nameText,
+  textWidth,
+} from "../kit/display/text";
+import {
+  createPropertyGrid,
+  type PropertyGroup,
+} from "../kit/data/property-grid";
+import { drawSegmented } from "../kit/choices/toggles";
+import { drawDeveloperPanel } from "../developer/panel";
+import type { Rect } from "../layout";
+import { CanvasUI, palette } from "../toolkit";
+import { designerLayout, type DesignerSide } from "./layout";
+import { drawDesignerCamera, type DesignerCameraProps } from "./camera-row";
+import { drawDesignerPiece, type DesignerPieceProps } from "./piece";
+import { drawDesignerWorld, type DesignerWorldProps } from "./overlay";
+import { createDesignerShelf, type DesignerShelfProps } from "./shelf";
+
+export interface DesignerStep {
+  readonly label: string;
+  readonly run: () => void;
+}
+export interface DesignerPriceLine {
+  readonly label: string;
+  readonly price: string;
+}
+export interface ShipDesignerProps {
+  /** What this window is: "Ship builder". */
+  readonly title: string;
+  readonly shipName: string;
+  readonly place: string;
+  readonly undo?: DesignerStep;
+  readonly redo?: DesignerStep;
+  readonly leave: () => void;
+  readonly shelf: DesignerShelfProps;
+  /** The piece in the ship that is chosen, or the one in the hand. */
+  readonly piece?: DesignerPieceProps;
+  readonly numbers: readonly PropertyGroup[];
+  /** What is wrong with the design as it stands. */
+  readonly problems: readonly string[];
+  /** Informational or warning notice in the ship panel (e.g. a newer design version, #1065). */
+  readonly notice?: {
+    readonly tone: "primary" | "warning";
+    readonly title: string;
+    readonly detail: string;
+    readonly action?: {
+      readonly label: string;
+      readonly disabled?: boolean;
+      readonly run: () => void;
+    };
+  };
+  /** What has to be paid. Left out for somebody who builds without money. */
+  readonly order?: {
+    readonly prices: readonly DesignerPriceLine[];
+    readonly total: string;
+    /** On the button: "Check and pay". */
+    readonly label: string;
+    /** Left out while nothing has changed. */
+    readonly review?: () => void;
+  };
+  readonly world?: DesignerWorldProps;
+  readonly camera?: DesignerCameraProps;
+}
+
+/** The builder paints on a canvas of its own, over the ship that is drawn underneath. */
+export const createShipDesignerCanvas = (canvas: HTMLCanvasElement) =>
+  new CanvasUI(canvas, undefined, { label: "Ship builder", scopedInput: true });
+
+/** Shelf, ship and price around the ship, which stays in the open middle. */
+export function createShipDesigner(ui: CanvasUI) {
+  const shelf = createDesignerShelf(ui);
+  const grid = createPropertyGrid(ui, "designer-numbers", {
+    label: "Numbers of the ship",
+  });
+  let side: DesignerSide = "parts";
+
+  const LINE = 25;
+  const ship = (r: Rect, p: ShipDesignerProps) => {
+    const problem = p.problems.length
+      ? ({
+          tone: "danger",
+          title:
+            p.problems.length === 1
+              ? "This has to be solved first"
+              : `${p.problems.length} things have to be solved first`,
+          detail: p.problems.slice(0, 2).join(" "),
+        } as const)
+      : undefined;
+    const warn = problem ? calloutHeight(ui, r.w, problem) + 14 : 0,
+      noticeBox = p.notice
+        ? calloutHeight(ui, r.w, p.notice) + (p.notice.action ? 40 : 0) + 14
+        : 0,
+      bill = p.order && linesOf(r, p.order),
+      // Without money the numbers have the whole height.
+      priceY = bill ? r.y + r.h - PAY - 14 - bill.h : r.y + r.h + 10;
+    grid.draw(
+      {
+        x: r.x - 4,
+        y: r.y,
+        w: r.w + 8,
+        h: Math.max(0, priceY - r.y - warn - noticeBox - 10),
+      },
+      { groups: p.numbers },
+    );
+    if (p.notice) {
+      const boxH = calloutHeight(ui, r.w, p.notice),
+        ny = priceY - warn - noticeBox;
+      drawCallout(
+        ui,
+        "designer-notice",
+        { x: r.x, y: ny, w: r.w, h: boxH },
+        p.notice,
+      );
+      if (p.notice.action)
+        drawButton(
+          ui,
+          "designer-notice-action",
+          p.notice.action.label,
+          { x: r.x, y: ny + boxH + 6, w: r.w, h: 32 },
+          p.notice.action.run,
+          { variant: "primary", disabled: p.notice.action.disabled },
+        );
+    }
+    if (problem)
+      drawCallout(
+        ui,
+        "designer-problem",
+        { x: r.x, y: priceY - warn, w: r.w, h: warn },
+        problem,
+      );
+    if (p.order && bill)
+      pay(r, priceY, bill.lines, p.order, !!p.problems.length);
+  };
+  const PAY = 48;
+  type Order = NonNullable<ShipDesignerProps["order"]>;
+  /** The end of a long list is on the page before paying. */
+  const linesOf = (r: Rect, { prices }: Order) => {
+    const most = Math.max(1, Math.floor((r.h * 0.34) / LINE)),
+      lines =
+        prices.length > most
+          ? [
+              ...prices.slice(0, most - 1),
+              { label: `${prices.length - most + 1} more`, price: "" },
+            ]
+          : prices;
+    return { lines, h: 36 + Math.max(1, lines.length) * LINE + 48 };
+  };
+  const pay = (
+    r: Rect,
+    priceY: number,
+    lines: readonly DesignerPriceLine[],
+    { total, label: button, review }: Order,
+    blocked: boolean,
+  ) => {
+    const foot = r.y + r.h - PAY;
+    drawSectionHeading(ui, { x: r.x, y: priceY, w: r.w, h: 24 }, "Changes");
+    let y = priceY + 34;
+    if (!lines.length)
+      drawText(ui, "Nothing changed yet", r.x, y, {
+        size: 15,
+        color: palette.muted,
+      });
+    for (const { label, price } of lines) {
+      const w = price ? textWidth(ui, price, 15) + 12 : 0;
+      drawText(ui, label, r.x, y, { size: 15, width: r.w - w });
+      drawText(ui, price, r.x + r.w, y, { size: 15, align: "right" });
+      y += LINE;
+    }
+    y = foot - 14 - 38;
+    drawSeparator(ui, { x: r.x, y: y - 8, w: r.w, h: 1 });
+    drawText(ui, "To pay", r.x, y + 4, { size: 18, face: "title" });
+    drawText(ui, total, r.x + r.w, y + 2, {
+      size: 21,
+      face: "title",
+      align: "right",
+      color: palette.gold,
+    });
+    drawButton(
+      ui,
+      "designer-review",
+      button,
+      { x: r.x, y: foot, w: r.w, h: PAY },
+      () => review?.(),
+      {
+        variant: "primary",
+        icon: "receipt",
+        disabled: !review || blocked,
+      },
+    );
+  };
+
+  const bar = (r: Rect, p: ShipDesignerProps) => {
+    drawPlate(ui, r, { opacity: 0.96 });
+    const h = 38,
+      y = r.y + (r.h - h) / 2,
+      wide = r.w >= 900;
+    drawIcon(ui, { x: 18, y: y + 7, w: 24, h: 24 }, "wrench", {
+      color: palette.gold,
+    });
+    let right = r.x + r.w - 14;
+    const leaveW = wide
+      ? buttonWidth(ui, "Leave", { icon: "sign-out", hint: "Esc", size: "md" })
+      : h;
+    right -= leaveW;
+    const leave = { x: right, y, w: leaveW, h };
+    if (wide)
+      drawButton(ui, "designer-leave", "Leave", leave, p.leave, {
+        icon: "sign-out",
+        hint: "Esc",
+      });
+    else
+      drawIconButton(ui, "designer-leave", "sign-out", "Leave", leave, p.leave);
+    right -= 12;
+    for (const [id, name, step] of [
+      ["redo", "Do again", p.redo],
+      ["undo", "Undo", p.undo],
+    ] as const) {
+      const text = step
+          ? `${name}: ${step.label}`
+          : `Nothing to ${name.toLowerCase()}`,
+        w =
+          id === "undo" && step && r.w >= 1180
+            ? Math.min(320, buttonWidth(ui, text, { icon: id, size: "md" }))
+            : h;
+      right -= w + 6;
+      const at = { x: right, y, w, h };
+      if (w > h)
+        drawButton(ui, "designer-" + id, text, at, () => step?.run(), {
+          icon: id,
+        });
+      else
+        drawIconButton(ui, "designer-" + id, id, text, at, () => step?.run(), {
+          disabled: !step,
+        });
+    }
+    drawText(ui, p.title, 54, y - 1, {
+      size: 18,
+      face: "title",
+      width: right - 66,
+    });
+    drawText(ui, p.place, 54, y + 23, {
+      size: 13,
+      color: palette.muted,
+      width: right - 66,
+    });
+  };
+
+  return {
+    draw(p: ShipDesignerProps) {
+      const at = designerLayout(ui.width, ui.height);
+      if (p.world)
+        drawDesignerWorld(
+          ui,
+          { x: 0, y: 0, w: ui.width, h: ui.height },
+          p.world,
+          at.world,
+        );
+      if (p.camera) drawDesignerCamera(ui, at.world, p.camera);
+      if (p.piece) drawDesignerPiece(ui, at.world, p.piece);
+      const shipPanel = {
+        title: nameText(p.shipName),
+        detail: p.order && !p.order.prices.length ? "as it is now" : "",
+        icon: "ship" as const,
+      };
+      if (at.only) {
+        const r = drawDeveloperPanel(ui, "designer-side", at.only, {
+          title: side === "parts" ? "Parts" : shipPanel.title,
+          icon: side === "parts" ? "grid" : "ship",
+        });
+        drawSegmented(
+          ui,
+          "designer-sides",
+          { x: r.x, y: r.y, w: r.w, h: 38 },
+          {
+            label: "Show",
+            value: side,
+            change: (next: DesignerSide) => {
+              side = next;
+              ui.invalidate();
+            },
+            options: [
+              { value: "parts", label: "Parts" },
+              { value: "ship", label: p.order ? "Ship and price" : "Ship" },
+            ],
+          },
+        );
+        const inner = { ...r, y: r.y + 50, h: r.h - 50 };
+        if (side === "parts") shelf.draw(inner, p.shelf);
+        else ship(inner, p);
+      } else {
+        shelf.draw(
+          drawDeveloperPanel(ui, "designer-shelf", at.parts!, {
+            title: "Parts",
+            icon: "grid",
+          }),
+          p.shelf,
+        );
+        ship(drawDeveloperPanel(ui, "designer-ship", at.ship!, shipPanel), p);
+      }
+      bar(at.bar, p);
+      return at;
+    },
+  };
+}

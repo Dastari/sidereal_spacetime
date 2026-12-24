@@ -660,6 +660,8 @@ export interface StationWalker extends StationPlace {
   id: string;
   /** May this person open staff doors here? */
   staff: boolean;
+  /** Previous position on the same wing and deck since the last look (#639). */
+  from?: StationPoint;
 }
 export interface StationDoorCrowd {
   way: StationDoorway;
@@ -672,6 +674,70 @@ export interface StationDoorCrowd {
   /** A body stands between the leaves. */
   blocked: boolean;
 }
+
+/** True when segment `a -> b` intersects the axis-aligned box spanning `[lo, hi]`
+ * on `along` and `[lineAcross - halfDeep, lineAcross + halfDeep]` on `across`. */
+function segmentCrossesBand(
+  a: StationPoint,
+  b: StationPoint,
+  along: 0 | 1,
+  lo: number,
+  hi: number,
+  lineAcross: number,
+  halfDeep: number,
+): boolean {
+  const across = along === 0 ? 1 : 0;
+  let t0 = 0,
+    t1 = 1;
+  const clip = (p0: number, dp: number, min: number, max: number) => {
+    if (Math.abs(dp) < 1e-12) return p0 >= min && p0 <= max;
+    const inv = 1 / dp;
+    let loT = (min - p0) * inv,
+      hiT = (max - p0) * inv;
+    if (loT > hiT) [loT, hiT] = [hiT, loT];
+    t0 = Math.max(t0, loT);
+    t1 = Math.min(t1, hiT);
+    return t0 <= t1;
+  };
+  return (
+    clip(a[along], b[along] - a[along], lo, hi) &&
+    clip(
+      a[across],
+      b[across] - a[across],
+      lineAcross - halfDeep,
+      lineAcross + halfDeep,
+    )
+  );
+}
+
+/** Candidate cells covering a walker's current position and swept `from` segment. */
+function walkerCells(ways: StationWays, person: StationWalker): Cell[] {
+  const end = cellAt(ways, person);
+  if (!person.from) return [end];
+  const [fx, fy] = person.from;
+  if (fx === person.x && fy === person.y) return [end];
+  const out: Cell[] = [end];
+  const seen = new Set<Cell>([end]);
+  const steps = Math.max(
+    1,
+    Math.ceil(Math.hypot(person.x - fx, person.y - fy) / 4),
+  );
+  for (let i = 0; i < steps; i++) {
+    const t = i / steps;
+    const c = cellAt(ways, {
+      wing: person.wing,
+      deck: person.deck,
+      x: fx + (person.x - fx) * t,
+      y: fy + (person.y - fy) * t,
+    });
+    if (!seen.has(c)) {
+      seen.add(c);
+      out.push(c);
+    }
+  }
+  return out;
+}
+
 /** Doors somebody is in reach of. Doors nobody is near are not in the result and
  * cost nothing. */
 export function senseStationDoors(
@@ -679,65 +745,128 @@ export function senseStationDoors(
   people: readonly StationWalker[],
 ): Map<string, StationDoorCrowd> {
   const found = new Map<string, StationDoorCrowd>();
-  for (const person of people)
-    for (const way of cellAt(ways, person).doorways) {
-      const along = way.axis,
-        across = along === 0 ? 1 : 0,
-        at: StationPoint = [person.x, person.y];
-      const off = Math.abs(at[across] - way.a[across]);
-      const beside = Math.max(
-        way.a[along] - at[along],
-        at[along] - way.b[along],
-      );
-      const blocked = off < IN_THE_WAY_M && beside < BODY_RADIUS_M;
-      // In a lock the half a person stands in tells which side they want.
-      const inLock = !!way.chamber && within(person.x, person.y, way.chamber);
-      const near = inLock
-        ? off <= way.door.chamber! / 2
-        : off <= way.timing.senseM &&
-          beside <= 0.4 &&
-          inRooms(ways, way.door, person);
-      if (!blocked && !near) continue;
-      const free =
-        person.staff ||
-        inLock ||
-        within(person.x, person.y, ways.rooms.get(way.inner)!.rect);
-      const crowd = found.get(way.id) ?? {
-        way,
-        welcome: false,
-        free: false,
-        stranger: false,
-        blocked: false,
-      };
-      crowd.welcome ||= free || !way.staffOnly;
-      crowd.free ||= free;
-      crowd.stranger ||= !free && off < 1.3;
-      crowd.blocked ||= blocked;
-      found.set(way.id, crowd);
-    }
+  for (const person of people) {
+    const checked = person.from ? new Set<string>() : undefined;
+    for (const cell of walkerCells(ways, person))
+      for (const way of cell.doorways) {
+        if (checked) {
+          if (checked.has(way.id)) continue;
+          checked.add(way.id);
+        }
+        const along = way.axis,
+          across = along === 0 ? 1 : 0,
+          at: StationPoint = [person.x, person.y];
+        const off = Math.abs(at[across] - way.a[across]);
+        const beside = Math.max(
+          way.a[along] - at[along],
+          at[along] - way.b[along],
+        );
+        const blocked = off < IN_THE_WAY_M && beside < BODY_RADIUS_M;
+        // In a lock the half a person stands in tells which side they want.
+        const inLock = !!way.chamber && within(person.x, person.y, way.chamber);
+        const sweptNear =
+          !!person.from &&
+          !inLock &&
+          segmentCrossesBand(
+            person.from,
+            at,
+            along,
+            way.a[along] - 0.4,
+            way.b[along] + 0.4,
+            way.a[across],
+            way.timing.senseM,
+          ) &&
+          (inRooms(ways, way.door, person) ||
+            inRooms(ways, way.door, {
+              ...person,
+              x: person.from[0],
+              y: person.from[1],
+            }));
+        const near = inLock
+          ? off <= way.door.chamber! / 2
+          : (off <= way.timing.senseM &&
+              beside <= 0.4 &&
+              inRooms(ways, way.door, person)) ||
+            sweptNear;
+        if (!blocked && !near) continue;
+        const free =
+          person.staff ||
+          inLock ||
+          within(person.x, person.y, ways.rooms.get(way.inner)!.rect);
+        const crowd = found.get(way.id) ?? {
+          way,
+          welcome: false,
+          free: false,
+          stranger: false,
+          blocked: false,
+        };
+        crowd.welcome ||= free || !way.staffOnly;
+        crowd.free ||= free;
+        crowd.stranger ||= !free && off < 1.3;
+        crowd.blocked ||= blocked;
+        found.set(way.id, crowd);
+      }
+  }
   return found;
 }
-/** Scanner gates somebody stands in or in front of. */
+/** Scanner gates somebody stands in, stands in front of, or walked through since the last look (#639). */
 export function senseStationGates(
   ways: StationWays,
   people: readonly StationWalker[],
   mayPass: (person: StationWalker, gate: StationGate) => boolean,
 ) {
   const found = new Map<string, { scanning: boolean; refused: boolean }>();
-  for (const person of people)
-    for (const gate of cellAt(ways, person).gates) {
-      const along = gate.axis,
-        across = along === 0 ? 1 : 0,
-        at: StationPoint = [person.x, person.y];
-      if (at[along] < gate.a[along] || at[along] > gate.b[along]) continue;
-      const off = Math.abs(at[across] - gate.a[across]);
-      if (off > GATE_SIZE_M.deep / 2 + 1) continue;
-      const may = mayPass(person, gate),
-        sense = found.get(gate.id) ?? { scanning: false, refused: false };
-      sense.scanning ||= may && off < GATE_SIZE_M.deep / 2;
-      sense.refused ||= !may;
-      found.set(gate.id, sense);
-    }
+  for (const person of people) {
+    const checked = person.from ? new Set<string>() : undefined;
+    for (const cell of walkerCells(ways, person))
+      for (const gate of cell.gates) {
+        if (checked) {
+          if (checked.has(gate.id)) continue;
+          checked.add(gate.id);
+        }
+        const along = gate.axis,
+          across = along === 0 ? 1 : 0,
+          at: StationPoint = [person.x, person.y],
+          halfDeep = GATE_SIZE_M.deep / 2,
+          approachHalf = halfDeep + 1;
+        const inAt =
+          at[along] >= gate.a[along] &&
+          at[along] <= gate.b[along] &&
+          Math.abs(at[across] - gate.a[across]) <= approachHalf;
+        const inApproach =
+          inAt ||
+          (!!person.from &&
+            segmentCrossesBand(
+              person.from,
+              at,
+              along,
+              gate.a[along],
+              gate.b[along],
+              gate.a[across],
+              approachHalf,
+            ));
+        if (!inApproach) continue;
+        const inScan =
+          (at[along] >= gate.a[along] &&
+            at[along] <= gate.b[along] &&
+            Math.abs(at[across] - gate.a[across]) < halfDeep) ||
+          (!!person.from &&
+            segmentCrossesBand(
+              person.from,
+              at,
+              along,
+              gate.a[along],
+              gate.b[along],
+              gate.a[across],
+              halfDeep,
+            ));
+        const may = mayPass(person, gate),
+          sense = found.get(gate.id) ?? { scanning: false, refused: false };
+        sense.scanning ||= may && inScan;
+        sense.refused ||= !may;
+        found.set(gate.id, sense);
+      }
+  }
   return found;
 }
 function inRooms(ways: StationWays, door: StationDoor, p: StationPlace) {

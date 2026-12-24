@@ -64,6 +64,7 @@ import {
   constructionProtectedOpenings,
 } from "./construction-doors";
 import { markShipFlightDirty } from "./construction-flight-dirty";
+import { hullBetween } from "./eva";
 import { itemDefinitions } from "./item-definitions";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { spaceObserver } from "./shared-world-views";
@@ -798,6 +799,12 @@ export function engageTractorBeam(ctx: Context, args: EngageTractorBeamArgs) {
     if (held.active && held.characterId !== actor.id)
       fail("Target is already held by another tractor beam");
   }
+  if (
+    args.targetKind === "salvage_container" &&
+    (ctx.db.shipSalvageBeam?.salvageId.find(args.targetId) ||
+      ctx.db.shipSalvageDrone?.salvageId.find(args.targetId))
+  )
+    fail("Target is already being collected");
 
   if (!hasSuitPower(actorSuitRow(ctx, actor.id)))
     fail("Insufficient power to engage tractor beam");
@@ -827,7 +834,8 @@ export function engageTractorBeam(ctx: Context, args: EngageTractorBeamArgs) {
     const frame = deckAroundTarget(ctx, target, pose);
     if (!hasDeckLosToTarget(frame, pose, target.pos))
       fail("No clear line of sight to tractor beam target");
-  }
+  } else if (hullBetween(ctx, pose.systemId, pose.pos, target.pos))
+    fail("A hull is in the way");
 
   const check = evaluateTractorEngage(pose.pos, target.pos, target.massKg);
   if (!check.ok) {

@@ -23,7 +23,7 @@ vi.mock("./construction-pilot-authority", () => ({
   canConsumeConstructionPilot: () => mockConstructionPilotAllowed,
 }));
 
-import { prefabById } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { prefabEvaModel } from "@sidereal/sim/eva";
@@ -35,7 +35,9 @@ import {
   sampleTransitTimeline,
   type TransitGateState,
 } from "@sidereal/sim/transit-gate";
+import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import { SHIP_OPERATOR } from "./ship-operator";
+import { TOW_MICROS, callShipTow, stepShipTows } from "./ship-tow";
 import {
   MAX_TRANSIT_GATES_PER_TICK,
   TRANSIT_EXIT_SPEED_MPS,
@@ -1289,6 +1291,7 @@ describe("a gate with a picture (#248)", () => {
     const f = makeFixture();
     f.db.stationPlanHost = mockTable("stationId", { by_system: "systemId" });
     f.db.stationTester = mockTable("owner");
+    f.db.characterWallet = mockTable("characterId");
     f.db.stationVisit = mockTable("characterId", { by_station: "stationId" });
     f.db.evaBody = mockTable("characterId", { by_anchor: "anchorShipId" });
     const near = { x: 1000, y: 2062, heading: 0 },
@@ -1386,6 +1389,127 @@ describe("a gate with a picture (#248)", () => {
     f.db.evaBody.insert(crew);
     f.until("cancelled");
     expect(f.db.shipWorldMotion.shipId.find("ship-1").y).toBe(2000);
+    // Another ship between this one and the light.
+    f.until("standby");
+    f.db.evaBody.characterId.delete(crew.characterId);
+    f.move("ship-2", { x: 1000, y: 2040 });
+    expect(() => f.ask()).toThrow("in front of the light");
+  });
+
+  it("shows its other half in another system, but not which ship is on its way", () => {
+    const f = pair();
+    for (const [table, row] of [
+      [f.db.transitGateStructure, { gateId: "gate-far", systemId: "sys-beta" }],
+      [
+        f.db.transitGateStructure,
+        { gateId: "gate-near", destinationSystemId: "sys-beta" },
+      ],
+      [f.db.transitGateState, { gateId: "gate-far", systemId: "sys-beta" }],
+    ] as const)
+      table.gateId.update({ ...table.gateId.find(row.gateId), ...row });
+    for (const host of f.db.stationPlanHost.rows) host.stage = "public";
+    const seen = (owner: Identity) =>
+      visibleTransitGates(f.ctxFor(owner)).map((g) => [
+        g.gateId,
+        g.phase,
+        g.activeShipId,
+      ]);
+    f.ask();
+    expect(seen(f.pilotOwner)).toEqual([
+      ["gate-far", "standby", ""],
+      ["gate-near", "alignment", "ship-1"],
+    ]);
+    expect(seen(f.remoteOwner)).toEqual([
+      ["gate-far", "standby", ""],
+      ["gate-near", "alignment", ""],
+    ]);
+  });
+
+  it("takes the fare once, as the ship goes in, and never keeps anybody away from home", () => {
+    const f = pair(),
+      medium = PREFAB_SHIPS.find(({ sizeClass }) => sizeClass === "M")!,
+      credits = () =>
+        f.db.characterWallet.characterId.find("char-pilot").credits;
+    f.db.currencyChange = mockTable("id");
+    f.db.characterWallet.insert({
+      characterId: "char-pilot",
+      owner: f.pilotOwner,
+      credits: 130n,
+      revision: 1n,
+    });
+    f.db.constructionInstance.id.update({
+      id: "ship-1",
+      revision: 2n,
+      documentJson: JSON.stringify(
+        prefabConstructionDocument(medium, defaultPrefabComponentCatalog()),
+      ),
+    });
+    f.ask();
+    f.until("opening");
+    expect(credits()).toBe(130n);
+    f.until("standby");
+    expect(credits()).toBe(30n);
+    expect(f.db.currencyChange.rows).toHaveLength(1);
+    // Away from home it takes the last 30 credits instead of refusing.
+    f.move("ship-1", { ...f.near, y: f.near.y - 62, vx: 0, vy: 0 });
+    f.ask();
+    f.until("transit");
+    expect(credits()).toBe(0n);
+    f.until("standby");
+
+    // At home, spending credits while the gate charges aborts before departure rather than jumping free.
+    f.db.worldSystem.insert({
+      ...f.db.worldSystem.id.find("sys-alpha"),
+      id: HOME_SYSTEM,
+    });
+    for (const [table, key, id] of [
+      [f.db.transitGateStructure, "gateId", "gate-near"],
+      [f.db.transitGateState, "gateId", "gate-near"],
+      [f.db.shipWorldMotion, "shipId", "ship-1"],
+      [f.db.worldAdmission, "characterId", "char-pilot"],
+    ] as const)
+      table[key].update({ ...table[key].find(id), systemId: HOME_SYSTEM });
+    f.db.transitGateState.gateId.update({
+      ...f.db.transitGateState.gateId.find("gate-near"),
+      originSystemId: HOME_SYSTEM,
+    });
+    f.db.characterWallet.characterId.update({
+      ...f.db.characterWallet.characterId.find("char-pilot"),
+      credits: 100n,
+    });
+    f.move("ship-1", { ...f.near, y: f.near.y - 62, vx: 0, vy: 0 });
+    f.ask();
+    f.until("charging");
+    f.db.characterWallet.characterId.update({
+      ...f.db.characterWallet.characterId.find("char-pilot"),
+      credits: 20n,
+    });
+    f.advanceMicros(50_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    expect(f.db.transitGateState.gateId.find("gate-near").phase).toBe(
+      "cancelled",
+    );
+    expect(credits()).toBe(20n);
+  });
+  it("does not leave the system while its crew is on a station or the other one is full", () => {
+    const f = pair(),
+      gate = f.db.transitGateStructure.gateId.find("gate-near");
+    f.db.transitGateStructure.gateId.update({
+      ...gate,
+      destinationSystemId: "sys-beta",
+      destinationGateId: "beacon",
+    });
+    f.db.stationVisit.insert({ characterId: "char-passenger" });
+    expect(() => f.ask()).toThrow("on a station");
+    f.db.stationVisit.characterId.delete("char-passenger");
+    for (let i = 0; i < 59; i++)
+      f.db.shipWorldMotion.insert({
+        shipId: `full-${i}`,
+        systemId: "sys-beta",
+      });
+    expect(() => f.ask()).toThrow("no room for another ship");
+    f.db.shipWorldMotion.shipId.delete("full-0");
+    f.ask();
   });
 
   it("pulls the ship in, holds it in the light and throws it out of the other gate", () => {
@@ -1447,4 +1571,148 @@ describe("a gate with a picture (#248)", () => {
     f.until("exit", () => steps++);
     expect(steps / 20).toBeCloseTo(16, 0);
   });
+
+  it("lands cleanly past the exit after a server restart or power loss mid-transit, and aborts pre-commit if the pilot leaves", () => {
+    const f = pair();
+    f.ask();
+    f.until("charging");
+    // Pilot stands up from the helm before the light -> sequence cancels cleanly.
+    const helm = f.db.station.shipId.find("ship-1");
+    f.db.station.id.update({ ...helm, occupantId: undefined });
+    f.advanceMicros(50_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    expect(f.db.transitGateState.gateId.find("gate-near").phase).toBe(
+      "cancelled",
+    );
+    expect(f.db.shipWorldMotion.shipId.find("ship-1").x).toBe(1000);
+    f.db.station.id.update({ ...helm, occupantId: "char-pilot" });
+    f.until("standby");
+
+    // Server restart / long pause during transit: skips past exit straight to standby,
+    // yet ship still lands safely at outM (74 m past destination gate), never inside it.
+    f.ask();
+    f.until("transit");
+    f.advanceMicros(30_000_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    expect(f.db.transitGateState.gateId.find("gate-near").phase).toBe(
+      "standby",
+    );
+    const out = f.db.shipWorldMotion.shipId.find("ship-1");
+    expect(out.x).toBeCloseTo(f.far.x - 74, 1);
+    expect(out.y).toBeCloseTo(f.far.y, 3);
+
+    // Failsafe arrival on power loss mid-transit also lands safely at outM.
+    f.move("ship-1", { x: 1000, y: 2000, heading: 0, vx: 0, vy: 0 });
+    f.ask();
+    f.until("transit");
+    const rev = f.db.transitGateState.gateId.find("gate-near").revision;
+    setTransitGateService(f.ctxFor(f.operatorId), {
+      operationId: "op-power-loss-look",
+      gateId: "gate-near",
+      action: "power_loss",
+      powerAvailableMW: 0,
+      faultCode: "",
+      lifecycle: "",
+      expectedRevision: rev,
+    });
+    const out2 = f.db.shipWorldMotion.shipId.find("ship-1");
+    expect(out2.x).toBeCloseTo(f.far.x - 74, 1);
+    expect(out2.y).toBeCloseTo(f.far.y, 3);
+  });
+
+  it("counts ships already in transit against the destination system cap", () => {
+    const f = pair(),
+      gate = f.db.transitGateStructure.gateId.find("gate-near");
+    f.db.transitGateStructure.gateId.update({
+      ...gate,
+      destinationSystemId: "sys-beta",
+      destinationGateId: "beacon",
+    });
+    for (let i = 0; i < 58; i++)
+      f.db.shipWorldMotion.insert({
+        shipId: `full-${i}`,
+        systemId: "sys-beta",
+      });
+    // 1 ship in sys-beta already (ship-remote) + 58 = 59, plus 1 in transit = 60 -> refused.
+    f.db.transitGateState.insert({
+      gateId: "gate-other",
+      systemId: "sys-alpha",
+      originSystemId: "sys-alpha",
+      destinationSystemId: "sys-beta",
+      destinationGateId: "beacon-2",
+      phase: "transit",
+      activeShipId: "ship-in-flight",
+    });
+    expect(() => f.ask()).toThrow("no room for another ship");
+    f.db.transitGateState.gateId.delete("gate-other");
+    f.ask();
+  });
+});
+
+it("tows a stranded ship home with its crew, and waits while somebody is outside (#248)", () => {
+  const f = makeFixture(),
+    { db } = f,
+    system = db.worldSystem.id.find("sys-beta");
+  db.worldSystem.insert({ ...system, id: HOME_SYSTEM });
+  for (const name of ["shipTow", "bodyWorldMotion", "systemBody"])
+    db[name] = mockTable(name === "shipTow" ? "shipId" : "id", {
+      by_system: "systemId",
+    });
+  db.evaBody = mockTable("characterId", { by_anchor: "anchorShipId" });
+  for (const name of ["Fitting", "Compiled", "Dirty"])
+    db[`constructionFlight${name}`] = mockTable("shipId", {
+      by_ship: "shipId",
+    });
+  for (const name of ["shipComponentDamage", "shipPowerDevice"])
+    db[name] = mockTable("id", { by_ship: "shipId" });
+  db.shipDeviceSwitch = mockTable("deviceId", { by_ship: "shipId" });
+  db.shipPowerState = mockTable("shipId");
+  db.shipPowerClock = mockTable("id");
+  registerDefaultJumpGate(f);
+  const call = (owner = f.pilotOwner, on = true) =>
+    callShipTow(f.ctxFor(owner), { call: on });
+  const after = (micros: bigint) => {
+    f.advanceMicros(micros);
+    stepShipTows(f.ctxFor(f.operatorId));
+    return db.shipWorldMotion.shipId.find("ship-1").systemId;
+  };
+  expect(() => call(f.passengerOwner)).toThrow("Only the owner");
+  // This ship has no flight data, so it cannot fly. An engine that was only switched off is no reason.
+  db.shipPowerDevice.insert({ id: "e", shipId: "ship-1", mountId: "mount:e" });
+  db.shipDeviceSwitch.insert({
+    deviceId: "e",
+    shipId: "ship-1",
+    enabled: false,
+  });
+  expect(() => call()).toThrow("switched off");
+  db.shipDeviceSwitch.deviceId.delete("e");
+  call();
+  expect(() => call()).toThrow("on its way");
+  call(f.pilotOwner, false);
+  expect(after(TOW_MICROS)).toBe("sys-alpha");
+  call();
+  expect(after(TOW_MICROS - 1n)).toBe("sys-alpha");
+  db.evaBody.insert({ characterId: "char-passenger", anchorShipId: "" });
+  expect(after(1n)).toBe("sys-alpha");
+  db.evaBody.characterId.delete("char-passenger");
+  expect(after(10_000_000n)).toBe(HOME_SYSTEM);
+  for (const id of ["char-pilot", "char-passenger"])
+    expect(db.worldAdmission.characterId.find(id).systemId).toBe(HOME_SYSTEM);
+  expect(db.shipWorldMotion.shipId.find("ship-1")).toMatchObject({
+    vx: 0,
+    vy: 0,
+  });
+  expect(db.input.characterId.find("char-pilot").throttle).toBe(0);
+  expect(db.shipTow.rows).toEqual([]);
+  expect(() => call()).toThrow("another star system");
+
+  // A stale tow row for a deleted ship must clear itself without throwing inside the world step.
+  db.shipTow.insert({ shipId: "ship-deleted", endsMicros: 0n });
+  db.shipWorldMotion.insert({
+    ...db.shipWorldMotion.shipId.find("ship-1"),
+    shipId: "ship-deleted",
+    systemId: "sys-alpha",
+  });
+  stepShipTows(f.ctxFor(f.operatorId));
+  expect(db.shipTow.shipId.find("ship-deleted")).toBeUndefined();
 });

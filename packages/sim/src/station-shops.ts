@@ -14,6 +14,7 @@ import {
   type ShopLayout,
 } from "@sidereal/content/station-shop-layout";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
+import { SHOP_PRICES } from "@sidereal/content/shop-economy";
 import {
   LAB_KIT_DEFINITION_IDS,
   SHIP_ISSUE_KIT_IDS,
@@ -110,6 +111,12 @@ const ISSUED = new Set<string>([
   ...SHIP_ISSUE_KIT_IDS.flatMap((kit) => CREW_WARDROBE_KITS[kit] ?? []),
 ]);
 export const SHOP_ITEM_SOURCE = "shop";
+/** On the pin of everything that a player's machine or bench makes (#1045). */
+export const CRAFTED_ITEM_SOURCE = "crafted";
+/** A shop never pays more than this share of the material for it (owner, 2026-12-25), guns and ship
+ * parts alike, or making and selling would beat everything else. What is found, won or bought keeps
+ * its price. */
+export const CRAFTED_SHARE = 0.75;
 
 /** What one is worth to a shop, or undefined when no shop takes it. It pays a share of that, by what
  * is on its shelf (`payPrice`). The worth follows the item's own quality and level; standard issue
@@ -118,6 +125,8 @@ export function resaleWorth(
   d: InventoryDefinition,
   source: string | undefined,
   roll?: Pick<ItemRoll, "quality" | "itemLevel">,
+  /** Credits of the material in one. Only needed for what a player made. */
+  material?: number,
 ): bigint | undefined {
   const goods = shopGoods(d);
   if (!goods || uniqueQuality(d.id)) return undefined;
@@ -125,9 +134,15 @@ export function resaleWorth(
   // free or in ship crates are never bought back as stacks.
   if ((d.maxStack ?? 1) > 1) return undefined;
   if (ISSUED.has(d.id) && source !== SHOP_ITEM_SOURCE) return undefined;
-  const worth = Math.floor(
-    basePrice(d, () => roll?.itemLevel) *
-      QUALITY_PRICE[roll?.quality ?? "common"],
+  const worth = Math.min(
+    Math.floor(
+      basePrice(d, () => roll?.itemLevel) *
+        QUALITY_PRICE[roll?.quality ?? "common"],
+    ),
+    // The most a shop pays is a share of the worth, so the share counts back from there.
+    source === CRAFTED_ITEM_SOURCE
+      ? Math.floor((CRAFTED_SHARE * (material ?? 0)) / SHOP_PRICES.pay.empty)
+      : Infinity,
   );
   return worth > 0 ? BigInt(worth) : undefined;
 }

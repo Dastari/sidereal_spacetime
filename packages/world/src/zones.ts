@@ -200,7 +200,7 @@ export function stepZones(
           const motion = ctx.db.bodyWorldMotion.bodyId.find(b.id)!;
           return {
             id: b.id,
-            name: mapBodyName(b.id, b.id),
+            name: b.name || mapBodyName(b.id, b.authoredKey || b.id),
             kind: b.kind,
             radius: b.radius,
             x: motion.x,

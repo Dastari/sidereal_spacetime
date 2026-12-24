@@ -77,13 +77,13 @@ export const stockBin = (stock: Bin["stock"], lanes: string[][]): Bin => ({
 });
 export const emptyBin = (capacity = 100000): Bin => ({ stock: {}, capacity });
 
-/** First chain: rare earth and silica to lenses. A splitter shares the ore over
- * two smelters, a merger joins their oxides, and the glass crosses above. */
+/** First chain: iron and nickel to metal frames. A splitter shares the iron ore over
+ * two smelters, a merger joins their ingots, and the nickel crosses above. */
 export function firstChainLayout(): FactoryLayout {
   let f = emptyLayout(30, 18);
   f.machines = [
     {
-      id: "oxide-1",
+      id: "iron-1",
       facility: "smelter",
       size: "md",
       x: 11.5,
@@ -91,17 +91,24 @@ export function firstChainLayout(): FactoryLayout {
       turns: 0,
     },
     {
-      id: "oxide-2",
+      id: "iron-2",
       facility: "smelter",
       size: "md",
       x: 11.5,
       y: 9.5,
       turns: 0,
     },
-    { id: "glass", facility: "smelter", size: "md", x: 11.5, y: 3.5, turns: 0 },
     {
-      id: "lens",
-      facility: "fabricator_sm",
+      id: "nickel",
+      facility: "smelter",
+      size: "md",
+      x: 11.5,
+      y: 3.5,
+      turns: 0,
+    },
+    {
+      id: "press",
+      facility: "advanced_alloy_forge",
       size: "md",
       x: 23,
       y: 8.5,
@@ -110,17 +117,17 @@ export function firstChainLayout(): FactoryLayout {
   ];
   f.stores = [
     { id: "ore", x: 2, y: 13, turns: 0 },
-    { id: "sand", x: 2, y: 5, turns: 0 },
+    { id: "nickel-ore", x: 2, y: 5, turns: 0 },
     { id: "goods", x: 28, y: 8, turns: 0 },
   ];
   fixtures(f);
   f = lay(f, "ore", [3, 12], [6, 12], [7, 13], [9, 13]);
   f = lay(f, "branch", [5, 12], [5, 10], [9, 10]);
-  f = lay(f, "oxide", [13, 13], [16, 13], [16, 7], [21, 7]);
+  f = lay(f, "iron", [13, 13], [16, 13], [16, 7], [20, 7]);
   f = lay(f, "join", [13, 10], [16, 10]);
-  f = lay(f, "sand", [3, 4], [9, 4]);
-  f = lay(f, "glass", [13, 4], [18, 4], [18, 9, 1], [20, 9], [21, 9]);
-  f = lay(f, "lens", [24, 7], [26, 7]);
+  f = lay(f, "nickel-ore", [3, 4], [9, 4]);
+  f = lay(f, "nickel", [13, 4], [18, 4], [18, 9, 1], [20, 9]);
+  f = lay(f, "frames", [25, 7], [26, 7]);
   return f;
 }
 export function firstChain(catalog: ReadonlyMap<string, Product>): Floor {
@@ -128,17 +135,17 @@ export function firstChain(catalog: ReadonlyMap<string, Product>): Floor {
     catalog,
     firstChainLayout(),
     {
-      "oxide-1": "rare-earth-oxides",
-      "oxide-2": "rare-earth-oxides",
-      glass: "glass",
-      lens: "optics",
+      "iron-1": "iron-ingot",
+      "iron-2": "iron-ingot",
+      nickel: "nickel-ingot",
+      press: "metal-frame",
     },
     {
-      ore: stockBin({ "rare-earth-concentrate": 600 }, [
-        ["rare-earth-concentrate"],
-        ["rare-earth-concentrate"],
+      ore: stockBin({ "iron-ore": 600 }, [["iron-ore"], ["iron-ore"]]),
+      "nickel-ore": stockBin({ "nickel-ore": 300 }, [
+        ["nickel-ore"],
+        ["nickel-ore"],
       ]),
-      sand: stockBin({ silica: 300 }, [["silica"], ["silica"]]),
       goods: emptyBin(),
     },
   );

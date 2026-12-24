@@ -16,6 +16,7 @@ function table(
   const result: any = {
     rows,
     queries: [],
+    iter: () => rows.values(),
     get writes() {
       return writes;
     },

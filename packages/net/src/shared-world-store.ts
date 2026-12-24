@@ -32,6 +32,7 @@ export interface SharedBodyDescription {
   seed: number;
   radius: number;
   height: number;
+  name?: string;
 }
 export interface SharedAdmission {
   characterId: string;
