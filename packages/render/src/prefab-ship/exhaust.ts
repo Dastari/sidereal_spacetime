@@ -628,7 +628,14 @@ export function createShipExhaust(
     `ship-exhaust-${theme}`,
     ionColour(new Color3(), 0, options.plume),
   );
-  const cold = jetMaterial(scene, "ship-rcs-puff", new Color3(0.85, 0.95, 1));
+  // Steering jets are nearly white, with a breath of the light of the engines.
+  const cold = jetMaterial(
+    scene,
+    "ship-rcs-puff",
+    options.plume
+      ? Color3.Lerp(Color3.White(), options.plume, 0.45)
+      : new Color3(0.85, 0.95, 1),
+  );
   const flow = new IonFlow(hot);
   const templates = {
     hot: unitPlume(scene, "ship-exhaust:hot", hot, ionPlume()),

@@ -516,10 +516,11 @@ def armour(p, slot, x0, z0, x1, z1, depth=-FIELD, cut=0.25, shade=PALE, bevel=0.
 
 
 KEEL = -3.6  # how far the hull reaches down where nothing lies below
+KEEL_TOP = -1.10  # under the lower hull of a ship in the mouth of a bay
 
 
 def keel_side(d=0.0):
-    return [(-0.3, KEEL), (-0.85 - d, KEEL), (-1.30 - d, KEEL + 0.45), (-1.30 - d, -1.05), (-0.3, -1.05)]
+    return [(-0.3, KEEL), (-0.85 - d, KEEL), (-1.30 - d, KEEL + 0.45), (-1.30 - d, KEEL_TOP), (-0.3, KEEL_TOP)]
 
 
 for w in (1, 2, 4, 8):
@@ -570,7 +571,7 @@ for w in (1, 2, 4):
 
 @block("corner.keel", 0, 1, "corner of the hull under two fronts")
 def _(p, n):
-    wrap(p, "metal", [(0.85, KEEL), (1.30, KEEL + 0.45), (1.30, -1.05)], GRAPHITE)
+    wrap(p, "metal", [(0.85, KEEL), (1.30, KEEL + 0.45), (1.30, KEEL_TOP)], GRAPHITE)
     wrap(p, "primary", [(1.32, KEEL + 0.60), (1.44, KEEL + 0.65), (1.44, -1.50), (1.32, -1.45)], PALE * 0.80)
 
 

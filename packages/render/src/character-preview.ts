@@ -34,6 +34,8 @@ const IDLE_FRAME_INTERVAL_S = 1 / 30;
 /** Caller-owned, lazily created portrait. No private RAF or input listeners:
  * render() immediately precedes Canvas2D.drawImage() in the visible HUD pass.
  * ready always settles; inspect status/error rather than catching a rejection. */
+/** From the joint at the neck to the middle of a face, metres. */
+const HEAD_MIDDLE_M = 0.17;
 export function createCharacterPreview(
   options: {
     width?: number;
@@ -163,6 +165,7 @@ function buildCharacterPreview(
     previousReducedMotion: boolean | undefined;
   let aspect = 360 / 560,
     closeUp = false,
+    talking = false,
     baseHalfHeight = 1.4,
     framedWidth = 0,
     framedHeight = 0,
@@ -275,7 +278,11 @@ function buildCharacterPreview(
     framingDirty = false;
   }
   function frameEquipment() {
-    let halfHeight = closeUp ? Math.max(0.57, 0.67 / aspect) : baseHalfHeight;
+    let halfHeight = talking
+      ? Math.max(0.35, 0.3 / aspect)
+      : closeUp
+        ? Math.max(0.57, 0.67 / aspect)
+        : baseHalfHeight;
     if (gear && !closeUp) {
       const view = camera.getViewMatrix();
       for (const mesh of gear.root.getChildMeshes()) {
@@ -390,6 +397,19 @@ function buildCharacterPreview(
       frameEquipment();
       dirty = true;
     },
+    /** The face of the loaded body, for somebody who talks. */
+    get face() {
+      return disposed ? undefined : crew?.face;
+    },
+    /** Head and shoulders only, for the window of a talk (#879). */
+    focusTalk() {
+      if (disposed || talking) return;
+      talking = closeUp = true;
+      // From a little below, so that a fringe does not cover the eyes.
+      camera.beta = 1.62;
+      frameEquipment();
+      dirty = true;
+    },
     setRotation(radians: number) {
       if (disposed || !Number.isFinite(radians)) return;
       const next = radians % (Math.PI * 2);
@@ -428,6 +448,11 @@ function buildCharacterPreview(
         if (framingDirty || gear) {
           frameEquipment();
           framingDirty = false;
+        }
+        if (talking && crew) {
+          // The head stays in the middle, however the body stands.
+          const at = crew.joints.get("head")!.getAbsolutePosition();
+          camera.target.set(at.x, at.y + HEAD_MIDDLE_M, at.z);
         }
         scene.render();
         // A freshly loaded/rotated hand item acquires its final socket transform

@@ -29,6 +29,7 @@ import { configureStructuralDetail } from "../../packages/render/src/prefab-ship
 import { publishedShipAccessBytes } from "../../packages/render/src/prefab-ship/wayfarer-access-assets";
 import { loadPrefabShipPresentation } from "../../packages/render/src/prefab-ship-presentation";
 import { createRemoteShipExteriors } from "../../packages/render/src/prefab-ship/remote-exteriors";
+import { configureShipSkin } from "../../packages/render/src/structure/skin";
 import {
   componentPaint,
   componentWears,
@@ -53,8 +54,15 @@ const params = new URLSearchParams(location.search),
   /** `far`: the ship as other players see it, near and far. */
   far = params.get("view") === "far",
   shipId = params.get("prefab") ?? "fed.s.wren",
+  /** `plan`: a document of its own from `output/ship-plans`. */
+  plan = params.get("plan"),
+  source = (
+    plan
+      ? await (await fetch(`/assets/ship-plans/${plan}.json`)).json()
+      : prefabById(shipId)!
+  ) as ShipPrefabDocumentV1,
   theme = (params.get("theme") ??
-    prefabById(shipId)!.theme) as ShipPrefabDocumentV1["theme"],
+    source.theme) as ShipPrefabDocumentV1["theme"],
   engine = new Engine(
     document.getElementById("view") as HTMLCanvasElement,
     true,
@@ -81,10 +89,16 @@ configureShipStructure(
   scene,
   new URLSearchParams({
     shipStructure: params.has("new") ? "new" : "old",
+    shipCockpit: params.get("cockpit") ?? "",
     shipParts: params.get("parts") ?? "",
     engineLight: params.get("light") ?? "",
   }),
 );
+// `skin=off`: plain paint, without the detail maps; `small`: maps of half the size.
+configureShipSkin(scene, {
+  off: params.get("skin") === "off",
+  small: params.has("small"),
+});
 const camera = new ArcRotateCamera(
   "deck",
   0,
@@ -99,6 +113,14 @@ sky.intensity = 0.55;
 sky.groundColor = new Color3(0.12, 0.13, 0.16);
 const sun = new DirectionalLight("key", new Vector3(-0.45, -1, -0.35), scene);
 sun.intensity = 1.3;
+if (params.has("star")) {
+  // The star and the fill of the flight view, see `createConstructionLighting`.
+  sky.direction.set(0, 1, 0);
+  sky.intensity = 0.35;
+  sky.groundColor.set(0.04, 0.06, 0.11);
+  sun.direction.set(-0.6, -1, 0.45);
+  sun.intensity = 2.1;
+}
 const cabin = cabinLighting(scene, [sky, sun]);
 
 interface Shot {
@@ -331,7 +353,7 @@ void (async () => {
     });
     return;
   }
-  const doc = { ...prefabById(shipId)!, theme },
+  const doc = { ...source, theme },
     catalog = defaultPrefabComponentCatalog(),
     root = new TransformNode("ship", scene),
     shown = (await loadPrefabShipPresentation(

@@ -34,6 +34,7 @@
     "./station-map": "./src/station-map.ts",
     "./inventory": "./src/inventory.ts",
     "./machines": "./src/machines/index.ts",
+    "./talk": "./src/talk/index.ts",
     "./build-line": "./src/build-line.ts",
     "./drone-console": "./src/drone-console.ts",
     "./station-lift": "./src/station-lift.ts"

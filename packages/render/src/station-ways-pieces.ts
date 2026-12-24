@@ -463,12 +463,12 @@ export const pitWalls = (
 export const faces = (normal: StationPoint, camera: TowardsCamera) =>
   normal[0] * camera[0] + normal[1] * camera[1] > 0.4;
 
-/** One storey of a lift shaft: posts, glass, the landing door's frame and its button. */
+/** One storey of a lift shaft: posts, glass, the landing door's frame and its button.
+ * One sees through it, so it is whole from every side. */
 export function liftLanding(
   shaft: StationShaft,
   deck: number,
   pitchM: number,
-  camera: TowardsCamera,
   called: boolean,
 ): WayBox[] {
   const [x0, y0, x1, y1] = shaft.link.rect,
@@ -480,25 +480,23 @@ export function liftLanding(
   const boxes: WayBox[] = [];
   for (const x of [x0 + 0.1, x1 - 0.1])
     for (const y of [y0 + 0.1, y1 - 0.1]) {
-      const near =
-        faces([x < (x0 + x1) / 2 ? -1 : 1, 0], camera) ||
-        faces([0, y < (y0 + y1) / 2 ? -1 : 1], camera);
-      const h = near ? LOW_M : high;
-      boxes.push({ at: [x, y, h / 2], size: [0.26, 0.26, h], tone: "frame" });
+      boxes.push({
+        at: [x, y, high / 2],
+        size: [0.26, 0.26, high],
+        tone: "frame",
+      });
     }
   for (const [side, axis, line, from, to, normal] of sidesOf(shaft.link.rect)) {
-    const near = faces(normal, camera),
-      wall = near ? 0.9 : high,
-      tone: WayTone = goods ? "rail" : "glass";
+    const tone: WayTone = goods ? "rail" : "glass";
     const pane = (a: number, b: number) => {
       if (b - a < 0.05) return;
       if (tone === "glass")
         boxes.push(
-          lined(axis, (a + b) / 2, line, wall / 2, b - a, 0.06, wall, tone),
+          lined(axis, (a + b) / 2, line, high / 2, b - a, 0.06, high, tone),
         );
       else
         for (let t = a + 0.2; t < b; t += 0.5)
-          boxes.push(lined(axis, t, line, wall / 2, 0.07, 0.07, wall, tone));
+          boxes.push(lined(axis, t, line, high / 2, 0.07, 0.07, high, tone));
       boxes.push(
         lined(axis, (a + b) / 2, line, 0.08, b - a, 0.14, 0.16, "frame"),
       );
@@ -509,7 +507,7 @@ export function liftLanding(
     }
     pane(from, door.a[axis]);
     pane(door.b[axis], to);
-    const head = near ? LOW_M : 2.5;
+    const head = 2.5;
     for (const end of [door.a[axis] - 0.09, door.b[axis] + 0.09]) {
       boxes.push(lined(axis, end, line, head / 2, 0.18, 0.3, head, "frame"));
       boxes.push(
@@ -525,19 +523,18 @@ export function liftLanding(
         ),
       );
     }
-    if (!near)
-      boxes.push(
-        lined(
-          axis,
-          (door.a[axis] + door.b[axis]) / 2,
-          line,
-          2.62,
-          door.b[axis] - door.a[axis] + 0.36,
-          0.3,
-          0.24,
-          "frame",
-        ),
-      );
+    boxes.push(
+      lined(
+        axis,
+        (door.a[axis] + door.b[axis]) / 2,
+        line,
+        2.62,
+        door.b[axis] - door.a[axis] + 0.36,
+        0.3,
+        0.24,
+        "frame",
+      ),
+    );
     // The call button stands beside the door, on the landing.
     const out = normal[axis ? 0 : 1]!,
       at = Math.min(to - 0.2, door.b[axis] + 0.4);
@@ -563,7 +560,6 @@ export function liftLandingDoors(
   shaft: StationShaft,
   deck: number,
   open: number,
-  camera: TowardsCamera,
 ): WayBox[] {
   const door = shaft.doors.get(deck);
   if (!door || shaft.link.kind === "hoist" || open >= 1) return [];
@@ -572,8 +568,7 @@ export function liftLandingDoors(
     from = door.a[axis],
     to = door.b[axis],
     part = ((to - from) * (1 - open)) / 2,
-    normal = sidesOf(shaft.link.rect).find(([s]) => s === door.side)![5],
-    high = faces(normal, camera) ? 0.9 : 2.4;
+    high = 2.4;
   return [
     [from, 1],
     [to, -1],

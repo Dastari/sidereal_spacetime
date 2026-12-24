@@ -310,15 +310,15 @@ def refit():
     r = Room("refit", window=(0, 10, 24, 28))
     r.wall("n", 1.0, ["bench.work.3", 0.4, "bench.work.3", 0.4, "rack.paint", 0.3, "cabinet.power", "cabinet.power", "cabinet.power", 0.4, "locker.row.2"])
     r.wall("n", 28.0, ["locker.row.2", 0.4, "bench.work.3", 0.4, "rack.paint", "rack.paint", 0.4, "bench.work.3", 0.4, "cabinet.power"])
-    r.put("arm.loader", 3.0, 22.0, 90)
-    r.put("arm.loader", 45.0, 22.0, 270)
+    # The floor south of here is made of covers that slide, up to the mouth in the east.
+    r.put("arm.loader", 28.0, 25.6, 180)
+    r.put("arm.loader", 45.0, 25.6, 180)
     r.wall("w", 9.0, ["gantry.4", "gantry.4"])
-    r.put("cart.tool", 6.6, 24.4, 200, "cargo:red")
-    r.put("cart.tool", 35.0, 24.4, 160, "cargo:red")
-    r.put("drum.cable", 13.4, 24.0, 30, "cargo:amber")
-    r.wall("e", 6.0, ["crate.stack.a", "crate.stack.b", 0.6, "barrel.4", "barrel.4"])
-    r.person("crew.b", 6.2, 23.2, 60)
-    r.person("crew.a", 18.0, 24.4, 0)
+    r.put("cart.tool", 6.6, 25.2, 200, "cargo:red")
+    r.put("cart.tool", 35.0, 25.2, 160, "cargo:red")
+    r.put("drum.cable", 13.4, 25.2, 30, "cargo:amber")
+    r.person("crew.b", 5.4, 25.4, 60)
+    r.person("crew.a", 18.0, 25.4, 0)
     return r
 
 
@@ -554,10 +554,12 @@ def mess():
     return r
 
 
-def _bay(name, w, d, door, window):
-    """Edges of a hangar bay: the middle stays free for the ship."""
+def _bay(name, w, d, door, window, side=True, hopper=False):
+    """Edges of a hangar bay: the middle stays free for the ship. Its floor is made of covers that slide
+    (packages/sim/src/station-channel.ts): things stand only on the 4 m at the back and, where the bay is
+    wide enough for `side`, on the 1.5 m along its walls. A `hopper` takes the north end of the back."""
     r = Room(name, window=window)
-    hi = d - 2.2
+    hi = d - (6.4 if hopper else 2.2)
     y, i = 1.0, 0
     kinds = ("crate.stack.a", "crate.stack.b", "barrel.4", "cabinet.power", "crate.stack.b", "bench.work.3", "crate.stack.a", "locker.row.2")
     while y < hi:
@@ -569,13 +571,16 @@ def _bay(name, w, d, door, window):
             i += 1
         elif y + step >= door - 4.6:
             y = door + 4.7
-    for x in (w - 6.0, w - 14.0):
-        r.put("drum.cable", x, d - 1.4, 20, "cargo:amber")
-        r.put("cart.tool", x + 1.8, d - 1.2, 0, "cargo:red")
-        r.put("barrel", x - 1.2, d - 1.0, 0, "cargo:blue")
-    r.put("arm.loader", w - 4.4, 3.0, 200)
-    r.put("arm.loader", w - 4.4, d - 3.6, 160)
-    r.person("crew.b", w - 6.4, door, 90)
+    for x in (w - 6.0, w - 14.0) if side else ():
+        r.put("drum.cable", x, d - 0.95, 20, "cargo:amber")
+        r.put("cart.tool", x + 1.8, d - 0.95, 0, "cargo:red")
+        r.put("barrel", x - 1.2, d - 0.95, 0, "cargo:blue")
+    r.put("arm.loader", w - 3.1, 3.0, 180)
+    if hopper:
+        r.put("hopper.4", w - 2.1, d - 2.6)
+    else:
+        r.put("arm.loader", w - 3.1, d - 3.6, 180)
+    r.person("crew.b", w - 3.2, door + 3.4, 90)
     return r
 
 
@@ -592,9 +597,7 @@ def h3():
 
 
 def ore():
-    r = _bay("ore", 40, 20, 10, (22, 0, 40, 20))
-    r.put("hopper.4", 33.6, 14.6)
-    return r
+    return _bay("ore", 40, 20, 10, (22, 0, 40, 20), side=False, hopper=True)
 
 
 # ---- deck 3 -------------------------------------------------------------------------------------------

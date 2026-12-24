@@ -2,6 +2,7 @@
  * today's kit it replaces. Small, because every ship asks; the rules load later. */
 import type { Scene } from "@babylonjs/core/scene";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import type { StructureInput } from "@sidereal/sim/structure/build";
 import {
   shipWearsEngineLight,
   themeWearsParts,
@@ -12,10 +13,16 @@ import { driveColour } from "../prefab-ship/ion-colour";
 /** Walls are cut 1.81 m above the floor while walking, texels above the datum. */
 export const STRUCTURE_CUT = 32;
 
-const chosen = new WeakMap<Scene, boolean>();
+type CockpitKind = NonNullable<StructureInput["cockpit"]>;
+const chosen = new WeakMap<Scene, boolean>(),
+  cockpits = new WeakMap<Scene, CockpitKind>();
+/** For reviews: another cockpit than the one of the ship. */
+export const structureCockpit = (scene: Scene) => cockpits.get(scene);
 /** `?shipStructure=new` shows every ship that has layers in them, `old` shows none. */
 export function configureShipStructure(scene: Scene, params?: URLSearchParams) {
   const wish = params?.get("shipStructure");
+  const cockpit = params?.get("shipCockpit");
+  if (cockpit) cockpits.set(scene, cockpit as CockpitKind);
   const parts = params?.get("shipParts");
   if (parts === "old") plainParts.add(scene);
   if (parts === "paint") plainShapes.add(scene);

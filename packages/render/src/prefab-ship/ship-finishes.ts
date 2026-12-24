@@ -139,6 +139,10 @@ export class ShipFinishes extends MaterialPluginBase {
 export function cloneShipMaterial(source: PBRMaterial, name = source.name) {
   const copy = source.clone(name);
   if (hasShipFinishes(source)) new ShipFinishes(copy);
+  // The detail maps of ship structure, which this small file does not load.
+  const skin = source.pluginManager?.getPlugin("ShipSkin") as
+    { putOn?(material: PBRMaterial): unknown } | null | undefined;
+  skin?.putOn?.(copy);
   return copy;
 }
 export const hasShipFinishes = (material: PBRMaterial) =>

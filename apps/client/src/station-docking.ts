@@ -7,6 +7,12 @@ import type { DockingPanelState } from "@sidereal/canvas-ui/docking-panel";
 import type { StationDockingState } from "@sidereal/render/station-docking";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import type { StationPlan } from "@sidereal/content/station-plan";
+import { shipWearsStructure } from "@sidereal/content/ship-structure-paint";
+import {
+  shipsOverChannel,
+  type DeepShip,
+  type ShipOverChannel,
+} from "@sidereal/sim/station-channel";
 import { prefabById } from "@sidereal/content/prefabs";
 import {
   berthPassages,
@@ -142,6 +148,48 @@ function cargoOf(db: Db, stationId: string) {
   };
 }
 
+/** Ships whose lower hull hangs in the channel of a hangar or comes near to one. */
+function deepShips(
+  db: Db,
+  host: Host,
+  plan: StationPlan,
+): readonly ShipOverChannel[] {
+  const ships: DeepShip[] = [];
+  let now: number | undefined;
+  for (const description of db.visibleShipDescriptions.iter()) {
+    const id = prefabIdOfExterior(description.publishedExteriorAssetId),
+      motion =
+        id && shipWearsStructure(id)
+          ? db.visibleShipMotion.shipId.find(description.shipId)
+          : undefined,
+      model =
+        motion &&
+        publishedExteriorModels(
+          description.publishedExteriorAssetId,
+          description.appearanceRevision,
+        )?.eva;
+    if (!motion || !model) continue;
+    const row = [...db.visibleStationBerths.iter()].find(
+      ({ shipId, stationId }) =>
+        shipId === description.shipId && stationId === host.stationId,
+    );
+    now ??= serverSeconds(
+      [...db.visibleStationBerths.iter()].map((r) => r.phaseMicros),
+    );
+    ships.push({
+      pose: motionInStation(host, motion),
+      model,
+      berth: row && {
+        id: row.berthId,
+        phase: row.state,
+        seconds: now - Number(row.phaseMicros) / 1e6,
+      },
+    });
+  }
+  return ships.length ? shipsOverChannel(plan, ships) : NO_SHIPS;
+}
+const NO_SHIPS: readonly ShipOverChannel[] = [];
+
 /** For the scene. `inside` is true while the player looks at a deck instead of space. */
 export function stationDockingScene(
   db: Db,
@@ -158,7 +206,8 @@ export function stationDockingScene(
   );
   const status = traffic(db, host.stationId, shipId);
   const within = inside || !!visit,
-    hatches = hatchesOf(db, host.stationId);
+    hatches = hatchesOf(db, host.stationId),
+    deep = deepShips(db, host, plan);
   return {
     revision: [
       host.stationId,
@@ -188,8 +237,9 @@ export function stationDockingScene(
     })),
     hatches: hatches.map(({ berthId, phase }) => ({ berthId, phase })),
     cargo: cargoOf(db, host.stationId),
+    deep,
     inside: within,
-    berths: visit ? berthsForWalker(db, host, plan) : undefined,
+    berths: visit ? berthsForWalker(db, host, plan, deep) : undefined,
   };
 }
 
@@ -200,7 +250,12 @@ const hatchesOf = (db: Db, stationId: string) =>
 
 let walked: { key: string; berths: BerthPassages } | undefined;
 /** Collars and ships in the bays for the player's own steps, by the rule the server walks by. */
-function berthsForWalker(db: Db, host: Host, plan: StationPlan) {
+function berthsForWalker(
+  db: Db,
+  host: Host,
+  plan: StationPlan,
+  deep: readonly ShipOverChannel[],
+) {
   const held: BerthedShip[] = [],
     keys: string[] = [host.stationId, String(host.revision)];
   for (const row of db.visibleStationBerths.iter()) {
@@ -253,9 +308,16 @@ function berthsForWalker(db: Db, host: Host, plan: StationPlan) {
       .filter(({ phase }) => phase === "open")
       .map(({ berthId }) => berthId),
   );
-  const key = [...keys, "/", ...[...airlocks].sort()].join("|");
+  const key = [
+    ...keys,
+    "/",
+    ...[...airlocks].sort(),
+    ...deep.map(({ berthId, ship: { pose, ahead, bridge } }) =>
+      [berthId, pose.x, pose.y, pose.heading, ahead, bridge].join(),
+    ),
+  ].join("|");
   if (walked?.key !== key)
-    walked = { key, berths: berthPassages(plan, held, airlocks) };
+    walked = { key, berths: berthPassages(plan, held, airlocks, deep) };
   return walked.berths;
 }
 

@@ -2705,8 +2705,8 @@ export class CanvasUI {
     const touch = !!options.touch;
     const closable = options.closable !== false;
     const draggable = options.draggable !== false;
-    const closeW = touch ? Math.min(44, Math.max(28, r.w - 16)) : 28;
-    const closeH = touch ? Math.min(44, Math.max(27, r.h)) : 27;
+    const closeW = touch ? Math.min(44, Math.max(28, r.w - 16)) : 34;
+    const closeH = touch ? Math.min(44, Math.max(27, r.h)) : 32;
     const headerH = touch ? 44 : 43;
     const extraReserve = Math.max(0, options.headerReserve ?? 0);
     const closeReserve =
@@ -2763,7 +2763,7 @@ export class CanvasUI {
     if (closable) {
       const closeRect: Rect = touch
         ? { x: r.x + r.w - closeW, y: r.y, w: closeW, h: closeH }
-        : { x: r.x + r.w - 38, y: r.y + 8, w: closeW, h: closeH };
+        : { x: r.x + r.w - 42, y: r.y + 6, w: closeW, h: closeH };
       this.button(id + "-close", "×", closeRect, close, {
         variant: this.hover === id + "-close" ? "danger" : "ghost",
         disabled: options.closeDisabled,

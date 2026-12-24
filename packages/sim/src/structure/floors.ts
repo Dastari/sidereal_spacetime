@@ -36,6 +36,111 @@ function fieldOf({
   if (Math.max(w, d) < 10) return () => false;
   return (x, y) => (w > d ? x > x0 && x < x1 - 1 : y > y0 && y < y1 - 1);
 }
+/** Marks on the floor: an angle in each corner of a large room, and a bar where one
+ * walks in. */
+function marks(
+  out: BuiltStructure,
+  { floor, floors, doors }: StructureInput,
+  { id, finish, rect: [x0, y0, x1, y1] }: StructureRoom,
+) {
+  const pen = new Pen(out, id, { x: 0, y: 0, turn: 0 }),
+    known = new Set(
+      floors.filter((f) => f.room === id).map(({ cell }) => cell.join()),
+    ),
+    mark = (u: Range, v: Range) => {
+      // Only where the whole of it lies on the floor of this room.
+      const tile = (x: number, y: number) =>
+        known.has(`${Math.floor(x / 16)},${Math.floor(y / 16)}`);
+      if (tile(u[0], v[0]) && tile(u[1] - 0.01, v[1] - 0.01))
+        pen.box(
+          "floor.mark",
+          "paint",
+          "accent",
+          "up",
+          u,
+          v,
+          [floor, floor + 0.08],
+          {
+            skip: "<|",
+          },
+        );
+    };
+  const small = Math.min(x1 - x0, y1 - y0);
+  if (small >= 4 && finish?.floor !== "carpet")
+    for (const [x, sx] of [
+      [x0 * 16 + 11, 1],
+      [x1 * 16 - 11, -1],
+    ] as const)
+      for (const [y, sy] of [
+        [y0 * 16 + 11, 1],
+        [y1 * 16 - 11, -1],
+      ] as const) {
+        const span = (at: number, to: number): Range =>
+          to > 0 ? [at, at + to] : [at + to, at];
+        mark(span(x, sx * 12), span(y, sy * 1.6));
+        mark(span(x, sx * 1.6), span(y + sy * 1.6, sy * 8));
+      }
+  for (const { a, b, rooms } of doors) {
+    // A small room has no place for marks.
+    if (small < 3 || !rooms.includes(id)) continue;
+    const flat = Math.abs(a[1] - b[1]) < 0.01,
+      m = [((a[0] + b[0]) / 2) * 16, ((a[1] + b[1]) / 2) * 16] as const,
+      half = (Math.hypot(b[0] - a[0], b[1] - a[1]) * 16) / 2 - 4,
+      way = flat
+        ? Math.sign((y0 + y1) * 8 - m[1]) || 1
+        : Math.sign((x0 + x1) * 8 - m[0]) || 1;
+    {
+      const at = 7;
+      const across: Range =
+        way > 0
+          ? [m[flat ? 1 : 0] + at, m[flat ? 1 : 0] + at + 1.4]
+          : [m[flat ? 1 : 0] - at - 1.4, m[flat ? 1 : 0] - at];
+      const along: Range = [m[flat ? 0 : 1] - half, m[flat ? 0 : 1] + half];
+      if (flat) mark(along, across);
+      else mark(across, along);
+    }
+  }
+}
+/** A carpet: a band, a light line and the middle, each a hair higher. It lies free
+ * of the walls and only where the whole of it has floor below it. */
+function carpet(
+  pen: Pen,
+  { finish, rect: [x0, y0, x1, y1] }: StructureRoom,
+  floor: number,
+  tiles: ReadonlySet<string>,
+  rim: readonly Pt2[][],
+) {
+  const small = Math.min(x1 - x0, y1 - y0),
+    slot = finish!.tone;
+  for (const inset of [small >= 4 ? 14 : 9, 18, 25]) {
+    const u: Range = [x0 * 16 + inset, x1 * 16 - inset],
+      v: Range = [y0 * 16 + inset, y1 * 16 - inset];
+    if (Math.min(u[1] - u[0], v[1] - v[0]) < 12) return;
+    const whole = octagon(u, v, 2),
+      parts = partsIn(whole, rim);
+    if (parts.length !== 1 || areaOf(parts[0]!) < areaOf(whole) - 1) continue;
+    let free = true;
+    for (let x = Math.floor(u[0] / 16); x * 16 < u[1]; x++)
+      for (let y = Math.floor(v[0] / 16); y * 16 < v[1]; y++)
+        free &&= tiles.has(`${x},${y}`);
+    if (!free) continue;
+    for (const [k, by, colour, shade] of [
+      [0, 0, "secondary", 0.55],
+      [1, 2.5, slot === "primary" ? "secondary" : "primary", 0.7],
+      [2, 3.3, slot, 0.42],
+    ] as const)
+      pen.prism(
+        "floor.carpet",
+        "paint",
+        colour,
+        "up",
+        octagon([u[0] + by, u[1] - by], [v[0] + by, v[1] - by], 2),
+        [floor + k * 0.12, floor + (k + 1) * 0.12 + 0.08],
+        { skip: "<", soft: k ? [0, 0] : [0.15, 0.1], shade },
+      );
+    return;
+  }
+}
 export function floors(out: BuiltStructure, input: StructureInput) {
   const { floor, rooms } = input,
     outline = input.volumes.find((v) => v.rooms)?.outline ?? [],
@@ -64,30 +169,40 @@ export function floors(out: BuiltStructure, input: StructureInput) {
         );
     }
   for (const room of rooms) {
+    marks(out, input, room);
     const pen = new Pen(out, room.id, { x: 0, y: 0, turn: 0 }),
       tiles = input.floors
         .filter((f) => f.room === room.id)
         .map(({ cell }) => cell.join());
     const [x0, y0, x1, y1] = room.rect,
+      within = [x0 * 16, y0 * 16, x1 * 16, y1 * 16] as const,
       // Large rooms and long halls wear the colour of the faction.
-      coloured = fieldOf(room);
-    const sizes = room.works
-        ? ([
-            [2, 1],
-            [1, 1],
-          ] as const)
-        : x1 - x0 > y1 - y0
-          ? ([
-              [2, 2],
-              [2, 1],
-              [1, 2],
-            ] as const)
-          : ([
-              [2, 2],
-              [1, 2],
-              [2, 1],
-            ] as const),
-      seed = room.works ? "works" : `${room.id}:0`,
+      look = room.finish?.floor,
+      tone = room.finish?.tone ?? "secondary",
+      metal = look ? look === "tread" || look === "grate" : room.works,
+      coloured =
+        look === "carpet" || look === "tile" ? () => false : fieldOf(room);
+    if (look === "carpet") carpet(pen, room, floor, new Set(tiles), rim);
+    const sizes =
+        look === "tile"
+          ? ([[1, 1]] as const)
+          : metal
+            ? ([
+                [2, 1],
+                [1, 1],
+              ] as const)
+            : x1 - x0 > y1 - y0
+              ? ([
+                  [2, 2],
+                  [2, 1],
+                  [1, 2],
+                ] as const)
+              : ([
+                  [2, 2],
+                  [1, 2],
+                  [2, 1],
+                ] as const),
+      seed = metal ? "works" : `${room.id}:0`,
       laid = [true, false].flatMap((field) =>
         fillTiles(
           tiles.filter((k) => {
@@ -116,96 +231,69 @@ export function floors(out: BuiltStructure, input: StructureInput) {
         });
       const middle = x > x0 && y > y0 && x + w < x1 && y + d < y1 && whole;
       if (
-        room.works &&
+        metal &&
         w === 2 &&
         d === 1 &&
         middle &&
         (x + y) % 2 === 0 &&
-        (tiles.length <= 40 || hash01("grate", x, y) < 0.35)
+        (look === "grate" || tiles.length <= 40 || hash01("grate", x, y) < 0.35)
       ) {
-        // A grate: bars over the dark, in a frame.
-        for (const [a, b, c, e] of [
-          [u[0], u[1], v[0], v[0] + 1],
-          [u[0], u[1], v[1] - 1, v[1]],
-          [u[0], u[0] + 1, v[0] + 1, v[1] - 1],
-          [u[1] - 1, u[1], v[0] + 1, v[1] - 1],
-        ] as const)
-          pen.box(
-            "floor.grate.frame",
-            "floor",
-            "trim",
-            "up",
-            [a, b],
-            [c, e],
-            [floor - 1, floor],
-            { skip: "<", soft: [0.2, 0.3] },
-          );
-        for (let a = u[0] + 2; a < u[1] - 1; a += 2)
-          pen.box(
-            "floor.grate",
-            "floor",
-            "metal",
-            "up",
-            [a, a + 1],
-            [v[0] + 1, v[1] - 1],
-            [floor - 1, floor],
-            { skip: "<", shade: 1.5 },
-          );
+        // A grate over the dark.
+        pen.box(
+          "floor.grate",
+          "floor",
+          "metal",
+          "up",
+          [u[0], u[1] - 1],
+          [v[0], v[1] - 1],
+          [floor - 1, floor],
+          { skip: "<", soft: [0.35, 0.5], skin: "grate", within },
+        );
+        continue;
+      }
+      // Small tiles, every other one in the colour of the room.
+      if (look === "tile" && whole) {
+        for (const i of [0, 1])
+          for (const j of [0, 1])
+            pen.box(
+              "floor.tile",
+              "floor",
+              (i + j) % 2 && tone !== "primary" ? tone : "primary",
+              "up",
+              [u[0] + i * 8, u[0] + i * 8 + 7.4],
+              [v[0] + j * 8, v[0] + j * 8 + 7.4],
+              [floor - 1, floor],
+              {
+                skip: "<",
+                soft: [0.3, 0.4],
+                shade:
+                  ((i + j) % 2 ? 0.36 : 0.56) *
+                  (0.97 + 0.06 * hash01(room.id, x * 2 + i, y * 2 + j)),
+              },
+            );
         continue;
       }
       for (const plate of plates)
         pen.prism(
           field ? "floor.field" : "floor.plate",
           "floor",
-          field ? "secondary" : room.works ? "metal" : "primary",
+          field ? tone : metal ? "metal" : "primary",
           "up",
           plate,
           [floor - 1, floor],
           {
             skip: "<",
             soft: [0.35, 0.5],
+            skin: metal && !field ? "tread" : "floor",
+            within,
+            ...(!whole && {
+              box: [u[0], v[0], u[1] - 1, v[1] - 1] as const,
+            }),
             shade:
-              (field ? 1 : room.works ? 0.8 : 0.42) *
+              (field ? 1 : metal ? 0.8 : 0.42) *
               (0.96 + 0.08 * hash01(room.id, x, y)),
           },
         );
-      if (!whole) continue;
-      if (!room.works || field) {
-        pen.screws("up", u, v, floor);
-        continue;
-      }
-      if (tiles.length > 40 && hash01("tread", x, y) > 0.3) continue;
-      // Tread marks: four short bars round the middle of each tile.
-      for (let i = 0; i < w; i++)
-        for (const [a, b] of [
-          [1, 1],
-          [-1, 1],
-          [-1, -1],
-          [1, -1],
-        ] as const) {
-          const at: Pt2 = [
-              u[0] + 8 + i * 16 + a * 3.6,
-              (v[0] + v[1]) / 2 + b * 3.6,
-            ],
-            corner = (p: number, q: number): Pt2 => [
-              at[0] + (a * p - b * q) * 0.7071,
-              at[1] + (b * p + a * q) * 0.7071,
-            ];
-          pen.prism(
-            "floor.tread",
-            "paint",
-            "metal",
-            "up",
-            [
-              corner(-1.7, -0.45),
-              corner(1.7, -0.45),
-              corner(1.7, 0.45),
-              corner(-1.7, 0.45),
-            ],
-            [floor, floor + 0.05],
-            { skip: "<|", shade: 1.9 },
-          );
-        }
     }
   }
 }

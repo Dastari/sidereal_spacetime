@@ -12,15 +12,19 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { DecalPlacement, DressedShip } from "@sidereal/sim/ship-dresser";
+import { shipStructurePaint } from "@sidereal/content/ship-structure-paint";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
-import { drawEmblemMask, drawTextMask } from "./decal-art";
+import { drawEmblemMask, drawLinesMask, drawTextMask } from "./decal-art";
 import { setMeshRole } from "../mesh-roles";
 import { applySurfaceFinish } from "../molded-plastic";
-import { FLAT_DECAL_LIFT_M, flatDecal } from "../structure/marks";
 
 /** Extra lift along the normal on top of the dresser's 4 mm, against z-fighting. */
 const LIFT = 0.0015;
+/** The words on a side of a ship. A faction without any shows its number there. */
+const SLOGANS: Partial<Record<ShipThemeId, string>> = {
+  federation: "Explore\nBuild\nBelong",
+};
 
 const luminance = (c: readonly number[]) =>
   0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -53,13 +57,17 @@ export function decalOnPlate(
  */
 export function decalInk(
   theme: ShipThemeId,
-  decal: Pick<DecalPlacement, "kind" | "corners">,
+  decal: Pick<DecalPlacement, "kind" | "corners"> & { light?: boolean },
   authored: boolean,
-  /** On a hull built from layers every mark has a dark plate behind it. */
+  /** On a hull built from layers every mark has a board of its own behind it. */
   layered = false,
 ): [number, number, number] {
   const t = SHIP_THEMES[theme];
-  if (layered) return t.inkOnDark;
+  if (layered)
+    return decal.light &&
+      luminance(shipStructurePaint(theme).hull.primary) > 0.18
+      ? t.inkOnLight
+      : t.inkOnDark;
   const backing =
     !authored && decalOnPlate(decal)
       ? t.slots.primary.colour
@@ -94,7 +102,9 @@ export function buildDecals(
         ? dressed.markings.name
         : d.kind === "number"
           ? dressed.markings.number
-          : null;
+          : d.kind === "slogan"
+            ? (SLOGANS[theme] ?? dressed.markings.number)
+            : null;
     if (d.kind === "emblem" && dressed.markings.emblem === "none") return;
     if (text !== null && !text.trim()) return;
     const [w, h] = quadSize(d);
@@ -111,7 +121,8 @@ export function buildDecals(
     );
     texture.hasAlpha = true;
     const ctx = texture.getContext() as unknown as CanvasRenderingContext2D;
-    if (text !== null) drawTextMask(ctx, tw, th, text);
+    if (text?.includes("\n")) drawLinesMask(ctx, tw, th, text.split("\n"));
+    else if (text !== null) drawTextMask(ctx, tw, th, text);
     else drawEmblemMask(ctx, tw, th, dressed.markings.emblem);
     texture.update(true);
     const material = new PBRMaterial(`prefab-decal-${dressed.id}-${i}`, scene);
@@ -124,16 +135,18 @@ export function buildDecals(
     // Pad-printed ink on the moulded panel: same finish and grading as the plate beneath it.
     applySurfaceFinish(material, "plastic-light");
     // The smooth wings end closer to a mark: its clear part must not shine beyond them.
-    if (layered)
+    if (layered) {
+      // Ink is matt: at a low angle it stays as dark as from above.
+      material.metallicF0Factor = 0.15;
       material.useRadianceOverAlpha = material.useSpecularOverAlpha = false;
+    }
     material.zOffset = -2;
     const mesh = new Mesh(`prefab-decal-${dressed.id}-${d.kind}-${i}`, scene);
     const n = d.normal;
-    const by = LIFT + (layered && flatDecal(d) ? FLAT_DECAL_LIFT_M : 0);
     const lift = (p: readonly number[]) => [
-      p[0] + n[0] * by,
-      p[1] + n[1] * by,
-      p[2] + n[2] * by,
+      p[0] + n[0] * LIFT,
+      p[1] + n[1] * LIFT,
+      p[2] + n[2] * LIFT,
     ];
     const vd = new VertexData();
     vd.positions = d.corners.flatMap(lift);

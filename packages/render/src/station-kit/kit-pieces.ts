@@ -4,6 +4,7 @@
  * faces are turned half round and laid from their far end.
  */
 import type {
+  StationFloorSpec,
   StationGlassPart,
   StationOpeningSpec,
   StationPieceSet,
@@ -178,6 +179,57 @@ const withoutPlateBacks = (sink: StationSink): StationSink => ({
   },
 });
 
+/** The channel under the covers of a berth: its floor, four sides and the rim. */
+function channelPit(
+  kit: StationKit,
+  sink: StationSink,
+  [x0, y0, x1, y1]: NonNullable<StationFloorSpec["channel"]>,
+  /** Of the room. */
+  [wide, deep]: readonly [number, number],
+) {
+  const w = x1 - x0,
+    d = y1 - y0;
+  for (let x = 0; x < w; x += 4)
+    for (let y = 0; y < d; y += 4) {
+      const [sx, sy] = [Math.min(4, w - x) / 4, Math.min(4, d - y) / 4];
+      kit.stamp(sink, "dock.channel.floor.4", x0 + x, y0 + y + sy * 4, 0, 0, {
+        stretch: [sx, sy, 1],
+      });
+    }
+  // Each side runs with the pit to its left; the pit lies at -Y of a piece.
+  for (const [x, y, turn, length, beside] of [
+    [x1, y0, Math.PI, w, y0],
+    [x1, y1, -Math.PI / 2, d, wide - x1],
+    [x0, y1, 0, w, deep - y1],
+    [x0, y0, Math.PI / 2, d, x0],
+  ] as const) {
+    // It runs out through the mouth, and a narrow bay has no floor beside it.
+    if (beside < 0.01) continue;
+    for (const part of beside < 0.4 ? ["wall"] : ["wall", "rim"])
+      for (const { id, at, stretch } of plainRun(
+        `dock.channel.${part}`,
+        length,
+      ))
+        kit.stamp(sink.at(x, y, 0, turn), id, at, 0, 0, 0, {
+          stretch: [stretch, 1, 1],
+        });
+  }
+  // Two rails for the cradle, along the longer way.
+  const long = d > w,
+    middle = long ? (x0 + x1) / 2 : (y0 + y1) / 2;
+  for (const side of [-2.5, 2.5])
+    for (let at = 0; at < (long ? d : w); at += 2)
+      kit.stamp(
+        sink,
+        "dock.channel.rail.2",
+        long ? middle + side : x0 + at,
+        long ? y0 + at : middle + side,
+        0,
+        long ? Math.PI / 2 : 0,
+        { stretch: [Math.min(2, (long ? d : w) - at) / 2, 1, 1] },
+      );
+}
+
 export function stationKitPieces(
   kit: StationKit,
   /** 1 draws the outside with its far version. */
@@ -306,7 +358,7 @@ export function stationKitPieces(
 
   return {
     floor(sink, spec) {
-      const { w, d, bay, seed, style, walls = [], street } = spec,
+      const { w, d, bay, seed, style, walls = [], street, channel } = spec,
         columns = Math.max(1, Math.round(w)),
         rows = Math.max(1, Math.round(d)),
         look = style ?? (bay ? "bay" : "public"),
@@ -322,8 +374,27 @@ export function stationKitPieces(
                   ? "street"
                   : "shop"
                 : undefined,
-        border = kind && floorBorder(columns, rows, kind, walls, from);
+        border = kind && floorBorder(columns, rows, kind, walls, from),
+        pit = (x: number, y: number) =>
+          !!channel &&
+          x + 0.99 > channel[0] &&
+          x + 0.01 < channel[2] &&
+          y + 0.99 > channel[1] &&
+          y + 0.01 < channel[3];
+      if (channel) channelPit(kit, sink, channel, [w, d]);
       for (const { id, at, y, length, stretch, turn } of border?.parts ?? []) {
+        // The rim of a channel has marks of its own, and nothing lies on covers.
+        if (channel) {
+          const [dx, dy] = QUARTERS[turn]!,
+            [mx, my] = [at + (dx * length) / 2, y + (dy * length) / 2];
+          if (
+            mx > channel[0] - 0.6 &&
+            mx < channel[2] + 0.6 &&
+            my > channel[1] - 0.6 &&
+            my < channel[3] + 0.6
+          )
+            continue;
+        }
         // The light line lights the kerb and the foot of the wall beside it.
         if (/^floor\.edge\.\d$/.test(id)) {
           const line = sink.at(at, y, 0, (turn * Math.PI) / 2);
@@ -346,7 +417,7 @@ export function stationKitPieces(
         rows,
         look,
         from,
-        border?.taken,
+        (x, y) => pit(x, y) || !!border?.taken(x, y),
         kind === "street" ? 2 : kind === "shop" ? 1 : 0,
       ))
         kit.stamp(sink, tile.id, tile.x * sx, tile.y * sy, 0, 0, {
@@ -649,6 +720,12 @@ export function stationKitPieces(
     },
   };
 }
+const QUARTERS = [
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+  [0, -1],
+] as const;
 /** How light the floors lie under the deck's soft light. */
 const FLOOR_LIGHT = {
   public: 1.25,
