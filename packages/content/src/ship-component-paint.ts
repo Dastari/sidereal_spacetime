@@ -1,5 +1,5 @@
 /**
- * What engines and radiators outside a ship wear (issue #885): the strong colours of its
+ * What the parts outside a ship wear (issue #885): the strong colours of its
  * hull. A model only names its surfaces; here every family says which colour goes on which
  * surface, so a faction needs no list of its own. The colours come from
  * `ship-structure-paint.ts`. Everything else on a ship keeps its usual paint.
@@ -134,18 +134,7 @@ const ruleOf = (piece: string, surface: string) => {
     );
   return rules.get(key);
 };
-/** Does this surface wear a colour from the table above? `lit`: the rings of the engines too. */
-export const componentWears = (piece: string, surface: string, lit = false) => {
-  const role = ruleOf(piece, surface);
-  return !!role && (lit || role !== "glow");
-};
-
-/** Ships whose engines burn in the light of their faction: rings, lamps and flames. A ship
- * is named here only after the owner has said yes to it; the others keep the usual blue. */
-const LIT: ReadonlySet<string> = new Set(["au.s.lumen", "au.s.lumen-plan"]);
-export const shipWearsEngineLight = (id: string) => LIT.has(id);
-
-/** Factions whose engines and radiators have this look. */
+/** Factions whose outside parts have this look. */
 export const themeWearsParts = (theme: ShipThemeId) => theme !== "covert";
 
 const METAL: RGB = [0.34, 0.35, 0.38];
@@ -176,15 +165,13 @@ export function componentPaint(
   theme: ShipThemeId,
   piece: string,
   surface: string,
-  /** The rings of the engines wear the light of the faction. */
-  lit = false,
 ): RGB | undefined {
   const role = ruleOf(piece, surface);
   if (!role || !themeWearsParts(theme)) return;
   if (role === "metal") return METAL;
   if (role === "glow") {
     // The Federation keeps the blue of the model.
-    if (!lit || theme === "federation") return;
+    if (theme === "federation") return;
     const [r, g, b] = SHIP_THEMES[theme].plume;
     return [0.8 * r * r, 0.8 * g * g, 0.8 * b * b];
   }
@@ -193,3 +180,10 @@ export function componentPaint(
   const slot = role === "slate" ? role : slotOf(role, paint.hull);
   return slot === "slate" ? paint.slate : paint.hull[slot];
 }
+
+/** Does this surface wear a colour from the table above? */
+export const componentWears = (
+  theme: ShipThemeId,
+  piece: string,
+  surface: string,
+) => !!componentPaint(theme, piece, surface);

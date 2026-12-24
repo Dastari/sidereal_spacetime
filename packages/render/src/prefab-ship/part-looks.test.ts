@@ -68,7 +68,7 @@ it.each(looks.pieces.map((p) => [p.part, p] as const))(
       expect(
         was.names.includes(name) ||
           name.startsWith("emit_") ||
-          componentWears(part, name),
+          componentWears("riftjack", part, name),
         name,
       ).toBe(true);
   },

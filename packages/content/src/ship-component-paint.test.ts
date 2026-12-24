@@ -50,12 +50,9 @@ describe("paint of engines and radiators", () => {
 
   it("gives nozzle rings the light of the faction", () => {
     for (const piece of ["drive.ion-drive.md", "drive.rcs.sm"]) {
-      const ring = (theme: ShipThemeId) =>
-        componentPaint(theme, piece, "blue", true);
+      const ring = (theme: ShipThemeId) => componentPaint(theme, piece, "blue");
       // The Federation keeps the usual blue of the model.
       expect(ring("federation")).toBeUndefined();
-      // So does every ship whose light the owner has not seen.
-      expect(componentPaint("riftjack", piece, "blue")).toBeUndefined();
       const [r, g, b] = ring("aurelian")!;
       expect(Math.min(r, b)).toBeGreaterThan(4 * g);
       // Between the red of an overheated engine and the gold of the industrial ships.
@@ -69,9 +66,10 @@ describe("paint of engines and radiators", () => {
 
   it("leaves lamps, metal and pipes alone", () => {
     for (const surface of ["emit_a@high", "metal", "dark", "orange"])
-      expect(componentWears("drive.ion-drive.md", surface), surface).toBe(
-        false,
-      );
+      expect(
+        componentWears("riftjack", "drive.ion-drive.md", surface),
+        surface,
+      ).toBe(false);
   });
 
   it("paints dishes, masts and docking parts in the strong colours", () => {
@@ -121,7 +119,7 @@ describe("paint of engines and radiators", () => {
       "prop.props_bridge.wall_console",
     ])
       for (const surface of ["primary", "secondary", "trim", "accent"]) {
-        expect(componentWears(piece, surface), piece).toBe(false);
+        expect(componentWears("riftjack", piece, surface), piece).toBe(false);
         expect(
           componentPaint("riftjack", piece, surface),
           piece,

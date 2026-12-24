@@ -107,7 +107,6 @@ configureShipStructure(
     shipStructure: params.has("new") ? "new" : "old",
     shipCockpit: params.get("cockpit") ?? "",
     shipParts: params.get("parts") ?? "",
-    engineLight: params.get("light") ?? "",
   }),
 );
 // `skin=off`: plain paint, without the detail maps; `small`: maps of half the size.
@@ -305,7 +304,7 @@ async function alone(ids: string[]) {
       themed: true,
       reuseSources: true,
       paintKit: seen,
-      named: (piece, name) => componentWears(piece, name),
+      named: (piece, name) => componentWears(theme, piece, name),
       transformGeometry: (row, geometry, transform, material) => ({
         transform,
         geometry: geometry.uvs
