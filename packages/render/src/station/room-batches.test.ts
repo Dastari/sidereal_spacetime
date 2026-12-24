@@ -1,4 +1,5 @@
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
@@ -60,6 +61,37 @@ describe("per-room station render batches (#493 Stage A)", () => {
         (f) => f.room === "arrivals" && f.kind === "map-kiosk",
       )!;
       expect(view.rooms.node("arrivals")?.isEnabled() ?? false).toBe(false);
+      expect(view.thing(`station:fixture:${unseenFixture.id}`)).toBeUndefined();
+
+      // Visit a large tiled room (Arrivals), then step back into Ship Hall behind
+      // closed doors: every tiled batch in the closed room must be disabled.
+      view.update({
+        deck: 2,
+        player: [134, 117],
+        toCamera: [0, -1],
+        people: [{ deck: 2, x: 134, y: 117 }],
+        dt: Infinity,
+      });
+      expect(view.rooms.visible.has("arrivals")).toBe(true);
+      const arrivalsNode = view.rooms.node("arrivals")!;
+      expect(
+        arrivalsNode
+          .getChildMeshes()
+          .some((m) => m.isEnabled(true) && m.isVisible),
+      ).toBe(true);
+
+      view.update({
+        deck: 2,
+        player,
+        toCamera: [0, -1],
+        people: [{ deck: 2, x: player[0], y: player[1] }],
+        dt: Infinity,
+      });
+      expect([...view.rooms.visible]).toEqual(["hall"]);
+      expect(arrivalsNode.isEnabled()).toBe(false);
+      expect(
+        arrivalsNode.getChildMeshes().filter((m) => m.isEnabled(true)),
+      ).toHaveLength(0);
       expect(view.thing(`station:fixture:${unseenFixture.id}`)).toBeUndefined();
 
       // Fixtures inside the visible room remain selectable and pickable.
@@ -165,6 +197,119 @@ describe("per-room station render batches (#493 Stage A)", () => {
       batches.update();
       expect(batch.isEnabled()).toBe(false);
 
+      batches.dispose();
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
+  it("splits large rooms into ~16 m floor tiles with tight bounds and box culling while keeping small rooms as one batch", () => {
+    const { engine, scene, root } = setup();
+    try {
+      const mat = new PBRMaterial("tile-mat", scene);
+      // Large 48 m x 12 m room with >= 21k triangles (e.g. Atrium / Wharf / Hall).
+      const largeSources = Array.from({ length: 8 }, (_, i) => {
+        const m = MeshBuilder.CreateGround(
+          `large-${i}`,
+          { width: 6, height: 6, subdivisions: 40 },
+          scene,
+        );
+        m.parent = root;
+        m.position.set(3 + i * 6, 1, 0);
+        m.material = mat;
+        m.cullingStrategy = AbstractMesh.CULLINGSTRATEGY_STANDARD;
+        setMeshRole(m, "wall");
+        return m;
+      });
+      const large = createInsetNativeBatches(scene, root, largeSources, {
+        allowUnidentified: true,
+        manualUpdate: true,
+        tileSizeM: 16,
+      });
+      expect(large.meshes.length).toBeGreaterThanOrEqual(3);
+      for (const batch of large.meshes) {
+        expect(batch.cullingStrategy).toBe(
+          AbstractMesh.CULLINGSTRATEGY_STANDARD,
+        );
+        expect(opensForPlayer(batch)).toBe(true);
+        const bb = batch.getBoundingInfo().boundingBox;
+        expect(bb.maximum.x - bb.minimum.x).toBeLessThan(26);
+      }
+      const indicesBefore = large.meshes.reduce(
+        (sum, m) => sum + m.getTotalIndices(),
+        0,
+      );
+      largeSources[0]!.setEnabled(false);
+      large.update();
+      const indicesAfter = large.meshes.reduce(
+        (sum, m) => sum + (m.isEnabled() ? m.getTotalIndices() : 0),
+        0,
+      );
+      expect(indicesAfter).toBe(
+        indicesBefore - largeSources[0]!.getTotalIndices(),
+      );
+      large.dispose();
+
+      // Small 12 m x 6 m room with >= 21k triangles stays a single batch.
+      const smallSources = [0, 1].map((i) => {
+        const m = MeshBuilder.CreateGround(
+          `small-${i}`,
+          { width: 6, height: 6, subdivisions: 75 },
+          scene,
+        );
+        m.parent = root;
+        m.position.set(i * 6, 1, 0);
+        m.material = mat;
+        m.cullingStrategy = AbstractMesh.CULLINGSTRATEGY_STANDARD;
+        setMeshRole(m, "floor");
+        return m;
+      });
+      const small = createInsetNativeBatches(scene, root, smallSources, {
+        allowUnidentified: true,
+        manualUpdate: true,
+        tileSizeM: 16,
+      });
+      expect(small.meshes).toHaveLength(1);
+      expect(small.meshes[0]!.cullingStrategy).toBe(
+        AbstractMesh.CULLINGSTRATEGY_STANDARD,
+      );
+      small.dispose();
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
+  it("batches InstancedMesh shop goods even after Babylon attaches world0..world3 instancing buffers", () => {
+    const { engine, scene, root } = setup();
+    try {
+      const mat = new PBRMaterial("inst-mat", scene);
+      const proto = MeshBuilder.CreateBox("proto", { size: 0.4 }, scene);
+      proto.material = mat;
+      proto.isVisible = false;
+      setMeshRole(proto, "equipment");
+      // Simulate Babylon's post-render instancing buffers on sourceMesh.
+      proto.setVerticesData("world0", new Float32Array(4), false, 4);
+      proto.setVerticesData("world1", new Float32Array(4), false, 4);
+      proto.setVerticesData("world2", new Float32Array(4), false, 4);
+      proto.setVerticesData("world3", new Float32Array(4), false, 4);
+
+      const a = proto.createInstance("inst-a");
+      const b = proto.createInstance("inst-b");
+      a.parent = root;
+      b.parent = root;
+      a.position.set(1, 0, 0);
+      b.position.set(-1, 0, 0);
+
+      const batches = createInsetNativeBatches(scene, root, [a, b], {
+        allowUnidentified: true,
+        manualUpdate: true,
+        tileSizeM: 16,
+      });
+      expect(batches.meshes).toHaveLength(1);
+      expect(batches.metrics.fallbackMeshes).toBe(2);
+      expect(batches.metrics.unbatchedMeshes).toBe(0);
       batches.dispose();
     } finally {
       scene.dispose();

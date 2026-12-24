@@ -1,6 +1,6 @@
 /** Turn a loaded model of many small meshes into one or two that share the
  * shop's two materials (#490). */
-import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -23,6 +23,7 @@ const COVERED = 0x10000000;
 export function dress(mesh: AbstractMesh) {
   mesh.layerMask |= COVERED;
   mesh.isPickable = false;
+  mesh.cullingStrategy = AbstractMesh.CULLINGSTRATEGY_STANDARD;
   setMeshRole(mesh, "equipment");
 }
 
