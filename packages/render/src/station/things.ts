@@ -75,6 +75,8 @@ export interface StationThing {
   wall?: Pick<StationSide, "normal" | "at">;
   /** Gone with its wall, instead of cut with it. */
   hung?: boolean;
+  /** Metres from its middle to the seats, for a planter with seats round it. */
+  seatsFromM?: number;
   door?: StationOpening;
 }
 export interface StationThingHit {
@@ -90,6 +92,28 @@ export interface StationThingLook {
   /** Heights of a ray are measured from here: the floor of the player's deck.
    * One also looks down into the halls of the decks below. */
   floorM: number;
+}
+
+const ROUND_PLANTER_M = 0.92,
+  /** The ring of seats round the big tree, as a share of its width. */
+  TREE_RING = 2.37 / 7.2;
+/** What gets the outline: all of a thing, but of a planter only its seats. The
+ * leaves over the soil would cut its line into shreds. */
+export function outlinedIndices(
+  { seatsFromM }: StationThing,
+  { positions, indices }: StationThingShape,
+) {
+  if (!seatsFromM) return indices;
+  const inside = (corner: number) =>
+    Math.hypot(positions[corner * 3]!, positions[corner * 3 + 2]!) < seatsFromM;
+  return indices.filter((_, i) => {
+    const first = i - (i % 3);
+    return !(
+      inside(indices[first]!) &&
+      inside(indices[first + 1]!) &&
+      inside(indices[first + 2]!)
+    );
+  });
 }
 
 const shapeOf = (
@@ -237,6 +261,7 @@ export function createStationThings(
             turn,
             row,
             ...(wall && { wall, hung: true }),
+            ...(kind === "planter.round" && { seatsFromM: ROUND_PLANTER_M }),
             shape: () =>
               shared(`piece:${kind}:${paint ?? ""}`, () =>
                 shapeOf((sink) => dress(sink, sink, { row: alone })),
@@ -276,6 +301,7 @@ export function createStationThings(
           at: [at[0], at[1], 0],
           turn: angle(wing.angleDeg + fixture.rotationDeg),
           row,
+          ...(kind === "tree" && { seatsFromM: TREE_RING * size[0] }),
           shape,
         },
       ];
