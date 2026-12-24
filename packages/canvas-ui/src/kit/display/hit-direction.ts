@@ -1,3 +1,4 @@
+import { uiTheme } from "@sidereal/ui/theme";
 import { palette, type CanvasUI } from "../../toolkit";
 
 export interface HitDirectionProps {
@@ -10,7 +11,7 @@ export interface HitDirectionProps {
 }
 export const HIT_DIRECTION_RADIUS = 74;
 /** Half of the arc: wider than one side of the hit, so that it promises no more than it knows. */
-const HALF = 0.36;
+const HALF = 0.5;
 
 /**
  * From where the player was hit: a thick arc round a point with an arrowhead that points at the
@@ -30,9 +31,9 @@ export function drawHitDirection(
   c.rotate(angle);
   // It lands with a small push inwards, as the hit does.
   const r = radius + (props.reducedMotion ? 0 : 12 * Math.max(0, 1 - age * 7)),
-    band = 8,
-    tip = 21,
-    wing = 13;
+    band = 7,
+    tip = 16,
+    wing = 10;
   c.beginPath();
   c.arc(0, 0, r + band / 2, -HALF, -wing / r);
   c.lineTo(r + tip, 0);
@@ -41,12 +42,12 @@ export function drawHitDirection(
   c.closePath();
   c.lineJoin = "round";
   c.strokeStyle = palette.well;
-  c.lineWidth = 7;
+  c.lineWidth = 6;
   c.stroke();
   c.strokeStyle = palette.text;
-  c.lineWidth = 3;
+  c.lineWidth = 2.5;
   c.stroke();
-  c.fillStyle = palette.red;
+  c.fillStyle = uiTheme.colors.signalRed;
   c.fill();
   c.restore();
 }

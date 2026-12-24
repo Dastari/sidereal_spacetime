@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { uiTheme } from "@sidereal/ui/theme";
 import { HIT_DIRECTION } from "@sidereal/content/first-shot";
 import {
   createCombatFeedback,
@@ -6,7 +7,6 @@ import {
   type BodyCompass,
   type StruckFeedback,
 } from "../../combat-feedback";
-import { palette } from "../../toolkit";
 import { kitFixture } from "../test-fixture";
 import { drawHitDirection } from "./hit-direction";
 
@@ -41,7 +41,7 @@ it("is told by its shape: a dark and a light edge round the colour", () => {
   c.stroke = () => void strokes.push(c.strokeStyle);
   drawHitDirection(kit.ui, { x: 50, y: 50 }, { angle: 0, age: 0.2 });
   expect(strokes).toHaveLength(2);
-  expect(new Set([...strokes, palette.red]).size).toBe(3);
+  expect(new Set([...strokes, uiTheme.colors.signalRed]).size).toBe(3);
   drawHitDirection(kit.ui, { x: 50, y: 50 }, { angle: 0, age: 1 });
   expect(strokes).toHaveLength(2);
 });
