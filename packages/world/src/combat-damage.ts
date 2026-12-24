@@ -59,6 +59,7 @@ import type { Strike } from "@sidereal/sim/first-shot";
 
 import { bodyInStance } from "./crew-stance";
 import { activeCharacterFor } from "./active-character";
+import { interruptJumpDriveOnHit } from "./gate-hold";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -513,28 +514,14 @@ export function damageComponent(
       mount.component.startsWith("reactor.") ||
       mount.component.startsWith("warp-drive.")
     ) {
-      const drive = ctx.db.shipJumpDrive?.shipId?.find(shipId);
-      if (drive && (drive.phase === "charging" || drive.phase === "opening")) {
-        const now = ctx.timestamp.microsSinceUnixEpoch;
-        ctx.db.shipJumpDrive.shipId.update({
-          ...drive,
-          phase: "standby",
-          phaseStartedAtMicros: now,
-          phaseDurationMicros: 0n,
-          lastSteppedMicros: now,
-          activePilotCharacterId: "",
-          energyChargedMJ: 0,
-          energyRequiredMJ: 0,
-          powerAvailableKw: 0,
-          fuelPlannedL: 0,
-          reasonCode:
-            definition.kind === "warp-drive" ||
-            mount.component.startsWith("warp-drive.")
-              ? "drive_hit"
-              : "reactor_hit",
-          revision: drive.revision + 1n,
-        });
-      }
+      interruptJumpDriveOnHit(
+        ctx,
+        shipId,
+        definition.kind === "warp-drive" ||
+          mount.component.startsWith("warp-drive.")
+          ? "drive_hit"
+          : "reactor_hit",
+      );
     }
     const next = {
       id,

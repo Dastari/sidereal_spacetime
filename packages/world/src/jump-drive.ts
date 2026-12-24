@@ -33,21 +33,13 @@ import {
 import { isBackdrop } from "@sidereal/content/shared-system";
 import { validateSpacePoint } from "@sidereal/sim/spatial-cells";
 import {
-  compilePrefabShipSystems,
-  shipSystemsAvailability,
-} from "@sidereal/sim/prefab-ship-systems";
-import {
-  powerDevices,
-  stepPower,
-  type PowerDevice,
-} from "@sidereal/sim/ship-power";
-import {
   JUMP_DRIVE_EXIT_SPEED_MPS,
   JUMP_DRIVE_EXCLUSION_RADIUS_M,
   JUMP_DRIVE_NOMINAL_POWER_KW,
   QUANTUM_FUEL_TANKS,
   chooseJumpArrivalPoint,
   evaluateJumpDriveStart,
+  isJumpArrivalClear,
   isJumpDriveActivePhase,
   isJumpDrivePhase,
   isJumpDrivePreCommitPhase,
@@ -63,12 +55,7 @@ import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import { requireGame } from "./auth";
 import { clearAim } from "./combat";
-import {
-  isDead,
-  isShipDestroyed,
-  prefabBindingOf,
-  requireAlive,
-} from "./combat-damage";
+import { isDead, isShipDestroyed, requireAlive } from "./combat-damage";
 import { canConsumeConstructionPilot } from "./construction-pilot-authority";
 import { isShipLockedInTransit } from "./gate-hold";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -81,14 +68,8 @@ import {
   requireShipOperator,
 } from "./ship-operator";
 import { saveShipMotion } from "./ship-place";
-import { devicesOf } from "./ship-running";
+import { availableJumpDrivePowerKw } from "./ship-power";
 import { dropJets } from "./shown-figures";
-import { isRunningDark } from "./ship-running-dark";
-import { persistedMountSlotsOf } from "./ship-mounts";
-import {
-  persistedServiceFeedthroughsOf,
-  persistedServiceRoutesOf,
-} from "./ship-service-routes";
 import {
   isShipActivelyDocked,
   relocateShip,
@@ -100,9 +81,6 @@ export { visibleShipJumpDriveProjection } from "./jump-drive-tables";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "sender" | "db">;
 type DriveRow = Infer<typeof shipJumpDrive.rowType>;
-
-/** Power network device ID injected into `stepShipPower` while charging or opening. */
-export const JUMP_DRIVE_POWER_DEVICE_ID = "jump-drive";
 
 const OPERATION_ID_RE = /^[A-Za-z0-9:._-]{1,96}$/;
 const MAX_RECEIPTS_PER_ACTOR = 256;
@@ -138,7 +116,7 @@ function checkDriveReceipt(
 ): { key: string; replay: boolean } {
   requireValidOperationId(operationId);
   const key = JSON.stringify([actorId, operationId]);
-  const prior = ctx.db.shipJumpDriveReceipt?.key.find(key);
+  const prior = ctx.db.shipJumpDriveReceipt.key.find(key);
   if (prior) {
     if (prior.requestJson !== requestJson) {
       fail("Operation ID reused with a different jump drive request");
@@ -159,7 +137,6 @@ function writeDriveReceipt(
     revision: bigint;
   },
 ): void {
-  if (!ctx.db.shipJumpDriveReceipt) return;
   const existing = [
     ...ctx.db.shipJumpDriveReceipt.by_actor.filter(params.actorId),
   ].sort((a, b) => (a.createdMicros < b.createdMicros ? -1 : 1));
@@ -172,28 +149,11 @@ function writeDriveReceipt(
   });
 }
 
-function safeRecordLifecycle(
-  ctx: Context,
-  ref: Parameters<typeof recordLifecycleEvent>[1],
-  kind: Parameters<typeof recordLifecycleEvent>[2],
-  cause: Parameters<typeof recordLifecycleEvent>[3],
-  payload: Parameters<typeof recordLifecycleEvent>[4],
-): void {
-  if (
-    !ctx.db.objectLifecycle ||
-    !ctx.db.lifecycleEvent ||
-    !ctx.db.lifecycleOutbox
-  ) {
-    return;
-  }
-  recordLifecycleEvent(ctx, ref, kind, cause, payload);
-}
-
 function isTester(
   db: Pick<ReadContext["db"], "stationTester">,
   owner: ReadContext["sender"],
 ): boolean {
-  return !!db.stationTester?.owner.find(owner);
+  return !!db.stationTester.owner.find(owner);
 }
 
 function shipSizeClassOf(
@@ -210,7 +170,11 @@ function shipRadiusOf(
   return shipPrefabBinding(db, shipId)?.eva.radiusM ?? DEFAULT_SHIP_RADIUS_M;
 }
 
-/** Authoritative ship mass (kg), including cargo/crew and the tester-fitted jump drive & fuel. */
+/**
+ * Authoritative ship mass (kg), including cargo/crew and the tester-fitted jump
+ * drive & fuel. Returns `undefined` if flight mass has not been compiled yet
+ * (never invents a fallback mass).
+ */
 export function shipJumpMassKg(
   db: Pick<
     ReadContext["db"],
@@ -218,21 +182,24 @@ export function shipJumpMassKg(
   >,
   shipId: string,
   row?: Pick<DriveRow, "installed" | "tankSize" | "fuelL"> | null,
-): number {
-  const compiled = db.constructionFlightCompiled?.shipId?.find(shipId)?.massKg;
+): number | undefined {
+  const compiled = db.constructionFlightCompiled.shipId.find(shipId)?.massKg;
+  if (
+    typeof compiled !== "number" ||
+    !Number.isFinite(compiled) ||
+    compiled <= 0
+  ) {
+    return undefined;
+  }
   const binding = shipPrefabBinding(db, shipId);
-  const baseMass =
-    typeof compiled === "number" && Number.isFinite(compiled) && compiled > 0
-      ? compiled
-      : 100_000;
-  const drive = row ?? db.shipJumpDrive?.shipId?.find(shipId);
+  const drive = row ?? db.shipJumpDrive.shipId.find(shipId);
   const sizeClass = binding?.doc.sizeClass;
   if (
     !drive?.installed ||
     !isJumpDriveSizeAllowed(sizeClass) ||
     !isQuantumTankSize(drive.tankSize)
   ) {
-    return baseMass;
+    return compiled;
   }
   // If the prefab itself already contains a warp-drive mount, do not double-count the drive mass.
   const hasNativeDrive = !!binding?.doc.mounts.some((m) =>
@@ -240,10 +207,10 @@ export function shipJumpMassKg(
   );
   const extra = virtualJumpDriveMassKg(sizeClass, drive.tankSize, drive.fuelL);
   return hasNativeDrive
-    ? baseMass +
+    ? compiled +
         QUANTUM_FUEL_TANKS[drive.tankSize].emptyKg +
         Math.max(0, drive.fuelL) * 2
-    : baseMass + extra;
+    : compiled + extra;
 }
 
 function isDriveMountDamaged(
@@ -251,7 +218,7 @@ function isDriveMountDamaged(
   shipId: string,
 ): boolean {
   const binding = shipPrefabBinding(db, shipId);
-  if (!binding || !db.shipComponentDamage) return false;
+  if (!binding) return false;
   for (const mount of binding.doc.mounts) {
     if (!mount.component.startsWith("warp-drive.")) continue;
     const dmg = db.shipComponentDamage.id.find(`${shipId}|mount:${mount.id}`);
@@ -264,7 +231,6 @@ function isShipInAnyGate(
   db: Pick<Context["db"], "transitGateState">,
   shipId: string,
 ): boolean {
-  if (!db.transitGateState?.by_active_ship) return false;
   for (const { phase } of db.transitGateState.by_active_ship.filter(shipId)) {
     if (
       phase === "alignment" ||
@@ -288,15 +254,15 @@ function isAuthorizedActivePilot(
   if (!actor?.connected || !actor.owner.isEqual(ctx.sender)) return false;
   if (actor.shipId !== shipId) return false;
   if (isDead(ctx, actorId)) return false;
-  if (ctx.db.evaBody?.characterId?.find(actorId)) return false;
-  if (ctx.db.stationVisitorAdmission?.characterId?.find(actorId)) return false;
-  if (ctx.db.constructionStairWalk?.characterId?.find(actorId)) return false;
-  if (ctx.db.constructionTraversal?.characterId?.find(actorId)) return false;
+  if (ctx.db.evaBody.characterId.find(actorId)) return false;
+  if (ctx.db.stationVisitorAdmission.characterId.find(actorId)) return false;
+  if (ctx.db.constructionStairWalk.characterId.find(actorId)) return false;
+  if (ctx.db.constructionTraversal.characterId.find(actorId)) return false;
 
   const seat = ctx.db.station.shipId.find(shipId);
   if (!seat?.operational || seat.occupantId !== actorId) return false;
 
-  const boundFlight = !!ctx.db.constructionFlightBinding?.shipId?.find(shipId);
+  const boundFlight = !!ctx.db.constructionFlightBinding.shipId.find(shipId);
   if (boundFlight) return canConsumeConstructionPilot(ctx, actorId);
   return true;
 }
@@ -307,13 +273,13 @@ function pilotStillAtHelm(
   shipId: string,
 ): boolean {
   if (!pilotCharacterId) return false;
-  const actor = ctx.db.character?.id?.find(pilotCharacterId);
+  const actor = ctx.db.character.id.find(pilotCharacterId);
   if (!actor?.connected || actor.shipId !== shipId) return false;
   if (isDead(ctx, pilotCharacterId)) return false;
-  if (ctx.db.evaBody?.characterId?.find(pilotCharacterId)) return false;
-  if (ctx.db.stationVisitorAdmission?.characterId?.find(pilotCharacterId))
+  if (ctx.db.evaBody.characterId.find(pilotCharacterId)) return false;
+  if (ctx.db.stationVisitorAdmission.characterId.find(pilotCharacterId))
     return false;
-  const seat = ctx.db.station?.shipId?.find(shipId);
+  const seat = ctx.db.station.shipId.find(shipId);
   return !!seat?.operational && seat.occupantId === pilotCharacterId;
 }
 
@@ -324,11 +290,11 @@ function clearPilotAndShipInputs(
 ): void {
   const actorIds = new Set<string>();
   if (pilotCharacterId) actorIds.add(pilotCharacterId);
-  const occupantId = ctx.db.station?.shipId?.find(shipId)?.occupantId;
+  const occupantId = ctx.db.station.shipId.find(shipId)?.occupantId;
   if (occupantId) actorIds.add(occupantId);
 
   for (const characterId of actorIds) {
-    const command = ctx.db.input?.characterId?.find(characterId);
+    const command = ctx.db.input.characterId.find(characterId);
     if (
       command &&
       (command.throttle !== 0 ||
@@ -346,10 +312,10 @@ function clearPilotAndShipInputs(
         sprint: false,
       });
     }
-    if (ctx.db.combatAim) clearAim(ctx, characterId);
+    clearAim(ctx, characterId);
   }
 
-  if (ctx.db.actuatorOutput?.by_ship && shipId) {
+  if (shipId) {
     let count = 0;
     const toDelete: string[] = [];
     for (const out of ctx.db.actuatorOutput.by_ship.filter(shipId)) {
@@ -377,7 +343,7 @@ function lockShipVelocityDuringTransit(
       serverTick: motion.serverTick + 1n,
     });
   }
-  const shipRow = ctx.db.ship?.id?.find(shipId);
+  const shipRow = ctx.db.ship.id.find(shipId);
   if (
     shipRow &&
     (shipRow.vx !== 0 || shipRow.vy !== 0 || shipRow.omega !== 0)
@@ -406,7 +372,7 @@ export function nearJumpExclusion(
   systemId: string,
   pos: { readonly x: number; readonly y: number },
 ): string | undefined {
-  for (const host of db.stationPlanHost?.by_system?.filter(systemId) ?? []) {
+  for (const host of db.stationPlanHost.by_system.filter(systemId)) {
     if (host.stage === "off") continue;
     if (
       Math.hypot(host.x - pos.x, host.y - pos.y) < JUMP_DRIVE_EXCLUSION_RADIUS_M
@@ -414,8 +380,7 @@ export function nearJumpExclusion(
       return host.name || "a station";
     }
   }
-  for (const gate of db.transitGateStructure?.by_system?.filter(systemId) ??
-    []) {
+  for (const gate of db.transitGateStructure.by_system.filter(systemId)) {
     if (gate.lifecycle === "disabled") continue;
     if (
       Math.hypot(gate.x - pos.x, gate.y - pos.y) < JUMP_DRIVE_EXCLUSION_RADIUS_M
@@ -423,9 +388,9 @@ export function nearJumpExclusion(
       return gate.name || "a jump gate";
     }
   }
-  for (const body of db.systemBody?.by_system?.filter(systemId) ?? []) {
+  for (const body of db.systemBody.by_system.filter(systemId)) {
     if (!isBackdrop(body.kind)) continue;
-    const at = db.bodyWorldMotion?.bodyId?.find(body.id);
+    const at = db.bodyWorldMotion.bodyId.find(body.id);
     if (!at) continue;
     if (
       Math.hypot(at.x - pos.x, at.y - pos.y) - body.radius <
@@ -460,217 +425,23 @@ function arrivalObstaclesIn(
       clearanceM: shipRadiusOf(db, other.shipId) + 150,
     });
   }
-  for (const host of db.stationPlanHost?.by_system?.filter(systemId) ?? []) {
+  for (const host of db.stationPlanHost.by_system.filter(systemId)) {
     if (host.stage === "off") continue;
     obstacles.push({ x: host.x, y: host.y, clearanceM: 450 });
   }
-  for (const gate of db.transitGateStructure?.by_system?.filter(systemId) ??
-    []) {
+  for (const gate of db.transitGateStructure.by_system.filter(systemId)) {
     obstacles.push({ x: gate.x, y: gate.y, clearanceM: 450 });
   }
-  for (const body of db.systemBody?.by_system?.filter(systemId) ?? []) {
-    const at = db.bodyWorldMotion?.bodyId?.find(body.id);
+  for (const body of db.systemBody.by_system.filter(systemId)) {
+    const at = db.bodyWorldMotion.bodyId.find(body.id);
     if (!at) continue;
     obstacles.push({ x: at.x, y: at.y, clearanceM: body.radius + 500 });
   }
-  for (const rock of db.fieldAsteroid?.by_system?.filter(systemId) ?? []) {
+  for (const rock of db.fieldAsteroid.by_system.filter(systemId)) {
     if (Math.abs(rock.height) >= rock.radius + 20) continue;
     obstacles.push({ x: rock.x, y: rock.y, clearanceM: rock.radius + 100 });
   }
   return obstacles;
-}
-
-// ------------------------------------------------------------------ power hook
-
-/**
- * Dynamic power load for a ship whose jump drive is currently charging or opening.
- * Priority 3 with id `"jump-drive"` sorts after priority 0/1/2 essentials and before
- * `"mount:*"` shields (priority 3), engines (priority 4) and weapons (priority 5).
- */
-export function shipJumpDriveDevice(
-  ctx: Pick<Context, "db">,
-  shipId: string,
-): PowerDevice | undefined {
-  const row = ctx.db.shipJumpDrive?.shipId?.find(shipId);
-  if (!row?.installed || !isJumpDrivePreCommitPhase(row.phase)) {
-    return undefined;
-  }
-  return {
-    id: JUMP_DRIVE_POWER_DEVICE_ID,
-    definition: JUMP_DRIVE_POWER_DEVICE_ID,
-    alive: true,
-    demandW: JUMP_DRIVE_NOMINAL_POWER_KW * 1000,
-    idleW: 0,
-    generationW: 0,
-    capacityJ: 0,
-    dischargeW: 0,
-    chargeW: 0,
-    priority: 3,
-  };
-}
-
-/** Attaches `deviceId` to the ship's strongest power network island. */
-export function joinPowerDevice<
-  N extends { channel: string; members: readonly string[] },
->(networks: readonly N[], devices: readonly PowerDevice[], deviceId: string) {
-  const watts = new Map(devices.map((d) => [d.id, d.generationW]));
-  let best: N | undefined,
-    most = -1;
-  for (const net of networks) {
-    if (net.channel !== "power") continue;
-    const sum = net.members.reduce((n, id) => n + (watts.get(id) ?? 0), 0);
-    if (sum > most) [best, most] = [net, sum];
-  }
-  return networks.map((net) => ({
-    channel: net.channel as "power",
-    members: net === best ? [...net.members, deviceId] : [...net.members],
-  }));
-}
-
-/**
- * Returns the exact power (kW) available to `shipId`'s jump drive right now.
- * Uses the live `stepShipPower` supply when charging/opening, or runs a pure
- * read-only `stepPower` trial against the ship's current reactor/battery state.
- */
-export function availableJumpDrivePowerKw(
-  ctx: Pick<Context, "db">,
-  shipId: string,
-): number {
-  const powerState = ctx.db.shipPowerState?.shipId?.find(shipId);
-  if (powerState) {
-    if (!powerState.corePowered) return 0;
-    try {
-      const supply = JSON.parse(powerState.supplyJson) as Record<
-        string,
-        number
-      >;
-      if (JUMP_DRIVE_POWER_DEVICE_ID in supply) {
-        return (
-          Math.max(0, Math.min(1, supply[JUMP_DRIVE_POWER_DEVICE_ID] ?? 0)) *
-          JUMP_DRIVE_NOMINAL_POWER_KW
-        );
-      }
-    } catch {
-      /* fall through to trial solve */
-    }
-  }
-
-  const instance = ctx.db.constructionInstance?.id?.find(shipId);
-  const binding = instance && prefabBindingOf(instance);
-  const installed = ctx.db.shipPowerDevice ? devicesOf(ctx.db, shipId) : [];
-  if (instance && binding && installed.length > 0) {
-    const conditions = [
-      ...(ctx.db.shipComponentDamage?.by_ship?.filter(shipId) ?? []),
-    ].map((r) => ({ objectId: r.objectId, performance: r.performance }));
-    const mountSlots = persistedMountSlotsOf(ctx.db, shipId);
-    const serviceRoutes = persistedServiceRoutesOf(ctx.db, shipId);
-    const serviceFeedthroughs = persistedServiceFeedthroughsOf(ctx.db, shipId);
-    const topology =
-      mountSlots.length > 0 ||
-      serviceRoutes.length > 0 ||
-      serviceFeedthroughs.length > 0
-        ? { mountSlots, serviceRoutes, serviceFeedthroughs }
-        : undefined;
-    const compiled = compilePrefabShipSystems(
-      binding.doc,
-      binding.catalog,
-      conditions,
-      topology,
-    );
-    const fuel = shipSystemsAvailability(compiled, "combat");
-    const devices = powerDevices(compiled.input, "combat").map((d) =>
-      d.generationW > 0 && (fuel[d.id]?.fuel ?? 1) < 1
-        ? { ...d, generationW: 0, demandW: 0, idleW: 0 }
-        : d,
-    );
-    const isolated = new Set<string>();
-    if (isRunningDark(ctx.db, shipId)) {
-      const combat = new Set(
-        compiled.input.catalog.components
-          .filter((c) => c.weapon || c.id.startsWith("shield-"))
-          .map((c) => c.id),
-      );
-      for (const p of compiled.input.components) {
-        if (combat.has(p.componentId)) isolated.add(p.id);
-      }
-    }
-    for (const sw of ctx.db.shipDeviceSwitch?.by_ship?.filter(shipId) ?? []) {
-      if (!sw.enabled) {
-        const device = installed.find((d) => d.id === sw.deviceId);
-        if (device) isolated.add(device.mountId);
-      }
-    }
-    for (const d of devices) {
-      if (isolated.has(d.id)) d.generationW = d.demandW = d.idleW = 0;
-    }
-    const trialDevice: PowerDevice = {
-      id: JUMP_DRIVE_POWER_DEVICE_ID,
-      definition: JUMP_DRIVE_POWER_DEVICE_ID,
-      alive: true,
-      demandW: JUMP_DRIVE_NOMINAL_POWER_KW * 1000,
-      idleW: 0,
-      generationW: 0,
-      capacityJ: 0,
-      dischargeW: 0,
-      chargeW: 0,
-      priority: 3,
-    };
-    const trial = stepPower(
-      [...devices, trialDevice],
-      joinPowerDevice(
-        compiled.report.networks,
-        devices,
-        JUMP_DRIVE_POWER_DEVICE_ID,
-      ),
-      installed.map((r) => ({
-        id: r.mountId,
-        uuid: r.id,
-        energyJ: r.energyJ,
-        running: r.running,
-      })),
-    );
-    return (
-      Math.max(0, Math.min(1, trial.supply[JUMP_DRIVE_POWER_DEVICE_ID] ?? 0)) *
-      JUMP_DRIVE_NOMINAL_POWER_KW
-    );
-  }
-
-  // Fallback for minimal test fixtures without full shipPowerDevice rows.
-  if (powerState) {
-    return Math.max(0, (powerState.generationW - powerState.demandW) / 1000);
-  }
-  return 0;
-}
-
-// ------------------------------------------------------------------ combat hook
-
-/**
- * Interrupts an active pre-commit jump drive sequence (`charging` / `opening`) when
- * the drive or a reactor is hit. Charge is lost; quantum fuel is kept.
- */
-export function interruptJumpDriveOnHit(
-  ctx: Pick<Context, "db" | "timestamp">,
-  shipId: string,
-  reason: "reactor_hit" | "drive_hit",
-): boolean {
-  const row = ctx.db.shipJumpDrive?.shipId?.find(shipId);
-  if (!row || !isJumpDrivePreCommitPhase(row.phase)) return false;
-  const now = ctx.timestamp.microsSinceUnixEpoch;
-  ctx.db.shipJumpDrive.shipId.update({
-    ...row,
-    phase: "standby",
-    phaseStartedAtMicros: now,
-    phaseDurationMicros: 0n,
-    lastSteppedMicros: now,
-    activePilotCharacterId: "",
-    energyChargedMJ: 0,
-    energyRequiredMJ: 0,
-    powerAvailableKw: 0,
-    fuelPlannedL: 0,
-    reasonCode: reason,
-    revision: row.revision + 1n,
-  });
-  return true;
 }
 
 // ------------------------------------------------------------------ install / dev helper
@@ -828,7 +599,7 @@ function validateTargetSystemBounds(
     fail("Invalid jump destination coordinates");
   }
   if (targetSystemId !== originSystemId) {
-    const mapRow = db.systemMapDefinition?.id?.find(targetSystemId);
+    const mapRow = db.systemMapDefinition.id.find(targetSystemId);
     if (mapRow) {
       try {
         const doc = JSON.parse(mapRow.documentJson) as {
@@ -914,12 +685,15 @@ export function requestShipJumpDrive(
   const phase: JumpDrivePhase =
     row && isJumpDrivePhase(row.phase) ? row.phase : "standby";
   const sizeClass = shipSizeClassOf(ctx.db, args.shipId);
+  const shipMassKg = shipJumpMassKg(ctx.db, args.shipId, row);
+  if (shipMassKg === undefined) {
+    fail("Ship mass is not compiled yet. Wait a moment and try again");
+  }
   const distanceM = Math.hypot(
     args.targetX - motion.x,
     args.targetY - motion.y,
   );
   const powerAvailableKw = availableJumpDrivePowerKw(ctx, args.shipId);
-  const shipMassKg = shipJumpMassKg(ctx.db, args.shipId, row);
   const heldBackReason = shipHeldBack(ctx, args.shipId, {
     systemId: motion.systemId,
     destinationSystemId: args.targetSystemId,
@@ -958,6 +732,9 @@ export function requestShipJumpDrive(
     arrivalObstaclesIn(ctx.db, args.targetSystemId, args.shipId),
     shipRadiusOf(ctx.db, args.shipId),
   );
+  if (!arrival) {
+    fail("No free arrival space near that destination");
+  }
   const durationMicros = BigInt(
     Math.max(1, Math.ceil(decision.chargeDurationS * 1_000_000)),
   );
@@ -994,7 +771,7 @@ export function requestShipJumpDrive(
     sequenceId: nextSeq,
     revision: nextRevision,
   });
-  safeRecordLifecycle(
+  recordLifecycleEvent(
     ctx,
     {
       objectId: args.shipId,
@@ -1081,7 +858,6 @@ export function cancelShipJumpDrive(
 // ------------------------------------------------------------------ world step
 
 export function stepShipJumpDrives(ctx: Context): void {
-  if (!ctx.db.shipJumpDrive) return;
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const rows = [...ctx.db.shipJumpDrive.iter()]
     .filter((r) => r.phase !== "standby")
@@ -1095,6 +871,9 @@ export function stepShipJumpDrives(ctx: Context): void {
       continue;
     }
     if (!isJumpDrivePhase(row.phase)) continue;
+    // Cooldown only writes once when its timer finishes.
+    if (row.phase === "cooldown" && now < row.cooldownUntilMicros) continue;
+
     const motion = shipMotionOf(ctx.db, row.shipId);
     const preCommit = isJumpDrivePreCommitPhase(row.phase);
     if (!motion && preCommit) {
@@ -1113,6 +892,42 @@ export function stepShipJumpDrives(ctx: Context): void {
         revision: row.revision + 1n,
       });
       continue;
+    }
+
+    // Right before departure commit, verify a free arrival spot still exists.
+    let arrivalX = row.arrivalX;
+    let arrivalY = row.arrivalY;
+    let arrivalHeading = row.arrivalHeading;
+    let arrivalBlockedReason: string | undefined;
+    if (
+      row.phase === "opening" &&
+      now >= row.phaseStartedAtMicros + row.phaseDurationMicros &&
+      ctx.db.worldSystem.id.find(row.targetSystemId)
+    ) {
+      const obstacles = arrivalObstaclesIn(
+        ctx.db,
+        row.targetSystemId,
+        row.shipId,
+      );
+      const radius = shipRadiusOf(ctx.db, row.shipId);
+      if (
+        !isJumpArrivalClear({ x: arrivalX, y: arrivalY }, obstacles, radius)
+      ) {
+        const alt = chooseJumpArrivalPoint(
+          `${row.shipId}:${row.sequenceId}:precommit`,
+          motion!,
+          { x: row.targetX, y: row.targetY },
+          obstacles,
+          radius,
+        );
+        if (!alt) {
+          arrivalBlockedReason = "No free arrival space near that destination";
+        } else {
+          arrivalX = alt.x;
+          arrivalY = alt.y;
+          arrivalHeading = alt.heading;
+        }
+      }
     }
 
     const stepResult = stepJumpDriveSequence(
@@ -1140,12 +955,14 @@ export function stepShipJumpDrives(ctx: Context): void {
             ),
             docked: isShipActivelyDocked(ctx.db, row.shipId),
             inGate: isShipInAnyGate(ctx.db, row.shipId),
-            heldBackReason: !ctx.db.worldSystem.id.find(row.targetSystemId)
-              ? "Destination star system closed"
-              : shipHeldBack(ctx, row.shipId, {
-                  systemId: motion!.systemId,
-                  destinationSystemId: row.targetSystemId,
-                }),
+            heldBackReason:
+              arrivalBlockedReason ??
+              (!ctx.db.worldSystem.id.find(row.targetSystemId)
+                ? "Destination star system closed"
+                : shipHeldBack(ctx, row.shipId, {
+                    systemId: motion!.systemId,
+                    destinationSystemId: row.targetSystemId,
+                  })),
             exclusionName: nearJumpExclusion(ctx.db, motion!.systemId, motion!),
             driveDamaged:
               isShipDestroyed(ctx, row.shipId) ||
@@ -1167,12 +984,16 @@ export function stepShipJumpDrives(ctx: Context): void {
     const chargedChanged =
       Math.abs(next.energyChargedMJ - row.energyChargedMJ) > 1e-6;
     const fuelChanged = Math.abs(next.fuelAvailableL - row.fuelL) > 1e-6;
+    const arrivalChanged =
+      arrivalX !== row.arrivalX ||
+      arrivalY !== row.arrivalY ||
+      arrivalHeading !== row.arrivalHeading;
 
     for (const event of stepResult.events) {
       switch (event.kind) {
         case "aborted":
           clearPilotAndShipInputs(ctx, row.activePilotCharacterId, row.shipId);
-          safeRecordLifecycle(
+          recordLifecycleEvent(
             ctx,
             {
               objectId: row.shipId,
@@ -1191,7 +1012,7 @@ export function stepShipJumpDrives(ctx: Context): void {
             row.shipId,
             row.activePilotCharacterId,
           );
-          safeRecordLifecycle(
+          recordLifecycleEvent(
             ctx,
             {
               objectId: row.shipId,
@@ -1216,38 +1037,34 @@ export function stepShipJumpDrives(ctx: Context): void {
           );
           break;
         case "arrival_commit": {
-          // Re-check arrival clearance in case a ship moved into the reserved spot during transit.
+          // Check planned spot first against obstacles (computed once); search only if needed.
           const destSystemId = ctx.db.worldSystem.id.find(row.targetSystemId)
             ? row.targetSystemId
             : HOME_SYSTEM;
-          const freeSpot = chooseJumpArrivalPoint(
-            `${row.shipId}:${row.sequenceId}:arrive`,
-            { x: row.arrivalX, y: row.arrivalY },
-            { x: row.targetX, y: row.targetY },
-            arrivalObstaclesIn(ctx.db, destSystemId, row.shipId),
-            shipRadiusOf(ctx.db, row.shipId),
-          );
-          // Prefer precomputed spot if it is still clear; otherwise use fresh free spot.
+          const planned = {
+            x: arrivalX,
+            y: arrivalY,
+            heading: arrivalHeading,
+          };
           const obstacles = arrivalObstaclesIn(
             ctx.db,
             destSystemId,
             row.shipId,
           );
           const radius = shipRadiusOf(ctx.db, row.shipId);
-          const precomputedClear =
+          const plannedClear =
             destSystemId === row.targetSystemId &&
-            obstacles.every(
-              (o) =>
-                Math.hypot(row.arrivalX - o.x, row.arrivalY - o.y) >=
-                o.clearanceM + radius,
-            );
-          const at = precomputedClear
-            ? {
-                x: row.arrivalX,
-                y: row.arrivalY,
-                heading: row.arrivalHeading,
-              }
-            : freeSpot;
+            isJumpArrivalClear(planned, obstacles, radius);
+          // Keep the first checked planned spot as last resort if every ring is blocked.
+          const at = plannedClear
+            ? planned
+            : (chooseJumpArrivalPoint(
+                `${row.shipId}:${row.sequenceId}:arrive`,
+                planned,
+                { x: row.targetX, y: row.targetY },
+                obstacles,
+                radius,
+              ) ?? planned);
           const aboardIds = relocateShip(
             ctx,
             row.shipId,
@@ -1256,7 +1073,7 @@ export function stepShipJumpDrives(ctx: Context): void {
             JUMP_DRIVE_EXIT_SPEED_MPS,
           );
           clearPilotAndShipInputs(ctx, row.activePilotCharacterId, row.shipId);
-          safeRecordLifecycle(
+          recordLifecycleEvent(
             ctx,
             {
               objectId: row.shipId,
@@ -1291,6 +1108,7 @@ export function stepShipJumpDrives(ctx: Context): void {
       phaseChanged ||
       chargedChanged ||
       fuelChanged ||
+      arrivalChanged ||
       stepResult.events.length > 0 ||
       next.lastSteppedMicros !== row.lastSteppedMicros
     ) {
@@ -1305,6 +1123,9 @@ export function stepShipJumpDrives(ctx: Context): void {
         activePilotCharacterId: isJumpDriveActivePhase(next.phase)
           ? row.activePilotCharacterId
           : "",
+        arrivalX,
+        arrivalY,
+        arrivalHeading,
         energyChargedMJ: next.energyChargedMJ,
         energyRequiredMJ: next.energyRequiredMJ,
         powerAvailableKw: next.powerAvailableKw,
@@ -1325,7 +1146,7 @@ export function stepShipJumpDrives(ctx: Context): void {
  * zero private pilot, fuel, target or cooldown disclosure.
  */
 export function visibleShipJumpDrives(ctx: ReadContext) {
-  if (!ctx.db.shipJumpDrive?.count() || !isTester(ctx.db, ctx.sender)) {
+  if (!ctx.db.shipJumpDrive.count() || !isTester(ctx.db, ctx.sender)) {
     return [];
   }
   const actor = activeCharacterFor(ctx.db, ctx.sender);
@@ -1359,7 +1180,7 @@ export function visibleShipJumpDrives(ctx: ReadContext) {
       energyRequiredMJ: row.energyRequiredMJ,
       powerAvailableKw: own ? row.powerAvailableKw : 0,
       fuelPlannedL: own ? row.fuelPlannedL : 0,
-      shipMassKg: own ? shipJumpMassKg(ctx.db, shipId, row) : 0,
+      shipMassKg: own ? (shipJumpMassKg(ctx.db, shipId, row) ?? 0) : 0,
       reasonCode: own ? row.reasonCode : "",
       revision: row.revision,
     });

@@ -174,22 +174,44 @@ describe("jump-drive pure rules", () => {
     state = res.state;
     expect(state.phase).toBe("cooldown");
     expect(state.cooldownUntilMicros).toBe(tDone + JUMP_DRIVE_COOLDOWN_MICROS);
+    // Cooldown ticks before cooldownUntilMicros return the exact same state (no write).
+    const midCool = stepJumpDriveSequence(state, env(tDone + 60_000_000n));
+    expect(midCool.state).toBe(state);
+    expect(midCool.events).toEqual([]);
     // Cooldown ends -> standby.
     res = stepJumpDriveSequence(state, env(tDone + JUMP_DRIVE_COOLDOWN_MICROS));
     expect(res.state.phase).toBe("standby");
   });
 
-  it("picks a deterministic free arrival point a few km off target", () => {
-    const blocked = { x: 100_000, y: 200_000, clearanceM: 3_500 };
+  it("places arrival outside a planet when target is the planet centre, and returns undefined if blocked", () => {
+    const planetCentre = { x: 100_000, y: 200_000 };
+    const planet = { ...planetCentre, clearanceM: 50_500 };
     const spot = chooseJumpArrivalPoint(
       "ship-1:1",
       { x: 0, y: 0 },
-      { x: 100_000, y: 200_000 },
-      [blocked],
+      planetCentre,
+      [planet],
       25,
     );
-    const dist = Math.hypot(spot.x - 100_000, spot.y - 200_000);
-    expect(dist).toBeGreaterThanOrEqual(3_525);
-    expect(dist).toBeLessThanOrEqual(10_000);
+    expect(spot).toBeDefined();
+    const dist = Math.hypot(spot!.x - planetCentre.x, spot!.y - planetCentre.y);
+    expect(dist).toBeGreaterThanOrEqual(50_525);
+
+    // Every ring blocked by surrounding hazards (none containing target) -> returns undefined.
+    const impossible = chooseJumpArrivalPoint(
+      "ship-1:2",
+      { x: 0, y: 0 },
+      planetCentre,
+      Array.from({ length: 12 }, (_, i) => {
+        const a = (i * Math.PI * 2) / 12;
+        return {
+          x: planetCentre.x + Math.cos(a) * 18_000,
+          y: planetCentre.y + Math.sin(a) * 18_000,
+          clearanceM: 17_000,
+        };
+      }),
+      25,
+    );
+    expect(impossible).toBeUndefined();
   });
 });

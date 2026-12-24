@@ -26,7 +26,12 @@ import {
   powerDevices,
   stepPower,
   POWER_STEP_SECONDS,
+  type PowerDevice,
 } from "@sidereal/sim/ship-power";
+import {
+  JUMP_DRIVE_NOMINAL_POWER_KW,
+  isJumpDrivePreCommitPhase,
+} from "@sidereal/sim/jump-drive";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { prefabBindingOf } from "./combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
@@ -35,11 +40,6 @@ import {
   linesSupplyChanged,
   shipLinesDevice,
 } from "./factory-power";
-import {
-  JUMP_DRIVE_POWER_DEVICE_ID,
-  joinPowerDevice,
-  shipJumpDriveDevice,
-} from "./jump-drive";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { persistedMountSlotsOf } from "./ship-mounts";
@@ -649,38 +649,14 @@ export function stepShipPower(ctx: Context) {
         consumeInputControl(ctx, actor.id))
         ? "cruise"
         : "combat";
-    const fuel = shipSystemsAvailability(compiled, mode);
-    // A reactor needs a connected fuel source to start.
-    // An intact but starved source is stopped without damaging any installed store.
-    const devices = powerDevices(compiled.input, mode).map((d) =>
-      d.generationW > 0 && (fuel[d.id]?.fuel ?? 1) < 1
-        ? { ...d, generationW: 0, demandW: 0, idleW: 0 }
-        : d,
+    const { fuel, devices, isolated } = prepareShipPowerDevices(
+      ctx.db,
+      shipId,
+      compiled,
+      installed,
+      mode,
+      fieldActive,
     );
-    // Settle the previous flight impulse even if a switch just opened.
-    // Do not simulate destruction or discharge storage when a device is isolated.
-    const isolated = new Set<string>();
-    // Transit temporarily cuts the bus from spool-up through drop. Keep physical switch settings.
-    // A dark ship gives its shields and weapons no power either.
-    if (fieldActive || isRunningDark(ctx.db, shipId)) {
-      const combat = new Set(
-        compiled.input.catalog.components
-          .filter((c) => c.weapon || c.id.startsWith("shield-"))
-          .map((c) => c.id),
-      );
-      for (const p of compiled.input.components)
-        if (combat.has(p.componentId)) isolated.add(p.id);
-    }
-    for (const sw of ctx.db.shipDeviceSwitch.by_ship.filter(shipId)) {
-      if (!sw.enabled) {
-        const device = installed.find((d) => d.id === sw.deviceId);
-        if (device) isolated.add(device.mountId);
-      }
-    }
-    for (const d of devices) {
-      if (!isolated.has(d.id)) continue;
-      d.generationW = d.demandW = d.idleW = 0;
-    }
     const driveSupply = applyPropulsionLoad(
       ctx.db,
       shipId,
@@ -759,7 +735,7 @@ export function stepShipPower(ctx: Context) {
       fieldActive,
     );
     const lines = shipLinesDevice(ctx, shipId);
-    const jumpDrive = shipJumpDriveDevice(ctx, shipId);
+    const jumpDrive = shipJumpDriveDevice(ctx.db, shipId);
     const extraDevices = [
       ...(lines ? [lines] : []),
       ...(jumpDrive ? [jumpDrive] : []),
@@ -1276,5 +1252,174 @@ export function ownShipPowerDevices(ctx: ReadContext) {
         running,
       }),
     ),
+  );
+}
+
+/** Power network device ID injected into `stepShipPower` while a jump drive charges or opens. */
+export const JUMP_DRIVE_POWER_DEVICE_ID = "jump-drive";
+
+function jumpDriveLoadDevice(): PowerDevice {
+  return {
+    id: JUMP_DRIVE_POWER_DEVICE_ID,
+    definition: JUMP_DRIVE_POWER_DEVICE_ID,
+    alive: true,
+    demandW: JUMP_DRIVE_NOMINAL_POWER_KW * 1000,
+    idleW: 0,
+    generationW: 0,
+    capacityJ: 0,
+    dischargeW: 0,
+    chargeW: 0,
+    priority: 3,
+  };
+}
+
+/** Active jump-drive power load for `stepShipPower`, or undefined when idle/in-light/cooling. */
+function shipJumpDriveDevice(
+  db: Pick<Db, "shipJumpDrive">,
+  shipId: string,
+): PowerDevice | undefined {
+  // Older ship-power tests omit the jump-drive table.
+  const row = db.shipJumpDrive?.shipId.find(shipId);
+  if (!row?.installed || !isJumpDrivePreCommitPhase(row.phase)) {
+    return undefined;
+  }
+  return jumpDriveLoadDevice();
+}
+
+/** Attaches `deviceId` to the ship's strongest power network island. */
+function joinPowerDevice<
+  N extends { channel: string; members: readonly string[] },
+>(networks: readonly N[], devices: readonly PowerDevice[], deviceId: string) {
+  const watts = new Map(devices.map((d) => [d.id, d.generationW]));
+  let best: N | undefined,
+    most = -1;
+  for (const net of networks) {
+    if (net.channel !== "power") continue;
+    const sum = net.members.reduce((n, id) => n + (watts.get(id) ?? 0), 0);
+    if (sum > most) [best, most] = [net, sum];
+  }
+  return networks.map((net) => ({
+    channel: net.channel as "power",
+    members: net === best ? [...net.members, deviceId] : [...net.members],
+  }));
+}
+
+/**
+ * Shared power-device preparation used by both `stepShipPower` and
+ * `availableJumpDrivePowerKw`: reactor fuel starvation, running-dark/supercruise
+ * combat isolation, and manual device switches.
+ */
+function prepareShipPowerDevices(
+  db: Db,
+  shipId: string,
+  compiled: PrefabShipSystemsCompile,
+  installed: readonly { id: string; mountId: string }[],
+  mode: "combat" | "cruise",
+  fieldActive: boolean,
+) {
+  const fuel = shipSystemsAvailability(compiled, mode);
+  // A reactor needs a connected fuel source to start.
+  // An intact but starved source is stopped without damaging any installed store.
+  const devices = powerDevices(compiled.input, mode).map((d) =>
+    d.generationW > 0 && (fuel[d.id]?.fuel ?? 1) < 1
+      ? { ...d, generationW: 0, demandW: 0, idleW: 0 }
+      : d,
+  );
+  // Settle the previous flight impulse even if a switch just opened.
+  // Do not simulate destruction or discharge storage when a device is isolated.
+  const isolated = new Set<string>();
+  // Transit temporarily cuts the bus from spool-up through drop. Keep physical switch settings.
+  // A dark ship gives its shields and weapons no power either.
+  if (fieldActive || isRunningDark(db, shipId)) {
+    const combat = new Set(
+      compiled.input.catalog.components
+        .filter((c) => c.weapon || c.id.startsWith("shield-"))
+        .map((c) => c.id),
+    );
+    for (const p of compiled.input.components)
+      if (combat.has(p.componentId)) isolated.add(p.id);
+  }
+  for (const sw of db.shipDeviceSwitch.by_ship.filter(shipId)) {
+    if (!sw.enabled) {
+      const device = installed.find((d) => d.id === sw.deviceId);
+      if (device) isolated.add(device.mountId);
+    }
+  }
+  for (const d of devices) {
+    if (!isolated.has(d.id)) continue;
+    d.generationW = d.demandW = d.idleW = 0;
+  }
+  return { fuel, devices, isolated };
+}
+
+/**
+ * Returns the exact power (kW) available to `shipId`'s jump drive right now.
+ * Uses the live `stepShipPower` supply while charging/opening, or runs a pure
+ * read-only `stepPower` trial through the shared `prepareShipPowerDevices` path.
+ */
+export function availableJumpDrivePowerKw(
+  ctx: Pick<Context, "db" | "timestamp">,
+  shipId: string,
+): number {
+  const powerState = ctx.db.shipPowerState.shipId.find(shipId);
+  if (powerState) {
+    if (!powerState.corePowered) return 0;
+    const supply = JSON.parse(powerState.supplyJson) as Record<string, number>;
+    if (JUMP_DRIVE_POWER_DEVICE_ID in supply) {
+      return (
+        Math.max(0, Math.min(1, supply[JUMP_DRIVE_POWER_DEVICE_ID] ?? 0)) *
+        JUMP_DRIVE_NOMINAL_POWER_KW
+      );
+    }
+  }
+
+  const instance = ctx.db.constructionInstance.id.find(shipId);
+  const binding = instance && prefabBindingOf(instance);
+  if (!instance || !binding) return 0;
+  const installed = devicesOf(ctx.db, shipId);
+  if (installed.length === 0) return 0;
+
+  const serviceRoutes = persistedServiceRoutesOf(ctx.db, shipId);
+  const compiled = compile(ctx, { instance, binding }, serviceRoutes);
+  const fieldActive = ctx.db.shipTransit.shipId.find(shipId)?.reason === "";
+  const { devices } = prepareShipPowerDevices(
+    ctx.db,
+    shipId,
+    compiled,
+    installed,
+    fieldActive ? "cruise" : "combat",
+    fieldActive,
+  );
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const disrupted = new Set(
+    [...ctx.db.shipDisruption.by_ship.filter(shipId)]
+      .filter((row) => row.untilMicros > now)
+      .map((row) => row.mountId.replace(/^mount:/, "")),
+  );
+  for (const d of devices) {
+    if (disrupted.has(d.id.replace(/^mount:/, ""))) {
+      d.alive = false;
+      d.demandW = 0;
+      d.generationW = 0;
+    }
+  }
+  const trialDevice = jumpDriveLoadDevice();
+  const trial = stepPower(
+    [...devices, trialDevice],
+    joinPowerDevice(
+      compiled.report.networks,
+      devices,
+      JUMP_DRIVE_POWER_DEVICE_ID,
+    ),
+    installed.map((r) => ({
+      id: r.mountId,
+      uuid: r.id,
+      energyJ: r.energyJ,
+      running: r.running,
+    })),
+  );
+  return (
+    Math.max(0, Math.min(1, trial.supply[JUMP_DRIVE_POWER_DEVICE_ID] ?? 0)) *
+    JUMP_DRIVE_NOMINAL_POWER_KW
   );
 }

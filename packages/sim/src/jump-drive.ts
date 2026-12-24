@@ -467,10 +467,7 @@ export function stepJumpDriveSequence(
         events: [],
       };
     }
-    return {
-      state: { ...state, lastSteppedMicros: now },
-      events: [],
-    };
+    return { state, events: [] };
   }
 
   if (state.phase === "charging") {
@@ -612,9 +609,24 @@ function fnv1a32(input: string): number {
   return hash >>> 0;
 }
 
+export function isJumpArrivalClear(
+  point: { readonly x: number; readonly y: number },
+  obstacles: readonly JumpArrivalObstacle[],
+  shipRadiusM: number,
+): boolean {
+  return obstacles.every(
+    (obs) =>
+      Math.hypot(point.x - obs.x, point.y - obs.y) >=
+      obs.clearanceM + shipRadiusM,
+  );
+}
+
 /**
  * Picks a deterministic free arrival point a few kilometres (2-5 km) off `target`,
  * clear of all supplied obstacles (planets, stations, gates, ships, asteroids).
+ * When `target` lies inside an obstacle (such as a planet or star centre), the search
+ * rings start outside the largest obstacle containing `target`.
+ * Returns `undefined` if no free spot exists (never an unchecked fallback).
  */
 export function chooseJumpArrivalPoint(
   seedKey: string,
@@ -622,7 +634,9 @@ export function chooseJumpArrivalPoint(
   target: { readonly x: number; readonly y: number },
   obstacles: readonly JumpArrivalObstacle[],
   shipRadiusM: number,
-): { readonly x: number; readonly y: number; readonly heading: number } {
+):
+  | { readonly x: number; readonly y: number; readonly heading: number }
+  | undefined {
   const h1 = fnv1a32(seedKey);
   const h2 = fnv1a32(`${seedKey}:r`);
   const baseAngle = (h1 / 0xffffffff) * Math.PI * 2;
@@ -636,30 +650,33 @@ export function chooseJumpArrivalPoint(
   // Sidereal forward is +Y -> world forward (-sin(heading), cos(heading)).
   const heading = Math.hypot(dx, dy) > 1 ? Math.atan2(-dx, dy) : 0;
 
+  // If target falls inside or too near a large body/obstacle, start rings outside it.
+  let minClearRing = 0;
+  for (const obs of obstacles) {
+    const distToTarget = Math.hypot(target.x - obs.x, target.y - obs.y);
+    const need = obs.clearanceM + shipRadiusM;
+    if (distToTarget < need) {
+      minClearRing = Math.max(minClearRing, distToTarget + need + 200);
+    }
+  }
+  const startRadius = Math.max(baseRadius, minClearRing);
   const rings = [
-    baseRadius,
-    baseRadius + 1_200,
-    baseRadius + 2_600,
-    8_000,
-    14_000,
+    startRadius,
+    startRadius + 1_200,
+    startRadius + 2_600,
+    startRadius + 6_000,
+    startRadius + 12_000,
   ];
-  const isClear = (x: number, y: number) =>
-    obstacles.every(
-      (obs) => Math.hypot(x - obs.x, y - obs.y) >= obs.clearanceM + shipRadiusM,
-    );
 
   for (const radius of rings) {
     for (let step = 0; step < 12; step++) {
       const angle = baseAngle + (step * Math.PI * 2) / 12;
       const x = target.x + Math.cos(angle) * radius;
       const y = target.y + Math.sin(angle) * radius;
-      if (isClear(x, y)) return { x, y, heading };
+      if (isJumpArrivalClear({ x, y }, obstacles, shipRadiusM)) {
+        return { x, y, heading };
+      }
     }
   }
-  // Fallback far ring if target is extraordinarily crowded.
-  return {
-    x: target.x + Math.cos(baseAngle) * 22_000,
-    y: target.y + Math.sin(baseAngle) * 22_000,
-    heading,
-  };
+  return undefined;
 }

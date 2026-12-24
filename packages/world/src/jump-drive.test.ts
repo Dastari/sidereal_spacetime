@@ -7,10 +7,16 @@ vi.mock("./auth", () => ({
 vi.mock("./lifecycle", () => ({
   recordLifecycleEvent: vi.fn(),
 }));
+vi.mock("./combat", () => ({
+  clearAim: vi.fn(),
+}));
+
 import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
-import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { compilePrefabShipSystems } from "@sidereal/sim/prefab-ship-systems";
+import { powerDevices } from "@sidereal/sim/ship-power";
+import { spatialCell } from "@sidereal/sim/spatial-cells";
 import {
   JUMP_DRIVE_COOLDOWN_MICROS,
   JUMP_DRIVE_EXIT_MICROS,
@@ -48,6 +54,7 @@ function mockTable(
   initial: Row[] = [],
 ) {
   const rows = new Map<string, Row>();
+  let updates = 0;
   const keyOf = (v: unknown) =>
     v && typeof v === "object" && "toHexString" in v
       ? (v as { toHexString(): string }).toHexString()
@@ -56,6 +63,7 @@ function mockTable(
   const table: Row = {
     iter: () => [...rows.values()].values(),
     count: () => BigInt(rows.size),
+    updateCount: () => updates,
     insert: (row: Row) => {
       rows.set(keyOf(row[pk]), row);
       return row;
@@ -64,6 +72,7 @@ function mockTable(
     [pk]: {
       find: (id: unknown) => rows.get(keyOf(id)),
       update: (row: Row) => {
+        updates++;
         rows.set(keyOf(row[pk]), row);
         return row;
       },
@@ -83,7 +92,6 @@ function mockTable(
 
 const albatross = prefabById("fed.l.albatross-fleet")!;
 const wren = prefabById("fed.s.wren")!;
-
 let fixtureSeq = 0;
 
 function createFixture(prefab = albatross) {
@@ -95,12 +103,63 @@ function createFixture(prefab = albatross) {
 
   let nowMicros = 100_000_000n;
   const shipId = `ship-jump-${++fixtureSeq}`;
+  const catalogRevision = defaultPrefabComponentCatalog().revision;
   const docJson = JSON.stringify({
     prefab: {
       document: prefab,
-      catalog: defaultPrefabComponentCatalog().revision,
+      catalog: catalogRevision,
     },
   });
+
+  // Real compiled power devices (running reactors + full batteries) for `availableJumpDrivePowerKw`.
+  const compiled = compilePrefabShipSystems(prefab, catalogRevision, []);
+  const installedDevices = powerDevices(compiled.input, "combat").map(
+    (d, i) => ({
+      id: `${shipId}-dev-${i}`,
+      shipId,
+      mountId: d.id,
+      definition: `${catalogRevision}/${d.definition}`,
+      energyJ: d.capacityJ,
+      running: d.generationW > 0,
+      issuedMicros: 0n,
+    }),
+  );
+
+  const cell = spatialCell({ x: 50_000, y: 0 });
+  const shipWorldMotion = mockTable("shipId", { by_system: "systemId" }, [
+    {
+      shipId,
+      systemId: HOME_SYSTEM,
+      cellX: BigInt(cell.cellX),
+      cellY: BigInt(cell.cellY),
+      x: 50_000,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      heading: 0,
+      omega: 0,
+      serverTick: 10n,
+    },
+    {
+      shipId: "other-ship",
+      systemId: HOME_SYSTEM,
+      cellX: BigInt(cell.cellX),
+      cellY: BigInt(cell.cellY),
+      x: 50_100,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      heading: 0,
+      omega: 0,
+      serverTick: 10n,
+    },
+  ]);
+  shipWorldMotion.by_cell = {
+    filter: ([sys, cx, cy]: [string, bigint, bigint]) =>
+      [...shipWorldMotion.iter()].filter(
+        (r: Row) => r.systemId === sys && r.cellX === cx && r.cellY === cy,
+      ),
+  };
 
   const db: Row = {
     worldSystem: mockTable("id", {}, [
@@ -147,44 +206,7 @@ function createFixture(prefab = albatross) {
         revision: 1n,
       },
     ]),
-    shipWorldMotion: (() => {
-      const cell = spatialCell({ x: 50_000, y: 0 });
-      const t = mockTable("shipId", { by_system: "systemId" }, [
-        {
-          shipId,
-          systemId: HOME_SYSTEM,
-          cellX: BigInt(cell.cellX),
-          cellY: BigInt(cell.cellY),
-          x: 50_000,
-          y: 0,
-          vx: 0,
-          vy: 0,
-          heading: 0,
-          omega: 0,
-          serverTick: 10n,
-        },
-        {
-          shipId: "other-ship",
-          systemId: HOME_SYSTEM,
-          cellX: BigInt(cell.cellX),
-          cellY: BigInt(cell.cellY),
-          x: 50_100,
-          y: 0,
-          vx: 0,
-          vy: 0,
-          heading: 0,
-          omega: 0,
-          serverTick: 10n,
-        },
-      ]);
-      t.by_cell = {
-        filter: ([sys, cx, cy]: [string, bigint, bigint]) =>
-          [...t.iter()].filter(
-            (r: Row) => r.systemId === sys && r.cellX === cx && r.cellY === cy,
-          ),
-      };
-      return t;
-    })(),
+    shipWorldMotion,
     shipMotion: mockTable("id"),
     spaceContacts: mockTable("observerId"),
     shipCell: mockTable("shipId"),
@@ -212,6 +234,9 @@ function createFixture(prefab = albatross) {
         { characterId: "guest", instanceId: shipId, deckId: "d0" },
       ],
     ),
+    constructionStairWalk: mockTable("characterId"),
+    constructionTraversal: mockTable("characterId"),
+    stationVisitorAdmission: mockTable("characterId"),
     character: mockTable("id", { by_owner: "owner", by_ship: "shipId" }, [
       {
         id: "pilot",
@@ -273,6 +298,7 @@ function createFixture(prefab = albatross) {
       },
     ]),
     input: mockTable("characterId"),
+    combatAim: mockTable("characterId"),
     actuatorOutput: mockTable("id", { by_ship: "shipId" }),
     shipPowerState: mockTable("shipId", {}, [
       {
@@ -283,8 +309,11 @@ function createFixture(prefab = albatross) {
         supplyJson: "{}",
       },
     ]),
-    shipPowerDevice: mockTable("id", { by_ship: "shipId" }),
+    shipPowerDevice: mockTable("id", { by_ship: "shipId" }, installedDevices),
+    shipCharge: mockTable("shipId"),
+    shipRunning: mockTable("shipId"),
     shipDeviceSwitch: mockTable("deviceId", { by_ship: "shipId" }),
+    shipDisruption: mockTable("id", { by_ship: "shipId" }),
     shipComponentDamage: mockTable("id", { by_ship: "shipId" }),
     shipJumpDrive: mockTable("shipId"),
     shipJumpDriveReceipt: mockTable("key", { by_actor: "actorId" }),
@@ -374,7 +403,7 @@ function createFixture(prefab = albatross) {
 }
 
 describe("server jump-drive authority", () => {
-  it("runs a complete large-ship jump to Acubens with crew, deducts fuel once, and enters 10-minute cooldown", () => {
+  it("runs a complete large-ship jump to Acubens with crew, deducts fuel once, and writes zero rows during cooldown", () => {
     const f = createFixture(albatross);
     f.fit(280, "large");
 
@@ -419,8 +448,9 @@ describe("server jump-drive authority", () => {
     // Non-tester sees nothing.
     expect(visibleShipJumpDrives(f.ctx(f.guestOwner))).toEqual([]);
 
-    // Step 15 seconds of charging (in 5 s slices so pre-commit gap guard stays happy).
-    for (let i = 0; i < 3; i++) {
+    // Advance charging in 5 s slices (fleet Albatross has ~1.5-2.0 MW; allow up to 25 s).
+    for (let i = 0; i < 6; i++) {
+      if (f.db.shipJumpDrive.shipId.find(f.shipId).phase !== "charging") break;
       f.advance(5_000_000n);
       stepShipJumpDrives(f.ctx());
     }
@@ -469,17 +499,52 @@ describe("server jump-drive authority", () => {
     );
     expect(isShipLockedInTransit(f.db as any, f.shipId)).toBe(false);
 
-    // Immediate second jump is refused while cooling down.
-    expect(() =>
-      requestShipJumpDrive(f.ctx(f.pilotOwner), {
-        operationId: "jump-2-too-soon",
-        shipId: f.shipId,
-        targetSystemId: HOME_SYSTEM,
-        targetX: 0,
-        targetY: 0,
-        targetName: "Bosona",
-      }),
-    ).toThrow(/cooling down/i);
+    // Zero row writes while cooling down.
+    const updatesAtCooldownStart = f.db.shipJumpDrive.updateCount();
+    for (let i = 0; i < 5; i++) {
+      f.advance(60_000_000n);
+      stepShipJumpDrives(f.ctx());
+    }
+    expect(f.db.shipJumpDrive.updateCount()).toBe(updatesAtCooldownStart);
+    expect(f.db.shipJumpDrive.shipId.find(f.shipId).phase).toBe("cooldown");
+
+    // Writes exactly once when cooldown expires.
+    f.advance(JUMP_DRIVE_COOLDOWN_MICROS);
+    stepShipJumpDrives(f.ctx());
+    expect(f.db.shipJumpDrive.updateCount()).toBe(updatesAtCooldownStart + 1);
+    expect(f.db.shipJumpDrive.shipId.find(f.shipId).phase).toBe("standby");
+  });
+
+  it("arrives outside a large planet when target is the planet centre", () => {
+    const f = createFixture(albatross);
+    f.fit(280, "large");
+    const targetX = ACUBENS.map.center.x;
+    const targetY = ACUBENS.map.center.y;
+    f.db.systemBody.insert({
+      id: "giant-star",
+      systemId: ACUBENS.id,
+      kind: "star",
+      authoredKey: "acubens",
+      radius: 40_000,
+    });
+    f.db.bodyWorldMotion.insert({
+      bodyId: "giant-star",
+      systemId: ACUBENS.id,
+      x: targetX,
+      y: targetY,
+    });
+
+    requestShipJumpDrive(f.ctx(f.pilotOwner), {
+      operationId: "jump-planet-center",
+      shipId: f.shipId,
+      targetSystemId: ACUBENS.id,
+      targetX,
+      targetY,
+      targetName: "Acubens Star",
+    });
+    const row = f.db.shipJumpDrive.shipId.find(f.shipId);
+    const dist = Math.hypot(row.arrivalX - targetX, row.arrivalY - targetY);
+    expect(dist).toBeGreaterThanOrEqual(40_500);
   });
 
   it("refuses each disallowed jump case once", () => {
@@ -505,7 +570,15 @@ describe("server jump-drive authority", () => {
     expect(() => req("ref-tester")).toThrow(/testers only/i);
     f.db.stationTester.insert({ owner: f.pilotOwner, addedMicros: 1n });
 
-    // 3. Docked refused.
+    // 3. Uncompiled ship mass refused (no invented default mass).
+    f.db.constructionFlightCompiled.shipId.delete(f.shipId);
+    expect(() => req("ref-mass")).toThrow(/mass is not compiled/i);
+    f.db.constructionFlightCompiled.insert({
+      shipId: f.shipId,
+      massKg: 158_000,
+    });
+
+    // 4. Docked refused.
     f.db.stationBerthClaim.insert({
       shipId: f.shipId,
       phase: "docked",
@@ -513,7 +586,7 @@ describe("server jump-drive authority", () => {
     expect(() => req("ref-docked")).toThrow(/Undock/i);
     f.db.stationBerthClaim.shipId.delete(f.shipId);
 
-    // 4. Crew outside in EVA refused.
+    // 5. Crew outside in EVA refused.
     f.db.evaBody.insert({
       characterId: "guest",
       systemId: HOME_SYSTEM,
@@ -522,7 +595,7 @@ describe("server jump-drive authority", () => {
     expect(() => req("ref-eva")).toThrow(/outside/i);
     f.db.evaBody.characterId.delete("guest");
 
-    // 5. Within 20 km of a station / gate / planet refused.
+    // 6. Within 20 km of a station / gate / planet refused.
     f.db.stationPlanHost.insert({
       stationId: "keystone",
       systemId: HOME_SYSTEM,
@@ -534,31 +607,26 @@ describe("server jump-drive authority", () => {
     expect(() => req("ref-station")).toThrow(/20 km.*Keystone/i);
     f.db.stationPlanHost.stationId.delete("keystone");
 
-    // 6. Below 1,500 kW power refused.
-    f.db.shipPowerState.shipId.update({
+    // 7. Below 1,500 kW power refused (reactor switched off via shipDeviceSwitch).
+    const reactorDevice = [...f.db.shipPowerDevice.iter()].find((d: Row) =>
+      String(d.definition).includes("reactor."),
+    )!;
+    f.db.shipDeviceSwitch.insert({
+      deviceId: reactorDevice.id,
       shipId: f.shipId,
-      corePowered: true,
-      generationW: 1_400_000,
-      demandW: 200_000,
-      supplyJson: "{}",
+      enabled: false,
     });
     expect(() => req("ref-power")).toThrow(/1,500 kW/i);
-    f.db.shipPowerState.shipId.update({
-      shipId: f.shipId,
-      corePowered: true,
-      generationW: 3_000_000,
-      demandW: 400_000,
-      supplyJson: "{}",
-    });
+    f.db.shipDeviceSwitch.deviceId.delete(reactorDevice.id);
 
-    // 7. Insufficient quantum fuel refused with exact shortage text.
+    // 8. Insufficient quantum fuel refused with exact shortage text.
     f.fit(30, "large");
     expect(() => req("ref-fuel")).toThrow(
       /Needs \d+ l of quantum fuel.*missing/i,
     );
     f.fit(280, "large");
 
-    // 8. Non-pilot owner (vacated helm) refused.
+    // 9. Non-pilot owner (vacated helm) refused.
     f.db.station.shipId.update({
       id: "helm-1",
       shipId: f.shipId,
@@ -598,7 +666,7 @@ describe("server jump-drive authority", () => {
       reasonCode: "helm_left",
     });
 
-    // B. Reactor hit aborts charge immediately and keeps fuel.
+    // B. Reactor hit aborts charge immediately via shared interruptJumpDriveOnHit and keeps fuel.
     f.db.station.shipId.update({
       id: "helm-1",
       shipId: f.shipId,

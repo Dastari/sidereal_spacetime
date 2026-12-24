@@ -638,6 +638,7 @@ import {
 } from "./transit-gate-tables";
 import { shipTow, visibleShipTowProjection } from "./ship-tow-tables";
 import * as shipTows from "./ship-tow";
+import { isJumpDriveActivePhase } from "@sidereal/sim/jump-drive";
 import {
   shipJumpDrive,
   shipJumpDriveReceipt,
@@ -2093,7 +2094,7 @@ function driftWatch(
   for (const gate of db.transitGateState.iter())
     if (gate.activeShipId) ids.add(gate.activeShipId);
   for (const drive of db.shipJumpDrive.iter())
-    if (drive.phase !== "standby") ids.add(drive.shipId);
+    if (isJumpDriveActivePhase(drive.phase)) ids.add(drive.shipId);
   // A berth takes a ship over from where its row says it is.
   for (const claim of db.stationBerthClaim.iter()) ids.add(claim.shipId);
   return { ids, points, everything: db.shipMissileFlight.count() > 0n };
