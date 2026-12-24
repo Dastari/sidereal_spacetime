@@ -137,6 +137,7 @@ it("lets the own ship stop the charging, and others wait", () => {
     };
   };
   Object.assign(arrivingDb.visibleTransitGates.gateId.find("b"), {
+    systemId: "other",
     phase: "exit",
     activeShipId: "wren",
   });
