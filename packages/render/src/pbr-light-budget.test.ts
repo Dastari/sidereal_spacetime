@@ -97,7 +97,13 @@ test("equal receivers share one proposal per phase and observe mutable eligibili
   expect(peer.lightSources).toEqual(mesh.lightSources);
   select.mockClear();
   budget.update(focus);
+  // Steady state skips redundant local selection completely (#766).
+  expect(select).toHaveBeenCalledTimes(0);
+  // Moving focus still shares one proposal across equal receivers.
+  budget.update(new Vector3(1, 0, 0));
   expect(select).toHaveBeenCalledTimes(1);
+  expect(peer.lightSources).toEqual(mesh.lightSources);
+  budget.update(focus);
   const lamp = scene.lights[0];
   lamp.includedOnlyMeshes = [mesh];
   lamp.excludedMeshes.push(mesh);

@@ -17,15 +17,16 @@ const staticRoles = new Set([
   "remote",
 ]);
 export function isStaticMaterialUse(mesh: AbstractMesh) {
+  const meta = mesh.metadata;
+  if (!meta || meta.mutableMaterial) return false;
+  const role = meta.role;
   return (
-    (staticRoles.has(mesh.metadata?.role) ||
-      (mesh.metadata?.role === "proxy" &&
-        mesh.metadata.staticMaterial === true)) &&
+    (staticRoles.has(role) ||
+      (role === "proxy" && meta.staticMaterial === true)) &&
     !mesh.skeleton &&
     !mesh.morphTargetManager &&
     !mesh.bakedVertexAnimationManager &&
-    !mesh.animations.length &&
-    !mesh.metadata?.mutableMaterial
+    !mesh.animations.length
   );
 }
 const owners = new WeakMap<Scene, { invalidate(): void }>();
@@ -52,17 +53,57 @@ function effectiveLightCount(length: number, cap: number | undefined): number {
   return 0;
 }
 
+const stockStdTextures = StandardMaterial.prototype.getActiveTextures;
+const stockPbrTextures = PBRBaseMaterial.prototype.getActiveTextures;
+function isAnimatedTex(tex: unknown): boolean {
+  if (!tex || typeof tex !== "object") return false;
+  const t = tex as { animations?: unknown[]; getClassName?: () => string };
+  return (
+    (Array.isArray(t.animations) && t.animations.length > 0) ||
+    t.getClassName?.() === "VideoTexture"
+  );
+}
 function hasAnimatedTexture(
   material: StandardMaterial | PBRBaseMaterial,
 ): boolean {
+  if (
+    material instanceof PBRBaseMaterial &&
+    material.getActiveTextures === stockPbrTextures
+  ) {
+    const p = material as PBRBaseMaterial & Record<string, unknown>;
+    return (
+      isAnimatedTex(p._albedoTexture) ||
+      isAnimatedTex(p._ambientTexture) ||
+      isAnimatedTex(p._opacityTexture) ||
+      isAnimatedTex(p._reflectionTexture) ||
+      isAnimatedTex(p._emissiveTexture) ||
+      isAnimatedTex(p._reflectivityTexture) ||
+      isAnimatedTex(p._metallicTexture) ||
+      isAnimatedTex(p._microSurfaceTexture) ||
+      isAnimatedTex(p._bumpTexture) ||
+      isAnimatedTex(p._lightmapTexture) ||
+      isAnimatedTex(p._refractionTexture)
+    );
+  }
+  if (
+    material instanceof StandardMaterial &&
+    material.getActiveTextures === stockStdTextures
+  ) {
+    return (
+      isAnimatedTex(material.diffuseTexture) ||
+      isAnimatedTex(material.ambientTexture) ||
+      isAnimatedTex(material.opacityTexture) ||
+      isAnimatedTex(material.reflectionTexture) ||
+      isAnimatedTex(material.emissiveTexture) ||
+      isAnimatedTex(material.specularTexture) ||
+      isAnimatedTex(material.bumpTexture) ||
+      isAnimatedTex(material.lightmapTexture) ||
+      isAnimatedTex(material.refractionTexture)
+    );
+  }
   const textures = material.getActiveTextures();
   for (let i = 0; i < textures.length; i++) {
-    const texture = textures[i];
-    if (
-      texture.animations.length > 0 ||
-      texture.getClassName() === "VideoTexture"
-    )
-      return true;
+    if (isAnimatedTex(textures[i])) return true;
   }
   return false;
 }
@@ -74,23 +115,26 @@ export function createStaticMaterialFreeze(
   skipUndrawn: () => boolean = () => true,
   materialUses: () => readonly AbstractMesh[] = () => scene.meshes,
 ) {
-  const entries = new Map<
-    Material,
-    {
-      epoch: number;
-      eligible: boolean;
-      ready: boolean;
-      used: boolean;
-      dirty: boolean;
-      owned: boolean;
-      bindings: Set<SubMesh>;
-      hasLights: boolean;
-      hasFrameLights: boolean;
-      lights: Light[];
-    }
-  >();
+  type FreezeEntry = {
+    material: Material;
+    supported: boolean;
+    epoch: number;
+    eligible: boolean;
+    ready: boolean;
+    used: boolean;
+    dirty: boolean;
+    owned: boolean;
+    bindings: Set<SubMesh>;
+    hasLights: boolean;
+    hasFrameLights: boolean;
+    lights: Light[];
+  };
+  const entries = new Map<Material, FreezeEntry>();
+  const entryList: FreezeEntry[] = [];
+  const parentEnabled = new Map<unknown, boolean>();
   let epoch = 0,
     disposed = false;
+  const pendingFreeze: FreezeEntry[] = [];
   let sceneValuesInit = false;
   let prevLightsEnabled = false;
   let prevShadowsEnabled = false;
@@ -151,13 +195,34 @@ export function createStaticMaterialFreeze(
       prevAmbientB = ambientB;
     }
     const uses = materialUses();
+    const skipHidden = skipUndrawn();
+    if (parentEnabled.size > 0) parentEnabled.clear();
+    let lastParent: unknown = null;
+    let lastParentEnabled = true;
     for (let m = 0; m < uses.length; m++) {
       const mesh = uses[m];
       const eligible = isStaticMaterialUse(mesh);
-      const visible = mesh.isEnabled() && mesh.isVisible && mesh.visibility > 0;
+      let visible = false;
+      if (mesh.isVisible && mesh.visibility > 0 && mesh.isEnabled(false)) {
+        const parent = mesh.parent;
+        if (!parent) {
+          visible = true;
+        } else if (parent === lastParent) {
+          visible = lastParentEnabled;
+        } else {
+          let cached = parentEnabled.get(parent);
+          if (cached === undefined) {
+            cached = parent.isEnabled();
+            parentEnabled.set(parent, cached);
+          }
+          lastParent = parent;
+          lastParentEnabled = cached;
+          visible = cached;
+        }
+      }
       // Static hidden banks have no binding to prepare. Keep exceptional hidden
       // uses in the veto scan: their animation can mutate a shared material.
-      if (eligible && !visible && skipUndrawn()) continue;
+      if (eligible && !visible && skipHidden) continue;
       const subMeshes = mesh.subMeshes;
       if (!subMeshes || !subMeshes.length) continue;
       const isInstance = mesh instanceof InstancedMesh;
@@ -168,6 +233,10 @@ export function createStaticMaterialFreeze(
         let entry = entries.get(material);
         if (!entry) {
           entry = {
+            material,
+            supported:
+              material instanceof StandardMaterial ||
+              material instanceof PBRBaseMaterial,
             epoch: 0,
             eligible: true,
             ready: true,
@@ -180,24 +249,26 @@ export function createStaticMaterialFreeze(
             lights: [],
           };
           entries.set(material, entry);
+          entryList.push(entry);
         }
         if (entry.epoch !== epoch) {
           entry.epoch = epoch;
           entry.ready = false;
           entry.used = false;
           entry.dirty = false;
-          entry.bindings.clear();
+          if (entry.bindings.size > 0) entry.bindings.clear();
           entry.hasFrameLights = false;
           entry.eligible =
-            !!eligible &&
-            (material instanceof StandardMaterial ||
-              material instanceof PBRBaseMaterial) &&
+            eligible &&
+            entry.supported &&
             !material.animations?.length &&
             !material.metadata?.mutableMaterial &&
             ((entry.owned && material.isFrozen) ||
-              !hasAnimatedTexture(material));
+              !hasAnimatedTexture(
+                material as StandardMaterial | PBRBaseMaterial,
+              ));
         }
-        entry.eligible &&= !!eligible;
+        entry.eligible &&= eligible;
         const binding = isInstance
           ? (mesh.sourceMesh.subMeshes[sub._id] ?? sub)
           : sub;
@@ -248,7 +319,11 @@ export function createStaticMaterialFreeze(
         }
       }
     }
-    entries.forEach((entry, material) => {
+    pendingFreeze.length = 0;
+    let write = 0;
+    for (let i = 0; i < entryList.length; i++) {
+      const entry = entryList[i];
+      const material = entry.material;
       if (entry.owned && !material.isFrozen) entry.owned = false;
       if (
         entry.owned &&
@@ -263,11 +338,26 @@ export function createStaticMaterialFreeze(
       if (entry.epoch !== epoch) {
         entry.lights.length = 0;
         entries.delete(material);
+      } else {
+        entryList[write++] = entry;
+        if (
+          entry.eligible &&
+          entry.used &&
+          entry.ready &&
+          !entry.owned &&
+          !material.isFrozen &&
+          !entry.dirty
+        ) {
+          pendingFreeze.push(entry);
+        }
       }
-    });
+    }
+    entryList.length = write;
   });
   const after = scene.onAfterRenderObservable.add(() => {
-    entries.forEach((entry, material) => {
+    for (let i = 0; i < pendingFreeze.length; i++) {
+      const entry = pendingFreeze[i];
+      const material = entry.material;
       if (
         entry.eligible &&
         entry.used &&
@@ -280,7 +370,8 @@ export function createStaticMaterialFreeze(
         material.freeze();
         entry.owned = true;
       }
-    });
+    }
+    pendingFreeze.length = 0;
   });
   const owner = { invalidate };
   owners.set(scene, owner);
@@ -295,8 +386,10 @@ export function createStaticMaterialFreeze(
       invalidate();
       scene.onBeforeRenderObservable.remove(before);
       scene.onAfterRenderObservable.remove(after);
-      for (const entry of entries.values()) entry.lights.length = 0;
+      for (let i = 0; i < entryList.length; i++) entryList[i].lights.length = 0;
+      entryList.length = 0;
       entries.clear();
+      parentEnabled.clear();
       if (owners.get(scene) === owner) owners.delete(scene);
     },
   };
