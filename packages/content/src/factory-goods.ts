@@ -72,13 +72,13 @@ export const FACTORY_GOODS_DEFINITIONS: readonly InventoryDefinition[] =
     ),
     goods(
       "phase-quartz",
-      "Raw quartz crystal",
-      "Cut into the quartz crystals used in jump drives and quantum fuel",
+      "Uncut drive crystal",
+      "Cut into drive crystals for jump drives and quantum fuel",
       false,
     ),
     goods(
       "phase-quartz-lattice",
-      "Cut quartz crystal",
+      "Cut drive crystal",
       "Crystal core for jump drives and quantum fuel",
       false,
     ),
