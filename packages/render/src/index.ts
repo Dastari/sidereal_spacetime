@@ -298,6 +298,7 @@ import {
 import type { LinePlan } from "./station-factory/plan";
 export type { LinePlan };
 import {
+  factoryCover,
   factoryGround,
   type FactoryLineRow,
   type LiveLine,
@@ -1023,6 +1024,15 @@ async function buildWorld(
   let debugCollision = createDebugCollisionSource(options.construction);
   /** The floor that production lines take up, for prediction. */
   const shipLines = factoryGround();
+  const shipLineCover = factoryCover();
+  /** What stops a shot aboard besides the ship itself. */
+  const aboard = () => ({
+    cargo: state.shipCargoContainers,
+    lines:
+      state.constructionDeckId === undefined
+        ? undefined
+        : shipLineCover(state.factoryLines)?.get(state.constructionDeckId),
+  });
   const debugEquipment = [
     ...fixturePlacements.map((p) => p.node),
     ...imported.meshes.filter((m) =>
@@ -1486,12 +1496,14 @@ async function buildWorld(
         : Math.min(body ?? limit, drone ?? limit);
     });
     aim.setSurface((origin, direction) => {
-      const built = stationVessel?.cursor(
-          shipRoot,
-          state.constructionDeckId,
-          origin,
-          direction,
-        ),
+      const built = stationVessel
+          ? stationVessel.cursor(
+              shipRoot,
+              state.constructionDeckId,
+              origin,
+              direction,
+            )
+          : prefabBeamClip?.cursor(origin, direction),
         drone = stationVessel && arenaDrones.cursor(origin, direction)?.at;
       return built === undefined || drone === undefined
         ? (built ?? drone)
@@ -1503,7 +1515,7 @@ async function buildWorld(
   /** Last pointer position (client pixels) for the EVA facing. */
   let pointerClient: { x: number; y: number } | undefined;
   let prefabBeamClip = prefabBinding
-    ? createPrefabBeamClip(shipRoot, prefabBinding)
+    ? createPrefabBeamClip(shipRoot, prefabBinding, aboard)
     : undefined;
   if (crewOutfit && !assetFailure)
     remoteCrew = createRemoteCrew(scene, shipRoot, {
@@ -3031,7 +3043,7 @@ async function buildWorld(
         objectAsks,
       );
       prefabPicker.select(state.selectedObject);
-      prefabBeamClip = createPrefabBeamClip(shipRoot, prefabBinding);
+      prefabBeamClip = createPrefabBeamClip(shipRoot, prefabBinding, aboard);
       debugCollision = createDebugCollisionSource({
         ...options.construction!,
         furnishingsJson: next.json,
@@ -3361,7 +3373,7 @@ async function buildWorld(
           roomShown,
           objectAsks,
         );
-        prefabBeamClip = createPrefabBeamClip(shipRoot, prefabBinding);
+        prefabBeamClip = createPrefabBeamClip(shipRoot, prefabBinding, aboard);
         furnishingPreview = createFurnishingPreview(
           scene,
           canvas,

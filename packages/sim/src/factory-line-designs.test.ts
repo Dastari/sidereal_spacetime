@@ -5,6 +5,7 @@ import { transportFor } from "@sidereal/content/factory";
 import { canOccupyDeck, canReachOnDeck } from "./construction-collision";
 import {
   LINE_DESIGNS,
+  lineBeamObjects,
   lineBoxes,
   lineLoadKw,
   lineObstacles,
@@ -13,6 +14,7 @@ import {
 import { compileNetwork } from "./conveyor-network";
 import type { ConveyorPiece } from "./conveyor-layout";
 import { findVault } from "./cover";
+import { castPrefabBeam } from "./prefab-beam";
 import { emptyLayout } from "./factory-floor-demo";
 import { stationDeckFrame } from "./station-walk";
 import {
@@ -158,4 +160,62 @@ test("a plain belt on the deck is gone over from both sides, everything else is 
   expect(open(1)).toEqual([4, 5, 6, 8, 10]);
   expect(open(-1)).toEqual([4, 5, 6, 8, 10]);
   expect(over(5, 1)).toMatchObject({ heightM: 0.65, quick: false });
+});
+test("each part of a line stops a shot between its real heights and nowhere else", () => {
+  const piece = (
+    kind: ConveyorPiece["kind"],
+    x: number,
+    level = 0,
+  ): ConveyorPiece => ({ id: `${kind}${x}`, kind, x, y: 5, level, turns: 0 });
+  const objects = lineBeamObjects(
+    "line",
+    {
+      ...emptyLayout(24, 12),
+      stores: [{ id: "crate", x: 2, y: 5, turns: 0 as const }],
+      machines: [
+        { id: "m", facility: "smelter", size: "sm", x: 18.5, y: 5.5, turns: 0 },
+      ],
+      pieces: [
+        ...[3, 4, 5].map((x) => piece("straight", x)),
+        piece("ramp-up", 6),
+        piece("straight", 8, 1),
+        piece("straight", 9, 1),
+      ],
+    },
+    [100, 0],
+  );
+  const model = { prefabId: "", segments: [], hull: [], bow: [], objects };
+  /** Heights of level shots, in steps of 10 cm, that end in the line at x. */
+  const stops = (x: number) =>
+    Array.from({ length: 25 }, (_, i) => (i + 1) / 10).filter(
+      (heightM) =>
+        castPrefabBeam(
+          { ...model, bounds: [0, 0, 0, 0] },
+          [100 + x, 0],
+          0,
+          12,
+          heightM,
+        ).kind === "object",
+    );
+  const ends = (x: number) => [stops(x)[0], stops(x).at(-1)];
+  expect({
+    crate: ends(1.5),
+    hood: ends(3.5),
+    belt: ends(4.5),
+    ramp: [ends(6.5), ends(7.5)],
+    raised: ends(8.5),
+    machine: ends(18.5),
+    beside: stops(12.5),
+  }).toEqual({
+    crate: [0.1, 1.5],
+    hood: [0.1, 1.1],
+    belt: [0.1, 0.6],
+    ramp: [
+      [0.1, 1],
+      [0.1, 1.5],
+    ],
+    raised: [1.3, 1.5],
+    machine: [0.1, 1.7],
+    beside: [],
+  });
 });
