@@ -1455,6 +1455,41 @@ describe("a gate with a picture (#248)", () => {
     f.ask();
     f.until("transit");
     expect(credits()).toBe(0n);
+    f.until("standby");
+
+    // At home, spending credits while the gate charges aborts before departure rather than jumping free.
+    f.db.worldSystem.insert({
+      ...f.db.worldSystem.id.find("sys-alpha"),
+      id: HOME_SYSTEM,
+    });
+    for (const [table, key, id] of [
+      [f.db.transitGateStructure, "gateId", "gate-near"],
+      [f.db.transitGateState, "gateId", "gate-near"],
+      [f.db.shipWorldMotion, "shipId", "ship-1"],
+      [f.db.worldAdmission, "characterId", "char-pilot"],
+    ] as const)
+      table[key].update({ ...table[key].find(id), systemId: HOME_SYSTEM });
+    f.db.transitGateState.gateId.update({
+      ...f.db.transitGateState.gateId.find("gate-near"),
+      originSystemId: HOME_SYSTEM,
+    });
+    f.db.characterWallet.characterId.update({
+      ...f.db.characterWallet.characterId.find("char-pilot"),
+      credits: 100n,
+    });
+    f.move("ship-1", { ...f.near, y: f.near.y - 62, vx: 0, vy: 0 });
+    f.ask();
+    f.until("charging");
+    f.db.characterWallet.characterId.update({
+      ...f.db.characterWallet.characterId.find("char-pilot"),
+      credits: 20n,
+    });
+    f.advanceMicros(50_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    expect(f.db.transitGateState.gateId.find("gate-near").phase).toBe(
+      "cancelled",
+    );
+    expect(credits()).toBe(20n);
   });
   it("does not leave the system while its crew is on a station or the other one is full", () => {
     const f = pair(),

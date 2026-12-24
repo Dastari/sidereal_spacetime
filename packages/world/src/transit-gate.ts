@@ -870,19 +870,24 @@ function applyTransitEvents(
     switch (event.kind) {
       case "departure_commit": {
         lockShipVelocityDuringTransit(ctx, event.shipId, pilotCharacterId);
-        // Whoever has spent the money since the gate began still goes: it takes what is there.
+        // Never throw inside the world step: clamp the deduction to the available balance.
         const pilot = ctx.db.character.id.find(pilotCharacterId),
           { fare, short } = pilot
             ? fareOf(ctx, structure, event.shipId, pilot.id)
             : { fare: 0, short: 0 };
-        if (pilot && fare > short)
-          changeMoney(ctx, pilot, {
-            currency: CREDITS,
-            delta: -BigInt(fare - short),
-            reason: "jump-gate",
-            operationId: `gate:${event.gateId}:${event.sequenceId}`,
-            ref: event.shipId,
-          });
+        if (pilot && fare > short) {
+          const avail = moneyOf(ctx.db, pilot.id, CREDITS).balance;
+          const due = BigInt(Math.max(0, Math.floor(fare - short)));
+          const pay = due < avail ? due : avail;
+          if (pay > 0n)
+            changeMoney(ctx, pilot, {
+              currency: CREDITS,
+              delta: -pay,
+              reason: "jump-gate",
+              operationId: `gate:${event.gateId}:${event.sequenceId}`,
+              ref: event.shipId,
+            });
+        }
         safeRecordLifecycle(
           ctx,
           {
@@ -1911,7 +1916,17 @@ export function stepTransitGatesTick(ctx: Context): number {
         );
         shipPresent = dist <= maxEntryDistanceM + EPSILON;
         shipAligned = headingErr <= maxHeadingErrorRad + EPSILON;
-        if (look && shipHeldBack(ctx, stateRow.activeShipId, structure))
+        if (
+          look &&
+          (shipHeldBack(ctx, stateRow.activeShipId, structure) ||
+            (stateRow.activePilotCharacterId &&
+              fareOf(
+                ctx,
+                structure,
+                stateRow.activeShipId,
+                stateRow.activePilotCharacterId,
+              ).short > 0))
+        )
           shipPresent = false;
       }
     }
