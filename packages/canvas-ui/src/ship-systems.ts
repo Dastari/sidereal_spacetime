@@ -1,6 +1,7 @@
 import { nameText } from "./kit/display/text";
 import { createSystemsMapView, type SystemsMap } from "./systems-map";
 export type { MapPoint, MapLine, SystemsMap } from "./systems-map";
+import { drawMeter } from "./kit/charts/meters";
 import { choiceRowHeight, drawSwitch } from "./kit/choices/toggles";
 import { drawFactList } from "./kit/data/facts";
 import { drawRowContent } from "./kit/data/list-row";
@@ -26,16 +27,45 @@ export type CanvasServiceView = {
   draw: (ui: CanvasUI) => void;
   scroll: (delta: number, x?: number, y?: number) => boolean;
 };
+export interface HullRepairInfo {
+  readonly spotId: string;
+  readonly deckIndex: number;
+  readonly integrity: number;
+  readonly distanceM: number;
+  readonly reachM: number;
+  readonly inReach: boolean;
+  readonly refusal?: string;
+  readonly materialNote: string;
+}
+export interface MountBagPart {
+  readonly itemId: string;
+  readonly name: string;
+  readonly compatible: boolean;
+  readonly refusal?: string;
+}
+export interface MountFittingInfo {
+  readonly mountId: string;
+  readonly deckId: string;
+  readonly frameKind: string;
+  readonly frameInstalled: boolean;
+  readonly socketedItemId?: string;
+  readonly socketedName?: string;
+  readonly canEdit: boolean;
+  readonly refusal?: string;
+  readonly bagParts: readonly MountBagPart[];
+}
 export type ComponentDirectory = readonly {
   id: string;
   definition?: string;
   buttonId?: string;
-  group: "Mounts" | "Logic" | "Cargo";
+  group: "Hull" | "Mounts" | "Logic" | "Cargo";
   name: string;
   status: string;
   details: readonly string[];
   links: readonly string[];
   ports: readonly string[];
+  hullRepair?: HullRepairInfo;
+  mountFit?: MountFittingInfo;
 }[];
 export type ShipSystemsState = {
   directory?: ComponentDirectory;
@@ -68,8 +98,9 @@ export type ShipSystemsState = {
 type Entry = ComponentDirectory[number];
 type Group = Entry["group"];
 type Row = Pick<Rect, "x" | "y" | "w">;
-const PAGES = ["Overview", "Mounts", "Logic", "Cargo"] as const;
+const PAGES = ["Overview", "Hull", "Mounts", "Logic", "Cargo"] as const;
 const groupIcons: Record<Group, KitIcon> = {
+  Hull: "repair",
   Mounts: "plug",
   Logic: "network",
   Cargo: "crate",
@@ -98,7 +129,12 @@ export function createShipSystemsWindow(
     press?: (deviceId: string) => void;
     power: (id: string, connected: boolean) => void;
     cover?: (kind: string, on: boolean) => void;
+    repairVoxel?: (spotId: string, amount: number) => void;
+    installFrame?: (mountId: string, deckId: string, frameKind: string) => void;
+    socketPart?: (mountId: string, itemId: string) => void;
+    unsocketPart?: (mountId: string) => void;
   },
+  options?: { initialGroup?: Group; frame?: () => Rect },
 ): CanvasServiceView {
   let parts:
     | {
@@ -111,7 +147,7 @@ export function createShipSystemsWindow(
         map: ReturnType<typeof createSystemsMapView>;
       }
     | undefined;
-  let group: Group | undefined;
+  let group: Group | undefined = options?.initialGroup;
   let selected = "";
   /** Without room for both, the details cover the list until the player returns. */
   let reading = false,
@@ -138,6 +174,7 @@ export function createShipSystemsWindow(
             label: "entry details",
           }),
           lists: {
+            Hull: list(ui, "Hull"),
             Mounts: list(ui, "Mounts"),
             Logic: list(ui, "Logic"),
             Cargo: list(ui, "Cargo"),
@@ -295,7 +332,12 @@ export function createShipSystemsWindow(
     );
   }
 
-  function describe(ui: CanvasUI, r: Row, entry: Entry) {
+  function describe(
+    ui: CanvasUI,
+    r: Row,
+    entry: Entry,
+    state: ShipSystemsState,
+  ) {
     const lines = (y: number, items: readonly string[], empty: string) => {
       let used = 0;
       for (const item of items.length ? items : [empty]) {
@@ -340,8 +382,180 @@ export function createShipSystemsWindow(
       y += 21;
     }
     y += 8;
+    if (entry.hullRepair) {
+      const repair = entry.hullRepair;
+      const pct = Math.round(repair.integrity * 100);
+      const missing = Math.max(0, 1 - repair.integrity);
+      y +=
+        drawMeter(
+          ui,
+          { x: r.x, y, w: r.w, h: 36 },
+          {
+            label: "HULL INTEGRITY",
+            value: pct,
+            max: 100,
+            valueText: `${pct}% (${Math.round(missing * 100)}% damaged)`,
+            warnAt: 0.7,
+            dangerAt: 0.35,
+            direction: "low-bad",
+          },
+        ) + 10;
+      y +=
+        drawFactList(
+          ui,
+          { x: r.x, y, w: r.w, h: 0 },
+          [
+            {
+              label: "Reach",
+              value: `${repair.distanceM.toFixed(1)} / ${repair.reachM.toFixed(1)} m`,
+            },
+            { label: "Materials", value: repair.materialNote },
+          ],
+          { size: 14 },
+        ) + 12;
+      if (repair.refusal) {
+        y +=
+          drawCallout(
+            ui,
+            "hull-repair-refusal-" + repair.spotId,
+            { x: r.x, y, w: r.w, h: 0 },
+            { tone: "warning", title: repair.refusal },
+          ) + 10;
+      }
+      if (actions.repairVoxel) {
+        const disabled =
+          !state.ready ||
+          !!state.pending ||
+          !repair.inReach ||
+          !!repair.refusal;
+        const halfW = Math.floor((r.w - 8) / 2);
+        drawButton(
+          ui,
+          "hull-repair-step-" + repair.spotId,
+          "Repair +25%",
+          { x: r.x, y, w: halfW, h: 36 },
+          () => actions.repairVoxel!(repair.spotId, Math.min(0.25, missing)),
+          { icon: "repair", disabled, fontSize: 14 },
+        );
+        drawButton(
+          ui,
+          "hull-repair-full-" + repair.spotId,
+          "Repair full",
+          { x: r.x + halfW + 8, y, w: r.w - halfW - 8, h: 36 },
+          () => actions.repairVoxel!(repair.spotId, Math.max(0.01, missing)),
+          { variant: "primary", icon: "weld", disabled, fontSize: 14 },
+        );
+        y += 46;
+      }
+      y += lines(y, entry.details, "No further details");
+      return y + 8 - r.y;
+    }
     y += lines(y, entry.details, "No further details");
-    if (entry.group !== "Cargo") {
+    if (entry.mountFit) {
+      const fit = entry.mountFit;
+      const busy = !state.ready || !!state.pending || !fit.canEdit;
+      y += heading(ui, { ...r, y }, "Fitting", fit.frameKind);
+      if (fit.refusal) {
+        y +=
+          drawCallout(
+            ui,
+            "mount-fit-refusal-" + fit.mountId,
+            { x: r.x, y, w: r.w, h: 0 },
+            { tone: "warning", title: fit.refusal },
+          ) + 10;
+      }
+      if (!fit.frameInstalled) {
+        drawText(ui, "No mount frame installed on this slot yet.", r.x, y, {
+          size: 14,
+          color: palette.muted,
+          width: r.w,
+        });
+        y += 24;
+        if (actions.installFrame) {
+          drawButton(
+            ui,
+            "mount-install-frame-" + fit.mountId,
+            "Install mount frame",
+            { x: r.x, y, w: Math.min(220, r.w), h: 36 },
+            () => actions.installFrame!(fit.mountId, fit.deckId, fit.frameKind),
+            {
+              variant: "primary",
+              icon: "wrench",
+              disabled: busy || !!fit.refusal,
+              fontSize: 14,
+            },
+          );
+          y += 46;
+        }
+      } else if (fit.socketedItemId) {
+        drawText(
+          ui,
+          "Fitted: " + nameText(fit.socketedName ?? fit.socketedItemId),
+          r.x,
+          y,
+          { size: 15, color: palette.text, width: r.w },
+        );
+        y += 24;
+        if (actions.unsocketPart) {
+          drawButton(
+            ui,
+            "mount-unsocket-" + fit.mountId,
+            "Remove part to bag",
+            { x: r.x, y, w: Math.min(220, r.w), h: 36 },
+            () => actions.unsocketPart!(fit.mountId),
+            {
+              variant: "danger",
+              icon: "upload",
+              disabled: busy || !!fit.refusal,
+              fontSize: 14,
+            },
+          );
+          y += 46;
+        }
+      } else if (!fit.bagParts.length) {
+        drawText(
+          ui,
+          "No ship parts in your carried bag. Carry a part to fit it here.",
+          r.x,
+          y,
+          { size: 14, color: palette.muted, width: r.w },
+        );
+        y += 28;
+      } else {
+        for (const part of fit.bagParts) {
+          const btnW = 92;
+          drawText(ui, nameText(part.name), r.x, y + 2, {
+            size: 14,
+            color: part.compatible ? palette.text : palette.muted,
+            width: r.w - btnW - 8,
+          });
+          if (part.refusal) {
+            drawText(ui, part.refusal, r.x, y + 20, {
+              size: 12,
+              color: palette.red,
+              width: r.w - btnW - 8,
+            });
+          }
+          if (actions.socketPart) {
+            drawButton(
+              ui,
+              `mount-socket-${fit.mountId}-${part.itemId}`,
+              part.compatible ? "Fit part" : "Refused",
+              { x: r.x + r.w - btnW, y, w: btnW, h: 32 },
+              () => actions.socketPart!(fit.mountId, part.itemId),
+              {
+                variant: part.compatible ? "primary" : "ghost",
+                disabled: busy || !part.compatible || !!fit.refusal,
+                fontSize: 13,
+              },
+            );
+          }
+          y += part.refusal ? 44 : 38;
+        }
+      }
+      y += 6;
+    }
+    if (entry.group !== "Cargo" && entry.group !== "Hull") {
       y += heading(ui, { ...r, y }, "Connections", String(entry.links.length));
       y += lines(y, entry.links, "No explicit links reported");
       if (entry.ports.length) {
@@ -349,12 +563,15 @@ export function createShipSystemsWindow(
         y += lines(y, entry.ports, "");
       }
     }
-    drawText(ui, "Inspection only", r.x, y, {
-      size: 13,
-      color: palette.muted,
-      width: r.w,
-    });
-    return y + 18 - r.y;
+    if (!entry.mountFit) {
+      drawText(ui, "Inspection only", r.x, y, {
+        size: 13,
+        color: palette.muted,
+        width: r.w,
+      });
+      return y + 18 - r.y;
+    }
+    return y + 8 - r.y;
   }
 
   function directory(
@@ -362,6 +579,7 @@ export function createShipSystemsWindow(
     r: Rect,
     rows: ComponentDirectory,
     kind: Group,
+    state: ShipSystemsState,
   ) {
     const { lists, details } = kit(ui);
     // The virtual list keeps its layout for as long as the array is the same.
@@ -446,7 +664,7 @@ export function createShipSystemsWindow(
       side.h -= 48;
     }
     details.draw(side, ({ x, y, w }) =>
-      describe(ui, { x: x + 2, y, w: w - 8 }, current),
+      describe(ui, { x: x + 2, y, w: w - 8 }, current, state),
     );
   }
 
@@ -486,10 +704,12 @@ export function createShipSystemsWindow(
       }
       const { manager, page } = kit(ui);
       if (key !== state.directoryKey || !state.ready) {
-        open(undefined);
+        open(
+          key === undefined && state.ready ? options?.initialGroup : undefined,
+        );
         key = state.directoryKey;
       }
-      const rect = {
+      const rect = options?.frame?.() ?? {
         x: 12,
         y: ui.height < 480 ? 6 : 64,
         w: WINDOW.w,
@@ -587,7 +807,8 @@ export function createShipSystemsWindow(
               y += 50;
             }
             const body = { x: v.x, y, w: v.w, h: v.y + v.h - y };
-            if (live && group) directory(ui, body, state.directory!, group);
+            if (live && group)
+              directory(ui, body, state.directory!, group, state);
             else
               page.draw(body, ({ x, y, w }) =>
                 overview(ui, { x: x + 2, y, w: w - 6 }, state),
