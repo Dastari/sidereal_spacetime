@@ -8,6 +8,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { npcRemark, type NpcOccasion } from "@sidereal/content/npc-remarks";
 import type { NpcProfile } from "@sidereal/content/npcs";
+import { pairTalk } from "@sidereal/content/npc-talks";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import { type CrewMood, talkSeconds } from "../crew/crew-talk";
 import type { LivingBody, Post } from "./body";
@@ -25,6 +26,13 @@ const HEAR_M = 8.5;
 /** Silence after a line: of the same person, and of everybody, seconds. */
 const SELF_S = 7,
   ALL_S = 2.5;
+/** Two who chat stop when somebody comes this near to one of them, metres. */
+const INTERRUPT_M = 2.6,
+  /** Whoever comes later than this after the first word hears no half talk,
+   * milliseconds. */
+  JOIN_MS = 1500,
+  /** Between two lines, seconds. */
+  BREATH_S = 0.35;
 /** So long a thank-you or a goodbye waits for its turn, seconds. */
 const WISH_S = 2;
 /** A read text stays at least this long, and longer for longer ones. */
@@ -43,6 +51,8 @@ export interface PersonSpot {
   /** The way they look, in the station's frame: a unit vector. */
   front: StationPoint;
   post: Post;
+  /** Who they chat with now and then: the id of somebody who names them back. */
+  mate?: string;
 }
 export interface PeopleFrame {
   deck: number;
@@ -97,6 +107,17 @@ export function createStationPeople() {
     heard: string[];
     /** Somebody else's words were the last. */
     spoken?: boolean;
+    chat?: Chat;
+  }
+  /** One talk, shared by the two who have it. */
+  interface Chat {
+    lines: readonly string[];
+    /** Whose turn it is with an even line, and with an odd one. */
+    who: readonly [One, One];
+    line: number;
+    /** Silence before the next line, seconds. */
+    rest: number;
+    done?: boolean;
   }
   const all = new Map<string, One>(),
     held = new Map<string, Held>();
@@ -135,6 +156,106 @@ export function createStationPeople() {
     } satisfies Seen;
   };
 
+  /** What somebody who chats knows of it. */
+  function chatOf(one: One) {
+    const { chat, spot } = one;
+    if (!chat) return undefined;
+    const mate = chat.who[chat.who[0] === one ? 1 : 0],
+      { ahead, right } = seenFrom(spot, mate.spot.npc.id, mate.spot.at);
+    return {
+      ahead,
+      right,
+      speaks: chat.line >= 0 && chat.who[chat.line % 2] === one,
+    };
+  }
+  /** Says a text now, over somebody's head and with their mouth. */
+  function say(one: One, text: string, extraS: number) {
+    const seconds = one.body ? talkSeconds(text) : 0;
+    one.speech = { text, shown: 0, left: seconds + extraS };
+    one.body?.talk.say(text);
+    one.mind.speak(seconds + 0.6);
+  }
+  const fallSilent = (one: One) => {
+    one.speech = undefined;
+    one.body?.talk.stop();
+  };
+  function endChat(chat: Chat) {
+    chat.done = true;
+    for (const one of chat.who) {
+      if (one.chat === chat) one.chat = undefined;
+      one.silent = Math.max(one.silent, SELF_S);
+    }
+  }
+  /** Small talk of two who stand or sit together: begins when the shared clock
+   * says so and ends for anybody who comes to one of them. */
+  function chatter(near: readonly One[], frame: PeopleFrame) {
+    const { quiet, busy, dt, sharedMs, people } = frame;
+    for (const one of near) {
+      const mate = one.spot.mate ? all.get(one.spot.mate) : undefined;
+      // Each pair once.
+      if (!mate || one.spot.npc.id > mate.spot.npc.id) continue;
+      const pair = [one, mate] as const,
+        free =
+          !quiet &&
+          !busy &&
+          pair.every(
+            (p) =>
+              near.includes(p) &&
+              !p.unseen &&
+              !held.has(p.spot.npc.id) &&
+              people.every(
+                ({ at }) =>
+                  Math.hypot(at[0] - p.spot.at[0], at[1] - p.spot.at[1]) >
+                  INTERRUPT_M,
+              ),
+          ) &&
+          Math.min(one.m, mate.m) < HEAR_M + (one.chat ? 2 : 0);
+      let { chat } = one;
+      if (chat && !free) {
+        for (const p of pair) if (p.speech) fallSilent(p);
+        endChat(chat);
+        hush = Math.min(hush, 0.4);
+        continue;
+      }
+      if (!free) continue;
+      if (!chat) {
+        const next = pairTalk(
+          [one.spot.npc.id, mate.spot.npc.id],
+          one.spot.npc.trade,
+          sharedMs,
+        );
+        if (
+          !next ||
+          sharedMs < next.atMs ||
+          sharedMs > next.atMs + JOIN_MS ||
+          hush ||
+          pair.some((p) => p.speech)
+        )
+          continue;
+        chat = {
+          lines: next.talk.lines,
+          who: next.first ? [mate, one] : [one, mate],
+          line: -1,
+          rest: 0,
+        };
+        one.chat = mate.chat = chat;
+      }
+      // Nobody talks into it.
+      hush = Math.max(hush, 0.5);
+      if (chat.who.some((p) => p.speech)) continue;
+      if (chat.line + 1 >= chat.lines.length) {
+        endChat(chat);
+        hush = ALL_S;
+      } else if ((chat.rest -= dt) <= 0) {
+        chat.line++;
+        chat.rest = BREATH_S;
+        const text = chat.lines[chat.line]!;
+        // The answer waits for the reader, but not as long as a lone remark.
+        say(chat.who[chat.line % 2]!, text, 0.7 + text.length * 0.025);
+      }
+    }
+  }
+
   return {
     add(spot: PersonSpot) {
       const { npc, post } = spot;
@@ -146,6 +267,7 @@ export function createStationPeople() {
           trade: npc.trade,
           counterM: post.counter?.gapM,
           noticeM: spot.noticeM,
+          seated: !!post.seat,
         }),
         waking: false,
         unseen: 0,
@@ -157,6 +279,7 @@ export function createStationPeople() {
       return () => {
         if (all.get(npc.id) !== one) return;
         all.delete(npc.id);
+        if (one.chat) endChat(one.chat);
         one.body?.dispose();
         one.body = undefined;
       };
@@ -208,11 +331,16 @@ export function createStationPeople() {
           near.push({ one, m });
         else {
           one.speech = undefined;
+          if (one.chat) endChat(one.chat);
           changed = sleep(one) || changed;
         }
       }
       near.sort((a, b) => a.m - b.m);
       const awake = frame.reducedMotion ? 0 : LIVING;
+      chatter(
+        near.map(({ one }) => one),
+        frame,
+      );
       near.forEach(({ one, m }, i) => {
         const { spot, mind } = one,
           seen = one.unseen === 0;
@@ -236,6 +364,7 @@ export function createStationPeople() {
           busy: !!frame.busy && !held.has(spot.npc.id) && m < 4,
           held: held.get(spot.npc.id),
           bought: frame.sold.has(spot.npc.id) ? player.id : undefined,
+          chat: chatOf(one),
         });
         const wished = mind.wish();
         if (wished) one.wish = { on: wished, left: WISH_S };
@@ -262,8 +391,7 @@ export function createStationPeople() {
           // What is still in the air when the shop's window opens is over.
           if (frame.busy && m < HEAR_M) said.left = hush = 0;
           if (said.left <= 0 || m > HEAR_M + 2 || !seen || frame.quiet) {
-            one.speech = undefined;
-            one.body?.talk.stop();
+            fallSilent(one);
           }
         } else if (
           wish &&
@@ -279,13 +407,9 @@ export function createStationPeople() {
           const remark = npcRemark(spot.npc, wish, frame.sharedMs, one.heard);
           if (remark) {
             one.heard = [...one.heard.slice(-5), remark.id];
-            const { text } = remark,
-              seconds = one.body ? talkSeconds(text) : 0;
-            one.speech = { text, shown: 0, left: seconds + readS(text) };
-            one.silent = one.speech.left + SELF_S;
-            hush = one.speech.left + ALL_S;
-            one.body?.talk.say(text);
-            mind.speak(seconds + 0.6);
+            say(one, remark.text, readS(remark.text));
+            one.silent = one.speech!.left + SELF_S;
+            hush = one.speech!.left + ALL_S;
           }
         }
         one.body?.step(frame.dt, mind.act, spot.post);

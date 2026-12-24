@@ -4,7 +4,11 @@
  * person, so it can be tested without a body. Everything is in the person's own
  * frame: metres ahead of their post and to their right, turns to their left.
  */
-import type { NpcManner, NpcTrade } from "@sidereal/content/npcs";
+import {
+  type NpcManner,
+  type NpcTrade,
+  servesShop,
+} from "@sidereal/content/npcs";
 import type { NpcOccasion } from "@sidereal/content/npc-remarks";
 import type { CrewMood } from "../crew/crew-talk";
 import {
@@ -33,6 +37,9 @@ export interface Sense {
   /** A real conversation holds them: eyes on the one they talk with, no
    * remarks of their own. */
   held?: { mood?: CrewMood };
+  /** They chat with their mate, who is there: eyes on them, and one of the two
+   * speaks. */
+  chat?: { ahead: number; right: number; speaks: boolean };
 }
 export interface Act {
   ahead: number;
@@ -58,6 +65,8 @@ const NOTICE_M = 4.6,
 /** Turns of the body from its post. The room that watches agrees with it, so
  * nobody turns their back to the counter they look after. */
 const TURN_MAX = 1.05,
+  /** Without a counter. */
+  TURN_FREE = 2.2,
   /** The head does this much alone, radians. */
   NECK_ALONE = 0.5;
 const PACE = 0.55;
@@ -173,7 +182,14 @@ const TRADES: Readonly<Record<NpcTrade, readonly Job[]>> = {
   supplies: ["tablet", "shelf", "wipe"],
   freight: ["type", "tablet", "tablet"],
   crest: ["type", "tablet", "shelf"],
+  watch: ["hips", "fold", "rest"],
+  dock: ["tablet", "tablet", "hips"],
+  visitor: ["tablet", "tablet", "chin"],
 };
+/** What one can do on a chair. */
+const SEATED: ReadonlySet<Job> = new Set(["rest", "tablet"]);
+/** Visitors have their own things to think about. */
+const SHY = 0.45;
 /** Seconds that a job takes. */
 const LASTS: Readonly<Record<Job, readonly [number, number]>> = {
   rest: [3, 7],
@@ -254,6 +270,8 @@ export interface MindOptions {
   /** How near somebody is noticed: further in a shop with a room of its own
    * than beside a street where people only pass. */
   noticeM?: number;
+  /** On a chair: no steps, and only the head turns. */
+  seated?: boolean;
 }
 /** For who has a room of their own. */
 export const NOTICE_ROOM_M = 6.6;
@@ -269,18 +287,28 @@ export function createMind(person: MindOptions) {
   const within = (lo: number, hi: number) => lo + random() * (hi - lo);
   const one = <T>(from: readonly T[]) =>
     from[Math.floor(random() * from.length)]!;
+  const shop = servesShop(person.trade),
+    talk = WAYS[person.manner].talk * (person.trade === "visitor" ? SHY : 1),
+    turnMax = person.seated ? 0 : shop ? TURN_MAX : TURN_FREE,
+    can = (job: Job) =>
+      (stepUp !== undefined || !needsCounter(job)) &&
+      // Shelves are where the goods are.
+      (shop || job !== "shelf") &&
+      (!person.seated || SEATED.has(job));
   const ways = WAYS[person.manner],
     noticeM = person.noticeM ?? NOTICE_M,
     stepUp =
       person.counterM === undefined
         ? undefined
         : Math.max(0, person.counterM - AT_COUNTER_M),
-    jobs = [...TRADES[person.trade], ...ways.own, "stretch" as const].filter(
-      (job) => stepUp !== undefined || !needsCounter(job),
-    ),
-    serving = ways.serve.filter(
-      (job) => stepUp !== undefined || !needsCounter(job),
-    );
+    jobs = [
+      ...TRADES[person.trade],
+      ...ways.own,
+      "stretch" as const,
+      ...(shop ? [] : (["rest"] as const)),
+    ].filter(can),
+    serving = [...ways.serve.filter(can)];
+  if (!serving.length) serving.push("rest");
 
   const act: Act = {
     ahead: 0,
@@ -316,7 +344,9 @@ export function createMind(person: MindOptions) {
     mutterIn = within(20, 90),
     /** Things they are about to do. */
     plans: { in: number; run: () => void }[] = [],
-    want: NpcOccasion | undefined;
+    want: NpcOccasion | undefined,
+    chatting = false,
+    speaks = false;
 
   const after = (s: number, run: () => void) => plans.push({ in: s, run });
   function feel(mood: CrewMood, s: number) {
@@ -324,7 +354,7 @@ export function createMind(person: MindOptions) {
     moodLeft = s;
   }
   function gesture(clip: Gesture | undefined) {
-    if (!clip || gestureLeft > 0) return;
+    if (!clip || gestureLeft > 0 || person.seated) return;
     // Arms that hang down for a shrug would go into the counter.
     if (clip === "shrug" && act.ahead > 0.12) clip = "nod";
     act.gesture = { clip, count: ++count, hands: GESTURE_HANDS[clip] };
@@ -347,7 +377,7 @@ export function createMind(person: MindOptions) {
       yaw:
         job === "shelf"
           ? (random() < 0.5 ? -1 : 1) * within(0.7, TURN_MAX)
-          : job === "tablet"
+          : job === "tablet" && !person.seated
             ? within(-0.35, 0.35)
             : 0,
     };
@@ -429,7 +459,7 @@ export function createMind(person: MindOptions) {
       after(within(0.45, 0.9), () => {
         gesture(hello);
         feel(ways.welcome, 6);
-        if (random() < ways.talk) after(0.35, () => (want = "greet"));
+        if (random() < talk) after(0.35, () => (want = "greet"));
       });
     }
     if (visit.nearest < 3.4 && visit.far > noticeM - WELCOME_M) farewell(visit);
@@ -440,7 +470,7 @@ export function createMind(person: MindOptions) {
     visit.left = true;
     after(0.15, () => {
       gesture(one(ways.farewell));
-      if (random() < ways.talk * (visit.bought ? 1 : 0.7)) want = "leave";
+      if (random() < talk * (visit.bought ? 1 : 0.7)) want = "leave";
     });
   }
 
@@ -468,7 +498,24 @@ export function createMind(person: MindOptions) {
       attend = Math.max(0, attend - dt);
       speaking = Math.max(0, speaking - dt);
       const close = !!visit && visit.far < SERVE_M;
-      const attending = !!them && (attend > 0 || close || !!sense.held);
+      const { chat } = sense,
+        // Who chats sees nobody else until it is over.
+        attending = !chat && !!them && (attend > 0 || close || !!sense.held),
+        watched = chat ?? (attending ? them : undefined);
+      if (!!chat !== chatting) {
+        chatting = !!chat;
+        seenAt = 0;
+        away = undefined;
+        // A greeting for somebody who left in the meantime comes too late.
+        if (!chat && !them) plans = [];
+        if (!chat && them) attend = Math.max(attend, within(2, 4));
+      }
+      if (chat && speaks !== chat.speaks) {
+        // What the other one said gets an answer of the head at least.
+        if (gestureLeft <= 0 && random() < 0.3)
+          gesture(chat.speaks && random() < 0.3 ? "shrug" : "nod");
+        speaks = chat.speaks;
+      }
 
       // Only who bought something is thanked for it, by eye and by word.
       if (buyer && !buyer.gone) {
@@ -488,7 +535,7 @@ export function createMind(person: MindOptions) {
         visit.browse -= dt;
         if (visit.browse <= 0 && !speaking) {
           visit.browse = within(70, 140);
-          if (random() < ways.talk) {
+          if (random() < talk) {
             want = "browse";
             feel(ways.waiting, 4);
           }
@@ -501,7 +548,7 @@ export function createMind(person: MindOptions) {
           want = "idle";
         }
       }
-      if (!sense.busy) {
+      if (!sense.busy && !chat) {
         const due: (() => void)[] = [];
         for (const plan of plans) if ((plan.in -= dt) <= 0) due.push(plan.run);
         plans = plans.filter((plan) => plan.in > 0);
@@ -533,7 +580,7 @@ export function createMind(person: MindOptions) {
       // The weight goes from one leg to the other now and then.
       shiftLeft -= dt;
       if (shiftLeft <= 0) {
-        shift = (shift > 0 ? -1 : 1) * within(0.008, 0.018);
+        shift = person.seated ? 0 : (shift > 0 ? -1 : 1) * within(0.008, 0.018);
         shiftLeft = within(4, 11);
       }
 
@@ -542,10 +589,10 @@ export function createMind(person: MindOptions) {
       act.look = undefined;
       act.eyes = 0;
       let round = place.yaw;
-      if (attending && them) {
+      if (watched) {
         const angle = Math.atan2(
-          -(them.right - act.right),
-          them.ahead - act.ahead,
+          -(watched.right - act.right),
+          watched.ahead - act.ahead,
         );
         seenAt += dt;
         awayIn -= dt;
@@ -568,14 +615,14 @@ export function createMind(person: MindOptions) {
             up: away.down,
           };
           act.eyes = away.to > act.yaw ? -1 : 1;
-        } else act.look = { ahead: them.ahead, right: them.right };
+        } else act.look = { ahead: watched.ahead, right: watched.right };
         if (seenAt < 0.22 && Math.abs(angle - act.yaw) > 0.3)
           act.eyes = angle > act.yaw ? -1 : 1;
         // The body waits a moment, and stays while the neck can do it.
         if (seenAt > 0.4) {
           const off = angle - turned;
           if (Math.abs(off) > NECK_ALONE)
-            turned = clamp(angle - Math.sign(off) * 0.12, -TURN_MAX, TURN_MAX);
+            turned = clamp(angle - Math.sign(off) * 0.12, -turnMax, turnMax);
         }
         round = needsCounter(act.job) ? turned * 0.55 : turned;
       } else {

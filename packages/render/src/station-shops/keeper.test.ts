@@ -133,7 +133,10 @@ it("wakes somebody up in a body that costs no more draws than the still one", as
     const still = await keepers.stand("general", "bright");
     const few = shown().length;
     still!.setEnabled(false);
-    const body = await keepers.wake("general", "bright", () => true);
+    const body = await keepers.wake(
+      shopKeeperLook("general", "bright"),
+      () => true,
+    );
     expect(shown()).toHaveLength(few);
     expect(new Set(shown())).toEqual(new Set(body!.meshes));
     expect(body!.meshes.every((m) => m.skeleton)).toBe(true);
@@ -184,7 +187,7 @@ it("wakes somebody up in a body that costs no more draws than the still one", as
     body!.dispose();
     expect(shown()).toEqual([]);
     expect(
-      await keepers.wake("general", "bright", () => false),
+      await keepers.wake(shopKeeperLook("general", "bright"), () => false),
     ).toBeUndefined();
     expect(shown()).toEqual([]);
   } finally {
@@ -199,7 +202,10 @@ it("stands the right way round from the first picture on", async () => {
   const { engine, scene, keepers } = fitting();
   const turn = setInterval(() => scene.render(), 5);
   try {
-    const body = (await keepers.wake("general", "bright", () => true))!;
+    const body = (await keepers.wake(
+      shopKeeperLook("general", "bright"),
+      () => true,
+    ))!;
     clearInterval(turn);
     // Its place in the shop, turned away from how it stood when it was dressed.
     const room = new TransformNode("room", scene);
@@ -243,7 +249,10 @@ it("steps back from the counter without turning round", async () => {
   const { engine, scene, keepers } = fitting();
   const turn = setInterval(() => scene.render(), 5);
   try {
-    const body = (await keepers.wake("weapons", "bright", () => true))!;
+    const body = (await keepers.wake(
+      shopKeeperLook("weapons", "bright"),
+      () => true,
+    ))!;
     clearInterval(turn);
     vi.spyOn(engine, "getDeltaTime").mockReturnValue(1000 / 30);
     let was: Vector3 | undefined,

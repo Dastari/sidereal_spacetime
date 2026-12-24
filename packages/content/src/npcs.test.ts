@@ -1,6 +1,14 @@
 import { expect, it } from "vitest";
 import { STATION_SHOPS } from "./station-shops";
-import { NPC_MANNERS, npcProfile, npcsOf, shopNpc } from "./npcs";
+import {
+  NPC_MANNERS,
+  npcProfile,
+  npcsOf,
+  postNpc,
+  servesShop,
+  shopNpc,
+} from "./npcs";
+import { STATION_POSTS } from "./station-posts";
 import PEOPLE from "./people-names.json";
 import {
   NPC_OCCASIONS,
@@ -10,7 +18,9 @@ import {
 } from "./npc-remarks";
 import { shopKeeperLook } from "./station-shop-keepers";
 
-const everybody = npcsOf("keystone");
+const all = npcsOf("keystone"),
+  everybody = all.filter(({ trade }) => servesShop(trade)),
+  posted = all.filter(({ trade }) => !servesShop(trade));
 
 it("gives every shop one person with a name of their own and the known look", () => {
   expect(everybody).toHaveLength(STATION_SHOPS.length);
@@ -124,4 +134,31 @@ it("refuses a line that nobody could say, by name", () => {
   expect(() =>
     readNpcRemarks({ remarks: [NPC_REMARKS[0], NPC_REMARKS[0]] }),
   ).toThrow(/of its own/);
+});
+
+it("has somebody with a role, clothes and words of their own at every post", () => {
+  expect(posted).toHaveLength(STATION_POSTS.length);
+  expect(new Set(all.map(({ id }) => id)).size).toBe(all.length);
+  const generic = new Set(
+    NPC_REMARKS.filter((r) => !r.trades).map(({ id }) => id),
+  );
+  for (const post of STATION_POSTS) {
+    const npc = postNpc(post)!;
+    expect(npc).toMatchObject({ role: post.role, trade: post.trade });
+    expect(npc.look.bodyType).toBe(post.bodyType);
+    for (const on of ["greet", "browse", "leave", "idle"] as const)
+      for (let i = 0; i < 40; i++) {
+        const said = npcRemark(npc, on, i * 20_000)!;
+        // They sell nothing, so they do not talk like a shop.
+        expect(generic, said.id).not.toContain(said.id);
+      }
+    expect(npcRemark(npc, "buy", 0)).toBeUndefined();
+    if (post.mate) {
+      const mate = STATION_POSTS.find(
+        (p) => p.id === post.mate && p.planId === post.planId,
+      )!;
+      expect(mate.mate).toBe(post.id);
+      expect(mate.trade).toBe(post.trade);
+    }
+  }
 });

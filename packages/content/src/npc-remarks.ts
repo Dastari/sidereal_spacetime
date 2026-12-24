@@ -3,7 +3,13 @@
  * Conversations and quests are something else (#879).
  */
 import file from "./npc-remarks.v1.json";
-import { NPC_MANNERS, NPC_TRADES, type NpcManner, type NpcTrade } from "./npcs";
+import {
+  NPC_MANNERS,
+  NPC_TRADES,
+  type NpcManner,
+  type NpcTrade,
+  servesShop,
+} from "./npcs";
 
 export const NPC_OCCASIONS = [
   "greet",
@@ -19,7 +25,8 @@ export interface NpcRemark {
   id: string;
   on: NpcOccasion;
   text: string;
-  /** Who would say it; everybody when left out. */
+  /** Who would say it; everybody in a shop when left out. Guards, dock staff
+   * and visitors sell nothing: they say only the lines of their trade. */
   manners?: readonly NpcManner[];
   trades?: readonly NpcTrade[];
   /** Only in a shop with a room of its own: nobody comes "in" at a kiosk. */
@@ -67,7 +74,7 @@ export function readNpcRemarks(data: unknown): readonly NpcRemark[] {
 }
 export const NPC_REMARKS = readNpcRemarks(file);
 
-const mix = (text: string) => {
+export const mix = (text: string) => {
   let n = 0x811c9dc5;
   for (const letter of text)
     n = Math.imul(n ^ letter.charCodeAt(0), 0x01000193);
@@ -96,7 +103,7 @@ export function npcRemark(
       r.when === undefined &&
       (!r.room || !!npc.indoors) &&
       (!r.manners || r.manners.includes(npc.manner)) &&
-      (!r.trades || r.trades.includes(npc.trade)),
+      (r.trades ? r.trades.includes(npc.trade) : servesShop(npc.trade)),
   );
   const fresh = fits.filter((r) => !heard.includes(r.id)),
     from = fresh.length ? fresh : fits;

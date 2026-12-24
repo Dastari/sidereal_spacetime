@@ -682,6 +682,228 @@
       "on": "idle",
       "text": "Lost property, day nine. Still a left boot.",
       "trades": ["supplies", "goods"]
+    },
+    {
+      "id": "greet-watch-1",
+      "on": "greet",
+      "text": "Good day. Everything quiet. I like quiet.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "greet-watch-2",
+      "on": "greet",
+      "text": "Hello. Morning or evening, the lamps never say.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "greet-watch-3",
+      "on": "greet",
+      "text": "Keep to the right, please. Nobody does, but I keep asking.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "greet-watch-4",
+      "on": "greet",
+      "text": "Welcome to Keystone. Walk, don't run. They polish the floor.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "browse-watch-1",
+      "on": "browse",
+      "text": "Lost? The signs are right. Mostly.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "browse-watch-2",
+      "on": "browse",
+      "text": "You may stand here. I do it all day.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "browse-watch-3",
+      "on": "browse",
+      "text": "Nothing to see here. I check every hour.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "leave-watch-1",
+      "on": "leave",
+      "text": "Safe travels.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "leave-watch-2",
+      "on": "leave",
+      "text": "Good day. Stay out of trouble.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "leave-watch-3",
+      "on": "leave",
+      "text": "Off you go, then. Mind the steps.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "idle-watch-1",
+      "on": "idle",
+      "text": "Nine hours on these feet. Eight of them on the left.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "idle-watch-2",
+      "on": "idle",
+      "text": "The drones do the chasing. I do the smiling.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "idle-watch-3",
+      "on": "idle",
+      "text": "If that lamp hums once more, I'll hum back.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "idle-watch-4",
+      "on": "idle",
+      "text": "Nothing happened today. I wrote it down twice.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "greet-dock-1",
+      "on": "greet",
+      "text": "Mind the crates. They don't mind you.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "greet-dock-2",
+      "on": "greet",
+      "text": "Hello. If something beeps, step aside.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "greet-dock-3",
+      "on": "greet",
+      "text": "Careful here. Everything is heavier than it looks.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "browse-dock-1",
+      "on": "browse",
+      "text": "Want to help? Lift with the legs.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "browse-dock-2",
+      "on": "browse",
+      "text": "Don't lean on that. Or on that.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "browse-dock-3",
+      "on": "browse",
+      "text": "It says this side up. It lies.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "leave-dock-1",
+      "on": "leave",
+      "text": "Watch your toes out there.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "leave-dock-2",
+      "on": "leave",
+      "text": "Bye. Thanks for not touching anything heavy.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "idle-dock-1",
+      "on": "idle",
+      "text": "Paper says one pallet. My back says three.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "idle-dock-2",
+      "on": "idle",
+      "text": "Who labelled this 'stuff'? Thank you very much.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "idle-dock-3",
+      "on": "idle",
+      "text": "Fragile on top, fragile below. So which way up?",
+      "trades": ["dock"]
+    },
+    {
+      "id": "idle-dock-4",
+      "on": "idle",
+      "text": "Forty crates. Thirty-nine labels. Every time.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "greet-visitor-1",
+      "on": "greet",
+      "text": "Oh, hello.",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "greet-visitor-2",
+      "on": "greet",
+      "text": "Hi. Don't mind me, I'm only waiting.",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "greet-visitor-3",
+      "on": "greet",
+      "text": "Hello. Do you know when anything leaves here?",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "browse-visitor-1",
+      "on": "browse",
+      "text": "Lovely station. Shame about the chairs.",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "browse-visitor-2",
+      "on": "browse",
+      "text": "I would get up, but then the seat is gone.",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "leave-visitor-1",
+      "on": "leave",
+      "text": "Bye, then.",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "leave-visitor-2",
+      "on": "leave",
+      "text": "Have a good trip, wherever it goes.",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "idle-visitor-1",
+      "on": "idle",
+      "text": "Four hours to wait. I've counted the lamps twice.",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "idle-visitor-2",
+      "on": "idle",
+      "text": "I packed everything. Except the thing I need.",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "idle-visitor-3",
+      "on": "idle",
+      "text": "One more announcement and I'll answer it.",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "idle-visitor-4",
+      "on": "idle",
+      "text": "It looked closer on the map.",
+      "trades": ["visitor"]
     }
   ]
 }

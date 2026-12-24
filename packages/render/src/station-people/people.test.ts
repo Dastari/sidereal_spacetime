@@ -4,6 +4,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
 import { type NpcProfile, npcsOf } from "@sidereal/content/npcs";
 import { NPC_REMARKS } from "@sidereal/content/npc-remarks";
+import { NPC_TALKS } from "@sidereal/content/npc-talks";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { LivingBody } from "./body";
 import { createStationPeople, type PeopleFrame } from "./people";
@@ -19,51 +20,55 @@ afterEach(() => {
 });
 
 /** A row of shopkeepers four metres apart, all looking to the south. */
-function street(many: number, manner: NpcProfile["manner"] = "cheerful") {
+function street(
+  many: number,
+  manner: NpcProfile["manner"] = "cheerful",
+  from = npcsOf("keystone"),
+  mates = false,
+) {
   const people = createStationPeople(),
     awake = new Set<string>(),
     room = new TransformNode("room", scene);
-  const spots = npcsOf("keystone")
-    .slice(0, many)
-    .map((npc, i) => {
-      const still = new TransformNode(npc.id, scene);
-      still.parent = room;
-      still.position.set(i * 4, 0, 0);
-      let gone = false;
-      const leave = people.add({
-        npc: { ...npc, manner },
-        still: () => (gone ? undefined : still),
-        async wake(wanted) {
-          if (!wanted()) return undefined;
-          awake.add(npc.id);
-          let text = "";
-          return {
-            node: new TransformNode("body", scene),
-            talk: {
-              say: (next: string) => (text = next),
-              stop: () => (text = ""),
-              letters: vi.fn(),
-              get text() {
-                return text;
-              },
-              get shown() {
-                return text.length;
-              },
+  const spots = from.slice(0, many).map((npc, i) => {
+    const still = new TransformNode(npc.id, scene);
+    still.parent = room;
+    still.position.set(i * 4, 0, 0);
+    let gone = false;
+    const leave = people.add({
+      npc: { ...npc, manner },
+      still: () => (gone ? undefined : still),
+      async wake(wanted) {
+        if (!wanted()) return undefined;
+        awake.add(npc.id);
+        let text = "";
+        return {
+          node: new TransformNode("body", scene),
+          talk: {
+            say: (next: string) => (text = next),
+            stop: () => (text = ""),
+            letters: vi.fn(),
+            get text() {
+              return text;
             },
-            crown: (to: Vector3) => to.set(i * 4, 1.7, 0),
-            chin: (to: Vector3) => to.set(i * 4, 1.2, 0),
-            step: vi.fn(),
-            dispose: () => awake.delete(npc.id),
-          } as unknown as LivingBody;
-        },
-        room: "row",
-        deck: 2,
-        at: [i * 4, 0],
-        front: [0, -1],
-        post: { counter: { topM: 0.9, gapM: 0.7 } },
-      });
-      return { npc, still, leave, release: () => (gone = true) };
+            get shown() {
+              return text.length;
+            },
+          },
+          crown: (to: Vector3) => to.set(i * 4, 1.7, 0),
+          chin: (to: Vector3) => to.set(i * 4, 1.2, 0),
+          step: vi.fn(),
+          dispose: () => awake.delete(npc.id),
+        } as unknown as LivingBody;
+      },
+      room: "row",
+      deck: 2,
+      at: [i * 4, 0],
+      front: [0, -1],
+      post: mates ? {} : { counter: { topM: 0.9, gapM: 0.7 } },
+      mate: mates ? from[i === 0 ? 1 : 0]!.id : undefined,
     });
+    return { npc, still, leave, release: () => (gone = true) };
+  });
   let ms = 0;
   const run = async (seconds: number, more: Partial<PeopleFrame> = {}) => {
     const said = new Set<string>();
@@ -183,4 +188,55 @@ it("goes on with its work under a camera that nobody stands at", async () => {
   const { awake, run } = street(1);
   expect(await run(12, { onlyCamera: true })).toEqual(new Set());
   expect(awake.size).toBe(1);
+});
+
+const guards = npcsOf("keystone").filter(({ trade }) => trade === "watch");
+const talks = NPC_TALKS.filter(({ trade }) => trade === "watch");
+/** What was said, without the names, in order. */
+const words = (said: Set<string>) =>
+  [...said].map((line) => line.slice(line.indexOf(": ") + 2));
+
+it("lets two who stand together have a whole talk, in turns", async () => {
+  const { run } = street(2, "dry", guards, true),
+    // Near enough to hear, not near enough to disturb.
+    said = [...(await run(280, { people: [{ id: "self", at: [2, -6.5] }] }))],
+    talk = talks.find(({ lines }) =>
+      lines.every((line) => said.some((s) => s.endsWith(`: ${line}`))),
+    )!;
+  expect(talk).toBeDefined();
+  const first = said.findIndex((s) => s.endsWith(`: ${talk.lines[0]}`)),
+    who = said
+      .slice(first, first + talk.lines.length)
+      .map((s) => s.slice(0, s.indexOf(": ")));
+  expect(words(new Set(said.slice(first, first + talk.lines.length)))).toEqual(
+    talk.lines,
+  );
+  who.forEach((id, i) => expect(id).toBe(who[i % 2]));
+  expect(who[0]).not.toBe(who[1]);
+});
+
+it("ends small talk for who comes near, for a window and for silence", async () => {
+  const lines = new Set(talks.flatMap((talk) => talk.lines));
+  for (const more of [
+    { people: [{ id: "self", at: [0, -2] as [number, number] }] },
+    {
+      people: [{ id: "self", at: [2, -6.5] as [number, number] }],
+      quiet: true,
+    },
+    { people: [{ id: "self", at: [2, -6.5] as [number, number] }], busy: true },
+  ]) {
+    const { run } = street(2, "dry", guards, true);
+    expect(words(await run(150, more)).filter((l) => lines.has(l))).toEqual([]);
+  }
+  const { people, run } = street(2, "dry", guards, true);
+  const away: [number, number] = [2, -6.5];
+  // Until one of them speaks a line of a talk.
+  let talking = false;
+  for (let i = 0; i < 2000 && !talking; i++) {
+    await run(0.1, { people: [{ id: "self", at: away }] });
+    talking = people.speech().some(({ text }) => lines.has(text));
+  }
+  expect(talking).toBe(true);
+  await run(0.1, { people: [{ id: "self", at: [0, -2] }] });
+  expect(people.speech().some(({ text }) => lines.has(text))).toBe(false);
 });

@@ -5,7 +5,8 @@
  * computer and in every visit.
  */
 import PEOPLE from "./people-names.json";
-import { shopKeeperLook } from "./station-shop-keepers";
+import { STATION_POSTS, type StationPost } from "./station-posts";
+import { type NpcLook, postLook, shopKeeperLook } from "./station-shop-keepers";
 import {
   FREIGHT_SHOP_ID,
   STATION_SHOPS,
@@ -45,9 +46,15 @@ export const NPC_TRADES = [
   "supplies",
   "freight",
   "crest",
+  "watch",
+  "dock",
+  "visitor",
 ] as const;
 /** What somebody works with: decides the small jobs they do and what they say. */
 export type NpcTrade = (typeof NPC_TRADES)[number];
+/** Those who sell something; the others have a post without a counter. */
+export const servesShop = (trade: NpcTrade) =>
+  trade !== "watch" && trade !== "dock" && trade !== "visitor";
 
 export interface NpcProfile {
   /** `<plan>.<post>`: stable, so other things can be kept under it. */
@@ -58,8 +65,9 @@ export interface NpcProfile {
   trade: NpcTrade;
   manner: NpcManner;
   faction?: string;
-  look: ReturnType<typeof shopKeeperLook>;
-  at: { planId: string; shopId: string };
+  look: NpcLook;
+  /** Behind the counter of a shop, or at a post of the station. */
+  at: { planId: string; shopId?: string; postId?: string };
   /** In a shop with a room of its own, not beside a street. */
   indoors: boolean;
 }
@@ -126,8 +134,25 @@ function keeper(shop: StationShop): NpcProfile {
   };
 }
 
+function poster(post: StationPost): NpcProfile {
+  const id = npcId(post.planId, post.id);
+  return {
+    id,
+    name: NAMES[id] ?? post.role,
+    role: post.role,
+    trade: post.trade,
+    manner: pick(NPC_MANNERS, id, "manner"),
+    look: postLook(post),
+    indoors: false,
+    at: { planId: post.planId, postId: post.id },
+  };
+}
+
 const PROFILES: ReadonlyMap<string, NpcProfile> = new Map(
-  STATION_SHOPS.map(keeper).map((npc) => [npc.id, npc]),
+  [...STATION_SHOPS.map(keeper), ...STATION_POSTS.map(poster)].map((npc) => [
+    npc.id,
+    npc,
+  ]),
 );
 export const npcProfile = (id: string) => PROFILES.get(id);
 export const npcsOf = (planId: string) =>
@@ -135,3 +160,6 @@ export const npcsOf = (planId: string) =>
 /** Who serves in a shop. */
 export const shopNpc = (shop: Pick<StationShop, "id" | "planId">) =>
   PROFILES.get(npcId(shop.planId, shop.id));
+/** Who has a post. */
+export const postNpc = (post: Pick<StationPost, "id" | "planId">) =>
+  PROFILES.get(npcId(post.planId, post.id));

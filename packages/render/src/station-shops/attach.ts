@@ -13,6 +13,7 @@ import {
   type PeopleFrame,
 } from "../station-people/people";
 import { NOTICE_ROOM_M } from "../station-people/mind";
+import { attachStationPosts } from "../station-people/posts";
 import { createShopGoods } from "./goods";
 
 /** What is left of a good that is not at a full shelf. */
@@ -105,6 +106,8 @@ export function attachStationShops(scene: Scene, view: StationView) {
     }),
   ];
   const people = createStationPeople();
+  /** Those without a counter. */
+  const posts = attachStationPosts(scene, view, people, goods.keepers);
   /** Who sold something to the player since the last frame. */
   const sold = new Set<string>();
   let purchases: number | undefined;
@@ -126,7 +129,7 @@ export function attachStationShops(scene: Scene, view: StationView) {
           people.add({
             npc,
             still: () => shown.get(shop.id)?.keeper(),
-            wake: (wanted) => goods.wake(shop.id, shop.fitout, wanted),
+            wake: (wanted) => goods.keepers.wake(npc.look, wanted),
             room,
             noticeM: "room" in shop.place ? NOTICE_ROOM_M : undefined,
             deck: layout.deck,
@@ -205,6 +208,7 @@ export function attachStationShops(scene: Scene, view: StationView) {
     look(deck: number, player: StationPoint) {
       // In a doorway somebody still belongs to the room they come from.
       own = view.station.roomAt(deck, ...player)?.id ?? own;
+      posts.look();
       for (const entry of shops) {
         const { shop, wing, room } = entry;
         if (seen.has(shop.id)) fill(entry);
@@ -231,6 +235,7 @@ export function attachStationShops(scene: Scene, view: StationView) {
     ready: () => Promise.all([...shown.values()].map((s) => s.ready())),
     dispose() {
       for (const off of stop) off();
+      posts.dispose();
       people.dispose();
       for (const made of [...shown.values()]) made.dispose();
       goods.dispose();

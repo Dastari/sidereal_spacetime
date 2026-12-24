@@ -41,6 +41,8 @@ interface Moment {
   reducedMotion?: boolean;
   /** Units left on the shelves, as the server tells them. */
   stock?: { shopId: string; definitionId: string; left: number }[];
+  /** What the player bought last, once the server has said yes. */
+  purchase?: SceneState["shopPurchase"];
   mates?: SceneState["crewmates"];
 }
 /** A camera of the film, on the deck: where it looks, and from where. */
@@ -155,6 +157,7 @@ async function main() {
       constructionSupportElevation: station.decks.get(now.deck)!.elevationM,
       reducedMotion: now.reducedMotion,
       shopStock: now.stock,
+      shopPurchase: now.purchase ?? { shopId: "", count: 0 },
       stationTalk: { busy: now.busy, quiet: now.quiet },
       crewmates: now.mates,
     });

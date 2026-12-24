@@ -11,6 +11,7 @@ type Mind = ReturnType<typeof keeper>;
 interface Told {
   busy?: boolean;
   bought?: string;
+  chat?: { ahead: number; right: number; speaks: boolean };
 }
 /** Runs a mind; `where` is the player's place at a time, seconds. */
 function live(
@@ -60,7 +61,7 @@ it("never jumps: body and hands move no faster than people do", () => {
   for (const npc of npcsOf("keystone").slice(0, 8)) {
     const mind = createMind({
       ...npc,
-      counterM: npc.at.shopId.startsWith("kiosk") ? undefined : 0.7,
+      counterM: npc.at.shopId!.startsWith("kiosk") ? undefined : 0.7,
     });
     let before: Act | undefined;
     live(
@@ -254,5 +255,56 @@ it("stays with somebody who talks to it for real", () => {
     expect(mind.wish()).toBeUndefined();
     expect(mind.act.mood).toBe("worried");
     if (i > 60) expect(mind.act.look?.ahead).toBe(1.8);
+  }
+});
+
+it("looks at the mate in a chat, turns to them, and greets later who came", () => {
+  const guard = () =>
+      createMind({ id: "g", manner: "cheerful", trade: "watch" }),
+    beside = { ahead: 0.4, right: 2 },
+    mind = guard(),
+    looks: number[] = [];
+  const said = live(
+    mind,
+    20,
+    () => ({ ahead: 2, right: 0 }),
+    (act, t) => {
+      if (t > 3 && act.look?.up === undefined) looks.push(act.look!.right);
+    },
+    (t) => ({
+      chat:
+        t < 20 ? { ...beside, speaks: Math.floor(t / 3) % 2 === 0 } : undefined,
+    }),
+  );
+  expect(said).not.toContain("greet");
+  expect(new Set(looks)).toEqual(new Set([2]));
+  // To their right is a negative turn.
+  expect(mind.act.yaw).toBeLessThan(-0.6);
+  live(mind, 6, () => ({ ahead: 2, right: 0 }));
+  expect(Math.abs(mind.act.yaw)).toBeLessThan(0.6);
+});
+
+it("keeps who sits on the chair", () => {
+  for (const manner of NPC_MANNERS) {
+    const mind = createMind({
+        id: manner,
+        manner,
+        trade: "visitor",
+        seated: true,
+      }),
+      jobs = new Set<Job>();
+    live(
+      mind,
+      90,
+      (t) => ({ ahead: 1.5, right: Math.sin(t / 5) * 2 }),
+      (act) => {
+        jobs.add(act.job);
+        expect([act.ahead, act.right, act.yaw]).toEqual([0, 0, 0]);
+        expect(act.gesture).toBeUndefined();
+      },
+    );
+    expect([...jobs].every((job) => job === "rest" || job === "tablet")).toBe(
+      true,
+    );
   }
 });
