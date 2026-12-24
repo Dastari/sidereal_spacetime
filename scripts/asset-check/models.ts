@@ -214,13 +214,14 @@ export function modelsToCheck(
         footprint: [size[0], size[1]],
         stands: true,
         ports: () =>
-          components.components
-            .find(({ id }) => id === piece.id)!
-            .ports.map(({ id, position }, i) => [
-              id,
-              ports[i] && [...ports[i].at, 0],
-              position as unknown as Point,
-            ]),
+          // The largest reactor is a station part, so it is no ship component.
+          (
+            components.components.find(({ id }) => id === piece.id)?.ports ?? []
+          ).map(({ id, position }, i) => [
+            id,
+            ports[i] && [...ports[i].at, 0],
+            position as unknown as Point,
+          ]),
       });
     }
   }

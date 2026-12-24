@@ -71,6 +71,7 @@ import {
 } from "./construction-grammar";
 import {
   FACING_RADIANS,
+  isSideGun,
   mountArc,
   mountTileAccepts,
   mountTileCapacity,
@@ -78,6 +79,8 @@ import {
   mountTileRequired,
   mountTileSlots,
   mountTileSpec,
+  sideGunAxisM,
+  sideGunLengthM,
   type MountArc,
 } from "./ship-mount-tiles";
 import {
@@ -1522,10 +1525,13 @@ function placeTileMount(
   };
 }
 
-/** Fire (or sensor) arc of every tile-mounted weapon and sensor. Recorded for ship-weapon fire. */
+/** Fire (or sensor) arc of every weapon and sensor outside. Recorded for ship-weapon fire. */
 export interface PrefabMountArc extends MountArc {
   mount: string;
-  tile: string;
+  /** The roof tile it stands on. A side gun has none. */
+  tile?: string;
+  /** Barrels of a side gun over the datum of the hull, metres. */
+  heightM?: number;
   component: string;
   category: string;
   /** Plan position of the item (m, prefab frame). */
@@ -1574,7 +1580,41 @@ export function prefabMountArcs(
       });
     }
   }
+  for (const m of doc.mounts) {
+    const arc = sideGunArc(doc, m, catalog.get(m.component), geoms);
+    if (arc) out.push(arc);
+  }
   return out;
+}
+
+/** The arc of a side gun, by what is fitted to the mount; undefined for anything else. */
+export function sideGunArc(
+  doc: ShipPrefabDocumentV1,
+  mount: PrefabMount,
+  spec: PrefabComponentSpec | undefined,
+  geoms: readonly VolumeGeometry[] = doc.volumes.map(volumeGeometry),
+): PrefabMountArc | undefined {
+  if (!doc.mountTiles || mount.attach !== "face" || !spec || !isSideGun(spec))
+    return;
+  const normal = mount.normal ?? "aft",
+    place = placeMount(mount, spec, geoms, doc),
+    out = sideGunAxisM(spec.sizeClass);
+  return {
+    kind: "fixed",
+    boresightRad: FACING_RADIANS[normal],
+    arcDeg: spec.arcDeg ?? 0,
+    traverseDegPerS: spec.trackingDegPerS ?? 0,
+    mount: mount.id,
+    component: spec.id,
+    category: spec.category,
+    at: [
+      place.anchor[0] + NORMAL_VECTOR[normal][0] * out,
+      place.anchor[1] + NORMAL_VECTOR[normal][1] * out,
+    ],
+    heightM: place.anchorZ / 16,
+    rangeM: spec.rangeM ?? 0,
+    linked: 1,
+  };
 }
 
 // ---------------------------------------------------------------- approach zones
@@ -2488,6 +2528,7 @@ export function mountTileCapacityText(
   return `a size-${SIZE_NUMBER[size]} (${size}) ${kind} mount holds ${configs.join(" or ")}`;
 }
 
+const SIZE_FREE = new Set(["weapon", "sensor", "power", "thermal"]);
 /** Validate one roof mount tile and the items on it. */
 export function validateMountTile(
   doc: ShipPrefabDocumentV1,
@@ -2500,13 +2541,6 @@ export function validateMountTile(
   const push = (severity: "error" | "warning", code: string, message: string) =>
     issues.push({ severity, code, message, ref });
   const label = `${tile.size} ${tile.kind} mount`;
-  const size = G.blueprintSizeClasses[doc.sizeClass];
-  if (mountSizeRank(tile.size) > mountSizeRank(size.maxMount))
-    push(
-      "error",
-      "tile.size-class",
-      `A size-${doc.sizeClass} blueprint allows mounts up to ${size.maxMount}; this is ${tile.size}`,
-    );
   const tp = placeMountTile(tile, geoms);
   const roof = roofFootprintIssue(tp.rect, geoms);
   if (roof) push("error", `tile.${roof.code}`, `${label} ${roof.message}`);
@@ -2579,7 +2613,12 @@ export function validateMount(
     return issues;
   }
   const size = G.blueprintSizeClasses[doc.sizeClass];
-  if (mountSizeRank(spec.sizeClass) > mountSizeRank(size.maxMount))
+  // Guns, and what feeds and cools them, may be of any size: room, power, heat and mass decide
+  // (owner, 2026-12-24).
+  if (
+    !SIZE_FREE.has(spec.category) &&
+    mountSizeRank(spec.sizeClass) > mountSizeRank(size.maxMount)
+  )
     err(
       "mount.size-class",
       `${spec.label} is ${spec.sizeClass}; a size-${doc.sizeClass} blueprint allows up to ${size.maxMount}`,
@@ -2596,7 +2635,7 @@ export function validateMount(
     );
   }
   // 2026-09-29 mount rules (documents with `mountTiles`): weapons and sensors only on roof mount
-  // tiles; only propulsion on side/aft faces (edge openings are hull doors, not mounts).
+  // tiles; only propulsion and side guns on side/aft faces (edge openings are hull doors, not mounts).
   const strict = doc.mountTiles !== undefined;
   const onTile = mount.tile !== undefined;
   if (onTile) {
@@ -2625,11 +2664,17 @@ export function validateMount(
       "mount.tile-required",
       `${spec.label} must sit on a roof mount tile (fixed or turret)`,
     );
-  if (strict && mount.attach === "face" && spec.category !== "propulsion")
-    err(
-      "mount.side-engines-only",
-      `Only engines mount on side or aft faces; move ${spec.label} to the roof`,
-    );
+  if (strict && mount.attach === "face" && spec.category !== "propulsion") {
+    const along =
+      mount.normal === "port" || mount.normal === "starboard" ? 0 : 1;
+    if (!isSideGun(spec))
+      err(
+        "mount.side-engines-only",
+        `Only engines and side guns mount on side or aft faces; move ${spec.label} to the roof`,
+      );
+    else if (!Number.isInteger(mount.at[along] - spec.cells[0] / 2))
+      err("mount.face-grid", `${spec.label} must stand on whole tiles`);
+  }
   if (mount.attach === "interior") {
     if (!spec.attach.includes("interior"))
       err("mount.attach", `${spec.label} is not an interior module`);
@@ -2773,6 +2818,26 @@ export function validateMount(
             "mount.face-covered",
             `${spec.label} face is covered by volume ${o.volume.id}`,
           );
+      // Barrels are longer than their mount is deep.
+      const half = spec.cells[0] / 2 - 0.05;
+      const inHull = (out: number, across: number) =>
+        geoms.some(
+          (o) =>
+            o.outline &&
+            o.z[0] < place.z[1] &&
+            place.z[0] < o.z[1] &&
+            insideOutline(
+              o.outline,
+              mount.at[0] + nx * out - ny * across,
+              mount.at[1] + ny * out + nx * across,
+            ),
+        );
+      if (isSideGun(spec))
+        for (let out = sideGunLengthM(spec.sizeClass); out > 0.3; out -= 0.25)
+          if ([-half, 0, half].some((across) => inHull(out, across))) {
+            err("mount.barrels", `${spec.label} points into the hull`);
+            break;
+          }
     }
   }
   for (const o of others) {
@@ -4031,10 +4096,11 @@ const INSTALLED = new Map([
   ["cry.m.shard-plan", thrusters("shard-plan-propulsion-v1", 2.5)],
   [
     "fed.s.shuttle-plan",
+    // Two engines on so small a hull: together they give just what the flight computer uses.
     planPropulsion(
-      "shuttle-plan-propulsion-v1",
+      "shuttle-plan-propulsion-v2",
       "thrust-block.sm",
-      1,
+      0.59,
       1.1,
       1.15,
     ),

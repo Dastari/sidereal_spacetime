@@ -1,5 +1,13 @@
 import { expect, test } from "vitest";
-import { mergeCrewAppearance, resolveCrewAppearance } from "./appearance";
+import { wornModel } from "@sidereal/content/item-models";
+import {
+  looseLook,
+  mergeCrewAppearance,
+  resolveCrewAppearance,
+  wornColours,
+} from "./appearance";
+import { garmentPalette } from "./crew-study-outfit";
+import { wornItemPalette } from "./worn-item-view";
 
 test("legacy defaults are adult and neutral, while uniform changes preserve explicit personal choices", () => {
   expect(resolveCrewAppearance({})).toMatchObject({
@@ -55,4 +63,22 @@ test("omitted face shapes keep classic body defaults, explicit shapes survive bo
   expect(() =>
     resolveCrewAppearance({ faceVariant: "missing" as never }),
   ).toThrow("Unknown crew face");
+});
+
+test("the starter pack has one look on the back, in the bag and on the floor, whatever else is worn", () => {
+  const pack = { id: "field-pack", equipSlot: "back" };
+  const model = wornModel(pack)!;
+  for (const look of [{}, { suit: "#335577", accent: "#ffcc00" }])
+    for (const uniform of ["", "crew-engineer-uniform", "crew-medic-uniform"]) {
+      const own = {
+        ...look,
+        ...wornColours(look, [
+          { definitionId: uniform, equipmentSlot: uniform && "uniform" },
+        ]),
+        equippedComponents: { back: model.id },
+      };
+      const worn = garmentPalette(own, model.part);
+      expect(wornItemPalette(pack, model, own)).toEqual(worn);
+      expect(looseLook(pack, look)!.suit).toBe(worn.suit_primary);
+    }
 });

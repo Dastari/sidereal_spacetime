@@ -24,7 +24,6 @@ import {
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
-const kitchen = "pale-studless.kitchen.standard";
 const table = "pale-studless.table.standard";
 const sofa = "shipyard.equipment.lounge-sofa";
 const crate = "cargo.standard.medium";
@@ -170,14 +169,7 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
   ],
   fixtures: [
     ...commandPost([24, 0]),
-    fixture("table-a", table, [12.9, 1.6], "port"),
-    fixture("table-b", table, [14.4, 1.6], "port"),
-    fixture("arms-a", locker, [12.2, -2.8], "port"),
-    fixture("arms-b", locker, [12.95, -2.8], "port"),
-    fixture("suits", locker, [12.2, -2.2], "fore"),
-    fixture("kitchen-a", kitchen, [12.2, 3.4], "fore"),
-    fixture("kitchen-b", kitchen, [12.2, 4.15], "fore"),
-    fixture("kitchen-c", kitchen, [12.2, 4.9], "fore"),
+    fixture("suits", locker, [16.3, -3.95], "aft"),
     fixture("sofa", sofa, [13.8, 3.4], "fore"),
     fixture("crate-a", crate, [7.2, 7.8], "starboard"),
     fixture("crate-b", crate, [8.2, 7.8], "starboard"),
@@ -185,10 +177,20 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("crate-d", crate, [7.2, 6.3], "fore"),
     fixture("locker-a", locker, [5.2, 1.3], "fore"),
     fixture("locker-b", locker, [5.2, 2.1], "fore"),
-    fixture("desk", table, [17.2, 3.3], "fore"),
     fixture("chest", locker, [20.3, 1.2], "aft"),
     fixture("sickbed", bed, [18.4, -2.2], "starboard"),
     fixture("medicine", locker, [17.9, -4.9], "port"),
+    fixture("mess", "cabin.mess.3", [12.95, 0.65], "port"),
+    fixture("arms-a", "cabin.locker.gun", [12.2, -2.8], "port"),
+    fixture("arms-b", "cabin.locker.gun", [13.2, -2.8], "port"),
+    fixture("stove", "cabin.stove", [12.2, 3.4], "fore"),
+    fixture("sink", "cabin.sink", [12.2, 4.4], "fore"),
+    fixture("cold-store", "cabin.cold-store", [12.2, 5.4], "fore"),
+    fixture("shower", "cabin.shower", [10.2, 3.95], "starboard"),
+    fixture("toilet", "cabin.toilet", [11.1, 4.1], "starboard"),
+    fixture("basin", "cabin.basin", [10.2, 3.05], "fore"),
+    fixture("desk", "cabin.desk", [17.2, 3.25], "fore"),
+    fixture("desk-chair", "cabin.chair.desk", [17.95, 3.6], "aft"),
     fixture("chair", "shipyard.equipment.pilot-seat", [23, 0], "fore"),
   ],
   wakeBeside: "bunk-a",
