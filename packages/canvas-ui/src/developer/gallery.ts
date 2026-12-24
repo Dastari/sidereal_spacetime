@@ -21,6 +21,7 @@ import {
 } from "./definitions";
 import { drawDeveloperMarkers } from "./markers";
 import { createDeveloperOutliner } from "./outliner";
+import { createDeveloperPeople } from "./people";
 import { createDeveloperSystem } from "./system";
 
 const SHIPS = ["Wren 12", "Heron 01", "Pack Mule 07"];
@@ -539,4 +540,227 @@ const system: KitPage = {
     };
   },
 };
-export const pages: readonly KitPage[] = [parts, changes, definitions, system];
+
+const peoplePage: KitPage = {
+  id: "people",
+  title: "People",
+  create(ui) {
+    const view = createDeveloperPeople(ui, "sample-people");
+    let selected: string | undefined = "post:arrivals-gate";
+    const select = (id: string | undefined) => {
+      selected = id;
+      ui.invalidate();
+    };
+    return ({ area }) => {
+      const h = Math.max(620, area.h);
+      view.draw(
+        { ...area, h },
+        {
+          outliner: {
+            title: "People",
+            icon: "users",
+            nodes: [
+              {
+                id: "shops",
+                label: "Shops and counters",
+                icon: iconPainter("store"),
+                children: [
+                  {
+                    id: "shop:armoury",
+                    label: "Armoury",
+                    icon: iconPainter("store"),
+                  },
+                  {
+                    id: "shop:medbay",
+                    label: "Medical",
+                    icon: iconPainter("store"),
+                  },
+                ],
+              },
+              {
+                id: "guards",
+                label: "Guards and dock",
+                icon: iconPainter("shield"),
+                children: [
+                  {
+                    id: "post:arrivals-gate",
+                    label: "Gate guard",
+                    detail: "Guard / Watch",
+                    icon: iconPainter("user"),
+                  },
+                  {
+                    id: "post:arrivals-baggage",
+                    label: "Baggage guard",
+                    detail: "Guard / Watch",
+                    icon: iconPainter("user"),
+                  },
+                ],
+              },
+              {
+                id: "visitors",
+                label: "Visitors",
+                icon: iconPainter("users"),
+                children: [
+                  {
+                    id: "post:visitor-arrivals",
+                    label: "Visitor",
+                    detail: "Seated",
+                    icon: iconPainter("user"),
+                  },
+                ],
+              },
+            ],
+            total: 5,
+            selected,
+            select,
+            goTo: select,
+          },
+          add: { label: "New person", run: nothing },
+          title: "Keystone, draft 1",
+          detail: "Deck 2 · 1 difference",
+          tools: [
+            {
+              id: "open",
+              label: "Drafts",
+              text: true,
+              icon: iconPainter("folder"),
+              action: nothing,
+            },
+            {
+              id: "add",
+              label: "Place on floor",
+              icon: iconPainter("add"),
+              action: nothing,
+            },
+          ],
+          floor: {
+            bounds: [0, 0, 80, 60],
+            rooms: [
+              {
+                id: "arrivals",
+                name: "Arrivals hall",
+                color: "#4fd1c5",
+                outline: [
+                  { x: 4, y: 4 },
+                  { x: 44, y: 4 },
+                  { x: 44, y: 34 },
+                  { x: 4, y: 34 },
+                ],
+              },
+              {
+                id: "market",
+                name: "Market row",
+                color: "#a987e0",
+                outline: [
+                  { x: 44, y: 4 },
+                  { x: 76, y: 4 },
+                  { x: 76, y: 34 },
+                  { x: 44, y: 34 },
+                ],
+              },
+              {
+                id: "medical",
+                name: "Medical",
+                color: "#7fd07a",
+                outline: [
+                  { x: 4, y: 34 },
+                  { x: 36, y: 34 },
+                  { x: 36, y: 56 },
+                  { x: 4, y: 56 },
+                ],
+              },
+            ],
+            people: [
+              {
+                id: "post:arrivals-gate",
+                name: "Gate guard",
+                icon: "user",
+                color: "#4fd1c5",
+                x: 18,
+                y: 18,
+                facing: -1.8,
+                draggable: true,
+              },
+              {
+                id: "post:arrivals-baggage",
+                name: "Baggage guard",
+                icon: "user",
+                color: "#4fd1c5",
+                x: 26,
+                y: 18,
+                facing: 1.8,
+                draggable: true,
+              },
+              {
+                id: "shop:medbay",
+                name: "Medical",
+                icon: "store",
+                color: "#7fd07a",
+                x: 20,
+                y: 44,
+                facing: 0,
+              },
+            ],
+            links: [
+              { id: "mate-1", from: { x: 18, y: 18 }, to: { x: 26, y: 18 } },
+            ],
+          },
+          selected,
+          select,
+          form: selected
+            ? {
+                title: "GATE GUARD",
+                detail: "Guard / Watch · Draft",
+                icon: "user",
+                close: () => select(undefined),
+                tools: [
+                  {
+                    id: "focus",
+                    label: "Show",
+                    text: true,
+                    icon: iconPainter("target-lock"),
+                    action: nothing,
+                  },
+                ],
+                groups: [
+                  {
+                    id: "who",
+                    title: "Who",
+                    fields: [
+                      {
+                        id: "role",
+                        label: "Role",
+                        kind: "text",
+                        value: "Gate guard",
+                        onChange: nothing,
+                      },
+                      {
+                        id: "trade",
+                        label: "Work",
+                        kind: "fact",
+                        value: "Guard / Watch",
+                      },
+                      {
+                        id: "manner",
+                        label: "Manner",
+                        kind: "fact",
+                        value: "Cheerful",
+                      },
+                    ],
+                  },
+                ],
+              }
+            : undefined,
+        },
+      );
+      return h;
+    };
+  },
+};
+export const pages: readonly KitPage[] = [
+  parts,
+  changes,
+  definitions,
+  system,
+  peoplePage,
+];

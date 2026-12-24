@@ -17,6 +17,7 @@
     "./vessel-draft": "./src/vessel-draft.ts",
     "./developer-draft": "./src/developer-draft.ts",
     "./system-draft": "./src/system-draft.ts",
+    "./people-draft": "./src/people-draft.ts",
     "./developer-rights": "./src/developer-rights.ts",
     "./developer-definitions": "./src/developer-definitions.ts",
     "./developer-change": "./src/developer-change.ts",
