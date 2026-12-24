@@ -64,7 +64,7 @@ import type {
   ShipMotionRow,
   BodyMotionRow,
 } from "./shared-world";
-import { shipMotionsIn, writeShipMotion } from "./ship-motion";
+import { shipMotionOf, shipMotionsIn, writeShipMotion } from "./ship-motion";
 interface Actor {
   id: string;
   owner: Identity;
@@ -154,19 +154,23 @@ function motionFields(frame: Motion) {
     cellY: BigInt(cell.cellY),
   };
 }
+function elsewhere(db: SharedWorldDatabase, id: string, systemId: string) {
+  const at = shipMotionOf(db, id) ?? db.bodyWorldMotion.bodyId.find(id);
+  return !!at && at.systemId !== systemId;
+}
 /** One invocation per fixed world tick/system, never once per observer or ship.
  * All ship inertia, hull offsets and control inputs come from compiled authority.
  * Persisted motion retains the authored origin while contacts advance the COM.
  * Parent scheduled reducer must verify ctx.sender === ctx.databaseIdentity. */
 export function stepSharedWorld(
   ctx: SharedPhysicsContext,
-  systemId = SHARED_SYSTEM_SEED.systemId,
+  systemId: string = SHARED_SYSTEM_SEED.systemId,
   hooks: {
     transit?: TransitHooks;
     afterburner?: AfterburnerHooks;
     /** The ship runs dark: no burner, and its main engines at a low limit. */
     runningDark?(shipId: string): boolean;
-    compileDirty(): void;
+    compileDirty(systemId: string): void;
     hullForShip?(shipId: string): EvaShipModel | undefined;
     /** A jump gate has it in its light: it meets nothing. */
     untouchable?(shipId: string): boolean;
@@ -235,7 +239,7 @@ export function stepSharedWorld(
         lastTick === sampleTick ? "sample-already-applied" : "sample-regressed",
     };
   }
-  hooks.compileDirty();
+  hooks.compileDirty(systemId);
   const storedShips = limited(shipMotionsIn(ctx.db, systemId), 60);
   const descriptions = limited(
     ctx.db.systemBody.by_system.filter(systemId),
@@ -603,7 +607,9 @@ export function stepSharedWorld(
     report.changedMotions++;
   }
   if (drift)
-    for (const id of drift.ids()) if (!stored.has(id)) drift.settle(id);
+    for (const id of drift.ids())
+      // What waits in another star system is stepped there.
+      if (!stored.has(id) && !elsewhere(ctx.db, id, systemId)) drift.settle(id);
   const outputs = new Map(
     result.commands.map((command) => [
       command.bodyId,
@@ -648,10 +654,17 @@ export function stepSharedWorld(
       });
       report.changedOutputs++;
     }
+    const transitNow = hooks.transit?.read(command.bodyId);
+    const flight = flights.get(command.bodyId);
+    const inCruise =
+      Boolean(transitNow && transitNow.reason === "") &&
+      Boolean(flight && !flight.hold);
+    const inOverload = overdriven.get(command.bodyId)?.mode === "burn";
     report.changedOutputs += saveJets(
       ctx.db,
       command.bodyId,
       command.actuators,
+      inCruise || inOverload,
     );
   }
   // The step clock already says this sample ran. Without one, write one small clock

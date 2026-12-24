@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ALBATROSS_PLAN,
+  FACTION_SHUTTLES,
   HERON_PLAN,
   JACKAL_PLAN,
   LUMEN_PLAN,
@@ -39,7 +40,8 @@ const catalog = defaultPrefabComponentCatalog();
 type Leg = [string, [number, number], [number, number]];
 
 /** All plans of the new kind: those in the game and those still to look at. */
-const PLANS = [WREN_PLAN, ...SHIP_PLANS];
+const PLANS = [WREN_PLAN, ...SHIP_PLANS],
+  SHUTTLES = [SHUTTLE_PLAN, ...FACTION_SHUTTLES];
 
 describe("every ship plan", () => {
   it("passes the ship rules and survives storage", () =>
@@ -61,10 +63,10 @@ describe("every ship plan", () => {
       },
     ));
 
-  // The shuttle has no bed: one wakes at the pilot's place.
+  // A shuttle has no bed: one wakes at the pilot's place.
   it("wakes people beside a bunk, on free floor", () =>
     every(
-      PLANS.filter((ship) => ship !== SHUTTLE_PLAN).map(
+      PLANS.filter((ship) => !SHUTTLES.includes(ship)).map(
         (ship) => [ship.id, ship] as const,
       ),
       (_, ship) => {
@@ -132,6 +134,17 @@ const LEGS: [ShipPrefabDocumentV1, Leg[]][] = [
       ["chair to the reactor", [6.5, 1.5], [2.5, 1.5]],
     ],
   ],
+  // The others have the same three rooms, the lock always between x 3 and 5.
+  ...FACTION_SHUTTLES.map((ship): [ShipPrefabDocumentV1, Leg[]] => {
+    const [x, y] = prefabPilotChair(ship, catalog)!.at;
+    return [
+      ship,
+      [
+        ["hatch to the chair", [4, ship.mounts[0]!.at[1] + 0.8], [x, y]],
+        ["chair to the reactor", [x, y], [2.5, 1.5]],
+      ],
+    ];
+  }),
   [
     WAYFARER_PLAN,
     [
@@ -382,19 +395,20 @@ it("nothing stands in front of a lock button", () =>
     },
   ));
 
-it("the shuttle has a lock button within reach in each of its three rooms", () => {
-  const model = shipLogicModel(SHUTTLE_PLAN, catalog)!;
-  const at = prefabToShipMetres(SHUTTLE_PLAN);
-  const pressed = (
-    [
-      [2.5, 1.5],
-      [4, 1.4],
-      [6.5, 1.5],
-    ] as const
-  ).map((p) => reachablePanel(model, at(p), "interior")?.deviceId);
-  expect(pressed).toEqual([
-    "personnel-hall-2",
-    "personnel-inside",
-    "personnel-hall",
-  ]);
-});
+it("a shuttle has a lock button within reach in each of its three rooms", () =>
+  every(
+    SHUTTLES.map((ship) => [ship.id, ship] as const),
+    (_, ship) => {
+      const model = shipLogicModel(ship, catalog)!,
+        at = prefabToShipMetres(ship),
+        chair = prefabPilotChair(ship, catalog)!.at;
+      const pressed = ([[2.5, 1.5], [4, 1.5], chair] as const).map(
+        (p) => reachablePanel(model, at([p[0], p[1]]), "interior")?.deviceId,
+      );
+      expect(pressed).toEqual([
+        "personnel-hall-2",
+        "personnel-inside",
+        "personnel-hall",
+      ]);
+    },
+  ));

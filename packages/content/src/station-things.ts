@@ -228,6 +228,101 @@ const PIECES = read({
     "Office",
     "Papers are looked at here, and stamped when they are right.",
   ],
+  "board.main": [
+    "Main switchboard",
+    "Power",
+    "All the power of the station passes through here. Do not lean on it.",
+  ],
+  "frame.battery": [
+    "Battery frame",
+    "Power",
+    "Holds the battery and its bus bars. Hands off the orange ones.",
+  ],
+  "hoist.9": [
+    "Reactor hoist",
+    "Power",
+    "Lifts a reactor core out when it needs work.",
+  ],
+  "plinth.xl": [
+    "Reactor base",
+    "Power",
+    "Cables and coolant run inside it. The chain means: crew of the plant only.",
+  ],
+  "plinth.xxl": [
+    "Large reactor base",
+    "Power",
+    "Four heat exchangers and two sets of cables. The chain means: crew of the plant only.",
+  ],
+  "rack.end.e": [
+    "Pipe rack",
+    "Pipes and tanks",
+    "Power, coolant and fuel between the reactors and the wall.",
+  ],
+  "rack.end.w": [
+    "Pipe rack",
+    "Pipes and tanks",
+    "Power, coolant and fuel between the reactors and the wall.",
+  ],
+  "rack.pipe.6": [
+    "Pipe rack",
+    "Pipes and tanks",
+    "Power, coolant and fuel between the reactors and the wall.",
+  ],
+  "rack.post": [
+    "Pipe rack",
+    "Pipes and tanks",
+    "Power, coolant and fuel between the reactors and the wall.",
+  ],
+  "riser.cool.xl": [
+    "Coolant line",
+    "Pipes and tanks",
+    "Blue is always coolant. This one is warm.",
+  ],
+  "riser.cool.xxl": [
+    "Coolant line",
+    "Pipes and tanks",
+    "Blue is always coolant. This one is warm.",
+  ],
+  "riser.fuel.xl": [
+    "Fuel line",
+    "Pipes and tanks",
+    "Fuel for a reactor. No open flames.",
+  ],
+  "riser.fuel.xxl": [
+    "Fuel line",
+    "Pipes and tanks",
+    "Fuel for a reactor. No open flames.",
+  ],
+  "riser.power.xl": [
+    "Power lines",
+    "Power",
+    "Three thick cables from a reactor to the rack.",
+  ],
+  "riser.power.xxl": [
+    "Power lines",
+    "Power",
+    "Three thick cables from a reactor to the rack.",
+  ],
+  "riser.pump": [
+    "Coolant line",
+    "Pipes and tanks",
+    "Blue is always coolant. This one is warm.",
+  ],
+  "riser.tank": [
+    "Fuel line",
+    "Pipes and tanks",
+    "Fuel for a reactor. No open flames.",
+  ],
+  "tray.cable.2": [
+    "Cable tray",
+    "Power",
+    "From the batteries to the switchboard. One steps over it.",
+  ],
+  "walkway.5": [
+    "Walkway",
+    "Walkway",
+    "For the crew that looks after the reactors. One walks below it.",
+  ],
   "drum.cable": [
     "Cable drum",
     "Workshop",
@@ -344,12 +439,12 @@ const PIECES = read({
     "Four tall crew lockers with a name on each door.",
   ],
   "machine.advanced_alloy_forge": [
-    "Alloy forge",
+    "Press",
     "Machine",
     "Melts metals together into plates that are stronger than each alone.",
   ],
   "machine.chemical_refinery": [
-    "Chemical refinery",
+    "Refinery",
     "Machine",
     "Turns raw stock into fuel, coolant and plastics.",
   ],
@@ -359,7 +454,7 @@ const PIECES = read({
     "Lays fibre and resin into light, strong panels.",
   ],
   "machine.fabricator_sm": [
-    "Fabricator",
+    "Parts fabricator",
     "Machine",
     "Builds small parts from a plan and the right materials.",
   ],

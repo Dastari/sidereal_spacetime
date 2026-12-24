@@ -57,13 +57,23 @@ describe("station power", () => {
     expect(solve.nextS).toBeUndefined();
   });
 
+  it("has enough for a fight that lasts a whole day", () => {
+    const { solve, state } = run({ ...fresh, mode: "combat" }, 24 * 3600);
+    expect(dark(state)).toEqual([]);
+    expect(solve.demandW).toBeGreaterThan(
+      solveStationPower(net, fresh).demandW,
+    );
+    expect(solve.availableW).toBeGreaterThan(solve.demandW);
+    expect(Object.entries(solve.supply).filter(([, v]) => v < 1)).toEqual([]);
+  });
+
   it("uses the stats of the ship catalogue", () => {
     const catalog = shipComponentCatalogFor(KEYSTONE_SERVICES.catalog);
-    const reactor = catalog.components.find(({ id }) => id === "reactor.lg")!;
+    const reactor = catalog.components.find(({ id }) => id === "reactor.xl")!;
     const devices = net.devices("industry");
     const one = devices.find(({ id }) => id === "reactor-1")!;
     expect(one.generationW).toBe(reactor.power.generationKw * 1000);
-    expect(one.definition).toMatch(/^reactor\.lg@/);
+    expect(one.definition).toMatch(/^reactor\.xl@/);
   });
 
   it("builds with the parts of ships, each in the size of the catalogue", () => {
@@ -151,7 +161,14 @@ describe("station power", () => {
     const later = run(lost, 24 * 3600);
     expect(later.solve.nextS).toBeUndefined();
     expect(later.solve.storedJ).toBeCloseTo(0, 3);
-    const levels = [...later.solve.sections.values()];
+    // One large reactor nearly runs the station while no gun is in use.
+    const works = later.solve.supply["load:works:services"]!;
+    expect(works).toBeLessThan(1);
+    expect(works).toBeGreaterThan(0.5);
+    expect(dark(later.state)).toEqual([]);
+
+    const fight = run({ ...later.state, mode: "combat" }, 24 * 3600);
+    const levels = [...fight.solve.sections.values()];
     expect(levels.some(({ level }) => level === "low")).toBe(true);
     // Doors, lifts and lights go last: they have power as long as one reactor runs.
     expect(levels.every(({ motion }) => motion)).toBe(true);

@@ -15,7 +15,13 @@ vi.mock("spacetimedb/server", () => ({
   table: () => ({}),
   t: new Proxy(
     {},
-    { get: () => () => ({ primaryKey: () => ({}), unique: () => ({}) }) },
+    {
+      get: () => () => ({
+        primaryKey: () => ({}),
+        unique: () => ({}),
+        default: () => ({}),
+      }),
+    },
   ),
 }));
 vi.mock("./auth", () => ({

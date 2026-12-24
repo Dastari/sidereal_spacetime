@@ -1,0 +1,389 @@
+import {
+  deriveInterior,
+  fixtureDesignTexels,
+  type PrefabComponentCatalog,
+  type PrefabFixtureDesign,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
+import { cabinPiece } from "@sidereal/content/cabin-furniture";
+import { nameText } from "@sidereal/canvas-ui/kit";
+import {
+  canPlace,
+  carriedPieces,
+  editVessel,
+  PLAYER_PROFILE,
+  snapPiece,
+  vesselPieceName,
+  vesselPieces,
+  type Turn,
+  type VesselCommand,
+  type VesselPiece,
+  type VesselProblem,
+  type VesselProfile,
+} from "@sidereal/sim/vessel-edit";
+
+const TURNS: readonly Turn[] = ["fore", "port", "aft", "starboard"];
+interface Step {
+  readonly label: string;
+  readonly forward: VesselCommand[];
+  readonly back: VesselCommand[];
+}
+/** Steps that somebody else keeps, such as the drafts of developer mode: the window shows a step at
+ * once, and the keeper answers with `take`. */
+export interface DesignKeeper {
+  readonly commit: (commands: readonly VesselCommand[]) => void;
+  readonly undo: () => void;
+  readonly redo: () => void;
+  /** What undo and redo would do; undefined when there is nothing. */
+  readonly undoLabel: () => string | undefined;
+  readonly redoLabel: () => string | undefined;
+}
+export interface HeldPiece {
+  readonly id: string;
+  readonly what: string;
+  readonly turn: Turn;
+  /** It stood in the ship before. */
+  readonly from?: VesselPiece;
+}
+
+/** The design somebody works on (#985). It lives in this window only: the ship changes when the
+ * server accepts the order. */
+export function createShipDesign(
+  original: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  /** What may be changed. The server has its own copy. */
+  profile: VesselProfile = PLAYER_PROFILE,
+  keeper?: DesignKeeper,
+) {
+  let ship = original,
+    pieces = vesselPieces(ship, catalog),
+    problems: readonly VesselProblem[] = [],
+    done: Step[] = [],
+    undone: Step[] = [],
+    selected: string | undefined,
+    held: HeldPiece | undefined,
+    swapping: { id: string; fits: readonly string[] } | undefined,
+    fitting: { what: string; places: readonly string[] } | undefined,
+    near: readonly [number, number] | undefined,
+    serial = 0;
+  const name = (what: string) => vesselPieceName(what, catalog);
+  // Walls and floors do not change in the first version.
+  const floors = deriveInterior(original, 0, catalog).floors.map(
+    ({ cell: [x, y], extentM: [w, h] = [1, 1] }) =>
+      [x, y, x + w, y + h] as const,
+  );
+  const run = (commands: VesselCommand[]) => {
+    const edit = editVessel(ship, commands, {
+      catalog,
+      profile,
+    });
+    if (!edit.ok) return edit;
+    ship = edit.document;
+    swapping = undefined;
+    fitting = undefined;
+    problems = edit.problems;
+    pieces = vesselPieces(ship, catalog);
+    if (!pieces.some(({ id }) => id === selected)) selected = undefined;
+    return edit;
+  };
+  /** Empty when it worked; otherwise what is in the way. */
+  const change = (label: string, forward: VesselCommand[]) => {
+    const edit = run(forward);
+    if (!edit.ok) return edit.problems;
+    keeper?.commit(forward);
+    done.push({ label, forward, back: edit.undo });
+    undone = [];
+    return [];
+  };
+  const freshId = (what: string) => {
+    const base = what.replace(/[^a-z0-9]+/g, "-");
+    let id: string;
+    do id = `new-${base}-${++serial}`;
+    while (pieces.some((p) => p.id === id));
+    return id;
+  };
+  /** Outside, a part only takes the place of another one of its size (#985). */
+  const sameSocket = (what: string, other: string) => {
+    const [a, b] = [catalog.get(what), catalog.get(other)];
+    return (
+      !!a &&
+      !!b &&
+      what !== other &&
+      a.category === b.category &&
+      a.sizeClass === b.sizeClass &&
+      a.attach.some((socket) => b.attach.includes(socket))
+    );
+  };
+  /** Linked guns share a mount and have to be alike, so they are changed together. */
+  const replacing = (id: string, what: string): VesselCommand[] => {
+    const tile = ship.mounts.find((m) => m.id === id)?.tile;
+    return ship.mounts
+      .filter((m) => m.id === id || (tile !== undefined && m.tile === tile))
+      .map((m) => ({ do: "replace", id: m.id, newId: freshId(what), what }));
+  };
+  const canReplace = (id: string, what: string) =>
+    editVessel(ship, replacing(id, what), {
+      catalog,
+      profile,
+    }).ok;
+  const letGo = () => {
+    held = undefined;
+    swapping = undefined;
+    fitting = undefined;
+  };
+  const replace = (old: VesselPiece, what: string) => {
+    const swap = replacing(old.id, what);
+    const said = change(`Swap ${nameText(old.name)}`, swap);
+    const mine = swap.find((c) => c.do === "replace" && c.id === old.id);
+    if (!said.length && mine?.do === "replace") selected = mine.newId;
+    return said;
+  };
+  /** The held piece where the pointer is now, on the lines of the grid. */
+  const wanted = () => {
+    if (!held || !near) return undefined;
+    const { id, what, turn, from } = held;
+    return {
+      id,
+      what,
+      turn,
+      at: snapPiece(ship, what, near, turn, {
+        catalog,
+        grid: profile.grid,
+        ...(from ? { from: from.at, id } : {}),
+      }),
+    };
+  };
+
+  return {
+    original,
+    catalog,
+    /** The squares one can walk on. */
+    floors,
+    get ship() {
+      return ship;
+    },
+    get pieces() {
+      return pieces;
+    },
+    /** What is wrong with the design as it stands. */
+    get problems() {
+      return problems;
+    },
+    get changed() {
+      return keeper ? ship !== original : done.length > 0;
+    },
+    get selected() {
+      return pieces.find(({ id }) => id === selected);
+    },
+    get held() {
+      return held;
+    },
+    get undoLabel() {
+      return keeper ? keeper.undoLabel() : done.at(-1)?.label;
+    },
+    get redoLabel() {
+      return keeper ? keeper.redoLabel() : undone.at(-1)?.label;
+    },
+    name,
+    /** What can stand in the place of the selected piece, while somebody chooses. */
+    get swapping() {
+      return swapping?.fits;
+    },
+    startSwap(id: string, offered: readonly string[]) {
+      const old = pieces.find((p) => p.id === id);
+      if (!old) return;
+      letGo();
+      selected = id;
+      swapping = {
+        id,
+        fits: offered.filter(
+          (what) => sameSocket(what, old.what) && canReplace(id, what),
+        ),
+      };
+    },
+    swapFor(what: string) {
+      const old = pieces.find((p) => p.id === swapping?.id);
+      return old ? replace(old, what) : [];
+    },
+    /** Whether something on the hull could make room for this part. */
+    hasPlace: (what: string) => pieces.some((p) => sameSocket(what, p.what)),
+    /** An outside part in the hand, and the pieces it can replace. */
+    get fitting() {
+      return (
+        fitting && {
+          what: fitting.what,
+          places: pieces.filter(({ id }) => fitting!.places.includes(id)),
+        }
+      );
+    },
+    fitInto(id: string) {
+      const old = pieces.find((p) => p.id === id);
+      return old && fitting?.places.includes(id)
+        ? replace(old, fitting.what)
+        : [];
+    },
+    select(id: string | undefined) {
+      letGo();
+      selected = id;
+    },
+    /** Something new from the shelf. */
+    pick(what: string) {
+      const turn = held?.turn ?? "fore",
+        part = catalog.get(what);
+      letGo();
+      selected = undefined;
+      if (!part || part.attach.includes("interior"))
+        held = { id: freshId(what), what, turn };
+      else
+        fitting = {
+          what,
+          places: pieces
+            .filter((p) => sameSocket(what, p.what) && canReplace(p.id, what))
+            .map(({ id }) => id),
+        };
+    },
+    lift(id: string) {
+      const from = pieces.find((p) => p.id === id);
+      if (!from || (from.kind !== "part" && from.kind !== "furniture")) return;
+      letGo();
+      held = { id, what: from.what, turn: from.turn ?? "fore", from };
+      near = [
+        (from.rect[0] + from.rect[2]) / 2,
+        (from.rect[1] + from.rect[3]) / 2,
+      ];
+    },
+    point(at: readonly [number, number] | undefined) {
+      near = at;
+    },
+    turnHeld(steps = 1) {
+      if (held)
+        held = {
+          ...held,
+          turn: TURNS[(TURNS.indexOf(held.turn) + steps + 4) % 4]!,
+        };
+    },
+    /** Nothing in the hand any more; what is chosen stays chosen. */
+    drop: letGo,
+    /** Everything the hand carries, and why it does not fit here. */
+    preview() {
+      const at = wanted();
+      if (!at) return undefined;
+      const boxes = carriedPieces(ship, at, { catalog });
+      const problem = canPlace(ship, at, { catalog, profile })[0];
+      return {
+        ...{ why: problem?.text, code: problem?.code },
+        pieces: vesselPieces(
+          {
+            ...ship,
+            mounts: boxes
+              .filter(({ what }) => catalog.get(what))
+              .map((b) => ({
+                id: b.id,
+                component: b.what,
+                attach: "interior" as const,
+                at: b.at,
+                normal: b.turn,
+              })),
+            fixtures: boxes
+              .filter(({ what }) => !catalog.get(what))
+              .map((b) => ({
+                id: b.id,
+                design: b.what as PrefabFixtureDesign,
+                at: b.at,
+                facing: b.turn ?? "fore",
+              })),
+          } as ShipPrefabDocumentV1,
+          catalog,
+        ),
+      };
+    },
+    /** Puts the held piece down where the pointer is. */
+    place() {
+      const at = wanted();
+      if (!at || !held) return [];
+      const { from } = held;
+      const { id, what, turn } = at;
+      const said = change(`${from ? "Move" : "Add"} ${nameText(name(what))}`, [
+        from
+          ? { do: "move", id, at: at.at, turn }
+          : { do: "place", id, what, at: at.at, turn },
+      ]);
+      if (said.length) return said;
+      if (from) {
+        selected = id;
+        held = undefined;
+      } // One more of the same, as from a box of them.
+      else held = { ...held, id: freshId(what) };
+      return [];
+    },
+    takeOut(id: string) {
+      const piece = pieces.find((p) => p.id === id);
+      return piece
+        ? change(`Take out ${nameText(piece.name)}`, [{ do: "remove", id }])
+        : [];
+    },
+    /** The design as its keeper has it now; what is in the hand stays there. */
+    take(document: ShipPrefabDocumentV1, wrong: readonly VesselProblem[]) {
+      ship = document;
+      problems = wrong;
+      pieces = vesselPieces(ship, catalog);
+      if (!pieces.some(({ id }) => id === selected)) selected = undefined;
+      const gone = (id?: string) => id && !pieces.some((p) => p.id === id);
+      if (gone(held?.from?.id) || gone(swapping?.id)) letGo();
+    },
+    undo() {
+      if (keeper) return keeper.undo();
+      const step = done.pop();
+      if (!step) return;
+      held = undefined;
+      run(step.back);
+      undone.push(step);
+    },
+    redo() {
+      if (keeper) return keeper.redo();
+      const step = undone.pop();
+      if (!step) return;
+      held = undefined;
+      run(step.forward);
+      done.push(step);
+    },
+  };
+}
+export type ShipDesign = ReturnType<typeof createShipDesign>;
+
+/** Whether a machine of this size can stand in any room, with everything else out of the way. */
+export function hasFloorFor(
+  design: ShipDesign,
+  [w, d]: readonly [number, number],
+) {
+  const { rooms } = design.ship;
+  return rooms.some(({ rect: [x0, y0, x1, y1] }) => {
+    const inside = new Set(
+      design.floors
+        .filter((f) => f[0] >= x0 && f[1] >= y0 && f[2] <= x1 && f[3] <= y1)
+        .filter((f) => f[2] - f[0] === 1 && f[3] - f[1] === 1)
+        .map((f) => `${f[0]},${f[1]}`),
+    );
+    const clear = (x: number, y: number, a: number, b: number) => {
+      for (let i = 0; i < a; i++)
+        for (let j = 0; j < b; j++)
+          if (!inside.has(`${x + i},${y + j}`)) return false;
+      return true;
+    };
+    return [...inside].some((key) => {
+      const [x, y] = key.split(",").map(Number) as [number, number];
+      const [a, b] = [Math.ceil(w), Math.ceil(d)];
+      return clear(x, y, a, b) || clear(x, y, b, a);
+    });
+  });
+}
+
+/** Metres from the deck to the top of a piece, for the box around it. */
+export function pieceHeight(what: string, catalog: PrefabComponentCatalog) {
+  const part = catalog.get(what);
+  return (
+    (part?.heightTexels ??
+      cabinPiece(what)?.texels[2] ??
+      fixtureDesignTexels(what as PrefabFixtureDesign)[2]) / 16
+  );
+}

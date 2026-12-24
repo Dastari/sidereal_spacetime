@@ -49,7 +49,7 @@ function runChecked(floor: Floor, seconds: number) {
   return made;
 }
 
-test("the first chain turns ore into lenses with exact recipe amounts", () => {
+test("the first chain turns ore into metal frames with exact recipe amounts", () => {
   const floor = firstChain(catalog);
   const kinds = floor.state.layout.pieces.map((p) => p.kind);
   for (const kind of ["splitter", "merger", "ramp-up", "ramp-down"])
@@ -63,11 +63,11 @@ test("the first chain turns ore into lenses with exact recipe amounts", () => {
     ),
   ).toBe(true);
   const made = runChecked(floor, 240);
-  expect(made["rare-earth-oxides"]).toBeGreaterThan(40);
-  expect(made.glass).toBeGreaterThan(40);
-  expect(made.optics).toBeGreaterThan(40);
-  expect(floor.state.bins.goods.stock.optics).toBeGreaterThan(40);
-  expect(Object.keys(floor.state.bins.goods.stock)).toEqual(["optics"]);
+  expect(made["iron-ingot"]).toBeGreaterThan(40);
+  expect(made["nickel-ingot"]).toBeGreaterThan(40);
+  expect(made["metal-frame"]).toBeGreaterThan(40);
+  expect(floor.state.bins.goods.stock["metal-frame"]).toBeGreaterThan(40);
+  expect(Object.keys(floor.state.bins.goods.stock)).toEqual(["metal-frame"]);
   expect(floorReport(floor).machines.map((m) => m.id)).toHaveLength(4);
 });
 test("a power cut stops everything and nothing is lost over it", () => {
@@ -93,7 +93,7 @@ test("a power cut stops everything and nothing is lost over it", () => {
   expect(report.pieces.every((p) => p.state === "unpowered")).toBe(true);
   floor.state.powered = true;
   runChecked(floor, 60);
-  expect(floor.state.bins.goods.stock.optics).toBeGreaterThan(0);
+  expect(floor.state.bins.goods.stock["metal-frame"]).toBeGreaterThan(0);
 });
 
 test("every belt pattern delivers, and nothing is lost on the way", () => {

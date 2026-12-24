@@ -6,6 +6,10 @@ import {
 } from "@sidereal/content/weapon-ammunition";
 
 export const AIM_TIMEOUT_MICROS = 300_000n;
+/** Completed world steps corresponding to the nominal 300 ms aim window at 20 Hz (#508). */
+export const AIM_TIMEOUT_STEPS = 6;
+/** Hard wall-clock cap so stale aim always expires even if world steps stall (#508). */
+export const AIM_HARD_TIMEOUT_MICROS = 1_000_000n;
 export const RECOVERY_DELAY_MICROS = 1_500_000n;
 export function normalizedAim(angle: number): number {
   if (!Number.isFinite(angle)) throw new Error("Invalid aim angle");
@@ -15,10 +19,21 @@ export function aimIsFresh(
   active: boolean,
   updatedMicros: bigint,
   now: bigint,
+  updatedStep?: number,
+  currentStep?: number,
 ): boolean {
-  return (
-    active && now >= updatedMicros && now - updatedMicros <= AIM_TIMEOUT_MICROS
-  );
+  if (!active || now < updatedMicros) return false;
+  const age = now - updatedMicros;
+  if (age > AIM_HARD_TIMEOUT_MICROS) return false;
+  if (age <= AIM_TIMEOUT_MICROS) return true;
+  if (
+    updatedStep !== undefined &&
+    currentStep !== undefined &&
+    currentStep >= updatedStep
+  ) {
+    return currentStep - updatedStep < AIM_TIMEOUT_STEPS;
+  }
+  return false;
 }
 export function recoveredEnergy(
   energy: number,

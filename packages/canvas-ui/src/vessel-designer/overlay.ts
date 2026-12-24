@@ -1,0 +1,286 @@
+import { alpha, drawText, textWidth, toneColor } from "../kit/display/text";
+import { drawIcon } from "../kit/display/icon";
+import type { Rect } from "../layout";
+import { palette, type CanvasUI } from "../toolkit";
+import { uiTheme } from "@sidereal/ui/theme";
+
+type Point = { readonly x: number; readonly y: number };
+/** Metres on the plan, and up from the deck, to a point on the picture. */
+export type PlanProjection = (
+  x: number,
+  y: number,
+  z: number,
+) => Point | undefined;
+/** A piece on the plan as a box. */
+export interface DesignerBox {
+  readonly rect: readonly [number, number, number, number];
+  /** Metres above the deck. */
+  readonly z: readonly [number, number];
+  /** The floor before it, where one stands to use it. */
+  readonly front?: {
+    readonly rect: readonly [number, number, number, number];
+    /** From there to the piece, along the plan. */
+    readonly toward: readonly [number, number];
+  };
+}
+/** The border of the hull plan, in whole tiles. */
+export interface DesignerPlan {
+  readonly rect: DesignerBox["rect"];
+  /** Its size: "PLAN S: 18 × 12 m". */
+  readonly label: string;
+  /** The piece in the hand crosses the border. */
+  readonly crossed?: boolean;
+  /** Tiles of the ship, which hide the ground behind them. */
+  readonly solid: readonly DesignerBox["rect"][];
+  readonly solidM: number;
+}
+export interface DesignerWorldProps {
+  readonly project: PlanProjection;
+  /** The ground the hull plan gives, and the ship that stands on it. */
+  readonly plan?: DesignerPlan;
+  /** Squares of the floor, shown while a piece is placed. */
+  readonly floors?: readonly DesignerBox["rect"][];
+  readonly hovered?: DesignerBox;
+  readonly selected?: DesignerBox;
+  /** What the hand holds now; `why` says what is in the way. */
+  readonly held?: {
+    readonly boxes: readonly DesignerBox[];
+    readonly label: string;
+    readonly why?: string;
+  };
+  /** Pieces that the one in the hand can replace. */
+  readonly places?: readonly DesignerBox[];
+  /** The ship shows the real thing in the hand, so its box stays empty. */
+  readonly modelled?: boolean;
+  /** Where the held piece came from. */
+  readonly from?: DesignerBox;
+}
+
+/** Everything the designer draws over the ship itself. */
+export function drawDesignerWorld(
+  ui: CanvasUI,
+  area: Rect,
+  p: DesignerWorldProps,
+  /** The part that no panel covers. */
+  free: Rect = area,
+) {
+  const c = ui.ctx;
+  const path = (points: readonly (Point | undefined)[], close = true) => {
+    if (points.some((q) => !q)) return false;
+    c.beginPath();
+    (points as Point[]).forEach((q, i) =>
+      i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y),
+    );
+    if (close) c.closePath();
+    return true;
+  };
+  const ring = ([x0, y0, x1, y1]: DesignerBox["rect"], z: number) => [
+    p.project(x0, y0, z),
+    p.project(x1, y0, z),
+    p.project(x1, y1, z),
+    p.project(x0, y1, z),
+  ];
+  const box = (b: DesignerBox, color: string, fill: number) => {
+    const low = ring(b.rect, b.z[0]),
+      high = ring(b.rect, b.z[1]);
+    c.lineJoin = "round";
+    c.lineWidth = 1.5;
+    c.strokeStyle = alpha(color, 0.75);
+    c.fillStyle = alpha(color, fill * 0.45);
+    for (let i = 0; i < 4; i++) {
+      const n = (i + 1) % 4;
+      if (!path([low[i], low[n], high[n], high[i]])) continue;
+      c.fill();
+      c.stroke();
+    }
+    c.lineWidth = 2.5;
+    c.strokeStyle = color;
+    c.fillStyle = alpha(color, fill);
+    for (const face of [low, high])
+      if (path(face)) {
+        c.fill();
+        c.stroke();
+      }
+  };
+  /** Two steps towards the piece, on the floor. */
+  const front = (
+    { rect, toward: [dx, dy] }: NonNullable<DesignerBox["front"]>,
+    color: string,
+  ) => {
+    if (path(ring(rect, 0.03))) {
+      c.setLineDash([5, 4]);
+      c.lineWidth = 1.5;
+      c.strokeStyle = alpha(color, 0.9);
+      c.fillStyle = alpha(color, 0.16);
+      c.fill();
+      c.stroke();
+      c.setLineDash([]);
+    }
+    const [x, y] = [(rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2];
+    c.lineWidth = 3;
+    c.strokeStyle = color;
+    for (const step of [-0.12, 0.08]) {
+      const at = (along: number, across: number) =>
+        p.project(
+          x + dx * (step + along) - dy * across,
+          y + dy * (step + along) + dx * across,
+          0.03,
+        );
+      if (path([at(0, -0.16), at(0.13, 0), at(0, 0.16)], false)) c.stroke();
+    }
+  };
+  /** Drawn before all else, because the ship then wipes away what stands behind it. */
+  const ground = ({ rect, label, crossed, solid, solidM }: DesignerPlan) => {
+    const [x0, y0, x1, y1] = rect,
+      color = crossed ? toneColor("danger") : palette.gold;
+    // Tile by tile: a line of which one end is off the picture still shows.
+    const lines = (all: readonly (readonly [number, number, 0 | 1])[]) => {
+      c.beginPath();
+      for (const [x, y, along] of all) {
+        const from = p.project(x, y, 0),
+          to = p.project(x + 1 - along, y + along, 0);
+        if (!from || !to) continue;
+        c.moveTo(from.x, from.y);
+        c.lineTo(to.x, to.y);
+      }
+      c.stroke();
+    };
+    const inner: [number, number, 0 | 1][] = [],
+      edge: [number, number, 0 | 1][] = [];
+    for (let x = x0; x <= x1; x++)
+      for (let y = y0; y < y1; y++)
+        (x === x0 || x === x1 ? edge : inner).push([x, y, 1]);
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x < x1; x++)
+        (y === y0 || y === y1 ? edge : inner).push([x, y, 0]);
+    c.lineCap = "round";
+    c.lineWidth = 1;
+    c.strokeStyle = alpha(crossed ? color : palette.text, 0.16);
+    lines(inner);
+    c.lineWidth = 8;
+    c.strokeStyle = alpha(color, 0.2);
+    lines(edge);
+    c.lineWidth = 3;
+    c.strokeStyle = color;
+    lines(edge);
+    c.save();
+    c.globalCompositeOperation = "destination-out";
+    c.fillStyle = "#000";
+    c.beginPath();
+    for (const tile of solid) {
+      const low = ring(tile, 0),
+        high = ring(tile, solidM);
+      for (const face of [
+        ...[low, high],
+        ...low.map((_, i) => {
+          const n = (i + 1) % 4;
+          return [low[i], low[n], high[n], high[i]];
+        }),
+      ]) {
+        if (face.some((q) => !q)) continue;
+        // All the same way round, so that no two of them open a hole.
+        const f = face as Point[],
+          turn = f.reduce((sum, q, i) => {
+            const n = f[(i + 1) % 4]!;
+            return sum + q.x * n.y - n.x * q.y;
+          }, 0);
+        (turn < 0 ? [...f].reverse() : f).forEach((q, i) =>
+          i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y),
+        );
+        c.closePath();
+      }
+    }
+    c.fill();
+    c.restore();
+    // At the corner that is nearest to the viewer, where nothing sticks out over it.
+    // The bar of the piece in the hand stands at the foot of the picture.
+    const bottom = free.y + free.h - (p.held ? 90 : 0);
+    // While a piece crosses the border, its own reason says how big the plan is.
+    const near = ring(rect, 0)
+        .filter((q) => !!q)
+        .sort((a, b) => b.y - a.y),
+      seen =
+        near.find(
+          (q) =>
+            q.x > free.x &&
+            q.x < free.x + free.w &&
+            q.y > free.y &&
+            q.y < bottom - 44,
+        ) ?? near[0];
+    if (!seen || crossed) return;
+    const size = 15,
+      w = textWidth(ui, label, size) + 24,
+      x = Math.max(
+        free.x + 8,
+        Math.min(free.x + free.w - w - 8, seen.x - w / 2),
+      ),
+      y = Math.max(free.y + 8, Math.min(bottom - 36, seen.y + 14));
+    c.fillStyle = alpha(uiTheme.surface.panelBottom, 0.9);
+    c.strokeStyle = color;
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.roundRect(x, y, w, 28, 5);
+    c.fill();
+    c.stroke();
+    drawText(ui, label, x + 12, y + 6, { size, color });
+  };
+  c.save();
+  c.beginPath();
+  c.rect(area.x, area.y, area.w, area.h);
+  c.clip();
+  if (p.plan) ground(p.plan);
+  c.lineWidth = 1;
+  c.strokeStyle = alpha(palette.blue, 0.28);
+  for (const square of p.floors ?? []) if (path(ring(square, 0.02))) c.stroke();
+  if (p.from) {
+    c.setLineDash([7, 5]);
+    c.lineWidth = 2;
+    c.strokeStyle = palette.gold;
+    if (path(ring(p.from.rect, 0.03))) c.stroke();
+    c.setLineDash([]);
+  }
+  if (p.hovered) box(p.hovered, palette.text, 0.06);
+  if (p.selected) box(p.selected, palette.blue, 0.2);
+  for (const place of p.places ?? []) box(place, palette.green, 0.2);
+  const held = p.held;
+  if (held?.boxes.length) {
+    const color = toneColor(held.why ? "danger" : "success");
+    for (const b of held.boxes) {
+      if (b.front) front(b.front, color);
+      box(b, color, p.modelled ? 0.05 : 0.28);
+    }
+    const corners = held.boxes
+      .flatMap((b) => ring(b.rect, b.z[0]))
+      .filter((q) => !!q);
+    if (corners.length) {
+      const text = held.why ?? held.label,
+        size = 16,
+        w = Math.min(area.w - 16, textWidth(ui, text, size) + 46),
+        middle = corners.reduce((sum, q) => sum + q.x, 0) / corners.length,
+        x = Math.max(
+          area.x + 8,
+          Math.min(area.x + area.w - 8 - w, middle - w / 2),
+        ),
+        y = Math.min(
+          area.y + area.h - 130,
+          Math.max(...corners.map((q) => q.y)) + 16,
+        );
+      c.fillStyle = alpha(uiTheme.surface.panelBottom, 0.94);
+      c.strokeStyle = color;
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.roundRect(x, y, w, 34, 5);
+      c.fill();
+      c.stroke();
+      // Colour is never the only sign.
+      drawIcon(
+        ui,
+        { x: x + 11, y: y + 9, w: 16, h: 16 },
+        held.why ? "warning" : "check",
+        { color },
+      );
+      drawText(ui, text, x + 35, y + 8, { size, color, width: w - 44 });
+    }
+  }
+  c.restore();
+}

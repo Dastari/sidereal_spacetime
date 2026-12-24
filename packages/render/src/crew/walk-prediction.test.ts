@@ -349,13 +349,24 @@ describe.each([30, 60, 144])("held walking at %i fps", (fps) => {
       expectSettled(samples, 5);
     }));
   it("keeps the distance of a slow frame", () =>
-    every([0.1, 0.25, 0.5, 0.8], (hitch) => {
+    every([0.1, 0.25], (hitch) => {
       const samples = session({
         fps,
         command: held,
         hitches: [[2, hitch]],
       }).run(8);
       expectSteady(between(samples, 0.05, 5 - 1 / fps));
+      expectSettled(samples, 5);
+    }));
+  it("walks on without a pull after a frame too slow for the server (#477)", () =>
+    every([0.5, 0.8], (hitch) => {
+      const samples = session({
+        fps,
+        command: held,
+        hitches: [[2, hitch]],
+      }).run(8);
+      const steady = between(samples, 0.05, 5 - 1 / fps);
+      expectSteady(steady.filter((s) => s.dt !== hitch));
       expectSettled(samples, 5);
     }));
   it("stops when released inside a gap", () =>

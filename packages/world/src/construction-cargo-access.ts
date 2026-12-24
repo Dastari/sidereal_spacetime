@@ -87,6 +87,14 @@ function prefabOrigins(ctx: CargoCarrierReadContext) {
     return origins.get(shipId);
   };
 }
+const FOOTPRINT_CACHE = new Map<
+  string,
+  {
+    spec: NonNullable<ReturnType<typeof cargoContainerSpec>>;
+    projected: ReturnType<typeof projectCargoFootprintToShipLocal>;
+  }
+>();
+
 function cargoFootprint(
   row: {
     shipId: string;
@@ -97,6 +105,10 @@ function cargoFootprint(
   },
   originOf: ReturnType<typeof prefabOrigins>,
 ) {
+  const origin = originOf(row.shipId);
+  const key = `${row.sizeClass}|${row.x}|${row.y}|${row.quarterTurns}|${origin?.[0] ?? ""}|${origin?.[1] ?? ""}`;
+  const cached = FOOTPRINT_CACHE.get(key);
+  if (cached) return cached;
   const spec = cargoContainerSpec(row.sizeClass),
     size = spec && cargoFootprintForRotation(spec, row.quarterTurns);
   if (!spec || !size) return;
@@ -106,9 +118,12 @@ function cargoFootprint(
     width: size.width,
     height: size.height,
     quarterTurns: row.quarterTurns,
-    prefabOriginM: originOf(row.shipId),
+    prefabOriginM: origin,
   });
-  return { spec, projected };
+  const entry = { spec, projected };
+  if (FOOTPRINT_CACHE.size >= 512) FOOTPRINT_CACHE.clear();
+  FOOTPRINT_CACHE.set(key, entry);
+  return entry;
 }
 
 /**
@@ -156,6 +171,18 @@ export function withCargoCarrierApproaches(
   reader: CargoInventoryReader,
 ): CargoInventoryReader {
   const originOf = prefabOrigins(ctx);
+  const shipCrates = new Map<
+    string,
+    readonly {
+      id: string;
+      deckId: string;
+      sizeClass: string;
+      x: number;
+      y: number;
+      quarterTurns: number;
+      baseZM?: number;
+    }[]
+  >();
   return {
     ...reader,
     containersForRoot: function* (root) {
@@ -200,18 +227,24 @@ export function withCargoCarrierApproaches(
                 ? deck.elevation + CARGO_STANDING_OFFSET_M
                 : cargoGeometry.frame.elevationM + CARGO_STANDING_OFFSET_M);
             // Asked only for a crate near the actor.
-            const disjointIds = () =>
-              verticallyDisjointCargoObstacleIds({
+            const disjointIds = () => {
+              let existing = shipCrates.get(cargoRow.shipId);
+              if (!existing) {
+                existing = [
+                  ...(ctx.db.shipCargoContainer?.by_ship?.filter(
+                    cargoRow.shipId,
+                  ) ?? [cargoRow]),
+                ];
+                shipCrates.set(cargoRow.shipId, existing);
+              }
+              return verticallyDisjointCargoObstacleIds({
                 containerId: cargoRow.id,
                 deckId: cargoRow.deckId,
                 baseZM: cargoRow.baseZM ?? 0,
                 heightM: spec.heightM,
-                existing: [
-                  ...(ctx.db.shipCargoContainer.by_ship?.filter(
-                    cargoRow.shipId,
-                  ) ?? [cargoRow]),
-                ].filter((c) => c.deckId === cargoRow.deckId),
+                existing: existing.filter((c) => c.deckId === cargoRow.deckId),
               });
+            };
             point =
               nearestClearCargoApproach(
                 cargoGeometry.frame,

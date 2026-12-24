@@ -31,6 +31,8 @@ export const itemRoll = table(
     /** The silencer it wears (`content/silencers.ts`): the id of that item, which has no row of its own
      * meanwhile. Empty for none. */
     silencerId: t.string().default(""),
+    /** Pin source of the fitted silencer, kept so fitting never erases `"crafted"` (#1045). */
+    silencerSource: t.string().default(""),
   },
 );
 

@@ -1,0 +1,93 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { kitFixture } from "../kit/test-fixture";
+import {
+  createDeveloperSystem,
+  systemLayout,
+  type DeveloperSystemProps,
+} from "./system";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+const world = (id: string, x: number, y: number, parentId?: string) => ({
+  ...{ id, name: id, kind: parentId ? "planet" : "star", radius: 30 },
+  ...{ x, y, parentId },
+});
+function open(over: Partial<DeveloperSystemProps> = {}) {
+  const f = kitFixture(1400, 800),
+    view = createDeveloperSystem(f.ui, "map"),
+    state: DeveloperSystemProps = {
+      outliner: { nodes: [], total: 2, select: vi.fn(), goTo: vi.fn() },
+      ...{ tools: [], title: "Home", detail: "", select: vi.fn() },
+      map: {
+        edge: { x: 0, y: 0, radius: 1e7 },
+        bodies: [world("sun", 0, 0), world("cers", 5e6, 5e6, "sun")],
+        ...{ areas: [], things: [] },
+      },
+      ...{ selected: "cers", move: vi.fn() },
+      ...over,
+    };
+  f.ui.draw = () => view.draw({ x: 0, y: 0, w: 1400, h: 800 }, state);
+  f.paint();
+  const middle = (name: string) => {
+    const { x, y, w, h } = f.find(name).rect;
+    return { x: x + w / 2, y: y + h / 2 };
+  };
+  const pull = (name: string, dx: number, dy: number) => {
+    const { x, y } = middle(name);
+    f.pointer("pointermove", x, y);
+    f.pointer("pointerdown", x, y);
+    // The control is made anew in every picture.
+    for (const part of [0.5, 1]) {
+      f.pointer("pointermove", x + dx * part, y + dy * part);
+      f.paint();
+    }
+    f.pointer("pointerup", x + dx, y + dy);
+    f.paint();
+  };
+  return { ...f, state, pull, middle };
+}
+
+it("leaves room for the map at every size", () => {
+  for (const w of [360, 900, 1400])
+    for (const form of [false, true]) {
+      const at = systemLayout({ x: 0, y: 0, w, h: 800 }, form);
+      expect(at.map.w).toBeGreaterThan(w * 0.4);
+      expect(at.map.h).toBeGreaterThan(400);
+      expect(!!at.form).toBe(form);
+      if (at.form && at.form.y === 0)
+        expect(at.form.x).toBeGreaterThanOrEqual(at.map.x + at.map.w);
+    }
+});
+it("moves what is selected by as much as the pointer, north up", () => {
+  const { pull, state, middle } = open(),
+    sun = middle("sun"),
+    cers = middle("cers"),
+    metres = 5e6 / (cers.x - sun.x);
+  pull("map-body-cers", 60, -40);
+  const calls = vi.mocked(state.move!).mock.calls;
+  expect(calls.slice(0, -1).every(([, , done]) => !done)).toBe(true);
+  const [id, to, done] = calls.at(-1)!;
+  expect([id, done]).toEqual(["cers", true]);
+  expect(to.x).toBeCloseTo(5e6 + 60 * metres, -3);
+  expect(to.y).toBeCloseTo(5e6 + 40 * metres, -3);
+});
+it("does not move a world that is not selected", () => {
+  const f = open(),
+    { pull, state } = f;
+  pull("map-body-sun", 60, 40);
+  expect(state.move).not.toHaveBeenCalled();
+  f.click("map-body-sun");
+  expect(state.select).toHaveBeenLastCalledWith("sun");
+});
+it("puts a new thing where the map is pressed, also on top of another", () => {
+  const put = vi.fn(),
+    f = open({ placing: { label: "Click", put } }),
+    // The middle of the picture, below the bar, is the middle of the system.
+    { map } = systemLayout({ x: 0, y: 0, w: 1400, h: 800 }, false);
+  f.clickAt(map.x + map.w / 2, map.y + (map.h + 52) / 2);
+  const [to] = put.mock.calls[0]!;
+  expect(Math.hypot(to.x, to.y)).toBeLessThan(1e5);
+  expect(f.state.select).not.toHaveBeenCalled();
+});

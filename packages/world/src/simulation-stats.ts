@@ -10,10 +10,15 @@ export type TickWindow = {
   steps: number;
   impacts: number;
   physicsSteps: number;
+  completedSteps: number;
 };
 /** Statistics of nothing yet. A sleeping world keeps this: its steps come in batches, so
  * their timing says nothing about the server. */
-export function emptyWindow(last: bigint, physicsSteps: number): TickWindow {
+export function emptyWindow(
+  last: bigint,
+  physicsSteps: number,
+  completedSteps = 0,
+): TickWindow {
   return {
     id: 0,
     last,
@@ -25,6 +30,7 @@ export function emptyWindow(last: bigint, physicsSteps: number): TickWindow {
     steps: 0,
     impacts: 0,
     physicsSteps,
+    completedSteps,
   };
 }
 /** Sample scheduled callbacks, never infer CPU usage from wall time. */
@@ -38,7 +44,8 @@ export function sampleSchedule(
 ) {
   const physicsSteps =
     (previous?.physicsSteps ?? 0) + Number(!!report.advanced);
-  const empty = emptyWindow(now, physicsSteps);
+  const completedSteps = (previous?.completedSteps ?? 0) + 1;
+  const empty = emptyWindow(now, physicsSteps, completedSteps);
   if (!previous || now <= previous.last) return { window: empty };
   const ms = Number(now - previous.last) / 1000;
   const window = {
@@ -59,6 +66,7 @@ export function sampleSchedule(
       ),
     impacts: previous.impacts + report.impacts,
     physicsSteps,
+    completedSteps,
   };
   if (window.count < 20) return { window };
   return {

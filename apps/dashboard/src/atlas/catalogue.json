@@ -25836,6 +25836,22 @@
     "icon": "/assets/crew/field-items-r001/icons/part_glass.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_hull_paint",
+    "name": "Part hull paint",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_hull_paint.glb",
+    "triangles": 1686,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_hull_paint.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_iron_ingot",
     "name": "Part iron ingot",
     "group": "Equipment",
@@ -25865,6 +25881,21 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/part_iron_ore.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_metal_frame",
+    "name": "Part metal frame",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_metal_frame.glb",
+    "triangles": 1648,
+    "materials": [
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_metal_frame.png"
   },
   {
     "id": "crew/field-items-r001/field/part_microdrive",
@@ -25980,6 +26011,21 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/part_weld_head.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_wire",
+    "name": "Part wire",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_wire.glb",
+    "triangles": 2104,
+    "materials": [
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_wire.png"
   },
   {
     "id": "crew/field-items-r001/field/power_cell",
@@ -35102,6 +35148,15 @@
     "materials": ["stock"]
   },
   {
+    "id": "factory/conveyor/r002/stock-3",
+    "name": "Belt goods 3",
+    "group": "Interiors",
+    "category": "Conveyors",
+    "path": "/assets/factory/conveyor/r002/stock-3.glb",
+    "triangles": 2600,
+    "materials": ["stock"]
+  },
+  {
     "id": "factory/industry/r004/advanced_alloy_forge/federation-md",
     "name": "Advanced alloy forge · Medium · Orion Crest",
     "group": "Interiors",
@@ -35247,6 +35302,57 @@
       "Output",
       "Oxide",
       "Plasma",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
+    "id": "factory/industry/r005/advanced_alloy_forge/federation-sm",
+    "name": "Advanced alloy forge · Small · Orion Crest",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r005/advanced_alloy_forge/federation-sm.glb",
+    "triangles": 5424,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Copper",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Indigo",
+      "Marine",
+      "Output",
+      "Oxide",
+      "Plasma",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
+    "id": "factory/industry/r005/chemical_refinery/federation-sm",
+    "name": "Chemical refinery · Small · Orion Crest",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r005/chemical_refinery/federation-sm.glb",
+    "triangles": 6660,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Copper",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Indigo",
+      "Marine",
+      "Output",
+      "Porcelain",
       "Signal",
       "Standby",
       "Trim"
@@ -42923,13 +43029,23 @@
     }
   },
   {
-    "id": "ship-objects/salvage-r001/salvage-pile",
-    "name": "Salvage pile",
+    "id": "ship-objects/salvage-r002/debris",
+    "name": "Debris",
     "group": "Interiors",
     "category": "Furniture",
-    "path": "/assets/ship-objects/salvage-r001/salvage-pile.glb",
-    "triangles": 930,
-    "materials": ["accent", "dark", "metal", "primary", "secondary", "trim"]
+    "path": "/assets/ship-objects/salvage-r002/debris.glb",
+    "triangles": 2398,
+    "materials": [
+      "accent",
+      "dark",
+      "emit_a",
+      "emit_b",
+      "glass",
+      "metal",
+      "primary",
+      "secondary",
+      "trim"
+    ]
   },
   {
     "id": "beam.normal",

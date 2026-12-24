@@ -307,6 +307,29 @@ describe("scanner gates", () => {
     expect(w.gates.get("scanner-gate-2")).toMatchObject({ shows: "refused" });
     expect(w.people.get("b")!.y).toBeGreaterThan(103.5);
   });
+
+  it("sense a walker who crossed a gate or doorway along a long swept step (#639)", () => {
+    const w = world();
+    const walker = w.add("fast", 2, 131.3, 101.8);
+    // Moved from y=105.4 (before gate) to y=101.8 (after gate) in one late step.
+    w.people.set("fast", { ...walker, from: [131.3, 105.4] });
+    w.step();
+    expect(w.gates.get("scanner-gate-2")).toMatchObject({ shows: "scan" });
+
+    // A refused walker crossing in one swept step also trips the refusal.
+    const w2 = world();
+    const bad = w2.add("bad", 2, 131.3, 101.8);
+    w2.people.set("bad", { ...bad, from: [131.3, 105.4] });
+    w2.step({}, { mayPass: () => false });
+    expect(w2.gates.get("scanner-gate-2")).toMatchObject({ shows: "refused" });
+
+    // Sweeping past an automatic doorway senses it even if the step ended past the sensor.
+    const w3 = world();
+    const runner = w3.add("run", 2, 134, 53);
+    w3.people.set("run", { ...runner, from: [134, 67] });
+    w3.step();
+    expect(w3.doors.get("atrium--lobby")?.open).toBe(true);
+  });
 });
 
 it("a crowd of 200 on the station stays cheap", () => {

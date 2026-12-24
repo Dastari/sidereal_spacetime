@@ -5,7 +5,8 @@ import { textWidth, nameText } from "./kit/display/text";
 import type { Rect } from "./layout";
 
 export type BearingMarker = {
-  kind: "waypoint" | "target" | "selection" | "objective" | "airlock";
+  kind:
+    "waypoint" | "target" | "selection" | "objective" | "airlock" | "salvage";
   dx: number;
   dy: number;
   distance: number;
@@ -20,6 +21,7 @@ export const markerColors = {
   selection: "#64eaff",
   objective: "#ca99ff",
   airlock: uiTheme.colors.signalGreen,
+  salvage: "#ff9a4a",
 };
 export function rangeLabel(m: number) {
   return m < 1000
@@ -195,6 +197,17 @@ export function drawMarker(
     c.lineTo(-3.5, 1.5);
     c.moveTo(3.5, -1.5);
     c.lineTo(3.5, 1.5);
+  } else if (p.kind === "salvage") {
+    // A crate with a broken corner.
+    c.moveTo(3, -8);
+    c.lineTo(-8, -8);
+    c.lineTo(-8, 8);
+    c.lineTo(8, 8);
+    c.lineTo(8, -3);
+    c.lineTo(4, -2);
+    c.closePath();
+    c.moveTo(-8, 1);
+    c.lineTo(8, 1);
   } else {
     c.moveTo(0, 10);
     c.bezierCurveTo(-20, -12, 20, -12, 0, 10);

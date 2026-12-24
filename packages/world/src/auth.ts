@@ -16,6 +16,7 @@ import * as interactions from "./interactions";
 import { activeCharacterFor } from "./active-character";
 import { endDeveloper } from "./developer-safety";
 import { syncComponentSnapshots } from "./component-catalog-sync";
+import { hasGameReadAccess, syncGameReadAccess } from "./game-read-access";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 const forever = 18446744073709551615n;
@@ -70,6 +71,7 @@ export function registerSession(ctx: Context) {
   if (ctx.db.authSession.connectionId.find(row.connectionId))
     ctx.db.authSession.connectionId.update(row);
   else ctx.db.authSession.insert(row);
+  syncGameReadAccess(ctx.db, ctx.sender);
 }
 /** HTTP calls carry the original provider JWT in Authorization. The host verifies
  * that JWT; the module never accepts client-parsed claims or a requested expiry.
@@ -116,14 +118,12 @@ export function bindGameSession(ctx: Context, args: { connectionId: string }) {
   };
   if (previous) ctx.db.authSession.connectionId.update(row);
   else ctx.db.authSession.insert(row);
+  syncGameReadAccess(ctx.db, ctx.sender);
 }
 export function canReadGame(ctx: ReadContext): boolean {
   // Ships may pin registry-composed component catalogues (X-3b): load them before any read.
   syncComponentSnapshots(ctx.db);
-  return (
-    !ctx.db.retiredIdentity.source.find(ctx.sender) &&
-    [...ctx.db.authSession.by_owner.filter(ctx.sender)].some((s) => s.game)
-  );
+  return hasGameReadAccess(ctx.db, ctx.sender);
 }
 export function canConsume(ctx: Context, owner: Identity): boolean {
   return (
@@ -234,8 +234,10 @@ export function expireSessions(ctx: Context) {
       ctx.db.authSession.connectionId.delete(session.connectionId);
       affected.push(session.owner);
     }
-  for (const owner of affected)
+  for (const owner of affected) {
+    syncGameReadAccess(ctx.db, owner);
     if (!canConsume(ctx, owner)) clearOwner(ctx, owner);
+  }
 }
 const opValid = (id: string) => /^[a-zA-Z0-9:_-]{1,80}$/.test(id);
 export const identityLinkProjection = t.row("VisibleIdentityLink", {
@@ -451,6 +453,7 @@ export function acceptIdentityLink(
   // Revoke old sockets immediately; their stale reducers and views lose access.
   for (const session of ctx.db.authSession.by_owner.filter(row.source))
     ctx.db.authSession.connectionId.delete(session.connectionId);
+  syncGameReadAccess(ctx.db, row.source);
 }
 export function previousReceipt(ctx: Context, operationId: string) {
   for (const linked of ctx.db.retiredIdentity.by_target.filter(ctx.sender)) {

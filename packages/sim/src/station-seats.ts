@@ -9,6 +9,7 @@ import {
   seatsShareCushion,
   type SeatPose,
 } from "@sidereal/content/seating";
+import { STATION_POSTS } from "@sidereal/content/station-posts";
 import {
   canOccupyDeck,
   deckLineOfSight,
@@ -35,6 +36,8 @@ export interface StationSeat {
   main: boolean;
   /** Places that need a cushion of this one: taken with it, and in its way when taken. */
   shares: readonly string[];
+  /** Somebody of the station sits here all day (#877). */
+  resident: boolean;
   x: number;
   y: number;
   /** The way the sitter looks, or the feet of a lying body point: 0 is +Y,
@@ -113,14 +116,21 @@ function indexOf(station: CompiledStation): Index {
           facesCounter(station, room.deck, x, y, facing + Math.PI)
         )
           facing += Math.PI;
+        const seatId = `${pieceId}/${made.length + 1}`;
         const seat: StationSeat = {
-          id: `${pieceId}/${made.length + 1}`,
+          id: seatId,
           room: roomId,
           deck: room.deck,
           spec: pose,
           piece: pieceId,
           main: pose === spec,
           shares: [],
+          resident: STATION_POSTS.some(
+            ({ planId, place }) =>
+              planId === station.plan.id &&
+              "seat" in place &&
+              place.seat === seatId,
+          ),
           x,
           y,
           facing,
@@ -211,8 +221,9 @@ export function canTakeStationSeat(
 export function stationSeatTaken(
   station: CompiledStation,
   seat: StationSeat,
-  occupied: (seat: StationSeat) => boolean,
+  sitsOn: (seat: StationSeat) => boolean,
 ) {
+  const occupied = (one: StationSeat) => one.resident || sitsOn(one);
   return (
     occupied(seat) ||
     seat.shares.some((id) => {

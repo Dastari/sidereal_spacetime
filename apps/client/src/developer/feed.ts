@@ -1,3 +1,4 @@
+import { rockLook } from "@sidereal/content/star-systems";
 import { SharedWorldStore } from "@sidereal/net";
 import type { SpaceBodyState } from "@sidereal/render";
 import type { LookAnswer } from "./answers";
@@ -80,6 +81,7 @@ export function createDeveloperFeed(
             );
             store.upsert("bodyDescription", {
               bodyId: b.id,
+              name: b.name,
               ...{ kind, appearance, seed, radius, height },
             });
           }
@@ -93,7 +95,7 @@ export function createDeveloperFeed(
       if (answer.rocks)
         rocks = answer.rocks.map((r) => ({
           ...still,
-          ...{ id: r.id, kind: "asteroid", appearance: "stone" },
+          ...{ id: r.id, kind: "asteroid", appearance: rockLook(systemId) },
           ...{ x: r.x, y: r.y, height: r.height },
           ...{ radius: r.radius, seed: r.seed },
         }));

@@ -29,7 +29,7 @@ import {
   openMenu,
   type MenuEntry,
 } from "./kit/overlays/menu";
-import type { Rect } from "./layout";
+import { compassDegrees, type Rect } from "./layout";
 import type { GameUIState, GameUIActions } from "./index";
 import {
   EXPLORATION_CELL_M,
@@ -99,13 +99,9 @@ function range(a: Point, b: Point) {
   return units(Math.hypot(a.x - b.x, a.y - b.y));
 }
 function bearing(a: Point, b: Point) {
+  const simDeg = (Math.atan2(a.x - b.x, b.y - a.y) * 180) / Math.PI;
   return (
-    (
-      (Math.round((Math.atan2(a.x - b.x, b.y - a.y) * 180) / Math.PI) + 360) %
-      360
-    )
-      .toString()
-      .padStart(3, "0") + "°"
+    (Math.round(compassDegrees(simDeg)) % 360).toString().padStart(3, "0") + "°"
   );
 }
 export function routeLabel(nav: Navigation, ship: Point) {

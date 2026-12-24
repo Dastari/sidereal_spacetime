@@ -1,9 +1,12 @@
+import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
+import { POWER_STEP_SECONDS } from "@sidereal/sim/ship-power";
 import { prefabBindingOf } from "./combat-damage";
 import {
   constructionPilotRepository,
   type ConstructionPilotContext,
 } from "./construction-pilot-authority";
 import { shipPowerExpired, shipPowerPassedCommand } from "./ship-power";
+import { tanksOf } from "./ship-running";
 
 /** Exact `SenderError` message when a seated, authorized pilot's ship power solve lagged past 100 ms. */
 export const STALE_SHIP_POWER_ERROR =
@@ -18,8 +21,62 @@ export const DAMAGE_UPDATE_ERROR = "Ship systems recalculating after damage";
  * queue that its input has expired (#230). Sending the current controls again is right. */
 export const LATE_COMMAND_ERROR =
   "Steering command arrived too late; send the current controls again";
+/** Exact message when a seated, authorized pilot's ship has power but cannot fly due to empty/insufficient fuel (#596). */
+export const NO_FUEL_ERROR = "Ship has no fuel";
 export type PilotIntentRejectionReason =
-  "stale-power" | "damage-update" | "late-command" | "occupy-station";
+  | "stale-power"
+  | "damage-update"
+  | "late-command"
+  | "no-fuel"
+  | "occupy-station";
+
+/** True when a powered, non-browned-out ship's flight failed due to empty/insufficient fuel for a step (#596). */
+function isShipOutOfFuel(
+  ctx: Pick<ConstructionPilotContext, "db">,
+  shipId: string,
+): boolean {
+  const power = ctx.db.shipPowerState?.shipId.find(shipId);
+  if (!power?.corePowered || power.brownout) return false;
+  const compiled = ctx.db.constructionFlightCompiled?.shipId.find(shipId);
+  if (!compiled || compiled.status === "ready") return false;
+  const db = ctx.db as Parameters<typeof tanksOf>[0] & {
+    shipPropellant?: { by_ship?: { filter(id: string): Iterable<unknown> } };
+  };
+  if (!db.shipPropellant && !db.shipRunning) return false;
+  const tanks = tanksOf(db, shipId);
+  if (!tanks.some((t) => t.capacityL > 0)) return false;
+  const totalRemainingL = tanks.reduce((sum, t) => sum + t.remainingL, 0);
+  if (totalRemainingL <= 0) return true;
+  let hasPartialSupply = false;
+  try {
+    const supply = JSON.parse(power.supplyJson) as Record<string, number>;
+    hasPartialSupply = Object.values(supply).some(
+      (s) => typeof s === "number" && s >= 0 && s < 1,
+    );
+  } catch {
+    return false;
+  }
+  if (!hasPartialSupply) return false;
+  const instance = ctx.db.constructionInstance?.id.find(shipId);
+  const binding = instance && prefabBindingOf(instance);
+  if (binding) {
+    const parts = new Map(
+      shipComponentCatalogFor(binding.catalog).components.map((c) => [c.id, c]),
+    );
+    let stepBudgetL = 0;
+    for (const mount of binding.doc.mounts) {
+      const part = parts.get(mount.component);
+      if (part && part.kind !== "ion-drive" && part.fluids.fuelActiveLps > 0) {
+        stepBudgetL += part.fluids.fuelActiveLps * POWER_STEP_SECONDS;
+      }
+    }
+    return (
+      stepBudgetL > 0 &&
+      tanks.some((t) => t.capacityL > 0 && t.remainingL < stepBudgetL)
+    );
+  }
+  return totalRemainingL < 1;
+}
 
 /**
  * Pure read-only check: returns true ONLY when a prefab ship has a clean,
@@ -93,7 +150,6 @@ export function classifyPilotIntentRejection(
   )
     return "damage-update";
   if (isPrefabPowerStale(ctx, station.shipId)) return "stale-power";
-  return shipPowerPassedCommand(ctx, station.shipId)
-    ? "late-command"
-    : "occupy-station";
+  if (shipPowerPassedCommand(ctx, station.shipId)) return "late-command";
+  return isShipOutOfFuel(ctx, station.shipId) ? "no-fuel" : "occupy-station";
 }

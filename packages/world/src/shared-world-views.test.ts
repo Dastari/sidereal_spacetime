@@ -104,6 +104,7 @@ describe("authorized shared spatial projections", () => {
       "bodyId",
       "height",
       "kind",
+      "name",
       "radius",
       "seed",
     ]);

@@ -85,6 +85,7 @@ export function weaponReadings(
         coolingW?: number;
         roundsPerShot?: number;
         damagePerShot?: number;
+        maxFeedRounds?: number;
       }
     | undefined,
   variant: MissileVariant,
@@ -107,7 +108,14 @@ export function weaponReadings(
             telemetry.ammoLeft +
             " / " +
             telemetry.ammoCapacity +
-            (m.group === "missiles" ? " missiles" : " rounds"),
+            (m.group === "missiles" ? " missiles" : " rounds") +
+            (!telemetry.unlimited &&
+            rounds > 1 &&
+            telemetry.ammoLeft > 0 &&
+            telemetry.maxFeedRounds !== undefined &&
+            telemetry.maxFeedRounds < rounds
+              ? ` · reload needed (< ${rounds} in one feed)`
+              : ""),
     },
     {
       label: "Damage type",

@@ -106,3 +106,55 @@ test("toggles the displayed fallback group and stays disarmed across refits", ()
   expect(changed.number).toBe(0);
   expect(changed.groups[5].guns).toBe(1);
 });
+
+test("burst weapons warn when no single magazine can supply a full burst (#439)", () => {
+  const crestMounts = helmLayout({
+    doc: PREFAB_SHIPS.find((p) => p.id === "fed.m.crest")!,
+    catalog: defaultPrefabComponentCatalog(),
+    furnishings: {},
+  })!();
+  const pdc = crestMounts.find((m) => m.mount === "pd")!;
+  const depleted = weaponReadings(
+    pdc,
+    {
+      powered: true,
+      ammoLeft: 5,
+      ammoCapacity: 600,
+      unlimited: false,
+      roundsPerShot: 6,
+      maxFeedRounds: 5,
+    },
+    "standard",
+  );
+  expect(depleted[0].value).toBe(
+    "5 / 600 rounds · reload needed (< 6 in one feed)",
+  );
+  const fragmented = weaponReadings(
+    pdc,
+    {
+      powered: true,
+      ammoLeft: 6,
+      ammoCapacity: 1200,
+      unlimited: false,
+      roundsPerShot: 6,
+      maxFeedRounds: 3,
+    },
+    "standard",
+  );
+  expect(fragmented[0].value).toBe(
+    "6 / 1200 rounds · reload needed (< 6 in one feed)",
+  );
+  const ready = weaponReadings(
+    pdc,
+    {
+      powered: true,
+      ammoLeft: 6,
+      ammoCapacity: 600,
+      unlimited: false,
+      roundsPerShot: 6,
+      maxFeedRounds: 6,
+    },
+    "standard",
+  );
+  expect(ready[0].value).toBe("6 / 600 rounds");
+});

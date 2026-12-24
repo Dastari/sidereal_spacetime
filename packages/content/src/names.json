@@ -1,6 +1,18 @@
 {
   "names": [
     {
+      "name": "Acubens",
+      "meaning": "Star in the Crab. Arabic: the claws",
+      "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+      "seed": "names-5:Star"
+    },
+    {
+      "name": "Alisio",
+      "meaning": "Trade wind of the Caribbean",
+      "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+      "seed": "names-5:Planet"
+    },
+    {
       "name": "Almonde Syndicate",
       "meaning": "A village drowned in 1421",
       "source": "https://en.wikipedia.org/wiki/List_of_settlements_lost_to_floods_in_the_Netherlands",
@@ -55,6 +67,12 @@
       "seed": "names-2:Viridian"
     },
     {
+      "name": "Cloy",
+      "meaning": "To steal",
+      "source": "https://www.gutenberg.org/ebooks/5402",
+      "seed": "names-5:Riftjack ship"
+    },
+    {
       "name": "Coupure",
       "meaning": "Part of a fortress: a ditch and wall cut behind a breach",
       "source": "https://en.wikipedia.org/wiki/Coupure",
@@ -65,6 +83,12 @@
       "meaning": "Sea area in the British weather forecast for ships",
       "source": "https://en.wikipedia.org/wiki/Shipping_Forecast",
       "seed": "names-5:Sky"
+    },
+    {
+      "name": "Curlew",
+      "meaning": "Shore bird. US Navy minesweeper from 1918",
+      "source": "https://en.wikipedia.org/wiki/Lapwing-class_minesweeper",
+      "seed": "names-5:Orion Crest small ship"
     },
     {
       "name": "Dufflin Logistics",
@@ -89,6 +113,18 @@
       "meaning": "Part of armour: mail that covers a gap between plates",
       "source": "https://en.wikipedia.org/wiki/Gousset",
       "seed": "names-2:Bulkhead"
+    },
+    {
+      "name": "Gregale",
+      "meaning": "North-east wind from Greece",
+      "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+      "seed": "names-5:Planet"
+    },
+    {
+      "name": "Halny",
+      "meaning": "Warm storm wind of the Carpathians",
+      "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+      "seed": "names-5:Planet"
     },
     {
       "name": "Hamal Synod",
@@ -127,6 +163,12 @@
       "seed": "names-2:Cinder"
     },
     {
+      "name": "Ligong",
+      "meaning": "Star in Pegasus. Chinese: a palace away from home",
+      "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+      "seed": "names-5:Hamal ship"
+    },
+    {
       "name": "Lodos",
       "meaning": "Wind: southwesterly gales in Turkey and the Marmara Sea",
       "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
@@ -155,6 +197,18 @@
       "meaning": "Wind: cold burst over Argentina and Uruguay",
       "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
       "seed": "names-2:Azure"
+    },
+    {
+      "name": "Provost",
+      "meaning": "Military police",
+      "source": "https://en.wikipedia.org/wiki/Provost_(military_police)",
+      "seed": "names-5:Common Watch ship"
+    },
+    {
+      "name": "Quint",
+      "meaning": "Organ stop that sounds a fifth higher",
+      "source": "https://en.wikipedia.org/wiki/List_of_pipe_organ_stops",
+      "seed": "names-5:Vitreous ship"
     },
     {
       "name": "Redan",
@@ -217,6 +271,12 @@
       "seed": "names-1:Wren"
     },
     {
+      "name": "Telfer",
+      "meaning": "Gold mine in Western Australia",
+      "source": "https://en.wikipedia.org/wiki/Telfer_mine",
+      "seed": "names-5:Windarra ship"
+    },
+    {
       "name": "Telum",
       "meaning": "Star γ Sagittae; Latin: From a historical name for Sagitta, meaning \"dart\" in Latin",
       "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
@@ -249,12 +309,6 @@
   ],
   "shelf": {
     "Orion Crest small ship": [
-      {
-        "name": "Curlew",
-        "meaning": "Shore bird. US Navy minesweeper from 1918",
-        "source": "https://en.wikipedia.org/wiki/Lapwing-class_minesweeper",
-        "seed": "names-5:Orion Crest small ship"
-      },
       {
         "name": "Vireo",
         "meaning": "Small songbird. US Navy minesweeper from 1918",
@@ -290,12 +344,6 @@
     ],
     "Riftjack ship": [
       {
-        "name": "Cloy",
-        "meaning": "To steal",
-        "source": "https://www.gutenberg.org/ebooks/5402",
-        "seed": "names-5:Riftjack ship"
-      },
-      {
         "name": "Galloper",
         "meaning": "A blood horse, the highwayman's way out",
         "source": "https://www.gutenberg.org/ebooks/5402",
@@ -309,12 +357,6 @@
       }
     ],
     "Hamal ship": [
-      {
-        "name": "Ligong",
-        "meaning": "Star in Pegasus. Chinese: a palace away from home",
-        "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
-        "seed": "names-5:Hamal ship"
-      },
       {
         "name": "Elnath",
         "meaning": "Star in the Bull. Arabic: the butting",
@@ -330,12 +372,6 @@
     ],
     "Windarra ship": [
       {
-        "name": "Telfer",
-        "meaning": "Gold mine in Western Australia",
-        "source": "https://en.wikipedia.org/wiki/Telfer_mine",
-        "seed": "names-5:Windarra ship"
-      },
-      {
         "name": "Geevor",
         "meaning": "Old tin mine in Cornwall",
         "source": "https://en.wikipedia.org/wiki/Geevor_Tin_Mine",
@@ -350,12 +386,6 @@
     ],
     "Vitreous ship": [
       {
-        "name": "Quint",
-        "meaning": "Organ stop that sounds a fifth higher",
-        "source": "https://en.wikipedia.org/wiki/List_of_pipe_organ_stops",
-        "seed": "names-5:Vitreous ship"
-      },
-      {
         "name": "Gemshorn",
         "meaning": "Organ stop, first a flute made of a goat's horn",
         "source": "https://en.wikipedia.org/wiki/List_of_pipe_organ_stops",
@@ -369,12 +399,6 @@
       }
     ],
     "Common Watch ship": [
-      {
-        "name": "Provost",
-        "meaning": "Military police",
-        "source": "https://en.wikipedia.org/wiki/Provost_(military_police)",
-        "seed": "names-5:Common Watch ship"
-      },
       {
         "name": "Fifer",
         "meaning": "Soldier who gave the signals with a fife",
@@ -404,12 +428,6 @@
     ],
     "Star": [
       {
-        "name": "Acubens",
-        "meaning": "Star in the Crab. Arabic: the claws",
-        "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
-        "seed": "names-5:Star"
-      },
-      {
         "name": "Nunki",
         "meaning": "Star in the Archer. Name from Sumer",
         "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
@@ -423,24 +441,6 @@
       }
     ],
     "Planet": [
-      {
-        "name": "Alisio",
-        "meaning": "Trade wind of the Caribbean",
-        "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
-        "seed": "names-5:Planet"
-      },
-      {
-        "name": "Gregale",
-        "meaning": "North-east wind from Greece",
-        "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
-        "seed": "names-5:Planet"
-      },
-      {
-        "name": "Halny",
-        "meaning": "Warm storm wind of the Carpathians",
-        "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
-        "seed": "names-5:Planet"
-      },
       {
         "name": "Gilavar",
         "meaning": "South wind on the Caspian Sea",

@@ -21,8 +21,10 @@ vi.mock("./station-power", async (original) => ({
   stationPowered: (_c: unknown, _s: string, use: { kind: string }) =>
     !power.off.has(use.kind),
 }));
-// Quests reach the counters and from there this module, before the power above is in place.
+// These reach the counters, the berths and from there this module, before the power above is in
+// place.
 vi.mock("./rules/quests", () => ({}));
+vi.mock("./station-hooks", () => ({ onStationSectionPower: () => {} }));
 // Who is admitted to space has its own tests.
 vi.mock("./shared-world-views", () => ({
   spaceObserver: (ctx: any) => ({
@@ -98,6 +100,7 @@ function fixture() {
   const tables: Record<string, [string, Record<string, string>?, string[]?]> = {
     character: ["id", { by_owner: "owner", by_ship: "shipId" }],
     characterVitals: ["characterId"],
+    combatAim: ["characterId"],
     lifecycleOutbox: ["id"],
     objectLifecycle: ["id"],
     lifecycleEvent: ["id"],
@@ -142,6 +145,10 @@ function fixture() {
     stationPlanHost: ["stationId", { by_system: "systemId" }],
     stationTester: ["owner"],
     stationVisit: ["characterId", { by_station: "stationId" }],
+    stationDoorState: ["id", { by_station: "stationId" }],
+    stationLiftState: ["id", { by_station: "stationId" }],
+    stationGateState: ["id", { by_station: "stationId" }],
+    stationRoomFight: ["id", { by_station: "stationId" }],
     stationBerthClaim: ["shipId", { by_station: "stationId" }],
     stationBerthState: ["key", { by_station: "stationId" }],
     stationCargoRelease: [
@@ -803,5 +810,95 @@ describe("a station's cargo bay", () => {
     f.run(3);
     f.db.shipWorldMotion.rows[0].x += SPATIAL_CELL_WIDTH_METERS * 3;
     expect(visibleStationCargo(f.ctx())).toEqual([]);
+  });
+
+  it("moves the cargo lift cabin and doors with the crate, and draws it in the cabin (#588)", () => {
+    const [id] = f.crates(1);
+    f.release([id!]);
+    f.run(40, () => f.stored(id!));
+    expect(f.stored(id!).place).toBe("landing");
+    const phases = new Set<string>();
+    let seenInCabin = false;
+    f.run(40, () => {
+      const lift = f.db.stationLiftState.id.find(`${STATION}/${bay.lifts[0]}`);
+      if (lift) phases.add(lift.phase);
+      const shown = visibleStationCargo(f.ctx()).find(
+        (r) => r.containerId === id && r.place === "lift",
+      );
+      if (shown && shown.heading === 1) {
+        seenInCabin = true;
+        expect(shown.emitterId).toBe(bay.lifts[0]);
+        expect(shown.doorX).toBe(2);
+        expect(shown.doorY).toBe(1);
+      }
+      return f.stored(id!)?.place === "store";
+    });
+    expect(f.stored(id!).place).toBe("store");
+    expect(phases.has("opening")).toBe(true);
+    expect(phases.has("open")).toBe(true);
+    expect(phases.has("closing")).toBe(true);
+    expect(phases.has("moving")).toBe(true);
+    expect(seenInCabin).toBe(true);
+    // Loading back up moves the cabin up from deck 1 to deck 2.
+    f.release([id!], true);
+    let rodeUp = false;
+    f.run(40, () => {
+      const shown = visibleStationCargo(f.ctx()).find(
+        (r) => r.containerId === id && r.place === "lift",
+      );
+      if (
+        shown &&
+        shown.doorX === 1 &&
+        shown.doorY === 2 &&
+        shown.heading === 1
+      )
+        rodeUp = true;
+      return f.stored(id!)?.place === "landing";
+    });
+    expect(rodeUp).toBe(true);
+  });
+
+  it("pauses a cargo lift ride without power and resumes when power returns (#588)", () => {
+    const [id] = f.crates(1);
+    f.release([id!]);
+    f.run(40, () => f.stored(id!));
+    // Wait until the crate boards the cabin and starts riding down.
+    f.run(20, () => f.stored(id!)?.place === "lift");
+    expect(f.stored(id!).place).toBe("lift");
+    power.off.add("lift");
+    f.run(30);
+    // Without power the cabin stops at deck 2 (before reaching deck 1) and the crate stays in one row.
+    expect(
+      f.db.shipCargoContainer.rows.filter((r: any) => r.id === id),
+    ).toHaveLength(1);
+    power.off.clear();
+    f.run(60, () => f.stored(id!)?.place === "store");
+    expect(f.stored(id!).place).toBe("store");
+    expect(
+      f.db.shipCargoContainer.rows.filter((r: any) => r.id === id),
+    ).toHaveLength(1);
+  });
+
+  it("still delivers the crate when a person stands in the cargo lift cabin (#588)", () => {
+    const [id] = f.crates(1);
+    f.release([id!]);
+    f.run(40, () => f.stored(id!));
+    // Place a person standing inside cargo-lift-1 (rect [56, 134, 62, 138]) on deck 2.
+    f.person("rider", other, STATION);
+    Object.assign(f.db.character.id.find("rider"), {
+      localX: 59,
+      localY: 136,
+    });
+    f.db.stationVisit.insert({
+      characterId: "rider",
+      stationId: STATION,
+      deck: 2,
+      z: 0,
+      linkId: "cargo-lift-1",
+      revision: 1n,
+    });
+    f.run(60, () => f.stored(id!)?.place === "store");
+    expect(f.stored(id!).place).toBe("store");
+    expect(f.db.stationVisit.characterId.find("rider").deck).toBe(1);
   });
 });

@@ -162,7 +162,7 @@ function loadDockableShip(db: Db, shipId: string, entryId: string) {
   if (isShipClamped(db, shipId)) {
     throw new SenderError("A ship at a station berth cannot dock with a ship");
   }
-  if (!shipFeatureQualified("docking", instance.blueprintSha256)) {
+  if (!shipFeatureQualified("docking", instance, db)) {
     throw new SenderError(`Ship ${shipId} is not qualified for collar docking`);
   }
   const binding = shipPrefabBinding(db, shipId);

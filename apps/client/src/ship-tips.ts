@@ -153,6 +153,8 @@ export interface ShipTipsInput {
     reachable: boolean;
   }>;
   machines: readonly TipObject[];
+  /** Personal tractor beam tooltip offers for a ship cargo crate. */
+  tractorOffers?: (crateId: string, distanceM: number) => readonly TipOffer[];
   /** The details of any object: name and the commands that need them. */
   details: (id: string) => ObjectDetailsState | undefined;
 }
@@ -303,21 +305,20 @@ export function shipTips(input: ShipTipsInput): {
           ? `cargo:${row.id}`
           : row.placedObjectId),
       stowed = input.cargo.find((c) => c.id === row.id);
-    add(
-      id,
-      row.name,
-      boxOf(id) ?? (stowed ? cargoBox(stowed) : boxAt(at.x, at.y)),
-      [
-        {
-          id: "open-storage",
-          verb: "crate",
-          label: actionText("Open", row.name),
-          distanceM: 0,
-          reachM: REACH_M,
-          run: { kind: "container", id: row.id },
-        },
-      ],
-    );
+    const box = boxOf(id) ?? (stowed ? cargoBox(stowed) : boxAt(at.x, at.y));
+    add(id, row.name, box, [
+      {
+        id: "open-storage",
+        verb: "crate",
+        label: actionText("Open", row.name),
+        distanceM: 0,
+        reachM: REACH_M,
+        run: { kind: "container", id: row.id },
+      },
+      ...(stowed && input.tractorOffers
+        ? input.tractorOffers(stowed.id, boxGapM(box, at.x, at.y))
+        : []),
+    ]);
   }
   for (const thing of [...input.machines, ...groundTips(input.ground, at)])
     found.set(thing.id, thing);
@@ -332,11 +333,15 @@ export function shipTips(input: ShipTipsInput): {
           details = input.details(id);
         if (base || !stowed || !details) return base;
         const box = cargoBox(stowed);
+        const gap = boxGapM(box, at.x, at.y);
         return {
           id,
           name: details.name,
           box,
-          offers: cargoOffers(details, boxGapM(box, at.x, at.y)),
+          offers: [
+            ...cargoOffers(details, gap),
+            ...(input.tractorOffers ? input.tractorOffers(stowed.id, gap) : []),
+          ],
         };
       }
       if (!id.startsWith(PREFAB_OBJECT_PREFIX)) return base;

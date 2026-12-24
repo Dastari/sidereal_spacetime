@@ -14,6 +14,7 @@ import {
   type TargetChoice,
   withStandUp,
 } from "@sidereal/sim/object-actions";
+import type { TractorTargetKind } from "@sidereal/sim/tractor-beam";
 import type { FixtureAction } from "./station-arena";
 
 /** What the client sends or opens for a row. */
@@ -35,7 +36,20 @@ export type TipCommand =
   | { kind: "airlock"; stationId: string }
   | { kind: "shuttle" }
   /** Pull a pile in space, or let go of it. */
-  | { kind: "beam"; pile: string };
+  | { kind: "beam"; pile: string }
+  /** Repair a damaged production machine on the current deck. */
+  | { kind: "repair-machine"; lineId: string; machineId: string }
+  /** The projector of the flown ship brings it into the hold. */
+  | { kind: "collect"; pile: string }
+  /** Personal tractor beam actions (no window: tooltip actions and refusal lines only). */
+  | {
+      kind: "tractor";
+      action: "engage" | "pull" | "rotate" | "snap" | "release";
+      targetKind: TractorTargetKind;
+      targetId: string;
+    }
+  /** A drone bay of the flown ship dispatches a drone to bring it in. */
+  | { kind: "drone-collect"; pile: string };
 export interface TipOffer extends OfferedAction {
   run: TipCommand;
 }
@@ -67,6 +81,8 @@ export interface TipObject {
   speaks?: boolean;
   /** Only when it is asked for: nobody passes a reactor to switch it off. */
   quiet?: boolean;
+  /** The pointer means it from any distance. */
+  farOff?: boolean;
   offers: readonly TipOffer[];
 }
 export interface TipInput {
@@ -126,7 +142,7 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
     return [
       {
         id: object.id,
-        distanceM: boxGapM(box, at.x, at.y),
+        distanceM: object.farOff ? 0 : boxGapM(box, at.x, at.y),
         bearing: Math.atan2(x - at.x, y - at.y),
         usable: !object.quiet && answers(object, actor),
         own: object.own,

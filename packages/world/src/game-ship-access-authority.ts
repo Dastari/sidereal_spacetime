@@ -104,6 +104,7 @@ export function readGameShipInstance(
   };
 }
 
+import { hasGameReadAccess } from "./game-read-access";
 function resolveOwnedAccess(
   ctx: GameShipAccessContext,
   targetInstanceId: string,
@@ -117,10 +118,15 @@ function resolveOwnedAccess(
   const denied = () => gameShipAccess({ principalId, liveGame: false });
   if (instance?.workspaceId !== GAME_OWNED_TEMPLATE_NAMESPACE) return denied();
   if (
-    ctx.db.retiredIdentity.source.find(ctx.sender) ||
-    ![...ctx.db.authSession.by_owner.filter(ctx.sender)].some(
-      (s) => s.game && (nowMicros === undefined || s.expiresMicros > nowMicros),
-    )
+    nowMicros === undefined
+      ? !hasGameReadAccess(
+          ctx.db as unknown as Parameters<typeof hasGameReadAccess>[0],
+          ctx.sender,
+        )
+      : ctx.db.retiredIdentity.source.find(ctx.sender) ||
+        ![...ctx.db.authSession.by_owner.filter(ctx.sender)].some(
+          (s) => s.game && s.expiresMicros > nowMicros,
+        )
   )
     return denied();
   const actor = activeCharacterFor(ctx.db, ctx.sender);
