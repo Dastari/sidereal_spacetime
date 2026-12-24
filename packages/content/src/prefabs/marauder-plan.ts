@@ -188,6 +188,7 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("sickbed", bed, [18.4, -2.2], "starboard"),
     fixture("medicine", locker, [17.9, -4.9], "port"),
   ],
+  wakeBeside: "bunk-a",
   logic: lockLogic({
     personnel: {
       inner: ["d-lock", "d-mags-lock", "d-lock-saw"],

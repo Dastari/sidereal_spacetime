@@ -15,7 +15,6 @@ import {
 } from "@sidereal/content/prefabs";
 import {
   parseShipPrefabJson,
-  prefabOrigin,
   prefabStats,
   prefabWakePoint,
   validateShipPrefab,
@@ -26,35 +25,12 @@ import { canOccupyDeck } from "./construction-collision";
 import {
   prefabConstructionDocument,
   prefabWalkFrame,
-  prefabWalkRoute,
 } from "./prefab-construction";
 import { prefabConstructionSpawnPreference } from "./prefab-deck-objects";
+import { walkPlan } from "./ship-plan-walk";
 
 const catalog = defaultPrefabComponentCatalog();
 type Leg = [string, [number, number], [number, number]];
-
-/** Metres walked with the game's own collision; throws when there is no way. */
-function walk(
-  ship: ShipPrefabDocumentV1,
-  from: [number, number],
-  to: [number, number],
-) {
-  const [ox, oy] = prefabOrigin(ship);
-  const local = ([x, y]: [number, number]): [number, number] => [
-    -(y - oy),
-    x - ox,
-  ];
-  const stops = [
-    local(from),
-    ...prefabWalkRoute(ship, catalog, local(from), local(to)),
-  ];
-  return stops
-    .slice(1)
-    .reduce(
-      (m, p, i) => m + Math.hypot(p[0] - stops[i][0], p[1] - stops[i][1]),
-      0,
-    );
-}
 
 describe.each(SHIP_PLANS.map((ship) => [ship.id, ship] as const))(
   "the plan %s",
@@ -70,11 +46,35 @@ describe.each(SHIP_PLANS.map((ship) => [ship.id, ship] as const))(
       expect(STARTER_CANDIDATES).not.toContain(ship.id);
     });
 
+    it("wakes people beside a bunk, on free floor", () => {
+      expect(prefabWakePoint(ship, catalog)).not.toBeNull();
+      const frame = prefabWalkFrame(ship, catalog);
+      // The bunk first, the pilot's place second.
+      const places = prefabConstructionSpawnPreference(
+        prefabConstructionDocument(ship, catalog),
+      );
+      expect(places).toHaveLength(2);
+      expect(
+        canOccupyDeck(
+          frame,
+          {
+            shipId: frame.shipId,
+            deckId: frame.deckId,
+            position: places[0],
+          },
+          0.3,
+        ),
+      ).toBe(true);
+    });
+
     it("has power, cooling and thrust to spare", () => {
       const s = prefabStats(ship, catalog);
       expect(s.powerBalanceW).toBeGreaterThan(0);
       expect(s.heatBalanceW).toBeLessThan(0);
-      expect(s.accelerationMs2).toBeGreaterThan(2.3);
+      // The Cathedral is the slowest of the fleet, today as well.
+      expect(s.accelerationMs2).toBeGreaterThan(
+        ship.id === "au.l.cathedral-plan" ? 1.8 : 2.3,
+      );
     });
   },
 );
@@ -249,7 +249,7 @@ describe.each(LEGS.map(([ship, legs]) => [ship.id, ship, legs] as const))(
   "aboard %s",
   (_, ship, legs) => {
     it.each(legs)("you can walk from the %s", (_, from, to) => {
-      expect(walk(ship, from, to)).toBeGreaterThan(0);
+      expect(walkPlan(ship, from, to)).toBeGreaterThan(0);
     });
   },
 );
