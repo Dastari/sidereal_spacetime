@@ -193,7 +193,9 @@ describe("station inspect rest (#742)", () => {
         factionId: "federation",
         pose: { x: 0, y: 0, heading: 0 },
         ships: [],
-        berths: [],
+        revision: "1",
+        traffic: { taken: new Set<string>(), closed: new Set<string>() },
+        inside: false,
       };
       // In space ("all"): outside guns and shield pylons are selectable.
       docks.update(state, { x: 0, y: 0 }, 0, false, "all");
