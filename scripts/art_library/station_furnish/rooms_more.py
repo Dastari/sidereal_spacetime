@@ -279,6 +279,9 @@ def hall():
     # On both sides of the hanging sign, so that it hides no part from the camera.
     for x in (11.8, 17.0, 32.2, 37.6):
         r.goods(r.put("stand.show.big", x, 10.4), ["part:reactor"])
+    # Cabin and bridge, beside the counter: bunk and console, then the outside door (#1001).
+    r.goods(r.put("stand.show.2", 8.0, 37.2), [None] * 2)
+    r.goods(r.put("stand.show.1", 13.6, 37.2), [None])
     r.tree(18.0, 22.0)
     r.tree(28.0, 22.0)
     for x, y, t in ((23, 21.2, 0), (23, 22.8, 180)):
