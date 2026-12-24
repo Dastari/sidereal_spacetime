@@ -101,7 +101,6 @@ const name = (v: unknown) => {
   const given = text(v, 200, "name").replace(/\s+/g, " ").trim();
   if (given.length < 2 || given.length > VESSEL_NAME_MOST)
     refuse(`A name has 2 to ${VESSEL_NAME_MOST} characters`);
-  // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f<>]/.test(given)) refuse("Invalid name");
   return given;
 };
