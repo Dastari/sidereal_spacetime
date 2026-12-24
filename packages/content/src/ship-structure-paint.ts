@@ -148,7 +148,23 @@ const STRONG: Partial<Record<ShipThemeId, Strong>> = {
 };
 /** Ships that wear the structure built from layers in the game. A ship is named here
  * only after the owner has said yes to it. */
-const WEARS: ReadonlySet<string> = new Set(["au.s.lumen", "au.s.lumen-plan"]);
+const WEARS: ReadonlySet<string> = new Set([
+  "au.s.lumen",
+  "au.s.lumen-plan",
+  "fed.s.wren-plan",
+  "fed.s.shuttle-plan",
+  "fed.m.wayfarer-plan",
+  "fed.s.petrel-plan",
+  "fed.m.crest-plan",
+  "fed.l.kestrel-plan",
+  "fed.l.bastion-plan",
+  "ind.m.mule-plan",
+  "cry.m.shard-plan",
+  "au.m.crescent-plan",
+  "au.l.cathedral-plan",
+  "cw.s.patrol-plan",
+  "cw.m.cutter-plan",
+]);
 export const shipWearsStructure = (id: string) => WEARS.has(id);
 /** The renderer lifts strong colours and leaves greys alone, so a large field of
  * blue or red starts a little darker. */

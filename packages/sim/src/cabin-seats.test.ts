@@ -4,7 +4,11 @@ import {
   CABIN_RESTS,
 } from "@sidereal/content/cabin-furniture";
 import { seatProblems } from "@sidereal/content/seating";
-import { SHIP_PLANS } from "@sidereal/content/prefabs";
+import {
+  PREFAB_SHIPS,
+  SHIP_PLANS,
+  prefabById,
+} from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { PREFAB_STORAGE_DESIGNS } from "./prefab-cargo-sockets";
 import { prefabWalkFrame } from "./prefab-construction";
@@ -41,7 +45,7 @@ test("lockers for suits and guns hold things", () => {
   ).toEqual(["cabin.locker.suit", "cabin.locker.gun"]);
 });
 
-const furnished = SHIP_PLANS.filter((ship) =>
+const furnished = [...PREFAB_SHIPS, ...SHIP_PLANS].filter((ship) =>
   ship.fixtures?.some(({ design }) => CABIN_RESTS[design]),
 );
 test.each(furnished.map((ship) => [ship.id, ship] as const))(
@@ -68,11 +72,7 @@ test.each(furnished.map((ship) => [ship.id, ship] as const))(
 );
 
 test("chairs look at their table, and a mess table seats three on each side", () => {
-  const seats = (id: string) =>
-    prefabSeats(
-      SHIP_PLANS.find((ship) => ship.id === id)!,
-      catalog,
-    );
+  const seats = (id: string) => prefabSeats(prefabById(id)!, catalog);
   const [a, b] = seats("fed.s.wren-plan").filter(
     ({ assetId }) => assetId === "cabin.chair",
   );

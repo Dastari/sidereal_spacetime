@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FED_BASTION, FED_WREN } from "./prefabs/federation";
-import { PREFAB_SHIPS, SHIP_PLANS } from "./prefabs";
+import { PREFAB_SHIPS, prefabById } from "./prefabs";
 import { defaultPrefabComponentCatalog } from "./ship-prefab-catalog";
 import {
   canonicalShipPrefabJson,
@@ -12,6 +12,7 @@ import {
   validatePrefabFixtures,
   validateShipPrefab,
   type PrefabFixture,
+  type ShipPrefabDocumentV1,
 } from "./ship-prefab";
 
 const catalog = defaultPrefabComponentCatalog();
@@ -70,12 +71,16 @@ describe("prefab cargo grids", () => {
   });
 });
 
+const withoutChair = (plan: ShipPrefabDocumentV1) => ({
+  ...plan,
+  fixtures: plan.fixtures!.filter((f) => f.design !== PILOT_CHAIR),
+});
 describe("prefab storage fixtures (hand-placed storage sockets)", () => {
-  it("current Wren and the four fleet designs carry fixtures; documents without them keep no key", () => {
+  it("the Wren and the four fleet designs carry fixtures; documents without them keep no key", () => {
     expect(
       PREFAB_SHIPS.filter((p) => p.fixtures).map((p) => [p.id, p.revision]),
     ).toEqual([
-      ["fed.s.wren", 10],
+      ["fed.s.wren-plan", 1],
       ["fed.s.petrel-fleet", 1],
       ["fed.m.heron-fleet", 1],
       ["fed.l.kestrel-fleet", 1],
@@ -165,7 +170,7 @@ describe("prefab storage fixtures (hand-placed storage sockets)", () => {
   });
 
   it("a chair in front of the helm console is where one flies, and it goes nowhere else", () => {
-    const plan = SHIP_PLANS.find((p) => p.id === "fed.s.wren-plan")!;
+    const plan = withoutChair(prefabById("fed.s.wren-plan")!);
     const helm = plan.mounts.find((m) => m.id === "helm")!;
     const chair = (dx: number, facing: PrefabFixture["facing"] = "fore") => ({
       ...plan,

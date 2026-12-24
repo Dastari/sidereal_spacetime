@@ -3998,6 +3998,17 @@ const SMALL_PLANS = new Map([
       1.3,
     ),
   ],
+  // Stronger thrusters only: 5 t more than the first Wren, and it stops like that one.
+  [
+    "fed.s.wren-plan",
+    smallPlanPropulsion(
+      "wren-plan-propulsion-v1",
+      "thrust-block.md",
+      1,
+      1,
+      1.4,
+    ),
+  ],
   [
     "fed.s.shuttle-plan",
     smallPlanPropulsion(

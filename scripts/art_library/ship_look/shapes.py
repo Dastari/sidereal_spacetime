@@ -46,3 +46,22 @@ class Part(Piece):
             super().face("primary", points, normals)
             self.slots[-1] = KEPT + name
             self.uvs.append(places)
+
+
+def pressed(faces, marks, across=1.0):
+    """The faces of a solid pushed together along Y and drawn out along X. `marks`: (y of today, new y), from the
+    mounting plane aft; between two marks the change is even."""
+
+    def at(y):
+        for (a, a1), (b, b1) in zip(marks, marks[1:]):
+            if y >= b - 1e-6 or (b, b1) == marks[-1]:
+                k = (b1 - a1) / (b - a)
+                return a1 + (y - a) * k, k
+
+    for points, normals, places in faces:
+        k = at(sum(p[1] for p in points) / len(points))[1]
+        yield (
+            [Vector((p[0] * across, at(p[1])[0], p[2])) for p in points],
+            [Vector((n[0] / across, n[1] / k, n[2])).normalized() for n in normals],
+            places,
+        )

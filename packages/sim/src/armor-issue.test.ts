@@ -128,7 +128,7 @@ describe("individual character equipment", () => {
         { definitionId: "field-pack", equipmentSlot: "back" },
         { definitionId: "crew-medic-chest", equipmentSlot: "chest" },
       ]),
-    ).toEqual({ back: "engineer-back", chest: "medic-chest" });
+    ).toEqual({ back: "field-pack", chest: "medic-chest" });
     for (const c of CHARACTER_COMPONENTS)
       expect(c.bodyTypes).toEqual(["male", "female"]);
   });

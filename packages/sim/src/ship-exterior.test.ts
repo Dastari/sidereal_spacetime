@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { dressShip } from "./ship-dresser";
 import {
@@ -52,7 +52,7 @@ describe("exterior-only dressing (other ships never render interiors)", () => {
     ));
 
   it("the Wren's interior modules and furniture exist in the deck dressing only", () => {
-    const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+    const wren = prefabById("fed.s.wren")!;
     const full = dressShip(wren, { catalog });
     expect(
       full.components.some((c) => c.placement.mount.attach === "interior"),

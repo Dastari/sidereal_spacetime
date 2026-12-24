@@ -78,6 +78,30 @@ export function orbitalNozzles(
   });
 }
 
+/** Reverse jets start in the middle of the drive and come out at its sides. A model that is shorter
+ * than the flight data would have them start in the air behind it, so they move in, behind the lit
+ * floor of its nozzle. */
+function insideDrive(
+  jet: ExhaustJet,
+  exits: readonly { nozzleX: number; nozzleY: number; radius: number }[],
+): ExhaustJet {
+  // The jets point forward, so a start behind the model is negative along them.
+  const ahead = Math.min(
+    ...exits.map(
+      (e) =>
+        (jet.nozzleX - e.nozzleX) * jet.exhaustX +
+        (jet.nozzleY - e.nozzleY) * jet.exhaustY,
+    ),
+  );
+  if (ahead >= 0) return jet;
+  const forward = 1.3 * Math.min(...exits.map((e) => e.radius)) - ahead;
+  return {
+    ...jet,
+    nozzleX: jet.nozzleX + forward * jet.exhaustX,
+    nozzleY: jet.nozzleY + forward * jet.exhaustY,
+  };
+}
+
 /** Bind each bank to its original actuator once. Both local and remote ships
  * pass achieved output through this adapter, including zero and loss of input. */
 export function mountExhaust(
@@ -108,6 +132,10 @@ export function mountExhaust(
   if (!bySource.size) return undefined;
   return (jets: ExhaustJet[]) =>
     jets.flatMap((jet) => {
+      if (jet.kind === "reverser") {
+        const exits = bySource.get(jet.id.replace(/#.*/, ""));
+        return [exits ? insideDrive(jet, exits) : jet];
+      }
       const bank = bySource.get(jet.id);
       if (!bank || jet.kind !== "main") return [jet];
       return bank.map((port, index) => ({

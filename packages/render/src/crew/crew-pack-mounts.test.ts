@@ -3,7 +3,6 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { Scene } from "@babylonjs/core/scene";
-import { ARSENAL_CATALOGUES } from "@sidereal/content/crew-arsenal";
 import {
   CREW_PACK_MOUNTS,
   CREW_PACK_SIDES_IN_USE,
@@ -37,15 +36,6 @@ afterEach(() => {
   engine.dispose();
 });
 
-/** Packs of the usual width, 20 voxels or 0.56 m, with a little let through on each side. The
- * epic catalogue is on its way there and joins these when its packs are narrowed. */
-const USUAL = 10.4;
-const usual = new Set(
-  ARSENAL_CATALOGUES.filter((c) => !c.revision.includes("epics")).flatMap((c) =>
-    Object.keys(c.parts),
-  ),
-);
-
 const packs = Object.entries(CREW_STUDY.parts)
   .filter(([, part]) => part.slot === "back")
   // A recoloured pack is the model of a released one, and is known by the name of that model.
@@ -53,46 +43,65 @@ const packs = Object.entries(CREW_STUDY.parts)
   .map(([id]) => id);
 const modelName = (id: string) => ARSENAL_PARTS[id]?.modelOf ?? id;
 
-it("has a measured side for every pack, and no others", () => {
+/** The box of every pack, in voxels from the feet and the spine (wiki `Art/Art Bible/Standard Measurements`):
+ * 20 wide or 0.56 m, with a little let through on each side, and 17 deep. Only an aerial on the left stands higher.
+ * The epic and legendary packs have shapes of their own, approved one by one. */
+const showy = (id: string) => /^(epic|legend)\./.test(id);
+const BOX = { side: 10.4, low: 13, high: 44, deep: 17.05 };
+
+it("keeps every pack within its box, and its side for a gun as it is modelled", async () => {
   expect(Object.keys(CREW_PACK_MOUNTS).sort()).toEqual(
     packs.map(modelName).sort(),
   );
-});
-
-it.each(packs)("keeps the side of %s as it is modelled", async (id) => {
-  const file = Object.values(CREW_STUDY.parts[id].files)[0].file;
-  const container =
-    (await loadFlightlinePart(scene, file)) ??
-    (await SceneLoader.LoadAssetContainerAsync(
-      "",
-      bytes(crewStudyUrl(file)),
-      scene,
-      undefined,
-      ".glb",
-    ));
-  const at = itemTriangles(
-    { getChildMeshes: () => container.meshes },
-    Matrix.Identity(),
-  );
-  const mount = CREW_PACK_SIDES_IN_USE.includes(id)
-    ? null
-    : (measurePackMount(at) ?? null);
-  // Known as a pack by the name of its mesh, or a weapon would hang through it.
-  expect(container.meshes.map((m) => packOf(m.name))).toContain(modelName(id));
-  if (process.env.MEASURE)
-    console.log(`@@  "${modelName(id)}": ${JSON.stringify(mount)},`);
-  expect(CREW_PACK_MOUNTS[modelName(id)]).toEqual(mount);
-  if (usual.has(id)) {
-    let out = 0;
-    // Beside a hung weapon, from its muzzle to its butt.
+  const faults: string[] = [];
+  for (const id of packs) {
+    const name = modelName(id);
+    const file = Object.values(CREW_STUDY.parts[id].files)[0].file;
+    const container =
+      (await loadFlightlinePart(scene, file)) ??
+      (await SceneLoader.LoadAssetContainerAsync(
+        "",
+        bytes(crewStudyUrl(file)),
+        scene,
+        undefined,
+        ".glb",
+      ));
+    const at = itemTriangles(
+      { getChildMeshes: () => container.meshes },
+      Matrix.Identity(),
+    );
+    const mount = CREW_PACK_SIDES_IN_USE.includes(id)
+      ? null
+      : (measurePackMount(at) ?? null);
+    if (process.env.MEASURE)
+      console.log(`@@  "${name}": ${JSON.stringify(mount)},`);
+    if (JSON.stringify(CREW_PACK_MOUNTS[name]) !== JSON.stringify(mount))
+      faults.push(`${id}: mount is ${JSON.stringify(mount)}`);
+    // Known as a pack by the name of its mesh, or a weapon would hang through it.
+    if (!container.meshes.some((m) => packOf(m.name) === name))
+      faults.push(`${id}: its mesh has another name`);
+    let side = 0,
+      low = Infinity,
+      high = 0,
+      deep = 0;
     for (let i = 0; i < at.length; i += 3) {
-      const up = at[i + 1] * 32;
-      if (up > 13 && up < 44) out = Math.max(out, Math.abs(at[i]) * 32);
+      const [x, up, back] = [at[i] * 32, at[i + 1] * 32, at[i + 2] * 32];
+      side = Math.max(side, Math.abs(x));
+      low = Math.min(low, up);
+      deep = Math.max(deep, Math.abs(back));
+      if (x > -4) high = Math.max(high, up);
     }
-    expect(out).toBeLessThan(USUAL);
+    if (
+      !showy(id) &&
+      (side > BOX.side || low < BOX.low || high > BOX.high || deep > BOX.deep)
+    )
+      faults.push(
+        `${id}: ${[side, low, high, deep].map((v) => v.toFixed(1))} (side, low, high, deep)`,
+      );
+    container.dispose();
   }
-  container.dispose();
-});
+  expect(faults).toEqual([]);
+}, 60_000);
 
 it("knows packs of other catalogues by their names", () => {
   expect(packOf("GEO-armor.back.keel.rare-all")).toBe("armor.back.keel.rare");

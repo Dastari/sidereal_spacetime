@@ -35,6 +35,7 @@ import {
   planShelves,
   purseAfterSale,
   purseNow,
+  residentsBuy,
   shelfNow,
   type Shelf,
   type ShelfRow,
@@ -51,6 +52,7 @@ export const shopKeyOf = (stationId: string, shopId: string) =>
 const stockIdOf = (stationId: string, shopId: string, ware: Ware) =>
   JSON.stringify([stationId, shopId, ware.definitionId, ware.quality]);
 const MINUTE = 60_000_000n;
+const HOUR = 60n * MINUTE;
 const micros = (ctx: Context) => ctx.timestamp.microsSinceUnixEpoch;
 const ROUTES = Object.keys(DELIVERY_ROUTES) as DeliveryRoute[];
 
@@ -249,18 +251,19 @@ export const deliveriesOf = (ctx: ReadContext, stationId: string) =>
       ctx.db.stationDelivery.id.find(deliveryId(stationId, route)) ?? [],
   );
 
+const stockedShelves = (ctx: Context, stationId: string, planId: string) =>
+  planShelves(planId).map((shelf) => ({
+    ...shelf,
+    quantity: shelfNow(
+      shelfRow(ctx, stationId, shelf.shop.id, shelf.offer),
+      shelf,
+      micros(ctx),
+    ).quantity,
+  }));
 function load(ctx: Context, delivery: Delivery, planId: string): Delivery {
-  const now = micros(ctx);
   const lines = loadDelivery(
     delivery.route as DeliveryRoute,
-    planShelves(planId).map((shelf) => ({
-      ...shelf,
-      quantity: shelfNow(
-        shelfRow(ctx, delivery.stationId, shelf.shop.id, shelf.offer),
-        shelf,
-        now,
-      ).quantity,
-    })),
+    stockedShelves(ctx, delivery.stationId, planId),
     visitOf(delivery),
     (id) => inventoryDefinition(id)?.massKg ?? 0,
   );
@@ -300,6 +303,21 @@ function unload(ctx: Context, delivery: Delivery, planId: string) {
   });
 }
 
+/** The people of the station go shopping (#1000). A round that was missed is not made up for. */
+function residents(ctx: Context, stationId: string, planId: string) {
+  const ref = `${stationId}@${micros(ctx) / HOUR}`;
+  const moves = residentsBuy(stockedShelves(ctx, stationId, planId), ref).map(
+    ({ shelf: { shop, offer }, count }): StockMove => ({
+      shop,
+      offer,
+      ware: offer,
+      change: -count,
+    }),
+  );
+  if (moves.length)
+    moveStock(ctx, stationId, { kind: "residents", ref, moves });
+}
+
 /** Stations with shops: the hosted ones, and the test place of a private database. */
 function* tradingStations(ctx: Context) {
   const trades = (planId: string) =>
@@ -322,6 +340,7 @@ export function stepStationEconomy(ctx: Context, previous: bigint | undefined) {
     )
       setUpShelves(ctx, stationId, planId);
     for (const route of ROUTES) visit(ctx, stationId, planId, route);
+    if (periodStarts(previous, now, HOUR)) residents(ctx, stationId, planId);
   }
   looked = true;
 }

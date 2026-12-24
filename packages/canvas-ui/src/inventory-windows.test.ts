@@ -1179,8 +1179,9 @@ test("the wearable sheets cover every mapped fitting and ship their matching Web
     ])[slot];
     return !!id && !!crewStudyEquipment(slot, id);
   }).map((d) => d.id);
-  expect(gearIcons.cells["field-pack"]).toBe(
-    gearIcons.cells["crew-engineer-back"],
+  // Two items with the same model share one picture.
+  expect(gearIcons.cells["wardrobe-study-eva-medic-back"]).toBe(
+    gearIcons.cells["crew-medic-back"],
   );
   expect(
     GEAR_ICON_SHEETS.flatMap((sheet) => Object.keys(sheet.cells)).sort(),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   EVA,
@@ -45,7 +45,7 @@ const push = (
 });
 
 const catalog = defaultPrefabComponentCatalog();
-const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+const wren = prefabById("fed.s.wren")!;
 const model = prefabEvaModel(wren, catalog);
 const toShip = prefabToShipMetres(wren);
 const hatch = model.entries[0];

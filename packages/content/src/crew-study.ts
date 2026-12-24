@@ -9,7 +9,7 @@ import looks from "./gun-looks.catalog.json";
 import { PLAIN_MARK, readGunLook } from "./gun-looks";
 import uniques from "./faction-uniques.catalog.json";
 import type { WeaponLights } from "./weapon-lights";
-import evaPack from "./crew-eva-pack.catalog.json";
+import packs from "./crew-packs.catalog.json";
 import fieldItems from "./field-items.catalog.json";
 import { characterComponent } from "./character-components";
 import { crewWardrobeItem, EVA_SUIT_SET } from "./crew-wardrobe";
@@ -95,8 +95,9 @@ export const FACTION_UNIQUE_CATALOG = {
     ]),
   ),
 };
-/** Game-owned parts beside the pinned study, each with a revision of its own. Provisional. */
-export const CREW_EVA_PACK = evaPack;
+/** Game-owned parts beside the pinned study, each with a revision of its own. Provisional.
+ * The packs of the first sets, the starter pack and the EVA jetpack: narrow, with a flat side for a gun. */
+export const CREW_PACKS = packs;
 /** The same helmets with a visor that opens. */
 export const CREW_VISORS = visors;
 /** The medic pieces with Sidereal's own medical mark in place of the study's crosses. */
@@ -104,10 +105,10 @@ export const CREW_MEDICAL = medical;
 /** The medic cap at the width of the head, worn over cut hair. It takes the place of the small one. */
 export const CREW_MEDICAL_CAP = medicalCap;
 const additions: readonly { revision: string; packs: object }[] = [
-  evaPack,
   visors,
   medical,
   medicalCap,
+  packs,
 ];
 /** The revision of an added part's file; undefined for the pinned study. */
 export const crewAdditionRevision = (file: string) =>
@@ -124,10 +125,10 @@ export const CREW_STUDY = {
   },
   parts: {
     ...raw.parts,
-    ...evaPack.parts,
     ...visors.parts,
     ...medical.parts,
     ...medicalCap.parts,
+    ...packs.parts,
     ...ARSENAL_PARTS,
   },
 } as unknown as {
@@ -287,6 +288,7 @@ export function crewStudyPartFile(
 /** Three items of the first crew. The helmets get shapes without a visor: a visor would make them
  * vacuum helmets (`eva-rating.ts`). */
 const FIRST_CREW: Readonly<Record<string, StudyPartRequest>> = {
+  "field-pack": { id: "back.field" },
   "legacy-armor-expedition-chest": { id: "armor.chest.t1" },
   "legacy-helmet-explorer-helmet": { id: "headwear.hardhat_lamp" },
   "legacy-helmet-standard-helmet": { id: "headwear.salvage_hardhat" },
@@ -302,7 +304,12 @@ export function crewStudyEquipment(
   if (wardrobe?.study) return wardrobe.study;
   const key = id.replace(/^crew-/, "");
   const component = characterComponent(key);
-  if (!wardrobe && (!component || component.slot !== slot)) return undefined;
+  if (
+    key === "field-pack"
+      ? slot !== "back"
+      : !wardrobe && component?.slot !== slot
+  )
+    return undefined;
   if (Object.hasOwn(FIRST_CREW, key)) return FIRST_CREW[key];
   const role =
     slot === "visor" && wearerRole === "scientist"

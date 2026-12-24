@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PREFAB_SHIPS, SHIP_PLANS } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import type { InteractionRow } from "@sidereal/net";
 import type { BodyPose } from "@sidereal/sim/object-actions";
@@ -20,10 +20,7 @@ import {
 const catalog = defaultPrefabComponentCatalog(),
   ship = prefabShipOf(
     JSON.stringify(
-      prefabConstructionDocument(
-        PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!,
-        catalog,
-      ),
+      prefabConstructionDocument(prefabById("fed.s.wren")!, catalog),
     ),
   )!,
   logic = shipLogicModel(ship.doc, ship.catalog)!,
@@ -87,8 +84,8 @@ describe("a bed", () => {
     const { near } = tips({ interactions: [edges[0]!, bed, edges[1]!] });
     expect(near.map(({ id }) => id)).toEqual([BUNK]);
     expect(says(tipOf({ interactions: [edges[0]!, bed, edges[1]!] }))).toEqual([
-      ["Lie down in crew bunk", "E"],
-      ["Sit on crew bunk", "X"],
+      ["Lie down in CREW BUNK", "E"],
+      ["Sit on CREW BUNK", "X"],
     ]);
   });
   it("keeps its other half free while somebody sits on one", () => {
@@ -100,8 +97,8 @@ describe("a bed", () => {
       ],
     })!;
     expect(says(tip)).toEqual([
-      ["Lie down in crew bunk", "Taken"],
-      ["Sit on crew bunk", "E"],
+      ["Lie down in CREW BUNK", "Taken"],
+      ["Sit on CREW BUNK", "E"],
     ]);
     expect(tip.commands.get("sit")).toEqual({
       kind: "place",
@@ -163,26 +160,9 @@ describe("seated and at the helm", () => {
   });
   it("offers the helm at the chair, when the ship has one before its console", () => {
     expect(helmObject(ship)).toBe(HELM_OBJECT);
-    const plan = SHIP_PLANS.find((p) => p.id === "fed.s.wren-plan")!;
-    const [x, y] = plan.mounts.find((m) => m.id === "helm")!.at;
+    const plan = prefabById("fed.s.wren-plan")!;
     const chaired = prefabShipOf(
-      JSON.stringify(
-        prefabConstructionDocument(
-          {
-            ...plan,
-            fixtures: [
-              ...plan.fixtures!,
-              {
-                id: "chair",
-                design: "shipyard.equipment.pilot-seat",
-                at: [x - 1, y],
-                facing: "fore",
-              },
-            ],
-          },
-          catalog,
-        ),
-      ),
+      JSON.stringify(prefabConstructionDocument(plan, catalog)),
     )!;
     const id = helmObject(chaired);
     expect(id).not.toBe(HELM_OBJECT);
@@ -221,6 +201,18 @@ describe("other things aboard", () => {
       kind: "object",
       action: "furnishing-move",
     });
+  });
+  it("writes the name of a thing in capitals behind the verb", () => {
+    const crate = { id: "c", name: "Line crate", placedObjectId: "factory:c" };
+    expect(says(tipOf({ containers: [crate] }))).toEqual([
+      ["Open LINE CRATE", "E"],
+    ]);
+    const cell = { id: "g", definitionId: "power-cell", quantity: 3 };
+    const floor = { localX: at.x, localY: at.y, elevationM: 0 };
+    expect(
+      groundTips([{ ...cell, ...floor, reachable: true }], at)[0]!.offers[0]!
+        .label,
+    ).toBe("Pick up POWER CELL");
   });
   it("picks up what lies on the floor", () => {
     const [item] = groundTips(

@@ -1320,8 +1320,9 @@ async function buildWorld(
           0.8,
         );
     }
-    for (const { shipId } of sharedShips?.store.getSnapshot().shipMotion ??
-      []) {
+    for (const { shipId, scenery } of sharedShips?.store.getSnapshot()
+      .shipMotion ?? []) {
+      if (scenery) continue;
       const b = remoteShips?.pickBounds(shipId);
       if (b)
         pick.offer(

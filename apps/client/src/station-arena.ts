@@ -2,6 +2,7 @@
  * The Proving Ground in the client (#490): what its consoles and racks offer,
  * and the window of the drone console. The server checks every request again.
  */
+import { actionText } from "@sidereal/canvas-ui/kit";
 import { ARMOURY_ENTRIES } from "@sidereal/content/gear-sets";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { createDroneConsole } from "@sidereal/canvas-ui/drone-console";
@@ -64,7 +65,7 @@ export function fixtureOffer(
   return {
     id: rack ? "rack" : "open",
     verb: rack ? "rack" : "screen",
-    label: `Open ${name.toLowerCase()}`,
+    label: actionText("Open", name),
     distanceM:
       f.deck === here.deck
         ? Math.hypot(side.x - here.x, side.y - here.y)
