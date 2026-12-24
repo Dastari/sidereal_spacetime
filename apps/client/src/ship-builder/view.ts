@@ -56,6 +56,23 @@ export function shelfGroups(
   ];
 }
 
+/** Only what fits in the place of the chosen piece. */
+export const swapGroups = (
+  design: ShipDesign,
+  price: PartPrice,
+): DesignerPartGroup[] => [
+  {
+    id: "swap",
+    label: "Fits in this place",
+    icon: "refresh",
+    parts: (design.swapping ?? []).map((id) => ({
+      id,
+      name: design.name(id),
+      price: credits(price(id) ?? 0),
+    })),
+  },
+];
+
 const tonnes = (kg: number) => `${(kg / 1000).toFixed(1)} t`;
 const kw = (w: number) => Math.round(w / 1000).toLocaleString("en-US");
 
@@ -244,6 +261,8 @@ export function worldView(
 
 export function pieceView(
   design: ShipDesign,
+  /** Machines and guns that can be bought. */
+  offered: readonly string[],
   changed: () => void,
 ): ShipDesignerProps["piece"] {
   const act = (run: () => void) => () => {
@@ -276,6 +295,22 @@ export function pieceView(
       ],
     };
   if (!selected) return undefined;
+  if (design.swapping)
+    return {
+      name: selected.name,
+      detail: design.swapping.length
+        ? "Choose what comes in its place"
+        : "Nothing on sale fits in this place",
+      actions: [
+        {
+          id: "stop",
+          label: "Keep it",
+          icon: "close",
+          hint: "Esc",
+          run: act(design.stopSwap),
+        },
+      ],
+    };
   const inside = selected.kind === "part" || selected.kind === "furniture";
   return {
     name: selected.name,
@@ -292,6 +327,17 @@ export function pieceView(
             },
           ]
         : []),
+      ...(selected.kind === "furniture"
+        ? []
+        : [
+            {
+              id: "swap",
+              label: "Swap",
+              icon: "refresh" as const,
+              hint: "X",
+              run: act(() => design.startSwap(selected.id, offered)),
+            },
+          ]),
       {
         id: "out",
         label: "Take out",

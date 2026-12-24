@@ -46,6 +46,7 @@ export function createShipDesign(
     undone: Step[] = [],
     selected: string | undefined,
     held: HeldPiece | undefined,
+    swapping: { id: string; fits: readonly string[] } | undefined,
     near: readonly [number, number] | undefined,
     serial = 0;
   const name = (what: string) => vesselPieceName(what, catalog);
@@ -56,6 +57,7 @@ export function createShipDesign(
     });
     if (!edit.ok) return edit;
     ship = edit.document;
+    swapping = undefined;
     problems = edit.problems;
     pieces = vesselPieces(ship, catalog);
     if (!pieces.some(({ id }) => id === selected)) selected = undefined;
@@ -121,18 +123,61 @@ export function createShipDesign(
       return undone.at(-1)?.label;
     },
     name,
+    /** What can stand in the place of the selected piece, while somebody chooses. */
+    get swapping() {
+      return swapping?.fits;
+    },
+    startSwap(id: string, offered: readonly string[]) {
+      const old = pieces.find((p) => p.id === id),
+        spec = old && catalog.get(old.what);
+      if (!old || !spec) return;
+      held = undefined;
+      selected = id;
+      swapping = {
+        id,
+        fits: offered.filter((what) => {
+          const other = catalog.get(what);
+          return (
+            what !== old.what &&
+            other?.category === spec.category &&
+            other.attach.some((a) => spec.attach.includes(a)) &&
+            editVessel(
+              ship,
+              [{ do: "replace", id, newId: freshId(what), what }],
+              { catalog, profile: PLAYER_PROFILE },
+            ).ok
+          );
+        }),
+      };
+    },
+    stopSwap() {
+      swapping = undefined;
+    },
+    swapFor(what: string) {
+      const old = pieces.find((p) => p.id === swapping?.id);
+      if (!old) return [];
+      const newId = freshId(what);
+      const said = change(`Swap ${old.name}`, [
+        { do: "replace", id: old.id, newId, what },
+      ]);
+      if (!said.length) selected = newId;
+      return said;
+    },
     select(id: string | undefined) {
       held = undefined;
+      swapping = undefined;
       selected = id;
     },
     /** Something new from the shelf. */
     pick(what: string) {
+      swapping = undefined;
       selected = undefined;
       held = { id: freshId(what), what, turn: held?.turn ?? "fore" };
     },
     lift(id: string) {
       const from = pieces.find((p) => p.id === id);
       if (!from || (from.kind !== "part" && from.kind !== "furniture")) return;
+      swapping = undefined;
       held = { id, what: from.what, turn: from.turn ?? "fore", from };
       near = [
         (from.rect[0] + from.rect[2]) / 2,
