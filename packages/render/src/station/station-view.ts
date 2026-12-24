@@ -12,7 +12,12 @@ import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import type { StationPoint } from "@sidereal/content/station-plan";
-import { castPrefabBeam } from "@sidereal/sim/prefab-beam";
+import {
+  FLOOR_TOP_M,
+  castPrefabBeam,
+  withStanding,
+  type BeamObject,
+} from "@sidereal/sim/prefab-beam";
 import {
   CLOSED_PASSAGES,
   hostedStation,
@@ -41,7 +46,11 @@ import { loadProgress } from "../load-progress";
 import { setMeshRole } from "../mesh-roles";
 import { staysSolid } from "../see-player";
 import { createStationGeometry } from "./geometry";
-import { castStationCursor, stationCursorBodies } from "./cursor";
+import {
+  castStationCursor,
+  standingCursorBodies,
+  stationCursorBodies,
+} from "./cursor";
 import { createStationThings, type StationThingLook } from "./things";
 import { stationWallIsLow } from "./layout";
 import type { StationKitPaint } from "../station-kit/paints";
@@ -127,6 +136,8 @@ export function createStationView(
     paintSets?: readonly StationKitPaint[];
     /** Live doors and links; until the ways lane brings them, people open doors. */
     passages?: (people: readonly StationPerson[]) => StationPassages;
+    /** Production lines on a deck, which stop shots; the same list while nothing changes. */
+    standing?: (deck: number) => readonly BeamObject[] | undefined;
     /** Ships at the berths: open hatches, collars, hulls in the bays. The same object while nothing changes. */
     berths?: () => BerthPassages | undefined;
     /** How far a door is open, 0..1, when something else drives it. */
@@ -297,11 +308,17 @@ export function createStationView(
     key: "",
     model: undefined,
   };
+  /** What stops a shot on a deck: the building and what people have set up in it. */
+  const beamModel = (deckNumber: number, passages: StationPassages) => {
+    const model = stationBeamModel(station, deckNumber, passages);
+    return model && withStanding(model, () => options.standing?.(deckNumber));
+  };
   /** What the cursor can point at, and where the player and the camera were. */
   let pointed:
     | {
         key: string;
         rooms: ReadonlySet<string>;
+        things?: readonly BeamObject[];
         bodies: ReturnType<typeof stationCursorBodies>;
       }
     | undefined;
@@ -309,11 +326,20 @@ export function createStationView(
   const things = createStationThings(station, options.allPieces ?? pieces);
   const pointedAt = (deckNumber: number) => {
     const key = `${deckNumber}:${doorKey()}`;
-    if (pointed?.key !== key || pointed.rooms !== visible)
+    const things = options.standing?.(deckNumber);
+    if (
+      pointed?.key !== key ||
+      pointed.rooms !== visible ||
+      pointed.things !== things
+    )
       pointed = {
         key,
         rooms: visible,
-        bodies: stationCursorBodies(station, deckNumber, passages, visible),
+        things,
+        bodies: [
+          ...stationCursorBodies(station, deckNumber, passages, visible),
+          ...standingCursorBodies(things, FLOOR_TOP_M),
+        ],
       };
     return pointed;
   };
@@ -339,7 +365,7 @@ export function createStationView(
   const surfaceOf = (deckNumber: number) => {
     if (surfaces.has(deckNumber)) return surfaces.get(deckNumber);
     const deck = station.decks.get(deckNumber),
-      model = stationBeamModel(station, deckNumber, CLOSED_PASSAGES);
+      model = beamModel(deckNumber, CLOSED_PASSAGES);
     const kinds = new Map(deck?.blockers.map(({ id, kind }) => [id, kind])),
       glass = new Set(deck?.walls.filter((w) => w.glass).map(({ id }) => id)),
       openings = new Map(deck?.openings.map(({ id, kind }) => [id, kind]));
@@ -516,7 +542,7 @@ export function createStationView(
       if (elevation === undefined) return undefined;
       const key = `${deckNumber}:${doorKey()}`;
       if (beams.key !== key)
-        beams = { key, model: stationBeamModel(station, deckNumber, passages) };
+        beams = { key, model: beamModel(deckNumber, passages) };
       if (!beams.model) return undefined;
       shipRoot.computeWorldMatrix(true).invertToRef(inverse);
       Vector3.TransformCoordinatesToRef(origin, inverse, from);
