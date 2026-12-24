@@ -340,6 +340,8 @@ export async function stationHangarSmoke(
     return await visitBerth(p, wait, {
       line: [[-165, 84]],
       ashore: [
+        // Straight in front of the ship's door: from the side, the hull is in the way.
+        [36, 78],
         [44, 78],
         [51, 84],
         [58, 84],
