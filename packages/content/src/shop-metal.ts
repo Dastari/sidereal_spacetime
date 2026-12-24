@@ -6,7 +6,8 @@ import type { SHIP_GOODS } from "./factory-goods";
  * number is a proposal.
  */
 export const WRENS_A_DAY = 0.25;
-/** All material of one Wren, units of 1 kg. Goods that no shop sells yet are not brought. */
+/** Bare metal in one Wren before ships were built from finished goods, units of 1 kg. It now feeds
+ * the production lines of players. Goods that no shop sells yet are not brought. */
 const ONE_WREN: Readonly<Record<string, number>> = {
   "iron-ingot": 4_790,
   "copper-cathode": 1_960,
