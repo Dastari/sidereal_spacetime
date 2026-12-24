@@ -31,6 +31,8 @@ const roleOf = (c: ShipComponentDefinition): string | undefined =>
 const isSold = (c: ShipComponentDefinition) =>
   c.status === "proposed" &&
   !!roleOf(c) &&
+  // Side guns are built with a ship. No shop has them yet.
+  !(c.family === "weapon" && c.mount.frame === "face") &&
   // Anything larger does not go into a cargo container.
   (c.sizeClass === "SM" || c.sizeClass === "MD");
 

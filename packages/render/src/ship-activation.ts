@@ -20,7 +20,7 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PDC_BURST } from "@sidereal/sim/ship-defense";
-import { shipGunMuzzles } from "./orbital-sockets";
+import { shipGunMuzzles, sideGunMuzzles } from "./orbital-sockets";
 import { gunPlinth } from "./gun-kit/plinths";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { ENERGY_COLOR } from "@sidereal/content/weapon-feel";
@@ -123,7 +123,8 @@ export function muzzleSockets(
   y: number,
   tip: number,
 ) {
-  const muzzles = shipGunMuzzles(id);
+  const side = sideGunMuzzles(id),
+    muzzles = side.length ? side : shipGunMuzzles(id);
   if (!muzzles.length) return [new Vector3(0, y, -tip)];
   for (const muzzle of muzzles) muzzle.y += deck;
   return muzzles;
@@ -139,8 +140,10 @@ function mountOrigins(
   );
   const origins = new Map<string, MountOrigin>();
   for (const obj of prefabShipObjects(doc, catalog)) {
-    if (obj.attach !== "top" || !obj.componentId) continue;
-    const arc = arcs.get(obj.sourceId);
+    const arc = arcs.get(obj.sourceId),
+      side = arc?.heightM;
+    if ((obj.attach !== "top" && side === undefined) || !obj.componentId)
+      continue;
     // The asymmetric envelope is offset from the authored yaw pivot.
     const [fore, port] = arc?.at ?? [
       (obj.min[0] + obj.max[0]) * 0.5,
@@ -151,11 +154,11 @@ function mountOrigins(
       Math.abs(Math.cos(rest)) > 0.5
         ? Math.max(obj.max[0] - fore, fore - obj.min[0])
         : Math.max(obj.max[1] - port, port - obj.min[1]);
-    const deck = obj.min[2] + gunPlinth(doc.id, obj.sourceId),
+    const deck = side ?? obj.min[2] + gunPlinth(doc.id, obj.sourceId),
       sockets = muzzleSockets(
         obj.componentId,
         deck,
-        deck + (obj.max[2] - obj.min[2]) * 0.62,
+        side ?? deck + (obj.max[2] - obj.min[2]) * 0.62,
         tip,
       );
     origins.set(obj.sourceId, {
