@@ -444,6 +444,47 @@ def _(p):
     p.use(0, -0.7, 0, "staff")
 
 
+@fitting("cabin.counter", (1.5, 0.625, 1.15), "Breakfast bar: drawers for the cook, blue panels and a foot rail for whoever sits behind it on stools", "cabin")
+def _(p):
+    b = 0.24
+    carcass(p, 1.5, ("drawers", "door", "door"), b=b)
+    wooden_top(p, 1.5)
+    # The side of the guests: panels, a warm line under the top, a rail for the feet.
+    with p.at(0, 0, 0, pi):
+        for k in (-1, 0, 1):
+            panel(p, "secondary", k * 0.49 - 0.225, 0.13, k * 0.49 + 0.225, 0.76, -b, 0.04, 0.014, 0.008, BLUE)
+        strip(p, "emit_b", (-0.70, -b - 0.002), (0.70, -b - 0.002), 0.80, 0.018)
+        p.tube("metal", [(-0.68, -b - 0.05, 0.20), (0.68, -b - 0.05, 0.20)], 0.012, 6, shade=1.1)
+        for x in (-0.60, 0, 0.60):
+            p.box("metal", (x - 0.012, x + 0.012), (-b - 0.05, -b), (0.19, 0.21), 0)
+    # Coffee machine at one end, its cups on top.
+    p.box("primary", (-0.70, -0.44), (-0.12, 0.16), (0.90, 1.12), 0.018, 2)
+    p.plate("dark", -0.67, 0.93, -0.47, 1.03, -0.1215, 0.015, shade=1.5, steps=1)
+    p.box("accent", (-0.70, -0.44), (-0.135, -0.118), (1.05, 1.10), 0.004)
+    p.box("metal", (-0.59, -0.55), (-0.15, -0.12), (1.02, 1.05), 0.004)
+    p.box("emit_a", (-0.50, -0.47), (-0.139, -0.134), (1.065, 1.085), 0, skip="b")
+    mug(p, -0.57, -0.17, 0.90, "cargo:white", 1.2, 0.07)
+    for k, paint in enumerate(("cargo:red", "cargo:blue", "cargo:amber")):
+        mug(p, -0.64 + k * 0.075, 0.06, 1.12, paint, 0.6 + k, 0.025, 0.032)
+    # Bread on a board with its knife.
+    with p.at(-0.12, -0.08, 0, 0.12):
+        with p.pin("wood"):
+            p.box("secondary", (-0.17, 0.17), (-0.10, 0.10), (0.90, 0.918), 0.006, shade=1.3)
+        with p.pin("cargo:amber"):
+            p.box("primary", (-0.13, 0.05), (-0.05, 0.05), (0.915, 0.985), 0.028, 3, 0.62)
+            for x in (0.075, 0.105):
+                p.box("primary", (x - 0.008, x + 0.008), (-0.048, 0.048), (0.916, 0.975), 0.006, 1, 0.8)
+        p.box("metal", (-0.10, 0.06), (-0.082, -0.068), (0.918, 0.922), 0)
+        p.box("dark", (0.06, 0.13), (-0.084, -0.066), (0.918, 0.93), 0.003)
+    # Two breakfasts for the stools, a plant between them.
+    for x, food, cup in ((-0.28, "pack:b", "cargo:blue"), (0.45, "pack:a", "cargo:red")):
+        plate(p, x, 0.17, 0.90, 0.085, food)
+        mug(p, x + 0.15, 0.20, 0.90, cup, 2.4, 0.075)
+    pot_plant(p, 0.28, -0.04, 0.90, 6, 0.85, "cargo:white")
+    p.light(0, 0.5, 0.7, "warm", 3, 0.2)
+    p.use(0, -0.7, 0, "staff")
+
+
 @fitting("cabin.cold-store", (0.5, 0.625, 1.8), "Narrow cold store with a small blue screen and notes on its door", "cabin")
 def _(p):
     f, b = -0.26, 0.31

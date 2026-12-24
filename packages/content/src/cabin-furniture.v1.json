@@ -9,6 +9,7 @@
     { "id": "cabin.sink", "name": "Galley sink", "texels": [16, 10, 20] },
     { "id": "cabin.galley", "name": "Small galley", "texels": [16, 10, 20] },
     { "id": "cabin.worktop", "name": "Galley worktop", "texels": [8, 10, 20] },
+    { "id": "cabin.counter", "name": "Breakfast bar", "texels": [24, 10, 19] },
     { "id": "cabin.cold-store", "name": "Cold store", "texels": [8, 10, 29] },
     { "id": "cabin.table", "name": "Table for two", "texels": [16, 16, 10] },
     { "id": "cabin.table.wall", "name": "Small table", "texels": [11, 11, 13] },

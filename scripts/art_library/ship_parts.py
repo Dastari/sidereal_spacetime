@@ -34,7 +34,7 @@ def material(name, lamps, paint):
     base = "emit_a" if lamp else "primary" if slot == "glass_cab" else paint.get(slot, slot.split("@")[0])
     data = PALETTE[base] if isinstance(base, str) else dict(PALETTE["primary"], colour=base)
     # Paint lies matt on these parts: a sheen from above turns red pale and dark blue black.
-    family_ = data["family"] if lamp or slot in ("metal", "dark") or slot.startswith("cab_metal") else "rubber"
+    family_ = data["family"] if lamp or slot in ("metal", "dark") else "rubber"
     out = dict(name=name, doubleSided=True, extras=dict(sr_palette=slot, authored_source_name=slot, sourceSlotName=slot, sr_palette_kind=data["kind"], sr_family=family_, family=family_))
     if lamp:
         colour = lamp[1] or data["colour"]

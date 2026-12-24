@@ -49,7 +49,7 @@ def laid(p):
 # Design of a fixture: its label, the drawing it is made of and what a ship puts on it.
 SHIP = {
     "cabin.shower": "Shower", "cabin.toilet": "Toilet", "cabin.basin": "Wash basin", "cabin.stove": "Galley stove",
-    "cabin.sink": "Galley sink", "cabin.galley": "Small galley", "cabin.worktop": "Galley worktop", "cabin.cold-store": "Cold store",
+    "cabin.sink": "Galley sink", "cabin.galley": "Small galley", "cabin.worktop": "Galley worktop", "cabin.counter": "Breakfast bar", "cabin.cold-store": "Cold store",
     "cabin.table": ("Table for two", "table.cafe", laid), "cabin.table.wall": "Small table", "cabin.mess.2": "Mess table for four",
     "cabin.mess.3": "Mess table for six", "cabin.low-table.1": "Low table", "cabin.low-table.2": "Large low table",
     "cabin.chair": ("Chair", "chair.cafe"), "cabin.chair.desk": ("Desk chair", "chair.desk"), "cabin.stool": ("Bar stool", "stool.bar"),

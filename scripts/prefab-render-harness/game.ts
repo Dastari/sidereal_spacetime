@@ -58,10 +58,13 @@ const cam = (
   ?.split(",")
   .map(Number);
 const validCam = cam && cam.length >= 3 && cam.every(Number.isFinite);
-const doc =
+const plain =
   BOW_HOSTS.find((p) => p.id === q.get("prefab")) ??
   prefabById(q.get("prefab") ?? "fed.s.wren") ??
   PREFAB_SHIPS[0];
+// &theme=<id>: the same ship in the colours of another faction.
+const theme = q.get("theme") as typeof plain.theme | null;
+const doc = theme ? { ...plain, theme } : plain;
 const canvas = document.getElementById("view") as HTMLCanvasElement;
 const width = Number(q.get("w")) || window.innerWidth;
 const height = Number(q.get("h")) || window.innerHeight;

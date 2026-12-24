@@ -166,9 +166,7 @@ export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("sink", "cabin.sink", [18.2, -4.8], "port"),
     fixture("stove", "cabin.stove", [19.2, -4.8], "port"),
     fixture("cold-store", "cabin.cold-store", [20.2, -4.8], "port"),
-    ...[19.3, 19.8, 20.3].map((x, i) =>
-      fixture(`bar-${i}`, "cabin.worktop", [x, -2.75], "starboard"),
-    ),
+    fixture("bar", "cabin.counter", [19.3, -2.75], "starboard"),
     ...[19.4, 20.2].map((x, i) =>
       fixture(`stool-${i}`, "cabin.stool", [x, -2.05], "port"),
     ),
