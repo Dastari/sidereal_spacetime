@@ -254,3 +254,40 @@ test.each(["body-hash", "cloud-hash", "weather-revision"])(
     registry.dispose();
   },
 );
+
+test("temperate-far builds a coarse self-contained LOD 2 planet far below the 200k-triangle full build", async () => {
+  const descriptor = reviewedNativePlanet("temperate-r003")!;
+  const registry = createReviewedWorkerRegistry({
+    fetch: async (url) =>
+      new Response(String(url).includes("cloud-r002") ? cloudRaw : raw),
+  });
+  const registration = await registry.register(descriptor);
+  const recipe = planetRecipe("temperate", 117);
+  const full = await registry.build(registration.assetKey, {
+    bodyId: "full",
+    seed: 117,
+    lod: 0,
+    recipe,
+  });
+  const far = await registry.build(registration.assetKey, {
+    bodyId: "far",
+    seed: 117,
+    lod: 2,
+    recipe,
+    partition: "temperate-far",
+  });
+  const countTris = (built: typeof full) =>
+    built.batches.reduce((s, b) => s + b.indices.length / 3, 0) +
+    (built.weather ? built.weather.indices.length / 3 : 0);
+  const fullTris = countTris(full);
+  const farTris = countTris(far);
+  expect(fullTris).toBeGreaterThan(200_000);
+  expect(farTris).toBeLessThan(40_000);
+  // Continents, ocean sphere and clouds are all retained while sub-pixel groves are omitted.
+  expect(far.batches[0].indices.length).toBeGreaterThan(0);
+  expect(far.batches[7].indices.length).toBe(0);
+  expect(far.batches[8].indices.length).toBe(0);
+  expect(far.batches[9].indices.length).toBe(0);
+  expect(far.weather?.indices.length ?? 0).toBeGreaterThan(0);
+  registry.dispose();
+}, 60000);

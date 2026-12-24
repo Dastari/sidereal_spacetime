@@ -36,9 +36,90 @@ type Payload = Pick<
 >;
 type Asset = {
   promise: Promise<ModernNativePlanetKit | ReviewedWeatherKit>;
+  farPromise?: Promise<ModernNativePlanetKit | ReviewedWeatherKit>;
   refs: number;
   controller: AbortController;
 };
+let simplifierLoading:
+  | Promise<(typeof import("meshoptimizer/simplifier"))["MeshoptSimplifier"]>
+  | undefined;
+function loadSimplifier() {
+  return (simplifierLoading ??= import("meshoptimizer/simplifier").then(
+    async ({ MeshoptSimplifier }) => {
+      await MeshoptSimplifier.ready;
+      return MeshoptSimplifier;
+    },
+  ));
+}
+const TEMPERATE_FAR_VARIANTS = new Set([
+  "continent-a",
+  "continent-b",
+  "continent-c",
+]);
+const CLOUD_FAR_VARIANTS = new Set([
+  "cloud-swept-bank",
+  "cloud-towering-bank",
+  "cloud-broken-wisp",
+]);
+/** Build a coarse far-LOD copy of the named kit variants once per asset,
+ * simplifying per material band with locked borders so seams stay sealed (#827). */
+async function simplifyKitForFar<
+  T extends ModernNativePlanetKit | ReviewedWeatherKit,
+>(
+  kit: T,
+  names: ReadonlySet<string>,
+  targetRatio: number,
+  maxError: number,
+): Promise<T> {
+  const simplifier = await loadSimplifier();
+  const variants = kit.variants.map((variant) => {
+    if (!names.has(variant.name)) return variant;
+    const positions =
+      variant.positions instanceof Float32Array
+        ? variant.positions
+        : Float32Array.from(variant.positions);
+    const srcIndices = variant.indices;
+    const srcMats = variant.triangleMaterials;
+    const byMat = new Map<number, number[]>();
+    const triCount = srcIndices.length / 3;
+    for (let t = 0; t < triCount; t++) {
+      const m = srcMats ? srcMats[t] : 0;
+      let list = byMat.get(m);
+      if (!list) {
+        list = [];
+        byMat.set(m, list);
+      }
+      list.push(srcIndices[t * 3], srcIndices[t * 3 + 1], srcIndices[t * 3 + 2]);
+    }
+    const outIndices: number[] = [];
+    const outMats: number[] = [];
+    for (const [mat, list] of byMat) {
+      const sub = Uint32Array.from(list);
+      const target = Math.max(
+        12,
+        Math.floor((sub.length * targetRatio) / 3) * 3,
+      );
+      const [simplified] = simplifier.simplify(
+        sub,
+        positions,
+        3,
+        target,
+        maxError,
+        ["LockBorder", "Permissive", "ErrorAbsolute"],
+      );
+      const chosen = simplified.length ? simplified : sub;
+      for (let i = 0; i < chosen.length; i++) outIndices.push(chosen[i]);
+      const tris = chosen.length / 3;
+      for (let t = 0; t < tris; t++) outMats.push(mat);
+    }
+    return {
+      ...variant,
+      indices: Uint32Array.from(outIndices),
+      ...(srcMats ? { triangleMaterials: Uint16Array.from(outMats) } : {}),
+    };
+  });
+  return { ...kit, variants };
+}
 /** Only these accepted source hashes have bank-level invariance qualified. */
 function invariantBanks(descriptor: ReviewedAssetDescriptor) {
   return descriptor.id === "temperate-r003" &&
@@ -252,12 +333,32 @@ export function createReviewedWorkerRegistry(
         throw new Error("Reviewed asset released");
       if (input.recipe.style !== registration.descriptor.style)
         throw new Error("Reviewed style mismatch");
-      const kit = (await assets.get(registration.assets[0])!
-        .promise) as ModernNativePlanetKit;
-      const weather = registration.assets[1]
-        ? ((await assets.get(registration.assets[1])!
-            .promise) as ReviewedWeatherKit)
+      const bodyAsset = assets.get(registration.assets[0])!;
+      const weatherAsset = registration.assets[1]
+        ? assets.get(registration.assets[1])!
         : undefined;
+      let kit = (await bodyAsset.promise) as ModernNativePlanetKit;
+      let weather = weatherAsset
+        ? ((await weatherAsset.promise) as ReviewedWeatherKit)
+        : undefined;
+      if (input.partition === "temperate-far") {
+        bodyAsset.farPromise ??= simplifyKitForFar(
+          kit,
+          TEMPERATE_FAR_VARIANTS,
+          0.14,
+          0.08,
+        );
+        kit = (await bodyAsset.farPromise) as ModernNativePlanetKit;
+        if (weather && weatherAsset) {
+          weatherAsset.farPromise ??= simplifyKitForFar(
+            weather,
+            CLOUD_FAR_VARIANTS,
+            0.18,
+            0.08,
+          );
+          weather = (await weatherAsset.farPromise) as ReviewedWeatherKit;
+        }
+      }
       const start = performance.now();
       const result = composeReviewedPlanet(kit, weather, input);
       return { ...result, buildMs: performance.now() - start };

@@ -10,12 +10,14 @@ export function composeTemperateReference(
   seed: number,
   lod: 0 | 1 | 2,
   diagnostic = false,
-  bankGroup: "all" | "common" | "lod" = "all",
+  bankGroup: "all" | "common" | "lod" | "far" = "all",
 ) {
   const { emit, finish } = reliefAssembly(
     kit,
     (role) =>
-      bankGroup === "all" || (bankGroup === "lod" ? role === 0 : role !== 0),
+      bankGroup === "all" ||
+      bankGroup === "far" ||
+      (bankGroup === "lod" ? role === 0 : role !== 0),
   );
   const random = seeded(seed);
   const phase = random() * Math.PI * 2;
@@ -45,7 +47,7 @@ export function composeTemperateReference(
     // Retain the original 14 spin/height pairs in the geography stream.
     // Vegetation has its own seed so rejection never shifts a later island.
     for (let n = 0; n < 28; n++) random();
-    if (bankGroup === "lod") continue;
+    if (bankGroup === "lod" || bankGroup === "far") continue;
     const plants = groves(
       island,
       seeded(seed ^ Math.imul(i + 1, 0x6d2b79f5)),

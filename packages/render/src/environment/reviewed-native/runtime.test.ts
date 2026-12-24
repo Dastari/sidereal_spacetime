@@ -234,6 +234,7 @@ test("qualified common banks publish atomically, retain identities across LODs a
   });
   runtime.update(40);
   await flush();
+  // At projected 40, LOD 2 uses coarse temperate-far while LOD 1 prefetches common banks.
   const common = runtime.root
     .getChildMeshes()
     .find((mesh) => mesh.parent!.metadata.commonBanks)!;
@@ -242,22 +243,25 @@ test("qualified common banks publish atomically, retain identities across LODs a
   expect(runtime.stats().active).toBeUndefined();
   runtime.update(40);
   expect(runtime.stats().active).toBe(2);
-  expect(common.isEnabled()).toBe(true);
+  // Common banks stay disabled while LOD 2 is active (#827).
+  expect(common.isEnabled()).toBe(false);
   const geometry = common.geometry,
     material = common.material;
   runtime.update(200);
   await flush();
   runtime.update(200);
   expect(runtime.stats().active).toBe(2);
-  expect(common.isEnabled()).toBe(true);
+  expect(common.isEnabled()).toBe(false);
   expect(runtime.stats().error).toContain("failed compilation");
   failNear = false;
   runtime.update(70);
   await flush();
   runtime.update(70);
   expect(runtime.stats().active).toBe(1);
+  expect(common.isEnabled()).toBe(true);
   runtime.update(20);
   expect(runtime.stats().active).toBe(2);
+  expect(common.isEnabled()).toBe(false);
   expect(common.geometry).toBe(geometry);
   expect(common.material).toBe(material);
   expect(runtime.stats().commonBuilds).toBe(1);
@@ -411,11 +415,11 @@ test("ready common banks stay body-owned when one peer retires, and scene dispos
     });
   const a = await make("first"),
     b = await make("peer");
-  a.update(20);
-  b.update(20);
+  a.update(70);
+  b.update(70);
   await flush();
-  a.update(20);
-  b.update(20);
+  a.update(70);
+  b.update(70);
   expect(a.root.getChildMeshes().filter((m) => m.isEnabled())).toHaveLength(2);
   expect(b.root.getChildMeshes().filter((m) => m.isEnabled())).toHaveLength(2);
   expect(
@@ -428,6 +432,11 @@ test("ready common banks stay body-owned when one peer retires, and scene dispos
   a.dispose();
   expect(worker.releaseReviewed).toHaveBeenCalledTimes(1);
   expect(b.root.getChildMeshes().every((m) => !m.isDisposed())).toBe(true);
+  b.update(20);
+  await flush();
+  b.update(20);
+  // Retreating to LOD 2 switches to coarse temperate-far and disables common banks.
+  expect(b.root.getChildMeshes().filter((m) => m.isEnabled())).toHaveLength(1);
   b.update(300);
   await flush();
   b.update(300);
