@@ -158,17 +158,8 @@ describe("crew voxel items r001", () => {
       for (const clip of Object.values(set)) expect(clip).toMatch(/^[a-z_]+$/);
   });
 
-  it("maps items to baked armed clips present in armed-actions.glb", () => {
-    const armed = JSON.parse(
-      readFileSync(join(ASSETS, "armed-actions.json"), "utf8"),
-    );
-    const names = new Set(
-      glbJson(join(ASSETS, "armed-actions.glb")).animations.map(
-        (a: { name: string }) => a.name,
-      ),
-    );
-    for (const clip of armed.clips)
-      expect(names.has(clip.action), clip.action).toBe(true);
+  it("maps items to armed clip metadata", () => {
+    const names = new Set(CREW_ARMED_CLIPS.clips.map((c) => c.animation));
     for (const item of CREW_ITEMS)
       for (const clip of [
         "idle_armed",
@@ -188,8 +179,6 @@ describe("crew voxel items r001", () => {
     );
     expect(crewArmedClip(crewItem("baton"), "reload")).toBeNull();
     expect(crewArmedClip(crewItem("cargo-box"), "aim")).toBeNull();
-    for (const c of CREW_ARMED_CLIPS.clips)
-      expect(names.has(c.animation), c.animation).toBe(true);
     const draw = crewArmedClipInfo(crewItem("rifle"), "draw")!;
     expect(draw.grabFrame).toBeGreaterThan(0);
     expect(draw.holsterFrames.length).toBeGreaterThan(0);
@@ -267,10 +256,8 @@ describe("crew voxel items r001", () => {
           .digest("hex"),
       ).toBe(entry.sha256);
     }
-    // The first item models went once every item had a new one.
-    expect(readdirSync(ASSETS).filter((f) => f.endsWith(".glb"))).toEqual([
-      "armed-actions.glb",
-    ]);
+    // The first item models and legacy armed-actions.glb went once every item and clip moved to the study rig.
+    expect(readdirSync(ASSETS).filter((f) => f.endsWith(".glb"))).toEqual([]);
   });
 
   it("publishes a measured default hold on the CHAR-BODY v2 rig for every held item", () => {

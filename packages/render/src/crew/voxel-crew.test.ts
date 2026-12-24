@@ -6,18 +6,7 @@ import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
-import { inflateSync } from "node:zlib";
-import {
-  VOXEL_CREW_ACTIONS,
-  VOXEL_CREW_EXPRESSION_TRACKS,
-  VOXEL_CREW_EXTRA_ACTIONS,
-  VOXEL_CREW_LOOPING,
-  VOXEL_CREW_NOMINAL_SPEED,
-  VOXEL_CREW_REVISION,
-  VOXEL_CREW_SOCKETS,
-  type VoxelCrewAction,
-} from "@sidereal/content/crew-voxel-bundle";
-import { composeFace, type FaceAtlas } from "@sidereal/content/crew-voxel-face";
+import type { VoxelCrewAction } from "@sidereal/content/crew-voxel-bundle";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { createVoxelCrewVisual } from "./voxel-crew";
