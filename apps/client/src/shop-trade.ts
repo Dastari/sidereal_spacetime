@@ -27,7 +27,11 @@ export function inTime(ms: number): string {
 }
 const routeOf = (shop: StationShop, offer: ShopOffer): DeliveryRoute => {
   const kind = stockKind(shop, offer);
-  return kind === "scarce" || kind === "issue" ? "parts" : "supply";
+  return kind === "metal"
+    ? "metal"
+    : kind === "scarce" || kind === "issue"
+      ? "parts"
+      : "supply";
 };
 
 export interface TradeNow {

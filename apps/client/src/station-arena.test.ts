@@ -57,7 +57,7 @@ it("offers each case, the consoles and the board from beside them", () => {
   }
   // What hangs in a rack changes, so the offer does not name it.
   const rack = beside("armoury/rack.gun-1");
-  expect(offer("armoury/rack.gun-1", rack).label).toBe("Open gun rack");
+  expect(offer("armoury/rack.gun-1", rack).label).toBe("Open GUN RACK");
   expect(
     offer("armoury/rack.gun-1", { ...rack, deck: rack.deck + 1 }).distanceM,
   ).toBe(Infinity);
@@ -71,9 +71,9 @@ it("offers each case, the consoles and the board from beside them", () => {
       });
       return !blocked && distanceM <= reachM ? [label] : [];
     });
-  expect(near(2, 114, 46.2)).toContain("Open drone console");
-  expect(near(3, 113.8, 45)).toContain("Open drone console");
-  expect(near(2, 124, 50.2)).toContain("Open damage board");
+  expect(near(2, 114, 46.2)).toContain("Open DRONE CONSOLE");
+  expect(near(3, 113.8, 45)).toContain("Open DRONE CONSOLE");
+  expect(near(2, 124, 50.2)).toContain("Open DAMAGE BOARD");
   // Through the wall, on another deck and in the middle of the arena: nothing.
   expect(near(3, 114, 46.2 + 6)).toEqual([]);
   expect(near(2, 144, 30)).toEqual([]);

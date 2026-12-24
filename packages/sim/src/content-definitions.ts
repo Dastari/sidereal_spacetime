@@ -272,7 +272,7 @@ const ITEM_FIELDS: readonly FieldSpec[] = [
   flag("twoHanded", "Two-handed"),
   num("maxStack", "Max stack", 1, 999, {
     integer: true,
-    help: "Nothing stacks yet (S5-1); keep 1.",
+    help: "Nothing stacks yet, keep 1.",
   }),
   flag(
     "legacy",
@@ -305,18 +305,18 @@ const WEAPON_FIELDS: readonly FieldSpec[] = [
   }),
   num("damage", "Damage", 0, 10000, {
     required: true,
-    help: "Per shot; per pellet for pellets; at the centre for thrown.",
+    help: "Per shot or per pellet. Thrown: at the centre.",
   }),
   text("mode", "Fire mode", 10, {
     options: WEAPON_MODES,
-    help: "Absent means beam.",
+    help: "Empty: a beam.",
   }),
   num("pellets", "Pellets", 1, 64, { integer: true }),
   num("spreadRad", "Pellet cone", 0, Math.PI, { unit: "rad" }),
   num("reloadMs", "Reload time", 0, 60000, {
     integer: true,
     unit: "ms",
-    help: "Absent means no manual reload (melee, thrown).",
+    help: "Empty: nobody reloads it (melee, thrown).",
   }),
   num("stunMs", "Stun on hit", 0, 60000, { integer: true, unit: "ms" }),
   num("blastRadiusM", "Blast radius", 0, 50, { exclusiveMin: true, unit: "m" }),

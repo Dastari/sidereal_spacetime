@@ -19,6 +19,7 @@ import {
   room,
   top,
   volume,
+  commandPost,
   furnished,
 } from "./builders";
 
@@ -161,6 +162,7 @@ export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("sensor", "fixed", "MD", [36, -1], "fore", "sensor-dish.md"),
   ],
   fixtures: [
+    ...commandPost([41, -0.5]),
     fixture("bench", bench, [28.2, -6.8], "starboard"),
     fixture("papers", locker, [30.3, -5.2], "aft"),
     fixture("suits-a", locker, [34.3, -4.5], "aft"),

@@ -20,6 +20,7 @@ import {
   room,
   top,
   volume,
+  commandPost,
   furnished,
 } from "./builders";
 
@@ -155,6 +156,7 @@ export const HERON_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("sensor", "fixed", "MD", [18, -1], "fore", "sensor-dish.md"),
   ],
   fixtures: [
+    ...commandPost([24.5, -0.5]),
     fixture("stretcher", bed, [9.8, -7.7], "aft"),
     fixture("suits-a", locker, [6.2, -8.2], "fore"),
     fixture("suits-b", locker, [6.2, -7.4], "fore"),

@@ -1559,6 +1559,22 @@ export const DefensePlatformBerth = __t.object("DefensePlatformBerth", {
 });
 export type DefensePlatformBerth = __Infer<typeof DefensePlatformBerth>;
 
+export const DeliveryShipStatus = __t.object("DeliveryShipStatus", {
+  id: __t.string(),
+  stationId: __t.string(),
+  route: __t.string(),
+  berthId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  heading: __t.f64(),
+  collarM: __t.f64(),
+  shiftM: __t.f64(),
+  arrivesMicros: __t.i64(),
+  crates: __t.string(),
+  sentMicros: __t.i64(),
+});
+export type DeliveryShipStatus = __Infer<typeof DeliveryShipStatus>;
+
 export const DeveloperSession = __t.object("DeveloperSession", {
   characterId: __t.string(),
   owner: __t.identity(),
@@ -5193,6 +5209,22 @@ export const StationDelivery = __t.object("StationDelivery", {
 });
 export type StationDelivery = __Infer<typeof StationDelivery>;
 
+export const StationDeliveryShip = __t.object("StationDeliveryShip", {
+  id: __t.string(),
+  stationId: __t.string(),
+  route: __t.string(),
+  berthId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  heading: __t.f64(),
+  collarM: __t.f64(),
+  shiftM: __t.f64(),
+  arrivesMicros: __t.i64(),
+  crates: __t.string(),
+  sentMicros: __t.i64(),
+});
+export type StationDeliveryShip = __Infer<typeof StationDeliveryShip>;
+
 export const StationDoorInView = __t.object("StationDoorInView", {
   id: __t.string(),
   stationId: __t.string(),
@@ -5913,6 +5945,35 @@ export const UniqueGrant = __t.object("UniqueGrant", {
 });
 export type UniqueGrant = __Infer<typeof UniqueGrant>;
 
+export const VesselDraft = __t.object("VesselDraft", {
+  id: __t.string(),
+  name: __t.string(),
+  source: __t.string(),
+  revision: __t.u64(),
+  documentJson: __t.string(),
+  operationId: __t.string(),
+  createdBy: __t.identity(),
+  createdMicros: __t.u64(),
+  updatedBy: __t.identity(),
+  updatedMicros: __t.u64(),
+  droppedMicros: __t.u64(),
+});
+export type VesselDraft = __Infer<typeof VesselDraft>;
+
+export const VesselDraftStep = __t.object("VesselDraftStep", {
+  id: __t.string(),
+  draftId: __t.string(),
+  n: __t.u32(),
+  operationId: __t.string(),
+  principal: __t.identity(),
+  micros: __t.u64(),
+  words: __t.string(),
+  commandsJson: __t.string(),
+  undoJson: __t.string(),
+  undone: __t.bool(),
+});
+export type VesselDraftStep = __Infer<typeof VesselDraftStep>;
+
 export const VisibleActiveEffect = __t.object("VisibleActiveEffect", {
   id: __t.string(),
   targetId: __t.string(),
@@ -5954,6 +6015,9 @@ export type VisibleCrewPresentation = __Infer<typeof VisibleCrewPresentation>;
 
 export const VisibleCrewStance = __t.object("VisibleCrewStance", {});
 export type VisibleCrewStance = __Infer<typeof VisibleCrewStance>;
+
+export const VisibleDeliveryShips = __t.object("VisibleDeliveryShips", {});
+export type VisibleDeliveryShips = __Infer<typeof VisibleDeliveryShips>;
 
 export const VisibleDrone = __t.object("VisibleDrone", {
   id: __t.string(),

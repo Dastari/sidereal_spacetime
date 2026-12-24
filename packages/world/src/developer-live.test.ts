@@ -8,6 +8,7 @@ import type {
   DeveloperDone,
   DeveloperPlan,
 } from "@sidereal/sim/developer-change";
+import { leftCharacterSafety } from "./developer-safety";
 import { shipMotionOf } from "./ship-motion";
 import {
   createWorldTestContext,
@@ -328,6 +329,40 @@ describe("ships", () => {
     expect(db().shipSystemsState.shipId.find(shipId).instanceRevision).toBe(3n);
     undo(back.operationId);
     expect(db().constructionInstance.id.find(shipId).revision).toBe(4n);
+  });
+  test("a character that a change takes along is still protected, one that walked is not", () => {
+    const { shipId, characterId } = admin,
+      safety = () => {
+        let result: ReturnType<typeof leftCharacterSafety>;
+        run(admin.session, (ctx) => {
+          result = leftCharacterSafety(ctx, characterId);
+        });
+        return result;
+      },
+      place = () => {
+        const { localX, localY } = db().character.id.find(characterId);
+        return [localX, localY];
+      },
+      swap = () =>
+        does({
+          ...{ do: "design", kind: "ship", id: shipId },
+          design: "rj.m.marauder",
+        });
+    run(admin.session, (ctx) => worldModule.enterDeveloper(ctx, {}));
+    world.advanceMicros(40_000_000n);
+    const before = place(),
+      swapped = swap();
+    expect(place()).not.toEqual(before);
+    expect(safety()).toEqual({ safe: true });
+    undo(swapped.operationId);
+    expect(place()).toEqual(before);
+    expect(safety()).toEqual({ safe: true });
+    run(admin.session, (ctx) => {
+      const actor = ctx.db.character.id.find(characterId);
+      ctx.db.character.id.update({ ...actor, localX: actor.localX + 1 });
+    });
+    swap();
+    expect(safety()).toMatchObject({ safe: false, why: "moved" });
   });
   test("a copy has the design and not the owner", () => {
     const { id } = does({

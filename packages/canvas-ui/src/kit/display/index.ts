@@ -33,6 +33,7 @@ export {
   drawSeparator,
   drawText,
   nameLines,
+  actionText,
   nameText,
   drawTextTip,
   drawTruncatedText,

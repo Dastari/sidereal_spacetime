@@ -27,6 +27,7 @@ import {
   ccw,
 } from "../construction-grammar";
 import {
+  COMMAND_POST,
   SHIP_PREFAB_SCHEMA,
   type PrefabEdge,
   type PrefabFixture,
@@ -246,6 +247,15 @@ export const fixture = (
   at: [number, number],
   facing: FaceNormal,
 ): PrefabFixture => ({ id, design, at, facing });
+/**
+ * The command post of a bridge: a half ring of screens round the pilot chair, open to the stern.
+ * `at` is the place of the helm console, which is the middle of the curved desk.
+ */
+export const commandPost = ([x, y]: [number, number]): PrefabFixture[] => [
+  fixture("post-front", COMMAND_POST, [x, y - 1], "aft"),
+  fixture("post-s", "cabin.command.side", [x - 1.25, y - 1], "port"),
+  fixture("post-p", "cabin.command.side", [x - 1.25, y + 1.5], "starboard"),
+];
 
 /** A roof mount tile with its linked items (1, 2 or 4 identical weapons or sensors). */
 export interface ArmedTile {

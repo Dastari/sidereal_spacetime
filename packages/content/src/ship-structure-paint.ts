@@ -152,6 +152,7 @@ const WEARS: ReadonlySet<string> = new Set([
   "au.s.lumen",
   "au.s.lumen-plan",
   "fed.s.wren-plan",
+  "fed.s.shuttle-plan",
   "fed.m.wayfarer-plan",
   "fed.s.petrel-plan",
   "fed.m.crest-plan",

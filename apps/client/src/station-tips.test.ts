@@ -169,8 +169,8 @@ describe("what else a station offers", () => {
         (c) => c.room === "plant",
       )!,
       [x, y] = at;
-    expect(near({ deck, x, y: y - 1.6 })).toContain("Open the power console");
-    expect(near({ deck, x, y: y - 6 })).not.toContain("Open the power console");
+    expect(near({ deck, x, y: y - 1.6 })).toContain("Open POWER CONSOLE");
+    expect(near({ deck, x, y: y - 6 })).not.toContain("Open POWER CONSOLE");
   });
   it("a shop at its counter, and what is on show in front of it", () => {
     const shop = stationShop("weapons")!,
@@ -191,7 +191,7 @@ describe("what else a station offers", () => {
       }),
     };
     const desk = place(layout.desks[0]!.at);
-    expect(near(desk, { shops })).toContain("Talk with Aisha");
+    expect(near(desk, { shops })).toContain("Talk with AISHA");
     // A counter is a row of parts: each of them is the counter.
     const part = stationPieceRows(station.furnish, "guns").find(
         ({ row }) => /^(till|hero|bar)\.mid/.test(row[0]) && !row[3],
@@ -207,7 +207,7 @@ describe("what else a station offers", () => {
     // The only thing one does with her, close by and when asked for.
     for (const selected of [undefined, id]) {
       const tip = tipAt(desk, { shops }, { selected })!;
-      expect(says(tip)).toEqual([["Talk with Aisha", "E"]]);
+      expect(says(tip)).toEqual([["Talk with AISHA", "E"]]);
       expect(tip.commands.get("talk")).toEqual({
         kind: "panel",
         panel: "talk:keystone.weapons",
@@ -249,13 +249,13 @@ describe("what else a station offers", () => {
       }
       for (const selected of things) {
         expect(says(tipAt(at, { shops }, { selected })), selected).toEqual([
-          [`Talk with ${first}`, "E"],
+          [`Talk with ${first.toUpperCase()}`, "E"],
         ]);
         // From afar it is one line, and says once that it is too far.
         expect(
           says(tipAt({ ...at, x: x + 30 }, { shops }, { selected })),
           selected,
-        ).toEqual([[`Talk with ${first}`, "Too far away"]]);
+        ).toEqual([[`Talk with ${first.toUpperCase()}`, "Too far away"]]);
       }
     }
     expect(kiosks).toBeGreaterThan(5);
@@ -296,7 +296,7 @@ describe("what else a station offers", () => {
       for (const desk of layout.desks) {
         const [x, y] = wingToStation(wing, [...desk.at]);
         expect(near({ deck: layout.deck, x, y }, { shops }), desk.id).toContain(
-          `Talk with ${shopNpc(shop)!.name.split(" ")[0]}`,
+          `Talk with ${shopNpc(shop)!.name.split(" ")[0]!.toUpperCase()}`,
         );
       }
     }
