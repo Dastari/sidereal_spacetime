@@ -6,6 +6,7 @@
  */
 import { shipCoverItem } from "./ship-covers";
 import { shipPart } from "./ship-part-items";
+import { METAL_A_DAY } from "./shop-metal";
 import type { ShopOffer, StationShop } from "./station-shops";
 
 /** Nobody may be stuck without these: the station makes them itself, up to a reserve. */
@@ -24,8 +25,9 @@ export const BASIC_GOODS: ReadonlySet<string> = new Set([
   "ship-ammo-flak-40mm",
 ]);
 /** `basic` never quite runs out, `ordinary` comes with the supply ship, `scarce` with the parts
- * ship, and `issue` are the goods of a quartermaster, which that ship brings as well. */
-export type StockKind = "basic" | "ordinary" | "scarce" | "issue";
+ * ship, `issue` are the goods of a quartermaster, which that ship brings as well, and `metal` has a
+ * ship of its own. */
+export type StockKind = "basic" | "ordinary" | "scarce" | "issue" | "metal";
 export const stockKind = (
   shop: Pick<StationShop, "faction">,
   { definitionId }: Pick<ShopOffer, "definitionId">,
@@ -36,7 +38,9 @@ export const stockKind = (
       ? "basic"
       : shipPart(definitionId) || shipCoverItem(definitionId)
         ? "scarce"
-        : "ordinary";
+        : METAL_A_DAY[definitionId]
+          ? "metal"
+          : "ordinary";
 
 export const SHOP_STOCK = {
   /** At the start: this share of the ordinary shelves is empty, the others hold at least this much. */
@@ -65,13 +69,15 @@ export const SHOP_PRICES = {
   pay: { empty: 0.55, full: 0.4, least: 0.1 },
 } as const;
 
-export type DeliveryRoute = "supply" | "parts";
+export type DeliveryRoute = "supply" | "parts" | "metal";
 export interface DeliveryRule {
   name: string;
   everyHours: number;
   /** After midnight UTC, so that two ships never come together. */
   offsetHours: number;
   massKg: number;
+  /** The ship that people see (#999). */
+  ship: string;
 }
 export const DELIVERY_ROUTES: Readonly<Record<DeliveryRoute, DeliveryRule>> = {
   supply: {
@@ -79,12 +85,21 @@ export const DELIVERY_ROUTES: Readonly<Record<DeliveryRoute, DeliveryRule>> = {
     everyHours: 6,
     offsetHours: 0,
     massKg: 4_800,
+    ship: "ind.m.mule",
   },
   parts: {
     name: "Parts ship",
     everyHours: 24,
     offsetHours: 3,
     massKg: 9_600,
+    ship: "fed.l.albatross-fleet",
+  },
+  metal: {
+    name: "Metal ship",
+    everyHours: 24,
+    offsetHours: 9,
+    massKg: 24_000,
+    ship: "ind.m.mule",
   },
 };
 /** A ship is loaded this long before it arrives. What it brings is known from then on. */

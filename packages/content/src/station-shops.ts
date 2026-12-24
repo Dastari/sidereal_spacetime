@@ -23,6 +23,7 @@ import { silencerItem, SILENCERS } from "./silencers";
 import { SHIP_COVERS, shipCoverItem } from "./ship-covers";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 import { LAB_WEAPONS, weaponMode } from "./weapons";
+import { METAL_SHELF } from "./shop-metal";
 
 /**
  * Shops as data (#490, #244). A shop says where it is and which kinds of goods
@@ -287,6 +288,7 @@ const FULL_STOCK_OF: Readonly<Record<string, number>> = {
   "ship-ammo-flak-40mm": 200,
   "ship-ammo-missile-std": 16,
   "ship-ammo-torpedo-hvy": 2,
+  ...METAL_SHELF,
 };
 export const SHOP_BUY_LIMIT = 20;
 
