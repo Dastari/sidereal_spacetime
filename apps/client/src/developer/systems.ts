@@ -1104,7 +1104,7 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
           }
         : {
             world: { label: "LIVE MAP", tone: "danger" },
-            access: "To look at. Make a draft to change it",
+            access: "Read-only · draft to edit",
           },
     status: (): StatusItem[] => {
       const now = draft(),

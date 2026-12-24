@@ -20,7 +20,7 @@ import {
   type ToolbarItem,
   type TreeItem,
 } from "@sidereal/canvas-ui/kit";
-import type { SharedWorldStore } from "@sidereal/net";
+import { SharedWorldStore } from "@sidereal/net";
 import type {
   FreeCamera,
   FreeCameraPose,
@@ -124,6 +124,8 @@ export interface DeveloperHost {
   readonly built: () => boolean;
   /** Something the renderer draws has changed. `place`: also which vessel it builds. */
   readonly changed: (what: "scene" | "place") => void;
+  /** Switches the remote-ships/bodies store shown by the renderer (empty while on the 3D ship bench). */
+  readonly showStore?: (store: SharedWorldStore | undefined) => void;
   /** Optional live rule traces for the Stories room. */
   readonly traces?: () => readonly LiveRuleTrace[];
   readonly closed: (message?: string) => void;
@@ -183,6 +185,7 @@ export function openDeveloperMode(host: DeveloperHost) {
   ui.reducedMotion = still;
   const renderer = host.renderer()!,
     feed = createDeveloperFeed(),
+    benchStore = new SharedWorldStore(),
     flight = createDeveloperFlight(renderer.freeCameraView.pose(), still),
     screen = createDeveloperScreen(ui, {
       expanded: ["group-station", "group-ship"],
@@ -869,6 +872,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     changed: host.changed,
     benchStateChanged: (open) => {
       overlay.canvas.style.display = open ? "none" : "";
+      host.showStore?.(open ? benchStore : feed.store);
       if (!open && !closed) {
         renderer.setFreeCamera((seconds) => flight.step(seconds));
         ui.invalidate();
@@ -1537,7 +1541,8 @@ export function openDeveloperMode(host: DeveloperHost) {
       void editor?.readHistory();
     },
     store: feed.store as SharedWorldStore,
-    rocks: (): readonly SpaceBodyState[] => feed.rocks(),
+    rocks: (): readonly SpaceBodyState[] =>
+      vesselRoom.onBench() ? [] : feed.rocks(),
     /** Undefined: the game's own vessel stays as it is. */
     vessel: (): { key: string; input: DeveloperVesselInput } | undefined => {
       const bench = vesselRoom.benchView();

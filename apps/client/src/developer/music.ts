@@ -184,11 +184,11 @@ export function createMusicRoom(ui: Ui, host: MusicHost) {
       playingId
         ? {
             world: { label: "PREVIEW", tone: "warning" },
-            access: "Leaving this room returns to game music",
+            access: "Leaving stops preview",
           }
         : {
             world: { label: "MUSIC", tone: "accent" },
-            access: "Listen to any piece in the game",
+            access: "Preview any piece",
           },
     status: (): StatusItem[] => {
       const active = playingId

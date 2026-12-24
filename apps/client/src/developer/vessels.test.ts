@@ -369,7 +369,22 @@ describe("createVesselsRoom", () => {
     room.launch3DBench();
     expect(room.onBench()).toBe(true);
     expect(benchStateChanged).toHaveBeenCalledWith(true);
-    expect(room.benchView()?.builtVesselId()).toBe("developer-vessel-draft");
+    // Synthetic bench vessel uses compiled layout.id so construction-instance validation passes
+    const benchVessel = room.benchView()!.vessel();
+    const parsedDoc = JSON.parse(
+      benchVessel.input.construction!.documentJson,
+    ) as {
+      layout: { id: string; decks: Array<{ id: string }> };
+    };
+    expect(benchVessel.input.construction!.instanceId).toBe(
+      parsedDoc.layout.id,
+    );
+    expect(room.benchView()?.builtVesselId()).toBe(parsedDoc.layout.id);
+    expect(
+      parsedDoc.layout.decks.some(
+        (d) => d.id === benchVessel.input.construction!.deckId,
+      ),
+    ).toBe(true);
 
     // Lift & move chair-a via the shared ShipDesign (exercises DesignKeeper.commit)
     capturedShip!.design.lift("chair-a");
