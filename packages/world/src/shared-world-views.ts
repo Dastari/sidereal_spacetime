@@ -556,6 +556,8 @@ export const visibleActuatorExhaustProjection = t.row(
     sourceId: t.string(),
     /** Achieved command 0..1 in steps of 1/EXHAUST_THROTTLE_STEPS; only firing jets. */
     throttle: t.f64(),
+    /** Server-derived cruise or overload plume tint flag (no private pilot inputs). */
+    redline: t.bool(),
   },
 );
 /**
@@ -573,6 +575,7 @@ export function visibleActuatorExhaust(
     shipId: string;
     sourceId: string;
     throttle: number;
+    redline: boolean;
   }[] = [];
   for (const shipId of visibleShipIds(ctx)) {
     if (ctx.db.constructionFlightDirty.shipId.find(shipId)) continue;

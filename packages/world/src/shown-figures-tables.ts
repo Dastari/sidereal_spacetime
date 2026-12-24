@@ -37,6 +37,7 @@ export const shipJetsShown = table(
     shipId: t.string().primaryKey(),
     jetsJson: t.string(),
     steps: t.array(t.u8()).default([]),
+    redline: t.bool().default(false),
   },
 );
 /** Every engine of a ship in whole percent of its thrust, for its owner. Places and the empty

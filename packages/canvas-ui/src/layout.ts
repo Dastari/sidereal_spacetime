@@ -61,7 +61,15 @@ export function gameplayIntent(
   };
 }
 
-/** World +Y is heading zero; positive angles turn toward -X, matching sim thrust. */
+/** Convert simulation heading/bearing degrees (0° = +Y north, +CCW toward -X west)
+ * to compass degrees (0° = north, 90° = east, 180° = south, 270° = west). */
+export function compassDegrees(degrees: number): number {
+  const wrapped = ((degrees % 360) + 360) % 360;
+  return (360 - wrapped) % 360;
+}
+
+/** World +Y is heading zero; positive angles turn toward -X, matching sim thrust.
+ * Returns compass `bearing` (clockwise from north) and simulation `turn` (positive port). */
 export function destinationBearing(
   x: number,
   y: number,
@@ -72,10 +80,11 @@ export function destinationBearing(
   const dx = targetX - x,
     dy = targetY - y;
   const distance = Math.hypot(dx, dy);
-  const bearing =
+  const simBearing =
     distance < 0.001
       ? heading
       : ((Math.atan2(-dx, dy) * 180) / Math.PI + 360) % 360;
-  const turn = ((bearing - heading + 540) % 360) - 180;
+  const bearing = compassDegrees(simBearing);
+  const turn = ((simBearing - heading + 540) % 360) - 180;
   return { distance, bearing, turn };
 }

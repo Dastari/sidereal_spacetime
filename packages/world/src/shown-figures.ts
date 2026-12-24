@@ -141,7 +141,11 @@ export function shownTanks(db: ReadDb, shipId: string): ShownTank[] {
 /** Steps of a plume's strength that others can see. */
 const EXHAUST_THROTTLE_STEPS = 16;
 /** `sourceId` is the public blueprint mount of the jet, never a fitting UUID. */
-export type ShownJet = { sourceId: string; throttle: number };
+export type ShownJet = {
+  sourceId: string;
+  throttle: number;
+  redline: boolean;
+};
 const plumeSteps = (throttle: number) =>
   Math.round(
     Math.max(0, Math.min(1, Number.isFinite(throttle) ? throttle : 0)) *
@@ -191,6 +195,7 @@ export function saveJets(
   db: object,
   shipId: string,
   engines: readonly { id: string; throttle: number }[],
+  redline = false,
 ): number {
   const { shipJetsShown, shipEnginesShown, constructionFlightCompiled } =
       db as ShownDb & Pick<Db, "constructionFlightCompiled">,
@@ -212,15 +217,20 @@ export function saveJets(
     sources: engines.map(({ id }) => names.get(id) ?? ""),
   });
   saveDrives(db as RunningDb, shipId, drives);
+  const oldRedline = Boolean(shipJetsShown?.shipId.find(shipId)?.redline);
   show(shipJetsShown, {
     shipId,
     jetsJson: "",
     steps: engines.map((e) => (names.has(e.id) ? plumeSteps(e.throttle) : 0)),
+    redline,
   });
   const old = shipEnginesShown?.shipId.find(shipId)?.percent ?? [],
     percent = engines.map(({ throttle }) => percentOf(throttle));
   show(shipEnginesShown, { shipId, percentJson: "", percent });
-  return percent.filter((value, i) => value !== (old[i] ?? 0)).length;
+  return (
+    percent.filter((value, i) => value !== (old[i] ?? 0)).length +
+    Number(oldRedline !== redline)
+  );
 }
 /** After a ship's engines were removed, stopped or compiled anew: nothing fires until physics has
  * run. */
@@ -239,10 +249,11 @@ export function shownJets(db: object, shipId: string): ShownJet[] {
   const row = (db as ShownDb).shipJetsShown?.shipId.find(shipId),
     order = row && orderOf(db, shipId);
   if (!order) return [];
+  const redline = Boolean(row!.redline);
   return order.sources.flatMap((sourceId, i) => {
     const step = row!.steps[i];
     return sourceId && step
-      ? [{ sourceId, throttle: step / EXHAUST_THROTTLE_STEPS }]
+      ? [{ sourceId, throttle: step / EXHAUST_THROTTLE_STEPS, redline }]
       : [];
   });
 }

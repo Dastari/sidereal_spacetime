@@ -575,6 +575,8 @@ export interface WorldOptions {
       >;
       /** `visible_ships_running_dark`: ships with their lamps out and their windows shut. */
       runningDark?: () => ReadonlySet<string>;
+      /** `visible_actuator_exhaust`: perceived ships whose firing exhaust is in cruise or overload (#398). */
+      redline?: () => ReadonlySet<string>;
       /** `visible_ship_covers`: ship -> `engines,dishes`, the player's own ship as well. */
       covers?: () => ReadonlyMap<string, string>;
     };
@@ -2933,6 +2935,7 @@ async function buildWorld(
       sharedShips?.exteriorLogic?.(),
       sharedShips?.runningDark?.(),
       state.reducedMotion,
+      sharedShips?.redline?.(),
     );
     remoteShips?.group.setEnabled(!surround.complete);
     if (

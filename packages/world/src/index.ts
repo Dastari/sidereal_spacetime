@@ -63,6 +63,7 @@ import {
   classifyPilotIntentRejection,
   DAMAGE_UPDATE_ERROR,
   LATE_COMMAND_ERROR,
+  NO_FUEL_ERROR,
   OCCUPY_CONTROL_STATION_ERROR,
   STALE_SHIP_POWER_ERROR,
 } from "./pilot-intent-guard";
@@ -1630,7 +1631,9 @@ export const setIntent = db.reducer(
             ? DAMAGE_UPDATE_ERROR
             : reason === "late-command"
               ? LATE_COMMAND_ERROR
-              : OCCUPY_CONTROL_STATION_ERROR,
+              : reason === "no-fuel"
+                ? NO_FUEL_ERROR
+                : OCCUPY_CONTROL_STATION_ERROR,
       );
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).

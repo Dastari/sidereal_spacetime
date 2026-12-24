@@ -10,6 +10,7 @@ import { furnishingState } from "./ship-furnishings-tables";
  */
 import type { ReducerCtx, InferSchema } from "spacetimedb/server";
 import type world from "./index";
+import { gunShieldDamageKind } from "@sidereal/content/gun-items";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import {
@@ -284,11 +285,7 @@ export function applyEvaHullHit(
     shipId,
     local,
     damage,
-    weaponDefinitionId === "beam-rifle"
-      ? "energy"
-      : weaponDefinitionId === "stun-gun"
-        ? "distortion"
-        : "physical",
+    gunShieldDamageKind(weaponDefinitionId),
     objectId,
     rotate([dx, dy], -motion.heading),
   );

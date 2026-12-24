@@ -288,7 +288,7 @@ describe("remote thruster exhaust (exterior-only, coarse)", () => {
     return f;
   }
 
-  it("shows firing prefab thrusters of perceived ships only, keyed by blueprint mount", () => {
+  it("shows firing prefab thrusters of perceived ships only, keyed by blueprint mount, with cruise/overload redline flag", () => {
     const f = exhaustSetup();
     const rows = visibleActuatorExhaust(f.view());
     expect(rows).toEqual([
@@ -297,13 +297,56 @@ describe("remote thruster exhaust (exterior-only, coarse)", () => {
         shipId: "ship2",
         sourceId: "mount-main-c",
         throttle: 0.75,
+        redline: false,
       },
       {
         key: "ship2/mount-rcs-bow-s#fore",
         shipId: "ship2",
         sourceId: "mount-rcs-bow-s#fore",
         throttle: 0.1875,
+        redline: false,
       },
+    ]);
+    // Cruise or overload burn sets redline=true for perceived observers, and cancel clears it back to false.
+    saveJets(
+      f.db,
+      "ship2",
+      [
+        { id: "fit-7c1e-private", throttle: 0.73 },
+        { id: "fit-91aa-private", throttle: 0.2 },
+      ],
+      true,
+    );
+    expect(visibleActuatorExhaust(f.view()).every((r) => r.redline)).toBe(true);
+    saveJets(
+      f.db,
+      "ship2",
+      [
+        { id: "fit-7c1e-private", throttle: 0.73 },
+        { id: "fit-91aa-private", throttle: 0.2 },
+      ],
+      false,
+    );
+    expect(visibleActuatorExhaust(f.view()).every((r) => !r.redline)).toBe(
+      true,
+    );
+    // Coasting (0 throttle) emits no firing plumes at all.
+    saveJets(
+      f.db,
+      "ship2",
+      [
+        { id: "fit-7c1e-private", throttle: 0 },
+        { id: "fit-91aa-private", throttle: 0 },
+      ],
+      false,
+    );
+    expect(visibleActuatorExhaust(f.view())).toEqual([]);
+    // Restore original rows for secrecy check below.
+    saveJets(f.db, "ship2", [
+      { id: "fit-7c1e-private", throttle: 0.73 },
+      { id: "fit-91aa-private", throttle: 0.2 },
+      { id: "fit-0b3d-private", throttle: 0 },
+      { id: "fit-55f0-private", throttle: 1 },
     ]);
     // No fitting UUID, idle jet or non-blueprint source.
     const wire = json(rows);
