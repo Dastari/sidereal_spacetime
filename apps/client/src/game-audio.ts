@@ -60,9 +60,23 @@ export function createMixer(ctx: BaseAudioContext) {
 export function createGameAudio() {
   /** The weapon in hand; its sounds are prepared before the first shot. */
   let armed = "";
+  let previewMusicTrack: string | undefined;
+  let questMusicTrack: string | undefined;
   let mix = defaults,
     state = menu;
   let graph: ReturnType<typeof connect> | undefined;
+  function activeOverride() {
+    return (
+      previewMusicTrack ??
+      (state.scene === "menu" ? undefined : questMusicTrack)
+    );
+  }
+  function syncMusicOverride() {
+    if (!graph) return;
+    const active = activeOverride();
+    if (active) graph.sound.playMusic(active);
+    else graph.sound.stopMusic();
+  }
   function connect(ctx: AudioContext) {
     const { master, buses } = createMixer(ctx);
     const sound = createSoundscape(ctx, buses);
@@ -76,6 +90,8 @@ export function createGameAudio() {
     master.gain.value = 0;
     apply();
     sound.update(state);
+    const active = activeOverride();
+    if (active) sound.playMusic(active);
     if (armed) sound.warmWeapon(armed);
     return { ctx, sound, apply };
   }
@@ -142,10 +158,26 @@ export function createGameAudio() {
     listMusic,
     playMusic(id: string) {
       if (!listMusic().some((track) => track.id === id)) return false;
+      previewMusicTrack = id;
       wake();
       return graph?.sound.playMusic(id) ?? false;
     },
-    stopMusic: () => graph?.sound.stopMusic(),
+    stopMusic() {
+      previewMusicTrack = undefined;
+      syncMusicOverride();
+    },
+    /** Play a quest step's optional music track, or return to the game's own choice when undefined.
+     * A Music room preview (`playMusic`) always wins while active. */
+    setQuestMusic(trackId: string | undefined) {
+      const next =
+        trackId && listMusic().some((track) => track.id === trackId)
+          ? trackId
+          : undefined;
+      if (next === questMusicTrack) return;
+      questMusicTrack = next;
+      if (!previewMusicTrack) syncMusicOverride();
+    },
+    questMusic: () => questMusicTrack,
     combatMusic: () => audible()?.combatMusic(),
     install() {
       try {
@@ -162,6 +194,8 @@ export function createGameAudio() {
         graph?.sound.dispose();
         void graph?.ctx.close().catch(() => {});
         graph = undefined;
+        previewMusicTrack = undefined;
+        questMusicTrack = undefined;
         state = menu;
       };
     },
@@ -195,8 +229,11 @@ export function createGameAudio() {
     cameraAlpha: () => cameraAlpha,
     mountAudio,
     update(next: SoundState = menu) {
+      const wasMenu = state.scene === "menu";
       state = next;
       graph?.sound.update(next);
+      if (wasMenu !== (next.scene === "menu") && !previewMusicTrack)
+        syncMusicOverride();
     },
   };
 }

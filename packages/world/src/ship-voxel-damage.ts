@@ -20,6 +20,7 @@ import { requireAlive } from "./combat-damage";
 import { consumePatchKits } from "./patch-kits";
 import { noteHullRepair } from "./scrap";
 import { severRoutesAtWorldCell } from "./ship-service-routes";
+import { wakeShipPower } from "./ship-rest";
 import {
   invalidateShipVoxelBreaches,
   trackHullBreach,
@@ -173,6 +174,7 @@ export function applyShipVoxelDamage(
   }
 
   if (affectedCount > 0) {
+    wakeShipPower(ctx.db, shipId);
     let deckId = `deck-${impact.deckIndex}`;
     if (ctx.db.constructionDeck?.by_instance) {
       for (const deck of ctx.db.constructionDeck.by_instance.filter(shipId)) {
@@ -393,6 +395,7 @@ export function repairShipVoxel(
       updatedMicros: now,
     });
   }
+  wakeShipPower(ctx.db, row.shipId);
   noteHullRepair(ctx, args.shipId, coord, kitsNeeded);
   if (wasBreached) {
     invalidateShipVoxelBreaches(row.shipId);

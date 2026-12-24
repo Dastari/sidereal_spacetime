@@ -7,6 +7,7 @@ import unittest
 
 from prepare_app import (
     DASHBOARD_ONLY_MANIFESTS,
+    DASHBOARD_ONLY_RUNTIME,
     PUBLISHED_RUNTIME,
     ROOT,
     check_references,
@@ -34,7 +35,7 @@ def seed_runtime(root: Path) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.symlink_to(ROOT / name)
     write(root, "assets/runtime/ship-study/wayfarer-authored-r001/manifest.json", '{"pieces":[]}')
-    for entry in PUBLISHED_RUNTIME:
+    for entry in PUBLISHED_RUNTIME + DASHBOARD_ONLY_RUNTIME:
         path = root / "assets/runtime" / entry
         if entry.endswith((".glb", ".json")):
             write(root, f"assets/runtime/{entry}")
@@ -253,6 +254,31 @@ class PrepareAppTests(unittest.TestCase):
             check_references(public)
             self.assertFalse((public / "construction/complex-preview-r000").exists())
             self.assertFalse((public / "construction/inset250-r000").exists())
+            # Exact-copy construction GLBs stay out of the client release (#759),
+            # while the unique room GLBs and canonical kits stay published.
+            for duplicate in (
+                "construction/pressure-room-r006/wall.glb",
+                "construction/pressure-room-r006/floor.glb",
+                "construction/pressure-room-r006/roof.glb",
+                "construction/pressure-room-r006/door.glb",
+                "construction/stairs-r000-a003/floor.glb",
+                "construction/stairs-r000-a003/roof.glb",
+                "construction/traversal-r000-a003/floor.glb",
+                "construction/traversal-r000-a003/roof.glb",
+            ):
+                self.assertFalse((public / duplicate).exists(), duplicate)
+            for unique in (
+                "construction/pressure-room-r006/contact.glb",
+                "construction/pressure-room-r006/gasket.glb",
+                "construction/pressure-room-r006/junction.glb",
+                "construction/stairs-r000-a003/stair-kit.glb",
+                "construction/traversal-r000-a003/ladder-kit.glb",
+                "construction/boundary-r004/kit.glb",
+                "construction/boundary-r001/kit.glb",
+                "construction/roof-r001/kit.glb",
+                "assembly/floor/r002/kit.glb",
+            ):
+                self.assertTrue((public / unique).is_file(), unique)
             manifest = json.loads((root / "packages/render/src/prefab-ship/orbital-kit.json").read_text())
             released = {manifest["surfaceSha256"]}
             fittings = {"access.passage", "access.seal"}

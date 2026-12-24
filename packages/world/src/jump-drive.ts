@@ -69,6 +69,7 @@ import {
 } from "./ship-operator";
 import { saveShipMotion } from "./ship-place";
 import { availableJumpDrivePowerKw } from "./ship-power";
+import { wakeShipPower } from "./ship-rest";
 import { dropJets } from "./shown-figures";
 import {
   isShipActivelyDocked,
@@ -520,6 +521,7 @@ export function applyShipJumpDriveConfig(
   };
   if (existing) db.shipJumpDrive.shipId.update(next);
   else db.shipJumpDrive.insert(next);
+  wakeShipPower(db, input.shipId);
   return { before: existing ?? undefined, after: next };
 }
 
@@ -762,6 +764,7 @@ export function requestShipJumpDrive(
     reasonCode: "",
     revision: nextRevision,
   });
+  wakeShipPower(ctx.db, args.shipId);
 
   writeDriveReceipt(ctx, {
     key: receipt.key,
@@ -844,6 +847,7 @@ export function cancelShipJumpDrive(
     reasonCode: "cancelled",
     revision: nextRevision,
   });
+  wakeShipPower(ctx.db, args.shipId);
 
   writeDriveReceipt(ctx, {
     key: receipt.key,
@@ -1133,6 +1137,7 @@ export function stepShipJumpDrives(ctx: Context): void {
         reasonCode: next.reasonCode,
         revision: phaseChanged ? row.revision + 1n : row.revision,
       });
+      if (phaseChanged) wakeShipPower(ctx.db, row.shipId);
     }
   }
 }

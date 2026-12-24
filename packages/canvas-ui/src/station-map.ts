@@ -50,12 +50,20 @@ export interface MapPlace {
   /** Metres to walk from here, or undefined when there is no way. */
   distance?: number;
 }
+/** A tracked quest step marker placed on a room of this station. */
+export interface StationMapQuestPin {
+  readonly room: string;
+  readonly name: string;
+  readonly ready?: boolean;
+}
 export interface StationMapState {
   plan: StationPlan;
   /** Where this board stands, or the player when the map is their own. */
   here: WayPlace;
   /** The room the lit floor line leads to now. */
   guiding?: string;
+  /** Rooms targeted by tracked quests on this station. */
+  questPins?: readonly StationMapQuestPin[];
 }
 
 /** Every public room once, the areas in the plan's order. */
@@ -343,14 +351,35 @@ export function createStationMap(
         selected: chosen,
         onSelect: select,
         over: ({ pixel }) => {
+          const pinSize = 26;
+          for (const pin of state.questPins ?? []) {
+            if (pin.room === target?.id) continue;
+            const room = ways!.rooms.get(pin.room);
+            if (!room || room.deck !== shown) continue;
+            const [x, y] = pixel(middle(room.rect));
+            drawIcon(
+              owner!,
+              {
+                x: x - pinSize / 2,
+                y: y - pinSize - 6,
+                w: pinSize,
+                h: pinSize,
+              },
+              "map-pin",
+              { color: pin.ready ? palette.green : palette.gold, glow: true },
+            );
+          }
           if (target?.deck !== shown || target.id === here.room) return;
-          const [x, y] = pixel(middle(target.rect)),
-            size = 26;
+          const [x, y] = pixel(middle(target.rect));
+          const targetPin = state.questPins?.find((p) => p.room === target.id);
           drawIcon(
             owner!,
-            { x: x - size / 2, y: y - size - 6, w: size, h: size },
+            { x: x - pinSize / 2, y: y - pinSize - 6, w: pinSize, h: pinSize },
             "map-pin",
-            { color: palette.gold, glow: true },
+            {
+              color: targetPin?.ready ? palette.green : palette.gold,
+              glow: true,
+            },
           );
         },
       },
@@ -383,14 +412,24 @@ export function createStationMap(
         : guide
           ? `${walkingDistance(guide.distance)} on foot`
           : "No way there on foot";
+    const questPin = state.questPins?.find((p) => p.room === room.id);
     drawText(
       ui,
-      `${codeFrom(room, here.deck)} · ${nameText(area.name)} · ${distance}`,
+      [
+        `${codeFrom(room, here.deck)} · ${nameText(area.name)} · ${distance}`,
+        questPin ? nameText(questPin.name) : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
       x,
       r.y + 33,
       {
         size: 14,
-        color: palette.muted,
+        color: questPin
+          ? questPin.ready
+            ? palette.green
+            : palette.gold
+          : palette.muted,
         width: w,
       },
     );
@@ -474,6 +513,9 @@ export function createStationMap(
         },
       },
     );
+    const pinByRoom = new Map(
+      (state.questPins ?? []).map((p) => [p.room, p] as const),
+    );
     const bottom = r.y + r.h - detail;
     const color = new Map(plan.districts.map((d) => [d.id, d.color]));
     list!.draw(
@@ -511,13 +553,16 @@ export function createStationMap(
             });
             return;
           }
+          const pin = pinByRoom.get(item.room);
           drawRowContent(
             ui,
             `station-map-row-${item.room}`,
             row,
             {
               title: nameText(item.name),
-              detail: `${item.code} · deck ${item.deck}`,
+              detail: pin
+                ? `${item.code} · deck ${item.deck} · ${nameText(pin.name)}`
+                : `${item.code} · deck ${item.deck}`,
               meta:
                 item.room === here.room
                   ? "Here"

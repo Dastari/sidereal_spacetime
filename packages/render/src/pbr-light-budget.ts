@@ -171,13 +171,22 @@ function prepareEligibility(lights: readonly Light[], s: UpdateScratch) {
       )
     )
       s.includedVersion++;
-    syncMeshMembership(
-      light.excludedMeshes,
-      state.excludedSnapshot,
-      state.excluded,
-    );
-    state.includeMask = light.includeOnlyWithLayerMask;
-    state.excludeMask = light.excludeWithLayerMask;
+    if (
+      syncMeshMembership(
+        light.excludedMeshes,
+        state.excludedSnapshot,
+        state.excluded,
+      )
+    )
+      s.excludedVersion++;
+    if (
+      state.includeMask !== light.includeOnlyWithLayerMask ||
+      state.excludeMask !== light.excludeWithLayerMask
+    ) {
+      s.maskVersion++;
+      state.includeMask = light.includeOnlyWithLayerMask;
+      state.excludeMask = light.excludeWithLayerMask;
+    }
   }
   return (light: Light, mesh: AbstractMesh) => {
     const state = membership.get(light)!;
@@ -307,7 +316,30 @@ type UpdateScratch = {
   eligibleCandidates: LocalLightCandidate[];
   membership: Map<Light, EligibilityState>;
   includedVersion: number;
+  excludedVersion: number;
+  maskVersion: number;
   localIndex: LocalLightIndex;
+  prevEnabled: Light[];
+  prevGlobals: Light[];
+  prevLocals: Light[];
+  prevOther: Light[];
+  prevLocalPos: Float64Array;
+  topologyVer: number;
+  lightPosVer: number;
+  meshSteady: WeakMap<
+    AbstractMesh,
+    {
+      topologyVer: number;
+      lightPosVer: number;
+      material: Material | null;
+      layerMask: number;
+      overflows: boolean;
+      fx: number;
+      fy: number;
+      fz: number;
+      lights: Light[];
+    }
+  >;
 };
 
 function createUpdateScratch(): UpdateScratch {
@@ -335,12 +367,22 @@ function createUpdateScratch(): UpdateScratch {
     eligibleCandidates: [],
     membership: new Map(),
     includedVersion: 0,
+    excludedVersion: 0,
+    maskVersion: 0,
     localIndex: {
       localsSnapshot: [],
       unrestricted: [],
       byMesh: new Map(),
       version: -1,
     },
+    prevEnabled: [],
+    prevGlobals: [],
+    prevLocals: [],
+    prevOther: [],
+    prevLocalPos: new Float64Array(0),
+    topologyVer: 0,
+    lightPosVer: 0,
+    meshSteady: new WeakMap(),
   };
 }
 
@@ -596,7 +638,10 @@ export function createPbrLightBudget(
     return ready;
   };
   const guards = new Map<Material, () => void>();
+  const clampedOnce = new WeakSet<Material>();
+  const ignoredMaterials = new WeakSet<Material>();
   const pendingCaps = new Set<BudgetPbrMaterial>();
+  const parentEnabled = new Map<unknown, boolean>();
   const guard = (material: Material) => {
     if (
       material.getScene() !== scene ||
@@ -656,6 +701,7 @@ export function createPbrLightBudget(
       }
       material.onDisposeObservable.remove(materialDisposal);
       guards.delete(material);
+      clampedOnce.delete(material);
       pendingCaps.delete(material as BudgetPbrMaterial);
     };
     const materialDisposal = material.onDisposeObservable.addOnce(restore);
@@ -678,8 +724,33 @@ export function createPbrLightBudget(
   }
   for (const material of existing) {
     guard(material);
-    if (isBudgetMaterial(material)) setPbrLightBudget(material);
+    if (isBudgetMaterial(material)) {
+      setPbrLightBudget(material);
+      if (guards.has(material)) clampedOnce.add(material);
+    } else if (!(material instanceof MultiMaterial)) {
+      ignoredMaterials.add(material);
+    }
   }
+  const inspectMaterial = (
+    mat: Material | null,
+    target: Set<Material>,
+  ): void => {
+    if (!mat || clampedOnce.has(mat) || ignoredMaterials.has(mat)) return;
+    if (mat instanceof MultiMaterial) {
+      const subs = mat.subMaterials;
+      for (let j = 0; j < subs.length; j++) inspectMaterial(subs[j], target);
+      return;
+    }
+    if (isBudgetMaterial(mat)) {
+      if (!guards.has(mat) || mat.maxSimultaneousLights > limit) {
+        target.add(mat);
+      } else {
+        clampedOnce.add(mat);
+      }
+    } else {
+      ignoredMaterials.add(mat);
+    }
+  };
   const scratch = createUpdateScratch();
   let inUpdate = false;
   const owner = {
@@ -719,31 +790,18 @@ export function createPbrLightBudget(
         pendingCaps.clear();
         let changed = clamped.size > 0;
         const uses = receivers();
-        // AssetContainer prototypes can live outside scene.materials while their
-        // placed instances still render. Inspect only unguarded or over-limit materials.
-        const inspectMaterial = (mat: Material | null) => {
-          if (!mat) return;
-          if (mat instanceof MultiMaterial) {
-            const subs = mat.subMaterials;
-            for (let j = 0; j < subs.length; j++) inspectMaterial(subs[j]);
-            return;
-          }
-          if (
-            isBudgetMaterial(mat) &&
-            (!guards.has(mat) || mat.maxSimultaneousLights > limit)
-          )
-            materials.add(mat);
-        };
         materials.clear();
         const sceneMaterials = scene.materials;
         for (let i = 0; i < sceneMaterials.length; i++)
-          inspectMaterial(sceneMaterials[i]);
-        for (let i = 0; i < uses.length; i++) inspectMaterial(uses[i].material);
+          inspectMaterial(sceneMaterials[i], materials);
+        for (let i = 0; i < uses.length; i++)
+          inspectMaterial(uses[i].material, materials);
         for (const material of materials)
           if (isBudgetMaterial(material)) {
             guard(material);
             const before = material.maxSimultaneousLights;
             setPbrLightBudget(material);
+            if (guards.has(material)) clampedOnce.add(material);
             if (before !== material.maxSimultaneousLights)
               clamped.add(material);
             changed ||= before !== material.maxSimultaneousLights;
@@ -822,22 +880,111 @@ export function createPbrLightBudget(
           locals.sort((a, b) => (r.locals.get(a)! < r.locals.get(b)! ? -1 : 1));
         for (let i = 0; i < locals.length; i++)
           localIds.push(r.locals.get(locals[i])!);
+        // Track whether local light positions/ranges changed since last frame (#766).
+        const posLen = candidates.length * 4;
+        let posChanged = s.prevLocalPos.length !== posLen;
+        if (posChanged) s.prevLocalPos = new Float64Array(posLen);
+        for (let i = 0; i < candidates.length; i++) {
+          const c = candidates[i];
+          const k = i * 4;
+          const x = c.position.x,
+            y = c.position.y,
+            z = c.position.z,
+            rng = c.range;
+          if (
+            s.prevLocalPos[k] !== x ||
+            s.prevLocalPos[k + 1] !== y ||
+            s.prevLocalPos[k + 2] !== z ||
+            s.prevLocalPos[k + 3] !== rng
+          ) {
+            s.prevLocalPos[k] = x;
+            s.prevLocalPos[k + 1] = y;
+            s.prevLocalPos[k + 2] = z;
+            s.prevLocalPos[k + 3] = rng;
+            posChanged = true;
+          }
+        }
+        if (posChanged) s.lightPosVer++;
         // InstancedMesh.lightSources delegates to its prototype, as does shader
         // preparation. Visit that owner once even when the prototype is detached.
         owners.clear();
+        if (parentEnabled.size > 0) parentEnabled.clear();
+        let lastParent: unknown = null;
+        let lastParentEnabled = true;
         for (let i = 0; i < uses.length; i++) {
           const mesh = uses[i];
-          if (mesh.isDisposed() || !mesh.isEnabled() || !mesh.isVisible)
+          if (!mesh.isVisible || mesh.isDisposed() || !mesh.isEnabled(false))
             continue;
+          const p = mesh.parent;
+          if (p) {
+            let pEn: boolean;
+            if (p === lastParent) {
+              pEn = lastParentEnabled;
+            } else {
+              let cached = parentEnabled.get(p);
+              if (cached === undefined) {
+                cached = p.isEnabled();
+                parentEnabled.set(p, cached);
+              }
+              lastParent = p;
+              lastParentEnabled = cached;
+              pEn = cached;
+            }
+            if (!pEn) continue;
+          }
           owners.add(mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh);
         }
         for (const mesh of layouts.keys())
           if (!owners.has(mesh)) releaseLayout(mesh);
+        const incBefore = s.includedVersion,
+          excBefore = s.excludedVersion,
+          maskBefore = s.maskVersion;
         let eligibility = prepareEligibility(enabled, s);
         if (eligibility) syncLocalLightIndex(locals, s);
         else s.localIndex.version = -1;
+        if (
+          !eligibility ||
+          clamped.size > 0 ||
+          evictedMembership ||
+          incBefore !== s.includedVersion ||
+          excBefore !== s.excludedVersion ||
+          maskBefore !== s.maskVersion ||
+          !sameLights(s.prevEnabled, enabled) ||
+          !sameLights(s.prevGlobals, globals) ||
+          !sameLights(s.prevLocals, locals) ||
+          !sameLights(s.prevOther, other)
+        ) {
+          s.topologyVer++;
+          s.prevEnabled = enabled.slice();
+          s.prevGlobals = globals.slice();
+          s.prevLocals = locals.slice();
+          s.prevOther = other.slice();
+        }
+        const canSteadySkip = eligibility && !clamped.size && !layouts.size;
+        const curTopologyVer = s.topologyVer;
+        const curLightPosVer = s.lightPosVer;
+        const fx = focus.x,
+          fy = focus.y,
+          fz = focus.z;
         let proposals: ProposalTrie = {};
         for (const mesh of owners) {
+          if (canSteadySkip) {
+            const steady = s.meshSteady.get(mesh);
+            if (
+              steady &&
+              steady.topologyVer === curTopologyVer &&
+              steady.material === mesh.material &&
+              steady.layerMask === mesh.layerMask &&
+              (!steady.overflows ||
+                (steady.lightPosVer === curLightPosVer &&
+                  steady.fx === fx &&
+                  steady.fy === fy &&
+                  steady.fz === fz)) &&
+              sameLights(mesh.lightSources, steady.lights)
+            ) {
+              continue;
+            }
+          }
           let visibleLimit: number;
           const meshMaterial = mesh.material;
           if (meshMaterial instanceof MultiMaterial) {
@@ -982,6 +1129,17 @@ export function createPbrLightBudget(
                 nextIncumbents.set(contributionCaps[ci], idSet);
               previous.set(mesh, nextIncumbents);
             }
+            s.meshSteady.set(mesh, {
+              topologyVer: curTopologyVer,
+              lightPosVer: curLightPosVer,
+              material: meshMaterial,
+              layerMask: mesh.layerMask,
+              overflows: false,
+              fx,
+              fy,
+              fz,
+              lights: mesh.lightSources.slice(),
+            });
             continue;
           }
           const slot = eligibility
@@ -1101,6 +1259,21 @@ export function createPbrLightBudget(
                 }
               }
               if (adopted) releaseLayout(mesh);
+            }
+            if (eligibility && !layouts.has(mesh)) {
+              s.meshSteady.set(mesh, {
+                topologyVer: curTopologyVer,
+                lightPosVer: curLightPosVer,
+                material: meshMaterial,
+                layerMask: mesh.layerMask,
+                overflows:
+                  !contributionCaps.length ||
+                  meshGlobals.length + meshLocals.length > contributionCaps[0],
+                fx,
+                fy,
+                fz,
+                lights: old.slice(),
+              });
             }
             continue;
           }

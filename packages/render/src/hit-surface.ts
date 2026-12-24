@@ -1,10 +1,14 @@
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { G, insidePolygon } from "@sidereal/content/construction-grammar";
+import { insidePolygon } from "@sidereal/content/construction-grammar";
 import {
   objectMaterial,
   type HitMaterial,
 } from "@sidereal/content/weapon-feel";
-import type { BeamHitKind, PrefabBeamModel } from "@sidereal/sim/prefab-beam";
+import {
+  FLOOR_TOP_M,
+  type BeamHitKind,
+  type PrefabBeamModel,
+} from "@sidereal/sim/prefab-beam";
 
 /**
  * Which face an accepted shot stopped at. The server sends only the end point; this reads the face
@@ -30,7 +34,6 @@ export type WallQuery = (
   maxM: number,
 ) => number;
 
-const FLOOR_TOP_M = G.deck.floorTopTexels / 16;
 /** How far either side of the end a face may lie: rounding, and a thick partition's half. */
 const REACH_M = 0.34;
 const SEGMENT: Partial<Record<BeamHitKind, HitMaterial>> = {

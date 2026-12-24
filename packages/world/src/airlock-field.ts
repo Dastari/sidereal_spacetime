@@ -3,6 +3,7 @@ import type world from "./index";
 import { COMPARTMENT_PRESSURE } from "@sidereal/sim/compartment-pressure";
 import type { ShipPrefabBinding } from "./ship-logic";
 import { currentShipPower } from "./ship-power";
+import { wakeShipAir } from "./ship-rest";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type PowerContext = {
@@ -36,6 +37,7 @@ export function airlockFieldPowered(
  * ship has no non-nominal or vented rows.
  */
 export function touchShipAtmosphere(ctx: Context, shipId: string) {
+  wakeShipAir(ctx.db, shipId);
   const table = ctx.db.prefabCompartmentAtmosphere;
   if (!table?.by_ship) return;
   const rows = [...table.by_ship.filter(shipId)];
@@ -87,4 +89,5 @@ export function trackOpenHatch(
   } else if (existing.updatedMicros !== now) {
     table.id.update({ ...existing, updatedMicros: now });
   }
+  wakeShipAir(ctx.db, shipId);
 }

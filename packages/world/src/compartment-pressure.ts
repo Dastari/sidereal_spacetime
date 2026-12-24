@@ -54,6 +54,14 @@ import {
   isRoomNameVisible,
   resolveInteriorVisibility,
 } from "./interior-visibility";
+import {
+  noteSafetyChecked,
+  safetyCheckDue,
+  setShipRest,
+  shipRestOf,
+  wakeShipAir,
+  warnUnwokenDrift,
+} from "./ship-rest";
 export { compartmentAtmosphereId } from "./airlock-field";
 export { shipAtmosphereProjection } from "./compartment-pressure-tables";
 
@@ -538,6 +546,7 @@ export function isCompartmentSealed(
  */
 export function trackHullBreach(ctx: Context, shipId: string) {
   invalidateShipVoxelBreaches(shipId);
+  wakeShipAir(ctx.db, shipId);
   const table = ctx.db.prefabCompartmentAtmosphere;
   if (!table || !ctx.db.constructionInstance) return;
   const binding = shipPrefabBinding(ctx.db, shipId);
@@ -671,6 +680,7 @@ export function cycleShipVent(ctx: Context, args: CycleShipVentArgs) {
   };
   if (existing) ctx.db.prefabCompartmentAtmosphere.id.update(row);
   else ctx.db.prefabCompartmentAtmosphere.insert(row);
+  wakeShipAir(ctx.db, args.shipId);
 
   const receipts = [
     ...ctx.db.compartmentVentReceipt.by_actor.filter(actor.id),
@@ -698,6 +708,24 @@ export function cycleShipVent(ctx: Context, args: CycleShipVentArgs) {
 export function stepShipAtmospheres(ctx: Context) {
   if (!ctx.db.prefabCompartmentAtmosphere) return;
   const now = ctx.timestamp.microsSinceUnixEpoch;
+  const tick = now / 50_000n;
+  const restTable = (
+    ctx.db as {
+      shipRest?: {
+        iter(): Iterable<{ shipId: string; air: boolean; airRows: number }>;
+      };
+    }
+  ).shipRest;
+  if (restTable) {
+    const total = Number(ctx.db.prefabCompartmentAtmosphere.count());
+    if (total === 0) return;
+    let restingRows = 0;
+    for (const r of restTable.iter()) {
+      if (r.air && !safetyCheckDue(r.shipId, "air", tick))
+        restingRows += r.airRows;
+    }
+    if (restingRows === total) return;
+  }
   // This runs before the power solve of the same step, so the last solve is always one step old.
   // Read without a clock: a world step that comes late is not a power cut. With the clock every
   // late step took air through a powered airlock field and wrote each row twice (#758).
@@ -715,10 +743,16 @@ export function stepShipAtmospheres(ctx: Context) {
   }
 
   for (const [shipId, rows] of byShip) {
+    const rest = restTable ? shipRestOf(ctx.db, shipId) : undefined;
+    const safetyDue = Boolean(rest?.air && safetyCheckDue(shipId, "air", tick));
+    if (rest?.air && rest.airRows === rows.length && !safetyDue) continue;
+
     const binding = ctx.db.constructionInstance
       ? shipPrefabBinding(ctx.db, shipId)
       : null;
     if (!binding || binding.doc.rooms.length === 0) {
+      let wrote = false;
+      let steady = true;
       for (const row of rows) {
         const sealed = isCompartmentSealed(
           solved,
@@ -728,12 +762,30 @@ export function stepShipAtmospheres(ctx: Context) {
         const powered = isCompartmentPowered(solved, row.shipId, row.powered);
         const nextPressure = pressureAt(row, now, sealed, powered);
         if (nextPressure !== row.pressureKpa || powered !== row.powered) {
+          wrote = true;
+          steady = false;
           ctx.db.prefabCompartmentAtmosphere.id.update({
             ...row,
             pressureKpa: nextPressure,
             powered,
             updatedMicros: now,
           });
+        } else {
+          const equilibrium =
+            row.vented || !sealed
+              ? row.pressureKpa === 0
+              : !powered || row.pressureKpa === COMPARTMENT_PRESSURE.nominalKpa;
+          if (!equilibrium) steady = false;
+        }
+      }
+      if (restTable) {
+        if (steady && !wrote) {
+          noteSafetyChecked(shipId, "air", tick);
+          setShipRest(ctx.db, shipId, { air: true, airRows: rows.length });
+        } else {
+          if (safetyDue || rest?.air) warnUnwokenDrift(shipId, "air");
+          if (rest?.air)
+            setShipRest(ctx.db, shipId, { air: false, airRows: 0 });
         }
       }
       continue;
@@ -748,6 +800,20 @@ export function stepShipAtmospheres(ctx: Context) {
       geo,
       true,
     );
+    let fieldHeld = false;
+    if (binding.logic && ctx.db.shipLogicState) {
+      for (const entry of binding.eva.entries) {
+        if (!entry.room) continue;
+        if (
+          logicDoorOpen(ctx.db, binding, entry.id) &&
+          !openToStationAir(ctx.db, shipId, entry.id) &&
+          airlockFieldPowered(solved, binding, entry.id)
+        ) {
+          fieldHeld = true;
+          break;
+        }
+      }
+    }
 
     // Fast path at rest: all tracked rows nominal, unvented, matching power, no open outer
     // door, and any small hull hole overpowered by life support.
@@ -778,7 +844,19 @@ export function stepShipAtmospheres(ctx: Context) {
       );
     const prevStep = shipLastStep.get(shipId);
     shipLastStep.set(shipId, now);
-    if (allRestingNominal) continue;
+    if (allRestingNominal) {
+      if (restTable) {
+        if (!fieldHeld && hullLeakCells.size === 0) {
+          noteSafetyChecked(shipId, "air", tick);
+          setShipRest(ctx.db, shipId, { air: true, airRows: rows.length });
+        } else {
+          if (safetyDue || rest?.air) warnUnwokenDrift(shipId, "air");
+          if (rest?.air)
+            setShipRest(ctx.db, shipId, { air: false, airRows: 0 });
+        }
+      }
+      continue;
+    }
 
     const rowByRoom = new Map(rows.map((r) => [r.compartmentId, r] as const));
     const links = openAirLinks(ctx.db, binding, geo, breachLinks);
@@ -830,6 +908,8 @@ export function stepShipAtmospheres(ctx: Context) {
       powered,
     );
 
+    let wrote = false;
+    let totalRows = rows.length;
     for (const room of geo.rooms) {
       const existing = rowByRoom.get(room.id);
       const nextPressure =
@@ -839,6 +919,7 @@ export function stepShipAtmospheres(ctx: Context) {
           nextPressure !== existing.pressureKpa ||
           powered !== existing.powered
         ) {
+          wrote = true;
           ctx.db.prefabCompartmentAtmosphere.id.update({
             ...existing,
             pressureKpa: nextPressure,
@@ -847,6 +928,8 @@ export function stepShipAtmospheres(ctx: Context) {
           });
         }
       } else if (nextPressure !== COMPARTMENT_PRESSURE.nominalKpa) {
+        wrote = true;
+        totalRows++;
         ctx.db.prefabCompartmentAtmosphere.insert({
           id: compartmentAtmosphereId(shipId, room.id),
           shipId,
@@ -857,6 +940,21 @@ export function stepShipAtmospheres(ctx: Context) {
           revision: 0n,
           updatedMicros: now,
         });
+      }
+    }
+    if (restTable) {
+      const steady =
+        !wrote &&
+        dtSeconds > 0 &&
+        !fieldHeld &&
+        openOuterDoors.size === 0 &&
+        hullLeakCells.size === 0;
+      if (steady) {
+        noteSafetyChecked(shipId, "air", tick);
+        setShipRest(ctx.db, shipId, { air: true, airRows: totalRows });
+      } else {
+        if (safetyDue || rest?.air) warnUnwokenDrift(shipId, "air");
+        if (rest?.air) setShipRest(ctx.db, shipId, { air: false, airRows: 0 });
       }
     }
   }

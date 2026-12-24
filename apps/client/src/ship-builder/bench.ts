@@ -19,13 +19,17 @@ import {
   volumeGeometry,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import {
+  isSideGun,
+  mountTileRequired,
+} from "@sidereal/content/ship-mount-tiles";
 import type { FreeCamera, FreeCameraView, LooseShow } from "@sidereal/render";
 import { shipOrder } from "@sidereal/sim/ship-order";
 import type { VesselPiece } from "@sidereal/sim/vessel-edit";
 import type { VesselPlan } from "@sidereal/sim/vessel-plan";
 import type { FlightKey } from "../developer/flight";
 import { createBuilderCamera } from "./camera";
-import { pieceHeight, type ShipDesign } from "./design";
+import { isHullTool, pieceHeight, type ShipDesign } from "./design";
 import { pieceUnder, planFrame, type ShipPose } from "./plan-frame";
 import {
   numberGroups,
@@ -55,6 +59,10 @@ export interface ShipBenchHost {
   readonly built: () => boolean;
   /** That has just changed: the scene has to be drawn anew. */
   readonly builtChanged: () => void;
+  /** Optional hook notified when the design changes (e.g. to rebuild 3D preview when hull tiles change). */
+  readonly onDesignChange?: (next: ShipPrefabDocumentV1) => void;
+  /** Document currently built into the 3D renderer (defaults to `design.original`). */
+  readonly builtDocument?: () => ShipPrefabDocumentV1;
   /** "Ship builder", and a line under it: "AT THE SHIP HALL". */
   readonly title: string;
   readonly place: () => string;
@@ -103,10 +111,23 @@ const around = ([x0, y0, x1, y1]: readonly number[]) =>
   ] as unknown as readonly [number, number, number, number];
 
 /** What the ship looks like with the design, for the renderer. */
-export function looseShow(design: ShipDesign, modelled = true): LooseShow {
-  const order = shipOrder(design.original, design.ship, design.catalog),
+export function looseShow(
+  design: ShipDesign,
+  modelled = true,
+  builtDoc: ShipPrefabDocumentV1 = design.original,
+): LooseShow {
+  const order = shipOrder(builtDoc, design.ship, design.catalog),
     preview = design.preview(),
-    inside = ({ kind }: VesselPiece) => kind === "part" || kind === "furniture",
+    loosePiece = ({ kind, what }: VesselPiece) => {
+      if (isHullTool(what)) return false;
+      if (kind === "part" || kind === "furniture") return true;
+      const spec = design.catalog.get(what);
+      if (!spec) return false;
+      if (kind === "side")
+        return isSideGun(spec) || spec.category === "propulsion";
+      if (kind === "roof") return !mountTileRequired(spec.category);
+      return false;
+    },
     inHand = new Set(preview?.pieces.map(({ id }) => id)),
     { from } = design.held ?? {};
   return {
@@ -115,17 +136,19 @@ export function looseShow(design: ShipDesign, modelled = true): LooseShow {
     pieces: modelled
       ? [
           ...[...order.goesIn, ...order.moves.map(({ to }) => to)]
-            .filter((p) => inside(p) && !inHand.has(p.id))
+            .filter((p) => loosePiece(p) && !inHand.has(p.id))
             .map((piece) => ({ piece, tint: "plan" as const })),
-          ...(preview?.pieces ?? []).map((piece) => ({
-            piece,
-            tint: preview!.why ? ("blocked" as const) : ("fits" as const),
-          })),
+          ...(preview?.pieces ?? [])
+            .filter((p) => !isHullTool(p.what))
+            .map((piece) => ({
+              piece,
+              tint: preview!.why ? ("blocked" as const) : ("fits" as const),
+            })),
         ]
       : [],
     hidden: [
       ...[...order.comesOut, ...order.moves.map((m) => m.from)]
-        .filter(inside)
+        .filter(loosePiece)
         .map(({ id }) => id),
       // The pilot's chair goes along with the helm.
       ...(from ? inHand : []),
@@ -207,10 +230,18 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
 
   // ---------------------------------------------------------------- design
   let shown = "";
+  let builtRef: ShipPrefabDocumentV1 =
+    host.builtDocument?.() ?? design.original;
   /** The renderer shows the ship with the design in it. */
   const show = () => {
+    const base = host.builtDocument?.() ?? design.original;
+    if (base !== builtRef) {
+      builtRef = base;
+      frame = planFrame(base, ship.pose);
+      shown = "";
+    }
     if (closed || !host.built()) return;
-    const next = looseShow(design),
+    const next = looseShow(design, true, base),
       key = JSON.stringify([
         next.pieces.map(({ piece, tint }) => [
           ...[piece.id, piece.what, piece.at, piece.turn],
@@ -224,6 +255,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
   };
   const changed = () => {
     hovered = undefined;
+    host.onDesignChange?.(design.ship);
     show();
     ui.invalidate();
   };
@@ -551,7 +583,8 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     show(next: BenchShip) {
       ship = next;
       ({ design } = ship);
-      frame = planFrame(design.original, ship.pose);
+      frame = planFrame(host.builtDocument?.() ?? design.original, ship.pose);
+      builtRef = host.builtDocument?.() ?? design.original;
       before = statsOf(design, design.original);
       shelf = undefined;
       shown = "";

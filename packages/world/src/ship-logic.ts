@@ -52,6 +52,7 @@ import { hatchShipIds } from "./shared-world-views";
 import { stationWalkerInDoor } from "./station-berths";
 import { GATE_HOLD_TEXT, isShipLockedInTransit } from "./gate-hold";
 import { shipMotionOf } from "./ship-motion";
+import { wakeShipAir } from "./ship-rest";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -253,9 +254,14 @@ function writeStates(
       if (
         existing.stateJson !== json ||
         existing.instanceRevision !== binding.revision
-      )
+      ) {
         ctx.db.shipLogicState.key.update(row);
-    } else ctx.db.shipLogicState.insert(row);
+        wakeShipAir(ctx.db, binding.shipId);
+      }
+    } else {
+      ctx.db.shipLogicState.insert(row);
+      wakeShipAir(ctx.db, binding.shipId);
+    }
     if (state.kind === "door" && state.open)
       trackOpenHatch(ctx, binding, deviceId);
     const due = logicTimerOf(state);
@@ -397,6 +403,7 @@ export function stepShipLogic(ctx: Context) {
 
 /** Remove a ship's logic rows (ship wipe / removal). */
 export function deleteShipLogic(ctx: Pick<Context, "db">, shipId: string) {
+  wakeShipAir(ctx.db, shipId);
   for (const row of [...ctx.db.shipLogicState.by_ship.filter(shipId)])
     ctx.db.shipLogicState.key.delete(row.key);
   for (const row of [...ctx.db.shipLogicTimer.by_ship.filter(shipId)])

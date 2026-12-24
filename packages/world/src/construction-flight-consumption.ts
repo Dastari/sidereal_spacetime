@@ -3,6 +3,7 @@ import type world from "./index";
 import type { SystemActuatorConsumption } from "@sidereal/sim/system-space";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { SIDE, burnsOf, saveBurns } from "./ship-running";
+import { wakeShipPower } from "./ship-rest";
 
 type Context = Pick<ReducerCtx<InferSchema<typeof world>>, "db">;
 type Burn = { id: string; newtonSeconds: number };
@@ -28,17 +29,18 @@ function byDrive(
 }
 /** What the engines of a ship did in the last step in which one fired: newton-seconds by power
  * device, sideways nozzles under their own key. */
-export function lastBurn(db: Context["db"], shipId: string) {
+export function lastBurn(db: Context["db"], shipId: string, minTick?: bigint) {
   const sample = burnsOf(db, shipId);
-  if (sample) return sample;
+  if (sample)
+    return minTick !== undefined && sample.tick < minTick ? undefined : sample;
   // A ship that has not flown since these figures got their own row (#558).
   const old = db.constructionFlightConsumption.shipId.find(shipId);
-  return (
-    old && {
-      tick: old.sampleTick,
-      burns: byDrive(db, shipId, JSON.parse(old.actuatorsJson) as Burn[]),
-    }
-  );
+  if (!old || (minTick !== undefined && old.sampleTick < minTick))
+    return undefined;
+  return {
+    tick: old.sampleTick,
+    burns: byDrive(db, shipId, JSON.parse(old.actuatorsJson) as Burn[]),
+  };
 }
 /** The next power solve accounts for this tick's delivered impulse once.
  * Idle ticks leave the latest nonzero sample stamped. */
@@ -97,6 +99,7 @@ export function recordFlightConsumption(
   // Validate the whole bounded sample before any writes, even in test adapters.
   for (const { shipId, burns } of pending) {
     saveBurns(ctx.db, shipId, sampleTick, burns);
+    wakeShipPower(ctx.db, shipId);
     if (ctx.db.constructionFlightConsumption.shipId.find(shipId))
       ctx.db.constructionFlightConsumption.shipId.delete(shipId);
   }

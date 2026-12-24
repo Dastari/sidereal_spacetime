@@ -9,7 +9,7 @@ import {
   type DeckCollisionFrame,
   type DeckObstacle,
 } from "./construction-collision";
-import { FLOOR_TOP_M, type PrefabBeamModel } from "./prefab-beam";
+import { beamHeightBand, type PrefabBeamModel } from "./prefab-beam";
 import {
   STATION_BODY_RADIUS_M,
   STATION_WALL_HALF_M,
@@ -199,7 +199,7 @@ export function stationBeamModel(
       .map(({ id, polygon, heightM }) => ({
         id,
         polygon,
-        z: [0, FLOOR_TOP_M + heightM] as [number, number],
+        z: beamHeightBand(heightM),
       })),
     hull: [],
     bow: [],

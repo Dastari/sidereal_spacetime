@@ -52,6 +52,7 @@ import {
 } from "./construction-flight-dirty";
 import { installPrefabPower } from "./ship-power";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { wakeShip } from "./ship-rest";
 import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -364,6 +365,7 @@ export function installPrefabShip(
     lifecycle: "active",
     revision: binding.revision + 1n,
   });
+  wakeShip(ctx.db, shipId);
 
   markShipFlightDirty(ctx, shipId);
   markShipSystemsDirty(ctx, shipId, revision > 1n ? "refit" : "install");

@@ -66,12 +66,6 @@ export function withGlowPreviewIndexPatch(
   if (patchers) for (const patch of patchers) patch(mesh, objectId, hidden);
 }
 
-function changedValue(values: Float64Array, index: number, value: number) {
-  const previous = values[index];
-  values[index] = value;
-  return previous !== value;
-}
-
 export interface GlowPlacementRange {
   start: number;
   count: number;
@@ -356,33 +350,53 @@ export function createShipGlowOccluders(
       callback: import("@babylonjs/core/Meshes/geometry").Geometry["onGeometryUpdated"];
     }
   >();
-  const states = new Map<
-    AbstractMesh,
-    {
-      enabled: boolean;
-      joint: unknown;
-      jointParent: unknown;
-      eligible: boolean;
-      material: unknown;
-      geometry: unknown;
-      indices: number;
-      role: unknown;
-      deckId: unknown;
-      partId: unknown;
-      placements: readonly GlowPlacementRange[] | undefined;
-      region: unknown;
-      group: number;
-      orientation: number;
-      cull: boolean | undefined;
-      cullBack: boolean | undefined;
-      depth: number | undefined;
-      receives: boolean;
-    }
-  >();
-  const transforms = new Map<
-    TransformNode,
-    { parent: unknown; values: Float64Array }
-  >();
+  type SourceState = {
+    isMesh: boolean;
+    enabled: boolean;
+    joint: unknown;
+    jointParent: unknown;
+    eligible: boolean;
+    material: unknown;
+    geometry: unknown;
+    indices: number;
+    role: unknown;
+    deckId: unknown;
+    partId: unknown;
+    placements: readonly GlowPlacementRange[] | undefined;
+    region: unknown;
+    group: number;
+    orientation: number;
+    cull: boolean | undefined;
+    cullBack: boolean | undefined;
+    depth: number | undefined;
+    disableDepthWrite: boolean | undefined;
+    alpha: number | undefined;
+    visibility: number;
+    parent: unknown;
+    receives: boolean;
+  };
+  const stateList: (SourceState | undefined)[] = [];
+  type TransformState = {
+    node: TransformNode;
+    parent: unknown;
+    px: number;
+    py: number;
+    pz: number;
+    sx: number;
+    sy: number;
+    sz: number;
+    rx: number;
+    ry: number;
+    rz: number;
+    qx: number;
+    qy: number;
+    qz: number;
+    qw: number;
+    hasQ: boolean;
+  };
+  const transformList: TransformState[] = [];
+  const transformSet = new Set<TransformNode>();
+  const parentEnabledCache = new Map<TransformNode | null, boolean>();
   const oldList = layer.mainTexture.renderList,
     oldCustom = layer.mainTexture.getCustomRenderList;
   const materials = new Map<string, StandardMaterial>();
@@ -651,55 +665,98 @@ export function createShipGlowOccluders(
     movingMasks.length = 0;
   }
   function rememberTransforms() {
-    transforms.clear();
-    for (const source of sources)
+    transformList.length = 0;
+    transformSet.clear();
+    for (let i = 0; i < sources.length; i++) {
+      const source = sources[i];
       if (
         batched.has(source) &&
         !source.isDisposed() &&
         !source.metadata?.orbitalJoint
-      )
+      ) {
+        const stop = maskParent(source);
         for (
           let node: TransformNode | null = source;
-          node && node !== maskParent(source);
+          node && node !== stop;
           node = node.parent as TransformNode | null
         ) {
-          if (transforms.has(node)) break;
-          transforms.set(node, {
+          if (transformSet.has(node)) break;
+          transformSet.add(node);
+          transformList.push({
+            node,
             parent: node.parent,
-            values: new Float64Array(14).fill(Number.NaN),
+            px: Number.NaN,
+            py: Number.NaN,
+            pz: Number.NaN,
+            sx: Number.NaN,
+            sy: Number.NaN,
+            sz: Number.NaN,
+            rx: Number.NaN,
+            ry: Number.NaN,
+            rz: Number.NaN,
+            qx: Number.NaN,
+            qy: Number.NaN,
+            qz: Number.NaN,
+            qw: Number.NaN,
+            hasQ: false,
           });
         }
+      }
+    }
   }
   function moved() {
     let changed = false,
       reparented = false;
-    for (const [node, state] of transforms) {
+    for (let i = 0; i < transformList.length; i++) {
+      const s = transformList[i];
+      const node = s.node;
       if (node.isDisposed()) continue;
       const q = node.rotationQuaternion;
-      // Scalar comparisons avoid world-root motion and per-frame matrix allocation.
-      if (state.parent !== node.parent) {
-        changed = true;
-        reparented = true;
-        state.parent = node.parent;
-      }
-      const v = state.values;
       const pos = node.position,
         scl = node.scaling,
         rot = node.rotation;
-      changed = changedValue(v, 0, pos.x) || changed;
-      changed = changedValue(v, 1, pos.y) || changed;
-      changed = changedValue(v, 2, pos.z) || changed;
-      changed = changedValue(v, 3, scl.x) || changed;
-      changed = changedValue(v, 4, scl.y) || changed;
-      changed = changedValue(v, 5, scl.z) || changed;
-      changed = changedValue(v, 6, rot.x) || changed;
-      changed = changedValue(v, 7, rot.y) || changed;
-      changed = changedValue(v, 8, rot.z) || changed;
-      changed = changedValue(v, 9, q ? q.x : 0) || changed;
-      changed = changedValue(v, 10, q ? q.y : 0) || changed;
-      changed = changedValue(v, 11, q ? q.z : 0) || changed;
-      changed = changedValue(v, 12, q ? q.w : 0) || changed;
-      changed = changedValue(v, 13, q ? 1 : 0) || changed;
+      const qx = q ? q.x : 0,
+        qy = q ? q.y : 0,
+        qz = q ? q.z : 0,
+        qw = q ? q.w : 0,
+        hasQ = !!q;
+      if (
+        s.parent !== node.parent ||
+        s.px !== pos.x ||
+        s.py !== pos.y ||
+        s.pz !== pos.z ||
+        s.sx !== scl.x ||
+        s.sy !== scl.y ||
+        s.sz !== scl.z ||
+        s.rx !== rot.x ||
+        s.ry !== rot.y ||
+        s.rz !== rot.z ||
+        s.qx !== qx ||
+        s.qy !== qy ||
+        s.qz !== qz ||
+        s.qw !== qw ||
+        s.hasQ !== hasQ
+      ) {
+        if (s.parent !== node.parent) {
+          reparented = true;
+          s.parent = node.parent;
+        }
+        s.px = pos.x;
+        s.py = pos.y;
+        s.pz = pos.z;
+        s.sx = scl.x;
+        s.sy = scl.y;
+        s.sz = scl.z;
+        s.rx = rot.x;
+        s.ry = rot.y;
+        s.rz = rot.z;
+        s.qx = qx;
+        s.qy = qy;
+        s.qz = qz;
+        s.qw = qw;
+        s.hasQ = hasQ;
+        changed = true;
+      }
     }
     if (reparented) rememberTransforms();
     for (let i = 0; i < rigidGroups.length; i++)
@@ -938,7 +995,36 @@ export function createShipGlowOccluders(
     ship.copyFrom(world);
     texture.resetRefreshCounter();
   }
-  function update() {
+  let lastParent: unknown = null;
+  let lastParentOk = true;
+  function parentOkForBake(parent: TransformNode | null): boolean {
+    if (!parent) return true;
+    if (parent === lastParent) return lastParentOk;
+    let cached = parentEnabledCache.get(parent);
+    if (cached === undefined) {
+      cached =
+        (batchMask &&
+          parent instanceof TransformNode &&
+          parent.name.startsWith("authored-template:") &&
+          parent.parent === root) ||
+        parent.isEnabled();
+      parentEnabledCache.set(parent, cached);
+    }
+    lastParent = parent;
+    lastParentOk = cached;
+    return cached;
+  }
+  function visibleForBakeFast(m: AbstractMesh): boolean {
+    if (!m.isVisible && !hiddenByRoom.has(m)) return false;
+    if (m.isEnabled(false))
+      return parentOkForBake(m.parent as TransformNode | null);
+    return !!(
+      parked &&
+      detail?.sources.has(m) &&
+      parentOkForBake(m.parent as TransformNode | null)
+    );
+  }
+  function update(full = true) {
     // The mask is consumed only by this layer. Keep dirty state until it
     // wakes, including geometry updates that arrive while bloom is off.
     if (disposed || !layer.isEnabled || (batchMask && !root.isEnabled())) {
@@ -949,18 +1035,54 @@ export function createShipGlowOccluders(
       parked = !!detail?.active;
       lastMask = -Infinity;
     }
+    if (parentEnabledCache.size > 0) parentEnabledCache.clear();
+    lastParent = null;
+    lastParentOk = true;
     turn = turn + 1 < sources.length ? turn + 1 : 0;
     for (let at = 0; at < sources.length; at++) {
       const source = sources[at];
-      const enabled = !source.isDisposed() && !!visibleForBake(source);
-      const previous = states.get(source);
+      const disposedMesh = source.isDisposed();
+      const enabled = !disposedMesh && visibleForBakeFast(source);
+      const previous = stateList[at];
+      if (!full && at !== turn && previous && !enabled && !previous.enabled) {
+        continue;
+      }
+      const isMesh = previous ? previous.isMesh : source instanceof Mesh;
+      const geometry = isMesh ? (source as Mesh).geometry : null;
+      const indices = disposedMesh
+        ? 0
+        : geometry
+          ? geometry.getTotalIndices()
+          : source.getTotalIndices();
+      const mat = source.material;
+      // Steady-state fast path: skip expensive eligible() / rangesOf() scans when
+      // nothing on the mesh or material changed, still running a full check on `turn`
+      // each frame and on any explicit update() call (#766).
+      if (
+        !full &&
+        at !== turn &&
+        previous &&
+        previous.enabled === enabled &&
+        previous.material === mat &&
+        previous.parent === source.parent &&
+        previous.geometry === geometry &&
+        previous.indices === indices &&
+        previous.visibility === source.visibility &&
+        previous.receives === source.receiveShadows &&
+        previous.group === source.renderingGroupId &&
+        previous.cull === mat?.backFaceCulling &&
+        previous.cullBack === mat?.cullBackFaces &&
+        previous.depth === mat?.depthFunction &&
+        previous.disableDepthWrite === mat?.disableDepthWrite &&
+        previous.alpha === mat?.alpha
+      ) {
+        continue;
+      }
       const ranges = enabled
-        ? rangesOf(source, previous?.placements, at === turn)
+        ? rangesOf(source, previous?.placements, full || at === turn)
         : undefined;
       const canMerge = !!ranges && eligible(source, ranges);
-      const geometry = source instanceof Mesh ? source.geometry : null;
       const placements = canMerge ? ranges : undefined;
-      const indices = source.isDisposed() ? 0 : source.getTotalIndices();
       if (
         !previous ||
         previous.eligible !== canMerge ||
@@ -968,7 +1090,7 @@ export function createShipGlowOccluders(
           (previous.joint !== source.metadata?.orbitalJoint ||
             previous.jointParent !==
               (source.metadata?.orbitalJoint ? source.parent : null) ||
-            previous.material !== source.material ||
+            previous.material !== mat ||
             previous.geometry !== geometry ||
             previous.indices !== indices ||
             previous.role !== source.metadata?.role ||
@@ -980,33 +1102,38 @@ export function createShipGlowOccluders(
             previous.group !== source.renderingGroupId ||
             previous.orientation !==
               (source instanceof Mesh ? source.sideOrientation : 0) ||
-            previous.cull !== source.material?.backFaceCulling ||
-            previous.cullBack !== source.material?.cullBackFaces ||
-            previous.depth !== source.material?.depthFunction ||
+            previous.cull !== mat?.backFaceCulling ||
+            previous.cullBack !== mat?.cullBackFaces ||
+            previous.depth !== mat?.depthFunction ||
             previous.receives !== source.receiveShadows))
       ) {
         dirty = true;
-        states.set(source, {
-          enabled,
-          eligible: canMerge,
-          joint: source.metadata?.orbitalJoint,
-          jointParent: source.metadata?.orbitalJoint ? source.parent : null,
-          material: source.material,
-          geometry,
-          indices,
-          role: source.metadata?.role,
-          deckId: source.metadata?.deckId,
-          partId: source.metadata?.partId,
-          placements,
-          region: source.metadata?.authoredStudy?.receiverRegion,
-          group: source.renderingGroupId,
-          orientation: source instanceof Mesh ? source.sideOrientation : 0,
-          cull: source.material?.backFaceCulling,
-          cullBack: source.material?.cullBackFaces,
-          depth: source.material?.depthFunction,
-          receives: source.receiveShadows,
-        });
       }
+      stateList[at] = {
+        isMesh,
+        enabled,
+        eligible: canMerge,
+        joint: source.metadata?.orbitalJoint,
+        jointParent: source.metadata?.orbitalJoint ? source.parent : null,
+        material: mat,
+        geometry,
+        indices,
+        role: source.metadata?.role,
+        deckId: source.metadata?.deckId,
+        partId: source.metadata?.partId,
+        placements,
+        region: source.metadata?.authoredStudy?.receiverRegion,
+        group: source.renderingGroupId,
+        orientation: source instanceof Mesh ? source.sideOrientation : 0,
+        cull: mat?.backFaceCulling,
+        cullBack: mat?.cullBackFaces,
+        depth: mat?.depthFunction,
+        disableDepthWrite: mat?.disableDepthWrite,
+        alpha: mat?.alpha,
+        visibility: source.visibility,
+        parent: source.parent,
+        receives: source.receiveShadows,
+      };
     }
     if (moved()) dirty = true;
     if (dirty) {
@@ -1016,7 +1143,7 @@ export function createShipGlowOccluders(
     for (const move of movingMasks) move();
     thinner?.step(patchedRanges.size > 0);
   }
-  const observer = scene.onBeforeRenderObservable.add(update);
+  const observer = scene.onBeforeRenderObservable.add(() => update(false));
   const beforeCamera = batchMask
     ? scene.onBeforeCameraRenderObservable.add(refreshMask)
     : null;
@@ -1046,12 +1173,14 @@ export function createShipGlowOccluders(
         layer.removeIncludedOnlyMesh(source as Mesh);
       sources = next;
       for (const source of sources) layer.addIncludedOnlyMesh(source as Mesh);
-      states.clear();
-      transforms.clear();
+      stateList.length = next.length;
+      stateList.fill(undefined);
+      transformList.length = 0;
+      transformSet.clear();
       dirty = true;
-      update();
+      update(true);
     },
-    update,
+    update: () => update(true),
     get proxies() {
       return proxies as readonly Mesh[];
     },

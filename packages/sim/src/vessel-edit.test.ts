@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { SHIP_PLANS, SHUTTLE_PLAN, WREN_PLAN } from "@sidereal/content/prefabs";
+import {
+  prefabById,
+  SHIP_PLANS,
+  SHUTTLE_PLAN,
+  WREN_PLAN,
+} from "@sidereal/content/prefabs";
 import {
   readShipPrefab,
   validateShipPrefabDraft,
@@ -12,11 +17,19 @@ import {
   canPlace,
   carriedPieces,
   editVessel,
+  engineSockets,
+  hullAddCandidates,
+  hullRemoveCandidates,
+  sideGunArcClearance,
+  sideGunSlots,
   snapPiece,
   vesselPieces,
   type VesselCommand,
   type VesselProfile,
 } from "./vessel-edit";
+import { engineExhaustBlocked, shipBuildProblems } from "./ship-build-check";
+import { buildQueueSteps, BUILD_DRONE_SPECS } from "./ship-build-queue";
+import { orderCommands, shipOrder } from "./ship-order";
 import { outsidePlan, vesselPlan } from "./vessel-plan";
 
 const catalog = defaultPrefabComponentCatalog();
@@ -454,5 +467,291 @@ describe("the border of the hull plan", () => {
       { catalog, profile: DEVELOPER_PROFILE },
     );
     expect(free!.code).not.toBe("plan.outside");
+  });
+});
+
+describe("side guns on a hull side (#1055)", () => {
+  it("lists free port/starboard slots, places, moves, and removes a side gun under PLAYER_PROFILE", () => {
+    const slots = sideGunSlots(WREN_PLAN, "side-cannon.sm", {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+    const port = slots.find((s) => s.turn === "port");
+    const stbd = slots.find((s) => s.turn === "starboard");
+    expect(port, "free port slot on Wren").toBeDefined();
+    expect(stbd, "free starboard slot on Wren").toBeDefined();
+
+    // Off-grid whole-tile placement is refused with mount.face-grid.
+    const offGrid = edit(
+      WREN_PLAN,
+      [
+        {
+          do: "place",
+          id: "sg-bad",
+          what: "side-cannon.sm",
+          at: [port!.at[0] + 0.25, port!.at[1]],
+          turn: port!.turn,
+        },
+      ],
+      PLAYER_PROFILE,
+    );
+    expect(offGrid.ok).toBe(false);
+
+    // Place on port side, move to starboard side, then remove cleanly.
+    const placed = edit(
+      WREN_PLAN,
+      [
+        {
+          do: "place",
+          id: "sg-1",
+          what: "side-cannon.sm",
+          at: port!.at,
+          turn: port!.turn,
+        },
+      ],
+      PLAYER_PROFILE,
+    );
+    expect(placed.ok).toBe(true);
+    if (!placed.ok) return;
+
+    const arc = sideGunArcClearance(
+      placed.document,
+      placed.document.mounts.find((m) => m.id === "sg-1")!,
+      catalog,
+    );
+    expect(arc?.arcDeg).toBe(90);
+    expect(arc?.freePercent).toBeGreaterThan(0);
+
+    const moved = edit(
+      placed.document,
+      [{ do: "move", id: "sg-1", at: stbd!.at, turn: stbd!.turn }],
+      PLAYER_PROFILE,
+    );
+    expect(moved.ok).toBe(true);
+    if (!moved.ok) return;
+    expect(moved.document.mounts.find((m) => m.id === "sg-1")?.normal).toBe(
+      "starboard",
+    );
+
+    const removed = edit(
+      moved.document,
+      [{ do: "remove", id: "sg-1" }],
+      PLAYER_PROFILE,
+    );
+    expect(removed.ok).toBe(true);
+    if (!removed.ok) return;
+    expect(
+      removed.document.mounts.find((m) => m.id === "sg-1"),
+    ).toBeUndefined();
+  });
+
+  it("reports reduced firing arc clearance when hull geometry sits in the arc, and checks torpedo launcher ±30°", () => {
+    const slots = sideGunSlots(WREN_PLAN, "torpedo-launcher.md", {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+    expect(slots.length).toBeGreaterThan(0);
+    const first = slots[0]!;
+    const placed = edit(
+      WREN_PLAN,
+      [
+        {
+          do: "place",
+          id: "torp-1",
+          what: "torpedo-launcher.md",
+          at: first.at,
+          turn: first.turn,
+        },
+      ],
+      PLAYER_PROFILE,
+    );
+    expect(placed.ok).toBe(true);
+    if (!placed.ok) return;
+    const arc = sideGunArcClearance(
+      placed.document,
+      placed.document.mounts.find((m) => m.id === "torp-1")!,
+      catalog,
+    );
+    expect(arc?.arcDeg).toBe(60);
+    expect(arc?.rays.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("changing the outside: hull tiles, sockets, plain-words rules, and drone steps (#940)", () => {
+  it("adds and removes 1 x 1 m hull tiles inside the plan with material delta and 100% return, refusing outside plan or room tiles", () => {
+    const candidates = hullAddCandidates(WREN_PLAN, catalog, PLAYER_PROFILE);
+    expect(candidates.length).toBeGreaterThan(0);
+    const cell = candidates[0]!;
+
+    // Outside the hull plan border is refused in plain words.
+    const outside = edit(
+      WREN_PLAN,
+      [{ do: "hull-add", cell: [99, 99] }],
+      PLAYER_PROFILE,
+    );
+    expect(outside.ok).toBe(false);
+    if (!outside.ok)
+      expect(outside.problems[0]?.text).toMatch(/Outside your plan/);
+
+    // Adding a valid adjacent tile inside the plan increases structure material and emits a drone step.
+    const added = edit(WREN_PLAN, [{ do: "hull-add", cell }], PLAYER_PROFILE);
+    expect(added.ok).toBe(true);
+    if (!added.ok) return;
+    const addOrd = shipOrder(WREN_PLAN, added.document, catalog);
+    expect(Object.keys(addOrd.needs).length).toBeGreaterThan(0);
+    const cmds = orderCommands(WREN_PLAN, added.document, catalog);
+    expect(cmds).toEqual([{ do: "hull-add", cell }]);
+    const steps = buildQueueSteps(
+      WREN_PLAN,
+      added.document,
+      cmds,
+      catalog,
+      BUILD_DRONE_SPECS.small,
+      4,
+      addOrd.needs,
+    );
+    expect(steps).toHaveLength(1);
+    expect(steps[0]?.targetExterior).toBe(true);
+    expect(steps[0]?.label).toBe("Hull tile");
+
+    // Removing a tile under a room is refused; removing the added exterior tile returns 100% of its material.
+    const roomTile = edit(
+      added.document,
+      [{ do: "hull-remove", cell: [5, 0] }],
+      PLAYER_PROFILE,
+    );
+    expect(roomTile.ok).toBe(false);
+    if (!roomTile.ok)
+      expect(roomTile.problems[0]?.text).toMatch(/room stands on this tile/i);
+
+    expect(
+      hullRemoveCandidates(added.document, catalog, PLAYER_PROFILE),
+    ).toContainEqual(cell);
+    const removed = edit(
+      added.document,
+      [{ do: "hull-remove", cell }],
+      PLAYER_PROFILE,
+    );
+    expect(removed.ok).toBe(true);
+    if (!removed.ok) return;
+    const remOrd = shipOrder(added.document, removed.document, catalog);
+    expect(remOrd.left).toEqual(addOrd.needs);
+  });
+
+  it("enforces free engine exhaust, helm chair, and valid engine sockets in plain words", () => {
+    const sockets = engineSockets(WREN_PLAN, "thrust-block.sm", {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+    expect(sockets.length).toBeGreaterThan(0);
+
+    // An engine whose exhaust points into a hull/wing volume is caught in plain words.
+    const blockedEngineMount = {
+      id: "exhaust-into-wing",
+      component: "thrust-block.sm",
+      attach: "face" as const,
+      at: [5.5, 4] as [number, number],
+      normal: "aft" as const,
+    };
+    expect(engineExhaustBlocked(WREN_PLAN, blockedEngineMount, catalog)).toBe(
+      true,
+    );
+    // Extending the hull across rcs-bow-p's port nozzle triggers shipBuildProblems in plain words.
+    const walledDoc: ShipPrefabDocumentV1 = {
+      ...WREN_PLAN,
+      volumes: WREN_PLAN.volumes.map((v) =>
+        v.id === "hull"
+          ? {
+              ...v,
+              tiles: [
+                ...v.tiles,
+                {
+                  shape: "square" as const,
+                  x: 9,
+                  y: 4,
+                  rot: 0 as const,
+                  reflected: false,
+                },
+                {
+                  shape: "square" as const,
+                  x: 9,
+                  y: 5,
+                  rot: 0 as const,
+                  reflected: false,
+                },
+                {
+                  shape: "square" as const,
+                  x: 10,
+                  y: 5,
+                  rot: 0 as const,
+                  reflected: false,
+                },
+                {
+                  shape: "square" as const,
+                  x: 11,
+                  y: 5,
+                  rot: 0 as const,
+                  reflected: false,
+                },
+              ],
+            }
+          : v,
+      ),
+    };
+    const probs = shipBuildProblems(walledDoc, catalog);
+    expect(
+      probs.some((p) => /exhaust is blocked by the hull/i.test(p.message)),
+    ).toBe(true);
+
+    // Removing the pilot chair triggers the plain-words helm chair rule.
+    const noChair: ShipPrefabDocumentV1 = {
+      ...WREN_PLAN,
+      fixtures: (WREN_PLAN.fixtures ?? []).filter((f) => f.id !== "chair"),
+    };
+    expect(
+      shipBuildProblems(noChair, catalog).some((p) =>
+        /pilot chair standing right in front of it/i.test(p.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("never offers hull tiles supporting a mount, door, or wall for removal and explains why in plain words (#940)", () => {
+    const heron = prefabById("fed.m.heron-plan")!;
+    const rem = hullRemoveCandidates(heron, catalog, PLAYER_PROFILE);
+    expect(rem.length).toBeGreaterThan(0);
+    // Every offered removal candidate must cleanly pass editVessel.
+    for (const cell of rem) {
+      expect(
+        editVessel(heron, [{ do: "hull-remove", cell }], {
+          catalog,
+          profile: PLAYER_PROFILE,
+        }).ok,
+      ).toBe(true);
+    }
+    // Tile behind rcs-b ([4, 8]) or behind cargo-outer ([7, -9]) must NEVER be offered and must give plain reason.
+    expect(rem.some(([x, y]) => x === 4 && y === 8)).toBe(false);
+    const engineWall = editVessel(
+      heron,
+      [{ do: "hull-remove", cell: [4, 8] }],
+      {
+        catalog,
+        profile: PLAYER_PROFILE,
+      },
+    );
+    expect(engineWall.ok).toBe(false);
+    if (!engineWall.ok)
+      expect(engineWall.problems[0]!.text).toMatch(
+        /stands on this hull wall|room/i,
+      );
+
+    const doorWall = editVessel(heron, [{ do: "hull-remove", cell: [7, -9] }], {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+    expect(doorWall.ok).toBe(false);
+    if (!doorWall.ok)
+      expect(doorWall.problems[0]!.text).toMatch(
+        /stands on this hull wall|room/i,
+      );
   });
 });

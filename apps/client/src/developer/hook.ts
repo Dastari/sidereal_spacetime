@@ -128,6 +128,11 @@ export function useDeveloperMode(door: DeveloperDoor) {
           if (what === "place") now.current.refresh();
           draw();
         },
+        showStore: (store) => now.current.showStore(store),
+        traces: () => {
+          const table = connection.current?.db.adminRuleTraces;
+          return table ? [...table.iter()] : [];
+        },
         closed: (why) => {
           mode.current = undefined;
           const { hud, showStore, refresh, notice } = now.current;
@@ -171,6 +176,7 @@ export function useDeveloperMode(door: DeveloperDoor) {
       rocks: () => mode.current?.rocks(),
       vessel: () => mode.current?.vessel(),
       isOpen: () => !!mode.current,
+      onBench: () => mode.current?.onBench() ?? false,
       builtVesselId: () => mode.current?.builtVesselId(),
     }),
     [active, allowed, open],

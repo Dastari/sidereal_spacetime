@@ -135,5 +135,10 @@ if __name__ == '__main__':
     assert len({r['id'] for r in rows}) == len(rows)
     with ThreadPoolExecutor(max_workers=3) as workers:
         results = list(workers.map(lambda row: pack(row, args.folders), rows))
+    previous = {row['id']: row for row in json.loads(INDEX.read_text())}
+    for row in results:
+        old = previous.get(row['id'], {})
+        if 'tracker' in old and old['sourceHash'] == row['sourceHash']:
+            row['tracker'] = old['tracker']
     INDEX.write_text(json.dumps(results, indent=2, ensure_ascii=False) + '\n')
     subprocess.run(['npx', '--no-install', 'prettier', '--write', str(INDEX)], cwd=ROOT, check=True)

@@ -23,6 +23,7 @@ import {
 } from "./ship-operator";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { wakeShipPower } from "./ship-rest";
 import { NORMAL_VECTOR } from "@sidereal/content/construction-grammar";
 import {
   CHARACTER_CARRY_LIMIT_KG,
@@ -293,6 +294,7 @@ export function supplyRepairBay(
   };
   if (old) db.shipRepairBay.deviceId.update(row);
   else db.shipRepairBay.insert(row);
+  wakeShipPower(db, shipId);
   db.shipOperatorOperation.insert({
     operationId,
     kind,
@@ -345,6 +347,7 @@ export function setRepairBay(
         revision: 1n,
         stateJson: JSON.stringify(emptyState()),
       });
+    wakeShipPower(db, device.shipId);
   }
 }
 
@@ -622,6 +625,7 @@ export function transferRepairStock(
       };
       if (existing) db.shipRepairBay.deviceId.update(nextRow);
       else db.shipRepairBay.insert(nextRow);
+      wakeShipPower(db, device.shipId);
     },
   );
 }
@@ -721,6 +725,7 @@ function repairMount(
     markShipFlightDirty(ctx, shipId);
   }
   markShipSystemsDirty(ctx, shipId, "damage");
+  wakeShipPower(db, shipId);
 }
 
 // A row can be removed and created again at revision 1. Include its write
@@ -819,6 +824,7 @@ export function prepareRepairBays(
       if (d.target) claimed.add(d.target);
   const operations: ((supply: Readonly<Record<string, number>>) => void)[] = [];
   let shared: ReturnType<typeof targets> | undefined;
+  let steady = true;
   const dispatchTick =
     (ctx.timestamp.microsSinceUnixEpoch / 50000n) % 10n === 0n;
   for (const d of devices) {
@@ -867,11 +873,12 @@ export function prepareRepairBays(
       );
     const crafting = row.enabled && (bench.job || build);
     const airborne = bay.drones.some((drone) => drone.phase !== "docked");
-    const scan =
+    const canDispatch =
       row.enabled &&
       stock["patch-kit"] > 0 &&
-      bay.drones.some((drone) => drone.phase === "docked") &&
-      dispatchTick;
+      bay.drones.some((drone) => drone.phase === "docked");
+    const scan = canDispatch && dispatchTick;
+    if (canDispatch && !dispatchTick) steady = false;
     if (!airborne && !crafting && !scan) continue;
     if (
       scan &&
@@ -881,6 +888,7 @@ export function prepareRepairBays(
         .size
     )
       continue;
+    steady = false;
     d.demandW = bay.activeKw * 1000;
     operations.push((supply) => {
       if (!((supply[d.id] ?? 0) >= 1)) return;
@@ -959,7 +967,8 @@ export function prepareRepairBays(
         });
     });
   }
-  return (supply: Readonly<Record<string, number>>) => {
+  const run = (supply: Readonly<Record<string, number>>) => {
     for (const commit of operations) commit(supply);
   };
+  return Object.assign(run, { steady });
 }

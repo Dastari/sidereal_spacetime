@@ -1,6 +1,7 @@
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import { markFlightDirty } from "./construction-flight-compilation";
+import { wakeShipFlight } from "./ship-rest";
 import type { FlightMassContribution } from "@sidereal/sim/flight-definition";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 interface Actor {
@@ -11,6 +12,7 @@ interface Actor {
 }
 /** Physical mutation marker only; it never grants admission or a control lease. */
 export function markShipFlightDirty(ctx: Context, shipId: string) {
+  if (shipId) wakeShipFlight(ctx.db, shipId);
   if (shipId && ctx.db.constructionFlightBinding.shipId.find(shipId))
     markFlightDirty(ctx.db, shipId, ctx.timestamp.microsSinceUnixEpoch);
 }

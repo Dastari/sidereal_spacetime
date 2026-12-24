@@ -25,6 +25,11 @@ import {
   type PrefabStats,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import {
+  isSideGun,
+  mountTileRequired,
+} from "@sidereal/content/ship-mount-tiles";
+import { STRUCTURE_MATERIALS } from "@sidereal/content/ship-materials";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { insideOutline } from "@sidereal/content/construction-grammar";
 import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
@@ -38,7 +43,14 @@ import { pieceMaterialBill } from "@sidereal/sim/ship-build-queue";
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
 import type { VesselPlan } from "@sidereal/sim/vessel-plan";
 import { vesselPieces, type VesselPiece } from "@sidereal/sim/vessel-edit";
-import { hasFloorFor, pieceHeight, type ShipDesign } from "./design";
+import {
+  hasFloorFor,
+  HULL_ADD_TOOL,
+  HULL_REMOVE_TOOL,
+  isHullTool,
+  pieceHeight,
+  type ShipDesign,
+} from "./design";
 
 export const credits = (n: number) => `${n.toLocaleString("en-US")} cr`;
 export interface PartOffer {
@@ -141,9 +153,18 @@ export function shelfGroups(
   const { part: offers, furniture: furniturePrice } = shop ?? FREE,
     price = (n: number) => (shop ? credits(n) : "");
   const used = new Map<string, number>();
-  for (const { what } of shipOrder(design.original, design.ship, design.catalog)
-    .goesIn)
-    used.set(what, (used.get(what) ?? 0) + 1);
+  if (design.ship !== design.original) {
+    const origCount = new Map<string, number>();
+    for (const p of vesselPieces(design.original, design.catalog))
+      origCount.set(p.what, (origCount.get(p.what) ?? 0) + 1);
+    const nowCount = new Map<string, number>();
+    for (const p of design.pieces)
+      nowCount.set(p.what, (nowCount.get(p.what) ?? 0) + 1);
+    for (const [what, n] of nowCount) {
+      const diff = n - (origCount.get(what) ?? 0);
+      if (diff > 0) used.set(what, diff);
+    }
+  }
   const parts = (
     inside: boolean,
     room: (part: PrefabComponentSpec) => string,
@@ -234,14 +255,37 @@ export function shelfGroups(
       id: "outside",
       label: "Outside",
       icon: "thruster",
-      note: "For now an outside part can only take the place of one of the same kind and size.",
-      parts: parts(false, ({ id }) =>
-        design.hasPlace(id)
-          ? ""
-          : design.pieces.some(({ what }) => what === id)
-            ? "Already in every place for it"
-            : "No place for it on this ship",
-      ),
+      note: "Add or remove hull tiles inside your plan, or mount engines, side guns, and roof parts.",
+      parts: [
+        {
+          id: HULL_ADD_TOOL,
+          name: "Add hull tile",
+          size: "1 × 1 tile",
+          price:
+            shop || queueMode
+              ? materialCostLabel(STRUCTURE_MATERIALS.roof(1))
+              : "",
+          ...(design.hasPlace(HULL_ADD_TOOL)
+            ? {}
+            : { off: "No room left inside your hull plan" }),
+        },
+        {
+          id: HULL_REMOVE_TOOL,
+          name: "Remove hull tile",
+          size: "1 × 1 tile",
+          price: shop || queueMode ? "100% back" : "",
+          ...(design.hasPlace(HULL_REMOVE_TOOL)
+            ? {}
+            : { off: "No exterior hull tile can be removed" }),
+        },
+        ...parts(false, ({ id }) =>
+          design.hasPlace(id)
+            ? ""
+            : design.pieces.some(({ what }) => what === id)
+              ? "Already in every place for it"
+              : "No place for it on this ship",
+        ),
+      ],
     },
   ];
 }
@@ -407,9 +451,21 @@ export function orderView(
       price: credits(cost),
     });
   }
+  const hullCount = (doc: typeof design.original) =>
+    doc.volumes.find((v) => v.kind === "hull" && v.deck === 0)?.tiles.length ??
+    0;
+  const hullDelta = hullCount(design.ship) - hullCount(design.original);
   const material = quote.credits - parts;
   if (material > 0)
-    prices.push({ label: "Material for furniture", price: credits(material) });
+    prices.push({
+      label: hullDelta > 0 ? "Hull & build material" : "Material for furniture",
+      price: credits(material),
+    });
+  if (hullDelta < 0)
+    prices.push({
+      label: `${-hullDelta} hull tile${hullDelta === -1 ? "" : "s"} removed (100% back)`,
+      price: credits(0),
+    });
   for (const { name } of counted(order.comesOut))
     prices.push({ label: `${name}, taken out`, price: credits(0) });
   if (!prices.length)
@@ -417,12 +473,33 @@ export function orderView(
       prices.push({ label: `${name}, moved`, price: credits(0) });
   const place = (p: VesselPiece) => roomAt(design, p) ?? "ON THE HULL";
   const changes: ChangeItem[] = [
+    ...(hullDelta > 0
+      ? [
+          {
+            id: "hull-tiles-added",
+            group: "Goes in",
+            label: hullDelta === 1 ? "HULL TILE" : `${hullDelta} HULL TILES`,
+            after: "HULL EXTERIOR",
+          },
+        ]
+      : []),
     ...order.goesIn.map((p) => ({
       id: p.id,
       group: "Goes in",
       label: nameText(p.name),
       after: place(p),
     })),
+    ...(hullDelta < 0
+      ? [
+          {
+            id: "hull-tiles-removed",
+            group: "Comes out",
+            label: hullDelta === -1 ? "HULL TILE" : `${-hullDelta} HULL TILES`,
+            before: "HULL EXTERIOR",
+            after: `${returnedMaterialText(order.left)} (100%)`,
+          },
+        ]
+      : []),
     ...order.comesOut.map((p) => ({
       id: p.id,
       group: "Comes out",
@@ -544,8 +621,24 @@ export function worldView(
     rect: p.rect,
     z: [0, pieceHeight(p.what, design.catalog)] as const,
   });
-  const { held, selected, fitting } = design,
-    preview = design.preview();
+  const { held, selected, fitting, sideSlots, engineSlots, hullCells } = design,
+    preview = design.preview(),
+    holdingHull = !!held && isHullTool(held.what),
+    holdingSideGun =
+      !!held &&
+      !!design.catalog.get(held.what) &&
+      isSideGun(design.catalog.get(held.what)!),
+    holdingEngine =
+      !!held && design.catalog.get(held.what)?.category === "propulsion",
+    holdingRoof =
+      !!held &&
+      !!design.catalog.get(held.what)?.attach.includes("top") &&
+      !design.catalog.get(held.what)?.attach.includes("interior"),
+    holdingOutside =
+      holdingHull || holdingSideGun || holdingEngine || holdingRoof,
+    firingArc =
+      (holdingSideGun ? preview?.firingArc : undefined) ??
+      (!held ? design.arcFor(selected) : undefined);
   return {
     project,
     ...(border
@@ -557,21 +650,44 @@ export function worldView(
         }
       : {}),
     modelled,
-    ...(fitting ? { places: fitting.places.map(box) } : {}),
-    ...(held ? { floors: design.floors } : {}),
+    ...(fitting
+      ? { places: fitting.places.map(box) }
+      : holdingHull && hullCells.length
+        ? {
+            places: hullCells.map(([x, y]) => ({
+              rect: [x, y, x + 1, y + 1] as const,
+              z: [0, 2.31] as const,
+            })),
+          }
+        : holdingSideGun && sideSlots.length
+          ? { places: sideSlots.map((s) => ({ rect: s.rect, z: s.z })) }
+          : holdingEngine && engineSlots.length
+            ? { places: engineSlots.map((s) => ({ rect: s.rect, z: s.z })) }
+            : {}),
+    ...(held && !holdingOutside ? { floors: design.floors } : {}),
     ...(hovered && hovered.id !== selected?.id && !held
       ? { hovered: box(hovered) }
       : {}),
     ...(selected && !held ? { selected: box(selected) } : {}),
+    ...(firingArc ? { firingArc } : {}),
     ...(held?.from ? { from: box(held.from) } : {}),
     ...(preview && held
       ? {
           held: {
             boxes: preview.pieces.map((p) => ({
               ...box(p),
-              front: frontOf(p),
+              ...(p.kind === "side" || p.kind === "roof"
+                ? {}
+                : { front: frontOf(p) }),
             })),
-            label: `${nameText(design.name(held.what))} fits here`,
+            label:
+              held.what === HULL_ADD_TOOL
+                ? "Add 1 × 1 m hull tile here"
+                : held.what === HULL_REMOVE_TOOL
+                  ? "Remove hull tile (100% material back)"
+                  : holdingSideGun && preview.firingArc
+                    ? `${nameText(design.name(held.what))} fits here · arc ${preview.firingArc.freePercent}% free`
+                    : `${nameText(design.name(held.what))} fits here`,
             ...(preview.why
               ? { why: said(design, preview.why, design.name(held.what)) }
               : {}),
@@ -609,21 +725,42 @@ export function pieceView(
         },
       ],
     };
-  if (held)
+  if (held) {
+    const hullTool = isHullTool(held.what);
+    const isSide =
+      !!design.catalog.get(held.what) &&
+      isSideGun(design.catalog.get(held.what)!);
+    const isEngine = design.catalog.get(held.what)?.category === "propulsion";
+    const noTurn = hullTool || isSide || isEngine;
     return {
       name: design.name(held.what),
-      detail: held.from
-        ? "Click where it should stand"
-        : "Click where it should stand. The next click adds one more",
+      detail:
+        held.what === HULL_ADD_TOOL
+          ? "Click an adjacent 1 × 1 m tile inside your hull plan"
+          : held.what === HULL_REMOVE_TOOL
+            ? "Click an exterior hull tile outside rooms (100% material back)"
+            : isEngine
+              ? "Click a hull socket with clear exhaust behind it"
+              : isSide
+                ? held.from
+                  ? "Click a free port or starboard hull tile"
+                  : "Click a free port or starboard hull tile. The next click adds one more"
+                : held.from
+                  ? "Click where it should stand"
+                  : "Click where it should stand. The next click adds one more",
       held: true,
       actions: [
-        {
-          id: "turn",
-          label: "Turn",
-          icon: "rotate-cw",
-          hint: "R",
-          run: act(() => design.turnHeld()),
-        },
+        ...(noTurn
+          ? []
+          : [
+              {
+                id: "turn",
+                label: "Turn",
+                icon: "rotate-cw" as const,
+                hint: "R",
+                run: act(() => design.turnHeld()),
+              },
+            ]),
         {
           id: "stop",
           label: "Put away",
@@ -633,6 +770,7 @@ export function pieceView(
         },
       ],
     };
+  }
   if (!selected) return undefined;
   if (design.swapping)
     return {
@@ -651,11 +789,27 @@ export function pieceView(
       ],
     };
   const inside = selected.kind === "part" || selected.kind === "furniture";
+  const selectedSpec = design.catalog.get(selected.what);
+  const sideGun =
+    selected.kind === "side" && !!selectedSpec && isSideGun(selectedSpec);
+  const engine =
+    selected.kind === "side" && selectedSpec?.category === "propulsion";
+  const openRoof =
+    selected.kind === "roof" &&
+    !!selectedSpec &&
+    !mountTileRequired(selectedSpec.category);
+  const editableOutside = sideGun || engine || openRoof;
+  const arc = sideGun ? design.arcFor(selected) : undefined;
+  const sideDetail = sideGun
+    ? `${selected.turn === "starboard" ? "Starboard" : "Port"} side${arc ? ` · Firing arc ${arc.freePercent}% free (±${Math.round(arc.arcDeg / 2)}°)` : ""}`
+    : engine
+      ? `Hull socket (${selected.turn ?? "aft"} exhaust)`
+      : (roomAt(design, selected) ?? "On the hull");
   return {
     name: selected.name,
-    detail: roomAt(design, selected) ?? "On the hull",
+    detail: sideDetail,
     actions: [
-      ...(inside
+      ...(inside || editableOutside
         ? [
             {
               id: "move",
@@ -677,8 +831,7 @@ export function pieceView(
               run: act(() => design.startSwap(selected.id, offered())),
             },
           ]),
-      // Nothing could go back to an empty place on the hull yet.
-      ...(inside
+      ...(inside || editableOutside
         ? [
             {
               id: "out",

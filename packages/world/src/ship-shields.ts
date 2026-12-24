@@ -8,6 +8,7 @@ import {
 import type world from "./index";
 import { ownGameShipAccess } from "./game-ship-access-authority";
 import { visibleShipIds } from "./shared-world-views";
+import { wakeShipPower } from "./ship-rest";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -36,16 +37,23 @@ export function shieldCharging(ctx: Context, shipId: string) {
 }
 
 function expireShieldEvents(ctx: Context, shipId: string, now: bigint) {
-  for (const row of ctx.db.shipDisruption?.by_ship.filter(shipId) ?? [])
+  let activeEvents = false;
+  for (const row of ctx.db.shipDisruption?.by_ship.filter(shipId) ?? []) {
     if (row.untilMicros <= now) ctx.db.shipDisruption.key.delete(row.key);
-  for (const row of ctx.db.shieldImpact?.by_ship.filter(shipId) ?? [])
+    else activeEvents = true;
+  }
+  for (const row of ctx.db.shieldImpact?.by_ship.filter(shipId) ?? []) {
     if (row.activatedMicros + 2_000_000n < now)
       ctx.db.shieldImpact.key.delete(row.key);
+    else activeEvents = true;
+  }
+  return activeEvents;
 }
 
 /** Invalidate on loss of grid authority, retaining charge without allowing
  * any outage interval to contribute to regeneration. */
 export function suspendShipShields(ctx: Context, shipId: string) {
+  wakeShipPower(ctx.db, shipId);
   expireShieldEvents(ctx, shipId, ctx.timestamp.microsSinceUnixEpoch);
   for (const bank of ctx.db.shieldSector?.by_ship.filter(shipId) ?? []) {
     if (bank.powered)
@@ -73,11 +81,11 @@ export function tickShipShields(
   powered: boolean,
 ) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
-  expireShieldEvents(ctx, shipId, now);
+  const activeEvents = expireShieldEvents(ctx, shipId, now);
   const table = ctx.db.shieldSector;
-  if (!table) return;
+  if (!table) return !activeEvents;
   const previous = [...table.by_ship.filter(shipId)];
-  if (!previous.length && !(capacityHp > 0)) return;
+  if (!previous.length && !(capacityHp > 0)) return !activeEvents;
   const capacity = Math.max(0, capacityHp) / SHIELD_SECTORS;
   const charging = previous.filter(
     (s) => s.chargeHp < capacity && s.rechargeAtMicros <= now,
@@ -85,6 +93,7 @@ export function tickShipShields(
   const available = charging ? Math.max(0, rechargePerS) / charging : 0;
   const delayMicros = BigInt(Math.round(Math.max(0, rechargeDelayS) * 1e6));
   powered = powered && capacity > 0;
+  let steady = !activeEvents;
   for (let sector = 0; sector < SHIELD_SECTORS; sector++) {
     const old = previous.find((s) => s.sector === sector);
     const rate =
@@ -103,6 +112,7 @@ export function tickShipShields(
       capacity,
       powered ? (old?.chargeHp ?? 0) + dt * rate : 0,
     );
+    if (powered && chargeHp < capacity) steady = false;
     if (
       old &&
       old.powered === powered &&
@@ -112,6 +122,7 @@ export function tickShipShields(
       old.delayMicros === delayMicros
     )
       continue;
+    steady = false;
     const row = {
       key: keyOf(shipId, sector),
       shipId,
@@ -127,6 +138,7 @@ export function tickShipShields(
     if (old) table.key.update(row);
     else table.insert(row);
   }
+  return steady;
 }
 
 /** Called only after the server has admitted a hit. The contact is anchored
@@ -154,6 +166,7 @@ export function resolveShipStrike(
   const { physical, absorbed, disruptionMicros } = response;
   const offsetM = absorbed > 0 ? SHIELD_OFFSET_M : 0;
   if (bank && bank.powered && damage > 0) {
+    wakeShipPower(ctx.db, shipId);
     const chargeHp = Math.max(0, bank.chargeHp - response.drained);
     ctx.db.shieldSector.key.update({
       ...bank,
@@ -185,6 +198,7 @@ export function resolveShipStrike(
   }
   const disabled = disruptionMicros > 0n && !!objectId;
   if (disabled) {
+    wakeShipPower(ctx.db, shipId);
     const mountId = bare(objectId),
       key = shipId + "|" + mountId;
     const table = ctx.db.shipDisruption,

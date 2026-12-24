@@ -47,9 +47,11 @@ import { editVessel, PLAYER_PROFILE } from "@sidereal/sim/vessel-edit";
 import { activeCharacterFor } from "./active-character";
 import { connectedActor } from "./cargo-containers";
 import { markShipFlightDirty } from "./construction-flight-dirty";
+import { wakeShip } from "./ship-rest";
 import { assertShipSizeAllowed } from "./hull-plans";
 import { commitPin, itemDefinitions } from "./item-definitions";
 import {
+  berthFitAfter,
   contentsOf,
   designAfter,
   matchStorage,
@@ -812,8 +814,15 @@ export function startShipBuildQueue(
   const commands = readOrder(args.commandsJson, plannedRev);
   const after = designAfter(berthed, commands);
   assertShipSizeAllowed(ctx, actor.id, design.sizeClass, after.sizeClass);
+  berthFitAfter(db, shipId, after, catalog);
   const order = shipOrder(design, after, catalog);
-  if (!order.goesIn.length && !order.comesOut.length && !order.moves.length)
+  if (
+    !order.goesIn.length &&
+    !order.comesOut.length &&
+    !order.moves.length &&
+    !Object.keys(order.needs).length &&
+    !Object.keys(order.left).length
+  )
     fail("Nothing would change");
   // Check storage compatibility up front before taking any materials.
   matchStorage(ctx, berthed, after);
@@ -896,6 +905,7 @@ export function startShipBuildQueue(
     revision: 1n,
   });
   scheduleQueueWake(ctx, shipId, firstEnd);
+  wakeShip(ctx.db, shipId);
   writeStationReceipt(ctx, {
     id: receipt.id,
     actorId: actor.id,

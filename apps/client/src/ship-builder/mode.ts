@@ -12,6 +12,7 @@ import {
 import { SharedWorldStore } from "@sidereal/net";
 import type { SceneState } from "@sidereal/render";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { newBuildProblem } from "@sidereal/sim/ship-build-check";
 import type { ShipsAtCounter } from "@sidereal/sim/ship-build-quote";
 import { orderCommands } from "@sidereal/sim/ship-order";
@@ -102,6 +103,12 @@ const designOf = (ship: CounterShip) => {
   );
 };
 
+const hullSignature = (doc: ShipPrefabDocumentV1) =>
+  (doc.volumes.find((v) => v.kind === "hull" && v.deck === 0)?.tiles ?? [])
+    .map((t) => `${t.shape}:${t.x},${t.y},${t.rot},${t.reflected ? 1 : 0}`)
+    .sort()
+    .join(";");
+
 export function openShipBuilder(
   host: ShipBuilderHost,
   first: ShipsAtCounter,
@@ -113,10 +120,28 @@ export function openShipBuilder(
     answer = first,
     ship = firstShip,
     design = designOf(ship),
+    previewHullSig = hullSignature(design.original),
+    previewDoc = design.original,
+    previewDocJson = ship.documentJson,
     answeredAt = performance.now(),
     pending = false,
     reading = false,
     cancelledByUser = false;
+  const syncPreviewHull = (nextDoc: ShipPrefabDocumentV1) => {
+    const nextSig = hullSignature(nextDoc);
+    if (nextSig === previewHullSig) return;
+    previewHullSig = nextSig;
+    if (nextSig === hullSignature(design.original)) {
+      previewDoc = design.original;
+      previewDocJson = ship.documentJson;
+    } else {
+      previewDoc = nextDoc;
+      previewDocJson = JSON.stringify(
+        prefabConstructionDocument(nextDoc, design.catalog),
+      );
+    }
+    host.changed("place");
+  };
   const activeQueue = () => host.queue?.();
   const isQueueMode = () => answer.buildMode === "queue";
   const serverNowMicros = () => {
@@ -148,6 +173,9 @@ export function openShipBuilder(
         reviewLock.close();
         ship = now;
         design = designOf(ship);
+        previewHullSig = hullSignature(design.original);
+        previewDoc = design.original;
+        previewDocJson = ship.documentJson;
         bench.show(onBench());
         host.changed("place");
       }
@@ -216,7 +244,11 @@ export function openShipBuilder(
       reviewLock.close();
       // Reset the local draft to the live ship so unbuilt pieces appear only when finished.
       design = designOf(ship);
+      previewHullSig = hullSignature(design.original);
+      previewDoc = design.original;
+      previewDocJson = ship.documentJson;
       bench.show(onBench());
+      host.changed("place");
       bench.toasts.push({
         tone: "success",
         title: `Drones started building ${nameText(ship.name)}`,
@@ -347,6 +379,8 @@ export function openShipBuilder(
       renderer: host.renderer()!,
       ...{ covered: host.covered, built: host.built },
       builtChanged: () => host.changed("scene"),
+      onDesignChange: syncPreviewHull,
+      builtDocument: () => previewDoc,
       ...{ title: "Ship builder", place: () => "AT THE SHIP HALL" },
       shop: () => prices,
       queueShelf: () =>
@@ -556,7 +590,7 @@ export function openShipBuilder(
     ...{ kind: "ship" as const, id: ship.shipId },
     ship: {
       ...{ instanceId: ship.shipId, name: ship.name, revision: 0 },
-      ...{ documentJson: ship.documentJson, deckId: ship.deckId },
+      ...{ documentJson: previewDocJson, deckId: ship.deckId },
       ...{ floorM: ship.floorM, furnishingsJson: "{}", furnishingRevision: 0 },
     },
   });
@@ -564,7 +598,10 @@ export function openShipBuilder(
     close: bench.close,
     store,
     vessel: () => ({
-      key: `build:${ship.shipId}:${ship.revision}`,
+      key:
+        previewDoc === design.original
+          ? `build:${ship.shipId}:${ship.revision}`
+          : `build:${ship.shipId}:${ship.revision}:${previewHullSig}`,
       input: vesselInputOf(place(), []),
     }),
     builtVesselId: () => ship.shipId,

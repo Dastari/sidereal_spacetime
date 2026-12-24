@@ -26,12 +26,14 @@ const row = (questId: string, more = {}) => ({
   state: "active",
   steps: [{ text: "Walk", done: false, have: 0, of: 0 }],
   leadsTo: "place:keystone.atrium",
+  music: "",
   ...more,
 });
 let rows: ReturnType<typeof row>[],
   kept: Record<string, string>,
   spot: typeof here | undefined;
 const abandonQuest = vi.fn(async () => {}),
+  setMusic = vi.fn(),
   host = {
     connection: () =>
       ({
@@ -41,6 +43,7 @@ const abandonQuest = vi.fn(async () => {}),
       }) as never,
     spot: () => spot,
     guide: vi.fn(),
+    setMusic,
     failed: vi.fn(),
     changed: vi.fn(),
   } satisfies QuestHost;
@@ -89,4 +92,21 @@ it("finds the room of a place and of a person, on this station only", () => {
   expect(roomOf("place:keystone.nowhere", here)).toBeUndefined();
   expect(roomOf("place:keystone.atrium", undefined)).toBeUndefined();
   expect(roomOf("", here)).toBeUndefined();
+});
+it("projects tracked station map pins and fires the quest music call point only on change", () => {
+  rows = [
+    row("a", { leadsTo: "place:keystone.atrium", music: "27-story-v01" }),
+    row("b", { leadsTo: "place:keystone.atrium", state: "ready", music: "" }),
+  ];
+  const quests = createQuests(host);
+  quests.read();
+  quests.read();
+  expect(setMusic.mock.calls).toEqual([["27-story-v01"]]);
+  expect(quests.pins()).toEqual([
+    { room: "atrium", name: "Quest b", ready: true },
+  ]);
+  rows = [];
+  quests.read();
+  expect(setMusic.mock.calls).toEqual([["27-story-v01"], [undefined]]);
+  expect(quests.pins()).toEqual([]);
 });

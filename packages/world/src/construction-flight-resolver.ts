@@ -20,6 +20,7 @@ const prefabFittingFor = (definitionId: string) =>
     ? "prefab-fitting:" + definitionId.slice("prefab-component:".length)
     : null;
 import type { CompiledFlightRow } from "./construction-flight-compilation";
+import { deepFreeze } from "./ship-rest";
 export type ConstructionFlightBindingRow = Infer<
   typeof constructionFlightBinding.rowType
 >;
@@ -34,6 +35,98 @@ export interface FlightDefinitionReader {
   compiled(shipId: string): CompiledFlightRow | undefined | null;
   dirty(shipId: string): boolean;
 }
+interface ParsedCompiledJson {
+  readonly centerX: number;
+  readonly centerY: number;
+  readonly hullJson: string;
+  readonly actuatorsJson: string;
+  readonly computersJson: string;
+  readonly envelopeJson: string;
+  readonly hull: CompiledFlightHull;
+  readonly actuators: readonly CompiledFlightActuator[];
+  readonly computers: readonly CompiledFlightComputer[];
+  readonly envelope: FlightEnvelope;
+}
+const PARSED_COMPILED = new Map<string, ParsedCompiledJson>();
+
+function parseCompiledJson(
+  compiled: CompiledFlightRow,
+  skipDevices: boolean,
+): {
+  hull: CompiledFlightHull;
+  actuators: readonly CompiledFlightActuator[];
+  computers: readonly CompiledFlightComputer[];
+  envelope: FlightEnvelope | null;
+} {
+  if (!skipDevices) {
+    const key = `${compiled.shipId}|${compiled.revision}|${compiled.inputHash}|${compiled.definitionHash}`;
+    const cached = PARSED_COMPILED.get(key);
+    if (
+      cached &&
+      cached.centerX === compiled.centerX &&
+      cached.centerY === compiled.centerY &&
+      cached.hullJson === compiled.hullJson &&
+      cached.actuatorsJson === compiled.actuatorsJson &&
+      cached.computersJson === compiled.computersJson &&
+      cached.envelopeJson === compiled.envelopeJson
+    )
+      return cached;
+  }
+  const hull = JSON.parse(compiled.hullJson) as CompiledFlightHull;
+  if (
+    !hull ||
+    ![
+      hull.radius,
+      hull.halfLength,
+      hull.lateralOffset,
+      hull.longitudinalOffset,
+      hull.authoredMidpointX,
+      hull.authoredMidpointY,
+    ].every(Number.isFinite) ||
+    hull.lateralOffset !== hull.authoredMidpointX - compiled.centerX ||
+    hull.longitudinalOffset !== hull.authoredMidpointY - compiled.centerY
+  )
+    throw Error("invalid-compiled-flight-hull");
+  if (skipDevices) {
+    return {
+      hull: deepFreeze(hull),
+      actuators: [],
+      computers: [],
+      envelope: null,
+    };
+  }
+  const actuators = JSON.parse(
+    compiled.actuatorsJson,
+  ) as CompiledFlightActuator[];
+  const computers = JSON.parse(
+    compiled.computersJson,
+  ) as CompiledFlightComputer[];
+  if (
+    !Array.isArray(actuators) ||
+    !Array.isArray(computers) ||
+    actuators.length > 256 ||
+    computers.length > 256
+  )
+    throw Error("invalid-compiled-flight-devices");
+  const envelope = JSON.parse(compiled.envelopeJson) as FlightEnvelope;
+  const key = `${compiled.shipId}|${compiled.revision}|${compiled.inputHash}|${compiled.definitionHash}`;
+  if (PARSED_COMPILED.size >= 128) PARSED_COMPILED.clear();
+  const entry: ParsedCompiledJson = deepFreeze({
+    centerX: compiled.centerX,
+    centerY: compiled.centerY,
+    hullJson: compiled.hullJson,
+    actuatorsJson: compiled.actuatorsJson,
+    computersJson: compiled.computersJson,
+    envelopeJson: compiled.envelopeJson,
+    hull,
+    actuators,
+    computers,
+    envelope,
+  });
+  PARSED_COMPILED.set(key, entry);
+  return entry;
+}
+
 /** Current binding and compiled state are both required. A missing authored
  * installation can be migrated explicitly; it never selects a stock fixture. */
 export function resolveShipFlightDefinition(
@@ -112,35 +205,11 @@ export function resolveShipFlightDefinition(
       reason: reason || "missing-valid-flight-inertia",
     };
   try {
-    const hull = JSON.parse(compiled.hullJson) as CompiledFlightHull;
-    if (
-      !hull ||
-      ![
-        hull.radius,
-        hull.halfLength,
-        hull.lateralOffset,
-        hull.longitudinalOffset,
-        hull.authoredMidpointX,
-        hull.authoredMidpointY,
-      ].every(Number.isFinite) ||
-      hull.lateralOffset !== hull.authoredMidpointX - compiled.centerX ||
-      hull.longitudinalOffset !== hull.authoredMidpointY - compiled.centerY
-    )
-      throw Error("invalid-compiled-flight-hull");
-    let actuators = reason
-      ? []
-      : (JSON.parse(compiled.actuatorsJson) as CompiledFlightActuator[]);
-    let computers = reason
-      ? []
-      : (JSON.parse(compiled.computersJson) as CompiledFlightComputer[]);
+    const parsed = parseCompiledJson(compiled, Boolean(reason));
+    const hull = parsed.hull;
+    let actuators = parsed.actuators;
+    let computers = parsed.computers;
     const byId = new Map(rows.map((r) => [r.id, r]));
-    if (
-      !Array.isArray(actuators) ||
-      !Array.isArray(computers) ||
-      actuators.length > 256 ||
-      computers.length > 256
-    )
-      throw Error("invalid-compiled-flight-devices");
     for (const device of [...actuators, ...computers]) {
       const fitting = byId.get(device.id);
       const physical =
@@ -200,16 +269,17 @@ export function resolveShipFlightDefinition(
       hull,
       profile: PREFAB_FLIGHT_PROFILE,
       speed: SHIP_FLIGHT_SPEED,
-      envelope: reason
-        ? {
-            forward: 0,
-            reverse: 0,
-            left: 0,
-            right: 0,
-            angularPositive: 0,
-            angularNegative: 0,
-          }
-        : (JSON.parse(compiled.envelopeJson) as FlightEnvelope),
+      envelope:
+        reason || !parsed.envelope
+          ? {
+              forward: 0,
+              reverse: 0,
+              left: 0,
+              right: 0,
+              angularPositive: 0,
+              angularNegative: 0,
+            }
+          : parsed.envelope,
       stationId: binding?.stationId ?? "",
       deckId: binding?.deckId ?? "",
       computer: {

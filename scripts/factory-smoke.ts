@@ -15,7 +15,12 @@ import { lineDesign } from "../packages/sim/src/factory-line-designs";
 import { stationBreakerId } from "../packages/sim/src/station-power";
 import { stationStructure } from "../packages/sim/src/station-structure";
 import { STARTER_CATALOG } from "./native-starter-smoke";
-import { placeKeystone, putAboard, stationPlayer } from "./station-smoke";
+import {
+  leaveStationCleanly,
+  placeKeystone,
+  putAboard,
+  stationPlayer,
+} from "./station-smoke";
 
 type Client = Parameters<typeof stationPlayer>[0];
 type Wait = Parameters<typeof stationPlayer>[1];
@@ -281,6 +286,8 @@ export async function shipFactorySmoke(
   const p = await stationPlayer(client, wait, "Hold Check").finally(restore);
   const op = `hold-${Date.now()}`;
   const { db, reducers } = p.c;
+  let placedLineId = "";
+  let removedLine = false;
   try {
     const shipId = p.actor().shipId;
     const lineId = `${shipId}/bastion-iron`;
@@ -345,6 +352,8 @@ export async function factorySmoke(
   const operate = (reducer: string, ...args: (string | number | boolean)[]) =>
     operator(reducer, ...args.map((arg) => JSON.stringify(arg)));
   const { db, reducers } = p.c;
+  let placedLineId = "";
+  let removedLine = false;
   try {
     operate("operator_set_station_tester", op + "-tester", p.actor().id, true);
     if (db.visibleStations.count() === 0n) {
@@ -378,6 +387,7 @@ export async function factorySmoke(
       );
     };
     const lineId = `${stationId}/${design.id}`;
+    placedLineId = lineId;
     operate("operator_place_factory_line", op + "-place", stationId, design.id);
     const supply = (n: number) =>
       operate(
@@ -544,6 +554,7 @@ export async function factorySmoke(
       (i) => i.definitionId === "iron-ingot",
     )!.quantity;
     operate("operator_remove_factory_line", op + "-remove", lineId);
+    removedLine = true;
     await wait(() => db.visibleFactoryLines.count() === 0n, "line gone");
     return {
       ingotsWhileAway: stock(second, "goods", "iron-ingot"),
@@ -553,6 +564,18 @@ export async function factorySmoke(
       carried,
     };
   } finally {
+    if (placedLineId && !removedLine) {
+      try {
+        operate(
+          "operator_remove_factory_line",
+          op + "-remove-cleanup",
+          placedLineId,
+        );
+      } catch {
+        // Best-effort cleanup on fault.
+      }
+    }
+    await leaveStationCleanly(operator, p, wait);
     p.c.disconnect();
   }
 }

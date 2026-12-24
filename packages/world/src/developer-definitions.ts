@@ -28,8 +28,42 @@ import {
   shippedDefinitions,
 } from "./content-definitions";
 import { itemDefinitions } from "./item-definitions";
+import { DIALOGUES } from "@sidereal/content/stories/dialogues";
+import { QUESTS } from "@sidereal/content/stories/quests";
+import { REACTIONS } from "@sidereal/content/stories/reactions";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
+
+/** Authored rules that run when no published definition overrides them (#879). */
+function authoredRules(
+  kind: DefinitionKind,
+): readonly { readonly definitionId: string; readonly payload: object }[] {
+  if (kind === "dialogue")
+    return Object.entries(DIALOGUES).map(([definitionId, payload]) => ({
+      definitionId,
+      payload,
+    }));
+  if (kind === "quest")
+    return Object.entries(QUESTS).map(([definitionId, payload]) => ({
+      definitionId,
+      payload,
+    }));
+  if (kind === "behaviour")
+    return Object.entries(REACTIONS).map(([definitionId, payload]) => ({
+      definitionId,
+      payload,
+    }));
+  return [];
+}
+function authoredRule(kind: DefinitionKind, id: string): object | undefined {
+  if (kind === "dialogue")
+    return Object.hasOwn(DIALOGUES, id) ? DIALOGUES[id] : undefined;
+  if (kind === "quest")
+    return Object.hasOwn(QUESTS, id) ? QUESTS[id] : undefined;
+  if (kind === "behaviour")
+    return Object.hasOwn(REACTIONS, id) ? REACTIONS[id] : undefined;
+  return undefined;
+}
 
 /** The kinds that the account may read, and what else it may do with them. */
 export function developerDefinitionKinds(ctx: Context): string {
@@ -42,6 +76,7 @@ export function developerDefinitionKinds(ctx: Context): string {
         ids = new Set([
           ...heads.map((h) => h.definitionId),
           ...shippedDefinitions(kind).map((d) => d.definitionId),
+          ...authoredRules(kind).map((d) => d.definitionId),
         ]);
       return [
         {
@@ -73,14 +108,19 @@ export function developerDefinitions(
         `${h.definitionKey}@${h.currentRevision || h.latestRevision}`,
       );
     const shipped = latest
-      ? undefined
-      : shippedDefinition(kind, h.definitionId);
+        ? undefined
+        : shippedDefinition(kind, h.definitionId),
+      authored =
+        !row && !shipped ? authoredRule(kind, h.definitionId) : undefined;
     return {
       id: h.definitionId,
       revision: String(h.revision),
       latest: latest || (shipped ? 1 : 0),
       current: Number(h.currentRevision) || (shipped ? 1 : 0),
-      published: row?.payloadJson ?? (shipped && stableStringify(shipped)),
+      published:
+        row?.payloadJson ??
+        (shipped && stableStringify(shipped)) ??
+        (authored && stableStringify(authored)),
       ...(h.draftJson
         ? {
             draft: h.draftJson,
@@ -94,6 +134,12 @@ export function developerDefinitions(
     if (!known.has(definitionId))
       rows.push({
         ...{ id: definitionId, revision: "0", latest: 1, current: 1 },
+        published: stableStringify(payload),
+      });
+  for (const { definitionId, payload } of authoredRules(kind))
+    if (!known.has(definitionId))
+      rows.push({
+        ...{ id: definitionId, revision: "0", latest: 0, current: 0 },
         published: stableStringify(payload),
       });
   return JSON.stringify(rows.sort((a, b) => (a.id < b.id ? -1 : 1)));
@@ -123,6 +169,12 @@ export function developerDefinition(
     past.push({
       ...{ revision: 1, retired: false, by: "The game", micros: "0" },
       payload: stableStringify(shipped),
+    });
+  const authored = authoredRule(kind, args.id);
+  if (authored)
+    past.push({
+      ...{ revision: 0, retired: false, by: "The game", micros: "0" },
+      payload: stableStringify(authored),
     });
   if (
     !past.length &&

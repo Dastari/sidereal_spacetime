@@ -145,4 +145,69 @@ describe("published prefab exterior ids", () => {
       "crew-bunk.sm",
     );
   });
+
+  it("encodes exterior hull tile deltas and moved/added exterior mounts canonically (#940, #1055)", () => {
+    const heron = prefabById("fed.m.heron-plan")!;
+    const baseHull = heron.volumes.find(
+      (v) => v.kind === "hull" && v.deck === 0,
+    )!;
+    const modified = {
+      ...heron,
+      volumes: heron.volumes.map((v) =>
+        v === baseHull
+          ? {
+              ...v,
+              tiles: [
+                ...v.tiles.filter((t) => !(t.x === 11 && t.y === -9)),
+                {
+                  shape: "square" as const,
+                  x: 7,
+                  y: 8,
+                  rot: 0 as const,
+                  reflected: false,
+                },
+                {
+                  shape: "square" as const,
+                  x: 8,
+                  y: 8,
+                  rot: 0 as const,
+                  reflected: false,
+                },
+              ],
+            }
+          : v,
+      ),
+      mounts: heron.mounts.map((m) =>
+        m.id === "rcs-b"
+          ? { ...m, id: "b42-9", at: [7.5, 9] as [number, number] }
+          : m,
+      ),
+    };
+    const assetId = prefabExteriorAssetIdForDocument(heron, modified);
+    expect(assetId).toContain("hull=+7_8.+8_8.-11_-9");
+    expect(assetId).toContain("rcs-b=-");
+    expect(assetId).toContain("@face:7.5:9:port=rcs.md");
+    expect(assetId).not.toContain("b42-9");
+    expect(prefabIdOfExterior(assetId)).toBe("fed.m.heron-plan");
+
+    const swaps = exteriorSwapsOf(assetId)!;
+    const rebuilt = applyExteriorSwaps(heron, swaps);
+    const rebuiltHull = rebuilt.volumes.find(
+      (v) => v.kind === "hull" && v.deck === 0,
+    )!;
+    expect(rebuiltHull.tiles.some((t) => t.x === 7 && t.y === 8)).toBe(true);
+    expect(rebuiltHull.tiles.some((t) => t.x === 8 && t.y === 8)).toBe(true);
+    expect(rebuiltHull.tiles.some((t) => t.x === 11 && t.y === -9)).toBe(false);
+    expect(
+      rebuilt.mounts.some(
+        (m) =>
+          m.component === "rcs.md" &&
+          m.attach === "face" &&
+          m.at[0] === 7.5 &&
+          m.at[1] === 9 &&
+          m.normal === "port",
+      ),
+    ).toBe(true);
+    expect(rebuilt.mounts.some((m) => m.id === "rcs-b")).toBe(false);
+  });
 });

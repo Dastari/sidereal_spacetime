@@ -88,6 +88,7 @@ import {
   visibleShipMotion,
   visibleBodyMotion,
 } from "./shared-world-views";
+import { wakeShipPower } from "./ship-rest";
 import { currentShipPower } from "./ship-power";
 import { shipSystemsAvailabilityOf } from "./ship-systems";
 import { shipPrefabBinding, type ShipPrefabBinding } from "./ship-logic";
@@ -738,11 +739,13 @@ export function resolve(
   peace?.mark();
   ammo.commit();
   if (bank) ctx.db.shipRailCharge.key.update(dissipated(bank));
-  if (charge)
+  if (charge) {
     ctx.db.shipWeaponCharge.key.update({
       ...charge,
       energyJ: charge.energyJ - shot.energyPerShotJ,
     });
+    wakeShipPower(ctx.db, shipId);
+  }
   const nextCycle = {
     key,
     shipId,

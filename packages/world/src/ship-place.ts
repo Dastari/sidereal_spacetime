@@ -30,6 +30,7 @@ import {
   type ShipMotionRow,
 } from "./ship-motion";
 import { sightFromStation } from "./space-sight";
+import { wakeShipFlight } from "./ship-rest";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type PlaceTables =
@@ -102,6 +103,7 @@ export function saveShipMotion(db: object, row: ShipMotionRow) {
   writeShipMotion(at, row, true);
   syncShipPlace(at, row);
   forgetContacts(at);
+  wakeShipFlight(at, row.shipId);
 }
 /** The one way to add a ship to a system. */
 export function addShipMotion(db: object, row: ShipMotionRow) {
@@ -109,6 +111,7 @@ export function addShipMotion(db: object, row: ShipMotionRow) {
   insertShipMotion(at, row);
   syncShipPlace(at, row);
   forgetContacts(at);
+  wakeShipFlight(at, row.shipId);
 }
 /** After bodies were added, removed or moved outside the world step. */
 export const bodiesChanged = (db: object) => forgetContacts(db as PlaceDb);

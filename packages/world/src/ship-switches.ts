@@ -198,6 +198,7 @@ export function setShipDeviceEnabled(
   throwSwitch(ctx, args.shipId, args.deviceId, args.enabled);
 }
 
+import { wakeShipPower } from "./ship-rest";
 /** One switch per installed device: the panel at the engine and the ship systems
  * window turn the same one. The power step cuts supply, demand and flight from it. */
 function throwSwitch(
@@ -216,6 +217,7 @@ function throwSwitch(
   };
   if (old) ctx.db.shipDeviceSwitch.deviceId.update(row);
   else ctx.db.shipDeviceSwitch.insert(row);
+  wakeShipPower(ctx.db, shipId);
 }
 
 /** Ship systems: turn one engine or thruster, with all its nozzles, on or off from

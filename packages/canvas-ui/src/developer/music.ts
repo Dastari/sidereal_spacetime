@@ -212,7 +212,7 @@ export function createDeveloperMusic(ui: CanvasUI, id: string) {
 
       if (p.selected) {
         let y = belowY;
-        const actionW = 140;
+        const actionW = 168;
         drawButton(
           ui,
           id + "-selected-action",

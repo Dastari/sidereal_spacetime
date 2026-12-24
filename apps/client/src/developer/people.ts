@@ -1061,7 +1061,7 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
           }
         : {
             world: { label: "LIVE POSTS", tone: "danger" },
-            access: "To look at. Make a draft to change it",
+            access: "Read-only · draft to edit",
           },
     status: (): StatusItem[] => {
       const now = draft();
