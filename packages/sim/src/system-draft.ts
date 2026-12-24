@@ -37,6 +37,8 @@ export type SystemCommand =
   | { readonly do: "set"; readonly to: SystemSettings };
 
 const COMMANDS_MOST = 100;
+/** Maps are plain data. The server has no `structuredClone`. */
+const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 type Fields = Readonly<Record<string, unknown>>;
 const refuse = (why: string): never => {
   throw new Error(why);
@@ -159,7 +161,7 @@ export function editSystemMap(
   commands: readonly SystemCommand[],
   again = false,
 ): { document: SystemMapDocument; undo: SystemCommand[] } {
-  const document = structuredClone(before),
+  const document = copy(before),
     undo: SystemCommand[] = [];
   for (const c of commands) {
     if (c.do === "set") {
@@ -185,8 +187,8 @@ export function editSystemMap(
     } else {
       if (c.list === "bodies" && !again)
         checkLook(c.item, old as SystemItem<"bodies"> | undefined);
-      if (old) list[at] = structuredClone(c.item);
-      else list.splice(c.at ?? list.length, 0, structuredClone(c.item));
+      if (old) list[at] = copy(c.item);
+      else list.splice(c.at ?? list.length, 0, copy(c.item));
     }
     undo.unshift(
       (old

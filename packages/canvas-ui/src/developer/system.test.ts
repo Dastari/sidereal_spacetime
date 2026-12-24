@@ -84,9 +84,9 @@ it("does not move a world that is not selected", () => {
 it("puts a new thing where the map is pressed, also on top of another", () => {
   const put = vi.fn(),
     f = open({ placing: { label: "Click", put } }),
-    // The middle of the picture without a form is the middle of the system.
+    // The middle of the picture, below the bar, is the middle of the system.
     { map } = systemLayout({ x: 0, y: 0, w: 1400, h: 800 }, false);
-  f.clickAt(map.x + map.w / 2, map.y + map.h / 2);
+  f.clickAt(map.x + map.w / 2, map.y + (map.h + 52) / 2);
   const [to] = put.mock.calls[0]!;
   expect(Math.hypot(to.x, to.y)).toBeLessThan(1e5);
   expect(f.state.select).not.toHaveBeenCalled();

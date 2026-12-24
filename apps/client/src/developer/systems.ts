@@ -687,7 +687,7 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
   const nodes = (d: Doc): TreeItem[] => {
     const bodyNode = (b: Body): TreeItem => {
       const children = d.bodies
-        .filter((c) => c.parentId === b.id)
+        .filter((c) => c.parentId === b.id && b.kind !== "star")
         .map(bodyNode);
       return {
         ...{ id: nodeOf("bodies", b.id), label: nameText(b.name) },
@@ -695,9 +695,11 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
         ...(children.length ? { children } : {}),
       };
     };
-    const first = mapBodyOutline(d.bodies).filter(
-      (b) => !d.bodies.some((p) => p.id === b.parentId),
-    );
+    // Planets stand beside their star, so the list is short and open at once.
+    const worlds = mapBodyOutline(d.bodies).filter((b) => {
+      const parent = d.bodies.find((p) => p.id === b.parentId);
+      return !parent || parent.kind === "star";
+    });
     const area = (list: "fields" | "zones", icon: "asteroid" | "map-pin") =>
       (d[list] ?? []).map((a): TreeItem => ({
         ...{ id: nodeOf(list, a.id), label: nameText(a.name) },
@@ -707,7 +709,10 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
       }));
     return [
       { id: "system", label: nameText(d.name), icon: iconPainter("galaxy") },
-      ...first.map(bodyNode),
+      {
+        ...{ id: "bodies", label: "Star and planets" },
+        ...{ icon: iconPainter("planet"), children: worlds.map(bodyNode) },
+      },
       ...(d.fields.length
         ? [
             {

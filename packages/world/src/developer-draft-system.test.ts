@@ -1,5 +1,5 @@
 /** Maps of star systems in developer mode (#876), against the real module. */
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import type { DraftDetail, DraftList } from "@sidereal/sim/developer-draft";
 import type {
@@ -95,7 +95,11 @@ beforeEach(() => {
   player = join("Player");
   systemId = [...db().shipWorldMotion.iter()][0].systemId;
   for (const may of ["inspect", "design", "edit"]) grant(`developer.${may}`);
+  // The database has none, and a test would not notice.
+  vi.stubGlobal("structuredClone", undefined);
 }, 60_000);
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("drafts of a star system", () => {
   test("begin with the live map, and change nothing in the world", () => {

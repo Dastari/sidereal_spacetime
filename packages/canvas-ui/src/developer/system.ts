@@ -93,7 +93,8 @@ export interface DeveloperSystemProps {
     readonly close: () => void;
   };
 }
-const GAP = 12;
+const GAP = 12,
+  BAR = 44;
 export function systemLayout(r: Rect, form: boolean) {
   const phone = r.w < 700,
     list = r.w >= 1080 || (!phone && !form) ? 290 : 0,
@@ -180,8 +181,9 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
     };
   };
 
-  const drawMap = (r: Rect, p: DeveloperSystemProps) => {
-    const { map } = p;
+  const drawMap = (all: Rect, p: DeveloperSystemProps) => {
+    const { map } = p,
+      r = map ? { ...all, y: all.y + BAR + 8, h: all.h - BAR - 8 } : all;
     if (!map) {
       drawPlate(ui, r, { opacity: 0.95 });
       if (p.status) drawStatusMessage(ui, id + "-status", r, p.status);
@@ -344,16 +346,16 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
         },
       },
     );
-    head(r, p);
+    head(all, p);
   };
   /** Name of the map, tools and the way to the live world, over the map. */
   const head = (r: Rect, p: DeveloperSystemProps) => {
-    const bar = { x: r.x + 10, y: r.y + 10, w: r.w - 20, h: 44 };
+    const bar = { ...r, h: BAR };
     drawPlate(ui, bar, { opacity: 0.95 });
     ui.panels.push(bar);
     let right = bar.x + bar.w - 6;
     if (p.live) {
-      const w = Math.ceil(textWidth(ui, p.live.label, 15)) + 48;
+      const w = Math.ceil(textWidth(ui, p.live.label, 15)) + 64;
       right -= w;
       drawButton(
         ui,
@@ -388,7 +390,7 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
     if (!said) return;
     const text = clampLines(ui, said, r.w - 60, 1, 14).lines[0] ?? "",
       w = textWidth(ui, text, 14) + 44,
-      note = { x: r.x + (r.w - w) / 2, y: bar.y + 52, w, h: 30 };
+      note = { x: r.x + (r.w - w) / 2, y: bar.y + BAR + 16, w, h: 30 };
     drawPlate(ui, note, { opacity: 0.95 });
     drawIcon(
       ui,
