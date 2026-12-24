@@ -13,7 +13,14 @@ import {
   systemStepWords,
 } from "@sidereal/sim/system-draft";
 import type { Context, DraftBook } from "./developer-drafts";
-import { liveSystemMap, othersIn, putSystemMap } from "./system-map";
+import { archivedRows, type SchemaTables } from "./developer-rows";
+import { archiveRow } from "./ship-operator";
+import {
+  liveSystemMap,
+  othersIn,
+  putSystemMap,
+  type MapBodyArchiveHooks,
+} from "./system-map";
 
 const fail = (why: string): never => {
   throw new SenderError(why);
@@ -71,13 +78,19 @@ export const SYSTEM_DRAFTS: DraftBook<SystemMapDocument> = {
 
 interface Work {
   readonly ctx: Context;
+  readonly schema: SchemaTables;
   readonly operationId: string;
   readonly lines: string[];
   readonly warnings: string[];
   readonly basis: unknown[];
 }
 const LINES_MOST = 40;
-function put(w: Work, next: SystemMapDocument, live = liveMap(w.ctx, next.id)) {
+function put(
+  w: Work,
+  next: SystemMapDocument,
+  live = liveMap(w.ctx, next.id),
+  restoreBody?: MapBodyArchiveHooks["restoreBody"],
+) {
   const lines = systemDifference(live.document, next);
   if (!lines.length) fail("The live map is like this already");
   w.basis.push(next.id, String(live.revision), JSON.stringify(live.document));
@@ -90,7 +103,28 @@ function put(w: Work, next: SystemMapDocument, live = liveMap(w.ctx, next.id)) {
     w.warnings.push(
       `${counted(here.length, "player is", "players are")} in this system now and will see it at once: ${here.slice(0, 5).join(", ")}${here.length > 5 ? ` and ${here.length - 5} more` : ""}`,
     );
-  return putSystemMap(w.ctx, next, `developer:${w.operationId}`);
+  const archived = { next: 0 };
+  return putSystemMap(w.ctx, next, `developer:${w.operationId}`, {
+    onDeleteBody(body, motion) {
+      archiveRow(
+        w.ctx.db,
+        w.operationId,
+        archived,
+        "systemBody",
+        "deleted",
+        body,
+      );
+      archiveRow(
+        w.ctx.db,
+        w.operationId,
+        archived,
+        "bodyWorldMotion",
+        "deleted",
+        motion,
+      );
+    },
+    restoreBody,
+  });
 }
 /** A draft becomes the live map. */
 export function goLive(w: Work, draftId: string, revision: number) {
@@ -117,8 +151,43 @@ export function goLive(w: Work, draftId: string, revision: number) {
 /** The map as it was before a change of this tool. */
 export function mapBefore(w: Work, operationId: string) {
   const edit =
-    w.ctx.db.systemMapEdit.id.find(`developer:${operationId}`) ??
-    fail("The map from before is not kept any more");
-  put(w, plainSystemMap(JSON.parse(edit.beforeJson) as SystemMapDocument));
+      w.ctx.db.systemMapEdit.id.find(`developer:${operationId}`) ??
+      fail("The map from before is not kept any more"),
+    before = plainSystemMap(JSON.parse(edit.beforeJson) as SystemMapDocument),
+    live = liveMap(w.ctx, before.id);
+  if (live.revision !== edit.revision)
+    w.warnings.push(
+      "The live map was changed again after that edit. Undoing it puts the whole map back to how it was before",
+    );
+  const kept = archivedRows(w.ctx, w.schema, operationId),
+    bodies = new Map(
+      kept
+        .filter(({ table }) => table === "systemBody")
+        .map(({ row }) => [String(row.id), row]),
+    ),
+    motions = new Map(
+      kept
+        .filter(({ table }) => table === "bodyWorldMotion")
+        .map(({ row }) => [String(row.bodyId), row]),
+    );
+  put(w, before, live, (id) => {
+    const body = bodies.get(id),
+      motion = motions.get(id);
+    if (!body || !motion) return undefined;
+    return {
+      body: {
+        authoredKey: String(body.authoredKey),
+        massKg: Number(body.massKg),
+        charted: Boolean(body.charted),
+      },
+      motion: {
+        vx: Number(motion.vx),
+        vy: Number(motion.vy),
+        heading: Number(motion.heading),
+        omega: Number(motion.omega),
+        serverTick: BigInt(motion.serverTick as bigint),
+      },
+    };
+  });
   return edit.systemId;
 }
