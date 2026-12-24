@@ -41,7 +41,7 @@ class ReviewDatabaseTests(unittest.TestCase):
         publish.assert_not_called()
 
     def test_named_smoke_is_isolated_and_additive(self):
-        with patch.object(dev, "publish") as publish, patch.object(dev, "run") as run:
+        with patch.object(dev, "DB_URL", "http://127.0.0.2:5883"), patch.object(dev, "publish") as publish, patch.object(dev, "run") as run:
             self.invoke("smoke", "--smoke-name", "pressure-r006")
         expected = dev.CFG['project']['database'] + '-pressure-r006-smoke'
         publish.assert_called_once_with(expected, reset=False)
@@ -49,20 +49,20 @@ class ReviewDatabaseTests(unittest.TestCase):
 
     def test_fresh_smoke_uses_reserved_database_without_reset(self):
         fixture={'database':'live-check-r0001-smoke','smokeName':'check-r0001','evidenceDirectory':'/private/evidence'}
-        with patch('fresh_smoke.reserve',return_value=fixture) as reserve, patch.object(dev,'publish') as publish, patch.object(dev,'run') as run, contextlib.redirect_stdout(io.StringIO()):
+        with patch.object(dev,'DB_URL','http://127.0.0.2:5883'), patch('fresh_smoke.reserve',return_value=fixture) as reserve, patch.object(dev,'publish') as publish, patch.object(dev,'run') as run, contextlib.redirect_stdout(io.StringIO()):
             self.invoke('smoke','--smoke-name','check','--fresh-smoke')
         publish.assert_called_once_with(fixture['database'],reset=False)
         self.assertEqual(run.call_args.kwargs['env']['SIDEREAL_SMOKE_EVIDENCE_DIR'],fixture['evidenceDirectory'])
         reserve.assert_called_once()
 
     def test_fresh_flag_cannot_change_restart_or_main(self):
-        with patch('fresh_smoke.reserve') as reserve, patch.object(dev,'publish') as publish, contextlib.redirect_stderr(io.StringIO()):
+        with patch.object(dev,'DB_URL','http://127.0.0.2:5883'), patch('fresh_smoke.reserve') as reserve, patch.object(dev,'publish') as publish, contextlib.redirect_stderr(io.StringIO()):
             for args in [('publish','--fresh-smoke'),('smoke','--fresh-smoke'),('smoke-restart','--smoke-name','check','--fresh-smoke')]:
                 with self.subTest(args=args), self.assertRaises(SystemExit):self.invoke(*args)
         reserve.assert_not_called();publish.assert_not_called()
 
     def test_restart_uses_same_reserved_database_and_evidence(self):
-        with patch('fresh_smoke.evidence_directory',return_value='/private/exact') as evidence, patch('fresh_smoke.reserve') as reserve, patch.object(dev,'publish') as publish, patch.object(dev,'run') as run:
+        with patch.object(dev,'DB_URL','http://127.0.0.2:5883'), patch('fresh_smoke.evidence_directory',return_value='/private/exact') as evidence, patch('fresh_smoke.reserve') as reserve, patch.object(dev,'publish') as publish, patch.object(dev,'run') as run:
             self.invoke('smoke-restart','--smoke-name','check-r0001')
         expected=dev.CFG['project']['database']+'-check-r0001-smoke'
         self.assertEqual(run.call_args.kwargs['env']['SIDEREAL_SMOKE_DATABASE'],expected)
@@ -71,7 +71,7 @@ class ReviewDatabaseTests(unittest.TestCase):
         reserve.assert_not_called();publish.assert_not_called()
 
     def test_smoke_namespace_cannot_change_normal_publish(self):
-        with patch.object(dev, "publish") as publish, contextlib.redirect_stderr(io.StringIO()):
+        with patch.object(dev, "DB_URL", "http://127.0.0.2:5883"), patch.object(dev, "publish") as publish, contextlib.redirect_stderr(io.StringIO()):
             for command, name in [('publish', 'safe'), ('smoke', '../normal'), ('smoke', '')]:
                 with self.subTest(command=command, name=name), self.assertRaises(SystemExit):
                     self.invoke(command, '--smoke-name', name)

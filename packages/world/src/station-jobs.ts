@@ -13,6 +13,7 @@ import type world from "./index";
 import { chitsOf, CREDITS } from "@sidereal/content/currencies";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import { stationJob, type StationJob } from "@sidereal/content/station-jobs";
+import { RULE_LIMITS } from "@sidereal/scripting/rules";
 import {
   jobOpen,
   jobPay,
@@ -110,6 +111,11 @@ export function takeJobFor(
   const rows = [...ctx.db.characterJob.by_character.filter(actor.id)];
   if (rows.some((r) => jobOpen(r.state)))
     fail("Finish the job you have, or give it up first");
+  const openQuests = [
+    ...(ctx.db.characterQuest?.by_character.filter(actor.id) ?? []),
+  ].filter((q) => q.open).length;
+  if (openQuests >= RULE_LIMITS.quests)
+    fail(`You have ${openQuests} quests. Finish one, or give one up first`);
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const old = rows.find((r) => r.jobId === job.id);
   const ready = old ? jobReadyMicros(job, old.takenMicros) : 0n;

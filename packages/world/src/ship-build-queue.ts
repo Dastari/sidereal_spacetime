@@ -21,6 +21,7 @@ import {
 import type world from "./index";
 import type { Bill } from "@sidereal/content/industry-core";
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import {
   addBill,
   SHIP_MATERIALS_REVISION,
@@ -36,13 +37,17 @@ import {
   type BuildQueueStep,
   type ShipBuildMode,
 } from "@sidereal/sim/ship-build-queue";
-import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
+import {
+  SHIP_BUILD_SHOP_ID,
+  type MaterialSourceBreakdown,
+} from "@sidereal/sim/ship-build-quote";
 import { shipOrder } from "@sidereal/sim/ship-order";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { editVessel, PLAYER_PROFILE } from "@sidereal/sim/vessel-edit";
 import { activeCharacterFor } from "./active-character";
 import { connectedActor } from "./cargo-containers";
 import { markShipFlightDirty } from "./construction-flight-dirty";
+import { assertShipSizeAllowed } from "./hull-plans";
 import { commitPin, itemDefinitions } from "./item-definitions";
 import {
   contentsOf,
@@ -268,6 +273,57 @@ function sourceContainers(
   // 3. Player's personal inventory (pockets + equipped bags)
   for (const c of db.inventoryContainer.by_character.filter(actorId))
     push(c.id, false);
+  return out;
+}
+
+/** Per-source quantities across station storage, ship hold, crates aboard, and personal inventory. */
+export function availableMaterialSources(
+  ctx: Pick<Context, "db">,
+  actorId: string,
+  shipId: string,
+  stationId: string,
+): Record<string, MaterialSourceBreakdown> {
+  const out: Record<
+    string,
+    { station: number; hold: number; crates: number; inventory: number }
+  > = {};
+  const add = (
+    id: string,
+    bucket: "station" | "hold" | "crates" | "inventory",
+    qty: number,
+  ) => {
+    if (qty <= 0) return;
+    const row = (out[id] ??= { station: 0, hold: 0, crates: 0, inventory: 0 });
+    row[bucket] += qty;
+  };
+  if (stationId) {
+    for (const row of ctx.db.stationFreight.by_character.filter(actorId)) {
+      if (row.stationId === stationId && row.quality === COMMON)
+        add(row.definitionId, "station", row.quantity);
+    }
+  }
+  const seen = new Set<string>();
+  const scan = (
+    containerId: string,
+    bucket: "hold" | "crates" | "inventory",
+  ) => {
+    if (seen.has(containerId)) return;
+    const c = ctx.db.inventoryContainer.id.find(containerId);
+    if (!c || c.kind !== "grid") return;
+    seen.add(containerId);
+    for (const item of ctx.db.inventoryItem.by_container.filter(containerId)) {
+      if (item.equipmentSlot) continue;
+      if ([...ctx.db.inventoryContainer.by_parent_item.filter(item.id)].length)
+        continue;
+      add(item.definitionId, bucket, item.quantity ?? 1);
+    }
+  };
+  for (const b of ctx.db.instanceInventoryBinding.by_instance.filter(shipId))
+    scan(b.containerId, "hold");
+  for (const crate of ctx.db.shipCargoContainer.by_ship.filter(shipId))
+    scan(crate.id, "crates");
+  for (const c of ctx.db.inventoryContainer.by_character.filter(actorId))
+    scan(c.id, "inventory");
   return out;
 }
 
@@ -755,6 +811,7 @@ export function startShipBuildQueue(
   const plannedRev = nextRevision(instance, request);
   const commands = readOrder(args.commandsJson, plannedRev);
   const after = designAfter(berthed, commands);
+  assertShipSizeAllowed(ctx, actor.id, design.sizeClass, after.sizeClass);
   const order = shipOrder(design, after, catalog);
   if (!order.goesIn.length && !order.comesOut.length && !order.moves.length)
     fail("Nothing would change");
@@ -780,6 +837,9 @@ export function startShipBuildQueue(
   }
 
   const drone = BUILD_DRONE_SPECS[droneTier];
+  const [ox, oy] = prefabOrigin(design);
+  const floorM =
+    db.constructionDeck.id.find(instance.spawnDeckId)?.elevation ?? 0;
   const steps = buildQueueSteps(
     design,
     after,
@@ -788,6 +848,17 @@ export function startShipBuildQueue(
     drone,
     droneCount,
     required,
+  ).map((s) =>
+    s.targetPlanAt
+      ? {
+          ...s,
+          targetLocal: [
+            oy - s.targetPlanAt[1],
+            s.targetPlanAt[0] - ox,
+            floorM + (s.targetExterior ? 2.9 : 2.35),
+          ] as readonly [number, number, number],
+        }
+      : s,
   );
   if (!steps.length) fail("Nothing would change");
 
@@ -1063,6 +1134,11 @@ export function ownShipBuildQueue(ctx: ReadContext): QueueViewRow[] {
   for (const q of ctx.db.shipBuildQueue.by_character.filter(actor.id)) {
     const steps = JSON.parse(q.stepsJson) as BuildQueueStep[];
     const current = steps[q.currentStep];
+    const next = steps[q.currentStep + 1];
+    let remainingMicros = 0n;
+    for (let i = q.currentStep + 1; i < steps.length; i++) {
+      remainingMicros += BigInt(steps[i]!.durationMicros);
+    }
     rows.push({
       shipId: q.shipId,
       stationId: q.stationId,
@@ -1071,6 +1147,11 @@ export function ownShipBuildQueue(ctx: ReadContext): QueueViewRow[] {
       currentStep: q.currentStep,
       totalSteps: steps.length,
       currentLabel: current?.label ?? "",
+      nextLabel: next?.label ?? "",
+      remainingSeconds: Number(remainingMicros / 1_000_000n),
+      currentTargetJson: current?.targetLocal
+        ? JSON.stringify(current.targetLocal)
+        : "",
       stepStartedMicros: q.stepStartedMicros,
       stepFinishesMicros: q.stepFinishesMicros,
       workSecondsUsed: q.workSecondsUsed,

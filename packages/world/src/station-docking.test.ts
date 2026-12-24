@@ -1,15 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Identity } from "spacetimedb";
 
-vi.mock("spacetimedb/server", () => {
-  const chain: any = new Proxy({}, { get: () => () => chain });
-  return {
-    SenderError: class extends Error {},
-    Range: class {},
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 /** Whether the ships of a test have the deeper hull (#903). */
 const look = vi.hoisted(() => ({ deep: false }));
 vi.mock("@sidereal/content/ship-structure-paint", () => ({

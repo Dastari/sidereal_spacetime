@@ -1,3 +1,4 @@
+import { gameAudio } from "../game-audio";
 /**
  * The window in which somebody builds a ship: the picture with the design in it, the hand, the camera
  * and the panels. Players (#985, `mode.ts`) and developers (#876) use the same one. It knows nothing
@@ -59,6 +60,9 @@ export interface ShipBenchHost {
   readonly place: () => string;
   /** Where parts come from, with prices. Left out: every part there is, without any. */
   readonly shop?: () => ShipShop;
+  /** When defined, shelf shows material instead of credits (buildMode === "queue", #986). */
+  readonly queueShelf?: () =>
+    { readonly ownPart: (partItemId: string) => number } | undefined;
   /** The ground the design has to stay on. Left out: no border is drawn. */
   readonly border?: (ship: ShipPrefabDocumentV1) => VesselPlan;
   /** What is to be paid, with the button for it. Left out: no money is shown. */
@@ -69,6 +73,8 @@ export interface ShipBenchHost {
   readonly leaving?: () => { title: string; message: string } | undefined;
   /** Nothing can be done now: an answer is on its way. */
   readonly busy?: () => boolean;
+  /** Design editing is locked (e.g. while a build queue is running on this ship, #986). */
+  readonly locked?: () => boolean;
   /** Dialogs of the host, drawn over the panels. */
   readonly over?: () => void;
   readonly closed: () => void;
@@ -127,6 +133,7 @@ export function looseShow(design: ShipDesign, modelled = true): LooseShow {
   };
 }
 export function openShipBench(host: ShipBenchHost, first: BenchShip) {
+  gameAudio.prepare("snap");
   const overlay = mountCanvasOverlay(
     `${host.title}. Click a part and click where it should stand. R turns it, M moves, X swaps, Delete takes out, Escape puts away or leaves. Q and E turn the ship, F shows all of it.`,
     host.covered,
@@ -141,7 +148,8 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     screen = createShipDesigner(ui),
     leaving = createAlertDialog(ui, "designer-leave-ask"),
     toasts = createToasts(ui, "designer-notes"),
-    busy = () => !!host.busy?.();
+    busy = () => !!host.busy?.(),
+    locked = () => !!host.locked?.();
 
   let closed = false,
     ship = first,
@@ -234,17 +242,18 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     if (!shelf || shelf.ship !== design.ship || now - shelf.at > SHELVES_MS)
       shelf = {
         ...{ ship: design.ship, at: now },
-        groups: shelfGroups(design, host.shop?.()),
+        groups: shelfGroups(design, host.shop?.(), host.queueShelf?.()),
       };
     return shelf.groups;
   };
   /** Parts that can be had now, for a swap. */
   const offered = () => {
     const shop = host.shop?.();
+    const inQueue = !!host.queueShelf?.();
     return design.catalog
       .list()
       .filter(({ id }) => {
-        if (!shop) return true;
+        if (!shop || inQueue) return true;
         const offer = shop.part(id);
         return !!offer && offer.left + (offer.own ?? 0) > 0;
       })
@@ -270,21 +279,25 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
   ui.draw = () => {
     screen.draw({
       ...{ title: host.title, shipName: ship.name, place: host.place() },
-      undo: step(design.undoLabel, design.undo),
-      redo: step(design.redoLabel, design.redo),
+      undo: locked() ? undefined : step(design.undoLabel, design.undo),
+      redo: locked() ? undefined : step(design.redoLabel, design.redo),
       leave,
       shelf: {
-        groups: design.swapping ? swapGroups(design, host.shop?.()) : groups(),
-        picked:
-          design.fitting?.what ??
-          (design.held?.from ? undefined : design.held?.what),
+        groups: design.swapping
+          ? swapGroups(design, host.shop?.(), host.queueShelf?.())
+          : groups(),
+        picked: locked()
+          ? undefined
+          : (design.fitting?.what ??
+            (design.held?.from ? undefined : design.held?.what)),
         pick: (id) => {
+          if (locked()) return;
           if (design.swapping) return tell(design.swapFor(id));
           design.pick(id);
           changed();
         },
       },
-      piece: piece(),
+      piece: locked() ? undefined : piece(),
       numbers: numberGroups(before, statsOf(design)),
       problems: design.problems.map(({ text }) => text),
       notice: host.notice?.(),
@@ -348,6 +361,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     if (!typing) e.stopImmediatePropagation();
     if (typing || ui.blocked() || busy()) return;
     if (e.ctrlKey || e.metaKey) {
+      if (locked()) return;
       const back = e.code === "KeyZ" && !e.shiftKey,
         again = e.code === "KeyY" || (e.code === "KeyZ" && e.shiftKey);
       if (!back && !again) return;
@@ -382,7 +396,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       ...{ KeyR: "turn", KeyM: "move", KeyX: "swap" },
       ...{ Delete: "out", Backspace: "out" },
     }[e.code];
-    if (!action) return;
+    if (!action || locked()) return;
     e.preventDefault();
     act(action);
   };
@@ -467,13 +481,18 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     const was = press;
     if (was?.id !== e.pointerId) return;
     press = undefined;
-    if (e.type !== "pointerup" || was.moved || was.button !== 0) return;
-    if (design.held) {
-      carry(e);
-      return tell(design.place());
-    }
+    if (e.type !== "pointerup" || was.moved || was.button !== 0 || locked())
+      return;
     const hit = under(e);
-    if (design.fitting) return hit && tell(design.fitInto(hit.id));
+    if (design.held || design.fitting) {
+      if (design.held) carry(e);
+      else if (!hit) return;
+      const prior = design.ship;
+      const problems = design.held ? design.place() : design.fitInto(hit!.id);
+      if (prior !== design.ship && !problems.length)
+        gameAudio.play("snap", 0.58);
+      return tell(problems);
+    }
     design.select(hit?.id);
     changed();
   };

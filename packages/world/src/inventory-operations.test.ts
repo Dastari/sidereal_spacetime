@@ -1,24 +1,7 @@
 import { expect, test, vi } from "vitest";
-vi.mock("spacetimedb/server", () => ({
-  SenderError: class extends Error {},
-  table: () => ({}),
-  t: new Proxy(
-    {},
-    {
-      get: () => () => ({
-        primaryKey() {
-          return this;
-        },
-        unique() {
-          return this;
-        },
-        default() {
-          return this;
-        },
-      }),
-    },
-  ),
-}));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 import {
   dropItem,
   transferItem,

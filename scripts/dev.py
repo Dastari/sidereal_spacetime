@@ -6,6 +6,7 @@ import argparse
 import base64
 import errno
 import fcntl
+import ipaddress
 import json
 import os
 import re
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import time
 import tomllib
+from urllib.parse import urlsplit
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +25,9 @@ STATE = ROOT / '.runtime'
 STATE.mkdir(exist_ok=True, mode=0o700)
 TOOLS = ROOT / '.tools/spacetime'
 CLI = [str(TOOLS / 'spacetime'), f'--root-dir={TOOLS}']
+LIVE_SERVER_PORT = int(CFG['server']['port'])
+PROTECTED_LIVE_PORTS = frozenset({3100})
+SMOKE_COMMANDS = ('smoke', 'smoke-prepare', 'smoke-update', 'smoke-restart', 'smoke-auth-admission')
 DB_URL = f"http://{CFG['server']['host']}:{CFG['server']['port']}"
 # Long-running services with a supervised foreground mode (`<name>-serve`). Each may be
 # owned by a systemd unit named in dev.toml [systemd] (installed from ops/systemd/).
@@ -55,6 +60,99 @@ def validate_operator_identity(value):
 def is_isolated_smoke_database(database):
     live = CFG['project']['database']
     return bool(database) and database != live and database.endswith('-smoke')
+
+
+def _live_data_dirs():
+    dirs = [ROOT / '.spacetime-data', Path('/root/sidereal_spacetime/.spacetime-data')]
+    resolved = []
+    for path in dirs:
+        try:
+            resolved.append(path.resolve())
+        except OSError:
+            resolved.append(path)
+    return resolved
+
+
+def _path_overlaps(candidate, protected):
+    c = Path(candidate).resolve()
+    p = Path(protected).resolve()
+    return c == p or p in c.parents or c in p.parents
+
+
+def _command_flag_value(command, flag):
+    if not isinstance(command, (list, tuple)):
+        return None
+    prefix = flag + '='
+    for index, part in enumerate(command):
+        if part == flag and index + 1 < len(command):
+            return command[index + 1]
+        if isinstance(part, str) and part.startswith(prefix):
+            return part[len(prefix):]
+    return None
+
+
+def _listen_addr_port(addr):
+    if not isinstance(addr, str) or ':' not in addr:
+        return None
+    try:
+        return int(addr.rsplit(':', 1)[1])
+    except ValueError:
+        return None
+
+
+def _is_loopback_host(hostname):
+    if not hostname:
+        return False
+    if hostname == 'localhost':
+        return True
+    try:
+        return ipaddress.ip_address(hostname).is_loopback
+    except ValueError:
+        return False
+
+
+def require_isolated_smoke_target(url=None, data_dir=None):
+    """Refuse any smoke operation targeting the live server port or live data directory (#457)."""
+    target_url = DB_URL if url is None else url
+    try:
+        parsed = urlsplit(target_url)
+        port = parsed.port
+    except ValueError as error:
+        raise RuntimeError(f'Smoke commands require a valid loopback http://host:port URL (got {target_url!r}).') from error
+    if (
+        parsed.scheme != 'http'
+        or not _is_loopback_host(parsed.hostname)
+        or port is None
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path not in ('', '/')
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise RuntimeError(
+            f'Smoke commands require an isolated loopback http://host:port server (got {target_url!r}).'
+        )
+    if port in PROTECTED_LIVE_PORTS or port == LIVE_SERVER_PORT:
+        raise RuntimeError(
+            f'Smoke commands refuse live server port {port} ({target_url}); '
+            'point smoke at a private non-live server and data directory.'
+        )
+    live_dirs = _live_data_dirs()
+    if data_dir is not None:
+        resolved = Path(data_dir).resolve()
+        if any(_path_overlaps(resolved, live_dir) for live_dir in live_dirs):
+            raise RuntimeError(
+                f'Smoke commands refuse live data directory {resolved}; use a private throw-away data directory.'
+            )
+    row = load().get('database')
+    if row and alive(row):
+        row_dir = _command_flag_value(row.get('command'), '--data-dir')
+        row_port = _listen_addr_port(_command_flag_value(row.get('command'), '--listen-addr'))
+        if row_dir is not None and any(_path_overlaps(row_dir, live_dir) for live_dir in live_dirs):
+            if row_port is None or row_port == port:
+                raise RuntimeError(
+                    f'Smoke commands refuse a database server backed by live data directory {Path(row_dir).resolve()}.'
+                )
 
 
 def cli_env(module_env=None):
@@ -128,10 +226,13 @@ def run(command, **kwargs):
 
 
 def cli(*arguments, env=None):
-    if env is None and arguments and arguments[0] == 'publish':
+    if arguments and arguments[0] == 'publish':
         if len(arguments) >= 2 and '--env-only' not in arguments and is_isolated_smoke_database(arguments[1]):
-            env = smoke_env()
-        else:
+            server_url = _command_flag_value(arguments, '--server') or DB_URL
+            require_isolated_smoke_target(server_url)
+            if env is None:
+                env = smoke_env()
+        elif env is None:
             env = cli_env()
     return run(CLI + list(arguments), **({} if env is None else {'env': env}))
 
@@ -455,8 +556,10 @@ def require_development():
 
 def publish(database=None, reset=False, *, operator_identity=None):
     require_development()
-    run(["npm", "run", "typecheck", "--workspace", "@sidereal/world"])
     target = database or CFG['project']['database']
+    if is_isolated_smoke_database(target):
+        require_isolated_smoke_target(DB_URL)
+    run(["npm", "run", "typecheck", "--workspace", "@sidereal/world"])
     if operator_identity is not None:
         env = cli_env({OPERATOR_IDENTITY_ENV_KEY: validate_operator_identity(operator_identity)})
     elif is_isolated_smoke_database(target):
@@ -580,6 +683,10 @@ def main():
     parser.add_argument('--prefab', action='store_true', help='Assign, walk and fly a developer prefab ship in an isolated module copy')
     parser.add_argument('--smoke-name', help='Separate named smoke database; additive publication, never reset')
     parser.add_argument('--fresh-smoke', action='store_true', help='Reserve an unused numbered fixture for a named smoke run; never reset')
+    parser.add_argument('--group', help='Smoke group(s) to run (ships, inventory, combat, station, comma-separated, or all); smoke only')
+    parser.add_argument('--parallel', action='store_true', help='Run selected smoke groups side by side in separate isolated -smoke databases; smoke only')
+    parser.add_argument('--private-server', action='store_true', help='Start a private throw-away SpacetimeDB server off port 3100 for this smoke run; smoke only')
+    parser.add_argument('--private-port', type=int, help='Explicit non-3100 port for --private-server')
     parser.add_argument('--archive', help='Private cold archive; restore-review-prepare only')
     parser.add_argument('--expected-sha256', help='Pinned cold archive digest; restore-review-prepare only')
     parser.add_argument('--database', help='Explicit database name; env-list and env-set only')
@@ -600,9 +707,12 @@ def main():
         parser.error('--capacity requires smoke --clients 50|100 --smoke-name LABEL --fresh-smoke')
     if args.clients is not None and not args.capacity:
         parser.error('--clients requires --capacity')
-    if args.capacity:
-        from capacity_smoke_module import validate_target
-        validate_target(sys.modules[__name__])
+    if (args.group is not None or args.parallel or args.private_server or args.private_port is not None) and command != 'smoke':
+        parser.error('--group, --parallel, --private-server and --private-port require the smoke command')
+    if (args.group is not None or args.parallel) and (args.prefab or args.capacity):
+        parser.error('--group and --parallel cannot be combined with --prefab or --capacity')
+    if args.private_port is not None and not args.private_server:
+        parser.error('--private-port requires --private-server')
     smoke_database = CFG['project']['database'] + '-smoke'
     if args.smoke_name is not None:
         if command not in ('smoke', 'smoke-restart', 'smoke-auth-admission', 'smoke-update', 'env-list', 'env-set') or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,39}', args.smoke_name):
@@ -643,6 +753,12 @@ def main():
                     validate_operator_identity(args.operator_identity)
                 except ValueError as error:
                     parser.error(str(error))
+    # --private-server starts a server of its own; every publish to it is checked again.
+    if command in SMOKE_COMMANDS and not args.private_server:
+        require_isolated_smoke_target(DB_URL)
+    if args.capacity:
+        from capacity_smoke_module import validate_target
+        validate_target(sys.modules[__name__])
     if command.endswith('-serve'):
         return serve(command.removesuffix('-serve'))
     if command.startswith('restore-review-'):
@@ -705,6 +821,7 @@ def main():
                 capacity_servers = STATE / 'capacity-servers'
                 capacity_servers.mkdir(exist_ok=True, mode=0o700)
                 server_directory = Path(tempfile.mkdtemp(prefix='run-', dir=capacity_servers))
+                require_isolated_smoke_target(DB_URL, data_dir=server_directory)
                 database_up(publish_module=False, data_dir=server_directory)
                 fixture = reserve(sys.modules[__name__], args.smoke_name)
                 print(json.dumps({'freshCapacitySmoke': fixture}), flush=True)
@@ -732,6 +849,32 @@ def main():
                     raise RuntimeError('Capacity driver failed; inspect the sanitized capacity-result.json') from None
             finally:
                 down('database')
+            return
+        if command == 'smoke' and (args.group is not None or args.parallel or args.private_server) and not args.prefab and not args.capacity:
+            from smoke_groups import parse_groups, private_smoke_server, run_smoke_groups
+            try:
+                selected_groups = parse_groups(args.group)
+            except ValueError as error:
+                parser.error(str(error))
+            if args.private_server:
+                with private_smoke_server(sys.modules[__name__], port=args.private_port) as private_url:
+                    run_smoke_groups(
+                        sys.modules[__name__],
+                        selected_groups,
+                        url=private_url,
+                        smoke_name=args.smoke_name,
+                        parallel=args.parallel,
+                        reset=args.smoke_name is None,
+                    )
+            else:
+                run_smoke_groups(
+                    sys.modules[__name__],
+                    selected_groups,
+                    url=DB_URL,
+                    smoke_name=args.smoke_name,
+                    parallel=args.parallel,
+                    reset=args.smoke_name is None,
+                )
             return
         evidence = None
         if args.fresh_smoke:

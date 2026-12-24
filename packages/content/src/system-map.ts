@@ -51,8 +51,30 @@ export interface AsteroidField extends MapPoint {
   maxRadius: number;
   resources: { resource: string; chance: number }[];
 }
+export interface MapGate {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  /** Direction ships face on arrival/departure, radians (0 = +Y). */
+  heading: number;
+  /** Look ID from `@sidereal/content/jump-gates` ("halves" | "ring"). */
+  look?: string;
+  destinationSystemId?: string;
+  destinationGateId?: string;
+}
+export interface MapDepot {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  /** Service radius in metres (fuel and station ammo shop). */
+  radiusM: number;
+}
 export interface SystemMapDocument {
   zones?: MapZone[];
+  gates?: MapGate[];
+  depots?: MapDepot[];
   color?: string;
   version: 1;
   id: string;
@@ -100,6 +122,25 @@ export function newSystemMap(
     backgroundId: DEFAULT_SPACE_VISTA,
     bodies,
     fields: [],
+  };
+}
+export function newMapGate(id: string, x = 0, y = 0): MapGate {
+  return {
+    id,
+    name: "New jump gate",
+    x,
+    y,
+    heading: 0,
+    look: "halves",
+  };
+}
+export function newMapDepot(id: string, x = 0, y = 0): MapDepot {
+  return {
+    id,
+    name: "New service depot",
+    x,
+    y,
+    radiusM: 250,
   };
 }
 export function newAsteroidField(id: string, x = 0, y = 0): AsteroidField {

@@ -1,0 +1,114 @@
+{
+  "name": "06-theme-finale-v02b",
+  "bpm": 100.91743119266054,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 55,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 55,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.4727207,
+      "clips": [
+        {
+          "file": "98d22b358764ba76de5cfd3c7930a398c1a1fd497ade365de8e5f74768eecc84.opus",
+          "step": 0,
+          "frames": 456611,
+          "offset": 0.0
+        },
+        {
+          "file": "d81e37639f1f2f69f2c2a054949419f0548d32558140ad2df025757061bfe1ae.opus",
+          "step": 1536,
+          "frames": 456611,
+          "offset": 0.12
+        },
+        {
+          "file": "71f866d91276e357e482946164ec647015f2c3a0662c9ea5c88060faecb1bd10.opus",
+          "step": 3072,
+          "frames": 456611,
+          "offset": 0.12
+        },
+        {
+          "file": "f861b7bbf34f807f8cc713b26fee8ecf1e6245654283060a77b59600b32cb711.opus",
+          "step": 4608,
+          "frames": 456611,
+          "offset": 0.12
+        },
+        {
+          "file": "7a2c04092c368e9d9d2234a9a85e47f21257b1481377f1f0a9969bbf104d4cde.opus",
+          "step": 6144,
+          "frames": 456611,
+          "offset": 0.12
+        },
+        {
+          "file": "10b9c4fb899d37b83518a637929ad436a6c285ece3034e819be1e88e0ad9fc2c.opus",
+          "step": 7680,
+          "frames": 456610,
+          "offset": 0.12
+        },
+        {
+          "file": "65f7767c42d33007eca3cca827486f980a86d8721481cb12f7b959249d0db825.opus",
+          "step": 9216,
+          "frames": 456611,
+          "offset": 0.12
+        },
+        {
+          "file": "22b7d1ba15e9efd3ac435c9081e22672b12c93dff0553001e8f4101151010423.opus",
+          "step": 10752,
+          "frames": 456611,
+          "offset": 0.12
+        },
+        {
+          "file": "15cd817563f09350d4e5a7e3ed4b98b8da3d8fec38f315ce9a59fd9a2782eab1.opus",
+          "step": 12288,
+          "frames": 456611,
+          "offset": 0.12
+        },
+        {
+          "file": "80484f758606df571849790445786690ee0813729e752fe88d8f36fbde0607c2.opus",
+          "step": 13824,
+          "frames": 456611,
+          "offset": 0.12
+        },
+        {
+          "file": "a603f64b240f35dce0798247f93149e0100bc33ae01cf5e1a5a9474eea436bd7.opus",
+          "step": 15360,
+          "frames": 456611,
+          "offset": 0.12
+        },
+        {
+          "file": "f84570fa6add7ea59ffa201c76636c35d1710e0c02f0c756744cee26ee0c087b.opus",
+          "step": 16896,
+          "frames": 456611,
+          "offset": 0.12
+        },
+        {
+          "file": "01de01ba08f856204df2040f540bea3c6088534ed3db355250801ffa6c244fe1.opus",
+          "step": 18432,
+          "frames": 456611,
+          "offset": 0.12
+        },
+        {
+          "file": "f57d1f98ba4363b545361dd5537a264f17610ba0ea623bec7fefcc1242680617.opus",
+          "step": 19968,
+          "frames": 342458,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

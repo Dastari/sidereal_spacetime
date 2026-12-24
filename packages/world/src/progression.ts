@@ -32,6 +32,7 @@ import {
   type PayState,
 } from "@sidereal/sim/progression";
 import { activeCharacterFor } from "./active-character";
+import { creditHullPlanXp } from "./hull-plans";
 import { serviceStation } from "./ship-service-station";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -176,6 +177,7 @@ function writePay(
       skill: deed.skill,
       experience,
     });
+  creditHullPlanXp(ctx, characterId, earned);
 }
 
 const ACTIVITY_STEP_MICROS = 30_000_000n;

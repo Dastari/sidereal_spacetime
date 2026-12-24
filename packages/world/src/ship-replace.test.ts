@@ -2,15 +2,9 @@ import { writeShipMotion } from "./ship-motion";
 import { expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
 import { readFileSync } from "node:fs";
-vi.mock("spacetimedb/server", () => {
-  const chain: any = new Proxy({}, { get: () => () => chain });
-  return {
-    SenderError: class extends Error {},
-    Range: class {},
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 vi.mock("./auth", () => ({
   requireGame: (ctx: { live: boolean }) => {
     if (!ctx.live) throw Error("Live game required");
@@ -50,6 +44,7 @@ type Row = Record<string, any>;
 const PRIMARY: Record<string, string> = {
   stationBerthClaim: "shipId",
   stationFreightOrigin: "freightId",
+  characterHullPlan: "characterId",
   shipFurnishingState: "shipId",
   shipBuildQueue: "shipId",
   shipBuildWake: "scheduledId",

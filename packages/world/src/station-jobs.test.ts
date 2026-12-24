@@ -1,14 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { Identity } from "spacetimedb";
-vi.mock("spacetimedb/server", () => {
-  const chain: any = new Proxy({}, { get: () => () => chain });
-  return {
-    SenderError: class extends Error {},
-    Range: class {},
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 vi.mock("./auth", () => ({ requireGame: () => {}, canReadGame: () => true }));
 import { CHIT_LIMIT } from "@sidereal/content/currencies";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";

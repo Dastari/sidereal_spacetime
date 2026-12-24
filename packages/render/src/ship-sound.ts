@@ -5,6 +5,7 @@ import { muffled } from "./muffle";
 import { sampleBank } from "./sample-bank";
 import {
   takes,
+  revisedShipSounds,
   LOOP_GUARD,
   LOOP_SECONDS,
   type ShipCue,
@@ -57,7 +58,7 @@ export type Belt = Located & {
   speed: number;
   load: number;
 };
-// Repetition intervals double as priority. Only the most urgent call repeats.
+// Smaller values win. A sustained warning only sounds on entry.
 const periods = {
   incoming: 2.6,
   critical: 3,
@@ -92,14 +93,15 @@ export type LocatedLoop = Located & {
     | "drone-heavy"
     | "drone-siren"
     | "gate-hum"
-    | "jump-travel";
+    | "jump-travel"
+    | "tractor-hold";
   /** 0..1 before distance. */
   level?: number;
   rate?: number;
 };
 export type ShipTelemetry = {
   loops?: readonly LocatedLoop[];
-  /** Cues of nearby things, loaded ahead: a first play that must load is dropped after 0.18 s. */
+  /** Cues to warm before an action. Cold one-shots are dropped. */
   soon?: readonly ShipCue[];
   room?: "bridge" | "quarters" | "cargo" | "corridor" | "engine-room";
   alarms?: readonly Alarm[];
@@ -145,7 +147,7 @@ export function beltMix(belts: readonly Belt[]) {
   };
 }
 export const shipUrl = (key: ShipCue | ShipLoop) =>
-  "/audio/ship/r002/" + key + ".opus";
+  `/audio/ship/${revisedShipSounds.has(key) ? "r003" : "r002"}/${key}.opus`;
 export function shipSamples(ctx: BaseAudioContext) {
   const bank = sampleBank(ctx),
     last = new Map<ShipCue, number>();
@@ -161,9 +163,11 @@ export function shipSamples(ctx: BaseAudioContext) {
     const count = takes[key],
       prev = last.get(key) ?? -1;
     const i =
-      count === 1
-        ? 0
-        : (prev + 1 + Math.floor(Math.random() * (count - 1))) % count;
+      prev < 0
+        ? Math.floor(Math.random() * count)
+        : count === 1
+          ? 0
+          : (prev + 1 + Math.floor(Math.random() * (count - 1))) % count;
     last.set(key, i);
     const duration = buffer.duration / count;
     return {
@@ -326,8 +330,7 @@ export function shipBeds(
       );
     }
   }
-  let nextAlarm = 0,
-    alarm: Alarm | undefined;
+  let alarm: Alarm | undefined;
   let beat: number | undefined;
   function beltEvents(next: ShipTelemetry["beltBeat"]) {
     const last = beat;
@@ -345,7 +348,14 @@ export function shipBeds(
     }
     const ranked = [...nearest.values()].sort((a, b) => heard(b) - heard(a));
     for (const [i, e] of ranked.slice(0, 2).entries())
-      play(e.cue, 0.62 * range(e), e.pan, i * 0.058, 1, e);
+      play(
+        e.cue,
+        (e.cue === "jam" ? 0.68 : 0.62) * range(e),
+        e.pan,
+        i * 0.058,
+        1,
+        e,
+      );
   }
   const previous = new Map<string, Machine["state"]>();
   function update(s: SoundState) {
@@ -356,9 +366,18 @@ export function shipBeds(
       eva = s.scene === "eva";
     target(filter.frequency, eva ? 1450 : s.exterior ? 10800 : 5900);
     if (!menu) {
+      const room = eva
+        ? "suit"
+        : (s.room ?? (s.scene === "helm" ? "bridge" : "corridor"));
       bed(
-        eva ? "suit" : (s.room ?? (s.scene === "helm" ? "bridge" : "corridor")),
-        s.powered || eva ? 0.56 : 0.17,
+        room,
+        !s.powered && !eva
+          ? 0.17
+          : room === "bridge"
+            ? 0.46
+            : room === "corridor"
+              ? 0.47
+              : 0.56,
       );
       if (!eva && s.powered) {
         bed("reactor", 0.27);
@@ -368,8 +387,6 @@ export function shipBeds(
       if (s.breach) bed("rush", 0.65);
       drives(s);
       if (before && before.scene === s.scene) {
-        if (before.powered !== s.powered)
-          play(s.powered ? "ignite" : "shutdown", 0.63);
         if (!!before.boost !== !!s.boost) play(s.boost ? "boost" : "boost-off");
         if (before.thrust < 0.78 && s.thrust >= 0.78 && !eva)
           play("creak", 0.52);
@@ -437,10 +454,17 @@ export function shipBeds(
       let call: Alarm | undefined;
       for (const a of s.alarms ?? [])
         if (!call || periods[a] < periods[call]) call = a;
-      if (call && (call !== alarm || ctx.currentTime >= nextAlarm)) {
-        play(call, 0.65);
-        nextAlarm = ctx.currentTime + periods[call];
-      }
+      if (call && call !== alarm)
+        play(
+          call,
+          call === "oxygen"
+            ? 0.92
+            : call === "warning"
+              ? 0.82
+              : call === "incoming"
+                ? 0.94
+                : 0.65,
+        );
       alarm = call;
     } else {
       beat = undefined;

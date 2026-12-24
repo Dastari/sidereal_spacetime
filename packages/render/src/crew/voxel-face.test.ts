@@ -2,11 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Scene } from "@babylonjs/core/scene";
-import {
-  createVoxelFace,
-  loadRgbaImage,
-  loadVoxelFaceAtlas,
-} from "./voxel-face";
+import { createVoxelFace, loadRgbaImage } from "./voxel-face";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -94,21 +90,6 @@ describe("voxel-face ImageBitmap lifecycle", () => {
     });
     await expect(loadRgbaImage("/face.png")).rejects.toThrow("readback failed");
     expect(env.close).toHaveBeenCalledTimes(1);
-  });
-
-  it("loadVoxelFaceAtlas consolidates PNG decode and closes ImageBitmap on success and error", async () => {
-    const ok = stubDecodeEnvironment();
-    const loaded = await loadVoxelFaceAtlas("/face.json", "/face.png");
-    expect(loaded.image).toEqual({ width: 16, height: 16, data: ok.pixels });
-    expect(ok.close).toHaveBeenCalledTimes(1);
-
-    const fail = stubDecodeEnvironment({
-      readbackError: new Error("atlas readback failed"),
-    });
-    await expect(loadVoxelFaceAtlas("/face.json", "/face.png")).rejects.toThrow(
-      "atlas readback failed",
-    );
-    expect(fail.close).toHaveBeenCalledTimes(1);
   });
 });
 

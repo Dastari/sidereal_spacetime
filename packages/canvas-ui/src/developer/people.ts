@@ -1,0 +1,362 @@
+/**
+ * The People room of developer mode (#876, #877): station posts and shopkeepers
+ * on the real station floor plan, matching `attachments/developer-mode/people.webp`.
+ * Reuses the exact layout and kit parts of `system.ts` (outliner, map view, panel,
+ * property grid, toolbar).
+ */
+import { createMapView, type MapFrame } from "../kit/data/map-view";
+import { createPropertyGrid } from "../kit/data/property-grid";
+import type { PropertyGroup } from "../kit/data/property-grid";
+import type { CollectionStatus } from "../kit/data/paint";
+import { drawStatusMessage } from "../kit/data/paint";
+import { pushControl } from "../kit/data/interaction";
+import { drawButton } from "../kit/display/button";
+import type { KitIcon } from "../kit/display/icon";
+import { drawIcon } from "../kit/display/icon";
+import { drawPlate } from "../kit/display/hud";
+import { alpha, clampLines, drawText, textWidth } from "../kit/display/text";
+import { drawToolbar, type ToolbarItem } from "../kit/overlays/toolbar";
+import type { Rect } from "../layout";
+import { palette, type CanvasUI } from "../toolkit";
+import {
+  createDeveloperOutliner,
+  type DeveloperOutlinerProps,
+} from "./outliner";
+import { drawDeveloperPanel } from "./panel";
+import { systemLayout } from "./system";
+
+type Place = { readonly x: number; readonly y: number };
+export interface PeopleFloorRoom {
+  readonly id: string;
+  readonly name: string;
+  readonly color: string;
+  readonly outline: readonly Place[];
+}
+export interface PeopleFloorPerson extends Place {
+  readonly id: string;
+  readonly name: string;
+  readonly icon: KitIcon;
+  readonly color: string;
+  /** Direction they face, radians (0 = +Y, counter-clockwise). */
+  readonly facing: number;
+  readonly seated?: boolean;
+  readonly draggable?: boolean;
+}
+export interface PeopleFloorLink {
+  readonly id: string;
+  readonly from: Place;
+  readonly to: Place;
+  readonly color?: string;
+}
+export interface DeveloperPeopleProps {
+  readonly outliner: DeveloperOutlinerProps;
+  /** Bottom button in the outliner ("+ New person"), when editing a draft. */
+  readonly add?: {
+    readonly label: string;
+    readonly run: () => void;
+    readonly disabled?: boolean;
+  };
+  readonly tools: readonly ToolbarItem[];
+  readonly title: string;
+  readonly detail: string;
+  readonly floor?: {
+    readonly bounds: readonly [number, number, number, number];
+    readonly rooms: readonly PeopleFloorRoom[];
+    readonly people: readonly PeopleFloorPerson[];
+    readonly links?: readonly PeopleFloorLink[];
+  };
+  readonly status?: CollectionStatus;
+  readonly selected?: string;
+  readonly select: (id: string | undefined) => void;
+  /** Drag a standing post to a new spot on the floor. `done`: pointer released. */
+  readonly move?: (id: string, to: Place, done: boolean) => void;
+  readonly placing?: {
+    readonly label: string;
+    readonly put: (at: Place) => void;
+  };
+  readonly form?: {
+    readonly title: string;
+    readonly detail: string;
+    readonly icon: KitIcon;
+    readonly tools: readonly ToolbarItem[];
+    readonly groups: readonly PropertyGroup[];
+    /** Optional 3D crew portrait drawn at the top of the right panel. */
+    readonly portrait?: (r: Rect) => void;
+    readonly close: () => void;
+  };
+}
+
+const BAR = 44;
+
+export function createDeveloperPeople(ui: CanvasUI, id: string) {
+  const outliner = createDeveloperOutliner(ui, id + "-list", {
+      expanded: ["shops", "guards", "visitors"],
+    }),
+    grid = createPropertyGrid(ui, id + "-fields", { label: "Values" }),
+    view = createMapView(ui, id + "-floor", {
+      label: "Station floor plan",
+      limits: [0.02, 2],
+      margin: 40,
+    });
+  let last: MapFrame | undefined;
+
+  const drag = (
+    frame: MapFrame,
+    from: Place,
+    move: (to: Place, done: boolean) => void,
+  ) => {
+    let to = from;
+    return {
+      drag: (dx: number, dy: number) => {
+        const { scale } = frame.camera;
+        to = { x: to.x + dx * scale, y: to.y - dy * scale };
+        move(to, false);
+      },
+      drop: () => move(to, true),
+      cancel: () => move(from, true),
+    };
+  };
+  let held: { key: string; grip: ReturnType<typeof drag> } | undefined;
+  const grip = (
+    key: string,
+    frame: MapFrame,
+    from: Place,
+    move: ((to: Place, done: boolean) => void) | undefined,
+  ) => {
+    if (!move) return {};
+    const own = () => {
+      if (held?.key !== key) held = { key, grip: drag(frame, from, move) };
+      return held.grip;
+    };
+    return {
+      drag: (dx: number, dy: number) => own().drag(dx, dy),
+      drop: () => {
+        const h = held;
+        held = undefined;
+        if (h?.key === key) h.grip.drop();
+      },
+      cancel: () => {
+        const h = held;
+        held = undefined;
+        if (h?.key === key) h.grip.cancel();
+      },
+    };
+  };
+
+  const head = (r: Rect, p: DeveloperPeopleProps) => {
+    const bar = { ...r, h: BAR };
+    drawPlate(ui, bar, { opacity: 0.95 });
+    ui.panels.push(bar);
+    const right = bar.x + bar.w - 6;
+    const name = Math.min(
+      Math.max(textWidth(ui, p.title, 15), textWidth(ui, p.detail, 12)) + 8,
+      (right - bar.x) * 0.36,
+    );
+    drawText(ui, p.title, bar.x + 12, bar.y + 6, { size: 15, width: name });
+    drawText(ui, p.detail, bar.x + 12, bar.y + 25, {
+      size: 12,
+      color: palette.muted,
+      width: name,
+    });
+    const x = bar.x + 12 + name + 8;
+    drawToolbar(
+      ui,
+      id + "-tools",
+      { x, y: bar.y + 6, w: Math.max(0, right - x), h: 32 },
+      p.tools,
+      { frame: false },
+    );
+    const said = p.placing?.label;
+    if (!said) return;
+    const text = clampLines(ui, said, r.w - 60, 1, 14).lines[0] ?? "",
+      w = textWidth(ui, text, 14) + 44,
+      note = { x: r.x + (r.w - w) / 2, y: bar.y + BAR + 16, w, h: 30 };
+    drawPlate(ui, note, { opacity: 0.95 });
+    drawIcon(ui, { x: note.x + 10, y: note.y + 7, w: 16, h: 16 }, "locate", {
+      color: palette.gold,
+    });
+    drawText(ui, text, note.x + 32, note.y + 7, { size: 14 });
+  };
+
+  const drawFloor = (all: Rect, p: DeveloperPeopleProps) => {
+    const { floor } = p,
+      r = floor ? { ...all, y: all.y + BAR + 8, h: all.h - BAR - 8 } : all;
+    if (!floor) {
+      drawPlate(ui, r, { opacity: 0.95 });
+      if (p.status) drawStatusMessage(ui, id + "-status", r, p.status);
+      return;
+    }
+    const c = ui.ctx;
+    last = view.draw(
+      r,
+      {
+        bounds: floor.bounds,
+        areas: floor.rooms.map((rm) => ({
+          id: `room:${rm.id}`,
+          name: rm.name,
+          color: rm.color,
+          press: false,
+          loops: [rm.outline.map(({ x, y }) => [x, y] as const)],
+        })),
+        lines: (floor.links ?? []).map((link) => ({
+          id: link.id,
+          points: [
+            [link.from.x, link.from.y] as const,
+            [link.to.x, link.to.y] as const,
+          ],
+          color: link.color ?? alpha(palette.gold, 0.85),
+          width: 2.5,
+        })),
+        marks: [],
+      },
+      {
+        selected: p.selected,
+        onSelect: p.select,
+        onPlace: ([x, y]) =>
+          p.placing ? p.placing.put({ x, y }) : p.select(undefined),
+        over: (frame) => {
+          const project = ({ x, y }: Place) => {
+            const [px, py] = frame.pixel([x, y]);
+            return { x: px, y: py };
+          };
+          for (const person of floor.people) {
+            const at = project(person),
+              key = `${id}-person-${person.id}`,
+              on = person.id === p.selected,
+              lit = on || ui.hover === key;
+            // Facing indicator (0 = +Y, counter-clockwise => screen (-sin, -cos))
+            const dx = -Math.sin(person.facing),
+              dy = -Math.cos(person.facing);
+            c.save();
+            c.beginPath();
+            c.moveTo(at.x + dx * 10, at.y + dy * 10);
+            c.lineTo(at.x + dx * 19, at.y + dy * 19);
+            c.strokeStyle = on ? palette.gold : person.color;
+            c.lineWidth = 2;
+            c.stroke();
+
+            c.beginPath();
+            c.arc(at.x, at.y, 11, 0, Math.PI * 2);
+            c.fillStyle = "#061527";
+            c.fill();
+            c.strokeStyle = lit ? palette.gold : person.color;
+            c.lineWidth = on ? 2.2 : 1.5;
+            c.stroke();
+            c.restore();
+
+            drawIcon(
+              ui,
+              { x: at.x - 7, y: at.y - 7, w: 14, h: 14 },
+              person.icon,
+              { color: lit ? palette.gold : person.color },
+            );
+            const label = person.name.toUpperCase(),
+              tw = textWidth(ui, label, 10);
+            drawText(ui, label, at.x - tw / 2, at.y + 13, {
+              size: 10,
+              color: lit ? palette.text : alpha(palette.text, 0.85),
+            });
+            if (p.placing) continue;
+            pushControl(ui, {
+              id: key,
+              label: person.name,
+              rect: { x: at.x - 13, y: at.y - 13, w: 26, h: 26 },
+              a11y: { role: "button", label: person.name, selected: on },
+              action: () => p.select(person.id),
+              ...grip(
+                key,
+                frame,
+                person,
+                on && person.draggable && p.move
+                  ? (to, done) => p.move!(person.id, to, done)
+                  : undefined,
+              ),
+              ...(on && person.draggable && p.move
+                ? { cursor: "move" as const }
+                : {}),
+            });
+          }
+          if (p.placing) {
+            const { x, y } = ui.pointerPosition();
+            if (x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h) {
+              c.strokeStyle = palette.gold;
+              c.lineWidth = 1.5;
+              c.beginPath();
+              c.arc(x, y, 12, 0, Math.PI * 2);
+              c.moveTo(x - 18, y);
+              c.lineTo(x + 18, y);
+              c.moveTo(x, y - 18);
+              c.lineTo(x, y + 18);
+              c.stroke();
+            }
+          }
+        },
+      },
+    );
+    head(all, p);
+  };
+
+  return {
+    outliner,
+    fit: view.fit,
+    focus(at: Place, reachM = 14) {
+      const w = last ? Math.min(last.rect.w, last.rect.h) : 600;
+      view.focus([at.x, at.y], (reachM * 2) / Math.max(200, w));
+    },
+    draw(r: Rect, p: DeveloperPeopleProps) {
+      const at = systemLayout(r, !!p.form);
+      if (at.outliner) {
+        ui.panels.push(at.outliner);
+        const listRect = p.add
+          ? { ...at.outliner, h: Math.max(120, at.outliner.h - 46) }
+          : at.outliner;
+        outliner.draw(listRect, p.outliner);
+        if (p.add)
+          drawButton(
+            ui,
+            id + "-add",
+            p.add.label,
+            {
+              x: at.outliner.x + 8,
+              y: at.outliner.y + at.outliner.h - 38,
+              w: at.outliner.w - 16,
+              h: 32,
+            },
+            p.add.run,
+            { icon: "add", disabled: p.add.disabled },
+          );
+      }
+      drawFloor(at.map, p);
+      if (!at.form || !p.form) return;
+      const { title, detail, icon, close, tools, groups, portrait } = p.form,
+        body = drawDeveloperPanel(ui, id + "-form", at.form, {
+          title,
+          detail,
+          icon,
+          close,
+        });
+      ui.panels.push(at.form);
+      let { y } = body;
+      if (portrait && body.h >= 340) {
+        const ph = Math.min(180, Math.round(body.h * 0.34));
+        portrait({ x: body.x, y, w: body.w, h: ph });
+        y += ph + 10;
+      }
+      if (tools.length) {
+        drawToolbar(
+          ui,
+          id + "-form-tools",
+          { x: body.x, y, w: body.w, h: 32 },
+          tools,
+          { frame: false },
+        );
+        y += 40;
+      }
+      grid.draw(
+        { x: body.x - 4, y, w: body.w + 8, h: body.y + body.h - y },
+        { groups },
+      );
+    },
+  };
+}
+export type DeveloperPeopleView = ReturnType<typeof createDeveloperPeople>;

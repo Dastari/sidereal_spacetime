@@ -5,14 +5,9 @@ const state = vi.hoisted(() => ({
   power: true,
   powerStatus: "ready" as "ready" | "stale-power" | "unpowered",
 }));
-vi.mock("spacetimedb/server", () => ({
-  SenderError: class extends Error {},
-  t: {
-    row: () => ({}),
-    string: () => ({ primaryKey: () => ({}) }),
-    u64: () => ({}),
-  },
-}));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 vi.mock("./ship-power", () => ({
   prefabPowerReady: () => state.power,
   prefabPowerStatus: () => state.powerStatus,

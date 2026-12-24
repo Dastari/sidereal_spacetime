@@ -15,13 +15,13 @@ import {
   type PreviewServer,
 } from "vite";
 import { fileURLToPath } from "node:url";
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, realpathSync, statSync } from "node:fs";
 import { join, normalize, sep } from "node:path";
 import { execFileSync } from "node:child_process";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
-const repo = fileURLToPath(new URL("../..", import.meta.url));
+const repo = realpathSync(fileURLToPath(new URL("../..", import.meta.url)));
 
 /** URL prefix -> candidate repository directories (first existing file wins). */
 const MOUNTS: [string, string[]][] = [
@@ -81,6 +81,12 @@ function repositoryAssets(): Plugin {
       cwd: repo,
     });
     server.middlewares.use((req, res, next) => {
+      if (req.url === "/__sidereal-checkout" && req.method === "GET") {
+        res.setHeader("Content-Type", "application/json");
+        res.setHeader("Cache-Control", "no-store");
+        res.end(JSON.stringify({ kind: "prefab-harness", repo }));
+        return;
+      }
       // Private, opt-in local result collection. Never accepts a client path;
       // the operator supplies an outside-repository directory at server start.
       if (req.url === "/__prefab-perf-result" && req.method === "POST") {

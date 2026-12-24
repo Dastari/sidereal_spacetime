@@ -22,6 +22,7 @@ export const STATION_STAGE_NAMES = {
 } as const;
 export type StationStage = keyof typeof STATION_STAGE_NAMES;
 export type VesselKind = "ship" | "station";
+export type JumpDriveTankKind = "medium" | "large";
 export type DeveloperChange =
   | {
       readonly do: "move";
@@ -73,6 +74,14 @@ export type DeveloperChange =
       readonly kind: "item" | "weapon";
       readonly id: string;
       readonly revision: number;
+    }
+  | {
+      /** Tester tool: fit, refuel or remove a large-ship jump drive (#248). */
+      readonly do: "jump-drive";
+      readonly id: string;
+      readonly installed: boolean;
+      readonly tank?: JumpDriveTankKind;
+      readonly fuelL?: number;
     }
   | {
       /** The map of a star system becomes what this draft says. */
@@ -202,6 +211,34 @@ const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
     do: "map",
     ...{ draftId: id(v.draftId), revision: revisionOf(v.revision) },
   }),
+  "jump-drive": (v) => {
+    const installed =
+      typeof v.installed === "boolean"
+        ? v.installed
+        : refuse("Invalid jump drive state");
+    const tank =
+      v.tank === undefined
+        ? undefined
+        : v.tank === "medium" || v.tank === "large"
+          ? v.tank
+          : refuse("Invalid tank size");
+    const fuelL =
+      v.fuelL === undefined
+        ? undefined
+        : typeof v.fuelL === "number" &&
+            Number.isFinite(v.fuelL) &&
+            v.fuelL >= 0 &&
+            v.fuelL <= 280
+          ? v.fuelL
+          : refuse("Invalid quantum fuel");
+    return {
+      do: "jump-drive",
+      id: id(v.id),
+      installed,
+      ...(tank !== undefined ? { tank } : {}),
+      ...(fuelL !== undefined ? { fuelL } : {}),
+    };
+  },
   undo: (v) => ({ do: "undo", operationId: id(v.operationId) }),
 };
 const CHANGE_MOST = 2000;

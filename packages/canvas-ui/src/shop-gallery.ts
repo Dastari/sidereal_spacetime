@@ -4,6 +4,7 @@ import {
 } from "@sidereal/content/inventory";
 import { chitsOf, CHIT_FACTIONS } from "@sidereal/content/currencies";
 import { jobsAt } from "@sidereal/content/station-jobs";
+import { hullPlanProgress } from "@sidereal/sim/hull-plans";
 import {
   SHOP_BUY_LIMIT,
   shopCurrency,
@@ -312,6 +313,83 @@ export const pages: readonly KitPage[] = [
         () => ({ ...view(), talk: () => ui.invalidate(), service }),
         actions,
       ).paint;
+    },
+  ),
+  page(
+    "hull-plans",
+    "Ship Hall, hull plans",
+    () => ({ w: 980, h: 640 }),
+    (ui) => {
+      const { view, actions } = sampleShop(ui, "ship-hall");
+      const label = "Change your ship";
+      const service = { label, short: "Change", run: () => ui.invalidate() };
+      const base = hullPlanProgress({
+        highestPlan: "S",
+        xpSinceUnlock: 6_200,
+        trialDeliveredKg: 1_200,
+        researchDelivered: 0,
+        skillRanks: [2, 1, 0],
+        canUseAboveS: true,
+      });
+      const hullPlans = {
+        ...base,
+        trialStock: {
+          items: [
+            {
+              definitionId: "alloy-sheet",
+              name: "Alloy sheet",
+              craftedKg: 600,
+              deliverKg: 600,
+            },
+            {
+              definitionId: "metal-frame",
+              name: "Metal frame",
+              craftedKg: 250,
+              deliverKg: 250,
+            },
+          ],
+          totalCraftedKg: 850,
+          totalBoughtOnlyKg: 0,
+          remainingKg: 800,
+        },
+        berthedShips: [
+          {
+            shipId: "sample-wren",
+            name: "Wren",
+            currentSizeClass: "S" as const,
+            instanceRevision: "12",
+            options: [
+              {
+                plan: "XS" as const,
+                label: "Extra small",
+                maxLengthM: 10,
+                maxWidthM: 6,
+                maxMount: "SM",
+                ok: false,
+                reason: "Hull is 16 x 10 m; size XS allows 10 x 6 m",
+              },
+            ],
+          },
+        ],
+      };
+      const window = createShopWindow(
+        () => ({
+          ...view(),
+          talk: () => ui.invalidate(),
+          service,
+          hullPlans,
+        }),
+        {
+          ...actions,
+          hullPlans: {
+            claim: () => ui.invalidate(),
+            deliverTrial: () => ui.invalidate(),
+            resizeShip: () => ui.invalidate(),
+          },
+        },
+      );
+      window.showPlans();
+      return window.paint;
     },
   ),
   page("parts", "Ship part shop", () => ({ w: 980, h: 640 }), full("engines")),

@@ -556,6 +556,15 @@ try {
       );
       assert.equal(pellets[i][2], expected.kind === "none" ? 0 : 1);
     });
+    const scatterAmmoCount = () =>
+      [...c.db.ownInventoryItems.iter()]
+        .filter(
+          (i: any) =>
+            !i.equipmentSlot && i.definitionId === "ammo-pack-scatter",
+        )
+        .reduce((sum: number, i: any) => sum + (i.quantity ?? 1), 0);
+    await wait(() => scatterAmmoCount() > 0, "carried shotgun ammo pack");
+    const ammoBeforeReload = scatterAmmoCount();
     const beforeReload = combatNow();
     await c.reducers.reloadWeapon({
       itemId: heldId,
@@ -565,8 +574,9 @@ try {
     await wait(
       () =>
         combatNow().energy === combatNow().capacity &&
-        ownAction()?.reloadSequence === 1n,
-      "shotgun reloaded",
+        ownAction()?.reloadSequence === 1n &&
+        scatterAmmoCount() === ammoBeforeReload - 1,
+      "shotgun reloaded and consumed carried 18mm shell pack",
     );
     await c.reducers.setCombatAim({ active: true, angle: pelletAngle });
     await assert.rejects(

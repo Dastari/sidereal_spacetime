@@ -358,6 +358,17 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
         report: "I have seen it all.",
         thanks: "Here. The next one who asks me for the way, I send to you.",
       },
+      {
+        quest: "quest-system-check",
+        ask: "Run the quest system check.",
+        offer:
+          "Tester check: visit the Atrium with weapons holstered, talk to the freight clerk, buy water, and bring it back.",
+        accept: "Start the check.",
+        started: "Check started. Follow the steps in the quest log.",
+        back: "All steps complete. Ready to finish the check.",
+        report: "Complete quest system check.",
+        thanks: "Quest system check finished.",
+      },
     ],
   }),
   "food-keystone": keeper({

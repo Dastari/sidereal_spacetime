@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("./character-sight", () => ({ syncSight: () => {} }));
-vi.mock("spacetimedb/server", () => ({
-  SenderError: class SenderError extends Error {},
-}));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 import { alignPilotLayout } from "./pilot-layout";
 import { constrainLabDeck } from "../../content/src/pilot-layout";
 import { walk } from "../../sim/src/index";

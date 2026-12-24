@@ -260,6 +260,12 @@
     }
   },
   "blueprintSizeClasses": {
+    "XS": {
+      "label": "Extra small",
+      "maxCells": [10, 6],
+      "maxMount": "SM",
+      "maxDecks": 1
+    },
     "S": {
       "label": "Small craft",
       "maxCells": [18, 12],

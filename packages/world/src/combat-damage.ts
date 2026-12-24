@@ -59,6 +59,7 @@ import type { Strike } from "@sidereal/sim/first-shot";
 
 import { bodyInStance } from "./crew-stance";
 import { activeCharacterFor } from "./active-character";
+import { interruptJumpDriveOnHit } from "./gate-hold";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -507,6 +508,21 @@ export function damageComponent(
   );
   if (applied > 0) {
     ctx.db.shipTow?.shipId.delete(shipId);
+    if (
+      definition.kind === "reactor" ||
+      definition.kind === "warp-drive" ||
+      mount.component.startsWith("reactor.") ||
+      mount.component.startsWith("warp-drive.")
+    ) {
+      interruptJumpDriveOnHit(
+        ctx,
+        shipId,
+        definition.kind === "warp-drive" ||
+          mount.component.startsWith("warp-drive.")
+          ? "drive_hit"
+          : "reactor_hit",
+      );
+    }
     const next = {
       id,
       shipId,

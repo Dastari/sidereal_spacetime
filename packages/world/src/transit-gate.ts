@@ -309,6 +309,16 @@ export function shipHeldBack(
         state.activeShipId !== shipId
       )
         ships++;
+    for (const drive of db.shipJumpDrive?.iter() ?? [])
+      if (
+        (drive.phase === "charging" ||
+          drive.phase === "opening" ||
+          drive.phase === "transit" ||
+          drive.phase === "exit") &&
+        drive.targetSystemId === destinationSystemId &&
+        drive.shipId !== shipId
+      )
+        ships++;
     if (ships >= SHARED_SYSTEM_MAX_SHIPS)
       return "There is no room for another ship on the other side. Try again later";
     // Their ship is their way off the station.
@@ -1623,6 +1633,16 @@ export function requestShipTransit(
 
   if (isShipActivelyDocked(ctx.db, args.shipId)) {
     fail("Undock ship before initiating transit");
+  }
+  const ownDrive = ctx.db.shipJumpDrive?.shipId?.find(args.shipId);
+  if (
+    ownDrive &&
+    (ownDrive.phase === "charging" ||
+      ownDrive.phase === "opening" ||
+      ownDrive.phase === "transit" ||
+      ownDrive.phase === "exit")
+  ) {
+    fail("The ship's jump drive is already running");
   }
   const look = lookOf(structure);
   if (look) {

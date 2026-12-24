@@ -1,0 +1,144 @@
+{
+  "name": "07-main-theme-v01",
+  "bpm": 89.6969696969697,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 74,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 74,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.5815735,
+      "clips": [
+        {
+          "file": "0be2e303b0354d0fd23cef9e0422fbaec0892501a69dee734fff5f8e42980ab9.opus",
+          "step": 0,
+          "frames": 513730,
+          "offset": 0.0
+        },
+        {
+          "file": "8e54038f79e3e78f9c5cf4a71b8ae2d3b4ec073ea65c98a0307c46708df73a79.opus",
+          "step": 1536,
+          "frames": 513729,
+          "offset": 0.12
+        },
+        {
+          "file": "c24033470e6a9a5339714b6c08ebe2340c2021a3bc3efb63ad8e97fcf0106793.opus",
+          "step": 3072,
+          "frames": 513730,
+          "offset": 0.12
+        },
+        {
+          "file": "f01a8332237fa5b7f353ab64afb54729b2f0b3b4c01bfa3ebec10f0976998a6a.opus",
+          "step": 4608,
+          "frames": 513730,
+          "offset": 0.12
+        },
+        {
+          "file": "0e3f0904ac6f48a7310e4ea7d98d65821d3d58b46e0340d0ebb93018ece9ad6d.opus",
+          "step": 6144,
+          "frames": 513730,
+          "offset": 0.12
+        },
+        {
+          "file": "7e6e3757b9db9644615f2a21aa5a7170d39e8487a592cff01a030470b8ec567a.opus",
+          "step": 7680,
+          "frames": 513729,
+          "offset": 0.12
+        },
+        {
+          "file": "520d81d195632cefa1dfe0ee3752e2b8827d74bc79e0be5cc462588105361fc1.opus",
+          "step": 9216,
+          "frames": 513730,
+          "offset": 0.12
+        },
+        {
+          "file": "5919c9336d6c6d3ceb29dad8cfd1056e47e55270701028a943319540ded8b7e1.opus",
+          "step": 10752,
+          "frames": 513730,
+          "offset": 0.12
+        },
+        {
+          "file": "e7b97e351050ef39bd42263651687027e1f8b825a94f8fca450f0710a4f7fa94.opus",
+          "step": 12288,
+          "frames": 513730,
+          "offset": 0.12
+        },
+        {
+          "file": "9c57673c39bce5ce9402ec36d204a1490cf487b808cf6451d3bc484a341a3e5d.opus",
+          "step": 13824,
+          "frames": 513729,
+          "offset": 0.12
+        },
+        {
+          "file": "ba284f621db0d2c65ada462dc95f1e8402af579ea236cdb5852b6ab91026f16a.opus",
+          "step": 15360,
+          "frames": 513730,
+          "offset": 0.12
+        },
+        {
+          "file": "21e2b3bc4800da29543534997c4af8b392d822b7346f5448af3af33fd4b15e87.opus",
+          "step": 16896,
+          "frames": 513730,
+          "offset": 0.12
+        },
+        {
+          "file": "ff21066d5b52d84010e4f4ee642e6ed8906bc3f005016c49343942bbefc0ddc5.opus",
+          "step": 18432,
+          "frames": 513729,
+          "offset": 0.12
+        },
+        {
+          "file": "244794c421bb5f0a552163a6f449b80beb1275ed3541566a4f2b2d66f6c10755.opus",
+          "step": 19968,
+          "frames": 513730,
+          "offset": 0.12
+        },
+        {
+          "file": "4f819aa971dde77fe0ddfda5d30ceb9521c5f8d66d0b8dc93360b8cd886c7b4d.opus",
+          "step": 21504,
+          "frames": 513730,
+          "offset": 0.12
+        },
+        {
+          "file": "6bb819737a8aab07ab141a38698d89c87ec4a03859b64a8b52e80ca9477eb5c7.opus",
+          "step": 23040,
+          "frames": 513730,
+          "offset": 0.12
+        },
+        {
+          "file": "ba61f42d7f545ead5ae84453c7ecd9a07afe73cb19886b400e6b3cdc08fb8a33.opus",
+          "step": 24576,
+          "frames": 513729,
+          "offset": 0.12
+        },
+        {
+          "file": "afbc677b9fc1c75eba279acd444df12e6c9893b5ff79f1828540193d101448bb.opus",
+          "step": 26112,
+          "frames": 513730,
+          "offset": 0.12
+        },
+        {
+          "file": "4c2b3c33a8bed7d1e3d23b3a7abf329bd6424fe5f86716daeacd08f4fb3be434.opus",
+          "step": 27648,
+          "frames": 256865,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}
