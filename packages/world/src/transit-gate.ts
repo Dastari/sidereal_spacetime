@@ -68,6 +68,8 @@ import { isDead, requireAlive } from "./combat-damage";
 import { clearAim } from "./combat";
 import { canConsumeConstructionPilot } from "./construction-pilot-authority";
 import { shipsActivelyDocked } from "./eva-docking";
+import { isShipLockedInTransit } from "./gate-hold";
+export { isShipLockedInTransit };
 import { shipPrefabBinding } from "./ship-logic";
 import { isShipClamped } from "./station-berths";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -81,6 +83,7 @@ import {
   GATE_DURATIONS,
   gateAdvice,
   gateParts,
+  gateFlightMicros,
   gatePull,
   gateThrow,
   inGateExit,
@@ -276,6 +279,9 @@ function exitBlocked(
       )
     )
       return true;
+  for (const body of db.evaBody?.iter() ?? [])
+    if (body.systemId === out.systemId && inGateExit(out, look, body, 1))
+      return true;
   return false;
 }
 
@@ -403,18 +409,6 @@ function safeRecordLifecycle(
     return;
   }
   recordLifecycleEvent(ctx, ref, kind, cause, payload);
-}
-
-/** True while a gate has the ship: in the light, and until it lets go of it at the other side. */
-export function isShipLockedInTransit(
-  db: Pick<ReadContext["db"], "transitGateState">,
-  shipId: string,
-): boolean {
-  if (!db.transitGateState || !shipId) return false;
-  for (const row of db.transitGateState.by_active_ship.filter(shipId)) {
-    if (row.phase === "transit" || row.phase === "exit") return true;
-  }
-  return false;
 }
 
 /** True when `shipId` has an active `"docked"` collar link or is held at a station berth. */
@@ -1732,7 +1726,18 @@ export function stepTransitGatesTick(ctx: Context): number {
         : null,
     };
 
-    const simState = toSimState(stateRow);
+    const simState = toSimState(
+      look && stateRow.phase === "transit"
+        ? {
+            ...stateRow,
+            phaseDurationMicros: gateFlightMicros(
+              now - stateRow.phaseStartedAtMicros,
+              stateRow.phaseDurationMicros,
+              () => !exitBlocked(ctx, structure, stateRow.activeShipId),
+            ),
+          }
+        : stateRow,
+    );
     const step = stepTransitGate(simState, env, now);
     const priorPilotId = stateRow.activePilotCharacterId;
 

@@ -18,6 +18,7 @@ import {
   hatchUse,
 } from "@sidereal/sim/station-airlock";
 import { activeCharacterFor } from "./active-character";
+import { GATE_HOLD_TEXT } from "./gate-hold";
 import { isDead } from "./combat-damage";
 import { berthClaimOf } from "./station-berths";
 import {
@@ -117,6 +118,7 @@ export function useStationAirlock(ctx: Context, args: { stationId: string }) {
   }
   requireFree(ctx, actor);
   const why = notOutside(ctx, { body: actor, visit });
+  if (why === "gate") fail(GATE_HOLD_TEXT);
   if (why === "ship") fail("Your ship is not there any more");
   if (why)
     fail(

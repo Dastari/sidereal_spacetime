@@ -1417,4 +1417,34 @@ describe("a gate with a picture (#248)", () => {
     expect(Math.hypot(out.vx, out.vy)).toBeLessThan(15);
     expect(isShipLockedInTransit(f.db, "ship-1")).toBe(false);
   });
+
+  it("keeps the ship in the light while somebody is in the way out, but not for ever", () => {
+    const f = pair(),
+      gate = () => f.db.transitGateState.gateId.find("gate-near"),
+      seconds = () => Number(gate().phaseDurationMicros) / 1e6;
+    f.ask();
+    f.until("transit");
+    expect(seconds()).toBe(6);
+    f.move("ship-2", { x: 90_000 - 40, y: 505 });
+    for (let i = 0; i < 160; i++) {
+      f.advanceMicros(50_000n);
+      stepTransitGatesTick(f.ctxFor(f.operatorId));
+    }
+    expect(gate().phase).toBe("transit");
+    // The way is free again: it comes out within the time already given.
+    f.move("ship-2", { x: 90_000 - 400 });
+    const given = seconds();
+    f.until("exit");
+    expect(seconds()).toBe(1.5);
+    expect(given).toBeLessThanOrEqual(10);
+    f.until("standby");
+
+    f.move("ship-1", { x: 1000, y: 2000, heading: 0 });
+    f.ask();
+    f.until("transit");
+    f.move("ship-2", { x: 90_000 - 40, y: 505 });
+    let steps = 0;
+    f.until("exit", () => steps++);
+    expect(steps / 20).toBeCloseTo(16, 0);
+  });
 });
