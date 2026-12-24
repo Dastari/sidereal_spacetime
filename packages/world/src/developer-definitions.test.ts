@@ -253,3 +253,66 @@ describe("what differs", () => {
     ).toEqual(["Container grid: Width"]);
   });
 });
+
+describe("authored dialogues and reactions", () => {
+  test("require their own grants and expose authored defaults through draft and publish", () => {
+    expect(() => list("dialogue", player)).toThrow(/grant required/);
+    expect(() => list("behaviour", player)).toThrow(/grant required/);
+    expect(() => list("dialogue")).toThrow(/grant required/);
+
+    for (const kind of ["dialogue", "behaviour"])
+      for (const c of ["definition.write", "definition.publish"])
+        grant(admin, kind, c);
+
+    const dialogueRows = list("dialogue");
+    expect(dialogueRows.length).toBeGreaterThan(0);
+    const general = dialogueRows.find((r) => r.id === "general-keystone")!;
+    expect(general).toMatchObject({ revision: "0", latest: 0, current: 0 });
+    expect(general.published).toBeDefined();
+
+    const reactionRows = list("behaviour");
+    const raised = reactionRows.find((r) => r.id === "raised-weapon")!;
+    expect(raised).toMatchObject({ revision: "0", latest: 0, current: 0 });
+    expect(raised.published).toBeDefined();
+
+    // Save a draft and publish revision 1 of a dialogue.
+    const nextPayload = {
+      ...(JSON.parse(general.published!) as Record<string, unknown>),
+      about: "Updated in Stories room",
+    };
+    run(admin, (ctx) =>
+      worldModule.saveDefinitionDraft(ctx, {
+        kind: "dialogue",
+        definitionId: "general-keystone",
+        payloadJson: JSON.stringify(nextPayload),
+        expectedRevision: 0n,
+        operationId: op(),
+      }),
+    );
+    const drafted = list("dialogue").find((r) => r.id === "general-keystone")!;
+    expect(drafted).toMatchObject({
+      revision: "1",
+      latest: 0,
+      current: 0,
+    });
+    expect(drafted.draft).toBeDefined();
+    expect(drafted.published).toBe(general.published);
+
+    run(admin, (ctx) =>
+      worldModule.publishDefinition(ctx, {
+        kind: "dialogue",
+        definitionId: "general-keystone",
+        expectedRevision: 1n,
+        expectedDraftSha256: drafted.draftSha256!,
+        operationId: op(),
+      }),
+    );
+    const live = list("dialogue").find((r) => r.id === "general-keystone")!;
+    expect(live).toMatchObject({ latest: 1, current: 1 });
+    expect(live.draft).toBeUndefined();
+
+    const history = detail("dialogue", "general-keystone");
+    expect(history.past.map((p) => p.revision)).toEqual([1, 0]);
+    expect(history.past[1]).toMatchObject({ revision: 0, by: "The game" });
+  });
+});

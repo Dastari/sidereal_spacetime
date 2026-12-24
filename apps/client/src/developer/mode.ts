@@ -47,6 +47,7 @@ import type {
   VesselAnswer,
 } from "./answers";
 import { createDefinitionsRoom, type DefinitionCalls } from "./definitions";
+import { createStoriesRoom, type LiveRuleTrace } from "./stories";
 import { gameItemSources } from "./sources";
 import { createDeveloperEditor, type DeveloperEditCalls } from "./editor";
 import { createDeveloperFeed } from "./feed";
@@ -120,6 +121,8 @@ export interface DeveloperHost {
   readonly built: () => boolean;
   /** Something the renderer draws has changed. `place`: also which vessel it builds. */
   readonly changed: (what: "scene" | "place") => void;
+  /** Optional live rule traces for the Stories room. */
+  readonly traces?: () => readonly LiveRuleTrace[];
   readonly closed: (message?: string) => void;
 }
 
@@ -214,7 +217,9 @@ export function openDeveloperMode(host: DeveloperHost) {
     listKey = "",
     listedAt = -Infinity;
   /** Which room is open. The world stays the picture behind the others. */
-  let room: "world" | "definitions" | "systems" | "people" | "music" = "world";
+  let room:
+    "world" | "definitions" | "systems" | "people" | "music" | "stories" =
+    "world";
   let hovered: Seen | undefined,
     seen: Seen[] = [],
     commands: readonly PaletteCommand[] = [],
@@ -230,6 +235,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     maps.close();
     people.close();
     music.close();
+    stories.close();
     closed = true;
     clearInterval(timer);
     clearTimeout(searchTimer);
@@ -618,6 +624,19 @@ export function openDeveloperMode(host: DeveloperHost) {
           ...(room === "music" ? music.commands() : []),
         ]
       : []),
+    ...(stories.any()
+      ? [
+          {
+            id: "stories",
+            label: "Open the stories",
+            detail: "Conversations, quests and reactions",
+            group: "Commands",
+            icon: iconPainter("chat"),
+            run: () => openRoom("stories"),
+          },
+          ...(room === "stories" ? stories.commands() : []),
+        ]
+      : []),
     {
       id: "leave",
       label: "Back to the game",
@@ -754,6 +773,7 @@ export function openDeveloperMode(host: DeveloperHost) {
           lookedAt = stillAt = inspectedAt = listedAt = -Infinity;
           definitions.refresh();
           maps.refresh();
+          stories.refresh();
           if (!done?.id) return;
           hollow.delete(done.id);
           // The rooms on the picture may be other rooms now.
@@ -822,6 +842,13 @@ export function openDeveloperMode(host: DeveloperHost) {
   const music = createMusicRoom(ui, {
     may: () => host.rights().includes("developer.inspect"),
   });
+  const stories = createStoriesRoom(ui, {
+    ask,
+    choose: pickOne,
+    traces: host.traces,
+    still,
+    storage: localStorage,
+  });
   /** The rooms that have a page of their own in place of the world. */
   const desk = () =>
     room === "definitions"
@@ -832,14 +859,17 @@ export function openDeveloperMode(host: DeveloperHost) {
           ? people
           : room === "music"
             ? music
-            : undefined;
+            : room === "stories"
+              ? stories
+              : undefined;
   const openRoom = (next: string) => {
     if (
       next === room ||
       (next === "definitions" && !definitions.any()) ||
       (next === "systems" && !maps.any()) ||
       (next === "people" && !people.any()) ||
-      (next === "music" && !music.any())
+      (next === "music" && !music.any()) ||
+      (next === "stories" && !stories.any())
     )
       return;
     desk()?.rest();
@@ -1027,14 +1057,23 @@ export function openDeveloperMode(host: DeveloperHost) {
             },
           ]
         : []),
+      ...(stories.any()
+        ? [
+            {
+              id: "stories",
+              label: "Stories",
+              icon: iconPainter("chat"),
+            },
+          ]
+        : []),
     ],
     workspace: room,
     openWorkspace: openRoom,
-    ...(room === "definitions"
+    ...(room === "definitions" || room === "stories"
       ? {
           world: { label: "DRAFTS", tone: "warning" },
           access: "Nobody else sees them",
-          history: definitions.steps(),
+          history: (room === "stories" ? stories : definitions).steps(),
         }
       : room === "systems"
         ? { ...maps.badge(), history: maps.steps() }
@@ -1225,7 +1264,9 @@ export function openDeveloperMode(host: DeveloperHost) {
               : undefined;
       if ((e.ctrlKey || e.metaKey) && next) next.run();
       else if (e.key === "/") openSearch();
-      else if (page !== maps || !maps.key(e)) return;
+      else if (page === stories && stories.key(e)) {
+        // Handled by the real TalkWindow try-out.
+      } else if (page !== maps || !maps.key(e)) return;
       return e.preventDefault();
     }
     if (editor && !e.repeat && editor.key(e, selected)) {
@@ -1405,6 +1446,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     try {
       await calls.enter();
       definitions.open();
+      stories.open();
       systems = await findIn("system", "");
       if (!systemId) {
         systemId = systems[0]?.id ?? "";
