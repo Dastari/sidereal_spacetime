@@ -345,7 +345,6 @@ def large(Block, size):
     reach, bell = 0.96, 0.92
     step = (end - bell) * 2 / collars
     squeeze = min(1, step / (2 * reach))
-    seen = set()
 
     def put(faces, move, side):
         number = {}
@@ -362,6 +361,13 @@ def large(Block, size):
     for faces in solids(one):
         xs = [one.verts[i][0] for n in faces for i in one.faces[n]]
         lo, hi, mid = min(xs), max(xs), (min(xs) + max(xs)) / 2
+        # Bolts and hose clamps would cost a third of the triangles of a machine
+        # that is seen as a whole.
+        ends = [[one.verts[i][a] for n in faces for i in one.faces[n]] for a in (1, 2)]
+        if max(hi - lo, *(max(e) - min(e) for e in ends)) < 0.3 and not one.slots[
+            faces[0]
+        ].startswith("trace"):
+            continue
         for y in drums:
             # The service side of both drums of a pair looks outward.
             side = (y, -1 if y < 0 else 1)
@@ -412,7 +418,7 @@ def plain(Block, size, far=False):
 
     whole, part = large(Block, size), Block("reactor." + size)
     collars, end, drums = LARGE[size]
-    small = 0.7 if far else 0.42
+    small = 1.3 if far else 0.42
     for faces in solids(whole):
         ids = sorted({i for n in faces for i in whole.faces[n]})
         low, high = ([f(whole.verts[i][a] for i in ids) for a in range(3)] for f in (min, max))

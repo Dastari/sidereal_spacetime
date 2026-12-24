@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import components from "@sidereal/content/ship-components.v1.json";
+import { buildShipComponentCatalog } from "@sidereal/content/ship-components-source";
 import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
 import { STATION_MACHINES } from "../station-furnish/furnish";
 import { readRuntimeKit } from "../station-furnish/furnish-test-kit";
@@ -12,8 +12,9 @@ const file = (id: string) =>
     `../../../../assets/runtime/${machineKitUrl(id).replace("/assets/", "")}`,
     import.meta.url,
   );
-const component = (id: string) =>
-  components.components.find((c) => c.id === id)!;
+// The newest list: it has the sizes that only stations use as well.
+const { components } = buildShipComponentCatalog(5);
+const component = (id: string) => components.find((c) => c.id === id)!;
 
 describe("machines of ships and stations", () => {
   it("has one file for each machine, and no other", () => {
