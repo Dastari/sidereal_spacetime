@@ -181,6 +181,16 @@
       "model": "bbde47f643c8787950a71c6d6a045839cadaf46032497a759c1a07d05bbf5fbf",
       "cells": [1, 1]
     },
+    "item.part_carbon_powder": {
+      "sha256": "d34fed535627ba3c5304c3de651a0cf1b152b2a879de98ece89460dc721b6cbb",
+      "model": "aa6135cb13461b1c59ff1cdabc12f1cbc00fe96828e49261a7941af2fd624235",
+      "cells": [1, 1]
+    },
+    "item.part_carbonaceous_rock": {
+      "sha256": "18811f44984bffb1b835f028aff9d6d44c73d235a16bc962bdf0555aadbe7f8f",
+      "model": "f6075807c30b35e8c454ee1ecafe5443e5bf03871112b617753c30059b2b5260",
+      "cells": [1, 1]
+    },
     "item.part_copper_cathode": {
       "sha256": "de5926ec7e3254a5fc76faf0be34a832b19f4e61d22f537d04be33c23db35301",
       "model": "9f42a195129178748d08527f1b29b60a7be3f83a25c7bb799bd0721326b5e8bf",
@@ -246,6 +256,21 @@
       "model": "9e51da0ac7b19e716ba379529f94e9421e065abc8d8cbd2a7c4aaa97cde79185",
       "cells": [1, 1]
     },
+    "item.part_phase_quartz": {
+      "sha256": "c445def1fef67ee7e42347cbde0caab41f1505e7b003a405f412e4990c132b78",
+      "model": "ad1c25522a24ae79c4bfaa17ae3b19915ac6fd7513f3bbebc55f219370126e58",
+      "cells": [1, 1]
+    },
+    "item.part_phase_quartz_lattice": {
+      "sha256": "ea91ae14afa35f3e53d44783977a3f368482a15d19aec7ee682db8766c595f00",
+      "model": "ba1c4155436388779b53df28a71fd2d94b0139f99ded87337d5436ff87b3effc",
+      "cells": [1, 1]
+    },
+    "item.part_plastics_feedstock": {
+      "sha256": "6125a15d5b679850f8cbd80fbfc3b11848b5f59bd8b31fb766b1330b53875a6c",
+      "model": "ec78e763aad7b3fe9f2d94505fba90da912a958aa0868fae2f4ebfc662eb378e",
+      "cells": [1, 1]
+    },
     "item.part_polymer_resin": {
       "sha256": "94283ab260167a3a7a43b5eb3cbe4df2fcb72c3da715a53b38ceec602f888a07",
       "model": "1cb1944bc17302730aea189fc0c6a4fba70516c528305062e89aacbd430636cb",
@@ -254,6 +279,26 @@
     "item.part_pressure_seal": {
       "sha256": "4f6a250853d8fd516b5995afb1e9e60ffcc441f86e6a6ce18b29fe0be79025a6",
       "model": "d57499f3eae4ed5b495e68cc1e0d257b3b67902ce0ef10078416e8c9658a3ff2",
+      "cells": [1, 1]
+    },
+    "item.part_pressure_vessel": {
+      "sha256": "5a87d2d761449f2d435aaf120f75d122e723a58ddead43e5ebaefeb4ef1a4add",
+      "model": "eb9b8f5b5e8b90dcf33a1bc812086cddd219dee07622d127898fe9971980ee38",
+      "cells": [1, 1]
+    },
+    "item.part_reinforced_polymer": {
+      "sha256": "51c0b397a6515d2097d5394827175cdcdd4b616c030689c504695962a8da4326",
+      "model": "3184c959964c98e5cad5f804e93d6d0d916c4d82fee50f6557fd06b1962fbeb4",
+      "cells": [1, 1]
+    },
+    "item.part_silica": {
+      "sha256": "9d1080ca7ea4dc4101504a6756fc923f31d28868b5e1e25a095e86e4ace9a9c0",
+      "model": "c73217dc1f4c5ddf7d488060975406817733294bfa45d4774e4b10501400f755",
+      "cells": [1, 1]
+    },
+    "item.part_water_ice": {
+      "sha256": "c59754b3fdc6212d74830cb45e3ed8cac3a0262d86373bb5c47a61c2283376f0",
+      "model": "357ceef037b111aa95f126af9d3e30c5f98af6faec126a087edfa811a7818b57",
       "cells": [1, 1]
     },
     "item.part_weld_head": {
