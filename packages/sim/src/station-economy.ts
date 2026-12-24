@@ -9,6 +9,7 @@ import {
   DELIVERY_ROUTES,
   type DeliveryRoute,
   PARTS_PIECES,
+  RESIDENTS,
   SHOP_PRICES,
   SHOP_PURSE,
   SHOP_STOCK,
@@ -288,4 +289,28 @@ export function loadDelivery(
     ({ offer }) => Math.ceil(offer.full / 4),
   );
   return lines;
+}
+
+/** What the people of the station buy in one round: ordinary goods only, one of each. They pay the
+ * station, not the purse for players, whose daily money already counts them. */
+export function residentsBuy(
+  shelves: readonly StockedShelf[],
+  /** Names the round: the same round always buys the same. */
+  round: string,
+): DeliveryLine[] {
+  const chance = ({ shop, offer }: Shelf, what: string) =>
+    hash01(round, shop.id, offer.definitionId, offer.quality, what);
+  return shelves
+    .filter(
+      (shelf) =>
+        shelf.kind === "ordinary" &&
+        shelf.quantity > 0 &&
+        chance(shelf, "look") <
+          shelf.quantity / shelf.offer.full + RESIDENTS.leastChance &&
+        (shelf.quantity > 1 || chance(shelf, "last") >= RESIDENTS.leaveLast),
+    )
+    .map((shelf) => ({ shelf, turn: chance(shelf, "turn") }))
+    .sort((a, b) => a.turn - b.turn)
+    .slice(0, RESIDENTS.piecesARound)
+    .map(({ shelf }) => ({ shelf, count: 1 }));
 }

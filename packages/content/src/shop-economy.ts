@@ -108,5 +108,14 @@ export const DELIVERY_LEAD_HOURS = 6;
 export const SUPPLY_LINES = { least: 20, most: 90 } as const;
 /** The supply ship fills a shelf up to this share, a quarter of a shelf at a time. */
 export const SUPPLY_FILL = 0.75;
+/** The people who live on the station buy as well (#1000), once an hour: this many ordinary things,
+ * mostly where there is plenty. About 70 between two supply ships. */
+export const RESIDENTS = {
+  piecesARound: 12,
+  /** The chance that they look at a shelf at all: how full it is, and this. */
+  leastChance: 0.15,
+  /** They leave the last piece this often. With a half, about one shelf in ten is empty. */
+  leaveLast: 0.5,
+} as const;
 /** Ship parts in one visit, and pieces for the quartermasters. Up to half a shelf. */
 export const PARTS_PIECES = { scarce: 8, issue: 6 } as const;
