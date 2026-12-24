@@ -69,6 +69,20 @@ describe("paint of outside parts beside a hull built from layers", () => {
     );
   });
 
+  it("shows a great dish in a strong colour on a dull ship", () => {
+    const { hull, slate } = shipStructurePaint("riftjack");
+    const dish = (surface: string) =>
+      componentPaint("riftjack", "module.sensor-dish.md", surface);
+    expect(dish("primary")).toEqual(hull.trim);
+    expect(dish("trim")).toEqual(slate);
+    // On a coloured hull the dish wears the hull and its rim the strong colour.
+    const federation = shipStructurePaint("federation").hull;
+    const own = (surface: string) =>
+      componentPaint("federation", "module.sensor-dish.md", surface);
+    expect(own("primary")).toEqual(federation.primary);
+    expect(own("trim")).toEqual(federation.secondary);
+  });
+
   it("leaves lamps, metal and models of others alone", () => {
     expect(componentWears("drive.ion-drive.md", "emit_a@high")).toBe(false);
     expect(componentWears("drive.ion-drive.md", "metal")).toBe(false);

@@ -21,6 +21,11 @@ type Role =
   | "body"
   /** The strongest colour beside them: cobalt, or the yellow of the raiders. */
   | "bold"
+  /** Great pale shapes such as a dish: like `body`, but in the strong colour where the hull is
+   * a dull grey. Black there would look like a hole. */
+  | "show"
+  /** Feet and rims beside them: strong, or black where the plates beside them are strong. */
+  | "edge"
   /** The light of the engines: rings round the nozzles. */
   | "glow";
 type Paint = readonly [
@@ -88,11 +93,20 @@ const FAMILIES: readonly Family[] = [
     },
   },
   {
-    of: /^module\.(sensor-dish|shield-emitter|radar-array|docking-port|scanner-mast|relay-beacon|tractor-projector|salvage-arm|docking-clamp|solar-array)/,
+    of: /^module\.sensor-dish/,
+    surfaces: {
+      primary: ["show"],
+      secondary: ["slate"],
+      trim: ["edge"],
+      accent: ["accent"],
+    },
+  },
+  {
+    of: /^module\.(shield-emitter|radar-array|docking-port|scanner-mast|relay-beacon|tractor-projector|salvage-arm|docking-clamp|solar-array)/,
     surfaces: {
       primary: ["body"],
       secondary: ["bold"],
-      trim: ["slate"],
+      trim: ["edge"],
       accent: ["accent"],
     },
   },
@@ -120,16 +134,18 @@ const slotOf = (
   role: Exclude<Role, "glow">,
   { primary, secondary, trim }: ShipStructurePaint["hull"],
 ): ShipKitSlot | "slate" => {
-  if (role === "body")
-    return chroma(primary) < 0.1 && Math.max(...primary) < 0.4
-      ? "slate"
-      : "primary";
+  const dull = chroma(primary) < 0.1 && Math.max(...primary) < 0.4;
+  if (role === "body" || (role === "show" && !dull))
+    return dull ? "slate" : "primary";
+  if (role === "edge" && dull) return "slate";
   const best = purity(trim) > purity(secondary) ? "trim" : "secondary";
   // A dark hull without a strong second colour shows its signal colour.
-  return Math.max(chroma(trim), chroma(secondary)) < 0.1 &&
+  if (
+    Math.max(chroma(trim), chroma(secondary)) < 0.1 &&
     Math.max(...primary) < 0.2
-    ? "accent"
-    : best;
+  )
+    return role === "edge" ? "slate" : "accent";
+  return best;
 };
 
 /** Light of engines, their rings and their plumes. Undefined: the usual blue. */
@@ -153,7 +169,9 @@ export function componentPaint(
     return componentGlow(theme)?.map((v) => 0.8 * v * v) as RGB | undefined;
   const [wish, shade = 1] = rule,
     colour =
-      wish === "bold" || wish === "body" ? slotOf(wish, paint.hull) : wish,
+      wish === "bold" || wish === "body" || wish === "show" || wish === "edge"
+        ? slotOf(wish, paint.hull)
+        : wish,
     base =
       colour === "slate" || colour === "deep"
         ? paint[colour]
