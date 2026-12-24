@@ -2,6 +2,7 @@
  * furnishing. The mask has its own colour target, independent of the scene's
  * WebGPU pre-pass attachments. No extra passes while inactive. */
 import type { Scene } from "@babylonjs/core/scene";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import "@babylonjs/core/Shaders/ShadersInclude/bonesDeclaration";
 import "@babylonjs/core/Shaders/ShadersInclude/bonesVertex";
@@ -11,6 +12,7 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 
 // People are drawn with a skeleton, and their outline follows it.
 const vertexSource = `precision highp float;
@@ -18,13 +20,19 @@ attribute vec3 position;
 #include<bonesDeclaration>
 uniform mat4 world;
 uniform mat4 viewProjection;
+uniform vec3 nearer;
 void main() {
   mat4 finalWorld = world;
 #include<bonesVertex>
   gl_Position = viewProjection * finalWorld * vec4(position, 1.0);
+  // As if it stood a little nearer: its own surface does not cover it.
+  if (nearer.z > 0.0 && gl_Position.w > nearer.z * 2.0)
+    gl_Position.z = (nearer.x + nearer.y / (gl_Position.w - nearer.z)) * gl_Position.w;
 }`;
-const fragmentSource = `precision highp float;
-void main() { gl_FragColor = vec4(1.0); }`;
+const fragmentOf = (value: string) => `precision highp float;
+void main() { gl_FragColor = vec4(${value}, ${value}, ${value}, 1.0); }`;
+/** What stands less than this before a thing does not cover its outline. */
+export const OUTLINE_SLACK_M = 0.25;
 
 const cyan = [0.494, 0.937, 1.0] as const;
 const red = [1, 0.05, 0.03] as const;
@@ -54,6 +62,9 @@ void main() {
   gl_FragColor = vec4(mix(sceneColor.rgb, edgeColor, edge), sceneColor.a);
 }`;
 
+const same = <T>(a: readonly T[], b: readonly T[]) =>
+  a.length === b.length && a.every((part, i) => part === b[i]);
+
 export function createObjectOutline(scene: Scene) {
   const engine = scene.getEngine();
   const size = () => ({
@@ -74,13 +85,26 @@ export function createObjectOutline(scene: Scene) {
   mask.renderParticles = false;
   mask.renderSprites = false;
   mask.renderList = [];
-  const material = new ShaderMaterial(
-    "object-outline-selected",
-    scene,
-    { vertexSource, fragmentSource },
-    { attributes: ["position"], uniforms: ["world", "viewProjection"] },
-  );
-  material.backFaceCulling = false;
+  const materialOf = (name: string, value: string) => {
+    const made = new ShaderMaterial(
+      name,
+      scene,
+      { vertexSource, fragmentSource: fragmentOf(value) },
+      {
+        attributes: ["position"],
+        uniforms: ["world", "viewProjection", "nearer"],
+      },
+    );
+    made.backFaceCulling = false;
+    made.setVector3("nearer", Vector3.Zero());
+    return made;
+  };
+  const material = materialOf("object-outline-selected", "1.0"),
+    /** What stands in front, so the line is drawn only where the thing shows. */
+    coverMaterial = materialOf("object-outline-cover", "0.0"),
+    nearer = Vector3.Zero();
+  let covers: readonly AbstractMesh[] = [],
+    covering: readonly AbstractMesh[] = [];
   let selected: readonly Mesh[] = [];
   let preview: readonly Mesh[] | undefined;
   let meshes: readonly Mesh[] = [];
@@ -133,30 +157,43 @@ export function createObjectOutline(scene: Scene) {
       camera = scene.activeCamera;
     }
     mask.activeCamera = camera;
+    // Depth as the camera makes it from the distance: x + y / distance.
+    const m = camera?.getProjectionMatrix().m;
+    if (m?.[11] && covering.length)
+      nearer.set(m[10]! / m[11]!, m[14]!, OUTLINE_SLACK_M);
+    else nearer.setAll(0);
+    material.setVector3("nearer", nearer);
     if (attached || !camera || !maskRendered || !edge.isReady()) return;
     if (!meshes.every((mesh) => material.isReady(mesh))) return;
+    if (!covering.every((mesh) => coverMaterial.isReady(mesh))) return;
     camera.attachPostProcess(edge);
     attached = true;
   });
   function sync() {
-    for (const mesh of meshes) mask.setMaterialForRendering(mesh);
+    for (const mesh of [...meshes, ...covering])
+      if (!mesh.isDisposed()) mask.setMaterialForRendering(mesh);
     meshes = preview ?? selected;
-    mask.renderList = [...meshes];
+    const own = new Set<AbstractMesh>(meshes);
+    covering = preview ? [] : covers.filter((mesh) => !own.has(mesh));
+    mask.renderList = [...covering, ...meshes];
     if (!active()) return detach();
     for (const mesh of meshes) mask.setMaterialForRendering(mesh, material);
+    for (const mesh of covering)
+      mask.setMaterialForRendering(mesh, coverMaterial);
     if (!scene.customRenderTargets.includes(mask))
       scene.customRenderTargets.push(mask);
   }
   return {
-    /** One mesh, or all the meshes of one thing. */
-    select(mesh?: Mesh | readonly Mesh[]) {
+    /** One mesh, or all the meshes of one thing. `before`: the meshes that
+     * stand in front of a part of it. */
+    select(
+      mesh?: Mesh | readonly Mesh[],
+      before: readonly AbstractMesh[] = [],
+    ) {
       const next = !mesh ? [] : mesh instanceof Mesh ? [mesh] : mesh;
-      if (
-        next.length === selected.length &&
-        next.every((part, i) => part === selected[i])
-      )
-        return;
+      if (same(next, selected) && same(before, covers)) return;
       selected = next;
+      covers = before;
       if (!preview) sync();
     },
     preview(parts?: readonly Mesh[], allowed = true) {
@@ -174,6 +211,7 @@ export function createObjectOutline(scene: Scene) {
     },
     dispose() {
       selected = [];
+      covers = [];
       preview = undefined;
       sync();
       detach();
@@ -182,6 +220,7 @@ export function createObjectOutline(scene: Scene) {
       edge.dispose(camera ?? undefined);
       mask.dispose();
       material.dispose();
+      coverMaterial.dispose();
     },
   };
 }
