@@ -346,10 +346,12 @@ export class SharedWorldStore {
         description.appearanceRevision < 0n
       )
         return false;
+      // Revisions count per design: a ship that got another one may have a lower number now.
+      const before = old as SharedShipDescription | undefined;
       if (
-        old &&
-        (old as SharedShipDescription).appearanceRevision >
-          description.appearanceRevision
+        before?.publishedExteriorAssetId ===
+          description.publishedExteriorAssetId &&
+        before.appearanceRevision > description.appearanceRevision
       )
         return false;
     } else {

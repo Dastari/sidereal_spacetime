@@ -251,7 +251,7 @@ describe("ships", () => {
     const before = own();
     expect(Object.keys(before).length).toBeGreaterThan(8);
     const gone = does({ do: "remove", kind: "ship", id: id! });
-    expect(gone.warnings.length).toBeGreaterThan(0);
+    expect(gone.lines[0]).toMatch("Undo brings it back");
     expect(own()).toEqual({});
     const back = undo(gone.operationId);
     // Its motion is written anew, at the same place.

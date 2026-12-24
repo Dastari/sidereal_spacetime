@@ -607,11 +607,10 @@ function removeShip(w: Work, id: string): Effect {
     if (box.shipId === id && box.characterId)
       fail(`Somebody has left things aboard ${name}`);
   const { rows, items } = shipRows(ctx, id);
-  w.lines.push(`${name} goes away, with everything in it`);
+  w.lines.push(`${name} goes away, with everything in it. Undo brings it back`);
   if (rows.has("stationBerthClaim")) w.lines.push("Its berth is free again");
   if (items)
     w.warnings.push(`${counted(items, "thing")} in its storage go away too`);
-  w.warnings.push("Undo brings it back");
   w.basis.push(shipBasis(db, id), items, motion.systemId);
   forgetMoments(ctx, id);
   takeRows(ctx, w.operationId, rows);
@@ -761,8 +760,7 @@ function removeStation(w: Work, id: string): Effect {
   if (host.stage === "public")
     fail(`Everybody can see ${host.name}. Switch it off first`);
   const rows = stationRows(w.ctx, w.schema, id);
-  w.lines.push(`${host.name} goes away`);
-  w.warnings.push("Undo brings it back");
+  w.lines.push(`${host.name} goes away. Undo brings it back`);
   w.basis.push(id, String(host.revision));
   takeRows(w.ctx, w.operationId, rows);
   return { did: "gone", kind: "station", id };
