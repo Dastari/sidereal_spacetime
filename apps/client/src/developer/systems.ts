@@ -24,6 +24,8 @@ import {
   mapBodyOutline,
   moveMapBody,
   newAsteroidField,
+  newMapDepot,
+  newMapGate,
   systemCenter,
 } from "@sidereal/content/system-map";
 import { newMapZone } from "@sidereal/content/zones";
@@ -46,14 +48,18 @@ import { splitZoneEdge } from "@sidereal/sim/zone-path";
 import {
   areaGroups,
   bodyGroups,
+  depotGroups,
+  gateGroups,
   keepCount,
   lying,
   outlineOf,
   setCount,
   systemGroups,
   type Body,
+  type Depot,
   type Doc,
   type Field,
+  type Gate,
   type Zone,
 } from "./system-form";
 
@@ -140,17 +146,21 @@ export const mapFile = (d: Doc) => ({
   text: `${JSON.stringify(d, null, 2)}\n`,
 });
 
-type NewThing = "planet" | "moon" | "star" | "fields" | "zones";
+type NewThing =
+  "planet" | "moon" | "star" | "fields" | "zones" | "gates" | "depots";
 const NEW: Readonly<Record<NewThing, string>> = {
   planet: "planet",
   moon: "moon",
   star: "star",
   fields: "asteroid field",
   zones: "zone",
+  gates: "jump gate",
+  depots: "service depot",
 };
 const nodeOf = (list: SystemList, id: string) => `${list}:${id}`;
 const readNode = (node: string | undefined) => {
-  const [, list, id] = /^(bodies|fields|zones):(.+)$/.exec(node ?? "") ?? [];
+  const [, list, id] =
+    /^(bodies|fields|zones|gates|depots):(.+)$/.exec(node ?? "") ?? [];
   return list && id ? { list: list as SystemList, id } : undefined;
 };
 const middle = (values: readonly number[], otherwise: number) =>
@@ -188,6 +198,14 @@ export function addThing(
       ...newMapZone(id, at.x, at.y),
       ...{ width: across, length: across, height: systemCenter(d).height },
     });
+    return nodeOf(kind, id);
+  }
+  if (kind === "gates") {
+    (d.gates ??= []).push(newMapGate(id, at.x, at.y));
+    return nodeOf(kind, id);
+  }
+  if (kind === "depots") {
+    (d.depots ??= []).push(newMapDepot(id, at.x, at.y));
     return nodeOf(kind, id);
   }
   const alike = d.bodies.filter(
@@ -542,11 +560,11 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
       item =
         at &&
         (doc()?.[at.list] ?? []).find((i: { id: string }) => i.id === at.id);
-    return at && item
-      ? at.list === "bodies"
-        ? { list: at.list, item: item as Body }
-        : { list: at.list, item: item as Field | Zone }
-      : undefined;
+    if (!at || !item) return undefined;
+    if (at.list === "bodies") return { list: at.list, item: item as Body };
+    if (at.list === "gates") return { list: at.list, item: item as Gate };
+    if (at.list === "depots") return { list: at.list, item: item as Depot };
+    return { list: at.list, item: item as Field | Zone };
   };
   const select = (node: string | undefined) => {
     // A press on a heading only opens it.
@@ -595,7 +613,7 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
         ];
   const reshape = (handle: string, to: Place, done: boolean) => {
     const at = readNode(selected);
-    if (!at || at.list === "bodies") return;
+    if (!at || (at.list !== "fields" && at.list !== "zones")) return;
     const { list } = at;
     during(done, (map) => {
       const a = map[list]?.find((a) => a.id === at.id) as Field & Zone;
@@ -647,8 +665,8 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     selected = undefined;
     if (
       !edit((map) => {
-        if (map.primaryStarId === item.id) {
-          const { x, y, height } = item;
+        if (list === "bodies" && map.primaryStarId === item.id) {
+          const { x, y, height } = item as Body;
           map.center = { x, y, height };
           delete map.primaryStarId;
         }
@@ -657,8 +675,12 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
           all.findIndex((i) => i.id === item.id),
           1,
         );
-        if (list === "zones" && !all.length && !live?.document.zones)
-          delete map.zones;
+        if (
+          (list === "zones" || list === "gates" || list === "depots") &&
+          !all.length &&
+          !live?.document[list]
+        )
+          delete map[list];
       })
     )
       selected = before;
@@ -667,7 +689,17 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     const kind = placing;
     if (!kind) return;
     const near = moonOf(),
-      id = `${kind === "fields" ? "field" : kind === "zones" ? "zone" : "body"}-${crypto.randomUUID().slice(0, 8)}`;
+      prefix =
+        kind === "fields"
+          ? "field"
+          : kind === "zones"
+            ? "zone"
+            : kind === "gates"
+              ? "gate"
+              : kind === "depots"
+                ? "depot"
+                : "body",
+      id = `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
     let node: string | undefined;
     placing = undefined;
     const reach = view.middle()?.reachM;
@@ -742,6 +774,32 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
             },
           ]
         : []),
+      ...(d.gates?.length
+        ? [
+            {
+              ...{ id: "gates", label: "Jump gates" },
+              icon: iconPainter("jump-gate"),
+              children: d.gates.map((g): TreeItem => ({
+                ...{ id: nodeOf("gates", g.id), label: nameText(g.name) },
+                icon: iconPainter("jump-gate"),
+                detail: g.look || undefined,
+              })),
+            },
+          ]
+        : []),
+      ...(d.depots?.length
+        ? [
+            {
+              ...{ id: "depots", label: "Service depots" },
+              icon: iconPainter("fuel"),
+              children: d.depots.map((dp): TreeItem => ({
+                ...{ id: nodeOf("depots", dp.id), label: nameText(dp.name) },
+                icon: iconPainter("fuel"),
+                detail: `${Math.round(dp.radiusM)} m`,
+              })),
+            },
+          ]
+        : []),
     ];
   };
   const focus = (node: string) => {
@@ -759,6 +817,9 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
         );
       return view.focus(item, far);
     }
+    if (at.list === "gates") return view.focus(item, 2000);
+    if (at.list === "depots")
+      return view.focus(item, Math.max((item as Depot).radiusM * 4, 2000));
     const b = fieldBounds(item as Field);
     view.focus(
       { x: item.x + (b.minX + b.maxX) / 2, y: item.y + (b.minY + b.maxY) / 2 },
@@ -769,7 +830,14 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     const now = draft();
     const make = (
       kind: NewThing,
-      icon: "planet" | "asteroid" | "map-pin" | "star" | "orbit",
+      icon:
+        | "planet"
+        | "asteroid"
+        | "map-pin"
+        | "star"
+        | "orbit"
+        | "jump-gate"
+        | "fuel",
     ) =>
       ({
         ...{ kind: "toggle", id: `new-${kind}`, label: `New ${NEW[kind]}` },
@@ -789,6 +857,8 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
             ...(now.document.primaryStarId ? [] : [make("star", "star")]),
             make("fields", "asteroid"),
             make("zones", "map-pin"),
+            make("gates", "jump-gate"),
+            make("depots", "fuel"),
             {
               ...{ id: "rename", label: "Rename the draft" },
               icon: iconPainter("edit"),
@@ -827,6 +897,7 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     ];
   };
   const form = (d: Doc) => {
+    const knownSystems = list?.designs ?? [];
     const change = draft()
         ? (run: (map: Doc) => void) => void edit(run)
         : undefined,
@@ -839,14 +910,16 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
       };
     const now = chosen();
     if (!now) return undefined;
-    const { list, item } = now,
-      drawn = list !== "bodies" && (item as Zone).shape === "polygon";
+    const { list: itemList, item } = now,
+      drawn =
+        (itemList === "fields" || itemList === "zones") &&
+        (item as Zone).shape === "polygon";
     const tools: ToolbarItem[] = [
       {
         ...{ id: "focus", label: "Show", text: true },
         ...{ icon: iconPainter("target-lock"), action: () => focus(selected!) },
       },
-      ...(list === "bodies" &&
+      ...(itemList === "bodies" &&
       live?.document.bodies.some((b) => b.id === item.id)
         ? [
             {
@@ -866,12 +939,12 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
             {
               ...{ id: "more", label: "Add a point" },
               icon: iconPainter("add"),
-              action: () => void morePoints(list as "zones", item.id),
+              action: () => void morePoints(itemList as "zones", item.id),
             },
             {
               ...{ id: "fewer", label: "Take the chosen point away" },
               ...{ icon: iconPainter("remove"), disabled: point === undefined },
-              action: () => fewerPoints(list as "zones", item.id),
+              action: () => fewerPoints(itemList as "zones", item.id),
             },
           ]
         : []),
@@ -887,21 +960,33 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     return {
       ...{ title: nameText(item.name), tools, close },
       detail:
-        list === "bodies"
+        itemList === "bodies"
           ? ({ star: "Star", moon: "Moon" }[(item as Body).kind] ?? "Planet")
-          : list === "fields"
+          : itemList === "fields"
             ? "Asteroid field"
-            : "Zone",
+            : itemList === "zones"
+              ? "Zone"
+              : itemList === "gates"
+                ? "Jump gate"
+                : "Service depot",
       icon:
-        list === "bodies"
+        itemList === "bodies"
           ? ("planet" as const)
-          : list === "fields"
+          : itemList === "fields"
             ? ("asteroid" as const)
-            : ("map-pin" as const),
+            : itemList === "zones"
+              ? ("map-pin" as const)
+              : itemList === "gates"
+                ? ("jump-gate" as const)
+                : ("fuel" as const),
       groups:
-        list === "bodies"
+        itemList === "bodies"
           ? bodyGroups(d, item as Body, change)
-          : areaGroups(d, list, item as Zone, change, point),
+          : itemList === "gates"
+            ? gateGroups(d, item as Gate, change, knownSystems)
+            : itemList === "depots"
+              ? depotGroups(d, item as Depot, change)
+              : areaGroups(d, itemList, item as Zone, change, point),
     };
   };
   const step = (what: "undo" | "redo") => {
@@ -967,6 +1052,8 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
             ...d.bodies.map((b) => ["bodies", b] as const),
             ...d.fields.map((f) => ["fields", f] as const),
             ...(d.zones ?? []).map((z) => ["zones", z] as const),
+            ...(d.gates ?? []).map((g) => ["gates", g] as const),
+            ...(d.depots ?? []).map((dp) => ["depots", dp] as const),
           ].map(([list, item]) => ({
             ...{ id: nodeOf(list, item.id), label: nameText(item.name) },
             ...{ group: "On this map" },
@@ -975,7 +1062,11 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
                 ? "planet"
                 : list === "fields"
                   ? "asteroid"
-                  : "map-pin",
+                  : list === "zones"
+                    ? "map-pin"
+                    : list === "gates"
+                      ? "jump-gate"
+                      : "fuel",
             ),
             run: () => {
               select(nodeOf(list, item.id));
@@ -1020,7 +1111,11 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
         tree = {
           ...{ of: kept, nodes: nodes(kept) },
           total:
-            kept.bodies.length + kept.fields.length + (kept.zones?.length ?? 0),
+            kept.bodies.length +
+            kept.fields.length +
+            (kept.zones?.length ?? 0) +
+            (kept.gates?.length ?? 0) +
+            (kept.depots?.length ?? 0),
         };
       const area = chosen(),
         n = lines().length;
@@ -1073,6 +1168,18 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
               outline: outlineOf(a),
             })),
           ),
+          points: [
+            ...(d.gates ?? []).map((g) => ({
+              ...{ id: nodeOf("gates", g.id), name: nameText(g.name) },
+              ...{ x: g.x, y: g.y, heading: g.heading },
+              ...{ icon: "jump-gate" as const, color: "#4fd1c5" },
+            })),
+            ...(d.depots ?? []).map((dp) => ({
+              ...{ id: nodeOf("depots", dp.id), name: nameText(dp.name) },
+              ...{ x: dp.x, y: dp.y, radiusM: dp.radiusM },
+              ...{ icon: "fuel" as const, color: "#d4a660" },
+            })),
+          ],
           things,
         },
         status: trouble
@@ -1086,7 +1193,7 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
           ? (node, to, done) => during(done, (map) => moveTo(map, node, to))
           : undefined,
         handles:
-          now && area && area.list !== "bodies"
+          now && area && (area.list === "fields" || area.list === "zones")
             ? [
                 {
                   ...{ id: "middle", x: area.item.x, y: area.item.y },

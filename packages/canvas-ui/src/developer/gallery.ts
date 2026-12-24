@@ -441,6 +441,18 @@ const system: KitPage = {
         icon: iconPainter("asteroid"),
         children: [{ id: "belt", label: "Cers ice rocks" }],
       },
+      {
+        id: "gates",
+        label: "Jump gates",
+        icon: iconPainter("jump-gate"),
+        children: [{ id: "gate-acubens", label: "Acubens gate" }],
+      },
+      {
+        id: "depots",
+        label: "Service depots",
+        icon: iconPainter("fuel"),
+        children: [{ id: "depot-berth", label: "Berth depot" }],
+      },
     ];
     return ({ area }) => {
       const h = Math.max(620, area.h),
@@ -474,6 +486,16 @@ const system: KitPage = {
               icon: iconPainter("asteroid"),
               action: nothing,
             },
+            {
+              ...{ id: "gate", label: "New jump gate" },
+              icon: iconPainter("jump-gate"),
+              action: nothing,
+            },
+            {
+              ...{ id: "depot", label: "New service depot" },
+              icon: iconPainter("fuel"),
+              action: nothing,
+            },
           ],
           live: { label: "Go live", run: nothing },
           map: {
@@ -493,6 +515,18 @@ const system: KitPage = {
                   { x: -8e6, y: -6e6 },
                   { x: -1.4e7, y: -4e6 },
                 ],
+              },
+            ],
+            points: [
+              {
+                ...{ id: "gate-acubens", name: "Acubens gate" },
+                ...{ icon: "jump-gate" as const, color: "#4fd1c5" },
+                ...{ x: -6e6, y: 8e6, heading: 0.7 },
+              },
+              {
+                ...{ id: "depot-berth", name: "Berth depot" },
+                ...{ icon: "fuel" as const, color: "#d4a660" },
+                ...{ x: 9e6, y: -5e6, radiusM: 1.5e6 },
               },
             ],
             things: [],
