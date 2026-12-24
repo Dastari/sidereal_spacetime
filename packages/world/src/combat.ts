@@ -15,6 +15,7 @@ import { BLAST_CARRIES_M, shotCarriesM } from "@sidereal/content/weapon-noise";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { bangAt, bangOf } from "./station-hearing";
 import { attackedPerson, shotAtCamera } from "./station-watch";
+import { completedWorldSteps } from "./world-clock";
 import { noteStationFight } from "./station-ways";
 import { calibreBallisticsForWeapon } from "@sidereal/sim/combat-damage";
 import {
@@ -120,6 +121,7 @@ function upsertAim(
     active,
     angle,
     updatedMicros: now,
+    updatedStep: completedWorldSteps(ctx.db) ?? 0,
   };
   if (ctx.db.combatAim.characterId.find(characterId))
     ctx.db.combatAim.characterId.update(row);
@@ -671,7 +673,17 @@ export function fire(ctx: Context, args: WeaponArgs) {
   const intent = weaponIntent(ctx, args, "fire");
   if (!intent) return;
   const aim = ctx.db.combatAim.characterId.find(intent.actor.id);
-  if (!aim || !aimIsFresh(aim.active, aim.updatedMicros, intent.now))
+  const currentStep = completedWorldSteps(ctx.db);
+  if (
+    !aim ||
+    !aimIsFresh(
+      aim.active,
+      aim.updatedMicros,
+      intent.now,
+      aim.updatedStep,
+      currentStep,
+    )
+  )
     throw new SenderError("Aim intent expired");
   executeShot(ctx, intent, aim.angle, false);
 }
@@ -1131,6 +1143,7 @@ export function impactView(ctx: ReadContext) {
  * Thrown charges detonate here once their fuse has run out. */
 export function stepCombat(ctx: Context) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
+  const currentStep = completedWorldSteps(ctx.db);
   for (const aim of ctx.db.combatAim.iter()) {
     const actor = ctx.db.character.id.find(aim.characterId);
     if (
@@ -1138,7 +1151,7 @@ export function stepCombat(ctx: Context) {
       (!actor ||
         !available(ctx, actor) ||
         isStunned(ctx, aim.characterId, now) ||
-        !aimIsFresh(true, aim.updatedMicros, now))
+        !aimIsFresh(true, aim.updatedMicros, now, aim.updatedStep, currentStep))
     )
       clearAim(ctx, aim.characterId);
   }

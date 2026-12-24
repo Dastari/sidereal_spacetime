@@ -29,7 +29,10 @@ import {
 } from "./construction-doors";
 import { cargoBeamObjects } from "@sidereal/sim/cargo-containers";
 import { factoryCover } from "./factory-floor-space";
-import { castCharacterBeam } from "@sidereal/sim/combat-damage";
+import {
+  castCharacterBeam,
+  handheldShieldDamageKind,
+} from "@sidereal/sim/combat-damage";
 import {
   characterTargets,
   damageComponent,
@@ -284,11 +287,7 @@ export function applyEvaHullHit(
     shipId,
     local,
     damage,
-    weaponDefinitionId === "beam-rifle"
-      ? "energy"
-      : weaponDefinitionId === "stun-gun"
-        ? "distortion"
-        : "physical",
+    handheldShieldDamageKind(weaponDefinitionId),
     objectId,
     rotate([dx, dy], -motion.heading),
   );

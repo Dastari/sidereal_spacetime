@@ -3,6 +3,7 @@ import {
   ARMOR_SLOT_WEIGHTS,
   shieldSectorOf,
   shieldResponse,
+  handheldShieldDamageKind,
   armorRatingForDefinition,
   availabilityLoss,
   calibreBallisticsForWeapon,
@@ -30,6 +31,7 @@ import {
   ARSENAL_WEARABLES,
 } from "@sidereal/content/crew-arsenal";
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
+import { GUN_ITEMS } from "@sidereal/content/gun-items";
 import {
   STARTER_CLOTHING,
   STUDY_CLOTHING,
@@ -563,5 +565,27 @@ describe("directional shields", () => {
       disruptionMicros: 4_000_000n,
     });
     expect(() => shieldResponse(NaN, "energy", 10)).toThrow();
+  });
+
+  it("maps every handheld energy, plasma, distortion and ballistic gun to its shield damage kind (#576)", () => {
+    expect(handheldShieldDamageKind("beam-rifle")).toBe("energy");
+    expect(handheldShieldDamageKind("stun-gun")).toBe("distortion");
+    expect(handheldShieldDamageKind("compact-pistol")).toBe("physical");
+    expect(handheldShieldDamageKind("legend-la8-halyard")).toBe("laser");
+    expect(handheldShieldDamageKind("legend-lp4-proctor")).toBe("laser");
+    expect(handheldShieldDamageKind("legend-pa21-mainstay")).toBe("plasma");
+    expect(handheldShieldDamageKind("legend-pc17-vedette")).toBe("plasma");
+    expect(handheldShieldDamageKind("legend-hr12-bailiff")).toBe("physical");
+
+    // Every gun in GUN_ITEMS follows its authored fxProfile damage class.
+    for (const gun of GUN_ITEMS) {
+      const kind = handheldShieldDamageKind(gun.id);
+      if (gun.fxProfile?.startsWith("laser."))
+        expect(kind, gun.id).toBe("laser");
+      else if (gun.fxProfile?.startsWith("plasma."))
+        expect(kind, gun.id).toBe("plasma");
+      else if (gun.fxProfile?.startsWith("ballistic."))
+        expect(kind, gun.id).toBe("physical");
+    }
   });
 });

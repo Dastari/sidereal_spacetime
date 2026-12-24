@@ -147,6 +147,17 @@ export async function combatSmoke(
     operationId: crypto.randomUUID(),
   };
   await a.reducers.reloadWeapon(reloadOp);
+  // Check the reload lock immediately before waiting on subscriptions so a slow machine
+  // cannot let the 1.2 s reload finish first (#508).
+  await assert.rejects(
+    a.reducers.fireWeaponWithAim({
+      itemId: pistol.id,
+      expectedRevision: reloadOp.expectedRevision + 1n,
+      operationId: crypto.randomUUID(),
+      aimAngle: 0.25,
+    }),
+    /Reloading/,
+  );
   await a.reducers.reloadWeapon(reloadOp);
   await wait(() => state().energy === 100, "reload refills to capacity");
   assert.equal(state().revision, reloadOp.expectedRevision + 1n);
@@ -155,15 +166,6 @@ export async function combatSmoke(
     "reload consumes exactly one compatible magazine (replay does not double-consume)",
   );
   assert.equal(inventory().revision, invRevBeforeReload + 1n);
-  await a.reducers.setCombatAim({ active: true, angle: 0.25 });
-  await assert.rejects(
-    a.reducers.fireWeapon({
-      itemId: pistol.id,
-      expectedRevision: state().revision,
-      operationId: crypto.randomUUID(),
-    }),
-    /Reloading/,
-  );
   await new Promise((r) => setTimeout(r, 1300));
   await aimAndFire(a, 0.25, {
     itemId: pistol.id,

@@ -763,6 +763,8 @@ const simulationWindow = table(
     impacts: t.u32(),
     /** Physics steps run since this column exists; coasting bodies count from it. */
     physicsSteps: t.u32().default(0),
+    /** Monotonic count of completed world steps (#508). */
+    completedSteps: t.u32().default(0),
   },
 );
 /** The one row written on every world step, so it is as small as it can be. `last` is that step's
@@ -782,6 +784,8 @@ const worldStep = table(
     impacts: t.u32(),
     /** Physics steps run since #501; coasting bodies count from it. */
     physicsSteps: t.u32(),
+    /** Monotonic count of completed world steps (#508). */
+    completedSteps: t.u32().default(0),
   },
 );
 const simulationSample = table(
@@ -2235,7 +2239,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     // Ship power has already stored this step's time in the row.
     saveStepWindow(
       ctx.db,
-      asleep ? emptyWindow(window.last, window.physicsSteps) : window,
+      asleep
+        ? emptyWindow(window.last, window.physicsSteps, window.completedSteps)
+        : window,
     );
     if (sample && !asleep) {
       if (ctx.db.simulationSample.id.find(0))
