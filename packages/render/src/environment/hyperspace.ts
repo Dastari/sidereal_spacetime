@@ -242,14 +242,7 @@ export function createJumpSky(
     starfield.jump();
     starfield.mesh.setEnabled(true);
   }
-  const light = {
-    body: COLOURS.blue.body,
-    stream: COLOURS.blue.stream,
-    amount: 0,
-  };
   return {
-    /** What the walls throw on the ship. */
-    light: light as Readonly<typeof light>,
     get material() {
       return material;
     },
@@ -259,7 +252,6 @@ export function createJumpSky(
       frame: JumpSkyFrame,
       tints: { tint: Vector3; tint2: Vector3; gas: number },
     ) {
-      light.amount = 0;
       if (!moment) {
         stop();
         return false;
@@ -276,8 +268,6 @@ export function createJumpSky(
       const away = eye.length(),
         reach = away * 2.2 + moment.ship.length * 2;
       const now = jumpLook(moment, reach, frame.reducedMotion);
-      const { body, stream } = COLOURS[moment.colour ?? "blue"];
-      Object.assign(light, { body, stream, amount: now.light });
       mouth.set(bow.x * now.ahead, 0, bow.z * now.ahead, now.radius);
       const length = moment.ship.length * 1.25,
         width = moment.ship.width * 1.3;

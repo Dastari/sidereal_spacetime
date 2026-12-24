@@ -2768,8 +2768,6 @@ async function buildWorld(
       bodies: insideStation ? bodiesFromStation(bodies) : bodies,
       jump: focusedBodyId ? undefined : jumpNow(),
     });
-    if (moldedLightRig(scene).tint(environment.jumpLight))
-      invalidateStaticMaterials(scene);
     debugFeatures.afterFrame();
     localGlow.sync();
     const lightingAllowed = scene.lightsEnabled;

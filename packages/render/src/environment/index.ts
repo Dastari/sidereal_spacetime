@@ -736,10 +736,6 @@ export function createSpaceEnvironment(
     get jumpCovers() {
       return jumpCovers;
     },
-    /** Light of the walls on the own ship. */
-    get jumpLight() {
-      return jumpSky?.light;
-    },
     get ready() {
       return Promise.all([nativeIceReady, nativeVolcanicReady]).then(
         () => undefined,
