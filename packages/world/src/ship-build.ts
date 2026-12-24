@@ -205,7 +205,6 @@ export function shipInBerth(
   for (const [table, column] of [
     ...UPGRADE_REFUSED_SHIP_TABLES.filter(
       ([table]) =>
-        table !== "shipCargoContainer" &&
         // Tied to the ship as it was: whoever may come aboard is asked again.
         table !== "constructionPassengerGrant" &&
         table !== "shipInventoryGrant" &&
