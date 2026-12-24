@@ -54,7 +54,8 @@ export interface PeopleFrame {
   dt: number;
   /** The clock of all players, ms. */
   sharedMs: number;
-  /** Shops where something was sold since the last frame, by person. */
+  /** Who sold something to the player since the last frame. What others buy is
+   * not known here, and nobody is thanked for it. */
   sold: ReadonlySet<string>;
   /** No words at all: a setting. */
   quiet?: boolean;
@@ -234,7 +235,7 @@ export function createStationPeople() {
           people,
           busy: !!frame.busy && !held.has(spot.npc.id) && m < 4,
           held: held.get(spot.npc.id),
-          bought: frame.sold.has(spot.npc.id),
+          bought: frame.sold.has(spot.npc.id) ? player.id : undefined,
         });
         const wished = mind.wish();
         if (wished) one.wish = { on: wished, left: WISH_S };

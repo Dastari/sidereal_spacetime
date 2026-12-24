@@ -28,8 +28,8 @@ export interface Sense {
   people: readonly Seen[];
   /** Somebody has the shop's window open: work, no words. */
   busy: boolean;
-  /** Something was sold here since the last step. */
-  bought: boolean;
+  /** Who bought something here since the last step. */
+  bought?: string;
   /** A real conversation holds them: eyes on the one they talk with, no
    * remarks of their own. */
   held?: { mood?: CrewMood };
@@ -462,23 +462,25 @@ export function createMind(person: MindOptions) {
       if (away) away.left = 0;
     },
     step(dt: number, sense: Sense) {
-      const visit = follow(sense, dt);
+      const visit = follow(sense, dt),
+        buyer = sense.bought ? visits.get(sense.bought) : undefined;
       const them = visit && sense.people.find((person) => person.id === target);
       attend = Math.max(0, attend - dt);
       speaking = Math.max(0, speaking - dt);
       const close = !!visit && visit.far < SERVE_M;
       const attending = !!them && (attend > 0 || close || !!sense.held);
 
-      if (sense.bought && visit) {
-        visit.bought = true;
-        visit.browse = within(30, 60);
+      // Only who bought something is thanked for it, by eye and by word.
+      if (buyer && !buyer.gone) {
+        buyer.bought = true;
+        buyer.browse = within(30, 60);
         feel(person.manner === "grumpy" ? "neutral" : "friendly", 5);
         // Words wait until the shop's window is closed.
         plans.push({
           in: 0.3,
           run() {
             gesture(one(ways.thanks));
-            if (random() < 0.9) want = "buy";
+            if (random() < 0.9 && !buyer.gone) want = "buy";
           },
         });
       }

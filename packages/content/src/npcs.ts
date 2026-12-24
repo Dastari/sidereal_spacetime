@@ -60,6 +60,8 @@ export interface NpcProfile {
   faction?: string;
   look: ReturnType<typeof shopKeeperLook>;
   at: { planId: string; shopId: string };
+  /** In a shop with a room of its own, not beside a street. */
+  indoors: boolean;
 }
 
 /** A number for one question about somebody. The look has an older one of its own. */
@@ -119,6 +121,7 @@ function keeper(shop: StationShop): NpcProfile {
     manner: pick(NPC_MANNERS, id, "manner"),
     ...(shop.faction ? { faction: shop.faction } : {}),
     look,
+    indoors: !("fixture" in shop.place),
     at: { planId: shop.planId, shopId: shop.id },
   };
 }

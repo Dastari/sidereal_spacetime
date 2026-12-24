@@ -64,6 +64,30 @@ it("has something to say for everybody on every occasion, and not only one thing
     }
 });
 
+it("asks nobody in where there is no room, and claims nothing about the player", () => {
+  const kiosk = {
+      ...everybody.find((n) => !n.indoors)!,
+      manner: "cheerful" as const,
+    },
+    said = (npc: typeof kiosk, on: "greet" | "leave") =>
+      new Set(
+        Array.from(
+          { length: 400 },
+          (_, i) => npcRemark(npc, on, i * 20_000)!.text,
+        ),
+      );
+  expect(said({ ...kiosk, indoors: true }, "greet")).toContain(
+    "Hello there! Come in, come in.",
+  );
+  expect([...said(kiosk, "greet")].join()).not.toMatch(/come in/i);
+  // What a passer-by cannot know: clothes, looks, weapons, the state of a suit.
+  for (const { id, on, text } of NPC_REMARKS)
+    if (on !== "buy")
+      expect(text, id).not.toMatch(
+        /you look|you have the|your (jacket|suit|weapon|gun)|you bought/i,
+      );
+});
+
 it("says the same to all who hear it at the same time", () => {
   const npc = everybody[0]!;
   expect(npcRemark(npc, "greet", 40_100)).toBe(npcRemark(npc, "greet", 59_900));

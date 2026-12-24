@@ -23,7 +23,11 @@ import {
 } from "../station-cameras";
 import type { DronePose } from "../station-drones/motion";
 import type { InstalledPlacement } from "../installed-equipment";
-import { attachStationShops, type ShopStock } from "../station-shops/attach";
+import {
+  attachStationShops,
+  type ShopPurchase,
+  type ShopStock,
+} from "../station-shops/attach";
 import type { StationKit } from "../station-kit/kit-file";
 import { stationKitPieces } from "../station-kit/kit-pieces";
 import { stationKitFaction } from "../station-kit/paints";
@@ -63,6 +67,7 @@ interface StationSceneState {
   /** Station staff: no words at all, or not while a window is open. */
   stationTalk?: { quiet?: boolean; busy?: boolean };
   shopStock?: readonly ShopStock[];
+  shopPurchase?: ShopPurchase;
   rackSlots?: readonly RackSlotLook[];
   stationGuide?: StationGuide;
   /** Ships at the berths, for the boards. */
@@ -291,6 +296,7 @@ export function createStationVessel(
       const deck = deckOf(state);
       if (deck === undefined) return false;
       if (state.shopStock) shops.stock(state.shopStock);
+      if (state.shopPurchase) shops.bought(state.shopPurchase);
       if (state.rackSlots) armoury.racks(state.rackSlots);
       // Renderer (cos a, -sin a) is station (cos, sin) turned back by heading.
       const angle = -camera.alpha - displayed.heading;

@@ -89,10 +89,12 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
       dropStationJob,
     },
   } as unknown as DbConnection;
-  const invalidate = vi.fn();
+  const invalidate = vi.fn(),
+    bought = vi.fn();
   const service = openStationShopService(connection, shopId, {
     close: vi.fn(),
     invalidate,
+    bought,
     inventory: () =>
       ({
         revision: "41",
@@ -113,6 +115,7 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     claimStationJob,
     dropStationJob,
     invalidate,
+    bought,
   };
 }
 const settled = () => new Promise((done) => setTimeout(done));
@@ -165,6 +168,8 @@ it("sends the price shown and the inventory revision, one order at a time", asyn
   windows.actions.buy("rifle", 1, 720, "common");
   expect(windows.read().pending).toBe(true);
   expect(w.buyShopItem).toHaveBeenCalledTimes(1);
+  // Nobody is thanked before the server has said yes.
+  expect(w.bought).not.toHaveBeenCalled();
   expect(w.buyShopItem.mock.calls[0]![0]).toMatchObject({
     shopId: "weapons",
     definitionId: "rifle",
@@ -178,6 +183,7 @@ it("sends the price shown and the inventory revision, one order at a time", asyn
     pending: false,
     notice: { tone: "success" },
   });
+  expect(w.bought.mock.calls).toEqual([["weapons"]]);
   windows.actions.buy("rifle", 1, 720, "common");
   await settled();
   const ids = w.buyShopItem.mock.calls.map(
@@ -229,6 +235,7 @@ it("says why the server refused", async () => {
     text: "Not enough credits",
     tone: "danger",
   });
+  expect(w.bought).not.toHaveBeenCalled();
 });
 it("offers for resale only what this shop deals in", () => {
   const carried = { ownResaleOffers: [{ itemId: "gun", credits: 288n }] };

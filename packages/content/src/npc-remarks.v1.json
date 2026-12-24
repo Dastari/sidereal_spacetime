@@ -5,7 +5,8 @@
       "id": "greet-cheerful-1",
       "on": "greet",
       "text": "Hello there! Come in, come in.",
-      "manners": ["cheerful"]
+      "manners": ["cheerful"],
+      "room": true
     },
     {
       "id": "greet-cheerful-2",
@@ -47,7 +48,8 @@
       "id": "greet-gentle-2",
       "on": "greet",
       "text": "Welcome. No hurry at all in here.",
-      "manners": ["gentle"]
+      "manners": ["gentle"],
+      "room": true
     },
     {
       "id": "greet-dry-1",
@@ -59,7 +61,8 @@
       "id": "greet-dry-2",
       "on": "greet",
       "text": "Welcome. The exit is where you came in.",
-      "manners": ["dry"]
+      "manners": ["dry"],
+      "room": true
     },
     {
       "id": "greet-dry-3",
@@ -100,7 +103,7 @@
     {
       "id": "greet-grumpy-3",
       "on": "greet",
-      "text": "We're open. Sadly.",
+      "text": "Hello. Sadly, I work here.",
       "manners": ["grumpy"]
     },
     {
@@ -112,13 +115,13 @@
     {
       "id": "greet-guns-2",
       "on": "greet",
-      "text": "Safety on, please. Yours, I mean.",
+      "text": "If you carry one, keep the safety on, please.",
       "trades": ["guns"]
     },
     {
       "id": "greet-armour-1",
       "on": "greet",
-      "text": "That jacket won't stop much, you know.",
+      "text": "Expecting trouble? Dress for it.",
       "trades": ["armour"]
     },
     {
@@ -130,7 +133,7 @@
     {
       "id": "greet-space-1",
       "on": "greet",
-      "text": "Going outside? You'll want better boots.",
+      "text": "Going outside? Check your boots first.",
       "trades": ["space"]
     },
     {
@@ -154,7 +157,7 @@
     {
       "id": "greet-food-1",
       "on": "greet",
-      "text": "Hungry? You look hungry.",
+      "text": "Hungry? The kitchen is open.",
       "trades": ["food"]
     },
     {
@@ -178,7 +181,7 @@
     {
       "id": "greet-coffee-1",
       "on": "greet",
-      "text": "You have the look of someone before coffee.",
+      "text": "Before coffee, or after? It makes a difference.",
       "trades": ["coffee"]
     },
     {
@@ -220,7 +223,7 @@
     {
       "id": "greet-crest-2",
       "on": "greet",
-      "text": "The Crest thanks you for wiping your feet.",
+      "text": "The Crest thanks everybody who wipes their feet.",
       "trades": ["crest"]
     },
     {
@@ -292,7 +295,7 @@
     {
       "id": "browse-grumpy-2",
       "on": "browse",
-      "text": "You're letting the warm air out.",
+      "text": "Warm air costs money. So does everything else here.",
       "manners": ["grumpy"]
     },
     {
@@ -394,7 +397,7 @@
     {
       "id": "buy-brisk-2",
       "on": "buy",
-      "text": "Good choice. Quick, too.",
+      "text": "Good choice.",
       "manners": ["brisk"]
     },
     {
@@ -515,6 +518,13 @@
       "id": "leave-brisk-2",
       "on": "leave",
       "text": "Mind the door. It's faster than you.",
+      "manners": ["brisk"],
+      "room": true
+    },
+    {
+      "id": "leave-brisk-3",
+      "on": "leave",
+      "text": "Goodbye. Back to work, then.",
       "manners": ["brisk"]
     },
     {
@@ -562,7 +572,7 @@
     {
       "id": "leave-grumpy-2",
       "on": "leave",
-      "text": "Door. Behind you. Thank you.",
+      "text": "Goodbye. The way out knows where it is.",
       "manners": ["grumpy"]
     },
     {

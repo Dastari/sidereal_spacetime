@@ -22,9 +22,17 @@ export interface NpcRemark {
   /** Who would say it; everybody when left out. */
   manners?: readonly NpcManner[];
   trades?: readonly NpcTrade[];
+  /** Only in a shop with a room of its own: nobody comes "in" at a kiosk. */
+  room?: true;
   /** Reserved for the conditions of #879. Until they exist such a line stays unsaid. */
   when?: unknown;
 }
+/*
+ * A line that says something about the player must be true whenever it can be
+ * said. Nobody here knows what the player wears, carries or did before: ask, or
+ * talk about the shop. `buy` comes only after a purchase of that player.
+ */
+
 /** What fits in a bubble of two lines or three short ones. */
 export const NPC_REMARK_MAX = 80;
 
@@ -76,7 +84,7 @@ const SLOT_S = 20;
  * nothing else.
  */
 export function npcRemark(
-  npc: { id: string; manner: NpcManner; trade: NpcTrade },
+  npc: { id: string; manner: NpcManner; trade: NpcTrade; indoors?: boolean },
   on: NpcOccasion,
   sharedMs: number,
   heard: readonly string[] = [],
@@ -86,6 +94,7 @@ export function npcRemark(
     (r) =>
       r.on === on &&
       r.when === undefined &&
+      (!r.room || !!npc.indoors) &&
       (!r.manners || r.manners.includes(npc.manner)) &&
       (!r.trades || r.trades.includes(npc.trade)),
   );

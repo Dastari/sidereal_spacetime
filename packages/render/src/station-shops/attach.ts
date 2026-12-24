@@ -22,6 +22,13 @@ export interface ShopStock {
   left: number;
 }
 
+/** What the player bought last, once the server has said yes. */
+export interface ShopPurchase {
+  shopId: string;
+  /** Goes up with every purchase, from 0 before the first. */
+  count: number;
+}
+
 /**
  * The goods of every shop on the station the player walks in. A shop is filled
  * when its room first comes into view and then hides and shows with the room.
@@ -98,9 +105,9 @@ export function attachStationShops(scene: Scene, view: StationView) {
     }),
   ];
   const people = createStationPeople();
-  /** By person: where something was sold since the last frame. */
+  /** Who sold something to the player since the last frame. */
   const sold = new Set<string>();
-  let known = false;
+  let purchases: number | undefined;
   /** Behind the counter of each shop, where people see them. */
   const staff = shops.flatMap(({ shop, layout, wing, room }) =>
     layout.pieces
@@ -205,20 +212,19 @@ export function attachStationShops(scene: Scene, view: StationView) {
           shown.get(shop.id)?.look(stationToWing(wing, player), own === room);
       }
     },
+    /** The last thing the player bought. Shelves cannot tell that: they show
+     * what anybody bought, and all of it at once when one walks in. */
+    bought(last: ShopPurchase) {
+      const before = purchases;
+      purchases = last.count;
+      // The first one read is from before this station was drawn.
+      if (before === undefined || before === last.count) return;
+      const npc = staff.find(({ id }) => id === last.shopId)?.npc;
+      if (npc) sold.add(npc);
+    },
     /** Shelves that are not full, from the server's rows. */
     stock(rows: readonly ShopStock[]) {
       if (rows === stock) return;
-      // The first rows only tell how it is.
-      if (known)
-        for (const row of rows) {
-          const before = stock.find(
-            (r) =>
-              r.shopId === row.shopId && r.definitionId === row.definitionId,
-          );
-          const npc = staff.find(({ id }) => id === row.shopId)?.npc;
-          if (npc && row.left < (before?.left ?? Infinity)) sold.add(npc);
-        }
-      known = true;
       stock = rows;
       for (const [id, made] of shown) made.stock(leftIn(id));
     },

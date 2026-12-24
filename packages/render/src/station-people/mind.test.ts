@@ -10,7 +10,7 @@ const keeper = (manner: NpcManner, trade: NpcTrade = "goods", id = "k") =>
 type Mind = ReturnType<typeof keeper>;
 interface Told {
   busy?: boolean;
-  bought?: boolean;
+  bought?: string;
 }
 /** Runs a mind; `where` is the player's place at a time, seconds. */
 function live(
@@ -27,7 +27,6 @@ function live(
     mind.step(DT, {
       people: at ? [{ id: "self", ...at }] : [],
       busy: false,
-      bought: false,
       ...told(t),
     });
     const wish = mind.wish();
@@ -168,7 +167,10 @@ it("greets once, thanks after the window is closed, and says goodbye", () => {
       6,
       () => ({ ahead: 1.8, right: 0 }),
       undefined,
-      (t) => ({ busy: true, bought: Math.abs(t - 3) < DT / 2 }),
+      (t) => ({
+        busy: true,
+        bought: Math.abs(t - 3) < DT / 2 ? "self" : undefined,
+      }),
     );
     expect(quiet).toEqual([]);
     thanked += live(mind, 3, () => ({ ahead: 1.8, right: 0 })).filter(
@@ -186,6 +188,34 @@ it("greets once, thanks after the window is closed, and says goodbye", () => {
     expect(often / all).toBeGreaterThan(0.7);
     expect(often / all).toBeLessThanOrEqual(1);
   }
+});
+
+it("thanks only the one who bought", () => {
+  let thanked = 0;
+  for (let i = 0; i < 40; i++) {
+    const mind = keeper("cheerful", "guns", `t${i}`);
+    const step = (bought?: string) => {
+      mind.step(DT, {
+        people: [
+          { id: "self", ahead: 1.8, right: 0.6 },
+          { id: "mate", ahead: 1.7, right: -0.6 },
+        ],
+        busy: false,
+        bought,
+      });
+      return mind.wish();
+    };
+    for (let n = 0; n < 150; n++) step();
+    // Somebody who is not here, as far as they can see.
+    const nobodyHere = [
+      step("far"),
+      ...Array.from({ length: 60 }, () => step()),
+    ];
+    expect(nobodyHere).not.toContain("buy");
+    const after = [step("self"), ...Array.from({ length: 60 }, () => step())];
+    if (after.includes("buy")) thanked++;
+  }
+  expect(thanked).toBeGreaterThan(28);
 });
 
 it("mostly keeps quiet", () => {
@@ -207,7 +237,6 @@ it("serves who stands at the counter, not who walks by", () => {
       { id: "mate", ahead: 1.7, right: 0 },
     ],
     busy: false,
-    bought: false,
   });
   for (let i = 0; i < 90; i++) mind.step(DT, both(Math.sin(i / 10) * 3));
   expect(mind.target).toBe("mate");
@@ -220,7 +249,6 @@ it("stays with somebody who talks to it for real", () => {
     mind.step(DT, {
       people: [{ id: "self", ahead: 1.8, right: 0 }],
       busy: false,
-      bought: false,
       held: { mood: "worried" },
     });
     expect(mind.wish()).toBeUndefined();
