@@ -15,6 +15,7 @@ vi.mock("./ship-logic", async () => {
 import { shieldRangePulse } from "./shield-range";
 import { tickShipShields } from "./ship-shields";
 import { SHIP_OPERATOR } from "./ship-operator";
+import { every } from "@sidereal/content/test-every";
 
 type Args = Parameters<typeof shieldRangePulse>[1];
 function table(primary: string) {
@@ -127,12 +128,13 @@ describe("shield test range", () => {
     expect(db.shieldImpact.rows.size).toBe(1);
     expect(pulse({ weapons }).pulses).toEqual(summary.pulses);
   });
-  it.each([0, 1, 2, 3, 4, 5, 6, 7])("reaches sector %i alone", (sector) => {
-    const { pulse, bank } = rig();
-    pulse({ sector, compare: false });
-    for (let s = 0; s < 8; s++)
-      expect(bank(s).chargeHp).toBe(s === sector ? 734.5 : 812.5);
-  });
+  it("reaches each sector alone", () =>
+    every([0, 1, 2, 3, 4, 5, 6, 7], (sector) => {
+      const { pulse, bank } = rig();
+      pulse({ sector, compare: false });
+      for (let s = 0; s < 8; s++)
+        expect(bank(s).chargeHp).toBe(s === sector ? 734.5 : 812.5);
+    }));
   it("keeps cumulative drain, waits out the delay and recovers at the generator rate", () => {
     const { pulse, bank, tick } = rig();
     const { pulses } = pulse({

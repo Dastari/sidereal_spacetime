@@ -585,6 +585,8 @@ import * as drones from "./drones";
 import * as droneTables from "./drones-tables";
 import * as stationSight from "./station-sight";
 import * as stationSightTables from "./station-sight-tables";
+import * as dialogues from "./rules/dialogues";
+import * as quests from "./rules/quests";
 import * as reactions from "./rules/reactions";
 import * as ruleTables from "./rules/tables";
 import * as armoury from "./armoury";
@@ -1038,6 +1040,9 @@ const db = schema(
     stationCameraFault: stationSightTables.stationCameraFault,
     ruleState: ruleTables.ruleState,
     personNote: ruleTables.personNote,
+    characterQuest: ruleTables.characterQuest,
+    ruleReceipt: ruleTables.ruleReceipt,
+    activeDialogue: ruleTables.activeDialogue,
     ruleHealth: ruleTables.ruleHealth,
     ruleTrace: ruleTables.ruleTrace,
     armouryCopy: armouryTables.armouryCopy,
@@ -1313,6 +1318,7 @@ export const disconnect = db.clientDisconnected((ctx) => {
     tractorBeam.releaseTractorBeamForOwner(ctx, ctx.sender);
     auth.clearOwner(ctx, ctx.sender, "disconnect");
     reactions.leaveOwner(ctx, ctx.sender);
+    dialogues.leaveTalks(ctx, ctx.sender);
   }
 });
 export const claimInputControl = db.reducer((ctx) => {
@@ -2221,8 +2227,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       }
       walkFor(ctx, actor.id, held, pay.walk);
     }
-    if (!asleep && lifecycle.authorityTick(ctx) % 20n === 0n)
+    if (!asleep && lifecycle.authorityTick(ctx) % 20n === 0n) {
       stationJobs.stepStationJobs(ctx);
+      quests.stepQuestVisits(ctx);
+    }
     tractorBeam.stepTractorBeams(ctx);
     salvage.expireSalvageContainers(ctx);
     // A position that an operator changed with SQL shows within a second.
@@ -4859,6 +4867,30 @@ export const ownReactions = db.view(
   { name: "own_reactions", public: true },
   t.array(ruleTables.ownReactionProjection),
   auth.gameView(reactions.ownReactions),
+);
+// Talks with the people of a station (#879).
+export const ownDialogue = db.view(
+  { name: "own_dialogue", public: true },
+  t.array(ruleTables.ownDialogueProjection),
+  auth.gameView(dialogues.ownDialogue),
+);
+export const startTalk = db.reducer(
+  { npcId: t.string() },
+  auth.gameAction(alive(dialogues.startTalk), true),
+);
+export const chooseDialogue = db.reducer(
+  { serial: t.u64(), choice: t.u32() },
+  auth.gameAction(alive(dialogues.chooseDialogue), true),
+);
+export const endTalk = db.reducer({}, auth.gameAction(dialogues.endTalk, true));
+export const ownQuests = db.view(
+  { name: "own_quests", public: true },
+  t.array(ruleTables.ownQuestProjection),
+  auth.gameView(quests.ownQuests),
+);
+export const abandonQuest = db.reducer(
+  { questId: t.string() },
+  auth.gameAction(quests.abandonQuest, true),
 );
 export const visibleBrokenCameras = db.view(
   { name: "visible_broken_cameras", public: true },

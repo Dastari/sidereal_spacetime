@@ -11,6 +11,7 @@ import {
   prefabBeamModel,
 } from "./prefab-beam";
 import { prefabToShipMetres } from "./prefab-construction";
+import { every } from "@sidereal/content/test-every";
 
 const catalog = defaultPrefabComponentCatalog();
 const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
@@ -151,8 +152,8 @@ describe("prefab beam", () => {
     expect(castSegmentBeam([], [0, 0], 0, 60).kind).toBe("none");
   });
 
-  for (const prefab of PREFAB_SHIPS)
-    it(`${prefab.id}: a shot from the ship's centre never escapes the hull`, () => {
+  it("a shot from a ship's centre never escapes the hull, for every ship", () =>
+    every(PREFAB_SHIPS, (prefab) => {
       const m = prefabBeamModel(prefab, catalog);
       // Ship-local origin is the prefab bounding-box centre, inside the hull.
       const o: [number, number] = [0, 0];
@@ -160,7 +161,7 @@ describe("prefab beam", () => {
         const hit = castPrefabBeam(m, o, (k / 16) * Math.PI * 2, 200);
         expect(hit.kind).not.toBe("none");
       }
-    });
+    }));
 });
 
 it("stops an inclined ray on top of a low crate or on the earlier vertical face", () => {

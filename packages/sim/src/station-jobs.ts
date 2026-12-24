@@ -94,14 +94,18 @@ export const pointCounts = (
 export const jobReadyMicros = (job: StationJob, takenMicros: bigint) =>
   takenMicros + BigInt(job.waitMs) * 1000n;
 
-/** Pay when the holder has this many Chits: what goes over the limit is paid in credits. */
-export function jobPay(job: StationJob, chits: bigint) {
-  const room = BigInt(CHIT_LIMIT) - chits;
+/** Chits for somebody who has some already: what goes over the limit is paid in credits. */
+export function splitChits(due: bigint, has: bigint) {
+  const room = BigInt(CHIT_LIMIT) - has;
+  const chits = room <= 0n ? 0n : room < due ? room : due;
+  return { chits, credits: (due - chits) * BigInt(CREDITS_PER_CHIT) };
+}
+export function jobPay(job: StationJob, has: bigint) {
   const due = BigInt(job.pay.chits);
-  const paid = room <= 0n ? 0n : room < due ? room : due;
+  const { chits, credits } = splitChits(due, has);
   return {
-    chits: paid,
-    credits: BigInt(job.pay.credits) + (due - paid) * BigInt(CREDITS_PER_CHIT),
+    chits,
+    credits: BigInt(job.pay.credits) + credits,
     /** The work counts in full towards the shelves, whatever it was paid in. */
     earned: due,
   };

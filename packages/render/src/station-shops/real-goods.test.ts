@@ -18,6 +18,13 @@ import { createShopGoods } from "./goods";
 vi.mock("./keeper", () => ({
   createShopKeepers: () => ({ wear: async () => undefined, dispose() {} }),
 }));
+const SHIP_SHOPS = new Set([
+  "engines",
+  "power",
+  "guns-and-shields",
+  "ship-hall",
+  "hull-and-paint",
+]);
 const station = { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH };
 let engine: NullEngine, scene: Scene;
 beforeEach(() => {
@@ -68,6 +75,15 @@ it.each(STATION_SHOPS.filter((s) => s.kind !== "kiosk"))(
         !scene.meshes.some((m) => m.name === `shop-good:${d.id}`),
     );
     expect(bare.map((d) => d.definitionId)).toEqual([]);
+    // Nothing of a ship is shown smaller than it is (#917).
+    const small = layout.displays.filter(
+      (d) =>
+        (shipPart(d.definitionId) || SHIP_SHOPS.has(shop.id)) &&
+        scene.meshes.some(
+          (m) => m.name === `shop-good:${d.id}` && m.scaling.x < 0.999,
+        ),
+    );
+    expect([...new Set(small.map((d) => d.definitionId))]).toEqual([]);
   },
 );
 

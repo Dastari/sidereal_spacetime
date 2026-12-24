@@ -359,7 +359,7 @@ function makeFixture() {
     workspaceId: "stations-baseline",
     blueprintId: "bp-helion-waypoint-r1",
     blueprintSha256: "b".repeat(64),
-    name: "Helion Waypoint",
+    name: "Tumbe",
     revision: 1n,
     documentJson: stationDocument(deckId),
     idMapJson: "{}",
@@ -579,7 +579,7 @@ function makeFixture() {
       systemId,
       templateId: "helion-waypoint",
       templateRevision: "r1",
-      name: "Helion Waypoint",
+      name: "Tumbe",
       factionId: "helion-traffic-authority",
       x: 1000,
       y: 1000,
@@ -628,7 +628,7 @@ describe("station-hosting authority (#246)", () => {
         systemId: f.systemId,
         templateId: "helion-waypoint",
         templateRevision: "r1",
-        name: "Helion Waypoint",
+        name: "Tumbe",
         factionId: "helion-traffic-authority",
         x: 1000,
         y: 1000,
@@ -692,9 +692,7 @@ describe("station-hosting authority (#246)", () => {
     f.hostDefaultStation();
     f.hostDefaultStation();
     expect(f.db.stationInstance.rows).toHaveLength(1);
-    expect(f.db.stationInstance.stationId.find(f.stationId).name).toBe(
-      "Helion Waypoint",
-    );
+    expect(f.db.stationInstance.stationId.find(f.stationId).name).toBe("Tumbe");
 
     // Visible in actor's current system via filtered view
     f.as(f.visitorId);

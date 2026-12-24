@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import {
+  PREFAB_SHIPS,
+  prefabById,
+  SHIP_PLANS,
+} from "@sidereal/content/prefabs";
 import {
   installedPropulsion,
   prefabStats,
@@ -30,13 +34,15 @@ import { PREFAB_FLIGHT_PROFILE } from "./prefab-flight";
 const catalog = defaultPrefabComponentCatalog();
 const deg = (r: number) => (r * 180) / Math.PI;
 const handling = new Map(
-  PREFAB_SHIPS.map((p) => [p.id, prefabHandling(p, catalog)] as const),
+  [...PREFAB_SHIPS, ...SHIP_PLANS].map(
+    (p) => [p.id, prefabHandling(p, catalog)] as const,
+  ),
 );
 const small = PREFAB_SHIPS.filter((p) => p.sizeClass === "S");
 const large = PREFAB_SHIPS.filter((p) => p.sizeClass !== "S");
 
 describe("prefab handling envelope (catalog revision 4, proposed)", () => {
-  for (const p of small)
+  for (const p of [...small, ...SHIP_PLANS.filter((p) => p.sizeClass === "S")])
     it(`${p.id} (S) accelerates, turns and stops snappily with budgets closing`, () => {
       const h = handling.get(p.id)!;
       expect(h.zeroToCruiseS).toBeLessThanOrEqual(5);
@@ -101,4 +107,17 @@ it("Bastion hauls its full dry mass and has counter-thrust on both yaw axes", ()
   expect(h.envelope.forward).toBeCloseTo(4.624, 2);
   expect(h.envelope.angularPositive).toBeGreaterThan(0.6);
   expect(h.envelope.angularNegative).toBeGreaterThan(0.6);
+});
+
+it.each([
+  ["au.s.lumen-plan", "au.s.lumen"],
+  ["fed.s.petrel-plan", "fed.s.petrel-fleet"],
+])("%s speeds up, stops and turns like %s", (planId, todayId) => {
+  const [plan, today] = [planId, todayId].map((id) => {
+    const ship = prefabById(id)!;
+    return handling.get(id) ?? prefabHandling(ship, catalog);
+  });
+  expect(plan.zeroToCruiseS).toBeLessThanOrEqual(today.zeroToCruiseS * 1.02);
+  expect(plan.stopS).toBeLessThanOrEqual(today.stopS * 1.02);
+  expect(plan.turn90S).toBeLessThanOrEqual(today.turn90S * 1.05);
 });

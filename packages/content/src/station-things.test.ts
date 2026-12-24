@@ -57,7 +57,7 @@ it("keeps the words short and gives nothing away", () => {
     expect(about.length, name).toBeLessThanOrEqual(90);
     expect(about, name).toMatch(/^[A-Z].*\.$/);
     expect(`${name} ${sort} ${about}`).not.toMatch(
-      /sable|contraband|hidden|smuggl/i,
+      /covert|contraband|hidden|smuggl/i,
     );
   }
 });

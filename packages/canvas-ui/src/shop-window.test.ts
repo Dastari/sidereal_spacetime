@@ -41,6 +41,7 @@ function open(
     window,
     actions,
     state,
+    view: sample.view,
     shopJobs: () => read().jobs ?? [],
   };
 }
@@ -208,6 +209,30 @@ describe("full shop", () => {
     expect(buy.disabled).toBe(true);
     f.click("shop-buy");
     expect(f.actions.buy).not.toHaveBeenCalled();
+  });
+  it("says how large a ship part is and where the big ones are (#917)", () => {
+    const f = open("engines");
+    const drawn: string[] = [];
+    const said = (id: string, patch: object = {}) => {
+      f.state.goods = f.view().goods.map((g) => ({ ...g, ...patch }));
+      (f.window as ReturnType<typeof createShopWindow>).show(id);
+      drawn.length = 0;
+      f.ui.ctx.fillText = ((text: string) => void drawn.push(text)) as never;
+      f.paint();
+      return drawn.join(" | ");
+    };
+    const small = said("part.ion-drive.sm");
+    expect(small).toMatch(/2\.8 × 1\.0 m/);
+    expect(small).toMatch(/3 × 1 tiles/);
+    expect(small).toContain("Ship Hall");
+    expect(small).not.toMatch(/store room|On show in/);
+    const big = said("part.ion-drive.md");
+    expect(big).toMatch(/On show in the Ship Hall, deck 2\./);
+    f.click("shop-buy");
+    expect(f.actions.buy).not.toHaveBeenCalled();
+    expect(said("part.ion-drive.sm", { unshown: true })).toContain(
+      "In the store room",
+    );
   });
   it("sends nothing while an order is under way", () => {
     const f = open("weapons", undefined, { pending: true });

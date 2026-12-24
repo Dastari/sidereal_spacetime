@@ -17,6 +17,7 @@ import {
   readGroundPlacement,
 } from "@sidereal/sim/ground-placement";
 import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
+import { every } from "@sidereal/content/test-every";
 
 function fixture() {
   mock.now = -1n;
@@ -183,42 +184,46 @@ test("new native drop records its exact accepted deck and source height; source 
     elevationM: 0.2275,
   });
 });
-test.each([
-  "other-deck",
-  "other-instance",
-  "missing-visit",
-  "grant-revoked",
-  "grant-expired",
-  "traversal",
-  "wrong-item",
-  "removed-floor",
-  "changed-support",
-])("native %s cannot project or authorize a dropped pack", (reason) => {
-  const f = fixture(),
-    binding = f.binding();
-  let now = 1n;
-  if (reason === "other-deck")
-    f.visit.deckId = f.frame.deckId = f.deck.id = "other";
-  if (reason === "other-instance") f.container.shipId = "other";
-  if (reason === "missing-visit") f.conditions.visit = false;
-  if (reason === "grant-revoked") f.conditions.revoked = true;
-  if (reason === "grant-expired") now = 100n;
-  if (reason === "traversal") f.conditions.standing = false;
-  if (reason === "wrong-item") f.item.containerId = "elsewhere";
-  if (reason === "removed-floor")
-    f.frame.floors = [
-      [
-        [-0.5, -0.5],
-        [0.5, -0.5],
-        [0.5, 0.5],
-        [-0.5, 0.5],
-      ],
-    ];
-  if (reason === "changed-support") f.geometry.supportHeightAt = () => 2;
-  expect(f.access(now).position(f.container, binding, 12)).toBeUndefined();
-  expect(f.access(now).position(f.container, binding, 1.8)).toBeUndefined();
-  if (reason === "grant-expired") expect(mock.now).toBe(now);
-});
+test("no foreign native fact can project or authorize a dropped pack", () =>
+  every(
+    [
+      "other-deck",
+      "other-instance",
+      "missing-visit",
+      "grant-revoked",
+      "grant-expired",
+      "traversal",
+      "wrong-item",
+      "removed-floor",
+      "changed-support",
+    ],
+    (reason) => {
+      const f = fixture(),
+        binding = f.binding();
+      let now = 1n;
+      if (reason === "other-deck")
+        f.visit.deckId = f.frame.deckId = f.deck.id = "other";
+      if (reason === "other-instance") f.container.shipId = "other";
+      if (reason === "missing-visit") f.conditions.visit = false;
+      if (reason === "grant-revoked") f.conditions.revoked = true;
+      if (reason === "grant-expired") now = 100n;
+      if (reason === "traversal") f.conditions.standing = false;
+      if (reason === "wrong-item") f.item.containerId = "elsewhere";
+      if (reason === "removed-floor")
+        f.frame.floors = [
+          [
+            [-0.5, -0.5],
+            [0.5, -0.5],
+            [0.5, 0.5],
+            [-0.5, 0.5],
+          ],
+        ];
+      if (reason === "changed-support") f.geometry.supportHeightAt = () => 2;
+      expect(f.access(now).position(f.container, binding, 12)).toBeUndefined();
+      expect(f.access(now).position(f.container, binding, 1.8)).toBeUndefined();
+      if (reason === "grant-expired") expect(mock.now).toBe(now);
+    },
+  ));
 test("closed and partly open native door geometry blocks ground reach; removing the accepted blocker permits it", () => {
   const f = fixture();
   f.frame.segments = [

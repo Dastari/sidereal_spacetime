@@ -41,8 +41,12 @@ export function curveAt(outline: readonly Pt2[], i: number) {
   const count = to - from + 1,
     plates = Math.max(1, Math.round((count * length(i)) / 26)),
     plate = (k: number) => Math.floor(((k - from) * plates) / count);
+  let nth = 0;
+  while (i - nth > from && plate(i - nth - 1) === plate(i)) nth++;
   return {
     plate: plate(i),
+    /** Which short side of its plate it is. */
+    nth,
     first: i === from || plate(i - 1) !== plate(i),
     last: i === to || plate(i + 1) !== plate(i),
   };

@@ -1,3 +1,4 @@
+import { nameText } from "@sidereal/canvas-ui/kit";
 import {
   createServiceWindow,
   type ServiceRow,
@@ -237,7 +238,7 @@ export function openAtmosphereService(
         {
           kind: "facts",
           facts: [
-            { label: "Ship", value: names.get(row.shipId) || "Ship" },
+            { label: "Ship", value: nameText(names.get(row.shipId) || "Ship") },
             {
               label: "Location",
               value: remote ? "Remote ship" : "Current ship",

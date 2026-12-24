@@ -6,9 +6,6 @@
  */
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
-import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
-import { shopLayout } from "@sidereal/content/station-shop-layout";
-import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
   WATCH_BEATS,
   WEAPON_ROOMS,
@@ -32,10 +29,10 @@ import {
   type WatchCase,
   type WatchStage,
 } from "@sidereal/sim/station-watch";
+import { npcPlaces } from "@sidereal/sim/npc-places";
 import { bearing } from "@sidereal/sim/station-arena";
 import {
   stationToWing,
-  wingToStation,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
 import {
@@ -190,41 +187,19 @@ const keepers = new WeakMap<
 function keepersOf(station: CompiledStation) {
   let list = keepers.get(station);
   if (!list) {
-    const { plan } = station;
-    list = STATION_SHOPS.filter(({ planId }) => planId === plan.id).flatMap(
-      (shop) => {
-        const layout = shopLayout(
-            {
-              plan,
-              furnish: plan.id === "keystone" ? KEYSTONE_FURNISH : undefined,
-            },
-            shop,
-          ),
-          one = layout?.pieces.find(({ kind }) => kind === "keeper"),
-          wing = plan.wings.find(({ id }) => id === layout?.wing);
-        if (!layout || !one || !wing) return [];
-        const turn = (one.rotationDeg * Math.PI) / 180,
-          ahead = (m: number) =>
-            wingToStation(wing, [
-              one.at[0] + Math.sin(turn) * m,
-              one.at[1] - Math.cos(turn) * m,
-            ]),
-          // They look over their counter. The eye is in front of their own body,
-          // which is solid.
-          [x, y] = ahead(0.5),
-          [fx, fy] = ahead(1);
-        return [
-          {
-            id: one.id,
-            kind: "keeper" as const,
-            deck: layout.deck,
-            x,
-            y,
-            yaw: bearing(fx - x, fy - y),
-          },
-        ];
-      },
-    );
+    list = [...npcPlaces(station).values()].map((npc) => {
+      const [fx, fy] = npc.faces;
+      return {
+        id: npc.pieceId,
+        kind: "keeper",
+        deck: npc.deck,
+        // They look over their counter. The eye is in front of their own body,
+        // which is solid.
+        x: (npc.x + fx) / 2,
+        y: (npc.y + fy) / 2,
+        yaw: bearing(fx - npc.x, fy - npc.y),
+      };
+    });
     keepers.set(station, list);
   }
   return list;

@@ -74,7 +74,7 @@ it("gives each of the twelve factions eight guns, one per standard gun", () => {
 
 it("names the secret faction in no item text", () => {
   const secret = Object.values(UNIQUE_FACTIONS).filter((f) => "secret" in f);
-  expect(secret.map((f) => f.name)).toEqual(["Sable Crest"]);
+  expect(secret.map((f) => f.name)).toEqual(["Unknown"]);
   expect(inventoryDefinition("unique-covert-postern").name).toBe("Postern");
   // Every text of every item, whatever field it is in.
   for (const item of [...INVENTORY_DEFINITIONS, ...CREW_ITEMS])

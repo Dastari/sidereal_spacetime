@@ -43,6 +43,14 @@ const couch = (quick: boolean, nearM: number, behind: boolean): Vault => ({
   highFarM: nearM + (behind ? 0.35 : 1),
 });
 
+/** A running belt: the hand goes on its near rail, and goods may lie on it. */
+const belt = (quick: boolean, nearM: number): Vault => ({
+  ...vaultOf(quick, nearM, 1, 0.65),
+  highFarM: nearM + 0.1,
+});
+/** Top of the largest goods on such a belt (`LOAD_CLEAR_M` leaves room for them). */
+const GOODS_TOP_M = 0.9;
+
 describe("a body going over an obstacle", () => {
   let engine: NullEngine, scene: Scene;
   const bytes = (url: string) =>
@@ -82,6 +90,8 @@ describe("a body going over an obstacle", () => {
     ],
     ["leaps over a pair of couches", vaultOf(true, 1, 1.98, 0.82)],
     ["leaps over a couch", couch(true, 1, false)],
+    ["swings over a belt", belt(false, 0.4)],
+    ["leaps over a belt", belt(true, 0.9)],
     ["steps over a bench", vaultOf(false, 0.4, 0.8, 0.3)],
     ["leaps over a deep bench", vaultOf(true, 1.1, 1.2, 1)],
   ])("%s without passing through it", async (_name, over) => {
@@ -148,6 +158,13 @@ describe("a body going over an obstacle", () => {
           );
         // The joint is in the middle of the limb; its surface may touch.
         expect(inside, `${parts[i]} at ${t.toFixed(2)} s`).toBeLessThan(0.03);
+        // The soles are 0.085 m under the ankles.
+        if (
+          over.highFarM - over.highNearM < 0.15 &&
+          parts[i]!.startsWith("foot") &&
+          Math.abs(along - (over.nearM + over.farM) / 2) < 0.2
+        )
+          expect(p.y - 0.085).toBeGreaterThan(GOODS_TOP_M);
       });
       highest = Math.max(highest, now[0]!.y);
       const rate = last && now.map((p, i) => p.subtract(last![i]!).scale(60));

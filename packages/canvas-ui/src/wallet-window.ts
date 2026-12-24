@@ -69,6 +69,7 @@ export function createWalletWindow(
     const x = r.x + 92,
       w = r.w - 104;
     drawText(ui, currencyInfo(currency)!.name, x, r.y + 14, {
+      name: true,
       size: 15,
       color: palette.muted,
       width: w,
@@ -129,6 +130,7 @@ export function createWalletWindow(
           });
           const room = w - 70 - Math.max(used, 60) - 26;
           drawText(ui, currencyInfo(currency)!.name, text, y + 13, {
+            name: true,
             size: 17,
             width: room,
           });

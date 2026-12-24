@@ -160,11 +160,12 @@ test("the board puts the highest damage per second first", () => {
   });
   c.press("drone-pages-board");
   c.set({ scores: [score("Slow", 2), score("Fast", 30), score("Middle", 9)] });
-  const names = c.painted.filter((t) => ["Slow", "Fast", "Middle"].includes(t));
-  expect(names).toEqual(["Fast", "Middle", "Slow"]);
+  const names = c.painted.filter((t) => ["SLOW", "FAST", "MIDDLE"].includes(t));
+  expect(names).toEqual(["FAST", "MIDDLE", "SLOW"]);
 });
 
 test("the gallery pages draw, and are longer on a small screen", () => {
+  vi.stubGlobal("Image", class {});
   for (const page of pages) {
     const draw = page.create(serviceTestUi({}));
     const height = (w: number, h: number) => {
@@ -173,4 +174,5 @@ test("the gallery pages draw, and are longer on a small screen", () => {
     };
     expect(height(380, 500), page.id).toBeGreaterThan(height(940, 700));
   }
+  vi.unstubAllGlobals();
 });

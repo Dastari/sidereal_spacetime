@@ -10,6 +10,7 @@ import {
   SHARED_SYSTEM_MAX_SHIPS,
 } from "@sidereal/content/shared-system";
 import { prefabById } from "@sidereal/content/prefabs";
+import { GUN_PLATFORM_NAME } from "@sidereal/content/display-names";
 import { installPrefabShip } from "./prefab-ship-authority";
 import { FED_SENTINEL_PIN } from "./prefab-ship-pins";
 import {
@@ -77,6 +78,7 @@ export function installSentinel(
     undefined,
     {
       prefabId: pin.prefabId,
+      name: GUN_PLATFORM_NAME,
       pose: { kind: "at", systemId, x, y, heading: 0 },
     },
     { boardActor: false },
@@ -152,7 +154,7 @@ export function restoreSentinel(ctx: Context, args: { operationId: string }) {
       ...db.shipDockingLink.by_ship_b.filter(shipId),
     ].some((link) => link.state === "docked")
   )
-    throw new SenderError("Undock from Sentinel first");
+    throw new SenderError(`Undock from the ${GUN_PLATFORM_NAME} first`);
   requireClearBerth(ctx, berth.x, berth.y, before.systemId, shipId);
   const hull = restoreHull(ctx, shipId, rig);
   const { x, y, heading } = berth,

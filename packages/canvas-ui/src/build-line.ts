@@ -183,6 +183,7 @@ export function drawBuildLine(
               },
             );
           drawText(ui, tool.name, r.x + (icon ? 33 : 6), y + r.h / 2 - 8, {
+            name: true,
             size: 14,
             least: 10,
             width: r.w - (icon ? 39 : 12),
@@ -192,7 +193,7 @@ export function drawBuildLine(
         drawIcon(ui, { x: r.x + 13, y: y + 13, w: 26, h: 26 }, tool.icon, {
           color,
         });
-        drawText(ui, tool.name, r.x + 54, y + 8, { size: 16 });
+        drawText(ui, tool.name, r.x + 54, y + 8, { name: true, size: 16 });
         drawText(ui, tool.text, r.x + 54, y + 29, {
           size: 13,
           color: palette.muted,

@@ -210,7 +210,7 @@ describe("what else a station offers", () => {
       expect(says(tip)).toEqual([["Talk with Aisha", "E"]]);
       expect(tip.commands.get("talk")).toEqual({
         kind: "panel",
-        panel: "shop:weapons",
+        panel: "talk:keystone.weapons",
       });
     }
     const stand = layout.displays.find((d) =>

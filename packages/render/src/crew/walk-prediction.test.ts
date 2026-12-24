@@ -18,6 +18,7 @@ import {
   nearby,
   type WalkCommand,
 } from "./walk-prediction";
+import { every } from "@sidereal/content/test-every";
 
 type Point = [number, number];
 /** A deck 80 m by 80 m, with extra walls as needed. */
@@ -285,31 +286,34 @@ describe.each([30, 60, 144])("held walking at %i fps", (fps) => {
     expectSteady(between(samples, 0.05, 5 - 1 / fps));
     expectSettled(samples, 5);
   });
-  it.each([
-    [0.1, false],
-    [0.2, false],
-    [0.5, false],
-    [0.8, false],
-    [0.2, true],
-    [0.5, true],
-    [0.8, true],
-  ])("walks through a %f s server gap (step first: %s)", (gap, stepFirst) => {
-    const samples = session({
-      fps,
-      command: held,
-      stepFirst,
-      gaps: [
-        [1.51, gap],
-        [3.27, gap],
+  it("walks through every server gap", () =>
+    every(
+      [
+        [0.1, false],
+        [0.2, false],
+        [0.5, false],
+        [0.8, false],
+        [0.2, true],
+        [0.5, true],
+        [0.8, true],
       ],
-      jitter: 0.02,
-    }).run(8);
-    expectSteady(between(samples, 0.05, 5 - 1 / fps));
-    expectSettled(samples, 5);
-  });
-  it.each([0.2, 0.5, 0.8])(
-    "keeps the pace while the server slowly repays a %f s gap",
-    (gap) => {
+      (gap, stepFirst) => {
+        const samples = session({
+          fps,
+          command: held,
+          stepFirst,
+          gaps: [
+            [1.51, gap],
+            [3.27, gap],
+          ],
+          jitter: 0.02,
+        }).run(8);
+        expectSteady(between(samples, 0.05, 5 - 1 / fps));
+        expectSettled(samples, 5);
+      },
+    ));
+  it("keeps the pace while the server slowly repays a gap", () =>
+    every([0.2, 0.5, 0.8], (gap) => {
       for (const jitter of [0, 0.05, 0.12]) {
         const samples = session({
           fps,
@@ -337,16 +341,15 @@ describe.each([30, 60, 144])("held walking at %i fps", (fps) => {
           expect(back[i].shown[1]).toBeLessThan(back[i - 1].shown[1]);
         expectSettled(samples, 6.5, 0.7);
       }
-    },
-  );
-  it.each([0.1, 0.2, 0.5, 0.8])("ignores a %f s burst of replies", (gap) => {
-    const samples = session({ fps, command: held, holds: [[2, gap]] }).run(8);
-    expectSteady(between(samples, 0.05, 5 - 1 / fps));
-    expectSettled(samples, 5);
-  });
-  it.each([0.1, 0.25, 0.5, 0.8])(
-    "keeps the distance of a %f s frame",
-    (hitch) => {
+    }));
+  it("ignores a burst of replies", () =>
+    every([0.1, 0.2, 0.5, 0.8], (gap) => {
+      const samples = session({ fps, command: held, holds: [[2, gap]] }).run(8);
+      expectSteady(between(samples, 0.05, 5 - 1 / fps));
+      expectSettled(samples, 5);
+    }));
+  it("keeps the distance of a slow frame", () =>
+    every([0.1, 0.25, 0.5, 0.8], (hitch) => {
       const samples = session({
         fps,
         command: held,
@@ -354,22 +357,22 @@ describe.each([30, 60, 144])("held walking at %i fps", (fps) => {
       }).run(8);
       expectSteady(between(samples, 0.05, 5 - 1 / fps));
       expectSettled(samples, 5);
-    },
-  );
-  it.each([0.2, 0.5, 0.8])("stops when released inside a %f s gap", (gap) => {
-    for (const into of [0.1, gap / 2, gap - 0.05])
-      for (const stepFirst of [true, false]) {
-        const samples = session({
-          fps,
-          command: (s) => (s < 2 + into ? FORWARD : undefined),
-          gaps: [[2, gap]],
-          stepFirst,
-        }).run(6);
-        expectSteady(between(samples, 0.05, 2 + into - 1 / fps));
-        // The server may have walked up to 0.2 s further than the key was held.
-        expectSettled(samples, 2 + into, 1.05);
-      }
-  });
+    }));
+  it("stops when released inside a gap", () =>
+    every([0.2, 0.5, 0.8], (gap) => {
+      for (const into of [0.1, gap / 2, gap - 0.05])
+        for (const stepFirst of [true, false]) {
+          const samples = session({
+            fps,
+            command: (s) => (s < 2 + into ? FORWARD : undefined),
+            gaps: [[2, gap]],
+            stepFirst,
+          }).run(6);
+          expectSteady(between(samples, 0.05, 2 + into - 1 / fps));
+          // The server may have walked up to 0.2 s further than the key was held.
+          expectSettled(samples, 2 + into, 1.05);
+        }
+    }));
   it("stops, turns back and changes to a sprint without a jump", () => {
     const samples = session({
       fps,
