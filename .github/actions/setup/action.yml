@@ -1,0 +1,22 @@
+name: Prepare the checkout
+description: Node, Python and the pinned assets that the checks read. Every job of the source check begins with it.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: "24.24.0"
+        cache: npm
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.13"
+    - uses: actions/cache@v6
+      with:
+        path: .runtime/ci-lfs
+        key: ci-lfs-${{ hashFiles('assets/ci/lfs-objects-r001.json') }}
+    - shell: bash
+      run: python scripts/prepare_ci_lfs_assets.py
+    - shell: bash
+      run: python scripts/prepare_ci_assets.py
+    - shell: bash
+      run: npm ci

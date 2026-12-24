@@ -211,6 +211,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Camera } from "@babylonjs/core/Cameras/camera";
 import { spacePick } from "./space-pick";
+import { createSight } from "./in-sight";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
@@ -548,6 +549,9 @@ export interface WorldOptions {
   undrawnMeshWorkEnabled?: () => boolean;
   blocksCameraInput?: () => boolean;
   blocksObjectSelection?: () => boolean;
+  /** The tooltip would show an action of this object if the cursor were on it.
+   * Only then does the cursor outline it. */
+  offersAction?: (id: string) => boolean;
   /** Skip hidden world frames only after first usable-frame readiness completes.
    * Does not pause subscriptions, authoritative simulation, or another preview engine. */
   isPresentationSuspended?: () => boolean;
@@ -1174,6 +1178,11 @@ async function buildWorld(
   let scopedView: PrefabShipViewHandle | undefined;
   const roomShown = (x: number, y: number, door: boolean) =>
     interiorScope?.shows(x, y, door ? 0.6 : 0) ?? true;
+  /** What a cursor over objects asks the HUD, on a ship and on a station. */
+  const objectAsks = {
+    offers: (id: string) => options.offersAction?.(id) ?? false,
+    onLost: () => options.onObjectSelected?.(undefined),
+  };
   let prefabPicker: PrefabObjectPicker | undefined = prefabBinding
     ? createPrefabObjectPicker(
         scene,
@@ -1182,6 +1191,7 @@ async function buildWorld(
         prefabBinding,
         () => state.interior,
         roomShown,
+        objectAsks,
       )
     : undefined;
   const outlinePreview: PrefabObjectPicker["outlinePreview"] = (parts, valid) =>
@@ -1241,6 +1251,7 @@ async function buildWorld(
     );
   const impactFlash = createImpactFlash(scene, shipRoot);
   let lastImpactSequence: bigint | undefined;
+  const spaceSight = createSight(scene);
   function pickExterior(event: PointerEvent, maxDistance?: number) {
     const own = prefabPicker?.pick(event, maxDistance);
     if (
@@ -1262,6 +1273,8 @@ async function buildWorld(
       ray.origin,
       ray.direction,
       (2 * Math.tan(camera.fov / 2)) / rect.height,
+      // The own hull, a station or a planet may stand in front.
+      spaceSight(ray.origin, ray.direction.normalize()).at,
     );
     for (const m of state.missiles ?? []) {
       const p = mountEffects.missilePosition(m.id);
@@ -1356,6 +1369,7 @@ async function buildWorld(
     crew: () => remoteCrew,
     machines: factoryScene.machines,
     blocked: selectionBlocked,
+    ...objectAsks,
     onChange: () => fastSnapshot?.invalidate(),
   });
   const graphics = createGraphicsSettings(scene);
@@ -3009,6 +3023,7 @@ async function buildWorld(
         prefabBinding,
         () => state.interior,
         roomShown,
+        objectAsks,
       );
       prefabPicker.select(state.selectedObject);
       prefabBeamClip = createPrefabBeamClip(shipRoot, prefabBinding);
@@ -3339,6 +3354,7 @@ async function buildWorld(
           prefabBinding,
           () => state.interior,
           roomShown,
+          objectAsks,
         );
         prefabBeamClip = createPrefabBeamClip(shipRoot, prefabBinding);
         furnishingPreview = createFurnishingPreview(
