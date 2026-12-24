@@ -38,7 +38,7 @@ const STOPS = new Set([
 
 type Place = [i: number, j: number];
 /** Every place somebody gets to on foot from `start`, on a grid of `STEP_M` over the ship. */
-function walkFrom(frame: DeckCollisionFrame, start: Point) {
+export function walkFrom(frame: DeckCollisionFrame, start: Point) {
   const seen = new Set<string>();
   const places: Place[] = [];
   const visit = (i: number, j: number) => {

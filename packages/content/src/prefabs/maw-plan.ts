@@ -194,8 +194,8 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
     // One XL reactor feeds both XL mounts (owner, 2026-12-24).
     module("reactor", "reactor.xl", [0, -9], "fore"),
     module("battery", "battery.lg", [5, -9], "port"),
-    module("coolant", "coolant-pump.lg", [5, -7], "port"),
-    module("coolant-d", "coolant-pump.md", [6, -6], "starboard"),
+    module("coolant", "coolant-pump.lg", [0, -3], "starboard"),
+    module("coolant-d", "coolant-pump.md", [2, -3], "starboard"),
     module("coolant-b", "coolant-pump.md", [2, 1], "starboard"),
     module("coolant-c", "coolant-pump.md", [1, 1], "starboard"),
     module("engineer", "console.engineering.sm", [0, 0], "aft"),
@@ -214,7 +214,7 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
     module("bunk-6", "crew-bunk.sm", [28, 8], "starboard"),
     module("helm", "console.navigation.sm", [35, 5.5]),
     module("fire", "console.fire-control.sm", [34, 7.5]),
-    module("command", "console.command.sm", [33, 7.5]),
+    module("command", "console.command.sm", [32, 6], "aft"),
     module("core", "computer-core.lg", [30, -9], "port"),
   ],
   armed: [

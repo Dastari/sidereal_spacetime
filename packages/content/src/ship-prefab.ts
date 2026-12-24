@@ -4096,10 +4096,11 @@ const INSTALLED = new Map([
   ["cry.m.shard-plan", thrusters("shard-plan-propulsion-v1", 2.5)],
   [
     "fed.s.shuttle-plan",
+    // Two engines on so small a hull: together they give just what the flight computer uses.
     planPropulsion(
-      "shuttle-plan-propulsion-v1",
+      "shuttle-plan-propulsion-v2",
       "thrust-block.sm",
-      1,
+      0.59,
       1.1,
       1.15,
     ),

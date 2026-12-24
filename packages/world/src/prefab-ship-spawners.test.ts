@@ -40,6 +40,7 @@ import {
   FED_WAYFARER_PLAN_PIN,
   RJ_MARAUDER_PIN,
   RJ_MARAUDER_PLAN_PIN,
+  SHIP_PLAN_PINS,
   FED_BASTION_PIN,
   FED_WREN_R2_PIN,
   FED_WREN_R3_PIN,
@@ -172,6 +173,7 @@ test.each([
   FED_SHUTTLE_PIN,
   FED_WAYFARER_PLAN_PIN,
   RJ_MARAUDER_PLAN_PIN,
+  ...SHIP_PLAN_PINS,
 ])(
   "operator-issued $prefabId has a pinned flight definition and blueprint",
   HEAVY,
@@ -252,6 +254,7 @@ test(
       "fed.s.shuttle-plan",
       "fed.m.wayfarer-plan",
       "rj.m.marauder-plan",
+      ...SHIP_PLAN_PINS.map((p) => p.prefabId),
     ]);
     const nonLegacy = prefabShipSpawners().filter((s) => !s.legacy);
     expect(nonLegacy.map((s) => s.prefabId)).toEqual([
@@ -265,6 +268,7 @@ test(
       "fed.s.shuttle-plan",
       "fed.m.wayfarer-plan",
       "rj.m.marauder-plan",
+      ...SHIP_PLAN_PINS.map((p) => p.prefabId),
     ]);
     expect(prefabShipSpawner("fed.s.wren")).toMatchObject({
       catalogRevision: FED_WREN_PIN.catalogRevision,

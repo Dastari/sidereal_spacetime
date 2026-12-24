@@ -126,7 +126,7 @@ export const LANTERN_PLAN: ShipPrefabDocumentV1 = prefab({
         "port",
       ),
     ),
-    fixture("table", "pale-studless.table.standard", [6.25, 1.6], "starboard"),
+    fixture("table", "pale-studless.table.standard", [6.25, 1.35], "starboard"),
     fixture("locker-a", locker, [6.3, 3.3], "starboard"),
     fixture("locker-b", locker, [7.05, 3.3], "starboard"),
     fixture("suits", locker, [9.3, -2.65], "aft"),
