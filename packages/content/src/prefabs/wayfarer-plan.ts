@@ -133,7 +133,7 @@ export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
     module("battery", "battery.md", [3, 4], "starboard"),
     module("coolant", "coolant-pump.lg", [4, -6], "fore"),
     module("coolant-b", "coolant-pump.md", [4, -4], "fore"),
-    module("engineer", "console.engineering.sm", [4, 5], "starboard"),
+    module("engineer", "console.engineering.sm", [4, 5], "port"),
     module("life", "life-support.md", [12, 4], "starboard"),
     module("oxygen", "oxygen-tank.sm", [12, 3], "fore"),
     module("plants-a", "hydroponics.sm", [14, 3], "aft"),
@@ -154,12 +154,24 @@ export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("scanner", "fixed", "SM", [22, 2], "fore", "scanner-mast.sm"),
   ],
   fixtures: [
-    fixture("bench", "pale-studless.console.standard", [12.2, -4.8], "port"),
+    fixture(
+      "bench",
+      "pale-studless.console.standard",
+      [12.2, -4.8],
+      "starboard",
+    ),
     fixture("tools", locker, [14.3, -3.9], "aft"),
     ...[-4.2, -3.4, -2.6].map((y, i) =>
       fixture(`suits-${i}`, locker, [17.3, y], "aft"),
     ),
-    fixture("kitchen", "pale-studless.kitchen.standard", [18.2, -4.8], "fore"),
+    ...[18.2, 18.95, 19.7].map((x, i) =>
+      fixture(
+        `kitchen-${i}`,
+        "pale-studless.kitchen.standard",
+        [x, -4.8],
+        "port",
+      ),
+    ),
     fixture("counter", table, [19.3, -2.9], "port"),
     fixture("sofa-long", sofa, [15.2, 5.3], "fore"),
     fixture("sofa-short", sofa, [16.9, 3.6], "port"),
