@@ -8,6 +8,7 @@ import type {
 } from "@sidereal/sim/developer-definitions";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 import { createDefinitionsRoom, type DefinitionCalls } from "./definitions";
+import { sourceGroup, sourceWarning, sourceWords, type SourceTable } from "./sources";
 
 /** The kit draws nothing here: what counts is what the room says and what it asks the server. */
 vi.mock("@sidereal/canvas-ui/developer", () => {
@@ -37,7 +38,11 @@ const values = (id: string) =>
 
 /** A server that keeps one draft for each definition and refuses what is out of date. */
 function bench(
-  o: { may?: DefinitionKindRow["may"]; storage?: Map<string, string> } = {},
+  o: {
+    may?: DefinitionKindRow["may"];
+    storage?: Map<string, string>;
+    sources?: SourceTable;
+  } = {},
 ) {
   const storage = o.storage ?? new Map<string, string>();
   const rows = [GUN, SECOND].map((id): DefinitionRow => ({

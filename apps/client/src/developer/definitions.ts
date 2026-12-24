@@ -45,6 +45,13 @@ import {
 } from "@sidereal/sim/content-definitions";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 import { definitionGroups, type Payload } from "./definition-form";
+import {
+  sourceGroup,
+  sourceWarning,
+  sourceWords,
+  type ItemSource,
+  type SourceTable,
+} from "./sources";
 
 type Ui = Parameters<typeof createDeveloperReview>[0];
 type Rect = { x: number; y: number; w: number; h: number };
@@ -76,6 +83,8 @@ export interface DefinitionsHost {
     placeholder: string,
     items: readonly PaletteCommand[],
   ) => void;
+  /** Where things come from (#1045). Without it the room says nothing about that. */
+  readonly sources?: SourceTable;
   readonly storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
 }
 
@@ -108,6 +117,7 @@ const COLUMNS: Partial<Record<DefinitionKind, readonly DefinitionColumn[]>> = {
     { id: "massKg", title: "Weight", unit: "kg", ...NUMBER },
   ],
 };
+const SOURCE: DefinitionColumn = { id: "source", title: "Source", width: 104 };
 const ICONS: Partial<Record<DefinitionKind, KitIcon>> = {
   weapon: "crosshair",
   item: "package",
@@ -118,6 +128,7 @@ export function definitionLine(
   kind: DefinitionKind,
   row: DefinitionRow,
   payload: Payload,
+  sources?: readonly ItemSource[],
 ): DefinitionLine {
   const item =
       kind === "weapon"
@@ -142,6 +153,7 @@ export function definitionLine(
         ),
       ),
       rate: cooldown > 0 ? Math.round(60_000 / cooldown) : undefined,
+      source: sources && sourceWords(sources),
       space: payload.width ? `${payload.width} × ${payload.height}` : undefined,
     } as DefinitionLine["values"],
   };
@@ -395,6 +407,8 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
     const w = work,
       row = rowOf();
     if (!w || !row) return;
+    const sources = sourcesOf(w.kind, w.id, w.value),
+      lacks = sources && sourceWarning(sources);
     const inUse = Object.values(detail?.uses ?? {}).reduce((a, b) => a + b, 0);
     agree({
       title: `Publish ${lineOf(row).name}, revision ${row.latest + 1}?`,
@@ -412,6 +426,7 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
       ],
       warnings: [
         "A published revision cannot be edited, only followed by another",
+        ...(lacks ? [`${lacks}. Give it a source before it goes into the game`] : []),
       ],
       accept: `Publish revision ${row.latest + 1}`,
       run: async () => {
@@ -562,14 +577,23 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
   const nameTaken = (id: string) => !!rowOf(id);
 
   // ------------------------------------------------------------ pictures
-  const lineOf = (row: DefinitionRow) =>
-    definitionLine(
-      kind!,
-      row,
-      (work?.id === row.id ? work.value : undefined) ??
-        read(row.draft ?? row.published) ??
-        {},
-    );
+  const sourcesOf = (of: DefinitionKind, id: string, value: Payload) =>
+    host.sources?.of({
+      ...(of === "weapon" ? itemDefinitionOf({ definitionId: id }) : value),
+      id,
+    });
+  const columnsOf = (of: DefinitionKind | undefined) => [
+    ...((of && COLUMNS[of]) ?? []),
+    ...(host.sources ? [SOURCE] : []),
+  ];
+  /** The table is made again with every letter typed; only the row in the form can have changed. */
+  const known = new WeakMap<DefinitionRow, readonly ItemSource[] | undefined>();
+  const lineOf = (row: DefinitionRow) => {
+    const typed = work?.id === row.id ? work.value : undefined,
+      value = typed ?? read(row.draft ?? row.published) ?? {};
+    if (typed || !known.has(row)) known.set(row, sourcesOf(kind!, row.id, value));
+    return definitionLine(kind!, row, value, known.get(row));
+  };
   const differences = () => {
     const row = rowOf();
     return work
@@ -774,6 +798,7 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
       changed = differences(),
       blocker = publishBlocker(w.kind),
       drafted = !!row?.draft || unsaved(),
+      sources = sourcesOf(w.kind, w.id, w.value),
       shown = new Map<string, number>();
     const say_ = (path: string) => {
       const [key] = path.split(/[.[]/);
@@ -791,12 +816,15 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
       close: () => select(undefined),
       tools: toolsOf(row),
       looks: looks(),
-      groups: definitionGroups({
-        ...{ fields: spec.fields, value: w.value, issues },
-        base: read(row?.published),
-        title: "Values",
-        change: may("definition.write") ? change : undefined,
-      }),
+      groups: [
+        ...(sources ? [sourceGroup(sources, host.sources!)] : []),
+        ...definitionGroups({
+          ...{ fields: spec.fields, value: w.value, issues },
+          base: read(row?.published),
+          title: "Values",
+          change: may("definition.write") ? change : undefined,
+        }),
+      ],
       problems: [
         ...(notSaved ? [`Not saved: ${notSaved}`] : []),
         ...issues.map((i) =>
@@ -912,7 +940,7 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
         title: spec?.label ?? "Definitions",
         icon: (kind && ICONS[kind]) ?? "book",
         detail: drafts ? `${drafts} draft${drafts === 1 ? "" : "s"}` : "",
-        columns: (kind && COLUMNS[kind]) ?? [],
+        columns: columnsOf(kind),
         lines: all ? lines.all : [],
         selected: work?.id,
         select,
