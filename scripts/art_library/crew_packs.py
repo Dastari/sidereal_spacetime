@@ -100,7 +100,7 @@ def main():
     blend.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(blend), compress=True)
     record = {
-        "schema": "sidereal.crew-addition.v1", "revision": REVISION, "status": "provisional, not owner-approved",
+        "schema": "sidereal.crew-addition.v1", "revision": REVISION, "status": "owner-approved 2026-12-24",
         "studyRevision": STUDY["revision"], "studyCommit": STUDY["sourceCommit"], "sourceBlendSha256": sha(blend.read_bytes()),
         "parts": parts, "packs": packs}
     output.write_text(json.dumps(record, indent=2) + "\n")

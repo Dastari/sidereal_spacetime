@@ -20,7 +20,7 @@ export const CREW_PACK_SIDES_IN_USE: readonly string[] = ["back.eva_jetpack"];
 /**
  * One mount per pack, measured from its model with `measurePackMount`; a test keeps them equal.
  * Null: too wide, no flat side there or that side is in use, so the weapon goes on the back over the pack.
- * Provisional, not owner-approved.
+ * Side and pack sizes: approved by the owner on 2026-12-23 and 2026-12-24.
  */
 export const CREW_PACK_MOUNTS: Record<string, PackMount | null> = {
   "armor.back.t0": {
