@@ -141,8 +141,8 @@ export type StationWayNotice =
   | { kind: "no-power"; way: "door" | "lift" | "airlock" }
   | { kind: "gate"; reasons: readonly string[] }
   | { kind: "gate-closed" }
-  /** The Common Watch warns this person, or answers their attack. */
-  | { kind: "watch"; stage: "warned" | "answered" }
+  /** The Common Watch keeps an eye on this person, warns them, or answers their attack. */
+  | { kind: "watch"; stage: "wary" | "warned" | "answered" }
   /** The Watch found goods on this person, who has not answered yet. */
   | { kind: "case" }
   | {
@@ -207,9 +207,11 @@ export function stationWayNotice(
       return {
         title: "Common Watch",
         text:
-          notice.stage === "warned"
-            ? "Stop. Attack again and we return fire"
-            : "Hold your fire and we hold ours",
+          notice.stage === "wary"
+            ? "Put your weapon away. We are watching you"
+            : notice.stage === "warned"
+              ? "Stop. Attack again and we return fire"
+              : "Hold your fire and we hold ours",
       };
     case "gate":
       return {
@@ -231,6 +233,7 @@ export function drawStationWayNotice(
   const { title, text } = stationWayNotice(notice);
   const accent =
     notice.kind === "no-power" ||
+    (notice.kind === "watch" && notice.stage === "wary") ||
     (notice.kind === "attacker" &&
       (!notice.armed || notice.hostileAtMs > performance.now()))
       ? palette.gold

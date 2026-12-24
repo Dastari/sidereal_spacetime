@@ -266,16 +266,30 @@ describe("ship-draft-ops pure operations (#188)", () => {
       ),
     ).toThrow(/clearance/);
 
-    // Reject a 1 m door (violates 2 m door module).
+    // A single door is allowed, a three metre one is not.
+    expect(
+      applyShipDraftOperation(
+        withRoom,
+        {
+          kind: "set_wall_opening",
+          id: "single-door",
+          deckIndex: 0,
+          a: [6, 3],
+          b: [6, 4],
+          edgeType: "door.standard",
+        },
+        catalog,
+      ).document.edges,
+    ).toHaveLength(1);
     expect(() =>
       applyShipDraftOperation(
         withRoom,
         {
           kind: "set_wall_opening",
-          id: "narrow-door",
+          id: "wide-door",
           deckIndex: 0,
-          a: [6, 3],
-          b: [6, 4],
+          a: [6, 2],
+          b: [6, 5],
           edgeType: "door.standard",
         },
         catalog,
