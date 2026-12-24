@@ -7,7 +7,8 @@ import type { EmblemId } from "@sidereal/content/ship-prefab";
 
 type Ctx = CanvasRenderingContext2D;
 
-/** Draw a centred text mask filling the canvas with a small margin. */
+/** Draw a centred text mask filling the canvas with a small margin. A long name is
+ * drawn smaller, never cut. */
 export function drawTextMask(ctx: Ctx, w: number, h: number, text: string) {
   ctx.clearRect(0, 0, w, h);
   ctx.fillStyle = "#fff";
@@ -18,10 +19,11 @@ export function drawTextMask(ctx: Ctx, w: number, h: number, text: string) {
     `800 ${s}px "Arial Black", "Helvetica Neue", Arial, sans-serif`;
   ctx.font = font(size);
   const maxW = w * 0.92;
-  const measured = ctx.measureText(text).width;
-  if (measured > maxW) size = Math.max(8, Math.floor((size * maxW) / measured));
+  const shown = text.toUpperCase(),
+    measured = ctx.measureText(shown).width;
+  if (measured > maxW) size = Math.max(1, Math.floor((size * maxW) / measured));
   ctx.font = font(size);
-  ctx.fillText(text.toUpperCase(), w / 2, h / 2 + size * 0.04);
+  ctx.fillText(shown, w / 2, h / 2 + size * 0.04, maxW);
 }
 
 /** A few words under each other, all as large as the longest allows. */

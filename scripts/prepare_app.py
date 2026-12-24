@@ -38,7 +38,7 @@ PUBLISHED_RUNTIME = (
     "currencies/r001",
     "ship-kit/r002",
     # Relief and paint of the plates of a ship built from layers (#509).
-    "ship-structure/r001",
+    "ship-structure/r002",
     "ship-objects/r001",
     "ship-objects/freight-r001",
     "ship-objects/airlock-r001/eva-propellant.glb",
