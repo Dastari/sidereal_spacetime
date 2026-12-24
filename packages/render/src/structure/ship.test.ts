@@ -77,6 +77,11 @@ describe("the switch for structure built from layers", () => {
         "au.l.cathedral-plan",
         "cw.s.patrol-plan",
         "cw.m.cutter-plan",
+        "fed.m.heron-plan",
+        "fed.l.albatross-plan",
+        "rj.s.jackal-plan",
+        "rj.m.marauder-plan",
+        "rj.l.maw-plan",
       ];
     for (const doc of [...PREFAB_SHIPS, ...SHIP_PLANS]) {
       expect(shipWearsStructure(doc.id), doc.id).toBe(yes.includes(doc.id));

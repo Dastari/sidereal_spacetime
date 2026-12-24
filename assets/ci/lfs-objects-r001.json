@@ -25722,14 +25722,10 @@
     },
     {
       "path": "assets/ci/first-pictures-r001-lfs.tar.xz",
-      "bytes": 1161976,
-      "sha256": "0a9926367a83dfd7c6234003e86733efc5c4a78e63ec33495af761f7c922c79b",
+      "bytes": 1058100,
+      "sha256": "3c5ae57f1066aa198697a1ea5637e66bcf5bee650a63db386b5f6b8f40714542",
       "status": "provisional, not owner-approved; CI-only runtime fixtures",
       "objects": [
-        {
-          "sha256": "041668783a4191fd371b3eb60fe3179227de3d1d5c585b8669dc29774714e534",
-          "bytes": 6238
-        },
         {
           "sha256": "094e2563f8f09cddc4f3c8c46a85a39da4f9dbbb05bce84377f59fb5176fe6fa",
           "bytes": 10499
@@ -25757,10 +25753,6 @@
         {
           "sha256": "131cd1a085aa76f748518b9ef12bae818da4d3e4913292d239b797d7fff4bb4a",
           "bytes": 11042
-        },
-        {
-          "sha256": "14c4d44929656849b86f6275793dbdf060ef1ab7c2c5c2fd68a7b509380bf81b",
-          "bytes": 3207
         },
         {
           "sha256": "18342136bf43642b4ad0b888462a7287e00be28a110df28449263016a1419e62",
@@ -25795,14 +25787,6 @@
           "bytes": 10840
         },
         {
-          "sha256": "2a876de67a7ca514acca04394576653fb87a91828042773c260477bf2044eb55",
-          "bytes": 8448
-        },
-        {
-          "sha256": "2cbae84fccbf7c7e46932501f8f6d43337815a6a2e4afa83a64f4c1b81688e72",
-          "bytes": 6163
-        },
-        {
           "sha256": "30589b5e1b024febae0aa11ff1ebb72f3b2ab1626eefed32b07278e0ec166a07",
           "bytes": 19241
         },
@@ -25831,14 +25815,6 @@
           "bytes": 14416
         },
         {
-          "sha256": "4e007001fc888339535e16ee979463f31ad833da316520240b9f6c471cb03681",
-          "bytes": 8866
-        },
-        {
-          "sha256": "4f6a250853d8fd516b5995afb1e9e60ffcc441f86e6a6ce18b29fe0be79025a6",
-          "bytes": 8434
-        },
-        {
           "sha256": "4f98af7a03525e3ae157905dc7660214c547914af48730bf18574bb46bdf4256",
           "bytes": 15413
         },
@@ -25861,14 +25837,6 @@
         {
           "sha256": "5affcb800f54702c7bf9aba81db46b7ca0fc83ee3a172c45d8ad811f2f674280",
           "bytes": 16859
-        },
-        {
-          "sha256": "60ad54ff8ae8d608eadbb1b829d26b82832a76774054d76b91b3c5949ffc7f5e",
-          "bytes": 8086
-        },
-        {
-          "sha256": "62602c414653c0bb7455b4dd6e4f27804cb71bd6f1f24ca94640e992b5cab940",
-          "bytes": 5576
         },
         {
           "sha256": "62cfeb552002508ab5d3a9561e8fb617a84a593e8dce67b70a27d8f4d9b35910",
@@ -25935,10 +25903,6 @@
           "bytes": 14865
         },
         {
-          "sha256": "98069fd2a245465094f48df2c7f435d78decd521df042dfe5f7ae6d048064cfe",
-          "bytes": 9493
-        },
-        {
           "sha256": "9f204886211fb22ffdd14ffe7fd85bf2e53db016acec3569d6365fa29334c6a2",
           "bytes": 13792
         },
@@ -25961,10 +25925,6 @@
         {
           "sha256": "a9e0cfb50623f64adb14387b856e79033aa353b29eddeb86373fd0934b5fcf7e",
           "bytes": 13974
-        },
-        {
-          "sha256": "ab9148fc7deef5fd9f1b3fe9a6f053acf2eeeac50645b300ea629a5fec1d541c",
-          "bytes": 9220
         },
         {
           "sha256": "b00cdba504985013b260a13781c792d035fcbef768c6cb398277b8548aabb900",
@@ -26043,20 +26003,8 @@
           "bytes": 16539
         },
         {
-          "sha256": "d988591333eee313a955fac73942bb404de8b75e201a04f19ed0299fc5ea2a0e",
-          "bytes": 7738
-        },
-        {
           "sha256": "de23dc33471534f7dc642a5830796f04d3b53f8c1bf4352ba33a62bf027d2fee",
           "bytes": 10974
-        },
-        {
-          "sha256": "de5926ec7e3254a5fc76faf0be34a832b19f4e61d22f537d04be33c23db35301",
-          "bytes": 8302
-        },
-        {
-          "sha256": "df37f6b7693202193b401a710d9f4bf51b4bfb9a0d260e82809ed10e86109142",
-          "bytes": 6684
         },
         {
           "sha256": "e0f60f5a67cc06051af88255e25900c0303c2b789bcc982763f01a6a99a739af",
@@ -26069,10 +26017,6 @@
         {
           "sha256": "f0dc49415e0d7f64c1a407d526054cd14117a112190209f72d45f385fed2a0b2",
           "bytes": 11826
-        },
-        {
-          "sha256": "f679a75bd07c60d61f4f79b1075d97c69f2644fb9b5033d7c71ecea038275015",
-          "bytes": 6599
         },
         {
           "sha256": "f7df0584fe00848c7343e994776b1d2edc8b72f180bd7d180427adc2a9c2f609",
@@ -26570,6 +26514,25 @@
         {
           "sha256": "fc85d7ae21780e6a12a95aff2fe84f4a3f8d0e4db51ef8457ead2a7bf4bb4546",
           "bytes": 45996
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/large-reactors-r001-lfs.tar.xz",
+      "bytes": 110188,
+      "sha256": "8fdf861f5f95c939daf45beb17d89d24b8e0cc0fdb22123639fbc33ecd17ddda",
+      "objects": [
+        {
+          "sha256": "39e163d01aa217764110c1dcd7498891abff242ce9c22d9972da18a3bdbce884",
+          "bytes": 579536
+        },
+        {
+          "sha256": "526f33b94bb54a52909fa2bc3398b586fbf2a8a05ddb89b742028541fcb9cd9b",
+          "bytes": 55228
+        },
+        {
+          "sha256": "da522fe34b0200bff4ebf4d0c87e466f2cfe9510afb69140930bd8414e74bf0b",
+          "bytes": 1352700
         }
       ]
     }

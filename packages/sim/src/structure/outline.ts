@@ -45,6 +45,8 @@ export function curveAt(outline: readonly Pt2[], i: number) {
   while (i - nth > from && plate(i - nth - 1) === plate(i)) nth++;
   return {
     plate: plate(i),
+    /** How many plates the whole curve has. */
+    plates,
     /** Which short side of its plate it is. */
     nth,
     first: i === from || plate(i - 1) !== plate(i),
