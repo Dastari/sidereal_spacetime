@@ -22,6 +22,7 @@ import {
   RESERVED_GEAR_SCHEMES,
 } from "@sidereal/content/gear-schemes";
 import { ownAppearance, setCharacterAppearance } from "./appearance";
+import { every } from "@sidereal/content/test-every";
 
 type Actor = { id: string; owner: Identity; connected: boolean };
 type Appearance = {
@@ -198,26 +199,25 @@ describe("r009 character face appearance authority", () => {
     expect(Object.keys(JSON.parse(row.appearanceJson))).toHaveLength(6);
   });
 
-  test.each(
-    Object.entries(faceOptions).flatMap(([field, values]) =>
-      values.map((value) => [field, value]),
-    ),
-  )(
-    "persists the delivered %s=%s choice without changing another character",
-    (field, value) => {
-      const f = fixture();
-      f.save({ [field]: value });
-      expect(ownAppearance(f.a)).toEqual([
-        {
-          characterId: "alice-character",
-          revision: 1n,
-          appearanceJson: JSON.stringify({ [field]: value }),
-        },
-      ]);
-      expect(ownAppearance(f.b)[0].revision).toBe(0n);
-      expect(f.receipts.rows.size).toBe(1);
-    },
-  );
+  test("persists every delivered choice without changing another character", () =>
+    every(
+      Object.entries(faceOptions).flatMap(([field, values]) =>
+        values.map((value) => [field, value]),
+      ),
+      (field, value) => {
+        const f = fixture();
+        f.save({ [field]: value });
+        expect(ownAppearance(f.a)).toEqual([
+          {
+            characterId: "alice-character",
+            revision: 1n,
+            appearanceJson: JSON.stringify({ [field]: value }),
+          },
+        ]);
+        expect(ownAppearance(f.b)[0].revision).toBe(0n);
+        expect(f.receipts.rows.size).toBe(1);
+      },
+    ));
 
   test("eyes and neon hair remain independent canonical colours in one full saved appearance", () => {
     const f = fixture();
@@ -249,52 +249,57 @@ describe("r009 character face appearance authority", () => {
     expect(f.actors.find("alice-character")?.id).toBe("alice-character");
   });
 
-  test.each([
-    { expression: "angry" },
-    { faceDetail: "unknown" },
-    { facialHair: "beard" },
-    { faceAge: "ancient" },
-    { hairStyle: "new-uninstalled-style" },
-    { hairStyle: "hair.missing" },
-    { hairStyle: "groom.missing" },
-    { faceVariant: "f_missing" },
-    { eyes: "#fff" },
-    { eyes: "#12345678" },
-    { eyes: "123456" },
-    { eyes: "#zzzzzz" },
-    { eyes: 123456 },
-    { expression: null },
-    { faceDetail: ["scar"] },
-    { facialHair: { style: "full" } },
-    { faceStyle: "alternate" },
-    { eyeColor: "#aabbcc" },
-    { characterId: "bob-character" },
-    { owner: "forged-identity" },
-    { equippedComponents: { helmet: "medic-helmet" } },
-    { weapon: "rifle" },
-  ])("rejects unsupported face/cosmetic input atomically: %j", (invalid) => {
-    const f = fixture();
-    f.save({ hair: "#ff33cc", eyes: "#55aaff", expression: "happy" });
-    const before = f.snapshot();
-    expect(() => f.save(invalid)).toThrow();
-    expect(f.snapshot()).toEqual(before);
-  });
+  test("rejects unsupported face/cosmetic input atomically", () =>
+    every(
+      [
+        { expression: "angry" },
+        { faceDetail: "unknown" },
+        { facialHair: "beard" },
+        { faceAge: "ancient" },
+        { hairStyle: "new-uninstalled-style" },
+        { hairStyle: "hair.missing" },
+        { hairStyle: "groom.missing" },
+        { faceVariant: "f_missing" },
+        { eyes: "#fff" },
+        { eyes: "#12345678" },
+        { eyes: "123456" },
+        { eyes: "#zzzzzz" },
+        { eyes: 123456 },
+        { expression: null },
+        { faceDetail: ["scar"] },
+        { facialHair: { style: "full" } },
+        { faceStyle: "alternate" },
+        { eyeColor: "#aabbcc" },
+        { characterId: "bob-character" },
+        { owner: "forged-identity" },
+        { equippedComponents: { helmet: "medic-helmet" } },
+        { weapon: "rifle" },
+      ],
+      (invalid) => {
+        const f = fixture();
+        f.save({ hair: "#ff33cc", eyes: "#55aaff", expression: "happy" });
+        const before = f.snapshot();
+        expect(() => f.save(invalid)).toThrow();
+        expect(f.snapshot()).toEqual(before);
+      },
+    ));
 
-  test.each(["{", "[]", "null", "42", '"face"', " ".repeat(2049)])(
-    "rejects malformed or oversized full documents without a receipt",
-    (appearanceJson) => {
-      const f = fixture(),
-        before = f.snapshot();
-      expect(() =>
-        setCharacterAppearance(f.a, {
-          appearanceJson,
-          expectedRevision: 0n,
-          operationId: "bad-document",
-        }),
-      ).toThrow();
-      expect(f.snapshot()).toEqual(before);
-    },
-  );
+  test("rejects malformed or oversized full documents without a receipt", () =>
+    every(
+      ["{", "[]", "null", "42", '"face"', " ".repeat(2049)],
+      (appearanceJson) => {
+        const f = fixture(),
+          before = f.snapshot();
+        expect(() =>
+          setCharacterAppearance(f.a, {
+            appearanceJson,
+            expectedRevision: 0n,
+            operationId: "bad-document",
+          }),
+        ).toThrow();
+        expect(f.snapshot()).toEqual(before);
+      },
+    ));
 
   test("nobody can paint their gear in the colours of the Common Watch", () => {
     const f = fixture(),

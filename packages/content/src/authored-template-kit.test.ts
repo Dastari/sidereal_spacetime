@@ -7,6 +7,7 @@ import {
   AUTHORED_TEMPLATE_SHAPES,
   readAuthoredTemplateKit,
 } from "./authored-template-kit";
+import { every } from "./test-every";
 
 const base = new URL(
   "../../../assets/runtime/ship-study/template-authored-r001/",
@@ -147,20 +148,24 @@ describe("complete source-derived authored template kit", () => {
     ).toContain("accent");
   });
 
-  it.each([
-    (d: typeof raw) => d.pieces.pop(),
-    (d: typeof raw) => (d.pieces[0].file = "../other.glb"),
-    (d: typeof raw) => (d.pieces[0].sha256 = "unverified"),
-    (d: typeof raw) => (d.pieces[0].boundsMin[0] = NaN),
-    (d: typeof raw) => (d.pieces[0].frame = "ship-node-baked"),
-    (d: typeof raw) => (d.pieces[0].source = []),
-    (d: typeof raw) => (d.pieces[0].id = d.pieces[1].id),
-    (d: typeof raw) => (d.palette.primary.family = "unknown"),
-  ])("rejects incomplete, ambiguous or invalid asset admission", (mutate) => {
-    const altered = structuredClone(raw);
-    mutate(altered);
-    expect(() => readAuthoredTemplateKit(altered)).toThrow(
-      /Invalid authored template kit/,
-    );
-  });
+  it("rejects incomplete, ambiguous or invalid asset admission", () =>
+    every(
+      [
+        (d: typeof raw) => d.pieces.pop(),
+        (d: typeof raw) => (d.pieces[0].file = "../other.glb"),
+        (d: typeof raw) => (d.pieces[0].sha256 = "unverified"),
+        (d: typeof raw) => (d.pieces[0].boundsMin[0] = NaN),
+        (d: typeof raw) => (d.pieces[0].frame = "ship-node-baked"),
+        (d: typeof raw) => (d.pieces[0].source = []),
+        (d: typeof raw) => (d.pieces[0].id = d.pieces[1].id),
+        (d: typeof raw) => (d.palette.primary.family = "unknown"),
+      ],
+      (mutate) => {
+        const altered = structuredClone(raw);
+        mutate(altered);
+        expect(() => readAuthoredTemplateKit(altered)).toThrow(
+          /Invalid authored template kit/,
+        );
+      },
+    ));
 });

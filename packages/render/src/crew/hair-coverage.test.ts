@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CREW_HEAD_CATALOG } from "@sidereal/content/crew-heads";
+import { every } from "@sidereal/content/test-every";
 
 /**
  * Owner live feedback 2026-09-29: "Why does our character not have any hair on the back of their
@@ -124,17 +125,19 @@ const SHAVED_SIDES = new Set(["mohawk", "side_undercut"]);
 
 describe("hair covers the head", () => {
   const head = meshTriangles(ROOT + "heads.glb", (n) => n === "head.male");
-  for (const style of CREW_HEAD_CATALOG.hairStyles.map((h) => h.id)) {
-    it(`${style}: full covers back, crown and sides; cap covers the nape`, () => {
-      const file = `${ROOT}hair/${style}.glb`;
-      const full = meshTriangles(file, (n) => n === `hair.${style}.full`);
-      const cap = meshTriangles(file, (n) => n === `hair.${style}.cap`);
-      expect(full.length).toBeGreaterThan(0);
-      expect(coverage(full, head, BACK)).toBeGreaterThanOrEqual(0.95);
-      expect(coverage(full, head, CROWN)).toBeGreaterThanOrEqual(0.95);
-      if (!SHAVED_SIDES.has(style))
-        expect(coverage(full, head, SIDES)).toBeGreaterThanOrEqual(0.9);
-      expect(coverage(cap, head, NAPE)).toBeGreaterThanOrEqual(0.9);
-    });
-  }
+  it("every hairstyle: full covers back, crown and sides; cap covers the nape", () =>
+    every(
+      CREW_HEAD_CATALOG.hairStyles.map((h) => h.id),
+      (style) => {
+        const file = `${ROOT}hair/${style}.glb`;
+        const full = meshTriangles(file, (n) => n === `hair.${style}.full`);
+        const cap = meshTriangles(file, (n) => n === `hair.${style}.cap`);
+        expect(full.length).toBeGreaterThan(0);
+        expect(coverage(full, head, BACK)).toBeGreaterThanOrEqual(0.95);
+        expect(coverage(full, head, CROWN)).toBeGreaterThanOrEqual(0.95);
+        if (!SHAVED_SIDES.has(style))
+          expect(coverage(full, head, SIDES)).toBeGreaterThanOrEqual(0.9);
+        expect(coverage(cap, head, NAPE)).toBeGreaterThanOrEqual(0.9);
+      },
+    ));
 });

@@ -10,6 +10,7 @@ import {
   compilePublishedNativePressureRoom,
   NATIVE_PRESSURE_FLOW_POLICY,
 } from "./construction-native-room-published";
+import { every } from "@sidereal/content/test-every";
 
 test("qualified pressure template spawns disjoint instances without changing physical placement or volume", () => {
   const document = createNativePressureRoomDocument(),
@@ -62,17 +63,18 @@ test("qualified pressure template spawns disjoint instances without changing phy
   ).toBeGreaterThan(12);
 });
 
-test.each(["roof", "floor", "opening", "fitting", "pin", "deck"] as const)(
-  "changed %s cannot inherit the native enclosure qualification",
-  (kind) => {
-    const d = createNativePressureRoomDocument();
-    if (kind === "roof") d.layout.decks[0].roof = false;
-    if (kind === "floor") d.layout.tiles[0].vertices[0][0] += 1;
-    if (kind === "opening") d.layout.openings[0].a[1] += 1;
-    if (kind === "fitting")
-      d.layout.fittings.push({ id: "unqualified" } as never);
-    if (kind === "pin") d.pressureRoom!.sha256 = "0".repeat(64);
-    if (kind === "deck") d.layout.decks[0].elevation = 128;
-    expect(() => compileConstruction(JSON.stringify(d))).toThrow();
-  },
-);
+test("no changed fact can inherit the native enclosure qualification", () =>
+  every(
+    ["roof", "floor", "opening", "fitting", "pin", "deck"] as const,
+    (kind) => {
+      const d = createNativePressureRoomDocument();
+      if (kind === "roof") d.layout.decks[0].roof = false;
+      if (kind === "floor") d.layout.tiles[0].vertices[0][0] += 1;
+      if (kind === "opening") d.layout.openings[0].a[1] += 1;
+      if (kind === "fitting")
+        d.layout.fittings.push({ id: "unqualified" } as never);
+      if (kind === "pin") d.pressureRoom!.sha256 = "0".repeat(64);
+      if (kind === "deck") d.layout.decks[0].elevation = 128;
+      expect(() => compileConstruction(JSON.stringify(d))).toThrow();
+    },
+  ));
