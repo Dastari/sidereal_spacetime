@@ -78,7 +78,7 @@ test("every control lies on the screen and apart at every size", () =>
     (w, h) => {
       const { panel, bar, list, buttons, text } = buildLineLayout(
         { x: 0, y: 0, w, h },
-        9,
+        11,
       );
       const all = [...list, ...buttons];
       for (const r of [bar, text, ...all, ...(panel ? [panel] : [])]) {

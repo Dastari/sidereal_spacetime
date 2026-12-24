@@ -782,3 +782,189 @@ test("a player can place a small press and refinery, press plates and frames by 
     carried(owner);
   expect(packIron + packCopper + holds(crate) - beforeMetal).toBe(57 + 14);
 });
+
+test("a player can place a polymer plant, parts fabricator, smelter and refinery to make wiring and hull paint by hand", () => {
+  strip(owner);
+  const crate = deckCrate([9, 1]);
+  // 16+25+18+11 = 70 iron ingots, 4+6+5+3 = 18 copper cathodes for smelter + refinery + polymer + fabricator.
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    for (const [id, n] of [
+      ["iron-ingot", 70],
+      ["copper-cathode", 20],
+    ] as const) {
+      const def = inventoryDefinition(id)!;
+      for (let left = n, slot = 0; left > 0; slot++) {
+        const q = Math.min(left, def.maxStack ?? 10);
+        left -= q;
+        const itemId = `chain-metal-${id}-${slot}`;
+        ctx.db.inventoryItem.insert({
+          id: itemId,
+          characterId: "",
+          definitionId: id,
+          containerId: crate,
+          equipmentSlot: "",
+          x: slot % 10,
+          y: Math.floor(slot / 10) + (id === "copper-cathode" ? 2 : 0),
+          rotated: false,
+          quantity: q,
+        });
+        ctx.db.inventoryItemMembership.insert({
+          itemId,
+          revision: 1n,
+          containerId: crate,
+          rootContainerId: crate,
+          rootCharacterId: "",
+        });
+      }
+    }
+  });
+  const smelterAt = snapFixture("smelter", 1, [1.5, 4.5]);
+  const refineryAt = snapFixture("refinery", 1, [1.5, 10.5]);
+  const fabAt = snapFixture("fabricator", 1, [1.5, 1]);
+  build([
+    { do: "smelter", x: smelterAt[0], y: smelterAt[1], turns: 1 },
+    { do: "refinery", x: refineryAt[0], y: refineryAt[1], turns: 1 },
+    { do: "fabricator", x: fabAt[0], y: fabAt[1], turns: 1 },
+  ]);
+  // Also place a Small polymer plant in the port cargo wing (4th machine on the ship).
+  const portRoom = buildRooms(
+    prefabById("fed.l.bastion")!,
+    prefabComponentCatalogFor("ship-components-v1@4"),
+  ).find(({ id }) => id === "cargo-p")!;
+  const [portDoor] = portRoom.doors;
+  put(
+    owner,
+    (portDoor!.x0 + portDoor!.x1) / 2,
+    (portDoor!.y0 + portDoor!.y1) / 2,
+  );
+  give(owner, { "iron-ingot": 18, "copper-cathode": 5 });
+  const polymerAt = snapFixture("polymer", 1, [1.5, 4.5]);
+  as(owner, "buildFactoryLine", {
+    ...operation(owner),
+    roomId: "cargo-p",
+    seenJson: "",
+    editsJson: JSON.stringify([
+      { do: "polymer", x: polymerAt[0], y: polymerAt[1], turns: 1 },
+    ]),
+  });
+  expect(
+    [...db().factoryLine.by_instance.filter(shipId)].map((l) => l.id).sort(),
+  ).toEqual([`${shipId}/built:cargo-p`, `${shipId}/built:cargo-s`]);
+  const lineId = `${shipId}/built:cargo-s`;
+  const sRow = db().factoryLine.id.find(lineId)!;
+  const { x: lineX, y: lineY } = sRow;
+  const machineOf = (facility: string) =>
+    Object.entries(
+      JSON.parse(db().factoryRun.lineId.find(lineId)!.stateJson).plants,
+    ).find(([, p]: any) => p.facility === facility)![0];
+  const held = (definitionId: string) =>
+    [...db().inventoryItem.by_character.filter(owner.id)]
+      .filter((i) => i.definitionId === definitionId)
+      .reduce((n, i) => n + (i.quantity ?? 1), 0);
+
+  // 1) Wiring: copper-ore -> copper-cathode (smelter), then copper-cathode + polymer-resin -> wire (parts fabricator).
+  const smelterId = machineOf("smelter");
+  const fabId = machineOf("fabricator_sm");
+  put(owner, lineX + 3.4, lineY + smelterAt[1]);
+  give(owner, { "copper-ore": 10 });
+  as(owner, "orderFactoryMachine", {
+    lineId,
+    machineId: smelterId,
+    productId: "copper-cathode",
+    batches: 1,
+  });
+  as(owner, "loadFactoryMachine", {
+    lineId,
+    machineId: smelterId,
+    productId: "copper-ore",
+    units: 10,
+    ...operation(owner),
+  });
+  pass(15_000_000n);
+  as(owner, "unloadFactoryMachine", {
+    lineId,
+    machineId: smelterId,
+    slot: "out",
+    ...operation(owner),
+  });
+  expect(held("copper-cathode")).toBe(8);
+
+  put(owner, lineX + 3.4, lineY + fabAt[1]);
+  give(owner, { "polymer-resin": 1 });
+  as(owner, "orderFactoryMachine", {
+    lineId,
+    machineId: fabId,
+    productId: "wire",
+    batches: 1,
+  });
+  as(owner, "loadFactoryMachine", {
+    lineId,
+    machineId: fabId,
+    productId: "copper-cathode",
+    units: 1,
+    ...operation(owner),
+  });
+  pass(2_000_000n);
+  as(owner, "loadFactoryMachine", {
+    lineId,
+    machineId: fabId,
+    productId: "polymer-resin",
+    units: 1,
+    ...operation(owner),
+  });
+  pass(10_000_000n);
+  as(owner, "unloadFactoryMachine", {
+    lineId,
+    machineId: fabId,
+    slot: "out",
+    ...operation(owner),
+  });
+  expect(held("wire")).toBe(2);
+  const wireItem = [...db().inventoryItem.iter()].find(
+    (i) => i.characterId === owner.id && i.definitionId === "wire",
+  )!;
+  expect(db().inventoryItemPin.itemId.find(wireItem.id)?.source).toBe(
+    "crafted",
+  );
+
+  // 2) Hull paint: 5 polymer-resin + 5 iron-ore -> 9 hull-paint (refinery).
+  strip(owner);
+  const refineryId = machineOf("chemical_refinery");
+  put(owner, lineX + 3.4, lineY + refineryAt[1]);
+  give(owner, { "polymer-resin": 5, "iron-ore": 5 });
+  as(owner, "orderFactoryMachine", {
+    lineId,
+    machineId: refineryId,
+    productId: "hull-paint",
+    batches: 1,
+  });
+  as(owner, "loadFactoryMachine", {
+    lineId,
+    machineId: refineryId,
+    productId: "polymer-resin",
+    units: 5,
+    ...operation(owner),
+  });
+  pass(2_000_000n);
+  as(owner, "loadFactoryMachine", {
+    lineId,
+    machineId: refineryId,
+    productId: "iron-ore",
+    units: 5,
+    ...operation(owner),
+  });
+  pass(16_000_000n);
+  as(owner, "unloadFactoryMachine", {
+    lineId,
+    machineId: refineryId,
+    slot: "out",
+    ...operation(owner),
+  });
+  expect(held("hull-paint")).toBe(9);
+  const paintItem = [...db().inventoryItem.iter()].find(
+    (i) => i.characterId === owner.id && i.definitionId === "hull-paint",
+  )!;
+  expect(db().inventoryItemPin.itemId.find(paintItem.id)?.source).toBe(
+    "crafted",
+  );
+});
