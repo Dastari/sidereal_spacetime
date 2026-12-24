@@ -11,6 +11,7 @@ import { WEAPON_ROOMS } from "@sidereal/content/station-watch";
 import { DIALOGUES } from "@sidereal/content/stories/dialogues";
 import { QUESTS } from "@sidereal/content/stories/quests";
 import { REACTIONS } from "@sidereal/content/stories/reactions";
+import { SCENES } from "@sidereal/content/stories/scenes";
 import {
   explainBehaviour,
   explanationLines,
@@ -245,6 +246,7 @@ const authored = [
   ...Object.entries(REACTIONS).map(([id, rule]) => ["behaviour", id, rule]),
   ...Object.entries(DIALOGUES).map(([id, rule]) => ["dialogue", id, rule]),
   ...Object.entries(QUESTS).map(([id, rule]) => ["quest", id, rule]),
+  ...Object.entries(SCENES).map(([id, rule]) => ["scene", id, rule]),
 ] as const;
 export const adminAuthoredRules = (ctx: ReadContext) =>
   readable(ctx, authored, ([kind]) => `${kind}`).map(([kind, id, rule]) => ({

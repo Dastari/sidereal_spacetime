@@ -206,11 +206,12 @@ function nodeBounds(
     maxY = -Infinity;
   for (const n of nodes) {
     const hw = (n.width ?? NODE_W[n.kind]) / 2 + 16,
-      hh = (n.height ?? NODE_H[n.kind]) / 2 + 16;
+      hh = (n.height ?? NODE_H[n.kind]) / 2 + 16,
+      topPad = n.badge ? 20 : 0;
     if (n.x - hw < minX) minX = n.x - hw;
     if (n.x + hw > maxX) maxX = n.x + hw;
     if (n.y - hh < minY) minY = n.y - hh;
-    if (n.y + hh > maxY) maxY = n.y + hh;
+    if (n.y + hh + topPad > maxY) maxY = n.y + hh + topPad;
   }
   return [minX, minY, maxX, maxY];
 }
@@ -596,17 +597,7 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
                 );
                 tx += iconSize + 6;
               }
-              let right = box.x + box.w - pad;
-              if (n.badge && zoom >= 0.42) {
-                const bw = drawBadge(
-                  ui,
-                  right,
-                  box.y + Math.max(4, pad - 2),
-                  n.badge.label,
-                  { tone: n.badge.tone ?? "neutral", align: "right" },
-                );
-                right -= bw + 6;
-              }
+              const right = box.x + box.w - pad;
               drawText(ui, n.title, tx, box.y + pad, {
                 size: titleSize,
                 face: "title",
@@ -626,6 +617,21 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
                     width: Math.max(20, box.w - pad * 2),
                   },
                 );
+              if (n.badge && zoom >= 0.42) {
+                // Sit above the card's top edge so the badge never covers the title or subtitle.
+                const bw = Math.ceil(textWidth(ui, n.badge.label, 12) + 18),
+                  bx = box.x + box.w - 6,
+                  by = Math.round(box.y - 12);
+                c.save();
+                chamfer(ui, { x: bx - bw, y: by, w: bw, h: 20 }, 4);
+                c.fillStyle = uiTheme.surface.inset;
+                c.fill();
+                c.restore();
+                drawBadge(ui, bx, by, n.badge.label, {
+                  tone: n.badge.tone ?? "neutral",
+                  align: "right",
+                });
+              }
             }
             const canDrag = !!n.draggable && !!p.move;
             pushControl(ui, {

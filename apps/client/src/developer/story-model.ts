@@ -301,6 +301,8 @@ export function actionSummary(a: Action): string {
       return `Give ${a.amount} ${a.currency} (${a.once})`;
     case "give-item":
       return `Give ${a.count ?? 1}× ${a.item} (${a.once})`;
+    case "play-scene":
+      return `Play scene ${a.scene}`;
   }
 }
 
@@ -426,6 +428,8 @@ export function defaultAction(id: ActionId): Action {
         item: cat.items[0]?.value ?? "medkit",
         count: 1,
       };
+    case "play-scene":
+      return { do: "play-scene", scene: "welcome-scene" };
   }
 }
 

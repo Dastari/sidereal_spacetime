@@ -28,6 +28,7 @@
     "./stories/reactions": "./src/stories/reactions.ts",
     "./stories/dialogues": "./src/stories/dialogues.ts",
     "./stories/quests": "./src/stories/quests.ts",
+    "./stories/scenes": "./src/stories/scenes.ts",
     "./station-services": "./src/station-services.ts",
     "./currencies": "./src/currencies.ts",
     "./display-names": "./src/display-names.ts",
