@@ -32,7 +32,7 @@ export function belly(
 ) {
   const low = top - Math.round(deep * 0.8),
     knee = top - Math.round(deep * 0.62),
-    high = top - 4 - own,
+    high = top - 4 - own - (curve ? 0.023 : 0),
     strip = (
       part: string,
       slot: StructureSlot,
@@ -110,7 +110,7 @@ export function belly(
   );
   if (curve) {
     flank(
-      -2.5,
+      -5.5,
       [curve.first ? 0.3 : 0, length - (curve.last ? 0.3 : 0)],
       "primary",
       {
@@ -160,12 +160,12 @@ export function belly(
     last = kind;
     if (kind === "tank") {
       // A long tank in the open, in two straps.
-      flank(7, u, "secondary");
+      flank(-1, u, "secondary");
       pen.strip(
         "hull.tank",
         "service",
         "primary",
-        round(6.4, 1.6, knee + 2),
+        round(5.4, -3.6, knee + 3),
         [a + 6, b - 6],
         [0, 0],
         { skip: "", skin: "rail" },
@@ -175,14 +175,14 @@ export function belly(
           "hull.post",
           "service",
           "secondary",
-          round(7.2, 1.6, knee + 2),
+          round(6.1, -3.6, knee + 3),
           [c, c + 4],
           [0, 0],
           { skip: "" },
         );
       continue;
     }
-    flank(kind === "plate" ? -3 - own : 0.5, u, main, {
+    flank(kind === "plate" ? -6 - own : -4, u, main, {
       shade: 1 + (hash01(seed, "shade", k) - 0.5) * 0.12,
     });
     if (kind === "vent") {
@@ -191,10 +191,10 @@ export function belly(
         "primary",
         [m - 17, m + 17],
         [knee - 1, high - 1],
-        [-2, 6],
+        [3, 9],
         { skin: "louvre", cut: 1.5 },
       );
-      lamp("emit_b", [m + 19, m + 23], [knee + 2, knee + 3.3], -2);
+      lamp("emit_b", [m + 19, m + 23], [knee + 2, knee + 3.3], 4);
     } else if (kind === "thruster") {
       // A thruster that points down, in its housing.
       box(
@@ -202,7 +202,7 @@ export function belly(
         "primary",
         [m - 10, m + 10],
         [knee - 2, high + 1],
-        [-2, 9],
+        [3, 10],
         { skin: "plate", cut: 2 },
       );
       box(
@@ -213,13 +213,13 @@ export function belly(
         [-6, 5],
       );
       box("hull.nozzle", "metal", [m - 5, m + 5], [low - 4, low - 1], [-6, 4]);
-      lamp("emit_a", [m - 4, m + 4], [knee + 1, knee + 2.3], 9);
+      lamp("emit_a", [m - 4, m + 4], [knee + 1, knee + 2.3], 10);
     } else if (w >= 36) {
-      box("hull.plate", main, [m - 14, m + 14], [knee, high - 1.5], [2, 6], {
+      box("hull.plate", main, [m - 14, m + 14], [knee, high - 1.5], [5, 9], {
         skin: "plate",
         cut: 1.5,
       });
-      lamp("emit_b", [m - 3, m + 3], [knee + 2, knee + 3.2], 6);
+      lamp("emit_b", [m - 3, m + 3], [knee + 2, knee + 3.2], 9);
     }
   }
 }
