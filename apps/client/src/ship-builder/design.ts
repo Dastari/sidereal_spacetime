@@ -19,6 +19,7 @@ import {
   type VesselCommand,
   type VesselPiece,
   type VesselProblem,
+  type VesselProfile,
 } from "@sidereal/sim/vessel-edit";
 
 const TURNS: readonly Turn[] = ["fore", "port", "aft", "starboard"];
@@ -26,6 +27,16 @@ interface Step {
   readonly label: string;
   readonly forward: VesselCommand[];
   readonly back: VesselCommand[];
+}
+/** Steps that somebody else keeps, such as the drafts of developer mode: the window shows a step at
+ * once, and the keeper answers with `take`. */
+export interface DesignKeeper {
+  readonly commit: (commands: readonly VesselCommand[]) => void;
+  readonly undo: () => void;
+  readonly redo: () => void;
+  /** What undo and redo would do; undefined when there is nothing. */
+  readonly undoLabel: () => string | undefined;
+  readonly redoLabel: () => string | undefined;
 }
 export interface HeldPiece {
   readonly id: string;
@@ -40,6 +51,9 @@ export interface HeldPiece {
 export function createShipDesign(
   original: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
+  /** What may be changed. The server has its own copy. */
+  profile: VesselProfile = PLAYER_PROFILE,
+  keeper?: DesignKeeper,
 ) {
   let ship = original,
     pieces = vesselPieces(ship, catalog),
@@ -61,7 +75,7 @@ export function createShipDesign(
   const run = (commands: VesselCommand[]) => {
     const edit = editVessel(ship, commands, {
       catalog,
-      profile: PLAYER_PROFILE,
+      profile,
     });
     if (!edit.ok) return edit;
     ship = edit.document;
@@ -76,6 +90,7 @@ export function createShipDesign(
   const change = (label: string, forward: VesselCommand[]) => {
     const edit = run(forward);
     if (!edit.ok) return edit.problems;
+    keeper?.commit(forward);
     done.push({ label, forward, back: edit.undo });
     undone = [];
     return [];
@@ -109,7 +124,7 @@ export function createShipDesign(
   const canReplace = (id: string, what: string) =>
     editVessel(ship, replacing(id, what), {
       catalog,
-      profile: PLAYER_PROFILE,
+      profile,
     }).ok;
   const letGo = () => {
     held = undefined;
@@ -133,7 +148,7 @@ export function createShipDesign(
       turn,
       at: snapPiece(ship, what, near, turn, {
         catalog,
-        grid: PLAYER_PROFILE.grid,
+        grid: profile.grid,
         ...(from ? { from: from.at, id } : {}),
       }),
     };
@@ -155,7 +170,7 @@ export function createShipDesign(
       return problems;
     },
     get changed() {
-      return done.length > 0;
+      return keeper ? ship !== original : done.length > 0;
     },
     get selected() {
       return pieces.find(({ id }) => id === selected);
@@ -164,10 +179,10 @@ export function createShipDesign(
       return held;
     },
     get undoLabel() {
-      return done.at(-1)?.label;
+      return keeper ? keeper.undoLabel() : done.at(-1)?.label;
     },
     get redoLabel() {
-      return undone.at(-1)?.label;
+      return keeper ? keeper.redoLabel() : undone.at(-1)?.label;
     },
     name,
     /** What can stand in the place of the selected piece, while somebody chooses. */
@@ -254,7 +269,7 @@ export function createShipDesign(
       const at = wanted();
       if (!at) return undefined;
       const boxes = carriedPieces(ship, at, { catalog });
-      const problem = canPlace(ship, at, { catalog })[0];
+      const problem = canPlace(ship, at, { catalog, profile })[0];
       return {
         ...{ why: problem?.text, code: problem?.code },
         pieces: vesselPieces(
@@ -307,7 +322,17 @@ export function createShipDesign(
         ? change(`Take out ${nameText(piece.name)}`, [{ do: "remove", id }])
         : [];
     },
+    /** The design as its keeper has it now; what is in the hand stays there. */
+    take(document: ShipPrefabDocumentV1, wrong: readonly VesselProblem[]) {
+      ship = document;
+      problems = wrong;
+      pieces = vesselPieces(ship, catalog);
+      if (!pieces.some(({ id }) => id === selected)) selected = undefined;
+      const gone = (id?: string) => id && !pieces.some((p) => p.id === id);
+      if (gone(held?.from?.id) || gone(swapping?.id)) letGo();
+    },
     undo() {
+      if (keeper) return keeper.undo();
       const step = done.pop();
       if (!step) return;
       held = undefined;
@@ -315,6 +340,7 @@ export function createShipDesign(
       undone.push(step);
     },
     redo() {
+      if (keeper) return keeper.redo();
       const step = undone.pop();
       if (!step) return;
       held = undefined;

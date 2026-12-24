@@ -97,6 +97,8 @@ export interface VesselProfile {
   allowed?: readonly string[];
   /** An outside part only takes the place of one of its kind and size: no gun in a drive's slot. */
   alikeOutside?: true;
+  /** Nothing goes over the border of the hull plan. */
+  withinPlan?: true;
   /** Steps in metres. */
   grid: { parts: 1 | 0.5; furniture: 0.05 };
 }
@@ -108,6 +110,7 @@ export const DEVELOPER_PROFILE: VesselProfile = {
 export const PLAYER_PROFILE: VesselProfile = {
   kinds: ["part", "furniture", "roof", "side"],
   alikeOutside: true,
+  withinPlan: true,
   grid: { parts: 1, furniture: 0.05 },
 };
 
@@ -307,6 +310,7 @@ function issuesOf(
   doc: ShipPrefabDocumentV1,
   pieces: readonly Made[],
   catalog: Catalog,
+  profile?: VesselProfile,
 ): VesselProblem[] {
   const { run, interior, taken } = benchOf(doc, catalog);
   const ids = new Set(pieces.map(idOf));
@@ -416,8 +420,8 @@ function issuesOf(
       add("part.button", `${name} blocks a button on the wall`);
   }
   // Said first: what else is wrong out there helps nobody.
-  const plan = vesselPlan(doc);
-  for (const made of pieces) {
+  const plan = profile?.withinPlan && vesselPlan(doc);
+  for (const made of plan ? pieces : []) {
     const kind = "mount" in made ? MOUNT_KIND[made.mount.attach] : "furniture";
     if (kind === "side" || kind === "door") continue;
     const rect =
@@ -425,7 +429,7 @@ function issuesOf(
         ? placeMount(made.mount, catalog.get(made.mount.component), [], doc)
             .rect
         : fixtureRect(made.fixture);
-    if (outsidePlan(plan, rect))
+    if (plan && outsidePlan(plan, rect))
       said.unshift({
         code: "plan.outside",
         text: `Outside your plan of ${plan.length} × ${plan.width} m`,
@@ -584,10 +588,10 @@ export const carriedPieces = (
 export function canPlace(
   doc: ShipPrefabDocumentV1,
   piece: Wanted,
-  { catalog }: { catalog: Catalog },
+  { catalog, profile }: { catalog: Catalog; profile?: VesselProfile },
 ): VesselProblem[] {
   try {
-    return once(issuesOf(doc, wanted(doc, piece, catalog), catalog));
+    return once(issuesOf(doc, wanted(doc, piece, catalog), catalog, profile));
   } catch (error) {
     return [problemOf(error)];
   }
@@ -1155,13 +1159,13 @@ export function editVessel(
   for (const id of w.changed) {
     const was = find(doc, id);
     if (was)
-      for (const p of issuesOf(doc, [was], catalog))
+      for (const p of issuesOf(doc, [was], catalog, profile))
         old.add(`${p.code} ${p.text}`);
   }
   const worse = [...w.changed].flatMap((id) => {
     const now = find(w.doc, id);
     return now
-      ? issuesOf(w.doc, [now], catalog).filter(
+      ? issuesOf(w.doc, [now], catalog, profile).filter(
           (p) => !old.has(`${p.code} ${p.text}`),
         )
       : [];

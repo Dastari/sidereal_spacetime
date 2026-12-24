@@ -1,8 +1,9 @@
 import { expect, test } from "vitest";
 import { WREN_PLAN } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { DEVELOPER_PROFILE } from "@sidereal/sim/vessel-edit";
 import { createShipDesign, hasFloorFor } from "./design";
-import { looseShow } from "./mode";
+import { looseShow } from "./bench";
 import { pieceUnder, planFrame } from "./plan-frame";
 import { counterPrices } from "./prices";
 import { orderView, shelfGroups } from "./view";
@@ -58,15 +59,13 @@ test("a swap offers only what fits in that place", () => {
 });
 test("the list has outside parts too, and says why a part cannot be had", () => {
   const design = open(),
-    groups = shelfGroups(
-      design,
-      (id) => ({
-        price: 100,
-        left: id === "battery.sm" ? 0 : 5,
+    groups = shelfGroups(design, {
+      part: (id) => ({
+        ...{ price: 100, left: id === "battery.sm" ? 0 : 5 },
         again: "in 2 h",
       }),
-      () => 10,
-    ),
+      furniture: () => 10,
+    }),
     part = (id: string) =>
       groups.flatMap((g) => g.parts).find((p) => p.id === id)!;
   expect(part("battery.sm").off).toBe("Sold out, more in 2 h");
@@ -79,6 +78,29 @@ test("the list has outside parts too, and says why a part cannot be had", () => 
   expect(part("thrust-block.xl").off).toBe("No place for it on this ship");
   for (const p of groups.flatMap((g) => g.parts))
     expect(p.picture ?? p.id, p.id).toBeTruthy();
+});
+test("a developer has every part without a price, and somebody else keeps the steps", () => {
+  const catalog = defaultPrefabComponentCatalog(),
+    sent: unknown[] = [];
+  const design = createShipDesign(WREN_PLAN, catalog, DEVELOPER_PROFILE, {
+    commit: (commands) => sent.push(commands),
+    undo: () => sent.push("undo"),
+    redo: () => sent.push("redo"),
+    ...{ undoLabel: () => "Took out Table", redoLabel: () => undefined },
+  });
+  const parts = shelfGroups(design).flatMap((g) => g.parts);
+  expect(parts.length).toBeGreaterThan(catalog.list().length);
+  expect(parts.every(({ price }) => price === "")).toBe(true);
+  expect(design.takeOut("table")).toEqual([]);
+  expect(design.pieces.some(({ id }) => id === "table")).toBe(false);
+  design.undo();
+  expect(sent).toEqual([[{ do: "remove", id: "table" }], "undo"]);
+  expect(design.undoLabel).toBe("Took out Table");
+  // The keeper has the last word.
+  design.lift("chair-a");
+  design.take(WREN_PLAN, []);
+  expect(design.pieces.some(({ id }) => id === "table")).toBe(true);
+  expect(design.held?.id).toBe("chair-a");
 });
 test("an outside part replaces one of its kind and size", () => {
   const design = open(),

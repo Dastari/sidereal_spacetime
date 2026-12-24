@@ -416,7 +416,7 @@ describe("the border of the hull plan", () => {
     canPlace(
       WREN_PLAN,
       { id: "new", what, at: [x, y], turn: "fore" },
-      { catalog },
+      { catalog, profile: PLAYER_PROFILE },
     )[0];
   it("is the size the rules allow, in whole tiles round the hull", () => {
     expect([length, width]).toEqual([18, 12]);
@@ -447,5 +447,12 @@ describe("the border of the hull plan", () => {
         PLAYER_PROFILE,
       )[0],
     ).toMatch(/Outside your plan/);
+    // A developer has no border.
+    const [free] = canPlace(
+      WREN_PLAN,
+      { id: "new", what: "crew-bunk.sm", at: [x1, y0] },
+      { catalog, profile: DEVELOPER_PROFILE },
+    );
+    expect(free!.code).not.toBe("plan.outside");
   });
 });

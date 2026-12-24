@@ -11,7 +11,7 @@ function open(width: number, over: Partial<ShipDesignerProps> = {}) {
     screen = createShipDesigner(f.ui),
     calls = { pick: vi.fn(), review: vi.fn(), undo: vi.fn(), out: vi.fn() };
   const props: ShipDesignerProps = {
-    shipName: "Wren",
+    ...{ title: "Ship builder", shipName: "Wren" },
     place: "Berth",
     undo: { label: "Add Chair", run: calls.undo },
     leave: () => {},
@@ -44,9 +44,10 @@ function open(width: number, over: Partial<ShipDesignerProps> = {}) {
     },
     numbers: [],
     problems: [],
-    prices: [{ label: "CREW BUNK", price: "600 cr" }],
-    total: "600 cr",
-    review: calls.review,
+    order: {
+      prices: [{ label: "CREW BUNK", price: "600 cr" }],
+      ...{ total: "600 cr", label: "Check and pay", review: calls.review },
+    },
     ...over,
   };
   f.ui.draw = () => void screen.draw(props);
@@ -85,6 +86,14 @@ test("a part that cannot be had says why and cannot be taken", () => {
 test("nobody can pay for a design with a problem", () => {
   const { ui } = open(1920, { problems: ["The ship has no bunk."] });
   expect(ui.hits.find((h) => h.id === "designer-review")?.disabled).toBe(true);
+  ui.dispose();
+});
+test("without money there is nothing to pay, and the problems still show", () => {
+  const { ui } = open(1920, {
+    ...{ order: undefined, problems: ["The ship has no bunk."] },
+  });
+  expect(ui.hits.some((h) => h.id === "designer-review")).toBe(false);
+  expect(ui.hits.some((h) => h.id === "designer-undo")).toBe(true);
   ui.dispose();
 });
 test("the ship keeps an open middle between the panels", () => {

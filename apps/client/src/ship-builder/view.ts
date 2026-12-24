@@ -30,7 +30,7 @@ import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
 import { shipPartItemId } from "@sidereal/content/ship-part-items";
 import type { ShipQuote } from "@sidereal/sim/ship-build-quote";
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
-import { vesselPlan } from "@sidereal/sim/vessel-plan";
+import type { VesselPlan } from "@sidereal/sim/vessel-plan";
 import type { VesselPiece } from "@sidereal/sim/vessel-edit";
 import { hasFloorFor, pieceHeight, type ShipDesign } from "./design";
 
@@ -44,8 +44,17 @@ export interface PartOffer {
   /** When a ship brings more: "in 2 h 10 min". */
   readonly again?: string;
 }
-/** A part in the shops of this station; undefined when nobody sells it. */
-export type PartOffers = (componentId: string) => PartOffer | undefined;
+export interface ShipShop {
+  /** A part in the shops of this station; undefined when nobody sells it. */
+  readonly part: (componentId: string) => PartOffer | undefined;
+  /** Undefined when the shops do not have the material for it. */
+  readonly furniture: (id: string) => number | undefined;
+}
+/** For somebody who builds without money. */
+const FREE: ShipShop = {
+  part: () => ({ price: 0, left: Infinity }),
+  furniture: () => 0,
+};
 
 /** Pieces of prisons and hospitals are not for a small ship. */
 const NOT_ABOARD =
@@ -66,10 +75,11 @@ const metres = (texels: number) => (texels / 16).toFixed(1);
 /** Everything one can take, with its price and why it cannot be had. */
 export function shelfGroups(
   design: ShipDesign,
-  offers: PartOffers,
-  /** Undefined when the shops do not have the material for it. */
-  furniturePrice: (id: string) => number | undefined,
+  /** Left out: every part there is, without a price. */
+  shop?: ShipShop,
 ): DesignerPartGroup[] {
+  const { part: offers, furniture: furniturePrice } = shop ?? FREE,
+    price = (n: number) => (shop ? credits(n) : "");
   const used = new Map<string, number>();
   for (const { what } of shipOrder(design.original, design.ship, design.catalog)
     .goesIn)
@@ -99,7 +109,7 @@ export function shelfGroups(
           id: part.id,
           name: part.label,
           size: tiles(part.cells),
-          price: own > taken ? "Yours" : credits(offer.price),
+          price: own > taken ? "Yours" : price(offer.price),
           picture: shipPartIcon(part.id),
           ...(off ? { off } : {}),
         },
@@ -118,17 +128,19 @@ export function shelfGroups(
       id: "furniture",
       label: "Furniture",
       icon: "seat",
-      parts: CABIN_FURNITURE.filter(furniture).map(({ id, name, texels }) => {
-        const price = furniturePrice(id);
-        return {
-          id,
-          name,
-          size: `${metres(texels[0])} × ${metres(texels[1])} m`,
-          price: price === undefined ? "" : credits(price),
-          picture: cabinIcon(id),
-          ...(price === undefined ? { off: "No material for it here" } : {}),
-        };
-      }),
+      parts: CABIN_FURNITURE.filter((piece) => !shop || furniture(piece)).map(
+        ({ id, name, texels }) => {
+          const cost = furniturePrice(id);
+          return {
+            id,
+            name,
+            size: `${metres(texels[0])} × ${metres(texels[1])} m`,
+            price: cost === undefined ? "" : price(cost),
+            picture: cabinIcon(id),
+            ...(cost === undefined ? { off: "No material for it here" } : {}),
+          };
+        },
+      ),
     },
     {
       id: "outside",
@@ -149,7 +161,7 @@ export function shelfGroups(
 /** Only what fits in the place of the chosen piece. */
 export const swapGroups = (
   design: ShipDesign,
-  offers: PartOffers,
+  shop?: ShipShop,
 ): DesignerPartGroup[] => [
   {
     id: "swap",
@@ -159,7 +171,7 @@ export const swapGroups = (
       id,
       name: design.name(id),
       size: tiles(design.catalog.get(id)!.cells),
-      price: credits(offers(id)?.price ?? 0),
+      price: shop ? credits(shop.part(id)?.price ?? 0) : "",
       picture: shipPartIcon(id),
     })),
   },
@@ -365,16 +377,16 @@ export function frontOf({
 }
 
 /** What the screen over the ship shows. */
-const plans = new WeakMap<
+const borders = new WeakMap<
   ShipPrefabDocumentV1,
   Omit<DesignerPlan, "crossed">
 >();
-/** The same border the server checks, with the tiles the hull stands on. */
-function planOf({ original }: ShipDesign) {
-  let plan = plans.get(original);
-  if (!plan) {
-    const { size, length, width, rect } = vesselPlan(original),
-      hulls = original.volumes.map((v) => volumeGeometry(v).outline),
+/** The border with the tiles the hull stands on. */
+function borderOf({ original }: ShipDesign, border: VesselPlan) {
+  const { size, length, width, rect } = border;
+  let plan = borders.get(original);
+  if (plan?.rect.join() !== rect.join()) {
+    const hulls = original.volumes.map((v) => volumeGeometry(v).outline),
       solid: [number, number, number, number][] = [];
     for (let x = rect[0]; x < rect[2]; x++)
       for (let y = rect[1]; y < rect[3]; y++)
@@ -384,7 +396,7 @@ function planOf({ original }: ShipDesign) {
       ...{ rect, solid, solidM: 2.2 },
       label: `PLAN ${size}: ${length} × ${width} m`,
     };
-    plans.set(original, plan);
+    borders.set(original, plan);
   }
   return plan;
 }
@@ -394,6 +406,7 @@ export function worldView(
   hovered?: VesselPiece,
   /** The renderer shows the held piece itself. */
   modelled = false,
+  border?: VesselPlan,
 ): DesignerWorldProps {
   const box = (p: VesselPiece) => ({
     rect: p.rect,
@@ -403,10 +416,14 @@ export function worldView(
     preview = design.preview();
   return {
     project,
-    plan: {
-      ...planOf(design),
-      crossed: preview?.code === "plan.outside",
-    },
+    ...(border
+      ? {
+          plan: {
+            ...borderOf(design, border),
+            crossed: preview?.code === "plan.outside",
+          },
+        }
+      : {}),
     modelled,
     ...(fitting ? { places: fitting.places.map(box) } : {}),
     ...(held ? { floors: design.floors } : {}),
@@ -434,8 +451,8 @@ export function worldView(
 
 export function pieceView(
   design: ShipDesign,
-  /** Machines and guns that can be bought. */
-  offered: readonly string[],
+  /** Machines and guns that can be had. */
+  offered: () => readonly string[],
   changed: () => void,
 ): ShipDesignerProps["piece"] {
   const act = (run: () => void) => () => {
@@ -490,7 +507,7 @@ export function pieceView(
       name: selected.name,
       detail: design.swapping.length
         ? "Choose what comes in its place"
-        : "Nothing on sale fits in this place",
+        : "Nothing else fits in this place",
       actions: [
         {
           id: "stop",
@@ -525,7 +542,7 @@ export function pieceView(
               label: "Swap",
               icon: "refresh" as const,
               hint: "X",
-              run: act(() => design.startSwap(selected.id, offered)),
+              run: act(() => design.startSwap(selected.id, offered())),
             },
           ]),
       // Nothing could go back to an empty place on the hull yet.

@@ -32,6 +32,8 @@ export interface DesignerPriceLine {
   readonly price: string;
 }
 export interface ShipDesignerProps {
+  /** What this window is: "Ship builder". */
+  readonly title: string;
   readonly shipName: string;
   readonly place: string;
   readonly undo?: DesignerStep;
@@ -43,10 +45,15 @@ export interface ShipDesignerProps {
   readonly numbers: readonly PropertyGroup[];
   /** What is wrong with the design as it stands. */
   readonly problems: readonly string[];
-  readonly prices: readonly DesignerPriceLine[];
-  readonly total: string;
-  /** Left out while nothing has changed. */
-  readonly review?: () => void;
+  /** What has to be paid. Left out for somebody who builds without money. */
+  readonly order?: {
+    readonly prices: readonly DesignerPriceLine[];
+    readonly total: string;
+    /** On the button: "Check and pay". */
+    readonly label: string;
+    /** Left out while nothing has changed. */
+    readonly review?: () => void;
+  };
   readonly world?: DesignerWorldProps;
   readonly camera?: DesignerCameraProps;
 }
@@ -76,19 +83,9 @@ export function createShipDesigner(ui: CanvasUI) {
         } as const)
       : undefined;
     const warn = problem ? calloutHeight(ui, r.w, problem) + 14 : 0,
-      button = 48;
-    // The end of a long list is on the page before paying.
-    const most = Math.max(1, Math.floor((r.h * 0.34) / LINE)),
-      lines =
-        p.prices.length > most
-          ? [
-              ...p.prices.slice(0, most - 1),
-              { label: `${p.prices.length - most + 1} more`, price: "" },
-            ]
-          : p.prices;
-    const priceH = 36 + Math.max(1, lines.length) * LINE + 48,
-      foot = r.y + r.h - button,
-      priceY = foot - 14 - priceH;
+      bill = p.order && linesOf(r, p.order),
+      // Without money the numbers have the whole height.
+      priceY = bill ? r.y + r.h - PAY - 14 - bill.h : r.y + r.h + 10;
     grid.draw(
       {
         x: r.x - 4,
@@ -105,6 +102,31 @@ export function createShipDesigner(ui: CanvasUI) {
         { x: r.x, y: priceY - warn, w: r.w, h: warn },
         problem,
       );
+    if (p.order && bill)
+      pay(r, priceY, bill.lines, p.order, !!p.problems.length);
+  };
+  const PAY = 48;
+  type Order = NonNullable<ShipDesignerProps["order"]>;
+  /** The end of a long list is on the page before paying. */
+  const linesOf = (r: Rect, { prices }: Order) => {
+    const most = Math.max(1, Math.floor((r.h * 0.34) / LINE)),
+      lines =
+        prices.length > most
+          ? [
+              ...prices.slice(0, most - 1),
+              { label: `${prices.length - most + 1} more`, price: "" },
+            ]
+          : prices;
+    return { lines, h: 36 + Math.max(1, lines.length) * LINE + 48 };
+  };
+  const pay = (
+    r: Rect,
+    priceY: number,
+    lines: readonly DesignerPriceLine[],
+    { total, label: button, review }: Order,
+    blocked: boolean,
+  ) => {
+    const foot = r.y + r.h - PAY;
     drawSectionHeading(ui, { x: r.x, y: priceY, w: r.w, h: 24 }, "Changes");
     let y = priceY + 34;
     if (!lines.length)
@@ -121,7 +143,7 @@ export function createShipDesigner(ui: CanvasUI) {
     y = foot - 14 - 38;
     drawSeparator(ui, { x: r.x, y: y - 8, w: r.w, h: 1 });
     drawText(ui, "To pay", r.x, y + 4, { size: 18, face: "title" });
-    drawText(ui, p.total, r.x + r.w, y + 2, {
+    drawText(ui, total, r.x + r.w, y + 2, {
       size: 21,
       face: "title",
       align: "right",
@@ -130,13 +152,13 @@ export function createShipDesigner(ui: CanvasUI) {
     drawButton(
       ui,
       "designer-review",
-      "Check and pay",
-      { x: r.x, y: foot, w: r.w, h: button },
-      () => p.review?.(),
+      button,
+      { x: r.x, y: foot, w: r.w, h: PAY },
+      () => review?.(),
       {
         variant: "primary",
         icon: "receipt",
-        disabled: !p.review || !!p.problems.length,
+        disabled: !review || blocked,
       },
     );
   };
@@ -185,7 +207,7 @@ export function createShipDesigner(ui: CanvasUI) {
           disabled: !step,
         });
     }
-    drawText(ui, "Ship builder", 54, y - 1, {
+    drawText(ui, p.title, 54, y - 1, {
       size: 18,
       face: "title",
       width: right - 66,
@@ -210,7 +232,7 @@ export function createShipDesigner(ui: CanvasUI) {
       if (p.piece) drawDesignerPiece(ui, at.world, p.piece);
       const shipPanel = {
         title: nameText(p.shipName),
-        detail: p.prices.length ? "" : "as it is now",
+        detail: p.order && !p.order.prices.length ? "as it is now" : "",
         icon: "ship" as const,
       };
       if (at.only) {
@@ -231,7 +253,7 @@ export function createShipDesigner(ui: CanvasUI) {
             },
             options: [
               { value: "parts", label: "Parts" },
-              { value: "ship", label: "Ship and price" },
+              { value: "ship", label: p.order ? "Ship and price" : "Ship" },
             ],
           },
         );
