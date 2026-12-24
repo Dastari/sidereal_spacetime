@@ -1999,6 +1999,10 @@ export default function App({
           (row) => row.characterId === actor.id,
         )
       : undefined;
+  const ownStruck =
+    c && ready && actor?.connected
+      ? (c.db.ownStruck.characterId.find(actor.id) ?? undefined)
+      : undefined;
   useEffect(() => {
     if (ownVitals?.state !== "active") setFurnishingEdit(undefined);
   }, [ownVitals?.state]);
@@ -2467,6 +2471,7 @@ export default function App({
       ...ownVitals,
       respawnAboard: gameShipAccess ? ship?.name : undefined,
     },
+    struck: ownStruck,
     shipHud: actor?.shipId
       ? {
           shields:
@@ -3971,6 +3976,7 @@ export default function App({
                           )
                         : undefined,
                   },
+                  bodyCompass: (space) => view.current?.bodyCompass(space),
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
                   warning: () =>

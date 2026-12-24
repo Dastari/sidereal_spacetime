@@ -79,6 +79,7 @@ const PRIVATE_TABLES = [
   "ship_running",
   "ship_running_dark",
   "ship_cover",
+  "character_struck",
   "ship_charge",
   "ship_running_order",
   "construction_flight_fitting",

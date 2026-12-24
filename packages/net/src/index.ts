@@ -226,6 +226,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownCombat: "combat",
     ownCombatImpact: "combat",
     ownCharacterVitals: "combat",
+    ownStruck: "combat",
     ownMedkitUse: "combat",
     visibleMedkitUse: "combat",
     ownProgress: "combat",
