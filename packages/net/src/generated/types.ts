@@ -3810,6 +3810,7 @@ export const ShipBuildQueue = __t.object("ShipBuildQueue", {
   workSecondsUsed: __t.f64(),
   reservedJson: __t.string(),
   spentJson: __t.string(),
+  craftedJson: __t.string(),
   status: __t.string(),
   statusReason: __t.string(),
   materialsRevision: __t.u32(),
@@ -5423,6 +5424,12 @@ export const StationFreight = __t.object("StationFreight", {
   updatedMicros: __t.i64(),
 });
 export type StationFreight = __Infer<typeof StationFreight>;
+
+export const StationFreightOrigin = __t.object("StationFreightOrigin", {
+  freightId: __t.string(),
+  source: __t.string(),
+});
+export type StationFreightOrigin = __Infer<typeof StationFreightOrigin>;
 
 export const StationGateInView = __t.object("StationGateInView", {
   id: __t.string(),

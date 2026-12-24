@@ -49,6 +49,7 @@ const HEAVY = { timeout: 120_000 };
 type Row = Record<string, any>;
 const PRIMARY: Record<string, string> = {
   stationBerthClaim: "shipId",
+  stationFreightOrigin: "freightId",
   shipFurnishingState: "shipId",
   shipBuildQueue: "shipId",
   shipBuildWake: "scheduledId",

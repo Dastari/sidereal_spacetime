@@ -61,6 +61,15 @@ export const stationFreight = table(
     updatedMicros: t.i64(),
   },
 );
+/** Marks `station_freight` rows that hold crafted units so withdrawing keeps the #1081 resale cap. */
+export const stationFreightOrigin = table(
+  { name: "station_freight_origin", public: false },
+  {
+    /** Matches `station_freight.id`. */
+    freightId: t.string().primaryKey(),
+    source: t.string(),
+  },
+);
 export const ownStationFreightProjection = t.row("OwnFreightGoods", {
   id: t.string().primaryKey(),
   stationId: t.string(),
