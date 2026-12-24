@@ -8,6 +8,7 @@ import type {
   StationPoint,
 } from "@sidereal/content/station-plan";
 import type { DeckColliderSegment } from "./construction-collision";
+import { channelState, type ShipOverChannel } from "./station-channel";
 import {
   EVA,
   evaEntryThrough,
@@ -51,6 +52,8 @@ export interface BerthedShip {
 export const BERTH_DOOR_HALF_M = 1.5;
 /** The walkway reaches this far into the ship's doorway, so the two floors overlap (m). */
 const OVERLAP_M = 1.2;
+/** A hatch lies at most this far inside the line of its hull (m). */
+const RECESS_M = 0.55;
 
 export const shipToStation = (
   pose: StationPose,
@@ -101,6 +104,8 @@ export function berthPassages(
   plan: StationPlan,
   ships: readonly BerthedShip[],
   airlocks: ReadonlySet<string> = NONE,
+  /** Ships whose lower hull hangs in the channel of a hangar: its covers are open there. */
+  over: readonly ShipOverChannel[] = [],
 ) {
   const dock = stationDockDeck(plan);
   // Until the collar is out, whoever is in the chamber stands in the chamber.
@@ -108,6 +113,11 @@ export function berthPassages(
     ships
       .filter(({ kind, open }) => open && kind !== "bay")
       .map((s) => s.berthId),
+  );
+  // A ship that the clamps still move is not where its hull will stand: whoever is in between would
+  // be shut in. The open covers round it keep people away from it.
+  const moving = new Set(
+    over.filter(({ ship }) => !ship.bridge).map(({ berthId }) => berthId),
   );
   const parts: {
     pose: { x: number; y: number };
@@ -122,10 +132,19 @@ export function berthPassages(
         {
           pose: ship.pose,
           ...(ship.kind === "bay"
-            ? { floors: [], segments: hullWalls(ship) }
+            ? {
+                floors: [],
+                segments: moving.has(ship.berthId) ? [] : hullWalls(ship),
+              }
             : walkway(berthFrame(plan, berth), ship)),
         },
       ];
+    }),
+    ...over.flatMap((ship) => {
+      const state = channelState(plan, ship);
+      return state
+        ? [{ pose: state.middle, floors: [], segments: [...state.segments] }]
+        : [];
     }),
   ];
   const held = new Set(ships.map(({ berthId }) => berthId));
@@ -301,11 +320,20 @@ function hullWalls(ship: BerthedShip): Segments {
   );
   gaps.forEach((gap, i) => {
     const e = open[i]!;
-    edges = cutSegments(edges, gap);
+    const cut = cutSegments(edges, gap),
+      kept = new Set(cut),
+      out = (p: StationPoint) =>
+        (p[0] - e.hatch[0]) * e.normal[0] + (p[1] - e.hatch[1]) * e.normal[1],
+      recess = Math.max(
+        0,
+        ...edges.filter((s) => !kept.has(s)).map((s) => out(s.a)),
+      );
+    edges = cut;
     for (const [k, p] of gap.entries())
       edges.push({
         id: `hull:${ship.berthId}:${e.id}:${k}`,
-        a: p,
+        // Some hatches lie a little inside the line of the hull.
+        a: [p[0] + e.normal[0] * recess, p[1] + e.normal[1] * recess],
         b: [p[0] - e.normal[0] * OVERLAP_M, p[1] - e.normal[1] * OVERLAP_M],
         halfWidthM: 0,
       });
@@ -331,7 +359,7 @@ function cutSegments(
     beside = (r: readonly number[]) =>
       Math.abs((r[0]! - p[0]) * -u[1] + (r[1]! - p[1]) * u[0]);
   return segments.flatMap((s) => {
-    if (beside(s.a) > 0.05 || beside(s.b) > 0.05) return [s];
+    if (beside(s.a) > RECESS_M || beside(s.b) > RECESS_M) return [s];
     const a = along(s.a),
       b = along(s.b),
       lo = Math.min(a, b),

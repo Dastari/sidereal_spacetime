@@ -1,3 +1,4 @@
+import { shownMarkings } from "@sidereal/content/display-names";
 import type { DressedShip } from "@sidereal/sim/ship-dresser";
 import { TEXEL } from "@sidereal/content/construction-grammar";
 import type { RoomTypeId } from "@sidereal/content/construction-grammar";
@@ -87,6 +88,7 @@ export function orbitalPrints(
   const rails = new Map<string, Rail>();
   const lowBezels: Rail[] = [];
   const prints: Transfer[] = [];
+  const markings = shownMarkings(doc);
   for (const row of plan.instances) {
     if ((row.view !== "both" && row.view !== view) || row.verticalProfile)
       continue;
@@ -118,8 +120,8 @@ export function orbitalPrints(
       prints.length < 48
     ) {
       const badge = length === 2;
-      const text = (badge ? doc.markings.name : doc.markings.number).trim();
-      if (text || (badge && doc.markings.emblem !== "none"))
+      const text = (badge ? markings.name : markings.number).trim();
+      if (text || (badge && markings.emblem !== "none"))
         prints.push({
           art: badge ? "badge" : "registry",
           text,

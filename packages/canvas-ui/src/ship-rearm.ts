@@ -1,6 +1,6 @@
 import { buttonWidth, drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
-import { drawText } from "./kit/display/text";
+import { drawText, nameText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import type { ShipWeaponGroup } from "./ship-hud";
 import { palette, type CanvasUI } from "./toolkit";
@@ -83,7 +83,10 @@ export function drawShipRearm(
   drawText(
     ui,
     s.stationId
-      ? "Wallet " + s.credits.toLocaleString() + " cr · " + s.stationName
+      ? "Wallet " +
+          s.credits.toLocaleString() +
+          " cr · " +
+          nameText(s.stationName)
       : width < 192
         ? "Stop ≤150 m from (0, 0)"
         : width < 285

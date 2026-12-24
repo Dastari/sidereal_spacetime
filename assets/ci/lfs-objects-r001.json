@@ -19910,21 +19910,21 @@
     },
     {
       "path": "assets/ci/station-kit-r001-lfs.tar.xz",
-      "bytes": 749316,
-      "sha256": "0875742b38394fd064580fd892b3aff5cc3be7eb7ac3ad6c33d1fcb54fbcf31b",
+      "bytes": 774932,
+      "sha256": "9a0d5a57dfca0b0af5f6a567eff3db284a1ca0d9cb8ebef73eb878bd6800fee9",
       "status": "Station kit r001 for #490; look approved as a direction, not final art; CI hydration only",
       "objects": [
         {
-          "sha256": "03455c907faf2c2e4284c7eba2d16527f357b0c5bd3cd6f1a7dd3a9505ea42be",
-          "bytes": 1564320
-        },
-        {
-          "sha256": "29fa7d008683b768d89a5d03e2b1e454962d1b96647474361c3a695dc0cfe371",
-          "bytes": 1244996
-        },
-        {
           "sha256": "3a6b3aaaddf88259bab2d176664b40c41d91c09b4bc3267e87d7845688c97fe0",
           "bytes": 1630584
+        },
+        {
+          "sha256": "428aa5d29f0af3ef3f0eeec893c185771c0b3c1c9dd06b354c77d67bc141c083",
+          "bytes": 1619568
+        },
+        {
+          "sha256": "69c8bcd7ec410ca2df6b5193605399901b145c5f3d2324d88e0dd89cc0cdd459",
+          "bytes": 1409112
         },
         {
           "sha256": "7ffdd38432a6814b06812fb152de414c9a7a3b90a065c2013c7356feab0783fc",
@@ -26234,6 +26234,29 @@
         {
           "sha256": "fca1ea752c1b8de2e95ccbc107b1128d37d454af6047b1ee12e45c3143e3d532",
           "bytes": 35216
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/ship-structure-r001-lfs.tar.xz",
+      "bytes": 3504204,
+      "sha256": "dc57f6d66a84ddba8ac0d7a8711693f4cf33108c201752757c989772d1eb69fe",
+      "objects": [
+        {
+          "sha256": "181fa3554ba182a93590d16d2d8e18cb51f85f810a606852b4324227138a2d67",
+          "bytes": 798845
+        },
+        {
+          "sha256": "ba3e1bc6643d8964671b5a1f495c3f593afde6b97433dc1ed170bbe49fa06995",
+          "bytes": 2043880
+        },
+        {
+          "sha256": "c04c7a1e364f1c5a337c6a40907f3d73b3ce001da3a109b7a8afea94712a7898",
+          "bytes": 205434
+        },
+        {
+          "sha256": "c2ac1cee98a4ee8dae924e7f20b46eb3547e62d185fab7eb020db74d31ebfb70",
+          "bytes": 480751
         }
       ]
     },

@@ -16,6 +16,8 @@ import {
   smallPlan,
   stretchedKeystone,
 } from "../../packages/render/src/station/sample-plans";
+import type { ShipOverChannel } from "../../packages/sim/src/station-channel";
+import { configureShipStructure } from "../../packages/render/src/structure/switch";
 import { isFederationFleet } from "../../packages/render/src/prefab-ship/federation-fleet-access";
 import { createStationDockingView } from "../../packages/render/src/station-docking";
 import { Engine } from "@babylonjs/core/Engines/engine";
@@ -69,6 +71,11 @@ const engine = new Engine(
 );
 const scene = new Scene(engine);
 scene.useRightHandedSystem = true;
+// `?deep`: ships with the hull that hangs under the deck.
+configureShipStructure(
+  scene,
+  new URLSearchParams({ shipStructure: params.has("deep") ? "new" : "old" }),
+);
 scene.clearColor = new Color4(0.012, 0.016, 0.024, 1);
 scene.environmentTexture = new HDRCubeTexture(
   "/assets/materials/frontier-workshop.hdr",
@@ -117,7 +124,8 @@ interface Look {
   /** Where the ship is, for the rooms that are looked into through the glass. */
   viewer?: [number, number];
   /** Ships made fast at a berth: prefab and berth. */
-  ships?: [prefab: string, berth: string][];
+  /** `out`: metres still to go to the berth. */
+  ships?: [prefab: string, berth: string, out?: number][];
   /** Drones that stand in the arena, for the drone consoles. */
   standing?: number;
   /** Rooms without power; the whole power section of each goes dark. */
@@ -205,8 +213,9 @@ void (async () => {
   /** Ships where the server would put them, with the collar out. */
   async function moor(ships: NonNullable<Look["ships"]>, outside: boolean) {
     for (const place of moored.splice(0)) place.dispose();
-    const docked = [];
-    for (const [id, berthId] of ships) {
+    const docked = [],
+      deep: ShipOverChannel[] = [];
+    for (const [id, berthId, out = 0] of ships) {
       const doc = prefabById(id)!,
         result = fitBerth(
           plan,
@@ -214,7 +223,13 @@ void (async () => {
           shipDockProfile(prefabEvaModel(doc, catalog), doc.sizeClass),
         );
       if (!result.ok) throw Error(`${id} does not fit ${berthId}`);
-      const { pose, collarM, shiftM } = result.fit,
+      const { collarM, shiftM } = result.fit,
+        { normal } = plan.berths.find((berth) => berth.id === berthId)!,
+        pose = {
+          ...result.fit.pose,
+          x: result.fit.pose.x + normal[0] * out,
+          y: result.fit.pose.y + normal[1] * out,
+        },
         place = new TransformNode("moored", scene);
       place.position.set(pose.x, 0, -pose.y);
       place.rotation.y = pose.heading;
@@ -232,24 +247,38 @@ void (async () => {
           : undefined,
       });
       moored.push(place);
-      docked.push({ berthId, phase: "docked", collarM, shiftM });
+      docked.push({
+        berthId,
+        phase: out ? "assigned" : "docked",
+        collarM,
+        shiftM,
+      });
+      if (params.has("deep"))
+        deep.push({
+          berthId,
+          ship: {
+            pose,
+            model: prefabEvaModel(doc, catalog),
+            ahead: out ? 1 : 0,
+            bridge: out ? 0 : 1,
+          },
+        });
     }
-    const state =
-      outside || ships.length
-        ? {
-            revision: JSON.stringify([ships, outside]),
-            stationId: "keystone",
-            plan,
-            factionId,
-            pose: { x: 0, y: 0, heading: 0 },
-            traffic: {
-              taken: new Set(ships.map(([, b]) => b)),
-              closed: new Set<string>(),
-            },
-            ships: docked,
-            inside: !outside,
-          }
-        : undefined;
+    const state = {
+      revision: JSON.stringify([ships, outside]),
+      stationId: "keystone",
+      plan,
+      factionId,
+      pose: { x: 0, y: 0, heading: 0 },
+      traffic: {
+        taken: new Set(ships.map(([, b]) => b)),
+        closed: new Set<string>(),
+      },
+      ships: docked,
+      deep,
+      inside: !outside,
+      floorSeen: (room: string) => !outside && view.rooms.visible.has(room),
+    };
     // The collar needs a few seconds to come out.
     for (let s = 0; s < 6; s++) {
       docks.update(state, { x: 0, y: 0 }, s, true, outside ? "all" : "docked");

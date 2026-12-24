@@ -28,7 +28,7 @@ import { createScrollArea } from "./kit/data/scroll-area";
 import { drawButton } from "./kit/display/button";
 import { drawEmptyState, drawSurface } from "./kit/display/card";
 import { controlHeight } from "./kit/display/layout";
-import { clampLines, drawSeparator, drawText } from "./kit/display/text";
+import { drawSeparator, drawText, nameLines } from "./kit/display/text";
 import { drawTabs } from "./kit/overlays/tabs";
 import type { Rect } from "./layout";
 import {
@@ -234,17 +234,16 @@ export function createShopWindow(
               w: b.w - 20,
               h: 62,
             });
-            const lines = clampLines(
+            const { lines, size } = nameLines(
               ui,
               tile.definition.name,
               b.w - 14,
               2,
               14,
-              "label",
-            ).lines;
+            );
             lines.forEach((line, n) =>
               drawText(ui, line, b.x + b.w / 2, b.y + 74 + n * 16, {
-                size: 14,
+                size,
                 align: "center",
                 color: palette.text,
               }),
@@ -297,7 +296,11 @@ export function createShopWindow(
         y: 0,
         rotated: false,
       };
-      drawText(ui, d.name, area.x, area.y, { size: 18, width: area.w });
+      drawText(ui, d.name, area.x, area.y, {
+        name: true,
+        size: 18,
+        width: area.w,
+      });
       figure.draw(
         { ...area, y: area.y + 26, h: area.h - 26 },
         [...view.items.filter((i) => i.equipmentSlot !== d.equipSlot), tried],

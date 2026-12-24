@@ -65,6 +65,7 @@ import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { reachNow } from "./seat-reach";
 import { stationPower } from "./station-power";
 import { shopPlace, type ShopPlace } from "./station-shop-place";
+import { questEvent } from "./rules/quests";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<
@@ -491,6 +492,11 @@ export function buyShopItem(
       targetId: itemId,
       creditsDelta: shop.faction ? 0n : -quote.total,
       resultingRevision: paid.revision,
+    });
+    questEvent(ctx, a.actor.id, {
+      kind: "buy",
+      item: args.definitionId,
+      count: args.quantity,
     });
   });
 }

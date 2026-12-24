@@ -4,12 +4,15 @@ import {
   CREST_PLAN,
   KESTREL_PLAN,
   PETREL_PLAN,
+  prefabById,
 } from "@sidereal/content/prefabs";
 import {
+  prefabStats,
   prefabWakePoint,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { prefabHandling } from "./prefab-handling";
 import { blockedDoors, walkPlan } from "./ship-plan-walk";
 
 type Place = [string, [number, number] | null];
@@ -124,3 +127,13 @@ describe.each(TOURS.map(([ship, tour]) => [ship.id, ship, tour] as const))(
     );
   },
 );
+
+it("the Bastion speeds up, stops and turns like the ship it replaces", () => {
+  const today = prefabById("fed.l.bastion")!;
+  const now = prefabHandling(today, catalog);
+  const plan = prefabHandling(BASTION_PLAN, catalog);
+  expect(prefabStats(BASTION_PLAN, catalog).accelerationMs2).toBeGreaterThan(3);
+  expect(plan.zeroToCruiseS).toBeLessThanOrEqual(now.zeroToCruiseS);
+  expect(plan.stopS).toBeLessThanOrEqual(now.stopS);
+  expect(plan.turn90S).toBeLessThanOrEqual(now.turn90S * 1.05);
+});

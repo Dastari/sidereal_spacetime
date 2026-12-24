@@ -25,7 +25,7 @@ export interface SpaceVista {
 export const SPACE_VISTAS: readonly SpaceVista[] = [
   {
     id: "orion-veil",
-    name: "Orion Veil",
+    name: "Cromarty",
     description:
       "A violet spiral galaxy, blue nebular dust and a jewel-toned ringed world.",
     nebulaAsset: "orion-veil-v1.png",
@@ -59,7 +59,7 @@ export const SPACE_VISTAS: readonly SpaceVista[] = [
   },
   {
     id: "helion-reach",
-    name: "Helion Reach",
+    name: "Rockall",
     description:
       "Cold oceans, pale ring systems and the distant galactic veil.",
     nebulaTint: [0.78, 1, 1.08],
@@ -102,7 +102,7 @@ export const SPACE_VISTAS: readonly SpaceVista[] = [
   },
   {
     id: "veil-expanse",
-    name: "Veil Expanse",
+    name: "Fastnet",
     description: "Blue mineral worlds below a cold, filamented nebula.",
     nebulaTint: [0.55, 1.08, 1.28],
     nebulaStrength: 1.12,

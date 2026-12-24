@@ -9,6 +9,8 @@ import type {
   CompiledStationRoom,
   StationWall,
 } from "@sidereal/sim/station-structure";
+import { stationChannel } from "@sidereal/sim/station-channel";
+import { berthFrame } from "@sidereal/sim/station-docking";
 import {
   composeFacade,
   type Facade,
@@ -100,11 +102,25 @@ function segments(
       const id = (wall.rooms[0] ?? wall.rooms[1])!,
         room = station.rooms.get(id)!;
       if (wall.kind === "curtain" && skip.has(id)) continue;
-      const outside = wall.rooms[0] === undefined;
+      const outside = wall.rooms[0] === undefined,
+        [from, to] = outside ? [wall.b, wall.a] : [wall.a, wall.b],
+        own = wall.kind === "curtain" && channelIn(station, id, from, to);
+      if (own)
+        for (const [a, b, channel] of [
+          [from, own[0], undefined],
+          [...own, true],
+          [own[1], to, undefined],
+        ] as const)
+          out.push({
+            ...{ deck, from: a, to: b, behind: "mouth", channel },
+            ...{ room: id, tall: room.storeys > 1, void: false },
+            wall,
+          });
+      if (own) continue;
       out.push({
         deck,
-        from: outside ? wall.b : wall.a,
-        to: outside ? wall.a : wall.b,
+        from,
+        to,
         behind: wall.kind === "curtain" ? "mouth" : behind(room, !!wall.glass),
         room: id,
         glass: wall.glass,
@@ -142,6 +158,26 @@ function segments(
     }
   }
   return out;
+}
+
+/** Where the channel of a bay goes through its mouth, a wall from `from` to `to`. */
+function channelIn(
+  { plan }: CompiledStation,
+  room: string,
+  from: StationPoint,
+  to: StationPoint,
+): readonly [StationPoint, StationPoint] | undefined {
+  const berth = plan.berths.find((b) => b.room === room && b.kind === "bay"),
+    channel = berth && stationChannel(plan, berth);
+  if (!channel) return undefined;
+  const { at, along } = berthFrame(plan, berth),
+    [a, b] = channel.sides.map((u): StationPoint => [
+      at[0] + along[0] * u,
+      at[1] + along[1] * u,
+    ]) as [StationPoint, StationPoint],
+    ahead =
+      (b[0] - a[0]) * (to[0] - from[0]) + (b[1] - a[1]) * (to[1] - from[1]);
+  return ahead > 0 ? [a, b] : [b, a];
 }
 
 /** Walls in one line with the same decks behind it. */
@@ -221,10 +257,26 @@ function masses(all: readonly Segment[]): Mass[] {
           const row = mass.stretches[segment.deck - base];
           if (!row) continue;
           const last = row.at(-1),
-            at = from - mass.from;
-          if (last && last.wall === segment.wall && segment.wall)
+            at = from - mass.from,
+            // The storey under the channel of a bay stays below the ships in it.
+            under = here.some(
+              ({ segment: s }) => s.channel && s.deck === segment.deck + 1,
+            );
+          if (
+            last &&
+            last.wall === segment.wall &&
+            segment.wall &&
+            last.channel === segment.channel &&
+            (last.behind === "channel") === under
+          )
             last.to = to - mass.from;
-          else row.push({ ...segment, from: at, to: to - mass.from });
+          else
+            row.push({
+              ...segment,
+              ...(under && { behind: "channel", glass: undefined }),
+              from: at,
+              to: to - mass.from,
+            });
         }
       }
       for (const id of [...open.keys()]) if (!now.has(id)) open.delete(id);

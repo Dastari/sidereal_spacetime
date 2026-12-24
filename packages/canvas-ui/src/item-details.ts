@@ -49,8 +49,9 @@ import {
   drawSeparator,
   drawText,
   textWidth,
+  nameText,
 } from "./kit/display/text";
-import { placePopup, popupPanel } from "./kit/overlays/place";
+import { placePopup, popupPanel, type PopupSide } from "./kit/overlays/place";
 import { ITEM_RARITY_PALETTES, itemRarity } from "./item-frame";
 import type { Rect } from "./layout";
 import { drawRarity } from "./slot-grid";
@@ -139,7 +140,7 @@ function weaponStats(
   ];
   if (calibre && calibre.supplyKind !== "charge")
     stats.push(
-      ["Supply", calibre.shortLabel],
+      ["Supply", nameText(calibre.shortLabel)],
       [
         "Armour bypass",
         Math.round(calibre.characterArmorPenetration * 100) + "%",
@@ -456,7 +457,7 @@ export function itemCard(
   const look = gunLookText(roll ?? {});
   const name = clampLines(
     ui,
-    look.mark ? `${d.name}, ${look.mark}` : d.name,
+    nameText(look.mark ? `${d.name}, ${look.mark}` : d.name),
     inner - 78,
     2,
     20,
@@ -479,7 +480,7 @@ export function itemCard(
       value: `${d.width} × ${d.height}`,
     },
     ...(quantity > 1 ? [{ label: "Quantity", value: String(quantity) }] : []),
-    ...(own?.maker ? [{ label: "Made by", value: own.maker }] : []),
+    ...(own?.maker ? [{ label: "Made by", value: nameText(own.maker) }] : []),
     ...(look.colours ? [{ label: "Colours", value: look.colours }] : []),
     ...(roll?.silenced ? [{ label: "Muzzle", value: "Silencer" }] : []),
   ].map((f) =>
@@ -640,6 +641,7 @@ export function drawItemTooltip(
   d: InventoryDefinition,
   anchor: Rect,
   options: ItemCardOptions,
+  side: PopupSide = "right",
 ) {
   const room = ui.height - 16;
   let w = Math.min(ITEM_CARD_WIDTH, ui.width - 16),
@@ -653,7 +655,7 @@ export function drawItemTooltip(
     anchor,
     { w, h: card.height },
     { x: 0, y: 0, w: ui.width, h: ui.height },
-    { side: "right", align: "start", gap: 10 },
+    { side, align: "start", gap: 10 },
   );
   popupPanel(ui, placed.rect);
   card.draw(placed.rect);

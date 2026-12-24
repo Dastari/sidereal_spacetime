@@ -15,11 +15,11 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 /** Every player gets this list. The covert faction is a rumour, so it is not in it. */
 const factions = new Map([
-  ["federation", "Federation"],
+  ["federation", "Orion Crest"],
   ["riftjack", "Riftjack"],
-  ["aurelian", "Aurelian Synod"],
-  ["frontier", "Frontier Guilds"],
-  ["choir", "Vitreous Choir"],
+  ["aurelian", "Hamal Synod"],
+  ["frontier", "Windarra Industrial"],
+  ["choir", "Vitreous Nonet"],
   ["security", "Common Watch"],
 ]);
 const faction = (id: string) => "f:" + id;

@@ -183,7 +183,7 @@ test.each([320, 370, 500, 515, 560, 710, 1280, 1920])(
     const labels = text.mock.calls.map(([label]) => label);
     expect(labels).toEqual(
       expect.arrayContaining([
-        "Bastion",
+        "BASTION",
         "X",
         "J",
         "P",
