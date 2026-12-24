@@ -33,6 +33,24 @@ CUT_CLEAR, PANELS = 0.25, {"slats.2", "chart.orbit", "screen.wall.4", "plant.han
 # Pieces made to go under or round a machine of the plan.
 ROUND_MACHINES = "plinth.", "frame.battery"
 PLAN_SIZE = {"armoury-crate": (1.4, 0.9, 1.1), "kiosk-shop": (3, 3, 2.8), "map-kiosk": (0.8, 0.8, 2), "drone-dock": (1.6, 1.6, 1.2)}
+# Rule F2 (#743): loose pieces may stand at free angles; solid pieces >= 0.9 m snap to half-tiles / wall face.
+LOOSE_PREFIXES = frozenset(
+    ("bag", "barrel", "bin", "cart", "chair", "crate", "drum", "good", "mug", "pallet", "plant", "rug", "stool", "tray", "tree", "trolley")
+)
+SNAP_MIN_M = 0.9
+SNAP_TOL_M = 0.055  # 0..5 cm model inset inside half-tile lines
+WALL_FACE_TOL_M = 0.025
+# Existing Keystone rooms built before rule F2 (#743); remove a room from here when it is rebuilt.
+LEGACY_SNAP_ROOMS = frozenset((
+    "arena", "armour", "armoury", "arrivals", "atrium", "belts", "canteen", "cargo", "cargolift",
+    "council", "counter", "dcontrol", "director", "drones", "eastgal", "engines", "eva", "eva-shop",
+    "exchange", "factory", "fcheck", "fcontrol", "flift", "food", "general", "guild", "guns",
+    "gunsmith", "h1", "h2", "h3", "hall", "hopper", "hotel", "hq", "inspect", "interview", "library",
+    "life", "lifth", "liner", "lobby", "lounge", "medical", "mess", "mounts", "office", "ore",
+    "paint", "plant", "power-s", "promw", "quarters", "range", "ready", "recycle", "refinery",
+    "refit", "refitgal", "ring", "row", "secoff", "security", "shield", "shops", "silos", "street",
+    "traffic", "vacuum", "vault", "view", "ware", "westgal", "wharf", "wlobby", "wlock", "zenith",
+))
 
 
 def turned(x, y, deg):
@@ -334,7 +352,49 @@ def num(v):
     return round(v, 3) + 0.0
 
 
-def check(room, placed, facts):
+def _on_half_tile(v):
+    return abs(v * 2 - round(v * 2)) / 2 <= SNAP_TOL_M
+
+
+def snap_faults(room, placed, facts, rows=None):
+    """Art Bible rule F2 (#743): solid floor pieces >= 0.9 m stand at right angles with edges on 0.5 m
+    half-tile lines, or with their back touching the wall face (`rooms.BACK`) and along-wall edges on
+    half-tile lines. Loose pieces (chairs, plants, crates, etc.) are exempt."""
+    r = ROOMS[room]
+    w, d = r["rect"][2] - r["rect"][0], r["rect"][3] - r["rect"][1]
+    bad = []
+    for idx, q in enumerate(placed):
+        raw = rows[idx] if rows is not None else None
+        if raw is not None and (raw.get("plan") or "on" in raw):
+            continue
+        piece, x, y, z, turn, _ = q
+        if z >= 0.05 or piece.split(".")[0] in LOOSE_PREFIXES:
+            continue
+        info = facts[piece]
+        if not info.get("collision") or max(info["size"][:2]) < SNAP_MIN_M:
+            continue
+        rem = turn % 90
+        if min(rem, 90 - rem) > 0.5:
+            bad.append(f"{piece} at {x:.2f},{y:.2f} stands at a free angle ({turn:.1f} deg; rule F2)")
+            continue
+        x0, y0, x1, y1, _ = reach_of(q, facts)
+        t = round(turn % 360) % 360
+        if t == 0:
+            back, along = d - y1, (x0, x1)
+        elif t == 180:
+            back, along = y0, (x0, x1)
+        elif t == 90:
+            back, along = x0, (y0, y1)
+        else:
+            back, along = w - x1, (y0, y1)
+        at_wall = abs(back - rooms.BACK) <= WALL_FACE_TOL_M
+        edges = along if at_wall else (x0, x1, y0, y1)
+        if not all(_on_half_tile(v) for v in edges):
+            bad.append(f"{piece} at {x:.2f},{y:.2f} is off the 0.5 m half-tile grid (rule F2)")
+    return bad
+
+
+def check(room, placed, facts, rows=None, check_snap=None):
     r = ROOMS[room]
     w, d = r["rect"][2] - r["rect"][0], r["rect"][3] - r["rect"][1]
     mine, plan = obstacles(placed, facts), of_plan(room)
@@ -390,6 +450,10 @@ def check(room, placed, facts):
                         for o in PLAN["doors"])
             if z < 0.3 and not open_:
                 uses.append((piece, u["kind"], x + ux, y + uy))
+    if check_snap is None:
+        check_snap = room not in LEGACY_SNAP_ROOMS
+    if check_snap:
+        bad += snap_faults(room, placed, facts, rows)
     return bad + list(chairs(placed, facts)) + arrive(room, mine, plan) + walk(room, mine + plan, uses)
 
 
@@ -397,6 +461,7 @@ def main():
     argv = sys.argv[1:]
     facts = {p["id"]: p for p in rooms.FACTS}
     only = [a for a in argv if a in rooms.SCENES]
+    force_snap = "--check-snap" in argv
     out, blocks, hung, high, faults, total = {}, {}, {}, {}, 0, 0
     for scene, make in rooms.SCENES.items():
         if only and scene not in only:
@@ -404,7 +469,7 @@ def main():
         room = make()
         placed = resolve(room.rows, facts)
         drawn = [(p, q) for p, q in zip(room.rows, placed) if not p.get("plan")]
-        bad = check(room.id, [q for p, q in drawn], facts)
+        bad = check(room.id, [q for _, q in drawn], facts, [p for p, _ in drawn], check_snap=True if force_snap else None)
         faults += len(bad)
         for line in dict.fromkeys(bad):
             print(f"  {room.id}: {line}")
