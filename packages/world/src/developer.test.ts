@@ -33,14 +33,14 @@ const grant = (who: Who, capability: string, over = {}) =>
   );
 const asked = (who: Who) => world.harness.procedureContext(who.session.auth);
 const inspect = (who: Who, kind: string, id: string, table = "") =>
-  readDeveloperAnswer(
+  readDeveloperAnswer<any>(
     worldModule.developerInspect(asked(who), { kind, id, table }),
   ) as {
     tables: { table: string; total: number; rows: any[] }[];
     unread: string[];
   };
 const look = (who: Who, over = {}) =>
-  readDeveloperAnswer(
+  readDeveloperAnswer<any>(
     worldModule.developerLook(asked(who), {
       systemId: db().shipWorldMotion.shipId.find(who.shipId).systemId,
       x: 0,
@@ -52,7 +52,7 @@ const look = (who: Who, over = {}) =>
     }),
   );
 const search = (who: Who, text: string, kinds: string, within = "") =>
-  readDeveloperAnswer(
+  readDeveloperAnswer<any>(
     worldModule.developerSearch(asked(who), { text, kinds, within, limit: 20 }),
   ).groups as { kind: string; total: number; found: any[] }[];
 /** Every way to ask, with something that exists. */
@@ -67,7 +67,7 @@ const questions = (who: Who): [string, () => unknown][] => [
   [
     "vessel",
     () =>
-      readDeveloperAnswer(
+      readDeveloperAnswer<any>(
         worldModule.developerVessel(asked(who), { id: who.shipId }),
       ),
   ],
@@ -225,7 +225,7 @@ describe("reading", () => {
     expect(() => look(admin, { x: NaN })).toThrow("Invalid place");
   });
   test("the inside of a ship comes as the game stores it", () => {
-    const { ship } = readDeveloperAnswer(
+    const { ship } = readDeveloperAnswer<any>(
       worldModule.developerVessel(asked(admin), { id: player.shipId }),
     );
     expect(ship.documentJson).toBe(
