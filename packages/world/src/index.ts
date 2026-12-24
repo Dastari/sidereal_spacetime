@@ -5018,6 +5018,14 @@ export const changeShip = db.reducer(
   },
   auth.gameAction(alive(shipBuilding.changeShip), true),
 );
+export const upgradeChangedShip = db.reducer(
+  {
+    shipId: t.string(),
+    expectedInstanceRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipBuilding.upgradeChangedShip), true),
+);
 export const buyShopItem = db.reducer(
   {
     shopId: t.string(),

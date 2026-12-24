@@ -18,7 +18,7 @@ import {
   type ShipsAtCounter,
 } from "@sidereal/sim/ship-build-quote";
 import { publishedShipExterior } from "./shared-world-views";
-import { shipsAtCounter } from "./ship-build";
+import { shipsAtCounter, upgradeChangedShip } from "./ship-build";
 import { shipFeatureQualified } from "./ship-feature-qualification";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
@@ -463,4 +463,88 @@ it("never makes fuel, charge or ammunition", () => {
     publishedExteriorAssetId: "prefab:fed.s.wren-plan;sensor=-",
     appearanceRevision: BigInt(WREN_PLAN.revision),
   });
+}, 120_000);
+
+it("reports and applies a newer design revision to a player-changed ship, or refuses on conflict (#1065)", () => {
+  // 1. Conflicting newer revision: places a permanent mount on [6, 3] where the player's second bunk stands.
+  const conflicting = {
+    ...WREN_PLAN,
+    revision: WREN_PLAN.revision + 1,
+    mounts: [
+      ...WREN_PLAN.mounts,
+      {
+        id: "new-battery",
+        component: "battery.sm",
+        attach: "interior" as const,
+        at: [6, 3] as [number, number],
+        normal: "starboard" as const,
+      },
+    ],
+  };
+  const conflictCounter: ShipsAtCounter = JSON.parse(
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      shipsAtCounter(ctx, conflicting),
+    ),
+  );
+  expect(conflictCounter.ships[0]!.designUpdate).toMatchObject({
+    fromRevision: WREN_PLAN.revision,
+    toRevision: WREN_PLAN.revision + 1,
+    canApply: false,
+  });
+  expect(
+    conflictCounter.ships[0]!.designUpdate!.conflicts.length,
+  ).toBeGreaterThan(0);
+  const beforeConflict = state();
+  const conflictArgs = {
+    shipId: S,
+    expectedInstanceRevision: instance().revision,
+    operationId: `upgrade-conflict-${++operations}`,
+  };
+  expect(() =>
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      upgradeChangedShip(ctx, conflictArgs, conflicting),
+    ),
+  ).toThrow(/Cannot apply the newer design/);
+  expect(state()).toBe(beforeConflict);
+
+  // 2. Compatible newer revision: updates design revision cleanly and preserves player's edits at 0 credits.
+  const compatible = {
+    ...WREN_PLAN,
+    revision: WREN_PLAN.revision + 1,
+  };
+  const okCounter: ShipsAtCounter = JSON.parse(
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      shipsAtCounter(ctx, compatible),
+    ),
+  );
+  expect(okCounter.ships[0]!.designUpdate).toMatchObject({
+    fromRevision: WREN_PLAN.revision,
+    toRevision: WREN_PLAN.revision + 1,
+    canApply: true,
+    conflicts: [],
+  });
+  const moneyBefore = credits();
+  const revBefore = instance().revision;
+  const okArgs = {
+    shipId: S,
+    expectedInstanceRevision: revBefore,
+    operationId: `upgrade-ok-${++operations}`,
+  };
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    upgradeChangedShip(ctx, okArgs, compatible),
+  );
+  expect(credits()).toBe(moneyBefore);
+  expect(instance().revision).toBeGreaterThan(revBefore);
+  const afterDoc = shipPrefabBinding(db(), S)!.doc;
+  expect(afterDoc.revision).toBe(WREN_PLAN.revision + 1);
+  // Player's second bunk survived the design upgrade.
+  expect(
+    afterDoc.mounts.filter((m) => m.component === "crew-bunk.sm"),
+  ).toHaveLength(2);
+  // Replay with the same operationId is a no-op.
+  const afterUpgrade = state();
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    upgradeChangedShip(ctx, okArgs, compatible),
+  );
+  expect(state()).toBe(afterUpgrade);
 }, 120_000);

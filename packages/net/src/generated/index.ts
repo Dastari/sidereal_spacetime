@@ -250,6 +250,7 @@ import UnequipInventoryItemReducer from "./unequip_inventory_item_reducer";
 import UnloadFactoryMachineReducer from "./unload_factory_machine_reducer";
 import UnsocketShipComponentReducer from "./unsocket_ship_component_reducer";
 import UpdateTractorTargetReducer from "./update_tractor_target_reducer";
+import UpgradeChangedShipReducer from "./upgrade_changed_ship_reducer";
 import UseInventoryItemReducer from "./use_inventory_item_reducer";
 import UseStationReducer from "./use_station_reducer";
 import UseStationAirlockReducer from "./use_station_airlock_reducer";
@@ -2010,6 +2011,7 @@ const reducersSchema = __reducers(
   __reducerSchema("unload_factory_machine", UnloadFactoryMachineReducer),
   __reducerSchema("unsocket_ship_component", UnsocketShipComponentReducer),
   __reducerSchema("update_tractor_target", UpdateTractorTargetReducer),
+  __reducerSchema("upgrade_changed_ship", UpgradeChangedShipReducer),
   __reducerSchema("use_inventory_item", UseInventoryItemReducer),
   __reducerSchema("use_station", UseStationReducer),
   __reducerSchema("use_station_airlock", UseStationAirlockReducer),

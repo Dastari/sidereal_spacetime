@@ -45,6 +45,17 @@ export interface ShipDesignerProps {
   readonly numbers: readonly PropertyGroup[];
   /** What is wrong with the design as it stands. */
   readonly problems: readonly string[];
+  /** Informational or warning notice in the ship panel (e.g. a newer design version, #1065). */
+  readonly notice?: {
+    readonly tone: "primary" | "warning";
+    readonly title: string;
+    readonly detail: string;
+    readonly action?: {
+      readonly label: string;
+      readonly disabled?: boolean;
+      readonly run: () => void;
+    };
+  };
   /** What has to be paid. Left out for somebody who builds without money. */
   readonly order?: {
     readonly prices: readonly DesignerPriceLine[];
@@ -83,6 +94,9 @@ export function createShipDesigner(ui: CanvasUI) {
         } as const)
       : undefined;
     const warn = problem ? calloutHeight(ui, r.w, problem) + 14 : 0,
+      noticeBox = p.notice
+        ? calloutHeight(ui, r.w, p.notice) + (p.notice.action ? 40 : 0) + 14
+        : 0,
       bill = p.order && linesOf(r, p.order),
       // Without money the numbers have the whole height.
       priceY = bill ? r.y + r.h - PAY - 14 - bill.h : r.y + r.h + 10;
@@ -91,10 +105,29 @@ export function createShipDesigner(ui: CanvasUI) {
         x: r.x - 4,
         y: r.y,
         w: r.w + 8,
-        h: Math.max(0, priceY - r.y - warn - 10),
+        h: Math.max(0, priceY - r.y - warn - noticeBox - 10),
       },
       { groups: p.numbers },
     );
+    if (p.notice) {
+      const boxH = calloutHeight(ui, r.w, p.notice),
+        ny = priceY - warn - noticeBox;
+      drawCallout(
+        ui,
+        "designer-notice",
+        { x: r.x, y: ny, w: r.w, h: boxH },
+        p.notice,
+      );
+      if (p.notice.action)
+        drawButton(
+          ui,
+          "designer-notice-action",
+          p.notice.action.label,
+          { x: r.x, y: ny + boxH + 6, w: r.w, h: 32 },
+          p.notice.action.run,
+          { variant: "primary", disabled: p.notice.action.disabled },
+        );
+    }
     if (problem)
       drawCallout(
         ui,

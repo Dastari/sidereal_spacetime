@@ -222,6 +222,7 @@ import UnequipInventoryItemReducer from "../unequip_inventory_item_reducer";
 import UnloadFactoryMachineReducer from "../unload_factory_machine_reducer";
 import UnsocketShipComponentReducer from "../unsocket_ship_component_reducer";
 import UpdateTractorTargetReducer from "../update_tractor_target_reducer";
+import UpgradeChangedShipReducer from "../upgrade_changed_ship_reducer";
 import UseInventoryItemReducer from "../use_inventory_item_reducer";
 import UseStationReducer from "../use_station_reducer";
 import UseStationAirlockReducer from "../use_station_airlock_reducer";
@@ -444,6 +445,7 @@ export type UnequipInventoryItemParams = __Infer<typeof UnequipInventoryItemRedu
 export type UnloadFactoryMachineParams = __Infer<typeof UnloadFactoryMachineReducer>;
 export type UnsocketShipComponentParams = __Infer<typeof UnsocketShipComponentReducer>;
 export type UpdateTractorTargetParams = __Infer<typeof UpdateTractorTargetReducer>;
+export type UpgradeChangedShipParams = __Infer<typeof UpgradeChangedShipReducer>;
 export type UseInventoryItemParams = __Infer<typeof UseInventoryItemReducer>;
 export type UseStationParams = __Infer<typeof UseStationReducer>;
 export type UseStationAirlockParams = __Infer<typeof UseStationAirlockReducer>;

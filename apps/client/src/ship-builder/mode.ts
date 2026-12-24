@@ -32,6 +32,11 @@ export interface ShipBuilderCalls {
     expectedCredits: bigint;
     operationId: string;
   }): Promise<unknown>;
+  upgrade?(args: {
+    shipId: string;
+    expectedInstanceRevision: bigint;
+    operationId: string;
+  }): Promise<unknown>;
 }
 export interface ShipBuilderHost {
   /** Undefined while the connection is down. */
@@ -170,6 +175,70 @@ export function openShipBuilder(
     }
   };
 
+  const applyUpgrade = async () => {
+    const calls = host.calls();
+    if (!calls?.upgrade || pending || design.changed) return;
+    pending = true;
+    bench.ui.invalidate();
+    try {
+      await calls.upgrade({
+        shipId: ship.shipId,
+        expectedInstanceRevision: BigInt(ship.revision),
+        operationId: host.newOperation(),
+      });
+      bench.toasts.push({
+        tone: "success",
+        title: `${nameText(ship.name)} updated to the newer design`,
+        detail: "Your changes were carried over.",
+      });
+      answeredAt = -Infinity;
+      await readAgain();
+    } catch (error) {
+      bench.toasts.push({
+        id: "why",
+        tone: "danger",
+        title: "Design update could not be applied",
+        detail: reason(error),
+      });
+      void readAgain();
+    } finally {
+      pending = false;
+      bench.ui.invalidate();
+    }
+  };
+  const designNotice = () => {
+    const update = ship.designUpdate;
+    if (!update) return undefined;
+    const summary = update.whatsNew.join(" · ");
+    if (update.canApply) {
+      return {
+        tone: "primary" as const,
+        title: `Newer design available (r${update.toRevision})`,
+        detail: design.changed
+          ? `${summary}. Finish or undo your edits before applying.`
+          : summary,
+        action: host.calls()?.upgrade
+          ? {
+              label: "Apply update",
+              disabled: pending || design.changed,
+              run: () => void applyUpgrade(),
+            }
+          : undefined,
+      };
+    }
+    const why = [
+      ...update.conflicts.map((c) => `${c.label}: ${c.reason}`),
+      ...(update.buildProblem ? [update.buildProblem] : []),
+    ]
+      .slice(0, 2)
+      .join(" ");
+    return {
+      tone: "warning" as const,
+      title: `Newer design (r${update.toRevision}) does not fit`,
+      detail: why || summary,
+    };
+  };
+
   let wrong: string | undefined;
   const reviewLock = createReviewLock();
   // Read once for each picture: the panel first, then the page before paying.
@@ -182,6 +251,7 @@ export function openShipBuilder(
       ...{ title: "Ship builder", place: () => "AT THE SHIP HALL" },
       shop: () => prices,
       border: vesselPlan,
+      notice: designNotice,
       order: () => {
         order = orderView(design, prices.quote, ship.contents);
         return {

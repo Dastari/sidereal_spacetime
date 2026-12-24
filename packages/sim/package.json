@@ -12,6 +12,7 @@
     "./ship-build-check": "./src/ship-build-check.ts",
     "./ship-build-contents": "./src/ship-build-contents.ts",
     "./ship-build-quote": "./src/ship-build-quote.ts",
+    "./ship-design-upgrade": "./src/ship-design-upgrade.ts",
     "./ship-order": "./src/ship-order.ts",
     "./vessel-draft": "./src/vessel-draft.ts",
     "./developer-draft": "./src/developer-draft.ts",

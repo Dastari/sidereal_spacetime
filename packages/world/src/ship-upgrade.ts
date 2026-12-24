@@ -110,6 +110,7 @@ import { constructionCollision } from "./construction-doors";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
+import { shipBuildId } from "./ship-feature-qualification";
 import { settleShip } from "./ship-running";
 import { settleShipMotion, shipMotionOf } from "./ship-motion";
 
@@ -625,10 +626,16 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
     : REGISTERED_PREFAB_PINS.find((p) => p.prefabId === args.targetPrefabId);
   const target =
     registered && effectivePrefabPin(registered, currentComponentCatalog(ctx));
-  if (!source)
+  if (!source) {
+    const custom =
+      ctx.db.shipBuild?.id.find(shipBuildId(S, instance.revision))
+        ?.blueprintSha256 === instance.blueprintSha256;
     refuse(
-      `instance blueprint ${instance.blueprintSha256} is not a known upgradable pin`,
+      custom
+        ? `player-modified ship (design ${sourcePrefab.id} r${sourcePrefab.revision}): owner must review or apply the newer design at the Ship Hall`
+        : `instance blueprint ${instance.blueprintSha256} is not a known upgradable pin`,
     );
+  }
   if (instance.blueprintSha256 !== args.expectedSourceBlueprintSha256)
     refuse("source blueprint differs from the expected pin");
   if (instance.revision !== args.expectedInstanceRevision)
