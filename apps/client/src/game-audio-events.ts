@@ -90,6 +90,7 @@ type Feedback = {
   station?: boolean;
   systemId?: string;
   chargingDrive?: boolean;
+  jumpDrive?: SoundState["jumpDrive"];
   field?: boolean;
   helmetSealed?: boolean;
   lowAir?: boolean;
@@ -507,6 +508,14 @@ export function createWorldSound(audio: Audio = gameAudio) {
     audio.update(
       (mix = {
         ...standing(s),
+        jumpDrive:
+          !meta.station &&
+          !s.stationWays &&
+          !s.dead &&
+          !eva &&
+          meta.jumpDrive?.shipId === s.mountShipId
+            ? meta.jumpDrive
+            : undefined,
         jump:
           prev &&
           prev.mountShipId === s.mountShipId &&

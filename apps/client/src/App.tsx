@@ -5571,9 +5571,45 @@ export default function App({
         ? Math.floor(combat.energy / combat.shotCost)
         : undefined;
     const jumpDrive = ship && c?.db.visibleShipJumpDrives?.shipId.find(ship.id);
+    const driveSize = prefabShip?.doc.sizeClass;
+    const driveHit = jumpDrive?.installed
+      ? currentShipDamage?.find((d) => d.componentId.startsWith("warp-drive"))
+      : undefined;
     worldSound(sceneState.current, {
       systemId: sharedAdmission?.systemId,
       chargingDrive: jumpDrive?.own && jumpDrive.phase === "charging",
+      // Visibility of another drive is for the picture only. The owner may
+      // have several ships in view, but can hear just the one they're on.
+      jumpDrive:
+        ready &&
+        jumpDrive?.installed &&
+        jumpDrive.own &&
+        actor?.shipId === jumpDrive.shipId &&
+        (driveSize === "L" || driveSize === "XL")
+          ? {
+              shipId: jumpDrive.shipId,
+              size: driveSize,
+              phase: jumpDrive.phase,
+              charge:
+                jumpDrive.energyRequiredMj > 0
+                  ? Math.max(
+                      0,
+                      Math.min(
+                        1,
+                        jumpDrive.energyChargedMj / jumpDrive.energyRequiredMj,
+                      ),
+                    )
+                  : 0,
+              powerKw: jumpDrive.powerAvailableKw,
+              fuelL: jumpDrive.fuelL,
+              damaged: !!driveHit && driveHit.hp < driveHit.maxHp / 2,
+              destroyed: !!driveHit && driveHit.hp <= 0,
+              dark:
+                !!shipPower &&
+                shipPower.generationW <= 0 &&
+                shipPower.energyJ <= 0,
+            }
+          : undefined,
       station: !!stationHere,
       field:
         !!sharedAdmission &&
