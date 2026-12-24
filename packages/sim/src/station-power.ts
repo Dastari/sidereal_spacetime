@@ -5,6 +5,7 @@
  * battery is full or empty. Until then nothing has to run. Pure; the server keeps
  * the state.
  */
+import { turretDraw } from "./mount-draw";
 import type { StationPlan } from "@sidereal/content/station-plan";
 import type { StationServices } from "@sidereal/content/station-services";
 import { shipComponentCatalogFor } from "./prefab-ship-systems";
@@ -113,6 +114,7 @@ export function compileStationPower(
       hardpoints: [],
     },
     components: services.equipment.map((e) => ({
+      mountDraw: e.arm ? turretDraw(known.get(e.component)!) : undefined,
       id: e.id,
       componentId: e.component,
       position: [e.at[0], e.at[1], 0],

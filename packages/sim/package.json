@@ -179,6 +179,7 @@
     "./tractor-beam": "./src/tractor-beam.ts",
     "./salvage": "./src/salvage.ts",
     "./ship-mounts": "./src/ship-mounts.ts",
+    "./mount-draw": "./src/mount-draw.ts",
     "./ship-defense": "./src/ship-defense.ts",
     "./manufacturing": "./src/manufacturing.ts",
     "./batch-credit": "./src/batch-credit.ts",

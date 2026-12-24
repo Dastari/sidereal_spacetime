@@ -11,8 +11,8 @@
  * - Networks use bus mode (every compatible port on the ship joined), the default for prefab
  *   ships; explicit routes arrive with the Shipyard route tools.
  * - Tanks and magazines are reported full: fuel and ammunition contents are S4-3 runtime state.
- * - Roof mount tiles add their plinth/ring mass to the hull; their traverse-drive power is not a
- *   catalogue component and is not in the budget yet.
+ * - Roof mount tiles add their plinth/ring mass to the hull. The drive of a large one is drawn by
+ *   the guns on it (`mount-draw.ts`); that of a smaller one is not in the budget.
  *
  * This is a budget, not a resource simulation: nothing here moves fuel or energy or grants
  * control. Deterministic and bounded; inputs are never mutated.
@@ -58,6 +58,7 @@ import {
   type ShipSystemsMode,
   type ShipSystemsReport,
 } from "./ship-systems";
+import { mountedDraw, withMount } from "./mount-draw";
 import { MOUNT_FRAME_SPECS, isValidMountFrameKind } from "./ship-mounts";
 import {
   allocateShipChannelViaRoutes,
@@ -219,6 +220,9 @@ export function prefabShipSystemsInput(
       quarterTurns: mp.quarterTurns,
       reflected: false,
       hardpointId,
+      ...(defs.get(m.component)?.weapon && {
+        mountDraw: mountedDraw(doc, m.id),
+      }),
     });
   }
   const mountSlots = options?.mountSlots ?? [];
@@ -336,7 +340,11 @@ function applyPersistedServiceRoutes(
       const perf = input.performance?.[p.id];
       return {
         p,
-        d: perf !== undefined ? degradeShipComponent(base, perf) : base,
+        d: withMount(
+          perf !== undefined ? degradeShipComponent(base, perf) : base,
+          p.mountDraw,
+          perf,
+        ),
       };
     })
     .filter(
