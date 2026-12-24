@@ -11,7 +11,6 @@ import { retainedAuthoredTemplateKitPlacement } from "@sidereal/sim/authored-tem
 import {
   authoredTemplateObjectPiece,
   authoredInteriorComponentPiece,
-  hasPlacedPilotChair,
 } from "./authored-template-objects";
 import {
   registerLocalPbrLight,
@@ -1154,7 +1153,6 @@ async function createPrefabShipViewImpl(
   async function buildComponents(out: Built, review?: LocalTemplate) {
     const glbs = new Map<string, { list: ComponentPlacement[] }>();
     const standins: ComponentPlacement[] = [];
-    const placedChair = hasPlacedPilotChair(out.dressed);
     for (const c of out.dressed.components) {
       // The exact native frame and moving leaves are owned by the access adapter.
       if (
@@ -1166,7 +1164,7 @@ async function createPrefabShipViewImpl(
         out.authored &&
         !options.standinComponents &&
         ((c.placement.mount.attach === "interior" &&
-          authoredInteriorComponentPiece(c.component, placedChair)) ||
+          authoredInteriorComponentPiece(c.component)) ||
           out.authored.replacedMounts.has(c.placement.mount.id))
       )
         continue;
