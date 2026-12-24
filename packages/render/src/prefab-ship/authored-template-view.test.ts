@@ -377,6 +377,8 @@ it("draws each moving part's plain surfaces as one mesh in one shared material",
   async function measure(joined: boolean) {
     const scene = makeScene();
     configureStructuralDetail(scene, new URLSearchParams("shipDetail=full"));
+    // The colours of outside parts need joined meshes. Without them both ships are painted alike.
+    configureShipStructure(scene, new URLSearchParams("shipParts=old"));
     if (joined) configureShipBatches(scene);
     const view = await createPrefabShipView(scene, prefabById("fed.s.wren")!, {
       catalog: defaultPrefabComponentCatalog(),
