@@ -48,6 +48,8 @@ export interface PeopleFrame {
   deck: number;
   /** The player first. */
   people: readonly { id: string; at: StationPoint }[];
+  /** The first one is only a camera (#876): nobody sees or greets it. */
+  onlyCamera?: boolean;
   visible: ReadonlySet<string>;
   dt: number;
   /** The clock of all players, ms. */
@@ -220,6 +222,7 @@ export function createStationPeople() {
         // Through a wall nobody looks at anybody.
         const people = seen
           ? frame.people
+              .slice(frame.onlyCamera ? 1 : 0)
               .map((p) => seenFrom(spot, p.id, p.at))
               .filter((p) => Math.hypot(p.ahead, p.right) < SLEEP_M)
           : [];

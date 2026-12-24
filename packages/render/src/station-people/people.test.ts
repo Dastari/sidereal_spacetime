@@ -177,3 +177,9 @@ it("says thanks when the window closes, however short the greeting was ago", asy
   const after = await run(3);
   expect(lines("buy").some((line) => after.has(line))).toBe(true);
 });
+
+it("goes on with its work under a camera that nobody stands at", async () => {
+  const { awake, run } = street(1);
+  expect(await run(12, { onlyCamera: true })).toEqual(new Set());
+  expect(awake.size).toBe(1);
+});
