@@ -1,5 +1,6 @@
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { PickingInfo } from "@babylonjs/core/Collisions/pickingInfo";
 import { Constants } from "@babylonjs/core/Engines/constants";
@@ -73,6 +74,8 @@ function nearestTriangle(
   start: number,
   end: number,
   limit: number,
+  /** Only faces that are turned this way: the sign of `det`; 0 for both. */
+  side = 0,
 ) {
   const ox = ray.origin.x,
     oy = ray.origin.y,
@@ -99,7 +102,7 @@ function nearestTriangle(
       py = dz * e2x - dx * e2z,
       pz = dx * e2y - dy * e2x;
     const det = e1x * px + e1y * py + e1z * pz;
-    if (det === 0) continue;
+    if (det === 0 || det * side < 0) continue;
     const inv = 1 / det;
     const tx = ox - ax,
       ty = oy - ay,
@@ -121,7 +124,12 @@ function nearestTriangle(
   }
   return limit;
 }
-function nearestIndexed(ray: Ray, index: TriangleIndex, limit: number) {
+function nearestIndexed(
+  ray: Ray,
+  index: TriangleIndex,
+  limit: number,
+  side = 0,
+) {
   const { p, indices, boxes } = index;
   const ox = ray.origin.x,
     oy = ray.origin.y,
@@ -175,6 +183,7 @@ function nearestIndexed(ray: Ray, index: TriangleIndex, limit: number) {
       start,
       Math.min(indices.length, start + blockSize),
       limit,
+      side,
     );
   }
   return limit;
@@ -281,41 +290,50 @@ export function createCombatPicker(scene: Scene) {
   ) => pick(ray, accepts, maxDistance).pickedPoint ?? undefined;
 }
 
-/** Whether a ray with a unit direction meets a mesh before `maxDistance`. For
- * looks only: a large batch is indexed once and later small edits are missed. */
-export function createBlockedTest() {
+/** The sign of `det` for the faces of a mesh that are drawn; 0 when both are. */
+function drawnSide(mesh: AbstractMesh, world: Matrix) {
+  const { material } = mesh;
+  if (!material || !material.backFaceCulling) return 0;
+  const source = (mesh as InstancedMesh).sourceMesh ?? (mesh as Mesh),
+    orientation = material.sideOrientation ?? source.sideOrientation;
+  return (
+    (orientation === Constants.MATERIAL_CounterClockWiseSideOrientation
+      ? 1
+      : -1) *
+    (material.cullBackFaces ? 1 : -1) *
+    (mesh.getScene().useRightHandedSystem ? 1 : -1) *
+    (world.determinant() < 0 ? -1 : 1)
+  );
+}
+/** How far a ray with a unit direction goes to a mesh, or undefined when it does
+ * not meet it before `maxDistance`. For looks only: a large batch is indexed once
+ * and later small edits are missed. Skinned meshes are never met; copies of one
+ * mesh only with `copies`. `drawn`: only the sides that the picture shows. */
+export function createDistanceTest() {
   const inverse = Matrix.Identity(),
     ray = Ray.Zero(),
     local = Ray.Zero(),
-    offset = Vector3.Zero();
-  return (
+    offset = Vector3.Zero(),
+    placed = Matrix.Identity();
+  function along(
     mesh: AbstractMesh,
-    origin: Vector3,
+    world: Matrix,
     direction: Vector3,
     maxDistance: number,
-  ) => {
-    if (mesh.skeleton || mesh.hasThinInstances) return false;
-    ray.origin.copyFrom(origin);
-    ray.direction.copyFrom(direction);
-    ray.length = maxDistance;
-    // Babylon's own sphere test takes the centre in the space of the mesh.
-    const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
-    centerWorld.subtractToRef(origin, offset);
-    const along = Vector3.Dot(offset, direction),
-      reach = radiusWorld * radiusWorld;
-    if (offset.lengthSquared() > reach)
-      if (along < 0 || offset.lengthSquared() - along * along > reach)
-        return false;
+    side: number,
+  ) {
     const p = mesh.getVerticesData("position"),
       indices = mesh.getIndices();
-    if (!p || !indices) return false;
-    mesh.computeWorldMatrix(false).invertToRef(inverse);
+    if (!p || !indices) return maxDistance;
+    world.invertToRef(inverse);
     Ray.TransformToRef(ray, inverse, local);
     Vector3.TransformNormalToRef(direction, inverse, offset);
-    const limit = maxDistance * offset.length();
+    const scale = offset.length(),
+      limit = maxDistance * scale;
     if (indices.length < indexedFrom)
       return (
-        nearestTriangle(local, p, indices, 0, indices.length, limit) < limit
+        nearestTriangle(local, p, indices, 0, indices.length, limit, side) /
+        scale
       );
     const key = (mesh as InstancedMesh).sourceMesh ?? mesh;
     let index = cache.get(key);
@@ -323,6 +341,54 @@ export function createBlockedTest() {
       index = buildIndex(p, indices);
       cache.set(key, index);
     }
-    return nearestIndexed(local, index, limit) < limit;
+    return nearestIndexed(local, index, limit, side) / scale;
+  }
+  return (
+    mesh: AbstractMesh,
+    origin: Vector3,
+    direction: Vector3,
+    maxDistance: number,
+    { copies = false, drawn = false } = {},
+  ): number | undefined => {
+    if (mesh.skeleton || (mesh.hasThinInstances && !copies)) return undefined;
+    ray.origin.copyFrom(origin);
+    ray.direction.copyFrom(direction);
+    ray.length = maxDistance;
+    // Babylon's own sphere test takes the centre in the space of the mesh.
+    const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
+    centerWorld.subtractToRef(origin, offset);
+    const ahead = Vector3.Dot(offset, direction),
+      reach = radiusWorld * radiusWorld;
+    if (offset.lengthSquared() > reach)
+      if (ahead < 0 || offset.lengthSquared() - ahead * ahead > reach)
+        return undefined;
+    const world = mesh.computeWorldMatrix(false);
+    let best = maxDistance;
+    if (mesh.hasThinInstances)
+      for (const copy of (mesh as Mesh).thinInstanceGetWorldMatrices()) {
+        copy.multiplyToRef(world, placed);
+        best = along(
+          mesh,
+          placed,
+          direction,
+          best,
+          drawn ? drawnSide(mesh, placed) : 0,
+        );
+      }
+    else
+      best = along(
+        mesh,
+        world,
+        direction,
+        best,
+        drawn ? drawnSide(mesh, world) : 0,
+      );
+    return best < maxDistance ? best : undefined;
   };
+}
+/** Whether a ray with a unit direction meets a mesh before `maxDistance`. */
+export function createBlockedTest() {
+  const distance = createDistanceTest();
+  return (...way: Parameters<typeof distance>) =>
+    distance(...way) !== undefined;
 }

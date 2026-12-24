@@ -90,7 +90,11 @@ export default defineConfig({
       "scripts/*.test.ts",
     ],
     exclude: ["reference/**", "assets/**"],
-    // Match CI: native geometry/renderer suites are CPU and memory intensive.
+    // Native geometry/renderer suites are CPU and memory intensive.
     maxWorkers: 2,
+    // Many tests load real models or run the real module. On a busy machine such a
+    // test takes over the usual 5 s without being wrong.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 });

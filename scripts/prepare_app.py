@@ -34,6 +34,7 @@ PUBLISHED_RUNTIME = (
     "ship-components/r004",
     "ship-components/icons-r001",
     "ship-components/covers-r001",
+    "ship-components/look-r001",
     "currencies/r001",
     "ship-kit/r002",
     "ship-objects/r001",
