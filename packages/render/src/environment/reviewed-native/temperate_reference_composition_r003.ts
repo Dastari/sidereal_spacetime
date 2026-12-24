@@ -10,12 +10,14 @@ export function composeTemperateReference(
   seed: number,
   lod: 0 | 1 | 2,
   diagnostic = false,
-  bankGroup: "all" | "common" | "lod" = "all",
+  bankGroup: "all" | "common" | "lod" | "far" = "all",
 ) {
   const { emit, finish } = reliefAssembly(
     kit,
     (role) =>
-      bankGroup === "all" || (bankGroup === "lod" ? role === 0 : role !== 0),
+      bankGroup === "all" ||
+      bankGroup === "far" ||
+      (bankGroup === "lod" ? role === 0 : role !== 0),
   );
   const random = seeded(seed);
   const phase = random() * Math.PI * 2;
