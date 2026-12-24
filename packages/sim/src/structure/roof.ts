@@ -360,9 +360,20 @@ function nameOn(
           r[2] === w &&
           Math.abs(r[1] + r[3] + y - 2 * middle) < 0.01,
       ),
-    whole = ({ rect }: Plate) => {
-      const parts = shapeOf(rect);
-      return parts.length === 1 && parts[0]!.length <= 4;
+    // As large as the plate allows, and never over an edge cut at a slant.
+    written = ({ rect: [, , w, d] }: Plate): [w: number, h: number] => {
+      const size = Math.min(w - 0.5, letters * 0.7);
+      return [size, Math.min(d * 0.6, (size / letters) * 1.9)];
+    },
+    whole = (plate: Plate) => {
+      const [x, y, w, d] = plate.rect,
+        [a, b] = written(plate),
+        parts = shapeOf([x + (w - a) / 2, y + (d - b) / 2, a, b], 0);
+      return (
+        shapeOf(plate.rect).length === 1 &&
+        parts.reduce((sum, part) => sum + Math.abs(areaOf(part)), 0) >
+          a * b * 256 * 0.999
+      );
     },
     best = plates
       .filter(
@@ -386,7 +397,7 @@ function nameOn(
   for (const plate of [best, twin(best)!]) {
     Object.assign(plate, { kind: "plain", slot: "primary", high: HIGH });
     const [x, y, w, d] = plate.rect,
-      size = Math.min(w - 0.5, letters * 0.7);
+      [size, high] = written(plate);
     pen.out.names.push({
       what: "name",
       light: true,
@@ -395,7 +406,7 @@ function nameOn(
       turn: y + d / 2 < middle ? 0 : Math.PI,
       z: (top + HIGH) / TEXELS,
       w: size,
-      h: Math.min(d * 0.6, (size / letters) * 1.9),
+      h: high,
     });
   }
 }

@@ -446,5 +446,8 @@ void (async () => {
     __kit: { look, scene, engine, shown },
     __kitReady: true,
   });
-})().catch((e: unknown) => console.error(e));
+})().catch((e: unknown) => {
+  Object.assign(window, { __kitError: String(e) });
+  console.error(e);
+});
 addEventListener("resize", () => engine.resize());
