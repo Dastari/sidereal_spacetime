@@ -80,3 +80,17 @@ export function developerSafety(c: LeftCharacter): DeveloperSafety {
     return { safe: false, why: "settling", fromMicros: settled };
   return { safe: true };
 }
+
+/**
+ * The reads are procedures, and a procedure that throws costs the server its whole module instance.
+ * So a refusal is an answer like any other, and nobody can slow the game down by asking.
+ */
+export const refuseDeveloper = (why: string) =>
+  JSON.stringify({ refused: why });
+/** What the server answered; a refusal is thrown here, where it costs nothing. */
+export function readDeveloperAnswer<T>(text: string): T {
+  const answer = JSON.parse(text) as unknown;
+  if (answer && typeof answer === "object" && "refused" in answer)
+    throw new Error(String(answer.refused));
+  return answer as T;
+}

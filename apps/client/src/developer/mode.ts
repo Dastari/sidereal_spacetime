@@ -26,6 +26,7 @@ import type {
   SceneState,
   SpaceBodyState,
 } from "@sidereal/render";
+import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import { shipToWorld } from "@sidereal/sim/eva";
 import {
   chooseAnchor,
@@ -232,7 +233,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     if (!calls || closed) return undefined;
     try {
       const text = await question(calls);
-      return closed ? undefined : (JSON.parse(text) as T);
+      return closed ? undefined : readDeveloperAnswer<T>(text);
     } catch (error) {
       if (closed) return undefined;
       if (DENIED.test(message(error))) {

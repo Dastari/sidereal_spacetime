@@ -1,5 +1,6 @@
 /** Developer mode (#876) against the real module: who gets an answer, and who is protected. */
 import { beforeEach, describe, expect, test } from "vitest";
+import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import * as worldModule from "./index";
 import { damageCharacter } from "./combat-damage";
 import { leftCharacterSafety } from "./developer-safety";
@@ -32,12 +33,14 @@ const grant = (who: Who, capability: string, over = {}) =>
   );
 const asked = (who: Who) => world.harness.procedureContext(who.session.auth);
 const inspect = (who: Who, kind: string, id: string, table = "") =>
-  JSON.parse(worldModule.developerInspect(asked(who), { kind, id, table })) as {
+  readDeveloperAnswer(
+    worldModule.developerInspect(asked(who), { kind, id, table }),
+  ) as {
     tables: { table: string; total: number; rows: any[] }[];
     unread: string[];
   };
 const look = (who: Who, over = {}) =>
-  JSON.parse(
+  readDeveloperAnswer(
     worldModule.developerLook(asked(who), {
       systemId: db().shipWorldMotion.shipId.find(who.shipId).systemId,
       x: 0,
@@ -49,7 +52,7 @@ const look = (who: Who, over = {}) =>
     }),
   );
 const search = (who: Who, text: string, kinds: string, within = "") =>
-  JSON.parse(
+  readDeveloperAnswer(
     worldModule.developerSearch(asked(who), { text, kinds, within, limit: 20 }),
   ).groups as { kind: string; total: number; found: any[] }[];
 /** Every way to ask, with something that exists. */
@@ -61,7 +64,13 @@ const questions = (who: Who): [string, () => unknown][] => [
   ["search", () => search(who, "", "ship,person,item")],
   ["look", () => look(who)],
   ["inspect", () => inspect(who, "person", who.characterId)],
-  ["vessel", () => worldModule.developerVessel(asked(who), { id: who.shipId })],
+  [
+    "vessel",
+    () =>
+      readDeveloperAnswer(
+        worldModule.developerVessel(asked(who), { id: who.shipId }),
+      ),
+  ],
 ];
 
 beforeEach(() => {
@@ -97,6 +106,28 @@ describe("rights", () => {
     expect(() => look(admin)).not.toThrow();
     grant(admin, "developer.inspect", { revoked: true });
     expect(() => look(admin)).toThrow("Developer access required");
+  });
+  test("a refused or broken read is an answer, because a procedure that throws costs the server its instance", () => {
+    const raw = (who: Who) => [
+      worldModule.developerSearch(asked(who), {
+        ...{ text: "x".repeat(200), kinds: "?", within: "?", limit: 20 },
+      }),
+      worldModule.developerLook(asked(who), {
+        ...{ systemId: "", x: NaN, y: 0, radiusM: Infinity },
+        ...{ vesselId: "", still: true },
+      }),
+      worldModule.developerVessel(asked(who), { id: "" }),
+      worldModule.developerInspect(asked(who), {
+        ...{ kind: "", id: "", table: "" },
+      }),
+    ];
+    const denied = JSON.stringify({ refused: "Developer access required" });
+    for (const answer of raw(player)) expect(answer).toBe(denied);
+    world.disconnectPlayer(player.session);
+    expect(worldModule.developerRights(asked(player), {})).toEqual([]);
+    for (const answer of raw(player)) expect(answer).toMatch(/"refused"/);
+    grant(admin, "developer.inspect");
+    for (const answer of raw(admin)) expect(typeof answer).toBe("string");
   });
   test("the right to change the world alone opens nothing", () => {
     grant(admin, "developer.edit");
@@ -194,7 +225,7 @@ describe("reading", () => {
     expect(() => look(admin, { x: NaN })).toThrow("Invalid place");
   });
   test("the inside of a ship comes as the game stores it", () => {
-    const { ship } = JSON.parse(
+    const { ship } = readDeveloperAnswer(
       worldModule.developerVessel(asked(admin), { id: player.shipId }),
     );
     expect(ship.documentJson).toBe(
