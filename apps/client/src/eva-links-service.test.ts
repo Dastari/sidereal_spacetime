@@ -9,7 +9,7 @@ import { openEvaLinksService } from "./eva-links-service";
 import { serviceTestUi } from "@sidereal/canvas-ui/test-ui";
 
 function setup() {
-  const doc = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren-fleet")!;
+  const doc = PREFAB_SHIPS.find((p) => p.id === "fed.s.petrel-fleet")!;
   const exterior = {
     publishedExteriorAssetId: "prefab:" + doc.id,
     appearanceRevision: BigInt(doc.revision),
@@ -301,7 +301,7 @@ it("uses admitted world positions for hull and crew tethers, including incapacit
   );
   crew.x = body.x + 33.2;
   partner.heading = 0;
-  partner.x = body.x + 43.5;
+  partner.x = body.x + 45.5;
   partner.y = body.y;
   expect(paint().buttons.filter((t) => t.startsWith("Tether"))).toEqual([
     "Tether Bea · Incapacitated · 33.2 m",

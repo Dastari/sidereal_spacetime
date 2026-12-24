@@ -13,7 +13,7 @@ import {
 } from "../../packages/render/src/prefab-ship/remote-exteriors";
 const ships = Math.max(1, Math.min(140, Number(process.argv[2]) || 140));
 const bursts = Math.max(1, Math.min(1000, Number(process.argv[3]) || 200));
-const doc = prefabById("fed.s.wren-fleet")!;
+const doc = prefabById("fed.s.petrel-fleet")!;
 const rows = Array.from({ length: ships }, (_, i) => ({ shipId: `ship-${i}` }));
 let snapshot: RemoteShipSnapshot = {
   epoch: 1,

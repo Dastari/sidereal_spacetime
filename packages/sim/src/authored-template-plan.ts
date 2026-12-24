@@ -222,7 +222,7 @@ function subtractConvex(poly: readonly Pt[], cut: readonly Pt[]): Pt[][] {
 const nativePieces = new Map(
   readAuthoredTemplateKit(templateSource).pieces.map((p) => [p.id, p]),
 );
-// The starter courier is a different prefab from fed.s.wren-fleet. Match
+// The starter courier is not one of the ships with an access record. Match
 // its native aperture explicitly so edited or historical ships keep their kit.
 // The patrol ship of the Common Watch has the same hull and door.
 const STARTER_HULLS = new Map([
