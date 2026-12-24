@@ -64,7 +64,7 @@ import {
   type OperatorContext,
 } from "./ship-operator";
 import { requireGame } from "./auth";
-import { isDead, requireAlive } from "./combat-damage";
+import { isDead, isShipDestroyed, requireAlive } from "./combat-damage";
 import { clearAim } from "./combat";
 import { canConsumeConstructionPilot } from "./construction-pilot-authority";
 import { shipsActivelyDocked } from "./eva-docking";
@@ -106,6 +106,7 @@ const MAX_VISIBLE_TRANSIT_GATES = 64;
 const MAX_ABOARD_CHARACTERS_PER_SHIP = 128;
 const MAX_ACTUATOR_OUTPUTS_PER_SHIP = 256;
 const DEFAULT_FALLBACK_SHIP_RADIUS_M = 12;
+const MAX_PRECOMMIT_GAP_MICROS = 10_000_000n;
 export const TRANSIT_EXIT_SPEED_MPS = 8;
 const EPSILON = 1e-6;
 
@@ -221,6 +222,14 @@ function parseTransitStructureSpec(specJson: string): TransitStructureSpec {
 }
 const lookOf = (structure: StructureRow) =>
   gateLook(parseTransitStructureSpec(structure.specJson).look);
+const exitLookOf = (
+  db: Pick<Context["db"], "transitGateStructure">,
+  structure: StructureRow,
+  fallback?: GateLook,
+) => {
+  const dest = db.transitGateStructure.gateId.find(structure.destinationGateId);
+  return (dest && lookOf(dest)) ?? fallback;
+};
 
 /** Whoever may know its solid parts may know the gate: their stage decides (#490). */
 function gateKnownTo(
@@ -248,6 +257,14 @@ function shipHeldBack(
   if (destinationSystemId !== systemId) {
     let ships = 0;
     for (const _ of shipMotionsIn(db, destinationSystemId)) ships++;
+    for (const state of db.transitGateState?.iter() ?? [])
+      if (
+        isActiveSequencePhase(state.phase) &&
+        state.destinationSystemId === destinationSystemId &&
+        state.activeShipId &&
+        state.activeShipId !== shipId
+      )
+        ships++;
     if (ships >= SHARED_SYSTEM_MAX_SHIPS)
       return "There is no room for another ship on the other side. Try again later";
     // Their ship is their way off the station.
@@ -318,6 +335,7 @@ function moveShipThroughGate(
   const t =
     Number(ctx.timestamp.microsSinceUnixEpoch - state.phaseStartedAtMicros) /
     1e6;
+  const outLook = exitLookOf(ctx.db, structure, look);
   updateShipWorldPose(ctx, motion, {
     ...(state.phase === "transit"
       ? gatePull(structure, motion, t)
@@ -327,7 +345,7 @@ function moveShipThroughGate(
             y: structure.destinationY,
             heading: structure.destinationHeading,
           },
-          look,
+          outLook ?? look,
           t,
         )),
     omega: 0,
@@ -624,6 +642,22 @@ function collectAboardCharacterIds(ctx: Context, shipId: string): string[] {
   return [...ids];
 }
 
+function pilotStillAtHelm(
+  ctx: Context,
+  pilotCharacterId: string,
+  shipId: string,
+): boolean {
+  if (!pilotCharacterId) return true;
+  const actor = ctx.db.character?.id?.find(pilotCharacterId);
+  if (!actor?.connected || actor.shipId !== shipId) return false;
+  if (isDead(ctx, pilotCharacterId)) return false;
+  if (ctx.db.evaBody?.characterId?.find(pilotCharacterId)) return false;
+  if (ctx.db.stationVisitorAdmission?.characterId?.find(pilotCharacterId))
+    return false;
+  const seat = ctx.db.station?.shipId?.find(shipId);
+  return !!seat?.operational && seat.occupantId === pilotCharacterId;
+}
+
 function commitShipArrival(
   ctx: Context,
   structure: StructureRow,
@@ -632,12 +666,31 @@ function commitShipArrival(
 ): void {
   const motion = shipMotionOf(ctx.db, event.shipId);
   if (motion) {
-    const destX = structure.destinationX;
-    const destY = structure.destinationY;
-    const destHeading = structure.destinationHeading;
+    const outLook = exitLookOf(ctx.db, structure, lookOf(structure));
+    const settled =
+      event.failsafe && outLook
+        ? gateThrow(
+            {
+              x: structure.destinationX,
+              y: structure.destinationY,
+              heading: structure.destinationHeading,
+            },
+            outLook,
+            Infinity,
+          )
+        : undefined;
+    const destX = settled ? settled.x : structure.destinationX;
+    const destY = settled ? settled.y : structure.destinationY;
+    const destHeading = settled
+      ? settled.heading
+      : structure.destinationHeading;
     // Sidereal ship-local forward axis is +Y; world forward vector is (-sin(heading), cos(heading)).
-    const exitVx = zero(-Math.sin(destHeading) * TRANSIT_EXIT_SPEED_MPS);
-    const exitVy = zero(Math.cos(destHeading) * TRANSIT_EXIT_SPEED_MPS);
+    const exitVx = settled
+      ? zero(settled.vx)
+      : zero(-Math.sin(destHeading) * TRANSIT_EXIT_SPEED_MPS);
+    const exitVy = settled
+      ? zero(settled.vy)
+      : zero(Math.cos(destHeading) * TRANSIT_EXIT_SPEED_MPS);
     const cell = spatialCell({ x: destX, y: destY });
     const destSystem = ctx.db.worldSystem.id.find(event.destinationSystemId);
     const destSystemTick = systemTick(ctx.db, destSystem);
@@ -766,6 +819,25 @@ function applyTransitEvents(
         break;
       }
       case "sequence_completed": {
+        const outLook = exitLookOf(ctx.db, structure, lookOf(structure));
+        const motion = outLook && shipMotionOf(ctx.db, event.shipId);
+        if (
+          outLook &&
+          motion &&
+          motion.systemId === event.destinationSystemId
+        ) {
+          const finalPose = gateThrow(
+            {
+              x: structure.destinationX,
+              y: structure.destinationY,
+              heading: structure.destinationHeading,
+            },
+            outLook,
+            Infinity,
+          );
+          updateShipWorldPose(ctx, motion, { ...finalPose, omega: 0 });
+          clearPilotAndShipInputs(ctx, pilotCharacterId, event.shipId);
+        }
         safeRecordLifecycle(
           ctx,
           {
@@ -1351,6 +1423,15 @@ export function setTransitGateService(
     if (args.lifecycle !== "active" && args.lifecycle !== "disabled") {
       fail("Transit gate lifecycle must be 'active' or 'disabled'");
     }
+    if (
+      args.lifecycle === "active" &&
+      (!ctx.db.worldSystem.id.find(structure.systemId) ||
+        !ctx.db.worldSystem.id.find(structure.destinationSystemId))
+    ) {
+      fail(
+        "Cannot activate transit gate while origin or destination system is closed",
+      );
+    }
     const nextRevision = stateRow.revision + 1n;
     ctx.db.transitGateStructure.gateId.update({
       ...structure,
@@ -1708,7 +1789,20 @@ export function stepTransitGatesTick(ctx: Context): number {
     if (isPreCommitPhase(stateRow.phase) && stateRow.activeShipId) {
       const motion = shipMotionOf(ctx.db, stateRow.activeShipId);
       const docked = isShipActivelyDocked(ctx.db, stateRow.activeShipId);
-      if (!motion || motion.systemId !== structure.systemId || docked) {
+      const stalePreCommit =
+        now - stateRow.lastSteppedMicros > MAX_PRECOMMIT_GAP_MICROS;
+      if (
+        !motion ||
+        motion.systemId !== structure.systemId ||
+        docked ||
+        stalePreCommit ||
+        isShipDestroyed(ctx, stateRow.activeShipId) ||
+        !pilotStillAtHelm(
+          ctx,
+          stateRow.activePilotCharacterId,
+          stateRow.activeShipId,
+        )
+      ) {
         shipPresent = false;
         shipAligned = false;
       } else {
@@ -1831,9 +1925,13 @@ export function visibleTransitGates(ctx: ReadContext) {
     ...ctx.db.transitGateStructure.by_system.filter(admission.systemId),
   ];
   // The other gate of a pair says whether it is free and who is about to come out, also from another system.
+  const seenRemote = new Set<string>();
   const others = here.flatMap(({ destinationGateId }) => {
+    if (seenRemote.has(destinationGateId)) return [];
     const other = ctx.db.transitGateStructure.gateId.find(destinationGateId);
-    return other && other.systemId !== admission.systemId ? [other] : [];
+    if (!other || other.systemId === admission.systemId) return [];
+    seenRemote.add(destinationGateId);
+    return [other];
   });
   const structures = [...here, ...others].sort((a, b) =>
     a.gateId < b.gateId ? -1 : a.gateId > b.gateId ? 1 : 0,
