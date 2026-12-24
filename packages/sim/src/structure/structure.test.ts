@@ -1,6 +1,10 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
-import { shipStructurePaint } from "@sidereal/content/ship-structure-paint";
+import {
+  shipStructurePaint,
+  shipWearsStructure,
+} from "@sidereal/content/ship-structure-paint";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -469,6 +473,45 @@ describe("walls and hull blocks", () => {
         blocks.filter(({ kind }) => kind === "plate").length,
       ).toBeLessThanOrEqual(4);
     }
+  });
+});
+
+describe("a ship in a hangar", () => {
+  const { pieces } = JSON.parse(
+      readFileSync(
+        new URL(
+          "../../../../scripts/art_library/station_kit/pieces.json",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    ) as { pieces: { id: string; bounds: [number[], number[]] }[] },
+    mouth = pieces.find(({ id }) => id === "dock.mouth.beam.4")!.bounds[0][2]!,
+    /** Lowest and highest point of the hull, metres from the dock's deck: a ship
+     * in its berth stands with its own deck at that height. */
+    span = (id: string) => {
+      const z = ship(id).built.layers.flatMap((layer) => {
+        const { low, high } = layerBounds(layer);
+        return [low[2]!, high[2]!];
+      });
+      return [Math.min(...z) / 16, Math.max(...z) / 16] as const;
+    };
+  it.each(ALL)("%s passes under the beam of the mouth with its roof", (id) => {
+    expect(span(id)[1]).toBeLessThan(mouth);
+  });
+  it("needs a channel in the floor before any ship wears the deeper hull", () => {
+    const deepest = Math.min(...ALL.map((id) => span(id)[0]));
+    // The channel and the cradle in it have to be deeper than this.
+    expect(deepest).toBeLessThan(0);
+    expect(deepest).toBeGreaterThanOrEqual(-1.125);
+    // From the lowest point to the roof the hull is higher than the mouth, so it
+    // does not fit by floating higher either.
+    expect(Math.max(...ALL.map((id) => span(id)[1])) - deepest).toBeGreaterThan(
+      mouth,
+    );
+    const channel = pieces.find(({ id }) => id.startsWith("dock.channel"));
+    if (channel) expect(channel.bounds[0][2]).toBeLessThan(deepest);
+    else expect(ALL.filter(shipWearsStructure)).toEqual([]);
   });
 });
 
