@@ -246,6 +246,8 @@ export const ownQuestProjection = t.row("OwnQuest", {
   steps: t.array(step),
   /** `place:<id>` or `person:<id>` of the current step, or "". */
   leadsTo: t.string(),
+  /** Optional soundplan track id for the current step or quest, or "". */
+  music: t.string(),
 });
 export const ownReactionProjection = t.row("OwnReaction", {
   id: t.string().primaryKey(),

@@ -28,6 +28,7 @@ import type { Dialogue, Quest } from "@sidereal/scripting/rules";
 import { validateDefinition } from "@sidereal/sim/content-definitions";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { wingToStation } from "@sidereal/sim/station-structure";
+import { QUEST_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { issuePersonalKit } from "../personal-kit";
 import { STATION, stationWorld, table } from "../station-test-world";
 import { changeMoney, moneyOf } from "../wallet";
@@ -38,6 +39,7 @@ import {
   giveItems,
   ownQuests,
   questEvent,
+  removeCharacterRuleData,
   stepQuestVisits,
 } from "./quests";
 
@@ -166,7 +168,16 @@ beforeEach(() => {
     stationInstance: table("stationId", system),
     defensePlatform: table("id"),
     factionStance: table("key"),
-    inventoryContainer: table("id", { ...mine, by_ship: "shipId" }),
+    inventoryContainer: table("id", {
+      ...mine,
+      by_ship: "shipId",
+      by_parent_item: "parentItemId",
+    }),
+    inventoryItem: table("id", {
+      ...mine,
+      by_container: "containerId",
+    }),
+    stationTester: table("owner"),
     inventoryItemMembership: table("itemId"),
     inventoryContainerScope: table("containerId"),
     inventoryState: table("characterId"),
@@ -495,5 +506,156 @@ describe("limits and changes", () => {
     ]);
     start(GENERAL);
     expect(() => choose("Yes")).toThrow("Not enough credits");
+  });
+
+  test("tester quest exercises visit+when, talk, buy, bring, music, and zero writes on no-op ticks", () => {
+    // Hidden from non-testers.
+    start(GENERAL);
+    expect(talk().choices.map((c: any) => c.text)).not.toContain(
+      "Run the quest system check.",
+    );
+
+    // Visible to a stationTester.
+    const owner = w.db.character.id.find("c1").owner;
+    w.db.stationTester.insert({ owner });
+    start(GENERAL);
+    choose("Run the quest system check.");
+    choose("Start the check.");
+    expect(quests()[0]).toMatchObject({
+      questId: "quest-system-check",
+      state: "active",
+      music: "",
+    });
+
+    // Step 1 (visit with `when: not weapon-raised`) is blocked while armed and performs 0 writes.
+    const writesBefore = w.db.characterQuest.writes;
+    w.db.combatAim.insert({
+      characterId: "c1",
+      active: true,
+      angle: 0,
+      updatedMicros: w.ctx.timestamp.microsSinceUnixEpoch,
+    });
+    inRoom("atrium");
+    expect(w.db.characterQuest.writes).toBe(writesBefore);
+    expect(quests()[0].steps).toHaveLength(1);
+
+    // Holster -> visit counts once, and repeated ticks perform 0 extra writes.
+    w.db.combatAim.characterId.delete("c1");
+    inRoom("atrium");
+    expect(quests()[0].steps).toHaveLength(2);
+    const writesAfterStep1 = w.db.characterQuest.writes;
+    stepQuestVisits(w.as(1));
+    expect(w.db.characterQuest.writes).toBe(writesAfterStep1);
+
+    // Step 2 (talk) -> Step 3 (buy) -> Step 4 (bring with music).
+    start("keystone.freight");
+    expect(quests()[0].steps).toHaveLength(3);
+    questEvent(w.as(1), "c1", { kind: "buy", item: "drink-water", count: 1 });
+    expect(quests()[0]).toMatchObject({
+      state: "active",
+      music: "27-story-v01",
+    });
+
+    // Give the water item and hand in.
+    giveItems(w.as(1), "c1", [{ item: "drink-water", count: 1 }]);
+    expect(quests()[0].state).toBe("ready");
+    const before = credits();
+    start(GENERAL);
+    choose("Complete quest system check.");
+    expect(credits()).toBe(before + 50);
+    expect(quests()).toEqual([]);
+  });
+
+  test("quest item rewards record quest provenance instead of shop, and non-empty containers are not taken", () => {
+    giveItems(w.as(1), "c1", [{ item: "drink-water", count: 1 }]);
+    const water = w.db.inventoryItem
+      .iter()
+      .find((i: any) => i.definitionId === "drink-water");
+    expect(water).toBeDefined();
+    expect(w.db.inventoryItemPin.itemId.find(water.id)?.source).toBe(
+      QUEST_ITEM_SOURCE,
+    );
+
+    // A backpack holding an item is excluded from hand-over (`spare`).
+    const pack = w.db.inventoryItem
+      .iter()
+      .find((i: any) => i.equipmentSlot === "back");
+    if (pack) {
+      w.db.inventoryItem.id.update({ ...pack, equipmentSlot: "" });
+      const packBox = w.db.inventoryContainer
+        .iter()
+        .find((c: any) => c.parentItemId === pack.id);
+      if (packBox) {
+        w.db.inventoryItem.id.update({ ...water, containerId: packBox.id });
+        const qId = name(99);
+        publish("quest", qId, {
+          name: "Bring pack",
+          summary: "Bring an empty pack.",
+          giver: GENERAL,
+          level: 1,
+          steps: [
+            {
+              id: "p",
+              kind: "bring",
+              item: pack.definitionId,
+              count: 1,
+              text: "Bring pack",
+            },
+          ],
+          reward: { credits: 10 },
+        });
+        asks(qId, [{ do: "start-quest", quest: qId }]);
+        start(GENERAL);
+        choose("Yes");
+        expect(quests()[0].state).toBe("active");
+      }
+    }
+  });
+
+  test("running job can be abandoned even if its quest wrapper is switched off, and removeCharacterRuleData cleans character rows", () => {
+    start(QUARTERMASTER);
+    choose("Do you have a patrol for me?");
+    choose("I will fly it.");
+    publish(
+      "quest",
+      "patrol-federation",
+      { ...QUESTS["patrol-federation"]!, off: true },
+      1n,
+    );
+    abandonQuest(w.as(1), { questId: "patrol-federation" });
+    expect(w.db.characterJob.iter()[0].state).toBe("dropped");
+
+    // Populate character-bound rule tables and verify cleanup removes all of them.
+    start(GENERAL);
+    choose("Can you show me round?");
+    choose("All right, I will look round.");
+    w.db.ruleReceipt.insert({
+      id: "r1",
+      characterId: "c1",
+      text: "gift",
+      atMicros: 1n,
+    });
+    w.db.ruleState.insert({
+      id: "s1",
+      behaviourId: "b",
+      ref: "behaviour:b@0",
+      characterId: "c1",
+      owner: w.db.character.id.find("c1").owner,
+      stationId: STATION,
+      state: "told",
+      sinceMs: 0,
+      speakerKind: "keeper",
+      speakerId: GENERAL,
+      text: "hi",
+      tone: "calm",
+      lineMs: 0,
+      untilMs: 0,
+    });
+    removeCharacterRuleData(w.ctx, "c1");
+    expect(w.db.characterQuest.by_character.filter("c1")).toEqual([]);
+    expect(w.db.personNote.by_character.filter("c1")).toEqual([]);
+    expect(w.db.ruleReceipt.by_character.filter("c1")).toEqual([]);
+    expect(w.db.ruleState.by_character.filter("c1")).toEqual([]);
+    expect(w.db.activeDialogue.characterId.find("c1")).toBeUndefined();
   });
 });

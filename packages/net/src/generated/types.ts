@@ -2888,6 +2888,7 @@ export const OwnQuest = __t.object("OwnQuest", {
     return __t.array(QuestStepRow);
   },
   leadsTo: __t.string(),
+  music: __t.string(),
 });
 export type OwnQuest = __Infer<typeof OwnQuest>;
 
