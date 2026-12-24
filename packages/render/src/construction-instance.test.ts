@@ -6,6 +6,9 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { emptyLayout, stampTile } from "../../content/src/ship-layout";
 import { bindConstructionLayout } from "../../sim/src/construction-layout";
 import { PINNED_FLOOR_KIT } from "../../sim/src/construction-transactions";
+import { prefabConstructionDocument } from "../../sim/src/prefab-construction";
+import { prefabById } from "../../content/src/prefabs";
+import { defaultPrefabComponentCatalog } from "../../content/src/ship-prefab-catalog";
 vi.mock("./installed-equipment", () => ({
   loadEquipmentPrototypes: async () => new Map(),
   equipmentPlacement: (
@@ -148,6 +151,34 @@ test("a later roof failure releases already-allocated floor placements without d
     );
   } finally {
     failure.mockRestore();
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+test("a ship that is drawn whole asks for no floor of the old kit", async () => {
+  const fetched = vi.fn();
+  vi.stubGlobal("fetch", fetched);
+  const doc = prefabConstructionDocument(
+    prefabById("fed.l.bastion")!,
+    defaultPrefabComponentCatalog(),
+  );
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("instance", scene);
+  try {
+    const result = await loadConstructionInstance(scene, root, {
+      instanceId: doc.layout.id,
+      deckId: "deck-0",
+      documentJson: JSON.stringify(doc),
+    });
+    expect(fetched).not.toHaveBeenCalled();
+    expect(result.placements).toHaveLength(0);
+    expect(root.getChildMeshes()).toHaveLength(0);
+    // The place to walk on and the camera still come from its layout.
+    expect(result.walkingElevation).toBe(PINNED_FLOOR_KIT.datums.floorTop / 32);
+    expect(result.cameraFrame.halfExtent).toBeGreaterThan(5);
+  } finally {
     scene.dispose();
     engine.dispose();
   }
