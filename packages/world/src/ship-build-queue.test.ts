@@ -169,10 +169,41 @@ beforeAll(() => {
 const counter = (): ShipsAtCounter =>
   JSON.parse(world.harness.withReducerTx(session.auth, shipsAtCounter));
 
-it("defaults to instant mode and switches cleanly via audited operator reducer (#986)", () => {
+it("defaults to queue mode for players, gates instant refit to developers/testers, and switches via operator reducer (#986)", () => {
+  expect(shipBuildMode(db())).toBe("queue");
+  expect(counter().buildMode).toBe("queue");
+  expect(counter().canInstantBuild).toBe(false);
+  // Regular player cannot use instant refit in default queue mode.
+  const instantDeniedArgs = {
+    shipId: S,
+    expectedInstanceRevision: instance().revision,
+    commandsJson: JSON.stringify(BUNK_ORDER),
+    expectedCredits: 100_000n,
+    operationId: `instant-denied-${++ops}`,
+  };
+  expect(() =>
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.changeShip(ctx, instantDeniedArgs),
+    ),
+  ).toThrow(/developers and testers only/i);
+  // Non-operator cannot flip the switch.
+  expect(() =>
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.operatorSetShipBuildMode(ctx, {
+        operationId: `bad-op-${++ops}`,
+        mode: "instant",
+      }),
+    ),
+  ).toThrow();
+  // Operator can flip to instant mode (and queue refuses while in instant mode).
+  operator((ctx) =>
+    worldModule.operatorSetShipBuildMode(ctx, {
+      operationId: `mode-instant-${++ops}`,
+      mode: "instant",
+    }),
+  );
   expect(shipBuildMode(db())).toBe("instant");
   expect(counter().buildMode).toBe("instant");
-  // Queue refuses while server is in instant mode.
   const startArgs = {
     shipId: S,
     expectedInstanceRevision: instance().revision,
@@ -184,16 +215,7 @@ it("defaults to instant mode and switches cleanly via audited operator reducer (
       worldModule.startShipBuildQueue(ctx, startArgs),
     ),
   ).toThrow(/not enabled/i);
-  // Non-operator cannot flip the switch.
-  expect(() =>
-    world.harness.withReducerTx(session.auth, (ctx) =>
-      worldModule.operatorSetShipBuildMode(ctx, {
-        operationId: `bad-op-${++ops}`,
-        mode: "queue",
-      }),
-    ),
-  ).toThrow();
-  // Operator flips to queue mode.
+  // Flip back to queue mode for the rest of the suite.
   operator((ctx) =>
     worldModule.operatorSetShipBuildMode(ctx, {
       operationId: `mode-queue-${++ops}`,
@@ -285,7 +307,7 @@ it("requires all materials up front, reserves across all 4 sources, and refunds 
   expect(q).toMatchObject({
     shipId: S,
     stationId: STATION,
-    droneTier: "small",
+    droneTier: "station",
     droneCount: 4,
     currentStep: 0,
     status: "active",
@@ -308,7 +330,14 @@ it("requires all materials up front, reserves across all 4 sources, and refunds 
   expect(mine[0]).toMatchObject({ shipId: S, droneCount: 4, currentStep: 0 });
   expect(theirs).toEqual([]);
 
-  // While a queue is running, instant changeShip is blocked cleanly.
+  // While a queue is running, instant changeShip is blocked cleanly even for testers.
+  operator((ctx) =>
+    ctx.db.stationTester.insert({
+      owner: ctx.db.character.id.find(me)!.owner,
+      addedBy: ctx.sender,
+      addedMicros: 1n,
+    }),
+  );
   const blockedArgs = {
     shipId: S,
     expectedInstanceRevision: instance().revision,
@@ -321,6 +350,9 @@ it("requires all materials up front, reserves across all 4 sources, and refunds 
       worldModule.changeShip(ctx, blockedArgs),
     ),
   ).toThrow(/build queue is already running/i);
+  operator((ctx) =>
+    ctx.db.stationTester.owner.delete(ctx.db.character.id.find(me)!.owner),
+  );
 
   // Advance through the first removal step only, then cancel before the bunk is built.
   const wake0 = db().shipBuildWake.shipId.find(S)!;
@@ -470,7 +502,7 @@ it("finishes piece by piece while offline/restarted and requires a powered drone
   expect(fq).toMatchObject({
     shipId: S,
     stationId: "",
-    droneTier: "small",
+    droneTier: "common",
     droneCount: 2,
     status: "active",
   });

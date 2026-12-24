@@ -29,7 +29,7 @@ import {
 import { shipPart } from "@sidereal/content/ship-part-items";
 import { shipLeftovers } from "@sidereal/sim/ship-build-contents";
 import {
-  BUILD_DRONE_SPECS,
+  buildDroneSpecFor,
   buildOrderMaterials,
   buildQueueSteps,
   STATION_BUILD_DRONES,
@@ -37,6 +37,15 @@ import {
   type BuildQueueStep,
   type ShipBuildMode,
 } from "@sidereal/sim/ship-build-queue";
+import {
+  droneSpecFor,
+  fleetThroughput,
+  isDroneQuality,
+  stationLenderFleet,
+  summarizeDroneFleet,
+  type DroneQuality,
+  type DroneSpec,
+} from "@sidereal/sim/drone-rules";
 import {
   SHIP_BUILD_SHOP_ID,
   type MaterialSourceBreakdown,
@@ -70,6 +79,7 @@ import type {
 import { shipBuildId } from "./ship-feature-qualification";
 import {
   archiveJson,
+  isShipOperator,
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
@@ -100,11 +110,23 @@ function fail(message: string): never {
   throw new SenderError(message);
 }
 
-/** Active server build mode: defaults to "instant" (first version) until switched to "queue". */
-export function shipBuildMode(db: Pick<Db, "shipBuildPolicy">): ShipBuildMode {
-  return db.shipBuildPolicy?.id.find(SHIP_BUILD_POLICY_ID)?.mode === "queue"
-    ? "queue"
-    : "instant";
+/** Active server build mode: defaults to "queue" (drones build over time).
+ * Instant refit remains available for developers/testers or explicit operator policy override. */
+export function shipBuildMode(
+  db: Pick<ReadContext["db"], "shipBuildPolicy">,
+): ShipBuildMode {
+  return db.shipBuildPolicy?.id.find(SHIP_BUILD_POLICY_ID)?.mode === "instant"
+    ? "instant"
+    : "queue";
+}
+
+/** Whether this caller is allowed to run instant refit (`changeShip`): developers, testers,
+ * or servers explicitly switched to `"instant"` mode by an operator. */
+export function canInstantShipBuild(
+  ctx: Pick<ReadContext, "db" | "sender">,
+): boolean {
+  if (shipBuildMode(ctx.db) === "instant") return true;
+  return isShipOperator(ctx) || !!ctx.db.stationTester?.owner.find(ctx.sender);
 }
 
 export function operatorSetShipBuildMode(
@@ -180,24 +202,38 @@ function clearQueueWake(db: Db, shipId: string) {
 
 // ------------------------------------------------------------------ drones & power
 
+interface StoredBayDrone {
+  readonly quality?: string;
+  readonly itemLevel?: number;
+}
 interface DroneBayState {
-  bay?: { activeKw?: number; drones?: readonly unknown[] };
+  bay?: { activeKw?: number; drones?: readonly StoredBayDrone[] };
 }
 
-/** Counts loaded drones in enabled, powered drone bays aboard a ship away from a station. */
-function shipBayDrones(
-  ctx: Context,
+/** Resolves loaded drones in enabled, powered drone bays aboard a ship with their RPG quality/level. */
+export function shipBayDrones(
+  ctx: Pick<Context, "db">,
   shipId: string,
-): { tier: BuildDroneTier; count: number; problem?: string } {
+): {
+  tier: BuildDroneTier;
+  quality: DroneQuality;
+  itemLevel: number;
+  count: number;
+  fleet: DroneSpec[];
+  problem?: string;
+} {
   const bays = [...ctx.db.shipRepairBay.by_ship.filter(shipId)];
   if (!bays.length)
     return {
-      tier: "small",
+      tier: "common",
+      quality: "common",
+      itemLevel: 1,
       count: 0,
+      fleet: [],
       problem: "Dock at a station or install a drone bay to build here",
     };
   let enabledBays = 0;
-  let loadedDrones = 0;
+  const fleet: DroneSpec[] = [];
   let activeKw = 0;
   for (const row of bays) {
     if (!row.enabled) continue;
@@ -205,26 +241,45 @@ function shipBayDrones(
     if (!dev || !dev.definition.includes("/drone-bay.")) continue;
     enabledBays++;
     const state = JSON.parse(row.stateJson) as DroneBayState;
-    const count = state.bay?.drones?.length ?? 0;
-    loadedDrones += count;
-    if (count > 0) activeKw += state.bay?.activeKw ?? 25;
+    const drones = state.bay?.drones ?? [];
+    for (const d of drones) {
+      const q: DroneQuality =
+        d.quality && isDroneQuality(d.quality) && d.quality !== "station"
+          ? d.quality
+          : "common";
+      fleet.push(droneSpecFor(q, d.itemLevel ?? 1));
+    }
+    if (drones.length > 0) activeKw += state.bay?.activeKw ?? 25;
   }
   if (!enabledBays)
     return {
-      tier: "small",
+      tier: "common",
+      quality: "common",
+      itemLevel: 1,
       count: 0,
+      fleet: [],
       problem: "Turn on a drone bay to build away from a station",
     };
-  if (loadedDrones <= 0)
+  if (!fleet.length)
     return {
-      tier: "small",
+      tier: "common",
+      quality: "common",
+      itemLevel: 1,
       count: 0,
+      fleet: [],
       problem: "Load drones into your drone bay first",
     };
   // Check ship power: reject if ship power level reports brownout/no core power or power state is depleted.
   const powerLevel = ctx.db.shipPowerLevel.shipId.find(shipId);
   if (powerLevel && (powerLevel.brownout || !powerLevel.corePowered))
-    return { tier: "small", count: 0, problem: "Drone bay has no power" };
+    return {
+      tier: "common",
+      quality: "common",
+      itemLevel: 1,
+      count: 0,
+      fleet: [],
+      problem: "Drone bay has no power",
+    };
   const powerState = ctx.db.shipPowerState.shipId.find(shipId);
   if (
     powerState &&
@@ -232,7 +287,14 @@ function shipBayDrones(
       !powerState.corePowered ||
       (powerState.demandW > powerState.generationW && powerState.energyJ <= 0))
   )
-    return { tier: "small", count: 0, problem: "Drone bay has no power" };
+    return {
+      tier: "common",
+      quality: "common",
+      itemLevel: 1,
+      count: 0,
+      fleet: [],
+      problem: "Drone bay has no power",
+    };
   const devices = devicesOf(ctx.db, shipId);
   const hasPowerSupply = devices.some((d) => {
     const sw = ctx.db.shipDeviceSwitch.deviceId.find(d.id);
@@ -245,8 +307,59 @@ function shipBayDrones(
     );
   });
   if (!hasPowerSupply && activeKw > 0)
-    return { tier: "small", count: 0, problem: "Drone bay has no power" };
-  return { tier: "small", count: loadedDrones };
+    return {
+      tier: "common",
+      quality: "common",
+      itemLevel: 1,
+      count: 0,
+      fleet: [],
+      problem: "Drone bay has no power",
+    };
+  const summary = summarizeDroneFleet(fleet);
+  return {
+    tier: summary.quality,
+    quality: summary.quality,
+    itemLevel: summary.itemLevel,
+    count: fleet.length,
+    fleet,
+  };
+}
+
+/** Selects the active build fleet for a ship: while docked, lends 4 slow basic station drones
+ * (or uses the ship's own powered drone bay if it is faster). */
+export function buildDronesForShip(
+  ctx: Pick<Context, "db">,
+  shipId: string,
+  docked: boolean,
+): {
+  source: "station" | "bay";
+  tier: BuildDroneTier;
+  quality: DroneQuality;
+  itemLevel: number;
+  count: number;
+  fleet: DroneSpec[];
+  problem?: string;
+} {
+  const bay = shipBayDrones(ctx, shipId);
+  if (!docked) {
+    return { source: "bay", ...bay };
+  }
+  const stationFleet = stationLenderFleet();
+  if (
+    !bay.problem &&
+    bay.fleet.length > 0 &&
+    fleetThroughput(bay.fleet) > fleetThroughput(stationFleet)
+  ) {
+    return { source: "bay", ...bay };
+  }
+  return {
+    source: "station",
+    tier: STATION_BUILD_DRONES.tier,
+    quality: STATION_BUILD_DRONES.quality,
+    itemLevel: STATION_BUILD_DRONES.itemLevel,
+    count: STATION_BUILD_DRONES.count,
+    fleet: stationFleet,
+  };
 }
 
 // ------------------------------------------------------------------ material sources
@@ -787,20 +900,28 @@ export function startShipBuildQueue(
 
   let droneTier: BuildDroneTier;
   let droneCount: number;
+  let droneLevel = 1;
+  let droneFleet: DroneSpec[];
   if (dockedStationId) {
-    // At a station: must be served at the open Ship Hall counter; dock lends 4 small drones.
+    // At a station: must be served at the open Ship Hall counter; dock lends 4 basic drones
+    // (or uses the ship's own powered bay when faster).
     const { place, shop } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID);
     requireOpen(ctx, place, shop);
     if (place.stationId !== dockedStationId)
       fail("Your ship has to lie at a berth of this station");
-    droneTier = STATION_BUILD_DRONES.tier;
-    droneCount = STATION_BUILD_DRONES.count;
+    const resolved = buildDronesForShip(ctx, shipId, true);
+    droneTier = resolved.tier;
+    droneLevel = resolved.itemLevel;
+    droneCount = resolved.count;
+    droneFleet = resolved.fleet;
   } else {
     // Away from a station: ship needs its own powered drone bay with loaded drones.
     const bay = shipBayDrones(ctx, shipId);
     if (bay.problem) fail(bay.problem);
     droneTier = bay.tier;
+    droneLevel = bay.itemLevel;
     droneCount = bay.count;
+    droneFleet = bay.fleet;
   }
 
   const berthed = shipInBerth(ctx, actor, dockedStationId, shipId, {
@@ -846,7 +967,7 @@ export function startShipBuildQueue(
     fail(`Missing material: ${name} (${first.quantity} needed)`);
   }
 
-  const drone = BUILD_DRONE_SPECS[droneTier];
+  const drone = buildDroneSpecFor(droneTier, droneLevel);
   const [ox, oy] = prefabOrigin(design);
   const floorM =
     db.constructionDeck.id.find(instance.spawnDeckId)?.elevation ?? 0;
@@ -858,6 +979,7 @@ export function startShipBuildQueue(
     drone,
     droneCount,
     required,
+    { fleet: droneFleet },
   ).map((s) =>
     s.targetPlanAt
       ? {

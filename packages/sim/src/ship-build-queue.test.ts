@@ -3,6 +3,7 @@ import { WREN_PLAN } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   BUILD_DRONE_SPECS,
+  buildDroneSpecFor,
   buildOrderMaterials,
   buildQueueSteps,
   queueProgressAt,
@@ -15,31 +16,34 @@ import { editVessel, PLAYER_PROFILE, type VesselCommand } from "./vessel-edit";
 const catalog = defaultPrefabComponentCatalog();
 
 describe("ship build queue timing and rules (#986)", () => {
-  it("matches the released wiki timings for small and medium drones", () => {
-    const small = BUILD_DRONE_SPECS.small;
-    const medium = BUILD_DRONE_SPECS.medium;
-    // Bunk (~145 units): under a minute at station (4 small), ~90 s with own medium bay (2 small).
-    const bunkStation = stepDurationMicros(145, small, 4, 0);
-    expect(Number(bunkStation.durationMicros) / 1e6).toBeGreaterThanOrEqual(30);
-    expect(Number(bunkStation.durationMicros) / 1e6).toBeLessThanOrEqual(60);
-    const bunkBay = stepDurationMicros(145, small, 2, 0);
-    expect(Number(bunkBay.durationMicros) / 1e6).toBeGreaterThanOrEqual(60);
-    expect(Number(bunkBay.durationMicros) / 1e6).toBeLessThanOrEqual(105);
+  it("uses real multi-trip unified drone timings across station basic and RPG quality/level drones", () => {
+    const station = BUILD_DRONE_SPECS.station;
+    const uncommon = buildDroneSpecFor("uncommon", 1);
+    const rare30 = buildDroneSpecFor("rare", 30);
 
-    // Whole Wren (8,613 units): ~45 min at station (4 small), ~90 min with own medium bay (2 small).
+    // 1 protruding hull tile (23 plates/frames/seals): ~46 s with 4 station basic drones.
+    const tileStation = stepDurationMicros(23, station, 4, 0);
+    expect(tileStation.trips).toBe(23);
+    expect(Number(tileStation.durationMicros) / 1e6).toBeGreaterThanOrEqual(35);
+    expect(Number(tileStation.durationMicros) / 1e6).toBeLessThanOrEqual(75);
+
+    // 3x2 room (~35 items): 1-2 minutes with 4 station basic drones.
+    const roomStation = stepDurationMicros(35, station, 4, 0);
+    expect(Number(roomStation.durationMicros) / 1e6).toBeGreaterThanOrEqual(55);
+    expect(Number(roomStation.durationMicros) / 1e6).toBeLessThanOrEqual(120);
+
+    // Whole Wren hull+rooms (1,229 items): ~45-65 min at station; faster with better drones.
     const wrenStationMin =
-      Number(stepDurationMicros(8613, small, 4, 0).durationMicros) / 60e6;
-    expect(wrenStationMin).toBeGreaterThanOrEqual(40);
-    expect(wrenStationMin).toBeLessThanOrEqual(50);
-    const wrenBayMin =
-      Number(stepDurationMicros(8613, small, 2, 0).durationMicros) / 60e6;
-    expect(wrenBayMin).toBeGreaterThanOrEqual(80);
-    expect(wrenBayMin).toBeLessThanOrEqual(98);
+      Number(stepDurationMicros(1229, station, 4, 0).durationMicros) / 60e6;
+    expect(wrenStationMin).toBeGreaterThanOrEqual(45);
+    expect(wrenStationMin).toBeLessThanOrEqual(65);
 
-    // Medium drones carry twice as much and finish noticeably faster.
-    const wrenMediumMin =
-      Number(stepDurationMicros(8613, medium, 4, 0).durationMicros) / 60e6;
-    expect(wrenMediumMin).toBeLessThan(wrenStationMin);
+    const wrenUncommonMin =
+      Number(stepDurationMicros(1229, uncommon, 4, 0).durationMicros) / 60e6;
+    const wrenRareMin =
+      Number(stepDurationMicros(1229, rare30, 4, 0).durationMicros) / 60e6;
+    expect(wrenUncommonMin).toBeLessThan(wrenStationMin);
+    expect(wrenRareMin).toBeLessThan(wrenUncommonMin);
   });
 
   it("computes progress and charge state purely from timestamps", () => {
@@ -53,7 +57,7 @@ describe("ship build queue timing and rules (#986)", () => {
           stepStartedMicros: start,
           stepFinishesMicros: finish,
           workSecondsUsed: 10,
-          droneTier: "small",
+          droneTier: "station",
           status: "active",
         },
         start + 30_000_000n,
@@ -64,7 +68,7 @@ describe("ship build queue timing and rules (#986)", () => {
       remainingSeconds: 30,
       charging: false,
     });
-    // During the 90 s recharge window after 300 s of work:
+    // During the 90 s recharge window after 240 s of station-drone work:
     expect(
       queueProgressAt(
         {
@@ -72,8 +76,8 @@ describe("ship build queue timing and rules (#986)", () => {
           totalSteps: 4,
           stepStartedMicros: start,
           stepFinishesMicros: finish,
-          workSecondsUsed: 295,
-          droneTier: "small",
+          workSecondsUsed: 235,
+          droneTier: "station",
           status: "active",
         },
         start + 20_000_000n,

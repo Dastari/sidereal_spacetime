@@ -1,12 +1,20 @@
 /**
- * Pure rules and timing for the drone build queue (#986).
- * Numbers follow the released wiki spec ("Design/Features/Proposed/Players Build Their Own Ships",
- * sections "5. Material, price and time" and "Drones build it"):
- * - Small drone: 20 units/trip, 12 s/flight, 3 units/s build, works 5 min (300 s) then charges 90 s.
- * - Medium drone: 40 units/trip, 12 s/flight, 3 units/s build, works 5 min (300 s) then charges 90 s.
- * - Station dock lends 4 small drones; away from a station the ship uses its own powered drone bay.
+ * Pure rules and timing for the drone build queue (#940, #986).
+ *
+ * Uses the unified utility drone rule set (`@sidereal/sim/drone-rules`):
+ * - Every drone physically hauls `carryItems` (1-2 at basic/low level, scaling with RPG quality &
+ *   level) from cargo hold / crates / station stock to the section, welds, returns, and recharges.
+ * - Station dock lends 4 slow basic drones (`quality: "station"`) so no player is ever stuck;
+ *   away from a station (or with a faster own bay) the ship uses its own powered drone bays.
  * - Progress is derived from timestamps so the server writes only once per finished piece.
  */
+import {
+  DEFAULT_BUILD_HAUL_DISTANCE_M,
+  STATION_LENDER_DRONES,
+  droneSpecFor,
+  type DroneQuality,
+  type DroneSpec,
+} from "@sidereal/content/drone-rules";
 import type { Bill } from "@sidereal/content/industry-core";
 import {
   addBill,
@@ -21,6 +29,12 @@ import {
   type PrefabFixtureDesign,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import {
+  droneSpecFromTier,
+  planDroneTrips,
+  stepHaulItems,
+  uniformDroneFleet,
+} from "./drone-rules";
 import { shipOrder, type ShipOrder } from "./ship-order";
 import {
   editVessel,
@@ -30,57 +44,86 @@ import {
 } from "./vessel-edit";
 
 export type ShipBuildMode = "instant" | "queue";
-export type BuildDroneTier = "small" | "medium";
+/** Drone tier/quality stored in `ship_build_queue.droneTier` (keeps legacy "small"/"medium"). */
+export type BuildDroneTier = DroneQuality | "small" | "medium";
 
 export interface BuildDroneSpec {
   readonly tier: BuildDroneTier;
-  /** Material units (kg) carried per flight. */
+  /** Items/plates carried per trip. */
   readonly carryUnits: number;
-  /** Seconds per flight round-trip. */
+  /** Cruise speed in metres per second. */
+  readonly speedMs: number;
+  /** Nominal round-trip flight seconds at default haul distance (10 m). */
   readonly flightSeconds: number;
-  /** Material units built per second on site. */
+  /** Weld/install time per item in seconds. */
+  readonly weldSecondsPerItem: number;
+  /** Equivalent items welded per second while on site. */
   readonly buildUnitsPerSecond: number;
   /** Active work seconds before returning to charge. */
   readonly workSeconds: number;
   /** Charge duration in seconds after each work cycle. */
   readonly chargeSeconds: number;
+  /** Underlying unified drone spec. */
+  readonly unified: DroneSpec;
+}
+
+function toBuildSpec(tier: BuildDroneTier, unified: DroneSpec): BuildDroneSpec {
+  return {
+    tier,
+    carryUnits: unified.carryItems,
+    speedMs: unified.speedMs,
+    flightSeconds:
+      (2 * DEFAULT_BUILD_HAUL_DISTANCE_M) / unified.speedMs +
+      unified.pickupSeconds,
+    weldSecondsPerItem: unified.weldSecondsPerItem,
+    buildUnitsPerSecond: 1 / Math.max(0.1, unified.weldSecondsPerItem),
+    workSeconds: unified.workSeconds,
+    chargeSeconds: unified.chargeSeconds,
+    unified,
+  };
 }
 
 export const BUILD_DRONE_SPECS: Readonly<
   Record<BuildDroneTier, BuildDroneSpec>
 > = {
-  small: {
-    tier: "small",
-    carryUnits: 20,
-    flightSeconds: 12,
-    buildUnitsPerSecond: 3,
-    workSeconds: 300,
-    chargeSeconds: 90,
-  },
-  medium: {
-    tier: "medium",
-    carryUnits: 40,
-    flightSeconds: 12,
-    buildUnitsPerSecond: 3,
-    workSeconds: 300,
-    chargeSeconds: 90,
-  },
+  station: toBuildSpec("station", droneSpecFor("station", 1)),
+  common: toBuildSpec("common", droneSpecFor("common", 1)),
+  uncommon: toBuildSpec("uncommon", droneSpecFor("uncommon", 1)),
+  rare: toBuildSpec("rare", droneSpecFor("rare", 1)),
+  epic: toBuildSpec("epic", droneSpecFor("epic", 1)),
+  legendary: toBuildSpec("legendary", droneSpecFor("legendary", 1)),
+  // Legacy aliases kept for rows written before the unified drone rule set.
+  small: toBuildSpec("small", droneSpecFor("station", 1)),
+  medium: toBuildSpec("medium", droneSpecFor("uncommon", 1)),
 };
 
-/** A station dock lends four small drones. */
+/** Build spec for any RPG drone quality & item level (or legacy tier string). */
+export function buildDroneSpecFor(tier: string, itemLevel = 1): BuildDroneSpec {
+  const unified = droneSpecFromTier(tier, itemLevel);
+  return toBuildSpec(unified.quality, unified);
+}
+
+/** A station dock lends four slow basic drones so no player is ever stuck without a drone. */
 export const STATION_BUILD_DRONES = {
-  tier: "small" as const,
-  count: 4,
+  tier: STATION_LENDER_DRONES.quality,
+  quality: STATION_LENDER_DRONES.quality,
+  itemLevel: STATION_LENDER_DRONES.itemLevel,
+  count: STATION_LENDER_DRONES.count,
 };
 
 export interface BuildQueueStep {
   readonly kind: "remove" | "move" | "install" | "replace";
   readonly label: string;
   readonly commands: readonly VesselCommand[];
+  /** Physical haul items/loads carried by drones for this step. */
   readonly units: number;
-  /** Drone work seconds (wall seconds before charging) for this step. */
+  /** Number of discrete cargo-to-section trips scheduled for this step. */
+  readonly trips?: number;
+  /** One-way haul distance in metres used to time this step. */
+  readonly distanceM?: number;
+  /** Drone work seconds (active seconds before charging) for this step. */
   readonly workSeconds: number;
-  /** Wall-clock duration in microseconds (including any recharge cycles crossed). */
+  /** Wall-clock duration in microseconds (including real trips and recharge cycles). */
   readonly durationMicros: string;
   /** Materials/parts consumed from the reserved pool when this step completes. */
   readonly materialBill: Readonly<Bill>;
@@ -106,7 +149,7 @@ export function billUnits(bill: Readonly<Bill>): number {
 /** Wall-clock seconds needed to accumulate `workSeconds` of active drone work, including recharges. */
 export function wallSecondsForWork(
   workSeconds: number,
-  drone: BuildDroneSpec,
+  drone: Pick<BuildDroneSpec, "workSeconds" | "chargeSeconds">,
 ): number {
   if (workSeconds <= 0) return 0;
   const cycles = Math.floor(workSeconds / drone.workSeconds);
@@ -118,13 +161,15 @@ export function stepWorkSeconds(
   units: number,
   drone: BuildDroneSpec,
   droneCount: number,
+  distanceM = DEFAULT_BUILD_HAUL_DISTANCE_M,
 ): number {
-  const count = Math.max(1, Math.floor(droneCount));
-  const safeUnits = Math.max(1, units);
-  const trips = Math.max(1, Math.ceil(safeUnits / drone.carryUnits));
-  const droneSeconds =
-    trips * drone.flightSeconds + safeUnits / drone.buildUnitsPerSecond;
-  return droneSeconds / count;
+  const plan = planDroneTrips(
+    units,
+    distanceM,
+    uniformDroneFleet(drone.unified, droneCount),
+    0,
+  );
+  return plan.activeWorkSeconds;
 }
 
 /** Wall-clock duration in microseconds for a step starting after `workSecondsUsed` active seconds. */
@@ -133,15 +178,18 @@ export function stepDurationMicros(
   drone: BuildDroneSpec,
   droneCount: number,
   workSecondsUsed: number,
-): { workSeconds: number; durationMicros: bigint } {
-  const workSeconds = stepWorkSeconds(units, drone, droneCount);
-  const wallDelta =
-    wallSecondsForWork(workSecondsUsed + workSeconds, drone) -
-    wallSecondsForWork(workSecondsUsed, drone);
-  const seconds = Math.max(1, Math.ceil(wallDelta));
+  distanceM = DEFAULT_BUILD_HAUL_DISTANCE_M,
+  fleet?: readonly DroneSpec[],
+): { workSeconds: number; durationMicros: bigint; trips: number } {
+  const activeFleet = fleet?.length
+    ? fleet
+    : uniformDroneFleet(drone.unified, droneCount);
+  const plan = planDroneTrips(units, distanceM, activeFleet, workSecondsUsed);
+  const seconds = Math.max(1, Math.ceil(plan.wallSeconds));
   return {
-    workSeconds,
+    workSeconds: plan.activeWorkSeconds,
     durationMicros: BigInt(seconds) * MICROS_PER_SECOND,
+    trips: plan.totalTrips,
   };
 }
 
@@ -188,7 +236,9 @@ export function queueProgressAt(
     nowMicros >= queue.stepFinishesMicros
       ? 0n
       : queue.stepFinishesMicros - nowMicros;
-  const drone = BUILD_DRONE_SPECS[queue.droneTier] ?? BUILD_DRONE_SPECS.small;
+  const drone =
+    BUILD_DRONE_SPECS[queue.droneTier as BuildDroneTier] ??
+    buildDroneSpecFor(queue.droneTier);
   const elapsedSec = Number(elapsed) / 1_000_000;
   const cyclePos =
     (wallSecondsForWork(queue.workSecondsUsed, drone) + elapsedSec) %
@@ -260,6 +310,10 @@ export function buildQueueSteps(
   drone: BuildDroneSpec,
   droneCount: number,
   reservedBill: Readonly<Bill>,
+  options?: {
+    readonly fleet?: readonly DroneSpec[];
+    readonly distanceM?: number;
+  },
 ): BuildQueueStep[] {
   // Group commands into atomic units: linked `replace` commands of the same component stay together.
   const groups: VesselCommand[][] = [];
@@ -413,34 +467,8 @@ export function buildQueueSteps(
       );
     }
 
-    // Physical units hauled/worked by drones for this step.
-    let units = billUnits(materialBill);
-    if (units === 0) {
-      for (const p of stepOrd.goesIn)
-        units += billUnits(
-          pieceMaterialBill(
-            p.kind === "furniture" ? "furniture" : "part",
-            p.what,
-            catalog,
-          ),
-        );
-      for (const p of stepOrd.comesOut)
-        units += Math.max(
-          1,
-          Math.ceil(
-            billUnits(
-              pieceMaterialBill(
-                p.kind === "furniture" ? "furniture" : "part",
-                p.what,
-                catalog,
-              ),
-            ) * 0.5,
-          ),
-        );
-      if (units === 0 && billUnits(backBill) > 0)
-        units = Math.max(1, Math.ceil(billUnits(backBill) * 0.5));
-      if (units === 0) units = 1;
-    }
+    // Physical haul loads carried by drones for this step (plates/frames 1-for-1, parts by load).
+    const units = stepHaulItems(materialBill, stepOrd, backBill, catalog);
 
     const hullTarget: readonly [number, number] | undefined =
       first.do === "hull-add" || first.do === "hull-remove"
@@ -484,11 +512,14 @@ export function buildQueueSteps(
           ? targetPiece.kind === "roof" || targetPiece.kind === "side"
           : false;
 
-    const { workSeconds, durationMicros } = stepDurationMicros(
+    const distanceM = options?.distanceM ?? DEFAULT_BUILD_HAUL_DISTANCE_M;
+    const { workSeconds, durationMicros, trips } = stepDurationMicros(
       units,
       drone,
       droneCount,
       workUsed,
+      distanceM,
+      options?.fleet,
     );
     workUsed += workSeconds;
     steps.push({
@@ -496,6 +527,8 @@ export function buildQueueSteps(
       label,
       commands: stepCommands,
       units,
+      trips,
+      distanceM,
       workSeconds,
       durationMicros: durationMicros.toString(),
       materialBill,
