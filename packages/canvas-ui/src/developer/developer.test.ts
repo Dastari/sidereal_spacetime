@@ -2,9 +2,14 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { TreeItem } from "../kit/data/tree";
 import { kitFixture } from "../kit/test-fixture";
 import {
+  createDeveloperHistory,
+  createDeveloperNameDialog,
+  createDeveloperReview,
   createDeveloperScreen,
   developerLayout,
+  drawDeveloperGhost,
   drawDeveloperMarkers,
+  drawDeveloperPlacing,
   filterTree,
   freeLabels,
   type DeveloperScreenProps,
@@ -145,4 +150,98 @@ test("names never cover each other, and the selected one wins", () => {
   });
   drawDeveloperMarkers(ui, [marker("one"), marker("two", "selected")]);
   expect(text.mock.calls.map(([said]) => said)).toEqual(["two"]);
+});
+
+const spoken = (f: ReturnType<typeof kitFixture>) => {
+  const text = vi.fn();
+  f.ui.ctx.fillText = text;
+  f.paint();
+  return text.mock.calls.map(([said]) => String(said)).join(" ");
+};
+test("a change is agreed to only after the list is there, and never when it cannot be done", () => {
+  const f = kitFixture(1400, 800),
+    review = createDeveloperReview(f.ui, "review");
+  const calls = { accept: vi.fn(), again: vi.fn(), closed: vi.fn() };
+  let plan: Parameters<typeof review.draw>[0]["plan"];
+  f.ui.draw = () =>
+    review.draw({ title: "Remove?", acceptLabel: "Remove", plan, ...calls });
+  review.open();
+  f.paint();
+  f.click("review-accept");
+  expect(calls.accept).not.toHaveBeenCalled();
+  plan = { lines: ["It goes away"], warnings: ["Undo brings it back"] };
+  const said = spoken(f);
+  expect(said).toContain("It goes away");
+  expect(said).toContain("Undo brings it back");
+  f.click("review-accept");
+  expect(calls.accept).toHaveBeenCalledOnce();
+  plan = { lines: [], warnings: [], blocked: "Somebody is aboard" };
+  expect(spoken(f)).toContain("Somebody is aboard");
+  expect(f.has("review-accept")).toBe(false);
+  f.click("review-again");
+  expect(calls.again).toHaveBeenCalledOnce();
+  f.click("review-cancel");
+  expect(calls.closed).toHaveBeenCalledOnce();
+  expect(review.isOpen()).toBe(false);
+});
+test("a name needs two letters", () => {
+  const f = kitFixture(1400, 800),
+    dialog = createDeveloperNameDialog(f.ui, "name");
+  const accept = vi.fn();
+  let value = "A";
+  f.ui.draw = () =>
+    dialog.draw({
+      ...{ title: "Name", value, max: 40, acceptLabel: "Save", accept },
+      ...{ change: () => {}, closed: () => {} },
+    });
+  dialog.open();
+  f.paint();
+  f.click("name-accept");
+  expect(accept).not.toHaveBeenCalled();
+  value = "Aurora";
+  f.paint();
+  f.click("name-accept");
+  expect(accept).toHaveBeenCalledOnce();
+  expect(dialog.isOpen()).toBe(false);
+});
+test("the list of changes takes back the chosen one", () => {
+  const f = kitFixture(1400, 800),
+    history = createDeveloperHistory(f.ui, "history");
+  const takeBack = vi.fn();
+  f.ui.draw = () =>
+    history.draw({
+      events: [{ id: "a", text: "Wren 12 moves 5 m", takeBack }],
+      closed: () => {},
+    });
+  history.open();
+  expect(spoken(f)).toContain("Wren 12 moves 5 m");
+  f.click("history-back");
+  expect(takeBack).not.toHaveBeenCalled();
+});
+test("placing something can be turned and stopped, and its strip is no world", () => {
+  for (const width of [390, 1400]) {
+    const f = kitFixture(width, 800),
+      calls = { turn: vi.fn(), stop: vi.fn() };
+    f.ui.draw = () => {
+      drawDeveloperGhost(f.ui, {
+        at: { x: 200, y: 300 },
+        front: { x: 230, y: 300 },
+        outlines: [[]],
+        label: "12 m",
+      });
+      drawDeveloperPlacing(
+        f.ui,
+        "placing",
+        { x: 10, y: 60, w: width - 20, h: 600 },
+        { title: "Moving Wren 12", hint: "Click where it goes", ...calls },
+      );
+    };
+    f.paint();
+    f.click("placing-left");
+    f.click("placing-stop");
+    expect(calls.turn, String(width)).toHaveBeenCalledWith(1);
+    expect(calls.stop, String(width)).toHaveBeenCalledOnce();
+    f.pointer("pointermove", width / 2, 75);
+    expect(f.ui.pointerBlocked()).toBe(true);
+  }
 });

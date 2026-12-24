@@ -1,6 +1,7 @@
 import type { Selection } from "../kit/data/selection";
 import { createTree, type TreeItem } from "../kit/data/tree";
 import type { CollectionStatus } from "../kit/data/paint";
+import { drawButton } from "../kit/display/button";
 import { drawSearchBox } from "../kit/forms/text-fields";
 import type { Rect } from "../layout";
 import type { CanvasUI } from "../toolkit";
@@ -15,6 +16,8 @@ export interface DeveloperOutlinerProps {
   readonly goTo: (id: string) => void;
   readonly load?: (node: TreeItem) => Promise<unknown>;
   readonly status?: CollectionStatus;
+  /** Left out while nothing can be changed. */
+  readonly add?: { readonly label: string; readonly run: () => void };
 }
 
 /** Branches that hold a match stay, opened, with only what matches in them. */
@@ -90,9 +93,24 @@ export function createDeveloperOutliner(
           id: p.selected,
           selection: new Set(p.selected ? [p.selected] : []),
         };
-      const top = used + 8;
+      const top = used + 8,
+        foot = p.add ? 44 : 0;
+      if (p.add)
+        drawButton(
+          ui,
+          id + "-add",
+          p.add.label,
+          { x: body.x, y: body.y + body.h - 34, w: body.w, h: 34 },
+          p.add.run,
+          { icon: "add" },
+        );
       tree.draw(
-        { x: body.x - 6, y: body.y + top, w: body.w + 12, h: body.h - top },
+        {
+          x: body.x - 6,
+          y: body.y + top,
+          w: body.w + 12,
+          h: body.h - top - foot,
+        },
         {
           nodes: found.nodes,
           expanded: text.trim() ? found.open : expanded,

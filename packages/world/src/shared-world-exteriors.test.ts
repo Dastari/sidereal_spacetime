@@ -169,6 +169,19 @@ describe("published exteriors (hard rule 6: exterior only)", () => {
     });
   });
 
+  it("names a ship that developer mode put there for nobody", () => {
+    const f = setup();
+    installPrefab(f, "target", "trusted-prefab:fed.s.wren:r1");
+    f.db.gameShipAccess.rows.delete("target");
+    Object.assign(f.db.constructionInstance.id.find("target"), {
+      workspaceId: "trusted-starter-templates",
+    });
+    expect(publishedShipExterior(f.db, "target")).toEqual({
+      publishedExteriorAssetId: "prefab:fed.s.wren",
+      appearanceRevision: 1n,
+    });
+  });
+
   it("a non-occupant's ship views carry the exterior pose and hull id, and no interior row or column", () => {
     const f = setup();
     f.place("ship1", 0, 0);

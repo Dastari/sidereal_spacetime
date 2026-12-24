@@ -45,6 +45,7 @@ import CreateCrewCharacterReducer from "../create_crew_character_reducer";
 import CycleShipVentReducer from "../cycle_ship_vent_reducer";
 import DestroyInventoryItemReducer from "../destroy_inventory_item_reducer";
 import DetachEvaTetherReducer from "../detach_eva_tether_reducer";
+import DeveloperChangeReducer from "../developer_change_reducer";
 import DiscardDefinitionDraftReducer from "../discard_definition_draft_reducer";
 import DropInventoryItemReducer from "../drop_inventory_item_reducer";
 import DropStationJobReducer from "../drop_station_job_reducer";
@@ -259,6 +260,7 @@ export type CreateCrewCharacterParams = __Infer<typeof CreateCrewCharacterReduce
 export type CycleShipVentParams = __Infer<typeof CycleShipVentReducer>;
 export type DestroyInventoryItemParams = __Infer<typeof DestroyInventoryItemReducer>;
 export type DetachEvaTetherParams = __Infer<typeof DetachEvaTetherReducer>;
+export type DeveloperChangeParams = __Infer<typeof DeveloperChangeReducer>;
 export type DiscardDefinitionDraftParams = __Infer<typeof DiscardDefinitionDraftReducer>;
 export type DropInventoryItemParams = __Infer<typeof DropInventoryItemReducer>;
 export type DropStationJobParams = __Infer<typeof DropStationJobReducer>;

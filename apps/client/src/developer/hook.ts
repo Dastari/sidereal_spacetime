@@ -44,12 +44,18 @@ const callsOf = (c: DbConnection): DeveloperCalls => ({
   search: (args) => c.procedures.developerSearch(args),
   vessel: (args) => c.procedures.developerVessel(args),
   inspect: (args) => c.procedures.developerInspect(args),
+  plan: (args) => c.procedures.developerPlan(args),
+  change: (args) => c.reducers.developerChange(args),
+  history: () => c.procedures.developerHistory({}),
+  designs: () => c.procedures.developerDesigns({}),
 });
 
 export function useDeveloperMode(door: DeveloperDoor) {
   const now = useRef(door);
   now.current = door;
   const [rights, setRights] = useState<readonly string[]>([]);
+  const held = useRef(rights);
+  held.current = rights;
   const mode = useRef<DeveloperMode | undefined>(undefined);
   const opening = useRef(false);
   const [active, setActive] = useState(false);
@@ -60,10 +66,10 @@ export function useDeveloperMode(door: DeveloperDoor) {
     if (!current || !ready) return;
     let old = false;
     current.procedures.developerRights({}).then(
-      (held) => {
+      (answer) => {
         if (old) return;
-        setRights(held);
-        if (!held.length) mode.current?.close();
+        setRights(answer);
+        if (!answer.length) mode.current?.close();
         else mode.current?.reconnected();
       },
       () => {
@@ -99,6 +105,7 @@ export function useDeveloperMode(door: DeveloperDoor) {
           connection.current?.isActive
             ? callsOf(connection.current)
             : undefined,
+        rights: () => held.current,
         renderer: () => renderer.current ?? undefined,
         covered: canvas.current,
         game: () => now.current.scene.current,
