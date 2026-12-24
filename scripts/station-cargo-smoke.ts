@@ -27,7 +27,11 @@ import {
   walkNative,
 } from "./native-starter-smoke";
 import { patient } from "./station-dock-smoke";
-import { placeKeystone, stationPlayer } from "./station-smoke";
+import {
+  leaveStationCleanly,
+  placeKeystone,
+  stationPlayer,
+} from "./station-smoke";
 
 type Client = Parameters<typeof stationPlayer>[0];
 type Wait = Parameters<typeof stationPlayer>[1];
@@ -279,6 +283,13 @@ export async function stationCargoSmoke(
     assert.equal(own(ids[1]!)?.place, "store");
     return { bay: bay.id, unloadMs, loadMs: Date.now() - started - unloadMs };
   } finally {
+    await leaveStationCleanly(operator, p, wait);
+    await c.reducers
+      .leaveStationBerth({ operationId: operation() })
+      .catch(() => {});
+    await c.reducers
+      .cancelStationBerth({ operationId: operation() })
+      .catch(() => {});
     c.disconnect();
   }
 }

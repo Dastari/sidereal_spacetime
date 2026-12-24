@@ -28,7 +28,12 @@ import {
   walkStarterTo,
 } from "./native-starter-smoke";
 import { patient } from "./station-dock-smoke";
-import { placeKeystone, shuttleHome, stationPlayer } from "./station-smoke";
+import {
+  leaveStationCleanly,
+  placeKeystone,
+  shuttleHome,
+  stationPlayer,
+} from "./station-smoke";
 
 type Client = Parameters<typeof stationPlayer>[0];
 type Wait = Parameters<typeof stationPlayer>[1];
@@ -235,6 +240,7 @@ export async function stationAirlockSmoke(
       suitParts: ids.length,
     };
   } finally {
+    await leaveStationCleanly(operator, p, wait);
     c.disconnect();
   }
 }

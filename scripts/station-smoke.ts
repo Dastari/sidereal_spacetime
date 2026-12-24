@@ -180,6 +180,38 @@ export async function shuttleHome(
   );
 }
 
+/**
+ * Best-effort cleanup for smoke `finally` blocks: if `p` is still aboard a
+ * station (including after an assertion failure or security combat), clear aim,
+ * wait for respawn if dead, and shuttle them back to their ship so later steps
+ * can reposition the test station without hitting `"Someone is on the station"`.
+ */
+export async function leaveStationCleanly(
+  operator: Operator,
+  p: StationPlayer,
+  wait: Wait,
+) {
+  const visit = () => [...p.c.db.ownStationVisit.iter()][0];
+  if (!visit()) return;
+  try {
+    await p.c.reducers
+      .setCombatAim({ active: false, angle: 0 })
+      .catch(() => {});
+    const vitals = () => [...p.c.db.ownCharacterVitals.iter()][0];
+    if (vitals() && vitals()!.state !== "active") {
+      await wait(
+        () => !visit() || vitals()?.state === "active",
+        p.name + " alive for station cleanup",
+      );
+    }
+    const current = visit();
+    if (!current) return;
+    await shuttleHome(operator, p, wait, current.returnShipId);
+  } catch {
+    // Cleanup must not mask the original step failure or stall if disconnected.
+  }
+}
+
 export function placeKeystone(
   operator: (reducer: string, ...args: string[]) => void,
   ship: { x: number; y: number },
@@ -363,6 +395,9 @@ export async function stationSmoke(
       ...power,
     };
   } finally {
-    for (const p of players) p.c.disconnect();
+    for (const p of players) {
+      await leaveStationCleanly(operator, p, wait);
+      p.c.disconnect();
+    }
   }
 }

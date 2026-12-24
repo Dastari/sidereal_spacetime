@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { stationStructure } from "../packages/sim/src/station-structure";
 import { shuttleStop } from "../packages/sim/src/station-shuttle";
 import { WAY_TO_THE_PANEL } from "./station-power-smoke";
-import { putAboard, SHUTTLE_STOP } from "./station-smoke";
+import { leaveStationCleanly, putAboard, SHUTTLE_STOP } from "./station-smoke";
 import { roundFurniture } from "./station-smoke-route";
 
 const station = stationStructure("keystone", 1)!;
@@ -82,4 +82,95 @@ it("the shuttle stop is within reach of a berth board, also for who stops a litt
     const end = roundFurniture(station, 2, [from, 132], [x, y]).at(-1)!;
     expect(Math.hypot(end[0] - x, end[1] - y), `${from}`).toBeLessThan(0.3);
   }
+});
+
+it("leaveStationCleanly is a no-op off-station and shuttles an aboard visitor home", async () => {
+  let left = false;
+  let clearedAim = false;
+  let visit: {
+    stationId: string;
+    returnShipId: string;
+    deck: number;
+    revision: bigint;
+  } | null = null;
+  let shipId = "ship-home";
+  let at: [number, number] = [134, 115];
+  let vitalsState: "incapacitated" | "active" = "incapacitated";
+  const p = {
+    name: "Watch Check",
+    at: () => at,
+    actor: () => ({
+      id: "watch-1",
+      name: "Watch Check",
+      shipId,
+      localX: at[0],
+      localY: at[1],
+    }),
+    walkTo: async (points: [number, number][]) => {
+      at = points.at(-1)!;
+    },
+    c: {
+      db: {
+        ownStationVisit: {
+          iter: () => (visit ? [visit] : []),
+          count: () => (visit ? 1n : 0n),
+        },
+        ownCharacterVitals: {
+          iter: () => [{ state: vitalsState }],
+        },
+        ownConstructionLocation: {
+          count: () => (visit ? 0n : 1n),
+        },
+      },
+      reducers: {
+        setCombatAim: async ({ active }: { active: boolean }) => {
+          if (!active) clearedAim = true;
+        },
+        leaveStation: async () => {
+          left = true;
+          visit = null;
+          shipId = "ship-home";
+        },
+      },
+    },
+  } as unknown as Parameters<typeof leaveStationCleanly>[1];
+
+  // Off-station: does not touch operator or reducers.
+  let opCalls = 0;
+  await leaveStationCleanly(
+    () => {
+      opCalls++;
+    },
+    p,
+    wait,
+  );
+  expect(opCalls).toBe(0);
+  expect(left).toBe(false);
+
+  // On-station and incapacitated: clears aim, waits for respawn, shuttles home.
+  visit = {
+    stationId: "keystone-test",
+    returnShipId: "ship-home",
+    deck: 1,
+    revision: 3n,
+  };
+  shipId = "keystone-test";
+  setTimeout(() => {
+    vitalsState = "active";
+  }, 20);
+  await leaveStationCleanly(
+    () => {
+      opCalls++;
+      setTimeout(() => {
+        at = [143, 133];
+        if (visit) visit = { ...visit, deck: 2, revision: visit.revision + 1n };
+      }, 20);
+    },
+    p,
+    wait,
+  );
+  expect(clearedAim).toBe(true);
+  expect(opCalls).toBe(1);
+  expect(left).toBe(true);
+  expect(shipId).toBe("ship-home");
 });
