@@ -28,7 +28,7 @@ import {
   stationSoundPlan,
   type SoundPaths,
   type SoundWay,
-} from "./sound-path";
+} from "@sidereal/sim/sound-path";
 
 type Play = (
   cue: SoundCue,
