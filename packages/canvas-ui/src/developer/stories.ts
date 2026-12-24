@@ -120,38 +120,44 @@ export interface DeveloperStoriesProps {
   readonly traces: readonly StoryTraceRow[];
   readonly tracesDetail?: string;
   readonly form?: StoryFormProps;
+  /** Space kept free at the bottom (e.g. while the live TalkWindow preview is open). */
+  readonly reserveBottom?: number;
 }
 
 const GAP = 12,
   BAR = 44;
 
 /** Three-column desktop layout matching the Stories reference, collapsing cleanly when narrow. */
-export function storiesLayout(r: Rect, form: boolean) {
-  const phone = r.w < 760,
+export function storiesLayout(r: Rect, form: boolean, reserveBottom = 0) {
+  const usableH = Math.max(260, r.h - Math.max(0, reserveBottom)),
+    box = { ...r, h: usableH },
+    phone = r.w < 760,
     list = r.w >= 1080 || (!phone && !form) ? 276 : 0,
     side = form && !phone ? Math.min(392, Math.max(320, r.w * 0.28)) : 0,
     left = list ? list + GAP : 0,
     centerW = Math.max(0, r.w - left - (side ? side + GAP : 0)),
-    half = form && phone ? Math.round(r.h * 0.48) : 0,
-    centerH = Math.max(0, r.h - (half ? half + GAP : 0)),
+    half = form && phone ? Math.round(usableH * 0.48) : 0,
+    centerH = Math.max(0, usableH - (half ? half + GAP : 0)),
     tracesH =
-      !phone && centerH >= 480 ? Math.min(182, Math.round(centerH * 0.27)) : 0,
+      !phone && centerH >= 360
+        ? Math.min(reserveBottom > 0 ? 118 : 182, Math.round(centerH * 0.26))
+        : 0,
     graphH = Math.max(0, centerH - (tracesH ? tracesH + GAP : 0));
   return {
-    outliner: list ? { ...r, w: list } : undefined,
-    center: { x: r.x + left, y: r.y, w: centerW, h: graphH },
+    outliner: list ? { ...box, w: list } : undefined,
+    center: { x: box.x + left, y: box.y, w: centerW, h: graphH },
     traces: tracesH
       ? {
-          x: r.x + left,
-          y: r.y + graphH + GAP,
+          x: box.x + left,
+          y: box.y + graphH + GAP,
           w: centerW,
           h: tracesH,
         }
       : undefined,
     form: side
-      ? { ...r, x: r.x + r.w - side, w: side }
+      ? { ...box, x: box.x + box.w - side, w: side }
       : half
-        ? { ...r, y: r.y + r.h - half, h: half }
+        ? { ...box, y: box.y + usableH - half, h: half }
         : undefined,
   };
 }
@@ -255,6 +261,7 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
     });
 
   let shownKey = "";
+  let lastReserve = 0;
   let held:
     | {
         key: string;
@@ -552,11 +559,11 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
             c.stroke();
             c.restore();
 
-            if (zoom >= 0.36) {
-              const pad = Math.max(6, 9 * zoom),
-                iconSize = Math.round(Math.max(11, 15 * zoom)),
-                titleSize = Math.max(11, Math.min(15, 14 * zoom)),
-                subSize = Math.max(10, Math.min(12.5, 12 * zoom));
+            if (zoom >= 0.24) {
+              const pad = Math.max(5, 9 * zoom),
+                iconSize = Math.round(Math.max(10, 15 * zoom)),
+                titleSize = Math.max(10, Math.min(15, 14 * zoom)),
+                subSize = Math.max(9.5, Math.min(12.5, 12 * zoom));
               let tx = box.x + pad;
               if (n.icon) {
                 drawIcon(
@@ -782,8 +789,13 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
       view.fit();
     },
     draw(r: Rect, p: DeveloperStoriesProps) {
-      const at = storiesLayout(r, !!p.form);
-      ui.panels.push(r);
+      const reserve = p.reserveBottom ?? 0;
+      if (Math.abs(reserve - lastReserve) > 8) {
+        lastReserve = reserve;
+        view.fit();
+      }
+      const at = storiesLayout(r, !!p.form, reserve);
+      ui.panels.push({ ...r, h: Math.max(0, r.h - reserve) });
       if (at.outliner) outliner.draw(at.outliner, p.outliner);
       drawGraph(at.center, p);
       if (at.traces) drawTraces(at.traces, p);

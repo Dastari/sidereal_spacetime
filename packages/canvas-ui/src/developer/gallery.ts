@@ -986,9 +986,15 @@ const storiesPage: KitPage = {
     const at = (id: string) => places.get(id)!;
     return ({ area }) => {
       const h = Math.max(660, area.h - 20);
+      const reserveBottom = talking
+        ? talk.rect
+          ? Math.max(0, area.y + h - (talk.rect.y - 38) + 10)
+          : 312
+        : 0;
       view.draw(
         { x: area.x, y: area.y, w: area.w, h },
         {
+          reserveBottom,
           outliner: {
             title: "Stories",
             icon: "chat",

@@ -2846,7 +2846,14 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
               }
         : undefined;
 
+      const reserveBottom = dialogueTryout
+        ? talkWindow.rect
+          ? Math.max(0, r.y + r.h - (talkWindow.rect.y - 38) + 10)
+          : 312
+        : 0;
+
       view.draw(r, {
+        reserveBottom,
         outliner: {
           title: "Stories",
           icon: "chat",
