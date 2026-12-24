@@ -20,6 +20,7 @@ import {
   room,
   top,
   volume,
+  commandPost,
   furnished,
 } from "./builders";
 
@@ -200,6 +201,7 @@ export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("captain-chair", "cabin.chair.desk", [22.35, 1.35], "fore"),
     fixture("sickbed", "shipyard.equipment.medical-bed", [21.3, -3.8], "port"),
     fixture("sick-basin", "cabin.basin", [23.3, -2.75], "aft"),
+    ...commandPost([27, -0.5]),
     fixture("map-table", "cabin.table.map", [24.3, -2.6], "fore"),
     fixture("arms", "cabin.locker.gun", [24.2, 3.75], "fore"),
     fixture("chair", "shipyard.equipment.pilot-seat", [26, -0.5], "fore"),

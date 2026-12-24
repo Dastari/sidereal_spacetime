@@ -316,7 +316,7 @@ export const FED_SHUTTLE_PIN: PinnedPrefabShip = {
   prefabId: "fed.s.shuttle-plan",
   catalogRevision: "ship-components-v1@4",
   blueprintSha256:
-    "13fde6a63c4335b32123dc7fd5f7e049385684bfb61cd71aa3d8cd2787fab68d",
+    "ae4aac62a98d33d2426007c837e4135828e7aaa196c8e919dee6589983ca6afe",
   flightDefinitionSha256:
     "ed9c3c970011564b56502304702afe299da56c95036853e81b0018ea8b83ace3",
   description: "Curlew (Federation shuttle, size S, plan r1)",
@@ -350,6 +350,46 @@ export const FED_WREN_PLAN_PIN: PinnedPrefabShip = {
     },
   ],
   // The two lockers in the cabin.
+  issueEmptyStorage: true,
+};
+
+/** The new Wayfarer (#886), only issued by an operator. A change of the plan: see `AU_LUMEN_PIN`. */
+export const FED_WAYFARER_PLAN_PIN: PinnedPrefabShip = {
+  prefabId: "fed.m.wayfarer-plan",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "4096f74c5e57fad04ac54261c01f03ad24acae94593c4f454bb5fac98939bedd",
+  flightDefinitionSha256:
+    "c08ec42b310bff85d5e9b8fc86042c43298d08426e885864c771be004e55be7e",
+  description: "Wayfarer (Orion Crest explorer, size M, plan r1)",
+  // The first locker of the suit bay. All others stay empty.
+  issueStock: [
+    {
+      socketKey: "suit/cabin.locker.suit",
+      containerName: "EVA suit locker",
+      kit: "eva-suit",
+    },
+  ],
+  issueEmptyStorage: true,
+};
+
+/** The new Marauder (#886), only issued by an operator. A change of the plan: see `AU_LUMEN_PIN`. */
+export const RJ_MARAUDER_PLAN_PIN: PinnedPrefabShip = {
+  prefabId: "rj.m.marauder-plan",
+  catalogRevision: "ship-components-v1@4",
+  blueprintSha256:
+    "942d790d9361c331f6581f57cf856161ff4a4e524c7af8bb754f5cb9480ef8c4",
+  flightDefinitionSha256:
+    "754de5cb90907b6a90420b690bf19f0804224be757467d45b5609b3f82e9ea3a",
+  description: "High Pad (Riftjack missile ship, size M, plan r1)",
+  // The locker in the hall, right behind the boarding lock. All others stay empty.
+  issueStock: [
+    {
+      socketKey: "hall/shipyard.equipment.wall-locker#2",
+      containerName: "EVA suit locker",
+      kit: "eva-suit",
+    },
+  ],
   issueEmptyStorage: true,
 };
 
@@ -395,6 +435,8 @@ export const REGISTERED_PREFAB_PINS: readonly PinnedPrefabShip[] = [
   FED_BASTION_PIN,
   AU_LUMEN_PIN,
   FED_SHUTTLE_PIN,
+  FED_WAYFARER_PLAN_PIN,
+  RJ_MARAUDER_PLAN_PIN,
 ];
 
 /**

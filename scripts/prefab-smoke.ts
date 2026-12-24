@@ -405,8 +405,9 @@ try {
         sequence: nextSequence(c),
         throttle: 0,
         turn: 0,
-        dx: push[0] - from[0],
-        dy: push[1] - from[1],
+        // Whole numbers: a rounding fault above 1 is refused as input.
+        dx: Math.round(push[0] - from[0]),
+        dy: Math.round(push[1] - from[1]),
         sprint: false,
       });
       await pause(60);

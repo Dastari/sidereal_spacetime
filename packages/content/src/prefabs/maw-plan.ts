@@ -19,6 +19,7 @@ import {
   room,
   top,
   volume,
+  commandPost,
   furnished,
 } from "./builders";
 
@@ -208,9 +209,9 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
     module("bunk-4", "crew-bunk.sm", [9, 8], "starboard"),
     module("bunk-5", "crew-bunk.sm", [22, 8], "starboard"),
     module("bunk-6", "crew-bunk.sm", [28, 8], "starboard"),
-    module("helm", "console.navigation.sm", [36, 5]),
+    module("helm", "console.navigation.sm", [35, 5.5]),
     module("fire", "console.fire-control.sm", [34, 7.5]),
-    module("command", "console.command.sm", [33, 7]),
+    module("command", "console.command.sm", [33, 7.5]),
     module("core", "computer-core.lg", [30, -9], "port"),
   ],
   armed: [
@@ -223,6 +224,7 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("sensor", "fixed", "MD", [26, -6], "fore", "sensor-dish.md"),
   ],
   fixtures: [
+    ...commandPost([35, 5.5]),
     fixture("suits-a", locker, [15.5, -1.7], "starboard"),
     fixture("suits-b", locker, [16.25, -1.7], "starboard"),
     fixture("suits-c", locker, [17, -1.7], "starboard"),
@@ -253,7 +255,7 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("locker-e", locker, [25.3, 6.4], "aft"),
     fixture("desk", table, [26.2, 7.3], "fore"),
     fixture("chest", locker, [29.5, 6.2], "port"),
-    fixture("chair", "shipyard.equipment.pilot-seat", [35, 5], "fore"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [34, 5.5], "fore"),
   ],
   wakeBeside: "bunk-1",
   logic: lockLogic({
