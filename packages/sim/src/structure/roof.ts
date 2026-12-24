@@ -21,7 +21,7 @@ import {
   partsIn,
 } from "./outline";
 import { deckOf, sunkDeck } from "./roof-deck";
-import { RIM, rimOf } from "./rim";
+import { RIM, browOf, rimOf } from "./rim";
 
 /** Heights over the roof, texels. */
 const PLATE = 5,
@@ -130,7 +130,14 @@ export function roof(
       }),
     ),
     deck = tall
-      ? deckOf(free, [x0, y0, x1, y1], input.front ?? false)
+      ? deckOf(
+          // Beside slanted glass only tiles that the edge of the roof leaves whole.
+          volume.nose
+            ? new Set([...free].filter((k) => isWhole(k, loops.get(1)!)))
+            : free,
+          [x0, y0, x1, y1],
+          input.front ?? false,
+        )
       : new Set<string>();
   sunkDeck(shape, deck, middle, input);
   armour(shape, input, {
@@ -162,6 +169,19 @@ export function roof(
     });
   outline.forEach((a, i) => {
     if (covered[i]) return;
+    if (volume.nose?.brows.includes(i)) {
+      const b = outline[(i + 1) % n]!;
+      browOf(new Pen(out, "outside", frameOf(a, b)), {
+        length: lengthOf(a, b) * TEXELS,
+        own: 0.1 * (i % 3),
+        ends: mitreOf(outline, i).map((by, k) =>
+          volume.nose!.steps.includes((i + (k ? 1 : n - 1)) % n) ? 0 : by,
+        ) as Range,
+        top,
+        curve: curveAt(outline, i),
+      });
+      return;
+    }
     const b = outline[(i + 1) % n]!,
       // It ends a hair before a part that is higher.
       [start, stop] = [covered[(i + n - 1) % n], covered[(i + 1) % n]].map(
@@ -183,6 +203,21 @@ export function roof(
   });
 }
 
+/** The whole tile lies inside of these outlines. */
+function isWhole(tile: string, loops: Pt2[][]) {
+  const [x, y] = tile.split(",").map((v) => Number(v) * 16) as [number, number],
+    parts = partsIn(octagon([x, x + 16], [y, y + 16], 0), loops),
+    area = parts.reduce(
+      (sum, part) =>
+        sum +
+        part.reduce((s, [a, b], i) => {
+          const [c, d] = part[(i + 1) % part.length]!;
+          return s + (a * d - c * b) / 2;
+        }, 0),
+      0,
+    );
+  return area > 255;
+}
 /** Lengths of a row of plates: long ones first, never a splinter. */
 export function rowOf(length: number, seed: string): number[] {
   const out: number[] = [];

@@ -393,14 +393,24 @@ export function createShipStructure(
         if (!inside && structureCockpit(scene)) {
           // One sees the lamps and the desks behind it; higher up more of the sky.
           const rgba = new Float32Array(part.shades.length * 4);
-          part.shades.forEach((shade, v) => {
-            const high = part.positions[v * 3 + 1]! / 1.6 - 0.7,
-              up = Math.min(1, Math.max(0, high)),
-              light = shade > 1 ? 4 : 0.4 + 1.2 * up;
-            rgba.set(
-              [light, light, light, shade > 1 ? 0.2 : 0.34 + 0.3 * up],
-              v * 4,
-            );
+          part.spans.forEach(({ start, layer }, i) => {
+            const end = part.spans[i + 1]?.start ?? part.shades.length,
+              streak = layer.part.startsWith("nose.glint");
+            for (let v = start; v < end; v++) {
+              const up = Math.min(
+                  1,
+                  Math.max(0, part.positions[v * 3 + 1]! / 1.6 - 0.7),
+                ),
+                light = streak ? 9 : 0.3 + 2.4 * up * up,
+                // The first two corners of its face lie at its start.
+                middle = (v - start) % 4 < 2 === layer.part.endsWith("out"),
+                alpha = streak
+                  ? middle
+                    ? 0.1 + 0.16 * up
+                    : 0
+                  : 0.12 + 0.4 * up * up;
+              rgba.set([light, light, light, alpha], v * 4);
+            }
           });
           mesh.setVerticesData("color", rgba);
           mesh.hasVertexAlpha = true;

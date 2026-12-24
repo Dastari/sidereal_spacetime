@@ -162,6 +162,59 @@ export function rimOf(
     );
   }
 }
+/** The edge of the roof over slanted glass: a flat wedge that goes on from the
+ * glass and closes down on the roof behind it, whole from one corner to the next. */
+export function browOf(
+  pen: Pen,
+  { length, ends, top, curve, own }: Omit<Rim, "tall" | "seed">,
+) {
+  const at = (
+    slot: StructureSlot,
+    points: Pt2[],
+    shade: number,
+    /** An open end stands this far within the other's. */
+    short = 0,
+  ) =>
+    pen.strip(
+      "roof.brow",
+      "frame",
+      slot,
+      points,
+      [ends[0] ? 0 : short, length - (ends[1] ? 0 : short)],
+      ends,
+      {
+        skip: `${ends[0] ? "<" : ""}${ends[1] ? ">" : ""}`,
+        hide: [0],
+        skin: curve ? "plain" : "rail",
+        shade,
+      },
+    );
+  at(
+    "secondary",
+    [
+      [0, top - 4],
+      [RIM - 1, top],
+      [0, top + 1],
+      [-2.6 - own, top - 1.6],
+      [-2.6 - own, top - 3.6],
+    ],
+    0.8,
+    0.4,
+  );
+  at(
+    "primary",
+    [
+      [0, top - 1],
+      [RIM + 1, top],
+      [RIM + 1, top + 0.9 + own],
+      [2.6, top + 4 + own],
+      [0.6, top + 3.6 + own],
+      [-3.6 - own, top + 0.3],
+      [-3.6 - own, top - 1.2],
+    ],
+    1,
+  );
+}
 /** The edge of a wall that is cut while walking. It has the plates of the rim of
  * the roof, in the same places and all outside of the hull line, so the ship stays
  * as thick as it is and a room as open as it was. */

@@ -63,15 +63,40 @@ describe("cockpits", () => {
   it("lets a person stand behind the glass", () => {
     for (const id of SHIPS)
       for (const kind of KINDS.slice(0, 4)) {
-        const { profile } = withCockpit(input(id, kind)).volumes.find(
+        const { runs } = withCockpit(input(id, kind)).volumes.find(
           (v) => v.rooms,
         )!.nose!;
-        profile.forEach(([a, z], k) => {
-          const [b, y] = profile[k + 1] ?? [a, z];
-          if (z <= 28 && y > 28)
-            expect(a + ((b - a) * (28 - z)) / (y - z)).toBeLessThanOrEqual(8);
-        });
+        for (const { profile } of runs)
+          profile.forEach(([a, z], k) => {
+            const [b, y] = profile[k + 1] ?? [a, z];
+            if (z <= 28 && y > 28)
+              expect(a + ((b - a) * (28 - z)) / (y - z)).toBeLessThanOrEqual(8);
+          });
       }
+  });
+  it("gives a side with planned glass a bay window of its own", () => {
+    const plain = input("fed.m.heron-fleet"),
+      hull = plain.volumes.find((v) => v.rooms)!,
+      n = hull.outline.length,
+      // A long side that looks to port, without mounts.
+      side = hull.outline.findIndex((a, i) => {
+        const b = hull.outline[(i + 1) % n]!;
+        return b[0] < a[0] - 8 && Math.abs(b[1] - a[1]) < 0.01;
+      }),
+      next = withCockpit({
+        ...plain,
+        mounts: [],
+        cockpit: "canopy",
+        volumes: plain.volumes.map((v) =>
+          v === hull ? { ...v, glass: [side] } : v,
+        ),
+      }),
+      { nose, outline } = next.volumes.find((v) => v.rooms)!;
+    expect(nose!.runs.map(({ bay }) => bay)).toEqual([false, true]);
+    expect(nose!.runs[1]!.panes.map((i) => outline[i])).toEqual([
+      hull.outline[side],
+    ]);
+    expect(layerErrors(buildStructure(next).layers)).toEqual([]);
   });
   it("changes nothing without the wish for one", () => {
     const plain = input("fed.m.heron-fleet");

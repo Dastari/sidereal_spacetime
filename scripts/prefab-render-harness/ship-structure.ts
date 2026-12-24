@@ -32,8 +32,15 @@ const params = new URLSearchParams(location.search),
   /** `far`: the ship as other players see it, near and far. */
   far = params.get("view") === "far",
   shipId = params.get("prefab") ?? "fed.s.wren",
+  /** `plan`: a document of its own from `output/ship-plans`. */
+  plan = params.get("plan"),
+  source = (
+    plan
+      ? await (await fetch(`/assets/ship-plans/${plan}.json`)).json()
+      : prefabById(shipId)!
+  ) as ShipPrefabDocumentV1,
   theme = (params.get("theme") ??
-    prefabById(shipId)!.theme) as ShipPrefabDocumentV1["theme"],
+    source.theme) as ShipPrefabDocumentV1["theme"],
   engine = new Engine(
     document.getElementById("view") as HTMLCanvasElement,
     true,
@@ -213,7 +220,7 @@ void (async () => {
     });
     return;
   }
-  const doc = { ...prefabById(shipId)!, theme },
+  const doc = { ...source, theme },
     catalog = defaultPrefabComponentCatalog(),
     root = new TransformNode("ship", scene),
     shown = (await loadPrefabShipPresentation(

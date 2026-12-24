@@ -22,7 +22,7 @@ import { bendAt, curveAt, mitreOf, SMOOTH, holds } from "./outline";
 import { hullDoor } from "./doors";
 import { belly } from "./belly";
 import { cutRim, CUT_RIM } from "./rim";
-import { noseSide } from "./cockpit";
+import { glazingOf, noseSide } from "./cockpit";
 
 const HEAVY: [number, number] = [0.9, 0.95];
 /** Thickness of the plate that carries the name, texels. */
@@ -317,8 +317,6 @@ export function hullSides(
   volume: StructureVolume,
 ) {
   const { outline, nose } = volume,
-    /** Sides below slanted glass. */
-    leans = new Set([...(nose?.panes ?? []), ...(nose?.cheeks ?? [])]),
     // Wings keep their height: only what stands over a room is cut away.
     cut = volume.rooms ? (input.cut ?? Infinity) : Infinity,
     [z0, full] = volume.z,
@@ -381,6 +379,7 @@ export function hullSides(
         v > length - 0.01 ? ends[1] : 0,
       ],
       glass = volume.glass.includes(i) && tall,
+      slanted = glazingOf(nose, i),
       // Sides that meet in an inner corner cross: none has the height of the next.
       own =
         0.1 +
@@ -401,10 +400,9 @@ export function hullSides(
         high: tall ? full - 7 - own : belt[1],
         cut: belt[1],
       },
-      sill =
-        nose && leans.has(i)
-          ? nose.profile[0]![1]
-          : Math.min(input.floor + 11, belt[1]);
+      sill = slanted
+        ? slanted.profile[0]![1]
+        : Math.min(input.floor + 11, belt[1]);
     const mounts = input.mounts
       .filter((m) => m.on === "side")
       .map((m) => {
@@ -526,8 +524,8 @@ export function hullSides(
     const top: Range = glass ? [belt[0], sill - 1] : belt;
     let from = 0,
       runs = 0;
-    if (nose && leans.has(i)) {
-      noseSide(pen, { ...volume, nose }, i, {
+    if (slanted) {
+      noseSide(pen, volume, slanted, i, {
         length,
         chin: [input.belly ? z0 + 6 : z0 + 1, sill - 2],
         ends,

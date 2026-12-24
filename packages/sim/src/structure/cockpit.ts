@@ -81,18 +81,30 @@ const HOUSE: Record<"bridge" | "bubble", Shape & { band: number }> = {
 };
 const isBow = (kind: CockpitKind): kind is keyof typeof BOW => kind in BOW;
 
-/** The glass of a hull: which sides of its outline, and how they meet. */
-export interface Nose {
+/** One run of glass along sides of a hull: its bow, or a bay window. */
+export interface Glazing {
   profile: readonly Pt2[];
   pane: number;
   panes: readonly number[];
   /** Short pieces of the sides beside it, cut off by the slope of the glass. */
   cheeks: readonly number[];
-  /** Outline of the roof behind the glass, and its sides beside the end of the glass:
-   * a shoulder of the hull stands there. */
-  roof: Pt2[];
-  steps: readonly number[];
+  /** A place to sit behind it, no desks. */
+  bay: boolean;
 }
+export interface Nose {
+  runs: readonly Glazing[];
+  /** Outline of the roof behind the glass. */
+  roof: Pt2[];
+  /** Its sides beside the end of the glass: a shoulder of the hull stands there. */
+  steps: readonly number[];
+  /** Its sides over the glass. */
+  brows: readonly number[];
+}
+/** The glass over this side of the hull, or beside it. */
+export const glazingOf = (nose: Nose | undefined, i: number) =>
+  nose?.runs.find(
+    ({ panes, cheeks }) => panes.includes(i) || cheeks.includes(i),
+  );
 export interface House {
   outline: Pt2[];
   shape: Shape & { band: number };
@@ -142,7 +154,7 @@ export function withCockpit(input: StructureInput): StructureInput {
   const next: StructureVolume = {
     ...volume,
     outline: nose.outline,
-    glass: [...nose.panes, ...nose.cheeks],
+    glass: nose.runs.flatMap(({ panes, cheeks }) => [...panes, ...cheeks]),
     nose,
   };
   return {
@@ -155,12 +167,7 @@ function noseOf(
   volume: StructureVolume,
   kind: keyof typeof BOW,
 ): (Nose & { outline: Pt2[] }) | undefined {
-  const { pane } = BOW[kind],
-    rise = volume.z[1] - 43,
-    base = BOW[kind].profile.map(([a, z], k, all): Pt2 => [
-      a,
-      k === all.length - 1 ? z + rise : z,
-    ]);
+  const rise = volume.z[1] - 43;
   let outline = [...volume.outline];
   const size = () => outline.length,
     at = (i: number) => outline[((i % size()) + size()) % size()]!,
@@ -213,8 +220,94 @@ function noseOf(
       count++;
     }
   }
+  // Glass that the plan has farther back: bay windows.
+  const planned = new Set(volume.glass.map((i) => volume.outline[i]!)),
+    runs = [{ from: 0, count }];
+  for (let i = count + 1; i < size() - 1; i++) {
+    let k = i;
+    while (k < size() - 1 && planned.has(outline[k]!) && free(k)) k++;
+    if (k === i) continue;
+    if (lengthOf(at(i), at(k)) >= 2) runs.push({ from: i, count: k - i });
+    i = k;
+  }
   const n = size(),
-    bend = (i: number) => bendAt(outline, i),
+    ends = runs.map(({ from, count }) => [
+      (from + n - 1) % n,
+      (from + count) % n,
+    ]),
+    glazed = runs.map((run) => {
+      const kindOf = BOW[run.from && kind === "dome" ? "canopy" : kind];
+      return {
+        ...run,
+        pane: kindOf.pane,
+        ...glaze(
+          input,
+          outline,
+          run,
+          kindOf.profile.map(([a, z], k, all): Pt2 => [
+            a,
+            k === all.length - 1 ? z + rise : z,
+          ]),
+          // Two runs share the side between them.
+          (side) =>
+            ends.flat().filter((k) => k === side).length > 1 ? 0.4 : 0.8,
+        ),
+      };
+    });
+  const sides: { p: Pt2; run?: number; cheek?: true }[] = [],
+    roof: { p: Pt2; step?: true; brow?: true }[] = [];
+  for (let i = 0; i < n; i++) {
+    const p = at(i),
+      run = glazed.findIndex(
+        ({ from, count }) => i >= from && i < from + count,
+      );
+    if (run >= 0) {
+      const { from, edge, head } = glazed[run]!;
+      sides.push({ p, run });
+      if (i > from) roof.push({ p: edge[i - from]!, brow: true });
+      else if (!head) roof.push({ p, step: true }, { p: edge[0]!, brow: true });
+      continue;
+    }
+    const before = glazed.findIndex(({ from, count }) => from + count === i),
+      after = glazed.findIndex(({ from }) => from === (i + 1) % n),
+      { tail, edge } = glazed[before] ?? {},
+      { head } = glazed[after] ?? {};
+    if (tail) sides.push({ p, run: before, cheek: true }, { p: tail });
+    else sides.push({ p });
+    if (edge && !tail) roof.push({ p: edge.at(-1)!, step: true });
+    roof.push({ p: tail ?? p });
+    if (head) {
+      sides.push({ p: head, run: after, cheek: true });
+      roof.push({ p: head, brow: true });
+    }
+  }
+  const where = <T>(list: readonly T[], is: (one: T) => boolean) =>
+    list.flatMap((one, i) => (is(one) ? [i] : []));
+  return {
+    outline: sides.map(({ p }) => p),
+    runs: glazed.map(({ profile, pane, from }, k) => ({
+      profile,
+      pane,
+      bay: from > 0,
+      panes: where(sides, ({ run, cheek }) => run === k && !cheek),
+      cheeks: where(sides, ({ run, cheek }) => run === k && !!cheek),
+    })),
+    roof: roof.map(({ p }) => p),
+    steps: where(roof, ({ step }) => !!step),
+    brows: where(roof, ({ brow }) => !!brow),
+  };
+}
+/** Fits the slope of the glass to its sides, and finds how it ends beside them. */
+function glaze(
+  input: StructureInput,
+  outline: readonly Pt2[],
+  { from, count }: { from: number; count: number },
+  base: readonly Pt2[],
+  room: (side: number) => number,
+) {
+  const n = outline.length,
+    at = (i: number) => outline[(from + i + n) % n]!,
+    bend = (i: number) => bendAt(outline, (from + i + n) % n),
     deepest = base.at(-1)![0];
   // Short sides of a tight bow leave less room for the slope.
   let scale = 1;
@@ -231,30 +324,33 @@ function noseOf(
   const profile = base.map(([a, z]): Pt2 => [a * scale, z]),
     top = profile.at(-1)![0],
     /** The side beside the glass is cut off by its slope, when it has room. */
-    cheekAt = (corner: number, side: number, ends: 0 | 1) => {
+    cheekAt = (corner: number, k: number, last: boolean) => {
       const by = bend(corner);
       if (by < 0.6) return;
-      const long = top / Math.sin(by),
-        l = lengthOf(at(side), at(side + 1)) * TEXELS,
-        taken = takenOn(input, outline, ((side % n) + n) % n);
-      return long < 44 &&
-        long < l * 0.8 &&
-        taken.every(([a, b]) => (ends ? b < l - long - 1 : a > long + 1))
-        ? long / l
-        : undefined;
+      const side = (from + k + n) % n,
+        long = top / Math.sin(by),
+        l = lengthOf(at(k), at(k + 1)) * TEXELS,
+        taken = takenOn(input, outline, side);
+      if (
+        long >= 44 ||
+        long >= l * room(side) ||
+        !taken.every(([a, b]) => (last ? b < l - long - 1 : a > long + 1))
+      )
+        return;
+      const [p, q] = [at(k), at(k + 1)],
+        t = last ? 1 - long / l : long / l;
+      return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t] as Pt2;
     },
-    before = cheekAt(0, -1, 1),
-    after = cheekAt(count, count, 0),
-    between = (p: Pt2, q: Pt2, t: number): Pt2 => [
-      p[0] + (q[0] - p[0]) * t,
-      p[1] + (q[1] - p[1]) * t,
-    ],
     inwards = (i: number, by: number): Pt2 => {
       const { turn } = frameOf(at(i), at(i + 1));
       return [-Math.sin(turn) * by, Math.cos(turn) * by];
-    },
+    };
+  return {
+    profile,
+    head: cheekAt(0, -1, true),
+    tail: cheekAt(count, count, false),
     /** The edge of the roof: every glass side moved in by the slope. */
-    edge: Pt2[] = Array.from({ length: count + 1 }, (_, i): Pt2 => {
+    edge: Array.from({ length: count + 1 }, (_, i): Pt2 => {
       const [x, y] = at(i),
         by = top / TEXELS;
       if (!i || i === count) {
@@ -265,29 +361,6 @@ function noseOf(
         d = 1 + Math.cos(bend(i));
       return [x + (u[0] + v[0]) / d, y + (u[1] + v[1]) / d];
     }),
-    head = before === undefined ? [] : [between(at(-1), at(0), 1 - before)],
-    tail =
-      after === undefined ? [] : [between(at(count), at(count + 1), after)],
-    corners = outline.slice(0, count + 1),
-    rest = outline.slice(count + 1),
-    lead = head.length;
-  const roof = [
-    ...(lead ? head : [corners[0]!, edge[0]!]),
-    ...edge.slice(1, -1),
-    ...(tail.length ? tail : [edge.at(-1)!, corners.at(-1)!]),
-    ...rest,
-  ];
-  return {
-    pane,
-    profile,
-    outline: [...head, ...corners, ...tail, ...rest],
-    panes: Array.from({ length: count }, (_, i) => i + lead),
-    cheeks: [...(lead ? [0] : []), ...(tail.length ? [lead + count] : [])],
-    roof,
-    steps: [
-      ...(lead ? [] : [0]),
-      ...(tail.length ? [] : [roof.length - rest.length - 2]),
-    ],
   };
 }
 /** A small house on the roof, over the front rooms, where nothing else stands. */
@@ -430,11 +503,17 @@ function slope(
         "nose.rib",
         "frame",
         slot,
-        [out + own * 0.4, 1],
+        [out + own * 0.4, 0.7],
         [u - half, u + half],
         [lean, lean],
         { skip: "", skin: "plain" },
       ),
+    /** Behind the glass the frame is wider and dark: it has a depth. */
+    seal = (u: Range, lean: number) =>
+      bars("nose.seal", "frame", "dark", [-0.9, 3.4], u, [lean, lean], {
+        skip: "",
+        skin: "plain",
+      }),
     thick = Math.min(2.2, length * 0.06),
     smooth = (k: 0 | 1) => !!curve && !(k ? curve.last : curve.first);
   // Thick pillars where two sides meet, and where the glass ends.
@@ -455,25 +534,21 @@ function slope(
       2.8,
     );
   const n = curve ? 1 : Math.max(1, Math.round(length / pane));
-  // Light of the sky on the glass, a broad and a thin streak on a pane.
+  // Light of the sky: one soft streak on a pane, brightest along its middle.
   if (!curve && length > 26)
-    for (let k = 0; k < n; k++)
-      for (const [at, half] of [
-        [0.34, 2.6],
-        [0.52, 0.8],
-      ] as const) {
-        const t = (k + at) / n,
-          lean = ends[0] * (1 - t) + ends[1] * t + 0.35;
-        bars(
-          "nose.glint",
-          "glass",
-          "glass",
-          [0.12, 0],
-          [length * t - half, length * t + half],
-          [lean, lean],
-          { hide: [0, 1, 2], shade: 3 },
-        );
-      }
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.36) / n,
+        m = length * t,
+        wide = Math.min(7, (length / n) * 0.2),
+        lean = ends[0] * (1 - t) + ends[1] * t + 0.35;
+      for (const [part, along] of [
+        ["nose.glint.in", [m - wide, m]],
+        ["nose.glint.out", [m, m + wide]],
+      ] as [string, Range][])
+        bars(part, "glass", "glass", [0.12, 0], along, [lean, lean], {
+          hide: [0, 1, 2],
+        });
+    }
   for (let k = 1; k < n; k++) {
     const t = k / n;
     rib(
@@ -483,6 +558,17 @@ function slope(
       "secondary",
       2,
     );
+  }
+  if (!curve) {
+    seal([0.2, thick * 2 + 1.6], ends[0]);
+    seal([length - thick * 2 - 1.6, length - 0.2], ends[1]);
+    for (let k = 1; k < n; k++) {
+      const t = k / n;
+      seal(
+        [length * t - thick * 0.6 - 1.3, length * t + thick * 0.6 + 1.3],
+        ends[0] * (1 - t) + ends[1] * t,
+      );
+    }
   }
   // A bar at every bend.
   profile
@@ -503,7 +589,8 @@ function slope(
 /** Everything above the foot of one glass side of a hull. */
 export function noseSide(
   pen: Pen,
-  volume: StructureVolume & { nose: Nose },
+  { outline }: StructureVolume,
+  nose: Glazing,
   i: number,
   {
     length,
@@ -523,8 +610,7 @@ export function noseSide(
     dark: boolean;
   },
 ) {
-  const { outline, nose } = volume,
-    { panes, cheeks } = nose,
+  const { panes, cheeks } = nose,
     n = outline.length,
     before = (i + n - 1) % n,
     after = (i + 1) % n,
@@ -615,11 +701,12 @@ export function noseSide(
     pen.prism(
       "nose.cheek",
       "plate",
-      "primary",
+      dark ? "secondary" : "primary",
       "along",
       // A hair lower than the roof.
       [...below(profile, top - 0.4), [0, top - 0.4]],
-      k ? [length - 3, length] : [0, 3],
+      // Its end stands a hair before the end of the frame.
+      k ? [length - 3, length + 0.2] : [-0.2, 3],
       { skin: "plain" },
     );
   });
@@ -676,47 +763,58 @@ export function noseSide(
       { skin: "plain" },
     );
 }
-/** What one sees through the glass from outside: a deck, desks with screens, a
- * bulkhead with lamps. In the rooms stands the real equipment. */
+/** What one sees through the glass from outside: a deck, a lit bulkhead, and desks
+ * with screens or a place to sit. In the rooms stands the real equipment. */
 export function noseInside(
   out: BuiltStructure,
   input: StructureInput,
-  { outline, nose, z }: StructureVolume & { nose: Nose },
+  { outline, z }: StructureVolume,
+  { panes, cheeks, bay }: Glazing,
 ) {
-  const { panes, cheeks } = nose,
-    n = outline.length,
-    run = [...panes, ...cheeks].flatMap((i) => [
-      outline[i]!,
-      outline[(i + 1) % n]!,
-    ]),
-    [x0, x1, y0, y1] = [
+  const n = outline.length,
+    side = (i: number) => [outline[i]!, outline[(i + 1) % n]!] as const,
+    // It looks out over its longest side, fore or to one side of the ship.
+    main = panes.reduce((a, b) =>
+      lengthOf(...side(b)) > lengthOf(...side(a)) + 0.01 ? b : a,
+    ),
+    quarter = bay
+      ? Math.round((turnOf(...side(main)) - Math.PI / 2) / (Math.PI / 2))
+      : 0,
+    face = (quarter * Math.PI) / 2,
+    [c, s] = [Math.round(Math.cos(face)), Math.round(Math.sin(face))],
+    /** (depth, along) as it looks out, and back. */
+    turned = ([x, y]: Pt2): Pt2 => [x * c + y * s, y * c - x * s],
+    back = ([d, w]: Pt2): Pt2 => [d * c - w * s, d * s + w * c],
+    run = [...panes, ...cheeks].flatMap((i) => side(i).map(turned)),
+    [d0, d1, w0, w1] = [
       Math.min(...run.map((p) => p[0])) - 1.5,
       Math.max(...run.map((p) => p[0])),
       Math.min(...run.map((p) => p[1])) - 0.5,
       Math.max(...run.map((p) => p[1])) + 0.5,
     ],
     flat = new Pen(out, "outside", { x: 0, y: 0, turn: 0 }),
-    loops = insetOutline(outline, 2),
     { floor } = input;
   for (const part of partsIn(
-    octagon([x0 * 16, x1 * 16], [y0 * 16, y1 * 16], 0),
-    loops,
+    octagon([d0 * 16, d1 * 16], [w0 * 16, w1 * 16], 0).map(back),
+    insetOutline(outline, 2),
   ))
     flat.prism(
       "nose.deck",
       "floor",
-      "secondary",
+      "primary",
       "up",
       part,
       [floor - 1, floor],
       {
         skip: "<|",
         skin: "panel",
+        shade: 0.62,
       },
     );
-  // The bulkhead looks to the bow.
-  const wall = new Pen(out, "outside", { x: x0, y: y1, turn: -Math.PI / 2 }),
-    w = (y1 - y0) * 16;
+  const [x, y] = back([d0, w1]),
+    wall = new Pen(out, "outside", { x, y, turn: face - Math.PI / 2 }),
+    w = (w1 - w0) * 16,
+    warm = bay ? "emit_b" : "emit_a";
   wall.box(
     "nose.back",
     "plate",
@@ -725,22 +823,51 @@ export function noseInside(
     [0, w],
     [0, 1],
     [floor, z[1] - 2],
-    { skip: "<|", skin: "panel" },
+    {
+      skip: "<|",
+      skin: "panel",
+      shade: 1.25,
+    },
   );
-  for (let u = 10; u < w - 18; u += 26)
+  // One long lamp under the roof lights the room, small ones stand in the wall.
+  wall.box(
+    "nose.line",
+    "light",
+    warm,
+    "across",
+    [w * 0.12, w * 0.88],
+    [1, 1.3],
+    [z[1] - 8, z[1] - 6.6],
+    {
+      skip: "<",
+    },
+  );
+  for (let u = 12; u < w - 20; u += 30)
     wall.box(
       "nose.line",
       "light",
-      (u / 26) % 2 < 1 ? "emit_a" : "emit_b",
+      bay ? "emit_b" : (u / 30) % 2 < 1 ? "emit_a" : "emit_b",
       "across",
       [u, u + 9],
       [1, 1.3],
-      [floor + 17, floor + 23],
+      [floor + 17, floor + 22],
       { skip: "<" },
     );
+  if (bay) {
+    // A sofa along the wall, and a low table before it.
+    const seat = (u: Range, v: Range, up: Range, slot: StructureSlot) =>
+      wall.box("nose.seat", "service", slot, "up", u, v, up, {
+        skip: "<",
+        soft: [0.8, 0.9],
+        skin: "plain",
+      });
+    seat([w * 0.16, w * 0.84], [5, 14], [floor + 2, floor + 7], "accent");
+    seat([w * 0.16, w * 0.84], [1.6, 5], [floor + 2, floor + 14], "accent");
+    seat([w * 0.36, w * 0.64], [20, 28], [floor + 1, floor + 6], "secondary");
+    return;
+  }
   for (const i of panes) {
-    const a = outline[i]!,
-      b = outline[(i + 1) % n]!,
+    const [a, b] = side(i),
       length = lengthOf(a, b) * TEXELS;
     if (length < 40 || curveAt(outline, i)) continue;
     const pen = new Pen(out, "outside", frameOf(a, b)),
@@ -754,34 +881,96 @@ export function noseInside(
         [u, u + 22],
         [9, 18],
         [floor, floor + 11],
-        { skip: "<", skin: "plain", soft: [0.8, 0.9] },
+        {
+          skip: "<",
+          skin: "plain",
+          soft: [0.8, 0.9],
+        },
       );
-      pen.box(
-        "nose.line",
-        "light",
-        "emit_a",
-        "up",
-        [u + 3, u + 13],
-        [12, 16.4],
-        [floor + 11, floor + 11.3],
-        { skip: "<" },
-      );
-      pen.box(
-        "nose.line",
-        "light",
-        "emit_b",
-        "up",
-        [u + 15, u + 19],
-        [12, 14],
-        [floor + 11, floor + 11.3],
-        { skip: "<" },
-      );
+      for (const [slot, v, across] of [
+        ["emit_a", [u + 3, u + 13], [12, 16.4]],
+        ["emit_b", [u + 15, u + 19], [12, 14]],
+      ] as [StructureSlot, Range, Range][])
+        pen.box(
+          "nose.line",
+          "light",
+          slot,
+          "up",
+          v,
+          across,
+          [floor + 11, floor + 11.3],
+          {
+            skip: "<",
+          },
+        );
     }
-    if (length >= 48 && Math.abs(turnOf(a, b) - Math.PI / 2) < 0.8) {
-      const m = length / 2;
-      chair(pen, m, 32, floor);
-    }
+    if (length >= 48 && Math.abs(turnOf(a, b) - Math.PI / 2) < 0.8)
+      chair(pen, length / 2, 32, floor);
   }
+}
+/** The closed half of a bow beside a side cockpit: a sensor block on its edge, with
+ * a dark visor, so that the ship looks out of both halves. */
+export function noseMate(
+  out: BuiltStructure,
+  input: StructureInput,
+  { outline, nose, z: [, top] }: StructureVolume,
+) {
+  if (input.cockpit !== "side" || !nose) return;
+  const n = outline.length,
+    side = (i: number) => [outline[i % n]!, outline[(i + 1) % n]!] as const,
+    long = (i: number) => lengthOf(...side(i)) * TEXELS,
+    ahead = (i: number) => Math.sin(turnOf(...side(i))) > 0.25;
+  // The first side ahead that has room for it.
+  let i = Math.max(...nose.runs[0]!.panes, ...nose.runs[0]!.cheeks) + 1;
+  while (ahead(i) && long(i) < 30) i++;
+  if (!ahead(i)) return;
+  const [a, b] = side(i),
+    length = long(i);
+  const pen = new Pen(out, "outside", frameOf(a, b)),
+    [u, v]: Range = [5, length - 5],
+    block = (
+      part: string,
+      slot: StructureSlot,
+      along: Range,
+      across: Range,
+      up: Range,
+      look: Look & { cut?: number } = {},
+    ) =>
+      pen.box(part, "service", slot, "across", along, across, up, {
+        skip: "",
+        soft: [0.8, 0.9],
+        skin: "plain",
+        ...look,
+      });
+  block("nose.mate", "primary", [u, v], [-8, 15], [top - 9, top + 11], {
+    cut: 3,
+  });
+  // The visor stands proud of it, with a line of light and two eyes.
+  block("nose.visor", "dark", [u + 3, v - 3], [-10, -8], [top - 5, top + 6]);
+  pen.box(
+    "nose.line",
+    "light",
+    "emit_a",
+    "across",
+    [u + 5, v - 5],
+    [-10.3, -10],
+    [top + 2.6, top + 3.8],
+    { skip: ">" },
+  );
+  for (const m of [u + 7, v - 11])
+    pen.box(
+      "nose.line",
+      "light",
+      "emit_b",
+      "across",
+      [m, m + 4],
+      [-10.3, -10],
+      [top - 2.6, top - 0.2],
+      { skip: ">" },
+    );
+  // Strong feet hold it on the roof.
+  for (const m of [u + 2, v - 7])
+    block("nose.foot", "secondary", [m, m + 5], [12, 19], [top, top + 8]);
 }
 function chair(pen: Pen, m: number, across: number, floor: number) {
   pen.box(

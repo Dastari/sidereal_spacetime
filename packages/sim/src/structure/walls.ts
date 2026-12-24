@@ -27,6 +27,7 @@ import {
 import { bendAt, curveAt, mitreOf, smoothAt } from "./outline";
 import { equipment, service } from "./wall-equipment";
 import { doorway } from "./doors";
+import { glazingOf } from "./cockpit";
 
 /** Lengths of 4, 2 and 1 tiles that fill a run, the long ones first. */
 export function wallLengths(texels: number): number[] {
@@ -684,7 +685,8 @@ function glassLining(
   const pen = new Pen(out, room.id, { ...frame, ...pointAt(frame, 0, 2) }),
     { floor } = input,
     // Up to the sill.
-    rise = nose ? nose.profile[0]![1] - floor : 11;
+    glazing = glazingOf(nose, i),
+    rise = glazing ? glazing.profile[0]![1] - floor : 11;
   const curve = curveAt(outline, i),
     ends: Range = curve ? mitreOf(outline, i) : [0, 0],
     along: Range = curve ? [2 * ends[0], length + 2 * ends[1]] : [from, to];
