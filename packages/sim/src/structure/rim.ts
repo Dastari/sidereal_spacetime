@@ -17,6 +17,7 @@ interface Rim {
   tall: boolean;
   seed: string;
   curve: ReturnType<typeof curveAt>;
+  small?: boolean;
   /** Over upright glass: a flat edge that hides nothing of it. */
   flat?: boolean;
   /** Sides that meet in an inner corner cross: each has its own height. */
@@ -54,8 +55,9 @@ const rimBlock = (
 /** The rim of the roof: heavy blocks of different height with dark gaps, no band. */
 export function rimOf(
   pen: Pen,
-  { length, ends, top, tall, seed, curve, flat, own }: Rim,
+  { length, ends, top, tall, seed, curve, flat, own, small }: Rim,
 ) {
+  const low = small ? 0.65 : 1;
   const strip = (
     part: string,
     slot: StructureSlot,
@@ -113,7 +115,7 @@ export function rimOf(
       tall ? "primary" : "secondary",
       rimBlock(
         top,
-        (tall ? 6.7 : 3.3) + own,
+        (tall ? 6.7 : 3.15) + own,
         (tall ? 8.2 : 3) + own,
         tall,
         own,
@@ -140,7 +142,7 @@ export function rimOf(
       strip(
         "roof.rim",
         "secondary",
-        rimBlock(top, 3.3 + own, 3 + own, false, own),
+        rimBlock(top, 3.15 + own, 3 + own, false, own),
         u,
         "",
         1,
@@ -177,7 +179,7 @@ export function rimOf(
       "primary",
       rimBlock(
         top,
-        (kind ? 5.3 : 7.5) + own,
+        (kind ? 5.3 : 7.5) * low + own,
         (kind ? 6.2 : 8.2) + own,
         true,
         own,
@@ -210,7 +212,7 @@ export function rimOf(
         "secondary",
         [m - 9, m + 9],
         [-8.4 - own, 3],
-        [top - 4, top + 6.6 + own],
+        [top - 4, top + 6.6 * low + own],
         "plain",
       );
       pen.box(
@@ -227,9 +229,9 @@ export function rimOf(
       over(
         "roof.rim",
         "primary",
-        [a + 6, b - (k % 2 ? 17 : 6)],
+        [a + 6.15, b - (k % 2 ? 17.15 : 6.15)],
         [-10.6 - own, 5],
-        [top - 3, top + 9.6 + own],
+        [top - 3, top + 9.6 * low + own],
         "rail",
       );
       // A small warm lamp near one end of its face.
@@ -298,6 +300,7 @@ export function browOf(
       [-3.6 - own, top - 1.2],
     ],
     1,
+    0.2,
   );
 }
 /** The edge of a wall that is cut while walking. It has the plates of the rim of
@@ -384,7 +387,7 @@ export function cutRim(
           "frame",
           k % 2 ? "primary" : "secondary",
           "up",
-          [a - 3.5, a + 3.5],
+          [a - 3.65, a + 3.65],
           [-10.2, 1.6],
           [top - 5, top + 0.4],
           { skip: "<", soft: [0.8, 0.9], skin: "edge" },

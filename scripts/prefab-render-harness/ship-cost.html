@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>What the ships cost: today and new</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #05070b;
+        color: #dfe8ff;
+        font:
+          15px/1.45 "Helvetica Neue",
+          Arial,
+          sans-serif;
+      }
+      iframe {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1920px;
+        height: 1080px;
+        border: 0;
+        pointer-events: none;
+        transform-origin: 0 0;
+      }
+      #panel {
+        position: absolute;
+        left: 16px;
+        top: 16px;
+        padding: 12px 16px;
+        background: rgba(5, 8, 18, 0.86);
+        border: 1px solid #35508f;
+        max-width: 620px;
+      }
+      td,
+      th {
+        padding: 1px 14px 1px 0;
+        text-align: left;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="panel">Loading</div>
+    <script type="module" src="./ship-cost.ts"></script>
+  </body>
+</html>

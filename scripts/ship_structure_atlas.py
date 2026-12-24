@@ -5,10 +5,10 @@ Every tile is a height field of real size, drawn with a few tools of a plate mak
 raise, sink, groove, bolt, louvre. The normal map, the soft dark of the gaps, the worn
 edges and the dirt all come from that one height field, so they always agree.
 
-  python3 scripts/ship_structure_atlas.py OUT_DIR [--size 2048]
+  python3 scripts/ship_structure_atlas.py OUT_DIR
 
-relief.png  R G normal (tangent space, +v up)   B height   A light that reaches the place
-paint.png   R tone of the paint (128 = as it is)   G dark metal   B second colour   A roughness
+relief.webp  R G normal (tangent space, +v up)   B height   A light that reaches the place
+paint.webp   R tone of the paint (128 = as it is)   G dark metal   B second colour   A roughness
 atlas.json  place of every tile, in parts of the atlas, and its size in metres
 """
 import argparse
@@ -696,8 +696,78 @@ def tread(t, v):
     t.tone *= 1 + 0.16 * t.on(d) * keep
 
 
+def weld(t, d, wide=0.022):
+    """A bead of weld along an edge: a row of small drops."""
+    a = np.clip(1 - np.abs(d) / wide, 0, 1)
+    drops = 0.55 + 0.45 * np.sin((t.x + t.y) * 150) * np.sin((t.x - t.y) * 150)
+    t.H += 0.016 * a**0.5 * drops
+    t.paint(np.abs(d) - wide * 0.6, dark=0.5, second=0.12, k=0.7)
+
+
+def rust(t, near, k=1.0):
+    """Brown stains; `near` says where, 0 to 1."""
+    a = np.clip(near, 0, 1) * smooth((t.cloud(0.42, 0.16, 0.05) - 0.44) / 0.14) * k
+    # Red over grey is brown; with dark metal as well it would be bare.
+    t.second = np.maximum(t.second, a * 0.3 * (1 - t.dark))
+    t.tone *= 1 - 0.3 * a
+
+
+def patched(t, v):
+    """A plate that was mended: sheets welded on, paint of another ship, rust."""
+    w, h, r = t.w, t.h, t.rng
+    t.panels([], [], spread=0.05)
+    t.bolts(0, 0, w, h, 0.17, 0.02)
+    if v % 2 == 0:
+        # A broad field of older paint with a line at its edge, half worn away.
+        x = w * (0.3 if v else 0.62)
+        d = np.maximum(t.x - x, -t.x) + 0.05 * (t.noise(0.13) - 0.5) + 0.03 * (t.noise(0.04) - 0.5)
+        t.paint(d, tone=1.75, k=0.85)
+        t.paint(np.abs(t.x - x - 0.17) - 0.05 + 0.03 * (t.noise(0.05) - 0.4), second=1, k=0.8)
+    near = np.zeros_like(t.H)
+    sheets = {
+        0: [(0.5, 0.35, 1.75, 1.1, 0.55), (2.7, 0.2, 3.75, 0.85, 1.5)],
+        1: [(0.3, 0.25, 1.5, 1.2, 1.45), (1.85, 0.5, 2.7, 1.3, 0.6)],
+        2: [(1.35, 0.3, 2.65, 1.15, 0.6)],
+        3: [(0.3, 0.3, 1.25, 1.15, 1.5), (1.0, 0.18, 1.75, 0.72, 0.62)],
+        4: [(0.75, 0.4, 1.75, 1.2, 0.6)],
+    }[v]
+    for x0, y0, x1, y1, tone in sheets:
+        d = t.rect(x0, y0, x1, y1, 0.09)
+        t.clear(t.on(d))
+        t.lift(d, 0.026, 0.01)
+        t.paint(d, tone=tone, dark=0, second=0)
+        weld(t, d)
+        t.bolts(x0, y0, x1, y1, 0.1, 0.017)
+        near = np.maximum(near, np.clip(1 - np.abs(d) / 0.22, 0, 1))
+        # It runs down from the lower edge.
+        below = np.clip(1 - (y0 - t.y) / 0.5, 0, 1) * (t.y < y0) * (t.x > x0) * (t.x < x1)
+        near = np.maximum(near, below * (0.35 + 0.65 * t.noise(0.07)))
+    rust(t, near)
+    rust(t, np.clip(1 - np.minimum(np.minimum(t.x, w - t.x), np.minimum(t.y, h - t.y)) / 0.2, 0, 1), 0.7)
+
+
+def cargo_lid(t, v):
+    """One leaf of a great hatch over a hold: strong ribs, hazard stripes at the edge
+    where it opens, hinges at the other."""
+    w, h = t.w, t.h
+    t.panels([w / 2], [], spread=0.04)
+    # It is never turned: the stripes lie where it opens.
+    t.letters = True
+    for x in (0.5, 1.5, 2.5, 3.5):
+        d = t.rect(x - 0.36, 0.42, x + 0.36, h - 0.3, 0.07)
+        t.lift(d, -0.035, 0.02)
+        t.tone *= 1 - 0.2 * t.on(d)
+        t.bolts(x - 0.36, 0.42, x + 0.36, h - 0.3, -0.06, 0.015)
+        t.lift(t.rect(x - 0.16, h - 0.13, x + 0.16, h, 0.02), 0.045, 0.012)
+        t.paint(t.rect(x - 0.12, h - 0.1, x + 0.12, h - 0.02), dark=0.7)
+    t.hazard(0.05, 0.05, w - 0.05, 0.25, 0.2)
+    t.groove(t.rect(0.05, 0.05, w - 0.05, 0.25), 0.01, 0.012)
+    for x in (1.0, 3.0):
+        t.slot(x - 0.07, 0.6, x + 0.07, 0.9, 0.045)
+
+
 TILES = [
-    # name, metres, painter, variant, grime, wear
+    # name, metres, painter, variant
     ("plate.4x3.a", 4, 3, plate_a, 0),
     ("plate.4x3.b", 4, 3, plate_b, 1),
     ("plate.4x2.a", 4, 2, plate_a, 1),
@@ -771,6 +841,12 @@ TILES = [
     ("floor.1x1.a", 1, 1, floor, 0),
     ("tread.2x1.a", 2, 1, tread, 0),
     ("tread.1x1.a", 1, 1, tread, 0),
+    ("patched.4x2.a", 4, 1.5, patched, 0),
+    ("patched.3x2.a", 3, 1.5, patched, 1),
+    ("patched.3x2.b", 3, 1.5, patched, 2),
+    ("patched.2x2.a", 2, 1.5, patched, 3),
+    ("patched.2x2.b", 2, 1.5, patched, 4),
+    ("cargo.4x2.a", 4, 1.5, cargo_lid, 0),
 ]
 
 
@@ -845,11 +921,12 @@ def main():
         table[name] = [round(n / size, 6) for n in (x, y, nx, ny)] + [w, h, int(letters)]
     for name, source in (("relief", relief), ("paint", paint)):
         im = Image.fromarray(np.round(np.clip(source, 0, 1) * 255).astype(np.uint8)[::-1], "RGBA")
-        im.save(a.out / f"{name}.png", optimize=True)
+        save = dict(lossless=True, quality=100, method=6, exact=True)
+        im.save(a.out / f"{name}.webp", **save)
         # The low setting of the graphics.
         planes = [p.resize((size // 2, size // 2), Image.BOX) for p in im.split()]
-        Image.merge("RGBA", planes).save(a.out / f"{name}-{size // 2}.png", optimize=True)
-        print(name, (a.out / f"{name}.png").stat().st_size)
+        Image.merge("RGBA", planes).save(a.out / f"{name}-{size // 2}.webp", **save)
+        print(name, (a.out / f"{name}.webp").stat().st_size)
     (a.out / "atlas.json").write_text(json.dumps(table, indent=0) + "\n")
 
 
