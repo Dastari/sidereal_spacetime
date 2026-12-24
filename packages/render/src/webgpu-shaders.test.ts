@@ -33,6 +33,8 @@ import {
 import { material as environmentMaterial } from "./environment/index";
 import * as environmentShaders from "./environment/shaders";
 import { hyperspaceFragment } from "./environment/hyperspace";
+import { GATE_LOOKS } from "@sidereal/content/jump-gates";
+import { createCurtain } from "./jump-gate";
 import { InstrumentMotion } from "./prefab-ship/orbital-instrument-motion";
 import { createObjectOutline } from "./object-outline";
 import { createSelectionSilhouette } from "./selection-silhouette";
@@ -313,6 +315,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       "#define JUMP_SKY_CUBE\n" + hyperspaceFragment,
       false,
     );
+    createCurtain(scene, new TransformNode("gate", scene), GATE_LOOKS.halves!);
     const { failures, modules } = await compileScene(scene);
     expectClean(failures, "environment shaders");
     expect(modules).toBeGreaterThanOrEqual(fragments.length * 2);

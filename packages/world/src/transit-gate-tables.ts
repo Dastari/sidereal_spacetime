@@ -130,4 +130,6 @@ export const visibleTransitGateProjection = t.row("TransitGateStatus", {
   powerAvailableMW: t.f64(),
   reasonCode: t.string(),
   revision: t.u64(),
+  /** `@sidereal/content/jump-gates`; "" without a picture. */
+  look: t.string(),
 });

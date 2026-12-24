@@ -1,0 +1,171 @@
+{
+  "schema": "sidereal.station-plan.v1",
+  "id": "gate-half",
+  "revision": 1,
+  "name": "Gate",
+  "status": "test",
+  "districts": [
+    {
+      "id": "control",
+      "letter": "C",
+      "color": "#e9d8a6",
+      "name": "Control"
+    },
+    {
+      "id": "works",
+      "letter": "W",
+      "color": "#b9896a",
+      "name": "Works"
+    }
+  ],
+  "deckPitchM": 5,
+  "clearHeightM": 4,
+  "wings": [
+    {
+      "id": "main",
+      "shape": "rect",
+      "origin": [-52, -16],
+      "angleDeg": 0,
+      "bounds": [0, 0, 20, 32],
+      "decks": [2, 3]
+    },
+    {
+      "id": "north",
+      "shape": "rect",
+      "origin": [-34.911711, 25.359031],
+      "angleDeg": 122,
+      "bounds": [0, 0, 24, 12],
+      "decks": [2]
+    },
+    {
+      "id": "south",
+      "shape": "rect",
+      "origin": [-45.088289, -19.0],
+      "angleDeg": -122,
+      "bounds": [0, 0, 24, 12],
+      "decks": [2]
+    }
+  ],
+  "joints": [
+    {
+      "id": "joint-north",
+      "deck": 2,
+      "width": 5,
+      "a": {
+        "wing": "main",
+        "room": "field-room",
+        "at": [12, 32]
+      },
+      "b": {
+        "wing": "north",
+        "room": "north-arm",
+        "at": [0, 6]
+      }
+    },
+    {
+      "id": "joint-south",
+      "deck": 2,
+      "width": 5,
+      "a": {
+        "wing": "main",
+        "room": "field-room",
+        "at": [12, 0]
+      },
+      "b": {
+        "wing": "south",
+        "room": "south-arm",
+        "at": [0, 6]
+      }
+    }
+  ],
+  "rooms": [
+    {
+      "id": "field-room",
+      "wing": "main",
+      "deck": 2,
+      "rect": [0, 0, 20, 32],
+      "kind": "room",
+      "district": "control",
+      "name": "Field room",
+      "code": "2-FIELD-ROOM",
+      "access": "staff",
+      "storeys": 1,
+      "outer": [
+        {
+          "side": "e",
+          "from": 10,
+          "to": 22,
+          "skin": "glass"
+        }
+      ]
+    },
+    {
+      "id": "gate-control",
+      "wing": "main",
+      "deck": 3,
+      "rect": [0, 8, 16, 24],
+      "kind": "room",
+      "district": "control",
+      "name": "Gate control",
+      "code": "3-GATE-CONTROL",
+      "access": "staff",
+      "storeys": 1,
+      "outer": [
+        {
+          "side": "e",
+          "skin": "glass"
+        }
+      ]
+    },
+    {
+      "id": "north-arm",
+      "wing": "north",
+      "deck": 2,
+      "rect": [0, 0, 24, 12],
+      "kind": "room",
+      "district": "works",
+      "name": "North arm",
+      "code": "2-NORTH-ARM",
+      "access": "staff",
+      "storeys": 1
+    },
+    {
+      "id": "south-arm",
+      "wing": "south",
+      "deck": 2,
+      "rect": [0, 0, 24, 12],
+      "kind": "room",
+      "district": "works",
+      "name": "South arm",
+      "code": "2-SOUTH-ARM",
+      "access": "staff",
+      "storeys": 1
+    }
+  ],
+  "doors": [],
+  "links": [
+    {
+      "id": "lift",
+      "name": "Lift",
+      "wing": "main",
+      "kind": "lift",
+      "rect": [3, 14, 6, 17],
+      "stops": [
+        {
+          "deck": 2,
+          "room": "field-room",
+          "side": "e"
+        },
+        {
+          "deck": 3,
+          "room": "gate-control",
+          "side": "e"
+        }
+      ]
+    }
+  ],
+  "berths": [],
+  "lanes": [],
+  "routes": [],
+  "fixtures": []
+}

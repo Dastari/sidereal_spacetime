@@ -30,6 +30,7 @@ import {
   STATION_FURNISH_NOT_OVER,
   STATION_FURNISH_RUNS,
 } from "@sidereal/content/station-furnish";
+import { GATE_LOOKS } from "@sidereal/content/jump-gates";
 import type {
   DeckColliderSegment,
   DeckObstacle,
@@ -734,6 +735,7 @@ export interface StationPlanDocument {
 /** Plans that ship with the game. */
 export const PINNED_STATION_PLANS: readonly StationPlanDocument[] = [
   { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
+  ...Object.values(GATE_LOOKS).map(({ plan }) => ({ plan })),
 ];
 export const pinnedStationPlan = (planId: string, revision: number) =>
   PINNED_STATION_PLANS.find(
