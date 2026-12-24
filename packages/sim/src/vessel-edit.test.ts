@@ -1023,22 +1023,28 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
     expect(wrongTurn?.code).toBe("hull.turn");
     expect(wrongTurn?.text).toMatch(/Turn this hull tile \(R\)/i);
 
-    // Every player slope and convex arc shape finds a valid placement on Heron, builds cleanly with
-    // zero structure layerErrors (inside and outside), and returns 100% of material on removal.
-    const baseMaterials = shipMaterials(heron, catalog).built;
+    // Every player slope and convex arc shape finds a valid placement on a broad hull side (Mule),
+    // builds cleanly with zero structure layerErrors (inside and outside), and returns 100% of material on removal.
+    const muleForShapes = prefabById("ind.m.mule-plan")!;
+    const baseMaterials = shipMaterials(muleForShapes, catalog).built;
     for (const shape of PLAYER_HULL_SHAPES) {
       if (shape === "square") continue;
       expect(
-        hasHullAddSpot(heron, shape, catalog, PLAYER_PROFILE),
-        `${shape} has spot on Heron`,
+        hasHullAddSpot(muleForShapes, shape, catalog, PLAYER_PROFILE),
+        `${shape} has spot on Mule`,
       ).toBe(true);
-      let placedDoc = heron;
+      let placedDoc = muleForShapes;
       let placedCmd: VesselCommand | undefined;
       for (const orient of hullTileOrientations(shape)) {
-        const spots = hullAddCandidates(heron, catalog, PLAYER_PROFILE, {
-          shape,
-          ...orient,
-        });
+        const spots = hullAddCandidates(
+          muleForShapes,
+          catalog,
+          PLAYER_PROFILE,
+          {
+            shape,
+            ...orient,
+          },
+        );
         if (!spots.length) continue;
         const cell = spots[0]!;
         const cmd: VesselCommand = {
@@ -1048,7 +1054,7 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
           rot: orient.rot,
           reflected: orient.reflected,
         };
-        const res = edit(heron, [cmd], PLAYER_PROFILE);
+        const res = edit(muleForShapes, [cmd], PLAYER_PROFILE);
         expect(res.ok, `${shape} at ${cell}`).toBe(true);
         if (res.ok) {
           placedDoc = res.document;
@@ -1143,6 +1149,57 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
       expect(shipMaterials(swapReplay.document, catalog).built).toEqual(
         shipMaterials(swapped.document, catalog).built,
       );
+    }
+
+    // Loose wedge / 1 m neck guards (#940): refuse dangling a slope3 off a 1 m short leg
+    // or placing any slope/arc onto a 1 m-wide protruding hull finger.
+    const mule = prefabById("ind.m.mule-plan")!;
+    const dangling = edit(
+      mule,
+      [
+        {
+          do: "hull-add",
+          cell: [3, 8],
+          shape: "slope3",
+          rot: 0,
+          reflected: false,
+        },
+      ],
+      PLAYER_PROFILE,
+    );
+    expect(dangling.ok).toBe(false);
+    if (!dangling.ok) {
+      expect(dangling.problems[0]?.code).toBe("hull.neck");
+      expect(dangling.problems[0]?.text).toMatch(/2 m|add hull tiles/i);
+    }
+
+    const withFinger = edit(
+      WREN_PLAN,
+      [{ do: "hull-add", cell: [6, 4] }],
+      PLAYER_PROFILE,
+    );
+    expect(withFinger.ok).toBe(true);
+    if (withFinger.ok) {
+      const onFinger = edit(
+        withFinger.document,
+        [
+          {
+            do: "hull-add",
+            cell: [6, 5],
+            shape: "slope1",
+            rot: 0,
+            reflected: false,
+          },
+        ],
+        PLAYER_PROFILE,
+      );
+      expect(onFinger.ok).toBe(false);
+      if (!onFinger.ok) {
+        expect(onFinger.problems[0]?.code).toBe("hull.neck");
+        expect(onFinger.problems[0]?.text).toMatch(
+          /1 m wide|add hull tiles beside it first/i,
+        );
+      }
     }
   });
 });

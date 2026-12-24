@@ -517,11 +517,8 @@ export function hullSides(
       return;
     }
     // Beside a covered side a strip ends square, against the other part.
-    // Clamp acute wedge mitres so sharp slopes/arcs never shoot shards past the hull (#940).
     const ends = mitreOf(outline, i).map((by, k) =>
-        covered[(i + (k ? 1 : n - 1)) % n]
-          ? 0
-          : Math.max(-1.1, Math.min(1.1, by)),
+        covered[(i + (k ? 1 : n - 1)) % n] ? 0 : by,
       ) as Range,
       curve = curveAt(outline, i),
       /** Ends of a strip that covers part of this side. */
@@ -661,6 +658,11 @@ export function hullSides(
         low: sideMounts(input, a, b, z0 + 8),
         bare: heavy,
         ...(slanted?.upright && { glazed: true, gilded: !!input.crystals }),
+        ...(heavy &&
+          !glass &&
+          !input.crystals &&
+          curve &&
+          curve.plates <= 3 && { tightSeam: true }),
         dark: (u) => darkAt(a[0] + (Math.cos(frame.turn) * u) / TEXELS),
       });
     // The armour stays as thick as it is when the roof is open.
@@ -716,6 +718,7 @@ export function hullSides(
           [low, high],
           bays,
           heavy ? knee : undefined,
+          Boolean(heavy && !glass && !input.crystals && curve.plates <= 3),
         );
     }
     const bay = {
@@ -909,28 +912,47 @@ export function hullSides(
     if (by >= SMOOTH && !covered[(i + 1) % n]) {
       const at = new Pen(out, "outside", { x: b[0], y: b[1], turn: turns[i]! }),
         reach = Math.tan(by / 2);
+      // On a player-added 1 m acute slope tip (e.g. slope1 135°), chamfer the corner cap instead
+      // of extending a needle post far out into space (#940).
+      const sharpShort =
+        heavy &&
+        volume.rooms &&
+        by > 2.0 &&
+        Math.min(lengthOf(a, b), lengthOf(b, outline[(i + 2) % n]!)) <= 1.5;
       // One strong post round the corner, as deep as the plates beside it.
       const r = (heavy ? 9.4 : tall ? 6.4 : 3.4) * depth,
         arm = reach * r + (heavy ? 4.5 : tall ? 7 : 3),
+        pad = 2.5,
+        cap = Math.min(reach, 0.75) * r,
         [c, s] = [Math.cos(by), Math.sin(by)];
       at.prism(
         "hull.corner",
         "frame",
         !heavy && darkAt(b[0]) ? "secondary" : "primary",
         "up",
-        [
-          [-(arm - reach * r), 0],
-          [-(arm - reach * r), -r],
-          [reach * r, -r],
-          [c * (arm - reach * r) + s * r, s * (arm - reach * r) - c * r],
-          [c * (arm - reach * r), s * (arm - reach * r)],
-          [0, 0],
-        ],
+        sharpShort
+          ? [
+              [-pad, 0],
+              [-pad, -r],
+              [cap, -r],
+              [s * r - c * cap, -c * r - s * cap],
+              [c * pad + s * r, s * pad - c * r],
+              [c * pad, s * pad],
+              [0, 0],
+            ]
+          : [
+              [-(arm - reach * r), 0],
+              [-(arm - reach * r), -r],
+              [reach * r, -r],
+              [c * (arm - reach * r) + s * r, s * (arm - reach * r) - c * r],
+              [c * (arm - reach * r), s * (arm - reach * r)],
+              [0, 0],
+            ],
         [heavy ? knee - 1 : z0 + 2, z1 - (open && !tall ? 0 : rim - 0.4)],
         {
           soft: tall ? HEAVY : [0.3, 0.5],
           skip: "<",
-          hide: [4, 5],
+          hide: sharpShort ? [5, 6] : [4, 5],
           skin: "plain",
         },
       );
@@ -943,19 +965,37 @@ function curvedSide(
   pen: Pen,
   length: number,
   ends: Range,
-  { plate, first, last }: NonNullable<ReturnType<typeof curveAt>>,
+  { plate, plates, first, last }: NonNullable<ReturnType<typeof curveAt>>,
   [low, high]: Range,
   { high: full }: Belt,
   /** The armour starts down there, on the lower hull. */
   knee?: number,
+  tightSeam = false,
 ) {
   // Under a window there is only the foot.
   if (high - low < 1) return;
   // Thin seams: all plates together are one armoured corner.
-  const gap = knee === undefined ? 0.3 : 0.5,
-    span: Range = [first ? gap : 0, last ? length - gap : length],
+  const smoothM = Math.tan(SMOOTH / 2),
+    smoothFirst = Boolean(
+      tightSeam && first && plate > 0 && ends[0] > 0 && ends[0] < smoothM,
+    ),
+    smoothLast = Boolean(
+      tightSeam &&
+      last &&
+      plate < plates - 1 &&
+      ends[1] < 0 &&
+      -ends[1] < smoothM,
+    ),
+    gap = knee === undefined ? 0.3 : 0.5,
+    span: Range = [
+      first ? (smoothFirst ? 0.25 : gap) : 0,
+      last ? length - (smoothLast ? 0.25 : gap) : length,
+    ],
     foot = knee ?? low,
-    meet: Range = [first ? 0 : ends[0], last ? 0 : ends[1]],
+    meet: Range = [
+      first && !smoothFirst ? 0 : ends[0],
+      last && !smoothLast ? 0 : ends[1],
+    ],
     tall = full - low >= 12,
     step = low + (full - low) * 0.55;
   pen.strip(

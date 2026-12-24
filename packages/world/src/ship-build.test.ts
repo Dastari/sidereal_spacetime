@@ -910,12 +910,12 @@ it("adds and removes slope and arc hull tiles with walkability, airtightness, be
     throw new Error(`No valid ${shape} spot found on ship`);
   };
 
-  const slopeCmd = pickSpot(startBind.doc, "slope2");
-  change([slopeCmd]);
-
-  const afterSlopeBind = shipPrefabBinding(db(), S)!;
-  const arcCmd = pickSpot(afterSlopeBind.doc, "arc2");
+  const arcCmd = pickSpot(startBind.doc, "arc2");
   change([arcCmd]);
+
+  const afterArcBind = shipPrefabBinding(db(), S)!;
+  const slopeCmd = pickSpot(afterArcBind.doc, "slope2");
+  change([slopeCmd]);
 
   const afterBind = shipPrefabBinding(db(), S)!;
   const hullTiles =

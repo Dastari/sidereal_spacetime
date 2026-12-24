@@ -210,7 +210,8 @@ export function roof(
       [start, stop] = [covered[(i + n - 1) % n], covered[(i + 1) % n]].map(
         (by) => (by ? 0.4 : 0),
       ) as Range,
-      frame = frameOf(a, b);
+      frame = frameOf(a, b),
+      curve = curveAt(outline, i);
     rimOf(
       new Pen(
         out,
@@ -230,8 +231,15 @@ export function roof(
         top,
         tall,
         seed: `${input.id}:${volume.id}:rim:${i}`,
-        curve: curveAt(outline, i),
+        curve,
         flat: !!glazingOf(volume.nose, i)?.upright,
+        ...(volume.rooms && { clampShort: true }),
+        ...(input.belly &&
+          volume.rooms &&
+          !volume.glass.includes(i) &&
+          !input.crystals &&
+          curve &&
+          curve.plates <= 3 && { tightSeam: true }),
       },
     );
   });

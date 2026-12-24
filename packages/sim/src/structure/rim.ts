@@ -3,7 +3,7 @@ import { hash01 } from "@sidereal/content/construction-grammar";
 import { type Pt2, type StructureSlot } from "./layers";
 import { type Range } from "./input";
 import { type Pen, EDGE } from "./pen";
-import { type curveAt } from "./outline";
+import { SMOOTH, type curveAt } from "./outline";
 
 /** Texels that the rim of a roof covers, inside of the hull line. */
 export const RIM = 9,
@@ -22,6 +22,10 @@ interface Rim {
   flat?: boolean;
   /** Sides that meet in an inner corner cross: each has its own height. */
   own: number;
+  /** Keep internal convex curved-plate seams parallel instead of opening a wedge (#940). */
+  tightSeam?: boolean;
+  /** Clamp acute mitres on short 1 m hull edges so slope1 tips do not overhang (#940). */
+  clampShort?: boolean;
 }
 /** Outline of a block of the rim, (across, up): it hangs over the side of the hull.
  * The beam lies `in` texels within the blocks, so that no two faces share a plane. */
@@ -55,17 +59,28 @@ const rimBlock = (
 /** The rim of the roof: heavy blocks of different height with dark gaps, no band. */
 export function rimOf(
   pen: Pen,
-  { length, ends, top, tall, seed, curve, flat, own, small }: Rim,
+  {
+    length,
+    ends: rawEnds,
+    top,
+    tall,
+    seed,
+    curve,
+    flat,
+    own,
+    small,
+    tightSeam,
+    clampShort,
+  }: Rim,
 ) {
   const low = small ? 0.65 : 1;
-  const clampedEnds: Range = [
-    curve?.first && Math.abs(ends[0]) > 0.35
-      ? 0
-      : Math.max(-1.1, Math.min(1.1, ends[0])),
-    curve?.last && Math.abs(ends[1]) > 0.35
-      ? 0
-      : Math.max(-1.1, Math.min(1.1, ends[1])),
-  ];
+  const ends: Range =
+    clampShort && length <= 24
+      ? [
+          Math.abs(rawEnds[0]) > 1.2 ? Math.sign(rawEnds[0]) : rawEnds[0],
+          Math.abs(rawEnds[1]) > 1.2 ? Math.sign(rawEnds[1]) : rawEnds[1],
+        ]
+      : rawEnds;
   const strip = (
     part: string,
     slot: StructureSlot,
@@ -73,6 +88,7 @@ export function rimOf(
     u: Range,
     skip: string,
     shade: number,
+    mitre?: Range,
   ) =>
     pen.strip(
       part,
@@ -80,10 +96,7 @@ export function rimOf(
       slot,
       points,
       u,
-      [
-        u[0] < 0.01 ? clampedEnds[0] : 0,
-        u[1] > length - 0.01 ? clampedEnds[1] : 0,
-      ],
+      mitre ?? [u[0] < 0.01 ? ends[0] : 0, u[1] > length - 0.01 ? ends[1] : 0],
       { skip, shade, skin: "rail", hide: [0] },
     );
   if (flat) {
@@ -120,6 +133,23 @@ export function rimOf(
     0.8,
   );
   if (curve) {
+    const smoothM = Math.tan(SMOOTH / 2);
+    const smoothFirst = Boolean(
+      tightSeam &&
+      curve.first &&
+      curve.plate > 0 &&
+      ends[0] > 0 &&
+      ends[0] < smoothM,
+    );
+    const smoothLast = Boolean(
+      tightSeam &&
+      curve.last &&
+      curve.plate < curve.plates - 1 &&
+      ends[1] < 0 &&
+      -ends[1] < smoothM,
+    );
+    const u0 = curve.first ? (smoothFirst ? 0.2 : 0.3) : 0;
+    const u1 = length - (curve.last ? (smoothLast ? 0.2 : 0.3) : 0);
     // One armoured corner: every plate as high and as proud as the next.
     strip(
       "roof.rim",
@@ -131,9 +161,15 @@ export function rimOf(
         tall,
         own,
       ),
-      [curve.first ? 0.3 : 0, length - (curve.last ? 0.3 : 0)],
+      [u0, u1],
       `${curve.first ? "" : "<"}${curve.last ? "" : ">"}`,
       1,
+      smoothFirst || smoothLast
+        ? [
+            !curve.first || smoothFirst ? ends[0] : 0,
+            !curve.last || smoothLast ? ends[1] : 0,
+          ]
+        : undefined,
     );
     return;
   }
@@ -332,15 +368,7 @@ export function cutRim(
     closed: readonly Range[];
   },
 ) {
-  const clampedEnds: Range = [
-      curve?.first && Math.abs(ends[0]) > 0.35
-        ? 0
-        : Math.max(-1.1, Math.min(1.1, ends[0])),
-      curve?.last && Math.abs(ends[1]) > 0.35
-        ? 0
-        : Math.max(-1.1, Math.min(1.1, ends[1])),
-    ],
-    strip = (
+  const strip = (
       part: string,
       slot: StructureSlot,
       [out, foot, high]: [out: number, foot: number, high: number],
@@ -361,7 +389,7 @@ export function cutRim(
           [0.8 - out, top - foot],
         ],
         [u, v],
-        [u < 0.01 ? clampedEnds[0] : 0, v > length - 0.01 ? clampedEnds[1] : 0],
+        [u < 0.01 ? ends[0] : 0, v > length - 0.01 ? ends[1] : 0],
         { skip, shade, skin: "rail", hide: [0] },
       ),
     n = curve ? 1 : Math.max(1, Math.round(length / 44)),

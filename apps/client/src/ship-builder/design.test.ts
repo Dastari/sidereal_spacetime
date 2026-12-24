@@ -384,8 +384,8 @@ test("meets Ship Builder Rooms speed budget on Heron and Albatross (#940)", () =
 
 test("places, rotates with R, previews polygon, and removes slope and arc hull tiles (#940)", () => {
   const catalog = defaultPrefabComponentCatalog();
-  const heron = prefabById("fed.m.heron-plan")!;
-  const design = createShipDesign(heron, catalog);
+  const mule = prefabById("ind.m.mule-plan")!;
+  const design = createShipDesign(mule, catalog);
 
   const outside = shelfGroups(design, counter()).find(
     (g) => g.id === "outside",

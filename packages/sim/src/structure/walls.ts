@@ -534,9 +534,7 @@ export function lining(
         // There is no post either: it runs on into the corner.
         const starts = k === 1,
           stops = k === cuts.length - 1,
-          [rawFrom, rawTo] = mitreOf(outline, i),
-          from = Math.max(0, Math.min(1.1, rawFrom)),
-          to = Math.min(0, Math.max(-1.1, rawTo));
+          [from, to] = mitreOf(outline, i);
         new Pen(out, "outside", frame).strip(
           "hull.back",
           "core",

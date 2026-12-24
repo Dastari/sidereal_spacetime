@@ -35,6 +35,7 @@ import {
   PILOT_CHAIR,
   PREFAB_FIXTURE_DESIGNS,
   WAKE_ZONE_ID,
+  canopySegments,
   deckApproachZones,
   deriveInterior,
   fixtureIssues,
@@ -66,6 +67,7 @@ import {
   type VolumeGeometry,
 } from "@sidereal/content/ship-prefab";
 import { engineExhaustBlocked } from "./ship-build-check";
+import { bendAt } from "./structure/outline";
 import { outsidePlan, vesselPlan } from "./vessel-plan";
 
 /**
@@ -2468,6 +2470,52 @@ function hullAnalysisOf(
       }
     }
   }
+  // Protect every bridge canopy segment (not just its two endpoints) from being covered or removed.
+  if (hullGeom?.outline && canopyEndpoints.length) {
+    const canopyOnly = {
+      ...doc,
+      edges: doc.edges.filter(
+        (e) => (e.deck ?? 0) === 0 && e.type === "canopy",
+      ),
+    };
+    for (const [sa, sb] of canopySegments(
+      canopyOnly,
+      hullGeom.outline.outer,
+      0,
+    )) {
+      const dx = sb[0] - sa[0];
+      const dy = sb[1] - sa[1];
+      const len = Math.hypot(dx, dy);
+      if (len < 1e-6) continue;
+      // Pick the unit normal pointing outside the hull outline.
+      let nx = dy / len;
+      let ny = -dx / len;
+      const mx = (sa[0] + sb[0]) / 2;
+      const my = (sa[1] + sb[1]) / 2;
+      if (insideOutline(hullGeom.outline, mx + nx * 0.2, my + ny * 0.2)) {
+        nx = -nx;
+        ny = -ny;
+      }
+      const steps = Math.max(2, Math.ceil(len * 2));
+      for (let k = 1; k < steps; k++) {
+        const t = k / steps;
+        const px = sa[0] + dx * t;
+        const py = sa[1] + dy * t;
+        blockAdd(
+          Math.floor(px + nx * 0.45),
+          Math.floor(py + ny * 0.45),
+          "hull.wall",
+          "A bridge window opens onto this tile",
+        );
+        blockRemove(
+          Math.floor(px - nx * 0.45),
+          Math.floor(py - ny * 0.45),
+          "hull.wall",
+          "A bridge window stands on this hull wall",
+        );
+      }
+    }
+  }
   // Protect canopy endpoint cells whose removal/addition would drop a canopy vertex from the outline.
   if (canopyEndpoints.length && hull) {
     const checkCanopyCell = (
@@ -2692,12 +2740,17 @@ function hullAnalysisOf(
 }
 
 interface StraightLegUnit {
+  /** Index of the straight side of the tile polygon that owns this 1 m unit. */
+  readonly legIndex: number;
   /** Neighboring cell outside this straight leg. */
   readonly nx: number;
   readonly ny: number;
   /** Local cell offset inside the tile [0..w-1, 0..h-1] that owns this straight unit segment. */
   readonly dx: number;
   readonly dy: number;
+  /** Outward unit step from the tile into the neighboring hull cell. */
+  readonly ox: number;
+  readonly oy: number;
   /** Midpoint and two 0.35 m offset points just inside the neighboring cell (0.05 m past the edge). */
   readonly probes: readonly (readonly [number, number])[];
 }
@@ -2717,6 +2770,7 @@ function straightLegUnits(spec: HullTileSpec): readonly StraightLegUnit[] {
     reflected: spec.reflected,
   });
   const out: StraightLegUnit[] = [];
+  let legIndex = 0;
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i]!;
     const b = poly[(i + 1) % poly.length]!;
@@ -2726,15 +2780,19 @@ function straightLegUnits(spec: HullTileSpec): readonly StraightLegUnit[] {
       const dir = b[0] > a[0] ? -1 : 1;
       const x0 = Math.round(Math.min(a[0], b[0]));
       const x1 = Math.round(Math.max(a[0], b[0]));
+      const thisLeg = legIndex++;
       for (let cx = x0; cx < x1; cx++) {
         const ny = dir < 0 ? y - 1 : y;
         const dy = dir < 0 ? y : y - 1;
         const py = y + dir * 0.05;
         out.push({
+          legIndex: thisLeg,
           nx: cx,
           ny,
           dx: cx,
           dy,
+          ox: 0,
+          oy: dir,
           probes: [
             [cx + 0.5, py],
             [cx + 0.15, py],
@@ -2748,15 +2806,19 @@ function straightLegUnits(spec: HullTileSpec): readonly StraightLegUnit[] {
       const dir = b[1] > a[1] ? 1 : -1;
       const y0 = Math.round(Math.min(a[1], b[1]));
       const y1 = Math.round(Math.max(a[1], b[1]));
+      const thisLeg = legIndex++;
       for (let cy = y0; cy < y1; cy++) {
         const nx = dir > 0 ? x : x - 1;
         const dx = dir > 0 ? x - 1 : x;
         const px = x + dir * 0.05;
         out.push({
+          legIndex: thisLeg,
           nx,
           ny: cy,
           dx,
           dy: cy,
+          ox: dir,
+          oy: 0,
           probes: [
             [px, cy + 0.5],
             [px, cy + 0.15],
@@ -2768,6 +2830,14 @@ function straightLegUnits(spec: HullTileSpec): readonly StraightLegUnit[] {
   }
   straightLegCache.set(k, out);
   return out;
+}
+
+/** True when any corner of `outer` forms an acute concave notch tighter than 45° (-137.5° bend). */
+function hasSharpConcaveNotch(outer: readonly Pt[]): boolean {
+  for (let i = 0; i < outer.length; i++) {
+    if (bendAt(outer, i) < -2.4) return true;
+  }
+  return false;
 }
 
 /** Number of contiguous hull runs along the 1-cell perimeter ring around [x..x+w-1, y..y+h-1]. */
@@ -2876,6 +2946,9 @@ export function hullTileReason(
     const outline = a.hullGeom?.outline;
     const legs = straightLegUnits(spec);
     let touchesStraight = false;
+    let maxLegContact = 0;
+    let hasWideNeck = false;
+    const legContacts = new Map<number, number>();
     const straightNeighborKeys = new Set<string>();
     for (const leg of legs) {
       const nx = x + leg.nx;
@@ -2888,6 +2961,21 @@ export function hullTileReason(
         leg.probes.every(([px, py]) => insideOutline(outline, x + px, y + py))
       ) {
         touchesStraight = true;
+        const count = (legContacts.get(leg.legIndex) ?? 0) + 1;
+        legContacts.set(leg.legIndex, count);
+        if (count > maxLegContact) maxLegContact = count;
+        if (!hasWideNeck) {
+          // Check that the hull behind this touching edge is wider than a 1 m protruding neck.
+          const tx = -leg.oy;
+          const ty = leg.ox;
+          const sideSolid = (cx: number, cy: number) =>
+            a.hullTileAt.has(`${cx},${cy}`) &&
+            (!outline || insideOutline(outline, cx + 0.5, cy + 0.5));
+          const flanked =
+            sideSolid(nx + tx, ny + ty) || sideSolid(nx - tx, ny - ty);
+          const backed = sideSolid(nx + leg.ox, ny + leg.oy);
+          if (flanked && (backed || count >= 2)) hasWideNeck = true;
+        }
       }
     }
     if (!touchesStraight) {
@@ -2918,7 +3006,22 @@ export function hullTileReason(
         text: "A hull tile must touch a straight side of the hull",
       };
     }
-    // Check whether adding this tile could enclose a hole, kiss a non-straight side, or alter a canopy vertex.
+    // Refuse loose wedges dangling off a 1 m short leg or a 1 m-wide hull neck (#940).
+    if (spec.shape !== "square") {
+      if (Math.max(w, h) >= 2 && maxLegContact < 2) {
+        return {
+          code: "hull.neck",
+          text: "Attach this piece along at least 2 m of hull side, or add hull tiles beside it first",
+        };
+      }
+      if (!hasWideNeck) {
+        return {
+          code: "hull.neck",
+          text: "Hull behind this piece is only 1 m wide — add hull tiles beside it first",
+        };
+      }
+    }
+    // Check whether adding this tile could enclose a hole, kiss a non-straight side, create a sharp notch, or alter a canopy vertex.
     const nearCanopy =
       spec.shape !== "square" &&
       a.canopyEndpoints.some(
@@ -2926,25 +3029,34 @@ export function hullTileReason(
           px >= x - 1 && px <= x + w + 1 && py >= y - 1 && py <= y + h + 1,
       );
     let nonStraightTouch = false;
+    let touchesShapedNeighbor = false;
     if (spec.shape !== "square") {
-      for (let dx = 0; dx < w && !nonStraightTouch; dx++) {
+      for (let dx = -1; dx <= w && !touchesShapedNeighbor; dx++) {
         for (const ny of [y - 1, y + h]) {
           const nk = `${x + dx},${ny}`;
-          if (a.hullTileAt.has(nk) && !straightNeighborKeys.has(nk))
+          if (!a.hullTileAt.has(nk)) continue;
+          if (!a.squareCells.has(nk)) touchesShapedNeighbor = true;
+          if (dx >= 0 && dx < w && !straightNeighborKeys.has(nk))
             nonStraightTouch = true;
         }
       }
-      for (let dy = 0; dy < h && !nonStraightTouch; dy++) {
+      for (
+        let dy = 0;
+        dy < h && (!nonStraightTouch || !touchesShapedNeighbor);
+        dy++
+      ) {
         for (const nx of [x - 1, x + w]) {
           const nk = `${nx},${y + dy}`;
-          if (a.hullTileAt.has(nk) && !straightNeighborKeys.has(nk))
-            nonStraightTouch = true;
+          if (!a.hullTileAt.has(nk)) continue;
+          if (!a.squareCells.has(nk)) touchesShapedNeighbor = true;
+          if (!straightNeighborKeys.has(nk)) nonStraightTouch = true;
         }
       }
     }
     if (
       nearCanopy ||
       nonStraightTouch ||
+      touchesShapedNeighbor ||
       hullRunsAroundRect(a.hullTileAt, x, y, w, h) >= 2
     ) {
       const geom = volumeGeometry({
@@ -2955,6 +3067,11 @@ export function hullTileReason(
         return {
           code: "hull.not-closed",
           text: "The hull must stay one closed shape with no holes",
+        };
+      if (spec.shape !== "square" && hasSharpConcaveNotch(geom.outline.outer))
+        return {
+          code: "hull.pinch",
+          text: "This leaves too sharp a notch in the hull — turn the piece (R) or fill the corner first",
         };
       if (
         nearCanopy &&

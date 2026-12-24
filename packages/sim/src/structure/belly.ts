@@ -4,7 +4,7 @@ import { hash01 } from "@sidereal/content/construction-grammar";
 import { TEXELS, toPlan, type Pt2, type StructureSlot } from "./layers";
 import { type Range } from "./input";
 import { type Look, type Pen, rectangle } from "./pen";
-import { type curveAt } from "./outline";
+import { SMOOTH, type curveAt } from "./outline";
 
 const HEAVY: [number, number] = [0.9, 0.95];
 interface Belly {
@@ -25,6 +25,8 @@ interface Belly {
   glazed?: boolean;
   /** A golden line runs round it. */
   gilded?: boolean;
+  /** Keep convex curved-plate seams backed by continuous flank (#940). */
+  tightSeam?: boolean;
 }
 /** Pieces of about four metres, cut where one has to stay low. */
 function pieces(length: number, low: readonly Range[]) {
@@ -70,6 +72,7 @@ export function belly(
     bare,
     glazed,
     gilded,
+    tightSeam,
   }: Belly,
 ) {
   const foot = top - Math.round(deep * 0.82),
@@ -79,15 +82,12 @@ export function belly(
     under = top - 5 - own,
     // Round a tight curve the sides behind each other would cross.
     reach = curve ? 8 : 14,
-    clampMitre = (v: number, limit = 1.1) =>
-      Math.max(-limit, Math.min(limit, v)),
     strip = (
       part: string,
       slot: StructureSlot,
       points: Pt2[],
       [u, v]: Range,
       look: Look = {},
-      mitreEnds: Range = ends,
     ) =>
       pen.strip(
         part,
@@ -95,24 +95,9 @@ export function belly(
         slot,
         points,
         [u, v],
-        [
-          u < 0.01 ? clampMitre(mitreEnds[0]) : 0,
-          v > length - 0.01 ? clampMitre(mitreEnds[1]) : 0,
-        ],
+        [u < 0.01 ? ends[0] : 0, v > length - 0.01 ? ends[1] : 0],
         { skin: "rail", hide: [0], ...look },
       ),
-    /** Interior strips (throat/keel) must never mitre outward past concave corners (#940). */
-    innerEnds: Range = [
-      Math.max(0, clampMitre(ends[0])),
-      Math.min(0, clampMitre(ends[1])),
-    ],
-    /** On curved arcs, end square where a sharp corner meets the first/last short chord. */
-    flankEnds: Range = curve
-      ? [
-          curve.first && Math.abs(ends[0]) > 0.35 ? 0 : ends[0],
-          curve.last && Math.abs(ends[1]) > 0.35 ? 0 : ends[1],
-        ]
-      : ends,
     /** From the inside at the bottom, round over the top. Above the deck it stays
      * outside of the hull line. */
     flank = (
@@ -121,13 +106,14 @@ export function belly(
       u: Range,
       slot: StructureSlot,
       look: Look = {},
+      inward = reach,
     ) =>
       strip(
         "hull.flank",
         slot,
         [
-          [reach, foot + own],
-          [reach, top - 5.2 - own],
+          [inward, foot + own],
+          [inward, top - 5.2 - own],
           [0.05, top - 5.2 - own],
           [0.05, up],
           [2.4 - out, up],
@@ -138,7 +124,6 @@ export function belly(
         ],
         u,
         look,
-        flankEnds,
       ),
     whole: Range = [0, length];
   // What one sees in the gaps, and the keel far inside.
@@ -154,7 +139,6 @@ export function belly(
     ],
     whole,
     { skip: "<>" },
-    innerEnds,
   );
   strip(
     "hull.keel",
@@ -168,7 +152,6 @@ export function belly(
     ],
     whole,
     { skip: "<>" },
-    innerEnds,
   );
   if (gilded && glazed)
     strip(
@@ -179,12 +162,42 @@ export function belly(
       { hide: [1], skin: "plain" },
     );
   if (curve) {
+    const smoothM = Math.tan(SMOOTH / 2);
+    const smoothFirst = Boolean(
+      tightSeam &&
+      curve.first &&
+      curve.plate > 0 &&
+      ends[0] > 0 &&
+      ends[0] < smoothM,
+    );
+    const smoothLast = Boolean(
+      tightSeam &&
+      curve.last &&
+      curve.plate < curve.plates - 1 &&
+      ends[1] < 0 &&
+      -ends[1] < smoothM,
+    );
+    const sharpFirst = Boolean(
+      curve.first && curve.plate === 0 && ends[0] >= 0.4 && ends[1] < 0,
+    );
+    const sharpLast = Boolean(
+      curve.last &&
+      curve.plate === curve.plates - 1 &&
+      ends[1] <= -0.4 &&
+      ends[0] > 0,
+    );
+    const u0 = !curve.first || smoothFirst || sharpFirst ? 0 : 0.3;
+    const u1 = !curve.last || smoothLast || sharpLast ? length : length - 0.3;
+    const skipStart = !curve.first || smoothFirst || sharpFirst ? "<" : "";
+    const skipEnd = !curve.last || smoothLast || sharpLast ? ">" : "";
+    const inward = sharpFirst || sharpLast ? 4 : reach;
     flank(
       7,
       high,
-      [curve.first ? 0.3 : 0, length - (curve.last ? 0.3 : 0)],
+      [u0, u1],
       "secondary",
-      { skip: `${curve.first ? "" : "<"}${curve.last ? "" : ">"}` },
+      { skip: `${skipStart}${skipEnd}` },
+      inward,
     );
     return;
   }
