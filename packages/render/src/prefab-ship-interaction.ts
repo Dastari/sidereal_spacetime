@@ -39,7 +39,8 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { IndicesArray } from "@babylonjs/core/types";
 import type { ObjectBounds } from "./object-on-screen";
-import { createObjectOutline } from "./object-outline";
+import { createSight } from "./in-sight";
+import { createSeenOutline } from "./seen-outline";
 import { G } from "@sidereal/content/construction-grammar";
 import {
   prefabOrigin,
@@ -572,6 +573,16 @@ export function objectProxyMesh(
   return hiddenProxy(proxy, shipRoot);
 }
 
+/** What is drawn of an object may stand this much out of its box, metres. */
+const BOX_EDGE_M = 0.12;
+const holds = ({ min, max }: Box, at: Vector3) =>
+  at.x > min.x - BOX_EDGE_M &&
+  at.x < max.x + BOX_EDGE_M &&
+  at.y > min.y - BOX_EDGE_M &&
+  at.y < max.y + BOX_EDGE_M &&
+  at.z > min.z - BOX_EDGE_M &&
+  at.z < max.z + BOX_EDGE_M;
+
 /**
  * Object picking of a prefab ship's placed objects in the current view (deck cut-away:
  * modules, furniture, doors, hull-side parts; flight: exterior parts). Only the selected object gets an outline.
@@ -584,6 +595,12 @@ export function createPrefabObjectPicker(
   isDeckView: () => boolean,
   /** Ship-local place an object stands at: false while a visitor is not shown its room. */
   isShown: (x: number, y: number, door: boolean) => boolean = () => true,
+  asks: {
+    /** The tooltip would show an action of this object under the cursor. */
+    offers?(id: string): boolean;
+    /** The room of what was selected has just been hidden. */
+    onLost?(): void;
+  } = {},
 ) {
   const origin = prefabOrigin(binding.doc);
   const objects = prefabShipObjects(
@@ -602,13 +619,14 @@ export function createPrefabObjectPicker(
   const localOrigin = Vector3.Zero();
   const localDir = Vector3.Zero();
   // Build a proxy only for the selected object, never on pointer movement.
-  const silhouette = createObjectOutline(scene);
+  const silhouette = createSeenOutline(scene);
+  const sight = createSight(scene);
   const viewRootName = `prefab-ship:${binding.doc.id}`;
   const selected = (() => {
     let mesh: Mesh | undefined;
     return {
       show(id: string | undefined) {
-        silhouette.select();
+        silhouette.select([]);
         mesh?.dispose();
         mesh = undefined;
         const hit = objects.find((o) => o.prefixedId === id);
@@ -632,13 +650,13 @@ export function createPrefabObjectPicker(
           ),
           hit.object.id,
         );
-        silhouette.select(mesh);
+        silhouette.select([[mesh]]);
       },
       portrait(refresh: () => void) {
         return mesh && portraits.get(mesh)?.read(refresh);
       },
       dispose() {
-        silhouette.select();
+        silhouette.select([]);
         mesh?.dispose();
       },
     };
@@ -703,12 +721,18 @@ export function createPrefabObjectPicker(
         if (match) return match.prefixedId;
       }
     }
+    pickRay.direction.normalize();
+    // Boxes are roomy: only the one that holds what is drawn there is meant.
+    const surface = sight(pickRay.origin, pickRay.direction);
+    if (!surface.mesh) return undefined;
+    const place = localOrigin.add(localDir.scale(surface.at));
     let bestT = maxDistance;
     let bestIndex = -1;
     for (let i = 0; i < objects.length; i++) {
       const entry = objects[i];
       if (!inView(entry.object, deck)) continue;
       if (deck && !shown(entry)) continue;
+      if (!holds(entry.box, place)) continue;
       const t = rayBox(localOrigin, localDir, entry.box);
       // Doors are thin slabs; prefer any object whose box the ray actually enters first.
       if (t !== undefined && t < bestT) {
@@ -725,9 +749,23 @@ export function createPrefabObjectPicker(
     // HUD owns the canvas cursor and shows its themed "interact" pointer while this is set.
     if (canvas.dataset) canvas.dataset.prefabObject = id ?? "";
   };
-  const move = (event: PointerEvent) =>
-    hover(pickAt(event.clientX, event.clientY));
-  const leave = () => hover(undefined);
+  let pointer: { x: number; y: number } | undefined;
+  const move = (event: PointerEvent) => {
+    if (event.pointerType !== "touch")
+      pointer = { x: event.clientX, y: event.clientY };
+  };
+  const leave = () => {
+    pointer = undefined;
+    hover(undefined);
+  };
+  /** One look in a frame at most, however often the mouse reports. */
+  const frame = scene.onBeforeRenderObservable.add(() => {
+    silhouette.update();
+    if (!pointer) return;
+    const id = pickAt(pointer.x, pointer.y);
+    pointer = undefined;
+    hover(id && (asks.offers?.(id) ?? true) ? id : undefined);
+  });
   canvas.addEventListener("pointermove", move);
   canvas.addEventListener("pointerleave", leave);
   canvas.addEventListener("pointercancel", leave);
@@ -749,6 +787,7 @@ export function createPrefabObjectPicker(
       if (!hit || !selectedDeck || shown(hit)) return;
       selectedId = undefined;
       selected.show(undefined);
+      asks.onLost?.();
     },
     preview(id: string, refresh: () => void) {
       return id === selectedId ? selected.portrait(refresh) : undefined;
@@ -769,6 +808,7 @@ export function createPrefabObjectPicker(
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerleave", leave);
       canvas.removeEventListener("pointercancel", leave);
+      scene.onBeforeRenderObservable.remove(frame);
       selected.dispose();
       silhouette.dispose();
     },

@@ -644,6 +644,7 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
         review.draw({
           title: looking.title,
           acceptLabel: looking.accept,
+          removes: looking.change.do === "remove",
           ...{ plan: looking.plan, pending: looking.pending },
           accept: () => void agree(),
           again: () => void again(),

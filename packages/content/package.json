@@ -140,6 +140,7 @@
     "./ship-kit": "./src/ship-kit.ts",
     "./ship-kit-pieces.v1.json": "./src/ship-kit-pieces.v1.json",
     "./ship-themes": "./src/ship-themes.ts",
+    "./ship-component-paint": "./src/ship-component-paint.ts",
     "./ship-structure-paint": "./src/ship-structure-paint.ts",
     "./ship-hull-paint": "./src/ship-hull-paint.ts",
     "./freight-paint": "./src/freight-paint.ts",

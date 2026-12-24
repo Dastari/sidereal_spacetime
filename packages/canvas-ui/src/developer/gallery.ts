@@ -378,6 +378,7 @@ const changes: KitPage = {
           ? { lines: [], warnings: [], blocked: "Somebody is aboard Wren 12" }
           : PLAN,
         acceptLabel: "Remove the ship",
+        removes: true,
         accept: review.close,
         again: () => {
           blocked = false;
