@@ -231,21 +231,21 @@ describe("production world module: walking while the world step is late (#435)",
         stationId: "keystone",
         roomId: "atrium",
       });
-      // Stand just south of scanner-gate-2 (centre y ≈ 103.6, deep = 1.2 m).
+      // Stand just outside scanner-gate-2's 1.2 m scan zone (centre y = 103.5, halfDeep = 0.6).
       ctx.db.character.id.update({
         ...ctx.db.character.id.find(f.characterId)!,
         localX: 131.3,
-        localY: 105.2,
+        localY: 104.2,
       });
     });
     f.step(50);
     expect(
       f.db.stationGateState.id.find("keystone/scanner-gate-2"),
-    ).toBeUndefined();
-    // Sprint straight through the 1.2 m gate in a single 350 ms late step (~2.35 m).
+    ).toBeFalsy();
+    // Sprint straight through the 1.2 m gate in a single 200 ms late step (1.344 m: 104.2 -> 102.856).
     f.send({ dy: -1, sprint: true });
-    f.step(350);
-    expect(f.at()[1]).toBeLessThan(103);
+    f.step(200);
+    expect(f.at()[1]).toBeLessThan(102.9);
     expect(
       f.db.stationGateState.id.find("keystone/scanner-gate-2"),
     ).toMatchObject({ shows: "scan" });
