@@ -5,6 +5,7 @@ import {
   readWayfarerAuthoredFlight,
   WAYFARER_AUTHORED_FLIGHT_PINS,
 } from "./wayfarer-authored-flight";
+import { every } from "./test-every";
 
 const base = new URL(
   "../../../assets/runtime/ship-study/wayfarer-dorsal-r001/",
@@ -69,25 +70,27 @@ describe("pinned Wayfarer dorsal exterior", () => {
     expect(raised.some((row) => row.matrix[2][3] >= 2.5)).toBe(true);
     expect(flight.instances.some((row) => row.mirrored)).toBe(true);
   });
-  it.each([
-    (d: typeof descriptor) => d.instances.pop(),
-    (d: typeof descriptor) => (d.instances[0].role = "room-content"),
-    (d: typeof descriptor) => (d.instances[0].matrix[0][0] = NaN),
-    (d: typeof descriptor) => (d.pieces[0].file = "glb/../escape.glb"),
-    (d: typeof descriptor) => (d.pieces[0].sha256 = "changed"),
-    (d: typeof descriptor) => (d.instances[0].object = d.instances[1].object),
-    (d: typeof descriptor) =>
-      (d.instances.find(
-        (row: { frame: string }) => row.frame === "ship-node-baked",
-      ).matrix[0][3] = 1),
-  ])(
-    "refuses incomplete, private, ambiguous or invalid placement admission",
-    (change) => {
-      const altered = structuredClone(descriptor);
-      change(altered);
-      expect(() => readWayfarerAuthoredFlight(altered)).toThrow(
-        /Invalid authored flight exterior/,
-      );
-    },
-  );
+  it("refuses incomplete, private, ambiguous or invalid placement admission", () =>
+    every(
+      [
+        (d: typeof descriptor) => d.instances.pop(),
+        (d: typeof descriptor) => (d.instances[0].role = "room-content"),
+        (d: typeof descriptor) => (d.instances[0].matrix[0][0] = NaN),
+        (d: typeof descriptor) => (d.pieces[0].file = "glb/../escape.glb"),
+        (d: typeof descriptor) => (d.pieces[0].sha256 = "changed"),
+        (d: typeof descriptor) =>
+          (d.instances[0].object = d.instances[1].object),
+        (d: typeof descriptor) =>
+          (d.instances.find(
+            (row: { frame: string }) => row.frame === "ship-node-baked",
+          ).matrix[0][3] = 1),
+      ],
+      (change) => {
+        const altered = structuredClone(descriptor);
+        change(altered);
+        expect(() => readWayfarerAuthoredFlight(altered)).toThrow(
+          /Invalid authored flight exterior/,
+        );
+      },
+    ));
 });

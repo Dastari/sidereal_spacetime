@@ -6,6 +6,7 @@
   "exports": {
     "./navigation-operator-activation.generated": "./src/navigation-operator-activation.generated.ts",
     ".": "./src/index.ts",
+    "./test-every": "./src/test-every.ts",
     "./silencers": "./src/silencers.ts",
     "./first-shot": "./src/first-shot.ts",
     "./ship-covers": "./src/ship-covers.ts",

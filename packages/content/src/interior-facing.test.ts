@@ -7,6 +7,7 @@ import {
   interiorArtQuarterTurns,
   isCrewStationDesign,
 } from "./ship-furniture";
+import { every } from "./test-every";
 
 const catalog = defaultPrefabComponentCatalog();
 
@@ -33,8 +34,8 @@ describe("interior facing convention", () => {
     expect(isCrewStationDesign("shipyard.equipment.pilot-seat")).toBe(true);
   });
 
-  for (const prefab of PREFAB_SHIPS)
-    it(`${prefab.id}: the pilot looks at the bow`, () => {
+  it("the pilot of every ship looks at the bow", () =>
+    every(PREFAB_SHIPS, (prefab) => {
       const pilot = prefab.mounts.filter(
         (m) =>
           m.attach === "interior" &&
@@ -60,5 +61,5 @@ describe("interior facing convention", () => {
         // The bridge bank stands at the aft end of the bridge, worked from the room side.
         if (s.designId.endsWith("bridge-bank")) expect(s.facing).toBe("aft");
       }
-    });
+    }));
 });

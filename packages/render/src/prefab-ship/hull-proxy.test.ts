@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { proxySurface } from "./hull-proxy";
+import { every } from "@sidereal/content/test-every";
 
 it("colours the public Wren silhouette without introducing deck objects or loading art", () => {
   const doc = prefabById("fed.s.wren")!;
@@ -28,13 +29,14 @@ it("colours the public Wren silhouette without introducing deck objects or loadi
   expect(proxySurface({ ...doc, volumes: [] }, catalog)).toBeUndefined();
 });
 
-it.each(PREFAB_SHIPS)("builds a finite cheap exterior for $id", (doc) => {
-  const surface = proxySurface(doc, defaultPrefabComponentCatalog())!;
-  expect(surface.indices.length).toBeGreaterThan(0);
-  expect(surface.indices.length % 3).toBe(0);
-  expect(surface.positions.every(Number.isFinite)).toBe(true);
-  expect(surface.colors.every(Number.isFinite)).toBe(true);
-  expect(
-    surface.indices.every((index) => index < surface.positions.length / 3),
-  ).toBe(true);
-});
+it("builds a finite cheap exterior for every ship", () =>
+  every(PREFAB_SHIPS, (doc) => {
+    const surface = proxySurface(doc, defaultPrefabComponentCatalog())!;
+    expect(surface.indices.length).toBeGreaterThan(0);
+    expect(surface.indices.length % 3).toBe(0);
+    expect(surface.positions.every(Number.isFinite)).toBe(true);
+    expect(surface.colors.every(Number.isFinite)).toBe(true);
+    expect(
+      surface.indices.every((index) => index < surface.positions.length / 3),
+    ).toBe(true);
+  }));

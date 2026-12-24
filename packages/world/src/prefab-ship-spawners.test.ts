@@ -51,6 +51,7 @@ import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { trustedPrefabTemplate } from "./prefab-ship-authority";
 import { FEDERATION_FLEET_PINS } from "./faction-fleet-pins";
+import { every } from "@sidereal/content/test-every";
 
 const HEAVY = { timeout: 60_000 };
 
@@ -99,13 +100,14 @@ test(
 );
 
 // Dropped on 2026-12-24 in favour of one Wren and one Wayfarer (#886).
-test.each(["fed.s.wren-fleet", "fed.m.wayfarer-fleet", "fed.m.meridian"])(
-  "nothing issues the dropped design %s any more",
-  (id) => {
-    expect(prefabById(id)).toBeUndefined();
-    expect(prefabShipSpawner(id)).toBeUndefined();
-  },
-);
+test("nothing issues a dropped design any more", () =>
+  every(
+    ["fed.s.wren-fleet", "fed.m.wayfarer-fleet", "fed.m.meridian"],
+    (id) => {
+      expect(prefabById(id)).toBeUndefined();
+      expect(prefabShipSpawner(id)).toBeUndefined();
+    },
+  ));
 
 test("Sentinel can black-start, feed and cool all four guns from real modules", () => {
   const pin = FED_SENTINEL_PIN;
@@ -173,48 +175,49 @@ test.each([RJ_MARAUDER_PIN, FED_BASTION_PIN])(
   },
 );
 
-test.each(FEDERATION_FLEET_PINS)(
-  "$prefabId exact blueprint/flight pins and occupied instance payload stay qualified",
+test(
+  "blueprint/flight pins and the occupied instance payload of every fleet ship stay qualified",
   HEAVY,
-  (pin) => {
-    const doc = prefabById(pin.prefabId)!;
-    const catalog = defaultPrefabComponentCatalog();
-    const template = trustedPrefabTemplate(pin.prefabId);
-    expect(template.snapshot.sha256).toBe(pin.blueprintSha256);
-    expect(
-      flightDefinitionCatalogHash(prefabFlightModel(doc, catalog).catalog),
-    ).toBe(pin.flightDefinitionSha256);
-    expect(pin.catalogRevision).toBe(catalog.revision);
-    let serial = 0;
-    const plan = planConstructionInstance(
-      template.snapshot,
-      {
-        blueprintRevisionId: template.blueprintRevisionId,
-        expectedBlueprintSha256: template.snapshot.sha256,
-        sourceDeckId: PREFAB_DECK_ID,
-        bodyRadiusM: 0.3,
-        bodyHeightM: 1.8,
-        perimeterHalfWidthM: 0,
-        partitionHalfWidthM: 0,
-        objectCollisionBindings: [],
-      },
-      () =>
-        `00000000-0000-4000-8000-${(++serial).toString(16).padStart(12, "0")}`,
-    );
-    expect(
-      new TextEncoder().encode(JSON.stringify(plan.document)).byteLength,
-    ).toBeLessThan(1_048_576);
-    expect(
-      new TextEncoder().encode(JSON.stringify(plan.mappings)).byteLength,
-    ).toBeLessThan(1_048_576);
-    expect(pin.issueStock).toEqual([
-      {
-        socketKey: "lock/shipyard.equipment.wall-locker",
-        containerName: "EVA suit locker",
-        kit: "eva-suit",
-      },
-    ]);
-  },
+  () =>
+    every(FEDERATION_FLEET_PINS, (pin) => {
+      const doc = prefabById(pin.prefabId)!;
+      const catalog = defaultPrefabComponentCatalog();
+      const template = trustedPrefabTemplate(pin.prefabId);
+      expect(template.snapshot.sha256).toBe(pin.blueprintSha256);
+      expect(
+        flightDefinitionCatalogHash(prefabFlightModel(doc, catalog).catalog),
+      ).toBe(pin.flightDefinitionSha256);
+      expect(pin.catalogRevision).toBe(catalog.revision);
+      let serial = 0;
+      const plan = planConstructionInstance(
+        template.snapshot,
+        {
+          blueprintRevisionId: template.blueprintRevisionId,
+          expectedBlueprintSha256: template.snapshot.sha256,
+          sourceDeckId: PREFAB_DECK_ID,
+          bodyRadiusM: 0.3,
+          bodyHeightM: 1.8,
+          perimeterHalfWidthM: 0,
+          partitionHalfWidthM: 0,
+          objectCollisionBindings: [],
+        },
+        () =>
+          `00000000-0000-4000-8000-${(++serial).toString(16).padStart(12, "0")}`,
+      );
+      expect(
+        new TextEncoder().encode(JSON.stringify(plan.document)).byteLength,
+      ).toBeLessThan(1_048_576);
+      expect(
+        new TextEncoder().encode(JSON.stringify(plan.mappings)).byteLength,
+      ).toBeLessThan(1_048_576);
+      expect(pin.issueStock).toEqual([
+        {
+          socketKey: "lock/shipyard.equipment.wall-locker",
+          containerName: "EVA suit locker",
+          kit: "eva-suit",
+        },
+      ]);
+    }),
 );
 
 test(

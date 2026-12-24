@@ -9,6 +9,7 @@ import {
   withRequiredShapeDependency,
 } from "@sidereal/content/ship-layout";
 import type { Point } from "@sidereal/content/ship-layout";
+import { every } from "@sidereal/content/test-every";
 import { planInsetNativeBoundary } from "./layout-inset-native-plan";
 const wall = (
   a: Point,
@@ -89,9 +90,13 @@ function expectSameCoverage(actual: Point[][], expected: Point[][]) {
       ).toBe(expected.some((poly) => covers(p, poly)));
     }
 }
-for (const fixture of union.fixtures)
-  for (let q = 0; q < 4; q++)
-    it(fixture.id + " rotation " + q, () => {
+const TURNS = [0, 1, 2, 3];
+it("plans every union fixture at every rotation", () =>
+  every(
+    union.fixtures.flatMap((fixture) =>
+      TURNS.map((q) => [`${fixture.id} rotation ${q}`, fixture, q] as const),
+    ),
+    (_, fixture, q) => {
       const transform = ([x, y]: number[]): Point => {
         const p: Point = [x * 32, y * 32];
         return (
@@ -131,7 +136,8 @@ for (const fixture of union.fixtures)
       );
       expectSameCoverage(actual, expected);
       expect(result.physicalQualification).toBe("unqualified");
-    });
+    },
+  ));
 it("internal centered T and cross own their junction once", () => {
   const floor: Point[] = [
     [0, 0],
@@ -349,33 +355,40 @@ it("keeps diagonal native composition opt-in and unqualified", () => {
   ).toBe(true);
 });
 
-for (const fixture of corner.fixtures)
-  for (let q = 0; q < 4; q++)
-    for (const reflected of [false, true])
-      it(`composes exact delivered ${fixture.id}, turn ${q}, reflection ${reflected}`, () => {
-        let floor = fixture.footprintUnits.map((p) => {
-          const v = rotate([reflected ? -p[0] : p[0], p[1]], q);
-          return [v[0] + 128, v[1] - 64] as Point;
-        });
-        if (reflected) floor = floor.reverse();
-        for (const height of [24, 48, 72, 96]) {
-          const walls = boundary(floor).map((w) => ({
-            ...w,
-            treatment: { ...w.treatment!, heightUnits: height },
-          }));
-          const result = diagonalRun(walls, [floor]);
-          expect(result.issues).toEqual([]);
-          expect(result.placements.length).toBeGreaterThan(0);
-          expect(
-            result.placements.every((p) => p.quarterHeight === height / 24),
-          ).toBe(true);
-          expect(
-            result.placements.every((p) =>
-              shapes.some((s) => s.id === p.profileId),
-            ),
-          ).toBe(true);
-        }
+it("composes every exact delivered corner at every turn and reflection", () =>
+  every(
+    corner.fixtures.flatMap((fixture) =>
+      TURNS.flatMap((q) =>
+        [false, true].map(
+          (reflected) => [fixture.id, q, reflected, fixture] as const,
+        ),
+      ),
+    ),
+    (_, q, reflected, fixture) => {
+      let floor = fixture.footprintUnits.map((p) => {
+        const v = rotate([reflected ? -p[0] : p[0], p[1]], q);
+        return [v[0] + 128, v[1] - 64] as Point;
       });
+      if (reflected) floor = floor.reverse();
+      for (const height of [24, 48, 72, 96]) {
+        const walls = boundary(floor).map((w) => ({
+          ...w,
+          treatment: { ...w.treatment!, heightUnits: height },
+        }));
+        const result = diagonalRun(walls, [floor]);
+        expect(result.issues).toEqual([]);
+        expect(result.placements.length).toBeGreaterThan(0);
+        expect(
+          result.placements.every((p) => p.quarterHeight === height / 24),
+        ).toBe(true);
+        expect(
+          result.placements.every((p) =>
+            shapes.some((s) => s.id === p.profileId),
+          ),
+        ).toBe(true);
+      }
+    },
+  ));
 
 it("merges split diagonal perimeter edges without dropping override provenance", () => {
   const floor: Point[] = [
