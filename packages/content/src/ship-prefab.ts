@@ -124,7 +124,7 @@ export const SHIP_PREFAB_LIMITS = {
   mounts: 64,
   mountTiles: 32,
   skylights: 16,
-  fixtures: 32,
+  fixtures: 64,
   coordinate: 128,
 } as const;
 
@@ -209,7 +209,7 @@ export function resolveRoomDressingSeed(
 export interface PrefabEdge {
   id: string;
   deck: number;
-  /** Axis-aligned lattice segment. Doors span exactly two cells (2 m module). */
+  /** Axis-aligned lattice segment. Doors are one or two cells wide. */
   a: [number, number];
   b: [number, number];
   type: EdgeTypeId;
@@ -1379,8 +1379,12 @@ export function prefabMountArcs(
 }
 
 // ---------------------------------------------------------------- approach zones
-/** Door jamb kept inside each end of a 2 m door module (1.5 m clear opening). */
+/** Door jamb kept inside each end of a door: 1.5 m clear in a double (2 m) door. */
 export const DOOR_JAMB_M = 0.25;
+/** The same in a single (1 m) door: 0.75 m clear, room for one 0.6 m body. */
+export const SINGLE_DOOR_JAMB_M = 0.125;
+export const doorJambM = (spanM: number) =>
+  spanM > 1 + 1e-6 ? DOOR_JAMB_M : SINGLE_DOOR_JAMB_M;
 /** Keep-clear depth in front of a door's clear opening on each walkable side: one 0.6 m body plus margin. */
 export const DOOR_APPROACH_DEPTH_M = 0.7;
 /** Pilot approach: 0.875 m aft of the station (sim `prefabPilotPose`), kept clear as a square. */
@@ -1424,8 +1428,9 @@ export function deckApproachZones(
     const vertical = Math.abs(d.a[0] - d.b[0]) < 1e-9;
     if (horizontal === vertical) continue;
     const along = horizontal ? 0 : 1;
-    const lo = Math.min(d.a[along], d.b[along]) + DOOR_JAMB_M;
-    const hi = Math.max(d.a[along], d.b[along]) - DOOR_JAMB_M;
+    const jamb = doorJambM(Math.abs(d.a[along] - d.b[along]));
+    const lo = Math.min(d.a[along], d.b[along]) + jamb;
+    const hi = Math.max(d.a[along], d.b[along]) - jamb;
     if (hi <= lo) continue;
     const line = horizontal ? d.a[1] : d.a[0];
     const mid = (lo + hi) / 2;
@@ -2958,11 +2963,11 @@ export function validateShipPrefab(
         continue;
       }
       const segs = unitSegments(e.a, e.b);
-      if (spec.door && segs.length !== 2)
+      if (spec.door && segs.length !== 1 && segs.length !== 2)
         push(
           "error",
           "edge.door-module",
-          "Doors span exactly two cells (2 m module)",
+          "Doors are one or two cells wide (1 or 2 m)",
           ref,
         );
       for (const [a, b] of segs) {
@@ -3559,13 +3564,13 @@ export function validatePrefabLogic(
       if ("error" in place)
         push("error", "logic.button.placement", `${d.id} ${place.error}`, d.id);
     } else if (d.kind === "airlock-controller") {
-      const target = (port: string) =>
-        logic.links.find((l) => l.from.device === d.id && l.from.port === port)
-          ?.to.device;
-      const inner = target("inner"),
-        outer = target("outer");
+      const targets = (port: string) =>
+        logic.links
+          .filter((l) => l.from.device === d.id && l.from.port === port)
+          .map((l) => l.to.device);
+      const inner = targets("inner"),
+        outer = targets("outer")[0];
       const outerDoor = outer ? doorOf(outer) : undefined;
-      const innerDoor = inner ? doorOf(inner) : undefined;
       if (outer && !outerDoor?.exterior)
         push(
           "error",
@@ -3573,16 +3578,20 @@ export function validatePrefabLogic(
           `${d.id}: the outer door must be an exterior door`,
           d.id,
         );
-      if (inner && (!innerDoor || innerDoor.exterior))
-        push(
-          "error",
-          "logic.airlock.inner",
-          `${d.id}: the inner door must be an interior door`,
-          d.id,
-        );
-      if (innerDoor && outerDoor) {
-        const chamber = innerDoor.rooms.filter((r) => r !== null);
-        if (!outerDoor.rooms.some((r) => r !== null && chamber.includes(r)))
+      for (const innerDoor of inner.map(doorOf)) {
+        if (!innerDoor || innerDoor.exterior)
+          push(
+            "error",
+            "logic.airlock.inner",
+            `${d.id}: the inner door must be an interior door`,
+            d.id,
+          );
+        else if (
+          outerDoor &&
+          !outerDoor.rooms.some(
+            (r) => r !== null && innerDoor.rooms.includes(r),
+          )
+        )
           push(
             "error",
             "logic.airlock.chamber",

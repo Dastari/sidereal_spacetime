@@ -20,6 +20,7 @@ import {
 } from "@sidereal/content/construction";
 import { G, type Pt } from "@sidereal/content/construction-grammar";
 import {
+  doorJambM,
   SHIP_PREFAB_SCHEMA,
   canonicalShipPrefabJson,
   deriveInterior,
@@ -351,14 +352,14 @@ export function prefabLayout(
         )) {
           const a: Pt = horizontal ? [d.lo, fixed] : [fixed, d.lo];
           const b: Pt = horizontal ? [d.hi, fixed] : [fixed, d.hi];
-          // Keep a 0.25 m jamb inside each end of the 2 m module: 1.5 m clear opening.
+          // Keep a jamb inside each end: 1.5 m clear in a double door, 0.75 m in a single one.
           const pa = toL(a);
           const pb = toL(b);
           const inset = (p: Point, q: Point): [Point, Point] => {
             const span = Math.hypot(q[0] - p[0], q[1] - p[1]);
             const jamb =
               d.clearWidthM === undefined
-                ? 8
+                ? doorJambM(span / U) * U
                 : Math.ceil((span - Math.floor(d.clearWidthM * U)) / 2);
             const dx = Math.sign(q[0] - p[0]) * jamb;
             const dy = Math.sign(q[1] - p[1]) * jamb;

@@ -430,3 +430,21 @@ describe("multi-deck prefab ship validation and compilation (#188)", () => {
     expect(deck1Obstacles.some((o) => o.id.includes("mount:"))).toBe(false);
   });
 });
+
+it("lets one person through a single door", () => {
+  const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const doc: ShipPrefabDocumentV1 = {
+    ...wren,
+    edges: wren.edges.map((e) =>
+      e.id === "d-bunks" ? { ...e, b: [6, 4] } : e,
+    ),
+  };
+  expect(
+    validateShipPrefab(doc, catalog).filter((i) => i.severity === "error"),
+  ).toEqual([]);
+  const [ox, oy] = prefabOrigin(doc);
+  const local = (x: number, y: number): [number, number] => [-(y - oy), x - ox];
+  const bunks = local(5.5, 4.9);
+  const route = prefabWalkRoute(doc, catalog, local(5.5, 3), bunks);
+  expect(route.at(-1)).toEqual(bunks);
+});
