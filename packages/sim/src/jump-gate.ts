@@ -61,6 +61,26 @@ export const gateParts = (gateId: string, look: GateLook, gate: GatePose) =>
 export const gateWait = (gate: GatePose, look: GateLook) =>
   gateToWorld(gate, [0, -look.waitM]);
 
+/** Where to fly next to come before the light: round the gate, never through it. */
+export function gateApproach(
+  gate: GatePose,
+  look: GateLook,
+  ship: { x: number; y: number },
+) {
+  const { side, along } = inGate(gate, ship),
+    far = 4 * look.reachM;
+  if (along < -look.waitM && Math.abs(side) < -along * 0.6)
+    return gateWait(gate, look);
+  // Passes the plane of the gate at this distance on the way to the point in front.
+  const passes = along > 0 ? (Math.abs(side) * far) / (far + along) : Infinity;
+  return gateToWorld(
+    gate,
+    passes > look.reachM * 2
+      ? [0, -far]
+      : [(side < 0 ? -3 : 3) * look.reachM, -look.reachM],
+  );
+}
+
 /** What the pilot has to do before the gate opens. Undefined: ready. */
 export function gateAdvice(
   gate: GatePose,

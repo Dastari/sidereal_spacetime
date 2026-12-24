@@ -41,8 +41,8 @@ export interface JumpGateState {
   length: number;
   /** The other gate of the pair is in use, or this one is out of order. */
   busy: boolean;
-  /** A ship comes out here now. */
-  arriving: boolean;
+  /** How far the light is open for a ship that comes out here, 0 to 1. */
+  arriving: number;
   shipId: string;
 }
 const VISIBLE_M = 3000;
@@ -50,7 +50,7 @@ const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
 /** How far the light is open: 0 shut, 1 a way for ships. */
 export function gatePower(s: JumpGateState): number {
-  if (s.arriving) return 1;
+  if (s.arriving) return s.arriving;
   const p = clamp(s.elapsed / Math.max(0.001, s.length));
   switch (s.phase) {
     case "charging":
@@ -75,14 +75,14 @@ export const shipsInTheLight = (gates: readonly JumpGateState[]) =>
     ),
   );
 
-export const CURTAIN_VERTEX = `precision highp float;
+const CURTAIN_VERTEX = `precision highp float;
 attribute vec3 position;
 attribute vec2 uv;
 uniform mat4 worldViewProjection;
 varying vec2 at;
 void main(){at=uv;gl_Position=worldViewProjection*vec4(position,1.0);}`;
 /** A lens of light in the plane the ships fly in, and the lines that hold it. */
-export const CURTAIN_FRAGMENT = `precision highp float;
+const CURTAIN_FRAGMENT = `precision highp float;
 varying vec2 at;
 uniform vec3 tint;
 uniform float power;
@@ -122,7 +122,11 @@ const FREE = linear("#3dff8f"),
   STOP = linear("#ff3b30"),
   WHITE = linear("#dbe9ff");
 
-function createCurtain(scene: Scene, root: TransformNode, look: GateLook) {
+export function createCurtain(
+  scene: Scene,
+  root: TransformNode,
+  look: GateLook,
+) {
   const mesh = setMeshRole(new Mesh("jump-gate-light", scene), "effect"),
     data = new VertexData(),
     w = look.mouthM + 1,
@@ -357,11 +361,13 @@ export function createJumpGates(
       gates: readonly JumpGateState[],
       origin: { x: number; y: number },
       seconds: number,
-      still = false,
+      { still = false, hidden = false } = {},
     ): boolean {
       let changed = false;
       const near = gates.filter(
-        ({ x, y }) => Math.hypot(x - origin.x, y - origin.y) < VISIBLE_M,
+        ({ x, y, arriving }) =>
+          // The gate where a ship is about to come out is ready before it is seen.
+          arriving > 0 || Math.hypot(x - origin.x, y - origin.y) < VISIBLE_M,
       );
       if (near.length) ask();
       const kept = new Set(near.map(({ id }) => id));
@@ -379,6 +385,10 @@ export function createJumpGates(
         if (entry?.key !== `${state.look}|${state.factionId}`) {
           entry?.dispose();
           entries.set(state.id, (entry = build(state, look, kit)));
+          changed = true;
+        }
+        if (entry.root.isEnabled(false) === hidden) {
+          entry.root.setEnabled(!hidden);
           changed = true;
         }
         entry.root.position.set(state.x - origin.x, 0, origin.y - state.y);

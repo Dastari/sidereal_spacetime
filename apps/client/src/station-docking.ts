@@ -79,6 +79,13 @@ function profileOf(db: Db, shipId: string): ShipDockProfile | null {
   }
   return profile;
 }
+/** Half of the ship's length and width (m). */
+export function shipHalfSize(db: Db, shipId: string) {
+  const hull = profileOf(db, shipId)?.hull;
+  if (!hull?.length) return;
+  const half = (i: 0 | 1) => Math.max(...hull.map((at) => Math.abs(at[i])));
+  return { length: half(1), width: half(0) };
+}
 function traffic(db: Db, stationId: string, ownShipId: string): BerthTraffic {
   const taken = new Set<string>(),
     closed = new Set<string>();
@@ -105,7 +112,8 @@ function around(db: Db) {
   const wanted = visit?.stationId ?? claim?.stationId;
   for (const row of db.visibleStations.iter()) {
     const plan = planOf(row);
-    if (!plan || (wanted && row.stationId !== wanted)) continue;
+    // The halves of a jump gate have no berths; `jump-gate.ts` shows them.
+    if (!plan?.berths.length || (wanted && row.stationId !== wanted)) continue;
     const distance = motion
       ? stationOutlineDistance(plan, worldToStation(row, [motion.x, motion.y]))
       : 0;
@@ -473,6 +481,7 @@ export function createDockingCommands(
   }
   return {
     request,
+    send: (run: (c: DbConnection) => Promise<unknown>) => void send(run),
     requestBerth: (berthId: string) =>
       void send(async (c) => {
         const near = around(c.db);

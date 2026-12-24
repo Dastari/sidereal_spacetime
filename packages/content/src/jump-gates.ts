@@ -26,6 +26,8 @@ export interface GateLook {
   /** The light that opens, and how far it reaches along the way. */
   light: {
     kind: "curtain";
+    /** Of the jump for the people aboard (`jump-look.ts`). */
+    sky: "blue" | "red";
     deepM: number;
     charging: string;
     open: string;
@@ -99,6 +101,7 @@ export const GATE_LOOKS: Readonly<Record<string, GateLook>> = {
     mouthM: 32,
     light: {
       kind: "curtain",
+      sky: "blue",
       deepM: 22,
       charging: "#ff9e1f",
       open: "#29a8ff",
