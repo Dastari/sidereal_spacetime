@@ -51,7 +51,10 @@ describe("machines of ships and stations", () => {
     expect(more).toEqual([]);
     expect(piece!.id).toBe(id);
 
-    const [low, high] = mount.envelopeM as [number[], number[]];
+    const [low, high] = mount.envelopeM as readonly (readonly number[])[] as [
+      readonly number[],
+      readonly number[],
+    ];
     expect(size).toEqual(low.map((v, k) => +(high[k]! - v).toFixed(3)));
     piece!.lods.forEach((layers, lod) => {
       const parts = Object.values(layers).flat();
