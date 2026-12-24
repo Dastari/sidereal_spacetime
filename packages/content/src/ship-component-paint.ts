@@ -1,0 +1,138 @@
+/**
+ * What the outside parts of a ship wear beside a hull built from layers (issue #885):
+ * engines, thrusters, radiators, sensors and the like. Machines and furniture inside keep
+ * their own colours. A model only names its surfaces; here every family says which colour of
+ * the ship's own paint goes on which surface, so a faction and a repaint need no list of
+ * their own. The colours come from `ship-structure-paint.ts`, which also paints the hull.
+ */
+import type { ShipKitSlot } from "./ship-kit";
+import type { ShipThemeId } from "./ship-prefab";
+import {
+  shipStructurePaint,
+  type ShipStructurePaint,
+} from "./ship-structure-paint";
+
+type RGB = readonly [number, number, number];
+/** A colour of the ship: a slot, `slate`, `deep`, or one of the parts below that a faction fills
+ * with the slot that suits it. Then how much lighter or darker. */
+type Role =
+  /** The large plates: the main colour of the hull, or black where that is only a dull grey. */
+  | "body"
+  /** The strongest colour beside them: cobalt, or the yellow of the raiders. */
+  | "bold";
+type Paint = readonly [
+  colour: ShipKitSlot | "slate" | "deep" | Role,
+  shade?: number,
+];
+interface Family {
+  /** Models of the family. */
+  of: RegExp;
+  surfaces: Readonly<Record<string, Paint>>;
+}
+
+// Orange pipes, blue nozzle rings and all lights are strong already: no entry, they stay.
+const FAMILIES: readonly Family[] = [
+  // Plain body, coloured panels and barrels.
+  {
+    of: /^drive\.(?!rcs)/,
+    surfaces: {
+      primary: ["bold"],
+      secondary: ["body"],
+      trim: ["bold"],
+      accent: ["accent"],
+    },
+  },
+  {
+    of: /^drive\.rcs/,
+    surfaces: {
+      primary: ["body"],
+      secondary: ["slate"],
+      trim: ["bold"],
+      accent: ["accent"],
+    },
+  },
+  // The hoods, doors and shutters over them (`ship-covers.ts`).
+  {
+    of: /^cover$/,
+    surfaces: {
+      primary: ["body"],
+      secondary: ["bold"],
+      trim: ["slate"],
+      accent: ["accent"],
+    },
+  },
+  // Coloured boxes with plain teeth round the fans.
+  {
+    of: /^module\.(radiator|heat-sink)/,
+    surfaces: {
+      primary: ["body"],
+      secondary: ["bold"],
+      trim: ["slate"],
+      accent: ["accent"],
+    },
+  },
+  {
+    of: /^module\.(sensor-dish|shield-emitter|radar-array|docking-port|scanner-mast|relay-beacon|tractor-projector|salvage-arm|docking-clamp|solar-array)/,
+    surfaces: {
+      primary: ["body"],
+      secondary: ["bold"],
+      trim: ["slate"],
+      accent: ["accent"],
+    },
+  },
+];
+
+const rules = new Map<string, Paint | undefined>();
+const familyOf = (piece: string) => FAMILIES.find(({ of }) => of.test(piece));
+const ruleOf = (piece: string, surface: string) => {
+  const key = `${piece} ${surface}`;
+  if (!rules.has(key))
+    rules.set(key, familyOf(piece)?.surfaces[surface.split(/[@~]/)[0]!]);
+  return rules.get(key);
+};
+/** Models made for this structure say it themselves: `hull_<colour>`. */
+const spoken = (surface: string) => /^hull_([a-z]+)/.exec(surface)?.[1];
+const METAL: RGB = [0.34, 0.35, 0.38];
+/** Does this surface wear a colour from the table above? */
+export const componentWears = (piece: string, surface: string) =>
+  !!spoken(surface) || !!ruleOf(piece, surface);
+
+const chroma = (c: RGB) => Math.max(...c) - Math.min(...c);
+const slotOf = (
+  role: Role,
+  { primary, secondary, trim }: ShipStructurePaint["hull"],
+): ShipKitSlot | "slate" => {
+  if (role === "body")
+    return chroma(primary) < 0.1 && Math.max(...primary) < 0.4
+      ? "slate"
+      : "primary";
+  const best = chroma(trim) > chroma(secondary) ? "trim" : "secondary";
+  // A dark hull without a strong second colour shows its signal colour.
+  return Math.max(chroma(trim), chroma(secondary)) < 0.1 &&
+    Math.max(...primary) < 0.2
+    ? "accent"
+    : best;
+};
+
+const paints = new Map<ShipThemeId, ShipStructurePaint>();
+/** The colour of a surface, or undefined when the model's usual paint stays. */
+export function componentPaint(
+  theme: ShipThemeId,
+  piece: string,
+  surface: string,
+): RGB | undefined {
+  const own = spoken(surface);
+  if (own === "metal") return METAL;
+  const rule = own ? ([own] as unknown as Paint) : ruleOf(piece, surface);
+  if (!rule) return;
+  let paint = paints.get(theme);
+  if (!paint) paints.set(theme, (paint = shipStructurePaint(theme)));
+  const [wish, shade = 1] = rule,
+    colour =
+      wish === "bold" || wish === "body" ? slotOf(wish, paint.hull) : wish,
+    base =
+      colour === "slate" || colour === "deep"
+        ? paint[colour]
+        : paint.hull[colour];
+  return base.map((v) => Math.min(1, v * shade)) as unknown as RGB;
+}

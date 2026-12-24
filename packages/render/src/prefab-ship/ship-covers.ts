@@ -9,6 +9,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { coverKindOf, readShipCovers } from "@sidereal/content/ship-covers";
+import { componentPaint } from "@sidereal/content/ship-component-paint";
 import { hullPaint } from "@sidereal/content/ship-hull-paint";
 import {
   prefabOrigin,
@@ -17,8 +18,8 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { dressShip } from "@sidereal/sim/ship-dresser";
-import { assetSha256 } from "../asset-digest";
 import { setMeshRole } from "../mesh-roles";
+import { usesPartsPaint, usesShipStructure } from "../structure/switch";
 import { MOLDED_FINISH_KEY } from "../molded-plastic";
 import {
   authoredTemplatePropulsion,
@@ -28,6 +29,7 @@ import { fleetBytes } from "./fleet-components";
 import { coatingUV, orbitalSurface } from "./orbital-surface";
 import fleet from "./orbital-kit.json";
 import manifest from "./part-covers.json";
+import { pinnedModel } from "./pinned-models";
 import { shipBatchesEnabled, tintShipPaint } from "./ship-palette";
 import {
   authoredThemeSlot,
@@ -38,25 +40,8 @@ const pins = new Map(manifest.pieces.map((pin) => [pin.part, pin]));
 export const shipCoverUrl = (part: string) =>
   `/assets/ship-components/${manifest.revision}/${part}.glb`;
 
-const cache = new Map<string, Promise<Uint8Array>>();
-function coverBytes(part: string) {
-  let pending = cache.get(part);
-  if (!pending) {
-    pending = (async () => {
-      const response = await fetch(shipCoverUrl(part));
-      if (!response.ok) throw Error(`Ship cover unavailable: ${part}`);
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      if ((await assetSha256(bytes)) !== pins.get(part)!.sha256)
-        throw Error(`Ship cover digest mismatch: ${part}`);
-      return bytes;
-    })().catch((error) => {
-      cache.delete(part);
-      throw error;
-    });
-    cache.set(part, pending);
-  }
-  return pending;
-}
+const coverBytes = (part: string) =>
+  pinnedModel(shipCoverUrl(part), pins.get(part)!.sha256);
 
 /** Where the covers of these kinds sit on a ship, and the models that they need. */
 export async function placeShipCovers(
@@ -144,7 +129,10 @@ export function createShipCovers(
       bank.parent.setEnabled(enabled && bank.view === view);
   };
   const theme = SHIP_THEMES[doc.theme];
+  const layered = usesShipStructure(scene, doc) && usesPartsPaint(scene);
   const paint = (name: string) => {
+    const own = layered && componentPaint(doc.theme, "cover", name);
+    if (own) return own;
     const slot = authoredThemeSlot(name, {});
     return slot ? theme.slots[slot].colour : hullPaint(theme, name);
   };

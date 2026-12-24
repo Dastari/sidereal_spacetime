@@ -15,15 +15,39 @@ import {
   prefabOrigin,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { compilePrefabFlight } from "@sidereal/sim/prefab-handling";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { cabinLighting } from "../../packages/render/src/cabin-lighting";
 import { RPG_BETA } from "../../packages/render/src/camera";
 import { configureShipGlass } from "../../packages/render/src/prefab-ship/ship-glass";
-import { configureShipBatches } from "../../packages/render/src/prefab-ship/ship-palette";
+import {
+  configureShipBatches,
+  tintShipPaint,
+} from "../../packages/render/src/prefab-ship/ship-palette";
 import { configureStructuralDetail } from "../../packages/render/src/prefab-ship/structural-detail";
 import { publishedShipAccessBytes } from "../../packages/render/src/prefab-ship/wayfarer-access-assets";
 import { loadPrefabShipPresentation } from "../../packages/render/src/prefab-ship-presentation";
 import { createRemoteShipExteriors } from "../../packages/render/src/prefab-ship/remote-exteriors";
+import {
+  componentPaint,
+  componentWears,
+} from "@sidereal/content/ship-component-paint";
+import { SHIP_THEMES } from "@sidereal/content/ship-themes";
+import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { fleetBytes } from "../../packages/render/src/prefab-ship/fleet-components";
+import kitPins from "../../packages/render/src/prefab-ship/orbital-kit.json";
+import {
+  coatingUV,
+  orbitalSurface,
+} from "../../packages/render/src/prefab-ship/orbital-surface";
+import {
+  partLooks,
+  skinPart,
+} from "../../packages/render/src/prefab-ship/part-looks";
+import {
+  authoredThemeSlot,
+  loadAuthoredStudy,
+} from "../../packages/render/src/prefab-ship/wayfarer-authored-study";
 import { configureShipSkin } from "../../packages/render/src/structure/skin";
 import { configureShipStructure } from "../../packages/render/src/structure/switch";
 
@@ -68,6 +92,7 @@ configureShipStructure(
   new URLSearchParams({
     shipStructure: params.has("new") ? "new" : "old",
     shipCockpit: params.get("cockpit") ?? "",
+    shipParts: params.get("parts") ?? "",
   }),
 );
 // `skin=off`: plain paint, without the detail maps; `small`: maps of half the size.
@@ -211,7 +236,114 @@ async function otherShip() {
   };
 }
 
+/** `alone=module.radiator.lg,drive.ion-drive.md`: these parts beside each other, without a
+ * ship. With `parts=old` in the shape of the kit. */
+async function alone(ids: string[]) {
+  const pins = new Map(kitPins.pieces.map((pin) => [pin.id, pin])),
+    was = new Map(
+      await Promise.all(
+        ids.map(async (id) => {
+          const pin = pins.get(id)!;
+          const bytes = await fleetBytes(pin.sha256, pin.bytes);
+          return [id, { ...pin, bytes }] as const;
+        }),
+      ),
+    ),
+    looks = await partLooks(was),
+    finish = orbitalSurface(
+      scene,
+      await fleetBytes(kitPins.surfaceSha256, 512 * 512 * 12),
+    ),
+    seen = params.get("parts") === "old" ? was : new Map([...was, ...looks]),
+    gap = Number(params.get("gap") ?? 4),
+    root = new TransformNode("parts", scene);
+  const loaded = await loadAuthoredStudy(
+    scene,
+    [...seen].map(([id, { sha256, triangles }]) => ({
+      id,
+      file: id,
+      frame: "piece-local" as const,
+      boundsMin: [-9, -9, -9] as [number, number, number],
+      boundsMax: [9, 9, 9] as [number, number, number],
+      triangles,
+      sha256,
+      materials: [],
+    })),
+    ids.map((piece, i) => ({
+      piece,
+      object: `propulsion:${piece}`,
+      region: piece,
+      role: "equipment",
+      view: "both" as const,
+      matrix: [
+        [1, 0, 0, i * gap],
+        [0, 1, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1],
+      ],
+    })),
+    {},
+    [0, 0],
+    async ({ id }) => seen.get(id)!.bytes,
+    {
+      parent: root,
+      themed: true,
+      reuseSources: true,
+      paintKit: seen,
+      named: (piece, material) =>
+        looks.get(piece) === seen.get(piece) && material.startsWith("hull_")
+          ? "skin"
+          : componentWears(piece, material),
+      transformGeometry: (row, geometry, transform, material) => ({
+        transform,
+        geometry:
+          geometry.uvs && looks.get(row.piece) !== seen.get(row.piece)
+            ? {
+                ...geometry,
+                uvs: coatingUV(
+                  row.piece,
+                  material,
+                  geometry.uvs,
+                  geometry.positions,
+                  row.matrix,
+                  geometry.normals,
+                ),
+              }
+            : geometry,
+      }),
+    },
+  );
+  const burn = Number(params.get("burn"));
+  for (const mesh of loaded.meshes) {
+    const material = mesh.material as PBRMaterial,
+      lamp = authoredThemeSlot(material.name, {});
+    if (material.name.startsWith("hull_")) skinPart(mesh, material);
+    else finish(mesh, material, "flight");
+    tintShipPaint(mesh, (name, piece) => componentPaint(theme, piece!, name));
+    if (lamp === "emit_a" || lamp === "emit_b")
+      material.emissiveColor = Color3.FromArray(
+        SHIP_THEMES[theme].slots[lamp].colour,
+      );
+    if (mesh.metadata.driveSource) material.emissiveIntensity = 3 * burn;
+  }
+  return async ({ x, y, orbit = 0, zoom = 7, height = 0, beta }: Shot) => {
+    aim([x, height, -y], orbit, zoom, beta);
+    await scene.whenReadyAsync();
+    scene.render();
+    scene.render();
+    return counts();
+  };
+}
+
 void (async () => {
+  const parts = params.get("alone")?.split(",");
+  if (parts) {
+    Object.assign(window, {
+      __kit: { look: await alone(parts), scene, engine },
+      __kitReady: true,
+    });
+    return;
+  }
   if (far) {
     Object.assign(window, {
       __kit: { look: await otherShip(), scene, engine },
@@ -267,6 +399,15 @@ void (async () => {
       1000,
       true,
     );
+  // `burn`: the engines run, 0 to 1.
+  const burn = Number(params.get("burn")),
+    actuators = burn
+      ? compilePrefabFlight(doc, catalog).actuators.map((a) => ({
+          ...a,
+          throttle: burn,
+        }))
+      : [];
+  let now = 0;
   const look = async ({
     x,
     y,
@@ -278,8 +419,10 @@ void (async () => {
     engine.stopRenderLoop();
     aim([oy - y, height, -(x - ox)], orbit, zoom, beta);
     await scene.whenReadyAsync();
-    scene.render();
-    scene.render();
+    for (let i = 0; i < (burn ? 30 : 2); i++) {
+      if (burn) shown.updateExhaust(actuators, (now += 50));
+      scene.render();
+    }
     return counts();
   };
   Object.assign(window, {

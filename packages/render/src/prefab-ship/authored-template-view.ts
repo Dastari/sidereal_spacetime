@@ -1,5 +1,10 @@
 import type { ShipStructureView } from "../structure/ship";
-import { replacedByStructure, usesShipStructure } from "../structure/switch";
+import {
+  replacedByStructure,
+  usesPartLooks,
+  usesPartsPaint,
+  usesShipStructure,
+} from "../structure/switch";
 import { shipBatchesEnabled, tintShipPaint } from "./ship-palette";
 import { structuralDetail } from "./structural-detail";
 import { routePaint } from "./orbital-route-paint";
@@ -34,6 +39,10 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { MOLDED_FINISH_KEY } from "../molded-plastic";
 import { canopyShift, hullPaint } from "@sidereal/content/ship-hull-paint";
+import {
+  componentPaint,
+  componentWears,
+} from "@sidereal/content/ship-component-paint";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { ShipKitSlot } from "@sidereal/content/ship-kit";
 import { compileAuthoredTemplatePlan } from "@sidereal/sim/authored-template-plan";
@@ -105,13 +114,15 @@ export async function buildAuthoredTemplateView(
   // Hull, walls, floors and doors built from layers (#509) take the place of the kit's.
   const layered =
     !review && !options.standinComponents && usesShipStructure(scene, doc);
+  // Engines, sensors and other outside parts wear the colours of that structure.
+  const dressedParts = layered && usesPartsPaint(scene);
   const decor = resolveOrbitalDecor(doc, review);
   const level = options.installations?.deckIndex ?? review?.level ?? 0;
   // Assign the same panel layout before fetching art for either the local
   // model or the public exterior. Distant hulls bake from this exterior.
   if (!review && !options.standinComponents && !layered)
     applyOrbitalRoof(doc, plan, fleetRoof, false, dressed.decals);
-  const equipment =
+  const kitParts =
     review ??
     (options.standinComponents
       ? undefined
@@ -134,6 +145,18 @@ export async function buildAuthoredTemplateView(
                   .map((r) => r.piece),
               ),
         ));
+  // New shapes for some of the machines.
+  const shapes =
+    dressedParts && kitParts && usesPartLooks(scene)
+      ? await import("./part-looks")
+      : undefined;
+  const looks = await shapes?.partLooks(kitParts!.pieces);
+  const equipment =
+    kitParts && looks?.size
+      ? { ...kitParts, pieces: new Map([...kitParts.pieces, ...looks]) }
+      : kitParts;
+  const skinned = (piece: string, material: string) =>
+    !!looks?.has(piece) && material.startsWith("hull_");
   const rake =
     equipment &&
     !layered &&
@@ -489,6 +512,12 @@ export async function buildAuthoredTemplateView(
             gunLamps: !options.exteriorOnly,
             themed: true,
             paintKit: !review && shipBatchesEnabled(scene) ? local : undefined,
+            named: dressedParts
+              ? (piece, material) =>
+                  skinned(piece, material)
+                    ? "skin"
+                    : componentWears(piece, material)
+              : undefined,
             reuseSources: true,
             parent,
             transformGeometry: (row, geometry, transform, materialName) => {
@@ -518,7 +547,11 @@ export async function buildAuthoredTemplateView(
                   );
                 else geometry = raisePlate(geometry, plinth);
               }
-              if (geometry.uvs && local.has(row.piece)) {
+              if (
+                geometry.uvs &&
+                local.has(row.piece) &&
+                !looks?.has(row.piece)
+              ) {
                 geometry = {
                   ...geometry,
                   uvs: coatingUV(
@@ -587,7 +620,14 @@ export async function buildAuthoredTemplateView(
           )
             mesh.metadata.sheltered = true;
           mesh.parent = parent;
+          const { placementRanges } = mesh.metadata.authoredStudy;
           if (
+            shapes &&
+            mesh.material instanceof PBRMaterial &&
+            skinned(placementRanges[0].piece, placementRanges[0].material)
+          )
+            shapes.skinPart(mesh, mesh.material);
+          else if (
             finish &&
             mesh.material instanceof PBRMaterial &&
             mesh.metadata.authoredStudy.placementRanges.every(
@@ -912,7 +952,10 @@ export async function buildAuthoredTemplateView(
               (r: { piece: string }) => r.piece.startsWith("dorsal."),
             );
           if (
-            tintShipPaint(mesh, (name) => {
+            tintShipPaint(mesh, (name, piece) => {
+              const own =
+                dressedParts && piece && componentPaint(theme, piece, name);
+              if (own) return own;
               if (raiderPanel && name === "trim") return gunmetal;
               const slot = authoredThemeSlot(name, kit.palette);
               return slot

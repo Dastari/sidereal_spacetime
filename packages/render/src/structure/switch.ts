@@ -18,8 +18,18 @@ export function configureShipStructure(scene: Scene, params?: URLSearchParams) {
   const wish = params?.get("shipStructure");
   const cockpit = params?.get("shipCockpit");
   if (cockpit) cockpits.set(scene, cockpit as CockpitKind);
+  const parts = params?.get("shipParts");
+  if (parts === "old") plainParts.add(scene);
+  if (parts === "paint") plainShapes.add(scene);
   if (wish === "new" || wish === "old") chosen.set(scene, wish === "new");
 }
+const plainParts = new WeakSet<Scene>(),
+  plainShapes = new WeakSet<Scene>();
+/** For before and after: `?shipParts=old` keeps the old paint on outside parts. */
+export const usesPartsPaint = (scene: Scene) => !plainParts.has(scene);
+/** `?shipParts=paint` keeps today's shapes and changes only the paint. */
+export const usesPartLooks = (scene: Scene) =>
+  usesPartsPaint(scene) && !plainShapes.has(scene);
 /** The authored Wayfarer keeps its own model; every other ship can be built. */
 export const shipHasStructure = ({ id }: Pick<ShipPrefabDocumentV1, "id">) =>
   id !== "fed.m.wayfarer";
