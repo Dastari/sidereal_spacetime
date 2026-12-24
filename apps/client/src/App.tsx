@@ -556,6 +556,19 @@ export default function App({
       ),
     [],
   );
+  const shipCoversCache = useMemo(
+    () =>
+      createVersionedCache(
+        (conn: DbConnection | null) =>
+          new Map(
+            Array.from(
+              conn?.db.visibleShipCovers.iter() ?? [],
+              (row) => [row.shipId, row.kinds] as const,
+            ),
+          ),
+      ),
+    [],
+  );
   const exteriorLogicCache = useMemo(
     () =>
       createVersionedCache((conn: DbConnection | null) =>
@@ -3542,6 +3555,13 @@ export default function App({
                     runningDark: () => {
                       const conn = connection.current;
                       return runningDarkCache.get(
+                        conn,
+                        getDomainRevisions(conn).shipLogic,
+                      );
+                    },
+                    covers: () => {
+                      const conn = connection.current;
+                      return shipCoversCache.get(
                         conn,
                         getDomainRevisions(conn).shipLogic,
                       );

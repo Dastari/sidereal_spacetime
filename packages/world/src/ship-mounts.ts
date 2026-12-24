@@ -166,7 +166,7 @@ function catalogForShip(ctx: Pick<Context, "db">, shipId: string) {
   }
 }
 
-function requireAuthorizedShipActor(ctx: Context, shipId: string) {
+export function requireAuthorizedShipActor(ctx: Context, shipId: string) {
   if (typeof shipId !== "string" || !shipId.trim()) fail("Ship ID is required");
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) fail("Connected character required");

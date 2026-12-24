@@ -1032,13 +1032,17 @@ describe("a hatch without a ship is an airlock (#772)", () => {
     },
   );
 
-  it("carries somebody through the door who rides in the frame of a ship close by", () => {
+  // Metres along the wall: beside the hull the ship holds them, at the next berth the station does.
+  it.each([
+    [8, "ship-1"],
+    [34, ""],
+  ])("carries somebody through the door with a ship %i m away", (m, holder) => {
     const v = visitor("N1"),
       { at, along, out } = berthFrame(plan, v.hatch),
       c = Math.cos(HOST.heading),
       s = Math.sin(HOST.heading),
-      [x, y] = [0, 1].map((i) => at[i]! + along[i]! * 34 + out[i]! * 10);
-    // Their own ship at the next berth, found by its place in space.
+      [x, y] = [0, 1].map((i) => at[i]! + along[i]! * m + out[i]! * 10);
+    // Their own ship, found by its place in space.
     const ships = v.f.db.shipWorldMotion,
       ship = Object.assign(ships.shipId.find(v.who.shipId), {
         x: HOST.x + x! * c - y! * s,
@@ -1054,8 +1058,8 @@ describe("a hatch without a ship is an airlock (#772)", () => {
     expect(v.phase()).toBeUndefined();
     expect(v.place().out).toBeGreaterThan(v.endM + 0.7);
     expect(v.body()).toMatchObject({
-      phase: "local",
-      anchorShipId: v.who.shipId,
+      phase: holder ? "local" : "free",
+      anchorShipId: holder,
     });
     v.use();
     expect(v.longestStep(9)).toBeLessThan(0.3);

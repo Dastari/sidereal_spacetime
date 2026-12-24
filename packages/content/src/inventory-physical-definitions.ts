@@ -1986,7 +1986,7 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
           inertiaKgM2: 0,
         })),
     ),
-    // Medkits beside the plate, contraband and silencers, v1 unit masses (medkits.ts, contraband.ts, silencers.ts).
+    // Medkits beside the plate, contraband, silencers and ship covers, v1 unit masses (medkits.ts, contraband.ts, silencers.ts, ship-covers.ts).
     ...Object.entries({
       "medkit-ampoule": 0.3,
       "medkit-cuff": 1.4,
@@ -1994,6 +1994,10 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       "silencer-short": 0.2,
       "silencer-medium": 0.4,
       "silencer-long": 0.6,
+      "ship-cover-engines": 12,
+      "ship-cover-radiators": 9,
+      "ship-cover-thrusters": 7,
+      "ship-cover-dishes": 6,
     }).map(([id, massKg]): FlightPhysicalDefinition => ({
       id: "inventory:" + id,
       revision: 1,
