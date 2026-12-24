@@ -29,6 +29,8 @@ const MOUNTS: [string, string[]][] = [
     "/assets/ship-components/fleet/",
     [".runtime/prefab-harness/ship-components/fleet"],
   ],
+  // Plans that are not in the catalogue yet: `ship-structure.ts?plan=<name>`.
+  ["/assets/ship-plans/", ["output/ship-plans"]],
   ["/reviewed-planets/", ["assets/reviewed-celestials/reviewed-planets"]],
   ["/assets/ship-kit/", ["assets/runtime/ship-kit"]],
   ["/assets/materials/", ["assets/runtime/materials"]],
