@@ -773,7 +773,8 @@ export function stepDamage(ctx: Context) {
     let charCount = 0;
     for (const actor of ctx.db.character.by_ship.filter(shipId)) {
       if (++charCount > 256) break;
-      if (!ctx.db.evaBody?.characterId.find(actor.id))
+      // Nobody dies of bad air while logged off. The breath reserve starts when they are back.
+      if (actor.connected && !ctx.db.evaBody?.characterId.find(actor.id))
         applyExposure(actor.id, actor.owner, false);
     }
   }

@@ -26,6 +26,7 @@ import { shipMotionOf } from "./ship-motion";
 import { isShipDestroyed } from "./combat-damage";
 import { resolveShipFlightDefinition } from "./construction-flight-resolver";
 import { currentShipPower } from "./ship-power";
+import { devicesOf } from "./ship-running";
 import { visibleShipIds } from "./shared-world-views";
 import { freeBerth } from "./shared-world";
 import {
@@ -63,12 +64,7 @@ function factsOf(ctx: Context, shipId: string, systemId: string): TowFacts {
         row,
       ]),
     ),
-    devices = new Map(
-      [...db.shipPowerDevice.by_ship.filter(shipId)].map((row) => [
-        row.id,
-        row,
-      ]),
-    ),
+    devices = new Map(devicesOf(db, shipId).map((row) => [row.id, row])),
     works = (mountId: string) => (damage.get(mountId)?.hp ?? 1) > 0;
   return {
     gate: gateLeadsOut(db, systemId, owner),
