@@ -338,6 +338,8 @@ export type SceneState = {
   stations?: readonly StationPose[];
   /** Shop shelves there that are not full. */
   shopStock?: readonly ShopStock[];
+  /** Station staff: no words at all, or not while a window is open. */
+  stationTalk?: { quiet?: boolean; busy?: boolean };
   /** Places in the racks where something else hangs than the station keeps. */
   rackSlots?: readonly import("./station-armoury/goods").RackSlotLook[];
   /** The way a map kiosk lit on the station floor, for this player only. */
@@ -1314,6 +1316,18 @@ async function buildWorld(
     () => state.crewAppearance,
   );
   const screenBounds = createScreenBounds(scene, shipRoot);
+  /** A point of the world on the canvas, in CSS pixels. */
+  const pointOnScreen = (at: Vector3) => {
+    const p = Vector3.Project(
+      at,
+      Matrix.IdentityReadOnly,
+      scene.getTransformMatrix(),
+      camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight),
+    );
+    return p.z < 0 || p.z > 1 || !Number.isFinite(p.x + p.y)
+      ? undefined
+      : { x: p.x, y: p.y };
+  };
   const repairDrones = createRepairDroneView(scene, shipRoot);
   const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel, {
     onMesh: (mesh) => {
@@ -3868,6 +3882,32 @@ async function buildWorld(
       };
     },
     groundItemLabels: () => groundItems.labels(),
+    /** Holds somebody on the station in a conversation; without `how` they go
+     * back to their work. */
+    holdPerson(...hold: Parameters<StationVessel["holdPerson"]>) {
+      stationVessel?.holdPerson(...hold);
+    },
+    /** What people on the station say now: where above their heads on the
+     * canvas, in CSS pixels. */
+    speech() {
+      const said = vesselPresented ? stationVessel?.speech() : undefined;
+      if (!said?.length || focusedBodyId) return [];
+      return said.flatMap(({ at, ...words }) => {
+        const p = pointOnScreen(at);
+        return p ? [{ ...words, ...p }] : [];
+      });
+    },
+    /** Heads of who may speak to the player, on the canvas in CSS pixels:
+     * above the middle, and how high. */
+    faces() {
+      const all = vesselPresented ? stationVessel?.faces() : undefined;
+      if (!all?.length || focusedBodyId) return [];
+      return all.flatMap(({ top, chin }) => {
+        const p = pointOnScreen(top),
+          low = p && pointOnScreen(chin);
+        return low ? [{ ...p, h: Math.max(0, low.y - p.y) }] : [];
+      });
+    },
     /** Where the player looks, for what is meant when nothing is pointed at:
      * 0 is +Y, clockwise, radians. */
     playerFacing: () => -avatar.rotation.y,

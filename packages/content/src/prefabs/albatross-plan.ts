@@ -179,6 +179,7 @@ export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("locker-b", locker, [35.2, 3], "fore"),
     fixture("maps", table, [38.6, 1.7], "aft"),
   ],
+  wakeBeside: "bunk-a",
   logic: lockLogic({
     personnel: {
       inner: "personnel-inner",
