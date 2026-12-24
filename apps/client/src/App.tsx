@@ -5159,6 +5159,7 @@ export default function App({
               ...queueRepairBays(
                 [...c.db.ownShipBuildQueue.iter()],
                 performance.now(),
+                BigInt(Date.now()) * 1000n,
               ),
             ]
           : [],
