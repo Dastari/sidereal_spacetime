@@ -153,9 +153,9 @@ export async function developerSmoke(
       design: (shipId) =>
         String(
           sql(
-            ["blueprint_sha256"],
+            ["blueprint_sha_256"],
             `construction_instance WHERE id = '${shipId}'`,
-          )[0]!.blueprint_sha256,
+          )[0]!.blueprint_sha_256,
         ),
     });
     const definitions = await developerDefinitionsSmoke({
