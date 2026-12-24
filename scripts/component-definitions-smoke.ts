@@ -131,7 +131,7 @@ export async function componentDefinitionsSmoke(
       JSON.stringify(oldShip),
       JSON.stringify(oldPin.blueprint),
       oldPin.revision,
-      JSON.stringify("fed.s.wren"),
+      JSON.stringify("fed.s.wren-plan"),
       JSON.stringify(newPin.blueprint),
       "null",
     );

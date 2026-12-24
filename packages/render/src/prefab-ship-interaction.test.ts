@@ -12,7 +12,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import {
@@ -35,7 +35,7 @@ afterEach(() => {
   for (const dispose of cleanup.splice(0)) dispose();
 });
 const catalog = defaultPrefabComponentCatalog();
-const FED_WREN = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+const FED_WREN = prefabById("fed.s.wren")!;
 const binding = prefabBindingOf(
   JSON.stringify(prefabConstructionDocument(FED_WREN, catalog)),
 )!;

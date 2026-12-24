@@ -416,6 +416,8 @@ export interface ObjectTipState {
   rows: readonly ActionTipRow[];
   /** Nobody asked for it: only what the key does. */
   brief: boolean;
+  /** It offers nothing: only its name. */
+  named?: boolean;
   accent?: string;
   /** Nothing while the object is out of the picture. */
   anchor?: Rect;

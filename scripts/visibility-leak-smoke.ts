@@ -63,6 +63,7 @@ const PRIVATE_TABLES = [
   "inventory_item",
   "inventory_container",
   "ship_world_motion",
+  "station_camera_watch",
   "ship_place",
   "space_contacts",
   "station_outlook",
@@ -310,7 +311,7 @@ export async function visibilityLeakSmoke(options: {
     const description = spy.db.visibleShipDescriptions.shipId.find(ownShip.id)!;
     assert.equal(
       description.publishedExteriorAssetId,
-      prefabExteriorAssetId("fed.s.wren"),
+      prefabExteriorAssetId(STARTER_PREFAB.id),
       "the hull is named by its published prefab exterior",
     );
     assert(description.appearanceRevision > 0n, "prefab revision named");

@@ -5,7 +5,7 @@ import {
 } from "./component-catalogs";
 import { prefabComponentCatalogFor } from "./prefab-catalog";
 import { buildShipComponentCatalog } from "@sidereal/content/ship-components-source";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   readShipPrefab,
@@ -296,7 +296,7 @@ test("fixed authored mains cannot reverse under full supply and retain all pinne
   expect(braking.achieved.fy).toBeLessThan(-10000);
   for (const main of mains)
     expect(braking.commands.find((c) => c.id === main.id)?.throttle).toBe(0);
-  const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const wren = prefabById("fed.s.wren")!;
   expect(
     prefabFlightModel(wren, catalog).disabledActuatorSources,
   ).toBeUndefined();

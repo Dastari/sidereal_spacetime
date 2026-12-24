@@ -122,6 +122,8 @@ export interface StationMoment {
   linkId: string;
   x: number;
   y: number;
+  /** Cameras that broke or gave off sparks just now. */
+  faults?: readonly { kind: "break" | "spark"; x: number; y: number }[];
 }
 interface At {
   x: number;

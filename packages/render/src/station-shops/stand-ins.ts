@@ -18,7 +18,7 @@ const wardrobe = (d: InventoryDefinition) =>
  * a backpack. */
 export function wornPart(d: InventoryDefinition): string | undefined {
   // The field pack has no clothes entry; it is worn all the same.
-  const id = d.id === "field-pack" ? "back.engineer" : wardrobe(d)?.study?.id;
+  const id = d.id === "field-pack" ? "back.field" : wardrobe(d)?.study?.id;
   return id && CREW_STUDY.parts[id] ? id : undefined;
 }
 /** Main and second colour of a whole garment, which lies folded on a shelf. */

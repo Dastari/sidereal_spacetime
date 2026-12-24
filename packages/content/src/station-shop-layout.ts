@@ -230,7 +230,24 @@ function shelve(
     for (const o of offers)
       if (out.length < MOST_DISPLAYS && put(o, again(o))) more = true;
   }
-  return out;
+  return lowInFront(out);
+}
+/** A stand along a side wall is seen from its end, for the camera looks north:
+ * the lowest part stands at that end, so that it hides none behind it. */
+function lowInFront(displays: readonly ShopDisplay[]) {
+  const row = (d: ShopDisplay) =>
+      displays.filter(
+        (o) => o.piece === d.piece && o.floor && o.at[0] === d.at[0],
+      ),
+    height = (id: string) => drawnSizeM(shipPart(id)?.id ?? "")?.[1] ?? 0;
+  return displays.map((d) => {
+    const places = d.floor ? row(d) : [];
+    if (places.length < 2) return d;
+    const goods = places.map((o) => o.definitionId);
+    goods.sort((a, b) => height(a) - height(b));
+    places.sort((a, b) => a.at[1] - b.at[1]);
+    return { ...d, definitionId: goods[places.indexOf(d)]! };
+  });
 }
 
 /** The place of the person behind a counter, and desks along its front: the

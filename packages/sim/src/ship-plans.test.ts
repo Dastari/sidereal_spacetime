@@ -16,6 +16,7 @@ import {
 } from "@sidereal/content/prefabs";
 import {
   parseShipPrefabJson,
+  prefabPilotChair,
   prefabStats,
   prefabWakePoint,
   validateShipPrefab,
@@ -29,24 +30,28 @@ import {
   prefabWalkFrame,
 } from "./prefab-construction";
 import { prefabConstructionSpawnPreference } from "./prefab-deck-objects";
-import { reachablePanel, shipLogicModel } from "./ship-logic-model";
+import { inDoorway, reachablePanel, shipLogicModel } from "./ship-logic-model";
+import { shipBuildProblems } from "./ship-build-check";
 import { walkPlan } from "./ship-plan-walk";
 import { every } from "@sidereal/content/test-every";
 
 const catalog = defaultPrefabComponentCatalog();
 type Leg = [string, [number, number], [number, number]];
 
+/** All plans of the new kind: those in the game and those still to look at. */
+const PLANS = [WREN_PLAN, ...SHIP_PLANS];
+
 describe("every ship plan", () => {
   it("passes the ship rules and survives storage", () =>
     every(
-      SHIP_PLANS.map((ship) => [ship.id, ship] as const),
+      PLANS.map((ship) => [ship.id, ship] as const),
       (_, ship) => {
         expect(validateShipPrefab(ship, catalog)).toEqual([]);
         expect(parseShipPrefabJson(JSON.stringify(ship))).toEqual(ship);
       },
     ));
 
-  it("is only there to look at", () =>
+  it("is only there to look at, until it is in the game", () =>
     every(
       SHIP_PLANS.map((ship) => [ship.id, ship] as const),
       (_, ship) => {
@@ -59,7 +64,7 @@ describe("every ship plan", () => {
   // The shuttle has no bed: one wakes at the pilot's place.
   it("wakes people beside a bunk, on free floor", () =>
     every(
-      SHIP_PLANS.filter((ship) => ship !== SHUTTLE_PLAN).map(
+      PLANS.filter((ship) => ship !== SHUTTLE_PLAN).map(
         (ship) => [ship.id, ship] as const,
       ),
       (_, ship) => {
@@ -84,9 +89,21 @@ describe("every ship plan", () => {
       },
     ));
 
+  it("can be built: every room, bunk, lock and machine works", () =>
+    every(
+      PLANS.map((ship) => [ship.id, ship] as const),
+      (_, ship) => expect(shipBuildProblems(ship, catalog)).toEqual([]),
+    ));
+
+  it("is flown from a chair before the console", () =>
+    every(
+      PLANS.map((ship) => [ship.id, ship] as const),
+      (_, ship) => expect(prefabPilotChair(ship, catalog)).toBeTruthy(),
+    ));
+
   it("has power, cooling and thrust to spare", () =>
     every(
-      SHIP_PLANS.map((ship) => [ship.id, ship] as const),
+      PLANS.map((ship) => [ship.id, ship] as const),
       (_, ship) => {
         const s = prefabStats(ship, catalog);
         expect(s.powerBalanceW).toBeGreaterThan(0);
@@ -315,6 +332,24 @@ describe("the place where people wake", () => {
       "fixture.approach",
     );
   });
+});
+
+it("nobody who presses a lock button stands in a door", () => {
+  // Two locks have no other free wall. There one steps clear.
+  const left = [SHUTTLE_PLAN, JACKAL_PLAN];
+  every(
+    PLANS.filter((ship) => !left.includes(ship)).map(
+      (ship) => [ship.id, ship] as const,
+    ),
+    (_, ship) => {
+      const { doors, panels } = shipLogicModel(ship, catalog)!;
+      const blocked = panels.filter(
+        ({ side, front }) =>
+          side === "interior" && doors.some((door) => inDoorway(door, front)),
+      );
+      expect(blocked.map(({ deviceId }) => deviceId)).toEqual([]);
+    },
+  );
 });
 
 it("the shuttle has a lock button within reach in each of its three rooms", () => {

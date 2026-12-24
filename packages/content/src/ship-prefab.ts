@@ -1062,9 +1062,17 @@ let derivedOnce: DerivedOnce | null = null;
 
 /** Run synchronous `work` that only reads `doc`, deriving each part of it at most once. */
 function whileUnchanged<T>(doc: ShipPrefabDocumentV1, work: () => T): T {
-  if (derivedOnce?.doc === doc) return work();
-  const outer = derivedOnce;
-  derivedOnce = {
+  return derivedOnce?.doc === doc ? work() : keepDerived(doc)(work);
+}
+
+/**
+ * The same memory for several runs over one document that nobody changes any more: an editor
+ * tries a piece at many places of the same design.
+ */
+export function keepDerived(
+  doc: ShipPrefabDocumentV1,
+): <T>(work: () => T) => T {
+  const kept: DerivedOnce = {
     doc,
     volumes: new Map(),
     decks: new Map(),
@@ -1072,11 +1080,15 @@ function whileUnchanged<T>(doc: ShipPrefabDocumentV1, work: () => T): T {
     cells: new Map(),
     roomCells: new Map(),
   };
-  try {
-    return work();
-  } finally {
-    derivedOnce = outer;
-  }
+  return (work) => {
+    const outer = derivedOnce;
+    derivedOnce = kept;
+    try {
+      return work();
+    } finally {
+      derivedOnce = outer;
+    }
+  };
 }
 
 function once<K, V>(known: Map<K, V> | undefined, key: K, derive: () => V): V {
@@ -3433,7 +3445,7 @@ export function buttonApproachRect(
 /** Standing place beside a bunk: this far out from its open side, this much kept clear around it. */
 export const WAKE_OFFSET_M = 0.5;
 export const WAKE_HALF_M = 0.4;
-const WAKE_ZONE_ID = "wake-place";
+export const WAKE_ZONE_ID = "wake-place";
 
 /** Where people wake (prefab plan metres): on the open side of the bunk the ship names. */
 export function prefabWakePoint(
@@ -3451,7 +3463,7 @@ export function prefabWakePoint(
 }
 
 /** Fixtures and cargo grids must leave the same equipment and approaches clear. */
-function storageExclusions(
+export function storageExclusions(
   doc: ShipPrefabDocumentV1,
   interior: DerivedInterior,
   deck: number,
@@ -3548,83 +3560,90 @@ export function validatePrefabFixtures(
 }[] {
   const fixtures = doc.fixtures ?? [];
   if (!fixtures.length) return [];
-  const out: ReturnType<typeof validatePrefabFixtures> = [];
-  const push = (code: string, message: string, id: string) =>
-    out.push({ severity: "error", code, message, id });
   const interior = deriveInterior(doc, 0, catalog);
-  const { zones, modules, buttons } = storageExclusions(
-    doc,
-    interior,
-    0,
-    catalog,
+  const taken = storageExclusions(doc, interior, 0, catalog);
+  const chair = prefabPilotChair(doc, catalog)?.id;
+  return fixtures.flatMap((f, i) =>
+    fixtureIssues(doc, f, interior, taken, fixtures.slice(0, i), chair),
   );
-  const chair = prefabPilotChair(doc, catalog);
-  const rects = new Map<string, Rect4>();
-  for (const f of fixtures) {
-    const socket = interior.sockets.find((s) => s.fixture === f.id);
-    const [w, h] = fixtureSize(f);
-    const r: Rect4 = [f.at[0], f.at[1], f.at[0] + w, f.at[1] + h];
-    rects.set(f.id, r);
-    const room = socket && doc.rooms.find((x) => x.id === socket.room);
-    const own = room
-      ? interior.floors.filter((c) => c.room === room.id && !c.partial)
-      : [];
-    const onFloor =
-      !!room &&
-      [...Array(Math.ceil(r[2] - 1e-9) - Math.floor(r[0]))].every((_, i) =>
-        [...Array(Math.ceil(r[3] - 1e-9) - Math.floor(r[1]))].every((_, j) =>
-          own.some(
-            (c) =>
-              c.cell[0] === Math.floor(r[0]) + i &&
-              c.cell[1] === Math.floor(r[1]) + j,
-          ),
+}
+
+/**
+ * The issues of one fixture beside what `taken` keeps clear and the fixtures in `others`; `chair`
+ * is the chair that belongs to the helm (`prefabPilotChair`).
+ */
+export function fixtureIssues(
+  doc: Pick<ShipPrefabDocumentV1, "rooms">,
+  f: PrefabFixture,
+  interior: Pick<DerivedInterior, "floors">,
+  { zones, modules, buttons }: ReturnType<typeof storageExclusions>,
+  others: readonly PrefabFixture[],
+  chair?: string,
+): ReturnType<typeof validatePrefabFixtures> {
+  const out: ReturnType<typeof validatePrefabFixtures> = [];
+  const push = (code: string, message: string) =>
+    out.push({ severity: "error", code, message, id: f.id });
+  const rectOf = (x: PrefabFixture): Rect4 => {
+    const [w, h] = fixtureSize(x);
+    return [x.at[0], x.at[1], x.at[0] + w, x.at[1] + h];
+  };
+  const r = rectOf(f);
+  const [cx, cy] = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2].map(Math.floor);
+  const under = interior.floors.find(
+    (c) => c.cell[0] === cx && c.cell[1] === cy,
+  )?.room;
+  const room = under && doc.rooms.find((x) => x.id === under);
+  const own = room
+    ? interior.floors.filter((c) => c.room === room.id && !c.partial)
+    : [];
+  const onFloor =
+    !!room &&
+    [...Array(Math.ceil(r[2] - 1e-9) - Math.floor(r[0]))].every((_, i) =>
+      [...Array(Math.ceil(r[3] - 1e-9) - Math.floor(r[1]))].every((_, j) =>
+        own.some(
+          (c) =>
+            c.cell[0] === Math.floor(r[0]) + i &&
+            c.cell[1] === Math.floor(r[1]) + j,
         ),
-      );
-    if (!room || !onFloor) {
-      push(
-        "fixture.room",
-        `${f.id} must stand on full floor inside one room`,
-        f.id,
-      );
-      continue;
-    }
-    const g = FIXTURE_WALL_GAP_M - 1e-9;
-    const walkable = f.design === PILOT_CHAIR;
-    if (walkable && f.id !== chair?.id)
-      push(
-        "fixture.chair",
-        `${f.id} must stand on the tile in front of the helm console and look the same way`,
-        f.id,
-      );
-    if (
-      !walkable &&
-      (r[0] < room.rect[0] + g ||
-        r[1] < room.rect[1] + g ||
-        r[2] > room.rect[2] - g ||
-        r[3] > room.rect[3] - g)
-    )
-      push(
-        "fixture.wall",
-        `${f.id} must keep ${FIXTURE_WALL_GAP_M} m from the walls of ${room.id}`,
-        f.id,
-      );
-    for (const z of walkable ? [] : zones)
-      if (planRectsOverlap(z.rect, r))
-        push(
-          "fixture.approach",
-          `${f.id} blocks the ${z.id === "pilot-approach" ? "pilot seat approach" : z.id === WAKE_ZONE_ID ? "place where people wake" : `door ${z.id} approach`}`,
-          f.id,
-        );
-    for (const b of walkable ? [] : buttons)
-      if (planRectsOverlap(b.rect, r))
-        push("fixture.button", `${f.id} blocks wall button ${b.id}`, f.id);
-    for (const m of modules)
-      if (planRectsOverlap(m.rect, r))
-        push("fixture.module", `${f.id} overlaps module ${m.id}`, f.id);
-    for (const [other, q] of rects)
-      if (other !== f.id && planRectsOverlap(q, r))
-        push("fixture.overlap", `${f.id} overlaps fixture ${other}`, f.id);
+      ),
+    );
+  if (!room || !onFloor) {
+    push("fixture.room", `${f.id} must stand on full floor inside one room`);
+    return out;
   }
+  const g = FIXTURE_WALL_GAP_M - 1e-9;
+  const walkable = f.design === PILOT_CHAIR;
+  if (walkable && f.id !== chair)
+    push(
+      "fixture.chair",
+      `${f.id} must stand on the tile in front of the helm console and look the same way`,
+    );
+  if (
+    !walkable &&
+    (r[0] < room.rect[0] + g ||
+      r[1] < room.rect[1] + g ||
+      r[2] > room.rect[2] - g ||
+      r[3] > room.rect[3] - g)
+  )
+    push(
+      "fixture.wall",
+      `${f.id} must keep ${FIXTURE_WALL_GAP_M} m from the walls of ${room.id}`,
+    );
+  for (const z of walkable ? [] : zones)
+    if (planRectsOverlap(z.rect, r))
+      push(
+        "fixture.approach",
+        `${f.id} blocks the ${z.id === "pilot-approach" ? "pilot seat approach" : z.id === WAKE_ZONE_ID ? "place where people wake" : `door ${z.id} approach`}`,
+      );
+  for (const b of walkable ? [] : buttons)
+    if (planRectsOverlap(b.rect, r))
+      push("fixture.button", `${f.id} blocks wall button ${b.id}`);
+  for (const m of modules)
+    if (planRectsOverlap(m.rect, r))
+      push("fixture.module", `${f.id} overlaps module ${m.id}`);
+  for (const other of others)
+    if (planRectsOverlap(rectOf(other), r))
+      push("fixture.overlap", `${f.id} overlaps fixture ${other.id}`);
   return out;
 }
 
@@ -3977,6 +3996,17 @@ const SMALL_PLANS = new Map([
       1.15,
       1.65,
       1.3,
+    ),
+  ],
+  // Stronger thrusters only: 5 t more than the first Wren, and it stops like that one.
+  [
+    "fed.s.wren-plan",
+    smallPlanPropulsion(
+      "wren-plan-propulsion-v1",
+      "thrust-block.md",
+      1,
+      1,
+      1.4,
     ),
   ],
   [

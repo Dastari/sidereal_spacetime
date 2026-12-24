@@ -512,7 +512,7 @@ export function characterEquipmentFromInventory(
       (definition.wardrobeId
         ? WARDROBE_DEFINITION_PREFIX + definition.wardrobeId
         : undefined) ??
-      (definition.id === "field-pack" ? "engineer-back" : undefined);
+      (definition.id === "field-pack" ? definition.id : undefined);
     if (id && item.equipmentSlot !== "hand")
       result[
         item.equipmentSlot as import("./character-components").CharacterEquipmentSlot

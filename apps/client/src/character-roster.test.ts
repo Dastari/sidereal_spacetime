@@ -190,7 +190,7 @@ describe("the roster", () => {
         hair: "#aaaaaa",
         backpack: true,
         equippedComponents: {
-          back: "engineer-back",
+          back: "field-pack",
           uniform: "wardrobe-basic-jumpsuit",
           boots: "wardrobe-basic-deck-boots",
         },

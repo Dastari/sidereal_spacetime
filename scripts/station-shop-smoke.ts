@@ -8,6 +8,10 @@ import { KEYSTONE_PLAN } from "../packages/content/src/station-plan";
 import { shopLayout } from "../packages/content/src/station-shop-layout";
 import { shopOffers, stationShop } from "../packages/content/src/station-shops";
 import { tables } from "../packages/net/src/generated";
+import {
+  openingAmount,
+  planShelves,
+} from "../packages/sim/src/station-economy";
 import { wingToStation } from "../packages/sim/src/station-structure";
 import type { StationPlayer } from "./station-smoke";
 import { KEYSTONE_FURNISH } from "../packages/content/src/station-furnish";
@@ -75,8 +79,16 @@ export async function stationShopSmoke(
   const onShelf = () =>
     [...c.db.visibleShopShelves.iter()].find(
       (s) => s.shopId === shop.id && s.definitionId === "medkit",
-    )?.quantity ?? 0;
-  const before = onShelf();
+    )?.quantity;
+  // A new station gets its shelves within a minute, or with the first sale.
+  const before =
+    onShelf() ??
+    openingAmount(
+      [...c.db.ownStationVisit.iter()][0]!.stationId,
+      planShelves(shop.planId).find(
+        (s) => s.shop.id === shop.id && s.offer.definitionId === "medkit",
+      )!,
+    );
   const first = order("medkit");
   await c.reducers.buyShopItem(first);
   await wait(

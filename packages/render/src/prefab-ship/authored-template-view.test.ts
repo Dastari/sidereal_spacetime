@@ -535,3 +535,36 @@ it("puts the structure built from layers in the place of the kit's, and only wit
   now.view.dispose();
   expect(now.made.every((m) => m.isDisposed())).toBe(true);
 }, 60_000);
+
+it("a ship with a pilot chair has one chair and a desk, another ship the chair of its console", async () => {
+  serveAssets();
+  const helm = async (chair: boolean) => {
+    const scene = makeScene(),
+      ship = prefabById("fed.s.shuttle-plan")!,
+      view = await createPrefabShipView(
+        scene,
+        chair
+          ? ship
+          : {
+              ...ship,
+              fixtures: ship.fixtures!.filter(({ id }) => id !== "chair"),
+            },
+        { catalog: defaultPrefabComponentCatalog(), view: "deck" },
+      ),
+      pieces = new Map<string, string>();
+    for (const { metadata } of scene.meshes)
+      for (const { object, piece } of (metadata?.authoredStudy
+        ?.placementRanges ?? []) as { object: string; piece: string }[])
+        if (object === "mount:helm" || object === "furnishing:chair")
+          pieces.set(object, piece);
+    view.dispose();
+    return Object.fromEntries(pieces);
+  };
+  expect(await helm(true)).toEqual({
+    "mount:helm": "prop.props_workrooms.utility_console",
+    "furnishing:chair": "prop.props_bridge.pilot_chair",
+  });
+  expect(await helm(false)).toEqual({
+    "mount:helm": "module.console.navigation.sm",
+  });
+});

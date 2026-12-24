@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   prefabConstructionDocument,
@@ -15,7 +15,7 @@ import {
 import { prefabObjectDetails, prefabShipOf } from "./prefab-objects";
 
 test("every Wren storage click resolves current geometry identity to its disclosed root", () => {
-  const doc = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const doc = prefabById("fed.s.wren")!;
   const catalog = defaultPrefabComponentCatalog();
   const visit = {
     instanceId: "my-ship",
