@@ -382,13 +382,15 @@ const crewLayouts = [
 
 function drawCrewStatus(ui: CanvasUI, r: Rect, state: HudStatus) {
   const { eva, openLocker, beacon } = state;
+  const showMotion =
+    !eva && (state.speed !== undefined || state.heading !== undefined);
   const vitals = evaMeters(eva?.reserves, state.health).slice(0, eva ? 4 : 1);
   const heightOf = (d: (typeof crewLayouts)[number]) =>
     2 * d.pad +
     d.title +
     (eva ? d.label : 0) +
     vitals.length * d.vital +
-    (eva ? 0 : d.facts) +
+    (showMotion ? d.facts : 0) +
     (beacon ? d.hint : 0) +
     (openLocker ? d.locker : 0);
   const size = crewLayouts.find((d) => heightOf(d) <= r.h) ?? crewLayouts[2];
@@ -451,7 +453,7 @@ function drawCrewStatus(ui: CanvasUI, r: Rect, state: HudStatus) {
     );
     y += vitals.length * size.vital;
   }
-  if (!eva) {
+  if (showMotion) {
     drawSeparator(ui, { x, y: y - 1, w, h: 1 });
     drawMotion(
       ui,

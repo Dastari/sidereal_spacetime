@@ -2815,16 +2815,18 @@ export default function App({
           : (ship?.name ?? ""))),
     seated,
     interior,
-    speed:
-      transit?.speed ??
-      (staticConstruction
-        ? 0
-        : ship
-          ? Math.hypot(ship.vx, ship.vy)
-          : undefined),
-    heading: ship
-      ? ((((ship.heading * 180) / Math.PI) % 360) + 360) % 360
-      : undefined,
+    speed: stationHere
+      ? undefined
+      : (transit?.speed ??
+        (staticConstruction
+          ? 0
+          : ship
+            ? Math.hypot(ship.vx, ship.vy)
+            : undefined)),
+    heading:
+      !stationHere && ship
+        ? ((((ship.heading * 180) / Math.PI) % 360) + 360) % 360
+        : undefined,
     mass: compiledPhysics?.massKg || undefined,
     thrust: availableForwardThrust,
     x: ship?.x,
