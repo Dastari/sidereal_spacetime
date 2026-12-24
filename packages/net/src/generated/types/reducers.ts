@@ -44,6 +44,7 @@ import ClaimTestAllowanceReducer from "../claim_test_allowance_reducer";
 import ClearDronesReducer from "../clear_drones_reducer";
 import CloseStationGateReducer from "../close_station_gate_reducer";
 import CollectSalvageReducer from "../collect_salvage_reducer";
+import CollectSalvageByDroneReducer from "../collect_salvage_by_drone_reducer";
 import CommitShipServiceGraphReducer from "../commit_ship_service_graph_reducer";
 import CreateCrewCharacterReducer from "../create_crew_character_reducer";
 import CycleShipVentReducer from "../cycle_ship_vent_reducer";
@@ -265,6 +266,7 @@ export type ClaimTestAllowanceParams = __Infer<typeof ClaimTestAllowanceReducer>
 export type ClearDronesParams = __Infer<typeof ClearDronesReducer>;
 export type CloseStationGateParams = __Infer<typeof CloseStationGateReducer>;
 export type CollectSalvageParams = __Infer<typeof CollectSalvageReducer>;
+export type CollectSalvageByDroneParams = __Infer<typeof CollectSalvageByDroneReducer>;
 export type CommitShipServiceGraphParams = __Infer<typeof CommitShipServiceGraphReducer>;
 export type CreateCrewCharacterParams = __Infer<typeof CreateCrewCharacterReducer>;
 export type CycleShipVentParams = __Infer<typeof CycleShipVentReducer>;

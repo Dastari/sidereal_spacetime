@@ -637,6 +637,8 @@ import {
   scrapPending,
   shipPieceShed,
   shipSalvageBeam,
+  shipSalvageDrone,
+  visibleShipSalvageDroneProjection,
 } from "./salvage-tables";
 import * as salvage from "./salvage";
 import { dropScrap } from "./scrap";
@@ -644,6 +646,11 @@ import {
   collectSalvage as collect,
   stepShipSalvageBeams,
 } from "./ship-salvage-beam";
+import {
+  collectSalvageByDrone as collectByDrone,
+  stepShipSalvageDrones,
+  visibleShipSalvageDrones as visibleSalvageDrones,
+} from "./ship-salvage-drone";
 import { ScheduleAt, Timestamp, type Infer } from "spacetimedb";
 import {
   schema,
@@ -989,6 +996,7 @@ const db = schema(
     shipPieceShed,
     scrapPending,
     shipSalvageBeam,
+    shipSalvageDrone,
     stationConveyorLane,
     stationConveyorReceipt,
     stationConveyorBinding,
@@ -2323,6 +2331,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     tractorBeam.stepTractorBeams(ctx);
     dropScrap(ctx);
     stepShipSalvageBeams(ctx);
+    stepShipSalvageDrones(ctx);
     salvage.expireSalvageContainers(ctx);
     // A position that an operator changed with SQL shows within a second.
     const second = (micros = 0n) => micros / 1_000_000n;
@@ -4543,6 +4552,15 @@ export const lootSalvageItem = db.reducer(
 export const collectSalvage = db.reducer(
   { shipId: t.string(), salvageId: t.string() },
   auth.gameAction(alive(collect), true),
+);
+export const visibleShipSalvageDrones = db.view(
+  { name: "visible_ship_salvage_drones", public: true },
+  t.array(visibleShipSalvageDroneProjection),
+  auth.gameView(visibleSalvageDrones),
+);
+export const collectSalvageByDrone = db.reducer(
+  { shipId: t.string(), salvageId: t.string() },
+  auth.gameAction(alive(collectByDrone), true),
 );
 
 // Plan stations (#490).

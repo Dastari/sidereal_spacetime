@@ -44,6 +44,7 @@ import {
 } from "@sidereal/sim/ship-mounts";
 import { shipToWorld, type ShipPose } from "@sidereal/sim/eva";
 import { applyShipStrike, readState, save, type State } from "./ship-strike";
+import { findHitShipSalvageDrone } from "./ship-salvage-drone";
 import {
   applyStationStrike,
   isStationContact,
@@ -551,12 +552,24 @@ export function resolve(
           },
         )
       : undefined;
-  const hit = intercept ? undefined : trace?.hit;
-  if (target && !intercept && hit?.shipId !== target) return "Blocked";
+  const droneHit =
+    !launched && !intercept && field && trace
+      ? findHitShipSalvageDrone(
+          ctx,
+          field.source.systemId,
+          shipToWorld(field.source, mountOrigin(rig.doc, arc)),
+          field.source.heading + heading,
+          trace.distanceM,
+          shipId,
+        )
+      : undefined;
+  const hit = intercept || droneHit ? undefined : trace?.hit;
+  if (target && !intercept && !droneHit && hit?.shipId !== target)
+    return "Blocked";
   if (trace?.ownHull) return "Own hull in the way";
-  // Shooting down a missile harms nobody. A missile counts from its launch.
+  // Shooting down a missile or drone harms nobody directly. A missile counts from its launch.
   const peace =
-    field && !intercept
+    field && !intercept && !droneHit
       ? stationsShotAt(
           ctx,
           shipId,
@@ -626,6 +639,21 @@ export function resolve(
         impactMicros: now,
       });
     }
+  } else if (droneHit) {
+    ctx.db.shipSalvageDrone.salvageId.delete(droneHit.salvageId);
+    ctx.db.shipOrdnanceImpact.insert({
+      id: `drone-hit:${key}:${sequence}`,
+      shipId,
+      mountId,
+      sequence,
+      systemId: field!.source.systemId,
+      x: droneHit.x,
+      y: droneHit.y,
+      payload: "intercept",
+      radiusM: 1.2,
+      hit: true,
+      impactMicros: now,
+    });
   } else if (hit) {
     const victim = field!.contacts.find((c) => c.shipId === hit.shipId)!;
     const direction = field!.source.heading + heading - victim.heading;
@@ -697,9 +725,11 @@ export function resolve(
     localHeading: heading,
     distanceM:
       !launched && trace
-        ? (intercept?.distanceM ?? Math.max(0, trace.distanceM - offsetM))
+        ? (intercept?.distanceM ??
+          droneHit?.distanceM ??
+          Math.max(0, trace.distanceM - offsetM))
         : mountTraceRange(arc, variant),
-    hit: !launched && (!!intercept || !!hit || !!trace?.blocked),
+    hit: !launched && (!!intercept || !!droneHit || !!hit || !!trace?.blocked),
   };
   const traces = ctx.db.shipMountTrace;
   if (previous) traces.key.update(visible);

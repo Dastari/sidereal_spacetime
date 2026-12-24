@@ -1,0 +1,343 @@
+/**
+ * Ship drone bays collecting scrap and wreck piles in space (#1034).
+ *
+ * One row per active job in `ship_salvage_drone` — zero writes while flying
+ * and zero work for ships without a job. Goods move exclusively through
+ * `collectPile`, sharing every room, weight, UUID and audit rule with hand
+ * looting and ship tractor beams.
+ */
+import {
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import { shipToWorld, type P2 } from "@sidereal/sim/eva";
+import {
+  rayHitsSalvageDrone,
+  SALVAGE_DRONE_ENEMY_RADIUS_M,
+  SALVAGE_DRONE_HOLD_MARGIN,
+  salvageDroneBays,
+  salvageDronePosition,
+  salvageDroneSchedule,
+} from "@sidereal/sim/salvage-drone";
+import { withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
+import { canReadGame } from "./auth";
+import { canAccessShipCargo } from "./cargo-containers";
+import { isShipDestroyed } from "./combat-damage";
+import { hullBetween } from "./eva";
+import { scannerDisposition } from "./faction-relations";
+import { collectPile, holdHasRoom, shipHolds } from "./salvage";
+import { spaceObserver } from "./shared-world-views";
+import { shipPrefabBinding } from "./ship-logic";
+import { shipMotionOf, shipMotionsIn } from "./ship-motion";
+import { loadRig, pilot } from "./ship-mount-activation";
+import { mountDisabled } from "./ship-shields";
+import { isShipLockedInTransit } from "./transit-gate";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+
+const ITEMS_PER_STEP = 24;
+
+const fail = (message: string): never => {
+  throw new SenderError(message);
+};
+
+/** Why this drone bay cannot operate right now, if it cannot. */
+function idleBay(ctx: Context, shipId: string, mountId: string) {
+  if (
+    ctx.db.shipComponentDamage.id.find(`${shipId}|mount:${mountId}`)?.state ===
+    "destroyed"
+  )
+    return "The drone bay is destroyed";
+  return mountDisabled(ctx, shipId, mountId) ||
+    !loadRig(ctx, shipId)?.ready(mountId)
+    ? "The drone bay has no power"
+    : undefined;
+}
+
+/** True when a hostile ship is within threat radius of the ship or the pile. */
+export function enemyNearSalvage(
+  ctx: Context,
+  shipId: string,
+  characterId: string,
+  pose: { systemId: string; x: number; y: number },
+  pile: { x: number; y: number },
+  now: bigint,
+): boolean {
+  const defense = ctx.db.shipDefense?.shipId.find(shipId);
+  for (const other of shipMotionsIn(ctx.db, pose.systemId)) {
+    if (
+      other.shipId === shipId ||
+      isShipDestroyed(ctx, other.shipId) ||
+      isShipLockedInTransit(ctx.db, other.shipId)
+    )
+      continue;
+    const nearShip =
+      Math.hypot(other.x - pose.x, other.y - pose.y) <=
+      SALVAGE_DRONE_ENEMY_RADIUS_M;
+    const nearPile =
+      Math.hypot(other.x - pile.x, other.y - pile.y) <=
+      SALVAGE_DRONE_ENEMY_RADIUS_M;
+    if (!nearShip && !nearPile) continue;
+    const attackedUs =
+      defense?.attacker === other.shipId && defense.untilMicros > now;
+    const otherDefense = ctx.db.shipDefense?.shipId.find(other.shipId);
+    const weAttacked =
+      otherDefense?.attacker === shipId && otherDefense.untilMicros > now;
+    if (
+      attackedUs ||
+      weAttacked ||
+      scannerDisposition(ctx, characterId, other.shipId, attackedUs).hostile
+    )
+      return true;
+  }
+  return false;
+}
+
+/** Dispatch a drone from an installed, powered drone bay to collect a pile. */
+export function collectSalvageByDrone(
+  ctx: Context,
+  { shipId, salvageId }: { shipId: string; salvageId: string },
+) {
+  const actor = pilot(ctx, shipId),
+    now = ctx.timestamp.microsSinceUnixEpoch,
+    drones = ctx.db.shipSalvageDrone,
+    binding = shipPrefabBinding(ctx.db, shipId),
+    pose = shipMotionOf(ctx.db, shipId),
+    pile = ctx.db.salvageContainer.id.find(salvageId);
+  if (!canAccessShipCargo(ctx, shipId, actor, now))
+    fail("You may not use the hold of this ship");
+  if (
+    !binding ||
+    !pose ||
+    !pile ||
+    pile.shipId ||
+    pile.expiresMicros <= now ||
+    pile.systemId !== pose.systemId
+  )
+    return fail("It is no longer there");
+  const heldDrone = drones.salvageId.find(salvageId);
+  if (heldDrone?.shipId === shipId) return;
+  if (
+    heldDrone ||
+    ctx.db.shipSalvageBeam.salvageId.find(salvageId) ||
+    ctx.db.tractorBeamLink.by_target
+      .filter(["salvage_container", salvageId])
+      [Symbol.iterator]()
+      .next().value?.active
+  )
+    fail("Another collector has it");
+  const bays = salvageDroneBays(binding.doc);
+  if (!bays.length) fail("This ship has no drone bay");
+  if (!shipHolds(ctx, shipId).length) fail("This ship has no cargo crate");
+  if (!holdHasRoom(ctx, pile, shipId)) fail("The hold is full");
+  if (enemyNearSalvage(ctx, shipId, actor.id, pose, pile, now))
+    fail("Enemy near");
+
+  const activeByMount = new Map<string, Set<number>>();
+  for (const job of drones.by_ship.filter(shipId)) {
+    let used = activeByMount.get(job.mountId);
+    if (!used) activeByMount.set(job.mountId, (used = new Set()));
+    used.add(job.slot);
+  }
+
+  let why = "Too far away";
+  for (const bay of bays) {
+    const [fromX, fromY] = shipToWorld(pose, bay.at),
+      apart = Math.hypot(pile.x - fromX, pile.y - fromY);
+    if (apart > bay.rangeM) continue;
+    const no = idleBay(ctx, shipId, bay.mountId);
+    if (no) {
+      why = no;
+      continue;
+    }
+    const used = activeByMount.get(bay.mountId);
+    let freeSlot = -1;
+    for (let s = 0; s < bay.slots; s++) {
+      if (!used?.has(s)) {
+        freeSlot = s;
+        break;
+      }
+    }
+    if (freeSlot < 0) {
+      why = "All drones are busy";
+      continue;
+    }
+    if (hullBetween(ctx, pose.systemId, { x: fromX, y: fromY }, pile, shipId)) {
+      why = "A hull is in the way";
+      continue;
+    }
+    const schedule = salvageDroneSchedule(now, apart);
+    drones.insert({
+      salvageId,
+      shipId,
+      mountId: bay.mountId,
+      slot: freeSlot,
+      characterId: actor.id,
+      systemId: pose.systemId,
+      fromX,
+      fromY,
+      targetX: pile.x,
+      targetY: pile.y,
+      ...schedule,
+      loadItems: bay.loadItems,
+    });
+    return;
+  }
+  fail(why);
+}
+
+/**
+ * Find the closest active salvage drone of another ship intersected by a weapon
+ * ray in space, without mutating state (caller deletes on shot commit).
+ */
+export function findHitShipSalvageDrone(
+  ctx: Context,
+  systemId: string,
+  origin: P2,
+  worldHeading: number,
+  maxDistanceM: number,
+  attackerShipId: string,
+): { salvageId: string; x: number; y: number; distanceM: number } | undefined {
+  const drones = ctx.db.shipSalvageDrone;
+  if (!drones) return undefined;
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  let best:
+    { salvageId: string; x: number; y: number; distanceM: number } | undefined;
+  for (const job of drones.by_system.filter(systemId)) {
+    if (job.shipId === attackerShipId) continue;
+    const pose = shipMotionOf(ctx.db, job.shipId),
+      binding = shipPrefabBinding(ctx.db, job.shipId),
+      bay =
+        binding &&
+        salvageDroneBays(binding.doc).find((b) => b.mountId === job.mountId),
+      bayWorld: P2 =
+        pose && bay ? shipToWorld(pose, bay.at) : [job.fromX, job.fromY];
+    const at = salvageDronePosition(job, bayWorld, now);
+    const hitDist = rayHitsSalvageDrone(
+      origin,
+      worldHeading,
+      best ? Math.min(maxDistanceM, best.distanceM) : maxDistanceM,
+      [at.x, at.y],
+    );
+    if (hitDist !== undefined)
+      best = { salvageId: job.salvageId, x: at.x, y: at.y, distanceM: hitDist };
+  }
+  return best;
+}
+
+/** Each world step: abort broken jobs and unload returned drones. Zero work when empty. */
+export function stepShipSalvageDrones(ctx: Context) {
+  const drones = ctx.db.shipSalvageDrone;
+  if (!drones) return;
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  let left = ITEMS_PER_STEP;
+  for (const job of [...drones.iter()]) {
+    const { salvageId, shipId, mountId } = job,
+      end = () => drones.salvageId.delete(salvageId),
+      binding = shipPrefabBinding(ctx.db, shipId),
+      pose = shipMotionOf(ctx.db, shipId),
+      pile = ctx.db.salvageContainer.id.find(salvageId),
+      bay =
+        binding &&
+        salvageDroneBays(binding.doc).find((b) => b.mountId === mountId);
+    if (
+      !pose ||
+      !pile ||
+      pile.shipId ||
+      pile.expiresMicros <= now ||
+      !bay ||
+      pile.systemId !== pose.systemId ||
+      isShipDestroyed(ctx, shipId) ||
+      isShipLockedInTransit(ctx.db, shipId)
+    ) {
+      end();
+      continue;
+    }
+    const [bx, by] = shipToWorld(pose, bay.at);
+    const apart = Math.hypot(pile.x - bx, pile.y - by);
+    if (
+      apart > bay.rangeM * SALVAGE_DRONE_HOLD_MARGIN ||
+      idleBay(ctx, shipId, mountId)
+    ) {
+      end();
+      continue;
+    }
+    if (job.returnMicros > now || left <= 0) continue;
+
+    const tripCap = Math.min(left, Math.max(1, job.loadItems));
+    const { moved } = collectPile(
+      ctx,
+      salvageId,
+      shipId,
+      {
+        causationId: `ship-drone:${salvageId}`,
+        actorId: job.characterId,
+      },
+      tripCap,
+    );
+    left -= moved;
+
+    const rest = ctx.db.salvageContainer.id.find(salvageId);
+    if (
+      !rest ||
+      moved === 0 ||
+      apart > bay.rangeM ||
+      !holdHasRoom(ctx, rest, shipId) ||
+      enemyNearSalvage(ctx, shipId, job.characterId, pose, rest, now) ||
+      hullBetween(ctx, pose.systemId, { x: bx, y: by }, rest, shipId)
+    ) {
+      end();
+      continue;
+    }
+    // Start the next trip automatically if more salvage fits and conditions stay safe.
+    const schedule = salvageDroneSchedule(now, apart);
+    drones.salvageId.update({
+      ...job,
+      fromX: bx,
+      fromY: by,
+      targetX: rest.x,
+      targetY: rest.y,
+      ...schedule,
+    });
+  }
+}
+
+/** Public filtered view: active salvage drones in the observer's nearby space. */
+export function visibleShipSalvageDrones(ctx: ReadContext) {
+  if (!canReadGame(ctx) || !ctx.db.shipSalvageDrone || !ctx.db.worldAdmission)
+    return [];
+  const origin = spaceObserver(ctx);
+  if (!origin) return [];
+  const out = [];
+  for (const row of ctx.db.shipSalvageDrone.by_system.filter(
+    origin.admitted.systemId,
+  )) {
+    const nearTarget =
+      withinSpaceDiscovery(origin.point, { x: row.targetX, y: row.targetY }) &&
+      origin.sees({ x: row.targetX, y: row.targetY });
+    const nearOrigin =
+      withinSpaceDiscovery(origin.point, { x: row.fromX, y: row.fromY }) &&
+      origin.sees({ x: row.fromX, y: row.fromY });
+    if (!nearTarget && !nearOrigin) continue;
+    out.push({
+      salvageId: row.salvageId,
+      shipId: row.shipId,
+      mountId: row.mountId,
+      slot: row.slot,
+      systemId: row.systemId,
+      fromX: row.fromX,
+      fromY: row.fromY,
+      targetX: row.targetX,
+      targetY: row.targetY,
+      startMicros: row.startMicros,
+      arriveMicros: row.arriveMicros,
+      departMicros: row.departMicros,
+      returnMicros: row.returnMicros,
+    });
+  }
+  return out;
+}

@@ -45,7 +45,9 @@ export type TipCommand =
       action: "engage" | "pull" | "rotate" | "snap" | "release";
       targetKind: TractorTargetKind;
       targetId: string;
-    };
+    }
+  /** A drone bay of the flown ship dispatches a drone to bring it in. */
+  | { kind: "drone-collect"; pile: string };
 export interface TipOffer extends OfferedAction {
   run: TipCommand;
 }
