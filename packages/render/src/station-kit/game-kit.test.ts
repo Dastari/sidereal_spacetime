@@ -10,7 +10,11 @@ import { createStationMaterials } from "../station/materials";
 import { createStationPieces } from "../station/pieces";
 import { createStationRoom } from "../station/room-mesh";
 import { STATION_INSIDE_URLS, STATION_KIT_URLS } from "./game-kit";
-import { createStationKit, readStationKitFile } from "./kit-file";
+import {
+  createStationKit,
+  readStationKitFile,
+  type StationKit,
+} from "./kit-file";
 import { stationKitPieces } from "./kit-pieces";
 
 const runtime = new URL("../../../../assets/runtime/", import.meta.url);
@@ -25,24 +29,26 @@ const load = (urls: readonly string[]) =>
     ),
   );
 
-it("draws every room of Keystone without the files of the outside", () => {
-  const kit = load(STATION_INSIDE_URLS),
-    missing = new Set<string>();
-  // Only the names matter here, so nothing is drawn.
-  const pieces = createStationPieces(
-    stationKitPieces({
-      ...kit,
-      stamp: (_, id) => void (kit.has(id) || missing.add(id)),
-    }),
-  );
+it("draws every room of Keystone with the same pieces as with all files", () => {
   const engine = new NullEngine(),
     scene = new Scene(engine),
     station = compileStation(plan),
     materials = createStationMaterials(scene, plan),
     parent = new TransformNode("station", scene);
-  for (const id of station.rooms.keys())
-    createStationRoom(scene, parent, station, id, pieces, materials);
-  expect([...missing]).toEqual([]);
+  /** Only the names matter here, so nothing is drawn. */
+  const used = (kit: StationKit) => {
+    const names: string[] = [];
+    const pieces = createStationPieces(
+      stationKitPieces({ ...kit, stamp: (_, id) => void names.push(id) }),
+    );
+    for (const id of station.rooms.keys())
+      createStationRoom(scene, parent, station, id, pieces, materials);
+    return names;
+  };
+  const inside = load(STATION_INSIDE_URLS),
+    names = used(inside);
+  expect(names).toEqual(used(load(STATION_KIT_URLS)));
+  expect(names.filter((id) => !inside.has(id))).toEqual([]);
   engine.dispose();
 });
 
