@@ -219,9 +219,13 @@ function clientNearExclusion(
 }
 
 /** For the scene, every frame. */
-export function jumpGateScene(
-  db: Db,
-): { gates: readonly JumpGateState[]; jump?: JumpMoment } | undefined {
+export function jumpGateScene(db: Db):
+  | {
+      gates: readonly JumpGateState[];
+      jump?: JumpMoment;
+      driveTank?: "medium" | "large";
+    }
+  | undefined {
   const rows = [...(db.visibleTransitGates?.iter() ?? [])].filter(
     ({ look }) => look,
   );
@@ -263,12 +267,14 @@ export function jumpGateScene(
       shipId: gate.activeShipId,
     };
   });
-  if (!jump && aboard) {
-    const own = drives.find((d) => d.shipId === aboard);
-    if (own) jump = driveJumpOf(db, own, now);
-  }
-  if (!gates.length && !jump) return;
-  return { gates, jump };
+  const own = aboard ? drives.find((d) => d.shipId === aboard) : undefined;
+  if (!jump && own) jump = driveJumpOf(db, own, now);
+  const driveTank =
+    own?.installed && (own.tankSize === "medium" || own.tankSize === "large")
+      ? own.tankSize
+      : undefined;
+  if (!gates.length && !jump && !driveTank) return;
+  return { gates, jump, driveTank };
 }
 
 /** The gate the pilot's ship uses now, or the nearest one. */

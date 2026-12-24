@@ -555,11 +555,12 @@ export interface WorldOptions {
     bodies: (nowMs: number) => readonly SpaceBodyState[] | undefined;
     /** Lane lights, gates and collars of the station nearby. */
     docks?: () => StationDockingState | undefined;
-    /** Jump gates, and the jump that the player's ship makes. */
+    /** Jump gates, the jump the player's ship makes, and any fitted jump drive tank size. */
     gates?: () =>
       | {
           gates: readonly JumpGateState[];
           jump?: import("./environment/jump-look").JumpMoment;
+          driveTank?: "medium" | "large";
         }
       | undefined;
     /** Other players' ships from the accepted `visible_ship_*` views (exterior only). */
@@ -1152,6 +1153,7 @@ async function buildWorld(
               logicDoors: state.shipLogic?.doors,
               cargo: state.shipCargoContainers,
               lines: shipLines(state.factoryLines),
+              jumpDrive: gatesNow?.driveTank,
             }).scope,
       collisionFrames: () => {
         if (options.constructionEgress) return [];
@@ -1161,6 +1163,7 @@ async function buildWorld(
           logicDoors: state.shipLogic?.doors,
           cargo: state.shipCargoContainers,
           lines: shipLines(state.factoryLines),
+          jumpDrive: gatesNow?.driveTank,
         });
         const world = shipRoot.computeWorldMatrix(true);
         return source.frames.map((frame, i) => ({
@@ -1875,6 +1878,7 @@ async function buildWorld(
     | {
         state: SceneState;
         source: typeof debugCollision;
+        jumpDrive?: "medium" | "large";
         frame?: DeckCollisionFrame;
       }
     | undefined;
@@ -1885,17 +1889,24 @@ async function buildWorld(
   const acceptedWalkFrame = (seconds: number) => {
     if (stationVessel)
       return stationVessel.walkFrame(state, displayed, seconds);
-    if (walkFrame?.state !== state || walkFrame.source !== debugCollision) {
+    const jumpDriveTank = gatesNow?.driveTank;
+    if (
+      walkFrame?.state !== state ||
+      walkFrame.source !== debugCollision ||
+      walkFrame.jumpDrive !== jumpDriveTank
+    ) {
       const collision = debugCollision.resolve({
         deckId: state.constructionDeckId,
         doors: state.constructionDoors,
         logicDoors: state.shipLogic?.doors,
         cargo: state.shipCargoContainers,
         lines: shipLines(state.factoryLines),
+        jumpDrive: jumpDriveTank,
       });
       walkFrame = {
         state,
         source: debugCollision,
+        jumpDrive: jumpDriveTank,
         frame: collision.exact ? collision.frames[0] : undefined,
       };
     }
