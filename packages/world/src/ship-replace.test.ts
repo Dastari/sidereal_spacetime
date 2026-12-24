@@ -369,6 +369,14 @@ test(
     const legacyPrivate = f.json(
       f.db.inventoryContainer.id.find("legacy-private-root"),
     );
+    // Another player who sees the ship: the new one drops their contacts until the next step.
+    f.db.spaceContacts.insert({
+      observerId: "unrelated-ship",
+      systemId: f.db.shipWorldMotion.shipId.find(shipId).systemId,
+      shipsJson: JSON.stringify([shipId]),
+      nearJson: "[]",
+      bodiesJson: "[]",
+    });
     const personal = f.json(f.db.inventoryItem.rows),
       actors = f.json(
         f.db.character.rows.filter((r: Row) => r.id !== characterId),

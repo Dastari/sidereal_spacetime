@@ -2,7 +2,8 @@
 
 blender -b --factory-startup -noaudio -P scripts/art_library/gun_kit/export.py -- OUT LIST.json
 The list goes to packages/render/src/gun-kit/gun-kit.json; run prettier on it afterwards.
-Each file has the nodes of the mount standard: `yaw` > `pitch` > `barrel` > `spin`, and the sockets at the top.
+Each file has the nodes of the mount standard: `yaw` > `pitch` > `barrel` > `spin`, and the sockets at the top. A side gun
+brings its mount, `frame`, and turns on `axis`; a torpedo launcher has `load`, `doorU` and `doorD` instead of barrels.
 TEXCOORD_0.x names the paint slot, (slot + 0.5) / 16; COLOR_0 is the shade. The same source gives the same bytes."""
 
 import hashlib
@@ -84,12 +85,20 @@ def main():
             raw = file.read_bytes()
             row["files"].append(dict(file=file.name, bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest()))
             row["triangles"].append(n)
-            if n > budget[lod][name.split(".")[-1]]:
-                over.append(f"{name} lod{lod}: {n} > {budget[lod][name.split('.')[-1]]}")
+            size = name.split(".")[-1]
+            # A side gun has its mount in the same file.
+            most = budget[lod][size] + ((MOUNT_NEAR, MOUNT_FAR)[lod][size] if name in family.SIDE else 0)
+            if n > most:
+                over.append(f"{name} lod{lod}: {n} > {most}")
         row["sockets"] = {k: y_up(v) for k, v in sockets.items()}
         pivot = next((at for node, _, at, _ in parts if node == "pitch"), None)
         if pivot:
             row["pivot"] = y_up(pivot)
+        if name in family.SIDE:
+            row["side"] = True
+            axis = next((at for node, _, at, _ in parts if node == "yaw"), None)
+            if axis:
+                row["axis"] = y_up(axis)
         rows[name] = row
         print("GUNKIT", name, row["triangles"], [f["bytes"] for f in row["files"]])
     listing.write_text(json.dumps(dict(schema="sidereal.gun-kit/1", revision=out.name, pieces=rows), indent=1) + "\n")

@@ -2,6 +2,9 @@
  * from layers, both through the game's own presentation. */
 import { hullPaint } from "@sidereal/content/ship-hull-paint";
 import { Engine } from "@babylonjs/core/Engines/engine";
+import { EngineInstrumentation } from "@babylonjs/core/Instrumentation/engineInstrumentation";
+import "@babylonjs/core/Engines/AbstractEngine/abstractEngine.timeQuery";
+import "@babylonjs/core/Engines/Extensions/engine.query";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -29,7 +32,6 @@ import { configureStructuralDetail } from "../../packages/render/src/prefab-ship
 import { publishedShipAccessBytes } from "../../packages/render/src/prefab-ship/wayfarer-access-assets";
 import { loadPrefabShipPresentation } from "../../packages/render/src/prefab-ship-presentation";
 import { createRemoteShipExteriors } from "../../packages/render/src/prefab-ship/remote-exteriors";
-import { configureShipSkin } from "../../packages/render/src/structure/skin";
 import {
   componentPaint,
   componentWears,
@@ -47,6 +49,13 @@ import {
   authoredThemeSlot,
   loadAuthoredStudy,
 } from "../../packages/render/src/prefab-ship/wayfarer-authored-study";
+import {
+  characterEquipmentFromInventory,
+  INVENTORY_DEFINITIONS,
+} from "@sidereal/content/inventory";
+import { createVoxelCrewVisual } from "../../packages/render/src/crew/voxel-crew";
+import { createVoxelCrewOutfit } from "../../packages/render/src/crew/voxel-crew-outfit";
+import { configureShipSkin } from "../../packages/render/src/structure/skin";
 import { configureShipStructure } from "../../packages/render/src/structure/switch";
 
 const params = new URLSearchParams(location.search),
@@ -66,9 +75,16 @@ const params = new URLSearchParams(location.search),
   engine = new Engine(
     document.getElementById("view") as HTMLCanvasElement,
     true,
-    { preserveDrawingBuffer: true, stencil: true },
+    // `measure`: frames as the game draws them, not kept for a picture.
+    { preserveDrawingBuffer: !params.has("measure"), stencil: true },
   ),
   scene = new Scene(engine);
+{
+  // Another name on the boards: `name=HIGH PAD`.
+  const name = params.get("name"),
+    doc = prefabById(shipId);
+  if (name && doc) (doc.markings as { name: string }).name = name;
+}
 scene.useRightHandedSystem = true;
 scene.clearColor = new Color4(0.012, 0.016, 0.024, 1);
 scene.environmentTexture = new HDRCubeTexture(
@@ -366,6 +382,53 @@ void (async () => {
       view === "deck",
     ))!,
     [ox, oy] = prefabOrigin(doc);
+  /** Metres of the plan of this ship to a place in the picture. */
+  const place = (node: TransformNode, text: string) => {
+    const [x, y, turn = 0] = text.split(",").map(Number) as [
+      number,
+      number,
+      number?,
+    ];
+    node.position.set(oy - y, 0, ox - x);
+    node.rotation.y = (turn * Math.PI) / 180;
+  };
+  // `beside=fed.s.wren-plan:x,y`: another ship, the middle of its deck there.
+  const [other, at] = params.get("beside")?.split(":") ?? [];
+  if (other && at) {
+    const second = new TransformNode("second ship", scene);
+    await loadPrefabShipPresentation(
+      scene,
+      second,
+      JSON.stringify({
+        prefab: { document: prefabById(other)!, catalog: catalog.revision },
+      }),
+      undefined,
+      undefined,
+      publishedShipAccessBytes,
+      view === "deck",
+    );
+    place(second, at);
+  }
+  // `person=x,y,degrees`: somebody of 1.8 m, as a measure.
+  const stands = params.get("person");
+  if (stands) {
+    const feet = new TransformNode("person", scene),
+      crew = await createVoxelCrewVisual(scene, feet),
+      outfit = createVoxelCrewOutfit(scene, crew),
+      look = {
+        equippedComponents: characterEquipmentFromInventory(
+          INVENTORY_DEFINITIONS.filter(({ id }) =>
+            params.get("wears")?.split(",").includes(id),
+          ).map(({ id, equipSlot }) => ({
+            definitionId: id,
+            equipmentSlot: equipSlot!,
+          })),
+        ),
+      };
+    crew.customize(look);
+    outfit.apply(look);
+    place(feet, stands);
+  }
   // `open`: how far the doors stand open. Without it the room doors are half open,
   // so that both leaves and the way through show.
   const open = Number(params.get("open") ?? 0.43),
@@ -442,9 +505,64 @@ void (async () => {
     scene.render();
     return counts();
   };
+  /** Draw frame after frame and say what they cost, in milliseconds. */
+  const measure = async (frames: number) => {
+    const gpu = new EngineInstrumentation(engine),
+      cpu: number[] = [],
+      graphics: number[] = [],
+      between: number[] = [],
+      half = (list: number[]) =>
+        list.sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0;
+    gpu.captureGPUFrameTime = !!engine.getCaps().timerQuery;
+    // The first frames build shaders and wait for the first answer of the card.
+    for (let i = -Math.min(60, frames), last = 0; i < frames; i++) {
+      const at = await new Promise<number>(requestAnimationFrame),
+        start = performance.now();
+      if (burn) shown.updateExhaust(actuators, (now += 16));
+      scene.render();
+      if (i >= 0) {
+        cpu.push(performance.now() - start);
+        if (last) between.push(at - last);
+        const ns = gpu.gpuFrameTimeCounter.current;
+        if (ns > 0) graphics.push(ns / 1e6);
+      }
+      last = at;
+    }
+    gpu.dispose();
+    // Many browsers give no timer of the card, and the screen caps the rate. So draw
+    // several pictures at once and wait until the card has finished them all: that is
+    // processor and card one after the other, the most a picture can cost.
+    const gl = (engine as unknown as { _gl: WebGL2RenderingContext })._gl,
+      point = new Uint8Array(4),
+      finish = () =>
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, point),
+      whole: number[] = [],
+      pictures = 8;
+    for (let i = -2; i < frames / 12; i++) {
+      await new Promise(requestAnimationFrame);
+      finish();
+      const start = performance.now();
+      for (let k = 0; k < pictures; k++) scene.render();
+      finish();
+      if (i >= 0) whole.push((performance.now() - start) / pictures);
+    }
+    return {
+      whole: half(whole),
+      gpu: half(graphics),
+      answers: graphics.length,
+      cpu: half(cpu),
+      frame: half(between),
+      size: [engine.getRenderWidth(), engine.getRenderHeight()],
+      card: engine.getGlInfo().renderer,
+      ...counts(),
+    };
+  };
   Object.assign(window, {
-    __kit: { look, scene, engine, shown },
+    __kit: { look, measure, scene, engine, shown },
     __kitReady: true,
   });
-})().catch((e: unknown) => console.error(e));
+})().catch((e: unknown) => {
+  Object.assign(window, { __kitError: String(e) });
+  console.error(e);
+});
 addEventListener("resize", () => engine.resize());

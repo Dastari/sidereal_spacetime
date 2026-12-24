@@ -1,11 +1,14 @@
-"""Every gun of the kit by its component: eight kinds, SM to LG (#761)."""
+"""Every gun of the kit by its component: eight kinds for roofs (#761) and two for the side of a hull."""
 
 import guns
 import heavy
 import light
+import sides
 
-GUNS = {**light.table(), **heavy.table()}
+ROOF = {**light.table(), **heavy.table()}
+SIDE = sides.table()
+GUNS = {**ROOF, **SIDE}
 
 
 def build(name):
-    return guns.build(name, GUNS[name])
+    return sides.build(name) if name in SIDE else guns.build(name, ROOF[name])

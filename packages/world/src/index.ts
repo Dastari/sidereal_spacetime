@@ -76,7 +76,6 @@ import * as crewPresentation from "./crew-presentation";
 import * as rosterEquipment from "./roster-equipment";
 import * as passengers from "./construction-passenger-authority";
 import { commitFlightCharacter } from "./construction-flight-dirty";
-import { setConstructionEnginePower as setEnginePower } from "./construction-device-power";
 import "./prefab-ship-spawners";
 import {
   shipPolicy,
@@ -2522,6 +2521,11 @@ export const setShipDeviceEnabled = db.reducer(
   },
   auth.gameAction(shipSwitches.setShipDeviceEnabled, true),
 );
+/** Turns one engine or thruster on or off from the ship systems window. */
+export const setShipEngineEnabled = db.reducer(
+  { shipId: t.string(), mountId: t.string(), enabled: t.bool() },
+  auth.gameAction(alive(shipSwitches.setShipEngineEnabled)),
+);
 export const setCombatAim = db.reducer(
   { active: t.bool(), angle: t.f64() },
   auth.gameAction(combat.setAim, true),
@@ -4063,16 +4067,6 @@ export const operatorReplacePrefabShip = db.reducer(
   withComponentSnapshots(replacePrefabShip),
 );
 
-export const setConstructionEnginePower = db.reducer(
-  {
-    shipId: t.string(),
-    enginePlacedObjectId: t.string(),
-    connected: t.bool(),
-    expectedRevision: t.u64(),
-    operationId: t.string(),
-  },
-  alive(setEnginePower),
-);
 export const ownAuthoredFlightPhysics = db.view(
   { name: "own_authored_flight_physics", public: true },
   t.array(authoredFlightPhysicsProjection),

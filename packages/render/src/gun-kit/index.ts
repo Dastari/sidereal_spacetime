@@ -2,7 +2,8 @@
  * The guns and mounts that ships and stations share (#761), made by
  * scripts/art_library/gun_kit. A gun's own frame has its origin on the turning
  * axis at the underside of its foot, looks along -Z and has the nodes of the
- * mount standard: `yaw` > `pitch` > `barrel` > `spin`.
+ * mount standard: `yaw` > `pitch` > `barrel` > `spin`. A side gun has its origin
+ * in the middle of its mount on the hull line and looks away from the hull.
  *
  * Lamps are a texel of a small table for each state, so a gun is one material
  * and guns of one kind in one state are drawn together.
