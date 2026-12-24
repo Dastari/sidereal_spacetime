@@ -172,6 +172,21 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
   };
 }
 
+/** Whether the tooltip would show something this object offers, with the pointer
+ * on it. What offers nothing, or is too far away for a tooltip, is not outlined. */
+export function pointerOffers(
+  here: Pick<TipInput, "near" | "object" | "actor" | "at">,
+  id: string,
+  selected?: string,
+): boolean {
+  const tip = readObjectTip({ ...here, facing: 0, pointer: id, selected });
+  return (
+    tip?.by === "pointer" &&
+    tip.object.id === id &&
+    tip.rows.some((row) => tip.object.offers.some((o) => o.id === row.id))
+  );
+}
+
 /** The own seat or the helm, for whoever sits there. */
 export const ownSeatObject = (
   pose: "seated" | "helm",
