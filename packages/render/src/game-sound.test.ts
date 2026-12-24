@@ -2,7 +2,7 @@ import { FACTORY_PROFILES, MACHINE_SIZES } from "@sidereal/content/factory";
 import { describe, expect, it, vi } from "vitest";
 import { createSoundscape, type SoundState } from "./game-sound";
 import { beltMix, shipUrl } from "./ship-sound";
-import { takes } from "./ship-sound-catalogue";
+import { cueBytes, takes } from "./ship-sound-catalogue";
 import { every } from "@sidereal/content/test-every";
 const files = vi.hoisted(() => ({
   cold: new Set<string>(),
@@ -207,6 +207,9 @@ describe("game soundscape", () => {
       "confirm",
       "error",
       "notify",
+      "snap",
+      "buy",
+      "sell",
     ] as const;
     for (const cue of all)
       if (!(ui as readonly string[]).includes(cue)) sound.play(cue);
@@ -552,3 +555,38 @@ it("plays every machine at four sizes and handles every phase without replaying 
       sound.dispose();
     }
   }));
+
+it("keeps cold one-shots silent even if their download finishes immediately", async () => {
+  const { sound, voices } = graph();
+  const key = shipUrl("vault");
+  files.cold.add(key);
+  sound.play("vault");
+  files.cold.delete(key);
+  await Promise.resolve();
+  expect(voices()).toHaveLength(0);
+  sound.play("vault");
+  expect(voices()).toHaveLength(1);
+});
+
+it("shares the first minute download allowance across scenes and resumes nearby preparation later", () => {
+  const { sound, ctx } = graph();
+  const urls = all.map(shipUrl);
+  for (const url of urls) files.cold.add(url);
+  try {
+    files.preload.mockClear();
+    sound.prepare(...all.slice(0, 20));
+    sound.prepare(...all.slice(20));
+    const asked = new Set(files.preload.mock.calls.map(([url]) => url));
+    const requested = all.filter((cue) => asked.has(shipUrl(cue)));
+    const bytes = (index: 0 | 1) =>
+      requested.reduce((sum, cue) => sum + cueBytes[cue][index], 0);
+    expect(bytes(0)).toBeLessThanOrEqual(715_103);
+    expect(bytes(1)).toBeLessThanOrEqual(867_780);
+    const deferred = all.find((cue) => !asked.has(shipUrl(cue)))!;
+    ctx.currentTime = 61;
+    sound.prepare(deferred);
+    expect(files.preload).toHaveBeenCalledWith(shipUrl(deferred));
+  } finally {
+    for (const url of urls) files.cold.delete(url);
+  }
+});

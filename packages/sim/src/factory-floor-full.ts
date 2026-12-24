@@ -7,7 +7,7 @@
  *   never fill up with an ore nobody needs.
  * - Drone frames: iron and nickel become metal frames, carbon and piped resin
  *   become fabric. Both are shared over two lines and cross on two levels.
- * - Forge line: nickel and phase quartz become phase nickel, over a walkway.
+ * - Forge line: nickel and quartz become phase nickel, over a walkway.
  *   This line and the recycler still make goods that are set aside.
  * - Recycling: scrap becomes reclaimed alloy. */
 import type { Product } from "@sidereal/content/industry-core";

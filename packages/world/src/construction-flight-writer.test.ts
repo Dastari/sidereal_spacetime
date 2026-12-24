@@ -1,4 +1,6 @@
-vi.mock("spacetimedb/server", () => ({ Range: class {} }));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 import { expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
 import { prefabById } from "@sidereal/content/prefabs";

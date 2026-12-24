@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { buildSuitLockerPolicy } from "@sidereal/sim/inventory-slot-policy";
 import { TestAuth } from "spacetimedb/server/test-utils";
 import {
   createOidcJwtPayload,
@@ -196,6 +197,118 @@ describe("game read access & cargo view short-circuits (#758)", () => {
       } as typeof viewCtx),
     ).toEqual([]);
     expect(itemReads).toBe(0);
+  });
+
+  test("reachableCargoSlotPolicies reads root policy containers without inspecting items and still denies unauthorized viewers", () => {
+    const w = createWorldTestContext();
+    w.configureStarterPrefab(FED_WREN_PIN);
+    const alice = w.connectDevPlayer("cargo-policy-root-owner");
+    const { characterId, shipId } = w.enterPlayer(alice, "Alice");
+    const bob = w.connectDevPlayer("cargo-policy-root-guest");
+    const { characterId: bobId } = w.enterPlayer(bob, "Bob");
+    const deckId =
+      w.harness.db.constructionLocation.characterId.find(characterId)!.deckId;
+    const crateScope = [
+      ...w.harness.db.inventoryContainerScope.by_instance_deck.filter([
+        shipId,
+        deckId,
+      ]),
+    ].find(
+      (m) => m.rootContainerId === m.containerId && m.lifecycle === "active",
+    )!;
+    expect(crateScope).toBeDefined();
+    const preset = buildSuitLockerPolicy("suit-locker-glass");
+
+    w.harness.withReducerTx(w.operatorAuth, (ctx) => {
+      const container = ctx.db.inventoryContainer.id.find(
+        crateScope.containerId,
+      )!;
+      ctx.db.inventoryContainer.id.update({
+        ...container,
+        width: preset.width,
+        height: preset.height,
+      });
+      if (
+        !ctx.db.inventoryContainerSlotPolicy.containerId.find(
+          crateScope.containerId,
+        )
+      ) {
+        ctx.db.inventoryContainerSlotPolicy.insert({
+          containerId: crateScope.containerId,
+          instanceId: shipId,
+          fixtureKind: preset.policy.fixtureKind,
+          policyJson: JSON.stringify(preset.policy),
+          revision: 1n,
+        });
+      }
+      const actor = ctx.db.character.id.find(characterId)!;
+      saveCharacter(ctx, {
+        ...actor,
+        localX: crateScope.accessX,
+        localY: crateScope.accessY,
+      });
+      // Place Bob at the exact same spot without ship access/grant.
+      const guest = ctx.db.character.id.find(bobId)!;
+      saveCharacter(ctx, {
+        ...guest,
+        shipId,
+        localX: crateScope.accessX,
+        localY: crateScope.accessY,
+      });
+      const bobLoc = ctx.db.constructionLocation.characterId.find(bobId);
+      if (bobLoc) {
+        ctx.db.constructionLocation.characterId.update({
+          ...bobLoc,
+          instanceId: shipId,
+          deckId,
+        });
+      }
+    });
+
+    const aliceCtx = w.harness.viewContext(alice.auth);
+    let membershipReads = 0;
+    let itemReads = 0;
+    const realMembership = aliceCtx.db.inventoryItemMembership;
+    const realItems = aliceCtx.db.inventoryItem;
+    const wrappedDb = Object.create(aliceCtx.db, {
+      inventoryItemMembership: {
+        value: {
+          ...realMembership,
+          by_root: {
+            filter: (root: string) => {
+              membershipReads++;
+              return realMembership.by_root.filter(root);
+            },
+          },
+        },
+      },
+      inventoryItem: {
+        value: {
+          ...realItems,
+          id: {
+            find: (id: string) => {
+              itemReads++;
+              return realItems.id.find(id);
+            },
+          },
+        },
+      },
+    });
+
+    const policies = reachableCargoSlotPolicies({
+      ...aliceCtx,
+      db: wrappedDb,
+    } as typeof aliceCtx);
+    expect(policies.map((p) => p.containerId)).toContain(
+      crateScope.containerId,
+    );
+    expect(membershipReads).toBe(0);
+    expect(itemReads).toBe(0);
+
+    // Unauthorized guest at the exact same coordinates must not see the policy.
+    expect(reachableCargoSlotPolicies(w.harness.viewContext(bob.auth))).toEqual(
+      [],
+    );
   });
 
   test("character_cargo_reach avoids position reads on unchanged walk steps and falls back on stamp mismatch", () => {

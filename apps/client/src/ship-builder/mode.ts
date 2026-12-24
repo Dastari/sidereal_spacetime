@@ -20,6 +20,12 @@ import { developerScene, vesselInputOf } from "../developer/scene";
 import { openShipBench, type BenchShip, type ShipBenchHost } from "./bench";
 import { createShipDesign } from "./design";
 import { counterPrices, createReviewLock } from "./prices";
+import {
+  queueConfirmView,
+  queuePanelView,
+  queueRepairBays,
+  type ShipBuildQueueRow,
+} from "./queue-view";
 import { credits, orderView } from "./view";
 
 export interface ShipBuilderCalls {
@@ -37,6 +43,13 @@ export interface ShipBuilderCalls {
     expectedInstanceRevision: bigint;
     operationId: string;
   }): Promise<unknown>;
+  startQueue?(args: {
+    shipId: string;
+    expectedInstanceRevision: bigint;
+    commandsJson: string;
+    operationId: string;
+  }): Promise<unknown>;
+  cancelQueue?(args: { shipId: string; operationId: string }): Promise<unknown>;
 }
 export interface ShipBuilderHost {
   /** Undefined while the connection is down. */
@@ -51,6 +64,8 @@ export interface ShipBuilderHost {
   readonly own: (definitionId: string) => number;
   /** Credits of the player; undefined while they are not known. */
   readonly purse: () => number | undefined;
+  /** Live active/paused build queue row for this ship, when subscribed (#986). */
+  readonly queue?: () => ShipBuildQueueRow | undefined;
   readonly newOperation: () => string;
   /** `place`: also which vessel the renderer builds. */
   readonly changed: (what: "scene" | "place") => void;
@@ -100,7 +115,15 @@ export function openShipBuilder(
     design = designOf(ship),
     answeredAt = performance.now(),
     pending = false,
-    reading = false;
+    reading = false,
+    cancelledByUser = false;
+  const activeQueue = () => host.queue?.();
+  const isQueueMode = () => answer.buildMode === "queue";
+  const serverNowMicros = () => {
+    const base = BigInt(answer.nowMicros || "0");
+    const elapsedMs = Math.max(0, Math.floor(performance.now() - answeredAt));
+    return base + BigInt(elapsedMs) * 1000n;
+  };
   const pricesOf = (next: ShipsAtCounter) =>
     counterPrices(
       next,
@@ -166,6 +189,82 @@ export function openShipBuilder(
       reviewLock.close();
       bench.toasts.push({
         ...{ id: "why", tone: "danger", title: "Nothing was changed" },
+        detail: reason(error),
+      });
+      void readAgain();
+    } finally {
+      pending = false;
+      bench.ui.invalidate();
+    }
+  };
+
+  const startQueueBuild = async () => {
+    const calls = host.calls();
+    if (!calls?.startQueue || pending) return;
+    pending = true;
+    bench.ui.invalidate();
+    try {
+      await calls.startQueue({
+        shipId: ship.shipId,
+        expectedInstanceRevision: BigInt(ship.revision),
+        commandsJson: JSON.stringify(
+          orderCommands(design.original, design.ship, design.catalog),
+        ),
+        operationId: host.newOperation(),
+      });
+      review.close();
+      reviewLock.close();
+      // Reset the local draft to the live ship so unbuilt pieces appear only when finished.
+      design = designOf(ship);
+      bench.show(onBench());
+      bench.toasts.push({
+        tone: "success",
+        title: `Drones started building ${nameText(ship.name)}`,
+        detail:
+          "Pieces appear as they finish. Cancel anytime to get everything back.",
+      });
+      answeredAt = -Infinity;
+      await readAgain();
+    } catch (error) {
+      review.close();
+      reviewLock.close();
+      bench.toasts.push({
+        id: "why",
+        tone: "danger",
+        title: "Build could not start",
+        detail: reason(error),
+      });
+      void readAgain();
+    } finally {
+      pending = false;
+      bench.ui.invalidate();
+    }
+  };
+
+  const cancelQueueBuild = async () => {
+    const calls = host.calls();
+    if (!calls?.cancelQueue || pending) return;
+    pending = true;
+    cancelledByUser = true;
+    bench.ui.invalidate();
+    try {
+      await calls.cancelQueue({
+        shipId: ship.shipId,
+        operationId: host.newOperation(),
+      });
+      bench.toasts.push({
+        tone: "primary",
+        title: "Build cancelled",
+        detail: "You get everything back that was not built yet.",
+      });
+      answeredAt = -Infinity;
+      await readAgain();
+    } catch (error) {
+      cancelledByUser = false;
+      bench.toasts.push({
+        id: "why",
+        tone: "danger",
+        title: "Build could not be cancelled",
         detail: reason(error),
       });
       void readAgain();
@@ -250,9 +349,59 @@ export function openShipBuilder(
       builtChanged: () => host.changed("scene"),
       ...{ title: "Ship builder", place: () => "AT THE SHIP HALL" },
       shop: () => prices,
+      queueShelf: () =>
+        isQueueMode()
+          ? {
+              ownPart: (itemId) => {
+                const s = ship.materialSources?.[itemId];
+                return s
+                  ? s.station + s.hold + s.crates + s.inventory
+                  : host.own(itemId);
+              },
+            }
+          : undefined,
       border: vesselPlan,
-      notice: designNotice,
+      notice: () => {
+        const q = activeQueue();
+        if (q) {
+          return queuePanelView(q, serverNowMicros(), {
+            cancel: () => void cancelQueueBuild(),
+            pending,
+          }).notice;
+        }
+        return designNotice();
+      },
       order: () => {
+        const q = activeQueue();
+        if (q) {
+          return queuePanelView(q, serverNowMicros(), {
+            cancel: () => void cancelQueueBuild(),
+            pending,
+          }).order;
+        }
+        if (isQueueMode()) {
+          const confirm = queueConfirmView(design, ship, host.own);
+          return {
+            heading: "Materials",
+            prices: confirm.lines,
+            totalLabel: "Build time",
+            total: confirm.totalTimeText,
+            label: "Check and start",
+            review: design.changed
+              ? () => {
+                  design.drop();
+                  wrong = newBuildProblem(
+                    design.original,
+                    design.ship,
+                    design.catalog,
+                  );
+                  order = orderView(design, prices.quote, ship.contents);
+                  review.open();
+                  bench.refresh();
+                }
+              : undefined,
+          };
+        }
         order = orderView(design, prices.quote, ship.contents);
         return {
           ...{ prices: order.prices, total: credits(order.total) },
@@ -275,17 +424,19 @@ export function openShipBuilder(
         };
       },
       leaving: () =>
-        design.changed
+        !activeQueue() && design.changed
           ? {
               title: "Leave without rebuilding?",
               message: "Your design is lost. Your ship stays as it is.",
             }
           : undefined,
       busy: () => pending,
+      locked: () => !!activeQueue(),
       over: drawReview,
       closed() {
         closed = true;
         clearInterval(timer);
+        clearInterval(droneTimer);
         host.closed();
       },
     },
@@ -293,6 +444,25 @@ export function openShipBuilder(
   );
   const review = createDesignerReview(bench.ui);
   function drawReview() {
+    if (isQueueMode()) {
+      const confirm = queueConfirmView(design, ship, host.own);
+      review.draw({
+        ...confirm.reviewPatch,
+        changes: order.changes,
+        lost: order.lost,
+        blocked: !host.calls()?.startQueue
+          ? "The connection is down"
+          : (wrong ?? confirm.missingReason),
+        pending,
+        accept: () => {
+          void startQueueBuild();
+        },
+        closed: () => {
+          bench.ui.invalidate();
+        },
+      });
+      return;
+    }
     const purse = host.purse();
     const lock = reviewLock.view(order.total);
     review.draw({
@@ -332,11 +502,42 @@ export function openShipBuilder(
     });
   }
   let lastPurse = host.purse();
+  let lastQueueKey = "";
+  let hadQueue = !!activeQueue();
   const timer = setInterval(() => {
     const nextPurse = host.purse();
     if (nextPurse !== lastPurse) {
       lastPurse = nextPurse;
       bench.ui.invalidate();
+    }
+    const q = activeQueue();
+    const qKey = q
+      ? `${q.revision}:${q.currentStep}:${q.status}:${q.statusReason}`
+      : "";
+    if (q) {
+      if (qKey !== lastQueueKey) {
+        const stepChanged = lastQueueKey !== "";
+        lastQueueKey = qKey;
+        bench.ui.invalidate();
+        if (stepChanged) void readAgain();
+      } else {
+        // Keep countdown ticking smoothly every second.
+        bench.ui.invalidate();
+      }
+      hadQueue = true;
+    } else if (hadQueue) {
+      hadQueue = false;
+      lastQueueKey = "";
+      if (!cancelledByUser) {
+        bench.toasts.push({
+          tone: "success",
+          title: `${nameText(ship.name)} is built`,
+          detail: "All pieces are finished.",
+        });
+      }
+      cancelledByUser = false;
+      host.changed("scene");
+      void readAgain();
     }
     if (
       performance.now() - answeredAt > REFRESH_MS &&
@@ -345,6 +546,11 @@ export function openShipBuilder(
     )
       void readAgain();
   }, 1_000);
+  // Keep active build drones orbiting smoothly with welding arcs alive (<160 ms interval).
+  const droneTimer = setInterval(() => {
+    if (closed || document.hidden) return;
+    if (activeQueue()?.status === "active") host.changed("scene");
+  }, 100);
 
   const place = () => ({
     ...{ kind: "ship" as const, id: ship.shipId },
@@ -362,8 +568,8 @@ export function openShipBuilder(
       input: vesselInputOf(place(), []),
     }),
     builtVesselId: () => ship.shipId,
-    scene: (game: SceneState): SceneState =>
-      developerScene(
+    scene: (game: SceneState): SceneState => {
+      const base = developerScene(
         game,
         place(),
         {
@@ -377,7 +583,12 @@ export function openShipBuilder(
           ],
         } as unknown as Parameters<typeof developerScene>[2],
         { built: host.built(), rooms: true, at: bench.pose },
-      ),
+      );
+      const q = activeQueue();
+      return q
+        ? { ...base, repairBays: queueRepairBays([q], performance.now()) }
+        : base;
+    },
     /** For tests and reviews. */
     state: () => ({ design, answer, pose: { ...bench.pose } }),
   };

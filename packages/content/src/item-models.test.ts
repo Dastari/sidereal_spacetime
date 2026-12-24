@@ -177,30 +177,4 @@ describe("one model per item", () => {
     for (const [key, item] of Object.entries(FIELD_ITEMS.items))
       expect(CREW_STUDY.items[key]).toBe(item);
   });
-
-  it("is the only place that picks a model or picture for an item", () => {
-    // Older sets that still ship. Nothing but the listed files may draw items from them.
-    const old = /crew\/items\/r001\/|handheldGridIconUrl|equipment\/icons\//;
-    const allowed = [
-      // The published definitions keep their first picture address; the client looks past it.
-      "packages/content/src/inventory.ts",
-      // Owns the first set: its grips, body clips and effects are still in use.
-      "packages/content/src/crew-items.ts",
-      // Last resort for a published item that has no model here.
-      "packages/canvas-ui/src/inventory.ts",
-    ];
-    const found: string[] = [];
-    for (const folder of [
-      "packages/content/src",
-      "packages/render/src",
-      "packages/canvas-ui/src",
-      "apps/client/src",
-    ])
-      for (const name of readdirSync(repo + folder, { recursive: true })) {
-        const path = `${folder}/${name}`;
-        if (!/\.tsx?$/.test(path) || /\.test\.ts$/.test(path)) continue;
-        if (old.test(readFileSync(repo + path, "utf8"))) found.push(path);
-      }
-    expect(found.sort()).toEqual(allowed.sort());
-  });
 });

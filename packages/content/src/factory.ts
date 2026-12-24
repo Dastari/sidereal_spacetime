@@ -41,6 +41,24 @@ export const FACTORY_PROFILES = {
   recycler: machine("Shred and sort", 3, 2, 17, 0, 48),
 } satisfies Record<Facility, ReturnType<typeof machine>>;
 
+/** Readable machine names shared by client tooltips/windows and server wreck labels. */
+export const FACILITY_NAMES: Readonly<Record<Facility, string>> = {
+  extractor: "Extractor",
+  smelter: "Smelter",
+  chemical_refinery: "Refinery",
+  polymer_plant: "Polymer plant",
+  composite_fabricator: "Composite fabricator",
+  advanced_alloy_forge: "Press",
+  biotech_vat: "Biotech vat",
+  capital_forge: "Capital forge",
+  drydock: "Drydock",
+  // The rules number these by the size of what they build, not of the machine.
+  fabricator_sm: "Parts fabricator",
+  fabricator_md: "Module fabricator",
+  fabricator_lg: "Heavy fabricator",
+  recycler: "Recycler",
+};
+
 const liquids = new Set(
   "lithium-brine acidic-brine crude-hydrocarbons distilled-water liquid-hydrogen liquid-oxygen ammonia methanol plastics-feedstock industrial-acids ceramic-slurry neutron-paste coolant polymer-resin thermal-gel cryoresin neurogel med-gel".split(
     " ",

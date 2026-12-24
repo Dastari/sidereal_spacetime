@@ -53,15 +53,9 @@ import {
 import { ARMOUR_HP } from "@sidereal/sim/structure-strike";
 const MISSILE = shipAmmoPrice("missile-std");
 
-vi.mock("spacetimedb/server", () => {
-  const chain: any = new Proxy({}, { get: () => () => chain });
-  return {
-    SenderError: class extends Error {},
-    Range: class {},
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 // Pilot authority and spatial admission have their own integration suites.
 vi.mock("./game-ship-access-authority", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./game-ship-access-authority")>()),

@@ -1,0 +1,120 @@
+import { expect, test } from "vitest";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { STATION_POSTS } from "@sidereal/content/station-posts";
+import { stationStructure } from "./station-structure";
+import {
+  editPeopleDocument,
+  peopleCommands,
+  peopleDifference,
+  plainPeopleDocument,
+  readPeopleCommands,
+  type StationPeopleDocument,
+} from "./people-draft";
+
+const keystone = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!;
+const initial: StationPeopleDocument = plainPeopleDocument({
+  version: 1,
+  planId: KEYSTONE_PLAN.id,
+  name: KEYSTONE_PLAN.name,
+  posts: STATION_POSTS.filter((p) => p.planId === KEYSTONE_PLAN.id),
+});
+
+test("every station post step can be taken back cleanly", () => {
+  const guard = initial.posts.find((p) => p.id === "arrivals-gate")!;
+  const moved = {
+    ...guard,
+    role: "Senior gate guard",
+    place:
+      "at" in guard.place
+        ? {
+            ...guard.place,
+            at: [guard.place.at[0] + 0.5, guard.place.at[1]] as [
+              number,
+              number,
+            ],
+          }
+        : guard.place,
+  };
+  const added = {
+    ...guard,
+    id: "new-deck-steward",
+    trade: "dock" as const,
+    role: "Deck steward",
+    mate: undefined,
+  };
+  delete added.mate;
+  const { document, undo } = editPeopleDocument(
+    initial,
+    readPeopleCommands(
+      [
+        { do: "put", post: moved },
+        { do: "put", post: added },
+      ],
+      initial.planId,
+    ),
+    keystone,
+  );
+  expect(peopleDifference(initial, document)).toEqual([
+    "Gate guard is called Senior gate guard, moves",
+    "New dock: Deck steward",
+  ]);
+  const back = editPeopleDocument(document, undo, keystone);
+  expect(back.document).toEqual(initial);
+  expect(peopleCommands(initial, back.document)).toEqual([]);
+});
+
+test("rejects standing outside rooms, unknown seats, shared seats, and broken mates", () => {
+  const guard = initial.posts[0]!;
+  expect(() =>
+    editPeopleDocument(
+      initial,
+      [
+        {
+          do: "put",
+          post: { ...guard, place: { deck: 2, at: [9999, 9999], faceDeg: 0 } },
+        },
+      ],
+      keystone,
+    ),
+  ).toThrow(/outside every room/);
+  expect(() =>
+    editPeopleDocument(
+      initial,
+      [
+        {
+          do: "put",
+          post: { ...guard, place: { seat: "no-such-room/chair-1/1" } },
+        },
+      ],
+      keystone,
+    ),
+  ).toThrow(/not on this station/);
+  const seated = initial.posts.find((p) => "seat" in p.place)!;
+  expect(() =>
+    editPeopleDocument(
+      initial,
+      [{ do: "put", post: { ...guard, place: seated.place } }],
+      keystone,
+    ),
+  ).toThrow(/share seat/);
+  expect(() =>
+    editPeopleDocument(
+      initial,
+      [{ do: "put", post: { ...guard, mate: "nobody-here" } }],
+      keystone,
+    ),
+  ).toThrow(/mate/);
+});
+
+test("removing a post clears mate links cleanly and undo restores both", () => {
+  const { document, undo } = editPeopleDocument(
+    initial,
+    [{ do: "take", id: "arrivals-baggage" }],
+    keystone,
+  );
+  expect(
+    document.posts.find((p) => p.id === "arrivals-gate")?.mate,
+  ).toBeUndefined();
+  const back = editPeopleDocument(document, undo, keystone);
+  expect(back.document).toEqual(initial);
+});

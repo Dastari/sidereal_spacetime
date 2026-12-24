@@ -16,6 +16,8 @@ export interface Facts {
   quest(id: string): QuestState;
   /** A note of the person this is about. */
   note(key: string): { value: number; ageMs: number } | undefined;
+  /** Marked as a tester or holding developer rights. */
+  tester?(): boolean;
 }
 
 export interface Answer {
@@ -58,6 +60,8 @@ export function holds(condition: Condition | undefined, facts: Facts): boolean {
         note.ageMs <= (condition.withinMinutes ?? Infinity) * 60_000
       );
     }
+    case "tester":
+      return facts.tester?.() ?? false;
   }
 }
 
@@ -114,6 +118,8 @@ function wordsFor(c: Leaf, facts: Facts): string {
         ? `Note ${c.key} is ${note.value}, ${Math.round(note.ageMs / 60_000)} min old, ${needs}`
         : `No note ${c.key}, ${needs}`;
     }
+    case "tester":
+      return facts.tester?.() ? "Is a tester" : "Is not a tester";
   }
 }
 /** An explanation as indented lines, for a log or an editor. */

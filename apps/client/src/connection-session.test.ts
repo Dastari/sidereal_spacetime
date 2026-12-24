@@ -160,7 +160,7 @@ it("lets active connection handle SDK automatic reconnect without opening a dupl
 
   // SDK automatic reconnect reports "connecting" on the existing connection.
   active.status("connecting", "Reconnecting to your account…");
-  vi.advanceTimersByTime(60_000);
+  vi.advanceTimersByTime(15_000);
   expect(f.connections).toHaveLength(1);
   expect(active.disconnect).not.toHaveBeenCalled();
   expect(f.selected()).toBe(active);

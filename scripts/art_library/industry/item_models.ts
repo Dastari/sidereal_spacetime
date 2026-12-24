@@ -24,6 +24,8 @@ const SLOTS = {
   metal: ["metal", "metal", 0.85, 0.34],
   primary: ["suit_primary", "plastic", 0, 0.34],
   accent: ["accent", "plastic_colour", 0, 0.3],
+  /** Shines a little from within, in its own colour. */
+  emit: ["emit", "emissive", 0, 0.4],
 } as const;
 interface Piece {
   at: [number, number, number];
@@ -261,6 +263,189 @@ const GOODS: Record<string, Goods> = {
       accent: "#1fc4f0",
     },
     satin: true,
+  },
+  silica: {
+    scale: 1,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    near: 0.65,
+    far: 0.32,
+    slots: {
+      "silica matrix root": "dark",
+      "silica root": "metal",
+      "silica matrix face": "secondary",
+      "silica matrix edge": "metal",
+      "silica face": "primary",
+      "silica edge": "accent",
+    },
+    colours: {
+      dark: "#7a4f24",
+      secondary: "#c98d45",
+      metal: "#e6bd7c",
+      primary: "#fff1d6",
+      accent: "#ffffff",
+    },
+  },
+  "carbonaceous-rock": {
+    scale: 1,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    far: 0.32,
+    slots: {
+      "carbonaceous-rock matrix root": "dark",
+      "carbonaceous-rock root": "dark",
+      "carbonaceous-rock matrix face": "secondary",
+      "carbonaceous-rock matrix edge": "metal",
+      "carbonaceous-rock face": "primary",
+      "carbonaceous-rock edge": "accent",
+    },
+    colours: {
+      dark: "#14161c",
+      secondary: "#2c3240",
+      metal: "#667189",
+      primary: "#4b5468",
+      accent: "#a9b8d2",
+    },
+  },
+  "plastics-feedstock": {
+    scale: 0.72,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    near: 0.7,
+    far: 0.25,
+    slots: {
+      Copper: "primary",
+      Ceramic: "secondary",
+      Titanium: "metal",
+      Graphite: "dark",
+      Ivory: "accent",
+    },
+    // Green, where the resin made from it is amber.
+    colours: {
+      dark: "#1a1d26",
+      secondary: "#27324a",
+      metal: "#7f93ad",
+      primary: "#58c62f",
+      accent: "#dfe9f5",
+    },
+  },
+  "carbon-powder": {
+    satin: true,
+    scale: 1.7,
+    // The powder lies under the lid, which has its colour.
+    pieces: [
+      { at: [0, 0, 0], turn: 0, without: ["carbon-powder concentrate"] },
+    ],
+    near: 0.5,
+    far: 0.6,
+    slots: {
+      "Brushed retort": "metal",
+      "Graphite gasket": "dark",
+      "carbon-powder assay band": "primary",
+      "Tool polish": "accent",
+      "carbon-powder concentrate": "secondary",
+      "Inspection lens": "secondary",
+      "Punch oxide": "dark",
+    },
+    colours: {
+      dark: "#14161c",
+      secondary: "#2b2f3a",
+      metal: "#e4ebf5",
+      primary: "#23262e",
+      accent: "#ffc21f",
+    },
+  },
+  "reinforced-polymer": {
+    scale: 0.62,
+    pieces: [{ at: [0, 0, 0], turn: 3 }],
+    near: 0.45,
+    far: 0.2,
+    slots: {
+      Graphite: "dark",
+      Titanium: "metal",
+      Enamel: "primary",
+      Ceramic: "secondary",
+      Brass: "accent",
+      Anodised: "accent",
+    },
+    colours: {
+      dark: "#1a1d26",
+      secondary: "#27324a",
+      metal: "#a9bdd8",
+      primary: "#2f7fe8",
+      accent: "#ffb02e",
+    },
+  },
+  "water-ice": {
+    scale: 1,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    near: 0.65,
+    far: 0.32,
+    slots: {
+      "water-ice matrix root": "dark",
+      "water-ice root": "metal",
+      "water-ice matrix face": "secondary",
+      "water-ice matrix edge": "metal",
+      "water-ice face": "primary",
+      "water-ice edge": "accent",
+    },
+    colours: {
+      dark: "#17507f",
+      secondary: "#2b86c4",
+      metal: "#5cbcf0",
+      primary: "#9fe2ff",
+      accent: "#eafaff",
+    },
+  },
+  "phase-quartz": {
+    scale: 1,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    near: 0.65,
+    far: 0.32,
+    slots: {
+      "phase-quartz matrix root": "dark",
+      "phase-quartz root": "emit",
+      "phase-quartz matrix face": "secondary",
+      "phase-quartz matrix edge": "metal",
+      "phase-quartz face": "primary",
+      "phase-quartz edge": "accent",
+    },
+    colours: {
+      dark: "#2c1430",
+      secondary: "#5a2a60",
+      metal: "#8c4a92",
+      primary: "#e81f86",
+      accent: "#ff86c4",
+      emit: "#ff2f9a",
+    },
+  },
+  "phase-quartz-lattice": {
+    scale: 0.8,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    near: 0.4,
+    far: 0.3,
+    slots: { Graphite: "dark", Titanium: "metal", Rose: "primary" },
+    colours: { dark: "#1a1d26", metal: "#c3d0e2", primary: "#ff4fa8" },
+    satin: true,
+  },
+  "pressure-vessel": {
+    satin: true,
+    scale: 0.5,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    near: 0.6,
+    far: 0.22,
+    slots: {
+      Titanium: "metal",
+      Ceramic: "secondary",
+      Graphite: "dark",
+      Ivory: "accent",
+      Brass: "accent",
+      Red: "primary",
+    },
+    colours: {
+      dark: "#1a1d26",
+      secondary: "#4a5a75",
+      metal: "#7f9cc4",
+      primary: "#ee3038",
+      accent: "#ffc21f",
+    },
   },
 };
 
@@ -500,6 +685,7 @@ function glb(name: string, soup: Soup, colours: Goods["colours"]) {
             metallicFactor,
             roughnessFactor,
           },
+          ...(slot === "emit" && { emissiveFactor: linear(colours.emit!) }),
         };
       }),
       meshes: [{ name: `${name}.body`, primitives }],
@@ -550,7 +736,9 @@ for (const [id, goods] of Object.entries(GOODS)) {
     palette: {
       ...catalog.items["item.part_alloy_sheet"].palette,
       ...Object.fromEntries(
-        (Object.keys(SLOTS) as Slot[]).map((s) => [SLOTS[s][0], colour(s)]),
+        (Object.keys(SLOTS) as Slot[])
+          .filter((s) => s !== "emit" || goods.colours.emit)
+          .map((s) => [SLOTS[s][0], colour(s)]),
       ),
     },
     families: {

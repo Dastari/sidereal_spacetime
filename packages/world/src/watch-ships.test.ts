@@ -1,13 +1,7 @@
 import { expect, test, vi } from "vitest";
-vi.mock("spacetimedb/server", () => {
-  const chain: unknown = new Proxy({}, { get: () => () => chain });
-  return {
-    SenderError: class extends Error {},
-    Range: class {},
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 import { WATCH_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";

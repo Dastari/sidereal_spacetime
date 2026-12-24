@@ -15,7 +15,7 @@ import { lineDesign } from "../packages/sim/src/factory-line-designs";
 import { stationBreakerId } from "../packages/sim/src/station-power";
 import { stationStructure } from "../packages/sim/src/station-structure";
 import { STARTER_CATALOG } from "./native-starter-smoke";
-import { putAboard, stationPlayer, type placeKeystone } from "./station-smoke";
+import { placeKeystone, putAboard, stationPlayer } from "./station-smoke";
 
 type Client = Parameters<typeof stationPlayer>[0];
 type Wait = Parameters<typeof stationPlayer>[1];
@@ -347,6 +347,11 @@ export async function factorySmoke(
   const { db, reducers } = p.c;
   try {
     operate("operator_set_station_tester", op + "-tester", p.actor().id, true);
+    if (db.visibleStations.count() === 0n) {
+      // Allow factorySmoke to run cleanly even if an earlier station step failed or ran in another group.
+      const ship = db.visibleShipMotion.shipId.find(p.actor().shipId);
+      if (ship) placeKeystone(operator, ship, ship.systemId, [p.actor().id]);
+    }
     await wait(() => db.visibleStations.count() === 1n, "station seen");
     const { stationId } = [...db.visibleStations.iter()][0]!;
     let ready = false;

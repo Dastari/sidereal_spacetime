@@ -205,6 +205,10 @@ import { weaponFeelSettings } from "./weapon-feel/settings";
 import type { WeaponEventListener } from "./weapon-events";
 import { createMedkitFx, type MedkitUseState } from "./medkit-fx";
 export type { RemoteCrewState } from "./crew/remote-crew";
+export {
+  restoreFloatingOriginOverrides,
+  withSceneCoordinateContext,
+} from "./scene-coordinate-context";
 export type { CombatActionState } from "./combat-fx";
 import {
   moldedLightRig,

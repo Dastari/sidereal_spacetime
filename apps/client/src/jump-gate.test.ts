@@ -184,3 +184,100 @@ it("lets go of the autopilot before the gate takes the ship", async () => {
   await Promise.resolve();
   expect(calls).toEqual(["let go", "open a"]);
 });
+
+it("shows large-ship jump drive status, fuel shortage, hyperspace moment and commands in the gate panel", async () => {
+  const driveWorld = (over: Record<string, unknown> = {}) => {
+    const drive = {
+      shipId: "wren",
+      own: true,
+      installed: true,
+      tankSize: "large",
+      tankCapacityL: 280,
+      fuelL: 280,
+      phase: "standby",
+      phaseStartedAtMicros: 0n,
+      phaseDurationMicros: 5_200_000n,
+      cooldownUntilMicros: 0n,
+      sequenceId: 1n,
+      targetSystemId: "",
+      targetName: "",
+      energyChargedMj: 0,
+      energyRequiredMj: 30,
+      powerAvailableKw: 2000,
+      fuelPlannedL: 0,
+      shipMassKg: 163_000,
+      reasonCode: "",
+      revision: 1n,
+      ...over,
+    };
+    return {
+      ownCharacterWallet: table("characterId"),
+      ownCharacters: table("id", [
+        { id: "me", connected: true, shipId: "wren" },
+      ]),
+      visibleShipMotion: table("shipId", [
+        {
+          shipId: "wren",
+          systemId: HOME_SYSTEM,
+          x: 50_000,
+          y: 0,
+          heading: 0,
+          vx: 0,
+          vy: 0,
+        },
+      ]),
+      visibleShipDescriptions: table("shipId", [
+        {
+          shipId: "wren",
+          publishedExteriorAssetId: prefabExteriorAssetId(wren.id),
+          appearanceRevision: BigInt(wren.revision),
+        },
+      ]),
+      visibleStations: table("stationId"),
+      ownSpaceBodies: table("id"),
+      visibleTransitGates: table("gateId"),
+      visibleShipJumpDrives: table("shipId", [drive]),
+    } as unknown as DbConnection["db"];
+  };
+
+  expect(gatePanel(driveWorld({ fuelL: 40 }), true, idle)?.gate).toMatchObject({
+    tone: "wait",
+    command: undefined,
+  });
+  expect(gatePanel(driveWorld({ fuelL: 40 }), true, idle)?.gate?.text).toMatch(
+    /Needs \d+ l of quantum fuel\. \d+ l missing\./,
+  );
+
+  expect(
+    gatePanel(driveWorld({ fuelL: 120 }), true, idle)?.gate?.text,
+  ).toContain("Enough to go, not to come back.");
+  expect(gatePanel(driveWorld(), true, idle)?.gate).toMatchObject({
+    title: "Ready",
+    command: { id: "open", text: "Start jump drive" },
+  });
+
+  expect(jumpGateScene(driveWorld({ phase: "transit" }))?.jump).toMatchObject({
+    phase: "travel",
+    colour: "blue",
+  });
+  expect(
+    jumpGateScene(driveWorld({ phase: "transit" }))?.jump?.mouth,
+  ).toBeUndefined();
+
+  const calls: string[] = [];
+  const run = createGateCommand(
+    (task) =>
+      void task({
+        db: driveWorld(),
+        reducers: {
+          requestShipJumpDrive: vi.fn(async (a: { targetName: string }) => {
+            calls.push(`jump ${a.targetName}`);
+          }),
+        },
+      } as unknown as DbConnection),
+    (point) => calls.push(point ? "fly" : "let go"),
+  );
+  run("open");
+  await Promise.resolve();
+  expect(calls).toEqual(["let go", "jump Acubens"]);
+});

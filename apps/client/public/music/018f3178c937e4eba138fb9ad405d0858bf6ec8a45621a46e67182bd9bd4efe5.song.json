@@ -1,0 +1,78 @@
+{
+  "name": "16-violin-synth-v01",
+  "bpm": 100.0,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 30,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 30,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.4365597,
+      "clips": [
+        {
+          "file": "997a8be1fcac2693513e27479735049c1a30023458239faa7432659b6a64dcc2.opus",
+          "step": 0,
+          "frames": 460800,
+          "offset": 0.0
+        },
+        {
+          "file": "b7613c3d75cb245664b7aa28c92d9a34241855417e521c106708fbd704f92444.opus",
+          "step": 1536,
+          "frames": 460800,
+          "offset": 0.12
+        },
+        {
+          "file": "f0bc6b2338960b171de5d5bb69725035da9a72ff34c3d1a3ebb4155b416bd739.opus",
+          "step": 3072,
+          "frames": 460800,
+          "offset": 0.12
+        },
+        {
+          "file": "4cdd6b5b7c8b62a5a6eac9bd887881dabcc3fce944c958e5d26d7af613d0f0ce.opus",
+          "step": 4608,
+          "frames": 460800,
+          "offset": 0.12
+        },
+        {
+          "file": "a2e3116ce832c6342621afa6c21a9d733aa5f028035805ef808444178237e304.opus",
+          "step": 6144,
+          "frames": 460800,
+          "offset": 0.12
+        },
+        {
+          "file": "7a42c84268b44488e808f1cbb569bac488f6d0b477d73fbaa8b1b1f4451cd298.opus",
+          "step": 7680,
+          "frames": 460800,
+          "offset": 0.12
+        },
+        {
+          "file": "10081641ee9ab72f4bc76e7581cfe0f0ce823c076e85637eca7306ea574e10a5.opus",
+          "step": 9216,
+          "frames": 460800,
+          "offset": 0.12
+        },
+        {
+          "file": "98460ab08eee09ad2a42fb79f4c55817519c3810425ce6a7c20a24eae43ab28e.opus",
+          "step": 10752,
+          "frames": 230400,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

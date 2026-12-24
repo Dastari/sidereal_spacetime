@@ -85,6 +85,12 @@ export interface BuildQueueStep {
   readonly materialBill: Readonly<Bill>;
   /** Finished parts or raw materials returned when this step removes pieces. */
   readonly backBill: Readonly<Bill>;
+  /** Midpoint [x, y] of the target piece in ship plan space, for active drone visuals. */
+  readonly targetPlanAt?: readonly [number, number];
+  /** True when the target piece sits on the roof/hull exterior rather than the cabin floor. */
+  readonly targetExterior?: boolean;
+  /** Ship-local [x, y, z] metres for rendering active build drones (set when queued on server). */
+  readonly targetLocal?: readonly [number, number, number];
 }
 
 const MICROS_PER_SECOND = 1_000_000n;
@@ -413,6 +419,22 @@ export function buildQueueSteps(
       if (units === 0) units = 1;
     }
 
+    const targetPiece =
+      stepOrd.goesIn[0] ??
+      stepOrd.moves[0]?.to ??
+      stepOrd.comesOut[0] ??
+      piecesNext.find((p) => "id" in first && p.id === first.id) ??
+      piecesNow.find((p) => "id" in first && p.id === first.id);
+    const targetPlanAt: readonly [number, number] | undefined = targetPiece
+      ? [
+          (targetPiece.rect[0] + targetPiece.rect[2]) / 2,
+          (targetPiece.rect[1] + targetPiece.rect[3]) / 2,
+        ]
+      : undefined;
+    const targetExterior = targetPiece
+      ? targetPiece.kind === "roof" || targetPiece.kind === "side"
+      : false;
+
     const { workSeconds, durationMicros } = stepDurationMicros(
       units,
       drone,
@@ -429,9 +451,60 @@ export function buildQueueSteps(
       durationMicros: durationMicros.toString(),
       materialBill,
       backBill,
+      ...(targetPlanAt ? { targetPlanAt, targetExterior } : {}),
     });
     currentDoc = nextDoc;
   }
 
   return steps;
+}
+
+/** Human-readable build duration (e.g. "45 s", "4 min 12 s", "1 h 5 min"). */
+export function formatBuildDuration(totalSeconds: number): string {
+  const s = Math.max(0, Math.ceil(totalSeconds));
+  if (s < 60) return `${s} s`;
+  const hours = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  if (hours > 0) return mins > 0 ? `${hours} h ${mins} min` : `${hours} h`;
+  return secs > 0 ? `${mins} min ${secs} s` : `${mins} min`;
+}
+
+export interface BuildDroneFlight {
+  readonly slot: number;
+  readonly phase: "welding" | "flying" | "docked";
+  readonly position: [number, number, number];
+  readonly workMs: number;
+}
+
+/** Computes active repair-drone view flights orbiting the current build piece. */
+export function buildDroneFlights(
+  queue: {
+    readonly droneCount: number;
+    readonly status: string;
+    readonly currentTarget: readonly [number, number, number] | undefined;
+  },
+  nowMs: number,
+): BuildDroneFlight[] {
+  if (queue.status !== "active" || !queue.currentTarget) return [];
+  const count = Math.max(1, Math.min(8, Math.floor(queue.droneCount)));
+  const [tx, ty, tz] = queue.currentTarget;
+  const t = nowMs / 1000;
+  const flights: BuildDroneFlight[] = [];
+  for (let slot = 0; slot < count; slot++) {
+    const angle = (slot / count) * Math.PI * 2 + t * 0.65;
+    const radius = count === 1 ? 0.45 : 0.72;
+    const bob = Math.sin(t * 2.1 + slot * 1.7) * 0.08;
+    flights.push({
+      slot,
+      phase: "welding",
+      position: [
+        tx + Math.cos(angle) * radius,
+        ty + Math.sin(angle) * radius,
+        tz + bob,
+      ],
+      workMs: Math.max(1, Math.floor(nowMs)),
+    });
+  }
+  return flights;
 }

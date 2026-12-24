@@ -1,0 +1,60 @@
+{
+  "name": "26-flight-synth-v01",
+  "bpm": 80.0,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 20,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 20,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.3833568,
+      "clips": [
+        {
+          "file": "2ebdc07eecc246453a19206ed3c1228d284dab653dd4e5e14e8cdf8b07211de8.opus",
+          "step": 0,
+          "frames": 576000,
+          "offset": 0.0
+        },
+        {
+          "file": "1c186db3f1be5c29dffbdb7c15e86f41d0edfb0b3cb3953f74cfbcb9c4a65fd5.opus",
+          "step": 1536,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "2c6bd3415a633d1ca8e65c64e5f90206f37c32e4798165fd9f79550e21535e7a.opus",
+          "step": 3072,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "9bce423a271c944eb99a4ad7cdbdcf2d40987914efaa63e05b01dd8690765798.opus",
+          "step": 4608,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "094a2e47bd4382bd720dc0a62a3531044d5ef735e476c31dfb89c60267c95366.opus",
+          "step": 6144,
+          "frames": 576000,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

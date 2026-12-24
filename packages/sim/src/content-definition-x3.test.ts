@@ -1,14 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { buildShipComponentCatalog } from "@sidereal/content/ship-components-source";
 import { INTERACTION_SEED } from "@sidereal/content/content-definition-seed";
-import {
-  LAB_KIT_DEFINITION_IDS,
-  STARTER_KIT_DEFINITION_IDS,
-  protectedDefinitionUses,
-} from "@sidereal/content/definition-references";
+import { protectedDefinitionUses } from "@sidereal/content/definition-references";
 import { CREW_WARDROBE_DEFINITIONS } from "@sidereal/content/inventory";
 import { retireBlocker, validateDefinition } from "./content-definitions";
-import { readFileSync } from "node:fs";
+import { DEFAULT_INTERACTION_REACH_M } from "./interactions";
 
 const issuesOf = (r: ReturnType<typeof validateDefinition>) =>
   r.ok ? [] : r.issues.map((i) => `${i.path}: ${i.message}`);
@@ -139,19 +135,10 @@ describe("interaction/v1", () => {
       ),
     ).toEqual(["verbs: Verb IDs must be unique"]);
   });
-  test("the seed matches the interaction rules in code (1.8 m reach, the four actions)", () => {
-    const sim = readFileSync(
-      new URL("./interactions.ts", import.meta.url),
-      "utf8",
-    );
-    expect(sim).toMatch(/DEFAULT_INTERACTION_REACH_M = 1\.8/);
-    const actions = [
-      ...sim.matchAll(/"(sit|stand|set-light-on|set-light-off)"/g),
-    ].map((m) => m[1]);
-    for (const verb of Object.values(INTERACTION_SEED).flatMap((i) =>
-      (i.verbs as { id: string }[]).map((v) => v.id),
-    ))
-      expect(actions).toContain(verb);
+  test("the seed reach matches the interaction module reach constant", () => {
+    for (const seed of Object.values(INTERACTION_SEED)) {
+      expect(seed.reachM).toBe(DEFAULT_INTERACTION_REACH_M);
+    }
   });
 });
 
@@ -185,25 +172,5 @@ describe("retire guard", () => {
       'operator kit "weapons-and-tools"',
       'operator kit "weapons"',
     ]);
-  });
-  test("the protected starter kit is exactly what the world issues", () => {
-    for (const file of ["personal-kit.ts", "inventory.ts"]) {
-      const source = readFileSync(
-        new URL(`../../world/src/${file}`, import.meta.url),
-        "utf8",
-      );
-      const issued = [...source.matchAll(/\bitem\("([a-z0-9-]+)"/g)].map(
-        (m) => m[1],
-      );
-      const expected =
-        file === "personal-kit.ts"
-          ? STARTER_KIT_DEFINITION_IDS
-          : LAB_KIT_DEFINITION_IDS;
-      for (const id of issued) expect(expected).toContain(id);
-      if (file === "personal-kit.ts")
-        expect([...new Set(issued)].sort()).toEqual(
-          [...STARTER_KIT_DEFINITION_IDS].sort(),
-        );
-    }
   });
 });

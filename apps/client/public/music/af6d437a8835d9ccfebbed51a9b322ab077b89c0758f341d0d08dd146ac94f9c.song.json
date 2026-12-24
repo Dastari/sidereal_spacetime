@@ -1,0 +1,72 @@
+{
+  "name": "11-pulse-calm-combat-calm-v02",
+  "bpm": 72.0,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 27,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 27,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.4161975,
+      "clips": [
+        {
+          "file": "fe88be039fe0e9d4ffa5b1d5aa6521f520201a393843e04f1f2f0ebf33f00717.opus",
+          "step": 0,
+          "frames": 640000,
+          "offset": 0.0
+        },
+        {
+          "file": "f49e8f7231cf6c5d30904074ef57aca5808d7369ec0b1c38c516b365eb1735e0.opus",
+          "step": 1536,
+          "frames": 640000,
+          "offset": 0.12
+        },
+        {
+          "file": "118ca4a01a896e0c7c91286ad72fe5edb696164b2e1f5cb5b7277cdaecdc0337.opus",
+          "step": 3072,
+          "frames": 640000,
+          "offset": 0.12
+        },
+        {
+          "file": "db9b07cc63275cd81ee097caadd3f8ce3674678628336b773635bff9e0ac60b9.opus",
+          "step": 4608,
+          "frames": 640000,
+          "offset": 0.12
+        },
+        {
+          "file": "298de88566e256ebf8bd2c562cabd56b065b851f342b8baadf79a9e0913d2c34.opus",
+          "step": 6144,
+          "frames": 640000,
+          "offset": 0.12
+        },
+        {
+          "file": "38adaf91520dae05d7e6e3525b069c6ad4daffe077ca8bfeee6089e52027c9c5.opus",
+          "step": 7680,
+          "frames": 640000,
+          "offset": 0.12
+        },
+        {
+          "file": "1e62883b21e16ef3c9d3cb266963d564ea8e721f36da187055e651c28815a683.opus",
+          "step": 9216,
+          "frames": 480000,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

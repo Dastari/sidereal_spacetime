@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   createWeaponSound,
+  weaponUrl,
   WEAPON_CACHE_BYTES,
   WEAPON_VOICES,
   type WeaponCue,
@@ -53,13 +54,17 @@ it("gives suppressed ballistic weapons their own shot and keeps the rest of the 
   expect(weaponSoundProfile("laser.pistol.quiet").key).toBe("laser.pistol");
 });
 it("pins a complete five-take catalogue with room returns and a fallback within budget", () => {
-  const dir = new URL(
-    "../../../apps/client/public/audio/weapons/r002/",
-    import.meta.url,
-  );
+  const dir = new URL("../../../apps/client/public/", import.meta.url);
   type Pin = { bytes: number; sha256: string };
   const rows: Record<string, { count: number; opus: Pin; mp3: Pin }> =
-    JSON.parse(readFileSync(new URL("bank.json", dir), "utf8"));
+    Object.assign(
+      {},
+      ...["r002", "r003"].map((rev) =>
+        JSON.parse(
+          readFileSync(new URL(`audio/weapons/${rev}/bank.json`, dir), "utf8"),
+        ),
+      ),
+    );
   const shots = [
     ...ids,
     "legend.house-edge",
@@ -88,7 +93,14 @@ it("pins a complete five-take catalogue with room returns and a fallback within 
   for (const ext of ["opus", "mp3"] as const) {
     let bytes = 0;
     for (const [id, row] of Object.entries(rows)) {
-      const data = readFileSync(new URL(id + "." + ext, dir));
+      const data = readFileSync(
+        new URL(
+          weaponUrl(id)
+            .slice(1)
+            .replace(".opus", "." + ext),
+          dir,
+        ),
+      );
       bytes += data.length;
       expect(data.length, id).toBe(row[ext].bytes);
       expect(createHash("sha256").update(data).digest("hex"), id).toBe(

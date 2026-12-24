@@ -663,6 +663,7 @@ test("every write of a ship's motion outside physics goes through ship-place.ts"
   ).toEqual([
     "construction-flight-compilation.ts",
     "index.ts",
+    "jump-drive.ts",
     "shared-world-physics.ts",
     "transit-gate.ts",
     "wayfarer-fixed-main-migration.ts",

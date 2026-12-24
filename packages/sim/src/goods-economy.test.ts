@@ -180,3 +180,9 @@ it("leaves no way to earn by making things from what shops sell", () => {
       ).toBeLessThan(makeCost);
   }
 });
+
+it("never sells crystals in any station shop", () => {
+  const sold = new Set(offers.map(({ offer }) => offer.definitionId));
+  expect(sold.has("phase-quartz")).toBe(false);
+  expect(sold.has("phase-quartz-lattice")).toBe(false);
+});

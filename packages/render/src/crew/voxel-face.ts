@@ -6,8 +6,6 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import {
   FACE_DEFAULT_TINTS,
-  composeFace,
-  type FaceAtlas,
   type FaceAtlasImage,
   type FaceState,
   type FaceTints,
@@ -16,9 +14,9 @@ import {
 export type VoxelFaceLook = -1 | 0 | 1;
 
 /**
- * Presentation-only animatable pixel face (FACE_ATLAS_SPEC). Composes the 16 x 16 face texture on
- * the CPU from atlas state and uploads it only when the state changes (expression, viseme, blink
- * frame, look, tints). Idle auto-blink every 2-6 s. Precedence: explicit expression > action track.
+ * Presentation-only animatable pixel face. Composes the face texture on the CPU through an
+ * external composer and uploads it only when the state changes (expression, viseme, blink frame,
+ * look, tints). Idle auto-blink every 2-6 s. Precedence: explicit expression > action track.
  */
 export type VoxelFaceComposer = (
   state: FaceState,
@@ -37,8 +35,6 @@ export function createVoxelFace(
 ) {
   let material = initialMaterial;
   let composer: VoxelFaceComposer | undefined;
-  let atlas: FaceAtlas | undefined;
-  let image: FaceAtlasImage | undefined;
   let tints: FaceTints = FACE_DEFAULT_TINTS;
   let explicit: string | null = null;
   let track: string | undefined;
@@ -53,24 +49,21 @@ export function createVoxelFace(
   let uploads = 0;
   let pixels: { size: number; rgba: Uint8Array } | undefined;
 
-  const blinkSeq = () =>
-    composer ? DEFAULT_BLINK : (atlas?.blink ?? DEFAULT_BLINK);
   const state = (): FaceState => ({
     expression: explicit ?? track ?? "neutral",
     viseme,
-    blinkEyes: blinkIndex >= 0 ? (blinkSeq()[blinkIndex]?.eyes ?? null) : null,
+    blinkEyes:
+      blinkIndex >= 0 ? (DEFAULT_BLINK[blinkIndex]?.eyes ?? null) : null,
     look,
   });
 
   const refresh = () => {
-    if (!material || (!composer && (!atlas || !image))) return;
+    if (!material || !composer) return;
     const s = state();
-    const key = JSON.stringify([s, tints, !!composer]);
+    const key = JSON.stringify([s, tints]);
     if (key === lastKey) return;
     lastKey = key;
-    const drawn = composer
-      ? composer(s)
-      : composeFace(atlas!, image!, s, tints);
+    const drawn = composer(s);
     // RawTexture rows start at the bottom; the face canvas row 0 is the top.
     const flipped = new Uint8Array(drawn.length);
     const n = Math.round(Math.sqrt(drawn.length / 4));
@@ -101,13 +94,16 @@ export function createVoxelFace(
   };
 
   const tick = (dt: number) => {
-    if (!atlas && !composer) return;
+    if (!composer) return;
     if (blinkIndex >= 0) {
       blinkElapsed += dt;
-      const seq = blinkSeq();
-      while (blinkIndex >= 0 && blinkElapsed >= seq[blinkIndex].seconds) {
-        blinkElapsed -= seq[blinkIndex].seconds;
-        blinkIndex = blinkIndex + 1 < seq.length ? blinkIndex + 1 : -1;
+      while (
+        blinkIndex >= 0 &&
+        blinkElapsed >= DEFAULT_BLINK[blinkIndex].seconds
+      ) {
+        blinkElapsed -= DEFAULT_BLINK[blinkIndex].seconds;
+        blinkIndex =
+          blinkIndex + 1 < DEFAULT_BLINK.length ? blinkIndex + 1 : -1;
       }
       refresh();
     } else if (autoBlink) {
@@ -120,22 +116,16 @@ export function createVoxelFace(
   };
 
   const blink = () => {
-    if (!atlas && !composer) return;
+    if (!composer) return;
     blinkIndex = 0;
     blinkElapsed = 0;
     refresh();
   };
 
   return {
-    setAtlas(next: FaceAtlas, nextImage: FaceAtlasImage) {
-      atlas = next;
-      image = nextImage;
-      lastKey = "";
-      refresh();
-    },
     /**
-     * Drive another face material (e.g. a CHAR-HEADS head) with an external compositor. The
-     * expression / viseme / blink / look state and tracks keep working unchanged.
+     * Drive a face material with an external compositor. The expression / viseme / blink / look
+     * state and tracks keep working unchanged.
      */
     setComposer(target: PBRMaterial, compose: VoxelFaceComposer) {
       if (texture && material && material.albedoTexture === texture)
@@ -179,7 +169,7 @@ export function createVoxelFace(
       return state();
     },
     get ready() {
-      return !!material && (!!composer || (!!atlas && !!image));
+      return !!material && !!composer;
     },
     get uploads() {
       return uploads;
@@ -216,11 +206,4 @@ export async function loadRgbaImage(url: string): Promise<FaceAtlasImage> {
   } finally {
     bitmap.close();
   }
-}
-
-/** Browser loader for the atlas JSON + PNG (decoded to RGBA through a 2D canvas). */
-export async function loadVoxelFaceAtlas(jsonUrl: string, imageUrl: string) {
-  const atlas = (await (await fetch(jsonUrl)).json()) as FaceAtlas;
-  const image = await loadRgbaImage(imageUrl);
-  return { atlas, image };
 }

@@ -4,12 +4,14 @@
  * minimal raw Chrome DevTools Protocol session. No new dependencies.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+export const repo = realpathSync(
+  resolve(dirname(fileURLToPath(import.meta.url)), "../.."),
+);
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function chromium() {
@@ -34,6 +36,54 @@ export async function up(url) {
   } catch {
     return false;
   }
+}
+
+function canonicalRepoPath(folder) {
+  try {
+    return realpathSync(folder);
+  } catch {
+    return resolve(folder);
+  }
+}
+
+export async function serverCheckout(baseUrl) {
+  try {
+    const endpoint = new URL("/__sidereal-checkout", baseUrl);
+    const res = await fetch(endpoint);
+    if (!res.ok) return null;
+    const body = await res.json();
+    if (
+      body &&
+      typeof body.repo === "string" &&
+      typeof body.kind === "string"
+    ) {
+      return { kind: body.kind, repo: canonicalRepoPath(body.repo) };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function assertServerCheckout(
+  baseUrl,
+  expectedKind,
+  expectedRepo = repo,
+) {
+  const expected = canonicalRepoPath(expectedRepo);
+  const actual = await serverCheckout(baseUrl);
+  const origin = new URL(baseUrl).origin;
+  if (!actual) {
+    throw Error(
+      `Refusing to use server on ${origin}: it did not report a checkout identity at /__sidereal-checkout (expected ${expectedKind} for ${expected}). Stop the other server or pass a free --port.`,
+    );
+  }
+  if (actual.kind !== expectedKind || actual.repo !== expected) {
+    throw Error(
+      `Refusing to use server on ${origin}: it serves ${actual.kind} from ${actual.repo}, not ${expectedKind} from ${expected}. Stop the other checkout's server or pass a free --port.`,
+    );
+  }
+  return actual;
 }
 
 /** Stop a child when this process ends for any reason, including a kill it cannot catch.
@@ -63,7 +113,10 @@ export function endWithUs(child, marker, folder) {
 
 export async function startHarness(port) {
   const base = `http://127.0.0.1:${port}/`;
-  if (await up(base)) return null;
+  if (await up(base)) {
+    await assertServerCheckout(base, "prefab-harness");
+    return null;
+  }
   const vite = spawn(
     process.execPath,
     [
@@ -82,7 +135,16 @@ export async function startHarness(port) {
   endWithUs(vite, "prefab-render-harness/vite.config.ts");
   vite.stderr.on("data", (d) => process.stderr.write(d));
   for (let i = 0; i < 120; i++) {
-    if (await up(base)) return vite;
+    if (vite.exitCode !== null) break;
+    if (await up(base)) {
+      try {
+        await assertServerCheckout(base, "prefab-harness");
+      } catch (error) {
+        vite.kill();
+        throw error;
+      }
+      return vite;
+    }
     await sleep(250);
   }
   vite.kill();

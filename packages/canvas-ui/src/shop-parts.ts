@@ -18,6 +18,7 @@ import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { clampLines, drawText, textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { drawMoney } from "./money";
+import type { HullPlanStatus } from "@sidereal/sim/hull-plans";
 import type { ShopJob, ShopJobActions } from "./shop-jobs";
 import type { ShopTrade } from "./shop-trade";
 import { type CanvasUI, type GridNavigation, palette, rgba } from "./toolkit";
@@ -94,6 +95,8 @@ export interface ShopView extends ShopFront {
   readonly faction?: { readonly name: string; readonly earned: number };
   /** Work this counter hands out. */
   readonly jobs?: readonly ShopJob[];
+  /** Character's owned hull plans and next-plan requirements at the Ship Hall counter (#987). */
+  readonly hullPlans?: HullPlanStatus;
   /** The customer's own level, when it is known. */
   readonly level?: number;
   readonly items: InventoryState["items"];
@@ -113,6 +116,16 @@ export interface ShopActions {
   /** For a tester: let the next ship come. */
   callShip?(): void;
   readonly jobs?: ShopJobActions;
+  /** Hull plan actions at the Ship Hall counter (#987). */
+  readonly hullPlans?: {
+    readonly claim: () => void;
+    readonly deliverTrial?: (definitionId: string, quantity: number) => void;
+    readonly resizeShip?: (
+      shipId: string,
+      expectedInstanceRevision: string,
+      targetSizeClass: string,
+    ) => void;
+  };
   close(): void;
 }
 

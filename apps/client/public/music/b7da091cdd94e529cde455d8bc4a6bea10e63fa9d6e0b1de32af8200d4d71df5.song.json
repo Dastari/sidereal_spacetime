@@ -1,0 +1,66 @@
+{
+  "name": "17-string-harmonics-v01",
+  "bpm": 73.33333333333333,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 22,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 22,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.7914819,
+      "clips": [
+        {
+          "file": "610a06e454bc11115be3025cad436aaa7a45b40fda6ea1cf81839a314a850dc5.opus",
+          "step": 0,
+          "frames": 628364,
+          "offset": 0.0
+        },
+        {
+          "file": "456dfda5b7a10397597cb5f79b4628e1b39a99f388a1461286b5480c75dda7ad.opus",
+          "step": 1536,
+          "frames": 628363,
+          "offset": 0.12
+        },
+        {
+          "file": "48a6802146b3ea662eccca7e78dae531f036e83a181afdfb4fb97ffc00821e57.opus",
+          "step": 3072,
+          "frames": 628364,
+          "offset": 0.12
+        },
+        {
+          "file": "8d955f3104f8194f4c83a659b738743dd639bcb52ca6a7cfc441dd6a25b5d8f1.opus",
+          "step": 4608,
+          "frames": 628364,
+          "offset": 0.12
+        },
+        {
+          "file": "5ca1f3ae6922541323e12caa055c76a4c92b3d2d6c69ae7fc4cbe459d6118e0c.opus",
+          "step": 6144,
+          "frames": 628363,
+          "offset": 0.12
+        },
+        {
+          "file": "3cb4cd18c64bd97b05113df5ffe8217a6f5d160b123231f6f6851559af988a24.opus",
+          "step": 7680,
+          "frames": 314182,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

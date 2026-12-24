@@ -3,7 +3,7 @@
  *
  * Priority order:
  *   1. Actor's carried bag / pockets
- *   2. Ship repair bay stock (`ship_repair_bay` `stock["patch-kit"]`) when the actor may use ship cargo
+ *   2. Ship repair bay stock (`ship_repair_bay` `stock["patch-kit"]`) when the actor may use ship stock
  *   3. Accessible crates on the ship or station deck (cargo crates, lockers, factory line crates)
  *
  * Validates total availability before mutating anything; every consumed item or stock decrement
@@ -14,12 +14,16 @@ import {
   type InferSchema,
   type ReducerCtx,
 } from "spacetimedb/server";
+import { trimLoads, type PartLoads } from "@sidereal/sim/batch-credit";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import type world from "./index";
 import { isTestCopy } from "./armoury";
 import { canAccessShipCargo } from "./cargo-containers";
 import { crateInStationBeam } from "./cargo-in-beam";
-import { markShipFlightDirty } from "./construction-flight-dirty";
+import {
+  markCharacterFlightDirty,
+  markShipFlightDirty,
+} from "./construction-flight-dirty";
 import { recordLifecycleEvent } from "./lifecycle";
 import { spendItemUnit } from "./medkit-use";
 import {
@@ -49,7 +53,9 @@ export interface ConsumePatchKitsArgs {
   shipId?: string;
   /** Current deck ID (station deck ID when repairing on a station). */
   deckId?: string;
-  /** Optional hook called before mutating a factory line crate so the caller can settle the line first. */
+  /** Caller already verified ship ownership (allows EVA hull repair to draw from own ship stock/crates). */
+  allowShipStock?: boolean;
+  /** Optional hook called after mutating a factory line crate so the caller can settle the line. */
   onLineCrate?: (lineId: string, containerId: string, taken: number) => void;
 }
 
@@ -60,40 +66,105 @@ export interface ConsumePatchKitsResult {
   fromCrates: number;
 }
 
-function isCarriedByActor(ctx: Context, actorId: string, item: ItemRow) {
-  if (item.characterId !== actorId || item.equipmentSlot) return false;
-  let containerId = item.containerId;
+function isCarriedContainer(
+  ctx: Context,
+  actorId: string,
+  containerId: string,
+) {
+  let currentId = containerId;
   for (let depth = 0; depth < 7; depth++) {
-    const container = ctx.db.inventoryContainer?.id.find(containerId);
+    const container = ctx.db.inventoryContainer?.id.find(currentId);
     if (!container || container.characterId !== actorId) return false;
-    if (!container.parentItemId) return container.carried;
+    if (!container.parentItemId) return Boolean(container.carried);
     const parent = ctx.db.inventoryItem?.id.find(container.parentItemId);
     if (!parent || parent.characterId !== actorId) return false;
     if (parent.equipmentSlot) return true;
-    containerId = parent.containerId;
+    currentId = parent.containerId;
   }
   return false;
 }
 
-function itemsInContainer(ctx: Context, containerId: string): ItemRow[] {
-  const byMember = ctx.db.inventoryItemMembership?.by_container
-    ? [...ctx.db.inventoryItemMembership.by_container.filter(containerId)]
-        .map(({ itemId }) => ctx.db.inventoryItem.id.find(itemId))
-        .filter((i): i is ItemRow => !!i)
-    : [];
-  if (byMember.length) return byMember;
-  const fallback: ItemRow[] = [];
-  for (const item of ctx.db.inventoryItem.iter()) {
-    if (item.containerId === containerId && !item.characterId)
-      fallback.push(item);
+function isCarriedByActor(ctx: Context, actorId: string, item: ItemRow) {
+  if (item.characterId !== actorId || item.equipmentSlot) return false;
+  return isCarriedContainer(ctx, actorId, item.containerId);
+}
+
+function carriedPatchKits(ctx: Context, actorId: string): ItemRow[] {
+  if (!ctx.db.inventoryItem) return [];
+  if (ctx.db.inventoryItem.by_character) {
+    return [...ctx.db.inventoryItem.by_character.filter(actorId)]
+      .filter(
+        (item) =>
+          item.definitionId === PATCH_KIT_DEFINITION_ID &&
+          isCarriedByActor(ctx, actorId, item) &&
+          !isTestCopy(ctx, item.id),
+      )
+      .sort(
+        (a, b) =>
+          (a.quantity ?? 1) - (b.quantity ?? 1) || a.id.localeCompare(b.id),
+      );
   }
-  return fallback;
+  if (
+    !ctx.db.inventoryContainer?.by_character ||
+    !ctx.db.inventoryItem.by_container
+  )
+    return [];
+  const kits: ItemRow[] = [];
+  for (const container of ctx.db.inventoryContainer.by_character.filter(
+    actorId,
+  )) {
+    if (
+      container.kind !== "grid" ||
+      !isCarriedContainer(ctx, actorId, container.id)
+    )
+      continue;
+    for (const item of ctx.db.inventoryItem.by_container.filter(container.id)) {
+      if (
+        item.definitionId === PATCH_KIT_DEFINITION_ID &&
+        item.characterId === actorId &&
+        !item.equipmentSlot &&
+        !isTestCopy(ctx, item.id)
+      ) {
+        kits.push(item);
+      }
+    }
+  }
+  return kits.sort(
+    (a, b) => (a.quantity ?? 1) - (b.quantity ?? 1) || a.id.localeCompare(b.id),
+  );
+}
+
+/** Items in a crate using indexed lookups only (never scans the full `inventory_item` table). */
+function itemsInContainer(ctx: Context, containerId: string): ItemRow[] {
+  if (ctx.db.inventoryItem?.by_container) {
+    return [...ctx.db.inventoryItem.by_container.filter(containerId)].filter(
+      (item) => !item.characterId,
+    );
+  }
+  if (ctx.db.inventoryItemMembership?.by_container) {
+    return [...ctx.db.inventoryItemMembership.by_container.filter(containerId)]
+      .map(({ itemId }) => ctx.db.inventoryItem.id.find(itemId))
+      .filter((i): i is ItemRow => !!i && !i.characterId);
+  }
+  return [];
 }
 
 interface CrateSource {
   containerId: string;
   lineId: string;
   items: ItemRow[];
+}
+
+function canUseShipResources(
+  ctx: Context,
+  args: ConsumePatchKitsArgs,
+  shipId: string,
+  now: bigint,
+) {
+  return (
+    Boolean(args.allowShipStock) ||
+    canAccessShipCargo(ctx, shipId, args.actor, now)
+  );
 }
 
 function accessibleCrates(
@@ -143,13 +214,14 @@ function accessibleCrates(
     }
   } else {
     const shipId = args.shipId ?? args.actor.shipId;
-    if (shipId && canAccessShipCargo(ctx, shipId, args.actor, now)) {
-      if (ctx.db.shipCargoContainer) {
+    if (shipId && canUseShipResources(ctx, args, shipId, now)) {
+      if (ctx.db.shipCargoContainer?.by_ship) {
         for (const row of ctx.db.shipCargoContainer.by_ship.filter(shipId)) {
-          if (!crateInStationBeam(ctx.db, row.id)) candidates.set(row.id, "");
+          if (!ctx.db.stationCargo || !crateInStationBeam(ctx.db, row.id))
+            candidates.set(row.id, "");
         }
       }
-      if (ctx.db.instanceInventoryBinding) {
+      if (ctx.db.instanceInventoryBinding?.by_instance) {
         for (const row of ctx.db.instanceInventoryBinding.by_instance.filter(
           shipId,
         )) {
@@ -157,7 +229,7 @@ function accessibleCrates(
             candidates.set(row.containerId, "");
         }
       }
-      if (ctx.db.factoryLine && ctx.db.factoryStore) {
+      if (ctx.db.factoryLine?.by_instance && ctx.db.factoryStore?.by_line) {
         for (const line of ctx.db.factoryLine.by_instance.filter(shipId)) {
           for (const store of ctx.db.factoryStore.by_line.filter(line.id)) {
             candidates.set(store.containerId, line.id);
@@ -180,7 +252,10 @@ function accessibleCrates(
           !item.equipmentSlot &&
           !isTestCopy(ctx, item.id),
       )
-      .sort((a, b) => (a.quantity ?? 1) - (b.quantity ?? 1));
+      .sort(
+        (a, b) =>
+          (a.quantity ?? 1) - (b.quantity ?? 1) || a.id.localeCompare(b.id),
+      );
     if (kits.length) sources.push({ containerId, lineId, items: kits });
   }
   return sources;
@@ -188,7 +263,11 @@ function accessibleCrates(
 
 interface StockSource {
   row: RepairBayRow;
-  state: { stock: Record<string, number>; [key: string]: unknown };
+  state: {
+    stock: Record<string, number>;
+    loads?: PartLoads;
+    [key: string]: unknown;
+  };
   available: number;
 }
 
@@ -201,8 +280,8 @@ function accessibleRepairBayStock(
   const shipId = args.shipId ?? args.actor.shipId;
   if (
     !shipId ||
-    !ctx.db.shipRepairBay ||
-    !canAccessShipCargo(ctx, shipId, args.actor, now)
+    !ctx.db.shipRepairBay?.by_ship ||
+    !canUseShipResources(ctx, args, shipId, now)
   )
     return [];
   const rows = [...ctx.db.shipRepairBay.by_ship.filter(shipId)].sort((a, b) =>
@@ -213,6 +292,7 @@ function accessibleRepairBayStock(
     try {
       const state = JSON.parse(row.stateJson) as {
         stock?: Record<string, number>;
+        loads?: PartLoads;
         [key: string]: unknown;
       };
       const available = Math.max(
@@ -251,14 +331,7 @@ export function consumePatchKits(
   const cause = { causationId, actorId: actor.id };
 
   // 1. Carried bag / pockets (smallest stack first so cells free cleanly).
-  const bagItems = [...ctx.db.inventoryItem.by_character.filter(actor.id)]
-    .filter(
-      (item) =>
-        item.definitionId === PATCH_KIT_DEFINITION_ID &&
-        isCarriedByActor(ctx, actor.id, item) &&
-        !isTestCopy(ctx, item.id),
-    )
-    .sort((a, b) => (a.quantity ?? 1) - (b.quantity ?? 1));
+  const bagItems = carriedPatchKits(ctx, actor.id);
   const bagTotal = bagItems.reduce((sum, i) => sum + (i.quantity ?? 1), 0);
 
   // 2. Ship repair bay stock.
@@ -315,8 +388,11 @@ export function consumePatchKits(
         });
       }
       if (before) synchronizeLegacyInventory(ctx, actor.id, before);
-      if (actor.shipId && ctx.db.constructionFlightDirty)
-        markShipFlightDirty(ctx, actor.shipId);
+      if (ctx.db.constructionFlightDirty) {
+        if (ctx.db.constructionFlightBinding)
+          markCharacterFlightDirty(ctx, actor.id);
+        else if (actor.shipId) markShipFlightDirty(ctx, actor.shipId);
+      }
     }
   }
 
@@ -329,35 +405,40 @@ export function consumePatchKits(
       const nextQty = source.available - take;
       if (nextQty > 0) source.state.stock[PATCH_KIT_DEFINITION_ID] = nextQty;
       else delete source.state.stock[PATCH_KIT_DEFINITION_ID];
+      if (source.state.loads)
+        trimLoads(source.state.loads, PATCH_KIT_DEFINITION_ID, nextQty);
       ctx.db.shipRepairBay.deviceId.update({
         ...source.row,
         revision: source.row.revision + 1n,
         stateJson: JSON.stringify(source.state),
       });
-      recordLifecycleEvent(
-        ctx,
-        {
-          objectId: source.row.deviceId,
-          objectKind: "component",
-          definitionRef: "ship-repair-bay",
-          frameId: shipId,
-        },
-        "object.updated",
-        cause,
-        {
-          reason,
-          definitionId: PATCH_KIT_DEFINITION_ID,
-          consumed: take,
-          remaining: nextQty,
-        },
-      );
+      if (ctx.db.objectLifecycle && ctx.db.lifecycleEvent) {
+        recordLifecycleEvent(
+          ctx,
+          {
+            objectId: source.row.deviceId,
+            objectKind: "component",
+            definitionRef: "ship-repair-bay",
+            frameId: shipId,
+          },
+          "object.updated",
+          cause,
+          {
+            reason,
+            definitionId: PATCH_KIT_DEFINITION_ID,
+            consumed: take,
+            remaining: nextQty,
+          },
+        );
+      }
       left -= take;
       fromStock += take;
     }
   }
 
-  // Commit 3: accessible crates via existing `spendItemUnit` + membership cleanup.
+  // Commit 3: accessible crates via existing `spendItemUnit` + membership & crate revision updates.
   if (left > 0 && crateTotal > 0) {
+    const touchedCrates = new Set<string>();
     for (const crate of crateSources) {
       if (left <= 0) break;
       let crateTaken = 0;
@@ -376,8 +457,28 @@ export function consumePatchKits(
         crateTaken += take;
         fromCrates += take;
       }
-      if (crateTaken > 0 && crate.lineId)
-        args.onLineCrate?.(crate.lineId, crate.containerId, crateTaken);
+      if (crateTaken > 0) {
+        touchedCrates.add(crate.containerId);
+        if (crate.lineId)
+          args.onLineCrate?.(crate.lineId, crate.containerId, crateTaken);
+      }
+    }
+    for (const crateId of touchedCrates) {
+      const crateRow = ctx.db.shipCargoContainer?.id.find(crateId);
+      if (crateRow) {
+        ctx.db.shipCargoContainer.id.update({
+          ...crateRow,
+          revision: crateRow.revision + 1n,
+          updatedMicros: now,
+        });
+      }
+      const scope = ctx.db.inventoryContainerScope?.containerId.find(crateId);
+      if (scope) {
+        ctx.db.inventoryContainerScope.containerId.update({
+          ...scope,
+          revision: scope.revision + 1n,
+        });
+      }
     }
     if (
       fromCrates > 0 &&

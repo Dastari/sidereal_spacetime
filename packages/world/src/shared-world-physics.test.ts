@@ -6,7 +6,9 @@ import { compilePrefabFlight } from "@sidereal/sim/prefab-handling";
 import { PREFAB_FLIGHT_PROFILE } from "@sidereal/sim/prefab-flight";
 import { ZoneBudgetError } from "@sidereal/sim/zones";
 vi.mock("./character-sight", () => ({ syncSight: () => {} }));
-vi.mock("spacetimedb/server", () => ({ SenderError: class extends Error {} }));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 import { joinSharedSystem, ensureCanonicalSystem } from "./shared-world";
 import {
   stepSharedWorld as stepCompiledSharedWorld,

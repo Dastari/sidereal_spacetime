@@ -1,4 +1,5 @@
 import { shipName } from "@sidereal/content/display-names";
+import { withSceneCoordinateContext } from "@sidereal/render";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
@@ -96,8 +97,10 @@ export function openSystemsDesign(
   } catch (error) {
     resize.disconnect();
     ui.dispose();
-    scene.dispose();
-    engine.dispose();
+    withSceneCoordinateContext(scene, () => {
+      scene.dispose();
+      engine.dispose();
+    });
     host.dispose();
     throw error;
   }
@@ -147,8 +150,10 @@ export function openSystemsDesign(
       if (renderer) renderer.dispose();
       else {
         engine.stopRenderLoop(pendingLoop);
-        scene.dispose();
-        engine.dispose();
+        withSceneCoordinateContext(scene, () => {
+          scene.dispose();
+          engine.dispose();
+        });
       }
       host.dispose();
     },

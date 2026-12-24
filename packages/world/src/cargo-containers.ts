@@ -15,7 +15,7 @@ import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import {
   CARGO_STANDING_OFFSET_M,
-  DEFAULT_DECK_CLEAR_HEIGHT_M,
+  effectiveDeckClearHeightM,
   cargoContainerSpec,
   cargoFootprintForRotation,
   crateNames,
@@ -240,14 +240,12 @@ export function deckClearHeightM(
   deckId: string,
 ): number {
   const deck = ctx.db.constructionDeck?.id.find(deckId);
-  if (
-    deck &&
-    Number.isFinite(deck.ceiling) &&
-    deck.ceiling > CARGO_STANDING_OFFSET_M + 1e-6
-  ) {
-    return deck.ceiling - CARGO_STANDING_OFFSET_M;
-  }
-  return DEFAULT_DECK_CLEAR_HEIGHT_M;
+  const isPrefab = Boolean(
+    deck?.instanceId &&
+    ctx.db.constructionInstance &&
+    shipPrefabBinding(ctx.db, deck.instanceId),
+  );
+  return effectiveDeckClearHeightM(deck?.ceiling, isPrefab);
 }
 
 export function resolveShipLocalCargoPlacement(

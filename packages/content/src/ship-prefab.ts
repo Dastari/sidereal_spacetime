@@ -2614,9 +2614,10 @@ export function validateMount(
   }
   const size = G.blueprintSizeClasses[doc.sizeClass];
   // Guns, and what feeds and cools them, may be of any size: room, power, heat and mass decide
-  // (owner, 2026-12-24).
+  // (owner, 2026-12-24). Edge openings (airlocks/doors) are hull doors, not weapon/engine mounts.
   if (
     !SIZE_FREE.has(spec.category) &&
+    mount.attach !== "edge" &&
     mountSizeRank(spec.sizeClass) > mountSizeRank(size.maxMount)
   )
     err(

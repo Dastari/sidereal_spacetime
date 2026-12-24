@@ -8,9 +8,16 @@ import {
   type SystemMapDocument,
 } from "@sidereal/content/system-map";
 import { celestialAsset } from "@sidereal/content/celestial-assets";
+import { gateLook } from "@sidereal/content/jump-gates";
 import { fieldCount, validateSystemMap } from "./system-map";
 
-export const SYSTEM_LISTS = ["bodies", "fields", "zones"] as const;
+export const SYSTEM_LISTS = [
+  "bodies",
+  "fields",
+  "zones",
+  "gates",
+  "depots",
+] as const;
 export type SystemList = (typeof SYSTEM_LISTS)[number];
 export type SystemItem<L extends SystemList = SystemList> = NonNullable<
   SystemMapDocument[L]
@@ -72,6 +79,11 @@ const PLACE = ["x", "y", "height"] as const,
       ...["density", "seed", "minRadius", "maxRadius", "resources"],
     ],
     zones: VOLUME,
+    gates: [
+      ...["id", "name", "x", "y", "heading", "look"],
+      ...["destinationSystemId", "destinationGateId"],
+    ],
+    depots: ["id", "name", "x", "y", "radiusM"],
   };
 function readName(v: unknown) {
   if (typeof v !== "string" || /[\u0000-\u001f\u007f<>]/.test(v))
@@ -248,6 +260,8 @@ const KIND: Readonly<Record<SystemList, (item: SystemItem) => string>> = {
   bodies: (item) => (item as SystemItem<"bodies">).kind,
   fields: () => "asteroid field",
   zones: () => "zone",
+  gates: () => "jump gate",
+  depots: () => "service depot",
 };
 function difference(
   list: SystemList,
@@ -270,10 +284,23 @@ function difference(
     `looks like ${celestialAsset(String(b.appearance))?.label ?? "another one"}`,
   );
   if (
-    list !== "bodies" &&
+    (list === "fields" || list === "zones") &&
     ["shape", "width", "length", "vertices"].some((k) => !same(a[k], b[k]))
   )
     words.push("gets another shape");
+  if (list === "gates") {
+    say("heading", "turns");
+    if (!same(a.look, b.look))
+      words.push(
+        `looks like ${gateLook(String(b.look ?? ""))?.plan.name ?? "another gate"}`,
+      );
+    if (
+      !same(a.destinationSystemId, b.destinationSystemId) ||
+      !same(a.destinationGateId, b.destinationGateId)
+    )
+      words.push("leads somewhere else");
+  }
+  if (list === "depots") say("radiusM", `reaches ${far(b.radiusM as number)}`);
   if (list === "fields") {
     const [from, to] = [was, is].map((f) =>
       fieldCount(f as SystemItem<"fields">),
