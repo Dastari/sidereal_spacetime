@@ -138,7 +138,8 @@ def nozzle(p, x, k):
         p.lathe("primary", [(r * 0.70, 0.05), (r, 0.05), (r, -0.03), (r * 0.86, -0.07)][::-1], (0, 0), 16)
         with p.pin("cargo:white"):
             p.lathe("emit_a", [(r * 0.58, 0.052), (r * 0.70, 0.052)], (0, 0), 16)
-        p.lathe("metal", [(0, 0.045), (r * 0.58, 0.045)], (0, 0), 16, shade=0.6)
+        # A closed plate behind the ring, so that nobody looks through the nozzle.
+        p.lathe("metal", [(0, -0.02), (r * 0.9, -0.02), (r * 0.9, 0.045), (0, 0.045)], (0, 0), 16, shade=0.6)
 
 
 def pump(p, x, k):

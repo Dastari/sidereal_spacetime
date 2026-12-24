@@ -5518,8 +5518,8 @@
       "pinned": ["cargo:white", "pack:a", "pack:b"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 1940, "vertices": 1665, "draws": 1 },
-      "lod1": { "triangles": 976, "vertices": 865, "draws": 1 }
+      "lod0": { "triangles": 1988, "vertices": 1714, "draws": 1 },
+      "lod1": { "triangles": 1000, "vertices": 890, "draws": 1 }
     },
     {
       "id": "fill.tubes",
