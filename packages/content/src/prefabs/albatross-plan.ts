@@ -24,10 +24,7 @@ import {
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
-const kitchen = "pale-studless.kitchen.standard";
-const table = "pale-studless.table.standard";
 const sofa = "shipyard.equipment.lounge-sofa";
-const bench = "pale-studless.console.standard";
 
 const OUTLINE: Pt[] = [
   [0, -8],
@@ -163,23 +160,27 @@ export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
   ],
   fixtures: [
     ...commandPost([41, -0.5]),
-    fixture("bench", bench, [28.2, -6.8], "starboard"),
     fixture("papers", locker, [30.3, -5.2], "aft"),
-    fixture("suits-a", locker, [34.3, -4.5], "aft"),
-    fixture("suits-b", locker, [34.3, -3.7], "aft"),
-    fixture("suits-c", locker, [34.3, -2.9], "aft"),
-    fixture("desk", table, [36.8, -4.6], "aft"),
-    fixture("chest", locker, [35.2, -4.3], "fore"),
-    fixture("kitchen-a", kitchen, [29.2, 6.05], "starboard"),
-    fixture("kitchen-b", kitchen, [29.95, 6.05], "starboard"),
-    fixture("kitchen-c", kitchen, [30.7, 6.05], "starboard"),
-    fixture("kitchen-d", kitchen, [31.45, 6.05], "starboard"),
-    fixture("table-a", table, [28.9, 2.4], "port"),
-    fixture("table-b", table, [30.4, 2.4], "port"),
     fixture("sofa", sofa, [27.2, 3.6], "fore"),
     fixture("locker-a", locker, [35.2, 2.2], "fore"),
     fixture("locker-b", locker, [35.2, 3], "fore"),
-    fixture("maps", table, [38.6, 1.7], "aft"),
+    fixture("chest", "shipyard.equipment.wall-locker", [35.2, -3], "fore"),
+    fixture("load-desk", "cabin.desk", [28.2, -6.8], "port"),
+    fixture("load-chair", "cabin.chair.desk", [28.6, -6.1], "starboard"),
+    fixture("suits-a", "cabin.locker.suit", [34.3, -4.5], "aft"),
+    fixture("suits-b", "cabin.locker.suit", [34.3, -3.5], "aft"),
+    fixture("suits-c", "cabin.locker.suit", [34.3, -2.5], "aft"),
+    fixture("desk", "cabin.desk", [37.15, -4.3], "aft"),
+    fixture("desk-chair", "cabin.chair.desk", [36.35, -3.95], "fore"),
+    fixture("sink", "cabin.sink", [29.2, 6.15], "starboard"),
+    fixture("stove", "cabin.stove", [30.2, 6.15], "starboard"),
+    fixture("worktop", "cabin.worktop", [31.2, 6.15], "starboard"),
+    fixture("cold-store", "cabin.cold-store", [31.7, 6.15], "starboard"),
+    fixture("mess", "cabin.mess.3", [29.75, 1.95], "port"),
+    fixture("shower", "cabin.shower", [33.2, 3.95], "starboard"),
+    fixture("toilet", "cabin.toilet", [34.1, 4.1], "starboard"),
+    fixture("basin", "cabin.basin", [33.2, 3.05], "fore"),
+    fixture("maps", "cabin.table.map", [38.6, 2.1], "aft"),
     fixture("chair", "shipyard.equipment.pilot-seat", [40, -0.5], "fore"),
   ],
   wakeBeside: "bunk-a",

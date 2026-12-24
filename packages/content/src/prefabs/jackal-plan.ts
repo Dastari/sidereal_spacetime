@@ -23,8 +23,6 @@ import {
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
-const kitchen = "pale-studless.kitchen.standard";
-const table = "pale-studless.table.standard";
 
 const plate = (
   id: string,
@@ -111,10 +109,16 @@ export const JACKAL_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("sensor", "fixed", "SM", [3, 2], "fore", "sensor-dish.sm"),
   ],
   fixtures: [
-    fixture("table", table, [4.3, 0.7], "port"),
-    fixture("kitchen", kitchen, [6.05, -0.8], "port"),
     fixture("locker", locker, [5.3, 2.2], "aft"),
     fixture("suits", locker, [3.2, -1.7], "starboard"),
+    fixture("galley", "cabin.galley", [6.05, -0.8], "port"),
+    fixture("table", "cabin.table", [4.85, 0.75], "fore"),
+    fixture("chair-a", "cabin.chair", [4.25, 1], "fore"),
+    fixture("chair-b", "cabin.chair", [5.95, 0.7], "aft"),
+    fixture("shower", "cabin.shower", [6.2, 2.95], "starboard"),
+    fixture("toilet", "cabin.toilet", [7.1, 3.15], "aft"),
+    fixture("basin", "cabin.basin", [7.3, 2.25], "aft"),
+    fixture("arms", "cabin.locker.gun", [8.2, 1.4], "fore"),
     fixture("chair", "shipyard.equipment.pilot-seat", [10, 0.5], "fore"),
   ],
   wakeBeside: "bunk",
