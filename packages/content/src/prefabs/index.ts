@@ -16,6 +16,10 @@ import { WATCH_SHIPS } from "./common-watch";
 import { WAYFARER_PLAN } from "./wayfarer-plan";
 import { WREN_PLAN } from "./wren-plan";
 import { LUMEN_PLAN } from "./lumen-plan";
+import { CRESCENT_PLAN } from "./crescent-plan";
+import { CATHEDRAL_PLAN } from "./cathedral-plan";
+import { MULE_PLAN } from "./mule-plan";
+import { SHARD_PLAN } from "./shard-plan";
 import { MARAUDER_PLAN } from "./marauder-plan";
 import { HERON_PLAN } from "./heron-plan";
 import { ALBATROSS_PLAN } from "./albatross-plan";
@@ -25,6 +29,10 @@ export {
   ALBATROSS_PLAN,
   HERON_PLAN,
   JACKAL_PLAN,
+  CRESCENT_PLAN,
+  CATHEDRAL_PLAN,
+  MULE_PLAN,
+  SHARD_PLAN,
   LUMEN_PLAN,
   MARAUDER_PLAN,
   MAW_PLAN,
@@ -69,6 +77,10 @@ export const SHIP_PLANS: readonly ShipPrefabDocumentV1[] = [
   WAYFARER_PLAN,
   WREN_PLAN,
   LUMEN_PLAN,
+  CRESCENT_PLAN,
+  CATHEDRAL_PLAN,
+  MULE_PLAN,
+  SHARD_PLAN,
   MARAUDER_PLAN,
   HERON_PLAN,
   ALBATROSS_PLAN,
