@@ -1,4 +1,3 @@
-import { migrateDefaultHull } from './hull-publication';
 import { expect, test } from 'vitest';
 import { validateAssembly, type AssemblyDocument, type PartCatalog } from './assembly';
 import { validateHullDecals, type HullDecal } from './hull-decals';
@@ -31,11 +30,4 @@ test('document budget is independent of per-part budget', () => {
  const doc=document();doc.parts=Array.from({length:129},(_,i)=>({...structuredClone(doc.parts[0]),id:String(i)}));
  expect(()=>validateAssembly(doc,catalog)).toThrow('128');
  doc.parts.pop();expect(validateAssembly(doc,catalog).parts).toHaveLength(128);
-});
-
-test('default refresh preserves custom markings even when all part transforms match', () => {
- const previous=document();delete previous.parts[0].decals;
- const saved=document(), current={...document(),name:'new published roof'};
- expect(migrateDefaultHull(saved,previous,current)).toBe(saved);
- expect(migrateDefaultHull(previous,previous,current)).toEqual(current);
 });

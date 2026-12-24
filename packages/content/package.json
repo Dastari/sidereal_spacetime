@@ -117,7 +117,6 @@
     "./ship-tileset-complex-perimeter-spec.v1.json": "./src/ship-tileset-complex-perimeter-spec.v1.json",
     "./layout-asset-scope": "./src/layout-asset-scope.ts",
     "./device-services": "./src/device-services.ts",
-    "./construction-doorway-visuals": "./src/construction-doorway-visuals.ts",
     "./doorway250-review-layout": "./src/doorway250-review-layout.ts",
     "./equipment-poses": "./src/equipment-poses.ts",
     "./environment": "./src/environment.ts",
