@@ -45,6 +45,9 @@ it("scopes and releases survey subscriptions, leaving the helm unblocked before 
   expect(autopilot).toHaveBeenCalledOnce();
   expect(
     routeLabel({ ...tactical, waypoint: { x: 100, y: 0 } }, { x: 0, y: 0 }),
+  ).toContain("090°");
+  expect(
+    routeLabel({ ...tactical, waypoint: { x: -100, y: 0 } }, { x: 0, y: 0 }),
   ).toContain("270°");
 });
 
@@ -235,7 +238,7 @@ it("offers the autopilot and clears the waypoint from the panel of the way", () 
       { tactical: { ...tactical, waypoint: { x: 1000, y: 0 } } },
       size,
     );
-    expect(show()).toContain("1 km  ·  270°");
+    expect(show()).toContain("1 km  ·  090°");
     for (const id of ["chart-pilot", "chart-clear", "chart-exit", "chart-in"]) {
       const { x, w } = find(id).rect;
       expect(x).toBeGreaterThanOrEqual(0);

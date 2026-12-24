@@ -84,7 +84,7 @@ import {
 } from "./scoped-cargo";
 import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { useSharedWorldEntry } from "./use-shared-world-entry";
-import { remoteExhaustByShip } from "./remote-exhaust";
+import { remoteExhaustByShip, remoteRedlineShips } from "./remote-exhaust";
 import { createDeliveryShips } from "./delivery-ships";
 import {
   buildConstructionDoors,
@@ -596,6 +596,13 @@ export default function App({
     () =>
       createVersionedCache((conn: DbConnection | null) =>
         remoteExhaustByShip(conn?.db.visibleActuatorExhaust.iter() ?? []),
+      ),
+    [],
+  );
+  const remoteRedlineCache = useMemo(
+    () =>
+      createVersionedCache((conn: DbConnection | null) =>
+        remoteRedlineShips(conn?.db.visibleActuatorExhaust.iter() ?? []),
       ),
     [],
   );
@@ -3880,6 +3887,13 @@ export default function App({
                           conn,
                           getDomainRevisions(conn).exhaust,
                         ),
+                      );
+                    },
+                    redline: () => {
+                      const conn = connection.current;
+                      return remoteRedlineCache.get(
+                        conn,
+                        getDomainRevisions(conn).exhaust,
                       );
                     },
                     runningDark: () => {

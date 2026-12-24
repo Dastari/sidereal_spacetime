@@ -80,6 +80,7 @@ import {
   classifyPilotIntentRejection,
   DAMAGE_UPDATE_ERROR,
   LATE_COMMAND_ERROR,
+  NO_FUEL_ERROR,
   STALE_SHIP_POWER_ERROR,
 } from "./pilot-intent-guard";
 import {
@@ -139,6 +140,7 @@ export function pilot(ctx: Context, shipId: string) {
     if (reason === "stale-power") throw new SenderError(STALE_SHIP_POWER_ERROR);
     if (reason === "damage-update") throw new SenderError(DAMAGE_UPDATE_ERROR);
     if (reason === "late-command") throw new SenderError(LATE_COMMAND_ERROR);
+    if (reason === "no-fuel") throw new SenderError(NO_FUEL_ERROR);
     throw new SenderError("Current pilot control required");
   }
   return actor;

@@ -15,4 +15,5 @@ export default __t.row({
   shipId: __t.string().name("ship_id"),
   sourceId: __t.string().name("source_id"),
   throttle: __t.f64(),
+  redline: __t.bool(),
 });

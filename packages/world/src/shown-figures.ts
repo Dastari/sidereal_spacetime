@@ -141,7 +141,11 @@ export function shownTanks(db: ReadDb, shipId: string): ShownTank[] {
 /** Steps of a plume's strength that others can see (#558: 8 levels cut log churn in half). */
 const EXHAUST_THROTTLE_STEPS = 8;
 /** `sourceId` is the public blueprint mount of the jet, never a fitting UUID. */
-export type ShownJet = { sourceId: string; throttle: number };
+export type ShownJet = {
+  sourceId: string;
+  throttle: number;
+  redline: boolean;
+};
 const plumeSteps = (throttle: number) => {
   const clamped = Math.max(
     0,
@@ -201,6 +205,7 @@ export function saveJets(
   db: object,
   shipId: string,
   engines: readonly { id: string; throttle: number }[],
+  redline = false,
 ): number {
   const { shipJetsShown, shipEnginesShown, constructionFlightCompiled } =
       db as ShownDb & Pick<Db, "constructionFlightCompiled">,
@@ -222,7 +227,9 @@ export function saveJets(
     sources: engines.map(({ id }) => names.get(id) ?? ""),
   });
   saveDrives(db as RunningDb, shipId, drives);
-  const oldSteps = shipJetsShown?.shipId.find(shipId)?.steps ?? [];
+  const before = shipJetsShown?.shipId.find(shipId),
+    oldSteps = before?.steps ?? [],
+    oldRedline = !!before?.redline;
   const nextSteps = engines.map((e, i) => {
     const raw = names.has(e.id) ? plumeSteps(e.throttle) : 0;
     const prev = oldSteps[i] ?? 0;
@@ -240,6 +247,7 @@ export function saveJets(
     shipId,
     jetsJson: "",
     steps: nextSteps,
+    redline,
   });
   const old = shipEnginesShown?.shipId.find(shipId)?.percent ?? [];
   const percent = engines.map(({ throttle }, i) => {
@@ -250,7 +258,10 @@ export function saveJets(
     return raw;
   });
   show(shipEnginesShown, { shipId, percentJson: "", percent });
-  return percent.filter((value, i) => value !== (old[i] ?? 0)).length;
+  return (
+    percent.filter((value, i) => value !== (old[i] ?? 0)).length +
+    Number(oldRedline !== redline)
+  );
 }
 /** After a ship's engines were removed, stopped or compiled anew: nothing fires until physics has
  * run. */
@@ -269,10 +280,11 @@ export function shownJets(db: object, shipId: string): ShownJet[] {
   const row = (db as ShownDb).shipJetsShown?.shipId.find(shipId),
     order = row && orderOf(db, shipId);
   if (!order) return [];
+  const redline = Boolean(row!.redline);
   return order.sources.flatMap((sourceId, i) => {
     const step = row!.steps[i];
     return sourceId && step
-      ? [{ sourceId, throttle: step / EXHAUST_THROTTLE_STEPS }]
+      ? [{ sourceId, throttle: step / EXHAUST_THROTTLE_STEPS, redline }]
       : [];
   });
 }

@@ -3673,6 +3673,7 @@ export const SharedThrusterExhaustProjection = __t.object("SharedThrusterExhaust
   shipId: __t.string(),
   sourceId: __t.string(),
   throttle: __t.f64(),
+  redline: __t.bool(),
 });
 export type SharedThrusterExhaustProjection = __Infer<typeof SharedThrusterExhaustProjection>;
 
