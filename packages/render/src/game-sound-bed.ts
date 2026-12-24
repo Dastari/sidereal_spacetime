@@ -13,14 +13,16 @@ const dark = ["24-dark-bass-v03b", "24-dark-pulse-v05"];
 const field = ["23-uneasy-v01", "23-detuned-violin-v01", "23-close-v01"];
 const byId = new Map(catalogue.map((row) => [row.id, row]));
 export function listMusic() {
-  return catalogue.map(({ id, title, tag, seconds, bytes, format }) => ({
-    id,
-    title,
-    tag,
-    seconds,
-    bytes,
-    format,
-  }));
+  return catalogue.map(
+    ({ id, title, tag, seconds, bytes, format, tracker }) => ({
+      id,
+      title,
+      tag,
+      seconds,
+      bytes: bytes + (tracker?.enabled ? tracker.bytes : 0),
+      format: tracker?.enabled ? "tracker" : format,
+    }),
+  );
 }
 type State = Pick<SoundState, "scene" | "musicZone" | "jump">;
 type Transport = Pick<
@@ -44,14 +46,14 @@ function resolve(file: string) {
   if (!/^[a-f0-9]{64}\.opus$/.test(file)) throw Error("Invalid music file");
   return "/music/" + file;
 }
-async function readScore(id: string): Promise<SongSource> {
-  const file = byId.get(id)?.score;
-  if (!file || !/^[a-f0-9]{64}\.song\.json$/.test(file))
-    throw Error("Unknown music");
+async function musicBytes(file: string, cancel?: AbortSignal) {
+  if (!/^[a-f0-9]{64}\.(opus|song\.json|tracker\.json)$/.test(file))
+    throw Error("Invalid music asset");
+  const timeout = AbortSignal.timeout(20000);
   const response = await fetch("/music/" + file, {
-    signal: AbortSignal.timeout(20000),
+    signal: cancel ? AbortSignal.any([cancel, timeout]) : timeout,
   });
-  if (!response.ok) throw Error("Missing score");
+  if (!response.ok) throw Error("Missing music asset");
   const data = await response.arrayBuffer();
   if (globalThis.crypto?.subtle) {
     const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
@@ -61,6 +63,13 @@ async function readScore(id: string): Promise<SongSource> {
     )
       throw Error("Music checksum");
   }
+  return data;
+}
+async function readScore(id: string): Promise<SongSource> {
+  const file = byId.get(id)?.score;
+  if (!file || !/^[a-f0-9]{64}\.song\.json$/.test(file))
+    throw Error("Unknown music");
+  const data = await musicBytes(file);
   const score: SongSource = JSON.parse(new TextDecoder().decode(data));
   if (score.name !== id || !score.recording?.[0]?.clips.length)
     throw Error("Empty music");
@@ -69,14 +78,28 @@ async function readScore(id: string): Promise<SongSource> {
 async function createPlayer(
   ctx: BaseAudioContext,
   output: AudioNode,
+  id: string,
 ): Promise<Transport> {
   const { Player, PCM_BUDGET } = await import("soundplan");
-  return new Player(
-    ctx,
-    output,
-    resolve,
-    PCM_BUDGET * Math.max(1, ctx.sampleRate / 48000),
-  );
+  const row = byId.get(id);
+  const budget = PCM_BUDGET * Math.max(1, ctx.sampleRate / 48000);
+  if (row?.tracker?.enabled) {
+    try {
+      const { TrackerPlayer } = await import("./music-tracker");
+      return new TrackerPlayer(
+        ctx,
+        output,
+        resolve,
+        budget,
+        row.tracker.file,
+        row.gainDb,
+        musicBytes,
+      );
+    } catch {
+      // The optional chunk can be missing while a deployment changes.
+    }
+  }
+  return new Player(ctx, output, resolve, budget);
 }
 
 /** Only the current performance, one incoming load and an optional combat layer.
@@ -172,7 +195,7 @@ export function createBeds(
     try {
       const score = await read(id);
       if (token !== generation) return;
-      next = await factory(ctx, music);
+      next = await factory(ctx, music, id);
       if (token !== generation) {
         next.dispose();
         return;
