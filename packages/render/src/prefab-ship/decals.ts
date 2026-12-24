@@ -15,12 +15,16 @@ import type { DecalPlacement, DressedShip } from "@sidereal/sim/ship-dresser";
 import { shipStructurePaint } from "@sidereal/content/ship-structure-paint";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
-import { drawEmblemMask, drawTextMask } from "./decal-art";
+import { drawEmblemMask, drawLinesMask, drawTextMask } from "./decal-art";
 import { setMeshRole } from "../mesh-roles";
 import { applySurfaceFinish } from "../molded-plastic";
 
 /** Extra lift along the normal on top of the dresser's 4 mm, against z-fighting. */
 const LIFT = 0.0015;
+/** The words on a side of a ship. A faction without any shows its number there. */
+const SLOGANS: Partial<Record<ShipThemeId, string>> = {
+  federation: "Explore\nBuild\nBelong",
+};
 
 const luminance = (c: readonly number[]) =>
   0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -98,7 +102,9 @@ export function buildDecals(
         ? dressed.markings.name
         : d.kind === "number"
           ? dressed.markings.number
-          : null;
+          : d.kind === "slogan"
+            ? (SLOGANS[theme] ?? dressed.markings.number)
+            : null;
     if (d.kind === "emblem" && dressed.markings.emblem === "none") return;
     if (text !== null && !text.trim()) return;
     const [w, h] = quadSize(d);
@@ -115,7 +121,8 @@ export function buildDecals(
     );
     texture.hasAlpha = true;
     const ctx = texture.getContext() as unknown as CanvasRenderingContext2D;
-    if (text !== null) drawTextMask(ctx, tw, th, text);
+    if (text?.includes("\n")) drawLinesMask(ctx, tw, th, text.split("\n"));
+    else if (text !== null) drawTextMask(ctx, tw, th, text);
     else drawEmblemMask(ctx, tw, th, dressed.markings.emblem);
     texture.update(true);
     const material = new PBRMaterial(`prefab-decal-${dressed.id}-${i}`, scene);

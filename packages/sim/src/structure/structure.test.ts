@@ -518,6 +518,35 @@ describe("paint", () => {
   );
 });
 
+describe("boards on the sides", () => {
+  const ids = ["fed.m.wayfarer-plan", "au.s.lumen-plan", "rj.m.marauder-plan"];
+  it.each(ids)("%s has boards that are large enough to read", (id) => {
+    const { names } = buildStructure(
+        structureOfShip(prefabById(id)!, defaultPrefabComponentCatalog(), 0),
+      ),
+      count = (what: string) => names.filter((n) => n.what === what).length;
+    expect(count("name")).toBeGreaterThan(0);
+    expect(count("slogan")).toBeLessThanOrEqual(2);
+    for (const { w, h } of names) expect(Math.min(w, h)).toBeGreaterThan(0.2);
+  });
+  it("bolts yellow plates on the raiders only, never under a name", () => {
+    const layers = (id: string) =>
+        buildStructure(
+          structureOfShip(prefabById(id)!, defaultPrefabComponentCatalog(), 0),
+        ).layers,
+      patches = (id: string) =>
+        layers(id).filter(
+          ({ part, slot }) =>
+            /^hull\.(plate|flank)$/.test(part) && slot === "trim",
+        );
+    expect(patches("rj.m.marauder-plan").length).toBeGreaterThan(
+      patches("fed.m.wayfarer-plan").length,
+    );
+    expect(
+      patches("rj.m.marauder-plan").every(({ skin }) => skin !== "plain"),
+    ).toBe(true);
+  });
+});
 describe("a ship in a hangar", () => {
   const { pieces } = JSON.parse(
       readFileSync(

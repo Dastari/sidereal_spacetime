@@ -52,8 +52,12 @@ export const HULL_DEPTH = 22;
 const COCKPITS: Record<string, StructureInput["cockpit"]> = {
   "fed.m.wayfarer-plan": "canopy",
   "fed.s.wren": "canopy",
-  "fed.s.wren-fleet": "canopy",
   "fed.s.wren-plan": "canopy",
+  "fed.m.heron-plan": "canopy",
+  "fed.l.albatross-plan": "canopy",
+  "rj.s.jackal-plan": "canopy",
+  "rj.m.marauder-plan": "canopy",
+  "rj.l.maw-plan": "canopy",
   "au.s.lumen": "upright",
   "au.s.lumen-plan": "upright",
 };
@@ -147,6 +151,7 @@ export function structureOfShip(
     ...(doc.markings.name && { name: doc.markings.name.length }),
     ...(COCKPITS[doc.id] && { cockpit: COCKPITS[doc.id] }),
     ...(doc.theme === "aurelian" && { crystals: true }),
+    ...(doc.theme === "riftjack" && { patched: true }),
     floor: FLOOR,
     wall: cut ?? CONSTRUCTION_GRAMMAR.deck.wallTopTexels,
     ...(cut !== undefined && { cut }),

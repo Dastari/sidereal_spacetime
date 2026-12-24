@@ -816,7 +816,8 @@ export function noseSide(
   // The chin: armour that carries the glass.
   if (high - low > 2) {
     const out = high - low > 7 ? 7.6 : 5.6,
-      step = Math.min(4, (high - low) / 2.5);
+      step = Math.min(4, (high - low) / 2.5),
+      foot = Math.min(1.4, (high - low - own) / 3);
     strip(
       "nose.chin",
       "plate",
@@ -826,8 +827,8 @@ export function noseSide(
         [0, high],
         [-3, high],
         [-out, high - step],
-        [-out, low + own + 1.4],
-        [1.4 - out, low + own],
+        [-out, low + own + foot],
+        [foot - out, low + own],
       ],
       {
         skin: "rail",

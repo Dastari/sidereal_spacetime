@@ -9,6 +9,8 @@ import {
   type BuiltStructure,
   type WallKind,
 } from "./input";
+import { hash01 } from "@sidereal/content/construction-grammar";
+import { type StructureLayer } from "./layers";
 import { walls, lining } from "./walls";
 import { wallEquipment } from "./wall-equipment";
 import { hullSides } from "./hull";
@@ -51,7 +53,22 @@ export function buildStructure(plain: StructureInput): BuiltStructure {
     floors(out, input);
     walls(out, input);
   }
-  return out;
+  return input.patched ? { ...out, layers: out.layers.map(patch) } : out;
+}
+/** Every sixth plate outside is yellow, as if it came from another ship. The boards
+ * for a name stay plain. */
+function patch(layer: StructureLayer): StructureLayer {
+  const { part, slot, points, frame, skin } = layer;
+  if (slot !== "primary" || skin === "plain") return layer;
+  if (!/^(hull\.(plate|pod|post|flank)|roof\.(plate|rim))$/.test(part))
+    return layer;
+  const [xs, ys] = [points.map((p) => p[0]), points.map((p) => p[1])],
+    wide = Math.max(...xs) - Math.min(...xs),
+    deep = Math.max(...ys) - Math.min(...ys);
+  if (part === "roof.plate" && wide * deep > 1100) return layer;
+  return hash01("patch", part, frame.x, frame.y, xs[0]!, ys[0]!) < 0.17
+    ? { ...layer, slot: "trim" }
+    : layer;
 }
 /** Only the leaves of its doors, closed: they move, so they are drawn alone. */
 export function structureLeaves(plain: StructureInput) {

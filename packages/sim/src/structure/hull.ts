@@ -706,10 +706,15 @@ export function hullSides(
               want = {
                 cargo: !wing && v - u >= 44 && !seen.has(`cargo:${half}`),
                 sign: long && !!input.front && !seen.has(`sign:${half}`),
+                slogan:
+                  !wing &&
+                  v - u >= 38 &&
+                  !!input.front &&
+                  !seen.has(`slogan:${half}`),
               };
             let at = u;
             for (const { kind, w } of armourBays(v - u, seed, want)) {
-              if (kind === "cargo" || kind === "sign")
+              if (["cargo", "sign", "slogan"].includes(kind))
                 seen.add(`${kind}:${half}`);
               armourBay(pen, kind, [at, at + w], { ...bay, seed: seed + at });
               at += w;

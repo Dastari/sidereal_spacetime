@@ -13,6 +13,7 @@ export type ArmourKind =
   | "cargo"
   | "pipes"
   | "sign"
+  | "slogan"
   | "step"
   | "pylon"
   | "hatch"
@@ -24,7 +25,7 @@ export type ArmourKind =
 export function armourBays(
   length: number,
   seed: string,
-  { cargo, sign }: { cargo: boolean; sign: boolean },
+  { cargo, sign, slogan }: { cargo: boolean; sign: boolean; slogan?: boolean },
 ): { kind: ArmourKind; w: number }[] {
   if (length < 30) return [{ kind: "post", w: length }];
   const n = Math.max(1, Math.round(length / 54)),
@@ -48,6 +49,8 @@ export function armourBays(
     if (cargo && middle && w >= 40) kinds.splice(0, 9, "cargo");
     else if (sign && w >= 34 && i === (n > 2 ? n - 2 : n - 1))
       kinds.splice(0, 9, "sign");
+    else if (slogan && w >= 38 && i === (cargo && n > 1 ? n - 1 : 0))
+      kinds.splice(0, 9, "slogan");
     const kind = kinds
       .filter((k) => k !== last || kinds.length === 1)
       .map((k, j) => ({
@@ -148,6 +151,39 @@ export function armourBay(
         skin: "rail",
         cut: 2,
       });
+  /** What one sees from close by: a rail to hold on to, or a small box with its
+   * cable. */
+  const small = (u: Range, z: Range, out: number, key: string) => {
+    if (u[1] - u[0] < 14 || z[1] > cut) return;
+    const at = u[0] + 2.5 + hash01(seed, key) * (u[1] - u[0] - 13),
+      thing = (
+        slot: StructureSlot,
+        along: Range,
+        up: Range,
+        [back, front]: Range,
+      ) =>
+        pen.box(
+          "hull.small",
+          "paint",
+          slot,
+          "across",
+          along,
+          [-out - own * 0.3 - front, -out - own * 0.3 - back],
+          up,
+          { skip: ">" },
+        );
+    if (hash01(seed, key, "what") < 0.5) {
+      const top = z[1] - 2.4;
+      thing("accent", [at, at + 8], [top, top + 0.9], [0.9, 1.7]);
+      for (const c of [at + 0.4, at + 6.7])
+        thing("metal", [c, c + 0.9], [top + 0.05, top + 0.85], [0, 0.95]);
+    } else {
+      thing("secondary", [at, at + 5], [z[1] - 5.6, z[1] - 1.6], [0, 1.4]);
+      thing("emit_b", [at + 1, at + 2.4], [z[1] - 3, z[1] - 2.2], [1.4, 1.5]);
+      thing("metal", [at + 3, at + 3.8], [z[0], z[1] - 5.6], [0, 0.7]);
+      thing("metal", [at + 1.2, at + 2], [z[0], z[1] - 5.6], [0, 0.6]);
+    }
+  };
   switch (kind) {
     case "post":
       // A short side: one plate over the whole height, stepped once.
@@ -201,6 +237,7 @@ export function armourBay(
       head([u + 3, v - 3], 9);
       lamp("emit_b", [u + 5, u + 12], [low + 4, low + 5.5], 11);
       lamp("emit_a", [m - 7, m + 7], [high - 9.5, high - 8.2], 12);
+      small([u + 4, v - 4], [low + 1, low + 10], 11, "foot");
       break;
     }
     case "cargo": {
@@ -236,6 +273,7 @@ export function armourBay(
       });
       head([u + 5, v - 5], 13.4);
       lamp("emit_a", [m - 8, m + 8], [high - 9.6, high - 8.4], 6);
+      small([u + 7, v - 7], [low + 1, low + 10], 13.4, "foot");
       break;
     }
     case "pipes": {
@@ -302,6 +340,30 @@ export function armourBay(
       }
       break;
     }
+    case "slogan": {
+      // A tall quiet board for a few words, under a red line.
+      const [u, v] = [a + 2.5, b - 2.5];
+      block("hull.plate", "secondary", [u, v], [low + 2, high - 4], 11.5, {
+        skin: "sign",
+        cut: 2,
+      });
+      block("hull.pod", "accent", [u + 3, v - 3], [high - 8.5, high - 6], 12.4);
+      for (const c of [u + 1.5, v - 6.5])
+        block("hull.post", "primary", [c, c + 5], [low, low + 6], 13);
+      lamp("emit_b", [m - 6, m + 6], [low + 3, low + 4.4], 11.5);
+      if (cut > high) {
+        const [z0, z1] = [low + 7, high - 10];
+        pen.out.names.push({
+          what: "slogan",
+          at: toPlan(pen.frame, m, -11.5 - own * 0.3),
+          turn: pen.frame.turn,
+          z: (z0 + z1) / 2 / TEXELS,
+          w: (v - u - 7) / TEXELS,
+          h: (z1 - z0) / TEXELS,
+        });
+      }
+      break;
+    }
     case "step": {
       // Two thick slabs, one over the other, with a line of light in the notch.
       const [u, v] = [a + 2.5, b - 2.5],
@@ -326,6 +388,7 @@ export function armourBay(
         { skin: "louvre", cut: 1 },
       );
       lamp("emit_b", turn ? [m + 6, v - 5] : [u + 5, m - 6], [21, 22.6], 10.5);
+      small([u + 3, v - 3], [low + 3, 9.5], 14, "low");
       break;
     }
     case "pylon": {
@@ -360,6 +423,7 @@ export function armourBay(
       lamp("emit_b", [m - 5, m + 5], [high - 7.6, high - 6.2], 12);
       head([u + 0.4, m - r - 1], 9);
       head([m + r + 1, v - 0.4], 9);
+      small([m - r + 1, m + r - 1], [-1, high - 14], ARMOUR, "box");
       break;
     }
     case "hatch": {
@@ -384,6 +448,7 @@ export function armourBay(
         [high - 6.5, high - 2.5],
         11.4,
       );
+      small([u + 1, m - 11], [13, high - 8], 10, "side");
       break;
     }
   }

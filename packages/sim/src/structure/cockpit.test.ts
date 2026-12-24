@@ -14,7 +14,7 @@ const KINDS: CockpitKind[] = [
     "bridge",
     "bubble",
   ],
-  SHIPS = ["fed.s.wren-fleet", "fed.m.heron-fleet", "fed.l.bastion"],
+  SHIPS = ["fed.s.petrel-fleet", "fed.m.heron-fleet", "fed.l.bastion"],
   input = (id: string, cockpit?: CockpitKind, cut?: number) => ({
     ...structureOfShip(
       prefabById(id)!,

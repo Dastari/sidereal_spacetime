@@ -75,7 +75,7 @@ export interface GeneratedGeometry {
 }
 
 export interface DecalPlacement {
-  kind: "name" | "number" | "emblem";
+  kind: "name" | "number" | "emblem" | "slogan";
   /** Quad corners (m) in the prefab frame, counter-clockwise when seen from the outside. */
   corners: [
     [number, number, number],

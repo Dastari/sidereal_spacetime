@@ -96,9 +96,11 @@ export interface StructureInput {
   checks?: number;
   /** Crystals grow on its wings. */
   crystals?: boolean;
+  /** Plates from other ships are bolted on its sides. */
+  patched?: boolean;
 }
 export interface StructureBoard {
-  what: "name" | "number" | "emblem";
+  what: "name" | "number" | "emblem" | "slogan";
   at: Pt2;
   z: number;
   /** Along the board as one reads it: it looks to the right of this. */
