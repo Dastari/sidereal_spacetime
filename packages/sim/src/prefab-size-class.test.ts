@@ -5,7 +5,7 @@ import { assertPrefabSizeClass } from "./prefab-size-class";
 const wrap = (doc: unknown) =>
   ({ prefab: { document: doc } }) as unknown as ConstructionDocument;
 
-test("registered six fleet templates reject inflated classes even on first admission", () => {
+test("registered fleet templates reject inflated classes even on first admission", () => {
   for (const doc of PREFAB_SHIPS.filter((d) => d.id.endsWith("-fleet"))) {
     expect(() => assertPrefabSizeClass(wrap(doc))).not.toThrow();
     const forged = { ...doc, sizeClass: doc.sizeClass === "S" ? "L" : "S" };
