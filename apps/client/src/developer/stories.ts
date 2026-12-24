@@ -9,6 +9,7 @@ import {
   createDeveloperReview,
   createDeveloperStories,
   type StoryFormProps,
+  type StoryLinkRow,
   type StoryTraceRow,
   type StoryTryoutBar,
 } from "@sidereal/canvas-ui/developer";
@@ -66,11 +67,19 @@ import {
   musicOptions,
   parseSelectionId,
   questGraph,
+  rewardSummary,
   selectionId,
   speakerCandidates,
   setQuestOptions,
+  storyAuditBadge,
+  storyAuditTraces,
+  storyBoardGraph,
   storyCatalogues,
   storyDifferences,
+  storyLinkRoleBadge,
+  storyLinkRoleLabel,
+  storySetIssues,
+  storyUsedBy,
   validateStory,
   type Behaviour,
   type BehaviourRule,
@@ -86,6 +95,9 @@ import {
   type QuestStep,
   type SignalId,
   type StepQuest,
+  type StoryAuditIssue,
+  type StoryBoardFilter,
+  type StoryCollection,
   type StoryKind,
   type StorySelection,
   type StoryValue,
@@ -161,6 +173,9 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     detail: DefinitionDetail | undefined,
     selection: StorySelection = { kind: "story" },
     ruleIndex = 0,
+    boardMode = false,
+    boardFilter: StoryBoardFilter = "all",
+    boardSelected: string | undefined,
     saving = false,
     saveTimer: ReturnType<typeof setTimeout> | undefined,
     savedAt = 0,
@@ -322,7 +337,11 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
   };
 
   const selectStory = (kind: StoryKind, id: string, start?: StoryValue) => {
-    if (work?.kind === kind && work.id === id && !start) return;
+    boardMode = false;
+    if (work?.kind === kind && work.id === id && !start) {
+      ui.invalidate();
+      return;
+    }
     void saveNow();
     stopTryout();
     detail = undefined;
@@ -354,6 +373,116 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     void loadDetail();
     ui.invalidate();
   };
+
+  /** Live snapshot of all loaded stories with the current active draft overlaid. */
+  const allStories = (): StoryCollection => {
+    const dialogues = new Map<string, Dialogue>();
+    const quests = new Map<string, Quest>();
+    const behaviours = new Map<string, Behaviour>();
+    const local = kept();
+    for (const kind of STORY_KINDS) {
+      for (const r of rows.get(kind) ?? []) {
+        const val =
+          work?.kind === kind && work.id === r.id
+            ? work.value
+            : (local[`${kind}:${r.id}`] ??
+              parseStory(r.draft) ??
+              parseStory(r.published));
+        if (!val) continue;
+        if (kind === "dialogue") dialogues.set(r.id, val as Dialogue);
+        else if (kind === "quest") quests.set(r.id, val as Quest);
+        else behaviours.set(r.id, val as Behaviour);
+      }
+    }
+    if (work) {
+      if (work.kind === "dialogue")
+        dialogues.set(work.id, work.value as Dialogue);
+      else if (work.kind === "quest") quests.set(work.id, work.value as Quest);
+      else behaviours.set(work.id, work.value as Behaviour);
+    }
+    return { dialogues, quests, behaviours };
+  };
+
+  const openStoryAt = (
+    kind: StoryKind,
+    id: string,
+    focus?: { readonly nodeId?: string; readonly choiceId?: string },
+  ) => {
+    selectStory(kind, id);
+    if (focus?.nodeId && work?.kind === kind && work.id === id) {
+      if (kind === "dialogue") {
+        const d = work.value as Dialogue;
+        if (Object.hasOwn(d.nodes, focus.nodeId)) {
+          selection =
+            focus.choiceId &&
+            d.nodes[focus.nodeId]?.choices.some((c) => c.id === focus.choiceId)
+              ? {
+                  kind: "choice",
+                  nodeId: focus.nodeId,
+                  choiceId: focus.choiceId,
+                }
+              : { kind: "node", nodeId: focus.nodeId };
+        }
+      } else if (kind === "behaviour") {
+        const b = work.value as Behaviour;
+        if (Object.hasOwn(b.states, focus.nodeId)) {
+          selection = { kind: "state", stateId: focus.nodeId };
+          ruleIndex = 0;
+        }
+      } else if (kind === "quest") {
+        const q = work.value as Quest;
+        if (!isJobQuest(q)) {
+          const idx = q.steps.findIndex((s) => s.id === focus.nodeId);
+          if (idx >= 0) selection = { kind: "step", index: idx };
+        }
+      }
+    }
+    view.resetView();
+    ui.invalidate();
+  };
+
+  const openBoard = (focusKey?: string) => {
+    void saveNow();
+    stopTryout();
+    boardMode = true;
+    if (focusKey) boardSelected = focusKey;
+    else if (!boardSelected && work) boardSelected = `${work.kind}:${work.id}`;
+    view.resetView();
+    ui.invalidate();
+  };
+
+  const jumpToIssue = (issue: StoryAuditIssue) => {
+    openStoryAt(issue.kind, issue.id, { nodeId: issue.nodeId });
+  };
+
+  const usedByLinks = (
+    stories: StoryCollection,
+    kind: StoryKind,
+    id: string,
+  ): StoryLinkRow[] =>
+    storyUsedBy(stories, { kind, id }).map((ref, i) => {
+      const badge = storyLinkRoleBadge(ref.role);
+      const roleText = storyLinkRoleLabel(ref.role, ref.direction);
+      const where = ref.nodeId ? `${roleText} · ${ref.nodeId}` : roleText;
+      return {
+        id: `${i}-${ref.direction}-${ref.kind}-${ref.id}-${ref.role}`,
+        label: nameText(ref.name),
+        detail: ref.reachable ? where : `${where} (unreachable)`,
+        badge: badge.label,
+        tone: ref.reachable ? badge.tone : "warning",
+        icon:
+          ref.kind === "dialogue"
+            ? "chat"
+            : ref.kind === "quest"
+              ? "task-list"
+              : "siren",
+        press: () =>
+          openStoryAt(ref.kind, ref.id, {
+            nodeId: ref.nodeId,
+            choiceId: ref.choiceId,
+          }),
+      };
+    });
 
   // ------------------------------------------------------------ saving & undo
   const stored = () => {
@@ -2435,15 +2564,26 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       }
     }
 
+    const stories = allStories();
+    const audit = storySetIssues(stories).filter(
+      (i) => i.kind === w.kind && i.id === w.id,
+    );
+    const auditErrors = audit.filter((i) => i.severity === "error");
+    const auditWarnings = audit.filter((i) => i.severity === "warning");
+
     return {
       title,
       detail: detailText,
       icon,
       tools,
       groups,
+      linksTitle: "Used by & links",
+      links: usedByLinks(stories, w.kind, w.id),
       problems: [
         ...(notSaved ? [`Not saved: ${notSaved}`] : []),
         ...issues.map((i) => (i.path ? `${i.path}: ${i.message}` : i.message)),
+        ...auditErrors.map((i) => `Dead end: ${i.message}`),
+        ...auditWarnings.map((i) => `Check: ${i.message}`),
       ],
       changes: row?.published ? diff : [],
       discard: drafted && writable ? discard : undefined,
@@ -2454,15 +2594,211 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
               run: publish,
               blocked:
                 blocker ??
-                (issues.length ? "Put right what is red first" : undefined) ??
+                (issues.length || auditErrors.length
+                  ? "Put right what is red first"
+                  : undefined) ??
                 (saving || unsaved() ? "Saving the draft…" : undefined),
             }
           : undefined,
     };
   };
 
+  const buildBoardForm = (
+    stories: StoryCollection,
+    allIssues: readonly StoryAuditIssue[],
+  ): StoryFormProps => {
+    const cut = boardSelected?.indexOf(":") ?? -1;
+    const selKind =
+      cut > 0 ? (boardSelected!.slice(0, cut) as StoryKind) : undefined;
+    const selId = cut > 0 ? boardSelected!.slice(cut + 1) : undefined;
+    const selStory =
+      selKind && selId
+        ? selKind === "dialogue"
+          ? stories.dialogues.get(selId)
+          : selKind === "quest"
+            ? stories.quests.get(selId)
+            : stories.behaviours.get(selId)
+        : undefined;
+
+    if (selKind && selId && selStory) {
+      const row = rowOf(selKind, selId);
+      const storyIssues = allIssues.filter(
+        (i) => i.kind === selKind && i.id === selId,
+      );
+      const facts: PropertyField[] = [
+        {
+          id: "board-status",
+          label: "Status",
+          kind: "fact",
+          value: selStory.off
+            ? "Switched off"
+            : row?.draft
+              ? row.published
+                ? "Draft over live"
+                : "New draft"
+              : "Live",
+        },
+      ];
+      if (selKind === "dialogue") {
+        const d = selStory as Dialogue;
+        facts.push(
+          {
+            id: "board-people",
+            label: "Speakers",
+            kind: "fact",
+            value: d.people
+              .map((p) =>
+                p.endsWith(".*")
+                  ? `All on ${p.slice(0, -2)}`
+                  : (npcProfile(p)?.name ?? p),
+              )
+              .join(", "),
+          },
+          {
+            id: "board-lines",
+            label: "Lines",
+            kind: "fact",
+            value: `${Object.keys(d.nodes).length} lines · ${d.entries.length} openings`,
+          },
+        );
+      } else if (selKind === "quest") {
+        const q = selStory as Quest;
+        facts.push(
+          {
+            id: "board-giver",
+            label: "Giver",
+            kind: "fact",
+            value: npcProfile(q.giver)?.name ?? q.giver,
+          },
+          {
+            id: "board-kind",
+            label: isJobQuest(q) ? "Counter job" : "Steps",
+            kind: "fact",
+            value: isJobQuest(q)
+              ? q.job
+              : `${q.steps.length} step${q.steps.length === 1 ? "" : "s"} · ${rewardSummary(q.reward)}`,
+          },
+        );
+      } else {
+        const b = selStory as Behaviour;
+        facts.push({
+          id: "board-states",
+          label: "States",
+          kind: "fact",
+          value: `${Object.keys(b.states).length} states · starts in ${b.start}`,
+        });
+      }
+      return {
+        title: nameText(selStory.name),
+        detail: `${selKind === "dialogue" ? "Conversation" : selKind === "quest" ? "Quest" : "Reaction"} · ${selId}`,
+        icon:
+          selKind === "dialogue"
+            ? "chat"
+            : selKind === "quest"
+              ? "task-list"
+              : "siren",
+        tools: [
+          {
+            id: "board-open",
+            label: "Open in editor",
+            icon: iconPainter("edit"),
+            text: true,
+            action: () => openStoryAt(selKind, selId),
+          },
+        ],
+        groups: [{ id: "board-info", title: "Overview", fields: facts }],
+        linksTitle: "Used by & links",
+        links: usedByLinks(stories, selKind, selId),
+        problems: storyIssues.map((i) => i.message),
+        changes: [],
+      };
+    }
+
+    const errors = allIssues.filter((i) => i.severity === "error").length;
+    const warnings = allIssues.length - errors;
+    const issueLinks: StoryLinkRow[] = allIssues.slice(0, 12).map((i, idx) => {
+      const badge = storyAuditBadge(i.code);
+      const storyTitle =
+        i.kind === "dialogue"
+          ? (stories.dialogues.get(i.id)?.name ?? i.id)
+          : i.kind === "quest"
+            ? (stories.quests.get(i.id)?.name ?? i.id)
+            : (stories.behaviours.get(i.id)?.name ?? i.id);
+      return {
+        id: `issue-${idx}-${i.kind}-${i.id}`,
+        label: nameText(storyTitle),
+        detail: i.message,
+        badge: badge.label,
+        tone: badge.tone,
+        icon:
+          i.kind === "dialogue"
+            ? "chat"
+            : i.kind === "quest"
+              ? "task-list"
+              : "siren",
+        press: () => jumpToIssue(i),
+      };
+    });
+    const questLinks: StoryLinkRow[] = [...stories.quests.entries()].map(
+      ([qid, q]) => ({
+        id: `q-${qid}`,
+        label: nameText(q.name),
+        detail: npcProfile(q.giver)?.name ?? q.giver,
+        badge: isJobQuest(q) ? "Job" : `${q.steps.length} steps`,
+        tone: "primary",
+        icon: "task-list",
+        press: () => openStoryAt("quest", qid),
+      }),
+    );
+
+    return {
+      title: "Quest board",
+      detail: `${stories.dialogues.size} talks · ${stories.quests.size} quests · ${stories.behaviours.size} reactions`,
+      icon: "columns",
+      tools: [],
+      groups: [
+        {
+          id: "board-summary",
+          title: "Story checks",
+          fields: [
+            {
+              id: "board-errors",
+              label: "Dead ends & errors",
+              kind: "fact",
+              value: errors ? `${errors} to fix` : "None",
+            },
+            {
+              id: "board-warnings",
+              label: "Warnings",
+              kind: "fact",
+              value: warnings ? `${warnings} to review` : "None",
+            },
+          ],
+        },
+      ],
+      linksTitle: issueLinks.length
+        ? "Jump to findings"
+        : "Quests on the board",
+      links: issueLinks.length ? issueLinks : questLinks,
+      problems: [],
+      changes: [],
+    };
+  };
+
   // ------------------------------------------------------------ outliner & traces
-  const outlinerNodes = (): { nodes: TreeItem[]; total: number } => {
+  const outlinerNodes = (
+    allIssues: readonly StoryAuditIssue[],
+  ): { nodes: TreeItem[]; total: number } => {
+    const issueMap = new Map<string, StoryAuditIssue>();
+    for (const issue of allIssues) {
+      const key = `${issue.kind}:${issue.id}`;
+      const existing = issueMap.get(key);
+      if (
+        !existing ||
+        (issue.severity === "error" && existing.severity !== "error")
+      )
+        issueMap.set(key, issue);
+    }
     const mapRow = (kind: StoryKind, r: DefinitionRow): TreeItem => {
       const val =
         work?.kind === kind && work.id === r.id
@@ -2474,15 +2810,21 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             ? "Job"
             : `${(val as StepQuest).steps.length} step${(val as StepQuest).steps.length === 1 ? "" : "s"}`
           : undefined;
+      const issue = issueMap.get(`${kind}:${r.id}`);
       return {
         id: `${kind}:${r.id}`,
         label: nameText(val?.name ?? r.id),
         detail,
-        badge: r.draft
-          ? { label: r.published ? "Draft" : "New", tone: "warning" }
-          : val?.off
-            ? { label: "Off", tone: "neutral" }
-            : undefined,
+        badge:
+          issue?.severity === "error"
+            ? storyAuditBadge(issue.code)
+            : r.draft
+              ? { label: r.published ? "Draft" : "New", tone: "warning" }
+              : issue
+                ? storyAuditBadge(issue.code)
+                : val?.off
+                  ? { label: "Off", tone: "neutral" }
+                  : undefined,
       };
     };
     const dialogues = (rows.get("dialogue") ?? []).map((r) =>
@@ -2492,9 +2834,24 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     const behaviours = (rows.get("behaviour") ?? []).map((r) =>
       mapRow("behaviour", r),
     );
+    const hasErrors = allIssues.some((i) => i.severity === "error");
     return {
       total: dialogues.length + quests.length + behaviours.length,
       nodes: [
+        {
+          id: "board",
+          label: "Quest board",
+          detail: allIssues.length
+            ? `${allIssues.length} check${allIssues.length === 1 ? "" : "s"}`
+            : "Overview & checks",
+          icon: iconPainter("columns"),
+          badge: allIssues.length
+            ? {
+                label: String(allIssues.length),
+                tone: hasErrors ? "danger" : "warning",
+              }
+            : { label: "Clean", tone: "success" },
+        },
         {
           id: "conversations",
           label: "Conversations",
@@ -2551,12 +2908,69 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     return [...local, ...server];
   };
 
-  const topTools = (): ToolbarItem[] => {
-    if (!work) return [];
+  const topTools = (allIssues: readonly StoryAuditIssue[]): ToolbarItem[] => {
+    const boardToggle: ToolbarItem = {
+      kind: "toggle",
+      id: "board-view",
+      label: allIssues.length ? `Board (${allIssues.length})` : "Board",
+      icon: iconPainter("columns"),
+      text: true,
+      active: boardMode,
+      change: (on) => {
+        if (on) openBoard();
+        else {
+          boardMode = false;
+          view.resetView();
+          ui.invalidate();
+        }
+      },
+    };
+    if (boardMode) {
+      const cut = boardSelected?.indexOf(":") ?? -1;
+      const selKind =
+        cut > 0 ? (boardSelected!.slice(0, cut) as StoryKind) : undefined;
+      const selId = cut > 0 ? boardSelected!.slice(cut + 1) : undefined;
+      return [
+        boardToggle,
+        {
+          kind: "toggle",
+          id: "board-linked",
+          label: "Linked only",
+          icon: iconPainter("link"),
+          text: true,
+          active: boardFilter === "linked",
+          change: (on) => {
+            boardFilter = on ? "linked" : "all";
+            view.resetView();
+            ui.invalidate();
+          },
+        },
+        ...(selKind && selId
+          ? [
+              {
+                id: "board-open-top",
+                label: "Open in editor",
+                icon: iconPainter("edit"),
+                text: true,
+                action: () => openStoryAt(selKind, selId),
+              } as ToolbarItem,
+            ]
+          : []),
+        {
+          id: "board-fit",
+          label: "Fit",
+          icon: iconPainter("grid"),
+          text: true,
+          action: () => view.resetView(),
+        },
+      ];
+    }
+    if (!work) return [boardToggle];
     const w = work,
       writable = may(w.kind, "definition.write");
     if (w.kind === "dialogue") {
       return [
+        boardToggle,
         ...(writable
           ? [
               {
@@ -2628,6 +3042,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     if (w.kind === "quest") {
       const q = w.value as Quest;
       return [
+        boardToggle,
         ...(writable && !isJobQuest(q)
           ? [
               {
@@ -2689,6 +3104,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       ];
     }
     return [
+      boardToggle,
       ...(writable
         ? [
             {
@@ -2787,6 +3203,14 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       return used;
     },
     commands: (): PaletteCommand[] => [
+      {
+        id: "story-board",
+        label: "Quest board & story checks",
+        detail: "Overview of all conversations, quests and reactions",
+        group: "Stories",
+        icon: iconPainter("columns"),
+        run: () => openBoard(),
+      },
       ...STORY_KINDS.flatMap((kind) =>
         (rows.get(kind) ?? []).map((r) => ({
           id: `story-${kind}-${r.id}`,
@@ -2823,44 +3247,57 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             : { id: "draft", label: "Drafts", value: "nobody else sees them" },
     ],
     draw(r: Rect) {
-      const list = outlinerNodes();
+      const stories = allStories();
+      const allIssues = storySetIssues(stories);
+      const list = outlinerNodes(allIssues);
       const issues = problems();
+      const storyAudit = work
+        ? allIssues.filter((i) => i.kind === work!.kind && i.id === work!.id)
+        : [];
       const canWriteAny = STORY_KINDS.some((k) => may(k, "definition.write"));
-      const graph = work
-        ? work.kind === "dialogue"
-          ? {
-              key: `dialogue:${work.id}`,
-              ...dialogueGraph(
-                work.value as Dialogue,
-                issues,
-                selection,
-                dialogueTryout?.nodeId,
-              ),
-            }
-          : work.kind === "quest"
+      const graph = boardMode
+        ? {
+            key: `board:${boardFilter}`,
+            ...storyBoardGraph(stories, allIssues, boardFilter),
+          }
+        : work
+          ? work.kind === "dialogue"
             ? {
-                key: `quest:${work.id}`,
-                ...questGraph(
-                  work.value as Quest,
+                key: `dialogue:${work.id}`,
+                ...dialogueGraph(
+                  work.value as Dialogue,
                   issues,
-                  questTryout?.stepIndex,
+                  selection,
+                  dialogueTryout?.nodeId,
+                  storyAudit,
                 ),
               }
-            : {
-                key: `behaviour:${work.id}`,
-                ...behaviourGraph(
-                  work.value as Behaviour,
-                  issues,
-                  behaviourTryout?.state,
-                ),
-              }
-        : undefined;
+            : work.kind === "quest"
+              ? {
+                  key: `quest:${work.id}`,
+                  ...questGraph(
+                    work.value as Quest,
+                    issues,
+                    questTryout?.stepIndex,
+                  ),
+                }
+              : {
+                  key: `behaviour:${work.id}`,
+                  ...behaviourGraph(
+                    work.value as Behaviour,
+                    issues,
+                    behaviourTryout?.state,
+                    storyAudit,
+                  ),
+                }
+          : undefined;
 
-      const reserveBottom = dialogueTryout
-        ? talkWindow.rect
-          ? Math.max(0, r.y + r.h - (talkWindow.rect.y - 38) + 10)
-          : 312
-        : 0;
+      const reserveBottom =
+        !boardMode && dialogueTryout
+          ? talkWindow.rect
+            ? Math.max(0, r.y + r.h - (talkWindow.rect.y - 38) + 10)
+            : 312
+          : 0;
 
       view.draw(r, {
         reserveBottom,
@@ -2869,8 +3306,16 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
           icon: "chat",
           nodes: list.nodes,
           total: list.total,
-          selected: work ? `${work.kind}:${work.id}` : undefined,
+          selected: boardMode
+            ? "board"
+            : work
+              ? `${work.kind}:${work.id}`
+              : undefined,
           select: (id) => {
+            if (id === "board") {
+              openBoard();
+              return;
+            }
             const cut = id.indexOf(":");
             if (cut < 0) return;
             const kind = id.slice(0, cut) as StoryKind,
@@ -2889,22 +3334,28 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
               ? { kind: "loading", label: "Reading the stories" }
               : undefined,
         },
-        tools: topTools(),
+        tools: topTools(allIssues),
         graph,
-        status: !work
-          ? {
-              kind: "empty",
-              title: "Pick a conversation, quest, or reaction on the left",
-            }
-          : undefined,
-        selected: selectionId(selection),
+        status:
+          !boardMode && !work
+            ? {
+                kind: "empty",
+                title: "Pick a conversation, quest, or reaction on the left",
+              }
+            : undefined,
+        selected: boardMode ? boardSelected : selectionId(selection),
         select: (id) => {
+          if (boardMode) {
+            boardSelected = id;
+            ui.invalidate();
+            return;
+          }
           selection = parseSelectionId(id);
           ruleIndex = 0;
           ui.invalidate();
         },
         move:
-          work && may(work.kind, "definition.write")
+          !boardMode && work && may(work.kind, "definition.write")
             ? (nodeKey, to, done) => {
                 if (!work) return;
                 if (work.kind === "dialogue" && nodeKey.startsWith("node:")) {
@@ -2980,13 +3431,22 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                 }
               }
             : undefined,
-        tryout: tryoutBar(),
-        traces: mergedTraces(),
-        tracesDetail:
-          dialogueTryout || questTryout || behaviourTryout
+        tryout: boardMode ? undefined : tryoutBar(),
+        traces: boardMode
+          ? storyAuditTraces(stories, allIssues, jumpToIssue)
+          : mergedTraces(),
+        tracesTitle: boardMode ? "Story checks" : undefined,
+        tracesIcon: boardMode ? "shield" : undefined,
+        tracesDetail: boardMode
+          ? allIssues.length
+            ? `${allIssues.length} finding${allIssues.length === 1 ? "" : "s"} · click to open`
+            : "all checks passed"
+          : dialogueTryout || questTryout || behaviourTryout
             ? `trying as ${preset.label}`
             : "live & try-out",
-        form: buildForm(issues),
+        form: boardMode
+          ? buildBoardForm(stories, allIssues)
+          : buildForm(issues),
       });
 
       if (dialogueTryout) talkWindow.draw(ui);

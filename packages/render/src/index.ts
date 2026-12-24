@@ -769,8 +769,10 @@ async function buildWorld(
   configureShipBatches(scene, pageUrl?.searchParams);
   configureStructuralDetail(scene, pageUrl?.searchParams);
   configureShipStructure(scene, pageUrl?.searchParams);
-  const pbrLights = createPbrLightBudget(scene, () =>
-    drawMeshCandidates.receivers(),
+  const pbrLights = createPbrLightBudget(
+    scene,
+    () => drawMeshCandidates.receivers(),
+    true,
   );
   // Review aid: `?slowmo=0.25` plays crew clips and effects at that fraction
   // of real time (presentation only; the server clock is unaffected).
@@ -2059,6 +2061,7 @@ async function buildWorld(
     scene,
     options.undrawnMeshWorkEnabled,
     () => drawMeshCandidates.materialUses(),
+    () => drawMeshCandidates.materialUseScan(),
   );
   const flightActiveSet = createFlightActiveSet(scene);
   const fastSnapshot = engine.isWebGPU ? createFastSnapshot(scene) : undefined;

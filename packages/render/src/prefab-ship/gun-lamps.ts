@@ -2,7 +2,7 @@
  * always show whether it has power, amber lamps burn only while it is armed. */
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import { markPulsing, setGlowStrength } from "../glow-strength";
+import { setGlowStrength } from "../glow-strength";
 import { GUN_LAMPS, type GunState } from "../gun-kit/pieces";
 import { actionActive } from "../orbital-parts";
 import type { Playback } from "../orbital-motion";
@@ -31,7 +31,6 @@ export function gunLamps(meshes: readonly AbstractMesh[], controls: Playback) {
     let gun = guns.get(mount);
     if (!gun) guns.set(mount, (gun = { lamps: new Map(), calm: CALM_S }));
     gun.lamps.set(material, material.emissiveIntensity);
-    markPulsing(material);
   }
   if (!guns.size) return;
   return (delta: number) => {
@@ -63,6 +62,7 @@ export function gunLamps(meshes: readonly AbstractMesh[], controls: Playback) {
             ? want
             : Math.max(want, before - dt * FADE_PER_S);
         gun.lamps.set(lamp, now);
+        if (lamp.isFrozen) lamp.unfreeze();
         setGlowStrength(lamp, now);
       }
     }

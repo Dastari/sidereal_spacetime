@@ -62,6 +62,17 @@ const builder: KitPage = {
                 floors: SQUARES,
                 selected: { rect: [0, 2, 1, 4], z: [0, 1.4] },
                 from: { rect: [1, 0, 3, 1], z: [0, 1] },
+                places: [
+                  {
+                    rect: [4, 0, 6, 1],
+                    z: [0, 1.2],
+                    polygon: [
+                      [4, 0],
+                      [6, 0],
+                      [4, 1],
+                    ],
+                  },
+                ],
                 held: {
                   boxes: [
                     {

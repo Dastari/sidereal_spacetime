@@ -4,6 +4,7 @@ import {
   createDesignerReview,
   createShipDesigner,
   designerLayout,
+  drawDesignerWorld,
   type ShipDesignerProps,
 } from ".";
 
@@ -178,4 +179,40 @@ test("ship panel notice renders update action when present (#1065)", () => {
   btn?.action?.();
   expect(apply).toHaveBeenCalledOnce();
   ui.dispose();
+});
+
+test("world overlay projects polygonal boxes for slope and arc hull tiles (#940)", () => {
+  const f = kitFixture(1024, 768);
+  const projected: [number, number, number][] = [];
+  f.ui.draw = () =>
+    drawDesignerWorld(
+      f.ui,
+      { x: 0, y: 0, w: 1024, h: 768 },
+      {
+        project: (x, y, z) => {
+          projected.push([x, y, z]);
+          return { x: 400 + x * 40, y: 400 - y * 40 - z * 20 };
+        },
+        held: {
+          boxes: [
+            {
+              rect: [2, 3, 4, 4],
+              z: [0, 2.31],
+              polygon: [
+                [2, 3],
+                [4, 3],
+                [2, 4],
+              ],
+            },
+          ],
+          label: "Slope 1:2 fits here",
+        },
+      },
+    );
+  f.ui.paint();
+  // Triangle has 3 vertices × 2 z-levels = 6 projected points (never the missing [4, 4] box corner).
+  expect(projected.some(([x, y]) => x === 4 && y === 4)).toBe(false);
+  expect(projected.some(([x, y]) => x === 4 && y === 3)).toBe(true);
+  expect(projected.some(([x, y]) => x === 2 && y === 4)).toBe(true);
+  f.ui.dispose();
 });

@@ -11,11 +11,13 @@ export type PlanProjection = (
   y: number,
   z: number,
 ) => Point | undefined;
-/** A piece on the plan as a box. */
+/** A piece on the plan as a box, or an extruded polygon when `polygon` is given. */
 export interface DesignerBox {
   readonly rect: readonly [number, number, number, number];
   /** Metres above the deck. */
   readonly z: readonly [number, number];
+  /** Optional closed 2D footprint vertices on the plan (e.g. slope or arc hull tile). */
+  readonly polygon?: readonly (readonly [number, number])[];
   /** The floor before it, where one stands to use it. */
   readonly front?: {
     readonly rect: readonly [number, number, number, number];
@@ -93,15 +95,20 @@ export function drawDesignerWorld(
     p.project(x1, y1, z),
     p.project(x0, y1, z),
   ];
+  const ringOf = (b: DesignerBox, z: number) =>
+    b.polygon && b.polygon.length >= 3
+      ? b.polygon.map(([x, y]) => p.project(x, y, z))
+      : ring(b.rect, z);
   const box = (b: DesignerBox, color: string, fill: number) => {
-    const low = ring(b.rect, b.z[0]),
-      high = ring(b.rect, b.z[1]);
+    const low = ringOf(b, b.z[0]),
+      high = ringOf(b, b.z[1]),
+      count = low.length;
     c.lineJoin = "round";
     c.lineWidth = 1.5;
     c.strokeStyle = alpha(color, 0.75);
     c.fillStyle = alpha(color, fill * 0.45);
-    for (let i = 0; i < 4; i++) {
-      const n = (i + 1) % 4;
+    for (let i = 0; i < count; i++) {
+      const n = (i + 1) % count;
       if (!path([low[i], low[n], high[n], high[i]])) continue;
       c.fill();
       c.stroke();
@@ -342,7 +349,7 @@ export function drawDesignerWorld(
       box(b, color, p.modelled ? 0.05 : 0.28);
     }
     const corners = held.boxes
-      .flatMap((b) => ring(b.rect, b.z[0]))
+      .flatMap((b) => ringOf(b, b.z[0]))
       .filter((q) => !!q);
     if (corners.length) {
       const text = held.why ?? held.label,

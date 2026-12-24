@@ -70,23 +70,7 @@ def store(data, suffix):
     return filename
 
 
-def pack(row, folders):
-    source = row['id'] + '.mp3'
-    path = next(f / source for f in folders if (f / source).is_file())
-    assert sha256(path.read_bytes()).hexdigest() == row['sourceHash'], source
-    audio, rate = sf.read(path, always_2d=True)
-    assert rate == RATE and audio.shape[1] == 2
-    report = subprocess.run(['ffmpeg', '-nostdin', '-i', str(path), '-af', 'ebur128=peak=true',
-                             '-f', 'null', '-'], check=True, capture_output=True, text=True).stderr
-    loudness = float(re.findall(r'I:\s*([-.0-9]+) LUFS', report)[-1])
-    peak = float(re.findall(r'Peak:\s*([-.0-9]+) dBFS', report)[-1])
-    # The existing game master handles short transients after the volume buses.
-    gain = max(-21.9 - loudness, min(-20 - loudness, -1 - peak))
-    headroom = max(1.0, 0.87 / np.max(np.abs(audio)))
-    audio *= headroom
-    seconds = len(audio) / RATE
-    bars = round(seconds * row['bpm'] / 240)
-    bpm = bars * 240 / seconds
+def encode_clips(audio, bars):
     clips = []
     size = 0
     error = 0
@@ -112,6 +96,27 @@ def pack(row, folders):
         error += np.sum((block - decoded) ** 2)
         energy += np.sum(block ** 2)
         clips.append(dict(file=name, step=i * 384, frames=len(block), offset=skip / RATE))
+    return clips, size, error, energy
+
+
+def pack(row, folders):
+    source = row['id'] + '.mp3'
+    path = next(f / source for f in folders if (f / source).is_file())
+    assert sha256(path.read_bytes()).hexdigest() == row['sourceHash'], source
+    audio, rate = sf.read(path, always_2d=True)
+    assert rate == RATE and audio.shape[1] == 2
+    report = subprocess.run(['ffmpeg', '-nostdin', '-i', str(path), '-af', 'ebur128=peak=true',
+                             '-f', 'null', '-'], check=True, capture_output=True, text=True).stderr
+    loudness = float(re.findall(r'I:\s*([-.0-9]+) LUFS', report)[-1])
+    peak = float(re.findall(r'Peak:\s*([-.0-9]+) dBFS', report)[-1])
+    # The existing game master handles short transients after the volume buses.
+    gain = max(-21.9 - loudness, min(-20 - loudness, -1 - peak))
+    headroom = max(1.0, 0.87 / np.max(np.abs(audio)))
+    audio *= headroom
+    seconds = len(audio) / RATE
+    bars = round(seconds * row['bpm'] / 240)
+    bpm = bars * 240 / seconds
+    clips, size, error, energy = encode_clips(audio, bars)
     section = dict(name='performance', entry=0, exit=bars, repeat=True)
     if row['id'] == '22-quantum-v02':
         section.update(name='travel', entry=7, exit=23)
@@ -138,7 +143,11 @@ if __name__ == '__main__':
     previous = {row['id']: row for row in json.loads(INDEX.read_text())}
     for row in results:
         old = previous.get(row['id'], {})
+        if 'flightSystems' in old:
+            row['flightSystems'] = old['flightSystems']
         if 'tracker' in old and old['sourceHash'] == row['sourceHash']:
             row['tracker'] = old['tracker']
+        if 'layers' in old and old['sourceHash'] == row['sourceHash']:
+            row['layers'] = old['layers']
     INDEX.write_text(json.dumps(results, indent=2, ensure_ascii=False) + '\n')
     subprocess.run(['npx', '--no-install', 'prettier', '--write', str(INDEX)], cwd=ROOT, check=True)

@@ -34,6 +34,7 @@ export type SoundFrom = {
 };
 export type SoundState = ShipTelemetry & {
   scene: "menu" | "deck" | "helm" | "eva" | "training";
+  musicSystemId?: string;
   musicZone?: "station" | "cabin" | "field" | "dark";
   jump?: "build-up" | "travel";
   /** Normalized achieved thrust and absolute speed in m/s. */

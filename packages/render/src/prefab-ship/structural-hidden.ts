@@ -205,6 +205,22 @@ export const STRUCTURAL_HIDDEN: Readonly<
       ["trim", "48:-569.992", "AAzAAAzA"],
     ],
   },
+  "floor.slope1.plate": {
+    sha256: "923afcd762d1bd1343f22822f33be7fe496839ebf967162def6898c4d213f6c6",
+    parts: [
+      ["deck", "66:-545.124", "wA8cjgeAhwAA"],
+      ["deck_dark", "56:-499.442", "AASc8AyCCA=="],
+      ["trim", "144:-1562.022", "AMAAAAAAAABAAAAAAAAAIAAA"],
+    ],
+  },
+  "floor.slope2.plate": {
+    sha256: "d8e1636215299ae3e13779addc4e95c78da04268a600c1d8076e3ed781f625a5",
+    parts: [
+      ["deck", "196:-960.428", "AD/wAz/wAPAAHsoPPMADTxQDAAAmFgAACA=="],
+      ["deck_dark", "112:-538.353", "BoAGACgwLqcBAEgkAAA="],
+      ["trim", "48:-195.592", "AAzAAAzA"],
+    ],
+  },
   "roof.square.plate": {
     sha256: "c7c2f010de6caa9a28fb8d45ea4036fc4e4f0583844a9eccc4d51ac9b8774f94",
     parts: [

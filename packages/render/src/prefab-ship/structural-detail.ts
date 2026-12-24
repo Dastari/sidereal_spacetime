@@ -13,6 +13,8 @@ export const STRUCTURAL_PIECES = [
   "canopy.straight",
   "post.normal",
   "floor.square.plate",
+  "floor.slope1.plate",
+  "floor.slope2.plate",
   "roof.square.plate",
 ] as const;
 const structural = new Set<string>(STRUCTURAL_PIECES);
@@ -31,6 +33,11 @@ export const usesStructuralDetail = (scene: Scene) => gameplay.has(scene);
 // ranges are still resolved independently for each occurrence.
 const cache = new WeakMap<AuthoredPrimitive, AuthoredPrimitive>();
 const closed = new WeakMap<AuthoredPrimitive, AuthoredPrimitive>();
+const hullExteriorOnly = new WeakMap<AuthoredPrimitive, AuthoredPrimitive>();
+const baseUndersideOnly = new WeakMap<AuthoredPrimitive, AuthoredPrimitive>();
+const floorTopOnly = new WeakMap<AuthoredPrimitive, AuthoredPrimitive>();
+export type StructuralFaceMode =
+  "all" | "hull-exterior" | "base-underside" | "floor-top";
 /** A piece that a plane cuts open shows its inside, so it keeps every triangle. */
 export function structuralDetail(
   scene: Scene,
@@ -38,6 +45,7 @@ export function structuralDetail(
   material: string,
   source: AuthoredPrimitive,
   cut = false,
+  faceMode: StructuralFaceMode = "all",
 ) {
   if (
     !gameplay.has(scene) ||
@@ -50,13 +58,152 @@ export function structuralDetail(
     result = reduceMicroBevels(source);
     cache.set(source, result);
   }
-  if (cut) return result;
-  let outside = closed.get(source);
-  if (!outside) {
-    outside = dropHidden(piece, material, result);
-    closed.set(source, outside);
+  if (!cut) {
+    let outside = closed.get(source);
+    if (!outside) {
+      outside = dropHidden(piece, material, result);
+      closed.set(source, outside);
+    }
+    result = outside;
   }
-  return outside;
+  if (faceMode === "hull-exterior" && piece.startsWith("hull.straight.")) {
+    let exterior = hullExteriorOnly.get(result);
+    if (!exterior) {
+      exterior = dropHullInterior(result);
+      hullExteriorOnly.set(result, exterior);
+    }
+    return exterior;
+  }
+  if (
+    faceMode === "base-underside" &&
+    (piece === "floor.square.plate" ||
+      piece === "floor.slope1.plate" ||
+      piece === "floor.slope2.plate")
+  ) {
+    let underside = baseUndersideOnly.get(result);
+    if (!underside) {
+      underside = dropCoveredBaseTop(piece, result);
+      baseUndersideOnly.set(result, underside);
+    }
+    return underside;
+  }
+  if (faceMode === "floor-top" && piece === "floor.square.plate") {
+    let top = floorTopOnly.get(result);
+    if (!top) {
+      top = dropFloorUnderside(result);
+      floorTopOnly.set(result, top);
+    }
+    return top;
+  }
+  return result;
+}
+
+/** In flight or on sealed uninhabited wings, the cabin-side lining behind the
+ * outer hull bulkhead (local Z >= 0.05 m, strictly below the 17 cm roof slab
+ * band Y >= 0.83 m) cannot be seen from outside (#626). */
+export function dropHullInterior(source: AuthoredPrimitive): AuthoredPrimitive {
+  const { positions, indices } = source;
+  let dropCount = 0;
+  const keep = new Uint8Array(indices.length / 3);
+  for (let t = 0; t < keep.length; t++) {
+    const i0 = indices[t * 3] * 3;
+    const i1 = indices[t * 3 + 1] * 3;
+    const i2 = indices[t * 3 + 2] * 3;
+    const z0 = positions[i0 + 2];
+    const z1 = positions[i1 + 2];
+    const z2 = positions[i2 + 2];
+    const maxY = Math.max(
+      positions[i0 + 1],
+      positions[i1 + 1],
+      positions[i2 + 1],
+    );
+    if (z0 >= 0.05 && z1 >= 0.05 && z2 >= 0.05 && maxY < 0.83) {
+      dropCount++;
+    } else {
+      keep[t] = 1;
+    }
+  }
+  if (!dropCount) return source;
+  return keepTriangles(source, (t) => keep[t] === 1);
+}
+
+/** A hull `:base` plate sealed directly beneath a solid deck floor keeps its
+ * watertight slab shell (belly, outer rim, and flat sub-plate top at Y < -0.02)
+ * while dropping raised top ribbing and trim sealed inside the underfloor (#626). */
+export function dropCoveredBaseTop(
+  piece: string,
+  source: AuthoredPrimitive,
+): AuthoredPrimitive {
+  const { positions, normals, indices } = source;
+  const maxX = piece === "floor.slope2.plate" ? 2 : 1;
+  let dropCount = 0;
+  const keep = new Uint8Array(indices.length / 3);
+  for (let t = 0; t < keep.length; t++) {
+    const i0 = indices[t * 3] * 3;
+    const i1 = indices[t * 3 + 1] * 3;
+    const i2 = indices[t * 3 + 2] * 3;
+    const ny = (normals[i0 + 1] + normals[i1 + 1] + normals[i2 + 1]) / 3;
+    const maxY = Math.max(
+      positions[i0 + 1],
+      positions[i1 + 1],
+      positions[i2 + 1],
+    );
+    if (ny < -0.5) {
+      keep[t] = 1;
+      continue;
+    }
+    if (ny > 0.5) {
+      if (maxY < -0.02) keep[t] = 1;
+      else dropCount++;
+      continue;
+    }
+    // Keep vertical slab perimeter faces that reach the belly slab body; drop
+    // interior raised deck ribbing and trim lips sealed inside the underfloor.
+    const minY = Math.min(
+      positions[i0 + 1],
+      positions[i1 + 1],
+      positions[i2 + 1],
+    );
+    if (minY > -0.02) {
+      dropCount++;
+      continue;
+    }
+    if (piece === "floor.square.plate") {
+      const xs = [positions[i0], positions[i1], positions[i2]];
+      const zs = [positions[i0 + 2], positions[i1 + 2], positions[i2 + 2]];
+      const onEdge =
+        xs.every((v) => Math.abs(v) < 0.002) ||
+        xs.every((v) => Math.abs(v - maxX) < 0.002) ||
+        zs.every((v) => Math.abs(v) < 0.002) ||
+        zs.every((v) => Math.abs(v + 1) < 0.002);
+      if (onEdge) keep[t] = 1;
+      else dropCount++;
+    } else {
+      keep[t] = 1;
+    }
+  }
+  if (!dropCount) return source;
+  return keepTriangles(source, (t) => keep[t] === 1);
+}
+
+/** A deck `:floor` plate sits directly above `:base`; its downward face cannot be seen. */
+export function dropFloorUnderside(
+  source: AuthoredPrimitive,
+): AuthoredPrimitive {
+  const { normals, indices } = source;
+  let dropCount = 0;
+  const keep = new Uint8Array(indices.length / 3);
+  for (let t = 0; t < keep.length; t++) {
+    const ny =
+      (normals[indices[t * 3] * 3 + 1] +
+        normals[indices[t * 3 + 1] * 3 + 1] +
+        normals[indices[t * 3 + 2] * 3 + 1]) /
+      3;
+    if (ny < -0.7) dropCount++;
+    else keep[t] = 1;
+  }
+  if (!dropCount) return source;
+  return keepTriangles(source, (t) => keep[t] === 1);
 }
 
 /** Tells the parts of a piece apart: their triangles and where those lie. */

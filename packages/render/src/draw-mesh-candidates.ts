@@ -2,6 +2,13 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { isStaticMaterialUse } from "./static-material-freeze";
 
+export type MaterialUseScan = {
+  readonly meshes: readonly AbstractMesh[];
+  readonly visible: readonly boolean[];
+  readonly eligible: readonly boolean[];
+  readonly length: number;
+};
+
 /** Cheap admission before Babylon's readiness, world/bounds and LOD work.
  * Membership stays live: hidden banks return on their first visible frame.
  * Explicit shadow/glow/transmission lists and the scene graph are untouched. */
@@ -13,7 +20,15 @@ export function createDrawMeshCandidates(
   const result = { data: [] as AbstractMesh[], length: 0 };
   const emitters = new Set<unknown>();
   const receivers: AbstractMesh[] = [],
-    materialUses: AbstractMesh[] = [];
+    materialUses: AbstractMesh[] = [],
+    materialVisible: boolean[] = [],
+    materialEligible: boolean[] = [];
+  const materialScan = {
+    meshes: materialUses,
+    visible: materialVisible,
+    eligible: materialEligible,
+    length: 0,
+  };
   const parentEnabled = new Map<unknown, boolean>();
   let lastParent: unknown = null;
   let lastParentEnabled = true;
@@ -35,11 +50,11 @@ export function createDrawMeshCandidates(
     lastParentEnabled = true;
   };
   const drawable = (mesh: AbstractMesh) =>
-    mesh.isVisible &&
-    mesh.visibility > 0 &&
-    !mesh.isDisposed() &&
     mesh.isEnabled(false) &&
-    isParentEnabled(mesh.parent);
+    mesh.isVisible &&
+    isParentEnabled(mesh.parent) &&
+    mesh.visibility > 0 &&
+    !mesh.isDisposed();
   let disposed = false;
   const candidates: Scene["getActiveMeshCandidates"] = function () {
     const upstream = previous.call(scene);
@@ -95,6 +110,28 @@ export function createDrawMeshCandidates(
       }
       return materialUses;
     },
+    materialUseScan(): MaterialUseScan | undefined {
+      if (!enabled()) return undefined;
+      resetParentCache();
+      let len = 0;
+      const meshes = scene.meshes;
+      for (let i = 0; i < meshes.length; i++) {
+        const mesh = meshes[i];
+        const vis = drawable(mesh);
+        const elig = isStaticMaterialUse(mesh);
+        if (vis || !elig) {
+          materialUses[len] = mesh;
+          materialVisible[len] = vis;
+          materialEligible[len] = elig;
+          len++;
+        }
+      }
+      materialUses.length = len;
+      materialVisible.length = len;
+      materialEligible.length = len;
+      materialScan.length = len;
+      return materialScan;
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -102,7 +139,12 @@ export function createDrawMeshCandidates(
         scene.getActiveMeshCandidates = previous;
       result.data.length = result.length = 0;
       emitters.clear();
-      receivers.length = materialUses.length = 0;
+      receivers.length =
+        materialUses.length =
+        materialVisible.length =
+        materialEligible.length =
+        materialScan.length =
+          0;
     },
   };
 }

@@ -5500,13 +5500,17 @@ export default function App({
       combat && combat.shotCost > 0
         ? Math.floor(combat.energy / combat.shotCost)
         : undefined;
+    const jumpDrive = ship && c?.db.visibleShipJumpDrives?.shipId.find(ship.id);
     worldSound(sceneState.current, {
+      systemId: sharedAdmission?.systemId,
+      chargingDrive: jumpDrive?.own && jumpDrive.phase === "charging",
       station: !!stationHere,
       field:
         !!sharedAdmission &&
         !stationHere &&
         !deliverInterior &&
-        readFieldBodies().length > 0,
+        (readFieldBodies().length > 0 ||
+          salvagePiles.some((pile) => !!pile.debris)),
       helmetSealed: evaSuitRow?.helmetSealed,
       lowAir:
         reserve && reserve.max > 0
