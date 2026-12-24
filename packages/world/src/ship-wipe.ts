@@ -1,6 +1,7 @@
 import { SenderError } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { saveCharacter } from "./character-place";
+import { clearTransientBurns } from "./ship-running";
 import type world from "./index";
 import {
   archiveJson,
@@ -72,10 +73,13 @@ export const WIPED_SHIP_TABLES = [
   "shipCharge",
   "shipRunningOrder",
   "shipBurnerShown",
+  "shipBurnerMeter",
   "shipFuelShown",
+  "shipFuelMeter",
   "shipTanksShown",
   "shipJetsShown",
   "shipEnginesShown",
+  "shipPlumes",
   "scannerSight",
   "shipGravityState",
   "shipSystemsState",
@@ -433,6 +437,7 @@ export function wipePlayerShips(ctx: Context, args: ShipWipeArgs) {
     archiveDelete(ctx, op, sequence, "inventoryContainer", row);
 
   // 2. Every ship/instance-scoped row.
+  clearTransientBurns();
   for (const table of WIPED_SHIP_TABLES)
     for (const row of iterRows(ctx.db, table))
       archiveDelete(ctx, op, sequence, table, row);

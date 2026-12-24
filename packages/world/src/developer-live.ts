@@ -579,6 +579,7 @@ function swapBack(w: Work, id: string, operationId: string): Effect {
     if (table === "constructionInstance") row.revision = revision;
     if (table === "ship") row.revision = shipRevision;
     if (table === "shipWorldMotion") row.motionId = 0;
+    if (table === "shipRunningOrder") row.runId = 0;
     if (table === "constructionLocation") {
       row.visitId = ctx.newUuidV4().toString();
       row.revision = (place?.revision ?? 0n) + 1n;

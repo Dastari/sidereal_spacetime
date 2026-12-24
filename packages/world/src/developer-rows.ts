@@ -11,6 +11,7 @@ import { Identity } from "spacetimedb";
 import type world from "./index";
 import { archiveRow } from "./ship-operator";
 import { settleShipMotion } from "./ship-motion";
+import { dropCompactShown, settleShip } from "./ship-running";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -120,7 +121,9 @@ export const shipStateRows = ({ db }: Context, shipId: string) =>
   gather(db, SHIP_STATE_TABLES, namesOf(db, shipId));
 /** Everything that belongs to a ship: its parts, its state, and what lies in its own storage. */
 export function shipRows({ db }: Context, shipId: string, captainId?: string) {
-  // Its small motion row names no ship, so the search below would leave it.
+  // Its small motion and running rows name no ship, so the search below would leave them.
+  settleShip(db, shipId);
+  dropCompactShown(db, shipId);
   settleShipMotion(db, shipId);
   const mine = namesOf(db, shipId);
   const rows = gather(

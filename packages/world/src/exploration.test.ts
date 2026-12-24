@@ -151,6 +151,6 @@ test("a flight stores its place a few times a second and explores exactly what e
   expect(explored).toEqual(
     Object.fromEntries([...wanted].map(([key, cells]) => [key, cells.size])),
   );
-  // One of 400 steps in five, after the first.
-  expect(stored).toBe(79);
+  // At 300 m/s the 100 m distance bound triggers every 7 steps, after the first.
+  expect(stored).toBe(57);
 });

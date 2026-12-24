@@ -18,7 +18,12 @@ import type {
   shipRunning,
   shipRunningOrder,
 } from "./ship-running-tables";
-import type { shipEnginesShown } from "./shown-figures-tables";
+import type {
+  shipBurnerMeter,
+  shipEnginesShown,
+  shipFuelMeter,
+  shipPlumes,
+} from "./shown-figures-tables";
 import { wakeShipPower } from "./ship-rest";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
@@ -34,6 +39,13 @@ type List<R> = { by_ship: { filter(shipId: string): Iterable<R> } };
 type ReadRunTable = {
   id: { find(id: number): CompactRun | null | undefined };
 };
+type IdTable<R extends { id: number }> = {
+  id: {
+    find(id: number): R | null | undefined;
+    delete(id: number): unknown;
+  };
+  iter(): Iterable<R>;
+};
 /** Small databases of older tests have only some of these tables. */
 type ReadDb = {
   shipRun?: ReadRunTable;
@@ -41,12 +53,55 @@ type ReadDb = {
   shipCharge?: Find<{ energyJ: readonly number[] }>;
   shipRunningOrder?: Find<Order>;
   shipEnginesShown?: Find<Infer<typeof shipEnginesShown.rowType>>;
+  shipPlumes?: {
+    id: {
+      find(id: number): Infer<typeof shipPlumes.rowType> | null | undefined;
+    };
+  };
 };
 export type RunningDb = Pick<
   Db,
   Small | "shipPropellant" | "shipPowerDevice" | "shipAfterburner"
 > &
-  Partial<Pick<Db, "shipRun" | "shipEnginesShown">>;
+  Partial<
+    Pick<
+      Db,
+      | "shipRun"
+      | "shipEnginesShown"
+      | "shipPlumes"
+      | "shipFuelMeter"
+      | "shipBurnerMeter"
+    >
+  >;
+
+/** Per-step propulsion impulse handed off from `stepSharedWorld(T)` to `stepShipPower(T+1)`
+ * without logging `burns` to the WAL on every flight step (#558). Cleared on `init`, wipe,
+ * and `settleShip`; durable `ship_run.burns` remains supported for direct callers and tests. */
+const TRANSIENT_BURNS = new Map<
+  string,
+  { tick: bigint; burns: Map<string, number> }
+>();
+const MAX_TRANSIENT_BURNS = 1024;
+
+export function saveTransientBurns(
+  shipId: string,
+  burnTick: bigint,
+  burns: ReadonlyMap<string, number>,
+) {
+  if (
+    TRANSIENT_BURNS.size >= MAX_TRANSIENT_BURNS &&
+    !TRANSIENT_BURNS.has(shipId)
+  )
+    TRANSIENT_BURNS.clear();
+  const rounded = new Map<string, number>();
+  for (const [key, value] of burns) rounded.set(key, Math.fround(value));
+  TRANSIENT_BURNS.set(shipId, { tick: burnTick, burns: rounded });
+}
+
+export function clearTransientBurns(shipId?: string) {
+  if (shipId === undefined) TRANSIENT_BURNS.clear();
+  else TRANSIENT_BURNS.delete(shipId);
+}
 
 /** Behind a mount in `burns`: the sideways nozzles, which are rated on their own. */
 export const SIDE = "|side";
@@ -140,11 +195,19 @@ export function burnerOf(
   return heat === undefined ? row : { ...row, heat };
 }
 /** The tick of the last nonzero propulsion burn recorded for this ship, or 0n. */
-export const burnTickOf = (db: ReadDb, shipId: string) =>
-  db.shipRunning?.shipId.find(shipId)?.burnTick ?? 0n;
+export function burnTickOf(db: ReadDb, shipId: string): bigint {
+  const transient = TRANSIENT_BURNS.get(shipId)?.tick ?? 0n;
+  const stored = runRowOf(db, shipId)?.burnTick ?? 0n;
+  return transient > stored ? transient : stored;
+}
 /** The last burn, in newton-seconds by `burns` key. */
 export function burnsOf(db: ReadDb, shipId: string) {
+  const transient = TRANSIENT_BURNS.get(shipId);
   const row = runRowOf(db, shipId);
+  const storedTick = row?.burnTick ?? 0n;
+  if (transient && transient.tick >= storedTick) {
+    return { tick: transient.tick, burns: new Map(transient.burns) };
+  }
   if (!row?.burnTick) return undefined;
   const { burns } = db.shipRunningOrder!.shipId.find(shipId)!;
   return { tick: row.burnTick, burns: byId(burns, row.burns) };
@@ -152,13 +215,18 @@ export function burnsOf(db: ReadDb, shipId: string) {
 /** How hard each drive of a ship fires, 0 to 1, by blueprint mount. */
 export function drivesOf(db: ReadDb, shipId: string) {
   const order = db.shipRunningOrder?.shipId.find(shipId);
-  const shown = db.shipEnginesShown?.shipId.find(shipId);
-  if (shown && order?.sources?.length) {
+  const plumes =
+    order?.runId && db.shipPlumes
+      ? db.shipPlumes.id.find(order.runId)
+      : undefined;
+  const percent =
+    plumes?.percent ?? db.shipEnginesShown?.shipId.find(shipId)?.percent;
+  if (percent && order?.sources?.length) {
     const drives = new Map<string, number>();
     for (let i = 0; i < order.sources.length; i++) {
       const mount = prefabSourceMountId(order.sources[i] ?? "");
       if (!mount) continue;
-      const throttle = (shown.percent[i] ?? 0) / 100;
+      const throttle = (percent[i] ?? 0) / 100;
       drives.set(mount, Math.max(drives.get(mount) ?? 0, throttle));
     }
     return drives;
@@ -189,16 +257,62 @@ export function saveOrder(
 }
 const orderOf = (db: ReadDb, shipId: string) =>
   db.shipRunningOrder?.shipId.find(shipId);
-function freeRunId(db: RunningDb) {
+type RunIdDb = Pick<Db, "shipRunningOrder"> &
+  Partial<
+    Pick<Db, "shipRun" | "shipPlumes" | "shipFuelMeter" | "shipBurnerMeter">
+  >;
+function freeRunId(db: RunIdDb) {
   const named = new Set(
     [...db.shipRunningOrder.iter()].map((r) => r.runId ?? 0),
   );
   let highest = 0;
-  for (const { id } of [...db.shipRun!.iter()]) {
-    if (named.has(id)) highest = Math.max(highest, id);
-    else db.shipRun!.id.delete(id);
+  for (const id of named) if (id > highest) highest = id;
+  for (const table of [
+    db.shipRun,
+    db.shipPlumes,
+    db.shipFuelMeter,
+    db.shipBurnerMeter,
+  ] as (IdTable<{ id: number }> | undefined)[]) {
+    if (!table) continue;
+    for (const { id } of [...table.iter()]) {
+      if (named.has(id)) highest = Math.max(highest, id);
+      else table.id.delete(id);
+    }
   }
   return highest + 1;
+}
+/** Ensure the ship has a stable nonzero `u32` `runId` in `ship_running_order`. */
+export function ensureRunId(db: RunIdDb, shipId: string): number {
+  const current = orderOf(db, shipId)?.runId ?? 0;
+  if (current > 0) return current;
+  const id = freeRunId(db);
+  saveOrder(db, shipId, { runId: id });
+  return id;
+}
+/** Delete compact `u32`-keyed shown rows for a ship being upgraded, replaced or removed. */
+export function dropCompactShown(
+  db: Partial<
+    Pick<
+      Db,
+      "shipRunningOrder" | "shipPlumes" | "shipFuelMeter" | "shipBurnerMeter"
+    >
+  >,
+  shipId: string,
+) {
+  clearTransientBurns(shipId);
+  const runId = db.shipRunningOrder?.shipId.find(shipId)?.runId ?? 0;
+  if (runId <= 0) return;
+  for (const table of [db.shipPlumes, db.shipFuelMeter, db.shipBurnerMeter] as (
+    | {
+        id: {
+          find(id: number): unknown;
+          delete(id: number): unknown;
+        };
+      }
+    | undefined
+  )[]) {
+    if (table?.id.find(runId)) table.id.delete(runId);
+  }
 }
 /** Change some figures. The first call for a ship copies the others from the wide rows. */
 function save(
@@ -386,10 +500,10 @@ export function settleShip(
     db.shipAfterburner.shipId.update({ ...burner, heat: row.heat });
   const solve = db.shipPowerState.shipId.find(shipId);
   if (solve) db.shipPowerState.shipId.update(withFigures(db, solve));
+  clearTransientBurns(shipId);
   const order = orderOf(db, shipId);
   if (order?.runId && db.shipRun) {
     if (db.shipRun.id.find(order.runId)) db.shipRun.id.delete(order.runId);
-    saveOrder(db, shipId, { runId: 0 });
   }
   if (db.shipRunning?.shipId.find(shipId)) db.shipRunning.shipId.delete(shipId);
   wakeShipPower(db, shipId);
