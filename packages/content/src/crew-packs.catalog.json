@@ -1,0 +1,508 @@
+{
+  "schema": "sidereal.crew-addition.v1",
+  "revision": "packs-r001",
+  "status": "provisional, not owner-approved",
+  "studyRevision": "study-v2-r003",
+  "studyCommit": "b50fc654f45417d169ecb7431d60171bed7a0e05",
+  "sourceBlendSha256": "82f7dcd1abee4d4a6d71ae6fa36bff827a74834af1d6e89307592ecc105b4101",
+  "parts": {
+    "back.field": {
+      "slot": "back",
+      "palette": {
+        "metal": "#aeb6cc",
+        "dark": "#1d1e33",
+        "suit_primary": "#edf4ff",
+        "suit_secondary": "#304577",
+        "accent": "#ff8a1f",
+        "emit": "#27d3ff"
+      },
+      "families": {
+        "metal": "metal",
+        "dark": "plastic_dark",
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "accent": "plastic_colour"
+      },
+      "covers": [],
+      "hair_mode": null,
+      "files": {
+        "all": {
+          "file": "parts/armor/back.field_pack@all.glb",
+          "sha256": "64d1eecfb07cf7f4fc9942e21bea8aecf866c3652f2701ece8af651dc54e2f9a",
+          "bytes": 128784,
+          "tris": 1246
+        }
+      }
+    },
+    "back.engineer": {
+      "slot": "back",
+      "palette": {
+        "metal": "#aeb6cc",
+        "dark": "#1d1e33",
+        "suit_primary": "#33407f",
+        "suit_secondary": "#232a55",
+        "accent": "#ff8a1f",
+        "emit": "#2f9bff",
+        "emit_b": "#ffb21f"
+      },
+      "families": {
+        "metal": "metal",
+        "dark": "plastic_dark",
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "accent": "plastic_colour"
+      },
+      "covers": [],
+      "hair_mode": null,
+      "files": {
+        "all": {
+          "file": "parts/armor/back.engineer_pack@all.glb",
+          "sha256": "ade30aefa71dc8de480f591af43d16aa9e26df73a08406a8dfb6b09140abbbde",
+          "bytes": 133048,
+          "tris": 1238
+        }
+      }
+    },
+    "back.medic": {
+      "slot": "back",
+      "palette": {
+        "metal": "#aeb6cc",
+        "dark": "#1d1e33",
+        "suit_primary": "#f3eef8",
+        "suit_secondary": "#dcd6ea",
+        "accent": "#e0263f",
+        "emit": "#2ff0a4",
+        "emit_b": "#2ff0a4"
+      },
+      "families": {
+        "metal": "metal",
+        "dark": "plastic_dark",
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "accent": "plastic_colour"
+      },
+      "covers": [],
+      "hair_mode": null,
+      "files": {
+        "all": {
+          "file": "parts/armor/back.medic_pack@all.glb",
+          "sha256": "b6200fa89785d58f2f0bc51be557bc9a0f21263d0cc417804c26682248209b69",
+          "bytes": 115152,
+          "tris": 1034
+        }
+      }
+    },
+    "back.pilot": {
+      "slot": "back",
+      "palette": {
+        "metal": "#aeb6cc",
+        "dark": "#1d1e33",
+        "suit_primary": "#33407f",
+        "suit_secondary": "#f3eef8",
+        "accent": "#ff8a1f",
+        "emit": "#2f9bff"
+      },
+      "families": {
+        "metal": "metal",
+        "dark": "plastic_dark",
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "accent": "plastic_colour"
+      },
+      "covers": [],
+      "hair_mode": null,
+      "files": {
+        "all": {
+          "file": "parts/armor/back.pilot_pack@all.glb",
+          "sha256": "0b6d83a1ae4a21ed35ccaecad06148bdab825c85aa6d1190efd7fecf0f1c1576",
+          "bytes": 114048,
+          "tris": 1026
+        }
+      }
+    },
+    "back.command": {
+      "slot": "back",
+      "palette": {
+        "metal": "#aeb6cc",
+        "dark": "#1d1e33",
+        "suit_primary": "#33407f",
+        "suit_secondary": "#f3eef8",
+        "accent": "#f5b32e",
+        "emit": "#27d3ff"
+      },
+      "families": {
+        "metal": "metal",
+        "dark": "plastic_dark",
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "accent": "plastic_colour"
+      },
+      "covers": [],
+      "hair_mode": null,
+      "files": {
+        "all": {
+          "file": "parts/armor/back.command_pack@all.glb",
+          "sha256": "3d9f2cae81c302bbc1290be628a1ffe2d0d344e2802453331b158880f7f247a7",
+          "bytes": 123924,
+          "tris": 1136
+        }
+      }
+    },
+    "back.security": {
+      "slot": "back",
+      "palette": {
+        "metal": "#aeb6cc",
+        "dark": "#1d1e33",
+        "suit_primary": "#33407f",
+        "suit_secondary": "#232a55",
+        "accent": "#f5b32e",
+        "emit": "#2f9bff",
+        "emit_b": "#ff2433"
+      },
+      "families": {
+        "metal": "metal",
+        "dark": "plastic_dark",
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "accent": "plastic_colour"
+      },
+      "covers": [],
+      "hair_mode": null,
+      "files": {
+        "all": {
+          "file": "parts/armor/back.security_pack@all.glb",
+          "sha256": "8f18f863ed86d48411f8a3d074382f6821fffc61f56fd637de628a58269ea75a",
+          "bytes": 147340,
+          "tris": 1434
+        }
+      }
+    },
+    "back.salvage": {
+      "slot": "back",
+      "palette": {
+        "metal": "#aeb6cc",
+        "dark": "#1d1e33",
+        "suit_primary": "#33407f",
+        "accent": "#ff8a1f",
+        "emit": "#2f9bff"
+      },
+      "families": {
+        "metal": "metal",
+        "dark": "plastic_dark",
+        "suit_primary": "plastic",
+        "accent": "plastic_colour"
+      },
+      "covers": [],
+      "hair_mode": null,
+      "files": {
+        "all": {
+          "file": "parts/armor/back.salvage_pack@all.glb",
+          "sha256": "252eda8a725f1c87c1d62327568295f5a3931cf120006687dfa7b4a741c8e276",
+          "bytes": 153340,
+          "tris": 1826
+        }
+      }
+    },
+    "back.scout": {
+      "slot": "back",
+      "palette": {
+        "dark": "#1d1e33",
+        "suit_primary": "#66803a",
+        "suit_secondary": "#38502b",
+        "accent": "#c79a4b",
+        "emit_b": "#47ff6e"
+      },
+      "families": {
+        "dark": "plastic_dark",
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "accent": "plastic_colour"
+      },
+      "covers": [],
+      "hair_mode": null,
+      "files": {
+        "all": {
+          "file": "parts/armor/back.scout_pack@all.glb",
+          "sha256": "0ead6919b2053fd02bfbe7df96124c4ec112268edc05c388fbccc6b12dd683fc",
+          "bytes": 128512,
+          "tris": 1232
+        }
+      }
+    },
+    "back.science": {
+      "slot": "back",
+      "palette": {
+        "metal": "#aeb6cc",
+        "dark": "#1d1e33",
+        "suit_primary": "#232a55",
+        "suit_secondary": "#33407f",
+        "accent": "#f5b32e",
+        "emit": "#27d3ff",
+        "emit_b": "#b24dff"
+      },
+      "families": {
+        "metal": "metal",
+        "dark": "plastic_dark",
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "accent": "plastic_colour"
+      },
+      "covers": [],
+      "hair_mode": null,
+      "files": {
+        "all": {
+          "file": "parts/armor/back.science_pack@all.glb",
+          "sha256": "884f6fb61af1c49f0bf51b5c4847bdb542ce0e109a265abe1041a9d55d96bc55",
+          "bytes": 111224,
+          "tris": 1058
+        }
+      }
+    },
+    "back.mechanic": {
+      "slot": "back",
+      "palette": {
+        "metal": "#aeb6cc",
+        "dark": "#1d1e33",
+        "suit_primary": "#33407f",
+        "suit_secondary": "#232a55",
+        "accent": "#ff8a1f",
+        "emit": "#27d3ff"
+      },
+      "families": {
+        "metal": "metal",
+        "dark": "plastic_dark",
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "accent": "plastic_colour"
+      },
+      "covers": [],
+      "hair_mode": null,
+      "files": {
+        "all": {
+          "file": "parts/armor/back.mechanic_pack@all.glb",
+          "sha256": "f9f94d98d64f77667c6a236baa4728079508ee0dd681845ce7efd7a8bcffbacd",
+          "bytes": 132548,
+          "tris": 1268
+        }
+      }
+    },
+    "armor.back.t0": {
+      "slot": "back",
+      "palette": {
+        "dark": "#1d1e33",
+        "suit_primary": "#26387a",
+        "suit_secondary": "#e9def2",
+        "accent": "#f5b32e",
+        "emit": "#27d3ff",
+        "emit_b": "#ff3c0c"
+      },
+      "families": {
+        "dark": "plastic_dark",
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "accent": "plastic_colour"
+      },
+      "covers": [],
+      "hair_mode": null,
+      "files": {
+        "all": {
+          "file": "parts/armor/armor.back.t0_pack@all.glb",
+          "sha256": "6ced98442cb8325b20880ba624fc8872fe958063d059ca7a3161ee37776e677d",
+          "bytes": 98240,
+          "tris": 838
+        }
+      }
+    },
+    "armor.back.t1": {
+      "slot": "back",
+      "palette": {
+        "metal": "#aeb6cc",
+        "dark": "#1d1e33",
+        "suit_primary": "#ff8a1f",
+        "suit_secondary": "#33305f",
+        "accent": "#ff8a1f",
+        "emit_b": "#ffd15a"
+      },
+      "families": {
+        "metal": "metal",
+        "dark": "plastic_dark",
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "accent": "plastic_colour"
+      },
+      "covers": [],
+      "hair_mode": null,
+      "files": {
+        "all": {
+          "file": "parts/armor/armor.back.t1_pack@all.glb",
+          "sha256": "01af9e15daf45fa2471b70221deccd20dc7cef527a74a384b11aada294343463",
+          "bytes": 120432,
+          "tris": 1082
+        }
+      }
+    },
+    "armor.back.t2": {
+      "slot": "back",
+      "palette": {
+        "metal": "#aeb6cc",
+        "dark": "#1d1e33",
+        "suit_primary": "#f3eef8",
+        "suit_secondary": "#3a50dc",
+        "accent": "#f5b32e",
+        "emit_b": "#ff3c0c"
+      },
+      "families": {
+        "metal": "metal",
+        "dark": "plastic_dark",
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "accent": "plastic_colour"
+      },
+      "covers": [],
+      "hair_mode": null,
+      "files": {
+        "all": {
+          "file": "parts/armor/armor.back.t2_pack@all.glb",
+          "sha256": "3c3d373168552a323413f7fc1323dec6e81cdab829f64ef7ddd25bd2079e1824",
+          "bytes": 127940,
+          "tris": 1416
+        }
+      }
+    },
+    "armor.back.t3": {
+      "slot": "back",
+      "palette": {
+        "metal": "#aeb6cc",
+        "dark": "#1d1e33",
+        "suit_primary": "#3b3456",
+        "suit_secondary": "#6a5c92",
+        "accent": "#e6d6ea",
+        "emit": "#ff3c0c",
+        "emit_b": "#ff4a3a"
+      },
+      "families": {
+        "metal": "metal",
+        "dark": "plastic_dark",
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "accent": "plastic_colour"
+      },
+      "covers": [],
+      "hair_mode": null,
+      "files": {
+        "all": {
+          "file": "parts/armor/armor.back.t3_pack@all.glb",
+          "sha256": "c67771c0a010a101617b69380978ce0ac7bdccd14b78785ff4204facc5c73b9f",
+          "bytes": 170444,
+          "tris": 1662
+        }
+      }
+    },
+    "back.eva_jetpack": {
+      "slot": "back",
+      "palette": {
+        "metal": "#cfddf8",
+        "dark": "#171c36",
+        "suit_primary": "#edf4ff",
+        "suit_secondary": "#304577",
+        "accent": "#ff8a1f",
+        "emit": "#27d3ff",
+        "emit_b": "#ff8a1f"
+      },
+      "families": {
+        "metal": "metal",
+        "dark": "plastic_dark",
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "accent": "plastic_colour"
+      },
+      "covers": [],
+      "hair_mode": null,
+      "files": {
+        "all": {
+          "file": "parts/armor/back.eva_jetpack_pack@all.glb",
+          "sha256": "f0cd7e4d4e2653381468ef4cc3cd22be322fa6ed156519a0fc31fcf1ac1c74b3",
+          "bytes": 196620,
+          "tris": 2332
+        }
+      }
+    }
+  },
+  "packs": {
+    "parts/armor/back.field_pack@all.glb": {
+      "source": "64d1eecfb07cf7f4fc9942e21bea8aecf866c3652f2701ece8af651dc54e2f9a",
+      "sha256": "ff2c98f15d050053f70cc28e07afab45656c034c0b15f929b0be73a2004301b0",
+      "bytes": 19131
+    },
+    "parts/armor/back.engineer_pack@all.glb": {
+      "source": "ade30aefa71dc8de480f591af43d16aa9e26df73a08406a8dfb6b09140abbbde",
+      "sha256": "9c5a3e85d2b429ca83192fe1a061fc5a4ae792c12b26a79a6fa05a14d301b94e",
+      "bytes": 19020
+    },
+    "parts/armor/back.medic_pack@all.glb": {
+      "source": "b6200fa89785d58f2f0bc51be557bc9a0f21263d0cc417804c26682248209b69",
+      "sha256": "1a1b29db9dbce5b6ff340c19d1ea06ca04555921098721a62e2413470f515373",
+      "bytes": 16764
+    },
+    "parts/armor/back.pilot_pack@all.glb": {
+      "source": "0b6d83a1ae4a21ed35ccaecad06148bdab825c85aa6d1190efd7fecf0f1c1576",
+      "sha256": "8ca1d4920dea605785b3dcfa4424d5a1a0058620bbbf1f15463dfdaee722e409",
+      "bytes": 16972
+    },
+    "parts/armor/back.command_pack@all.glb": {
+      "source": "3d9f2cae81c302bbc1290be628a1ffe2d0d344e2802453331b158880f7f247a7",
+      "sha256": "3d8fb089dcb14701035ff6e7f809187b84dbe71d5ed675c5da3fdc70c486f188",
+      "bytes": 18310
+    },
+    "parts/armor/back.security_pack@all.glb": {
+      "source": "8f18f863ed86d48411f8a3d074382f6821fffc61f56fd637de628a58269ea75a",
+      "sha256": "29d3574fb2b2d4a24b779f51dba5121339f069fd9a320c5e9b7b84d0c1a3fbb8",
+      "bytes": 20988
+    },
+    "parts/armor/back.salvage_pack@all.glb": {
+      "source": "252eda8a725f1c87c1d62327568295f5a3931cf120006687dfa7b4a741c8e276",
+      "sha256": "99468dba840bef9f884c6e1cbf6fd2db4908cba622f21d04c5e2b8d926a0683a",
+      "bytes": 22560
+    },
+    "parts/armor/back.scout_pack@all.glb": {
+      "source": "0ead6919b2053fd02bfbe7df96124c4ec112268edc05c388fbccc6b12dd683fc",
+      "sha256": "cdff8b4ef60b4147a3a33919669f97ded10fa90dac5e57f696a9c0b440a61e2c",
+      "bytes": 18947
+    },
+    "parts/armor/back.science_pack@all.glb": {
+      "source": "884f6fb61af1c49f0bf51b5c4847bdb542ce0e109a265abe1041a9d55d96bc55",
+      "sha256": "853c60406a679ce85e426062686c8339ab0e1a46c21b21cfe0573fd96ff086e7",
+      "bytes": 16173
+    },
+    "parts/armor/back.mechanic_pack@all.glb": {
+      "source": "f9f94d98d64f77667c6a236baa4728079508ee0dd681845ce7efd7a8bcffbacd",
+      "sha256": "6c4a4bb56961a883eabc82ed15a3d839ef6434ba9fbbc445d5e160f96bf00247",
+      "bytes": 19518
+    },
+    "parts/armor/armor.back.t0_pack@all.glb": {
+      "source": "6ced98442cb8325b20880ba624fc8872fe958063d059ca7a3161ee37776e677d",
+      "sha256": "7f73853575bd9978c7914dcea577adfa252481bd92bac2686ed4f0ef945b46a9",
+      "bytes": 14755
+    },
+    "parts/armor/armor.back.t1_pack@all.glb": {
+      "source": "01af9e15daf45fa2471b70221deccd20dc7cef527a74a384b11aada294343463",
+      "sha256": "5a280736e500005d861fc8fe2d5f49ac468eb051087011bdeaaaaf95fbcb5594",
+      "bytes": 17592
+    },
+    "parts/armor/armor.back.t2_pack@all.glb": {
+      "source": "3c3d373168552a323413f7fc1323dec6e81cdab829f64ef7ddd25bd2079e1824",
+      "sha256": "6fb6f54806424ac73c2619a869e497fd514a250fbcc0148c74f002ce6747b701",
+      "bytes": 19154
+    },
+    "parts/armor/armor.back.t3_pack@all.glb": {
+      "source": "c67771c0a010a101617b69380978ce0ac7bdccd14b78785ff4204facc5c73b9f",
+      "sha256": "852ce13948a2e94b06e7c5d25e3f8c5ef6664e5626cc90a6af4615d2b76f621e",
+      "bytes": 23221
+    },
+    "parts/armor/back.eva_jetpack_pack@all.glb": {
+      "source": "f0cd7e4d4e2653381468ef4cc3cd22be322fa6ed156519a0fc31fcf1ac1c74b3",
+      "sha256": "6cffa09a0a5f4a3b7f1a6b0fdcc8e9a30c8560257706910566132d738295ce9d",
+      "bytes": 28022
+    }
+  }
+}
