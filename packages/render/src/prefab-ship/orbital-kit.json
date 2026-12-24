@@ -1,7 +1,7 @@
 {
   "surfaceSha256": "32d9869bb179010ac11c33e4e0cbd2813ce07ab87d30abd70d564394a6d6f9bb",
-  "bytes": 11907320,
-  "sha256": "132ee5f0f7e9ba61cb4460e825440851db38305e1da955603501d9043269d11a",
+  "bytes": 12092197,
+  "sha256": "14f467d55b1b7bd5f29449dfb589ac385cba5aefe6fb68dd7a7c2241baf43a4b",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -1124,6 +1124,12 @@
       "sha256": "1e2f16492ca7d236af87bdd0f3f0518968cb0540cb593330e8f5c5cbaff0f495",
       "triangles": 13580,
       "bytes": 901048
+    },
+    {
+      "id": "reactor.xl",
+      "sha256": "f31ba3667005678c8fdd06b14986fe3c5892a34ce3988143a3e872dfb8f98b13",
+      "triangles": 15956,
+      "bytes": 1042112
     },
     {
       "id": "drive.ion-drive.sm",

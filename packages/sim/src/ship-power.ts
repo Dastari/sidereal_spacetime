@@ -4,6 +4,7 @@ import type {
   ShipSystemsReport,
   ShipSystemsMode,
 } from "./ship-systems";
+import { withMount } from "./mount-draw";
 import {
   degradeShipComponent,
   shipPowerDemandKw,
@@ -17,6 +18,8 @@ export interface PowerDevice {
   alive: boolean;
   demandW: number;
   idleW: number;
+  /** Part of the demand that is the drive of a gun mount, beyond its rest. */
+  mountW?: number;
   generationW: number;
   capacityJ: number;
   dischargeW: number;
@@ -61,14 +64,24 @@ export function powerDevices(
       if (!original)
         throw Error("Missing pinned power component " + p.componentId);
       const performance = input.performance?.[p.id] ?? 1;
-      const d = degradeShipComponent(original, performance);
+      const d = withMount(
+        degradeShipComponent(original, performance),
+        p.mountDraw,
+        performance,
+      );
       const connected = d.ports.some((port) => port.channel === "power");
+      const demandW = connected ? shipPowerDemandKw(d, mode, p) * 1000 : 0,
+        idleW = d.power.idleKw * 1000;
       return {
         id: p.id,
         definition: `${original.id}@${original.revision}`,
         alive: performance > 0,
-        demandW: connected ? shipPowerDemandKw(d, mode, p) * 1000 : 0,
-        idleW: d.power.idleKw * 1000,
+        demandW,
+        idleW,
+        ...(p.mountDraw &&
+          demandW > idleW && {
+            mountW: (p.mountDraw.activeKw - p.mountDraw.restKw) * 1000,
+          }),
         generationW: d.power.generationKw * 1000,
         capacityJ: original.power.storageKwh * 3_600_000,
         dischargeW: d.power.maxDischargeKw * 1000,
