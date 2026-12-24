@@ -135,10 +135,13 @@ export function planDroneTrips(
     0,
     Number.isFinite(priorWorkSeconds) ? priorWorkSeconds : 0,
   );
+  // Small deterministic per-drone launch stagger so multi-drone fleets launch one after another
+  // in a steady stream instead of flying as a synchronized clump.
+  const launchStaggerS = 0.85;
   const workers = drones.map((spec, index) => ({
     index,
     spec,
-    clockS: 0,
+    clockS: index * launchStaggerS,
     batteryUsedS: initialUsed % spec.workSeconds,
     activeS: 0,
     tripCount: 0,
@@ -151,10 +154,11 @@ export function planDroneTrips(
     // Pick the drone that will finish its next trip soonest (tie-break by earliest availability).
     workers.sort((a, b) => a.clockS - b.clockS || a.index - b.index);
     const w = workers[0]!;
-    // Count how many idle/ready drones can share the remaining items right now so small jobs
-    // fan out across all drones instead of overloading one drone with a high carry cap.
+    // Count how many idle/ready drones can share the remaining items right now (including
+    // staggered siblings launching right behind this slot) so small jobs fan out cleanly.
+    const readyWindow = Math.max(0.05, launchStaggerS * drones.length);
     const readyCount = workers.filter(
-      (other) => other.clockS <= w.clockS + 0.05,
+      (other) => other.clockS <= w.clockS + readyWindow,
     ).length;
     const fairShare = Math.max(
       1,

@@ -3069,6 +3069,7 @@ async function buildWorld(
       state.mountShipId,
       dt,
       frameStarted,
+      prefabBinding,
     );
     salvagePiles.update(state.salvagePiles ?? [], displayed, dt, {
       matrix: shipRoot.computeWorldMatrix(true),

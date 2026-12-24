@@ -1648,6 +1648,7 @@ export function ownShipBuildQueue(ctx: ReadContext): QueueViewRow[] {
             units: stepWithOrigin.units,
             kind: stepWithOrigin.kind,
             droneLevel: stepWithOrigin.droneLevel ?? 1,
+            commands: stepWithOrigin.commands,
           })
         : "",
       stepStartedMicros: q.stepStartedMicros,

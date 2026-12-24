@@ -160,6 +160,26 @@ describe("ship build queue timing and rules (#986)", () => {
     expect(mid.stage!.progress).toBeGreaterThan(0.2);
     expect(mid.stage!.progress).toBeLessThan(1);
 
+    // Staggered launches + distinct non-clumped paths: early in the build drone 0 is already
+    // outbound with an alloy sheet while a later sibling is still waiting or on a separate lane.
+    const staggered = buildDroneSceneState(
+      { ...base, droneCount: 4, stepUnits: 12 },
+      800,
+      start + 1_200_000n,
+    );
+    expect(staggered.flights).toHaveLength(4);
+    expect(
+      staggered.flights.some((f) => f.phase === "outbound" && f.carryingPiece),
+    ).toBe(true);
+    expect(staggered.flights.some((f) => f.phase === "waiting")).toBe(true);
+    const midFlight = buildDroneSceneState(
+      { ...base, droneCount: 4, stepUnits: 12 },
+      3_500,
+      start + 4_000_000n,
+    );
+    const ys = new Set(midFlight.flights.map((f) => f.position[1].toFixed(2)));
+    expect(ys.size).toBeGreaterThanOrEqual(3);
+
     // Waiting for missing material parks drones visibly with paused stage cage.
     const waiting = buildDroneSceneState(
       { ...base, status: "paused_missing_material" },
