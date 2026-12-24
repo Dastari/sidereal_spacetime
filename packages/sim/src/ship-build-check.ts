@@ -1,10 +1,15 @@
+import { insideOutline } from "@sidereal/content/construction-grammar";
 import {
   deriveInterior,
+  placeMount,
   prefabOrigin,
+  prefabPilotChair,
   validateShipPrefab,
+  volumeGeometry,
   type PrefabComponentCatalog,
   type PrefabIssue,
   type PrefabIssueRef,
+  type PrefabMount,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import {
@@ -26,6 +31,46 @@ const INWARD = {
   port: [0, -1],
   starboard: [0, 1],
 } as const;
+const OUTWARD = {
+  fore: [1, 0],
+  aft: [-1, 0],
+  port: [0, 1],
+  starboard: [0, -1],
+} as const;
+
+/** Checks whether a propulsion mount's exhaust plume is clear of hull/wing volumes (#940). */
+export function engineExhaustBlocked(
+  ship: ShipPrefabDocumentV1,
+  mount: PrefabMount,
+  catalog: PrefabComponentCatalog,
+): boolean {
+  if (mount.attach !== "face") return false;
+  const spec = catalog.get(mount.component);
+  if (!spec || spec.category !== "propulsion") return false;
+  const normal = mount.normal ?? "aft";
+  const [nx, ny] = OUTWARD[normal];
+  const geoms = ship.volumes.map(volumeGeometry);
+  const place = placeMount(mount, spec, geoms, ship);
+  const half = Math.max(0.15, spec.cells[0] / 2 - 0.1);
+  const plumeM = Math.max(4, spec.cells[0] * 3);
+  for (let dist = 0.4; dist <= plumeM; dist += 0.25) {
+    for (const across of [-half, 0, half]) {
+      const px = mount.at[0] + nx * dist - ny * across;
+      const py = mount.at[1] + ny * dist + nx * across;
+      if (
+        geoms.some(
+          (g) =>
+            g.outline &&
+            g.z[0] < place.z[1] &&
+            place.z[0] < g.z[1] &&
+            insideOutline(g.outline, px, py),
+        )
+      )
+        return true;
+    }
+  }
+  return false;
+}
 
 /** What `validateShipPrefab` only warns of, so that every ship that exists still loads, and what
  * stops a new design from being built. */
@@ -84,6 +129,50 @@ export function shipBuildProblems(
     .map((i) => ({ ...i, severity: "error" as const }));
   const stop = (code: string, message: string, ref: PrefabIssueRef) =>
     problems.push({ severity: "error", code, message, ref });
+
+  // Closed hull check: every deck hull volume must stay a single closed shape with no holes.
+  for (const vol of ship.volumes) {
+    if (vol.kind !== "hull") continue;
+    const geom = volumeGeometry(vol);
+    if (
+      !geom.outline ||
+      geom.outline.outer.length < 3 ||
+      geom.outline.holes.length > 0
+    )
+      stop(
+        "hull.not-closed",
+        "The hull must stay one closed shape with no holes or split parts",
+        { kind: "volume", id: vol.id },
+      );
+  }
+
+  // Engines need free exhaust space behind their nozzles.
+  for (const m of ship.mounts) {
+    if (!engineExhaustBlocked(ship, m, catalog)) continue;
+    const label = catalog.get(m.component)?.label ?? m.component;
+    stop("engine.exhaust-blocked", `${label} exhaust is blocked by the hull`, {
+      kind: "mount",
+      id: m.id,
+    });
+  }
+
+  // Helm console must have its pilot chair standing right in front of it.
+  const hasHelm = ship.mounts.some(
+    (m) =>
+      m.attach === "interior" && catalog.get(m.component)?.station === "pilot",
+  );
+  if (!hasHelm)
+    stop(
+      "helm.missing",
+      "The ship needs a helm console so somebody can fly it",
+      { kind: "document" },
+    );
+  else if (!prefabPilotChair(ship, catalog))
+    stop(
+      "helm.no-chair",
+      "The helm needs a pilot chair standing right in front of it",
+      { kind: "document" },
+    );
 
   if (!ship.mounts.some((m) => m.component.startsWith("computer-core.")))
     stop(

@@ -332,7 +332,7 @@ export function buildQueueSteps(
 
     const first = stepCommands[0]!;
     const kind: BuildQueueStep["kind"] =
-      first.do === "remove"
+      first.do === "remove" || first.do === "hull-remove"
         ? "remove"
         : first.do === "move"
           ? "move"
@@ -340,6 +340,14 @@ export function buildQueueSteps(
             ? "replace"
             : "install";
     const label = (() => {
+      if (first.do === "hull-add")
+        return stepCommands.length > 1
+          ? `${stepCommands.length} hull tiles`
+          : "Hull tile";
+      if (first.do === "hull-remove")
+        return stepCommands.length > 1
+          ? `Remove ${stepCommands.length} hull tiles`
+          : "Remove hull tile";
       if (stepOrd.goesIn.length)
         return stepOrd.goesIn.map((p) => p.name).join(", ");
       if (stepOrd.comesOut.length)
@@ -416,24 +424,34 @@ export function buildQueueSteps(
             ) * 0.5,
           ),
         );
+      if (units === 0 && billUnits(backBill) > 0)
+        units = Math.max(1, Math.ceil(billUnits(backBill) * 0.5));
       if (units === 0) units = 1;
     }
 
+    const hullTarget: readonly [number, number] | undefined =
+      first.do === "hull-add" || first.do === "hull-remove"
+        ? [first.cell[0] + 0.5, first.cell[1] + 0.5]
+        : undefined;
     const targetPiece =
       stepOrd.goesIn[0] ??
       stepOrd.moves[0]?.to ??
       stepOrd.comesOut[0] ??
       piecesNext.find((p) => "id" in first && p.id === first.id) ??
       piecesNow.find((p) => "id" in first && p.id === first.id);
-    const targetPlanAt: readonly [number, number] | undefined = targetPiece
-      ? [
-          (targetPiece.rect[0] + targetPiece.rect[2]) / 2,
-          (targetPiece.rect[1] + targetPiece.rect[3]) / 2,
-        ]
-      : undefined;
-    const targetExterior = targetPiece
-      ? targetPiece.kind === "roof" || targetPiece.kind === "side"
-      : false;
+    const targetPlanAt: readonly [number, number] | undefined =
+      hullTarget ??
+      (targetPiece
+        ? [
+            (targetPiece.rect[0] + targetPiece.rect[2]) / 2,
+            (targetPiece.rect[1] + targetPiece.rect[3]) / 2,
+          ]
+        : undefined);
+    const targetExterior = hullTarget
+      ? true
+      : targetPiece
+        ? targetPiece.kind === "roof" || targetPiece.kind === "side"
+        : false;
 
     const { workSeconds, durationMicros } = stepDurationMicros(
       units,

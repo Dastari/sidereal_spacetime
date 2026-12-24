@@ -11,7 +11,13 @@ import {
   SHIP_BUILD_SHOP_ID,
   type ShipsAtCounter,
 } from "@sidereal/sim/ship-build-quote";
-import type { VesselCommand } from "@sidereal/sim/vessel-edit";
+import {
+  editVessel,
+  hullAddCandidates,
+  PLAYER_PROFILE,
+  type VesselCommand,
+} from "@sidereal/sim/vessel-edit";
+import { shipOrder } from "@sidereal/sim/ship-order";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { shipsAtCounter } from "./ship-build";
@@ -864,4 +870,93 @@ it("refuses cancel away from a station when containers are full instead of overl
   // No overlapping coordinates.
   const coords = new Set(returned.map((i: any) => `${i.x},${i.y}`));
   expect(coords.size).toBe(returned.length);
+}, 120_000);
+
+it("builds an exterior hull tile via the drone build queue and applies it to the live ship (#940)", () => {
+  if (shipBuildMode(db()) !== "queue") {
+    operator((ctx) =>
+      worldModule.operatorSetShipBuildMode(ctx, {
+        operationId: `mode-queue-hull-${++ops}`,
+        mode: "queue",
+      }),
+    );
+  }
+  // Re-dock at station with queue mode enabled.
+  const berth = shipBerths(KEYSTONE_PLAN).find((b) => b.kind === "collar")!;
+  const binding = shipPrefabBinding(db(), S)!;
+  const entryId = binding.eva!.entries[0]!.id;
+  const candidates = hullAddCandidates(
+    binding.doc,
+    binding.catalog,
+    PLAYER_PROFILE,
+  );
+  expect(candidates.length).toBeGreaterThan(0);
+  const cell = candidates[0]!;
+  const after = editVessel(binding.doc, [{ do: "hull-add", cell }], {
+    catalog: binding.catalog,
+    profile: PLAYER_PROFILE,
+  });
+  expect(after.ok).toBe(true);
+  if (!after.ok) return;
+  const ord = shipOrder(binding.doc, after.document, binding.catalog);
+
+  operator((ctx) => {
+    if (!ctx.db.stationBerthClaim.shipId.find(S)) {
+      ctx.db.stationBerthClaim.insert({
+        shipId: S,
+        stationId: STATION,
+        berthKey: `${STATION}/${berth.id}`,
+        berthId: berth.id,
+        wantedBerthId: "",
+        entryId,
+        kind: "collar",
+        characterId: me,
+        phase: "docked",
+        collarM: 0,
+        shiftM: 0,
+        fromX: 0,
+        fromY: 0,
+        fromVx: 0,
+        fromVy: 0,
+        fromHeading: 0,
+        fromOmega: 0,
+        toX: 0,
+        toY: 0,
+        toHeading: 0,
+        moveSeconds: 0,
+        collarOut: true,
+        doorOpened: false,
+        queuedMicros: 0n,
+        expiresMicros: 0n,
+        phaseMicros: 0n,
+        revision: 1n,
+      });
+    }
+    const actor = ctx.db.character.id.find(me)!;
+    for (const [defId, qty] of Object.entries(ord.needs)) {
+      keepFreight(ctx, actor, STATION, defId, "common", qty, Infinity);
+    }
+  });
+
+  const beforeTiles = binding.doc.volumes[0]!.tiles.length;
+  const expectedInstanceRevision = instance().revision;
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, {
+      shipId: S,
+      expectedInstanceRevision,
+      commandsJson: JSON.stringify([{ do: "hull-add", cell }]),
+      operationId: `hull-tile-queue-${++ops}`,
+    }),
+  );
+
+  const q = db().shipBuildQueue.shipId.find(S)!;
+  expect(q).toBeTruthy();
+  advanceTo(q.stepFinishesMicros + 1n);
+  const wake = db().shipBuildWake.shipId.find(S)!;
+  operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake }));
+
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  expect(shipPrefabBinding(db(), S)!.doc.volumes[0]!.tiles.length).toBe(
+    beforeTiles + 1,
+  );
 }, 120_000);

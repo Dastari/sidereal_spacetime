@@ -1,4 +1,7 @@
-import { isSideGun } from "@sidereal/content/ship-mount-tiles";
+import {
+  isSideGun,
+  mountTileRequired,
+} from "@sidereal/content/ship-mount-tiles";
 import {
   deriveInterior,
   fixtureDesignTexels,
@@ -8,17 +11,24 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { cabinPiece } from "@sidereal/content/cabin-furniture";
 import { nameText } from "@sidereal/canvas-ui/kit";
+import { shipBuildProblems } from "@sidereal/sim/ship-build-check";
 import {
   canPlace,
   carriedPieces,
   editVessel,
+  engineSockets,
+  hullAddCandidates,
+  hullRemoveCandidates,
   PLAYER_PROFILE,
   sideGunArcClearance,
   sideGunSlots,
+  snapEngine,
   snapPiece,
   snapSideGun,
   vesselPieceName,
   vesselPieces,
+  type EngineSocket,
+  type SideGunArcClearance,
   type SideGunSlot,
   type Turn,
   type VesselCommand,
@@ -26,6 +36,11 @@ import {
   type VesselProblem,
   type VesselProfile,
 } from "@sidereal/sim/vessel-edit";
+
+export const HULL_ADD_TOOL = "__hull-add__";
+export const HULL_REMOVE_TOOL = "__hull-remove__";
+export const isHullTool = (what: string) =>
+  what === HULL_ADD_TOOL || what === HULL_REMOVE_TOOL;
 
 const TURNS: readonly Turn[] = ["fore", "port", "aft", "starboard"];
 interface Step {
@@ -70,13 +85,37 @@ export function createShipDesign(
     swapping: { id: string; fits: readonly string[] } | undefined,
     fitting: { what: string; places: readonly string[] } | undefined,
     sideSlots: readonly SideGunSlot[] = [],
+    engineSlots: readonly EngineSocket[] = [],
+    hullCells: readonly [number, number][] = [],
     near: readonly [number, number] | undefined,
     serial = 0;
   const sideGunSpec = (what: string) => {
     const part = catalog.get(what);
     return part && isSideGun(part) ? part : undefined;
   };
-  const name = (what: string) => vesselPieceName(what, catalog);
+  const engineSpec = (what: string) => {
+    const part = catalog.get(what);
+    return part &&
+      part.category === "propulsion" &&
+      (part.attach.includes("face") || part.attach.includes("rear"))
+      ? part
+      : undefined;
+  };
+  const openRoofSpec = (what: string) => {
+    const part = catalog.get(what);
+    return part &&
+      part.attach.includes("top") &&
+      !part.attach.includes("interior") &&
+      !mountTileRequired(part.category)
+      ? part
+      : undefined;
+  };
+  const name = (what: string) =>
+    what === HULL_ADD_TOOL
+      ? "Add hull tile"
+      : what === HULL_REMOVE_TOOL
+        ? "Remove hull tile"
+        : vesselPieceName(what, catalog);
   // Walls and floors do not change in the first version.
   const floors = deriveInterior(original, 0, catalog).floors.map(
     ({ cell: [x, y], extentM: [w, h] = [1, 1] }) =>
@@ -91,7 +130,21 @@ export function createShipDesign(
     ship = edit.document;
     swapping = undefined;
     fitting = undefined;
-    problems = edit.problems;
+    const baseProblems = new Set(
+      shipBuildProblems(original, catalog).map((p) => p.message),
+    );
+    const buildRules = shipBuildProblems(ship, catalog)
+      .filter((p) => !baseProblems.has(p.message))
+      .map((p) => ({
+        code: p.code,
+        text: p.message,
+        ...("id" in p.ref ? { piece: p.ref.id } : {}),
+      }));
+    const seenTexts = new Set(edit.problems.map((p) => p.text));
+    problems = [
+      ...edit.problems,
+      ...buildRules.filter((p) => !seenTexts.has(p.text)),
+    ];
     pieces = vesselPieces(ship, catalog);
     if (!pieces.some(({ id }) => id === selected)) selected = undefined;
     return edit;
@@ -141,8 +194,10 @@ export function createShipDesign(
     swapping = undefined;
     fitting = undefined;
     sideSlots = [];
+    engineSlots = [];
+    hullCells = [];
   };
-  const refreshSideSlots = () => {
+  const refreshExteriorGuides = () => {
     sideSlots =
       held && sideGunSpec(held.what)
         ? sideGunSlots(ship, held.what, {
@@ -151,6 +206,20 @@ export function createShipDesign(
             ignoreId: held.from?.id,
           })
         : [];
+    engineSlots =
+      held && engineSpec(held.what)
+        ? engineSockets(ship, held.what, {
+            catalog,
+            profile,
+            ignoreId: held.from?.id,
+          })
+        : [];
+    hullCells =
+      held?.what === HULL_ADD_TOOL
+        ? hullAddCandidates(ship, catalog, profile)
+        : held?.what === HULL_REMOVE_TOOL
+          ? hullRemoveCandidates(ship, catalog, profile)
+          : [];
   };
   const replace = (old: VesselPiece, what: string) => {
     const swap = replacing(old.id, what);
@@ -163,8 +232,16 @@ export function createShipDesign(
   const wanted = () => {
     if (!held || !near) return undefined;
     const { id, what, turn, from } = held;
+    if (isHullTool(what)) {
+      const cell: [number, number] = [Math.floor(near[0]), Math.floor(near[1])];
+      return { id, what, turn: "fore" as Turn, at: cell };
+    }
     if (sideGunSpec(what)) {
       const snapped = snapSideGun(ship, what, near, { catalog });
+      return { id, what, turn: snapped.turn, at: snapped.at };
+    }
+    if (engineSpec(what)) {
+      const snapped = snapEngine(ship, what, near, { catalog });
       return { id, what, turn: snapped.turn, at: snapped.at };
     }
     return {
@@ -230,14 +307,30 @@ export function createShipDesign(
       const old = pieces.find((p) => p.id === swapping?.id);
       return old ? replace(old, what) : [];
     },
-    /** Whether something on the hull could make room for this part (or free side tiles for a side gun). */
+    /** Whether something on the hull could make room for this part (or free side/engine/roof/hull spots). */
     hasPlace: (what: string) =>
-      sideGunSpec(what)
-        ? sideGunSlots(ship, what, { catalog, profile }).length > 0
-        : pieces.some((p) => sameSocket(what, p.what)),
+      what === HULL_ADD_TOOL
+        ? hullAddCandidates(ship, catalog, profile).length > 0
+        : what === HULL_REMOVE_TOOL
+          ? hullRemoveCandidates(ship, catalog, profile).length > 0
+          : sideGunSpec(what)
+            ? sideGunSlots(ship, what, { catalog, profile }).length > 0
+            : engineSpec(what)
+              ? engineSockets(ship, what, { catalog, profile }).length > 0
+              : openRoofSpec(what)
+                ? true
+                : pieces.some((p) => sameSocket(what, p.what)),
     /** Free port/starboard hull slots while holding a side gun (#1055). */
     get sideSlots() {
       return sideSlots;
+    },
+    /** Free aft/side hull sockets while holding an engine/thruster (#940). */
+    get engineSlots() {
+      return engineSlots;
+    },
+    /** Valid 1 × 1 m hull cells while holding the add/remove hull tile tool (#940). */
+    get hullCells() {
+      return hullCells;
     },
     /** Firing arc clearance of a placed side gun, or undefined for other pieces (#1055). */
     arcFor(piece: VesselPiece | undefined) {
@@ -271,13 +364,23 @@ export function createShipDesign(
         part = catalog.get(what);
       letGo();
       selected = undefined;
-      if (!part || part.attach.includes("interior") || isSideGun(part)) {
+      if (isHullTool(what)) {
+        held = { id: what, what, turn: "fore" };
+        refreshExteriorGuides();
+      } else if (
+        !part ||
+        part.attach.includes("interior") ||
+        isSideGun(part) ||
+        engineSpec(what) ||
+        openRoofSpec(what)
+      ) {
         held = {
           id: freshId(what),
           what,
-          turn: part && isSideGun(part) ? "port" : turn,
+          turn:
+            part && isSideGun(part) ? "port" : engineSpec(what) ? "aft" : turn,
         };
-        refreshSideSlots();
+        refreshExteriorGuides();
       } else
         fitting = {
           what,
@@ -292,7 +395,11 @@ export function createShipDesign(
         !from ||
         (from.kind !== "part" &&
           from.kind !== "furniture" &&
-          !(from.kind === "side" && sideGunSpec(from.what)))
+          !(
+            from.kind === "side" &&
+            (sideGunSpec(from.what) || engineSpec(from.what))
+          ) &&
+          !(from.kind === "roof" && openRoofSpec(from.what)))
       )
         return;
       letGo();
@@ -301,7 +408,7 @@ export function createShipDesign(
         (from.rect[0] + from.rect[2]) / 2,
         (from.rect[1] + from.rect[3]) / 2,
       ];
-      refreshSideSlots();
+      refreshExteriorGuides();
     },
     point(at: readonly [number, number] | undefined) {
       near = at;
@@ -319,6 +426,34 @@ export function createShipDesign(
     preview() {
       const at = wanted();
       if (!at) return undefined;
+      if (isHullTool(at.what)) {
+        const cell: [number, number] = [at.at[0], at.at[1]];
+        const cmd: VesselCommand =
+          at.what === HULL_ADD_TOOL
+            ? { do: "hull-add", cell }
+            : { do: "hull-remove", cell };
+        const check = editVessel(ship, [cmd], { catalog, profile });
+        const problem = check.ok ? undefined : check.problems[0];
+        return {
+          ...{ why: problem?.text, code: problem?.code },
+          firingArc: undefined as SideGunArcClearance | undefined,
+          pieces: [
+            {
+              id: at.what,
+              kind: "side" as const,
+              what: at.what,
+              name: name(at.what),
+              at: cell,
+              rect: [cell[0], cell[1], cell[0] + 1, cell[1] + 1] as [
+                number,
+                number,
+                number,
+                number,
+              ],
+            },
+          ],
+        };
+      }
       const boxes = carriedPieces(ship, at, { catalog });
       const problem = canPlace(ship, at, { catalog, profile })[0];
       const isSide = !!sideGunSpec(at.what);
@@ -344,9 +479,12 @@ export function createShipDesign(
               .map((b) => ({
                 id: b.id,
                 component: b.what,
-                attach: sideGunSpec(b.what)
-                  ? ("face" as const)
-                  : ("interior" as const),
+                attach:
+                  sideGunSpec(b.what) || engineSpec(b.what)
+                    ? ("face" as const)
+                    : openRoofSpec(b.what)
+                      ? ("top" as const)
+                      : ("interior" as const),
                 at: b.at,
                 normal: b.turn,
               })),
@@ -367,6 +505,19 @@ export function createShipDesign(
     place() {
       const at = wanted();
       if (!at || !held) return [];
+      if (isHullTool(at.what)) {
+        const cell: [number, number] = [at.at[0], at.at[1]];
+        const cmd: VesselCommand =
+          at.what === HULL_ADD_TOOL
+            ? { do: "hull-add", cell }
+            : { do: "hull-remove", cell };
+        const said = change(
+          at.what === HULL_ADD_TOOL ? "Add hull tile" : "Remove hull tile",
+          [cmd],
+        );
+        if (!said.length) refreshExteriorGuides();
+        return said;
+      }
       const { from } = held;
       const { id, what, turn } = at;
       const said = change(`${from ? "Move" : "Add"} ${nameText(name(what))}`, [
@@ -379,10 +530,12 @@ export function createShipDesign(
         selected = id;
         held = undefined;
         sideSlots = [];
+        engineSlots = [];
+        hullCells = [];
       } // One more of the same, as from a box of them.
       else {
         held = { ...held, id: freshId(what) };
-        refreshSideSlots();
+        refreshExteriorGuides();
       }
       return [];
     },
@@ -450,6 +603,7 @@ export function hasFloorFor(
 
 /** Metres from the deck to the top of a piece, for the box around it. */
 export function pieceHeight(what: string, catalog: PrefabComponentCatalog) {
+  if (isHullTool(what)) return 2.31;
   const part = catalog.get(what);
   return (
     (part?.heightTexels ??

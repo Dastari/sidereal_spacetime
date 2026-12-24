@@ -262,6 +262,9 @@ export function readOrder(
         return { ...c, id: known(c.id), newId: fresh(c.newId) };
       case "restore":
         return fail("This order cannot be read");
+      case "hull-add":
+      case "hull-remove":
+        return c;
       default:
         return { ...c, id: known(c.id) };
     }
@@ -709,7 +712,13 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
   const after = designAfter(berthed, commands);
   assertShipSizeAllowed(ctx, actor.id, design.sizeClass, after.sizeClass);
   const order = shipOrder(design, after, catalog);
-  if (!order.goesIn.length && !order.comesOut.length && !order.moves.length)
+  if (
+    !order.goesIn.length &&
+    !order.comesOut.length &&
+    !order.moves.length &&
+    !Object.keys(order.needs).length &&
+    !Object.keys(order.left).length
+  )
     fail("Nothing would change");
   const storage = matchStorage(ctx, berthed, after);
 

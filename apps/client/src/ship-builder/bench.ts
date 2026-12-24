@@ -18,14 +18,17 @@ import {
   volumeGeometry,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { isSideGun } from "@sidereal/content/ship-mount-tiles";
+import {
+  isSideGun,
+  mountTileRequired,
+} from "@sidereal/content/ship-mount-tiles";
 import type { FreeCamera, FreeCameraView, LooseShow } from "@sidereal/render";
 import { shipOrder } from "@sidereal/sim/ship-order";
 import type { VesselPiece } from "@sidereal/sim/vessel-edit";
 import type { VesselPlan } from "@sidereal/sim/vessel-plan";
 import type { FlightKey } from "../developer/flight";
 import { createBuilderCamera } from "./camera";
-import { pieceHeight, type ShipDesign } from "./design";
+import { isHullTool, pieceHeight, type ShipDesign } from "./design";
 import { pieceUnder, planFrame, type ShipPose } from "./plan-frame";
 import {
   numberGroups,
@@ -106,12 +109,16 @@ const around = ([x0, y0, x1, y1]: readonly number[]) =>
 export function looseShow(design: ShipDesign, modelled = true): LooseShow {
   const order = shipOrder(design.original, design.ship, design.catalog),
     preview = design.preview(),
-    loosePiece = ({ kind, what }: VesselPiece) =>
-      kind === "part" ||
-      kind === "furniture" ||
-      (kind === "side" &&
-        !!design.catalog.get(what) &&
-        isSideGun(design.catalog.get(what)!)),
+    loosePiece = ({ kind, what }: VesselPiece) => {
+      if (isHullTool(what)) return false;
+      if (kind === "part" || kind === "furniture") return true;
+      const spec = design.catalog.get(what);
+      if (!spec) return false;
+      if (kind === "side")
+        return isSideGun(spec) || spec.category === "propulsion";
+      if (kind === "roof") return !mountTileRequired(spec.category);
+      return false;
+    },
     inHand = new Set(preview?.pieces.map(({ id }) => id)),
     { from } = design.held ?? {};
   return {
@@ -122,10 +129,12 @@ export function looseShow(design: ShipDesign, modelled = true): LooseShow {
           ...[...order.goesIn, ...order.moves.map(({ to }) => to)]
             .filter((p) => loosePiece(p) && !inHand.has(p.id))
             .map((piece) => ({ piece, tint: "plan" as const })),
-          ...(preview?.pieces ?? []).map((piece) => ({
-            piece,
-            tint: preview!.why ? ("blocked" as const) : ("fits" as const),
-          })),
+          ...(preview?.pieces ?? [])
+            .filter((p) => !isHullTool(p.what))
+            .map((piece) => ({
+              piece,
+              tint: preview!.why ? ("blocked" as const) : ("fits" as const),
+            })),
         ]
       : [],
     hidden: [

@@ -41,6 +41,7 @@ import {
   type PrefabMount,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { engineExhaustBlocked } from "./ship-build-check";
 import { outsidePlan, vesselPlan } from "./vessel-plan";
 
 /**
@@ -88,7 +89,11 @@ export type VesselCommand =
   /** Another piece on the same spot. Buttons and wires of the old one go to the new one. */
   | { do: "replace"; id: string; newId: string; what: string }
   /** Only undo makes it; it is checked like "place". */
-  | { do: "restore"; piece: StoredPiece };
+  | { do: "restore"; piece: StoredPiece }
+  /** Add one 1 × 1 m hull tile inside the hull plan border (#940). */
+  | { do: "hull-add"; cell: [number, number] }
+  /** Remove one 1 × 1 m exterior hull tile outside rooms (#940). */
+  | { do: "hull-remove"; cell: [number, number] };
 
 export interface VesselProblem {
   code: string;
@@ -264,6 +269,7 @@ const PLAIN: Readonly<Record<string, string>> = {
   "mount.off-face": "needs a straight side of the hull",
   "mount.face-grid": "has to stand on whole tiles",
   "mount.barrels": "points into the hull",
+  "engine.exhaust-blocked": "exhaust is blocked by the hull",
   "mount.side-engines-only": "does not go on the side of a hull",
   "mount.attach": "cannot stand here",
   "mount.tile-required": "needs a roof mount",
@@ -394,6 +400,12 @@ function issuesOf(
           : []),
       ])
         said.push(say(all, i, m.id, name, catalog));
+      if (engineExhaustBlocked(all, m, catalog))
+        said.push({
+          code: "engine.exhaust-blocked",
+          text: `${name} exhaust is blocked by the hull`,
+          piece: m.id,
+        });
     });
     const body = bodies.filter((b) => b.id === m.id);
     const add = (code: string, text: string) =>
@@ -566,6 +578,19 @@ function pieceOf({ id, what, at, turn, on }: Wanted, catalog: Catalog): Made {
         attach: "face",
         at,
         normal: turn ?? "port",
+      } as PrefabMount,
+    };
+  if (
+    spec.category === "propulsion" &&
+    (spec.attach.includes("face") || spec.attach.includes("rear"))
+  )
+    return {
+      mount: {
+        id,
+        component: what,
+        attach: "face",
+        at,
+        normal: turn ?? "aft",
       } as PrefabMount,
     };
   if (mountTileRequired(spec.category))
@@ -804,6 +829,13 @@ function readCommand(value: unknown): VesselCommand {
         },
       };
     }
+    case "hull-add":
+    case "hull-remove": {
+      const cell = spot(fields(value, ["do", "cell"]).cell);
+      if (!Number.isInteger(cell[0]) || !Number.isInteger(cell[1]))
+        throw new Refused("command", "A hull tile must stand on whole metres");
+      return { do: kind, cell };
+    }
     default:
       throw new Refused("command", "There is no such command");
   }
@@ -880,6 +912,11 @@ function placed(w: Working, piece: Wanted, from?: Wanted) {
           `${vesselPieceName(spec.id, w.catalog)} has to stand on whole tiles`,
           piece.id,
         );
+      return made;
+    }
+    if (spec && spec.category === "propulsion") {
+      if (!at.every((n) => onLine(n, 0.5)))
+        throw new Refused("grid", "This place is between the lines", piece.id);
       return made;
     }
   }
@@ -984,21 +1021,23 @@ function apply(w: Working, c: VesselCommand) {
     case "move": {
       const found = existing(w, c.id);
       const kind = kindOf(found);
-      const sideGun =
+      const spec =
+        "mount" in found ? w.catalog.get(found.mount.component) : undefined;
+      const faceMovable =
         "mount" in found &&
         found.mount.attach === "face" &&
-        !!w.catalog.get(found.mount.component) &&
-        isSideGun(w.catalog.get(found.mount.component)!);
-      if ((kind === "side" && !sideGun) || kind === "door")
+        !!spec &&
+        (isSideGun(spec) || spec.category === "propulsion");
+      if ((kind === "side" && !faceMovable) || kind === "door")
         throw new Refused(
           "piece.fixed",
           "This piece belongs to the hull",
           c.id,
         );
-      if (sideGun && c.do === "turn")
+      if (faceMovable && c.do === "turn")
         throw new Refused(
           "piece.fixed",
-          "A side gun faces out from the side of the hull",
+          "This piece faces out from the hull face it stands on",
           c.id,
         );
       const partner = partnerOf(w.doc, c.id, w.catalog);
@@ -1050,12 +1089,14 @@ function apply(w: Working, c: VesselCommand) {
     case "remove": {
       const found = existing(w, c.id);
       const kind = kindOf(found);
-      const sideGun =
+      const spec =
+        "mount" in found ? w.catalog.get(found.mount.component) : undefined;
+      const faceRemovable =
         "mount" in found &&
         found.mount.attach === "face" &&
-        !!w.catalog.get(found.mount.component) &&
-        isSideGun(w.catalog.get(found.mount.component)!);
-      if ((kind === "side" && !sideGun) || kind === "door")
+        !!spec &&
+        (isSideGun(spec) || spec.category === "propulsion");
+      if ((kind === "side" && !faceRemovable) || kind === "door")
         throw new Refused(
           "piece.fixed",
           "This piece belongs to the hull. It can only be replaced",
@@ -1151,6 +1192,136 @@ function apply(w: Working, c: VesselCommand) {
       }
       w.changed.add(c.id).add(c.newId);
       undo({ do: "replace", id: c.newId, newId: c.id, what: was.what });
+      return;
+    }
+    case "hull-add": {
+      const [x, y] = c.cell;
+      const hullIdx = w.doc.volumes.findIndex(
+        (v) => v.kind === "hull" && v.deck === 0,
+      );
+      if (hullIdx < 0)
+        throw new Refused("hull.missing", "This ship has no deck hull");
+      const plan = w.profile.withinPlan && vesselPlan(w.doc);
+      if (plan && outsidePlan(plan, [x, y, x + 1, y + 1]))
+        throw new Refused(
+          "plan.outside",
+          `Outside your plan of ${plan.length} × ${plan.width} m`,
+        );
+      const hull = w.doc.volumes[hullIdx]!;
+      const cellKey = (cx: number, cy: number) => `${cx},${cy}`;
+      const existingCells = new Set(hull.tiles.map((t) => cellKey(t.x, t.y)));
+      if (existingCells.has(cellKey(x, y)))
+        throw new Refused("hull.occupied", "A hull tile already stands here");
+      const otherHit = w.doc.volumes.some(
+        (v, idx) =>
+          idx !== hullIdx && v.tiles.some((t) => t.x === x && t.y === y),
+      );
+      if (otherHit)
+        throw new Refused(
+          "hull.occupied",
+          "Another part of the hull stands here",
+        );
+      const touches = [
+        [x + 1, y],
+        [x - 1, y],
+        [x, y + 1],
+        [x, y - 1],
+      ].some(([nx, ny]) => existingCells.has(cellKey(nx!, ny!)));
+      if (!touches)
+        throw new Refused(
+          "hull.disconnected",
+          "A hull tile must touch the rest of the hull",
+        );
+      const nextHull = {
+        ...hull,
+        tiles: [
+          ...hull.tiles,
+          {
+            shape: "square" as const,
+            x,
+            y,
+            rot: 0 as const,
+            reflected: false,
+          },
+        ],
+      };
+      const geom = volumeGeometry(nextHull);
+      if (!geom.outline || geom.outline.holes.length > 0)
+        throw new Refused(
+          "hull.not-closed",
+          "The hull must stay one closed shape with no holes",
+        );
+      w.doc = {
+        ...w.doc,
+        volumes: swapped(w.doc.volumes, hullIdx, 1, nextHull),
+      };
+      undo({ do: "hull-remove", cell: [x, y] });
+      return;
+    }
+    case "hull-remove": {
+      const [x, y] = c.cell;
+      const hullIdx = w.doc.volumes.findIndex(
+        (v) => v.kind === "hull" && v.deck === 0,
+      );
+      if (hullIdx < 0)
+        throw new Refused("hull.missing", "This ship has no deck hull");
+      const hull = w.doc.volumes[hullIdx]!;
+      const tileIdx = hull.tiles.findIndex((t) => t.x === x && t.y === y);
+      if (tileIdx < 0)
+        throw new Refused("hull.empty", "There is no hull tile here to remove");
+      if (hull.tiles.length <= 1)
+        throw new Refused(
+          "hull.not-closed",
+          "The ship cannot lose its last hull tile",
+        );
+      const inRoom = w.doc.rooms.some(
+        (r) =>
+          (r.deck ?? 0) === 0 &&
+          x >= r.rect[0] &&
+          x < r.rect[2] &&
+          y >= r.rect[1] &&
+          y < r.rect[3],
+      );
+      if (inRoom) throw new Refused("hull.room", "A room stands on this tile");
+      const nextTiles = swapped(hull.tiles, tileIdx, 1);
+      // Verify remaining tiles stay 4-connected and closed with no holes.
+      const cellKey = (cx: number, cy: number) => `${cx},${cy}`;
+      const remaining = new Set(nextTiles.map((t) => cellKey(t.x, t.y)));
+      const seen = new Set<string>();
+      const queue: [number, number][] = [[nextTiles[0]!.x, nextTiles[0]!.y]];
+      seen.add(cellKey(queue[0]![0], queue[0]![1]));
+      while (queue.length) {
+        const [cx, cy] = queue.shift()!;
+        for (const [nx, ny] of [
+          [cx + 1, cy],
+          [cx - 1, cy],
+          [cx, cy + 1],
+          [cx, cy - 1],
+        ]) {
+          const k = cellKey(nx!, ny!);
+          if (remaining.has(k) && !seen.has(k)) {
+            seen.add(k);
+            queue.push([nx!, ny!]);
+          }
+        }
+      }
+      if (seen.size !== remaining.size)
+        throw new Refused(
+          "hull.not-closed",
+          "Removing this tile would split the hull",
+        );
+      const nextHull = { ...hull, tiles: nextTiles };
+      const geom = volumeGeometry(nextHull);
+      if (!geom.outline || geom.outline.holes.length > 0)
+        throw new Refused(
+          "hull.not-closed",
+          "The hull must stay one closed shape with no holes",
+        );
+      w.doc = {
+        ...w.doc,
+        volumes: swapped(w.doc.volumes, hullIdx, 1, nextHull),
+      };
+      undo({ do: "hull-add", cell: [x, y] });
       return;
     }
   }
@@ -1469,4 +1640,211 @@ export function sideGunArcClearance(
     freePercent: Math.round((freeCount / count) * 100),
     rays,
   };
+}
+
+// ---------------------------------------------------------------- exterior hull & sockets (#940)
+
+/** Valid adjacent 1 × 1 m cells inside the hull plan where a hull tile can be added (#940). */
+export function hullAddCandidates(
+  doc: ShipPrefabDocumentV1,
+  catalog: Catalog,
+  profile: VesselProfile = PLAYER_PROFILE,
+): [number, number][] {
+  const hull = doc.volumes.find((v) => v.kind === "hull" && v.deck === 0);
+  if (!hull) return [];
+  const plan = profile.withinPlan ? vesselPlan(doc) : undefined;
+  const occupied = new Set(
+    doc.volumes.flatMap((v) => v.tiles.map((t) => `${t.x},${t.y}`)),
+  );
+  const tried = new Set<string>();
+  const out: [number, number][] = [];
+  for (const tile of hull.tiles) {
+    const [tx, ty] = [tile.x, tile.y];
+    for (const [nx, ny] of [
+      [tx + 1, ty],
+      [tx - 1, ty],
+      [tx, ty + 1],
+      [tx, ty - 1],
+    ]) {
+      const key = `${nx},${ny}`;
+      if (occupied.has(key) || tried.has(key)) continue;
+      tried.add(key);
+      if (plan && outsidePlan(plan, [nx!, ny!, nx! + 1, ny! + 1])) continue;
+      const test = editVessel(doc, [{ do: "hull-add", cell: [nx!, ny!] }], {
+        catalog,
+        profile,
+      });
+      if (test.ok) out.push([nx!, ny!]);
+    }
+  }
+  return out.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+
+/** Valid exterior 1 × 1 m hull cells outside rooms that can be removed cleanly (#940). */
+export function hullRemoveCandidates(
+  doc: ShipPrefabDocumentV1,
+  catalog: Catalog,
+  profile: VesselProfile = PLAYER_PROFILE,
+): [number, number][] {
+  const hull = doc.volumes.find((v) => v.kind === "hull" && v.deck === 0);
+  if (!hull) return [];
+  const out: [number, number][] = [];
+  for (const tile of hull.tiles) {
+    const [x, y] = [tile.x, tile.y];
+    const inRoom = doc.rooms.some(
+      (r) =>
+        (r.deck ?? 0) === 0 &&
+        x >= r.rect[0] &&
+        x < r.rect[2] &&
+        y >= r.rect[1] &&
+        y < r.rect[3],
+    );
+    if (inRoom) continue;
+    const test = editVessel(doc, [{ do: "hull-remove", cell: [x, y] }], {
+      catalog,
+      profile,
+    });
+    if (test.ok) out.push([x, y]);
+  }
+  return out.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+
+export interface EngineSocket {
+  readonly at: [number, number];
+  readonly turn: Turn;
+  readonly rect: Rect;
+  readonly z: readonly [number, number];
+}
+
+function engineCandidates(
+  doc: ShipPrefabDocumentV1,
+  what: string,
+  catalog: Catalog,
+): { at: [number, number]; turn: Turn }[] {
+  const spec = catalog.get(what);
+  if (!spec || spec.category !== "propulsion") return [];
+  const span = spec.cells[0];
+  const allowsSide = spec.attach.includes("face");
+  const allowsRear = spec.attach.includes("rear") || allowsSide;
+  const geoms = doc.volumes.map(volumeGeometry);
+  const seen = new Set<string>();
+  const out: { at: [number, number]; turn: Turn }[] = [];
+  for (const g of geoms) {
+    const outer = g.outline?.outer;
+    if (!outer || outer.length < 3) continue;
+    for (let i = 0; i < outer.length; i++) {
+      const a = outer[i]!,
+        b = outer[(i + 1) % outer.length]!;
+      const horiz = Math.abs(a[1] - b[1]) <= 1e-6;
+      const vert = Math.abs(a[0] - b[0]) <= 1e-6;
+      if (horiz && allowsSide) {
+        const y = round(a[1], 0.5);
+        const xMin = Math.min(a[0], b[0]),
+          xMax = Math.max(a[0], b[0]);
+        if (xMax - xMin + 1e-6 < span) continue;
+        const midX = (xMin + xMax) / 2;
+        const portIn = insideOutline(g.outline!, midX, y + 0.1);
+        const stbdIn = insideOutline(g.outline!, midX, y - 0.1);
+        const turn: Turn | undefined =
+          stbdIn && !portIn
+            ? "port"
+            : portIn && !stbdIn
+              ? "starboard"
+              : undefined;
+        if (!turn) continue;
+        for (let x = xMin + span / 2; x <= xMax - span / 2 + 1e-6; x += 1) {
+          const at: [number, number] = [round(x, 0.5), y];
+          const key = `${turn}:${at[0]}:${at[1]}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            out.push({ at, turn });
+          }
+        }
+      } else if (vert) {
+        const x = round(a[0], 0.5);
+        const yMin = Math.min(a[1], b[1]),
+          yMax = Math.max(a[1], b[1]);
+        if (yMax - yMin + 1e-6 < span) continue;
+        const midY = (yMin + yMax) / 2;
+        const foreIn = insideOutline(g.outline!, x + 0.1, midY);
+        const aftIn = insideOutline(g.outline!, x - 0.1, midY);
+        const turn: Turn | undefined =
+          aftIn && !foreIn
+            ? allowsSide
+              ? "fore"
+              : undefined
+            : foreIn && !aftIn
+              ? allowsRear
+                ? "aft"
+                : undefined
+              : undefined;
+        if (!turn) continue;
+        for (let y = yMin + span / 2; y <= yMax - span / 2 + 1e-6; y += 1) {
+          const at: [number, number] = [x, round(y, 0.5)];
+          const key = `${turn}:${at[0]}:${at[1]}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            out.push({ at, turn });
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** Valid hull face sockets for a propulsion engine/thruster (including free exhaust check, #940). */
+export function engineSockets(
+  doc: ShipPrefabDocumentV1,
+  what: string,
+  {
+    catalog,
+    profile,
+    ignoreId,
+  }: { catalog: Catalog; profile?: VesselProfile; ignoreId?: string },
+): EngineSocket[] {
+  const spec = catalog.get(what);
+  if (!spec || spec.category !== "propulsion") return [];
+  const geoms = doc.volumes.map(volumeGeometry);
+  const probeId = ignoreId ?? "__engine-probe";
+  const out: EngineSocket[] = [];
+  for (const { at, turn } of engineCandidates(doc, what, catalog)) {
+    const problems = canPlace(
+      doc,
+      { id: probeId, what, at, turn },
+      { catalog, profile },
+    );
+    if (problems.length) continue;
+    const p = placeMount(
+      { id: probeId, component: what, attach: "face", at, normal: turn },
+      spec,
+      geoms,
+      doc,
+    );
+    out.push({ at, turn, rect: p.rect, z: [p.z[0] / 16, p.z[1] / 16] });
+  }
+  return out;
+}
+
+/** Snaps pointer to the nearest hull socket for an engine/thruster (#940). */
+export function snapEngine(
+  doc: ShipPrefabDocumentV1,
+  what: string,
+  near: readonly [number, number],
+  { catalog }: { catalog: Catalog },
+): { at: [number, number]; turn: Turn } {
+  const candidates = engineCandidates(doc, what, catalog);
+  if (candidates.length) {
+    let best = candidates[0]!;
+    let bestD2 = Infinity;
+    for (const c of candidates) {
+      const d2 = (c.at[0] - near[0]) ** 2 + (c.at[1] - near[1]) ** 2;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        best = c;
+      }
+    }
+    return best;
+  }
+  return { at: [round(near[0], 0.5), round(near[1], 0.5)], turn: "aft" };
 }

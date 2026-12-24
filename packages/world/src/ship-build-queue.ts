@@ -813,7 +813,13 @@ export function startShipBuildQueue(
   const after = designAfter(berthed, commands);
   assertShipSizeAllowed(ctx, actor.id, design.sizeClass, after.sizeClass);
   const order = shipOrder(design, after, catalog);
-  if (!order.goesIn.length && !order.comesOut.length && !order.moves.length)
+  if (
+    !order.goesIn.length &&
+    !order.comesOut.length &&
+    !order.moves.length &&
+    !Object.keys(order.needs).length &&
+    !Object.keys(order.left).length
+  )
     fail("Nothing would change");
   // Check storage compatibility up front before taking any materials.
   matchStorage(ctx, berthed, after);
