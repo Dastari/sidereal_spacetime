@@ -17,7 +17,7 @@ import {
   sharedTileEdges,
   withBow,
 } from "@sidereal/content/bow-profiles";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   readShipPrefab,
@@ -163,7 +163,7 @@ describe("grid-true bow contract", () => {
     ).toBeGreaterThan(0);
   });
   const slopedWrenR9 = () => {
-    const w = structuredClone(PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!);
+    const w = structuredClone(prefabById("fed.s.wren")!);
     w.revision = 9;
     w.volumes[0]!.tiles = w.volumes[0]!.tiles.map((t) =>
       t.x >= 9 ? withBow(t, (t.x - 8) as 1 | 2 | 3) : t,

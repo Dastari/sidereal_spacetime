@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   ROOM_DRESSING_SEED_MAX,
@@ -325,7 +325,7 @@ describe("ship-draft-ops pure operations (#188)", () => {
   });
 
   it("places and removes mounts enforcing class budget, non-overlap and roof-mount clearance", () => {
-    const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+    const wren = prefabById("fed.s.wren")!;
     const engineComp = wren.mounts.find(
       (m) => m.attach === "face" && m.normal === "aft",
     )!.component;
@@ -674,7 +674,7 @@ describe("ship-draft-ops pure operations (#188)", () => {
 
   it("compiles drafts with servicePipes and furnishings through prefabConstructionDocument and readConstructionDraft without altering single-deck legacy hashes", () => {
     // Legacy single-deck pin hash remains byte-for-byte unchanged when extensions are absent.
-    const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+    const wren = prefabById("fed.s.wren")!;
     const wrenDoc = prefabConstructionDocument(wren, catalog);
     expect("servicePipes" in wrenDoc.prefab).toBe(false);
     expect("furnishings" in wrenDoc.prefab).toBe(false);
@@ -736,7 +736,7 @@ describe("ship-draft-ops pure operations (#188)", () => {
   });
 
   it("persists validated cosmetic per-room dressingSeed choices without affecting layout, collision, furnishings, or legacy blueprint hashes", () => {
-    const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+    const wren = prefabById("fed.s.wren")!;
     const wrenBefore = canonicalShipPrefabJson(wren);
     const wrenDraftBefore = readConstructionDraft(
       JSON.stringify(prefabConstructionDocument(wren, catalog)),
@@ -1162,7 +1162,7 @@ describe("ship-draft-ops pure operations (#188)", () => {
     expect(flushAgainstWall.furnishings).toHaveLength(1);
 
     // Reject overlapping a derived room socket on Wren, and keep legacy Wren obstacles unchanged.
-    const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+    const wren = prefabById("fed.s.wren")!;
     const wrenDoc = prefabConstructionDocument(wren, catalog);
     expect(prefabDeckObstacles(wren, catalog)).toEqual(
       prefabConstructionObstacles(wrenDoc, {}, "deck-0"),

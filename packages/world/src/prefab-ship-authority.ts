@@ -455,7 +455,7 @@ export function prefabSpawnerFor(prefabId: string) {
 
 /** The small ships offered to the owner as starters. */
 export const STARTER_PREFAB_IDS = [
-  "fed.s.wren",
+  "fed.s.wren-plan",
   "rj.s.jackal",
   "au.s.lumen",
 ] as const;

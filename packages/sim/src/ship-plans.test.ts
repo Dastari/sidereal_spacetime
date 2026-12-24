@@ -36,17 +36,20 @@ import { every } from "@sidereal/content/test-every";
 const catalog = defaultPrefabComponentCatalog();
 type Leg = [string, [number, number], [number, number]];
 
+/** All plans of the new kind: those in the game and those still to look at. */
+const PLANS = [WREN_PLAN, ...SHIP_PLANS];
+
 describe("every ship plan", () => {
   it("passes the ship rules and survives storage", () =>
     every(
-      SHIP_PLANS.map((ship) => [ship.id, ship] as const),
+      PLANS.map((ship) => [ship.id, ship] as const),
       (_, ship) => {
         expect(validateShipPrefab(ship, catalog)).toEqual([]);
         expect(parseShipPrefabJson(JSON.stringify(ship))).toEqual(ship);
       },
     ));
 
-  it("is only there to look at", () =>
+  it("is only there to look at, until it is in the game", () =>
     every(
       SHIP_PLANS.map((ship) => [ship.id, ship] as const),
       (_, ship) => {
@@ -59,7 +62,7 @@ describe("every ship plan", () => {
   // The shuttle has no bed: one wakes at the pilot's place.
   it("wakes people beside a bunk, on free floor", () =>
     every(
-      SHIP_PLANS.filter((ship) => ship !== SHUTTLE_PLAN).map(
+      PLANS.filter((ship) => ship !== SHUTTLE_PLAN).map(
         (ship) => [ship.id, ship] as const,
       ),
       (_, ship) => {
@@ -86,7 +89,7 @@ describe("every ship plan", () => {
 
   it("has power, cooling and thrust to spare", () =>
     every(
-      SHIP_PLANS.map((ship) => [ship.id, ship] as const),
+      PLANS.map((ship) => [ship.id, ship] as const),
       (_, ship) => {
         const s = prefabStats(ship, catalog);
         expect(s.powerBalanceW).toBeGreaterThan(0);

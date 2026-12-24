@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { WAYFARER_GAMEPLAY_OBJECTS } from "@sidereal/content/wayfarer-authored-gameplay";
 import {
   FURNISHING_DEFAULT,
@@ -35,9 +35,7 @@ test("portable mounts are explicit; ship architecture and floor consoles do not 
     "constructor",
   ])
     expect(furnishingMountKind(id)).toBeUndefined();
-  expect(
-    furnishingWallSurfaces(PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!),
-  ).toEqual([]);
+  expect(furnishingWallSurfaces(prefabById("fed.s.wren")!)).toEqual([]);
 });
 
 test("a lamp and poster transfer to perpendicular and opposite wall faces with automatic yaw and unchanged height", () => {

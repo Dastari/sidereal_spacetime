@@ -11,6 +11,7 @@ import {
   FED_SENTINEL,
   FEDERATION_FLEET,
   PREFAB_SHIPS,
+  prefabById,
 } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { shipKitPiecesFile } from "@sidereal/content/ship-kit";
@@ -73,7 +74,7 @@ describe("ship dresser", () => {
   });
 
   it("a mark that is clear stays in the middle of its plate", () => {
-    const wren = PREFAB_SHIPS.find((s) => s.id === "fed.s.wren")!;
+    const wren = prefabById("fed.s.wren")!;
     const emblem = dressShip(wren, { catalog }).decals.find(
       (d) => d.kind === "emblem",
     )!;
@@ -105,9 +106,7 @@ describe("ship dresser", () => {
     }));
 
   it("retains the round-1 Wren sloped canopy to its multi-metre nose without upright corner posts", () => {
-    const old = structuredClone(
-      PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!,
-    );
+    const old = structuredClone(prefabById("fed.s.wren")!);
     old.volumes[0].tiles = old.volumes[0].tiles.map(({ bow, ...t }) => t);
     old.edges.push(edge("canopy-bow", [10, 0], [10, 7], "canopy"));
     const ship = dressShip(old, { catalog });

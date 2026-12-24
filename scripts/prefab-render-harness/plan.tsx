@@ -6,14 +6,12 @@ import { ToolPanel } from "../../apps/dashboard/src/shipyard/prefab/ToolPanel";
 import { DEFAULT_LAYERS } from "../../apps/dashboard/src/shipyard/prefab/hit-test";
 import type { ToolState } from "../../apps/dashboard/src/shipyard/prefab/keymap";
 import type { PrefabSelection } from "../../apps/dashboard/src/shipyard/prefab/commands";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import "../../apps/dashboard/src/shipyard/prefab/prefab.css";
 import "../../apps/dashboard/src/shipyard/prefab/layout.css";
 function App() {
-  const [doc, setDoc] = useState(
-    PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!,
-  );
+  const [doc, setDoc] = useState(prefabById("fed.s.wren")!);
   const [tools, setTools] = useState<ToolState>({
     tool: "hull",
     volume: "hull",
