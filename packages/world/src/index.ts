@@ -3421,9 +3421,13 @@ export const operatorSetDeveloperGrant = db.reducer(
 );
 export const enterDeveloper = db.reducer(developer.enterDeveloper);
 export const leaveDeveloper = db.reducer(developer.leaveDeveloper);
-export const developerRights = db.procedure(t.array(t.string()), (ctx) =>
-  ctx.withTx((tx) => developer.developerRights(tx)),
-);
+export const developerRights = db.procedure(t.array(t.string()), (ctx) => {
+  try {
+    return ctx.withTx((tx) => developer.developerRights(tx));
+  } catch {
+    return [];
+  }
+});
 export const developerSearch = db.procedure(
   {
     text: t.string(),
@@ -3432,7 +3436,10 @@ export const developerSearch = db.procedure(
     limit: t.u32(),
   },
   t.string(),
-  (ctx, args) => ctx.withTx((tx) => developerRead.developerSearch(tx, args)),
+  (ctx, args) =>
+    developer.answerDeveloper(() =>
+      ctx.withTx((tx) => developerRead.developerSearch(tx, args)),
+    ),
 );
 export const developerLook = db.procedure(
   {
@@ -3444,35 +3451,50 @@ export const developerLook = db.procedure(
     still: t.bool(),
   },
   t.string(),
-  (ctx, args) => ctx.withTx((tx) => developerRead.developerLook(tx, args)),
+  (ctx, args) =>
+    developer.answerDeveloper(() =>
+      ctx.withTx((tx) => developerRead.developerLook(tx, args)),
+    ),
 );
 export const developerVessel = db.procedure(
   { id: t.string() },
   t.string(),
-  (ctx, args) => ctx.withTx((tx) => developerRead.developerVessel(tx, args)),
+  (ctx, args) =>
+    developer.answerDeveloper(() =>
+      ctx.withTx((tx) => developerRead.developerVessel(tx, args)),
+    ),
 );
 export const developerInspect = db.procedure(
   { kind: t.string(), id: t.string(), table: t.string() },
   t.string(),
   (ctx, args) =>
-    ctx.withTx((tx) =>
-      developerRead.developerInspect(tx, args, db.schemaType.tables),
+    developer.answerDeveloper(() =>
+      ctx.withTx((tx) =>
+        developerRead.developerInspect(tx, args, db.schemaType.tables),
+      ),
     ),
 );
 export const developerPlan = db.procedure(
   { changeJson: t.string() },
   t.string(),
-  (ctx, args) => developerLive.developerPlan(ctx, args, db.schemaType.tables),
+  (ctx, args) =>
+    developer.answerDeveloper(() =>
+      developerLive.developerPlan(ctx, args, db.schemaType.tables),
+    ),
 );
 export const developerChange = db.reducer(
   { operationId: t.string(), changeJson: t.string(), basis: t.string() },
   (ctx, args) => developerLive.developerChange(ctx, args, db.schemaType.tables),
 );
 export const developerHistory = db.procedure(t.string(), (ctx) =>
-  ctx.withTx((tx) => developerLive.developerHistory(tx)),
+  developer.answerDeveloper(() =>
+    ctx.withTx((tx) => developerLive.developerHistory(tx)),
+  ),
 );
 export const developerDesigns = db.procedure(t.string(), (ctx) =>
-  ctx.withTx((tx) => developerLive.developerDesigns(tx)),
+  developer.answerDeveloper(() =>
+    ctx.withTx((tx) => developerLive.developerDesigns(tx)),
+  ),
 );
 export const developerDefinitionKinds = db.procedure(t.string(), (ctx) =>
   ctx.withTx((tx) => developerDefinitionReads.developerDefinitionKinds(tx)),

@@ -12,6 +12,7 @@ import type world from "./index";
 import {
   DEVELOPER_WORKSPACE,
   isDeveloperCapability,
+  refuseDeveloper,
   type DeveloperCapability,
 } from "@sidereal/sim/developer-rights";
 import { activeCharacterFor } from "./active-character";
@@ -42,6 +43,19 @@ export function operatorSetDeveloperGrant(
   });
 }
 
+/**
+ * Runs a read of the tool. Whatever goes wrong becomes an answer: the server drops the module
+ * instance of a procedure that throws, and anybody can call one.
+ */
+export function answerDeveloper(ask: () => string): string {
+  try {
+    return ask();
+  } catch (error) {
+    if (error instanceof SenderError) return refuseDeveloper(error.message);
+    console.error("A read of the developer mode failed", error);
+    return refuseDeveloper("The server could not answer that");
+  }
+}
 /** What the caller may do. An ordinary account learns only that it may do nothing. */
 export function developerRights(ctx: Context): DeveloperCapability[] {
   auth.requireGame(ctx);

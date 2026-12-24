@@ -1,5 +1,6 @@
 /** Changing the world from developer mode (#876), against the real module. */
 import { beforeEach, describe, expect, test } from "vitest";
+import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import * as worldModule from "./index";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import type {
@@ -49,13 +50,15 @@ const grant = (who: Who, capability: string, revoked = false) =>
     }),
   );
 const plan = (change: DeveloperChange, who = admin) =>
-  JSON.parse(
+  readDeveloperAnswer(
     worldModule.developerPlan(asked(who), {
       changeJson: JSON.stringify(change),
     }),
   ) as DeveloperPlan;
 const history = (who = admin) =>
-  JSON.parse(worldModule.developerHistory(asked(who), {})) as DeveloperDone[];
+  readDeveloperAnswer(
+    worldModule.developerHistory(asked(who), {}),
+  ) as DeveloperDone[];
 const change = (
   what: DeveloperChange,
   basis = plan(what).basis,
@@ -137,7 +140,7 @@ describe("rights and receipts", () => {
       () => plan(remove, who),
       () => change(remove, "", who),
       () => history(who),
-      () => worldModule.developerDesigns(asked(who), {}),
+      () => readDeveloperAnswer(worldModule.developerDesigns(asked(who), {})),
     ];
     for (const call of calls(player))
       expect(call).toThrow("Developer access required");
