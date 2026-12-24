@@ -55,10 +55,20 @@ export function buildStructure(plain: StructureInput): BuiltStructure {
     floors(out, input);
     walls(out, input);
   }
-  return input.patched
-    ? { ...out, layers: out.layers.map(patches(input)) }
-    : out;
+  if (input.patched) return { ...out, layers: out.layers.map(patches(input)) };
+  // Hardly a white block of the larger ships of the Watch fits on so small a roof.
+  if (input.small && input.checks)
+    return { ...out, layers: out.layers.map(whiter) };
+  return out;
 }
+/** The plates between the parts on the roof, the brow of the cockpit and the corners
+ * wear the bright colour. */
+const whiter = (layer: StructureLayer): StructureLayer =>
+  layer.slot === "primary" &&
+  layer.zone === "outside" &&
+  /^(roof\.(plate|brow)|hull\.(corner|pod))$/.test(layer.part)
+    ? { ...layer, slot: "accent" }
+    : layer;
 /** Every sixth plate outside is yellow, as if it came from another ship, and on each
  * side one hole was closed with nothing but such plates. Many others are mended. The
  * boards for a name stay plain. */
@@ -93,6 +103,9 @@ function patches(input: StructureInput) {
       scar = scars[Math.cos(frame.turn) > 0 ? 0 : 1]!;
     if (dice < (side && Math.abs(x - scar) < 2.6 ? 0.8 : 0.17))
       return { ...layer, slot: "trim" };
+    // Some of the grey blocks along the edge of the roof are black.
+    if (part === "roof.rim" && dice > 0.74)
+      return { ...layer, slot: "secondary" };
     return side && skin === "panel" && dice > 0.6
       ? { ...layer, skin: "patched" }
       : layer;
