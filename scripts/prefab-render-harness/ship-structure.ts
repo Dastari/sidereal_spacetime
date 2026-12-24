@@ -2,6 +2,9 @@
  * from layers, both through the game's own presentation. */
 import { hullPaint } from "@sidereal/content/ship-hull-paint";
 import { Engine } from "@babylonjs/core/Engines/engine";
+import { EngineInstrumentation } from "@babylonjs/core/Instrumentation/engineInstrumentation";
+import "@babylonjs/core/Engines/AbstractEngine/abstractEngine.timeQuery";
+import "@babylonjs/core/Engines/Extensions/engine.query";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -66,7 +69,8 @@ const params = new URLSearchParams(location.search),
   engine = new Engine(
     document.getElementById("view") as HTMLCanvasElement,
     true,
-    { preserveDrawingBuffer: true, stencil: true },
+    // `measure`: frames as the game draws them, not kept for a picture.
+    { preserveDrawingBuffer: !params.has("measure"), stencil: true },
   ),
   scene = new Scene(engine);
 {
@@ -448,8 +452,60 @@ void (async () => {
     scene.render();
     return counts();
   };
+  /** Draw frame after frame and say what they cost, in milliseconds. */
+  const measure = async (frames: number) => {
+    const gpu = new EngineInstrumentation(engine),
+      cpu: number[] = [],
+      graphics: number[] = [],
+      between: number[] = [],
+      half = (list: number[]) =>
+        list.sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0;
+    gpu.captureGPUFrameTime = !!engine.getCaps().timerQuery;
+    // The first frames build shaders and wait for the first answer of the card.
+    for (let i = -Math.min(60, frames), last = 0; i < frames; i++) {
+      const at = await new Promise<number>(requestAnimationFrame),
+        start = performance.now();
+      if (burn) shown.updateExhaust(actuators, (now += 16));
+      scene.render();
+      if (i >= 0) {
+        cpu.push(performance.now() - start);
+        if (last) between.push(at - last);
+        const ns = gpu.gpuFrameTimeCounter.current;
+        if (ns > 0) graphics.push(ns / 1e6);
+      }
+      last = at;
+    }
+    gpu.dispose();
+    // Many browsers give no timer of the card, and the screen caps the rate. So draw
+    // several pictures at once and wait until the card has finished them all: that is
+    // processor and card one after the other, the most a picture can cost.
+    const gl = (engine as unknown as { _gl: WebGL2RenderingContext })._gl,
+      point = new Uint8Array(4),
+      finish = () =>
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, point),
+      whole: number[] = [],
+      pictures = 8;
+    for (let i = -2; i < frames / 12; i++) {
+      await new Promise(requestAnimationFrame);
+      finish();
+      const start = performance.now();
+      for (let k = 0; k < pictures; k++) scene.render();
+      finish();
+      if (i >= 0) whole.push((performance.now() - start) / pictures);
+    }
+    return {
+      whole: half(whole),
+      gpu: half(graphics),
+      answers: graphics.length,
+      cpu: half(cpu),
+      frame: half(between),
+      size: [engine.getRenderWidth(), engine.getRenderHeight()],
+      card: engine.getGlInfo().renderer,
+      ...counts(),
+    };
+  };
   Object.assign(window, {
-    __kit: { look, scene, engine, shown },
+    __kit: { look, measure, scene, engine, shown },
     __kitReady: true,
   });
 })().catch((e: unknown) => {

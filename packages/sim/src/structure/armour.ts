@@ -459,7 +459,7 @@ export function armourChin(
   pen: Pen,
   [a, b]: Range,
   { z: [low, high], own }: Omit<Bay, "cut" | "seed">,
-  named: boolean,
+  written?: "name" | "number",
 ) {
   const board = (
     slot: StructureSlot,
@@ -479,14 +479,14 @@ export function armourChin(
       { skip: ">", soft: HEAVY, box: [u[0], v[0], u[1], v[1]], ...look },
     );
   if (b - a < 16) return;
-  if (named) {
+  if (written) {
     board("primary", [a, b], [low + 1, high], 13, { cut: 3, skin: "plain" });
     for (const u of [a - 2, b - 3])
       board("secondary", [u, u + 5], [low - 1, high + 1], 14.2, {
         skin: "plain",
       });
     pen.out.names.push({
-      what: "name",
+      what: written,
       light: true,
       at: toPlan(pen.frame, (a + b) / 2, -13 - own * 0.3),
       turn: pen.frame.turn,
