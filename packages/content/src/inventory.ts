@@ -1,3 +1,4 @@
+import { publishedOver } from "./published-definitions";
 import { CONTRABAND_DEFINITIONS } from "./contraband";
 import { PROVISION_DEFINITIONS } from "./provisions";
 import {
@@ -431,27 +432,28 @@ export const REPAIR_STOCK_DEFINITIONS: readonly InventoryDefinition[] =
       });
     }),
   );
-export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] = [
-  ...LAB_DEFINITIONS,
-  ...[...SHIP_AMMO_DEFINITIONS, ...SHIP_PART_DEFINITIONS].map((d) => ({
-    ...d,
-    iconUrl: handheldGridIconUrl("cargo-box"),
-  })),
-  ...HANDHELD_DEFINITIONS.filter(
-    (d) => !LAB_DEFINITIONS.some((lab) => lab.id === d.id),
-  ),
-  ...GUN_ITEM_DEFINITIONS,
-  ...MEDKIT_DEFINITIONS,
-  ...AMMO_ITEM_DEFINITIONS,
-  ...REPAIR_STOCK_DEFINITIONS,
-  ...FACTORY_GOODS_DEFINITIONS,
-  ...PROVISION_DEFINITIONS,
-  ...CONTRABAND_DEFINITIONS,
-  ...SILENCER_DEFINITIONS,
-  ...SHIP_COVER_DEFINITIONS,
-  ...CHARACTER_ARMOR_DEFINITIONS,
-  ...CREW_WARDROBE_DEFINITIONS,
-];
+export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] =
+  publishedOver([
+    ...LAB_DEFINITIONS,
+    ...[...SHIP_AMMO_DEFINITIONS, ...SHIP_PART_DEFINITIONS].map((d) => ({
+      ...d,
+      iconUrl: handheldGridIconUrl("cargo-box"),
+    })),
+    ...HANDHELD_DEFINITIONS.filter(
+      (d) => !LAB_DEFINITIONS.some((lab) => lab.id === d.id),
+    ),
+    ...GUN_ITEM_DEFINITIONS,
+    ...MEDKIT_DEFINITIONS,
+    ...AMMO_ITEM_DEFINITIONS,
+    ...REPAIR_STOCK_DEFINITIONS,
+    ...FACTORY_GOODS_DEFINITIONS,
+    ...PROVISION_DEFINITIONS,
+    ...CONTRABAND_DEFINITIONS,
+    ...SILENCER_DEFINITIONS,
+    ...SHIP_COVER_DEFINITIONS,
+    ...CHARACTER_ARMOR_DEFINITIONS,
+    ...CREW_WARDROBE_DEFINITIONS,
+  ]);
 
 /**
  * Operator stocking kits for `scripts/ship_cargo.py --kit` (operator_stock_ship_cargo). The
