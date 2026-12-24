@@ -838,13 +838,13 @@ export function buildDroneSceneState(
         quality: spec.quality,
       });
     } else if (elapsedS < activeTrip.arriveTargetS) {
-      // Outbound flight: cargo/station -> section carrying the plate/piece.
+      // Outbound flight: cargo/station -> section carrying the plate/piece, arcing clear of walls/roof.
       const span = Math.max(
         0.05,
         activeTrip.arriveTargetS - activeTrip.departSourceS,
       );
       const u = clamp01((elapsedS - activeTrip.departSourceS) / span);
-      const arcZ = Math.sin(u * Math.PI) * 1.1;
+      const arcZ = Math.sin(u * Math.PI) * 1.45;
       flights.push({
         slot,
         phase: "outbound",
@@ -858,29 +858,29 @@ export function buildDroneSceneState(
         quality: spec.quality,
       });
     } else if (elapsedS <= activeTrip.finishWeldS) {
-      // On-site welding sweep across the target section.
+      // On-site welding sweep slightly above the rising section so drones stay clear of adjacent walls.
       const sweep = angle + (elapsedS - activeTrip.arriveTargetS) * 1.4;
-      const r = count === 1 ? 0.45 : 0.72;
+      const r = count === 1 ? 0.38 : 0.55;
       flights.push({
         slot,
         phase: "welding",
         position: [
           target[0] + Math.cos(sweep) * r,
           target[1] + Math.sin(sweep) * r,
-          target[2] + Math.sin(tSec * 3.1 + slot) * 0.08,
+          target[2] + 0.45 + Math.sin(tSec * 3.1 + slot) * 0.06,
         ],
         workMs: Math.max(1, Math.floor(nowMs)),
         carryingPiece: false,
         quality: spec.quality,
       });
     } else if (elapsedS <= activeTrip.returnSourceS) {
-      // Return flight empty: section -> cargo/station.
+      // Return flight empty: section -> cargo/station, arcing clear of walls/roof.
       const span = Math.max(
         0.05,
         activeTrip.returnSourceS - activeTrip.finishWeldS,
       );
       const u = clamp01((elapsedS - activeTrip.finishWeldS) / span);
-      const arcZ = Math.sin(u * Math.PI) * 0.9;
+      const arcZ = Math.sin(u * Math.PI) * 1.25;
       flights.push({
         slot,
         phase: "return",
