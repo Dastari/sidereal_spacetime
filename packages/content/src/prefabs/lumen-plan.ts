@@ -114,7 +114,7 @@ export const LUMEN_PLAN: ShipPrefabDocumentV1 = prefab({
   ],
   fixtures: [
     fixture("suits", locker, [5.05, 1.3], "starboard"),
-    fixture("table", "pale-studless.table.standard", [6.2, 1], "aft"),
+    fixture("table", "pale-studless.table.standard", [6.2, 0.75], "aft"),
     // One cupboard: people wake where a second would stand.
     fixture("kitchen", kitchen, [8.05, 1], "aft"),
     fixture("locker", locker, [6.2, 3.3], "starboard"),

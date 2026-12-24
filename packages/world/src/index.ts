@@ -618,6 +618,7 @@ import {
   transitGateReceipt,
   visibleTransitGateProjection,
 } from "./transit-gate-tables";
+import { isShipInTheLight } from "./gate-hold";
 import * as transitGate from "./transit-gate";
 import {
   prefabCompartmentAtmosphere,
@@ -2103,6 +2104,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         },
       },
       runningDark: (id) => runningDark.isRunningDark(ctx.db, id),
+      untouchable: (id) => isShipInTheLight(ctx.db, id),
       fixedBodies: (systemId, ships) =>
         stationHull.stationBodies(ctx.db, systemId, ships),
       hullForShip: (shipId) => shipLogic.shipPrefabBinding(ctx.db, shipId)?.eva,

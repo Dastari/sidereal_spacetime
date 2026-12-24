@@ -25,6 +25,7 @@ import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import { isDead } from "./combat-damage";
 import { shipPrefabBinding, openExteriorDoors } from "./ship-logic";
 import { isShipClamped } from "./station-berths";
+import { GATE_HOLD_TEXT, isShipLockedInTransit } from "./gate-hold";
 import { shipFeatureQualified } from "./ship-feature-qualification";
 import { spaceObserver } from "./shared-world-views";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -157,6 +158,7 @@ function loadDockableShip(db: Db, shipId: string, entryId: string) {
   if (!ship || !instance || !motion) {
     throw new SenderError(`Ship ${shipId} is not available for docking`);
   }
+  if (isShipLockedInTransit(db, shipId)) throw new SenderError(GATE_HOLD_TEXT);
   if (isShipClamped(db, shipId)) {
     throw new SenderError("A ship at a station berth cannot dock with a ship");
   }

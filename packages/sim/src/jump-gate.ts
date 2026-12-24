@@ -25,6 +25,25 @@ export const GATE_DURATIONS: Partial<TransitPhaseDurationsMicros> = {
   exitMicros: BigInt(EXIT_S * 1e6),
 };
 
+/** The ship stays in the light while its way out is not free, but not for ever. */
+const LONGER_MICROS = 1_000_000n,
+  LONGEST_MICROS = BigInt((TRANSIT_S + 10) * 1e6);
+/** Before the light at the other gate begins, so that it never begins twice. */
+const DECIDE_MICROS = 1_300_000n;
+/** How long the flight through the light takes, asked at each step of the world. */
+export function gateFlightMicros(
+  elapsedMicros: bigint,
+  lengthMicros: bigint,
+  wayOutFree: () => boolean,
+): bigint {
+  return lengthMicros - elapsedMicros > DECIDE_MICROS ||
+    elapsedMicros >= lengthMicros ||
+    lengthMicros + LONGER_MICROS > LONGEST_MICROS ||
+    wayOutFree()
+    ? lengthMicros
+    : lengthMicros + LONGER_MICROS;
+}
+
 /** From the frame of the gate to the world. */
 export const gateToWorld = (
   gate: GatePose,

@@ -252,11 +252,15 @@ const PLAIN: Readonly<Record<string, string>> = {
   "mount.off-hull": "does not stand on the roof",
   "mount.uneven": "stands on two roof heights",
   "mount.off-face": "needs a straight side of the hull",
+  "mount.face-grid": "has to stand on whole tiles",
+  "mount.barrels": "points into the hull",
+  "mount.side-engines-only": "does not go on the side of a hull",
   "mount.attach": "cannot stand here",
   "mount.tile-required": "needs a roof mount",
   "mount.tile-category": "does not go on a roof mount",
   "fixture.room": "has to stand on whole floor tiles inside one room",
   "fixture.wall": "is too close to the wall",
+  "fixture.post": "has to stand round the helm and its chair",
   "fixture.chair":
     "has to stand right in front of the helm and look the same way",
 };

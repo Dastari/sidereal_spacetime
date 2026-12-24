@@ -29,6 +29,7 @@ import {
   blankShipPrefab,
   canonicalShipPrefabJson,
   fixtureSize,
+  COMMAND_POST,
   PILOT_CHAIR,
   PREFAB_FIXTURE_DESIGNS,
   readShipPrefab,
@@ -669,9 +670,9 @@ describe("every grammar construct is reachable from the tools", () => {
         [19.5, 7.5],
       ),
     ).doc;
-    // The pilot chair only goes in front of a helm console (ship-prefab-fixtures.test.ts).
+    // The pilot chair and the command post only go beside a helm console (ship-prefab-fixtures.test.ts).
     for (const design of PREFAB_FIXTURE_DESIGNS.filter(
-      (d) => d !== PILOT_CHAIR,
+      (d) => d !== PILOT_CHAIR && d !== COMMAND_POST,
     ))
       for (const facing of FACE_NORMALS) {
         const placed = act(
