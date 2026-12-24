@@ -21,8 +21,8 @@ type SmallRow = Infer<typeof tables.shipMotion.rowType>;
 /** A ship's exact motion, whichever rows it is stored in. */
 export type ShipMotionRow = Omit<WideRow, "motionId">;
 
-/** The wide row may be this many ticks old. */
-const WIDE_TICKS = 20n;
+/** The wide row may be this many ticks old; `ship_motion` holds every step durably (#558). */
+const WIDE_TICKS = 100n;
 
 type Finds<R> = { find(id: string): R | null | undefined };
 type Cell = readonly [string, bigint, bigint];

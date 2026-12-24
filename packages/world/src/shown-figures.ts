@@ -138,15 +138,18 @@ export function shownTanks(db: ReadDb, shipId: string): ShownTank[] {
     : tanksOf(db, shipId, fuelIn(db, shipId));
 }
 
-/** Steps of a plume's strength that others can see. */
-const EXHAUST_THROTTLE_STEPS = 16;
+/** Steps of a plume's strength that others can see (#558: 8 levels cut log churn in half). */
+const EXHAUST_THROTTLE_STEPS = 8;
 /** `sourceId` is the public blueprint mount of the jet, never a fitting UUID. */
 export type ShownJet = { sourceId: string; throttle: number };
-const plumeSteps = (throttle: number) =>
-  Math.round(
-    Math.max(0, Math.min(1, Number.isFinite(throttle) ? throttle : 0)) *
-      EXHAUST_THROTTLE_STEPS,
+const plumeSteps = (throttle: number) => {
+  const clamped = Math.max(
+    0,
+    Math.min(1, Number.isFinite(throttle) ? throttle : 0),
   );
+  if (clamped <= 0.01) return 0;
+  return Math.max(1, Math.round(clamped * EXHAUST_THROTTLE_STEPS));
+};
 /** Prefab flight source ids only (published blueprint mounts); anything else is withheld. */
 const PREFAB_FLIGHT_SOURCE =
   /^mount-[A-Za-z0-9][A-Za-z0-9._-]{0,63}(#[A-Za-z0-9._-]{1,32})?$/;
@@ -184,8 +187,15 @@ export function exhaustSources(shipId: string, json: string) {
   EXHAUST_SOURCES.set(shipId, { json, sources });
   return sources;
 }
-/** Whole percent, finer than any plume or reading on the owner's screen. */
-const percentOf = (throttle: number) => Math.round(throttle * 100);
+/** 5% steps, keeping exact 0 and 100 while cutting flight log writes by ~8x (#558). */
+const percentOf = (throttle: number) => {
+  const clamped = Math.max(
+    0,
+    Math.min(1, Number.isFinite(throttle) ? throttle : 0),
+  );
+  if (clamped <= 0.005) return 0;
+  return Math.max(5, Math.min(100, Math.round(clamped * 20) * 5));
+};
 /** Physics, with what every engine of a ship does now. Returns how many readings changed. */
 export function saveJets(
   db: object,
@@ -212,13 +222,33 @@ export function saveJets(
     sources: engines.map(({ id }) => names.get(id) ?? ""),
   });
   saveDrives(db as RunningDb, shipId, drives);
+  const oldSteps = shipJetsShown?.shipId.find(shipId)?.steps ?? [];
+  const nextSteps = engines.map((e, i) => {
+    const raw = names.has(e.id) ? plumeSteps(e.throttle) : 0;
+    const prev = oldSteps[i] ?? 0;
+    // Keep exact off/full transitions, absorb single-step wobble (#558).
+    if (
+      raw !== 0 &&
+      prev !== 0 &&
+      raw !== EXHAUST_THROTTLE_STEPS &&
+      Math.abs(raw - prev) < 2
+    )
+      return prev;
+    return raw;
+  });
   show(shipJetsShown, {
     shipId,
     jetsJson: "",
-    steps: engines.map((e) => (names.has(e.id) ? plumeSteps(e.throttle) : 0)),
+    steps: nextSteps,
   });
-  const old = shipEnginesShown?.shipId.find(shipId)?.percent ?? [],
-    percent = engines.map(({ throttle }) => percentOf(throttle));
+  const old = shipEnginesShown?.shipId.find(shipId)?.percent ?? [];
+  const percent = engines.map(({ throttle }, i) => {
+    const raw = percentOf(throttle);
+    const prev = old[i] ?? 0;
+    if (raw !== 0 && prev !== 0 && raw !== 100 && Math.abs(raw - prev) < 10)
+      return prev;
+    return raw;
+  });
   show(shipEnginesShown, { shipId, percentJson: "", percent });
   return percent.filter((value, i) => value !== (old[i] ?? 0)).length;
 }
