@@ -123,11 +123,13 @@ describe("a line that works alone", () => {
     expect(crate("goods")).toEqual({ "iron-ingot": 960 });
     const run = db().factoryRun.lineId.find(LINE)!;
     expect(run.savedMicros).toBeGreaterThanOrEqual(run.restMicros);
-    // Every stack is an ordinary item with its pin and its place.
+    // Every stack is an ordinary item with its crafted pin and its place.
     for (const { itemId } of db().inventoryItemMembership.by_container.filter(
       LINE + "/goods",
     )) {
-      expect(db().inventoryItemPin.itemId.find(itemId)).toBeTruthy();
+      expect(db().inventoryItemPin.itemId.find(itemId)).toMatchObject({
+        source: "crafted",
+      });
       expect(db().inventoryItem.id.find(itemId)!.quantity).toBeLessThanOrEqual(
         64,
       );

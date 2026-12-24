@@ -562,3 +562,80 @@ test("a pack takes as much as fits", () => {
     });
   });
 });
+
+test("hand-unloaded and dismantled machine outputs are marked crafted, raw inputs are not", () => {
+  strip(owner);
+  give(owner, { "iron-ingot": 16, "copper-cathode": 4 });
+  build([SMELTER]);
+  const lineId = lineRow()!.id;
+  give(owner, { "iron-ore": 20 });
+  as(owner, "orderFactoryMachine", {
+    lineId,
+    machineId: "p1",
+    productId: "iron-ingot",
+    batches: 1,
+  });
+  as(owner, "loadFactoryMachine", {
+    lineId,
+    machineId: "p1",
+    productId: "iron-ore",
+    units: 15,
+    ...operation(owner),
+  });
+  pass(20_000_000n);
+  // Output unloaded from the machine carries source "crafted".
+  as(owner, "unloadFactoryMachine", {
+    lineId,
+    machineId: "p1",
+    slot: "out",
+    ...operation(owner),
+  });
+  const ingots = [...db().inventoryItem.iter()].filter(
+    (i) => i.characterId === owner.id && i.definitionId === "iron-ingot",
+  );
+  expect(ingots.length).toBeGreaterThan(0);
+  for (const item of ingots)
+    expect(db().inventoryItemPin.itemId.find(item.id)?.source).toBe("crafted");
+  // Unloading unused raw ore from the input slot does not mark it "crafted".
+  as(owner, "unloadFactoryMachine", {
+    lineId,
+    machineId: "p1",
+    slot: "in",
+    ...operation(owner),
+  });
+  const ore = [...db().inventoryItem.iter()].filter(
+    (i) => i.characterId === owner.id && i.definitionId === "iron-ore",
+  );
+  expect(ore.length).toBeGreaterThan(0);
+  for (const item of ore)
+    expect(db().inventoryItemPin.itemId.find(item.id)?.source).not.toBe(
+      "crafted",
+    );
+
+  // Taking away a machine that still holds finished output keeps it marked "crafted".
+  strip(owner);
+  give(owner, { "iron-ore": 10 });
+  as(owner, "orderFactoryMachine", {
+    lineId,
+    machineId: "p1",
+    productId: "iron-ingot",
+    batches: 1,
+  });
+  as(owner, "loadFactoryMachine", {
+    lineId,
+    machineId: "p1",
+    productId: "iron-ore",
+    units: 10,
+    ...operation(owner),
+  });
+  pass(20_000_000n);
+  const crate = deckCrate([9, 1]);
+  build([{ do: "take", x: 1, y: 5 }]);
+  const allIngots = [...db().inventoryItem.iter()].filter(
+    (i) => i.definitionId === "iron-ingot",
+  );
+  expect(allIngots.length).toBeGreaterThan(0);
+  for (const item of allIngots)
+    expect(db().inventoryItemPin.itemId.find(item.id)?.source).toBe("crafted");
+  expect(holds(crate)).toBeGreaterThanOrEqual(0);
+});
