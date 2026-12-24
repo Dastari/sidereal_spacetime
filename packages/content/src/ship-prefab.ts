@@ -178,6 +178,10 @@ export interface PrefabRoom {
   dressingSeed?: number | null;
   /** What sets this room apart in looks. What is left out follows from its type. */
   finish?: Partial<RoomFinish>;
+  /** Predefined room stamp ID when placed in the player Ship Builder (#940). */
+  stamp?: string;
+  /** Orientation used when this room was stamped (#940). */
+  stampTurn?: FaceNormal;
 }
 
 export const ROOM_FLOORS = [
@@ -729,7 +733,14 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
         v,
         p,
         ["id", "label", "type", "deck", "rect"],
-        ["dressingSeed", "cargoGrid", "placedOnly", "finish"],
+        [
+          "dressingSeed",
+          "cargoGrid",
+          "placedOnly",
+          "finish",
+          "stamp",
+          "stampTurn",
+        ],
       );
       const rect = arr(r.rect, `${p}.rect`, 4).map((n, k) =>
         int(n, `${p}.rect[${k}]`),
@@ -781,6 +792,12 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
             use: oneOf(f.use, `${q}.use`, ROOM_USES),
           }),
         };
+      }
+      if (r.stamp !== undefined) {
+        room.stamp = str(r.stamp, `${p}.stamp`, ID);
+      }
+      if (r.stampTurn !== undefined) {
+        room.stampTurn = oneOf(r.stampTurn, `${p}.stampTurn`, FACE_NORMALS);
       }
       if (r.dressingSeed !== undefined) {
         room.dressingSeed =
@@ -1925,6 +1942,9 @@ function workOutInterior(
   const cellRoom = new Map<string, PrefabRoom>();
   const full = new Set(outlineFullCells(outline).map(([x, y]) => `${x},${y}`));
   const floors: DerivedFloor[] = [];
+  const lowBowPolys = vg.volume.tiles
+    .filter((t) => t.bow && !bowWalkable(t, vg.volume.height))
+    .map((t) => placedTilePolygon(t));
   for (const room of rooms)
     for (const [x, y] of roomCells(room, outline)) {
       const k = `${x},${y}`;
@@ -1932,12 +1952,8 @@ function workOutInterior(
       cellRoom.set(k, room);
       // Low roof bands remain part of the pressure room, but are not standing floors.
       if (
-        vg.volume.tiles.some(
-          (t) =>
-            t.bow &&
-            !bowWalkable(t, vg.volume.height) &&
-            insidePolygon(placedTilePolygon(t), x + 0.5, y + 0.5),
-        )
+        lowBowPolys.length &&
+        lowBowPolys.some((poly) => insidePolygon(poly, x + 0.5, y + 0.5))
       )
         continue;
       floors.push({
@@ -2177,18 +2193,26 @@ function workOutInterior(
   const lights: DerivedInterior["lights"] = [];
   const labels: DerivedInterior["labels"] = [];
   let station: DerivedInterior["station"] = null;
+  const floorsByRoom = new Map<string, DerivedFloor[]>();
+  for (const f of floors) {
+    let list = floorsByRoom.get(f.room);
+    if (!list) {
+      list = [];
+      floorsByRoom.set(f.room, list);
+    }
+    list.push(f);
+  }
   const [ox0, , ox1] = vg.bounds;
   for (const room of rooms) {
-    const own = floors
-      .filter((f) => f.room === room.id && !f.partial)
-      .map((f) => f.cell);
+    const roomFloors = floorsByRoom.get(room.id) ?? [];
+    const own = roomFloors.filter((f) => !f.partial).map((f) => f.cell);
     if (!own.length) continue;
     const x0 = Math.min(...own.map((c) => c[0]));
     const y0 = Math.min(...own.map((c) => c[1]));
     const x1 = Math.max(...own.map((c) => c[0])) + 1;
     const y1 = Math.max(...own.map((c) => c[1])) + 1;
     const spec = G.roomTypes[room.type];
-    const area = floors.filter((f) => f.room === room.id).length;
+    const area = roomFloors.length;
     lights.push({
       room: room.id,
       at: [(x0 + x1) / 2, (y0 + y1) / 2],
@@ -3578,6 +3602,36 @@ export function prefabWakePoint(
   ];
 }
 
+const interiorFloorIndexCache = new WeakMap<
+  Pick<DerivedInterior, "floors">,
+  {
+    readonly cellRoom: ReadonlyMap<string, string>;
+    readonly fullByRoom: ReadonlyMap<string, ReadonlySet<string>>;
+  }
+>();
+
+function floorIndexOf(interior: Pick<DerivedInterior, "floors">) {
+  let idx = interiorFloorIndexCache.get(interior);
+  if (idx) return idx;
+  const cellRoom = new Map<string, string>();
+  const fullByRoom = new Map<string, Set<string>>();
+  for (const f of interior.floors) {
+    const k = `${f.cell[0]},${f.cell[1]}`;
+    cellRoom.set(k, f.room);
+    if (!f.partial) {
+      let s = fullByRoom.get(f.room);
+      if (!s) {
+        s = new Set();
+        fullByRoom.set(f.room, s);
+      }
+      s.add(k);
+    }
+  }
+  idx = { cellRoom, fullByRoom };
+  interiorFloorIndexCache.set(interior, idx);
+  return idx;
+}
+
 /** Fixtures and cargo grids must leave the same equipment and approaches clear. */
 export function storageExclusions(
   doc: ShipPrefabDocumentV1,
@@ -3585,13 +3639,11 @@ export function storageExclusions(
   deck: number,
   catalog?: PrefabComponentCatalog,
 ) {
+  const { cellRoom } = floorIndexOf(interior);
   const zones = deckApproachZones(
     interior.doors,
     interior.station?.at ?? null,
-    (x, y) =>
-      interior.floors.some(
-        (f) => f.cell[0] === Math.floor(x) && f.cell[1] === Math.floor(y),
-      ),
+    (x, y) => cellRoom.has(`${Math.floor(x)},${Math.floor(y)}`),
   );
   const wake = deck === 0 ? prefabWakePoint(doc, catalog) : null;
   if (wake)
@@ -3721,24 +3773,25 @@ export function fixtureIssues(
   };
   const r = rectOf(f);
   const [cx, cy] = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2].map(Math.floor);
-  const under = interior.floors.find(
-    (c) => c.cell[0] === cx && c.cell[1] === cy,
-  )?.room;
+  const { cellRoom, fullByRoom } = floorIndexOf(interior);
+  const under = cellRoom.get(`${cx},${cy}`);
   const room = under && doc.rooms.find((x) => x.id === under);
-  const own = room
-    ? interior.floors.filter((c) => c.room === room.id && !c.partial)
-    : [];
-  const onFloor =
-    !!room &&
-    [...Array(Math.ceil(r[2] - 1e-9) - Math.floor(r[0]))].every((_, i) =>
-      [...Array(Math.ceil(r[3] - 1e-9) - Math.floor(r[1]))].every((_, j) =>
-        own.some(
-          (c) =>
-            c.cell[0] === Math.floor(r[0]) + i &&
-            c.cell[1] === Math.floor(r[1]) + j,
-        ),
-      ),
-    );
+  const ownSet = room ? fullByRoom.get(room.id) : undefined;
+  let onFloor = !!room && !!ownSet;
+  if (onFloor) {
+    const x0 = Math.floor(r[0]);
+    const x1 = Math.ceil(r[2] - 1e-9);
+    const y0 = Math.floor(r[1]);
+    const y1 = Math.ceil(r[3] - 1e-9);
+    for (let x = x0; x < x1 && onFloor; x++) {
+      for (let y = y0; y < y1; y++) {
+        if (!ownSet!.has(`${x},${y}`)) {
+          onFloor = false;
+          break;
+        }
+      }
+    }
+  }
   if (!room || !onFloor) {
     push("fixture.room", `${f.id} must stand on full floor inside one room`);
     return out;

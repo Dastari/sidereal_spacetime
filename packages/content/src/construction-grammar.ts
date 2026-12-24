@@ -448,26 +448,54 @@ export const COVERAGE_SAMPLES_PER_CELL = 8;
 export function tileOverlaps(
   tiles: readonly ShapeTilePlacement[],
 ): [number, number][] {
-  const owner = new Map<string, number>();
+  // Bucket tile indices per integer cell first: single-tile cells cannot overlap.
+  const cellTiles = new Map<string, number[]>();
+  for (let ti = 0; ti < tiles.length; ti++) {
+    const t = tiles[ti]!;
+    const [w, h] = placedTileSize(t);
+    for (let cx = t.x; cx < t.x + w; cx++) {
+      for (let cy = t.y; cy < t.y + h; cy++) {
+        const k = `${cx}:${cy}`;
+        let list = cellTiles.get(k);
+        if (!list) {
+          list = [];
+          cellTiles.set(k, list);
+        }
+        list.push(ti);
+      }
+    }
+  }
   const pairs = new Set<string>();
   const n = COVERAGE_SAMPLES_PER_CELL;
-  tiles.forEach((t, ti) => {
-    const poly = placedTilePolygon(t);
-    const [w, h] = placedTileSize(t);
-    for (let cx = t.x; cx < t.x + w; cx++)
-      for (let cy = t.y; cy < t.y + h; cy++)
-        for (let i = 0; i < n; i++)
-          for (let j = 0; j < n; j++) {
-            const x = cx + (i + SAMPLE_OFFSETS[0]) / n;
-            const y = cy + (j + SAMPLE_OFFSETS[1]) / n;
-            if (!insidePolygon(poly, x, y)) continue;
-            const k = `${cx}:${cy}:${i}:${j}`;
-            const prev = owner.get(k);
-            if (prev !== undefined && prev !== ti)
-              pairs.add(`${Math.min(prev, ti)}:${Math.max(prev, ti)}`);
-            else owner.set(k, ti);
-          }
-  });
+  const polyCache = new Map<number, Pt[]>();
+  const polyOf = (ti: number) => {
+    let p = polyCache.get(ti);
+    if (!p) {
+      p = placedTilePolygon(tiles[ti]!);
+      polyCache.set(ti, p);
+    }
+    return p;
+  };
+  for (const [cellKey, list] of cellTiles) {
+    if (list.length < 2) continue;
+    const [cx, cy] = cellKey.split(":").map(Number) as [number, number];
+    const owner = new Map<number, number>();
+    for (const ti of list) {
+      const poly = polyOf(ti);
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n; j++) {
+          const x = cx + (i + SAMPLE_OFFSETS[0]) / n;
+          const y = cy + (j + SAMPLE_OFFSETS[1]) / n;
+          if (!insidePolygon(poly, x, y)) continue;
+          const sk = i * n + j;
+          const prev = owner.get(sk);
+          if (prev !== undefined && prev !== ti)
+            pairs.add(`${Math.min(prev, ti)}:${Math.max(prev, ti)}`);
+          else owner.set(sk, ti);
+        }
+      }
+    }
+  }
   return [...pairs].map((p) => p.split(":").map(Number) as [number, number]);
 }
 

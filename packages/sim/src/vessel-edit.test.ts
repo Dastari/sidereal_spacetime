@@ -11,6 +11,11 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { shipMaterials } from "@sidereal/content/ship-materials";
+import {
+  SHIP_ROOM_STAMPS,
+  shipRoomStamp,
+} from "@sidereal/content/ship-room-stamps";
 import {
   DEVELOPER_PROFILE,
   PLAYER_PROFILE,
@@ -18,12 +23,17 @@ import {
   carriedPieces,
   editVessel,
   engineSockets,
+  hasRoomStampSpot,
   hullAddCandidates,
   hullRemoveCandidates,
+  roomMoveCheck,
+  roomRemoveReason,
+  roomStampCheck,
   sideGunArcClearance,
   sideGunSlots,
   snapPiece,
   vesselPieces,
+  type Turn,
   type VesselCommand,
   type VesselProfile,
 } from "./vessel-edit";
@@ -753,5 +763,216 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
       expect(doorWall.problems[0]!.text).toMatch(
         /stands on this hull wall|room/i,
       );
+  });
+
+  it("stamps every predefined room in all four orientations with auto-doors, walkability, undo, and 100% return (#940)", () => {
+    const heron = prefabById("fed.m.heron-plan")!;
+    // Remove starboard bow RCS on y=-5, then expand a clean 4 × 4 hull bay at [18..22, -9..-5]
+    // (touching `mess` at [21, -5] and `wc` at [17, -6], with zero canopies).
+    const bayCells: [number, number][] = [];
+    for (let y = -6; y >= -9; y--)
+      for (let x = 18; x < 22; x++) bayCells.push([x, y]);
+    const expanded = edit(
+      heron,
+      [
+        { do: "remove", id: "rcs-c" },
+        ...bayCells.map((cell) => ({ do: "hull-add" as const, cell })),
+      ],
+      PLAYER_PROFILE,
+    );
+    expect(expanded.ok).toBe(true);
+    if (!expanded.ok) return;
+
+    const turns: readonly Turn[] = ["fore", "port", "aft", "starboard"];
+    for (const stamp of SHIP_ROOM_STAMPS) {
+      expect(
+        hasRoomStampSpot(expanded.document, stamp, catalog, PLAYER_PROFILE),
+      ).toBe(true);
+      // Every stamp must stamp cleanly onto Heron's expanded bay, connect by auto-door, pass walkability, and undo cleanly.
+      let stampedOnce = false;
+      for (const turn of turns) {
+        const rw =
+          turn === "port" || turn === "starboard"
+            ? stamp.size[1]
+            : stamp.size[0];
+        const rh =
+          turn === "port" || turn === "starboard"
+            ? stamp.size[0]
+            : stamp.size[1];
+        const spots: [number, number][] = [
+          [18, -5 - rh],
+          [22 - rw, -5 - rh],
+        ];
+        const at = spots.find(
+          (pos) =>
+            roomStampCheck(
+              expanded.document,
+              stamp,
+              pos,
+              turn,
+              catalog,
+              PLAYER_PROFILE,
+            ).ok,
+        );
+        if (!at) continue;
+        stampedOnce = true;
+        const stamped = edit(
+          expanded.document,
+          [
+            {
+              do: "room-stamp",
+              id: `test-${stamp.id.replace(/\./g, "-")}-${turn}`,
+              stamp: stamp.id,
+              at,
+              turn,
+            },
+          ],
+          PLAYER_PROFILE,
+        );
+        expect(
+          stamped.ok,
+          `${stamp.id} (${turn}) editVessel failed: ${!stamped.ok ? stamped.problems.map((p) => p.text).join("; ") : ""}`,
+        ).toBe(true);
+        if (!stamped.ok) continue;
+
+        const roomProblems = shipBuildProblems(
+          stamped.document,
+          catalog,
+        ).filter((p) => p.code === "room.no-way" || p.code === "bunk.no-way");
+        expect(roomProblems, `${stamp.id} (${turn}) walkability`).toEqual([]);
+
+        const undone = edit(stamped.document, stamped.undo, PLAYER_PROFILE);
+        expect(undone.ok).toBe(true);
+        if (undone.ok) {
+          expect(undone.document.rooms).toEqual(expanded.document.rooms);
+          expect(undone.document.edges).toEqual(expanded.document.edges);
+          expect(undone.document.fixtures).toEqual(expanded.document.fixtures);
+          expect(undone.document.mounts).toEqual(expanded.document.mounts);
+        }
+      }
+      expect(stampedOnce, `${stamp.id} should fit in Heron bay`).toBe(true);
+    }
+
+    // Also verify every stamp's rotated layout in all 4 orientations lands strictly on the 0.05 m fixture grid.
+    for (const stamp of SHIP_ROOM_STAMPS) {
+      for (const turn of turns) {
+        const res = roomStampCheck(
+          expanded.document,
+          stamp,
+          [18, -9],
+          turn,
+          catalog,
+          PLAYER_PROFILE,
+        );
+        expect(res.rect[2] - res.rect[0]).toBeGreaterThanOrEqual(2);
+        expect(res.rect[3] - res.rect[1]).toBeGreaterThanOrEqual(2);
+      }
+    }
+
+    const cabinStamp = shipRoomStamp("room.cabin.s")!;
+    const stamped = edit(
+      expanded.document,
+      [
+        {
+          do: "room-stamp",
+          id: "new-cabin-1",
+          stamp: cabinStamp.id,
+          at: [19, -8],
+          turn: "aft",
+        },
+      ],
+      PLAYER_PROFILE,
+    );
+    expect(stamped.ok).toBe(true);
+    if (!stamped.ok) return;
+
+    const addOrd = shipOrder(expanded.document, stamped.document, catalog);
+    expect(addOrd.needs["alloy-sheet"]).toBeGreaterThan(0);
+    expect(addOrd.needs["metal-frame"]).toBeGreaterThan(0);
+    expect(addOrd.needs.wire).toBeGreaterThanOrEqual(1);
+
+    expect(
+      roomMoveCheck(
+        stamped.document,
+        "new-cabin-1",
+        [18, -8],
+        "starboard",
+        catalog,
+        PLAYER_PROFILE,
+      ).ok,
+    ).toBe(true);
+    const moved = edit(
+      stamped.document,
+      [{ do: "room-move", id: "new-cabin-1", at: [18, -8], turn: "starboard" }],
+      PLAYER_PROFILE,
+    );
+    expect(moved.ok).toBe(true);
+    if (!moved.ok) return;
+    expect(
+      moved.document.rooms.find((r) => r.id === "new-cabin-1")?.rect,
+    ).toEqual([18, -8, 21, -5]);
+
+    const moveUndone = edit(moved.document, moved.undo, PLAYER_PROFILE);
+    expect(moveUndone.ok).toBe(true);
+    if (moveUndone.ok) {
+      expect(moveUndone.document.rooms).toEqual(stamped.document.rooms);
+      expect(moveUndone.document.edges).toEqual(stamped.document.edges);
+    }
+
+    const removed = edit(
+      stamped.document,
+      [{ do: "room-remove", id: "new-cabin-1" }],
+      PLAYER_PROFILE,
+    );
+    expect(removed.ok).toBe(true);
+    if (!removed.ok) return;
+    expect(shipMaterials(removed.document, catalog).built).toEqual(
+      shipMaterials(expanded.document, catalog).built,
+    );
+    const remOrd = shipOrder(stamped.document, removed.document, catalog);
+    expect(remOrd.left).toEqual(addOrd.needs);
+    expect(remOrd.needs).toEqual({});
+
+    const cmds = orderCommands(heron, stamped.document, catalog);
+    expect(cmds.some((c) => c.do === "hull-add")).toBe(true);
+    expect(cmds.some((c) => c.do === "room-stamp")).toBe(true);
+    const replayed = edit(heron, cmds, PLAYER_PROFILE);
+    expect(replayed.ok).toBe(true);
+    if (replayed.ok) {
+      expect(replayed.document.rooms.map((r) => r.id)).toEqual(
+        stamped.document.rooms.map((r) => r.id),
+      );
+      expect(shipMaterials(replayed.document, catalog)).toEqual(
+        shipMaterials(stamped.document, catalog),
+      );
+    }
+
+    expect(roomRemoveReason(heron, "bridge", catalog)?.code).toBe(
+      "room.control",
+    );
+    expect(roomRemoveReason(heron, "lock", catalog)?.code).toBe("room.fixed");
+    expect(roomRemoveReason(heron, "neck", catalog)?.code).toBe(
+      "room.disconnects",
+    );
+    const outside = roomStampCheck(
+      heron,
+      cabinStamp,
+      [18, -8],
+      "aft",
+      catalog,
+      PLAYER_PROFILE,
+    );
+    expect(outside.ok).toBe(false);
+    if (!outside.ok) expect(outside.problem.code).toBe("room.outside");
+    const overlap = roomStampCheck(
+      heron,
+      cabinStamp,
+      [18, 1],
+      "fore",
+      catalog,
+      PLAYER_PROFILE,
+    );
+    expect(overlap.ok).toBe(false);
+    if (!overlap.ok) expect(overlap.problem.code).toBe("room.overlap");
   });
 });

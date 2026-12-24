@@ -29,7 +29,7 @@ import type { VesselPiece } from "@sidereal/sim/vessel-edit";
 import type { VesselPlan } from "@sidereal/sim/vessel-plan";
 import type { FlightKey } from "../developer/flight";
 import { createBuilderCamera } from "./camera";
-import { isHullTool, pieceHeight, type ShipDesign } from "./design";
+import { isHullTool, isRoomTool, pieceHeight, type ShipDesign } from "./design";
 import { pieceUnder, planFrame, type ShipPose } from "./plan-frame";
 import {
   numberGroups,
@@ -119,7 +119,7 @@ export function looseShow(
   const order = shipOrder(builtDoc, design.ship, design.catalog),
     preview = design.preview(),
     loosePiece = ({ kind, what }: VesselPiece) => {
-      if (isHullTool(what)) return false;
+      if (isHullTool(what) || isRoomTool(what)) return false;
       if (kind === "part" || kind === "furniture") return true;
       const spec = design.catalog.get(what);
       if (!spec) return false;
@@ -139,7 +139,7 @@ export function looseShow(
             .filter((p) => loosePiece(p) && !inHand.has(p.id))
             .map((piece) => ({ piece, tint: "plan" as const })),
           ...(preview?.pieces ?? [])
-            .filter((p) => !isHullTool(p.what))
+            .filter((p) => !isHullTool(p.what) && !isRoomTool(p.what))
             .map((piece) => ({
               piece,
               tint: preview!.why ? ("blocked" as const) : ("fits" as const),
@@ -365,7 +365,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     if (design.held || design.swapping || design.fitting) {
       design.drop();
       changed();
-    } else if (design.selected) {
+    } else if (design.selected || design.selectedRoom) {
       design.select(undefined);
       changed();
     } else leave();
@@ -452,6 +452,18 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       })),
       (z) => planAt(e.clientX, e.clientY, z),
     );
+  const roomUnder = (e: { clientX: number; clientY: number }) => {
+    const at = planAt(e.clientX, e.clientY, 0);
+    if (!at) return undefined;
+    return design.ship.rooms.find(
+      (r) =>
+        (r.deck ?? 0) === 0 &&
+        at[0] >= r.rect[0] &&
+        at[0] < r.rect[2] &&
+        at[1] >= r.rect[1] &&
+        at[1] < r.rect[3],
+    );
+  };
   const carry = (e: { clientX: number; clientY: number }) => {
     const at = planAt(e.clientX, e.clientY);
     if (at) design.point(at);
@@ -525,7 +537,8 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
         gameAudio.play("snap", 0.58);
       return tell(problems);
     }
-    design.select(hit?.id);
+    if (hit) design.select(hit.id);
+    else design.selectRoom(roomUnder(e)?.id);
     changed();
   };
   canvas.addEventListener("pointerup", up);

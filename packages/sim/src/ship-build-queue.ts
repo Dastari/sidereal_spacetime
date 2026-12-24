@@ -14,6 +14,7 @@ import {
   STRUCTURE_MATERIALS,
 } from "@sidereal/content/ship-materials";
 import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
+import { shipRoomStamp } from "@sidereal/content/ship-room-stamps";
 import {
   fixtureDesignTexels,
   type PrefabComponentCatalog,
@@ -332,9 +333,11 @@ export function buildQueueSteps(
 
     const first = stepCommands[0]!;
     const kind: BuildQueueStep["kind"] =
-      first.do === "remove" || first.do === "hull-remove"
+      first.do === "remove" ||
+      first.do === "hull-remove" ||
+      first.do === "room-remove"
         ? "remove"
-        : first.do === "move"
+        : first.do === "move" || first.do === "room-move"
           ? "move"
           : first.do === "replace"
             ? "replace"
@@ -348,6 +351,16 @@ export function buildQueueSteps(
         return stepCommands.length > 1
           ? `Remove ${stepCommands.length} hull tiles`
           : "Remove hull tile";
+      if (first.do === "room-stamp")
+        return shipRoomStamp(first.stamp)?.name ?? "Room";
+      if (first.do === "room-move") {
+        const rm = currentDoc.rooms.find((r) => r.id === first.id);
+        return `Move ${rm?.label ?? "room"}`;
+      }
+      if (first.do === "room-remove") {
+        const rm = currentDoc.rooms.find((r) => r.id === first.id);
+        return `Remove ${rm?.label ?? "room"}`;
+      }
       if (stepOrd.goesIn.length)
         return stepOrd.goesIn.map((p) => p.name).join(", ");
       if (stepOrd.comesOut.length)
@@ -433,6 +446,21 @@ export function buildQueueSteps(
       first.do === "hull-add" || first.do === "hull-remove"
         ? [first.cell[0] + 0.5, first.cell[1] + 0.5]
         : undefined;
+    const roomTarget: readonly [number, number] | undefined = (() => {
+      if (first.do === "room-stamp" || first.do === "room-move") {
+        const rm = nextDoc.rooms.find((r) => r.id === first.id);
+        return rm
+          ? [(rm.rect[0] + rm.rect[2]) / 2, (rm.rect[1] + rm.rect[3]) / 2]
+          : undefined;
+      }
+      if (first.do === "room-remove") {
+        const rm = currentDoc.rooms.find((r) => r.id === first.id);
+        return rm
+          ? [(rm.rect[0] + rm.rect[2]) / 2, (rm.rect[1] + rm.rect[3]) / 2]
+          : undefined;
+      }
+      return undefined;
+    })();
     const targetPiece =
       stepOrd.goesIn[0] ??
       stepOrd.moves[0]?.to ??
@@ -441,6 +469,7 @@ export function buildQueueSteps(
       piecesNow.find((p) => "id" in first && p.id === first.id);
     const targetPlanAt: readonly [number, number] | undefined =
       hullTarget ??
+      roomTarget ??
       (targetPiece
         ? [
             (targetPiece.rect[0] + targetPiece.rect[2]) / 2,
@@ -449,9 +478,11 @@ export function buildQueueSteps(
         : undefined);
     const targetExterior = hullTarget
       ? true
-      : targetPiece
-        ? targetPiece.kind === "roof" || targetPiece.kind === "side"
-        : false;
+      : roomTarget
+        ? false
+        : targetPiece
+          ? targetPiece.kind === "roof" || targetPiece.kind === "side"
+          : false;
 
     const { workSeconds, durationMicros } = stepDurationMicros(
       units,
