@@ -14,6 +14,7 @@
     "./notice": "./src/notice.ts",
     "./connection-lost": "./src/connection-lost.ts",
     "./ship-systems": "./src/ship-systems.ts",
+    "./ship-refuel": "./src/ship-refuel.ts",
     "./entry": "./src/entry.ts",
     "./training": "./src/training.ts",
     "./training-retry": "./src/training-retry.ts",
@@ -39,6 +40,7 @@
     "./build-line": "./src/build-line.ts",
     "./drone-console": "./src/drone-console.ts",
     "./station-lift": "./src/station-lift.ts",
+    "./vessel-designer": "./src/vessel-designer/index.ts",
     "./crew-figure": "./src/crew-figure.ts",
     "./item-details": "./src/item-details.ts",
     "./developer": "./src/developer/index.ts"

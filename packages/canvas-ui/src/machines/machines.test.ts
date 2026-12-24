@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { FACTORY_PROFILES, MACHINE_SIZES } from "@sidereal/content/factory";
 import { FACILITIES, type Facility } from "@sidereal/content/industry-core";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { stationThingText } from "@sidereal/content/station-things";
 import type { Plant } from "@sidereal/sim/factory";
 import {
   createMachineBench,
@@ -12,6 +13,7 @@ import {
 import { inSentence, MACHINE_STATES } from "./status";
 import {
   connectionLimit,
+  FACILITY_NAMES,
   linkFor,
   madeLastMinute,
   machineName,
@@ -270,4 +272,14 @@ test("names keep their capitals inside a sentence", () => {
   expect(inSentence("Iron Ore")).toBe("iron ore");
   expect(inSentence("Battery bank LG")).toBe("battery bank LG");
   expect(inSentence("Hamal resonance drive")).toBe("Hamal resonance drive");
+});
+
+test("every machine keeps one name across windows, tooltips and station furniture", () => {
+  expect(machineName("advanced_alloy_forge", "sm")).toBe("Small press");
+  expect(machineName("chemical_refinery", "sm")).toBe("Small refinery");
+  expect(machineName("smelter", "sm")).toBe("Small smelter");
+  for (const facility of Object.keys(FACILITIES) as Facility[]) {
+    const thing = stationThingText("piece", `machine.${facility}`);
+    if (thing) expect(thing.name, facility).toBe(FACILITY_NAMES[facility]);
+  }
 });

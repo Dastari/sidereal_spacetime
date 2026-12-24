@@ -27,6 +27,8 @@ import { shipToWorld, type EvaShipModel } from "@sidereal/sim/eva";
 import { EVA_SUIT_RESOURCES, evaExposureKind } from "@sidereal/sim/eva-suit";
 import { isBreathablePressure } from "@sidereal/sim/compartment-pressure";
 import { characterInteriorExposure, isAirUnsafe } from "./compartment-pressure";
+import { parseFactoryMachineBeamId } from "@sidereal/sim/factory-line-designs";
+import { damageFactoryMachineByShot } from "./factory-lines";
 import {
   availabilityLoss,
   catalogDamageStates,
@@ -51,12 +53,14 @@ import { wornFigures } from "./item-gear";
 import { figuresNow, noRecoveryUntil } from "./substances";
 import { recordLifecycleEvent, type LifecycleCause } from "./lifecycle";
 import { spawnShipWreckSalvage } from "./salvage";
+import { shedPart } from "./scrap";
 import { raiseShield, shieldDamage } from "./item-effects";
 import { takeStrike } from "./first-shot";
 import type { Strike } from "@sidereal/sim/first-shot";
 
 import { bodyInStance } from "./crew-stance";
 import { activeCharacterFor } from "./active-character";
+import { interruptJumpDriveOnHit } from "./gate-hold";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -504,6 +508,22 @@ export function damageComponent(
     catalogDamageStates(binding.catalog),
   );
   if (applied > 0) {
+    ctx.db.shipTow?.shipId.delete(shipId);
+    if (
+      definition.kind === "reactor" ||
+      definition.kind === "warp-drive" ||
+      mount.component.startsWith("reactor.") ||
+      mount.component.startsWith("warp-drive.")
+    ) {
+      interruptJumpDriveOnHit(
+        ctx,
+        shipId,
+        definition.kind === "warp-drive" ||
+          mount.component.startsWith("warp-drive.")
+          ? "drive_hit"
+          : "reactor_hit",
+      );
+    }
     const next = {
       id,
       shipId,
@@ -545,11 +565,10 @@ export function damageComponent(
       // Tank and generator damage change actuator supply (prefab-flight-supply): recompile flight.
       markShipFlightDirty(ctx, shipId);
     }
-    if (
-      state.state === "destroyed" &&
-      row?.state !== "destroyed" &&
-      isShipDestroyed(ctx, shipId, binding)
-    ) {
+    const lost = state.state === "destroyed" && row?.state !== "destroyed";
+    const parts = lost && shipPrefabBinding(ctx.db, shipId);
+    if (parts) shedPart(ctx, shipId, parts, objectId, mount.component);
+    if (lost && isShipDestroyed(ctx, shipId, binding)) {
       // Paid once here: a repaired and destroyed ship meets the repeat limits.
       payShipDestroyed(ctx, shipId, cause.actorId, binding.doc.sizeClass);
       handleShipDestruction(ctx, shipId, cause);
@@ -588,6 +607,15 @@ export function applyShotDamage(
       strike,
     });
   if (hit.kind === "object") {
+    const machine = parseFactoryMachineBeamId(hit.targetId);
+    if (machine)
+      return damageFactoryMachineByShot(
+        ctx,
+        machine.lineId,
+        machine.machineId,
+        damage,
+        cause,
+      );
     const ship = ctx.db.ship.id.find(actor.shipId);
     return damageComponent(
       ctx,
@@ -763,7 +791,8 @@ export function stepDamage(ctx: Context) {
     let charCount = 0;
     for (const actor of ctx.db.character.by_ship.filter(shipId)) {
       if (++charCount > 256) break;
-      if (!ctx.db.evaBody?.characterId.find(actor.id))
+      // Nobody dies of bad air while logged off. The breath reserve starts when they are back.
+      if (actor.connected && !ctx.db.evaBody?.characterId.find(actor.id))
         applyExposure(actor.id, actor.owner, false);
     }
   }

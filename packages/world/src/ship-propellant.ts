@@ -1,4 +1,8 @@
-import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import {
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+} from "spacetimedb/server";
 import type world from "./index";
 import type { PrefabShipSystemsCompile } from "@sidereal/sim/prefab-ship-systems";
 import { POWER_STEP_SECONDS, type PowerDevice } from "@sidereal/sim/ship-power";
@@ -8,8 +12,13 @@ import { fuelIsShown, syncFuel } from "./shown-figures";
 import { SIDE, saveFuel, tanksOf, type Tank } from "./ship-running";
 import { lastBurn } from "./construction-flight-consumption";
 import { overdriveLoad, type OverdriveMode } from "@sidereal/sim/afterburner";
+import { markShipFlightDirty } from "./construction-flight-dirty";
+import { ownedGameShipAccess } from "./game-ship-access-authority";
+import { transaction } from "./inventory";
 
-type Db = ReducerCtx<InferSchema<typeof world>>["db"];
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type Db = Context["db"];
+const MIN_FUEL_L = 1e-6;
 
 /** Physical drives take the impulse of all their nozzles before their rated load curve applies. */
 function delivered(
@@ -154,4 +163,96 @@ export function applyPropulsionLoad(
   return Object.assign(fn, {
     steady: !changed && !needsRefill && impulses.size === 0 && !mode,
   });
+}
+
+export interface RefuelShipFromCanisterArgs {
+  containerId: string;
+  /** Optional tank UUID; empty string selects the first non-full alive tank. */
+  tankId: string;
+  litres: number;
+  expectedRevision: bigint;
+  operationId: string;
+}
+
+function fail(message: string): never {
+  throw new SenderError(message);
+}
+
+/** Pour fuel from a reachable fuel canister reservoir into an installed ship propellant tank. */
+export function refuelShipFromCanister(
+  ctx: Context,
+  args: RefuelShipFromCanisterArgs,
+) {
+  transaction(
+    ctx,
+    args,
+    "ship-refuel",
+    [args.containerId, args.tankId, args.litres],
+    (a) => {
+      if (!Number.isFinite(args.litres) || args.litres <= 0)
+        fail("Transfer volume must be a positive finite number");
+      const shipId = a.actor.shipId;
+      const location = ctx.db.constructionLocation.characterId.find(a.actor.id);
+      if (
+        !shipId ||
+        !location ||
+        location.instanceId !== shipId ||
+        !ctx.db.ship.id.find(shipId)
+      )
+        fail("Board a ship to refuel it");
+      const now = ctx.timestamp.microsSinceUnixEpoch;
+      if (!ownedGameShipAccess(ctx, shipId, location.deckId, now).useObjects)
+        fail("You cannot refuel this ship");
+      if (!a.canContainer(args.containerId))
+        fail("Fuel canister is out of reach");
+      const container = ctx.db.inventoryContainer.id.find(args.containerId);
+      if (
+        !container ||
+        container.kind !== "liquid" ||
+        container.liquidType !== "fuel"
+      )
+        fail("A fuel canister is required");
+      if (container.amountLitres <= MIN_FUEL_L) fail("Fuel canister is empty");
+
+      const tanks = tanksOf(ctx.db, shipId);
+      const aliveTank = (tank: Tank) => {
+        const dev = ctx.db.shipPowerDevice.id.find(tank.id);
+        if (!dev) return true;
+        const dmg = ctx.db.shipComponentDamage?.id.find(
+          `${shipId}|${dev.mountId}`,
+        );
+        return dmg?.state !== "destroyed";
+      };
+      const target = args.tankId
+        ? tanks.find((t) => t.id === args.tankId)
+        : tanks.find(
+            (t) => aliveTank(t) && t.capacityL - t.remainingL > MIN_FUEL_L,
+          );
+      if (!target)
+        fail(
+          args.tankId
+            ? "Fuel tank not found aboard this ship"
+            : tanks.length
+              ? "Fuel tanks are already full"
+              : "No fuel tank aboard this ship",
+        );
+      if (!aliveTank(target)) fail("Fuel tank is destroyed");
+      const needL = target.capacityL - target.remainingL;
+      if (needL <= MIN_FUEL_L) fail("Fuel tank is already full");
+
+      const movedL = Math.min(args.litres, container.amountLitres, needL);
+      ctx.db.inventoryContainer.id.update({
+        ...container,
+        amountLitres: Math.max(0, container.amountLitres - movedL),
+      });
+      const nextTanks = tanks.map((t) =>
+        t.id === target.id
+          ? { ...t, remainingL: Math.min(t.capacityL, t.remainingL + movedL) }
+          : t,
+      );
+      saveFuel(ctx.db, shipId, nextTanks);
+      syncFuel(ctx.db, shipId);
+      markShipFlightDirty(ctx, shipId);
+    },
+  );
 }

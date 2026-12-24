@@ -3,14 +3,9 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
-vi.mock("spacetimedb/server", () => ({
-  SenderError: class extends Error {},
-  table: () => ({}),
-  t: new Proxy(
-    {},
-    { get: () => () => ({ primaryKey: () => ({}), unique: () => ({}) }) },
-  ),
-}));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 import { createNativePressureRoomDocument } from "@sidereal/sim/construction-pressure-document";
 import { createNativePressureRoomCompiler } from "@sidereal/sim/construction-native-room";
 import { compilePressureTopology } from "@sidereal/sim/construction-topology";

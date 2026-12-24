@@ -14,15 +14,18 @@ type Row = {
   opus: Pin;
   mp3: Pin;
 };
-const rows: Record<string, Row> = JSON.parse(
-  file(shipUrl("step").replace("step.opus", "bank.json")).toString(),
+const rows: Record<string, Row> = Object.assign(
+  {},
+  ...["r002", "r003"].map((rev) =>
+    JSON.parse(file(`/audio/ship/${rev}/bank.json`).toString()),
+  ),
 );
 
 it("ships every cue with its catalogued takes, and every bed at the loop length", () => {
   for (const [cue, count] of Object.entries(takes))
     expect(rows[cue]?.count, cue).toBe(count);
   const beds = Object.keys(rows).filter((k) => !(k in takes));
-  expect(beds.length).toBe(38);
+  expect(beds.length).toBe(41);
   for (const key of beds) {
     expect(rows[key].channels, key).toBe(1);
     expect(rows[key].frames, key).toBe(
@@ -62,13 +65,20 @@ it("pins both formats by content and stays inside the download budget", () => {
   const total = { opus: 0, mp3: 0 };
   for (const [key, row] of Object.entries(rows))
     for (const ext of ["opus", "mp3"] as const) {
-      const data = file(shipUrl("step").replace("step.opus", `${key}.${ext}`));
+      const data = file(
+        shipUrl(key as Parameters<typeof shipUrl>[0]).replace(
+          ".opus",
+          "." + ext,
+        ),
+      );
       total[ext] += data.length;
       expect(data.length, key).toBe(row[ext].bytes);
       expect(createHash("sha256").update(data).digest("hex"), key).toBe(
         row[ext].sha256,
       );
     }
-  expect(total.opus).toBeLessThanOrEqual(7_500_000);
-  expect(total.mp3).toBeLessThanOrEqual(9_300_000);
+  // r003 adds 21 local events including the guarded tractor bed. This is
+  // the whole distributed bank, not the menu or first scene preload.
+  expect(total.opus).toBeLessThanOrEqual(8_215_000);
+  expect(total.mp3).toBeLessThanOrEqual(10_147_000);
 }, 30_000);

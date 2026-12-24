@@ -123,7 +123,7 @@ function collect<T>(rows: Iterable<T>, limit: number): T[] | undefined {
 /** Current owner review policy retains its existing workspace instance.spawn
  * grant. Crew access additionally needs BOTH accepted entry and inventory grant.
  * There is deliberately no reducer here that fabricates crew visits. */
-function resolveCargoRight(reader: CargoAccessReader) {
+export function resolveCargoRight(reader: CargoAccessReader) {
   const actor = reader.actor();
   if (
     !actor?.admitted ||
@@ -577,6 +577,207 @@ export function equipScopedCargo(
  * private instance document, weapon resources, and containers beyond reach.
  * Caller wraps this in the normal gameView admission gate. This exact-root
  * helper can be driven by a private inspected-target row; not client SQL auth. */
+/**
+ * Project a root container whose spatial reach and access-point qualification were already verified
+ * for the current deck/door/crate stamp (#758). Ownership, grants, station inspect policies, active
+ * lifecycle, instance/deck/revision binding, and tree integrity are still checked live.
+ */
+export function inspectSpatiallyVerifiedCargo(
+  repo: CargoInventoryReader,
+  rootContainerId: string,
+  right: Exclude<
+    ReturnType<typeof resolveCargoRight>,
+    ScopedInventoryRejection
+  >,
+) {
+  const empty = {
+    containers: [] as CargoContainerProjection[],
+    items: [] as CargoItemProjection[],
+  };
+  if (repo.rootForContainer(rootContainerId) !== rootContainerId) return empty;
+  const { actor, visit, instance } = right;
+  if (
+    repo.stationContainerInspectCheck &&
+    !repo.stationContainerInspectCheck({
+      containerId: rootContainerId,
+      actorId: actor.id,
+      visit,
+    })
+  )
+    return empty;
+  const containers = collect(
+    repo.containersForRoot(rootContainerId),
+    SCOPED_INVENTORY_LIMITS.containers,
+  );
+  if (!containers) return empty;
+  const root = containers.find(
+    (c) => c.id === rootContainerId && !c.parentItemId,
+  );
+  if (
+    root?.scope?.kind !== "instance" ||
+    root.lifecycle !== "active" ||
+    root.scope.instanceId !== visit.instanceId ||
+    root.scope.deckId !== visit.deckId ||
+    root.scope.instanceRevision !== instance.revision
+  )
+    return empty;
+  const items = collect(
+    repo.itemsForRoot(rootContainerId),
+    SCOPED_INVENTORY_LIMITS.items,
+  );
+  if (!items || !validInspectedTree(rootContainerId, containers, items))
+    return empty;
+  return {
+    containers: containers.map((c): CargoContainerProjection => ({
+      id: c.id,
+      parentItemId: c.parentItemId,
+      kind: c.kind,
+      width: c.width,
+      height: c.height,
+      maxMassKg: c.maxMassKg,
+      revision: c.revision,
+      capacityLitres: c.capacityLitres,
+      amountLitres: c.amountLitres,
+      liquidType: c.liquidType,
+      name: c.name ?? "Cargo container",
+      placedObjectId:
+        c.scope?.kind === "instance" ? c.scope.placedObjectId : "",
+    })),
+    items: items.map(
+      ({
+        id,
+        definitionId,
+        containerId,
+        x,
+        y,
+        rotated,
+        quantity,
+        revision,
+      }): CargoItemProjection => ({
+        id,
+        definitionId,
+        containerId,
+        x,
+        y,
+        rotated,
+        quantity: quantity ?? 1,
+        revision,
+      }),
+    ),
+  };
+}
+/**
+ * Policy-backed container IDs for a spatially verified root (#758). Runs the same ownership,
+ * grant, station-inspect, lifecycle, deck and revision checks as `inspectSpatiallyVerifiedCargo`,
+ * without reading item rows when only the root container carries a slot policy. Nested containers
+ * still validate their parent chain through `validInspectedTree`.
+ */
+export function inspectSpatiallyVerifiedCargoPolicyContainerIds(
+  repo: CargoInventoryReader,
+  rootContainerId: string,
+  right: Exclude<
+    ReturnType<typeof resolveCargoRight>,
+    ScopedInventoryRejection
+  >,
+  hasPolicy: (containerId: string) => boolean,
+): string[] {
+  if (repo.rootForContainer(rootContainerId) !== rootContainerId) return [];
+  const { actor, visit, instance } = right;
+  if (
+    repo.stationContainerInspectCheck &&
+    !repo.stationContainerInspectCheck({
+      containerId: rootContainerId,
+      actorId: actor.id,
+      visit,
+    })
+  )
+    return [];
+  const containers = collect(
+    repo.containersForRoot(rootContainerId),
+    SCOPED_INVENTORY_LIMITS.containers,
+  );
+  if (!containers) return [];
+  const root = containers.find(
+    (c) => c.id === rootContainerId && !c.parentItemId,
+  );
+  if (
+    root?.scope?.kind !== "instance" ||
+    root.lifecycle !== "active" ||
+    root.scope.instanceId !== visit.instanceId ||
+    root.scope.deckId !== visit.deckId ||
+    root.scope.instanceRevision !== instance.revision
+  )
+    return [];
+  const policyIds = containers
+    .filter((c) => c.lifecycle === "active" && hasPolicy(c.id))
+    .map((c) => c.id);
+  if (!policyIds.length) return [];
+  if (policyIds.every((id) => id === rootContainerId)) return policyIds;
+  const items = collect(
+    repo.itemsForRoot(rootContainerId),
+    SCOPED_INVENTORY_LIMITS.items,
+  );
+  if (!items || !validInspectedTree(rootContainerId, containers, items))
+    return [];
+  return policyIds;
+}
+
+/**
+ * Policy-backed container IDs for an uncached candidate root (#758). Runs the same access and
+ * spatial qualification checks as `inspectScopedCargo`, without reading item rows when only the
+ * root container carries a slot policy.
+ */
+export function inspectScopedCargoPolicyContainerIds(
+  repo: CargoInventoryReader,
+  rootContainerId: string,
+  hasPolicy: (containerId: string) => boolean,
+  access = resolveCargoAccess(repo),
+): string[] {
+  if (
+    "ok" in access ||
+    repo.rootForContainer(rootContainerId) !== rootContainerId
+  )
+    return [];
+  const visit = repo.visit(access.actorId);
+  if (
+    visit &&
+    repo.stationContainerInspectCheck &&
+    !repo.stationContainerInspectCheck({
+      containerId: rootContainerId,
+      actorId: access.actorId,
+      visit,
+    })
+  )
+    return [];
+  const containers = collect(
+    repo.containersForRoot(rootContainerId),
+    SCOPED_INVENTORY_LIMITS.containers,
+  );
+  if (!containers) return [];
+  const root = containers.find(
+    (c) => c.id === rootContainerId && !c.parentItemId,
+  );
+  if (
+    root?.scope?.kind !== "instance" ||
+    root.lifecycle !== "active" ||
+    !checkScopedInventoryRootAccess(root.scope, access).ok ||
+    !qualifyCargoAccessPoint(root.scope, access.geometry!)
+  )
+    return [];
+  const policyIds = containers
+    .filter((c) => c.lifecycle === "active" && hasPolicy(c.id))
+    .map((c) => c.id);
+  if (!policyIds.length) return [];
+  if (policyIds.every((id) => id === rootContainerId)) return policyIds;
+  const items = collect(
+    repo.itemsForRoot(rootContainerId),
+    SCOPED_INVENTORY_LIMITS.items,
+  );
+  if (!items || !validInspectedTree(rootContainerId, containers, items))
+    return [];
+  return policyIds;
+}
+
 export function inspectScopedCargo(
   repo: CargoInventoryReader,
   rootContainerId: string,

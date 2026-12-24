@@ -53,6 +53,8 @@ import {
   type ShopView,
   tileNavigation,
 } from "./shop-parts";
+import type { HullPlanId } from "@sidereal/sim/hull-plans";
+import { drawShopHullPlans } from "./shop-hull-plans";
 import { drawShopJobs } from "./shop-jobs";
 import { drawShopTrade, stockNotes } from "./shop-trade";
 import { drawMoney } from "./money";
@@ -158,7 +160,7 @@ export function createShopWindow(
   let board: ReturnType<typeof createScrollArea>;
   let amount: ReturnType<typeof createQuantityPicker>;
   let figure: ReturnType<typeof createCrewFigure> | undefined;
-  let mode: "buy" | "sell" | "jobs" = "buy",
+  let mode: "buy" | "sell" | "jobs" | "plans" = "buy",
     /** A good asked for by name opens in its own section, so it is in sight. */
     section = sectionOf(start.definitionId),
     chosen = start.definitionId ?? "",
@@ -169,7 +171,11 @@ export function createShopWindow(
     /** The job that is about to be given up. */
     dropping = "",
     /** On a narrow screen: the details have been opened over the shelf. */
-    opened = !!start.definitionId;
+    opened = !!start.definitionId,
+    /** Selected crafted material for hull plan trial delivery (#987). */
+    trialDefId = "",
+    /** Selected target hull plan per berthed ship (#987). */
+    resizeChoice: Record<string, HullPlanId> = {};
 
   const pick = (good: ShopGood) => {
     if (chosen !== good.definition.id) {
@@ -524,27 +530,35 @@ export function createShopWindow(
     let y = front.y + frontH + 8;
     if (view.faction)
       y += drawShopSteps(ui, { x: r.x, y, w: r.w, h: 0 }, view, low) + 8;
-    const modes = { x: r.x, y, w: Math.min(r.w, 230), h: control };
+    const tabItems = [
+      { id: "buy", label: "Buy", icon: iconPainter("cart") },
+      view.faction
+        ? {
+            id: "jobs",
+            label: "Jobs",
+            icon: iconPainter("waypoint"),
+            count:
+              view.jobs?.filter((j) => j.state === "done").length || undefined,
+          }
+        : {
+            id: "sell",
+            label: "Sell",
+            icon: iconPainter("credits"),
+            count: view.resale.length,
+          },
+      ...(view.hullPlans
+        ? [{ id: "plans", label: "Plans", icon: iconPainter("ship") }]
+        : []),
+    ];
+    const modes = {
+      x: r.x,
+      y,
+      w: Math.min(r.w, tabItems.length > 2 ? 330 : 230),
+      h: control,
+    };
     drawTabs(ui, "shop-mode", modes, {
       variant: "pill",
-      items: [
-        { id: "buy", label: "Buy", icon: iconPainter("cart") },
-        view.faction
-          ? {
-              id: "jobs",
-              label: "Jobs",
-              icon: iconPainter("waypoint"),
-              count:
-                view.jobs?.filter((j) => j.state === "done").length ||
-                undefined,
-            }
-          : {
-              id: "sell",
-              label: "Sell",
-              icon: iconPainter("credits"),
-              count: view.resale.length,
-            },
-      ],
+      items: tabItems,
       value: mode,
       change: (id) => {
         mode = id as typeof mode;
@@ -566,7 +580,7 @@ export function createShopWindow(
       );
     }
     // On a narrow screen the details take all the room there is.
-    if (view.trade && mode !== "jobs" && (wide || !opened))
+    if (view.trade && mode !== "jobs" && mode !== "plans" && (wide || !opened))
       y +=
         drawShopTrade(ui, { x: r.x, y, w: r.w }, view.trade, mode, {
           low,
@@ -613,6 +627,30 @@ export function createShopWindow(
           detail,
         },
       );
+    if (mode === "plans" && view.hullPlans) {
+      figure?.release();
+      const plans = view.hullPlans;
+      board.draw(body, (page) => ({
+        h: drawShopHullPlans(ui, { ...page, h: 0 }, plans, {
+          block: !view.connected ? "Offline" : view.closed,
+          pending: view.pending,
+          selectedTrialDef: trialDefId,
+          onSelectTrialDef: (defId) => {
+            trialDefId = defId;
+            ui.invalidate();
+          },
+          selectedResize: resizeChoice,
+          onSelectResize: (shipId, plan) => {
+            resizeChoice = { ...resizeChoice, [shipId]: plan };
+            ui.invalidate();
+          },
+          claim: actions.hullPlans?.claim,
+          deliverTrial: actions.hullPlans?.deliverTrial,
+          resizeShip: actions.hullPlans?.resizeShip,
+        }),
+      }));
+      return;
+    }
     if (mode === "jobs") {
       figure?.release();
       board.draw(body, (page) => ({
@@ -800,6 +838,11 @@ export function createShopWindow(
     /** What this counter pays for. */
     showJobs() {
       mode = "jobs";
+      owner?.invalidate();
+    },
+    /** Hull plan licences and requirements at the Ship Hall counter (#987). */
+    showPlans() {
+      mode = "plans";
       owner?.invalidate();
     },
     /** Show one good, for example the one the player walked up to. */

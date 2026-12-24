@@ -20,6 +20,7 @@ const prefabFittingFor = (definitionId: string) =>
     ? "prefab-fitting:" + definitionId.slice("prefab-component:".length)
     : null;
 import type { CompiledFlightRow } from "./construction-flight-compilation";
+import { deepFreeze } from "./ship-rest";
 export type ConstructionFlightBindingRow = Infer<
   typeof constructionFlightBinding.rowType
 >;
@@ -35,14 +36,16 @@ export interface FlightDefinitionReader {
   dirty(shipId: string): boolean;
 }
 interface ParsedCompiledJson {
-  hullJson: string;
-  actuatorsJson: string;
-  computersJson: string;
-  envelopeJson: string;
-  hull: CompiledFlightHull;
-  actuators: readonly CompiledFlightActuator[];
-  computers: readonly CompiledFlightComputer[];
-  envelope: FlightEnvelope;
+  readonly centerX: number;
+  readonly centerY: number;
+  readonly hullJson: string;
+  readonly actuatorsJson: string;
+  readonly computersJson: string;
+  readonly envelopeJson: string;
+  readonly hull: CompiledFlightHull;
+  readonly actuators: readonly CompiledFlightActuator[];
+  readonly computers: readonly CompiledFlightComputer[];
+  readonly envelope: FlightEnvelope;
 }
 const PARSED_COMPILED = new Map<string, ParsedCompiledJson>();
 
@@ -60,6 +63,8 @@ function parseCompiledJson(
     const cached = PARSED_COMPILED.get(key);
     if (
       cached &&
+      cached.centerX === compiled.centerX &&
+      cached.centerY === compiled.centerY &&
       cached.hullJson === compiled.hullJson &&
       cached.actuatorsJson === compiled.actuatorsJson &&
       cached.computersJson === compiled.computersJson &&
@@ -83,7 +88,12 @@ function parseCompiledJson(
   )
     throw Error("invalid-compiled-flight-hull");
   if (skipDevices) {
-    return { hull, actuators: [], computers: [], envelope: null };
+    return {
+      hull: deepFreeze(hull),
+      actuators: [],
+      computers: [],
+      envelope: null,
+    };
   }
   const actuators = JSON.parse(
     compiled.actuatorsJson,
@@ -101,7 +111,9 @@ function parseCompiledJson(
   const envelope = JSON.parse(compiled.envelopeJson) as FlightEnvelope;
   const key = `${compiled.shipId}|${compiled.revision}|${compiled.inputHash}|${compiled.definitionHash}`;
   if (PARSED_COMPILED.size >= 128) PARSED_COMPILED.clear();
-  const entry: ParsedCompiledJson = {
+  const entry: ParsedCompiledJson = deepFreeze({
+    centerX: compiled.centerX,
+    centerY: compiled.centerY,
     hullJson: compiled.hullJson,
     actuatorsJson: compiled.actuatorsJson,
     computersJson: compiled.computersJson,
@@ -110,7 +122,7 @@ function parseCompiledJson(
     actuators,
     computers,
     envelope,
-  };
+  });
   PARSED_COMPILED.set(key, entry);
   return entry;
 }

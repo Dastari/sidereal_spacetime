@@ -5,6 +5,7 @@
 Reduces the industry r002 stock models to one mesh with vertex colours each, scaled
 to fit a belt slot. `part/parts` builds a share of the list into its own file, so
 several small jobs can run side by side. The renderer reads every file.
+`2/3` is the goods that came later (#1045), so the first two files stay as they are.
 """
 
 import sys
@@ -38,6 +39,11 @@ pressure-bladder cartridge warhead filter pressure-vessel heat-exchanger field-c
 rotary-feed turret-ring guidance missile-body reactor-stack launch-rail hull-tile roof-tile
 deck-tile bulkhead patch-kit
 """.split()
+# Drawn from the item in the hand (industry/item_models.ts), so that both have the same colours.
+ITEMS = Path.cwd() / "assets/runtime/crew/field-items-r001/field"
+AS_ITEM = """silica carbonaceous-rock carbon-powder reinforced-polymer water-ice phase-quartz
+phase-quartz-lattice pressure-vessel""".split()
+LATER = "metal-frame hull-paint slag greens quantum-canister".split()
 # Small castings travel as a stack, so they read from the high camera.
 STACKED = {
     k: 3
@@ -66,7 +72,7 @@ def paint_of(node):
     socket = node.inputs["Base Color"]
     if not socket.is_linked:
         return Vector(socket.default_value[:3])
-    seen = [socket.links[0].from_node]
+    seen, plain = [socket.links[0].from_node], []
     while seen:
         source = seen.pop()
         if source.type == "TEX_IMAGE":
@@ -77,14 +83,19 @@ def paint_of(node):
                     (sum(px[c::4]) / (len(px) // 4)) ** 2.2 for c in range(3)
                 ]
             return Vector(skins[image.name])
+        if source.type == "MIX":  # The colour of an item times the shade in its points.
+            plain += [i.default_value for i in source.inputs if i.type == "RGBA" and i.enabled and not i.links]
         seen += [link.from_node for i in source.inputs for link in i.links]
-    return Vector(socket.default_value[:3])
+    return Vector((plain or [socket.default_value])[0][:3])
 
 
 done = []
-for name in IDS[part::parts]:
+for name in LATER if part == 2 else IDS[part::parts]:
     before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=str(ROOT / f"industry/r002/{name}.glb"))
+    item = ITEMS / f"part_{name.replace('-', '_')}.glb"
+    bpy.ops.import_scene.gltf(
+        filepath=str(item if name in AS_ITEM else ROOT / f"industry/r002/{name}.glb")
+    )
     added = [o for o in bpy.data.objects if o not in before]
     meshes = [o for o in added if o.type == "MESH"]
     for o in meshes:
@@ -92,6 +103,8 @@ for name in IDS[part::parts]:
         o.parent = None
         o.data.transform(world)
         o.matrix_world = Matrix()
+        for old in list(o.data.color_attributes):
+            o.data.color_attributes.remove(old)
         layer = o.data.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
         skin = next(
             (i for i, m in enumerate(o.data.materials) if not m.name.startswith(LETTERS)), 0

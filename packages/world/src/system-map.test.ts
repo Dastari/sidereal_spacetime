@@ -1,16 +1,11 @@
 import { expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
-vi.mock("spacetimedb/server", () => {
-  const chain: any = new Proxy({}, { get: () => () => chain });
-  return {
-    SenderError: class extends Error {},
-    Range: class {},
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 import {
   applySystemMap,
+  putSystemMap,
   ownMaps,
   ownMapShips,
   nearbyFieldAsteroids,
@@ -71,7 +66,10 @@ function fixture() {
     }),
     constructionGrant: table("id", { by_principal: "principal" }),
     constructionReceipt: table("id", { by_principal: "principal" }),
-    worldAdmission: table("characterId", { by_owner: "owner" }),
+    worldAdmission: table("characterId", {
+      by_owner: "owner",
+      by_system: "systemId",
+    }),
     character: table("id"),
   };
   for (const capability of ["draft.read", "draft.write"])
@@ -121,6 +119,18 @@ test("apply creates a persistent system/population; exact retry does not duplica
   expect(() =>
     applySystemMap(f.ctx, { ...f.args, operationId: "foreign" }),
   ).toThrow("grant");
+});
+test("is refused while somebody else is in the system, because nothing is shown first", () => {
+  const f = fixture(),
+    other = {
+      ...{ id: "other", name: "Other", connected: true },
+      owner: Identity.fromString("2".repeat(64)),
+    };
+  f.ctx.db.character.insert(other);
+  f.ctx.db.worldAdmission.insert({ characterId: "other", systemId: f.doc.id });
+  expect(() => applySystemMap(f.ctx, f.args)).toThrow("developer mode");
+  f.ctx.db.character.id.update({ ...other, connected: false });
+  applySystemMap(f.ctx, f.args);
 });
 test("stale revisions, changed source and revoked/expired access fail before writes", () => {
   const f = fixture();
@@ -345,6 +355,7 @@ test("Genesis changes the same live native instance atomically and preserves mot
   applySystemMap(f.ctx, args);
   expect(f.db.systemBody.id.find("planet")).toEqual({
     ...f.body,
+    name: "Edited ocean",
     radius: 30,
     appearance: "ocean-r007",
     seed: 912,
@@ -418,4 +429,24 @@ test("admits the original Orion backdrop without a map row only in the seeded sy
     y: 0,
   });
   expect(admittedSystemScapes(ctx)).toEqual([]);
+});
+
+test("renaming or adding a planet or moon writes its live name to systemBody (#1066)", () => {
+  const f = genesisFixture();
+  f.doc.bodies[0].name = "Mireille";
+  f.doc.bodies.push({
+    id: "new-moon-1066",
+    name: "Mireille I",
+    kind: "moon",
+    appearance: "ice-moon-1-r002",
+    seed: 7,
+    radius: 8,
+    height: -60,
+    x: 2400,
+    y: 2100,
+    parentId: "planet",
+  });
+  putSystemMap(f.ctx, f.doc, "edit-1066");
+  expect(f.db.systemBody.id.find("planet")?.name).toBe("Mireille");
+  expect(f.db.systemBody.id.find("new-moon-1066")?.name).toBe("Mireille I");
 });

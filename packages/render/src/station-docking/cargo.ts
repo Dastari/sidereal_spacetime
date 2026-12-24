@@ -23,6 +23,8 @@ import {
   cratePoseAt,
   type CratePose,
 } from "@sidereal/sim/station-cargo";
+import { stationLiftHeight, stationLiftSpec } from "@sidereal/sim/station-lift";
+import { stationDockDeck } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
 import { loadFreight } from "../ship-cargo";
 
@@ -53,6 +55,38 @@ export function stationCratePose(
   row: StationCargoRow,
   serverSeconds: number,
 ): { pose: CratePose; emitter?: readonly [number, number, number] } {
+  if (row.place === "lift") {
+    const link = plan.links.find(({ id }) => id === row.emitterId),
+      decks = link?.stops.map(({ deck }) => deck) ?? [];
+    const z =
+      link && decks.length
+        ? stationLiftHeight(
+            stationLiftSpec(
+              link.kind as "lift" | "goods-lift" | "hoist",
+              decks,
+              plan.deckPitchM,
+              stationDockDeck(plan),
+            ),
+            {
+              phase: row.heading ? "moving" : "idle",
+              from: row.doorX,
+              to: row.doorY,
+              since: BigInt(Math.round(row.markSeconds * 1e6)),
+              up: row.doorY > row.doorX,
+              calls: 0,
+            },
+            BigInt(Math.round(serverSeconds * 1e6)),
+          )
+        : row.holdZ;
+    return {
+      pose: {
+        x: row.holdX,
+        y: row.holdY,
+        z,
+        turn: (row.slotTurns * Math.PI) / 2,
+      },
+    };
+  }
   const [x, y] = crateCentre({
       sizeClass: row.sizeClass,
       x: row.slotX,

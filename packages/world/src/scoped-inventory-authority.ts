@@ -28,18 +28,28 @@ import {
   equipScopedCargo,
   transferScopedCargo,
   inspectScopedCargo,
+  inspectScopedCargoPolicyContainerIds,
+  inspectSpatiallyVerifiedCargo,
+  inspectSpatiallyVerifiedCargoPolicyContainerIds,
+  qualifyCargoAccessPoint,
   resolveCargoAccess,
+  resolveCargoRight,
   type CargoInventoryReader,
   type CargoRepository,
 } from "./scoped-inventory";
-import type {
-  ScopedContainer,
-  ScopedEquipRequest,
-  ScopedEquipIntent,
-  SuitLockerRequest,
-  ScopedItem,
-  ScopedTransferRequest,
+import {
+  checkScopedInventoryRootAccess,
+  SCOPED_INVENTORY_LIMITS,
+  type InventoryActorAccess,
+  type ScopedContainer,
+  type ScopedEquipRequest,
+  type ScopedEquipIntent,
+  type SuitLockerRequest,
+  type ScopedItem,
+  type ScopedTransferRequest,
 } from "@sidereal/sim/scoped-inventory";
+import { canOccupyDeck } from "@sidereal/sim/construction-collision";
+import { furnishingState } from "./ship-furnishings-tables";
 import { parseContainerSlotPolicy } from "@sidereal/sim/inventory-slot-policy";
 import { isRackContainer } from "@sidereal/sim/station-racks";
 import {
@@ -187,12 +197,17 @@ function actorFor(ctx: ReadContext) {
 export function readCargoBase(
   ctx: ReadContext,
   nowMicros = 0n,
+  options?: {
+    skipRackReach?: boolean;
+    actorOverride?: NonNullable<ReturnType<typeof actorFor>>;
+  },
 ): CargoInventoryReader {
   const principal = ctx.sender.toHexString();
+  const currentActor = () => options?.actorOverride ?? actorFor(ctx);
   // Looked up on first use: weighing a ship's cargo needs no actor.
   let found: { cargo: ReturnType<typeof stationCargo> } | undefined;
   const onStation = () =>
-    (found ??= { cargo: stationCargo(ctx, actorFor(ctx)) }).cargo;
+    (found ??= { cargo: stationCargo(ctx, currentActor()) }).cargo;
   /** The free floor beside the seat of somebody who sits on a station. From there
    * the rules for goods are the same; only racks are in reach of an arm. */
   let floor: { beside?: { x: number; y: number } } | undefined;
@@ -207,7 +222,7 @@ export function readCargoBase(
       onStation()!.visit.deckId === deckId
     )
       return onStation()!.geometry;
-    const a = actorFor(ctx),
+    const a = currentActor(),
       visit = a && ctx.db.constructionLocation.characterId.find(a.id),
       instance = ctx.db.constructionInstance.id.find(instanceId),
       deck = ctx.db.constructionDeck.id.find(deckId);
@@ -245,6 +260,7 @@ export function readCargoBase(
     // A rack is reached from any side that is free, so its point is where the
     // person stands who can reach it.
     const at =
+      !options?.skipRackReach &&
       isRackContainer(id) &&
       onStation() &&
       rackInReach(ctx, onStation()!.place, id)
@@ -291,7 +307,7 @@ export function readCargoBase(
     principal,
     nowMicros,
     actor: () => {
-      const a = actorFor(ctx);
+      const a = currentActor();
       if (!a) return;
       const visit =
         onStation()?.visit ??
@@ -881,23 +897,312 @@ function steady(reader: CargoInventoryReader): CargoInventoryReader {
     },
   };
 }
-function reachableCargo(ctx: ReadContext) {
+function activeDeckRoots(
+  db: ReadContext["db"],
+  instanceId: string,
+  deckId: string,
+) {
+  return [
+    ...db.inventoryContainerScope.by_instance_deck.filter([instanceId, deckId]),
+  ].filter(
+    (m) => m.rootContainerId === m.containerId && m.lifecycle === "active",
+  );
+}
+
+/** Non-position fingerprint of everything on the deck that can change spatial cargo reach (#758).
+ * Must NEVER read `actor.localX` or `actor.localY`, so a view hit does not depend on `character`. */
+function cargoReachStamp(
+  db: ReadContext["db"],
+  actor: { id: string; shipId: string },
+  visit: { instanceId: string; deckId: string },
+  onStation: ReturnType<typeof stationCargo>,
+  roots: readonly ReturnType<typeof activeDeckRoots>[number][],
+): string | undefined {
+  if (actor.shipId !== visit.instanceId) return undefined;
+  if (
+    db.couchSeat?.characterId.find(actor.id) ||
+    db.constructionTraversal.characterId.find(actor.id) ||
+    db.constructionStairWalk.characterId.find(actor.id) ||
+    db.station.shipId.find(actor.shipId)?.occupantId === actor.id
+  )
+    return undefined;
+  const rootsKey = roots
+    .map(
+      (r) =>
+        `${r.containerId}:${r.revision}:${r.instanceRevision}:${r.accessX}:${r.accessY}:${r.accessZ}:${r.placedObjectId}`,
+    )
+    .sort()
+    .join(",");
+  const factories = [
+    ...(db.factoryLine?.by_instance?.filter(visit.instanceId) ?? []),
+  ]
+    .filter((f) => f.deckId === visit.deckId)
+    .map((f) => `${f.id}:${f.x}:${f.y}:${f.layoutJson}`)
+    .sort()
+    .join(",");
+  if (onStation) {
+    const sid = onStation.place.stationId;
+    const doors = [...(db.stationDoorState?.by_station?.filter(sid) ?? [])]
+      .map((d) => `${d.wayId}:${d.open ? 1 : 0}:${d.locked ? 1 : 0}`)
+      .sort()
+      .join(",");
+    const gates = [...(db.stationGateState?.by_station?.filter(sid) ?? [])]
+      .map((g) => `${g.gateId}:${g.closed ? 1 : 0}`)
+      .sort()
+      .join(",");
+    const lifts = [...(db.stationLiftState?.by_station?.filter(sid) ?? [])]
+      .map((l) => `${l.liftId}:${l.phase}:${l.fromDeck}:${l.toDeck}`)
+      .sort()
+      .join(",");
+    const berths = [...(db.stationBerthClaim?.by_station?.filter(sid) ?? [])]
+      .map((b) => `${b.shipId}:${b.berthId}:${b.phase}:${b.collarOut ? 1 : 0}`)
+      .sort()
+      .join(",");
+    const hatches = [...(db.stationHatch?.by_station?.filter(sid) ?? [])]
+      .map((h) => `${h.berthId}:${h.phase}`)
+      .sort()
+      .join(",");
+    return `S|${sid}|${onStation.place.deck}|${onStation.place.elevationM}|${doors}|${gates}|${lifts}|${berths}|${hatches}|${factories}|${rootsKey}`;
+  }
+  const station = db.stationInstance?.constructionInstanceId?.find(
+    visit.instanceId,
+  );
+  if (!(station && station.lifecycle === "active") && roots.length > 96)
+    return undefined;
+  const instance = db.constructionInstance.id.find(visit.instanceId);
+  if (!instance) return undefined;
+  const furnishingRev = furnishingState(db, instance.id).revision;
+  const doors = [...db.constructionDoor.by_deck.filter(visit.deckId)]
+    .filter((d) => d.instanceId === instance.id)
+    .map((d) => `${d.id}:${d.fraction}`)
+    .sort()
+    .join(",");
+  const logic = [...(db.shipLogicState?.by_ship?.filter(instance.id) ?? [])]
+    .filter((s) => s.instanceRevision === instance.revision)
+    .map((s) => `${s.deviceId}:${s.stateJson}`)
+    .sort()
+    .join(",");
+  const crates = [
+    ...(db.shipCargoContainer?.by_ship?.filter(instance.id) ?? []),
+  ]
+    .map(
+      (c) =>
+        `${c.id}:${c.deckId}:${c.revision}:${c.x}:${c.y}:${c.quarterTurns}:${c.baseZM ?? ""}`,
+    )
+    .sort()
+    .join(",");
+  const placements = roots
+    .flatMap((r) => {
+      const p = db.constructionCargoPlacement.containerId.find(r.containerId);
+      const a = db.constructionCargoAssembly.containerId.find(r.containerId);
+      return p || a
+        ? [
+            `${r.containerId}:${p ? `${p.originX}:${p.originY}:${p.originZ}:${p.quarterTurns}` : ""}:${a ? a.instanceId : ""}`,
+          ]
+        : [];
+    })
+    .sort()
+    .join(",");
+  const stKey = station
+    ? `${station.lifecycle}:${station.maxRootsPerQuery}`
+    : "";
+  return `C|${instance.revision}|${instance.blueprintSha256 ?? ""}|${furnishingRev}|${stKey}|${doors}|${logic}|${crates}|${placements}|${factories}|${rootsKey}`;
+}
+
+type ReachRow = NonNullable<
+  ReturnType<ReadContext["db"]["characterCargoReach"]["id"]["find"]>
+>;
+type CharacterRow = NonNullable<
+  ReturnType<ReadContext["db"]["character"]["id"]["find"]>
+>;
+const knownCargoReachSpot = new Map<string, string>();
+const MAX_KNOWN_CARGO_REACH = 1024;
+const cargoReachSpot = (row: CharacterRow) =>
+  `${row.shipId}/${row.localX}/${row.localY}`;
+
+function computeCargoReachRow(
+  db: ReadContext["db"],
+  row: CharacterRow,
+): ReachRow | undefined {
+  if (!Number.isFinite(row.localX) || !Number.isFinite(row.localY))
+    return undefined;
+  const ctx: ReadContext = { db, sender: row.owner };
+  const onStation = stationCargo(ctx, row);
+  const visit =
+    onStation?.visit ?? db.constructionLocation.characterId.find(row.id);
+  if (!visit) return undefined;
+  const roots = activeDeckRoots(db, visit.instanceId, visit.deckId);
+  const stamp = cargoReachStamp(db, row, visit, onStation, roots);
+  if (!stamp) return undefined;
+  if (!roots.length)
+    return {
+      id: row.id,
+      instanceId: visit.instanceId,
+      deckId: visit.deckId,
+      stamp,
+      rootsJson: "[]",
+    };
+  const station = onStation
+    ? { lifecycle: "active", maxRootsPerQuery: 32 }
+    : db.stationInstance?.constructionInstanceId?.find(visit.instanceId);
+  let candidateRoots = roots;
+  if (station && station.lifecycle === "active") {
+    candidateRoots = selectBoundedStationRoots(roots, {
+      actorX: row.localX,
+      actorY: row.localY,
+      maxRadiusM: STATION_HOSTING_LIMITS.defaultQueryRadiusM,
+      maxRoots: station.maxRootsPerQuery,
+    });
+  }
+  const outOfReach = cargoOutOfReach(ctx, row);
+  const nearRoots = candidateRoots.filter((r) => !outOfReach(r));
+  if (!nearRoots.length)
+    return {
+      id: row.id,
+      instanceId: visit.instanceId,
+      deckId: visit.deckId,
+      stamp,
+      rootsJson: "[]",
+    };
+  const reader = withCargoCarrierApproaches(
+    ctx,
+    steady(readCargoBase(ctx, 0n, { actorOverride: row })),
+  );
+  const instance = reader.instance(visit.instanceId);
+  const geometry = instance && reader.geometry(instance.id, visit.deckId);
+  if (
+    !instance ||
+    !geometry ||
+    geometry.instanceRevision !== instance.revision ||
+    geometry.frame.shipId !== instance.id ||
+    geometry.frame.deckId !== visit.deckId
+  )
+    return {
+      id: row.id,
+      instanceId: visit.instanceId,
+      deckId: visit.deckId,
+      stamp,
+      rootsJson: "[]",
+    };
+  const supportZ =
+    geometry.supportHeightAt?.(row.localX, row.localY) ??
+    geometry.frame.elevationM;
+  if (
+    !Number.isFinite(supportZ) ||
+    !canOccupyDeck(
+      geometry.frame,
+      {
+        shipId: instance.id,
+        deckId: visit.deckId,
+        position: [row.localX, row.localY],
+      },
+      0.3,
+    )
+  )
+    return {
+      id: row.id,
+      instanceId: visit.instanceId,
+      deckId: visit.deckId,
+      stamp,
+      rootsJson: "[]",
+    };
+  const spatialAccess: InventoryActorAccess = {
+    actorId: row.id,
+    admitted: true,
+    connected: true,
+    supportedStanding: true,
+    instanceId: instance.id,
+    deckId: visit.deckId,
+    instanceRevision: instance.revision,
+    interactionPointM: [row.localX, row.localY, supportZ],
+    nowMicros: 0n,
+    ownedGameVisit: true,
+    grants: [],
+    geometry,
+  };
+  const reachable: string[] = [];
+  for (const r of nearRoots) {
+    let root: ScopedContainer | undefined;
+    for (const c of reader.containersForRoot(r.containerId)) {
+      if (c.id === r.containerId && !c.parentItemId) {
+        root = c;
+        break;
+      }
+    }
+    if (
+      root?.scope?.kind === "instance" &&
+      root.lifecycle === "active" &&
+      checkScopedInventoryRootAccess(root.scope, spatialAccess).ok &&
+      qualifyCargoAccessPoint(root.scope, geometry)
+    ) {
+      reachable.push(r.containerId);
+    }
+  }
+  reachable.sort();
+  return {
+    id: row.id,
+    instanceId: visit.instanceId,
+    deckId: visit.deckId,
+    stamp,
+    rootsJson: JSON.stringify(reachable),
+  };
+}
+
+/** Keep `character_cargo_reach` current after a character position write (#758). */
+export function syncCargoReach(db: Partial<Context["db"]>, row: CharacterRow) {
+  const table = db.characterCargoReach;
+  if (!table || !db.inventoryContainerScope || !db.constructionLocation) return;
+  const old = table.id.find(row.id);
+  const next = computeCargoReachRow(db as ReadContext["db"], row);
+  if (!next) {
+    if (old) table.id.delete(row.id);
+  } else if (!old) {
+    table.insert(next);
+  } else if (
+    old.instanceId !== next.instanceId ||
+    old.deckId !== next.deckId ||
+    old.stamp !== next.stamp ||
+    old.rootsJson !== next.rootsJson
+  ) {
+    table.id.update(next);
+  }
+  if (knownCargoReachSpot.size >= MAX_KNOWN_CARGO_REACH)
+    knownCargoReachSpot.clear();
+  knownCargoReachSpot.set(row.id, cargoReachSpot(row));
+}
+
+/** World step fallback: covers freshly upgraded databases or direct position edits. */
+export function checkCargoReach(db: Partial<Context["db"]>, row: CharacterRow) {
+  if (knownCargoReachSpot.get(row.id) !== cargoReachSpot(row))
+    syncCargoReach(db, row);
+}
+
+function rememberedReachableRoots(ctx: ReadContext):
+  | { hit: true; rootIds: string[] }
+  | {
+      hit: false;
+      candidateRoots: ReturnType<typeof activeDeckRoots>;
+    } {
   const actor = actorFor(ctx),
     onStation = stationCargo(ctx, actor),
     visit =
       onStation?.visit ??
       (actor && ctx.db.constructionLocation.characterId.find(actor.id));
-  if (!actor || !visit) return { containers: [], items: [] };
-  const roots = [
-    ...ctx.db.inventoryContainerScope.by_instance_deck.filter([
-      visit.instanceId,
-      visit.deckId,
-    ]),
-  ].filter(
-    (m) => m.rootContainerId === m.containerId && m.lifecycle === "active",
-  );
+  if (!actor || !visit) return { hit: true, rootIds: [] };
+  const roots = activeDeckRoots(ctx.db, visit.instanceId, visit.deckId);
   // Nothing to reach on this deck: the position stays unread.
-  if (!roots.length) return { containers: [], items: [] };
+  if (!roots.length) return { hit: true, rootIds: [] };
+  const cached = ctx.db.characterCargoReach?.id.find(actor.id);
+  if (
+    cached &&
+    cached.instanceId === visit.instanceId &&
+    cached.deckId === visit.deckId
+  ) {
+    const stamp = cargoReachStamp(ctx.db, actor, visit, onStation, roots);
+    if (stamp && cached.stamp === stamp) {
+      return { hit: true, rootIds: JSON.parse(cached.rootsJson) as string[] };
+    }
+  }
   const station = onStation
     ? { lifecycle: "active", maxRootsPerQuery: 32 }
     : ctx.db.stationInstance?.constructionInstanceId?.find(visit.instanceId);
@@ -910,12 +1215,32 @@ function reachableCargo(ctx: ReadContext) {
       maxRoots: station.maxRootsPerQuery,
     });
   } else if (roots.length > 96) {
-    return { containers: [], items: [] };
+    return { hit: true, rootIds: [] };
   }
-  // These views run at every step the player walks. Only crates near the player are looked at, and
-  // the actor, the deck and the access are the same for all of them, so they are read once.
   const outOfReach = cargoOutOfReach(ctx, actor);
-  candidateRoots = candidateRoots.filter((r) => !outOfReach(r));
+  return {
+    hit: false,
+    candidateRoots: candidateRoots.filter((r) => !outOfReach(r)),
+  };
+}
+function inspectRememberedRoots(ctx: ReadContext, rootIds: readonly string[]) {
+  if (!rootIds.length) return { containers: [], items: [] };
+  const reader = steady(readCargoBase(ctx, 0n, { skipRackReach: true })),
+    right = resolveCargoRight(reader);
+  if ("ok" in right || !right.actor.supportedStanding)
+    return { containers: [], items: [] };
+  const results = rootIds.map((id) =>
+    inspectSpatiallyVerifiedCargo(reader, id, right),
+  );
+  return {
+    containers: results.flatMap((r) => r.containers),
+    items: results.flatMap((r) => r.items),
+  };
+}
+function inspectCandidateRoots(
+  ctx: ReadContext,
+  candidateRoots: readonly { containerId: string }[],
+) {
   if (!candidateRoots.length) return { containers: [], items: [] };
   const reader = withCargoCarrierApproaches(ctx, steady(readCargoBase(ctx))),
     access = resolveCargoAccess(reader),
@@ -927,6 +1252,12 @@ function reachableCargo(ctx: ReadContext) {
     items: results.flatMap((r) => r.items),
   };
 }
+function reachableCargo(ctx: ReadContext) {
+  const reach = rememberedReachableRoots(ctx);
+  return reach.hit
+    ? inspectRememberedRoots(ctx, reach.rootIds)
+    : inspectCandidateRoots(ctx, reach.candidateRoots);
+}
 export function reachableCargoContainers(ctx: ReadContext) {
   return reachableCargo(ctx).containers;
 }
@@ -935,15 +1266,57 @@ export function reachableCargoItems(ctx: ReadContext) {
 }
 /** Server-derived read-only slot policies for currently reachable policy-backed containers. */
 export function reachableCargoSlotPolicies(ctx: ReadContext) {
-  const { containers } = reachableCargo(ctx);
+  const policyTable = ctx.db.inventoryContainerSlotPolicy;
+  if (!policyTable) return [];
+  const hasContainerPolicy = (containerId: string) =>
+    Boolean(policyTable.containerId.find(containerId));
+  const hasPolicy = (rootId: string) => {
+    for (const m of ctx.db.inventoryContainerScope.by_root.filter(rootId)) {
+      if (hasContainerPolicy(m.containerId)) return true;
+    }
+    return false;
+  };
+  const reach = rememberedReachableRoots(ctx);
+  let containerIds: string[];
+  if (reach.hit) {
+    const policyRoots = reach.rootIds.filter(hasPolicy);
+    if (!policyRoots.length) return [];
+    const reader = steady(readCargoBase(ctx, 0n, { skipRackReach: true })),
+      right = resolveCargoRight(reader);
+    if ("ok" in right || !right.actor.supportedStanding) return [];
+    containerIds = policyRoots.flatMap((id) =>
+      inspectSpatiallyVerifiedCargoPolicyContainerIds(
+        reader,
+        id,
+        right,
+        hasContainerPolicy,
+      ),
+    );
+  } else {
+    if (!reach.candidateRoots.length) return [];
+    const policyRoots = reach.candidateRoots.filter((r) =>
+      hasPolicy(r.containerId),
+    );
+    if (!policyRoots.length) return [];
+    const reader = withCargoCarrierApproaches(ctx, steady(readCargoBase(ctx))),
+      access = resolveCargoAccess(reader);
+    containerIds = policyRoots.flatMap((r) =>
+      inspectScopedCargoPolicyContainerIds(
+        reader,
+        r.containerId,
+        hasContainerPolicy,
+        access,
+      ),
+    );
+  }
   const policies: {
     containerId: string;
     fixtureKind: string;
     policyJson: string;
     revision: bigint;
   }[] = [];
-  for (const c of containers) {
-    const row = ctx.db.inventoryContainerSlotPolicy?.containerId.find(c.id);
+  for (const id of containerIds) {
+    const row = policyTable.containerId.find(id);
     if (!row) continue;
     policies.push({
       containerId: row.containerId,

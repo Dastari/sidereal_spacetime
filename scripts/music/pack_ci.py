@@ -1,0 +1,41 @@
+"""Build deterministic supplemental objects for scripts/prepare_ci_lfs_assets.py."""
+from pathlib import Path
+import json
+import hashlib
+import tarfile
+
+root = Path(__file__).resolve().parents[2]
+public = root / 'apps/client/public/music'
+manifest = root / 'assets/ci/lfs-objects-r001.json'
+index = json.loads((root / 'packages/render/src/music-catalogue.json').read_text())
+files = {clip['file'] for row in index
+         for layer in json.loads((public / row['score']).read_text())['recording']
+         for clip in layer['clips']}
+groups = [[]]
+size = 0
+for name in sorted(files):
+    path = public / name
+    if size + path.stat().st_size > 42000000:
+        groups.append([])
+        size = 0
+    groups[-1].append(path)
+    size += path.stat().st_size
+doc = json.loads(manifest.read_text())
+supplements = [s for s in doc['supplements'] if not s['path'].startswith('assets/ci/music-r001-')]
+for i, group in enumerate(groups):
+    dest = root / f'assets/ci/music-r001-{i}-lfs.tar.xz'
+    objects = []
+    with tarfile.open(dest, 'w:xz', preset=0) as bundle:
+        for part in group:
+            sha = hashlib.sha256(part.read_bytes()).hexdigest()
+            assert sha == part.stem
+            member = tarfile.TarInfo('objects/' + sha)
+            member.size = part.stat().st_size
+            with part.open('rb') as inp:
+                bundle.addfile(member, inp)
+            objects.append(dict(sha256=sha, bytes=member.size))
+    supplements.append(dict(path=dest.relative_to(root).as_posix(), bytes=dest.stat().st_size,
+                            sha256=hashlib.sha256(dest.read_bytes()).hexdigest(), objects=objects))
+    print(dest.name, len(group), dest.stat().st_size, flush=True)
+doc['supplements'] = supplements
+manifest.write_text(json.dumps(doc, indent=2) + '\n')

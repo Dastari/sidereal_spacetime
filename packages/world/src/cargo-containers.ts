@@ -15,7 +15,7 @@ import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import {
   CARGO_STANDING_OFFSET_M,
-  DEFAULT_DECK_CLEAR_HEIGHT_M,
+  effectiveDeckClearHeightM,
   cargoContainerSpec,
   cargoFootprintForRotation,
   crateNames,
@@ -51,6 +51,7 @@ import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { shipPrefabBinding } from "./ship-logic";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { itemDefinitions } from "./item-definitions";
+import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { bindPickedUp, requireBoundMove } from "./item-binding";
 import {
   CRATE_IN_BEAM,
@@ -239,14 +240,12 @@ export function deckClearHeightM(
   deckId: string,
 ): number {
   const deck = ctx.db.constructionDeck?.id.find(deckId);
-  if (
-    deck &&
-    Number.isFinite(deck.ceiling) &&
-    deck.ceiling > CARGO_STANDING_OFFSET_M + 1e-6
-  ) {
-    return deck.ceiling - CARGO_STANDING_OFFSET_M;
-  }
-  return DEFAULT_DECK_CLEAR_HEIGHT_M;
+  const isPrefab = Boolean(
+    deck?.instanceId &&
+    ctx.db.constructionInstance &&
+    shipPrefabBinding(ctx.db, deck.instanceId),
+  );
+  return effectiveDeckClearHeightM(deck?.ceiling, isPrefab);
 }
 
 export function resolveShipLocalCargoPlacement(
@@ -1362,12 +1361,16 @@ export function transferBetweenContainers(
     const newItemId = ctx.newUuidV4().toString();
     if (ctx.db.inventoryItemPin) {
       const sourcePin = defs.pin(sourceItem);
+      const sourceOrigin = ctx.db.inventoryItemPin.itemId.find(
+        sourceItem.id,
+      )?.source;
       ctx.db.inventoryItemPin.insert({
         itemId: newItemId,
         definitionId: sourceItem.definitionId,
         itemRevision: sourcePin.itemRevision,
         weaponRevision: sourcePin.weaponRevision,
-        source: "split",
+        source:
+          sourceOrigin === CRAFTED_ITEM_SOURCE ? CRAFTED_ITEM_SOURCE : "split",
         pinnedMicros: now,
       });
     }
@@ -1394,6 +1397,17 @@ export function transferBetweenContainers(
     // Full stack merged into destination stack (preserving destination UUID).
     const target = ctx.db.inventoryItem.id.find(plan.mergeTargetItemId!);
     if (!target) fail("Merge target unavailable");
+    if (
+      ctx.db.inventoryItemPin?.itemId.find(sourceItem.id)?.source ===
+      CRAFTED_ITEM_SOURCE
+    ) {
+      const targetPin = ctx.db.inventoryItemPin.itemId.find(target.id);
+      if (targetPin && targetPin.source !== CRAFTED_ITEM_SOURCE)
+        ctx.db.inventoryItemPin.itemId.update({
+          ...targetPin,
+          source: CRAFTED_ITEM_SOURCE,
+        });
+    }
     ctx.db.inventoryItem.id.update({
       ...target,
       quantity: plan.destinationQuantity,
@@ -1414,6 +1428,17 @@ export function transferBetweenContainers(
     // Partial stack merged into destination stack (preserving both UUIDs).
     const target = ctx.db.inventoryItem.id.find(plan.mergeTargetItemId!);
     if (!target) fail("Merge target unavailable");
+    if (
+      ctx.db.inventoryItemPin?.itemId.find(sourceItem.id)?.source ===
+      CRAFTED_ITEM_SOURCE
+    ) {
+      const targetPin = ctx.db.inventoryItemPin.itemId.find(target.id);
+      if (targetPin && targetPin.source !== CRAFTED_ITEM_SOURCE)
+        ctx.db.inventoryItemPin.itemId.update({
+          ...targetPin,
+          source: CRAFTED_ITEM_SOURCE,
+        });
+    }
     ctx.db.inventoryItem.id.update({
       ...sourceItem,
       quantity: plan.remainingSourceQuantity,

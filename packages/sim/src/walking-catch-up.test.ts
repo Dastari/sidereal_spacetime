@@ -107,19 +107,21 @@ test("a key released during a standstill stops close to where it was released", 
     }
 });
 
-test("a silent client stops after the lease and is paid only once it is heard again", () => {
+test("a silent client stops after the lease and cannot spend silence in a burst (#477)", () => {
   const key = held(0);
-  for (let t = 50; t <= 800; t += 50) key.step(t);
+  for (let t = 50; t <= 900; t += 50) key.step(t);
   expect(key.paid()).toBeLessThanOrEqual(300);
+  expect(key.owed()).toBe(0);
   const before = key.paid();
-  expect(key.beat(800)).toBe(ms(150));
-  expect(key.paid()).toBe(before + 150);
-  // The rest follows with the next repeats, at no more than twice the walking speed.
-  for (let t = 850; t <= 1600; t += 50) {
-    if (t % 100 === 0) expect(key.beat(t)).toBeLessThanOrEqual(ms(100));
+  // A burst of rapid repeats after 900 ms of client silence must not lurch forward.
+  for (let i = 0; i < 10; i++) expect(key.beat(900 + i / 10)).toBe(0n);
+  expect(key.paid()).toBe(before);
+  // Walking resumes smoothly at normal 1x speed on the following steps.
+  for (let t = 950; t <= 1200; t += 50) {
+    if (t % 100 === 0) expect(key.beat(t)).toBe(0n);
     expect(key.step(t)).toBe(ms(50));
   }
-  expect(key.paid()).toBe(1600);
+  expect(key.paid()).toBe(before + 300);
 });
 
 test("a long stall is bounded, however many commands arrive in it", () => {

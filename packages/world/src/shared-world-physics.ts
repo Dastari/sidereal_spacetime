@@ -64,13 +64,17 @@ import type {
   ShipMotionRow,
   BodyMotionRow,
 } from "./shared-world";
-import { shipMotionsIn, writeShipMotion } from "./ship-motion";
+import { shipMotionOf, shipMotionsIn, writeShipMotion } from "./ship-motion";
 import {
   cachedFlightDefinition,
+  flightKeyDigest,
+  noteSafetyChecked,
   rememberFlightDefinition,
+  safetyCheckDue,
   setShipRest,
   shipRestOf,
   wakeShipFlight,
+  warnUnwokenDrift,
 } from "./ship-rest";
 interface Actor {
   id: string;
@@ -161,19 +165,139 @@ function motionFields(frame: Motion) {
     cellY: BigInt(cell.cellY),
   };
 }
+function elsewhere(db: SharedWorldDatabase, id: string, systemId: string) {
+  const at = shipMotionOf(db, id) ?? db.bodyWorldMotion.bodyId.find(id);
+  return !!at && at.systemId !== systemId;
+}
+/** Full authoritative content digest of a ship's flight definition and contact outline.
+ * Because this hashes every committed field that feeds `resolveShipFlightDefinition` and
+ * `contactOutline`, a rolled-back reducer's cache entry can never match a different committed row. */
+function computeFlightKey(
+  db: object,
+  shipId: string,
+  outline: ReturnType<typeof contactOutline> | undefined,
+): { flightKey: string; contentKey: string } | undefined {
+  const ext = db as {
+    constructionInstance?: {
+      id: { find(id: string): { revision: bigint } | null | undefined };
+    };
+    constructionFlightBinding?: {
+      shipId: {
+        find(id: string):
+          | {
+              shipId: string;
+              instanceId: string;
+              instanceRevision: bigint;
+              definitionId: string;
+              definitionSha256: string;
+              lifecycle: string;
+              stationId: string;
+              deckId: string;
+              revision: bigint;
+            }
+          | null
+          | undefined;
+      };
+    };
+    constructionFlightCompiled?: {
+      shipId: {
+        find(id: string):
+          | {
+              revision: bigint;
+              status: string;
+              reason: string;
+              inputHash: string;
+              definitionHash: string;
+              massKg: number;
+              centerX: number;
+              centerY: number;
+              inertiaKgM2: number;
+              hullJson: string;
+              actuatorsJson: string;
+              computersJson: string;
+              envelopeJson: string;
+            }
+          | null
+          | undefined;
+      };
+    };
+    constructionFlightFitting?: {
+      by_ship: {
+        filter(shipId: string): Iterable<{
+          id: string;
+          placedObjectId: string;
+          sourceDeviceId: string;
+          definitionId: string;
+          definitionRevision: number;
+          installed: boolean;
+          powered: boolean;
+          availability: number;
+          revision: bigint;
+        }>;
+      };
+    };
+  };
+  const b = ext.constructionFlightBinding?.shipId.find(shipId);
+  const c = ext.constructionFlightCompiled?.shipId.find(shipId);
+  if (!b || !c) return undefined;
+  const instRev = ext.constructionInstance?.id.find(shipId)?.revision;
+  const fittings = ext.constructionFlightFitting
+    ? [...ext.constructionFlightFitting.by_ship.filter(shipId)]
+        .map((f) => [
+          f.id,
+          f.placedObjectId,
+          f.sourceDeviceId,
+          f.definitionId,
+          f.definitionRevision,
+          f.installed,
+          f.powered,
+          f.availability,
+          f.revision.toString(),
+        ])
+        .sort((a, z) => (a[0]! < z[0]! ? -1 : a[0]! > z[0]! ? 1 : 0))
+    : [];
+  const contentKey = JSON.stringify([
+    instRev?.toString() ?? "",
+    b.shipId,
+    b.instanceId,
+    b.instanceRevision.toString(),
+    b.definitionId,
+    b.definitionSha256,
+    b.lifecycle,
+    b.stationId,
+    b.deckId,
+    b.revision.toString(),
+    c.revision.toString(),
+    c.status,
+    c.reason,
+    c.inputHash,
+    c.definitionHash,
+    c.massKg,
+    c.centerX,
+    c.centerY,
+    c.inertiaKgM2,
+    c.hullJson,
+    c.actuatorsJson,
+    c.computersJson,
+    c.envelopeJson,
+    fittings,
+    outline ?? null,
+  ]);
+  return { flightKey: flightKeyDigest(contentKey), contentKey };
+}
 /** One invocation per fixed world tick/system, never once per observer or ship.
  * All ship inertia, hull offsets and control inputs come from compiled authority.
  * Persisted motion retains the authored origin while contacts advance the COM.
  * Parent scheduled reducer must verify ctx.sender === ctx.databaseIdentity. */
 export function stepSharedWorld(
   ctx: SharedPhysicsContext,
-  systemId = SHARED_SYSTEM_SEED.systemId,
+  systemId: string = SHARED_SYSTEM_SEED.systemId,
   hooks: {
     transit?: TransitHooks;
     afterburner?: AfterburnerHooks;
     /** The ship runs dark: no burner, and its main engines at a low limit. */
     runningDark?(shipId: string): boolean;
-    compileDirty(shipIds?: readonly string[]): void;
+    compileDirty(systemId: string, shipIds?: readonly string[]): void;
     hullForShip?(shipId: string): EvaShipModel | undefined;
     /** A jump gate has it in its light: it meets nothing. */
     untouchable?(shipId: string): boolean;
@@ -249,7 +373,10 @@ export function stepSharedWorld(
       status: "exhausted",
       reason: "island-admission-budget",
     };
-  hooks.compileDirty(storedShips.map((s) => s.shipId));
+  hooks.compileDirty(
+    systemId,
+    storedShips.map((s) => s.shipId),
+  );
   const descriptions = limited(
     ctx.db.systemBody.by_system.filter(systemId),
     SOLAR_SYSTEM_BODY_LIMIT,
@@ -298,6 +425,7 @@ export function stepSharedWorld(
     masses = new Map<string, MassProperties>(),
     stored = new Map<string, { row: Motion; tick: bigint; behind: number }>();
   const flightRest = new Set<string>();
+  const flightSafetyRecheck = new Map<string, string>();
   const canSettleFlight = new Map<
     string,
     {
@@ -317,14 +445,24 @@ export function stepSharedWorld(
         }
       ).constructionFlightDirty?.shipId.find(ship.shipId),
     );
+    const safetyDue = Boolean(
+      rest?.flight &&
+      !flightDirty &&
+      safetyCheckDue(ship.shipId, "flight", sampleTick),
+    );
     const cached =
-      rest?.flight && !flightDirty
+      rest?.flight && !flightDirty && !safetyDue
         ? cachedFlightDefinition(ship.shipId, rest.flightKey)
         : undefined;
+    if (safetyDue && rest) flightSafetyRecheck.set(ship.shipId, rest.flightKey);
     const definition = cached
       ? cached.definition
       : hooks.definitionForShip(ship.shipId);
-    if (definition.status === "invalid") return rejectIsland(definition.reason);
+    if (definition.status === "invalid") {
+      if (flightSafetyRecheck.has(ship.shipId))
+        warnUnwokenDrift(ship.shipId, "flight");
+      return rejectIsland(definition.reason);
+    }
     const mass = definition.mass;
     const behind = drift?.behind(ship.shipId, ship.serverTick) ?? 0;
     let motion = toCenterOfMassMotion(ship, mass);
@@ -681,7 +819,9 @@ export function stepSharedWorld(
     report.changedMotions++;
   }
   if (drift)
-    for (const id of drift.ids()) if (!stored.has(id)) drift.settle(id);
+    for (const id of drift.ids())
+      // What waits in another star system is stepped there.
+      if (!stored.has(id) && !elsewhere(ctx.db, id, systemId)) drift.settle(id);
   const commandByShip = new Map(
     result.commands.map((command) => [command.bodyId, command]),
   );
@@ -738,39 +878,46 @@ export function stepSharedWorld(
       });
       report.changedOutputs++;
     }
+    const transitNow = hooks.transit?.read(command.bodyId);
+    const flight = flights.get(command.bodyId);
+    const inCruise =
+      Boolean(transitNow && transitNow.reason === "") &&
+      Boolean(flight && !flight.hold);
+    const inOverload = overdriven.get(command.bodyId)?.mode === "burn";
     report.changedOutputs += saveJets(
       ctx.db,
       command.bodyId,
       command.actuators,
+      inCruise || inOverload,
     );
     const settle = canSettleFlight.get(command.bodyId);
+    const prevKey = flightSafetyRecheck.get(command.bodyId);
     if (
       settle &&
       !result.exhausted &&
       command.actuators.every((a) => a.throttle === 0)
     ) {
-      const extDb = ctx.db as {
-        constructionFlightBinding?: {
-          shipId: { find(id: string): { revision: bigint } | null | undefined };
-        };
-        constructionFlightCompiled?: {
-          shipId: {
-            find(
-              id: string,
-            ): { revision: bigint; inputHash: string } | null | undefined;
-          };
-        };
-      };
-      const b = extDb.constructionFlightBinding?.shipId.find(command.bodyId);
-      const c = extDb.constructionFlightCompiled?.shipId.find(command.bodyId);
-      if (b && c) {
-        const flightKey = `${b.revision}:${c.revision}:${c.inputHash}`;
-        rememberFlightDefinition(command.bodyId, flightKey, settle);
-        setShipRest(ctx.db, command.bodyId, {
-          flight: true,
-          flightKey,
+      const keyed = computeFlightKey(ctx.db, command.bodyId, settle.outline);
+      if (keyed) {
+        if (prevKey !== undefined && prevKey !== keyed.flightKey)
+          warnUnwokenDrift(command.bodyId, "flight");
+        rememberFlightDefinition(command.bodyId, keyed.flightKey, {
+          contentKey: keyed.contentKey,
+          definition: settle.definition,
+          outline: settle.outline,
         });
+        noteSafetyChecked(command.bodyId, "flight", sampleTick);
+        const curRest = shipRestOf(ctx.db, command.bodyId);
+        if (!curRest?.flight || curRest.flightKey !== keyed.flightKey)
+          setShipRest(ctx.db, command.bodyId, {
+            flight: true,
+            flightKey: keyed.flightKey,
+            checkedTick: sampleTick,
+          });
       }
+    } else if (prevKey !== undefined) {
+      warnUnwokenDrift(command.bodyId, "flight");
+      wakeShipFlight(ctx.db, command.bodyId);
     }
   }
   // The step clock already says this sample ran. Without one, write one small clock

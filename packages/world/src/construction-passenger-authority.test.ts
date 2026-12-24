@@ -1,13 +1,7 @@
 import { expect, test, vi } from "vitest";
-vi.mock("spacetimedb/server", () => {
-  const chain: unknown = new Proxy({}, { get: () => () => chain });
-  return {
-    SenderError: class SenderError extends Error {},
-    Range: class {},
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 vi.mock("./auth", () => ({
   requireGame: (ctx: { live: boolean }) => {
     if (!ctx.live) throw Error("Live game required");
@@ -696,10 +690,14 @@ test("other decks and malformed individual bodies never erase valid current-deck
 });
 
 test("registered prefab pins qualify passenger admission; synthetic hashes stay closed", () => {
-  expect(shipFeatureQualified("passengers", FED_WREN_PIN.blueprintSha256)).toBe(
-    true,
-  );
-  expect(shipFeatureQualified("passengers", PREFAB_SHA)).toBe(false);
+  const qualified = (blueprintSha256: string) =>
+    shipFeatureQualified("passengers", {
+      id: "ship",
+      revision: 1n,
+      blueprintSha256,
+    });
+  expect(qualified(FED_WREN_PIN.blueprintSha256)).toBe(true);
+  expect(qualified(PREFAB_SHA)).toBe(false);
 
   const f = fixture();
   for (const shipId of ["captain-ship", "passenger-ship"]) {

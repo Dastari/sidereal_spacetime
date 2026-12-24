@@ -1,15 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { Identity } from "spacetimedb";
 
-vi.mock("spacetimedb/server", () => {
-  const chain: any = new Proxy({}, { get: () => () => chain });
-  return {
-    SenderError: class extends Error {},
-    Range: class {},
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 vi.mock("./auth", () => ({
   requireGame: (ctx: { live: boolean }) => {
     if (!ctx.live) throw Error("Live game required");
@@ -406,6 +400,7 @@ async function setupWrenWithOwnerAndCrew() {
       localX: crateScope.accessX,
       localY: crateScope.accessY,
     });
+    f.db.characterCargoReach?.id.delete(crewId);
     return passGrant;
   };
 
@@ -1382,6 +1377,7 @@ describe("Slice 1 Parts 4 & 5: shared ground drops, race-safe pickup, and crew c
       });
       // What the sight row says is from before; without one the views use the position.
       f.db.characterSight.id.delete(id);
+      f.db.characterCargoReach?.id.delete(id);
     };
     const allow = (allowed: boolean, revision: bigint) => {
       f.as(OWNER);

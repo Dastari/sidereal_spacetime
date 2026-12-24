@@ -2614,9 +2614,10 @@ export function validateMount(
   }
   const size = G.blueprintSizeClasses[doc.sizeClass];
   // Guns, and what feeds and cools them, may be of any size: room, power, heat and mass decide
-  // (owner, 2026-12-24).
+  // (owner, 2026-12-24). Edge openings (airlocks/doors) are hull doors, not weapon/engine mounts.
   if (
     !SIZE_FREE.has(spec.category) &&
+    mount.attach !== "edge" &&
     mountSizeRank(spec.sizeClass) > mountSizeRank(size.maxMount)
   )
     err(
@@ -3495,6 +3496,45 @@ function checkShipPrefab(
 // ---------------------------------------------------------------- storage fixtures
 /** Fixtures keep this much floor between them and the walls of their room (m). */
 export const FIXTURE_WALL_GAP_M = 0.2;
+
+const isHalfTile = (v: number) => Math.abs(v * 2 - Math.round(v * 2)) < 1e-6;
+const nearCoord = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+
+/**
+ * Art Bible rule F2 (#743) for ship fixtures:
+ * - along the wall (or free in the room): edge sits on a 0.5 m half-tile line;
+ * - towards the wall: back edge sits on a 0.5 m half-tile line or touches the room's wall face
+ *   (`FIXTURE_WALL_GAP_M` inside the room tile line).
+ */
+export function fixtureGridIssue(
+  room: Pick<PrefabRoom, "id" | "rect">,
+  f: PrefabFixture,
+): string | null {
+  const [w, h] = fixtureSize(f);
+  const r: Rect4 = [f.at[0], f.at[1], f.at[0] + w, f.at[1] + h];
+  const along = f.facing === "port" || f.facing === "starboard" ? r[0] : r[1];
+  const back =
+    f.facing === "port"
+      ? r[1]
+      : f.facing === "starboard"
+        ? r[3]
+        : f.facing === "fore"
+          ? r[0]
+          : r[2];
+  const wallFace =
+    f.facing === "port"
+      ? room.rect[1] + FIXTURE_WALL_GAP_M
+      : f.facing === "starboard"
+        ? room.rect[3] - FIXTURE_WALL_GAP_M
+        : f.facing === "fore"
+          ? room.rect[0] + FIXTURE_WALL_GAP_M
+          : room.rect[2] - FIXTURE_WALL_GAP_M;
+  if (!isHalfTile(along))
+    return `${f.id} must snap to a 0.5 m half-tile line along its wall in ${room.id}`;
+  if (!isHalfTile(back) && !nearCoord(back, wallFace))
+    return `${f.id} back edge must snap to a 0.5 m half-tile line or touch the ${FIXTURE_WALL_GAP_M} m wall face of ${room.id}`;
+  return null;
+}
 /** Keep-clear zone in front of an interior wall button: half width and depth from its surface (m). */
 export const BUTTON_APPROACH_HALF_M = 0.3;
 export const BUTTON_APPROACH_DEPTH_M = 0.7;
@@ -3631,6 +3671,7 @@ export function prefabPilotChair(
 export function validatePrefabFixtures(
   doc: ShipPrefabDocumentV1,
   catalog?: PrefabComponentCatalog,
+  options?: { strictGrid?: boolean },
 ): {
   severity: "error" | "warning";
   code: string;
@@ -3642,8 +3683,18 @@ export function validatePrefabFixtures(
   const interior = deriveInterior(doc, 0, catalog);
   const taken = storageExclusions(doc, interior, 0, catalog);
   const chair = prefabPilotChair(doc, catalog);
+  // A rule of authoring, not of flying: a ship that is in the game always loads.
+  const checkGrid = !!options?.strictGrid;
   return fixtures.flatMap((f, i) =>
-    fixtureIssues(doc, f, interior, taken, fixtures.slice(0, i), chair),
+    fixtureIssues(
+      doc,
+      f,
+      interior,
+      taken,
+      fixtures.slice(0, i),
+      chair,
+      checkGrid,
+    ),
   );
 }
 
@@ -3658,6 +3709,7 @@ export function fixtureIssues(
   { zones, modules, buttons }: ReturnType<typeof storageExclusions>,
   others: readonly PrefabFixture[],
   chair?: ReturnType<typeof prefabPilotChair>,
+  checkGrid = false,
 ): ReturnType<typeof validatePrefabFixtures> {
   const out: ReturnType<typeof validatePrefabFixtures> = [];
   const push = (code: string, message: string) =>
@@ -3708,6 +3760,10 @@ export function fixtureIssues(
       "fixture.wall",
       `${f.id} must keep ${FIXTURE_WALL_GAP_M} m from the walls of ${room.id}`,
     );
+  if (!walkable && checkGrid) {
+    const gridMsg = fixtureGridIssue(room, f);
+    if (gridMsg) push("fixture.grid", gridMsg);
+  }
   for (const z of walkable ? [] : zones)
     if (planRectsOverlap(z.rect, r))
       push(
@@ -4104,6 +4160,26 @@ const INSTALLED = new Map([
       1.1,
       1.15,
     ),
+  ],
+  // The dome is heavier than the pointed hull of the Choir.
+  [
+    "au.s.shuttle-plan",
+    planPropulsion(
+      "ligong-propulsion-v1",
+      "resonance-drive.aurelian.sm",
+      1.08,
+      1.08,
+      1,
+    ),
+  ],
+  // Two engines each, just within what the flight computer uses.
+  [
+    "rj.s.shuttle-plan",
+    planPropulsion("cloy-propulsion-v1", "ion-drive.salvaged.sm", 0.8, 1, 1),
+  ],
+  [
+    "cw.s.shuttle-plan",
+    planPropulsion("provost-propulsion-v1", "thrust-block.sm", 0.83, 1.15, 1.1),
   ],
 ]);
 export function installedPropulsion(doc: ShipPrefabDocumentV1) {

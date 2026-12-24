@@ -7,6 +7,8 @@ import {
 import { flushSync } from "react-dom";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
+import { useShipBuilder } from "./ship-builder/hook";
+import { queueRepairBays } from "./ship-builder/queue-view";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
 import { flightReading } from "./flight-diagnostics";
@@ -22,13 +24,15 @@ import {
 } from "./fire-control";
 import { chartHull, publishedChartHull } from "@sidereal/render/chart-hull";
 import { sentinelApproach } from "./faction-navigation";
+import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
 import { weaponsCold } from "@sidereal/sim/running-dark";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { isRackContainer, rackContainerId } from "@sidereal/sim/station-racks";
+import { berthOpensToSpace } from "@sidereal/content/station-plan";
 import { hostedStation, stationDeckId } from "@sidereal/sim/station-structure";
 import { helmLayout, helmTrigger } from "./helm-mounts";
-import { enterOnFreshPower } from "./pilot-power";
+import { enterOnFreshPower, isStalePower } from "./pilot-power";
 import {
   flightInput,
   createAutopilot,
@@ -53,6 +57,7 @@ import {
 } from "@sidereal/content/item-presentation";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { openShipSystemsService } from "./ship-systems-service";
+import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { equipmentAppearance } from "./inventory";
@@ -82,7 +87,7 @@ import {
 } from "./scoped-cargo";
 import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { useSharedWorldEntry } from "./use-shared-world-entry";
-import { remoteExhaustByShip } from "./remote-exhaust";
+import { remoteExhaustByShip, remoteRedlineShips } from "./remote-exhaust";
 import { createDeliveryShips } from "./delivery-ships";
 import {
   buildConstructionDoors,
@@ -189,6 +194,7 @@ import {
   type CharacterRow,
   type StationRow,
   type SpaceBodyRow,
+  type SharedWorldStore,
 } from "@sidereal/net";
 
 const UI_REACTIVE_DOMAINS: readonly RevisionDomain[] = [
@@ -203,6 +209,7 @@ const UI_REACTIVE_DOMAINS: readonly RevisionDomain[] = [
 ];
 import { SPACE_VISTAS, DEFAULT_SPACE_VISTA } from "@sidereal/content";
 import { LAB_BODIES } from "@sidereal/content/space";
+import { rockLook } from "@sidereal/content/star-systems";
 import { LAB_INTERACTIONS } from "@sidereal/content/interactions";
 import {
   containerSelection,
@@ -228,12 +235,32 @@ import { groundTips, shipTips, spaceTips } from "./ship-tips";
 import { stationThingText } from "@sidereal/content/station-things";
 import {
   beamForScene,
+  pilesForScene,
+  SALVAGE_DRONE_ENEMY_RADIUS_M,
+  salvageDroneBays,
+  salvageDronesForScene,
+  salvageProjectors,
+  shipSalvageBeams,
+  shipSalvageTips,
   beamOf,
+  deckSalvageTips,
   letGo,
   pilesInSpace,
   pullIn,
+  salvageOnDeck,
   salvageTips,
 } from "./salvage";
+import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
+import {
+  crateTractorOffers,
+  engagePersonalTractor,
+  ownTractorLink,
+  pullPersonalTractorCloser,
+  releasePersonalTractor,
+  rotatePersonalTractor,
+  snapPersonalTractorToGrid,
+  tractorBeamsForScene,
+} from "./tractor-beam-service";
 import { stationTips } from "./station-tips";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
@@ -430,6 +457,8 @@ export default function App({
   /** The canvas service panel opened from the system menu ("" when none). */
   const [servicePanel, setServicePanel] = useState("");
   /** What the player wears, for trying clothes on in a shop. */
+  /** For the thanks of whoever sold it (#877). */
+  const shopPurchase = useRef({ shopId: "", count: 0 });
   const shopLook = useRef({ look: {} as CrewAppearance, reducedMotion: false });
   /** On a hosted station: where the character stands, and what it opened. */
   const stationSpot = useRef<StationSpot | undefined>(undefined),
@@ -455,6 +484,9 @@ export default function App({
     setServicePanel("");
   }, []);
   const openDeveloper = useRef<() => unknown>(() => {});
+  const openBuilder = useRef<() => unknown>(() => {});
+  /** A ship stands on the bench of the ship builder: nothing of the world around it is drawn. */
+  const onBench = useRef(false);
   const closeFurnishingPlacement = useCallback(() => {
     setFurnishingEdit(undefined);
     setPlacementState(undefined);
@@ -547,7 +579,7 @@ export default function App({
               key: r.id,
               shipId: "",
               kind: "asteroid",
-              appearance: "stone",
+              appearance: rockLook(r.systemId),
               x: r.x,
               y: r.y,
               height: r.height,
@@ -568,6 +600,13 @@ export default function App({
     () =>
       createVersionedCache((conn: DbConnection | null) =>
         remoteExhaustByShip(conn?.db.visibleActuatorExhaust.iter() ?? []),
+      ),
+    [],
+  );
+  const remoteRedlineCache = useMemo(
+    () =>
+      createVersionedCache((conn: DbConnection | null) =>
+        remoteRedlineShips(conn?.db.visibleActuatorExhaust.iter() ?? []),
       ),
     [],
   );
@@ -790,8 +829,20 @@ export default function App({
       if (shop)
         return openStationShopService(connection, shop.shopId, {
           definitionId: shop.definitionId,
+          bought: (shopId) => {
+            const { count } = shopPurchase.current;
+            shopPurchase.current = { shopId, count: count + 1 };
+          },
           close: closeServicePanel,
           talk: () => talk.behind(shop.shopId),
+          service: (shopId) =>
+            shopId === SHIP_BUILD_SHOP_ID
+              ? {
+                  label: "Change your ship",
+                  short: "Your ship",
+                  run: () => void openBuilder.current(),
+                }
+              : undefined,
           invalidate,
           inventory: () => inventoryView(connection, live.current.ready),
           look: () => shopLook.current.look,
@@ -1214,6 +1265,12 @@ export default function App({
         : undefined,
     authoredFlightEffects: true,
   };
+  /** Other ships on the picture while a tool is open: its own, or the game's again. */
+  const showToolStore = (store: SharedWorldStore | undefined) =>
+    sharedPresentation.select(
+      store ??
+        (sharedEnabled && c ? getSharedWorldBinding(c)?.store : undefined),
+    );
   const developer = useDeveloperMode({
     connection,
     current: c,
@@ -1231,19 +1288,31 @@ export default function App({
         : undefined;
     },
     builtKey: installedSceneKey,
-    showStore: (store) =>
-      sharedPresentation.select(
-        store ??
-          (sharedEnabled && c ? getSharedWorldBinding(c)?.store : undefined),
-      ),
+    showStore: showToolStore,
     refresh: () => refresh((v) => v + 1),
     notice: setError,
   });
-  developerOpen.current = developer.active;
+  const builder = useShipBuilder({
+    connection,
+    current: c,
+    canvas,
+    renderer: view,
+    hud: gui,
+    scene: sceneState,
+    builtKey: installedSceneKey,
+    showStore: showToolStore,
+    refresh: () => refresh((v) => v + 1),
+    notice: setError,
+    opened: closeServicePanel,
+  });
+  openBuilder.current = builder.open;
+  developerOpen.current = developer.active || builder.active;
+  onBench.current = builder.active;
   openDeveloper.current = developer.open;
   developerField.current = developer.rocks;
-  developerBuilt.current = developer.builtVesselId;
-  const developerVessel = developer.vessel();
+  developerBuilt.current = () =>
+    developer.builtVesselId() ?? builder.builtVesselId();
+  const developerVessel = developer.vessel() ?? builder.vessel();
   // The last picture stands still until the connection and its place are back.
   const [holdScene] = useState(() =>
     createSceneHold<{ interior: boolean; vessel: typeof vesselNow }>(),
@@ -1440,7 +1509,7 @@ export default function App({
       constructionTraversal: null,
       constructionSupportElevation: undefined,
     };
-    view.current?.update(developer.scene(sceneState.current));
+    view.current?.update(builder.scene(developer.scene(sceneState.current)));
     setSelectedObject(undefined);
   }, [acceptedInterior, sceneKey]);
   const station = (
@@ -1742,6 +1811,14 @@ export default function App({
         constructionInstance?.furnishingsJson,
       ),
     [constructionInstance?.documentJson, constructionInstance?.furnishingsJson],
+  );
+  const salvageBeams = useMemo(
+    () => (prefabShip ? salvageProjectors(prefabShip.doc) : []),
+    [prefabShip],
+  );
+  const salvageBays = useMemo(
+    () => (prefabShip ? salvageDroneBays(prefabShip.doc) : []),
+    [prefabShip],
   );
   const ownsCurrentShip =
     !!c &&
@@ -2070,6 +2147,9 @@ export default function App({
         (ownsCurrentShip ||
           [...c.db.ownShipCargoContainers.iter()].some(
             (row) => row.shipId === actor?.shipId,
+          ) ||
+          [...c.db.ownShipInventoryGrants.iter()].some(
+            (row) => !row.revoked && row.shipId === actor?.shipId,
           ))
           ? [{ id: "cargo", label: "Cargo manager" }]
           : []),
@@ -2180,7 +2260,12 @@ export default function App({
           ? row.heatJ + row.heatPerShotJ > row.heatCapacityJ
             ? "Cooling"
             : row.powered
-              ? "Online"
+              ? !row.unlimited &&
+                row.roundsPerShot > 1 &&
+                row.ammoLeft > 0 &&
+                row.maxFeedRounds < row.roundsPerShot
+                ? "Reload needed"
+                : "Online"
               : row.energyPerShotJ
                 ? "Awaiting charge"
                 : "Unpowered"
@@ -2619,6 +2704,22 @@ export default function App({
       ...inventory,
       medkit,
       repairBays: ready && c ? [...c.db.ownRepairBays.iter()] : [],
+      shipFuel:
+        ready &&
+        c &&
+        actor?.connected &&
+        actor.shipId &&
+        !evaBody &&
+        !stationHere &&
+        ship &&
+        ownLocations.some(
+          (l) => l.characterId === actor.id && l.instanceId === actor.shipId,
+        )
+          ? buildShipFuelState(c.db, {
+              shipId: actor.shipId,
+              owned: ownsCurrentShip || !!gameShipAccess,
+            })
+          : undefined,
     },
     effects: [
       ...itemEffects.filter((e) => e.targetId === actor?.id),
@@ -2687,42 +2788,42 @@ export default function App({
     if (!c || !ready || !actor?.connected || assignment.notice)
       return undefined;
     const dead = ownVitals?.state === "dead";
-    if (evaBody)
-      return (
-        evaView &&
-        evaShipPose && {
-          near: [
-            ...spaceTips({
-              ship: evaShipPose,
-              button: evaAction,
-              hull: evaAction?.hull && {
-                ...evaAction.hull,
-                ...(evaAction.shipId === evaShipPose.id && {
-                  pose: evaShipPose,
-                }),
-              },
-              hatch: stationAirlock?.at && {
-                id: stationAirlock.hatchId,
-                stationId: stationAirlock.stationId,
-                name: "Airlock",
-                label: stationAirlock.label,
-                refusal: stationAirlock.refusal,
-                x: stationAirlock.at[0],
-                y: stationAirlock.at[1],
-              },
-            }),
-            ...salvageTips({
-              ship: evaShipPose,
-              body: evaBody,
-              piles: pilesInSpace(c.db),
-              held: beamOf(c.db)?.targetId,
-            }),
-          ],
-          object: () => undefined,
-          actor: { pose: "space", dead },
-          at: { x: evaView.localX, y: evaView.localY },
-        }
-      );
+    if (evaBody) {
+      if (!evaView || !evaShipPose) return undefined;
+      const salvage = salvageTips({
+        ship: evaShipPose,
+        body: evaBody,
+        piles: pilesInSpace(c.db),
+        held: beamOf(c.db)?.targetId,
+      });
+      return {
+        near: [
+          ...spaceTips({
+            ship: evaShipPose,
+            button: evaAction,
+            hull: evaAction?.hull && {
+              ...evaAction.hull,
+              ...(evaAction.shipId === evaShipPose.id && {
+                pose: evaShipPose,
+              }),
+            },
+            hatch: stationAirlock?.at && {
+              id: stationAirlock.hatchId,
+              stationId: stationAirlock.stationId,
+              name: "Airlock",
+              label: stationAirlock.label,
+              refusal: stationAirlock.refusal,
+              x: stationAirlock.at[0],
+              y: stationAirlock.at[1],
+            },
+          }),
+          ...salvage,
+        ],
+        object: (id) => salvage.find((item) => item.id === id),
+        actor: { pose: "space", dead },
+        at: { x: evaView.localX, y: evaView.localY },
+      };
+    }
     const at = { x: actor.localX, y: actor.localY },
       sits = !!couch || !!constructionSeat,
       ground = [...c.db.visibleGroundItems.iter()].filter(
@@ -2737,6 +2838,10 @@ export default function App({
           ? "crouched"
           : "standing";
     let near: TipObject[], object: (id: string) => TipObject | undefined;
+    const deckSalvage = deckSalvageTips({
+      at,
+      piles: salvageOnDeck(c.db, actor.shipId, deckHere),
+    });
     if (spot && stationNow) {
       if (
         sits &&
@@ -2793,8 +2898,12 @@ export default function App({
           : []),
         ...tips.near,
         ...floor,
+        ...deckSalvage,
       ];
-      object = (id) => tips.object(id) ?? floor.find((item) => item.id === id);
+      object = (id) =>
+        tips.object(id) ??
+        floor.find((item) => item.id === id) ??
+        deckSalvage.find((item) => item.id === id);
     } else {
       if (couch && shipSeatPose(couch) === "lie") pose = "lying";
       const tips = shipTips({
@@ -2832,13 +2941,51 @@ export default function App({
             !isRackContainer(row.id),
         ),
         cargo: [...c.db.ownShipCargoContainers.iter()],
+        tractorOffers: (crateId, distanceM) =>
+          crateTractorOffers({
+            db: c.db,
+            crateId,
+            shipId: actor.shipId,
+            distanceM,
+          }),
         ground,
         machines: deckHere
           ? machineTips({ deckId: deckHere, ...at }, factoryLines ?? [])
           : [],
         details: detailsOf,
       });
-      ({ near, object } = tips);
+      near = [...tips.near, ...deckSalvage];
+      object = (id) =>
+        tips.object(id) ?? deckSalvage.find((item) => item.id === id);
+      if (seated && evaShipPose)
+        near = [
+          ...near,
+          ...shipSalvageTips({
+            ship: evaShipPose,
+            projectors: salvageBeams,
+            droneBays: salvageBays,
+            drones: [...c.db.visibleShipSalvageDrones.iter()],
+            piles: pilesInSpace(c.db),
+            hold: [...c.db.ownShipCargoContainers.iter()].some(
+              (row) => row.shipId === evaShipPose.id,
+            ),
+            enemyNear: (() => {
+              const hostileIds = new Set(
+                [...c.db.ownScannerContacts.iter()]
+                  .filter((row) => row.hostile)
+                  .map((row) => row.shipId),
+              );
+              return contacts.some(
+                (contact) =>
+                  hostileIds.has(contact.shipId) &&
+                  Math.hypot(
+                    contact.x - evaShipPose.x,
+                    contact.y - evaShipPose.y,
+                  ) <= SALVAGE_DRONE_ENEMY_RADIUS_M,
+              );
+            })(),
+          }),
+        ];
     }
     // The seat itself may be out of sight or from an older ship.
     if (sits && !near.some(({ own }) => own))
@@ -3266,15 +3413,18 @@ export default function App({
           deviceSwitchAction(row) === action,
       );
       if (!control) return;
-      void perform(() =>
-        connectionNow.reducers.setShipDeviceEnabled({
+      gameAudio.prepare("engine-switch");
+      void perform(async () => {
+        await connectionNow.reducers.setShipDeviceEnabled({
           shipId: control.shipId,
           mountId: control.mountId,
           deviceId: control.deviceId,
           enabled: !control.enabled,
           expectedRevision: control.revision,
-        }),
-      );
+        });
+        if (connection.current === connectionNow)
+          gameAudio.play("engine-switch", 0.69);
+      });
       return;
     }
     if (
@@ -3479,7 +3629,9 @@ export default function App({
       last = lastTip.current,
       facing = view.current?.playerFacing() ?? 0,
       pointer =
-        (pointerAsks() && canvas.current?.dataset.prefabObject) || undefined;
+        (pointerAsks() && canvas.current?.dataset.prefabObject) ||
+        (live.current.uiState.seated && view.current?.salvageAtPointer()) ||
+        undefined;
     if (
       last.of === tipsHere &&
       last.pointer === pointer &&
@@ -3599,6 +3751,48 @@ export default function App({
         return void perform(() =>
           command.pile ? pullIn(current, command.pile) : letGo(current),
         );
+      case "repair-machine":
+        return void perform(() =>
+          current.reducers.repairFactoryMachine({
+            lineId: command.lineId,
+            machineId: command.machineId,
+          }),
+        );
+      case "collect":
+        return void perform(() =>
+          current.reducers.collectSalvage({
+            shipId: live.current.ship!.id,
+            salvageId: command.pile,
+          }),
+        );
+      case "tractor":
+        gameAudio.prepare("tractor-start", "tractor-stop", "tractor-catch");
+        return void perform(async () => {
+          if (command.action === "engage")
+            await engagePersonalTractor(
+              current,
+              command.targetKind,
+              command.targetId,
+            );
+          else if (command.action === "pull")
+            await pullPersonalTractorCloser(current);
+          else if (command.action === "rotate")
+            await rotatePersonalTractor(current);
+          else if (command.action === "snap") {
+            if (
+              (await snapPersonalTractorToGrid(current)) &&
+              connection.current === current
+            )
+              gameAudio.play("tractor-catch", 0.76);
+          } else await releasePersonalTractor(current);
+        });
+      case "drone-collect":
+        return void perform(() =>
+          current.reducers.collectSalvageByDrone({
+            shipId: live.current.ship!.id,
+            salvageId: command.pile,
+          }),
+        );
       case "fixture":
         return openFixture(command.action);
       case "door":
@@ -3692,16 +3886,20 @@ export default function App({
                     return field.length > 0 ? [...shared, ...field] : shared;
                   },
                   docks: () =>
-                    connection.current
+                    connection.current && !onBench.current
                       ? stationDockingScene(
                           connection.current.db,
                           live.current.uiState.interior,
                         )
                       : undefined,
-                  gates: () =>
-                    connection.current
-                      ? jumpGateScene(connection.current.db)
-                      : undefined,
+                  gates: () => {
+                    const gates =
+                      connection.current && !onBench.current
+                        ? jumpGateScene(connection.current.db)
+                        : undefined;
+                    worldSound.gateMoment(gates);
+                    return gates;
+                  },
                   // Other players' ships: exterior only, from the accepted visible_ship_* views.
                   ships: {
                     store: deliveryShips.store,
@@ -3717,6 +3915,13 @@ export default function App({
                           conn,
                           getDomainRevisions(conn).exhaust,
                         ),
+                      );
+                    },
+                    redline: () => {
+                      const conn = connection.current;
+                      return remoteRedlineCache.get(
+                        conn,
+                        getDomainRevisions(conn).exhaust,
                       );
                     },
                     runningDark: () => {
@@ -3966,7 +4171,11 @@ export default function App({
                           x: pose.x,
                           y: pose.y,
                           heading: pose.heading,
-                          name: info?.displayName || "Unknown ship",
+                          name:
+                            (info?.displayName || "Unknown ship") +
+                            (db.visibleShipTows.shipId.find(row.shipId)
+                              ? " · Waits for a tow"
+                              : ""),
                           hull: info
                             ? publishedChartHull(
                                 info.publishedExteriorAssetId,
@@ -4186,6 +4395,7 @@ export default function App({
                   },
                   markerBasis: () => view.current?.markerBasis(),
                   hatchGuidance: () => view.current?.hatchGuidance() ?? [],
+                  salvageGuidance: () => view.current?.salvageGuidance() ?? [],
                   docking: {
                     ...dockingCommands,
                     useGate: createGateCommand(
@@ -4199,15 +4409,26 @@ export default function App({
                         if (point) autopilot.toggle(nav.scope, cruiseRelation);
                         refresh((v) => v + 1);
                       },
+                      () => {
+                        const nav = live.current.uiState.tactical;
+                        return nav && autopilot.waypoint?.scope === nav.scope
+                          ? autopilot.waypoint
+                          : undefined;
+                      },
                     ),
                     read: () => {
                       if (!connection.current) return;
                       const { db } = connection.current,
-                        { seated } = live.current.uiState,
-                        { request } = dockingCommands;
+                        { seated, tactical } = live.current.uiState,
+                        { request } = dockingCommands,
+                        waypoint =
+                          tactical &&
+                          autopilot.waypoint?.scope === tactical.scope
+                            ? autopilot.waypoint
+                            : undefined;
                       return (
                         dockingPanel(db, seated, request) ??
-                        gatePanel(db, seated, request)
+                        gatePanel(db, seated, request, waypoint)
                       );
                     },
                   },
@@ -4265,6 +4486,14 @@ export default function App({
                         }),
                       );
                     },
+                    refuelShip: (containerId, litres) =>
+                      void perform(() =>
+                        runRefuelShipFromCanister(
+                          connection.current!,
+                          containerId,
+                          litres,
+                        ),
+                      ),
                     claimKit: () =>
                       void perform(() =>
                         connection.current!.reducers.claimStarterKit({}),
@@ -4637,6 +4866,14 @@ export default function App({
   ]);
   useLayoutEffect(() => {
     if (paused) return;
+    const salvagePiles =
+      ready && c && actor?.connected
+        ? pilesForScene(c.db, evaShipPose, salvageBeams)
+        : [];
+    const salvageDrones =
+      ready && c && actor?.connected
+        ? salvageDronesForScene(c.db, evaShipPose, salvageBays)
+        : [];
     const deliverInterior =
       acceptedInterior && installedSceneKey.current === sceneKey;
     // Bodies in view that are using a medkit, own included.
@@ -4765,6 +5002,7 @@ export default function App({
             : undefined)),
       stations: stationRows.map((row) => ({ ...row, id: row.stationId })),
       shopStock: c && stationVisit ? shopStock(c) : undefined,
+      shopPurchase: shopPurchase.current,
       rackSlots:
         c && stationVisit ? [...c.db.visibleRackSlots.iter()] : undefined,
       stationGuide: stationWayLit,
@@ -4838,8 +5076,17 @@ export default function App({
       ordnanceImpacts:
         ready && c ? [...c.db.visibleOrdnanceImpacts.iter()] : [],
       shieldImpacts: ready && c ? [...c.db.visibleShieldImpacts.iter()] : [],
-      repairBays: ready && c ? [...c.db.ownRepairBays.iter()] : [],
-      mountAudio: gameAudio.mountAudio,
+      repairBays:
+        ready && c
+          ? [
+              ...c.db.ownRepairBays.iter(),
+              ...queueRepairBays(
+                [...c.db.ownShipBuildQueue.iter()],
+                performance.now(),
+              ),
+            ]
+          : [],
+      mountAudio: worldSound.mountAudio,
       mountCharges: ready && c ? [...c.db.visibleShipRailCharges.iter()] : [],
       mountEvents:
         ready && c
@@ -4924,19 +5171,45 @@ export default function App({
             )
           : undefined,
       evaTethers:
-        ready && c && actor?.connected && evaShipPose
+        ready && c && actor?.connected
           ? [
-              ...evaTethersForScene(
-                evaShipPose,
-                sharedAdmission?.systemId ?? evaBody?.systemId,
-                c.db.visibleEvaTetherLinks.iter(),
-                c.db.ownEvaTetherLinks.iter(),
-                c.db.visibleShipMotion.iter(),
-              ),
-              ...(evaBody ? beamForScene(evaShipPose, c.db) : []),
+              ...(evaShipPose
+                ? evaTethersForScene(
+                    evaShipPose,
+                    sharedAdmission?.systemId ?? evaBody?.systemId,
+                    c.db.visibleEvaTetherLinks.iter(),
+                    c.db.ownEvaTetherLinks.iter(),
+                    c.db.visibleShipMotion.iter(),
+                  )
+                : []),
+              ...(evaBody ? beamForScene(c.db) : []),
+              ...tractorBeamsForScene(evaShipPose, c.db, Boolean(evaBody)),
+              ...shipSalvageBeams(salvagePiles),
             ]
           : [],
-      salvagePiles: ready && c && actor?.connected ? pilesInSpace(c.db) : [],
+      salvagePiles: [
+        ...salvagePiles,
+        ...(ready && c && actor?.connected && !evaBody && actor.shipId
+          ? salvageOnDeck(c.db, actor.shipId, deckHere).map((p) => ({
+              id: p.id,
+              x: p.x,
+              y: p.y,
+              theme: p.theme || "federation",
+              debris: p.debris || "",
+              local: true,
+            }))
+          : []),
+      ],
+      salvageDrones,
+      salvageReachM: evaBody
+        ? TRACTOR_BEAM_LIMITS.maxRangeM
+        : seated
+          ? Math.max(
+              0,
+              ...salvageBeams.map(({ rangeM }) => rangeM),
+              ...salvageBays.map(({ rangeM }) => rangeM),
+            )
+          : 0,
       evaBodies:
         ready && c && actor?.connected && evaShipPose
           ? evaBodiesForScene(
@@ -5095,8 +5368,55 @@ export default function App({
       },
       bodies: !staticConstruction ? navigationBodies : [],
     };
-    view.current?.update(developer.scene(sceneState.current));
+    view.current?.update(builder.scene(developer.scene(sceneState.current)));
+    const reserve = uiState.suit?.reserves?.oxygenLitres;
+    const sectors =
+      !stationHere && !evaBody ? uiState.shipHud?.shields : undefined;
+    const capacity = sectors?.reduce((sum, b) => sum + b.capacityHp, 0);
+    const claim =
+      ready && c && ship && !stationHere && !evaBody
+        ? c.db.ownStationBerth.shipId.find(ship.id)
+        : undefined;
+    const host = claim && c?.db.visibleStations.stationId.find(claim.stationId);
+    const berth =
+      host &&
+      hostedStation(host)?.plan.berths.find((b) => b.id === claim?.berthId);
+    const rounds =
+      combat && combat.shotCost > 0
+        ? Math.floor(combat.energy / combat.shotCost)
+        : undefined;
     worldSound(sceneState.current, {
+      station: !!stationHere,
+      field:
+        !!sharedAdmission &&
+        !stationHere &&
+        !deliverInterior &&
+        readFieldBodies().length > 0,
+      helmetSealed: evaSuitRow?.helmetSealed,
+      lowAir:
+        reserve && reserve.max > 0
+          ? reserve.current <= reserve.max * 0.2
+          : undefined,
+      lowMagazine:
+        combat && rounds !== undefined
+          ? rounds > 0 &&
+            rounds <=
+              Math.min(3, Math.ceil((0.2 * combat.capacity) / combat.shotCost))
+          : undefined,
+      detected:
+        uiState.stationNotice?.kind === "watch" ||
+        !!sceneState.current.watch?.notices.some(
+          (n) => n.group !== "arena" && n.alerted,
+        ),
+      shield:
+        sectors && capacity
+          ? sectors.reduce((sum, b) => sum + (b.powered ? b.chargeHp : 0), 0) /
+            capacity
+          : undefined,
+      crouched: !!stances.get(actor?.id ?? "")?.crouched,
+      tractor: ready && c ? ownTractorLink(c.db)?.targetId : undefined,
+      collar:
+        berth && !berthOpensToSpace(berth.kind) ? claim?.phase : undefined,
       weaponDefinitionId: combat?.weaponDefinitionId,
       cabin:
         !stationHere && constructionInstance && constructionVisit
@@ -5490,7 +5810,11 @@ export default function App({
                 operationId: createOperationId(),
               }),
         (err) => {
-          if (connection.current === conn && live.current.ship?.id === ship.id)
+          if (
+            !isStalePower(err) &&
+            connection.current === conn &&
+            live.current.ship?.id === ship.id
+          )
             setError(String(err));
         },
         (mountId) =>

@@ -1,0 +1,238 @@
+import type { KitPage } from "./kit/gallery-page";
+import type { Rect } from "./layout";
+import {
+  createShipSystemsWindow,
+  type ComponentDirectory,
+  type ShipSystemsState,
+} from "./ship-systems";
+
+function makeSampleState(
+  initialTab: "Hull" | "Mounts" | undefined,
+  frame: () => Rect,
+  invalidate: () => void,
+) {
+  let integrityA = 0.45;
+  let integrityB = 0.2;
+  let patchKits = 3;
+  let fuelRemainingL = 42;
+  const fuelCapacityL = 100;
+  let canisterFuelL = 20;
+  let frameInstalled = true;
+  let socketedItemId: string | undefined;
+  let socketedName: string | undefined;
+  let error = "";
+
+  const directory = (): ComponentDirectory => [
+    ...(integrityA < 1
+      ? [
+          {
+            id: "hull:bridge-port",
+            group: "Hull" as const,
+            name: "Hull at the bridge, port side",
+            status: "1.8 m",
+            details: [],
+            links: [],
+            ports: [],
+            hullRepair: {
+              spotId: "bridge-port",
+              deckIndex: 0,
+              integrity: integrityA,
+              distanceM: 1.8,
+              reachM: 4,
+              inReach: true,
+              refusal:
+                patchKits < 1
+                  ? "No patch kit in your bag or aboard"
+                  : undefined,
+              materialNote: `1 PATCH KIT · YOU HAVE ${patchKits}`,
+            },
+          },
+        ]
+      : []),
+    ...(integrityB < 1
+      ? [
+          {
+            id: "hull:engine-starboard",
+            group: "Hull" as const,
+            name: "Hull at the engine room, starboard side",
+            status: "6.4 m",
+            details: [],
+            links: [],
+            ports: [],
+            hullRepair: {
+              spotId: "engine-starboard",
+              deckIndex: 0,
+              integrity: integrityB,
+              distanceM: 6.4,
+              reachM: 4,
+              inReach: false,
+              refusal: "Move within 4.0 m of this damaged hull spot",
+              materialNote: `1 PATCH KIT · YOU HAVE ${patchKits}`,
+            },
+          },
+        ]
+      : []),
+    {
+      id: "mount:aux-bat-1",
+      group: "Mounts",
+      name: "Auxiliary Power Bay",
+      status: socketedItemId
+        ? `Fitted · ${socketedName}`
+        : frameInstalled
+          ? "Empty frame"
+          : "No frame installed",
+      details: ["Interior utility mount on Deck 1"],
+      links: ["Main power bus"],
+      ports: ["Power · in", "Power · out"],
+      mountFit: {
+        mountId: "aux-bat-1",
+        deckId: "deck-1",
+        frameKind: "interior.sm",
+        frameLabel: "Small interior mount",
+        frameInstalled,
+        socketedItemId,
+        socketedName,
+        canEdit: true,
+        bagParts: [
+          {
+            itemId: "part-bat-1",
+            name: "Compact Capacitor Cell",
+            compatible: true,
+          },
+          {
+            itemId: "part-drive-lg",
+            name: "Large Main Drive",
+            compatible: false,
+            refusal: "Too large for a small interior mount.",
+          },
+        ],
+      },
+    },
+  ];
+
+  const read = (): ShipSystemsState => ({
+    ready: true,
+    name: "Wren Freighter",
+    status: "Within budget",
+    power: "Power 120 / 180 kW",
+    error,
+    pending: "",
+    budget: [
+      { label: "Generation", value: "180 kW" },
+      { label: "Demand", value: "120 kW" },
+    ],
+    issues: [],
+    engines: [],
+    fuel: {
+      shipId: "ship-1",
+      remainingL: fuelRemainingL,
+      capacityL: fuelCapacityL,
+      hasTank: true,
+      tankDestroyed: false,
+      canRefuel: true,
+      canister:
+        canisterFuelL > 0
+          ? {
+              containerId: "canister-1",
+              amountLitres: canisterFuelL,
+              capacityLitres: 20,
+            }
+          : undefined,
+      canisterFuelL,
+      canisterCount: 1,
+    },
+    canInspect: false,
+    directoryKey: "sample-ship",
+    directory: directory(),
+  });
+
+  const view = createShipSystemsWindow(
+    read,
+    {
+      close: () => {},
+      inspect: () => {},
+      power: () => {},
+      repairVoxel: (spotId, amount) => {
+        error = "";
+        if (patchKits < 1) {
+          error = "No patch kit in your bag or aboard";
+        } else if (spotId === "bridge-port") {
+          patchKits -= 1;
+          integrityA = Math.min(1, integrityA + amount);
+        } else if (spotId === "engine-starboard") {
+          error = "Move within 4.0 m of this damaged hull spot";
+        }
+        invalidate();
+      },
+      installFrame: () => {
+        frameInstalled = true;
+        error = "";
+        invalidate();
+      },
+      socketPart: (_mountId, itemId) => {
+        if (itemId === "part-bat-1") {
+          socketedItemId = itemId;
+          socketedName = "Compact Capacitor Cell";
+          error = "";
+        } else {
+          error = "Too large for a small interior mount.";
+        }
+        invalidate();
+      },
+      unsocketPart: () => {
+        socketedItemId = undefined;
+        socketedName = undefined;
+        error = "";
+        invalidate();
+      },
+      refuel: (_containerId, litres) => {
+        const poured = Math.min(
+          litres,
+          canisterFuelL,
+          fuelCapacityL - fuelRemainingL,
+        );
+        canisterFuelL = Math.max(0, canisterFuelL - poured);
+        fuelRemainingL = Math.min(fuelCapacityL, fuelRemainingL + poured);
+        error = "";
+        invalidate();
+      },
+    },
+    { initialGroup: initialTab, frame },
+  );
+
+  return view;
+}
+
+const page = (
+  id: string,
+  title: string,
+  tab: "Hull" | "Mounts" | undefined,
+): KitPage => ({
+  id,
+  title,
+  create(ui) {
+    let rect: Rect = { x: 0, y: 0, w: 780, h: 640 };
+    const view = makeSampleState(
+      tab,
+      () => rect,
+      () => ui.invalidate(),
+    );
+    return ({ area, viewport }) => {
+      const h = Math.max(320, Math.min(640, viewport.h - 12));
+      rect = {
+        x: area.x,
+        y: area.y,
+        w: Math.min(area.w, 780),
+        h,
+      };
+      view.draw(ui);
+      return h + 16;
+    };
+  },
+});
+
+export const pages: readonly KitPage[] = [
+  page("fuel", "Ship refuelling", undefined),
+  page("hull", "Hand hull repair", "Hull"),
+  page("mounts", "Fit ship parts", "Mounts"),
+];

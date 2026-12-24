@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
+  AIM_HARD_TIMEOUT_MICROS,
+  AIM_TIMEOUT_MICROS,
+  AIM_TIMEOUT_STEPS,
   normalizedAim,
   aimIsFresh,
   canReloadWeapon,
@@ -20,6 +23,30 @@ describe("authoritative weapon energy and aim", () => {
     expect(aimIsFresh(true, 1n, 300001n)).toBe(true);
     expect(aimIsFresh(true, 1n, 300002n)).toBe(false);
     expect(aimIsFresh(true, 10n, 9n)).toBe(false);
+  });
+  it("survives late server steps up to the hard cap, and expires at normal speed (#508)", () => {
+    // Normal speed: >300 ms AND >= 6 completed steps -> expired.
+    expect(
+      aimIsFresh(
+        true,
+        1_000_000n,
+        1_000_000n + AIM_TIMEOUT_MICROS + 1n,
+        10,
+        10 + AIM_TIMEOUT_STEPS,
+      ),
+    ).toBe(false);
+    // Late server: 500 ms wall clock, only 2 steps completed (< 6) -> still fresh!
+    expect(aimIsFresh(true, 1_000_000n, 1_500_000n, 10, 12)).toBe(true);
+    // Hard cap: > 1 s always expires even if 0 server steps ran.
+    expect(
+      aimIsFresh(
+        true,
+        1_000_000n,
+        1_000_000n + AIM_HARD_TIMEOUT_MICROS + 1n,
+        10,
+        10,
+      ),
+    ).toBe(false);
   });
   it("recovers only elapsed time beyond delay, never double counts checkpoints, caps offline", () => {
     expect(recoveredEnergy(70, 100, 1_000_000n, 1_000_000n, 2_000_000n)).toBe(

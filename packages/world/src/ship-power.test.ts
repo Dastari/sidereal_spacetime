@@ -3,15 +3,9 @@ import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
 import WREN_R8 from "./fixtures/fed-s-wren-r8.prefab.json";
 import { Identity } from "spacetimedb";
 import { consumeFlightDamage } from "./construction-flight-availability";
-vi.mock("spacetimedb/server", () => {
-  const chain: any = new Proxy({}, { get: () => () => chain });
-  return {
-    SenderError: class extends Error {},
-    Range: class {},
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 const access = vi.hoisted(() => ({ crew: new Set<string>() }));
 vi.mock("./construction-passenger-access", () => ({
   acceptedPassengerAccess: (_ctx: unknown, id: string) => ({
@@ -77,6 +71,7 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
     worldAdmission: "characterId",
     authSession: "owner",
     shipPropellant: "id",
+    shipRun: "id",
     shieldSector: "key",
     shieldImpact: "key",
     shipDisruption: "key",
@@ -1734,14 +1729,19 @@ test.each(["fed.s.wren", "fed.l.bastion"])(
     settle(f);
     const markers = f.db.shipPowerInstallation.rows.map((r: any) => ({ ...r }));
     const m = meter(f);
+    let totalInstanceFinds = 0;
     for (let i = 0; i < 20; i++) {
       f.tick();
       const { reads, writes } = m.take();
-      expect(reads["constructionInstance.find"]).toBeUndefined();
-      expect(reads["shipPowerDevice.filter"]).toBeUndefined();
+      // Staggered 10 s safety net may re-check at most 1–2 resting ships on a tick,
+      // and writes nothing extra when the re-check is clean.
+      const finds = reads["constructionInstance.find"] ?? 0;
+      expect(finds).toBeLessThanOrEqual(2);
+      totalInstanceFinds += finds;
       expect(reads["shipPowerState.iter"]).toBeUndefined();
       expect(writes).toEqual({ "worldStep.update": 1 });
     }
+    expect(totalInstanceFinds).toBeLessThanOrEqual(4);
     expect(f.db.shipPowerInstallation.rows).toEqual(markers);
     // Skipped writes still report the last solve to every consumer.
     const now = f.ctx.timestamp.microsSinceUnixEpoch;
@@ -1773,7 +1773,7 @@ test.each(["fed.s.wren", "fed.l.bastion"])(
     // The totals and the charge, not the wide rows of the solve and the battery.
     expect(m.take().writes).toEqual({
       "worldStep.update": 1,
-      "shipRunning.update": 1,
+      "shipRun.update": 1,
       "shipCharge.update": 1,
     });
   },

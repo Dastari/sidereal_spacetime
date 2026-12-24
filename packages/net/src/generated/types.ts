@@ -341,6 +341,15 @@ export const CharacterAppearanceStatus = __t.object("CharacterAppearanceStatus",
 });
 export type CharacterAppearanceStatus = __Infer<typeof CharacterAppearanceStatus>;
 
+export const CharacterCargoReach = __t.object("CharacterCargoReach", {
+  id: __t.string(),
+  instanceId: __t.string(),
+  deckId: __t.string(),
+  stamp: __t.string(),
+  rootsJson: __t.string(),
+});
+export type CharacterCargoReach = __Infer<typeof CharacterCargoReach>;
+
 export const CharacterCreationReceipt = __t.object("CharacterCreationReceipt", {
   characterId: __t.string(),
   operationId: __t.string(),
@@ -359,6 +368,17 @@ export const CharacterCurrency = __t.object("CharacterCurrency", {
   updatedMicros: __t.i64(),
 });
 export type CharacterCurrency = __Infer<typeof CharacterCurrency>;
+
+export const CharacterHullPlan = __t.object("CharacterHullPlan", {
+  characterId: __t.string(),
+  highestPlan: __t.string(),
+  planXpSinceUnlock: __t.u64(),
+  trialDeliveredKg: __t.u64(),
+  researchDelivered: __t.u64(),
+  revision: __t.u64(),
+  updatedMicros: __t.i64(),
+});
+export type CharacterHullPlan = __Infer<typeof CharacterHullPlan>;
 
 export const CharacterJob = __t.object("CharacterJob", {
   id: __t.string(),
@@ -579,6 +599,7 @@ export const CombatAim = __t.object("CombatAim", {
   active: __t.bool(),
   angle: __t.f64(),
   updatedMicros: __t.u64(),
+  updatedStep: __t.u32(),
 });
 export type CombatAim = __Infer<typeof CombatAim>;
 
@@ -2039,6 +2060,12 @@ export const FieldAsteroid = __t.object("FieldAsteroid", {
 });
 export type FieldAsteroid = __Infer<typeof FieldAsteroid>;
 
+export const GameReadAccess = __t.object("GameReadAccess", {
+  owner: __t.identity(),
+  allowed: __t.bool(),
+});
+export type GameReadAccess = __Infer<typeof GameReadAccess>;
+
 export const GameShipAccess = __t.object("GameShipAccess", {
   shipId: __t.string(),
   instanceId: __t.string(),
@@ -2068,6 +2095,17 @@ export const GravityEcho = __t.object("GravityEcho", {
   kind: __t.string(),
 });
 export type GravityEcho = __Infer<typeof GravityEcho>;
+
+export const HullPlanReceipt = __t.object("HullPlanReceipt", {
+  id: __t.string(),
+  characterId: __t.string(),
+  operationId: __t.string(),
+  kind: __t.string(),
+  request: __t.string(),
+  summaryJson: __t.string(),
+  createdMicros: __t.i64(),
+});
+export type HullPlanReceipt = __Infer<typeof HullPlanReceipt>;
 
 export const IdentityLink = __t.object("IdentityLink", {
   id: __t.string(),
@@ -2329,6 +2367,7 @@ export const ItemRoll = __t.object("ItemRoll", {
   mark: __t.u8(),
   skin: __t.string(),
   silencerId: __t.string(),
+  silencerSource: __t.string(),
 });
 export type ItemRoll = __Infer<typeof ItemRoll>;
 
@@ -2737,6 +2776,21 @@ export type OwnGameShipAccess = __Infer<typeof OwnGameShipAccess>;
 export const OwnGroundItems = __t.object("OwnGroundItems", {});
 export type OwnGroundItems = __Infer<typeof OwnGroundItems>;
 
+export const OwnHullPlans = __t.object("OwnHullPlans", {});
+export type OwnHullPlans = __Infer<typeof OwnHullPlans>;
+
+export const OwnHullPlansProjection = __t.object("OwnHullPlansProjection", {
+  characterId: __t.string(),
+  highestPlan: __t.string(),
+  canUseAboveS: __t.bool(),
+  planXpSinceUnlock: __t.u64(),
+  trialDeliveredKg: __t.u64(),
+  researchDelivered: __t.u64(),
+  summaryJson: __t.string(),
+  revision: __t.u64(),
+});
+export type OwnHullPlansProjection = __Infer<typeof OwnHullPlansProjection>;
+
 export const OwnIdentityLinks = __t.object("OwnIdentityLinks", {});
 export type OwnIdentityLinks = __Infer<typeof OwnIdentityLinks>;
 
@@ -2871,6 +2925,7 @@ export const OwnQuest = __t.object("OwnQuest", {
     return __t.array(QuestStepRow);
   },
   leadsTo: __t.string(),
+  music: __t.string(),
 });
 export type OwnQuest = __Infer<typeof OwnQuest>;
 
@@ -2926,6 +2981,29 @@ export type OwnScannerPlot = __Infer<typeof OwnScannerPlot>;
 
 export const OwnShipAtmosphere = __t.object("OwnShipAtmosphere", {});
 export type OwnShipAtmosphere = __Infer<typeof OwnShipAtmosphere>;
+
+export const OwnShipBuildQueue = __t.object("OwnShipBuildQueue", {});
+export type OwnShipBuildQueue = __Infer<typeof OwnShipBuildQueue>;
+
+export const OwnShipBuildQueueProjection = __t.object("OwnShipBuildQueueProjection", {
+  shipId: __t.string(),
+  stationId: __t.string(),
+  droneTier: __t.string(),
+  droneCount: __t.u32(),
+  currentStep: __t.u32(),
+  totalSteps: __t.u32(),
+  currentLabel: __t.string(),
+  nextLabel: __t.string(),
+  remainingSeconds: __t.u32(),
+  currentTargetJson: __t.string(),
+  stepStartedMicros: __t.i64(),
+  stepFinishesMicros: __t.i64(),
+  workSecondsUsed: __t.f64(),
+  status: __t.string(),
+  statusReason: __t.string(),
+  revision: __t.u64(),
+});
+export type OwnShipBuildQueueProjection = __Infer<typeof OwnShipBuildQueueProjection>;
 
 export const OwnShipCargoContainers = __t.object("OwnShipCargoContainers", {});
 export type OwnShipCargoContainers = __Infer<typeof OwnShipCargoContainers>;
@@ -3414,6 +3492,8 @@ export const SalvageContainer = __t.object("SalvageContainer", {
   containerId: __t.string(),
   expiresMicros: __t.u64(),
   revision: __t.u64(),
+  theme: __t.string(),
+  debris: __t.string(),
 });
 export type SalvageContainer = __Infer<typeof SalvageContainer>;
 
@@ -3559,6 +3639,19 @@ export const ScopedInventoryReceipt = __t.object("ScopedInventoryReceipt", {
 });
 export type ScopedInventoryReceipt = __Infer<typeof ScopedInventoryReceipt>;
 
+export const ScrapPending = __t.object("ScrapPending", {
+  shipId: __t.string(),
+  dueMicros: __t.u64(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  sourceName: __t.string(),
+  theme: __t.string(),
+  billJson: __t.string(),
+  debris: __t.string(),
+});
+export type ScrapPending = __Infer<typeof ScrapPending>;
+
 export const SharedAdmissionProjection = __t.object("SharedAdmissionProjection", {
   characterId: __t.string(),
   shipId: __t.string(),
@@ -3574,6 +3667,7 @@ export const SharedBodyDescriptionProjection = __t.object("SharedBodyDescription
   seed: __t.u32(),
   radius: __t.f64(),
   height: __t.f64(),
+  name: __t.string(),
 });
 export type SharedBodyDescriptionProjection = __Infer<typeof SharedBodyDescriptionProjection>;
 
@@ -3620,6 +3714,7 @@ export const SharedThrusterExhaustProjection = __t.object("SharedThrusterExhaust
   shipId: __t.string(),
   sourceId: __t.string(),
   throttle: __t.f64(),
+  redline: __t.bool(),
 });
 export type SharedThrusterExhaustProjection = __Infer<typeof SharedThrusterExhaustProjection>;
 
@@ -3735,6 +3830,61 @@ export const ShipBarrelStatus = __t.object("ShipBarrelStatus", {
 });
 export type ShipBarrelStatus = __Infer<typeof ShipBarrelStatus>;
 
+export const ShipBuild = __t.object("ShipBuild", {
+  id: __t.string(),
+  shipId: __t.string(),
+  blueprintSha256: __t.string(),
+  stationId: __t.string(),
+  characterId: __t.string(),
+  operationId: __t.string(),
+  commands: __t.string(),
+  parts: __t.string(),
+  materialsRevision: __t.u32(),
+  credits: __t.u64(),
+  createdMicros: __t.i64(),
+});
+export type ShipBuild = __Infer<typeof ShipBuild>;
+
+export const ShipBuildPolicy = __t.object("ShipBuildPolicy", {
+  id: __t.string(),
+  mode: __t.string(),
+  revision: __t.u64(),
+  operationId: __t.string(),
+  updatedMicros: __t.u64(),
+});
+export type ShipBuildPolicy = __Infer<typeof ShipBuildPolicy>;
+
+export const ShipBuildQueue = __t.object("ShipBuildQueue", {
+  shipId: __t.string(),
+  characterId: __t.string(),
+  stationId: __t.string(),
+  operationId: __t.string(),
+  droneTier: __t.string(),
+  droneCount: __t.u32(),
+  targetDocumentJson: __t.string(),
+  stepsJson: __t.string(),
+  currentStep: __t.u32(),
+  stepStartedMicros: __t.i64(),
+  stepFinishesMicros: __t.i64(),
+  workSecondsUsed: __t.f64(),
+  reservedJson: __t.string(),
+  spentJson: __t.string(),
+  craftedJson: __t.string(),
+  status: __t.string(),
+  statusReason: __t.string(),
+  materialsRevision: __t.u32(),
+  createdMicros: __t.i64(),
+  revision: __t.u64(),
+});
+export type ShipBuildQueue = __Infer<typeof ShipBuildQueue>;
+
+export const ShipBuildWake = __t.object("ShipBuildWake", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  shipId: __t.string(),
+});
+export type ShipBuildWake = __Infer<typeof ShipBuildWake>;
+
 export const ShipBurnerShown = __t.object("ShipBurnerShown", {
   shipId: __t.string(),
   requested: __t.bool(),
@@ -3836,6 +3986,7 @@ export const ShipCover = __t.object("ShipCover", {
   kind: __t.string(),
   itemId: __t.string(),
   fittedMicros: __t.u64(),
+  source: __t.string(),
 });
 export type ShipCover = __Infer<typeof ShipCover>;
 
@@ -3961,6 +4112,13 @@ export const ShipEnginesShown = __t.object("ShipEnginesShown", {
 });
 export type ShipEnginesShown = __Infer<typeof ShipEnginesShown>;
 
+export const ShipExterior = __t.object("ShipExterior", {
+  shipId: __t.string(),
+  publishedExteriorAssetId: __t.string(),
+  appearanceRevision: __t.u64(),
+});
+export type ShipExterior = __Infer<typeof ShipExterior>;
+
 export const ShipFuelShown = __t.object("ShipFuelShown", {
   shipId: __t.string(),
   remainingL: __t.f64(),
@@ -4020,8 +4178,74 @@ export const ShipJetsShown = __t.object("ShipJetsShown", {
   shipId: __t.string(),
   jetsJson: __t.string(),
   steps: __t.byteArray(),
+  redline: __t.bool(),
 });
 export type ShipJetsShown = __Infer<typeof ShipJetsShown>;
+
+export const ShipJumpDrive = __t.object("ShipJumpDrive", {
+  shipId: __t.string(),
+  installed: __t.bool(),
+  tankSize: __t.string(),
+  tankCapacityL: __t.f64(),
+  fuelL: __t.f64(),
+  phase: __t.string(),
+  phaseStartedAtMicros: __t.u64(),
+  phaseDurationMicros: __t.u64(),
+  lastSteppedMicros: __t.u64(),
+  cooldownUntilMicros: __t.u64(),
+  sequenceId: __t.u64(),
+  activePilotCharacterId: __t.string(),
+  originSystemId: __t.string(),
+  targetSystemId: __t.string(),
+  targetX: __t.f64(),
+  targetY: __t.f64(),
+  targetName: __t.string(),
+  arrivalX: __t.f64(),
+  arrivalY: __t.f64(),
+  arrivalHeading: __t.f64(),
+  energyChargedMj: __t.f64(),
+  energyRequiredMj: __t.f64(),
+  powerAvailableKw: __t.f64(),
+  fuelPlannedL: __t.f64(),
+  reasonCode: __t.string(),
+  revision: __t.u64(),
+});
+export type ShipJumpDrive = __Infer<typeof ShipJumpDrive>;
+
+export const ShipJumpDriveReceipt = __t.object("ShipJumpDriveReceipt", {
+  key: __t.string(),
+  actorId: __t.string(),
+  requestJson: __t.string(),
+  shipId: __t.string(),
+  sequenceId: __t.u64(),
+  revision: __t.u64(),
+  createdMicros: __t.u64(),
+});
+export type ShipJumpDriveReceipt = __Infer<typeof ShipJumpDriveReceipt>;
+
+export const ShipJumpDriveStatus = __t.object("ShipJumpDriveStatus", {
+  shipId: __t.string(),
+  own: __t.bool(),
+  installed: __t.bool(),
+  tankSize: __t.string(),
+  tankCapacityL: __t.f64(),
+  fuelL: __t.f64(),
+  phase: __t.string(),
+  phaseStartedAtMicros: __t.u64(),
+  phaseDurationMicros: __t.u64(),
+  cooldownUntilMicros: __t.u64(),
+  sequenceId: __t.u64(),
+  targetSystemId: __t.string(),
+  targetName: __t.string(),
+  energyChargedMj: __t.f64(),
+  energyRequiredMj: __t.f64(),
+  powerAvailableKw: __t.f64(),
+  fuelPlannedL: __t.f64(),
+  shipMassKg: __t.f64(),
+  reasonCode: __t.string(),
+  revision: __t.u64(),
+});
+export type ShipJumpDriveStatus = __Infer<typeof ShipJumpDriveStatus>;
 
 export const ShipLogicDeviceStatus = __t.object("ShipLogicDeviceStatus", {
   key: __t.string(),
@@ -4268,6 +4492,16 @@ export const ShipOrdnanceImpact = __t.object("ShipOrdnanceImpact", {
 });
 export type ShipOrdnanceImpact = __Infer<typeof ShipOrdnanceImpact>;
 
+export const ShipPieceShed = __t.object("ShipPieceShed", {
+  key: __t.string(),
+  shipId: __t.string(),
+  piece: __t.string(),
+  cells: __t.u32(),
+  billJson: __t.string(),
+  kitsSpent: __t.u32(),
+});
+export type ShipPieceShed = __Infer<typeof ShipPieceShed>;
+
 export const ShipPlace = __t.object("ShipPlace", {
   shipId: __t.string(),
   systemId: __t.string(),
@@ -4442,6 +4676,18 @@ export const ShipReserve = __t.object("ShipReserve", {
 });
 export type ShipReserve = __Infer<typeof ShipReserve>;
 
+export const ShipRun = __t.object("ShipRun", {
+  id: __t.u32(),
+  burnTick: __t.u64(),
+  energyJ: __t.f64(),
+  generationW: __t.f32(),
+  demandW: __t.f32(),
+  heat: __t.f32(),
+  fuelL: __t.array(__t.f64()),
+  burns: __t.array(__t.f32()),
+});
+export type ShipRun = __Infer<typeof ShipRun>;
+
 export const ShipRunning = __t.object("ShipRunning", {
   shipId: __t.string(),
   burnTick: __t.u64(),
@@ -4473,8 +4719,38 @@ export const ShipRunningOrder = __t.object("ShipRunningOrder", {
   drives: __t.array(__t.string()),
   engines: __t.array(__t.string()),
   sources: __t.array(__t.string()),
+  runId: __t.u32(),
 });
 export type ShipRunningOrder = __Infer<typeof ShipRunningOrder>;
+
+export const ShipSalvageBeam = __t.object("ShipSalvageBeam", {
+  salvageId: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  characterId: __t.string(),
+  startMicros: __t.u64(),
+  endMicros: __t.u64(),
+});
+export type ShipSalvageBeam = __Infer<typeof ShipSalvageBeam>;
+
+export const ShipSalvageDrone = __t.object("ShipSalvageDrone", {
+  salvageId: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  slot: __t.u32(),
+  characterId: __t.string(),
+  systemId: __t.string(),
+  fromX: __t.f64(),
+  fromY: __t.f64(),
+  targetX: __t.f64(),
+  targetY: __t.f64(),
+  startMicros: __t.u64(),
+  arriveMicros: __t.u64(),
+  departMicros: __t.u64(),
+  returnMicros: __t.u64(),
+  loadItems: __t.u32(),
+});
+export type ShipSalvageDrone = __Infer<typeof ShipSalvageDrone>;
 
 export const ShipServiceFeedthrough = __t.object("ShipServiceFeedthrough", {
   key: __t.string(),
@@ -4665,6 +4941,18 @@ export const ShipTanksShown = __t.object("ShipTanksShown", {
 });
 export type ShipTanksShown = __Infer<typeof ShipTanksShown>;
 
+export const ShipTow = __t.object("ShipTow", {
+  shipId: __t.string(),
+  endsMicros: __t.u64(),
+});
+export type ShipTow = __Infer<typeof ShipTow>;
+
+export const ShipTowReading = __t.object("ShipTowReading", {
+  shipId: __t.string(),
+  endsMicros: __t.u64(),
+});
+export type ShipTowReading = __Infer<typeof ShipTowReading>;
+
 export const ShipTransit = __t.object("ShipTransit", {
   shipId: __t.string(),
   systemId: __t.string(),
@@ -4758,6 +5046,7 @@ export const ShipWeaponStatus = __t.object("ShipWeaponStatus", {
   energyPerShotJ: __t.f64(),
   roundsPerShot: __t.u32(),
   damagePerShot: __t.f64(),
+  maxFeedRounds: __t.i32(),
 });
 export type ShipWeaponStatus = __Infer<typeof ShipWeaponStatus>;
 
@@ -4842,6 +5131,7 @@ export const SimulationWindow = __t.object("SimulationWindow", {
   steps: __t.u32(),
   impacts: __t.u32(),
   physicsSteps: __t.u32(),
+  completedSteps: __t.u32(),
 });
 export type SimulationWindow = __Infer<typeof SimulationWindow>;
 
@@ -5274,6 +5564,12 @@ export const StationFreight = __t.object("StationFreight", {
   updatedMicros: __t.i64(),
 });
 export type StationFreight = __Infer<typeof StationFreight>;
+
+export const StationFreightOrigin = __t.object("StationFreightOrigin", {
+  freightId: __t.string(),
+  source: __t.string(),
+});
+export type StationFreightOrigin = __Infer<typeof StationFreightOrigin>;
 
 export const StationGateInView = __t.object("StationGateInView", {
   id: __t.string(),
@@ -5711,6 +6007,7 @@ export const SystemBody = __t.object("SystemBody", {
   height: __t.f64(),
   massKg: __t.f64(),
   charted: __t.bool(),
+  name: __t.string(),
 });
 export type SystemBody = __Infer<typeof SystemBody>;
 
@@ -5924,6 +6221,7 @@ export const VesselDraft = __t.object("VesselDraft", {
   updatedBy: __t.identity(),
   updatedMicros: __t.u64(),
   droppedMicros: __t.u64(),
+  kind: __t.string(),
 });
 export type VesselDraft = __Infer<typeof VesselDraft>;
 
@@ -6225,6 +6523,11 @@ export const VisibleSalvageContainerStatus = __t.object("VisibleSalvageContainer
   containerId: __t.string(),
   expiresMicros: __t.u64(),
   revision: __t.u64(),
+  theme: __t.string(),
+  debris: __t.string(),
+  pulledBy: __t.string(),
+  pulledMount: __t.string(),
+  pullSeconds: __t.f64(),
 });
 export type VisibleSalvageContainerStatus = __Infer<typeof VisibleSalvageContainerStatus>;
 
@@ -6276,6 +6579,9 @@ export type VisibleShipDescriptions = __Infer<typeof VisibleShipDescriptions>;
 export const VisibleShipDockingLinks = __t.object("VisibleShipDockingLinks", {});
 export type VisibleShipDockingLinks = __Infer<typeof VisibleShipDockingLinks>;
 
+export const VisibleShipJumpDrives = __t.object("VisibleShipJumpDrives", {});
+export type VisibleShipJumpDrives = __Infer<typeof VisibleShipJumpDrives>;
+
 export const VisibleShipLogic = __t.object("VisibleShipLogic", {});
 export type VisibleShipLogic = __Infer<typeof VisibleShipLogic>;
 
@@ -6291,8 +6597,31 @@ export type VisibleShipMountTraces = __Infer<typeof VisibleShipMountTraces>;
 export const VisibleShipRailCharges = __t.object("VisibleShipRailCharges", {});
 export type VisibleShipRailCharges = __Infer<typeof VisibleShipRailCharges>;
 
+export const VisibleShipSalvageDroneStatus = __t.object("VisibleShipSalvageDroneStatus", {
+  salvageId: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  slot: __t.u32(),
+  systemId: __t.string(),
+  fromX: __t.f64(),
+  fromY: __t.f64(),
+  targetX: __t.f64(),
+  targetY: __t.f64(),
+  startMicros: __t.u64(),
+  arriveMicros: __t.u64(),
+  departMicros: __t.u64(),
+  returnMicros: __t.u64(),
+});
+export type VisibleShipSalvageDroneStatus = __Infer<typeof VisibleShipSalvageDroneStatus>;
+
+export const VisibleShipSalvageDrones = __t.object("VisibleShipSalvageDrones", {});
+export type VisibleShipSalvageDrones = __Infer<typeof VisibleShipSalvageDrones>;
+
 export const VisibleShipSystemEffects = __t.object("VisibleShipSystemEffects", {});
 export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;
+
+export const VisibleShipTows = __t.object("VisibleShipTows", {});
+export type VisibleShipTows = __Infer<typeof VisibleShipTows>;
 
 export const VisibleShipsRunningDark = __t.object("VisibleShipsRunningDark", {});
 export type VisibleShipsRunningDark = __Infer<typeof VisibleShipsRunningDark>;
@@ -6503,6 +6832,7 @@ export const WorldStep = __t.object("WorldStep", {
   steps: __t.u8(),
   impacts: __t.u32(),
   physicsSteps: __t.u32(),
+  completedSteps: __t.u32(),
 });
 export type WorldStep = __Infer<typeof WorldStep>;
 

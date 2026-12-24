@@ -1,3 +1,4 @@
+import { gameAudio } from "./game-audio";
 import type { InventoryState } from "@sidereal/canvas-ui";
 import {
   createFreightWindow,
@@ -37,7 +38,12 @@ import {
   type CrewAppearance,
   resolveCrewAppearance,
 } from "@sidereal/render/crew/appearance";
+import {
+  hullPlanProgress,
+  type HullPlanStatus,
+} from "@sidereal/sim/hull-plans";
 import { levelProgress } from "@sidereal/sim/progression";
+import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import {
   askPrice,
   payPrice,
@@ -218,14 +224,18 @@ interface ShopHost {
   close(): void;
   /** Set while a talk with whoever serves here waits behind the goods. */
   talk?(): (() => void) | undefined;
+  /** What this counter does besides selling. */
+  service?(shopId: string): ShopFront["service"];
   invalidate(): void;
+  /** The server took the order: something was bought here. */
+  bought?(shopId: string): void;
   now?(): number;
 }
 /** What the front of any counter shows, from the server's rows. */
 function frontOf(
   connection: DbConnection,
   shop: StationShop,
-  host?: Pick<ShopHost, "talk">,
+  host?: Pick<ShopHost, "talk" | "service">,
 ): Omit<ShopFront, "pending" | "notice"> & {
   row?: { stationId: string; open: boolean; testCredits: boolean };
 } {
@@ -250,6 +260,7 @@ function frontOf(
       (row ? shutText(connection, row, shop) : "Too far from the counter"),
     connected: connection.isActive && !!actor?.connected,
     talk: host?.talk?.(),
+    service: host?.service?.(shop.id),
   };
 }
 /** One order at a time, and what came of the last one. */
@@ -262,13 +273,19 @@ export function createOrders(
   let notice: ShopFront["notice"];
   return {
     state: () => ({ pending, notice }),
-    async send(done: string | (() => string), send: () => Promise<unknown>) {
+    async send(
+      done: string | (() => string),
+      send: () => Promise<unknown>,
+      cue?: "buy" | "sell" | "loader-seat",
+    ) {
       if (disposed || pending || !connection.isActive) return;
       pending = true;
       notice = undefined;
       host.invalidate();
       try {
         await send();
+        if (cue && !disposed && connection.isActive)
+          gameAudio.play(cue, cue === "loader-seat" ? 0.65 : 0.6);
         const text = typeof done === "string" ? done : done();
         notice = text ? { text, tone: "success" } : undefined;
       } catch (e) {
@@ -324,12 +341,15 @@ function openFreight(
       const before = waiting(row?.stationId).find((g) => g.id === freightId);
       if (!shipId || !before) return;
       const { name } = inventoryDefinition(before.definitionId)!;
-      void orders.send(`Loaded ${name}`, () =>
-        connection.reducers.loadStationFreight({
-          freightId,
-          shipId,
-          operationId: createOperationId(),
-        }),
+      void orders.send(
+        `Loaded ${name}`,
+        () =>
+          connection.reducers.loadStationFreight({
+            freightId,
+            shipId,
+            operationId: createOperationId(),
+          }),
+        "loader-seat",
       );
     },
     close: host.close,
@@ -368,7 +388,11 @@ export function openStationShopService(
 ) {
   const shop = stationShop(shopId);
   if (!shop) return undefined;
-  if (shop.service === "freight") return openFreight(connection, shop, host);
+  if (shop.service === "freight") {
+    gameAudio.prepare("loader-seat");
+    return openFreight(connection, shop, host);
+  }
+  gameAudio.prepare("buy", "sell");
   const named = (list: readonly ShopOffer[]) =>
     list.flatMap((offer) => {
       const definition = inventoryDefinition(offer.definitionId);
@@ -475,6 +499,30 @@ export function openStationShopService(
           : [];
       }),
       trade: trade.view,
+      ...(shopId === SHIP_BUILD_SHOP_ID
+        ? {
+            hullPlans: (() => {
+              const planRow = [
+                ...(connection.db.ownHullPlans?.iter() ?? []),
+              ][0];
+              if (planRow?.summaryJson) {
+                try {
+                  return JSON.parse(planRow.summaryJson) as HullPlanStatus;
+                } catch {
+                  // Fall back to starter plans below.
+                }
+              }
+              return hullPlanProgress({
+                highestPlan: "S",
+                xpSinceUnlock: 0,
+                trialDeliveredKg: 0,
+                researchDelivered: 0,
+                skillRanks: [],
+                canUseAboveS: false,
+              });
+            })(),
+          }
+        : {}),
       buyLimit: SHOP_BUY_LIMIT,
       level: progress && levelProgress(Number(progress.experience)).level,
       items,
@@ -502,8 +550,10 @@ export function openStationShopService(
       quality: ItemQuality,
     ) =>
       void order(
-        () =>
-          `Bought ${quantity > 1 ? `${quantity} × ` : ""}${nameOf(inventoryDefinition(definitionId))}${sentTo(definitionId)}`,
+        () => (
+          host.bought?.(shopId),
+          `Bought ${quantity > 1 ? `${quantity} × ` : ""}${nameOf(inventoryDefinition(definitionId))}${sentTo(definitionId)}`
+        ),
         () =>
           connection.reducers.buyShopItem({
             shopId,
@@ -514,6 +564,7 @@ export function openStationShopService(
             expectedRevision: expectedRevision(),
             operationId: createOperationId(),
           }),
+        "buy",
       ),
     sell: (itemId: string, credits: number) =>
       void order(
@@ -530,6 +581,7 @@ export function openStationShopService(
             expectedRevision: expectedRevision(),
             operationId: createOperationId(),
           }),
+        "sell",
       ),
     jobs: {
       take: (jobId: string) =>
@@ -551,6 +603,41 @@ export function openStationShopService(
           connection.reducers.dropStationJob({ jobId }),
         ),
     },
+    ...(shopId === SHIP_BUILD_SHOP_ID
+      ? {
+          hullPlans: {
+            claim: () =>
+              void order("Hull plan licence unlocked.", () =>
+                connection.reducers.claimHullPlan({
+                  operationId: createOperationId(),
+                }),
+              ),
+            deliverTrial: (definitionId: string, quantity: number) =>
+              void order(
+                `Delivered ${quantity.toLocaleString("en-US")} kg ${nameOf(inventoryDefinition(definitionId))} to shipyard trial.`,
+                () =>
+                  connection.reducers.deliverHullPlanTrial({
+                    definitionId,
+                    quantity,
+                    operationId: createOperationId(),
+                  }),
+              ),
+            resizeShip: (
+              shipId: string,
+              expectedInstanceRevision: string,
+              targetSizeClass: string,
+            ) =>
+              void order(`Ship hull plan changed to ${targetSizeClass}.`, () =>
+                connection.reducers.resizeShipPlan({
+                  shipId,
+                  expectedInstanceRevision: BigInt(expectedInstanceRevision),
+                  targetSizeClass,
+                  operationId: createOperationId(),
+                }),
+              ),
+          },
+        }
+      : {}),
     callShip: () => {
       const { route, stationId } = tradeOf(
         connection,

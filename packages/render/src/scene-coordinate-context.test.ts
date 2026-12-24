@@ -7,6 +7,7 @@ import {
   Vector3,
   Matrix,
   Effect,
+  UniformBuffer,
 } from "@babylonjs/core";
 import { FloatingOriginCurrentScene } from "@babylonjs/core/Materials/floatingOriginMatrixOverrides";
 
@@ -92,5 +93,51 @@ it("restores the caller after disposal of another engine's last scene and after 
     FloatingOriginCurrentScene.eyeAtCamera = true;
     world.dispose();
     engine.dispose();
+  }
+});
+
+it("keeps existing UniformBuffer._updateMatrixForUniformOverride working when another engine disposes its last scene (#532)", () => {
+  const worldEngine = new NullEngine();
+  const world = new Scene(worldEngine, { useFloatingOrigin: true });
+  const camera = new FreeCamera("world", new Vector3(12, 100, -30), world);
+  camera.getViewMatrix(true);
+  const ubo = new UniformBuffer(worldEngine);
+  const bufferData = new Float32Array(16);
+  // On WebGL2/WebGPU (supportsUniformBuffers = true), UniformBuffer stores
+  // `this.updateMatrix = this._updateMatrixForUniform` at construction time.
+  ubo.updateMatrix = (
+    UniformBuffer.prototype as unknown as {
+      _updateMatrixForUniform: typeof ubo.updateMatrix;
+    }
+  )._updateMatrixForUniform;
+  Object.assign(ubo, {
+    _bufferData: bufferData,
+    _uniformLocations: { world: 0 },
+    _uniformSizes: { world: 16 },
+    _uniformArraySizes: {},
+  });
+
+  const stageEngine = new NullEngine();
+  const stage = new Scene(stageEngine);
+  // Simulate transitioning from character select into world when no outer floating scene is bound yet.
+  FloatingOriginCurrentScene.getScene = () => undefined;
+  try {
+    withSceneCoordinateContext(stage, () => {
+      stage.dispose();
+      stageEngine.dispose();
+    });
+    // Without restoring matrix overrides, Babylon's ResetMatrixFunctions() leaves
+    // UniformBuffer.prototype._updateMatrixForUniformOverride undefined and throws here.
+    expect(() =>
+      ubo.updateMatrix("world", Matrix.Translation(10, 0, 0)),
+    ).not.toThrow();
+    expect([bufferData[12], bufferData[13], bufferData[14]]).toEqual([
+      -2, -100, 30,
+    ]);
+    expect(FloatingOriginCurrentScene.getScene()).toBe(world);
+  } finally {
+    ubo.dispose();
+    world.dispose();
+    worldEngine.dispose();
   }
 });

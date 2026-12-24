@@ -1,18 +1,16 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-vi.mock("spacetimedb/server", () => {
-  const chain: any = new Proxy({}, { get: () => () => chain });
-  return {
-    SenderError: class extends Error {},
-    Range: class {},
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 vi.mock("./auth", () => ({ requireGame: () => {} }));
 import { damageCharacter } from "./combat-damage";
 import { droneInRay, dronesNear, hitDrone, visibleDrones } from "./drones";
 import { onStationLeave } from "./station-hooks";
-import { attackedPerson, shotAtCamera } from "./station-watch";
+import {
+  attackedPerson,
+  shotAtCamera,
+  shotAtStationProperty,
+} from "./station-watch";
 import { shotCarriesM } from "@sidereal/content/weapon-noise";
 import { bangOf, heardAt } from "./station-hearing";
 import {
@@ -341,6 +339,13 @@ describe("cameras (#728)", () => {
     w.run(12_000);
     expect(visibleBrokenCameras(w.as(1))).toEqual([]);
     expect(w.db.stationNotice.iter()).toHaveLength(1);
+  });
+  test("shooting a public station machine seen by security triggers the same Watch charge (#700)", () => {
+    stand(5);
+    expect(shotAtStationProperty(w.ctx, "c1")).toBe(true);
+    const wanted = w.db.watchPerson.characterId.find("c1");
+    expect(wanted).toBeDefined();
+    expect(wanted.harmMs).toBeGreaterThan(0);
   });
 });
 

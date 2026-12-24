@@ -1,22 +1,8 @@
 import { inventoryMetadataTestTables } from "./scoped-inventory-test-support";
 import { expect, test, vi } from "vitest";
-vi.mock("spacetimedb/server", () => ({
-  SenderError: class extends Error {},
-  table: () => ({}),
-  t: new Proxy(
-    {},
-    {
-      get: () => () => ({
-        primaryKey() {
-          return this;
-        },
-        unique() {
-          return this;
-        },
-      }),
-    },
-  ),
-}));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 import { seedCharacterUniforms } from "./inventory";
 import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
 import { LEGACY_CREW_WARDROBE_DEFINITIONS } from "@sidereal/content/inventory";

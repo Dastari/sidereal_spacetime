@@ -62,6 +62,10 @@ export const BUILD_KINDS = [
   "merger",
   "crate",
   "smelter",
+  "press",
+  "refinery",
+  "polymer",
+  "fabricator",
 ] as const;
 export type BuildKind = (typeof BUILD_KINDS)[number];
 /** What a piece costs. The line remembers what was paid, so a price can change
@@ -73,8 +77,18 @@ export const BUILD_PRICES: Readonly<Record<BuildKind, Bill>> = {
   merger: OWNER_BUILD_PRICES.junction,
   crate: OWNER_BUILD_PRICES.crate,
   smelter: machineBuildPrice("smelter", "sm"),
+  press: machineBuildPrice("advanced_alloy_forge", "sm"),
+  refinery: machineBuildPrice("chemical_refinery", "sm"),
+  polymer: machineBuildPrice("polymer_plant", "sm"),
+  fabricator: machineBuildPrice("fabricator_sm", "sm"),
 };
-type MachineKind = "smelter";
+type MachineKind = "smelter" | "press" | "refinery" | "polymer" | "fabricator";
+const isMachineKind = (kind: unknown): kind is MachineKind =>
+  kind === "smelter" ||
+  kind === "press" ||
+  kind === "refinery" ||
+  kind === "polymer" ||
+  kind === "fabricator";
 /** Single pieces of a line that join the belts around them. */
 type JointKind = "ramp" | "splitter" | "merger";
 const isJoint = (kind: unknown): kind is JointKind =>
@@ -96,7 +110,29 @@ const PIECE_AS: Readonly<Record<PieceKind, BuildKind>> = {
 /** `target`: what it is set to make until somebody gives it an order. */
 export const BUILD_MACHINES: Readonly<
   Record<MachineKind, { facility: Facility; size: MachineSize; target: string }>
-> = { smelter: { facility: "smelter", size: "sm", target: "iron-ingot" } };
+> = {
+  smelter: { facility: "smelter", size: "sm", target: "iron-ingot" },
+  press: {
+    facility: "advanced_alloy_forge",
+    size: "sm",
+    target: "alloy-sheet",
+  },
+  refinery: {
+    facility: "chemical_refinery",
+    size: "sm",
+    target: "hull-paint",
+  },
+  polymer: {
+    facility: "polymer_plant",
+    size: "sm",
+    target: "polymer-resin",
+  },
+  fabricator: {
+    facility: "fabricator_sm",
+    size: "sm",
+    target: "wire",
+  },
+};
 /** For all lines of one ship together. */
 export const BUILD_LIMITS = { machines: 4, belts: 60 } as const;
 /** Belts stand on the deck and on this many levels in all under its ceiling. */
@@ -283,12 +319,16 @@ export type BuildDraft = {
   /** Why it cannot be built, in words for the player. */
   problem?: string;
 };
-const kindOf = (layout: FactoryLayout, id: string): BuildKind =>
-  layout.stores.some((s) => s.id === id)
-    ? "crate"
-    : layout.machines.some((m) => m.id === id)
-      ? "smelter"
-      : PIECE_AS[layout.pieces.find((p) => p.id === id)?.kind ?? "straight"];
+const machineKindOf = (facility: Facility): MachineKind =>
+  (Object.keys(BUILD_MACHINES) as MachineKind[]).find(
+    (k) => BUILD_MACHINES[k].facility === facility,
+  ) ?? "smelter";
+const kindOf = (layout: FactoryLayout, id: string): BuildKind => {
+  if (layout.stores.some((s) => s.id === id)) return "crate";
+  const machine = layout.machines.find((m) => m.id === id);
+  if (machine) return machineKindOf(machine.facility);
+  return PIECE_AS[layout.pieces.find((p) => p.id === id)?.kind ?? "straight"];
+};
 /** People walk under it. */
 const isHigh = (level: number) => undersideM(level) >= WALK_CLEAR_M;
 const idsOf = ({ pieces, machines, stores }: FactoryLayout) =>
@@ -531,9 +571,9 @@ export function createBuildSite(input: {
     const machines = layout.machines.length + (elsewhere?.machines ?? 0);
     const belts = layout.pieces.length + (elsewhere?.belts ?? 0);
     const fixed = ({ kind }: { kind: BuildKind }) =>
-      kind === "smelter" || kind === "crate";
+      isMachineKind(kind) || kind === "crate";
     if (
-      added.some(({ kind }) => kind === "smelter") &&
+      added.some(({ kind }) => isMachineKind(kind)) &&
       machines > BUILD_LIMITS.machines
     )
       return `A ship may have ${BUILD_LIMITS.machines} machines.`;

@@ -66,6 +66,12 @@ import {
 } from "@sidereal/render/crew/appearance";
 import { drawItemActions, type ItemAction } from "./item-actions";
 import {
+  canisterRefuelRefusal,
+  formatFuelLitres,
+  shipTankNeedL,
+  type ShipFuelState,
+} from "./ship-refuel";
+import {
   INVENTORY_DEFINITIONS,
   LIQUID_DENSITY_KG_PER_LITRE,
   type InventoryDefinition,
@@ -147,6 +153,11 @@ export interface InventoryContainer {
   slotFilter?: (x: number, y: number) => SlotFilter | undefined;
   /** Includes nested cargo grids whose own placement ID is empty. */
   scopedCargo?: boolean;
+  /** Salvage or floor loot: items can only be taken out, never stored back in. */
+  takeOnly?: boolean;
+  salvageKind?: "corpse" | "ship_wreck";
+  /** Epoch milliseconds when this salvage expires (presentation hint). */
+  expiresAtMs?: number;
   /** Undefined is a free grid. Null means the policy could not be read. */
   slotPolicy?: ContainerSlotPolicy | null;
   placementId?: string;
@@ -164,6 +175,8 @@ export interface InventoryContainer {
 }
 export interface InventoryState {
   repairBays?: readonly RepairStock[];
+  /** Present while aboard a ship so fuel canister menus can offer ship refuelling. */
+  shipFuel?: ShipFuelState;
   revision: string;
   items: InventoryItem[];
   containers: InventoryContainer[];
@@ -184,6 +197,8 @@ export interface InventoryActions {
   openSupply?(itemId: string): void;
   /** Start using a medkit now. The server times it, and the player can still stop it. */
   useSupply?(itemId: string): void;
+  /** Pour fuel from a reachable fuel canister into the current ship's fuel tank. */
+  refuelShip?(containerId: string, litres: number): void;
   openOperation?(section: "stacks" | "liquids" | "weapon", id: string): void;
   setSuitGear?(itemId: string, slot: "helmet" | "boots", value: boolean): void;
   claimKit(): void;
@@ -316,6 +331,7 @@ export function inventoryPlacement(
     h = rotated ? d.width : d.height;
   if (container.kind !== "grid")
     return "Liquid storage accepts volume, not item slots";
+  if (container.takeOnly) return "Items can only be taken out of salvage";
   if (x < 0 || y < 0 || x + w > container.width || y + h > container.height)
     return "Item extends outside this container";
   if (container.filter || container.slotFilter) {
@@ -402,6 +418,7 @@ export function inventoryIconUrl(d: InventoryDefinition) {
   return "/assets/equipment/icons/" + encodeURIComponent(d.assetId) + ".png";
 }
 function requestIcon(ui: CanvasUI, key: string) {
+  if (typeof Image === "undefined") return undefined;
   let cache = inventoryIcons.get(ui);
   if (!cache) {
     cache = new Map();
@@ -589,7 +606,7 @@ function icon(
   const crop = drawn?.bounds;
   const key = drawn ? drawn.sheet.url : inventoryIconUrl(d);
   const bitmap = requestIcon(ui, key);
-  if (bitmap.complete && bitmap.naturalWidth) {
+  if (bitmap?.complete && bitmap.naturalWidth) {
     const [sx, sy, ex, ey] = crop ??
       iconBounds[key] ?? [0, 0, bitmap.naturalWidth, bitmap.naturalHeight];
     const tint =
@@ -605,7 +622,7 @@ function icon(
       paintedIcon(
         ui,
         bitmap,
-        requestIcon(ui, drawn.sheet.maskUrl),
+        requestIcon(ui, drawn.sheet.maskUrl)!,
         sx,
         sy,
         drawn.sheet.size,
@@ -677,6 +694,7 @@ export function createInventoryUI(
   ui: CanvasUI,
   actions: InventoryActions,
   cosmetics?: CharacterCosmetics,
+  options?: { bounds?: () => Rect | undefined; hideHotbar?: boolean },
 ) {
   const stack = new WindowStack(ui);
   // WindowStack leaves a 16px bottom margin. Keep a 4px gap above the hotbar.
@@ -922,6 +940,7 @@ export function createInventoryUI(
         (c) =>
           c?.kind === "grid" &&
           !c.carried &&
+          !c.takeOnly &&
           !c.placementId?.startsWith("ground:"),
       );
   }
@@ -1001,7 +1020,8 @@ export function createInventoryUI(
   // A phone on its side gives windows the whole screen.
   const shortScreen = () => ui.height < 500;
   const windowBounds = () =>
-    shortScreen() ? { x: 0, y: 0, w: ui.width, h: ui.height } : undefined;
+    options?.bounds?.() ??
+    (shortScreen() ? { x: 0, y: 0, w: ui.width, h: ui.height } : undefined);
   /** Painted height of each storage window's content. */
   const contentHeights = new Map<string, number>();
   /** A storage window is as large as what it stores needs, up to the screen. */
@@ -2557,6 +2577,30 @@ export function createInventoryUI(
         { icon: bulk.icon, disabled: pending || !count },
       );
     y += bulkRow ? h + 12 : 44;
+    if (container.takeOnly) {
+      const kindLabel = nameText(
+        container.salvageKind === "corpse" ? "Body" : "Wreck",
+      );
+      let leftText = "";
+      if (container.expiresAtMs !== undefined) {
+        const leftSec = Math.max(
+          0,
+          Math.floor((container.expiresAtMs - Date.now()) / 1000),
+        );
+        leftText =
+          leftSec >= 60
+            ? ` · ${Math.ceil(leftSec / 60)}m left`
+            : leftSec > 0
+              ? ` · ${leftSec}s left`
+              : " · Expiring";
+      }
+      drawText(ui, `${kindLabel}${leftText} · Take only`, side.x, y - 2, {
+        size: 13,
+        color: palette.muted,
+        width: side.w,
+      });
+      y += 22;
+    }
     // A rack or a stand is seen as a whole: nothing to search or to sort.
     if (view === "stand" && actions.swapOutfit) {
       const worn = state.items.some(
@@ -2921,6 +2965,31 @@ export function createInventoryUI(
           action: () => actions.openOperation?.("liquids", child.id),
         });
     }
+    if (
+      state.shipFuel &&
+      actions.refuelShip &&
+      !source?.takeOnly &&
+      !source?.scopedCargo &&
+      child?.kind === "liquid" &&
+      (child.liquidType === "fuel" ||
+        (!child.liquidType &&
+          child.amountLitres <= 0 &&
+          item.definitionId === "resource-canister"))
+    ) {
+      const refusal = canisterRefuelRefusal(state.shipFuel, child.amountLitres);
+      const pourL = Math.min(child.amountLitres, shipTankNeedL(state.shipFuel));
+      entries.push({
+        id: "refuel-ship",
+        icon: "fuel",
+        label: "Refuel ship",
+        hint: refusal ? undefined : formatFuelLitres(pourL),
+        disabled: !!refusal,
+        reason: refusal,
+        action: () => {
+          if (!refusal && pourL > 0) actions.refuelShip?.(child.id, pourL);
+        },
+      });
+    }
     if (actions.fitSilencer && carried) {
       const fit = actions.fitSilencer;
       if (itemRollOf(item)?.silenced)
@@ -2994,7 +3063,7 @@ export function createInventoryUI(
           actions.useSupply(item.id);
         },
       });
-    if (d.equipSlot && (item.quantity ?? 1) === 1)
+    if (d.equipSlot && (item.quantity ?? 1) === 1 && !source?.takeOnly)
       entries.push(
         item.equipmentSlot
           ? {
@@ -3031,16 +3100,17 @@ export function createInventoryUI(
         label: "Open storage",
         action: () => open(child.id),
       });
-    entries.push({
-      id: "rotate-item",
-      icon: "rotate-cw",
-      label: "Pick up and rotate",
-      action: () => {
-        if (!stack.windows.length) open("inventory");
-        select(item);
-        rotateSelected();
-      },
-    });
+    if (!source?.takeOnly)
+      entries.push({
+        id: "rotate-item",
+        icon: "rotate-cw",
+        label: "Pick up and rotate",
+        action: () => {
+          if (!stack.windows.length) open("inventory");
+          select(item);
+          rotateSelected();
+        },
+      });
     if (itemHoldOf(item) === "bound") {
       if (actions.destroyItem && !item.equipmentSlot && !source?.scopedCargo)
         entries.push({
@@ -3106,6 +3176,7 @@ export function createInventoryUI(
     openOperations?: () => void,
     status?: CrewStatus,
   ) {
+    const prevState = current?.state;
     current = { state, pending, status };
     keyboardDrop = undefined;
     targets = [];
@@ -3138,8 +3209,18 @@ export function createInventoryUI(
         !stockFor(window.id) &&
         !["inventory", "character"].includes(window.id) &&
         !state.containers.some((c) => c.id === window.id)
-      )
+      ) {
+        const gone = prevState?.containers.find((c) => c.id === window.id);
         closeWindow(window.id);
+        if (gone?.takeOnly && stack.windows.length > 0 && !message) {
+          const hadItems = prevState!.items.some(
+            (i) => i.containerId === gone.id,
+          );
+          message = hadItems
+            ? "Salvage is no longer in reach or has run out."
+            : "Salvage emptied.";
+        }
+      }
     for (const window of stack.windows)
       stack.resize(window.id, windowSize(window.id));
     stack.clamp(ui.width, windowHeight(), windowBounds());
@@ -3162,12 +3243,13 @@ export function createInventoryUI(
         bay
           ? "REPAIR FABRICATOR"
           : window.id === "character"
-            ? name.toUpperCase()
+            ? nameText(name)
             : window.id === "inventory"
               ? "INVENTORY"
-              : (state.containers
-                  .find((c) => c.id === window.id)
-                  ?.name.toUpperCase() ?? "STORAGE"),
+              : nameText(
+                  state.containers.find((c) => c.id === window.id)?.name ??
+                    "Storage",
+                ),
         r,
         stack.windows.at(-1)?.id === window.id,
         (dx, dy) => {
@@ -3338,7 +3420,7 @@ export function createInventoryUI(
     }
     // Short screens give the open inventory the available height; the normal
     // action bar returns as soon as the windows close.
-    if (stack.windows.length && ui.height >= 500)
+    if (stack.windows.length && ui.height >= 500 && !options?.hideHotbar)
       hotbar(state, actionBarRect(ui.width, ui.height), true, pending);
     // Predicted landing awaiting the server, then the release glide, then the held item.
     if (inFlight?.rect && !settle) {
@@ -3635,11 +3717,15 @@ export function createInventoryUI(
     openContainer(id: string, state: InventoryState) {
       const container = state.containers.find((c) => c.id === id);
       if (!container) return false;
+      const room = windowBounds()?.w ?? ui.width;
+      // Salvage (wrecks & bodies) opens beside the player's own inventory on wide screens.
+      if (container.takeOnly && room >= 860 && !stack.has("inventory"))
+        open("inventory");
       open(id);
       // What goes on a rack or a stand comes from the player's own things.
       if (
         bayView(container.slotPolicy) &&
-        ui.width >= 1200 &&
+        room >= 1200 &&
         !stack.has("inventory")
       )
         open("inventory");

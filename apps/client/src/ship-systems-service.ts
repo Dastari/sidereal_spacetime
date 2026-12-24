@@ -19,9 +19,19 @@ import {
   estimateShipSystems,
 } from "./ship-systems-budget";
 import { componentDirectory } from "./component-inspector";
+import { gameAudio } from "./game-audio";
 import { shipEngines } from "./engine-names";
 import { systemsDesignSource } from "./systems-design-source";
 import type { openSystemsDesign } from "./systems-design";
+import {
+  enrichMountDirectoryEntries,
+  hullDamageDirectoryEntries,
+  runInstallMountFrame,
+  runRepairShipVoxel,
+  runSocketShipComponent,
+  runUnsocketShipComponent,
+} from "./ship-repair-fit";
+import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 /** SDK state/commands only. All service and inspection chrome is drawn by CanvasUI. */
 export function openShipSystemsService(
   connection: DbConnection,
@@ -32,6 +42,7 @@ export function openShipSystemsService(
     canvas: () => HTMLCanvasElement | null;
   },
 ) {
+  gameAudio.prepare("engine-switch");
   let disposed = false,
     ready = false,
     pending = "",
@@ -92,7 +103,7 @@ export function openShipSystemsService(
       instance &&
       source &&
       instance.documentJson === documentJson;
-    const directory =
+    const baseDirectory =
       available && source
         ? componentDirectory(source, instance.id, {
             exhaust: db.visibleActuatorExhaust.iter(),
@@ -104,9 +115,40 @@ export function openShipSystemsService(
             cargo: db.ownShipCargoContainers.iter(),
           })
         : undefined;
-    const key = available
-      ? JSON.stringify([actor.id, instance.id, String(instance.revision)])
-      : "";
+    const shipId = instance?.id ?? actor?.shipId ?? "";
+    const deckId =
+      (actor
+        ? [...db.ownConstructionLocation.iter()].find(
+            (l) => l.characterId === actor.id,
+          )?.deckId
+        : undefined) ??
+      [...db.ownConstructionDecks.iter()].find((d) => d.instanceId === shipId)
+        ?.id ??
+      "";
+    const hullEntries =
+      ready && shipId
+        ? hullDamageDirectoryEntries(db, shipId, source?.doc)
+        : [];
+    const mountEntries =
+      baseDirectory && shipId
+        ? enrichMountDirectoryEntries(
+            baseDirectory,
+            db,
+            shipId,
+            deckId,
+            Boolean(instance),
+          )
+        : undefined;
+    const directory =
+      mountEntries || hullEntries.length
+        ? [...(mountEntries ?? []), ...hullEntries]
+        : undefined;
+    const key =
+      available && actor && instance
+        ? JSON.stringify([actor.id, instance.id, String(instance.revision)])
+        : shipId && hullEntries.length
+          ? JSON.stringify([actor?.id ?? "", shipId, "hull"])
+          : "";
     const next = JSON.stringify([key, directory]);
     state.directory = directory;
     state.directoryKey = key;
@@ -243,6 +285,9 @@ export function openShipSystemsService(
           enabled: owned,
         };
       }),
+      fuel: actor?.shipId
+        ? buildShipFuelState(connection.db, { shipId: actor.shipId, owned })
+        : undefined,
     };
     refreshDirectory();
     callbacks.invalidate();
@@ -264,6 +309,8 @@ export function openShipSystemsService(
         mountId,
         enabled,
       });
+      if (!disposed && connection.isActive)
+        gameAudio.play("engine-switch", 0.69);
     } catch (e) {
       if (!disposed) {
         error = String(e);
@@ -375,12 +422,64 @@ export function openShipSystemsService(
       refresh();
     }
   }
+  async function runRepairOrFit(tag: string, fn: () => Promise<void>) {
+    if (disposed || !ready || pending || !connection.isActive) return;
+    pending = tag;
+    error = "";
+    refresh();
+    try {
+      await fn();
+    } catch (e) {
+      if (!disposed) {
+        error = e instanceof Error ? e.message : String(e);
+        callbacks.error(error);
+      }
+    } finally {
+      pending = "";
+      refresh();
+      scheduleDirectory();
+    }
+  }
   const display = createShipSystemsWindow(() => state, {
     map: readMap,
     press: (id) => void press(id),
     close: callbacks.close,
     power: (id, connected) => void power(id, connected),
     cover: (kind, on) => void cover(kind, on),
+    repairVoxel: (spotId, amount) =>
+      void runRepairOrFit("repair:" + spotId, () =>
+        runRepairShipVoxel(connection, spotId, amount),
+      ),
+    installFrame: (mountId, deckId, frameKind) => {
+      const shipId = context().instance?.id;
+      if (!shipId) return;
+      void runRepairOrFit("frame:" + mountId, () =>
+        runInstallMountFrame(connection, {
+          shipId,
+          mountId,
+          deckId,
+          frameKind,
+        }),
+      );
+    },
+    socketPart: (mountId, itemId) => {
+      const shipId = context().instance?.id;
+      if (!shipId) return;
+      void runRepairOrFit("socket:" + mountId, () =>
+        runSocketShipComponent(connection, { shipId, mountId, itemId }),
+      );
+    },
+    unsocketPart: (mountId) => {
+      const shipId = context().instance?.id;
+      if (!shipId) return;
+      void runRepairOrFit("unsocket:" + mountId, () =>
+        runUnsocketShipComponent(connection, { shipId, mountId }),
+      );
+    },
+    refuel: (containerId, litres) =>
+      void runRepairOrFit("ship-refuel", () =>
+        runRefuelShipFromCanister(connection, containerId, litres),
+      ),
     inspect: () => {
       const { instance, actor } = context();
       const source = systemsDesignSource(instance?.documentJson);
@@ -439,7 +538,11 @@ export function openShipSystemsService(
     connection.db.ownShipNetworks,
     connection.db.ownShipSystemsReport,
     connection.db.ownShipComponentDamage,
+    connection.db.ownShipVoxelDamage,
+    connection.db.ownShipPropellant,
+    connection.db.ownShipTanks,
     connection.db.visibleShipCovers,
+    connection.db.ownInventoryState,
     connection.db.ownInventoryItems,
     connection.db.ownInventoryContainers,
   ];
@@ -476,6 +579,8 @@ export function openShipSystemsService(
     connection.db.ownShipPowerDevices,
     connection.db.visibleShipLogic,
     connection.db.visibleActuatorExhaust,
+    connection.db.ownRepairBays,
+    connection.db.ownReachableCargoItems,
   ];
   for (const table of readings) {
     table.onInsert(scheduleDirectory);
@@ -509,6 +614,11 @@ export function openShipSystemsService(
       tables.ownShipNetworks,
       tables.ownShipSystemsReport,
       tables.ownShipMountSlots,
+      tables.ownRepairBays,
+      tables.ownReachableCargoItems,
+      tables.ownShipVoxelDamage,
+      tables.ownShipPropellant,
+      tables.ownShipTanks,
       tables.ownShipServiceRoutes,
       tables.ownShipPowerDevices,
     ]);

@@ -21,7 +21,7 @@ const before = (id: string, metres: number) => {
 test("everybody who works in an open shop stands in one of its rooms", () => {
   for (const { id, at } of npcsOf("keystone")) {
     const npc = places.get(id);
-    if (stationShop(at.shopId, "keystone")!.closed) continue;
+    if (!at.shopId || stationShop(at.shopId, "keystone")!.closed) continue;
     expect(npc, id).toBeDefined();
     // Somebody at the counter is close enough, and sees who is there.
     const spot = before(id, 1.8);

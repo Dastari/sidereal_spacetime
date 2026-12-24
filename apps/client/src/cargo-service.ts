@@ -9,6 +9,7 @@ import {
   createServiceWindow,
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
+import { actionText, nameText } from "@sidereal/canvas-ui/kit";
 import {
   bindsWhenWorn,
   itemDefinitionOf,
@@ -18,10 +19,10 @@ import type { DbConnection } from "@sidereal/net";
 import {
   type CargoContainerSpec,
   CARGO_CONTAINER_SIZE_CLASSES,
-  CARGO_STANDING_OFFSET_M,
   cargoContainerSpec,
   cargoFootprintForRotation,
   crateNames,
+  effectiveDeckClearHeightM,
   isPlayerCargoSizeClass,
   validateCargoGridPlacement,
 } from "@sidereal/sim/cargo-containers";
@@ -33,6 +34,14 @@ import {
   suggestCargoCell,
 } from "./cargo-service-layout";
 import { activeCharacter } from "./character-roster";
+import {
+  CARGO_GRANT_DURATIONS,
+  MAX_GRANTS_PER_SHIP,
+  formatGrantCountdown,
+  grantShipCargoAccess,
+  readShipCargoGrants,
+  revokeShipCargoAccess,
+} from "./cargo-grants-service";
 import { createOperationId } from "./operation-id";
 
 // SpacetimeDB generates baseZm from base_zm. The shared simulation and
@@ -76,7 +85,8 @@ type Page =
   | "items"
   | "destination"
   | "transfer"
-  | "locker";
+  | "locker"
+  | "access";
 type Command = {
   stamp: string;
   run: (id: string) => Promise<unknown>;
@@ -87,10 +97,6 @@ const integer = (input: string) =>
 // Keep item-grid coordinates and quantities integral. Only deck metres snap in halves.
 const deckCoordinate = (input: string) =>
   /^-?(?:\d+(?:\.[05])?|\.5)$/.test(input) ? Number(input) : NaN;
-const clearHeight = (ceiling: number) =>
-  Number.isFinite(ceiling) && ceiling > CARGO_STANDING_OFFSET_M + 1e-6
-    ? ceiling - CARGO_STANDING_OFFSET_M
-    : undefined;
 const reach = SCOPED_INVENTORY_LIMITS.reachM;
 export type CargoServiceHost = DeckCargoHost & {
   openStorage?(id: string): boolean;
@@ -134,7 +140,9 @@ export function openCargoService(
     manual = false,
     rotated = false,
     column = "1",
-    row = "1";
+    row = "1",
+    grantDurationSec = 900;
+  const knownGrantNames = new Map<string, string>();
   let layout: ReturnType<typeof cargoLayout> | undefined,
     cachedDocument: string | undefined,
     cachedFurnishings: string | undefined;
@@ -437,7 +445,132 @@ export function openCargoService(
       }
       return view;
     }
+    if (page === "access") {
+      view.title = "Cargo access";
+      const grants = readShipCargoGrants(
+        db,
+        actor.shipId,
+        actor.id,
+        knownGrantNames,
+      );
+      if (grants.received.length) {
+        text("Granted to you", "normal");
+        for (const g of grants.received)
+          text(
+            `${nameText(g.shipName)}  ·  ${formatGrantCountdown(g.remainingSec, g.expiresAtMs)}`,
+          );
+      }
+      if (!grants.ownedShip) {
+        if (!grants.received.length)
+          text("Board a ship you own to share its cargo.", "warning");
+        return view;
+      }
+      text(
+        `${nameText(grants.ownedShip.name)}  ·  ${grants.issued.length} / ${MAX_GRANTS_PER_SHIP} active`,
+        "normal",
+      );
+      text("Duration for new grants:");
+      for (const option of CARGO_GRANT_DURATIONS)
+        button(
+          "grant-duration-" + option.seconds,
+          option.label,
+          () => {
+            grantDurationSec = option.seconds;
+            error = "";
+            invalidate();
+          },
+          false,
+          grantDurationSec === option.seconds,
+        );
+      text("Allowed now", "normal");
+      if (!grants.issued.length) {
+        text("Only you can use this ship's cargo.");
+      } else {
+        for (const g of grants.issued) {
+          text(
+            `${nameText(g.granteeName)}  ·  ${formatGrantCountdown(g.remainingSec, g.expiresAtMs)}`,
+          );
+          button(
+            "grant-revoke-" + g.granteeId,
+            actionText("Revoke", g.granteeName),
+            () => {
+              pending = true;
+              error = "";
+              notice = "";
+              invalidate();
+              void revokeShipCargoAccess(connection, {
+                shipId: g.shipId,
+                granteeId: g.granteeId,
+              })
+                .then(() => {
+                  if (disposed) return;
+                  notice = `Revoked cargo access for ${nameText(g.granteeName)}.`;
+                })
+                .catch((e) => {
+                  if (disposed) return;
+                  error = e instanceof Error ? e.message : String(e);
+                })
+                .finally(() => {
+                  pending = false;
+                  if (!disposed) invalidate();
+                });
+            },
+          );
+        }
+      }
+      text("Allow another player", "normal");
+      if (!grants.candidates.length) {
+        text("No other players aboard or docked nearby.");
+      } else {
+        const full = grants.issued.length >= MAX_GRANTS_PER_SHIP;
+        const mins = Math.round(grantDurationSec / 60);
+        for (const person of grants.candidates) {
+          button(
+            "grant-allow-" + person.characterId,
+            `${person.hasActiveGrant ? actionText("Renew", person.name) : actionText("Allow", person.name)} (${mins} min)  ·  ${person.locationLabel}`,
+            () => {
+              pending = true;
+              error = "";
+              notice = "";
+              invalidate();
+              void grantShipCargoAccess(connection, {
+                shipId: grants.ownedShip!.id,
+                granteeId: person.characterId,
+                durationSeconds: grantDurationSec,
+              })
+                .then(() => {
+                  if (disposed) return;
+                  notice = `Allowed ${nameText(person.name)} for ${mins} min.`;
+                })
+                .catch((e) => {
+                  if (disposed) return;
+                  error = e instanceof Error ? e.message : String(e);
+                })
+                .finally(() => {
+                  pending = false;
+                  if (!disposed) invalidate();
+                });
+            },
+            full && !person.hasActiveGrant,
+            !person.hasActiveGrant,
+          );
+        }
+      }
+      return view;
+    }
     if (page === "home") {
+      const grants = readShipCargoGrants(
+        db,
+        actor.shipId,
+        actor.id,
+        knownGrantNames,
+      );
+      const hereGrant = grants.received.find((g) => g.shipId === actor.shipId);
+      if (hereGrant)
+        text(
+          `Cargo access granted to you  ·  ${formatGrantCountdown(hereGrant.remainingSec, hereGrant.expiresAtMs)}`,
+          "normal",
+        );
       for (const [id, { style, root }] of lockers) {
         button(
           "locker-" + id,
@@ -470,6 +603,14 @@ export function openCargoService(
         () => navigate("items"),
         !reachable.length,
       );
+      if (ship || grants.received.length)
+        button(
+          "access",
+          grants.issued.length
+            ? `Cargo access  ·  ${grants.issued.length}`
+            : "Cargo access",
+          () => navigate("access"),
+        );
       if (host?.buildLine)
         button("build-line", "Build a production line", host.buildLine);
       if (host?.openStorage) {
@@ -594,7 +735,7 @@ export function openCargoService(
                     spec.footprintCellsX,
                     spec.footprintCellsY,
                   ),
-                  clearHeight(deck.ceiling),
+                  effectiveDeckClearHeightM(deck.ceiling, plan.isPrefab),
                 ) ?? at;
               draft = {
                 containerId: "",
@@ -633,7 +774,10 @@ export function openCargoService(
         containerId: held?.id,
         bounds,
         existing: holds,
-        deckClearHeightM: clearHeight(target.ceiling),
+        deckClearHeightM: effectiveDeckClearHeightM(
+          target.ceiling,
+          plan.isPrefab,
+        ),
       });
       text(
         (held?.label || spec.displayName) +
@@ -750,7 +894,7 @@ export function openCargoService(
             holds,
             held?.id,
             clear,
-            clearHeight(target.ceiling),
+            effectiveDeckClearHeightM(target.ceiling, plan.isPrefab),
           );
           if (proposed) {
             draft.x = String(proposed.x);

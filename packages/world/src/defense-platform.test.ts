@@ -1,5 +1,7 @@
 import { expect, test, vi } from "vitest";
-vi.mock("spacetimedb/server", () => ({ SenderError: class extends Error {} }));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 vi.mock("./prefab-ship-authority", () => ({ installPrefabShip: vi.fn() }));
 vi.mock("./ship-mount-activation", () => ({
   readShipArmament: () => ({}),

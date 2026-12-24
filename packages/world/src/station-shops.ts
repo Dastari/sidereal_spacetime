@@ -4,6 +4,7 @@
  * decided here, in one transaction with the item and the wallet. The inventory
  * receipt makes a repeated operation id a no-op.
  */
+import { materialWorth } from "@sidereal/content/item-sources";
 import {
   SenderError,
   type Infer,
@@ -36,6 +37,7 @@ import {
 import {
   canReachShop,
   quotePurchase,
+  CRAFTED_ITEM_SOURCE,
   resaleWorth,
   SHOP_ITEM_SOURCE,
   SHOP_REFUSAL_TEXT,
@@ -54,6 +56,7 @@ import { activeCharacterFor } from "./active-character";
 import { factionDeals } from "./faction-relations";
 import { bindBought } from "./item-binding";
 import { changeMoney, moneyOf } from "./wallet";
+import type { RollSource } from "@sidereal/content/item-rolls";
 import { isTestCopy } from "./armoury";
 import { access, transaction } from "./inventory";
 import { commitPin } from "./item-definitions";
@@ -147,7 +150,7 @@ export function requireOpen(ctx: Context, place: ShopPlace, shop: StationShop) {
 }
 
 /** The world step sets the shelves up; this is for an order that comes before it. */
-function requireShelves(ctx: Context, { stationId, plan }: ShopPlace) {
+export function requireShelves(ctx: Context, { stationId, plan }: ShopPlace) {
   if (!ctx.db.stationEconomy.stationId.find(stationId))
     setUpShelves(ctx, stationId, plan.id);
 }
@@ -166,7 +169,15 @@ export function deliver(
   quantity: number,
   sale: string,
   bound = false,
+  provenance?: {
+    itemSource?: string;
+    rollSource?: RollSource;
+    reason?: string;
+  },
 ) {
+  const itemSource = provenance?.itemSource ?? SHOP_ITEM_SOURCE;
+  const rollSource = provenance?.rollSource ?? "shop";
+  const reason = provenance?.reason ?? "bought";
   const preview = a.defs.preview(definitionId);
   const maxStack = preview.maxStack ?? 1;
   const cause = {
@@ -282,25 +293,25 @@ export function deliver(
     ctx.db.inventoryItem.id.update(row);
     recordLifecycleEvent(ctx, itemRef(row), "object.updated", cause, {
       quantity: row.quantity ?? 1,
-      bought: (row.quantity ?? 1) - before,
+      [reason]: (row.quantity ?? 1) - before,
     });
   }
   for (const container of inside) ctx.db.inventoryContainer.insert(container);
   created.forEach((row, n) => {
     ctx.db.inventoryItem.insert(row);
-    commitPin(ctx, a.defs, row.id, SHOP_ITEM_SOURCE);
+    commitPin(ctx, a.defs, row.id, itemSource);
     createRoll(ctx, {
       itemId: row.id,
       definitionId,
       level: level ?? 1,
-      source: "shop",
+      source: rollSource,
       event: `${sale}:${n}`,
       characterId: a.actor.id,
       quality,
     });
     if (bound) bindBought(ctx, a.actor.id, row.id);
     recordLifecycleEvent(ctx, itemRef(row), "object.created", cause, {
-      reason: "bought",
+      reason,
       quantity: row.quantity ?? 1,
     });
   });
@@ -495,8 +506,20 @@ function resaleOf(
   if (hasSilencer(ctx.db, item))
     return { refusal: "Take the silencer off first" };
   const d = a.defs.find(item);
-  const source = ctx.db.inventoryItemPin.itemId.find(item.id)?.source;
-  const worth = d && resaleWorth(d, source, rollOf(ctx.db, item));
+  const pinSource = ctx.db.inventoryItemPin.itemId.find(item.id)?.source;
+  const rollSource = ctx.db.itemRoll?.itemId.find(item.id)?.source;
+  const source =
+    pinSource === CRAFTED_ITEM_SOURCE || rollSource === CRAFTED_ITEM_SOURCE
+      ? CRAFTED_ITEM_SOURCE
+      : pinSource;
+  const worth =
+    d &&
+    resaleWorth(
+      d,
+      source,
+      rollOf(ctx.db, item),
+      source === CRAFTED_ITEM_SOURCE ? materialWorth(d) : undefined,
+    );
   return worth === undefined ? { refusal: "Shops do not buy this" } : { worth };
 }
 export function sellShopItem(
@@ -702,6 +725,13 @@ function shopsInView(ctx: ReadContext) {
     }),
   };
 }
+/** The station whose shop the caller stands in, so a view about that shop costs nothing elsewhere. */
+export const stationOfShopInView = (ctx: ReadContext, shopId: string) => {
+  const seen = shopsInView(ctx);
+  return seen?.shops.some(({ id }) => id === shopId)
+    ? seen.place.stationId
+    : undefined;
+};
 export function visibleStationShops(ctx: ReadContext) {
   const seen = shopsInView(ctx);
   return (seen?.shops ?? []).map((shop) => ({

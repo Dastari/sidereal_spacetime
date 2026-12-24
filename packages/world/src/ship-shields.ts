@@ -155,6 +155,7 @@ export function resolveShipStrike(
   kind = kind.toLowerCase();
   const sector = shieldSectorOf(local),
     key = keyOf(shipId, sector);
+  if (damage > 0) ctx.db.shipTow?.shipId.delete(shipId);
   const bank = ctx.db.shieldSector?.key.find(key);
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const response = shieldResponse(

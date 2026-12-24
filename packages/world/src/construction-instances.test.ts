@@ -1,15 +1,9 @@
 import { test, expect, vi } from "vitest";
 import { Identity } from "spacetimedb";
 import { lifecycleEvents, lifecycleTestTables } from "./lifecycle-test-tables";
-vi.mock("spacetimedb/server", () => ({
-  table: () => ({}),
-  SenderError: class extends Error {},
-  Range: class {},
-  t: new Proxy(
-    {},
-    { get: () => () => ({ primaryKey: () => ({}), unique: () => ({}) }) },
-  ),
-}));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 vi.mock("./auth", () => ({
   requireGame: () => ({ kind: "oidc" }),
   canReadGame: () => true,

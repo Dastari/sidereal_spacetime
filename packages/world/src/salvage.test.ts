@@ -1,26 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { Identity } from "spacetimedb";
 
-vi.mock("spacetimedb/server", () => {
-  const chain: any = new Proxy({}, { get: () => () => chain });
-  class MockRange<T> {
-    from: { tag: string; value?: T };
-    to: { tag: string; value?: T };
-    constructor(
-      from?: { tag: string; value?: T } | null,
-      to?: { tag: string; value?: T } | null,
-    ) {
-      this.from = from ?? { tag: "unbounded" };
-      this.to = to ?? { tag: "unbounded" };
-    }
-  }
-  return {
-    SenderError: class SenderError extends Error {},
-    Range: MockRange,
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 
 vi.mock("./auth", () => ({
   requireGame: (ctx: { live?: boolean }) => {
@@ -31,9 +14,14 @@ vi.mock("./auth", () => ({
 }));
 
 import { SenderError } from "spacetimedb/server";
+import { hullSurfaceAt } from "@sidereal/sim/eva";
 import { SALVAGE_LIMITS } from "@sidereal/sim/salvage";
+import { buildHandheldDisplayPolicy } from "@sidereal/sim/inventory-slot-policy";
 import {
+  collectPile,
   expireSalvageContainers,
+  holdHasRoom,
+  layScrap,
   lootSalvageItem,
   spawnCorpseSalvage,
   spawnShipWreckSalvage,
@@ -47,6 +35,7 @@ import {
   isShipDestroyed,
 } from "./combat-damage";
 import { shipPrefabBinding } from "./ship-logic";
+import { dropScrap, forgetShed, pieceShed, shedHull } from "./scrap";
 import WREN_R2 from "./fixtures/fed-s-wren-r2.prefab.json";
 
 type Row = Record<string, any>;
@@ -55,6 +44,8 @@ const PRIMARY: Record<string, string> = {
   salvageReceipt: "key",
   salvageExpirySchedule: "salvageId",
   salvageExpiryCursor: "id",
+  shipPieceShed: "key",
+  scrapPending: "shipId",
   tractorBeamLink: "characterId",
   tractorBeamMotion: "characterId",
   characterVitals: "characterId",
@@ -79,6 +70,7 @@ const PRIMARY: Record<string, string> = {
   shipSystemsDirty: "shipId",
   inventoryState: "characterId",
   inventoryContainerScope: "containerId",
+  inventoryContainerSlotPolicy: "containerId",
   inventoryItemMembership: "itemId",
   inventoryItemPin: "itemId",
   itemRoll: "itemId",
@@ -774,6 +766,135 @@ describe("salvage world authority", () => {
     expect([...db.salvageContainer.by_system.filter("sys-1")]).toHaveLength(1);
   });
 
+  it("sheds a tenth of what is destroyed as one pile, and only once until its repair is paid", () => {
+    const { db, ctxFor, setNow } = makeFixture();
+    db.constructionInstance.insert({
+      id: "ship-1",
+      owner: OWNER,
+      revision: 1n,
+      documentJson: JSON.stringify({
+        prefab: { document: WREN_R2, catalog: "ship-components-v1@1" },
+      }),
+    });
+    const ctx = ctxFor(OWNER);
+    const binding = shipPrefabBinding(db as any, "ship-1")!;
+    const component = binding.doc.mounts.find((m) => m.id === "main-s")!;
+    const massKg = binding.catalog.get(component.component)!.massKg;
+    const units = () =>
+      [...db.salvageContainer.iter()].flatMap((pile: Row) =>
+        [...db.inventoryItem.by_container.filter(pile.containerId)].map(
+          (i: Row) => i.quantity,
+        ),
+      );
+    const sum = (n: number[]) => n.reduce((a, b) => a + b, 0);
+
+    damageComponent(ctx, "ship-1", "mount:main-s", 1e6, true);
+    const edge = binding.eva.hull[0]!.outline.outer;
+    const wall = [
+      (edge[0]![0] + edge[1]![0]) / 2,
+      (edge[0]![1] + edge[1]![1]) / 2,
+    ] as [number, number];
+    const inside = [wall[0] * 0.99, wall[1] * 0.99] as [number, number];
+    for (let i = 0; i < 40; i++) shedHull(ctx, "ship-1", binding, inside);
+    dropScrap(ctx);
+    expect(units()).toEqual([]);
+
+    // Later it lies outside the hull, and a step writes only so many items.
+    let now = 10_000_000n;
+    const step = () => {
+      setNow((now += 50_000n));
+      const before = units().length;
+      dropScrap(ctxFor(OWNER));
+      return units().length - before;
+    };
+    let steps = 0;
+    while (steps++ < 20 && db.scrapPending.count() > 0n)
+      expect(step()).toBeLessThanOrEqual(24);
+    const [pile, ...others] = [...db.salvageContainer.iter()] as Row[];
+    expect(others).toEqual([]);
+    expect(pile).toMatchObject({ kind: "scrap", theme: binding.doc.theme });
+    expect(
+      hullSurfaceAt(binding.eva, [pile!.x - 100, pile!.y - 200]),
+    ).toBeUndefined();
+    const part = pieceShed(db as any, "ship-1", "mount:main-s");
+    expect(sum(Object.values(part))).toBeGreaterThan(massKg * 0.09);
+    expect(sum(Object.values(part))).toBeLessThan(massKg * 0.11);
+    const lying = sum(units());
+    expect(lying).toBe(sum(Object.values(part)) + 1);
+
+    // Mended without paying for the material, it sheds nothing more.
+    const again = () => {
+      db.shipComponentDamage.id.delete("ship-1|mount:main-s");
+      damageComponent(ctxFor(OWNER), "ship-1", "mount:main-s", 1e6, true);
+      now += 3_000_000n;
+      step();
+    };
+    again();
+    expect(sum(units())).toBe(lying);
+    forgetShed(db as any, "ship-1", "mount:main-s");
+    again();
+    expect(sum(units())).toBeGreaterThan(lying);
+    expect(db.salvageContainer.count()).toBe(1n);
+  });
+
+  it("brings a pile into the hold of a ship as far as it fits, whoever carries it", () => {
+    const { db, ctxFor } = makeFixture();
+    const ctx = ctxFor(OWNER);
+    const pile = layScrap(
+      ctx,
+      {
+        sourceId: "raider",
+        systemId: "sys-1",
+        x: 0,
+        y: 0,
+        sourceName: "Raider",
+        theme: "riftjack",
+        debris: "hull:900",
+      },
+      { "iron-ingot": 200 },
+      24,
+    );
+    const goods = (id: string) =>
+      [...db.inventoryItem.by_container.filter(id)] as Row[];
+    const [{ containerId, id }] = [...db.salvageContainer.iter()] as [Row];
+    const lying = goods(containerId).length;
+    expect(pile.rest).toEqual({});
+    expect(lying).toBeGreaterThan(4);
+    db.shipCargoContainer.insert({
+      id: "crate",
+      shipId: "ship-1",
+      sizeClass: "cargo-crate-quarter",
+      revision: 1n,
+    });
+    const cause = { causationId: "test", actorId: "char-owner" };
+    const collect = (max: number) => collectPile(ctx, id, "ship-1", cause, max);
+    // Without a crate that is really there, everything stays outside.
+    expect(collect(24)).toEqual({ moved: 0, done: true });
+    db.inventoryContainer.insert({
+      id: "crate",
+      kind: "grid",
+      width: 2,
+      height: 2,
+      maxMassKg: 1e6,
+      shipId: "ship-1",
+    });
+    expect(holdHasRoom(ctx, pileRow(), "ship-1")).toBe(true);
+    const ids = goods(containerId).map((i) => i.id);
+    expect(collect(3)).toEqual({ moved: 3, done: false });
+    expect(collect(24)).toEqual({ moved: 1, done: true });
+    expect(holdHasRoom(ctx, pileRow(), "ship-1")).toBe(false);
+    expect(goods("crate")).toHaveLength(4);
+    // The rest is still outside, and nothing was made or lost on the way.
+    expect(goods(containerId)).toHaveLength(lying - 4);
+    expect(
+      [...goods("crate"), ...goods(containerId)].map((i) => i.id).sort(),
+    ).toEqual(ids.sort());
+
+    function pileRow() {
+      return db.salvageContainer.id.find(id);
+    }
+  });
+
   it("fairly expires salvage rows beyond row 256 via indexed due-time schedule without starving", () => {
     const { db, ctxFor, setNow } = makeFixture();
     const ctx = ctxFor(OWNER);
@@ -877,5 +998,188 @@ describe("salvage world authority", () => {
     expect(db.salvageExpiryCursor.id.find(0)?.skipCount).toBe(0n);
     for (const id of expiredIds)
       expect(db.salvageContainer.id.find(id)).toBeUndefined();
+  });
+
+  it("enforces destination slot policy when looting into a typed-slot container", () => {
+    const { db, ctxFor } = makeFixture();
+    const corpse = spawnCorpseSalvage(ctxFor(OWNER), "char-other", {
+      systemId: "sys-1",
+      shipId: "ship-1",
+      deckId: "deck-1",
+      x: 1,
+      y: 0,
+    })!;
+    db.inventoryItem.insert({
+      id: "corpse-medkit",
+      characterId: "",
+      definitionId: "medkit",
+      containerId: corpse.containerId,
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+    });
+    db.inventoryItem.insert({
+      id: "corpse-rifle",
+      characterId: "",
+      definitionId: "rifle",
+      containerId: corpse.containerId,
+      equipmentSlot: "",
+      x: 2,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+    });
+
+    const rackPreset = buildHandheldDisplayPolicy("display-case", ["rifle"]);
+    db.inventoryContainer.insert({
+      id: "ship-rack",
+      characterId: "",
+      parentItemId: "",
+      kind: "grid",
+      name: "Weapon Rack",
+      width: rackPreset.width,
+      height: rackPreset.height,
+      maxMassKg: rackPreset.maxMassKg,
+      capacityLitres: 0,
+      amountLitres: 0,
+      liquidType: "",
+      shipId: "ship-1",
+      localX: 1,
+      localY: 0,
+      carried: false,
+    });
+    db.inventoryContainerSlotPolicy.insert({
+      containerId: "ship-rack",
+      fixtureKind: rackPreset.policy.fixtureKind,
+      policyJson: JSON.stringify(rackPreset.policy),
+      revision: 1n,
+    });
+
+    // Incompatible medkit must be rejected by the rack's slot policy.
+    expect(() =>
+      lootSalvageItem(ctxFor(OWNER), {
+        salvageId: corpse.id,
+        itemId: "corpse-medkit",
+        targetContainerId: "ship-rack",
+        expectedRevision: 1n,
+        operationId: "op-rack-bad",
+      }),
+    ).toThrow(/slot-incompatible/);
+
+    // Compatible rifle succeeds and lands in slot-0 (0, 0).
+    lootSalvageItem(ctxFor(OWNER), {
+      salvageId: corpse.id,
+      itemId: "corpse-rifle",
+      targetContainerId: "ship-rack",
+      expectedRevision: 1n,
+      operationId: "op-rack-ok",
+    });
+    expect(db.inventoryItem.id.find("corpse-rifle")).toMatchObject({
+      containerId: "ship-rack",
+      x: 0,
+      y: 0,
+    });
+  });
+
+  it("respects typed-slot crates in holdHasRoom and collectPile (ship beam / drone path)", () => {
+    const { db, ctxFor } = makeFixture();
+    const ctx = ctxFor(OWNER);
+    const wreck = spawnShipWreckSalvage(ctx, "ship-wreck-slot", "sys-1", 20, 0);
+    db.inventoryItem.insert({
+      id: "pile-medkit",
+      characterId: "",
+      definitionId: "medkit",
+      containerId: wreck.containerId,
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+    });
+
+    const rackPreset = buildHandheldDisplayPolicy("display-case", ["rifle"]);
+    db.shipCargoContainer.insert({
+      id: "typed-crate",
+      shipId: "ship-1",
+      deckId: "deck-1",
+      sizeClass: "cargo-crate-small",
+      x: 1,
+      y: 0,
+      quarterTurns: 0,
+      label: "Rifle Crate",
+      revision: 1n,
+      updatedMicros: 1_000_000n,
+    });
+    db.inventoryContainer.insert({
+      id: "typed-crate",
+      characterId: "",
+      parentItemId: "",
+      kind: "grid",
+      name: "Rifle Crate",
+      width: rackPreset.width,
+      height: rackPreset.height,
+      maxMassKg: rackPreset.maxMassKg,
+      capacityLitres: 0,
+      amountLitres: 0,
+      liquidType: "",
+      shipId: "ship-1",
+      localX: 1,
+      localY: 0,
+      carried: false,
+    });
+    db.inventoryContainerSlotPolicy.insert({
+      containerId: "typed-crate",
+      fixtureKind: rackPreset.policy.fixtureKind,
+      policyJson: JSON.stringify(rackPreset.policy),
+      revision: 1n,
+    });
+
+    // Only an incompatible medkit is in the pile: holdHasRoom must be false and collectPile must move nothing.
+    expect(holdHasRoom(ctx, wreck, "ship-1")).toBe(false);
+    expect(
+      collectPile(
+        ctx,
+        wreck.id,
+        "ship-1",
+        { causationId: "beam:1", actorId: "char-owner" },
+        10,
+      ),
+    ).toEqual({ moved: 0, done: true });
+    expect(db.inventoryItem.id.find("pile-medkit")?.containerId).toBe(
+      wreck.containerId,
+    );
+
+    // Adding a compatible rifle makes holdHasRoom true; collectPile moves only the rifle into the policy slot.
+    db.inventoryItem.insert({
+      id: "pile-rifle",
+      characterId: "",
+      definitionId: "rifle",
+      containerId: wreck.containerId,
+      equipmentSlot: "",
+      x: 2,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+    });
+    expect(holdHasRoom(ctx, wreck, "ship-1")).toBe(true);
+    expect(
+      collectPile(
+        ctx,
+        wreck.id,
+        "ship-1",
+        { causationId: "beam:2", actorId: "char-owner" },
+        10,
+      ),
+    ).toEqual({ moved: 1, done: true });
+    expect(db.inventoryItem.id.find("pile-rifle")).toMatchObject({
+      containerId: "typed-crate",
+      x: 0,
+      y: 0,
+    });
+    expect(db.inventoryItem.id.find("pile-medkit")?.containerId).toBe(
+      wreck.containerId,
+    );
   });
 });

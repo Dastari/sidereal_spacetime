@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("./character-sight", () => ({ syncSight: () => {} }));
-vi.mock("spacetimedb/server", () => ({ SenderError: class extends Error {} }));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 import {
   LAB_FLIGHT_ACTUATORS,
   LAB_FLIGHT_COMPUTER,
@@ -277,6 +279,21 @@ describe("motion rows of bodies nobody can see (#501)", () => {
     const other = space(false);
     for (let i = 0; i < 100; i++) other.step((time += 50_000n));
     expect(other.f.db.worldSystem.writes).toBeGreaterThan(90);
+  });
+
+  it("wait on when the ship is in another star system, and go when it is gone", () => {
+    const f = space(true);
+    f.step(1_000_000_000n);
+    f.f.db.shipWorldMotion.insert({
+      ...f.row("ship1"),
+      shipId: "away",
+      systemId: "far",
+    });
+    for (const id of ["away", "gone"])
+      f.drift.set(id, { id, step: 0, serverTick: 1n });
+    f.step(1_000_050_000n);
+    expect(f.drift.has("away")).toBe(true);
+    expect(f.drift.has("gone")).toBe(false);
   });
 
   it("keep the latest tick when the clock runs backwards", () => {

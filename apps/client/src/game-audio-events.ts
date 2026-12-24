@@ -11,6 +11,7 @@ import {
   splitProfile,
   weaponProfileOf,
   type DriveSound,
+  type MountAudio,
   type SoundCue,
   type SoundState,
   type Surface,
@@ -20,13 +21,23 @@ import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { gameAudio } from "./game-audio";
 import { createFactorySounds } from "./factory-sounds";
+import { createGateSounds, type GateListener } from "./gate-sounds";
+import type { jumpGateScene } from "./jump-gate";
 import { createSoundPaths, type SoundPaths } from "@sidereal/sim/sound-path";
 import { shipSoundPlan, type ShipCabin } from "./ship-sound-plan";
 import { createStationSounds, falloff } from "./station-sounds";
 type Audio = Pick<
   typeof gameAudio,
-  "play" | "weapon" | "arm" | "cancelWeapon" | "update" | "cameraAlpha"
->;
+  | "mountAudio"
+  | "play"
+  | "stop"
+  | "weapon"
+  | "arm"
+  | "cancelWeapon"
+  | "update"
+  | "cameraAlpha"
+> &
+  Partial<Pick<typeof gameAudio, "combatMusic">>;
 /** Whether the renderer sends weapon events for this action (the rule in combat-fx.ts). */
 function sendsEvents(a: CombatActionState) {
   if (a.mode === "melee" || a.mode === "thrown") return false;
@@ -76,6 +87,16 @@ function battery(id: string): SoundCue {
     : "cannon";
 }
 type Feedback = {
+  station?: boolean;
+  field?: boolean;
+  helmetSealed?: boolean;
+  lowAir?: boolean;
+  detected?: boolean;
+  lowMagazine?: boolean;
+  shield?: number;
+  tractor?: string;
+  crouched?: boolean;
+  collar?: string;
   cruise: boolean;
   weaponDefinitionId?: string;
   locked?: boolean;
@@ -156,6 +177,30 @@ function propulsion(s: SceneState, meta: Feedback) {
 
 export function createWorldSound(audio: Audio = gameAudio) {
   const { play } = audio;
+  // A muzzle flash in view is not a sound path. Only a listener coupled to
+  // this hull hears its guns. Keep sending the camera for the drive mix.
+  function coupled(s: SceneState) {
+    return (
+      !!s.mountShipId &&
+      !s.stationWays &&
+      (!s.eva || s.eva.phase === "maglocked" || s.eva.cycling)
+    );
+  }
+  let emit: ReturnType<MountAudio>;
+  const ownRound: NonNullable<ReturnType<MountAudio>> = (
+    path,
+    travel,
+    age,
+    local,
+    heavy,
+    flak,
+  ) => {
+    if (local) emit?.(path, travel, age, local, heavy, flak);
+  };
+  const mountAudio: MountAudio = (x, y, camera) => {
+    emit = audio.mountAudio(x, y, camera);
+    return emit && previous && coupled(previous) ? ownRound : undefined;
+  };
   // The listener is the player. Express deck XY relative to screen-right,
   // including both the ship heading and the player's current camera orbit.
   function panOf(s: SceneState, x: number, y: number) {
@@ -203,9 +248,9 @@ export function createWorldSound(audio: Audio = gameAudio) {
   /** The leaves of a ship's door, heard on both sides. */
   function doorSound(s: SceneState, id: string, cue: SoundCue) {
     const spot = cabin?.spots.get(id);
-    if (!spot) return play(cue);
+    if (!spot) return play(cue, 0.75);
     const way = (spot.gap && paths?.door(spot.gap)) || wayOf(s, spot.x, spot.y);
-    play(cue, falloff(way.metres), panOf(s, way.x, way.y), 0, 1, {
+    play(cue, 0.75 * falloff(way.metres), panOf(s, way.x, way.y), 0, 1, {
       muffle: way.shut,
     });
   }
@@ -237,7 +282,12 @@ export function createWorldSound(audio: Audio = gameAudio) {
   }
   /** Everybody the server shows walks audibly; whom it hides stays silent. */
   function stepsOfOthers(s: SceneState) {
-    const steps: { id: string; place: WeaponPlace; loud: number }[] = [];
+    const steps: {
+      id: string;
+      carpet: boolean;
+      place: WeaponPlace;
+      loud: number;
+    }[] = [];
     const here = new Set<string>();
     for (const c of s.crewmates ?? []) {
       if (c.seated || c.dead || c.eva) continue;
@@ -253,6 +303,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
         if (place.distance < STEPS_HEARD_M)
           steps.push({
             id: c.id,
+            carpet: !!cabin?.carpet(c.localX, c.localY),
             place,
             loud: c.sprinting ? 0.75 : 0.5 * (c.crouched ? CROUCHED_STEP : 1),
           });
@@ -261,11 +312,18 @@ export function createWorldSound(audio: Audio = gameAudio) {
     }
     for (const id of walkers.keys()) if (!here.has(id)) walkers.delete(id);
     steps.sort((a, b) => a.place.distance - b.place.distance);
-    for (const { id, place, loud } of steps.slice(0, STEPS_AT_ONCE))
-      play("step", loud / (1 + place.distance / 4), place.pan, 0, 1, {
-        muffle: place.muffle,
-        who: id,
-      });
+    for (const { id, carpet, place, loud } of steps.slice(0, STEPS_AT_ONCE))
+      play(
+        carpet ? "soft-carpet" : "step",
+        ((carpet ? 0.84 : 1) * loud) / (1 + place.distance / 4),
+        place.pan,
+        0,
+        1,
+        {
+          muffle: place.muffle,
+          who: id,
+        },
+      );
   }
   /** Someone else's round going past the listener. */
   function passing(
@@ -305,18 +363,93 @@ export function createWorldSound(audio: Audio = gameAudio) {
     previous ? panOf(previous, x, y) : 0,
   );
   const factory = createFactorySounds();
+  const gates = createGateSounds(play, audio.stop);
+  /** The field of a gate takes hold of the whole hull. A suit that floats free hears nothing. */
+  const atGates = (s: SceneState): GateListener => ({
+    shipId: s.mountShipId,
+    placeOf(x, y) {
+      if (s.eva && s.eva.phase !== "maglocked" && !s.eva.cycling) return;
+      const c = Math.cos(s.heading),
+        sin = Math.sin(s.heading),
+        dx = x - s.x,
+        dy = y - s.y,
+        lx = dx * c + dy * sin,
+        ly = dy * c - dx * sin;
+      return {
+        metres: Math.hypot(lx - s.localX, ly - s.localY),
+        pan: panOf(s, lx, ly),
+      };
+    },
+  });
   let cabinOf: ShipCabin | undefined,
     cabin: ReturnType<typeof shipSoundPlan>,
     paths: SoundPaths | undefined,
     linesAt = 0;
   const walkers = new Map<string, { x: number; y: number; gone: number }>();
   /** What keeps sounding where it stands. */
-  const standing = (s: SceneState) => ({
-    ...onStation.update(s),
-    ...factory.update(s.factoryLines, (x, y, deck) =>
-      placeOf(s, x, y, { deck }),
-    ),
-  });
+  const standing = (s: SceneState) => {
+    const here = onStation.update(s),
+      gate = gates.update(atGates(s));
+    const loops = [...(here.loops ?? []), ...(gate.loops ?? [])];
+    const soon: SoundCue[] = [];
+    if (last?.helmetSealed !== undefined)
+      soon.push("alarm-air", "visor-open", "visor-close");
+    if (s.watch || s.stationWays) soon.push("alarm-detected");
+    if (s.combat?.itemId) soon.push("alarm-magazine");
+    if (last?.shield !== undefined)
+      soon.push("field-low", "shield-down", "shield-up", "shield");
+    if (s.shipSystems && !s.eva) soon.push("oxygen", "warning");
+    soon.push(...(here.soon ?? []), ...(gate.soon ?? []));
+    if (s.eva) soon.push("magboot", "land", "repressurize");
+    else if (!s.seated) {
+      soon.push("step", "vault", "crouch", "stand", "hurt", "pickup", "equip");
+      if (cabin?.hasCarpets) soon.push("soft-carpet");
+      if (cabin)
+        soon.push("door-open", "door-close", "seat", "airlock", "repressurize");
+    }
+    if (s.shipSystems)
+      soon.push("hull-hit", "frame", "power-up", "power-down", "engine-switch");
+    if (s.seated) {
+      // Prepare the selected bank before it fires. Switching groups changes
+      // this list too, without warming every armament on the first deck.
+      const weapons = new Set<SoundCue>();
+      for (const mount of s.pilotMounts ?? []) {
+        const cue = battery(mount.component);
+        weapons.add(cue);
+        if (cue === "railgun")
+          weapons.add(
+            mount.component.endsWith(".lg")
+              ? "rail-charge-heavy"
+              : "rail-charge",
+          );
+        if (cue === "pdc" || cue === "cannon") weapons.add("flyby");
+        if (mount.component.includes("flak")) weapons.add("flak");
+      }
+      soon.push(
+        ...weapons,
+        "seat",
+        "pdc",
+        "puff",
+        "lock",
+        "explosion",
+        "cruise-on",
+        "cruise-off",
+      );
+    }
+    if (s.factoryLines?.length) soon.push("gate", "merge", "jam");
+    if (last?.collar) soon.push("berth-push");
+    if (last?.tractor) {
+      soon.push("tractor-catch", "tractor-stop");
+      loops.push({ kind: "tractor-hold", distance: 0, pan: 0, level: 0.51 });
+    }
+    return {
+      loops,
+      soon,
+      ...factory.update(s.factoryLines, (x, y, deck) =>
+        placeOf(s, x, y, { deck }),
+      ),
+    };
+  };
   let previous: SceneState | undefined,
     last: Feedback | undefined,
     mix: SoundState | undefined,
@@ -340,10 +473,11 @@ export function createWorldSound(audio: Audio = gameAudio) {
     previous = s;
     last = meta;
     if (!s.selfCharacterId) {
-      previous = last = undefined;
+      previous = last = mix = undefined;
       recent.clear();
       doors.clear();
       onStation.clear();
+      gates.clear();
       factory.clear();
       walkers.clear();
       audio.update();
@@ -370,6 +504,25 @@ export function createWorldSound(audio: Audio = gameAudio) {
     audio.update(
       (mix = {
         ...standing(s),
+        jump:
+          prev &&
+          prev.mountShipId === s.mountShipId &&
+          prev.selfCharacterId === s.selfCharacterId
+            ? mix?.jump
+            : undefined,
+        musicZone: meta.station
+          ? "station"
+          : meta.field
+            ? "field"
+            : s.interior &&
+                !eva &&
+                (s.shipSystems?.dark ||
+                  meta.powered === false ||
+                  s.shipSystems?.power?.corePowered === false)
+              ? "dark"
+              : s.interior && !s.seated && !eva
+                ? "cabin"
+                : undefined,
         scene: eva ? "eva" : s.seated ? "helm" : "deck",
         thrust,
         drives: engines?.drives,
@@ -420,37 +573,47 @@ export function createWorldSound(audio: Audio = gameAudio) {
     }
     const now = Date.now();
     const timely = (at: bigint) => Math.abs(Number(at) / 1000 - now) < 1500;
+    const hull = coupled(s) ? s.mountShipId : undefined;
     for (const e of s.mountEvents ?? []) {
       if (
         fresh("gun:" + e.key, e.activatedMicros, baseline) &&
+        e.shipId === hull &&
         timely(e.activatedMicros)
       ) {
+        audio.combatMusic?.();
         const cue = battery(e.componentId ?? e.mountId);
         // The render clock follows each muzzle release, including hidden roof guns.
         if (s.mountAudio && (cue === "pdc" || cue === "cannon")) continue;
-        play(cue, e.shipId === s.mountShipId ? 1 : 0.3);
+        play(cue, cue === "ship-laser" ? 0.83 : cue === "cannon" ? 0.8 : 1);
       }
     }
     for (const e of s.mountCharges ?? []) {
       if (
         fresh("charge:" + e.key, e.startedMicros, baseline) &&
+        e.shipId === hull &&
         timely(e.startedMicros)
       )
         play(
           e.component.endsWith(".lg") ? "rail-charge-heavy" : "rail-charge",
-          e.shipId === s.mountShipId ? 1 : 0.3,
+          1,
         );
     }
     for (const e of s.shieldImpacts ?? []) {
       if (
         fresh("shield:" + e.key, e.activatedMicros, baseline) &&
+        e.shipId === hull &&
         timely(e.activatedMicros)
-      )
-        play("shield", e.shipId === s.mountShipId ? 1 : 0.32, e.localX / 14);
+      ) {
+        audio.combatMusic?.();
+        play("shield", 0.94, e.localX / 14);
+      }
     }
     for (const e of s.ordnanceImpacts ?? []) {
       if (
         fresh("blast:" + e.id, e.impactMicros, baseline) &&
+        hull &&
+        e.hit &&
+        Math.hypot(e.x - s.x, e.y - s.y) <= e.radiusM &&
         timely(e.impactMicros)
       )
         play(
@@ -475,7 +638,9 @@ export function createWorldSound(audio: Audio = gameAudio) {
           undefined,
       );
       const { damage, family } = splitProfile(profile);
-      if (fresh("shot:" + characterId, shot, seed) && !directed) {
+      const fired = fresh("shot:" + characterId, shot, seed);
+      if (self && fired) audio.combatMusic?.();
+      if (fired && !directed) {
         const place = self ? undefined : placeOf(s, a.originX, a.originY);
         if (a.mode === "thrown") {
           // The arm and the pin; the charge itself is heard where it goes off.
@@ -574,6 +739,47 @@ export function createWorldSound(audio: Audio = gameAudio) {
         doors.set(d.openingId, d.fraction);
     }
     if (baseline || !prev || !before) return;
+    // Only the listener’s accepted readings can raise these warnings.
+    if (meta.detected && !before.detected) play("alarm-detected", 0.91);
+    if (meta.lowAir && before.lowAir === false) play("alarm-air", 1);
+    if (
+      meta.helmetSealed !== undefined &&
+      before.helmetSealed !== undefined &&
+      meta.helmetSealed !== before.helmetSealed
+    )
+      play(meta.helmetSealed ? "visor-close" : "visor-open", 0.72);
+    if (
+      meta.lowMagazine &&
+      before.lowMagazine === false &&
+      s.combat?.itemId &&
+      prev.combat?.itemId === s.combat.itemId &&
+      (s.combat.shotSequence ?? 0n) > (prev.combat.shotSequence ?? 0n)
+    )
+      play("alarm-magazine", 0.78);
+    if (meta.shield !== undefined && before.shield !== undefined) {
+      if (meta.shield === 0 && before.shield > 0) play("shield-down", 1);
+      else if (meta.shield > 0 && before.shield === 0) play("shield-up", 0.84);
+      else if (meta.shield < 0.3 && before.shield >= 0.3)
+        play("field-low", 0.9);
+    }
+    if (meta.tractor !== before.tractor)
+      play(
+        meta.tractor ? "tractor-start" : "tractor-stop",
+        meta.tractor ? 0.72 : 0.69,
+      );
+    if (before.collar === "releasing" && meta.collar === "departing")
+      play("berth-push", 0.64);
+    if (s.interior && !s.eva && !s.dead && !s.seated) {
+      if (s.vault && !prev.vault) play("vault", 0.68);
+      else if (
+        !s.vault &&
+        !prev.vault &&
+        meta.crouched !== before.crouched &&
+        meta.crouched !== undefined &&
+        before.crouched !== undefined
+      )
+        play(meta.crouched ? "crouch" : "stand", 0.49);
+    }
     // Some scenes expose only the EVA hand-off. If a cycle was already
     // announced, its completion must not play the entire chamber a second time.
     if (s.airlockCycle) {
@@ -612,7 +818,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       before.powered !== undefined &&
       meta.powered !== before.powered
     )
-      play(meta.powered ? "power-up" : "power-down");
+      play(meta.powered ? "power-up" : "power-down", 0.87);
     if (meta.cruise !== before.cruise)
       play(meta.cruise ? "cruise-on" : "cruise-off");
     if (meta.locked && !before.locked) play("lock");
@@ -659,11 +865,26 @@ export function createWorldSound(audio: Audio = gameAudio) {
       systems.damage !== prior.damage
     ) {
       const health = new Map(prior.damage?.map((d) => [d.id, d.hp]));
-      if (systems.damage?.some((d) => d.hp < (health.get(d.id) ?? d.maxHp)))
-        play("hull-hit", 0.68);
+      let far = false;
+      for (const d of systems.damage ?? []) {
+        if (d.hp >= (health.get(d.id) ?? d.maxHp)) continue;
+        audio.combatMusic?.();
+        const at = d.objectId && cabin?.mounts.get(d.objectId);
+        if (at && Math.hypot(at[0] - s.localX, at[1] - s.localY) > 10)
+          far = true;
+        else {
+          play("hull-hit", 0.68);
+          far = false;
+          break;
+        }
+      }
+      if (far) play("frame", 0.56);
     }
     if (s.dead && !prev.dead) play("death");
-    else if ((meta.health ?? Infinity) < (before.health ?? 0)) play("hurt");
+    else if ((meta.health ?? Infinity) < (before.health ?? 0)) {
+      audio.combatMusic?.();
+      play("hurt");
+    }
     if ((meta.mass ?? 0) > (before.mass ?? Infinity)) play("pickup");
     if (
       s.heldItem &&
@@ -689,6 +910,8 @@ export function createWorldSound(audio: Audio = gameAudio) {
     if (
       !s.dead &&
       !s.seated &&
+      !s.vault &&
+      !prev.vault &&
       ((s.interior && prev.interior) || eva?.walking) &&
       delta < 2
     ) {
@@ -696,9 +919,17 @@ export function createWorldSound(audio: Audio = gameAudio) {
       const length = strideOf(s.sprinting);
       if (stride >= length) {
         stride %= length;
+        const carpet = !eva && cabin?.carpet(s.localX, s.localY);
         play(
-          eva ? "magboot" : onStation.onStair() ? "grating" : "step",
-          s.sprinting ? 0.88 : 0.63 * (s.crouched ? CROUCHED_STEP : 1),
+          eva
+            ? "magboot"
+            : onStation.onStair()
+              ? "grating"
+              : carpet
+                ? "soft-carpet"
+                : "step",
+          (carpet ? 0.53 : 0.63) *
+            (s.sprinting ? 0.88 / 0.63 : s.crouched ? CROUCHED_STEP : 1),
         );
       }
     } else stride = 0;
@@ -778,10 +1009,28 @@ export function createWorldSound(audio: Audio = gameAudio) {
   }
   return Object.assign(update, {
     weaponEvent,
+    mountAudio,
     stationMoment(moment: StationMoment) {
       const s = previous;
       if (onStation.moment(moment) && s?.stationWays && mix)
         audio.update((mix = { ...mix, ...standing(s) }));
+    },
+    /** In each frame: what the gates in view do now. */
+    gateMoment(scene: ReturnType<typeof jumpGateScene>) {
+      if (!previous || !mix) return;
+      const ship = previous.mountShipId;
+      const phase = scene?.jump?.phase;
+      const jump =
+        phase === "travel" || phase === "build-up"
+          ? phase
+          : ship &&
+              scene?.gates.some(
+                (g) => g.shipId === ship && g.phase === "charging",
+              )
+            ? "build-up"
+            : undefined;
+      if (gates.moment(scene, atGates(previous)) || jump !== mix.jump)
+        audio.update((mix = { ...mix, jump, ...standing(previous) }));
     },
     /** In each frame with machines in view. What they do changes without a word
      * from the server, so they are read a few times a second. */

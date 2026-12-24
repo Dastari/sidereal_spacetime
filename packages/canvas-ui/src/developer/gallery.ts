@@ -20,7 +20,10 @@ import {
   type DeveloperDefinitionsProps,
 } from "./definitions";
 import { drawDeveloperMarkers } from "./markers";
+import { createDeveloperMusic } from "./music";
 import { createDeveloperOutliner } from "./outliner";
+import { createDeveloperPeople } from "./people";
+import { createDeveloperSystem } from "./system";
 
 const SHIPS = ["Wren 12", "Heron 01", "Pack Mule 07"];
 const NODES: readonly TreeItem[] = [
@@ -403,4 +406,509 @@ const changes: KitPage = {
     };
   },
 };
-export const pages: readonly KitPage[] = [parts, changes, definitions];
+const WORLDS = [
+  ["sun", "Bosona", "star", "yellow-main-sequence-r013", 0, 0, 72, ""],
+  ["a", "Leste", "planet", "volcanic-r023", 3.9e6, -3.6e6, 26, "sun"],
+  ["b", "Cers", "planet", "ocean-r007", -9e6, 5e6, 30, "sun"],
+  ["c", "Cers I", "planet", "ice-moon-1-r002", -8.7e6, 5.1e6, 7, "b"],
+  ["d", "Bise", "planet", "ice-r026", 6e6, 13e6, 38, "sun"],
+] as const;
+const system: KitPage = {
+  id: "system",
+  title: "Star system",
+  create(ui) {
+    const view = createDeveloperSystem(ui, "sample-system"),
+      places = new Map<string, { x: number; y: number }>(
+        WORLDS.map(([id, , , , x, y]) => [id, { x, y }]),
+      );
+    let selected: string | undefined = "b",
+      placing = false;
+    const again =
+      <A extends unknown[]>(run: (...a: A) => void) =>
+      (...a: A) => {
+        run(...a);
+        ui.invalidate();
+      };
+    const select = again((id: string | undefined) => void (selected = id));
+    const nodes: readonly TreeItem[] = [
+      {
+        id: "bodies",
+        label: "Star and planets",
+        icon: iconPainter("planet"),
+        children: WORLDS.map(([id, label]) => ({ id, label })),
+      },
+      {
+        id: "fields",
+        label: "Asteroid fields",
+        icon: iconPainter("asteroid"),
+        children: [{ id: "belt", label: "Cers ice rocks" }],
+      },
+      {
+        id: "gates",
+        label: "Jump gates",
+        icon: iconPainter("jump-gate"),
+        children: [{ id: "gate-acubens", label: "Acubens gate" }],
+      },
+      {
+        id: "depots",
+        label: "Service depots",
+        icon: iconPainter("fuel"),
+        children: [{ id: "depot-berth", label: "Berth depot" }],
+      },
+    ];
+    return ({ area }) => {
+      const h = Math.max(620, area.h),
+        world = WORLDS.find(([id]) => id === selected);
+      view.draw(
+        { ...area, h },
+        {
+          outliner: {
+            ...{
+              title: "Bosona",
+              icon: "galaxy" as const,
+              nodes,
+              total: 6,
+              selected,
+            },
+            ...{ select, goTo: (id) => view.focus(places.get(id)!, 1e6) },
+          },
+          title: "Bosona, second try",
+          detail: "Draft · 3 steps",
+          tools: [
+            {
+              ...{
+                id: "planet",
+                label: "New planet",
+                icon: iconPainter("planet"),
+              },
+              action: again(() => void (placing = true)),
+            },
+            {
+              ...{ id: "field", label: "New asteroid field" },
+              icon: iconPainter("asteroid"),
+              action: nothing,
+            },
+            {
+              ...{ id: "gate", label: "New jump gate" },
+              icon: iconPainter("jump-gate"),
+              action: nothing,
+            },
+            {
+              ...{ id: "depot", label: "New service depot" },
+              icon: iconPainter("fuel"),
+              action: nothing,
+            },
+          ],
+          live: { label: "Go live", run: nothing },
+          map: {
+            edge: { x: 0, y: 0, radius: 2e7 },
+            bodies: WORLDS.map(
+              ([id, name, kind, appearance, , , radius, parentId]) => ({
+                ...{ id, name, kind, appearance, radius, parentId },
+                ...places.get(id)!,
+              }),
+            ),
+            areas: [
+              {
+                ...{ id: "belt", name: "Cers ice rocks", color: "#d4a660" },
+                outline: [
+                  { x: -1.3e7, y: 1e6 },
+                  { x: -7e6, y: -1e6 },
+                  { x: -8e6, y: -6e6 },
+                  { x: -1.4e7, y: -4e6 },
+                ],
+              },
+            ],
+            points: [
+              {
+                ...{ id: "gate-acubens", name: "Acubens gate" },
+                ...{ icon: "jump-gate" as const, color: "#4fd1c5" },
+                ...{ x: -6e6, y: 8e6, heading: 0.7 },
+              },
+              {
+                ...{ id: "depot-berth", name: "Berth depot" },
+                ...{ icon: "fuel" as const, color: "#d4a660" },
+                ...{ x: 9e6, y: -5e6, radiusM: 1.5e6 },
+              },
+            ],
+            things: [],
+          },
+          selected,
+          select,
+          move: again((id, to) => void places.set(id, to)),
+          placing: placing
+            ? {
+                label: "Click where the new planet goes",
+                put: again(() => void (placing = false)),
+              }
+            : undefined,
+          form: world && {
+            ...{ title: world[1], detail: "Planet", icon: "planet" as const },
+            close: () => select(undefined),
+            tools: [
+              {
+                ...{
+                  id: "remove",
+                  label: "Remove",
+                  icon: iconPainter("trash"),
+                },
+                ...{ danger: true, action: nothing },
+              },
+            ],
+            groups: [
+              {
+                id: "place",
+                title: "Place",
+                fields: [
+                  {
+                    ...{ id: "x", label: "X", kind: "number", unit: "m" },
+                    value: Math.round(places.get(world[0])!.x),
+                    onChange: nothing,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      );
+      return h;
+    };
+  },
+};
+
+const musicPage: KitPage = {
+  id: "music",
+  title: "Music",
+  create(ui) {
+    const view = createDeveloperMusic(ui, "sample-music");
+    let playing = true;
+    return ({ area }) => {
+      const h = Math.max(520, area.h);
+      view.draw(
+        { ...area, h },
+        {
+          outliner: {
+            title: "Music",
+            icon: "music",
+            nodes: [
+              {
+                id: "tag:space",
+                label: "Space",
+                icon: iconPainter("music"),
+                badge: { label: "2" },
+                children: [
+                  {
+                    id: "track:bosona-drift",
+                    label: "BOSONA DRIFT",
+                    detail: "3:12",
+                    icon: iconPainter(playing ? "volume" : "music"),
+                    ...(playing
+                      ? {
+                          badge: { label: "Playing", tone: "warning" as const },
+                        }
+                      : {}),
+                  },
+                  {
+                    id: "track:deep-veil",
+                    label: "DEEP VEIL",
+                    detail: "2:44",
+                    icon: iconPainter("music"),
+                  },
+                ],
+              },
+              {
+                id: "tag:station",
+                label: "Station",
+                icon: iconPainter("music"),
+                badge: { label: "1" },
+                children: [
+                  {
+                    id: "track:keystone-hum",
+                    label: "KEYSTONE HUM",
+                    detail: "3:30",
+                    icon: iconPainter("music"),
+                  },
+                ],
+              },
+            ],
+            total: 3,
+            selected: "track:bosona-drift",
+            select: nothing,
+            goTo: nothing,
+          },
+          playing: playing
+            ? {
+                id: "bosona-drift",
+                title: "BOSONA DRIFT",
+                tag: "Space",
+                elapsedSeconds: 47,
+                totalSeconds: 192,
+              }
+            : undefined,
+          selected: {
+            id: "bosona-drift",
+            title: "BOSONA DRIFT",
+            tag: "Space",
+            seconds: 192,
+            playing,
+            groups: [
+              {
+                id: "piece",
+                title: "Piece",
+                fields: [
+                  {
+                    id: "title",
+                    label: "Title",
+                    kind: "fact",
+                    value: "Bosona Drift",
+                  },
+                  { id: "tag", label: "Tag", kind: "fact", value: "Space" },
+                  {
+                    id: "length",
+                    label: "Length",
+                    kind: "fact",
+                    value: "3:12",
+                  },
+                ],
+              },
+            ],
+          },
+          onPlay: () => {
+            playing = true;
+            ui.invalidate();
+          },
+          onStop: () => {
+            playing = false;
+            ui.invalidate();
+          },
+        },
+      );
+      return h;
+    };
+  },
+};
+
+const peoplePage: KitPage = {
+  id: "people",
+  title: "People",
+  create(ui) {
+    const view = createDeveloperPeople(ui, "sample-people");
+    let selected: string | undefined = "post:arrivals-gate";
+    const select = (id: string | undefined) => {
+      selected = id;
+      ui.invalidate();
+    };
+    return ({ area }) => {
+      const h = Math.max(620, area.h);
+      view.draw(
+        { ...area, h },
+        {
+          outliner: {
+            title: "People",
+            icon: "users",
+            nodes: [
+              {
+                id: "shops",
+                label: "Shops and counters",
+                icon: iconPainter("store"),
+                children: [
+                  {
+                    id: "shop:armoury",
+                    label: "Armoury",
+                    icon: iconPainter("store"),
+                  },
+                  {
+                    id: "shop:medbay",
+                    label: "Medical",
+                    icon: iconPainter("store"),
+                  },
+                ],
+              },
+              {
+                id: "guards",
+                label: "Guards and dock",
+                icon: iconPainter("shield"),
+                children: [
+                  {
+                    id: "post:arrivals-gate",
+                    label: "Gate guard",
+                    detail: "Guard / Watch",
+                    icon: iconPainter("user"),
+                  },
+                  {
+                    id: "post:arrivals-baggage",
+                    label: "Baggage guard",
+                    detail: "Guard / Watch",
+                    icon: iconPainter("user"),
+                  },
+                ],
+              },
+              {
+                id: "visitors",
+                label: "Visitors",
+                icon: iconPainter("users"),
+                children: [
+                  {
+                    id: "post:visitor-arrivals",
+                    label: "Visitor",
+                    detail: "Seated",
+                    icon: iconPainter("user"),
+                  },
+                ],
+              },
+            ],
+            total: 5,
+            selected,
+            select,
+            goTo: select,
+          },
+          add: { label: "New person", run: nothing },
+          title: "Keystone, draft 1",
+          detail: "Deck 2 · 1 difference",
+          tools: [
+            {
+              id: "open",
+              label: "Drafts",
+              text: true,
+              icon: iconPainter("folder"),
+              action: nothing,
+            },
+            {
+              id: "add",
+              label: "Place on floor",
+              icon: iconPainter("add"),
+              action: nothing,
+            },
+          ],
+          floor: {
+            bounds: [0, 0, 80, 60],
+            rooms: [
+              {
+                id: "arrivals",
+                name: "Arrivals hall",
+                color: "#4fd1c5",
+                outline: [
+                  { x: 4, y: 4 },
+                  { x: 44, y: 4 },
+                  { x: 44, y: 34 },
+                  { x: 4, y: 34 },
+                ],
+              },
+              {
+                id: "market",
+                name: "Market row",
+                color: "#a987e0",
+                outline: [
+                  { x: 44, y: 4 },
+                  { x: 76, y: 4 },
+                  { x: 76, y: 34 },
+                  { x: 44, y: 34 },
+                ],
+              },
+              {
+                id: "medical",
+                name: "Medical",
+                color: "#7fd07a",
+                outline: [
+                  { x: 4, y: 34 },
+                  { x: 36, y: 34 },
+                  { x: 36, y: 56 },
+                  { x: 4, y: 56 },
+                ],
+              },
+            ],
+            people: [
+              {
+                id: "post:arrivals-gate",
+                name: "Gate guard",
+                icon: "user",
+                color: "#4fd1c5",
+                x: 18,
+                y: 18,
+                facing: -1.8,
+                draggable: true,
+              },
+              {
+                id: "post:arrivals-baggage",
+                name: "Baggage guard",
+                icon: "user",
+                color: "#4fd1c5",
+                x: 26,
+                y: 18,
+                facing: 1.8,
+                draggable: true,
+              },
+              {
+                id: "shop:medbay",
+                name: "Medical",
+                icon: "store",
+                color: "#7fd07a",
+                x: 20,
+                y: 44,
+                facing: 0,
+              },
+            ],
+            links: [
+              { id: "mate-1", from: { x: 18, y: 18 }, to: { x: 26, y: 18 } },
+            ],
+          },
+          selected,
+          select,
+          form: selected
+            ? {
+                title: "GATE GUARD",
+                detail: "Guard / Watch · Draft",
+                icon: "user",
+                close: () => select(undefined),
+                tools: [
+                  {
+                    id: "focus",
+                    label: "Show",
+                    text: true,
+                    icon: iconPainter("target-lock"),
+                    action: nothing,
+                  },
+                ],
+                groups: [
+                  {
+                    id: "who",
+                    title: "Who",
+                    fields: [
+                      {
+                        id: "role",
+                        label: "Role",
+                        kind: "text",
+                        value: "Gate guard",
+                        onChange: nothing,
+                      },
+                      {
+                        id: "trade",
+                        label: "Work",
+                        kind: "fact",
+                        value: "Guard / Watch",
+                      },
+                      {
+                        id: "manner",
+                        label: "Manner",
+                        kind: "fact",
+                        value: "Cheerful",
+                      },
+                    ],
+                  },
+                ],
+              }
+            : undefined,
+        },
+      );
+      return h;
+    };
+  },
+};
+export const pages: readonly KitPage[] = [
+  parts,
+  changes,
+  definitions,
+  system,
+  peoplePage,
+  musicPage,
+];

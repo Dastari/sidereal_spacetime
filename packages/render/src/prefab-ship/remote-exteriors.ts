@@ -41,7 +41,11 @@ import {
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
+import {
+  applyExteriorSwaps,
+  exteriorSwapsOf,
+  prefabIdOfExterior,
+} from "@sidereal/sim/ship-exterior";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { renderRootMeshes, waitForRenderRoot } from "../mesh-readiness";
 import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
@@ -140,19 +144,21 @@ export function resolvePublishedExterior(
 ): ResolvedExterior | undefined {
   const prefabId = prefabIdOfExterior(assetId);
   const bundled = prefabId ? prefabById(prefabId, revision) : undefined;
-  const doc =
+  const baseDoc =
     prefabId === WAYFARER_ACCESS_SOURCE.id &&
     BigInt(WAYFARER_ACCESS_SOURCE.revision) === revision
       ? WAYFARER_ACCESS_SOURCE
       : bundled;
-  if (!doc) return undefined;
-  if (isFederationFleet(doc) && BigInt(doc.revision) !== revision)
+  if (!baseDoc) return undefined;
+  if (isFederationFleet(baseDoc) && BigInt(baseDoc.revision) !== revision)
     return undefined;
+  const swaps = exteriorSwapsOf(assetId);
+  const doc = swaps ? applyExteriorSwaps(baseDoc, swaps) : baseDoc;
   return {
-    key: `${assetId}@r${doc.revision}`,
+    key: `${assetId}@r${baseDoc.revision}`,
     doc,
     catalog: defaultPrefabComponentCatalog(),
-    exact: BigInt(doc.revision) === revision,
+    exact: BigInt(baseDoc.revision) === revision,
   };
 }
 
@@ -1028,6 +1034,8 @@ export function createRemoteShipExteriors(
       /** Ships that run dark (`visible_ships_running_dark`). */
       runningDark?: ReadonlySet<string>,
       reducedMotion = false,
+      /** Ships whose firing exhaust is in cruise or overload (`visible_actuator_exhaust`). */
+      redline?: ReadonlySet<string>,
     ) {
       if (disposed) return;
       checkWarmWaiters();
@@ -1340,7 +1348,7 @@ export function createRemoteShipExteriors(
           entry.exhaust.update(
             entry.prototype.mapExhaust?.(active) ?? active,
             nowMs,
-            false,
+            Boolean(redline?.has(id)),
             entry.dark,
           );
         } else entry.exhaust?.update([], nowMs);

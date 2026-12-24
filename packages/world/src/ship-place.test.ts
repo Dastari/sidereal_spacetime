@@ -623,6 +623,7 @@ test("every write of a ship's motion outside physics goes through ship-place.ts"
     "shared-world-physics.ts",
     "shared-world.ts",
     "solar-system-migration.ts",
+    "star-system.ts",
     "system-map.ts",
   ]);
   // Fuel, heat and charge live in the small rows: the wide ones may be old (ship-running.ts).
@@ -662,6 +663,7 @@ test("every write of a ship's motion outside physics goes through ship-place.ts"
   ).toEqual([
     "construction-flight-compilation.ts",
     "index.ts",
+    "jump-drive.ts",
     "shared-world-physics.ts",
     "transit-gate.ts",
     "wayfarer-fixed-main-migration.ts",

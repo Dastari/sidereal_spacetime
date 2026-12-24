@@ -112,9 +112,10 @@ class DevEnvironmentTests(unittest.TestCase):
             self.assertNotIn('SIDEREAL_OPERATOR_IDENTITY', cli.call_args.kwargs['env'])
 
             cli.reset_mock()
-            dev.publish(dev.CFG['project']['database'] + '-smoke', reset=True)
-            ensure.assert_called_once_with(dev.DB_URL)
-            self.assertEqual(cli.call_args.kwargs['env']['SIDEREAL_OPERATOR_IDENTITY'], VALID_ID)
+            with patch.object(dev, 'DB_URL', 'http://127.0.0.2:5883'):
+                dev.publish(dev.CFG['project']['database'] + '-smoke', reset=True)
+                ensure.assert_called_once_with('http://127.0.0.2:5883')
+                self.assertEqual(cli.call_args.kwargs['env']['SIDEREAL_OPERATOR_IDENTITY'], VALID_ID)
 
     def test_direct_cli_publish_sanitizes_non_smoke_and_provisions_isolated_smoke(self):
         with patch.dict(os.environ, {'SIDEREAL_OPERATOR_IDENTITY': ALT_ID}), \
@@ -125,9 +126,10 @@ class DevEnvironmentTests(unittest.TestCase):
             self.assertNotIn('SIDEREAL_OPERATOR_IDENTITY', run.call_args.kwargs['env'])
 
             run.reset_mock()
-            dev.cli('publish', dev.CFG['project']['database'] + '-prefab-r0001-smoke', '--yes')
-            ensure.assert_called_once_with(dev.DB_URL)
-            self.assertEqual(run.call_args.kwargs['env']['SIDEREAL_OPERATOR_IDENTITY'], VALID_ID)
+            with patch.object(dev, 'DB_URL', 'http://127.0.0.2:5883'):
+                dev.cli('publish', dev.CFG['project']['database'] + '-prefab-r0001-smoke', '--yes')
+                ensure.assert_called_once_with('http://127.0.0.2:5883')
+                self.assertEqual(run.call_args.kwargs['env']['SIDEREAL_OPERATOR_IDENTITY'], VALID_ID)
 
     def test_env_list_and_env_set_cli_contracts_and_guards(self):
         with patch.object(dev, 'cli') as cli:

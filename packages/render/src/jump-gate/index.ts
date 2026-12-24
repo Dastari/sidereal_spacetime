@@ -12,7 +12,6 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
-import { GATE_PULL_S } from "@sidereal/sim/jump-gate";
 import { setMeshRole } from "../mesh-roles";
 import { createStationGeometry } from "../station/geometry";
 import { createStationGlow, stationGlowCards } from "../station/glow-cards";
@@ -27,6 +26,7 @@ import {
   GlowShape,
   type GlowQuad,
 } from "../station-docking/glow";
+import { createRingLight, repeatRing, ringBody } from "./ring";
 
 export interface JumpGateState {
   id: string;
@@ -45,6 +45,8 @@ export interface JumpGateState {
   arriving: number;
   shipId: string;
 }
+/** The ship is in the light this long after the travel began. */
+const pullS = (s: JumpGateState) => gateLook(s.look)?.light.pullS ?? 0;
 const VISIBLE_M = 3000;
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -60,7 +62,7 @@ export function gatePower(s: JumpGateState): number {
       return 0.48 + 0.52 * p * p * (3 - 2 * p);
     case "transit":
       // The way closes behind the ship.
-      return 1 - 0.85 * clamp((s.elapsed - GATE_PULL_S - 0.4) / 1.2);
+      return 1 - 0.85 * clamp((s.elapsed - pullS(s) - 0.4) / 1.2);
     case "exit":
       return 0.15 * (1 - p);
     default:
@@ -70,8 +72,10 @@ export function gatePower(s: JumpGateState): number {
 /** Ships that are in the light: nobody outside sees them. */
 export const shipsInTheLight = (gates: readonly JumpGateState[]) =>
   new Set(
-    gates.flatMap(({ phase, elapsed, shipId }) =>
-      phase === "transit" && elapsed >= GATE_PULL_S && shipId ? [shipId] : [],
+    gates.flatMap((gate) =>
+      gate.phase === "transit" && gate.elapsed >= pullS(gate) && gate.shipId
+        ? [gate.shipId]
+        : [],
     ),
   );
 
@@ -122,6 +126,13 @@ const FREE = linear("#3dff8f"),
   STOP = linear("#ff3b30"),
   WHITE = linear("#dbe9ff");
 
+/** From the colour of a gate that charges to that of an open one. */
+const gateColour = ({ light }: GateLook) => {
+  const charging = new Color3(...linear(light.charging)),
+    open = new Color3(...linear(light.open));
+  return (power: number) =>
+    Color3.Lerp(charging, open, clamp((power - 0.48) / 0.3));
+};
 export function createCurtain(
   scene: Scene,
   root: TransformNode,
@@ -152,18 +163,13 @@ export function createCurtain(
   mesh.isPickable = false;
   mesh.position.y = 1.2;
   mesh.parent = root;
-  const charging = new Color3(...linear(look.light.charging)),
-    open = new Color3(...linear(look.light.open)),
+  const colour = gateColour(look),
     tint = new Vector3();
   return {
     mesh,
     set(power: number, seconds: number) {
       mesh.setEnabled(power > 0.01);
-      const { r, g, b } = Color3.Lerp(
-        charging,
-        open,
-        clamp((power - 0.48) / 0.3),
-      );
+      const { r, g, b } = colour(power);
       material.setVector3("tint", tint.set(r, g, b));
       material.setFloat("power", power);
       // Kept small: the noise is not made for large numbers.
@@ -176,7 +182,7 @@ export function createCurtain(
   };
 }
 
-/** Roof machines and lamp bars as one mesh with the paints of the faction. */
+/** Roof machines, lamp bars and rings with the paints of the faction. */
 function buildSolids(
   scene: Scene,
   root: TransformNode,
@@ -219,7 +225,26 @@ function buildSolids(
     mesh.material = materials.solid;
     mesh.isPickable = false;
   }
-  return geometry.glows;
+  const { rings } = look;
+  if (!rings) return geometry.glows;
+  const ring = createStationGeometry(STATION_OUTSIDE_ROW);
+  ringBody(kit, ring);
+  const meshes = ring.buildParts("jump-gate-ring", scene);
+  for (const mesh of meshes) {
+    mesh.parent = root;
+    mesh.material = materials.solid;
+    mesh.isPickable = false;
+  }
+  repeatRing(meshes, rings);
+  return [
+    ...geometry.glows,
+    ...rings.flatMap((along) =>
+      ring.glows.map((glow) => ({
+        ...glow,
+        at: [glow.at[0], glow.at[1] + along, glow.at[2]] as typeof glow.at,
+      })),
+    ),
+  ];
 }
 
 /** One lamp quad on each bar and post, and where it is on the way: 0 at the gate. */
@@ -268,7 +293,7 @@ export function createJumpGates(
   interface Entry {
     key: string;
     root: TransformNode;
-    curtain: ReturnType<typeof createCurtain>;
+    light: ReturnType<typeof createCurtain>;
     lights: ReturnType<typeof createGlowMesh>;
     lamps: ReturnType<typeof lampQuads>["lamps"];
     glow: ReturnType<typeof createStationGlow>;
@@ -303,7 +328,10 @@ export function createJumpGates(
         state.factionId,
       ),
       glows = buildSolids(scene, root, look, pieces, materials),
-      curtain = createCurtain(scene, root, look),
+      light =
+        look.light.kind === "rings"
+          ? createRingLight(scene, root, look, gateColour(look))
+          : createCurtain(scene, root, look),
       { quads, lamps } = lampQuads(look),
       lights = createGlowMesh(scene, root, quads),
       glow = createStationGlow(scene, root, options.glow);
@@ -311,14 +339,14 @@ export function createJumpGates(
     return {
       key: `${state.look}|${state.factionId}`,
       root,
-      curtain,
+      light,
       lights,
       lamps,
       glow,
       dispose() {
         glow.dispose();
         lights.dispose();
-        curtain.dispose();
+        light.dispose();
         root.dispose();
         materials.dispose();
       },
@@ -393,9 +421,9 @@ export function createJumpGates(
         }
         entry.root.position.set(state.x - origin.x, 0, origin.y - state.y);
         entry.root.rotation.y = state.heading;
-        const lit = entry.curtain.mesh.isEnabled(false);
-        entry.curtain.set(gatePower(state), still ? 0 : seconds);
-        if (lit !== entry.curtain.mesh.isEnabled(false)) changed = true;
+        const lit = entry.light.mesh.isEnabled(false);
+        entry.light.set(gatePower(state), still ? 0 : seconds);
+        if (lit !== entry.light.mesh.isEnabled(false)) changed = true;
         shine(entry, state, seconds, still);
         if (entry.glow.sync()) changed = true;
       }

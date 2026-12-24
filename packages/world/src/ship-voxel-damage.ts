@@ -17,11 +17,19 @@ import {
 import type world from "./index";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import { requireAlive } from "./combat-damage";
+import { consumePatchKits } from "./patch-kits";
+import { noteHullRepair } from "./scrap";
 import { severRoutesAtWorldCell } from "./ship-service-routes";
 import { wakeShipPower } from "./ship-rest";
+import {
+  invalidateShipVoxelBreaches,
+  trackHullBreach,
+} from "./compartment-pressure";
+import { touchShipAtmosphere } from "./airlock-field";
 import { G } from "@sidereal/content/construction-grammar";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 import { worldToShip } from "@sidereal/sim/eva";
+import { repairPatchKitsForIntegrity } from "@sidereal/sim/repair-drones";
 import {
   VOXEL_LATTICE_PER_METRE,
   VOXEL_MAX_DAMAGED_CELLS_PER_SHIP,
@@ -185,6 +193,8 @@ export function applyShipVoxelDamage(
       impact.radiusM,
     );
   }
+  if (breachedCount > 0) trackHullBreach(ctx, shipId);
+  else if (affectedCount > 0) invalidateShipVoxelBreaches(shipId);
 
   return { shipId, affectedCount, breachedCount, cells };
 }
@@ -360,8 +370,21 @@ export function repairShipVoxel(
     throw new SenderError(String(error));
   }
 
-  const nextRevision = row.revision + 1n;
   const now = ctx.timestamp.microsSinceUnixEpoch;
+  const kitsNeeded = repairPatchKitsForIntegrity(
+    repair.nextIntegrity - row.integrity,
+  );
+  consumePatchKits(ctx, {
+    actor,
+    count: kitsNeeded,
+    reason: "hull-repair",
+    causationId: `hull-repair:${args.shipId}:${cellKey}@${now}`,
+    shipId: args.shipId,
+    allowShipStock: ownsShip,
+  });
+
+  const nextRevision = row.revision + 1n;
+  const wasBreached = isVoxelBreached(row.integrity);
   if (repair.restoredIntact) {
     ctx.db.shipVoxelDamage.id.delete(row.id);
   } else {
@@ -373,6 +396,11 @@ export function repairShipVoxel(
     });
   }
   wakeShipPower(ctx.db, row.shipId);
+  noteHullRepair(ctx, args.shipId, coord, kitsNeeded);
+  if (wasBreached) {
+    invalidateShipVoxelBreaches(row.shipId);
+    touchShipAtmosphere(ctx, row.shipId);
+  }
   ctx.db.shipVoxelRepairReceipt.insert({
     operationId: receiptKey,
     principal: ctx.sender,

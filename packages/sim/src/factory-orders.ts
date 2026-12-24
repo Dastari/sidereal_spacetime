@@ -7,7 +7,7 @@ import type { Bill, Product } from "@sidereal/content/industry-core";
 import type { FloorPort } from "./conveyor-layout";
 import type { Network } from "./conveyor-network";
 import type { Floor, FloorState } from "./factory-floor";
-import type { Plant } from "./factory";
+import { partHeld, type Plant } from "./factory";
 
 export type Order = {
   /** 0: until somebody stops it. */
@@ -120,12 +120,19 @@ function planFor(
   const nameOf = (id: string) => (catalog.get(id)?.name ?? id).toLowerCase();
   const { bufferUnits } = FACTORY_PROFILES[plant.facility];
   const byHand = plant.size === "sm";
-  if (transportFor(product) !== "belt" || !isItem(product.id))
+  const beltedOut = net.sources.some(
+    (source, i) => source.owner === machineId && sinksFrom(net, i).length > 0,
+  );
+  if (
+    !isItem(product.id) ||
+    (transportFor(product) !== "belt" && (!byHand || beltedOut))
+  )
     return "A belt cannot take that away";
   const parts: string[] = [];
   for (const id of Object.keys(recipe.inputs).sort()) {
     const via = transportFor(catalog.get(id)!);
     if (via === "belt" && isItem(id)) parts.push(id);
+    else if (byHand && isItem(id)) continue;
     else if (
       !(state.layout.tanks ?? []).some(
         (t) => t.machine === machineId && state.tanks[t.id]?.product === id,
@@ -344,9 +351,22 @@ export function handRoom(
     return { room: 0, reason: "Its order has no use for that" };
   if (Object.keys(plant.input).some((id) => id !== productId))
     return { room: 0, reason: "Take the other goods out first" };
-  const room =
-    FACTORY_PROFILES[plant.facility].bufferUnits - total(plant.input);
-  return room > 0 ? { room } : { room: 0, reason: "The input slot is full" };
+  const multi = Object.keys(inputs).length > 1;
+  const need = multi
+    ? inputs[productId]! - partHeld(plant, productId)
+    : FACTORY_PROFILES[plant.facility].bufferUnits;
+  const room = Math.min(
+    need,
+    FACTORY_PROFILES[plant.facility].bufferUnits - total(plant.input),
+  );
+  return room > 0
+    ? { room }
+    : {
+        room: 0,
+        reason: multi
+          ? "Enough of that is already staged for this batch"
+          : "The input slot is full",
+      };
 }
 /** Goods put into the input slot. The caller has asked `handRoom`. */
 export const handLoad = (

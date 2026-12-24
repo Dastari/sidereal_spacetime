@@ -1,5 +1,5 @@
 import type { MapZone, ZoneAnchor } from "./zones";
-import { SOLAR_SYSTEM } from "./solar-system";
+import { NAMED_BODIES } from "./star-systems";
 import { SPACE_VISTAS, DEFAULT_SPACE_VISTA } from "./environment";
 export const MAP_WORKSPACE = "universe-map";
 export const MAP_BACKGROUNDS = SPACE_VISTAS.map(
@@ -51,8 +51,30 @@ export interface AsteroidField extends MapPoint {
   maxRadius: number;
   resources: { resource: string; chance: number }[];
 }
+export interface MapGate {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  /** Direction ships face on arrival/departure, radians (0 = +Y). */
+  heading: number;
+  /** Look ID from `@sidereal/content/jump-gates` ("halves" | "ring"). */
+  look?: string;
+  destinationSystemId?: string;
+  destinationGateId?: string;
+}
+export interface MapDepot {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  /** Service radius in metres (fuel and station ammo shop). */
+  radiusM: number;
+}
 export interface SystemMapDocument {
   zones?: MapZone[];
+  gates?: MapGate[];
+  depots?: MapDepot[];
   color?: string;
   version: 1;
   id: string;
@@ -102,6 +124,25 @@ export function newSystemMap(
     fields: [],
   };
 }
+export function newMapGate(id: string, x = 0, y = 0): MapGate {
+  return {
+    id,
+    name: "New jump gate",
+    x,
+    y,
+    heading: 0,
+    look: "halves",
+  };
+}
+export function newMapDepot(id: string, x = 0, y = 0): MapDepot {
+  return {
+    id,
+    name: "New service depot",
+    x,
+    y,
+    radiusM: 250,
+  };
+}
 export function newAsteroidField(id: string, x = 0, y = 0): AsteroidField {
   return {
     id,
@@ -126,18 +167,18 @@ export function newAsteroidField(id: string, x = 0, y = 0): AsteroidField {
 }
 
 export function mapBodyName(id: string, fallback: string) {
-  return SOLAR_SYSTEM.bodies.find((b) => b.id === id)?.name ?? fallback;
+  return NAMED_BODIES.find((b) => b.id === id)?.name ?? fallback;
 }
 export function mapBodyRole(
   body: Pick<MapBody, "id" | "kind" | "parentId">,
   bodies?: readonly MapBody[],
 ) {
-  const source = SOLAR_SYSTEM.bodies.find((b) => b.id === body.id);
+  const source = NAMED_BODIES.find((b) => b.id === body.id);
   const parentId =
     body.parentId === undefined ? source?.parentId : body.parentId;
   const parent =
     bodies?.find((b) => b.id === parentId) ??
-    SOLAR_SYSTEM.bodies.find((b) => b.id === parentId);
+    NAMED_BODIES.find((b) => b.id === parentId);
   return parent && parent.kind !== "star" ? "moon" : body.kind;
 }
 /** Stable parent-first outline, including malformed/orphan local drafts without hiding data. */
@@ -158,7 +199,7 @@ export function mapBodyOutline(bodies: readonly MapBody[]) {
 }
 
 export function mapBodyMetadata(id: string) {
-  const b = SOLAR_SYSTEM.bodies.find((b) => b.id === id);
+  const b = NAMED_BODIES.find((b) => b.id === id);
   return b
     ? { parentId: b.parentId, appearance: b.appearance, seed: b.seed }
     : {};

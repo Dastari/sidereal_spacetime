@@ -7,11 +7,14 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
+import { touchShipAtmosphere } from "./airlock-field";
+import { invalidateShipVoxelBreaches } from "./compartment-pressure";
 import { prefabBindingOf } from "./combat-damage";
 import { constructionCollision } from "./construction-doors";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { transaction } from "./inventory";
 import { commitPin } from "./item-definitions";
+import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { recordLifecycleEvent } from "./lifecycle";
 import {
   archiveJson,
@@ -52,11 +55,14 @@ import type { PowerDevice } from "@sidereal/sim/ship-power";
 import { emptyStructure } from "@sidereal/sim/structure-strike";
 import { metresToVoxel } from "@sidereal/sim/ship-voxel-damage";
 import {
+  REPAIR_PATCH_KIT_ITEM_ID,
   installRepairBay,
   loadDrone,
+  repairPatchKitsForIntegrity,
   stepRepairBay,
   type RepairBay,
 } from "@sidereal/sim/repair-drones";
+import { noteHullRepair } from "./scrap";
 import {
   queueRepairBatch,
   runBatch,
@@ -580,7 +586,12 @@ export function transferRepairStock(
           newItem = { ...staged, ...placed };
         }
         db.inventoryItem.insert(newItem);
-        commitPin(ctx, a.defs, newItemId);
+        commitPin(
+          ctx,
+          a.defs,
+          newItemId,
+          args.definitionId in REPAIR_RECIPES ? CRAFTED_ITEM_SOURCE : undefined,
+        );
         recordLifecycleEvent(
           ctx,
           {
@@ -760,7 +771,17 @@ function targets(
       hp: r.integrity,
       revision: 1,
     };
-    finish.set(key, () => ctx.db.shipVoxelDamage.id.delete(r.id));
+    finish.set(key, () => {
+      ctx.db.shipVoxelDamage.id.delete(r.id);
+      noteHullRepair(
+        ctx,
+        shipId,
+        r,
+        repairPatchKitsForIntegrity(Math.max(0.01, 1 - r.integrity)),
+      );
+      invalidateShipVoxelBreaches(shipId);
+      touchShipAtmosphere(ctx, shipId);
+    });
   }
   for (const r of scan
     ? components.by_ship.filter(shipId)

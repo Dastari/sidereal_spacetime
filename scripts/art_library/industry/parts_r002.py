@@ -1,4 +1,7 @@
-"""Draft intermediate stock. blender -b --python-exit-code 1 -P scripts/art_library/industry/parts_r002.py"""
+"""Draft intermediate stock. blender -b --python-exit-code 1 -P scripts/art_library/industry/parts_r002.py [-- names]"""
+
+import random
+import sys
 
 import bpy
 from math import pi, sin, cos
@@ -6,6 +9,8 @@ from pathlib import Path
 
 out = Path.cwd() / "assets/art-library/industry/r002"
 out.mkdir(parents=True, exist_ok=True)
+# Only these are written; without names, all of them.
+only = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
@@ -87,12 +92,13 @@ def ring(z, r, t, m):
 
 
 def save(id):
-    bpy.ops.export_scene.gltf(
-        filepath=str(out / (id + ".glb")),
-        export_format="GLB",
-        export_apply=True,
-        export_animations=False,
-    )
+    if not only or id in only:
+        bpy.ops.export_scene.gltf(
+            filepath=str(out / (id + ".glb")),
+            export_format="GLB",
+            export_apply=True,
+            export_animations=False,
+        )
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete()
 
@@ -170,6 +176,8 @@ for i, (id, m) in enumerate(
         [white, green, light, violet, brass, pink, amber, red],
     )
 ):
+    if id == "phase-quartz-lattice":  # Cut and set, further down.
+        continue
     disc(0.022, 0.35, 0.045, black, 8)
     disc(0.048, 0.32, 0.026, iron, 8)
     for j in range(7):
@@ -488,3 +496,114 @@ for i, grade in enumerate(("light", "medium", "heavy", "reactive")):
             if grade == "reactive":
                 piece((x, y, 0.24), (0.045, 0.151, 0.015), amber)
     save("armor-plate." + grade + ".sm")
+
+# Goods of the production chains (#1045).
+# A welded section of a ship's frame: two rails, three ribs and a brace.
+for y in (-0.17, 0.17):
+    piece((0, y, 0.045), (0.56, 0.06, 0.09), iron)
+    piece((0, y, 0.095), (0.5, 0.024, 0.014), slate)
+for x in (-0.25, 0, 0.25):
+    piece((x, 0, 0.045), (0.05, 0.3, 0.07), slate if x else iron)
+for x in (-0.125, 0.125):
+    piece((x, 0, 0.045), (0.3, 0.032, 0.044), iron, angle=(0, 0, 0.92 if x < 0 else -0.92))
+for x in (-0.25, 0.25):
+    for y in (-0.17, 0.17):
+        piece((x, y, 0.06), (0.086, 0.086, 0.1), amber)
+        piece((x, y, 0.114), (0.036, 0.036, 0.018), black, 6)
+save("metal-frame")
+
+# A tin of hull paint: the colour stands in the open top and runs over the rim.
+disc(0.15, 0.3, 0.3, white, 20)
+for z in (0.014, 0.29):
+    disc(z, 0.326, 0.03, slate, 20)
+disc(0.148, 0.308, 0.13, blue, 20)
+disc(0.305, 0.27, 0.014, light, 20)
+for a, l in ((-1.9, 0.15), (-1.55, 0.1), (-1.25, 0.18)):
+    piece(
+        (0.158 * cos(a), 0.158 * sin(a), 0.3 - l / 2),
+        (0.034, 0.03, l),
+        light,
+        8,
+    )
+for x in (-1, 1):
+    piece((x * 0.164, 0, 0.235), (0.03, 0.05, 0.05), black)
+for j in range(7):
+    a = pi * (j + 0.5) / 7
+    piece(
+        (0.17 * cos(a), 0, 0.24 + 0.2 * sin(a)),
+        (0.016, 0.016, 0.1),
+        iron,
+        angle=(0, -a, 0),
+    )
+save("hull-paint")
+
+# Slag: broken black glass, still glowing where it cracked.
+dice = random.Random(1045)
+piece((0, 0, 0.05), (0.3, 0.27, 0.1), amber, 9, taper=0.8)
+for j in range(12):
+    low = j < 8
+    a, d = j * pi / 4 if low else j * pi / 2 + 0.4, 0.15 if low else 0.055
+    wide = dice.uniform(0.13, 0.17)
+    piece(
+        (d * cos(a), d * sin(a), 0.055 if low else 0.135),
+        (wide, wide * 0.8, dice.uniform(0.09, 0.12)),
+        (black, slate, black, iron)[j % 4],
+        5 + j % 2,
+        (dice.uniform(-0.6, 0.6), dice.uniform(-0.6, 0.6), dice.uniform(0, 3)),
+        0.72,
+    )
+save("slag")
+
+# A tray of leafy greens under a grow lamp.
+piece((0, 0, 0.05), (0.48, 0.34, 0.1), slate)
+piece((0, 0, 0.098), (0.42, 0.28, 0.02), black)
+for x in (-0.13, 0, 0.13):
+    for y in (-0.075, 0.075):
+        for ring_ in range(2):
+            n = 6 - ring_
+            for j in range(n):
+                a = 2 * pi * j / n + ring_ * 0.5 + x
+                r, lean = (0.05, 0.95) if ring_ == 0 else (0.024, 0.45)
+                piece(
+                    (x + r * cos(a), y + r * sin(a), 0.135 + ring_ * 0.03),
+                    (0.05, 0.02, 0.1),
+                    white if ring_ and j % 2 else green,
+                    6,
+                    (0, lean, a),
+                    0.5,
+                )
+for x in (-0.215, 0.215):
+    piece((x, 0, 0.17), (0.026, 0.04, 0.24), iron)
+piece((0, 0, 0.292), (0.46, 0.06, 0.03), iron)
+piece((0, 0, 0.274), (0.38, 0.035, 0.012), light)
+save("greens")
+
+# A quantum fuel canister: a glowing core in a caged flask, 25 kg.
+disc(0.3, 0.17, 0.42, violet, 16)
+for z in (0.05, 0.55):
+    disc(z, 0.29, 0.1, slate, 12)
+    disc(z, 0.302, 0.03, brass, 12)
+disc(0.3, 0.215, 0.05, iron, 12)
+for j in range(4):
+    a = pi / 4 + j * pi / 2
+    piece((0.118 * cos(a), 0.118 * sin(a), 0.3), (0.036, 0.036, 0.44), white, angle=(0, 0, a))
+disc(0.62, 0.15, 0.05, iron, 12, 0.7)
+for x in (-0.07, 0.07):
+    piece((x, 0, 0.66), (0.024, 0.036, 0.1), black)
+piece((0, 0, 0.71), (0.17, 0.04, 0.03), amber)
+save("quantum-canister")
+
+# Worked crystal: seven cut hexagons of one size in a frame, where the raw quartz is a wild cluster.
+disc(0.018, 0.37, 0.036, black, 6)
+disc(0.045, 0.35, 0.03, iron, 6)
+for j in range(6):
+    a = j * pi / 3
+    piece((0.163 * cos(a), 0.163 * sin(a), 0.068), (0.026, 0.06, 0.05), iron, 0, (0, 0, a))
+for j in range(7):
+    a = j * pi / 3 + pi / 6
+    d = 0.099 if j < 6 else 0
+    h = 0.075 if j < 6 else 0.115
+    at = (d * cos(a), d * sin(a))
+    piece((*at, 0.055 + h / 2), (0.108, 0.0935, h), pink, 6)
+    piece((*at, 0.055 + h + 0.018), (0.1, 0.0866, 0.036), pink, 6, taper=0.52)
+save("phase-quartz-lattice")

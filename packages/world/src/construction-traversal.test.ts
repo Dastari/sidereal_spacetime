@@ -10,14 +10,9 @@ import {
   createNativeTraversalCompiler,
   type TraversalInstallation,
 } from "@sidereal/sim/construction-traversal";
-vi.mock("spacetimedb/server", () => ({
-  SenderError: class extends Error {},
-  table: () => ({}),
-  t: new Proxy(
-    {},
-    { get: () => () => ({ primaryKey: () => ({}), unique: () => ({}) }) },
-  ),
-}));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 vi.mock("./auth", () => ({
   requireGame: (ctx: any) => {
     if (!ctx.admitted) throw Error("game admission denied");

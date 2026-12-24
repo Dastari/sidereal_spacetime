@@ -93,6 +93,8 @@ describe("a scenario with an owner, a guest and a stranger", () => {
         ctx.db.characterPlace.id.delete(place.id);
       for (const sight of [...ctx.db.characterSight.iter()])
         ctx.db.characterSight.id.delete(sight.id);
+      for (const reach of [...ctx.db.characterCargoReach.iter()])
+        ctx.db.characterCargoReach.id.delete(reach.id);
     });
     if (db.characterPlace.count() !== 0n) untrue.push(`${what}: not emptied`);
     same("upgraded");
@@ -222,20 +224,12 @@ describe("a scenario with an owner, a guest and a stranger", () => {
   // position, and never inventory, vitals or the player's own combat.
   test("walking runs only the views that show or measure a position", () => {
     // Which rooms a visitor sees comes from character_sight (#511), not from the position.
-    const guest = [
-      "currentInteriorCrew",
-      "ownCharacters",
-      "ownReachableCargoContainers",
-      "ownReachableCargoItems",
-      "ownReachableCargoSlotPolicies",
-    ];
+    // Which crates a character can reach comes from character_cargo_reach (#758), not from the position.
+    const guest = ["currentInteriorCrew", "ownCharacters"];
     const own = [
       "currentInteriorCrew",
       "ownCharacters",
       "ownInteractions",
-      "ownReachableCargoContainers",
-      "ownReachableCargoItems",
-      "ownReachableCargoSlotPolicies",
       "ownShipSwitches",
     ];
     expect({

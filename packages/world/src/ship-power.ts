@@ -10,10 +10,7 @@ import { laserPulseJ } from "@sidereal/sim/ship-defense";
 import { straightCruise } from "@sidereal/sim/ifcs";
 import { consumeInputControl } from "./input-control";
 /** S4-2: installed state owns joules; S4-1 compiles only topology and pinned rules. */
-import {
-  SHARED_SYSTEM_MAX_SHIPS,
-  SHARED_SYSTEM_SEED,
-} from "@sidereal/content/shared-system";
+import { SHARED_SYSTEM_MAX_SHIPS } from "@sidereal/content/shared-system";
 import { prefabPowerFactor as legacyPrefabPowerFactor } from "@sidereal/sim/combat-damage";
 import { recordLifecycleEvent } from "./lifecycle";
 import { t } from "spacetimedb/server";
@@ -29,7 +26,12 @@ import {
   powerDevices,
   stepPower,
   POWER_STEP_SECONDS,
+  type PowerDevice,
 } from "@sidereal/sim/ship-power";
+import {
+  JUMP_DRIVE_NOMINAL_POWER_KW,
+  isJumpDrivePreCommitPhase,
+} from "@sidereal/sim/jump-drive";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { prefabBindingOf } from "./combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
@@ -67,14 +69,17 @@ import {
   saveFigures,
   settleCharge,
   withFigures,
+  tanksOf,
 } from "./ship-running";
-import { shipMotionsIn } from "./ship-motion";
+import { shipMotionsIn, type ShipMotionRow } from "./ship-motion";
+import { systemsWithShips } from "./star-system";
 import {
-  notePowerVerified,
-  powerReverifyDue,
+  noteSafetyChecked,
+  safetyCheckDue,
   setShipRest,
   shipRestOf,
   wakeShipPower,
+  warnUnwokenDrift,
 } from "./ship-rest";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -140,7 +145,7 @@ function reconcile(
   shipId: string,
   catalog: string,
   compiled: PrefabShipSystemsCompile,
-  policy: "issue" | "compile" | "legacy",
+  policy: "issue" | "compile" | "legacy" | "refit",
 ) {
   let changed = false;
   /** Before the first change: which devices store energy is about to be another list. */
@@ -194,7 +199,7 @@ function reconcile(
         id,
         shipId,
         capacityL,
-        remainingL: policy === "compile" ? 0 : capacityL,
+        remainingL: policy === "compile" || policy === "refit" ? 0 : capacityL,
       });
     recordLifecycleEvent(
       ctx,
@@ -210,13 +215,50 @@ function reconcile(
       { mountId: d.id, energyJ, policy },
     );
   }
+  const fuel = new Map(
+    tanksOf(ctx.db, shipId).map((tank) => [tank.id, tank.remainingL]),
+  );
+  let spareJ = 0,
+    spareL = 0;
   for (const row of old)
     if (!seen.has(row.id)) {
       change();
+      spareJ += row.energyJ;
+      spareL += fuel.get(row.id) ?? 0;
       retire(ctx, row);
     }
+  if (policy === "refit") pourOver(ctx, shipId, devices, spareJ, spareL);
   if (changed) syncFuel(ctx.db, shipId);
   return changed ? devicesOf(ctx.db, shipId) : old;
+}
+/** A shipyard fills what it leaves in the ship with what was in the tanks and batteries that it took
+ * out. New ones are empty, so changing parts never makes fuel or charge. */
+function pourOver(
+  ctx: Context,
+  shipId: string,
+  devices: ReturnType<typeof powerDevices>,
+  energyJ: number,
+  fuelL: number,
+) {
+  const capacityJ = new Map(devices.map((d) => [d.id, d.capacityJ]));
+  for (const row of devicesOf(ctx.db, shipId)) {
+    const more = Math.min(
+      energyJ,
+      (capacityJ.get(row.mountId) ?? 0) - row.energyJ,
+    );
+    if (!(more > 0)) continue;
+    energyJ -= more;
+    ctx.db.shipPowerDevice.id.update({ ...row, energyJ: row.energyJ + more });
+  }
+  for (const tank of tanksOf(ctx.db, shipId)) {
+    const more = Math.min(fuelL, tank.capacityL - tank.remainingL);
+    if (!(more > 0)) continue;
+    fuelL -= more;
+    ctx.db.shipPropellant.id.update({
+      ...tank,
+      remainingL: tank.remainingL + more,
+    });
+  }
 }
 function retire(
   ctx: Context,
@@ -248,7 +290,11 @@ function retire(
   ctx.db.shipPowerDevice.id.delete(row.id);
 }
 /** Called only by trusted prefab install. Existing matching devices retain their UUID/J. */
-export function installPrefabPower(ctx: Context, shipId: string) {
+export function installPrefabPower(
+  ctx: Context,
+  shipId: string,
+  policy: "issue" | "refit" = "issue",
+) {
   const marker = ctx.db.shipPowerInstallation.shipId.find(shipId);
   if (!marker)
     ctx.db.shipPowerInstallation.insert({
@@ -273,7 +319,7 @@ export function installPrefabPower(ctx: Context, shipId: string) {
       });
   }
   const pinned = pinnedShip(ctx, shipId);
-  reconcile(ctx, shipId, pinned.binding.catalog, compile(ctx, pinned), "issue");
+  reconcile(ctx, shipId, pinned.binding.catalog, compile(ctx, pinned), policy);
   ctx.db.shipPowerState.shipId.delete(shipId);
   dropPowerLevel(ctx.db, shipId);
   wakeShipPower(ctx.db, shipId);
@@ -480,12 +526,19 @@ export function stepShipPower(ctx: Context) {
     solvedMicros: 0n,
   };
   const last = fleetSolve(ctx.db) ?? { tick: 0n, micros: 0n };
-  const admitted = [];
-  for (const motion of shipMotionsIn(ctx.db, SHARED_SYSTEM_SEED.systemId)) {
-    admitted.push(motion);
-    if (admitted.length > SHARED_SYSTEM_MAX_SHIPS) break;
+  const admitted: ShipMotionRow[] = [];
+  let valid = true;
+  // Every star system has a limit of its own.
+  for (const systemId of systemsWithShips(ctx.db)) {
+    let count = 0;
+    for (const motion of shipMotionsIn(ctx.db, systemId)) {
+      if (++count > SHARED_SYSTEM_MAX_SHIPS) {
+        valid = false;
+        break;
+      }
+      admitted.push(motion);
+    }
   }
-  const valid = admitted.length <= SHARED_SYSTEM_MAX_SHIPS;
   // Nothing solves during an overflow, so the stamp must not advance. It also never
   // goes back: rows solved ahead of a rewound clock stay in the future and are refused.
   // A repeated tick keeps its first solve time, so the repeat cannot extend its 100 ms life.
@@ -518,25 +571,28 @@ export function stepShipPower(ctx: Context) {
   const current = new Set<string>();
   const written = new Set<string>();
   const awakeMotions: typeof admitted = [];
+  const safetyRecheck = new Set<string>();
   for (const motion of admitted) {
     const shipId = motion.shipId;
     const rest = shipRestOf(ctx.db, shipId);
-    if (
-      rest?.power &&
-      tick > last.tick &&
-      !powerReverifyDue(shipId, tick) &&
-      ctx.db.ship.id.find(shipId) &&
-      !ctx.db.shipSystemsDirty.shipId.find(shipId) &&
-      !ctx.db.station?.shipId.find(shipId)?.occupantId &&
-      ctx.db.shipTransit?.shipId.find(shipId)?.reason !== "" &&
-      !ctx.db.shipAfterburner?.shipId.find(shipId)?.mode &&
-      burnTickOf(ctx.db, shipId) < last.tick &&
-      (ctx.db.shipPowerLevel
-        ? !!ctx.db.shipPowerLevel.shipId.find(shipId)
-        : !!ctx.db.shipPowerState.shipId.find(shipId))
-    ) {
-      current.add(shipId);
-      continue;
+    if (rest?.power && tick > last.tick) {
+      const safetyDue = safetyCheckDue(shipId, "power", tick);
+      const fastGuardsOk =
+        Boolean(ctx.db.ship.id.find(shipId)) &&
+        !ctx.db.shipSystemsDirty.shipId.find(shipId) &&
+        !ctx.db.station?.shipId.find(shipId)?.occupantId &&
+        ctx.db.shipTransit?.shipId.find(shipId)?.reason !== "" &&
+        !ctx.db.shipAfterburner?.shipId.find(shipId)?.mode &&
+        !shipJumpDriveDevice(ctx.db, shipId) &&
+        burnTickOf(ctx.db, shipId) < last.tick &&
+        (ctx.db.shipPowerLevel
+          ? !!ctx.db.shipPowerLevel.shipId.find(shipId)
+          : !!ctx.db.shipPowerState.shipId.find(shipId));
+      if (fastGuardsOk && !safetyDue) {
+        current.add(shipId);
+        continue;
+      }
+      if (safetyDue) safetyRecheck.add(shipId);
     }
     awakeMotions.push(motion);
   }
@@ -579,6 +635,7 @@ export function stepShipPower(ctx: Context) {
       ctx.db.shipSystemsDirty.shipId.find(shipId) ||
       row.instanceRevision !== instance.revision
     ) {
+      if (safetyRecheck.has(shipId)) warnUnwokenDrift(shipId, "power");
       invalidate(ctx, shipId, previous, last.tick);
       continue;
     }
@@ -598,6 +655,7 @@ export function stepShipPower(ctx: Context) {
     const serviceRoutes = persistedServiceRoutesOf(ctx.db, shipId);
     const compiled = compile(ctx, pinned, serviceRoutes);
     if (compiled.inputHash !== row.inputHash) {
+      if (safetyRecheck.has(shipId)) warnUnwokenDrift(shipId, "power");
       markShipSystemsDirty(ctx, shipId, "backfill");
       invalidate(ctx, shipId, previous, last.tick);
       continue;
@@ -628,38 +686,14 @@ export function stepShipPower(ctx: Context) {
         consumeInputControl(ctx, actor.id))
         ? "cruise"
         : "combat";
-    const fuel = shipSystemsAvailability(compiled, mode);
-    // A reactor needs a connected fuel source to start.
-    // An intact but starved source is stopped without damaging any installed store.
-    const devices = powerDevices(compiled.input, mode).map((d) =>
-      d.generationW > 0 && (fuel[d.id]?.fuel ?? 1) < 1
-        ? { ...d, generationW: 0, demandW: 0, idleW: 0 }
-        : d,
+    const { fuel, devices, isolated } = prepareShipPowerDevices(
+      ctx.db,
+      shipId,
+      compiled,
+      installed,
+      mode,
+      fieldActive,
     );
-    // Settle the previous flight impulse even if a switch just opened.
-    // Do not simulate destruction or discharge storage when a device is isolated.
-    const isolated = new Set<string>();
-    // Transit temporarily cuts the bus from spool-up through drop. Keep physical switch settings.
-    // A dark ship gives its shields and weapons no power either.
-    if (fieldActive || isRunningDark(ctx.db, shipId)) {
-      const combat = new Set(
-        compiled.input.catalog.components
-          .filter((c) => c.weapon || c.id.startsWith("shield-"))
-          .map((c) => c.id),
-      );
-      for (const p of compiled.input.components)
-        if (combat.has(p.componentId)) isolated.add(p.id);
-    }
-    for (const sw of ctx.db.shipDeviceSwitch.by_ship.filter(shipId)) {
-      if (!sw.enabled) {
-        const device = installed.find((d) => d.id === sw.deviceId);
-        if (device) isolated.add(device.mountId);
-      }
-    }
-    for (const d of devices) {
-      if (!isolated.has(d.id)) continue;
-      d.generationW = d.demandW = d.idleW = 0;
-    }
     const driveSupply = applyPropulsionLoad(
       ctx.db,
       shipId,
@@ -741,11 +775,23 @@ export function stepShipPower(ctx: Context) {
       fieldActive,
     );
     const lines = shipLinesDevice(ctx, shipId);
+    const jumpDrive = shipJumpDriveDevice(ctx.db, shipId);
+    const extraDevices = [
+      ...(lines ? [lines] : []),
+      ...(jumpDrive ? [jumpDrive] : []),
+    ];
+    let powerNetworks: Parameters<typeof stepPower>[1] =
+      compiled.report.networks;
+    if (lines) powerNetworks = joinLines(powerNetworks, devices);
+    if (jumpDrive)
+      powerNetworks = joinPowerDevice(
+        powerNetworks,
+        devices,
+        JUMP_DRIVE_POWER_DEVICE_ID,
+      );
     const result = stepPower(
-      lines ? [...devices, lines] : devices,
-      lines
-        ? joinLines(compiled.report.networks, devices)
-        : compiled.report.networks,
+      extraDevices.length ? [...devices, ...extraDevices] : devices,
+      powerNetworks,
       installed.map((r) => ({
         id: r.mountId,
         uuid: r.id,
@@ -755,7 +801,7 @@ export function stepShipPower(ctx: Context) {
     );
     let devicesSteady = true;
     for (const state of result.devices) {
-      if (state.id === lines?.id) continue;
+      if (state.id === lines?.id || state.id === jumpDrive?.id) continue;
       const old = installed.find((r) => r.id === state.uuid)!;
       if (old.energyJ !== state.energyJ || old.running !== state.running)
         devicesSteady = false;
@@ -825,6 +871,7 @@ export function stepShipPower(ctx: Context) {
       }
     }
     if (lines) supply[lines.id] = result.supply[lines.id] ?? 0;
+    if (jumpDrive) supply[jumpDrive.id] = result.supply[jumpDrive.id] ?? 0;
     for (const charge of chargeLasers) charge(supply);
     advanceBays?.(supply);
     const coreIds = compiled.input.components
@@ -879,7 +926,10 @@ export function stepShipPower(ctx: Context) {
       generationW:
         result.networks.reduce((n, r) => n + r.generationJ, 0) /
         POWER_STEP_SECONDS,
-      demandW: devices.reduce((n, d) => n + d.demandW, lines?.demandW ?? 0),
+      demandW: devices.reduce(
+        (n, d) => n + d.demandW,
+        (lines?.demandW ?? 0) + (jumpDrive?.demandW ?? 0),
+      ),
       brownout: result.networks.some((r) => r.brownout),
       corePowered,
       supplyJson,
@@ -914,16 +964,20 @@ export function stepShipPower(ctx: Context) {
       lasersSteady &&
       (advanceBays ? advanceBays.steady : true) &&
       !lines &&
+      !jumpDrive &&
       disrupted.size === 0 &&
       mode === "combat" &&
       !fieldActive &&
       !station?.occupantId &&
       marker.policy !== "legacy-pending";
     if (canRest) {
-      setShipRest(ctx.db, shipId, { power: true, checkedTick: tick });
-      notePowerVerified(shipId, tick);
-    } else if (shipRestOf(ctx.db, shipId)?.power) {
-      setShipRest(ctx.db, shipId, { power: false });
+      noteSafetyChecked(shipId, "power", tick);
+      if (!shipRestOf(ctx.db, shipId)?.power)
+        setShipRest(ctx.db, shipId, { power: true, checkedTick: tick });
+    } else {
+      if (safetyRecheck.has(shipId)) warnUnwokenDrift(shipId, "power");
+      if (shipRestOf(ctx.db, shipId)?.power)
+        setShipRest(ctx.db, shipId, { power: false });
     }
   }
   // The shared stamp must never vouch for a ship this step did not solve, such as one
@@ -1270,5 +1324,174 @@ export function ownShipPowerDevices(ctx: ReadContext) {
         running,
       }),
     ),
+  );
+}
+
+/** Power network device ID injected into `stepShipPower` while a jump drive charges or opens. */
+export const JUMP_DRIVE_POWER_DEVICE_ID = "jump-drive";
+
+function jumpDriveLoadDevice(): PowerDevice {
+  return {
+    id: JUMP_DRIVE_POWER_DEVICE_ID,
+    definition: JUMP_DRIVE_POWER_DEVICE_ID,
+    alive: true,
+    demandW: JUMP_DRIVE_NOMINAL_POWER_KW * 1000,
+    idleW: 0,
+    generationW: 0,
+    capacityJ: 0,
+    dischargeW: 0,
+    chargeW: 0,
+    priority: 3,
+  };
+}
+
+/** Active jump-drive power load for `stepShipPower`, or undefined when idle/in-light/cooling. */
+function shipJumpDriveDevice(
+  db: Pick<Db, "shipJumpDrive">,
+  shipId: string,
+): PowerDevice | undefined {
+  // Older ship-power tests omit the jump-drive table.
+  const row = db.shipJumpDrive?.shipId.find(shipId);
+  if (!row?.installed || !isJumpDrivePreCommitPhase(row.phase)) {
+    return undefined;
+  }
+  return jumpDriveLoadDevice();
+}
+
+/** Attaches `deviceId` to the ship's strongest power network island. */
+function joinPowerDevice<
+  N extends { channel: string; members: readonly string[] },
+>(networks: readonly N[], devices: readonly PowerDevice[], deviceId: string) {
+  const watts = new Map(devices.map((d) => [d.id, d.generationW]));
+  let best: N | undefined,
+    most = -1;
+  for (const net of networks) {
+    if (net.channel !== "power") continue;
+    const sum = net.members.reduce((n, id) => n + (watts.get(id) ?? 0), 0);
+    if (sum > most) [best, most] = [net, sum];
+  }
+  return networks.map((net) => ({
+    channel: net.channel as "power",
+    members: net === best ? [...net.members, deviceId] : [...net.members],
+  }));
+}
+
+/**
+ * Shared power-device preparation used by both `stepShipPower` and
+ * `availableJumpDrivePowerKw`: reactor fuel starvation, running-dark/supercruise
+ * combat isolation, and manual device switches.
+ */
+function prepareShipPowerDevices(
+  db: Db,
+  shipId: string,
+  compiled: PrefabShipSystemsCompile,
+  installed: readonly { id: string; mountId: string }[],
+  mode: "combat" | "cruise",
+  fieldActive: boolean,
+) {
+  const fuel = shipSystemsAvailability(compiled, mode);
+  // A reactor needs a connected fuel source to start.
+  // An intact but starved source is stopped without damaging any installed store.
+  const devices = powerDevices(compiled.input, mode).map((d) =>
+    d.generationW > 0 && (fuel[d.id]?.fuel ?? 1) < 1
+      ? { ...d, generationW: 0, demandW: 0, idleW: 0 }
+      : d,
+  );
+  // Settle the previous flight impulse even if a switch just opened.
+  // Do not simulate destruction or discharge storage when a device is isolated.
+  const isolated = new Set<string>();
+  // Transit temporarily cuts the bus from spool-up through drop. Keep physical switch settings.
+  // A dark ship gives its shields and weapons no power either.
+  if (fieldActive || isRunningDark(db, shipId)) {
+    const combat = new Set(
+      compiled.input.catalog.components
+        .filter((c) => c.weapon || c.id.startsWith("shield-"))
+        .map((c) => c.id),
+    );
+    for (const p of compiled.input.components)
+      if (combat.has(p.componentId)) isolated.add(p.id);
+  }
+  for (const sw of db.shipDeviceSwitch.by_ship.filter(shipId)) {
+    if (!sw.enabled) {
+      const device = installed.find((d) => d.id === sw.deviceId);
+      if (device) isolated.add(device.mountId);
+    }
+  }
+  for (const d of devices) {
+    if (!isolated.has(d.id)) continue;
+    d.generationW = d.demandW = d.idleW = 0;
+  }
+  return { fuel, devices, isolated };
+}
+
+/**
+ * Returns the exact power (kW) available to `shipId`'s jump drive right now.
+ * Uses the live `stepShipPower` supply while charging/opening, or runs a pure
+ * read-only `stepPower` trial through the shared `prepareShipPowerDevices` path.
+ */
+export function availableJumpDrivePowerKw(
+  ctx: Pick<Context, "db" | "timestamp">,
+  shipId: string,
+): number {
+  const powerState = ctx.db.shipPowerState.shipId.find(shipId);
+  if (powerState) {
+    if (!powerState.corePowered) return 0;
+    const supply = JSON.parse(powerState.supplyJson) as Record<string, number>;
+    if (JUMP_DRIVE_POWER_DEVICE_ID in supply) {
+      return (
+        Math.max(0, Math.min(1, supply[JUMP_DRIVE_POWER_DEVICE_ID] ?? 0)) *
+        JUMP_DRIVE_NOMINAL_POWER_KW
+      );
+    }
+  }
+
+  const instance = ctx.db.constructionInstance.id.find(shipId);
+  const binding = instance && prefabBindingOf(instance);
+  if (!instance || !binding) return 0;
+  const installed = devicesOf(ctx.db, shipId);
+  if (installed.length === 0) return 0;
+
+  const serviceRoutes = persistedServiceRoutesOf(ctx.db, shipId);
+  const compiled = compile(ctx, { instance, binding }, serviceRoutes);
+  const fieldActive = ctx.db.shipTransit.shipId.find(shipId)?.reason === "";
+  const { devices } = prepareShipPowerDevices(
+    ctx.db,
+    shipId,
+    compiled,
+    installed,
+    fieldActive ? "cruise" : "combat",
+    fieldActive,
+  );
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const disrupted = new Set(
+    [...ctx.db.shipDisruption.by_ship.filter(shipId)]
+      .filter((row) => row.untilMicros > now)
+      .map((row) => row.mountId.replace(/^mount:/, "")),
+  );
+  for (const d of devices) {
+    if (disrupted.has(d.id.replace(/^mount:/, ""))) {
+      d.alive = false;
+      d.demandW = 0;
+      d.generationW = 0;
+    }
+  }
+  const trialDevice = jumpDriveLoadDevice();
+  const trial = stepPower(
+    [...devices, trialDevice],
+    joinPowerDevice(
+      compiled.report.networks,
+      devices,
+      JUMP_DRIVE_POWER_DEVICE_ID,
+    ),
+    installed.map((r) => ({
+      id: r.mountId,
+      uuid: r.id,
+      energyJ: r.energyJ,
+      running: r.running,
+    })),
+  );
+  return (
+    Math.max(0, Math.min(1, trial.supply[JUMP_DRIVE_POWER_DEVICE_ID] ?? 0)) *
+    JUMP_DRIVE_NOMINAL_POWER_KW
   );
 }

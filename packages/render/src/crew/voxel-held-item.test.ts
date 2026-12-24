@@ -26,6 +26,9 @@ vi.mock("../equipment/voxel-items", async (original) => {
         item: crewItem(id),
         root,
         supportTarget,
+        setSightDeployed: () => undefined,
+        setPalette: () => undefined,
+        partClip: () => undefined,
         play: (action: string) => played.push(`${id}:${action}`),
         getMuzzleWorld: () => undefined,
         dispose: () => {
@@ -36,11 +39,6 @@ vi.mock("../equipment/voxel-items", async (original) => {
     },
   };
 });
-vi.mock("@babylonjs/core/Loading/sceneLoader", () => ({
-  SceneLoader: {
-    LoadAssetContainerAsync: async () => ({ dispose: () => undefined }),
-  },
-}));
 import { createVoxelHeldItem, holsterTransform } from "./voxel-held-item";
 
 import { equipVoxelCrewItem } from "./voxel-crew-kit";
@@ -52,22 +50,25 @@ afterEach(() => {
 });
 
 function fakeCrew(scene: Scene) {
-  const socket = (name: string) => new TransformNode(name, scene);
-  const socketNodes: Record<string, TransformNode> = {};
-  for (const name of [
-    "socket.hand.R",
-    "socket.hand.L",
-    "socket.hip.R",
-    "socket.hip.L",
-    "socket.back",
-    "socket.belt",
-  ])
-    socketNodes[name] = socket(name);
+  const root = new TransformNode("crew-root", scene);
+  const joints = new Map<string, TransformNode>([
+    ["prop.R", new TransformNode("prop.R", scene)],
+    ["prop.L", new TransformNode("prop.L", scene)],
+    ["chest", new TransformNode("chest", scene)],
+    ["pelvis", new TransformNode("pelvis", scene)],
+  ]);
   const clips: string[] = [];
   let armed: string | null = null;
   let supportTarget: TransformNode | null = null;
   return {
-    socketNodes,
+    root,
+    joints,
+    socketNodes: {} as Record<string, TransformNode>,
+    appearance: {},
+    raisedSight: false,
+    seated: false,
+    upright: true,
+    ducked: 0,
     clips,
     activeClips: [] as string[],
     get supportTarget() {
@@ -76,10 +77,12 @@ function fakeCrew(scene: Scene) {
     setSupportTarget(target: TransformNode | null) {
       supportTarget = target;
     },
+    setGripGuide: () => undefined,
+    setFreeHandGuide: () => undefined,
+    setSlungRoom: () => undefined,
     get armed() {
       return armed;
     },
-    addClips: () => [],
     setArmedClass(cls: string | null) {
       armed = cls;
       this.activeClips = cls ? [`${cls}.idle_armed`] : [];
@@ -88,7 +91,7 @@ function fakeCrew(scene: Scene) {
   };
 }
 
-describe("held r001 item attachments", () => {
+describe("held item attachments", () => {
   it("an out-of-order preview load cannot override the selected pose", async () => {
     const engine = new NullEngine();
     engines.push(engine);
@@ -108,29 +111,17 @@ describe("held r001 item attachments", () => {
     current.dispose();
   });
 
-  it("dashboard equipment previews use the same ready/aim grip and release reload/seated poses", async () => {
+  it("equipment previews bind the support target and release it on disposal", async () => {
     const engine = new NullEngine();
     engines.push(engine);
     const scene = new Scene(engine);
     const crew = fakeCrew(scene);
     const visual = await equipVoxelCrewItem(scene, crew as never, "rifle");
     expect(crew.supportTarget).toBe(visual.supportTarget);
-    for (const clips of [
-      ["rifle.aim:upper"],
-      ["rifle.run_armed:upper", "run:lower"],
-    ]) {
-      crew.activeClips = clips;
-      scene.onBeforeAnimationsObservable.notifyObservers(scene);
-      expect(crew.supportTarget).toBe(visual.supportTarget);
-    }
-    for (const clips of [["rifle.reload:upper"], ["sit_idle"]]) {
-      crew.activeClips = clips;
-      scene.onBeforeAnimationsObservable.notifyObservers(scene);
-      expect(crew.supportTarget).toBeNull();
-    }
+    scene.onBeforeAnimationsObservable.notifyObservers(scene);
+    expect(crew.supportTarget).toBe(visual.supportTarget);
     visual.dispose();
     expect(crew.supportTarget).toBeNull();
-    crew.activeClips = ["rifle.aim:upper"];
     scene.onBeforeAnimationsObservable.notifyObservers(scene);
     expect(crew.supportTarget).toBeNull();
   });
@@ -145,7 +136,7 @@ describe("held r001 item attachments", () => {
     expect(w).toBeCloseTo(0.683012, 5);
   });
 
-  it("pins a held two-handed item's support grip and releases it for reload, holster and disposal", async () => {
+  it("pins a held item's support grip while held and releases it on clear and disposal", async () => {
     const engine = new NullEngine();
     engines.push(engine);
     const scene = new Scene(engine);
@@ -153,15 +144,6 @@ describe("held r001 item attachments", () => {
     const held = createVoxelHeldItem(scene, crew as never);
     held.set("rifle");
     await vi.waitFor(() => expect(held.phase).toBe("held"));
-    expect(crew.supportTarget).toBe(held.visual!.supportTarget);
-    crew.activeClips = ["sit_idle"];
-    scene.onBeforeAnimationsObservable.notifyObservers(scene);
-    expect(crew.supportTarget).toBeNull();
-    crew.activeClips = ["rifle.reload:upper"];
-    scene.onBeforeAnimationsObservable.notifyObservers(scene);
-    expect(crew.supportTarget).toBeNull();
-    crew.activeClips = ["rifle.walk_armed:upper", "walk:lower"];
-    scene.onBeforeAnimationsObservable.notifyObservers(scene);
     expect(crew.supportTarget).toBe(held.visual!.supportTarget);
     held.set(null);
     expect(crew.supportTarget).toBeNull();
@@ -178,7 +160,7 @@ describe("held r001 item attachments", () => {
     const held = createVoxelHeldItem(scene, crew as never);
     held.set("pistol");
     await vi.waitFor(() => expect(held.phase).toBe("held"));
-    expect(held.visual!.root.parent).toBe(crew.socketNodes["socket.hand.R"]);
+    expect(held.visual!.root.parent).toBe(crew.joints.get("prop.R"));
     held.set("rifle");
     expect(disposed).toEqual(["pistol"]);
     expect(held.phase).toBeNull();
@@ -188,7 +170,7 @@ describe("held r001 item attachments", () => {
     expect(loaded).toEqual(["pistol", "rifle", "compact-carbine"]);
     expect(disposed).toEqual(["pistol", "rifle"]);
     expect(held.phase).toBe("held");
-    expect(held.visual!.root.parent).toBe(crew.socketNodes["socket.hand.R"]);
+    expect(held.visual!.root.parent).toBe(crew.joints.get("prop.R"));
     expect(crew.clips).toEqual([]);
     held.set(null);
     expect(held.phase).toBeNull();

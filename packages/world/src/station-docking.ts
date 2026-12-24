@@ -202,6 +202,10 @@ function save(ctx: Context, claim: BerthClaim, change: Partial<BerthClaim>) {
   wakeShip(ctx.db, claim.shipId);
   return row;
 }
+function dropClaim(ctx: Context, shipId: string) {
+  ctx.db.stationBerthClaim.shipId.delete(shipId);
+  wakeShip(ctx.db, shipId);
+}
 /** Reservations and places in the queue end by themselves: "gone" when this one just did. */
 function pilotWaits(
   ctx: Context,
@@ -223,7 +227,7 @@ function pilotWaits(
       ? limit > 0n && time >= claim.phaseMicros + D.reservationMaxMicros
       : ends > 0n && time >= ends;
   if (over) {
-    ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
+    dropClaim(ctx, claim.shipId);
     return "gone";
   }
   if (ends !== claim.expiresMicros)
@@ -381,8 +385,7 @@ export function cancelStationBerth(
   if (claim) {
     if (claim.phase !== "hold" && claim.phase !== "assigned")
       fail("Your ship is still at its berth");
-    ctx.db.stationBerthClaim.shipId.delete(shipId);
-    wakeShip(ctx.db, shipId);
+    dropClaim(ctx, shipId);
   }
   writeReceipt(ctx, actor.id, args.operationId, request, shipId, 0n);
 }
@@ -549,14 +552,14 @@ export function stepStationBerths(ctx: Context) {
     const motion = shipMotionOf(ctx.db, claim.shipId);
     const binding = shipPrefabBinding(ctx.db, claim.shipId);
     if (!plan || !motion || !binding || motion.systemId !== host.systemId) {
-      ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
+      dropClaim(ctx, claim.shipId);
       continue;
     }
     if (
       (claim.phase === "hold" || claim.phase === "assigned") &&
       isAttacker(ctx, claim.stationId, claim.shipId)
     ) {
-      ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
+      dropClaim(ctx, claim.shipId);
       continue;
     }
     if (claim.phase === "hold") {
@@ -564,7 +567,7 @@ export function stepStationBerths(ctx: Context) {
         distanceToStation(ctx.db, host, motion) >
         STATION_DOCKING.requestRangeM * 1.5
       )
-        ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
+        dropClaim(ctx, claim.shipId);
       else if (pilotWaits(ctx, claim, Infinity) === "here") waiting.push(claim);
     } else stepClaim(ctx, host, plan, claim, motion, binding);
   }
@@ -603,7 +606,7 @@ function stepClaim(
   const D = STATION_DOCKING;
   const berth = shipBerths(plan).find(({ id }) => id === claim.berthId);
   if (!berth) {
-    ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
+    dropClaim(ctx, claim.shipId);
     return;
   }
   const f = berthFrame(plan, berth);
@@ -634,7 +637,7 @@ function stepClaim(
       if (pilotWaits(ctx, claim, distance) !== "here") return;
       const fit = fitOf(plan, claim, shipDockingProfile(binding));
       if (!fit) {
-        ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
+        dropClaim(ctx, claim.shipId);
         return;
       }
       const transit = ctx.db.shipTransit?.shipId.find(claim.shipId);
@@ -736,11 +739,10 @@ function stepClaim(
       return;
     }
     case "departing":
-      if (distance > D.clearedM)
-        ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
+      if (distance > D.clearedM) dropClaim(ctx, claim.shipId);
       return;
     default:
-      ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
+      dropClaim(ctx, claim.shipId);
   }
 }
 const still = (pose: StationPose): StationMotion => ({

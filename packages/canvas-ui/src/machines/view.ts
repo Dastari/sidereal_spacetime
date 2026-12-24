@@ -2,6 +2,7 @@
  * read from the factory rules. A field the caller cannot supply stays undefined
  * and is left out of the window; it is never shown as zero. */
 import {
+  FACILITY_NAMES,
   FACTORY_PROFILES,
   machineLayout,
   transportFor,
@@ -203,22 +204,7 @@ export interface MachineActions {
   readonly showLine?: () => void;
 }
 
-export const FACILITY_NAMES: Readonly<Record<Facility, string>> = {
-  extractor: "Extractor",
-  smelter: "Smelter",
-  chemical_refinery: "Chemical refinery",
-  polymer_plant: "Polymer plant",
-  composite_fabricator: "Composite fabricator",
-  advanced_alloy_forge: "Advanced alloy forge",
-  biotech_vat: "Biotech vat",
-  capital_forge: "Capital forge",
-  drydock: "Drydock",
-  // The rules number these by the size of what they build, not of the machine.
-  fabricator_sm: "Parts fabricator",
-  fabricator_md: "Module fabricator",
-  fabricator_lg: "Heavy fabricator",
-  recycler: "Recycler",
-};
+export { FACILITY_NAMES };
 const SIZE_NAMES: Readonly<Record<MachineSize, string>> = {
   sm: "Small",
   md: "Medium",

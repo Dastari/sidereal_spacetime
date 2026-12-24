@@ -1,14 +1,8 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
-vi.mock("spacetimedb/server", () => {
-  const chain: any = new Proxy({}, { get: () => () => chain });
-  return {
-    SenderError: class extends Error {},
-    Range: class {},
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 import { WALK_SPEED_MPS } from "@sidereal/sim";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationDeckId } from "@sidereal/sim/station-structure";

@@ -2,6 +2,7 @@ import type { Selection } from "../kit/data/selection";
 import { createTree, type TreeItem } from "../kit/data/tree";
 import type { CollectionStatus } from "../kit/data/paint";
 import { drawButton } from "../kit/display/button";
+import type { KitIcon } from "../kit/display/icon";
 import { drawSearchBox } from "../kit/forms/text-fields";
 import type { Rect } from "../layout";
 import type { CanvasUI } from "../toolkit";
@@ -11,6 +12,9 @@ export interface DeveloperOutlinerProps {
   /** Pass a new array when the world list changes. */
   readonly nodes: readonly TreeItem[];
   readonly total: number;
+  /** Left out, it is the world. */
+  readonly title?: string;
+  readonly icon?: KitIcon;
   readonly selected?: string;
   readonly select: (id: string) => void;
   readonly goTo: (id: string) => void;
@@ -66,9 +70,9 @@ export function createDeveloperOutliner(
     reveal: tree.reveal,
     draw(r: Rect, p: DeveloperOutlinerProps) {
       const body = drawDeveloperPanel(ui, id, r, {
-        title: "World",
+        title: p.title ?? "World",
         detail: `${p.total} things`,
-        icon: "layers",
+        icon: p.icon ?? "layers",
       });
       const used = drawSearchBox(ui, id + "-filter", body, {
         label: "Filter the list",

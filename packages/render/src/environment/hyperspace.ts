@@ -1,7 +1,7 @@
 import type { Scene } from "@babylonjs/core/scene";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
-import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
+import { Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { jumpLook, type JumpColour, type JumpMoment } from "./jump-look";
 import { noise, skyPlates, skyVertex } from "./shaders";
@@ -24,8 +24,8 @@ uniform vec3 eye;    // camera from the ship's middle
 uniform vec3 bow;    // way of travel
 uniform vec4 mouth;  // from the ship's middle, and radius
 uniform vec4 bubble; // half length, half width, strength, brightness of the edge
-uniform vec4 flow;   // metres travelled, seconds, distance of the walls, cross-fade
-uniform vec4 look;   // cut 1 or river 0, mouth holds ordinary space, bend of the mouth, calm
+uniform vec3 flow;   // metres travelled, distance of the walls, cross-fade
+uniform vec2 look;   // mouth holds ordinary space, bend of the mouth
 uniform vec3 deep;uniform vec3 body;uniform vec3 stream;uniform vec3 spark;
 
 // The nearest cell of a cut ball: flat faces, as our planets have.
@@ -71,46 +71,29 @@ float runs(vec2 at,float side,float wide,float longest,float seed,float share){
 vec3 otherSpace(vec3 o,vec3 d,vec3 smear){
  vec3 across=vec3(-bow.z,0.,bow.x);
  vec2 o2=vec2(dot(o,across),o.y),d2=vec2(dot(d,across),d.y);
- float ahead=dot(d,bow),start=dot(o,bow),reach=flow.z,run=flow.x;
+ float ahead=dot(d,bow),start=dot(o,bow),reach=flow.y,run=flow.x;
  float towards=smoothstep(-.75,.75,ahead);
- vec3 color;
- if(look.x>.5){
-  // Which of the eight sides the line of sight meets first.
-  float t=1e6,side=0.;vec2 normal=vec2(0.,-1.);
-  for(int i=0;i<8;i++){
-   float a=float(i)*.78539816;vec2 n=vec2(sin(a),-cos(a));
-   float k=dot(d2,n);
-   if(k>1e-4){float s=(reach-dot(o2,n))/k;if(s<t){t=s;side=float(i);normal=n;}}
-  }
-  vec2 hit=o2+d2*t;float v=dot(hit,vec2(-normal.y,normal.x));
-  float u=start+ahead*t+run,far=exp(-t/(reach*7.));
-  float glow;
-  color=bars(vec2(u,v),side,reach,smear,glow);
-  color+=mix(stream,body*2.,.3)*glow*1.2;
-  // Fine and broad runs of light, the fine ones faster: that reads as depth.
-  color+=stream*runs(vec2(u+run*.7,v),side,reach*.052,reach*1.6,2.,.26)*1.15;
-  color+=mix(vec3(1.),stream,.35)*runs(vec2(u+run*1.6,v+3.),side,reach*.017,reach*1.1,11.,.16)*1.3;
-  color+=spark*runs(vec2(u+run*1.1,v+9.),side,reach*.026,reach*.7,23.,.05)*1.7;
-  // The eight long corners.
-  float corner=reach*.4142-abs(v);
-  float beat=.55+.45*step(.4,hash31(vec3(floor(u/(reach*.35)),side,3.)));
-  color+=(stream*line(corner,reach*.011)*1.5+body*line(corner,reach*.06)*.55)*beat;
-  color*=far;
- }else{
-  // One round wall of flowing light; veins of it like light under water.
-  float a=dot(d2,d2),b=dot(o2,d2),t=(-b+sqrt(max(0.,b*b-a*(dot(o2,o2)-reach*reach))))/max(a,1e-5);
-  vec2 hit=(o2+d2*t)/reach;float u=(start+ahead*t+run)/reach,far=exp(-t/(reach*7.));
-  vec3 q=vec3(hit*2.6,u*.55);
-  float slow=noise3(q*.9+vec3(0.,0.,flow.y*.05));
-  vec3 w=q+vec3(slow*1.3,-slow*1.1,0.);
-  float cloud=fbm(w*1.4);
-  float vein=1.-abs(2.*noise3(w*vec3(3.1,3.1,1.1)+slow)-1.);
-  float fine=1.-abs(2.*noise3(w*vec3(8.,8.,1.6)+cloud*2.)-1.);
-  color=mix(deep,body,smoothstep(.3,.75,cloud))+smear*1.5;
-  color+=stream*(pow(vein,14.)*1.1+pow(fine,18.)*.6*cloud);
-  color+=spark*pow(vein,40.)*.9*smoothstep(.45,.7,slow);
-  color*=far;
+ // Which of the eight sides the line of sight meets first.
+ float t=1e6,side=0.;vec2 normal=vec2(0.,-1.);
+ for(int i=0;i<8;i++){
+  float a=float(i)*.78539816;vec2 n=vec2(sin(a),-cos(a));
+  float k=dot(d2,n);
+  if(k>1e-4){float s=(reach-dot(o2,n))/k;if(s<t){t=s;side=float(i);normal=n;}}
  }
+ vec2 hit=o2+d2*t;float v=dot(hit,vec2(-normal.y,normal.x));
+ float u=start+ahead*t+run,far=exp(-t/(reach*7.));
+ float glow;
+ vec3 color=bars(vec2(u,v),side,reach,smear,glow);
+ color+=mix(stream,body*2.,.3)*glow*1.2;
+ // Fine and broad runs of light, the fine ones faster: that reads as depth.
+ color+=stream*runs(vec2(u+run*.7,v),side,reach*.052,reach*1.6,2.,.26)*1.15;
+ color+=mix(vec3(1.),stream,.35)*runs(vec2(u+run*1.6,v+3.),side,reach*.017,reach*1.1,11.,.16)*1.3;
+ color+=spark*runs(vec2(u+run*1.1,v+9.),side,reach*.026,reach*.7,23.,.05)*1.7;
+ // The eight long corners.
+ float corner=reach*.4142-abs(v);
+ float beat=.55+.45*step(.4,hash31(vec3(floor(u/(reach*.35)),side,3.)));
+ color+=(stream*line(corner,reach*.011)*1.5+body*line(corner,reach*.06)*.55)*beat;
+ color*=far;
  // Warm and light where we go, deep where we came from.
  color=color*(.62+.75*towards)+mix(body,stream,.6)*pow(max(ahead,0.),6.)*.5;
  return color;
@@ -150,21 +133,21 @@ void main(){
   if(t>0.&&rho<1.){
    hit=true;
    vec3 face=(off-d*sqrt(R*R-l*l))/R;
-   vec3 q=look.x>.5?mix(face,cut(face,4.),.3):face;
+   vec3 q=mix(face,cut(face,4.),.3);
    d=normalize(d-(q-d*dot(q,d))*.75*apart);
-   ring=pow(rho,9.)*(look.y>.5?.06:.3);
-   if(look.x>.5){vec3 r=abs(fract(face*4.)-.5);ring+=smoothstep(.46,.5,max(r.x,max(r.y,r.z)))*(look.y>.5?.05:.12)*rho;}
+   ring=pow(rho,9.)*(look.x>.5?.06:.3);
+   vec3 r=abs(fract(face*4.)-.5);ring+=smoothstep(.46,.5,max(r.x,max(r.y,r.z)))*(look.x>.5?.05:.12)*rho;
   }else if(t>0.){
-   d=normalize(d-off/l*look.z*1.15*R/(far*rho));
+   d=normalize(d-off/l*look.y*1.15*R/(far*rho));
   }
-  if(t>0.)ring+=(line(rho-1.,.006+.012*apart)+line(rho-1.,rho<1.?.05:.2)*.3)*min(1.,look.z*1.6+.25);
+  if(t>0.)ring+=(line(rho-1.,.006+.012*apart)+line(rho-1.,rho<1.?.05:.2)*.3)*min(1.,look.y*1.6+.25);
   ring*=apart;
  }
- bool other=hit!=(look.y>.5);
- if(R<=0.)other=look.y>.5;
+ bool other=hit!=(look.x>.5);
+ if(R<=0.)other=look.x>.5;
  // 3. The sky pictures: as they are, or smeared along the way we travel.
  vec3 lane=normalize(d-bow*dot(d,bow)*.94);
- float drift=(dot(o,bow)+flow.x)*.0011+look.x*hash31(floor(lane*9.))*.35;
+ float drift=(dot(o,bow)+flow.x)*.0011+hash31(floor(lane*9.))*.35;
  vec3 smeared=normalize(lane+vec3(sin(drift),-.55,cos(drift))*.55);
  vec3 p=other?smeared:d;
  #ifdef JUMP_SKY_CUBE
@@ -175,14 +158,17 @@ void main(){
  vec3 sky=gas*gasStrength+skyPictures(p);
  vec3 ordinary=vec3(.005,.008,.028)+sky;
  vec3 color=other?otherSpace(o,d,sky):ordinary;
- if(flow.w>0.)color=mix(ordinary,otherSpace(o,d,sky),flow.w);
+ if(flow.z>0.)color=mix(ordinary,otherSpace(o,d,sky),flow.z);
  color=color*shade+mix(stream,vec3(1.),.35)*edge+mix(stream,body*2.2,.35)*ring+vec3(.4)*ring*ring*ring;
  gl_FragColor=vec4(color,1.);
 }
 `;
 
 /** Our nebula's violet with cyan light and amber sparks; for a red gate, embers with rose light. */
-const COLOURS: Record<JumpColour, Record<string, Vector3>> = {
+const COLOURS: Record<
+  JumpColour,
+  Record<"deep" | "body" | "stream" | "spark", Vector3>
+> = {
   blue: {
     deep: new Vector3(0.022, 0.012, 0.085),
     body: new Vector3(0.36, 0.07, 0.62),
@@ -222,8 +208,8 @@ export function createJumpSky(
     bow = new Vector3(),
     mouth = new Vector4(),
     bubble = new Vector4(),
-    flow = new Vector4(),
-    look = new Vector4(),
+    flow = new Vector3(),
+    look = new Vector2(),
     starMouth = new Vector4(),
     lens = new Vector4();
   function build() {
@@ -286,25 +272,10 @@ export function createJumpSky(
       const length = moment.ship.length * 1.25,
         width = moment.ship.width * 1.3;
       bubble.set(length, width, now.bubble, now.bubble * 0.75);
-      flow.set(
-        now.travelled,
-        moment.elapsed,
-        Math.max(70, away * 1.3),
-        now.veil,
-      );
-      look.set(
-        moment.style === "river" ? 0 : 1,
-        now.holds === "ordinary" ? 1 : 0,
-        now.bend,
-        frame.reducedMotion ? 1 : 0,
-      );
-      for (const [name, value] of Object.entries({
-        mouth,
-        bubble,
-        flow,
-        look,
-      }))
-        material.setVector4(name, value);
+      flow.set(now.travelled, Math.max(70, away * 1.3), now.veil);
+      look.set(now.holds === "ordinary" ? 1 : 0, now.bend);
+      material.setVector4("mouth", mouth).setVector4("bubble", bubble);
+      material.setVector3("flow", flow).setVector2("look", look);
       for (const [name, value] of Object.entries(
         COLOURS[moment.colour ?? "blue"],
       ))
@@ -328,7 +299,7 @@ export function createJumpSky(
           : 0,
         Math.sqrt(now.bubble * 0.36 * (width / Math.max(1, away))) * 0.5,
         walled ? 0 : 1 - now.veil,
-        look.y,
+        look.x,
       );
       starfield.jump({ mouth: starMouth, lens, cameraFromShip: eye });
       starfield.mesh.setEnabled(!walled);

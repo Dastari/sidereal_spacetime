@@ -1,26 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { Identity } from "spacetimedb";
 
-vi.mock("spacetimedb/server", () => {
-  const chain: any = new Proxy({}, { get: () => () => chain });
-  class MockRange<T> {
-    from: { tag: string; value?: T };
-    to: { tag: string; value?: T };
-    constructor(
-      from?: { tag: string; value?: T } | null,
-      to?: { tag: string; value?: T } | null,
-    ) {
-      this.from = from ?? { tag: "unbounded" };
-      this.to = to ?? { tag: "unbounded" };
-    }
-  }
-  return {
-    SenderError: class SenderError extends Error {},
-    Range: MockRange,
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 
 vi.mock("./auth", () => ({
   requireGame: (ctx: { live?: boolean }) => {
@@ -40,6 +23,7 @@ import {
   updateTractorTarget,
   visibleTractorBeamLinks,
 } from "./tractor-beam";
+import WREN_R2 from "./fixtures/fed-s-wren-r2.prefab.json";
 
 type Row = Record<string, any>;
 
@@ -1005,6 +989,61 @@ describe("tractor-beam world authority", () => {
       db.inventoryContainer.id.find("crate-heavy").localX - 4.5;
     expect(heavyDelta).toBeGreaterThan(0);
     expect(heavyDelta).toBeLessThan(lightDelta);
+  });
+
+  it("does not pull a pile through a hull", () => {
+    const { db, ctxFor } = makeFixture();
+    db.constructionInstance.insert({
+      id: "between",
+      revision: 1n,
+      documentJson: JSON.stringify({
+        prefab: { document: WREN_R2, catalog: "ship-components-v1@1" },
+      }),
+    });
+    db.shipWorldMotion.insert({
+      systemId: "sys-1",
+      cellX: 0n,
+      cellY: 0n,
+      x: 100,
+      y: 100,
+      heading: 0,
+      shipId: "between",
+      vx: 0,
+      vy: 0,
+      omega: 0,
+    });
+    const at = { systemId: "sys-1", y: 100 };
+    db.evaBody.insert({ ...at, characterId: "char-owner", x: 94.5 });
+    db.evaSuit.insert({
+      characterId: "char-owner",
+      owner: OWNER,
+      powerJ: 10,
+      revision: 1n,
+    });
+    db.salvageContainer.insert({
+      ...at,
+      id: "pile",
+      kind: "scrap",
+      sourceId: "",
+      sourceName: "Scrap",
+      shipId: "",
+      deckId: "",
+      x: 105.5,
+      containerId: "pile-c",
+      expiresMicros: 99_000_000_000n,
+      revision: 1n,
+    });
+    const engage = (operationId: string) =>
+      engageTractorBeam(ctxFor(OWNER), {
+        targetKind: "salvage_container",
+        targetId: "pile",
+        expectedRevision: 0n,
+        operationId,
+      });
+    expect(() => engage("through")).toThrow("A hull is in the way");
+    db.shipWorldMotion.shipId.delete("between");
+    engage("free");
+    expect(db.tractorBeamLink.characterId.find("char-owner").active).toBe(true);
   });
 
   it("pulls EVA salvage containers updating spatial cells, and stops/releases on obstacle collision or power drop", () => {

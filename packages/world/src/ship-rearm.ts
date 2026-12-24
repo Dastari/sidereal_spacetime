@@ -1,5 +1,7 @@
 import { SHIELD_SECTORS } from "@sidereal/sim/combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
+import { touchShipAtmosphere } from "./airlock-field";
+import { invalidateShipVoxelBreaches } from "./compartment-pressure";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { wakeShip } from "./ship-rest";
 import { activeCharacterListFor } from "./active-character";
@@ -199,6 +201,38 @@ export function ownShipRearm(ctx: Reader) {
   ];
 }
 
+/** Rounds that are in each magazine now, whole ones only. A magazine holds a mass of its kind and not
+ * a type: it counts as what the first gun it feeds fires, as rearming does. */
+export function roundsIn(ctx: Pick<Reader, "db">, shipId: string) {
+  const rig = readShipArmament(ctx, shipId);
+  const fired = rig?.arcs.map(
+    (arc) => rig.installed(arc.mount)?.weapon?.ammoType,
+  );
+  return (rig?.doc.mounts ?? []).flatMap(({ id }) => {
+    const mag = rig!.installed(id)?.magazine;
+    if (!mag) return [];
+    const perKg = (a: { id: string; massKgPerRound: number }) =>
+      shipAmmoPrice(a.id) / a.massKgPerRound;
+    const kinds = rig!.definitions.ammoTypes.filter((a) =>
+      mag.ammoTypes.includes(a.id),
+    );
+    // One that feeds nothing gives back the plainest, so that nobody gains by it.
+    const round =
+      kinds.find(
+        (a) => a.id === fired!.find((type) => kinds.some((k) => k.id === type)),
+      ) ?? kinds.sort((a, b) => perKg(a) - perKg(b))[0];
+    if (!round) return [];
+    const spent = ctx.db.shipReserve.key.find(mountSlotKey(shipId, id));
+    const quantity = Math.floor(
+      Math.max(
+        0,
+        Math.floor(mag.capacityKg * 1000) - Number(spent?.spentGrams ?? 0n),
+      ) / Math.round(round.massKgPerRound * 1000),
+    );
+    return [{ mountId: id, definitionId: shipAmmoItemId(round.id), quantity }];
+  });
+}
+
 type Command = { shipId: string; operationId: string };
 function authorize(ctx: Context, args: Command, kind: string) {
   const actor = pilot(ctx, args.shipId);
@@ -363,6 +397,10 @@ export function restoreHull(ctx: Context, shipId: string, rig: Layout) {
   const voxels = [...db.shipVoxelDamage.by_ship.filter(shipId)];
   for (const row of damage) db.shipComponentDamage.id.delete(row.id);
   for (const row of voxels) db.shipVoxelDamage.id.delete(row.id);
+  if (voxels.length) {
+    invalidateShipVoxelBreaches(shipId);
+    touchShipAtmosphere(ctx, shipId);
+  }
   for (const row of [...db.shipDisruption.by_ship.filter(shipId)])
     db.shipDisruption.key.delete(row.key);
 

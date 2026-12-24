@@ -9,14 +9,21 @@
  * the wide rows; the first write copies them.
  */
 import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
+import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import type world from "./index";
 import type { shipAfterburner } from "./shared-world-tables";
 import type { shipPowerDevice, shipPropellant } from "./ship-power-tables";
-import type { shipRunning, shipRunningOrder } from "./ship-running-tables";
+import type {
+  shipRun,
+  shipRunning,
+  shipRunningOrder,
+} from "./ship-running-tables";
+import type { shipEnginesShown } from "./shown-figures-tables";
 import { wakeShipPower } from "./ship-rest";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type Running = Infer<typeof shipRunning.rowType>;
+type CompactRun = Infer<typeof shipRun.rowType>;
 type Order = Infer<typeof shipRunningOrder.rowType>;
 export type Tank = Infer<typeof shipPropellant.rowType>;
 type Device = Infer<typeof shipPowerDevice.rowType>;
@@ -24,16 +31,22 @@ type Burner = Infer<typeof shipAfterburner.rowType>;
 type Small = "shipRunning" | "shipCharge" | "shipRunningOrder";
 type Find<R> = { shipId: { find(id: string): R | null | undefined } };
 type List<R> = { by_ship: { filter(shipId: string): Iterable<R> } };
+type ReadRunTable = {
+  id: { find(id: number): CompactRun | null | undefined };
+};
 /** Small databases of older tests have only some of these tables. */
 type ReadDb = {
+  shipRun?: ReadRunTable;
   shipRunning?: Find<Running>;
   shipCharge?: Find<{ energyJ: readonly number[] }>;
   shipRunningOrder?: Find<Order>;
+  shipEnginesShown?: Find<Infer<typeof shipEnginesShown.rowType>>;
 };
 export type RunningDb = Pick<
   Db,
   Small | "shipPropellant" | "shipPowerDevice" | "shipAfterburner"
->;
+> &
+  Partial<Pick<Db, "shipRun" | "shipEnginesShown">>;
 
 /** Behind a mount in `burns`: the sideways nozzles, which are rated on their own. */
 export const SIDE = "|side";
@@ -55,6 +68,24 @@ export function sameRow<T extends object>(a: T, b: T) {
 const byId = (ids: readonly string[] = [], values?: ArrayLike<number>) =>
   new Map(ids.flatMap((id, i) => (values ? [[id, values[i] ?? 0]] : [])));
 
+const trimTrailingZeros = (values: number[]) => {
+  let end = values.length;
+  while (end > 0 && values[end - 1] === 0) end--;
+  return end === values.length ? values : values.slice(0, end);
+};
+
+function runRowOf(
+  db: ReadDb,
+  shipId: string,
+): Omit<CompactRun, "id"> | undefined {
+  const runId = db.shipRunningOrder?.shipId.find(shipId)?.runId ?? 0;
+  if (runId > 0) {
+    const compact = db.shipRun?.id.find(runId);
+    if (compact) return compact;
+  }
+  return db.shipRunning?.shipId.find(shipId) ?? undefined;
+}
+
 // ------------------------------------------------------------------ reading
 
 /** The tanks of a ship and what is in them now. */
@@ -65,7 +96,7 @@ export function tanksOf(
   const rows = [...db.shipPropellant.by_ship.filter(shipId)],
     now = byId(
       db.shipRunningOrder?.shipId.find(shipId)?.tanks,
-      db.shipRunning?.shipId.find(shipId)?.fuelL,
+      runRowOf(db, shipId)?.fuelL,
     );
   return rows.map((row) => {
     const remainingL = now.get(row.id);
@@ -93,7 +124,7 @@ export function withFigures<T extends Figures & { shipId: string }>(
   db: ReadDb,
   solve: T,
 ): T {
-  const now = db.shipRunning?.shipId.find(solve.shipId);
+  const now = runRowOf(db, solve.shipId);
   if (!now) return solve;
   const { energyJ, generationW, demandW } = now;
   return { ...solve, energyJ, generationW, demandW };
@@ -105,7 +136,7 @@ export function burnerOf(
 ): Burner | undefined {
   const row = db.shipAfterburner.shipId.find(shipId);
   if (!row) return undefined;
-  const heat = db.shipRunning?.shipId.find(shipId)?.heat;
+  const heat = runRowOf(db, shipId)?.heat;
   return heat === undefined ? row : { ...row, heat };
 }
 /** The tick of the last nonzero propulsion burn recorded for this ship, or 0n. */
@@ -113,17 +144,27 @@ export const burnTickOf = (db: ReadDb, shipId: string) =>
   db.shipRunning?.shipId.find(shipId)?.burnTick ?? 0n;
 /** The last burn, in newton-seconds by `burns` key. */
 export function burnsOf(db: ReadDb, shipId: string) {
-  const row = db.shipRunning?.shipId.find(shipId);
+  const row = runRowOf(db, shipId);
   if (!row?.burnTick) return undefined;
   const { burns } = db.shipRunningOrder!.shipId.find(shipId)!;
   return { tick: row.burnTick, burns: byId(burns, row.burns) };
 }
 /** How hard each drive of a ship fires, 0 to 1, by blueprint mount. */
-export const drivesOf = (db: ReadDb, shipId: string) =>
-  byId(
-    db.shipRunningOrder?.shipId.find(shipId)?.drives,
-    db.shipRunning?.shipId.find(shipId)?.throttles,
-  );
+export function drivesOf(db: ReadDb, shipId: string) {
+  const order = db.shipRunningOrder?.shipId.find(shipId);
+  const shown = db.shipEnginesShown?.shipId.find(shipId);
+  if (shown && order?.sources?.length) {
+    const drives = new Map<string, number>();
+    for (let i = 0; i < order.sources.length; i++) {
+      const mount = prefabSourceMountId(order.sources[i] ?? "");
+      if (!mount) continue;
+      const throttle = (shown.percent[i] ?? 0) / 100;
+      drives.set(mount, Math.max(drives.get(mount) ?? 0, throttle));
+    }
+    return drives;
+  }
+  return byId(order?.drives, db.shipRunning?.shipId.find(shipId)?.throttles);
+}
 
 // ------------------------------------------------------------------ writing
 
@@ -139,6 +180,7 @@ export function saveOrder(
     shipId,
     ...{ tanks: [], stores: [], burns: [], drives: [], engines: [] },
     sources: [],
+    runId: 0,
     ...old,
     ...lists,
   };
@@ -147,12 +189,81 @@ export function saveOrder(
 }
 const orderOf = (db: ReadDb, shipId: string) =>
   db.shipRunningOrder?.shipId.find(shipId);
+function freeRunId(db: RunningDb) {
+  const named = new Set(
+    [...db.shipRunningOrder.iter()].map((r) => r.runId ?? 0),
+  );
+  let highest = 0;
+  for (const { id } of [...db.shipRun!.iter()]) {
+    if (named.has(id)) highest = Math.max(highest, id);
+    else db.shipRun!.id.delete(id);
+  }
+  return highest + 1;
+}
 /** Change some figures. The first call for a ship copies the others from the wide rows. */
 function save(
   db: RunningDb,
   shipId: string,
   change: Partial<Omit<Running, "shipId">>,
 ): boolean {
+  if (db.shipRun) {
+    const order = orderOf(db, shipId);
+    const currentId = order?.runId ?? 0;
+    const oldCompact =
+      currentId > 0 ? db.shipRun.id.find(currentId) : undefined;
+    if (!oldCompact) {
+      const legacy = db.shipRunning.shipId.find(shipId);
+      const tanks = legacy ? [] : [...db.shipPropellant.by_ship.filter(shipId)];
+      if (!legacy && !change.fuelL)
+        saveOrder(db, shipId, { tanks: tanks.map((t) => t.id) });
+      const id = currentId > 0 ? currentId : freeRunId(db);
+      saveOrder(db, shipId, { runId: id });
+      db.shipRun.insert({
+        id,
+        burnTick: change.burnTick ?? legacy?.burnTick ?? 0n,
+        energyJ: change.energyJ ?? legacy?.energyJ ?? 0,
+        generationW: Math.fround(
+          change.generationW ?? legacy?.generationW ?? 0,
+        ),
+        demandW: Math.fround(change.demandW ?? legacy?.demandW ?? 0),
+        heat: Math.fround(
+          change.heat ??
+            legacy?.heat ??
+            db.shipAfterburner?.shipId.find(shipId)?.heat ??
+            0,
+        ),
+        fuelL: change.fuelL ?? legacy?.fuelL ?? tanks.map((t) => t.remainingL),
+        burns: trimTrailingZeros([...(change.burns ?? legacy?.burns ?? [])]),
+      });
+      if (legacy) db.shipRunning.shipId.delete(shipId);
+      return true;
+    }
+    const next: CompactRun = {
+      id: oldCompact.id,
+      burnTick: change.burnTick ?? oldCompact.burnTick,
+      energyJ: change.energyJ ?? oldCompact.energyJ,
+      generationW:
+        change.generationW !== undefined
+          ? Math.fround(change.generationW)
+          : oldCompact.generationW,
+      demandW:
+        change.demandW !== undefined
+          ? Math.fround(change.demandW)
+          : oldCompact.demandW,
+      heat:
+        change.heat !== undefined ? Math.fround(change.heat) : oldCompact.heat,
+      fuelL: change.fuelL ?? oldCompact.fuelL,
+      burns:
+        change.burns !== undefined
+          ? trimTrailingZeros([...change.burns])
+          : oldCompact.burns,
+    };
+    if (!sameRow(oldCompact, next)) {
+      db.shipRun.id.update(next);
+      return true;
+    }
+    return false;
+  }
   let old = db.shipRunning.shipId.find(shipId);
   if (!old) {
     const tanks = [...db.shipPropellant.by_ship.filter(shipId)];
@@ -240,6 +351,7 @@ export function saveDrives(
   shipId: string,
   throttles: ReadonlyMap<string, number>,
 ) {
+  if (db.shipRun) return;
   saveOrder(db, shipId, { drives: [...throttles.keys()] });
   save(db, shipId, { throttles: [...throttles.values()].map(Math.fround) });
 }
@@ -264,7 +376,7 @@ export function settleShip(
   shipId: string,
 ) {
   settleCharge(db, shipId);
-  const row = db.shipRunning?.shipId.find(shipId);
+  const row = runRowOf(db, shipId);
   if (!row) return;
   for (const now of tanksOf(db, shipId))
     if (db.shipPropellant.id.find(now.id)!.remainingL !== now.remainingL)
@@ -274,6 +386,11 @@ export function settleShip(
     db.shipAfterburner.shipId.update({ ...burner, heat: row.heat });
   const solve = db.shipPowerState.shipId.find(shipId);
   if (solve) db.shipPowerState.shipId.update(withFigures(db, solve));
-  db.shipRunning.shipId.delete(shipId);
+  const order = orderOf(db, shipId);
+  if (order?.runId && db.shipRun) {
+    if (db.shipRun.id.find(order.runId)) db.shipRun.id.delete(order.runId);
+    saveOrder(db, shipId, { runId: 0 });
+  }
+  if (db.shipRunning?.shipId.find(shipId)) db.shipRunning.shipId.delete(shipId);
   wakeShipPower(db, shipId);
 }

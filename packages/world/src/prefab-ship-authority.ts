@@ -133,6 +133,8 @@ export interface PrefabInstallOptions {
   unowned?: boolean;
   /** Trusted upgrade only: matching source devices retain their fitting/station UUIDs. */
   flightIdentityBySource?: ReadonlyMap<string, string>;
+  /** A shipyard changes this ship (ship-build.ts): new tanks and batteries come empty. */
+  refit?: boolean;
 }
 
 /** Install and board. Throws (rolling back the transaction) on any failed precondition. */
@@ -316,7 +318,7 @@ export function installPrefabShip(
     saveShipMotion(ctx.db, { ...motion, heading });
   }
 
-  installPrefabPower(ctx, shipId);
+  installPrefabPower(ctx, shipId, options.refit ? "refit" : "issue");
 
   // Activation: the same compile -> dormant -> pilot geometry -> active sequence as the starter.
   const binding = ctx.db.constructionFlightBinding.shipId.find(shipId);

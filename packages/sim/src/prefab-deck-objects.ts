@@ -77,6 +77,49 @@ import {
 
 const TEXEL = 1 / 16;
 type Rect = [number, number, number, number];
+type Facing = "fore" | "aft" | "port" | "starboard";
+const SOFA_DESIGN = "shipyard.equipment.lounge-sofa";
+const SOFA_LONG_DEPTH_M = 1.0;
+const SOFA_CHAISE_WIDTH_M = 1.0;
+
+/** Splits an L-shaped lounge sofa's reserved box into its 1.0 m long back and chaise (#746).
+ * Straight sofas (depth <= 1.0 m) keep their single box; building reservation stays unchanged. */
+function loungeSofaRects(r: Rect, facing: Facing): Rect[] {
+  const n: readonly [number, number] =
+    facing === "fore"
+      ? [1, 0]
+      : facing === "aft"
+        ? [-1, 0]
+        : facing === "port"
+          ? [0, 1]
+          : [0, -1];
+  const depth = n[0] ? r[2] - r[0] : r[3] - r[1];
+  const width = n[0] ? r[3] - r[1] : r[2] - r[0];
+  if (depth <= SOFA_LONG_DEPTH_M + 1e-6 || width <= SOFA_CHAISE_WIDTH_M + 1e-6)
+    return [r];
+  const cx = (r[0] + r[2]) / 2;
+  const cy = (r[1] + r[3]) / 2;
+  const rectOf = (x0: number, y0: number, x1: number, y1: number): Rect => {
+    const pts = [
+      [x0, y0],
+      [x1, y0],
+      [x1, y1],
+      [x0, y1],
+    ].map(([x, y]) => [cx + n[1] * x + n[0] * y, cy - n[0] * x + n[1] * y]);
+    return [
+      Math.min(...pts.map((p) => p[0])),
+      Math.min(...pts.map((p) => p[1])),
+      Math.max(...pts.map((p) => p[0])),
+      Math.max(...pts.map((p) => p[1])),
+    ];
+  };
+  const hw = width / 2;
+  const hd = depth / 2;
+  return [
+    rectOf(-hw, -hd, hw, -hd + SOFA_LONG_DEPTH_M),
+    rectOf(hw - SOFA_CHAISE_WIDTH_M, -hd + SOFA_LONG_DEPTH_M, hw, hd),
+  ];
+}
 
 export type PrefabObjectKind = "component" | "furniture" | "door";
 export type PrefabObjectView = "deck" | "flight" | "both";
@@ -436,28 +479,37 @@ export function prefabDeckBlockers(
       if (s.heightTexels < 6) continue;
       const n = seen.get(s.room) ?? 0;
       seen.set(s.room, n + 1);
-      let rect: Rect | null = [
+      const full: Rect = [
         s.at[0],
         s.at[1],
         s.at[0] + s.size[0],
         s.at[1] + s.size[1],
       ];
-      for (const z of zones) {
-        if (!rect) break;
-        rect = trimOutOf(rect, z.rect);
+      const rawRects: Rect[] =
+        s.designId === SOFA_DESIGN ? loungeSofaRects(full, s.facing) : [full];
+      for (let i = 0; i < rawRects.length; i++) {
+        const base = rawRects[i];
+        let rect: Rect | null = [base[0], base[1], base[2], base[3]];
+        for (const z of zones) {
+          if (!rect) break;
+          rect = trimOutOf(rect, z.rect);
+        }
+        if (!rect) continue;
+        out.push({
+          objectId:
+            rawRects.length > 1
+              ? `socket:d${deck}:${s.room}:${n}:${i}`
+              : `socket:d${deck}:${s.room}:${n}`,
+          definitionId: s.designId,
+          rect,
+          trimmed:
+            rect[0] !== base[0] ||
+            rect[1] !== base[1] ||
+            rect[2] !== base[2] ||
+            rect[3] !== base[3],
+          topM: s.heightTexels * TEXEL,
+        });
       }
-      if (!rect) continue;
-      out.push({
-        objectId: `socket:d${deck}:${s.room}:${n}`,
-        definitionId: s.designId,
-        rect,
-        trimmed:
-          rect[0] !== s.at[0] ||
-          rect[1] !== s.at[1] ||
-          rect[2] !== s.at[0] + s.size[0] ||
-          rect[3] !== s.at[1] + s.size[1],
-        topM: s.heightTexels * TEXEL,
-      });
     }
     return out;
   }
@@ -482,6 +534,13 @@ export function prefabDeckBlockers(
   );
   const geoms = doc.volumes.map(volumeGeometry);
   const mountsById = new Map(doc.mounts.map((m) => [m.id, m]));
+  const socketsById = new Map<string, (typeof interior.sockets)[number]>();
+  const socketSeen = new Map<string, number>();
+  for (const s of interior.sockets) {
+    const n = socketSeen.get(s.room) ?? 0;
+    socketSeen.set(s.room, n + 1);
+    socketsById.set(`socket:${s.room}:${n}`, s);
+  }
   const out: PrefabDeckBlocker[] = [];
   for (const o of prefabShipObjects(doc, catalog, furnishings)) {
     if (!o.blocks) continue;
@@ -490,10 +549,14 @@ export function prefabDeckBlockers(
         ? mountsById.get(o.sourceId)
         : undefined;
     const spec = mount ? catalog.get(mount.component) : undefined;
+    const socket = o.attach === "socket" ? socketsById.get(o.id) : undefined;
+    const full: Rect = [o.min[0], o.min[1], o.max[0], o.max[1]];
     const rawRects: Rect[] =
       mount && spec?.scuFootprint
         ? mountOccupiedRects(placeMount(mount, spec, geoms, doc))
-        : [[o.min[0], o.min[1], o.max[0], o.max[1]]];
+        : o.designId === SOFA_DESIGN && socket
+          ? loungeSofaRects(full, socket.facing)
+          : [full];
     for (let i = 0; i < rawRects.length; i++) {
       const base = rawRects[i];
       let rect: Rect | null = [base[0], base[1], base[2], base[3]];

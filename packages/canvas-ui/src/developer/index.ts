@@ -6,3 +6,6 @@ export * from "./panel";
 export * from "./screen";
 export * from "./change";
 export * from "./definitions";
+export * from "./system";
+export * from "./people";
+export * from "./music";

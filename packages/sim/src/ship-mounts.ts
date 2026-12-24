@@ -40,6 +40,9 @@ export const MOUNT_FRAME_KINDS = [
   "hull.face.md",
   "hull.face.lg",
   "hull.face.xl",
+  "hull.gun.sm",
+  "hull.gun.md",
+  "hull.gun.lg",
   "hull.rear.sm",
   "hull.rear.md",
   "hull.rear.lg",
@@ -88,14 +91,9 @@ const ROOF_FAMILIES: readonly ShipComponentFamily[] = [
   "thermal",
   "structure",
 ];
-const FACE_FAMILIES: readonly ShipComponentFamily[] = [
-  "propulsion",
-  "thermal",
-  "defense",
-  "utility",
-  "power",
-  "weapon",
-];
+/** Hull side drive slots take drives only (#1056); side guns need their own `hull.gun.*` slot. */
+const FACE_FAMILIES: readonly ShipComponentFamily[] = ["propulsion"];
+const SIDE_GUN_FAMILIES: readonly ShipComponentFamily[] = ["weapon"];
 const REAR_FAMILIES: readonly ShipComponentFamily[] = [
   "propulsion",
   "defense",
@@ -176,6 +174,9 @@ export const MOUNT_FRAME_SPECS: Readonly<
   "hull.face.md": makeFrame("hull.face.md", "face", "MD", FACE_FAMILIES),
   "hull.face.lg": makeFrame("hull.face.lg", "face", "LG", FACE_FAMILIES),
   "hull.face.xl": makeFrame("hull.face.xl", "face", "XL", FACE_FAMILIES),
+  "hull.gun.sm": makeFrame("hull.gun.sm", "face", "SM", SIDE_GUN_FAMILIES),
+  "hull.gun.md": makeFrame("hull.gun.md", "face", "MD", SIDE_GUN_FAMILIES),
+  "hull.gun.lg": makeFrame("hull.gun.lg", "face", "LG", SIDE_GUN_FAMILIES),
   "hull.rear.sm": makeFrame("hull.rear.sm", "rear", "SM", REAR_FAMILIES),
   "hull.rear.md": makeFrame("hull.rear.md", "rear", "MD", REAR_FAMILIES),
   "hull.rear.lg": makeFrame("hull.rear.lg", "rear", "LG", REAR_FAMILIES),
@@ -327,7 +328,9 @@ export function validateComponentForMountFrame(
   if (!frame.allowedFamilies.includes(component.family))
     return {
       ok: false,
-      reason: `Component family '${component.family}' is incompatible with frame '${frameKind}'`,
+      reason: frameKind.startsWith("hull.face.")
+        ? "This slot is for a drive"
+        : `Component family '${component.family}' is incompatible with frame '${frameKind}'`,
     };
   // Utility frames accept interior-socketed components as well as small top/face sensors/shields.
   const socketCompatible =

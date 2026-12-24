@@ -1,0 +1,510 @@
+/**
+ * Pure rules and timing for the drone build queue (#986).
+ * Numbers follow the released wiki spec ("Design/Features/Proposed/Players Build Their Own Ships",
+ * sections "5. Material, price and time" and "Drones build it"):
+ * - Small drone: 20 units/trip, 12 s/flight, 3 units/s build, works 5 min (300 s) then charges 90 s.
+ * - Medium drone: 40 units/trip, 12 s/flight, 3 units/s build, works 5 min (300 s) then charges 90 s.
+ * - Station dock lends 4 small drones; away from a station the ship uses its own powered drone bay.
+ * - Progress is derived from timestamps so the server writes only once per finished piece.
+ */
+import type { Bill } from "@sidereal/content/industry-core";
+import {
+  addBill,
+  partMaterials,
+  STRUCTURE_MATERIALS,
+} from "@sidereal/content/ship-materials";
+import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
+import {
+  fixtureDesignTexels,
+  type PrefabComponentCatalog,
+  type PrefabFixtureDesign,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
+import { shipOrder, type ShipOrder } from "./ship-order";
+import {
+  editVessel,
+  PLAYER_PROFILE,
+  vesselPieces,
+  type VesselCommand,
+} from "./vessel-edit";
+
+export type ShipBuildMode = "instant" | "queue";
+export type BuildDroneTier = "small" | "medium";
+
+export interface BuildDroneSpec {
+  readonly tier: BuildDroneTier;
+  /** Material units (kg) carried per flight. */
+  readonly carryUnits: number;
+  /** Seconds per flight round-trip. */
+  readonly flightSeconds: number;
+  /** Material units built per second on site. */
+  readonly buildUnitsPerSecond: number;
+  /** Active work seconds before returning to charge. */
+  readonly workSeconds: number;
+  /** Charge duration in seconds after each work cycle. */
+  readonly chargeSeconds: number;
+}
+
+export const BUILD_DRONE_SPECS: Readonly<
+  Record<BuildDroneTier, BuildDroneSpec>
+> = {
+  small: {
+    tier: "small",
+    carryUnits: 20,
+    flightSeconds: 12,
+    buildUnitsPerSecond: 3,
+    workSeconds: 300,
+    chargeSeconds: 90,
+  },
+  medium: {
+    tier: "medium",
+    carryUnits: 40,
+    flightSeconds: 12,
+    buildUnitsPerSecond: 3,
+    workSeconds: 300,
+    chargeSeconds: 90,
+  },
+};
+
+/** A station dock lends four small drones. */
+export const STATION_BUILD_DRONES = {
+  tier: "small" as const,
+  count: 4,
+};
+
+export interface BuildQueueStep {
+  readonly kind: "remove" | "move" | "install" | "replace";
+  readonly label: string;
+  readonly commands: readonly VesselCommand[];
+  readonly units: number;
+  /** Drone work seconds (wall seconds before charging) for this step. */
+  readonly workSeconds: number;
+  /** Wall-clock duration in microseconds (including any recharge cycles crossed). */
+  readonly durationMicros: string;
+  /** Materials/parts consumed from the reserved pool when this step completes. */
+  readonly materialBill: Readonly<Bill>;
+  /** Finished parts or raw materials returned when this step removes pieces. */
+  readonly backBill: Readonly<Bill>;
+  /** Midpoint [x, y] of the target piece in ship plan space, for active drone visuals. */
+  readonly targetPlanAt?: readonly [number, number];
+  /** True when the target piece sits on the roof/hull exterior rather than the cabin floor. */
+  readonly targetExterior?: boolean;
+  /** Ship-local [x, y, z] metres for rendering active build drones (set when queued on server). */
+  readonly targetLocal?: readonly [number, number, number];
+}
+
+const MICROS_PER_SECOND = 1_000_000n;
+
+/** Sum of units (kg) in a material bill. */
+export function billUnits(bill: Readonly<Bill>): number {
+  let total = 0;
+  for (const n of Object.values(bill)) if (n > 0) total += n;
+  return total;
+}
+
+/** Wall-clock seconds needed to accumulate `workSeconds` of active drone work, including recharges. */
+export function wallSecondsForWork(
+  workSeconds: number,
+  drone: BuildDroneSpec,
+): number {
+  if (workSeconds <= 0) return 0;
+  const cycles = Math.floor(workSeconds / drone.workSeconds);
+  return workSeconds + cycles * drone.chargeSeconds;
+}
+
+/** Active work seconds (per drone) to complete a step of `units` with `droneCount` drones. */
+export function stepWorkSeconds(
+  units: number,
+  drone: BuildDroneSpec,
+  droneCount: number,
+): number {
+  const count = Math.max(1, Math.floor(droneCount));
+  const safeUnits = Math.max(1, units);
+  const trips = Math.max(1, Math.ceil(safeUnits / drone.carryUnits));
+  const droneSeconds =
+    trips * drone.flightSeconds + safeUnits / drone.buildUnitsPerSecond;
+  return droneSeconds / count;
+}
+
+/** Wall-clock duration in microseconds for a step starting after `workSecondsUsed` active seconds. */
+export function stepDurationMicros(
+  units: number,
+  drone: BuildDroneSpec,
+  droneCount: number,
+  workSecondsUsed: number,
+): { workSeconds: number; durationMicros: bigint } {
+  const workSeconds = stepWorkSeconds(units, drone, droneCount);
+  const wallDelta =
+    wallSecondsForWork(workSecondsUsed + workSeconds, drone) -
+    wallSecondsForWork(workSecondsUsed, drone);
+  const seconds = Math.max(1, Math.ceil(wallDelta));
+  return {
+    workSeconds,
+    durationMicros: BigInt(seconds) * MICROS_PER_SECOND,
+  };
+}
+
+/** Progress derived purely from timestamps without extra database writes. */
+export function queueProgressAt(
+  queue: {
+    currentStep: number;
+    totalSteps: number;
+    stepStartedMicros: bigint;
+    stepFinishesMicros: bigint;
+    workSecondsUsed: number;
+    droneTier: BuildDroneTier;
+    status: string;
+  },
+  nowMicros: bigint,
+): {
+  stepProgress: number;
+  overallProgress: number;
+  remainingSeconds: number;
+  charging: boolean;
+} {
+  if (queue.totalSteps <= 0) {
+    return {
+      stepProgress: 1,
+      overallProgress: 1,
+      remainingSeconds: 0,
+      charging: false,
+    };
+  }
+  const span = queue.stepFinishesMicros - queue.stepStartedMicros;
+  const elapsed =
+    nowMicros <= queue.stepStartedMicros
+      ? 0n
+      : nowMicros >= queue.stepFinishesMicros
+        ? span
+        : nowMicros - queue.stepStartedMicros;
+  const stepProgress =
+    span <= 0n ? 1 : Math.min(1, Math.max(0, Number(elapsed) / Number(span)));
+  const overallProgress = Math.min(
+    1,
+    Math.max(0, (queue.currentStep + stepProgress) / queue.totalSteps),
+  );
+  const remainingMicros =
+    nowMicros >= queue.stepFinishesMicros
+      ? 0n
+      : queue.stepFinishesMicros - nowMicros;
+  const drone = BUILD_DRONE_SPECS[queue.droneTier] ?? BUILD_DRONE_SPECS.small;
+  const elapsedSec = Number(elapsed) / 1_000_000;
+  const cyclePos =
+    (wallSecondsForWork(queue.workSecondsUsed, drone) + elapsedSec) %
+    (drone.workSeconds + drone.chargeSeconds);
+  const charging = queue.status === "active" && cyclePos >= drone.workSeconds;
+  return {
+    stepProgress,
+    overallProgress,
+    remainingSeconds: Math.ceil(Number(remainingMicros) / 1_000_000),
+    charging,
+  };
+}
+
+/** Material units of a single piece (part or cabin furniture). */
+export function pieceMaterialBill(
+  kind: "part" | "furniture",
+  what: string,
+  catalog: PrefabComponentCatalog,
+): Bill {
+  if (kind === "furniture") {
+    const [w, d, h] = fixtureDesignTexels(what as PrefabFixtureDesign);
+    return { ...STRUCTURE_MATERIALS.furniture((w * d * h) / 16 ** 3) };
+  }
+  const massKg = catalog.get(what)?.massKg ?? 0;
+  return { ...partMaterials(what, massKg) };
+}
+
+/**
+ * Total upfront material/part bill required to start a queued build.
+ * Uses finished part items (`part.<id>`) when the player already holds them; otherwise falls back
+ * to the part's raw material bill (`partMaterials`) so a player who makes a part pays only its material.
+ */
+export function buildOrderMaterials(
+  order: ShipOrder,
+  catalog: PrefabComponentCatalog,
+  availableOf: (definitionId: string) => number,
+): { required: Bill; missing: { definitionId: string; quantity: number }[] } {
+  const required: Bill = { ...order.needs };
+  const usedParts: Record<string, number> = {};
+  for (const piece of order.goesIn) {
+    if (piece.kind === "furniture") continue;
+    const itemId = shipPartItemId(piece.what);
+    const have = Math.max(0, availableOf(itemId) - (usedParts[itemId] ?? 0));
+    if (have >= 1 && shipPart(itemId)) {
+      usedParts[itemId] = (usedParts[itemId] ?? 0) + 1;
+      addBill(required, { [itemId]: 1 });
+    } else {
+      addBill(required, pieceMaterialBill("part", piece.what, catalog));
+    }
+  }
+  const missing: { definitionId: string; quantity: number }[] = [];
+  for (const [definitionId, needed] of Object.entries(required)) {
+    const have = availableOf(definitionId);
+    if (have < needed) missing.push({ definitionId, quantity: needed - have });
+  }
+  missing.sort((a, b) => (a.definitionId < b.definitionId ? -1 : 1));
+  return { required, missing };
+}
+
+/**
+ * Decomposes validated commands into ordered piece-by-piece build steps that each produce a valid
+ * intermediate ship document. Linked replacements (e.g. twin guns on one mount) stay in one step.
+ */
+export function buildQueueSteps(
+  before: ShipPrefabDocumentV1,
+  after: ShipPrefabDocumentV1,
+  commands: readonly VesselCommand[],
+  catalog: PrefabComponentCatalog,
+  drone: BuildDroneSpec,
+  droneCount: number,
+  reservedBill: Readonly<Bill>,
+): BuildQueueStep[] {
+  // Group commands into atomic units: linked `replace` commands of the same component stay together.
+  const groups: VesselCommand[][] = [];
+  const seen = new Set<number>();
+  for (let i = 0; i < commands.length; i++) {
+    if (seen.has(i)) continue;
+    const cmd = commands[i]!;
+    if (cmd.do === "replace") {
+      const group: VesselCommand[] = [cmd];
+      seen.add(i);
+      for (let j = i + 1; j < commands.length; j++) {
+        const other = commands[j]!;
+        if (!seen.has(j) && other.do === "replace" && other.what === cmd.what) {
+          group.push(other);
+          seen.add(j);
+        }
+      }
+      groups.push(group);
+    } else {
+      seen.add(i);
+      groups.push([cmd]);
+    }
+  }
+
+  // Merge consecutive groups when an intermediate step alone would violate editVessel rules
+  // (e.g., removing a bunk before its replacement stands, or moving a piece onto a spot being cleared).
+  const atomicGroups: VesselCommand[][] = [];
+  let cursor = before;
+  let pending: VesselCommand[] = [];
+  for (const group of groups) {
+    pending.push(...group);
+    const check = editVessel(cursor, pending, {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+    if (check.ok) {
+      atomicGroups.push(pending);
+      cursor = check.document;
+      pending = [];
+    }
+  }
+  if (pending.length) {
+    const finalCheck = editVessel(cursor, pending, {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+    if (!finalCheck.ok) {
+      // Fallback to single combined step matching the already-validated whole order.
+      atomicGroups.length = 0;
+      atomicGroups.push([...commands]);
+    } else {
+      atomicGroups.push(pending);
+    }
+  }
+
+  const remainingReserved: Bill = { ...reservedBill };
+  let workUsed = 0;
+  let currentDoc = before;
+  const steps: BuildQueueStep[] = [];
+
+  for (let idx = 0; idx < atomicGroups.length; idx++) {
+    const stepCommands = atomicGroups[idx]!;
+    const edit = editVessel(currentDoc, stepCommands, {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+    const nextDoc = edit.ok ? edit.document : after;
+    const stepOrd = shipOrder(currentDoc, nextDoc, catalog);
+    const piecesNow = vesselPieces(currentDoc, catalog);
+    const piecesNext = vesselPieces(nextDoc, catalog);
+
+    const first = stepCommands[0]!;
+    const kind: BuildQueueStep["kind"] =
+      first.do === "remove"
+        ? "remove"
+        : first.do === "move"
+          ? "move"
+          : first.do === "replace"
+            ? "replace"
+            : "install";
+    const label = (() => {
+      if (stepOrd.goesIn.length)
+        return stepOrd.goesIn.map((p) => p.name).join(", ");
+      if (stepOrd.comesOut.length)
+        return `Remove ${stepOrd.comesOut.map((p) => p.name).join(", ")}`;
+      if (stepOrd.moves.length)
+        return `Move ${stepOrd.moves.map((m) => m.to.name).join(", ")}`;
+      const fallback =
+        piecesNext.find((p) => "id" in first && p.id === first.id)?.name ??
+        piecesNow.find((p) => "id" in first && p.id === first.id)?.name;
+      return fallback ?? "Ship change";
+    })();
+
+    // Allocate this step's material consumption from the remaining reserved pool.
+    const materialBill: Bill = {};
+    const takeReserved = (id: string, qty: number) => {
+      const take = Math.min(qty, remainingReserved[id] ?? 0);
+      if (take > 0) {
+        addBill(materialBill, { [id]: take });
+        addBill(remainingReserved, { [id]: take }, -1);
+      }
+      return take;
+    };
+    for (const [id, qty] of Object.entries(stepOrd.needs))
+      takeReserved(id, qty);
+    for (const piece of stepOrd.goesIn) {
+      if (piece.kind === "furniture") continue;
+      const itemId = shipPartItemId(piece.what);
+      if (takeReserved(itemId, 1) === 0) {
+        for (const [matId, qty] of Object.entries(
+          pieceMaterialBill("part", piece.what, catalog),
+        ))
+          takeReserved(matId, qty);
+      }
+    }
+    // Last step claims any rounding residual still in reserved so reserved reaches 0 on completion.
+    if (idx === atomicGroups.length - 1) {
+      for (const [id, qty] of Object.entries({ ...remainingReserved }))
+        takeReserved(id, qty);
+    }
+
+    const backBill: Bill = { ...stepOrd.left };
+    for (const piece of stepOrd.comesOut) {
+      if (piece.kind === "furniture") continue;
+      const itemId = shipPartItemId(piece.what);
+      addBill(
+        backBill,
+        shipPart(itemId)
+          ? { [itemId]: 1 }
+          : pieceMaterialBill("part", piece.what, catalog),
+      );
+    }
+
+    // Physical units hauled/worked by drones for this step.
+    let units = billUnits(materialBill);
+    if (units === 0) {
+      for (const p of stepOrd.goesIn)
+        units += billUnits(
+          pieceMaterialBill(
+            p.kind === "furniture" ? "furniture" : "part",
+            p.what,
+            catalog,
+          ),
+        );
+      for (const p of stepOrd.comesOut)
+        units += Math.max(
+          1,
+          Math.ceil(
+            billUnits(
+              pieceMaterialBill(
+                p.kind === "furniture" ? "furniture" : "part",
+                p.what,
+                catalog,
+              ),
+            ) * 0.5,
+          ),
+        );
+      if (units === 0) units = 1;
+    }
+
+    const targetPiece =
+      stepOrd.goesIn[0] ??
+      stepOrd.moves[0]?.to ??
+      stepOrd.comesOut[0] ??
+      piecesNext.find((p) => "id" in first && p.id === first.id) ??
+      piecesNow.find((p) => "id" in first && p.id === first.id);
+    const targetPlanAt: readonly [number, number] | undefined = targetPiece
+      ? [
+          (targetPiece.rect[0] + targetPiece.rect[2]) / 2,
+          (targetPiece.rect[1] + targetPiece.rect[3]) / 2,
+        ]
+      : undefined;
+    const targetExterior = targetPiece
+      ? targetPiece.kind === "roof" || targetPiece.kind === "side"
+      : false;
+
+    const { workSeconds, durationMicros } = stepDurationMicros(
+      units,
+      drone,
+      droneCount,
+      workUsed,
+    );
+    workUsed += workSeconds;
+    steps.push({
+      kind,
+      label,
+      commands: stepCommands,
+      units,
+      workSeconds,
+      durationMicros: durationMicros.toString(),
+      materialBill,
+      backBill,
+      ...(targetPlanAt ? { targetPlanAt, targetExterior } : {}),
+    });
+    currentDoc = nextDoc;
+  }
+
+  return steps;
+}
+
+/** Human-readable build duration (e.g. "45 s", "4 min 12 s", "1 h 5 min"). */
+export function formatBuildDuration(totalSeconds: number): string {
+  const s = Math.max(0, Math.ceil(totalSeconds));
+  if (s < 60) return `${s} s`;
+  const hours = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  if (hours > 0) return mins > 0 ? `${hours} h ${mins} min` : `${hours} h`;
+  return secs > 0 ? `${mins} min ${secs} s` : `${mins} min`;
+}
+
+export interface BuildDroneFlight {
+  readonly slot: number;
+  readonly phase: "welding" | "flying" | "docked";
+  readonly position: [number, number, number];
+  readonly workMs: number;
+}
+
+/** Computes active repair-drone view flights orbiting the current build piece. */
+export function buildDroneFlights(
+  queue: {
+    readonly droneCount: number;
+    readonly status: string;
+    readonly currentTarget: readonly [number, number, number] | undefined;
+  },
+  nowMs: number,
+): BuildDroneFlight[] {
+  if (queue.status !== "active" || !queue.currentTarget) return [];
+  const count = Math.max(1, Math.min(8, Math.floor(queue.droneCount)));
+  const [tx, ty, tz] = queue.currentTarget;
+  const t = nowMs / 1000;
+  const flights: BuildDroneFlight[] = [];
+  for (let slot = 0; slot < count; slot++) {
+    const angle = (slot / count) * Math.PI * 2 + t * 0.65;
+    const radius = count === 1 ? 0.45 : 0.72;
+    const bob = Math.sin(t * 2.1 + slot * 1.7) * 0.08;
+    flights.push({
+      slot,
+      phase: "welding",
+      position: [
+        tx + Math.cos(angle) * radius,
+        ty + Math.sin(angle) * radius,
+        tz + bob,
+      ],
+      workMs: Math.max(1, Math.floor(nowMs)),
+    });
+  }
+  return flights;
+}

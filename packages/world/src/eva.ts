@@ -117,6 +117,8 @@ import {
   stepEvaTethers,
 } from "./eva-tether";
 import { shipMotionOf, shipMotionsAt, type ShipMotionRow } from "./ship-motion";
+import { wakeShipAir } from "./ship-rest";
+import { followShip, harbourOf } from "./star-system";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -1397,6 +1399,7 @@ export function commitAboard(
     (row) => saveCharacter(ctx, row),
   );
   markShipFlightDirty(ctx, shipId);
+  wakeShipAir(ctx.db, shipId);
 }
 
 /** Board a rescued EVA character directly onto a qualified ship deck (used by tethered rescue). */
@@ -1429,10 +1432,9 @@ export function boardRescuedEvaActor(
  */
 function safeHarborFallbackPoint(
   db: Db,
-  systemId: string,
+  { systemId, ...start }: ReturnType<typeof harbourOf>,
 ): readonly [number, number] {
-  let x = 0;
-  let y = 0;
+  let { x, y } = start;
   const bodies: { x: number; y: number; radiusM: number }[] = [];
   if (db.systemBody?.by_system) {
     let count = 0;
@@ -1473,6 +1475,7 @@ export function evaReturnAboard(
   const actor = ctx.db.character.id.find(characterId);
   const body = ctx.db.evaBody.characterId.find(characterId);
   if (!actor || !body) return false;
+  if (actor.shipId) followShip(ctx, characterId, actor.shipId);
   const access = actor.shipId
     ? ownedDeckAccess(ctx, actor, actor.shipId)
     : undefined;
@@ -1511,11 +1514,13 @@ export function evaReturnAboard(
   }
 
   if (!allowSafeHarbor) return false;
-  // Station safe-harbor fallback: own ship is missing, destroyed, in another system, or full.
-  const [hx, hy] = safeHarborFallbackPoint(ctx.db, body.systemId);
+  // Safe harbour: the own ship is missing or full. Nobody is left in a system without their ship.
+  const harbour = harbourOf(ctx.db, actor.shipId),
+    [hx, hy] = safeHarborFallbackPoint(ctx.db, harbour);
   clearOutgoingEvaTethers(ctx, actor.id);
   writeBody(ctx, {
     ...body,
+    systemId: harbour.systemId,
     phase: "free",
     x: hx,
     y: hy,
@@ -2120,6 +2125,33 @@ export function clearEvaIntent(ctx: Context, characterId: string) {
 
 // ------------------------------------------------------------------ combat
 
+/** A hull lies between two places in space; an open door in it lets through. */
+export function hullBetween(
+  ctx: Pick<Context, "db">,
+  systemId: string,
+  from: Readonly<{ x: number; y: number }>,
+  to: Readonly<{ x: number; y: number }>,
+  /** The ship that the line starts from. */
+  except?: string,
+): boolean {
+  const dx = to.x - from.x,
+    dy = to.y - from.y;
+  return nearbyShips(ctx.db, systemId, from.x, from.y).some(
+    ({ motion, model }) => {
+      if (motion.shipId === except) return false;
+      const binding = shipPrefabBinding(ctx.db, motion.shipId);
+      return !!castEvaHullBeam(
+        model,
+        poseOf(motion),
+        [from.x, from.y],
+        Math.atan2(dx, dy),
+        Math.hypot(dx, dy),
+        binding ? openExteriorDoors(ctx.db, binding) : undefined,
+      );
+    },
+  );
+}
+
 /**
  * Beam of an EVA shooter in the world frame: stops at the first ship hull (respecting physically
  * open exterior doorways), asteroid/celestial circle, or other EVA body (connected, alive).
@@ -2174,7 +2206,8 @@ export function resolveEvaShot(
         if (++scanned > 512) break;
         if (
           rock.systemId === body.systemId &&
-          rock.radius > 0 &&
+          // A rock below the plane of the ships stops no shot in it.
+          rock.radius > Math.abs(rock.height ?? 0) &&
           !inStation(rock)
         )
           circles.push({

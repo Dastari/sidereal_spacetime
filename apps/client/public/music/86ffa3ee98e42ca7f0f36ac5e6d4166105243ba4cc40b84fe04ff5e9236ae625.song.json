@@ -1,0 +1,66 @@
+{
+  "name": "13-question-synth-v01",
+  "bpm": 80.0,
+  "stepsPerBeat": 96,
+  "beatsPerBar": 4,
+  "loopBars": 24,
+  "swing": 0,
+  "masterGainDb": 0,
+  "channels": [],
+  "patterns": {},
+  "sections": [
+    {
+      "name": "performance",
+      "entry": 0,
+      "exit": 24,
+      "repeat": true
+    }
+  ],
+  "recording": [
+    {
+      "name": "Performance",
+      "floor": 1,
+      "quantize": "beat",
+      "fadeBeats": 1,
+      "gain": 0.3357718,
+      "clips": [
+        {
+          "file": "3e505c9dacbb1ae98ce7a0f436583d6c1ff4572ba38058431c24042870cc91c7.opus",
+          "step": 0,
+          "frames": 576000,
+          "offset": 0.0
+        },
+        {
+          "file": "2a78c1570d0f59168ef51d49e17419164c2b3099e43e8f2afcf2c2f9d56f61c7.opus",
+          "step": 1536,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "136021143faae5909138360af5d49c066ba2d05ddd4deb50169b63898dd6cbf4.opus",
+          "step": 3072,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "20ffae8883e356a3e43665dd8b59477c816b60184fc1c5cf8c09ac98e40b3048.opus",
+          "step": 4608,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "c4240a60fe783c314e4ee344be88b725aad4e91bebdb9d9b621f1b1318185c87.opus",
+          "step": 6144,
+          "frames": 576000,
+          "offset": 0.12
+        },
+        {
+          "file": "d831daa729bf5e5ba9e7cc90ec1db4501f7ee0c63b890821684c5b79f01b3de7.opus",
+          "step": 7680,
+          "frames": 576000,
+          "offset": 0.12
+        }
+      ]
+    }
+  ]
+}

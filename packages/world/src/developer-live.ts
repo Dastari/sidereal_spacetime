@@ -61,6 +61,7 @@ import {
   takeRows,
   type SchemaTables,
 } from "./developer-rows";
+import { goLive, mapBefore } from "./developer-draft-system";
 import { takeLeftCharactersAlong } from "./developer-safety";
 import {
   shipsDockedTo,
@@ -75,7 +76,12 @@ import {
 import { REGISTERED_PREFAB_PINS } from "./prefab-ship-pins";
 import { prefabShipSpawners } from "./ship-assign";
 import { shipPrefabBinding } from "./ship-logic";
-import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
+import {
+  shipMotionOf,
+  shipMotionsIn,
+  shipPlacesIn,
+  type ShipMotionRow,
+} from "./ship-motion";
 import { planPins, writePins } from "./item-definition-resync";
 import { registryReader } from "./item-definitions";
 import { archiveJson, archiveRow, requireOperationId } from "./ship-operator";
@@ -95,6 +101,7 @@ import {
   stationKnownTo,
   writeStation,
 } from "./station-plan-host";
+import { applyShipJumpDriveConfig } from "./jump-drive";
 import { stationStructureFor } from "./station-plans";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -125,12 +132,20 @@ type Effect =
       before: Pick<Host, "name" | "stage" | "planId" | "planRevision">;
     }
   | { did: "named"; id: string; before: string }
+  | { did: "charted"; id: string }
   | {
       did: "revised";
       kind: "item" | "weapon";
       id: string;
       /** The things that changed: the revision they had, the one they got, and which they are. */
       moved: [from: number, to: number, items: string[]][];
+    }
+  | {
+      did: "jump-drive";
+      id: string;
+      before:
+        | { installed: true; tank: "medium" | "large"; fuelL: number }
+        | { installed: false };
     };
 interface Work {
   readonly ctx: Context;
@@ -417,8 +432,7 @@ function makeShip(
 ): Effect {
   const { ctx } = w,
     prefab = shipDesign(design);
-  let ships = 1;
-  for (const _ of shipMotionsIn(ctx.db, to.systemId)) ships++;
+  const ships = shipPlacesIn(ctx.db, to.systemId) + 1;
   if (ships > SHARED_SYSTEM_MAX_SHIPS)
     fail(
       `This star system has its ${SHARED_SYSTEM_MAX_SHIPS} ships already. Remove one first`,
@@ -972,6 +986,44 @@ function rename(w: Work, kind: VesselKind, id: string, name: string): Effect {
   w.basis.push(id, ship.name);
   return { did: "named", id, before: ship.name };
 }
+function configureJumpDrive(
+  w: Work,
+  id: string,
+  installed: boolean,
+  tank?: "medium" | "large",
+  fuelL?: number,
+): Effect {
+  const { ctx } = w,
+    name = shipName(ctx.db, id),
+    { before, after } = applyShipJumpDriveConfig(ctx, {
+      shipId: id,
+      installed,
+      tankSize: tank,
+      fuelL,
+    });
+  w.basis.push(
+    id,
+    before ? [before.installed, before.tankSize, before.fuelL] : null,
+  );
+  if (after) {
+    w.lines.push(
+      `${name} has a tester jump drive (${after.tankSize} tank, ${Math.round(after.fuelL)}/${after.tankCapacityL} l quantum fuel)`,
+    );
+  } else {
+    w.lines.push(`Removed the tester jump drive from ${name}`);
+  }
+  return {
+    did: "jump-drive",
+    id,
+    before: before?.installed
+      ? {
+          installed: true,
+          tank: before.tankSize === "medium" ? "medium" : "large",
+          fuelL: before.fuelL,
+        }
+      : { installed: false },
+  };
+}
 function undo(w: Work, operationId: string): Effect {
   const { effect } = receiptOf(w.ctx.db, operationId);
   if (takenBack(w.ctx.db).has(operationId))
@@ -997,6 +1049,8 @@ function undo(w: Work, operationId: string): Effect {
       return editStation(w, effect.id, effect.before);
     case "named":
       return rename(w, "ship", effect.id, effect.before);
+    case "charted":
+      return { did: "charted", id: mapBefore(w, operationId) };
     case "revised": {
       const had = new Map(
         effect.moved.flatMap(([to, from, items]) =>
@@ -1005,6 +1059,16 @@ function undo(w: Work, operationId: string): Effect {
       );
       return revise(w, effect.kind, effect.id, (item) => had.get(item), true);
     }
+    case "jump-drive":
+      return effect.before.installed
+        ? configureJumpDrive(
+            w,
+            effect.id,
+            true,
+            effect.before.tank,
+            effect.before.fuelL,
+          )
+        : configureJumpDrive(w, effect.id, false);
   }
 }
 function copy(w: Work, change: DeveloperChange & { do: "copy" }): Effect {
@@ -1069,6 +1133,19 @@ function perform(w: Work, change: DeveloperChange): Effect {
         : removeStation(w, change.id);
     case "revise":
       return revise(w, change.kind, change.id, () => ({ to: change.revision }));
+    case "jump-drive":
+      return configureJumpDrive(
+        w,
+        change.id,
+        change.installed,
+        change.tank,
+        change.fuelL,
+      );
+    case "map":
+      return {
+        did: "charted",
+        id: goLive(w, change.draftId, change.revision),
+      };
     case "undo":
       return undo(w, change.operationId);
   }
@@ -1209,6 +1286,8 @@ const KIND_OF: Readonly<Record<string, string>> = {
   swapped: "ship",
   named: "ship",
   edited: "station",
+  "jump-drive": "ship",
+  charted: "system",
 };
 /** Designs that can be put into the world now. */
 export function developerDesigns(ctx: Context): string {

@@ -135,6 +135,12 @@ export const CONDITIONS = [
       }),
     ],
   },
+  {
+    id: "tester",
+    label: "Is a tester",
+    about: "This account is marked as a tester or holds developer rights.",
+    values: [],
+  },
 ] as const satisfies readonly TermSpec[];
 
 /** Where an action may stand. A reaction runs inside the world step, where one failure must not undo
@@ -320,7 +326,8 @@ export type Condition =
       readonly key: string;
       readonly atLeast?: number;
       readonly withinMinutes?: number;
-    };
+    }
+  | { readonly is: "tester" };
 export type Tone = "calm" | "warning" | "danger";
 export type Action =
   | {

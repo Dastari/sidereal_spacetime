@@ -21,14 +21,15 @@ export const developerSession = table(
   },
 );
 
-/** Private: designs of vessels that somebody works on in developer mode (#876). Never removed by the
- * server; "drop" only takes one out of the list. */
-export const vesselDraft = table(
+/** Private: vessels and maps of star systems that somebody works on in developer mode (#876). Never
+ * removed by the server; "drop" only takes one out of the list. The first drafts were of vessels, and
+ * the tables keep that name: a table with rows cannot be renamed. */
+export const developerDraftTable = table(
   { name: "vessel_draft", public: false },
   {
     id: t.string().primaryKey(),
     name: t.string(),
-    /** The design it began with, or "". */
+    /** What it began with, or "". */
     source: t.string(),
     revision: t.u64(),
     documentJson: t.string(),
@@ -39,10 +40,11 @@ export const vesselDraft = table(
     updatedBy: t.identity(),
     updatedMicros: t.u64(),
     droppedMicros: t.u64(),
+    kind: t.string().default("vessel"),
   },
 );
 /** Private: who changed what in a draft, with the commands that take it back. */
-export const vesselDraftStep = table(
+export const developerDraftStep = table(
   {
     name: "vessel_draft_step",
     public: false,

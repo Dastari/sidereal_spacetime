@@ -12,7 +12,12 @@ import { LAB_HULL } from "@sidereal/content/space";
 import { constructionHash } from "@sidereal/sim/construction-transactions";
 import { spatialCell, validateSpacePoint } from "@sidereal/sim/spatial-cells";
 import type * as tables from "./shared-world-tables";
-import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
+import {
+  shipMotionOf,
+  shipMotionsIn,
+  shipPlacesIn,
+  type ShipMotionRow,
+} from "./ship-motion";
 export type SystemRow = Infer<typeof tables.worldSystem.rowType>;
 export type { ShipMotionRow } from "./ship-motion";
 export type BodyMotionRow = Infer<typeof tables.bodyWorldMotion.rowType>;
@@ -35,8 +40,9 @@ interface ByCell<R> {
 }
 export interface SharedWorldDatabase {
   worldSystem: Table<SystemRow, "id">;
-  shipWorldMotion: Table<ShipMotionRow, "shipId"> &
-    BySystem<ShipMotionRow> &
+  shipWorldMotion: Table<ShipMotionRow, "shipId"> & {
+    iter(): Iterable<ShipMotionRow>;
+  } & BySystem<ShipMotionRow> &
     ByCell<ShipMotionRow>;
   systemBody: Table<SystemBodyRow, "id"> & BySystem<SystemBodyRow>;
   bodyWorldMotion: Table<BodyMotionRow, "bodyId"> &
@@ -49,6 +55,8 @@ export interface SharedWorldDatabase {
   worldJoinReceipt: Table<JoinReceiptRow, "id"> & {
     by_owner: { filter(owner: Identity): Iterable<JoinReceiptRow> };
   };
+  /** Not there in the databases of older tests. */
+  systemMapDefinition?: { id: { find(id: string): unknown } };
   legacyBodyAlias: Table<LegacyAliasRow, "legacyBodyId"> & {
     by_ship: { filter(shipId: string): Iterable<LegacyAliasRow> };
   };
@@ -188,6 +196,7 @@ function descriptor(
     height: body.height,
     massKg: body.massKg,
     charted: body.kind !== "asteroid",
+    name: "",
   };
 }
 /** Trusted pinned seed only. No account, caller coordinates, random or latest-art lookup.
@@ -214,13 +223,17 @@ export function ensureCanonicalSystem(db: SharedWorldDatabase): SystemRow {
       existing.migrationRevision !== expected.migrationRevision)
   )
     throw new SenderError("Explicit canonical seed migration required");
+  // Once a map was saved, that map says what the planets are like, and which there are (#1063).
+  const charted = !!db.systemMapDefinition?.id.find(expected.id);
   for (const body of SHARED_SYSTEM_SEED.bodies) {
+    if (existing && charted && body.kind !== "asteroid") continue;
     const prior = db.systemBody.id.find(body.id),
       motion = db.bodyWorldMotion.bodyId.find(body.id);
     if (existing) {
       if (
         !prior ||
-        snapshot(prior) !== snapshot(descriptor(body)) ||
+        snapshot({ ...prior, name: prior.name ?? "" }) !==
+          snapshot(descriptor(body)) ||
         !motion ||
         motion.systemId !== expected.id
       )
@@ -287,13 +300,23 @@ export function reserveBerth(
   systemId: string,
   ownRadiusM?: number,
 ) {
+  if (shipPlacesIn(db, systemId) >= SHARED_SYSTEM_MAX_SHIPS)
+    throw new SenderError("Shared contact island is full");
+  const berth = freeBerth(db, systemId, ownRadiusM);
+  if (!berth) throw new SenderError("No safe shared-system berth available");
+  return berth;
+}
+/** The same place for a ship that has its place in the system already, or none. */
+export function freeBerth(
+  db: SharedWorldDatabase,
+  systemId: string,
+  ownRadiusM?: number,
+) {
   const ships = bounded(
     shipMotionsIn(db, systemId),
     SHARED_SYSTEM_MAX_SHIPS,
     "Shared ship",
   );
-  if (ships.length >= SHARED_SYSTEM_MAX_SHIPS)
-    throw new SenderError("Shared contact island is full");
   const rockMotions = bounded(
     db.bodyWorldMotion.by_system.filter(systemId),
     SOLAR_SYSTEM_BODY_LIMIT,
@@ -326,7 +349,7 @@ export function reserveBerth(
     )
       return berth;
   }
-  throw new SenderError("No safe shared-system berth available");
+  return undefined;
 }
 /** Explicit authority migration; root reducer must additionally use auth.gameAction.
  * No implicit login migration or client transform is supported. Reducer atomicity

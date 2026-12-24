@@ -1,14 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
-vi.mock("spacetimedb/server", () => {
-  const chain: any = new Proxy({}, { get: () => () => chain });
-  return {
-    SenderError: class extends Error {},
-    Range: class {},
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 vi.mock("./auth", () => ({ requireGame: () => {} }));
 // An open deck: no structure, so only character bodies stop a ray.
 vi.mock("./construction-doors", () => ({
@@ -579,6 +573,7 @@ test("fireWithAim atomically sets aim and fires without any prior setAim or afte
     active: true,
     angle: 0,
     updatedMicros: 12_000_000n,
+    updatedStep: 0,
   });
   expect(db.weaponEnergy.itemId.find("item-shooter").shotSequence).toBe(2n);
   expect(100 - health("mate")).toBe(2 * LAB_WEAPONS.pistol.damage);
@@ -1167,5 +1162,76 @@ describe("first shot rule and hit direction (#887)", () => {
     expect(
       db.characterStruck.characterId.find("mate").openedMicros,
     ).toBeGreaterThan(0n);
+  });
+});
+
+describe("aim freshness under late world steps (#508)", () => {
+  test("aim survives late server steps (<6 steps within 1 s), expires at normal speed, and always expires past 1 s", () => {
+    const { db, ctx, at } = fixture("pistol");
+    db.worldStep = table("id");
+    const setStep = (completedSteps: number, last: bigint) => {
+      const row = {
+        id: 0,
+        last,
+        elapsed: 0,
+        count: 0,
+        peak: 0,
+        missed: 0,
+        overloads: 0,
+        steps: 0,
+        impacts: 0,
+        physicsSteps: 0,
+        completedSteps,
+      };
+      if (db.worldStep.id.find(0)) db.worldStep.id.update(row);
+      else db.worldStep.insert(row);
+    };
+
+    // 1. Aim at t = 10 s, step = 100.
+    setStep(100, 10_000_000n);
+    at(10_000_000n);
+    setAim(ctx, { active: true, angle: 0 });
+    expect(db.combatAim.characterId.find("shooter").updatedStep).toBe(100);
+
+    // 2. Late server: 500 ms passed (>300 ms) but only 2 world steps completed (102 - 100 < 6).
+    // stepCombat keeps aim active and fire() succeeds.
+    setStep(102, 10_500_000n);
+    at(10_500_000n);
+    stepCombat(ctx);
+    expect(db.combatAim.characterId.find("shooter").active).toBe(true);
+    fire(ctx, {
+      itemId: "item-shooter",
+      expectedRevision: 0n,
+      operationId: "late-step-ok",
+    });
+    expect(db.weaponEnergy.itemId.find("item-shooter").shotSequence).toBe(1n);
+
+    // 3. Normal speed: 6 steps completed (106) and >300 ms -> aim expires.
+    setStep(106, 10_600_000n);
+    at(10_600_000n);
+    expect(() =>
+      fire(ctx, {
+        itemId: "item-shooter",
+        expectedRevision: 1n,
+        operationId: "normal-expired",
+      }),
+    ).toThrow(/Aim intent expired/);
+    stepCombat(ctx);
+    expect(db.combatAim.characterId.find("shooter").active).toBe(false);
+
+    // 4. Hard cap: refresh aim at step 200, advance > 1 s with 0 completed steps -> still expires!
+    setStep(200, 20_000_000n);
+    at(20_000_000n);
+    setAim(ctx, { active: true, angle: 0 });
+    at(21_000_001n);
+    expect(() =>
+      fire(ctx, {
+        itemId: "item-shooter",
+        expectedRevision: 1n,
+        operationId: "hard-cap-expired",
+      }),
+    ).toThrow(/Aim intent expired/);
+    stepCombat(ctx);
+    expect(db.combatAim.characterId.find("shooter").active).toBe(false);
   });
 });

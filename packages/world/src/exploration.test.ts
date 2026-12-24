@@ -1,8 +1,7 @@
 import { test, expect, vi } from "vitest";
-vi.mock("spacetimedb/server", async () => {
-  const { t } = await import("spacetimedb");
-  return { t, SenderError: class extends Error {} };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 import { joinSharedSystem } from "./shared-world";
 import { fixture, owner, other } from "./shared-world-test-fixture";
 import { explorationPatches } from "@sidereal/sim/exploration";

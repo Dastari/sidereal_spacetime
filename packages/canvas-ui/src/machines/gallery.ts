@@ -54,13 +54,13 @@ export function createMachineDemo(
 }
 
 export const LINE_NAMES: Readonly<Record<string, string>> = {
-  ore: "Ore store",
-  sand: "Silica store",
+  ore: "Iron ore store",
+  "nickel-ore": "Nickel ore store",
   goods: "Goods store",
-  "oxide-1": "Oxide smelter 1",
-  "oxide-2": "Oxide smelter 2",
-  glass: "Glass smelter",
-  lens: "Lens fabricator",
+  "iron-1": "Iron smelter 1",
+  "iron-2": "Iron smelter 2",
+  nickel: "Nickel smelter",
+  press: "Frame press",
 };
 /** What can go wrong on the line, each set up on the running floor. */
 export const LINE_SAMPLES: readonly {
@@ -75,7 +75,7 @@ export const LINE_SAMPLES: readonly {
     label: "A store runs out",
     seconds: 260,
     setup: ({ state }) => {
-      state.bins.sand.stock = { silica: 20 };
+      state.bins["nickel-ore"]!.stock = { "nickel-ore": 20 };
     },
   },
   {
@@ -91,7 +91,7 @@ export const LINE_SAMPLES: readonly {
     label: "A belt is broken",
     seconds: 90,
     setup: ({ state }) => {
-      state.faults["glass.4"] = "damaged";
+      state.faults["nickel.4"] = "damaged";
     },
   },
   {
@@ -338,7 +338,7 @@ const TITLES: Readonly<Record<MachineBenchId, string>> = {
   "small-smelter": "Small smelter",
   "belted-smelter": "Small smelter on belts",
   "medium-smelter": "Medium smelter",
-  "chemical-refinery": "Chemical refinery",
+  "chemical-refinery": "Refinery",
   "parts-fabricator": "Parts fabricator",
   "small-fabricator": "Small fabricator",
   recycler: "Recycler",

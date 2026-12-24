@@ -97,7 +97,7 @@ test("finite deposit feeds the furnace and its belt stalls when casting is block
 });
 test("pipes, belts and gantries are typed and capped before any stock moves", () => {
   for (const [id, target, n] of [
-    ["hydrogen-gas", "liquid-hydrogen", 10],
+    ["nitrogen-gas", "inert-gas", 10],
     ["lithium-brine", "lithium-salts", 8],
     ["iron-ore", "iron-ingot", 4],
     ["component:thrust-block.sm", "ship:fed.s.wren-plan", 1],
@@ -242,15 +242,15 @@ function risersFor(
 }
 
 test("SM has no pipes for fluids, avoids empty staged leaks, and unloads cleanly", () => {
-  const gasMine = machine("hydrogen-gas");
-  const refinery = machine("liquid-hydrogen");
+  const gasMine = machine("nitrogen-gas");
+  const refinery = machine("inert-gas");
   const fluidLink: Link = {
     from: "gasMine",
     to: "refinery",
-    product: "hydrogen-gas",
+    product: "nitrogen-gas",
     via: "gas",
   };
-  gasMine.output = { "hydrogen-gas": 10 };
+  gasMine.output = { "nitrogen-gas": 10 };
   for (const size of ["md", "sm"] as const) {
     gasMine.size = size;
     refinery.size = size === "sm" ? "md" : "sm";
@@ -388,13 +388,13 @@ test("MD+ links support independent fromLane/toLane routing and strict fluid/sol
   expect(dst2.input["iron-ore"]).toBe(4);
 
   // Liquid vs gas and belt vs gantry cannot substitute.
-  const gas = machine("hydrogen-gas");
-  const lh2 = machine("liquid-hydrogen");
+  const gas = machine("nitrogen-gas");
+  const lh2 = machine("inert-gas");
   expect(() =>
     stepFactory(
       catalog,
       { gas, lh2 },
-      [{ from: "gas", to: "lh2", product: "hydrogen-gas", via: "liquid" }],
+      [{ from: "gas", to: "lh2", product: "nitrogen-gas", via: "liquid" }],
       { gas: tap(), lh2: tap() },
     ),
   ).toThrow("Incompatible transport");

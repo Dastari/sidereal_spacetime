@@ -1,19 +1,8 @@
 import { expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
-vi.mock("spacetimedb/server", () => {
-  const chain: any = new Proxy({}, { get: () => () => chain });
-  return {
-    SenderError: class extends Error {},
-    Range: class {
-      constructor(
-        readonly from: unknown,
-        readonly to: { value: bigint },
-      ) {}
-    },
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 import { FIRST_SHOT, HIT_DIRECTION } from "@sidereal/content/first-shot";
 import { ownStruckView, stepStruck, takeStrike } from "./first-shot";
 

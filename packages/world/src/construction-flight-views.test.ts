@@ -1,14 +1,8 @@
 import { expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
-vi.mock("spacetimedb/server", () => ({
-  t: {
-    row: (name: string, fields: unknown) => ({ name, fields }),
-    string: () => ({ primaryKey: () => ({ primaryKey: true }) }),
-    u64: () => ({}),
-    f64: () => ({}),
-    bool: () => ({}),
-  },
-}));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 import {
   ownAuthoredFlights,
   ownAuthoredFlightPhysics,

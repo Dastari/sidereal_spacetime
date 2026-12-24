@@ -18,6 +18,7 @@ import {
   countedSteps,
   isJobQuest,
   openQuestState,
+  questMusicOf,
   questState,
   questStep,
   RULE_LIMITS,
@@ -27,6 +28,7 @@ import {
   type QuestState,
   type StepQuest,
 } from "@sidereal/scripting/rules";
+import { QUEST_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import {
   jobOpen,
   jobReadyMicros,
@@ -44,7 +46,7 @@ import { deliver } from "../station-shops";
 import { stationPlaceOf } from "../station-visit";
 import { changeMoney, moneyOf } from "../wallet";
 import { pinned, questOfJob, runningQuest } from "./definitions";
-import { nowMs, type Context } from "./facts";
+import { factsOf, nowMs, type Context } from "./facts";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Db = Pick<ReadContext, "db">;
@@ -67,10 +69,20 @@ function actorOf(ctx: Context, characterId: string) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   return actor?.id === characterId ? actor : fail("No active character");
 }
-/** What could be handed over. A test copy of the armoury is worth nothing to anybody. */
+/** True when an item owns a nested container holding items or liquid. */
+function holdsContents(db: Db["db"], itemId: string) {
+  for (const c of db.inventoryContainer?.by_parent_item?.filter(itemId) ?? []) {
+    if (c.amountLitres > 0) return true;
+    for (const _ of db.inventoryItem.by_container?.filter(c.id) ?? [])
+      return true;
+  }
+  return false;
+}
+/** What could be handed over. A test copy of the armoury or a non-empty container is never taken. */
 const spare = (ctx: Db, characterId: string, item: string) =>
   carriedItems(ctx.db, characterId, (d) => d === item).filter(
-    ({ id, equipmentSlot }) => !equipmentSlot && !isTestCopy(ctx, id),
+    ({ id, equipmentSlot }) =>
+      !equipmentSlot && !isTestCopy(ctx, id) && !holdsContents(ctx.db, id),
   );
 const countSpare = (ctx: Db, characterId: string, item: string) =>
   spare(ctx, characterId, item).reduce((n, i) => n + (i.quantity ?? 1), 0);
@@ -196,7 +208,17 @@ export function questEvent(
   for (const row of openRows(ctx, characterId)) {
     if (row.waits !== event.kind) continue;
     const quest = stepsOf(ctx, row),
-      next = quest && questStep(quest, row, event);
+      step = quest && countedSteps(quest)[row.step],
+      facts =
+        quest && step?.when
+          ? factsOf(
+              ctx,
+              characterId,
+              stationPlaceOf(ctx, characterId)?.stationId ?? "",
+              quest.giver,
+            )
+          : undefined,
+      next = quest && questStep(quest, row, event, facts);
     if (next)
       ctx.db.characterQuest.id.update({
         ...row,
@@ -278,6 +300,12 @@ export function giveItems(
           { definitionId: item, quality: "common", level: 1 },
           count,
           `${work}-${n}`,
+          false,
+          {
+            itemSource: QUEST_ITEM_SOURCE,
+            rollSource: "found",
+            reason: "quest",
+          },
         ),
     );
 }
@@ -406,7 +434,38 @@ export function abandonQuest(ctx: Context, { questId }: { questId: string }) {
   const quest = runningQuest(ctx, questId)?.rule;
   if (quest && isJobQuest(quest))
     return dropStationJob(ctx, { jobId: quest.job });
+  // Allow abandoning a running job even if its quest wrapper was retired or switched off.
+  const openJob = jobRows(ctx, own.id).find(
+    (j) =>
+      jobOpen(j.state) &&
+      (j.jobId === questId || questOfJob(ctx, j.jobId)?.id === questId),
+  );
+  if (openJob) return dropStationJob(ctx, { jobId: openJob.jobId });
   fail("You have no such quest");
+}
+
+/** Remove all character-bound rule and quest rows (for character removal). */
+export function removeCharacterRuleData(
+  ctx: Pick<Context, "db">,
+  characterId: string,
+) {
+  for (const row of [
+    ...(ctx.db.characterQuest?.by_character.filter(characterId) ?? []),
+  ])
+    ctx.db.characterQuest.id.delete(row.id);
+  for (const row of [
+    ...(ctx.db.personNote?.by_character.filter(characterId) ?? []),
+  ])
+    ctx.db.personNote.id.delete(row.id);
+  for (const row of [
+    ...(ctx.db.ruleReceipt?.by_character.filter(characterId) ?? []),
+  ])
+    ctx.db.ruleReceipt.id.delete(row.id);
+  for (const row of [
+    ...(ctx.db.ruleState?.by_character.filter(characterId) ?? []),
+  ])
+    ctx.db.ruleState.id.delete(row.id);
+  ctx.db.activeDialogue?.characterId.delete(characterId);
 }
 
 // ----------------------------------------------------------------------- views
@@ -497,6 +556,7 @@ function stepRow(ctx: Db, row: QuestRow) {
           ? [...steps, { text: REPORT, done: false, have: 0, of: 0 }]
           : steps,
       leadsTo: leadsTo(quest, row.step),
+      music: questMusicOf(quest, row.step),
     },
   ];
 }
@@ -526,6 +586,7 @@ export function ownQuests(ctx: ReadContext) {
               ],
               // On the way, the marker of the patrol itself leads.
               leadsTo: done ? `person:${card.giver}` : "",
+              music: questMusicOf(one.rule, 0),
             },
           ]
         : [];

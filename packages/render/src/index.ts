@@ -38,6 +38,11 @@ export { fetchStationFiles } from "./entry-files";
 import { loadProgress } from "./load-progress";
 import { publishedShipAccessBytes as publishedAccessBytes } from "./prefab-ship/wayfarer-access-assets";
 import { createFurnishingPreview } from "./furnishing-preview";
+import {
+  createLoosePieces,
+  type LoosePieces,
+  type LooseShow,
+} from "./prefab-ship/loose-pieces";
 import type { FurnishingOverride } from "@sidereal/content/wayfarer-furnishings";
 import { cabinLighting, type ParkedCabinLighting } from "./cabin-lighting";
 import { getAuthoredAssetLightSources } from "./authored-asset-lighting";
@@ -157,6 +162,12 @@ import {
   createSalvagePiles,
   type SalvagePileSceneState,
 } from "./salvage-piles";
+import {
+  createSalvageDroneView,
+  type SalvageDroneSceneState,
+} from "./salvage-drones";
+export type { SalvagePileSceneState } from "./salvage-piles";
+export type { SalvageDroneSceneState } from "./salvage-drones";
 import { createDebugFeatures, type DebugFeature } from "./debug-features";
 import { createDebugCollisionSource } from "./debug-collision-source";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -194,6 +205,10 @@ import { weaponFeelSettings } from "./weapon-feel/settings";
 import type { WeaponEventListener } from "./weapon-events";
 import { createMedkitFx, type MedkitUseState } from "./medkit-fx";
 export type { RemoteCrewState } from "./crew/remote-crew";
+export {
+  restoreFloatingOriginOverrides,
+  withSceneCoordinateContext,
+} from "./scene-coordinate-context";
 export type { CombatActionState } from "./combat-fx";
 import {
   moldedLightRig,
@@ -323,6 +338,7 @@ import {
   type FreeCamera,
 } from "./free-camera";
 export type { FreeCamera, FreeCameraPose, FreeCameraView } from "./free-camera";
+export type { LooseShow } from "./prefab-ship/loose-pieces";
 import type { StationMoment, StationWaysState } from "./station-ways-link";
 export type { StationMoment, StationWaysState } from "./station-ways-link";
 import {
@@ -369,6 +385,8 @@ export type SceneState = {
   stations?: readonly StationPose[];
   /** Shop shelves there that are not full. */
   shopStock?: readonly ShopStock[];
+  /** What the player bought last: whoever sold it says thanks. */
+  shopPurchase?: import("./station-shops/attach").ShopPurchase;
   /** Station staff: no words at all, or not while a window is open. */
   stationTalk?: { quiet?: boolean; busy?: boolean };
   /** Places in the racks where something else hangs than the station keeps. */
@@ -501,6 +519,9 @@ export type SceneState = {
   /** Accepted EVA links. Only visible and currently drawn endpoints can be joined. */
   evaTethers?: readonly EvaTetherSceneState[];
   salvagePiles?: readonly SalvagePileSceneState[];
+  salvageDrones?: readonly SalvageDroneSceneState[];
+  /** How far the beam of the suit or of the flown ship reaches a pile. None: no beam. */
+  salvageReachM?: number;
   evaDocking?: {
     collars: readonly EvaCollarSceneState[];
     coupled: ReadonlyMap<string, { x: number; y: number; heading: number }>;
@@ -558,6 +579,8 @@ export interface WorldOptions {
       >;
       /** `visible_ships_running_dark`: ships with their lamps out and their windows shut. */
       runningDark?: () => ReadonlySet<string>;
+      /** `visible_actuator_exhaust`: perceived ships whose firing exhaust is in cruise or overload (#398). */
+      redline?: () => ReadonlySet<string>;
       /** `visible_ship_covers`: ship -> `engines,dishes`, the player's own ship as well. */
       covers?: () => ReadonlyMap<string, string>;
     };
@@ -819,6 +842,8 @@ async function buildWorld(
     NonNullable<NonNullable<typeof options.sharedWorld>["gates"]>
   >;
   let inTheLight: ReadonlySet<string> = new Set();
+  /** The own ship's jump, by a gate or shown by a test page. */
+  const jumpNow = () => state.jump ?? gatesNow?.jump;
   const stationBerths = { berths: () => docksNow?.berths };
   let vesselPresented = !!(
     options.construction ||
@@ -1293,6 +1318,8 @@ async function buildWorld(
         outlinePreview,
       )
     : undefined;
+  /** What the ship builder shows beside the ship as it is (#985). */
+  let loosePieces: LoosePieces | undefined;
   let acceptedFurnishings =
     prefabBinding && options.construction
       ? createAcceptedFurnishings(
@@ -1335,16 +1362,37 @@ async function buildWorld(
   const impactFlash = createImpactFlash(scene, shipRoot);
   let lastImpactSequence: bigint | undefined;
   const spaceSight = createSight(scene);
+  function pickSalvage(event: PointerEvent) {
+    const items = salvagePiles.worldPositions();
+    if (!items.length) return undefined;
+    const rect = canvas.getBoundingClientRect();
+    const ray = scene.createPickingRay(
+      event.clientX - rect.left,
+      event.clientY - rect.top,
+      Matrix.Identity(),
+      camera,
+    );
+    const pick = spacePick(
+      ray.origin,
+      ray.direction,
+      (2 * Math.tan(camera.fov / 2)) / rect.height,
+      Infinity,
+    );
+    for (const item of items)
+      pick.offer("salvage:" + item.id, item.x, item.y, item.z, item.radius);
+    return pick.id;
+  }
   function pickExterior(event: PointerEvent, maxDistance?: number) {
     const own = prefabPicker?.pick(event, maxDistance);
+    if (own) return own;
+    if (state.eva && !focusedBodyId) return pickSalvage(event);
     if (
-      own ||
       state.interior ||
       state.eva ||
       focusedBodyId ||
       (event.button === 0 && state.pilotMounts?.length)
     )
-      return own;
+      return state.interior ? pickSalvage(event) : undefined;
     const rect = canvas.getBoundingClientRect();
     const ray = scene.createPickingRay(
       event.clientX - rect.left,
@@ -1395,10 +1443,11 @@ async function buildWorld(
   /** What has no meshes of its own to click on, on a ship or on a station. */
   const pickInside = () =>
     stationVessel
-      ? (event: PointerEvent) => stationInspector.pick(event)
+      ? (event: PointerEvent) =>
+          stationInspector.pick(event) ?? pickSalvage(event)
       : prefabPicker
         ? pickExterior
-        : undefined;
+        : (event: PointerEvent) => pickSalvage(event);
   let objects = createObjectPresentation(
     canvas,
     scene,
@@ -2501,6 +2550,7 @@ async function buildWorld(
         y: constructionFrame.centerY,
       };
     const deckView = playerView === "deck";
+    const jumping = jumpNow();
     const framing = playerCamera.frame({
       view: playerView,
       actor: {
@@ -2528,7 +2578,7 @@ async function buildWorld(
         ? evaZoom
         : Math.max(
             deckView ? zoom : flightZoom,
-            state.jump && !state.reducedMotion && jumpDrawsBack(state.jump)
+            jumping && !state.reducedMotion && jumpDrawsBack(jumping)
               ? JUMP_VIEW[deckView ? "deck" : "flight"]
               : 0,
           ),
@@ -2763,7 +2813,7 @@ async function buildWorld(
       planetsEnabled: debugFeatures.snapshot().planets,
       reducedMotion: state.reducedMotion ?? false,
       bodies: insideStation ? bodiesFromStation(bodies) : bodies,
-      jump: focusedBodyId ? undefined : (state.jump ?? gatesNow?.jump),
+      jump: focusedBodyId ? undefined : jumpNow(),
     });
     debugFeatures.afterFrame();
     localGlow.sync();
@@ -2911,6 +2961,7 @@ async function buildWorld(
       sharedShips?.exteriorLogic?.(),
       sharedShips?.runningDark?.(),
       state.reducedMotion,
+      sharedShips?.redline?.(),
     );
     remoteShips?.group.setEnabled(!surround.complete);
     if (
@@ -2953,7 +3004,11 @@ async function buildWorld(
       dt,
       frameStarted,
     );
-    salvagePiles.update(state.salvagePiles ?? [], displayed, dt);
+    salvagePiles.update(state.salvagePiles ?? [], displayed, dt, {
+      matrix: shipRoot.computeWorldMatrix(true),
+      floorY: avatar.position.y,
+    });
+    salvageDrones.update(state.salvageDrones, displayed, dt, Date.now());
     if (
       mountEffects.update(
         state.mountEvents ?? [],
@@ -3133,11 +3188,25 @@ async function buildWorld(
     fastSnapshot?.invalidate();
     flightActiveSet.invalidate();
   });
+  const salvageDrones = createSalvageDroneView(scene);
   const evaTethers = createEvaTethers(scene, shipRoot, (id, out) =>
     id === state.selfCharacterId
       ? !!state.eva && evaTetherMount(crew?.socketNodes["socket.belt"], out)
-      : !!evaCrew?.tetherMount(id, out),
+      : !!evaCrew?.tetherMount(id, out) || salvagePiles.place(id, out),
   );
+  const pileAt = new Vector3(),
+    toShipRoot = new Matrix();
+  /** A pile as it is drawn, in the frame of the ship. */
+  const pileBounds = (id: string) => {
+    if (!salvagePiles.place(id, pileAt)) return undefined;
+    shipRoot.getWorldMatrix().invertToRef(toShipRoot);
+    const { x, y, z } = Vector3.TransformCoordinates(pileAt, toShipRoot);
+    return {
+      min: [-1.2, -0.7, -1.2],
+      max: [1.2, 0.7, 1.2],
+      at: [x, y, z],
+    } as const;
+  };
   const combatObserver = scene.onAfterAnimationsObservable.add(() => {
     evaTethers.update(state.evaTethers);
     combatAim.update(
@@ -3318,6 +3387,8 @@ async function buildWorld(
     }
   }
   const clearVessel = () => {
+    loosePieces?.dispose();
+    loosePieces = undefined;
     interiorScope?.dispose();
     interiorScope = undefined;
     scopedView = undefined;
@@ -4026,6 +4097,51 @@ async function buildWorld(
         return [{ x: p.x, y: p.y, dx, dy, status, distance }];
       });
     },
+    /** The pile under the pointer, for whoever flies a ship. */
+    salvageAtPointer() {
+      if (!pointerClient || !state.salvageReachM || focusedBodyId) return;
+      const rect = canvas.getBoundingClientRect(),
+        px = pointerClient.x - rect.left,
+        py = pointerClient.y - rect.top;
+      for (const id of salvagePiles.ids()) {
+        const bounds = pileBounds(id),
+          seen = bounds && screenBounds(bounds);
+        // From high up a pile is only a few pixels.
+        if (
+          seen &&
+          Math.abs(px - seen.x - seen.w / 2) <= Math.max(18, seen.w / 2) &&
+          Math.abs(py - seen.y - seen.h / 2) <= Math.max(18, seen.h / 2)
+        )
+          return `salvage:${id}`;
+      }
+      return;
+    },
+    /** What the beam reaches, on the screen or beyond its edge. */
+    salvageGuidance() {
+      const reachM = state.salvageReachM;
+      if (!reachM || focusedBodyId || state.dead || state.awaitingInterior)
+        return [];
+      const viewport = camera.viewport.toGlobal(
+        canvas.clientWidth,
+        canvas.clientHeight,
+      );
+      const body = (state.eva ? avatar : shipRoot).getAbsolutePosition(),
+        found = [];
+      for (const id of salvagePiles.ids()) {
+        if (!salvagePiles.place(id, pileAt)) continue;
+        const distance = Math.hypot(pileAt.x - body.x, pileAt.z - body.z);
+        if (distance > reachM) continue;
+        const { x, y } = Vector3.Project(
+          pileAt,
+          Matrix.IdentityReadOnly,
+          scene.getTransformMatrix(),
+          viewport,
+        );
+        if (Number.isFinite(x + y))
+          found.push({ x, y, dx: 0, dy: 0, status: "", distance });
+      }
+      return found;
+    },
     /** The own body on the screen, in HUD pixels, and where a metre along +X and +Y of the deck
      * (or of space) leads. */
     bodyCompass(space: boolean) {
@@ -4101,9 +4217,11 @@ async function buildWorld(
         { box } = object;
       const own = object.part
         ? undefined
-        : stationVessel
-          ? stationInspector.bounds(object.id)
-          : prefabPicker?.bounds(object.id);
+        : object.id.startsWith("salvage:")
+          ? pileBounds(object.id.slice("salvage:".length))
+          : stationVessel
+            ? stationInspector.bounds(object.id)
+            : prefabPicker?.bounds(object.id);
       return {
         object: screenBounds(
           own ?? {
@@ -4322,6 +4440,17 @@ async function buildWorld(
       }
       freeCamera = next;
     },
+    /** A design that differs from the ship: its new pieces are shown, the ones it lost are not.
+     * Undefined shows the ship as it is. */
+    showLoosePieces(next: LooseShow | undefined) {
+      if (next && prefabBinding)
+        loosePieces ??= createLoosePieces(scene, shipRoot, () => {
+          fastSnapshot?.invalidate();
+          flightActiveSet.invalidate();
+          antialiasing.resetHistory();
+        });
+      loosePieces?.show(next);
+    },
     freeCameraView: createFreeCameraView(scene, camera, canvas, displayed),
     focusBody(id?: string) {
       const next =
@@ -4416,6 +4545,7 @@ async function buildWorld(
       evaCollars.dispose();
       evaTethers.dispose();
       salvagePiles.dispose();
+      salvageDrones.dispose();
       evaCrew?.dispose();
       evaCrew = undefined;
       ownEva?.dispose();

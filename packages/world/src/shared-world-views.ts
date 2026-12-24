@@ -112,6 +112,16 @@ export interface ExteriorReadDatabase {
       ): { blueprintId: string; workspaceId?: string } | null | undefined;
     };
   };
+  shipExterior?: {
+    shipId: {
+      find(
+        id: string,
+      ):
+        | { publishedExteriorAssetId: string; appearanceRevision: bigint }
+        | null
+        | undefined;
+    };
+  };
 }
 /** `trusted-prefab:<prefabId>:r<revision>` (prefab-ship-authority.ts `blueprintRevisionId`). */
 const TRUSTED_PREFAB_BLUEPRINT = new RegExp(
@@ -149,14 +159,20 @@ export function publishedShipExterior(
   const match = instance
     ? TRUSTED_PREFAB_BLUEPRINT.exec(instance.blueprintId)
     : null;
-  return match
+  if (!match)
+    return {
+      publishedExteriorAssetId: UNPUBLISHED_EXTERIOR_ID,
+      appearanceRevision: 0n,
+    };
+  const custom = db.shipExterior?.shipId.find(shipId);
+  return custom
     ? {
-        publishedExteriorAssetId: prefabExteriorAssetId(match[1]),
-        appearanceRevision: BigInt(match[2]),
+        publishedExteriorAssetId: custom.publishedExteriorAssetId,
+        appearanceRevision: custom.appearanceRevision,
       }
     : {
-        publishedExteriorAssetId: UNPUBLISHED_EXTERIOR_ID,
-        appearanceRevision: 0n,
+        publishedExteriorAssetId: prefabExteriorAssetId(match[1]),
+        appearanceRevision: BigInt(match[2]),
       };
 }
 /**
@@ -204,6 +220,7 @@ export const visibleBodyDescriptionProjection = t.row(
     seed: t.u32(),
     radius: t.f64(),
     height: t.f64(),
+    name: t.string(),
   },
 );
 export const ownWorldAdmissionProjection = t.row("SharedAdmissionProjection", {
@@ -212,6 +229,7 @@ export const ownWorldAdmissionProjection = t.row("SharedAdmissionProjection", {
   systemId: t.string(),
   revision: t.u64(),
 });
+import { hasGameReadAccess } from "./game-read-access";
 function limited<T>(rows: Iterable<T>, max: number): T[] | undefined {
   const result: T[] = [];
   for (const row of rows) {
@@ -223,11 +241,9 @@ function limited<T>(rows: Iterable<T>, max: number): T[] | undefined {
 function game(ctx: SharedViewContext): boolean {
   // Views lack a wall clock. Existing admission expiry reducer removes expired
   // sessions; root must preserve that scheduler and additionally use auth.gameView.
-  return (
-    !ctx.db.retiredIdentity.source.find(ctx.sender) &&
-    !!limited(ctx.db.authSession.by_owner.filter(ctx.sender), 64)?.some(
-      (s) => s.game,
-    )
+  return hasGameReadAccess(
+    ctx.db as unknown as Parameters<typeof hasGameReadAccess>[0],
+    ctx.sender,
   );
 }
 function admission(ctx: SharedViewContext): AdmissionRow | undefined {
@@ -540,6 +556,8 @@ export const visibleActuatorExhaustProjection = t.row(
     sourceId: t.string(),
     /** Achieved command 0..1 in steps of 1/EXHAUST_THROTTLE_STEPS; only firing jets. */
     throttle: t.f64(),
+    /** Server-derived cruise or overload plume tint flag (no private pilot inputs). */
+    redline: t.bool(),
   },
 );
 /**
@@ -557,6 +575,7 @@ export function visibleActuatorExhaust(
     shipId: string;
     sourceId: string;
     throttle: number;
+    redline: boolean;
   }[] = [];
   for (const shipId of visibleShipIds(ctx)) {
     if (ctx.db.constructionFlightDirty.shipId.find(shipId)) continue;
@@ -578,6 +597,7 @@ export function visibleBodyDescriptions(ctx: SharedViewContext) {
     seed: body.seed,
     radius: body.radius,
     height: body.height,
+    name: body.name || "",
   }));
 }
 export function ownWorldAdmission(ctx: SharedViewContext) {

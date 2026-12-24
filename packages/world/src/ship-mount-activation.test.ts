@@ -53,15 +53,9 @@ import {
 import { ARMOUR_HP } from "@sidereal/sim/structure-strike";
 const MISSILE = shipAmmoPrice("missile-std");
 
-vi.mock("spacetimedb/server", () => {
-  const chain: any = new Proxy({}, { get: () => () => chain });
-  return {
-    SenderError: class extends Error {},
-    Range: class {},
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 // Pilot authority and spatial admission have their own integration suites.
 vi.mock("./game-ship-access-authority", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./game-ship-access-authority")>()),
@@ -71,6 +65,15 @@ vi.mock("./game-ship-access-authority", async (importOriginal) => ({
 vi.mock("./construction-pilot-authority", () => ({
   canConsumeConstructionPilot: (ctx: any, id: string) => ctx.pilot === id,
   canRecordConstructionPilot: (ctx: any, id: string) => ctx.pilot === id,
+}));
+vi.mock("./pilot-intent-guard", () => ({
+  STALE_SHIP_POWER_ERROR:
+    "Ship power state is stale; wait for the next server power tick",
+  DAMAGE_UPDATE_ERROR: "Ship systems recalculating after damage",
+  LATE_COMMAND_ERROR:
+    "Steering command arrived too late; send the current controls again",
+  classifyPilotIntentRejection: (ctx: any) =>
+    ctx.pilotRejection ?? "occupy-station",
 }));
 vi.mock("./shared-world-views", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./shared-world-views")>()),
@@ -2348,4 +2351,131 @@ test("side guns fire from the side of a hull: one shot from each barrel, and onl
   const [torpedo] = [...ctx.db.shipMissileFlight.values.values()] as any[];
   expect(torpedo).toMatchObject({ mountId: "tube", damage: 1400 });
   expect(torpedo.vx).toBeGreaterThan(0);
+});
+
+test("point defense warns clearly when no single magazine can supply a full 6-round burst (#439)", () => {
+  const baseCrest = prefabById("fed.m.crest")!;
+  // Keep `pd` as the defense turret so both manual fire and setShipDefense test the 6-round PDC burst.
+  const crest = {
+    ...baseCrest,
+    mounts: baseCrest.mounts.filter(
+      (m) =>
+        m.id === "pd" ||
+        (!m.component.startsWith("autocannon") &&
+          !m.component.startsWith("laser")),
+    ),
+  };
+  const { ctx } = fixture(crest);
+  const rig = readShipArmament(ctx, shipId)!;
+  const pdCmd = { ...cmd, mountId: "pd" };
+  const readPdc = () => ownShipWeapons(ctx).find((w) => w.mountId === "pd")!;
+  const ammoId = rig.installed("pd")!.weapon!.ammoType!;
+  const ammo = rig.definitions.ammoTypes.find((a) => a.id === ammoId)!;
+  const roundGrams = BigInt(Math.round(ammo.massKgPerRound * 1000));
+  const mags = rig.mounts.filter((m) =>
+    rig.installed(m.id)?.magazine?.ammoTypes.includes(ammo.id),
+  );
+  expect(mags.length).toBeGreaterThanOrEqual(1);
+  // Drain every compatible magazine except the first (leave 5 rounds in mags[0]).
+  for (let i = 0; i < mags.length; i++) {
+    const cap = BigInt(
+      Math.floor(1000 * rig.installed(mags[i].id)!.magazine!.capacityKg),
+    );
+    ctx.db.shipReserve.insert({
+      key: `${shipId}/${mags[i].id}`,
+      spentGrams: i === 0 ? cap - 5n * roundGrams : cap,
+    });
+  }
+  const key = `${shipId}/${mags[0].id}`;
+  const magCap = BigInt(
+    Math.floor(1000 * rig.installed(mags[0].id)!.magazine!.capacityKg),
+  );
+
+  // 1. Depleted single magazine with 5 rounds left (< 6-round burst): clear reload refusal + maxFeedRounds telemetry.
+  expect(readPdc()).toMatchObject({
+    roundsPerShot: 6,
+    ammoLeft: 5,
+    maxFeedRounds: 5,
+  });
+  expect(() => fire(ctx, { ...pdCmd, operationId: "pdc-5" })).toThrow(
+    /Magazine reload needed: requires 6 rounds in one feed/,
+  );
+  expect(() => setShipDefense(ctx, { shipId, enabled: true })).toThrow(
+    /Magazine reload needed: requires 6 rounds in one feed/,
+  );
+
+  // 2. Empty (0 rounds): standard Magazine unavailable.
+  ctx.db.shipReserve.key.update({ key, spentGrams: magCap });
+  expect(readPdc()).toMatchObject({ ammoLeft: 0, maxFeedRounds: 0 });
+  expect(() => fire(ctx, { ...pdCmd, operationId: "pdc-0" })).toThrow(
+    /^Magazine unavailable$/,
+  );
+
+  // 3. Reloaded (>= 6 rounds in one feed): fires full 6-round burst.
+  ctx.db.shipReserve.key.update({
+    key,
+    spentGrams: magCap - 6n * roundGrams,
+  });
+  expect(readPdc()).toMatchObject({ ammoLeft: 6, maxFeedRounds: 6 });
+  fire(ctx, { ...pdCmd, operationId: "pdc-6" });
+  expect(readPdc()).toMatchObject({ ammoLeft: 0, maxFeedRounds: 0 });
+});
+
+test("fragmented PDC reserves across two magazines warn instead of claiming magazine unavailable (#439)", () => {
+  const crest = prefabById("fed.m.crest")!;
+  const magProto = crest.mounts.find((m) =>
+    m.component.startsWith("magazine."),
+  )!;
+  const twoMagDoc = {
+    ...crest,
+    mounts: [
+      ...crest.mounts,
+      {
+        id: "mag-b",
+        component: magProto.component,
+        attach: "interior" as const,
+        at: [0, 0] as [number, number],
+      },
+    ],
+  };
+  const { ctx } = fixture(twoMagDoc);
+  const rig = readShipArmament(ctx, shipId)!;
+  const pdCmd = { ...cmd, mountId: "pd" };
+  const readPdc = () => ownShipWeapons(ctx).find((w) => w.mountId === "pd")!;
+  const ammoId = rig.installed("pd")!.weapon!.ammoType!;
+  const ammo = rig.definitions.ammoTypes.find((a) => a.id === ammoId)!;
+  const roundGrams = BigInt(Math.round(ammo.massKgPerRound * 1000));
+  const mags = rig.mounts.filter((m) =>
+    rig.installed(m.id)?.magazine?.ammoTypes.includes(ammo.id),
+  );
+  expect(mags.length).toBeGreaterThanOrEqual(2);
+  for (let i = 0; i < mags.length; i++) {
+    const cap = BigInt(
+      Math.floor(1000 * rig.installed(mags[i].id)!.magazine!.capacityKg),
+    );
+    ctx.db.shipReserve.insert({
+      key: `${shipId}/${mags[i].id}`,
+      spentGrams: i < 2 ? cap - 3n * roundGrams : cap,
+    });
+  }
+  // 3 + 3 = 6 pooled rounds, but neither magazine holds 6 in one feed.
+  expect(readPdc()).toMatchObject({
+    roundsPerShot: 6,
+    ammoLeft: 6,
+    maxFeedRounds: 3,
+  });
+  expect(() => fire(ctx, { ...pdCmd, operationId: "pdc-split" })).toThrow(
+    /Magazine reload needed: requires 6 rounds in one feed/,
+  );
+  // Topping up one magazine to 6 rounds clears the warning and lets the burst fire.
+  const firstCap = BigInt(
+    Math.floor(1000 * rig.installed(mags[0].id)!.magazine!.capacityKg),
+  );
+  ctx.db.shipReserve.key.update({
+    key: `${shipId}/${mags[0].id}`,
+    spentGrams: firstCap - 6n * roundGrams,
+  });
+  expect(readPdc()).toMatchObject({ ammoLeft: 9, maxFeedRounds: 6 });
+  fire(ctx, { ...pdCmd, operationId: "pdc-topup" });
+  expect(readPdc()).toMatchObject({ ammoLeft: 3, maxFeedRounds: 3 });
 });

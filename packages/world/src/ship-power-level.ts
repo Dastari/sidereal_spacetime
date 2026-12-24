@@ -89,7 +89,12 @@ export function syncPowerLevels(
  * changes at every step: `dated` gives it when a view asks. */
 export function powerLevelFor(
   db: Pick<ReadDb, "shipPowerState"> &
-    Partial<Pick<ReadDb, "shipPowerLevel" | "shipRunning">>,
+    Partial<
+      Pick<
+        ReadDb,
+        "shipPowerLevel" | "shipRun" | "shipRunning" | "shipRunningOrder"
+      >
+    >,
   shipId: string,
   dated: (stored: State) => State,
 ): State | undefined {
