@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import {
+  PREFAB_SHIPS,
+  SHIP_PLANS,
+  WAYFARER_PLAN,
+} from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   compileConstruction,
@@ -37,7 +41,7 @@ import {
 const catalog = defaultPrefabComponentCatalog();
 
 describe("prefab construction documents", () => {
-  for (const prefab of PREFAB_SHIPS)
+  for (const prefab of [...PREFAB_SHIPS, ...SHIP_PLANS])
     it(`${prefab.id} publishes through the construction compiler`, () => {
       const doc = prefabConstructionDocument(prefab, catalog);
       const layout = compileLayout(doc.layout);
@@ -56,7 +60,8 @@ describe("prefab construction documents", () => {
           JSON.stringify(prefabConstructionDocument(prefab, catalog)),
         ).sha256,
       ).toBe(snapshot.sha256);
-    });
+      // The largest plans compile twice here, which is slow on a loaded CI machine.
+    }, 30_000);
 
   it("rejects a layout that drifts from the grammar derivation", () => {
     const doc = prefabConstructionDocument(PREFAB_SHIPS[0], catalog);
@@ -156,12 +161,7 @@ describe("prefab construction documents", () => {
 describe("prefab instances", () => {
   const uuid = (n: number) =>
     `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
-  for (const id of [
-    "fed.s.wren",
-    "rj.s.jackal",
-    "au.s.lumen",
-    "fed.m.meridian",
-  ])
+  for (const id of ["fed.s.wren", "rj.s.jackal", "au.s.lumen", "fed.m.crest"])
     it(`${id} spawns a walkable instance whose document still admits`, () => {
       const prefab = PREFAB_SHIPS.find((p) => p.id === id)!;
       const snapshot = compileConstruction(
@@ -430,3 +430,50 @@ describe("multi-deck prefab ship validation and compilation (#188)", () => {
     expect(deck1Obstacles.some((o) => o.id.includes("mount:"))).toBe(false);
   });
 });
+
+it("lets one person through a single door", () => {
+  const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const doc: ShipPrefabDocumentV1 = {
+    ...wren,
+    edges: wren.edges.map((e) =>
+      e.id === "d-bunks" ? { ...e, b: [6, 4] } : e,
+    ),
+  };
+  expect(
+    validateShipPrefab(doc, catalog).filter((i) => i.severity === "error"),
+  ).toEqual([]);
+  const [ox, oy] = prefabOrigin(doc);
+  const local = (x: number, y: number): [number, number] => [-(y - oy), x - ox];
+  const bunks = local(5.5, 4.9);
+  const route = prefabWalkRoute(doc, catalog, local(5.5, 3), bunks);
+  expect(route.at(-1)).toEqual(bunks);
+});
+
+it.each([
+  [1, 0],
+  [0, 1],
+  [1, 1],
+])(
+  "a wall may end anywhere the plan check allows (%i m and %i m of new wall)",
+  (first, last) => {
+    // These walls end halfway along the merged floor tiles on both of their sides.
+    const ship = structuredClone(WAYFARER_PLAN) as ShipPrefabDocumentV1;
+    const lounge = ship.edges.find(({ id }) => id === "o-lounge")!;
+    const [a, b] = [lounge.a, lounge.b];
+    const along = [Math.sign(b[0] - a[0]), Math.sign(b[1] - a[1])];
+    Object.assign(lounge, {
+      a: [a[0] + along[0] * first, a[1] + along[1] * first],
+      b: [b[0] - along[0] * last, b[1] - along[1] * last],
+    });
+    const errors = <T extends { severity: string }>(found: readonly T[]) =>
+      found.filter(({ severity }) => severity === "error");
+    expect(errors(validateShipPrefab(ship, catalog))).toEqual([]);
+    const layout = prefabLayout(ship, catalog);
+    expect(errors(compileLayout(layout).diagnostics)).toEqual([]);
+    const area = ({ tiles }: typeof layout) =>
+      tiles.reduce((sum, { vertices: [p, , q] }) => {
+        return sum + Math.abs((q[0] - p[0]) * (q[1] - p[1]));
+      }, 0);
+    expect(area(layout)).toBe(area(prefabLayout(WAYFARER_PLAN, catalog)));
+  },
+);

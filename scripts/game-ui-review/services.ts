@@ -120,7 +120,7 @@ const suit = (scene: string): Tables => {
 };
 
 function links(scene: string): Tables {
-  const doc = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren-fleet")!;
+  const doc = PREFAB_SHIPS.find((p) => p.id === "fed.s.petrel-fleet")!;
   const exterior = {
     publishedExteriorAssetId: "prefab:" + doc.id,
     appearanceRevision: BigInt(doc.revision),

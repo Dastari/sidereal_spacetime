@@ -49,6 +49,8 @@ import { figuresNow, noRecoveryUntil } from "./substances";
 import { recordLifecycleEvent, type LifecycleCause } from "./lifecycle";
 import { spawnShipWreckSalvage } from "./salvage";
 import { raiseShield, shieldDamage } from "./item-effects";
+import { takeStrike } from "./first-shot";
+import type { Strike } from "@sidereal/sim/first-shot";
 
 import { bodyInStance } from "./crew-stance";
 import { activeCharacterFor } from "./active-character";
@@ -130,6 +132,8 @@ export interface DamageCharacterOptions {
   bypassArmor?: boolean;
   /** Fraction `[0, 1]` of equipped character armour mitigation pierced by this calibre. */
   armorPenetration?: number;
+  /** A hit by somebody: from where, and whether they could be noticed. */
+  strike?: Strike;
 }
 
 export interface ShotBallistics {
@@ -197,10 +201,19 @@ export function damageCharacter(
       : 0;
   // A shield stands in front of the armour, so it is worth the same to everybody.
   const passed = bypassArmor ? damage : shieldDamage(ctx, characterId, damage);
-  const effectiveDamage =
+  const weakened =
     passed > 0
       ? mitigateCharacterDamage(passed, mitigation, armorPenetration)
       : passed;
+  const effectiveDamage = bypassArmor
+    ? weakened
+    : takeStrike(ctx, characterId, {
+        damage: weakened,
+        health: settledVitals(baseVitals, now).health,
+        lastHurtMicros: row?.lastDamageMicros ?? 0n,
+        byPerson: !!cause?.actorId && cause.actorId !== characterId,
+        strike: options?.strike,
+      });
   const result = hitCharacter(baseVitals, effectiveDamage, now);
   const next = {
     characterId,
@@ -538,11 +551,13 @@ export function applyShotDamage(
     actorId: actor.id,
   },
   ballistics?: ShotBallistics,
+  strike?: Strike,
 ): AppliedDamage {
   if (!(damage > 0)) return NO_DAMAGE;
   if (hit.kind === "character")
     return damageCharacter(ctx, hit.targetId, damage, cause, {
       armorPenetration: ballistics?.characterArmorPenetration,
+      strike,
     });
   if (hit.kind === "object") {
     const ship = ctx.db.ship.id.find(actor.shipId);

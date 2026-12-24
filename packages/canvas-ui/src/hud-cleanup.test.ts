@@ -5,6 +5,9 @@ import * as shipHud from "./ship-hud";
 import * as fireControl from "./fire-control";
 import * as hudKit from "./kit/display/hud";
 import type { DockingPanelState } from "./docking-panel";
+import type { CanvasServiceView } from "./ship-systems";
+import type { SpeechBubble } from "./speech-bubble";
+import type { WarningView } from "./talk";
 import { shipActionRects } from "./ship-hud";
 import { actionBarRect, playerStatusRect } from "./action-bar";
 import type { Rect } from "./layout";
@@ -34,6 +37,7 @@ import {
   createGameUI,
   type GameUIActions,
   type GameUIState,
+  type ObjectTipState,
 } from "./index";
 
 afterEach(() => {
@@ -94,7 +98,16 @@ test("narrow screens stack the player status above the centred action bar", () =
   }
 });
 
-function hud(overrides: Partial<GameUIState> = {}) {
+/** The own seat or the helm, which has its place in the corner. */
+const helmTip = (): ObjectTipState => ({
+  name: "Helm",
+  brief: true,
+  rows: [{ id: "helm", label: "Take the helm", key: "E", allowed: true }],
+});
+function hud(
+  overrides: Partial<GameUIState> = {},
+  more: Partial<GameUIActions> = {},
+) {
   vi.stubGlobal(
     "Image",
     class {
@@ -108,6 +121,7 @@ function hud(overrides: Partial<GameUIState> = {}) {
     {
       measureText: (text: string) => ({ width: text.length * 7 }),
       createLinearGradient: () => ({ addColorStop: noop }),
+      createRadialGradient: () => ({ addColorStop: noop }),
     },
     {
       get: (o, k) => Reflect.get(o, k) ?? noop,
@@ -131,12 +145,16 @@ function hud(overrides: Partial<GameUIState> = {}) {
   fake.ui = ui;
   const actions = {
     view: vi.fn(),
-    station: vi.fn(),
+    objectAction: vi.fn(),
     enter: vi.fn(),
     rename: vi.fn(),
     vista: vi.fn(),
     motion: vi.fn(),
     flash: vi.fn(),
+    chatter: vi.fn(),
+    speech: vi.fn((): SpeechBubble[] => []),
+    warning: vi.fn((): WarningView | undefined => undefined),
+    readService: vi.fn((): CanvasServiceView | undefined => undefined),
     camera: vi.fn(),
     focusDestination: vi.fn(),
     crew: vi.fn(),
@@ -156,6 +174,8 @@ function hud(overrides: Partial<GameUIState> = {}) {
           activateHotbar: noop,
         }
       : undefined,
+    // As plain functions they would hide what the mocks can do.
+    ...(more as object),
   } satisfies GameUIActions;
   const state: GameUIState = {
     status: "ready",
@@ -166,7 +186,6 @@ function hud(overrides: Partial<GameUIState> = {}) {
     actorName: "Dastari",
     shipName: "Wren",
     seated: false,
-    nearStation: false,
     interior: true,
     receipts: 0,
     pending: false,
@@ -240,6 +259,79 @@ test("Display has a Reduced flashing switch of its own", () => {
   draw();
   ui.hits.find((hit) => hit.id === "flash")!.action!();
   expect(actions.flash).toHaveBeenLastCalledWith(false);
+});
+
+test("Display lets the player silence the people on stations", () => {
+  const { ui, game, draw, actions, state } = hud();
+  ui.escape();
+  draw();
+  ui.hits.find((hit) => hit.id === "tab-Display")!.action!();
+  draw();
+  ui.hits.find((hit) => hit.id === "chatter")!.action!();
+  expect(actions.chatter).toHaveBeenCalledWith(false);
+  game.update({ ...state, chatter: false });
+  draw();
+  ui.hits.find((hit) => hit.id === "chatter")!.action!();
+  expect(actions.chatter).toHaveBeenLastCalledWith(true);
+});
+
+test("nobody chats while a guard warns the player", () => {
+  const { ui, actions, draw } = hud();
+  actions.speech.mockReturnValue([
+    { id: "a", text: "Fly safe!", shown: 99, x: 480, y: 300 },
+  ]);
+  const words = vi.spyOn(ui, "text");
+  const said = (line: string) => words.mock.calls.some(([t]) => t === line);
+  draw();
+  expect(said("Fly safe!")).toBe(true);
+  words.mockClear();
+  actions.warning.mockReturnValue({
+    who: "Common Watch",
+    text: "Put it away, please.",
+    tone: "warning",
+    leftMs: 5000,
+    ofMs: 8000,
+  });
+  draw();
+  expect(said("Put it away, please.")).toBe(true);
+  expect(said("Fly safe!")).toBe(false);
+});
+
+test("remarks stay above the head at every size of the interface", () => {
+  const { ui, actions, draw } = hud();
+  actions.speech.mockReturnValue([
+    { id: "a", text: "Hello there.", shown: 99, x: 480, y: 300 },
+  ]);
+  const words = vi.spyOn(ui, "text");
+  const place = () => {
+    words.mockClear();
+    draw();
+    const [, x, y] = words.mock.calls.find(([t]) => t === "Hello there.")!;
+    return { x: x * ui.scale, y: y * ui.scale };
+  };
+  const plain = place();
+  ui.scale = 1.25;
+  const large = place();
+  // The same head: larger letters, so they begin a little further out.
+  expect(large.y).toBeLessThan(300);
+  expect(Math.abs(large.x - plain.x)).toBeLessThan(30);
+  expect(Math.abs(large.y - plain.y)).toBeLessThan(30);
+});
+
+test("remarks above heads take no clicks and hide behind a window", () => {
+  const said = [{ id: "a", text: "Hello there.", shown: 99, x: 480, y: 300 }];
+  const { ui, actions, draw } = hud();
+  actions.speech.mockReturnValue(said);
+  const words = vi.spyOn(ui, "text");
+  const spoken = () => words.mock.calls.some(([t]) => t === "Hello there.");
+  expect(draw()).not.toContain("a");
+  expect(spoken()).toBe(true);
+  words.mockClear();
+  actions.readService.mockReturnValue({
+    draw: vi.fn(),
+  } as unknown as CanvasServiceView);
+  draw();
+  expect(spoken()).toBe(false);
 });
 
 test("Account lives in the menu: sign out and character transfer", () => {
@@ -537,25 +629,28 @@ test.each([
 ])(
   "paging destinations leaves room for the station and status at %i×%i",
   (width, height) => {
-    const { ui, draw, actions } = hud({
-      seated: true,
-      interior: false,
-      x: 0,
-      y: 0,
-      heading: 0,
-      shipHud: {
-        flight: "Core powered",
-        cruiseAvailable: true,
-        cruiseActive: false,
-      },
-      destinations: Array.from({ length: 11 }, (_, i) => ({
-        id: String(i),
-        name: "Dock " + i,
-        kind: "station",
+    const { ui, draw, actions } = hud(
+      {
+        seated: true,
+        interior: false,
         x: 0,
-        y: 10 + i,
-      })),
-    });
+        y: 0,
+        heading: 0,
+        shipHud: {
+          flight: "Core powered",
+          cruiseAvailable: true,
+          cruiseActive: false,
+        },
+        destinations: Array.from({ length: 11 }, (_, i) => ({
+          id: String(i),
+          name: "Dock " + i,
+          kind: "station",
+          x: 0,
+          y: 10 + i,
+        })),
+      },
+      { objectTip: helmTip },
+    );
     ui.width = width;
     ui.height = height;
     ui.shortcut("KeyN");
@@ -564,7 +659,7 @@ test.each([
       ui.hits.find((h) => h.id === id)!.action!();
     activate("destinations");
     draw();
-    const station = ui.hits.find((h) => h.id === "station")!.rect;
+    const station = ui.hits.find((h) => h.id === "object-tip-helm")!.rect;
     for (const hit of ui.hits.filter((h) => h.id.startsWith("destination"))) {
       for (const other of [
         station,
@@ -593,32 +688,34 @@ test.each([
     for (const seated of [true, false])
       for (const interior of [true, false])
         for (const admitted of [true, false]) {
-          const { ui, draw } = hud({
-            seated,
-            interior,
-            progress,
-            nearStation: true,
-            x: 0,
-            y: 0,
-            heading: 0,
-            shipHud: {
-              flight: "Core powered",
-              cruiseAvailable: true,
-              cruiseActive: false,
+          const { ui, draw } = hud(
+            {
+              seated,
+              interior,
+              progress,
+              x: 0,
+              y: 0,
+              heading: 0,
+              shipHud: {
+                flight: "Core powered",
+                cruiseAvailable: true,
+                cruiseActive: false,
+              },
+              destinations: [
+                { id: "dock", name: "Dock", kind: "station", x: 0, y: 10 },
+              ],
+              sharedEntry: {
+                admitted,
+                ready: true,
+                canJoin: false,
+                pending: false,
+                contactCount: 1,
+                message: "Return from construction review first.",
+                reviewRequired: false,
+              },
             },
-            destinations: [
-              { id: "dock", name: "Dock", kind: "station", x: 0, y: 10 },
-            ],
-            sharedEntry: {
-              admitted,
-              ready: true,
-              canJoin: false,
-              pending: false,
-              contactCount: 1,
-              message: "Return from construction review first.",
-              reviewRequired: false,
-            },
-          });
+            { objectTip: helmTip },
+          );
           ui.width = width;
           ui.height = height;
           ui.shortcut("KeyN");
@@ -631,7 +728,7 @@ test.each([
             own.some((r) => overlaps(p, r)),
           );
           for (const other of [
-            ...rects("station"),
+            ...rects("object-tip-helm"),
             playerStatusRect(width, height, !interior),
             interior
               ? actionBarRect(width, height)
@@ -862,67 +959,176 @@ test("bank service controls follow available stores, wallet, proximity and teste
   expect(hit("reload")?.disabled).toBe(true);
 });
 
-test("climbing over is offered above the key prompt, or in its place", () => {
-  const vault = vi.fn();
-  const { ui, game, actions, draw, state } = hud();
-  const show = (next: Partial<GameUIState>) => {
-    game.update({ ...state, ...next }, { ...actions, vault });
-    draw();
-    return (id: string) => ui.hits.find((h) => h.id === id);
-  };
-  const both = show({ interactionPrompt: "Sit", vaultPrompt: true });
-  const over = both("vault")!,
-    sit = both("station")!.rect;
-  expect(over.rect.y + over.rect.h).toBeLessThanOrEqual(sit.y);
-  over.action!();
-  expect(vault).toHaveBeenCalledOnce();
-  expect(show({ vaultPrompt: true })("vault")!.rect.y).toBe(sit.y);
-  expect(show({ vaultPrompt: false })("vault")).toBeUndefined();
+const bunk = (more: Partial<ObjectTipState> = {}): ObjectTipState => ({
+  name: "Crew bunk",
+  brief: true,
+  rows: [
+    { id: "lie", label: "Lie down in crew bunk", key: "E", allowed: true },
+    { id: "sit", label: "Sit on crew bunk", key: "X", allowed: true },
+    { id: "move", label: "Move", allowed: false, why: "Too far away" },
+  ],
+  ...more,
+});
+const beside = { x: 600, y: 300, w: 60, h: 50 };
+
+test("the tooltip stands beside its object, with the default action alone until it is asked for", () => {
+  let tip: ObjectTipState | undefined = bunk({ anchor: beside });
+  const { ui, draw, actions } = hud({}, { objectTip: () => tip });
+  const rows = () => ui.hits.filter((h) => h.id.startsWith("object-tip-"));
+  draw();
+  expect(rows().map((h) => h.id)).toEqual(["object-tip-lie"]);
+  expect(rows()[0]!.rect.x).toBeGreaterThan(beside.x + beside.w);
+  expect(rows()[0]!.rect.x).toBeLessThan(beside.x + beside.w + 40);
+  rows()[0]!.action!();
+  expect(actions.objectAction).toHaveBeenCalledExactlyOnceWith("lie");
+  tip = bunk({ anchor: beside, brief: false });
+  draw();
+  expect(rows().map((h) => [h.id, !!h.disabled])).toEqual([
+    ["object-tip-lie", false],
+    ["object-tip-sit", false],
+    ["object-tip-move", true],
+  ]);
+  tip = undefined;
+  draw();
+  expect(rows()).toEqual([]);
 });
 
-test("the other way to use a bed stands between its prompt and climbing over", () => {
-  const interactOther = vi.fn();
-  const { ui, game, actions, draw, state } = hud();
-  const show = (next: Partial<GameUIState>) => {
-    game.update({ ...state, ...next }, { ...actions, interactOther });
-    draw();
-    return (id: string) => ui.hits.find((h) => h.id === id);
-  };
-  const all = show({
-    interactionPrompt: "Lie down in crew bunk",
-    otherPrompt: "Sit on crew bunk",
-    vaultPrompt: true,
-  });
-  const [lie, sit, over] = ["station", "other", "vault"].map(
-    (id) => all(id)!.rect,
+test("the tooltip keeps off the face and the words of who stands behind the counter", () => {
+  const counter = { x: 430, y: 300, w: 100, h: 40 },
+    face = { x: 480, y: 262, h: 24 };
+  const { ui, draw, actions } = hud(
+    {},
+    {
+      objectTip: () => bunk({ anchor: counter }),
+      // Nothing is free but the place above the counter, over the face.
+      faces: vi.fn(() => [face]),
+    },
   );
-  expect(sit.y + sit.h).toBeLessThanOrEqual(lie.y);
-  expect(over.y + over.h).toBeLessThanOrEqual(sit.y);
-  all("other")!.action!();
-  expect(interactOther).toHaveBeenCalledOnce();
-  expect(show({ interactionPrompt: "Sit" })("other")).toBeUndefined();
+  actions.speech.mockReturnValue([
+    { id: "a", text: "Hello there.", shown: 99, x: face.x, y: face.y },
+  ]);
+  const words = vi.spyOn(ui, "text");
+  draw();
+  const { rect } = ui.hits.find((h) => h.id === "object-tip-lie")!;
+  const [, x, y] = words.mock.calls.find(([t]) => t === "Hello there.")!;
+  for (const [px, py] of [
+    [face.x, face.y + face.h / 2],
+    [x, y],
+  ])
+    expect(
+      px! > rect.x &&
+        px! < rect.x + rect.w &&
+        py! > rect.y &&
+        py! < rect.y + rect.h,
+    ).toBe(false);
+});
+
+test("what is asked for but not in the picture has no tooltip, the own seat keeps its place below", () => {
+  let tip = bunk({ brief: false });
+  const { ui, draw } = hud({}, { objectTip: () => tip });
+  const find = (id: string) => ui.hits.find((h) => h.id === id);
+  draw();
+  expect(find("object-tip-lie")).toBeUndefined();
+  tip = bunk();
+  draw();
+  const { rect } = find("object-tip-lie")!;
+  expect(rect.x).toBeGreaterThan(ui.width / 2);
+  expect(rect.y).toBeGreaterThan(ui.height / 2);
+});
+
+test("the tooltip hides with the menu, a window, death and a lost connection", () => {
+  vi.stubGlobal("requestAnimationFrame", () => 0);
+  const { ui, game, draw, state, actions } = hud(
+    {},
+    {
+      objectTip: () => bunk({ anchor: beside }),
+    },
+  );
+  const shows = (next: Partial<GameUIState> = {}) => {
+    game.update({ ...state, ...next }, actions);
+    draw();
+    return [
+      ui.hits.some((h) => h.id === "object-tip-lie"),
+      ui.frameRevision!().includes("Crew bunk"),
+    ];
+  };
+  expect(shows()).toEqual([true, true]);
+  expect(shows({ connected: false })).toEqual([false, false]);
+  expect(shows({ vitals: { health: 0, state: "dead" } as never })).toEqual([
+    false,
+    false,
+  ]);
+  expect(shows()).toEqual([true, true]);
+  ui.escape!();
+  expect(shows()).toEqual([false, false]);
+});
+
+test("the picture is painted again when the object moved a pixel, not for less", () => {
+  let x = 600;
+  const { ui } = hud(
+    {},
+    {
+      objectTip: () => bunk({ anchor: { ...beside, x } }),
+    },
+  );
+  const first = ui.frameRevision!();
+  x = 600.3;
+  expect(ui.frameRevision!()).toBe(first);
+  x = 601;
+  expect(ui.frameRevision!()).not.toBe(first);
+});
+
+test("climbing over is offered in the corner, or above the tooltip that stands there", () => {
+  const vault = vi.fn();
+  let tip: ObjectTipState | undefined = bunk();
+  const { ui, draw } = hud(
+    { vaultPrompt: true },
+    {
+      vault,
+      objectTip: () => tip,
+    },
+  );
+  const rect = (id: string) => ui.hits.find((h) => h.id === id)!.rect;
+  draw();
+  const above = rect("vault");
+  expect(above.y + above.h).toBeLessThanOrEqual(rect("object-tip-lie").y);
+  ui.hits.find((h) => h.id === "vault")!.action!();
+  expect(vault).toHaveBeenCalledOnce();
+  tip = undefined;
+  draw();
+  expect(rect("vault").y).toBeGreaterThan(above.y);
 });
 
 test("airlock timer repaints only on tenths, leaves E in charge and hides with menu", () => {
   const now = vi.spyOn(Date, "now").mockReturnValue(1000);
   try {
-    const { ui, draw, actions } = hud({
-      interactionPrompt: "Cycle airlock",
-      airlock: {
-        phase: "Depressurising",
-        pressureKpa: 59.99,
-        unsafe: true,
-        cycle: { endsMicros: 3100000n, cycleMicros: 3000000 },
+    const { ui, draw, actions } = hud(
+      {
+        airlock: {
+          phase: "Depressurising",
+          pressureKpa: 59.99,
+          unsafe: true,
+          cycle: { endsMicros: 3100000n, cycleMicros: 3000000 },
+        },
       },
-    });
+      {
+        objectTip: () => ({
+          name: "Wall button",
+          brief: true,
+          rows: [
+            { id: "button", label: "Cycle airlock", key: "E", allowed: true },
+          ],
+        }),
+      },
+    );
     const text = vi.spyOn(ui, "text");
     const first = ui.frameRevision();
     draw();
     expect(text.mock.calls.map(([s]) => s)).toEqual(
       expect.arrayContaining(["Depressurising", "59.9 kPa", "2.1 s"]),
     );
-    ui.hits.find((h) => h.id === "station")!.action!();
-    expect(actions.station).toHaveBeenCalledOnce();
+    ui.hits.find((h) => h.id === "object-tip-button")!.action!();
+    expect(actions.objectAction).toHaveBeenCalledExactlyOnceWith("button");
     now.mockReturnValue(1099);
     expect(ui.frameRevision()).toBe(first);
     now.mockReturnValue(1100);

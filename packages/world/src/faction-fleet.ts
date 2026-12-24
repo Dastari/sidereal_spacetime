@@ -59,7 +59,8 @@ export function planFleetFormation(
   obstacles: readonly FleetFootprint[],
 ): FleetFootprint[] {
   if (
-    sizes.length !== 6 ||
+    sizes.length < 1 ||
+    sizes.length > 6 ||
     obstacles.length > 512 ||
     ![source.x, source.y, source.heading].every(Number.isFinite) ||
     sizes.some(

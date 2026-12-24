@@ -64,6 +64,7 @@ import type {
   resolveConstructionTraversalFrame,
 } from "./construction-traversal";
 import { createGroundItems, type GroundItem } from "./ground-items";
+import { createScreenBounds, type SceneBox } from "./object-on-screen";
 import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
 export type { ShipCargoPlacement } from "./ship-cargo";
 import {
@@ -210,6 +211,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Camera } from "@babylonjs/core/Cameras/camera";
 import { spacePick } from "./space-pick";
+import { createSight } from "./in-sight";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
@@ -337,6 +339,8 @@ export type SceneState = {
   stations?: readonly StationPose[];
   /** Shop shelves there that are not full. */
   shopStock?: readonly ShopStock[];
+  /** Station staff: no words at all, or not while a window is open. */
+  stationTalk?: { quiet?: boolean; busy?: boolean };
   /** Places in the racks where something else hangs than the station keeps. */
   rackSlots?: readonly import("./station-armoury/goods").RackSlotLook[];
   /** The way a map kiosk lit on the station floor, for this player only. */
@@ -543,6 +547,9 @@ export interface WorldOptions {
   undrawnMeshWorkEnabled?: () => boolean;
   blocksCameraInput?: () => boolean;
   blocksObjectSelection?: () => boolean;
+  /** The tooltip would show an action of this object if the cursor were on it.
+   * Only then does the cursor outline it. */
+  offersAction?: (id: string) => boolean;
   /** Skip hidden world frames only after first usable-frame readiness completes.
    * Does not pause subscriptions, authoritative simulation, or another preview engine. */
   isPresentationSuspended?: () => boolean;
@@ -1169,6 +1176,11 @@ async function buildWorld(
   let scopedView: PrefabShipViewHandle | undefined;
   const roomShown = (x: number, y: number, door: boolean) =>
     interiorScope?.shows(x, y, door ? 0.6 : 0) ?? true;
+  /** What a cursor over objects asks the HUD, on a ship and on a station. */
+  const objectAsks = {
+    offers: (id: string) => options.offersAction?.(id) ?? false,
+    onLost: () => options.onObjectSelected?.(undefined),
+  };
   let prefabPicker: PrefabObjectPicker | undefined = prefabBinding
     ? createPrefabObjectPicker(
         scene,
@@ -1177,6 +1189,7 @@ async function buildWorld(
         prefabBinding,
         () => state.interior,
         roomShown,
+        objectAsks,
       )
     : undefined;
   const outlinePreview: PrefabObjectPicker["outlinePreview"] = (parts, valid) =>
@@ -1236,6 +1249,7 @@ async function buildWorld(
     );
   const impactFlash = createImpactFlash(scene, shipRoot);
   let lastImpactSequence: bigint | undefined;
+  const spaceSight = createSight(scene);
   function pickExterior(event: PointerEvent, maxDistance?: number) {
     const own = prefabPicker?.pick(event, maxDistance);
     if (
@@ -1257,6 +1271,8 @@ async function buildWorld(
       ray.origin,
       ray.direction,
       (2 * Math.tan(camera.fov / 2)) / rect.height,
+      // The own hull, a station or a planet may stand in front.
+      spaceSight(ray.origin, ray.direction.normalize()).at,
     );
     for (const m of state.missiles ?? []) {
       const p = mountEffects.missilePosition(m.id);
@@ -1312,6 +1328,19 @@ async function buildWorld(
     shipRoot,
     () => state.crewAppearance,
   );
+  const screenBounds = createScreenBounds(scene, shipRoot);
+  /** A point of the world on the canvas, in CSS pixels. */
+  const pointOnScreen = (at: Vector3) => {
+    const p = Vector3.Project(
+      at,
+      Matrix.IdentityReadOnly,
+      scene.getTransformMatrix(),
+      camera.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight),
+    );
+    return p.z < 0 || p.z > 1 || !Number.isFinite(p.x + p.y)
+      ? undefined
+      : { x: p.x, y: p.y };
+  };
   const repairDrones = createRepairDroneView(scene, shipRoot);
   const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel, {
     onMesh: (mesh) => {
@@ -1338,6 +1367,7 @@ async function buildWorld(
     crew: () => remoteCrew,
     machines: factoryScene.machines,
     blocked: selectionBlocked,
+    ...objectAsks,
     onChange: () => fastSnapshot?.invalidate(),
   });
   const graphics = createGraphicsSettings(scene);
@@ -2991,6 +3021,7 @@ async function buildWorld(
         prefabBinding,
         () => state.interior,
         roomShown,
+        objectAsks,
       );
       prefabPicker.select(state.selectedObject);
       prefabBeamClip = createPrefabBeamClip(shipRoot, prefabBinding);
@@ -3321,6 +3352,7 @@ async function buildWorld(
           prefabBinding,
           () => state.interior,
           roomShown,
+          objectAsks,
         );
         prefabBeamClip = createPrefabBeamClip(shipRoot, prefabBinding);
         furnishingPreview = createFurnishingPreview(
@@ -3828,7 +3860,99 @@ async function buildWorld(
         return [{ x: p.x, y: p.y, dx, dy, status, distance }];
       });
     },
+    /** The own body on the screen, in HUD pixels, and where a metre along +X and +Y of the deck
+     * (or of space) leads. */
+    bodyCompass(space: boolean) {
+      const w = canvas.clientWidth,
+        h = canvas.clientHeight;
+      if (focusedBodyId || !(w > 0 && h > 0)) return;
+      const body = (
+        state.seated && !state.eva ? shipRoot : avatar
+      ).getAbsolutePosition();
+      const viewport = camera.viewport.toGlobal(w, h),
+        turn = Matrix.RotationY(space ? 0 : displayed.heading);
+      const project = (x: number, y: number) =>
+        Vector3.Project(
+          Vector3.TransformNormal(new Vector3(x, 0.9, -y), turn).add(body),
+          Matrix.Identity(),
+          scene.getTransformMatrix(),
+          viewport,
+        );
+      const at = project(0, 0),
+        x = project(1, 0),
+        y = project(0, 1);
+      if (at.z < 0 || at.z > 1 || !Number.isFinite(at.x + at.y + x.x + y.y))
+        return;
+      return {
+        x: at.x,
+        y: at.y,
+        alongX: [x.x - at.x, x.y - at.y] as const,
+        alongY: [y.x - at.x, y.y - at.y] as const,
+      };
+    },
     groundItemLabels: () => groundItems.labels(),
+    /** Holds somebody on the station in a conversation; without `how` they go
+     * back to their work. */
+    holdPerson(...hold: Parameters<StationVessel["holdPerson"]>) {
+      stationVessel?.holdPerson(...hold);
+    },
+    /** What people on the station say now: where above their heads on the
+     * canvas, in CSS pixels. */
+    speech() {
+      const said = vesselPresented ? stationVessel?.speech() : undefined;
+      if (!said?.length || focusedBodyId) return [];
+      return said.flatMap(({ at, ...words }) => {
+        const p = pointOnScreen(at);
+        return p ? [{ ...words, ...p }] : [];
+      });
+    },
+    /** Heads of who may speak to the player, on the canvas in CSS pixels:
+     * above the middle, and how high. */
+    faces() {
+      const all = vesselPresented ? stationVessel?.faces() : undefined;
+      if (!all?.length || focusedBodyId) return [];
+      return all.flatMap(({ top, chin }) => {
+        const p = pointOnScreen(top),
+          low = p && pointOnScreen(chin);
+        return low ? [{ ...p, h: Math.max(0, low.y - p.y) }] : [];
+      });
+    },
+    /** Where the player looks, for what is meant when nothing is pointed at:
+     * 0 is +Y, clockwise, radians. */
+    playerFacing: () => -avatar.rotation.y,
+    /** Where a thing and the player are on the canvas now, in CSS pixels. `box`
+     * stands on the floor under the player, for what the picture does not know
+     * by this id. Nothing for what is not in the picture. */
+    objectOnScreen(object: {
+      id: string;
+      box: SceneBox;
+      /** The box is a part of the thing with this id. */
+      part?: boolean;
+    }) {
+      if (state.dead || state.awaitingInterior || focusedBodyId) return {};
+      const floor = state.eva ? 0 : avatar.position.y,
+        { x, y, z } = avatar.position,
+        { box } = object;
+      const own = object.part
+        ? undefined
+        : stationVessel
+          ? stationInspector.bounds(object.id)
+          : prefabPicker?.bounds(object.id);
+      return {
+        object: screenBounds(
+          own ?? {
+            min: [box[0], floor + box[2], -box[4]],
+            max: [box[3], floor + box[5], -box[1]],
+          },
+        ),
+        // In space the body lies flat, whichever way it is turned.
+        player: screenBounds(
+          state.eva
+            ? { min: [x - 0.7, y, z - 0.7], max: [x + 0.7, y + 1, z + 0.7] }
+            : { min: [x - 0.3, y, z - 0.3], max: [x + 0.3, y + 1.8, z + 0.3] },
+        ),
+      };
+    },
     /** Whose attention is on the player on a station, now. */
     noticed: () =>
       vesselPresented && state.watch?.notices.length

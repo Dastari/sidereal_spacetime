@@ -1199,7 +1199,12 @@ const actionTips: KitPage = {
       id: string,
       name: string,
       rows: readonly ActionTipRow[],
-      more: { brief?: boolean; accent?: string; person?: boolean } = {},
+      more: {
+        note?: string;
+        brief?: boolean;
+        accent?: string;
+        person?: boolean;
+      } = {},
     ) => {
       return (r: Rect) => {
         const object = { x: r.x + 18, y: r.y + r.h / 2 - 20, w: 44, h: 40 };
@@ -1225,6 +1230,7 @@ const actionTips: KitPage = {
           anchor: object,
           name,
           rows,
+          note: more.note,
           brief: more.brief,
           accent: more.accent,
           avoid: more.person ? [person] : [],
@@ -1278,6 +1284,16 @@ const actionTips: KitPage = {
             ]),
           },
           {
+            label: "Somebody at work: who they are under the name",
+            height: 120,
+            draw: specimen(
+              "keeper",
+              "Name Surname",
+              [{ id: "trade", label: "Trade", key: "E", allowed: true }],
+              { note: "Shopkeeper, General store" },
+            ),
+          },
+          {
             label: "Nothing is possible",
             height: 100,
             draw: specimen("shut", "Security door", [
@@ -1293,6 +1309,23 @@ const actionTips: KitPage = {
             label: "Never over the character",
             height: 220,
             draw: specimen("person", "Suit locker", locker, { person: true }),
+          },
+          {
+            label: "Out of the picture: at a fixed place",
+            height: 90,
+            draw: (r) => {
+              drawActionTip(ui, "gallery-tip-dock", {
+                name: "Seat",
+                rows: [
+                  { id: "up", label: "Stand up", key: "E", allowed: true },
+                ],
+                brief: true,
+                dock: { x: r.x, y: r.y, w: r.w, h: r.h - 12 },
+                choose: () => {
+                  last = "Seat: Stand up";
+                },
+              });
+            },
           },
           {
             label: "In the owner's colour",

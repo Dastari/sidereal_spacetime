@@ -20,6 +20,7 @@ import {
 } from "@sidereal/content/construction";
 import { G, type Pt } from "@sidereal/content/construction-grammar";
 import {
+  doorJambM,
   SHIP_PREFAB_SCHEMA,
   canonicalShipPrefabJson,
   deriveInterior,
@@ -164,6 +165,7 @@ export function prefabLayout(
     const used = new Set<string>();
     const deckTiles: FloorTile[] = [];
     const tileRoom = new Map<string, string>();
+    const merged = new Map<string, { x: number; y: number }>();
     const cells = [...full].sort(
       (a, b) => a.cell[0] - b.cell[0] || a.cell[1] - b.cell[1],
     );
@@ -206,6 +208,7 @@ export function prefabLayout(
       deckTiles.push(tile);
       tiles.push(tile);
       tileRoom.set(id, f.room);
+      if (big) merged.set(id, { x, y });
     }
     // Partitions: maximal collinear runs of interior walls and door spans (between two floor tiles).
     type Seg = {
@@ -351,14 +354,14 @@ export function prefabLayout(
         )) {
           const a: Pt = horizontal ? [d.lo, fixed] : [fixed, d.lo];
           const b: Pt = horizontal ? [d.hi, fixed] : [fixed, d.hi];
-          // Keep a 0.25 m jamb inside each end of the 2 m module: 1.5 m clear opening.
+          // Keep a jamb inside each end: 1.5 m clear in a double door, 0.75 m in a single one.
           const pa = toL(a);
           const pb = toL(b);
           const inset = (p: Point, q: Point): [Point, Point] => {
             const span = Math.hypot(q[0] - p[0], q[1] - p[1]);
             const jamb =
               d.clearWidthM === undefined
-                ? 8
+                ? doorJambM(span / U) * U
                 : Math.ceil((span - Math.floor(d.clearWidthM * U)) / 2);
             const dx = Math.sign(q[0] - p[0]) * jamb;
             const dy = Math.sign(q[1] - p[1]) * jamb;
@@ -395,6 +398,40 @@ export function prefabLayout(
         run.push(s);
       }
       flush();
+    }
+    // A wall needs a tile corner at each end. Where one ends halfway along merged tiles, those
+    // become single cells again. Ships without such a wall keep their exact tiles.
+    const corners = new Set(
+      deckTiles.flatMap((t) => t.vertices.map((v) => v.join())),
+    );
+    for (const end of partitions
+      .filter((p) => p.deckId === deckId)
+      .flatMap((p) => [p.a, p.b])) {
+      if (corners.has(end.join())) continue;
+      for (const [id, { x, y }] of merged) {
+        const middles = [
+          [x + 1, y],
+          [x + 2, y + 1],
+          [x + 1, y + 2],
+          [x, y + 1],
+        ] as Pt[];
+        if (!middles.some((m) => toL(m).join() === end.join())) continue;
+        merged.delete(id);
+        const tile = deckTiles.find((t) => t.id === id)!;
+        const parts = [
+          [x, y],
+          [x, y + 1],
+          [x + 1, y],
+          [x + 1, y + 1],
+        ].map(([cx, cy]) => ({
+          ...tile,
+          id: `${idPrefix}floor-${cx}-${cy}`,
+          vertices: cellPoly(cx, cy, 1, 1),
+        }));
+        deckTiles.splice(deckTiles.indexOf(tile), 1, ...parts);
+        tiles.splice(tiles.indexOf(tile), 1, ...parts);
+        for (const part of parts) tileRoom.set(part.id, tileRoom.get(id)!);
+      }
     }
     // Rooms: explicit tile areas on this deck, seed at the first tile's centre.
     for (const r of doc.rooms) {

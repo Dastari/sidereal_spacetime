@@ -1,4 +1,4 @@
-/** Six additive Federation designs. Draft art and balance; no existing ship is revised. */
+/** Four additive Federation designs. Draft art and balance; no existing ship is revised. */
 import type { PrefabLogic, PrefabLogicDevice } from "../ship-logic";
 import {
   WAYFARER_ACCESS_DOORS,
@@ -228,20 +228,6 @@ const cargo = (
 export const FEDERATION_FLEET_ACCESS: Readonly<
   Record<string, readonly FleetAccessPort[]>
 > = {
-  "fed.s.wren-fleet": [
-    personnel(
-      "lock",
-      [8, 0],
-      "starboard",
-      [
-        [8, 3],
-        [10, 3],
-      ],
-      [9.5, 0],
-      [7.5, 3],
-      [6.5, 1.5],
-    ),
-  ],
   "fed.s.petrel-fleet": [
     personnel(
       "lock",
@@ -254,31 +240,6 @@ export const FEDERATION_FLEET_ACCESS: Readonly<
       [11.5, 0],
       [11.5, 5],
       [8.5, 3.75],
-    ),
-  ],
-  "fed.m.wayfarer-fleet": [
-    personnel(
-      "lock",
-      [19, 13],
-      "port",
-      [
-        [18, 8],
-        [20, 8],
-      ],
-      [20.5, 13],
-      [20.5, 8],
-      [17.5, 8.75],
-    ),
-    cargo(
-      "cargo",
-      [8, 1],
-      "starboard",
-      [
-        [7, 6],
-        [9, 6],
-      ],
-      [10.5, 1],
-      [10.5, 6],
     ),
   ],
   "fed.m.heron-fleet": [
@@ -388,89 +349,6 @@ function lockContent(id: string) {
   return access(FEDERATION_FLEET_ACCESS[id]);
 }
 
-const wrenAccess = lockContent("fed.s.wren-fleet");
-export const FLEET_WREN = prefab({
-  id: "fed.s.wren-fleet",
-  name: "Wren",
-  faction: "Federation",
-  theme: "federation",
-  sizeClass: "S",
-  role: "Light courier",
-  description:
-    "Small two-crew courier: clipped nose, swept stern wings, compact hold and a dedicated personnel airlock.",
-  volumes: [
-    volume(
-      "hull",
-      "hull",
-      "deck",
-      polygonTiles([
-        [0, 0],
-        [10, 0],
-        [14, 2],
-        [14, 5],
-        [10, 7],
-        [0, 7],
-      ]),
-    ),
-    volume(
-      "wing-s",
-      "plate",
-      "wing",
-      polygonTiles([
-        [0, -1],
-        [3, -1],
-        [5, 0],
-        [0, 0],
-      ]),
-    ),
-    volume(
-      "wing-p",
-      "plate",
-      "wing",
-      polygonTiles([
-        [0, 7],
-        [5, 7],
-        [3, 8],
-        [0, 8],
-      ]),
-    ),
-  ],
-  rooms: [
-    room("eng", "ENGINE", "engineering", [0, 0, 4, 7]),
-    room("hall", "PASSAGE", "corridor", [4, 3, 10, 5]),
-    room("hold", "COURIER HOLD", "cargo", [4, 0, 6, 3]),
-    room("lock", "AIRLOCK", "airlock", [6, 0, 10, 3]),
-    room("bunks", "CREW CABIN", "quarters", [4, 5, 10, 7]),
-    room("bridge", "COCKPIT", "bridge", [10, 0, 14, 7]),
-  ],
-  edges: [
-    ...wrenAccess.edges,
-    door("d-eng", [4, 3], [4, 5]),
-    door("d-hold", [4, 3], [6, 3]),
-    door("d-bunks", [7, 5], [9, 5]),
-    door("d-bridge", [10, 3], [10, 5], "door.sliding"),
-  ],
-  mounts: [
-    ...wrenAccess.mounts,
-    ...plant(0, 0),
-    module("helm", "console.navigation.sm", [11.5, 3]),
-    module("core", "computer-core.sm", [10, 1.5]),
-    module("bunk", "crew-bunk.sm", [4.5, 6], "starboard"),
-    face("main-a", "thrust-block.sm", "aft", [0, 2.5]),
-    face("main-b", "thrust-block.sm", "aft", [0, 4.5]),
-    face("rcs-a", "rcs.md", "starboard", [0.5, -1]),
-    face("rcs-b", "rcs.md", "port", [0.5, 8]),
-    face("rcs-c", "rcs.md", "starboard", [9.5, 0]),
-    face("rcs-d", "rcs.md", "port", [9.5, 7]),
-    top("rad-a", "radiator.md", [0.5, 0.5]),
-    top("rad-b", "radiator.md", [0.5, 4.5]),
-  ],
-  armed: [armed("sensor", "fixed", "SM", [6, 3], "fore", "sensor-dish.sm")],
-  fixtures: wrenAccess.fixtures,
-  logic: wrenAccess.logic,
-  markings: { name: "WREN", number: "OC-21", emblem: "planet" },
-});
-
 const petrelAccess = lockContent("fed.s.petrel-fleet");
 const petrelTiles = polygonTiles(
   [
@@ -576,115 +454,6 @@ export const FLEET_PETREL = prefab({
   ],
   logic: petrelAccess.logic,
   markings: { name: "PETREL", number: "OC-22", emblem: "planet" },
-});
-
-const wayfarerAccess = lockContent("fed.m.wayfarer-fleet");
-export const FLEET_WAYFARER = prefab({
-  id: "fed.m.wayfarer-fleet",
-  name: "Wayfarer",
-  faction: "Federation",
-  theme: "federation",
-  sizeClass: "M",
-  role: "Expedition ship",
-  description:
-    "Long sloped bow, twin engine pods and a familiar central spine connect accommodation, lounge, workshop, grow room and isolated cargo bay.",
-  volumes: [
-    volume(
-      "hull",
-      "hull",
-      "deck",
-      polygonTiles([
-        [0, 1],
-        [20, 1],
-        [29, 4],
-        [29, 10],
-        [20, 13],
-        [0, 13],
-      ]),
-      { spine: true },
-    ),
-    // The cargo notch clears the full aperture plus the native pod facade overhang.
-    volume("pod-s", "hull", "pod", rectTiles(0, -1, 5, 1)),
-    volume("pod-p", "hull", "pod", rectTiles(0, 13, 8, 15)),
-  ],
-  rooms: [
-    room("eng", "ENGINEERING", "engineering", [0, 1, 4, 13]),
-    room("hall", "CENTRAL SPINE", "corridor", [4, 6, 22, 8]),
-    room("cargo", "CARGO LOCK BAY", "cargo", [4, 1, 12, 6]),
-    room("shop", "WORKSHOP", "workshop", [12, 1, 16, 6]),
-    room("galley", "GALLEY", "galley", [16, 1, 22, 6]),
-    room("quarters", "CABINS", "quarters", [4, 8, 10, 13]),
-    room("lounge", "CREW LOUNGE", "lounge", [10, 8, 17, 13]),
-    room("lock", "PERSONNEL LOCK", "airlock", [17, 8, 22, 13]),
-    room("bridge", "BRIDGE", "bridge", [22, 1, 29, 13]),
-  ],
-  edges: [
-    ...wayfarerAccess.edges,
-    door("d-eng", [4, 6], [4, 8], "door.blast"),
-    door("d-shop", [12, 6], [14, 6]),
-    door("d-galley", [18, 6], [20, 6]),
-    door("d-quarters", [6, 8], [8, 8]),
-    door("d-lounge", [12, 8], [14, 8], "door.sliding"),
-    door("d-bridge", [22, 6], [22, 8], "door.sliding"),
-  ],
-  mounts: [
-    ...wayfarerAccess.mounts,
-    ...plant(0, 1, false, true),
-    module("ammo", "magazine.ballistic.sm", [0, 9]),
-    module("helm", "console.navigation.sm", [25, 6.5]),
-    module("core", "computer-core.md", [22.5, 4]),
-    module("bunk-a", "crew-bunk.sm", [4.5, 9.5], "starboard"),
-    module("bunk-b", "crew-bunk.sm", [7, 9.5], "starboard"),
-    module("hydro", "hydroponics.sm", [12.5, 2], "port"),
-    face("main-s", "thrust-block.lg", "aft", [0, 2.5]),
-    face("main-p", "thrust-block.lg", "aft", [0, 11.5]),
-    face("rcs-a", "rcs.md", "starboard", [0.5, -1]),
-    face("rcs-b", "rcs.md", "port", [0.5, 15]),
-    face("rcs-c", "rcs.md", "starboard", [19, 1]),
-    face("rcs-d", "rcs.md", "port", [16, 13]),
-    top("rad-a", "radiator.lg", [0.5, 1.5]),
-    top("rad-b", "radiator.lg", [0.5, 9.5]),
-  ],
-  armed: [
-    armed("sensor", "fixed", "SM", [18, 6], "fore", "sensor-dish.sm"),
-    armed("defense", "turret", "MD", [8, 6], "fore", "point-defense.sm"),
-  ],
-  fixtures: [
-    ...wayfarerAccess.fixtures,
-    fixture(
-      "lounge-sofa-a",
-      "shipyard.equipment.lounge-sofa",
-      [10.5, 11],
-      "starboard",
-    ),
-    fixture("lounge-sofa-b", "shipyard.equipment.lounge-sofa", [15, 9], "aft"),
-    fixture(
-      "lounge-table",
-      "pale-studless.table.standard",
-      [12, 9.5],
-      "starboard",
-    ),
-    fixture(
-      "workshop-bench",
-      "pale-studless.console.standard",
-      [14.5, 2],
-      "fore",
-    ),
-    fixture(
-      "expedition-bank",
-      "shipyard.equipment.bridge-bank",
-      [25, 9],
-      "fore",
-    ),
-    fixture(
-      "galley-table",
-      "pale-studless.table.standard",
-      [19, 2.5],
-      "starboard",
-    ),
-  ],
-  logic: wayfarerAccess.logic,
-  markings: { name: "WAYFARER", number: "OC-23", emblem: "planet" },
 });
 
 const heronAccess = lockContent("fed.m.heron-fleet");
@@ -1068,9 +837,7 @@ export const FLEET_ALBATROSS = prefab({
 });
 
 export const FEDERATION_FLEET: readonly ShipPrefabDocumentV1[] = [
-  FLEET_WREN,
   FLEET_PETREL,
-  FLEET_WAYFARER,
   FLEET_HERON,
   FLEET_KESTREL,
   FLEET_ALBATROSS,

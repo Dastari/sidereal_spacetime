@@ -10,6 +10,8 @@ import {
 } from "./drone-console";
 import { drawSpecimens, type KitPage } from "./kit/gallery-page";
 import { drawNoticeMeter } from "./notice-meter";
+import { drawSpeechBubble } from "./speech-bubble";
+import { drawWarning, WARNING_H } from "./talk";
 import {
   drawStationLiftPanel,
   drawStationStaffButton,
@@ -198,13 +200,14 @@ const lift: KitPage = {
         },
         {
           label: "What a closed door says",
-          height: 404,
+          height: 470,
           draw: (r) => {
             for (const [i, notice] of (
               [
                 { kind: "staff-only" },
                 { kind: "no-power", way: "door" },
                 { kind: "gate", reasons: ["weapon-drawn"] },
+                { kind: "watch", stage: "wary" },
                 { kind: "watch", stage: "warned" },
                 { kind: "watch", stage: "answered" },
                 { kind: "case" },
@@ -214,6 +217,38 @@ const lift: KitPage = {
                 ui,
                 { ...r, y: r.y + i * 66, h: 58 },
                 notice,
+              );
+          },
+        },
+        {
+          label: "A guard says something",
+          height: 3 * (WARNING_H + 8),
+          draw: (r) => {
+            for (const [i, warning] of (
+              [
+                {
+                  who: "Common Watch",
+                  text: "No drawn weapons here. Put it away, please.",
+                  tone: "warning",
+                  leftMs: 5_400,
+                  ofMs: 8_000,
+                },
+                {
+                  who: "Common Watch",
+                  text: "You had your chance. We are watching you until it is away.",
+                  tone: "danger",
+                },
+                {
+                  who: "Common Watch",
+                  text: "Thank you. Move along.",
+                  tone: "calm",
+                },
+              ] as const
+            ).entries())
+              drawWarning(
+                ui,
+                { ...r, y: r.y + i * (WARNING_H + 8), h: WARNING_H },
+                warning,
               );
           },
         },
@@ -233,6 +268,34 @@ const lift: KitPage = {
                 ui,
                 { x: r.x, y: r.y + i * 46, w: Math.min(236, r.w), h: 40 },
                 state,
+              );
+          },
+        },
+        {
+          label: "Somebody says something",
+          height: 230,
+          draw: (r) => {
+            const area = { ...r, h: 230 };
+            for (const [i, [text, shown]] of (
+              [
+                ["Hello. Everything works. Mostly.", 99],
+                [
+                  "If you touch it, you hold it. If you drop it, it's yours.",
+                  99,
+                ],
+                ["They don't get cheaper if you stare.", 16],
+              ] as const
+            ).entries())
+              drawSpeechBubble(
+                ui,
+                {
+                  id: `gallery-${i}`,
+                  text,
+                  shown,
+                  x: r.x + 130 + (i % 2) * Math.max(0, r.w - 260),
+                  y: r.y + 110 + Math.floor(i / 2) * 100,
+                },
+                { bounds: area },
               );
           },
         },

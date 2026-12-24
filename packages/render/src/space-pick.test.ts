@@ -11,3 +11,20 @@ it("selects visible silhouettes in depth order with a pixel allowance for missil
   pick.offer("missile", 0.65, 10, 0, 0.2);
   expect(pick.id).toBe("missile");
 });
+
+it("finds nothing behind the first thing that is drawn there (#916)", () => {
+  const at = (seenM: number) => {
+    const pick = spacePick(
+      { x: 0, y: 100, z: 0 },
+      { x: 0, y: -1, z: 0 },
+      0.001,
+      seenM,
+    );
+    pick.offer("ship", 0, 0, 0, 5);
+    return pick.id;
+  };
+  expect(at(Infinity)).toBe("ship");
+  // Its own hull is what is drawn; a station in front of it hides it.
+  expect(at(96)).toBe("ship");
+  expect(at(40)).toBeUndefined();
+});

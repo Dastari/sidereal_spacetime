@@ -53,7 +53,7 @@ test("current admitted bed geometry supplies all four yaws and bounded support; 
   expect(prefabSeatPresentation(undefined, 0, 0)).toBeUndefined();
 });
 
-for (const id of ["fed.s.wren-fleet", "fed.m.wayfarer-fleet"])
+for (const id of ["fed.s.petrel-fleet", "fed.m.heron-fleet"])
   test(`${id} accepted native pilot anchor derives chair contact; nearby unseated positions do not`, () => {
     const doc = PREFAB_SHIPS.find((p) => p.id === id)!,
       catalog = defaultPrefabComponentCatalog(),

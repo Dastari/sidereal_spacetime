@@ -1,0 +1,136 @@
+/**
+ * A station with people on it for world unit tests: Keystone, its patrol and its cameras, on tables
+ * in memory. Test support only; the test file sets its own mocks.
+ */
+import { Identity } from "spacetimedb";
+import { stationStructure } from "@sidereal/sim/station-structure";
+import {
+  itemDefinitionTestTables,
+  lifecycleTestTables,
+} from "./lifecycle-test-tables";
+import { beforeStationWalk } from "./station-hooks";
+
+export function table(primary: string, indexes: Record<string, string> = {}) {
+  const rows = new Map<string, any>();
+  const t: any = {
+    rows,
+    writes: 0,
+    iter: () => [...rows.values()],
+    insert: (r: any) => {
+      if (rows.has(r[primary])) throw Error("duplicate " + r[primary]);
+      rows.set(r[primary], r);
+      return r;
+    },
+    [primary]: {
+      find: (id: string) => rows.get(id),
+      update: (r: any) => {
+        if (!rows.has(r[primary])) throw Error("missing");
+        t.writes++;
+        rows.set(r[primary], r);
+      },
+      delete: (id: string) => rows.delete(id),
+    },
+  };
+  for (const [name, column] of Object.entries(indexes))
+    t[name] = {
+      filter: (v: any) =>
+        [...rows.values()].filter((r) =>
+          typeof v === "object" && v?.isEqual
+            ? v.isEqual(r[column])
+            : r[column] === v,
+        ),
+    };
+  return t;
+}
+export const STATION = "keystone-test";
+export const HALL: [number, number] = [134, 114];
+export const MEDICAL: [number, number] = [94, 52];
+export function stationWorld() {
+  const db: any = {
+    ...lifecycleTestTables(),
+    ...itemDefinitionTestTables(),
+    character: table("id", { by_ship: "shipId", by_owner: "owner" }),
+    characterVitals: table("characterId"),
+    characterProgress: table("characterId"),
+    stationPlanHost: table("stationId"),
+    stationVisit: table("characterId", { by_station: "stationId" }),
+    droneArena: table("arenaId"),
+    droneGroup: table("id", { by_arena: "arenaId" }),
+    stationDrone: table("id", { by_arena: "arenaId", by_group: "groupId" }),
+    droneScore: table("id", { by_arena: "arenaId" }),
+    droneBoard: table("arenaId"),
+    arenaFighter: table("characterId", { by_owner: "owner" }),
+    stationNotice: table("id", { by_group: "groupId", by_owner: "owner" }),
+    stationCameraFault: table("id", { by_station: "stationId" }),
+    watchPerson: table("characterId", {
+      by_owner: "owner",
+      by_station: "stationId",
+    }),
+    inventoryItem: table("id", { by_character: "characterId" }),
+    evaBody: table("characterId"),
+    evaAirlockCycle: table("characterId"),
+    input: table("characterId"),
+    combatAim: table("characterId"),
+    couchSeat: table("characterId"),
+    crewStance: table("characterId", { by_ship: "shipId" }),
+    station: table("shipId"),
+    constructionPilotSeat: table("characterId"),
+    constructionInstance: table("id"),
+    tractorBeam: table("characterId"),
+    activeCharacterSession: table("owner"),
+  };
+  db.stationPlanHost.insert({
+    stationId: STATION,
+    planId: "keystone",
+    planRevision: 1,
+    stage: "testers",
+  });
+  let uuid = 0;
+  const ctx: any = {
+    db,
+    timestamp: { microsSinceUnixEpoch: 1_000_000_000n },
+    newUuidV4: () => ({
+      toString: () =>
+        (Math.imul(++uuid, 0x9e3779b1) >>> 0).toString(16).padStart(8, "0") +
+        "-0000-4000-8000-000000000000",
+    }),
+  };
+  return {
+    db,
+    ctx,
+    structure: () => stationStructure("keystone", 1)!,
+    add(n: number, [x, y]: [number, number]) {
+      const id = `c${n}`,
+        owner = Identity.fromString(String(n).repeat(64));
+      db.character.insert({
+        id,
+        name: `Tester ${n}`,
+        owner,
+        connected: true,
+        shipId: STATION,
+        localX: x,
+        localY: y,
+      });
+      db.stationVisit.insert({
+        characterId: id,
+        owner,
+        stationId: STATION,
+        deck: 2,
+        z: 0,
+      });
+    },
+    as(n: number) {
+      ctx.sender = Identity.fromString(String(n).repeat(64));
+      return ctx;
+    },
+    run(ms: number, each?: () => void) {
+      for (let t = 0; t < ms; t += 50) {
+        ctx.timestamp = {
+          microsSinceUnixEpoch: ctx.timestamp.microsSinceUnixEpoch + 50_000n,
+        };
+        beforeStationWalk(ctx, STATION);
+        each?.();
+      }
+    },
+  };
+}

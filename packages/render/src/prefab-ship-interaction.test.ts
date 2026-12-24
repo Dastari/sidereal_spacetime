@@ -39,8 +39,8 @@ function fixture() {
     lockstepMaxSteps: 4,
   });
   const scene = new Scene(engine);
-  const camera = new FreeCamera("camera", new Vector3(0, 30, 0.01), scene);
-  camera.setTarget(Vector3.Zero());
+  const camera = new FreeCamera("camera", new Vector3(120, 30, -39.99), scene);
+  camera.setTarget(new Vector3(120, 0, -40));
   scene.activeCamera = camera;
   const ship = new TransformNode("ship", scene);
   // A moved and turned ship: every helper must work in the ship's own frame.
@@ -74,7 +74,28 @@ function fixture() {
     scene.dispose();
     engine.dispose();
   });
-  return { scene, camera, ship, canvas, screen };
+  /** A box for every object of a view: only what is drawn is found. */
+  function draw(of: { doc: typeof binding.doc }, deck: boolean) {
+    const [ox, oy] = prefabOrigin(of.doc);
+    scene.getMeshesById("drawn").forEach((mesh) => mesh.dispose());
+    for (const o of prefabShipObjects(of.doc, catalog)) {
+      if (o.view !== "both" && (o.view === "deck") !== deck) continue;
+      const box = CreateBox("drawn", { size: 1 }, scene);
+      box.parent = ship;
+      box.scaling.set(
+        o.max[1] - o.min[1],
+        o.max[2] - o.min[2],
+        o.max[0] - o.min[0],
+      );
+      box.position.set(
+        oy - (o.min[1] + o.max[1]) / 2,
+        (o.min[2] + o.max[2]) / 2,
+        ox - (o.min[0] + o.max[0]) / 2,
+      );
+    }
+    scene.render();
+  }
+  return { scene, camera, ship, canvas, screen, draw };
 }
 
 describe("prefab ship interaction presentation", () => {
@@ -111,8 +132,9 @@ describe("prefab ship interaction presentation", () => {
   });
 
   it("picks the object under the cursor in the ship frame and ignores deck objects in flight view", () => {
-    const { scene, ship, canvas, screen } = fixture();
+    const { scene, ship, canvas, screen, draw } = fixture();
     let deck = true;
+    draw(binding, true);
     const picker = createPrefabObjectPicker(
       scene,
       canvas,
@@ -131,6 +153,7 @@ describe("prefab ship interaction presentation", () => {
       PREFAB_OBJECT_PREFIX + "mount:reactor",
     );
     deck = false;
+    draw(binding, false);
     // A roof radiator (flight view only) above the reactor: plan (1.5, 5, top 3.59) -> ship-root
     // local (-1.5, 3.5, 4.5).
     const radiatorTop = Vector3.TransformCoordinates(
@@ -157,7 +180,9 @@ describe("prefab ship interaction presentation", () => {
   });
 
   it("keeps the interact cursor without allocating hover outlines", () => {
-    const { scene, ship, screen } = fixture();
+    const { scene, ship, screen, draw } = fixture();
+    draw(binding, true);
+    let offers = true;
     const listeners = new Map<string, (event: PointerEvent) => void>();
     const rect = { left: 0, top: 0, width: 800, height: 600 };
     const canvas = {
@@ -174,13 +199,27 @@ describe("prefab ship interaction presentation", () => {
       ship,
       binding,
       () => true,
+      () => true,
+      { offers: () => offers },
     );
     const world = ship.computeWorldMatrix(true);
     const at = (x: number, y: number, z: number) =>
       screen(Vector3.TransformCoordinates(new Vector3(x, y, z), world));
     const hoverMeshes = () =>
       scene.meshes.filter((m) => m.name === "prefab-object-hover");
-    listeners.get("pointermove")!(at(-2, 2.7, 4.5) as PointerEvent);
+    const point = () => {
+      listeners.get("pointermove")!(at(-2, 2.7, 4.5) as PointerEvent);
+      scene.render();
+    };
+    // Nothing to do with it: the pointer passes over it like over a wall.
+    offers = false;
+    point();
+    expect(canvas.dataset.prefabObject ?? "").toBe("");
+    expect(picker.pick(at(-2, 2.7, 4.5))).toBe(
+      PREFAB_OBJECT_PREFIX + "mount:reactor",
+    );
+    offers = true;
+    point();
     expect(canvas.dataset.prefabObject).toBe(
       PREFAB_OBJECT_PREFIX + "mount:reactor",
     );
@@ -227,7 +266,7 @@ it("clips a pointing cue on the sliding leaf until the central passage is clear"
 });
 
 it("selects both Bastion launchers and moving barrels in a rotated top-down flight view", () => {
-  const { scene, ship, screen, canvas, camera } = fixture();
+  const { scene, ship, screen, canvas, camera, draw } = fixture();
   const doc = PREFAB_SHIPS.find((p) => p.id === "fed.l.bastion")!;
   const picker = createPrefabObjectPicker(
     scene,
@@ -239,6 +278,7 @@ it("selects both Bastion launchers and moving barrels in a rotated top-down flig
   cleanup.push(() => picker.dispose());
   camera.position.copyFrom(ship.position).addInPlaceFromFloats(0, 110, 0.01);
   camera.setTarget(ship.position);
+  draw({ doc }, false);
   const world = ship.computeWorldMatrix(true);
   const [ox, oy] = prefabOrigin(doc);
   for (const id of ["missiles-p", "missiles-s"]) {
@@ -267,6 +307,7 @@ it("selects both Bastion launchers and moving barrels in a rotated top-down flig
     },
   };
   barrel.computeWorldMatrix(true);
+  scene.render();
   const point = screen(barrel.getAbsolutePosition());
   expect(picker.pick(point)).toBe("prefab:" + gun.id);
   barrel.setEnabled(false);

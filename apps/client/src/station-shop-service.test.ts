@@ -9,7 +9,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import {
   openStationShopService,
   shopOfPanel,
-  shopPrompt,
+  shopThings,
   shopStock,
   shopsInReach,
 } from "./station-shop-service";
@@ -279,55 +279,45 @@ it("does not touch the screen after it closed", async () => {
   expect(w.invalidate.mock.calls.length).toBe(drawn);
 });
 
-it("offers the item in front of the player, or the counter", () => {
-  const station = stationStructure("keystone", 1)!;
-  const { plan } = station;
-  const layout = shopLayout(station, stationShop("weapons")!)!;
-  const wing = plan.wings.find((w) => w.id === layout.wing)!;
-  const prompt = (
-    at: readonly [number, number],
-    deck = 2,
-    shelves: unknown[] = [],
-  ) => {
-    const [x, y] = wingToStation(wing, [at[0], at[1]]);
-    const { connection } = world("weapons", { visibleShopShelves: shelves });
-    return shopPrompt(connection, station, { deck, x, y }, NOW);
-  };
-  expect(prompt(layout.desks[0]!.at)).toEqual({
+it("offers the counter, and each item on show in the quality that is left", () => {
+  const shop = stationShop("weapons")!;
+  const things = (shelves: unknown[] = []) =>
+    shopThings(
+      world("weapons", { visibleShopShelves: shelves }).connection,
+      NOW,
+    );
+  expect(things().counter(shop)).toEqual({
     panel: "shop:weapons",
     label: "Shop at Weapons",
+    refusal: undefined,
   });
-  // Next to the stand furthest from the counter.
-  const stand = layout.displays.find((d) =>
-    d.piece.includes("/stand.plinth-"),
-  )!;
-  const near: [number, number] = [stand.at[0], stand.at[1] - 0.9];
-  const offer = shopOffers(stationShop("weapons")!).find(
-    (o) => o.definitionId === stand.definitionId,
-  )!;
-  expect(prompt(near)).toMatchObject({
-    panel: `shop:weapons:${stand.definitionId}`,
+  const { definitionId } = shopLayout(
+      stationStructure("keystone", 1)!,
+      shop,
+    )!.displays.find((d) => d.piece.includes("/stand.plinth-"))!,
+    offer = shopOffers(shop).find((o) => o.definitionId === definitionId)!;
+  const ware = things().ware(shop, definitionId)!;
+  expect(ware).toMatchObject({
+    panel: `shop:weapons:${definitionId}`,
+    refusal: undefined,
   });
-  expect(prompt(near)!.label).toContain(`${offer.price} cr`);
-  expect(shopOfPanel(prompt(near)!.panel)).toEqual({
-    shopId: "weapons",
-    definitionId: stand.definitionId,
-  });
+  expect(ware.label).toContain(`${offer.price} cr`);
+  expect(shopOfPanel(ware.panel)).toEqual({ shopId: "weapons", definitionId });
   const sold = {
     shopId: "weapons",
-    definitionId: stand.definitionId,
+    definitionId,
     quality: offer.quality,
     quantity: 0,
     sinceMicros: BigInt(NOW) * 1000n,
   };
   // With the common ones gone, the display holds the uncommon one.
-  const dearer = prompt(near, 2, [sold])!;
-  expect(dearer.panel).toBe(`shop:weapons:${stand.definitionId}`);
+  const dearer = things([sold]).ware(shop, definitionId)!;
+  expect(dearer.refusal).toBeUndefined();
   expect(dearer.label).not.toContain(` ${offer.price} cr`);
   expect(
-    prompt(near, 2, [sold, { ...sold, quality: "uncommon" }])?.panel,
-  ).not.toBe(`shop:weapons:${stand.definitionId}`);
-  expect(prompt(near, 3)).toBeUndefined();
+    things([sold, { ...sold, quality: "uncommon" }]).ware(shop, definitionId)
+      ?.refusal,
+  ).toBe("Sold out");
 });
 
 it("says where a part too heavy to carry went", async () => {
@@ -391,7 +381,7 @@ it("lists what waits at this station and loads it into the ship docked here", as
   await settled();
   expect(windows.read().notice.text).toMatch(/Loaded RCS/);
 });
-it("says why a shop serves nobody, in its window and where the player stands", () => {
+it("says why a shop serves nobody, in its window and beside its counter", () => {
   const shut = (level?: string) => {
     const w = world("weapons", {
       visibleStationShops: [
@@ -401,24 +391,14 @@ it("says why a shop serves nobody, in its window and where the player stands", (
         ? [{ stationId: "s1", sectionId: "market", level, motion: true }]
         : [],
     });
-    const station = stationStructure("keystone", 1)!;
-    const layout = shopLayout(station, stationShop("weapons")!)!;
-    const wing = station.plan.wings.find((x) => x.id === layout.wing)!;
-    const [x, y] = wingToStation(wing, layout.desks[0]!.at);
     return [
       windows.read().closed,
-      shopPrompt(w.connection, station, { deck: layout.deck, x, y }, NOW),
+      shopThings(w.connection, NOW).counter(stationShop("weapons")!).refusal,
     ];
   };
-  expect(shut()).toEqual([
-    "Closed",
-    { panel: "shop:weapons", label: expect.stringMatching(/: Closed$/) },
-  ]);
+  expect(shut()).toEqual(["Closed", "Closed"]);
   for (const level of ["low", "emergency"])
-    expect(shut(level)).toEqual([
-      "No power",
-      { panel: "shop:weapons", label: expect.stringMatching(/: No power$/) },
-    ]);
+    expect(shut(level)).toEqual(["No power", "No power"]);
 });
 
 it("counts Chits at a quartermaster and hands on its job", async () => {

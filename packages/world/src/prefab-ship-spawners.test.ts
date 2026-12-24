@@ -98,6 +98,15 @@ test(
   },
 );
 
+// Dropped on 2026-12-24 in favour of one Wren and one Wayfarer (#886).
+test.each(["fed.s.wren-fleet", "fed.m.wayfarer-fleet", "fed.m.meridian"])(
+  "nothing issues the dropped design %s any more",
+  (id) => {
+    expect(prefabById(id)).toBeUndefined();
+    expect(prefabShipSpawner(id)).toBeUndefined();
+  },
+);
+
 test("Sentinel can black-start, feed and cool all four guns from real modules", () => {
   const pin = FED_SENTINEL_PIN;
   const doc = prefabById(pin.prefabId)!;

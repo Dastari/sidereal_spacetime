@@ -1,5 +1,5 @@
 import { CARGO_CONTAINER_SPECS } from "@sidereal/content/cargo-containers";
-import { FEDERATION_FLEET } from "@sidereal/content/prefabs";
+import { FEDERATION_FLEET, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   KEYSTONE_FURNISH,
@@ -292,7 +292,8 @@ describe("things made as cover", () => {
   it("answers for the furniture of the ships the same way", () => {
     const catalog = defaultPrefabComponentCatalog(),
       sizes = new Map<string, string>();
-    for (const doc of FEDERATION_FLEET)
+    // The Bastion has the shared crew bunk; the fleet ships have the small one.
+    for (const doc of [...FEDERATION_FLEET, prefabById("fed.l.bastion")!])
       for (const o of prefabDeckObstacles(doc, catalog)) {
         const [a, b, c] = o.vertices as [number, number][],
           side = (p: number[], q: number[]) =>

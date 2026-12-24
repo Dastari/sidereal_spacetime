@@ -1,0 +1,54 @@
+/** What a guard of a station says to the player (#879), on the player's own clock. */
+import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
+import { moneyText } from "@sidereal/content/currencies";
+import type { WarningView } from "@sidereal/canvas-ui";
+import type { DbConnection } from "@sidereal/net";
+import { parseText } from "@sidereal/scripting/rules";
+import { serverSeconds } from "./station-docking";
+
+type Db = Pick<DbConnection["db"], "ownReactions">;
+/** A line without a countdown is read in this time. */
+const READ_MS = 6_000;
+/** Until the server has said what follows. */
+const AFTER_MS = 700;
+const micros = (ms: number) => BigInt(Math.round(ms * 1000));
+
+/** A line as plain words: a link shows its label or the name of the thing. */
+export function plainLine(source: string) {
+  try {
+    return parseText(source)
+      .map((part) =>
+        part.type === "text"
+          ? part.text
+          : part.type === "name"
+            ? ""
+            : (part.label ??
+              (part.kind === "money"
+                ? moneyText(part.id, part.amount ?? 0)
+                : (INVENTORY_DEFINITIONS.find(({ id }) => id === part.id)
+                    ?.name ?? part.id))),
+      )
+      .join("");
+  } catch {
+    return source;
+  }
+}
+/** The newest line that is still to be read, or nothing. Asked in every frame. */
+export function reactionWarning(db: Db): WarningView | undefined {
+  let row: { text: string; tone: string; lineMs: number; untilMs: number };
+  for (const r of db.ownReactions.iter())
+    if (!row! || r.lineMs > row.lineMs) row = r;
+  if (!row!) return undefined;
+  const now = serverSeconds([micros(row.lineMs)]) * 1000;
+  if (now > Math.max(row.lineMs + READ_MS, row.untilMs + AFTER_MS))
+    return undefined;
+  return {
+    who: "Common Watch",
+    text: plainLine(row.text),
+    tone: row.tone === "calm" || row.tone === "danger" ? row.tone : "warning",
+    ...(row.untilMs && {
+      leftMs: Math.max(0, row.untilMs - now),
+      ofMs: row.untilMs - row.lineMs,
+    }),
+  };
+}

@@ -7,6 +7,7 @@
     "./navigation-operator-activation.generated": "./src/navigation-operator-activation.generated.ts",
     ".": "./src/index.ts",
     "./silencers": "./src/silencers.ts",
+    "./first-shot": "./src/first-shot.ts",
     "./ship-covers": "./src/ship-covers.ts",
     "./item-rolls": "./src/item-rolls.ts",
     "./item-effects": "./src/item-effects.ts",
@@ -18,6 +19,7 @@
     "./station-plan": "./src/station-plan.ts",
     "./station-cameras": "./src/station-cameras.ts",
     "./station-watch": "./src/station-watch.ts",
+    "./stories/reactions": "./src/stories/reactions.ts",
     "./station-services": "./src/station-services.ts",
     "./currencies": "./src/currencies.ts",
     "./station-jobs": "./src/station-jobs.ts",
@@ -25,6 +27,8 @@
     "./station-shop-pieces": "./src/station-shop-pieces.ts",
     "./station-shop-layout": "./src/station-shop-layout.ts",
     "./ship-part-items": "./src/ship-part-items.ts",
+    "./npcs": "./src/npcs.ts",
+    "./npc-remarks": "./src/npc-remarks.ts",
     "./station-shop-keepers": "./src/station-shop-keepers.ts",
     "./provisions": "./src/provisions.ts",
     "./contraband": "./src/contraband.ts",
@@ -136,6 +140,7 @@
     "./ship-kit": "./src/ship-kit.ts",
     "./ship-kit-pieces.v1.json": "./src/ship-kit-pieces.v1.json",
     "./ship-themes": "./src/ship-themes.ts",
+    "./ship-component-paint": "./src/ship-component-paint.ts",
     "./ship-structure-paint": "./src/ship-structure-paint.ts",
     "./ship-hull-paint": "./src/ship-hull-paint.ts",
     "./freight-paint": "./src/freight-paint.ts",
@@ -173,5 +178,7 @@
     "./hull-access-profile": "./src/hull-access-profile.ts",
     "./wayfarer-service-routes": "./src/wayfarer-service-routes.v1.json"
   },
-  "dependencies": {}
+  "dependencies": {
+    "@sidereal/scripting": "0.1.0"
+  }
 }
