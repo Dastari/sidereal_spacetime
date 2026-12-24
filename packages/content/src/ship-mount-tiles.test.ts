@@ -185,7 +185,7 @@ describe("mount rules in prefab documents", () => {
     expect(codes(f)).toContain("tile.config");
   });
 
-  it("rejects tiles off the roof, overlapping, or too big for the hull class", () => {
+  it("rejects tiles off the roof or overlapping, but no size: power decides about that", () => {
     const d = clone(wren);
     d.mountTiles!.find((t) => t.id === "sensor")!.at = [3, 9];
     expect(codes(d)).toContain("tile.off-hull");
@@ -195,7 +195,7 @@ describe("mount rules in prefab documents", () => {
     expect(codes(o)).toContain("tile.overlap");
     const big = clone(wren);
     big.mountTiles!.find((t) => t.id === "turret")!.size = "LG";
-    expect(codes(big)).toContain("tile.size-class");
+    expect(codes(big)).not.toContain("tile.size-class");
   });
 
   it("lets a small ship carry as much as its hull has room for", () => {

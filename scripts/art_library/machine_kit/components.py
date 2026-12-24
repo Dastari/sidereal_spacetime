@@ -8,6 +8,7 @@ with the power of the room."""
 
 from math import cos, pi, sin
 
+import orbital_reactor
 from forms import armour, cut_rect, fillet, fitting, ring, screen, slashes, ticks
 
 NAVY = 1.4  # shade of `secondary` on machines, as on the other pieces of the works
@@ -23,6 +24,9 @@ TAPS = {
     "life-support": (("power", -0.72, -0.65), ("data", -0.24, -0.65), ("coolant", 0.24, -0.65), ("air", 0.72, -0.65)),
     "computer-core": (("power", -0.72, -0.225), ("data", 0.72, -0.225)),
 }
+# The larger reactors stand on a deeper base: their lines come up in front of it.
+TAPS["reactor.xl"] = tuple((what, x, -2.15) for what, x, _ in TAPS["reactor"])
+TAPS["reactor.xxl"] = tuple((what, x, -3.65) for what, x, _ in TAPS["reactor"])
 # What a line looks like: radius, slot and paint of the line, slot and paint of its collar.
 LINE = {
     "power": (0.042, "dark", "", "primary", "safety"), "data": (0.026, "metal", "", "emit_a", "screen"),
@@ -149,6 +153,49 @@ def _(p):
         with p.at(0, -1.70, 1.10, 0, -0.2783):
             p.plate("dark", -0.29, 0.035, 0.29, 0.395, -0.002, 0.03, shade=1.0, steps=1)
             screen(p, -0.26, 0.06, 0.52, 0.31, -0.0035, "chart")
+
+
+# Slots of the ships' machines in the paints of the station: slot, paint that stays, shade.
+SHIP_SLOT = {
+    "dark": ("dark", "", 1.2), "trim": ("metal", "", 0.6), "metal": ("metal", "", 0.85), "primary": ("primary", "", 1),
+    "secondary": ("secondary", "", NAVY), "accent": ("accent", "", 1), "blue": ("primary", "cargo:blue", 1),
+    "hazard": ("primary", "cargo:amber", 1), "alarm": ("emit_b", "", 1), "core": ("emit_a", "", 1), "rotor": ("metal", "", 0.5),
+}
+
+
+class Bodies:
+    """Takes the closed bodies of a machine of the ships (`Block` in orbital_kit.py)."""
+
+    def __init__(self, name):
+        self.verts, self.faces, self.slots = [], [], []
+
+    def panel(self, slot, x, z, width, height, back, front, cut=0.0, lip=0.0):
+        c = min(cut, width * 0.35, height * 0.35)
+        outline = cut_rect((x, x + width), (z, z + height), c) if c > 0.02 else [(x, z), (x + width, z), (x + width, z + height), (x, z + height)]
+        first, n = len(self.verts), len(outline)
+        self.verts += [(a, y, b) for y in (back, front) for a, b in outline]
+        rows = [first + i for i in range(n)], [first + n + i for i in range(n)]
+        self.faces += [rows[0], rows[1][::-1]] + [[rows[0][i], rows[0][i - 1], rows[1][i - 1], rows[1][i]] for i in range(n)]
+        self.slots += [slot] * (n + 2)
+
+
+def ship_reactor(size, note):
+    """The reactor that ships of that size draw, so that there is one design: only lighter, see orbital_reactor.plain."""
+
+    @machine("reactor." + size, *note)
+    def _(p):
+        whole = orbital_reactor.plain(Bodies, size, bool(p.lod))
+        for face, slot in zip(whole.faces, whole.slots):
+            to, paint, shade = SHIP_SLOT[slot.split(".")[0]]
+            with p.pin(paint):
+                p.face(to, [whole.verts[i] for i in face], shade=shade)
+        front = min(y for _, y, _ in whole.verts)
+        for what, x, y in TAPS["reactor." + size]:
+            tap(p, what, x, y, 0.14, 0.36, front + 0.75)
+
+
+ship_reactor("xl", ((4.8, 4.8, 2.3), "Large reactor of ships and stations: a lying drum with two bands of light, coolant tanks on both sides"))
+ship_reactor("xxl", ((7.8, 7.8, 2.3), "Largest reactor: two drums side by side with three bands of light each, a walkway between them"))
 
 
 @machine("battery.lg", (1.8, 1.8, 1.8), "Battery bank: four cells on one base, charge lamps in front, red bus bars on top")

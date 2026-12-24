@@ -768,7 +768,6 @@ const SIZE_NUMBER = { SM: 0, MD: 1, LG: 2, XL: 3 } as const;
 function MountTilePanel({ doc, tools, setTools }: Props) {
   const kind = tools.tileKind ?? "fixed";
   const sizes = mountTileSizes(kind);
-  const maxMount = G.blueprintSizeClasses[doc.sizeClass].maxMount;
   const size = sizes.includes(tools.tileSize ?? "SM")
     ? (tools.tileSize ?? "SM")
     : sizes[0];
@@ -810,12 +809,7 @@ function MountTilePanel({ doc, tools, setTools }: Props) {
               role="radio"
               aria-checked={size === s}
               aria-pressed={size === s}
-              disabled={mountSizeRank(s) > mountSizeRank(maxMount)}
-              title={
-                mountSizeRank(s) > mountSizeRank(maxMount)
-                  ? `A size-${doc.sizeClass} blueprint allows mounts up to ${maxMount}`
-                  : G.mountSizes[s].label
-              }
+              title={G.mountSizes[s].label}
               onClick={() => setTools({ tileKind: kind, tileSize: s })}
             >
               {s}
@@ -838,7 +832,9 @@ function MountTilePanel({ doc, tools, setTools }: Props) {
         <p className="pf-spec-line">
           <b className={`pf-size s-${size}`}>{size}</b> size {SIZE_NUMBER[size]}{" "}
           {kind} · {spec.massKg} kg
-          {spec.powerKw ? ` · ${spec.powerKw} kW traverse` : ""}
+          {spec.powerKw
+            ? ` · ${spec.powerKw} kW${spec.restKw ? ` in use, ${spec.restKw} kW at rest` : " traverse"}`
+            : ""}
           {spec.heatKw ? ` · ${spec.heatKw} kW heat` : ""}
           {kind === "fixed"
             ? ` · ${spec.arcDeg}° cone`
