@@ -48,11 +48,15 @@ function tilesOf(
 
 /** The hull of every ship hangs this far under its deck, texels (owner, 2026-12-24). */
 export const HULL_DEPTH = 22;
+/** A hull of three or four metres would be higher than wide with that. */
+const SMALL_BEAM = 4,
+  SMALL_DEPTH = 13;
 /** Ships whose cockpit is settled. */
 const COCKPITS: Record<string, StructureInput["cockpit"]> = {
   "fed.m.wayfarer-plan": "canopy",
   "fed.s.wren": "canopy",
   "fed.s.wren-plan": "canopy",
+  "fed.s.shuttle-plan": "canopy",
   "fed.m.heron-plan": "canopy",
   "fed.l.albatross-plan": "canopy",
   "rj.s.jackal-plan": "canopy",
@@ -140,6 +144,10 @@ export function structureOfShip(
         door: true,
       });
   const main = interior.volume,
+    ys = geoms
+      .find(({ volume }) => volume.id === main)!
+      .outline!.outer.map((p) => p[1]),
+    small = Math.max(...ys) - Math.min(...ys) <= SMALL_BEAM,
     // A wall or door of the authored Wayfarer can stand outside of every room.
     inside = ({ rooms }: { rooms: [string | null, string | null] }) =>
       rooms.some((room) => room !== null);
@@ -147,7 +155,8 @@ export function structureOfShip(
     id: doc.id,
     deck,
     front: true,
-    belly: HULL_DEPTH,
+    belly: small ? SMALL_DEPTH : HULL_DEPTH,
+    ...(small && { small }),
     ...(doc.markings.name && { name: doc.markings.name.length }),
     ...(COCKPITS[doc.id] && { cockpit: COCKPITS[doc.id] }),
     ...(doc.theme === "aurelian" && { crystals: true }),

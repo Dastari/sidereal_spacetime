@@ -17,6 +17,7 @@ interface Rim {
   tall: boolean;
   seed: string;
   curve: ReturnType<typeof curveAt>;
+  small?: boolean;
   /** Over upright glass: a flat edge that hides nothing of it. */
   flat?: boolean;
   /** Sides that meet in an inner corner cross: each has its own height. */
@@ -54,8 +55,9 @@ const rimBlock = (
 /** The rim of the roof: heavy blocks of different height with dark gaps, no band. */
 export function rimOf(
   pen: Pen,
-  { length, ends, top, tall, seed, curve, flat, own }: Rim,
+  { length, ends, top, tall, seed, curve, flat, own, small }: Rim,
 ) {
+  const low = small ? 0.65 : 1;
   const strip = (
     part: string,
     slot: StructureSlot,
@@ -177,7 +179,7 @@ export function rimOf(
       "primary",
       rimBlock(
         top,
-        (kind ? 5.3 : 7.5) + own,
+        (kind ? 5.3 : 7.5) * low + own,
         (kind ? 6.2 : 8.2) + own,
         true,
         own,
@@ -210,7 +212,7 @@ export function rimOf(
         "secondary",
         [m - 9, m + 9],
         [-8.4 - own, 3],
-        [top - 4, top + 6.6 + own],
+        [top - 4, top + 6.6 * low + own],
         "plain",
       );
       pen.box(
@@ -229,7 +231,7 @@ export function rimOf(
         "primary",
         [a + 6, b - (k % 2 ? 17 : 6)],
         [-10.6 - own, 5],
-        [top - 3, top + 9.6 + own],
+        [top - 3, top + 9.6 * low + own],
         "rail",
       );
       // A small warm lamp near one end of its face.

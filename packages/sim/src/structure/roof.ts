@@ -11,7 +11,7 @@ import {
   type BuiltStructure,
   type Range,
 } from "./input";
-import { Pen, octagon, EDGE, lengthOf, frameOf, pointAt } from "./pen";
+import { Pen, depthOf, octagon, EDGE, lengthOf, frameOf, pointAt } from "./pen";
 import {
   areaOf,
   curveAt,
@@ -211,19 +211,29 @@ export function roof(
         (by) => (by ? 0.4 : 0),
       ) as Range,
       frame = frameOf(a, b);
-    rimOf(new Pen(out, "outside", { ...frame, ...pointAt(frame, start, 0) }), {
-      length: lengthOf(a, b) * TEXELS - start - stop,
-      own: 0.1 * (i % 3) + 0.03 * input.volumes.indexOf(volume),
-      // Beside a covered side the rim ends square, before the other part.
-      ends: mitreOf(outline, i).map((by, k) =>
-        covered[(i + (k ? 1 : n - 1)) % n] ? 0 : by,
-      ) as Range,
-      top,
-      tall,
-      seed: `${input.id}:${volume.id}:rim:${i}`,
-      curve: curveAt(outline, i),
-      flat: !!glazingOf(volume.nose, i)?.upright,
-    });
+    rimOf(
+      new Pen(
+        out,
+        "outside",
+        { ...frame, ...pointAt(frame, start, 0) },
+        undefined,
+        depthOf(input),
+      ),
+      {
+        small: input.small,
+        length: lengthOf(a, b) * TEXELS - start - stop,
+        own: 0.1 * (i % 3) + 0.03 * input.volumes.indexOf(volume),
+        // Beside a covered side the rim ends square, before the other part.
+        ends: mitreOf(outline, i).map((by, k) =>
+          covered[(i + (k ? 1 : n - 1)) % n] ? 0 : by,
+        ) as Range,
+        top,
+        tall,
+        seed: `${input.id}:${volume.id}:rim:${i}`,
+        curve: curveAt(outline, i),
+        flat: !!glazingOf(volume.nose, i)?.upright,
+      },
+    );
   });
 }
 

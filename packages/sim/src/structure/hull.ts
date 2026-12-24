@@ -16,6 +16,7 @@ import {
   lengthOf,
   frameOf,
   bevelled,
+  depthOf,
   octagon,
 } from "./pen";
 import { bendAt, curveAt, mitreOf, SMOOTH, holds } from "./outline";
@@ -470,6 +471,7 @@ export function hullSides(
     heavy = !!input.belly && volume.rooms && tall,
     /** Once on each half of a ship: the red door and the number. */
     seen = new Set<string>(),
+    depth = depthOf(input),
     /** One place for a tall block at most on this half: the red door takes it. */
     lonely = (half: string) =>
       outline.flatMap((a, i) => {
@@ -497,7 +499,7 @@ export function hullSides(
       b = outline[(i + 1) % n]!,
       length = lengthOf(a, b) * TEXELS,
       frame = frameOf(a, b),
-      pen = new Pen(out, "outside", frame);
+      pen = new Pen(out, "outside", frame, undefined, depth);
     if (covered[i]) {
       // While walking the other part is cut lower: its neighbour shows a side.
       const free = input.cut ?? full;
@@ -725,14 +727,14 @@ export function hullSides(
               if (p - u >= 7) run(u, p, `${seed}:a`);
               const under: Range = [p - u >= 7 ? p : u, v - q >= 7 ? q : v];
               if (
-                under[1] - under[0] >= 60 &&
-                input.patched &&
+                under[1] - under[0] >= (input.small ? 28 : 60) &&
+                (input.patched || (input.small && input.front)) &&
                 !["sign", "slogan"].some((kind) =>
                   seen.has(`${kind}:${half}`),
                 ) &&
                 lonely(half)
               ) {
-                // The large number of a raider under its wing, where this half has no
+                // The large number of a raider or a shuttle under its wing, where this half has no
                 // other board.
                 seen.add(`slogan:${half}`);
                 armourChin(
@@ -889,7 +891,7 @@ export function hullSides(
       const at = new Pen(out, "outside", { x: b[0], y: b[1], turn: turns[i]! }),
         reach = Math.tan(by / 2);
       // One strong post round the corner, as deep as the plates beside it.
-      const r = heavy ? 9.4 : tall ? 6.4 : 3.4,
+      const r = (heavy ? 9.4 : tall ? 6.4 : 3.4) * depth,
         arm = reach * r + (heavy ? 4.5 : tall ? 7 : 3),
         [c, s] = [Math.cos(by), Math.sin(by)];
       at.prism(

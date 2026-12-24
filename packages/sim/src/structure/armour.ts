@@ -324,7 +324,7 @@ export function armourBay(
       if (cut > high) {
         const w = v - u - 12,
           z = (low + 12 + high - 7) / 2,
-          at = toPlan(pen.frame, u + 1 + w / 2, -11.5 - own * 0.3);
+          at = toPlan(pen.frame, u + 1 + w / 2, pen.before(-11.5 - own * 0.3));
         for (const [what, up, h, wide] of [
           ["emblem", 4.5, 17, 17],
           ["number", -8, 7, w * 0.84],
@@ -355,7 +355,7 @@ export function armourBay(
         const [z0, z1] = [low + 7, high - 10];
         pen.out.names.push({
           what: "slogan",
-          at: toPlan(pen.frame, m, -11.5 - own * 0.3),
+          at: toPlan(pen.frame, m, pen.before(-11.5 - own * 0.3)),
           turn: pen.frame.turn,
           z: (z0 + z1) / 2 / TEXELS,
           w: (v - u - 7) / TEXELS,
@@ -488,7 +488,7 @@ export function armourChin(
     pen.out.names.push({
       what: written,
       light: true,
-      at: toPlan(pen.frame, (a + b) / 2, -13 - own * 0.3),
+      at: toPlan(pen.frame, (a + b) / 2, pen.before(-13 - own * 0.3)),
       turn: pen.frame.turn,
       z: (low + 1 + high) / 2 / TEXELS,
       w: (b - a - 11) / TEXELS,
