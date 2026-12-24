@@ -205,14 +205,18 @@ export function questEvent(
   characterId: string,
   event: QuestEvent,
 ) {
-  const stationId = stationPlaceOf(ctx, characterId)?.stationId ?? "";
   for (const row of openRows(ctx, characterId)) {
     if (row.waits !== event.kind) continue;
     const quest = stepsOf(ctx, row),
       step = quest && countedSteps(quest)[row.step],
       facts =
         quest && step?.when
-          ? factsOf(ctx, characterId, stationId, quest.giver)
+          ? factsOf(
+              ctx,
+              characterId,
+              stationPlaceOf(ctx, characterId)?.stationId ?? "",
+              quest.giver,
+            )
           : undefined,
       next = quest && questStep(quest, row, event, facts);
     if (next)
