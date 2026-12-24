@@ -1750,6 +1750,7 @@ export function createGameUI(
       );
     const lock = airlockStatus();
     let readings: Rect | undefined;
+    let questPanel: Rect | undefined;
     /** The tooltip while it stands down here, without its object. */
     let docked: Rect | undefined;
     hudReadings = undefined;
@@ -1854,12 +1855,10 @@ export function createGameUI(
         h >= 600 &&
         !navVisible
       ) {
-        const width = 260;
-        drawQuestTracker(
-          ui,
-          { x: w - 16 - width, y: underButtons + 14, w: width, h: 0 },
-          quests,
-        );
+        const width = 260,
+          rect = { x: w - 16 - width, y: underButtons + 14, w: width, h: 0 },
+          used = drawQuestTracker(ui, rect, quests);
+        if (used > 0) questPanel = { ...rect, h: used };
       }
       const noticed = noticedState();
       if (noticeMeterShows(noticed)) {
@@ -2417,6 +2416,7 @@ export function createGameUI(
           ...(payload ? [payload] : []),
           ...(destinationPanel ? [destinationPanel] : []),
           ...(berthPanel ? [berthPanel] : []),
+          ...(questPanel ? [questPanel] : []),
         ]
       : [];
     // The markers and the aim readout above were placed around the panels of the last frame.

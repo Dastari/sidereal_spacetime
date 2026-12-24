@@ -125,3 +125,23 @@ it("says what to do at an objective, inside the view and clear of the others", (
     expect(apart).toBe(true);
   }
 });
+
+it("keeps an edge objective marker clear of a top-right quest tracker panel", () => {
+  const w = 1440,
+    h = 900;
+  const questTracker = { x: w - 16 - 260, y: 74, w: 260, h: 148 };
+  const objective = {
+    kind: "objective",
+    dx: 10,
+    dy: 6,
+    distance: 1600,
+    lines: ["Patrol point 1 of 4", "Slow below 50 m/s"],
+  } as const;
+  const [box] = edgeLayout(w, h, [objective], [questTracker]).map(markerBounds);
+  const overlaps =
+    box!.x < questTracker.x + questTracker.w &&
+    box!.x + box!.w > questTracker.x &&
+    box!.y < questTracker.y + questTracker.h &&
+    box!.y + box!.h > questTracker.y;
+  expect(overlaps).toBe(false);
+});

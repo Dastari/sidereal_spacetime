@@ -2417,7 +2417,7 @@ export default function App({
         : undefined,
     markerTarget,
     objective:
-      c && ready && (ship || evaBody)
+      c && ready && (ship || evaBody) && !stationHere
         ? jobObjective(c, sharedAdmission?.systemId)
         : undefined,
     tactical:
