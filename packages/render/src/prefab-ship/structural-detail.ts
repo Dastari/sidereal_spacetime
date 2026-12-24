@@ -127,8 +127,9 @@ export function dropHullInterior(source: AuthoredPrimitive): AuthoredPrimitive {
   return keepTriangles(source, (t) => keep[t] === 1);
 }
 
-/** A hull `:base` plate sealed directly beneath a solid deck floor or closed
- * wing roof only exposes its underside belly and outer slab rim (#626). */
+/** A hull `:base` plate sealed directly beneath a solid deck floor keeps its
+ * watertight slab shell (belly, outer rim, and flat sub-plate top at Y < -0.02)
+ * while dropping raised top ribbing and trim sealed inside the underfloor (#626). */
 export function dropCoveredBaseTop(
   piece: string,
   source: AuthoredPrimitive,
@@ -142,12 +143,18 @@ export function dropCoveredBaseTop(
     const i1 = indices[t * 3 + 1] * 3;
     const i2 = indices[t * 3 + 2] * 3;
     const ny = (normals[i0 + 1] + normals[i1 + 1] + normals[i2 + 1]) / 3;
+    const maxY = Math.max(
+      positions[i0 + 1],
+      positions[i1 + 1],
+      positions[i2 + 1],
+    );
     if (ny < -0.5) {
       keep[t] = 1;
       continue;
     }
     if (ny > 0.5) {
-      dropCount++;
+      if (maxY < -0.02) keep[t] = 1;
+      else dropCount++;
       continue;
     }
     // Keep vertical slab perimeter faces that reach the belly slab body; drop

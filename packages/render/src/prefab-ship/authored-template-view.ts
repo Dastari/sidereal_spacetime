@@ -495,9 +495,11 @@ export async function buildAuthoredTemplateView(
           },
         );
         const byObject = new Map(plan.instances.map((r) => [r.object, r]));
-        // Track which `:base` hull plates sit directly beneath a solid non-grate
-        // floor or permanent roof, and which volumes have walkable deck interiors,
-        // so sealed internal faces can be dropped without affecting any view (#626).
+        // Track sealed deck-underfloor plates, permanently roofed wing volumes,
+        // and exterior windows/skylights so hidden-face culling never removes a
+        // face visible through windows, EVA cutout circles, lifted floors,
+        // ship-builder bare hull tiles, or explicit damage cuts (#626).
+        const hasOpenCut = !!review?.services || !!review?.stair?.upper;
         const solidFloors = new Set(
           plan.instances
             .filter(
@@ -505,16 +507,68 @@ export async function buildAuthoredTemplateView(
             )
             .map((r) => r.object.slice(0, -":floor".length)),
         );
-        const permanentRoofs = new Set(
+        const flightRoofs = new Set(
           plan.instances
-            .filter((r) => r.object.endsWith(":roof") && r.view === "both")
+            .filter(
+              (r) =>
+                r.object.endsWith(":roof") &&
+                (r.view === "both" || r.view === "flight"),
+            )
             .map((r) => r.object.slice(0, -":roof".length)),
         );
-        const inhabitedVolumes = new Set(
-          plan.instances
-            .filter((r) => r.view === "deck" && r.role === "floor")
-            .map((r) => r.region.split(":")[0]),
+        const volStats = new Map<
+          string,
+          { base: number; permRoof: number; deckFloor: number; glass: number }
+        >();
+        const exteriorGlass: [number, number][] = [];
+        for (const r of rows) {
+          const v = r.region.split(":")[0];
+          const s = volStats.get(v) ?? {
+            base: 0,
+            permRoof: 0,
+            deckFloor: 0,
+            glass: 0,
+          };
+          if (r.object.endsWith(":base")) {
+            s.base++;
+            const prefix = r.object.slice(0, -":base".length);
+            if (!flightRoofs.has(prefix))
+              exteriorGlass.push([r.matrix[0][3], r.matrix[1][3]]);
+          }
+          if (r.object.endsWith(":roof") && r.view === "both") s.permRoof++;
+          if (r.view === "deck" && r.role === "floor") s.deckFloor++;
+          if (
+            r.role === "glass" ||
+            r.piece.includes("canopy") ||
+            r.piece.includes("bow.glass")
+          ) {
+            s.glass++;
+            if (r.view === "both" || r.view === "flight")
+              exteriorGlass.push([r.matrix[0][3], r.matrix[1][3]]);
+          }
+          volStats.set(v, s);
+        }
+        const sealedVolumes = new Set(
+          [...volStats.entries()]
+            .filter(
+              ([, s]) =>
+                s.base > 0 &&
+                s.permRoof === s.base &&
+                s.deckFloor === 0 &&
+                s.glass === 0,
+            )
+            .map(([v]) => v),
         );
+        const nearExteriorGlass = (row: (typeof rows)[number]) => {
+          const x = row.matrix[0][3];
+          const y = row.matrix[1][3];
+          for (const [gx, gy] of exteriorGlass) {
+            const dx = x - gx;
+            const dy = y - gy;
+            if (dx * dx + dy * dy <= 100) return true;
+          }
+          return false;
+        };
         loaded = await loadAuthoredStudy(
           scene,
           required,
@@ -574,19 +628,22 @@ export async function buildAuthoredTemplateView(
                   )
                 );
               let faceMode: StructuralFaceMode = "all";
-              if (structure) {
+              if (structure && !hasOpenCut) {
+                const vol = modifier?.region.split(":")[0] ?? "";
                 if (
                   row.piece.startsWith("hull.straight.") &&
                   modifier &&
-                  (modifier.view === "flight" ||
-                    !inhabitedVolumes.has(modifier.region.split(":")[0]))
+                  (tag === "flight"
+                    ? !nearExteriorGlass(modifier)
+                    : sealedVolumes.has(vol))
                 ) {
                   faceMode = "hull-exterior";
-                } else if (row.object.endsWith(":base")) {
+                } else if (tag === "deck" && row.object.endsWith(":base")) {
                   const prefix = row.object.slice(0, -":base".length);
-                  if (solidFloors.has(prefix) || permanentRoofs.has(prefix))
+                  if (solidFloors.has(prefix) || sealedVolumes.has(vol))
                     faceMode = "base-underside";
                 } else if (
+                  tag === "deck" &&
                   row.object.endsWith(":floor") &&
                   row.piece === "floor.square.plate"
                 ) {
