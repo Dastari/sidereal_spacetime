@@ -117,8 +117,14 @@ export const CAPTURE: Record<DockKind, CaptureBox> = {
   },
 };
 
-export type ShipClass = StationBerth["maxClass"];
-const CLASS_RANK: Record<ShipClass, number> = { S: 0, M: 1, L: 2, XL: 3 };
+export type ShipClass = StationBerth["maxClass"] | "XS";
+const CLASS_RANK: Record<ShipClass, number> = {
+  XS: -1,
+  S: 0,
+  M: 1,
+  L: 2,
+  XL: 3,
+};
 export type DockKind = "collar" | "gate" | "bay" | "cargo";
 
 export interface StationPose {

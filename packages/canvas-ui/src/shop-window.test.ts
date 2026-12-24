@@ -3,6 +3,7 @@ import {
   type InventoryDefinition,
   inventoryDefinition,
 } from "@sidereal/content/inventory";
+import { hullPlanProgress } from "@sidereal/sim/hull-plans";
 import { kitFixture } from "./kit/test-fixture";
 import { sampleShop } from "./shop-gallery";
 import { createKioskWindow } from "./shop-kiosk";
@@ -421,5 +422,53 @@ describe("shop sums", () => {
     ).toEqual([
       { label: "Bonus health", before: "0", value: "2", tone: "success" },
     ]);
+  });
+});
+
+describe("Ship Hall hull plans tab (#987)", () => {
+  const said = (f: ReturnType<typeof open>) => {
+    const drawn: string[] = [];
+    f.ui.ctx.fillText = ((text: string) => void drawn.push(text)) as never;
+    f.paint();
+    return drawn.join(" | ");
+  };
+
+  it("shows owned XS/S plans and tester-only notice for non-testers", () => {
+    const hullPlans = hullPlanProgress({
+      highestPlan: "S",
+      xpSinceUnlock: 0,
+      trialDeliveredKg: 0,
+      researchDelivered: 0,
+      skillRanks: [],
+      canUseAboveS: false,
+    });
+    const f = open("ship-hall", [1280, 720], { hullPlans });
+    f.click("Plans");
+    const text = said(f);
+    expect(text).toMatch(/Owned hull plans/);
+    expect(text).toMatch(/Plan XS/);
+    expect(text).toMatch(/Plan S/);
+    expect(text).toMatch(/Plans above S are in testing/);
+  });
+
+  it("shows next plan progress, missing requirements, and claims when ready", () => {
+    const claim = vi.fn();
+    const hullPlans = hullPlanProgress({
+      highestPlan: "S",
+      xpSinceUnlock: 10_000,
+      trialDeliveredKg: 2_000,
+      researchDelivered: 0,
+      skillRanks: [2, 2],
+      canUseAboveS: true,
+    });
+    const f = open("ship-hall", [1280, 720], { hullPlans });
+    Object.assign(f.actions, { hullPlans: { claim } });
+    f.click("Plans");
+    const text = said(f);
+    expect(text).toMatch(/Next plan: M/);
+    expect(text).toMatch(/have 10,000, need 10,000 XP/);
+    expect(text).toMatch(/All requirements for hull plan M are met/);
+    f.click("shop-claim-hull-plan");
+    expect(claim).toHaveBeenCalledTimes(1);
   });
 });

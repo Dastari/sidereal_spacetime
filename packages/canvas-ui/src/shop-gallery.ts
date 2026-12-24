@@ -4,6 +4,7 @@ import {
 } from "@sidereal/content/inventory";
 import { chitsOf, CHIT_FACTIONS } from "@sidereal/content/currencies";
 import { jobsAt } from "@sidereal/content/station-jobs";
+import { hullPlanProgress } from "@sidereal/sim/hull-plans";
 import {
   SHOP_BUY_LIMIT,
   shopCurrency,
@@ -312,6 +313,35 @@ export const pages: readonly KitPage[] = [
         () => ({ ...view(), talk: () => ui.invalidate(), service }),
         actions,
       ).paint;
+    },
+  ),
+  page(
+    "hull-plans",
+    "Ship Hall, hull plans",
+    () => ({ w: 980, h: 640 }),
+    (ui) => {
+      const { view, actions } = sampleShop(ui, "ship-hall");
+      const label = "Change your ship";
+      const service = { label, short: "Change", run: () => ui.invalidate() };
+      const hullPlans = hullPlanProgress({
+        highestPlan: "S",
+        xpSinceUnlock: 6_200,
+        trialDeliveredKg: 1_200,
+        researchDelivered: 0,
+        skillRanks: [2, 1, 0],
+        canUseAboveS: true,
+      });
+      const window = createShopWindow(
+        () => ({
+          ...view(),
+          talk: () => ui.invalidate(),
+          service,
+          hullPlans,
+        }),
+        { ...actions, hullPlans: { claim: () => ui.invalidate() } },
+      );
+      window.showPlans();
+      return window.paint;
     },
   ),
   page("parts", "Ship part shop", () => ({ w: 980, h: 640 }), full("engines")),

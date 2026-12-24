@@ -1,0 +1,586 @@
+/**
+ * Server authority for hull plan licences, crafted trial deliveries, unlocks, and ship size changes (#987).
+ *
+ * Rules & conditions:
+ * - XS and S are owned by every character at the start.
+ * - Proposal numbers live in `@sidereal/sim/hull-plans`. Until the owner approves them, plans above S
+ *   are gated to testers and operators (same `stationTester` gate as jump gates).
+ * - An owner who already owns a ship larger than their plan keeps it and may repair or change it
+ *   within its own size class; only a new ship or a size-up requires the larger plan.
+ * - XP credit flows through a single hook in `progression.ts` (`writePay`), starting from 0 at release.
+ * - Trial deliveries accept ONLY crafted production-chain ship materials (`SHIP_GOODS` with
+ *   `CRAFTED_ITEM_SOURCE`), never bought shop goods sent in a circle.
+ */
+import {
+  SenderError,
+  type Infer,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import { isShipGoods } from "@sidereal/content/factory-goods";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import { SHIP_MATERIALS_REVISION } from "@sidereal/content/ship-materials";
+import { validateShipPrefab } from "@sidereal/content/ship-prefab";
+import {
+  HULL_PLANS_TESTER_ONLY_ABOVE_S,
+  HULL_PLAN_REQUIREMENTS,
+  canUseHullPlanSize,
+  hullPlanProgress,
+  isHullPlanId,
+  nextHullPlan,
+  normalizeHighestPlan,
+  type HullPlanId,
+  type HullPlanStatus,
+} from "@sidereal/sim/hull-plans";
+import { skillProgress } from "@sidereal/sim/progression";
+import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
+import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
+import { activeCharacterFor } from "./active-character";
+import { connectedActor } from "./cargo-containers";
+import { markShipFlightDirty } from "./construction-flight-dirty";
+import type { ownHullPlansProjection } from "./hull-plan-tables";
+import {
+  matchStorage,
+  moveStorage,
+  nextRevision,
+  rebuild,
+  settleStorage,
+  shipInBerth,
+} from "./ship-build";
+import { shipBuildId } from "./ship-feature-qualification";
+import { isShipOperator } from "./ship-operator";
+import { freightIsCrafted, freightRow, takeFreight } from "./station-freight";
+import { requireOpen, servedAt } from "./station-shops";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type Db = Context["db"];
+type Actor = ReturnType<typeof connectedActor>;
+type HullPlansViewRow = Infer<typeof ownHullPlansProjection>;
+
+const COMMON = "common";
+const MAX_HULL_PLAN_RECEIPTS = 128;
+
+function fail(message: string): never {
+  throw new SenderError(message);
+}
+
+/** Same tester/operator gate as jump gates while `HULL_PLANS_TESTER_ONLY_ABOVE_S` is enabled. */
+export function canUsePlansAboveS(
+  ctx: Pick<ReadContext, "db" | "sender">,
+): boolean {
+  if (!HULL_PLANS_TESTER_ONLY_ABOVE_S) return true;
+  return isShipOperator(ctx) || !!ctx.db.stationTester?.owner.find(ctx.sender);
+}
+
+function planRowOf(db: ReadContext["db"], characterId: string) {
+  return (
+    db.characterHullPlan?.characterId.find(characterId) ?? {
+      characterId,
+      highestPlan: "S",
+      planXpSinceUnlock: 0n,
+      trialDeliveredKg: 0n,
+      researchDelivered: 0n,
+      revision: 0n,
+      updatedMicros: 0n,
+    }
+  );
+}
+
+function savePlanRow(
+  ctx: Context,
+  row: {
+    characterId: string;
+    highestPlan: string;
+    planXpSinceUnlock: bigint;
+    trialDeliveredKg: bigint;
+    researchDelivered: bigint;
+    revision: bigint;
+    updatedMicros: bigint;
+  },
+) {
+  if (ctx.db.characterHullPlan.characterId.find(row.characterId)) {
+    ctx.db.characterHullPlan.characterId.update(row);
+  } else {
+    ctx.db.characterHullPlan.insert(row);
+  }
+}
+
+/** Single server XP hook called from `progression.ts` (`writePay`).
+ * Credits non-daily-bonus earned XP toward the next hull plan (starting from 0 at release,
+ * continuing past level 50, stopping once XL is owned). */
+export function creditHullPlanXp(
+  ctx: Context,
+  characterId: string,
+  earned: number,
+) {
+  if (!ctx.db.characterHullPlan || !Number.isFinite(earned) || earned <= 0)
+    return;
+  const row = planRowOf(ctx.db, characterId);
+  const highest = normalizeHighestPlan(row.highestPlan);
+  if (!nextHullPlan(highest)) return;
+  savePlanRow(ctx, {
+    ...row,
+    highestPlan: highest,
+    planXpSinceUnlock: row.planXpSinceUnlock + BigInt(Math.floor(earned)),
+    revision: row.revision + 1n,
+    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+}
+
+function skillRanksOf(db: ReadContext["db"], characterId: string): number[] {
+  if (!db.characterSkill) return [];
+  return [...db.characterSkill.by_character.filter(characterId)].map(
+    (s) => skillProgress(Number(s.experience)).rank,
+  );
+}
+
+/** Computes the authoritative `HullPlanStatus` for an actor (respecting tester gate). */
+export function hullPlanStatusFor(
+  ctx: Pick<ReadContext, "db" | "sender">,
+  characterId: string,
+): HullPlanStatus {
+  const row = planRowOf(ctx.db, characterId);
+  return hullPlanProgress({
+    highestPlan: normalizeHighestPlan(row.highestPlan),
+    xpSinceUnlock: Number(row.planXpSinceUnlock),
+    trialDeliveredKg: Number(row.trialDeliveredKg),
+    researchDelivered: Number(row.researchDelivered),
+    skillRanks: skillRanksOf(ctx.db, characterId),
+    canUseAboveS: canUsePlansAboveS(ctx),
+  });
+}
+
+/** Enforces hull plan licence rules: edits keeping the ship's size class are always allowed;
+ * only a new ship or sizing UP requires the larger plan (and tester gate above S). */
+export function assertShipSizeAllowed(
+  ctx: Pick<ReadContext, "db" | "sender">,
+  characterId: string,
+  currentSizeClass: HullPlanId | undefined,
+  targetSizeClass: HullPlanId,
+) {
+  const row = planRowOf(ctx.db, characterId);
+  const check = canUseHullPlanSize({
+    currentSizeClass,
+    targetSizeClass,
+    highestPlan: normalizeHighestPlan(row.highestPlan),
+    canUseAboveS: canUsePlansAboveS(ctx),
+  });
+  if (!check.ok) fail(check.reason);
+}
+
+// ------------------------------------------------------------------ receipts
+
+function checkHullPlanReceipt(
+  ctx: Context,
+  characterId: string,
+  operationId: string,
+  request: string,
+): { id: string; replay: boolean } {
+  if (!/^[A-Za-z0-9:_-]{1,96}$/.test(operationId)) fail("Invalid operation ID");
+  const id = JSON.stringify([characterId, operationId]);
+  const prior = ctx.db.hullPlanReceipt.id.find(id);
+  if (prior) {
+    if (prior.request !== request)
+      fail("Operation ID reused with a different request");
+    return { id, replay: true };
+  }
+  return { id, replay: false };
+}
+
+function writeHullPlanReceipt(
+  ctx: Context,
+  receipt: {
+    id: string;
+    characterId: string;
+    operationId: string;
+    kind: string;
+    request: string;
+    summaryJson: string;
+  },
+) {
+  const rows = [
+    ...ctx.db.hullPlanReceipt.by_character.filter(receipt.characterId),
+  ].sort((a, b) => (a.createdMicros < b.createdMicros ? -1 : 1));
+  while (rows.length >= MAX_HULL_PLAN_RECEIPTS)
+    ctx.db.hullPlanReceipt.id.delete(rows.shift()!.id);
+  ctx.db.hullPlanReceipt.insert({
+    ...receipt,
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+}
+
+// ------------------------------------------------------------------ crafted trial delivery
+
+function isCraftedItem(db: Db, itemId: string): boolean {
+  return (
+    db.inventoryItemPin.itemId.find(itemId)?.source === CRAFTED_ITEM_SOURCE ||
+    db.itemRoll?.itemId.find(itemId)?.source === CRAFTED_ITEM_SOURCE
+  );
+}
+
+function bumpShipContainer(ctx: Context, containerId: string) {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const scope = ctx.db.inventoryContainerScope.containerId.find(containerId);
+  const cargo = ctx.db.shipCargoContainer.id.find(containerId);
+  const nextRev =
+    (scope && cargo
+      ? scope.revision > cargo.revision
+        ? scope.revision
+        : cargo.revision
+      : (scope?.revision ?? cargo?.revision ?? 0n)) + 1n;
+  if (cargo)
+    ctx.db.shipCargoContainer.id.update({
+      ...cargo,
+      revision: nextRev,
+      updatedMicros: now,
+    });
+  if (scope)
+    ctx.db.inventoryContainerScope.containerId.update({
+      ...scope,
+      revision: nextRev,
+    });
+}
+
+function trialContainers(
+  db: Db,
+  actor: Actor,
+  stationId: string,
+): { id: string; shipId?: string }[] {
+  const seen = new Set<string>();
+  const out: { id: string; shipId?: string }[] = [];
+  const push = (id: string, shipId?: string) => {
+    if (seen.has(id)) return;
+    const c = db.inventoryContainer.id.find(id);
+    if (!c || c.kind !== "grid") return;
+    seen.add(id);
+    out.push({ id, shipId });
+  };
+  // Docked ships owned by this actor at this station (hold sockets + crates aboard).
+  const dockedShips = [...db.stationBerthClaim.by_station.filter(stationId)]
+    .filter(
+      (claim) =>
+        claim.phase === "docked" &&
+        db.ship.id.find(claim.shipId)?.owner.isEqual(actor.owner),
+    )
+    .map((c) => c.shipId)
+    .sort();
+  for (const shipId of dockedShips) {
+    for (const b of db.instanceInventoryBinding.by_instance.filter(shipId))
+      push(b.containerId, shipId);
+    for (const crate of db.shipCargoContainer.by_ship.filter(shipId))
+      push(crate.id, shipId);
+  }
+  // Personal pockets & equipped bags.
+  for (const c of db.inventoryContainer.by_character.filter(actor.id))
+    push(c.id, undefined);
+  return out;
+}
+
+export interface DeliverHullPlanTrialArgs {
+  definitionId: string;
+  quantity: number;
+  operationId: string;
+}
+
+/**
+ * Accepts crafted production-chain ship materials (`SHIP_GOODS` with `CRAFTED_ITEM_SOURCE`)
+ * at the Ship Hall counter toward the character's next hull plan trial. Bought shop goods are
+ * refused so credits alone cannot buy a plan. Delivered material is kept by the yard.
+ */
+export function deliverHullPlanTrial(
+  ctx: Context,
+  args: DeliverHullPlanTrialArgs,
+) {
+  const actor = connectedActor(ctx);
+  if (!canUsePlansAboveS(ctx))
+    fail("Hull plans above S are currently only open to testers");
+  const { definitionId, quantity } = args;
+  if (!Number.isSafeInteger(quantity) || quantity < 1)
+    fail("Deliver at least 1 unit");
+  if (!isShipGoods(definitionId))
+    fail(
+      "Only real ship materials from production chains count toward a hull plan trial",
+    );
+
+  const operationId = `hull-plan-trial:${args.operationId}`;
+  const request = JSON.stringify([definitionId, quantity]);
+  const receipt = checkHullPlanReceipt(ctx, actor.id, operationId, request);
+  if (receipt.replay) return;
+
+  const { place, shop } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID);
+  requireOpen(ctx, place, shop);
+  const { stationId } = place;
+
+  const row = planRowOf(ctx.db, actor.id);
+  const highest = normalizeHighestPlan(row.highestPlan);
+  const next = nextHullPlan(highest);
+  if (!next) fail("You already own every hull plan");
+  const req = HULL_PLAN_REQUIREMENTS[next];
+  const remainingKg = Math.max(0, req.trialKg - Number(row.trialDeliveredKg));
+  if (remainingKg <= 0)
+    fail(`Trial material for plan ${next} is already complete`);
+
+  const def = inventoryDefinition(definitionId);
+  const unitMassKg = Math.max(1, Math.round(def.massKg || 1));
+  const maxUnitsNeeded = Math.ceil(remainingKg / unitMassKg);
+  const want = Math.min(quantity, maxUnitsNeeded);
+
+  // Count crafted vs non-crafted available so we give an unambiguous error when only bought goods exist.
+  const containers = trialContainers(ctx.db, actor, stationId);
+  let craftedHave = 0;
+  let uncraftedHave = 0;
+
+  const freight = freightRow(ctx, actor.id, stationId, definitionId, COMMON);
+  if (freight && freight.quantity > 0) {
+    if (freightIsCrafted(ctx.db, freight.id)) craftedHave += freight.quantity;
+    else uncraftedHave += freight.quantity;
+  }
+  for (const { id: containerId } of containers) {
+    for (const item of ctx.db.inventoryItem.by_container.filter(containerId)) {
+      if (item.definitionId !== definitionId || item.equipmentSlot) continue;
+      if ([...ctx.db.inventoryContainer.by_parent_item.filter(item.id)].length)
+        continue;
+      const qty = item.quantity ?? 1;
+      if (isCraftedItem(ctx.db, item.id)) craftedHave += qty;
+      else uncraftedHave += qty;
+    }
+  }
+
+  if (craftedHave <= 0) {
+    if (uncraftedHave > 0)
+      fail(
+        "Only materials made in production chains count toward a hull plan trial",
+      );
+    fail(`You have no crafted ${def.name} here`);
+  }
+  if (craftedHave < want) {
+    fail(`You only have ${craftedHave} crafted ${def.name} here`);
+  }
+
+  // Atomically deduct `want` units from crafted sources only.
+  let left = want;
+  const touchedShipContainers = new Set<string>();
+  const touchedShips = new Set<string>();
+  let touchedPersonal = false;
+
+  if (freight && freight.quantity > 0 && freightIsCrafted(ctx.db, freight.id)) {
+    const take = Math.min(left, freight.quantity);
+    takeFreight(ctx, freight, take);
+    left -= take;
+  }
+  for (const { id: containerId, shipId } of containers) {
+    if (left <= 0) break;
+    const items = [...ctx.db.inventoryItem.by_container.filter(containerId)]
+      .filter(
+        (i) =>
+          i.definitionId === definitionId &&
+          !i.equipmentSlot &&
+          isCraftedItem(ctx.db, i.id) &&
+          ![...ctx.db.inventoryContainer.by_parent_item.filter(i.id)].length,
+      )
+      .sort((a, b) => (a.id < b.id ? -1 : 1));
+    for (const item of items) {
+      if (left <= 0) break;
+      const have = item.quantity ?? 1;
+      const take = Math.min(left, have);
+      if (take < have) {
+        ctx.db.inventoryItem.id.update({ ...item, quantity: have - take });
+      } else {
+        ctx.db.inventoryItem.id.delete(item.id);
+        ctx.db.inventoryItemMembership.itemId.delete(item.id);
+        ctx.db.inventoryItemPin.itemId.delete(item.id);
+      }
+      left -= take;
+      if (shipId) {
+        touchedShipContainers.add(containerId);
+        touchedShips.add(shipId);
+      } else {
+        touchedPersonal = true;
+      }
+    }
+  }
+  if (left > 0) fail(`You only have ${want - left} crafted ${def.name} here`);
+
+  for (const cid of touchedShipContainers) bumpShipContainer(ctx, cid);
+  for (const sid of touchedShips) markShipFlightDirty(ctx, sid);
+  if (touchedPersonal) {
+    const st = ctx.db.inventoryState.characterId.find(actor.id);
+    if (st)
+      ctx.db.inventoryState.characterId.update({
+        ...st,
+        revision: st.revision + 1n,
+      });
+  }
+
+  const deliveredKg = BigInt(want * unitMassKg);
+  savePlanRow(ctx, {
+    ...row,
+    highestPlan: highest,
+    trialDeliveredKg: row.trialDeliveredKg + deliveredKg,
+    revision: row.revision + 1n,
+    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+  writeHullPlanReceipt(ctx, {
+    id: receipt.id,
+    characterId: actor.id,
+    operationId,
+    kind: "trial",
+    request,
+    summaryJson: JSON.stringify({
+      nextPlan: next,
+      definitionId,
+      units: want,
+      deliveredKg: Number(deliveredKg),
+    }),
+  });
+}
+
+// ------------------------------------------------------------------ claim plan
+
+export function claimHullPlan(ctx: Context, args: { operationId: string }) {
+  const actor = connectedActor(ctx);
+  if (!canUsePlansAboveS(ctx))
+    fail("Hull plans above S are currently only open to testers");
+  const operationId = `hull-plan-claim:${args.operationId}`;
+  const request = JSON.stringify([actor.id]);
+  const receipt = checkHullPlanReceipt(ctx, actor.id, operationId, request);
+  if (receipt.replay) return;
+
+  const { place, shop } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID);
+  requireOpen(ctx, place, shop);
+
+  const status = hullPlanStatusFor(ctx, actor.id);
+  if (!status.next) fail("You already own every hull plan");
+  if (!status.next.canClaim) fail(status.next.missing[0] ?? "Not ready yet");
+
+  const row = planRowOf(ctx.db, actor.id);
+  savePlanRow(ctx, {
+    characterId: actor.id,
+    highestPlan: status.next.plan,
+    planXpSinceUnlock: 0n,
+    trialDeliveredKg: 0n,
+    researchDelivered: 0n,
+    revision: row.revision + 1n,
+    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+  writeHullPlanReceipt(ctx, {
+    id: receipt.id,
+    characterId: actor.id,
+    operationId,
+    kind: "claim",
+    request,
+    summaryJson: JSON.stringify({
+      unlocked: status.next.plan,
+      previous: status.highestPlan,
+    }),
+  });
+}
+
+// ------------------------------------------------------------------ resize ship plan
+
+export interface ResizeShipPlanArgs {
+  shipId: string;
+  expectedInstanceRevision: bigint;
+  targetSizeClass: string;
+  operationId: string;
+}
+
+/**
+ * Moves a berthed ship's hull plan up (when its owner holds that plan) or down (when it fits),
+ * keeping ship UUID, name, parts, containers, and items in place (#987).
+ */
+export function resizeShipPlan(ctx: Context, args: ResizeShipPlanArgs) {
+  const { db } = ctx;
+  const actor = connectedActor(ctx);
+  const { shipId, targetSizeClass } = args;
+  if (!isHullPlanId(targetSizeClass))
+    fail(`Unknown hull plan size: ${targetSizeClass}`);
+
+  const operationId = `ship-resize-plan:${args.operationId}`;
+  const request = JSON.stringify([
+    shipId,
+    args.expectedInstanceRevision.toString(),
+    targetSizeClass,
+  ]);
+  const receipt = checkHullPlanReceipt(ctx, actor.id, operationId, request);
+  if (receipt.replay) return;
+
+  const { place, shop } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID);
+  requireOpen(ctx, place, shop);
+  const { stationId } = place;
+
+  const berthed = shipInBerth(ctx, actor, stationId, shipId);
+  if (db.shipBuildQueue?.shipId.find(shipId))
+    fail("A build queue is already running on this ship");
+  const { design, catalog, instance } = berthed;
+  if (instance.revision !== args.expectedInstanceRevision)
+    fail("Your ship has changed since. Open it again");
+  if (design.sizeClass === targetSizeClass)
+    fail(`Your ship is already size ${targetSizeClass}`);
+
+  assertShipSizeAllowed(ctx, actor.id, design.sizeClass, targetSizeClass);
+
+  const after = { ...design, sizeClass: targetSizeClass };
+  const errors = validateShipPrefab(after, catalog).filter(
+    (i) => i.severity === "error",
+  );
+  if (errors.length) fail(errors[0]!.message);
+
+  const storage = matchStorage(ctx, berthed, after);
+  const revision = nextRevision(instance, request);
+  moveStorage(ctx, berthed, storage);
+  const built = rebuild(ctx, actor, berthed, after, revision);
+  settleStorage(ctx, berthed, storage);
+
+  db.shipBuild.insert({
+    id: shipBuildId(shipId, revision),
+    shipId,
+    blueprintSha256: built.blueprintSha256,
+    stationId,
+    characterId: actor.id,
+    operationId,
+    commands: "[]",
+    parts: JSON.stringify({ own: {}, bought: [], back: {} }),
+    materialsRevision: SHIP_MATERIALS_REVISION,
+    credits: 0n,
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+  writeHullPlanReceipt(ctx, {
+    id: receipt.id,
+    characterId: actor.id,
+    operationId,
+    kind: "resize",
+    request,
+    summaryJson: JSON.stringify({
+      shipId,
+      from: design.sizeClass,
+      to: targetSizeClass,
+      revision: revision.toString(),
+    }),
+  });
+}
+
+// ------------------------------------------------------------------ view
+
+/** Actor-scoped filtered view: exposes only the active character's own hull plans and progress. */
+export function ownHullPlans(ctx: ReadContext): HullPlansViewRow[] {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor) return [];
+  const row = planRowOf(ctx.db, actor.id);
+  const status = hullPlanStatusFor(ctx, actor.id);
+  return [
+    {
+      characterId: actor.id,
+      highestPlan: status.highestPlan,
+      canUseAboveS: !status.gatedAboveS,
+      planXpSinceUnlock: row.planXpSinceUnlock,
+      trialDeliveredKg: row.trialDeliveredKg,
+      researchDelivered: row.researchDelivered,
+      summaryJson: JSON.stringify(status),
+      revision: row.revision,
+    },
+  ];
+}

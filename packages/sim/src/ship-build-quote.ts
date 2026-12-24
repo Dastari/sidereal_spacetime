@@ -12,6 +12,7 @@ import {
 } from "@sidereal/content/ship-materials";
 import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
 import type { ShipContents } from "./ship-build-contents";
+import type { HullPlanStatus } from "./hull-plans";
 import type { ShipBuildMode } from "./ship-build-queue";
 import type { ShipDesignUpdate } from "./ship-design-upgrade";
 import type { ShipOrder } from "./ship-order";
@@ -162,6 +163,8 @@ export interface ShipsAtCounter {
   nowMicros: string;
   /** Server switch (#986): "instant" (first version, credits) or "queue" (drones build over time). */
   buildMode?: ShipBuildMode;
+  /** Character's hull plan licences and next-plan progress (#987). */
+  hullPlans?: HullPlanStatus;
   ships: {
     shipId: string;
     name: string;

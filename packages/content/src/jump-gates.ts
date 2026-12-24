@@ -59,7 +59,7 @@ export interface GateLook {
 }
 export type GateFares = Readonly<Record<BlueprintSizeClassId, number>>;
 /** Owner, 24 December 2026: 0, 100 and 300 to start with, and wild gates cost nothing. */
-const WATCH_FARES: GateFares = { S: 0, M: 100, L: 300, XL: 300 };
+const WATCH_FARES: GateFares = { XS: 0, S: 0, M: 100, L: 300, XL: 300 };
 
 const HALVES = halves as unknown as StationPlan,
   RING_LINE = ring as unknown as StationPlan;
