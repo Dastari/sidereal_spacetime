@@ -972,7 +972,7 @@ describe("room-to-room air flow (#892)", () => {
         parentItemId: "",
         carried: true,
       },
-      ...{ kind: "grid", width: 8, height: 8, revision: 0n },
+      ...{ kind: "grid", width: 8, height: 8 },
     });
     db.inventoryItem.insert({
       ...{ id: "kits", characterId: "char-owner", containerId: bag },
