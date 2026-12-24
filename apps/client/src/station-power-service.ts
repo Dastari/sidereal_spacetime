@@ -53,12 +53,16 @@ const REASONS: Record<string, string> = {
   shed: "not enough power",
 };
 
-const nets = new WeakMap<StationServices, StationPowerNet["capacityJ"]>();
+const nets = new WeakMap<
+  NonNullable<ReturnType<typeof hostedStation>>["plan"],
+  StationPowerNet["capacityJ"]
+>();
 function capacities(services: StationServices, host: StationPlanRef) {
-  let found = nets.get(services);
   const { plan } = hostedStation(host) ?? {};
-  if (!found && plan)
-    nets.set(services, (found = compileStationPower(plan, services).capacityJ));
+  if (!plan) return undefined;
+  let found = nets.get(plan);
+  if (!found)
+    nets.set(plan, (found = compileStationPower(plan, services).capacityJ));
   return found;
 }
 
@@ -120,7 +124,13 @@ export function openStationPowerService(
         [...db.visibleStations.iter()].find(
           ({ stationId }) => stationId === row.stationId,
         ),
-      services = host && stationServicesOf(host.planId, host.planRevision);
+      services =
+        host &&
+        stationServicesOf(
+          host.planId,
+          host.planRevision,
+          hostedStation(host)?.plan.baseRevision,
+        );
     if (!row || !services) {
       rows.push({
         kind: "empty",

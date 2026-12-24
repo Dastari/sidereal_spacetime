@@ -8,6 +8,7 @@ import {
 } from "react";
 import type { DbConnection, SharedWorldStore } from "@sidereal/net";
 import type { SceneState } from "@sidereal/render";
+import { syncVisibleStationPlans } from "../station-plan-loader";
 import type { DeveloperCalls, DeveloperHost, DeveloperMode } from "./mode";
 
 /**
@@ -132,6 +133,9 @@ export function useDeveloperMode(door: DeveloperDoor) {
         traces: () => {
           const table = connection.current?.db.adminRuleTraces;
           return table ? [...table.iter()] : [];
+        },
+        syncStationPlans: (stations, onLoaded) => {
+          void syncVisibleStationPlans(connection.current, stations, onLoaded);
         },
         closed: (why) => {
           mode.current = undefined;

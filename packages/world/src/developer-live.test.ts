@@ -4,7 +4,11 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import * as worldModule from "./index";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { stationCameras } from "@sidereal/content/station-cameras";
+import { stationServicesOf } from "@sidereal/content/station-services";
+import { parseStationPlanBlueprint } from "@sidereal/sim/station-draft";
 import { stationStructureFor } from "./station-plans";
+import { stationPower } from "./station-power";
 import type {
   DeveloperChange,
   DeveloperDone,
@@ -635,6 +639,55 @@ describe("stations and people", () => {
     expect(
       compiled?.plan.fixtures.some((f) => f.id === "sign-world-apply"),
     ).toBe(true);
+    expect(compiled?.furnish).toBeDefined();
+    expect(
+      stationServicesOf("keystone", 1_000_001, compiled?.plan.baseRevision),
+    ).toBeDefined();
+    expect(
+      stationCameras("keystone", 1_000_001, compiled?.plan.baseRevision).length,
+    ).toBeGreaterThan(0);
+    // Power queries work seamlessly on the published revision.
+    expect(stationPower({ db: db() } as any, id!).room("wharf").level).toBe(
+      "mains",
+    );
+
+    // 6b. One-time publishedStationPlan delivery:
+    // Visible public station is delivered to a normal player (no developer grants).
+    const playerCanonical = worldModule.publishedStationPlan(asked(player), {
+      planId: "keystone",
+      planRevision: 1_000_001,
+    });
+    expect(playerCanonical.length).toBeGreaterThan(0);
+    const parsedForPlayer = parseStationPlanBlueprint(playerCanonical);
+    expect(parsedForPlayer.revision).toBe(1_000_001);
+    expect(parsedForPlayer.baseRevision).toBe(1);
+    expect(parsedForPlayer.rooms.find((r) => r.id === "wharf")?.name).toBe(
+      "The Main Wharf",
+    );
+    // Shipped revision 1 is never served over the published-plan procedure.
+    expect(
+      worldModule.publishedStationPlan(asked(player), {
+        planId: "keystone",
+        planRevision: 1,
+      }),
+    ).toBe("");
+    // Hidden ("off") station is NOT delivered to a normal player, but IS delivered to a developer.
+    const rowNow = host();
+    db().stationPlanHost.stationId.update({ ...rowNow, stage: "off" });
+    expect(
+      worldModule.publishedStationPlan(asked(player), {
+        planId: "keystone",
+        planRevision: 1_000_001,
+      }),
+    ).toBe("");
+    expect(
+      worldModule.publishedStationPlan(asked(admin), {
+        planId: "keystone",
+        planRevision: 1_000_001,
+      }),
+    ).toBe(playerCanonical);
+    db().stationPlanHost.stationId.update({ ...rowNow, stage: "public" });
+
     const auditRow = db().shipOperatorOperation.operationId.find(
       applied.operationId,
     );

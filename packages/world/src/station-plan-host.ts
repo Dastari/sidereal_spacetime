@@ -41,7 +41,11 @@ import { saveCharacter } from "./character-place";
 import type { StepOver } from "./crew-stance";
 import { stationFrame, stationPeople, stationPlace } from "./station-visit";
 import { settleOnStation, stationPassages } from "./station-passages";
-import { stationStructureFor } from "./station-plans";
+import {
+  findPublishedStationBlueprint,
+  stationStructureFor,
+} from "./station-plans";
+import { developerRights } from "./developer";
 import { beforeStationWalk, onStationLeave } from "./station-hooks";
 import { startOutlook } from "./station-outlook";
 
@@ -575,6 +579,41 @@ export function visibleStations(ctx: ReadContext) {
         stationKnownTo(ctx.db, host, ctx.sender),
     )
     .map(({ updatedMicros: _, ...host }) => host);
+}
+
+/**
+ * One-time immutable published station plan document for a client that can see
+ * a live station using `(planId, planRevision)`, or for a developer with
+ * inspect/design rights. Returns `""` when not visible or not a published
+ * developer revision.
+ */
+export function publishedStationPlanForCaller(
+  ctx: Context,
+  args: { planId: string; planRevision: number },
+): string {
+  const canonical = findPublishedStationBlueprint(
+    ctx.db,
+    args.planId,
+    args.planRevision,
+  );
+  if (!canonical) return "";
+  const rights = developerRights(ctx);
+  if (
+    rights.includes("developer.inspect") ||
+    rights.includes("developer.design")
+  ) {
+    return canonical;
+  }
+  const visible = visibleStations(ctx);
+  if (
+    visible.some(
+      (host) =>
+        host.planId === args.planId && host.planRevision === args.planRevision,
+    )
+  ) {
+    return canonical;
+  }
+  return "";
 }
 export function ownStationVisit(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender),

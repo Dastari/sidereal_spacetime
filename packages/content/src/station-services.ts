@@ -1,6 +1,12 @@
 import keystone from "./station-keystone-services.v1.json";
 import keystonePlan from "./station-keystone.v1.json";
-import type { StationFixture, StationPlan, StationPoint } from "./station-plan";
+import {
+  stationBaseRevision,
+  stationBaseRevisionFor,
+  type StationFixture,
+  type StationPlan,
+  type StationPoint,
+} from "./station-plan";
 
 /**
  * What is installed in a station and how it is connected: the same components as
@@ -165,8 +171,21 @@ export const KEYSTONE_SERVICES = withStationArms(
 );
 const ALL = [KEYSTONE_SERVICES];
 
-export const stationServicesOf = (planId: string, planRevision: number) =>
-  ALL.find((s) => s.planId === planId && s.planRevision === planRevision);
+export const stationServicesOf = (
+  planId: string,
+  planRevision: number,
+  baseRevision?: number,
+) => {
+  const exact = ALL.find(
+    (s) => s.planId === planId && s.planRevision === planRevision,
+  );
+  if (exact) return exact;
+  const fallback = baseRevision ?? stationBaseRevisionFor(planId, planRevision);
+  if (fallback !== undefined && fallback !== planRevision) {
+    return ALL.find((s) => s.planId === planId && s.planRevision === fallback);
+  }
+  return undefined;
+};
 
 /** Equipment on the floor and the consoles, as fixtures people walk around. */
 export const stationServiceFixtures = (
@@ -207,7 +226,11 @@ export function stationServicesErrors(
 ): string[] {
   const errors: string[] = [],
     rooms = new Map(plan.rooms.map((room) => [room.id, room]));
-  if (services.planId !== plan.id || services.planRevision !== plan.revision)
+  if (
+    services.planId !== plan.id ||
+    (services.planRevision !== plan.revision &&
+      services.planRevision !== stationBaseRevision(plan))
+  )
     errors.push("written for another plan");
   const nodes = new Map(services.nodes.map((node) => [node.id, node])),
     sections = new Set(services.sections.map(({ id }) => id)),

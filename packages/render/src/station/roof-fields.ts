@@ -73,18 +73,20 @@ export const stationRoofBatteries = (plan: StationPlan): StationRoofField[] =>
  * bare deck; the raised plates of `stationRoofFields` are for letters only. */
 export const stationRoofMounts = (plan: StationPlan): StationRoofField[] => [
   ...stationRoofBatteries(plan),
-  ...(stationServicesOf(plan.id, plan.revision)?.equipment ?? []).flatMap(
-    ({ mount, arm, at, size: [w, d], wing, quarterTurns }) =>
-      mount === "roof" && !arm
-        ? mountField(
-            plan,
-            wingToStation(
-              plan.wings.find(({ id }) => id === wing)!,
-              at,
-            ),
-            quarterTurns % 2 ? [d, w] : [w, d],
-          )
-        : [],
+  ...(
+    stationServicesOf(plan.id, plan.revision, plan.baseRevision)?.equipment ??
+    []
+  ).flatMap(({ mount, arm, at, size: [w, d], wing, quarterTurns }) =>
+    mount === "roof" && !arm
+      ? mountField(
+          plan,
+          wingToStation(
+            plan.wings.find(({ id }) => id === wing)!,
+            at,
+          ),
+          quarterTurns % 2 ? [d, w] : [w, d],
+        )
+      : [],
   ),
 ];
 
