@@ -89,7 +89,11 @@ async function simplifyKitForFar<
         list = [];
         byMat.set(m, list);
       }
-      list.push(srcIndices[t * 3], srcIndices[t * 3 + 1], srcIndices[t * 3 + 2]);
+      list.push(
+        srcIndices[t * 3],
+        srcIndices[t * 3 + 1],
+        srcIndices[t * 3 + 2],
+      );
     }
     const outIndices: number[] = [];
     const outMats: number[] = [];

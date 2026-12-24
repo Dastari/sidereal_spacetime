@@ -19,9 +19,7 @@ export function updateBodyFrustumPlanes(
   if (!camera || camera.maxZ <= 0) return undefined;
   camera.getViewMatrix();
   camera.getProjectionMatrix();
-  const halfZRange = Boolean(
-    camera.getScene()?.getEngine()?.isNDCHalfZRange,
-  );
+  const halfZRange = Boolean(camera.getScene()?.getEngine()?.isNDCHalfZRange);
   Frustum.GetPlanesToRef(camera.getTransformationMatrix(), planes, halfZRange);
   return planes;
 }
