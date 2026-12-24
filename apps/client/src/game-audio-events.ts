@@ -11,6 +11,7 @@ import {
   splitProfile,
   weaponProfileOf,
   type DriveSound,
+  type MountAudio,
   type SoundCue,
   type SoundState,
   type Surface,
@@ -27,7 +28,14 @@ import { shipSoundPlan, type ShipCabin } from "./ship-sound-plan";
 import { createStationSounds, falloff } from "./station-sounds";
 type Audio = Pick<
   typeof gameAudio,
-  "play" | "stop" | "weapon" | "arm" | "cancelWeapon" | "update" | "cameraAlpha"
+  | "mountAudio"
+  | "play"
+  | "stop"
+  | "weapon"
+  | "arm"
+  | "cancelWeapon"
+  | "update"
+  | "cameraAlpha"
 >;
 /** Whether the renderer sends weapon events for this action (the rule in combat-fx.ts). */
 function sendsEvents(a: CombatActionState) {
@@ -166,6 +174,30 @@ function propulsion(s: SceneState, meta: Feedback) {
 
 export function createWorldSound(audio: Audio = gameAudio) {
   const { play } = audio;
+  // A muzzle flash in view is not a sound path. Only a listener coupled to
+  // this hull hears its guns. Keep sending the camera for the drive mix.
+  function coupled(s: SceneState) {
+    return (
+      !!s.mountShipId &&
+      !s.stationWays &&
+      (!s.eva || s.eva.phase === "maglocked" || s.eva.cycling)
+    );
+  }
+  let emit: ReturnType<MountAudio>;
+  const ownRound: NonNullable<ReturnType<MountAudio>> = (
+    path,
+    travel,
+    age,
+    local,
+    heavy,
+    flak,
+  ) => {
+    if (local) emit?.(path, travel, age, local, heavy, flak);
+  };
+  const mountAudio: MountAudio = (x, y, camera) => {
+    emit = audio.mountAudio(x, y, camera);
+    return emit && previous && coupled(previous) ? ownRound : undefined;
+  };
   // The listener is the player. Express deck XY relative to screen-right,
   // including both the ship heading and the player's current camera orbit.
   function panOf(s: SceneState, x: number, y: number) {
@@ -519,46 +551,44 @@ export function createWorldSound(audio: Audio = gameAudio) {
     }
     const now = Date.now();
     const timely = (at: bigint) => Math.abs(Number(at) / 1000 - now) < 1500;
+    const hull = coupled(s) ? s.mountShipId : undefined;
     for (const e of s.mountEvents ?? []) {
       if (
         fresh("gun:" + e.key, e.activatedMicros, baseline) &&
+        e.shipId === hull &&
         timely(e.activatedMicros)
       ) {
         const cue = battery(e.componentId ?? e.mountId);
         // The render clock follows each muzzle release, including hidden roof guns.
         if (s.mountAudio && (cue === "pdc" || cue === "cannon")) continue;
-        play(
-          cue,
-          e.shipId === s.mountShipId
-            ? cue === "ship-laser"
-              ? 0.83
-              : cue === "cannon"
-                ? 0.8
-                : 1
-            : 0.3,
-        );
+        play(cue, cue === "ship-laser" ? 0.83 : cue === "cannon" ? 0.8 : 1);
       }
     }
     for (const e of s.mountCharges ?? []) {
       if (
         fresh("charge:" + e.key, e.startedMicros, baseline) &&
+        e.shipId === hull &&
         timely(e.startedMicros)
       )
         play(
           e.component.endsWith(".lg") ? "rail-charge-heavy" : "rail-charge",
-          e.shipId === s.mountShipId ? 1 : 0.3,
+          1,
         );
     }
     for (const e of s.shieldImpacts ?? []) {
       if (
         fresh("shield:" + e.key, e.activatedMicros, baseline) &&
+        e.shipId === hull &&
         timely(e.activatedMicros)
       )
-        play("shield", e.shipId === s.mountShipId ? 0.94 : 0.32, e.localX / 14);
+        play("shield", 0.94, e.localX / 14);
     }
     for (const e of s.ordnanceImpacts ?? []) {
       if (
         fresh("blast:" + e.id, e.impactMicros, baseline) &&
+        hull &&
+        e.hit &&
+        Math.hypot(e.x - s.x, e.y - s.y) <= e.radiusM &&
         timely(e.impactMicros)
       )
         play(
@@ -948,6 +978,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
   }
   return Object.assign(update, {
     weaponEvent,
+    mountAudio,
     stationMoment(moment: StationMoment) {
       const s = previous;
       if (onStation.moment(moment) && s?.stationWays && mix)

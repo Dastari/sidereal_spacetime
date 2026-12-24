@@ -61,7 +61,13 @@ it("does not play old snapshots or repeat events on rerender and reconnect", () 
       componentId: "laser-cannon.sm",
       activatedMicros: time,
     };
-    tick({ ...state, mountEvents: [shot] }, { cruise });
+    tick(
+      {
+        ...state,
+        mountEvents: [shot, { ...shot, key: "remote", shipId: "other" }],
+      },
+      { cruise },
+    );
   };
   frame(now - 5n);
   expect(play).not.toHaveBeenCalled();
@@ -550,7 +556,7 @@ it("positions small, medium and large main engines using achieved thrust and the
   expect(update.mock.lastCall![0].drives).toBeUndefined();
 });
 
-it("sounds one rail charge per server start and never a beginning it missed", () => {
+it("sounds each local rail charge once and ignores missed starts and other ships", () => {
   const play = vi.fn();
   const tick = createWorldSound({
     ...createGameAudio(),
@@ -583,9 +589,10 @@ it("sounds one rail charge per server start and never a beginning it missed", ()
   frame([next]);
   frame([next]);
   frame([{ ...next, shipId: "other", key: "o/rail", component: "railgun.md" }]);
+  frame([{ ...next, key: "s/second", component: "railgun.md" }]);
   expect(play.mock.calls).toEqual([
     ["rail-charge-heavy", 1],
-    ["rail-charge", 0.3],
+    ["rail-charge", 1],
   ]);
 });
 

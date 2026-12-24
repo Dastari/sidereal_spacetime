@@ -115,9 +115,18 @@ export function createGameAudio() {
     rate?: number,
     from?: SoundFrom,
   ) {
+    // A shut compartment must not disclose a walker on the other side.
+    if (from?.who && (from.muffle ?? 0) >= 1) return;
     audible()?.play(cue, level, pan, delay, rate, from);
   }
   const weapon = (cue: WeaponCue, place?: WeaponPlace) => {
+    if (
+      place &&
+      !place.own &&
+      (place.muffle ?? 0) >= 1 &&
+      cue.kind !== "impact"
+    )
+      return;
     if (mix.effects > 0) audible()?.weapon(cue, place);
   };
   let cameraAlpha = Math.PI / 2;

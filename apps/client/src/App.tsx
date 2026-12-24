@@ -5040,7 +5040,7 @@ export default function App({
         ready && c ? [...c.db.visibleOrdnanceImpacts.iter()] : [],
       shieldImpacts: ready && c ? [...c.db.visibleShieldImpacts.iter()] : [],
       repairBays: ready && c ? [...c.db.ownRepairBays.iter()] : [],
-      mountAudio: gameAudio.mountAudio,
+      mountAudio: worldSound.mountAudio,
       mountCharges: ready && c ? [...c.db.visibleShipRailCharges.iter()] : [],
       mountEvents:
         ready && c
