@@ -12,6 +12,8 @@ export interface PaintSpan {
   start: number;
   name: string;
   colour: readonly number[];
+  /** The model it belongs to. */
+  piece?: string;
   /** Row of the shared finish table (ship-finishes.ts). */
   finish?: number;
 }
@@ -40,16 +42,19 @@ export const plainSurface = (material: PBRMaterial) =>
 
 /** Accept only known opaque paint, with identical surface response. Coated
  * pieces receive the same orbital finish after assembly. Keep their UVs. */
-export function paintFamily(material: PBRMaterial, coated: boolean) {
+export function paintFamily(
+  material: PBRMaterial,
+  coated: boolean,
+  /** This surface is painted by its name and its model (ship-component-paint.ts). */
+  named = false,
+) {
   const slot = material.name.replace(/~(yaw|scan|recoil)$/, "");
-  if (
-    !/^(primary|secondary|trim|deck|deck_dark|wall_dark|dark|accent)$/.test(
+  const known =
+    /^(primary|secondary|trim|deck|deck_dark|wall_dark|dark|accent)$/.test(
       slot,
-    ) ||
-    !plainSurface(material)
-  )
-    return;
-  const finish = coated && slot !== "dark";
+    );
+  if ((!known && !named) || !plainSurface(material)) return;
+  const finish = coated && known && slot !== "dark";
   return JSON.stringify([
     "paint",
     coated,
@@ -75,7 +80,7 @@ export function paintFamily(material: PBRMaterial, coated: boolean) {
  * order. Theme updates never modify shared source materials or picking IDs. */
 export function tintShipPaint(
   mesh: Mesh,
-  colour: (name: string) => readonly number[] | undefined,
+  colour: (name: string, piece?: string) => readonly number[] | undefined,
 ) {
   const spans = mesh.metadata?.paintSpans as PaintSpan[] | undefined;
   if (!spans) return false;
@@ -84,7 +89,7 @@ export function tintShipPaint(
   for (let i = 0; i < spans.length; i++) {
     const span = spans[i],
       end = spans[i + 1]?.start ?? count;
-    const [r, g, b] = colour(span.name) ?? span.colour;
+    const [r, g, b] = colour(span.name, span.piece) ?? span.colour;
     for (let j = span.start * 4; j < end * 4; j += 4) {
       values[j] = r;
       values[j + 1] = g;

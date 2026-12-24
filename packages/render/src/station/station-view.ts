@@ -310,28 +310,18 @@ export function createStationView(
         key: string;
         rooms: ReadonlySet<string>;
         bodies: ReturnType<typeof stationCursorBodies>;
-        /** Without the furniture. */
-        walls: ReturnType<typeof stationCursorBodies>;
       }
     | undefined;
   let looked: Pick<StationViewFrame, "player" | "toCamera"> | undefined;
   const things = createStationThings(station, options.allPieces ?? pieces);
   const pointedAt = (deckNumber: number) => {
     const key = `${deckNumber}:${doorKey()}`;
-    if (pointed?.key !== key || pointed.rooms !== visible) {
-      const bodies = stationCursorBodies(
-        station,
-        deckNumber,
-        passages,
-        visible,
-      );
+    if (pointed?.key !== key || pointed.rooms !== visible)
       pointed = {
         key,
         rooms: visible,
-        bodies,
-        walls: bodies.filter(({ wall }) => wall),
+        bodies: stationCursorBodies(station, deckNumber, passages, visible),
       };
-    }
     return pointed;
   };
   /** A ray of the render world in the frame of a deck. */
@@ -377,8 +367,9 @@ export function createStationView(
     return query;
   };
   const doorKey = () => [...passages.doors].sort().join();
-  const thingLook = (): StationThingLook | undefined =>
+  const thingLook = (floorM = 0): StationThingLook | undefined =>
     looked && {
+      floorM,
       rooms: visible,
       player: looked.player,
       toCamera: looked.toCamera,
@@ -570,28 +561,27 @@ export function createStationView(
         looked.toCamera,
       );
     },
-    /** What stands under the cursor, for a look at it, and how far the walls
-     * let the eye go. Render-world in, `direction` of length one. */
+    /** For a look at what stands under the cursor: the ray in the frame of the
+     * deck, and two questions about it. `direction` of length one. */
     thingAt(
       shipRoot: TransformNode,
       deckNumber: number,
       origin: Vector3,
       direction: Vector3,
     ) {
-      const elevation = station.decks.get(deckNumber)?.elevationM;
-      if (elevation === undefined || !looked) return undefined;
-      const { walls } = pointedAt(deckNumber),
-        { from, along } = rayOnDeck(shipRoot, elevation, origin, direction),
-        { player, toCamera } = looked,
-        limit =
-          castStationCursor(walls, from, along, player, toCamera) ?? Infinity;
+      const elevation = station.decks.get(deckNumber)?.elevationM,
+        look = thingLook(elevation);
+      if (elevation === undefined || !look) return undefined;
+      const { from, along } = rayOnDeck(shipRoot, elevation, origin, direction);
       return {
-        deck: deckNumber,
         elevationM: elevation,
         from,
         along,
-        limit,
-        hit: things.pick(from, along, thingLook()!, limit),
+        /** Whether it comes by something near that `asked` says yes to. */
+        passes: (nearM: number, asked: (id: string) => boolean) =>
+          things.passes(from, along, look, nearM, asked),
+        /** `seen`: the way to the first solid surface in the picture. */
+        pick: (seen: number) => things.pick(from, along, look, seen),
       };
     },
     /** A thing that can be seen now, how it looks and where it stands. */

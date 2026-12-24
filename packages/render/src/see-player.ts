@@ -71,6 +71,40 @@ interface Circle {
 }
 const circles = new WeakMap<Scene, Circle>();
 
+const smooth = (from: number, to: number, v: number) => {
+  const t = Math.min(1, Math.max(0, (v - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+};
+/** How far one sees along a view ray through what the circle has opened: for a
+ * cursor, which must find what shows there. 0 outside of the circle. The same
+ * rule as in the shader, from the place where it leaves less than half. */
+export function openedForPlayer(
+  scene: Scene,
+  eye: Vector3,
+  direction: Vector3,
+): number {
+  const circle = circles.get(scene);
+  if (!circle?.strength) return 0;
+  const { middle, strength } = circle,
+    [x, y, z] = [eye.x - middle.x, eye.y - middle.y, eye.z - middle.z],
+    far = Math.hypot(x, y, z),
+    flat = Math.hypot(x, z),
+    // Straight towards the body, and over the floor.
+    speed = -(direction.x * x + direction.y * y + direction.z * z) / far,
+    over = -(direction.x * x + direction.z * z) / flat;
+  if (!(speed > 0) || !(over > 0)) return 0;
+  const to = far / speed,
+    off = Math.hypot(
+      x + direction.x * to,
+      y + direction.y * to,
+      z + direction.z * to,
+    );
+  if (strength * (1 - smooth(OPEN_M, SEE_PLAYER_RADIUS_M, off)) < 0.5) return 0;
+  const ahead = (flat - AHEAD_M - 0.05) / over,
+    foot = direction.y < 0 ? (0.375 - MIDDLE_M - y) / direction.y : Infinity;
+  return Math.max(0, Math.min(ahead, foot));
+}
+
 /** The code is always present: the first wall never waits for a shader. */
 class SeePlayer extends MaterialPluginBase {
   private readonly middle = new Vector3();

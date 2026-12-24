@@ -35,6 +35,7 @@ const look = (
   player: [0, 0],
   toCamera: [0, -1],
   open: new Set(),
+  floorM: station.decks.get(station.rooms.get(room)!.deck)!.elevationM,
   ...more,
 });
 const allIn = (room: string) => stationPieceRows(station.furnish, room);
