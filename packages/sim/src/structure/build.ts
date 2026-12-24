@@ -93,6 +93,9 @@ function patches(input: StructureInput) {
       scar = scars[Math.cos(frame.turn) > 0 ? 0 : 1]!;
     if (dice < (side && Math.abs(x - scar) < 2.6 ? 0.8 : 0.17))
       return { ...layer, slot: "trim" };
+    // Some of the grey blocks along the edge of the roof are black.
+    if (part === "roof.rim" && dice > 0.74)
+      return { ...layer, slot: "secondary" };
     return side && skin === "panel" && dice > 0.6
       ? { ...layer, skin: "patched" }
       : layer;
