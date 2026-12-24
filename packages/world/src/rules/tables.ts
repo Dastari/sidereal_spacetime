@@ -1,9 +1,21 @@
 /**
  * What the rules of #879 keep: how far a reaction is with a player, what people remember of them,
- * and which definitions fail. All private. A player reads only the line that is said to them
+ * the talk they are in, and which definitions fail. All private. A player reads only the line that is said to them
  * (`own_reactions`); whoever may read reactions in the editor also sees why they fired.
  */
 import { table, t } from "spacetimedb/server";
+
+const choice = {
+  /** Counts the answers that are shown, so a hidden one leaves no gap. */
+  n: t.u32(),
+  kind: t.string(),
+  text: t.string(),
+  /** Why it cannot be chosen now, or "". */
+  locked: t.string(),
+  hint: t.string(),
+  hintText: t.string(),
+};
+const talkChoice = t.object("TalkChoiceRow", choice);
 
 /** Only for people a reaction is busy with. Written when a rule fires, never in between. */
 export const ruleState = table(
@@ -97,6 +109,45 @@ export const ruleTrace = table(
     text: t.string(),
   },
 );
+/** One talk of one player. It ends with the row. */
+export const activeDialogue = table(
+  {
+    name: "active_dialogue",
+    public: false,
+    indexes: [
+      { accessor: "by_owner", algorithm: "btree", columns: ["owner"] },
+      { accessor: "by_station", algorithm: "btree", columns: ["stationId"] },
+    ],
+  },
+  {
+    characterId: t.string().primaryKey(),
+    owner: t.identity(),
+    stationId: t.string(),
+    npcId: t.string(),
+    /** The exact dialogue it began with. */
+    ref: t.string(),
+    node: t.string(),
+    /** New with every node: an answer to an older one is refused. */
+    serial: t.u64(),
+    startedMicros: t.u64(),
+    text: t.string(),
+    mood: t.string(),
+    choices: t.array(talkChoice),
+    /** The author's names of these answers, in the same order. */
+    choiceIds: t.array(t.string()),
+    /** The goods of this person are in front now, and this node waits behind them. */
+    shop: t.bool(),
+  },
+);
+export const ownDialogueProjection = t.row("OwnDialogueRow", {
+  npcId: t.string().primaryKey(),
+  startedMicros: t.u64(),
+  serial: t.u64(),
+  text: t.string(),
+  mood: t.string(),
+  choices: t.array(talkChoice),
+  shop: t.bool(),
+});
 export const ownReactionProjection = t.row("OwnReaction", {
   id: t.string().primaryKey(),
   speakerKind: t.string(),

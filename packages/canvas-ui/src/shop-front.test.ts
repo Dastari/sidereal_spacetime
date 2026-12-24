@@ -81,6 +81,25 @@ function draw(
 const apart = (a: Omit<Box, "text">, b: Omit<Box, "text">) =>
   a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
 
+it.each(SIZES)("leads back to a talk that waits, at %i by %i", (...size) => {
+  for (const id of ["orion-quartermaster", "weapons", "kiosk-1"]) {
+    const talk = vi.fn(),
+      f = draw(id, size, { talk, allowance: false }),
+      button = f.ui.hits.find((h) => h.id.endsWith("-talk"))!,
+      sign = f.texts.filter(
+        (t) =>
+          t.text && f.view.sign.includes(t.text) && t.y < button.rect.y + 50,
+      );
+    expect(button.rect.h, id).toBeGreaterThanOrEqual(44);
+    expect(button.rect.x + button.rect.w).toBeLessThanOrEqual(size[0]);
+    for (const line of sign) expect(apart(line, button.rect), id).toBe(true);
+    f.click(button.id);
+    expect(talk).toHaveBeenCalledOnce();
+    expect(draw(id, size).ui.hits.some((h) => h.id.endsWith("-talk"))).toBe(
+      false,
+    );
+  }
+});
 it.each(SIZES)("shows the whole sign and purse at %i by %i", (...size) => {
   for (const { id } of STATION_SHOPS.filter((s) => s.service !== "freight"))
     // A million does not go beside the longest sign on the very smallest phone.

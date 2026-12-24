@@ -37,7 +37,7 @@ import {
   INTERACTION_KIND,
   LOOT_TABLE_KIND,
 } from "./content-definition-x3";
-import { BEHAVIOUR_KIND } from "./rule-definitions";
+import { BEHAVIOUR_KIND, DIALOGUE_KIND } from "./rule-definitions";
 
 /** Every Tier D kind from the roadmap. A kind exists when it has a registered validator. */
 export const DEFINITION_KINDS = [
@@ -527,14 +527,7 @@ export const DEFINITION_KIND_SPECS: Readonly<
     "ST-8",
     "Quests (S10)",
   ),
-  dialogue: planned(
-    "dialogue",
-    "Dialogue",
-    "Dialogue nodes and choices.",
-    "S10-3",
-    "ST-8",
-    "Quests (S10)",
-  ),
+  dialogue: DIALOGUE_KIND,
   npc_profile: planned(
     "npc_profile",
     "NPC profiles",

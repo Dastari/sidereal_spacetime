@@ -63,6 +63,7 @@ import CancelStationBerthReducer from "./cancel_station_berth_reducer";
 import CaptureConstructionBlueprintReducer from "./capture_construction_blueprint_reducer";
 import ChangeFactoryOrderReducer from "./change_factory_order_reducer";
 import ChangeShipFlightFittingReducer from "./change_ship_flight_fitting_reducer";
+import ChooseDialogueReducer from "./choose_dialogue_reducer";
 import ClaimCharacterArmoryReducer from "./claim_character_armory_reducer";
 import ClaimInputControlReducer from "./claim_input_control_reducer";
 import ClaimStarterKitReducer from "./claim_starter_kit_reducer";
@@ -83,6 +84,7 @@ import DropStationJobReducer from "./drop_station_job_reducer";
 import EditShipFurnishingReducer from "./edit_ship_furnishing_reducer";
 import EditShipServiceFeedthroughReducer from "./edit_ship_service_feedthrough_reducer";
 import EditShipServiceRouteReducer from "./edit_ship_service_route_reducer";
+import EndTalkReducer from "./end_talk_reducer";
 import EngageTractorBeamReducer from "./engage_tractor_beam_reducer";
 import EnqueueInventoryConveyorParcelReducer from "./enqueue_inventory_conveyor_parcel_reducer";
 import EnqueueStationConveyorParcelReducer from "./enqueue_station_conveyor_parcel_reducer";
@@ -242,6 +244,7 @@ import SocketShipComponentReducer from "./socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "./spawn_construction_blueprint_reducer";
 import SpawnDronesReducer from "./spawn_drones_reducer";
 import SplitInventoryStackReducer from "./split_inventory_stack_reducer";
+import StartTalkReducer from "./start_talk_reducer";
 import StepStationConveyorTickReducer from "./step_station_conveyor_tick_reducer";
 import StoreAllInventoryItemsReducer from "./store_all_inventory_items_reducer";
 import SwitchConstructionReviewReducer from "./switch_construction_review_reducer";
@@ -313,6 +316,7 @@ import OwnConstructionTraversalsRow from "./own_construction_traversals_table";
 import OwnContrabandOffersRow from "./own_contraband_offers_table";
 import OwnCurrenciesRow from "./own_currencies_table";
 import OwnCurrencyChangesRow from "./own_currency_changes_table";
+import OwnDialogueRow from "./own_dialogue_table";
 import OwnDockedBoardingRequestsRow from "./own_docked_boarding_requests_table";
 import OwnEditReceiptsRow from "./own_edit_receipts_table";
 import OwnEvaAirlockCycleRow from "./own_eva_airlock_cycle_table";
@@ -777,6 +781,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnCurrencyChangesRow),
+  ownDialogue: __table({
+    name: 'own_dialogue',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnDialogueRow),
   ownDockedBoardingRequests: __table({
     name: 'own_docked_boarding_requests',
     indexes: [
@@ -1769,6 +1780,7 @@ const reducersSchema = __reducers(
   __reducerSchema("capture_construction_blueprint", CaptureConstructionBlueprintReducer),
   __reducerSchema("change_factory_order", ChangeFactoryOrderReducer),
   __reducerSchema("change_ship_flight_fitting", ChangeShipFlightFittingReducer),
+  __reducerSchema("choose_dialogue", ChooseDialogueReducer),
   __reducerSchema("claim_character_armory", ClaimCharacterArmoryReducer),
   __reducerSchema("claim_input_control", ClaimInputControlReducer),
   __reducerSchema("claim_starter_kit", ClaimStarterKitReducer),
@@ -1789,6 +1801,7 @@ const reducersSchema = __reducers(
   __reducerSchema("edit_ship_furnishing", EditShipFurnishingReducer),
   __reducerSchema("edit_ship_service_feedthrough", EditShipServiceFeedthroughReducer),
   __reducerSchema("edit_ship_service_route", EditShipServiceRouteReducer),
+  __reducerSchema("end_talk", EndTalkReducer),
   __reducerSchema("engage_tractor_beam", EngageTractorBeamReducer),
   __reducerSchema("enqueue_inventory_conveyor_parcel", EnqueueInventoryConveyorParcelReducer),
   __reducerSchema("enqueue_station_conveyor_parcel", EnqueueStationConveyorParcelReducer),
@@ -1948,6 +1961,7 @@ const reducersSchema = __reducers(
   __reducerSchema("spawn_construction_blueprint", SpawnConstructionBlueprintReducer),
   __reducerSchema("spawn_drones", SpawnDronesReducer),
   __reducerSchema("split_inventory_stack", SplitInventoryStackReducer),
+  __reducerSchema("start_talk", StartTalkReducer),
   __reducerSchema("step_station_conveyor_tick", StepStationConveyorTickReducer),
   __reducerSchema("store_all_inventory_items", StoreAllInventoryItemsReducer),
   __reducerSchema("switch_construction_review", SwitchConstructionReviewReducer),

@@ -8,6 +8,7 @@ import { SenderError } from "spacetimedb/server";
 import type world from "../index";
 import { LAW } from "@sidereal/content/contraband";
 import { WEAPON_ROOMS } from "@sidereal/content/station-watch";
+import { DIALOGUES } from "@sidereal/content/stories/dialogues";
 import { REACTIONS } from "@sidereal/content/stories/reactions";
 import {
   explainBehaviour,
@@ -15,7 +16,6 @@ import {
   fillNames,
   RULE_LIMITS,
   stepBehaviour,
-  type Action,
   type SignalId,
 } from "@sidereal/scripting/rules";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
@@ -25,15 +25,16 @@ import { isDead } from "../combat-damage";
 import { readableKinds, requireDefinitionGrant } from "../content-definitions";
 import { conductOf, SIGHT_BEAT_MS, type NoticeRow } from "../station-sight";
 import { stationPlaceOf } from "../station-visit";
-import { securityOf, warnByWatch, watchCaseOf } from "../station-watch";
+import { securityOf, watchCaseOf } from "../station-watch";
+import { runAction } from "./actions";
 import {
   ruleFailed,
   ruleWorked,
   runningBehaviours,
   writeTrace,
-  type RunningBehaviour,
+  type Running,
 } from "./definitions";
-import { factsOf, noteKey, nowMs, type Context } from "./facts";
+import { factsOf, nowMs, type Context } from "./facts";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type StateRow = NonNullable<
@@ -67,8 +68,8 @@ export function stepReactions(ctx: Context, stationId: string) {
   for (const row of rows)
     if (
       !running.some(
-        ({ ref, behaviour }) =>
-          ref === row.ref && Object.hasOwn(behaviour.states, row.state),
+        ({ ref, rule }) =>
+          ref === row.ref && Object.hasOwn(rule.states, row.state),
       )
     )
       ctx.db.ruleState.id.delete(row.id);
@@ -135,7 +136,7 @@ const personOf = (planId: string) => `${planId}.watch`;
 /** One rule for one person at most. First everything is found out, then written. */
 function react(
   ctx: Context,
-  { id: behaviourId, ref, behaviour }: RunningBehaviour,
+  { id: behaviourId, ref, rule: behaviour }: Running<"behaviour">,
   characterId: string,
   stationId: string,
   signals: ReadonlySet<SignalId>,
@@ -194,46 +195,6 @@ function react(
   });
   return true;
 }
-function runAction(
-  ctx: Context,
-  action: Exclude<Action, { do: "say" }>,
-  characterId: string,
-  stationId: string,
-  personId: string,
-) {
-  const { personNote } = ctx.db;
-  switch (action.do) {
-    case "remember": {
-      const id = noteKey(personId, characterId, action.key),
-        old = personNote.id.find(id),
-        row = {
-          id,
-          personId,
-          characterId,
-          key: action.key,
-          value: (old?.value ?? 0) + (action.add ?? 1),
-          atMs: nowMs(ctx),
-        };
-      if (old) return void personNote.id.update(row);
-      const others = [...personNote.by_character.filter(characterId)].filter(
-        (n) => n.personId === personId,
-      );
-      // The oldest makes room.
-      if (others.length >= RULE_LIMITS.notes)
-        personNote.id.delete(
-          others.reduce((a, b) => (b.atMs < a.atMs ? b : a)).id,
-        );
-      personNote.insert(row);
-      return;
-    }
-    case "forget":
-      return void personNote.id.delete(
-        noteKey(personId, characterId, action.key),
-      );
-    case "watch-warn":
-      return warnByWatch(ctx, characterId, stationId);
-  }
-}
 /** They leave the station or the game: whatever was running with them ends. */
 export function leaveReactions(ctx: Context, characterId: string) {
   for (const row of [
@@ -264,19 +225,31 @@ export function ownReactions(ctx: ReadContext) {
       untilMs: r.untilMs,
     }));
 }
-const mayRead = (ctx: ReadContext) => readableKinds(ctx).includes("behaviour");
-export const adminRuleHealth = (ctx: ReadContext) =>
-  mayRead(ctx) ? [...ctx.db.ruleHealth.iter()] : [];
-export const adminRuleTraces = (ctx: ReadContext) =>
-  mayRead(ctx) ? [...ctx.db.ruleTrace.iter()] : [];
-export const adminAuthoredRules = (ctx: ReadContext) =>
-  mayRead(ctx)
-    ? Object.entries(REACTIONS).map(([id, payload]) => ({
-        id: `behaviour:${id}`,
-        kind: "behaviour",
-        payloadJson: stableStringify(payload),
-      }))
+/** Rows about rules of the kinds that the caller may read in the editor. */
+const readable = <R>(
+  ctx: ReadContext,
+  rows: Iterable<R>,
+  nameOf: (row: R) => string,
+) => {
+  const kinds = new Set<string>(readableKinds(ctx));
+  return kinds.size
+    ? [...rows].filter((row) => kinds.has(nameOf(row).split(":")[0]!))
     : [];
+};
+export const adminRuleHealth = (ctx: ReadContext) =>
+  readable(ctx, ctx.db.ruleHealth.iter(), (r) => r.definition);
+export const adminRuleTraces = (ctx: ReadContext) =>
+  readable(ctx, ctx.db.ruleTrace.iter(), (r) => r.ref);
+const authored = [
+  ...Object.entries(REACTIONS).map(([id, rule]) => ["behaviour", id, rule]),
+  ...Object.entries(DIALOGUES).map(([id, rule]) => ["dialogue", id, rule]),
+] as const;
+export const adminAuthoredRules = (ctx: ReadContext) =>
+  readable(ctx, authored, ([kind]) => `${kind}`).map(([kind, id, rule]) => ({
+    id: `${kind}:${id}`,
+    kind: `${kind}`,
+    payloadJson: stableStringify(rule),
+  }));
 /** Writes down why each rule applies to a player or not at this moment. */
 export function explainRule(
   ctx: Context,
@@ -290,7 +263,7 @@ export function explainRule(
   if (!one) throw new SenderError("This reaction does not run");
   if (!place) throw new SenderError("This character is on no station");
   const { stationId, station } = place,
-    { behaviour, ref } = one,
+    { rule: behaviour, ref } = one,
     old =
       ctx.db.ruleState.id.find(keyOf(one.id, args.characterId)) ?? undefined,
     notices = new Map(
