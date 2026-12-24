@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { DbConnection } from "../packages/net/src/generated";
+import { readDeveloperAnswer } from "../packages/sim/src/developer-rights";
 import type { ownerSql } from "./lifecycle-smoke";
 
 type Wait = (fn: () => boolean, message: string) => Promise<void>;
@@ -16,6 +17,8 @@ async function connect(host: string, database: string, wait: Wait) {
   await wait(() => ready, "developer connection");
   return c;
 }
+/** The slowest a refusal may be; a server that lost its module instance needs far longer. */
+const REFUSAL_MS = 100;
 const everyCall = (c: DbConnection, id: string, systemId: string) => ({
   search: () =>
     c.procedures.developerSearch({
@@ -55,12 +58,26 @@ export async function developerSmoke(
       systemId = String(ship!.system_id);
     const refused = async (c: DbConnection, who: string) => {
       assert.deepEqual(await c.procedures.developerRights({}), [], who);
-      for (const [name, call] of Object.entries(everyCall(c, id, systemId)))
-        await assert.rejects(
-          Promise.resolve(call()),
-          (e: unknown) => DENIED.test(String(e)),
-          `${who}: ${name}`,
-        );
+      for (const [name, call] of Object.entries(everyCall(c, id, systemId))) {
+        if (name === "enter") {
+          await assert.rejects(Promise.resolve(call()), DENIED, who);
+          continue;
+        }
+        // A read never throws: that would cost the server its module instance.
+        const took: number[] = [];
+        for (let i = 0; i < 9; i++) {
+          const start = performance.now(),
+            text = await call();
+          took.push(performance.now() - start);
+          assert.throws(
+            () => readDeveloperAnswer(text as string),
+            DENIED,
+            `${who}: ${name}`,
+          );
+        }
+        const usual = took.sort((a, b) => a - b)[4]!;
+        assert(usual < REFUSAL_MS, `${name} refused in ${usual.toFixed(0)} ms`);
+      }
     };
     await refused(player, "ordinary account");
     await refused(admin, "account before the grant");
@@ -108,7 +125,7 @@ export async function developerSmoke(
         ms: Math.round(performance.now() - start),
         bytes: text.length,
       };
-      const answer = JSON.parse(text);
+      const answer = readDeveloperAnswer<any>(text);
       assert(answer && typeof answer === "object", name);
       assert(!/connection_?id/i.test(text), `${name} leaks no connection`);
       if (name === "look")
