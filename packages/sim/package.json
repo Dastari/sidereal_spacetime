@@ -156,6 +156,7 @@
     "./station-armoury": "./src/station-armoury.ts",
     "./station-racks": "./src/station-racks.ts",
     "./station-arena": "./src/station-arena.ts",
+    "./sound-path": "./src/sound-path.ts",
     "./watch-sight": "./src/watch-sight.ts",
     "./station-cameras": "./src/station-cameras.ts",
     "./station-watch": "./src/station-watch.ts",

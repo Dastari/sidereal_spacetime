@@ -1,5 +1,5 @@
 {
-  "/assets/crew/components/captain-back.png?revision=r002": [4, 17, 92, 79],
+  "/assets/crew/components/captain-back.png?revision=r002": [5, 4, 91, 92],
   "/assets/crew/components/captain-belt.png?revision=r002": [4, 30, 92, 66],
   "/assets/crew/components/captain-boots.png?revision=r002": [3, 16, 92, 80],
   "/assets/crew/components/captain-chest.png?revision=r002": [4, 15, 92, 81],
@@ -9,7 +9,7 @@
   "/assets/crew/components/captain-shoulders.png?revision=r002": [
     5, 21, 91, 75
   ],
-  "/assets/crew/components/engineer-back.png?revision=r002": [9, 4, 87, 92],
+  "/assets/crew/components/engineer-back.png?revision=r002": [4, 5, 92, 91],
   "/assets/crew/components/engineer-belt.png?revision=r002": [4, 16, 92, 80],
   "/assets/crew/components/engineer-boots.png?revision=r002": [3, 19, 92, 77],
   "/assets/crew/components/engineer-chest.png?revision=r002": [4, 16, 92, 80],
@@ -35,7 +35,7 @@
   "/assets/crew/components/legacy-visor-standard-visor.png?revision=r002": [
     4, 28, 92, 68
   ],
-  "/assets/crew/components/marine-back.png?revision=r002": [11, 4, 85, 92],
+  "/assets/crew/components/marine-back.png?revision=r002": [4, 4, 92, 92],
   "/assets/crew/components/marine-belt.png?revision=r002": [4, 26, 92, 70],
   "/assets/crew/components/marine-boots.png?revision=r002": [3, 18, 92, 78],
   "/assets/crew/components/marine-chest.png?revision=r002": [4, 14, 92, 82],
@@ -44,7 +44,7 @@
   "/assets/crew/components/marine-legs.png?revision=r002": [9, 4, 87, 92],
   "/assets/crew/components/marine-shoulders.png?revision=r002": [5, 17, 91, 79],
   "/assets/crew/components/marine-visor.png?revision=r002": [4, 28, 92, 68],
-  "/assets/crew/components/mechanic-back.png?revision=r002": [4, 9, 92, 87],
+  "/assets/crew/components/mechanic-back.png?revision=r002": [4, 5, 92, 91],
   "/assets/crew/components/mechanic-belt.png?revision=r002": [4, 16, 92, 80],
   "/assets/crew/components/mechanic-boots.png?revision=r002": [3, 19, 92, 77],
   "/assets/crew/components/mechanic-chest.png?revision=r002": [4, 16, 92, 80],
@@ -54,7 +54,7 @@
   "/assets/crew/components/mechanic-shoulders.png?revision=r002": [
     5, 18, 91, 78
   ],
-  "/assets/crew/components/medic-back.png?revision=r008": [4, 12, 92, 84],
+  "/assets/crew/components/medic-back.png?revision=r008": [3, 5, 92, 91],
   "/assets/crew/components/medic-belt.png?revision=r008": [4, 23, 92, 73],
   "/assets/crew/components/medic-boots.png?revision=r008": [3, 18, 92, 78],
   "/assets/crew/components/medic-chest.png?revision=r008": [4, 16, 92, 80],
@@ -63,7 +63,7 @@
   "/assets/crew/components/medic-legs.png?revision=r008": [11, 4, 85, 92],
   "/assets/crew/components/medic-shoulders.png?revision=r008": [5, 18, 91, 78],
   "/assets/crew/components/medic-visor.png?revision=r008": [4, 28, 92, 68],
-  "/assets/crew/components/pilot-back.png?revision=r002": [4, 13, 92, 83],
+  "/assets/crew/components/pilot-back.png?revision=r002": [3, 8, 92, 88],
   "/assets/crew/components/pilot-belt.png?revision=r002": [4, 28, 92, 68],
   "/assets/crew/components/pilot-boots.png?revision=r002": [3, 21, 92, 75],
   "/assets/crew/components/pilot-chest.png?revision=r002": [4, 15, 92, 81],
@@ -72,7 +72,7 @@
   "/assets/crew/components/pilot-legs.png?revision=r002": [12, 4, 84, 92],
   "/assets/crew/components/pilot-shoulders.png?revision=r002": [5, 18, 91, 78],
   "/assets/crew/components/pilot-visor.png?revision=r002": [4, 28, 92, 68],
-  "/assets/crew/components/recon-back.png?revision=r002": [4, 14, 92, 82],
+  "/assets/crew/components/recon-back.png?revision=r002": [9, 4, 87, 92],
   "/assets/crew/components/recon-belt.png?revision=r002": [4, 22, 92, 74],
   "/assets/crew/components/recon-boots.png?revision=r002": [3, 18, 92, 78],
   "/assets/crew/components/recon-chest.png?revision=r002": [4, 16, 92, 80],
@@ -81,7 +81,7 @@
   "/assets/crew/components/recon-legs.png?revision=r002": [12, 4, 85, 92],
   "/assets/crew/components/recon-shoulders.png?revision=r002": [5, 18, 91, 78],
   "/assets/crew/components/recon-visor.png?revision=r002": [4, 20, 92, 76],
-  "/assets/crew/components/salvage-back.png?revision=r002": [12, 4, 84, 92],
+  "/assets/crew/components/salvage-back.png?revision=r002": [5, 4, 91, 92],
   "/assets/crew/components/salvage-belt.png?revision=r002": [4, 16, 92, 80],
   "/assets/crew/components/salvage-boots.png?revision=r002": [3, 19, 92, 77],
   "/assets/crew/components/salvage-chest.png?revision=r002": [4, 16, 92, 80],
@@ -92,7 +92,7 @@
     5, 18, 91, 78
   ],
   "/assets/crew/components/salvage-visor.png?revision=r002": [4, 28, 92, 68],
-  "/assets/crew/components/scientist-back.png?revision=r002": [4, 14, 92, 82],
+  "/assets/crew/components/scientist-back.png?revision=r002": [4, 4, 92, 92],
   "/assets/crew/components/scientist-belt.png?revision=r002": [4, 28, 92, 68],
   "/assets/crew/components/scientist-boots.png?revision=r002": [3, 18, 92, 78],
   "/assets/crew/components/scientist-chest.png?revision=r002": [4, 15, 92, 81],
@@ -101,7 +101,7 @@
   "/assets/crew/components/scientist-shoulders.png?revision=r002": [
     5, 18, 91, 78
   ],
-  "/assets/crew/components/security-back.png?revision=r002": [8, 4, 88, 92],
+  "/assets/crew/components/security-back.png?revision=r002": [5, 4, 91, 92],
   "/assets/crew/components/security-belt.png?revision=r002": [4, 22, 92, 74],
   "/assets/crew/components/security-boots.png?revision=r002": [3, 18, 92, 78],
   "/assets/crew/components/security-chest.png?revision=r002": [4, 16, 92, 80],
@@ -756,9 +756,9 @@
     6, 4, 90, 92
   ],
   "/assets/crew/wardrobe/r001/icons/suit-pack.png?revision=r001": [
-    14, 4, 82, 92
+    9, 4, 87, 92
   ],
-  "/assets/crew/wardrobe/r001/icons/t1-back.png?revision=r001": [8, 4, 88, 92],
+  "/assets/crew/wardrobe/r001/icons/t1-back.png?revision=r001": [3, 6, 92, 90],
   "/assets/crew/wardrobe/r001/icons/t1-belt.png?revision=r001": [4, 22, 92, 74],
   "/assets/crew/wardrobe/r001/icons/t1-boots.png?revision=r001": [
     3, 18, 92, 78
@@ -773,7 +773,7 @@
   "/assets/crew/wardrobe/r001/icons/t1-shoulders.png?revision=r001": [
     5, 18, 91, 78
   ],
-  "/assets/crew/wardrobe/r001/icons/t2-back.png?revision=r001": [10, 4, 86, 92],
+  "/assets/crew/wardrobe/r001/icons/t2-back.png?revision=r001": [4, 4, 92, 92],
   "/assets/crew/wardrobe/r001/icons/t2-belt.png?revision=r001": [4, 22, 92, 74],
   "/assets/crew/wardrobe/r001/icons/t2-boots.png?revision=r001": [
     3, 18, 92, 78

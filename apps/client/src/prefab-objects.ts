@@ -1,3 +1,4 @@
+import { actionText } from "@sidereal/canvas-ui/kit";
 import {
   componentGrade,
   SIGNATURE_GRADES,
@@ -572,7 +573,7 @@ export function prefabObjectDetails(
             },
             {
               id: "repair-stock",
-              label: "Open repair fabricator",
+              label: actionText("Open", "Repair fabricator"),
               enabled: bay.canTransfer,
             },
           ]

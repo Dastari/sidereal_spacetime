@@ -20,6 +20,7 @@
     "./station-space": "./src/station-space.ts",
     "./station-plan": "./src/station-plan.ts",
     "./station-cameras": "./src/station-cameras.ts",
+    "./weapon-noise": "./src/weapon-noise.ts",
     "./station-watch": "./src/station-watch.ts",
     "./stories/reactions": "./src/stories/reactions.ts",
     "./stories/dialogues": "./src/stories/dialogues.ts",
