@@ -1,5 +1,5 @@
 /**
- * What engines and radiators outside a ship wear (issue #885): the strong colours of its
+ * What the parts outside a ship wear (issue #885): the strong colours of its
  * hull. A model only names its surfaces; here every family says which colour goes on which
  * surface, so a faction needs no list of its own. The colours come from
  * `ship-structure-paint.ts`. Everything else on a ship keeps its usual paint.
@@ -18,6 +18,11 @@ type Role =
   | "body"
   /** The strongest colour beside them: cobalt, or the yellow of the raiders. */
   | "bold"
+  /** Great pale shapes such as a dish or a mast: like `body`, but in the strong colour where
+   * the hull is a dull grey. Black there would look like a hole. */
+  | "show"
+  /** Feet and rims beside them: strong, or black where the plates beside them are strong. */
+  | "edge"
   | "slate"
   | "accent"
   /** Bare cooling plates and the lips of nozzles: grey on every ship. */
@@ -44,10 +49,70 @@ const FAMILIES: readonly Family[] = [
       blue: "glow",
     },
   },
-  { of: /^drive\./, surfaces: { blue: "glow" } },
+  // The great fins of these are their primary: pale, so that they stand out from the hull.
+  {
+    of: /^drive\.resonance/,
+    surfaces: {
+      primary: "body",
+      secondary: "bold",
+      trim: "bold",
+      accent: "accent",
+      plate: "metal",
+      blue: "glow",
+    },
+  },
+  {
+    of: /^drive\.rcs/,
+    surfaces: {
+      primary: "body",
+      secondary: "slate",
+      trim: "bold",
+      accent: "accent",
+      blue: "glow",
+    },
+  },
+  {
+    of: /^drive\.(vtol|warp)/,
+    surfaces: {
+      primary: "bold",
+      secondary: "body",
+      trim: "bold",
+      accent: "accent",
+      blue: "glow",
+    },
+  },
+  {
+    of: /^module\.sensor-dish/,
+    surfaces: {
+      primary: "show",
+      secondary: "slate",
+      trim: "bold",
+      accent: "accent",
+    },
+  },
+  // Flat things without a foot: their frame carries the colour.
+  {
+    of: /^module\.(docking-port|solar-array)/,
+    surfaces: {
+      primary: "body",
+      secondary: "bold",
+      trim: "bold",
+      accent: "accent",
+    },
+  },
+  // Raiders: yellow wherever today is yellow or dull grey, with black between.
+  {
+    of: /^module\.(shield-emitter|radar-array|scanner-mast|relay-beacon|tractor-projector|salvage-arm|docking-clamp)/,
+    surfaces: {
+      primary: "show",
+      secondary: "edge",
+      trim: "bold",
+      accent: "accent",
+    },
+  },
   // Coloured boxes with plain teeth round the fans.
   {
-    of: /^module\.radiator/,
+    of: /^(cover$|module\.(radiator|heat-sink))/,
     surfaces: {
       primary: "body",
       secondary: "bold",
@@ -70,18 +135,7 @@ const ruleOf = (piece: string, surface: string) => {
     );
   return rules.get(key);
 };
-/** Does this surface wear a colour from the table above? `lit`: the rings of the engines too. */
-export const componentWears = (piece: string, surface: string, lit = false) => {
-  const role = ruleOf(piece, surface);
-  return !!role && (lit || role !== "glow");
-};
-
-/** Ships whose engines burn in the light of their faction: rings, lamps and flames. A ship
- * is named here only after the owner has said yes to it; the others keep the usual blue. */
-const LIT: ReadonlySet<string> = new Set(["au.s.lumen", "au.s.lumen-plan"]);
-export const shipWearsEngineLight = (id: string) => LIT.has(id);
-
-/** Factions whose engines and radiators have this look. */
+/** Factions whose outside parts have this look. */
 export const themeWearsParts = (theme: ShipThemeId) => theme !== "covert";
 
 const METAL: RGB = [0.34, 0.35, 0.38];
@@ -93,16 +147,16 @@ const slotOf = (
   { primary, secondary, trim }: ShipStructurePaint["hull"],
 ): ShipKitSlot | "slate" => {
   if (role === "accent") return "accent";
-  if (role === "body")
-    return chroma(primary) < 0.1 && Math.max(...primary) < 0.4
-      ? "slate"
-      : "primary";
+  const dull = chroma(primary) < 0.1 && Math.max(...primary) < 0.4;
+  if (role === "body" || (role === "show" && !dull))
+    return dull ? "slate" : "primary";
+  if (role === "edge" && dull) return "slate";
   // A dark hull without a strong second colour shows its signal colour.
   if (
     Math.max(chroma(trim), chroma(secondary)) < 0.1 &&
     Math.max(...primary) < 0.2
   )
-    return "accent";
+    return role === "edge" ? "slate" : "accent";
   return purity(trim) > purity(secondary) ? "trim" : "secondary";
 };
 
@@ -112,15 +166,13 @@ export function componentPaint(
   theme: ShipThemeId,
   piece: string,
   surface: string,
-  /** The rings of the engines wear the light of the faction. */
-  lit = false,
 ): RGB | undefined {
   const role = ruleOf(piece, surface);
   if (!role || !themeWearsParts(theme)) return;
   if (role === "metal") return METAL;
   if (role === "glow") {
     // The Federation keeps the blue of the model.
-    if (!lit || theme === "federation") return;
+    if (theme === "federation") return;
     const [r, g, b] = SHIP_THEMES[theme].plume;
     return [0.8 * r * r, 0.8 * g * g, 0.8 * b * b];
   }
@@ -129,3 +181,10 @@ export function componentPaint(
   const slot = role === "slate" ? role : slotOf(role, paint.hull);
   return slot === "slate" ? paint.slate : paint.hull[slot];
 }
+
+/** Does this surface wear a colour from the table above? */
+export const componentWears = (
+  theme: ShipThemeId,
+  piece: string,
+  surface: string,
+) => !!componentPaint(theme, piece, surface);

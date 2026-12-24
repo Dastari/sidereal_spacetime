@@ -262,8 +262,8 @@ describe("full shop", () => {
       return drawn.join(" | ");
     };
     const small = said("part.ion-drive.sm");
-    expect(small).toMatch(/2\.8 × 1\.0 m/);
-    expect(small).toMatch(/3 × 1 tiles/);
+    expect(small).toMatch(/1\.4 × 1\.0 m/);
+    expect(small).toMatch(/2 × 1 tiles/);
     expect(small).toContain("Ship Hall");
     expect(small).not.toMatch(/store room|On show in/);
     const big = said("part.ion-drive.md");
