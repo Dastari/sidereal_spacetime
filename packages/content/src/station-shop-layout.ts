@@ -64,6 +64,8 @@ export interface ShopLayout {
   displays: ShopDisplay[];
 }
 export const DESK_REACH_M = 2.2;
+/** Between two of them at one counter, so that there is no gap in its front. */
+const DESK_STEP_M = 2;
 
 /** Floor inside the door that stays free for the painted room code. */
 const FRONT_CLEAR_M = 4;
@@ -231,7 +233,8 @@ function shelve(
   return out;
 }
 
-/** Desks along a counter and the place of the person behind it, clear of the
+/** The place of the person behind a counter, and desks along its front: the
+ * first one opposite them, the others to both ends (#915). All clear of the
  * stools and chairs that stand there. */
 function served(
   counter: ShopPiece,
@@ -243,9 +246,21 @@ function served(
     return [tidy(counter.at[0] + x), tidy(counter.at[1] + y)];
   };
   const [width, depth] = counter.size;
-  const many = Math.max(1, Math.floor(width / 4));
-  const desks = Array.from({ length: many }, (_, i): ServiceDesk => {
-    const u = ((i + 0.5) / many - 0.5) * width;
+  const behind = depth / 2 + 0.7,
+    places = Array.from(
+      { length: Math.ceil(width) * 2 },
+      (_, i) => (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.5,
+    ),
+    middle = places.find((u) => stands(spot(u, behind))) ?? 0;
+  const along = [middle];
+  for (const side of [-1, 1]) {
+    // The last one is half a step from the end.
+    const length = width / 2 - side * middle,
+      many = Math.max(0, Math.ceil(length / DESK_STEP_M - 0.5));
+    for (let i = 1; i <= many; i++)
+      along.push(middle + (side * i * length) / (many + 0.5));
+  }
+  const desks = along.map((u, i): ServiceDesk => {
     let out = depth / 2 + 0.6;
     while (out < 2.2 && !stands(spot(u, -out))) out += 0.1;
     return {
@@ -256,13 +271,10 @@ function served(
       at: spot(u, -out),
     };
   });
-  const staff = Array.from({ length: Math.ceil(width) * 2 }, (_, i) =>
-    spot((i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.5, depth / 2 + 0.7),
-  );
   const keeper: ShopPiece = {
     id: `${counter.id.split("/")[0]}/keeper`,
     kind: "keeper",
-    at: staff.find(stands) ?? staff[0]!,
+    at: spot(middle, behind),
     rotationDeg: counter.rotationDeg,
     size: [0.6, 0.6, 1.8],
   };

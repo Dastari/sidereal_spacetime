@@ -50,6 +50,8 @@ export interface TipObject {
   /** As the picture knows it, so that a click and the pointer find it. */
   id: string;
   name: string;
+  /** Under the name: who that is, "Cook, Food terrace". */
+  note?: string;
   /** Used where the picture has no such object, or to mean a part of it. */
   box: TipBox;
   /** The box is a part of the object, for example one of four lockers. */

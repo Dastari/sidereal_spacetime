@@ -1199,7 +1199,12 @@ const actionTips: KitPage = {
       id: string,
       name: string,
       rows: readonly ActionTipRow[],
-      more: { brief?: boolean; accent?: string; person?: boolean } = {},
+      more: {
+        note?: string;
+        brief?: boolean;
+        accent?: string;
+        person?: boolean;
+      } = {},
     ) => {
       return (r: Rect) => {
         const object = { x: r.x + 18, y: r.y + r.h / 2 - 20, w: 44, h: 40 };
@@ -1225,6 +1230,7 @@ const actionTips: KitPage = {
           anchor: object,
           name,
           rows,
+          note: more.note,
           brief: more.brief,
           accent: more.accent,
           avoid: more.person ? [person] : [],
@@ -1276,6 +1282,16 @@ const actionTips: KitPage = {
               },
               { id: "up", label: "Stand up", key: "E", allowed: true },
             ]),
+          },
+          {
+            label: "Somebody at work: who they are under the name",
+            height: 120,
+            draw: specimen(
+              "keeper",
+              "Name Surname",
+              [{ id: "trade", label: "Trade", key: "E", allowed: true }],
+              { note: "Shopkeeper, General store" },
+            ),
           },
           {
             label: "Nothing is possible",
