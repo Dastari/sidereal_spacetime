@@ -389,7 +389,8 @@ export interface LockControls {
   /** On the inner wall, pressed from the rest of the ship. */
   hallButton: [number, number];
   hallNormal: LogicFacing;
-  /** Where the lock has no free hull wall: its own button on an inner wall. */
+  /** Its own button on an inner wall: where the hull wall is full, or where whoever presses would
+   * stand in a door. */
   lockButton?: [number, number, LogicFacing];
   /** On the inner wall of a second room behind the lock. */
   secondHallButton?: [number, number, LogicFacing];

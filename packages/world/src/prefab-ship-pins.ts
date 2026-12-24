@@ -292,7 +292,7 @@ export const AU_LUMEN_PIN: PinnedPrefabShip = {
   prefabId: "au.s.lumen-plan",
   catalogRevision: "ship-components-v1@4",
   blueprintSha256:
-    "44a009486aa24b7eac95c3c61c900f9990e6404e864f160a6ecd6f68015a984b",
+    "b7e18d15a5ffa6ef74c1e1dadece27180d26ad7af4c5bd83290cd2cc9a39ef8f",
   flightDefinitionSha256:
     "d5daa8e0fe1fa22188000d793ded9b3277a670c8100e7aa1514432bae96927f3",
   description: "Lumen (Aurelian scout, size S, plan r1)",
