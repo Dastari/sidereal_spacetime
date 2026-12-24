@@ -194,7 +194,7 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
       inkOnDark: [0.8, 0.78, 0.7],
       inkOnLight: [0.8, 0.78, 0.7],
       defaultEmblem: "skull",
-      plume: [1.0, 0.45, 0.15],
+      plume: [1.0, 0.51, 0.1],
     },
   ),
   aurelian: theme(
