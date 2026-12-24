@@ -1176,6 +1176,22 @@ async function buildWorld(
     ...imported.meshes,
     ...(crew?.root.getChildMeshes() ?? []),
   ]);
+  // People, and the gear on the floor beside them: one light for both, so that a dropped piece
+  // keeps the colours it has on a person.
+  let groundMeshes = (): AbstractMesh[] => [];
+  const lightRoomActors = () =>
+    deckLight.actors([
+      ...(crew?.root.getChildMeshes() ?? avatar.getChildMeshes()),
+      ...(remoteCrew?.meshes() ?? []),
+      ...groundMeshes(),
+    ]);
+  const lightGroundItems = () => {
+    if (crewOutfit) {
+      toneCrewEmissive(groundMeshes());
+      moldedLightRig(scene).include(groundMeshes());
+    }
+    lightRoomActors();
+  };
   // Crew meshes (body, head kit, armour, held item) hide ship bloom behind them in every glow
   // layer, receive the actor lighting and stay capped to a small emissive accent.
   refreshCrewPresentation = () => {
@@ -1189,10 +1205,7 @@ async function buildWorld(
     refreshLocalGlow();
     environment.setOccluders([...imported.meshes, ...meshes]);
     lighting.addActor(meshes);
-    deckLight.actors([
-      ...crew.root.getChildMeshes(),
-      ...(remoteCrew?.meshes() ?? []),
-    ]);
+    lightRoomActors();
     setGlowOccludingActors(scene, meshes);
   };
   setGlowOccludingActors(scene, crew?.root.getChildMeshes() ?? []);
@@ -1363,7 +1376,9 @@ async function buildWorld(
     scene,
     shipRoot,
     () => state.crewAppearance,
+    lightGroundItems,
   );
+  groundMeshes = groundItems.meshes;
   const screenBounds = createScreenBounds(scene, shipRoot);
   /** A point of the world on the canvas, in CSS pixels. */
   const pointOnScreen = (at: Vector3) => {

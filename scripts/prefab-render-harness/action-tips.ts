@@ -43,6 +43,13 @@ interface Shown {
   /** View: 1 is what the game opens with, smaller is closer. */
   zoom?: number;
   selected?: string;
+  /** Worn in place of the marine outfit: inventory definition ids. */
+  wear?: string[];
+  hand?: string;
+  /** Gear on the floor: definition id and place. */
+  ground?: [id: string, x: number, y: number][];
+  /** Also time this many frames. */
+  frames?: number;
   tips: {
     name: string;
     /** In the frame of the station or the ship, height from the floor.
@@ -74,6 +81,8 @@ async function main() {
     await import("../../packages/canvas-ui/src/kit/overlays/action-tip");
   const { objectActions, withStandUp } =
     await import("@sidereal/sim/object-actions");
+  const { wornColours } =
+    await import("../../packages/render/src/crew/appearance");
   const { stationSeatPresentation, prefabSeatPresentation } =
     await import("@sidereal/render/crew/seat-presentation");
   const { characterEquipmentFromInventory, inventoryDefinition } =
@@ -275,15 +284,40 @@ async function main() {
       shown: prefabSeatPresentation({ doc, catalog }, seat.seatX, seat.seatY)!,
     };
   }
-  const worn = characterEquipmentFromInventory(
-    ["chest", "legs", "boots", "gloves", "belt"].map((part) => {
-      const definitionId = `crew-marine-${part}`;
-      return {
-        definitionId,
-        equipmentSlot: inventoryDefinition(definitionId)?.equipSlot,
-      };
-    }) as never,
+  const marine = ["chest", "legs", "boots", "gloves", "belt"].map(
+    (part) => `crew-marine-${part}`,
   );
+  /** Dressed as the client does it. */
+  const dressed = (ids: string[]) => {
+    const items = ids.map((definitionId) => ({
+      definitionId,
+      equipmentSlot: inventoryDefinition(definitionId)?.equipSlot ?? "",
+    }));
+    return {
+      ...wornColours({}, items),
+      equippedComponents: characterEquipmentFromInventory(items),
+    };
+  };
+  /** Median of whole frames, drawn to the end, and what one of them draws. */
+  function timed(frames: number) {
+    const gl = canvas.getContext("webgl2"),
+      engine = scene!.getEngine() as unknown as {
+        _drawCalls: { current: number };
+      },
+      took: number[] = [];
+    let draws = 0;
+    scene!.onAfterRenderObservable.addOnce(
+      () => (draws = engine._drawCalls.current),
+    );
+    for (let i = 0; i < frames; i++) {
+      const start = realNow();
+      tick(16);
+      gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+      took.push(realNow() - start);
+    }
+    took.sort((a, b) => a - b);
+    return { ms: took[frames >> 1], best: took[0], draws };
+  }
   const FLOOR = 0.1875;
   let left = false;
   async function show(next: Shown, ms = 2500) {
@@ -304,6 +338,7 @@ async function main() {
       await world.setVessel({ ownedVesselId: shipId, evaReturnShipId: shipId });
       left = true;
     }
+    const held = next.hand ? inventoryDefinition(next.hand) : undefined;
     const state = (x: number, y: number): SceneState => ({
       heading: 0,
       x: 0,
@@ -319,12 +354,20 @@ async function main() {
       seatContact: seat?.shown,
       crouched: next.pose === "crouched",
       selfCharacterId: "self",
-      heldItem: null,
+      heldItem: held?.crewItemId ?? null,
+      groundItems: next.ground?.map(([definitionId, x, y], i) => ({
+        id: `g${i}`,
+        definitionId,
+        localX: x,
+        localY: y,
+        elevationM: floor,
+        reachable: false,
+      })),
       selectedObject: next.selected,
       crewAppearance: {
         bodyType: "male",
-        weapon: "none",
-        equippedComponents: worn,
+        weapon: held?.pose ?? "none",
+        ...dressed(next.wear ?? marine),
       } as never,
       ...(space
         ? {
@@ -376,7 +419,8 @@ async function main() {
     // In one go with the frame, or the picture is empty.
     ui!.invalidate();
     tick(33);
-    return { picture: canvas.toDataURL("image/png"), drawn };
+    const picture = canvas.toDataURL("image/png");
+    return { picture, drawn, time: next.frames && timed(next.frames) };
   }
   clearInterval(pump);
   Object.assign(window, { __tips: { show }, __ready: true });
