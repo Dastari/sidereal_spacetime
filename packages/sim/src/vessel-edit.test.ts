@@ -143,15 +143,7 @@ describe("the helm and its chair", () => {
     const chair = vesselPieces(doc, catalog).find((p) => p.id === "chair")!;
     return [chair.at[0] - helm.at[0], chair.at[1] - helm.at[1], chair.turn];
   };
-  // Half a metre between the lines, as on the Wren.
-  const chair = "shipyard.equipment.pilot-seat";
-  const at = snapPiece(WREN_PLAN, chair, [11, 2], "fore", {
-    catalog,
-    grid: PLAYER_PROFILE.grid,
-  });
-  const ship = done(WREN_PLAN, [
-    { do: "place", id: "chair", what: chair, at, turn: "fore" },
-  ]).document;
+  const ship = WREN_PLAN;
 
   it.each<[string, VesselCommand, unknown]>([
     [
