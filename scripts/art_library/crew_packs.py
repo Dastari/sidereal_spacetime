@@ -83,6 +83,10 @@ def main():
         # The same cavity bake and paint spans as every other fitted pack.
         glb = Glb(source)
         garment = Garment(glb, part)
+        # A plain outfit paints everything "dark" in its bright accent. Straps and back panels keep a colour of their own;
+        # only the jetpack takes this colour from its suit.
+        if part != "back.eva_jetpack":
+            garment.by_slot["graphite"] = garment.by_slot.pop("dark", [])
         triangles = len(garment.triangles)
         garment.bake()
         packed = gzip.compress(garment.pack(), compresslevel=7, mtime=0)
