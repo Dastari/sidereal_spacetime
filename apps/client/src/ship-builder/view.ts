@@ -29,6 +29,13 @@ const NOT_ABOARD =
   /^cabin\.(cell|desk\.custody|table\.operating|stretcher|scanner)/;
 const furniture = ({ id }: CabinPiece) => !NOT_ABOARD.test(id);
 
+/** A sentence about pieces, with their names as the game writes names. */
+const said = (design: ShipDesign, text: string, ...more: string[]) =>
+  [...new Set([...design.pieces.map((p) => p.name), ...more])]
+    // The longest first: "Chair" is a part of "Pilot chair".
+    .sort((a, b) => b.length - a.length)
+    .reduce((line, name) => line.replaceAll(name, nameText(name)), text);
+
 /** Everything that goes into the ship, with its price. */
 export function shelfGroups(
   design: ShipDesign,
@@ -170,6 +177,11 @@ const counted = (pieces: readonly VesselPiece[]) => {
   }));
 };
 
+const movedBy = (a: VesselPiece, b: VesselPiece) => {
+  const far = Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]);
+  return far < 0.05 ? "Turned" : `${far.toFixed(1)} m further`;
+};
+
 export function orderView(design: ShipDesign, price: PartPrice) {
   const order = shipOrder(design.original, design.ship, design.catalog);
   const isPart = (p: VesselPiece) => !!design.catalog.get(p.what);
@@ -207,14 +219,14 @@ export function orderView(design: ShipDesign, price: PartPrice) {
       group: "Comes out",
       label: nameText(p.name),
       before: place(p),
-      after: isPart(p) ? "Your storage" : "Material, to your storage",
+      after: isPart(p) ? "Your storage" : "Its material",
     })),
     ...order.moves.map(({ from, to }) => ({
       id: to.id,
       group: "Moves",
       label: nameText(to.name),
       before: place(from),
-      after: place(to),
+      after: place(from) === place(to) ? movedBy(from, to) : place(to),
     })),
     {
       id: "stays",
@@ -241,7 +253,7 @@ export function worldView(
     preview = design.preview();
   return {
     project,
-    ...(held ? { floors: design.ship.rooms.map((r) => r.rect) } : {}),
+    ...(held ? { floors: design.floors } : {}),
     ...(hovered && hovered.id !== selected?.id && !held
       ? { hovered: box(hovered) }
       : {}),
@@ -252,7 +264,9 @@ export function worldView(
           held: {
             boxes: preview.pieces.map(box),
             label: `${nameText(design.name(held.what))} fits here`,
-            why: preview.why,
+            ...(preview.why
+              ? { why: said(design, preview.why, design.name(held.what)) }
+              : {}),
           },
         }
       : {}),
@@ -327,7 +341,7 @@ export function pieceView(
             },
           ]
         : []),
-      ...(selected.kind === "furniture"
+      ...(inside
         ? []
         : [
             {

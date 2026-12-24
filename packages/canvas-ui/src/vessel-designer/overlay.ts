@@ -19,7 +19,7 @@ export interface DesignerBox {
 }
 export interface DesignerWorldProps {
   readonly project: PlanProjection;
-  /** Rooms whose floor shows the squares of the grid. */
+  /** Squares of the floor, shown while a piece is placed. */
   readonly floors?: readonly DesignerBox["rect"][];
   readonly hovered?: DesignerBox;
   readonly selected?: DesignerBox;
@@ -82,15 +82,8 @@ export function drawDesignerWorld(
   c.rect(area.x, area.y, area.w, area.h);
   c.clip();
   c.lineWidth = 1;
-  c.strokeStyle = alpha(palette.blue, 0.4);
-  for (const [x0, y0, x1, y1] of p.floors ?? []) {
-    for (let x = Math.ceil(x0); x <= x1; x++)
-      if (path([p.project(x, y0, 0.02), p.project(x, y1, 0.02)], false))
-        c.stroke();
-    for (let y = Math.ceil(y0); y <= y1; y++)
-      if (path([p.project(x0, y, 0.02), p.project(x1, y, 0.02)], false))
-        c.stroke();
-  }
+  c.strokeStyle = alpha(palette.blue, 0.28);
+  for (const square of p.floors ?? []) if (path(ring(square, 0.02))) c.stroke();
   if (p.from) {
     c.setLineDash([7, 5]);
     c.lineWidth = 2;

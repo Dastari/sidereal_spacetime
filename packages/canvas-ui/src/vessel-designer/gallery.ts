@@ -7,6 +7,10 @@ import { drawDesignerWorld, type PlanProjection } from "./overlay";
 import { createDesignerReview } from "./review";
 
 const nothing = () => {};
+const SQUARES = Array.from({ length: 24 }, (_, i) => {
+  const [x, y] = [i % 6, Math.floor(i / 6)];
+  return [x, y, x + 1, y + 1] as const;
+});
 const builder: KitPage = {
   id: "builder",
   title: "Ship builder",
@@ -46,7 +50,7 @@ const builder: KitPage = {
               });
               drawDesignerWorld(ui, r, {
                 project,
-                floors: [[0, 0, 6, 4]],
+                floors: SQUARES,
                 selected: { rect: [0, 2, 1, 4], z: [0, 1.4] },
                 from: { rect: [1, 0, 3, 1], z: [0, 1] },
                 held: {

@@ -1,10 +1,12 @@
 import {
+  deriveInterior,
   fixtureDesignTexels,
   type PrefabComponentCatalog,
   type PrefabFixtureDesign,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { cabinPiece } from "@sidereal/content/cabin-furniture";
+import { nameText } from "@sidereal/canvas-ui/kit";
 import {
   canPlace,
   carriedPieces,
@@ -50,6 +52,11 @@ export function createShipDesign(
     near: readonly [number, number] | undefined,
     serial = 0;
   const name = (what: string) => vesselPieceName(what, catalog);
+  // Walls and floors do not change in the first version.
+  const floors = deriveInterior(original, 0, catalog).floors.map(
+    ({ cell: [x, y], extentM: [w, h] = [1, 1] }) =>
+      [x, y, x + w, y + h] as const,
+  );
   const run = (commands: VesselCommand[]) => {
     const edit = editVessel(ship, commands, {
       catalog,
@@ -97,6 +104,8 @@ export function createShipDesign(
   return {
     original,
     catalog,
+    /** The squares one can walk on. */
+    floors,
     get ship() {
       return ship;
     },
@@ -157,7 +166,7 @@ export function createShipDesign(
       const old = pieces.find((p) => p.id === swapping?.id);
       if (!old) return [];
       const newId = freshId(what);
-      const said = change(`Swap ${old.name}`, [
+      const said = change(`Swap ${nameText(old.name)}`, [
         { do: "replace", id: old.id, newId, what },
       ]);
       if (!said.length) selected = newId;
@@ -235,7 +244,7 @@ export function createShipDesign(
       if (!at || !held) return [];
       const { from } = held;
       const { id, what, turn } = at;
-      const said = change(`${from ? "Move" : "Add"} ${name(what)}`, [
+      const said = change(`${from ? "Move" : "Add"} ${nameText(name(what))}`, [
         from
           ? { do: "move", id, at: at.at, turn }
           : { do: "place", id, what, at: at.at, turn },
@@ -251,7 +260,7 @@ export function createShipDesign(
     takeOut(id: string) {
       const piece = pieces.find((p) => p.id === id);
       return piece
-        ? change(`Take out ${piece.name}`, [{ do: "remove", id }])
+        ? change(`Take out ${nameText(piece.name)}`, [{ do: "remove", id }])
         : [];
     },
     undo() {
