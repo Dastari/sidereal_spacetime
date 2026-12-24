@@ -945,7 +945,7 @@ export function noseSide(
       [...below(profile, top - 0.4), [0, top - 0.4]],
       // Its end stands a hair before the end of the frame.
       k ? [length - 3, length + 0.2] : [-0.2, 3],
-      { skin: "plain" },
+      { skin: nose.small ? "panel" : "plain" },
     );
   });
   // The sill, with a line of light.

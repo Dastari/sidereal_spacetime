@@ -64,6 +64,16 @@ const COCKPITS: Record<string, StructureInput["cockpit"]> = {
   "rj.l.maw-plan": "canopy",
   "au.s.lumen": "upright",
   "au.s.lumen-plan": "upright",
+  "au.m.crescent-plan": "upright",
+  "au.l.cathedral-plan": "upright",
+  "fed.s.petrel-plan": "dome",
+  "fed.m.crest-plan": "canopy",
+  "fed.l.kestrel-plan": "canopy",
+  "fed.l.bastion-plan": "strip",
+  "ind.m.mule-plan": "canopy",
+  "cry.m.shard-plan": "canopy",
+  "cw.s.patrol-plan": "canopy",
+  "cw.m.cutter-plan": "strip",
 };
 /** `cut`: the height the walls are cut at while walking, texels; without it
  * the ship is seen from outside, with its roof. */
