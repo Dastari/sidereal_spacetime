@@ -8,7 +8,7 @@ import { SHIP_PLANS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { PREFAB_STORAGE_DESIGNS } from "./prefab-cargo-sockets";
 import { prefabWalkFrame } from "./prefab-construction";
-import { prefabSeats, qualifyPrefabBed } from "./prefab-seats";
+import { prefabSeats, qualifyPrefabBed, shipSeatPose } from "./prefab-seats";
 
 const catalog = defaultPrefabComponentCatalog();
 
@@ -27,6 +27,11 @@ test("every place on the ship furniture fits the common pose", () => {
       }),
       piece.id,
     ).toEqual([]);
+    // What the server and the tooltip say about the place.
+    expect(
+      shipSeatPose({ placementId: "p", assetId: piece.id }),
+      piece.id,
+    ).toBe(piece.lie ? "lie" : "sit");
   }
 });
 

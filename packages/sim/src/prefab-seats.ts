@@ -8,6 +8,7 @@ import {
   WAYFARER_GAMEPLAY_OBJECTS,
   WAYFARER_BED_OBJECTS,
 } from "@sidereal/content/wayfarer-authored-gameplay";
+import { cabinPiece } from "@sidereal/content/cabin-furniture";
 import {
   deriveInterior,
   readShipPrefab,
@@ -406,7 +407,8 @@ export const bedOf = (placementId: string) =>
   placementId.replace(/:edge-\d+$/, "");
 /** The pose of a place in a ship: beds are lain in, their edges and all else sat on. */
 export const shipSeatPose = (row: { placementId: string; assetId: string }) =>
-  /bunk|bed/i.test(row.assetId) && bedOf(row.placementId) === row.placementId
+  (/bunk|bed/i.test(row.assetId) || cabinPiece(row.assetId)?.lie) &&
+  bedOf(row.placementId) === row.placementId
     ? "lie"
     : "sit";
 /** Only the exact own bed collider is exempt for seat transitions. Other geometry stays solid. */
