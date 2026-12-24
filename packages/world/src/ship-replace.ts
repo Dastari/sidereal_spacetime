@@ -102,6 +102,8 @@ const REF_FIELDS = [
 export function planPrefabReplacement(
   ctx: Context,
   args: ReplacePrefabShipArgs,
+  /** Developer mode: the player asks for it themself, and stands aside (#876). */
+  mayBeHere = false,
 ) {
   const S = args.shipId,
     actor = ctx.db.character.id.find(args.characterId),
@@ -169,7 +171,7 @@ export function planPrefabReplacement(
     fail("ship already has this target blueprint");
   if (!args.discardShipStorage)
     fail("explicit discardShipStorage authorization required");
-  if (actor.connected)
+  if (actor.connected && !mayBeHere)
     fail("target character must disconnect before replacement");
   if ([...(ctx.db.factoryLine?.by_instance.filter(S) ?? [])].length)
     fail(LINE_ABOARD);
@@ -373,6 +375,15 @@ export function replacePrefabShip(ctx: Context, args: ReplacePrefabShipArgs) {
     record();
     return;
   }
+  applyPrefabReplacement(ctx, args.operationId, p);
+  record();
+}
+/** Does what was planned, in the same transaction. The caller keeps the receipt. */
+export function applyPrefabReplacement(
+  ctx: Context,
+  operationId: string,
+  p: ReturnType<typeof planPrefabReplacement>,
+) {
   // Persist a composed catalog only on apply, never on a planning or dry-run path.
   if (currentComponentCatalog(ctx).revision !== p.target.catalogRevision)
     fail("current catalog changed");
@@ -407,10 +418,10 @@ export function replacePrefabShip(ctx: Context, args: ReplacePrefabShipArgs) {
     seq = { next: 0 };
   for (const [table, selected] of [...p.inventoryRows, ...p.shipRows])
     for (const row of selected) {
-      archiveRow(ctx.db, args.operationId, seq, String(table), "deleted", row);
+      archiveRow(ctx.db, operationId, seq, String(table), "deleted", row);
       (ctx.db[table] as unknown as { delete(row: Row): boolean }).delete(row);
     }
-  archiveRow(ctx.db, args.operationId, seq, "character", "updated", p.actor);
+  archiveRow(ctx.db, operationId, seq, "character", "updated", p.actor);
   const result = installPrefabShip(
     ctx,
     p.actor,
@@ -489,6 +500,9 @@ export function replacePrefabShip(ctx: Context, args: ReplacePrefabShipArgs) {
     // Personal containers may carry the retained ship id; compare inventory separately below.
     if (
       !INVENTORY_TABLES.includes(table as (typeof INVENTORY_TABLES)[number]) &&
+      // Every new place of a ship makes all ships forget whom they saw, until the next step.
+      table !== "spaceContacts" &&
+      table !== "scannerSight" &&
       rowFingerprint(after) !== before
     )
       fail(`${String(table)} protected rows changed`);
@@ -516,11 +530,10 @@ export function replacePrefabShip(ctx: Context, args: ReplacePrefabShipArgs) {
   }
   const inv = ctx.db.inventoryState.characterId.find(p.actor.id);
   if (inv && p.items.size) {
-    archiveRow(ctx.db, args.operationId, seq, "inventoryState", "updated", inv);
+    archiveRow(ctx.db, operationId, seq, "inventoryState", "updated", inv);
     ctx.db.inventoryState.characterId.update({
       ...inv,
       revision: inv.revision + 1n,
     });
   }
-  record();
 }

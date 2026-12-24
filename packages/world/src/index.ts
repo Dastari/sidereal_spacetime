@@ -367,6 +367,7 @@ import {
 import * as shipServiceRoutes from "./ship-service-routes";
 import * as contentDefinitions from "./content-definitions";
 import * as developer from "./developer";
+import * as developerLive from "./developer-live";
 import * as developerRead from "./developer-read";
 import { developerSession } from "./developer-tables";
 import {
@@ -3418,6 +3419,21 @@ export const developerInspect = db.procedure(
     ctx.withTx((tx) =>
       developerRead.developerInspect(tx, args, db.schemaType.tables),
     ),
+);
+export const developerPlan = db.procedure(
+  { changeJson: t.string() },
+  t.string(),
+  (ctx, args) => developerLive.developerPlan(ctx, args, db.schemaType.tables),
+);
+export const developerChange = db.reducer(
+  { operationId: t.string(), changeJson: t.string(), basis: t.string() },
+  (ctx, args) => developerLive.developerChange(ctx, args, db.schemaType.tables),
+);
+export const developerHistory = db.procedure(t.string(), (ctx) =>
+  ctx.withTx((tx) => developerLive.developerHistory(tx)),
+);
+export const developerDesigns = db.procedure(t.string(), (ctx) =>
+  ctx.withTx((tx) => developerLive.developerDesigns(tx)),
 );
 
 export const ownConstructionInstances = db.view(
