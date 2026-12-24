@@ -6,8 +6,9 @@
   rename_display_names.py undo  --server URL --database NAME --confirm-database NAME
 
 New ships take the new name by themselves. This covers the rows a world already has: ships, their
-layout copy and the saved system map. A ship is renamed only while it still carries the old name of
-its design; a ship that its owner renamed, or that has any other name, is left alone. undo is the
+layout copy and the saved system map. A ship is renamed only while it carries the old name of its
+design, or the name of another design that an operator replaced; a ship that its owner renamed, or
+that has any other name, is left alone. undo is the
 reverse, by the same rules. All three can be repeated, also after a run that stopped half way.
 """
 import argparse
@@ -47,13 +48,14 @@ def quote(value):
 
 
 def ship_plan(ships, instances, receipts, undo=False):
-    """(ship id, old, new) for every ship that still has the default name of its design."""
+    """(ship id, old, new) for every ship that has the name of a design, but not the new one of its own."""
     design = {}
     for row in instances:
         match = re.fullmatch(r'trusted-prefab:([a-z0-9.-]+?)(?:-plan|-fleet)?:r\d+', row['blueprint_id'])
         if match:
             design[row['id']] = match[1]
     renamed = {row['ship_id'] for row in receipts}
+    defaults = {name for pair in SHIPS.values() for name in pair}
     result, kept = [], []
     for ship in ships:
         old, new = SHIPS.get(design.get(ship['id']), (None, None))
@@ -61,10 +63,10 @@ def ship_plan(ships, instances, receipts, undo=False):
             old, new = new, old
         if old is None or ship['name'] == new:
             continue
-        if ship['id'] in renamed or ship['name'] != old:
+        if ship['id'] in renamed or ship['name'] not in defaults:
             kept.append((ship['id'], ship['name']))
         else:
-            result.append((ship['id'], old, new))
+            result.append((ship['id'], ship['name'], new))
     return result, kept
 
 

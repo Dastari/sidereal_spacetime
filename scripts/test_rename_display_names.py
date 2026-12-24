@@ -86,6 +86,11 @@ class RenameTests(unittest.TestCase):
         self.run_tool(world, 'undo', *sure)
         self.assertEqual((world.ships, json.loads(world.document)), before)
 
+    def test_a_replaced_ship_takes_the_name_of_its_new_design(self):
+        ships = [{'id': 'x', 'name': 'Wren'}, {'id': 'y', 'name': 'Wren'}, {'id': 'z', 'name': 'Telum'}]
+        layouts = [{'id': ship['id'], 'blueprint_id': 'trusted-prefab:au.s.lumen-plan:r1'} for ship in ships]
+        self.assertEqual(names.ship_plan(ships, layouts, [{'ship_id': 'y'}]), ([('x', 'Wren', 'Telum')], [('y', 'Wren')]))
+
     def test_nothing_is_written_without_the_name_repeated(self):
         world = World()
         with self.assertRaises(SystemExit):
