@@ -1,0 +1,227 @@
+/** Definitions in developer mode (#876), against the real module. */
+import { beforeEach, describe, expect, test } from "vitest";
+import * as worldModule from "./index";
+import { LAB_WEAPONS } from "@sidereal/content/weapons";
+import type {
+  DeveloperChange,
+  DeveloperDone,
+  DeveloperPlan,
+} from "@sidereal/sim/developer-change";
+import {
+  definitionDifferences,
+  type DefinitionDetail,
+  type DefinitionKindRow,
+  type DefinitionRow,
+} from "@sidereal/sim/developer-definitions";
+import {
+  createWorldTestContext,
+  type TestSession,
+  type WorldTestContext,
+} from "./module-test-harness";
+
+const FOREVER = 18446744073709551615n;
+let world: WorldTestContext, admin: TestSession, player: TestSession;
+let operations = 0;
+const op = () => "operation-" + String(++operations).padStart(4, "0");
+const db = () => world.harness.db as any;
+const run = (who: TestSession, call: (ctx: any) => void) =>
+  world.harness.withReducerTx(who.auth, call);
+const ask = <T>(who: TestSession, call: (ctx: any) => string) =>
+  JSON.parse(call(world.harness.procedureContext(who.auth))) as T;
+const grant = (who: TestSession, kind: string, capability: string) =>
+  world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+    worldModule.operatorSetDefinitionGrant(ctx, {
+      operationId: op(),
+      principal: who.identity.toHexString(),
+      ...{ kind, capability, expiresMicros: FOREVER, revoked: false },
+    }),
+  );
+const kinds = (who = admin) =>
+  ask<DefinitionKindRow[]>(who, (ctx) =>
+    worldModule.developerDefinitionKinds(ctx, {}),
+  );
+const list = (kind: string, who = admin) =>
+  ask<DefinitionRow[]>(who, (ctx) =>
+    worldModule.developerDefinitions(ctx, { kind }),
+  );
+const detail = (kind: string, id: string, who = admin) =>
+  ask<DefinitionDetail>(who, (ctx) =>
+    worldModule.developerDefinition(ctx, { kind, id }),
+  );
+const weapon = (id = GUN) => list("weapon").find((d) => d.id === id)!;
+/** Any weapon that the new character owns. */
+let GUN = "";
+const save = (changes: object, id = GUN) => {
+  const was = weapon(id);
+  run(admin, (ctx) =>
+    worldModule.saveDefinitionDraft(ctx, {
+      kind: "weapon",
+      definitionId: id,
+      payloadJson: JSON.stringify({
+        ...(JSON.parse(was.draft ?? was.published!) as object),
+        ...changes,
+      }),
+      expectedRevision: BigInt(was.revision),
+      operationId: op(),
+    }),
+  );
+};
+const publish = (id = GUN) => {
+  const was = weapon(id);
+  run(admin, (ctx) =>
+    worldModule.publishDefinition(ctx, {
+      kind: "weapon",
+      definitionId: id,
+      expectedRevision: BigInt(was.revision),
+      expectedDraftSha256: was.draftSha256!,
+      operationId: op(),
+    }),
+  );
+};
+const does = (change: DeveloperChange) => {
+  const changeJson = JSON.stringify(change);
+  world.advanceMicros(1000n);
+  const plan = ask<DeveloperPlan>(admin, (ctx) =>
+    worldModule.developerPlan(ctx, { changeJson }),
+  );
+  if (plan.blocked) return plan;
+  const operationId = op();
+  run(admin, (ctx) =>
+    worldModule.developerChange(ctx, {
+      ...{ operationId, changeJson, basis: plan.basis },
+    }),
+  );
+  return { ...plan, operationId };
+};
+
+beforeEach(() => {
+  world = createWorldTestContext();
+  world.configureStarterPrefab();
+  const join = (name: string) => {
+    const session = world.connectDevPlayer(name);
+    world.enterPlayer(session, name);
+    return session;
+  };
+  admin = join("Admin");
+  player = join("Player");
+  for (const capability of ["developer.inspect", "developer.edit"])
+    world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+      worldModule.operatorSetDeveloperGrant(ctx, {
+        operationId: op(),
+        principal: admin.identity.toHexString(),
+        ...{ capability, expiresMicros: FOREVER, revoked: false },
+      }),
+    );
+  for (const c of ["definition.write", "definition.publish"])
+    grant(admin, "weapon", c);
+  GUN = [...db().inventoryItem.iter()].find((item) =>
+    Object.hasOwn(LAB_WEAPONS, item.definitionId),
+  )!.definitionId;
+}, 60_000);
+
+describe("reading definitions", () => {
+  test("is refused without the grant of that kind", () => {
+    expect(kinds(player)).toEqual([]);
+    expect(() => list("weapon", player)).toThrow(/grant required/);
+    expect(() => detail("weapon", GUN, player)).toThrow(/grant required/);
+    expect(kinds().map((k) => k.kind)).toEqual(["weapon"]);
+    expect(() => list("item")).toThrow(/grant required/);
+    expect(() => list("nothing")).toThrow(/Unknown definition kind/);
+  });
+  test("lists what the game ships with, before anybody has touched it", () => {
+    const [weapons] = kinds();
+    expect(weapons!.drafts).toBe(0);
+    expect(weapons!.count).toBe(list("weapon").length);
+    expect(weapon()).toMatchObject({ revision: "0", latest: 1, current: 1 });
+    const { past, uses } = detail("weapon", GUN);
+    expect(past).toHaveLength(1);
+    expect(past[0]).toMatchObject({ revision: 1, by: "The game" });
+    expect(uses!["1"]).toBeGreaterThan(0);
+  });
+});
+
+describe("publishing", () => {
+  test("never changes what exists, not even the first time", () => {
+    const { damage } = JSON.parse(weapon().published!) as { damage: number },
+      before = detail("weapon", GUN).uses;
+    save({ damage: damage + 3 });
+    expect(weapon()).toMatchObject({ latest: 1, current: 1, draftFrom: 1 });
+    publish();
+    expect(weapon()).toMatchObject({ latest: 2, current: 2 });
+    expect(weapon().draft).toBeUndefined();
+    const now = detail("weapon", GUN);
+    expect(now.uses).toEqual(before);
+    expect(now.past.map((p) => (JSON.parse(p.payload) as any).damage)).toEqual([
+      damage + 3,
+      damage,
+    ]);
+  });
+  test("the things that exist follow only when that is asked, and go back", () => {
+    const { capacity } = JSON.parse(weapon().published!) as {
+        capacity: number;
+      },
+      pins = () =>
+        JSON.stringify([...db().inventoryItemPin.iter()], (_, v) =>
+          typeof v === "bigint" ? String(v) : v,
+        ),
+      count = detail("weapon", GUN).uses!["1"]!;
+    save({ capacity: capacity + 20 });
+    const ask2 = {
+      do: "revise",
+      kind: "weapon",
+      id: GUN,
+      revision: 2,
+    } as const;
+    expect(does(ask2).blocked).toMatch(/not published/);
+    publish();
+    const untouched = pins(),
+      done = does(ask2);
+    expect(done.blocked).toBeUndefined();
+    expect(done.warnings).toHaveLength(1);
+    expect(detail("weapon", GUN).uses).toEqual({ 2: count });
+    expect(does(ask2).blocked).toMatch(/already/);
+
+    const history = ask<DeveloperDone[]>(admin, (ctx) =>
+      worldModule.developerHistory(ctx, {}),
+    );
+    expect(history[0]).toMatchObject({ kind: "weapon", id: GUN });
+    const back = does({
+      do: "undo",
+      operationId: (done as { operationId: string }).operationId,
+    });
+    expect(back.blocked).toBeUndefined();
+    expect(detail("weapon", GUN).uses).toEqual({ 1: count });
+    expect(pins()).not.toBe(untouched); // the pins say who set them
+    // And forward once more.
+    does({
+      do: "undo",
+      operationId: (back as { operationId: string }).operationId,
+    });
+    expect(detail("weapon", GUN).uses).toEqual({ 2: count });
+  });
+});
+
+describe("what differs", () => {
+  test("has the names and units of the form", () => {
+    expect(
+      definitionDifferences(
+        "weapon",
+        { damage: 5, cooldownMs: 100, mode: "beam" },
+        { damage: 8, cooldownMs: 100, reloadMs: 900 },
+      ),
+    ).toEqual([
+      expect.objectContaining({ label: "Damage", change: 3, after: "8" }),
+      expect.objectContaining({ label: "Fire mode", before: "beam" }),
+      expect.objectContaining({ label: "Reload time", after: "900 ms" }),
+    ]);
+  });
+  test("goes into groups", () => {
+    expect(
+      definitionDifferences(
+        "item",
+        { storage: { width: 4, height: 2 } },
+        { storage: { width: 6, height: 2 } },
+      ).map((d) => d.label),
+    ).toEqual(["Container grid: Width"]);
+  });
+});

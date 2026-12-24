@@ -367,6 +367,7 @@ import {
 import * as shipServiceRoutes from "./ship-service-routes";
 import * as contentDefinitions from "./content-definitions";
 import * as developer from "./developer";
+import * as developerDefinitionReads from "./developer-definitions";
 import * as developerLive from "./developer-live";
 import * as developerRead from "./developer-read";
 import { developerSession } from "./developer-tables";
@@ -3434,6 +3435,21 @@ export const developerHistory = db.procedure(t.string(), (ctx) =>
 );
 export const developerDesigns = db.procedure(t.string(), (ctx) =>
   ctx.withTx((tx) => developerLive.developerDesigns(tx)),
+);
+export const developerDefinitionKinds = db.procedure(t.string(), (ctx) =>
+  ctx.withTx((tx) => developerDefinitionReads.developerDefinitionKinds(tx)),
+);
+export const developerDefinitions = db.procedure(
+  { kind: t.string() },
+  t.string(),
+  (ctx, args) =>
+    ctx.withTx((tx) => developerDefinitionReads.developerDefinitions(tx, args)),
+);
+export const developerDefinition = db.procedure(
+  { kind: t.string(), id: t.string() },
+  t.string(),
+  (ctx, args) =>
+    ctx.withTx((tx) => developerDefinitionReads.developerDefinition(tx, args)),
 );
 
 export const ownConstructionInstances = db.view(

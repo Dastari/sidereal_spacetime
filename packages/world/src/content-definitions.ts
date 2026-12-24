@@ -65,7 +65,7 @@ function requireKind(kind: string): DefinitionKind {
 // ---------------------------------------------------------------------------------------------
 // Grants: construction_grant rows on workspace `definitions:<kind>`.
 
-function heldCapabilities(
+export function heldCapabilities(
   ctx: ReadContext,
   kind: DefinitionKind,
   nowMicros: bigint | null,
@@ -165,6 +165,54 @@ function countHeads(ctx: Context, kind: DefinitionKind) {
   return n;
 }
 
+const SEED = new Map(
+  CONTENT_DEFINITION_SEED.map((entry) => [
+    definitionKey(entry.kind, entry.definitionId),
+    entry,
+  ]),
+);
+/** The values the game ships with, for a definition that the registry may not know yet. */
+export const shippedDefinition = (kind: DefinitionKind, id: string) =>
+  SEED.get(definitionKey(kind, id))?.payload;
+export const shippedDefinitions = (kind: DefinitionKind) =>
+  CONTENT_DEFINITION_SEED.filter((entry) => entry.kind === kind);
+/**
+ * Everything made so far follows revision 1, which is what the game ships with until the registry
+ * has a row for it. So that row is written before anything else can become revision 1; otherwise
+ * the first publication would change every existing thing at once.
+ */
+function keepShippedAsFirst(
+  ctx: Context,
+  kind: DefinitionKind,
+  definitionId: string,
+  operationId: string,
+): bigint {
+  const payload = shippedDefinition(kind, definitionId),
+    ref = definitionRef(kind, definitionId, 1n);
+  if (!payload) return 0n;
+  if (ctx.db.contentDefinition.definitionRef.find(ref)) return 1n;
+  const checked = validateDefinition(kind, definitionId, payload);
+  if (!checked.ok)
+    throw new SenderError(
+      `The shipped values are invalid: ${formatIssues(checked.issues)}`,
+    );
+  ctx.db.contentDefinition.insert({
+    definitionRef: ref,
+    definitionKey: definitionKey(kind, definitionId),
+    ...{ kind, definitionId, operationId },
+    revision: 1n,
+    status: "published",
+    payloadJson: checked.canonical,
+    sha256: checked.sha256,
+    validator: checked.validator,
+    source: "seed:" + CONTENT_DEFINITION_SEED_ID,
+    publishedBy: ctx.sender,
+    publishedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    retiredMicros: 0n,
+  });
+  return 1n;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Studio reducers
 
@@ -202,6 +250,9 @@ export function saveDefinitionDraft(
   if (op.replay) return;
   if (!head && countHeads(ctx, kind) >= DEFINITION_LIMITS.definitionsPerKind)
     throw new SenderError("Definition limit reached for this kind");
+  const first = head?.latestRevision
+    ? 0n
+    : keepShippedAsFirst(ctx, kind, args.definitionId, args.operationId);
   const next = {
     definitionKey: key,
     kind,
@@ -209,9 +260,9 @@ export function saveDefinitionDraft(
     revision: args.expectedRevision + 1n,
     draftJson: checked.canonical,
     draftSha256: checked.sha256,
-    draftBaseRevision: head?.currentRevision ?? 0n,
-    latestRevision: head?.latestRevision ?? 0n,
-    currentRevision: head?.currentRevision ?? 0n,
+    draftBaseRevision: head?.currentRevision || first,
+    latestRevision: head?.latestRevision || first,
+    currentRevision: head?.currentRevision || first,
     updatedBy: ctx.sender,
     updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
   };
@@ -301,15 +352,18 @@ export function publishDefinition(
     throw new SenderError(
       `Invalid ${kind} definition: ${formatIssues(checked.issues)}`,
     );
+  const latest =
+    head.latestRevision ||
+    keepShippedAsFirst(ctx, kind, args.definitionId, args.operationId);
   const previous =
-    head.latestRevision > 0n
+    latest > 0n
       ? ctx.db.contentDefinition.definitionRef.find(
-          definitionRef(kind, args.definitionId, head.latestRevision),
+          definitionRef(kind, args.definitionId, latest),
         )
       : null;
   if (previous && previous.sha256 === checked.sha256)
     throw new SenderError(
-      `No change from revision ${head.latestRevision}; nothing to publish`,
+      `No change from revision ${latest}; nothing to publish`,
     );
   const grows = revisionIssues(
     kind,
@@ -328,7 +382,7 @@ export function publishDefinition(
     });
     if (refused) throw new SenderError(refused);
   }
-  const revision = head.latestRevision + 1n;
+  const revision = latest + 1n;
   if (revision > BigInt(DEFINITION_LIMITS.revisionsPerDefinition))
     throw new SenderError("Revision limit reached for this definition");
   const ref = definitionRef(kind, args.definitionId, revision);
