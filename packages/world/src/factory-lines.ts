@@ -1283,6 +1283,10 @@ export function damageFactoryMachineByShot(
   if (!outcome)
     return { damage: 0, targetState: "", targetHp: 0, targetMaxHp: 0 };
 
+  // Wake ship power/repair bays when a shipboard machine is damaged so drones can dispatch.
+  if (!isStationOwned && outcome.applied > 0)
+    wakeShipPower(ctx.db, line.instanceId);
+
   // Public station machines react with the same Watch/wanted rules as other station property.
   if (isStationOwned && cause.actorId)
     shotAtStationProperty(ctx, cause.actorId);
@@ -1488,4 +1492,18 @@ export function repairFactoryMachine(
     repaired = true;
   });
   if (!floor || !repaired) return fail("Unable to repair machine");
+}
+
+/** Complete an autonomous repair-drone mend on a damaged shipboard factory machine (#422). */
+export function repairFactoryMachineByDrone(
+  ctx: Context,
+  lineId: string,
+  machineId: string,
+): boolean {
+  let repaired = false;
+  settleLine(ctx, lineId, (floor) => {
+    const res = repairMachineInFloor(floor, machineId);
+    if (res?.repaired) repaired = true;
+  });
+  return repaired;
 }

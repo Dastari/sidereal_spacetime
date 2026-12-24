@@ -4,6 +4,7 @@ import { emptyLayout } from "./factory-floor-demo";
 import {
   applyScheduledMachineRepairs,
   createFloor,
+  damagedMachinesInFloorState,
   damageMachineInFloor,
   MACHINE_DESTROY_DROP_SHARE,
   MACHINE_MAX_HP,
@@ -275,5 +276,64 @@ describe("factory machine shot damage and destruction (#700)", () => {
         200,
       ),
     ).toEqual([]);
+  });
+
+  it("lists damaged machines with layout centre and scaled patch-kit cost for repair drones (#422)", () => {
+    const catalog = manufacturingCatalog();
+    const layout = {
+      ...emptyLayout(10, 10),
+      machines: [
+        {
+          id: "sm-1",
+          facility: "smelter" as const,
+          size: "sm" as const,
+          x: 2,
+          y: 3,
+          turns: 0 as const,
+        },
+        {
+          id: "md-1",
+          facility: "smelter" as const,
+          size: "md" as const,
+          x: 6,
+          y: 3,
+          turns: 0 as const,
+        },
+      ],
+    };
+    const floor = createFloor(
+      catalog,
+      layout,
+      { "sm-1": "iron-ingot", "md-1": "iron-ingot" },
+      {},
+    );
+    expect(
+      damagedMachinesInFloorState(floor.state.layout, floor.state),
+    ).toEqual([]);
+
+    damageMachineInFloor(floor, "sm-1", 40);
+    damageMachineInFloor(floor, "md-1", 150);
+    expect(
+      damagedMachinesInFloorState(floor.state.layout, floor.state),
+    ).toEqual([
+      {
+        machineId: "md-1",
+        hp: 90,
+        maxHp: 240,
+        hpRatio: 90 / 240,
+        kits: 2,
+        x: 6.5,
+        y: 3.5,
+      },
+      {
+        machineId: "sm-1",
+        hp: 80,
+        maxHp: 120,
+        hpRatio: 80 / 120,
+        kits: 1,
+        x: 2.5,
+        y: 3.5,
+      },
+    ]);
   });
 });
