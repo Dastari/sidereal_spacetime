@@ -232,7 +232,7 @@ export function drawBuildLine(
         drawIcon(ui, { x: r.x + 13, y: middle - 13, w: 26, h: 26 }, icon, {
           color,
         });
-        drawText(ui, name, r.x + 54, middle - 18, { name: true, size: 16 });
+        drawText(ui, name, r.x + 54, middle - 16, { name: true, size: 16 });
         drawText(ui, text, r.x + 54, middle + 3, {
           size: 13,
           color: palette.muted,
