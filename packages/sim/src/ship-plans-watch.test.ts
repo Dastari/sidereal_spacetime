@@ -17,7 +17,7 @@ const TOURS: [ShipPrefabDocumentV1, Place[]][] = [
     LANTERN_PLAN,
     [
       ["bunk", null],
-      ["table", [7, 1.2]],
+      ["table", [7, 0.8]],
       ["washroom", [9, 3]],
       ["helm", [11.2, 0]],
       ["airlock", [8.4, -2.6]],
