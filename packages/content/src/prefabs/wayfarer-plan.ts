@@ -1,7 +1,8 @@
 /**
  * The one Wayfarer that takes the place of the two today: people live on the port side and work on
- * the starboard side of one straight way (wiki `Ships/Ship Layouts`). A plan the owner has not
- * approved: it resolves by id for review, and no list of ships to build, buy or start with has it.
+ * the starboard side of one straight way (wiki `Ships/Ship Layouts`). The owner chose this plan on
+ * 2026-12-24. Until its outside is built it resolves by id only: no list of ships to build, buy or
+ * start with has it.
  */
 import type { ShipPrefabDocumentV1 } from "../ship-prefab";
 import type { Pt } from "../construction-grammar";
