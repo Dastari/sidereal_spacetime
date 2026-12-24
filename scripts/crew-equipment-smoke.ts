@@ -80,7 +80,7 @@ export async function crewEquipmentSmoke(
       assert.equal(JSON.parse(row.payloadJson).equipSlot, wearable.slot);
     }
     const socket = prefabCargoSockets(STARTER_PREFAB, 0, STARTER_CATALOG).find(
-      (s) => s.key === "hold/cargo.standard.medium",
+      (s) => s.key === "cabin/shipyard.equipment.wall-locker",
     )!;
     assert(socket);
     operator(
