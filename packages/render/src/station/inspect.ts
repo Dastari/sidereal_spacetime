@@ -239,8 +239,10 @@ export function createStationInspector(
       staff = vessel.staff.flatMap((person) => {
         const id = stationThingId("staff", person.id);
         // Nobody is met before their body is there.
-        if (!station.rooms.visible.has(person.room) || !sourceOf(id)) return [];
-        const z = decks.get(person.deck)!.elevationM - look.elevationM,
+        const floor = decks.get(person.deck);
+        if (!floor || !station.rooms.visible.has(person.room) || !sourceOf(id))
+          return [];
+        const z = floor.elevationM - look.elevationM,
           at = bodyAt(look.from, look.along, { ...person, z });
         return at === undefined ? [] : [{ id, at }];
       }),
@@ -294,7 +296,18 @@ export function createStationInspector(
         BODY_SLACK_M.person,
       );
     for (const { id, at } of staff) offer(id, at, BODY_SLACK_M.person);
-    return hovering && id && !sources.offers(id) ? undefined : id;
+    const meant = servedAt(id);
+    return hovering && meant && !sources.offers(meant) ? undefined : meant;
+  }
+
+  /** Person, counter and kiosk are one thing: who serves is meant, not the
+   * whole kiosk with its roof (#915). */
+  function servedAt(id: string | undefined) {
+    const vessel = sources.vessel(),
+      person = id && vessel?.staff.find(({ kiosk }) => kiosk === id);
+    if (!person) return id;
+    const staff = stationThingId("staff", person.id);
+    return sourceOf(staff) ? staff : id;
   }
 
   /** What a station thing is made of now; the same object while it stays. */
@@ -311,7 +324,7 @@ export function createStationInspector(
         return vessel.staff.some(
           (p) => p.id === read.id && vessel.station.rooms.visible.has(p.room),
         )
-          ? vessel.staffMeshes(read.id)?.[0]
+          ? vessel.staffBody(read.id)?.meshes[0]
           : undefined;
       case "machine":
         return sources.machines().find((m) => m.id === read.id)?.meshes[0];
@@ -389,13 +402,15 @@ export function createStationInspector(
           .filter((mesh): mesh is Mesh => mesh instanceof Mesh),
         () => within((from as { root: TransformNode }).root),
       );
-    if (read.sort === "staff")
-      // Behind a counter they look the other way from their own frame.
-      return live(id, from, vessel.staffMeshes(read.id)!, () =>
-        within((from as Mesh).parent as TransformNode).multiply(
-          Matrix.RotationY(Math.PI),
-        ),
+    if (read.sort === "staff") {
+      const { meshes, front, turned } = vessel.staffBody(read.id)!;
+      // The still ones look the other way from their own frame.
+      return live(id, from, meshes, () =>
+        turned
+          ? within(front).multiply(Matrix.RotationY(Math.PI))
+          : within(front),
       );
+    }
     if (read.sort === "machine")
       return live(
         id,

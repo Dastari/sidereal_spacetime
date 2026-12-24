@@ -82,10 +82,13 @@ function stand(x: number, y: number, deck = 2) {
   const body = new TransformNode("body", scene),
     box = CreateBox("coat", { size: 0.5 }, scene);
   box.parent = body;
+  const staff: { id: string; kiosk?: string }[] = [],
+    served = new Set<string>();
   const vessel = {
     station: view,
-    staff: [],
-    staffMeshes: () => undefined,
+    staff,
+    staffBody: (id: string) =>
+      served.has(id) ? { meshes: [box], front: body } : undefined,
     thingAt: (
       root: TransformNode,
       _deck: unknown,
@@ -135,6 +138,8 @@ function stand(x: number, y: number, deck = 2) {
     scene,
     canvas,
     people,
+    staff,
+    served,
     onChange,
     onLost,
     offer: (rule: typeof offers) => (offers = rule),
@@ -192,6 +197,20 @@ describe("looking at things on a station", () => {
     s.leave();
     expect(s.canvas.dataset.prefabObject).toBe("");
     expect(s.outlined()).toBe(0);
+  });
+  it("means the person who serves, not the whole kiosk around them (#915)", () => {
+    const s = atDoor(),
+      at = s.screen(s.x, s.y, 1.2),
+      room = s.view.station.decks.get(2)!.openings[0]!.rooms[0]!;
+    s.staff.push({ id: "k", kiosk: s.id, room, deck: -1 } as never);
+    // Nobody is drawn there yet: the thing itself.
+    expect(s.inspector.pick(at)).toBe(s.id);
+    s.served.add("k");
+    (s.view.rooms.visible as Set<string>).add(room);
+    expect(s.inspector.pick(at)).toBe(stationThingId("staff", "k"));
+    s.point(at);
+    expect(s.inspector.state().hover).toBe(stationThingId("staff", "k"));
+    expect(s.outlined()).toBe(1);
   });
   it("looks at a new room bit by bit, and hovers when that is done", () => {
     const s = stand(134, 118);
