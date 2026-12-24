@@ -44,6 +44,7 @@ import {
   ownerSql,
   verifyLifecycleRestart,
 } from "./lifecycle-smoke";
+import { verifyMovingAsteroidRestart } from "./smoke-restart-asteroid";
 import { operatorCall, operatorSql } from "./smoke-operator";
 import { contentDefinitionsSmoke } from "./content-definitions-smoke";
 import { developerSmoke } from "./developer-smoke";
@@ -244,12 +245,22 @@ if (restore) {
       const { connection: b } = await client(evidence.collisionToken);
       try {
         await b.reducers.enterLab({ name: "Smoke Beta" });
-        await wait(
-          () =>
-            sharedBodies(b).some(
-              (r) => r.id === evidence.movingRockId && r.tick > 0n && r.vy > 0,
-            ),
-          "moving asteroid persisted",
+        const sql = ownerSql(host, database);
+        const asteroidRestart = await verifyMovingAsteroidRestart({
+          movingRockId: evidence.movingRockId,
+          sql,
+          readObserverMotion: () => {
+            const betaShip = [...b.db.ownShips.iter()][0];
+            return betaShip
+              ? (b.db.visibleShipMotion.shipId.find(betaShip.id) ?? undefined)
+              : undefined;
+          },
+          readVisibleBodies: () => sharedBodies(b),
+          wait,
+        });
+        console.log(
+          "Moving asteroid restart proof passed: " +
+            JSON.stringify(asteroidRestart),
         );
       } finally {
         b.disconnect();

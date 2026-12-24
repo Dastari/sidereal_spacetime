@@ -92,16 +92,37 @@ export function ownedGameShipAccess(
 
 // Read the large instance row once when a view needs both the revision and
 // access. Keep this local to a single read. All other facts stay live.
-export function readGameShipInstance(
-  ctx: GameShipAccessContext,
+export function readGameShipInstance<C extends GameShipAccessContext>(
+  ctx: C,
   targetInstanceId: string,
 ) {
-  const instance = ctx.db.constructionInstance.id.find(targetInstanceId);
+  const instance = ctx.db.constructionInstance.id.find(
+    targetInstanceId,
+  ) as ReturnType<C["db"]["constructionInstance"]["id"]["find"]>;
   return {
     instance,
     access: (deckId: string) =>
       resolveOwnedAccess(ctx, targetInstanceId, deckId, instance),
   };
+}
+
+/** Reuse an already-fetched construction_instance row within the same view/step call. */
+export function ownedGameShipAccessForInstance(
+  ctx: GameShipAccessContext,
+  targetInstanceId: string,
+  targetDeckId: string,
+  instance: ReturnType<
+    GameShipAccessDatabase["constructionInstance"]["id"]["find"]
+  >,
+  nowMicros?: bigint,
+) {
+  return resolveOwnedAccess(
+    ctx,
+    targetInstanceId,
+    targetDeckId,
+    instance,
+    nowMicros,
+  );
 }
 
 import { hasGameReadAccess } from "./game-read-access";

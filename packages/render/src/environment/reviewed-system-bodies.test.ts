@@ -7,6 +7,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { createReviewedSystemBodies } from "./reviewed-system-bodies";
 import { createYellowStarRuntime } from "./yellow-star-runtime";
 import type { SpaceBodyState } from "./index";
@@ -387,6 +388,34 @@ it("builds a disclosed destination early but shows it only once it is in range",
     // Arrival publishes the prepared result without a second build.
     expect(createYellowStarRuntime).toHaveBeenCalledTimes(2);
     expect(Object.values(roots()).filter(Boolean)).toHaveLength(1);
+  } finally {
+    f.dispose();
+  }
+});
+
+it("hides off-screen bodies outside the camera frustum while keeping them retained for instant re-entry", async () => {
+  const f = fixture();
+  try {
+    const cam = new FreeCamera("cam", Vector3.Zero(), f.scene);
+    cam.minZ = 1;
+    cam.maxZ = 5000;
+    cam.setTarget(new Vector3(0, 0, 100));
+    f.scene.activeCamera = cam;
+    const star = f.ready("star");
+    vi.mocked(createYellowStarRuntime).mockResolvedValueOnce(star);
+    // Star at (x=0, y=-400) -> render (0, -160, +400), inside frustum;
+    // star at (x=0, y=+400) -> render (0, -160, -400), behind camera.
+    const behind = { ...f.body("star"), y: 400, height: -10, radius: 36 };
+    const inFront = { ...f.body("star"), y: -400, height: -10, radius: 36 };
+    f.update([behind]);
+    await Promise.resolve();
+    f.update([behind]);
+    expect(f.manager.stats().retainedBodies).toBe(1);
+    expect(star.root.isEnabled()).toBe(false);
+    // Panning / moving into view re-enables immediately without rebuilding.
+    f.update([inFront]);
+    expect(star.root.isEnabled()).toBe(true);
+    expect(createYellowStarRuntime).toHaveBeenCalledTimes(1);
   } finally {
     f.dispose();
   }

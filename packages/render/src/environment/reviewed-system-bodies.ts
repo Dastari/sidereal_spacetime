@@ -7,7 +7,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
-import type { Plane } from "@babylonjs/core/Maths/math.plane";
+import { Plane } from "@babylonjs/core/Maths/math.plane";
 import { planetRecipe, planetEffects } from "@sidereal/content/environment";
 import { reviewedNativePlanet } from "./reviewed-native-planet-catalog";
 import {
@@ -18,7 +18,12 @@ import { createYellowStarRuntime } from "./yellow-star-runtime";
 import { createNativePlanetAtmosphere } from "./planet-atmosphere";
 import type { createPlanetWorkerClient } from "./planet-worker-client";
 import type { createPlanetShadows } from "./planet-shadows";
-import { bodyWithinRenderRange } from "./body-visibility";
+import {
+  bodyWithinRenderRange,
+  setBodyRenderEnabled,
+  sphereInFrustum,
+  updateBodyFrustumPlanes,
+} from "./body-visibility";
 import type { SpaceBodyState } from "./index";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
@@ -57,6 +62,11 @@ type AdmittedSlot = {
   projected: number;
 };
 const MAX_RETAINED = 3;
+function frustumEnvelope(body: Pick<SpaceBodyState, "kind" | "appearance">) {
+  // Gas giants carry rings and stars carry flares/corona; regular planets need
+  // only a modest margin for clouds, relief and atmosphere.
+  return body.kind === "star" || body.appearance.startsWith("gas") ? 3.2 : 1.35;
+}
 export const isReviewedSystemBody = (
   body: Pick<SpaceBodyState, "appearance">,
 ) =>
@@ -84,6 +94,10 @@ export function createReviewedSystemBodies(
   const selectedIds = new Set<string>();
   const scratchGlowMeshes = new Set<Mesh>();
   const tempPosition = new Vector3();
+  const frustumPlanes: Plane[] = Array.from(
+    { length: 6 },
+    () => new Plane(0, 0, 1, 0),
+  );
   const topSlots: AdmittedSlot[] = Array.from({ length: MAX_RETAINED }, () => ({
     body: undefined,
     position: new Vector3(),
@@ -315,6 +329,10 @@ export function createReviewedSystemBodies(
       const renderHeight = scene.getEngine().getRenderHeight();
       const projScale =
         renderHeight / (2 * Math.tan((scene.activeCamera?.fov ?? 0.5) / 2));
+      const activeFrustum = updateBodyFrustumPlanes(
+        scene.activeCamera,
+        frustumPlanes,
+      );
       let admittedCount = 0;
       for (let i = 0; i < bodies.length; i++) {
         const body = bodies[i];
@@ -443,13 +461,18 @@ export function createReviewedSystemBodies(
           entry.active = entry.pending;
           entry.pending = undefined;
           entry.glowDirty = true;
-          entry.active.runtime!.root.setEnabled(true);
           stop(previous);
         }
         const active = entry.active?.runtime;
         if (active) {
-          active.root.setEnabled(true);
-          syncEntryGlow(entry, active);
+          const inView = sphereInFrustum(
+            position,
+            body.radius * frustumEnvelope(body),
+            activeFrustum,
+          );
+          setBodyRenderEnabled(active.root, inView);
+          if (inView) syncEntryGlow(entry, active);
+          else entry.glowActive = false;
         } else {
           entry.glowActive = false;
         }

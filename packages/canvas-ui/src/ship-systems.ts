@@ -44,6 +44,12 @@ export interface HullRepairInfo {
   readonly refusal?: string;
   readonly materialNote: string;
 }
+export interface RouteRepairInfo {
+  readonly routeId: string;
+  readonly networkLabel: string;
+  readonly refusal?: string;
+  readonly materialNote: string;
+}
 export interface MountBagPart {
   readonly itemId: string;
   readonly name: string;
@@ -73,6 +79,7 @@ export type ComponentDirectory = readonly {
   links: readonly string[];
   ports: readonly string[];
   hullRepair?: HullRepairInfo;
+  routeRepair?: RouteRepairInfo;
   mountFit?: MountFittingInfo;
 }[];
 export type ShipSystemsState = {
@@ -140,6 +147,7 @@ export function createShipSystemsWindow(
     power: (id: string, connected: boolean) => void;
     cover?: (kind: string, on: boolean) => void;
     repairVoxel?: (spotId: string, amount: number) => void;
+    repairRoute?: (routeId: string) => void;
     installFrame?: (mountId: string, deckId: string, frameKind: string) => void;
     socketPart?: (mountId: string, itemId: string) => void;
     unsocketPart?: (mountId: string) => void;
@@ -471,6 +479,42 @@ export function createShipSystemsWindow(
           "Repair hull",
           { x: r.x, y, w: Math.min(200, r.w), h: 36 },
           () => actions.repairVoxel!(repair.spotId, Math.max(0.01, missing)),
+          { variant: "primary", icon: "weld", disabled, fontSize: 14 },
+        );
+        y += 46;
+      }
+      if (entry.details.length) y += lines(y, entry.details, "");
+      return y + 8 - r.y;
+    }
+    if (entry.routeRepair) {
+      const repair = entry.routeRepair;
+      y +=
+        drawFactList(
+          ui,
+          { x: r.x, y, w: r.w, h: 0 },
+          [
+            { label: "Network", value: repair.networkLabel },
+            { label: "Materials", value: repair.materialNote },
+          ],
+          { size: 14 },
+        ) + 12;
+      if (repair.refusal) {
+        y +=
+          drawCallout(
+            ui,
+            "route-repair-refusal-" + repair.routeId,
+            { x: r.x, y, w: r.w, h: 0 },
+            { tone: "warning", title: repair.refusal },
+          ) + 10;
+      }
+      if (actions.repairRoute) {
+        const disabled = !state.ready || !!state.pending || !!repair.refusal;
+        drawButton(
+          ui,
+          "route-repair-" + repair.routeId,
+          "Splice conduit",
+          { x: r.x, y, w: Math.min(200, r.w), h: 36 },
+          () => actions.repairRoute!(repair.routeId),
           { variant: "primary", icon: "weld", disabled, fontSize: 14 },
         );
         y += 46;

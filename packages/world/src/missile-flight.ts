@@ -6,7 +6,7 @@ import type {
   ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import {
-  SHARED_SYSTEM_MAX_SHIPS,
+  SHARED_SYSTEM_MAX_TOTAL_SHIPS,
   SOLAR_SYSTEM_BODY_LIMIT,
 } from "@sidereal/content/shared-system";
 import {
@@ -29,8 +29,13 @@ import {
 } from "@sidereal/sim/eva";
 import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
 import type world from "./index";
+import { activeCharacterFor } from "./active-character";
 import type { ShipMotionRow } from "./shared-world";
-import { spaceObserver, visibleShipIds } from "./shared-world-views";
+import {
+  ownWorldAdmission,
+  spaceObserver,
+  visibleShipIds,
+} from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { applyShipStrike } from "./ship-strike";
 import {
@@ -41,7 +46,7 @@ import {
 } from "./station-defence";
 import { isShipLockedInTransit } from "./transit-gate";
 import { isShipDestroyed } from "./combat-damage";
-import { shipMotionsIn } from "./ship-motion";
+import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -122,7 +127,7 @@ function fieldFor(ctx: Context, systemId: string) {
   const ships: Contact[] = [];
   let count = 0;
   for (const row of shipMotionsIn(ctx.db, systemId)) {
-    if (++count > SHARED_SYSTEM_MAX_SHIPS) return;
+    if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS) return;
     const binding = shipPrefabBinding(ctx.db, row.shipId);
     if (binding && !isShipLockedInTransit(ctx.db, row.shipId))
       ships.push({ ...row, hull: binding.eva });
@@ -499,4 +504,40 @@ export function visibleOrdnanceImpacts(ctx: Reader) {
   return impacts.map((r) =>
     known.has(r.shipId) ? r : { ...r, shipId: "", mountId: "" },
   );
+}
+
+/**
+ * Authoritative incoming-missile warning for people aboard (or piloting) the
+ * targeted ship only. Checks the `by_target_ship` index before touching any
+ * motion table so ships with no missile after them never trigger view
+ * recomputation on ship steps. Uses the same same-system +
+ * `SPACE_DISCOVERY_RADIUS_METERS` detection rule as `visibleMissiles` (there
+ * is no separate running-dark blind rule for passive missile detection).
+ */
+export function ownIncomingMissiles(ctx: Reader) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected || !actor.shipId) return [];
+  const targeted = [
+    ...ctx.db.shipMissileFlight.by_target_ship.filter(actor.shipId),
+  ];
+  if (!targeted.length) return [];
+  const admitted = ownWorldAdmission(ctx)[0];
+  if (!admitted || admitted.shipId !== actor.shipId) return [];
+  if (
+    ctx.db.evaBody?.characterId.find(admitted.characterId) ||
+    ctx.db.stationVisit?.characterId.find(admitted.characterId)
+  )
+    return [];
+  const center = shipMotionOf<ShipMotionRow>(ctx.db, admitted.shipId);
+  if (!center || center.systemId !== admitted.systemId) return [];
+  let count = 0;
+  for (const row of targeted) {
+    if (
+      row.systemId === admitted.systemId &&
+      Math.hypot(row.x - center.x, row.y - center.y) <=
+        SPACE_DISCOVERY_RADIUS_METERS
+    )
+      count++;
+  }
+  return count > 0 ? [{ shipId: admitted.shipId, count }] : [];
 }

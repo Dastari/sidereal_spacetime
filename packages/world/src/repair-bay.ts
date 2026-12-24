@@ -53,16 +53,22 @@ import {
 import type { ShipSystemsInput } from "@sidereal/sim/ship-systems";
 import type { PowerDevice } from "@sidereal/sim/ship-power";
 import { emptyStructure } from "@sidereal/sim/structure-strike";
+import { damagedMachinesInFloorState } from "@sidereal/sim/factory-floor";
+import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { metresToVoxel } from "@sidereal/sim/ship-voxel-damage";
+import { layoutOf } from "./factory-floor-space";
+import { repairFactoryMachineByDrone } from "./factory-lines";
 import {
   REPAIR_PATCH_KIT_ITEM_ID,
+  droneCarriedKits,
   installRepairBay,
   loadDrone,
+  repairPatchKitsForComponent,
   repairPatchKitsForIntegrity,
   stepRepairBay,
   type RepairBay,
 } from "@sidereal/sim/repair-drones";
-import { noteHullRepair } from "./scrap";
+import { noteHullRepair, noteMountRepair } from "./scrap";
 import {
   queueRepairBatch,
   runBatch,
@@ -130,8 +136,7 @@ const unpack = (row: Row): State => JSON.parse(row.stateJson);
 // Leave space for every kit already promised by a job or refundable on recall.
 function patchCapacity({ bench, bay }: Pick<State, "bench" | "bay">) {
   const inProcess = bench.job?.product === "patch-kit" ? bench.job.output : 0;
-  const carried =
-    bay?.drones.reduce((n, d) => n + Number(d.carryingPatch), 0) ?? 0;
+  const carried = bay?.drones.reduce((n, d) => n + droneCarriedKits(d), 0) ?? 0;
   return Math.max(0, REPAIR_STOCK_MAX_STACK - inProcess - carried);
 }
 
@@ -791,14 +796,90 @@ function targets(
     );
     if (!mount || !r.objectId.startsWith("mount:")) continue;
     const key = "m/" + r.id + "/" + r.updatedMicros + "/" + r.revision;
+    const kits = repairPatchKitsForComponent(r.hp, r.maxHp);
     const [vx, vy, vz] = mount.position.map(metresToVoxel);
     ship.damage[key] = {
       cell: { vx, vy, vz, deckIndex: 0 },
       layer: "hull",
       hp: r.hp / r.maxHp,
       revision: 1,
+      kits,
     };
-    finish.set(key, () => repairMount(ctx, shipId, r.id, r.objectId));
+    finish.set(key, () => {
+      repairMount(ctx, shipId, r.id, r.objectId);
+      noteMountRepair(ctx, shipId, r.objectId, kits);
+    });
+  }
+  const factoryLines = ctx.db.factoryLine;
+  const factoryRuns = ctx.db.factoryRun;
+  if (factoryLines?.by_instance && factoryRuns?.lineId) {
+    const lineCandidates = new Map<
+      string,
+      ReturnType<typeof factoryLines.id.find>
+    >();
+    if (scan) {
+      for (const line of factoryLines.by_instance.filter(shipId))
+        lineCandidates.set(line.id, line);
+    } else {
+      for (const claimedKey of claimed) {
+        if (!claimedKey.startsWith("f/")) continue;
+        const raw = claimedKey.slice(
+          2,
+          claimedKey.lastIndexOf("/", claimedKey.lastIndexOf("/") - 1),
+        );
+        const hash = raw.lastIndexOf("#");
+        if (hash <= 0) continue;
+        const lineId = raw.slice(0, hash);
+        if (!lineCandidates.has(lineId))
+          lineCandidates.set(lineId, factoryLines.id.find(lineId));
+      }
+    }
+    const deckIndexOf = (deckId: string) => {
+      const deck = ctx.db.constructionDeck?.id.find(deckId);
+      const sourceId = deck?.sourceDeckId ?? deckId;
+      const match = /^deck-(\d+)$/.exec(sourceId);
+      return match ? Number(match[1]) : 0;
+    };
+    for (const line of lineCandidates.values()) {
+      if (!line || line.instanceId !== shipId || readStationDeckId(line.deckId))
+        continue;
+      const run = factoryRuns.lineId.find(line.id);
+      if (
+        !run ||
+        (!run.stateJson.includes('"broken"') &&
+          !run.stateJson.includes('"health"'))
+      )
+        continue;
+      let damaged: ReturnType<typeof damagedMachinesInFloorState>;
+      try {
+        damaged = damagedMachinesInFloorState(
+          layoutOf(line.layoutJson).layout,
+          JSON.parse(run.stateJson),
+        );
+      } catch {
+        continue;
+      }
+      if (!damaged.length) continue;
+      const deckIndex = deckIndexOf(line.deckId);
+      for (const m of damaged) {
+        const key = `f/${line.id}#${m.machineId}/${m.hp}/${m.kits}`;
+        ship.damage[key] = {
+          cell: {
+            vx: metresToVoxel(line.x + m.x),
+            vy: metresToVoxel(line.y + m.y),
+            vz: metresToVoxel(1),
+            deckIndex,
+          },
+          layer: "hull",
+          hp: m.hpRatio,
+          revision: 1,
+          kits: m.kits,
+        };
+        finish.set(key, () => {
+          repairFactoryMachineByDrone(ctx, line.id, m.machineId);
+        });
+      }
+    }
   }
   return { ship, finish };
 }

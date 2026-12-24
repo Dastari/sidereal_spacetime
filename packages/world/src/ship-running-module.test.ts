@@ -52,6 +52,7 @@ const LEFT_OUT = new Set([
   "shipRunningOrder",
   "shipJetsShown",
   "shipEnginesShown",
+  "shipPlumes",
   "actuatorOutput",
   "constructionFlightConsumption",
   "explorationCursor",

@@ -87,6 +87,12 @@ function factsOf(ctx: Context, shipId: string, systemId: string): TowFacts {
       ![...damage.values()].some(
         ({ componentId, hp, maxHp }) =>
           hp < maxHp && /^(reactor|battery|capacitor)\./.test(componentId),
+      ) &&
+      ![...(db.shipServiceRoute?.by_ship?.filter(shipId) ?? [])].some(
+        (route) => route.severed && route.networkKind === "power",
+      ) &&
+      ![...(db.shipServiceFeedthrough?.by_ship?.filter(shipId) ?? [])].some(
+        (ft) => ft.severed && ft.networkKind === "power",
       ),
   };
 }

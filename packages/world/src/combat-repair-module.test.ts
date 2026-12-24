@@ -5,6 +5,7 @@ import { VOXEL_SIZE_M } from "@sidereal/sim/ship-voxel-damage";
 import * as worldModule from "./index";
 import { applyShipStrike } from "./ship-strike";
 import { applyShipVoxelDamage } from "./ship-voxel-damage";
+import { noteMountRepair, pieceShed } from "./scrap";
 import { shipPrefabBinding } from "./ship-logic";
 import { FED_BASTION_PIN, FED_WREN_PIN } from "./prefab-ship-pins";
 import {
@@ -537,5 +538,77 @@ describe("production world module: combat shields, hull damage, and repair trans
     expect([...harness.db.shipMountTrace.iter()]).toHaveLength(tracesBefore);
     expect([...harness.db.shipAmmoSpent.iter()]).toHaveLength(ammoSpentBefore);
     expect(harness.db.shipDefense.shipId.find(shipId)).toEqual(defenseBefore);
+  });
+
+  test("paid mount repair clears shed record only when kits cover shed scrap, and a ship disabled by a severed power route with no kits can still call a free tow (#422)", () => {
+    const worldCtx = createWorldTestContext({ rngSeed: 42_201 });
+    const { harness } = worldCtx;
+    worldCtx.configureStarterPrefab(FED_WREN_PIN);
+
+    const alice = worldCtx.connectDevPlayer("alice-tow-and-shed");
+    const { shipId } = worldCtx.enterPlayer(alice, "Alice");
+    worldCtx.stepWorldTicks(2);
+
+    // 1. noteMountRepair keeps the shed record until cumulative paid kits cover the shed scrap.
+    const piece = "mount:roof-gun";
+    harness.db.shipPieceShed.insert({
+      key: `${shipId}|${piece}`,
+      shipId,
+      piece,
+      cells: 0,
+      billJson: JSON.stringify({ "iron-ingot": 4 }),
+      kitsSpent: 0,
+    });
+    expect(pieceShed(harness.db, shipId, piece)).toEqual({ "iron-ingot": 4 });
+    // 1 kit does not strictly cover 4 iron-ingot -> keeps shed record, records 1 kit spent.
+    expect(noteMountRepair({ db: harness.db }, shipId, piece, 1)).toBe(false);
+    expect(
+      harness.db.shipPieceShed.key.find(`${shipId}|${piece}`)?.kitsSpent,
+    ).toBe(1);
+    // Spending more kits that cover the shed scrap clears the record via forgetShed.
+    expect(noteMountRepair({ db: harness.db }, shipId, piece, 5)).toBe(true);
+    expect(harness.db.shipPieceShed.key.find(`${shipId}|${piece}`)).toBeNull();
+
+    // 2. A dead ship in another star system with a severed power conduit, brownout, and 0 patch kits can call the free tow home.
+    worldCtx.stepShipPowerTicks(2);
+    const motion = harness.db.shipWorldMotion.shipId.find(shipId)!;
+    harness.db.shipWorldMotion.shipId.update({
+      ...motion,
+      systemId: "frontier-reach",
+    });
+    const power = harness.db.shipPowerState.shipId.find(shipId)!;
+    harness.db.shipPowerState.shipId.update({
+      ...power,
+      brownout: true,
+      corePowered: false,
+    });
+    const compiled = harness.db.constructionFlightCompiled.shipId.find(shipId);
+    if (compiled) {
+      const env = JSON.parse(compiled.envelopeJson);
+      harness.db.constructionFlightCompiled.shipId.update({
+        ...compiled,
+        envelopeJson: JSON.stringify({ ...env, forward: 0 }),
+      });
+    }
+    harness.db.shipServiceRoute.insert({
+      key: `${shipId}/pwr-main`,
+      shipId,
+      routeId: "pwr-main",
+      deckId: "deck-0",
+      networkKind: "power",
+      fromNodeId: "mount:reactor",
+      toNodeId: "mount:core",
+      waypointsJson: JSON.stringify([
+        [0, 0],
+        [1, 0],
+      ]),
+      severed: true,
+      severedByCellJson: "{}",
+      revision: 1n,
+    });
+    harness.withReducerTx(alice.auth, (ctx) => {
+      worldModule.callShipTow(ctx, { call: true });
+    });
+    expect(harness.db.shipTow.shipId.find(shipId)).toBeDefined();
   });
 });

@@ -9,6 +9,10 @@ type Point = [number, number, number];
 export const REPAIR_PATCH_KIT_ITEM_ID = "patch-kit";
 /** Patch kits required to mend one damaged voxel cell (integrity delta in `(0, 1]`). */
 export const REPAIR_PATCH_KITS_PER_CELL = 1;
+/** Patch kits required to splice one severed under-floor service conduit (#422). */
+export const SERVICE_ROUTE_REPAIR_PATCH_KITS = 1;
+/** Missing component HP covered by one patch kit during repair-drone mount repair (#422). */
+export const COMPONENT_REPAIR_HP_PER_KIT = 120;
 
 /**
  * Patch kits spent to restore `repairedIntegrity` (in `(0, 1]`) of a damaged hull voxel.
@@ -18,6 +22,18 @@ export function repairPatchKitsForIntegrity(repairedIntegrity: number): number {
   if (!Number.isFinite(repairedIntegrity) || repairedIntegrity <= 0) return 0;
   return Math.max(1, Math.ceil(repairedIntegrity * REPAIR_PATCH_KITS_PER_CELL));
 }
+
+/**
+ * Patch kits spent by a repair drone to restore a damaged ship mount component
+ * (1 kit per started 120 HP missing, matching machine repair scaling).
+ */
+export function repairPatchKitsForComponent(hp: number, maxHp: number): number {
+  if (!Number.isFinite(hp) || !Number.isFinite(maxHp) || maxHp <= 0) return 0;
+  const missing = Math.max(0, maxHp - Math.max(0, hp));
+  if (missing <= 0) return 0;
+  return Math.max(1, Math.ceil(missing / COMPONENT_REPAIR_HP_PER_KIT));
+}
+
 export interface RepairDrone {
   slot: number;
   position: Point;
@@ -26,6 +42,21 @@ export interface RepairDrone {
   targetRevision?: number;
   workMs: number;
   carryingPatch: boolean;
+  /** Exact patch kits currently carried by this drone (defaults to 1 when `carryingPatch` is true). */
+  carriedKits?: number;
+}
+
+/** Exact patch kits held by a drone (backwards-compatible with older persisted bay snapshots). */
+export function droneCarriedKits(
+  drone: Pick<RepairDrone, "carryingPatch" | "carriedKits">,
+): number {
+  if (
+    typeof drone.carriedKits === "number" &&
+    Number.isSafeInteger(drone.carriedKits) &&
+    drone.carriedKits > 0
+  )
+    return drone.carriedKits;
+  return drone.carryingPatch ? REPAIR_PATCH_KITS_PER_CELL : 0;
 }
 export interface RepairBay {
   origin: Point;
@@ -106,16 +137,22 @@ export function stepRepairBay(
         !((stock[REPAIR_PATCH_KIT_ITEM_ID] ?? 0) >= REPAIR_PATCH_KITS_PER_CELL)
       )
         continue;
+      const available = stock[REPAIR_PATCH_KIT_ITEM_ID] ?? 0;
+      const kitsFor = (f: Structure["damage"][string]) =>
+        typeof f.kits === "number" && Number.isSafeInteger(f.kits) && f.kits > 0
+          ? f.kits
+          : repairPatchKitsForIntegrity(Math.max(0.01, 1 - f.hp));
       const candidate = Object.entries(ship.damage)
         .filter(
           ([id, f]) =>
             !assigned.has(id) &&
+            available >= kitsFor(f) &&
             distance(bay.origin, voxelToMetresCenter(f.cell)) <= bay.rangeM,
         )
         .sort((a, b) => a[1].hp - b[1].hp || a[1].revision - b[1].revision)[0];
       if (!candidate) continue;
       const [id, f] = candidate;
-      const kits = repairPatchKitsForIntegrity(Math.max(0.01, 1 - f.hp));
+      const kits = kitsFor(f);
       if (!((stock[REPAIR_PATCH_KIT_ITEM_ID] ?? 0) >= kits)) continue;
       reserveMaterials(stock, { [REPAIR_PATCH_KIT_ITEM_ID]: kits });
       assigned.add(id);
@@ -123,16 +160,19 @@ export function stepRepairBay(
       d.target = id;
       d.targetRevision = f.revision;
       d.carryingPatch = true;
+      d.carriedKits = kits;
     }
     active = true;
     const flaw = d.target ? ship.damage[d.target] : undefined;
     if (!enabled || !flaw || flaw.revision !== d.targetRevision) recall(d);
     if (d.phase === "return") {
       if (fly(d, bay.origin, ms / 1000)) {
-        if (d.carryingPatch)
+        const refund = droneCarriedKits(d);
+        if (refund > 0)
           stock[REPAIR_PATCH_KIT_ITEM_ID] =
-            (stock[REPAIR_PATCH_KIT_ITEM_ID] ?? 0) + REPAIR_PATCH_KITS_PER_CELL;
+            (stock[REPAIR_PATCH_KIT_ITEM_ID] ?? 0) + refund;
         d.carryingPatch = false;
+        delete d.carriedKits;
         d.phase = "docked";
       }
       continue;
@@ -148,6 +188,7 @@ export function stepRepairBay(
       if (d.workMs >= (flaw!.hp === 0 ? 6000 : 3000)) {
         delete ship.damage[d.target!];
         d.carryingPatch = false;
+        delete d.carriedKits;
         recall(d);
       }
     }

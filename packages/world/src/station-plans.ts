@@ -1,20 +1,58 @@
 /**
  * The one place where the server turns a hosted station into its compiled plan.
- * Plans ship with the game for now. A station that players build will keep its
- * plan in a table: read it in `planDocument`; nothing else has to change.
+ * Checks published developer station plan revisions in `constructionBlueprint`
+ * (`developer:station`) first and falls back to the plans shipped with the game.
  */
+import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import {
   hostedStation,
   type CompiledStation,
   type StationPlanDocument,
   type StationPlanRef,
 } from "@sidereal/sim/station-structure";
+import {
+  DEVELOPER_STATION_WORKSPACE,
+  parseStationPlanBlueprint,
+} from "@sidereal/sim/station-draft";
+
+interface BlueprintLookupDb {
+  readonly constructionBlueprint?: {
+    readonly by_workspace?: {
+      filter(workspaceId: string): Iterable<{
+        readonly draftId: string;
+        readonly sourceRevision: bigint;
+        readonly canonical: string;
+      }>;
+    };
+  };
+}
 
 /** Undefined: use the plan that ships with the game. */
 const planDocument = (
-  _db: unknown,
-  _ref: StationPlanRef,
-): StationPlanDocument | undefined => undefined;
+  db: unknown,
+  ref: StationPlanRef,
+): StationPlanDocument | undefined => {
+  const byWs = (db as BlueprintLookupDb | undefined)?.constructionBlueprint
+    ?.by_workspace;
+  if (!byWs) return undefined;
+  const wantedRev = BigInt(ref.planRevision);
+  for (const bp of byWs.filter(DEVELOPER_STATION_WORKSPACE)) {
+    if (bp.draftId === ref.planId && bp.sourceRevision === wantedRev) {
+      try {
+        const plan = parseStationPlanBlueprint(bp.canonical);
+        return {
+          plan,
+          furnish:
+            ref.planId === KEYSTONE_PLAN.id ? KEYSTONE_FURNISH : undefined,
+        };
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
+};
 
 export const stationStructureFor = (
   db: unknown,

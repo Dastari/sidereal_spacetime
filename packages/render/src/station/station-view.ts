@@ -720,6 +720,7 @@ export function createStationView(
       for (const id of visible) {
         const view = rooms.get(id),
           state = shown.get(id)!;
+        let roomChanged = moved;
         if (sliced)
           while (true) {
             if (started && performance.now() > until) {
@@ -728,21 +729,22 @@ export function createStationView(
             }
             if (!view?.furniture.update(frame.player, id === own, 1)) break;
             // Something is made in every frame, however slow the computer.
-            started = changed = true;
+            started = changed = roomChanged = true;
           }
         else if (view?.furniture.update(frame.player, id === own, most)) {
-          changed = true;
+          changed = roomChanged = true;
           most--;
         }
         view?.sides.forEach(({ side, full, low }, i) => {
           const isLow = stationWallIsLow(side, cutFrom, frame.toCamera);
           if (state[i] === isLow) return;
           state[i] = isLow;
-          changed = true;
+          changed = roomChanged = true;
           for (const mesh of full) mesh.setEnabled(!isLow);
           for (const mesh of low) mesh.setEnabled(isLow);
           for (const listener of cut) listener(id, side.normal, isLow);
         });
+        if (roomChanged) view?.syncBatches();
       }
       if (changed) light();
       if (glow.sync() || fading) changed = true;
@@ -794,7 +796,7 @@ export function createStationView(
       let triangles = 0,
         draws = 0;
       const count = (mesh: AbstractMesh) => {
-        if (!mesh.isEnabled()) return;
+        if (!mesh.isEnabled() || !mesh.isVisible) return;
         draws++;
         triangles += (mesh.getIndices()?.length ?? 0) / 3;
       };
