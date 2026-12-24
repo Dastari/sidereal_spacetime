@@ -108,6 +108,13 @@ const words = (error: unknown) =>
     /^(SenderError|Error): /,
     "",
   );
+interface Looking {
+  readonly title: string;
+  readonly accept: string;
+  readonly change: DeveloperChange;
+  plan?: DeveloperPlan;
+  pending?: boolean;
+}
 export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
   const review = createDeveloperReview(ui, "developer-review"),
     naming = createDeveloperNameDialog(ui, "developer-name"),
@@ -117,15 +124,7 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
     historyTrouble = "",
     designs: Readonly<Record<VesselKind, readonly Design[]>> | undefined;
   /** The change that is being looked at. */
-  let looking:
-    | {
-        readonly title: string;
-        readonly accept: string;
-        readonly change: DeveloperChange;
-        plan?: DeveloperPlan;
-        pending?: boolean;
-      }
-    | undefined;
+  let looking: Looking | undefined;
   let named:
     | {
         title: string;
@@ -194,9 +193,8 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
     always = false,
   ) => {
     if (looking) return;
-    const mine = (looking = { title, accept, change } as NonNullable<
-      typeof looking
-    >);
+    const mine: Looking = { title, accept, change };
+    looking = mine;
     if (always) review.open();
     try {
       const plan = await tryOut(change);
@@ -206,7 +204,7 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
         looking = undefined;
         return;
       }
-      looking.plan = plan;
+      mine.plan = plan;
       if (!always) review.open();
     } catch (error) {
       if (looking === mine) {
@@ -324,7 +322,8 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
       at = host.vessel(kind, thing.id);
     if (!at) return;
     carry({
-      ...{ kind, title: `Moving ${at.name}`, systemId: at.systemId },
+      kind,
+      ...{ title: `Moving ${at.name}`, systemId: at.systemId },
       outline: (kind === "ship" ? shipOutline : stationOutline)(at.design),
       ...{ heading: at.heading, from: at },
       change: (to) => ({ do: "move", kind, id: thing.id, to }),
@@ -342,7 +341,8 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
   const place = (kind: VesselKind, design: Design) =>
     askName("What is it called?", design.name, "Choose a place", (name) =>
       carry({
-        ...{ kind, title: `Placing ${name}`, systemId: host.systemId() },
+        kind,
+        ...{ title: `Placing ${name}`, systemId: host.systemId() },
         outline: (kind === "ship" ? shipOutline : stationOutline)(design.id),
         heading: 0,
         change: (to) => ({ do: "make", kind, design: design.id, name, to }),
@@ -357,7 +357,8 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
         "Choose a place",
         (name) =>
           carry({
-            ...{ kind, title: `Placing ${name}`, systemId: at.systemId },
+            kind,
+            ...{ title: `Placing ${name}`, systemId: at.systemId },
             outline: (kind === "ship" ? shipOutline : stationOutline)(
               at.design,
             ),

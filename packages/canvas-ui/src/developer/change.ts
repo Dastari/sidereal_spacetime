@@ -68,8 +68,12 @@ export function createDeveloperReview(ui: CanvasUI, id: string) {
         subtitle: blocked
           ? "Nothing has changed."
           : "Nothing has changed yet. This is what will happen in the running game.",
-        icon: "wrench",
-        tone: blocked ? "danger" : plan?.warnings.length ? "warning" : "primary",
+        icon: iconPainter("wrench"),
+        tone: blocked
+          ? "danger"
+          : plan?.warnings.length
+            ? "warning"
+            : "primary",
         initialFocus: id + "-cancel",
         onClose: p.closed,
         actions: [
@@ -153,7 +157,7 @@ export function createDeveloperNameDialog(ui: CanvasUI, id: string) {
       dialog.draw({
         size: "sm",
         title: p.title,
-        icon: "edit",
+        icon: iconPainter("edit"),
         initialFocus: id + "-text",
         onClose: p.closed,
         actions: [
