@@ -341,6 +341,15 @@ export const CharacterAppearanceStatus = __t.object("CharacterAppearanceStatus",
 });
 export type CharacterAppearanceStatus = __Infer<typeof CharacterAppearanceStatus>;
 
+export const CharacterCargoReach = __t.object("CharacterCargoReach", {
+  id: __t.string(),
+  instanceId: __t.string(),
+  deckId: __t.string(),
+  stamp: __t.string(),
+  rootsJson: __t.string(),
+});
+export type CharacterCargoReach = __Infer<typeof CharacterCargoReach>;
+
 export const CharacterCreationReceipt = __t.object("CharacterCreationReceipt", {
   characterId: __t.string(),
   operationId: __t.string(),
@@ -2039,6 +2048,12 @@ export const FieldAsteroid = __t.object("FieldAsteroid", {
 });
 export type FieldAsteroid = __Infer<typeof FieldAsteroid>;
 
+export const GameReadAccess = __t.object("GameReadAccess", {
+  owner: __t.identity(),
+  allowed: __t.bool(),
+});
+export type GameReadAccess = __Infer<typeof GameReadAccess>;
+
 export const GameShipAccess = __t.object("GameShipAccess", {
   shipId: __t.string(),
   instanceId: __t.string(),
@@ -2329,6 +2344,7 @@ export const ItemRoll = __t.object("ItemRoll", {
   mark: __t.u8(),
   skin: __t.string(),
   silencerId: __t.string(),
+  silencerSource: __t.string(),
 });
 export type ItemRoll = __Infer<typeof ItemRoll>;
 
@@ -3867,6 +3883,7 @@ export const ShipCover = __t.object("ShipCover", {
   kind: __t.string(),
   itemId: __t.string(),
   fittedMicros: __t.u64(),
+  source: __t.string(),
 });
 export type ShipCover = __Infer<typeof ShipCover>;
 
@@ -3991,6 +4008,13 @@ export const ShipEnginesShown = __t.object("ShipEnginesShown", {
   percent: __t.byteArray(),
 });
 export type ShipEnginesShown = __Infer<typeof ShipEnginesShown>;
+
+export const ShipExterior = __t.object("ShipExterior", {
+  shipId: __t.string(),
+  publishedExteriorAssetId: __t.string(),
+  appearanceRevision: __t.u64(),
+});
+export type ShipExterior = __Infer<typeof ShipExterior>;
 
 export const ShipFuelShown = __t.object("ShipFuelShown", {
   shipId: __t.string(),
@@ -4305,6 +4329,7 @@ export const ShipPieceShed = __t.object("ShipPieceShed", {
   piece: __t.string(),
   cells: __t.u32(),
   billJson: __t.string(),
+  kitsSpent: __t.u32(),
 });
 export type ShipPieceShed = __Infer<typeof ShipPieceShed>;
 
@@ -5793,6 +5818,7 @@ export const SystemBody = __t.object("SystemBody", {
   height: __t.f64(),
   massKg: __t.f64(),
   charted: __t.bool(),
+  name: __t.string(),
 });
 export type SystemBody = __Infer<typeof SystemBody>;
 
