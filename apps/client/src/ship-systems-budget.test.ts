@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { compilePrefabShipSystems } from "@sidereal/sim/prefab-ship-systems";
 import {
@@ -27,7 +27,7 @@ test("the client estimate is the shared compile over the visited instance docume
 });
 
 test("the estimate follows the owner's damage rows", () => {
-  const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const wren = prefabById("fed.s.wren")!;
   const reactor = wren.mounts.find((m) => m.component.startsWith("reactor."))!;
   const hit = estimateShipSystems(instanceJson(wren), [
     { objectId: `mount:${reactor.id}`, performance: 0 },

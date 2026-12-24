@@ -13,7 +13,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { afterEach, expect, it, vi } from "vitest";
 import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
@@ -48,9 +48,7 @@ function fixture(prefab = false) {
   scene.useRightHandedSystem = true;
   const vessel = new TransformNode("vessel", scene),
     lighting = createConstructionLighting(scene, []);
-  const doc = prefab
-    ? PREFAB_SHIPS.find((d) => d.id === "fed.s.wren")!
-    : undefined;
+  const doc = prefab ? prefabById("fed.s.wren")! : undefined;
   const changed = vi.fn();
   const cargo = createShipCargo(
     scene,

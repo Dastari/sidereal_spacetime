@@ -95,7 +95,7 @@ test("what fits into the cargo rooms of every ship", () => {
       "fed.l.kestrel-fleet cargo",
     ],
     nothing: [
-      "fed.s.wren hold",
+      "fed.s.wren-plan hold",
       "fed.m.crest cargo",
       "rj.s.jackal hold",
       "rj.m.marauder cargo",

@@ -204,6 +204,7 @@ export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
     ...commandPost([27.5, -1.5]),
     fixture("map-table", "cabin.table.map", [24.3, -2.6], "fore"),
     fixture("arms", "cabin.locker.gun", [24.2, 3.75], "fore"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [26, -0.5], "fore"),
   ],
   wakeBeside: "bunk-b",
   logic: lockLogic({

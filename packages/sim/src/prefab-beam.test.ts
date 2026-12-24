@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { withBow } from "@sidereal/content/bow-profiles";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
@@ -19,7 +19,7 @@ import { prefabToShipMetres } from "./prefab-construction";
 import { every } from "@sidereal/content/test-every";
 
 const catalog = defaultPrefabComponentCatalog();
-const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+const wren = prefabById("fed.s.wren")!;
 const model = prefabBeamModel(wren, catalog);
 const toShip = prefabToShipMetres(wren);
 /** Aim angle (0 = ship +y / fore) towards a plan direction. */

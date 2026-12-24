@@ -13,7 +13,7 @@ const legacyDoc = readShipPrefab(
     ),
   ),
 );
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { WAYFARER_GAMEPLAY_OBJECTS } from "@sidereal/content/wayfarer-authored-gameplay";
 import {
@@ -178,7 +178,7 @@ test("deleted objects cannot resurface and original sources and other prefabs re
   ).toBeUndefined();
   expect(() => planFurnishingEdit(doc, deleted, edit(id))).toThrow(/deleted/);
   expect(JSON.stringify(doc)).toBe(bytes);
-  const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const wren = prefabById("fed.s.wren")!;
   expect(prefabShipObjects(wren, catalog, deleted)).toEqual(
     prefabShipObjects(wren, catalog),
   );

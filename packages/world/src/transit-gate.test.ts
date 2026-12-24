@@ -23,7 +23,7 @@ vi.mock("./construction-pilot-authority", () => ({
   canConsumeConstructionPilot: () => mockConstructionPilotAllowed,
 }));
 
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { prefabEvaModel } from "@sidereal/sim/eva";
@@ -109,7 +109,7 @@ function mockTable(
 }
 
 function makeFixture() {
-  const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const wren = prefabById("fed.s.wren")!;
   const catalog = defaultPrefabComponentCatalog();
   const wrenDocJson = JSON.stringify(prefabConstructionDocument(wren, catalog));
   const wrenEva = prefabEvaModel(wren, catalog);

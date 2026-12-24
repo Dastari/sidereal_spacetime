@@ -182,9 +182,10 @@ export const KESTREL_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("kitchen-5", kitchen, [17.1, 5.05], "starboard"),
     fixture("cabinet-3", locker, [19.3, 3.75], "aft"),
     fixture("cabinet-4", locker, [19.3, 4.5], "aft"),
-    fixture("bed-1", bed, [20.4, 4], "port"),
+    fixture("bed-1", bed, [20.4, 4], "starboard"),
     fixture("desk-1", bench, [25.2, 1.2], "port"),
     fixture("maps-1", table, [28.15, -0.5], "port"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [32.5, -0.5], "fore"),
   ],
   wakeBeside: "bunk-a",
   logic: lockLogic({

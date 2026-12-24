@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
 import { blankShipPrefab } from "@sidereal/content/ship-prefab";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 
 vi.mock("spacetimedb/server", () => ({
   SenderError: class extends Error {},
@@ -296,7 +296,7 @@ test("applyShipDraftOperation enforces grants, CAS, idempotency and executes end
   });
 
   // 3. Place aft engine mount (rev 3 -> 4).
-  const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const wren = prefabById("fed.s.wren")!;
   const engineComp = wren.mounts.find(
     (m) => m.attach === "face" && m.normal === "aft",
   )!.component;
@@ -441,7 +441,7 @@ test("applyShipDraftOperation rejects auto-decor fields, roof-blocked mounts and
   ).toThrow(/autoDecor/);
 
   // Reject roof mount obstructed by deck 1.
-  const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const wren = prefabById("fed.s.wren")!;
   const roofWeapon = wren.mounts.find((m) => m.attach === "top" && m.tile)!;
   const roofTile = wren.mountTiles!.find((t) => t.id === roofWeapon.tile)!;
   expect(() =>
