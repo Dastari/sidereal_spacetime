@@ -50,6 +50,8 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { cargoContainerCollision } from "@sidereal/sim/cargo-containers";
+import { withLines } from "@sidereal/sim/factory-line-designs";
+import { jumpDriveDeckObstacles } from "@sidereal/sim/jump-drive-place";
 import { prefabDeckObstacles } from "@sidereal/sim/prefab-deck-objects";
 import { FURNISHING_DEFAULT } from "@sidereal/content/wayfarer-furnishings";
 import type { ConstructionRenderInput } from "./construction-instance";
@@ -145,6 +147,31 @@ test("a prefab deck follows logic doors and placed cargo, and says when it is ex
   expect(loaded.frames[0].obstacles.length).toBe(
     shut.frames[0].obstacles.length + 1,
   );
+  const expectedDrive = jumpDriveDeckObstacles(doc, catalog, "large", 0);
+  const withDrive = source.resolve({
+    deckId,
+    logicDoors: new Map([
+      [doorId, false],
+      [otherId, false],
+    ]),
+    jumpDrive: "large",
+  });
+  expect(withDrive.exact).toBe(true);
+  expect(withDrive.frames[0]).toEqual(withLines(shut.frames[0], expectedDrive));
+  expect(
+    withDrive.frames[0].obstacles.some((o) => o.id === "jump-drive:drive"),
+  ).toBe(true);
+  expect(
+    withDrive.frames[0].obstacles.some((o) => o.id === "jump-drive:tank"),
+  ).toBe(true);
+  const withoutDrive = source.resolve({
+    deckId,
+    logicDoors: new Map([
+      [doorId, false],
+      [otherId, false],
+    ]),
+  });
+  expect(withoutDrive.frames[0]).toEqual(shut.frames[0]);
 });
 
 test("a deck with native doors is never called exact", () => {
