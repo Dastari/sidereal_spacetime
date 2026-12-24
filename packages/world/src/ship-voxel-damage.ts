@@ -29,6 +29,11 @@ import {
 } from "./repair-bay";
 import { noteHullRepair } from "./scrap";
 import { severRoutesAtWorldCell } from "./ship-service-routes";
+import {
+  invalidateShipVoxelBreaches,
+  trackHullBreach,
+} from "./compartment-pressure";
+import { touchShipAtmosphere } from "./airlock-field";
 import { G } from "@sidereal/content/construction-grammar";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 import { worldToShip } from "@sidereal/sim/eva";
@@ -381,6 +386,8 @@ export function applyShipVoxelDamage(
       impact.radiusM,
     );
   }
+  if (breachedCount > 0) trackHullBreach(ctx, shipId);
+  else if (affectedCount > 0) invalidateShipVoxelBreaches(shipId);
 
   return { shipId, affectedCount, breachedCount, cells };
 }
@@ -570,6 +577,7 @@ export function repairShipVoxel(
   );
 
   const nextRevision = row.revision + 1n;
+  const wasBreached = isVoxelBreached(row.integrity);
   if (repair.restoredIntact) {
     ctx.db.shipVoxelDamage.id.delete(row.id);
   } else {
@@ -581,6 +589,10 @@ export function repairShipVoxel(
     });
   }
   noteHullRepair(ctx, args.shipId, coord, kitsNeeded);
+  if (wasBreached) {
+    invalidateShipVoxelBreaches(row.shipId);
+    touchShipAtmosphere(ctx, row.shipId);
+  }
   ctx.db.shipVoxelRepairReceipt.insert({
     operationId: receiptKey,
     principal: ctx.sender,

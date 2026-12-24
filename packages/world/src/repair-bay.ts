@@ -7,6 +7,8 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
+import { touchShipAtmosphere } from "./airlock-field";
+import { invalidateShipVoxelBreaches } from "./compartment-pressure";
 import { prefabBindingOf } from "./combat-damage";
 import { constructionCollision } from "./construction-doors";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
@@ -820,6 +822,8 @@ function targets(
         r,
         repairPatchKitsForIntegrity(Math.max(0.01, 1 - r.integrity)),
       );
+      invalidateShipVoxelBreaches(shipId);
+      touchShipAtmosphere(ctx, shipId);
     });
   }
   for (const r of scan
