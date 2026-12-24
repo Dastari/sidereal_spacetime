@@ -196,4 +196,149 @@ describe("compartment pressure atmosphere model", () => {
     expect(recovered.get("hall")).toBe(75);
     expect(recovered.get("bridge")).toBe(COMPARTMENT_PRESSURE.nominalKpa);
   });
+
+  it("scales hull leaks by hole size (cells / 16) and lets powered life support fight small leaks (#892)", () => {
+    // 1 lost cell (1/16 -> 1.5625 kPa/s) and 8 lost cells (0.5 m -> 12.5 kPa/s) hold against 15 kPa/s life support.
+    for (const cells of [1, 8]) {
+      const next = stepCompartmentNetwork(
+        [
+          {
+            id: "hull-room",
+            pressureKpa: COMPARTMENT_PRESSURE.nominalKpa,
+            volume: 10,
+            vented: false,
+            breached: false,
+            hullLeakFraction: cells / COMPARTMENT_PRESSURE.fullLeakHullCells,
+          },
+        ],
+        [],
+        5,
+        true,
+      );
+      expect(next.get("hull-room")).toBe(COMPARTMENT_PRESSURE.nominalKpa);
+    }
+
+    // Unpowered 1-cell hole drains slowly at 25/16 = 1.5625 kPa/s.
+    const unpowered = stepCompartmentNetwork(
+      [
+        {
+          id: "hull-room",
+          pressureKpa: COMPARTMENT_PRESSURE.nominalKpa,
+          volume: 10,
+          vented: false,
+          breached: false,
+          hullLeakFraction: 1 / COMPARTMENT_PRESSURE.fullLeakHullCells,
+        },
+      ],
+      [],
+      4,
+      false,
+    );
+    expect(unpowered.get("hull-room")).toBeCloseTo(
+      COMPARTMENT_PRESSURE.nominalKpa - (25 / 16) * 4,
+      4,
+    );
+
+    // 12 lost cells (18.75 kPa/s vs 15 kPa/s life support -> -3.75 kPa/s) in a room open to a
+    // powered neighbour settles at a lower steady-state pressure and then stops changing.
+    let state = new Map<string, number>([
+      ["holed", COMPARTMENT_PRESSURE.nominalKpa],
+      ["next", COMPARTMENT_PRESSURE.nominalKpa],
+    ]);
+    const links = [{ a: "holed", b: "next", widthM: 1 }];
+    for (let i = 0; i < 40; i++) {
+      state = stepCompartmentNetwork(
+        [
+          {
+            id: "holed",
+            pressureKpa: state.get("holed")!,
+            volume: 20,
+            vented: false,
+            breached: false,
+            hullLeakFraction: 12 / COMPARTMENT_PRESSURE.fullLeakHullCells,
+          },
+          {
+            id: "next",
+            pressureKpa: state.get("next")!,
+            volume: 20,
+            vented: false,
+            breached: false,
+          },
+        ],
+        links,
+        0.5,
+        true,
+      );
+    }
+    expect(state.get("holed")!).toBeLessThan(COMPARTMENT_PRESSURE.nominalKpa);
+    expect(state.get("holed")!).toBeGreaterThan(
+      COMPARTMENT_PRESSURE.breathableThresholdKpa,
+    );
+    // Once settled at steady state, further steps return exact unchanged pressures.
+    const afterSettle = stepCompartmentNetwork(
+      [
+        {
+          id: "holed",
+          pressureKpa: state.get("holed")!,
+          volume: 20,
+          vented: false,
+          breached: false,
+          hullLeakFraction: 12 / COMPARTMENT_PRESSURE.fullLeakHullCells,
+        },
+        {
+          id: "next",
+          pressureKpa: state.get("next")!,
+          volume: 20,
+          vented: false,
+          breached: false,
+        },
+      ],
+      links,
+      0.05,
+      true,
+    );
+    expect(afterSettle.get("holed")).toBe(state.get("holed"));
+    expect(afterSettle.get("next")).toBe(state.get("next"));
+
+    // 16 lost cells (1.0 m full breach) empties the room and open neighbour while a closed room holds.
+    let full = new Map<string, number>([
+      ["holed", COMPARTMENT_PRESSURE.nominalKpa],
+      ["open-next", COMPARTMENT_PRESSURE.nominalKpa],
+      ["closed-next", COMPARTMENT_PRESSURE.nominalKpa],
+    ]);
+    for (let i = 0; i < 20; i++) {
+      full = stepCompartmentNetwork(
+        [
+          {
+            id: "holed",
+            pressureKpa: full.get("holed")!,
+            volume: 10,
+            vented: false,
+            breached: false,
+            hullLeakFraction: 1,
+          },
+          {
+            id: "open-next",
+            pressureKpa: full.get("open-next")!,
+            volume: 10,
+            vented: false,
+            breached: false,
+          },
+          {
+            id: "closed-next",
+            pressureKpa: full.get("closed-next")!,
+            volume: 10,
+            vented: false,
+            breached: false,
+          },
+        ],
+        [{ a: "holed", b: "open-next", widthM: 1 }],
+        1,
+        true,
+      );
+    }
+    expect(full.get("holed")).toBe(0);
+    expect(full.get("open-next")).toBe(0);
+    expect(full.get("closed-next")).toBe(COMPARTMENT_PRESSURE.nominalKpa);
+  });
 });

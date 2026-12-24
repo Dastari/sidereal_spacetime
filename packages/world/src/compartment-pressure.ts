@@ -89,9 +89,32 @@ interface CompartmentGeometry {
   readonly rooms: readonly CompartmentRoomGeometry[];
   readonly openEdges: readonly CompartmentAirLink[];
   readonly interiorDoors: readonly CompartmentInteriorDoor[];
+  readonly logicDoorIds: ReadonlySet<string>;
+  readonly remappedOpeningId: ReadonlyMap<string, string>;
 }
 
 const geometryCache = new WeakMap<ShipPrefabDocumentV1, CompartmentGeometry>();
+
+interface VoxelBreachSummary {
+  readonly hullLeakCells: ReadonlyMap<string, number>;
+  readonly breachLinks: readonly CompartmentAirLink[];
+}
+
+interface VoxelBreachCacheEntry {
+  readonly tableRef: unknown;
+  readonly revision: bigint;
+  readonly summary: VoxelBreachSummary;
+}
+
+const voxelBreachCache = new Map<string, VoxelBreachCacheEntry>();
+const shipLastStepByTable = new WeakMap<object, Map<string, bigint>>();
+const FIRST_STEP_IDLE_CAP_SECONDS = 0.05;
+
+/** Drop the cached hull-voxel breach summary for a ship when its damage rows change (#892). */
+export function invalidateShipVoxelBreaches(shipId?: string) {
+  if (shipId === undefined) voxelBreachCache.clear();
+  else voxelBreachCache.delete(shipId);
+}
 
 function zero(n: number) {
   return Math.round(n * 1e9) / 1e9 + 0;
@@ -179,7 +202,21 @@ function compartmentGeometry(binding: ShipPrefabBinding): CompartmentGeometry {
     });
   }
 
-  const geo: CompartmentGeometry = { rooms, openEdges, interiorDoors };
+  const logicDoorIds = new Set(
+    (binding.logic?.doors ?? []).map((d) => d.doorId),
+  );
+  const remappedOpeningId = new Map(
+    (binding.logic?.doors ?? [])
+      .filter((d) => d.openingId !== null)
+      .map((d) => [d.doorId, d.openingId!]),
+  );
+  const geo: CompartmentGeometry = {
+    rooms,
+    openEdges,
+    interiorDoors,
+    logicDoorIds,
+    remappedOpeningId,
+  };
   geometryCache.set(binding.doc, geo);
   return geo;
 }
@@ -197,16 +234,13 @@ function pointInAnyRoom(
 }
 
 /**
- * Direct exterior vacuum breaches (unshielded open outer doors and breached hull
- * voxels) plus any interior partition holes from breached voxels.
+ * Open unshielded exterior doors for `binding.shipId` (O(exterior doors)).
  */
-function directShipBreaches(
+function openOuterDoorBreaches(
   ctx: Pick<ReadContext, "db"> & { timestamp?: Context["timestamp"] },
   binding: ShipPrefabBinding,
-  geo: CompartmentGeometry,
-): { breachedRooms: Set<string>; breachLinks: CompartmentAirLink[] } {
-  const breachedRooms = new Set<string>();
-  const breachLinks: CompartmentAirLink[] = [];
+): Set<string> {
+  const breached = new Set<string>();
   if (binding.logic && ctx.db.shipLogicState) {
     for (const entry of binding.eva.entries) {
       if (!entry.room) continue;
@@ -215,55 +249,102 @@ function directShipBreaches(
         !openToStationAir(ctx.db, binding.shipId, entry.id) &&
         !airlockFieldPowered(ctx, binding, entry.id)
       ) {
-        breachedRooms.add(entry.room);
+        breached.add(entry.room);
       }
     }
   }
-  if (ctx.db.shipVoxelDamage?.by_ship) {
-    const partitionHoles = new Set<string>();
-    for (const row of ctx.db.shipVoxelDamage.by_ship.filter(binding.shipId)) {
-      if (row.deckIndex !== 0 || !isVoxelBreached(row.integrity)) continue;
-      const [cx, cy, cz] = voxelToMetresCenter(row);
-      const touching: string[] = [];
-      for (const room of geo.rooms) {
-        const [x0, y0, x1, y1] = room.bounds;
-        if (
-          cx >= x0 - HULL_BREACH_MARGIN_M &&
-          cx <= x1 + HULL_BREACH_MARGIN_M &&
-          cy >= y0 - HULL_BREACH_MARGIN_M &&
-          cy <= y1 + HULL_BREACH_MARGIN_M
-        ) {
-          touching.push(room.id);
-        }
+  return breached;
+}
+
+/**
+ * Hull voxel breaches (lost edge cell count per room) and breached interior
+ * partition links, cached per ship until damage rows change (#892).
+ */
+function shipVoxelBreaches(
+  db: ReadContext["db"],
+  binding: ShipPrefabBinding,
+  geo: CompartmentGeometry,
+): VoxelBreachSummary {
+  const table = db.shipVoxelDamage;
+  if (!table?.by_ship) return { hullLeakCells: new Map(), breachLinks: [] };
+  const cached = voxelBreachCache.get(binding.shipId);
+  if (
+    cached &&
+    cached.tableRef === table &&
+    cached.revision === binding.revision
+  )
+    return cached.summary;
+
+  const hullLeakCells = new Map<string, number>();
+  const breachLinks: CompartmentAirLink[] = [];
+  const partitionHoles = new Set<string>();
+  for (const row of table.by_ship.filter(binding.shipId)) {
+    if (row.deckIndex !== 0 || !isVoxelBreached(row.integrity)) continue;
+    const [cx, cy, cz] = voxelToMetresCenter(row);
+    const touching: string[] = [];
+    for (const room of geo.rooms) {
+      const [x0, y0, x1, y1] = room.bounds;
+      if (
+        cx >= x0 - HULL_BREACH_MARGIN_M &&
+        cx <= x1 + HULL_BREACH_MARGIN_M &&
+        cy >= y0 - HULL_BREACH_MARGIN_M &&
+        cy <= y1 + HULL_BREACH_MARGIN_M
+      ) {
+        touching.push(room.id);
       }
-      if (touching.length === 0) continue;
-      const isHullBoundary =
-        cz <= FLOOR_BREACH_MAX_Z_M ||
-        cz >= ROOF_BREACH_MIN_Z_M ||
-        !pointInAnyRoom(geo.rooms, cx + HULL_BREACH_MARGIN_M, cy) ||
-        !pointInAnyRoom(geo.rooms, cx - HULL_BREACH_MARGIN_M, cy) ||
-        !pointInAnyRoom(geo.rooms, cx, cy + HULL_BREACH_MARGIN_M) ||
-        !pointInAnyRoom(geo.rooms, cx, cy - HULL_BREACH_MARGIN_M);
-      if (isHullBoundary) {
-        for (const id of touching) breachedRooms.add(id);
-      } else if (touching.length >= 2) {
-        for (let i = 0; i < touching.length; i++) {
-          for (let j = i + 1; j < touching.length; j++) {
-            const [a, b] =
-              touching[i]! < touching[j]!
-                ? [touching[i]!, touching[j]!]
-                : [touching[j]!, touching[i]!];
-            const key = `${a}|${b}`;
-            if (!partitionHoles.has(key)) {
-              partitionHoles.add(key);
-              breachLinks.push({ a, b, widthM: 0.75 });
-            }
+    }
+    if (touching.length === 0) continue;
+    const isHullBoundary =
+      cz <= FLOOR_BREACH_MAX_Z_M ||
+      cz >= ROOF_BREACH_MIN_Z_M ||
+      !pointInAnyRoom(geo.rooms, cx + HULL_BREACH_MARGIN_M, cy) ||
+      !pointInAnyRoom(geo.rooms, cx - HULL_BREACH_MARGIN_M, cy) ||
+      !pointInAnyRoom(geo.rooms, cx, cy + HULL_BREACH_MARGIN_M) ||
+      !pointInAnyRoom(geo.rooms, cx, cy - HULL_BREACH_MARGIN_M);
+    if (isHullBoundary) {
+      for (const id of touching)
+        hullLeakCells.set(id, (hullLeakCells.get(id) ?? 0) + 1);
+    } else if (touching.length >= 2) {
+      for (let i = 0; i < touching.length; i++) {
+        for (let j = i + 1; j < touching.length; j++) {
+          const [a, b] =
+            touching[i]! < touching[j]!
+              ? [touching[i]!, touching[j]!]
+              : [touching[j]!, touching[i]!];
+          const key = `${a}|${b}`;
+          if (!partitionHoles.has(key)) {
+            partitionHoles.add(key);
+            breachLinks.push({ a, b, widthM: 0.75 });
           }
         }
       }
     }
   }
-  return { breachedRooms, breachLinks };
+  const summary: VoxelBreachSummary = { hullLeakCells, breachLinks };
+  voxelBreachCache.set(binding.shipId, {
+    tableRef: table,
+    revision: binding.revision,
+    summary,
+  });
+  return summary;
+}
+
+function directShipBreaches(
+  ctx: Pick<ReadContext, "db"> & { timestamp?: Context["timestamp"] },
+  binding: ShipPrefabBinding,
+  geo: CompartmentGeometry,
+): {
+  openOuterDoors: Set<string>;
+  hullLeakCells: ReadonlyMap<string, number>;
+  breachLinks: readonly CompartmentAirLink[];
+} {
+  const openOuterDoors = openOuterDoorBreaches(ctx, binding);
+  const { hullLeakCells, breachLinks } = shipVoxelBreaches(
+    ctx.db,
+    binding,
+    geo,
+  );
+  return { openOuterDoors, hullLeakCells, breachLinks };
 }
 
 /**
@@ -291,14 +372,7 @@ function openAirLinks(
       constructionDoors.set(door.id, door.fraction > 0);
     }
   }
-  const logicDoorIds = new Set(
-    (binding.logic?.doors ?? []).map((d) => d.doorId),
-  );
-  const remappedOpeningId = new Map(
-    (binding.logic?.doors ?? [])
-      .filter((d) => d.openingId !== null)
-      .map((d) => [d.doorId, d.openingId!]),
-  );
+  const { logicDoorIds, remappedOpeningId } = geo;
 
   let aboardBodies: [number, number][] | undefined;
   const readAboardBodies = () => {
@@ -416,34 +490,42 @@ export function isCompartmentSealed(
   const binding = shipPrefabBinding(ctx.db, shipId);
   if (!binding) return true;
   const geo = compartmentGeometry(binding);
-  const { breachedRooms, breachLinks } = directShipBreaches(ctx, binding, geo);
-  if (breachedRooms.size === 0) return true;
-  if (breachedRooms.has(compartmentId)) return false;
+  const { openOuterDoors, hullLeakCells, breachLinks } = directShipBreaches(
+    ctx,
+    binding,
+    geo,
+  );
+  const unsealed = new Set(openOuterDoors);
+  for (const [roomId, cells] of hullLeakCells)
+    if (cells > 0) unsealed.add(roomId);
+  if (unsealed.size === 0) return true;
+  if (unsealed.has(compartmentId)) return false;
   const links = openAirLinks(ctx.db, binding, geo, breachLinks);
   if (links.length === 0) return true;
   return !connectedUnsealedRooms(
     geo.rooms.map((r) => r.id),
     links,
-    breachedRooms,
+    unsealed,
   ).has(compartmentId);
 }
 
 /**
- * Ensure any room breached by hull voxel damage has an atmosphere row so the
- * next world step begins depressurizing it and any rooms open to it (#892).
+ * Invalidate cached voxel breaches and ensure any room breached by hull voxel
+ * damage has an atmosphere row so the next world step tracks its leak (#892).
  */
 export function trackHullBreach(ctx: Context, shipId: string) {
+  invalidateShipVoxelBreaches(shipId);
   const table = ctx.db.prefabCompartmentAtmosphere;
   if (!table || !ctx.db.constructionInstance) return;
   const binding = shipPrefabBinding(ctx.db, shipId);
   if (!binding) return;
   const geo = compartmentGeometry(binding);
-  const { breachedRooms } = directShipBreaches({ db: ctx.db }, binding, geo);
-  if (breachedRooms.size === 0) return;
+  const { hullLeakCells } = shipVoxelBreaches(ctx.db, binding, geo);
+  if (hullLeakCells.size === 0) return;
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const powered = isCompartmentPowered({ db: ctx.db }, shipId, true);
   touchShipAtmosphere(ctx, shipId);
-  for (const roomId of breachedRooms) {
+  for (const roomId of hullLeakCells.keys()) {
     const id = compartmentAtmosphereId(shipId, roomId);
     const existing = table.id.find(id);
     if (!existing) {
@@ -637,21 +719,46 @@ export function stepShipAtmospheres(ctx: Context) {
     const geo = compartmentGeometry(binding);
     const fallbackPowered = rows[0]?.powered ?? true;
     const powered = isCompartmentPowered(solved, shipId, fallbackPowered);
-    const { breachedRooms, breachLinks } = directShipBreaches(
+    const { openOuterDoors, hullLeakCells, breachLinks } = directShipBreaches(
       solved,
       binding,
       geo,
     );
 
-    // Fast path at rest: all tracked rows nominal, unvented, matching power, and no breach.
+    // Fast path at rest: all tracked rows nominal, unvented, matching power, no open outer
+    // door, and any small hull hole overpowered by life support.
+    let anyHullLoss = false;
+    for (const cells of hullLeakCells.values()) {
+      const leakFraction = Math.min(
+        1,
+        cells / COMPARTMENT_PRESSURE.fullLeakHullCells,
+      );
+      if (
+        !powered ||
+        leakFraction >= 1 ||
+        COMPARTMENT_PRESSURE.depressurizeRateKpaPerSec * leakFraction >
+          COMPARTMENT_PRESSURE.repressurizeRateKpaPerSec
+      ) {
+        anyHullLoss = true;
+        break;
+      }
+    }
     const allRestingNominal =
-      breachedRooms.size === 0 &&
+      openOuterDoors.size === 0 &&
+      !anyHullLoss &&
       rows.every(
         (r) =>
           !r.vented &&
           r.pressureKpa === COMPARTMENT_PRESSURE.nominalKpa &&
           r.powered === powered,
       );
+    let lastSteps = shipLastStepByTable.get(ctx.db.prefabCompartmentAtmosphere);
+    if (!lastSteps) {
+      lastSteps = new Map();
+      shipLastStepByTable.set(ctx.db.prefabCompartmentAtmosphere, lastSteps);
+    }
+    const prevStep = lastSteps.get(shipId);
+    lastSteps.set(shipId, now);
     if (allRestingNominal) continue;
 
     const rowByRoom = new Map(rows.map((r) => [r.compartmentId, r] as const));
@@ -669,21 +776,31 @@ export function stepShipAtmospheres(ctx: Context) {
       newestMicros > 0n && now > newestMicros
         ? Number(now - newestMicros) / 1e6
         : 0;
-    // Never charge the first unshielded tick for idle time spent safely at nominal pressure.
-    const dtLimit =
-      !anyVentedOrLow && breachedRooms.size > 0
+    // Never charge idle time on the first step after a module publish/restart, or on the
+    // first unshielded tick of a ship that had been resting at nominal pressure.
+    const firstStepAfterIdle =
+      prevStep === undefined && elapsedSec > MAX_STEP_SECONDS;
+    const dtLimit = firstStepAfterIdle
+      ? FIRST_STEP_IDLE_CAP_SECONDS
+      : !anyVentedOrLow && (openOuterDoors.size > 0 || anyHullLoss)
         ? POWER_STEP_SECONDS
         : MAX_STEP_SECONDS;
     const dtSeconds = Math.min(dtLimit, elapsedSec);
 
     const networkRooms = geo.rooms.map((room) => {
       const stored = rowByRoom.get(room.id);
+      const lostCells = hullLeakCells.get(room.id) ?? 0;
+      const hullLeakFraction = Math.min(
+        1,
+        lostCells / COMPARTMENT_PRESSURE.fullLeakHullCells,
+      );
       return {
         id: room.id,
         pressureKpa: stored?.pressureKpa ?? COMPARTMENT_PRESSURE.nominalKpa,
         volume: room.areaM2,
         vented: stored?.vented ?? false,
-        breached: breachedRooms.has(room.id),
+        breached: openOuterDoors.has(room.id) || hullLeakFraction >= 1,
+        hullLeakFraction,
       };
     });
     const nextPressures = stepCompartmentNetwork(

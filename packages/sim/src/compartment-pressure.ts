@@ -21,6 +21,8 @@ export const COMPARTMENT_PRESSURE = {
   equalizeConductancePerM: 8,
   /** Snap threshold (kPa) so settling rooms converge cleanly to rest with zero writes. */
   equalizeSnapKpa: 0.05,
+  /** Breached hull cells (each 1/16 m) that equal a full 1 m hull opening (full depressurizeRate). */
+  fullLeakHullCells: 16,
 } as const;
 
 export type VacuumExposureSeverity = "none" | "hypoxia" | "vacuum";
@@ -31,8 +33,10 @@ export interface CompartmentRoomState {
   /** Floor area (m²) used as relative air capacity; defaults to 1 if omitted/non-positive. */
   readonly volume?: number;
   readonly vented: boolean;
-  /** Directly exposed to space (open unshielded exterior hatch or hull hole). */
+  /** Directly exposed to open vacuum (open unshielded exterior hatch or >= 1 m hull breach). */
   readonly breached: boolean;
+  /** Proportional hull leak fraction in [0, 1] (`min(1, lostHullCells / 16)`). */
+  readonly hullLeakFraction?: number;
 }
 
 export interface CompartmentAirLink {
@@ -44,8 +48,16 @@ export interface CompartmentAirLink {
 
 const MAX_SUBSTEP_SECONDS = 0.05;
 const MAX_LINK_EXCHANGE_FRACTION = 0.45;
+/** Equilibrium freeze threshold (kPa/s) so balanced powered leaks settle to zero writes. */
+const EQUILIBRIUM_RATE_KPA_PER_SEC = 0.02;
 
 const zero = (n: number) => (Object.is(n, -0) ? 0 : n);
+
+function clampLeakFraction(fraction: number | undefined): number {
+  if (fraction === undefined || !Number.isFinite(fraction) || fraction <= 0)
+    return 0;
+  return fraction >= 1 ? 1 : fraction;
+}
 
 function clampPressure(kPa: number): number {
   if (!Number.isFinite(kPa)) return 0;
@@ -121,16 +133,24 @@ export function stepCompartmentNetwork(
   if (rooms.length === 0) return out;
   const indexById = new Map<string, number>();
   const p = new Float64Array(rooms.length);
+  const startP = new Float64Array(rooms.length);
   const vol = new Float64Array(rooms.length);
+  const leak = new Float64Array(rooms.length);
+  const hardOpen = new Uint8Array(rooms.length);
   for (let i = 0; i < rooms.length; i++) {
     const r = rooms[i]!;
     indexById.set(r.id, i);
-    p[i] = clampPressure(r.pressureKpa);
+    const clamped = clampPressure(r.pressureKpa);
+    p[i] = clamped;
+    startP[i] = clamped;
     vol[i] =
       r.volume !== undefined && Number.isFinite(r.volume) && r.volume > 0
         ? r.volume
         : 1;
-    out.set(r.id, p[i]!);
+    const lf = clampLeakFraction(r.hullLeakFraction);
+    leak[i] = lf;
+    hardOpen[i] = r.vented || r.breached || lf >= 1 ? 1 : 0;
+    out.set(r.id, clamped);
   }
   if (!Number.isFinite(dtSeconds) || dtSeconds <= 0) return out;
 
@@ -157,26 +177,31 @@ export function stepCompartmentNetwork(
 
   // Partition into connected components.
   const compOf = new Int32Array(rooms.length).fill(-1);
-  const components: { indices: number[]; unsealed: boolean }[] = [];
+  const components: {
+    indices: number[];
+    hardUnsealed: boolean;
+    hasPartialLeak: boolean;
+  }[] = [];
   for (let start = 0; start < rooms.length; start++) {
     if (compOf[start]! >= 0) continue;
     const cid = components.length;
     const indices: number[] = [];
-    let unsealed = false;
+    let hardUnsealed = false;
+    let hasPartialLeak = false;
     const queue = [start];
     compOf[start] = cid;
     while (queue.length > 0) {
       const idx = queue.shift()!;
       indices.push(idx);
-      const room = rooms[idx]!;
-      if (room.vented || room.breached) unsealed = true;
+      if (hardOpen[idx]) hardUnsealed = true;
+      else if (leak[idx]! > 0) hasPartialLeak = true;
       for (const next of adj[idx]!) {
         if (compOf[next]! >= 0) continue;
         compOf[next] = cid;
         queue.push(next);
       }
     }
-    components.push({ indices, unsealed });
+    components.push({ indices, hardUnsealed, hasPartialLeak });
   }
 
   // Fast check per component: skip components completely at rest.
@@ -186,14 +211,23 @@ export function stepCompartmentNetwork(
     const comp = components[c]!;
     let minP = Infinity;
     let maxP = -Infinity;
+    let wantsRise = false;
+    let wantsFall = false;
     for (const idx of comp.indices) {
       const cur = p[idx]!;
       if (cur < minP) minP = cur;
       if (cur > maxP) maxP = cur;
+      if (!comp.hardUnsealed) {
+        const net =
+          (powered ? COMPARTMENT_PRESSURE.repressurizeRateKpaPerSec : 0) -
+          COMPARTMENT_PRESSURE.depressurizeRateKpaPerSec * leak[idx]!;
+        if (net > 0 && cur < COMPARTMENT_PRESSURE.nominalKpa) wantsRise = true;
+        if (net < 0 && cur > 0) wantsFall = true;
+      }
     }
-    const needsStep = comp.unsealed
+    const needsStep = comp.hardUnsealed
       ? maxP > 0
-      : maxP - minP > 0 || (powered && minP < COMPARTMENT_PRESSURE.nominalKpa);
+      : maxP - minP > 0 || wantsRise || wantsFall;
     if (needsStep) {
       activeComp[c] = 1;
       anyActive = true;
@@ -201,20 +235,35 @@ export function stepCompartmentNetwork(
   }
   if (!anyActive) return out;
 
-  // Isolated single rooms match `stepCompartmentPressure` directly without sub-step drift.
+  // Isolated single rooms match `stepCompartmentPressure` / direct rate without sub-step drift.
   for (let c = 0; c < components.length; c++) {
     if (!activeComp[c]) continue;
     const comp = components[c]!;
     if (comp.indices.length === 1) {
       const idx = comp.indices[0]!;
       const room = rooms[idx]!;
-      p[idx] = stepCompartmentPressure(
-        p[idx]!,
-        room.vented,
-        !room.breached,
-        dtSeconds,
-        powered,
-      );
+      if (hardOpen[idx]) {
+        p[idx] = stepCompartmentPressure(
+          p[idx]!,
+          room.vented,
+          false,
+          dtSeconds,
+          powered,
+        );
+      } else if (leak[idx]! > 0) {
+        const net =
+          (powered ? COMPARTMENT_PRESSURE.repressurizeRateKpaPerSec : 0) -
+          COMPARTMENT_PRESSURE.depressurizeRateKpaPerSec * leak[idx]!;
+        p[idx] = clampPressure(p[idx]! + net * dtSeconds);
+      } else {
+        p[idx] = stepCompartmentPressure(
+          p[idx]!,
+          false,
+          true,
+          dtSeconds,
+          powered,
+        );
+      }
       activeComp[c] = 0;
     }
   }
@@ -225,6 +274,7 @@ export function stepCompartmentNetwork(
     const steps = Math.max(1, Math.ceil(dtSeconds / MAX_SUBSTEP_SECONDS));
     const subDt = dtSeconds / steps;
     const delta = new Float64Array(rooms.length);
+    const lastRate = new Float64Array(rooms.length);
     for (let step = 0; step < steps; step++) {
       delta.fill(0);
       for (const edge of activeEdges) {
@@ -248,14 +298,22 @@ export function stepCompartmentNetwork(
       for (let i = 0; i < rooms.length; i++) {
         const cid = compOf[i]!;
         if (!activeComp[cid]) continue;
-        const room = rooms[i]!;
-        let next = p[i]! + delta[i]!;
-        if (room.vented || room.breached) {
+        const prev = p[i]!;
+        let next = prev + delta[i]!;
+        if (hardOpen[i]) {
           next -= COMPARTMENT_PRESSURE.depressurizeRateKpaPerSec * subDt;
-        } else if (!components[cid]!.unsealed && powered) {
-          next += COMPARTMENT_PRESSURE.repressurizeRateKpaPerSec * subDt;
+        } else {
+          if (leak[i]! > 0) {
+            next -=
+              COMPARTMENT_PRESSURE.depressurizeRateKpaPerSec * leak[i]! * subDt;
+          }
+          if (!components[cid]!.hardUnsealed && powered) {
+            next += COMPARTMENT_PRESSURE.repressurizeRateKpaPerSec * subDt;
+          }
         }
-        p[i] = clampPressure(next);
+        const clamped = clampPressure(next);
+        if (step === steps - 1) lastRate[i] = Math.abs(clamped - prev) / subDt;
+        p[i] = clamped;
       }
     }
 
@@ -263,11 +321,11 @@ export function stepCompartmentNetwork(
     for (let c = 0; c < components.length; c++) {
       if (!activeComp[c]) continue;
       const comp = components[c]!;
-      if (comp.unsealed) {
+      if (comp.hardUnsealed) {
         for (const idx of comp.indices) {
           if (p[idx]! < COMPARTMENT_PRESSURE.equalizeSnapKpa) p[idx] = 0;
         }
-      } else if (!powered) {
+      } else if (!powered && !comp.hasPartialLeak) {
         let minP = Infinity;
         let maxP = -Infinity;
         let sumPV = 0;
@@ -283,6 +341,26 @@ export function stepCompartmentNetwork(
         if (maxP - minP <= COMPARTMENT_PRESSURE.equalizeSnapKpa && sumV > 0) {
           const mean = round6(sumPV / sumV);
           for (const idx of comp.indices) p[idx] = mean;
+        }
+      } else if (comp.hasPartialLeak) {
+        let maxRate = 0;
+        let maxTotalDelta = 0;
+        for (const idx of comp.indices) {
+          if (lastRate[idx]! > maxRate) maxRate = lastRate[idx]!;
+          const td = Math.abs(p[idx]! - startP[idx]!);
+          if (td > maxTotalDelta) maxTotalDelta = td;
+        }
+        if (
+          maxRate < EQUILIBRIUM_RATE_KPA_PER_SEC &&
+          maxTotalDelta < COMPARTMENT_PRESSURE.equalizeSnapKpa
+        ) {
+          for (const idx of comp.indices) p[idx] = startP[idx]!;
+        } else {
+          for (const idx of comp.indices) {
+            if (p[idx]! < 1e-4) p[idx] = 0;
+            else if (COMPARTMENT_PRESSURE.nominalKpa - p[idx]! < 1e-4)
+              p[idx] = COMPARTMENT_PRESSURE.nominalKpa;
+          }
         }
       }
     }
