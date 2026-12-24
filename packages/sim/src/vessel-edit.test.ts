@@ -95,6 +95,21 @@ describe("one step", () => {
     ).toEqual(["Chair stands in Table for two"]);
   });
 
+  it("says it once when two pieces of a kind are in the way", () => {
+    // Both lockers of the cabin stand side by side.
+    const bunk = {
+      id: "b",
+      what: "crew-bunk.sm",
+      at: [6, 3] as [number, number],
+      turn: "starboard" as const,
+    };
+    const said = ["Crew bunk SM stands in Wall locker"];
+    expect(refused(WREN_PLAN, [{ do: "place", ...bunk }])).toEqual(said);
+    expect(canPlace(WREN_PLAN, bunk, { catalog }).map((p) => p.text)).toEqual(
+      said,
+    );
+  });
+
   it("tells what the design lacks after it", () => {
     const { problems } = done(WREN_PLAN, [{ do: "remove", id: "helm" }]);
     expect(problems.map((p) => p.code)).toContain("rooms.station");

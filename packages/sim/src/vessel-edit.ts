@@ -275,6 +275,13 @@ function say(
   return { code: issue.code, text, piece };
 }
 
+/** Two lockers in the way are one sentence. */
+const once = (problems: VesselProblem[]) =>
+  problems.filter(
+    (p, i) =>
+      problems.findIndex((q) => q.piece === p.piece && q.text === p.text) === i,
+  );
+
 function issuesOf(
   doc: ShipPrefabDocumentV1,
   found: { mount: PrefabMount } | { fixture: PrefabFixture },
@@ -432,7 +439,7 @@ export function canPlace(
   { catalog }: { catalog: Catalog },
 ): VesselProblem[] {
   try {
-    return issuesOf(doc, pieceOf(piece, catalog), catalog);
+    return once(issuesOf(doc, pieceOf(piece, catalog), catalog));
   } catch (error) {
     return [problemOf(error)];
   }
@@ -963,7 +970,7 @@ export function editVessel(
           text: i.message,
           ...("id" in i.ref ? { piece: i.ref.id } : {}),
         });
-  if (worse.length) return { ok: false, problems: worse };
+  if (worse.length) return { ok: false, problems: once(worse) };
   return {
     ok: true,
     document: w.doc,
