@@ -708,6 +708,12 @@ function parkedFleet() {
     ...f.db.character.id.find(characterId),
     connected: true,
   });
+  // What that ship sees round it, remembered from the last world step.
+  f.db.spaceContacts.insert({
+    observerId: ownShipId,
+    systemId: f.db.shipWorldMotion.shipId.find(ownShipId).systemId,
+    ...{ shipsJson: "[]", nearJson: "[]", bodiesJson: "[]" },
+  });
   const pin = FEDERATION_FLEET_PINS.find(
     (p) => p.prefabId === "fed.m.heron-fleet",
   )!;

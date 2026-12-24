@@ -1,9 +1,10 @@
 /** Isolated rehearsal: a parked fleet ship is replaced while its owner plays on another ship (#926).
  * Run after ship-wipe-seed.ts, with the real operator tools. */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { DbConnection, tables } from "../packages/net/src/generated";
 
 const host = process.env.SIDEREAL_SMOKE_URL ?? "",
@@ -29,8 +30,9 @@ const [owner] = (
   }
 ).accounts;
 
-const python = (script: string, command: string, ...args: string[]) => {
-  const out = execFileSync(
+/** Never blocks: the owner has to stay connected while the operator works. */
+const python = async (script: string, command: string, ...args: string[]) => {
+  const { stdout } = await promisify(execFile)(
     "python3",
     [
       `scripts/${script}.py`,
@@ -38,16 +40,16 @@ const python = (script: string, command: string, ...args: string[]) => {
       ...["--server", host, "--database", database],
       ...args,
     ],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    { encoding: "utf8" },
   );
-  return JSON.parse(out.slice(out.indexOf("{")));
+  return JSON.parse(stdout.slice(stdout.indexOf("{")));
 };
 const replace = (command: string, ...args: string[]) =>
   python("ship_replace", command, ...args);
 /** The refusal the server gave. */
-const refusal = (run: () => unknown) => {
+const refusal = async (run: () => Promise<unknown>) => {
   try {
-    run();
+    await run();
   } catch (error) {
     const { stderr, stdout, message } = error as Record<string, unknown>;
     return [message, stderr, stdout].join("\n");
@@ -92,14 +94,14 @@ try {
 
   const fleetPlan = join(evidence, "fleet-plan.json"),
     backups = join(evidence, "backups");
-  const beforeFleet = replace("export", "--out-dir", backups).backup;
-  python(
+  const beforeFleet = (await replace("export", "--out-dir", backups)).backup;
+  await python(
     "faction_fleet",
     "plan",
     ...["--plan", fleetPlan, "--character-name", owner.name],
     ...["--operation-id", "rehearsal-fleet-0001"],
   );
-  const fleet = python(
+  const fleet = await python(
     "faction_fleet",
     "apply",
     ...["--plan", fleetPlan, "--backup", beforeFleet],
@@ -107,9 +109,9 @@ try {
   assert.equal(fleet.status, "APPLIED_OR_REPLAYED");
 
   type Listed = { shipId: string; blueprint_id: string; inUse: boolean };
-  const listed = (): Listed[] =>
-    replace("ships", "--character-id", owner.characterId).ships;
-  const ships = listed();
+  const listed = async (): Promise<Listed[]> =>
+    (await replace("ships", "--character-id", owner.characterId)).ships;
+  const ships = await listed();
   assert.equal(ships.length, 1 + fleet.additionalShips);
   assert.equal(ships.find((s) => s.inUse)?.shipId, owner.shipId);
   const parked = ships.find((s) => s.blueprint_id.includes(SOURCE))!;
@@ -118,7 +120,7 @@ try {
     ...["--character-id", owner.characterId, "--ship-id", parked.shipId],
     ...["--target-prefab-id", TARGET, "--discard-ship-storage"],
   ];
-  const dry = replace(
+  const dry = await replace(
     "dry-run",
     ...["--operation-id", "rehearsal-parked-dry-0001"],
     ...request,
@@ -126,11 +128,11 @@ try {
   assert.equal(dry.summary.parked, true);
   assert(dry.summary.stored.length > 0, "the dry run lists the containers");
   assert.equal(
-    listed().find((s) => s.shipId === parked.shipId)!.blueprint_id,
+    (await listed()).find((s) => s.shipId === parked.shipId)!.blueprint_id,
     parked.blueprint_id,
     "a dry run changes nothing",
   );
-  const backup = replace("export", "--out-dir", backups).backup;
+  const { backup } = await replace("export", "--out-dir", backups);
   const apply = (operation: string, from = "rehearsal-parked-dry-0001") =>
     replace(
       "apply",
@@ -138,18 +140,22 @@ try {
       ...["--backup", backup, "--confirm-database", database],
       "--discard-ship-storage",
     );
-  const applied = apply("rehearsal-parked-apply-0001");
-  const verified = replace(
+  const applied = await apply("rehearsal-parked-apply-0001");
+  const verified = await replace(
     "verify",
     ...["--operation-id", "rehearsal-parked-apply-0001", "--backup", backup],
   );
   assert.equal(verified.verified, true);
-  assert.deepEqual(apply("rehearsal-parked-apply-0001"), applied, "replay");
+  assert.deepEqual(
+    await apply("rehearsal-parked-apply-0001"),
+    applied,
+    "replay",
+  );
   assert.match(
-    refusal(() => apply("rehearsal-parked-apply-0002")),
+    await refusal(() => apply("rehearsal-parked-apply-0002")),
     /blueprint or revision changed/,
   );
-  const now = listed();
+  const now = await listed();
   assert.equal(now.length, ships.length);
   assert(
     now.find((s) => s.shipId === parked.shipId)!.blueprint_id.includes(TARGET),
@@ -158,9 +164,10 @@ try {
     now.filter((s) => s.shipId !== parked.shipId),
     ships.filter((s) => s.shipId !== parked.shipId),
   );
-  // The owner never noticed: same ship, same place, same things, and still able to act.
-  assert.deepEqual(me(), start);
+  // The owner never noticed: still connected and able to act, same ship, same place, same things.
+  assert(c.isActive, "the owner stays connected");
   await c.reducers.claimInputControl({});
+  assert.deepEqual(me(), start);
   writeFileSync(
     join(evidence, "ship-fleet-replacement-smoke.json"),
     JSON.stringify({ database, stored: dry.summary.stored, verified }, null, 2),

@@ -459,6 +459,8 @@ export function replacePrefabShip(ctx: Context, args: ReplacePrefabShipArgs) {
   // Protect every nonselected row byte-for-byte within this transaction (no intervening world tick).
   const protectedRows = new Map<keyof Db, string>();
   for (const [table, selected] of [...p.shipRows, ...p.inventoryRows]) {
+    // Remembered answers, not facts: placing a ship drops them for every observer (ship-place.ts).
+    if (table === "spaceContacts" || table === "scannerSight") continue;
     const excluded = new Set(selected.map(archiveJson));
     protectedRows.set(
       table,
