@@ -21,7 +21,7 @@ import {
   stationKitLinks,
 } from "./station-ways-kit";
 import { sidesOf } from "./station-ways-pieces";
-import { createStationGeometry } from "./station/geometry";
+import { createStationGeometry, type StationGlow } from "./station/geometry";
 import { createStationVessel } from "./station/vessel";
 
 const folder = new URL(
@@ -262,6 +262,17 @@ it("draws every stair, lift and hoist at rest for a view from outside", () => {
   engine.dispose();
 });
 
+/** The frame of a lift sign shines: two lines across and two upright ones, all of
+ * one length that nothing else of a lift has. Only those that look to the camera. */
+const signLines = (glows: readonly StationGlow[], camera: [number, number]) =>
+  glows.filter(({ u, v, round }) => {
+    const [wide, high] = [Math.hypot(...u), Math.hypot(...v)];
+    if (round || Math.abs(Math.max(wide, high) - 0.4048) > 1e-6) return false;
+    // Shines to u x v; in the scene the station's Y is -Z.
+    const out = [u[1] * v[2] - u[2] * v[1], u[0] * v[1] - u[1] * v[0]];
+    return (out[0]! * camera[0] - out[1]! * camera[1]) / (wide * high) > 0.4;
+  });
+
 it.each([0, 1, 2, 3, 4, 5, 6, 7])(
   "shows the sign of a lift on every deck, camera at %i eighths of a turn",
   (eighth) => {
@@ -281,17 +292,7 @@ it.each([0, 1, 2, 3, 4, 5, 6, 7])(
           at: 0,
           of: { plan: ways.plan, station, id, deck },
         });
-        // The frame of a sign shines: two lines across and two upright ones,
-        // all of one length that nothing else of a lift has.
-        const facing = geometry.glows.filter(({ u, v, round }) => {
-          const [wide, high] = [Math.hypot(...u), Math.hypot(...v)];
-          if (round || Math.abs(Math.max(wide, high) - 0.4048) > 1e-6) return;
-          // Shines to u x v; in the scene the station's Y is -Z.
-          const out = [u[1] * v[2] - u[2] * v[1], u[0] * v[1] - u[1] * v[0]];
-          return (
-            (out[0]! * camera[0] - out[1]! * camera[1]) / (wide * high) > 0.4
-          );
-        });
+        const facing = signLines(geometry.glows, camera);
         if (facing.length < 4) without.push(`${id} on deck ${deck}`);
       }
     expect(without).toEqual([]);
@@ -390,6 +391,39 @@ describe("what one can see through stays whole (#914)", () => {
       vessel.dispose();
     }
   }, 60_000);
+  it("hangs the sign over a side where it hides nobody behind the lift", () => {
+    const { station } = world(),
+      /** How far each line is towards the camera from the middle of the lift. */
+      nearer = (id: string, deck: number, camera: [number, number]) => {
+        const { kind, rect } = ways.shafts.get(id)!.link,
+          [w, d] = [rect[2] - rect[0], rect[3] - rect[1]],
+          geometry = createStationGeometry(0);
+        stationKitLinks(kit, camera)[kind](geometry, {
+          w,
+          d,
+          from: 0,
+          to: 5,
+          at: 0,
+          of: { plan: ways.plan, station, id, deck },
+        });
+        return signLines(geometry.glows, camera).map(
+          ({ at }) =>
+            (at[0] - w / 2) * camera[0] + (-at[2] - d / 2) * camera[1],
+        );
+      };
+    // Its only wall is in the west: from there somebody can stand behind it.
+    for (const camera of AROUND.filter(([x]) => x < 0.1))
+      for (const by of nearer("l1-lift-2", 2, camera))
+        expect(by).toBeLessThan(0);
+    // The wall of the lounge is behind this one, seen from its door.
+    const { link, doors } = ways.shafts.get("l5-lift-13")!,
+      [, , , , , [nx, ny]] = sidesOf(link.rect).find(
+        ([side]) => side === doors.get(2)!.side,
+      )!;
+    const front = nearer("l5-lift-13", 2, [nx, ny]);
+    expect(front).toHaveLength(4);
+    for (const by of front) expect(by).toBeGreaterThan(1);
+  });
 });
 
 it(

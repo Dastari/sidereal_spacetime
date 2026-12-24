@@ -676,24 +676,23 @@ function wayPieces(kit: StationKit) {
     if (deck === shaft.spec.decks[0])
       falling.box("metal", [x0, y0, -0.1], [x1, y1, 0], { skip: "dfblr" });
   }
-  /** The sign of a lift: outside on the sides towards the camera, where nothing of
-   * the lift itself can hide it. */
+  /** The sign of a lift: with a wall behind the lift outside on the side towards the
+   * camera, or the frame there would hide it. Without one somebody may stand there
+   * and the sign would hide them: then inside, on the side across. */
   function liftMarks(
     sink: StationSink,
     shaft: StationShaft,
     [axis, line, from, to]: readonly [0 | 1, number, number, number],
-    [nx, ny]: StationPoint,
-    camera: TowardsCamera,
+    normal: StationPoint,
     on: "pane" | "door" | "wall",
     top: boolean,
   ) {
-    if (!faces([nx, ny], camera)) return;
     const at = (from + to) / 2,
       // Before the head of a door.
       out = { pane: 0.11, door: 0.215, wall: WALL_DEEP_M + 0.01 }[on],
       z = top || on === "wall" ? MARK_M.wall : MARK_M.pane;
     liftMark(
-      side(sink, [axis, line, at, at], [nx, ny]),
+      side(sink, [axis, line, at, at], normal),
       MARK_M.size,
       z,
       out,
@@ -763,23 +762,24 @@ function wayPieces(kit: StationKit) {
                 { skip: w < d ? "udlr" : "udfb" },
               );
         }
-    if (layer === "solid" && !hoist)
-      for (const [name, axis, line, from, to, normal] of sidesOf(
-        shaft.link.rect,
-      ))
+    if (layer === "solid" && !hoist) {
+      const all = sidesOf(shaft.link.rect),
+        free = (name: StationSide) => sides.some(([open]) => open === name);
+      for (const [name, axis, line, from, to, [nx, ny]] of all) {
+        const near = faces([nx, ny], camera),
+          across = all.find(([, , , , , [x, y]]) => x === -nx && y === -ny)!;
+        if (near ? free(across[0]) : !faces([-nx, -ny], camera) || !free(name))
+          continue;
         liftMarks(
           sink,
           shaft,
           [axis, line, from, to],
-          normal,
-          camera,
-          door?.side === name
-            ? "door"
-            : sides.some(([open]) => open === name)
-              ? "pane"
-              : "wall",
+          near ? [nx, ny] : [-nx, -ny],
+          door?.side === name ? "door" : free(name) ? "pane" : "wall",
           tall < 1,
         );
+      }
+    }
     for (const [name, axis, line, from, to, normal] of sides) {
       if (hoist) {
         const prefix = door?.side === name ? "hoist.hatch" : "hoist.side";
