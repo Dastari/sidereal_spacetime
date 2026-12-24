@@ -116,6 +116,10 @@ async function main() {
         bounds: { x: 0, y: 0, w: ui!.width, h: ui!.height },
       });
     above?.(ui!);
+    // The game always shows something. This browser keeps the last picture of a
+    // layer that has nothing at all on it.
+    ui!.ctx.fillStyle = "rgba(0, 0, 0, 0.01)";
+    ui!.ctx.fillRect(0, 0, 1, 1);
   };
   const worn = characterEquipmentFromInventory(
     ["chest", "legs", "boots", "gloves", "belt"].map((part) => {
@@ -168,6 +172,7 @@ async function main() {
   const breath = () => new Promise((done) => setTimeout(done, 5));
   const people = {
     scene: () => scene!,
+    ui: () => ui!,
     world,
     /** The player stands here, and everything around is loaded and calm. The
      * clock stands still for it, so everybody starts the same in every run. */
