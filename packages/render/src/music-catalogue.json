@@ -117,7 +117,12 @@
     "sourceLufs": -20.7,
     "gainDb": 0.7,
     "pcmScale": 2.48034899,
-    "snrDb": 24.64
+    "snrDb": 24.64,
+    "tracker": {
+      "enabled": false,
+      "file": "099904d9fe8a647741e48400f8294808099df59c9b5e9045e032edf19c54e283.tracker.json",
+      "bytes": 2620173
+    }
   },
   {
     "id": "26-flight-synth-v01",

@@ -20,10 +20,17 @@ for name in sorted(files):
         size = 0
     groups[-1].append(path)
     size += path.stat().st_size
+# Keep the recording archives byte-identical when adding independent note banks.
+samples = {zone['file'] for row in index if 'tracker' in row
+           for part in json.loads((public / row['tracker']['file']).read_text())['instruments'].values()
+           for zone in part['zones']}
+archives = [(f'music-r001-{i}', group) for i, group in enumerate(groups)]
+if samples - files:
+    archives.append(('music-station-r001', [public / f for f in sorted(samples - files)]))
 doc = json.loads(manifest.read_text())
-supplements = [s for s in doc['supplements'] if not s['path'].startswith('assets/ci/music-r001-')]
-for i, group in enumerate(groups):
-    dest = root / f'assets/ci/music-r001-{i}-lfs.tar.xz'
+supplements = [s for s in doc['supplements'] if not s['path'].startswith(('assets/ci/music-r001-', 'assets/ci/music-station-r001-'))]
+for name, group in archives:
+    dest = root / f'assets/ci/{name}-lfs.tar.xz'
     objects = []
     with tarfile.open(dest, 'w:xz', preset=0) as bundle:
         for part in group:
