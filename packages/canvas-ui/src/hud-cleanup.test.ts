@@ -1016,7 +1016,10 @@ test("the tooltip keeps off the face and the words of who stands behind the coun
     [x, y],
   ])
     expect(
-      px! > rect.x && px! < rect.x + rect.w && py! > rect.y && py! < rect.y + rect.h,
+      px! > rect.x &&
+        px! < rect.x + rect.w &&
+        py! > rect.y &&
+        py! < rect.y + rect.h,
     ).toBe(false);
 });
 
