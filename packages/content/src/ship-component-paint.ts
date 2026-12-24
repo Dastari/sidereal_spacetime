@@ -57,6 +57,7 @@ const FAMILIES: readonly Family[] = [
       secondary: "bold",
       trim: "bold",
       accent: "accent",
+      plate: "metal",
       blue: "glow",
     },
   },

@@ -141,6 +141,11 @@ describe("a shop's goods in the scene", () => {
         copies().some((m) => m.name.endsWith(`:${display.id}`)),
         display.id,
       ).toBe(true);
+    for (const { id } of layout.displays.filter((d) => d.floor))
+      expect(
+        copies().filter((m) => m.name.endsWith(`:${id}`)).length,
+        id,
+      ).toBeLessThanOrEqual(2); // one part: its paint and its lamps
     const asked = loads.mock.calls.map(([url]) => String(url));
     expect(asked).toContain(fleetUrl(fleetModel("reactor.sm")!.sha256));
     expect(new Set(asked).size).toBe(asked.length);

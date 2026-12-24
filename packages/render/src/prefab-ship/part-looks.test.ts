@@ -3,10 +3,14 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { expect, it, vi } from "vitest";
 import { componentWears } from "@sidereal/content/ship-component-paint";
+import { buildShipComponentCatalog } from "@sidereal/content/ship-components-source";
 import kit from "./orbital-kit.json";
 import { partLooks } from "./part-looks";
 import looks from "./part-looks.json";
 
+const byId = new Map(
+  buildShipComponentCatalog().components.map((c) => [c.id, c]),
+);
 const root = new URL("../../../../", import.meta.url);
 const archive = gunzipSync(
   readFileSync(
@@ -57,10 +61,26 @@ it.each(looks.pieces.map((p) => [p.part, p] as const))(
       was = describeModel(before.bytes),
       now = describeModel(bytes);
     expect(look.triangles).toBeLessThanOrEqual(before.pin.triangles);
+    // The box of the old model, or the whole place that the part has on the ship (glTF: Z is aft).
+    const [low, high] = byId.get(part.replace(/^(drive|module)\./, ""))!.mount
+        .envelopeM,
+      place = [
+        [low[0], low[2], -high[1]],
+        [high[0], high[2], -low[1]],
+      ] as const;
     for (let k = 0; k < 3; k++) {
-      expect(now.low[k]).toBeGreaterThan(was.low[k] - 0.03);
-      expect(now.high[k]).toBeLessThan(was.high[k] + 0.03);
+      expect(now.low[k]).toBeGreaterThan(
+        Math.min(was.low[k], place[0][k]!) - 0.03,
+      );
+      expect(now.high[k]).toBeLessThan(
+        Math.max(was.high[k], place[1][k]!) + 0.03,
+      );
     }
+    // Exhaust leaves at the end of the model.
+    const exits =
+      ("exits" in look ? look.exits : undefined) ??
+      ("exits" in before.pin ? before.pin.exits : undefined);
+    for (const [, y] of exits ?? []) expect(-y!).toBeCloseTo(now.high[2]!, 2);
     expect(now.joints).toEqual(was.joints);
     expect(now.mapped).toBe(true);
     // Every surface is one of today's, a lamp, or names a paint of the ship.
@@ -73,6 +93,18 @@ it.each(looks.pieces.map((p) => [p.part, p] as const))(
       ).toBe(true);
   },
 );
+
+it("makes every small main engine about as long as it is wide", () => {
+  const small = looks.pieces.filter((p) => "exits" in p && p.exits);
+  expect(small.map((p) => p.part).sort()).toEqual(
+    kit.pieces
+      .flatMap((p) => ("exits" in p && p.exits ? [p.id] : []))
+      .filter((id) => id.endsWith(".sm") && id !== "drive.rcs.sm")
+      .sort(),
+  );
+  // Half a metre of the length is inside the hull.
+  for (const { exits } of small) expect(-exits![0]![1]!).toBeLessThan(1.5);
+});
 
 it("leaves the model of the kit when a new one does not load", async () => {
   vi.stubGlobal("fetch", async () => ({ ok: false }));

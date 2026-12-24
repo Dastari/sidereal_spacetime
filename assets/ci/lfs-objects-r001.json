@@ -26413,6 +26413,45 @@
           "bytes": 36594
         }
       ]
+    },
+    {
+      "path": "assets/ci/small-engines-r001-lfs.tar.xz",
+      "bytes": 70672,
+      "sha256": "71cd25c2ba1034e125662224fad3c03a0efe7926e5380ef4a13e81c25e58a87f",
+      "objects": [
+        {
+          "sha256": "09eb4b2f77dcb5fe1760239d4e32c3fef45769b62e3ffcf031bb96a75bac13a5",
+          "bytes": 48308
+        },
+        {
+          "sha256": "467730390edacd972801a9c53f7cc88771935ea00c4f078369171be7326022fa",
+          "bytes": 133592
+        },
+        {
+          "sha256": "545f3a8efd30ff19d13e8ce64989005e95accc93955a87e38ad79ba26452294e",
+          "bytes": 96540
+        },
+        {
+          "sha256": "707323172decac63229f8f7ef3f0b56071e65c4102c029879cbed63f4fd791cf",
+          "bytes": 110488
+        },
+        {
+          "sha256": "8655b66a313bcde9c60a569e1b76befe929dc95b0b81013d3db7de2f0efd8356",
+          "bytes": 48132
+        },
+        {
+          "sha256": "c861b3887d30d3cee6811b59d7c45985f5c1f176bc0089fe52065b8afec107be",
+          "bytes": 55536
+        },
+        {
+          "sha256": "d4b444c69e1814b48c98815aba1892c95104aa5f13821cd38f6cef8f355fe8b3",
+          "bytes": 160280
+        },
+        {
+          "sha256": "fc85d7ae21780e6a12a95aff2fe84f4a3f8d0e4db51ef8457ead2a7bf4bb4546",
+          "bytes": 45996
+        }
+      ]
     }
   ]
 }
