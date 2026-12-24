@@ -1,38 +1,63 @@
-/** The lower hull: what hangs under the deck. Side armour stands over it; below that
- * it steps in, with pipes, tanks, vents and thrusters, and ends in the dark. */
+/** The lower hull: one heavy body under the side armour. It closes to the armour
+ * above with a short dark gap, and ends far inside in the dark. */
 import { hash01 } from "@sidereal/content/construction-grammar";
 import { type Pt2, type StructureSlot } from "./layers";
 import { type Range } from "./input";
-import { type Look, Pen, octagon } from "./pen";
+import { type Look, type Pen } from "./pen";
 import { type curveAt } from "./outline";
 
 const HEAVY: [number, number] = [0.9, 0.95];
+interface Belly {
+  length: number;
+  ends: Range;
+  /** Underside of the deck, and how far the hull hangs under it, texels. */
+  top: number;
+  deep: number;
+  seed: string;
+  curve: ReturnType<typeof curveAt>;
+  own: number;
+  dark: (u: number) => boolean;
+  /** Under a door or an engine it stays below the deck. */
+  low: readonly Range[];
+}
+/** Pieces of about four metres, cut where one has to stay low. */
+function pieces(length: number, low: readonly Range[]) {
+  const out: { u: Range; low: boolean }[] = [];
+  let at = 0;
+  const free = (to: number) => {
+    // What is too short for a piece of its own belongs to the low one.
+    if (to - at < 1) return;
+    const n = Math.max(1, Math.round((to - at) / 62));
+    for (let k = 0; k < n; k++)
+      out.push({
+        u: [
+          Math.round(at + ((to - at) * k) / n),
+          k < n - 1 ? Math.round(at + ((to - at) * (k + 1)) / n) : to,
+        ],
+        low: to - at < 14,
+      });
+  };
+  for (const [a, b] of [...low].sort((p, q) => p[0] - q[0])) {
+    const [u, v] = [Math.max(a, at), Math.min(b, length)];
+    if (v <= u) continue;
+    free(u);
+    const last = out.at(-1);
+    if (last?.low) last.u[1] = v;
+    else out.push({ u: [u, v], low: true });
+    at = v;
+  }
+  free(length);
+  return out;
+}
 export function belly(
   pen: Pen,
-  {
-    length,
-    ends,
-    top,
-    deep,
-    seed,
-    curve,
-    own,
-    dark,
-  }: {
-    length: number;
-    ends: Range;
-    /** Underside of the deck, and how far the hull hangs under it, texels. */
-    top: number;
-    deep: number;
-    seed: string;
-    curve: ReturnType<typeof curveAt>;
-    own: number;
-    dark: (u: number) => boolean;
-  },
+  { length, ends, top, deep, seed, curve, own, dark, low: stays }: Belly,
 ) {
-  const low = top - Math.round(deep * 0.8),
-    knee = top - Math.round(deep * 0.62),
-    high = top - 4 - own - (curve ? 0.023 : 0),
+  const foot = top - Math.round(deep * 0.82),
+    knee = top - Math.round(deep * 0.52),
+    /** Closed to the armour, and under a door. */
+    high = top + 5.4 - own - (curve ? 0.023 : 0),
+    under = top - 5 - own,
     strip = (
       part: string,
       slot: StructureSlot,
@@ -50,103 +75,100 @@ export function belly(
         { skin: "rail", hide: [0], ...look },
       ),
     /** From the inside at the bottom, round over the top. */
-    flank = (out: number, u: Range, slot: StructureSlot, look: Look = {}) =>
+    flank = (
+      out: number,
+      up: number,
+      u: Range,
+      slot: StructureSlot,
+      look: Look = {},
+    ) =>
       strip(
         "hull.flank",
         slot,
         [
-          [14, low + own],
-          [14, high],
-          [out + 1.4, high],
-          [out, high - 1.4],
-          [out, knee],
-          [out + 6, low + own],
+          [14, foot + own],
+          [14, up],
+          [2.4 - out, up],
+          [-out, up - 2.4],
+          [-out, knee],
+          [7 - out, foot + own],
         ],
         u,
         look,
       ),
-    round = (r: number, across: number, up: number): Pt2[] =>
-      octagon([across - r, across + r], [up - r, up + r], r);
-  const whole: Range = [0, length];
-  // A dark throat under the armour, with its pipes.
+    whole: Range = [0, length];
+  // What one sees in the gaps, and the keel far inside.
   strip(
     "hull.throat",
     "secondary",
     [
-      [12, high - 1],
+      [12, foot + 2],
       [12, top + 0.5],
-      [5, top + 0.5],
-      [5, high - 1],
+      [2.6, top + 0.5],
+      [2.6, foot + 6],
     ],
     whole,
     { skip: "<>" },
   );
-  for (const [across, up, r, slot] of [
-    [2.6, top - 1.7, 1.3, "metal"],
-    [4.4, top - 2.9, 0.8, "accent"],
-  ] as const)
-    pen.strip(
-      "hull.pipe",
-      "service",
-      slot,
-      round(r, across, up - own),
-      whole,
-      ends,
-      {},
-    );
-  // The keel, far inside and dark.
   strip(
     "hull.keel",
     "secondary",
     [
-      [26, top - deep],
-      [26, low + 1],
-      [9, low + 1],
-      [9, top - deep + 3],
-      [12, top - deep],
+      [28, top - deep],
+      [28, foot + 1],
+      [9, foot + 1],
+      [9, top - deep + 2],
+      [11, top - deep],
     ],
     whole,
     { skip: "<>" },
   );
   if (curve) {
     flank(
-      -5.5,
+      7,
+      high,
       [curve.first ? 0.3 : 0, length - (curve.last ? 0.3 : 0)],
-      "primary",
-      {
-        skip: `${curve.first ? "" : "<"}${curve.last ? "" : ">"}`,
-      },
+      "secondary",
+      { skip: `${curve.first ? "" : "<"}${curve.last ? "" : ">"}` },
     );
     return;
   }
-  const n = Math.max(1, Math.round(length / 52));
   let last = "";
-  for (let k = 0; k < n; k++) {
-    const a = Math.round((length * k) / n),
-      b = Math.round((length * (k + 1)) / n),
-      u: Range = [k ? a + 1 : 0, k < n - 1 ? b - 1 : length],
+  pieces(length, stays).forEach(({ u: [a, b], low }, k, all) => {
+    const w = b - a,
       m = Math.round((a + b) / 2),
-      w = b - a,
-      kinds = ["plate", "tank", "vent", "thruster"].filter((x) => x !== last),
-      kind =
-        w < 36
-          ? "plate"
-          : kinds[Math.floor(hash01(seed, "belly", k) * kinds.length)]!,
+      u: Range = [k ? a + 1 : 0, k < all.length - 1 ? b - 1 : length],
       main: StructureSlot = dark(m) ? "primary" : "secondary",
+      up = low ? under : high,
+      out = low ? 6 : 7 + own,
+      face = Math.round(out + 2.4);
+    flank(out, up, u, main, {
+      shade: 1 + (hash01(seed, "shade", k) - 0.5) * 0.12,
+    });
+    if (w < 34) return;
+    const kinds = ["plate", "vent", "thruster"].filter((x) => x !== last),
+      kind = low
+        ? "plate"
+        : kinds[Math.floor(hash01(seed, "belly", k) * kinds.length)]!,
       box = (
         part: string,
         slot: StructureSlot,
         along: Range,
-        up: Range,
-        [back, face]: Range,
+        [z0, z1]: Range,
+        [back, front]: Range,
         look: Look & { cut?: number } = {},
       ) =>
-        pen.box(part, "service", slot, "across", along, [-face, -back], up, {
-          skip: ">",
-          soft: HEAVY,
-          ...look,
-        }),
-      lamp = (slot: "emit_a" | "emit_b", along: Range, up: Range, at: number) =>
+        pen.box(
+          part,
+          "service",
+          slot,
+          "across",
+          along,
+          [-front, -back],
+          [z0, z1],
+          { skip: ">", soft: HEAVY, ...look },
+        ),
+      lamp = (slot: "emit_a" | "emit_b", along: Range, z: number, at: number) =>
         pen.box(
           "hull.line",
           "light",
@@ -154,72 +176,46 @@ export function belly(
           "across",
           along,
           [-at - 0.35, -at],
-          up,
+          [z, z + 1.2],
           { skip: ">" },
-        );
-    last = kind;
-    if (kind === "tank") {
-      // A long tank in the open, in two straps.
-      flank(-1, u, "secondary");
-      pen.strip(
-        "hull.tank",
-        "service",
-        "primary",
-        round(5.4, -3.6, knee + 3),
-        [a + 6, b - 6],
-        [0, 0],
-        { skip: "", skin: "rail" },
-      );
-      for (const c of [a + 13, b - 17])
-        pen.strip(
-          "hull.post",
-          "service",
-          "secondary",
-          round(6.1, -3.6, knee + 3),
-          [c, c + 4],
-          [0, 0],
-          { skip: "" },
-        );
-      continue;
-    }
-    flank(kind === "plate" ? -6 - own : -4, u, main, {
-      shade: 1 + (hash01(seed, "shade", k) - 0.5) * 0.12,
-    });
+        ),
+      other: StructureSlot = main === "primary" ? "secondary" : "primary";
+    if (!low) last = kind;
     if (kind === "vent") {
       box(
         "hull.plate",
         "primary",
-        [m - 17, m + 17],
-        [knee - 1, high - 1],
-        [3, 9],
-        { skin: "louvre", cut: 1.5 },
+        [a + 9, b - 9],
+        [knee, high - 3],
+        [5, face],
+        { skin: "louvre", cut: 2 },
       );
-      lamp("emit_b", [m + 19, m + 23], [knee + 2, knee + 3.3], 4);
+      lamp("emit_b", [b - 7, b - 3], knee + 3, out);
     } else if (kind === "thruster") {
-      // A thruster that points down, in its housing.
+      // Thrusters that point down, in one broad housing.
       box(
         "hull.pod",
         "primary",
-        [m - 10, m + 10],
+        [m - 16, m + 16],
         [knee - 2, high + 1],
-        [3, 10],
-        { skin: "plate", cut: 2 },
+        [5, face],
+        { skin: "plate", cut: 2.5 },
       );
-      box(
-        "hull.post",
-        "secondary",
-        [m - 7, m + 7],
-        [low - 1, knee - 2],
-        [-6, 5],
-      );
-      box("hull.nozzle", "metal", [m - 5, m + 5], [low - 4, low - 1], [-6, 4]);
-      lamp("emit_a", [m - 4, m + 4], [knee + 1, knee + 2.3], 10);
-    } else if (w >= 36) {
-      box("hull.plate", main, [m - 14, m + 14], [knee, high - 1.5], [5, 9], {
-        skin: "plate",
-        cut: 1.5,
+      for (const c of [m - 8, m + 8])
+        box(
+          "hull.nozzle",
+          "metal",
+          [c - 5, c + 5],
+          [foot - 1, knee - 2],
+          [-2, 6],
+        );
+      lamp("emit_a", [m - 5, m + 5], knee + 0.6, face);
+    } else if (!low) {
+      box("hull.plate", other, [a + 7, b - 7], [knee, high - 3], [5, face], {
+        skin: "panel",
+        cut: 2,
       });
-      lamp("emit_b", [m - 3, m + 3], [knee + 2, knee + 3.2], 9);
+      lamp("emit_b", [m - 5, m + 5], knee + 1.4, face);
     }
-  }
+  });
 }

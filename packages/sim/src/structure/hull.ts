@@ -95,6 +95,8 @@ interface Belt {
   low: number;
   high: number;
   cut: number;
+  /** A bay has its small box on the foot of the hull. */
+  hangs: boolean;
 }
 /** One bay of the side, in three depths: a recess, the plate, and a proud block.
  * The hull line is across 0, space is below it. */
@@ -102,7 +104,7 @@ function hullBlock(
   pen: Pen,
   { kind }: Block,
   [a, b]: Range,
-  { foot, low, high, cut }: Belt,
+  { foot, low, high, cut, hangs }: Belt,
   seed: string,
   /** One lid of a side wears the strong colour. */
   bright: boolean,
@@ -172,6 +174,7 @@ function hullBlock(
     },
     /** A box under the bay, on the foot of the hull. */
     under = (u: Range, slot: "emit_a" | "emit_b") => {
+      if (!hangs) return;
       block("hull.post", "secondary", u, [foot - 1, foot + 5], [2, 6]);
       const c = (u[0] + u[1]) / 2;
       lamp(slot, [c - 2.5, c + 2.5], [foot + 1.4, foot + 2.6], 6);
@@ -388,7 +391,9 @@ export function hullSides(
         z1 - rim - (open && tall ? 0 : 1) - own,
       ],
       bays: Belt = {
-        foot: z0 + 1 + own,
+        // A lower hull closes to the armour: nothing hangs under a bay.
+        foot: input.belly ? belt[0] : z0 + 1 + own,
+        hangs: !input.belly,
         low: belt[0],
         high: tall ? full - 7 - own : belt[1],
         cut: belt[1],
@@ -493,6 +498,12 @@ export function hullSides(
         seed: `${input.id}:${volume.id}:${i}`,
         curve,
         own,
+        low: mounts
+          .filter(({ m }) => m.door || (m.z && m.z[0] < z0 + 8))
+          .map(({ m, along }): Range => {
+            const half = (m.cells[0] * TEXELS) / 2 + 1;
+            return [along - half, along + half];
+          }),
         dark: (u) => darkAt(a[0] + (Math.cos(frame.turn) * u) / TEXELS),
       });
     // The armour stays as thick as it is when the roof is open.
