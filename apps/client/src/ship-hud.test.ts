@@ -1,10 +1,10 @@
 import { expect, test } from "vitest";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { shipComponentIntegrity } from "./ship-hud";
 const prefab = {
-  doc: PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!,
+  doc: prefabById("fed.s.wren")!,
   catalog: defaultPrefabComponentCatalog(),
 };
 test("sparse damage overlays the complete pinned component capacity", () => {

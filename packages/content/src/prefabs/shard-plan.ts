@@ -154,6 +154,7 @@ export const SHARD_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("kitchen-3", kitchen, [12.95, 5.05], "starboard"),
     fixture("kitchen-4", kitchen, [13.7, 5.05], "starboard"),
     fixture("table-1", table, [12.55, 3.35], "port"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [21, -0.5], "fore"),
   ],
   wakeBeside: "bunk-1",
   logic: lockLogic({

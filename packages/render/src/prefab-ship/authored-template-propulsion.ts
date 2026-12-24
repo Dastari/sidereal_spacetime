@@ -18,6 +18,7 @@ import type {
   DressView,
 } from "@sidereal/sim/ship-dresser";
 import type { AuthoredInstanceInput } from "./wayfarer-authored-study";
+import { hasPlacedPilotChair } from "./authored-template-objects";
 import {
   basisMatrix,
   componentMatrix,
@@ -179,8 +180,13 @@ export function authoredTemplatePropulsion(
     },
     defs = definitions(catalog);
   if (!defs) return result;
-  const used = new Map<string, MountedPiece>();
+  const used = new Map<string, MountedPiece>(),
+    placedChair = hasPlacedPilotChair(dressed);
   for (const component of dressed.components) {
+    // The kit's helm is a chair with screens. Behind a chair of the ship's own it is a desk, see
+    // `authoredInteriorComponentPiece`.
+    if (placedChair && component.component === "console.navigation.sm")
+      continue;
     const definition = defs.get(component.component);
     if (!definition || !catalog.get(component.component)) continue;
     const p = component.placement;

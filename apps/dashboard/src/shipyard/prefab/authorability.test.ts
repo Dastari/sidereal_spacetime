@@ -448,18 +448,23 @@ describe("every editable grammar preset is authorable with the Shipyard tools", 
   it(
     "rebuilds every ship exactly",
     () =>
-      every(EDITABLE_PREFAB_SHIPS, (t) => {
-        const doc = rebuild(t);
-        expect(doc).toStrictEqual(t);
-        expect(canonicalShipPrefabJson(readShipPrefab(doc))).toBe(
-          canonicalShipPrefabJson(t),
-        );
-        expect(
-          validateShipPrefab(doc, catalog).filter(
-            (i) => i.severity === "error",
-          ),
-        ).toEqual([]);
-      }),
+      // The new ship plans (#886) have weapon mounts, glass walls and furniture of their own. Those
+      // are edited in the game (#876), not in this editor.
+      every(
+        EDITABLE_PREFAB_SHIPS.filter((t) => !t.id.endsWith("-plan")),
+        (t) => {
+          const doc = rebuild(t);
+          expect(doc).toStrictEqual(t);
+          expect(canonicalShipPrefabJson(readShipPrefab(doc))).toBe(
+            canonicalShipPrefabJson(t),
+          );
+          expect(
+            validateShipPrefab(doc, catalog).filter(
+              (i) => i.severity === "error",
+            ),
+          ).toEqual([]);
+        },
+      ),
     60_000,
   );
 });

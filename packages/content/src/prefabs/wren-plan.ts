@@ -1,8 +1,7 @@
 /**
  * The Wren every new captain starts in: one open cabin with a bunk, a table and a kitchen, a hold,
  * and a real airlock (wiki `Ships/Ship Layouts`, chosen by the owner on 2026-12-24). A new captain
- * wakes beside the bunk, with the reactor turning behind the glass at the foot of the bed. In
- * `SHIP_PLANS` until its outside is built.
+ * wakes beside the bunk, with the reactor turning behind the glass at the foot of the bed.
  */
 import type { Pt } from "../construction-grammar";
 import type { ShipPrefabDocumentV1 } from "../ship-prefab";
@@ -135,6 +134,7 @@ export const WREN_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("basin", "cabin.basin", [9.3, 2.25], "aft"),
     fixture("suits", "cabin.locker.suit", [9.3, -3], "aft"),
     fixture("guests", "cabin.bench.1", [10.2, 1.3], "fore"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [11, -0.5], "fore"),
   ],
   wakeBeside: "bunk",
   logic: lockControls("personnel", {

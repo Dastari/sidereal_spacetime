@@ -130,6 +130,7 @@ export const LANTERN_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("locker-a", locker, [6.3, 3.3], "starboard"),
     fixture("locker-b", locker, [7.05, 3.3], "starboard"),
     fixture("suits", locker, [9.3, -2.65], "aft"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [11, -0.5], "fore"),
   ],
   wakeBeside: "bunk",
   logic: lockControls("personnel", {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PREFAB_SHIPS, SHIP_PLANS } from "@sidereal/content/prefabs";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { readFileSync } from "node:fs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
@@ -37,7 +37,7 @@ import { reachablePanel, shipLogicModel } from "./ship-logic-model";
 import { every } from "@sidereal/content/test-every";
 
 const catalog = defaultPrefabComponentCatalog();
-const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+const wren = prefabById("fed.s.wren")!;
 const legacyWayfarer = readShipPrefab(
   JSON.parse(
     readFileSync(
@@ -49,20 +49,8 @@ const legacyWayfarer = readShipPrefab(
 
 describe("the pilot chair", () => {
   it("is walked onto to sit down, before a console that is solid", () => {
-    const plan = SHIP_PLANS.find((p) => p.id === "fed.s.wren-plan")!;
-    const [x, y] = plan.mounts.find((m) => m.id === "helm")!.at;
-    const doc = {
-      ...plan,
-      fixtures: [
-        ...plan.fixtures!,
-        {
-          id: "chair",
-          design: "shipyard.equipment.pilot-seat",
-          at: [x - 1, y] as [number, number],
-          facing: "fore",
-        } as const,
-      ],
-    };
+    const doc = prefabById("fed.s.wren-plan")!;
+    const [x, y] = doc.mounts.find((m) => m.id === "helm")!.at;
     const frame = prefabWalkFrame(doc, catalog);
     const loc = (position: [number, number]) => ({
       shipId: frame.shipId,

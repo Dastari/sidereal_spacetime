@@ -171,6 +171,7 @@ export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("table-1", table, [13.55, 3], "port"),
     fixture("kitchen-1", kitchen, [16.05, 4.05], "starboard"),
     fixture("kitchen-2", kitchen, [16.8, 4.05], "starboard"),
+    fixture("chair", "shipyard.equipment.pilot-seat", [25, -0.5], "fore"),
   ],
   wakeBeside: "bunk-a",
   logic: lockLogic({
@@ -179,6 +180,7 @@ export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
       outer: "lock-outer",
       normal: "starboard",
       hullButton: [20.5, -5],
+      lockButton: [20, -4.5, "fore"],
       hallButton: [20.5, -1],
       hallNormal: "port",
     },

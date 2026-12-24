@@ -70,9 +70,9 @@ export function prefabShipSpawners() {
   return [...spawners.values()];
 }
 
-/** Owner-selected starter ship (2026-09-26): the SHIPS-PREFABS Wren, installed
- * from its grammar prefab through the trusted prefab path (no Wayfarer pins). */
-export const OWNER_STARTER_PREFAB_ID = "fed.s.wren";
+/** The ship every new captain starts in: the new Wren (owner, 2026-12-24), installed
+ * from its plan through the trusted prefab path. */
+export const OWNER_STARTER_PREFAB_ID = "fed.s.wren-plan";
 // Registered with pinned blueprint/flight hashes in ./prefab-ship-spawners.
 
 export function parseSpawnPose(json: string): PrefabSpawnPose {

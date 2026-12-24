@@ -6,6 +6,7 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { dressShip } from "@sidereal/sim/ship-dresser";
 import { manifest, readOrbitalKit } from "./orbital-kit";
 import { gunKitPiece, SHIP_GUN_FOOT_M } from "../gun-kit/pieces";
+import { hasPlacedPilotChair } from "./authored-template-objects";
 import { authoredTemplatePropulsion } from "./authored-template-propulsion";
 
 const pack = readFileSync(
@@ -103,7 +104,14 @@ it("uses rigid placements across the fleet and never bakes closed leaves over do
     for (const c of dressed.components) {
       if (c.placement.mount.attach === "edge")
         expect(plan.replacedMounts.has(c.mount)).toBe(false);
-      else expect(plan.replacedMounts.has(c.mount), c.component).toBe(true);
+      // With a pilot chair of its own, a ship's helm is a desk and not the kit's chair.
+      else
+        expect(plan.replacedMounts.has(c.mount), c.component).toBe(
+          !(
+            c.component === "console.navigation.sm" &&
+            hasPlacedPilotChair(dressed)
+          ),
+        );
     }
   }
 });

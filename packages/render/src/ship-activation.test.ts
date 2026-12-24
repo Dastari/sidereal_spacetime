@@ -2,7 +2,7 @@ import { expect, it, vi, afterEach } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { createMountEffects } from "./ship-activation";
 import { gunMuzzles, SHIP_GUN_FOOT_M } from "./gun-kit/pieces";
@@ -32,9 +32,7 @@ function setup(
   const root = new TransformNode("ship", scene),
     activeMounts = vi.fn();
   const binding = {
-    doc: PREFAB_SHIPS.find(
-      (d) => d.id === (marauder ? "rj.m.marauder" : "fed.s.wren"),
-    )!,
+    doc: prefabById(marauder ? "rj.m.marauder" : "fed.s.wren")!,
     catalog: defaultPrefabComponentCatalog(),
     root,
     activeMounts,
