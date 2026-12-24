@@ -261,6 +261,7 @@ import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
 import { readReducedFlash, writeReducedFlash } from "./reduced-flash";
+import { readStationChatter, writeStationChatter } from "./station-chatter";
 import {
   activeAppearance,
   activeCharacter,
@@ -475,6 +476,7 @@ export default function App({
   );
   const [flashChoice, setFlashChoice] = useState(readReducedFlash);
   const reducedFlash = flashChoice ?? reducedMotion;
+  const [chatter, setChatter] = useState(readStationChatter);
   const [loadedSceneKey, setLoadedSceneKey] = useState<string>();
   const [worldReady, setWorldReady] = useState(false);
   /** The station whose rooms are built and on the picture. */
@@ -2534,6 +2536,7 @@ export default function App({
     vistaId,
     reducedMotion,
     reducedFlash,
+    chatter,
     destinations: bodyDestinations(navigationBodies),
   };
 
@@ -3372,6 +3375,7 @@ export default function App({
       hidden = object.own && !uiState.interior;
     return {
       name: object.name,
+      note: object.note,
       accent: object.accent,
       rows,
       brief: by === "near",
@@ -3935,6 +3939,10 @@ export default function App({
                     setFlashChoice(reduced);
                     writeReducedFlash(reduced);
                   },
+                  chatter: (on) => {
+                    setChatter(on);
+                    writeStationChatter(on);
+                  },
                   camera: () => view.current?.resetCamera(),
                   diagnostics: (enabled) =>
                     view.current?.getDiagnostics(enabled),
@@ -4000,6 +4008,8 @@ export default function App({
                   bodyCompass: (space) => view.current?.bodyCompass(space),
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
+                  speech: () => view.current?.speech() ?? [],
+                  faces: () => view.current?.faces() ?? [],
                   warning: () =>
                     connection.current
                       ? reactionWarning(connection.current.db)
@@ -4857,6 +4867,19 @@ export default function App({
           : undefined,
       reducedMotion,
       reducedFlash,
+      stationTalk: {
+        // Both are read in every frame: they change between two updates.
+        // While a guard warns the player nobody makes small talk.
+        get quiet() {
+          return (
+            !chatter ||
+            !!(connection.current && reactionWarning(connection.current.db))
+          );
+        },
+        get busy() {
+          return !!serviceDisplay.current;
+        },
+      },
       bodies: !staticConstruction ? navigationBodies : [],
     };
     view.current?.update(sceneState.current);
@@ -4908,6 +4931,7 @@ export default function App({
     vistaId,
     reducedMotion,
     reducedFlash,
+    chatter,
     status,
     error,
     modelStatus,

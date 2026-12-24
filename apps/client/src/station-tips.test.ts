@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
+import { npcsOf, shopNpc } from "@sidereal/content/npcs";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { STATION_SHOPS, stationShop } from "@sidereal/content/station-shops";
 import {
@@ -180,23 +181,38 @@ describe("what else a station offers", () => {
         return { deck: layout.deck, x: p[0], y: p[1] };
       };
     const shops = {
-      counter: () => ({ panel: "shop:weapons", label: "Shop at Weapons" }),
+      counter: () => ({
+        panel: "shop:weapons",
+        label: "Shop at Weapons",
+      }),
       ware: (_: unknown, definitionId: string) => ({
         panel: `shop:weapons:${definitionId}`,
         label: `Buy ${definitionId}`,
       }),
     };
-    expect(near(place(layout.desks[0]!.at), { shops })).toContain(
-      "Shop at Weapons",
-    );
+    const desk = place(layout.desks[0]!.at);
+    expect(near(desk, { shops })).toContain("Talk with Aisha");
     // A counter is a row of parts: each of them is the counter.
     const part = stationPieceRows(station.furnish, "guns").find(
         ({ row }) => /^(till|hero|bar)\.mid/.test(row[0]) && !row[3],
       )!,
       id = stationThingId("piece", part.id);
-    expect(tipsAt(place(layout.desks[0]!.at), { shops }).object(id)).toEqual(
-      expect.objectContaining({ id, name: shop.name }),
+    expect(tipsAt(desk, { shops }).object(id)).toEqual(
+      expect.objectContaining({
+        id,
+        name: "Aisha Masuda",
+        note: `Armourer, ${shop.name}`,
+      }),
     );
+    // The only thing one does with her, close by and when asked for.
+    for (const selected of [undefined, id]) {
+      const tip = tipAt(desk, { shops }, { selected })!;
+      expect(says(tip)).toEqual([["Talk with Aisha", "E"]]);
+      expect(tip.commands.get("talk")).toEqual({
+        kind: "panel",
+        panel: "shop:weapons",
+      });
+    }
     const stand = layout.displays.find((d) =>
         d.piece.includes("/stand.plinth-"),
       )!,
@@ -208,7 +224,62 @@ describe("what else a station offers", () => {
     const staff = tipsAt(at, { shops }).object(
       stationThingId("staff", "weapons"),
     );
-    expect(staff?.offers.map(({ id }) => id)).toEqual(["shop"]);
+    expect(staff?.offers.map(({ id }) => id)).toEqual(["talk"]);
+  });
+  it("whoever serves sells nothing by the piece in their tooltip (#915)", () => {
+    const shops = {
+      counter: (shop: { id: string; name: string }) => ({
+        panel: shop.id,
+        label: `Shop at ${shop.name}`,
+      }),
+      ware: (_: unknown, id: string) => ({ panel: id, label: `Buy ${id}` }),
+    };
+    let kiosks = 0;
+    for (const shop of STATION_SHOPS) {
+      const layout = shop.closed ? undefined : shopLayout(station, shop);
+      if (!layout) continue;
+      const wing = station.plan.wings.find((w) => w.id === layout.wing)!,
+        [x, y] = wingToStation(wing, [...layout.desks[0]!.at]),
+        at = { deck: layout.deck, x, y },
+        first = shopNpc(shop)!.name.split(" ")[0];
+      const things = [stationThingId("staff", shop.id)];
+      if ("fixture" in shop.place) {
+        kiosks++;
+        things.push(stationThingId("fixture", shop.place.fixture));
+      }
+      for (const selected of things) {
+        expect(says(tipAt(at, { shops }, { selected })), selected).toEqual([
+          [`Talk with ${first}`, "E"],
+        ]);
+        // From afar it is one line, and says once that it is too far.
+        expect(
+          says(tipAt({ ...at, x: x + 30 }, { shops }, { selected })),
+          selected,
+        ).toEqual([[`Talk with ${first}`, "Too far away"]]);
+      }
+    }
+    expect(kiosks).toBeGreaterThan(5);
+  });
+  it("who serves gives their counter its name, and nothing else (#915)", () => {
+    const names = new Set(npcsOf("keystone").map(({ name }) => name)),
+      titles = new Set<string>();
+    for (const shop of STATION_SHOPS) {
+      const layout = shop.closed ? undefined : shopLayout(station, shop);
+      if (!layout) continue;
+      const wing = station.plan.wings.find((w) => w.id === layout.wing)!,
+        [x, y] = wingToStation(wing, [...layout.desks[0]!.at]),
+        { object } = tipsAt({ deck: layout.deck, x, y }),
+        tip = object(stationThingId("staff", shop.id))!;
+      expect(names, shop.id).toContain(tip.name);
+      expect(tip.note, shop.id).toContain(shop.name);
+      titles.add(tip.name);
+      for (const { piece } of layout.displays) {
+        const shelf = object(stationThingId("piece", piece));
+        if (shelf && shelf.id !== tip.id)
+          expect(names, piece).not.toContain(shelf.name);
+      }
+    }
+    expect(titles.size).toBeGreaterThan(20);
   });
   it("every shop at its counter", () => {
     const shops = {
@@ -225,7 +296,7 @@ describe("what else a station offers", () => {
       for (const desk of layout.desks) {
         const [x, y] = wingToStation(wing, [...desk.at]);
         expect(near({ deck: layout.deck, x, y }, { shops }), desk.id).toContain(
-          `At ${shop.name}`,
+          `Talk with ${shopNpc(shop)!.name.split(" ")[0]}`,
         );
       }
     }
