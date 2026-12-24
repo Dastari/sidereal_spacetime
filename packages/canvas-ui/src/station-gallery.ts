@@ -169,14 +169,30 @@ const buildLine: KitPage = {
   title: "Build a line",
   create: (ui) => {
     let selected = "belt",
+      level = 1,
       planned = true;
     const state = (): BuildLineState => ({
       tools: [
         { id: "belt", name: "Belt", text: "1 iron ingot each", icon: "move" },
+        {
+          id: "ramp",
+          name: "Ramp or lift",
+          short: "Ramp",
+          text: "2 iron ingots",
+          icon: "arrow-up-down",
+        },
+        {
+          id: "splitter",
+          name: "Splitter",
+          text: "4 iron ingots",
+          icon: "split",
+        },
+        { id: "merger", name: "Merger", text: "4 iron ingots", icon: "merge" },
         { id: "crate", name: "Crate", text: "8 iron ingots", icon: "crate" },
         {
           id: "smelter",
           name: "Small smelter",
+          short: "Smelter",
           text: "16 iron ingots, 4 copper cathodes",
           icon: "smelter",
         },
@@ -202,6 +218,15 @@ const buildLine: KitPage = {
       plan: String(planned),
       canBuild: planned,
       pending: false,
+      level: {
+        name: `Level ${level} of 3`,
+        short: `Level ${level}`,
+        text: "On the deck",
+        next: () => {
+          level = (level % 3) + 1;
+          ui.invalidate();
+        },
+      },
       turn: () => {},
       clear: () => {
         planned = false;
@@ -210,7 +235,7 @@ const buildLine: KitPage = {
       build: () => {},
     });
     return ({ area: r }) => {
-      const h = r.w >= 900 ? 640 : 700;
+      const h = r.w >= 900 ? 740 : 700;
       drawBuildLine(ui, state, () => {}, { ...r, h });
       return h;
     };
