@@ -1,6 +1,7 @@
 import { drawStatusBar, type StatusItem } from "../kit/display/status";
 import type { Rect } from "../layout";
 import { CanvasUI } from "../toolkit";
+import { uiTheme } from "@sidereal/ui/theme";
 import { DEVELOPER_BAR, drawDeveloperBar, type DeveloperBarProps } from "./bar";
 import {
   createDeveloperInspector,
@@ -70,7 +71,10 @@ export function developerLayout(
 
 export interface DeveloperScreenProps {
   readonly bar: DeveloperBarProps;
-  readonly outliner: DeveloperOutlinerProps;
+  /** A room of its own, in place of the world. */
+  readonly room?: (r: Rect) => void;
+  /** Left out in a room that covers the world. */
+  readonly outliner?: DeveloperOutlinerProps;
   readonly inspector?: DeveloperInspectorProps;
   readonly status: {
     readonly left: readonly StatusItem[];
@@ -90,7 +94,23 @@ export function createDeveloperScreen(
     inspector,
     draw(p: DeveloperScreenProps) {
       const at = developerLayout(ui.width, ui.height, !!p.inspector);
-      if (at.outliner) outliner.draw(at.outliner, p.outliner);
+      if (p.room) {
+        const c = ui.ctx,
+          gap = at.world.y - at.bar.h,
+          r = {
+            x: gap,
+            y: at.world.y,
+            w: ui.width - gap * 2,
+            h: at.status.y - gap - at.world.y,
+          };
+        ui.panels.push({ x: 0, y: 0, w: ui.width, h: ui.height });
+        c.save();
+        c.fillStyle = uiTheme.surface.panelBottom;
+        c.fillRect(0, at.bar.h, ui.width, ui.height - at.bar.h);
+        c.restore();
+        p.room(r);
+      } else if (at.outliner && p.outliner)
+        outliner.draw(at.outliner, p.outliner);
       if (at.inspector && p.inspector)
         inspector.draw(at.inspector, p.inspector);
       ui.panels.push(at.status);

@@ -8,6 +8,7 @@ import {
   createDeveloperCanvas,
   createDeveloperScreen,
   drawDeveloperMarkers,
+  type DeveloperBarProps,
   type DeveloperInspectorPage,
 } from "@sidereal/canvas-ui/developer";
 import {
@@ -45,6 +46,7 @@ import type {
   SearchAnswer,
   VesselAnswer,
 } from "./answers";
+import { createDefinitionsRoom, type DefinitionCalls } from "./definitions";
 import { createDeveloperEditor, type DeveloperEditCalls } from "./editor";
 import { createDeveloperFeed } from "./feed";
 import { createDeveloperFlight, type FlightKey } from "./flight";
@@ -68,7 +70,7 @@ import {
 } from "./scene";
 
 /** The calls of the server, each answered with JSON. */
-export interface DeveloperCalls extends DeveloperEditCalls {
+export interface DeveloperCalls extends DeveloperEditCalls, DefinitionCalls {
   enter(): Promise<unknown>;
   leave(): Promise<unknown>;
   look(args: {
@@ -206,6 +208,8 @@ export function openDeveloperMode(host: DeveloperHost) {
   let list: { nodes: TreeItem[]; total: number } = { nodes: [], total: 0 },
     listKey = "",
     listedAt = -Infinity;
+  /** Which room is open. The world stays the picture behind the others. */
+  let room: "world" | "definitions" = "world";
   let hovered: Seen | undefined,
     seen: Seen[] = [],
     commands: readonly PaletteCommand[] = [],
@@ -216,6 +220,8 @@ export function openDeveloperMode(host: DeveloperHost) {
 
   const close = (why?: string) => {
     if (closed) return;
+    // Before the end: what was typed last still goes to the server.
+    definitions.close();
     closed = true;
     clearInterval(timer);
     clearTimeout(searchTimer);
@@ -469,6 +475,7 @@ export function openDeveloperMode(host: DeveloperHost) {
       });
   };
   const goTo = (f: { kind: DeveloperKind; id: string; at?: Found["at"] }) => {
+    openRoom("world");
     if (f.at && f.at.systemId !== systemId) {
       systemId = f.at.systemId;
       look = undefined;
@@ -551,6 +558,19 @@ export function openDeveloperMode(host: DeveloperHost) {
       run: toggleInside,
     },
     ...(editor?.commands() ?? []),
+    ...(definitions.any()
+      ? [
+          {
+            id: "definitions",
+            label: "Open the definitions",
+            detail: "Items, weapons, machines",
+            group: "Commands",
+            icon: iconPainter("book"),
+            run: () => openRoom("definitions"),
+          },
+          ...(room === "definitions" ? definitions.commands() : []),
+        ]
+      : []),
     {
       id: "leave",
       label: "Back to the game",
@@ -647,6 +667,13 @@ export function openDeveloperMode(host: DeveloperHost) {
           : 0.2,
     };
   };
+  const pickOne = (placeholder: string, items: readonly PaletteCommand[]) => {
+    flight.held.clear();
+    picking = placeholder;
+    commands = items;
+    palette.open();
+    ui.invalidate();
+  };
   const editor = host.rights().includes("developer.edit")
     ? createDeveloperEditor(ui, {
         ask,
@@ -675,15 +702,10 @@ export function openDeveloperMode(host: DeveloperHost) {
         person: (id) => whereIs("person", id),
         middle: () => ({ x: flight.pose.x, y: flight.pose.y }),
         project: (x, y) => project(x, y, openFloor()?.z ?? 0),
-        choose: (placeholder, items) => {
-          flight.held.clear();
-          picking = placeholder;
-          commands = items;
-          palette.open();
-          ui.invalidate();
-        },
+        choose: pickOne,
         changed: (done) => {
           lookedAt = stillAt = inspectedAt = listedAt = -Infinity;
+          definitions.refresh();
           if (!done?.id) return;
           hollow.delete(done.id);
           // The rooms on the picture may be other rooms now.
@@ -702,6 +724,26 @@ export function openDeveloperMode(host: DeveloperHost) {
         },
       })
     : undefined;
+
+  const definitions = createDefinitionsRoom(ui, {
+    ask,
+    live:
+      editor &&
+      ((change, title, accept) =>
+        void editor.begin(change, title, accept, true)),
+    choose: pickOne,
+    storage: localStorage,
+  });
+  const openRoom = (next: string) => {
+    if (next === room || (next === "definitions" && !definitions.any())) return;
+    room = next as typeof room;
+    editor?.stop();
+    flight.held.clear();
+    hover(undefined);
+    if (room === "definitions") definitions.open();
+    else definitions.rest();
+    ui.invalidate();
+  };
 
   // ---------------------------------------------------------------- picture
   const project = (x: number, y: number, z = 0, radius = 0) => {
@@ -840,7 +882,58 @@ export function openDeveloperMode(host: DeveloperHost) {
       ...(editor?.tools(s) ?? []),
     ];
   };
+  const barOf = (): DeveloperBarProps => ({
+    workspaces: [
+      { id: "world", label: "World", icon: iconPainter("globe") },
+      ...(definitions.any()
+        ? [
+            {
+              id: "definitions",
+              label: "Definitions",
+              icon: iconPainter("book"),
+            },
+          ]
+        : []),
+    ],
+    workspace: room,
+    openWorkspace: openRoom,
+    ...(room === "definitions"
+      ? {
+          world: { label: "DRAFTS", tone: "warning" },
+          access: "Nobody else sees them",
+          history: definitions.steps(),
+        }
+      : {
+          world: { label: "LIVE WORLD", tone: "danger" },
+          access: editor
+            ? "You can look and change"
+            : "You can look, not change",
+          history: editor?.steps(),
+        }),
+    search: openSearch,
+    leave: () => close(),
+  });
+  const drawPalette = () =>
+    palette.draw({
+      commands,
+      loading: searching && !picking,
+      placeholder:
+        picking || "Find a ship, station, person, item, place or command",
+      onQuery: find,
+    });
   const draw = () => {
+    if (room === "definitions") {
+      const areas = screen.draw({
+        bar: barOf(),
+        room: definitions.draw,
+        status: {
+          left: definitions.status(),
+          right: [safetyText(look?.left)],
+        },
+      });
+      editor?.drawTop(areas.world);
+      return drawPalette();
+    }
     seen = lookAround();
     const many = flight.pose.halfExtent > 400;
     drawDeveloperMarkers(
@@ -873,18 +966,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     const { x, y, halfExtent } = flight.pose,
       age = look ? (performance.now() - lookedAt) / 1000 : Infinity;
     const areas = screen.draw({
-      bar: {
-        workspaces: [
-          { id: "world", label: "World", icon: iconPainter("globe") },
-        ],
-        workspace: "world",
-        openWorkspace: () => {},
-        world: { label: "LIVE WORLD", tone: "danger" },
-        access: editor ? "You can look and change" : "You can look, not change",
-        history: editor?.steps(),
-        search: openSearch,
-        leave: () => close(),
-      },
+      bar: barOf(),
       outliner: {
         nodes: list.nodes,
         total: list.total,
@@ -976,13 +1058,7 @@ export function openDeveloperMode(host: DeveloperHost) {
       },
     });
     editor?.drawTop(areas.world);
-    palette.draw({
-      commands,
-      loading: searching && !picking,
-      placeholder:
-        picking || "Find a ship, station, person, item, place or command",
-      onQuery: find,
-    });
+    drawPalette();
   };
 
   // ---------------------------------------------------------------- input
@@ -998,6 +1074,19 @@ export function openDeveloperMode(host: DeveloperHost) {
       return close();
     }
     if (typing || ui.blocked()) return;
+    if (room === "definitions") {
+      const { undo, redo } = definitions.steps(),
+        next =
+          e.code === "KeyY" || (e.code === "KeyZ" && e.shiftKey)
+            ? redo
+            : e.code === "KeyZ"
+              ? undo
+              : undefined;
+      if ((e.ctrlKey || e.metaKey) && next) next.run();
+      else if (e.key === "/") openSearch();
+      else return;
+      return e.preventDefault();
+    }
     if (editor && !e.repeat && editor.key(e, selected)) {
       e.preventDefault();
       return flight.held.clear();
@@ -1062,6 +1151,7 @@ export function openDeveloperMode(host: DeveloperHost) {
   // The canvas UI listens first and keeps every press on a panel for itself.
   canvas.addEventListener("pointerdown", (e) => {
     canvas.focus();
+    if (room !== "world") return;
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     pinch = 0;
@@ -1071,6 +1161,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     };
   });
   canvas.addEventListener("pointermove", (e) => {
+    if (room !== "world") return;
     if (pointers.has(e.pointerId))
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 2) {
@@ -1137,13 +1228,14 @@ export function openDeveloperMode(host: DeveloperHost) {
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", up);
   canvas.addEventListener("dblclick", () => {
-    if (selected && !ui.pointerBlocked()) goTo(selected);
+    if (selected && room === "world" && !ui.pointerBlocked()) goTo(selected);
   });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener(
     "wheel",
     (e) => {
       e.preventDefault();
+      if (room !== "world") return;
       const lines = e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? 400 : 1;
       flight.zoom(
         Math.exp(Math.max(-300, Math.min(300, e.deltaY * lines)) * 0.0016),
@@ -1171,6 +1263,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     if (!calls) return;
     try {
       await calls.enter();
+      definitions.open();
       systems = await findIn("system", "");
       if (!systemId) {
         systemId = systems[0]?.id ?? "";
@@ -1186,7 +1279,9 @@ export function openDeveloperMode(host: DeveloperHost) {
   ui.draw = draw;
   ui.escape = () => {
     canvas.style.cursor = "";
-    if (!editor?.stop()) select(undefined);
+    if (room === "definitions") {
+      if (!definitions.stop()) openRoom("world");
+    } else if (!editor?.stop()) select(undefined);
   };
   ui.frameRevision = () => {
     const p = flight.pose;

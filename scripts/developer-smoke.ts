@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { DbConnection } from "../packages/net/src/generated";
 import { readDeveloperAnswer } from "../packages/sim/src/developer-rights";
+import { developerDefinitionsSmoke } from "./developer-definitions-smoke";
 import { developerLiveSmoke } from "./developer-live-smoke";
 import type { ownerSql } from "./lifecycle-smoke";
 
@@ -157,6 +158,19 @@ export async function developerSmoke(
           )[0]!.blueprint_sha_256,
         ),
     });
+    const definitions = await developerDefinitionsSmoke({
+      ...{ admin, player },
+      grant: (capability, revoked) =>
+        operator(
+          "operator_set_definition_grant",
+          JSON.stringify(`developer-${capability}-${revoked}-${stamp}`),
+          JSON.stringify(admin.identity!.toHexString()),
+          JSON.stringify("item"),
+          JSON.stringify(capability),
+          FOREVER,
+          String(revoked),
+        ),
+    });
     await admin.reducers.leaveDeveloper({});
     await refused(player, "ordinary account, while somebody else may");
     grant(true);
@@ -168,6 +182,7 @@ export async function developerSmoke(
       revoked: true,
       cost,
       live,
+      definitions,
     };
   } finally {
     admin.disconnect();

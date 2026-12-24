@@ -251,6 +251,9 @@ import VaultReducer from "./vault_reducer";
 import WithdrawStationCargoReducer from "./withdraw_station_cargo_reducer";
 
 // Import all procedure arg schemas
+import * as DeveloperDefinitionProcedure from "./developer_definition_procedure";
+import * as DeveloperDefinitionKindsProcedure from "./developer_definition_kinds_procedure";
+import * as DeveloperDefinitionsProcedure from "./developer_definitions_procedure";
 import * as DeveloperDesignsProcedure from "./developer_designs_procedure";
 import * as DeveloperHistoryProcedure from "./developer_history_procedure";
 import * as DeveloperInspectProcedure from "./developer_inspect_procedure";
@@ -1985,6 +1988,9 @@ const reducersSchema = __reducers(
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */
 const proceduresSchema = __procedures(
+  __procedureSchema("developer_definition", DeveloperDefinitionProcedure.params, DeveloperDefinitionProcedure.returnType),
+  __procedureSchema("developer_definition_kinds", DeveloperDefinitionKindsProcedure.params, DeveloperDefinitionKindsProcedure.returnType),
+  __procedureSchema("developer_definitions", DeveloperDefinitionsProcedure.params, DeveloperDefinitionsProcedure.returnType),
   __procedureSchema("developer_designs", DeveloperDesignsProcedure.params, DeveloperDesignsProcedure.returnType),
   __procedureSchema("developer_history", DeveloperHistoryProcedure.params, DeveloperHistoryProcedure.returnType),
   __procedureSchema("developer_inspect", DeveloperInspectProcedure.params, DeveloperInspectProcedure.returnType),
