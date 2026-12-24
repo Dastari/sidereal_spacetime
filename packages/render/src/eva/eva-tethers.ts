@@ -15,6 +15,8 @@ export interface EvaTetherSceneState {
   targetId: string;
   mode: string;
   maxLengthM: number;
+  /** Thicker than the cable of a suit: the beam of a ship. */
+  width?: number;
   anchor?: { localX: number; localY: number };
 }
 
@@ -175,10 +177,9 @@ export function createEvaTethers(
           !mount(id, start)
         )
           continue;
-        if (link.targetKind === "eva_body") {
+        if (link.targetKind === "eva_body" || link.targetKind === "salvage") {
           if (!mount(link.targetId, end)) continue;
         } else if (anchor) {
-          // On a hull, or in what the beam of a suit holds.
           // The authority is planar. Seat the fitting at harness height above the datum.
           Vector3.TransformCoordinatesFromFloatsToRef(
             anchor.localX,
@@ -232,6 +233,7 @@ export function createEvaTethers(
             : 0;
         // Translating a stationary pair needs only the mesh transform.
         if (cable.span.equals(span) && cable.bow === bow) continue;
+        const width = link.width ?? 1;
         cable.span.copyFrom(span);
         cable.bow = bow;
         side.set(-span.z, 0, span.x);
@@ -249,7 +251,7 @@ export function createEvaTethers(
               : i > rings - 3
                 ? 1 - (e * collar) / 2
                 : collar + ((1 - 2 * collar) * (i - 2)) / spans;
-          const radius = e < 2 ? 0.047 : 0.022;
+          const radius = (e < 2 ? 0.047 : 0.022) * width;
           const bend = 4 * t * (1 - t) * bow;
           for (const point of profile) {
             const x = bend + radius * point.x,

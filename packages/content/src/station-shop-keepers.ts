@@ -1,9 +1,10 @@
 import { inventoryDefinition } from "./inventory";
+import type { StationPost } from "./station-posts";
 import type { ShopFitout } from "./station-shops";
 
 /**
- * Who stands behind a counter (#490): a body in work clothes, nothing more.
- * They have no name, no talk and no routine yet.
+ * How the people of a station look (#490, #877): a body in work clothes.
+ * Who they are is in `npcs.ts`.
  */
 const CLOTHES: Readonly<Record<ShopFitout, readonly string[]>> = {
   warm: ["study-clothing-civilian", "study-clothing-civilian_f"],
@@ -23,23 +24,43 @@ const CUTS = [
   "hair.high_ponytail",
 ] as const;
 
-/** The same shop always has the same person. */
-export function shopKeeperLook(shopId: string, fitout: ShopFitout) {
+/** A face and hair that always belong to this id. */
+function person(id: string) {
   let n = 0;
-  for (const letter of shopId) n = (n * 31 + letter.charCodeAt(0)) >>> 0;
+  for (const letter of id) n = (n * 31 + letter.charCodeAt(0)) >>> 0;
   const pick = <T>(from: readonly T[], step: number) =>
     from[Math.floor(n / step) % from.length]!;
   return {
-    bodyType: pick(["male", "female"] as const, 1),
-    skin: pick(SKIN, 2),
-    hair: pick(HAIR, 10),
-    hairStyle: pick(CUTS, 50),
-    equippedComponents: <Record<string, string>>{
-      uniform: `wardrobe-${pick(CLOTHES[fitout], 300)}`,
-      boots: "wardrobe-basic-deck-boots",
+    pick,
+    look: {
+      bodyType: pick(["male", "female"] as const, 1),
+      skin: pick(SKIN, 2),
+      hair: pick(HAIR, 10),
+      hairStyle: pick(CUTS, 50),
     },
   };
 }
+const dressed = (uniform: string): Record<string, string> => ({
+  uniform,
+  boots: "wardrobe-basic-deck-boots",
+});
+/** The same shop always has the same person. */
+export function shopKeeperLook(shopId: string, fitout: ShopFitout) {
+  const { pick, look } = person(shopId);
+  return {
+    ...look,
+    equippedComponents: dressed(`wardrobe-${pick(CLOTHES[fitout], 300)}`),
+  };
+}
+/** Somebody at a post without a shop (#877). */
+export const postLook = (post: StationPost): NpcLook => ({
+  ...person(post.id).look,
+  bodyType: post.bodyType,
+  hairStyle: post.hair[0] as NpcLook["hairStyle"],
+  hair: post.hair[1],
+  equippedComponents: dressed(post.clothes),
+});
+export type NpcLook = ReturnType<typeof shopKeeperLook>;
 
 /** A shop figure on a stand: a plain pale body without a face or hair, in the
  * goods it shows over plain work clothes. */

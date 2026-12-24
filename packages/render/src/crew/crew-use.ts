@@ -67,6 +67,11 @@ const between = ([low, high]: number[], height: number) =>
 /** How far the legs have to reach down. */
 const drop = (seat: { height: number; rest?: { height: number } }) =>
   seat.height - (seat.rest?.height ?? 0);
+/** How far a body that sits here is moved from where it would stand: up, and to its back. */
+export const seatMoves = (seat: Extract<VoxelCrewUse, { kind: "bench" }>) => ({
+  up: HIP_SITTING + seat.height - CLIP_SEAT - HIP_LYING,
+  back: seat.behind + between(HIPS, drop(seat)),
+});
 /** From the grip to the skin below the palm, and to the tip of the pointing finger. */
 const PALM = 0.045,
   TIP = 0.105;

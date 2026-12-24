@@ -19,17 +19,19 @@ import { commitPin } from "./item-definitions";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Access = Parameters<Parameters<typeof transaction>[4]>[0];
 
-/** The item leaves the bags. The caller keeps its id. */
+/** The item leaves the bags. The caller keeps its id and returned pin source. */
 export function detachCarried(
   ctx: Context,
   characterId: string,
   itemId: string,
-) {
+): string {
+  const source = ctx.db.inventoryItemPin.itemId.find(itemId)?.source ?? "";
   ctx.db.inventoryItem.id.delete(itemId);
   ctx.db.inventoryItemPin.itemId.delete(itemId);
   for (const h of [...ctx.db.inventoryHotbar.by_character.filter(characterId)])
     if (h.itemId === itemId)
       ctx.db.inventoryHotbar.id.update({ ...h, itemId: "" });
+  return source;
 }
 
 /** The same item comes back into the bags, or nothing happens at all. Gives the container. */
@@ -39,6 +41,7 @@ export function returnToBags(
   id: string,
   definitionId: string,
   what: string,
+  source?: string,
 ): string {
   a.defs.stage(id, definitionId);
   const loose = {
@@ -67,6 +70,6 @@ export function returnToBags(
     .find(Boolean);
   if (!spot) throw new SenderError(`No room in your bags for the ${what}`);
   ctx.db.inventoryItem.insert({ ...loose, ...spot });
-  commitPin(ctx, a.defs, id);
+  commitPin(ctx, a.defs, id, source || undefined);
   return spot.containerId;
 }

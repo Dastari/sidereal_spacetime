@@ -35,6 +35,7 @@ import {
   type PrefabMount,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { outsidePlan, vesselPlan } from "./vessel-plan";
 
 /**
  * The shared core of the vessel designer (developer mode, #876) and the ship builder of the
@@ -94,6 +95,10 @@ export interface VesselProfile {
   kinds: readonly VesselPieceKind[];
   /** Components and furniture designs that may be placed. Absent: all. */
   allowed?: readonly string[];
+  /** An outside part only takes the place of one of its kind and size: no gun in a drive's slot. */
+  alikeOutside?: true;
+  /** Nothing goes over the border of the hull plan. */
+  withinPlan?: true;
   /** Steps in metres. */
   grid: { parts: 1 | 0.5; furniture: 0.05 };
 }
@@ -104,6 +109,8 @@ export const DEVELOPER_PROFILE: VesselProfile = {
 /** The first version of the ship builder: the inside, and what stands on existing mounts. */
 export const PLAYER_PROFILE: VesselProfile = {
   kinds: ["part", "furniture", "roof", "side"],
+  alikeOutside: true,
+  withinPlan: true,
   grid: { parts: 1, furniture: 0.05 },
 };
 
@@ -303,6 +310,7 @@ function issuesOf(
   doc: ShipPrefabDocumentV1,
   pieces: readonly Made[],
   catalog: Catalog,
+  profile?: VesselProfile,
 ): VesselProblem[] {
   const { run, interior, taken } = benchOf(doc, catalog);
   const ids = new Set(pieces.map(idOf));
@@ -410,6 +418,23 @@ function issuesOf(
       })
     )
       add("part.button", `${name} blocks a button on the wall`);
+  }
+  // Said first: what else is wrong out there helps nobody.
+  const plan = profile?.withinPlan && vesselPlan(doc);
+  for (const made of plan ? pieces : []) {
+    const kind = "mount" in made ? MOUNT_KIND[made.mount.attach] : "furniture";
+    if (kind === "side" || kind === "door") continue;
+    const rect =
+      "mount" in made
+        ? placeMount(made.mount, catalog.get(made.mount.component), [], doc)
+            .rect
+        : fixtureRect(made.fixture);
+    if (plan && outsidePlan(plan, rect))
+      said.unshift({
+        code: "plan.outside",
+        text: `Outside your plan of ${plan.length} × ${plan.width} m`,
+        piece: idOf(made),
+      });
   }
   // Furniture that stays may now stand where the pilot or the sleeper needs the floor.
   const users: [PrefabMount | undefined, string][] = [
@@ -563,10 +588,10 @@ export const carriedPieces = (
 export function canPlace(
   doc: ShipPrefabDocumentV1,
   piece: Wanted,
-  { catalog }: { catalog: Catalog },
+  { catalog, profile }: { catalog: Catalog; profile?: VesselProfile },
 ): VesselProblem[] {
   try {
-    return once(issuesOf(doc, wanted(doc, piece, catalog), catalog));
+    return once(issuesOf(doc, wanted(doc, piece, catalog), catalog, profile));
   } catch (error) {
     return [problemOf(error)];
   }
@@ -1015,6 +1040,23 @@ function apply(w: Working, c: VesselCommand) {
       mayPlace(w, c.what, c.newId);
       if ("fixture" in found !== isFurniture(c.what))
         throw new Refused("what.place", "This does not go here", c.id);
+      if (
+        w.profile.alikeOutside &&
+        "mount" in found &&
+        found.mount.attach !== "interior"
+      ) {
+        const old = w.catalog.get(found.mount.component),
+          now = w.catalog.get(c.what);
+        if (
+          old?.category !== now?.category ||
+          old?.sizeClass !== now?.sizeClass
+        )
+          throw new Refused(
+            "what.place",
+            "Only a part of the same kind and size goes here",
+            c.id,
+          );
+      }
       const was = stored(found);
       const partner = partnerOf(w.doc, c.id, w.catalog);
       w.doc =
@@ -1117,13 +1159,13 @@ export function editVessel(
   for (const id of w.changed) {
     const was = find(doc, id);
     if (was)
-      for (const p of issuesOf(doc, [was], catalog))
+      for (const p of issuesOf(doc, [was], catalog, profile))
         old.add(`${p.code} ${p.text}`);
   }
   const worse = [...w.changed].flatMap((id) => {
     const now = find(w.doc, id);
     return now
-      ? issuesOf(w.doc, [now], catalog).filter(
+      ? issuesOf(w.doc, [now], catalog, profile).filter(
           (p) => !old.has(`${p.code} ${p.text}`),
         )
       : [];

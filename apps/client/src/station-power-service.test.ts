@@ -124,7 +124,7 @@ it("names the dark section and why", () => {
   });
 });
 it("counts a battery down between two readings", () => {
-  const row = rowOf(["reactor-1", "reactor-2"]);
+  const row = rowOf(["reactor-1", "reactor-2", "reactor-3"]);
   open(row);
   const level = () => {
     const meters = read().rows.find((r) => r.kind === "meters")!;

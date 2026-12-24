@@ -1,0 +1,175 @@
+/**
+ * The tractor projector of a ship brings a pile into its hold (#981). The way takes a few seconds,
+ * by the distance. Nothing is written while it lasts: the pile stays where it is until it arrives,
+ * and the picture shows it on its way. Goods are moved by `collectPile`, as for everybody else.
+ */
+import {
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import { salvageProjectors } from "@sidereal/sim/salvage-projector";
+import { shipToWorld } from "@sidereal/sim/eva";
+import { spatialCell } from "@sidereal/sim/spatial-cells";
+import { canAccessShipCargo } from "./cargo-containers";
+import { hullBetween } from "./eva";
+import { collectPile, holdHasRoom, shipHolds } from "./salvage";
+import { outsideHull } from "./scrap";
+import { shipPrefabBinding } from "./ship-logic";
+import { shipMotionOf } from "./ship-motion";
+import { loadRig, pilot } from "./ship-mount-activation";
+import { mountDisabled } from "./ship-shields";
+import { isShipLockedInTransit } from "./transit-gate";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+
+const SPEED_MS = 12;
+/** To take hold of it, and to lift it in. */
+const EXTRA_S = 1.5;
+/** A beam that has it holds on a little farther than it reaches out. */
+const HOLD_MARGIN = 1.1;
+const ITEMS_PER_STEP = 24;
+
+const fail = (message: string): never => {
+  throw new SenderError(message);
+};
+
+/** Why this projector does not work now, if it does not. */
+function idle(ctx: Context, shipId: string, mountId: string) {
+  if (
+    ctx.db.shipComponentDamage.id.find(`${shipId}|mount:${mountId}`)?.state ===
+    "destroyed"
+  )
+    return "The tractor projector is destroyed";
+  return mountDisabled(ctx, shipId, mountId) ||
+    !loadRig(ctx, shipId)?.ready(mountId)
+    ? "The tractor projector has no power"
+    : undefined;
+}
+
+export function collectSalvage(
+  ctx: Context,
+  { shipId, salvageId }: { shipId: string; salvageId: string },
+) {
+  const actor = pilot(ctx, shipId),
+    now = ctx.timestamp.microsSinceUnixEpoch,
+    beams = ctx.db.shipSalvageBeam,
+    binding = shipPrefabBinding(ctx.db, shipId),
+    pose = shipMotionOf(ctx.db, shipId),
+    pile = ctx.db.salvageContainer.id.find(salvageId);
+  if (!canAccessShipCargo(ctx, shipId, actor, now))
+    fail("You may not use the hold of this ship");
+  if (
+    !binding ||
+    !pose ||
+    !pile ||
+    pile.shipId ||
+    pile.expiresMicros <= now ||
+    pile.systemId !== pose.systemId
+  )
+    return fail("It is no longer there");
+  const held = beams.salvageId.find(salvageId);
+  if (held?.shipId === shipId) return;
+  if (
+    held ||
+    ctx.db.tractorBeamLink.by_target
+      .filter(["salvage_container", salvageId])
+      [Symbol.iterator]()
+      .next().value?.active
+  )
+    fail("Another beam has it");
+  const all = salvageProjectors(binding.doc);
+  if (!all.length) fail("This ship has no tractor projector");
+  if (!shipHolds(ctx, shipId).length) fail("This ship has no cargo crate");
+  if (!holdHasRoom(ctx, pile, shipId)) fail("The hold is full");
+  const busy = new Set([...beams.by_ship.filter(shipId)].map((b) => b.mountId));
+  let why = "Too far away";
+  for (const { mountId: id, at, rangeM } of all) {
+    const [x, y] = shipToWorld(pose, at),
+      apart = Math.hypot(pile.x - x, pile.y - y);
+    if (apart > rangeM) continue;
+    const no = idle(ctx, shipId, id);
+    if (no) why = no;
+    else if (busy.has(id)) why = "The beam still has something";
+    else if (hullBetween(ctx, pose.systemId, { x, y }, pile, shipId))
+      why = "A hull is in the way";
+    else {
+      const micros = Math.round((EXTRA_S + apart / SPEED_MS) * 1e6);
+      beams.insert({
+        salvageId,
+        shipId,
+        mountId: id,
+        characterId: actor.id,
+        startMicros: now,
+        endMicros: now + BigInt(micros),
+      });
+      return;
+    }
+  }
+  fail(why);
+}
+
+/** Each world step: beams that broke, and piles that have arrived. */
+export function stepShipSalvageBeams(ctx: Context) {
+  const now = ctx.timestamp.microsSinceUnixEpoch,
+    beams = ctx.db.shipSalvageBeam;
+  let left = ITEMS_PER_STEP;
+  for (const beam of [...beams.iter()]) {
+    const { salvageId, shipId, mountId } = beam,
+      end = () => beams.salvageId.delete(salvageId),
+      binding = shipPrefabBinding(ctx.db, shipId),
+      pose = shipMotionOf(ctx.db, shipId),
+      pile = ctx.db.salvageContainer.id.find(salvageId),
+      projector =
+        binding &&
+        salvageProjectors(binding.doc).find((p) => p.mountId === mountId);
+    if (
+      !pose ||
+      !pile ||
+      !projector ||
+      pile.systemId !== pose.systemId ||
+      isShipLockedInTransit(ctx.db, shipId)
+    ) {
+      end();
+      continue;
+    }
+    const [x, y] = shipToWorld(pose, projector.at);
+    if (
+      Math.hypot(pile.x - x, pile.y - y) > projector.rangeM * HOLD_MARGIN ||
+      idle(ctx, shipId, mountId)
+    ) {
+      end();
+      continue;
+    }
+    if (beam.endMicros > now || left <= 0) continue;
+    const { moved, done } = collectPile(
+      ctx,
+      salvageId,
+      shipId,
+      {
+        causationId: `ship-beam:${salvageId}`,
+        actorId: beam.characterId,
+      },
+      left,
+    );
+    left -= moved;
+    if (!done) continue;
+    end();
+    // What did not fit now floats beside the ship.
+    const rest = ctx.db.salvageContainer.id.find(salvageId);
+    if (!rest) continue;
+    const [restX, restY] = shipToWorld(
+        pose,
+        outsideHull(binding.eva, projector.at),
+      ),
+      { cellX, cellY } = spatialCell({ x: restX, y: restY });
+    ctx.db.salvageContainer.id.update({
+      ...rest,
+      x: restX,
+      y: restY,
+      cellX: BigInt(cellX),
+      cellY: BigInt(cellY),
+    });
+  }
+}

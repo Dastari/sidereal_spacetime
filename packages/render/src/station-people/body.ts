@@ -15,6 +15,7 @@ import type { VoxelCrewAction } from "@sidereal/content/crew-voxel-bundle";
 import { createCrewTalk } from "../crew/crew-talk";
 import type { createVoxelCrewVisual } from "../crew/voxel-crew";
 import type { VoxelCrewMotion } from "../crew/voxel-crew-clips";
+import type { VoxelCrewUse } from "../crew/crew-use";
 import { dress, type Finishes, painted } from "../station-shops/bake";
 import { AT_COUNTER_M, createHands, jobHands } from "./hands";
 import type { Act } from "./mind";
@@ -31,6 +32,8 @@ export interface Fitted {
 }
 export interface Post {
   counter?: { topM: number; gapM: number };
+  /** What they sit on, all day. */
+  seat?: VoxelCrewUse;
 }
 
 export function livingBody(
@@ -135,8 +138,7 @@ export function livingBody(
     R: crew.joints.get("prop.R")!,
     L: crew.joints.get("prop.L")!,
   });
-  crew.setGripGuide(() => hands.guide("R"));
-  crew.setFreeHandGuide(() => hands.guide("L"));
+  crew.setJobGuide(hands.guide);
   const talk = createCrewTalk(crew.face);
   const look = new Vector3(),
     motion: VoxelCrewMotion = { moving: false, seated: false, attentive: true };
@@ -182,6 +184,7 @@ export function livingBody(
               post.counter.gapM - act.ahead,
             ),
           },
+          post.seat?.kind === "bench" ? post.seat : undefined,
         ),
         act.gesture?.hands,
       );
@@ -198,6 +201,7 @@ export function livingBody(
       talk.setMood(act.mood);
       talk.step(dt);
       motion.nod = talk.nod;
+      motion.use = post.seat;
       // The legs still know which way it stood in the fitting room, and would
       // bring the whole body round from there. Without motion they forget it.
       motion.reducedMotion = settling > 0;

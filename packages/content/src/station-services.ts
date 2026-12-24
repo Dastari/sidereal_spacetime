@@ -11,7 +11,7 @@ import type { StationFixture, StationPlan, StationPoint } from "./station-plan";
 export type StationServiceChannel =
   "power" | "data" | "coolant" | "fuel" | "ventilation";
 /** Trunk sizes of the service network catalogue. */
-export type StationTrunk = "SM" | "MD" | "LG";
+export type StationTrunk = "SM" | "MD" | "LG" | "XL";
 
 /** Rooms fed by one switchboard. Its breaker cuts them off from the ring. */
 export interface StationSection {
@@ -37,6 +37,8 @@ export interface StationEquipment {
   quarterTurns: 0 | 1 | 2 | 3;
   /** Width, depth and height, as in the catalogue. */
   size: [number, number, number];
+  /** Height of the base it stands on, metres. The furniture brings the base. */
+  raisedM?: number;
   /** Board that feeds it, or that it feeds. */
   board: string;
   /** Behind the breaker of this section instead of straight on the board. */
@@ -140,13 +142,13 @@ export function withStationArms(
         board: arm.board,
         arm: arm.id,
       });
-      // A large laser draws more than the smallest trunk carries.
+      // A large mount draws more than a medium trunk carries.
       routes.push({
         id: `power:${arm.board}:${mount.id}`,
         channel: "power",
         from: arm.board,
         to: mount.id,
-        trunk: "MD",
+        trunk: "LG",
       });
     }
   }
@@ -173,7 +175,7 @@ export const stationServiceFixtures = (
   ...services.equipment
     .filter(({ mount }) => mount === "floor")
     .map(
-      ({ id, wing, deck, room, at, quarterTurns, size, component }) =>
+      ({ id, wing, deck, room, at, quarterTurns, size, raisedM, component }) =>
         ({
           id,
           wing,
@@ -183,6 +185,7 @@ export const stationServiceFixtures = (
           at,
           rotationDeg: quarterTurns * 90,
           size,
+          ...(raisedM && { raisedM }),
         }) satisfies StationFixture,
     ),
   ...services.consoles,
