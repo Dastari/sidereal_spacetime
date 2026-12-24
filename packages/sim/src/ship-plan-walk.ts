@@ -1,10 +1,17 @@
+import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
 import {
+  deriveInterior,
   prefabOrigin,
+  prefabPilotChair,
+  prefabWakePoint,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { canOccupyDeck, sweepDeckCircle } from "./construction-collision";
+import { prefabCargoSockets } from "./prefab-cargo-sockets";
 import { prefabWalkFrame, prefabWalkRoute } from "./prefab-construction";
+import { prefabShipObjects } from "./prefab-deck-objects";
+import { walkFrom } from "./ship-build-check";
 
 const catalog = defaultPrefabComponentCatalog();
 type Point = readonly [number, number];
@@ -58,4 +65,95 @@ export function blockedDoors(ship: ShipPrefabDocumentV1): string[] {
       return Math.hypot(position[0] - to[0], position[1] - to[1]) > 1e-6;
     })
     .map(({ id }) => id);
+}
+
+/** Sat on, or looked at from anywhere. The screens round the helm belong to the pilot chair, and
+ * `shipBuildProblems` looks after the way into every bed. */
+const NOT_STOOD_AT =
+  /seat|sofa|chair|cushion|stool|table|telescope|toilet|cabin\.command\.|cabin\.mess\.|bed|bunk/;
+const NORMAL = {
+  fore: [1, 0],
+  aft: [-1, 0],
+  port: [0, 1],
+  starboard: [0, -1],
+} as const;
+/** How far from the front of a piece somebody uses it, as the server puts them there. */
+const STAND_M = [0.29, 0.81] as const;
+
+/**
+ * Consoles, machines, lockers and kitchens nobody can use: there is no free place right in
+ * front of them, on the side they are used from, that one can walk to from the bed.
+ */
+export function piecesOutOfReach(ship: ShipPrefabDocumentV1): string[] {
+  const local = toShip(ship);
+  const frame = prefabWalkFrame(ship, catalog);
+  const { shipId, deckId } = frame;
+  const free = (position: Point) =>
+    canOccupyDeck(frame, { shipId, deckId, position: [...position] }, BODY_M);
+  const reached = walkFrom(
+    frame,
+    local(
+      prefabWakePoint(ship, catalog) ?? prefabPilotChair(ship, catalog)!.at,
+    ),
+  );
+  const { sockets } = deriveInterior(ship, 0, catalog);
+  const objects = prefabShipObjects(ship, catalog);
+  const furniture = objects.filter(({ kind }) => kind === "furniture");
+  const pieces = [
+    ...objects
+      .filter(({ attach }) => attach === "interior")
+      .map((o) => ({
+        ...o,
+        name: o.sourceId,
+        design: o.componentId!,
+        facing: ship.mounts.find(({ id }) => id === o.sourceId)!.normal,
+      })),
+    ...sockets.map((s, i) => ({
+      ...furniture[i],
+      name: s.fixture ?? furniture[i].sourceId,
+      design: s.designId,
+      facing: s.facing,
+    })),
+  ].filter(({ design }) => !NOT_STOOD_AT.test(design));
+  const lockers = prefabCargoSockets(ship, 0, catalog);
+  return pieces
+    .filter(({ min, max, design, facing = "fore" }) => {
+      // Whoever works at a console looks the way it faces, and stands behind that.
+      const turn = interiorArtQuarterTurns(design) === 2 ? -1 : 1;
+      const [nx, ny] = NORMAL[facing].map((n) => n * turn);
+      const x = (min[0] + max[0]) / 2,
+        y = (min[1] + max[1]) / 2;
+      const [cx, cy] = local([x, y]),
+        [ax, ay] = local([x + nx, y + ny]);
+      const deep = [(max[0] - min[0]) / 2, (max[1] - min[1]) / 2];
+      const [half, wide] = nx ? deep : deep.reverse();
+      const front = ([px, py]: Point) => {
+        const [dx, dy] = [px - cx, py - cy],
+          [ux, uy] = [ax - cx, ay - cy];
+        const out = dx * ux + dy * uy - half;
+        if (
+          out < STAND_M[0] ||
+          out > STAND_M[1] ||
+          Math.abs(dx * uy - dy * ux) > wide
+        )
+          return false;
+        // Not from the other side of a wall.
+        const to = [-ux * (out - 0.1), -uy * (out - 0.1)] as const;
+        const { position } = sweepDeckCircle(
+          frame,
+          { shipId, deckId, position: [px, py] },
+          to,
+          0.05,
+        );
+        return (
+          Math.hypot(position[0] - px - to[0], position[1] - py - to[1]) < 1e-3
+        );
+      };
+      if (!reached.some(front)) return true;
+      const locker = lockers.find(
+        ({ centreM }) => Math.hypot(centreM[0] - cx, centreM[1] - cy) < 0.02,
+      );
+      return !!locker && !locker.approachesM.some((p) => free(p) && front(p));
+    })
+    .map(({ name }) => name);
 }

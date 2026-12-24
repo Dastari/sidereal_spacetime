@@ -26,7 +26,7 @@ const TOURS: [ShipPrefabDocumentV1, Place[]][] = [
       ["helm", [23.4, 0]],
       ["command seat", [23, 2]],
       ["galley", [20.6, -3.4]],
-      ["suits", [18.2, -1.6]],
+      ["suits", [17.8, -2.6]],
       ["airlock", [15.4, -3]],
       ["tree", [12.2, -5.8]],
       ["garden under the glass", [8.2, -6.6]],
