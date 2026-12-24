@@ -55,6 +55,13 @@ export interface DraftBook<Document> {
   };
   designs(ctx: Context): DraftDesign[];
   problems(ctx: Context, document: Document): DraftProblem[];
+  /** Optional: publishes an immutable blueprint/design revision. Must never mutate live entities. */
+  publish?(
+    ctx: Context,
+    draft: Draft,
+    document: Document,
+    operationId: string,
+  ): { readonly resultId: string; readonly revision: bigint };
 }
 const BOOKS: Readonly<Record<DraftKind, DraftBook<unknown>>> = {
   vessel: VESSEL_DRAFTS as DraftBook<unknown>,
@@ -146,6 +153,21 @@ export function developerDraftChange(
     return fail("This draft was removed. Bring it back first");
   if (change.do === "drop") return void write({ droppedMicros: now });
   if (change.do === "rename") return void write({ name: change.name });
+  if (change.do === "publish") {
+    const book = BOOKS[kindOf(prior.kind)];
+    if (!book.publish)
+      return fail("This kind of draft cannot be published yet");
+    said(() =>
+      book.publish!(
+        ctx,
+        prior,
+        book.parse(prior.documentJson),
+        args.operationId,
+      ),
+    );
+    write({});
+    return;
+  }
 
   const steps = stepsOf(db, prior.id),
     book = BOOKS[kindOf(prior.kind)],

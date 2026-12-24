@@ -25,6 +25,7 @@ import type {
   FreeCamera,
   FreeCameraPose,
   FreeCameraView,
+  LooseShow,
   SceneState,
   SpaceBodyState,
 } from "@sidereal/render";
@@ -72,6 +73,7 @@ import {
   type DeveloperVesselInput,
 } from "./scene";
 import { createSystemsRoom, type DraftCalls } from "./systems";
+import { createVesselsRoom } from "./vessels";
 
 /** The calls of the server, each answered with JSON. */
 export interface DeveloperCalls
@@ -103,6 +105,7 @@ export interface DeveloperHost {
   readonly renderer: () =>
     | {
         setFreeCamera(next: FreeCamera | undefined): void;
+        showLoosePieces?(next: LooseShow | undefined): void;
         readonly freeCameraView: FreeCameraView;
       }
     | undefined;
@@ -214,7 +217,9 @@ export function openDeveloperMode(host: DeveloperHost) {
     listKey = "",
     listedAt = -Infinity;
   /** Which room is open. The world stays the picture behind the others. */
-  let room: "world" | "definitions" | "systems" | "people" | "music" = "world";
+  let room:
+    "world" | "vessels" | "definitions" | "systems" | "people" | "music" =
+    "world";
   let hovered: Seen | undefined,
     seen: Seen[] = [],
     commands: readonly PaletteCommand[] = [],
@@ -226,6 +231,7 @@ export function openDeveloperMode(host: DeveloperHost) {
   const close = (why?: string) => {
     if (closed) return;
     // Before the end: what was typed last still goes to the server.
+    vesselRoom.close();
     definitions.close();
     maps.close();
     people.close();
@@ -819,23 +825,55 @@ export function openDeveloperMode(host: DeveloperHost) {
     choose: pickOne,
     storage: localStorage,
   });
+  const vesselRoom = createVesselsRoom(ui, {
+    ask,
+    may: () => host.rights().includes("developer.design"),
+    calls: () => host.calls(),
+    renderer: () => {
+      const r = host.renderer();
+      return r
+        ? {
+            setFreeCamera: (next) => r.setFreeCamera(next),
+            showLoosePieces: (next) => r.showLoosePieces?.(next),
+            get freeCameraView() {
+              return r.freeCameraView;
+            },
+          }
+        : undefined;
+    },
+    covered: host.covered,
+    built: host.built,
+    changed: host.changed,
+    benchStateChanged: (open) => {
+      overlay.canvas.style.display = open ? "none" : "";
+      if (!open && !closed) {
+        renderer.setFreeCamera((seconds) => flight.step(seconds));
+        ui.invalidate();
+      }
+    },
+    choose: pickOne,
+    storage: localStorage,
+  });
   const music = createMusicRoom(ui, {
     may: () => host.rights().includes("developer.inspect"),
   });
   /** The rooms that have a page of their own in place of the world. */
   const desk = () =>
-    room === "definitions"
-      ? definitions
-      : room === "systems"
-        ? maps
-        : room === "people"
-          ? people
-          : room === "music"
-            ? music
-            : undefined;
+    room === "vessels"
+      ? vesselRoom
+      : room === "definitions"
+        ? definitions
+        : room === "systems"
+          ? maps
+          : room === "people"
+            ? people
+            : room === "music"
+              ? music
+              : undefined;
   const openRoom = (next: string) => {
     if (
       next === room ||
+      (next === "vessels" && !vesselRoom.any()) ||
       (next === "definitions" && !definitions.any()) ||
       (next === "systems" && !maps.any()) ||
       (next === "people" && !people.any()) ||
@@ -991,6 +1029,15 @@ export function openDeveloperMode(host: DeveloperHost) {
   const barOf = (): DeveloperBarProps => ({
     workspaces: [
       { id: "world", label: "World", icon: iconPainter("globe") },
+      ...(vesselRoom.any()
+        ? [
+            {
+              id: "vessels",
+              label: "Vessels",
+              icon: iconPainter("ship"),
+            },
+          ]
+        : []),
       ...(definitions.any()
         ? [
             {
@@ -1030,25 +1077,27 @@ export function openDeveloperMode(host: DeveloperHost) {
     ],
     workspace: room,
     openWorkspace: openRoom,
-    ...(room === "definitions"
-      ? {
-          world: { label: "DRAFTS", tone: "warning" },
-          access: "Nobody else sees them",
-          history: definitions.steps(),
-        }
-      : room === "systems"
-        ? { ...maps.badge(), history: maps.steps() }
-        : room === "people"
-          ? { ...people.badge(), history: people.steps() }
-          : room === "music"
-            ? { ...music.badge(), history: music.steps() }
-            : {
-                world: { label: "LIVE WORLD", tone: "danger" },
-                access: editor
-                  ? "You can look and change"
-                  : "You can look, not change",
-                history: editor?.steps(),
-              }),
+    ...(room === "vessels"
+      ? { ...vesselRoom.badge(), history: vesselRoom.steps() }
+      : room === "definitions"
+        ? {
+            world: { label: "DRAFTS", tone: "warning" },
+            access: "Nobody else sees them",
+            history: definitions.steps(),
+          }
+        : room === "systems"
+          ? { ...maps.badge(), history: maps.steps() }
+          : room === "people"
+            ? { ...people.badge(), history: people.steps() }
+            : room === "music"
+              ? { ...music.badge(), history: music.steps() }
+              : {
+                  world: { label: "LIVE WORLD", tone: "danger" },
+                  access: editor
+                    ? "You can look and change"
+                    : "You can look, not change",
+                  history: editor?.steps(),
+                }),
     search: openSearch,
     leave: () => close(),
   });
@@ -1204,6 +1253,8 @@ export function openDeveloperMode(host: DeveloperHost) {
   // ---------------------------------------------------------------- input
   const release = () => flight.held.clear();
   const keyDown = (e: KeyboardEvent) => {
+    // While the shared 3D ship bench is open, it owns all keyboard input.
+    if (vesselRoom.onBench()) return;
     const typing =
       e.target instanceof HTMLInputElement ||
       e.target instanceof HTMLTextAreaElement;
@@ -1443,8 +1494,10 @@ export function openDeveloperMode(host: DeveloperHost) {
     store: feed.store as SharedWorldStore,
     rocks: (): readonly SpaceBodyState[] => feed.rocks(),
     /** Undefined: the game's own vessel stays as it is. */
-    vessel: (): { key: string; input: DeveloperVesselInput } | undefined =>
-      place.kind === "own"
+    vessel: (): { key: string; input: DeveloperVesselInput } | undefined => {
+      const bench = vesselRoom.benchView();
+      if (bench) return bench.vessel();
+      return place.kind === "own"
         ? undefined
         : {
             key:
@@ -1452,16 +1505,23 @@ export function openDeveloperMode(host: DeveloperHost) {
                 ? "developer:open"
                 : `developer:${place.id}:${place.kind === "ship" ? place.ship.revision : ""}`,
             input: vesselInputOf(place, look?.stations ?? []),
-          },
+          };
+    },
     /** The vessel that is built in full, so it is not drawn a second time from outside. */
-    builtVesselId: () => (place.kind === "open" ? undefined : place.id),
-    scene: (game: SceneState) =>
-      developerScene(game, place, look, {
+    builtVesselId: () =>
+      vesselRoom.benchView()?.builtVesselId() ??
+      (place.kind === "open" ? undefined : place.id),
+    onBench: () => vesselRoom.onBench(),
+    scene: (game: SceneState) => {
+      const bench = vesselRoom.benchView();
+      if (bench) return bench.scene(game);
+      return developerScene(game, place, look, {
         built: host.built(),
         rooms: rooms(),
         deck,
         at: flight.pose,
-      }),
+      });
+    },
     /** For tests and reviews. */
     state: (): {
       place: string;

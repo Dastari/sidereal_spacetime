@@ -1,5 +1,7 @@
 /** Drafts of vessels in developer mode (#876): what the draft store does with them. Every step runs
- * the shared editor core, so a draft is never a design that the rules would not allow. */
+ * the shared editor core, so a draft is never a design that the rules would not allow. Publishing
+ * writes an immutable `constructionBlueprint` revision using the existing prefab construction
+ * format and never touches live ships. */
 import { SenderError } from "spacetimedb/server";
 import { HULL_ACCESS_SOURCE } from "@sidereal/content/hull-access-profile";
 import {
@@ -13,6 +15,9 @@ import {
   validateShipPrefabDraft,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { compileConstruction } from "@sidereal/sim/construction-transactions";
+import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import { assertPrefabSizeClass } from "@sidereal/sim/prefab-size-class";
 import { vesselStepWords } from "@sidereal/sim/vessel-draft";
 import {
   DEVELOPER_PROFILE,
@@ -20,7 +25,12 @@ import {
   readVesselCommands,
 } from "@sidereal/sim/vessel-edit";
 import { currentComponentCatalog } from "./component-catalog";
+import { receipt } from "./construction";
 import type { DraftBook } from "./developer-drafts";
+
+export const DEVELOPER_VESSEL_WORKSPACE = "developer:vessel";
+export const VESSEL_BLUEPRINT_PREFIX = "bp:";
+const MAX_PUBLISHED_BLUEPRINTS = 256;
 
 /** What a draft can begin with: every design with an inside of its own, and the plans that are not
  * issued yet. */
@@ -34,10 +44,29 @@ const fail = (why: string): never => {
   throw new SenderError(why);
 };
 
+function prefabFromBlueprint(canonical: string): ShipPrefabDocumentV1 {
+  const parsed = JSON.parse(canonical) as {
+    prefab?: { document?: unknown };
+  } | null;
+  if (!parsed?.prefab?.document)
+    return fail("This published blueprint does not contain a ship design");
+  return parseShipPrefabJson(JSON.stringify(parsed.prefab.document));
+}
+
 export const VESSEL_DRAFTS: DraftBook<ShipPrefabDocumentV1> = {
   parse: parseShipPrefabJson,
   write: canonicalShipPrefabJson,
   start(ctx, from) {
+    if ("design" in from && from.design.startsWith(VESSEL_BLUEPRINT_PREFIX)) {
+      const bpId = from.design.slice(VESSEL_BLUEPRINT_PREFIX.length);
+      const bp = ctx.db.constructionBlueprint.id.find(bpId);
+      if (!bp || bp.workspaceId !== DEVELOPER_VESSEL_WORKSPACE)
+        return fail("The game does not have this published ship design");
+      const document = prefabFromBlueprint(bp.canonical);
+      if (document.authoredGameplay)
+        fail(`The inside of ${document.name} is fixed. Choose another design`);
+      return { document, source: from.design };
+    }
     const document =
       "document" in from
         ? parseShipPrefabJson(JSON.stringify(from.document) ?? "null")
@@ -66,17 +95,127 @@ export const VESSEL_DRAFTS: DraftBook<ShipPrefabDocumentV1> = {
       words: vesselStepWords(before, commands, catalog),
     };
   },
-  designs: () =>
-    DESIGNS.map((p) => ({
+  designs(ctx) {
+    const published = [
+      ...ctx.db.constructionBlueprint.by_workspace.filter(
+        DEVELOPER_VESSEL_WORKSPACE,
+      ),
+    ]
+      .sort((a, b) =>
+        a.draftId === b.draftId
+          ? a.sourceRevision < b.sourceRevision
+            ? 1
+            : -1
+          : a.draftId.localeCompare(b.draftId),
+      )
+      .flatMap((bp) => {
+        try {
+          const doc = prefabFromBlueprint(bp.canonical);
+          return [
+            {
+              id: `${VESSEL_BLUEPRINT_PREFIX}${bp.id}`,
+              name: `${doc.name} (rev ${bp.sourceRevision})`,
+              detail: `Published rev ${bp.sourceRevision} · ${doc.role} · size ${doc.sizeClass}`,
+              plan: false,
+              published: true,
+              revision: Number(bp.sourceRevision),
+              designId: bp.draftId,
+            },
+          ];
+        } catch {
+          return [];
+        }
+      });
+    const authored = DESIGNS.map((p) => ({
       ...{ id: p.id, name: p.name },
       detail: `${p.role} · size ${p.sizeClass}`,
       plan: SHIP_PLANS.includes(p),
-    })),
+      designId: p.id,
+    }));
+    return [...published, ...authored];
+  },
   problems: (ctx, document) =>
     validateShipPrefabDraft(document, currentComponentCatalog(ctx)).map(
       (i) => ({
-        ...{ code: i.code, text: i.message },
+        ...{ code: i.code, text: i.message, severity: i.severity },
         ...("id" in i.ref ? { piece: i.ref.id } : {}),
       }),
     ),
+  publish(ctx, draft, document, operationId) {
+    const catalog = currentComponentCatalog(ctx);
+    const errors = validateShipPrefabDraft(document, catalog).filter(
+      ({ severity }) => severity === "error",
+    );
+    if (errors.length)
+      fail(
+        `Fix these before publishing: ${errors.map((e) => e.message).join("; ")}`,
+      );
+    const allPublished = [
+      ...ctx.db.constructionBlueprint.by_workspace.filter(
+        DEVELOPER_VESSEL_WORKSPACE,
+      ),
+    ];
+    if (allPublished.length >= MAX_PUBLISHED_BLUEPRINTS)
+      fail("Workspace publication limit reached");
+
+    let designKey = draft.source || document.id;
+    if (designKey.startsWith(VESSEL_BLUEPRINT_PREFIX)) {
+      const originBp = ctx.db.constructionBlueprint.id.find(
+        designKey.slice(VESSEL_BLUEPRINT_PREFIX.length),
+      );
+      designKey = originBp?.draftId || document.id;
+    }
+
+    const existing = allPublished.filter((b) => b.draftId === designKey);
+    const latest = existing.reduce<(typeof existing)[number] | undefined>(
+      (best, row) =>
+        !best || row.sourceRevision > best.sourceRevision ? row : best,
+      undefined,
+    );
+
+    const constructionDoc = prefabConstructionDocument(document, catalog, {
+      allowMultiDeck: true,
+    });
+    const snapshot = compileConstruction(JSON.stringify(constructionDoc));
+    assertPrefabSizeClass(
+      JSON.parse(snapshot.canonical),
+      latest ? JSON.parse(latest.canonical) : undefined,
+      designKey,
+    );
+
+    if (latest && latest.sha256 === snapshot.sha256)
+      fail(
+        `No changes since published revision ${latest.sourceRevision}; edit the draft first`,
+      );
+
+    const nextRevision = (latest?.sourceRevision ?? 0n) + 1n;
+    const blueprintId = ctx.newUuidV4().toString();
+    ctx.db.constructionBlueprint.insert({
+      id: blueprintId,
+      workspaceId: DEVELOPER_VESSEL_WORKSPACE,
+      draftId: designKey,
+      sourceRevision: nextRevision,
+      canonical: snapshot.canonical,
+      sha256: snapshot.sha256,
+      readinessJson: JSON.stringify(snapshot.readiness),
+      publishedBy: ctx.sender,
+    });
+    const receiptKey = `${ctx.sender.toHexString()}:${operationId}`;
+    if (!ctx.db.constructionReceipt.id.find(receiptKey)) {
+      receipt(
+        ctx,
+        receiptKey,
+        JSON.stringify({
+          kind: "developer-vessel-publish",
+          workspaceId: DEVELOPER_VESSEL_WORKSPACE,
+          draftId: draft.id,
+          designKey,
+          revision: nextRevision.toString(),
+        }),
+        blueprintId,
+        nextRevision,
+      );
+    }
+    return { resultId: blueprintId, revision: nextRevision };
+  },
 };

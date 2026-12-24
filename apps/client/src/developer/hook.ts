@@ -171,6 +171,7 @@ export function useDeveloperMode(door: DeveloperDoor) {
       rocks: () => mode.current?.rocks(),
       vessel: () => mode.current?.vessel(),
       isOpen: () => !!mode.current,
+      onBench: () => mode.current?.onBench() ?? false,
       builtVesselId: () => mode.current?.builtVesselId(),
     }),
     [active, allowed, open],

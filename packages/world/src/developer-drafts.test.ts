@@ -207,4 +207,84 @@ describe("a draft", () => {
       }),
     ).toThrow();
   });
+
+  test("publishes immutable blueprint revisions with CAS + operationId and never mutates live ships", () => {
+    const liveBefore = () =>
+      ["ship", "shipWorldMotion", "constructionInstance", "inventoryItem"].map(
+        (n) => [...db()[n].iter()],
+      );
+    const before = liveBefore();
+
+    const id = open("Wren Rev 1", "fed.s.wren-plan");
+    change(id, move);
+    const revBeforePublish = db().developerDraft.id.find(id)!.revision;
+    const pubOp = change(id, { do: "publish" }, { revision: revBeforePublish });
+
+    // Immutable blueprint row created in developer:vessel workspace, live ships untouched.
+    const blueprints = [...db().constructionBlueprint.iter()].filter(
+      (b: { workspaceId: string }) => b.workspaceId === "developer:vessel",
+    );
+    expect(blueprints).toHaveLength(1);
+    expect(blueprints[0]).toMatchObject({
+      workspaceId: "developer:vessel",
+      draftId: "fed.s.wren-plan",
+      sourceRevision: 1n,
+    });
+    expect(liveBefore()).toEqual(before);
+
+    // Idempotent replay with the same (expectedRevision, operationId) creates no duplicate.
+    change(
+      id,
+      { do: "publish" },
+      { revision: revBeforePublish, operationId: pubOp },
+    );
+    expect(
+      [...db().constructionBlueprint.iter()].filter(
+        (b: { workspaceId: string }) => b.workspaceId === "developer:vessel",
+      ),
+    ).toHaveLength(1);
+
+    // Stale expectedRevision with a fresh operationId is refused.
+    expect(() =>
+      change(id, { do: "publish" }, { revision: revBeforePublish }),
+    ).toThrow("Somebody else has changed this draft");
+
+    // Publishing again with no further edits is refused cleanly.
+    expect(() => change(id, { do: "publish" })).toThrow(
+      "No changes since published revision 1",
+    );
+
+    // Published design appears in designs() and can be opened as a new draft + published as rev 2.
+    const publishedEntry = list().designs.find((d) => d.published);
+    expect(publishedEntry).toMatchObject({
+      published: true,
+      revision: 1,
+      designId: "fed.s.wren-plan",
+    });
+    expect(read(`live:vessel:${publishedEntry!.id}`).document.fixtures).toEqual(
+      read(id).document.fixtures,
+    );
+
+    const secondId = open("Wren Rev 2", publishedEntry!.id);
+    expect(read(secondId).from).toBe(publishedEntry!.id);
+    change(secondId, {
+      do: "edit",
+      commands: [{ do: "turn", id: "chair-a", turn: "aft" }],
+    });
+    change(secondId, { do: "publish" });
+
+    const allPublished = [...db().constructionBlueprint.iter()].filter(
+      (b: { workspaceId: string; draftId: string }) =>
+        b.workspaceId === "developer:vessel" && b.draftId === "fed.s.wren-plan",
+    );
+    expect(
+      allPublished.map((b: { sourceRevision: bigint }) => b.sourceRevision),
+    ).toEqual([1n, 2n]);
+    expect(liveBefore()).toEqual(before);
+
+    // Ordinary player without developer.design is refused.
+    expect(() => change(secondId, { do: "publish" }, { who: helper })).toThrow(
+      "Developer access required",
+    );
+  });
 });
