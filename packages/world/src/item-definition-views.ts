@@ -6,7 +6,7 @@
 import { t, type InferSchema, type ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
-import { ownedGameShipAccess } from "./game-ship-access-authority";
+import { readGameShipInstance } from "./game-ship-access-authority";
 import { stationPlace } from "./station-visit";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { inspectableCargo } from "./scoped-inventory";
@@ -96,13 +96,25 @@ function deckCargoItemIds(ctx: ReadContext) {
   );
   if (!crates.length) return [];
   let shown = crates;
-  if (station || !ownedGameShipAccess(ctx, actor.shipId, deckId).readInterior) {
-    const opens = inspectableCargo(readCargoBase(ctx));
+  const shipInstance = station
+    ? undefined
+    : readGameShipInstance(ctx, actor.shipId);
+  const ownerInterior =
+    !station && shipInstance!.access(deckId).readInterior === true;
+  if (!ownerInterior) {
+    const opens = inspectableCargo(
+      readCargoBase(ctx, 0n, {
+        skipSlotPolicy: true,
+        instanceOverride: shipInstance?.instance,
+      }),
+    );
     if (!opens) return [];
     shown = crates.filter((c) => opens(c.containerId));
   }
-  if (!station && shown.length) {
-    const instance = ctx.db.constructionInstance.id.find(actor.shipId),
+  // Ship owners see every room of their own ship, so room-visibility gating (and its
+  // character_sight dependency) is needed only for guests aboard someone else's ship (#758).
+  if (!station && !ownerInterior && shown.length) {
+    const instance = shipInstance?.instance,
       deck = ctx.db.constructionDeck.id.find(deckId);
     if (!instance || !deck) return [];
     const { isPointVisible } = resolveInteriorVisibility(

@@ -577,6 +577,127 @@ export function equipScopedCargo(
  * private instance document, weapon resources, and containers beyond reach.
  * Caller wraps this in the normal gameView admission gate. This exact-root
  * helper can be driven by a private inspected-target row; not client SQL auth. */
+const projectCargoContainer = (
+  c: ScopedContainer,
+): CargoContainerProjection => ({
+  id: c.id,
+  parentItemId: c.parentItemId,
+  kind: c.kind,
+  width: c.width,
+  height: c.height,
+  maxMassKg: c.maxMassKg,
+  revision: c.revision,
+  capacityLitres: c.capacityLitres,
+  amountLitres: c.amountLitres,
+  liquidType: c.liquidType,
+  name: c.name ?? "Cargo container",
+  placedObjectId: c.scope?.kind === "instance" ? c.scope.placedObjectId : "",
+});
+
+/**
+ * Project reachable containers for a spatially verified root without reading item rows when the
+ * root has no nested containers (#758). Nested containers still validate their parent chain via
+ * `validInspectedTree`.
+ */
+export function inspectSpatiallyVerifiedCargoContainers(
+  repo: CargoInventoryReader,
+  rootContainerId: string,
+  right: Exclude<
+    ReturnType<typeof resolveCargoRight>,
+    ScopedInventoryRejection
+  >,
+): CargoContainerProjection[] {
+  if (repo.rootForContainer(rootContainerId) !== rootContainerId) return [];
+  const { actor, visit, instance } = right;
+  if (
+    repo.stationContainerInspectCheck &&
+    !repo.stationContainerInspectCheck({
+      containerId: rootContainerId,
+      actorId: actor.id,
+      visit,
+    })
+  )
+    return [];
+  const containers = collect(
+    repo.containersForRoot(rootContainerId),
+    SCOPED_INVENTORY_LIMITS.containers,
+  );
+  if (!containers) return [];
+  const root = containers.find(
+    (c) => c.id === rootContainerId && !c.parentItemId,
+  );
+  if (
+    root?.scope?.kind !== "instance" ||
+    root.lifecycle !== "active" ||
+    root.scope.instanceId !== visit.instanceId ||
+    root.scope.deckId !== visit.deckId ||
+    root.scope.instanceRevision !== instance.revision
+  )
+    return [];
+  if (containers.every((c) => c.lifecycle === "active" && !c.parentItemId)) {
+    return containers.map(projectCargoContainer);
+  }
+  const items = collect(
+    repo.itemsForRoot(rootContainerId),
+    SCOPED_INVENTORY_LIMITS.items,
+  );
+  if (!items || !validInspectedTree(rootContainerId, containers, items))
+    return [];
+  return containers.map(projectCargoContainer);
+}
+
+/**
+ * Project reachable containers for an uncached candidate root without reading item rows when the
+ * root has no nested containers (#758).
+ */
+export function inspectScopedCargoContainers(
+  repo: CargoInventoryReader,
+  rootContainerId: string,
+  access = resolveCargoAccess(repo),
+): CargoContainerProjection[] {
+  if (
+    "ok" in access ||
+    repo.rootForContainer(rootContainerId) !== rootContainerId
+  )
+    return [];
+  const visit = repo.visit(access.actorId);
+  if (
+    visit &&
+    repo.stationContainerInspectCheck &&
+    !repo.stationContainerInspectCheck({
+      containerId: rootContainerId,
+      actorId: access.actorId,
+      visit,
+    })
+  )
+    return [];
+  const containers = collect(
+    repo.containersForRoot(rootContainerId),
+    SCOPED_INVENTORY_LIMITS.containers,
+  );
+  if (!containers) return [];
+  const root = containers.find(
+    (c) => c.id === rootContainerId && !c.parentItemId,
+  );
+  if (
+    root?.scope?.kind !== "instance" ||
+    root.lifecycle !== "active" ||
+    !checkScopedInventoryRootAccess(root.scope, access).ok ||
+    !qualifyCargoAccessPoint(root.scope, access.geometry!)
+  )
+    return [];
+  if (containers.every((c) => c.lifecycle === "active" && !c.parentItemId)) {
+    return containers.map(projectCargoContainer);
+  }
+  const items = collect(
+    repo.itemsForRoot(rootContainerId),
+    SCOPED_INVENTORY_LIMITS.items,
+  );
+  if (!items || !validInspectedTree(rootContainerId, containers, items))
+    return [];
+  return containers.map(projectCargoContainer);
+}
+
 /**
  * Project a root container whose spatial reach and access-point qualification were already verified
  * for the current deck/door/crate stamp (#758). Ownership, grants, station inspect policies, active

@@ -74,8 +74,19 @@ function nearestClearCargoApproach(
 }
 
 /** One read of a ship's plan for all its crates; the row carries the whole plan text. */
-function prefabOrigins(ctx: CargoCarrierReadContext) {
+function prefabOrigins(
+  ctx: CargoCarrierReadContext,
+  preloaded?: { id: string; documentJson?: string } | null,
+) {
   const origins = new Map<string, readonly [number, number] | undefined>();
+  if (preloaded) {
+    origins.set(
+      preloaded.id,
+      instancePrefabOrigin(
+        preloaded as Parameters<typeof instancePrefabOrigin>[0],
+      ),
+    );
+  }
   return (shipId: string) => {
     if (!origins.has(shipId)) {
       const instance = ctx.db.constructionInstance?.id.find(shipId);
@@ -134,8 +145,9 @@ function cargoFootprint(
 export function cargoOutOfReach(
   ctx: CargoCarrierReadContext,
   actor: { localX: number; localY: number },
+  preloadedInstance?: { id: string; documentJson?: string } | null,
 ) {
-  const originOf = prefabOrigins(ctx),
+  const originOf = prefabOrigins(ctx, preloadedInstance),
     from: [number, number] = [actor.localX, actor.localY],
     reachM = SCOPED_INVENTORY_LIMITS.reachM + 1e-6;
   return (root: {
@@ -169,8 +181,9 @@ export function cargoOutOfReach(
 export function withCargoCarrierApproaches(
   ctx: CargoCarrierReadContext,
   reader: CargoInventoryReader,
+  preloadedInstance?: { id: string; documentJson?: string } | null,
 ): CargoInventoryReader {
-  const originOf = prefabOrigins(ctx);
+  const originOf = prefabOrigins(ctx, preloadedInstance);
   const shipCrates = new Map<
     string,
     readonly {
