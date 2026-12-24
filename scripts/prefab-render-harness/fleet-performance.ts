@@ -18,9 +18,7 @@ import {
 const q = new URLSearchParams(location.search);
 const count = Math.max(1, Math.min(140, Number(q.get("ships")) || 7));
 const ids = [
-  "fed.s.wren-fleet",
   "fed.s.petrel-fleet",
-  "fed.m.wayfarer-fleet",
   "fed.m.heron-fleet",
   "fed.l.kestrel-fleet",
   "fed.l.albatross-fleet",

@@ -90,8 +90,8 @@ export interface ObjectAction {
   verb: ActionVerb;
   label: string;
   allowed: boolean;
-  /** Only on the first two that are possible and may have one. The others are
-   * clicked. */
+  /** Only on the first two that are possible and may have one, and in space and
+   * at the helm on the first. The others are clicked. */
   key?: ActionKey;
   reason?: ActionReason;
   /** Words for `reason`. */
@@ -105,17 +105,39 @@ export interface ActionRules {
   lying: ReadonlySet<ActionVerb>;
   helm: ReadonlySet<ActionVerb>;
   link: ReadonlySet<ActionVerb>;
-  /** How far an arm reaches from a seat. Without it: as far as on foot. */
-  armM?: number;
+  /** How far an arm reaches from a seat. */
+  armM: number;
 }
-const SEAT: readonly ActionVerb[] = ["stand", "door", "lift", "screen"];
-/** The rules of the server today. A test in packages/world compares them. */
+/** What somebody can do, for the list here and for the checks of the server. The
+ * owner decided on 2026-12-24 what an arm reaches from a seat, a bed and the helm. */
 export const ACTION_RULES: ActionRules = {
-  seated: new Set(SEAT),
-  lying: new Set(SEAT),
-  helm: new Set(["leave-helm"]),
+  seated: new Set([
+    "stand",
+    "switch",
+    "button",
+    "door",
+    "lift",
+    "screen",
+    "rack",
+  ]),
+  lying: new Set(["stand", "switch", "button", "door"]),
+  helm: new Set(["leave-helm", "switch", "button", "screen"]),
   link: new Set(["door", "lift", "screen", "rack"]),
+  armM: 1.3,
 };
+const sits = (pose: BodyPose): pose is "seated" | "lying" | "helm" =>
+  pose === "seated" || pose === "lying" || pose === "helm";
+/** How far this can be done from, for a body in this pose: as far as on foot, only
+ * an arm's length, or not at all. The server asks this as well. */
+export function poseReachM(
+  pose: BodyPose,
+  verb: ActionVerb,
+  reachM: number,
+  rules: ActionRules = ACTION_RULES,
+): number | undefined {
+  if (!sits(pose)) return reachM;
+  return rules[pose].has(verb) ? Math.min(reachM, rules.armM) : undefined;
+}
 const SPACE = new Set<ActionVerb>(["button", "board"]);
 /** Only for whoever is in that place already. */
 const LEAVES: Partial<Record<ActionVerb, readonly BodyPose[]>> = {
@@ -140,15 +162,11 @@ function refusal(
     if (!SPACE.has(verb) || (verb === "button" && !offer.outside))
       return "aboard";
   } else if (offer.outside) return "space";
-  const sits = pose === "seated" || pose === "lying" || pose === "helm",
-    reach =
-      sits && rules.armM !== undefined
-        ? Math.min(offer.reachM, rules.armM)
-        : offer.reachM;
-  // From far away only the distance is certain, and it comes first.
-  if (!(offer.distanceM <= reach - REACH_MARGIN_M)) return "far";
-  if (sits && !rules[pose].has(verb))
-    return pose === "helm" ? "leave-helm" : "stand-up";
+  const reach = poseReachM(pose, verb, offer.reachM, rules);
+  // Out of reach on foot as well: then getting up alone would not help.
+  if (!(offer.distanceM <= (reach ?? offer.reachM) - REACH_MARGIN_M))
+    return "far";
+  if (reach === undefined) return pose === "helm" ? "leave-helm" : "stand-up";
   if (way === "link" && !rules.link.has(verb)) return "way";
   if (offer.blocked) return "blocked";
   return offer.refusal ? "object" : undefined;
@@ -161,7 +179,9 @@ export function objectActions(
   rules: ActionRules = ACTION_RULES,
 ): ObjectAction[] {
   if (actor.dead) return [];
-  const keys: ActionKey[] = ["X", "E"];
+  // At the helm X is the cruise drive, and in space it holds the suit still.
+  const keys: ActionKey[] =
+    actor.pose === "helm" || actor.pose === "space" ? ["E"] : ["X", "E"];
   return offers.flatMap((offer): ObjectAction[] => {
     const { id, verb, label } = offer,
       own = LEAVES[verb];
@@ -220,7 +240,7 @@ export interface ActionTarget {
   /** Metres from the character to the object, and the direction in radians. */
   distanceM: number;
   bearing: number;
-  /** One of its actions can be done from here now. */
+  /** One of its actions can be done from here now, or it has something to say. */
   usable: boolean;
   /** The seat or the helm the character is in. */
   own?: boolean;

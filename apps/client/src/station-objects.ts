@@ -10,7 +10,6 @@ import {
   publicFactionName,
   FACTION_EMBLEMS,
 } from "@sidereal/content/faction-emblems";
-import { STATION_SEATS } from "@sidereal/content/seating";
 import { NPC_MANNER_TEXT, shopNpc } from "@sidereal/content/npcs";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import {
@@ -32,7 +31,6 @@ import {
   stationPowerAnswers,
   type StationSectionState,
 } from "@sidereal/sim/station-sections";
-import { stationSeatsInReach } from "@sidereal/sim/station-seats";
 import {
   hostedStation,
   stationFixtureSize,
@@ -44,17 +42,9 @@ import type {
   StationDoorRow,
   StationLiftRow,
 } from "@sidereal/sim/station-ways-client";
-import type { FixtureAction, StationSpot } from "./station-arena";
-import type { StationWayAction } from "./station-ways";
+import type { StationSpot } from "./station-arena";
 
 export { STATION_THING_PREFIX };
-/** What the window can do for the player: the same as the key does nearby. */
-export type StationUse =
-  | { kind: "sit"; objectId: string }
-  | { kind: "panel"; panel: string }
-  | { kind: "fixture"; action: FixtureAction }
-  | { kind: "way" };
-export const STATION_USE = "station-use";
 
 export interface StationObjectsInput {
   spot: StationSpot & {
@@ -86,17 +76,7 @@ export interface StationObjectsInput {
   lifts: Iterable<StationLiftRow>;
   sections: Iterable<Omit<StationSectionState, "level"> & { level: string }>;
   lines: Iterable<FactoryLineRow>;
-  /** What the player can use from here now. */
-  near: {
-    shop?: { panel: string; label: string };
-    fixture?: FixtureAction;
-    mapId?: string;
-    way?: { kind: string; id?: string; label: string };
-  };
-  /** Somebody who sits stands up first. */
-  seated: boolean;
 }
-type Details = ObjectDetailsState & { use?: StationUse };
 type Stat = ObjectDetailsState["stats"][number];
 
 const factionName = (id: string | undefined) =>
@@ -138,9 +118,9 @@ function shopOf(station: CompiledStation, id: string) {
 export function stationObjectDetails(
   selected: string | undefined,
   input: StationObjectsInput,
-): Details | undefined {
+): ObjectDetailsState | undefined {
   const read = readStationThingId(selected),
-    { spot, near } = input,
+    { spot } = input,
     station = hostedStation(spot.station);
   if (!read || !station || !selected) return undefined;
   const { plan } = station,
@@ -165,12 +145,10 @@ export function stationObjectDetails(
       owner?: string | null;
       stats?: readonly Stat[];
       status?: string;
-      use?: { label: string; now?: StationUse };
     },
-  ): Details | undefined => {
+  ): ObjectDetailsState | undefined => {
     if (!text) return undefined;
-    const { use } = rest,
-      room = rest.room ? station.rooms.get(rest.room) : undefined,
+    const room = rest.room ? station.rooms.get(rest.room) : undefined,
       owner =
         rest.owner === null
           ? undefined
@@ -192,15 +170,9 @@ export function stationObjectDetails(
         // No marker at the edge of the view: the outline shows where it is.
         distance: Math.hypot(at[0] - spot.x, at[1] - spot.y),
       }),
-      status:
-        rest.status ??
-        (use && !use.now
-          ? `Come closer to ${use.label.toLowerCase()}`
-          : undefined),
-      actions: use
-        ? [{ id: STATION_USE, label: use.label, enabled: !!use.now }]
-        : [],
-      use: use?.now,
+      status: rest.status,
+      // What it offers stands in the tooltip beside it.
+      actions: [],
     };
   };
   const on = (text: StationThingText | undefined, room: string): Stat[] =>
@@ -212,35 +184,6 @@ export function stationObjectDetails(
           },
         ]
       : [];
-  const shopUse = (piece: string) => {
-    const shop = shopOf(station, piece);
-    if (!shop) return undefined;
-    const here =
-      near.shop?.panel.split(":")[1] === shop.id ? near.shop : undefined;
-    return {
-      name: shop.name,
-      use: {
-        label: shop.service === "freight" ? "Collect freight" : "Shop",
-        now: here && ({ kind: "panel", panel: here.panel } as const),
-      },
-    };
-  };
-  const fixtureUse = (fixture: string, label: string) => {
-    const action = near.fixture;
-    return {
-      label,
-      now:
-        action &&
-        (action.id === fixture || action.id.startsWith(`${fixture}/bay-`))
-          ? ({ kind: "fixture", action } as const)
-          : undefined,
-    };
-  };
-  const wayUse = (label: string) => ({
-    label: near.way?.id === id ? near.way.label : label,
-    now: near.way?.id === id ? ({ kind: "way" } as const) : undefined,
-  });
-
   switch (read.sort) {
     case "piece": {
       const roomId = id.slice(0, id.indexOf("/")),
@@ -251,39 +194,13 @@ export function stationObjectDetails(
       if (!piece || !room) return undefined;
       const [kind, x, y] = piece.row,
         text = stationThingText("piece", kind),
-        shop = shopUse(id);
-      const seats =
-        kind in STATION_SEATS
-          ? stationSeatsInReach(station, spot, (seat) =>
-              [...input.people].some(
-                (p) => Math.hypot(p.localX - seat.x, p.localY - seat.y) < 0.05,
-              ),
-            ).filter((seat) => seat.id.startsWith(`${id}/`))
-          : undefined;
-      const seat = STATION_SEATS[kind],
-        // What it is made for, or the other way to use it when only that is free.
-        place = seats?.find(({ main }) => main) ?? seats?.[0];
+        shop = shopOf(station, id);
       return details(text, wingToStation(wingOf(room.wing), [x, y]), {
         room: roomId,
         stats: [
           ...(shop ? [{ label: "Shop", value: shop.name }] : []),
           ...on(text, roomId),
         ],
-        use:
-          seat && !input.seated
-            ? {
-                label:
-                  (place?.spec ?? seat).pose === "lie"
-                    ? "Lie down"
-                    : "Sit down",
-                now: place && {
-                  kind: "sit",
-                  objectId: `${spot.station.stationId}/seat/${place.id}`,
-                },
-              }
-            : armouryPiece(roomId, kind)
-              ? fixtureUse(id, "Open")
-              : shop?.use,
       });
     }
     case "fixture": {
@@ -298,25 +215,11 @@ export function stationObjectDetails(
             heightM: stationFixtureSize(fixture)?.[2],
           }),
         ),
-        shop = shopUse(id);
+        shop = shopOf(station, id);
       return details(text, wingToStation(wingOf(wing), at), {
         name: shop?.name,
         room,
         stats: on(text, room),
-        use:
-          kind === "map-kiosk"
-            ? {
-                label: "Open the map",
-                now:
-                  near.mapId === id
-                    ? { kind: "panel", panel: "station-map" }
-                    : undefined,
-              }
-            : kind === "drone-console" || kind === "damage-board"
-              ? fixtureUse(id, "Open")
-              : kind === "power-console"
-                ? wayUse("Open")
-                : shop?.use,
       });
     }
     case "door": {
@@ -356,7 +259,6 @@ export function stationObjectDetails(
                 ]
               : []),
           ],
-          use: near.way?.id === id ? wayUse("Open") : undefined,
         },
       );
     }
@@ -394,7 +296,6 @@ export function stationObjectDetails(
               ? [{ label: "Power", value: "Off" }]
               : []),
           ],
-          use: calls ? wayUse("Call lift") : undefined,
         },
       );
     }
@@ -481,8 +382,6 @@ export function stationObjectDetails(
         layout = shop && shopLayout(station, shop),
         keeper = layout?.pieces.find(({ kind }) => kind === "keeper");
       if (!shop || !npc || !layout || !keeper) return undefined;
-      const here =
-        near.shop?.panel.split(":")[1] === id ? near.shop : undefined;
       const text = stationThingText("person", "staff");
       return details(
         text && { ...text, about: NPC_MANNER_TEXT[npc.manner] },
@@ -498,12 +397,6 @@ export function stationObjectDetails(
               value: npc.manner[0]!.toUpperCase() + npc.manner.slice(1),
             },
           ],
-          use: shop.closed
-            ? undefined
-            : {
-                label: shop.service === "freight" ? "Collect freight" : "Shop",
-                now: here && { kind: "panel", panel: here.panel },
-              },
         },
       );
     }
@@ -530,13 +423,8 @@ export function stationObjectDetails(
           name: machineName(spotOf.facility, spotOf.size),
           room,
           stats: room ? on(text, room) : [],
-          use: fixtureUse(id, "Open"),
         },
       );
     }
   }
 }
-/** The armoury opens from its racks, cases, islands and stands. */
-const armouryPiece = (room: string, kind: string) =>
-  room === "armoury" &&
-  /^(rack\.gun|case\.wall|island|stand\.armour)$/.test(kind);

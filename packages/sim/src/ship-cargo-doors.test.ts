@@ -21,7 +21,6 @@ const catalog = prefabComponentCatalogFor("ship-components-v1@4")!;
 const SHIPS = [
   { id: "ind.m.mule", hold: "bay", clearM: 4 },
   { id: "fed.m.crest", hold: "cargo", clearM: 2 },
-  { id: "fed.m.meridian", hold: "cargo", clearM: 2 },
   { id: "rj.m.marauder", hold: "cargo", clearM: 2 },
 ] as const;
 

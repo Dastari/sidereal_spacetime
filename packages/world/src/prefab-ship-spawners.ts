@@ -1,7 +1,7 @@
 /**
  * Registered prefab ship spawners for the live authority (SHIPS-PREFABS).
  *
- * Wren remains the starter; the Marauder, authored Wayfarer and the six provisional fleet designs are pinned separately.
+ * Wren remains the starter; the Marauder, authored Wayfarer and the provisional fleet designs are pinned separately.
  * The other prefabs in `@sidereal/content/prefabs` stay unregistered until each is
  * separately chosen, pinned and smoke-tested.
  *

@@ -7,7 +7,7 @@ import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
 import { lineDesign } from "@sidereal/sim/factory-line-designs";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import { kitFixture } from "@sidereal/canvas-ui/test-fixture";
-import { factoryAction, openMachineService } from "./station-factory";
+import { machineTips, openMachineService } from "./station-factory";
 
 vi.stubGlobal(
   "Image",
@@ -49,20 +49,30 @@ function lineRow(broken?: string[], mayOrder = false): FactoryLineRow {
   };
 }
 
-it("offers the machine from beside it, on its own deck only", () => {
-  const at = (x: number, y: number, deck = 1) =>
-    factoryAction({ deckId: stationDeckId("s", deck), x: 126 + x, y: 57 + y }, [
+it("offers every machine of the deck, measured from its edge", () => {
+  const smelter = (x: number, y: number, deck = 1) =>
+    machineTips({ deckId: stationDeckId("s", deck), x: 126 + x, y: 57 + y }, [
       lineRow(),
-    ]);
+    ]).find(({ id }) => id.endsWith("#smelter"));
   // The smelter is centred at 9.5, 4.5.
-  expect(at(9.5, 1.5)).toEqual({
-    id: "s/keystone-iron#smelter",
-    service: "machine",
-    label: "Medium smelter",
-  });
-  expect(at(9.5, 1.5, 2)).toBeUndefined();
-  expect(at(9.5, -3)).toBeUndefined();
-  expect(factoryAction(undefined, [lineRow()])).toBeUndefined();
+  const near = smelter(9.5, 1.5)!;
+  expect(near.name).toBe("Medium smelter");
+  expect(near.offers).toMatchObject([
+    {
+      label: "Open medium smelter",
+      run: {
+        kind: "fixture",
+        action: { id: "s/keystone-iron#smelter", service: "machine" },
+      },
+    },
+  ]);
+  const [offer] = near.offers;
+  expect(offer!.distanceM).toBeLessThanOrEqual(offer!.reachM);
+  expect(near.box[0]).toBeLessThan(126 + 9.5);
+  expect(near.box[3]).toBeGreaterThan(126 + 9.5);
+  const far = smelter(9.5, -3)!.offers[0]!;
+  expect(far.distanceM).toBeGreaterThan(far.reachM);
+  expect(smelter(9.5, 1.5, 2)).toBeUndefined();
 });
 
 it("draws the window, and closes it when the line is out of view", () => {

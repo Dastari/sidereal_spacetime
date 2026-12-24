@@ -70,14 +70,12 @@ describe("prefab cargo grids", () => {
 });
 
 describe("prefab storage fixtures (hand-placed storage sockets)", () => {
-  it("current Wren and the six fleet designs carry fixtures; documents without them keep no key", () => {
+  it("current Wren and the four fleet designs carry fixtures; documents without them keep no key", () => {
     expect(
       PREFAB_SHIPS.filter((p) => p.fixtures).map((p) => [p.id, p.revision]),
     ).toEqual([
       ["fed.s.wren", 10],
-      ["fed.s.wren-fleet", 1],
       ["fed.s.petrel-fleet", 1],
-      ["fed.m.wayfarer-fleet", 1],
       ["fed.m.heron-fleet", 1],
       ["fed.l.kestrel-fleet", 1],
       ["fed.l.albatross-fleet", 1],

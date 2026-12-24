@@ -1,0 +1,603 @@
+/**
+ * What the things on a station offer to a character (#864): seats, doors,
+ * lifts, racks, counters, goods on show, screens, machines and airlocks. Only
+ * what everybody there can see. Distances are measured as the server measures
+ * them, and it checks every request again.
+ */
+import { FACTION_EMBLEMS } from "@sidereal/content/faction-emblems";
+import {
+  DESK_REACH_M,
+  shopLayout,
+} from "@sidereal/content/station-shop-layout";
+import {
+  STATION_SHOPS,
+  type StationShop,
+} from "@sidereal/content/station-shops";
+import {
+  readStationThingId,
+  stationFixtureKind,
+  stationPieceRows,
+  stationThingId,
+  stationThingText,
+} from "@sidereal/content/station-things";
+import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
+import { POWER_CONSOLE_REACH_M } from "@sidereal/sim/station-sections";
+import {
+  allStationSeats,
+  canTakeStationSeat,
+  SEAT_REACH_M,
+  stationSeatAt,
+  stationSeatTaken,
+  type StationSeat,
+} from "@sidereal/sim/station-seats";
+import {
+  stationDeckId,
+  stationFixtureSize,
+  stationToWing,
+  wingToStation,
+  type CompiledStation,
+} from "@sidereal/sim/station-structure";
+import {
+  berthBoardGapM,
+  SHUTTLE_LABEL,
+  SHUTTLE_REACH_M,
+} from "@sidereal/sim/station-shuttle";
+import {
+  boxGapM,
+  ownSeatObject,
+  type TipBox,
+  type TipObject,
+  type TipOffer,
+} from "./object-tip";
+import type { StationAirlockAction } from "./station-airlock";
+import {
+  fixtureOffer,
+  openableFixtures,
+  type StationSpot,
+} from "./station-arena";
+import { machineTips } from "./station-factory";
+import { KIOSK_REACH_M } from "./station-map-service";
+import { seatLabel } from "./station-seat";
+import type { ShopThings } from "./station-shop-service";
+import type { StationWaysView } from "./station-ways";
+
+export interface StationTipsInput {
+  spot: StationSpot;
+  /** Everybody else on the deck, where they are. */
+  people: readonly { localX: number; localY: number }[];
+  /** The character sits or lies on something here. */
+  sitting?: boolean;
+  lines: Iterable<FactoryLineRow>;
+  ways?: Pick<StationWaysView, "near" | "door" | "call">;
+  airlock?: StationAirlockAction;
+  /** Hatches one could go out by, if one stood there. */
+  hatchFree?: (berthId: string) => boolean;
+  shops?: ShopThings;
+  /** The shuttle comes only for somebody whose ship is not docked here. */
+  shuttle?: boolean;
+}
+export interface StationTips {
+  near: TipObject[];
+  object(id: string): TipObject | undefined;
+}
+
+type Crate = ReturnType<typeof openableFixtures>[number];
+/** One thing with something to offer, from the plan alone. */
+interface Thing {
+  id: string;
+  name: string;
+  deck: number;
+  room: string;
+  box: TipBox;
+  accent?: string;
+  seats?: StationSeat[];
+  crates?: Crate[];
+  shop?: {
+    shop: StationShop;
+    rooms: readonly string[];
+    desks: { x: number; y: number }[];
+    wares: { definitionId: string; x: number; y: number; reachM: number }[];
+  };
+  fixture?: CompiledStation["plan"]["fixtures"][number];
+}
+/** Goods of one shelf in the list: the nearest ones. */
+const MOST_WARES = 5;
+/** Nothing is used from farther away than this, but the shuttle (m). */
+const NEAR_M = 2.8;
+
+const colourOf = (id: string | undefined) => {
+  const known =
+    id && Object.hasOwn(FACTION_EMBLEMS, id)
+      ? FACTION_EMBLEMS[id as keyof typeof FACTION_EMBLEMS]
+      : undefined;
+  return known?.secret ? undefined : known?.color;
+};
+
+const indexes = new WeakMap<
+  CompiledStation,
+  { byId: Map<string, Thing>; byDeck: Map<number, Thing[]> }
+>();
+function thingsOf(station: CompiledStation) {
+  let index = indexes.get(station);
+  if (index) return index;
+  const { plan } = station,
+    byId = new Map<string, Thing>(),
+    byDeck = new Map<number, Thing[]>();
+  index = { byId, byDeck };
+  indexes.set(station, index);
+  const wingOf = (id: string) => plan.wings.find((w) => w.id === id)!;
+  /** The thing with this id; made when it is asked for the first time. */
+  const thing = (
+    sort: "piece" | "fixture",
+    id: string,
+    room: string,
+  ): Thing | undefined => {
+    const key = stationThingId(sort, id),
+      known = byId.get(key);
+    if (known) return known;
+    const at = station.rooms.get(room);
+    if (!at) return undefined;
+    let name: string | undefined,
+      point: readonly [number, number] | undefined,
+      half = 0.4,
+      high = 1;
+    if (sort === "piece") {
+      const row = stationPieceRows(station.furnish, room).find(
+        (piece) => piece.id === id,
+      )?.row;
+      name = row && stationThingText("piece", row[0])?.name;
+      point = row && wingToStation(wingOf(at.wing), [row[1], row[2]]);
+    } else {
+      const fixture = plan.fixtures.find((f) => f.id === id);
+      if (fixture) {
+        const size = stationFixtureSize(fixture);
+        name = stationThingText(
+          "fixture",
+          stationFixtureKind({
+            kind: fixture.kind,
+            material: fixture.material,
+            heightM: size?.[2],
+          }),
+        )?.name;
+        point = wingToStation(wingOf(fixture.wing), fixture.at);
+        half = Math.max(half, Math.min(size?.[0] ?? 0, size?.[1] ?? 0) / 2);
+        high = size?.[2] ?? high;
+      }
+    }
+    if (!name || !point) return undefined;
+    const [x, y] = point,
+      made: Thing = {
+        id: key,
+        name,
+        deck: at.deck,
+        room,
+        box: [x - half, y - half, 0, x + half, y + half, high],
+        accent: colourOf(at.factionId),
+      };
+    byId.set(key, made);
+    byDeck.set(at.deck, [...(byDeck.get(at.deck) ?? []), made]);
+    return made;
+  };
+  for (const seat of allStationSeats(station)) {
+    const made = thing("piece", seat.piece, seat.room);
+    if (!made) continue;
+    (made.seats ??= []).push(seat);
+    // A long bench is as near as its nearest place.
+    const [x0, y0, z0, x1, y1] = made.box;
+    made.box = [
+      Math.min(x0, seat.x - 0.3),
+      Math.min(y0, seat.y - 0.3),
+      z0,
+      Math.max(x1, seat.x + 0.3),
+      Math.max(y1, seat.y + 0.3),
+      1,
+    ];
+  }
+  for (const crate of openableFixtures(station)) {
+    const [piece] = crate.id.split("/bay-"),
+      made = plan.fixtures.some((f) => f.id === piece)
+        ? thing("fixture", piece!, crate.room)
+        : thing("piece", piece!, crate.room);
+    if (made) (made.crates ??= []).push(crate);
+  }
+  for (const fixture of plan.fixtures)
+    if (/^(map-kiosk|power-console|berth-board)$/.test(fixture.kind)) {
+      const made = thing("fixture", fixture.id, fixture.room);
+      if (made) made.fixture = fixture;
+    }
+  for (const shop of STATION_SHOPS) {
+    if (shop.planId !== plan.id || shop.closed) continue;
+    const layout = shopLayout(station, shop);
+    if (!layout) continue;
+    const wing = wingOf(layout.wing),
+      kiosk = "fixture" in shop.place ? shop.place.fixture : undefined;
+    const add = (piece: string) => {
+      const made =
+        piece === kiosk
+          ? thing("fixture", piece, layout.rooms[0]!)
+          : thing("piece", piece, piece.slice(0, piece.indexOf("/")));
+      if (made && !made.shop) {
+        made.shop = { shop, rooms: layout.rooms, desks: [], wares: [] };
+        made.accent = colourOf(shop.faction) ?? made.accent;
+      }
+      return made;
+    };
+    /** A counter is a row of parts, and all of them are one thing. */
+    const counterThing = (piece: string) => {
+      const known = add(piece),
+        counter = layout.pieces.find(({ id }) => id === piece),
+        room = layout.rooms[0]!;
+      if (known || !counter) return known;
+      const turned = ((counter.rotationDeg + wing.angleDeg) * Math.PI) / 180,
+        [w, d] = counter.size,
+        [c, n] = [Math.abs(Math.cos(turned)), Math.abs(Math.sin(turned))],
+        [hx, hy] = [(w * c + d * n) / 2, (w * n + d * c) / 2],
+        [x, y] = wingToStation(wing, counter.at);
+      const made: Thing = {
+        id: stationThingId("piece", piece),
+        name: shop.name,
+        deck: layout.deck,
+        room,
+        box: [x - hx, y - hy, 0, x + hx, y + hy, counter.size[2]],
+        accent:
+          colourOf(shop.faction) ??
+          colourOf(station.rooms.get(room)?.factionId),
+        shop: { shop, rooms: layout.rooms, desks: [], wares: [] },
+      };
+      byId.set(made.id, made);
+      byDeck.set(made.deck, [...(byDeck.get(made.deck) ?? []), made]);
+      for (const { id, row } of stationPieceRows(station.furnish, room))
+        if (/^(till|hero|bar)\.(end|mid)\./.test(row[0]) && !row[3]) {
+          const [px, py] = wingToStation(wing, [row[1], row[2]]);
+          if (Math.abs(px - x) <= hx && Math.abs(py - y) <= hy)
+            byId.set(stationThingId("piece", id), made);
+        }
+      return made;
+    };
+    for (const desk of layout.desks)
+      if (desk.service === "shop") {
+        const made = counterThing(desk.piece),
+          [x, y] = wingToStation(wing, desk.at);
+        if (!made) continue;
+        made.shop!.desks.push({ x, y });
+        made.name = shop.name;
+      }
+    for (const ware of layout.displays) {
+      const [x, y] = wingToStation(wing, ware.at);
+      add(ware.piece)?.shop!.wares.push({
+        definitionId: ware.definitionId,
+        x,
+        y,
+        reachM: ware.reachM,
+      });
+    }
+  }
+  // Around what stands there, so that a long counter is near at both ends.
+  for (const { shop, box } of byId.values())
+    if (shop?.wares.length) {
+      const b = box as unknown as number[];
+      for (const { x, y } of shop.wares) {
+        b[0] = Math.min(b[0]!, x - 0.2);
+        b[1] = Math.min(b[1]!, y - 0.2);
+        b[3] = Math.max(b[3]!, x + 0.2);
+        b[4] = Math.max(b[4]!, y + 0.2);
+      }
+    }
+  return index;
+}
+
+/** The staff of a shop, who is asked instead of the counter. */
+const counterOf = (station: CompiledStation, shopId: string) =>
+  [...thingsOf(station).byId.values()].find(
+    ({ shop }) => shop?.shop.id === shopId && shop.desks.length,
+  );
+
+export function stationTips(
+  station: CompiledStation,
+  input: StationTipsInput,
+): StationTips {
+  const { spot, shops, ways } = input,
+    { stationId } = spot.station,
+    { byId, byDeck } = thingsOf(station),
+    room = station.roomAt(spot.deck, spot.x, spot.y)?.id,
+    away = (p: { x: number; y: number }) =>
+      Math.hypot(p.x - spot.x, p.y - spot.y);
+  const occupied = (seat: StationSeat) =>
+    input.people.some(
+      (p) => Math.hypot(p.localX - seat.x, p.localY - seat.y) < 0.05,
+    );
+
+  /** One way to use a piece for each pose: its nearest free place. */
+  function seatOffers(thing: Thing, seats: readonly StationSeat[]): TipOffer[] {
+    return (["main", "other"] as const).flatMap((use) => {
+      const places = seats
+        .filter(({ main }) => main === (use === "main"))
+        .sort((a, b) => away(a) - away(b));
+      const first = places[0];
+      if (!first) return [];
+      const taken = (seat: StationSeat) =>
+          stationSeatTaken(station, seat, occupied),
+        free = places.filter((seat) => !taken(seat)),
+        here = free.filter(
+          (seat) => away(seat) <= SEAT_REACH_M[seat.spec.pose],
+        ),
+        open = here.find((s) => canTakeStationSeat(station, s, spot)),
+        seat = open ?? free[0] ?? first,
+        { pose } = seat.spec;
+      return [
+        {
+          id: pose,
+          verb: pose,
+          label: seatLabel(pose, thing.name),
+          distanceM: away(seat),
+          reachM: SEAT_REACH_M[pose],
+          blocked: free.length > 0 && !open,
+          refusal: free.length ? undefined : "Taken",
+          run: { kind: "seat", objectId: `${stationId}/seat/${seat.id}` },
+        },
+      ];
+    });
+  }
+  function shopOffers({ shop: at }: Thing): TipOffer[] {
+    if (!at || !shops) return [];
+    const outside = !at.rooms.includes(room ?? ""),
+      offers: TipOffer[] = [];
+    if (at.desks.length) {
+      const { panel, label, refusal } = shops.counter(at.shop);
+      offers.push({
+        id: "shop",
+        verb: "screen",
+        label,
+        distanceM: Math.min(...at.desks.map(away)),
+        reachM: DESK_REACH_M,
+        blocked: outside,
+        refusal,
+        run: { kind: "panel", panel },
+      });
+    }
+    const seen = new Set<string>();
+    for (const ware of [...at.wares].sort((a, b) => away(a) - away(b))) {
+      if (seen.size === MOST_WARES || seen.has(ware.definitionId)) continue;
+      const thing = shops.ware(at.shop, ware.definitionId);
+      if (!thing) continue;
+      seen.add(ware.definitionId);
+      offers.push({
+        id: `buy:${ware.definitionId}`,
+        verb: "screen",
+        label: thing.label,
+        distanceM: away(ware),
+        reachM: ware.reachM,
+        blocked: outside,
+        refusal: thing.refusal,
+        run: { kind: "panel", panel: thing.panel },
+      });
+    }
+    return offers;
+  }
+  function fixtureOffers({ fixture, deck }: Thing): TipOffer[] {
+    if (!fixture) return [];
+    const wing = station.plan.wings.find((w) => w.id === fixture.wing)!,
+      here = stationToWing(wing, [spot.x, spot.y]),
+      middle =
+        deck === spot.deck
+          ? Math.hypot(fixture.at[0] - here[0], fixture.at[1] - here[1])
+          : Infinity,
+      elsewhere = fixture.room !== room;
+    switch (fixture.kind) {
+      case "map-kiosk": {
+        const [w, d] = stationFixtureSize(fixture)!;
+        return [
+          {
+            id: "map",
+            verb: "screen",
+            label: "Open the map",
+            distanceM: Math.max(0, middle - Math.max(w, d) / 2),
+            reachM: KIOSK_REACH_M,
+            blocked: elsewhere,
+            run: { kind: "panel", panel: "station-map" },
+          },
+        ];
+      }
+      case "power-console":
+        return [
+          {
+            id: "power",
+            verb: "screen",
+            label: "Open the power console",
+            distanceM: middle,
+            reachM: POWER_CONSOLE_REACH_M,
+            blocked: elsewhere,
+            run: { kind: "panel", panel: "station-power" },
+          },
+        ];
+      case "berth-board":
+        return input.shuttle
+          ? [
+              {
+                id: "shuttle",
+                verb: "board",
+                label: SHUTTLE_LABEL,
+                distanceM: berthBoardGapM(station.plan, fixture, spot),
+                reachM: SHUTTLE_REACH_M,
+                run: { kind: "shuttle" },
+              },
+            ]
+          : [];
+      default:
+        return [];
+    }
+  }
+  const under =
+    input.sitting && stationSeatAt(station, spot.deck, spot.x, spot.y)?.piece;
+  function read(thing: Thing): TipObject {
+    const { id, name, accent, seats, crates } = thing;
+    if (under && id === stationThingId("piece", under))
+      return { ...ownSeatObject("seated", spot, id, name), accent };
+    let { box } = thing,
+      part = false;
+    const offers: TipOffer[] = [];
+    if (crates) {
+      // An island of lockers is four racks: the nearest is meant.
+      const offer = crates
+        .map((crate) => ({ crate, offer: fixtureOffer(station, crate, spot) }))
+        .reduce((a, b) => (b.offer.distanceM < a.offer.distanceM ? b : a));
+      offers.push(offer.offer);
+      if (crates.length > 1) {
+        const { wing, at, half } = offer.crate,
+          a = wingToStation(wing, [at[0] - half[0], at[1] - half[1]]),
+          b = wingToStation(wing, [at[0] + half[0], at[1] + half[1]]);
+        box = [
+          Math.min(a[0], b[0]),
+          Math.min(a[1], b[1]),
+          0,
+          Math.max(a[0], b[0]),
+          Math.max(a[1], b[1]),
+          box[5],
+        ];
+        part = true;
+      }
+    }
+    if (seats) offers.push(...seatOffers(thing, seats));
+    offers.push(...shopOffers(thing), ...fixtureOffers(thing));
+    return {
+      id,
+      name,
+      box,
+      ...(part && { part }),
+      ...(accent && { accent }),
+      offers,
+    };
+  }
+
+  const opening = (id: string) =>
+    station.decks.get(spot.deck)?.openings.find((o) => o.id === id);
+  function doorThing(id: string): TipObject | undefined {
+    const open = opening(id);
+    if (!open) return undefined;
+    const { a, b, kind, rooms } = open,
+      hatch = input.airlock?.hatchId === id ? input.airlock : undefined,
+      door = ways?.door(id),
+      box: TipBox = [
+        Math.min(a[0], b[0]) - 0.15,
+        Math.min(a[1], b[1]) - 0.15,
+        0,
+        Math.max(a[0], b[0]) + 0.15,
+        Math.max(a[1], b[1]) + 0.15,
+        2.2,
+      ],
+      offers: TipOffer[] = door ? [door] : [];
+    if (hatch || input.hatchFree?.(id))
+      offers.push({
+        id: "airlock",
+        verb: "board",
+        label: hatch?.label ?? "Go out into space",
+        // The rule of the airlock itself says whether one stands right.
+        distanceM: hatch ? 0 : Infinity,
+        reachM: 1,
+        refusal: hatch?.refusal,
+        run: { kind: "airlock", stationId },
+      });
+    const owner = rooms
+      .map((r) => station.rooms.get(r)?.factionId)
+      .find((faction) => faction);
+    return {
+      id: stationThingId("door", id),
+      name: stationThingText("door", kind)?.name ?? "Door",
+      box,
+      speaks: true,
+      accent: colourOf(owner),
+      offers,
+    };
+  }
+  function liftThing(id: string): TipObject | undefined {
+    const area = station.decks.get(spot.deck)?.links.find((l) => l.id === id),
+      kind = station.plan.links.find((l) => l.id === id)?.kind,
+      call = ways?.call(id);
+    if (!area || !kind) return undefined;
+    const xs = area.polygon.map(([x]) => x),
+      ys = area.polygon.map(([, y]) => y);
+    return {
+      id: stationThingId("link", id),
+      name: stationThingText("link", kind)?.name ?? "Lift",
+      box: [
+        Math.min(...xs),
+        Math.min(...ys),
+        0,
+        Math.max(...xs),
+        Math.max(...ys),
+        2.2,
+      ],
+      speaks: true,
+      offers: call ? [call] : [],
+    };
+  }
+  let machines: TipObject[] | undefined;
+  const machineThings = () =>
+    (machines ??= machineTips(
+      {
+        deckId: stationDeckId(stationId, spot.deck),
+        x: spot.x,
+        y: spot.y,
+      },
+      input.lines,
+    ));
+
+  const here = (box: TipBox) => boxGapM(box, spot.x, spot.y);
+  return {
+    get near() {
+      return [
+        ...(byDeck.get(spot.deck) ?? []).flatMap((thing) =>
+          here(thing.box) <=
+          (thing.fixture?.kind === "berth-board" ? SHUTTLE_REACH_M + 1 : NEAR_M)
+            ? [read(thing)]
+            : [],
+        ),
+        ...[
+          ...new Set([
+            ...(ways?.near ?? []).map(
+              ({ sort, id }) => `${sort}:${id.replace(/~b$/, "")}`,
+            ),
+            ...(input.airlock ? [`door:${input.airlock.hatchId}`] : []),
+          ]),
+        ].flatMap((key) => {
+          const cut = key.indexOf(":"),
+            id = key.slice(cut + 1);
+          return (
+            (key.slice(0, cut) === "door" ? doorThing(id) : liftThing(id)) ?? []
+          );
+        }),
+        ...machineThings().filter(({ box }) => here(box) <= NEAR_M),
+      ];
+    },
+    object(id) {
+      const about = readStationThingId(id);
+      switch (about?.sort) {
+        case "piece":
+        case "fixture": {
+          const thing = byId.get(id);
+          return thing && { ...read(thing), id };
+        }
+        case "door":
+          return doorThing(about.id);
+        case "link":
+          return liftThing(about.id);
+        case "machine":
+          return machineThings().find((machine) => machine.id === id);
+        case "staff": {
+          const counter = counterOf(station, about.id);
+          return (
+            counter && {
+              ...read(counter),
+              id,
+              offers: shopOffers(counter).filter(
+                (offer) => offer.id === "shop",
+              ),
+            }
+          );
+        }
+        default:
+          return undefined;
+      }
+    },
+  };
+}

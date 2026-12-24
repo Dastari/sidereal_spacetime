@@ -510,14 +510,18 @@ describe("airlock buttons and ship logic (Wren r6)", () => {
     expect(doorOpen("door-outer")).toBe(true);
   });
 
-  it("requires proximity on the button's side, standing, and no dead presser", () => {
+  it("requires proximity on the button's side and no dead presser, from a seat too", () => {
     place("cap", [0, 0]);
     expect(() => press("btn-lock-in")).toThrow("closer");
     place("cap", panel("btn-lock-in").front);
     expect(() => press("btn-lock-out")).toThrow("outside of the hull");
-    ctx.db.couchSeat.insert({ characterId: "cap" });
-    expect(() => press("btn-lock-in")).toThrow("Stand up");
+    // An arm reaches the button beside the seat, and none across the room (#864).
+    ctx.db.couchSeat.insert({ characterId: "cap", objectId: "seat" });
+    press("btn-lock-in");
+    place("cap", [0, 0]);
+    expect(() => press("btn-lock-in")).toThrow("closer");
     ctx.db.couchSeat.characterId.delete("cap");
+    place("cap", panel("btn-lock-in").front);
     damageCharacter(ctx, "cap", 500);
     expect(() => press("btn-lock-in")).toThrow("dead");
   });

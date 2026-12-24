@@ -1,7 +1,6 @@
-/** The E prompt at a station's hatches (#490, #772). The server checks all of it again. */
+/** What a station's hatches offer (#490, #772, #864). The server checks all of it again. */
 import type { DbConnection } from "@sidereal/net";
 import {
-  HATCH_USE_TEXT,
   STATION_AIRLOCK,
   hatchFromInside,
   hatchFromOutside,
@@ -24,10 +23,20 @@ interface StationRow {
   heading: number;
 }
 export interface StationAirlockAction {
-  kind: "airlock";
   stationId: string;
+  hatchId: string;
   label: string;
+  /** Why not now. */
+  refusal?: string;
+  /** From space: where the hatch is, in the world. */
+  at?: readonly [number, number];
 }
+/** The short form of `HATCH_USE_TEXT`, for the end of a line. */
+const USED = {
+  ship: "A ship is docked",
+  expected: "A ship is coming",
+  closed: "Closed",
+} as const;
 
 /** What is known of the hatches of all stations in view. */
 export interface HatchesNow {
@@ -72,14 +81,6 @@ export function stationAirlockAction(input: {
   suited: boolean;
 }): StationAirlockAction | undefined {
   const { here, body, suited, hatches } = input;
-  const action = (
-    row: Pick<StationRow, "stationId">,
-    label: string,
-  ): StationAirlockAction => ({
-    kind: "airlock",
-    stationId: row.stationId,
-    label,
-  });
   if (body) {
     const at = hatchOutside(input.stations, body);
     if (!at) return;
@@ -88,15 +89,20 @@ export function stationAirlockAction(input: {
       phase = hatches.phase(row.stationId, hatch.id);
     // A ship that is there has its own way in, by its door button.
     if (use === "ship") return;
-    if (use !== "free") return action(row, HATCH_USE_TEXT[use]);
-    if (phase === "venting" || phase === "filling")
-      return action(row, "The airlock is working. Wait at the door");
-    return action(
-      row,
-      Math.hypot(body.vx, body.vy) > STATION_AIRLOCK.maxSpeedMs
-        ? "Slow down to use the airlock"
-        : `Go into ${row.name}`,
-    );
+    return {
+      stationId: row.stationId,
+      hatchId: hatch.id,
+      label: `Go into ${row.name}`,
+      at: stationToWorld(row, berthFrame(hostedStation(row)!.plan, hatch).at),
+      refusal:
+        use !== "free"
+          ? USED[use]
+          : phase === "venting" || phase === "filling"
+            ? "In use, wait"
+            : Math.hypot(body.vx, body.vy) > STATION_AIRLOCK.maxSpeedMs
+              ? "Slow down first"
+              : undefined,
+    };
   }
   const plan = here && hostedStation(here.station)?.plan,
     found = plan && hatchFromInside(plan, here);
@@ -105,30 +111,28 @@ export function stationAirlockAction(input: {
     { hatch, place } = found,
     use = hatches.use(station.stationId, hatch.id),
     phase = hatches.phase(station.stationId, hatch.id);
-  if (use !== "free")
-    return hatches.own === `${station.stationId}/${hatch.id}`
-      ? undefined
-      : action(station, HATCH_USE_TEXT[use]);
-  if (phase && phase !== "open")
-    return action(
-      station,
-      place !== "chamber"
-        ? "The airlock is in use. Wait a moment"
-        : phase === "filling"
-          ? "The air comes back. Wait for the door"
-          : "The air goes out. Wait for the door",
-    );
-  if (!suited)
-    return action(
-      station,
-      "Leads into space: put on a space suit, or dock your ship here",
-    );
-  return action(
-    station,
-    place === "chamber"
-      ? "Shut the airlock and go out into space"
-      : "Airlock into space: walk in",
-  );
+  // Through the own ship's hatch one walks.
+  if (use !== "free" && hatches.own === `${station.stationId}/${hatch.id}`)
+    return;
+  return {
+    stationId: station.stationId,
+    hatchId: hatch.id,
+    label: "Go out into space",
+    refusal:
+      use !== "free"
+        ? USED[use]
+        : phase && phase !== "open"
+          ? place !== "chamber"
+            ? "In use, wait"
+            : phase === "filling"
+              ? "The air comes back"
+              : "The air goes out"
+          : !suited
+            ? "Put on a space suit"
+            : place !== "chamber"
+              ? "Walk in first"
+              : undefined,
+  };
 }
 
 function hatchOutside(stations: Iterable<StationRow>, body: Outside) {

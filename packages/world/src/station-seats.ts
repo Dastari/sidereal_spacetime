@@ -21,6 +21,7 @@ import { activeCharacterFor } from "./active-character";
 import { saveCharacter } from "./character-place";
 import { clearAim } from "./combat";
 import { consumeInputControl } from "./input-control";
+import { readSeatObject, stationSeatObject } from "./seat-reach";
 import {
   stationPeople,
   stationPlace,
@@ -30,16 +31,6 @@ import {
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 
-const MARK = "/seat/";
-/** Object id of a station seat, for `interact` and `couch_seat`. */
-export const stationSeatObject = (stationId: string, seatId: string) =>
-  stationId + MARK + seatId;
-function readSeatObject(objectId: string) {
-  const at = objectId.indexOf(MARK);
-  return at < 0
-    ? undefined
-    : { stationId: objectId.slice(0, at), seatId: objectId.slice(at + 6) };
-}
 /** Room between two bodies on the floor. */
 const APART_M = 0.6;
 

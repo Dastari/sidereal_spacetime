@@ -4,7 +4,7 @@
  */
 import type { ShipPrefabDocumentV1 } from "../ship-prefab";
 import { AU_CATHEDRAL, AU_CRESCENT, AU_LUMEN } from "./aurelian";
-import { FED_BASTION, FED_CREST, FED_MERIDIAN, FED_WREN } from "./federation";
+import { FED_BASTION, FED_CREST, FED_WREN } from "./federation";
 import { CRY_SHARD, IND_MULE } from "./frontier";
 import { RJ_JACKAL, RJ_MARAUDER, RJ_MAW } from "./riftjack";
 import { HULL_ACCESS_SOURCE } from "../hull-access-profile";
@@ -13,6 +13,24 @@ import { top } from "./builders";
 import { FED_SENTINEL } from "./sentinel";
 export { FED_SENTINEL };
 import { WATCH_SHIPS } from "./common-watch";
+import { WAYFARER_PLAN } from "./wayfarer-plan";
+import { WREN_PLAN } from "./wren-plan";
+import { LUMEN_PLAN } from "./lumen-plan";
+import { MARAUDER_PLAN } from "./marauder-plan";
+import { HERON_PLAN } from "./heron-plan";
+import { ALBATROSS_PLAN } from "./albatross-plan";
+import { JACKAL_PLAN } from "./jackal-plan";
+import { MAW_PLAN } from "./maw-plan";
+export {
+  ALBATROSS_PLAN,
+  HERON_PLAN,
+  JACKAL_PLAN,
+  LUMEN_PLAN,
+  MARAUDER_PLAN,
+  MAW_PLAN,
+  WAYFARER_PLAN,
+  WREN_PLAN,
+};
 export {
   CW_CUTTER,
   CW_PATROL,
@@ -30,7 +48,6 @@ export {
 export const PREFAB_SHIPS: readonly ShipPrefabDocumentV1[] = [
   FED_WREN,
   FED_CREST,
-  FED_MERIDIAN,
   FED_BASTION,
   RJ_JACKAL,
   RJ_MARAUDER,
@@ -42,6 +59,21 @@ export const PREFAB_SHIPS: readonly ShipPrefabDocumentV1[] = [
   CRY_SHARD,
   HULL_ACCESS_SOURCE,
   ...FEDERATION_FLEET,
+];
+
+/**
+ * Plans whose outside is not built yet. They resolve by id and draw like any ship; nothing builds,
+ * sells or issues them.
+ */
+export const SHIP_PLANS: readonly ShipPrefabDocumentV1[] = [
+  WAYFARER_PLAN,
+  WREN_PLAN,
+  LUMEN_PLAN,
+  MARAUDER_PLAN,
+  HERON_PLAN,
+  ALBATROSS_PLAN,
+  MAW_PLAN,
+  JACKAL_PLAN,
 ];
 
 /** Templates expressible and editable with the ordinary Shipyard grammar tools. */
@@ -75,5 +107,9 @@ export function prefabById(
   if (id === FED_SENTINEL.id) return FED_SENTINEL;
   const named = (p: ShipPrefabDocumentV1) => p.id === id;
   // The Watch's own ships resolve the same way, outside the player fleet too.
-  return PREFAB_SHIPS.find(named) ?? WATCH_SHIPS.find(named);
+  return (
+    PREFAB_SHIPS.find(named) ??
+    WATCH_SHIPS.find(named) ??
+    SHIP_PLANS.find(named)
+  );
 }

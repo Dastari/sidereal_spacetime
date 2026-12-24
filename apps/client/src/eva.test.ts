@@ -100,7 +100,7 @@ describe("accepted public exterior interaction", () => {
   });
 
   it("uses the target's rotated world frame and requires its accepted public button row", () => {
-    const doc = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren-fleet")!;
+    const doc = PREFAB_SHIPS.find((p) => p.id === "fed.s.petrel-fleet")!;
     const description = {
       shipId: "target",
       publishedExteriorAssetId: `prefab:${doc.id}`,
@@ -165,7 +165,7 @@ describe("accepted public exterior interaction", () => {
   });
 
   it("rejects unknown revisions and strips interior device state from remote presentation", () => {
-    const doc = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren-fleet")!;
+    const doc = PREFAB_SHIPS.find((p) => p.id === "fed.s.petrel-fleet")!;
     const description = {
       shipId: "target",
       publishedExteriorAssetId: `prefab:${doc.id}`,

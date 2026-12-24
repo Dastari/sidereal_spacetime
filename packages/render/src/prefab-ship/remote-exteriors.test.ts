@@ -154,7 +154,7 @@ test("the accepted own exterior is warm while suppressed and reveals without ano
 test("cold own-ship warming includes delayed native doors and retains the exact public consumer across long aboard visits", async () => {
   const scene = headless();
   const store = fakeStore([
-    { id: "home", x: 0, y: 0, exterior: "prefab:fed.m.wayfarer-fleet" },
+    { id: "home", x: 0, y: 0, exterior: "prefab:fed.m.heron-fleet" },
   ]);
   let local: string | undefined = "home";
   let complete!: () => void;
@@ -233,7 +233,7 @@ test("cold own-ship warming includes delayed native doors and retains the exact 
 test("public projection revocation cancels own door warming without waiting for delayed source bytes", async () => {
   const scene = headless();
   const store = fakeStore([
-    { id: "home", x: 0, y: 0, exterior: "prefab:fed.m.wayfarer-fleet" },
+    { id: "home", x: 0, y: 0, exterior: "prefab:fed.m.heron-fleet" },
   ]);
   let complete!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -305,7 +305,7 @@ test("row revocation and pin replacement release consumers of a delayed shared p
     },
   });
   const first = remote.warmLocal();
-  store.replace([{ ...row, exterior: "prefab:fed.m.wayfarer-fleet" }]);
+  store.replace([{ ...row, exterior: "prefab:fed.m.heron-fleet" }]);
   await first;
   const replacement = remote.warmLocal();
   store.replace([]);
@@ -355,7 +355,7 @@ describe("remote prefab exteriors (other ships never render interiors)", () => {
   it("cancels late detail after cooldown and applies current accepted doors before re-promotion", async () => {
     const scene = headless();
     const store = fakeStore([
-      { id: "fleet", x: 0, y: 0, exterior: "prefab:fed.m.wayfarer-fleet" },
+      { id: "fleet", x: 0, y: 0, exterior: "prefab:fed.m.heron-fleet" },
     ]);
     let complete!: () => void;
     const gate = new Promise<void>((resolve) => {
@@ -439,7 +439,7 @@ describe("remote prefab exteriors (other ships never render interiors)", () => {
   });
   it("shows a safe proxy after native access failure and retries after backoff", async () => {
     const scene = headless();
-    const doc = prefabById("fed.s.wren-fleet")!;
+    const doc = prefabById("fed.s.petrel-fleet")!;
     const store = {
       getSnapshot: () => ({
         epoch: 1,
@@ -533,11 +533,11 @@ describe("remote prefab exteriors (other ships never render interiors)", () => {
     expect(resolvePublishedExterior("unpublished", 0n)).toBeUndefined();
     expect(resolvePublishedExterior("prefab:no.such.ship", 1n)).toBeUndefined();
     expect(
-      resolvePublishedExterior("prefab:fed.s.wren-fleet", 2n),
+      resolvePublishedExterior("prefab:fed.s.petrel-fleet", 2n),
     ).toBeUndefined();
-    expect(resolvePublishedExterior("prefab:fed.s.wren-fleet", 1n)?.exact).toBe(
-      true,
-    );
+    expect(
+      resolvePublishedExterior("prefab:fed.s.petrel-fleet", 1n)?.exact,
+    ).toBe(true);
   });
 
   it("builds the exterior prototype with no deck geometry, furniture, lights or labels", async () => {
