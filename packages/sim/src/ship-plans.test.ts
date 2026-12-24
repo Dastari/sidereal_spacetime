@@ -7,6 +7,7 @@ import {
   MARAUDER_PLAN,
   MAW_PLAN,
   PREFAB_SHIPS,
+  SHUTTLE_PLAN,
   SHIP_PLANS,
   STARTER_CANDIDATES,
   WAYFARER_PLAN,
@@ -24,9 +25,11 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { canOccupyDeck } from "./construction-collision";
 import {
   prefabConstructionDocument,
+  prefabToShipMetres,
   prefabWalkFrame,
 } from "./prefab-construction";
 import { prefabConstructionSpawnPreference } from "./prefab-deck-objects";
+import { reachablePanel, shipLogicModel } from "./ship-logic-model";
 import { walkPlan } from "./ship-plan-walk";
 import { every } from "@sidereal/content/test-every";
 
@@ -53,9 +56,12 @@ describe("every ship plan", () => {
       },
     ));
 
+  // The shuttle has no bed: one wakes at the pilot's place.
   it("wakes people beside a bunk, on free floor", () =>
     every(
-      SHIP_PLANS.map((ship) => [ship.id, ship] as const),
+      SHIP_PLANS.filter((ship) => ship !== SHUTTLE_PLAN).map(
+        (ship) => [ship.id, ship] as const,
+      ),
       (_, ship) => {
         expect(prefabWakePoint(ship, catalog)).not.toBeNull();
         const frame = prefabWalkFrame(ship, catalog);
@@ -95,6 +101,14 @@ describe("every ship plan", () => {
 
 // One leg for every door, so each is walked through.
 const LEGS: [ShipPrefabDocumentV1, Leg[]][] = [
+  [
+    SHUTTLE_PLAN,
+    [
+      ["hatch to the suits", [4, 0.8], [4.5, 1.7]],
+      ["suits to the chair", [4.5, 1.7], [6.5, 1.5]],
+      ["chair to the reactor", [6.5, 1.5], [2.5, 1.5]],
+    ],
+  ],
   [
     WAYFARER_PLAN,
     [
@@ -301,4 +315,21 @@ describe("the place where people wake", () => {
       "fixture.approach",
     );
   });
+});
+
+it("the shuttle has a lock button within reach in each of its three rooms", () => {
+  const model = shipLogicModel(SHUTTLE_PLAN, catalog)!;
+  const at = prefabToShipMetres(SHUTTLE_PLAN);
+  const pressed = (
+    [
+      [2.5, 1.5],
+      [4, 1.4],
+      [6.5, 1.5],
+    ] as const
+  ).map((p) => reachablePanel(model, at(p), "interior")?.deviceId);
+  expect(pressed).toEqual([
+    "personnel-hall-2",
+    "personnel-inside",
+    "personnel-hall",
+  ]);
 });

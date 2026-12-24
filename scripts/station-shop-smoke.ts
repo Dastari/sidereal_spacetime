@@ -72,6 +72,11 @@ export async function stationShopSmoke(
   await wait(() => credits() === 25_000n, "test credits");
 
   const medkits = carried("medkit");
+  const onShelf = () =>
+    [...c.db.visibleShopShelves.iter()].find(
+      (s) => s.shopId === shop.id && s.definitionId === "medkit",
+    )?.quantity ?? 0;
+  const before = onShelf();
   const first = order("medkit");
   await c.reducers.buyShopItem(first);
   await wait(
@@ -79,13 +84,7 @@ export async function stationShopSmoke(
     "the wallet goes down",
   );
   await wait(() => carried("medkit") === medkits + 1, "the medkit is carried");
-  await wait(
-    () =>
-      [...c.db.visibleShopShelves.iter()].some(
-        (s) => s.shopId === shop.id && s.definitionId === "medkit",
-      ),
-    "the shelf went down",
-  );
+  await wait(() => onShelf() === before - 1, "the shelf went down");
   // The same order sent again is the same sale.
   await c.reducers.buyShopItem(first);
   await assert.rejects(

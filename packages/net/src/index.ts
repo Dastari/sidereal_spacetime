@@ -192,6 +192,8 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleStationShops: "inventory",
     visibleShopShelves: "inventory",
     ownResaleOffers: "inventory",
+    visibleStationPurse: "inventory",
+    visibleStationDeliveries: "inventory",
     ownStationFreight: "inventory",
     // Contraband: the hidden place beside the player, and the law
     ownContrabandOffers: "inventory",

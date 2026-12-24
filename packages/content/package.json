@@ -29,6 +29,7 @@
     "./display-names": "./src/display-names.ts",
     "./station-jobs": "./src/station-jobs.ts",
     "./station-shops": "./src/station-shops.ts",
+    "./shop-economy": "./src/shop-economy.ts",
     "./station-shop-pieces": "./src/station-shop-pieces.ts",
     "./station-shop-layout": "./src/station-shop-layout.ts",
     "./ship-part-items": "./src/ship-part-items.ts",

@@ -398,6 +398,10 @@ export interface LockControls {
   /** On the inner wall, pressed from the rest of the ship. */
   hallButton: [number, number];
   hallNormal: LogicFacing;
+  /** Where the lock has no free hull wall: its own button on an inner wall. */
+  lockButton?: [number, number, LogicFacing];
+  /** On the inner wall of a second room behind the lock. */
+  secondHallButton?: [number, number, LogicFacing];
 }
 const OPPOSITE: Record<LogicFacing, LogicFacing> = {
   port: "starboard",
@@ -409,9 +413,19 @@ export function lockControls(
   id: string,
   lock: LockControls,
 ): { devices: PrefabLogicDevice[]; links: PrefabLogicLink[] } {
-  const inside = button(`${id}-inside`, lock.hullButton, OPPOSITE[lock.normal]),
+  const [ix, iy, facing] = lock.lockButton ?? [
+    ...lock.hullButton,
+    OPPOSITE[lock.normal],
+  ];
+  const second = lock.secondHallButton;
+  const inside = button(`${id}-inside`, [ix, iy], facing),
     outside = button(`${id}-outside`, lock.hullButton, lock.normal),
-    hall = button(`${id}-hall`, lock.hallButton, lock.hallNormal),
+    halls = [
+      button(`${id}-hall`, lock.hallButton, lock.hallNormal),
+      ...(second
+        ? [button(`${id}-hall-2`, [second[0], second[1]], second[2])]
+        : []),
+    ],
     inner = (typeof lock.inner === "string" ? [lock.inner] : lock.inner).map(
       (door, i) =>
         doorActuator(`${id}-inner-actuator${i ? `-${i + 1}` : ""}`, door),
@@ -423,7 +437,7 @@ export function lockControls(
       doorActuator(`${id}-outer-actuator`, lock.outer),
       inside,
       outside,
-      hall,
+      ...halls,
     ],
     links: airlockLogic(
       `${id}-controller`,
@@ -432,7 +446,10 @@ export function lockControls(
       [
         [inside, "cycle"],
         [outside, "cycle"],
-        [hall, "open_inner"],
+        ...halls.map((hall): [PrefabLogicDevice, "open_inner"] => [
+          hall,
+          "open_inner",
+        ]),
       ],
     ).map((link) => ({ ...link, id: link.id.slice(0, MAX_LINK_ID) })),
   };
