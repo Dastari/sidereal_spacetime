@@ -48,6 +48,13 @@ const callsOf = (c: DbConnection): DeveloperCalls => ({
   change: (args) => c.reducers.developerChange(args),
   history: () => c.procedures.developerHistory({}),
   designs: () => c.procedures.developerDesigns({}),
+  definitionKinds: () => c.procedures.developerDefinitionKinds({}),
+  definitions: (args) => c.procedures.developerDefinitions(args),
+  definition: (args) => c.procedures.developerDefinition(args),
+  saveDefinition: (args) => c.reducers.saveDefinitionDraft(args),
+  discardDefinition: (args) => c.reducers.discardDefinitionDraft(args),
+  publishDefinition: (args) => c.reducers.publishDefinition(args),
+  retireDefinition: (args) => c.reducers.retireDefinition(args),
 });
 
 export function useDeveloperMode(door: DeveloperDoor) {

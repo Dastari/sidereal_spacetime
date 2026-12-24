@@ -1,0 +1,940 @@
+/**
+ * The room for definitions (#876): items, weapons, machines and whatever else has a kind. What
+ * somebody types is a draft on the server a moment later; nobody else sees it before it is
+ * published, and things that already exist follow only when that is asked for.
+ */
+import {
+  createDeveloperDefinitions,
+  createDeveloperNameDialog,
+  createDeveloperReview,
+  type DefinitionColumn,
+  type DefinitionLine,
+} from "@sidereal/canvas-ui/developer";
+import { createCrewFigure } from "@sidereal/canvas-ui/crew-figure";
+import { itemCard } from "@sidereal/canvas-ui/item-details";
+import {
+  iconPainter,
+  type KitIcon,
+  type NavItem,
+  type PaletteCommand,
+  type StatusItem,
+  type ToolbarItem,
+} from "@sidereal/canvas-ui/kit";
+import type { InventoryDefinition } from "@sidereal/content/inventory";
+import { itemModel, wornModel } from "@sidereal/content/item-models";
+import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import type { WeaponDefinition } from "@sidereal/content/weapons";
+import type { ItemPreview } from "@sidereal/render/item-preview";
+import type { DeveloperChange } from "@sidereal/sim/developer-change";
+import {
+  definitionDifferences,
+  type DefinitionDetail,
+  type DefinitionKindRow,
+  type DefinitionRow,
+} from "@sidereal/sim/developer-definitions";
+import {
+  DEFINITION_ID_PATTERN,
+  DEFINITION_KIND_SPECS,
+  publishBlocker,
+  retireBlocker,
+  revisionIssues,
+  validateDefinition,
+  type DefinitionCapability,
+  type DefinitionKind,
+} from "@sidereal/sim/content-definitions";
+import { stableStringify } from "@sidereal/sim/layout-geometry";
+import { definitionGroups, type Payload } from "./definition-form";
+
+type Ui = Parameters<typeof createDeveloperReview>[0];
+type Rect = { x: number; y: number; w: number; h: number };
+interface Named {
+  readonly kind: string;
+  readonly definitionId: string;
+  readonly expectedRevision: bigint;
+  readonly operationId: string;
+}
+export interface DefinitionCalls {
+  definitionKinds(): Promise<string>;
+  definitions(args: { kind: string }): Promise<string>;
+  definition(args: { kind: string; id: string }): Promise<string>;
+  saveDefinition(args: Named & { payloadJson: string }): Promise<unknown>;
+  discardDefinition(args: Named): Promise<unknown>;
+  publishDefinition(
+    args: Named & { expectedDraftSha256: string },
+  ): Promise<unknown>;
+  retireDefinition(args: Named & { revision: bigint }): Promise<unknown>;
+}
+export interface DefinitionsHost {
+  readonly ask: <T>(
+    question: (calls: DefinitionCalls) => Promise<string>,
+  ) => Promise<T | undefined>;
+  /** Brings existing things to a revision; undefined without the right to change the world. */
+  readonly live?: (change: DeveloperChange, title: string, ok: string) => void;
+  /** One of a list, in the search of the tool. */
+  readonly choose: (
+    placeholder: string,
+    items: readonly PaletteCommand[],
+  ) => void;
+  readonly storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+}
+
+const KEPT = "sidereal.developer.definitions.v1",
+  SAVE_MS = 900;
+const words = (error: unknown) =>
+  (error instanceof Error ? error.message : String(error)).replace(
+    /^(SenderError|Error): /,
+    "",
+  );
+const read = (json: string | undefined) =>
+  json ? (JSON.parse(json) as Payload) : undefined;
+const NUMBER = { number: true } as const;
+const COLUMNS: Partial<Record<DefinitionKind, readonly DefinitionColumn[]>> = {
+  weapon: [
+    { id: "damage", title: "Damage", ...NUMBER },
+    { id: "rate", title: "Shots per min", ...NUMBER, width: 130 },
+    { id: "rangeMeters", title: "Range", unit: "m", ...NUMBER },
+    { id: "capacity", title: "Magazine", ...NUMBER },
+  ],
+  item: [
+    { id: "category", title: "Category" },
+    { id: "equipSlot", title: "Worn on" },
+    { id: "massKg", title: "Weight", unit: "kg", ...NUMBER },
+    { id: "space", title: "Space", width: 90 },
+  ],
+  component: [
+    { id: "family", title: "Family", width: 130 },
+    { id: "sizeClass", title: "Size", width: 80 },
+    { id: "massKg", title: "Weight", unit: "kg", ...NUMBER },
+  ],
+};
+const ICONS: Partial<Record<DefinitionKind, KitIcon>> = {
+  weapon: "crosshair",
+  item: "package",
+  component: "wrench",
+};
+/** What the table shows of one, from the draft if there is one. */
+export function definitionLine(
+  kind: DefinitionKind,
+  row: DefinitionRow,
+  payload: Payload,
+): DefinitionLine {
+  const item =
+      kind === "weapon"
+        ? itemDefinitionOf({ definitionId: row.id })
+        : undefined,
+    cooldown = Number(payload.cooldownMs);
+  return {
+    id: row.id,
+    name: String(payload.name ?? item?.name ?? row.id),
+    state: row.draft
+      ? {
+          label: row.latest ? "Draft" : "New",
+          tone: "warning",
+        }
+      : row.current
+        ? { label: "Published", tone: "success" }
+        : { label: "Retired", tone: "neutral" },
+    values: {
+      ...Object.fromEntries(
+        Object.entries(payload).filter(
+          ([, v]) => typeof v === "number" || typeof v === "string",
+        ),
+      ),
+      rate: cooldown > 0 ? Math.round(60_000 / cooldown) : undefined,
+      space: payload.width ? `${payload.width} × ${payload.height}` : undefined,
+    } as DefinitionLine["values"],
+  };
+}
+
+interface Work {
+  readonly kind: DefinitionKind;
+  readonly id: string;
+  value: Payload;
+  readonly before: { value: Payload; label: string }[];
+  readonly after: { value: Payload; label: string }[];
+}
+
+export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
+  const view = createDeveloperDefinitions(ui, "developer-definitions"),
+    review = createDeveloperReview(ui, "developer-publish"),
+    naming = createDeveloperNameDialog(ui, "developer-new-definition"),
+    figure = createCrewFigure(ui, "developer-figure");
+  let kinds: readonly DefinitionKindRow[] = [],
+    kind: DefinitionKind | undefined,
+    trouble = "",
+    closed = false;
+  const rows = new Map<DefinitionKind, readonly DefinitionRow[]>();
+  let lines: {
+    of?: readonly DefinitionRow[];
+    work?: Payload;
+    all: DefinitionLine[];
+  } = {
+    all: [],
+  };
+  let work: Work | undefined,
+    detail: DefinitionDetail | undefined,
+    saving = false,
+    saveTimer: ReturnType<typeof setTimeout> | undefined,
+    savedAt = 0,
+    notSaved = "";
+  let look = "model",
+    preview: ItemPreview | undefined,
+    loadingPreview = false;
+  let asking:
+    | {
+        title: string;
+        lines: string[];
+        warnings: string[];
+        accept: string;
+        run: () => Promise<void>;
+        pending?: boolean;
+        blocked?: string;
+      }
+    | undefined;
+  let naming_: { value: string; from?: Payload } | undefined;
+  const operation = () => `dev-${crypto.randomUUID()}`;
+  const may = (capability: DefinitionCapability) =>
+    !!kinds.find((k) => k.kind === kind)?.may.includes(capability);
+  const rowOf = (id = work?.id) =>
+    kind && rows.get(kind)?.find((r) => r.id === id);
+
+  // ------------------------------------------------------------ what was typed and not yet saved
+  const kept = (): Record<string, Payload> => {
+    try {
+      return JSON.parse(host.storage?.getItem(KEPT) ?? "{}");
+    } catch {
+      return {};
+    }
+  };
+  const keep = (w: Work, value: Payload | undefined) => {
+    const all = kept(),
+      key = `${w.kind}:${w.id}`;
+    if (value) all[key] = value;
+    else delete all[key];
+    try {
+      host.storage?.setItem(KEPT, JSON.stringify(all));
+    } catch {
+      // The server has everything that is valid.
+    }
+  };
+
+  // ------------------------------------------------------------ reading
+  const load = async (which: DefinitionKind) => {
+    try {
+      const got = await host.ask<DefinitionRow[]>((c) =>
+        c.definitions({ kind: which }),
+      );
+      if (got) rows.set(which, got);
+      trouble = "";
+    } catch (error) {
+      trouble = words(error);
+    }
+    ui.invalidate();
+  };
+  const loadKinds = async () => {
+    try {
+      kinds =
+        (await host.ask<DefinitionKindRow[]>((c) => c.definitionKinds())) ??
+        kinds;
+      trouble = "";
+      kind ??= kinds.find((k) => k.kind === "weapon")?.kind ?? kinds[0]?.kind;
+    } catch (error) {
+      trouble = words(error);
+    }
+    ui.invalidate();
+    if (kind) await load(kind);
+  };
+  const loadDetail = async () => {
+    const mine = work;
+    if (!mine) return;
+    try {
+      const got = await host.ask<DefinitionDetail>((c) =>
+        c.definition({ kind: mine.kind, id: mine.id }),
+      );
+      if (work === mine) detail = got;
+    } catch {
+      // A new one has no past yet.
+    }
+    ui.invalidate();
+  };
+  const select = (id: string | undefined, start?: Payload) => {
+    if (!kind || (id === work?.id && !start)) return;
+    void saveNow();
+    detail = undefined;
+    notSaved = "";
+    const row = rowOf(id),
+      value =
+        id &&
+        (kept()[`${kind}:${id}`] ??
+          start ??
+          read(row?.draft) ??
+          read(row?.published));
+    work = id && value ? { kind, id, value, before: [], after: [] } : undefined;
+    void loadDetail();
+    ui.invalidate();
+  };
+  const openKind = (next: string) => {
+    if (next === kind) return;
+    select(undefined);
+    kind = next as DefinitionKind;
+    void load(kind);
+    ui.invalidate();
+  };
+
+  // ------------------------------------------------------------ writing
+  const stored = () => {
+    const row = rowOf();
+    return row?.draft ?? row?.published;
+  };
+  const unsaved = () => !!work && stableStringify(work.value) !== stored();
+  const problems = (w = work) => {
+    if (!w) return [];
+    const checked = validateDefinition(w.kind, w.id, w.value);
+    if (!checked.ok) return checked.issues;
+    const last = detail?.past[0]?.payload;
+    return last ? revisionIssues(w.kind, last, checked.canonical) : [];
+  };
+  const saveNow = async () => {
+    clearTimeout(saveTimer);
+    const w = work;
+    if (!w || saving || !unsaved() || !may("definition.write")) return;
+    const checked = validateDefinition(w.kind, w.id, w.value);
+    if (!checked.ok) return;
+    const row = rowOf(w.id);
+    // Typed back to what is published: there is nothing left to draft.
+    const back = !!row?.draft && checked.canonical === row.published;
+    saving = true;
+    ui.invalidate();
+    try {
+      await host.ask(async (c) => {
+        const named = {
+          ...{ kind: w.kind, definitionId: w.id, operationId: operation() },
+          expectedRevision: BigInt(row?.revision ?? 0),
+        };
+        await (back
+          ? c.discardDefinition(named)
+          : c.saveDefinition({ ...named, payloadJson: checked.canonical }));
+        return "null";
+      });
+      notSaved = "";
+      savedAt = performance.now();
+      if (stableStringify(w.value) === checked.canonical) keep(w, undefined);
+      await load(w.kind);
+    } catch (error) {
+      notSaved = words(error);
+      // Somebody else may have saved in between. What is typed stays.
+      await load(w.kind);
+    } finally {
+      saving = false;
+    }
+    if (!notSaved && work === w && unsaved()) saveSoon();
+    ui.invalidate();
+  };
+  const saveSoon = () => {
+    clearTimeout(saveTimer);
+    if (!closed) saveTimer = setTimeout(() => void saveNow(), SAVE_MS);
+  };
+  const put = (value: Payload) => {
+    if (!work) return;
+    work.value = value;
+    keep(work, value);
+    saveSoon();
+    ui.invalidate();
+  };
+  const change = (value: Payload, label: string) => {
+    if (!work || stableStringify(value) === stableStringify(work.value)) return;
+    work.before.push({ value: work.value, label });
+    work.after.length = 0;
+    put(value);
+  };
+  const step = (from: Work["before"], to: Work["before"]) => {
+    const last = from.at(-1);
+    return (
+      last && {
+        label: last.label,
+        run: () => {
+          if (!work || !from.pop()) return;
+          to.push({ value: work.value, label: last.label });
+          put(last.value);
+        },
+      }
+    );
+  };
+
+  // ------------------------------------------------------------ asking first
+  const agree = (next: NonNullable<typeof asking>) => {
+    asking = next;
+    review.open();
+    ui.invalidate();
+  };
+  const settle = async () => {
+    const mine = asking;
+    if (!mine || mine.pending) return;
+    mine.pending = true;
+    ui.invalidate();
+    try {
+      await mine.run();
+      asking = undefined;
+      review.close();
+    } catch (error) {
+      mine.pending = false;
+      mine.blocked = words(error);
+    }
+    ui.invalidate();
+  };
+  const older = () =>
+    Object.entries(detail?.uses ?? {}).reduce(
+      (n, [revision, count]) =>
+        Number(revision) === rowOf()?.current ? n : n + count,
+      0,
+    );
+  const exist = (n: number) =>
+    n === 1 ? "The one that exists" : `The ${n} that exist`;
+  const publish = () => {
+    const w = work,
+      row = rowOf();
+    if (!w || !row) return;
+    const inUse = Object.values(detail?.uses ?? {}).reduce((a, b) => a + b, 0);
+    agree({
+      title: `Publish ${lineOf(row).name}, revision ${row.latest + 1}?`,
+      lines: [
+        ...differences().map(
+          (d) =>
+            `${d.label}: ${d.before ?? "nothing"} → ${d.after ?? "nothing"}`,
+        ),
+        "Everything made from now on follows it",
+        ...(inUse
+          ? [
+              `${exist(inUse)} ${inUse === 1 ? "stays" : "stay"} as ${inUse === 1 ? "it is" : "they are"}, until you change that too`,
+            ]
+          : []),
+      ],
+      warnings: [
+        "A published revision cannot be edited, only followed by another",
+      ],
+      accept: `Publish revision ${row.latest + 1}`,
+      run: async () => {
+        await saveNow();
+        const now = rowOf(w.id);
+        if (!now?.draftSha256) throw Error(notSaved || "There is no draft");
+        await host.ask(async (c) => {
+          await c.publishDefinition({
+            ...{ kind: w.kind, definitionId: w.id, operationId: operation() },
+            expectedRevision: BigInt(now.revision),
+            expectedDraftSha256: now.draftSha256!,
+          });
+          return "null";
+        });
+        w.before.length = w.after.length = 0;
+        await load(w.kind);
+        await loadDetail();
+      },
+    });
+  };
+  const discard = () => {
+    const w = work,
+      row = rowOf();
+    if (!w || !row) return;
+    agree({
+      title: `Throw away the draft of ${lineOf(row).name}?`,
+      lines: [
+        row.published
+          ? `It is what revision ${row.current || row.latest} says again`
+          : "It was never published, so it is gone",
+      ],
+      warnings: [],
+      accept: "Throw it away",
+      run: async () => {
+        clearTimeout(saveTimer);
+        const now = rowOf(w.id);
+        if (now?.draft)
+          await host.ask(async (c) => {
+            await c.discardDefinition({
+              ...{ kind: w.kind, definitionId: w.id },
+              ...{
+                operationId: operation(),
+                expectedRevision: BigInt(now.revision),
+              },
+            });
+            return "null";
+          });
+        keep(w, undefined);
+        await load(w.kind);
+        const left = rowOf(w.id);
+        work = undefined;
+        if (left) select(w.id);
+      },
+    });
+  };
+  const makeNew = (from?: Payload) => {
+    naming_ = { value: "", from };
+    naming.open();
+    ui.invalidate();
+  };
+  const retire = (revision: number) => {
+    const w = work,
+      row = rowOf();
+    if (!w || !row) return;
+    const inUse = detail?.uses?.[revision] ?? 0;
+    agree({
+      title: `Retire revision ${revision} of ${lineOf(row).name}?`,
+      lines: [
+        revision === row.current
+          ? "New things follow the newest revision that is left"
+          : "Nothing new follows it",
+        ...(inUse
+          ? [
+              `${exist(inUse)} with it ${inUse === 1 ? "stays" : "stay"} as ${inUse === 1 ? "it is" : "they are"}`,
+            ]
+          : []),
+      ],
+      warnings: ["It cannot be brought back, only published again"],
+      accept: `Retire revision ${revision}`,
+      run: async () => {
+        await saveNow();
+        await host.ask(async (c) => {
+          await c.retireDefinition({
+            ...{ kind: w.kind, definitionId: w.id, operationId: operation() },
+            expectedRevision: BigInt(rowOf(w.id)?.revision ?? 0),
+            revision: BigInt(revision),
+          });
+          return "null";
+        });
+        await load(w.kind);
+        await loadDetail();
+      },
+    });
+  };
+  const revisions = () => {
+    const w = work,
+      past = detail?.past ?? [];
+    if (!w) return;
+    const words_ = (p: DefinitionDetail["past"][number]) =>
+      [
+        p.by && `by ${p.by}`,
+        Number(p.micros) &&
+          new Date(Number(p.micros) / 1000).toLocaleDateString(),
+        `${detail?.uses?.[p.revision] ?? 0} exist`,
+        p.retired && "retired",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    host.choose("Which revision?", [
+      ...(may("definition.write")
+        ? past.map((p) => ({
+            id: `use-${p.revision}`,
+            label: `Take the values of revision ${p.revision}`,
+            detail: words_(p),
+            group: "Into the draft",
+            icon: iconPainter("history"),
+            run: () => change(read(p.payload)!, `Revision ${p.revision}`),
+          }))
+        : []),
+      ...(may("definition.publish") && rowOf()?.revision !== "0"
+        ? past
+            .filter(
+              (p) =>
+                !p.retired &&
+                !retireBlocker(
+                  w.kind,
+                  w.id,
+                  past.map((q) => ({
+                    revision: BigInt(q.revision),
+                    status: q.retired ? "retired" : "published",
+                  })),
+                  BigInt(p.revision),
+                ),
+            )
+            .map((p) => ({
+              id: `retire-${p.revision}`,
+              label: `Retire revision ${p.revision}`,
+              detail: words_(p),
+              group: "For good",
+              icon: iconPainter("remove"),
+              run: () => retire(p.revision),
+            }))
+        : []),
+    ]);
+  };
+  const nameTaken = (id: string) => !!rowOf(id);
+
+  // ------------------------------------------------------------ pictures
+  const lineOf = (row: DefinitionRow) =>
+    definitionLine(
+      kind!,
+      row,
+      (work?.id === row.id ? work.value : undefined) ??
+        read(row.draft ?? row.published) ??
+        {},
+    );
+  const differences = () => {
+    const row = rowOf();
+    return work
+      ? definitionDifferences(work.kind, read(row?.published), work.value)
+      : [];
+  };
+  /** The item as it would be with this draft. */
+  const asItem = (): InventoryDefinition | undefined => {
+    if (!work) return undefined;
+    if (work.kind === "weapon")
+      return itemDefinitionOf({ definitionId: work.id });
+    const { id, name, width, height, massKg } = work.value;
+    return work.kind === "item" &&
+      [id, name].every((v) => typeof v === "string") &&
+      [width, height, massKg].every((v) => typeof v === "number")
+      ? (work.value as unknown as InventoryDefinition)
+      : undefined;
+  };
+  const drawModel = (r: Rect, d: InventoryDefinition) => {
+    if (!preview) {
+      if (!loadingPreview) {
+        loadingPreview = true;
+        void import("@sidereal/render/item-preview").then(
+          ({ createItemPreview }) => {
+            if (closed) return;
+            preview = createItemPreview(() => ui.invalidate());
+            ui.invalidate();
+          },
+          () => {},
+        );
+      }
+      return say(r, "Loading the model…");
+    }
+    preview.show(d);
+    preview.render(r.w * 1.5, r.h * 1.5);
+    if (preview.status === "error") return say(r, "It has no model yet");
+    if (preview.status !== "ready") return say(r, "Loading the model…");
+    ui.ctx.drawImage(preview.canvas, r.x, r.y, r.w, r.h);
+    ui.drag("developer-item-turn", "Turn the model", r, (dx, dy) =>
+      preview?.turn(dx * 0.012, dy * 0.012),
+    );
+  };
+  const say = (r: Rect, text: string) => {
+    const c = ui.ctx;
+    c.save();
+    c.fillStyle = "#8fb3d9";
+    c.font = "15px Rajdhani, sans-serif";
+    c.textAlign = "center";
+    c.fillText(text, r.x + r.w / 2, r.y + r.h / 2);
+    c.restore();
+  };
+  const looks = () => {
+    const d = asItem();
+    if (!d) return undefined;
+    const carried = !!d.crewItemId || !!wornModel(d),
+      options = [
+        ...(carried || itemModel(d) || d.assetId
+          ? [{ value: "model", label: "Model" }]
+          : []),
+        ...(carried ? [{ value: "worn", label: "On somebody" }] : []),
+        { value: "card", label: "Card" },
+      ],
+      value = options.some((o) => o.value === look) ? look : options[0]!.value;
+    return {
+      ...{ value, options },
+      change: (next: string) => {
+        look = next;
+        ui.invalidate();
+      },
+      draw: (r: Rect) => {
+        const c = ui.ctx;
+        c.save();
+        const sky = c.createLinearGradient(0, r.y, 0, r.y + r.h);
+        sky.addColorStop(0, "#1b2a4a");
+        sky.addColorStop(1, "#0a1122");
+        c.fillStyle = sky;
+        c.fillRect(r.x, r.y, r.w, r.h);
+        c.beginPath();
+        c.rect(r.x, r.y, r.w, r.h);
+        c.clip();
+        if (value === "model") drawModel(r, d);
+        else if (value === "worn")
+          figure.draw(
+            r,
+            [
+              {
+                ...{ id: "sample", definitionId: d.id },
+                equipmentSlot: d.equipSlot,
+              },
+            ] as unknown as Parameters<typeof figure.draw>[1],
+            undefined,
+          );
+        else {
+          const w = Math.min(r.w - 20, 660),
+            card = itemCard(
+              ui,
+              d,
+              w,
+              {
+                icon: () => {},
+                weapon:
+                  work?.kind === "weapon"
+                    ? (work.value as unknown as WeaponDefinition)
+                    : undefined,
+              },
+              Infinity,
+              true,
+            );
+          card.draw({
+            ...{ x: r.x + (r.w - w) / 2, w, h: card.height },
+            y: r.y + Math.max(6, (r.h - card.height) / 2),
+          });
+        }
+        c.restore();
+      },
+    };
+  };
+
+  // ------------------------------------------------------------ drawing
+  const toolsOf = (row: DefinitionRow | undefined): ToolbarItem[] => {
+    const n = older(),
+      w = work!;
+    return [
+      ...(may("definition.write")
+        ? [
+            {
+              id: "copy",
+              label: "Make a copy",
+              icon: iconPainter("add"),
+              text: true,
+              action: () => makeNew(w.value),
+            },
+          ]
+        : []),
+      ...(detail?.past.length
+        ? [
+            {
+              id: "revisions",
+              label: `Revisions: ${detail.past.length}`,
+              icon: iconPainter("history"),
+              text: true,
+              action: revisions,
+            },
+          ]
+        : []),
+      ...(host.live &&
+      n &&
+      row?.current &&
+      (w.kind === "item" || w.kind === "weapon")
+        ? [
+            {
+              id: "bring",
+              label: `Change ${n} that ${n === 1 ? "exists" : "exist"} to revision ${row.current}`,
+              icon: iconPainter("wrench"),
+              text: true,
+              action: () =>
+                host.live!(
+                  {
+                    do: "revise",
+                    ...{ kind: w.kind as "item" | "weapon", id: w.id },
+                    revision: row.current,
+                  },
+                  `Change every ${lineOf(row).name} in the world?`,
+                  "Change them",
+                ),
+            },
+          ]
+        : []),
+    ];
+  };
+  const form = () => {
+    const w = work;
+    if (!w) return undefined;
+    const row = rowOf(),
+      spec = DEFINITION_KIND_SPECS[w.kind],
+      issues = problems(),
+      changed = differences(),
+      blocker = publishBlocker(w.kind),
+      drafted = !!row?.draft || unsaved(),
+      shown = new Map<string, number>();
+    const say_ = (path: string) => {
+      const [key] = path.split(/[.[]/);
+      return spec.fields.find((f) => f.key === key)?.label ?? path;
+    };
+    for (const i of issues) shown.set(i.path, (shown.get(i.path) ?? 0) + 1);
+    return {
+      title: row ? lineOf(row).name : w.id,
+      detail: !row?.published
+        ? "New, never published"
+        : drafted
+          ? `Draft from revision ${row.draftFrom ?? row.current}`
+          : `Revision ${row.current || row.latest}`,
+      icon: ICONS[w.kind] ?? ("book" as const),
+      close: () => select(undefined),
+      tools: toolsOf(row),
+      looks: looks(),
+      groups: definitionGroups({
+        ...{ fields: spec.fields, value: w.value, issues },
+        base: read(row?.published),
+        title: "Values",
+        change: may("definition.write") ? change : undefined,
+      }),
+      problems: [
+        ...(notSaved ? [`Not saved: ${notSaved}`] : []),
+        ...issues.map((i) =>
+          i.path ? `${say_(i.path)}: ${i.message}` : i.message,
+        ),
+      ],
+      changes: row?.published
+        ? changed.map((d) => ({
+            ...{ id: d.path, label: d.label },
+            ...{ before: d.before, after: d.after },
+            delta:
+              d.change === undefined
+                ? undefined
+                : `${d.change > 0 ? "+" : ""}${d.change}${d.unit ? ` ${d.unit}` : ""}`,
+          }))
+        : [],
+      discard: drafted && may("definition.write") ? discard : undefined,
+      publish:
+        drafted && may("definition.publish")
+          ? {
+              label: `Publish revision ${(row?.latest ?? 0) + 1}…`,
+              run: publish,
+              blocked:
+                blocker ??
+                (issues.length ? "Put right what is red first" : undefined) ??
+                (saving || unsaved() ? "Saving the draft…" : undefined),
+            }
+          : undefined,
+    };
+  };
+  return {
+    open: () => void loadKinds(),
+    /** Whether this account may read any definition at all; the server says which. */
+    any: () => kinds.length > 0,
+    /** Another connection, or something changed in the world. */
+    refresh() {
+      if (kind) void load(kind);
+      void loadDetail();
+    },
+    close() {
+      void saveNow();
+      closed = true;
+      clearTimeout(saveTimer);
+      figure.release();
+      preview?.dispose();
+      preview = undefined;
+    },
+    /** The room is not on the screen: its pictures give their memory back. */
+    rest() {
+      void saveNow();
+      figure.release();
+      preview?.dispose();
+      preview = undefined;
+      loadingPreview = false;
+    },
+    steps: () => ({
+      undo: work && step(work.before, work.after),
+      redo: work && step(work.after, work.before),
+    }),
+    /** True: there was something to let go of. */
+    stop() {
+      if (!work) return false;
+      select(undefined);
+      return true;
+    },
+    select(of: string, id: string) {
+      openKind(of);
+      void load(of as DefinitionKind).then(() => select(id));
+    },
+    commands: (): PaletteCommand[] =>
+      (kind ? (rows.get(kind) ?? []) : []).map((row) => ({
+        id: `definition-${kind}-${row.id}`,
+        label: lineOf(row).name,
+        detail: row.id,
+        group: DEFINITION_KIND_SPECS[kind!].label,
+        icon: iconPainter(ICONS[kind!] ?? "book"),
+        run: () => select(row.id),
+      })),
+    status: (): StatusItem[] => [
+      notSaved
+        ? { id: "draft", label: "Draft", value: "not saved", tone: "danger" }
+        : saving || unsaved()
+          ? {
+              id: "draft",
+              label: "Draft",
+              value: problems().length ? "not saved yet" : "saving",
+            }
+          : savedAt
+            ? { id: "draft", label: "Draft", value: "saved", tone: "success" }
+            : { id: "draft", label: "Drafts", value: "nobody else sees them" },
+    ],
+    draw(r: Rect) {
+      const all = kind && rows.get(kind);
+      if (all && (lines.of !== all || lines.work !== work?.value))
+        lines = { of: all, work: work?.value, all: all.map(lineOf) };
+      const spec = kind && DEFINITION_KIND_SPECS[kind],
+        drafts = all?.filter((d) => d.draft).length ?? 0;
+      view.draw(r, {
+        tabs: kinds.map((k): NavItem => ({
+          ...{ id: k.kind, count: rows.get(k.kind)?.length ?? k.count },
+          label: DEFINITION_KIND_SPECS[k.kind].label,
+          marker:
+            (rows.get(k.kind)?.some((d) => d.draft) ?? k.drafts > 0)
+              ? "unsaved"
+              : undefined,
+        })),
+        tab: kind ?? "",
+        openTab: openKind,
+        title: spec?.label ?? "Definitions",
+        icon: (kind && ICONS[kind]) ?? "book",
+        detail: drafts ? `${drafts} draft${drafts === 1 ? "" : "s"}` : "",
+        columns: (kind && COLUMNS[kind]) ?? [],
+        lines: all ? lines.all : [],
+        selected: work?.id,
+        select,
+        status: trouble
+          ? {
+              kind: "error",
+              title: "The definitions cannot be read",
+              detail: trouble,
+            }
+          : !all
+            ? { kind: "loading", title: "Reading the definitions" }
+            : undefined,
+        add: may("definition.write")
+          ? { label: "Make a new one", run: () => makeNew() }
+          : undefined,
+        form: form(),
+      });
+      if (asking)
+        review.draw({
+          title: asking.title,
+          plan: asking,
+          acceptLabel: asking.accept,
+          pending: asking.pending,
+          accept: () => void settle(),
+          again: () => {
+            if (asking) asking.blocked = undefined;
+            ui.invalidate();
+          },
+          closed: () => {
+            if (!asking?.pending) asking = undefined;
+          },
+        });
+      if (naming_) {
+        const n = naming_;
+        naming.draw({
+          title: "Which ID does it get?",
+          ...{ value: n.value, max: 80, acceptLabel: "Make a draft" },
+          change: (value) => {
+            n.value = value.toLowerCase().replace(/[^a-z0-9._-]+/g, "-");
+            ui.invalidate();
+          },
+          accept: () => {
+            const id = n.value;
+            if (!kind || !DEFINITION_ID_PATTERN.test(id) || nameTaken(id))
+              return;
+            const start = n.from ?? DEFINITION_KIND_SPECS[kind].template(id);
+            select(id, "id" in start ? { ...start, id } : start);
+            if (work) keep(work, work.value);
+            saveSoon();
+          },
+          closed: () => {},
+        });
+      }
+    },
+  };
+}
+export type DefinitionsRoom = ReturnType<typeof createDefinitionsRoom>;

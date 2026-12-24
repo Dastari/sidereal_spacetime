@@ -201,6 +201,33 @@ describe("publishing", () => {
   });
 });
 
+describe("the receipts of drafts", () => {
+  const fill = (resultRef: string, ageHours: bigint) => {
+    let now = 0n;
+    run(admin, (ctx) => (now = ctx.timestamp.microsSinceUnixEpoch));
+    for (let i = 0; i < 4096; i++)
+      db().contentDefinitionReceipt.insert({
+        ...{ id: `x:${i}`, principal: admin.identity, kind: "weapon" },
+        ...{ request: "r", resultRef, revision: 1n },
+        createdMicros: now - ageHours * 3_600_000_000n,
+      });
+  };
+  test("make room after a day, those of publications never", () => {
+    fill("weapon:x", 48n);
+    save({ damage: 3 });
+    expect(weapon().draft).toBeDefined();
+    expect([...db().contentDefinitionReceipt.iter()]).toHaveLength(1);
+  });
+  test("are not lost while they are young", () => {
+    fill("weapon:x", 1n);
+    expect(() => save({ damage: 3 })).toThrow(/ledger full/);
+  });
+  test("of publications stay", () => {
+    fill("weapon:x@2", 480n);
+    expect(() => save({ damage: 3 })).toThrow(/ledger full/);
+  });
+});
+
 describe("what differs", () => {
   test("has the names and units of the form", () => {
     expect(

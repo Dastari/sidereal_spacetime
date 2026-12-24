@@ -133,6 +133,7 @@ function operation(
     fail(e);
   }
 }
+const DRAFT_RECEIPT_MICROS = 24n * 3600n * 1_000_000n;
 function recordReceipt(
   ctx: Context,
   op: { id: string; request: string },
@@ -140,15 +141,24 @@ function recordReceipt(
   resultRef: string,
   revision: bigint,
 ) {
-  // Permanent bounded ledger: pruning must never silently permit a duplicate publication.
-  let count = 0;
-  for (const _ of ctx.db.contentDefinitionReceipt.by_principal.filter(
-    ctx.sender,
-  ))
-    if (++count >= DEFINITION_LIMITS.receiptsPerPrincipal)
+  // Bounded ledger. Receipts of publications and retirements stay for good. A receipt of a draft
+  // goes after a day when room is needed: the expected revision already refuses an old request.
+  const kept = [
+    ...ctx.db.contentDefinitionReceipt.by_principal.filter(ctx.sender),
+  ];
+  if (kept.length >= DEFINITION_LIMITS.receiptsPerPrincipal) {
+    const old = kept.filter(
+      (r) =>
+        !r.resultRef.includes("@") &&
+        r.createdMicros + DRAFT_RECEIPT_MICROS <
+          ctx.timestamp.microsSinceUnixEpoch,
+    );
+    if (!old.length)
       throw new SenderError(
         "Definition operation ledger full; operator archival required",
       );
+    for (const r of old) ctx.db.contentDefinitionReceipt.id.delete(r.id);
+  }
   ctx.db.contentDefinitionReceipt.insert({
     id: op.id,
     principal: ctx.sender,

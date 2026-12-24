@@ -37,6 +37,8 @@
     "./build-line": "./src/build-line.ts",
     "./drone-console": "./src/drone-console.ts",
     "./station-lift": "./src/station-lift.ts",
+    "./crew-figure": "./src/crew-figure.ts",
+    "./item-details": "./src/item-details.ts",
     "./developer": "./src/developer/index.ts"
   },
   "dependencies": {
