@@ -308,6 +308,14 @@ export const visibleSharedGroundItemProjection = t.row(
 
 /** Deck-visible ground items on an admitted ship interior (redacting owner/character/ship ids). */
 export function visibleGroundItemsView(ctx: ReadContext) {
+  return groundItemsInSight(ctx).map((item) => ({
+    ...item,
+    reachable: item.reachable(),
+  }));
+}
+/** The same items. Only `reachable` reads the position: a view that does not ask for it does not
+ * run at every step. */
+export function groundItemsInSight(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected || !actor.shipId) return [];
   const onStation = stationPlace(ctx, actor);
@@ -327,9 +335,8 @@ export function visibleGroundItemsView(ctx: ReadContext) {
   if (!onStation && (!instance || !deck || deck.instanceId !== instance.id))
     return [];
   const { instanceId, deckId } = location;
-  // The position is read only once an item lies on this deck, so walking on an empty deck runs
-  // neither this view nor the definition-pin view (character-place.ts). Empty decks still read the
-  // indexed containers, bindings and placements, so a new drop triggers the normal update.
+  // Empty decks still read the indexed containers, bindings and placements, so a new drop triggers
+  // the normal update.
   let seen: ((x: number, y: number) => boolean) | undefined;
   let frame: ReturnType<typeof constructionCollision> | undefined;
   const seated =
@@ -345,7 +352,7 @@ export function visibleGroundItemsView(ctx: ReadContext) {
     containerRevision: bigint;
     localX: number;
     localY: number;
-    reachable: boolean;
+    reachable: () => boolean;
     instanceId: string;
     deckId: string;
     elevationM: number;
@@ -408,7 +415,7 @@ export function visibleGroundItemsView(ctx: ReadContext) {
     )
       continue;
     const scope = ctx.db.inventoryContainerScope.containerId.find(c.id);
-    const reachable =
+    const reachable = () =>
       !seated &&
       canReachOnDeck(
         (frame ??= onStation

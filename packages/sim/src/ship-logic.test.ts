@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { prefabById } from "@sidereal/content/prefabs";
-import type { PrefabLogic } from "@sidereal/content/ship-logic";
+import { lockControls } from "@sidereal/content/prefabs/builders";
+import {
+  validateLogicWiring,
+  type PrefabLogic,
+} from "@sidereal/content/ship-logic";
 import {
   evaluateLogic,
   initialLogicStates,
@@ -285,5 +289,76 @@ describe("native hull door toggles with air-retention fields", () => {
     expect(h.door("personnel-outer-actuator").open).toBe(false);
     expect(h.light("personnel-inside-button")).toBe("off");
     expect(h.light("personnel-outside-button")).toBe("off");
+  });
+});
+
+describe("a hold with several inner doors", () => {
+  const { devices, links } = lockControls("lock", {
+    inner: ["to-way", "to-shop", "to-machines"],
+    outer: "hatch",
+    normal: "starboard",
+    hullButton: [0, 0],
+    hallButton: [0, 1],
+    hallNormal: "port",
+  });
+  const doors = [
+    "lock-inner-actuator",
+    "lock-inner-actuator-2",
+    "lock-inner-actuator-3",
+  ];
+  const cycle = () => {
+    const h = harness({ devices, links });
+    const phase = () => {
+      const s = h.read("lock-controller");
+      return s.kind === "airlock-controller" ? s.phase : undefined;
+    };
+    return { ...h, phase };
+  };
+
+  it("shuts all of them before the hatch opens, and opens them again after", () => {
+    const h = cycle();
+    expect(doors.map((d) => h.door(d).open)).toEqual([true, true, true]);
+    h.fire({ kind: "press", device: "lock-inside" }, 1e6);
+    expect(doors.map((d) => h.door(d).open)).toEqual([false, false, false]);
+    expect(h.door("lock-outer-actuator").open).toBe(false);
+    h.runTimers(5e6);
+    expect(h.phase()).toBe("vacuum");
+    expect(h.door("lock-outer-actuator").open).toBe(true);
+    h.fire({ kind: "press", device: "lock-hall" }, 6e6);
+    h.runTimers(10e6);
+    expect(h.door("lock-outer-actuator").open).toBe(false);
+    expect(doors.map((d) => h.door(d).open)).toEqual([true, true, true]);
+  });
+
+  it.each(doors)("waits for a body in the doorway of %s", (id) => {
+    const h = cycle();
+    h.obstructed.add(id);
+    h.fire({ kind: "press", device: "lock-inside" }, 1e6);
+    h.runTimers(9e6);
+    expect(h.phase()).toBe("depressurising");
+    expect(h.door("lock-outer-actuator").open).toBe(false);
+    h.obstructed.clear();
+    h.runTimers(10e6);
+    h.runTimers(14e6);
+    expect(h.door("lock-outer-actuator").open).toBe(true);
+  });
+
+  it("keeps its state through storage", () => {
+    const h = cycle();
+    h.fire({ kind: "press", device: "lock-inside" }, 1e6);
+    const s = h.read("lock-controller");
+    expect(readLogicState("airlock-controller", JSON.stringify(s))).toEqual(s);
+  });
+
+  it("refuses an inner door that does not report", () => {
+    const deaf = links.filter((l) => l.to.port !== "inner_state_2");
+    expect(
+      validateLogicWiring({ devices, links: deaf }).map((i) => i.code),
+    ).toContain("logic.airlock.unwatched");
+    expect(
+      validateLogicWiring({ devices, links }).filter(
+        (i) => i.severity === "error",
+      ),
+    ).toEqual([]);
   });
 });

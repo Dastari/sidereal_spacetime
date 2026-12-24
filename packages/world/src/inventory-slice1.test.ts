@@ -63,7 +63,10 @@ import {
   setShipInventoryGrant,
   ownShipInventoryGrants,
 } from "./scoped-inventory-authority";
+import { prefabById } from "@sidereal/content/prefabs";
+import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { ownItemDefinitionPins } from "./item-definition-views";
+import { ownItemEffects, ownItemRolls } from "./item-rolls";
 import { lifecycleEvents } from "./lifecycle-test-tables";
 
 type Row = Record<string, any>;
@@ -99,6 +102,8 @@ const PRIMARY: Record<string, string> = {
   input: "characterId",
   inventoryState: "characterId",
   inventoryContainerScope: "containerId",
+  itemRoll: "itemId",
+  itemEffect: "itemId",
   inventoryItemMembership: "itemId",
   instanceInventoryBinding: "placedObjectId",
   constructionInteractionBinding: "objectId",
@@ -1334,6 +1339,92 @@ describe("Slice 1 Parts 4 & 5: shared ground drops, race-safe pickup, and crew c
     expireShipPassengers(f.ctx);
     expect(f.db.shipInventoryGrant.rows).toHaveLength(0);
     expect(strangerId).toBeTruthy();
+  });
+
+  it("tells about the items in a crate only who may open it and sees into its room, near or far", async () => {
+    const s = await setupWrenWithOwnerAndCrew();
+    const { f, ownerId, crewId, ownerShipId, crateId } = s;
+    const cell = f.db.inventoryItem.rows.find(
+      (i: Row) => i.containerId === crateId,
+    ).id as string;
+    f.db.itemRoll.insert({
+      itemId: cell,
+      definitionId: "power-cell",
+      quality: "rare",
+      itemLevel: 1,
+      statsJson: "{}",
+      makerName: "",
+      mark: 0,
+      skin: "",
+    });
+    f.db.itemEffect.insert({ itemId: cell, effectsJson: "[]" });
+    // Pins, rolls and effects follow one rule.
+    const told = () => {
+      const views = [
+        ownItemDefinitionPins(f.ctx),
+        ownItemRolls(f.ctx),
+        ownItemEffects(f.ctx),
+      ].map((rows) => rows.some((row) => row.itemId === cell));
+      expect(new Set(views).size).toBe(1);
+      return views[0];
+    };
+    const wren = prefabById("fed.s.wren")!;
+    const stand = (id: string, roomId: string) => {
+      const [x0, y0, x1, y1] = wren.rooms.find((r) => r.id === roomId)!.rect;
+      const [localX, localY] = prefabToShipMetres(wren)([
+        (x0 + x1) / 2,
+        (y0 + y1) / 2,
+      ]);
+      f.db.character.id.update({
+        ...f.db.character.id.find(id),
+        localX,
+        localY,
+      });
+      // What the sight row says is from before; without one the views use the position.
+      f.db.characterSight.id.delete(id);
+    };
+    const allow = (allowed: boolean, revision: bigint) => {
+      f.as(OWNER);
+      setShipInventoryGrant(f.ctx, {
+        shipId: ownerShipId,
+        granteeId: crewId,
+        allow: allowed,
+        durationSeconds: allowed ? 300 : 0,
+        expectedRevision: revision,
+        operationId: `grant-${revision}`,
+      });
+      f.as(CREW);
+    };
+
+    f.as(STRANGER);
+    expect(told()).toBe(false);
+    f.as(OWNER);
+    expect(told()).toBe(true);
+    stand(ownerId, "bridge");
+    expect(reachableCargoItems(f.ctx)).toEqual([]);
+    expect(told()).toBe(true);
+
+    // Aboard and beside the crate, but not allowed to open it.
+    s.boardCrew();
+    expect(told()).toBe(false);
+    allow(true, 0n);
+    expect(reachableCargoItems(f.ctx).map((i) => i.id)).toContain(cell);
+    expect(told()).toBe(true);
+    // Allowed, but behind a shut door.
+    const { deckId } = s.crateScope;
+    for (const door of wren.edges.filter((e) => e.type.startsWith("door.")))
+      f.db.constructionDoor.insert({
+        id: `opening-${door.id}`,
+        instanceId: ownerShipId,
+        deckId,
+        fraction: 0,
+      });
+    stand(crewId, "engine");
+    expect(told()).toBe(false);
+    stand(crewId, "hold");
+    expect(told()).toBe(true);
+    allow(false, 1n);
+    expect(told()).toBe(false);
   });
 
   it("enforces setShipInventoryGrant bounds: owner-only, distinct grantee, duration 1..3600, CAS, and per-ship cap <= 8", async () => {

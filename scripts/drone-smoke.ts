@@ -60,6 +60,7 @@ export async function subscribeArena(p: StationPlayer, wait: Wait) {
       tables.visibleDrones,
       tables.arenaBoard,
       tables.ownCharacterVitals,
+      tables.ownStruck,
       tables.ownCombat,
       tables.visibleCombatActions,
       tables.ownInventoryState,
@@ -431,10 +432,21 @@ export async function arenaSmoke(
       () => ([...p.c.db.ownCharacterVitals.iter()][0]?.health ?? 100) < 100,
       "a drone hits",
     );
+    // #887: the person hit reads the side, not who or how far, and only for a moment.
+    const struck = () => [...p.c.db.ownStruck.iter()];
+    await wait(() => struck().length === 1, "the side of the hit");
+    assert.deepEqual(Object.keys(struck()[0]!).sort(), [
+      "characterId",
+      "hitMicros",
+      "sides",
+      "space",
+    ]);
+    assert(struck()[0]!.sides > 0 && !struck()[0]!.space);
     put(p.actor().id, 110, 47.5);
     await wait(() => !!boardOf(p)?.usable, "back at the console");
     await p.c.reducers.clearDrones({});
     await wait(() => boardOf(p)?.standing === 0, "arena cleared");
+    await wait(() => struck().length === 0, "the hit is forgotten");
 
     put(p.actor().id, ...SHUTTLE_STOP);
     await wait(() => p.at()[1] === SHUTTLE_STOP[1], "at the berth board");

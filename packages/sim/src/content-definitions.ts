@@ -37,6 +37,7 @@ import {
   INTERACTION_KIND,
   LOOT_TABLE_KIND,
 } from "./content-definition-x3";
+import { BEHAVIOUR_KIND } from "./rule-definitions";
 
 /** Every Tier D kind from the roadmap. A kind exists when it has a registered validator. */
 export const DEFINITION_KINDS = [
@@ -558,14 +559,7 @@ export const DEFINITION_KIND_SPECS: Readonly<
     "ST-9",
     "NPCs (S11)",
   ),
-  behaviour: planned(
-    "behaviour",
-    "Behaviours",
-    "Bounded state-machine programs.",
-    "S3-1",
-    "ST-7",
-    "Behaviour interpreter (S3)",
-  ),
+  behaviour: BEHAVIOUR_KIND,
   logic_kit: planned(
     "logic_kit",
     "Logic kits",

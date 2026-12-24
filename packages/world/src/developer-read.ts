@@ -22,7 +22,8 @@ import { shipToWorld } from "@sidereal/sim/eva";
 import { FLOOR_PLATE_M } from "./construction-standing-support";
 import { bodyPresentation } from "./crew-presentation";
 import { itemDefinitions } from "./item-definitions";
-import { leftCharacterSafety, requireDeveloper } from "./developer";
+import { requireDeveloper } from "./developer";
+import { leftCharacterSafety } from "./developer-safety";
 import { furnishingState } from "./ship-furnishings-tables";
 import { publishedShipExterior } from "./shared-world-views";
 import {

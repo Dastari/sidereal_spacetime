@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import * as worldModule from "./index";
 import { damageCharacter } from "./combat-damage";
-import { leftCharacterSafety } from "./developer";
+import { leftCharacterSafety } from "./developer-safety";
 import { developerShows } from "./developer-read";
 import {
   createWorldTestContext,

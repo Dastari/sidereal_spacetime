@@ -14,7 +14,7 @@ import { classifyVerifiedClaims } from "../../sim/src/auth-policy";
 import * as combat from "./combat";
 import * as interactions from "./interactions";
 import { activeCharacterFor } from "./active-character";
-import { endDeveloper } from "./developer";
+import { endDeveloper } from "./developer-safety";
 import { syncComponentSnapshots } from "./component-catalog-sync";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;

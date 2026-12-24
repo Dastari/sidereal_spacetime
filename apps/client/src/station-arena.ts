@@ -83,10 +83,10 @@ export function stationFixtureAction(
   };
 }
 
-/** What the Common Watch tells this person. Each drone it sees carries it. */
+/** What the Common Watch tells this person. Each drone they see carries it. */
 export function watchNotice(drones: Iterable<{ notice: string }>) {
   for (const { notice } of drones)
-    if (notice === "warned" || notice === "answered")
+    if (notice === "wary" || notice === "warned" || notice === "answered")
       return { kind: "watch", stage: notice } as const;
   return undefined;
 }

@@ -1307,22 +1307,6 @@ export function snapPrefabScuDoor(
     };
   }
 
-  if (G.edgeTypes[edgeType].door && spanCells !== 2) {
-    return {
-      a,
-      b,
-      horizontal,
-      placed,
-      check: {
-        ok: false,
-        code: "door_invalid_edge",
-        reason: "Prefab doors span exactly 2 m (2 SCU)",
-        placed,
-        collidingIds: [],
-      },
-    };
-  }
-
   const interior = deriveInterior(doc, deckIndex, catalog);
   const segKey = (
     p: readonly [number, number],
