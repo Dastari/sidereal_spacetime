@@ -21,6 +21,8 @@ import { HERON_PLAN } from "./heron-plan";
 import { ALBATROSS_PLAN } from "./albatross-plan";
 import { JACKAL_PLAN } from "./jackal-plan";
 import { MAW_PLAN } from "./maw-plan";
+import { LANTERN_PLAN } from "./lantern-plan";
+import { LONG_WATCH_PLAN } from "./long-watch-plan";
 export {
   ALBATROSS_PLAN,
   HERON_PLAN,
@@ -30,6 +32,8 @@ export {
   MAW_PLAN,
   WAYFARER_PLAN,
   WREN_PLAN,
+  LANTERN_PLAN,
+  LONG_WATCH_PLAN,
 };
 export {
   CW_CUTTER,
@@ -74,6 +78,8 @@ export const SHIP_PLANS: readonly ShipPrefabDocumentV1[] = [
   ALBATROSS_PLAN,
   MAW_PLAN,
   JACKAL_PLAN,
+  LANTERN_PLAN,
+  LONG_WATCH_PLAN,
 ];
 
 /** Templates expressible and editable with the ordinary Shipyard grammar tools. */
