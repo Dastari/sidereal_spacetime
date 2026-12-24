@@ -32,6 +32,7 @@ import type {
 import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
+import { hasStationPlan } from "@sidereal/sim/station-structure";
 import {
   chooseAnchor,
   roomsInSight,
@@ -128,6 +129,11 @@ export interface DeveloperHost {
   readonly showStore?: (store: SharedWorldStore | undefined) => void;
   /** Optional live rule traces for the Stories room. */
   readonly traces?: () => readonly LiveRuleTrace[];
+  /** Fetches any published station plans referenced by developer look results. */
+  readonly syncStationPlans?: (
+    stations: readonly { planId: string; planRevision: number }[],
+    onLoaded: () => void,
+  ) => void;
   readonly closed: (message?: string) => void;
 }
 
@@ -360,11 +366,24 @@ export function openDeveloperMode(host: DeveloperHost) {
         stillAt = now;
         still_ = { bodies: got.bodies, rocks: got.rocks };
       }
+      const watchedId = place.kind === "station" ? place.id : undefined;
+      const prevStation = watchedId
+        ? look?.stations.find(({ id }) => id === watchedId)
+        : undefined;
       look = got;
       aboardNow = vesselId;
       feed.accept(got, asked);
       trouble = "";
-      host.changed("scene");
+      host.syncStationPlans?.(got.stations, () => {
+        if (!closed) host.changed("place");
+      });
+      const nextStation = watchedId
+        ? got.stations.find(({ id }) => id === watchedId)
+        : undefined;
+      const stationPlanChanged =
+        prevStation?.planId !== nextStation?.planId ||
+        prevStation?.planRevision !== nextStation?.planRevision;
+      host.changed(stationPlanChanged ? "place" : "scene");
     } catch (error) {
       trouble = message(error);
     } finally {
@@ -1547,13 +1566,19 @@ export function openDeveloperMode(host: DeveloperHost) {
     vessel: (): { key: string; input: DeveloperVesselInput } | undefined => {
       const bench = vesselRoom.benchView();
       if (bench) return bench.vessel();
+      const watchedId = place.kind === "station" ? place.id : undefined;
+      const watchedStation = watchedId
+        ? look?.stations.find(({ id }) => id === watchedId)
+        : undefined;
       return place.kind === "own"
         ? undefined
         : {
             key:
               place.kind === "open"
                 ? "developer:open"
-                : `developer:${place.id}:${place.kind === "ship" ? place.ship.revision : ""}`,
+                : place.kind === "ship"
+                  ? `developer:${place.id}:${place.ship.revision}`
+                  : `developer:${place.id}:${watchedStation ? `${watchedStation.planId}@${watchedStation.planRevision}:${hasStationPlan(watchedStation.planId, watchedStation.planRevision) ? 1 : 0}` : ""}`,
             input: vesselInputOf(place, look?.stations ?? []),
           };
     },

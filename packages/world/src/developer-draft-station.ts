@@ -182,12 +182,15 @@ export const STATION_DRAFTS: DraftBook<StationPlan> = {
     const latestRev = latest ? latest.sourceRevision : devFloor;
     const nextRevision = (latestRev > devFloor ? latestRev : devFloor) + 1n;
 
+    const baseRevision = document.baseRevision ?? baseline?.revision ?? 1;
     const publishedPlan: StationPlan = {
       ...document,
       revision: Number(nextRevision),
+      baseRevision,
     };
     const canonical = stableStringify({
       schema: STATION_BLUEPRINT_SCHEMA,
+      baseRevision,
       plan: publishedPlan,
     });
     const blueprintId = ctx.newUuidV4().toString();

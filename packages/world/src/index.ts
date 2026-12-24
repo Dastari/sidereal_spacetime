@@ -4832,6 +4832,12 @@ export const visibleStations = db.view(
   t.array(stationPlanTables.visibleStationProjection),
   auth.gameView(stationPlan.visibleStations),
 );
+export const publishedStationPlan = db.procedure(
+  { planId: t.string(), planRevision: t.u32() },
+  t.string(),
+  (ctx, args) =>
+    ctx.withTx((tx) => stationPlan.publishedStationPlanForCaller(tx, args)),
+);
 export const ownStationVisit = db.view(
   { name: "own_station_visit", public: true },
   t.array(stationPlanTables.ownStationVisitProjection),

@@ -30,7 +30,12 @@ import { weaponsCold } from "@sidereal/sim/running-dark";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { isRackContainer, rackContainerId } from "@sidereal/sim/station-racks";
 import { berthOpensToSpace } from "@sidereal/content/station-plan";
-import { hostedStation, stationDeckId } from "@sidereal/sim/station-structure";
+import {
+  hasStationPlan,
+  hostedStation,
+  stationDeckId,
+} from "@sidereal/sim/station-structure";
+import { syncVisibleStationPlans } from "./station-plan-loader";
 import { helmLayout, helmTrigger } from "./helm-mounts";
 import { enterOnFreshPower, isStalePower } from "./pilot-power";
 import {
@@ -1088,6 +1093,35 @@ export default function App({
       : undefined;
   // Plan stations (#490): on foot in one, the station takes the ship's place.
   const stationRows = c ? [...c.db.visibleStations.iter()] : [];
+  const stationRowsRef = useRef(stationRows);
+  stationRowsRef.current = stationRows;
+  const stationPlanKeys = stationRows
+    .map((row) => `${row.planId}@${row.planRevision}`)
+    .sort()
+    .join(",");
+  useEffect(() => {
+    if (!c?.isActive) return;
+    let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const loadMissing = () => {
+      if (cancelled || !c.isActive) return;
+      const pending = syncVisibleStationPlans(c, stationRowsRef.current, () => {
+        if (!cancelled) refresh((v) => v + 1);
+      });
+      if (pending) {
+        void pending.then((allReady) => {
+          if (!cancelled && !allReady) {
+            retryTimer = setTimeout(loadMissing, 1_500);
+          }
+        });
+      }
+    };
+    loadMissing();
+    return () => {
+      cancelled = true;
+      if (retryTimer !== undefined) clearTimeout(retryTimer);
+    };
+  }, [c, stationPlanKeys]);
   const stationVisit =
     c && actor
       ? [...c.db.ownStationVisit.iter()].find(
@@ -1098,6 +1132,9 @@ export default function App({
   const stationHere =
     stationVisit &&
     stationRows.find((row) => row.stationId === stationVisit.stationId);
+  const stationPlanReady =
+    !stationHere ||
+    hasStationPlan(stationHere.planId, stationHere.planRevision);
   // Its parts come in next to the rest instead of after it, for a ship on its way to a berth too.
   const lastInside = useRef<ShipInside | undefined>(undefined);
   const boarding =
@@ -1216,7 +1253,7 @@ export default function App({
     status === "ready" &&
     actor?.connected &&
     !evaBody &&
-    (stationHere ||
+    ((stationHere && stationPlanReady) ||
       (constructionScene.active &&
         constructionVisit &&
         constructionInstance &&
@@ -1261,6 +1298,7 @@ export default function App({
     stationHere?.stationId,
     stationHere?.planId,
     stationHere?.planRevision,
+    stationPlanReady,
   ]);
   const vesselNow = {
     ownedVesselId,
@@ -1369,6 +1407,7 @@ export default function App({
   acceptedSceneKey.current = sceneKey;
   loadingRef.current =
     !worldReady ||
+    !stationPlanReady ||
     loadedSceneKey !== sceneKey ||
     status !== "ready" ||
     paused ||

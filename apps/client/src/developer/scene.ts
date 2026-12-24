@@ -1,5 +1,6 @@
 import type { RemoteCrewState, SceneState } from "@sidereal/render";
 import {
+  hasStationPlan,
   hostedStation,
   stationDeckElevation,
   stationDeckId,
@@ -60,7 +61,7 @@ export function vesselInputOf(
   }
   const s =
     place.kind === "station" && stations.find(({ id }) => id === place.id);
-  return s
+  return s && hasStationPlan(s.planId, s.planRevision)
     ? {
         station: {
           ...{ id: s.id, planId: s.planId, planRevision: s.planRevision },
