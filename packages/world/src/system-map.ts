@@ -1,5 +1,7 @@
 import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
 import { rockInStation } from "./station-rocks";
+import { stationDistanceM } from "@sidereal/sim/station-structure";
+import { stationStructureFor } from "./station-plans";
 import { bodiesChanged, placedCellOf } from "./ship-place";
 import { activeCharacterFor } from "./active-character";
 import { spaceVista } from "@sidereal/content/environment";
@@ -229,6 +231,24 @@ export function writeMapFields(
 const MAP_EDITS_MOST = 1000;
 /** The map of a system as it is now, with the live places of its bodies. */
 export const liveSystemMap = (ctx: Rows, id: string) => projection(ctx, id);
+export interface MapBodyArchiveHooks {
+  onDeleteBody?: (
+    body: Record<string, unknown>,
+    motion: Record<string, unknown>,
+  ) => void;
+  restoreBody?: (id: string) =>
+    | {
+        body: { authoredKey: string; massKg: number; charted: boolean };
+        motion: {
+          vx: number;
+          vy: number;
+          heading: number;
+          omega: number;
+          serverTick: bigint;
+        };
+      }
+    | undefined;
+}
 /**
  * A checked map becomes the live one: bodies, rocks, zones, a new revision, and the maps before and
  * after for the record. The caller has asked for the right and knows what is there now.
@@ -237,6 +257,7 @@ export function putSystemMap(
   ctx: Context,
   doc: SystemMapDocument,
   editId: string,
+  hooks?: MapBodyArchiveHooks,
 ): bigint {
   const { db } = ctx,
     old = db.systemMapDefinition.id.find(doc.id),
@@ -245,9 +266,25 @@ export function putSystemMap(
   if (!system && [...db.worldSystem.iter()].length >= 32)
     throw new SenderError("System budget exceeded");
   const ships = [...shipMotionsIn(db, doc.id)],
+    evas = [...(db.evaBody?.iter() ?? [])].filter((e) => e.systemId === doc.id),
+    stations = [...(db.stationPlanHost?.by_system.filter(doc.id) ?? [])]
+      .filter((s) => s.stage !== "off")
+      .flatMap((host) => {
+        const station = stationStructureFor(db, host);
+        return station ? [{ host, station }] : [];
+      }),
     overShip = (at: MapBody | FieldAsteroid) =>
       ships.some(
         (s) => Math.hypot(s.x - at.x, s.y - at.y, at.height) < at.radius + 100,
+      ) ||
+      evas.some(
+        (e) => Math.hypot(e.x - at.x, e.y - at.y, at.height) < at.radius + 100,
+      ),
+    overStation = (b: MapBody) =>
+      stations.some(
+        ({ host, station }) =>
+          Math.hypot(stationDistanceM(host, b, station), b.height) <
+          b.radius + 100,
       );
   for (const b of doc.bodies) {
     const prior = bodies.find((p) => p.id === b.id);
@@ -271,6 +308,8 @@ export function putSystemMap(
       continue;
     if (overShip(b))
       throw new SenderError("Celestial edit overlaps a live ship safety area");
+    if (overStation(b))
+      throw new SenderError("Celestial edit overlaps a live station");
   }
   if ([...db.systemMapEdit.by_system.filter(doc.id)].length >= MAP_EDITS_MOST)
     throw new SenderError(
@@ -299,6 +338,9 @@ export function putSystemMap(
     });
   for (const { id } of bodies)
     if (!doc.bodies.some((b) => b.id === id)) {
+      const oldBody = db.systemBody.id.find(id),
+        oldMotion = db.bodyWorldMotion.bodyId.find(id);
+      if (oldBody && oldMotion) hooks?.onDeleteBody?.(oldBody, oldMotion);
       db.worldDrift.id.delete(id);
       db.bodyWorldMotion.bodyId.delete(id);
       db.systemBody.id.delete(id);
@@ -329,15 +371,22 @@ export function putSystemMap(
     }
     if (row || motion || !b.appearance)
       throw new SenderError(`${b.name} cannot be put into the world`);
+    const kept = hooks?.restoreBody?.(b.id);
     db.systemBody.insert({
-      ...{ id: b.id, systemId: doc.id, kind: b.kind, charted: true },
-      authoredKey: b.name,
+      ...{ id: b.id, systemId: doc.id, kind: b.kind },
+      charted: kept?.body.charted ?? true,
+      authoredKey: kept?.body.authoredKey ?? b.name,
       ...{ appearance: b.appearance, seed: b.seed ?? 1 },
-      ...{ radius: b.radius, height: b.height, massKg: 0 },
+      ...{ radius: b.radius, height: b.height },
+      massKg: kept?.body.massKg ?? 0,
     });
     db.bodyWorldMotion.insert({
       ...{ bodyId: b.id, systemId: doc.id, ...at },
-      ...{ vx: 0, vy: 0, heading: 0, omega: 0, serverTick: 0n },
+      vx: kept?.motion.vx ?? 0,
+      vy: kept?.motion.vy ?? 0,
+      heading: kept?.motion.heading ?? 0,
+      omega: kept?.motion.omega ?? 0,
+      serverTick: kept?.motion.serverTick ?? 0n,
     });
   }
   bodiesChanged(db);

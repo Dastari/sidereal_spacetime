@@ -514,6 +514,8 @@ const NEVER_SHOWN = new Set([
   "constructionGrant",
   "stationTester",
   "developerSession",
+  "developerDraft",
+  "developerDraftStep",
   "shipOperatorOperation",
   "shipWipeArchive",
 ]);
