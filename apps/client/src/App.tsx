@@ -55,6 +55,7 @@ import {
 } from "@sidereal/content/item-presentation";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { openShipSystemsService } from "./ship-systems-service";
+import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { equipmentAppearance } from "./inventory";
@@ -2700,6 +2701,22 @@ export default function App({
       ...inventory,
       medkit,
       repairBays: ready && c ? [...c.db.ownRepairBays.iter()] : [],
+      shipFuel:
+        ready &&
+        c &&
+        actor?.connected &&
+        actor.shipId &&
+        !evaBody &&
+        !stationHere &&
+        ship &&
+        ownLocations.some(
+          (l) => l.characterId === actor.id && l.instanceId === actor.shipId,
+        )
+          ? buildShipFuelState(c.db, {
+              shipId: actor.shipId,
+              owned: ownsCurrentShip || !!gameShipAccess,
+            })
+          : undefined,
     },
     effects: [
       ...itemEffects.filter((e) => e.targetId === actor?.id),
@@ -4447,6 +4464,14 @@ export default function App({
                         }),
                       );
                     },
+                    refuelShip: (containerId, litres) =>
+                      void perform(() =>
+                        runRefuelShipFromCanister(
+                          connection.current!,
+                          containerId,
+                          litres,
+                        ),
+                      ),
                     claimKit: () =>
                       void perform(() =>
                         connection.current!.reducers.claimStarterKit({}),

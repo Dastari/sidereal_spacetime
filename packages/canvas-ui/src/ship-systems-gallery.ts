@@ -7,13 +7,16 @@ import {
 } from "./ship-systems";
 
 function makeSampleState(
-  initialTab: "Hull" | "Mounts",
+  initialTab: "Hull" | "Mounts" | undefined,
   frame: () => Rect,
   invalidate: () => void,
 ) {
   let integrityA = 0.45;
   let integrityB = 0.2;
   let patchKits = 3;
+  let fuelRemainingL = 42;
+  const fuelCapacityL = 100;
+  let canisterFuelL = 20;
   let frameInstalled = true;
   let socketedItemId: string | undefined;
   let socketedName: string | undefined;
@@ -120,6 +123,24 @@ function makeSampleState(
     ],
     issues: [],
     engines: [],
+    fuel: {
+      shipId: "ship-1",
+      remainingL: fuelRemainingL,
+      capacityL: fuelCapacityL,
+      hasTank: true,
+      tankDestroyed: false,
+      canRefuel: true,
+      canister:
+        canisterFuelL > 0
+          ? {
+              containerId: "canister-1",
+              amountLitres: canisterFuelL,
+              capacityLitres: 20,
+            }
+          : undefined,
+      canisterFuelL,
+      canisterCount: 1,
+    },
     canInspect: false,
     directoryKey: "sample-ship",
     directory: directory(),
@@ -164,6 +185,17 @@ function makeSampleState(
         error = "";
         invalidate();
       },
+      refuel: (_containerId, litres) => {
+        const poured = Math.min(
+          litres,
+          canisterFuelL,
+          fuelCapacityL - fuelRemainingL,
+        );
+        canisterFuelL = Math.max(0, canisterFuelL - poured);
+        fuelRemainingL = Math.min(fuelCapacityL, fuelRemainingL + poured);
+        error = "";
+        invalidate();
+      },
     },
     { initialGroup: initialTab, frame },
   );
@@ -171,7 +203,11 @@ function makeSampleState(
   return view;
 }
 
-const page = (id: string, title: string, tab: "Hull" | "Mounts"): KitPage => ({
+const page = (
+  id: string,
+  title: string,
+  tab: "Hull" | "Mounts" | undefined,
+): KitPage => ({
   id,
   title,
   create(ui) {
@@ -196,6 +232,7 @@ const page = (id: string, title: string, tab: "Hull" | "Mounts"): KitPage => ({
 });
 
 export const pages: readonly KitPage[] = [
+  page("fuel", "Ship refuelling", undefined),
   page("hull", "Hand hull repair", "Hull"),
   page("mounts", "Fit ship parts", "Mounts"),
 ];

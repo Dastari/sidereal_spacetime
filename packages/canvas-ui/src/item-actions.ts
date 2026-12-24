@@ -17,6 +17,8 @@ export interface ItemAction {
   selected?: boolean;
   checked?: boolean;
   hint?: string;
+  /** Plain-words explanation when the action is refused/disabled. */
+  reason?: string;
   dividerBefore?: boolean;
 }
 
@@ -32,6 +34,7 @@ export interface ContextMenuLayoutOptions {
   readonly title?: string;
   readonly subtitle?: string;
   readonly dividers?: number;
+  readonly extraHeight?: number;
   readonly placement?: ContextMenuPlacement;
   readonly maxWidth?: number;
 }
@@ -47,6 +50,7 @@ export function contextMenuLayout(options: ContextMenuLayoutOptions) {
     title,
     subtitle,
     dividers = 0,
+    extraHeight = 0,
     placement = "side",
   } = options;
   const margin = 8;
@@ -60,7 +64,7 @@ export function contextMenuLayout(options: ContextMenuLayoutOptions) {
   const w = Math.max(1, Math.min(maxW, usableW));
   const headerHeight = title ? (subtitle ? 48 : 32) : 0;
   const dividerHeight = dividers > 0 ? 7 : 0;
-  const reserved = 8 + headerHeight + dividers * dividerHeight;
+  const reserved = 8 + headerHeight + dividers * dividerHeight + extraHeight;
   const targetPitch = touch ? 44 : 32;
   const pitch = Math.max(
     1,
@@ -200,6 +204,10 @@ export function drawItemActions(ui: CanvasUI, options: DrawItemActionsOptions) {
     (sum, entry, index) => sum + (index > 0 && entry.dividerBefore ? 1 : 0),
     0,
   );
+  const extraHeight = entries.reduce(
+    (sum, entry) => sum + (entry.reason ? 16 : 0),
+    0,
+  );
   const {
     rect: r,
     pitch,
@@ -215,6 +223,7 @@ export function drawItemActions(ui: CanvasUI, options: DrawItemActionsOptions) {
     title: options.title,
     subtitle: options.subtitle,
     dividers,
+    extraHeight,
     placement: options.placement ?? (options.title || touch ? "auto" : "side"),
     maxWidth: options.maxWidth,
   });
@@ -248,8 +257,9 @@ export function drawItemActions(ui: CanvasUI, options: DrawItemActionsOptions) {
       rule(ui, r.x + 10, cursorY + dividerHeight / 2 - 0.5, r.w - 20);
       cursorY += dividerHeight;
     }
-    const rect = { x: r.x + 4, y: cursorY, w: r.w - 8, h: pitch };
-    cursorY += pitch;
+    const rowH = pitch + (entry.reason ? 16 : 0);
+    const rect = { x: r.x + 4, y: cursorY, w: r.w - 8, h: rowH };
+    cursorY += rowH;
     const disabled = !!pending || !!entry.disabled;
     const keyboardFocused = !disabled && ui.keyboard && ui.focus === entry.id;
     const active =
@@ -300,12 +310,19 @@ export function drawItemActions(ui: CanvasUI, options: DrawItemActionsOptions) {
         color: palette.muted,
         align: "right",
       });
+    if (entry.reason)
+      drawText(ui, entry.reason, x, rect.y + pitch - 3, {
+        size: 12,
+        color: palette.gold,
+        width: Math.max(0, rect.x + rect.w - 10 - x),
+      });
     ui.hits.push({
       id: entry.id,
       label: entry.label,
       a11y: {
         role: "option",
         label: entry.label,
+        description: entry.reason,
         selected: entry.selected,
         checked: entry.checked,
         disabled,
