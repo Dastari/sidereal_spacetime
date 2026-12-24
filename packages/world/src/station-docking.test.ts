@@ -65,6 +65,7 @@ import {
   stepShipLogic,
 } from "./ship-logic";
 import { CREW_WARDROBE, EVA_SUIT_SET } from "@sidereal/content/crew-wardrobe";
+import { ATTACKER_BERTH_TEXT } from "@sidereal/sim/station-defence";
 import { isShipClamped, shipDockingProfile } from "./station-berths";
 import {
   cancelStationBerth,
@@ -166,6 +167,7 @@ function fixture() {
     stationVisit: ["characterId", { by_station: "stationId" }],
     stationBerthClaim: ["shipId", { by_station: "stationId" }],
     stationBerthState: ["key", { by_station: "stationId" }],
+    stationAttacker: ["id", { by_ship: "shipId", by_station: "stationId" }],
     stationHatch: ["key", { by_station: "stationId" }],
     armouryCopy: ["itemId", { by_character: "characterId" }],
     stationBeamJob: ["containerId", { by_ship: "shipId" }],
@@ -326,6 +328,7 @@ function fixture() {
       ),
     claim: (who: { shipId: string }) =>
       db.stationBerthClaim.shipId.find(who.shipId),
+    now: () => now,
     /** Time passes with one step at its end. */
     skip(seconds: number) {
       now += BigInt(seconds) * 1_000_000n;
@@ -700,6 +703,37 @@ describe("station berths", () => {
     );
   });
 
+  it("gives an attacker no berth, and lets one at its berth stay and leave", () => {
+    const mark = (who: { shipId: string }, seconds: number) =>
+      f.db.stationAttacker.insert({
+        id: `${STATION}/${who.shipId}`,
+        stationId: STATION,
+        shipId: who.shipId,
+        sinceMicros: f.now(),
+        untilMicros: f.now() + BigInt(seconds) * 1_000_000n,
+      });
+    const docked = dock(f, 1, "N2"),
+      coming = f.install(2, { x: 700, y: 700, heading: 0 }),
+      waiting = f.install(3, { x: 760, y: 700, heading: 0 }),
+      late = f.install(4, { x: 820, y: 700, heading: 0 });
+    f.ask(coming, "N3");
+    f.ask(waiting, "N3");
+    expect(f.claim(coming).phase).toBe("assigned");
+    expect(f.claim(waiting).phase).toBe("hold");
+    for (const who of [docked, coming, waiting, late]) mark(who, 120);
+    expect(() => f.ask(late)).toThrow(ATTACKER_BERTH_TEXT);
+    f.run(0.05);
+    expect(f.claim(coming)).toBeUndefined();
+    expect(f.claim(waiting)).toBeUndefined();
+    expect(f.claim(docked).phase).toBe("docked");
+    f.leave(docked);
+    expect(f.claim(docked).phase).toBe("releasing");
+    // The mark has run out, even if its row is still there.
+    f.skip(121);
+    f.ask(late);
+    expect(f.claim(late).phase).toBe("assigned");
+  });
+
   it("drops a reservation nobody used", () => {
     const who = f.install(1, { x: 700, y: 700, heading: 0 });
     f.ask(who, "N2");
@@ -998,13 +1032,17 @@ describe("a hatch without a ship is an airlock (#772)", () => {
     },
   );
 
-  it("carries somebody through the door who rides in the frame of a ship close by", () => {
+  // Metres along the wall: beside the hull the ship holds them, at the next berth the station does.
+  it.each([
+    [8, "ship-1"],
+    [34, ""],
+  ])("carries somebody through the door with a ship %i m away", (m, holder) => {
     const v = visitor("N1"),
       { at, along, out } = berthFrame(plan, v.hatch),
       c = Math.cos(HOST.heading),
       s = Math.sin(HOST.heading),
-      [x, y] = [0, 1].map((i) => at[i]! + along[i]! * 34 + out[i]! * 10);
-    // Their own ship at the next berth, found by its place in space.
+      [x, y] = [0, 1].map((i) => at[i]! + along[i]! * m + out[i]! * 10);
+    // Their own ship, found by its place in space.
     const ships = v.f.db.shipWorldMotion,
       ship = Object.assign(ships.shipId.find(v.who.shipId), {
         x: HOST.x + x! * c - y! * s,
@@ -1020,8 +1058,8 @@ describe("a hatch without a ship is an airlock (#772)", () => {
     expect(v.phase()).toBeUndefined();
     expect(v.place().out).toBeGreaterThan(v.endM + 0.7);
     expect(v.body()).toMatchObject({
-      phase: "local",
-      anchorShipId: v.who.shipId,
+      phase: holder ? "local" : "free",
+      anchorShipId: holder,
     });
     v.use();
     expect(v.longestStep(9)).toBeLessThan(0.3);

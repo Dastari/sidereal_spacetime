@@ -26196,6 +26196,51 @@
     "icon": "/assets/crew/field-items-r001/icons/ship_torpedo.png"
   },
   {
+    "id": "crew/field-items-r001/field/silencer_l",
+    "name": "Silencer l",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/silencer_l.glb",
+    "triangles": 384,
+    "materials": [
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/silencer_l.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/silencer_m",
+    "name": "Silencer m",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/silencer_m.glb",
+    "triangles": 334,
+    "materials": [
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/silencer_m.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/silencer_s",
+    "name": "Silencer s",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/silencer_s.glb",
+    "triangles": 308,
+    "materials": [
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/silencer_s.png"
+  },
+  {
     "id": "crew/field-items-r001/field/stun_gun",
     "name": "Stun gun",
     "group": "Equipment",
@@ -36042,6 +36087,213 @@
       "access.trim",
       "access.white"
     ]
+  },
+  {
+    "id": "ship-components/covers-r001/ion-drive.lg",
+    "name": "Ion drive lg",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/ion-drive.lg.glb",
+    "triangles": 1376,
+    "materials": ["dark", "metal", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/ion-drive.md",
+    "name": "Ion drive md",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/ion-drive.md.glb",
+    "triangles": 1032,
+    "materials": ["dark", "metal", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/ion-drive.salvaged.lg",
+    "name": "Ion drive salvaged lg",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/ion-drive.salvaged.lg.glb",
+    "triangles": 1332,
+    "materials": ["dark", "metal", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/ion-drive.salvaged.md",
+    "name": "Ion drive salvaged md",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/ion-drive.salvaged.md.glb",
+    "triangles": 1032,
+    "materials": ["dark", "metal", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/ion-drive.salvaged.sm",
+    "name": "Ion drive salvaged sm",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/ion-drive.salvaged.sm.glb",
+    "triangles": 988,
+    "materials": ["dark", "metal", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/ion-drive.salvaged.xl",
+    "name": "Ion drive salvaged xl",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/ion-drive.salvaged.xl.glb",
+    "triangles": 1720,
+    "materials": ["dark", "metal", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/ion-drive.sm",
+    "name": "Ion drive sm",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/ion-drive.sm.glb",
+    "triangles": 988,
+    "materials": ["dark", "metal", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/ion-drive.xl",
+    "name": "Ion drive xl",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/ion-drive.xl.glb",
+    "triangles": 1720,
+    "materials": ["dark", "metal", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/radiator.lg",
+    "name": "Radiator lg",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/radiator.lg.glb",
+    "triangles": 1364,
+    "materials": ["dark", "metal", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/radiator.md",
+    "name": "Radiator md",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/radiator.md.glb",
+    "triangles": 1188,
+    "materials": ["dark", "metal", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/radiator.sm",
+    "name": "Radiator sm",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/radiator.sm.glb",
+    "triangles": 1100,
+    "materials": ["dark", "metal", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/rcs.md",
+    "name": "Rcs md",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/rcs.md.glb",
+    "triangles": 740,
+    "materials": ["metal", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/rcs.sm",
+    "name": "Rcs sm",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/rcs.sm.glb",
+    "triangles": 740,
+    "materials": ["metal", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/resonance-drive.aurelian.lg",
+    "name": "Resonance drive aurelian lg",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/resonance-drive.aurelian.lg.glb",
+    "triangles": 1420,
+    "materials": ["dark", "metal", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/resonance-drive.aurelian.md",
+    "name": "Resonance drive aurelian md",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/resonance-drive.aurelian.md.glb",
+    "triangles": 1208,
+    "materials": ["dark", "metal", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/resonance-drive.aurelian.sm",
+    "name": "Resonance drive aurelian sm",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/resonance-drive.aurelian.sm.glb",
+    "triangles": 988,
+    "materials": ["dark", "metal", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/sensor-dish.lg",
+    "name": "Sensor dish lg",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/sensor-dish.lg.glb",
+    "triangles": 1428,
+    "materials": ["dark", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/sensor-dish.md",
+    "name": "Sensor dish md",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/sensor-dish.md.glb",
+    "triangles": 1284,
+    "materials": ["dark", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/sensor-dish.sm",
+    "name": "Sensor dish sm",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/sensor-dish.sm.glb",
+    "triangles": 1140,
+    "materials": ["dark", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/thrust-block.lg",
+    "name": "Thrust block lg",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/thrust-block.lg.glb",
+    "triangles": 1332,
+    "materials": ["dark", "metal", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/thrust-block.md",
+    "name": "Thrust block md",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/thrust-block.md.glb",
+    "triangles": 988,
+    "materials": ["dark", "metal", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/thrust-block.sm",
+    "name": "Thrust block sm",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/thrust-block.sm.glb",
+    "triangles": 988,
+    "materials": ["dark", "metal", "primary", "secondary", "trim"]
+  },
+  {
+    "id": "ship-components/covers-r001/thrust-block.xl",
+    "name": "Thrust block xl",
+    "group": "Ship systems",
+    "category": "Covers",
+    "path": "/assets/ship-components/covers-r001/thrust-block.xl.glb",
+    "triangles": 1456,
+    "materials": ["dark", "metal", "primary", "secondary", "trim"]
   },
   {
     "id": "ship-kit/r002/bow-cabin",

@@ -28,6 +28,8 @@ LONG_PX = 256
 TILT = 26
 # Degrees round the upright: what does the work shows. Guns point away from the mount, engines out of the hull.
 VIEW = {"weapon": 143, "other": -37}
+# A cover item shows the shape for one common part (packages/content/src/ship-covers.ts).
+COVERS = {"engines": "ion-drive.md", "radiators": "radiator.md", "thrusters": "rcs.md", "dishes": "sensor-dish.sm"}
 GUNS = re.compile(r"^(point-defense|autocannon|laser-cannon|railgun|missile-pod|flak-cannon|plasma-turret|mining-laser)\.")
 
 
@@ -47,6 +49,10 @@ def models():
         if part in wanted:
             found[part] = {"cells": wanted[part], "model": piece["sha256"], "bytes": data[at:at + piece["bytes"]]}
         at += piece["bytes"]
+    for kind, part in COVERS.items():
+        model = (ROOT / f"assets/runtime/ship-components/covers-r001/{part}.glb").read_bytes()
+        found["cover." + kind] = {"cells": [3, 2], "model": hashlib.sha256(model).hexdigest(), "bytes": model}
+        wanted["cover." + kind] = [3, 2]
     if found.keys() != wanted.keys():
         raise SystemExit(f"No model for {sorted(wanted.keys() - found.keys())}")
     return found

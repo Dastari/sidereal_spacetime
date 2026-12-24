@@ -13,7 +13,9 @@ import {
   evaExitThrough,
   evaImpactDamage,
   evaPushOut,
+  evaReference,
   evaReleaseReason,
+  evaStaysAtStation,
   evaWorldContact,
   localToWorld,
   maglockBootsActive,
@@ -74,6 +76,33 @@ describe("overlapping EVA references", () => {
         "source",
       ),
     ).toBeUndefined();
+  });
+  it("a nearer station holds a slow body, and is at rest", () => {
+    const passing = [{ ...ships[0], pose: { ...pose, vx: 1.5 } }],
+      station = (gapM: number) => ({ id: "station", gapM });
+    // Six metres from the ship.
+    expect(evaCaptureShip(passing, body)).toBe("source");
+    expect(evaCaptureShip(passing, body, station(5))).toBeUndefined();
+    expect(evaCaptureShip(passing, body, station(7))).toBe("source");
+    expect(evaCaptureShip(passing, { ...body, vx: 8 }, station(5))).toBe(
+      "source",
+    );
+    expect(evaStaysAtStation(passing[0]!, body, station(5))).toBe(true);
+    // Half a metre more, so that nothing flickers between the two.
+    expect(evaStaysAtStation(passing[0]!, body, station(5.6))).toBe(false);
+    expect(evaStaysAtStation(passing[0]!, body, undefined)).toBe(false);
+    // At the hull of the ship its hatch must work, whatever is near.
+    const atHull = { ...body, x: 12.5 };
+    expect(evaCaptureShip(passing, atHull, station(0))).toBe("source");
+    expect(evaStaysAtStation(passing[0]!, atHull, station(0))).toBe(false);
+    expect(evaReference(passing, [16, 0], station(5))).toEqual({
+      id: "station",
+      velocity: [0, 0],
+    });
+    expect(evaReference(passing, [16, 0], station(7))?.id).toBe("source");
+    expect(evaReference([], [16, 0], station(EVA.captureM + 1))).toBe(
+      undefined,
+    );
   });
 });
 

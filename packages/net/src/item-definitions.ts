@@ -52,6 +52,7 @@ export function installItemPresentation(connection: DbConnection) {
         makerName: r.makerName,
         mark: r.mark,
         skin: r.skin,
+        silenced: r.silenced,
         effects: effects.get(r.itemId),
       });
   const rollOf = (i: ItemInstanceRef) => {

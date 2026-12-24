@@ -172,8 +172,8 @@ function hangUniques(
 /**
  * Give everything a place on the furniture of the armoury: one-of-a-kind guns
  * in cases of their own, other long guns on the racks, small things in the
- * islands, sets on figures, a faction's Uniques on its own rack. When something new does not fit any more, the last
- * place of its kind takes it in without showing it.
+ * islands, parts for guns and ships on the shelf, sets on figures, a faction's
+ * Uniques on its own rack. When something new does not fit any more, the last place of its kind takes it in without showing it.
  */
 export function stockArmoury(
   furnish: StationFurnish,
@@ -238,6 +238,7 @@ export function stockArmoury(
     true,
   );
   put(as("figure"), of("mannequin"));
+  put(as("part"), of("shelf"));
   return [
     ...spots,
     ...hangUniques(

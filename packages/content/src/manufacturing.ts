@@ -1,4 +1,6 @@
 import { isContraband } from "./contraband";
+import { silencerItem } from "./silencers";
+import { shipCoverItem } from "./ship-covers";
 import { isFactionSignature } from "./faction-signatures";
 import { factionUnique } from "./faction-uniques";
 import {
@@ -311,6 +313,8 @@ function personalParts(item: InventoryDefinition) {
     return "pressure-bladder reinforced-polymer";
   if (/multi-tool|mining-drill|wrench/.test(id)) return "servo tungsten-steel";
   if (item.category === "weapon") return "receiver barrel";
+  if (silencerItem(id)) return "barrel reinforced-polymer";
+  if (shipCoverItem(id)) return "alloy-sheet reinforced-polymer";
   throw Error("Missing personal equipment recipe " + id);
 }
 const title = (id: string) =>

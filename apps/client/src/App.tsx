@@ -551,6 +551,19 @@ export default function App({
       ),
     [],
   );
+  const shipCoversCache = useMemo(
+    () =>
+      createVersionedCache(
+        (conn: DbConnection | null) =>
+          new Map(
+            Array.from(
+              conn?.db.visibleShipCovers.iter() ?? [],
+              (row) => [row.shipId, row.kinds] as const,
+            ),
+          ),
+      ),
+    [],
+  );
   const exteriorLogicCache = useMemo(
     () =>
       createVersionedCache((conn: DbConnection | null) =>
@@ -3489,6 +3502,13 @@ export default function App({
                         getDomainRevisions(conn).shipLogic,
                       );
                     },
+                    covers: () => {
+                      const conn = connection.current;
+                      return shipCoversCache.get(
+                        conn,
+                        getDomainRevisions(conn).shipLogic,
+                      );
+                    },
                     exteriorLogic: () => {
                       const conn = connection.current;
                       const revisions = getDomainRevisions(conn);
@@ -4094,6 +4114,14 @@ export default function App({
                       void perform(() =>
                         connection.current!.reducers.dropInventoryItem({
                           itemId,
+                          ...inventoryCommand(),
+                        }),
+                      ),
+                    fitSilencer: (gunId, silencerId = "") =>
+                      void perform(() =>
+                        connection.current!.reducers.fitGunSilencer({
+                          gunId,
+                          silencerId,
                           ...inventoryCommand(),
                         }),
                       ),

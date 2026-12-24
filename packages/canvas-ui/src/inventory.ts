@@ -65,9 +65,11 @@ import {
   type InventoryDefinition,
 } from "@sidereal/content/inventory";
 import { itemModel, itemModelIcon } from "@sidereal/content/item-models";
+import { silencerFor, silencerItem } from "@sidereal/content/silencers";
 import {
   itemDefinitionOf,
   itemHoldOf,
+  itemRollOf,
   weaponDefinitionOf,
 } from "@sidereal/content/item-presentation";
 import type {
@@ -194,6 +196,8 @@ export interface InventoryActions {
   takeAll?(containerId: string): void;
   storeAll?(containerId: string, destinationId: string): void;
   dropItem?(itemId: string): void;
+  /** Put a silencer on a gun. Without one: take the one it has off. */
+  fitSilencer?(gunId: string, silencerId?: string): void;
   /** For an item that is bound to the player, which cannot be dropped. */
   destroyItem?(itemId: string): void;
   assignHotbar(slot: number, itemId: string): void;
@@ -234,6 +238,20 @@ export function inventoryPayloadKg(
   }
 }
 const definition = (item: InventoryItem) => itemDefinitionOf(item);
+/** Why this silencer does not go on that gun: empty when it does, undefined for anything but a gun. */
+function fitProblem(gun: InventoryItem, silencer: InventoryItem) {
+  if (!weaponDefinitionOf(gun)) return undefined;
+  const fits = silencerFor(gun.definitionId);
+  return !fits
+    ? "No silencer fits this gun"
+    : fits.id !== silencer.definitionId
+      ? `This gun takes the ${fits.name.toLowerCase()}`
+      : itemRollOf(gun)?.silenced
+        ? "It has a silencer already"
+        : itemHoldOf(gun) === "test"
+          ? "A test gun stays as it is"
+          : "";
+}
 function isCarried(state: InventoryState, item: InventoryItem) {
   return (
     !!item.equipmentSlot ||
@@ -1180,6 +1198,25 @@ export function createInventoryUI(
         valid: true,
         commit: () => transfer(item, child.id),
       };
+    if (onto && silencerItem(item.definitionId) && actions.fitSilencer) {
+      const problem = fitProblem(onto, item),
+        reason =
+          problem === "" && !isCarried(state, onto)
+            ? "Pick the gun up first"
+            : problem;
+      if (reason !== undefined)
+        return reason
+          ? { rect: overlay!.rect, framed: true, valid: false, reason }
+          : {
+              rect: overlay!.rect,
+              valid: true,
+              label: "Fit to the " + definition(onto)?.name,
+              commit: () => {
+                actions.fitSilencer!(onto.id, item.id);
+                cancelHeld();
+              },
+            };
+    }
     if (onto?.id === item.id && !dragging)
       return { valid: true, cancel: true, commit: cancelHeld };
     if (top?.id === "character" && overlay?.id.startsWith("equip-slot-")) {
@@ -2874,6 +2911,41 @@ export function createInventoryUI(
           label: "Transfer liquid…",
           action: () => actions.openOperation?.("liquids", child.id),
         });
+    }
+    if (actions.fitSilencer && carried) {
+      const fit = actions.fitSilencer;
+      if (itemRollOf(item)?.silenced)
+        entries.push({
+          id: "take-silencer-off",
+          icon: "ammo",
+          label: "Take silencer off",
+          action: () => fit(item.id),
+        });
+      else {
+        const loose = state.items.find(
+          (i) =>
+            !!silencerItem(i.definitionId) &&
+            isCarried(state, i) &&
+            fitProblem(item, i) === "",
+        );
+        if (loose)
+          entries.push({
+            id: "fit-silencer",
+            icon: "ammo",
+            label: "Fit silencer",
+            action: () => fit(item.id, loose.id),
+          });
+      }
+      if (silencerItem(item.definitionId))
+        for (const gun of state.items
+          .filter((i) => isCarried(state, i) && fitProblem(i, item) === "")
+          .slice(0, 4))
+          entries.push({
+            id: "fit-to-" + gun.id,
+            icon: "ammo",
+            label: "Fit to the " + definition(gun)?.name,
+            action: () => fit(gun.id, item.id),
+          });
     }
     const effect = supplyEffect(item.definitionId);
     if (

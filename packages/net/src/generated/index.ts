@@ -104,6 +104,8 @@ import FireShipMountAtReducer from "./fire_ship_mount_at_reducer";
 import FireWeaponReducer from "./fire_weapon_reducer";
 import FireWeaponAtReducer from "./fire_weapon_at_reducer";
 import FireWeaponWithAimReducer from "./fire_weapon_with_aim_reducer";
+import FitGunSilencerReducer from "./fit_gun_silencer_reducer";
+import FitShipCoverReducer from "./fit_ship_cover_reducer";
 import GrantShipPassengerReducer from "./grant_ship_passenger_reducer";
 import GrantStationCreditsReducer from "./grant_station_credits_reducer";
 import HostStationInstanceReducer from "./host_station_instance_reducer";
@@ -419,6 +421,7 @@ import VisibleSalvageContainersRow from "./visible_salvage_containers_table";
 import VisibleSalvageItemsRow from "./visible_salvage_items_table";
 import VisibleShieldImpactsRow from "./visible_shield_impacts_table";
 import VisibleShipBarrelsRow from "./visible_ship_barrels_table";
+import VisibleShipCoversRow from "./visible_ship_covers_table";
 import VisibleShipDescriptionsRow from "./visible_ship_descriptions_table";
 import VisibleShipDockingLinksRow from "./visible_ship_docking_links_table";
 import VisibleShipLogicRow from "./visible_ship_logic_table";
@@ -1531,6 +1534,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipBarrelsRow),
+  visibleShipCovers: __table({
+    name: 'visible_ship_covers',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipCoversRow),
   visibleShipDescriptions: __table({
     name: 'visible_ship_descriptions',
     indexes: [
@@ -1759,6 +1769,8 @@ const reducersSchema = __reducers(
   __reducerSchema("fire_weapon", FireWeaponReducer),
   __reducerSchema("fire_weapon_at", FireWeaponAtReducer),
   __reducerSchema("fire_weapon_with_aim", FireWeaponWithAimReducer),
+  __reducerSchema("fit_gun_silencer", FitGunSilencerReducer),
+  __reducerSchema("fit_ship_cover", FitShipCoverReducer),
   __reducerSchema("grant_ship_passenger", GrantShipPassengerReducer),
   __reducerSchema("grant_station_credits", GrantStationCreditsReducer),
   __reducerSchema("host_station_instance", HostStationInstanceReducer),

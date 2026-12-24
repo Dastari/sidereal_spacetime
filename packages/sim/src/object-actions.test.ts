@@ -47,6 +47,27 @@ describe("the list of one object", () => {
     expect(list[0]!.why).toBe("Taken");
     expect(defaultAction(list)?.id).toBe("b");
   });
+  test("deleting never comes to a key, not even when nothing else is left", () => {
+    const list = objectActions(
+      [
+        offer("crate", { id: "open", distanceM: 2 }),
+        offer("crate", {
+          id: "move",
+          distanceM: 2,
+          reachM: 3,
+          clickOnly: true,
+        }),
+        offer("crate", { id: "delete", clickOnly: true }),
+      ],
+      standing,
+    );
+    expect(list.map(({ key, allowed }) => [key, allowed])).toEqual([
+      [undefined, false],
+      [undefined, true],
+      [undefined, true],
+    ]);
+    expect(defaultAction(list)).toBeUndefined();
+  });
   test("each one has its own reach", () => {
     expect(
       why(

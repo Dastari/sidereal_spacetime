@@ -57,6 +57,7 @@ export const WIPED_SHIP_TABLES = [
   "shipPowerLevel",
   "shipRunning",
   "shipRunningDark",
+  "shipCover",
   "shipCharge",
   "shipRunningOrder",
   "shipBurnerShown",

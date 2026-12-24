@@ -44,6 +44,7 @@ vi.mock("@sidereal/sim/construction-collision", () => ({
   }),
 }));
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   EVA,
@@ -55,6 +56,8 @@ import {
 } from "@sidereal/sim/eva";
 import { RESPAWN_MICROS } from "@sidereal/sim/combat-damage";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
+import { stationAirlocks } from "@sidereal/sim/station-airlock";
+import { berthFrame } from "@sidereal/sim/station-docking";
 import {
   cycleAirlock,
   emergencyReturn,
@@ -1102,6 +1105,97 @@ describe("frames: ride along in the bubble, drop off when left behind", () => {
     const again = ctx.db.evaBody.characterId.find("cap");
     expect(again.phase).toBe("local");
     expect(again.anchorShipId).toBe("wren");
+  });
+});
+
+describe("beside a station (#490)", () => {
+  const hatch = stationAirlocks(KEYSTONE_PLAN).find(
+      ({ id }) => id === "EVA-S",
+    )!,
+    { out } = berthFrame(KEYSTONE_PLAN, hatch);
+  /** A place this far out from the hatch; the station lies unturned at the middle of the world. */
+  const outside = (m: number): [number, number] => [
+    hatch.at[0] + out[0] * m,
+    hatch.at[1] + out[1] * m,
+  ];
+  const body = () => ctx.db.evaBody.characterId.find("cap");
+  /** The person at rest out there, held by nothing or by the ship. */
+  function waitAt([x, y]: [number, number], anchorShipId = "") {
+    const ship = ctx.db.shipWorldMotion.shipId.find("wren"),
+      [localX, localY] = worldToShip(ship, [x, y]);
+    ctx.db.evaBody.characterId.update({
+      ...body(),
+      phase: anchorShipId ? "local" : "free",
+      anchorShipId,
+      x,
+      y,
+      localX,
+      localY,
+      vx: ship.vx,
+      vy: ship.vy,
+      refShipId: anchorShipId,
+      refVx: ship.vx,
+      refVy: ship.vy,
+      ...cell(x, y),
+    });
+  }
+  /** The ship coasts by at walking speed, `m` metres out. */
+  function shipPasses(m: number, seconds: number) {
+    const [x, y] = outside(m);
+    for (let i = 0; i < seconds * 20; i++) {
+      setShip("wren", {
+        x: x - 20 + i * 0.075,
+        y,
+        vx: 1.5,
+        heading: -Math.PI / 2,
+      });
+      tick();
+    }
+  }
+  beforeEach(() => {
+    goOutside();
+    ctx.db.stationPlanHost.insert({
+      stationId: "keystone-test",
+      planId: KEYSTONE_PLAN.id,
+      planRevision: KEYSTONE_PLAN.revision,
+      systemId: "sol",
+      x: 0,
+      y: 0,
+      heading: 0,
+      stage: "public",
+    });
+  });
+
+  it("a ship that passes slowly does not take along who waits at a hatch", () => {
+    const at = outside(8);
+    setShip("wren", { x: at[0] - 20, y: at[1] - 30 });
+    waitAt(at);
+    shipPasses(38, 25);
+    expect(body().phase).toBe("free");
+    expect(body().x).toBeCloseTo(at[0], 1);
+    expect(body().y).toBeCloseTo(at[1], 1);
+  });
+
+  it("who comes over beside a ship stays at the station when it goes on", () => {
+    const at = outside(8);
+    setShip("wren", { x: at[0], y: at[1] - 30, vx: 1.5 });
+    waitAt(at, "wren");
+    tick();
+    expect(body()).toMatchObject({ phase: "free", anchorShipId: "" });
+    ticks(60);
+    expect(Math.hypot(body().vx, body().vy)).toBeLessThan(0.05);
+    expect(Math.hypot(body().x - at[0], body().y - at[1])).toBeLessThan(3);
+  });
+
+  it("beside the hull of a ship the ship still holds them", () => {
+    const at = outside(20);
+    setShip("wren", { x: at[0] - model.radiusM + 1, y: at[1], vx: 1.5 });
+    waitAt(at, "wren");
+    tick();
+    expect(body()).toMatchObject({ phase: "local", anchorShipId: "wren" });
+    waitAt(at);
+    tick();
+    expect(body()).toMatchObject({ phase: "local", anchorShipId: "wren" });
   });
 });
 

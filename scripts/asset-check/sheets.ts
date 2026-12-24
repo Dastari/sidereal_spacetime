@@ -5,6 +5,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { Entry } from "../prefab-render-harness/asset-sheet";
+import { MACHINE } from "./folders";
 import type { Row } from "./list";
 
 const [list, folder] = process.argv.slice(2) as [string, string];
@@ -21,6 +22,8 @@ const HULL =
 function entry(r: Row): Entry | undefined {
   const id = r.id,
     file = r.files[0]!;
+  if (id.startsWith(MACHINE))
+    return { from: "station", id: id.slice(MACHINE.length), label: id };
   if (
     r.source.startsWith("station/kit") ||
     r.source.startsWith("station/furnish")

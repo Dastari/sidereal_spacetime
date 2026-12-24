@@ -2239,6 +2239,7 @@ export const ItemRoll = __t.object("ItemRoll", {
   rolledMicros: __t.u64(),
   mark: __t.u8(),
   skin: __t.string(),
+  silencerId: __t.string(),
 });
 export type ItemRoll = __Infer<typeof ItemRoll>;
 
@@ -3591,6 +3592,21 @@ export const ShipComponentDamageStatus = __t.object("ShipComponentDamageStatus",
   revision: __t.u64(),
 });
 export type ShipComponentDamageStatus = __Infer<typeof ShipComponentDamageStatus>;
+
+export const ShipCover = __t.object("ShipCover", {
+  key: __t.string(),
+  shipId: __t.string(),
+  kind: __t.string(),
+  itemId: __t.string(),
+  fittedMicros: __t.u64(),
+});
+export type ShipCover = __Infer<typeof ShipCover>;
+
+export const ShipCoversSeen = __t.object("ShipCoversSeen", {
+  shipId: __t.string(),
+  kinds: __t.string(),
+});
+export type ShipCoversSeen = __Infer<typeof ShipCoversSeen>;
 
 export const ShipDefense = __t.object("ShipDefense", {
   shipId: __t.string(),
@@ -5851,6 +5867,7 @@ export const VisibleItemRoll = __t.object("VisibleItemRoll", {
   makerName: __t.string(),
   mark: __t.u8(),
   skin: __t.string(),
+  silenced: __t.bool(),
 });
 export type VisibleItemRoll = __Infer<typeof VisibleItemRoll>;
 
@@ -5940,6 +5957,9 @@ export type VisibleShieldImpacts = __Infer<typeof VisibleShieldImpacts>;
 
 export const VisibleShipBarrels = __t.object("VisibleShipBarrels", {});
 export type VisibleShipBarrels = __Infer<typeof VisibleShipBarrels>;
+
+export const VisibleShipCovers = __t.object("VisibleShipCovers", {});
+export type VisibleShipCovers = __Infer<typeof VisibleShipCovers>;
 
 export const VisibleShipDescriptions = __t.object("VisibleShipDescriptions", {});
 export type VisibleShipDescriptions = __Infer<typeof VisibleShipDescriptions>;

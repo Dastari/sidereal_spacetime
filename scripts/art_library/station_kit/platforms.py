@@ -1,4 +1,5 @@
 """Shield pylons and their two feet: a frame on whole roof tiles, or a platform that stands off the hull on an arm.
+The same platform, larger, for the guns of a station.
 
 `rim` and `arm` take their size, so guns and pylons share one look. A platform lies in the XY plane round the
 origin with its arm towards +Y; `top` is the height of its deck."""
@@ -144,3 +145,17 @@ def _(p):
 @piece("platform.pylon.arm", (3, 2, 1), "1.8 m of the arm from a pylon's platform to the hull, along +Y")
 def _(p):
     arm(p, ARM_STEP, PYLON_K)
+
+
+GUN_R = 5.6
+GUN_K = min(1.0, 0.42 + GUN_R / 13.6)
+
+
+@piece("platform.gun", (12, 12, 1), "Platform for guns, bare: their mounts stand on its deck, at 0", ("light",))
+def _(p):
+    rim(p, GUN_R)
+
+
+@piece("platform.gun.arm", (4, 2, 1), "1.8 m of the arm from a gun platform to the hull, along +Y")
+def _(p):
+    arm(p, ARM_STEP, GUN_K)

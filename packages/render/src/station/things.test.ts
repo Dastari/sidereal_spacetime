@@ -1,4 +1,3 @@
-import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { stationFurnishWalls } from "@sidereal/content/station-furnish";
 import {
@@ -9,33 +8,15 @@ import { hostedStation, wingToStation } from "@sidereal/sim/station-structure";
 import {
   stationFurnishDress,
   stationFurnishFixtures,
-  stationFurnishRow,
 } from "../station-furnish/furnish";
-import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
+import { stationFurnishTestKit } from "../station-furnish/furnish-test-kit";
 import { castStationCursor, stationCursorBodies } from "./cursor";
 import { createStationGeometry } from "./geometry";
 import { stationRoomLayout } from "./layout";
 import { createStationPieces } from "./pieces";
 import { createStationThings, type StationThingLook } from "./things";
 
-const folder = new URL(
-  "../../../../assets/runtime/station/furnish-r005/",
-  import.meta.url,
-);
-const kit = createStationKit(
-  readdirSync(folder)
-    .filter((name) => name.endsWith(".glb"))
-    .flatMap((name) => {
-      const file = readFileSync(new URL(name, folder));
-      return readStationKitFile(
-        file.buffer.slice(
-          file.byteOffset,
-          file.byteOffset + file.byteLength,
-        ) as ArrayBuffer,
-      );
-    }),
-  stationFurnishRow,
-);
+const kit = stationFurnishTestKit();
 const pieces = createStationPieces({
   dress: stationFurnishDress(kit),
   fixture: stationFurnishFixtures(kit),

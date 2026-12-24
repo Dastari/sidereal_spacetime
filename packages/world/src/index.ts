@@ -226,6 +226,11 @@ import {
 import * as evaDocking from "./eva-docking";
 import * as runningDark from "./ship-running-dark";
 import {
+  fitShipCover as fitCover,
+  visibleShipCovers as shipCoversSeen,
+} from "./ship-covers";
+import { shipCover, visibleShipCoversProjection } from "./ship-covers-tables";
+import {
   ownRunningDarkProjection,
   shipRunningDark,
   visibleRunningDarkProjection,
@@ -498,6 +503,7 @@ import {
 import * as inventory from "./inventory";
 import * as inventoryOperations from "./inventory-operations";
 import * as inventoryConsumables from "./inventory-consumables";
+import { fitSilencer } from "./silencers";
 import * as inventoryLiquids from "./inventory-liquids";
 import {
   shipCargoContainer,
@@ -914,6 +920,7 @@ const db = schema(
     shipPowerState,
     shipRunning,
     shipRunningDark,
+    shipCover,
     shipCharge,
     shipRunningOrder,
     pilotLayoutReceipt,
@@ -2292,6 +2299,16 @@ export const useInventoryItem = db.reducer(
   },
   auth.gameAction(alive(inventoryConsumables.useInventoryItem), true),
 );
+/** Put a silencer on a gun; an empty `silencerId` takes the one it has off. */
+export const fitGunSilencer = db.reducer(
+  {
+    gunId: t.string(),
+    silencerId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(fitSilencer), true),
+);
 /** Additive (#470): stop the player's own running medkit use. The medkit is kept. */
 export const cancelMedkitUse = db.reducer(
   {},
@@ -2999,6 +3016,22 @@ export const visibleShipsRunningDark = db.view(
   { name: "visible_ships_running_dark", public: true },
   t.array(visibleRunningDarkProjection),
   auth.gameView(runningDark.visibleShipsRunningDark),
+);
+/** Fit a carried cover to the own ship, or take it off (`content/ship-covers.ts`). */
+export const fitShipCover = db.reducer(
+  {
+    shipId: t.string(),
+    kind: t.string(),
+    on: t.bool(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(fitCover), true),
+);
+export const visibleShipCovers = db.view(
+  { name: "visible_ship_covers", public: true },
+  t.array(visibleShipCoversProjection),
+  auth.gameView(shipCoversSeen),
 );
 export const setShipDefense = db.reducer(
   { shipId: t.string(), enabled: t.bool() },

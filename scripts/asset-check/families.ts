@@ -1,4 +1,5 @@
 /** Puts versions, sizes and recolours of one thing into one row of the table. */
+import { MACHINE } from "./folders";
 import type { Row } from "./list";
 
 const words = (id: string) => {
@@ -207,6 +208,10 @@ export function familyOf(row: Row): { family: string; title: string } {
   const { id, kind, source } = row;
   if (kind === "Station structure")
     return apply(STATION, id) ?? { family: id, title: words(id) };
+  if (id.startsWith(MACHINE)) {
+    const name = id.slice(MACHINE.length).split(".")[0]!;
+    return { family: `system.${name}`, title: words(`system.${name}`) };
+  }
   if (kind === "Station furniture" && !source.startsWith("crew"))
     return (
       apply(FURNITURE, id) ?? {

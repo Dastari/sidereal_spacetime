@@ -37,16 +37,18 @@ async function loadGroundItem(
 ) {
   const worn = wornModel(d);
   if (worn) return loadWornItem(scene, d, worn, own);
-  const asset = await SceneLoader.LoadAssetContainerAsync(
-    "",
-    groundItemMeshUrl(d),
-    scene,
-    undefined,
-    ".glb",
-  );
-  const model = itemModel(d);
+  const load = (url: string) =>
+      SceneLoader.LoadAssetContainerAsync("", url, scene, undefined, ".glb"),
+    model = itemModel(d);
+  const [asset, silencer] = await Promise.all([
+    load(groundItemMeshUrl(d)),
+    model?.silencer && load(model.silencer.far),
+  ]);
   if (model)
-    return { asset, root: placeItemModel(scene, asset, model, d.crewItemId) };
+    return {
+      asset,
+      root: placeItemModel(scene, asset, model, d.crewItemId, silencer),
+    };
   asset.addAllToScene();
   const root = new TransformNode("item-model", scene);
   for (const node of asset.rootNodes) node.parent = root;
