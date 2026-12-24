@@ -25,6 +25,7 @@ import { createDeveloperOutliner } from "./outliner";
 import { createDeveloperPeople } from "./people";
 import { createDeveloperStories } from "./stories";
 import { createDeveloperSystem } from "./system";
+import { createDeveloperVessels } from "./vessels";
 import { createTalkWindow } from "../talk";
 import { npcProfile } from "@sidereal/content/npcs";
 
@@ -1310,6 +1311,252 @@ const storiesPage: KitPage = {
     };
   },
 };
+const vesselsPage: KitPage = {
+  id: "vessels",
+  title: "Vessels",
+  create(ui) {
+    const room = createDeveloperVessels(ui, "sample-vessels");
+    let selected: string | undefined = "draft:wren-mk2";
+    const select = (next: string) => {
+      selected = next;
+      ui.invalidate();
+    };
+    return ({ area }) => {
+      const h = Math.max(area.h, 760);
+      drawDeveloperBar(
+        ui,
+        { x: area.x, y: area.y, w: area.w, h: DEVELOPER_BAR },
+        {
+          workspaces: [
+            { id: "world", label: "World", icon: iconPainter("globe") },
+            { id: "vessels", label: "Vessels", icon: iconPainter("ship") },
+            {
+              id: "definitions",
+              label: "Definitions",
+              icon: iconPainter("book"),
+            },
+            {
+              id: "systems",
+              label: "Star systems",
+              icon: iconPainter("galaxy"),
+            },
+          ],
+          workspace: "vessels",
+          openWorkspace: nothing,
+          world: { label: "SHIP DRAFTS", tone: "warning" },
+          access:
+            "Publishing writes a design revision · live ships stay untouched",
+          history: {
+            undo: { label: "Moved Chair", run: nothing },
+            redo: undefined,
+          },
+          search: nothing,
+          leave: nothing,
+        },
+      );
+      room.draw(
+        {
+          x: area.x + 12,
+          y: area.y + DEVELOPER_BAR + 10,
+          w: area.w - 24,
+          h: h - DEVELOPER_BAR - 22,
+        },
+        {
+          outliner: {
+            title: "Vessels",
+            icon: "ship",
+            nodes: [
+              {
+                id: "group-drafts",
+                label: "Drafts",
+                icon: iconPainter("edit"),
+                badge: { label: "2" },
+                children: [
+                  {
+                    id: "draft:wren-mk2",
+                    label: "Wren Courier Mk II",
+                    detail: "3 steps · rev 4",
+                    badge: { label: "Draft", tone: "warning" },
+                  },
+                  {
+                    id: "draft:heron-cargo",
+                    label: "Heron Extended Bay",
+                    detail: "1 step · rev 2",
+                    badge: { label: "Draft", tone: "warning" },
+                  },
+                ],
+              },
+              {
+                id: "group-published",
+                label: "Published revisions",
+                icon: iconPainter("check"),
+                badge: { label: "1" },
+                children: [
+                  {
+                    id: "design:bp:wren-rev1",
+                    label: "Wren (rev 1)",
+                    detail: "Published rev 1 · courier · size S",
+                    badge: { label: "Rev 1", tone: "success" },
+                  },
+                ],
+              },
+              {
+                id: "group-authored",
+                label: "Ship designs",
+                icon: iconPainter("ship"),
+                badge: { label: "3" },
+                children: [
+                  {
+                    id: "design:fed.s.wren-plan",
+                    label: "Wren",
+                    detail: "courier · size S",
+                  },
+                  {
+                    id: "design:fed.m.heron-plan",
+                    label: "Heron",
+                    detail: "freighter · size M",
+                  },
+                  {
+                    id: "design:fed.s.kite-plan",
+                    label: "Kite",
+                    detail: "scout · size S",
+                    badge: { label: "Plan" },
+                  },
+                ],
+              },
+            ],
+            total: 6,
+            selected,
+            select,
+            goTo: select,
+            add: { label: "New draft", run: nothing },
+          },
+          stage: {
+            title: "WREN COURIER MK II",
+            detail: "Draft · from Wren (rev 1) · 3 steps · rev 4",
+            badge: { label: "Draft · 3 changes vs published", tone: "warning" },
+            tools: [
+              {
+                id: "rename",
+                label: "Rename",
+                text: true,
+                icon: iconPainter("edit"),
+                action: nothing,
+              },
+              {
+                id: "steps",
+                label: "Steps",
+                text: true,
+                icon: iconPainter("clock"),
+                action: nothing,
+              },
+              {
+                id: "export",
+                label: "Export JSON",
+                text: true,
+                icon: iconPainter("download"),
+                action: nothing,
+              },
+              {
+                id: "import",
+                label: "Import JSON",
+                text: true,
+                icon: iconPainter("upload"),
+                action: nothing,
+              },
+            ],
+            launch: {
+              label: "Open on 3D bench",
+              detail:
+                "Place, move, swap, or remove modules and cabin pieces on the shared 3D ship bench.",
+              run: nothing,
+            },
+            stats: [
+              {
+                id: "power",
+                label: "Power",
+                value: "4.4 / 6.0 MW",
+                delta: "+0.6 MW",
+                tone: "success",
+              },
+              { id: "thrust", label: "Thrust", value: "180 kN" },
+              { id: "mass", label: "Mass", value: "44.2 t", delta: "+1.4 t" },
+              {
+                id: "cargo",
+                label: "Cargo",
+                value: "36 m³",
+                delta: "+12 m³",
+                tone: "success",
+              },
+              { id: "crew", label: "Crew seats", value: "2" },
+              { id: "pieces", label: "Pieces", value: "15", delta: "+1" },
+            ],
+            checks: [
+              {
+                id: "warn-1",
+                severity: "warning",
+                text: "Power reserve drops to 26% under full boost",
+              },
+            ],
+            note: "Publishing creates an immutable design revision. Live ships are never modified here (refit and capture stay in World).",
+          },
+          inspector: {
+            title: "WREN COURIER MK II",
+            detail: "Draft · rev 4",
+            groups: [
+              {
+                id: "design",
+                title: "Design",
+                fields: [
+                  {
+                    id: "base",
+                    label: "Base design",
+                    kind: "fact",
+                    value: "Wren (rev 1)",
+                  },
+                  { id: "role", label: "Role", kind: "fact", value: "Courier" },
+                  { id: "size", label: "Size class", kind: "fact", value: "S" },
+                  {
+                    id: "edited",
+                    label: "Updated by",
+                    kind: "fact",
+                    value: "Admin",
+                  },
+                ],
+              },
+            ],
+            changes: [
+              {
+                id: "add-rack",
+                group: "Interior",
+                label: "Added Cargo rack",
+                after: "Cargo rack",
+              },
+              {
+                id: "move-chair",
+                group: "Interior",
+                label: "Moved Chair",
+                before: "(4.0, 0.4)",
+                after: "(5.4, 0.4)",
+              },
+              {
+                id: "swap-drive",
+                group: "Hull",
+                label: "Replaced Thruster",
+                before: "Small ion drive",
+                after: "Tuned ion drive",
+              },
+            ],
+            primary: { label: "Publish rev 2…", run: nothing },
+            secondary: { label: "Remove draft", danger: true, run: nothing },
+          },
+        },
+      );
+      return h;
+    };
+  },
+};
+
 export const pages: readonly KitPage[] = [
   parts,
   changes,
@@ -1318,4 +1565,5 @@ export const pages: readonly KitPage[] = [
   peoplePage,
   musicPage,
   storiesPage,
+  vesselsPage,
 ];

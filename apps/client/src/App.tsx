@@ -1307,7 +1307,7 @@ export default function App({
   });
   openBuilder.current = builder.open;
   developerOpen.current = developer.active || builder.active;
-  onBench.current = builder.active;
+  onBench.current = builder.active || developer.onBench();
   openDeveloper.current = developer.open;
   developerField.current = developer.rocks;
   developerBuilt.current = () =>
