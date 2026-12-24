@@ -196,6 +196,7 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
       outer: "personnel-outer",
       normal: "starboard",
       hullButton: [16.5, -6],
+      lockButton: [17, -5.5, "aft"],
       hallButton: [16.5, -3],
       hallNormal: "port",
     },

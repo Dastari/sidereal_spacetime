@@ -180,6 +180,7 @@ export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
       outer: "lock-outer",
       normal: "starboard",
       hullButton: [20.5, -5],
+      lockButton: [20, -4.5, "fore"],
       hallButton: [20.5, -1],
       hallNormal: "port",
     },

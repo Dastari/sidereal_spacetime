@@ -185,6 +185,7 @@ export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
       outer: "hold-outer",
       normal: "starboard",
       hullButton: [12.5, -5],
+      lockButton: [12, -4.5, "fore"],
       hallButton: [12.5, -1],
       hallNormal: "port",
     },

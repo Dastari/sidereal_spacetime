@@ -170,6 +170,7 @@ export const CRESCENT_PLAN: ShipPrefabDocumentV1 = prefab({
       outer: "lock-outer",
       normal: "starboard",
       hullButton: [14.5, -5],
+      lockButton: [14, -4.5, "fore"],
       hallButton: [14.5, -1],
       hallNormal: "port",
     },

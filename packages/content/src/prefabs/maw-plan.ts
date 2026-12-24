@@ -270,7 +270,7 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
       outer: "throat-outer",
       normal: "fore",
       hullButton: [28, -2.5],
-      hallButton: [17.5, 1],
+      hallButton: [16.5, 1],
       hallNormal: "starboard",
     },
   }),

@@ -30,7 +30,7 @@ import {
   prefabWalkFrame,
 } from "./prefab-construction";
 import { prefabConstructionSpawnPreference } from "./prefab-deck-objects";
-import { reachablePanel, shipLogicModel } from "./ship-logic-model";
+import { inDoorway, reachablePanel, shipLogicModel } from "./ship-logic-model";
 import { shipBuildProblems } from "./ship-build-check";
 import { walkPlan } from "./ship-plan-walk";
 import { every } from "@sidereal/content/test-every";
@@ -335,6 +335,24 @@ describe("the place where people wake", () => {
       "fixture.approach",
     );
   });
+});
+
+it("nobody who presses a lock button stands in a door", () => {
+  // Left: the pinned Lumen, and two locks without another free wall. There one steps clear.
+  const left = [LUMEN_PLAN, SHUTTLE_PLAN, JACKAL_PLAN];
+  every(
+    PLANS.filter((ship) => !left.includes(ship)).map(
+      (ship) => [ship.id, ship] as const,
+    ),
+    (_, ship) => {
+      const { doors, panels } = shipLogicModel(ship, catalog)!;
+      const blocked = panels.filter(
+        ({ side, front }) =>
+          side === "interior" && doors.some((door) => inDoorway(door, front)),
+      );
+      expect(blocked.map(({ deviceId }) => deviceId)).toEqual([]);
+    },
+  );
 });
 
 it("the shuttle has a lock button within reach in each of its three rooms", () => {
