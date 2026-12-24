@@ -390,13 +390,24 @@ export function effectsOf(
 ): CharacterEffects {
   if (!characterId || !db.characterTalent || !db.characterSkill)
     return NO_EFFECTS;
-  const nodes = [...db.characterTalent.by_character.filter(characterId)].map(
-    (r) => r.node,
-  );
+  const hasTalents =
+    typeof db.characterTalent.count !== "function" ||
+    db.characterTalent.count() > 0n;
+  const hasSkills =
+    typeof db.characterSkill.count !== "function" ||
+    db.characterSkill.count() > 0n;
+  if (!hasTalents && !hasSkills) return NO_EFFECTS;
+  const nodes = hasTalents
+    ? [...db.characterTalent.by_character.filter(characterId)].map(
+        (r) => r.node,
+      )
+    : [];
   const skills: Partial<Record<SkillId, number>> = {};
-  for (const row of db.characterSkill.by_character.filter(characterId))
-    if ((SKILL_IDS as readonly string[]).includes(row.skill))
-      skills[row.skill as SkillId] = Number(row.experience);
+  if (hasSkills) {
+    for (const row of db.characterSkill.by_character.filter(characterId))
+      if ((SKILL_IDS as readonly string[]).includes(row.skill))
+        skills[row.skill as SkillId] = Number(row.experience);
+  }
   if (!nodes.length && !Object.keys(skills).length) return NO_EFFECTS;
   return characterEffects(nodes, skills);
 }

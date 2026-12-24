@@ -2171,17 +2171,31 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       shipPower.legacyQueuedPowerDamageLoss(ctx, event, fitting),
     );
     runningDark.stepRunningDark(ctx, shipDocked);
-    shipPower.stepShipPower(ctx);
-    stepStationEconomy(ctx, previous?.last);
-    stepDeliveryShips(ctx, previous?.last);
-    // Each star system's contact island advances once for all admitted ships/bodies,
-    // never inside the legacy per-owner loop below. The first one keeps the statistics.
-    // Per-step read caches avoid deserializing the same large constructionInstance (~30 kB)
-    // and constructionFlightCompiled (~19 kB) rows repeatedly across hooks (#361).
     const instanceCache = new Map<
       string,
       ReturnType<typeof ctx.db.constructionInstance.id.find>
     >();
+    const shipExistsCache = new Map<string, boolean>();
+    const stationCache = new Map<
+      string,
+      ReturnType<typeof ctx.db.station.shipId.find>
+    >();
+    shipPower.stepShipPower(ctx, {
+      instances: instanceCache,
+      ships: shipExistsCache,
+      stations: stationCache,
+    });
+    const shipCountBeforeEconomy = ctx.db.ship.count();
+    stepStationEconomy(ctx, previous?.last);
+    stepDeliveryShips(ctx, previous?.last);
+    if (ctx.db.ship.count() !== shipCountBeforeEconomy) {
+      shipExistsCache.clear();
+      stationCache.clear();
+    }
+    // Each star system's contact island advances once for all admitted ships/bodies,
+    // never inside the legacy per-owner loop below. The first one keeps the statistics.
+    // Reuse the per-step constructionInstance cache populated by stepShipPower and cache
+    // constructionFlightCompiled (~19 kB) rows across hooks (#361).
     const instanceOf = (shipId: string) => {
       if (!instanceCache.has(shipId))
         instanceCache.set(shipId, ctx.db.constructionInstance.id.find(shipId));
@@ -2275,6 +2289,21 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     }
     const stepSystem = (id: string) =>
       stepSharedWorld(ctx, id, {
+        preRead: {
+          shipExists: (shipId) => {
+            if (shipExistsCache.has(shipId))
+              return shipExistsCache.get(shipId)!;
+            const exists = Boolean(ctx.db.ship.id.find(shipId));
+            shipExistsCache.set(shipId, exists);
+            return exists;
+          },
+          stationOf: (shipId) => {
+            if (stationCache.has(shipId)) return stationCache.get(shipId);
+            const row = ctx.db.station.shipId.find(shipId);
+            stationCache.set(shipId, row);
+            return row;
+          },
+        },
         clock: {
           previousTick: (previous?.last ?? 0n) / STEP_MICROS,
           steps: previous?.physicsSteps ?? 0,
@@ -2418,7 +2447,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         },
         zones: (systemId, ships, trace, tick) =>
           stepZones(ctx, systemId, ships, trace, tick),
-        canPilot: (characterId, shipId, definition) => {
+        canPilot: (characterId, shipId, definition, shipMotion) => {
           const actor = ctx.db.character.id.find(characterId);
           return (
             !!actor &&
@@ -2437,6 +2466,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
                       instance: instanceOf(shipId),
                       flight: definition,
                       inputLeaseVerified: true,
+                      binding: bindingOf(shipId),
+                      shipMotion,
                       corePowered:
                         !instanceOf(shipId) ||
                         !combatDamage.prefabBindingOf(instanceOf(shipId)!) ||
@@ -2537,7 +2568,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (
         admitted &&
         !combatDamage.isDead(ctx, actor.id) &&
-        !transitGate.isShipLockedInTransit(ctx.db, actor.shipId)
+        !(lockedTransitShips
+          ? lockedTransitShips.has(actor.shipId)
+          : transitGate.isShipLockedInTransit(ctx.db, actor.shipId))
       ) {
         exploration.stepExploration(ctx, actor);
         // Once a second is enough to notice a stop at a station.

@@ -156,8 +156,17 @@ function fuelOf(banks: readonly Tank[]) {
   };
 }
 /** Whole litres, as the card of a tank shows them. */
-function tanksOf(db: FuelDb, shipId: string, banks: readonly Tank[]) {
+function tanksOf(
+  db: FuelDb,
+  shipId: string,
+  banks: readonly Tank[],
+  mountById?: ReadonlyMap<string, string>,
+) {
   return banks.flatMap(({ id, remainingL, capacityL }): ShownTank[] => {
+    const mountId = mountById?.get(id);
+    if (mountId !== undefined) {
+      return [{ id, mountId, remainingL: Math.floor(remainingL), capacityL }];
+    }
     const device = db.shipPowerDevice.id.find(id);
     return device?.shipId === shipId
       ? [
@@ -172,9 +181,16 @@ function tanksOf(db: FuelDb, shipId: string, banks: readonly Tank[]) {
   });
 }
 /** After any change of what is in the tanks of a ship, or of which are installed. */
-export function syncFuel(db: FuelDb & ShownDb, shipId: string) {
+export function syncFuel(
+  db: FuelDb & ShownDb,
+  shipId: string,
+  preRead?: {
+    banks?: readonly Tank[];
+    mountById?: ReadonlyMap<string, string>;
+  },
+) {
   if ((!db.shipFuelMeter && !db.shipFuelShown) || !db.shipTanksShown) return;
-  const banks = fuelIn(db, shipId);
+  const banks = preRead?.banks ?? fuelIn(db, shipId);
   const fuel = fuelOf(banks);
   if (db.shipFuelMeter && db.shipRunningOrder) {
     const id = ensureRunId(db as unknown as RunningDb, shipId);
@@ -193,7 +209,7 @@ export function syncFuel(db: FuelDb & ShownDb, shipId: string) {
   }
   show(db.shipTanksShown, {
     shipId,
-    tanksJson: JSON.stringify(tanksOf(db, shipId, banks)),
+    tanksJson: JSON.stringify(tanksOf(db, shipId, banks, preRead?.mountById)),
   });
 }
 /** False once after the release that adds the rows, or when an operator removed one. */
