@@ -95,12 +95,9 @@ describe("every ship plan", () => {
       (_, ship) => expect(shipBuildProblems(ship, catalog)).toEqual([]),
     ));
 
-  // The Lumen gets its chair when its pin changes the next time.
   it("is flown from a chair before the console", () =>
     every(
-      PLANS.filter((ship) => ship !== LUMEN_PLAN).map(
-        (ship) => [ship.id, ship] as const,
-      ),
+      PLANS.map((ship) => [ship.id, ship] as const),
       (_, ship) => expect(prefabPilotChair(ship, catalog)).toBeTruthy(),
     ));
 
@@ -338,8 +335,8 @@ describe("the place where people wake", () => {
 });
 
 it("nobody who presses a lock button stands in a door", () => {
-  // Left: the pinned Lumen, and two locks without another free wall. There one steps clear.
-  const left = [LUMEN_PLAN, SHUTTLE_PLAN, JACKAL_PLAN];
+  // Two locks have no other free wall. There one steps clear.
+  const left = [SHUTTLE_PLAN, JACKAL_PLAN];
   every(
     PLANS.filter((ship) => !left.includes(ship)).map(
       (ship) => [ship.id, ship] as const,
