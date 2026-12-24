@@ -32,7 +32,6 @@ import { configureStructuralDetail } from "../../packages/render/src/prefab-ship
 import { publishedShipAccessBytes } from "../../packages/render/src/prefab-ship/wayfarer-access-assets";
 import { loadPrefabShipPresentation } from "../../packages/render/src/prefab-ship-presentation";
 import { createRemoteShipExteriors } from "../../packages/render/src/prefab-ship/remote-exteriors";
-import { configureShipSkin } from "../../packages/render/src/structure/skin";
 import {
   componentPaint,
   componentWears,
@@ -50,6 +49,13 @@ import {
   authoredThemeSlot,
   loadAuthoredStudy,
 } from "../../packages/render/src/prefab-ship/wayfarer-authored-study";
+import {
+  characterEquipmentFromInventory,
+  INVENTORY_DEFINITIONS,
+} from "@sidereal/content/inventory";
+import { createVoxelCrewVisual } from "../../packages/render/src/crew/voxel-crew";
+import { createVoxelCrewOutfit } from "../../packages/render/src/crew/voxel-crew-outfit";
+import { configureShipSkin } from "../../packages/render/src/structure/skin";
 import { configureShipStructure } from "../../packages/render/src/structure/switch";
 
 const params = new URLSearchParams(location.search),
@@ -376,6 +382,53 @@ void (async () => {
       view === "deck",
     ))!,
     [ox, oy] = prefabOrigin(doc);
+  /** Metres of the plan of this ship to a place in the picture. */
+  const place = (node: TransformNode, text: string) => {
+    const [x, y, turn = 0] = text.split(",").map(Number) as [
+      number,
+      number,
+      number?,
+    ];
+    node.position.set(oy - y, 0, ox - x);
+    node.rotation.y = (turn * Math.PI) / 180;
+  };
+  // `beside=fed.s.wren-plan:x,y`: another ship, the middle of its deck there.
+  const [other, at] = params.get("beside")?.split(":") ?? [];
+  if (other && at) {
+    const second = new TransformNode("second ship", scene);
+    await loadPrefabShipPresentation(
+      scene,
+      second,
+      JSON.stringify({
+        prefab: { document: prefabById(other)!, catalog: catalog.revision },
+      }),
+      undefined,
+      undefined,
+      publishedShipAccessBytes,
+      view === "deck",
+    );
+    place(second, at);
+  }
+  // `person=x,y,degrees`: somebody of 1.8 m, as a measure.
+  const stands = params.get("person");
+  if (stands) {
+    const feet = new TransformNode("person", scene),
+      crew = await createVoxelCrewVisual(scene, feet),
+      outfit = createVoxelCrewOutfit(scene, crew),
+      look = {
+        equippedComponents: characterEquipmentFromInventory(
+          INVENTORY_DEFINITIONS.filter(({ id }) =>
+            params.get("wears")?.split(",").includes(id),
+          ).map(({ id, equipSlot }) => ({
+            definitionId: id,
+            equipmentSlot: equipSlot!,
+          })),
+        ),
+      };
+    crew.customize(look);
+    outfit.apply(look);
+    place(feet, stands);
+  }
   // `open`: how far the doors stand open. Without it the room doors are half open,
   // so that both leaves and the way through show.
   const open = Number(params.get("open") ?? 0.43),

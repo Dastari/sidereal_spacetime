@@ -939,7 +939,7 @@ export function noseSide(
     pen.prism(
       "nose.cheek",
       "plate",
-      dark ? "secondary" : "primary",
+      nose.small ? "accent" : dark ? "secondary" : "primary",
       "along",
       // A hair lower than the roof.
       [...below(profile, top - 0.4), [0, top - 0.4]],
