@@ -123,7 +123,9 @@ export function openShipSystemsService(
         ?.id ??
       "";
     const hullEntries =
-      ready && shipId ? hullDamageDirectoryEntries(db, shipId) : [];
+      ready && shipId
+        ? hullDamageDirectoryEntries(db, shipId, source?.doc)
+        : [];
     const mountEntries =
       baseDirectory && shipId
         ? enrichMountDirectoryEntries(

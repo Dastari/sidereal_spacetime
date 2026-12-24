@@ -23,15 +23,15 @@ function makeSampleState(
     ...(integrityA < 1
       ? [
           {
-            id: "hull:ship-1:0:12:4:16",
+            id: "hull:bridge-port",
             group: "Hull" as const,
-            name: "Hull Deck 1 (0.8, 0.3)",
-            status: `${Math.round(integrityA * 100)}% integrity · 1.8 m`,
-            details: ["Cell 0:12:4:16 at (0.78, 0.28, 1.03) m"],
+            name: "Hull at the bridge, port side",
+            status: "1.8 m",
+            details: [],
             links: [],
             ports: [],
             hullRepair: {
-              spotId: "ship-1:0:12:4:16",
+              spotId: "bridge-port",
               deckIndex: 0,
               integrity: integrityA,
               distanceM: 1.8,
@@ -49,15 +49,15 @@ function makeSampleState(
     ...(integrityB < 1
       ? [
           {
-            id: "hull:ship-1:0:84:12:16",
+            id: "hull:engine-starboard",
             group: "Hull" as const,
-            name: "Hull Deck 1 (5.3, 0.8)",
-            status: `${Math.round(integrityB * 100)}% integrity · 6.4 m`,
-            details: ["Cell 0:84:12:16 at (5.28, 0.78, 1.03) m"],
+            name: "Hull at the engine room, starboard side",
+            status: "6.4 m",
+            details: [],
             links: [],
             ports: [],
             hullRepair: {
-              spotId: "ship-1:0:84:12:16",
+              spotId: "engine-starboard",
               deckIndex: 0,
               integrity: integrityB,
               distanceM: 6.4,
@@ -76,15 +76,16 @@ function makeSampleState(
       status: socketedItemId
         ? `Fitted · ${socketedName}`
         : frameInstalled
-          ? "Empty frame · interior.sm"
+          ? "Empty frame"
           : "No frame installed",
       details: ["Interior utility mount on Deck 1"],
       links: ["Main power bus"],
-      ports: ["power.in", "power.out"],
+      ports: ["Power · in", "Power · out"],
       mountFit: {
         mountId: "aux-bat-1",
         deckId: "deck-1",
         frameKind: "interior.sm",
+        frameLabel: "Small interior mount",
         frameInstalled,
         socketedItemId,
         socketedName,
@@ -99,8 +100,7 @@ function makeSampleState(
             itemId: "part-drive-lg",
             name: "Large Main Drive",
             compatible: false,
-            refusal:
-              "Component size lg exceeds frame 'interior.sm' capacity (sm)",
+            refusal: "Too large for a small interior mount.",
           },
         ],
       },
@@ -135,11 +135,11 @@ function makeSampleState(
         error = "";
         if (patchKits < 1) {
           error = "No patch kit in your bag or aboard";
-        } else if (spotId === "ship-1:0:12:4:16") {
+        } else if (spotId === "bridge-port") {
           patchKits -= 1;
           integrityA = Math.min(1, integrityA + amount);
-        } else if (spotId === "ship-1:0:84:12:16") {
-          error = "Move within 4.0 m of the damaged hull voxel";
+        } else if (spotId === "engine-starboard") {
+          error = "Move within 4.0 m of this damaged hull spot";
         }
         invalidate();
       },
@@ -154,7 +154,7 @@ function makeSampleState(
           socketedName = "Compact Capacitor Cell";
           error = "";
         } else {
-          error = "Component size lg exceeds frame capacity (sm)";
+          error = "Too large for a small interior mount.";
         }
         invalidate();
       },
