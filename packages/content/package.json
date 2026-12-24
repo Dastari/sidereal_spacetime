@@ -38,6 +38,8 @@
     "./station-things": "./src/station-things.ts",
     "./station-furnish": "./src/station-furnish.ts",
     "./seating": "./src/seating.ts",
+    "./cabin-furniture": "./src/cabin-furniture.ts",
+    "./cabin-paint": "./src/cabin-paint.ts",
     "./station-medical-mark": "./src/station-medical-mark.ts",
     "./station-berth-board": "./src/station-berth-board.ts",
     "./station-wayfinding": "./src/station-wayfinding.ts",

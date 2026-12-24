@@ -1,5 +1,7 @@
 import { assetSha256 } from "../asset-digest";
+import cabin from "./cabin-kit.json";
 import pins from "./orbital-kit.json";
+import type { AuthoredStudyPiece } from "@sidereal/content/wayfarer-authored-study";
 import type { LocalTemplate } from "./ship-view";
 import type { DressedShip } from "@sidereal/sim/ship-dresser";
 
@@ -13,6 +15,10 @@ export function fleetMaterialChannel(name?: string) {
   if (channel === "rotor") return "metal";
   if (channel?.startsWith("gun_"))
     return channel === "gun_plate" ? "primary" : "accent";
+  if (channel?.startsWith("cab_")) {
+    const slot = channel.split("_")[1];
+    return slot === "dark" ? "trim" : slot;
+  }
   if (channel && /^(orange|hazard|yellow|blue|fabric_blue)$/.test(channel))
     return "accent";
   return channel;
@@ -120,10 +126,24 @@ export async function fleetComponents(
 // Only fixtures with identical source frames and a matching Orbital export can
 // replace an installed prop. Unrelated room furniture keeps its authored art.
 const fixtures = new Map(
-  pins.pieces
-    .filter((p) => p.id.startsWith("prop.props_"))
-    .map((p) => [p.id, p]),
+  [
+    ...pins.pieces.filter((p) => p.id.startsWith("prop.props_")),
+    // Ship furniture has only this model.
+    ...cabin.pieces,
+  ].map((p) => [p.id, p]),
 );
+/** Where ship furniture has its models; the older props have a study manifest for that. */
+export const cabinProps = (): AuthoredStudyPiece[] =>
+  cabin.pieces.map((p) => ({
+    id: p.id,
+    file: p.id + ".glb",
+    frame: "piece-local",
+    boundsMin: p.boundsMin as [number, number, number],
+    boundsMax: p.boundsMax as [number, number, number],
+    triangles: p.triangles,
+    sha256: p.sha256,
+    materials: [],
+  }));
 export async function fleetFixtures(
   rows: readonly { piece: string }[],
 ): Promise<LocalTemplate["pieces"]> {
