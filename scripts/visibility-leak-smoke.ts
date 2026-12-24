@@ -37,7 +37,7 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
     "shipId",
   ],
   visibleShipSystemEffects: ["power", "shipId"],
-  visibleActuatorExhaust: ["key", "shipId", "sourceId", "throttle"],
+  visibleActuatorExhaust: ["key", "redline", "shipId", "sourceId", "throttle"],
   visibleShipLogic: [
     "deviceId",
     "endsMicros",
