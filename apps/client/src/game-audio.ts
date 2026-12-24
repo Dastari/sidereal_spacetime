@@ -158,6 +158,10 @@ export function createGameAudio() {
       if (patch.muted === false) play("confirm");
     },
     play,
+    /** Fades a long clip out whose cause is gone. */
+    stop(cue: SoundCue) {
+      graph?.sound.stop(cue);
+    },
     weapon,
     arm(profile: string) {
       armed = profile;

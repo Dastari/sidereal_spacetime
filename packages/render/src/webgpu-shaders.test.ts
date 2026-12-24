@@ -35,6 +35,7 @@ import * as environmentShaders from "./environment/shaders";
 import { hyperspaceFragment } from "./environment/hyperspace";
 import { GATE_LOOKS } from "@sidereal/content/jump-gates";
 import { createCurtain } from "./jump-gate";
+import { createRingLight } from "./jump-gate/ring";
 import { InstrumentMotion } from "./prefab-ship/orbital-instrument-motion";
 import { createObjectOutline } from "./object-outline";
 import { createSelectionSilhouette } from "./selection-silhouette";
@@ -316,6 +317,12 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       false,
     );
     createCurtain(scene, new TransformNode("gate", scene), GATE_LOOKS.halves!);
+    createRingLight(
+      scene,
+      new TransformNode("ring gate", scene),
+      GATE_LOOKS.ring!,
+      () => Color3.White(),
+    );
     const { failures, modules } = await compileScene(scene);
     expectClean(failures, "environment shaders");
     expect(modules).toBeGreaterThanOrEqual(fragments.length * 2);

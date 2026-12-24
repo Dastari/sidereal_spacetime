@@ -13,6 +13,10 @@ import { buildShipComponentCatalog } from "@sidereal/content/ship-components-sou
 import type { DbConnection } from "@sidereal/net";
 import { worldToShip } from "@sidereal/sim/eva";
 import {
+  REPAIR_PATCH_KIT_ITEM_ID,
+  repairPatchKitsForIntegrity,
+} from "@sidereal/sim/repair-drones";
+import {
   MOUNT_FRAME_SPECS,
   isValidMountFrameKind,
   resolveShipComponentIdForItem,
@@ -55,12 +59,74 @@ function actorShipLocalPos(db: DbConnection["db"], shipId: string) {
   return { x: actor.localX, y: actor.localY, actor };
 }
 
+/** Count patch kits available for hand repair: carried bag + repair bay stock + usable crates aboard. */
+export function availablePatchKits(
+  db: DbConnection["db"],
+  shipId: string,
+): number {
+  const containers = [...(db.ownInventoryContainers?.iter() ?? [])];
+  const byId = new Map(containers.map((c) => [c.id, c]));
+  const ownItems = [...(db.ownInventoryItems?.iter() ?? [])];
+  const itemById = new Map(ownItems.map((i) => [i.id, i]));
+
+  const isCarried = (containerId: string): boolean => {
+    let cur = byId.get(containerId);
+    for (let depth = 0; depth < 6 && cur; depth++) {
+      if (!cur.parentItemId) return Boolean(cur.carried);
+      const parent = itemById.get(cur.parentItemId);
+      if (!parent) return false;
+      if (parent.equipmentSlot) return true;
+      cur = byId.get(parent.containerId);
+    }
+    return false;
+  };
+
+  const carriedIds = new Set(
+    containers
+      .filter((c) => c.kind === "grid" && isCarried(c.id))
+      .map((c) => c.id),
+  );
+  const shipCrateIds = new Set(
+    [...(db.ownShipCargoContainers?.iter() ?? [])]
+      .filter((c) => c.shipId === shipId)
+      .map((c) => c.id),
+  );
+
+  const countedItemIds = new Set<string>();
+  let total = 0;
+  for (const item of ownItems) {
+    if (
+      item.definitionId === REPAIR_PATCH_KIT_ITEM_ID &&
+      !item.equipmentSlot &&
+      (carriedIds.has(item.containerId) || shipCrateIds.has(item.containerId))
+    ) {
+      countedItemIds.add(item.id);
+      total += Math.max(0, item.quantity ?? 1);
+    }
+  }
+  for (const item of db.ownReachableCargoItems?.iter() ?? []) {
+    if (
+      !countedItemIds.has(item.id) &&
+      item.definitionId === REPAIR_PATCH_KIT_ITEM_ID &&
+      shipCrateIds.has(item.containerId)
+    ) {
+      countedItemIds.add(item.id);
+      total += Math.max(0, item.quantity ?? 1);
+    }
+  }
+  for (const bay of db.ownRepairBays?.iter() ?? []) {
+    if (bay.shipId === shipId) total += Math.max(0, bay.patches ?? 0);
+  }
+  return total;
+}
+
 /** Build `Hull` tab directory entries from `ownShipVoxelDamage` for `shipId`. */
 export function hullDamageDirectoryEntries(
   db: DbConnection["db"],
   shipId: string,
 ): ComponentDirectory {
   const pos = actorShipLocalPos(db, shipId);
+  const kitsHave = availablePatchKits(db, shipId);
   const rows = [...(db.ownShipVoxelDamage?.iter() ?? [])].filter(
     (r) => r.shipId === shipId && r.integrity < 1,
   );
@@ -70,6 +136,10 @@ export function hullDamageDirectoryEntries(
       ? voxelRepairDistanceM(pos.x, pos.y, row)
       : Number.POSITIVE_INFINITY;
     const inReach = distanceM <= VOXEL_REPAIR_REACH_M + 1e-6;
+    const kitsNeeded = repairPatchKitsForIntegrity(
+      Math.max(0.01, 1 - row.integrity),
+    );
+    const hasKits = kitsHave >= kitsNeeded;
     const pct = Math.round(row.integrity * 100);
     return {
       id: `hull:${row.id}`,
@@ -88,10 +158,12 @@ export function hullDamageDirectoryEntries(
         distanceM: Number.isFinite(distanceM) ? distanceM : 999,
         reachM: VOXEL_REPAIR_REACH_M,
         inReach,
-        refusal: inReach
-          ? undefined
-          : `Move within ${VOXEL_REPAIR_REACH_M.toFixed(1)} m of this damaged hull spot`,
-        materialNote: "No materials required (server rule pending)",
+        refusal: !inReach
+          ? `Move within ${VOXEL_REPAIR_REACH_M.toFixed(1)} m of this damaged hull spot`
+          : !hasKits
+            ? "No patch kit in your bag or aboard"
+            : undefined,
+        materialNote: `${kitsNeeded} ${kitsNeeded === 1 ? "PATCH KIT" : "PATCH KITS"} · YOU HAVE ${kitsHave}`,
       },
     };
   });

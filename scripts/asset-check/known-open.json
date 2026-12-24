@@ -94,5 +94,14 @@
   "shipyard.equipment.command-console": ["pivot"],
   "prop.props_bridge.command_station": ["pivot"],
   "prop.props_lounge.shelf_unit": ["pivot"],
-  "fence.gate.2": ["pivot", "#810"]
+  "fence.gate.2": ["pivot", "#810"],
+  "rack.pipe.6": ["pivot", "#810"],
+  "riser.cool.xl": ["pivot", "#810"],
+  "riser.cool.xxl": ["pivot", "#810"],
+  "riser.power.xl": ["pivot", "#810"],
+  "riser.power.xxl": ["pivot", "#810"],
+  "riser.fuel.xl": ["pivot", "#810"],
+  "riser.fuel.xxl": ["pivot", "#810"],
+  "riser.tank": ["pivot", "#810"],
+  "riser.pump": ["pivot", "#810"]
 }

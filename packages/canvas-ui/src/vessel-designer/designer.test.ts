@@ -1,0 +1,164 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { kitFixture } from "../kit/test-fixture";
+import {
+  createDesignerReview,
+  createShipDesigner,
+  designerLayout,
+  type ShipDesignerProps,
+} from ".";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+function open(width: number, over: Partial<ShipDesignerProps> = {}) {
+  const f = kitFixture(width, 800),
+    screen = createShipDesigner(f.ui),
+    calls = { pick: vi.fn(), review: vi.fn(), undo: vi.fn(), out: vi.fn() };
+  const props: ShipDesignerProps = {
+    ...{ title: "Ship builder", shipName: "Wren" },
+    place: "Berth",
+    undo: { label: "Add Chair", run: calls.undo },
+    leave: () => {},
+    shelf: {
+      groups: [
+        {
+          id: "machines",
+          label: "Machines",
+          icon: "reactor",
+          note: "Only machines that fit on the floor are here.",
+          parts: [
+            {
+              id: "bunk",
+              name: "Crew bunk",
+              size: "2 × 1 tiles",
+              price: "600 cr",
+            },
+            { id: "core", name: "Core", price: "9 cr", off: "Sold out" },
+          ],
+        },
+      ],
+      pick: calls.pick,
+    },
+    piece: {
+      name: "Table",
+      detail: "CABIN",
+      actions: [
+        { id: "out", label: "Take out", icon: "remove", run: calls.out },
+      ],
+    },
+    numbers: [],
+    problems: [],
+    order: {
+      prices: [{ label: "CREW BUNK", price: "600 cr" }],
+      ...{ total: "600 cr", label: "Check and pay", review: calls.review },
+    },
+    ...over,
+  };
+  f.ui.draw = () => void screen.draw(props);
+  f.ui.paint();
+  return { ...f, calls };
+}
+const press = (ui: ReturnType<typeof open>["ui"], id: string) => {
+  const hit = ui.hits.find((h) => h.id === id);
+  if (!hit) throw Error(`No ${id}`);
+  hit.action?.();
+};
+
+test("undo, the chosen piece and the check work on every width", () => {
+  for (const width of [1920, 1366, 900, 390]) {
+    const { ui, calls } = open(width);
+    press(ui, "designer-undo");
+    press(ui, "designer-piece-out");
+    expect(calls.undo).toHaveBeenCalledOnce();
+    expect(calls.out).toHaveBeenCalledOnce();
+    if (designerLayout(width, 800).ship) {
+      press(ui, "designer-review");
+      expect(calls.review).toHaveBeenCalledOnce();
+    }
+    ui.dispose();
+  }
+});
+test("a part that cannot be had says why and cannot be taken", () => {
+  const { ui, calls } = open(1920);
+  const row = (id: string) =>
+    ui.hits.find((h) => h.id === `designer-parts:${id}`)!;
+  expect(row("core").disabled).toBe(true);
+  row("bunk").action?.();
+  expect(calls.pick).toHaveBeenCalledWith("bunk");
+  ui.dispose();
+});
+test("nobody can pay for a design with a problem", () => {
+  const { ui } = open(1920, { problems: ["The ship has no bunk."] });
+  expect(ui.hits.find((h) => h.id === "designer-review")?.disabled).toBe(true);
+  ui.dispose();
+});
+test("without money there is nothing to pay, and the problems still show", () => {
+  const { ui } = open(1920, {
+    ...{ order: undefined, problems: ["The ship has no bunk."] },
+  });
+  expect(ui.hits.some((h) => h.id === "designer-review")).toBe(false);
+  expect(ui.hits.some((h) => h.id === "designer-undo")).toBe(true);
+  ui.dispose();
+});
+test("the ship keeps an open middle between the panels", () => {
+  for (const width of [1920, 1366, 900, 390]) {
+    const { world } = designerLayout(width, 800);
+    expect(world.w).toBeGreaterThan(300);
+    expect(world.h).toBeGreaterThan(300);
+  }
+});
+
+test("the buttons for the camera do not lie under another control", () => {
+  for (const width of [1920, 1366, 900, 390]) {
+    const names = ["nearer", "farther", "turnLeft", "turnRight", "whole"],
+      camera = Object.fromEntries(names.map((name) => [name, vi.fn()])),
+      { ui } = open(width, {
+        camera: camera as unknown as ShipDesignerProps["camera"],
+      }),
+      row = ui.hits.filter((h) => h.id.startsWith("designer-camera-"));
+    expect(row).toHaveLength(5);
+    for (const { id, rect: r, action } of row) {
+      for (const { id: other, rect: q } of ui.hits)
+        if (other !== id && !other.startsWith("designer-world"))
+          expect(
+            r.x + r.w <= q.x ||
+              q.x + q.w <= r.x ||
+              r.y + r.h <= q.y ||
+              q.y + q.h <= r.y,
+            `${width}: ${id} on ${other}`,
+          ).toBe(true);
+      action?.();
+    }
+    for (const run of Object.values(camera)) expect(run).toHaveBeenCalledOnce();
+    ui.dispose();
+  }
+});
+
+test("review dialog supports a price-changed notice and custom primary label", () => {
+  const f = kitFixture(1366, 800),
+    review = createDesignerReview(f.ui),
+    accept = vi.fn();
+  f.ui.draw = () =>
+    review.draw({
+      changes: [],
+      prices: [{ label: "CREW BUNK SM", price: "1,288 cr" }],
+      total: "1,288 cr",
+      purse: "60,000 cr",
+      changed: {
+        title: "The price has changed",
+        detail: "It was 1,030 cr when this page opened, and is now 1,288 cr.",
+      },
+      acceptLabel: "Accept new price",
+      accept,
+      closed: () => {},
+    });
+  review.open();
+  f.ui.paint();
+  const pay = f.ui.hits.find((h) => h.id === "designer-check-pay");
+  expect(pay?.label).toBe("Accept new price");
+  expect(pay?.disabled).toBeFalsy();
+  pay?.action?.();
+  expect(accept).toHaveBeenCalledOnce();
+  f.ui.dispose();
+});

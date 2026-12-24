@@ -37,7 +37,7 @@ test("Ship systems Hull tab repairs damaged spots in reach and Mounts tab fits/r
           distanceM: 1.5,
           reachM: 4,
           inReach: true,
-          materialNote: "No materials required",
+          materialNote: "1 PATCH KIT · YOU HAVE 3",
         },
       },
       {

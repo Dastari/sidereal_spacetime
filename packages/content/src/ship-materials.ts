@@ -9,6 +9,7 @@
  *
  * Looks and factions never change a cost. */
 import { buildPrice } from "./build-prices";
+import { SHIP_GOODS_PRICE } from "./goods-prices";
 import type { Bill } from "./industry-core";
 import { mountTileSpec } from "./ship-mount-tiles";
 import {
@@ -18,19 +19,26 @@ import {
   type ShipPrefabDocumentV1,
 } from "./ship-prefab";
 
+/** One more whenever a number or a material below changes. What a player has built is recorded with
+ * the revision it was paid by. */
+export const SHIP_MATERIALS_REVISION = 2;
+
 /** The few materials that ships are built from, with the credits for one unit: what a shop asks,
- * at least 1.25 times the ore and energy in it (`goods-prices.ts`). */
+ * at least 1.25 times the ore and energy in it (`goods-prices.ts`). Hull, walls and floors are made
+ * of the six goods; metal and resin are what taking a part to pieces gives. */
 export const SHIP_MATERIAL_PRICE = {
   "iron-ingot": 4,
   "copper-cathode": 4,
   "nickel-ingot": 4,
   "polymer-resin": 7,
-  glass: 8,
+  ...SHIP_GOODS_PRICE,
 } as const;
 export type ShipMaterial = keyof typeof SHIP_MATERIAL_PRICE;
 type Mix = Partial<Record<ShipMaterial, number>>;
 
-const METAL: Mix = { "iron-ingot": 1 };
+/** Shares of what is built in place (#1045). */
+const SHELL: Mix = { "alloy-sheet": 6, "metal-frame": 3, "pressure-seal": 1 };
+const HALF: Mix = { "alloy-sheet": 1, "metal-frame": 1 };
 /** Tenths of the weight, by what the part does. */
 const MIX = {
   drive: { "iron-ingot": 5, "nickel-ingot": 3, "copper-cathode": 2 },
@@ -91,41 +99,33 @@ const WALL_M = 0.25,
   PAINT_M2 = 8;
 const structure = (volumeM3: number) =>
   buildPrice("structure", volumeM3)["iron-ingot"];
+const wall = (lengthM: number) => structure(lengthM * WALL_HEIGHT_M * WALL_M);
 
 /** What is built in place. Lengths and areas in metres; one tile is 1. */
 export const STRUCTURE_MATERIALS = {
-  hullEdge: (lengthM: number, heightM: number): Bill => ({
-    "iron-ingot": structure(lengthM * heightM * HULL_M),
-  }),
-  roof: (areaM2: number): Bill => ({
-    "iron-ingot": structure(areaM2 * SLAB_M),
-  }),
-  floor: (areaM2: number): Bill => ({
-    "iron-ingot": structure(areaM2 * SLAB_M),
-  }),
-  wall: (lengthM: number): Bill => ({
-    "iron-ingot": structure(lengthM * WALL_HEIGHT_M * WALL_M),
-  }),
+  hullEdge: (lengthM: number, heightM: number): Bill =>
+    split(structure(lengthM * heightM * HULL_M), SHELL),
+  roof: (areaM2: number): Bill => split(structure(areaM2 * SLAB_M), SHELL),
+  floor: (areaM2: number): Bill =>
+    split(structure(areaM2 * SLAB_M), { "alloy-sheet": 6, "metal-frame": 4 }),
+  wall: (lengthM: number): Bill => split(wall(lengthM), HALF),
   /** As a wall, half of it glass. */
   window: (lengthM: number): Bill =>
-    split(structure(lengthM * WALL_HEIGHT_M * WALL_M), {
-      glass: 1,
-      "iron-ingot": 1,
-    }),
-  /** As a wall, with copper for the drive. */
-  door: (lengthM: number): Bill => ({
-    "iron-ingot": structure(lengthM * WALL_HEIGHT_M * WALL_M),
-    "copper-cathode": 1,
-  }),
+    split(wall(lengthM), { glass: 1, "metal-frame": 1 }),
+  /** As a wall, with wiring for the drive. */
+  door: (lengthM: number): Bill => ({ ...split(wall(lengthM), HALF), wire: 1 }),
   /** Glass in the roof or in front of the bridge, on top of the hull around it. */
-  glass: (areaM2: number): Bill => ({
-    glass: structure(areaM2 * SLAB_M),
-  }),
-  furniture: (volumeM3: number): Bill => buildPrice("machine", volumeM3),
+  glass: (areaM2: number): Bill =>
+    split(structure(areaM2 * SLAB_M), { glass: 9, "pressure-seal": 1 }),
+  furniture: (volumeM3: number): Bill =>
+    split(buildPrice("machine", volumeM3)["iron-ingot"], HALF),
   mount: (kind: "fixed" | "turret", massKg: number): Bill =>
-    split(massKg, kind === "turret" ? MIX.gun : METAL),
+    split(
+      massKg,
+      kind === "turret" ? { "metal-frame": 8, wire: 2 } : { "metal-frame": 1 },
+    ),
   paint: (areaM2: number): Bill => ({
-    "polymer-resin": Math.ceil(areaM2 / PAINT_M2),
+    "hull-paint": Math.ceil(areaM2 / PAINT_M2),
   }),
 } as const;
 

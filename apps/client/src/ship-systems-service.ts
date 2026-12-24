@@ -563,6 +563,8 @@ export function openShipSystemsService(
     connection.db.visibleShipLogic,
     connection.db.visibleActuatorExhaust,
     connection.db.ownShipVoxelDamage,
+    connection.db.ownRepairBays,
+    connection.db.ownReachableCargoItems,
     connection.db.ownInventoryItems,
     connection.db.ownInventoryContainers,
   ];
@@ -598,6 +600,8 @@ export function openShipSystemsService(
       tables.ownShipNetworks,
       tables.ownShipSystemsReport,
       tables.ownShipMountSlots,
+      tables.ownRepairBays,
+      tables.ownReachableCargoItems,
       tables.ownShipVoxelDamage,
       tables.ownShipServiceRoutes,
       tables.ownShipPowerDevices,

@@ -1,6 +1,18 @@
 {
   "names": [
     {
+      "name": "Acubens",
+      "meaning": "Star in the Crab. Arabic: the claws",
+      "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+      "seed": "names-5:Star"
+    },
+    {
+      "name": "Alisio",
+      "meaning": "Trade wind of the Caribbean",
+      "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+      "seed": "names-5:Planet"
+    },
+    {
       "name": "Almonde Syndicate",
       "meaning": "A village drowned in 1421",
       "source": "https://en.wikipedia.org/wiki/List_of_settlements_lost_to_floods_in_the_Netherlands",
@@ -101,6 +113,18 @@
       "meaning": "Part of armour: mail that covers a gap between plates",
       "source": "https://en.wikipedia.org/wiki/Gousset",
       "seed": "names-2:Bulkhead"
+    },
+    {
+      "name": "Gregale",
+      "meaning": "North-east wind from Greece",
+      "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+      "seed": "names-5:Planet"
+    },
+    {
+      "name": "Halny",
+      "meaning": "Warm storm wind of the Carpathians",
+      "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
+      "seed": "names-5:Planet"
     },
     {
       "name": "Hamal Synod",
@@ -404,12 +428,6 @@
     ],
     "Star": [
       {
-        "name": "Acubens",
-        "meaning": "Star in the Crab. Arabic: the claws",
-        "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
-        "seed": "names-5:Star"
-      },
-      {
         "name": "Nunki",
         "meaning": "Star in the Archer. Name from Sumer",
         "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
@@ -423,24 +441,6 @@
       }
     ],
     "Planet": [
-      {
-        "name": "Alisio",
-        "meaning": "Trade wind of the Caribbean",
-        "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
-        "seed": "names-5:Planet"
-      },
-      {
-        "name": "Gregale",
-        "meaning": "North-east wind from Greece",
-        "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
-        "seed": "names-5:Planet"
-      },
-      {
-        "name": "Halny",
-        "meaning": "Warm storm wind of the Carpathians",
-        "source": "https://en.wikipedia.org/wiki/List_of_local_winds",
-        "seed": "names-5:Planet"
-      },
       {
         "name": "Gilavar",
         "meaning": "South wind on the Caspian Sea",

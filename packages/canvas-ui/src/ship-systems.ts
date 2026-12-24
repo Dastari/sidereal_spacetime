@@ -428,20 +428,11 @@ export function createShipSystemsWindow(
           !!state.pending ||
           !repair.inReach ||
           !!repair.refusal;
-        const halfW = Math.floor((r.w - 8) / 2);
-        drawButton(
-          ui,
-          "hull-repair-step-" + repair.spotId,
-          "Repair +25%",
-          { x: r.x, y, w: halfW, h: 36 },
-          () => actions.repairVoxel!(repair.spotId, Math.min(0.25, missing)),
-          { icon: "repair", disabled, fontSize: 14 },
-        );
         drawButton(
           ui,
           "hull-repair-full-" + repair.spotId,
-          "Repair full",
-          { x: r.x + halfW + 8, y, w: r.w - halfW - 8, h: 36 },
+          "Repair hull",
+          { x: r.x, y, w: Math.min(200, r.w), h: 36 },
           () => actions.repairVoxel!(repair.spotId, Math.max(0.01, missing)),
           { variant: "primary", icon: "weld", disabled, fontSize: 14 },
         );

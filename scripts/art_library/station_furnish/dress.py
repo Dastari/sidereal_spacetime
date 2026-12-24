@@ -30,6 +30,8 @@ CHECKS = {"security", "fcheck"}
 TREE_HIGH = 9
 # Pieces that go when their wall is cut low: what hangs clear of the floor, and flat panels.
 CUT_CLEAR, PANELS = 0.25, {"slats.2", "chart.orbit", "screen.wall.4", "plant.hang"}
+# Pieces made to go under or round a machine of the plan.
+ROUND_MACHINES = "plinth.", "frame.battery"
 PLAN_SIZE = {"armoury-crate": (1.4, 0.9, 1.1), "kiosk-shop": (3, 3, 2.8), "map-kiosk": (0.8, 0.8, 2), "drone-dock": (1.6, 1.6, 1.2)}
 
 
@@ -287,7 +289,7 @@ def walls(room, rows, placed, facts):
         else:
             x0, y0, x1, y1, _ = reach_of(q, facts)
             at = {0: ("n", d - y1), 90: ("w", x0), 180: ("s", y0), 270: ("e", w - x1)}.get(round(q[4] % 360))
-            if at and at[1] < 0.5 and (facts[q[0]]["bounds"][0][2] > CUT_CLEAR or q[0] in PANELS):
+            if at and at[1] < 0.5 and (facts[q[0]]["bounds"][0][2] > CUT_CLEAR or q[0] in PANELS) and not q[0].startswith("rack.end"):  # its posts carry the pipe rack
                 side[id(r)] = at[0]
         if side.get(id(r)):
             out.setdefault(side[id(r)], []).append(i)
@@ -336,14 +338,18 @@ def check(room, placed, facts):
     r = ROOMS[room]
     w, d = r["rect"][2] - r["rect"][0], r["rect"][3] - r["rect"][1]
     mine, plan = obstacles(placed, facts), of_plan(room)
+    round_ = obstacles([q for q in placed if q[0].startswith(ROUND_MACHINES)], facts)
     bad = []
-    for cx, cy, hw, hd, c, s, _ in mine:
+    for own in mine:
+        cx, cy, hw, hd, c, s, _ = own
         ex, ey = hw * abs(c) + hd * abs(s), hw * abs(s) + hd * abs(c)
         if cx - ex < FACE - 0.06 or cy - ey < FACE - 0.06 or cx + ex > w - FACE + 0.06 or cy + ey > d - FACE + 0.06:
             bad.append(f"a box stands in the wall at {cx:.1f},{cy:.1f}")
         for px, py, pw, pd, pc, ps, high in plan:
             if high == TREE_HIGH and cx - ex > px - pw and cx + ex < px + pw and cy - ey > py - pd and cy + ey < py + pd:
                 continue  # what grows in the plan's planter
+            if own in round_ and cx - ex < px - pw and cx + ex > px + pw and cy - ey < py - pd and cy + ey > py + pd:
+                continue
             if abs(cx - px) < ex + pw * abs(pc) + pd * abs(ps) + 0.03 and abs(cy - py) < ey + pw * abs(ps) + pd * abs(pc) + 0.03:
                 bad.append(f"a box stands on a fixture of the plan at {px:.1f},{py:.1f}")
         for name, (a, b, e, f) in shafts(room):

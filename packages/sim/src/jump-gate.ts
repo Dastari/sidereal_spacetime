@@ -14,20 +14,21 @@ export interface GateMotion extends GatePose {
   vx: number;
   vy: number;
 }
-/** The ship is in the light after this time; the other space lasts to the end of the phase. */
-export const GATE_PULL_S = 0.8;
 /** Speed at which the pilot has the helm again. */
 const FREE_MS = 8;
-const TRANSIT_S = 6,
+/** Time in the other space, after the gate has brought the ship into the light. */
+const TRAVEL_S = 5.2,
   EXIT_S = 1.5;
-export const GATE_DURATIONS: Partial<TransitPhaseDurationsMicros> = {
-  transitMicros: BigInt(TRANSIT_S * 1e6),
+export const gateDurations = ({
+  light,
+}: GateLook): Partial<TransitPhaseDurationsMicros> => ({
+  transitMicros: BigInt(Math.round((light.pullS + TRAVEL_S) * 1e6)),
   exitMicros: BigInt(EXIT_S * 1e6),
-};
+});
 
 /** The ship stays in the light while its way out is not free, but not for ever. */
 const LONGER_MICROS = 1_000_000n,
-  LONGEST_MICROS = BigInt((TRANSIT_S + 10) * 1e6);
+  LONGEST_MICROS = 16_000_000n;
 /** Before the light at the other gate begins, so that it never begins twice. */
 const DECIDE_MICROS = 1_300_000n;
 /** How long the flight through the light takes, asked at each step of the world. */
@@ -107,7 +108,7 @@ export function gateAdvice(
   ship: GateMotion,
 ): string | undefined {
   const { side, along } = inGate(gate, ship);
-  if (Math.hypot(side, along) > look.reachM || along > 0)
+  if (Math.hypot(side, along) > look.reachM || along > -look.startM)
     return "Fly between the lamps in front of the gate";
   if (Math.abs(side) > look.mouthM * 0.6)
     return "Come to the middle of the way";
@@ -130,8 +131,23 @@ export function inGateExit(
   const { side, along } = inGate(gate, ship);
   return (
     Math.abs(side) < look.mouthM + radiusM &&
-    along > -(look.light.deepM + radiusM) &&
+    along > look.light.atM - (look.light.deepM + radiusM) &&
     along < look.outM + 2 * radiusM
+  );
+}
+/** Is `other` between the ship that starts and the light? */
+export function inGateRun(
+  gate: GatePose,
+  look: GateLook,
+  ship: { x: number; y: number },
+  other: { x: number; y: number },
+  radiusM: number,
+): boolean {
+  const { side, along } = inGate(gate, other);
+  return (
+    Math.abs(side) < look.mouthM + radiusM &&
+    along > inGate(gate, ship).along &&
+    along < look.light.atM + radiusM
   );
 }
 
@@ -139,17 +155,23 @@ const STEP_S = 0.05;
 /** The step into the light that ends `t` seconds after the pull began: slow first, then faster. */
 export function gatePull(
   gate: GatePose,
+  { light }: GateLook,
   ship: GateMotion,
   t: number,
 ): GateMotion {
-  const left = (at: number) => 1 - Math.max(0, at / GATE_PULL_S) ** 2,
-    share = t >= GATE_PULL_S ? 0 : left(t) / left(t - STEP_S),
-    x = gate.x + (ship.x - gate.x) * share,
-    y = gate.y + (ship.y - gate.y) * share;
+  const left = (at: number) => 1 - Math.max(0, at / light.pullS) ** 2,
+    share = t >= light.pullS ? 0 : left(t) / left(t - STEP_S),
+    { side, along } = inGate(gate, ship),
+    // It is in the middle of the way, and straight, long before it is in the light.
+    aside = share ** 4,
+    { x, y } = gateToWorld(gate, [
+      side * aside,
+      light.atM + (along - light.atM) * share,
+    ]);
   return {
     x,
     y,
-    heading: gate.heading + turnTo(gate.heading, ship.heading) * share,
+    heading: gate.heading + turnTo(gate.heading, ship.heading) * aside,
     vx: share ? (x - ship.x) / STEP_S : 0,
     vy: share ? (y - ship.y) / STEP_S : 0,
   };
@@ -161,7 +183,7 @@ export function gateThrow(
   t: number,
 ): GateMotion {
   const left = EXIT_S - Math.min(EXIT_S, Math.max(0, t)),
-    k = (look.outM - FREE_MS * EXIT_S) / EXIT_S ** 2,
+    k = (look.outM - look.light.atM - FREE_MS * EXIT_S) / EXIT_S ** 2,
     speed = FREE_MS + 2 * k * left;
   return {
     ...gateToWorld(gate, [0, look.outM - FREE_MS * left - k * left * left]),

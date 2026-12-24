@@ -355,6 +355,53 @@ describe("production world module: combat shields, hull damage, and repair trans
         );
       }
 
+      // Give Alice carried patch kits for manual hull repairs.
+      const alicePack = [
+        ...harness.db.inventoryContainer.by_character.filter(aliceId),
+      ].find((c) => c.kind === "grid" && c.carried);
+      if (alicePack) {
+        harness.db.inventoryItem.insert({
+          id: "alice-test-patch-kits",
+          characterId: aliceId,
+          definitionId: "patch-kit",
+          containerId: alicePack.id,
+          equipmentSlot: "",
+          x: 0,
+          y: 0,
+          rotated: false,
+          quantity: 4,
+        });
+      } else {
+        harness.db.inventoryContainer.insert({
+          id: "alice-test-pack",
+          characterId: aliceId,
+          parentItemId: "",
+          kind: "grid",
+          name: "Pack",
+          width: 4,
+          height: 4,
+          maxMassKg: 40,
+          capacityLitres: 0,
+          amountLitres: 0,
+          liquidType: "",
+          shipId: "",
+          localX: 0,
+          localY: 0,
+          carried: true,
+        });
+        harness.db.inventoryItem.insert({
+          id: "alice-test-patch-kits",
+          characterId: aliceId,
+          definitionId: "patch-kit",
+          containerId: "alice-test-pack",
+          equipmentSlot: "",
+          x: 0,
+          y: 0,
+          rotated: false,
+          quantity: 4,
+        });
+      }
+
       // 3. Partial manual repair succeeds, bumps revision 1n -> 2n, and records private receipt
       harness.withReducerTx(alice.auth, (ctx) => {
         worldModule.repairShipVoxel(ctx, {

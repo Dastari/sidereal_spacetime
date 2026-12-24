@@ -5,6 +5,7 @@
 Reduces the industry r002 stock models to one mesh with vertex colours each, scaled
 to fit a belt slot. `part/parts` builds a share of the list into its own file, so
 several small jobs can run side by side. The renderer reads every file.
+`2/3` is the goods that came later (#1045), so the first two files stay as they are.
 """
 
 import sys
@@ -38,6 +39,7 @@ pressure-bladder cartridge warhead filter pressure-vessel heat-exchanger field-c
 rotary-feed turret-ring guidance missile-body reactor-stack launch-rail hull-tile roof-tile
 deck-tile bulkhead patch-kit
 """.split()
+LATER = "metal-frame hull-paint slag greens quantum-canister".split()
 # Small castings travel as a stack, so they read from the high camera.
 STACKED = {
     k: 3
@@ -82,7 +84,7 @@ def paint_of(node):
 
 
 done = []
-for name in IDS[part::parts]:
+for name in LATER if part == 2 else IDS[part::parts]:
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=str(ROOT / f"industry/r002/{name}.glb"))
     added = [o for o in bpy.data.objects if o not in before]

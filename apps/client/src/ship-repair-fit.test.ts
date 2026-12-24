@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import { buildShipComponentCatalog } from "@sidereal/content/ship-components-source";
 import {
+  availablePatchKits,
   enrichMountDirectoryEntries,
   hullDamageDirectoryEntries,
   runInstallMountFrame,
@@ -21,11 +22,34 @@ function makeDb(tables: Record<string, unknown[]>) {
   ) as DbConnection["db"];
 }
 
-test("hullDamageDirectoryEntries checks 4.0 m reach and runRepairShipVoxel sends CAS revision", async () => {
+test("hullDamageDirectoryEntries checks reach + patch kit count across bag, bay, and crates", async () => {
   const calls: [string, Record<string, unknown>][] = [];
   const db = makeDb({
     ownCharacters: [
       { id: "me", connected: true, shipId: "ship-1", localX: 0, localY: 0 },
+    ],
+    ownInventoryContainers: [
+      { id: "pack", parentItemId: "", kind: "grid", carried: true },
+    ],
+    ownInventoryItems: [
+      {
+        id: "bag-kit",
+        definitionId: "patch-kit",
+        containerId: "pack",
+        equipmentSlot: "",
+        quantity: 1,
+      },
+    ],
+    ownRepairBays: [{ deviceId: "bay-1", shipId: "ship-1", patches: 1 }],
+    ownShipCargoContainers: [{ id: "crate-1", shipId: "ship-1" }],
+    ownReachableCargoItems: [
+      {
+        id: "crate-kit",
+        definitionId: "patch-kit",
+        containerId: "crate-1",
+        equipmentSlot: "",
+        quantity: 1,
+      },
     ],
     ownShipVoxelDamage: [
       {
@@ -53,11 +77,40 @@ test("hullDamageDirectoryEntries checks 4.0 m reach and runRepairShipVoxel sends
     ],
   });
 
+  expect(availablePatchKits(db, "ship-1")).toBe(3);
   const entries = hullDamageDirectoryEntries(db, "ship-1");
   expect(entries).toHaveLength(2);
   expect(entries[0]?.hullRepair?.inReach).toBe(true);
+  expect(entries[0]?.hullRepair?.refusal).toBeUndefined();
+  expect(entries[0]?.hullRepair?.materialNote).toBe("1 PATCH KIT · YOU HAVE 3");
   expect(entries[1]?.hullRepair?.inReach).toBe(false);
   expect(entries[1]?.hullRepair?.refusal).toMatch(/4\.0 m/);
+
+  // Without any patch kits, an in-reach spot shows the exact refusal line.
+  const emptyDb = makeDb({
+    ownCharacters: [
+      { id: "me", connected: true, shipId: "ship-1", localX: 0, localY: 0 },
+    ],
+    ownShipVoxelDamage: [
+      {
+        id: "ship-1:0:16:0:16",
+        shipId: "ship-1",
+        deckIndex: 0,
+        vx: 16,
+        vy: 0,
+        vz: 16,
+        integrity: 0.4,
+        revision: 3n,
+      },
+    ],
+  });
+  const emptyEntries = hullDamageDirectoryEntries(emptyDb, "ship-1");
+  expect(emptyEntries[0]?.hullRepair?.materialNote).toBe(
+    "1 PATCH KIT · YOU HAVE 0",
+  );
+  expect(emptyEntries[0]?.hullRepair?.refusal).toBe(
+    "No patch kit in your bag or aboard",
+  );
 
   const c = {
     db,

@@ -201,10 +201,87 @@ const GOODS: Record<string, Goods> = {
       accent: "#dfe9f5",
     },
   },
+  "metal-frame": {
+    scale: 0.62,
+    pieces: [
+      { at: [0, 0, 0], turn: 3 },
+      { at: [0.006, 0.07, 0], turn: -4 },
+    ],
+    near: 0.4,
+    far: 0.12,
+    slots: {
+      Titanium: "metal",
+      Ceramic: "secondary",
+      Anodised: "primary",
+      Graphite: "dark",
+    },
+    colours: {
+      dark: "#1a1d26",
+      secondary: "#3b4a63",
+      metal: "#8fa3bd",
+      primary: "#f0932c",
+    },
+  },
+  wire: {
+    scale: 0.8,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    near: 0.5,
+    far: 0.1,
+    slots: {
+      Titanium: "metal",
+      Copper: "primary",
+      Ceramic: "secondary",
+      Graphite: "dark",
+    },
+    colours: {
+      dark: "#1a1d26",
+      secondary: "#27324a",
+      metal: "#8fa3bd",
+      primary: "#e8783a",
+    },
+  },
+  "hull-paint": {
+    scale: 0.7,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    near: 0.6,
+    far: 0.16,
+    slots: {
+      Ivory: "metal",
+      Ceramic: "secondary",
+      Enamel: "primary",
+      Arc: "accent",
+      Graphite: "dark",
+      Titanium: "secondary",
+    },
+    colours: {
+      dark: "#1a1d26",
+      secondary: "#4a5a75",
+      metal: "#e4ebf5",
+      primary: "#1f5fd0",
+      accent: "#1fc4f0",
+    },
+    satin: true,
+  },
 };
 
 /** Corners of the triangles of each slot, nine numbers per triangle. */
 type Soup = Map<Slot, number[]>;
+/** Turns a point by the quaternion of a node. */
+const rotate =
+  (q?: number[]) =>
+  (p: number[]): number[] => {
+    if (!q) return p;
+    const [x, y, z, w] = q as [number, number, number, number],
+      [a, b, c] = p as [number, number, number];
+    const u = 2 * (y * c - z * b),
+      v = 2 * (z * a - x * c),
+      t = 2 * (x * b - y * a);
+    return [
+      a + w * u + y * t - z * v,
+      b + w * v + z * u - x * t,
+      c + w * t + x * v - y * u,
+    ];
+  };
 function source(id: string, { scale, pieces, slots }: Goods): Soup {
   const raw = readFileSync(
     resolve(ROOT, `assets/art-library/industry/r002/${id}.glb`),
@@ -240,7 +317,8 @@ function source(id: string, { scale, pieces, slots }: Goods): Soup {
       scale: size,
     } of gltf.nodes) {
       if (mesh === undefined) continue;
-      if (rotation || size) throw Error(`${id}: a turned or scaled node`);
+      if (size) throw Error(`${id}: a scaled node`);
+      const turned = rotate(rotation);
       for (const p of gltf.meshes[mesh].primitives) {
         const name: string = gltf.materials[p.material].name,
           slot = slots[name];
@@ -250,9 +328,10 @@ function source(id: string, { scale, pieces, slots }: Goods): Soup {
           soup = out.get(slot) ?? [];
         out.set(slot, soup);
         for (const i of read(p.indices, 1)) {
-          const x = (points[i * 3]! + tx) * scale,
-            y = (points[i * 3 + 1]! + ty) * scale,
-            z = (points[i * 3 + 2]! + tz) * scale;
+          const p = turned(points.slice(i * 3, i * 3 + 3)),
+            x = (p[0]! + tx) * scale,
+            y = (p[1]! + ty) * scale,
+            z = (p[2]! + tz) * scale;
           soup.push(x * c + z * s + at[0], y + at[1], z * c - x * s + at[2]);
         }
       }

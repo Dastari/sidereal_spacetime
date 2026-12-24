@@ -13,6 +13,7 @@ function makeSampleState(
 ) {
   let integrityA = 0.45;
   let integrityB = 0.2;
+  let patchKits = 3;
   let frameInstalled = true;
   let socketedItemId: string | undefined;
   let socketedName: string | undefined;
@@ -36,7 +37,11 @@ function makeSampleState(
               distanceM: 1.8,
               reachM: 4,
               inReach: true,
-              materialNote: "No materials required (server rule pending)",
+              refusal:
+                patchKits < 1
+                  ? "No patch kit in your bag or aboard"
+                  : undefined,
+              materialNote: `1 PATCH KIT · YOU HAVE ${patchKits}`,
             },
           },
         ]
@@ -59,7 +64,7 @@ function makeSampleState(
               reachM: 4,
               inReach: false,
               refusal: "Move within 4.0 m of this damaged hull spot",
-              materialNote: "No materials required (server rule pending)",
+              materialNote: `1 PATCH KIT · YOU HAVE ${patchKits}`,
             },
           },
         ]
@@ -128,10 +133,14 @@ function makeSampleState(
       power: () => {},
       repairVoxel: (spotId, amount) => {
         error = "";
-        if (spotId === "ship-1:0:12:4:16")
+        if (patchKits < 1) {
+          error = "No patch kit in your bag or aboard";
+        } else if (spotId === "ship-1:0:12:4:16") {
+          patchKits -= 1;
           integrityA = Math.min(1, integrityA + amount);
-        else if (spotId === "ship-1:0:84:12:16")
+        } else if (spotId === "ship-1:0:84:12:16") {
           error = "Move within 4.0 m of the damaged hull voxel";
+        }
         invalidate();
       },
       installFrame: () => {
