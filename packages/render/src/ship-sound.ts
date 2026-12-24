@@ -5,6 +5,7 @@ import { muffled } from "./muffle";
 import { sampleBank } from "./sample-bank";
 import {
   takes,
+  revisedShipSounds,
   LOOP_GUARD,
   LOOP_SECONDS,
   type ShipCue,
@@ -145,7 +146,7 @@ export function beltMix(belts: readonly Belt[]) {
   };
 }
 export const shipUrl = (key: ShipCue | ShipLoop) =>
-  "/audio/ship/r002/" + key + ".opus";
+  `/audio/ship/${revisedShipSounds.has(key) ? "r003" : "r002"}/${key}.opus`;
 export function shipSamples(ctx: BaseAudioContext) {
   const bank = sampleBank(ctx),
     last = new Map<ShipCue, number>();

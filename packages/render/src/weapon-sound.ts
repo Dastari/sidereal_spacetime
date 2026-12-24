@@ -9,7 +9,9 @@ import { muffled } from "./muffle";
 import { sampleBank, SAMPLE_CACHE_BYTES } from "./sample-bank";
 type Space = "interior" | "open" | "vacuum";
 type Clip = { buffer: AudioBuffer; index: number; count: number };
-const path = (name: string) => `/audio/weapons/r002/${name}.opus`;
+export const weaponUrl = (name: string) =>
+  `/audio/weapons/${name.startsWith("quiet.") && !name.endsWith(".room") ? "r003" : "r002"}/${name}.opus`;
+const path = weaponUrl;
 /** One weapon moment. Presentation only: it is sent after the server has accepted the action. */
 export type WeaponCue = {
   /** `<damage>.<family>` or `legend.<slug>` */

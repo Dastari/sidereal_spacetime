@@ -19,8 +19,13 @@ import {
 } from "./weapon-sound-profiles";
 import { every } from "@sidereal/content/test-every";
 
-const bank: Record<string, { count: number }> = JSON.parse(
-  readFileSync("apps/client/public/audio/weapons/r002/bank.json", "utf8"),
+const bank: Record<string, { count: number }> = Object.assign(
+  {},
+  ...["r002", "r003"].map((rev) =>
+    JSON.parse(
+      readFileSync(`apps/client/public/audio/weapons/${rev}/bank.json`, "utf8"),
+    ),
+  ),
 );
 const recorded = (profile: string, id: string) => {
   for (const clip of weaponClips(profile))
