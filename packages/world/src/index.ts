@@ -564,6 +564,8 @@ import * as lawAnswer from "./law-answer";
 import * as substances from "./substances";
 import { ownStationFreight as ownStationFreightRows } from "./station-freight";
 import * as stationJobs from "./station-jobs";
+import * as shipBuilding from "./ship-build";
+import { shipBuild } from "./ship-build-tables";
 import * as wallet from "./wallet";
 import * as walletTables from "./wallet-tables";
 import {
@@ -617,6 +619,8 @@ import {
   transitGateReceipt,
   visibleTransitGateProjection,
 } from "./transit-gate-tables";
+import { shipTow, visibleShipTowProjection } from "./ship-tow-tables";
+import * as shipTows from "./ship-tow";
 import { isShipInTheLight } from "./gate-hold";
 import * as transitGate from "./transit-gate";
 import {
@@ -627,8 +631,19 @@ import {
 import * as compartmentPressure from "./compartment-pressure";
 import { tractorBeamLink, tractorBeamReceipt } from "./tractor-beam-tables";
 import * as tractorBeam from "./tractor-beam";
-import { salvageContainer, salvageReceipt } from "./salvage-tables";
+import {
+  salvageContainer,
+  salvageReceipt,
+  scrapPending,
+  shipPieceShed,
+  shipSalvageBeam,
+} from "./salvage-tables";
 import * as salvage from "./salvage";
+import { dropScrap } from "./scrap";
+import {
+  collectSalvage as collect,
+  stepShipSalvageBeams,
+} from "./ship-salvage-beam";
 import { ScheduleAt, Timestamp, type Infer } from "spacetimedb";
 import {
   schema,
@@ -971,6 +986,9 @@ const db = schema(
     salvageReceipt,
     salvageExpirySchedule,
     salvageExpiryCursor,
+    shipPieceShed,
+    scrapPending,
+    shipSalvageBeam,
     stationConveyorLane,
     stationConveyorReceipt,
     stationConveyorBinding,
@@ -1087,6 +1105,7 @@ const db = schema(
     transitGateStructure,
     transitGateState,
     transitGateReceipt,
+    shipTow,
     medkitUse,
     medkitWait,
     stationShopStock,
@@ -1096,6 +1115,7 @@ const db = schema(
     stationDeliveryShip,
     stationStockChange,
     stationFreight,
+    shipBuild,
     substanceState: contrabandTables.substanceState,
     scanPass: contrabandTables.scanPass,
     lawRecord: contrabandTables.lawRecord,
@@ -2191,6 +2211,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationDocking.stepStationBerths(ctx);
     stationCargo.stepStationCargo(ctx);
     transitGate.stepTransitGatesTick(ctx);
+    shipTows.stepShipTows(ctx);
     shipLogic.stepShipLogic(ctx);
     shipMountActivations.stepShipDefense(ctx);
     stepDefensePlatforms(ctx, previous?.last);
@@ -2264,6 +2285,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       quests.stepQuestVisits(ctx);
     }
     tractorBeam.stepTractorBeams(ctx);
+    dropScrap(ctx);
+    stepShipSalvageBeams(ctx);
     salvage.expireSalvageContainers(ctx);
     // A position that an operator changed with SQL shows within a second.
     const second = (micros = 0n) => micros / 1_000_000n;
@@ -4481,6 +4504,10 @@ export const lootSalvageItem = db.reducer(
   },
   auth.gameAction(alive(salvage.lootSalvageItem), true),
 );
+export const collectSalvage = db.reducer(
+  { shipId: t.string(), salvageId: t.string() },
+  auth.gameAction(alive(collect), true),
+);
 
 // Plan stations (#490).
 export const visibleStations = db.view(
@@ -4922,6 +4949,21 @@ export const loadStationFreight = db.reducer(
   { freightId: t.string(), shipId: t.string(), operationId: t.string() },
   auth.gameAction(alive(stationShops.loadStationFreight), true),
 );
+/** Additive (#985): your own ships in the berths, with their design, for the ship builder. */
+export const shipsAtCounter = db.procedure(t.string(), (ctx) =>
+  ctx.withTx((tx) => shipBuilding.shipsAtCounter(tx)),
+);
+/** Additive (#985): change the inside of your own ship at the counter of the Ship Hall. */
+export const changeShip = db.reducer(
+  {
+    shipId: t.string(),
+    expectedInstanceRevision: t.u64(),
+    commandsJson: t.string(),
+    expectedCredits: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipBuilding.changeShip), true),
+);
 export const buyShopItem = db.reducer(
   {
     shopId: t.string(),
@@ -5072,6 +5114,16 @@ export const registerTransitGate = db.reducer(
 export const operatorOpenStarSystem = db.reducer(
   { operationId: t.string(), key: t.string(), open: t.bool() },
   starSystem.openStarSystem,
+);
+/** The way home from another star system for a ship that cannot fly any more. */
+export const callShipTow = db.reducer(
+  { call: t.bool() },
+  auth.gameAction(alive(shipTows.callShipTow), true),
+);
+export const visibleShipTows = db.view(
+  { name: "visible_ship_tows", public: true },
+  t.array(visibleShipTowProjection),
+  auth.gameView(shipTows.visibleShipTows),
 );
 export const setTransitGateService = db.reducer(
   {

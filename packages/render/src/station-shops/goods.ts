@@ -449,8 +449,8 @@ export function createShopGoods(scene: Scene) {
   }
   return {
     show,
-    /** A moving body for somebody behind a counter. */
-    wake: keepers.wake,
+    /** Dresses everybody, one after the other. */
+    keepers,
     dispose() {
       disposed = true;
       for (const loading of models.values())

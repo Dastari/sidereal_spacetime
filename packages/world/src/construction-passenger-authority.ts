@@ -164,7 +164,7 @@ export function grantShipPassenger(
     b.blueprintSha256 !== i.blueprintSha256 ||
     b.instanceId !== i.id ||
     b.lifecycle !== "active" ||
-    !shipFeatureQualified("passengers", i.blueprintSha256) ||
+    !shipFeatureQualified("passengers", i, ctx.db) ||
     b.deckId !== i.spawnDeckId
   )
     throw new SenderError("Current active qualified flight revision required");
@@ -271,7 +271,7 @@ export function boardShipPassenger(
     i.spawnDeckId !== g.deckId ||
     deck.instanceId !== i.id ||
     b.lifecycle !== "active" ||
-    !shipFeatureQualified("passengers", i.blueprintSha256)
+    !shipFeatureQualified("passengers", i, ctx.db)
   )
     throw new SenderError("Passenger destination changed");
   // Bounded explicit local boarding, not arbitrary inter-system teleportation.

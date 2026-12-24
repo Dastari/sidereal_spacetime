@@ -71,7 +71,10 @@ const HINTS: readonly (readonly [InputHint, string])[] = [
 export function buildLineLayout(view: Rect, tools: number) {
   const edge = view.w < 600 ? 8 : 16;
   const places = tools + 1;
-  const pitch = Math.min(58, Math.floor((view.h - 360) / places));
+  const singlePitch = Math.min(58, Math.floor((view.h - 360) / places));
+  const cols = view.w >= 900 && singlePitch < 44 ? 2 : 1;
+  const wideRows = Math.ceil(places / cols);
+  const pitch = Math.min(58, Math.floor((view.h - 360) / wideRows));
   const wide = view.w >= 900 && pitch >= 44;
   const barW = Math.min(wide ? 700 : 720, view.w - 2 * edge);
   const stacked = barW < 560;
@@ -84,17 +87,19 @@ export function buildLineLayout(view: Rect, tools: number) {
   };
   if (!wide) bar.x = view.x + (view.w - barW) / 2;
   if (wide) {
-    const w = 286;
+    const w = cols === 2 ? 372 : 286;
     const panel = {
       x: view.x + view.w - edge - w,
       y: view.y + 30,
       w,
-      h: 58 + 22 + pitch * places + 118,
+      h: 58 + 22 + pitch * wideRows + 118,
     };
+    const gap = 8;
+    const colW = (w - 28 - (cols - 1) * gap) / cols;
     const list = Array.from({ length: places }, (_, i) => ({
-      x: panel.x + 14,
-      y: panel.y + 80 + pitch * i,
-      w: w - 28,
+      x: panel.x + 14 + (i % cols) * (colW + gap),
+      y: panel.y + 80 + pitch * Math.floor(i / cols),
+      w: colW,
       h: pitch - 6,
     }));
     const buttons = flex(
@@ -229,14 +234,26 @@ export function drawBuildLine(
           return;
         }
         const middle = y + r.h / 2;
-        drawIcon(ui, { x: r.x + 13, y: middle - 13, w: 26, h: 26 }, icon, {
-          color,
+        const compact = r.w < 210;
+        const iconSize = compact ? 20 : 26;
+        const iconX = r.x + (compact ? 9 : 13);
+        const textX = r.x + (compact ? 36 : 54);
+        drawIcon(
+          ui,
+          { x: iconX, y: middle - iconSize / 2, w: iconSize, h: iconSize },
+          icon,
+          { color },
+        );
+        drawText(ui, compact ? (short ?? name) : name, textX, middle - 16, {
+          name: true,
+          size: compact ? 14 : 16,
+          least: 11,
+          width: r.x + r.w - textX - 8,
         });
-        drawText(ui, name, r.x + 54, middle - 16, { name: true, size: 16 });
-        drawText(ui, text, r.x + 54, middle + 3, {
-          size: 13,
+        drawText(ui, text, textX, middle + 3, {
+          size: compact ? 11 : 13,
           color: palette.muted,
-          width: r.w - 64,
+          width: r.x + r.w - textX - 8,
         });
       },
     });

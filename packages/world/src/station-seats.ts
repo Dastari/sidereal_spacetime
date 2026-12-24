@@ -15,6 +15,7 @@ import {
   canTakeStationSeat,
   stationSeat,
   stationSeatExits,
+  stationSeatTaken,
 } from "@sidereal/sim/station-seats";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import { activeCharacterFor } from "./active-character";
@@ -88,8 +89,11 @@ export function interactWithStationSeat(
     throw new SenderError("Current actor input control required");
   // A body that lies there needs the cushions of those who sit, and the other way round.
   if (
-    [seat.id, ...seat.shares].some((id) =>
-      db.couchSeat.objectId.find(stationSeatObject(named.stationId, id)),
+    stationSeatTaken(
+      place.station,
+      seat,
+      ({ id }) =>
+        !!db.couchSeat.objectId.find(stationSeatObject(named.stationId, id)),
     )
   )
     throw new SenderError("Seat occupied");

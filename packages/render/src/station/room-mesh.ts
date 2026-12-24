@@ -441,13 +441,13 @@ export function* stationRoomSteps(
     if (fixture.room !== roomId) continue;
     const at = wingToStation(wingOf(plan, fixture.wing), fixture.at),
       turn = turnOf(fixture.wing) + (fixture.rotationDeg * Math.PI) / 180,
-      { id, kind, group, material } = fixture,
+      { id, kind, group, material, raisedM = 0 } = fixture,
       size = stationFixtureSize(fixture) ?? [1, 1, 1],
       piece = pieces.fixture[kind] ?? pieces.box;
     items.push({
       at,
       draw: (solid, _clear, far) =>
-        piece(solid.at(at[0], at[1], 0, turn), {
+        piece(solid.at(at[0], at[1], raisedM, turn), {
           id,
           kind,
           size,

@@ -299,6 +299,21 @@ export const pages: readonly KitPage[] = [
     () => ({ w: 560, h: 470 }),
     () => createWalletWindow(sampleWallet, { close: () => {} }).paint,
   ),
+  // The clerk's talk waits behind the goods, and this counter does more than sell.
+  page(
+    "service",
+    "Shop with a service",
+    () => ({ w: 980, h: 640 }),
+    (ui) => {
+      const { view, actions } = sampleShop(ui, "ship-hall");
+      const label = "Change your ship";
+      const service = { label, short: "Change", run: () => ui.invalidate() };
+      return createShopWindow(
+        () => ({ ...view(), talk: () => ui.invalidate(), service }),
+        actions,
+      ).paint;
+    },
+  ),
   page("parts", "Ship part shop", () => ({ w: 980, h: 640 }), full("engines")),
   page(
     "freight",

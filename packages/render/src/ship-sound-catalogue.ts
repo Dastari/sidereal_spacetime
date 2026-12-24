@@ -117,6 +117,9 @@ export const takes = {
   "drone-wake": 3,
   "drone-alert": 3,
   "drone-down": 3,
+  "gate-charge": 1,
+  "jump-enter": 1,
+  "jump-exit": 1,
 } as const;
 export type ShipCue = keyof typeof takes;
 /** Beds repeat this many seconds, starting after the guard. */
@@ -148,8 +151,10 @@ export type ShipLoop =
   | "fabricator_lg"
   | "fabricator_md"
   | "fabricator_sm"
+  | "gate-hum"
   | "idle"
   | "jet-burst"
+  | "jump-travel"
   | "lift"
   | "lift-cabin"
   | "machine-idle"

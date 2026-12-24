@@ -235,3 +235,64 @@ test("two belts bring two parts, each from its own outlet", () => {
     "Needs 3 belts",
   );
 });
+
+test("small press stages multi-ingredient recipes one batch at a time and small refinery accepts hand-loaded liquid items", async () => {
+  const { handLoad, handRoom } = await import("./factory-orders");
+  const { isInventoryItem } = await import("@sidereal/content/inventory");
+  const layout = emptyLayout(10, 10);
+  layout.machines = [
+    {
+      id: "press",
+      facility: "advanced_alloy_forge",
+      size: "sm",
+      x: 3,
+      y: 3,
+      turns: 0,
+    },
+    {
+      id: "refinery",
+      facility: "chemical_refinery",
+      size: "sm",
+      x: 3.5,
+      y: 7,
+      turns: 0,
+    },
+  ];
+  const floor = createFloor(
+    catalog,
+    layout,
+    { press: "alloy-sheet", refinery: "hull-paint" },
+    {},
+  );
+  // Press can make plate and frame with real inventory items.
+  expect(
+    orderLimit(floor, "press", "alloy-sheet", isInventoryItem),
+  ).toBeUndefined();
+  expect(
+    orderLimit(floor, "press", "metal-frame", isInventoryItem),
+  ).toBeUndefined();
+  // Refinery accepts polymer-resin by hand; only missing slag blocks hull-paint today.
+  expect(orderLimit(floor, "refinery", "hull-paint", isInventoryItem)).toBe(
+    "Nothing brings slag to this machine",
+  );
+  expect(
+    orderLimit(
+      floor,
+      "refinery",
+      "hull-paint",
+      (id) => isInventoryItem(id) || id === "slag",
+    ),
+  ).toBeUndefined();
+
+  // Sequential hand loading on the press caps each ingredient to one batch.
+  changeOrder(floor, "press", "stop");
+  startOrder(floor, "press", "metal-frame", 1, isInventoryItem);
+  expect(handRoom(floor, "press", "iron-ingot")).toEqual({ room: 8 });
+  handLoad(floor, "press", "iron-ingot", 8);
+  advanceFloor(floor, 20);
+  expect(handRoom(floor, "press", "iron-ingot").room).toBe(0);
+  expect(handRoom(floor, "press", "nickel-ingot")).toEqual({ room: 2 });
+  handLoad(floor, "press", "nickel-ingot", 2);
+  advanceFloor(floor, 200);
+  expect(floor.state.plants.press!.output).toEqual({ "metal-frame": 10 });
+});

@@ -1,0 +1,175 @@
+{
+  "schema": "npc-talks.v1",
+  "talks": [
+    {
+      "id": "watch-1",
+      "trade": "watch",
+      "lines": [
+        "Quiet today.",
+        "Don't say that.",
+        "What?",
+        "That word. Last time, we got the goat.",
+        "The goat was not my fault."
+      ]
+    },
+    {
+      "id": "watch-2",
+      "trade": "watch",
+      "lines": ["How are the feet?", "Still two of them.", "That's the spirit."]
+    },
+    {
+      "id": "watch-3",
+      "trade": "watch",
+      "lines": [
+        "The scanner beeped at me this morning.",
+        "What did you have on you?",
+        "A spoon.",
+        "Why a spoon?",
+        "Lunch is at twelve. I plan ahead."
+      ]
+    },
+    {
+      "id": "watch-4",
+      "trade": "watch",
+      "lines": [
+        "Do the drones ever talk to you?",
+        "No.",
+        "Not to me either. Rude."
+      ]
+    },
+    {
+      "id": "watch-5",
+      "trade": "watch",
+      "lines": [
+        "One day I'll fly somewhere nice.",
+        "Where to?",
+        "Anywhere with a chair."
+      ]
+    },
+    {
+      "id": "watch-6",
+      "trade": "watch",
+      "lines": [
+        "You're standing on my spot.",
+        "There are no spots.",
+        "There is a mark on the floor. I made it.",
+        "With what?",
+        "Time."
+      ]
+    },
+    {
+      "id": "dock-1",
+      "trade": "dock",
+      "lines": [
+        "Forty crates, the paper says.",
+        "I count thirty-nine.",
+        "Count again. Slower.",
+        "Thirty-nine. Slower."
+      ]
+    },
+    {
+      "id": "dock-2",
+      "trade": "dock",
+      "lines": [
+        "Which way is up on this one?",
+        "Follow the arrow.",
+        "There are two arrows.",
+        "Then it's art."
+      ]
+    },
+    {
+      "id": "dock-3",
+      "trade": "dock",
+      "lines": [
+        "Who packed this?",
+        "Somebody with a grudge.",
+        "And tape. So much tape."
+      ]
+    },
+    {
+      "id": "dock-4",
+      "trade": "dock",
+      "lines": [
+        "My back hurts.",
+        "Lift with the legs.",
+        "Those hurt too.",
+        "Then lift with the paperwork."
+      ]
+    },
+    {
+      "id": "dock-5",
+      "trade": "dock",
+      "lines": [
+        "Ever been on one of those ships?",
+        "Once. In a crate.",
+        "In a crate?",
+        "It was the cheaper ticket."
+      ]
+    },
+    {
+      "id": "dock-6",
+      "trade": "dock",
+      "lines": [
+        "Sign here, please.",
+        "What am I signing?",
+        "That you read it.",
+        "I didn't read it.",
+        "Nobody does. Sign."
+      ]
+    },
+    {
+      "id": "visitor-1",
+      "trade": "visitor",
+      "lines": [
+        "Did you lock the door?",
+        "Which door?",
+        "At home.",
+        "You had the key.",
+        "Oh no."
+      ]
+    },
+    {
+      "id": "visitor-2",
+      "trade": "visitor",
+      "lines": ["Is it our turn yet?", "No.", "Now?", "Also no."]
+    },
+    {
+      "id": "visitor-3",
+      "trade": "visitor",
+      "lines": [
+        "What was in that soup?",
+        "The menu said noodles.",
+        "And what do you say?",
+        "I say nothing. I ate it."
+      ]
+    },
+    {
+      "id": "visitor-4",
+      "trade": "visitor",
+      "lines": [
+        "It looked bigger in the pictures.",
+        "Those were pictures of another station.",
+        "Oh."
+      ]
+    },
+    {
+      "id": "visitor-5",
+      "trade": "visitor",
+      "lines": [
+        "I told you we'd be early.",
+        "Six hours early.",
+        "You're welcome."
+      ]
+    },
+    {
+      "id": "visitor-6",
+      "trade": "visitor",
+      "lines": [
+        "Do you hear that hum?",
+        "That's the station.",
+        "Is it supposed to hum?",
+        "I'd worry if it stopped."
+      ]
+    }
+  ]
+}

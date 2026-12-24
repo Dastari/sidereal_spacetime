@@ -1,4 +1,4 @@
-/** Where the people of a station stand, for whoever sees, meets or talks with them. */
+/** Where the people in the shops of a station stand, for whoever sees, meets or talks with them. */
 import { npcsOf } from "@sidereal/content/npcs";
 import {
   DESK_REACH_M,
@@ -32,6 +32,8 @@ export function npcPlaces(
     const { plan } = station,
       list = new Map<string, NpcPlace>();
     for (const { id, at } of npcsOf(plan.id)) {
+      // Guards, dock staff and visitors sell nothing: see station-posts.
+      if (!at.shopId) continue;
       const shop = stationShop(at.shopId, plan.id),
         layout = shop && shopLayout(station, shop),
         piece = layout?.pieces.find(({ kind }) => kind === "keeper"),

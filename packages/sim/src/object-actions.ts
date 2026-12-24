@@ -138,6 +138,8 @@ export function poseReachM(
   rules: ActionRules = ACTION_RULES,
 ): number | undefined {
   if (!sits(pose)) return reachM;
+  // Not with an arm: the ship's own beam does it.
+  if (pose === "helm" && verb === "salvage") return reachM;
   return rules[pose].has(verb) ? Math.min(reachM, rules.armM) : undefined;
 }
 const SPACE = new Set<ActionVerb>(["button", "board", "salvage"]);

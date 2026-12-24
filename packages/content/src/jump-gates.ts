@@ -6,6 +6,7 @@
  * of the other gate at +y, so those who arrive never meet those who wait.
  */
 import halves from "./station-gate-halves.v1.json";
+import ring from "./station-gate-ring.v1.json";
 import type { StationPlan, StationPoint } from "./station-plan";
 
 export interface GateLook {
@@ -23,9 +24,18 @@ export interface GateLook {
   }[];
   /** Half of the free way, metres. */
   mouthM: number;
+  /** Rings round the way, open on top so that the ship is always seen: metres along the way. */
+  rings?: readonly number[];
+  /** Ships start before this line; behind it the gate begins. Metres before the middle. */
+  startM: number;
   /** The light that opens, and how far it reaches along the way. */
   light: {
-    kind: "curtain";
+    /** `rings`: light runs from ring to ring, and the way out opens in the last one. */
+    kind: "curtain" | "rings";
+    /** Ships go into the light and come out of it here, metres along the way. */
+    atM: number;
+    /** The gate needs this time to bring the ship from its place into the light. */
+    pullS: number;
     /** Of the jump for the people aboard (`jump-look.ts`). */
     sky: "blue" | "red";
     deepM: number;
@@ -45,9 +55,12 @@ export interface GateLook {
   speedMs: number;
 }
 
-const HALVES = halves as unknown as StationPlan;
+const HALVES = halves as unknown as StationPlan,
+  RING_LINE = ring as unknown as StationPlan;
 const lampRow = (side: 1 | -1): StationPoint[] =>
   [0, 1, 2, 3, 4].map((i) => [-26 - i, side * (30 + i * 13)]);
+const ringLamps = (side: 1 | -1): StationPoint[] =>
+  [0, 1, 2, 3].map((i) => [-26, side * (108 + i * 14)]);
 
 const BEACON = "roof.equip.beacon.xxl",
   PYLON = "platform.pylon.roof";
@@ -99,8 +112,11 @@ export const GATE_LOOKS: Readonly<Record<string, GateLook>> = {
       },
     ],
     mouthM: 32,
+    startM: 0,
     light: {
       kind: "curtain",
+      atM: 0,
+      pullS: 0.8,
       sky: "blue",
       deepM: 22,
       charging: "#ff9e1f",
@@ -114,6 +130,53 @@ export const GATE_LOOKS: Readonly<Record<string, GateLook>> = {
     waitM: 62,
     outM: 74,
     reachM: 110,
+    bowDeg: 30,
+    speedMs: 20,
+  },
+  /** Four rings that throw the ship: the large gate between star systems. */
+  ring: {
+    plan: RING_LINE,
+    parts: [
+      { at: [0, 0], heading: 0 },
+      { at: [0, 0], heading: Math.PI },
+    ],
+    roofs: [
+      ...[20, 70, 120, 170].map((y, i) => ({
+        piece: "roof.equip.radiator.xxl",
+        wing: "line",
+        room: `house-${i + 1}`,
+        at: [8.5, y] as StationPoint,
+        size: [16, 16] as StationPoint,
+        turns: i % 2,
+      })),
+      ...[45, 95, 145].map((y, i) => ({
+        piece: BEACON,
+        wing: "line",
+        room: `way-${i + 1}`,
+        at: [8, y] as StationPoint,
+        size: [8, 8] as StationPoint,
+      })),
+    ],
+    rings: [-75, -25, 25, 75],
+    mouthM: 30,
+    startM: 88,
+    light: {
+      kind: "rings",
+      sky: "blue",
+      atM: 75,
+      pullS: 2.4,
+      deepM: 8,
+      charging: "#ff9e1f",
+      open: "#59bbff",
+    },
+    lamps: { entry: ringLamps(-1), exit: ringLamps(1) },
+    posts: [
+      [-34, -172],
+      [-34, 172],
+    ],
+    waitM: 118,
+    outM: 157,
+    reachM: 175,
     bowDeg: 30,
     speedMs: 20,
   },

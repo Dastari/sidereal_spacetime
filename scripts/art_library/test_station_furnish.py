@@ -59,7 +59,7 @@ class Furnish(unittest.TestCase):
     def test_tall_pieces_do_not_stand_face_to_face(self):
         """Showers, lockers and cases need a person's room in front; back to back they need none (#768)."""
         size = {p["id"]: p["size"] for p in PIECES}
-        away = "plant", "rug", "person", "cover", "barrel", "crate", "divider", "cage", "fence", "slats"
+        away = "plant", "rug", "person", "cover", "barrel", "crate", "divider", "cage", "fence", "slats", "riser", "walkway", "rack.p", "rack.end"
         rooms = json.loads((ROOT / "packages/content/src/station-keystone-furnish.v1.json").read_text())["rooms"]
 
         def covers(row, x, y):

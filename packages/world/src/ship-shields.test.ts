@@ -196,4 +196,15 @@ describe("server shield banks", () => {
     step(2.1);
     expect(db.shieldImpact.rows.size).toBe(1);
   });
+
+  it("ends a tow home with a hit, even one the shield stops (#248)", () => {
+    const { ctx, charge } = rig(),
+      gone = vi.fn();
+    ctx.db.shipTow = { shipId: { delete: gone } };
+    charge();
+    resolveShipStrike(ctx, "home", [0, 7], 0, "energy", "mount:gun");
+    expect(gone).not.toHaveBeenCalled();
+    resolveShipStrike(ctx, "home", [0, 7], 5, "energy", "mount:gun");
+    expect(gone).toHaveBeenCalledWith("home");
+  });
 });

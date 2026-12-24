@@ -298,13 +298,23 @@ export function reserveBerth(
   systemId: string,
   ownRadiusM?: number,
 ) {
+  if (shipPlacesIn(db, systemId) >= SHARED_SYSTEM_MAX_SHIPS)
+    throw new SenderError("Shared contact island is full");
+  const berth = freeBerth(db, systemId, ownRadiusM);
+  if (!berth) throw new SenderError("No safe shared-system berth available");
+  return berth;
+}
+/** The same place for a ship that has its place in the system already, or none. */
+export function freeBerth(
+  db: SharedWorldDatabase,
+  systemId: string,
+  ownRadiusM?: number,
+) {
   const ships = bounded(
     shipMotionsIn(db, systemId),
     SHARED_SYSTEM_MAX_SHIPS,
     "Shared ship",
   );
-  if (shipPlacesIn(db, systemId) >= SHARED_SYSTEM_MAX_SHIPS)
-    throw new SenderError("Shared contact island is full");
   const rockMotions = bounded(
     db.bodyWorldMotion.by_system.filter(systemId),
     SOLAR_SYSTEM_BODY_LIMIT,
@@ -337,7 +347,7 @@ export function reserveBerth(
     )
       return berth;
   }
-  throw new SenderError("No safe shared-system berth available");
+  return undefined;
 }
 /** Explicit authority migration; root reducer must additionally use auth.gameAction.
  * No implicit login migration or client transform is supported. Reducer atomicity

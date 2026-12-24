@@ -1,31 +1,21 @@
 import { isContraband } from "./contraband";
 import { silencerItem } from "./silencers";
 import { shipCoverItem } from "./ship-covers";
-import { isFactionSignature } from "./faction-signatures";
-import { factionUnique } from "./faction-uniques";
+import { isFound } from "./never-made";
 import {
   FACTORY_PROFILES,
   MACHINE_SIZES,
   machineModelPath,
   refineryRuns,
 } from "./factory";
-import {
-  INVENTORY_DEFINITIONS,
-  REPAIR_STOCK_ITEM_IDS,
-  type InventoryDefinition,
-} from "./inventory";
-import { FACTORY_GOODS_IDS } from "./factory-goods";
+import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
 import { buildShipComponentCatalog } from "./ship-components-source";
 import { shipPart } from "./ship-part-items";
 import { FED_SENTINEL, PREFAB_SHIPS } from "./prefabs/index";
-import {
-  CONSTRUCTION_GRAMMAR,
-  placedTilePolygon,
-  signedArea,
-} from "./construction-grammar";
-import type { ShipPrefabDocumentV1 } from "./ship-prefab";
+import { machineBuildPrice } from "./build-prices";
+import { shipMaterials } from "./ship-materials";
+import { defaultPrefabComponentCatalog } from "./ship-prefab-catalog";
 import { shipPartPrice } from "./goods-prices";
-import { uniqueQuality } from "./item-rolls";
 
 import {
   FACILITIES,
@@ -35,50 +25,129 @@ import {
   type Product,
 } from "./industry-core";
 export * from "./industry-core";
-const raw = {
-  "ferric asteroid": ["iron-ore", "nickel-ore", "chromite-ore", "cobalt-ore"],
+/** What comes out of rock, with credits for one kilogram. */
+const RAW: Record<string, Bill> = {
+  "ferric asteroid": { "iron-ore": 1, "nickel-ore": 2 },
+  "rocky asteroid": { "copper-ore": 1, silica: 5 },
+  "carbonaceous asteroid": { "carbonaceous-rock": 1 },
+  "comet core": { "water-ice": 1, "phase-quartz": 36 },
+  "radioactive deposit": { uraninite: 1 },
+  "recovered wreckage": { "raw-scrap": 1 },
+  // Never made for themselves: what other recipes leave over (`waste`).
+  "left over": { slag: 1, "liquid-hydrogen": 2 },
+};
+type Chain = readonly [
+  facility: Facility,
+  seconds: number,
+  output: number,
+  inputs: string,
+  waste?: Bill,
+];
+/** The production chains (#1045, approved by the owner on 2026-12-25), kilograms in and out. An
+ * input without a number is one. Wiki: Design/Features/Proposed/Production Chains. */
+const CHAINS: Record<string, Chain> = {
+  "iron-ingot": ["smelter", 8, 8, "10 iron-ore", { slag: 2 }],
+  "nickel-ingot": ["smelter", 12, 7, "10 nickel-ore", { slag: 3 }],
+  "copper-cathode": ["smelter", 10, 8, "10 copper-ore", { slag: 2 }],
+  glass: ["smelter", 9, 9, "10 silica"],
+  "silicon-wafer": ["smelter", 20, 6, "10 silica", { slag: 4 }],
+  "carbon-powder": ["smelter", 8, 9, "10 carbonaceous-rock"],
+  "plastics-feedstock": [
+    "chemical_refinery",
+    12,
+    8,
+    "10 carbonaceous-rock",
+    { slag: 2 },
+  ],
+  "polymer-resin": ["polymer_plant", 10, 9, "10 plastics-feedstock"],
+  "reinforced-polymer": [
+    "polymer_plant",
+    10,
+    9,
+    "5 polymer-resin 5 carbon-powder",
+  ],
+  "distilled-water": ["chemical_refinery", 12, 9, "10 water-ice"],
+  "liquid-oxygen": [
+    "chemical_refinery",
+    14,
+    7,
+    "10 distilled-water",
+    { "liquid-hydrogen": 3 },
+  ],
+  "enriched-uranium": ["chemical_refinery", 32, 3, "16 uraninite"],
+  "phase-quartz-lattice": [
+    "chemical_refinery",
+    28,
+    4,
+    "8 phase-quartz",
+    { slag: 4 },
+  ],
+  "alloy-sheet": ["advanced_alloy_forge", 6, 10, "10 iron-ingot"],
+  "metal-frame": ["advanced_alloy_forge", 8, 10, "8 iron-ingot 2 nickel-ingot"],
+  wire: ["fabricator_sm", 6, 2, "copper-cathode polymer-resin"],
+  "pressure-seal": ["fabricator_sm", 6, 1, "reinforced-polymer"],
+  "hull-paint": ["chemical_refinery", 12, 9, "5 polymer-resin 5 slag"],
+  "armor-liner": ["composite_fabricator", 16, 2, "polymer-resin carbon-powder"],
+  greens: ["biotech_vat", 32, 8, "8 distilled-water 2 slag"],
+  "med-gel": ["biotech_vat", 32, 9, "5 greens 5 distilled-water"],
+  "logic-board": ["fabricator_sm", 6, 3, "silicon-wafer polymer-resin wire"],
+  coil: ["fabricator_sm", 6, 2, "wire iron-ingot"],
+  servo: ["fabricator_sm", 6, 3, "coil metal-frame logic-board"],
+  "battery-cell": [
+    "fabricator_sm",
+    6,
+    3,
+    "nickel-ingot carbon-powder copper-cathode",
+  ],
+  optics: ["fabricator_sm", 6, 2, "glass alloy-sheet"],
+  "pressure-vessel": ["fabricator_sm", 6, 3, "2 alloy-sheet pressure-seal"],
+  "heat-exchanger": ["fabricator_sm", 6, 2, "copper-cathode alloy-sheet"],
+  barrel: ["fabricator_sm", 6, 2, "metal-frame nickel-ingot"],
+  nozzle: ["fabricator_sm", 6, 2, "alloy-sheet nickel-ingot"],
+  cartridge: ["fabricator_sm", 6, 3, "copper-cathode iron-ingot carbon-powder"],
+  "drone-frame": ["fabricator_sm", 6, 2, "metal-frame armor-liner"],
+  "flight-controller": ["fabricator_sm", 6, 2, "logic-board optics"],
+  microdrive: ["fabricator_sm", 6, 2, "coil alloy-sheet"],
+  "weld-head": ["fabricator_sm", 6, 2, "nozzle coil"],
+};
+function parse(inputs: string): Bill {
+  const bill: Bill = {};
+  for (const [, n, id] of inputs.matchAll(/(?:(\d+) )?([a-z][a-z-]*)/g))
+    bill[id!] = Number(n ?? 1);
+  return bill;
+}
+
+/* Goods that no recipe above uses any more (owner decision 2026-12-25). They stay readable, for old
+ * records and the test factory, but no new thing may need one: `setAside`. */
+const SET_ASIDE_RAW = {
+  "ferric asteroid": ["chromite-ore", "cobalt-ore"],
   "rocky asteroid": [
-    "copper-ore",
     "titanium-ore",
     "bauxite",
     "tungsten-ore",
-    "silica",
     "rare-earth-concentrate",
   ],
-  "carbonaceous asteroid": [
-    "carbonaceous-rock",
-    "sulfur",
-    "crude-hydrocarbons",
-  ],
+  "carbonaceous asteroid": ["sulfur", "crude-hydrocarbons"],
   "salt flats": ["lithium-brine", "chlorine-salts", "acidic-brine"],
-  "radioactive deposit": ["uraninite"],
-  "comet core": ["water-ice", "methane-ice", "ammonia-ice"],
+  "comet core": ["methane-ice", "ammonia-ice"],
   "gas giant atmosphere": ["hydrogen-gas", "helium-3", "nitrogen-gas"],
   "rift deposit": [
     "aetherite-crystal",
     "void-salt",
     "graviton-shale",
-    "phase-quartz",
     "neutron-dust",
   ],
   "living reef": ["sunspine-coral", "mycelium-bloom", "cryoflora-resin"],
-  "recovered wreckage": ["raw-scrap"],
 };
 // Each line defines one recipe. Repeated sources express proportions at
 // assembly. Refining losses and fabrication offcuts never create mass.
-const chains: Partial<Record<Facility, string>> = {
+const SET_ASIDE: Partial<Record<Facility, string>> = {
   smelter: `
-iron-ingot iron-ore
-nickel-ingot nickel-ore
-copper-cathode copper-ore
 titanium-sponge titanium-ore
 aluminum-ingot bauxite
 tungsten-bar tungsten-ore
 chromium-metal chromite-ore
 cobalt-metal cobalt-ore
-silicon-wafer silica
-glass silica
-carbon-powder carbonaceous-rock
 graphite carbon-powder
 refined-sulfur sulfur
 rare-earth-oxides rare-earth-concentrate
@@ -93,25 +162,17 @@ copper-nickel copper-cathode nickel-ingot
 cobalt-superalloy cobalt-metal nickel-ingot chromium-metal`,
   chemical_refinery: `
 lithium-salts lithium-brine
-enriched-uranium uraninite
-distilled-water water-ice
-liquid-hydrogen hydrogen-gas
-liquid-oxygen distilled-water
 ammonia ammonia-ice
 methanol methane-ice distilled-water
-plastics-feedstock crude-hydrocarbons methane-ice
 industrial-acids refined-sulfur acidic-brine chlorine-salts
 ceramic-slurry silica distilled-water
 aetherite-shards aetherite-crystal
 void-salt-crystals void-salt
 graviton-flakes graviton-shale
-phase-quartz-lattice phase-quartz
 neutron-paste neutron-dust
 coolant distilled-water ammonia methanol
 inert-gas nitrogen-gas`,
   polymer_plant: `
-polymer-resin plastics-feedstock
-reinforced-polymer polymer-resin carbon-powder
 thermal-gel polymer-resin coolant`,
   composite_fabricator: `
 carbon-fiber carbon-powder polymer-resin
@@ -146,36 +207,17 @@ stellar-engine-casing sunforged-alloy cryoceramic
 citadel-armor neutronium-laminate phase-nickel`,
   recycler: "reclaimed-alloy raw-scrap",
   fabricator_sm: `
-wire copper-cathode polymer-resin
-logic-board silicon-wafer fiberglass wire
 bearing stainless-steel graphite
-coil wire alnico
-servo coil bearing logic-board
-pressure-seal reinforced-polymer
-battery-cell lithium-salts graphite copper-cathode
-optics glass rare-earth-oxides
 sensor-head optics logic-board
 cooling-loop copper-nickel coolant
 power-stage battery-cell logic-board coil
 valve bearing pressure-seal steel
-microdrive valve nichrome duralumin
-nozzle tungsten-steel ceramic-matrix
-weld-head nozzle power-stage
-alloy-sheet reclaimed-alloy
-drone-frame duralumin carbon-fiber
-flight-controller sensor-head logic-board
-barrel tungsten-steel nichrome
 receiver bearing steel reinforced-polymer
 magnetic-rail coil tungsten-steel cooling-loop
-armor-liner reinforced-polymer carbon-fiber
 pressure-bladder pressure-seal fiberglass
-med-gel distilled-water thermal-gel
-cartridge copper-nickel tungsten-steel
 warhead reinforced-polymer steel power-stage
 filter graphite fiberglass`,
   fabricator_md: `
-pressure-vessel valve pressure-bladder steel inert-gas
-heat-exchanger cooling-loop nichrome aluminum-ingot
 field-coil coil cooling-loop power-stage
 drive-bell nozzle microdrive heat-exchanger cobalt-superalloy
 rotary-feed servo receiver
@@ -186,136 +228,96 @@ reactor-stack field-coil pressure-vessel heat-exchanger
 launch-rail bearing servo logic-board
 bulkhead steel pressure-seal fiberglass`,
 };
-const parts: Record<string, string> = {
-  "ion-drive": "drive-bell field-coil",
-  "thrust-block": "drive-bell valve",
-  rcs: "microdrive nozzle",
-  "vtol-thruster": "drive-bell servo",
-  "resonance-drive": "drive-bell phase-mesh",
-  "warp-drive": "inertial-core-housing arc-circuit-assembly",
-  reactor: "reactor-stack enriched-uranium",
-  "aux-generator": "reactor-stack helium-3",
-  battery: "battery-cell wire",
-  capacitor: "power-stage coil",
-  "solar-array": "silicon-wafer glass wire",
-  "fuel-tank": "pressure-vessel valve",
-  radiator: "heat-exchanger aluminum-ingot",
-  "heat-sink": "thermal-gel copper-cathode",
-  "coolant-pump": "cooling-loop servo",
-  autocannon: "barrel rotary-feed turret-ring",
-  "flak-cannon": "barrel rotary-feed sensor-head",
-  "side-cannon": "barrel receiver turret-ring",
-  "point-defense": "rotary-feed barrel flight-controller",
-  "laser-cannon": "optics power-stage turret-ring",
-  railgun: "magnetic-rail turret-ring",
-  "plasma-turret": "field-coil nozzle turret-ring",
-  "missile-pod": "launch-rail guidance",
-  "torpedo-launcher": "launch-rail pressure-vessel guidance",
-  magazine: "rotary-feed pressure-seal",
-  "shield-generator": "field-coil heat-exchanger",
-  "shield-emitter": "field-coil sensor-head",
-  "armor-plate": "titanium-ceramic-plate armor-liner",
-  "sensor-dish": "sensor-head servo",
-  "radar-array": "sensor-head coil",
-  "scanner-mast": "sensor-head optics",
-  "relay-beacon": "coil logic-board",
-  "tractor-projector": "field-coil sensor-head",
-  "mining-laser": "optics power-stage cooling-loop",
-  "salvage-arm": "servo weld-head",
-  "docking-clamp": "servo tungsten-steel",
-  "drone-bay": "launch-rail flight-controller weld-head",
-  "cargo-door": "servo bulkhead",
-  airlock: "bulkhead valve pressure-seal",
-  hatch: "pressure-seal bearing",
-  "docking-port": "bulkhead launch-rail pressure-seal",
-  "life-support": "filter pressure-vessel cooling-loop",
-  "air-filter": "filter valve",
-  "oxygen-tank": "pressure-vessel liquid-oxygen",
-  hydroponics: "distilled-water filter optics",
-  "computer-core": "logic-board logic-board heat-exchanger",
-  console: "glass logic-board wire",
-  "gravity-unit": "coil graviton-flakes",
-  "crew-bunk": "reinforced-polymer pressure-bladder",
+/** Ship parts by kind, in equal shares of weight: a case or a frame, and what makes it work. */
+const PARTS: Record<string, string> = {
+  "ion-drive": "alloy-sheet nozzle coil",
+  "thrust-block": "alloy-sheet nozzle pressure-vessel",
+  rcs: "alloy-sheet nozzle",
+  "vtol-thruster": "alloy-sheet nozzle servo",
+  "resonance-drive": "alloy-sheet nozzle coil phase-quartz-lattice",
+  "warp-drive": "metal-frame coil heat-exchanger phase-quartz-lattice",
+  reactor: "alloy-sheet heat-exchanger pressure-vessel enriched-uranium",
+  "aux-generator": "alloy-sheet coil pressure-vessel",
+  battery: "alloy-sheet battery-cell wire",
+  capacitor: "alloy-sheet coil battery-cell",
+  "solar-array": "metal-frame silicon-wafer glass wire",
+  "fuel-tank": "alloy-sheet pressure-vessel",
+  radiator: "metal-frame heat-exchanger",
+  "heat-sink": "metal-frame heat-exchanger",
+  "coolant-pump": "heat-exchanger servo",
+  autocannon: "metal-frame barrel servo",
+  "flak-cannon": "metal-frame barrel servo",
+  "side-cannon": "metal-frame barrel servo",
+  "point-defense": "metal-frame barrel servo logic-board",
+  "laser-cannon": "metal-frame optics coil servo",
+  railgun: "metal-frame coil barrel servo",
+  "plasma-turret": "metal-frame coil nozzle servo",
+  "missile-pod": "metal-frame servo logic-board",
+  "torpedo-launcher": "metal-frame servo pressure-vessel logic-board",
+  magazine: "alloy-sheet metal-frame servo",
+  "shield-generator": "alloy-sheet coil heat-exchanger",
+  "shield-emitter": "alloy-sheet coil",
+  "armor-plate": "alloy-sheet armor-liner",
+  "sensor-dish": "metal-frame optics logic-board servo",
+  "radar-array": "metal-frame coil logic-board",
+  "scanner-mast": "metal-frame optics logic-board",
+  "relay-beacon": "metal-frame coil logic-board",
+  "tractor-projector": "metal-frame coil servo",
+  "mining-laser": "metal-frame optics coil heat-exchanger",
+  "salvage-arm": "metal-frame servo",
+  "docking-clamp": "metal-frame servo",
+  "drone-bay": "metal-frame servo logic-board",
+  "cargo-door": "alloy-sheet metal-frame servo",
+  airlock: "alloy-sheet pressure-seal servo",
+  hatch: "alloy-sheet pressure-seal",
+  "docking-port": "metal-frame pressure-seal servo",
+  "life-support": "alloy-sheet pressure-vessel servo",
+  "air-filter": "alloy-sheet armor-liner",
+  "oxygen-tank": "alloy-sheet pressure-vessel",
+  hydroponics: "metal-frame glass pressure-vessel",
+  "computer-core": "alloy-sheet logic-board heat-exchanger",
+  console: "alloy-sheet glass logic-board wire",
+  "gravity-unit": "metal-frame coil",
+  "crew-bunk": "metal-frame armor-liner",
 };
-const REPAIR_STOCK_ITEM_ID_SET = new Set(REPAIR_STOCK_ITEM_IDS);
-/** One square metre of ship, in the weights of the flight rules (`massPerM2`, `FLOOR_KG_PER_M2`):
- * roof and hull together are the 120 kg of a full deck, the deck tile is the 40 kg floor on it. */
-const SHIP_TILES = {
-  "hull-tile": { massKg: 80, parts: "steel steel pressure-seal" },
-  "roof-tile": { massKg: 40, parts: "duralumin pressure-seal" },
-  "deck-tile": { massKg: 40, parts: "steel reinforced-polymer" },
-} as const;
-/** Tiles of a whole ship. Lower classes, as wings and side pods, weigh less for each square metre and
- * so count as part of a tile. Inner walls and doors are built in place and are not in here. */
-function shipTiles(hull: ShipPrefabDocumentV1): Bill {
-  let shellKg = 0,
-    floorM2 = 0;
-  for (const volume of hull.volumes) {
-    // Tiles of a volume never overlap, so their areas add up.
-    const area = volume.tiles.reduce(
-      (sum, tile) => sum + signedArea(placedTilePolygon(tile)),
-      0,
-    );
-    const { massPerM2, walkable } =
-      CONSTRUCTION_GRAMMAR.heightClasses[volume.height];
-    shellKg += area * massPerM2 * 1000;
-    if (walkable) floorM2 += area;
-  }
-  const shell = Math.ceil(
-    shellKg / (SHIP_TILES["hull-tile"].massKg + SHIP_TILES["roof-tile"].massKg),
-  );
-  return {
-    "deck-tile": Math.ceil(floorM2),
-    "roof-tile": shell,
-    "hull-tile": shell,
-  };
-}
-/** What is found or given, and never made: every Unique, the named armour sets, and what is banned. */
-const neverMade = (id: string) =>
-  uniqueQuality(id) !== undefined ||
-  !!factionUnique(id) ||
-  isFactionSignature(id) ||
-  isContraband(id) ||
-  /^wardrobe-(epic|legend)-/.test(id);
-function personalParts(item: InventoryDefinition) {
+/** Undefined for something of no known family: `item-sources.test.ts` asks for a recipe then. */
+function personalParts(item: InventoryDefinition): string | undefined {
   const { id } = item;
-  if (REPAIR_STOCK_ITEM_ID_SET.has(id)) return id;
-  // Cooked and packed on the station; there is no farming yet.
-  if (/^(food|drink)-/.test(id)) return "distilled-water polymer-resin";
+  if (id === "drink-water") return "distilled-water";
+  if (/^(food|drink)-/.test(id)) return "greens distilled-water";
   if (/ammo|grenade/.test(id))
     return /missile|torpedo/.test(id)
-      ? "missile-body warhead"
+      ? "cartridge logic-board pressure-vessel"
       : /grenade|flak/.test(id)
-        ? "warhead cartridge"
+        ? "cartridge alloy-sheet"
         : "cartridge";
   if (item.equipSlot && item.equipSlot !== "hand") {
-    if (/visor|helmet/.test(id)) return "optics pressure-seal armor-liner";
-    if (/jetpack|thruster/.test(id))
-      return "microdrive pressure-vessel flight-controller";
-    if (item.storage) return "reinforced-polymer pressure-seal";
-    return /chest|legs|shoulders/.test(id)
-      ? "armor-liner titanium-ceramic-plate"
+    if (/visor|helmet/.test(id))
+      return "optics pressure-seal alloy-sheet armor-liner";
+    if (/jetpack|thruster/.test(id)) return "nozzle pressure-vessel servo";
+    return !item.storage && /chest|legs|shoulders/.test(id)
+      ? "armor-liner alloy-sheet pressure-seal"
       : "armor-liner pressure-seal";
   }
-  if (id === "medgun") return "med-gel valve receiver";
-  if (id === "medkit-ampoule") return "med-gel valve";
+  if (id === "medgun") return "med-gel servo metal-frame";
   if (id === "medkit-cuff") return "med-gel polymer-resin servo";
-  if (id === "medkit") return "med-gel polymer-resin";
-  if (id === "grapple") return "servo wire receiver";
-  if (/rail/.test(id)) return "receiver magnetic-rail";
-  if (/beam|plasma|welder|cutter|repair-tool/.test(id))
+  if (/^medkit/.test(id)) return "med-gel polymer-resin";
+  if (id === "grapple") return "servo wire metal-frame";
+  if (/welder|cutter|repair-tool/.test(id))
     return "weld-head battery-cell optics";
-  if (/stun|shield|baton/.test(id)) return "coil battery-cell";
+  if (/rail|beam|plasma/.test(id))
+    return "barrel metal-frame coil battery-cell";
+  if (/stun|shield|baton/.test(id)) return "metal-frame coil battery-cell";
   if (/drone/.test(id)) return "drone-frame flight-controller microdrive";
-  if (/scanner|data-pad|flashlight/.test(id)) return "sensor-head battery-cell";
+  if (/scanner|data-pad|flashlight/.test(id))
+    return "optics logic-board battery-cell";
   if (/power-cell/.test(id)) return "battery-cell pressure-seal";
-  if (/pack|box|canister/.test(id))
-    return "pressure-bladder reinforced-polymer";
-  if (/multi-tool|mining-drill|wrench/.test(id)) return "servo tungsten-steel";
-  if (item.category === "weapon") return "receiver barrel";
-  if (silencerItem(id)) return "barrel reinforced-polymer";
-  if (shipCoverItem(id)) return "alloy-sheet reinforced-polymer";
-  throw Error("Missing personal equipment recipe " + id);
+  if (/pack|box|canister/.test(id)) return "alloy-sheet pressure-seal";
+  if (/multi-tool|mining-drill|wrench/.test(id)) return "servo metal-frame";
+  if (item.category === "weapon" || silencerItem(id))
+    return "barrel metal-frame";
+  if (shipCoverItem(id)) return "alloy-sheet armor-liner";
+  return undefined;
 }
 const title = (id: string) =>
   id.replace(/[-_]/g, " ").replace(/\b\w/g, (x) => x.toUpperCase());
@@ -338,19 +340,19 @@ export function manufacturingCatalog() {
     if (products.has(p.id)) throw Error("Duplicate product " + p.id);
     products.set(p.id, p);
   }
-  for (const [source, ids] of Object.entries(raw))
-    for (const id of ids) {
-      const rare = /rift|reef/.test(source);
+  const rock = (id: string, source: string, costCredits: number) => ({
+    ...{ id, name: title(id), source, model: model(id) },
+    ...{ tier: 0, massKg: 1, costCredits },
+  });
+  for (const [source, prices] of Object.entries(RAW))
+    for (const [id, credits] of Object.entries(prices))
+      add(rock(id, source, credits));
+  for (const [source, ids] of Object.entries(SET_ASIDE_RAW))
+    for (const [i, id] of ids.entries())
       add({
-        id,
-        name: title(id),
-        source,
-        model: model(id),
-        tier: 0,
-        massKg: 1,
-        costCredits: rare ? 36 : 1 + ids.indexOf(id),
+        ...rock(id, source, /rift|reef/.test(source) ? 36 : 2 + i),
+        setAside: true,
       });
-    }
   function recipe(
     id: string,
     facility: Facility,
@@ -381,7 +383,27 @@ export function manufacturingCatalog() {
       },
     });
   }
-  for (const [station, lines] of Object.entries(chains)) {
+  for (const [id, [facility, seconds, output, inputs, waste]] of Object.entries(
+    CHAINS,
+  )) {
+    const bill = parse(inputs);
+    recipe(id, facility, bill, model(id), 1, title(id), 0, seconds, output);
+    if (waste) products.get(id)!.recipe!.waste = waste;
+  }
+  // The one good that is no single kilogram: a canister of 25 kg. Two at a time, or the
+  // batch would not fit into a refinery.
+  recipe(
+    "quantum-canister",
+    "chemical_refinery",
+    { "phase-quartz-lattice": 1, "water-ice": 40, "pressure-vessel": 9 },
+    model("quantum-canister"),
+    25,
+    "Quantum canister",
+    0,
+    60,
+    2,
+  );
+  for (const [station, lines] of Object.entries(SET_ASIDE)) {
     const facility = station as Facility;
     for (const line of lines.trim().split("\n")) {
       const [id, ...inputs] = line.trim().split(" ");
@@ -413,10 +435,9 @@ export function manufacturingCatalog() {
         run?.[2] ?? 0,
         run?.[1] ?? output,
       );
+      products.get(id)!.setAside = true;
     }
   }
-  for (const [id, { massKg, parts }] of Object.entries(SHIP_TILES))
-    recipe(id, "fabricator_md", bill(parts, massKg), model(id), massKg);
   for (const [id, r] of Object.entries(REPAIR_RECIPES)) {
     const drone = id === "repair-drone";
     recipe(
@@ -431,41 +452,30 @@ export function manufacturingCatalog() {
       r.output,
     );
   }
-  for (const facility of Object.keys(FACILITIES) as Facility[]) {
-    const size =
-      facility === "fabricator_sm"
-        ? 1
-        : facility === "fabricator_md"
-          ? 2
-          : facility === "fabricator_lg"
-            ? 3
-            : 2;
-    const contents = FACTORY_PROFILES[facility].frame;
-    const inputs = bill("steel " + contents, size * 150);
-    // One size larger is one lane more, and every lane is a whole SM machine.
-    for (const [i, machineSize] of MACHINE_SIZES.entries()) {
-      const lanes = i + 1;
+  // A machine is built in place, for the metal that its owner pays.
+  for (const facility of Object.keys(FACILITIES) as Facility[])
+    for (const [i, size] of MACHINE_SIZES.entries()) {
+      const metal = machineBuildPrice(facility, size);
       recipe(
-        "plant:" + facility + (i ? ":" + machineSize : ""),
+        "plant:" + facility + (i ? ":" + size : ""),
         "drydock",
-        Object.fromEntries(
-          Object.entries(inputs).map(([id, units]) => [id, units * lanes]),
-        ),
+        metal,
         i
           ? "assets/art-library/" +
-              machineModelPath(facility, "federation", machineSize)
+              machineModelPath(facility, "federation", size)
           : model(facility),
-        size * 150 * lanes,
-        title(facility) + (i ? " " + machineSize.toUpperCase() : ""),
+        Object.values(metal).reduce((sum, units) => sum + units, 0),
+        title(facility) + (i ? " " + size.toUpperCase() : ""),
       );
     }
-  }
   for (const item of INVENTORY_DEFINITIONS) {
-    // Ore and metal are products already, with recipes of their own.
-    if (FACTORY_GOODS_IDS.includes(item.id)) continue;
-    if (neverMade(item.id)) continue;
+    // Material and the parts of a repair bay are products already, with recipes of their own.
+    if (products.has(item.id)) continue;
+    if (isFound(item.id) || isContraband(item.id)) continue;
     // A crated ship part is the ship component below, not a second product.
     if (shipPart(item.id)) continue;
+    const parts = personalParts(item);
+    if (!parts) continue;
     // A production run makes a box of ammunition or a tray of food. The item
     // itself is still a single one so counts match the inventory catalogue.
     const batched = /ammo|^(food|drink)-/.test(item.id);
@@ -480,7 +490,7 @@ export function manufacturingCatalog() {
     recipe(
       "item:" + item.id,
       facility,
-      bill(personalParts(item), kg),
+      bill(parts, kg),
       "inventory:" + item.assetId,
       item.massKg,
       item.name,
@@ -499,26 +509,12 @@ export function manufacturingCatalog() {
         XXL: "drydock",
       } as const
     )[c.sizeClass];
-    const inputs =
-      (
-        {
-          "armor-plate.reactive.sm": "ceramic-matrix power-stage armor-liner",
-          "armor-plate.heavy.sm":
-            "titanium-ceramic-plate tungsten-steel armor-liner",
-          "armor-plate.light.sm": "duralumin armor-liner",
-        } as Record<string, string>
-      )[c.id] ?? parts[c.kind];
+    const inputs = PARTS[c.kind];
     if (!inputs) throw Error("Missing manufacturing family " + c.kind);
-    const frame =
-      c.sizeClass === "XL" || c.sizeClass === "XXL"
-        ? "citadel-armor"
-        : c.sizeClass === "LG"
-          ? "titanium-alloy"
-          : "duralumin";
     recipe(
       "component:" + c.id,
       facility,
-      bill(frame + " " + inputs, c.massKg),
+      bill(inputs, c.massKg),
       c.art.glb ?? model(c.id),
       c.massKg,
       c.name,
@@ -526,18 +522,13 @@ export function manufacturingCatalog() {
       c.economy.buildTimeS,
     );
   }
+  const shipParts = defaultPrefabComponentCatalog();
   for (const hull of [...PREFAB_SHIPS, FED_SENTINEL]) {
-    const inputs = shipTiles(hull);
-    const n = inputs["hull-tile"]!;
+    const inputs = { ...shipMaterials(hull, shipParts).built };
     for (const mount of hull.mounts) {
       const id = "component:" + mount.component;
       inputs[id] = (inputs[id] ?? 0) + 1;
     }
-    // Signature grades are proposed drydock inputs for the named hulls.
-    if (hull.id === "cry.m.shard") inputs["symbiotic-ship-tissue"] = n;
-    if (hull.id === "rj.l.maw") inputs["shadow-hull-plating"] = n;
-    if (hull.id === "au.l.cathedral") inputs["stellar-engine-casing"] = 4;
-    if (hull.id === "au.s.lumen") inputs["lattice-foam"] = n;
     const kg = Object.entries(inputs).reduce(
       (sum, [id, count]) => sum + products.get(id)!.massKg * count,
       0,

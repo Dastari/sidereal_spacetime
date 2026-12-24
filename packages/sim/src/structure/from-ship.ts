@@ -75,6 +75,11 @@ const COCKPITS: Record<string, StructureInput["cockpit"]> = {
   "cry.m.shard-plan": "canopy",
   "cw.s.patrol-plan": "canopy",
   "cw.m.cutter-plan": "strip",
+  "au.s.shuttle-plan": "upright",
+  "rj.s.shuttle-plan": "canopy",
+  "cw.s.shuttle-plan": "canopy",
+  "ind.s.shuttle-plan": "canopy",
+  "cry.s.shuttle-plan": "canopy",
 };
 /** `cut`: the height the walls are cut at while walking, texels; without it
  * the ship is seen from outside, with its roof. */
