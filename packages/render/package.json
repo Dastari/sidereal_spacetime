@@ -14,6 +14,7 @@
     "./asset-downloads": "./src/asset-downloads.ts",
     "./camera": "./src/camera.ts",
     "./load-progress": "./src/load-progress.ts",
+    "./music-catalogue.json": "./src/music-catalogue.json",
     "./asset-library": "./src/asset-library.ts",
     "./asteroid-preview": "./src/environment/asteroid-preview.ts",
     "./atlas": "./src/atlas.ts",

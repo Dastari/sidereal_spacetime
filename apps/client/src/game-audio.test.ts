@@ -6,7 +6,7 @@ import {
 import { it, expect, vi } from "vitest";
 import { createGameAudio, normalizeMix } from "./game-audio";
 import { createWorldSound, playReload } from "./game-audio-events";
-import musicCatalogue from "../../../packages/render/src/music-catalogue.json";
+import musicCatalogue from "@sidereal/render/music-catalogue.json";
 import { weaponProfileOf } from "@sidereal/render/game-sound";
 import type { SceneState } from "@sidereal/render";
 import { FACTION_UNIQUES } from "@sidereal/content/faction-uniques";
