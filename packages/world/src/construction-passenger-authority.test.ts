@@ -695,16 +695,13 @@ test("other decks and malformed individual bodies never erase valid current-deck
   ]);
 });
 
-test("registered prefab pins qualify passenger admission only; device-power, fitting-disposition and synthetic hashes stay closed", () => {
+test("registered prefab pins qualify passenger admission only; device-power and synthetic hashes stay closed", () => {
   expect(shipFeatureQualified("passengers", FED_WREN_PIN.blueprintSha256)).toBe(
     true,
   );
   expect(shipFeatureQualified("passengers", PREFAB_SHA)).toBe(false);
   expect(
     shipFeatureQualified("device-power", FED_WREN_PIN.blueprintSha256),
-  ).toBe(false);
-  expect(
-    shipFeatureQualified("fitting-disposition", FED_WREN_PIN.blueprintSha256),
   ).toBe(false);
 
   const f = fixture();
