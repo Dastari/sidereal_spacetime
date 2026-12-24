@@ -7,7 +7,10 @@ import type {
   DockingPanelState,
   GateCommand,
 } from "@sidereal/canvas-ui/docking-panel";
-import type { JumpMoment } from "@sidereal/render/environment/jump-look";
+import {
+  JUMP_ENTRY_S,
+  type JumpMoment,
+} from "@sidereal/render/environment/jump-look";
 import type { JumpGateState } from "@sidereal/render/jump-gate";
 import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
 import {
@@ -16,6 +19,7 @@ import {
   gateWait,
   inGate,
 } from "@sidereal/sim/jump-gate";
+import { DEFAULT_TRANSIT_DURATIONS_MICROS } from "@sidereal/sim/transit-gate";
 import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
 import { serverSeconds, shipHalfSize } from "./station-docking";
@@ -25,7 +29,9 @@ const PANEL_RANGE_M = 25_000,
   FLY_THERE_M = 250;
 /** The light where a ship comes out begins this long before it, and fades after it (s). */
 const ARRIVAL_BEFORE_S = 1.2,
-  ARRIVAL_AFTER_S = 1;
+  ARRIVAL_AFTER_S = 1,
+  OPENING_S =
+    Number(DEFAULT_TRANSIT_DURATIONS_MICROS.jump_gate.openingMicros) / 1e6;
 
 type Db = DbConnection["db"];
 type Gate =
@@ -65,13 +71,24 @@ function jumpOf(
     size = shipHalfSize(db, gate.activeShipId),
     ship = db.visibleShipMotion.shipId.find(gate.activeShipId);
   if (!phase || !size || !ship) return;
-  const key = `${gate.gateId}|${gate.sequenceId}`;
-  if (phase === "build-up" || entered.key !== key)
-    entered = { key, ahead: Math.max(0, -inGate(gate, ship).along) };
+  const key = `${gate.gateId}|${gate.sequenceId}`,
+    // A gate with a run brings the ship to the light first: that belongs to the time before the travel.
+    run = Math.max(0, look.light.pullS - JUMP_ENTRY_S),
+    since = Math.max(0, secondsIn(gate, now)),
+    running = phase === "travel" && since < run,
+    before = phase === "build-up" || running,
+    opening = phase === "build-up" ? lengthOf(gate) : OPENING_S;
+  if (before || entered.key !== key)
+    entered = {
+      key,
+      ahead: Math.max(0, look.light.atM - inGate(gate, ship).along),
+    };
   return {
-    phase,
-    elapsed: Math.max(0, secondsIn(gate, now)),
-    length: lengthOf(gate),
+    phase: running ? "build-up" : phase,
+    elapsed: running ? opening + since : since - (phase === "travel" ? run : 0),
+    length: before
+      ? opening + run
+      : lengthOf(gate) - (phase === "travel" ? run : 0),
     colour: look.light.sky,
     ship: size,
     mouth: { ahead: entered.ahead, radius: look.mouthM },

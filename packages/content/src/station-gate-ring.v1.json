@@ -1,0 +1,273 @@
+{
+  "schema": "sidereal.station-plan.v1",
+  "id": "gate-ring-line",
+  "revision": 1,
+  "name": "Gate",
+  "status": "test",
+  "districts": [
+    {
+      "id": "control",
+      "letter": "C",
+      "color": "#e9d8a6",
+      "name": "Control"
+    },
+    {
+      "id": "works",
+      "letter": "W",
+      "color": "#b9896a",
+      "name": "Works"
+    }
+  ],
+  "deckPitchM": 5,
+  "clearHeightM": 4,
+  "wings": [
+    {
+      "id": "line",
+      "shape": "rect",
+      "origin": [-55.4, -95],
+      "angleDeg": 0,
+      "bounds": [0, 0, 23, 190],
+      "decks": [2]
+    }
+  ],
+  "joints": [],
+  "rooms": [
+    {
+      "id": "house-1",
+      "wing": "line",
+      "deck": 2,
+      "rect": [0, 10, 17, 30],
+      "kind": "room",
+      "district": "control",
+      "name": "Ring house 1",
+      "code": "2-RING-1",
+      "access": "staff",
+      "storeys": 1,
+      "outer": [
+        {
+          "side": "w",
+          "from": 15,
+          "to": 25,
+          "skin": "glass"
+        }
+      ]
+    },
+    {
+      "id": "foot-1",
+      "wing": "line",
+      "deck": 2,
+      "rect": [17, 18, 23, 22],
+      "kind": "room",
+      "district": "works",
+      "name": "Ring foot 1",
+      "code": "2-FOOT-1",
+      "access": "staff",
+      "storeys": 1
+    },
+    {
+      "id": "way-1",
+      "wing": "line",
+      "deck": 2,
+      "rect": [4, 30, 12, 60],
+      "kind": "room",
+      "district": "works",
+      "name": "Ring way 1",
+      "code": "2-WAY-1",
+      "access": "staff",
+      "storeys": 1
+    },
+    {
+      "id": "house-2",
+      "wing": "line",
+      "deck": 2,
+      "rect": [0, 60, 17, 80],
+      "kind": "room",
+      "district": "control",
+      "name": "Ring house 2",
+      "code": "2-RING-2",
+      "access": "staff",
+      "storeys": 1,
+      "outer": [
+        {
+          "side": "w",
+          "from": 65,
+          "to": 75,
+          "skin": "glass"
+        }
+      ]
+    },
+    {
+      "id": "foot-2",
+      "wing": "line",
+      "deck": 2,
+      "rect": [17, 68, 23, 72],
+      "kind": "room",
+      "district": "works",
+      "name": "Ring foot 2",
+      "code": "2-FOOT-2",
+      "access": "staff",
+      "storeys": 1
+    },
+    {
+      "id": "way-2",
+      "wing": "line",
+      "deck": 2,
+      "rect": [4, 80, 12, 110],
+      "kind": "room",
+      "district": "works",
+      "name": "Ring way 2",
+      "code": "2-WAY-2",
+      "access": "staff",
+      "storeys": 1
+    },
+    {
+      "id": "house-3",
+      "wing": "line",
+      "deck": 2,
+      "rect": [0, 110, 17, 130],
+      "kind": "room",
+      "district": "control",
+      "name": "Ring house 3",
+      "code": "2-RING-3",
+      "access": "staff",
+      "storeys": 1,
+      "outer": [
+        {
+          "side": "w",
+          "from": 115,
+          "to": 125,
+          "skin": "glass"
+        }
+      ]
+    },
+    {
+      "id": "foot-3",
+      "wing": "line",
+      "deck": 2,
+      "rect": [17, 118, 23, 122],
+      "kind": "room",
+      "district": "works",
+      "name": "Ring foot 3",
+      "code": "2-FOOT-3",
+      "access": "staff",
+      "storeys": 1
+    },
+    {
+      "id": "way-3",
+      "wing": "line",
+      "deck": 2,
+      "rect": [4, 130, 12, 160],
+      "kind": "room",
+      "district": "works",
+      "name": "Ring way 3",
+      "code": "2-WAY-3",
+      "access": "staff",
+      "storeys": 1
+    },
+    {
+      "id": "house-4",
+      "wing": "line",
+      "deck": 2,
+      "rect": [0, 160, 17, 180],
+      "kind": "room",
+      "district": "control",
+      "name": "Ring house 4",
+      "code": "2-RING-4",
+      "access": "staff",
+      "storeys": 1,
+      "outer": [
+        {
+          "side": "w",
+          "from": 165,
+          "to": 175,
+          "skin": "glass"
+        }
+      ]
+    },
+    {
+      "id": "foot-4",
+      "wing": "line",
+      "deck": 2,
+      "rect": [17, 168, 23, 172],
+      "kind": "room",
+      "district": "works",
+      "name": "Ring foot 4",
+      "code": "2-FOOT-4",
+      "access": "staff",
+      "storeys": 1
+    }
+  ],
+  "doors": [
+    {
+      "id": "house-1--way-1",
+      "wing": "line",
+      "deck": 2,
+      "a": "house-1",
+      "b": "way-1",
+      "axis": "x",
+      "at": [8, 30],
+      "width": 2,
+      "kind": "sliding"
+    },
+    {
+      "id": "way-1--house-2",
+      "wing": "line",
+      "deck": 2,
+      "a": "way-1",
+      "b": "house-2",
+      "axis": "x",
+      "at": [8, 60],
+      "width": 2,
+      "kind": "sliding"
+    },
+    {
+      "id": "house-2--way-2",
+      "wing": "line",
+      "deck": 2,
+      "a": "house-2",
+      "b": "way-2",
+      "axis": "x",
+      "at": [8, 80],
+      "width": 2,
+      "kind": "sliding"
+    },
+    {
+      "id": "way-2--house-3",
+      "wing": "line",
+      "deck": 2,
+      "a": "way-2",
+      "b": "house-3",
+      "axis": "x",
+      "at": [8, 110],
+      "width": 2,
+      "kind": "sliding"
+    },
+    {
+      "id": "house-3--way-3",
+      "wing": "line",
+      "deck": 2,
+      "a": "house-3",
+      "b": "way-3",
+      "axis": "x",
+      "at": [8, 130],
+      "width": 2,
+      "kind": "sliding"
+    },
+    {
+      "id": "way-3--house-4",
+      "wing": "line",
+      "deck": 2,
+      "a": "way-3",
+      "b": "house-4",
+      "axis": "x",
+      "at": [8, 160],
+      "width": 2,
+      "kind": "sliding"
+    }
+  ],
+  "links": [],
+  "berths": [],
+  "lanes": [],
+  "routes": [],
+  "fixtures": []
+}

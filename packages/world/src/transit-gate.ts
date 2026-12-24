@@ -81,13 +81,14 @@ import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
 import { SHARED_SYSTEM_MAX_SHIPS } from "@sidereal/content/shared-system";
 import {
-  GATE_DURATIONS,
+  gateDurations,
   gateAdvice,
   gateParts,
   gateFlightMicros,
   gatePull,
   gateThrow,
   inGateExit,
+  inGateRun,
 } from "@sidereal/sim/jump-gate";
 import { stationKnownTo, writeStation } from "./station-plan-host";
 import { updateShipWorldPose } from "./eva-docking";
@@ -291,6 +292,29 @@ export function shipHeldBack(
   return undefined;
 }
 
+/** Another ship between this one and the light. */
+function runBlocked(
+  { db }: Context,
+  structure: StructureRow,
+  look: GateLook,
+  motion: { shipId: string; x: number; y: number },
+): boolean {
+  for (const other of shipMotionsIn(db, structure.systemId))
+    if (
+      other.shipId !== motion.shipId &&
+      inGateRun(
+        structure,
+        look,
+        motion,
+        other,
+        shipPrefabBinding(db, other.shipId)?.eva.radiusM ??
+          DEFAULT_FALLBACK_SHIP_RADIUS_M,
+      )
+    )
+      return true;
+  return false;
+}
+
 /** The other gate is busy, or something is in the way of who comes out of it. */
 function exitBlocked(
   ctx: Context,
@@ -341,7 +365,7 @@ function moveShipThroughGate(
     1e6;
   updateShipWorldPose(ctx, motion, {
     ...(state.phase === "transit"
-      ? gatePull(structure, motion, t)
+      ? gatePull(structure, look, motion, t)
       : gateThrow(
           {
             x: structure.destinationX,
@@ -1491,6 +1515,9 @@ export function requestShipTransit(
     const wrong =
       shipHeldBack(ctx, args.shipId, structure) ??
       gateAdvice(structure, look, motion) ??
+      (runBlocked(ctx, structure, look, motion)
+        ? "Another ship is in front of the light. Wait until it is away"
+        : undefined) ??
       (exitBlocked(ctx, structure, args.shipId)
         ? "The way out is not free. Wait a moment"
         : undefined);
@@ -1536,7 +1563,7 @@ export function requestShipTransit(
       route,
       ship: shipDesc,
       power,
-      ...(look && { durations: GATE_DURATIONS }),
+      ...(look && { durations: gateDurations(look) }),
     },
     now,
   );
@@ -1778,7 +1805,7 @@ export function stepTransitGatesTick(ctx: Context): number {
           isPreCommitPhase(stateRow.phase) &&
           exitBlocked(ctx, structure, stateRow.activeShipId)
         ),
-      ...(look && { durations: GATE_DURATIONS }),
+      ...(look && { durations: gateDurations(look) }),
       ...(shipPresent !== undefined ? { shipPresent } : {}),
       ...(shipAligned !== undefined ? { shipAligned } : {}),
       faultCode: structure.faultCode
