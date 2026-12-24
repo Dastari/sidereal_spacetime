@@ -16,17 +16,26 @@ export type ItemSource =
     }
   | { readonly kind: "mined"; readonly from: string }
   | { readonly kind: "found"; readonly where: string }
-  | { readonly kind: "shop"; readonly shops: readonly string[] };
+  | {
+      readonly kind: "shop";
+      readonly shops: readonly string[];
+      /** Why only a shop has it for now. */
+      readonly reason?: string;
+    };
+type Definition = { readonly id: string };
 export interface SourceTable {
-  readonly of: (definition: { readonly id: string }) => readonly ItemSource[];
+  readonly of: (definition: Definition) => readonly ItemSource[];
+  /** The rule of the economy, which also fails the check of the project. */
+  readonly hasOrigin: (definition: Definition) => boolean;
   readonly itemName: (id: string) => string;
   readonly shopName: (id: string) => string;
 }
 
 /** "chemical_refinery" is a Chemical refinery, "fabricator_sm" a Fabricator SM. */
 const machineName = (id: string) =>
-  (id[0]!.toUpperCase() + id.slice(1)).replace(/_(sm|md|lg|xl)$|_/g, (_, size) =>
-    size ? ` ${String(size).toUpperCase()}` : " ",
+  (id[0]!.toUpperCase() + id.slice(1)).replace(
+    /_(sm|md|lg|xl)$|_/g,
+    (_, size) => (size ? ` ${String(size).toUpperCase()}` : " "),
   );
 const KINDS = {
   made: "Made",
@@ -44,22 +53,18 @@ export function sourceWords(sources: readonly ItemSource[]) {
   if (kinds.length === 1 && kinds[0] === "shop") return "Shop only";
   return kinds.map((k) => KINDS[k]).join(", ");
 }
-/** What is wrong with it: a shop sells things, it does not make them. */
-export function sourceWarning(sources: readonly ItemSource[]) {
-  const words = sourceWords(sources);
-  return words === "None"
-    ? "Nothing makes it, and it is not mined or found anywhere"
-    : words === "Shop only"
-      ? "Only a shop has it. Nothing says where the shop gets it"
-      : undefined;
-}
+/** What to say when the rule finds no origin. A shop sells things, it does not make them. */
+export const sourceWarning = (sources: readonly ItemSource[]) =>
+  sources.length
+    ? "Only a shop has it. Nothing says where the shop gets it"
+    : "Nothing makes it, and it is not mined or found anywhere";
 
 export function sourceGroup(
   sources: readonly ItemSource[],
+  warning: string | undefined,
   names: Pick<SourceTable, "itemName" | "shopName">,
 ): PropertyGroup {
-  const warning = sourceWarning(sources),
-    fields: { label: string; value: string }[] = [],
+  const fields: { label: string; value: string }[] = [],
     add = (label: string, value: string) => fields.push({ label, value }),
     bill = (label: string, of: Bill) => {
       for (const [id, n] of Object.entries(of))
@@ -67,12 +72,18 @@ export function sourceGroup(
     };
   for (const s of sources) {
     if (s.kind === "made") {
-      add("Made in", `${machineName(s.facility)}, ${s.output} in ${s.seconds} s`);
+      add(
+        "Made in",
+        `${machineName(s.facility)}, ${s.output} in ${s.seconds} s`,
+      );
       bill("Needs", s.inputs);
       bill("Leaves", s.waste ?? {});
     } else if (s.kind === "mined") add("Mined", s.from);
     else if (s.kind === "found") add("Found", s.where);
-    else for (const id of s.shops) add("Sold by", nameText(names.shopName(id)));
+    else {
+      for (const id of s.shops) add("Sold by", nameText(names.shopName(id)));
+      if (s.reason) add("Why only there", s.reason);
+    }
   }
   return {
     id: "source",
@@ -81,7 +92,11 @@ export function sourceGroup(
       ...(warning
         ? [
             {
-              ...{ id: "source-none", label: "No source", kind: "fact" as const },
+              ...{
+                id: "source-none",
+                label: "No source",
+                kind: "fact" as const,
+              },
               ...{ value: warning, tone: "warning" as const },
             },
           ]

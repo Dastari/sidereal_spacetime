@@ -407,8 +407,7 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
     const w = work,
       row = rowOf();
     if (!w || !row) return;
-    const sources = sourcesOf(w.kind, w.id, w.value),
-      lacks = sources && sourceWarning(sources);
+    const lacks = originOf(w)?.warning;
     const inUse = Object.values(detail?.uses ?? {}).reduce((a, b) => a + b, 0);
     agree({
       title: `Publish ${lineOf(row).name}, revision ${row.latest + 1}?`,
@@ -426,7 +425,9 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
       ],
       warnings: [
         "A published revision cannot be edited, only followed by another",
-        ...(lacks ? [`${lacks}. Give it a source before it goes into the game`] : []),
+        ...(lacks
+          ? [`${lacks}. Give it a source before it goes into the game`]
+          : []),
       ],
       accept: `Publish revision ${row.latest + 1}`,
       run: async () => {
@@ -577,22 +578,36 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
   const nameTaken = (id: string) => !!rowOf(id);
 
   // ------------------------------------------------------------ pictures
-  const sourcesOf = (of: DefinitionKind, id: string, value: Payload) =>
-    host.sources?.of({
-      ...(of === "weapon" ? itemDefinitionOf({ definitionId: id }) : value),
-      id,
-    });
+  /** What the table of sources knows: the thing as its kind stores it, or the item of a weapon. */
+  const known = (of: DefinitionKind, id: string, value: Payload) => ({
+    ...(of === "weapon" ? itemDefinitionOf({ definitionId: id }) : value),
+    id,
+  });
+  const originOf = (w: Work) => {
+    const table = host.sources,
+      thing = known(w.kind, w.id, w.value);
+    if (!table) return undefined;
+    const sources = table.of(thing);
+    return {
+      sources,
+      warning: table.hasOrigin(thing) ? undefined : sourceWarning(sources),
+    };
+  };
   const columnsOf = (of: DefinitionKind | undefined) => [
     ...((of && COLUMNS[of]) ?? []),
     ...(host.sources ? [SOURCE] : []),
   ];
   /** The table is made again with every letter typed; only the row in the form can have changed. */
-  const known = new WeakMap<DefinitionRow, readonly ItemSource[] | undefined>();
+  const origins = new WeakMap<
+    DefinitionRow,
+    readonly ItemSource[] | undefined
+  >();
   const lineOf = (row: DefinitionRow) => {
     const typed = work?.id === row.id ? work.value : undefined,
       value = typed ?? read(row.draft ?? row.published) ?? {};
-    if (typed || !known.has(row)) known.set(row, sourcesOf(kind!, row.id, value));
-    return definitionLine(kind!, row, value, known.get(row));
+    if (typed || !origins.has(row))
+      origins.set(row, host.sources?.of(known(kind!, row.id, value)));
+    return definitionLine(kind!, row, value, origins.get(row));
   };
   const differences = () => {
     const row = rowOf();
@@ -798,7 +813,7 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
       changed = differences(),
       blocker = publishBlocker(w.kind),
       drafted = !!row?.draft || unsaved(),
-      sources = sourcesOf(w.kind, w.id, w.value),
+      origin = originOf(w),
       shown = new Map<string, number>();
     const say_ = (path: string) => {
       const [key] = path.split(/[.[]/);
@@ -817,7 +832,9 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
       tools: toolsOf(row),
       looks: looks(),
       groups: [
-        ...(sources ? [sourceGroup(sources, host.sources!)] : []),
+        ...(origin
+          ? [sourceGroup(origin.sources, origin.warning, host.sources!)]
+          : []),
         ...definitionGroups({
           ...{ fields: spec.fields, value: w.value, issues },
           base: read(row?.published),

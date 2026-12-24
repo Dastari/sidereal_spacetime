@@ -8,7 +8,12 @@ import type {
 } from "@sidereal/sim/developer-definitions";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 import { createDefinitionsRoom, type DefinitionCalls } from "./definitions";
-import { sourceGroup, sourceWarning, sourceWords, type SourceTable } from "./sources";
+import {
+  sourceGroup,
+  sourceWarning,
+  sourceWords,
+  type SourceTable,
+} from "./sources";
 
 /** The kit draws nothing here: what counts is what the room says and what it asks the server. */
 vi.mock("@sidereal/canvas-ui/developer", () => {
@@ -115,7 +120,7 @@ function bench(
   const room = createDefinitionsRoom(ui, {
     ask: async <T>(q: (c: DefinitionCalls) => Promise<string>) =>
       JSON.parse(await q(calls)) as T,
-    ...{ live, choose },
+    ...{ live, choose, sources: o.sources },
     storage: {
       getItem: (k) => storage.get(k) ?? null,
       setItem: (k, v) => void storage.set(k, v),
@@ -125,7 +130,13 @@ function bench(
   const draw = () => {
     room.draw({ x: 0, y: 0, w: 1200, h: 700 });
     return ui.view as {
-      lines: { id: string; name: string; state: { label: string } }[];
+      columns: { id: string }[];
+      lines: {
+        id: string;
+        name: string;
+        state: { label: string };
+        values: Record<string, unknown>;
+      }[];
       select: (id?: string) => void;
       add?: { run: () => void };
       form?: DefinitionFormProps;
@@ -286,5 +297,64 @@ describe("the room for definitions", () => {
     expect(b.calls.retireDefinition).toHaveBeenCalledWith(
       expect.objectContaining({ revision: 1n, expectedRevision: 3n }),
     );
+  });
+  it("says where a thing comes from, and warns before publishing one from nowhere", async () => {
+    const sources: SourceTable = {
+      of: ({ id }) =>
+        id === GUN
+          ? [
+              {
+                ...{ kind: "made", facility: "fabricator_sm", seconds: 6 },
+                ...{ output: 1, inputs: { "iron-ingot": 2 } },
+              },
+            ]
+          : [],
+      hasOrigin: ({ id }) => id === GUN,
+      itemName: () => "Iron ingot",
+      shopName: (id) => id,
+    };
+    const b = bench({ sources });
+    await start(b);
+    expect(b.draw().columns.map(({ id }) => id)).toContain("source");
+    expect(
+      Object.fromEntries(b.draw().lines.map((l) => [l.id, l.values.source])),
+    ).toEqual({ [GUN]: "Made", [SECOND]: "None" });
+    expect(b.field("Made in").value).toBe("Fabricator SM, 1 in 6 s");
+    expect(b.field("Needs").value).toBe("2 × IRON INGOT");
+    for (const [id, warned] of [
+      [GUN, false],
+      [SECOND, true],
+    ] as const) {
+      b.draw().select(id);
+      await settle();
+      expect(!!b.field("No source")).toBe(warned);
+      type(b, "Damage", 77);
+      await settle();
+      b.draw().form!.publish!.run();
+      b.draw();
+      expect(/Give it a source/.test(b.ui.review.plan.warnings.join())).toBe(
+        warned,
+      );
+      // It warns; it does not stand in the way.
+      expect(b.ui.review.plan.blocked).toBeUndefined();
+      b.ui.review.closed();
+    }
+  });
+  it("tells a shop with a reason from one without", () => {
+    const shop = { kind: "shop", shops: ["armoury"] } as const,
+      found = { kind: "found", where: "Wrecks" } as const,
+      names = { itemName: String, shopName: String };
+    expect(sourceWords([shop])).toBe("Shop only");
+    expect(sourceWords([shop, found])).toBe("Found, Shop");
+    const labels = (...a: Parameters<typeof sourceGroup>) =>
+      sourceGroup(...a).fields.map((f) => f.label);
+    expect(labels([{ ...shop, reason: "Later" }], undefined, names)).toEqual([
+      "Sold by",
+      "Why only there",
+    ]);
+    expect(labels([shop], sourceWarning([shop]), names)).toEqual([
+      "No source",
+      "Sold by",
+    ]);
   });
 });
