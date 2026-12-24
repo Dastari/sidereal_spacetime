@@ -50,9 +50,12 @@ describe("paint of engines and radiators", () => {
 
   it("gives nozzle rings the light of the faction", () => {
     for (const piece of ["drive.ion-drive.md", "drive.rcs.sm"]) {
-      const ring = (theme: ShipThemeId) => componentPaint(theme, piece, "blue");
+      const ring = (theme: ShipThemeId) =>
+        componentPaint(theme, piece, "blue", true);
       // The Federation keeps the usual blue of the model.
       expect(ring("federation")).toBeUndefined();
+      // So does every ship whose light the owner has not seen.
+      expect(componentPaint("riftjack", piece, "blue")).toBeUndefined();
       const [r, g, b] = ring("aurelian")!;
       expect(Math.min(r, b)).toBeGreaterThan(4 * g);
       const orange = ring("riftjack")!;

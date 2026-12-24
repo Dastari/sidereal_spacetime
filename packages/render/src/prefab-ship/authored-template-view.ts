@@ -1,5 +1,6 @@
 import type { ShipStructureView } from "../structure/ship";
 import {
+  engineLight,
   replacedByStructure,
   usesPartLooks,
   usesPartsPaint,
@@ -118,6 +119,7 @@ export async function buildAuthoredTemplateView(
   // Engines and radiators wear the strong colours of the faction (#885).
   const dressedParts =
     !review && !options.standinComponents && usesPartsPaint(scene, doc);
+  const lit = dressedParts && !!engineLight(scene, doc);
   const decor = resolveOrbitalDecor(doc, review);
   const level = options.installations?.deckIndex ?? review?.level ?? 0;
   // Assign the same panel layout before fetching art for either the local
@@ -937,7 +939,9 @@ export async function buildAuthoredTemplateView(
           if (
             tintShipPaint(mesh, (name, piece) => {
               const own =
-                dressedParts && piece && componentPaint(theme, piece, name);
+                dressedParts &&
+                piece &&
+                componentPaint(theme, piece, name, lit);
               if (own) return own;
               if (raiderPanel && name === "trim") return gunmetal;
               const slot = authoredThemeSlot(name, kit.palette);

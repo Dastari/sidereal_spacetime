@@ -82,6 +82,7 @@ configureShipStructure(
   new URLSearchParams({
     shipStructure: params.has("new") ? "new" : "old",
     shipParts: params.get("parts") ?? "",
+    engineLight: params.get("light") ?? "",
   }),
 );
 const camera = new ArcRotateCamera(

@@ -74,6 +74,11 @@ const ruleOf = (piece: string, surface: string) => {
 export const componentWears = (piece: string, surface: string) =>
   !!ruleOf(piece, surface);
 
+/** Ships whose engines burn in the light of their faction: rings, lamps and flames. A ship
+ * is named here only after the owner has said yes to it; the others keep the usual blue. */
+const LIT: ReadonlySet<string> = new Set(["au.s.lumen"]);
+export const shipWearsEngineLight = (id: string) => LIT.has(id);
+
 /** Factions whose engines and radiators have this look. */
 export const themeWearsParts = (theme: ShipThemeId) => theme !== "covert";
 
@@ -105,13 +110,15 @@ export function componentPaint(
   theme: ShipThemeId,
   piece: string,
   surface: string,
+  /** The rings of the engines wear the light of the faction. */
+  lit = false,
 ): RGB | undefined {
   const role = ruleOf(piece, surface);
   if (!role || !themeWearsParts(theme)) return;
   if (role === "metal") return METAL;
   if (role === "glow") {
     // The Federation keeps the blue of the model.
-    if (theme === "federation") return;
+    if (!lit || theme === "federation") return;
     const [r, g, b] = SHIP_THEMES[theme].plume;
     return [0.8 * r * r, 0.8 * g * g, 0.8 * b * b];
   }
