@@ -503,6 +503,7 @@ export function damageComponent(
     catalogDamageStates(binding.catalog),
   );
   if (applied > 0) {
+    ctx.db.shipTow?.shipId.delete(shipId);
     const next = {
       id,
       shipId,

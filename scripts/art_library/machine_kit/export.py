@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE), str(HERE.parent / "station_furnish")]
+sys.path[:0] = [str(HERE), str(HERE.parent / "station_furnish"), str(HERE.parent)]
 sys.dont_write_bytecode = True
 
 import components  # noqa: E402
@@ -48,7 +48,7 @@ def main():
                 file=dict(file=file.name, bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest()),
                 triangles=[counts[f"lod{lod}"]["triangles"] for lod in (0, 1)],
                 size=facts["size"],
-                ports=[dict(kind=kind, at=[x, y]) for kind, x, y in components.TAPS[name.rsplit(".", 1)[0]]],
+                ports=[dict(kind=kind, at=[x, y]) for kind, x, y in components.TAPS.get(name, components.TAPS[name.rsplit(".", 1)[0]])],
             )
             print("MACHINE", name, rows[name]["triangles"], len(raw))
             if check and (not (out / file.name).is_file() or (out / file.name).read_bytes() != raw):

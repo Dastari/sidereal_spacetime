@@ -59,6 +59,8 @@ export interface MountTileSpec {
   massKg: number;
   /** Traverse drive draw (turrets) while tracking. */
   powerKw: number;
+  /** Draw at rest. With it the mount counts in the power of a ship (`mount-draw.ts` in sim). */
+  restKw?: number;
   heatKw: number;
   /** Fixed: full width of the boresight cone. Turret: traverse range. */
   arcDeg: number;

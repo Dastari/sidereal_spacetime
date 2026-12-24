@@ -57,6 +57,7 @@ function world() {
     worldAdmission: table("characterId", bySystem),
     evaBody: table("characterId"),
     transitGateStructure: table("gateId", bySystem),
+    transitGateState: table("gateId", bySystem),
     shipOperatorOperation: table("operationId"),
   };
   db.worldSystem.insert({ id: HOME_SYSTEM });
@@ -70,7 +71,11 @@ function world() {
     db,
     ctx,
     open: (open: boolean) =>
-      openStarSystem(ctx, { operationId: `open-system-${++n}`, key: "acubens", open }),
+      openStarSystem(ctx, {
+        operationId: `open-system-${++n}`,
+        key: "acubens",
+        open,
+      }),
     ship: (shipId: string, systemId: string) =>
       db.shipWorldMotion.insert({ shipId, systemId, x: 0, y: 0 }),
   };
@@ -134,4 +139,26 @@ test("a rescue leads to the own ship in whatever system it is, and home without 
     y: ACUBENS.depot.y,
   });
   expect(harbourOf(db, "gone")).toEqual({ systemId: HOME_SYSTEM, x: 0, y: 0 });
+});
+
+test("closing a system refuses while a live map edit or an in-flight ship uses it", () => {
+  const { db, open } = world();
+  open(true);
+  // A ship mid-transit headed for Acubens still needs the system, even if the gate was disabled.
+  db.transitGateState.insert({
+    gateId: "gate-home",
+    systemId: HOME_SYSTEM,
+    originSystemId: HOME_SYSTEM,
+    destinationSystemId: ACUBENS.id,
+    phase: "transit",
+  });
+  expect(() => open(false)).toThrow("still use");
+  db.transitGateState.rows.clear();
+  // An edited live map (revision > 1) must not be wiped by closing the system.
+  const map = db.systemMapDefinition.id.find(ACUBENS.id);
+  db.systemMapDefinition.id.update({ ...map, revision: 2n });
+  expect(() => open(false)).toThrow("edited live map");
+  db.systemMapDefinition.id.update({ ...map, revision: 1n });
+  open(false);
+  expect([...db.worldSystem.rows.keys()]).toEqual([HOME_SYSTEM]);
 });

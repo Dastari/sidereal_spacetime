@@ -888,34 +888,48 @@ const reactorSpec: KindSpec = {
   kind: "reactor",
   name: "Fusion reactor",
   family: "power",
-  sizes: SML,
+  // XL and XXL (owner, 2026-12-24) feed the large gun mounts. Their output is approved, the rest
+  // is a first proposal. They get longer and wider, not higher: a deck has 2.33 m.
+  sizes: ALL,
   sockets: ["interior"],
   cells: (i) =>
     [
       [2, 2],
       [3, 3],
       [4, 4],
+      [5, 5],
     ][i] as [number, number],
   envelope: (i) =>
-    interior([1.8, 2.8, 3.8][i], [1.8, 2.8, 3.8][i], [1.9, 2.6, 3.2][i]),
-  massKg: [600, 1500, 3800],
-  hp: [300, 650, 1100],
-  armor: [6, 8, 10],
+    interior(
+      [1.8, 2.8, 3.8, 4.8][i],
+      [1.8, 2.8, 3.8, 4.8][i],
+      [1.9, 2.6, 3.2, 2.3][i],
+    ),
+  massKg: [600, 1500, 3800, 9500],
+  hp: [300, 650, 1100, 3000],
+  armor: [6, 8, 10, 12],
   destroyedEffect: "explosion",
-  explosionDamage: [400, 900, 2000],
+  explosionDamage: [400, 900, 2000, 4500],
   crew: { automation: "computer", station: "engineer" },
   power: {
-    idle: [2, 5, 10],
-    active: [2, 5, 10],
-    peak: [2, 5, 10],
-    generation: [250, 700, 1800],
+    idle: [2, 5, 10, 25],
+    active: [2, 5, 10, 25],
+    peak: [2, 5, 10, 25],
+    generation: [250, 700, 1800, 4800],
   },
-  heat: { idle: [10, 25, 60], active: [50, 140, 360], peak: [60, 170, 430] },
-  fuel: { idle: [0.0008, 0.002, 0.005], active: [0.004, 0.01, 0.024] },
-  data: { demandKbps: [40, 60, 80], slotsUsed: [1, 1, 1] },
-  cost: [9000, 22000, 52000],
-  buildTimeS: [300, 600, 1200],
-  techTier: [1, 2, 3],
+  heat: {
+    idle: [10, 25, 60, 160],
+    active: [50, 140, 360, 960],
+    peak: [60, 170, 430, 1150],
+  },
+  fuel: {
+    idle: [0.0008, 0.002, 0.005, 0.013],
+    active: [0.004, 0.01, 0.024, 0.064],
+  },
+  data: { demandKbps: [40, 60, 80, 120], slotsUsed: [1, 1, 1, 1] },
+  cost: [9000, 22000, 52000, 140000],
+  buildTimeS: [300, 600, 1200, 2700],
+  techTier: [1, 2, 3, 3],
   kitKey: (_i, s) => `x.reactor.${s}`,
   artLibraryDesignId: (i) => (i === 1 ? "shipyard.equipment.reactor" : null),
   notes:
@@ -1907,6 +1921,26 @@ const roofField = (
   ...values,
 });
 const XXL_SPECS: readonly KindSpec[] = [
+  // Three reactors XL: for stations and the largest hulls.
+  {
+    ...reactorSpec,
+    sizes: ["XXL"],
+    cells: () => [8, 8],
+    envelope: () => interior(7.8, 7.8, 2.3),
+    revision: () => 5,
+    massKg: [26000],
+    hp: [8000],
+    armor: [14],
+    explosionDamage: [10000],
+    power: { idle: [70], active: [70], peak: [70], generation: [14400] },
+    heat: { idle: [480], active: [2880], peak: [3450] },
+    fuel: { idle: [0.04], active: [0.19] },
+    data: { demandKbps: [240], slotsUsed: [1] },
+    cost: [420000],
+    buildTimeS: [7200],
+    techTier: [3],
+    artLibraryDesignId: undefined,
+  },
   // Two solar arrays MD.
   roofField(solarSpec, "Solar field", [16, 16, 2], {
     massKg: [320],
