@@ -1,6 +1,7 @@
 import type { InventoryDefinition } from "./inventory";
 import type { ShipComponentDefinition } from "./ship-components";
 import { buildShipComponentCatalog } from "./ship-components-source";
+import { drawnSizeM } from "./ship-part-sizes";
 
 /**
  * Ship components as goods (#490): one crated part, too heavy to carry, that
@@ -48,3 +49,20 @@ export const SHIP_PART_DEFINITIONS: readonly InventoryDefinition[] = parts.map(
     role: FAMILIES[c.family],
   }),
 );
+
+/** The size of a part in words (#917): the tiles it covers and its own size. Its
+ * mount says something else: a drive hangs on one tile of the hull and is three
+ * long. */
+export function shipPartSize(definitionId: string) {
+  const part = shipPart(definitionId),
+    size = part && drawnSizeM(part.id);
+  if (!size) return undefined;
+  const [along, up, across] = size,
+    cover = (n: number) => Math.ceil(n - 0.05),
+    [x, y] = [cover(along), cover(across)];
+  return {
+    tiles: `${x} × ${y} ${x * y === 1 ? "tile" : "tiles"}`,
+    metres: `${along.toFixed(1)} × ${across.toFixed(1)} m`,
+    high: `${up.toFixed(1)} m`,
+  };
+}

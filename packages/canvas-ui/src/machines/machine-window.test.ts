@@ -14,6 +14,7 @@ import { MACHINE_SIZES } from "@sidereal/content/factory";
 import { FACILITIES, type Facility } from "@sidereal/content/industry-core";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { machineView, type MachineSnapshot } from "./view";
+import { every } from "@sidereal/content/test-every";
 
 const SIZES = [
   [1920, 1080],
@@ -246,9 +247,8 @@ test("a mixed belt is not reported as a missing one", () => {
   expect(m.bench.view(m.state.over).stop?.title).not.toMatch(/^No belt/);
 });
 
-test.each(Object.keys(FACILITIES) as Facility[])(
-  "%s fits every size and screen with its hardest recipes",
-  (facility) => {
+test("every machine window fits every size and screen with its hardest recipes", () =>
+  every(Object.keys(FACILITIES) as Facility[], (facility) => {
     const catalog = manufacturingCatalog();
     const actions = { choose() {}, load() {}, unload() {}, setOn() {} };
     for (const size of MACHINE_SIZES)
@@ -269,8 +269,7 @@ test.each(Object.keys(FACILITIES) as Facility[])(
           }
         }
       }
-  },
-);
+  }));
 
 test("a phone on its side shows supplies, production and the way out at once", () => {
   const f = kitFixture(844, 390);

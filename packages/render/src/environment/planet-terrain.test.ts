@@ -1,3 +1,4 @@
+import { every } from "@sidereal/content/test-every";
 import { describe, expect, it } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -144,40 +145,42 @@ describe("layered cube-sphere terrain", () => {
     ).toBe(0);
     expect(mixed.terrain.faces).toBeGreaterThan(0);
   });
-  it.each(
-    PLANET_STYLES.filter((style) => style !== "gas").flatMap((style) =>
-      [false, true].map((extreme) => ({ style, extreme })),
-    ),
-  )(
-    "degrades $style hero detail deterministically (extreme=$extreme)",
-    ({ style, extreme }) => {
-      const engine = new NullEngine(),
-        scene = new Scene(engine);
-      try {
-        const recipe = {
-          ...planetRecipe(style, 348112),
-          resolution: 96,
-          ...(extreme ? { terrain: 1, mountains: 1, seaLevel: 0 } : {}),
-        };
-        const generated = createLayeredPlanet(
-          scene,
-          "budget-" + style,
-          recipe,
-          0,
-        );
-        expect(generated.root.metadata.resolution).toBeLessThanOrEqual(96);
-        expect(generated.root.metadata.requestedResolution).toBe(96);
-        expect(generated.generated.terrain.faces).toBeLessThanOrEqual(
-          MAX_TERRAIN_FACES,
-        );
-        expect(generated.generated.terrain.faces).toBeGreaterThan(0);
-        generated.dispose();
-      } finally {
-        scene.dispose();
-        engine.dispose();
-      }
-    },
-    20000,
+  it(
+    "keeps the finest detail of every kind of planet within the triangle budget",
+    () =>
+      every(
+        PLANET_STYLES.filter((style) => style !== "gas").flatMap((style) =>
+          [false, true].map((extreme) => [style, extreme] as const),
+        ),
+        (style, extreme) => {
+          const engine = new NullEngine(),
+            scene = new Scene(engine);
+          try {
+            const recipe = {
+              ...planetRecipe(style, 348112),
+              resolution: 96,
+              ...(extreme ? { terrain: 1, mountains: 1, seaLevel: 0 } : {}),
+            };
+            const generated = createLayeredPlanet(
+              scene,
+              "budget-" + style,
+              recipe,
+              0,
+            );
+            expect(generated.root.metadata.resolution).toBeLessThanOrEqual(96);
+            expect(generated.root.metadata.requestedResolution).toBe(96);
+            expect(generated.generated.terrain.faces).toBeLessThanOrEqual(
+              MAX_TERRAIN_FACES,
+            );
+            expect(generated.generated.terrain.faces).toBeGreaterThan(0);
+            generated.dispose();
+          } finally {
+            scene.dispose();
+            engine.dispose();
+          }
+        },
+      ),
+    60_000,
   );
   it("uses overlapping projected-size LOD bands", () => {
     expect(planetLOD(250, 2)).toBe(0);
@@ -189,9 +192,8 @@ describe("layered cube-sphere terrain", () => {
   });
 });
 
-it.each(["temperate", "rock", "ice", "volcanic"] as const)(
-  "counts the same %s tops, bevels, cliff bands and lava spill as the final mesh",
-  (style) => {
+it("counts the same tops, bevels, cliff bands and lava spill as the final mesh", () =>
+  every(["temperate", "rock", "ice", "volcanic"] as const, (style) => {
     const recipe = planetRecipe(style, 348112);
     const count = buildLayeredTerrain(recipe, 48, true);
     const mesh = buildLayeredTerrain(recipe, 48);
@@ -201,8 +203,7 @@ it.each(["temperate", "rock", "ice", "volcanic"] as const)(
     }
     expect(count.trees).toHaveLength(0);
     expect(count.crystals).toHaveLength(0);
-  },
-);
+  }));
 
 it("uses the authored turquoise shelf and forest tints without moving any terrain", () => {
   const recipe = planetRecipe("temperate", 348112);

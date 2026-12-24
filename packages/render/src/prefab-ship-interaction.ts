@@ -57,9 +57,16 @@ import {
 import {
   castPrefabBeam,
   prefabBeamModel,
-  type PrefabBeamModel,
+  withStanding,
+  type BeamObject,
 } from "@sidereal/sim/prefab-beam";
+import { cargoBeamObjects } from "@sidereal/sim/cargo-containers";
 import { createHitSurface, createWallQuery } from "./hit-surface";
+import {
+  castStationCursor,
+  standingCursorBodies,
+  type CursorBody,
+} from "./station/cursor";
 import { setMeshRole } from "./mesh-roles";
 
 /** Selection ids handed to the client are namespaced so they never collide with native parts. */
@@ -101,11 +108,28 @@ export function prefabBindingOf(
 export function createPrefabBeamClip(
   shipRoot: TransformNode,
   binding: PrefabShipBinding,
+  /** Cargo crates and production lines on the deck now; the same lists while nothing changed. */
+  aboard: () => {
+    cargo?: Parameters<typeof cargoBeamObjects>[0];
+    lines?: readonly BeamObject[];
+  } = () => ({}),
 ) {
-  const model: PrefabBeamModel = prefabBeamModel(
-    binding.doc,
-    binding.catalog,
-    binding.furnishings,
+  let last: ReturnType<typeof aboard> = {},
+    things: readonly BeamObject[] | undefined;
+  const standing = () => {
+    const now = aboard();
+    if (now.cargo !== last.cargo || now.lines !== last.lines) {
+      last = now;
+      things = [
+        ...cargoBeamObjects(now.cargo ?? [], prefabOrigin(binding.doc)),
+        ...(now.lines ?? []),
+      ];
+    }
+    return things;
+  };
+  const model = withStanding(
+    prefabBeamModel(binding.doc, binding.catalog, binding.furnishings),
+    standing,
   );
   const inverse = new Matrix();
   const o = Vector3.Zero();
@@ -161,7 +185,28 @@ export function createPrefabBeamClip(
     return best <= range ? best : undefined;
   };
   let designs: Map<string, string | null> | undefined;
+  let pointed: { lines?: readonly BeamObject[]; bodies: CursorBody[] } = {
+    bodies: [],
+  };
   return Object.assign(clip, {
+    /** Distance along the cursor's ray to a production line. Crates and the ship are found by
+     * their meshes. */
+    cursor(origin: Vector3, direction: Vector3) {
+      const { lines } = aboard();
+      if (pointed.lines !== lines)
+        pointed = { lines, bodies: standingCursorBodies(lines) };
+      if (!pointed.bodies.length) return undefined;
+      shipRoot.computeWorldMatrix(true).invertToRef(inverse);
+      Vector3.TransformCoordinatesToRef(origin, inverse, o);
+      Vector3.TransformNormalToRef(direction, inverse, d);
+      return castStationCursor(
+        pointed.bodies,
+        [o.x, -o.z, o.y],
+        [d.x, -d.z, d.y],
+        [0, 0],
+        [0, 0],
+      );
+    },
     wall: createWallQuery(model),
     /** Face and material an accepted shot stopped at, read off the same structure. */
     surface: createHitSurface(model, (id) => {

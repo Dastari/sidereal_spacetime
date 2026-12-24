@@ -7,6 +7,7 @@ import {
   type StationLayout,
   type StationProgram,
 } from "./station-layout";
+import { every } from "./test-every";
 
 const programs = Object.keys(stationPrograms) as StationProgram[];
 // Spread seeds across the full u32 interval. Consecutive small seeds give
@@ -149,9 +150,8 @@ function inspectShell(
   expect(mismatches).toEqual([]);
 }
 
-it.each(programs)(
-  "closes %s corner sockets, gallery edges and freight partitions once",
-  (program) => {
+it("closes corner sockets, gallery edges and freight partitions once in every program", () =>
+  every(programs, (program) => {
     expect(BAY).toBe(4);
     const widths = new Set<number>(),
       depths = new Set<number>();
@@ -185,8 +185,7 @@ it.each(programs)(
       new Set([0, 2, 4, 6].map((n) => 4 * (stationPrograms[program].bays + n))),
     );
     expect(depths).toEqual(new Set([44, 48, 52, 56]));
-  },
-);
+  }));
 
 // Conservative 1 m cell graph from the actual placements, independent of
 // generator hints. Exclude the rounded corners. Travel between cell centres
@@ -272,9 +271,8 @@ function circulation(l: StationLayout, layer: "ground" | "gallery") {
   return { floor, barriers, index, flood, rows };
 }
 
-it.each(programs)(
-  "keeps %s stairs, security and freight aisles connected without shortcuts",
-  (program) => {
+it("keeps stairs, security and freight aisles connected without shortcuts in every program", () =>
+  every(programs, (program) => {
     for (const seed of seeds) {
       const l = stationLayout(program, seed);
       const { floor, barriers, index, flood, rows } = circulation(l, "ground");
@@ -353,11 +351,9 @@ it.each(programs)(
       }
       expect(flood(arrivals.x, arrivals.y)(gate.x - 1, gate.y)).toBe(false);
     }
-  },
-);
-it.each(programs)(
-  "keeps %s roof fittings, shop entrances and jetways snapped to their sockets",
-  (program) => {
+  }));
+it("keeps roof fittings, shop entrances and jetways snapped to their sockets in every program", () =>
+  every(programs, (program) => {
     for (const seed of seeds) {
       const plan = stationLayout(program, seed);
       const roof = new Set<string>();
@@ -422,8 +418,7 @@ it.each(programs)(
       expect(plan.boutiques).toHaveLength(2);
       expect(plan.boutiques.every((s) => s.y - plan.landing >= 4)).toBe(true);
     }
-  },
-);
+  }));
 
 it("backs every armour socket with two solid walls and follows the four curved windows", () => {
   for (const program of programs)
@@ -455,9 +450,8 @@ it("backs every armour socket with two solid walls and follows the four curved w
     }
 });
 
-it.each(programs)(
-  "serves every %s office from its own circulation network through one working threshold",
-  (program) => {
+it("serves every office from its own circulation network through one working threshold in every program", () =>
+  every(programs, (program) => {
     const projections = new Set<number>();
     const courts = new Set<number>();
     for (const seed of [...seeds, 713]) {
@@ -514,5 +508,4 @@ it.each(programs)(
     expect(projections.has(0)).toBe(true);
     expect(projections.size).toBeGreaterThan(1);
     expect(courts).toEqual(new Set([4, 8]));
-  },
-);
+  }));

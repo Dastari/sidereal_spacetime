@@ -1,4 +1,5 @@
 /** The words of a talk or a quest, with links that know their thing (#879). */
+import { nameText } from "@sidereal/canvas-ui/kit";
 import { plainText, type TalkPart } from "@sidereal/canvas-ui/talk";
 import {
   CHIT_FACTIONS,
@@ -78,8 +79,9 @@ function linkPart(
                 rows: [
                   {
                     label: "Works at",
-                    value:
+                    value: nameText(
                       stationShop(npc.at.shopId, npc.at.planId)?.name ?? "",
+                    ),
                   },
                 ],
               },

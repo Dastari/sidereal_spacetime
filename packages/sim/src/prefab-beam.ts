@@ -54,6 +54,15 @@ export interface BeamSegment {
   /** Surface half-thickness: the hit point is pulled back to the visible face. */
   halfM: number;
 }
+/** Something that stops a beam between two heights. */
+export interface BeamObject {
+  id: string;
+  polygon: P2[];
+  /** From the bottom of the deck, `FLOOR_TOP_M` below the floor. */
+  z: [number, number];
+  /** What it is, for the sound and the marks of a hit, where the model does not know its id. */
+  design?: string;
+}
 export interface PrefabBeamModel {
   prefabId: string;
   segments: BeamSegment[];
@@ -63,7 +72,7 @@ export interface PrefabBeamModel {
   /** Bow tiles in ship-local metres, with plan-space profile sampling. */
   bow: { id: string; polygon: P2[]; heights(p: P2): [number, number] }[];
   /** Ship-local footprint and height band (plan metres) of objects that can stop a beam. */
-  objects: { id: string; polygon: P2[]; z: [number, number] }[];
+  objects: BeamObject[];
   bounds: [number, number, number, number];
 }
 export interface BeamHit {
@@ -227,6 +236,29 @@ export function prefabBeamModel(
   };
   if (!furnishings) cache.set(doc, model);
   return model;
+}
+
+/**
+ * The same structure with what stands on the deck now: production lines and cargo crates. They
+ * come and go, so they are asked for at each use and never kept with the structure.
+ */
+export function withStanding(
+  model: PrefabBeamModel,
+  standing: () => readonly BeamObject[] | undefined,
+): PrefabBeamModel {
+  let last: readonly BeamObject[] | undefined,
+    objects = model.objects;
+  return {
+    ...model,
+    get objects() {
+      const now = standing();
+      if (now !== last) {
+        last = now;
+        objects = now?.length ? [...model.objects, ...now] : model.objects;
+      }
+      return objects;
+    },
+  };
 }
 
 /** Ray parameter where o + t d crosses segment ab (t > eps), or undefined. */

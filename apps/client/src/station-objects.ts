@@ -1,3 +1,4 @@
+import { nameText } from "@sidereal/canvas-ui/kit";
 /**
  * The details window for things on a station (#727). Everybody reads the same
  * public facts: the plan and the words of `station-things.ts`, and rows the
@@ -162,8 +163,8 @@ export function stationObjectDetails(
       category: text.sort,
       about: text.about,
       stats: [
-        ...(room?.name ? [{ label: "Where", value: room.name }] : []),
-        ...(owner ? [{ label: "Belongs to", value: owner }] : []),
+        ...(room?.name ? [{ label: "Where", value: nameText(room.name) }] : []),
+        ...(owner ? [{ label: "Belongs to", value: nameText(owner) }] : []),
         ...(rest.stats ?? []),
       ],
       ...(at && {
@@ -198,7 +199,7 @@ export function stationObjectDetails(
       return details(text, wingToStation(wingOf(room.wing), [x, y]), {
         room: roomId,
         stats: [
-          ...(shop ? [{ label: "Shop", value: shop.name }] : []),
+          ...(shop ? [{ label: "Shop", value: nameText(shop.name) }] : []),
           ...on(text, roomId),
         ],
       });
@@ -327,7 +328,7 @@ export function stationObjectDetails(
           owner: guards ? (factionName(drone.paint) ?? "Unknown") : undefined,
           stats: [
             ...(guards && type
-              ? [{ label: "Type", value: DRONES[type].name }]
+              ? [{ label: "Type", value: nameText(DRONES[type].name) }]
               : []),
             { label: "Level", value: String(drone.level) },
             {
@@ -391,7 +392,7 @@ export function stationObjectDetails(
           room: layout.rooms[0],
           stats: [
             { label: "Works as", value: npc.role },
-            { label: "Works at", value: shop.name },
+            { label: "Works at", value: nameText(shop.name) },
             {
               label: "Manner",
               value: npc.manner[0]!.toUpperCase() + npc.manner.slice(1),

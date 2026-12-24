@@ -34,6 +34,7 @@ import { prefabFlightModel } from "./prefab-flight";
 import { prefabPilotPose } from "./construction-pilot";
 import { prefabCargoSockets } from "./prefab-cargo-sockets";
 import { reachablePanel, shipLogicModel } from "./ship-logic-model";
+import { every } from "@sidereal/content/test-every";
 
 const catalog = defaultPrefabComponentCatalog();
 const wren = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
@@ -157,123 +158,135 @@ describe("prefab deck objects", () => {
   // The rectangle keep-clear policy qualifies grammar furniture and the original
   // native profile1. Profile2 uses source collision cuts and exact frame geometry;
   // its swept-circle connectivity is qualified in wayfarer-access-connectivity.test.ts.
-  for (const prefab of PREFAB_SHIPS.map((doc) =>
-    doc.id === "fed.m.wayfarer" ? legacyWayfarer : doc,
-  ))
-    it(`${prefab.id}: furniture never seals a door or the pilot approach, and every room is reachable`, () => {
-      const interior = deriveInterior(prefab, 0, catalog);
-      const cells = new Set(
-        interior.floors.map((f) => `${f.cell[0]},${f.cell[1]}`),
-      );
-      const zones = deckApproachZones(
-        interior.doors,
-        interior.station?.at ?? null,
-        (x, y) => cells.has(`${Math.floor(x)},${Math.floor(y)}`),
-      );
-      for (const b of prefabDeckBlockers(prefab, catalog))
-        for (const z of zones)
-          expect(
-            planRectsOverlap(b.rect, z.rect),
-            `${b.objectId} ${z.id}`,
-          ).toBe(false);
-      for (const s of interior.sockets)
-        if (!s.control)
-          for (const z of zones)
-            expect(
-              planRectsOverlap(
-                z.rect,
-                [s.at[0], s.at[1], s.at[0] + s.size[0], s.at[1] + s.size[1]],
-                SOCKET_APPROACH_TOLERANCE_M,
-              ),
-            ).toBe(false);
-      const model = prefabFlightModel(prefab, catalog);
-      if (!model.station) return;
-      const pose = prefabPilotPose(model.station);
-      const frame = prefabWalkFrame(prefab, catalog);
-      const loc = (p: readonly [number, number]) => ({
-        shipId: frame.shipId,
-        deckId: frame.deckId,
-        position: [p[0], p[1]] as [number, number],
-      });
-      expect(canOccupyDeck(frame, loc(pose.approach), 0.3)).toBe(true);
-      // Flood the standing positions (0.05 m lattice) from the pilot approach: every room that has
-      // any standing space must be reachable, so no door or corridor is sealed by furniture.
-      const xs = frame.floors.flat().map((p) => p[0]);
-      const ys = frame.floors.flat().map((p) => p[1]);
-      const step = 0.05;
-      const x0 = Math.min(...xs);
-      const y0 = Math.min(...ys);
-      const nx = Math.ceil((Math.max(...xs) - x0) / step) + 1;
-      const ny = Math.ceil((Math.max(...ys) - y0) / step) + 1;
-      const at = (i: number): [number, number] => [
-        x0 + (i % nx) * step,
-        y0 + Math.floor(i / nx) * step,
-      ];
-      const free = new Map<number, boolean>();
-      const isFree = (i: number) => {
-        let f = free.get(i);
-        if (f === undefined)
-          free.set(i, (f = canOccupyDeck(frame, loc(at(i)), 0.3)));
-        return f;
-      };
-      const seed =
-        Math.round((pose.approach[1] - y0) / step) * nx +
-        Math.round((pose.approach[0] - x0) / step);
-      const seen = new Set<number>();
-      const queue = [seed];
-      for (let dy = -4; dy <= 4 && !isFree(queue[0]); dy++)
-        for (let dx = -4; dx <= 4; dx++)
-          if (isFree(seed + dy * nx + dx)) {
-            queue[0] = seed + dy * nx + dx;
-            break;
-          }
-      expect(isFree(queue[0])).toBe(true);
-      seen.add(queue[0]);
-      while (queue.length) {
-        const i = queue.pop()!;
-        const gx = i % nx;
-        for (const j of [
-          gx > 0 ? i - 1 : -1,
-          gx < nx - 1 ? i + 1 : -1,
-          i - nx,
-          i + nx,
-        ])
-          if (j >= 0 && j < nx * ny && !seen.has(j) && isFree(j)) {
-            seen.add(j);
-            queue.push(j);
-          }
-      }
-      const toPlan = shipToPlanMetres(prefab);
-      const reachedRooms = new Set<string>();
-      for (const i of seen) {
-        const [px, py] = toPlan(at(i));
-        const f = interior.floors.find(
-          (c) =>
-            px >= c.cell[0] &&
-            px < c.cell[0] + 1 &&
-            py >= c.cell[1] &&
-            py < c.cell[1] + 1,
-        );
-        if (f) reachedRooms.add(f.room);
-      }
-      const toShip = prefabToShipMetres(prefab);
-      for (const room of prefab.rooms) {
-        const standing = interior.floors
-          .filter((f) => f.room === room.id && !f.partial)
-          .some((f) =>
-            [0.25, 0.5, 0.75].some((u) =>
-              [0.25, 0.5, 0.75].some((v) =>
-                canOccupyDeck(
-                  frame,
-                  loc(toShip([f.cell[0] + u, f.cell[1] + v])),
-                  0.3,
-                ),
-              ),
-            ),
+  it(
+    "in every ship furniture never seals a door or the pilot approach, and every room is reachable",
+    () =>
+      every(
+        PREFAB_SHIPS.map((doc) =>
+          doc.id === "fed.m.wayfarer" ? legacyWayfarer : doc,
+        ),
+        (prefab) => {
+          const interior = deriveInterior(prefab, 0, catalog);
+          const cells = new Set(
+            interior.floors.map((f) => `${f.cell[0]},${f.cell[1]}`),
           );
-        if (standing) expect(reachedRooms.has(room.id), room.id).toBe(true);
-      }
-    }, 120_000);
+          const zones = deckApproachZones(
+            interior.doors,
+            interior.station?.at ?? null,
+            (x, y) => cells.has(`${Math.floor(x)},${Math.floor(y)}`),
+          );
+          for (const b of prefabDeckBlockers(prefab, catalog))
+            for (const z of zones)
+              expect(
+                planRectsOverlap(b.rect, z.rect),
+                `${b.objectId} ${z.id}`,
+              ).toBe(false);
+          for (const s of interior.sockets)
+            if (!s.control)
+              for (const z of zones)
+                expect(
+                  planRectsOverlap(
+                    z.rect,
+                    [
+                      s.at[0],
+                      s.at[1],
+                      s.at[0] + s.size[0],
+                      s.at[1] + s.size[1],
+                    ],
+                    SOCKET_APPROACH_TOLERANCE_M,
+                  ),
+                ).toBe(false);
+          const model = prefabFlightModel(prefab, catalog);
+          if (!model.station) return;
+          const pose = prefabPilotPose(model.station);
+          const frame = prefabWalkFrame(prefab, catalog);
+          const loc = (p: readonly [number, number]) => ({
+            shipId: frame.shipId,
+            deckId: frame.deckId,
+            position: [p[0], p[1]] as [number, number],
+          });
+          expect(canOccupyDeck(frame, loc(pose.approach), 0.3)).toBe(true);
+          // Flood the standing positions (0.05 m lattice) from the pilot approach: every room that has
+          // any standing space must be reachable, so no door or corridor is sealed by furniture.
+          const xs = frame.floors.flat().map((p) => p[0]);
+          const ys = frame.floors.flat().map((p) => p[1]);
+          const step = 0.05;
+          const x0 = Math.min(...xs);
+          const y0 = Math.min(...ys);
+          const nx = Math.ceil((Math.max(...xs) - x0) / step) + 1;
+          const ny = Math.ceil((Math.max(...ys) - y0) / step) + 1;
+          const at = (i: number): [number, number] => [
+            x0 + (i % nx) * step,
+            y0 + Math.floor(i / nx) * step,
+          ];
+          const free = new Map<number, boolean>();
+          const isFree = (i: number) => {
+            let f = free.get(i);
+            if (f === undefined)
+              free.set(i, (f = canOccupyDeck(frame, loc(at(i)), 0.3)));
+            return f;
+          };
+          const seed =
+            Math.round((pose.approach[1] - y0) / step) * nx +
+            Math.round((pose.approach[0] - x0) / step);
+          const seen = new Set<number>();
+          const queue = [seed];
+          for (let dy = -4; dy <= 4 && !isFree(queue[0]); dy++)
+            for (let dx = -4; dx <= 4; dx++)
+              if (isFree(seed + dy * nx + dx)) {
+                queue[0] = seed + dy * nx + dx;
+                break;
+              }
+          expect(isFree(queue[0])).toBe(true);
+          seen.add(queue[0]);
+          while (queue.length) {
+            const i = queue.pop()!;
+            const gx = i % nx;
+            for (const j of [
+              gx > 0 ? i - 1 : -1,
+              gx < nx - 1 ? i + 1 : -1,
+              i - nx,
+              i + nx,
+            ])
+              if (j >= 0 && j < nx * ny && !seen.has(j) && isFree(j)) {
+                seen.add(j);
+                queue.push(j);
+              }
+          }
+          const toPlan = shipToPlanMetres(prefab);
+          const reachedRooms = new Set<string>();
+          for (const i of seen) {
+            const [px, py] = toPlan(at(i));
+            const f = interior.floors.find(
+              (c) =>
+                px >= c.cell[0] &&
+                px < c.cell[0] + 1 &&
+                py >= c.cell[1] &&
+                py < c.cell[1] + 1,
+            );
+            if (f) reachedRooms.add(f.room);
+          }
+          const toShip = prefabToShipMetres(prefab);
+          for (const room of prefab.rooms) {
+            const standing = interior.floors
+              .filter((f) => f.room === room.id && !f.partial)
+              .some((f) =>
+                [0.25, 0.5, 0.75].some((u) =>
+                  [0.25, 0.5, 0.75].some((v) =>
+                    canOccupyDeck(
+                      frame,
+                      loc(toShip([f.cell[0] + u, f.cell[1] + v])),
+                      0.3,
+                    ),
+                  ),
+                ),
+              );
+            if (standing) expect(reachedRooms.has(room.id), room.id).toBe(true);
+          }
+        },
+      ),
+    120_000,
+  );
 });
 
 describe("prefab deck objects in the source document", () => {

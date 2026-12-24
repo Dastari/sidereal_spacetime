@@ -117,6 +117,8 @@ interface Look {
   /** Crew that is drawn, standing still: place, degrees (0 looks south) and the
    * clothes. Doors open for them as well. */
   crew?: { at: [number, number]; turn?: number; uniform?: string }[];
+  /** What is left on the shelves that are not full. */
+  stock?: { shopId: string; definitionId: string; left: number }[];
   /** The station from space, as from a ship. */
   outside?: boolean;
   /** Where the ship is, for the rooms that are looked into through the glass. */
@@ -297,6 +299,7 @@ void (async () => {
     ships = [],
     standing = 0,
     dark: out = [],
+    stock = [],
   }: Look) {
     const a = (orbit * Math.PI) / 180,
       from = performance.now();
@@ -318,6 +321,7 @@ void (async () => {
       view.update(frame);
       signs?.update(frame, 0, true);
       shops?.look(deck, people[0]!);
+      shops?.stock(stock);
       view.setDark((dark = new Set(out)));
       for (const [id, { rooms }] of stationSections(plan)?.sections ?? [])
         view.materials.light(

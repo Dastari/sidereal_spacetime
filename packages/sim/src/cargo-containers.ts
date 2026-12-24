@@ -17,6 +17,7 @@ import {
   type DeckObstacle,
 } from "./construction-collision";
 import { inside, positiveOverlap } from "./layout-geometry";
+import { FLOOR_TOP_M, type BeamObject } from "./prefab-beam";
 import { footprintFloorCoverage } from "./ship-furnishings";
 
 export type {
@@ -900,16 +901,7 @@ export function projectCargoFootprintToShipLocal(input: {
   readonly quarterTurns: number;
   readonly prefabOriginM?: readonly [number, number];
 }): ProjectedCargoFootprint {
-  const toLocal = input.prefabOriginM
-    ? (px: number, py: number): [number, number] => [
-        roundMicrometre(-(py - input.prefabOriginM![1])),
-        roundMicrometre(px - input.prefabOriginM![0]),
-      ]
-    : (px: number, py: number): [number, number] => [
-        roundMicrometre(px),
-        roundMicrometre(py),
-      ];
-
+  const toLocal = cargoToShipLocal(input.prefabOriginM);
   const x0 = input.x;
   const y0 = input.y;
   const x1 = input.x + input.width;
@@ -926,17 +918,8 @@ export function projectCargoFootprintToShipLocal(input: {
     toLocal(x1, y1),
     toLocal(x0, y1),
   ];
-  const inset = Math.min(
-    CARGO_CELL_INSET_M,
-    input.width * 0.25,
-    input.height * 0.25,
-  );
-  const polygonM: [number, number][] = [
-    toLocal(x0 + inset, y0 + inset),
-    toLocal(x1 - inset, y0 + inset),
-    toLocal(x1 - inset, y1 - inset),
-    toLocal(x0 + inset, y1 - inset),
-  ];
+  const inset = cargoInsetM(input);
+  const polygonM = cargoPolygon(input);
 
   const primary = ((Math.trunc(input.quarterTurns) % 4) + 4) % 4;
   const sideOrder = [
@@ -1339,40 +1322,93 @@ export function hasClearDeckSightline(
   );
 }
 
+interface CargoPlace {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly prefabOriginM?: readonly [number, number];
+}
+const cargoToShipLocal =
+  (origin?: readonly [number, number]) =>
+  (px: number, py: number): [number, number] =>
+    origin
+      ? [roundMicrometre(-(py - origin[1])), roundMicrometre(px - origin[0])]
+      : [roundMicrometre(px), roundMicrometre(py)];
+const cargoInsetM = ({ width, height }: CargoPlace) =>
+  Math.min(CARGO_CELL_INSET_M, width * 0.25, height * 0.25);
+/** The solid outline alone. Steps and shots ask for it often, so without the places to stand. */
+function cargoPolygon(at: CargoPlace): [number, number][] {
+  const toLocal = cargoToShipLocal(at.prefabOriginM),
+    inset = cargoInsetM(at),
+    [x0, y0] = [at.x + inset, at.y + inset],
+    [x1, y1] = [at.x + at.width - inset, at.y + at.height - inset];
+  return [toLocal(x0, y0), toLocal(x1, y0), toLocal(x1, y1), toLocal(x0, y1)];
+}
+
+interface StandingCargo {
+  readonly id: string;
+  readonly sizeClass: string;
+  readonly x: number;
+  readonly y: number;
+  readonly quarterTurns: number;
+  readonly baseZM?: number;
+}
+/** Where a placed container stands on the deck, and between which heights. */
+function standingCargo(
+  row: StandingCargo,
+  prefabOriginM?: readonly [number, number],
+) {
+  const spec = cargoContainerSpec(row.sizeClass);
+  const size = spec && cargoFootprintForRotation(spec, row.quarterTurns);
+  if (!spec || !size) return undefined;
+  const lowM = Math.max(0, row.baseZM ?? 0);
+  return {
+    spec,
+    vertices: cargoPolygon({ x: row.x, y: row.y, ...size, prefabOriginM }),
+    lowM,
+    topM: lowM + spec.heightM,
+  };
+}
+/** What of the placed containers stops a shot: each its own height, in a stack as well. */
+export const cargoBeamObjects = (
+  rows: readonly StandingCargo[],
+  prefabOriginM?: readonly [number, number],
+): BeamObject[] =>
+  rows.flatMap((row) => {
+    const at = standingCargo(row, prefabOriginM);
+    return at
+      ? {
+          id: `ship-cargo:${row.id}`,
+          design: "cargo",
+          polygon: at.vertices,
+          z: [
+            at.lowM && FLOOR_TOP_M + at.lowM,
+            FLOOR_TOP_M + at.topM,
+          ] satisfies [number, number],
+        }
+      : [];
+  });
+
 /** Placed deck containers as walking obstacles, appended to a resolved deck frame.
  * The world step and the client's walk prediction both use this function. */
 export function cargoContainerCollision(
   frame: DeckCollisionFrame,
-  rows: readonly {
-    readonly id: string;
-    readonly sizeClass: string;
-    readonly x: number;
-    readonly y: number;
-    readonly quarterTurns: number;
-    readonly baseZM?: number;
-  }[],
+  rows: readonly StandingCargo[],
   prefabOriginM?: readonly [number, number],
 ): DeckCollisionFrame {
   const obstacles: DeckObstacle[] = [];
   const segments: DeckCollisionFrame["segments"][number][] = [];
   for (const row of rows) {
-    const spec = cargoContainerSpec(row.sizeClass);
-    const size = spec && cargoFootprintForRotation(spec, row.quarterTurns);
-    if (!spec || !size) continue;
+    const at = standingCargo(row, prefabOriginM);
+    if (!at) continue;
+    const { spec, vertices, topM } = at;
     const id = `ship-cargo:${row.id}`;
-    const vertices = projectCargoFootprintToShipLocal({
-      x: row.x,
-      y: row.y,
-      width: size.width,
-      height: size.height,
-      quarterTurns: row.quarterTurns,
-      prefabOriginM,
-    }).polygonM.map(([x, y]) => [x, y] as [number, number]);
     obstacles.push({
       id,
       definitionId: `cargo-container:${spec.sizeClass}`,
       vertices,
-      topM: Math.max(0, row.baseZM ?? 0) + spec.heightM,
+      topM,
     });
     vertices.forEach((a, i) =>
       segments.push({

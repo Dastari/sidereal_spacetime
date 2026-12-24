@@ -111,11 +111,7 @@ export function StatsPanel({
       <section className="layout-section pf-stats">
         <h2>Mounts</h2>
         <dl>
-          <Row
-            label="Hardpoints used"
-            value={`${hardpoints} / ${size.maxMounts}`}
-            good={hardpoints <= size.maxMounts}
-          />
+          <Row label="Hardpoints used" value={String(hardpoints)} />
           {MOUNT_SIZE_IDS.map((s) => (
             <Row
               key={s}

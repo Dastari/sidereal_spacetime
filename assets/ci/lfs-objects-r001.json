@@ -26294,6 +26294,17 @@
           "bytes": 226248
         }
       ]
+    },
+    {
+      "path": "assets/ci/station-showroom-r001-lfs.tar.xz",
+      "bytes": 62836,
+      "sha256": "8274b9d4bc485c12dd03d64af6b7091af97e1f1e9fd33d1d22c6998893980301",
+      "objects": [
+        {
+          "sha256": "d11aa7a68fcc30dde5306adbf9ffb3af3d1d74f2bc39fc4ae1c0f80c2eb2ff3c",
+          "bytes": 655024
+        }
+      ]
     }
   ]
 }

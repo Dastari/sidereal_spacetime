@@ -13,6 +13,7 @@ import {
 import { dressShip } from "@sidereal/sim/ship-dresser";
 import { fleetRoof } from "./fleet-components";
 import { applyOrbitalRoof } from "./orbital-roof";
+import { every } from "@sidereal/content/test-every";
 
 const catalog = defaultPrefabComponentCatalog();
 const pieces = new Map(
@@ -61,54 +62,55 @@ describe("Orbital dorsal panels", () => {
     expect(again.instances.filter(dorsal)).toEqual(panels);
   });
 
-  it.each(EDITABLE_PREFAB_SHIPS.map((ship) => ship.id))(
-    "covers each eligible square of %s exactly once at its original elevation",
-    (id) => {
-      const doc = prefabById(id)!;
-      const plan = compileAuthoredTemplatePlan(doc, { catalog });
-      const expected = new Set<string>();
-      const preserved: AuthoredTemplateInstance[] = [];
-      for (const row of plan.instances) {
-        const match = /^(.+):tile(\d+):(-?\d+,-?\d+):roof$/.exec(row.object);
-        const volume = match && doc.volumes.find((v) => v.id === match[1]);
-        const tile = volume && match && volume.tiles[Number(match[2])];
-        if (
-          match &&
-          volume &&
-          tile &&
-          !tile.bow &&
-          row.piece.startsWith("roof.") &&
-          fullCells({ outer: placedTilePolygon(tile), holes: [] }).some(
-            ([x, y]) => match[3] === x + "," + y,
-          )
-        ) {
-          expected.add(
-            `${volume.id}:${match[3]}:${row.matrix[2][3]}:${row.view}`,
-          );
-        } else preserved.push(row);
-      }
-      const before = JSON.stringify(preserved);
-      applyOrbitalRoof(doc, plan, pieces);
-      const panels = plan.instances.filter(dorsal);
-      expect(panels.length).toBeGreaterThan(0);
-      expect(panels.length).toBeLessThan(expected.size);
-      expect(
-        JSON.stringify(plan.instances.filter((r) => !dorsal(r))) === before,
-      ).toBe(true);
-      for (const row of panels) {
-        const m = row.matrix;
-        const x = m[0][3] + Math.min(m[0][0], 0);
-        const y = m[1][3] + Math.min(m[1][1], 0);
-        expect(m[0][0] * m[1][1]).toBeGreaterThan(0);
-        for (let i = x; i < x + Math.abs(m[0][0]); i++)
-          for (let j = y; j < y + Math.abs(m[1][1]); j++) {
-            const key = `${row.object.split(":dorsal:")[0]}:${i},${j}:${m[2][3]}:${row.view}`;
-            expect(expected.delete(key), key).toBe(true);
-          }
-      }
-      expect(expected.size).toBe(0);
-    },
-  );
+  it("covers each eligible square of every ship exactly once at its original elevation", () =>
+    every(
+      EDITABLE_PREFAB_SHIPS.map((ship) => ship.id),
+      (id) => {
+        const doc = prefabById(id)!;
+        const plan = compileAuthoredTemplatePlan(doc, { catalog });
+        const expected = new Set<string>();
+        const preserved: AuthoredTemplateInstance[] = [];
+        for (const row of plan.instances) {
+          const match = /^(.+):tile(\d+):(-?\d+,-?\d+):roof$/.exec(row.object);
+          const volume = match && doc.volumes.find((v) => v.id === match[1]);
+          const tile = volume && match && volume.tiles[Number(match[2])];
+          if (
+            match &&
+            volume &&
+            tile &&
+            !tile.bow &&
+            row.piece.startsWith("roof.") &&
+            fullCells({ outer: placedTilePolygon(tile), holes: [] }).some(
+              ([x, y]) => match[3] === x + "," + y,
+            )
+          ) {
+            expected.add(
+              `${volume.id}:${match[3]}:${row.matrix[2][3]}:${row.view}`,
+            );
+          } else preserved.push(row);
+        }
+        const before = JSON.stringify(preserved);
+        applyOrbitalRoof(doc, plan, pieces);
+        const panels = plan.instances.filter(dorsal);
+        expect(panels.length).toBeGreaterThan(0);
+        expect(panels.length).toBeLessThan(expected.size);
+        expect(
+          JSON.stringify(plan.instances.filter((r) => !dorsal(r))) === before,
+        ).toBe(true);
+        for (const row of panels) {
+          const m = row.matrix;
+          const x = m[0][3] + Math.min(m[0][0], 0);
+          const y = m[1][3] + Math.min(m[1][1], 0);
+          expect(m[0][0] * m[1][1]).toBeGreaterThan(0);
+          for (let i = x; i < x + Math.abs(m[0][0]); i++)
+            for (let j = y; j < y + Math.abs(m[1][1]); j++) {
+              const key = `${row.object.split(":dorsal:")[0]}:${i},${j}:${m[2][3]}:${row.view}`;
+              expect(expected.delete(key), key).toBe(true);
+            }
+        }
+        expect(expected.size).toBe(0);
+      },
+    ));
 
   it("rebuilds a notched custom extension without filling the notch or skylight", () => {
     const doc = blankShipPrefab("user.hull", "Personal hull");

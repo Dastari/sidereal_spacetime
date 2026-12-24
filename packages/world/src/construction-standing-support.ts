@@ -11,6 +11,8 @@ interface AcceptedStandingScope {
   deck: { id: string; instanceId: string; elevation: number };
 }
 
+/** From the deck datum up to the top of the native floor plates. */
+export const FLOOR_PLATE_M = 6 / 32;
 /** Standing height on an accepted deck: the native floor top above the deck
  * datum. Every current ship stands on flat native floor plates. */
 export function createConstructionStandingSupport() {
@@ -27,6 +29,6 @@ export function createConstructionStandingSupport() {
       throw Error(
         "Standing support: matching accepted actor/visit/deck required",
       );
-    return deck.elevation + 6 / 32;
+    return deck.elevation + FLOOR_PLATE_M;
   };
 }

@@ -24,6 +24,7 @@ import {
   issueEmptySocketStorage,
 } from "./ship-cargo-operator";
 import { prefabById } from "@sidereal/content/prefabs";
+import { shipName } from "@sidereal/content/display-names";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
 import {
   currentComponentCatalog,
@@ -43,7 +44,7 @@ export function registerPinnedPrefab(pin: PinnedPrefabShip) {
     blueprintSha256: pin.blueprintSha256,
     legacy: false,
     description: pin.description,
-    // The ship takes the prefab name ("Wren"). The assign/starter callers pass the
+    // The ship takes the shown name of its design ("Teal"). The assign/starter callers pass the
     // character's name in `request.name`; a ship is not named after its pilot.
     spawn(ctx, actor, request) {
       const catalog = defaultPrefabComponentCatalog().revision;
@@ -60,7 +61,11 @@ export function registerPinnedPrefab(pin: PinnedPrefabShip) {
       const result = installPrefabShip(
         ctx,
         actor,
-        { prefabId: pin.prefabId, pose: request.pose },
+        {
+          prefabId: pin.prefabId,
+          pose: request.pose,
+          name: shipName(prefab),
+        },
         current.revision === pin.catalogRevision
           ? { boardActor: request.boardActor }
           : {
