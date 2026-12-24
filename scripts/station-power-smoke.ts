@@ -79,18 +79,20 @@ export async function stationPowerSmoke(
   await wait(() => !levels(one) && !levels(two), "every section is lit again");
   await two.c.reducers.callStationLift({ liftId, deck: 2 });
 
-  // Two of three reactors: the batteries take over and say how fast they empty.
-  await flip("reactor-1", false);
-  await flip("reactor-2", false);
+  // Without a reactor the batteries keep the doors, lifts and lights going, and say how
+  // fast they empty. How much the rest gets depends on the machines that run just now.
+  const reactors = ["reactor-1", "reactor-2", "reactor-3"];
+  for (const id of reactors) await flip(id, false);
   await wait(
     () => row().devices.some((d) => d.id === "battery-1" && d.rateW < 0),
     "batteries carry the load",
   );
-  assert.equal(levels(one), "");
-  await flip("reactor-1", true);
-  await flip("reactor-2", true);
+  assert.doesNotMatch(levels(one), /emergency/);
+  for (const id of reactors) await flip(id, true);
   await wait(
-    () => row().devices.find((d) => d.id === "reactor-2")!.running,
+    () =>
+      reactors.every((id) => row().devices.find((d) => d.id === id)!.running) &&
+      !levels(one),
     "the reactors run again",
   );
   return { darkSections: 2, liftNeedsPower: true };

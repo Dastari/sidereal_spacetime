@@ -9,7 +9,11 @@ import {
   machineCells,
   type FactoryLayout,
 } from "@sidereal/sim/conveyor-layout";
-import type { Floor } from "@sidereal/sim/factory-floor";
+import {
+  MACHINE_MAX_HP,
+  MACHINE_REPAIR_HP_PER_KIT,
+  type Floor,
+} from "@sidereal/sim/factory-floor";
 import type { LineStock } from "@sidereal/sim/factory-line";
 import {
   MAX_BATCHES,
@@ -61,12 +65,37 @@ export function machineTips(
   return [...rows].flatMap((row) => {
     if (row.deckId !== here.deckId) return [];
     const layout = layoutOf(row);
+    const state = (() => {
+      try {
+        return JSON.parse(row.stateJson) as {
+          broken?: string[];
+          status?: Record<string, string>;
+          health?: Record<string, number>;
+        };
+      } catch {
+        return {};
+      }
+    })();
+    const broken = new Set([
+      ...(state.broken ?? []),
+      ...Object.entries(state.status ?? {})
+        .filter(([, s]) => s === "damaged")
+        .map(([id]) => id),
+    ]);
     return layout.machines.map((machine): TipObject => {
       const name = machineName(machine.facility, machine.size),
         id = `${row.id}#${machine.id}`,
         cells = machineCells(machine),
         xs = cells.map((c) => row.x + c.x),
-        ys = cells.map((c) => row.y + c.y);
+        ys = cells.map((c) => row.y + c.y),
+        distanceM = machineGapM(layout, machine.id, [
+          here.x - row.x,
+          here.y - row.y,
+        ]);
+      const maxHp = MACHINE_MAX_HP[machine.size] ?? MACHINE_MAX_HP.sm;
+      const hp = state.health?.[machine.id] ?? maxHp;
+      const kits =
+        hp < maxHp ? Math.ceil((maxHp - hp) / MACHINE_REPAIR_HP_PER_KIT) : 1;
       return {
         id: stationThingId("machine", id),
         name,
@@ -79,14 +108,27 @@ export function machineTips(
           1.4,
         ],
         offers: [
+          ...(broken.has(machine.id)
+            ? [
+                {
+                  id: "repair",
+                  verb: "screen" as const,
+                  label: `${actionText("Repair", name)} (${kits} ${kits === 1 ? "kit" : "kits"})`,
+                  distanceM,
+                  reachM: FIXTURE_REACH_M,
+                  run: {
+                    kind: "repair-machine" as const,
+                    lineId: row.id,
+                    machineId: machine.id,
+                  },
+                },
+              ]
+            : []),
           {
             id: "open",
             verb: "screen",
             label: actionText("Open", name),
-            distanceM: machineGapM(layout, machine.id, [
-              here.x - row.x,
-              here.y - row.y,
-            ]),
+            distanceM,
             reachM: FIXTURE_REACH_M,
             run: {
               kind: "fixture",

@@ -446,4 +446,37 @@ describe("pilot-intent-guard (#230)", () => {
     expect(prefabPowerReady(unknown.ctx, unknown.shipId)).toBe(false);
     for (const f of [live, expired, unknown]) expect(f.totalWrites()).toBe(0);
   });
+
+  it("classifies empty or sub-step fuel on a powered ship as no-fuel instead of occupy-station (#596)", () => {
+    const f = makeFixture(1_050_000n);
+    const db = f.ctx.db as any;
+    db.constructionFlightCompiled = makeTable("shipId", [
+      { shipId: f.shipId, status: "rejected" },
+    ]);
+    const powerRow = f.tables.shipPowerState.rows[0] as any;
+    powerRow.supplyJson = JSON.stringify({ "mount:main-s": 0.56 });
+    powerRow.brownout = false;
+    db.shipPropellant = makeTable("id", [
+      { id: "tank-1", shipId: f.shipId, remainingL: 0.02, capacityL: 100 },
+    ]);
+    expect(classifyPilotIntentRejection(f.ctx, f.charId)).toBe("no-fuel");
+
+    // Completely empty tank also reports no-fuel.
+    db.shipPropellant.rows[0].remainingL = 0;
+    expect(classifyPilotIntentRejection(f.ctx, f.charId)).toBe("no-fuel");
+
+    // Full fuel tank with a rejected flight does NOT misreport no-fuel.
+    db.shipPropellant.rows[0].remainingL = 50;
+    expect(classifyPilotIntentRejection(f.ctx, f.charId)).toBe(
+      "occupy-station",
+    );
+
+    // Brownout is a power problem, not no-fuel.
+    db.shipPropellant.rows[0].remainingL = 0;
+    powerRow.brownout = true;
+    expect(classifyPilotIntentRejection(f.ctx, f.charId)).toBe(
+      "occupy-station",
+    );
+    expect(f.totalWrites()).toBe(0);
+  });
 });

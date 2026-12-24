@@ -53,6 +53,7 @@ import {
 import { transformPoint } from "@sidereal/content/ship-layout";
 import { operation, receipt, requireGrant } from "./construction";
 import { logicOpeningStates } from "./ship-logic";
+import { touchShipAtmosphere } from "./airlock-field";
 import { recordDoorChange } from "./lifecycle";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -409,6 +410,7 @@ export function requestDoor(
     revision: door.revision + 1n,
   };
   ctx.db.constructionDoor.id.update(requested);
+  if (args.open && requested.moving) touchShipAtmosphere(ctx, door.instanceId);
   recordDoorChange(ctx, door, requested, {
     causationId: `${actor.id}:${args.operationId}`,
     actorId: actor.id,

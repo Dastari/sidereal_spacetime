@@ -562,11 +562,8 @@ export function openShipSystemsService(
     connection.db.ownShipPowerDevices,
     connection.db.visibleShipLogic,
     connection.db.visibleActuatorExhaust,
-    connection.db.ownShipVoxelDamage,
     connection.db.ownRepairBays,
     connection.db.ownReachableCargoItems,
-    connection.db.ownInventoryItems,
-    connection.db.ownInventoryContainers,
   ];
   for (const table of readings) {
     table.onInsert(scheduleDirectory);

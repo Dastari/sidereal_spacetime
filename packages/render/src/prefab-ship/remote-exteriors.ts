@@ -1034,6 +1034,8 @@ export function createRemoteShipExteriors(
       /** Ships that run dark (`visible_ships_running_dark`). */
       runningDark?: ReadonlySet<string>,
       reducedMotion = false,
+      /** Ships whose firing exhaust is in cruise or overload (`visible_actuator_exhaust`). */
+      redline?: ReadonlySet<string>,
     ) {
       if (disposed) return;
       checkWarmWaiters();
@@ -1346,7 +1348,7 @@ export function createRemoteShipExteriors(
           entry.exhaust.update(
             entry.prototype.mapExhaust?.(active) ?? active,
             nowMs,
-            false,
+            Boolean(redline?.has(id)),
             entry.dark,
           );
         } else entry.exhaust?.update([], nowMs);

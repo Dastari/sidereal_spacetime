@@ -200,6 +200,7 @@ export const UPGRADE_REFUSED_SHIP_TABLES = [
   ["constructionCargoGrid", "instanceId"],
   ["constructionCargoPlacement", "instanceId"],
   ["shipCargoContainer", "shipId"],
+  ["shipBuildQueue", "shipId"],
   ["factoryLoad", "shipId"],
   ["constructionAtmosphere", "id"],
   ["constructionAirlock", "deck"],

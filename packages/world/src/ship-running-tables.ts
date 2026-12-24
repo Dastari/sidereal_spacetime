@@ -24,6 +24,29 @@ export const shipRunning = table(
     throttles: t.array(t.f32()),
   },
 );
+/**
+ * Compact per-step running figures keyed by a 4-byte integer ID (#558), avoiding the 36-byte
+ * `shipId` UUID string and redundant `throttles` list on every flight step. `ship_running_order.runId`
+ * names the ship's row here (0 means legacy `ship_running` or wide rows). Read and written only by
+ * `ship-running.ts`.
+ */
+export const shipRun = table(
+  { name: "ship_run" },
+  {
+    id: t.u32().primaryKey(),
+    /** Tick of `burns`; 0 when the ship never fired an engine. */
+    burnTick: t.u64(),
+    energyJ: t.f64(),
+    generationW: t.f32(),
+    demandW: t.f32(),
+    /** Heat of the main engines, 0 to 1. */
+    heat: t.f32(),
+    /** Litres in each tank, in the order of `ship_running_order.tanks`. */
+    fuelL: t.array(t.f64()),
+    /** Newton-seconds of the last step that fired, trailing zeros omitted. Order: `ship_running_order.burns`. */
+    burns: t.array(t.f32()),
+  },
+);
 /** Joules in each store of a ship. Its own row, because everybody aboard reads it and it seldom
  * changes. Order: `ship_running_order.stores`. */
 export const shipCharge = table(
@@ -47,5 +70,7 @@ export const shipRunningOrder = table(
     /** Actuator IDs, and beside each its public blueprint mount or "". */
     engines: t.array(t.string()),
     sources: t.array(t.string()),
+    /** Row id in `ship_run` (#558); 0 while the ship still lives in `ship_running` or wide rows. */
+    runId: t.u32().default(0),
   },
 );
