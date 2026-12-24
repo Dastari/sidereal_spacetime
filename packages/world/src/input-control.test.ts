@@ -1,7 +1,9 @@
 import { Identity } from "spacetimedb";
 import { expect, test, vi } from "vitest";
 vi.mock("./character-sight", () => ({ syncSight: () => {} }));
-vi.mock("spacetimedb/server", () => ({ SenderError: class extends Error {} }));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 import {
   claimInputControl,
   canRecordInput,

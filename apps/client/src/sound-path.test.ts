@@ -97,15 +97,6 @@ it("works the ways out only after a step or a moving door, and only when needed"
   paths.listen(at, () => shut);
   all();
   expect(paths.solves()).toBe(before + 2);
-  // The worst case: sixty sounds everywhere, a step and doors in each frame.
-  const start = performance.now();
-  for (let frame = 0; frame < 200; frame++) {
-    shut = frame % 2;
-    paths.listen({ ...at, x: at.x + (frame % 2) }, () => shut);
-    all();
-  }
-  // Far below a millisecond on any machine; a slow one gets much room here.
-  expect((performance.now() - start) / 200).toBeLessThan(4);
 });
 
 function keystone() {

@@ -18,32 +18,9 @@ import {
 } from "@sidereal/sim/scu-footprints";
 import { FED_WREN_PIN } from "./prefab-ship-pins";
 
-vi.mock("spacetimedb/server", () => ({
-  SenderError: class extends Error {},
-  table: () => ({}),
-  Range: class {
-    constructor(
-      public from: any,
-      public to: any,
-    ) {}
-  },
-  t: new Proxy(
-    {},
-    {
-      get: () => () => ({
-        primaryKey() {
-          return this;
-        },
-        unique() {
-          return this;
-        },
-        default() {
-          return this;
-        },
-      }),
-    },
-  ),
-}));
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 vi.mock("./auth", () => ({
   requireGame: (ctx: any) => {
     if (!ctx.testAuthenticated) throw Error("unauthenticated");

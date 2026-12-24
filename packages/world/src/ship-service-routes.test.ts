@@ -2,15 +2,9 @@ import { expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
 import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
 
-vi.mock("spacetimedb/server", () => {
-  const chain: any = new Proxy({}, { get: () => () => chain });
-  return {
-    SenderError: class extends Error {},
-    Range: class {},
-    table: () => ({}),
-    t: new Proxy({}, { get: () => () => chain }),
-  };
-});
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
 
 const access = vi.hoisted(() => ({ crew: new Set<string>() }));
 vi.mock("./construction-passenger-access", () => ({

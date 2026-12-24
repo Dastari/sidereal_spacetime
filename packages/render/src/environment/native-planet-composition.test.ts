@@ -124,15 +124,27 @@ describe("authored shared-edge ravine ports", () => {
     }
   });
   it("replaces compatible path ends with authored basins while preserving connected ports", () => {
-    const basins = {...linked, variants: [...linked.variants, {...linked.variants[1], name: "basin-end", ports: [0]}]};
-    const a = composeNativePlanet(basins, 131, .55, .65);
-    expect(a.tiles.filter(v => v === 6).length).toBeGreaterThanOrEqual(4);
-    expect(a.links).toEqual(composeNativePlanet(linked, 131, .55, .65).links);
+    const basins = {
+      ...linked,
+      variants: [
+        ...linked.variants,
+        { ...linked.variants[1], name: "basin-end", ports: [0] },
+      ],
+    };
+    const a = composeNativePlanet(basins, 131, 0.55, 0.65);
+    expect(a.tiles.filter((v) => v === 6).length).toBeGreaterThanOrEqual(4);
+    expect(a.links).toEqual(composeNativePlanet(linked, 131, 0.55, 0.65).links);
     const neighbors = nativePatchNeighbors();
-    for (let tile = 0; tile < 24; tile++) for (const local of basins.variants[a.tiles[tile]].ports ?? []) {
-      const port = (local + a.rotations[tile]) % 4, neighbor = neighbors[tile][port];
-      expect((basins.variants[a.tiles[neighbor.tile]].ports ?? []).map(p => (p + a.rotations[neighbor.tile]) % 4)).toContain(neighbor.port);
-    }
+    for (let tile = 0; tile < 24; tile++)
+      for (const local of basins.variants[a.tiles[tile]].ports ?? []) {
+        const port = (local + a.rotations[tile]) % 4,
+          neighbor = neighbors[tile][port];
+        expect(
+          (basins.variants[a.tiles[neighbor.tile]].ports ?? []).map(
+            (p) => (p + a.rotations[neighbor.tile]) % 4,
+          ),
+        ).toContain(neighbor.port);
+      }
   });
   it("rejects a kit whose declared connection profiles cannot satisfy assembly", () => {
     expect(() =>
@@ -147,4 +159,58 @@ describe("authored shared-edge ravine ports", () => {
       ),
     ).toThrow("shared-port");
   });
+});
+
+describe("native glacial planet layouts", () => {
+  const form = {
+    positions: [
+      -0.5, -0.5, -0.4, 0.5, -0.5, -0.4, 0.5, 0.5, 0.4, -0.5, 0.5, 0.4,
+    ],
+    indices: [0, 1, 2, 0, 2, 3],
+    triangleMaterials: [0, 0],
+  };
+  const glacialKit = (layout: NativePlanetKit["layout"]): NativePlanetKit => ({
+    schema: "sidereal.native-planet-kit.v1",
+    layout,
+    materials: [{ name: "snow", linearColor: [1, 1, 1], roughness: 0.8 }],
+    variants: [
+      "snow-cluster-a",
+      "snow-cluster-b",
+      "snow-cluster-c",
+      "ice-bluff-a",
+      "ice-bluff-b",
+      "ice-canyon",
+      "sealing-core",
+    ].map((name) => ({ ...form, name })),
+  });
+
+  it.each([
+    ["glacial-geography", 1536, 0.25, 0.5],
+    ["glacial-interior", 1536, 0.25, 0.5],
+    ["clustered-glaciers", 4096, 0.18, 0.32],
+  ] as const)(
+    "repeats seeded %s placement and respects coverage",
+    (layout, expectedTiles, minFrac, maxFrac) => {
+      const k = glacialKit(layout);
+      const a = composeNativePlanet(k, 131, 0.55);
+      const b = composeNativePlanet(k, 131, 0.55);
+      const c = composeNativePlanet(k, 9187, 0.55);
+      expect(a).toEqual(b);
+      expect(a.batches[0].positions).not.toEqual(c.batches[0].positions);
+      expect(a.tiles).toHaveLength(expectedTiles);
+      expect(a.triangles).toBeLessThan(150000);
+      const fraction = a.tiles.filter((v) => v >= 3).length / a.tiles.length;
+      expect(fraction).toBeGreaterThan(minFrac);
+      expect(fraction).toBeLessThan(maxFrac);
+      expect(a.batches[0].positions.every(Number.isFinite)).toBe(true);
+      const quiet = composeNativePlanet(k, 131, 0);
+      const active = composeNativePlanet(k, 131, 1);
+      expect(quiet.tiles.every((v) => v < 3)).toBe(true);
+      expect(active.tiles.some((v) => v >= 3)).toBe(true);
+      expect(active.tiles.length).toBe(quiet.tiles.length);
+      expect(() =>
+        composeNativePlanet({ ...k, variants: k.variants.slice(0, 6) }, 131),
+      ).toThrow("glacial form kit");
+    },
+  );
 });
