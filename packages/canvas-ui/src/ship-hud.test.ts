@@ -509,3 +509,34 @@ test("the helm switches running dark, shows its heat and keeps weapons cold", ()
     vi.useRealTimers();
   }
 });
+
+test("incoming missile warning renders in the existing weapons panel slot and clears when none remain", () => {
+  const defense = {
+    enabled: true,
+    status: "Scanning",
+    shotsLeft: 9,
+    lastDamage: 0,
+  };
+  const one = paint(
+    { ...ship, defense, incomingMissiles: 1 },
+    { aim: "In arc", defense: vi.fn() },
+  );
+  const oneLabels = one.text.mock.calls.map(([l]) => l);
+  expect(oneLabels).toContain("Missile incoming");
+  expect(oneLabels).not.toContain("Scanning");
+  expect(one.ui.panels).toHaveLength(2);
+
+  const many = paint(
+    { ...ship, defense, incomingMissiles: 3 },
+    { aim: "In arc", defense: vi.fn() },
+  );
+  expect(many.text.mock.calls.map(([l]) => l)).toContain("3 missiles incoming");
+
+  const clear = paint(
+    { ...ship, defense, incomingMissiles: 0 },
+    { aim: "In arc", defense: vi.fn() },
+  );
+  const clearLabels = clear.text.mock.calls.map(([l]) => l);
+  expect(clearLabels).not.toContain("Missile incoming");
+  expect(clearLabels).toContain("Scanning");
+});

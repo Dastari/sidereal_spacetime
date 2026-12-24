@@ -2122,6 +2122,12 @@ export const IdentityLink = __t.object("IdentityLink", {
 });
 export type IdentityLink = __Infer<typeof IdentityLink>;
 
+export const IncomingMissileStatus = __t.object("IncomingMissileStatus", {
+  shipId: __t.string(),
+  count: __t.u32(),
+});
+export type IncomingMissileStatus = __Infer<typeof IncomingMissileStatus>;
+
 export const Input = __t.object("Input", {
   characterId: __t.string(),
   sequence: __t.u64(),
@@ -2793,6 +2799,9 @@ export type OwnHullPlansProjection = __Infer<typeof OwnHullPlansProjection>;
 
 export const OwnIdentityLinks = __t.object("OwnIdentityLinks", {});
 export type OwnIdentityLinks = __Infer<typeof OwnIdentityLinks>;
+
+export const OwnIncomingMissiles = __t.object("OwnIncomingMissiles", {});
+export type OwnIncomingMissiles = __Infer<typeof OwnIncomingMissiles>;
 
 export const OwnInteractions = __t.object("OwnInteractions", {});
 export type OwnInteractions = __Infer<typeof OwnInteractions>;

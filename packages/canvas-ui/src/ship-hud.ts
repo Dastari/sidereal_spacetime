@@ -59,6 +59,8 @@ export type ShipHudState = {
   };
   /** Present at the helm. The row comes with the first time that this ship runs dark. */
   dark?: { row?: DarkState & { ended: string } };
+  /** Server-confirmed guided missiles currently targeting this ship. */
+  incomingMissiles?: number;
   integrity?: { hp: number; maxHp: number; damaged: number; count: number };
   flight: string;
   cruiseAvailable: boolean;
@@ -739,11 +741,24 @@ export function drawShipActions(
           ? palette.gold
           : palette.blue;
   drawPlate(ui, r);
+  // Incoming missiles take priority over routine defense/dark readings in the warning slot.
+  const incomingCount = state.incomingMissiles ?? 0;
+  const incoming =
+    incomingCount > 0
+      ? {
+          text:
+            incomingCount === 1
+              ? "Missile incoming"
+              : `${incomingCount} missiles incoming`,
+          color: palette.red,
+        }
+      : undefined;
   // Running dark cuts the return fire too, so its reading comes first.
   const right =
-    defense?.enabled && !reading?.urgent
+    incoming ??
+    (defense?.enabled && !reading?.urgent
       ? { text: defense.status, color: palette.blue }
-      : reading;
+      : reading);
   const status = right
     ? drawText(ui, right.text, r.x + r.w - 11, r.y + 7, {
         size: 14,

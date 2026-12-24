@@ -2605,6 +2605,10 @@ export default function App({
                     undefined,
                 }
               : undefined,
+          incomingMissiles:
+            c && ready && actor
+              ? (c.db.ownIncomingMissiles.shipId.find(actor.shipId)?.count ?? 0)
+              : 0,
           integrity: shipComponentIntegrity(
             actor.shipId,
             !!gameShipAccess,
@@ -5436,6 +5440,10 @@ export default function App({
           : undefined,
       cruise: !!transit || cruise.active || autopilot.stage === "Cruising",
       locked: lock?.ready,
+      incoming:
+        ready && c && actor && !evaBody && !stationHere
+          ? (c.db.ownIncomingMissiles.shipId.find(actor.shipId)?.count ?? 0) > 0
+          : false,
       contacts: sharedEntry.state.contactCount,
       health: ownVitals?.health,
       error,

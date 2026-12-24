@@ -87,6 +87,7 @@ const PRIVATE_TABLES = [
   "station",
   "ship_logic_state",
   "ship_logic_timer",
+  "ship_missile_flight",
   // X-2 pinned definitions: pins are per item; definitions are served through the public view.
   "inventory_item_pin",
   "content_definition",
@@ -395,6 +396,12 @@ export async function visibilityLeakSmoke(options: {
         (r) => r.characterId === observerActor,
       ),
       "own_eva_suit: only the observer's own suit",
+    );
+    assert(
+      [...spy.db.ownIncomingMissiles.iter()].every(
+        (r) => r.shipId === observerShip,
+      ),
+      "own_incoming_missiles: only the observer's own ship",
     );
     // X-2 pinned definitions: published content public, pins own-only.
     const { published, pins } = checkItemDefinitionViews(

@@ -31,6 +31,11 @@ export const shipMissileFlight = table(
     name: "ship_missile_flight",
     indexes: [
       { accessor: "by_system", algorithm: "btree", columns: ["systemId"] },
+      {
+        accessor: "by_target_ship",
+        algorithm: "btree",
+        columns: ["targetShipId"],
+      },
     ],
   },
   {
@@ -59,3 +64,7 @@ export const ordnanceImpactProjection = t.row(
   "OrdnanceImpactStatus",
   impactFields,
 );
+export const incomingMissileProjection = t.row("IncomingMissileStatus", {
+  shipId: t.string().primaryKey(),
+  count: t.u32(),
+});
