@@ -4137,6 +4137,7 @@ export const ShipJetsShown = __t.object("ShipJetsShown", {
   shipId: __t.string(),
   jetsJson: __t.string(),
   steps: __t.byteArray(),
+  redline: __t.bool(),
 });
 export type ShipJetsShown = __Infer<typeof ShipJetsShown>;
 
@@ -4569,6 +4570,18 @@ export const ShipReserve = __t.object("ShipReserve", {
 });
 export type ShipReserve = __Infer<typeof ShipReserve>;
 
+export const ShipRun = __t.object("ShipRun", {
+  id: __t.u32(),
+  burnTick: __t.u64(),
+  energyJ: __t.f64(),
+  generationW: __t.f32(),
+  demandW: __t.f32(),
+  heat: __t.f32(),
+  fuelL: __t.array(__t.f64()),
+  burns: __t.array(__t.f32()),
+});
+export type ShipRun = __Infer<typeof ShipRun>;
+
 export const ShipRunning = __t.object("ShipRunning", {
   shipId: __t.string(),
   burnTick: __t.u64(),
@@ -4600,6 +4613,7 @@ export const ShipRunningOrder = __t.object("ShipRunningOrder", {
   drives: __t.array(__t.string()),
   engines: __t.array(__t.string()),
   sources: __t.array(__t.string()),
+  runId: __t.u32(),
 });
 export type ShipRunningOrder = __Infer<typeof ShipRunningOrder>;
 

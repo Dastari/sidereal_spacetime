@@ -96,7 +96,7 @@ export interface SystemsHost {
   readonly files?: SystemFiles;
 }
 export interface SystemFiles {
-  save(name: string, text: string): void;
+  save(name: string, text: string): void | Promise<void>;
   pick(): Promise<string | undefined>;
 }
 
@@ -107,33 +107,44 @@ const words = (error: unknown) =>
     "",
   );
 const FILE_MOST = 300_000;
-/** The system's own file dialogs; everything else of the tool is on the canvas. */
-const browserFiles: SystemFiles = {
-  save(name, text) {
-    const url = URL.createObjectURL(
-        new Blob([text], { type: "application/json" }),
-      ),
-      a = document.createElement("a");
-    a.href = url;
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  },
-  pick: () =>
-    new Promise((found) => {
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = ".json,application/json";
-      input.addEventListener("cancel", () => found(undefined));
-      input.addEventListener("change", () => {
-        const [file] = input.files ?? [];
-        if (!file) found(undefined);
-        else if (file.size > FILE_MOST) found("");
-        else void file.text().then(found, () => found(""));
-      });
-      input.click();
-    }),
+type FilePickers = {
+  showSaveFilePicker?(options: object): Promise<{
+    createWritable(): Promise<{
+      write(text: string): Promise<void>;
+      close(): Promise<void>;
+    }>;
+  }>;
+  showOpenFilePicker?(options: object): Promise<{ getFile(): Promise<File> }[]>;
 };
+const JSON_FILES = [
+  { description: "Star system", accept: { "application/json": [".json"] } },
+];
+const NO_PICKER = "This browser cannot open files. Use Chrome or Edge for this";
+/** The window of the operating system for files; everything else of the tool is on the canvas. */
+const browserFiles: SystemFiles = {
+  async save(name, text) {
+    const w = window as unknown as FilePickers;
+    if (!w.showSaveFilePicker) throw Error(NO_PICKER);
+    const file = await w.showSaveFilePicker({
+        suggestedName: name,
+        types: JSON_FILES,
+      }),
+      out = await file.createWritable();
+    await out.write(text);
+    await out.close();
+  },
+  async pick() {
+    const w = window as unknown as FilePickers;
+    if (!w.showOpenFilePicker) throw Error(NO_PICKER);
+    const [picked] = await w.showOpenFilePicker({ types: JSON_FILES });
+    if (!picked) return undefined;
+    const file = await picked.getFile();
+    return file.size > FILE_MOST ? "" : file.text();
+  },
+};
+/** Closing the window of the operating system is no fault. */
+const wasClosed = (error: unknown) =>
+  error instanceof DOMException && error.name === "AbortError";
 /** How a map is kept in the project's files: equal maps are equal text. */
 export const mapFile = (d: Doc) => ({
   name: `${d.id}.json`,
@@ -429,7 +440,13 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     );
   };
   const readFile = async () => {
-    const text = await files.pick();
+    let text: string | undefined;
+    try {
+      text = await files.pick();
+    } catch (error) {
+      if (!wasClosed(error)) say("The file was not opened", error);
+      return;
+    }
     if (text === undefined || closed) return;
     try {
       const document = JSON.parse(text) as Doc;
@@ -813,7 +830,9 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
         action: () => {
           if (!open) return;
           const { name, text } = mapFile(open.document);
-          files.save(name, text);
+          void (async () => files.save(name, text))().catch((error) => {
+            if (!wasClosed(error)) say("The file was not saved", error);
+          });
         },
       },
       ...(now
