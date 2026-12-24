@@ -298,25 +298,28 @@ async function main() {
       equippedComponents: characterEquipmentFromInventory(items),
     };
   };
-  /** Median of whole frames, drawn to the end, and what one of them draws. */
+  /** Medians for one frame: script only, and drawn to the end; and its draw calls. */
   function timed(frames: number) {
     const gl = canvas.getContext("webgl2"),
       engine = scene!.getEngine() as unknown as {
         _drawCalls: { current: number };
       },
-      took: number[] = [];
-    let draws = 0;
-    scene!.onAfterRenderObservable.addOnce(
-      () => (draws = engine._drawCalls.current),
-    );
+      script: number[] = [],
+      whole: number[] = [],
+      before = engine._drawCalls.current;
     for (let i = 0; i < frames; i++) {
       const start = realNow();
       tick(16);
+      script.push(realNow() - start);
       gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-      took.push(realNow() - start);
+      whole.push(realNow() - start);
     }
-    took.sort((a, b) => a - b);
-    return { ms: took[frames >> 1], best: took[0], draws };
+    const middle = (all: number[]) => all.sort((a, b) => a - b)[frames >> 1]!;
+    return {
+      draws: (engine._drawCalls.current - before) / frames,
+      scriptMs: middle(script),
+      wholeMs: middle(whole),
+    };
   }
   const FLOOR = 0.1875;
   let left = false;
