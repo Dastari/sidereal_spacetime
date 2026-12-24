@@ -96,6 +96,8 @@ function buildPieceDiffDoc(
   const addedVolumes = after.volumes
     .map((v) => ({
       ...v,
+      spine: undefined,
+      logo: undefined,
       tiles: v.tiles.filter(
         (t) => !beforeTileKeys.has(`${v.id}|${v.deck ?? 0}|${t.x},${t.y}`),
       ),
@@ -107,6 +109,13 @@ function buildPieceDiffDoc(
   );
   const addedMounts = after.mounts.filter(
     (m) => beforeMounts.get(m.id) !== JSON.stringify(m),
+  );
+
+  const beforeMountTiles = new Set(
+    (liveDoc.mountTiles ?? []).map((t) => JSON.stringify(t)),
+  );
+  const addedMountTiles = (after.mountTiles ?? []).filter(
+    (t) => !beforeMountTiles.has(JSON.stringify(t)),
   );
 
   const beforeFixtures = new Map(
@@ -127,7 +136,12 @@ function buildPieceDiffDoc(
   );
 
   const hasHull = addedVolumes.length > 0;
-  if (!hasHull && !addedMounts.length && !addedFixtures.length) {
+  if (
+    !hasHull &&
+    !addedMounts.length &&
+    !addedFixtures.length &&
+    !addedMountTiles.length
+  ) {
     return undefined;
   }
 
@@ -141,6 +155,10 @@ function buildPieceDiffDoc(
     rooms: hasHull ? addedRooms : [],
     edges: hasHull ? addedEdges : [],
     mounts: addedMounts,
+    mountTiles: addedMountTiles.length ? addedMountTiles : undefined,
+    skylights: [],
+    markings: { ...after.markings, name: "" },
+    logic: undefined,
     fixtures: addedFixtures,
   };
 
@@ -581,6 +599,14 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
             const invParent = parent.getWorldMatrix().clone().invert();
             for (const mesh of modelAnchor.getChildMeshes()) {
               mesh.isPickable = false;
+              const role = (mesh.metadata as { role?: string } | null)?.role;
+              const isShadowOrDecal =
+                role === "effect" ||
+                /shadow|decal|light-pool|plume/i.test(mesh.name);
+              if (isShadowOrDecal) {
+                mesh.setEnabled(false);
+                continue;
+              }
               if (mesh.material) {
                 let cloned = matMap.get(mesh.material);
                 if (!cloned) {

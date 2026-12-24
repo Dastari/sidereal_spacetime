@@ -911,20 +911,18 @@ export function buildDroneSceneState(
         quality: spec.quality,
       });
     } else if (elapsedS <= activeTrip.finishWeldS) {
-      // On-site welding sweep above the rising cut line so drones stay clear of adjacent walls.
+      // On-site welding sweep following the rising cutting line up from deck to roof.
       const sweep = angle + (elapsedS - activeTrip.arriveTargetS) * 1.35;
-      const r = count === 1 ? 0.38 : 0.62;
-      const weldZ = Math.max(
-        target[2] - 0.6 + progress * size[2],
-        target[2] - 0.3,
-      );
+      const r = count === 1 ? 0.42 : 0.68;
+      const baseZ = Math.max(0, target[2] - size[2] * 0.85);
+      const cutZ = baseZ + progress * size[2];
       flights.push({
         slot,
         phase: "welding",
         position: [
           target[0] + Math.cos(sweep) * r,
           target[1] + Math.sin(sweep) * r,
-          weldZ + 0.55 + (slot % 2) * 0.12 + Math.sin(tSec * 3.1 + slot) * 0.05,
+          cutZ + 0.62 + (slot % 2) * 0.14 + Math.sin(tSec * 3.1 + slot) * 0.05,
         ],
         workMs: Math.max(1, Math.floor(nowMs)),
         carryingPiece: false,
