@@ -74,6 +74,12 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
       left: stock.get(wareKey(o)) ?? o.full,
     })),
     resale: resale.slice(sold),
+    trade: {
+      ship: { name: "Supply ship", when: "in 2 h 10 min", brings: 9 },
+      short: shop.faction ? [] : ["Escarp service rifle", "Field pack"],
+      wanted: ["Rifles", "Close range"],
+      purse: 5_300,
+    },
     currency: shopCurrency(shop),
     balance,
     faction: shop.faction && {

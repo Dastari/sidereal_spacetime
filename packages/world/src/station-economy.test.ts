@@ -1,0 +1,169 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("spacetimedb/server", () => {
+  const chain: any = new Proxy({}, { get: () => () => chain });
+  return {
+    SenderError: class extends Error {},
+    table: () => ({}),
+    t: new Proxy({}, { get: () => () => chain }),
+  };
+});
+import { stationShop, shopOffers } from "@sidereal/content/station-shops";
+import { planShelves } from "@sidereal/sim/station-economy";
+import {
+  callDelivery,
+  moveStock,
+  setUpShelves,
+  shopPurse,
+  stepStationEconomy,
+} from "./station-economy";
+
+const MINUTE = 60_000_000n,
+  DAY = 24n * 60n * MINUTE;
+function table(primary: string) {
+  const rows = new Map<string, any>();
+  return {
+    iter: () => [...rows.values()],
+    insert: (r: any) => {
+      if (rows.has(r[primary])) throw Error("duplicate " + r[primary]);
+      rows.set(r[primary], r);
+    },
+    [primary]: {
+      find: (id: string) => rows.get(id) ?? null,
+      update: (r: any) => rows.set(r[primary], r),
+      delete: (id: string) => rows.delete(id),
+    },
+  } as any;
+}
+let ctx: any, now: bigint;
+beforeEach(() => {
+  now = 500n * DAY + 5n * MINUTE;
+  ctx = {
+    db: {
+      stationPlanHost: table("stationId"),
+      stationShopStock: table("id"),
+      stationEconomy: table("stationId"),
+      stationDelivery: table("id"),
+      stationStockChange: table("id"),
+    },
+    get timestamp() {
+      return { microsSinceUnixEpoch: now };
+    },
+  };
+  ctx.db.stationPlanHost.insert({ stationId: "s1", planId: "keystone" });
+});
+const step = (by = MINUTE) => {
+  const before = now;
+  now += by;
+  stepStationEconomy(ctx, before);
+};
+const idOf = (shopId: string, definitionId: string, quality = "common") =>
+  JSON.stringify(["s1", shopId, definitionId, quality]);
+const records = () => ctx.db.stationStockChange.iter();
+const kinds = () => records().map((r: any) => r.kind);
+const rifle = () => {
+  const shop = stationShop("weapons")!;
+  const offer = shopOffers(shop).find((o) => o.definitionId === "rifle")!;
+  return { shop, offer, ware: offer };
+};
+const left = (id: string) => ctx.db.stationShopStock.id.find(id)?.quantity;
+
+describe("shop economy on the server", () => {
+  it("runs a week of ships, and the records account for every unit and credit", () => {
+    // Everything sold on the first day, so the ships have work.
+    step();
+    const all = planShelves("keystone");
+    moveStock(ctx, "s1", {
+      kind: "player-buy",
+      ref: "r",
+      spent: 10_000n,
+      moves: all
+        .filter((s) => s.kind !== "basic")
+        .map(({ shop, offer }) => ({
+          shop,
+          offer,
+          ware: offer,
+          change: -left(idOf(shop.id, offer.definitionId, offer.quality)),
+        })),
+    });
+    for (let i = 0; i < 7 * 24 * 60; i++) step();
+    expect(kinds().filter((k: string) => k === "supply")).toHaveLength(28);
+    expect(kinds().filter((k: string) => k === "parts")).toHaveLength(7);
+    const sums = new Map<string, number>();
+    for (const { goods } of records())
+      for (const [shopId, id, quality, change] of JSON.parse(goods)) {
+        const key = idOf(shopId, id, quality);
+        sums.set(key, (sums.get(key) ?? 0) + change);
+      }
+    for (const row of ctx.db.stationShopStock.iter())
+      expect(sums.get(row.id), row.id).toBe(row.quantity);
+    const ordinary = all.filter((s) => s.kind === "ordinary");
+    const back = ordinary.filter(({ shop, offer }) =>
+      left(idOf(shop.id, offer.definitionId, offer.quality)),
+    );
+    expect(back.length / ordinary.length).toBeGreaterThan(0.5);
+    for (const { shop, offer } of all)
+      expect(
+        left(idOf(shop.id, offer.definitionId, offer.quality)),
+      ).toBeLessThanOrEqual(offer.full);
+  });
+  it("takes the shelves of a running station over once, also those that moved to another shop", () => {
+    const EMITTER = "part.shield-emitter.md";
+    const old = (shopId: string, definitionId: string, quantity: number) =>
+      ctx.db.stationShopStock.insert({
+        id: idOf(shopId, definitionId),
+        shopKey: JSON.stringify(["s1", shopId]),
+        definitionId,
+        quality: "common",
+        quantity,
+        sinceMicros: now - 11n * MINUTE,
+      });
+    old("weapons", "rifle", 0);
+    old("guns-and-shields", EMITTER, 0);
+    old("a-shop-that-is-gone", "rifle", 2);
+    setUpShelves(ctx, "s1", "keystone");
+    // One delivery of the old kind had come since.
+    expect(left(idOf("weapons", "rifle"))).toBe(1);
+    expect(left(idOf("ship-hall", EMITTER))).toBe(1);
+    expect(left(idOf("guns-and-shields", EMITTER))).toBeUndefined();
+    expect(left(idOf("a-shop-that-is-gone", "rifle"))).toBe(2);
+    const before = JSON.stringify(ctx.db.stationShopStock.iter(), (_, v) =>
+      typeof v === "bigint" ? `${v}` : v,
+    );
+    now += DAY;
+    setUpShelves(ctx, "s1", "keystone");
+    expect(kinds()).toEqual(["opening"]);
+    expect(
+      JSON.stringify(ctx.db.stationShopStock.iter(), (_, v) =>
+        typeof v === "bigint" ? `${v}` : v,
+      ),
+    ).toBe(before);
+  });
+  it("pays from the purse only what is in it, and changes nothing otherwise", () => {
+    setUpShelves(ctx, "s1", "keystone");
+    const sell = (paid: bigint) =>
+      moveStock(ctx, "s1", {
+        kind: "player-sell",
+        ref: "r",
+        paid,
+        moves: [{ ...rifle(), change: 1 }],
+      });
+    sell(7_000n);
+    expect(shopPurse(ctx, "s1", now)).toBe(1_000n);
+    expect(() => sell(1_001n)).toThrow(/no money left/);
+    expect(kinds()).toEqual(["opening", "player-sell"]);
+    now += DAY;
+    expect(shopPurse(ctx, "s1", now)).toBe(9_000n);
+  });
+  it("lets a called ship come within minutes, with goods aboard", () => {
+    step();
+    const { arrivesMicros } = ctx.db.stationDelivery
+      .iter()
+      .find((d: any) => d.route === "parts");
+    expect(arrivesMicros - now).toBeGreaterThan(60n * MINUTE);
+    callDelivery(ctx, "s1", "parts");
+    for (let i = 0; i < 3; i++) step();
+    expect(kinds()).toEqual(["opening", "parts"]);
+    expect(JSON.parse(records()[1].goods).length).toBeGreaterThan(0);
+    expect(() => callDelivery(ctx, "s1", "nothing")).toThrow(/No such ship/);
+  });
+});

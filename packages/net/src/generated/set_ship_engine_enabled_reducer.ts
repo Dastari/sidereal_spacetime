@@ -12,8 +12,6 @@ import {
 
 export default {
   shipId: __t.string(),
-  enginePlacedObjectId: __t.string(),
-  connected: __t.bool(),
-  expectedRevision: __t.u64(),
-  operationId: __t.string(),
+  mountId: __t.string(),
+  enabled: __t.bool(),
 };
