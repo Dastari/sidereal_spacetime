@@ -2,7 +2,10 @@
  * shows and the way it lights on the floor. Only this player's client knows
  * the way; the server is never told. */
 import type { StationSpot } from "./station-arena";
-import { createStationMap } from "@sidereal/canvas-ui/station-map";
+import {
+  createStationMap,
+  type StationMapQuestPin,
+} from "@sidereal/canvas-ui/station-map";
 import type { StationPlan } from "@sidereal/content/station-plan";
 import {
   stationGuide,
@@ -48,6 +51,7 @@ export function stationWayTo(
 export function openStationMap(host: {
   spot: () => StationSpot | undefined;
   guiding: () => string | undefined;
+  questPins?: () => readonly StationMapQuestPin[];
   guide: (room: string | undefined) => void;
   close: () => void;
   reducedMotion: () => boolean;
@@ -61,7 +65,11 @@ export function openStationMap(host: {
       () => {
         const spot = host.spot();
         last = (spot && placeOf(spot)) || last;
-        return { ...last!, guiding: host.guiding() };
+        return {
+          ...last!,
+          guiding: host.guiding(),
+          questPins: host.questPins?.(),
+        };
       },
       {
         guide: host.guide,

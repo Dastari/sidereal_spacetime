@@ -64,3 +64,24 @@ it("can do nothing without a connection, and says so when there is nothing", () 
   again();
   expect(words).toContain("No quests");
 });
+it("formats giver names in capitals and keeps the row unclipped on phone widths", () => {
+  expect(words).toContain("Report to GORAN");
+  const phone = kitFixture(390, 844);
+  const phoneWords: string[] = [];
+  phone.ui.ctx.fillText = (text) => void phoneWords.push(text);
+  const single: QuestLogView = {
+    quests: [quest("a")],
+    limit: 10,
+    pending: false,
+    connected: true,
+  };
+  const log = createQuestLog(() => single, act);
+  phone.ui.draw = () => log.draw(phone.ui);
+  phone.paint();
+  const rowHit = phone.ui.hits.find((h) => h.id === "quest-row-a");
+  expect(rowHit?.rect.h).toBe(62);
+  phone.click("quest-abandon");
+  phoneWords.length = 0;
+  phone.paint();
+  expect(phoneWords).toContain("Confirm");
+});

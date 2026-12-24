@@ -64,7 +64,8 @@ export interface QuestLogActions {
 
 const ROW = 62;
 const stateOf = (q: QuestView) => {
-  if (q.ready) return { text: `Report to ${q.giver}`, color: palette.green };
+  if (q.ready)
+    return { text: `Report to ${nameText(q.giver)}`, color: palette.green };
   const step = q.steps.find((s) => !s.done);
   return {
     text: step
@@ -269,14 +270,18 @@ export function createQuestLog(
     );
     button(
       "abandon",
-      sure ? "Yes, give it up" : "Give up",
+      sure ? (r.w < 420 ? "Confirm" : "Yes, give it up") : "Give up",
       2,
       () => {
         if (sure) actions.abandon(q.id);
         asking = sure ? "" : q.id;
         ui.invalidate();
       },
-      { variant: sure ? "danger" : "ghost", pending: view.pending },
+      {
+        variant: sure ? "danger" : "ghost",
+        pending: view.pending,
+        description: sure ? "Yes, give up this quest" : undefined,
+      },
     );
   }
 
@@ -295,7 +300,12 @@ export function createQuestLog(
     const q = quests.find((q) => q.id === chosen) ?? quests[0]!,
       side = r.w >= 620,
       listW = side ? Math.min(300, r.w * 0.38) : r.w,
-      listH = side ? r.h : Math.min(quests.length * (ROW + 8), r.h * 0.34);
+      listH = side
+        ? r.h
+        : Math.min(
+            24 + quests.length * (ROW + 8),
+            Math.max(24 + ROW + 8, r.h * 0.36),
+          );
     drawText(ui, `${quests.length} of ${view.limit}`, r.x + 2, r.y, {
       size: 14,
       color: palette.muted,
