@@ -3,6 +3,7 @@
  * offer. The server sends the steps up to the one the player is at; which quests are followed is
  * only a wish of this screen, so it stays in the browser.
  */
+import type { StationMapQuestPin } from "@sidereal/canvas-ui/station-map";
 import {
   createQuestLog,
   type QuestOfferView,
@@ -38,6 +39,8 @@ export interface QuestHost {
   spot(): StationSpot | undefined;
   /** Lights the way to a room on the floor. */
   guide(room: string): void;
+  /** Optional call point for the active quest's music track id (player supplied separately). */
+  setMusic?(trackId: string | undefined): void;
   failed(error: unknown): void;
   changed(): void;
 }
@@ -117,9 +120,18 @@ export function createQuests(host: QuestHost) {
       stored((s) => JSON.parse(s.getItem(HIDDEN) ?? "[]")),
     ),
     pending = "",
+    lastMusic: string | undefined,
     seen: Row[] = [],
     list: QuestView[] = [];
   const rows = () => [...(host.connection()?.db.ownQuests.iter() ?? [])];
+  function syncMusic(now: readonly Row[]) {
+    const tracked = now.find((r) => !hidden.has(r.questId) && r.music);
+    const active = tracked ?? now.find((r) => r.music);
+    const next = active?.music || undefined;
+    if (next === lastMusic) return;
+    lastMusic = next;
+    host.setMusic?.(next);
+  }
 
   function viewOf(row: Row): QuestView {
     const npc = npcProfile(row.giver),
@@ -160,11 +172,29 @@ export function createQuests(host: QuestHost) {
     ) {
       seen = now;
       list = now.map(viewOf).sort((a, b) => Number(b.ready) - Number(a.ready));
+      syncMusic(now);
     }
     return list;
   }
+  /** Tracked quests targeting a room on the current station, for the Station Map. */
+  function pins(): StationMapQuestPin[] {
+    const spot = host.spot();
+    if (!spot) return [];
+    const byRoom = new Map<string, StationMapQuestPin>();
+    for (const row of rows()) {
+      if (hidden.has(row.questId)) continue;
+      const room = roomOf(row.leadsTo, spot);
+      if (!room) continue;
+      const ready = row.state === "ready";
+      const existing = byRoom.get(room);
+      if (!existing || (ready && !existing.ready))
+        byRoom.set(room, { room, name: row.name, ready });
+    }
+    return [...byRoom.values()];
+  }
   return {
     read,
+    pins,
     /** The log with its window. It names ways from where the player stands when it opens. */
     open(close: () => void) {
       read(true);

@@ -6,6 +6,7 @@ import {
 import { it, expect, vi } from "vitest";
 import { createGameAudio, normalizeMix } from "./game-audio";
 import { createWorldSound, playReload } from "./game-audio-events";
+import musicCatalogue from "../../../packages/render/src/music-catalogue.json";
 import { weaponProfileOf } from "@sidereal/render/game-sound";
 import type { SceneState } from "@sidereal/render";
 import { FACTION_UNIQUES } from "@sidereal/content/faction-uniques";
@@ -819,4 +820,147 @@ it("warns only on changes in the listener's readings and re-arms on recovery", (
     "shield-up",
     "tractor-stop",
   ]);
+});
+it("plays quest music, returns to game choice when it ends, and lets Music room preview win", async () => {
+  const fetched: string[] = [];
+  const param = () => ({
+    value: 1,
+    setTargetAtTime: vi.fn(),
+    setValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn(),
+    cancelScheduledValues: vi.fn(),
+  });
+  const node = () => {
+    const n: Record<string, unknown> = { numberOfInputs: 1 };
+    for (const k of [
+      "gain",
+      "frequency",
+      "Q",
+      "pan",
+      "delayTime",
+      "detune",
+      "playbackRate",
+      "threshold",
+      "knee",
+      "ratio",
+      "attack",
+      "release",
+    ])
+      n[k] = param();
+    n.connect = (out: unknown) => out;
+    n.disconnect = vi.fn();
+    n.setPeriodicWave = vi.fn();
+    n.stop = vi.fn();
+    n.start = vi.fn();
+    return n;
+  };
+  vi.stubGlobal("fetch", async (url: string) => {
+    fetched.push(url);
+    return new Response(new Uint8Array([1]), { status: 200 });
+  });
+  class Context {
+    decodeAudioData = async () => ({
+      duration: 60,
+      length: 60 * 48000,
+      numberOfChannels: 2,
+    });
+    state = "running";
+    currentTime = 0;
+    destination = node();
+    createGain = node;
+    createOscillator = node;
+    createBiquadFilter = node;
+    createBufferSource = node;
+    createStereoPanner = node;
+    createDelay = node;
+    createDynamicsCompressor = node;
+    createWaveShaper = node;
+    createPeriodicWave = vi.fn();
+    createBuffer(channels: number, length: number, sampleRate: number) {
+      const data = Array.from(
+        { length: channels },
+        () => new Float32Array(length),
+      );
+      return {
+        length,
+        sampleRate,
+        numberOfChannels: channels,
+        getChannelData: (c: number) => data[c],
+      };
+    }
+    resume = async () => undefined;
+    suspend = async () => undefined;
+    close = async () => undefined;
+    addEventListener = vi.fn();
+    removeEventListener = vi.fn();
+  }
+  const doc = Object.assign(new EventTarget(), { hidden: false });
+  vi.stubGlobal("AudioContext", Context);
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", new EventTarget());
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: vi.fn() });
+  const scoreFile = (id: string) =>
+    musicCatalogue.find((t) => t.id === id)!.score;
+  const audio = createGameAudio();
+  const remove = audio.install();
+  try {
+    // Unknown track ids are ignored; valid quest track plays in-world once audio wakes.
+    audio.update({
+      scene: "deck",
+      musicZone: "station",
+      powered: true,
+      thrust: 0,
+      speed: 0,
+      cruise: false,
+    });
+    audio.setQuestMusic("not-a-real-track");
+    expect(audio.questMusic()).toBeUndefined();
+    audio.setQuestMusic("27-story-v01");
+    expect(audio.questMusic()).toBe("27-story-v01");
+    window.dispatchEvent(new Event("pointerdown"));
+    await vi.waitFor(() =>
+      expect(fetched.some((u) => u.endsWith(scoreFile("27-story-v01")))).toBe(
+        true,
+      ),
+    );
+
+    // Music room preview wins over active quest music.
+    fetched.length = 0;
+    expect(audio.playMusic("04-deep-space-v01")).toBe(true);
+    await vi.waitFor(() =>
+      expect(
+        fetched.some((u) => u.endsWith(scoreFile("04-deep-space-v01"))),
+      ).toBe(true),
+    );
+
+    // Changing quest music while preview is active does not interrupt the preview.
+    fetched.length = 0;
+    audio.setQuestMusic("01-theme-piano-v01");
+    expect(audio.questMusic()).toBe("01-theme-piano-v01");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(
+      fetched.some((u) => u.endsWith(scoreFile("01-theme-piano-v01"))),
+    ).toBe(false);
+
+    // Stopping Music room preview restores the active quest track.
+    audio.stopMusic();
+    await vi.waitFor(() =>
+      expect(
+        fetched.some((u) => u.endsWith(scoreFile("01-theme-piano-v01"))),
+      ).toBe(true),
+    );
+
+    // Ending quest music returns to the game's own choice (station synth).
+    fetched.length = 0;
+    audio.setQuestMusic(undefined);
+    expect(audio.questMusic()).toBeUndefined();
+    await vi.waitFor(() =>
+      expect(
+        fetched.some((u) => u.endsWith(scoreFile("25-station-synth-v01"))),
+      ).toBe(true),
+    );
+  } finally {
+    remove();
+    vi.unstubAllGlobals();
+  }
 });

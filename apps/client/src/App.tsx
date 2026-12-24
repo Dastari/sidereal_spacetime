@@ -451,7 +451,13 @@ export default function App({
   const [trigger] = useState(helmTrigger);
   const [autopilot] = useState(createAutopilot);
   const [worldSound] = useState(() => createWorldSound());
-  useEffect(() => () => gameAudio.update(), []);
+  useEffect(
+    () => () => {
+      gameAudio.setQuestMusic(undefined);
+      gameAudio.update();
+    },
+    [],
+  );
   const [cruise] = useState(createCruiseControl);
   const [burner] = useState(createAfterburnerControl);
   /** The canvas service panel opened from the system menu ("" when none). */
@@ -705,6 +711,7 @@ export default function App({
         const spot = stationSpot.current;
         if (spot) setStationWayLit(stationWayTo(spot, room));
       },
+      setMusic: gameAudio.setQuestMusic,
       failed: (reason) => setError(cargoFailure(reason)),
       changed: () => gui.current?.invalidate(),
     }),
@@ -950,6 +957,7 @@ export default function App({
           return openStationMap({
             spot: () => stationSpot.current,
             guiding: () => stationWayRef.current?.to,
+            questPins: () => quests.pins(),
             guide: (room) => {
               const spot = stationSpot.current;
               setStationWayLit(

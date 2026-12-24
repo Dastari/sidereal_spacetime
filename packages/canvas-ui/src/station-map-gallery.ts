@@ -13,6 +13,10 @@ export const stationMapPage: KitPage = {
         plan: KEYSTONE_PLAN,
         here: { wing: "main", deck: 2, room: "arrivals", at: [130, 123] },
         guiding,
+        questPins: [
+          { room: "atrium", name: "Find your feet" },
+          { room: "ring", name: "Patrol around the station", ready: true },
+        ],
       }),
       {
         guide: (room) => {

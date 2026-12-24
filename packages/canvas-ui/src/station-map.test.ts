@@ -131,4 +131,23 @@ for (const [name, w, h] of [
       f.click("Light the way on the floor");
       expect(guide).toHaveBeenLastCalledWith("food");
     });
+    it("labels pinned quest rooms in capitals", () => {
+      const f = kitFixture(w, h);
+      const drawn: string[] = [];
+      f.ui.ctx.fillText = (text) => void drawn.push(text);
+      const map = createStationMap(
+        () => ({
+          plan,
+          here,
+          questPins: [{ room: "security", name: "Find your feet" }],
+        }),
+        { guide: vi.fn(), close: vi.fn(), reducedMotion: () => true },
+      );
+      f.ui.draw = () => map.draw(f.ui);
+      f.paint();
+      f.click("station-map-room-security");
+      drawn.length = 0;
+      f.paint();
+      expect(drawn.some((t) => t.includes("FIND YOUR FEET"))).toBe(true);
+    });
   });
