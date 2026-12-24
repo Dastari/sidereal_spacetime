@@ -114,6 +114,11 @@ class Room:
             if q.get("on") is shelf:
                 q["keep"] = True
 
+    def wares(self, shelf, k, boards=3):
+        """Small workshop goods on the boards of shop shelf number `k`, no two alike side by side or above each other."""
+        kinds = "coils", "pumps", "boxes", "tubes", "fuses"
+        self.store(shelf, *(kinds[(2 * k + b) % 5] if b != 1 or boards == 3 else None for b in range(3)))
+
     def desk(self, x, y, turn=0, things=("top.monitor", "top.trays"), paint=None):
         """An office desk with its chair behind it."""
         d = self.put("desk.office", x, y, turn, paint)
@@ -413,11 +418,12 @@ def engines():
     r.on(run[1], "top.1", "top.monitor", 180)
     r.on(run[0], "top.1", "top.terminal")
     for i in range(4):
-        r.fill(r.north("shelf.wide", 3.3 + i * 2.05, 0.6), "boxes", "boxes", "boxes")
+        # The covers for sale lie on the middle board.
+        r.wares(r.north("shelf.wide", 3.3 + i * 2.05, 0.6), i, boards=2)
     r.east("bench.work.3", 13.6, 0.9)
     r.east("rack.paint", 10.6, 0.5)
     for i in range(3):
-        r.store(r.east("shelf", 8.2 - i * 2.05, 0.6), "boxes", "boxes", "boxes")
+        r.wares(r.east("shelf", 8.2 - i * 2.05, 0.6), i + 4)
     r.put("cart.tool", 9.8, 11.4, 240, "cargo:red")
     r.put("drum.cable", 11.0, 1.4, 20, "cargo:amber")
     r.put("bench.2", 3.0, 1.0, 180)

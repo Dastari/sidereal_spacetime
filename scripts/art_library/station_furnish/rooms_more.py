@@ -217,8 +217,8 @@ def powershop():
     r.goods(r.east("stand.show.2", 10.3, 1.5), [None] * 2)
     run = r.along(["till.end.l", "till.mid.2", "till.end.r"], 4.0, 13.1)
     r.on(run[1], "top.1", "top.monitor", 180)
-    for s in r.wall("n", 1.0, ["shelf"] * 4):
-        r.store(s, *BOX)
+    for k, s in enumerate(r.wall("n", 1.0, ["shelf"] * 4)):
+        r.wares(s, k)
     r.wall("e", 12.85, ["cabinet.power"] * 2)
     r.put("crate.m", 2.0, 15.2, 90, "cargo:amber")
     r.green(0.8, 1.0)
@@ -276,8 +276,9 @@ def hall():
         r.goods(r.put("stand.show.long", x, 27.4), ["part:thruster"])
         r.goods(r.put("stand.show.long", x, 16.6, 180), ["part:turret"])
     r.goods(r.put("stand.show.long", 12.0, 33.2), ["part:laser"])
-    for x in (12.2, 18.4, 31.0, 37.5):
-        r.goods(r.put("stand.show.big", x, 9.6), ["part:reactor"])
+    # On both sides of the hanging sign, so that it hides no part from the camera.
+    for x in (11.8, 17.0, 32.2, 37.6):
+        r.goods(r.put("stand.show.big", x, 10.4), ["part:reactor"])
     r.tree(18.0, 22.0)
     r.tree(28.0, 22.0)
     for x, y, t in ((23, 21.2, 0), (23, 22.8, 180)):
@@ -291,10 +292,8 @@ def hall():
     # A place to sit by the brew kiosk (#923).
     for x in (30.6, 39.4):
         r.cafe(x, 34.6)
-    for s in r.wall("w", 30.0, ["shelf"] * 6):
-        r.store(s, *BOX)
-    for s in r.wall("e", 4.0, ["shelf"] * 6):
-        r.store(s, *BOX)
+    for k, s in enumerate(r.wall("w", 30.0, ["shelf"] * 6) + r.wall("e", 4.0, ["shelf"] * 6)):
+        r.wares(s, k)
     r.wall("e", 20.0, ["bench.work.3", 0.4, "rack.paint", "rack.paint", 0.4, "bench.2", "bench.2"])
     r.hedge(7.0, 1.0)
     r.hedge(37.0, 1.0)

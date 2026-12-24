@@ -26274,12 +26274,12 @@
     },
     {
       "path": "assets/ci/station-showroom-r001-lfs.tar.xz",
-      "bytes": 28576,
-      "sha256": "ab77aa00edf019e5fb90e4a5ee408617facbd7271232d14345d144adbf19cb57",
+      "bytes": 62648,
+      "sha256": "3e2175bb5bd9494b3e61f208daaa3b14b4e83a9cb7bcb56361a6fb2a89353e02",
       "objects": [
         {
-          "sha256": "f8543b2376bfc9040b61b2c49c131271e61531a0f2bba0c268b92ef198bbe75c",
-          "bytes": 366152
+          "sha256": "2e04414a630ed23e1a3bc72801148c4ed2b239f028ae8cf41d5a458035114d4d",
+          "bytes": 653104
         }
       ]
     }
