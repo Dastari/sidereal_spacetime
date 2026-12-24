@@ -23,7 +23,9 @@ export async function partLooks<
       try {
         const bytes = await pinnedModel(partLookUrl(id), pin.sha256);
         const { sha256, triangles } = pin;
-        looks.set(id, { ...piece, sha256, triangles, bytes });
+        // The short engines let their exhaust out at another place than the kit's.
+        const exits = "exits" in pin && { exits: pin.exits };
+        looks.set(id, { ...piece, sha256, triangles, bytes, ...exits });
       } catch (error) {
         console.warn(error);
       }

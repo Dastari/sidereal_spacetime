@@ -23,14 +23,18 @@ from today import pinned, solids  # noqa: E402
 REVISION = "look-r001"
 OUT = ROOT / "assets/runtime/ship-components" / REVISION
 LIST = ROOT / "packages/render/src/prefab-ship/part-looks.json"
+#: Half the width and height of the place on the hull that a small engine has.
+SMALL_BOX = (0.625, 0, 0.5)
 LAMPS = [("emit_a@high", None, 5), ("emit_b@low", [1, 0.3, 0.025], 1), ("emit_w@mid", [1, 0.86, 0.66], 4)]
 
 
 def build(name, solids):
     """The new model of a part, or None when the one of today stays."""
     kind, size = name.rsplit(".", 1)
-    if kind == "drive.thrust-block":
+    if kind == "drive.thrust-block" and size != "sm":
         return engines.thrust_block(size, solids)
+    if kind.removeprefix("drive.") in engines.SHORT:
+        return engines.short(kind.removeprefix("drive."), solids)
     if kind == "module.radiator":
         return roof.radiator(size, solids)
 
@@ -46,12 +50,15 @@ def main():
     check, pieces, bad = "--check" in args, [], []
     for pin, doc, raw in sorted(pinned(), key=lambda v: v[0]["id"]):
         name = pin["id"]
-        if not name.startswith(("drive.thrust-block.", "module.radiator.")):
+        small = name.endswith(".sm") and name[6:-3] in engines.SHORT
+        if not small and not name.startswith(("drive.thrust-block.", "module.radiator.")):
             continue
         old = solids(doc, raw)
         part = build(name, old)
         for k in range(3):
             low, high = min(v[1][k] for v in old), max(v[2][k] for v in old)
+            if small and k != 1:  # may use the whole box that the catalogue gives it
+                low, high = min(low, -SMALL_BOX[k]), max(high, SMALL_BOX[k])
             assert low - 0.001 < min(v[k] for v in part.verts) and max(v[k] for v in part.verts) < high + 0.001, (name, k)
         given = {m["name"]: m for m in doc["materials"]}
         # Bare plates: `ship-component-paint.ts` gives them the same grey on every ship. With the finish of
@@ -60,7 +67,7 @@ def main():
         block, count = model(name, rows(part), LAMPS, {}, given)
         assert count <= pin["triangles"], (name, count, pin["triangles"])
         digest = hashlib.sha256(block).hexdigest()
-        pieces.append(dict(part=name, sha256=digest, triangles=count, bytes=len(block)))
+        pieces.append(dict(part=name, sha256=digest, triangles=count, bytes=len(block), **(dict(exits=engines.exits(name[6:-3])) if small else {})))
         path = OUT / f"{name}.glb"
         if not path.exists() or path.read_bytes() != block:
             bad.append(name)
