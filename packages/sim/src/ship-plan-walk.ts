@@ -67,10 +67,10 @@ export function blockedDoors(ship: ShipPrefabDocumentV1): string[] {
     .map(({ id }) => id);
 }
 
-/** Sat on, or looked at from anywhere. The screens round the helm belong to the pilot chair, and
+/** Sat on, used from a chair, or looked at from anywhere. The screens round the helm belong to the pilot chair, and
  * `shipBuildProblems` looks after the way into every bed. */
 const NOT_STOOD_AT =
-  /seat|sofa|chair|cushion|stool|table|telescope|toilet|cabin\.command\.|cabin\.mess\.|bed|bunk/;
+  /seat|sofa|chair|cushion|stool|table|desk|telescope|toilet|cabin\.command\.|cabin\.mess\.|bed|bunk/;
 const NORMAL = {
   fore: [1, 0],
   aft: [-1, 0],
