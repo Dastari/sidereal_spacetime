@@ -366,8 +366,8 @@ import * as developerLive from "./developer-live";
 import * as developerRead from "./developer-read";
 import {
   developerSession,
-  vesselDraft,
-  vesselDraftStep,
+  developerDraftTable,
+  developerDraftStep,
 } from "./developer-tables";
 import {
   inventoryItemPin,
@@ -1112,8 +1112,8 @@ const db = schema(
     progressReceipt,
     crewStance,
     developerSession,
-    vesselDraft,
-    vesselDraftStep,
+    developerDraft: developerDraftTable,
+    developerDraftStep,
   },
   {
     env: {
@@ -3514,10 +3514,13 @@ export const developerDraftChange = db.reducer(
   },
   developerDrafts.developerDraftChange,
 );
-export const developerDraftList = db.procedure(t.string(), (ctx) =>
-  developer.answerDeveloper(() =>
-    ctx.withTx((tx) => developerDrafts.developerDrafts(tx)),
-  ),
+export const developerDraftList = db.procedure(
+  { kind: t.string() },
+  t.string(),
+  (ctx, args) =>
+    developer.answerDeveloper(() =>
+      ctx.withTx((tx) => developerDrafts.developerDrafts(tx, args)),
+    ),
 );
 export const developerDraft = db.procedure(
   { id: t.string() },

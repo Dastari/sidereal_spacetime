@@ -9,6 +9,8 @@
     "./structure/build": "./src/structure/build.ts",
     "./vessel-edit": "./src/vessel-edit.ts",
     "./vessel-draft": "./src/vessel-draft.ts",
+    "./developer-draft": "./src/developer-draft.ts",
+    "./system-draft": "./src/system-draft.ts",
     "./developer-rights": "./src/developer-rights.ts",
     "./developer-definitions": "./src/developer-definitions.ts",
     "./developer-change": "./src/developer-change.ts",

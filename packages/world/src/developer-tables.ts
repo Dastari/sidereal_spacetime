@@ -21,14 +21,15 @@ export const developerSession = table(
   },
 );
 
-/** Private: designs of vessels that somebody works on in developer mode (#876). Never removed by the
- * server; "drop" only takes one out of the list. */
-export const vesselDraft = table(
-  { name: "vessel_draft", public: false },
+/** Private: vessels and maps of star systems that somebody works on in developer mode (#876). Never
+ * removed by the server; "drop" only takes one out of the list. */
+export const developerDraftTable = table(
+  { name: "developer_draft", public: false },
   {
     id: t.string().primaryKey(),
+    kind: t.string(),
     name: t.string(),
-    /** The design it began with, or "". */
+    /** What it began with, or "". */
     source: t.string(),
     revision: t.u64(),
     documentJson: t.string(),
@@ -42,9 +43,9 @@ export const vesselDraft = table(
   },
 );
 /** Private: who changed what in a draft, with the commands that take it back. */
-export const vesselDraftStep = table(
+export const developerDraftStep = table(
   {
-    name: "vessel_draft_step",
+    name: "developer_draft_step",
     public: false,
     indexes: [
       { accessor: "by_draft", algorithm: "btree", columns: ["draftId"] },
