@@ -8,7 +8,7 @@ export const FACILITIES = {
   chemical_refinery: [48, 12],
   polymer_plant: [30, 10],
   composite_fabricator: [55, 16],
-  advanced_alloy_forge: [130, 24],
+  advanced_alloy_forge: [130, 6],
   biotech_vat: [35, 32],
   capital_forge: [350, 45],
   drydock: [850, 90],

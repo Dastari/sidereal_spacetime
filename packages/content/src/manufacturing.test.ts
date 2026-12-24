@@ -3,7 +3,7 @@ import { shipPart } from "./ship-part-items";
 import { FACTORY_PROFILES, transportFor } from "./factory";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
-import { FACTORY_GOODS_IDS } from "./factory-goods";
+import { FACTORY_GOODS_IDS, isShipGoods } from "./factory-goods";
 import { isFactionSignature } from "./faction-signatures";
 import { factionUnique } from "./faction-uniques";
 import { INVENTORY_DEFINITIONS } from "./inventory";
@@ -42,7 +42,8 @@ describe("industrial catalogue", () => {
     ] as const)
       for (const item of items) {
         // Ore is dug and metal is smelted: a product, not a made-up part.
-        const goods = FACTORY_GOODS_IDS.includes(item.id);
+        const goods =
+          FACTORY_GOODS_IDS.includes(item.id) || isShipGoods(item.id);
         const product = catalog.get(goods ? item.id : prefix + ":" + item.id)!;
         if (goods) {
           expect("massKg" in item && item.massKg).toBe(product.massKg);
@@ -148,7 +149,7 @@ it("assigns distinct stock and plant models and exposes compatible glTF ports", 
   const assets = [...catalog.values()].filter((p) =>
     p.model.includes("industry/r002/"),
   );
-  expect(assets.length).toBe(162);
+  expect(assets.length).toBe(165);
   expect(new Set(assets.map((p) => p.model)).size).toBe(assets.length);
   for (const facility of Object.keys(
     FACILITIES,
