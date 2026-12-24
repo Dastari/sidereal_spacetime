@@ -20,6 +20,7 @@ import {
   type DeveloperDefinitionsProps,
 } from "./definitions";
 import { drawDeveloperMarkers } from "./markers";
+import { createDeveloperMusic } from "./music";
 import { createDeveloperOutliner } from "./outliner";
 import { createDeveloperPeople } from "./people";
 import { createDeveloperSystem } from "./system";
@@ -575,6 +576,118 @@ const system: KitPage = {
   },
 };
 
+const musicPage: KitPage = {
+  id: "music",
+  title: "Music",
+  create(ui) {
+    const view = createDeveloperMusic(ui, "sample-music");
+    let playing = true;
+    return ({ area }) => {
+      const h = Math.max(520, area.h);
+      view.draw(
+        { ...area, h },
+        {
+          outliner: {
+            title: "Music",
+            icon: "music",
+            nodes: [
+              {
+                id: "tag:space",
+                label: "Space",
+                icon: iconPainter("music"),
+                badge: { label: "2" },
+                children: [
+                  {
+                    id: "track:bosona-drift",
+                    label: "BOSONA DRIFT",
+                    detail: "3:12",
+                    icon: iconPainter(playing ? "volume" : "music"),
+                    ...(playing
+                      ? {
+                          badge: { label: "Playing", tone: "warning" as const },
+                        }
+                      : {}),
+                  },
+                  {
+                    id: "track:deep-veil",
+                    label: "DEEP VEIL",
+                    detail: "2:44",
+                    icon: iconPainter("music"),
+                  },
+                ],
+              },
+              {
+                id: "tag:station",
+                label: "Station",
+                icon: iconPainter("music"),
+                badge: { label: "1" },
+                children: [
+                  {
+                    id: "track:keystone-hum",
+                    label: "KEYSTONE HUM",
+                    detail: "3:30",
+                    icon: iconPainter("music"),
+                  },
+                ],
+              },
+            ],
+            total: 3,
+            selected: "track:bosona-drift",
+            select: nothing,
+            goTo: nothing,
+          },
+          playing: playing
+            ? {
+                id: "bosona-drift",
+                title: "BOSONA DRIFT",
+                tag: "Space",
+                elapsedSeconds: 47,
+                totalSeconds: 192,
+              }
+            : undefined,
+          selected: {
+            id: "bosona-drift",
+            title: "BOSONA DRIFT",
+            tag: "Space",
+            seconds: 192,
+            playing,
+            groups: [
+              {
+                id: "piece",
+                title: "Piece",
+                fields: [
+                  {
+                    id: "title",
+                    label: "Title",
+                    kind: "fact",
+                    value: "Bosona Drift",
+                  },
+                  { id: "tag", label: "Tag", kind: "fact", value: "Space" },
+                  {
+                    id: "length",
+                    label: "Length",
+                    kind: "fact",
+                    value: "3:12",
+                  },
+                ],
+              },
+            ],
+          },
+          onPlay: () => {
+            playing = true;
+            ui.invalidate();
+          },
+          onStop: () => {
+            playing = false;
+            ui.invalidate();
+          },
+        },
+      );
+      return h;
+    };
+  },
+};
+
 const peoplePage: KitPage = {
   id: "people",
   title: "People",
@@ -797,4 +910,5 @@ export const pages: readonly KitPage[] = [
   definitions,
   system,
   peoplePage,
+  musicPage,
 ];

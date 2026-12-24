@@ -51,6 +51,7 @@ import { gameItemSources } from "./sources";
 import { createDeveloperEditor, type DeveloperEditCalls } from "./editor";
 import { createDeveloperFeed } from "./feed";
 import { createDeveloperFlight, type FlightKey } from "./flight";
+import { createMusicRoom } from "./music";
 import { createPeopleRoom } from "./people";
 import {
   distance,
@@ -213,7 +214,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     listKey = "",
     listedAt = -Infinity;
   /** Which room is open. The world stays the picture behind the others. */
-  let room: "world" | "definitions" | "systems" | "people" = "world";
+  let room: "world" | "definitions" | "systems" | "people" | "music" = "world";
   let hovered: Seen | undefined,
     seen: Seen[] = [],
     commands: readonly PaletteCommand[] = [],
@@ -228,6 +229,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     definitions.close();
     maps.close();
     people.close();
+    music.close();
     closed = true;
     clearInterval(timer);
     clearTimeout(searchTimer);
@@ -603,6 +605,19 @@ export function openDeveloperMode(host: DeveloperHost) {
           ...(room === "people" ? people.commands() : []),
         ]
       : []),
+    ...(music.any()
+      ? [
+          {
+            id: "music",
+            label: "Open music",
+            detail: "Listen to any piece in the game",
+            group: "Commands",
+            icon: iconPainter("music"),
+            run: () => openRoom("music"),
+          },
+          ...(room === "music" ? music.commands() : []),
+        ]
+      : []),
     {
       id: "leave",
       label: "Back to the game",
@@ -804,6 +819,9 @@ export function openDeveloperMode(host: DeveloperHost) {
     choose: pickOne,
     storage: localStorage,
   });
+  const music = createMusicRoom(ui, {
+    may: () => host.rights().includes("developer.inspect"),
+  });
   /** The rooms that have a page of their own in place of the world. */
   const desk = () =>
     room === "definitions"
@@ -812,13 +830,16 @@ export function openDeveloperMode(host: DeveloperHost) {
         ? maps
         : room === "people"
           ? people
-          : undefined;
+          : room === "music"
+            ? music
+            : undefined;
   const openRoom = (next: string) => {
     if (
       next === room ||
       (next === "definitions" && !definitions.any()) ||
       (next === "systems" && !maps.any()) ||
-      (next === "people" && !people.any())
+      (next === "people" && !people.any()) ||
+      (next === "music" && !music.any())
     )
       return;
     desk()?.rest();
@@ -997,6 +1018,15 @@ export function openDeveloperMode(host: DeveloperHost) {
             },
           ]
         : []),
+      ...(music.any()
+        ? [
+            {
+              id: "music",
+              label: "Music",
+              icon: iconPainter("music"),
+            },
+          ]
+        : []),
     ],
     workspace: room,
     openWorkspace: openRoom,
@@ -1010,13 +1040,15 @@ export function openDeveloperMode(host: DeveloperHost) {
         ? { ...maps.badge(), history: maps.steps() }
         : room === "people"
           ? { ...people.badge(), history: people.steps() }
-          : {
-              world: { label: "LIVE WORLD", tone: "danger" },
-              access: editor
-                ? "You can look and change"
-                : "You can look, not change",
-              history: editor?.steps(),
-            }),
+          : room === "music"
+            ? { ...music.badge(), history: music.steps() }
+            : {
+                world: { label: "LIVE WORLD", tone: "danger" },
+                access: editor
+                  ? "You can look and change"
+                  : "You can look, not change",
+                history: editor?.steps(),
+              }),
     search: openSearch,
     leave: () => close(),
   });
