@@ -68,6 +68,7 @@ import {
   questGraph,
   selectionId,
   speakerCandidates,
+  setQuestOptions,
   storyCatalogues,
   storyDifferences,
   validateStory,
@@ -258,6 +259,15 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         c.definitions({ kind }),
       );
       if (got) rows.set(kind, got);
+      if (got && kind === "quest")
+        setQuestOptions(
+          new Map(
+            got.flatMap((r) => {
+              const quest = parseStory(r.draft) ?? parseStory(r.published);
+              return quest ? [[r.id, quest as Quest] as const] : [];
+            }),
+          ),
+        );
       trouble = "";
     } catch (error) {
       trouble = words(error);

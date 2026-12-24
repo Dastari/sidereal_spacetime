@@ -26,7 +26,6 @@ import { FACTION_EMBLEMS } from "@sidereal/content/faction-emblems";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { npcProfile, npcsOf } from "@sidereal/content/npcs";
 import { STATION_JOBS } from "@sidereal/content/station-jobs";
-import { QUESTS } from "@sidereal/content/stories/quests";
 import {
   ACTIONS,
   CHOICE_KINDS,
@@ -112,6 +111,14 @@ export interface StoryCatalogues {
 }
 
 let cachedCatalogues: StoryCatalogues | undefined;
+let questOptions: readonly Option[] = [];
+/** The quests that the server gave the editor. The stories never go into the browser's own code. */
+export function setQuestOptions(quests: ReadonlyMap<string, Quest>) {
+  questOptions = [...quests].map(([value, { name }]) => ({
+    value,
+    label: `${name} (${value})`,
+  }));
+}
 
 /** Approved shelf only: real station NPCs, places, jobs, items, currencies, public factions, rooms, and quest IDs. */
 export function storyCatalogues(): StoryCatalogues {
@@ -163,10 +170,9 @@ export function storyCatalogues(): StoryCatalogues {
     currencies: CURRENCIES.map((c) => ({ value: c.id, label: c.name })),
     factions,
     rooms: [...roomMap.entries()].map(([value, label]) => ({ value, label })),
-    quests: Object.entries(QUESTS).map(([id, q]) => ({
-      value: id,
-      label: `${q.name} (${id})`,
-    })),
+    get quests() {
+      return questOptions;
+    },
   };
   return cachedCatalogues;
 }
