@@ -222,6 +222,14 @@ import {
   type TipOffer,
 } from "./object-tip";
 import { groundTips, shipTips, spaceTips } from "./ship-tips";
+import {
+  beamForScene,
+  beamOf,
+  letGo,
+  pilesInSpace,
+  pullIn,
+  salvageTips,
+} from "./salvage";
 import { stationTips } from "./station-tips";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
@@ -2617,23 +2625,33 @@ export default function App({
       return (
         evaView &&
         evaShipPose && {
-          near: spaceTips({
-            ship: evaShipPose,
-            button: evaAction,
-            hull: evaAction?.hull && {
-              ...evaAction.hull,
-              ...(evaAction.shipId === evaShipPose.id && { pose: evaShipPose }),
-            },
-            hatch: stationAirlock?.at && {
-              id: stationAirlock.hatchId,
-              stationId: stationAirlock.stationId,
-              name: "Airlock",
-              label: stationAirlock.label,
-              refusal: stationAirlock.refusal,
-              x: stationAirlock.at[0],
-              y: stationAirlock.at[1],
-            },
-          }),
+          near: [
+            ...spaceTips({
+              ship: evaShipPose,
+              button: evaAction,
+              hull: evaAction?.hull && {
+                ...evaAction.hull,
+                ...(evaAction.shipId === evaShipPose.id && {
+                  pose: evaShipPose,
+                }),
+              },
+              hatch: stationAirlock?.at && {
+                id: stationAirlock.hatchId,
+                stationId: stationAirlock.stationId,
+                name: "Airlock",
+                label: stationAirlock.label,
+                refusal: stationAirlock.refusal,
+                x: stationAirlock.at[0],
+                y: stationAirlock.at[1],
+              },
+            }),
+            ...salvageTips({
+              ship: evaShipPose,
+              body: evaBody,
+              piles: pilesInSpace(c.db),
+              held: beamOf(c.db)?.targetId,
+            }),
+          ],
           object: () => undefined,
           actor: { pose: "space", dead },
           at: { x: evaView.localX, y: evaView.localY },
@@ -3497,6 +3515,10 @@ export default function App({
       case "container":
         lookAtFactory(current);
         return void gui.current?.openContainer(command.id);
+      case "beam":
+        return void perform(() =>
+          command.pile ? pullIn(current, command.pile) : letGo(current),
+        );
       case "fixture":
         return openFixture(command.action);
       case "door":
@@ -4800,14 +4822,18 @@ export default function App({
           : undefined,
       evaTethers:
         ready && c && actor?.connected && evaShipPose
-          ? evaTethersForScene(
-              evaShipPose,
-              sharedAdmission?.systemId ?? evaBody?.systemId,
-              c.db.visibleEvaTetherLinks.iter(),
-              c.db.ownEvaTetherLinks.iter(),
-              c.db.visibleShipMotion.iter(),
-            )
+          ? [
+              ...evaTethersForScene(
+                evaShipPose,
+                sharedAdmission?.systemId ?? evaBody?.systemId,
+                c.db.visibleEvaTetherLinks.iter(),
+                c.db.ownEvaTetherLinks.iter(),
+                c.db.visibleShipMotion.iter(),
+              ),
+              ...(evaBody ? beamForScene(evaShipPose, c.db) : []),
+            ]
           : [],
+      salvagePiles: ready && c && actor?.connected ? pilesInSpace(c.db) : [],
       evaBodies:
         ready && c && actor?.connected && evaShipPose
           ? evaBodiesForScene(

@@ -719,13 +719,14 @@ function commitTargetPosition(
       return false;
     }
   }
+  // The revision counts what is inside. Were it to follow the pull, nobody could
+  // take anything out of a pile that a beam holds.
   ctx.db.salvageContainer.id.update({
     ...salvage,
     x: nextPos.x,
     y: nextPos.y,
     cellX,
     cellY,
-    revision: salvage.revision + 1n,
   });
   const backing = ctx.db.inventoryContainer?.id.find(salvage.containerId);
   if (backing) {

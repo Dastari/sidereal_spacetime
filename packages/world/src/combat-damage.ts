@@ -22,6 +22,7 @@ import type world from "./index";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
+import { shipToWorld, type EvaShipModel } from "@sidereal/sim/eva";
 import { EVA_SUIT_RESOURCES, evaExposureKind } from "@sidereal/sim/eva-suit";
 import { isBreathablePressure } from "@sidereal/sim/compartment-pressure";
 import { characterInteriorExposure, isAirUnsafe } from "./compartment-pressure";
@@ -54,6 +55,7 @@ import type { Strike } from "@sidereal/sim/first-shot";
 
 import { bodyInStance } from "./crew-stance";
 import { activeCharacterFor } from "./active-character";
+import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -366,6 +368,15 @@ export function shipHullPercent(
   return Math.max(1, Math.min(99, Math.round((100 * hp) / total)));
 }
 
+/** Beside the widest place of the hull. In the middle of a large ship nobody could reach it. */
+const LOOT_GAP_M = 3;
+function besideHull({ hull }: EvaShipModel): [number, number] {
+  let side: readonly number[] = [0, 0];
+  for (const { outline } of hull)
+    for (const corner of outline.outer) if (corner[0] > side[0]!) side = corner;
+  return [side[0]! + LOOT_GAP_M, side[1]!];
+}
+
 /**
  * Authoritative ship-destruction hook (matching `releaseForDeath` -> `spawnCorpseSalvage`):
  * idempotently spawns a space salvage wreck at the ship's current motion coordinates,
@@ -414,12 +425,19 @@ export function handleShipDestruction(
     }
   }
 
+  const eva = shipPrefabBinding(ctx.db, shipId)?.eva;
+  const [lootX, lootY] = eva
+    ? shipToWorld(
+        { vx: 0, vy: 0, omega: 0, heading: 0, ...motion, x, y },
+        besideHull(eva),
+      )
+    : [x, y];
   const wreck = spawnShipWreckSalvage(
     ctx,
     shipId,
     systemId,
-    x,
-    y,
+    lootX,
+    lootY,
     lootTableJson,
     cause,
   );
