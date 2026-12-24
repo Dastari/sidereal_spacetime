@@ -170,6 +170,61 @@ export interface PrefabRoom {
    * furnishings or affects layout, collision, or flight.
    */
   dressingSeed?: number | null;
+  /** What sets this room apart in looks. What is left out follows from its type. */
+  finish?: Partial<RoomFinish>;
+}
+
+export const ROOM_FLOORS = [
+  "plate",
+  "carpet",
+  "tile",
+  "grate",
+  "tread",
+] as const;
+export const ROOM_TONES = ["primary", "secondary", "accent"] as const;
+export const ROOM_LAMPS = ["warm", "cool"] as const;
+/** Rooms that have the type of a corridor but are not one. */
+export const ROOM_USES = ["washroom", "suits"] as const;
+export interface RoomFinish {
+  floor: (typeof ROOM_FLOORS)[number];
+  /** Colour of the floor, from the theme of the ship. */
+  tone: (typeof ROOM_TONES)[number];
+  lamp: (typeof ROOM_LAMPS)[number];
+  use?: (typeof ROOM_USES)[number];
+}
+const finishOf = (
+  floor: RoomFinish["floor"],
+  tone: RoomFinish["tone"],
+  lamp: RoomFinish["lamp"],
+): RoomFinish => ({ floor, tone, lamp });
+const TYPE_FINISH: Record<RoomTypeId, RoomFinish> = {
+  bridge: finishOf("plate", "secondary", "cool"),
+  cockpit: finishOf("plate", "secondary", "cool"),
+  quarters: finishOf("carpet", "accent", "warm"),
+  lounge: finishOf("carpet", "accent", "warm"),
+  galley: finishOf("tile", "primary", "warm"),
+  medbay: finishOf("tile", "primary", "cool"),
+  hydro: finishOf("grate", "primary", "warm"),
+  engineering: finishOf("grate", "secondary", "cool"),
+  cargo: finishOf("tread", "secondary", "warm"),
+  workshop: finishOf("tread", "secondary", "warm"),
+  armory: finishOf("tread", "secondary", "warm"),
+  corridor: finishOf("plate", "primary", "warm"),
+  airlock: finishOf("tread", "accent", "cool"),
+};
+const USE_FINISH: Record<NonNullable<RoomFinish["use"]>, RoomFinish> = {
+  washroom: finishOf("tile", "primary", "cool"),
+  suits: finishOf("tread", "secondary", "cool"),
+};
+/** The looks of a room: its own choices, else those of its use, else of its type. */
+export function roomFinish({
+  type,
+  finish,
+}: Pick<PrefabRoom, "type" | "finish">): RoomFinish {
+  return {
+    ...(finish?.use ? USE_FINISH[finish.use] : TYPE_FINISH[type]),
+    ...finish,
+  };
 }
 
 /** Shared footprint for crate placement and deck markings, in prefab plan metres. */
@@ -649,7 +704,7 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
         v,
         p,
         ["id", "label", "type", "deck", "rect"],
-        ["dressingSeed", "cargoGrid", "placedOnly"],
+        ["dressingSeed", "cargoGrid", "placedOnly", "finish"],
       );
       const rect = arr(r.rect, `${p}.rect`, 4).map((n, k) =>
         int(n, `${p}.rect[${k}]`),
@@ -683,6 +738,24 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
       if (r.placedOnly !== undefined) {
         if (r.placedOnly !== true) fail(`${p}.placedOnly`, "expected true");
         room.placedOnly = true;
+      }
+      if (r.finish !== undefined) {
+        const q = `${p}.finish`;
+        const f = obj(r.finish, q, [], ["floor", "tone", "lamp", "use"]);
+        room.finish = {
+          ...(f.floor !== undefined && {
+            floor: oneOf(f.floor, `${q}.floor`, ROOM_FLOORS),
+          }),
+          ...(f.tone !== undefined && {
+            tone: oneOf(f.tone, `${q}.tone`, ROOM_TONES),
+          }),
+          ...(f.lamp !== undefined && {
+            lamp: oneOf(f.lamp, `${q}.lamp`, ROOM_LAMPS),
+          }),
+          ...(f.use !== undefined && {
+            use: oneOf(f.use, `${q}.use`, ROOM_USES),
+          }),
+        };
       }
       if (r.dressingSeed !== undefined) {
         room.dressingSeed =

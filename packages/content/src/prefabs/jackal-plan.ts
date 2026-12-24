@@ -19,6 +19,7 @@ import {
   room,
   top,
   volume,
+  furnished,
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
@@ -57,17 +58,20 @@ export const JACKAL_PLAN: ShipPrefabDocumentV1 = prefab({
       [1, 5],
     ]),
   ],
-  rooms: [
-    room("eng", "ENGINE", "engineering", [0, -5, 3, 4]),
-    {
-      ...room("hold", "LOOT HOLD", "cargo", [3, -5, 8, -1]),
-      cargoGrid: [5, -3, 7, -2] as [number, number, number, number],
-    },
-    room("den", "DEN", "lounge", [3, -1, 8, 2]),
-    room("nook", "BUNK", "quarters", [3, 2, 6, 4]),
-    room("wash", "WASHROOM", "corridor", [6, 2, 8, 4]),
-    room("bridge", "BRIDGE", "bridge", [8, -3, 13, 4]),
-  ].map((r) => ({ ...r, placedOnly: true as const })),
+  rooms: furnished(
+    [
+      room("eng", "ENGINE", "engineering", [0, -5, 3, 4]),
+      {
+        ...room("hold", "LOOT HOLD", "cargo", [3, -5, 8, -1]),
+        cargoGrid: [5, -3, 7, -2] as [number, number, number, number],
+      },
+      room("den", "DEN", "lounge", [3, -1, 8, 2]),
+      room("nook", "BUNK", "quarters", [3, 2, 6, 4]),
+      room("wash", "WASHROOM", "corridor", [6, 2, 8, 4]),
+      room("bridge", "BRIDGE", "bridge", [8, -3, 13, 4]),
+    ],
+    { wash: { use: "washroom" }, nook: { tone: "secondary" } },
+  ),
   edges: [
     door("d-engine", [3, -1], [3, 1], "door.blast"),
     door("d-eng-hold", [3, -4], [3, -2], "door.blast"),

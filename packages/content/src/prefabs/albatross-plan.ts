@@ -19,6 +19,7 @@ import {
   room,
   top,
   volume,
+  furnished,
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
@@ -57,27 +58,36 @@ export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
   volumes: [
     volume("hull", "hull", "deck", polygonTiles(OUTLINE), { spine: true }),
   ],
-  rooms: [
-    room("eng", "MACHINE ROOM", "engineering", [1, -7, 7, 7]),
+  rooms: furnished(
+    [
+      room("eng", "MACHINE ROOM", "engineering", [1, -7, 7, 7]),
+      {
+        ...room("hs", "STARBOARD HOLD", "cargo", [7, -10, 27, -1]),
+        cargoGrid: [8, -9, 26, -3] as [number, number, number, number],
+      },
+      {
+        ...room("hp", "PORT HOLD", "cargo", [7, 1, 27, 10]),
+        cargoGrid: [8, 3, 26, 9] as [number, number, number, number],
+      },
+      room("way", "LOADERS' WAY", "corridor", [7, -1, 27, 1]),
+      room("office", "LOAD OFFICE", "workshop", [27, -7, 31, -1]),
+      room("lock", "AIRLOCK", "airlock", [31, -8, 34, -5]),
+      room("suit", "SUIT BAY", "corridor", [31, -5, 35, -1]),
+      room("captain", "CAPTAIN", "quarters", [35, -6, 38, -1]),
+      room("mess", "MESS", "galley", [27, 1, 33, 7]),
+      room("wash", "WASHROOM", "corridor", [33, 1, 35, 5]),
+      room("cabin", "CREW CABIN", "quarters", [35, 1, 38, 6]),
+      room("fore", "FORE WAY", "corridor", [27, -1, 38, 1]),
+      room("bridge", "BRIDGE", "bridge", [38, -5, 43, 5]),
+    ],
     {
-      ...room("hs", "STARBOARD HOLD", "cargo", [7, -10, 27, -1]),
-      cargoGrid: [8, -9, 26, -3] as [number, number, number, number],
+      wash: { use: "washroom" },
+      suit: { use: "suits" },
+      office: { lamp: "cool" },
+      cabin: { tone: "secondary" },
+      hp: { tone: "primary" },
     },
-    {
-      ...room("hp", "PORT HOLD", "cargo", [7, 1, 27, 10]),
-      cargoGrid: [8, 3, 26, 9] as [number, number, number, number],
-    },
-    room("way", "LOADERS' WAY", "corridor", [7, -1, 27, 1]),
-    room("office", "LOAD OFFICE", "workshop", [27, -7, 31, -1]),
-    room("lock", "AIRLOCK", "airlock", [31, -8, 34, -5]),
-    room("suit", "SUIT BAY", "corridor", [31, -5, 35, -1]),
-    room("captain", "CAPTAIN", "quarters", [35, -6, 38, -1]),
-    room("mess", "MESS", "galley", [27, 1, 33, 7]),
-    room("wash", "WASHROOM", "corridor", [33, 1, 35, 5]),
-    room("cabin", "CREW CABIN", "quarters", [35, 1, 38, 6]),
-    room("fore", "FORE WAY", "corridor", [27, -1, 38, 1]),
-    room("bridge", "BRIDGE", "bridge", [38, -5, 43, 5]),
-  ].map((r) => ({ ...r, placedOnly: true as const })),
+  ),
   edges: [
     door("d-eng", [7, -1], [7, 0], "door.blast"),
     edge("w-eng", [7, 0], [7, 1], "window"),

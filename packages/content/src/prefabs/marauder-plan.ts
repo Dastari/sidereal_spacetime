@@ -19,6 +19,7 @@ import {
   room,
   top,
   volume,
+  furnished,
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
@@ -74,25 +75,33 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
       [26, 1],
     ]),
   ],
-  rooms: [
-    room("eng", "ENGINE", "engineering", [0, -6, 5, 5]),
-    room("way", "GANGWAY", "corridor", [5, -1, 12, 1]),
+  rooms: furnished(
+    [
+      room("eng", "ENGINE", "engineering", [0, -6, 5, 5]),
+      room("way", "GANGWAY", "corridor", [5, -1, 12, 1]),
+      {
+        ...room("hold", "LOOT HOLD", "cargo", [5, -6, 12, -1]),
+        cargoGrid: [6, -5, 11, -2] as [number, number, number, number],
+      },
+      room("mags", "MAGAZINE", "armory", [12, -6, 14, -3]),
+      room("lock", "BOARDING LOCK", "airlock", [14, -6, 17, -3]),
+      room("hall", "HALL", "lounge", [12, -3, 17, 3]),
+      room("galley", "GALLEY", "galley", [12, 3, 17, 9]),
+      room("crew", "BUNKS", "quarters", [5, 1, 10, 5]),
+      room("wash", "WASHROOM", "corridor", [10, 1, 12, 5]),
+      room("strong", "STRONGROOM", "cargo", [7, 5, 12, 9]),
+      room("fore", "FORE WAY", "corridor", [17, -1, 21, 1]),
+      room("captain", "CAPTAIN", "quarters", [17, 1, 21, 5]),
+      room("saw", "SAWBONES", "medbay", [17, -6, 21, -1]),
+      room("bridge", "BRIDGE", "bridge", [21, -4, 26, 5]),
+    ],
     {
-      ...room("hold", "LOOT HOLD", "cargo", [5, -6, 12, -1]),
-      cargoGrid: [6, -5, 11, -2] as [number, number, number, number],
+      wash: { use: "washroom" },
+      crew: { tone: "secondary" },
+      hall: { floor: "plate" },
+      strong: { tone: "accent" },
     },
-    room("mags", "MAGAZINE", "armory", [12, -6, 14, -3]),
-    room("lock", "BOARDING LOCK", "airlock", [14, -6, 17, -3]),
-    room("hall", "HALL", "lounge", [12, -3, 17, 3]),
-    room("galley", "GALLEY", "galley", [12, 3, 17, 9]),
-    room("crew", "BUNKS", "quarters", [5, 1, 10, 5]),
-    room("wash", "WASHROOM", "corridor", [10, 1, 12, 5]),
-    room("strong", "STRONGROOM", "cargo", [7, 5, 12, 9]),
-    room("fore", "FORE WAY", "corridor", [17, -1, 21, 1]),
-    room("captain", "CAPTAIN", "quarters", [17, 1, 21, 5]),
-    room("saw", "SAWBONES", "medbay", [17, -6, 21, -1]),
-    room("bridge", "BRIDGE", "bridge", [21, -4, 26, 5]),
-  ].map((r) => ({ ...r, placedOnly: true as const })),
+  ),
   edges: [
     door("d-eng", [5, -1], [5, 1], "door.blast"),
     door("d-eng-hold", [5, -4], [5, -2], "door.blast"),
