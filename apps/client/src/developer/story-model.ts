@@ -1,6 +1,8 @@
 /**
- * Pure model for the Stories room (#876 item 9, on #879): approved catalogues, graph layout,
- * vocabulary-locked condition/action editors, live diff, and dialogue/reaction try-out simulation.
+ * Pure model for the Stories room (#876 item 9, on #879): approved catalogues, graph layout for
+ * conversations, quests, and reactions, vocabulary-locked condition/action editors, live
+ * validation (including the repeatable-quest money-loop guard), semantic live diff, and try-out
+ * simulators.
  */
 import type {
   StoryGraphEdge,
@@ -23,6 +25,7 @@ import { CURRENCIES } from "@sidereal/content/currencies";
 import { FACTION_EMBLEMS } from "@sidereal/content/faction-emblems";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { npcProfile, npcsOf } from "@sidereal/content/npcs";
+import { STATION_JOBS } from "@sidereal/content/station-jobs";
 import { QUESTS } from "@sidereal/content/stories/quests";
 import {
   ACTIONS,
@@ -30,18 +33,29 @@ import {
   CONDITIONS,
   HINTS,
   MOODS,
+  QUEST_STEPS,
   SIGNALS,
   TALK_END,
+  asQuest,
   behaviourIssues,
+  broughtStep,
+  countedSteps,
   dialogueIssues,
+  explain,
   explainBehaviour,
   explainNode,
   explainOpening,
+  explainQuest,
   explanationLines,
   fillNames,
+  isJobQuest,
   offeredChoices,
   openingOf,
   opensShop,
+  questIssues,
+  questMusicOf,
+  questState,
+  questStep,
   stepBehaviour,
   type Action,
   type ActionId,
@@ -58,17 +72,25 @@ import {
   type DialogueNode,
   type Facts,
   type Hint,
+  type JobQuest,
   type Mood,
+  type Quest,
+  type QuestProgress,
+  type QuestReward,
   type QuestState,
+  type QuestStep,
   type RuleIssue,
   type SignalId,
+  type StepQuest,
   type ValueSpec,
 } from "@sidereal/scripting/rules";
-import { knowsId } from "@sidereal/sim/rule-definitions";
+import { knowsId, questEconomyIssues } from "@sidereal/sim/rule-definitions";
 import { PINNED_STATION_PLANS } from "@sidereal/sim/station-structure";
 import { factionName, isFaction, talkParts } from "../talk-text";
+import type { MusicTrack } from "./music";
 
-export type StoryKind = "dialogue" | "behaviour";
+export type StoryKind = "dialogue" | "quest" | "behaviour";
+export type StoryValue = Dialogue | Quest | Behaviour;
 
 export interface Option {
   readonly value: string;
@@ -76,7 +98,12 @@ export interface Option {
 }
 
 export interface StoryCatalogues {
+  /** Includes `<plan>.*` wildcards for dialogues. */
   readonly people: readonly Option[];
+  /** Concrete NPCs only (no wildcards), for quest givers and `talk` steps. */
+  readonly concretePeople: readonly Option[];
+  readonly places: readonly Option[];
+  readonly jobs: readonly Option[];
   readonly items: readonly Option[];
   readonly currencies: readonly Option[];
   readonly factions: readonly Option[];
@@ -86,10 +113,12 @@ export interface StoryCatalogues {
 
 let cachedCatalogues: StoryCatalogues | undefined;
 
-/** Approved shelf only: real station NPCs, items, currencies, public factions, rooms, and quest IDs. */
+/** Approved shelf only: real station NPCs, places, jobs, items, currencies, public factions, rooms, and quest IDs. */
 export function storyCatalogues(): StoryCatalogues {
   if (cachedCatalogues) return cachedCatalogues;
   const people: Option[] = [];
+  const concretePeople: Option[] = [];
+  const places: Option[] = [];
   const roomMap = new Map<string, string>();
   for (const { plan } of PINNED_STATION_PLANS) {
     people.push({
@@ -97,12 +126,18 @@ export function storyCatalogues(): StoryCatalogues {
       label: `Everybody on ${plan.name} (${plan.id}.*)`,
     });
     for (const npc of npcsOf(plan.id)) {
-      people.push({
+      const opt = {
         value: npc.id,
         label: `${npc.name} — ${npc.role} (${npc.id})`,
-      });
+      };
+      people.push(opt);
+      concretePeople.push(opt);
     }
     for (const room of plan.rooms) {
+      places.push({
+        value: `${plan.id}.${room.id}`,
+        label: `${room.name} (${plan.id}.${room.id})`,
+      });
       if (!roomMap.has(room.id)) roomMap.set(room.id, room.name);
     }
   }
@@ -115,6 +150,12 @@ export function storyCatalogues(): StoryCatalogues {
   ];
   cachedCatalogues = {
     people,
+    concretePeople,
+    places,
+    jobs: STATION_JOBS.map((j) => ({
+      value: j.id,
+      label: `${j.name} (${j.id})`,
+    })),
     items: INVENTORY_DEFINITIONS.map((d) => ({
       value: d.id,
       label: `${d.name} (${d.id})`,
@@ -128,6 +169,16 @@ export function storyCatalogues(): StoryCatalogues {
     })),
   };
   return cachedCatalogues;
+}
+
+export function musicOptions(tracks: readonly MusicTrack[]): Option[] {
+  return [
+    { value: "", label: "None (default station/space music)" },
+    ...tracks.map((t) => ({
+      value: t.id,
+      label: `${t.title} · ${t.tag} (${t.id})`,
+    })),
+  ];
 }
 
 /** Pick an approved concrete NPC to speak a dialogue during "Talk to them now". */
@@ -164,9 +215,12 @@ export function speakerCandidates(dialogue: Dialogue): readonly Option[] {
 // ------------------------------------------------------------------ validation
 
 export function validateStory(kind: StoryKind, value: unknown): RuleIssue[] {
-  return kind === "dialogue"
-    ? dialogueIssues(value, knowsId)
-    : behaviourIssues(value, knowsId);
+  if (kind === "dialogue") return dialogueIssues(value, knowsId);
+  if (kind === "behaviour") return behaviourIssues(value, knowsId);
+  const structural = questIssues(value, knowsId);
+  return structural.length
+    ? structural
+    : questEconomyIssues(asQuest(value as object));
 }
 
 // ------------------------------------------------------------------ readable labels
@@ -229,6 +283,29 @@ export function actionSummary(a: Action): string {
       return `Give ${a.amount} ${a.currency} (${a.once})`;
     case "give-item":
       return `Give ${a.count ?? 1}× ${a.item} (${a.once})`;
+  }
+}
+
+export function rewardSummary(r: QuestReward): string {
+  const parts: string[] = [];
+  if (r.credits) parts.push(`${r.credits} credits`);
+  if (r.chits)
+    parts.push(`${r.chits.amount} ${factionName(r.chits.faction)} chits`);
+  if (r.experience) parts.push(`${r.experience} XP`);
+  for (const item of r.items ?? []) parts.push(`${item.count}× ${item.item}`);
+  return parts.join(", ") || "Nothing";
+}
+
+export function stepTargetLabel(step: QuestStep): string {
+  switch (step.kind) {
+    case "visit":
+      return `Visit ${step.place}`;
+    case "talk":
+      return `Talk to ${npcProfile(step.person)?.name ?? step.person}`;
+    case "buy":
+      return `Buy ${step.count}× ${step.item}`;
+    case "bring":
+      return `Bring ${step.count}× ${step.item}`;
   }
 }
 
@@ -334,6 +411,45 @@ export function defaultAction(id: ActionId): Action {
   }
 }
 
+export function defaultQuestStep(
+  id: string,
+  kind: QuestStep["kind"],
+): QuestStep {
+  const cat = storyCatalogues();
+  switch (kind) {
+    case "visit":
+      return {
+        id,
+        kind: "visit",
+        place: cat.places[0]?.value ?? "keystone.atrium",
+        text: "Walk to the Atrium",
+      };
+    case "talk":
+      return {
+        id,
+        kind: "talk",
+        person: cat.concretePeople[0]?.value ?? "keystone.general",
+        text: "Talk to the shopkeeper",
+      };
+    case "buy":
+      return {
+        id,
+        kind: "buy",
+        item: cat.items[0]?.value ?? "drink-water",
+        count: 1,
+        text: "Buy supplies at a counter",
+      };
+    case "bring":
+      return {
+        id,
+        kind: "bring",
+        item: cat.items[0]?.value ?? "medkit",
+        count: 1,
+        text: "Bring the items back",
+      };
+  }
+}
+
 // ------------------------------------------------------------------ graph layout
 
 export type StorySelection =
@@ -345,6 +461,8 @@ export type StorySelection =
       readonly nodeId: string;
       readonly choiceId: string;
     }
+  | { readonly kind: "step"; readonly index: number }
+  | { readonly kind: "reward" }
   | { readonly kind: "state"; readonly stateId: string }
   | {
       readonly kind: "rule";
@@ -362,6 +480,10 @@ export function selectionId(sel: StorySelection): string | undefined {
       return `node:${sel.nodeId}`;
     case "choice":
       return `choice:${sel.nodeId}:${sel.choiceId}`;
+    case "step":
+      return `step:${sel.index}`;
+    case "reward":
+      return "quest-reward";
     case "state":
       return `state:${sel.stateId}`;
     case "rule":
@@ -370,7 +492,11 @@ export function selectionId(sel: StorySelection): string | undefined {
 }
 
 export function parseSelectionId(id: string | undefined): StorySelection {
-  if (!id) return { kind: "story" };
+  if (!id || id === "quest-start" || id === "quest-job")
+    return { kind: "story" };
+  if (id === "quest-reward") return { kind: "reward" };
+  if (id.startsWith("step:"))
+    return { kind: "step", index: Number(id.slice(5)) };
   if (id.startsWith("entry:"))
     return { kind: "entry", index: Number(id.slice(6)) };
   if (id.startsWith("node:")) return { kind: "node", nodeId: id.slice(5) };
@@ -457,7 +583,6 @@ export function dialogueGraph(
   const nodes: StoryGraphNode[] = [];
   const edges: StoryGraphEdge[] = [];
 
-  // Entry cards sit cleanly above the top layer of lines.
   let topY = 0;
   for (const id of Object.keys(dialogue.nodes)) {
     const p = pos(id);
@@ -490,7 +615,6 @@ export function dialogueGraph(
     }
   });
 
-  // Expand choice cards for the currently selected line (or for small dialogues <= 5 nodes).
   const focusedNode =
     selection.kind === "node"
       ? selection.nodeId
@@ -620,6 +744,140 @@ export function dialogueGraph(
       y: (Number.isFinite(lowestY) ? lowestY : 0) - 125,
     });
   }
+
+  return { nodes, edges };
+}
+
+/** Sequential graph of a quest: start conditions -> ordered steps -> reward (or counter job). */
+export function questGraph(
+  quest: Quest,
+  issues: readonly RuleIssue[],
+  activeStepIndex?: number,
+): { nodes: StoryGraphNode[]; edges: StoryGraphEdge[] } {
+  const hasIssue = (prefix: string) =>
+    issues.some((i) => i.path === prefix || i.path.startsWith(prefix + "."));
+  const giver = npcProfile(quest.giver);
+  const startInvalid =
+    hasIssue("name") ||
+    hasIssue("summary") ||
+    hasIssue("giver") ||
+    hasIssue("level") ||
+    hasIssue("music") ||
+    hasIssue("when") ||
+    hasIssue("repeatMinutes");
+
+  const nodes: StoryGraphNode[] = [
+    {
+      id: "quest-start",
+      kind: "opening",
+      title: quest.name || "Untitled quest",
+      subtitle: `${giver?.name ?? quest.giver} · Lv ${quest.level}${!isJobQuest(quest) && quest.when ? ` · ${conditionSummary(quest.when)}` : ""}`,
+      icon: "task-list",
+      badge: quest.music
+        ? { label: "Music", tone: "primary" }
+        : !isJobQuest(quest) && quest.repeatMinutes
+          ? { label: `Every ${quest.repeatMinutes}m`, tone: "neutral" }
+          : undefined,
+      invalid: startInvalid,
+      width: 268,
+      x: 0,
+      y: 160,
+    },
+  ];
+  const edges: StoryGraphEdge[] = [];
+
+  if (isJobQuest(quest)) {
+    nodes.push({
+      id: "quest-job",
+      kind: "note",
+      title: `Counter job: ${quest.job}`,
+      subtitle: "Steps, cooldown and pay follow the station job",
+      icon: "contract",
+      invalid: hasIssue("job"),
+      width: 268,
+      x: 0,
+      y: 20,
+    });
+    edges.push({
+      id: "q-start-job",
+      from: "quest-start",
+      to: "quest-job",
+      label: "runs job",
+      tone: "primary",
+    });
+    return { nodes, edges };
+  }
+
+  const rowGap = 112;
+  let prevId = "quest-start";
+  let lowestY = 160;
+
+  quest.steps.forEach((step, i) => {
+    const id = `step:${i}`;
+    const defaultY = 40 - i * rowGap;
+    const x = step.editor?.x ?? 0;
+    const y = step.editor?.y ?? defaultY;
+    if (y < lowestY) lowestY = y;
+    const icon =
+      step.kind === "visit"
+        ? "map-pin"
+        : step.kind === "talk"
+          ? "chat"
+          : step.kind === "buy"
+            ? "store"
+            : "package";
+    nodes.push({
+      id,
+      kind: "line",
+      title: `${i + 1}. ${step.text || step.id}`,
+      subtitle: step.when
+        ? `${stepTargetLabel(step)} · If ${conditionSummary(step.when)}`
+        : stepTargetLabel(step),
+      icon,
+      badge: step.music
+        ? { label: "Music", tone: "primary" }
+        : step.hidden
+          ? { label: "Hidden", tone: "neutral" }
+          : undefined,
+      active: activeStepIndex === i,
+      invalid: hasIssue(`steps.${i}`),
+      draggable: true,
+      width: 288,
+      x,
+      y,
+    });
+    edges.push({
+      id: `q-edge-${prevId}-${id}`,
+      from: prevId,
+      to: id,
+      label: step.when ? "conditional" : undefined,
+      tone: activeStepIndex === i ? "warning" : "primary",
+      active: activeStepIndex === i,
+    });
+    prevId = id;
+  });
+
+  nodes.push({
+    id: "quest-reward",
+    kind: "end",
+    title: "Reward & hand-in",
+    subtitle: rewardSummary(quest.reward),
+    icon: "gift",
+    badge: hasIssue("reward")
+      ? { label: "Blocked", tone: "danger" }
+      : undefined,
+    invalid: hasIssue("reward"),
+    width: 268,
+    x: 0,
+    y: lowestY - rowGap,
+  });
+  edges.push({
+    id: `q-edge-${prevId}-reward`,
+    from: prevId,
+    to: "quest-reward",
+    label: "report",
+    tone: "success",
+  });
 
   return { nodes, edges };
 }
@@ -871,7 +1129,6 @@ export function conditionFields(p: {
     return out;
   }
 
-  // Leaf condition parameters strictly from CONDITIONS[id].values
   const spec = CONDITIONS.find((c) => c.id === condition.is);
   if (!spec) return out;
   const row = condition as unknown as Record<string, unknown>;
@@ -1033,7 +1290,6 @@ export function actionListGroups(p: {
       value: a.id,
       label: a.label,
     }));
-    // If an authored action is disallowed here, keep it visible so the validator message makes sense.
     if (!opts.some((o) => o.value === act.do)) {
       const existing = ACTIONS.find((a) => a.id === act.do);
       opts.unshift({ value: act.do, label: existing?.label ?? act.do });
@@ -1136,8 +1392,8 @@ export function actionListGroups(p: {
 
 export function storyDifferences(
   kind: StoryKind,
-  before: Dialogue | Behaviour | undefined,
-  after: Dialogue | Behaviour,
+  before: StoryValue | undefined,
+  after: StoryValue,
 ): ChangeItem[] {
   if (!before) return [];
   const out: ChangeItem[] = [];
@@ -1221,6 +1477,54 @@ export function storyDifferences(
         }
       }
     }
+  } else if (kind === "quest") {
+    const b = before as Quest,
+      a = after as Quest;
+    push("summary", "Summary", b.summary, a.summary);
+    push("giver", "Giver", b.giver, a.giver);
+    push("level", "Level", String(b.level), String(a.level));
+    push("music", "Music track", b.music ?? "None", a.music ?? "None");
+    if (isJobQuest(b) || isJobQuest(a)) {
+      push(
+        "job",
+        "Counter job",
+        isJobQuest(b) ? b.job : "None",
+        isJobQuest(a) ? a.job : "None",
+      );
+    } else {
+      if (JSON.stringify(b.when) !== JSON.stringify(a.when))
+        push(
+          "when",
+          "Condition",
+          conditionSummary(b.when),
+          conditionSummary(a.when),
+        );
+      push(
+        "repeatMinutes",
+        "Repeats after",
+        b.repeatMinutes !== undefined ? `${b.repeatMinutes} min` : "Once",
+        a.repeatMinutes !== undefined ? `${a.repeatMinutes} min` : "Once",
+      );
+      const maxS = Math.max(b.steps.length, a.steps.length);
+      for (let i = 0; i < maxS; i++) {
+        const bs = b.steps[i],
+          as = a.steps[i];
+        if (JSON.stringify(bs) !== JSON.stringify(as))
+          push(
+            `steps.${i}`,
+            `Step ${i + 1}`,
+            bs ? `${stepTargetLabel(bs)} (“${bs.text}”)` : "None",
+            as ? `${stepTargetLabel(as)} (“${as.text}”)` : "Removed",
+          );
+      }
+      if (JSON.stringify(b.reward) !== JSON.stringify(a.reward))
+        push(
+          "reward",
+          "Reward",
+          rewardSummary(b.reward),
+          rewardSummary(a.reward),
+        );
+    }
   } else {
     const b = before as Behaviour,
       a = after as Behaviour;
@@ -1266,6 +1570,7 @@ export interface PlayerPreset {
   readonly id: string;
   readonly label: string;
   readonly playerName: string;
+  readonly tester?: boolean;
   readonly weaponRaised: boolean;
   readonly wanted: boolean;
   readonly room: string;
@@ -1337,9 +1642,26 @@ export const PLAYER_PRESETS: readonly PlayerPreset[] = [
     notes: { met: 3 },
   },
   {
+    id: "tester",
+    label: "Tester",
+    playerName: "Tester",
+    tester: true,
+    weaponRaised: false,
+    wanted: false,
+    room: "atrium",
+    level: 5,
+    money: { credits: 1000 },
+    items: {},
+    earned: { federation: 25 },
+    atWar: [],
+    quests: {},
+    notes: {},
+  },
+  {
     id: "armed",
     label: "Weapon raised",
     playerName: "Armed visitor",
+    tester: true,
     weaponRaised: true,
     wanted: false,
     room: "atrium",
@@ -1378,12 +1700,14 @@ export function createFacts(
   notes: Map<string, { value: number; atMs: number }>,
   quests: Map<string, QuestState>,
   nowMs: number,
+  extraItems?: ReadonlyMap<string, number>,
 ): Facts {
   return {
     weaponRaised: () => preset.weaponRaised,
     room: () => preset.room,
     wanted: () => preset.wanted,
-    itemCount: (id) => preset.items[id] ?? 0,
+    tester: () => !!preset.tester,
+    itemCount: (id) => (preset.items[id] ?? 0) + (extraItems?.get(id) ?? 0),
     money: (currency) => preset.money[currency] ?? 0,
     level: () => preset.level,
     earned: (factionId) => preset.earned[factionId] ?? 0,
@@ -1474,7 +1798,6 @@ export function createDialogueTryout(
     );
   };
 
-  // Start immediately using the real rules engine.
   const open = openingOf(dialogue, facts());
   const openWhy = explainOpening(dialogue, facts());
   if (!open) {
@@ -1587,6 +1910,187 @@ export function createDialogueTryout(
   };
 }
 
+/** Walks a draft quest step-by-step using the real #879 quest evaluator and step conditions. */
+export function createQuestTryout(quest: Quest, preset: PlayerPreset) {
+  let seq = 0;
+  const nowMs = 600_000;
+  const notes = new Map<string, { value: number; atMs: number }>(
+    Object.entries(preset.notes).map(([k, value]) => [
+      k,
+      { value, atMs: nowMs - 60_000 },
+    ]),
+  );
+  const quests = new Map<string, QuestState>(Object.entries(preset.quests));
+  const bag = new Map<string, number>();
+  let progress: QuestProgress | undefined;
+  const traces: StoryTraceRow[] = [];
+
+  const log = (badge: string, tone: StoryTraceRow["tone"], text: string) => {
+    traces.unshift({
+      id: `qtry-${++seq}`,
+      time: nowClock(),
+      badge,
+      tone,
+      text,
+    });
+    if (traces.length > 40) traces.length = 40;
+  };
+  const facts = () => createFacts(preset, notes, quests, nowMs, bag);
+
+  const currentState = (): QuestState | "job" =>
+    isJobQuest(quest) ? "job" : questState(quest, progress, facts(), nowMs);
+
+  if (isJobQuest(quest)) {
+    log(
+      "Job",
+      "neutral",
+      `Backed by counter job ${quest.job}. Steps and rewards come from the station job.`,
+    );
+  } else {
+    const why = explainQuest(quest, progress, facts(), nowMs);
+    log(
+      why.ok ? "Ready" : "Locked",
+      why.ok ? "success" : "warning",
+      `${why.why} (${explanationLines(why).slice(1).join(" · ")})`,
+    );
+  }
+
+  const activeStepIndex = (): number | undefined => {
+    if (isJobQuest(quest) || !progress?.open) return undefined;
+    const counted = countedSteps(quest);
+    if (progress.step < counted.length) return progress.step;
+    return broughtStep(quest) ? quest.steps.length - 1 : undefined;
+  };
+
+  return {
+    get state() {
+      return currentState();
+    },
+    get stepIndex() {
+      return activeStepIndex();
+    },
+    get activeMusic() {
+      const idx = activeStepIndex();
+      return idx !== undefined ? questMusicOf(quest, idx) : (quest.music ?? "");
+    },
+    get traces(): readonly StoryTraceRow[] {
+      return traces;
+    },
+    take() {
+      if (isJobQuest(quest)) return;
+      const st = currentState();
+      if (st !== "free") {
+        const why = explainQuest(quest, progress, facts(), nowMs);
+        log(
+          "Held back",
+          "warning",
+          `Cannot start as ${preset.label}: ${explanationLines(why).slice(1).join(" · ")}`,
+        );
+        return;
+      }
+      progress = { open: true, step: 0, have: 0, finished: 0, finishedMs: 0 };
+      const track = questMusicOf(quest, 0);
+      log(
+        "Started",
+        "success",
+        `Accepted “${quest.name}” as ${preset.label}.${track ? ` Music: ${track}.` : ""}`,
+      );
+    },
+    advanceStep() {
+      if (isJobQuest(quest) || !progress?.open) return;
+      const counted = countedSteps(quest);
+      if (progress.step < counted.length) {
+        const step = counted[progress.step]!;
+        if (step.when) {
+          const check = explain(step.when, facts());
+          if (!check.ok) {
+            log(
+              "Held back",
+              "warning",
+              `Step ${progress.step + 1} (${step.id}) blocked: ${explanationLines(check).join(" · ")}`,
+            );
+            return;
+          }
+        }
+        const event =
+          step.kind === "visit"
+            ? ({ kind: "visit", place: step.place } as const)
+            : step.kind === "talk"
+              ? ({ kind: "talk", person: step.person } as const)
+              : ({ kind: "buy", item: step.item, count: step.count } as const);
+        const next = questStep(quest, progress, event, facts());
+        if (!next) {
+          log(
+            "Held back",
+            "warning",
+            `Step ${progress.step + 1} did not advance.`,
+          );
+          return;
+        }
+        if (step.kind === "buy") {
+          bag.set(step.item, (bag.get(step.item) ?? 0) + step.count);
+        }
+        progress = { ...progress, ...next };
+        const nextTrack =
+          activeStepIndex() !== undefined
+            ? questMusicOf(quest, activeStepIndex()!)
+            : "";
+        log(
+          "Step",
+          "success",
+          `Completed step ${step.id} (${stepTargetLabel(step)}).${nextTrack ? ` Music: ${nextTrack}.` : ""}`,
+        );
+        return;
+      }
+      const brings = broughtStep(quest);
+      if (brings) {
+        if (brings.when) {
+          const check = explain(brings.when, facts());
+          if (!check.ok) {
+            log(
+              "Held back",
+              "warning",
+              `Bring step blocked: ${explanationLines(check).join(" · ")}`,
+            );
+            return;
+          }
+        }
+        const have = facts().itemCount(brings.item);
+        if (have < brings.count) {
+          bag.set(
+            brings.item,
+            (bag.get(brings.item) ?? 0) + (brings.count - have),
+          );
+        }
+        log(
+          "Ready",
+          "success",
+          `Collected ${brings.count}× ${brings.item}. Ready to report to ${npcProfile(quest.giver)?.name ?? quest.giver}.`,
+        );
+      }
+    },
+    handIn() {
+      if (isJobQuest(quest) || !progress?.open) return;
+      if (currentState() !== "ready") {
+        log("Held back", "warning", "Finish all steps before handing in.");
+        return;
+      }
+      progress = {
+        open: false,
+        step: 0,
+        have: 0,
+        finished: progress.finished + 1,
+        finishedMs: nowMs,
+      };
+      log(
+        "Paid",
+        "success",
+        `Handed in! Reward: ${rewardSummary(quest.reward)}.${quest.repeatMinutes ? ` Again in ${quest.repeatMinutes} min.` : " One-time quest completed."}`,
+      );
+    },
+  };
+}
+
 /** Runs a draft reaction locally with signals and elapsed time, logging every explanation. */
 export function createBehaviourTryout(
   behaviour: Behaviour,
@@ -1691,6 +2195,12 @@ export const SIGNAL_OPTIONS: readonly Option[] = [
   { value: "", label: "None (timer only)" },
   ...SIGNALS.map((s) => ({ value: s.id, label: s.label })),
 ];
+export const QUEST_STEP_KIND_OPTIONS: readonly Option[] = QUEST_STEPS.map(
+  (k) => ({
+    value: k,
+    label: readable(k),
+  }),
+);
 export type {
   Behaviour,
   BehaviourRule,
@@ -1701,6 +2211,11 @@ export type {
   DialogueEntry,
   DialogueNode,
   Hint,
+  JobQuest,
   Mood,
+  Quest,
+  QuestReward,
+  QuestStep,
   SignalId,
+  StepQuest,
 };

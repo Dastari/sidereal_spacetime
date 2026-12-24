@@ -29,6 +29,7 @@ import {
 } from "./content-definitions";
 import { itemDefinitions } from "./item-definitions";
 import { DIALOGUES } from "@sidereal/content/stories/dialogues";
+import { QUESTS } from "@sidereal/content/stories/quests";
 import { REACTIONS } from "@sidereal/content/stories/reactions";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -42,6 +43,11 @@ function authoredRules(
       definitionId,
       payload,
     }));
+  if (kind === "quest")
+    return Object.entries(QUESTS).map(([definitionId, payload]) => ({
+      definitionId,
+      payload,
+    }));
   if (kind === "behaviour")
     return Object.entries(REACTIONS).map(([definitionId, payload]) => ({
       definitionId,
@@ -52,6 +58,8 @@ function authoredRules(
 function authoredRule(kind: DefinitionKind, id: string): object | undefined {
   if (kind === "dialogue")
     return Object.hasOwn(DIALOGUES, id) ? DIALOGUES[id] : undefined;
+  if (kind === "quest")
+    return Object.hasOwn(QUESTS, id) ? QUESTS[id] : undefined;
   if (kind === "behaviour")
     return Object.hasOwn(REACTIONS, id) ? REACTIONS[id] : undefined;
   return undefined;

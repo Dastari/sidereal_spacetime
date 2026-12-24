@@ -296,31 +296,25 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
 
   const drawTryoutStrip = (r: Rect, bar: StoryTryoutBar) => {
     drawPlate(ui, r, { opacity: 0.96, accent: palette.blue });
+    const row1Y = r.y + 8,
+      row2Y = r.y + 40;
     let x = r.x + 12;
-    const cy = r.y + Math.round((r.h - 26) / 2);
-    drawIcon(
-      ui,
-      { x, y: r.y + Math.round((r.h - 16) / 2), w: 16, h: 16 },
-      "chat",
-      {
-        color: palette.gold,
-      },
-    );
+    drawIcon(ui, { x, y: row1Y + 5, w: 16, h: 16 }, "chat", {
+      color: palette.gold,
+    });
     x += 22;
-    const titleW = textWidth(ui, bar.title, 13, "label");
-    drawText(ui, bar.title, x, r.y + Math.round((r.h - 13) / 2), {
+    drawText(ui, bar.title, x, row1Y + 6, {
       size: 13,
       color: palette.gold,
     });
-    x += titleW + 12;
     let right = r.x + r.w - 10;
-    const closeW = 72;
+    const closeW = 68;
     right -= closeW;
     drawButton(
       ui,
       id + "-tryout-close",
       "Close",
-      { x: right, y: cy, w: closeW, h: 26 },
+      { x: right, y: row1Y, w: closeW, h: 26 },
       bar.close,
       { variant: "ghost" },
     );
@@ -328,12 +322,12 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
     for (let i = bar.actions.length - 1; i >= 0; i--) {
       const a = bar.actions[i]!,
         w = Math.ceil(tagWidth(ui, a.label, { icon: a.icon }));
-      if (right - w < x + 40) break;
+      if (right - w < x + 60) break;
       right -= w;
       drawTag(
         ui,
         `${id}-tryout-act-${a.id}`,
-        { x: right, y: cy, w, h: 26 },
+        { x: right, y: row1Y, w, h: 26 },
         a.label,
         {
           icon: a.icon,
@@ -344,15 +338,18 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
       );
       right -= 6;
     }
+    // Second row: all player preset chips fit cleanly without competing with action buttons.
+    let cx = r.x + 12;
+    const maxRight = r.x + r.w - 10;
     for (const chip of bar.chips) {
       const w = Math.ceil(
         tagWidth(ui, chip.label, { icon: chip.icon, selectable: true }),
       );
-      if (x + w > right - 4) break;
+      if (cx + w > maxRight) break;
       drawTag(
         ui,
         `${id}-tryout-chip-${chip.id}`,
-        { x, y: cy, w, h: 26 },
+        { x: cx, y: row2Y, w, h: 26 },
         chip.label,
         {
           icon: chip.icon,
@@ -361,7 +358,7 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
           press: chip.press,
         },
       );
-      x += w + 6;
+      cx += w + 6;
     }
   };
 
@@ -377,8 +374,8 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
     );
     let top = all.y + BAR + 8;
     if (p.tryout) {
-      drawTryoutStrip({ x: all.x, y: top, w: all.w, h: 42 }, p.tryout);
-      top += 48;
+      drawTryoutStrip({ x: all.x, y: top, w: all.w, h: 74 }, p.tryout);
+      top += 82;
     }
     const r = {
       x: all.x,
