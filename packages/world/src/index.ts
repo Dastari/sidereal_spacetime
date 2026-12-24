@@ -571,7 +571,15 @@ import * as substances from "./substances";
 import { ownStationFreight as ownStationFreightRows } from "./station-freight";
 import * as stationJobs from "./station-jobs";
 import * as shipBuilding from "./ship-build";
-import { shipBuild, shipExterior } from "./ship-build-tables";
+import * as shipBuildQueueOps from "./ship-build-queue";
+import {
+  ownShipBuildQueueProjection,
+  shipBuild,
+  shipBuildPolicy,
+  shipBuildQueue,
+  shipBuildWake,
+  shipExterior,
+} from "./ship-build-tables";
 import * as wallet from "./wallet";
 import * as walletTables from "./wallet-tables";
 import {
@@ -1136,6 +1144,9 @@ const db = schema(
     stationStockChange,
     stationFreight,
     shipBuild,
+    shipBuildPolicy,
+    shipBuildQueue,
+    shipBuildWake,
     shipExterior,
     substanceState: contrabandTables.substanceState,
     scanPass: contrabandTables.scanPass,
@@ -5046,6 +5057,38 @@ export const upgradeChangedShip = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(shipBuilding.upgradeChangedShip), true),
+);
+/** Additive (#986): operator switch between instant-for-credits and drone build queue. */
+export const operatorSetShipBuildMode = db.reducer(
+  { operationId: t.string(), mode: t.string() },
+  shipBuildQueueOps.operatorSetShipBuildMode,
+);
+/** Additive (#986): start a piece-by-piece drone build queue after reserving all material. */
+export const startShipBuildQueue = db.reducer(
+  {
+    shipId: t.string(),
+    expectedInstanceRevision: t.u64(),
+    commandsJson: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipBuildQueueOps.startShipBuildQueue), true),
+);
+/** Additive (#986): stop a build queue and return all unbuilt reserved materials. */
+export const cancelShipBuildQueue = db.reducer(
+  { shipId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(shipBuildQueueOps.cancelShipBuildQueue), true),
+);
+/** Additive (#986): scheduled wake that commits one finished piece per timer firing. */
+export const wakeShipBuildQueue = db.reducer(
+  { onSchedule: shipBuildWake },
+  { wake: shipBuildWake.rowType },
+  shipBuildQueueOps.wakeShipBuildQueue,
+);
+/** Additive (#986): filtered view of the active character's own ship build queues. */
+export const ownShipBuildQueue = db.view(
+  { name: "own_ship_build_queue", public: true },
+  t.array(ownShipBuildQueueProjection),
+  auth.gameView(shipBuildQueueOps.ownShipBuildQueue),
 );
 export const buyShopItem = db.reducer(
   {
