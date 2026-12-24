@@ -1,6 +1,12 @@
 import keystone from "./station-keystone.v1.json";
 import { KEYSTONE_SERVICES, stationServiceFixtures } from "./station-services";
 
+export {
+  recordStationBaseRevision,
+  stationBaseRevision,
+  stationBaseRevisionFor,
+} from "./station-base-revision";
+
 /**
  * A station as data: wings joined at any angle, each with its own 1 m grid.
  * Metres; +X east and +Y north in the wing frame. The layout is fixed content
@@ -230,35 +236,6 @@ export interface StationPlan {
   outside?: StationOutsideItem[];
   cargoBays?: StationCargoBay[];
 }
-
-const baseRevisionByPlan = new Map<string, number>();
-
-/** Records which shipped revision a developer-published station revision came from. */
-export function recordStationBaseRevision(
-  planId: string,
-  planRevision: number,
-  baseRevision: number,
-): void {
-  if (
-    Number.isInteger(planRevision) &&
-    Number.isInteger(baseRevision) &&
-    baseRevision > 0
-  ) {
-    baseRevisionByPlan.set(`${planId}@${planRevision}`, baseRevision);
-  }
-}
-
-/** Shipped fallback revision recorded for a developer-published station revision, if any. */
-export function stationBaseRevisionFor(
-  planId: string,
-  planRevision: number,
-): number | undefined {
-  return baseRevisionByPlan.get(`${planId}@${planRevision}`);
-}
-
-export const stationBaseRevision = (
-  plan: Pick<StationPlan, "revision" | "baseRevision">,
-): number => plan.baseRevision ?? plan.revision;
 
 const layout = keystone as unknown as StationPlan;
 /** The layout, with the machines and consoles of its services standing in it. */

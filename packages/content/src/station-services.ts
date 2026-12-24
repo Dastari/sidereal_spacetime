@@ -3,10 +3,8 @@ import keystonePlan from "./station-keystone.v1.json";
 import {
   stationBaseRevision,
   stationBaseRevisionFor,
-  type StationFixture,
-  type StationPlan,
-  type StationPoint,
-} from "./station-plan";
+} from "./station-base-revision";
+import type { StationFixture, StationPlan, StationPoint } from "./station-plan";
 
 /**
  * What is installed in a station and how it is connected: the same components as

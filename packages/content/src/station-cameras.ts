@@ -5,7 +5,8 @@
  * goods, not every corner: blind spots are on purpose.
  */
 import list from "./station-keystone-cameras.v1.json";
-import { stationBaseRevisionFor, type StationPoint } from "./station-plan";
+import { stationBaseRevisionFor } from "./station-base-revision";
+import type { StationPoint } from "./station-plan";
 
 export interface StationCamera {
   id: string;
