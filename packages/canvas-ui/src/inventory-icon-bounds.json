@@ -501,6 +501,12 @@
   "/assets/crew/field-items-r001/icons/part_battery_cell.png?v=62602c41": [
     16, 4, 80, 92
   ],
+  "/assets/crew/field-items-r001/icons/part_carbon_powder.png?v=d34fed53": [
+    12, 4, 84, 92
+  ],
+  "/assets/crew/field-items-r001/icons/part_carbonaceous_rock.png?v=18811f44": [
+    5, 10, 91, 86
+  ],
   "/assets/crew/field-items-r001/icons/part_copper_cathode.png?v=de5926ec": [
     4, 11, 92, 85
   ],
@@ -540,11 +546,32 @@
   "/assets/crew/field-items-r001/icons/part_patch_kit.png?v=2a876de6": [
     4, 8, 92, 88
   ],
+  "/assets/crew/field-items-r001/icons/part_phase_quartz.png?v=c445def1": [
+    22, 4, 74, 92
+  ],
+  "/assets/crew/field-items-r001/icons/part_phase_quartz_lattice.png?v=ea91ae14": [
+    4, 7, 92, 89
+  ],
+  "/assets/crew/field-items-r001/icons/part_plastics_feedstock.png?v=6125a15d": [
+    18, 4, 78, 92
+  ],
   "/assets/crew/field-items-r001/icons/part_polymer_resin.png?v=94283ab2": [
     19, 4, 77, 92
   ],
   "/assets/crew/field-items-r001/icons/part_pressure_seal.png?v=4f6a2508": [
     4, 14, 92, 82
+  ],
+  "/assets/crew/field-items-r001/icons/part_pressure_vessel.png?v=5a87d2d7": [
+    32, 4, 64, 92
+  ],
+  "/assets/crew/field-items-r001/icons/part_reinforced_polymer.png?v=51c0b397": [
+    5, 4, 91, 92
+  ],
+  "/assets/crew/field-items-r001/icons/part_silica.png?v=9d1080ca": [
+    7, 5, 89, 92
+  ],
+  "/assets/crew/field-items-r001/icons/part_water_ice.png?v=c59754b3": [
+    16, 5, 80, 92
   ],
   "/assets/crew/field-items-r001/icons/part_weld_head.png?v=14c4d449": [
     4, 27, 92, 69
