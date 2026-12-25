@@ -88,6 +88,7 @@ function battery(id: string): SoundCue {
     : "cannon";
 }
 type Feedback = {
+  repair?: import("./ship-trouble").OwnHandRepairRow;
   work?: ReturnType<typeof workReadings>;
   station?: boolean;
   systemId?: string;
@@ -389,6 +390,13 @@ export function createWorldSound(audio: Audio = gameAudio) {
       };
     },
   });
+  let emergencyAt = -Infinity;
+  const aboard = (s: SceneState) =>
+    !!s.mountShipId &&
+    s.shipSystems?.shipId === s.mountShipId &&
+    !s.stationWays &&
+    !s.eva &&
+    !s.dead;
   let cabinOf: ShipCabin | undefined,
     cabin: ReturnType<typeof shipSoundPlan>,
     paths: SoundPaths | undefined,
@@ -404,6 +412,15 @@ export function createWorldSound(audio: Audio = gameAudio) {
       ...(gate.loops ?? []),
     ];
     const soon: SoundCue[] = [...local.soon];
+    if (aboard(s)) {
+      soon.push("power-loss", "breaker", "door-crank");
+      if (
+        last?.repair?.targetId &&
+        last.repair.characterId === s.selfCharacterId &&
+        !loops.some((l) => l.kind === "builder-weld")
+      )
+        loops.push({ kind: "builder-weld", pan: 0, distance: 0, level: 0.3 });
+    }
     if (last?.helmetSealed !== undefined)
       soon.push("alarm-air", "visor-open", "visor-close");
     if (s.watch || s.stationWays) soon.push("alarm-detected");
@@ -593,6 +610,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       s.selfCharacterId !== prev.selfCharacterId ||
       s.mountShipId !== prev.mountShipId;
     if (baseline) {
+      emergencyAt = -Infinity;
       recent.clear();
       stride = 0;
     }
@@ -838,12 +856,48 @@ export function createWorldSound(audio: Audio = gameAudio) {
     }
     if (eva?.phase === "maglocked" && prev.eva?.phase === "free") play("land");
     if (!!s.seated !== !!prev.seated) play("seat");
-    if (
+    const onDeck = aboard(s) && aboard(prev);
+    const lights = s.shipSystems?.lights,
+      priorLights = prev.shipSystems?.lights;
+    const outage =
+      onDeck &&
+      lights === "out" &&
+      priorLights !== undefined &&
+      priorLights !== "out";
+    if (outage) {
+      // Power can chatter around zero. Leave the contacts alone for the
+      // same three seconds as the emergency lights in running-dark.ts.
+      if (now - emergencyAt >= 3000) {
+        play("power-loss", 0.66);
+        play("breaker", 0.48, 0, 0.09, 1.21);
+        emergencyAt = now;
+      }
+    } else if (
       meta.powered !== undefined &&
       before.powered !== undefined &&
-      meta.powered !== before.powered
+      meta.powered !== before.powered &&
+      coupled(s) &&
+      coupled(prev)
     )
       play(meta.powered ? "power-up" : "power-down", 0.87);
+    if (onDeck) {
+      const old = before.repair,
+        repair = meta.repair;
+      if (repair && repair.characterId === s.selfCharacterId) {
+        if (repair.targetId && repair.startedMicros !== old?.startedMicros)
+          play("breaker", 0.51, 0, 0, 0.82);
+        if (
+          old?.targetId &&
+          !repair.targetId &&
+          repair.sequence > old.sequence
+        ) {
+          // The breached voxel count already supplies the seal for a hole.
+          if (repair.outcome === "done") {
+            if (old.targetId.startsWith("mount:")) play("hull-patch", 0.6);
+          } else play("breaker", 0.34, 0, 0, 1.22);
+        }
+      }
+    }
     if (meta.cruise !== before.cruise)
       play(meta.cruise ? "cruise-on" : "cruise-off");
     if (meta.locked && !before.locked) play("lock");

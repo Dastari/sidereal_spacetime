@@ -2300,12 +2300,14 @@ export default function App({
     actor?.id,
     ready && !!actor?.connected,
   );
-  const handRepair = repairClock.current.read(
+  const handRepairRow =
     c && ready
       ? [...c.db.ownHandRepair.iter()].find(
           (row) => row.characterId === actor?.id,
         )
-      : undefined,
+      : undefined;
+  const handRepair = repairClock.current.read(
+    handRepairRow,
     ready && actor?.connected ? actor.id : undefined,
   );
   const aboardHere = <T extends { shipId: string }>(rows: Iterable<T>) =>
@@ -3952,13 +3954,26 @@ export default function App({
         );
       if (!control) return;
       const { shipId, mountId, deviceId } = control,
-        turn = (step: string) =>
-          connectionNow.reducers.startReactorByHand({
+        turn = async (step: "begin" | "cancel" | "finish") => {
+          await connectionNow.reducers.startReactorByHand({
             shipId,
             mountId,
             deviceId,
             step,
           });
+          if (
+            connection.current !== connectionNow ||
+            live.current.actor?.shipId !== shipId ||
+            live.current.actor?.id !== actor?.id
+          )
+            return;
+          if (step === "begin") gameAudio.play("door-crank", 0.59, 0, 0, 0.78);
+          else if (step === "cancel") {
+            gameAudio.stop("door-crank");
+            gameAudio.play("breaker", 0.38, 0, 0, 1.16);
+          } else gameAudio.play("reactor-breaker-on", 0.56);
+        };
+      gameAudio.prepare("door-crank", "breaker", "reactor-breaker-on");
       void perform(async () => {
         // Let go while the first answer is still open, and it is over too.
         const held = heldFor(REACTOR_HAND_START_MS + 100);
@@ -3970,7 +3985,6 @@ export default function App({
         if (short > 0 && !(await heldFor(short)))
           return void (await turn("cancel"));
         await turn("finish");
-        gameAudio.play("engine-switch", 0.69);
       });
       return;
     }
@@ -6221,6 +6235,7 @@ export default function App({
       ? currentShipDamage?.find((d) => d.componentId.startsWith("warp-drive"))
       : undefined;
     worldSound(sceneState.current, {
+      repair: handRepairRow,
       work:
         ready && c && actor?.connected
           ? workReadings(c.db, actor.shipId)
