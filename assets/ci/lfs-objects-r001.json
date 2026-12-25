@@ -31159,62 +31159,6 @@
       ]
     },
     {
-      "path": "assets/ci/freight-far-r001-lfs.tar.xz",
-      "bytes": 57340,
-      "sha256": "e005229cb120df496614357e30830e97b6cce472451384469290de8d7fa9ab14",
-      "status": "Far versions of the freight cases and tanks; provisional, CI hydration only",
-      "objects": [
-        {
-          "sha256": "0ddba2dceb86058cbc1e116ace2fd386e933773af27eab9c4a39351442033f30",
-          "bytes": 49584
-        },
-        {
-          "sha256": "0f833554e1bf211a1932596e4d4558efaffdc2f98650a94428999e5d07b6218f",
-          "bytes": 56592
-        },
-        {
-          "sha256": "27276a2247c0b5c59afd91682b5a1c674dbbae885b8219b4c12aea8f084b54e1",
-          "bytes": 57652
-        },
-        {
-          "sha256": "29782f645ed6e664a34cdb0988ff8575a589be7a26834d9462889400fca46096",
-          "bytes": 57124
-        },
-        {
-          "sha256": "3efd12efef8d80551f8f6da6d15033b14a90df605a433810d34988c049f27225",
-          "bytes": 57656
-        },
-        {
-          "sha256": "4d7e6cf5dc4c49ee4f6b7aebe75d64370a05c91b4bee687c4b97a3785b1cdbbb",
-          "bytes": 57128
-        },
-        {
-          "sha256": "4e3c8b7443f92a4cfcb3c4ff7889ed0888d3ab6776fec3fa41bb26d8106ba819",
-          "bytes": 56600
-        },
-        {
-          "sha256": "641ed9317362a9154df17a396bd5d5872ea07a9316e0c21cfb9c66c8a05f287a",
-          "bytes": 57656
-        },
-        {
-          "sha256": "6fad05ce8e767c3b8ca0d873135fd9deef51ae36210c7c9db015455f50558361",
-          "bytes": 57656
-        },
-        {
-          "sha256": "9598345e32eee1d56128219c101e915fbdb5f1c9766ffe8c160e0c64fafe2fd2",
-          "bytes": 57660
-        },
-        {
-          "sha256": "97c6b20fbae9f3039b537684e1377ffbc8bc4a100930c9fc0e0ee77039e1c1d6",
-          "bytes": 57656
-        },
-        {
-          "sha256": "f6ffe02475c6016aa9f68c0cca9f32f19aa2340d0e59956ebdc0173631680206",
-          "bytes": 57656
-        }
-      ]
-    },
-    {
       "path": "assets/ci/station-armoury-far-r001-lfs.tar.xz",
       "bytes": 1393952,
       "sha256": "f20660e672cf23587afa1b7c977b91fd6f162eef95a48b2892bed6a7d91e7b7d",
@@ -31223,6 +31167,153 @@
         {
           "sha256": "e251731a56ea69f557b633cb7bb808927b3e22c6fe9e594529e50f830b31ec4e",
           "bytes": 7183676
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/builder-drones-r001-lfs.tar.xz",
+      "bytes": 210084,
+      "sha256": "a69c6f13eb67cae5afb6f97dd6cf7870bcb025f4427e506103a396a9e388fa2f",
+      "objects": [
+        {
+          "sha256": "4b3e14bfd32b1a9ed2ab3a4bc5198078c4835fc88bab3345bc0b3476a1adaf69",
+          "bytes": 21496
+        },
+        {
+          "sha256": "642a0ec4746734be6c936b9998b6b924fcb85a9cf7aedddc7f877c839bbbefb9",
+          "bytes": 73304
+        },
+        {
+          "sha256": "67fb11c6f55701ef3d0bfd6e4921ba874ea51fedd50a289a3c68a4b0067e44b4",
+          "bytes": 191060
+        },
+        {
+          "sha256": "7d13805349eddaf9a9c5e1ce58da41cb608a3b8962b4f4721001dd5061b24b81",
+          "bytes": 641548
+        },
+        {
+          "sha256": "9045b741e248814bb0cc098efbcdfdc7d5dd7205dd9f476c5fbda537cdb19ef5",
+          "bytes": 134856
+        },
+        {
+          "sha256": "9e91c9e3b80b43ac1cd673f27d91934522b4d993765f56873ff585fd66380dce",
+          "bytes": 163704
+        },
+        {
+          "sha256": "ca78228266ce99b966cc816a9f91c100fdeecc4478cf1e4f2a41fa1acd656977",
+          "bytes": 632244
+        },
+        {
+          "sha256": "db2bed581bd3f608ef4b80739a5c13ba69d20be69500282342e581b0fd63d952",
+          "bytes": 643712
+        },
+        {
+          "sha256": "f7bb9cbf02403cb8c2c1a6d58fb2af691ab6428fde27d82c4b7e3229c31dfa8b",
+          "bytes": 645580
+        },
+        {
+          "sha256": "f8a28bc17cd24c4b0f9a7d8ba94408f24b99d6b5dfb129239e81e3879aa23666",
+          "bytes": 631984
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/coil-goods-r001-lfs.tar.xz",
+      "bytes": 667332,
+      "sha256": "8027c2be3a9d19a8af6b14487f1f574747fc4767b3c98eba313a7c4082a9fc87",
+      "status": "Coil and heat exchanger with their belt shapes; CI hydration only",
+      "objects": [
+        {
+          "sha256": "022d7f6ff1f1c3e570f1b4cc63a6316e33cfe8af9ee66e67ab764cc72fdca7af",
+          "bytes": 6956
+        },
+        {
+          "sha256": "28ffe288db60b087db42336f94973d3578c1bd7cc0b1c7616a70857fda3ffe10",
+          "bytes": 359172
+        },
+        {
+          "sha256": "2d58f4838e2f8550a0462f3b95eaca62ccb274e6d02b51d138cb5f9ce4a4846f",
+          "bytes": 202672
+        },
+        {
+          "sha256": "35eb3180996dfc25742effa180259954c273d42252a9436c38cc636d38e92202",
+          "bytes": 12157
+        },
+        {
+          "sha256": "37794ccf08d2bc06884d826ac3be2f5cd9670e57282141e8f553955b4db62589",
+          "bytes": 313792
+        },
+        {
+          "sha256": "8fe9f57d4f3413bb4051f5833021b64ecc8829c660558fe4c3bd4d670073a568",
+          "bytes": 3429336
+        },
+        {
+          "sha256": "90d446d9ac69047a436ad485ba788941ee15263cc33613981517f71e2fc95c64",
+          "bytes": 45380
+        },
+        {
+          "sha256": "f418a61be2fbf0890fa6d5ba139d961ce9622e98330788f3c0adc15150717ef7",
+          "bytes": 887448
+        },
+        {
+          "sha256": "f4436ea7ac4888f1ca953e6bc68baf522365ebff3dba3ab5178616d3e4a3e2a0",
+          "bytes": 39132
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/freight-far-r002-lfs.tar.xz",
+      "bytes": 65004,
+      "sha256": "338c290c3efc24641cad1bdcf8d313ff59123f3ba91dd94de25d7a01a278c23b",
+      "status": "Far versions of the freight cases and tanks, with the colours of the near ones; CI hydration only",
+      "objects": [
+        {
+          "sha256": "3a5b232614dd1472ff7023bdfc191e1e9cd6af3bd73259a47e33550bd3123063",
+          "bytes": 57652
+        },
+        {
+          "sha256": "717958574170ee43390ed5cf170d1765213b2b1edf9a8d214dbcf069cd74cb9a",
+          "bytes": 57656
+        },
+        {
+          "sha256": "73df802b96b980275d91845541ad54b307d60d727eb4066c873e5da6a4a2338a",
+          "bytes": 57124
+        },
+        {
+          "sha256": "87c71c8874aa195ee6875bd08831933691751e756b881c290b2077b79dee0107",
+          "bytes": 56600
+        },
+        {
+          "sha256": "933f488c4d970242db0e53068a4dfd9c6ebbeb9cfd81421a48d4bec989792a56",
+          "bytes": 57128
+        },
+        {
+          "sha256": "9557d12b5002abba1a82384982e50cd0393cbf37d11652852ec422f5a02f352a",
+          "bytes": 57656
+        },
+        {
+          "sha256": "b0dc460eb28e44daf04a0a8148594ac62bde73a3345715c5ceb5ac7f0df28574",
+          "bytes": 57656
+        },
+        {
+          "sha256": "d4aa24d2aa669a43d07459daf4db1ff0bf6606d2b20c48b1c7dfe23ee4b32073",
+          "bytes": 56592
+        },
+        {
+          "sha256": "e19742eb3e86e1d470c7ee0f63aac4298c6d42fd7982e6e8ea0cae302b0b1229",
+          "bytes": 57660
+        },
+        {
+          "sha256": "e2b87ed03968139d898a827f5378a7e0c3a94c36a664af255536ff9a9bdf150e",
+          "bytes": 57656
+        },
+        {
+          "sha256": "e8a49744d76f829df8567941d43bdb072c4ba1596f063430b158bf37a5e163fb",
+          "bytes": 49584
+        },
+        {
+          "sha256": "f4718f7425be97bcab862d386298a97f3ae58f87de2c5982833711d0b494e640",
+          "bytes": 57656
         }
       ]
     }

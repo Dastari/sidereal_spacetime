@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { SHOP_PURSE } from "@sidereal/content/shop-economy";
+import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { STATION_WORKS } from "@sidereal/content/shop-works";
 import {
   askPrice,
   loadDelivery,
+  mostTaken,
   nextVisit,
   openingAmount,
+  payMany,
   payPrice,
   planShelves,
   purseAfterSale,
@@ -13,6 +17,8 @@ import {
   residentsBuy,
   shelfNow,
   type Shelf,
+  tradedShelves,
+  worksRound,
 } from "./station-economy";
 
 const MINUTE = 60_000_000n,
@@ -117,5 +123,52 @@ describe("shop economy", () => {
     expect(nextVisit("supply", 6n * HOUR)).toBe(12n * HOUR);
     expect(nextVisit("parts", 4n * HOUR)).toBe(27n * HOUR);
     expect(nextVisit("supply", 100n * HOUR)).toBe(102n * HOUR);
+  });
+});
+
+describe("ore for the station (#924)", () => {
+  const works = (have: Record<string, number>) =>
+    worksRound(
+      tradedShelves("keystone").map((s) => ({
+        ...s,
+        quantity: have[s.offer.definitionId] ?? 0,
+      })),
+    ).map(({ shelf, change }) => [shelf.offer.definitionId, change]);
+  it("becomes metal on the shelves, by the recipes, and nothing comes without ore", () => {
+    expect(works({})).toEqual([]);
+    expect(works({ "iron-ore": 1_000, silica: 25 })).toEqual([
+      ["iron-ore", -120],
+      ["iron-ingot", 96],
+      ["silica", -20],
+      ["glass", 18],
+    ]);
+    // A full shelf needs no more.
+    expect(works({ "iron-ore": 1_000, "iron-ingot": 2_390 })).toEqual([
+      ["iron-ore", -10],
+      ["iron-ingot", 8],
+    ]);
+    const catalog = manufacturingCatalog();
+    for (const { from, to, gives } of STATION_WORKS) {
+      const { recipe } = catalog.get(to)!;
+      const rock = recipe!.inputs[from];
+      // Resin takes two steps, which lose a little more.
+      if (rock) expect((recipe!.output / rock) * 10, to).toBe(gives);
+      else expect(gives, to).toBeLessThan(8);
+    }
+  });
+  it("pays the same in one go as in many, and never more than there is room and money for", () => {
+    const at = (quantity: number) => ({ quantity, full: 100 });
+    const all = Number(payMany(10, at(0), 100));
+    const parts = [0, 25, 50, 75].reduce(
+      (sum, n) => sum + Number(payMany(10, at(n), 25)),
+      0,
+    );
+    expect(all - parts).toBeGreaterThanOrEqual(0);
+    expect(all - parts).toBeLessThan(4);
+    expect(payMany(10, at(100), 50)).toBeLessThan(payMany(10, at(0), 50));
+    expect(mostTaken(10, at(150), 80, 9_999n)).toBe(50);
+    const some = mostTaken(10, at(0), 80, 200n);
+    expect(payMany(10, at(0), some)).toBeLessThanOrEqual(200n);
+    expect(payMany(10, at(0), some + 1)).toBeGreaterThan(200n);
   });
 });

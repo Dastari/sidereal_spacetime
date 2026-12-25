@@ -51,6 +51,7 @@ const PRIMARY: Record<string, string> = {
   shipPowerState: "shipId",
   shipGravityState: "shipId",
   personalStarterReceipt: "owner",
+  characterWallet: "characterId",
   shipSystemsState: "shipId",
   shipSystemsDirty: "shipId",
   objectLifecycle: "objectId",

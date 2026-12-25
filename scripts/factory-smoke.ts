@@ -554,6 +554,32 @@ export async function factorySmoke(
       );
     await wait(() => db.visibleFactoryLines.count() === 1n, "one line again");
 
+    // The refinery next door, with the whole Works at once on one section.
+    const refinery = ["sheets", "press", "glass", "crystals"].map(
+      (id) => `keystone-${id}`,
+    );
+    for (const id of refinery)
+      operate("operator_place_factory_line", `${op}-${id}`, stationId, id);
+    const [hallX, hallY] = [ox + 9.5, oy - 1],
+      [roomX, roomY] = lineDesign("keystone-sheets")!.origin;
+    put(roomX - ox - 5, roomY - oy + 10);
+    await wait(
+      () =>
+        db.visibleFactoryLines.count() === 4n &&
+        !db.visibleFactoryLines.id.find(lineId),
+      "the refinery, and not the hall behind its wall",
+    );
+    for (const row of db.visibleFactoryLines.iter())
+      assert.equal(JSON.parse(row.stateJson).powered, true, row.id);
+    for (const id of refinery)
+      operate(
+        "operator_remove_factory_line",
+        `${op}-${id}-gone`,
+        `${stationId}/${id}`,
+      );
+    put(hallX - ox, hallY - oy);
+    await wait(() => !!line(), "back in the hall");
+
     // Take a stack of ingots out of the crate into the pack.
     const [goodsX, goodsY] = design.crates.find(
       ({ store }) => store === "goods",

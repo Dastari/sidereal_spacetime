@@ -34,7 +34,7 @@ import { canAccessShipCargo } from "./cargo-containers";
 import { isShipDestroyed } from "./combat-damage";
 import { hullBetween } from "./eva";
 import { scannerDisposition } from "./faction-relations";
-import { collectPile, holdHasRoom, shipHolds } from "./salvage";
+import { collectPile, holdHasRoom, NO_HOLD, shipHolds } from "./salvage";
 import { spaceObserver } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, shipMotionsIn } from "./ship-motion";
@@ -167,7 +167,7 @@ export function collectSalvageByDrone(
     fail("Another collector has it");
   const bays = salvageDroneBays(binding.doc);
   if (!bays.length) fail("This ship has no drone bay");
-  if (!shipHolds(ctx, shipId).length) fail("This ship has no cargo crate");
+  if (!shipHolds(ctx, shipId).length) fail(NO_HOLD);
   if (!holdHasRoom(ctx, pile, shipId)) fail("The hold is full");
   if (enemyNearSalvage(ctx, shipId, actor.id, pose, pile, now))
     fail("Enemy near");

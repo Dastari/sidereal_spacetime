@@ -7,6 +7,7 @@
  *   while the crew stands within 2.5 m of it.
  *   &guns=<item>,<item>,... hangs these in the gun lockers, one after another and again from
  *   the first; an empty name leaves a place empty.
+ * &view=flight shows the ship from outside, with the parts of its hull and roof.
  * window.__inspect.sheet(ids?) answers a PNG with the previews of these pieces, or of every
  * different piece aboard.
  */
@@ -52,6 +53,7 @@ const query = new URLSearchParams(location.search),
   [x, y] = prefabToShipMetres(doc)(
     (query.get("at") ?? "0,0").split(",").map(Number) as [number, number],
   ),
+  outside = query.get("view") === "flight",
   cam = query.get("cam")?.split(",").map(Number);
 if (cam && cam.length >= 5)
   cam.splice(3, 2, ...prefabToShipMetres(doc)([cam[3], cam[4]]));
@@ -126,7 +128,7 @@ const ui = (): GameUIState => ({
   actorName: "Illustrative character",
   shipName: doc.name,
   seated: false,
-  interior: true,
+  interior: !outside,
   receipts: 0,
   pending: false,
   vistaId: "frontier",
@@ -155,7 +157,7 @@ const state: SceneState = {
   y: 0,
   localX: x,
   localY: y,
-  interior: true,
+  interior: !outside,
   inspect: false,
   grid: false,
   selectedObject: selected,
@@ -239,6 +241,7 @@ async function select(id: string | undefined, wait = 3) {
 const kinds = () => {
   const seen = new Set<string>();
   return objects
+    .filter(({ view }) => view !== (outside ? "deck" : "flight"))
     .filter(({ designId, componentId, kind }) => {
       const what = designId ?? componentId ?? kind;
       return !seen.has(what) && !!seen.add(what);

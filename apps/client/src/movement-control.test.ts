@@ -278,7 +278,8 @@ it("cleans up an uncertain timed-out same-socket claim before allowing retry", a
   await vi.advanceTimersByTimeAsync(1500);
   await c.settled();
   expect(events).toEqual(["claim", "release"]);
-  expect(error).toHaveBeenCalledOnce();
+  // It repairs itself: nothing for the player to read.
+  expect(error).not.toHaveBeenCalled();
   expect(c.canSend(a)).toBe(false);
   await vi.advanceTimersByTimeAsync(1000);
   c.activate(a);
@@ -287,6 +288,29 @@ it("cleans up an uncertain timed-out same-socket claim before allowing retry", a
   expect(c.canSend(a)).toBe(true);
   c.dispose();
   await c.settled();
+});
+
+it("gives a connection up that never answers a claim", async () => {
+  vi.useFakeTimers();
+  const a = {},
+    silent = vi.fn();
+  const c = createMovementControl({
+    claim: () => new Promise<void>(() => {}),
+    release: async () => {},
+    onError: vi.fn(),
+    onSilent: silent,
+  });
+  for (let n = 0; n < 4; n++) {
+    c.activate(a);
+    await vi.advanceTimersByTimeAsync(1500);
+    await c.settled();
+  }
+  expect(silent).not.toHaveBeenCalled();
+  c.activate(a);
+  await vi.advanceTimersByTimeAsync(1500);
+  await c.settled();
+  expect(silent).toHaveBeenCalledExactlyOnceWith(a);
+  c.dispose();
 });
 
 it("clears held lease on disconnect reset, ignores stale in-flight claims, and reclaims on same connection recovery", async () => {

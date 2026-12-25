@@ -133,7 +133,12 @@ describe("goods and talk", () => {
       );
       // One of them without a shop: nobody who talks like this may offer goods.
       const first = sells.every(Boolean) ? 0 : -1;
-      for (const [name, { choices }] of Object.entries(rule.nodes)) {
+      for (const [name, { choices, quest }] of Object.entries(rule.nodes)) {
+        // An offer of work asks for a yes or a no, and the yes is the first key.
+        if (quest) {
+          expect(choices[0]!.kind, `${id} ${name}`).toBe("quest");
+          continue;
+        }
         const goods = choices.findIndex((c) => c.kind === "shop");
         expect(goods, `${id} ${name}`).toBe(first);
         if (!first) expect(choices[0]!.when).toBeUndefined();

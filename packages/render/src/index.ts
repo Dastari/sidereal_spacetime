@@ -216,6 +216,7 @@ import type { WeaponEventListener } from "./weapon-events";
 import {
   createAbilityFx,
   createFaultGlow,
+  createPartMark,
   type AbilityCueState,
   type FaultState,
 } from "./ability-fx";
@@ -296,8 +297,7 @@ import {
   angleDelta,
   screenToDeck,
   RPG_BETA,
-  SHIP_ORBIT,
-  STATION_ORBIT,
+  firstDeckOrbit,
   deckCameraActorWeight,
   orbitalDeckFrame,
   createObservationCamera,
@@ -418,6 +418,8 @@ export type SceneState = {
   /** Machines and belts of the station or ship, while the player can see them. */
   factoryLines?: readonly FactoryLineRow[];
   arenaBoard?: ArenaBoardState;
+  /** Heading of the station whose berth holds the own ship. */
+  berthHeading?: number;
   /** Who has noticed the player on a station, and its broken cameras. */
   watch?: StationWatchState;
   /** Live doors, lifts and gates of the station the player is on. */
@@ -474,6 +476,7 @@ export type SceneState = {
   repairBays?: readonly {
     shipId: string;
     deviceId: string;
+    mountId?: string;
     dronesJson: string;
     buildStageJson?: string;
   }[];
@@ -1885,6 +1888,11 @@ async function buildWorld(
   };
   const medkitFx = createMedkitFx(scene, shipRoot, bodyFx);
   const abilityFx = createAbilityFx(scene, shipRoot, bodyFx);
+  const partMark = createPartMark(
+    scene,
+    (id) => remoteShips?.activationTarget(id),
+    () => !!state.reducedMotion,
+  );
   const faultGlow = createFaultGlow(
     scene,
     shipRoot,
@@ -2017,11 +2025,16 @@ async function buildWorld(
   const initialFlightZoom = constructionFrame
     ? Math.max(4, constructionFrame.halfExtent * 1.5)
     : 55;
-  const firstOrbit = () => (stationVessel ? STATION_ORBIT : SHIP_ORBIT);
+  const firstOrbit = () =>
+    firstDeckOrbit(!!stationVessel, state.heading, state.berthHeading);
   let blend = 0,
     orbitOnStation = !!stationVessel,
     orbit = firstOrbit(),
     zoom = initialDeckZoom;
+  /** Set on the way through a gangway, until the deck behind it is on screen. */
+  let orbitCarried = false;
+  /** Heading of the berth that the turn of the deck view was chosen for. */
+  let orbitBerth: number | undefined;
   /** Turn of the view in EVA, from north up. */
   let evaTurn = 0;
   /** Set on the way in through a hatch, until the deck is on screen. */
@@ -2923,6 +2936,8 @@ async function buildWorld(
         state.shipSystems,
         frameStarted,
         !!state.reducedMotion,
+        true,
+        debugFeatures.snapshot().powerLights,
       )
     )
       fastSnapshot?.invalidate();
@@ -2944,7 +2959,10 @@ async function buildWorld(
     const named =
       (aboard && remoteShips?.ownName(aboard)) || state.shipName || undefined;
     if (named !== undefined) prefabView?.setName?.(named);
-    deckLight.dim(prefabView?.darkRooms?.() ?? 0);
+    deckLight.dim(
+      prefabView?.darkRooms?.() ?? 0,
+      prefabView?.unlitRooms?.() ?? 0,
+    );
     // Per-actuator exhaust from the achieved allocation (own ship; FLIGHT-IFCS).
     prefabView?.updateExhaust(
       state.flightActuators ?? [],
@@ -3262,7 +3280,7 @@ async function buildWorld(
       dt,
       frameStarted,
       prefabBinding,
-      state.reducedMotion,
+      state,
     );
     salvagePiles.update(state.salvagePiles ?? [], displayed, dt, {
       matrix: shipRoot.computeWorldMatrix(true),
@@ -3314,7 +3332,7 @@ async function buildWorld(
       plainMining,
     );
     prefabView?.activeMounts?.(
-      mountEffects.active,
+      withOpenBays(mountEffects.active),
       mountEffects.headings,
       mountEffects.kicks,
     );
@@ -3462,6 +3480,16 @@ async function buildWorld(
     engine.getRenderHeight() /
     (2 * Math.max(0.1, camera.radius) * Math.tan(camera.fov / 2));
   const salvageDrones = createSalvageDroneView(scene);
+  /** The mounts at work, with the drone bays of the own ship that a drone flies in or out of. */
+  function withOpenBays(active: ReadonlySet<string>): ReadonlySet<string> {
+    if (!repairDrones.launching.size && !salvageDrones.launching.size)
+      return active;
+    const open = new Set([...active, ...repairDrones.launching]);
+    for (const key of salvageDrones.launching)
+      if (key.startsWith(state.mountShipId + "/"))
+        open.add(key.slice(key.indexOf("/") + 1));
+    return open;
+  }
   const evaTethers = createEvaTethers(scene, shipRoot, (id, out) =>
     id === state.selfCharacterId
       ? !!state.eva && evaTetherMount(crew?.socketNodes["socket.belt"], out)
@@ -3801,8 +3829,10 @@ async function buildWorld(
       // Between two decks of a kind the player keeps the turn they chose.
       if (orbitOnStation !== !!stationVessel) {
         orbitOnStation = !!stationVessel;
-        orbit = firstOrbit();
+        if (!orbitCarried) orbit = firstOrbit();
       }
+      orbitCarried = false;
+      orbitBerth = state.berthHeading;
       installedDeck = loaded;
       installed = loaded.placements;
       walkingElevation = loaded.walkingElevation;
@@ -4604,6 +4634,22 @@ async function buildWorld(
         new Vector3(x * c - y * s, deckY + heightM, -(x * s + y * c)),
       );
     },
+    /** A point of the deck under the player, on the canvas in CSS pixels, in the frame of the ship
+     * or station they stand in. Without a deck it is the one they walk on. */
+    projectDeckPoint(x: number, y: number, deck?: number, heightM = 1.9) {
+      if (focusedBodyId || state.dead || state.awaitingInterior)
+        return undefined;
+      const deckY =
+          (deck === undefined
+            ? undefined
+            : stationVessel?.station.station.decks.get(deck)?.elevationM) ??
+          (stationVessel ? avatar.position.y : walkingElevation),
+        c = Math.cos(displayed.heading),
+        s = Math.sin(displayed.heading);
+      return pointOnScreen(
+        new Vector3(x * c - y * s, deckY + heightM, -(x * s + y * c)),
+      );
+    },
     /** Heads of who may speak to the player, on the canvas in CSS pixels:
      * above the middle, and how high. */
     faces() {
@@ -4704,6 +4750,16 @@ async function buildWorld(
       if (!firstFrame && (intoSpace || outOfSpace))
         throughLock = lastPicture.take();
       if (next.furnishings) updateFurnishings(next.furnishings);
+      // The ship was docked, or left its berth, since the deck was on screen last.
+      if (
+        next.interior &&
+        !state.interior &&
+        !stationVessel &&
+        next.berthHeading !== orbitBerth
+      ) {
+        orbitBerth = next.berthHeading;
+        orbit = firstDeckOrbit(false, next.heading, orbitBerth);
+      }
       if (
         next.interior !== state.interior ||
         next.inspect !== state.inspect ||
@@ -4729,9 +4785,13 @@ async function buildWorld(
       if (next.mountShipId && next.mountShipId !== originShipId) {
         // Poses of two ships never blend. Restart in the new frame, keeping the
         // view around the body unless the body itself was moved elsewhere.
-        if (originShipId && sameWorldPlace(state, next))
+        if (originShipId && sameWorldPlace(state, next)) {
           playerCamera.rebase(displayed.heading - next.heading);
-        else playerCamera.reset();
+          // Through a gangway the picture keeps its direction, also one the player chose.
+          orbit += next.heading - displayed.heading;
+          orbitCarried =
+            (next.berthHeading ?? state.berthHeading) !== undefined;
+        } else playerCamera.reset();
         originShipId = next.mountShipId;
         deckCentre = { x: 0, y: 0 };
         flightMotion.receive(undefined, next, temporalNow);
@@ -4780,6 +4840,7 @@ async function buildWorld(
       combatFx?.syncEffects(next.itemEffects ?? []);
       medkitFx.sync(next.medkitUses ?? []);
       abilityFx.sync(next.abilityCues ?? []);
+      partMark.sync(next.abilityCues ?? []);
       faultGlow.sync(next.interior ? (next.faults ?? []) : []);
       const impact = combatFx ? undefined : next.combat?.impact;
       if (impact && lastImpactSequence === undefined)
@@ -4952,6 +5013,7 @@ async function buildWorld(
       combatFx?.dispose();
       medkitFx.dispose();
       abilityFx.dispose();
+      partMark.dispose();
       faultGlow.dispose();
       fxPlayer?.dispose();
       heldItem?.dispose();

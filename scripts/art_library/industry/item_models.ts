@@ -16,7 +16,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const FOLDER = resolve(ROOT, "assets/runtime/crew/field-items-r001");
 const CATALOG = resolve(ROOT, "packages/content/src/field-items.catalog.json");
 
-type Slot = keyof typeof SLOTS;
+export type Slot = keyof typeof SLOTS;
 /** Slot name in the file, in the palette, its finish, metal and roughness. */
 const SLOTS = {
   dark: ["dark", "rubber", 0, 0.65],
@@ -34,7 +34,7 @@ interface Piece {
   /** Source materials left out where nobody sees them. */
   without?: string[];
 }
-interface Goods {
+export interface Goods {
   scale: number;
   pieces: Piece[];
   /** Share of the triangles that the near model keeps, when the source has more
@@ -264,6 +264,53 @@ const GOODS: Record<string, Goods> = {
       metal: "#8fa3bd",
       primary: "#e8783a",
     },
+  },
+  // Copper on a dark ring, where the wire lies on a silver spool.
+  coil: {
+    scale: 0.8,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    near: 0.23,
+    far: 0.12,
+    slots: {
+      Copper: "primary",
+      Anodised: "accent",
+      Titanium: "metal",
+      Brass: "metal",
+      Ceramic: "secondary",
+      Graphite: "dark",
+    },
+    colours: {
+      dark: "#1a1d26",
+      secondary: "#33456b",
+      metal: "#a9bcd6",
+      primary: "#e8703a",
+      accent: "#ffb52e",
+    },
+    satin: true,
+  },
+  "heat-exchanger": {
+    scale: 0.7,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    near: 0.42,
+    far: 0.16,
+    slots: {
+      Titanium: "metal",
+      Enamel: "primary",
+      Copper: "accent",
+      Anodised: "accent",
+      Arc: "emit",
+      Ceramic: "secondary",
+      Graphite: "dark",
+    },
+    colours: {
+      dark: "#1a1d26",
+      secondary: "#33456b",
+      metal: "#b9cbe0",
+      primary: "#1f6fe0",
+      accent: "#f0813a",
+      emit: "#2fd3ff",
+    },
+    satin: true,
   },
   "hull-paint": {
     scale: 0.7,
@@ -496,7 +543,7 @@ const GOODS: Record<string, Goods> = {
 };
 
 /** Corners of the triangles of each slot, nine numbers per triangle. */
-type Soup = Map<Slot, number[]>;
+export type Soup = Map<Slot, number[]>;
 /** Turns a point by the quaternion of a node. */
 const rotate =
   (q?: number[]) =>
@@ -573,7 +620,7 @@ function source(id: string, { scale, pieces, slots }: Goods): Soup {
 
 /** Fewer triangles. The shape is simplified as one, so that no gap opens; each
  * triangle then takes the colour of the source triangle that lies nearest. */
-function simpler(soup: Soup, share: number): Soup {
+export function simpler(soup: Soup, share: number): Soup {
   const seen = new Map<string, number>(),
     points: number[] = [],
     indices: number[] = [];
@@ -756,12 +803,15 @@ function glb(name: string, soup: Soup, colours: Goods["colours"]) {
   return { file: Buffer.concat([head, text, middle, ...chunks]), tris };
 }
 
-await MeshoptSimplifier.ready;
-const catalog = JSON.parse(readFileSync(CATALOG, "utf8"));
-for (const [id, goods] of Object.entries(GOODS)) {
-  const name = `part_${id.replace(/-/g, "_")}`,
-    whole = source(id, goods),
-    near = goods.near ? simpler(whole, goods.near) : whole;
+/** Writes both models of an item and its row in the catalogue. */
+export async function writeItem(
+  catalog: { items: Record<string, any> },
+  name: string,
+  near: Soup,
+  far: number,
+  goods: Pick<Goods, "colours" | "satin">,
+) {
+  await MeshoptSimplifier.ready;
   const write = (end: string, soup: Soup) => {
     const { file, tris } = glb(name, soup, goods.colours);
     writeFileSync(resolve(FOLDER, `field/${name}${end}`), file);
@@ -774,7 +824,7 @@ for (const [id, goods] of Object.entries(GOODS)) {
   };
   const files = {
     lod0: write(".glb", near),
-    lod1: write(".lod1.glb", simpler(near, goods.far)),
+    lod1: write(".lod1.glb", simpler(near, far)),
   };
   const colour = (slot: Slot) => goods.colours[slot] ?? goods.colours.dark;
   catalog.items[`item.${name}`] = {
@@ -795,4 +845,25 @@ for (const [id, goods] of Object.entries(GOODS)) {
   };
   console.log(name, files.lod0.tris, "and", files.lod1.tris, "triangles");
 }
-writeFileSync(CATALOG, JSON.stringify(catalog, undefined, 2) + "\n");
+export async function withCatalog(
+  write: (catalog: { items: Record<string, any> }) => Promise<void>,
+) {
+  const catalog = JSON.parse(readFileSync(CATALOG, "utf8"));
+  await write(catalog);
+  writeFileSync(CATALOG, JSON.stringify(catalog, undefined, 2) + "\n");
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url))
+  await withCatalog(async (catalog) => {
+    await MeshoptSimplifier.ready;
+    for (const [id, goods] of Object.entries(GOODS)) {
+      const whole = source(id, goods);
+      await writeItem(
+        catalog,
+        `part_${id.replace(/-/g, "_")}`,
+        goods.near ? simpler(whole, goods.near) : whole,
+        goods.far,
+        goods,
+      );
+    }
+  });

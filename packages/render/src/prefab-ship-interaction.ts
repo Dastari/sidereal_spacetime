@@ -613,7 +613,7 @@ export function objectProxyMesh(
       const poses = doorInstancePoses(mesh, id);
       if (!poses) continue;
       const vertices = Array.from(mesh.getIndices()!);
-      for (const instance of poses) parts.push({ mesh, vertices, instance });
+      for (const pose of poses) parts.push({ mesh, vertices, ...pose });
     }
   }
   if (parts.length)

@@ -28,12 +28,18 @@ export const abilityReady = table(
 /** Private (#471): an ability that works now. Whoever sees the body gets this sign and nothing
  * else: no waits, no points. */
 export const abilityCue = table(
-  { name: "ability_cue", indexes: [byCharacter] },
+  {
+    name: "ability_cue",
+    indexes: [
+      byCharacter,
+      { accessor: "by_target", algorithm: "btree", columns: ["target"] },
+    ],
+  },
   {
     key: t.string().primaryKey(),
     characterId: t.string(),
     ability: t.string(),
-    /** What it was used on: a placed part of the ship, or nothing. */
+    /** What it was used on: a placed part of the ship, people, a system, or nothing. */
     target: t.string(),
     startedMicros: t.u64(),
     untilMicros: t.u64(),

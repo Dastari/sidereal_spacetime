@@ -80,12 +80,6 @@ export const CODE_MADE = [
     "space walks",
   ],
   [
-    "repair-drone",
-    "Repair drone on a ship",
-    "packages/render/src/repair-drone-view.ts",
-    "ship repair",
-  ],
-  [
     "dock-solids",
     "Docking tubes, clamps and doors (drawn by code)",
     "packages/render/src/station-docking/solids.ts",

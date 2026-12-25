@@ -4,7 +4,8 @@ import { CONTROLS_STORE, createBindings } from "./bindings";
 import { createPlayerControls, type ActionPress } from "./controls";
 import { nextInDirection } from "./focus-direction";
 import { createPadPointer } from "./pad-pointer";
-import { touchHudRects, touchLayout } from "./touch-controls";
+import { touchHudRects, touchLayout, touchRects } from "./touch-controls";
+import { edgeLayout, markerBounds } from "../edge-markers";
 import { actionBarRect, helmBarRect } from "../action-bar";
 
 afterEach(() => vi.restoreAllMocks());
@@ -214,6 +215,35 @@ it.each([
           hud.skills.y + hud.skills.h <= r.y ||
           r.y + r.h <= hud.skills.y,
       ).toBe(true);
+  }
+});
+
+it("keeps the waypoint at the edge of the picture clear of the thumbs", () => {
+  const settings = { leftHanded: false, touchSize: 1 };
+  for (const [w, h] of [
+    [390, 844],
+    [844, 390],
+  ]) {
+    const now = { situation: "helm" as const, aiming: true };
+    const { area } = touchHudRects(helmBarRect(w, h), 64, w, now, settings);
+    const thumbs = touchRects(area, now, settings);
+    for (let turn = 0; turn < 24; turn++) {
+      const angle = (turn * Math.PI) / 12;
+      const point = {
+        kind: "waypoint" as const,
+        dx: Math.cos(angle),
+        dy: Math.sin(angle),
+        distance: 5300,
+      };
+      const [mark] = edgeLayout(w, h, [point], thumbs).map(markerBounds);
+      for (const r of thumbs)
+        expect(
+          mark.x + mark.w <= r.x ||
+            r.x + r.w <= mark.x ||
+            mark.y + mark.h <= r.y ||
+            r.y + r.h <= mark.y,
+        ).toBe(true);
+    }
   }
 });
 
