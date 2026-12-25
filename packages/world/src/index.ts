@@ -5427,6 +5427,11 @@ export const orderFactoryMachine = db.reducer(
   },
   auth.gameAction(alive(factoryLines.orderFactoryMachine), true),
 );
+/** Choose what a waiting machine makes, before it is started. */
+export const setFactoryRecipe = db.reducer(
+  { lineId: t.string(), machineId: t.string(), productId: t.string() },
+  auth.gameAction(alive(factoryLines.setFactoryRecipe), true),
+);
 export const changeFactoryOrder = db.reducer(
   { lineId: t.string(), machineId: t.string(), change: t.string() },
   auth.gameAction(alive(factoryLines.changeFactoryOrder), true),

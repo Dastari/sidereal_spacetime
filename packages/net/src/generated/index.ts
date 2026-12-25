@@ -245,6 +245,7 @@ import SetEvaTetherModeReducer from "./set_eva_tether_mode_reducer";
 import SetExplorationFocusReducer from "./set_exploration_focus_reducer";
 import SetFactionStandingReducer from "./set_faction_standing_reducer";
 import SetFactionWarReducer from "./set_faction_war_reducer";
+import SetFactoryRecipeReducer from "./set_factory_recipe_reducer";
 import SetIntentReducer from "./set_intent_reducer";
 import SetMissileLockReducer from "./set_missile_lock_reducer";
 import SetRepairBayReducer from "./set_repair_bay_reducer";
@@ -2260,6 +2261,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_exploration_focus", SetExplorationFocusReducer),
   __reducerSchema("set_faction_standing", SetFactionStandingReducer),
   __reducerSchema("set_faction_war", SetFactionWarReducer),
+  __reducerSchema("set_factory_recipe", SetFactoryRecipeReducer),
   __reducerSchema("set_intent", SetIntentReducer),
   __reducerSchema("set_missile_lock", SetMissileLockReducer),
   __reducerSchema("set_repair_bay", SetRepairBayReducer),

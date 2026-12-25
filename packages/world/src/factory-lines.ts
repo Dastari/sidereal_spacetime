@@ -59,6 +59,7 @@ import { BUILD_MACHINES } from "@sidereal/sim/factory-build";
 import {
   changeOrder,
   serveOrders,
+  setRecipe,
   startOrder,
   type Returned,
 } from "@sidereal/sim/factory-orders";
@@ -753,12 +754,31 @@ export function orderFactoryMachine(
     batches: number;
   },
 ) {
-  const { lineId, machineId, productId, batches } = args;
+  tellMachine(ctx, args, (floor) =>
+    startOrder(floor, args.machineId, args.productId, args.batches, isItem),
+  );
+}
+/** Choose what a waiting machine makes, so that goods for it can be put in before
+ * it is started. */
+export function setFactoryRecipe(
+  ctx: Context,
+  args: { lineId: string; machineId: string; productId: string },
+) {
+  tellMachine(ctx, args, (floor) =>
+    setRecipe(floor, args.machineId, args.productId, isItem),
+  );
+}
+function tellMachine(
+  ctx: Context,
+  args: { lineId: string; machineId: string; productId: string },
+  tell: (floor: Floor) => Returned,
+) {
+  const { lineId, machineId, productId } = args;
   const { actor } = commanded(ctx, args);
   const floor = settleLine(ctx, lineId, (now) => {
     let back: Returned;
     try {
-      back = startOrder(now, machineId, productId, batches, isItem);
+      back = tell(now);
     } catch (error) {
       return fail(error instanceof Error ? error.message : String(error));
     }
