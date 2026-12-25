@@ -323,7 +323,7 @@ async function main() {
       undrawnMeshWorkEnabled:
         perf || q.has("meshWork") ? () => meshWork.enabled : undefined,
       onFrameCamera:
-        (perf || berth) && validCam
+        (perf || berth || gate) && validCam
           ? (camera) => {
               if (cam.length >= 5) camera.target.set(cam[3], 1.2, -cam[4]);
               if (berth) camera.maxZ = 3000;
