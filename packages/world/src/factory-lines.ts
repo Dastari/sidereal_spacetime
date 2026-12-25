@@ -34,6 +34,7 @@ import {
   loadLine,
   saveLine,
   STEP_BUDGET,
+  WAKE_BUDGET,
   TICK_MICROS,
   ticksBetween,
   ticksToRest,
@@ -76,7 +77,7 @@ import {
   requireShipOperator,
 } from "./ship-operator";
 import { layoutOf } from "./factory-floor-space";
-import { shipLinesPowered } from "./factory-power";
+import { shipLinesCooled, shipLinesPowered } from "./factory-power";
 import { constructionCollision } from "./construction-doors";
 import { canAccessShipCargo } from "./cargo-containers";
 import { cargoOnGround, stowCrates } from "./factory-stow";
@@ -88,12 +89,12 @@ import type { LifecycleCause } from "./lifecycle";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { prefabBindingOf } from "./combat-damage";
-import { stationLinePowered } from "./factory-station-power";
+import { stationLineCooled, stationLinePowered } from "./factory-station-power";
 import { wakeAt } from "./factory-timer";
 import { payBatches } from "./progression";
 import { consumePatchKits } from "./patch-kits";
 import { reachNow } from "./seat-reach";
-import { stepStationPower } from "./station-power";
+import { changeStationLoad, stepStationPower } from "./station-power";
 import { shotAtStationProperty } from "./station-watch";
 import {
   stationPeople,
@@ -337,10 +338,18 @@ const powered = (ctx: Context, line: LineRow) =>
   readStationDeckId(line.deckId)
     ? stationLinePowered(ctx, line)
     : shipLinesPowered(ctx, line.instanceId);
-/** Tell the ship what its line draws. A line that has come to rest draws nothing;
- * one that waits for power goes on asking for it. */
+/** Does something carry the heat of its machines away now? */
+const cooled = (ctx: Context, line: LineRow) =>
+  readStationDeckId(line.deckId)
+    ? stationLineCooled(ctx, line)
+    : shipLinesCooled(ctx, line.instanceId);
+const setCooled = (state: Floor["state"], on: boolean) => {
+  if (on) delete state.cooled;
+  else state.cooled = false;
+};
+/** Tell the ship or the station what its line draws. A line that has come to rest
+ * draws nothing; one that waits for power goes on asking for it. */
 function syncLoad(ctx: Context, line: LineRow, on: boolean) {
-  if (readStationDeckId(line.deckId)) return;
   const run = ctx.db.factoryRun.lineId.find(line.id)!;
   const resting = run.restMicros && run.savedMicros >= run.restMicros;
   const loadW =
@@ -348,20 +357,30 @@ function syncLoad(ctx: Context, line: LineRow, on: boolean) {
   const old = ctx.db.factoryLoad.lineId.find(line.id);
   if (old?.loadW === loadW) return;
   const row = { lineId: line.id, shipId: line.instanceId, loadW };
-  if (old) ctx.db.factoryLoad.lineId.update(row);
-  else ctx.db.factoryLoad.insert(row);
+  const write = () => {
+    if (old) ctx.db.factoryLoad.lineId.update(row);
+    else ctx.db.factoryLoad.insert(row);
+  };
+  if (readStationDeckId(line.deckId))
+    return changeStationLoad(ctx, line.instanceId, write);
+  write();
   wakeShipPower(ctx.db, line.instanceId);
 }
 
-/** Run a floor from one moment to another. Power that came or went on the way
- * counts from its own moment on. What the step budget leaves stays for later. */
-function replay(floor: Floor, run: RunRow, now: bigint) {
+/** Run a floor from one moment to another. Power and cooling that came or went on
+ * the way count from their own moment on. What the step budget leaves stays for
+ * later. */
+function replay(floor: Floor, run: RunRow, now: bigint, steps: number) {
   const finished: (Finished & { fromMicros: bigint })[] = [];
   const turns = [...run.turns];
+  const coolTurns = [...run.coolTurns];
   let at = run.savedMicros;
-  let budget = STEP_BUDGET;
+  let budget = steps;
   for (;;) {
-    const [turn] = turns;
+    const [power] = turns;
+    const [cool] = coolTurns;
+    const cooling = !!cool && (!power || cool.atMicros < power.atMicros);
+    const turn = cooling ? cool : power;
     const until = turn && turn.atMicros < now ? turn.atMicros : now;
     const ticks = ticksBetween(at, until);
     const { tick } = floor.state;
@@ -373,10 +392,15 @@ function replay(floor: Floor, run: RunRow, now: bigint) {
       });
     at += BigInt(done.ticks) * TICK_MICROS;
     budget -= done.steps;
-    if (done.ticks < ticks) return { at, turns, finished, behind: true };
-    if (!turn) return { at, turns, finished, behind: false };
-    floor.state.powered = turn.on;
-    turns.shift();
+    const behind = done.ticks < ticks;
+    if (behind || !turn) return { at, turns, coolTurns, finished, behind };
+    if (cooling) {
+      setCooled(floor.state, turn.on);
+      coolTurns.shift();
+    } else {
+      floor.state.powered = turn.on;
+      turns.shift();
+    }
   }
 }
 
@@ -389,6 +413,7 @@ export function settleLine(
   ctx: Context,
   lineId: string,
   change?: (floor: Floor) => void,
+  steps = STEP_BUDGET,
 ): Floor | undefined {
   const line = ctx.db.factoryLine.id.find(lineId);
   if (!line) return undefined;
@@ -401,7 +426,7 @@ export function settleLine(
   let done: ReturnType<typeof replay>;
   try {
     open = openLine(ctx, line, run);
-    done = replay(open.floor, run, nowOf(ctx));
+    done = replay(open.floor, run, nowOf(ctx), steps);
   } catch (error) {
     console.error(`Factory line ${lineId} cannot go on: ${String(error)}`);
     return undefined;
@@ -416,14 +441,18 @@ export function settleLine(
       floor.state.bins[id]!.stock,
       CRAFTED_ITEM_SOURCE,
     );
-  const { at, turns, finished, behind } = done;
+  const { at, turns, coolTurns, finished, behind } = done;
   payOrders(ctx, lineId, finished);
-  let turned = turns.length < run.turns.length;
+  let turned =
+    turns.length < run.turns.length || coolTurns.length < run.coolTurns.length;
   if (!behind) {
     // The same already, unless a new plan put the room into another section.
     const on = powered(ctx, line) ?? floor.state.powered;
     turned ||= floor.state.powered !== on;
     floor.state.powered = on;
+    const cool = cooled(ctx, line) ?? floor.state.cooled !== false;
+    turned ||= (floor.state.cooled !== false) !== cool;
+    setCooled(floor.state, cool);
   }
   const autoRepaired = applyScheduledMachineRepairs(
     floor,
@@ -436,6 +465,7 @@ export function settleLine(
     stockJson: stockJson(floor, stock),
     savedMicros: at,
     turns,
+    coolTurns,
     restMicros:
       change || turned || behind || autoRepaired ? 0n : run.restMicros,
   });
@@ -490,7 +520,7 @@ const UNKNOWN_REST_MICROS = 600_000_000n;
 export function wakeLine(ctx: Context, { wake }: { wake: { lineId: string } }) {
   if (!ctx.sender.isEqual(ctx.databaseIdentity)) fail("Server schedule only");
   const { lineId } = wake;
-  const floor = settleLine(ctx, lineId);
+  const floor = settleLine(ctx, lineId, undefined, WAKE_BUDGET);
   const run = ctx.db.factoryRun.lineId.find(lineId);
   if (!floor || !run) return; // It cannot go on.
   const nextRepair = nextScheduledRepairMicros(floor);
@@ -512,7 +542,7 @@ export function wakeLine(ctx: Context, { wake }: { wake: { lineId: string } }) {
   // Behind: the next timer is set already.
   if (ticksBetween(run.savedMicros, nowOf(ctx))) return;
   const line = ctx.db.factoryLine.id.find(lineId)!;
-  const ticks = ticksToRest(openLine(ctx, line, run).floor, STEP_BUDGET);
+  const ticks = ticksToRest(openLine(ctx, line, run).floor, WAKE_BUDGET);
   const rest =
     ticks === undefined ? 0n : run.savedMicros + BigInt(ticks) * TICK_MICROS;
   ctx.db.factoryRun.lineId.update({ ...run, restMicros: rest });
@@ -584,19 +614,20 @@ function payOrders(
 }
 const orderIdOf = (lineId: string, machineId: string) =>
   `${lineId}#${machineId}`;
+type LineOwner = Pick<LineRow, "deckId" | "instanceId" | "designId">;
+/** Hand machines of a station that are there for everybody. */
+const isPublic = ({ deckId, designId }: LineOwner) =>
+  !!readStationDeckId(deckId) && !!lineDesign(designId)?.public;
 /** The owner of a ship gives orders there, a tester on a station, until stations
  * have staff. */
-const mayOrder = (
-  ctx: ViewContext,
-  line: Pick<LineRow, "deckId" | "instanceId">,
-) =>
+const mayOrder = (ctx: ViewContext, line: LineOwner) =>
   readStationDeckId(line.deckId)
-    ? !!ctx.db.stationTester.owner.find(ctx.sender)
+    ? isPublic(line) || !!ctx.db.stationTester.owner.find(ctx.sender)
     : ownedGameShipAccess(ctx, line.instanceId, line.deckId).useObjects;
 /** Whoever may use the crates of a ship may build there and use the hand slots. */
 const mayUse = (
   ctx: ViewContext,
-  line: Pick<LineRow, "deckId" | "instanceId">,
+  line: LineOwner,
   actor: { id: string },
   /** None in a view, which cannot see a grant run out. */
   nowMicros?: bigint,
@@ -604,6 +635,29 @@ const mayUse = (
   readStationDeckId(line.deckId)
     ? mayOrder(ctx, line)
     : canAccessShipCargo(ctx, line.instanceId, actor, nowMicros);
+/** A public machine belongs to whoever gave it its order, for as long as anything
+ * lies in it. What lies there does not go away by itself, so the saved state says
+ * it as well as the state of now. */
+function checkTurn(
+  ctx: Context,
+  { lineId, machineId }: { lineId: string; machineId: string },
+  actor: { id: string },
+  hands: boolean,
+) {
+  const holder = ctx.db.factoryOrder.id.find(
+    orderIdOf(lineId, machineId),
+  )?.characterId;
+  if (holder === actor.id) return;
+  const run = ctx.db.factoryRun.lineId.find(lineId);
+  const plant =
+    run && (JSON.parse(run.stateJson) as Floor["state"]).plants[machineId];
+  const { input, output, staged, job } = plant ?? {};
+  if (job || [input, output, staged?.inputs].some((b) => b && sumOf(b)))
+    fail("Somebody else's goods are in this machine");
+  if (hands) fail("Choose what it makes first");
+}
+const sumOf = (bill: Record<string, number>) =>
+  Object.values(bill).reduce((all, n) => all + n, 0);
 /** The line and machine that a person stands at and may command. `hands`: only
  * to put goods in or take them out. */
 export function commanded(
@@ -627,6 +681,7 @@ export function commanded(
   // A step more than the client asks for: they may be walking.
   const reachM = reachNow(ctx, actor.id, "screen", FIXTURE_REACH_M + 0.5);
   if (reachM === undefined || gap > reachM) fail("Go to the machine first");
+  if (isPublic(line)) checkTurn(ctx, { lineId, machineId }, actor, hands);
   return { actor, line };
 }
 /** What a player can hold and a crate can take. */
@@ -677,9 +732,7 @@ function putBack(ctx: Context, lineId: string, { store, goods }: Returned) {
   const defs = itemDefinitions(ctx);
   const crate = crateOf(ctx, defs, row.containerId);
   const { stock, capacity } = stockOf(crate, defs, ids);
-  const sum = (bill: Record<string, number>) =>
-    Object.values(bill).reduce((all, n) => all + n, 0);
-  if (sum(stock) + sum(goods) > capacity)
+  if (sumOf(stock) + sumOf(goods) > capacity)
     fail(
       `Make room in the ${crate.container.name.toLowerCase()} first: ` +
         ids
@@ -793,12 +846,18 @@ export function lookAtFactory(ctx: Context) {
     const run = ctx.db.factoryRun.lineId.find(line.id);
     if (!run || nowOf(ctx) - run.savedMicros < 1_000_000n) continue;
     const resting =
-      run.restMicros && run.savedMicros >= run.restMicros && !run.turns.length;
-    if (
-      resting &&
-      JSON.parse(run.stateJson).powered === (powered(ctx, line) ?? true)
-    )
-      continue;
+      run.restMicros &&
+      run.savedMicros >= run.restMicros &&
+      !run.turns.length &&
+      !run.coolTurns.length;
+    if (resting) {
+      const now = JSON.parse(run.stateJson) as Floor["state"];
+      if (
+        now.powered === (powered(ctx, line) ?? true) &&
+        (now.cooled !== false) === (cooled(ctx, line) ?? true)
+      )
+        continue;
+    }
     settleLine(ctx, line.id);
   }
 }
@@ -1009,9 +1068,12 @@ export function dropLine(ctx: Context, line: LineRow) {
   for (const { id } of [...db.factoryOrder.by_line.filter(line.id)])
     db.factoryOrder.id.delete(id);
   db.factoryRun.lineId.delete(line.id);
-  db.factoryLoad.lineId.delete(line.id);
   db.factoryBuild.lineId.delete(line.id);
-  if (!readStationDeckId(line.deckId)) {
+  const drop = () => db.factoryLoad.lineId.delete(line.id);
+  if (readStationDeckId(line.deckId))
+    changeStationLoad(ctx, line.instanceId, drop);
+  else {
+    drop();
     markShipFlightDirty(ctx, line.instanceId);
     wakeShipPower(db, line.instanceId);
   }
@@ -1085,6 +1147,14 @@ export function placeFactoryLine(
       bins[crate.store] = { stock: {}, capacity: 0, lanes: crate.lanes };
     }
     const floor = createFloor(catalog(), design.layout, design.orders, bins);
+    // Each person says for themselves what a public machine makes.
+    if (design.public)
+      floor.state.orders = Object.fromEntries(
+        design.layout.machines.map(({ id }) => [
+          id,
+          { batches: 0, done: 0, stopped: true },
+        ]),
+      );
     db.factoryLine.insert({
       id,
       instanceId,
@@ -1103,6 +1173,7 @@ export function placeFactoryLine(
       savedMicros: nowOf(ctx),
       restMicros: 0n,
       turns: [],
+      coolTurns: [],
     });
     spot.makeRoom?.();
     settleLine(ctx, id, () => {});

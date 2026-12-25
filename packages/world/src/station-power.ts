@@ -12,6 +12,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import { STATION_DEFENCE } from "@sidereal/sim/station-defence";
+import { lineRoom } from "@sidereal/sim/factory-line-designs";
 import type world from "./index";
 import { stationServicesOf } from "@sidereal/content/station-services";
 import type { ShipSystemsMode } from "@sidereal/sim/ship-systems";
@@ -26,6 +27,7 @@ import {
 } from "@sidereal/sim/station-power";
 import {
   stationPowerAnswers,
+  stationSections,
   type StationPowerLevel,
   type StationSectionState,
   POWER_CONSOLE_REACH_M,
@@ -45,7 +47,7 @@ import {
   requireShipOperator,
 } from "./ship-operator";
 import { reachNow } from "./seat-reach";
-import { onStationSectionPower } from "./station-hooks";
+import { onStationCooling, onStationSectionPower } from "./station-hooks";
 import { syncStationShields } from "./station-shield-rows";
 import {
   stationPlaceOf,
@@ -173,6 +175,7 @@ function read(ctx: Context, row: Row): StationPowerState {
     faults[kind as FaultKind]?.add(targetId);
   return {
     ...faults,
+    linesW: linesLoad(ctx, stationId),
     mode: mode as ShipSystemsMode,
     devices: new Map(
       [...ctx.db.stationPowerDevice.by_station.filter(stationId)].map((d) => [
@@ -186,6 +189,20 @@ function read(ctx: Context, row: Row): StationPowerState {
       ]),
     ),
   };
+}
+/** What the production lines of a station draw now, by section. */
+function linesLoad(ctx: Context, stationId: string) {
+  const watts = new Map<string, number>();
+  // Small databases of older tests lack the tables.
+  const loads = [...(ctx.db.factoryLoad?.by_ship.filter(stationId) ?? [])];
+  const station = loads.length ? stationStructureOf(ctx, stationId) : undefined;
+  const sections = station && stationSections(station.plan);
+  for (const { lineId, loadW } of loads) {
+    const line = loadW ? ctx.db.factoryLine.id.find(lineId) : undefined;
+    const section = line && sections?.ofRoom.get(lineRoom(line.designId) ?? "");
+    if (section) watts.set(section, (watts.get(section) ?? 0) + loadW);
+  }
+  return watts;
 }
 const secondsBetween = (from: bigint, to: bigint) =>
   Math.max(0, Number(to - from)) / 1e6;
@@ -203,7 +220,14 @@ function save(
   path: readonly {
     atMicros: bigint;
     sections: StationPowerSolve["sections"];
-  }[] = [{ atMicros: head.solvedMicros, sections: solve.sections }],
+    cooled: boolean;
+  }[] = [
+    {
+      atMicros: head.solvedMicros,
+      sections: solve.sections,
+      cooled: solve.cooled,
+    },
+  ],
 ) {
   const { db } = ctx,
     changes: { sectionId: string; level: StationPowerLevel; at: bigint }[] = [];
@@ -270,6 +294,11 @@ function save(
       suppliedW: s.suppliedW,
     });
   }
+  let cooled = db.stationPower.stationId.find(stationId)?.cooled ?? true;
+  const cooling: { on: boolean; at: bigint }[] = [];
+  for (const step of path)
+    if (step.cooled !== cooled)
+      cooling.push({ on: (cooled = step.cooled), at: step.atMicros });
   const row: Row = {
     ...head,
     stationId,
@@ -281,6 +310,7 @@ function save(
       solve.nextS === undefined
         ? 0n
         : head.solvedMicros + BigInt(Math.ceil(solve.nextS * 1e6)),
+    cooled: solve.cooled,
   };
   if (db.stationPower.stationId.find(stationId))
     db.stationPower.stationId.update(row);
@@ -295,6 +325,7 @@ function save(
   changes.sort((p, q) => Number(p.at - q.at));
   for (const { sectionId, level, at } of changes)
     onStationSectionPower(ctx, stationId, sectionId, level, at);
+  for (const { on, at } of cooling) onStationCooling(ctx, stationId, on, at);
   return row;
 }
 
@@ -396,7 +427,11 @@ export function stepStationPower(ctx: Context, stationId: string) {
         mode: row.mode,
         solvedMicros: moment(atS),
       },
-      steps.map(({ atS, sections }) => ({ atMicros: moment(atS), sections })),
+      steps.map(({ atS, sections, cooled }) => ({
+        atMicros: moment(atS),
+        sections,
+        cooled,
+      })),
     ),
   };
 }
@@ -416,7 +451,13 @@ export function stationShieldsNow(
   if (!current || !plan) return undefined;
   const { net, row } = current,
     // Switches and supplies change only together with this row.
-    as = [row.services, row.revision, row.mode, row.solvedMicros].join("/"),
+    as = [
+      row.services,
+      row.revision,
+      row.mode,
+      row.solvedMicros,
+      row.demandW,
+    ].join("/"),
     known = shieldsAsOf.get(stationId);
   if (known?.as === as) return known.now;
   const state = read(ctx, row),
@@ -501,6 +542,34 @@ export function setStationMode(
   save(ctx, net, stationId, solve, {
     revision: row.revision,
     mode,
+    solvedMicros: now,
+  });
+}
+
+/** `write` changes what the production lines draw. The time until now still counts
+ * with what they drew before. */
+export function changeStationLoad(
+  ctx: Context,
+  stationId: string,
+  write: () => void,
+) {
+  const current = stepStationPower(ctx, stationId);
+  if (!current) return write();
+  const { net, row } = current,
+    before = read(ctx, row),
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  write();
+  const { solve } = changeStationPower(
+    net,
+    before,
+    nextOf(row),
+    secondsBetween(row.solvedMicros, now),
+    { linesW: linesLoad(ctx, stationId) },
+  );
+  // No switch was touched: whoever stands at a console may go on.
+  save(ctx, net, stationId, solve, {
+    revision: row.revision,
+    mode: row.mode,
     solvedMicros: now,
   });
 }
@@ -604,7 +673,7 @@ export function ownStationPower(ctx: ViewContext) {
     visit = visitOf(ctx),
     row = visit && db.stationPower.stationId.find(visit.stationId);
   if (!row || !db.stationTester.owner.find(ctx.sender)) return [];
-  const { services: _, dueMicros: __, ...totals } = row,
+  const { services: _, dueMicros: __, cooled: ___, ...totals } = row,
     { stationId } = row;
   return [
     {
