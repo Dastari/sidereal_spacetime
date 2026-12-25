@@ -20,7 +20,7 @@ import {
 } from "./module-test-harness";
 import { installPrefabShip } from "./prefab-ship-authority";
 import { shipPrefabBinding } from "./ship-logic";
-import { shipMotionOf } from "./ship-motion";
+import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { shipDockingProfile } from "./station-berths";
 import { fitOf, freshClaim, reserve } from "./station-docking";
 import { placeOnStation } from "./station-plan-host";
@@ -82,7 +82,7 @@ beforeEach(() => {
         shipDockingProfile(shipPrefabBinding(ctx.db, shipId)!),
       )!,
       [x, y] = stationToWorld(host, [fit.pose.x, fit.pose.y]);
-    updateShipWorldPose(ctx, shipMotionOf(ctx.db, shipId)!, {
+    updateShipWorldPose(ctx, shipMotionOf<ShipMotionRow>(ctx.db, shipId)!, {
       ...{ x, y, vx: 0, vy: 0, omega: 0 },
       heading: host.heading + fit.pose.heading,
     });
@@ -121,7 +121,7 @@ describe("a parked ship of the Watch gets the plan of today", () => {
     });
     // Its own airlock lies at the collar of the same berth.
     const host = db().stationPlanHost.stationId.find(HOST),
-      motion = shipMotionOf(db(), shipId)!,
+      motion = shipMotionOf<ShipMotionRow>(db(), shipId)!,
       [x, y] = stationToWorld(host, [claim.toX, claim.toY]);
     expect([motion.x, motion.y]).toEqual([
       expect.closeTo(x, 6),
