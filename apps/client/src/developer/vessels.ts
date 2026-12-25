@@ -87,6 +87,12 @@ import {
   stationSummaryText,
   type StationSelection,
 } from "./vessels-station";
+import {
+  openDraftWalk,
+  shipDraftToWalk,
+  stationDraftToWalk,
+  type OpenDraftWalk,
+} from "./walk";
 
 type Ui = Parameters<typeof createDeveloperVessels>[0];
 type Rect = { x: number; y: number; w: number; h: number };
@@ -112,6 +118,7 @@ export interface VesselsHost {
   readonly files?: SystemFiles;
   readonly storage?: Pick<Storage, "getItem" | "setItem">;
   readonly openBench?: typeof openShipBench;
+  readonly openWalk?: typeof openDraftWalk;
 }
 
 export interface VesselBenchView {
@@ -390,6 +397,9 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     benchDeckId = "deck-0",
     benchKey = "",
     benchCommitChain: Promise<void> = Promise.resolve();
+
+  /** Somebody walks through the draft. */
+  let walk: OpenDraftWalk | undefined;
 
   const say = (
     title: string,
@@ -1192,7 +1202,57 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     host.changed("place");
   };
 
+  // -------------------------------------------------- walking through a draft
+  const walkThrough = () => {
+    const renderer = host.renderer(),
+      station = stationDraftDetail ?? stationDesignDetail,
+      ship = draftDetail ?? designDetail;
+    if (bench || walk || !(station ?? ship)) return;
+    if (!renderer) return say("3D renderer is not ready");
+    const isDraft = !!(stationDraftDetail ?? draftDetail);
+    try {
+      const draft = station
+        ? stationDraftToWalk(
+            station.document,
+            stationPick?.kind === "room" ? stationPick.id : undefined,
+          )
+        : shipDraftToWalk(ship!.document, catalog);
+      walk = (host.openWalk ?? openDraftWalk)(
+        {
+          renderer,
+          covered: host.covered,
+          built: host.built,
+          changed: host.changed,
+          closed: () => {
+            walk = undefined;
+            host.benchStateChanged(false);
+            host.changed("place");
+          },
+        },
+        draft,
+        {
+          name: (station ?? ship)!.document.name,
+          detail: isDraft
+            ? `Draft · rev ${(station ?? ship)!.revision}`
+            : "Published design",
+        },
+      );
+      host.benchStateChanged(true);
+      host.changed("place");
+    } catch (error) {
+      say("Nobody can walk through this", error);
+    }
+  };
+  const walkTool: ToolbarItem = {
+    id: "walk",
+    label: "Walk through",
+    text: true,
+    icon: iconPainter("person"),
+    action: walkThrough,
+  };
+
   const benchView = (): VesselBenchView | undefined => {
+    if (walk) return walk;
     if (!bench || !draftDetail) return undefined;
     const place: DeveloperPlace = {
       kind: "ship",
@@ -1403,15 +1463,17 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
 
   return {
     any: () => host.may(),
-    onBench: () => !!bench,
+    onBench: () => !!bench || !!walk,
     benchView,
     open() {
       void refresh();
     },
     rest() {
+      walk?.close();
       closeBench();
     },
     close() {
+      walk?.close();
       closeBench();
     },
     refresh() {
@@ -1586,6 +1648,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
         };
 
         const tools: ToolbarItem[] = [
+          walkTool,
           {
             id: "pick-room",
             label: "Room",
@@ -1858,6 +1921,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
 
       const tools: ToolbarItem[] = activeDetail
         ? [
+            walkTool,
             ...(isDraft && !draftDetail!.dropped
               ? [
                   {
@@ -2107,6 +2171,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     openStationDraftFromDesign,
     commitStationCommands,
     launch3DBench,
+    walkThrough,
     executePublish,
     executePublishStation,
   };
