@@ -86,6 +86,7 @@ async function readScore(id: string, layers = false): Promise<SongSource> {
   const score: SongSource = JSON.parse(new TextDecoder().decode(data));
   if (score.name !== id || !score.recording?.[0]?.clips.length)
     throw Error("Empty music");
+  if (layers) for (const part of score.recording) part.quantize = "bar";
   return score;
 }
 async function createPlayer(
@@ -271,8 +272,12 @@ export function createBeds(
       if (adaptive) {
         // Leave the underlying performance running during a fight. Its phrasing
         // and the combat recording share the same 20 bars, including on return.
-        Object.assign(score.recording![0]!, { ceiling: 0.35, fadeBeats: 3 });
-        if (loop) loop.transition = { leadBeats: 2, holdSeconds: 3 };
+        Object.assign(score.recording![0]!, {
+          ceiling: 0.35,
+          fadeBeats: 4,
+          quantize: "bar",
+        });
+        if (loop) loop.transition = { leadBeats: 0, holdSeconds: 3 };
       }
       await next.load(score);
       if (token !== generation) return;
@@ -367,8 +372,11 @@ export function createBeds(
       if (state.scene === "menu") {
         auto = title;
         combatEnd = 0;
-      } else if (state.jump) auto = quantum;
-      else if (state.musicZone === "dark")
+      } else if (state.jump) {
+        // A recent hit must not pull combat back into hyperspace.
+        combatEnd = 0;
+        auto = quantum;
+      } else if (state.musicZone === "dark")
         auto = dark[(darkVisits - 1) % dark.length]!;
       else if (state.musicZone === "field")
         auto = systemFlights.has(state.musicSystemId ?? "")
@@ -407,7 +415,8 @@ export function createBeds(
         override ||
         !enabled ||
         ctx.state !== "running" ||
-        state.scene === "menu"
+        state.scene === "menu" ||
+        state.jump
       )
         return;
       combatEnd = ctx.currentTime + 8;

@@ -156,7 +156,7 @@ it("holds a listening choice until stopped and fades to the latest zone", async 
     expect.objectContaining({ quantize: "beat" }),
   );
   expect(first.dispose).not.toHaveBeenCalled();
-  await advance(3);
+  await advance(4);
   expect(first.dispose).toHaveBeenCalledOnce();
   beds.dispose();
   expect(second.dispose).toHaveBeenCalledOnce();
@@ -299,5 +299,23 @@ it("uses the disclosed flight system and field, rests between plays, and yields 
   beds.update({ ...helm, musicZone: "field" });
   await advance();
   expect(read).toHaveBeenLastCalledWith("23-close-v01");
+  beds.dispose();
+});
+
+it("holds combat through a bar boundary and ignores new combat during travel", async () => {
+  const { beds, advance, first, read } = setup();
+  beds.update({ scene: "helm" });
+  await advance(0);
+  expect(first.load.mock.calls[0]![0].recording[0]).toMatchObject({
+    quantize: "bar",
+    fadeBeats: 4,
+  });
+  await advance(2);
+  beds.update({ scene: "helm", jump: "travel" });
+  await advance(0);
+  const calls = read.mock.calls.length;
+  beds.combat();
+  await advance(0);
+  expect(read.mock.calls).toHaveLength(calls);
   beds.dispose();
 });

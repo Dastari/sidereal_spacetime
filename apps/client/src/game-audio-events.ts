@@ -525,14 +525,14 @@ export function createWorldSound(audio: Audio = gameAudio) {
         musicSystemId: meta.systemId,
         musicZone: meta.station
           ? "station"
-          : meta.field
-            ? "field"
-            : s.interior &&
-                !eva &&
-                (s.shipSystems?.dark ||
-                  meta.powered === false ||
-                  s.shipSystems?.power?.corePowered === false)
-              ? "dark"
+          : s.interior &&
+              !eva &&
+              (s.shipSystems?.dark ||
+                meta.powered === false ||
+                s.shipSystems?.power?.corePowered === false)
+            ? "dark"
+            : meta.field
+              ? "field"
               : s.interior && !s.seated && !eva
                 ? "cabin"
                 : undefined,
