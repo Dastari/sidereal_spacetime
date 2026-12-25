@@ -23,7 +23,8 @@ import {
   SHIP_GOODS_PRICE,
   shipPartPrice,
 } from "./goods-prices";
-import { SHIP_AMMO_DEFINITIONS, shipAmmoPrice } from "./ship-ammunition";
+import { SHIP_AMMO_DEFINITIONS, writtenAmmoPrice } from "./ship-ammunition";
+import { factorOf, hundredths, perEconomy } from "./economy-factors";
 import { isMadeOnly, isShipFitting, shipPart } from "./ship-part-items";
 import { isContraband } from "./contraband";
 import { isFound } from "./never-made";
@@ -132,9 +133,10 @@ export const itemLevelOf: ItemLevelSource = (id) =>
 const HEADWEAR = new Set(STUDY_RP_WEARABLES.map((w) => w.id));
 const RETIRED = (d: InventoryDefinition) => !!d.characterComponentId;
 const SHIP_AMMO = new Set(SHIP_AMMO_DEFINITIONS.map((d) => d.id));
-/** The price the freight dock charges to rearm a ship, for one round. */
 const roundPrice = (id: string) =>
-  SHIP_AMMO.has(id) ? shipAmmoPrice(id.slice("ship-ammo-".length)) : undefined;
+  SHIP_AMMO.has(id)
+    ? writtenAmmoPrice(id.slice("ship-ammo-".length))
+    : undefined;
 
 const arsenalPart = (d: InventoryDefinition) => {
   const part = d.wardrobeId && crewWardrobeItem(d.wardrobeId)?.study?.id;
@@ -253,9 +255,25 @@ const FIXED_PRICE: Readonly<Record<string, number>> = {
 };
 const round = (value: number) =>
   Math.max(1, value < 100 ? Math.round(value) : Math.round(value / 10) * 10);
+/** A price that somebody changed is not rounded to tens, and by the kilogram it has parts of a credit. */
+const tidy = (definitionId: string, goods: ShopGoods | undefined) =>
+  factorOf(definitionId, "price") === 1
+    ? round
+    : goods === "metal"
+      ? hundredths
+      : (value: number) => Math.max(1, Math.round(value));
 
-/** Proposed price of a common one, in credits, before a shop's markup. */
+/** Price of a common one, in credits, before a shop's markup. */
 export function basePrice(
+  d: InventoryDefinition,
+  levelOf: ItemLevelSource = itemLevelOf,
+): number {
+  const written = writtenPrice(d, levelOf),
+    factor = factorOf(d.id, "price");
+  return factor === 1 ? written : tidy(d.id, shopGoods(d))(written * factor);
+}
+/** The one that the game was written with, a proposal like all of them. */
+export function writtenPrice(
   d: InventoryDefinition,
   levelOf: ItemLevelSource = itemLevelOf,
 ): number {
@@ -342,6 +360,8 @@ export interface ShopOffer {
   opensAt?: number;
   /** Units on a full shelf. */
   full: number;
+  /** How far the price moves with the shelf, times the usual. */
+  swing?: number;
   level?: number;
   /** Too heavy to carry: it waits at the Freight exchange after buying. */
   freight?: true;
@@ -845,8 +865,10 @@ export function buildShopOffers(
         })
         .map((quality) => {
           const full = Math.ceil(
-            (rule.full ?? FULL_STOCK_OF[d.id] ?? FULL_STOCK[goods]) /
-              (quality === "common" ? 1 : 2),
+            ((rule.full ?? FULL_STOCK_OF[d.id] ?? FULL_STOCK[goods]) *
+              factorOf(d.id, "stock")) /
+              (quality === "common" ? 1 : 2) -
+              1e-6,
           );
           return {
             definitionId: d.id,
@@ -855,9 +877,10 @@ export function buildShopOffers(
             goods,
             price:
               rule.price ??
-              (shop.faction ? chitPrice : round)(
+              (shop.faction ? chitPrice : tidy(d.id, goods))(
                 price * QUALITY_PRICE[quality],
               ),
+            ...swingOf(d.id),
             ...(rule.opensAt ? { opensAt: rule.opensAt } : {}),
             full,
             ...(level === undefined ? {} : { level }),
@@ -877,21 +900,28 @@ export const repairPrice = (
     lackAt(planId, definitionId) &&
     price &&
     INVENTORY_DEFINITIONS.find((d) => d.id === definitionId);
-  return d ? round(basePrice(d) * markup) : price;
+  return d ? tidy(d.id, "metal")(basePrice(d) * markup) : price;
 };
-const built = new Map<string, readonly ShopOffer[]>();
+/** Only written down when it is not the usual one. */
+const swingOf = (definitionId: string) => {
+  const swing = factorOf(definitionId, "swing");
+  return swing === 1 ? {} : { swing };
+};
+const builtNow = perEconomy(() => new Map<string, readonly ShopOffer[]>());
 export function shopOffers(shop: StationShop): readonly ShopOffer[] {
-  const key = `${shop.planId}/${shop.id}`;
+  const built = builtNow(),
+    key = `${shop.planId}/${shop.id}`;
   let offers = built.get(key);
   if (!offers) built.set(key, (offers = buildShopOffers(shop)));
   return offers;
 }
-const wanted = new Map<string, readonly ShopOffer[]>();
+const wantedNow = perEconomy(() => new Map<string, readonly ShopOffer[]>());
 /** The shelves of what a shop only buys. Nobody can buy from them, so `shopOffers` leaves them out;
  * they have no price to ask. */
 export function wantedOffers(shop: StationShop): readonly ShopOffer[] {
   if (!shop.wants) return [];
-  const key = `${shop.planId}/${shop.id}`;
+  const wanted = wantedNow(),
+    key = `${shop.planId}/${shop.id}`;
   let offers = wanted.get(key);
   if (!offers)
     wanted.set(
@@ -903,7 +933,11 @@ export function wantedOffers(shop: StationShop): readonly ShopOffer[] {
         goods: "metal",
         price: 0,
         full:
-          lackAt(shop.planId, definitionId)?.full ?? WORKS_SHELF[definitionId]!,
+          lackAt(shop.planId, definitionId)?.full ??
+          Math.ceil(
+            WORKS_SHELF[definitionId]! * factorOf(definitionId, "stock") - 1e-6,
+          ),
+        ...swingOf(definitionId),
       }))),
     );
   return offers;

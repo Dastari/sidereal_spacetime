@@ -215,6 +215,7 @@ const definitions: KitPage = {
             ? { label: "Draft", tone: "warning" }
             : { label: "Published", tone: "success" },
         values: { damage: 15 + i * 20, range: 60 },
+        ...(i === 1 && { before: { damage: 30, range: 60 } }),
       }),
     );
     return ({ area }) => {

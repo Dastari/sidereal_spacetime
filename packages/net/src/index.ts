@@ -223,6 +223,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleStationOrders: "inventory",
     visibleYardShips: "inventory",
     ownYardOffers: "inventory",
+    visibleEconomy: "inventory",
     visibleStationPurse: "inventory",
     visibleStationDeliveries: "inventory",
     visibleTradeNews: "inventory",
@@ -502,6 +503,7 @@ export function bindGameTableRevisions(options: {
       key === "publishedItemDefinitions" ||
       key === "ownItemDefinitionPins" ||
       key === "ownItemRolls" ||
+      key === "visibleEconomy" ||
       key === "ownItemBindings" ||
       key === "ownItemEffects" ||
       key === "ownTestItems"

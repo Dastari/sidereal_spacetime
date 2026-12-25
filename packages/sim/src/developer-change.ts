@@ -2,6 +2,8 @@
  * What somebody may ask developer mode to change in the running world (#876). The client builds
  * these and the server reads them again from text: nothing in here is believed before it is checked.
  */
+import { readEconomyEdits, type EconomyEdit } from "./economy-edit";
+
 export interface SpacePlace {
   readonly systemId: string;
   readonly x: number;
@@ -127,6 +129,11 @@ export type DeveloperChange =
       readonly definitionId: string;
       readonly quality: string;
       readonly quantity: number;
+    }
+  | {
+      /** Prices, shelves and supply of goods (`economy-edit.ts`), all at once. */
+      readonly do: "economy";
+      readonly edits: readonly EconomyEdit[];
     }
   | { readonly do: "undo"; readonly operationId: string };
 
@@ -359,6 +366,13 @@ const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
       ...{ definitionId: id(v.definitionId), quality: id(v.quality) },
       quantity,
     };
+  },
+  economy: (v) => {
+    try {
+      return { do: "economy", edits: readEconomyEdits(v.edits) };
+    } catch (error) {
+      return refuse((error as Error).message);
+    }
   },
   undo: (v) => ({ do: "undo", operationId: id(v.operationId) }),
 };

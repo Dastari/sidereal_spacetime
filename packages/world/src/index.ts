@@ -453,6 +453,12 @@ import * as developer from "./developer";
 import * as developerDefinitionReads from "./developer-definitions";
 import * as developerDrafts from "./developer-drafts";
 import * as developerLive from "./developer-live";
+import {
+  developerEconomy as readDeveloperEconomy,
+  priced,
+  readEconomy,
+  visibleEconomy as visibleEconomyRows,
+} from "./developer-economy";
 import { developerShops as readDeveloperShops } from "./developer-shops";
 import * as developerRead from "./developer-read";
 import {
@@ -675,6 +681,9 @@ import {
   stationEconomy,
   stationStockChange,
   stationYard,
+  economyFactor,
+  economyState,
+  visibleEconomyProjection,
   visibleTradeNewsProjection,
   visibleYardShipProjection,
   ownYardOfferProjection,
@@ -1366,6 +1375,8 @@ const db = schema(
     developerSession,
     developerDraft: developerDraftTable,
     developerDraftStep,
+    economyFactor,
+    economyState,
   },
   {
     env: {
@@ -1374,7 +1385,8 @@ const db = schema(
     },
   },
 );
-// Every reducer writes through tables that move the marks of who may see what (access-marks.ts).
+// Every reducer writes through tables that move the marks of who may see what (access-marks.ts), and
+// works with the prices of today (developer-economy.ts).
 for (const kind of [
   "reducer",
   "init",
@@ -1387,8 +1399,10 @@ for (const kind of [
       const run = args.pop() as (ctx: object, args: unknown) => unknown;
       return define(
         ...args,
-        (ctx: Parameters<typeof watchedContext>[0], sent: unknown) =>
-          run(watchedContext(ctx), sent),
+        (ctx: Parameters<typeof watchedContext>[0], sent: unknown) => {
+          readEconomy(ctx.db);
+          return run(watchedContext(ctx), sent);
+        },
       );
     },
   });
@@ -3895,12 +3909,12 @@ export const ownShipManifest = db.view(
 export const ownShipRearm = db.view(
   { name: "own_ship_rearm", public: true },
   t.array(rearmProjection),
-  auth.gameView(rearm.ownShipRearm),
+  auth.gameView(priced(rearm.ownShipRearm)),
 );
 export const ownRearmStation = db.view(
   { name: "own_rearm_station", public: true },
   t.array(rearmStationProjection),
-  auth.gameView(rearm.ownRearmStation),
+  auth.gameView(priced(rearm.ownRearmStation)),
 );
 export const rearmShip = db.reducer(
   {
@@ -4408,6 +4422,9 @@ export const developerHistory = db.procedure(t.string(), (ctx) =>
 );
 export const developerShops = db.procedure(t.string(), (ctx) =>
   developer.answerDeveloper(() => ctx.withTx((tx) => readDeveloperShops(tx))),
+);
+export const developerEconomy = db.procedure(t.string(), (ctx) =>
+  developer.answerDeveloper(() => ctx.withTx((tx) => readDeveloperEconomy(tx))),
 );
 export const developerDraftChange = db.reducer(
   {
@@ -6009,19 +6026,25 @@ export const visibleShopShelves = db.view(
 export const ownResaleOffers = db.view(
   { name: "own_resale_offers", public: true },
   t.array(ownResaleOfferProjection),
-  auth.gameView(stationShops.ownResaleOffers),
+  auth.gameView(priced(stationShops.ownResaleOffers)),
 );
 /** Additive (#1241): what the docked ships of the player hold for these shops. */
 export const ownCargoResaleOffers = db.view(
   { name: "own_cargo_resale_offers", public: true },
   t.array(ownCargoResaleOfferProjection),
-  auth.gameView(shipCargoSale.ownCargoResaleOffers),
+  auth.gameView(priced(shipCargoSale.ownCargoResaleOffers)),
 );
 /** Additive (#924): ore and metal of the player that these shops buy by the kilogram. */
 export const ownBulkOffers = db.view(
   { name: "own_bulk_offers", public: true },
   t.array(ownBulkOfferProjection),
-  auth.gameView(bulkSale.ownBulkOffers),
+  auth.gameView(priced(bulkSale.ownBulkOffers)),
+);
+/** Additive (#876): what somebody changed about prices, for the browser that works them out as well. */
+export const visibleEconomy = db.view(
+  { name: "visible_economy", public: true },
+  t.array(visibleEconomyProjection),
+  auth.gameView(priced(visibleEconomyRows)),
 );
 export const visibleStationPurse = db.view(
   { name: "visible_station_purse", public: true },
@@ -6032,13 +6055,13 @@ export const visibleStationPurse = db.view(
 export const visibleYardShips = db.view(
   { name: "visible_yard_ships", public: true },
   t.array(visibleYardShipProjection),
-  auth.gameView(yard.visibleYardShips),
+  auth.gameView(priced(yard.visibleYardShips)),
 );
 /** Additive (#1036): what the yard pays for the player's own ships at this station. */
 export const ownYardOffers = db.view(
   { name: "own_yard_offers", public: true },
   t.array(ownYardOfferProjection),
-  auth.gameView(yardSale.ownYardOffers),
+  auth.gameView(priced(yardSale.ownYardOffers)),
 );
 export const visibleStationDeliveries = db.view(
   { name: "visible_station_deliveries", public: true },
@@ -6067,7 +6090,10 @@ export const loadStationFreight = db.reducer(
 );
 /** Additive (#985): your own ships in the berths, with their design, for the ship builder. */
 export const shipsAtCounter = db.procedure(t.string(), (ctx) =>
-  ctx.withTx((tx) => shipBuilding.shipsAtCounter(tx)),
+  ctx.withTx((tx) => {
+    readEconomy(tx.db);
+    return shipBuilding.shipsAtCounter(tx);
+  }),
 );
 /** Additive (#985): change the inside of your own ship at the counter of the Ship Hall. */
 export const changeShip = db.reducer(
@@ -6133,7 +6159,7 @@ export const buyShipRepair = db.reducer(
 export const ownRepairOffer = db.view(
   { name: "own_repair_offer", public: true },
   t.array(ownRepairOfferProjection),
-  auth.gameView(shipBuildQueueOps.ownRepairOffer),
+  auth.gameView(priced(shipBuildQueueOps.ownRepairOffer)),
 );
 /** Additive (#986): stop a build queue and return all unbuilt reserved materials. */
 export const cancelShipBuildQueue = db.reducer(
@@ -6245,7 +6271,7 @@ export const buyBulkGoods = db.reducer(
 export const visibleStationOrders = db.view(
   { name: "visible_station_orders", public: true },
   t.array(visibleStationOrderProjection),
-  auth.gameView(stationOrders.visibleStationOrders),
+  auth.gameView(priced(stationOrders.visibleStationOrders)),
 );
 export const takeStationOrder = db.reducer(
   { orderId: t.string(), operationId: t.string() },
