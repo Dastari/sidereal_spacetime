@@ -21,6 +21,9 @@ import {
   machineView,
 } from "./view";
 import { recipeReady } from "./machine-window";
+import { createFloorLine } from "./floor-line";
+import { createFloor } from "@sidereal/sim/factory-floor";
+import { lineDesign, lineTanks } from "@sidereal/sim/factory-line-designs";
 
 const catalog = manufacturingCatalog();
 const bench = (id: keyof typeof MACHINE_BENCHES, over: object = {}) =>
@@ -262,6 +265,34 @@ test("the recipe list counts goods the current recipe does not use", () => {
   );
   expect(recipeReady(v, sampleCatalog.get("nickel-ingot")!)).toBe(true);
   expect(recipeReady(v, sampleCatalog.get("glass")!)).toBe(false);
+});
+
+test("a tank at a machine is where its liquid comes from", () => {
+  const design = lineDesign("keystone-drones")!;
+  const { layout, orders, crates } = design;
+  const floor = createFloor(
+    manufacturingCatalog(),
+    layout,
+    orders,
+    Object.fromEntries(
+      crates.map(({ store, lanes }) => [
+        store,
+        { stock: {}, capacity: 10, ...(lanes && { lanes }) },
+      ]),
+    ),
+    "standard",
+    lineTanks(design, 5),
+  );
+  const machine = createFloorLine(floor, {})
+    .read()
+    .stops.find((s) => s.id === "composite");
+  const { view } = machine as Extract<typeof machine, { kind: "machine" }>;
+  expect(linkFor(view, "in", "polymer-resin")).toMatchObject({
+    state: "moving",
+    other: { name: "Polymer resin tank" },
+  });
+  // Goods have one name, in the bag and in the machine.
+  expect(view.output.item.name).toBe("Armour lining");
 });
 
 test("one belt can bring several goods", () => {

@@ -101,7 +101,7 @@ test("a recycler asks before it breaks a thing up, and takes loose scrap at once
   expect(loaded).toEqual(["loose"]);
   const [dialog] = asked.mock.calls[0]!;
   expect(dialog.title).toBe("Scrap Ballistic rifle?");
-  expect(dialog.message).toContain("You get 2 raw scrap");
+  expect(dialog.message).toContain("You get 2 scrap metal");
   dialog.onAccept!();
   expect(loaded).toEqual(["loose", "gun"]);
 });
