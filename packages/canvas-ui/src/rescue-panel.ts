@@ -34,8 +34,6 @@ export function rescueText(
   { suit, tow }: RescueState,
   dead: boolean,
   wallMicros: number,
-  /** The player comes back somewhere else than aboard. */
-  elsewhere = false,
 ) {
   const left =
     typeof tow === "object"
@@ -43,9 +41,7 @@ export function rescueText(
       : 0;
   return {
     title: dead
-      ? elsewhere
-        ? "No air aboard your ship"
-        : "No air aboard. You wake up in a rescue suit"
+      ? "No air aboard. You wake up in a rescue suit"
       : suit
         ? "No air aboard. Your rescue suit holds"
         : "No air aboard",
@@ -65,10 +61,10 @@ export function drawRescue(
   dead: boolean,
   callTow: (() => void) | undefined,
   wallMicros = Date.now() * 1000,
-  /** On the death screen: the key of the tow, and whether a beacon is chosen. */
-  death: { hint?: "interact" | "reload"; elsewhere?: boolean } = {},
+  /** The key of the tow on the death screen. */
+  key?: "interact" | "reload",
 ) {
-  const text = rescueText(state, dead, wallMicros, death.elsewhere),
+  const text = rescueText(state, dead, wallMicros),
     button = state.tow === "offer" && callTow,
     h = button || text.tow ? RESCUE_H : 42;
   drawPlate(ui, { ...r, h }, { accent: palette.gold });
@@ -86,7 +82,7 @@ export function drawRescue(
       {
         variant: "primary",
         icon: "home",
-        hint: death.hint && { action: death.hint },
+        hint: key && { action: key },
         description:
           "Takes 3 minutes. The ship and everybody aboard come to a free berth of the nearest station. A hit sends the tow away",
       },

@@ -12,10 +12,6 @@ it("says what keeps the player alive and when the tow comes", () => {
     tow: "A tow takes the ship to a station in 2:05",
   });
   expect(rescueText(coming, false, 126e6).tow).toContain("waits");
-  // Whoever comes back at a beacon does not wake up aboard in the suit.
-  expect(rescueText(coming, true, 0, true).title).toBe(
-    "No air aboard your ship",
-  );
 });
 
 it("gives E to the beacon first, and to the tow when it is the only choice", () => {
