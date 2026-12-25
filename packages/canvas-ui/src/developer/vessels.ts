@@ -133,27 +133,19 @@ export function vesselsLayout(r: Rect, hasMap = false) {
     const listW = Math.min(280, Math.max(210, Math.round(r.w * 0.32)));
     const rightX = r.x + listW + GAP;
     const rightW = Math.max(220, r.w - listW - GAP);
-    const stageH = Math.round(r.h * 0.52);
-    const checksH = Math.max(120, Math.round(stageH * 0.42));
+    // The design comes first: its button to open it must fit.
+    const checksH = Math.min(120, Math.max(82, Math.round(r.h * 0.18)));
+    const inspH = Math.max(132, Math.round(r.h * 0.3));
+    const stageH = Math.max(140, r.h - checksH - inspH - GAP * 2);
     return {
       list: { x: r.x, y: r.y, w: listW, h: r.h },
-      stage: {
-        x: rightX,
-        y: r.y,
-        w: rightW,
-        h: Math.max(140, stageH - checksH - GAP),
-      },
-      checks: {
-        x: rightX,
-        y: r.y + stageH - checksH,
-        w: rightW,
-        h: checksH,
-      },
+      stage: { x: rightX, y: r.y, w: rightW, h: stageH },
+      checks: { x: rightX, y: r.y + stageH + GAP, w: rightW, h: checksH },
       inspector: {
         x: rightX,
-        y: r.y + stageH + GAP,
+        y: r.y + stageH + checksH + GAP * 2,
         w: rightW,
-        h: Math.max(140, r.h - stageH - GAP),
+        h: inspH,
       },
     };
   }
