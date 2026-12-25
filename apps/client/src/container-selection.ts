@@ -11,8 +11,8 @@ import { prefabShipOf, PREFAB_OBJECT_PREFIX } from "./prefab-objects";
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 
 /** What a container is called, wherever it is shown: like the piece of furniture that holds it. */
-export const placedName = (row: { name: string; placedObjectId: string }) =>
-  storageName(storagePlaceDesign(row.placedObjectId), row.name);
+export const placedName = (row: { name: string; placedObjectId?: string }) =>
+  storageName(storagePlaceDesign(row.placedObjectId ?? ""), row.name);
 
 /** Visible storage stays inspectable/editable even when inventory access is not disclosed. */
 export function storageObjectDetails(
