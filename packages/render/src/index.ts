@@ -373,6 +373,8 @@ import {
   shipsInTheLight,
   type JumpGateState,
 } from "./jump-gate";
+import { createJumpWaves } from "./environment/jump-wave-pass";
+import { createJumpStretches } from "./environment/jump-stretches";
 import {
   stationKit,
   stationKitOrNone,
@@ -624,6 +626,10 @@ export interface WorldOptions {
       | {
           gates: readonly JumpGateState[];
           jump?: import("./environment/jump-look").JumpMoment;
+          /** Pressure waves of the jumps near the player. */
+          waves?: readonly import("./environment/jump-wave").JumpWave[];
+          /** Other ships that are on their way by their own drive. */
+          gone?: readonly string[];
           driveTank?: "medium" | "large";
           /** What that drive does now. */
           drive?: JumpDriveState;
@@ -919,6 +925,17 @@ async function buildWorld(
     NonNullable<NonNullable<typeof options.sharedWorld>["gates"]>
   >;
   let inTheLight: ReadonlySet<string> = new Set();
+  const jumpWaves = createJumpWaves(scene);
+  const jumpStretches = createJumpStretches();
+  const showJumpWaves = () => {
+    const near = !!gatesNow?.gates.length || !!gatesNow?.driveTank;
+    jumpWaves.update(near ? (gatesNow?.waves ?? []) : [], displayed, {
+      still: state.reducedMotion,
+      // Players on weak machines turn the smoothing off, and with it all that bends the picture.
+      off: antialiasing.snapshot().effective.mode === "off",
+      near,
+    });
+  };
   /** The own ship's jump, by a gate or shown by a test page. */
   const jumpNow = () => state.jump ?? gatesNow?.jump;
   const stationBerths = {
@@ -958,6 +975,16 @@ async function buildWorld(
               fastSnapshot?.invalidate();
             },
             onLeave: () => leavingStation(),
+            stretch: (id, root, pose, x, z, nowMs) =>
+              jumpStretches.other(
+                id,
+                root,
+                state.reducedMotion ? [] : gatesNow?.waves,
+                pose,
+                x,
+                z,
+                nowMs / 1000,
+              ),
             hidden: (id) =>
               environment.jumpCovers || inTheLight.has(id) || stowed.has(id),
             onError: (error) =>
@@ -2510,6 +2537,13 @@ async function buildWorld(
     // Even an identical Babylon vector write dirties the entire ship hierarchy.
     const turning = shipRoot.rotation.y !== displayed.heading;
     if (turning) shipRoot.rotation.y = displayed.heading;
+    gatesNow = options.sharedWorld?.gates?.();
+    const stretched = jumpStretches.own(
+      shipRoot,
+      state.reducedMotion ? [] : gatesNow?.waves,
+      displayed,
+      frameStarted / 1000,
+    );
     const traversalFrame = updateConstructionTraversal?.(
       state.constructionDeckId,
       state.constructionTraversal,
@@ -2888,14 +2922,19 @@ async function buildWorld(
     feelSettings.reducedFlash = state.reducedFlash;
     const kicked =
       !options.onFrameCamera && !!combatFx?.cameraKick(dt, viewKick);
-    if (kicked) camera.target.addInPlace(viewKick);
     const jolted =
       !options.onFrameCamera &&
       fieldJolt.step(dt, !!state.transitFall && !state.reducedMotion, {
         heading: displayed.heading,
         zoomM: camera.radius,
       });
-    if (jolted) camera.target.addInPlace(jolted);
+    if (!kicked) viewKick.setAll(0);
+    if (jolted) viewKick.addInPlace(jolted);
+    // Aboard it goes with the player's own place in the ship.
+    stretched?.camera(viewKick, deckView ? -avatar.position.z : undefined);
+    const drawnAside =
+      !options.onFrameCamera && (kicked || !!jolted || !!stretched);
+    if (drawnAside) camera.target.addInPlace(viewKick);
     camera.minZ = Math.max(0.1, camera.radius * 0.02);
     camera.maxZ = freePose
       ? Math.max(20_000, camera.radius * 6)
@@ -3078,7 +3117,6 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       antialiasing.resetHistory();
     }
-    gatesNow = options.sharedWorld?.gates?.();
     const plainMining = !!state.reducedMotion || !renderQuality.glow,
       wholeBodies = mining.bodies(
         insideStation ? bodiesFromStation(bodies) : bodies,
@@ -3095,8 +3133,8 @@ async function buildWorld(
       heading: displayed.heading,
       x: displayed.x,
       y: displayed.y,
-      vx: state.vx ?? 0,
-      vy: state.vy ?? 0,
+      vx: (state.vx ?? 0) + (stretched?.dust.x ?? 0),
+      vy: (state.vy ?? 0) + (stretched?.dust.y ?? 0),
       viewHalfExtent: camera.radius * Math.tan(camera.fov / 2),
       dustParallax: !focusedBodyId && !state.interior,
       deckDust: !focusedBodyId && state.interior && !insideStation,
@@ -3254,7 +3292,8 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
-    inTheLight = shipsInTheLight(gatesNow?.gates ?? []);
+    showJumpWaves();
+    inTheLight = shipsInTheLight(gatesNow?.gates ?? [], gatesNow?.gone);
     if (
       jumpDrive.update(
         gatesNow?.drive,
@@ -3394,6 +3433,7 @@ async function buildWorld(
       fastSnapshot?.prepare({
         ready:
           !firstFrame &&
+          !stretched &&
           !state.inspect &&
           !focusedBodyId &&
           !furnishingPreview?.active &&
@@ -3408,6 +3448,7 @@ async function buildWorld(
     // scanning the whole ship just to prove it cannot be frozen.
     flightActiveSet.prepare(
       !turning &&
+        !stretched &&
         !snapshotCandidate &&
         !firstFrame &&
         !!state.seated &&
@@ -3421,9 +3462,10 @@ async function buildWorld(
         ? performance.now()
         : 0;
     scene.render();
-    if (kicked) camera.target.subtractInPlace(viewKick);
-    if (jolted) camera.target.subtractInPlace(jolted);
-    if (kicked || jolted) camera.getViewMatrix(true);
+    if (drawnAside) {
+      camera.target.subtractInPlace(viewKick);
+      camera.getViewMatrix(true);
+    }
     const frameCpuMs = performance.now() - frameStarted;
     diagnostics.recordFrameCpu(
       frameCpuMs,
@@ -5084,6 +5126,7 @@ async function buildWorld(
       remoteShips?.dispose();
       docks.dispose();
       jumpGates.dispose();
+      jumpWaves.dispose();
       surround.dispose();
       fastSnapshot?.dispose();
       flightActiveSet.dispose();

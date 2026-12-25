@@ -17,7 +17,7 @@ export interface GateMotion extends GatePose {
   vy: number;
 }
 /** Speed at which the pilot has the helm again. */
-const FREE_MS = 8;
+export const FREE_MS = 8;
 const EXIT_S = 1.5;
 /** The gate brings the ship into the light first; from there on it is in the other space. */
 export const gateDurations = (

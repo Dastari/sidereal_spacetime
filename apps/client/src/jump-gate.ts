@@ -12,6 +12,12 @@ import {
   JUMP_ENTRY_S,
   type JumpMoment,
 } from "@sidereal/render/environment/jump-look";
+import {
+  JUMP_LAND_S,
+  jumpThrownAt,
+  jumpWaveRuns,
+  type JumpWave,
+} from "@sidereal/render/environment/jump-wave";
 import type { JumpDriveState } from "@sidereal/render/jump-drive";
 import type { JumpGateState } from "@sidereal/render/jump-gate";
 import { CREDITS } from "@sidereal/content/currencies";
@@ -39,6 +45,8 @@ import {
   gateAdvice,
   gateApproach,
   gateFare,
+  gateThrow,
+  gateToWorld,
   gateWait,
   inGate,
 } from "@sidereal/sim/jump-gate";
@@ -306,10 +314,58 @@ function clientNearExclusion(
   return undefined;
 }
 
+type Placed = { x: number; y: number; heading: number; way?: number };
+/** The waves of one jump that run now. `out` and `into`: where the ship leaves and comes out, for those who
+ * could see it there. */
+function wavesOf(
+  db: Db,
+  row: {
+    phase: string;
+    phaseStartedAtMicros: bigint;
+    phaseDurationMicros: bigint;
+    sequenceId: bigint;
+  },
+  now: number,
+  jump: { id: string; shipId: string; drive: boolean; own: boolean },
+  thrownAt: number,
+  out: Placed | undefined,
+  into: Placed | undefined,
+): JumpWave[] {
+  const t = secondsIn(row, now),
+    left = t - lengthOf(row),
+    { id, ...rest } = jump,
+    waves: JumpWave[] = [];
+  const add = (
+    kind: JumpWave["kind"],
+    at: number,
+    place: Placed | undefined,
+  ) => {
+    if (!place || !jumpWaveRuns(kind, at)) return;
+    const { x, y, heading, way } = place;
+    waves.push({
+      ...rest,
+      ...{ key: `${id}|${row.sequenceId}|${kind}`, kind },
+      ...{ x, y, heading, way, at },
+      ship: shipHalfSize(db, jump.shipId) ?? { length: 10, width: 5 },
+    });
+  };
+  if (row.phase === "opening") add("leave", left - thrownAt, out);
+  if (row.phase === "transit") {
+    add("leave", t - thrownAt, out);
+    if (left < 0) add("arrive", left - JUMP_LAND_S, into);
+  }
+  if (row.phase === "exit") add("arrive", t - JUMP_LAND_S, into);
+  return waves;
+}
+
 /** For the scene, every frame. */
 export function jumpGateScene(db: Db):
   | {
       gates: readonly JumpGateState[];
+      /** Pressure waves of the jumps near the player, own and others. */
+      waves?: readonly JumpWave[];
+      /** Other ships that are on their way by their own drive: nobody sees them. */
+      gone?: readonly string[];
       jump?: JumpMoment;
       driveTank?: "medium" | "large";
       drive?: JumpDriveState;
@@ -332,6 +388,63 @@ export function jumpGateScene(db: Db):
         db.visibleStations.stationId.find(aboard)
       )?.systemId;
   let jump: JumpMoment | undefined;
+  const waves = rows.flatMap((gate) => {
+    const look = gateLook(gate.look),
+      shipId = gate.activeShipId,
+      own = !!aboard && shipId === aboard,
+      to = rows.find(({ gateId }) => gateId === gate.destinationGateId),
+      toLook = gateLook(to?.look);
+    if (!look || !shipId) return [];
+    const light =
+      own || gate.systemId === systemId
+        ? {
+            ...gateToWorld(gate, [0, look.light.atM]),
+            heading: gate.heading,
+          }
+        : undefined;
+    // The ship is drawn standing here while the server still brings it out.
+    const place =
+        to && toLook && (own || to.systemId === systemId)
+          ? gateThrow(to, toLook, JUMP_LAND_S)
+          : undefined,
+      stands = place && {
+        ...place,
+        way: own ? undefined : inGate(to!, place).along - toLook!.light.atM,
+      };
+    return wavesOf(
+      db,
+      gate,
+      now,
+      { id: gate.gateId, shipId, drive: false, own },
+      jumpThrownAt(look.light.pullS, own),
+      light,
+      stands ??
+        (own
+          ? (db.visibleShipMotion.shipId.find(shipId) ?? undefined)
+          : undefined),
+    );
+  });
+  const gone: string[] = [];
+  for (const drive of drives) {
+    const { shipId } = drive,
+      own = shipId === aboard,
+      ship = db.visibleShipMotion.shipId.find(shipId);
+    if (!ship) continue;
+    // Its row does not say where a ship of others comes out, only that it did.
+    const into = own || drive.phase === "exit" ? ship : undefined;
+    if (!own && drive.phase === "transit") gone.push(shipId);
+    waves.push(
+      ...wavesOf(
+        db,
+        drive,
+        now,
+        { id: shipId, shipId, drive: true, own },
+        0,
+        ship,
+        into,
+      ),
+    );
+  }
   const gates = rows.flatMap((gate) => {
     const from = rows.find(
         ({ destinationGateId }) => destinationGateId === gate.gateId,
@@ -359,8 +472,11 @@ export function jumpGateScene(db: Db):
   const own = aboard ? drives.find((d) => d.shipId === aboard) : undefined;
   if (!jump && own) jump = driveJumpOf(db, own, now);
   const driveTank = own?.installed ? tankOf(own) : undefined;
-  if (!gates.length && !jump && !own) return;
-  return { gates, jump, driveTank, drive: own && driveStateOf(db, own, now) };
+  if (!gates.length && !jump && !own && !waves.length && !gone.length) return;
+  return {
+    ...{ gates, waves, gone, jump, driveTank },
+    drive: own && driveStateOf(db, own, now),
+  };
 }
 
 /** The gate the pilot's ship uses now, or the nearest one. */
