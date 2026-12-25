@@ -12,6 +12,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
+import { buildShadersAhead } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
 import { createStationGeometry } from "../station/geometry";
 import { createStationGlow, stationGlowCards } from "../station/glow-cards";
@@ -309,8 +310,14 @@ export function createJumpGates(
     lights: ReturnType<typeof createGlowMesh>;
     lamps: ReturnType<typeof lampQuads>["lamps"];
     glow: ReturnType<typeof createStationGlow>;
+    /** All its shaders are there, also those of the light that is still off. */
+    built: boolean;
     dispose(): void;
   }
+  const nextFrame = () =>
+    new Promise<void>((done) => {
+      scene.onAfterRenderObservable.addOnce(() => done());
+    });
   const entries = new Map<string, Entry>(),
     shapes = new Map<
       string,
@@ -370,6 +377,7 @@ export function createJumpGates(
       lights,
       lamps,
       glow,
+      built: false,
       dispose() {
         glow.dispose();
         lights.dispose();
@@ -444,11 +452,20 @@ export function createJumpGates(
         let entry = entries.get(state.id);
         if (entry?.key !== `${state.look}|${state.factionId}`) {
           entry?.dispose();
-          entries.set(state.id, (entry = build(state, look, kit, seconds)));
-          changed = true;
+          const made = (entry = build(state, look, kit, seconds));
+          entries.set(state.id, made);
+          made.root.setEnabled(false);
+          void buildShadersAhead(
+            made.root.getChildMeshes(),
+            nextFrame,
+            () => entries.get(state.id) === made,
+          ).then(() => {
+            made.built = true;
+          });
         }
-        if (entry.root.isEnabled(false) === hidden) {
-          entry.root.setEnabled(!hidden);
+        const shown = entry.built && !hidden;
+        if (entry.root.isEnabled(false) !== shown) {
+          entry.root.setEnabled(shown);
           changed = true;
         }
         shapes.get(state.look)!.usedAt = seconds;

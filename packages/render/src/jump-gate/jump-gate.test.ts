@@ -46,7 +46,7 @@ it("the gate at the other end of a jump needs no new triangles", async () => {
   gates.update([gate("there", 9e6)], { x: 9e6, y: 0 }, 3);
   expect(solids("here")).toEqual([]);
   expect(solids("there").map((mesh) => mesh.geometry)).toEqual(before);
-  expect(solids("there").every((mesh) => mesh.isEnabled())).toBe(true);
+  expect(solids("there").every((mesh) => mesh.isEnabled(false))).toBe(true);
   // Nothing of them stays for long.
   gates.update([], { x: 0, y: 0 }, 100);
   expect(scene.meshes).toHaveLength(0);
