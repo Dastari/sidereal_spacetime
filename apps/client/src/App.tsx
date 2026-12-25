@@ -4442,6 +4442,8 @@ export default function App({
     if (!tip) return undefined;
     const { object, rows, by } = tip,
       { uiState, evaPhase } = live.current,
+      // One key does one thing: what is selected in space comes first.
+      taken = !!targetPress(),
       seen = view.current?.objectOnScreen(object),
       // From outside, the seat is somewhere behind the hull.
       hidden = object.own && !uiState.interior;
@@ -4450,7 +4452,9 @@ export default function App({
       name: object.name,
       note: object.note,
       accent: object.accent,
-      rows,
+      rows: taken
+        ? rows.map((r) => (r.key === "E" ? { ...r, key: undefined } : r))
+        : rows,
       brief: by === "near",
       anchor: hidden ? undefined : seen?.object,
       avoid:
@@ -4750,17 +4754,17 @@ export default function App({
         return runTip(row);
     }
   };
-  /** The key for the first thing that can be done with the target. */
-  const useTarget = () => {
+  /** What the key does with the target: the first thing that can be done with it. */
+  const targetPress = () => {
     const { uiState, observer } = live.current;
-    if (!contactKeyNow.current || observer?.pose === "aboard") return false;
+    if (!contactKeyNow.current || observer?.pose === "aboard") return undefined;
     const view = readTarget(),
-      row = view?.rows.find((r) => r.key === "E");
-    if (row) chooseTarget(row.id);
-    else if (view?.docking && dockingKey(view.docking) && uiState.seated)
-      pressDocking(view.docking);
-    else return false;
-    return true;
+      row = view?.rows.find((r) => r.key === "E"),
+      docking = view?.docking;
+    if (row) return () => chooseTarget(row.id);
+    return docking && dockingKey(docking) && uiState.seated
+      ? () => pressDocking(docking)
+      : undefined;
   };
   const lastHint = useRef<{
     at: number;
@@ -4794,7 +4798,11 @@ export default function App({
     },
   );
   const interact = (key: "E" | "X" = "E") => {
-    if (key === "E" && !talk.read() && useTarget()) return true;
+    const press = key === "E" && !talk.read() ? targetPress() : undefined;
+    if (press) {
+      press();
+      return true;
+    }
     const row = readTip()?.rows.find((r) => r.key === key);
     if (row) runTip(row.id);
     return !!row;

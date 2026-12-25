@@ -703,7 +703,7 @@ const TARGETS: readonly (readonly [
           allowed: false,
           why: "Too far away",
         },
-        { id: "fly", label: "Fly to the gate", allowed: true, key: "E" },
+        { id: "fly", label: "Fly to the gate", allowed: true, key: "P" },
       ],
     },
   ],
@@ -718,7 +718,7 @@ const TARGETS: readonly (readonly [
     ],
     {
       chip: { text: "Hostile", tone: "danger" },
-      rows: [{ id: "fly", label: "Fly there", allowed: true, key: "E" }],
+      rows: [{ id: "fly", label: "Fly there", allowed: true, key: "P" }],
     },
   ],
   [

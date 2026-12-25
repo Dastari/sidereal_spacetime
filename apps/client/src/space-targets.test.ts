@@ -181,7 +181,7 @@ it("finds the station under a click, and stops beside a planet", () => {
   });
 });
 
-it("gives the key to the first action that is possible, and none on a spacewalk to fly", () => {
+it("keeps the key for actions free of the autopilot, which has its own, and none on a spacewalk", () => {
   const c = world(),
     input = {
       from,
@@ -193,7 +193,7 @@ it("gives the key to the first action that is possible, and none on a spacewalk 
   const gate = targetView(c, "space:gate:g", input)!;
   expect(gate.rows.map(({ id, allowed, key }) => [id, allowed, key])).toEqual([
     ["gate-open", false, undefined],
-    ["fly", true, "E"],
+    ["fly", true, "P"],
   ]);
   expect(
     targetView(c, "space:gate:g", {

@@ -1013,6 +1013,14 @@ export function createGameUI(
       factions.show();
       return true;
     }
+    // The autopilot flies to what is selected. Without that, to the waypoint.
+    if (on("autopilot") && !state.tactical?.active) {
+      const way = targetView()?.rows.find((r) => r.key === "P" && r.allowed);
+      if (way) {
+        currentActions.target!.choose(way.id);
+        return true;
+      }
+    }
     if (
       (on("target-next") || on("target-previous")) &&
       (state.seated || state.eva) &&

@@ -725,9 +725,13 @@ export function targetView(
             },
       );
   }
-  // The docking control has the key while it offers something.
+  // The docking control has the key while it offers something. Flying there has the key of the
+  // autopilot: whoever wants to stand up in open space must not fly off instead.
+  const flight = (id: string) => id === FLY || id === STOP_FLIGHT;
   const first =
-    docking && dockingKey(docking) ? -1 : rows.findIndex((row) => row.allowed);
+    docking && dockingKey(docking)
+      ? -1
+      : rows.findIndex(({ id, allowed }) => allowed && !flight(id));
   return {
     id: key,
     chip,
@@ -736,7 +740,7 @@ export function targetView(
     docking,
     rows: rows.map((row, i) => ({
       ...row,
-      key: i === first ? "E" : undefined,
+      key: i === first ? "E" : flight(row.id) && row.allowed ? "P" : undefined,
     })),
   };
 }
