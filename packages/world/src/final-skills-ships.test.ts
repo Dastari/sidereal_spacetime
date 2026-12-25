@@ -330,4 +330,12 @@ test("a convoy jumps together at the pace of the slowest ship, and only those wh
     "opening",
     "opening",
   ]);
+  // Both come out beside each other, also the second one.
+  for (let i = 0; i < 40 && drive(p.shipId).phase !== "cooldown"; i++)
+    p.seconds(1);
+  const [a, b] = [p.shipId, mate.shipId].map((id) =>
+    p.db.shipWorldMotion.shipId.find(id),
+  );
+  expect(Math.hypot(a.x - from.x, a.y - from.y)).toBeGreaterThan(60_000);
+  expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(200);
 });
