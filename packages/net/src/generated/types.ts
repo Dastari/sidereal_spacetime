@@ -504,6 +504,8 @@ export const CharacterQuest = __t.object("CharacterQuest", {
   startedMs: __t.f64(),
   finished: __t.u32(),
   finishedMs: __t.f64(),
+  endsMicros: __t.u64(),
+  failed: __t.string(),
 });
 export type CharacterQuest = __Infer<typeof CharacterQuest>;
 
@@ -3096,6 +3098,9 @@ export const OwnQuest = __t.object("OwnQuest", {
   },
   leadsTo: __t.string(),
   music: __t.string(),
+  startedMicros: __t.u64(),
+  endsMicros: __t.u64(),
+  failed: __t.string(),
 });
 export type OwnQuest = __Infer<typeof OwnQuest>;
 
@@ -3284,6 +3289,20 @@ export type OwnSpaceBodies = __Infer<typeof OwnSpaceBodies>;
 export const OwnStationAdmission = __t.object("OwnStationAdmission", {});
 export type OwnStationAdmission = __Infer<typeof OwnStationAdmission>;
 
+export const OwnStationAlarm = __t.object("OwnStationAlarm", {});
+export type OwnStationAlarm = __Infer<typeof OwnStationAlarm>;
+
+export const OwnStationAlarmRow = __t.object("OwnStationAlarmRow", {
+  stationId: __t.string(),
+  deck: __t.u32(),
+  room: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  sinceMs: __t.f64(),
+  untilMs: __t.f64(),
+});
+export type OwnStationAlarmRow = __Infer<typeof OwnStationAlarmRow>;
+
 export const OwnStationBerth = __t.object("OwnStationBerth", {});
 export type OwnStationBerth = __Infer<typeof OwnStationBerth>;
 
@@ -3354,6 +3373,17 @@ export type OwnStationVisit = __Infer<typeof OwnStationVisit>;
 
 export const OwnStationWarnings = __t.object("OwnStationWarnings", {});
 export type OwnStationWarnings = __Infer<typeof OwnStationWarnings>;
+
+export const OwnStationWork = __t.object("OwnStationWork", {});
+export type OwnStationWork = __Infer<typeof OwnStationWork>;
+
+export const OwnStationWorkRow = __t.object("OwnStationWorkRow", {
+  id: __t.string(),
+  npcId: __t.string(),
+  name: __t.string(),
+  ready: __t.bool(),
+});
+export type OwnStationWorkRow = __Infer<typeof OwnStationWorkRow>;
 
 export const OwnStations = __t.object("OwnStations", {});
 export type OwnStations = __Infer<typeof OwnStations>;
@@ -5468,6 +5498,17 @@ export const StationAdmissionStatus = __t.object("StationAdmissionStatus", {
 });
 export type StationAdmissionStatus = __Infer<typeof StationAdmissionStatus>;
 
+export const StationAlarm = __t.object("StationAlarm", {
+  stationId: __t.string(),
+  deck: __t.u32(),
+  room: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  sinceMs: __t.f64(),
+  untilMs: __t.f64(),
+});
+export type StationAlarm = __Infer<typeof StationAlarm>;
+
 export const StationAttacker = __t.object("StationAttacker", {
   id: __t.string(),
   stationId: __t.string(),
@@ -6242,6 +6283,23 @@ export const StationWarning = __t.object("StationWarning", {
   armed: __t.bool(),
 });
 export type StationWarning = __Infer<typeof StationWarning>;
+
+export const StationWork = __t.object("StationWork", {
+  characterId: __t.string(),
+  owner: __t.identity(),
+  stationId: __t.string(),
+  get people() {
+    return __t.array(StationWorkEntry);
+  },
+});
+export type StationWork = __Infer<typeof StationWork>;
+
+export const StationWorkEntry = __t.object("StationWorkEntry", {
+  npcId: __t.string(),
+  name: __t.string(),
+  ready: __t.bool(),
+});
+export type StationWorkEntry = __Infer<typeof StationWorkEntry>;
 
 export const StorageBinding = __t.object("StorageBinding", {
   id: __t.string(),

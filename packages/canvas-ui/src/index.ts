@@ -166,6 +166,8 @@ import {
   createTalkWindow,
   drawQuestTracker,
   drawWarning,
+  drawWorkMark,
+  questClockRevision,
   type QuestView,
   type TalkActions,
   type TalkView,
@@ -173,6 +175,8 @@ import {
   WARNING_H,
   warningRect,
   warningRevision,
+  type WorkMark,
+  workMarkRevision,
   type WarningView,
 } from "./talk";
 import {
@@ -502,6 +506,8 @@ export type GameUIActions = FireActions &
     talk?: TalkActions & TalkWindowOptions & { read(): TalkView | undefined };
     /** Active scripted station scene (#876): fade curtain, title and always-skippable control. */
     scene?: () => SceneOverlayView | undefined;
+    /** People near by who have work for the player, above their heads (#879). */
+    workMarks?: () => readonly WorkMark[];
     /** The quests, of which the followed ones show at the edge. */
     quests?: () => readonly QuestView[];
     audio?: (patch: Partial<AudioMix>) => void;
@@ -1262,11 +1268,17 @@ export function createGameUI(
         : "") +
       (talk ? `talk:${talk.key}${talk.pending}${talk.connected}` : "") +
       noticeMeterRevision(noticedState()) +
+      (state.hasActor && !menu
+        ? questClockRevision(currentActions.quests?.() ?? [])
+        : "") +
       // The seconds of a station's warning.
       (state.stationNotice?.kind === "attacker"
         ? stationWayNotice(state.stationNotice).text
         : "");
-    following = speechRevision(speechNow()) + tipRevision();
+    following =
+      speechRevision(speechNow()) +
+      workMarkRevision(marksNow()) +
+      tipRevision();
     if (showHatches()) return cue;
     if (menu || kitGallery.isOpen() || actions.readService?.()) {
       following = "";
@@ -1347,6 +1359,21 @@ export function createGameUI(
           ...said,
           x: said.x / ui.scale,
           y: said.y / ui.scale,
+        }))
+      : [];
+  /** Not in a conversation: then the person speaks for themselves. */
+  const marksNow = (): readonly WorkMark[] =>
+    state.hasActor &&
+    state.connected &&
+    !menu &&
+    !inventory?.isOpen() &&
+    !actions.readService?.() &&
+    !currentActions.scene?.() &&
+    !currentActions.talk?.read()
+      ? (currentActions.workMarks?.() ?? []).map((mark) => ({
+          ...mark,
+          x: mark.x / ui.scale,
+          y: mark.y / ui.scale,
         }))
       : [];
   const dockingState = () =>
@@ -2164,6 +2191,13 @@ export function createGameUI(
         });
         if (box) placedBubbles.push(box);
       }
+      for (const mark of marksNow())
+        ui.follow(() =>
+          drawWorkMark(ui, mark, {
+            bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
+            avoid: [...(tipAt ? [tipAt] : []), ...placedBubbles],
+          }),
+        );
     }
     if (docked || tipDocked) ui.followWhole();
     tipDocked = !!docked;
