@@ -127,7 +127,12 @@ describe("goods and talk", () => {
   const at = (npcId: string) => (stand(1, npcId), start(1, npcId), talk());
   test("wherever goods can be asked for, that is the first answer", () => {
     for (const [id, rule] of Object.entries(DIALOGUES))
-      for (const [name, { choices }] of Object.entries(rule.nodes)) {
+      for (const [name, { choices, quest }] of Object.entries(rule.nodes)) {
+        // An offer of work asks for a yes or a no, and the yes is the first key.
+        if (quest) {
+          expect(choices[0]!.kind, `${id} ${name}`).toBe("quest");
+          continue;
+        }
         const goods = choices.findIndex((c) => c.kind === "shop");
         expect(goods, `${id} ${name}`).toBe(0);
         expect(choices[0]!.when).toBeUndefined();

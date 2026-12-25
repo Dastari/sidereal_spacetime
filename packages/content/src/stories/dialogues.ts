@@ -3,7 +3,8 @@
  * a published dialogue of the same id takes the place of one. Only the server reads this folder.
  *
  * Who sells something shows the goods at once when there is nothing new to say (`quiet`), and news
- * is told one time. Wherever the goods can be asked for, that is the first answer.
+ * is told one time. Wherever the goods can be asked for, that is the first answer; an offer of work
+ * asks only for a yes or a no.
  */
 import type {
   Condition,
@@ -87,7 +88,6 @@ const questNodes = (
     text: q.offer,
     quest: q.quest,
     choices: [
-      goods,
       {
         id: "accept",
         kind: "quest",
@@ -148,6 +148,8 @@ function keeper(p: {
   /** Their first words are worth hearing before the goods. */
   greets?: boolean;
   news?: readonly News[];
+  /** The quest that leads new players here for work. */
+  newcomers?: string;
 }): Dialogue {
   const news = p.news ?? [],
     quests = p.quests ?? [],
@@ -200,6 +202,20 @@ function keeper(p: {
             ]
           : [],
       ),
+      // A new player who looks for work gets the words before the goods.
+      ...(p.newcomers
+        ? [
+            {
+              when: {
+                all: [
+                  heard("met"),
+                  { is: "quest", quest: p.newcomers, state: "active" },
+                ],
+              } as const,
+              go: "again",
+            },
+          ]
+        : []),
       { when: heard("met"), go: "again", quiet: true },
       { go: "hello", quiet: true },
     ],
@@ -345,12 +361,13 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     work: "Bad. People buy a map in their head and nothing in a bag.",
     tip: "The {place:keystone.atrium}. Go there. Everybody else does, and they leave me alone while they are at it.",
     greets: true,
+    newcomers: "first-job",
     quests: [
       {
         quest: "find-your-feet",
-        ask: "Can you show me round?",
+        ask: "Do you have work for me?",
         offer:
-          "No. I have a shop. But I pay you to do it yourself, if it means that I never have to draw that map again.",
+          "For somebody who does not know the way round here? Learn it first. I pay you for that, if it means that I never have to draw that map again.",
         accept: "All right, I will look round.",
         started:
           "Start at the {place:keystone.atrium}. Follow the signs on the walls. That is what they are for.",

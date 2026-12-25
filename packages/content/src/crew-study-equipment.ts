@@ -109,7 +109,7 @@ export const STUDY_CLOTHING: readonly StudyWearable[] = [
   ...(["chest", "shoulders", "back"] as const).map((slot) =>
     wearable(
       `t0-${slot}`,
-      `Civilian ${slot} layer (T0)`,
+      `Civilian ${slot} layer`,
       slot,
       `armor.${slot}.t0`,
       `captain-${slot}`,

@@ -197,7 +197,7 @@ test("a filtered occupied compartment rejects spare-cell drops and supports movi
   );
   expect(inventoryPlacement(state, other, rack, 0, 2, false)).toBeUndefined();
   draw();
-  hit("filter-rack-Armor").action?.();
+  hit("filter-rack-Armour").action?.();
   hit("item-inventory-instance").action?.();
   draw();
   expect(hit("slot-rack-0-0").label).toMatch(/Occupied/);

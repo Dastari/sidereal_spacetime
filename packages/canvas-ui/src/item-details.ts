@@ -61,7 +61,7 @@ import { palette, type CanvasUI } from "./toolkit";
 export const ITEM_CATEGORIES = [
   "All",
   "Weapons",
-  "Armor",
+  "Armour",
   "Tools",
   "Supplies",
   "Storage",
@@ -165,7 +165,7 @@ export function itemCategory(d: InventoryDefinition): ItemCategory {
   return d.storage
     ? "Storage"
     : d.characterComponentId || d.wardrobeId
-      ? "Armor"
+      ? "Armour"
       : d.category
         ? HANDHELD_TABS[d.category]
         : "Supplies";

@@ -87,6 +87,28 @@ it("offers the better one with its own price when the common one is sold out", (
   expect(f.actions.buy).toHaveBeenCalledWith("rifle", 1, 1080, "uncommon");
 });
 
+it("goes on with the next quality when the last common one was bought", () => {
+  const f = open("weapons");
+  f.click("Rifles");
+  f.click("shop-good-rifle");
+  f.click("shop-buy");
+  expect(f.actions.buy).toHaveBeenLastCalledWith("rifle", 1, 720, "common");
+  f.state.goods = f
+    .view()
+    .goods.map((g) =>
+      g.definition.id === "rifle" && g.quality === "common"
+        ? { ...g, left: 0 }
+        : g,
+    );
+  f.paint();
+  expect(f.find("shop-buy").label).not.toMatch(/Sold out/);
+  f.click("shop-buy");
+  expect(f.actions.buy).toHaveBeenLastCalledWith("rifle", 1, 1080, "uncommon");
+  // Who presses a quality themselves sees that one, also when it is gone.
+  f.click("Common");
+  expect(f.find("shop-buy").label).toMatch(/Sold out/);
+});
+
 describe("quartermaster", () => {
   const said = (f: ReturnType<typeof open>) => {
     const drawn: string[] = [];

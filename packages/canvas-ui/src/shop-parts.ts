@@ -264,13 +264,7 @@ export function drawShopFront(
     end -= 12;
   };
   const tight = r.w < 520;
-  if (view.talk)
-    beside(
-      "-talk",
-      tight ? "Talk" : "Back to the talk",
-      "secondary",
-      view.talk,
-    );
+  if (view.talk) beside("-talk", "Talk", "secondary", view.talk);
   if (view.service)
     beside(
       "-service",

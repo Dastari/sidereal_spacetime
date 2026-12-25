@@ -234,7 +234,7 @@ describe("the authored quests", () => {
 describe("a quest from the first talk to the pay", () => {
   test("is offered, accepted, counted step by step and paid one time", () => {
     start(GENERAL);
-    choose("Can you show me round?");
+    choose("Do you have work for me?");
     const { offer } = talk();
     expect(offer).toMatchObject({
       questId: "find-your-feet",
@@ -283,7 +283,7 @@ describe("a quest from the first talk to the pay", () => {
     // Never again.
     start(GENERAL);
     expect(talk().choices.map((c: any) => c.text)).not.toContain(
-      "Can you show me round?",
+      "Do you have work for me?",
     );
   });
   test("things are handed over from the pack, and test copies do not count", () => {
@@ -336,7 +336,7 @@ describe("a quest from the first talk to the pay", () => {
   });
   test("can be given up from anywhere, and begins from the start again", () => {
     start(GENERAL);
-    choose("Can you show me round?");
+    choose("Do you have work for me?");
     choose("All right, I will look round.");
     inRoom("atrium");
     abandonQuest(w.as(1), { questId: "find-your-feet" });
@@ -345,7 +345,7 @@ describe("a quest from the first talk to the pay", () => {
       "You have no such quest",
     );
     start(GENERAL);
-    choose("Can you show me round?");
+    choose("Do you have work for me?");
     choose("All right, I will look round.");
     expect(quests()[0].steps).toHaveLength(1);
   });
@@ -375,7 +375,7 @@ describe("the first job of a new player", () => {
   };
   const takeTheRound = () => {
     start(GENERAL);
-    choose("Can you show me round?");
+    choose("Do you have work for me?");
     choose("All right, I will look round.");
   };
   beforeEach(() => {
@@ -711,7 +711,7 @@ describe("limits and changes", () => {
 
     // Populate character-bound rule tables and verify cleanup removes all of them.
     start(GENERAL);
-    choose("Can you show me round?");
+    choose("Do you have work for me?");
     choose("All right, I will look round.");
     w.db.ruleReceipt.insert({
       id: "r1",

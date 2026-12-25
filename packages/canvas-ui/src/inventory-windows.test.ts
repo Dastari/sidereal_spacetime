@@ -867,7 +867,7 @@ test("filters and search dim occupied footprints without changing source data", 
   board.open("inventory");
   draw();
   const before = JSON.stringify(state);
-  hit("filter-inventory-Armor").action?.();
+  hit("filter-inventory-Armour").action?.();
   draw();
   expect(hit("item-inventory-gun").disabled).toBe(true);
   hit("filter-inventory-All").action?.();
@@ -1679,7 +1679,7 @@ test("a sparse locker can be entered even when all matches are offscreen, scroll
   expect(ui.focus).toBe("item-crate-a");
   board.scroll(-Infinity);
   draw();
-  hit("filter-crate-Armor").action?.();
+  hit("filter-crate-Armour").action?.();
   draw();
   expect(ui.hits.some((h) => h.grid)).toBe(false);
 });
