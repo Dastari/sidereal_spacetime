@@ -109,6 +109,23 @@ describe("finding a place", () => {
               }
       }
   });
+  it("begins at the door of a lift, for somebody in it and on the deck it brings them to", () => {
+    const lift = plan.links.find(({ id }) => id === "l1-lift-3")!,
+      [x0, y0, x1, y1] = lift.rect,
+      place = { wing: "main", deck: 3, room: "ring" },
+      inside = stationGuide(
+        ways,
+        { ...place, at: [x0 + 0.8, y0 + 1] },
+        "guild",
+      )!,
+      below = { wing: "main", deck: 2, room: "atrium" },
+      up = stationGuide(ways, { ...below, at: [x0 - 2, y0 + 2] }, "guild")!,
+      door = [x1, (y0 + y1) / 2];
+    expect(inside.legs[0]!.points[0]).toEqual(door);
+    expect(up.legs.map(({ deck }) => deck).slice(0, 2)).toEqual([2, 3]);
+    expect(up.legs[1]!.points[0]).toEqual(door);
+    expect(up.legs[1]!.points.length).toBeGreaterThan(1);
+  });
   it("shows every room and berth of a deck, in one frame for all decks", () => {
     const decks = [...new Set(plan.rooms.map((room) => room.deck))];
     const scenes = decks.map((deck) => deckScene(plan, "main", deck));

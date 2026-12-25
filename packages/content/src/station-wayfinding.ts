@@ -908,12 +908,21 @@ export function stationGuide(
     path = ways.walk(place, to);
   if (!path) return;
   const legs: StationGuideLeg[] = [];
-  let at = from.at,
+  // Somebody in a lift leaves it by its door.
+  const lift = ways.plan.links.find(
+    (link) =>
+      link.wing === from.wing &&
+      link.stops.some((s) => s.deck === from.deck && s.side) &&
+      crosses(from.at, from.at, link.rect),
+  );
+  let at = lift ? linkFront(lift, from.deck) : from.at,
     room = from.room,
-    axis: "x" | "y" | undefined;
+    axis: "x" | "y" | undefined,
+    arrived: WayNode | undefined;
   for (const [i, node] of path.entries()) {
     const onward = path[i + 1];
-    if (node.rooms.includes(room) || legs.length === 0) {
+    // The far end of a lift, stair or joint is where the next stretch begins, not one of its own.
+    if (node !== arrived && (node.rooms.includes(room) || legs.length === 0)) {
       const jump =
         onward &&
         node.link &&
@@ -939,14 +948,17 @@ export function stationGuide(
     }
     at = node.at;
     axis = node.axis;
+    arrived = undefined;
     // Into the room this node shares with the next one, or the last room.
     const target = onward ? onward.rooms : [to];
     if (node.kind === "door")
       room =
         node.rooms.find((id) => id !== room && target.includes(id)) ??
         node.rooms.find((id) => id !== room)!;
-    else if (onward && node.across.some(({ node: id }) => id === onward.id))
+    else if (onward && node.across.some(({ node: id }) => id === onward.id)) {
       room = onward.rooms[0];
+      arrived = onward;
+    }
   }
   // A few steps into the room, so the line ends inside the door.
   const last = path.at(-1),
@@ -1029,9 +1041,9 @@ function roundLinks(
   links: readonly StationRect[],
   room?: StationRect,
 ): StationPoint[] {
-  const free = (a: StationPoint, b: StationPoint) =>
-      !links.some((rect) => crosses(a, b, rect)),
-    [from, to] = [way[0]!, way.at(-1)!];
+  const [from, to] = [way[0]!, way.at(-1)!],
+    free = (a: StationPoint, b: StationPoint) =>
+      !links.some((rect) => crosses(a, b, rect));
   if (!room || way.every((p, i) => !i || free(way[i - 1]!, p))) return way;
   // Every line past a side of one of them, and of the two ends: the shortest way with few turns.
   const lines = (i: 0 | 1) => [

@@ -296,6 +296,10 @@ it("points from every place to where the followed quest goes on", () => {
   expect(
     questLead({ target, stations, spot: gangway }).deck!.distance,
   ).toBeGreaterThan(20);
+  // In the lift that hangs over the hall: out by its door, not through its glass.
+  const lift = { station, deck: 3, x: 149, y: 91 },
+    out = questLead({ target, stations, spot: lift }).deck!;
+  expect(out).toMatchObject({ label: "Go here", deck: 3 });
   const helmward = { target: targetOf("helm"), stations, spot: here },
     ownShip = { deck: 2, x: at.x + 1, y: at.y };
   expect(questLead(helmward)).toEqual({});
