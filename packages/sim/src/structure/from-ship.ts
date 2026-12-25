@@ -132,6 +132,28 @@ const HOLLOWS: Partial<
   crystalline: "clean",
   industrial: "heavy",
 };
+/** The engine pod whose edge this is. */
+function podUnder(
+  geoms: readonly ReturnType<typeof volumeGeometry>[],
+  main: string,
+  [x, y]: Pt2,
+) {
+  const pod = geoms.find(
+    ({ volume, outline }) =>
+      volume.id !== main &&
+      outline?.outer.some((a, i, all) => {
+        const b = all[(i + 1) % all.length]!;
+        return (
+          Math.abs(
+            Math.hypot(x - a[0], y - a[1]) +
+              Math.hypot(x - b[0], y - b[1]) -
+              Math.hypot(b[0] - a[0], b[1] - a[1]),
+          ) < 1e-3
+        );
+      }),
+  );
+  return pod && { pod: pod.z[0] };
+}
 /** Goods go over a loader: only a hatch for people has stairs. */
 const PEOPLE_DOOR = 2,
   GOODS = /cargo|stores|ore|freight|hold/;
@@ -301,6 +323,7 @@ export function structureOfShip(
         id: String(i),
         size,
         frame: { x, y, turn: (turn * Math.PI) / 180 },
+        ...podUnder(geoms, main ?? "", [x, y]),
       })),
       stairs: stairsOfDoors(
         geoms

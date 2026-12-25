@@ -1,0 +1,143 @@
+import { describe, expect, it } from "vitest";
+import { prefabById } from "@sidereal/content/prefabs";
+import { SHIP_STRUTS } from "@sidereal/content/ship-landing";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { structureOfShip } from "./from-ship";
+import {
+  groundUnder,
+  settle,
+  stairsOf,
+  stairsPieces,
+  stairsPose,
+  STRUTS,
+  strutPieces,
+  strutPose,
+  type MovingPiece,
+  type PiecePose,
+  type StrutSize,
+} from "./landing";
+import { strutPlaces } from "./landing-places";
+import { corner, layerErrors, TEXELS, toPlan } from "./layers";
+import { holds } from "./outline";
+
+const catalog = defaultPrefabComponentCatalog(),
+  ship = (id: string) => structureOfShip(prefabById(id)!, catalog),
+  /** Lowest point of a piece where it is, texels. */
+  lowest = ({ layers }: MovingPiece, { at, x, y, z }: PiecePose) =>
+    Math.min(
+      ...layers.flatMap((l) =>
+        l.points.flatMap((p) =>
+          [l.from, l.to].map((t) => {
+            const [a, b, c] = corner(l.axis, p, t);
+            return at[2] + a * x[2] + b * y[2] + c * z[2];
+          }),
+        ),
+      ),
+    ),
+  under = (pieces: MovingPiece[], poses: Record<string, PiecePose>) =>
+    Math.min(
+      ...pieces.flatMap((piece) =>
+        poses[piece.name] ? [lowest(piece, poses[piece.name]!)] : [],
+      ),
+    );
+
+describe("struts and stairs", () => {
+  it("every piece can be built", () => {
+    for (const size of ["S", "M", "L"] as const)
+      for (const { name, layers } of strutPieces(size))
+        expect(layerErrors(layers), `${size} ${name}`).toEqual([]);
+    for (const steep of [true, false])
+      for (const { name, layers } of stairsPieces(steep))
+        expect(layerErrors(layers), name).toEqual([]);
+  });
+  it("feet stand on the ground, and nothing goes through it on the way", () => {
+    for (const size of ["S", "M", "L"] as StrutSize[]) {
+      const { ground, travel } = STRUTS[size],
+        pieces = strutPieces(size);
+      expect(under(pieces, strutPose(size, 1, 1))).toBeCloseTo(ground, 5);
+      // Without weight they reach further down: the hull is that much higher.
+      expect(under(pieces, strutPose(size, 1, 0))).toBeCloseTo(
+        ground - travel,
+        5,
+      );
+      for (let out = 0; out < 1; out += 0.05)
+        expect(
+          under(pieces, strutPose(size, out, 0)),
+          `${size} ${out}`,
+        ).toBeGreaterThan(ground - travel - 0.01);
+    }
+  });
+  it("stairs end on the ground with steps of one height", () => {
+    for (const steep of [true, false]) {
+      const { ground, top, steps } = stairsOf(steep),
+        down = stairsPose(steep, 1),
+        heights = [
+          top,
+          ...Array.from(
+            { length: steps - 1 },
+            (_, k) => down[`step${k + 1}`]!.at[2],
+          ),
+          ground,
+        ];
+      for (let k = 1; k < heights.length; k++)
+        expect(heights[k - 1]! - heights[k]!).toBeCloseTo(
+          (top - ground) / steps,
+          5,
+        );
+      expect(Math.abs(under(stairsPieces(steep), down) - ground)).toBeLessThan(
+        3,
+      );
+      // Under way they stay level, and off the ground.
+      for (let out = 0; out < 1; out += 0.1) {
+        const pose = stairsPose(steep, out);
+        expect(pose.step1!.z).toEqual([0, 0, 1]);
+        expect(under(stairsPieces(steep), pose)).toBeGreaterThan(ground - 3);
+      }
+    }
+  });
+  it("the ship comes to rest on them", () => {
+    expect(settle(0)).toBe(0);
+    expect(settle(3)).toBeCloseTo(1, 3);
+    // It swings a little, not much.
+    const most = Math.max(
+      ...Array.from({ length: 60 }, (_, i) => settle(i / 20)),
+    );
+    expect(most).toBeGreaterThan(1.03);
+    expect(most).toBeLessThan(1.3);
+  });
+  it("each ship stands on pairs around its middle, clear of its doors", () => {
+    for (const [id, places] of Object.entries(SHIP_STRUTS)) {
+      const input = ship(id),
+        doors = input.mounts.filter(({ door }) => door),
+        xs = input.volumes.flatMap(({ outline }) => outline.map((p) => p[0])),
+        middle = (Math.min(...xs) + Math.max(...xs)) / 2;
+      expect(places.length, id).toBeGreaterThanOrEqual(4);
+      expect(input.stairs, id).toHaveLength(1);
+      expect(Math.min(...places.map(([, x]) => x)), id).toBeLessThan(middle);
+      expect(Math.max(...places.map(([, x]) => x)), id).toBeGreaterThan(middle);
+      for (const { size, frame } of input.struts!) {
+        const [ix, iy] = toPlan(frame, 0, 6),
+          [ox, oy] = toPlan(frame, 0, STRUTS[size].out);
+        const over = (x: number, y: number) =>
+          input.volumes.some(
+            ({ outline, z }) => z[0] < 10 && holds(outline, x, y),
+          );
+        expect(over(ix, iy), `${id} ${frame.x} is under the ship`).toBe(true);
+        expect(over(ox, oy), `${id} ${frame.x} foot shows`).toBe(false);
+        for (const { at, cells } of doors) {
+          const dx = at[0] - frame.x,
+            dy = at[1] - frame.y,
+            along = dx * Math.cos(frame.turn) + dy * Math.sin(frame.turn),
+            off = dy * Math.cos(frame.turn) - dx * Math.sin(frame.turn);
+          if (Math.abs(off) < 0.1)
+            expect(Math.abs(along), `${id} ${frame.x}`).toBeGreaterThan(
+              cells[0] / 2 + STRUTS[size].half / TEXELS,
+            );
+        }
+      }
+      // A changed hull asks the rule: it finds places as good for the same ship.
+      expect(strutPlaces(input).length, id).toBe(places.length);
+    }
+    expect(groundUnder(true)).toBeGreaterThan(groundUnder(false));
+  });
+});

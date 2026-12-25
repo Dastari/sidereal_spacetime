@@ -27,9 +27,9 @@ export const SHIP_STRUTS: Readonly<Record<string, readonly ShipStrutPlace[]>> =
       ["S", 6, 3, 180],
     ],
     "fed.l.kestrel-plan": [
-      ["L", 4.25, -4, 0],
-      ["L", 4.25, 4, 180],
-      ["L", 15.25, -6, 0],
+      ["L", 3.25, -10, 0],
+      ["L", 3.25, 10, 180],
+      ["L", 14.5, -6, 0],
       ["L", 16.75, 6, 180],
       ["L", 29.75, -4, 0],
       ["L", 29.75, 4, 180],

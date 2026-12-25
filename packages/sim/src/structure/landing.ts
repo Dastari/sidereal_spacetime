@@ -23,6 +23,8 @@ export interface StructureStrut {
   id: string;
   size: StrutSize;
   frame: StructureFrame;
+  /** Under an engine pod, which ends higher than the hull: its underside. */
+  pod?: number;
 }
 export interface StructureStairs {
   /** The door that they belong to. */
@@ -275,7 +277,7 @@ const CHEEK = 2.6,
 /** What is fixed to the hull: the housing with its doors shut. */
 export function strutHousing(
   out: BuiltStructure,
-  { size, frame, id }: StructureStrut,
+  { size, frame, id, pod }: StructureStrut,
 ) {
   const { house, half } = STRUTS[size],
     pen = new Pen(out, "outside", frame, `gear:${id}`),
@@ -294,6 +296,31 @@ export function strutHousing(
       skin: "plain",
     },
   );
+  if (pod !== undefined) {
+    // A pylon joins it to the pod.
+    const [front, back] = [p0[0] + 1.6, p5[0] - 1];
+    pen.box(
+      "gear.pylon",
+      "plate",
+      "secondary",
+      "along",
+      [-half + 1.4, half - 1.4],
+      [front, back],
+      [p0[1] - 1, pod + 4],
+      { soft: SOFT, cut: 2, skin: "plain" },
+    );
+    for (const s of [-1, 1])
+      pen.box(
+        "gear.pylon",
+        "plate",
+        "primary",
+        "across",
+        [s * half * 0.56 - half * 0.2, s * half * 0.56 + half * 0.2],
+        [Math.round(front) - 2, Math.round(front) + 2],
+        [Math.round(p0[1]) + 1, pod + 1],
+        { soft: SOFT, cut: 1.5, skip: ">", skin: "plain" },
+      );
+  }
   // Two strong cheeks carry it.
   const wide = (by: number): P2[] => [
     [p0[0] - by, p0[1]],
@@ -574,7 +601,7 @@ export function strutPieces(size: StrutSize, fine = true): MovingPiece[] {
             ],
             { skin: "plain", shade: 1.5 },
           );
-      d.bar("yoke", "secondary", [u, 0], r * 1.62, [-r * 0.7, r * 1.55], {
+      d.bar("yoke", "secondary", [u, 0], r * 1.62, [-r * 0.35, r * 1.55], {
         soft: FINE,
         skin: "plain",
       });
@@ -992,9 +1019,9 @@ export function strutPose(
     } = STRUTS[size],
     w = half - CHEEK,
     open = step(0, 0.32, out),
-    push = step(0.2, 0.78, out),
-    level = step(0.5, 0.82, out),
-    toes = step(0.62, 0.96, out),
+    push = step(0.2, 0.88, out),
+    level = step(0.45, 0.74, out),
+    toes = step(0.7, 0.97, out),
     root: P3 = [0, hinge[0], hinge[1]],
     // The ankle stays where it stands; the hull comes down to it.
     stood: P3 = [0, away, ground + foot.high - travel * (1 - load)],
@@ -1007,8 +1034,8 @@ export function strutPose(
     corner = add([0, house[1][0], house[1][1]], normal, WELL + 1),
     poses: Record<string, PiecePose> = {
       well: still([0, 0, 0]),
-      doorA: hinged([-w, corner[1], corner[2]], slope, open * 2.3),
-      doorB: hinged([w, corner[1], corner[2]], slope, -open * 2.3),
+      doorA: hinged([-w, corner[1], corner[2]], slope, open * 2.6),
+      doorB: hinged([w, corner[1], corner[2]], slope, -open * 2.6),
       // The lower door hangs on its inner edge.
       doorC: hinged(
         [0, mix(house[2][0], house[3][0], 0.62), house[2][1] - WELL - 1],

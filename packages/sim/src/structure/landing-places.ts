@@ -2,10 +2,10 @@
  * (owner, 2026-12-26). The plans carry the result, see `@sidereal/content/ship-landing`;
  * a hull that a player has changed asks again. */
 import type { ShipStrutPlace } from "@sidereal/content/ship-landing";
-import type { StructureInput } from "./input";
+import { POD_HEIGHT, type StructureInput } from "./input";
 import { STRUTS, type StrutSize } from "./landing";
 import { TEXELS, toPlan } from "./layers";
-import { curveAt } from "./outline";
+import { curveAt, holds } from "./outline";
 import { frameOf, lengthOf } from "./pen";
 
 /** From this length on, metres, a ship stands on the large ones. */
@@ -29,9 +29,13 @@ interface Place {
 /** Every place, a quarter of a metre apart, on the sides that look to port or starboard. */
 function places(input: StructureInput, size: StrutSize) {
   const reach = STRUTS[size].half + AIR,
+    // The leaves of its own doors open towards the stairs.
+    swing = STRUTS[size].half * (size === "S" ? 0.2 : 0.5),
     out: Place[] = [];
-  for (const { outline, rooms } of input.volumes) {
-    if (!rooms) continue;
+  for (const volume of input.volumes) {
+    const { outline, rooms, z } = volume;
+    // Under the hull itself, or under an engine pod.
+    if (!rooms && z[1] - z[0] < POD_HEIGHT) continue;
     outline.forEach((a, i) => {
       const b = outline[(i + 1) % outline.length]!,
         length = lengthOf(a, b) * TEXELS,
@@ -43,12 +47,28 @@ function places(input: StructureInput, size: StrutSize) {
         const [dx, dy] = [at[0] - a[0], at[1] - a[1]],
           along = (dx * c + dy * s) * TEXELS;
         return door && Math.abs(dy * c - dx * s) < 0.1
-          ? [[along - cells[0] * 8, along + cells[0] * 8] as const]
+          ? [
+              [
+                along - cells[0] * 8 - swing,
+                along + cells[0] * 8 + swing,
+              ] as const,
+            ]
           : [];
       });
       for (let u = Math.ceil(reach / 4) * 4; u <= length - reach; u += 4) {
         if (doors.some(([p, q]) => u + reach > p && u - reach < q)) continue;
-        const [x, y] = toPlan(frame, u, 0);
+        const [x, y] = toPlan(frame, u, 0),
+          [px, py] = toPlan(frame, u, -4);
+        // Another part of the ship stands before it, or hangs over the foot.
+        if (
+          input.volumes.some(
+            (v) =>
+              v !== volume &&
+              v.z[1] - v.z[0] >= POD_HEIGHT &&
+              holds(v.outline, px, py),
+          )
+        )
+          continue;
         out.push({ x, y, turn: frame.turn });
       }
     });
