@@ -1065,6 +1065,7 @@ export function pieceView(
                 id: "out",
                 label: "Take out",
                 icon: "remove" as const,
+                hint: "Delete",
                 danger: true,
                 run: act(() => void design.takeOutRoom(room.id)),
               },
