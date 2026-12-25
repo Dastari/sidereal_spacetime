@@ -417,7 +417,7 @@ function armour(
   if (tall && input.front && input.name)
     nameOn(shape, plates, input.name, middle);
   if (tall && input.front && !shape.pen.out.signs.length)
-    sunOn(shape, plates, input);
+    sunOn(shape, plates, input, a.outline);
   if (!tall && !pod && input.front && !input.crystals && !isHorn(input, volume))
     wingOn(shape, plates, input);
   for (const plate of [...plates, ...extraPlates])
@@ -493,11 +493,19 @@ function nameOn(
 function sunOn(
   { pen, top, shapeOf }: RoofShape,
   plates: Plate[],
-  { crystals }: StructureInput,
+  { crystals, checks }: StructureInput,
+  outline: readonly Pt2[],
 ) {
+  const ys = outline.map((p) => p[1]),
+    // The band of checks along both sides stays free.
+    band = checks ? (5 + 2 * checks) / TEXELS : 0,
+    [left, right] = [Math.min(...ys) + band, Math.max(...ys) - band];
   for (const plate of plates) {
-    const [x, y, w, d] = plate.rect;
-    if (plate.slot !== "accent" || Math.min(w, d) < 2) continue;
+    const [x, y, w, d] = plate.rect,
+      from = Math.max(y, left),
+      to = Math.min(y + d, right),
+      size = Math.min(Math.min(w, d) * 0.68, (to - from) * 0.8);
+    if (plate.slot !== "accent" || Math.min(w, d) < 2 || size < 0.8) continue;
     if (shapeOf(plate.rect).length !== 1) continue;
     Object.assign(plate, { kind: "plain", high: HIGH });
     pen.out.names.push({
@@ -505,11 +513,12 @@ function sunOn(
       // Dark on gold, white on red.
       ...(crystals && { light: true }),
       flat: true,
-      at: [x + w / 2, y + d / 2],
+      accent: true,
+      at: [x + w / 2, (from + to) / 2],
       turn: -Math.PI / 2,
       z: (top + HIGH) / TEXELS,
-      w: Math.min(w, d) * 0.68,
-      h: Math.min(w, d) * 0.68,
+      w: size,
+      h: size,
     });
   }
 }

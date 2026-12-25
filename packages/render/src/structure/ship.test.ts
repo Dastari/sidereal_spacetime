@@ -23,6 +23,10 @@ import { hasShipFinishes } from "../prefab-ship/ship-finishes";
 import { darkCover } from "../prefab-ship/remote-dark";
 import { pressureLights } from "../prefab-ship/pressure-light";
 import { playback } from "../orbital-motion";
+import { decalInk } from "../prefab-ship/decals";
+import { buildStructure } from "@sidereal/sim/structure/build";
+import { structureOfShip } from "@sidereal/sim/structure/from-ship";
+import { structureDecals } from "./marks";
 import { createShipStructure } from "./ship";
 import {
   configureShipStructure,
@@ -256,4 +260,26 @@ it("leaves no piece of an inner wall standing over rooms a visitor may not see",
           high++;
     expect(high, id).toBe(0);
   }
+});
+
+it("the badge on a white plate is dark, and clear of the band of checks", () => {
+  const ink = (id: string) => {
+    const doc = prefabById(id)!,
+      badges = structureDecals(
+        buildStructure(structureOfShip(doc, catalog)),
+      ).filter((d) => d.accent);
+    expect(badges, id).not.toHaveLength(0);
+    // The roof is 8 m wide, the band ends 13/16 m from its side.
+    if (id === "cw.s.patrol-plan")
+      for (const { corners } of badges)
+        for (const [, y] of corners)
+          expect(Math.abs(y)).toBeLessThan(4 - 13 / 16);
+    return badges.map((d) => decalInk(doc.theme, d, true, true));
+  };
+  const { inkOnLight, inkOnDark } = SHIP_THEMES.security;
+  expect(inkOnLight).not.toEqual(inkOnDark);
+  expect(ink("cw.s.patrol-plan")).toEqual([inkOnLight, inkOnLight]);
+  // Red plates keep the bright badge.
+  for (const seen of ink("rj.s.jackal-plan"))
+    expect(seen).toEqual(SHIP_THEMES.riftjack.inkOnDark);
 });
