@@ -204,7 +204,7 @@ export function withCockpit(input: StructureInput): StructureInput {
     plan = withGlass({
       ...plain,
       volumes: input.volumes.map((v) =>
-        v === volume ? { ...v, outline: base, glass } : v,
+        v === volume ? { ...v, outline: [...base], glass } : v,
       ),
     }).volumes.find((v) => v.rooms)!;
   return {

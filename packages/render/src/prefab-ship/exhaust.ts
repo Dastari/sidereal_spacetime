@@ -31,6 +31,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { advanceIonHeat, ionColour } from "./ion-colour";
+import { engineLight } from "../structure/switch";
 import {
   EMBER_DENSITY,
   EMBER_LAMP,
@@ -410,6 +411,22 @@ export const jetsFromLayout = (
   throttleBySource: ReadonlyMap<string, number>,
 ): ExhaustJet[] =>
   layout.map((n) => ({ ...n, throttle: throttleBySource.get(n.id) ?? 0 }));
+
+/** The mouths of the main engines and the colour of their light, for the simple version
+ * of a ship (`reliefMesh`). */
+export function enginePoints(
+  scene: Scene,
+  doc: Pick<ShipPrefabDocumentV1, "theme">,
+  nozzles: readonly Omit<ExhaustJet, "throttle">[],
+  mapExhaust: (jets: ExhaustJet[]) => ExhaustJet[] = (jets) => jets,
+) {
+  return {
+    jets: mapExhaust(nozzles.map((n) => ({ ...n, throttle: 1 }))).filter(
+      ({ kind }) => kind === "main",
+    ),
+    colour: ionColour(new Color3(), 0, engineLight(scene, doc)),
+  };
+}
 
 type PlumeShell = {
   /** Closed at the nozzle: the light of the throat. */
