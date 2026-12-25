@@ -5971,13 +5971,13 @@ export default function App({
       const c = connection.current,
         control = movementControl.current;
       const focused = document.hasFocus() && !document.hidden;
-      const automated =
+      const guided =
         seated &&
         (!!live.current.transit ||
           fieldRequest.current === "enter" ||
-          cruise.active ||
           autopilot.active);
-      handover.sync(automated);
+      const automated = guided || (seated && cruise.active);
+      handover.sync(guided ? "guided" : automated ? "cruise" : "");
       ticker.sync(automated && document.hidden);
       const active =
         !!c?.isActive && !!actor?.connected && ready && (focused || automated);
@@ -6084,7 +6084,6 @@ export default function App({
       );
       const goal = autopilot.takeTransit(live.current.evaShipPose);
       if (goal) requestField(true, goal);
-      if (intent.turn) cruise.cancel();
       const throttle =
         auto?.throttle ?? cruise.demand(intent.throttle, relation, suspended);
       if (previous !== autopilot.stage || wasCruising !== cruise.active)
@@ -6372,7 +6371,8 @@ export default function App({
           const active = cruise.active || autopilot.active;
           // Walking off is getting up.
           if (!gui.current?.movementBlocked()) standUp();
-          cruise.cancel();
+          // Cruise goes on in a turn. Only braking ends it.
+          if (!seated || e.code === "KeyS") cruise.cancel();
           autopilot.cancel();
           if (active) refresh((v) => v + 1);
         }

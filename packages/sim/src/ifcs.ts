@@ -721,6 +721,11 @@ export function solveFlight(
 
 /** Extra commanded forward speed only. The ordinary allocator, mass, thrust and collision limits remain in effect. */
 export const CRUISE_SPEED_FACTOR = 3;
+/** The pilot asks for cruise speed along the bow, on a straight course or in a turn. The velocity
+ * follows the bow as fast as the thrust allows, so a sharp turn drifts for a while. */
+export const holdsCruise = (input: { sprint: boolean; throttle: number }) =>
+  input.sprint && input.throttle > 0;
+/** Steady on a straight course at cruise: what supercruise and the autopilot wait for. */
 export function straightCruise(
   motion: { heading: number; vx: number; vy: number; omega: number },
   input: { sprint: boolean; throttle: number; turn: number },

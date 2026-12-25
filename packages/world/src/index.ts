@@ -1723,17 +1723,14 @@ export const setIntent = db.reducer(
     ctx.db.input.characterId.update({
       ...command,
       ...args,
-      // A seated pilot's speed modifier requests straight cruise. Never carry it
+      // A seated pilot's speed modifier requests cruise, also in a turn. Never carry it
       // across the EVA / walking boundary or accept mixed locomotion input.
       sprint:
         args.sprint &&
         !onStair &&
         !evaBody &&
         (controlled
-          ? args.throttle > 0 &&
-            args.turn === 0 &&
-            args.dx === 0 &&
-            args.dy === 0
+          ? args.throttle > 0 && args.dx === 0 && args.dy === 0
           : args.dx !== 0 || args.dy !== 0),
       walkOwedMicros,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,

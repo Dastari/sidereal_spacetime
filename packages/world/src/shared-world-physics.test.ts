@@ -773,13 +773,13 @@ it.each([
   },
 );
 
-it("permits a straight cruise target only for fresh authorized and aligned pilot intent", () => {
+it("gives the cruise limit to a fresh and authorized pilot, also in a turn", () => {
   const solve = vi.spyOn(systemSpace, "stepSystemSpace");
   try {
     for (const [turn, omega, updatedMicros, allowed, factor] of [
       [0, 0, 100n, true, 3],
-      [0.2, 0, 100n, true, 1],
-      [0, 0.2, 100n, true, 1],
+      [0.2, 0, 100n, true, 3],
+      [0, 0.2, 100n, true, 3],
       [0, 0, -500000n, true, 1],
       [0, 0, 100n, false, 1],
     ] as const) {
