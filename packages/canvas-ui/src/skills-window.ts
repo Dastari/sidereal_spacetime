@@ -390,7 +390,7 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
         y += height + gap;
       }
       y += prose(
-        `Experience comes from new map areas (${EXPERIENCE.mapArea}), first visits to stations (${EXPERIENCE.station}), the ${GUN_PLATFORM_NAME} (${EXPERIENCE.sentinel}), enemy ships (${EXPERIENCE.ship.S} to ${EXPERIENCE.ship.XL}) and finished repair bay batches (${EXPERIENCE.batch}, the first of each kind ${EXPERIENCE.firstBatch}).`,
+        `Experience comes from quests, patrols (${EXPERIENCE.patrol}), new map areas (${EXPERIENCE.mapArea}) and stations (${EXPERIENCE.station}), enemy ships (${EXPERIENCE.ship.S} to ${EXPERIENCE.ship.XL}) and the ${GUN_PLATFORM_NAME} (${EXPERIENCE.sentinel}), mining, machine batches (${EXPERIENCE.batch}, the first of each kind ${EXPERIENCE.firstBatch}), new parts on a ship (${EXPERIENCE.fitPart}), and goods you sell that you did not buy in a shop. One hour pays ${number.format(EXPERIENCE.hourlyLimit)} at most.`,
         { x, y: y + 2, w, h: 0 },
         14,
         palette.muted,

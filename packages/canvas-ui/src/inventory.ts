@@ -133,6 +133,7 @@ import {
   drawItemTooltip,
   itemCategory,
   itemDescription,
+  levelRefusal,
   supplyEffect,
   usedAtOnce,
   ITEM_CATEGORIES,
@@ -982,7 +983,12 @@ export function createInventoryUI(
     return true;
   }
   function equipTarget(item: InventoryItem) {
-    if (item.equipmentSlot || (item.quantity ?? 1) !== 1) return;
+    if (
+      item.equipmentSlot ||
+      (item.quantity ?? 1) !== 1 ||
+      levelRefusal(item)
+    )
+      return;
     return definition(item)?.equipSlot;
   }
   let compatibleSlot: ReturnType<typeof equipTarget>;
@@ -1290,7 +1296,9 @@ export function createInventoryUI(
         rect: overlay.rect,
         valid: false,
         framed: true,
-        reason: "This item does not fit that equipment slot",
+        reason:
+          (slot === d?.equipSlot && levelRefusal(item)) ||
+          "This item does not fit that equipment slot",
       };
     }
     const grid = targets.find(
@@ -3098,6 +3106,8 @@ export function createInventoryUI(
           : {
               id: "equip-item",
               icon: "user-check",
+              disabled: !!levelRefusal(item),
+              reason: levelRefusal(item),
               label:
                 d.equipSlot === "back" &&
                 state.items.some((i) => i.equipmentSlot === "back")

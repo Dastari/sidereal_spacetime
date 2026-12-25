@@ -7,6 +7,7 @@ import { buttonWidth, drawButton } from "./kit/display/button";
 import { drawSurface } from "./kit/display/card";
 import { controlHeight } from "./kit/display/layout";
 import { drawText } from "./kit/display/text";
+import { levelRefusal } from "./item-details";
 import { itemRarity } from "./item-frame";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
@@ -18,6 +19,8 @@ export type GearRow = {
   stored: boolean;
   replaces?: string;
   previousMassKg?: number;
+  /** Why it cannot be put on yet. */
+  refusal?: string;
 };
 
 export function availableGear(
@@ -50,6 +53,7 @@ export function availableGear(
       stored: source.scopedCargo ?? !!source.placementId,
       replaces: worn.get(definition.equipSlot)?.name,
       previousMassKg: worn.get(definition.equipSlot)?.massKg,
+      refusal: levelRefusal(item),
     });
   }
   return choices.sort(
@@ -82,7 +86,7 @@ export function drawGearRow(
   equip: () => void,
   disabled = false,
 ) {
-  const { id, definition: d, source, stored, replaces } = row;
+  const { id, definition: d, source, stored, replaces, refusal } = row;
   const key = "gear-equip-" + id;
   const hovered = ui.hover === key || ui.focus === key;
   const action = stored ? "Take & equip" : "Equip";
@@ -100,11 +104,18 @@ export function drawGearRow(
   const x = frame.x + size + 11;
   const room = end - x - 10;
   const comparison = gearMass(row);
-  const swap = replaces
-    ? "Replaces " + replaces
-    : d.equipSlot
-      ? "Empty " + (d.equipSlot === "back" ? "backpack" : d.equipSlot) + " slot"
-      : "";
+  const swap =
+    refusal ??
+    (replaces
+      ? "Replaces " + replaces
+      : d.equipSlot
+        ? `Empty ${d.equipSlot === "back" ? "backpack" : d.equipSlot} slot`
+        : "");
+  const swapColor = refusal
+    ? palette.red
+    : replaces
+      ? palette.gold
+      : palette.muted;
   const line = (text: string, y: number, w: number, color: string) =>
     drawText(ui, text, x, y, { size: 14, color, width: w });
   drawText(ui, d.name, x, r.y + 9, {
@@ -115,9 +126,9 @@ export function drawGearRow(
   });
   if (stacked) {
     line(source + " · " + comparison, r.y + 32, room, palette.muted);
-    line(swap, r.y + 52, room, replaces ? palette.gold : palette.muted);
+    line(swap, r.y + 52, room, swapColor);
   } else {
-    const side = Math.min(150, room * 0.4);
+    const side = refusal ? room * 0.6 : Math.min(150, room * 0.4);
     line(source, r.y + r.h - 26, room - side - 8, palette.muted);
     drawText(ui, comparison, end - 14, r.y + 10, {
       size: 14,
@@ -127,7 +138,7 @@ export function drawGearRow(
     });
     drawText(ui, swap, end - 14, r.y + r.h - 26, {
       size: 14,
-      color: replaces ? palette.gold : palette.muted,
+      color: swapColor,
       align: "right",
       width: side,
     });
@@ -144,7 +155,8 @@ export function drawGearRow(
     },
     equip,
     {
-      disabled,
+      disabled: disabled || !!refusal,
+      reason: refusal,
       description: [action + " " + d.name, source, swap, comparison].join(
         " · ",
       ),

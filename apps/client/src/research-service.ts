@@ -12,9 +12,9 @@ import {
   blueprintOf,
   BLUEPRINTS,
   canStudy,
-  madeLevel,
   MAKE_MICROS,
   RESEARCH_LEVEL,
+  setLevel,
   STUDY_BILL,
   STUDY_MICROS,
 } from "@sidereal/content/research";
@@ -80,7 +80,8 @@ export function openResearchService(
           }
         : undefined,
       study: { needs: needs(STUDY_BILL), takesMs: Number(STUDY_MICROS) / 1000 },
-      make: { takesMs: Number(MAKE_MICROS) / 1000, level: madeLevel(level) },
+      make: { takesMs: Number(MAKE_MICROS) / 1000 },
+      level,
       blueprints: BLUEPRINTS.map((b) => {
         // The weakest piece goes first.
         const [spare] = loose
@@ -95,6 +96,7 @@ export function openResearchService(
           name: b.name,
           picture: inventoryDefinition(b.pieces[1]!.definitionId),
           known: !!row?.blueprints.includes(b.id),
+          makes: setLevel(b, level),
           ...(spare && {
             spare: {
               itemId: spare.i.id,
