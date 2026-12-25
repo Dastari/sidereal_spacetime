@@ -292,19 +292,44 @@ describe("what stops a ship from being built", () => {
         expect(gunFarHull.problems[0]!.text).toMatch(/firing arc/i);
       }
     }
-    // Roof fixed gun arc blocked by a mount placed directly ahead of its boresight:
-    const roofBlocked = structuredClone(WREN_PLAN);
-    roofBlocked.mounts.push({
-      id: "rad-in-gun-arc",
-      component: "radiator.md",
-      attach: "top",
-      at: [10, -1],
-    });
+    // A roof gun fires past the parts on the roof, as the server decides its shots (#815), but not
+    // from a low wing through the hull beside it.
+    const arcs = (change: (ship: typeof WREN_PLAN) => void) => {
+      const ship = structuredClone(WREN_PLAN);
+      change(ship);
+      return fastShipBuildProblems(ship, catalog).flatMap(({ code, ref }) =>
+        code === "gun.arc-blocked" ? [ref] : [],
+      );
+    };
     expect(
-      fastShipBuildProblems(roofBlocked, catalog).some(
-        (p) => p.code === "gun.arc-blocked" && /firing arc/i.test(p.message),
+      arcs((ship) =>
+        ship.mounts.push({
+          id: "dish-in-gun-arc",
+          component: "sensor-dish.md",
+          attach: "top",
+          at: [10, -1],
+        }),
       ),
-    ).toBe(true);
+    ).toEqual([]);
+    const onWing = (facing: "port" | "starboard") =>
+      arcs((ship) => {
+        ship.mountTiles!.push({
+          id: "low",
+          kind: "fixed",
+          size: "SM",
+          at: [2, 4],
+          facing,
+        });
+        ship.mounts.push({
+          id: "low",
+          component: "autocannon.sm",
+          attach: "top",
+          at: [2, 4],
+          tile: "low",
+        });
+      });
+    expect(onWing("starboard")).toHaveLength(1);
+    expect(onWing("port")).toEqual([]);
   });
 
   it("keeps core Federation ship plans free of clearance blocks and never blocks unchanged ship plans", () => {

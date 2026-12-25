@@ -91,22 +91,10 @@ describe("every ship plan", () => {
       },
     ));
 
-  // Outside parts in each other's way, found by the rules of #940. A changed ship is
-  // only refused for new faults, so these stop nobody. Take a line out with its repair.
-  const KNOWN: Record<string, readonly string[]> = {
-    "cry.m.shard-plan": ["rcs-c", "rcs-a", "rcs-b", "plasma"],
-    "rj.m.marauder-plan": ["guns"],
-    "rj.l.maw-plan": ["guns", "missiles-s", "missiles-p", "flak"],
-  };
   it("can be built: every room, bunk, lock and machine works", () =>
     every(
       PLANS.map((ship) => [ship.id, ship] as const),
-      (_, ship) =>
-        expect(
-          shipBuildProblems(ship, catalog).map(({ ref }) =>
-            ref && "id" in ref ? ref.id : ref,
-          ),
-        ).toEqual(KNOWN[ship.id] ?? []),
+      (_, ship) => expect(shipBuildProblems(ship, catalog)).toEqual([]),
     ));
 
   it("is flown from a chair before the console, which one can walk to", () =>
