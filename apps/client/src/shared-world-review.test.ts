@@ -89,9 +89,9 @@ describe("explicit shared-system review join", () => {
     const chars = [{ id: "actor", shipId: "own", connected: true }];
     expect(isInConstructionReview(chars, [])).toBe(false);
     expect(isInConstructionReview(chars, [{ instanceId: "own" }])).toBe(false);
-    expect(
-      isInConstructionReview(chars, [{ instanceId: "review-ship" }]),
-    ).toBe(true);
+    expect(isInConstructionReview(chars, [{ instanceId: "review-ship" }])).toBe(
+      true,
+    );
     expect(
       isInConstructionReview(
         [

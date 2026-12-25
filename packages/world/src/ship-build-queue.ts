@@ -1996,6 +1996,7 @@ export function ownShipBuildQueue(ctx: ReadContext): QueueViewRow[] {
             units: stepWithOrigin.units,
             kind: stepWithOrigin.kind,
             droneLevel: stepWithOrigin.droneLevel ?? 1,
+            durationMicros: stepWithOrigin.durationMicros,
             commands: stepWithOrigin.commands,
             ...(stepWithOrigin.repair
               ? {

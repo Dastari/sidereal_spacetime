@@ -156,7 +156,7 @@ it("holds a listening choice until stopped and fades to the latest zone", async 
     expect.objectContaining({ quantize: "beat" }),
   );
   expect(first.dispose).not.toHaveBeenCalled();
-  await advance(3);
+  await advance(4);
   expect(first.dispose).toHaveBeenCalledOnce();
   beds.dispose();
   expect(second.dispose).toHaveBeenCalledOnce();
@@ -216,13 +216,55 @@ it("rotates station and cabin visits separately and leaves travel for the disclo
   beds.dispose();
 });
 
+const drive = {
+  shipId: "aboard",
+  size: "XL",
+  phase: "charging",
+  charge: 0,
+  powerKw: 2000,
+  fuelL: 20,
+  damaged: false,
+  destroyed: false,
+  dark: false,
+} as const;
+
+it.each([10, 45])(
+  "continues the gate rise through %s seconds of travel and fades home on exit",
+  async (seconds) => {
+    const { beds, first, advance, read } = setup();
+    beds.update({ scene: "helm", jump: "build-up" });
+    await advance();
+    expect(first.play).toHaveBeenCalledWith(
+      expect.objectContaining({ from: 12.8, repeat: true }),
+    );
+    expect(first.load.mock.calls[0]![0].sections[0]).toMatchObject({
+      entry: 7,
+      exit: 23,
+      repeat: true,
+    });
+    await advance(4);
+    beds.update({ scene: "helm", jump: "travel" });
+    await advance(seconds);
+    beds.update({ scene: "helm", jump: "travel" });
+    expect(first.play).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(1);
+    beds.update({ scene: "helm" });
+    await advance();
+    expect(first.transitionTo).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ overlap: 6 }),
+    );
+    beds.dispose();
+  },
+);
+
 it("holds a long charge before the travel loop and takes its next beat only once", async () => {
   const { beds, first, read, advance } = setup();
   let repeat;
   first.play.mockImplementationOnce(() => {
     repeat = { ...first.load.mock.calls[0]![0].sections[0] };
   });
-  beds.update({ scene: "helm", jump: "build-up" });
+  beds.update({ scene: "helm", jump: "build-up", jumpDrive: drive });
   await advance();
   expect(repeat).toMatchObject({ entry: 0, exit: 7 });
   await advance(40);
@@ -250,7 +292,7 @@ it("enters travel during the approach fade and lets a cancelled charge return to
     beds.update({ scene: "helm" });
     await advance();
     await advance(2);
-    beds.update({ scene: "helm", jump: "build-up" });
+    beds.update({ scene: "helm", jump: "build-up", jumpDrive: drive });
     await advance();
     await advance(1);
     beds.update({ scene: "helm", jump: enter ? "travel" : undefined });
@@ -299,5 +341,23 @@ it("uses the disclosed flight system and field, rests between plays, and yields 
   beds.update({ ...helm, musicZone: "field" });
   await advance();
   expect(read).toHaveBeenLastCalledWith("23-close-v01");
+  beds.dispose();
+});
+
+it("holds combat through a bar boundary and ignores new combat during travel", async () => {
+  const { beds, advance, first, read } = setup();
+  beds.update({ scene: "helm" });
+  await advance(0);
+  expect(first.load.mock.calls[0]![0].recording[0]).toMatchObject({
+    quantize: "bar",
+    fadeBeats: 4,
+  });
+  await advance(2);
+  beds.update({ scene: "helm", jump: "travel" });
+  await advance(0);
+  const calls = read.mock.calls.length;
+  beds.combat();
+  await advance(0);
+  expect(read.mock.calls).toHaveLength(calls);
   beds.dispose();
 });
