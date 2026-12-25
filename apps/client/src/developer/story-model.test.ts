@@ -164,6 +164,18 @@ describe("live diff and try-out", () => {
     };
     const diff = storyDifferences("quest", live, draft);
     expect(diff.map((d) => d.id)).toEqual(["music", "reward"]);
+    const { gives: _, ...noodles } = QUESTS["hot-noodles"]! as StepQuest;
+    expect(
+      storyDifferences("quest", QUESTS["hot-noodles"], {
+        ...noodles,
+        minutes: 6,
+        fails: ["fallen", "caught"],
+      }),
+    ).toMatchObject([
+      { id: "minutes", before: "4 min", after: "6 min" },
+      { id: "fails", before: "fallen", after: "caught, fallen" },
+      { id: "gives", before: "1 cargo-box", after: "Nothing" },
+    ]);
   });
 
   test("walks all four step kinds on quest-system-check and respects step.when", () => {
