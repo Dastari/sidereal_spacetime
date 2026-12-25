@@ -6,6 +6,7 @@ import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import type world from "../index";
 import { canTakeQuest } from "@sidereal/scripting/rules";
 import { caseAt } from "../law-case";
+import { haulPeople } from "../station-hauls";
 import { orderPeople } from "../station-orders";
 import { stationPlaceOf } from "../station-visit";
 import { runningQuests } from "./definitions";
@@ -56,7 +57,12 @@ export function refreshStationWork(ctx: Context, characterId: string) {
         ? [{ npcId: rule.giver, name: rule.name, ready }]
         : [];
     }),
-    orders = wanted ? [] : orderPeople(ctx, characterId, stationId);
+    orders = wanted
+      ? []
+      : [
+          ...orderPeople(ctx, characterId, stationId),
+          ...haulPeople(ctx, characterId, stationId),
+        ];
   if (
     old?.stationId === stationId &&
     same(old.people, people) &&

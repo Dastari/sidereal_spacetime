@@ -54,7 +54,9 @@ import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { bindPickedUp, requireBoundMove } from "./item-binding";
 import {
   CRATE_IN_BEAM,
+  CRATE_SEALED,
   crateInStationBeam,
+  crateSealed,
   placeKeptForBeam,
 } from "./cargo-in-beam";
 import { clearAim } from "./combat";
@@ -913,6 +915,7 @@ export function resolveContainerAccess(
     if (!canAccessShipCargo(ctx, cargoRow.shipId, actor, nowMicros))
       fail("Cargo container access denied");
     if (crateInStationBeam(ctx.db, cargoRow.id)) fail(CRATE_IN_BEAM);
+    if (crateSealed(ctx.db, cargoRow.id)) fail(CRATE_SEALED);
     const spec = cargoContainerSpec(cargoRow.sizeClass);
     return {
       kind: "cargo",

@@ -503,6 +503,8 @@ export function insertShipStock(
   container: ContainerRow,
   scopeBase: Omit<ScopeRow, "containerId" | "rootContainerId" | "revision">,
   items: PlannedStockItem[],
+  /** Where they come from, on their pins. */
+  source?: string,
 ) {
   for (const item of items) {
     const id = ctx.newUuidV4().toString();
@@ -524,7 +526,7 @@ export function insertShipStock(
       rotated: item.rotated,
       quantity: item.quantity,
     });
-    commitPin(ctx, defs, id);
+    commitPin(ctx, defs, id, source);
     ctx.db.inventoryItemMembership.insert({
       itemId: id,
       revision: 1n,

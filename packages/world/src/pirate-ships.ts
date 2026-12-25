@@ -47,7 +47,7 @@ import { rockInCircle, rocksOnTheWay } from "./asteroid-fields";
 import { isDead, isShipDestroyed } from "./combat-damage";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
 import { deleteRows, forgetMoments, shipRows } from "./developer-rows";
-import { gridStorageOf } from "./grid-storage";
+import { cratesOnGrid } from "./grid-storage";
 import type world from "./index";
 import type { pirateBase, pirateShip } from "./pirate-tables";
 import { helmMounts, isHelmBroken } from "./helm-damage";
@@ -207,7 +207,7 @@ function quietPlace(db: Context["db"], systemId: string, at: Fix) {
 const AMMO = new Set(SHIP_AMMO_DEFINITIONS.map(({ id }) => id));
 /** Goods on its cargo grid. Its own rounds are none. */
 function carriesCargo({ db }: Context, shipId: string) {
-  for (const { container } of gridStorageOf(db, shipId))
+  for (const { container } of cratesOnGrid(db, shipId))
     for (const item of db.inventoryItem.by_container.filter(container.id))
       if (item.quantity > 0 && !AMMO.has(item.definitionId)) return true;
   return false;

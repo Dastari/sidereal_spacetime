@@ -676,6 +676,11 @@ import * as lawAnswer from "./law-answer";
 import * as substances from "./substances";
 import { ownStationFreight as ownStationFreightRows } from "./station-freight";
 import * as stationJobs from "./station-jobs";
+import * as stationHauls from "./station-hauls";
+import {
+  stationHaul,
+  visibleStationHaulProjection,
+} from "./station-hauls-tables";
 import * as stationOrders from "./station-orders";
 import {
   stationOrder,
@@ -1322,6 +1327,7 @@ const db = schema(
     stationDeliveryShip,
     stationYard,
     stationOrder,
+    stationHaul,
     stationStockChange,
     stationFreight,
     stationFreightOrigin,
@@ -2401,6 +2407,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     const shipCountBeforeEconomy = ctx.db.ship.count();
     stepStationEconomy(ctx, previous?.last);
     stationOrders.stepStationOrders(ctx, previous?.last);
+    stationHauls.stepStationHauls(ctx, previous?.last);
     stepDeliveryShips(ctx, previous?.last);
     if (ctx.db.ship.count() !== shipCountBeforeEconomy) {
       shipExistsCache.clear();
@@ -6179,6 +6186,20 @@ export const takeStationOrder = db.reducer(
 export const deliverStationOrder = db.reducer(
   { orderId: t.string(), operationId: t.string() },
   auth.gameAction(alive(stationOrders.deliverStationOrder), true),
+);
+/** Sealed crates between two stations (#1438). */
+export const visibleStationHauls = db.view(
+  { name: "visible_station_hauls", public: true },
+  t.array(visibleStationHaulProjection),
+  auth.gameView(stationHauls.visibleStationHauls),
+);
+export const takeStationHaul = db.reducer(
+  { haulId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(stationHauls.takeStationHaul), true),
+);
+export const deliverStationHaul = db.reducer(
+  { haulId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(stationHauls.deliverStationHaul), true),
 );
 /** Additive (#1036): buy a finished ship at the counter of the yard. */
 export const buyYardShip = db.reducer(

@@ -35,6 +35,7 @@ import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { ammoCapacity, ammoStore } from "@sidereal/sim/ship-ammo-store";
 import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
+import { crateSealed } from "./cargo-in-beam";
 import { isTestCopy } from "./armoury";
 import {
   MAX_CONTAINERS_PER_SHIP,
@@ -411,6 +412,7 @@ export function planRounds(
       .filter(
         (crate) =>
           standsOnCargoGrid(target, 0, crate) &&
+          !crateSealed(db, crate.id) &&
           cargoContainerSpec(crate.sizeClass)?.freightKind === "dry",
       )
       .map(({ id }) => id),

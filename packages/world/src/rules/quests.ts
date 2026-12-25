@@ -15,6 +15,7 @@ import {
 import { FIELD_RAW_MATERIALS } from "@sidereal/content/asteroid-fields";
 import { EXPERIENCE } from "@sidereal/content/progression";
 import { stationJob } from "@sidereal/content/station-jobs";
+import { HAUL_QUEST } from "@sidereal/content/station-hauls";
 import { ORDER_QUEST } from "@sidereal/content/station-orders";
 import {
   broughtStep,
@@ -61,6 +62,7 @@ import {
 import { openWork } from "../open-work";
 import { deliver } from "../station-shops";
 import { stationKnownTo } from "../station-plan-host";
+import { dropStationHaul, haulQuests } from "../station-hauls";
 import { dropStationOrder, orderQuests } from "../station-orders";
 import { stationPlaceOf } from "../station-visit";
 import { changeMoney, moneyOf } from "../wallet";
@@ -720,6 +722,8 @@ export function abandonQuest(ctx: Context, { questId }: { questId: string }) {
     activeCharacterFor(ctx.db, ctx.sender) ?? fail("No active character");
   if (questId.startsWith(ORDER_QUEST))
     return dropStationOrder(ctx, own.id, questId.slice(ORDER_QUEST.length));
+  if (questId.startsWith(HAUL_QUEST))
+    return dropStationHaul(ctx, own.id, questId.slice(HAUL_QUEST.length));
   const row = ctx.db.characterQuest.id.find(keyOf(questId, own.id));
   if (row?.open || row?.failed) {
     ctx.db.characterQuest.id.update({
@@ -825,8 +829,11 @@ const leadsTo = (quest: StepQuest, step: number, ready: boolean) => {
   const now = quest.steps[step];
   // Back to its giver only with all of it. Rock is cut in the field near
   // them; the rest may come from anywhere.
-  if (now?.kind === "bring" && !ready)
-    return (FIELD_RAW_MATERIALS as readonly string[]).includes(now.item)
+  if (
+    (now?.kind === "bring" && !ready) ||
+    (now?.kind === "deed" && now.deed === "mine")
+  )
+    return (FIELD_RAW_MATERIALS as readonly string[]).includes(now.item ?? "")
       ? `field:${quest.giver}`
       : "";
   return now?.kind === "visit"
@@ -929,5 +936,6 @@ export function ownQuests(ctx: ReadContext) {
         : [];
     }),
     ...orderQuests(ctx),
+    ...haulQuests(ctx),
   ];
 }

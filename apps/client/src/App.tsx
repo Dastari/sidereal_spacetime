@@ -2962,6 +2962,7 @@ export default function App({
           }
         : undefined,
     stations: stationRows,
+    gates: c?.db.visibleTransitGates.iter(),
     fields: activeSpaceRegion?.charted,
     ship,
   });

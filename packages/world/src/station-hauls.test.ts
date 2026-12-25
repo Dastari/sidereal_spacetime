@@ -1,0 +1,277 @@
+import { beforeAll, beforeEach, expect, it } from "vitest";
+import {
+  KEYSTONE_FURNISH,
+  TUMBE_FURNISH,
+} from "@sidereal/content/station-furnish";
+import { KEYSTONE_PLAN, TUMBE_PLAN } from "@sidereal/content/station-plan";
+import { shopLayout } from "@sidereal/content/station-shop-layout";
+import { FREIGHT_SHOP_ID, stationShop } from "@sidereal/content/station-shops";
+import { wingToStation } from "@sidereal/sim/station-structure";
+import { crateSealed } from "./cargo-in-beam";
+import { resolveContainerAccess } from "./cargo-containers";
+import { gridStorageOf } from "./grid-storage";
+import { createWorldTestContext } from "./module-test-harness";
+import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
+import { abandonQuest, ownQuests } from "./rules/quests";
+import { shipMotionOf } from "./ship-motion";
+import { setUpShelves, shopPurse, stockedShelves } from "./station-economy";
+import {
+  deliverStationHaul,
+  haulPeople,
+  stepStationHauls,
+  takeStationHaul,
+  visibleStationHauls,
+} from "./station-hauls";
+import { placeOnStation } from "./station-plan-host";
+
+const STATIONS = {
+  keystone: { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
+  tumbe: { plan: TUMBE_PLAN, furnish: TUMBE_FURNISH },
+};
+type Station = keyof typeof STATIONS;
+const MINUTE = 60_000_000n;
+let world: ReturnType<typeof createWorldTestContext>;
+let session: ReturnType<typeof world.connectDevPlayer>;
+let me: string, shipId: string;
+const db = () => world.harness.db as any;
+const run = <T>(f: (ctx: any) => T) =>
+  world.harness.withReducerTx(session.auth, f);
+const operator = <T>(f: (ctx: any) => T) =>
+  world.harness.withReducerTx(world.operatorAuth, f);
+
+/** Stand at the freight counter of this station, with the ship docked there. */
+const arrive = (stationId: Station) =>
+  operator((ctx) => {
+    const { plan } = STATIONS[stationId],
+      layout = shopLayout(
+        STATIONS[stationId],
+        stationShop(FREIGHT_SHOP_ID, plan.id)!,
+      )!,
+      wing = plan.wings.find((w) => w.id === layout.wing)!,
+      [x, y] = wingToStation(wing, layout.desks[0]!.at);
+    ctx.db.stationBerthClaim.shipId.delete(shipId);
+    ctx.db.stationBerthClaim.insert({
+      ...{ shipId, stationId, berthId: "b", berthKey: `${stationId}/b` },
+      ...{ wantedBerthId: "", entryId: "", kind: "collar", phase: "docked" },
+      ...{ characterId: me, collarM: 0, shiftM: 0, fromX: 0, fromY: 0 },
+      ...{ fromVx: 0, fromVy: 0, fromHeading: 0, fromOmega: 0, toX: 0 },
+      ...{ toY: 0, toHeading: 0, moveSeconds: 0, collarOut: true },
+      ...{ doorOpened: true, queuedMicros: 0n, phaseMicros: 0n },
+      ...{ expiresMicros: 0n, revision: 1n },
+    });
+    ctx.db.stationVisit.characterId.delete(me);
+    expect(
+      placeOnStation(ctx, me, stationId, { deck: layout.deck, x, y }),
+    ).toBe(true);
+  });
+const later = (micros: bigint) =>
+  operator((ctx) => {
+    const at = ctx.timestamp.microsSinceUnixEpoch;
+    stepStationHauls(ctx, at - micros);
+  });
+let ops = 0;
+const request = (haulId: string) => ({ haulId, operationId: `h-${++ops}` });
+const board = () => run((ctx) => visibleStationHauls(ctx));
+const offer = (definitionId: string, quantity: number) =>
+  board().find(
+    (h) =>
+      h.state === "open" &&
+      h.definitionId === definitionId &&
+      h.quantity === quantity,
+  )!;
+const take = (definitionId: string, quantity: number) => {
+  const { id } = offer(definitionId, quantity);
+  run((ctx) => takeStationHaul(ctx, request(id)));
+  return board().find((h) => h.state !== "open")!;
+};
+const credits = (): bigint => db().characterWallet.characterId.find(me).credits;
+const shelf = (stationId: Station, definitionId: string) =>
+  operator((ctx) =>
+    Math.max(
+      ...stockedShelves(ctx, stationId, stationId)
+        .filter(({ offer }) => offer.definitionId === definitionId)
+        .map(({ quantity }) => quantity),
+    ),
+  );
+const purse = (stationId: Station) =>
+  operator((ctx) =>
+    shopPurse(ctx, stationId, ctx.timestamp.microsSinceUnixEpoch),
+  );
+const taken = () => [...db().stationHaul.by_state.filter("taken")] as any[];
+const goodsIn = (containerId: string): any[] => [
+  ...db().inventoryItem.by_container.filter(containerId),
+];
+
+beforeAll(() => {
+  world = createWorldTestContext();
+  world.configureStarterPrefab(FED_WREN_PLAN_PIN);
+  session = world.connectDevPlayer("hauler");
+  ({ characterId: me, shipId } = world.enterPlayer(session, "Hauler"));
+  operator((ctx) => {
+    for (const stationId of Object.keys(STATIONS) as Station[]) {
+      const { plan } = STATIONS[stationId];
+      ctx.db.stationPlanHost.insert({
+        ...{ stationId, planId: plan.id, name: plan.name },
+        planRevision: plan.revision,
+        systemId: (shipMotionOf(ctx.db, shipId) as any).systemId,
+        ...{ factionId: "", x: 5_000, y: 5_000, heading: 0.5, stage: "public" },
+        ...{ revision: 1n, updatedMicros: 0n },
+      });
+      setUpShelves(ctx, stationId, plan.id);
+    }
+  });
+}, 120_000);
+beforeEach(() => {
+  for (const { id } of [...db().stationHaul.iter()])
+    if (taken().some((h) => h.id === id))
+      run((ctx) => abandonQuest(ctx, { questId: `haul:${id}` }));
+  operator((ctx) => {
+    ctx.db.characterWallet.characterId.update({
+      ...ctx.db.characterWallet.characterId.find(me),
+      credits: 5_000n,
+    });
+    // Keystone has plenty, and Tumbe is as short as on every day.
+    for (const row of [...ctx.db.stationShopStock.iter()]) {
+      const [stationId] = JSON.parse(row.id);
+      ctx.db.stationShopStock.id.update({
+        ...row,
+        quantity: stationId === "keystone" ? 2_000 : 30,
+      });
+    }
+  });
+  arrive("keystone");
+  later(MINUTE);
+});
+
+it("a crate goes off one shelf, flies sealed, and lands on the other: deposit and pay come back", () => {
+  const { id, credits: pay, deposit } = offer("iron-ingot", 70),
+    [iron, purseThere] = [shelf("keystone", "iron-ingot"), purse("tumbe")],
+    again = request(id);
+  expect(run((ctx) => haulPeople(ctx, me, "keystone"))).toMatchObject([
+    { npcId: "keystone.freight", ready: false },
+  ]);
+  run((ctx) => takeStationHaul(ctx, again));
+  run((ctx) => takeStationHaul(ctx, again));
+  expect(taken()).toHaveLength(1);
+  const [haul] = taken(),
+    crate = haul.containerId;
+  expect(credits()).toBe(5_000n - deposit);
+  expect(shelf("keystone", "iron-ingot")).toBe(iron - 70);
+  expect(purse("tumbe")).toBe(purseThere - pay);
+  expect(goodsIn(crate).reduce((sum, i) => sum + i.quantity, 0)).toBe(70);
+  // It is there, and nobody can use it.
+  expect(db().shipCargoContainer.id.find(crate).shipId).toBe(shipId);
+  run((ctx) => {
+    expect(gridStorageOf(ctx.db, shipId).map((g) => g.crate.id)).not.toContain(
+      crate,
+    );
+    const actor = ctx.db.character.id.find(me);
+    expect(() => resolveContainerAccess(ctx, actor, crate, 0n)).toThrow(
+      /sealed/,
+    );
+    expect(() => deliverStationHaul(ctx, request(haul.id))).toThrow(
+      /right station|Go to/,
+    );
+  });
+  const log = () =>
+    run((ctx) => ownQuests(ctx)).find((q) => q.questId === `haul:${haul.id}`);
+  expect(log()).toMatchObject({
+    ...{ state: "active", leadsTo: "person:tumbe.freight" },
+  });
+
+  arrive("tumbe");
+  expect(log()).toMatchObject({ state: "ready", giver: "tumbe.freight" });
+  expect(board().find((h) => h.id === haul.id)).toMatchObject({
+    ...{ state: "here", aboard: true },
+  });
+  const there = shelf("tumbe", "iron-ingot"),
+    done = request(haul.id);
+  run((ctx) => deliverStationHaul(ctx, done));
+  run((ctx) => deliverStationHaul(ctx, done));
+  expect(credits()).toBe(5_000n + pay);
+  expect(shelf("tumbe", "iron-ingot")).toBe(there + 70);
+  expect(goodsIn(crate)).toEqual([]);
+  expect(db().shipCargoContainer.id.find(crate)).toBeFalsy();
+  expect(db().inventoryContainer.id.find(crate)).toBeFalsy();
+  expect(taken()).toEqual([]);
+});
+it("two at a time and no third, and only with the money and a ship for it", () => {
+  operator((ctx) => ctx.db.stationBerthClaim.shipId.delete(shipId));
+  expect(() => take("iron-ingot", 70)).toThrow(/Dock your ship/);
+  arrive("keystone");
+  operator((ctx) =>
+    ctx.db.characterWallet.characterId.update({
+      ...ctx.db.characterWallet.characterId.find(me),
+      credits: 433n,
+    }),
+  );
+  expect(() => take("iron-ingot", 70)).toThrow(/credits/);
+  expect(taken()).toEqual([]);
+  operator((ctx) =>
+    ctx.db.characterWallet.characterId.update({
+      ...ctx.db.characterWallet.characterId.find(me),
+      credits: 5_000n,
+    }),
+  );
+  // Its own big crate fills the grid of a Wren: only something low stands on top.
+  expect(() => take("iron-ingot", 200)).toThrow(/No free place/);
+  take("iron-ingot", 70);
+  take("glass", 40);
+  expect(() => take("iron-ingot", 70)).toThrow(/2 crates/);
+});
+it("given back at the counter it costs nothing, given up on the way it is bought", () => {
+  const { deposit } = offer("iron-ingot", 70),
+    [iron, here, there] = [
+      shelf("keystone", "iron-ingot"),
+      purse("keystone"),
+      purse("tumbe"),
+    ],
+    give = (id: string) =>
+      run((ctx) => abandonQuest(ctx, { questId: `haul:${id}` }));
+  give(take("iron-ingot", 70).id);
+  expect(credits()).toBe(5_000n);
+  expect(shelf("keystone", "iron-ingot")).toBe(iron);
+  expect([purse("keystone"), purse("tumbe")]).toEqual([here, there]);
+
+  const { id } = take("iron-ingot", 70),
+    crate = taken()[0].containerId;
+  operator((ctx) => ctx.db.stationBerthClaim.shipId.delete(shipId));
+  give(id);
+  expect(credits()).toBe(5_000n - deposit);
+  expect(purse("tumbe")).toBe(there);
+  expect(crateSealed(db(), crate)).toBe(false);
+  expect(db().shipCargoContainer.id.find(crate).label).not.toMatch(/Sealed/);
+  // Out of a shop, not the work of the player.
+  for (const item of goodsIn(crate))
+    expect(db().inventoryItemPin.itemId.find(item.id).source).toBe("shop");
+  const goods = goodsIn(crate);
+  operator((ctx) => {
+    for (const item of goods) ctx.db.inventoryItem.id.delete(item.id);
+    ctx.db.shipCargoContainer.id.delete(crate);
+    ctx.db.inventoryContainer.id.delete(crate);
+    ctx.db.inventoryContainerScope.containerId.delete(crate);
+  });
+});
+it("a robbed crate and one that is too late end the haul, and the money goes where it belongs", () => {
+  const { deposit } = offer("glass", 40);
+  const end = (spoil: (ctx: any, at: { haul: any; first: any }) => void) => {
+    const { id } = take("glass", 40),
+      [haul] = taken(),
+      there = purse("tumbe"),
+      [first] = goodsIn(haul.containerId);
+    operator((ctx) => spoil(ctx, { haul, first }));
+    later(MINUTE);
+    expect(purse("tumbe")).toBe(there + haul.credits);
+    return run((ctx) => ownQuests(ctx)).find((q) => q.questId === `haul:${id}`);
+  };
+  expect(
+    end((ctx, { first }) => ctx.db.inventoryItem.id.delete(first.id)),
+  ).toMatchObject({ state: "failed", failed: "lost" });
+  expect(credits()).toBe(5_000n - deposit);
+  expect(
+    end((ctx, { haul }) =>
+      ctx.db.stationHaul.id.update({ ...haul, endsMicros: 1n }),
+    ),
+  ).toMatchObject({ state: "failed", failed: "time" });
+  expect(credits()).toBe(5_000n - 2n * deposit);
+});
