@@ -126,6 +126,8 @@ export interface StructureInput {
   /** Original blunted main-hull outline of the base prefab, so untouched sides keep their
    * deterministic bay seeds and markings when another side is edited. */
   baseOutline?: readonly Pt2[];
+  /** The edge of its roof, where slanted glass makes that shorter. */
+  baseRoof?: readonly Pt2[];
 }
 export interface StructureBoard {
   what: "name" | "number" | "emblem" | "slogan";

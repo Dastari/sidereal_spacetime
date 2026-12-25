@@ -62,6 +62,7 @@ import {
 import { createVoxelCrewVisual } from "../../packages/render/src/crew/voxel-crew";
 import { createVoxelCrewOutfit } from "../../packages/render/src/crew/voxel-crew-outfit";
 import { createShipLanding } from "../../packages/render/src/structure/landing";
+import { prefabExteriorAssetIdForDocument } from "@sidereal/sim/ship-exterior";
 import { groundUnder } from "@sidereal/sim/structure/landing";
 import { structureOfShip } from "@sidereal/sim/structure/from-ship";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
@@ -199,7 +200,9 @@ function counts() {
 }
 async function otherShip() {
   const doc = prefabById(shipId)!,
-    [ox, oy] = prefabOrigin(doc),
+    // `plan`: a ship that its owner has changed, by the name that its outside travels under.
+    changed = plan && prefabExteriorAssetIdForDocument(doc, source),
+    [ox, oy] = prefabOrigin(source),
     ship = { shipId: "other", x: 0, y: 0 },
     failed: string[] = [],
     snapshot = {
@@ -208,7 +211,7 @@ async function otherShip() {
       shipDescription: [
         {
           shipId: ship.shipId,
-          publishedExteriorAssetId: `prefab:${doc.id}`,
+          publishedExteriorAssetId: changed || `prefab:${doc.id}`,
           appearanceRevision: BigInt(doc.revision),
         },
       ],
