@@ -1583,6 +1583,8 @@ export function layCargo(
   from: {
     shipId: string;
     name: string;
+    /** The colours of the crates. */
+    theme: string;
     systemId: string;
     x: number;
     y: number;
@@ -1629,7 +1631,7 @@ export function layCargo(
         x: from.x + Math.cos(a) * from.besideM,
         y: from.y + Math.sin(a) * from.besideM,
         ttlMicros: SALVAGE_LIMITS.shipWreckTtlMicros,
-        theme: "industrial",
+        theme: from.theme,
         debris: "machine:6",
       });
       massLeft = WRECK_MAX_MASS_KG;
