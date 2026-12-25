@@ -8,9 +8,9 @@ test("a picture shows the front of a piece, and what stands behind its glass", (
   ];
   // A red back towards the stern, a blue thing in the middle, clear glass at the bow side.
   const positions = new Float32Array([
-      ...wall(1, 1),
+      ...wall(0.1, 1),
       ...wall(0, 0.8),
-      ...wall(-1, 1),
+      ...wall(-0.1, 1),
     ]),
     colors = new Float32Array(18),
     cover = new Float32Array([1, 1, 1, 1, 0.2, 0.2]);

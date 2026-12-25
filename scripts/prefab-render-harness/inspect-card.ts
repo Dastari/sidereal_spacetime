@@ -23,6 +23,7 @@ import {
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import {
   containerSelectionForShip,
+  placedName,
   storageObjectDetails,
 } from "../../apps/client/src/container-selection";
 import { readObjectTip } from "../../apps/client/src/object-tip";
@@ -65,7 +66,9 @@ const containers = prefabCargoSockets(doc, 0, catalog)
     name: "Storage locker",
     placedObjectId: `${shipId}:${deckId}:${key}`,
     placementId: `${shipId}:${deckId}:${key}`,
-  }));
+  }))
+  // As the server names every one of them; the window of the contents shows this name.
+  .map((row) => ({ ...row, name: placedName(row) }));
 const details = (id: string) => {
   const found = prefabObjectDetails(
     id,
@@ -208,12 +211,12 @@ const frames = (n: number) =>
     const wait = () => (n-- > 0 ? requestAnimationFrame(wait) : done());
     wait();
   });
-async function select(id: string | undefined) {
+async function select(id: string | undefined, wait = 3) {
   selected = id;
   state.selectedObject = id;
   world.update({ ...state });
   gui?.update(ui());
-  await frames(3);
+  await frames(wait);
 }
 const kinds = () => {
   const seen = new Set<string>();
@@ -234,8 +237,12 @@ async function sheet(ids: readonly string[] = kinds(), columns = 5) {
   c.fillStyle = "#0b1420";
   c.fillRect(0, 0, out.width, out.height);
   c.font = "15px Barlow";
+  // The room itself is not on the sheet: hardly a pixel of it is enough.
+  canvas.style.width = "64px";
+  canvas.style.height = "36px";
+  dispatchEvent(new Event("resize"));
   for (const [i, id] of ids.entries()) {
-    await select(`prefab:${id}`);
+    await select(`prefab:${id}`, 1);
     const picture = world.objectPreview(`prefab:${id}`, nothing),
       left = (i % columns) * w,
       top = Math.floor(i / columns) * h;

@@ -77,9 +77,16 @@ const NAMES: ReadonlyMap<string, string> = new Map([
 ]);
 
 /** Undefined for a design nobody has named: a test keeps such a piece out of every ship. */
-export const knownFurnitureName = (design: string) => NAMES.get(design);
+export const knownFurnitureName = (design: string) =>
+  NAMES.get(design) ??
+  // Walls inside the first Wayfarer, by their length and by their colour.
+  (design.startsWith("int.halfwall.")
+    ? "Half wall"
+    : design.startsWith("int.post.")
+      ? "Wall post"
+      : undefined);
 export const furnitureName = (design: string | null | undefined) =>
-  (design && NAMES.get(design)) || "Furniture";
+  (design && knownFurnitureName(design)) || "Furniture";
 
 /** Names the server gave to storage by itself, in this or an older release. */
 const ISSUED = new Set([
