@@ -3,15 +3,55 @@ import type { ContextNotice } from "@sidereal/canvas-ui";
 import type { DbConnection } from "@sidereal/net";
 import { serverSeconds } from "./station-docking";
 
+type Tables = DbConnection["db"];
 type Db = {
-  ownPirateNotices: Pick<DbConnection["db"]["ownPirateNotices"], "iter">;
+  ownPirateNotices: Pick<Tables["ownPirateNotices"], "iter">;
+  visibleShipMotion: {
+    shipId: Pick<Tables["visibleShipMotion"]["shipId"], "find">;
+  };
 };
 /** For so long it says how the fight ended. */
 const NEWS_S = 10;
 
-export function pirateNotice(db: Db): ContextNotice | undefined {
+const SIDES = ["Ahead", "To starboard", "Behind", "To port"] as const;
+/** Where it is, seen from the bow of the ship. Only while the pilot could see it: the pirate itself often
+ * sees farther. */
+function whereItIs(db: Db, shipId: string, pirateId: string) {
+  const own = db.visibleShipMotion.shipId.find(shipId),
+    it = db.visibleShipMotion.shipId.find(pirateId);
+  if (!own || !it) return "Too far away for your ship to see it.";
+  const x = it.x - own.x,
+    y = it.y - own.y,
+    turn = Math.atan2(x, y) + own.heading,
+    side = SIDES[((Math.round(turn / (Math.PI / 2)) % 4) + 4) % 4];
+  // In steps, so that the plate is not drawn again for every metre.
+  return `${side}, ${Math.max(10, Math.round(Math.hypot(x, y) / 10) * 10)} m away.`;
+}
+
+/** The ship a pirate deals with, and how long the news stands that it stopped (s of this page). */
+let dealt: { shipId: string; until?: number } | undefined;
+
+/** `shipId`: the ship the player is aboard. `outside`: the key that shows the view outside, for a pilot who
+ * looks at the deck. */
+export function pirateNotice(
+  db: Db,
+  shipId: string | undefined,
+  outside?: string,
+  nowS = performance.now() / 1000,
+): ContextNotice | undefined {
   const rows = [...db.ownPirateNotices.iter()];
-  if (!rows.length) return;
+  if (!shipId || (dealt && dealt.shipId !== shipId)) dealt = undefined;
+  if (!shipId) return;
+  if (!rows.length) {
+    // The server names nobody any more: the ship is out of its area, has no cargo or cannot fight back.
+    if (!dealt) return;
+    dealt.until ??= nowS + NEWS_S;
+    if (nowS >= dealt.until) return void (dealt = undefined);
+    return {
+      title: "The pirate lets you go",
+      lines: ["It wants nothing more from this ship for now."],
+    };
+  }
   const now = serverSeconds(rows.map(({ stageMicros }) => stageMicros)),
     fresh = rows.filter(
       ({ stage, stageMicros }) =>
@@ -21,7 +61,15 @@ export function pirateNotice(db: Db): ContextNotice | undefined {
     );
   // The latest news of all of them.
   const row = fresh.sort((a, b) => Number(b.stageMicros - a.stageMicros))[0];
+  dealt =
+    row && (row.stage === "warning" || row.stage === "attack")
+      ? { shipId }
+      : undefined;
   if (!row) return;
+  const place = [
+    whereItIs(db, shipId, row.shipId) +
+      (outside ? ` ${outside} looks outside.` : ""),
+  ];
   switch (row.stage) {
     case "warning": {
       const left = Math.ceil(Number(row.attackMicros) / 1e6 - now);
@@ -29,6 +77,7 @@ export function pirateNotice(db: Db): ContextNotice | undefined {
         title: "Pirate ship",
         lines: [
           "It wants your cargo. Leave, or drop it.",
+          ...place,
           left > 0 ? `It opens fire in ${left} s.` : "It opens fire.",
         ],
       };
@@ -36,7 +85,7 @@ export function pirateNotice(db: Db): ContextNotice | undefined {
     case "attack":
       return {
         title: "Pirate ship attacks",
-        lines: ["It shoots at your guns first, then at your engines."],
+        lines: ["It shoots at your guns and engines.", ...place],
       };
     case "leaving":
       return {

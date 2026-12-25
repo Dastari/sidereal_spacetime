@@ -1,6 +1,7 @@
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import {
   fitDefinitionInSlot,
+  placeRefusal,
   slotForPlacement,
   slotName,
   validateContainerAgainstSlotPolicy,
@@ -31,6 +32,8 @@ export function compartmentError(
 ) {
   const policy = container.slotPolicy;
   if (!policy) return UNAVAILABLE;
+  const closed = placement && placeRefusal(policy, placement.x, placement.y);
+  if (closed) return closed;
   const contents = state.items.filter(
     (i) => i.containerId === container.id && i.id !== placement?.id,
   );

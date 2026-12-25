@@ -114,6 +114,8 @@ import * as passengerViews from "./construction-passenger-views";
 import { queueWayfarerFixedMainCorrection } from "./wayfarer-fixed-main-migration";
 import * as crewStanceRules from "./crew-stance";
 import { crewStance } from "./crew-stance-tables";
+import { ownRescueSuitProjection, rescueSuit } from "./rescue-suit-tables";
+import * as rescueSuits from "./rescue-suit";
 import * as crewPresentation from "./crew-presentation";
 import * as rosterEquipment from "./roster-equipment";
 import * as passengers from "./construction-passenger-authority";
@@ -610,7 +612,10 @@ import { fitShipStores } from "./ship-stores-fit";
 import { refillSuitPropellant as refillSuitPropellantAction } from "./suit-propellant";
 import { fillQuantumTank as fillQuantumTankAction } from "./jump-drive-parts";
 import { buyShipFuel as buyShipFuelAction } from "./ship-fuel-sale";
-import { refuelShipFromCanister as refuelShipFromCanisterAction } from "./ship-propellant";
+import {
+  fillCanisterFromShip as fillCanisterFromShipAction,
+  refuelShipFromCanister as refuelShipFromCanisterAction,
+} from "./ship-propellant";
 import {
   stationConveyorLane,
   stationConveyorReceipt,
@@ -1290,6 +1295,7 @@ const db = schema(
     transitGateState,
     transitGateReceipt,
     shipTow,
+    rescueSuit,
     shipJumpDrive,
     shipJumpDriveReceipt,
     medkitUse,
@@ -3392,6 +3398,15 @@ export const refuelShipFromCanister = db.reducer(
   },
   auth.gameAction(alive(refuelShipFromCanisterAction), true),
 );
+/** Fill a fuel canister in reach from the tanks of the ship. */
+export const fillCanisterFromShip = db.reducer(
+  {
+    containerId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(fillCanisterFromShipAction), true),
+);
 /** Pour a canister of quantum fuel in reach into the tank of the ship's jump drive. */
 export const fillQuantumTank = db.reducer(
   {
@@ -3438,6 +3453,11 @@ export const ownExposure = db.view(
   { name: "own_exposure", public: true },
   t.array(eva.exposureProjection),
   auth.gameView(eva.ownExposure),
+);
+export const ownRescueSuit = db.view(
+  { name: "own_rescue_suit", public: true },
+  t.array(ownRescueSuitProjection),
+  auth.gameView(rescueSuits.ownRescueSuit),
 );
 export const ownEvaSuit = db.view(
   { name: "own_eva_suit", public: true },
@@ -5525,6 +5545,11 @@ export const buildFactoryLine = db.reducer(
   },
   auth.gameAction(alive(factoryBuilding.buildFactoryLine), true),
 );
+/** A machine as a storage: what lies in it is there to take, and a small one is filled there. */
+export const openFactoryMachine = db.reducer(
+  { lineId: t.string(), machineId: t.string() },
+  auth.gameAction(alive(factoryLines.openFactoryMachine), true),
+);
 /** The hand slots of a small machine (#699). */
 export const loadFactoryMachine = db.reducer(
   {
@@ -6193,7 +6218,8 @@ export const operatorRemoveSystemField = db.reducer(
 /** The way home from another star system for a ship that cannot fly any more. */
 export const callShipTow = db.reducer(
   { call: t.bool() },
-  auth.gameAction(alive(shipTows.callShipTow), true),
+  // Also for the dead: the death screen offers it.
+  auth.gameAction(shipTows.callShipTow, true),
 );
 export const visibleShipTows = db.view(
   { name: "visible_ship_tows", public: true },

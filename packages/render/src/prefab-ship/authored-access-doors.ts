@@ -272,15 +272,18 @@ export async function loadAuthoredAccessDoors(
         );
         entries.push(entry);
         for (const node of entry.rootNodes) node.parent = group;
-        if (options.inboardFinish && placement.variant === "personnel") {
-          // Reuse the pinned outer molding on the otherwise blank inboard
-          // pressure seal. Keep the same metre-scale silhouette and stroke.
-          // +Z is inboard. The leaf relief ends at 0.39455 m, within the
-          // sealed 0.395625 m recess. Frame trim starts behind that sweep.
+        if (
+          options.inboardFinish &&
+          placement.variant === "personnel" &&
+          part === "frame"
+        ) {
+          // Reuse the pinned outer molding on the otherwise blank inboard side
+          // of the frame, behind the sweep of the leaf. +Z is inboard. The leaf
+          // is drawn on both sides (scripts/art_library/ship_access_leaves.py).
           const finish = new TransformNode(`${group.name}:inboard`, scene);
           finish.parent = group;
-          finish.position.z = part === "frame" ? 0.525 : 0.391;
-          finish.scaling.z = part === "frame" ? -0.22 : -0.05;
+          finish.position.z = 0.525;
+          finish.scaling.z = -0.22;
           const relief = sources[i].instantiateModelsToScene(
             (name) => `${finish.name}:${name}`,
             false,
@@ -290,9 +293,8 @@ export async function loadAuthoredAccessDoors(
           for (const node of relief.rootNodes) node.parent = finish;
           // The relief needs only the trim. Mirroring the load-bearing
           // housing too puts its pocket walls on the original jamb faces.
-          if (part === "frame")
-            for (const mesh of finish.getChildMeshes())
-              if (mesh.material?.name === "access.navy") mesh.setEnabled(false);
+          for (const mesh of finish.getChildMeshes())
+            if (mesh.material?.name === "access.navy") mesh.setEnabled(false);
           inboard.push(finish);
         }
         for (const mesh of group.getChildMeshes()) {

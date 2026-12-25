@@ -101,7 +101,7 @@ def bake(job):
     with tempfile.NamedTemporaryFile(suffix=".glb", dir=out) as model:
         model.write(spec["bytes"])
         model.flush()
-        view = VIEW["cabin" if part.startswith("cabin.") else "away" if AWAY.match(part) else "pilot" if part == "console.navigation.sm" else "other"]
+        view = VIEW["cabin" if "out" in spec else "away" if AWAY.match(part) else "pilot" if part == "console.navigation.sm" else "other"]
         # `picture` counts from the left side of a hand item.
         cells, long = (spec["cells"], LONG_PX) if spec["cells"] else ([1, 1], ROW_PX)
         image = picture(part, Path(model.name), {}, cells, -108 - view, TILT, long // max(cells), clear_parts=part.startswith("warp-drive."))

@@ -66,6 +66,8 @@ it("follows the chains of mining and quantum fuel", () => {
   for (const id of [
     ...["pistol", "ammo-mag-sidearm", "ship-ammo-missile-std"],
     ...["wardrobe-basic-deck-boots", "field-pack"],
+    // Food, drinks, medicine and air out of ice and carbon (#1437).
+    ...["food-noodle-bowl", "drink-tea", "medkit", "medgun", "liquid-oxygen"],
   ])
     step(id);
   const made = new Set(madeByPlayers());

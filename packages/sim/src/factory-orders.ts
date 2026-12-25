@@ -430,15 +430,15 @@ export const handLoad = (
   const plant = state.plants[machineId]!;
   loadManual(plant, recipeOf(catalog, plant)!.inputs, productId, units);
 };
-/** What lies in a slot of a small machine, for a person to take. The batch in
- * the machine stays in it. */
+/** What lies in a slot of a machine, for a person to take. The batch in the machine
+ * stays in it. */
 export function handStock(
   { state }: Floor,
   machineId: string,
   slot: "in" | "out",
 ): Bill {
   const plant = state.plants[machineId];
-  if (plant?.size !== "sm") return {};
+  if (!plant) return {};
   const goods: Bill = {};
   for (const bill of slot === "out"
     ? [plant.output]

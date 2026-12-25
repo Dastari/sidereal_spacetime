@@ -179,11 +179,19 @@ export const WAYFARER_STORAGE_OBJECTS = [
   "Hall_wall_locker_door",
   "Hydroponics_hydro_locker",
   "Workshop_parts_chest",
+  "Hall_fridge_cabinet",
+  "Galley_bench_case",
 ] as const;
+export const TOOL_CASE_DESIGN = "decor.tool-case";
+export const DRINKS_CABINET_DESIGN = "decor.cold-cabinet";
 export const wayfarerStorageDesign = (object: string) =>
-  object.includes("locker")
-    ? "shipyard.equipment.wall-locker"
-    : "cargo.standard.medium";
+  object === "Hall_fridge_cabinet"
+    ? DRINKS_CABINET_DESIGN
+    : object === "Galley_bench_case"
+      ? TOOL_CASE_DESIGN
+      : object.includes("locker")
+        ? "shipyard.equipment.wall-locker"
+        : "cargo.standard.medium";
 export const WAYFARER_BED_OBJECTS = [
   "Quarters_A_bed_single",
   "Quarters_B_bunk_bed",

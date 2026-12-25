@@ -40,6 +40,7 @@ import {
   type PlayerControls,
 } from "./input/controls";
 import type { InputHint } from "./kit/display/input-hint";
+import { drawRescue, type RescueState } from "./rescue-panel";
 export {
   listenToKeyboard,
   createPlayerControls,
@@ -251,7 +252,7 @@ import { drawStatusDot } from "./kit/display/badge";
 import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
-import { drawInputHint, hintWidth } from "./kit/display/input-hint";
+import { drawInputHint, hintWidth, hintWords } from "./kit/display/input-hint";
 import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
 import { drawBanner } from "./kit/overlays/toast";
 import {
@@ -301,12 +302,16 @@ import {
   selectShipWeapon,
   type ShipWeaponGroup,
   type HelmAim,
+  asksForGuns,
   shipHudContext,
   type ShipHudState,
 } from "./ship-hud";
 import { createDiagnosticsUI } from "./diagnostics";
 import type { RenderDiagnostics } from "@sidereal/render/diagnostics";
 import { contains, destinationBearing, type Rect } from "./layout";
+
+/** How long the note about the guns of the ship stands. */
+const GUNS_NOTE_S = 4;
 export { gameplayIntent, steeringOf } from "./layout";
 export {
   dialogLayout,
@@ -444,6 +449,8 @@ export type GameUIState = {
   shipHud?: ShipHudState;
   inventory?: InventoryState;
   objectDetails?: ObjectDetailsState;
+  /** The ship under the player lacks air (#1563). */
+  rescue?: RescueState;
   /** `note`: nothing is wrong, so show the reason alone. */
   suitWarning?: {
     reason: string;
@@ -583,6 +590,8 @@ export type GameUIActions = FireActions &
     /** Salvage that the beam of the suit reaches. */
     salvageGuidance?: () => readonly HatchCue[];
     bodyCompass?: BodyCompass;
+    /** The free tow for a ship without air. */
+    callTow?: () => void;
     /** The jump drive of the own ship, read each frame. Stations and gates are targets. */
     docking?: DockingPanelActions & {
       read(): DockingPanelState | undefined;
@@ -894,6 +903,8 @@ export function createGameUI(
   const skills = createSkillsWindow(ui, actions);
   const gainMessage = createGainMessage();
   const contextNotice = createContextNotice(ui);
+  /** Whoever wants to fire at the helm while they look at the deck reads where the guns are. */
+  let gunsNote: { until: number } | undefined;
   const progressState = () =>
     state.hasActor && state.connected && state.status === "ready"
       ? state.progress
@@ -1161,6 +1172,28 @@ export function createGameUI(
     }
     if (!menu && inventory.isOpen() && code === "KeyR")
       return inventory.rotate();
+    if (
+      !menu &&
+      !inventory.isOpen() &&
+      atHelm() &&
+      state.interior &&
+      state.shipHud?.fire
+    ) {
+      const asked = asksForGuns(
+        {
+          slot: numbered("slot", 5),
+          group: numbered("group", 6),
+          raise: on("combat"),
+        },
+        state.inventory.hotbar,
+        !!state.combat?.enabled,
+      );
+      if (asked) {
+        gunsNote = { until: performance.now() + GUNS_NOTE_S * 1000 };
+        ui.invalidate();
+        return true;
+      }
+    }
     if (
       !menu &&
       !inventory.isOpen() &&
@@ -1798,6 +1831,7 @@ export function createGameUI(
       : undefined;
   let breathTimer: ReturnType<typeof setTimeout> | undefined;
   let darkTimer: ReturnType<typeof setTimeout> | undefined;
+  let towTimer: ReturnType<typeof setTimeout> | undefined;
   let lastService: CanvasServiceView | undefined =
     currentActions.readService?.();
   let lastGraphicsAntialiasing: AntialiasingSnapshot | undefined;
@@ -2111,7 +2145,20 @@ export function createGameUI(
     const w = ui.width,
       h = ui.height,
       narrow = w < 700;
-    contextNotice.draw(state.contextNotice, {
+    const gunsNow =
+      gunsNote &&
+      gunsNote.until > performance.now() &&
+      atHelm() &&
+      state.interior;
+    if (!gunsNow) gunsNote = undefined;
+    const notice = gunsNow
+      ? {
+          title: "The ship's guns fire in the outside view",
+          lines: [`Look outside: ${hintWords(ui, { action: "view" })}`],
+          seconds: GUNS_NOTE_S,
+        }
+      : state.contextNotice;
+    contextNotice.draw(notice, {
       x: 12,
       y: state.seated && !state.interior ? 128 : 64,
       w: w - 24,
@@ -2239,6 +2286,7 @@ export function createGameUI(
     const zoneSpace = firstButton.x - zoneLeft - 12;
     clearTimeout(breathTimer);
     clearTimeout(darkTimer);
+    clearTimeout(towTimer);
     let messageTop = topHud.bottom + 8;
     const warning = state.suitWarning;
     if (
@@ -2373,6 +2421,24 @@ export function createGameUI(
           interaction.w = 66;
         }
       }
+    }
+    if (
+      state.rescue &&
+      showStatus &&
+      state.connected &&
+      state.vitals?.state !== "dead"
+    ) {
+      const width = Math.min(360, w - 24);
+      messageTop +=
+        drawRescue(
+          ui,
+          { x: (w - width) / 2, y: messageTop, w: width },
+          state.rescue,
+          false,
+          actions.callTow,
+        ) + 8;
+      if (typeof state.rescue.tow === "object")
+        towTimer = setTimeout(() => ui.invalidate(), 1000);
     }
     // A short landscape view has the character panel at the same height.
     const gainLeft = messageTop + 60 > status.y ? status.x + status.w : 0;
@@ -2814,6 +2880,7 @@ export function createGameUI(
         // On a phone the tooltip of the own seat sits above the weapon.
         docked && w < 600 ? Math.min(docked.y, weapon.y) : weapon.y,
         actions.bodyCompass,
+        actions.callTow,
       );
     if (state.status !== "ready" || !state.connected) {
       const label = state.connected ? state.status : "No connection";
@@ -3670,6 +3737,7 @@ export function createGameUI(
       ui.pointerBlocked(),
     dispose: () => {
       clearTimeout(breathTimer);
+      clearTimeout(towTimer);
       clearTimeout(darkTimer);
       releaseCharacterPreview?.();
       tactical.close();

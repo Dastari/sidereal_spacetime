@@ -16,6 +16,7 @@ import {
   fitDefinitionInSlot,
   isSuitLockerKind,
   planSlotPolicyStock,
+  placeRefusal,
   validateContainerAgainstSlotPolicy,
   type ContainerSlotPolicy,
 } from "./inventory-slot-policy";
@@ -697,6 +698,10 @@ export function planScopedInventoryTransfer(
     const parentItemIds = new Set(
       state.containers.filter((c) => c.parentItemId).map((c) => c.parentItemId),
     );
+    const closed =
+      destination.slotPolicy &&
+      placeRefusal(destination.slotPolicy, request.x, request.y);
+    if (closed) throw new Reject("slot-incompatible", closed);
     for (const target of new Set([source, destination])) {
       if (!target.slotPolicy) continue;
       const check = validateContainerAgainstSlotPolicy(

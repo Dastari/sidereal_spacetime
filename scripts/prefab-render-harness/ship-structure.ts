@@ -40,7 +40,7 @@ import {
   componentWears,
 } from "@sidereal/content/ship-component-paint";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
-import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { fleetBytes } from "../../packages/render/src/prefab-ship/fleet-components";
 import kitPins from "../../packages/render/src/prefab-ship/orbital-kit.json";
 import {
@@ -58,6 +58,11 @@ import {
 } from "@sidereal/content/inventory";
 import { createVoxelCrewVisual } from "../../packages/render/src/crew/voxel-crew";
 import { createVoxelCrewOutfit } from "../../packages/render/src/crew/voxel-crew-outfit";
+import { createShipLanding } from "../../packages/render/src/structure/landing";
+import { groundUnder } from "@sidereal/sim/structure/landing";
+import { structureOfShip } from "@sidereal/sim/structure/from-ship";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+
 import { configureShipSkin } from "../../packages/render/src/structure/skin";
 import { configureShipStructure } from "../../packages/render/src/structure/switch";
 
@@ -177,7 +182,9 @@ function counts() {
           ? "structure"
           : m.name.startsWith("prefab-doors:")
             ? "doors"
-            : "ship"
+            : m.name.startsWith("ship-landing:")
+              ? "landing"
+              : "ship"
       ] ??= [0, 0]);
     if (!(m.layerMask & camera.layerMask)) continue;
     draws++;
@@ -453,6 +460,52 @@ void (async () => {
         });
     };
   doors(open * 0.7, params.has("open"));
+  // `gear=0.6`: struts and stairs that far out; `gear=1` stands. `pad`: a plain floor of
+  // metre tiles under it. `__kit.gear(out, load, stairs)` moves them.
+  const landing = params.has("gear")
+    ? createShipLanding(scene, root, doc, catalog, {
+        theme,
+        far: params.has("gearfar"),
+      })
+    : undefined;
+  const gear = (out: number, load = out < 1 ? 0 : 1, stairs = out) => {
+    landing?.setStruts(out, load);
+    landing?.setStairs(stairs);
+  };
+  if (landing) gear(Number(params.get("gear")));
+  if (params.has("pad")) {
+    const under = groundUnder(!!structureOfShip(doc, catalog).small) / 16,
+      tile = CreateBox("pad", { width: 0.97, depth: 0.97, height: 0.2 }, scene),
+      grey = new PBRMaterial("pad", scene),
+      places: number[] = [],
+      size = 30;
+    grey.albedoColor.set(0.075, 0.085, 0.11);
+    grey.metallic = 0;
+    grey.roughness = 0.75;
+    tile.material = grey;
+    for (let i = -size; i < size; i++)
+      for (let j = -size; j < size; j++)
+        places.push(
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          i + 0.5,
+          under - 0.1,
+          j + 0.5,
+          1,
+        );
+    tile.thinInstanceSetBuffer("matrix", Float32Array.from(places), 16);
+    tile.alwaysSelectAsActiveMesh = true;
+  }
   if (view === "deck") {
     cabin.structure(root.getChildMeshes());
     cabin.update(true);
@@ -595,7 +648,7 @@ void (async () => {
     };
   };
   Object.assign(window, {
-    __kit: { look, measure, scene, engine, shown, doors },
+    __kit: { look, measure, scene, engine, shown, doors, gear },
     __kitReady: true,
   });
 })().catch((e: unknown) => {

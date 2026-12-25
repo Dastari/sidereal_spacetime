@@ -532,8 +532,9 @@ test("dry-run reports counts and a per-item manifest and changes nothing but its
   });
   expect(summary.expectedCountsMatch).toBe(false);
   expect(summary.deleteRows.inventoryItem).toBe(3 + issuedSuits.length);
-  // The stocked hold crate, the dropped deck crate, and per Wren the suit locker and jetpack storage.
-  expect(summary.deleteRows.inventoryContainer).toBe(2 + 2 * 2);
+  // The stocked hold crate, the dropped deck crate, and per Wren the suit locker, the jetpack storage
+  // and the place at the tank.
+  expect(summary.deleteRows.inventoryContainer).toBe(2 + 2 * 3);
   expect(summary.deleteRows.ship).toBe(2);
   expect(
     summary.archivedInventory.map((r: Row) => [r.itemId, r.reason]).sort(),

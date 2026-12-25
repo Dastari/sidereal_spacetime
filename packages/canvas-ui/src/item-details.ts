@@ -184,7 +184,7 @@ export function itemCategory(d: InventoryDefinition): ItemCategory {
 /** Used on oneself with one press; anything else asks for a target first. */
 export const usedAtOnce = (id: string) => {
   const kind = supplyEffect(id)?.kind;
-  return kind === "heal_self" || kind === "substance";
+  return !!kind && ["heal_self", "substance", "suit_oxygen"].includes(kind);
 };
 const time = (ms: number) =>
   ms % 60_000
@@ -270,6 +270,8 @@ export function itemDescription(d: InventoryDefinition) {
       WEAPON_CALIBRES[supply.calibreId].label +
       " equipment. One pack refills one magazine."
     );
+  if (supply?.kind === "suit_oxygen")
+    return "Fills the oxygen of the space suit you wear, in space as well as aboard. One is used up each time.";
   const banned = substance(d.id);
   if (banned)
     return `${banned.about} Banned at ${LAW.bannedAt}: the ${LAW.name} takes it away.`;
@@ -362,7 +364,9 @@ export function itemDetails(
               ? `Up to +${effect.healAmount} health`
               : effect.kind === "reload_magazine"
                 ? WEAPON_CALIBRES[effect.calibreId].shortLabel
-                : `Up to +${effect.energyAmount} energy`,
+                : effect.kind === "suit_oxygen"
+                  ? `+${effect.litres} l of oxygen for your suit`
+                  : `Up to +${effect.energyAmount} energy`,
           ],
           ...(effect.kind === "heal_self"
             ? ([
