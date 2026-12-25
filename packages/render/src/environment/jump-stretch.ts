@@ -39,6 +39,8 @@ const CAMERA = 0.4;
 const BOW = 0.45;
 /** Drawn to twice its length it is this share narrower. */
 const NARROW = 0.22;
+/** A ship that comes out has its width after this. */
+const LINE_S = 0.12;
 /** After the landing the ship gives in and settles. */
 const SETTLE_S = 0.4;
 
@@ -48,13 +50,15 @@ const SETTLE_S = 0.4;
  * Undefined: the ship is drawn as it is.
  */
 export function jumpStretch(
-  { kind, at }: Pick<JumpWave, "kind" | "at">,
+  { kind, at, own }: Pick<JumpWave, "kind" | "at" | "own">,
   half: number,
   way?: number,
 ): JumpStretch | undefined {
   const size = 2 * half;
   let bow: number,
     stern: number,
+    /** Those who look on see it go away into a line and come out of one. */
+    line = 1,
     shake = 0,
     tension = 0;
   if (kind === "leave") {
@@ -70,6 +74,7 @@ export function jumpStretch(
       bow += (size * THROWN - bow) * go * go;
       stern += (size * THROWN - stern) * go ** 1.5;
       shake *= 1 - go;
+      if (!own) line = 1 - 0.9 * smooth((go - 0.35) / 0.65);
       tension *= 1 - go;
     }
     if (at >= 0) {
@@ -85,6 +90,7 @@ export function jumpStretch(
     const far = way ?? BEHIND * size,
       from = way === undefined ? far : far + half,
       held = way === undefined ? far : Math.min(far - half, 1.5 * size);
+    if (!own) line = 0.1 + 0.9 * smooth(t / LINE_S);
     const come = 1 - clamp(t / (JUMP_LAND_S * BOW));
     bow = -from * come * come;
     stern = -Math.max(
@@ -103,7 +109,7 @@ export function jumpStretch(
   const long = 1 + (bow - stern) / size;
   return {
     long,
-    wide: 1 - NARROW * Math.max(-0.5, Math.min(1, long - 1)),
+    wide: line * (1 - NARROW * Math.max(-0.5, Math.min(1, long - 1))),
     shift: (bow + stern) / 2,
     camera: ((bow + stern) / 2) * CAMERA,
     shake,

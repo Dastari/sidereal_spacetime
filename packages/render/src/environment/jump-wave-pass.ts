@@ -9,7 +9,9 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import type { Scene } from "@babylonjs/core/scene";
-import type { JumpWave } from "./jump-wave";
+import { FREE_MS } from "@sidereal/sim/jump-gate";
+import { jumpStretch } from "./jump-stretch";
+import { JUMP_LAND_S, type JumpWave } from "./jump-wave";
 import { jumpWaveLook, type JumpWaveLook } from "./jump-wave-look";
 
 /** More of them at once never happen near one player. */
@@ -22,16 +24,20 @@ uniform vec3 eye;    // the camera
 uniform vec3 ahead;  // its axes, of which right and up are as long as half the picture at one metre
 uniform vec3 right;
 uniform vec3 up;
-uniform vec4 place0;uniform vec4 ring0;uniform vec4 pull0;uniform vec4 ship0;
-uniform vec4 place1;uniform vec4 ring1;uniform vec4 pull1;uniform vec4 ship1;
+uniform vec4 place0;uniform vec4 ring0;uniform vec4 pull0;uniform vec4 ship0;uniform vec4 hull0;
+uniform vec4 place1;uniform vec4 ring1;uniform vec4 pull1;uniform vec4 ship1;uniform vec4 hull1;
 
+/** 0 on the ship, 1 away from it: the ship itself stays as it is. */
+float away(vec2 p,vec2 bow,vec4 hull){
+  if(hull.z<=0.0)return 1.0;
+  vec2 h=p-hull.xy;
+  return smoothstep(1.35,2.1,length(vec2(dot(h,bow)/hull.z,dot(h,vec2(-bow.y,bow.x))/hull.w)));
+}
 /** What one wave does at a point: xy how far the picture comes from, z light, w shade. */
-vec4 wave(vec2 p,vec4 place,vec4 ring,vec4 pull,vec4 ship){
+vec4 wave(vec2 p,vec4 place,vec4 ring,vec4 pull,vec4 ship,vec4 hull){
   if(ship.x<=0.0)return vec4(0.0);
   vec2 bow=place.zw,side=vec2(-bow.y,bow.x),d=p-place.xy;
-  // The ship itself stays as it is.
-  vec2 own=vec2(dot(d,bow)/ship.x,dot(d,side)/ship.y);
-  float free=smoothstep(1.0,1.9,length(own));
+  float free=away(p,bow,hull);
   // The ring runs round the middle of the ship, everything else happens at its stern.
   float r=max(length(d),0.01),x=(r-ring.x)/ring.y;
   float edge=exp(-x*x);
@@ -64,16 +70,18 @@ void main(){
   // The sky beside and above the plane is far away from any wave.
   if(ray.y*eye.y>-0.001){gl_FragColor=here;return;}
   vec3 ground=eye-ray*(eye.y/ray.y);
-  vec4 sum=wave(ground.xz,place0,ring0,pull0,ship0)+wave(ground.xz,place1,ring1,pull1,ship1);
+  vec4 sum=wave(ground.xz,place0,ring0,pull0,ship0,hull0)+wave(ground.xz,place1,ring1,pull1,ship1,hull1);
   if(dot(abs(sum),vec4(1.0))<0.002){gl_FragColor=here;return;}
+  // Nor is the ship seen a second time beside itself.
+  vec2 source=ground.xz+sum.xy;
+  sum.xy*=away(source,place0.zw,hull0)*away(source,place1.zw,hull1);
   vec3 to=ground+vec3(sum.x,0.0,sum.y)-eye;
   float deep=max(0.01,dot(to,ahead));
   vec2 uv=0.5+0.5*vec2(dot(to,right)/dot(right,right),dot(to,up)/dot(up,up))/deep;
-  // Beyond the edge of the picture nothing is known: there it is moved less.
-  vec2 room=min(vUV,1.0-vUV);
-  uv=mix(vUV,uv,smoothstep(0.0,0.04,min(room.x,room.y)));
+  // Beyond the edge of the picture nothing is known: there it is seen as in a mirror.
+  uv=1.0-abs(1.0-abs(uv));
   vec3 c=texture2D(textureSampler,clamp(uv,0.001,0.999)).rgb;
-  c=c*(1.0+sum.z*0.9)*(1.0-min(0.92,sum.w))+vec3(0.78,0.88,1.0)*sum.z*0.16;
+  c=c*(1.0+sum.z*0.9)*(1.0-min(0.92,sum.w))+vec3(0.78,0.88,1.0)*sum.z*0.24;
   gl_FragColor=vec4(c,here.a);
 }`;
 
@@ -85,6 +93,8 @@ interface JumpWaveShown {
   /** Half of the ship, metres. */
   readonly ship: { readonly length: number; readonly width: number };
   readonly look: JumpWaveLook;
+  /** The ship as it is drawn now, which stays as it is: its middle and half its size. */
+  readonly hull?: { x: number; z: number; length: number; width: number };
 }
 
 /** Where a camera looks and what is right and up in its picture, the last two as long as half the picture at
@@ -123,7 +133,7 @@ function createJumpWavePass(scene: Scene) {
     attached = false;
   };
   function make() {
-    const each = ["place", "ring", "pull", "ship"];
+    const each = ["place", "ring", "pull", "ship", "hull"];
     pass = new PostProcess(
       "jump-wave",
       "siderealJumpWave",
@@ -155,6 +165,13 @@ function createJumpWavePass(scene: Scene) {
           `ship${i}`,
           ...(w
             ? ([w.ship.length, w.ship.width, w.look.dark, 0] as const)
+            : ([0, 0, 0, 0] as const)),
+        );
+        const hull = w?.hull;
+        effect.setFloat4(
+          `hull${i}`,
+          ...(hull
+            ? ([hull.x, hull.z, hull.length, hull.width] as const)
             : ([0, 0, 0, 0] as const)),
         );
         if (!w) continue;
@@ -216,6 +233,25 @@ function createJumpWavePass(scene: Scene) {
   };
 }
 
+/** Where the ship of a wave is drawn. Undefined: those who look on see nothing of it. */
+function hullOf(wave: JumpWave, at: { x: number; z: number; heading: number }) {
+  const { ship, own, kind } = wave;
+  if (!own && (kind === "leave" ? wave.at >= 0 : wave.at < -JUMP_LAND_S))
+    return;
+  const { long, shift } = jumpStretch(wave, ship.length, wave.way) ?? {
+    long: 1,
+    shift: 0,
+  };
+  // After the landing it flies on.
+  const ahead =
+    shift + (kind === "arrive" ? FREE_MS * Math.max(0, wave.at) : 0);
+  return {
+    x: at.x - Math.sin(at.heading) * ahead,
+    z: at.z - Math.cos(at.heading) * ahead,
+    ...{ length: ship.length * long, width: ship.width },
+  };
+}
+
 /** The waves of the jumps near the player. */
 export function createJumpWaves(scene: Scene) {
   const pass = createJumpWavePass(scene);
@@ -240,10 +276,8 @@ export function createJumpWaves(scene: Scene) {
           if (out?.key !== wave.key) out = { key: wave.key, x, y };
           ({ x, y } = out);
         }
-        shown.push({
-          ...{ x: x - own.x, z: own.y - y, heading },
-          ...{ ship: wave.ship, look },
-        });
+        const at = { x: x - own.x, z: own.y - y, heading };
+        shown.push({ ...at, ship: wave.ship, look, hull: hullOf(wave, at) });
       }
       pass.show(shown);
     },
