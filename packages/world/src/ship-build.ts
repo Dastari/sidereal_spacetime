@@ -150,8 +150,8 @@ type Row = Record<string, unknown>;
 type Point = readonly [number, number];
 
 const COMMON = "common";
-/** The lines under the floor of a large ship alone are 30,000 letters. */
-const COMMANDS_TEXT_MOST = 80_000;
+/** The lines under the floor of the largest plan alone take 13,000 letters. */
+const COMMANDS_TEXT_MOST = 40_000;
 /** Walking support of prefab decks above the deck datum (prefab-ship-authority.ts). */
 const STANDING_M = 6 / 32;
 const BODY_M = 0.3;
