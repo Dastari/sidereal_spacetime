@@ -49,7 +49,8 @@ import {
   cargoFootprintForRotation,
 } from "./cargo-containers";
 import { emptyLayout } from "./factory-floor-demo";
-import { lineBoxes } from "./factory-line-designs";
+import { lineBoxes, lineLoadKw } from "./factory-line-designs";
+import { budgetLeft, type MachineBudget } from "./machine-budget";
 import { prefabToShipMetres } from "./prefab-construction";
 import { SCOPED_INVENTORY_LIMITS } from "./scoped-inventory";
 
@@ -94,7 +95,7 @@ type MachineKind =
   | "fabricator"
   | "moduleFabricator"
   | "heavyFabricator";
-const isMachineKind = (kind: string): kind is MachineKind =>
+export const isMachineKind = (kind: string): kind is MachineKind =>
   Object.hasOwn(BUILD_MACHINES, kind);
 /** Single pieces of a line that join the belts around them. */
 type JointKind = "ramp" | "splitter" | "merger";
@@ -152,8 +153,10 @@ export const BUILD_MACHINES: Readonly<
     target: "component:quantum-tank.lg",
   },
 };
-/** For all lines of one ship together. */
-export const BUILD_LIMITS = { machines: 4, belts: 60 } as const;
+/** For all lines of one ship together. Room, power and cooling are the limit of a
+ * ship (#1353); this only keeps the server and the picture quick. Measured with 4, 8,
+ * 12 and 16 machines: only the largest holds have the floor for so many. */
+export const BUILD_LIMITS = { machines: 16, belts: 160 } as const;
 /** Belts stand on the deck and on this many levels in all under its ceiling. */
 export const BUILD_LEVELS = 3;
 const DECK_CEILING_M = 2.8125;
@@ -374,10 +377,12 @@ export function createBuildSite(input: {
   people: readonly StationPoint[];
   /** Things that people must still reach: crates, lockers, stations. */
   things?: readonly Box[];
-  /** Pieces of other lines of this ship. */
-  elsewhere?: { machines: number; belts: number };
+  /** The other lines of this ship. */
+  elsewhere?: readonly Pick<FactoryLayout, "machines" | "pieces">[];
+  /** What the ship has for all its machines. */
+  budget?: MachineBudget;
 }) {
-  const { room, builder, people, things = [], elsewhere } = input;
+  const { room, builder, people, things = [], elsewhere = [], budget } = input;
   const { at, layout: start } = roomLayout(room, input.line);
   // Only what is near can be in the way; a whole ship has thousands of walls.
   const near = (points: readonly (readonly [number, number])[], extra = 0) =>
@@ -583,19 +588,86 @@ export function createBuildSite(input: {
     out.problem = problem ?? together(out);
     return out;
   }
+  /** Power and cooling that the ship has left with these pieces in place. */
+  const left = (layout: FactoryLayout = start) =>
+    budget && budgetLeft(budget, [layout, ...elsewhere]);
+  /** Why the ship cannot run the machines that are new. */
+  function shipProblem(
+    layout: FactoryLayout,
+    added: BuildDraft["added"],
+  ): string | undefined {
+    const spare = left(layout);
+    const fresh = new Set(added.map(({ id }) => id));
+    const isNew = ({ id }: { id: string }) => fresh.has(id);
+    const need = {
+      machines: layout.machines.filter(isNew),
+      pieces: layout.pieces.filter(isNew),
+    };
+    const [it, needs] =
+      need.machines.length > 1 ? ["they", "need"] : ["it", "needs"];
+    if (spare && spare.powerKw < 0) {
+      const load = Math.ceil(lineLoadKw(need));
+      const free = Math.max(0, Math.floor(spare.powerKw + lineLoadKw(need)));
+      return `Not enough power: ${it} ${needs} ${load} kW, and the ship has ${free} kW left.`;
+    }
+    if (spare && spare.heatKw < 0)
+      return `Not enough cooling: with ${it === "it" ? "it" : "them"} the ship gets ${Math.ceil(-spare.heatKw)} kW more heat than it can carry away.`;
+    const machines = [layout, ...elsewhere].reduce(
+      (n, line) => n + line.machines.length,
+      0,
+    );
+    return machines > BUILD_LIMITS.machines
+      ? `A ship may have ${BUILD_LIMITS.machines} machines at most.`
+      : undefined;
+  }
+  /** What stops one more machine of a kind, wherever it is put: power, cooling, or
+   * no room left for it. Undefined while there is a place. */
+  function stops(
+    kind: MachineKind,
+    edits: readonly BuildEdit[],
+  ): { what: "ship" | "room"; text: string } | undefined {
+    const { layout, added, problem } = draft(edits);
+    if (problem) return undefined;
+    const spot = { id: "new", x: 0, y: 0, turns: 0 as Heading };
+    const text = shipProblem(
+      {
+        ...layout,
+        machines: [...layout.machines, { ...spot, ...machineOf(kind) }],
+      },
+      [...added, { id: "new", kind }],
+    );
+    if (text) return { what: "ship", text };
+    const planned = { ...layout, taken, walkways: [...doorways, ...crowd] };
+    for (const turns of [0, 1] as const)
+      for (let x = bounds.x0 * 2; x <= bounds.x1 * 2; x++)
+        for (let y = bounds.y0 * 2; y <= bounds.y1 * 2; y++) {
+          const edit: BuildEdit = { do: kind, x: x / 2, y: y / 2, turns };
+          if (typeof apply(planned, edit, () => "new") === "string") continue;
+          if (!draft([...edits, edit]).problem) return undefined;
+        }
+    const { widthM, depthM } = machineLayout(
+      BUILD_MACHINES[kind].facility,
+      BUILD_MACHINES[kind].size,
+    );
+    return {
+      what: "room",
+      text: `No room for it here: it needs ${widthM} × ${depthM} m and a way to walk up to it.`,
+    };
+  }
   /** What is only wrong with all pieces in place. */
   function together({ layout, added, access }: BuildDraft): string | undefined {
     const [wrong] = new FloorIndex(layout).problems();
     if (wrong) return wrong.message;
-    const machines = layout.machines.length + (elsewhere?.machines ?? 0);
-    const belts = layout.pieces.length + (elsewhere?.belts ?? 0);
     const fixed = ({ kind }: { kind: BuildKind }) =>
       isMachineKind(kind) || kind === "crate";
-    if (
-      added.some(({ kind }) => isMachineKind(kind)) &&
-      machines > BUILD_LIMITS.machines
-    )
-      return `A ship may have ${BUILD_LIMITS.machines} machines.`;
+    if (added.some(({ kind }) => isMachineKind(kind))) {
+      const short = shipProblem(layout, added);
+      if (short) return short;
+    }
+    const belts = [layout, ...elsewhere].reduce(
+      (n, { pieces }) => n + pieces.length,
+      0,
+    );
     if (!added.every(fixed) && belts > BUILD_LIMITS.belts)
       return `A ship may have ${BUILD_LIMITS.belts} belts.`;
     const spots = walk(lineBoxes(layout).map(toShip));
@@ -714,7 +786,7 @@ export function createBuildSite(input: {
     const fresh = pieces.filter(({ id }) => !known.has(id));
     return cellProblem(fresh.flatMap(pieceCells)) ?? applyRun(layout, pieces);
   }
-  return { room, at, layout: start, taken, draft };
+  return { room, at, layout: start, taken, draft, left, stops };
 }
 const machineOf = (kind: MachineKind) => {
   const { facility, size } = BUILD_MACHINES[kind];
