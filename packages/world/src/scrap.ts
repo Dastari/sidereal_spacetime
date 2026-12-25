@@ -31,7 +31,10 @@ import {
   type EvaShipModel,
   type P2,
 } from "@sidereal/sim/eva";
-import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import {
+  planToShipMetres,
+  prefabShipObjects,
+} from "@sidereal/sim/prefab-deck-objects";
 import { REPAIR_PATCH_KIT_ITEM_ID } from "@sidereal/sim/repair-drones";
 import { HOLES_PER_METRE } from "@sidereal/sim/hull-holes";
 import {
@@ -168,7 +171,7 @@ export function noteMountRepair(
 /** From a place in the ship straight out of its hull, and a little further. */
 export function outsideHull(
   { hull, radiusM }: Pick<EvaShipModel, "hull" | "radiusM">,
-  [x, y]: P2,
+  [x, y]: readonly [number, number],
 ): P2 {
   const from = Math.hypot(x, y);
   const [dx, dy] = from > 0.5 ? [x / from, y / from] : [1, 0];
@@ -182,7 +185,7 @@ function shed(
   ctx: Context,
   shipId: string,
   binding: Binding,
-  at: () => P2,
+  at: () => readonly [number, number],
   add: Bill,
   kind: DebrisKind,
 ) {
@@ -302,10 +305,10 @@ export function shedPart(
         ({ id }) => id === piece,
       );
       return object
-        ? [
+        ? planToShipMetres(binding.doc)([
             (object.min[0] + object.max[0]) / 2,
             (object.min[1] + object.max[1]) / 2,
-          ]
+          ])
         : [0, 0];
     },
     add,

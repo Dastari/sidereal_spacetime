@@ -134,6 +134,7 @@ import OperatorPlaceFactoryLineReducer from "../operator_place_factory_line_redu
 import OperatorPlaceStationReducer from "../operator_place_station_reducer";
 import OperatorRecoverStrandedEvaReducer from "../operator_recover_stranded_eva_reducer";
 import OperatorRemoveFactoryLineReducer from "../operator_remove_factory_line_reducer";
+import OperatorRemoveSystemFieldReducer from "../operator_remove_system_field_reducer";
 import OperatorRemoveWatchShipReducer from "../operator_remove_watch_ship_reducer";
 import OperatorReplacePrefabShipReducer from "../operator_replace_prefab_ship_reducer";
 import OperatorResetTestShipReducer from "../operator_reset_test_ship_reducer";
@@ -144,6 +145,7 @@ import OperatorSetDeveloperGrantReducer from "../operator_set_developer_grant_re
 import OperatorSetFactionPolicyReducer from "../operator_set_faction_policy_reducer";
 import OperatorSetFactoryCratePolicyReducer from "../operator_set_factory_crate_policy_reducer";
 import OperatorSetItemLookReducer from "../operator_set_item_look_reducer";
+import OperatorSetPirateBaseReducer from "../operator_set_pirate_base_reducer";
 import OperatorSetShipAmmoTestAccessReducer from "../operator_set_ship_ammo_test_access_reducer";
 import OperatorSetShipBuildModeReducer from "../operator_set_ship_build_mode_reducer";
 import OperatorSetShipJumpDriveReducer from "../operator_set_ship_jump_drive_reducer";
@@ -399,6 +401,7 @@ export type OperatorPlaceFactoryLineParams = __Infer<typeof OperatorPlaceFactory
 export type OperatorPlaceStationParams = __Infer<typeof OperatorPlaceStationReducer>;
 export type OperatorRecoverStrandedEvaParams = __Infer<typeof OperatorRecoverStrandedEvaReducer>;
 export type OperatorRemoveFactoryLineParams = __Infer<typeof OperatorRemoveFactoryLineReducer>;
+export type OperatorRemoveSystemFieldParams = __Infer<typeof OperatorRemoveSystemFieldReducer>;
 export type OperatorRemoveWatchShipParams = __Infer<typeof OperatorRemoveWatchShipReducer>;
 export type OperatorReplacePrefabShipParams = __Infer<typeof OperatorReplacePrefabShipReducer>;
 export type OperatorResetTestShipParams = __Infer<typeof OperatorResetTestShipReducer>;
@@ -409,6 +412,7 @@ export type OperatorSetDeveloperGrantParams = __Infer<typeof OperatorSetDevelope
 export type OperatorSetFactionPolicyParams = __Infer<typeof OperatorSetFactionPolicyReducer>;
 export type OperatorSetFactoryCratePolicyParams = __Infer<typeof OperatorSetFactoryCratePolicyReducer>;
 export type OperatorSetItemLookParams = __Infer<typeof OperatorSetItemLookReducer>;
+export type OperatorSetPirateBaseParams = __Infer<typeof OperatorSetPirateBaseReducer>;
 export type OperatorSetShipAmmoTestAccessParams = __Infer<typeof OperatorSetShipAmmoTestAccessReducer>;
 export type OperatorSetShipBuildModeParams = __Infer<typeof OperatorSetShipBuildModeReducer>;
 export type OperatorSetShipJumpDriveParams = __Infer<typeof OperatorSetShipJumpDriveReducer>;
