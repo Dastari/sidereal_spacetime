@@ -8,7 +8,7 @@ import type { DbConnection } from "@sidereal/net";
 import {
   isDeveloperStationRevision,
   parseStationPlanBlueprint,
-} from "@sidereal/sim/station-draft";
+} from "@sidereal/sim/station-blueprint";
 import {
   hasStationPlan,
   registerPublishedStationPlan,

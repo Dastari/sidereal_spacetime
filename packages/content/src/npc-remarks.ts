@@ -8,6 +8,7 @@ import {
   NPC_TRADES,
   npcProfile,
   type NpcManner,
+  type NpcReaction,
   type NpcTrade,
   servesShop,
 } from "./npcs";
@@ -87,6 +88,18 @@ export const mix = (text: string) => {
   n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d);
   return (n ^ (n >>> 13)) >>> 0;
 };
+/** Whose words somebody uses whose reaction to players goes against their manner. */
+const wordsOf = ({
+  manner,
+  reaction,
+}: {
+  manner: NpcManner;
+  reaction?: NpcReaction;
+}): NpcManner => {
+  const kind = manner === "cheerful" || manner === "gentle";
+  if (reaction === "friendly" && !kind && manner !== "brisk") return "gentle";
+  return reaction === "wary" && kind ? "grumpy" : manner;
+};
 /** Everybody who asks within the same time gets the same answer, seconds. */
 const SLOT_S = 20;
 
@@ -97,23 +110,30 @@ const SLOT_S = 20;
  * nothing else.
  */
 export function npcRemark(
-  npc: { id: string; manner: NpcManner; trade: NpcTrade; indoors?: boolean },
+  npc: {
+    id: string;
+    manner: NpcManner;
+    reaction?: NpcReaction;
+    trade: NpcTrade;
+    indoors?: boolean;
+  },
   on: NpcOccasion,
   sharedMs: number,
   heard: readonly string[] = [],
   remarks: readonly NpcRemark[] = NPC_REMARKS,
 ): NpcRemark | undefined {
-  const fits = remarks.filter(
-    (r) =>
-      r.on === on &&
-      r.when === undefined &&
-      (!r.room || !!npc.indoors) &&
-      (!r.manners || r.manners.includes(npc.manner)) &&
-      (r.trades
-        ? r.trades.includes(npc.trade)
-        : !!r.npcs || servesShop(npc.trade)) &&
-      (!r.npcs || r.npcs.includes(npc.id)),
-  );
+  const manner = wordsOf(npc),
+    fits = remarks.filter(
+      (r) =>
+        r.on === on &&
+        r.when === undefined &&
+        (!r.room || !!npc.indoors) &&
+        (!r.manners || r.manners.includes(manner)) &&
+        (r.trades
+          ? r.trades.includes(npc.trade)
+          : !!r.npcs || servesShop(npc.trade)) &&
+        (!r.npcs || r.npcs.includes(npc.id)),
+    );
   const fresh = fits.filter((r) => !heard.includes(r.id)),
     from = fresh.length ? fresh : fits;
   return from[

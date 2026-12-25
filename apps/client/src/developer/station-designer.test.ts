@@ -1,0 +1,132 @@
+import type { PaletteCommand } from "@sidereal/canvas-ui/kit";
+import {
+  KEYSTONE_PLAN,
+  type StationPlan,
+} from "@sidereal/content/station-plan";
+import { roomRows } from "@sidereal/sim/station-dress";
+import {
+  editStation,
+  validateStationDraft,
+  type StationCommand,
+} from "@sidereal/sim/station-draft";
+import { expect, test } from "vitest";
+import { createStationDesigner } from "./station-designer";
+import type { StationSelection } from "./vessels-station";
+
+/** A desk of its own: what is committed is done at once, as the server does it. */
+function desk() {
+  let plan: StationPlan = KEYSTONE_PLAN,
+    pick: StationSelection | undefined,
+    offered: readonly PaletteCommand[] = [],
+    deck = { wing: "", deck: 1 };
+  const sent: StationCommand[][] = [],
+    refused: (string | undefined)[] = [],
+    designer = createStationDesigner({
+      commit(commands) {
+        sent.push([...commands]);
+        const res = editStation(plan, commands, { baseline: KEYSTONE_PLAN });
+        if (!res.ok) throw new Error(res.problems[0]!.text);
+        plan = res.document;
+        look();
+      },
+      pick(next) {
+        pick = next;
+        look();
+      },
+      refuse: (reason) => refused.push(reason),
+      choose: (_, items) => (offered = items),
+      deck: () => deck,
+      changed: () => {},
+    }),
+    look = () =>
+      designer.take({ plan, baseline: KEYSTONE_PLAN, pick, busy: false });
+  look();
+  return {
+    designer,
+    sent,
+    refused,
+    plan: () => plan,
+    pick: () => pick,
+    choose(next: StationSelection) {
+      pick = next;
+      const room = plan.rooms.find((r) => r.id === next.id);
+      if (room) deck = { wing: room.wing, deck: room.deck };
+      look();
+    },
+    add(id: string) {
+      this.tool("add");
+      offered.find((c) => c.id === id)!.run();
+    },
+    tool(id: string) {
+      const tool = designer.tools().find((t) => t.id === id);
+      if (!tool || !("action" in tool)) throw new Error(`No tool ${id}`);
+      tool.action();
+    },
+  };
+}
+/** The first place on the deck where the ghost turns green. */
+function freePlace(d: ReturnType<typeof desk>, wingId: string) {
+  const [x0, y0, x1, y1] = KEYSTONE_PLAN.wings.find(
+    (w) => w.id === wingId,
+  )!.bounds;
+  for (let y = y0 + 4; y < y1 - 4; y += 2)
+    for (let x = x0 + 4; x < x1 - 4; x += 2)
+      if (!d.designer.place()!.shape([x, y]).reason) return [x, y] as const;
+  throw new Error("No room for a room");
+}
+
+test("a new room comes with a door, takes furniture, and goes away again", () => {
+  const d = desk(),
+    wharf = KEYSTONE_PLAN.rooms.find((r) => r.id === "wharf")!;
+  d.choose({ kind: "room", id: "wharf" });
+  d.add("room-6x6");
+  const at = freePlace(d, wharf.wing);
+  d.designer.place()!.place(at);
+  expect(d.sent.at(-1)!.map((c) => c.do)).toEqual(["add-room", "add-door"]);
+  expect(d.designer.placing()).toBe(false);
+  const id = d.pick()!.id,
+    [x0, y0, x1, y1] = d.plan().rooms.find((r) => r.id === id)!.rect;
+  expect([x1 - x0, y1 - y0]).toEqual([6, 6]);
+
+  // Its back finds the wall by itself.
+  d.add("piece-bed.medical");
+  d.designer.place()!.place([x0 + 1.4, y0 + 3]);
+  expect(roomRows(d.plan(), id)).toEqual([
+    ["bed.medical", expect.any(Number), expect.any(Number), 0, 90],
+  ]);
+  expect(d.pick()).toEqual({ kind: "piece", id, piece: 0 });
+  // Outside the room nothing is put down.
+  d.tool("copy");
+  d.designer.place()!.place([x1 + 1, y1 + 1]);
+  expect(d.designer.stop()).toBe(true);
+  expect(roomRows(d.plan(), id)).toHaveLength(1);
+
+  d.choose({ kind: "room", id });
+  d.tool("remove");
+  expect(d.plan().rooms).toHaveLength(KEYSTONE_PLAN.rooms.length);
+  expect(validateStationDraft(d.plan(), KEYSTONE_PLAN)).toEqual([]);
+});
+
+test("furniture is moved with what stands on it, and not into the way of people", () => {
+  const d = desk(),
+    /** A piece that carries something. */
+    [room, index] = KEYSTONE_PLAN.rooms
+      .flatMap((r) =>
+        roomRows(KEYSTONE_PLAN, r.id).map(
+          (row, i) => [r, i, row[3], row[0]] as const,
+        ),
+      )
+      .find(([, , z, piece]) => z === 0 && piece.startsWith("desk"))!;
+  d.choose({ kind: "piece", id: room.id, piece: index });
+  const door = KEYSTONE_PLAN.doors.find(
+      (q) => (q.a === room.id || q.b === room.id) && q.kind !== "window",
+    )!,
+    { check, move } = d.designer.furniture(true)!;
+  expect(check!(index, door.at).reason).toBeTruthy();
+  move!(index, door.at);
+  expect(d.sent).toEqual([]);
+  expect(d.refused.at(-1)).toBeTruthy();
+  // What ships with the station cannot be taken away as a room.
+  d.choose({ kind: "room", id: room.id });
+  expect(d.designer.tools().map((t) => t.id)).not.toContain("remove");
+});
