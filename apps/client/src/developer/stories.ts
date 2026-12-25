@@ -183,6 +183,15 @@ interface Work {
   readonly after: { value: StoryValue; label: string }[];
 }
 
+/** A conversation, quest or scene that somebody has a part in. */
+export interface PersonStory {
+  readonly kind: StoryKind;
+  readonly id: string;
+  readonly name: string;
+  /** Written for this person, not for everybody on the station. */
+  readonly own: boolean;
+  readonly open: () => void;
+}
 export function createStoriesRoom(ui: Ui, host: StoriesHost) {
   const view = createDeveloperStories(ui, "developer-stories"),
     review = createDeveloperReview(ui, "developer-story-review"),
@@ -4097,6 +4106,38 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
   return {
     open: () => void loadAll(),
     any: () => kinds.length > 0,
+    /** Where somebody has a part, with a way to each. */
+    of(personId: string): PersonStory[] {
+      const everybody = `${personId.slice(0, personId.indexOf("."))}.*`;
+      return STORY_KINDS.flatMap((kind) =>
+        (rows.get(kind) ?? []).flatMap((row) => {
+          const story = parseStory(row.draft ?? row.published);
+          if (!story) return [];
+          const own =
+              kind === "dialogue"
+                ? (story as Dialogue).people.includes(personId)
+                : kind === "quest"
+                  ? (story as Quest).giver === personId ||
+                    (story as Quest).steps.some(
+                      (s) => s.kind === "talk" && s.person === personId,
+                    )
+                  : kind === "scene" &&
+                    (story as Scene).cast.some((a) => a.person === personId),
+            shared =
+              kind === "dialogue" &&
+              (story as Dialogue).people.includes(everybody);
+          return own || shared
+            ? [
+                {
+                  ...{ kind, id: row.id, own },
+                  name: story.name,
+                  open: () => selectStory(kind, row.id),
+                },
+              ]
+            : [];
+        }),
+      );
+    },
     refresh() {
       for (const k of kinds) void load(k.kind as StoryKind);
       void loadDetail();

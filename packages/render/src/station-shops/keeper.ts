@@ -12,13 +12,9 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import type { ShopFitout } from "@sidereal/content/station-shops";
 import type { CrewAppearance } from "../crew/appearance";
 import type { VoxelCrewUse } from "../crew/crew-use";
-import {
-  shopFigureLook,
-  shopKeeperLook,
-} from "@sidereal/content/station-shop-keepers";
+import { shopFigureLook } from "@sidereal/content/station-shop-keepers";
 import { createVoxelCrewVisual } from "../crew/voxel-crew";
 import { createVoxelCrewOutfit } from "../crew/voxel-crew-outfit";
 import { type LivingBody, livingBody } from "../station-people/body";
@@ -228,12 +224,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
   }
 
   return {
-    /** Someone standing at the origin, facing the shop's front. */
-    stand: (shopId: string, fitout: ShopFitout) =>
-      inLine(() =>
-        make(`shop-keeper:${shopId}`, shopKeeperLook(shopId, fitout)),
-      ),
-    /** Anybody else, on a `seat` when they have one. */
+    /** Someone standing at the origin, facing the shop's front, or on a `seat`. */
     pose: (name: string, look: Look, seat?: VoxelCrewUse) =>
       inLine(() => make(name, look, seat)),
     /** The same person with a body that moves; undefined when that is not

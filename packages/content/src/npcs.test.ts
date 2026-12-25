@@ -2,6 +2,9 @@ import { expect, it } from "vitest";
 import { STATION_SHOPS } from "./station-shops";
 import {
   NPC_MANNERS,
+  hearPeople,
+  isSourcedName,
+  npcIn,
   npcProfile,
   npcsOf,
   postNpc,
@@ -27,9 +30,35 @@ it("gives every shop one person with a name of their own and the known look", ()
   expect(new Set(everybody.map((n) => n.id)).size).toBe(everybody.length);
   expect(new Set(everybody.map((n) => n.name)).size).toBe(everybody.length);
   for (const shop of STATION_SHOPS)
-    expect(shopNpc(shop)!.look).toEqual(shopKeeperLook(shop.id, shop.fitout));
+    expect(shopNpc(shop, { id: shop.planId })!.look).toEqual(
+      shopKeeperLook(shop.id, shop.fitout),
+    );
   for (const manner of NPC_MANNERS)
     expect(everybody.some((n) => n.manner === manner)).toBe(true);
+});
+
+it("takes names and looks from a published plan, for this plan only", () => {
+  const [post, mate] = STATION_POSTS,
+    plan = {
+      id: "keystone",
+      people: {
+        posts: [{ ...post!, name: "Emma Nyman" }],
+        keepers: [{ shopId: "general", name: "Liam Devi", clothes: "blue" }],
+      },
+    };
+  expect(postNpc(post!, plan)!.name).toBe("Emma Nyman");
+  expect(postNpc(mate!, plan)).toBeUndefined();
+  const keeper = npcIn(plan, "keystone.general")!;
+  expect(keeper).toMatchObject({ name: "Liam Devi", manner: "grumpy" });
+  expect(keeper.look.equippedComponents.uniform).toBe("blue");
+  expect(npcProfile("keystone.general")!.name).toBe("Oliver Shevchuk");
+  // The browser asks by id alone, once it has the plan.
+  hearPeople(plan);
+  expect(npcProfile("keystone.general")!.name).toBe("Liam Devi");
+  hearPeople({ id: "keystone" });
+  expect(npcProfile("keystone.general")!.name).toBe("Oliver Shevchuk");
+  expect(isSourcedName("Emma Nyman")).toBe(true);
+  expect(isSourcedName("Emma Stardust")).toBe(false);
 });
 
 it("keeps people who they are", () => {
@@ -159,7 +188,7 @@ it("has somebody with a role, clothes and words of their own at every post", () 
     NPC_REMARKS.filter((r) => !r.trades).map(({ id }) => id),
   );
   for (const post of STATION_POSTS) {
-    const npc = postNpc(post)!;
+    const npc = postNpc(post, { id: post.planId })!;
     expect(npc).toMatchObject({ role: post.role, trade: post.trade });
     expect(npc.look.bodyType).toBe(post.bodyType);
     for (const on of ["greet", "browse", "leave", "idle"] as const)

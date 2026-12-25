@@ -1,3 +1,4 @@
+import type { StationPeople } from "./station-posts";
 import keystone from "./station-keystone.v1.json";
 import { KEYSTONE_SERVICES, stationServiceFixtures } from "./station-services";
 
@@ -235,6 +236,8 @@ export interface StationPlan {
   fixtures: StationFixture[];
   outside?: StationOutsideItem[];
   cargoBays?: StationCargoBay[];
+  /** Who works and sits here, when it was changed in the game (#876); see `stationPeople`. */
+  people?: StationPeople;
 }
 
 const layout = keystone as unknown as StationPlan;

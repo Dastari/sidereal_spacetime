@@ -2,15 +2,16 @@
  * Where the people without a shop are on a station (#877). Client and server
  * ask the same questions: nobody walks through them or sits down on them.
  */
+import type { StationPlan } from "@sidereal/content/station-plan";
 import {
-  STATION_POSTS,
+  stationPeople,
   type StationPost,
 } from "@sidereal/content/station-posts";
 import { stationSeat } from "./station-seats";
 import type { CompiledStation } from "./station-structure";
 
-export const stationPosts = (planId: string) =>
-  STATION_POSTS.filter((post) => post.planId === planId);
+export const stationPosts = (plan: Pick<StationPlan, "id" | "people">) =>
+  stationPeople(plan).posts;
 
 export interface PostPlace {
   room: string;
