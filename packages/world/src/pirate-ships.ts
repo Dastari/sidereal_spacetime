@@ -26,8 +26,10 @@ import {
 import { componentFlightRole } from "@sidereal/sim/prefab-flight";
 import {
   CAPTAIN,
+  cruisesFrom,
   fleeSteering,
   holdNoseOn,
+  holdsTrigger,
   nextCaptainStage,
   partToAimAt,
   patrolSteering,
@@ -292,11 +294,11 @@ export function captainsAtTheHelm(ctx: Context) {
       if (flies === row.stuckMicros > 0n)
         db.pirateShip.shipId.update({ ...row, stuckMicros: flies ? 0n : now });
       if (!flies || !envelope) return;
+      if (row.stage === "leaving")
+        return fleeSteering(ship, fledFrom(db, row), envelope);
       const target = row.targetShipId
         ? shipMotionOf<ShipMotionRow>(db, row.targetShipId)
         : undefined;
-      if (row.stage === "leaving")
-        return fleeSteering(ship, target ?? ACUBENS.gate, envelope);
       if (!target || row.stage === "patrol")
         return patrolSteering(ship, base, envelope);
       if (row.stage === "warning")
@@ -305,6 +307,19 @@ export function captainsAtTheHelm(ctx: Context) {
       return holdNoseOn(ship, target, aim, CAPTAIN.fightM, envelope);
     },
   };
+}
+/** Whom it flees from. */
+const fledFrom = (db: Context["db"], row: Captain): Fix =>
+  (row.targetShipId
+    ? shipMotionOf<ShipMotionRow>(db, row.targetShipId)
+    : undefined) ?? ACUBENS.gate;
+/** For the power of the ship: guns and shields rest in cruise. */
+export function captainCruises(db: Context["db"], row: Captain) {
+  const ship =
+    row.stage === "leaving"
+      ? shipMotionOf<ShipMotionRow>(db, row.shipId)
+      : undefined;
+  return !!ship && cruisesFrom(ship, fledFrom(db, row));
 }
 function aimOf(db: Context["db"], row: Captain, target: ShipMotionRow): Fix {
   const binding = shipPrefabBinding(db, target.shipId),
@@ -334,6 +349,7 @@ export function stepPirates(ctx: Context, previous: bigint | undefined) {
     const at = db.pirateShip.shipId.find(row.shipId);
     // Who cannot steer cannot fire: the rule of every helm.
     if (at?.stage !== "attack" || at.stuckMicros) continue;
+    if (!holdsTrigger(Number(now - at.stageMicros) / 1e6)) continue;
     const target = shipMotionOf<ShipMotionRow>(db, at.targetShipId),
       ship = shipMotionOf<ShipMotionRow>(db, at.shipId);
     if (target && ship && apart(ship, target) <= CAPTAIN.seesM)

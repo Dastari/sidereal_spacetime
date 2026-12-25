@@ -50,6 +50,7 @@ import {
 } from "./factory-power";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { captainCruises } from "./pirate-ships";
 import { persistedMountSlotsOf } from "./ship-mounts";
 import {
   persistedServiceFeedthroughsOf,
@@ -898,12 +899,12 @@ export function stepShipPower(
       : undefined;
     // A computer captain keeps guns and shields awake, and has none while it flees at cruise.
     const captain = hasCaptains
-        ? ctx.db.pirateShip?.shipId.find(shipId)?.stage
+        ? ctx.db.pirateShip?.shipId.find(shipId)
         : undefined,
-      captained = !!captain && captain !== "beaten";
+      captained = !!captain && captain.stage !== "beaten";
     const mode =
       fieldActive ||
-      captain === "leaving" ||
+      (!!captain && captainCruises(ctx.db, captain)) ||
       autopilot?.stage === "Cruising" ||
       (actor &&
         command &&

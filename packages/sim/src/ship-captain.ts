@@ -31,6 +31,10 @@ export const CAPTAIN = {
   fightM: 230,
   patrolM: 350,
   patrolThrottle: 0.5,
+  /** It fires in bursts. A computer that never pauses breaks the helm of any ship within four
+   * seconds, before a person can do anything. */
+  burstS: 1,
+  pauseS: 3,
   /** It leaves when only this share of its guns or of its main thrust is left. */
   brokenShare: 0.5,
 } as const;
@@ -71,6 +75,10 @@ export function nextCaptainStage(f: CaptainFacts): CaptainStage {
     return f.inStageS >= CAPTAIN.warningS ? "attack" : "warning";
   return "warning";
 }
+
+/** Whether it holds the trigger, so many seconds into the fight. */
+export const holdsTrigger = (inStageS: number) =>
+  inStageS % (CAPTAIN.burstS + CAPTAIN.pauseS) < CAPTAIN.burstS;
 
 export interface TargetPart extends Fix {
   id: string;
@@ -151,7 +159,10 @@ export function patrolSteering(
     throttle: Math.min(CAPTAIN.patrolThrottle, throttle),
   };
 }
-/** Straight away from whoever it fought, at cruise. */
+/** The drive gives no thrust while it gets ready for cruise, and guns rest: only out of their sight. */
+export const cruisesFrom = (ship: Fix, from: Fix) =>
+  Math.hypot(ship.x - from.x, ship.y - from.y) > CAPTAIN.seesM;
+/** Straight away from whoever it fought: under fire with all its thrust at once, then at cruise. */
 export function fleeSteering(
   ship: RouteMotion,
   from: Fix,
@@ -159,11 +170,13 @@ export function fleeSteering(
 ) {
   const dx = ship.x - from.x,
     dy = ship.y - from.y,
-    far = Math.hypot(dx, dy) || 1;
-  const { turn, throttle, sprint } = guidance(
-    ship,
-    { x: ship.x + (dx / far) * 20_000, y: ship.y + (dy / far) * 20_000 },
-    envelope,
-  );
+    far = Math.hypot(dx, dy) || 1,
+    goal = {
+      x: ship.x + (dx / far) * 20_000,
+      y: ship.y + (dy / far) * 20_000,
+    };
+  if (!cruisesFrom(ship, from))
+    return holdNoseOn(ship, { ...goal, vx: 0, vy: 0 }, goal, 0, envelope);
+  const { turn, throttle, sprint } = guidance(ship, goal, envelope);
   return { turn, throttle, sprint };
 }

@@ -68,7 +68,7 @@ function visit(subject: string, { cargo = true, on = true } = {}) {
           ctx: object,
         ) => { stage: string; name: string; attackMicros: bigint }[]
       )(ship.harness.viewContext(ship.pilot.auth))[0],
-    breakPart: (mount: string, { shipId } = pirate()!) =>
+    breakPart: (mount: string, shipId = pirate()!.shipId) =>
       ship.operator((ctx) =>
         damageComponent(ctx, shipId, "mount:" + mount, 100_000, false, {
           causationId: "test",
@@ -183,7 +183,7 @@ test("a ship without cargo is left alone, and alone the pirate goes home whole",
   v.load(true);
   v.until(() => v.pirate()!.stage === "warning", 40);
   // Without a helm a ship can neither steer nor shoot: the pirate lets it be until it is patched.
-  v.breakPart("helm", v);
+  v.breakPart("helm", v.shipId);
   v.until(() => v.pirate()!.stage === "patrol", 20);
   v.operator((ctx) =>
     ctx.db.shipComponentDamage.id.delete(`${v.shipId}|mount:helm`),
