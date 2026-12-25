@@ -8,6 +8,8 @@ import { createObjectPresentation } from "./object-presentation";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { readFileSync } from "node:fs";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import farHashes from "./freight-far-hashes.json";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -116,7 +118,8 @@ it("loads one real Blender GLB per class, mounts all four shapes within their ro
       ).toBe(4),
     { timeout: 5000 },
   );
-  expect(fetchFile).toHaveBeenCalledTimes(4);
+  // The near and the far version of a crate; a locker has one.
+  expect(fetchFile).toHaveBeenCalledTimes(7);
   for (const r of rows) expect(bounds(r.id).min.y).toBeCloseTo(3.1875);
   expect(bounds("alpha").size.x).toBeCloseTo(1.98);
   expect(bounds("small").size.x).toBeLessThan(1);
@@ -170,7 +173,7 @@ it("updates thin-instance bounds in place, handles removals and stale revisions,
   cargo.update([row], "main", true);
   expect(changed).not.toHaveBeenCalled();
   expect(bounds("alpha").center.x).toBeCloseTo(10.5);
-  expect(fetchFile).toHaveBeenCalledTimes(1);
+  expect(fetchFile).toHaveBeenCalledTimes(2);
   cargo.update([moved], "upper", true);
   expect(first.isDisposed()).toBe(true);
 });
@@ -284,7 +287,7 @@ it("previews the exact prop, hides just its accepted ID, and restores the latest
   expect(source.metadata.shipCargoIds).toEqual(["alpha"]);
   source.computeWorldMatrix(true);
   expect(source.getBoundingInfo().boundingBox.centerWorld.x).toBeGreaterThan(9);
-  expect(fetchFile).toHaveBeenCalledTimes(1);
+  expect(fetchFile).toHaveBeenCalledTimes(2);
 });
 
 it("keeps the latest pending placement across async swaps and clears on wrong scope or invalid input", async () => {
@@ -411,7 +414,9 @@ it("matches every installed prop in all four poses on Wren and clears revoked mo
       }
     }
   }
-  expect(fetchFile).toHaveBeenCalledTimes(CARGO_CONTAINER_SIZE_CLASSES.length);
+  expect(fetchFile).toHaveBeenCalledTimes(
+    CARGO_CONTAINER_SIZE_CLASSES.length + Object.keys(farHashes).length,
+  );
 });
 
 it("picks only the nearest installed cargo by stable ID after thin-instance compaction", async () => {
@@ -573,6 +578,7 @@ it("fits the EVA dispenser facing the crew lane and keeps ordinary tanks on frei
   );
   expect(fetchFile.mock.calls.map(([url]) => url).sort()).toEqual([
     "/assets/ship-objects/airlock-r001/eva-propellant.glb",
+    "/assets/ship-objects/freight-far-r001/cargo-tank-small.glb",
     "/assets/ship-objects/freight-r001/cargo-tank-small.glb",
   ]);
   const { center, size, min } = bounds(dispenser.id);
@@ -615,4 +621,27 @@ it("seats a rotated half case on a tank and refreshes a ghost when only its supp
       3.1875 + baseZM,
     );
   }
+});
+
+it("shows the plain crate at the usual height of the camera and the full one close by", async () => {
+  const { cargo, meshes, scene, vessel } = fixture();
+  cargo.update([row], "main", true);
+  await vi.waitFor(() => expect(meshes().length).toBeGreaterThan(0));
+  const crate = meshes()[0]!,
+    eye = vessel.position.add(new Vector3(2, 0, -2)),
+    triangles = (heightM: number) => {
+      scene.activeCamera = new FreeCamera(
+        "eye",
+        eye.add(new Vector3(0, heightM, 0)),
+        scene,
+      );
+      scene.activeCamera.computeWorldMatrix(true);
+      scene.onBeforeActiveMeshesEvaluationObservable.notifyObservers(scene);
+      return crate.subMeshes[0]!.indexCount / 3;
+    };
+  const near = triangles(6),
+    far = triangles(60);
+  expect(far).toBeLessThanOrEqual(600);
+  expect(near).toBeGreaterThan(5 * far);
+  expect(triangles(6)).toBe(near);
 });

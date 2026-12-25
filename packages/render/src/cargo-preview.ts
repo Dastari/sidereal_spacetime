@@ -118,7 +118,12 @@ function ghostData(sources: Mesh[], fit: Matrix) {
       normals.push(n[j] / fit.m[0], n[j + 1] / fit.m[5], n[j + 2] / fit.m[10]);
       colors.push(shade, shade, shade, 1);
     }
-    for (const index of mesh.getIndices()!) indices.push(base + index);
+    // The far version lies behind the near one in the same lists.
+    const { indexStart, indexCount } = mesh.subMeshes[0]!;
+    for (const index of mesh
+      .getIndices()!
+      .slice(indexStart, indexStart + indexCount))
+      indices.push(base + index);
   }
   const data = new VertexData();
   Object.assign(data, { positions, normals, colors, indices });
