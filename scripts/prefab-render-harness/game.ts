@@ -190,7 +190,25 @@ async function main() {
                 },
               },
             }
-          : undefined,
+          : q.has("drive")
+            ? {
+                // A fitted jump drive (#248): `window.__prefabDrive = {phase: "charging", charge: 0.5}`.
+                bodies: () => undefined,
+                gates: () => ({
+                  gates: [],
+                  driveTank: "large" as const,
+                  drive: {
+                    phase: "idle",
+                    part: 0,
+                    charge: 0,
+                    fuel: 0.7,
+                    tank: "large" as const,
+                    damaged: false,
+                    ...(window as { __prefabDrive?: object }).__prefabDrive,
+                  },
+                }),
+              }
+            : undefined,
       construction: {
         instanceId: construction.layout.id,
         documentJson: JSON.stringify(construction),

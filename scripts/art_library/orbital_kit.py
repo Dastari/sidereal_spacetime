@@ -526,7 +526,9 @@ def export(part, folder):
                 radius = cells / 2 - 0.125
                 lo[i], hi[i] = max(-radius, lo[i]), min(radius, hi[i])
             hi[2] = min(hi[2], 37 / 16)
-        source = dict(boundsMin=lo, boundsMax=hi, triangles=6001)
+        # A jump drive is the one great machine of its ship, as large as a reactor.
+        most = {"warp-drive.lg": 18500, "warp-drive.xl": 24000}.get(spec["id"], 6001)
+        source = dict(boundsMin=lo, boundsMax=hi, triangles=most)
     if part.name.startswith("thermal."):
         x = 0.375 if part.name.endswith(".sm") else 0.875
         source = dict(boundsMin=[-x, -0.375, 0], boundsMax=[x, 0.375, 1.5], triangles=6001)

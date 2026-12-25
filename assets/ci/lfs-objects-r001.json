@@ -28657,6 +28657,46 @@
           "bytes": 60500
         }
       ]
+    },
+    {
+      "path": "assets/ci/jump-drive-r002-lfs.tar.xz",
+      "bytes": 451408,
+      "sha256": "8de47b98a1395d4b2ac675453147cd735f1f5b603b173536a69c566dd95e1b3e",
+      "status": "Jump drive, tanks and canister: look approved by the owner on 2026-12-25; CI hydration only",
+      "objects": [
+        {
+          "sha256": "044f45f3f9bf7f005b5bac2dd3b7c998757ac87a1d50b498433effd8c8044938",
+          "bytes": 4916
+        },
+        {
+          "sha256": "0867e8080d537d175e79fb8682825a6a61e5f68c790b0920092114cc45825a73",
+          "bytes": 1674856
+        },
+        {
+          "sha256": "3ba5e38793fd8f173b7275803735a3978fe6785fd75293808188ca07ee796d2b",
+          "bytes": 50432
+        },
+        {
+          "sha256": "67163ff6ec1b8ba3575b9d3d46530c18c02783e6d47e88a23f93fe86e327d824",
+          "bytes": 22084
+        },
+        {
+          "sha256": "678179ccc0445637d6b199caf8631f19b7067dd0096a18e9e1236a336eddfe2b",
+          "bytes": 135624
+        },
+        {
+          "sha256": "dcb881c9f1f20874c23e9c673d28e856d85bef8d6410ba71b1f6bd884925f01c",
+          "bytes": 241904
+        },
+        {
+          "sha256": "e83df3181e23b3f44461e10ac852bb25611a2e149347b7f91ef3a5ca76de17a5",
+          "bytes": 37460
+        },
+        {
+          "sha256": "febe5f5e4e44ac2e1ddfff8cf63a15eabeeda499139a8b4092164c50082769bc",
+          "bytes": 1306888
+        }
+      ]
     }
   ]
 }

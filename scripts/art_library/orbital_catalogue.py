@@ -393,6 +393,8 @@ def classify(path, crew):
         )
     if family == "equipment":
         return "Equipment", "Equipment models", name
+    if family == "jump-drive":
+        return "Ship systems", "Quantum fuel tanks" if kind == "quantum-tank" else "Jump drives", name
     if family == "gun-kit":
         # Guns and mounts of ships and stations.
         return "Equipment", "Gun mounts" if kind == "mount" else "Mounted guns", name
