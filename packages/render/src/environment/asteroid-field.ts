@@ -46,8 +46,15 @@ export function createAsteroidField(
     body: { id: string; seed: number; radius: number; appearance?: string },
     lod: 0 | 1 | 2,
   ) => {
-    // Public appearance only, stone or ice. Live views do not project ore or damage masks.
-    const mineral = body.appearance === "ice" ? "ice" : "none";
+    // Public visible vein appearance (stone, iron, copper, ice, or crystal).
+    // Never projects unrolled loot or damage masks.
+    const mineral =
+      body.appearance === "ice" ||
+      body.appearance === "iron" ||
+      body.appearance === "copper" ||
+      body.appearance === "crystal"
+        ? body.appearance
+        : "none";
     const seed = Math.imul(body.seed ^ (body.seed >>> 16), 0x9e3779b1) >>> 29;
     const resolution =
       lod === 2 ? 8 : lod === 1 ? 14 : body.radius < 8 ? 20 : 32;
