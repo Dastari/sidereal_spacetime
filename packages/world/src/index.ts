@@ -249,6 +249,8 @@ import {
   enterConstructionPilotAuthority,
   canConsumeConstructionPilot,
   canRecordConstructionPilot,
+  noteSteering,
+  steeredJustNow,
   recoverConstructionPilotAuthority,
   recoverPendingConstructionPilots,
 } from "./construction-pilot-authority";
@@ -1810,12 +1812,20 @@ export const setIntent = db.reducer(
     const boundFlight = !!ctx.db.constructionFlightBinding.shipId.find(
       actor.shipId,
     );
+    const repeats =
+      command.throttle === args.throttle &&
+      command.turn === args.turn &&
+      command.sprint === (args.sprint && args.throttle > 0) &&
+      !args.dx &&
+      !args.dy;
     const controlled =
       !onStair &&
       !evaBody &&
       seat?.operational &&
       seat.occupantId === actor.id &&
-      (!boundFlight || canRecordConstructionPilot(ctx, actor.id));
+      (!boundFlight ||
+        (repeats && steeredJustNow(ctx, actor.id, actor.shipId)) ||
+        canRecordConstructionPilot(ctx, actor.id));
     if ((args.throttle !== 0 || args.turn !== 0) && !controlled && !jetpack) {
       const reason =
         !onStair &&
@@ -2625,7 +2635,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           stepZones(ctx, systemId, ships, trace, tick),
         canPilot: (characterId, shipId, definition, shipMotion) => {
           const actor = ctx.db.character.id.find(characterId);
-          return (
+          const able =
             !!actor &&
             !combatDamage.isDead(ctx, characterId) &&
             !(lockedTransitShips
@@ -2650,8 +2660,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
                         !!powerOf(shipId)?.corePowered,
                     }
                   : undefined,
-              ))
-          );
+              ));
+          noteSteering(ctx, characterId, actor?.shipId ?? "", able);
+          return able;
         },
       });
     };
