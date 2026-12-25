@@ -127,7 +127,7 @@ function channelOf(
 /** A ship over a channel, station frame. */
 export interface ChannelShip {
   pose: StationPose;
-  model: Pick<EvaShipModel, "hull" | "entries">;
+  model: Pick<EvaShipModel, "hull" | "entries" | "engines">;
   /** 0: the covers stand close round a ship that rests; 1: they make way for one
    * that moves, wider the nearer it is. */
   ahead: number;
@@ -169,6 +169,24 @@ const berthPoint = (
     ] as const;
   };
 };
+
+/** Engines that stand in the mouth of a bay: along the wall and up, with their half sizes (m). */
+export function enginesInMouth(
+  plan: StationPlan,
+  berth: StationBerth,
+  { pose, model }: Pick<ChannelShip, "pose" | "model">,
+) {
+  const toBerth = berthPoint(berthFrame(plan, berth), pose);
+  return (model.engines ?? []).flatMap(
+    ({ at, upM, lengthM, halfWidthM, halfHeightM }) => {
+      const a = toBerth(at),
+        b = toBerth([at[0], at[1] - lengthM]);
+      if (a[1] * b[1] >= 0) return [];
+      const t = a[1] / (a[1] - b[1]);
+      return [{ u: a[0] + (b[0] - a[0]) * t, upM, halfWidthM, halfHeightM }];
+    },
+  );
+}
 
 /** How far the covers are open in every row for a ship. */
 export function channelGaps(
