@@ -97,8 +97,17 @@ export function prefabCabinSeats(
           ) >
           BODY + 1e-6,
       );
+    const fromMiddle = ([x, y]: Pt) =>
+      room
+        ? Math.hypot(x - (room[0] + room[2]) / 2, y - (room[1] + room[3]) / 2)
+        : 0;
     /** Beside the piece, level with a place on it: the nearest free side, else its front. */
     const beside = ([x, y]: Pt, sides: Pt[], step: number): [Pt, Pt] => {
+      // Its front, the flank toward the middle of the room and not a corner, its back.
+      const rank = ([at, side]: [Pt, Pt, number]) =>
+        sides.length < 4
+          ? sides.indexOf(side)
+          : [0, 1e3, 1e3, 1e6][sides.indexOf(side)]! + fromMiddle(at);
       const ways = sides
         .map((side): [Pt, Pt, number] => {
           const along = side[0] ? 0 : 1,
@@ -107,7 +116,7 @@ export function prefabCabinSeats(
           to[along] = edge + side[along]! * (BODY + step);
           return [to, side, Math.abs(to[along]! - [x, y][along]!)];
         })
-        .sort((a, b) => a[2] - b[2]);
+        .sort((a, b) => Math.round((a[2] - b[2]) * 1e3) || rank(a) - rank(b));
       const [to, side] = ways.find(([at]) => free(at)) ?? ways[0]!;
       return [to, side];
     };
