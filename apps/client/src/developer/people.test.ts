@@ -283,6 +283,52 @@ it("opens live Keystone posts, makes a draft, edits a post, places a new one, an
   );
 });
 
+it("gives a guard a round by clicks on the floor, and searches the ways", async () => {
+  const b = bench();
+  b.room.open();
+  await b.settle();
+  let view = await b.press("draft");
+  view.select("post:arrivals-gate");
+  view = await b.settle();
+  const tool = (id: string) =>
+    b.ui.view.form!.tools.find((t) => "id" in t && t.id === id) as unknown as {
+      action?: () => void;
+      change?: () => void;
+    };
+  const guard = () =>
+    [...b.drafts.values()][0]!.document.posts.find(
+      ({ id }) => id === "arrivals-gate",
+    )!;
+  tool("round-stop").change!();
+  view = await b.settle();
+  view.placing!.put({ x: 134, y: 114 });
+  view = await b.settle();
+  view.placing!.put({ x: 134, y: 119 });
+  view = await b.settle();
+  b.room.stop();
+  view = await b.settle();
+  expect(view.placing).toBeUndefined();
+  expect(guard().round!.stops).toHaveLength(3);
+  expect(guard().round!.ways).toHaveLength(4);
+  expect(view.floor!.round!.stops.map(({ label }) => label)).toEqual([
+    ...["1", "2", "3"],
+  ]);
+  // Outside: nothing changes, and it says why.
+  tool("round-move-stop").change!();
+  view = await b.settle();
+  view.placing!.put({ x: 9999, y: 9999 });
+  await b.settle();
+  expect(b.ui.said!.at(-1)!.detail).toBe("There is no way to stop 3");
+  b.room.stop();
+  await b.settle();
+  tool("remove-stop").action!();
+  await b.settle();
+  expect(guard().round!.stops).toHaveLength(2);
+  tool("remove-stop").action!();
+  await b.settle();
+  expect(guard().round).toBeUndefined();
+});
+
 it("names a shopkeeper from the lists and publishes; stock and the station change apart from that", async () => {
   const b = bench();
   b.room.open();

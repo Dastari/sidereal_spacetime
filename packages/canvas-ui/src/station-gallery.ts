@@ -17,6 +17,7 @@ import {
   type QuestView,
   drawTalkChoice,
   drawWarning,
+  drawWorkMark,
   WARNING_H,
   type TalkChoice,
 } from "./talk";
@@ -412,6 +413,23 @@ const lift: KitPage = {
                   y: r.y + 110 + Math.floor(i / 2) * 100,
                 },
                 { bounds: area },
+              );
+          },
+        },
+        {
+          label: "They have work, and they wait for a report",
+          height: 60,
+          draw: (r) => {
+            for (const [i, ready] of [false, true].entries())
+              drawWorkMark(
+                ui,
+                {
+                  id: `gallery-${i}`,
+                  ready,
+                  x: r.x + 30 + i * 50,
+                  y: r.y + 44,
+                },
+                { bounds: { ...r, h: 60 } },
               );
           },
         },

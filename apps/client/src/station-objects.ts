@@ -14,7 +14,7 @@ import {
 } from "@sidereal/content/faction-emblems";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
-import { NPC_MANNER_TEXT, shopNpc } from "@sidereal/content/npcs";
+import { NPC_MANNER_TEXT, npcId, npcIn } from "@sidereal/content/npcs";
 import { shipPartSize } from "@sidereal/content/ship-part-items";
 import { stationServicesOf } from "@sidereal/content/station-services";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
@@ -38,6 +38,7 @@ import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import { DRONES, type DroneType } from "@sidereal/sim/drones";
 import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
+import { npcPlaces } from "@sidereal/sim/npc-places";
 import { ARMOURY_ROOM } from "@sidereal/sim/station-armoury";
 import { stationBatteries } from "@sidereal/sim/station-guns";
 import { stationRacks } from "@sidereal/sim/station-racks";
@@ -443,20 +444,21 @@ export function stationObjectDetails(
       const shop = STATION_SHOPS.find(
           (s) => s.id === id && s.planId === plan.id,
         ),
-        npc = shop && shopNpc(shop, plan),
-        layout = shop && shopLayout(station, shop),
-        keeper = layout?.pieces.find(({ kind }) => kind === "keeper");
-      if (!shop || !npc || !layout || !keeper) return undefined;
+        npc = npcIn(plan, npcId(plan.id, id)),
+        place = npc && npcPlaces(station).get(npc.id);
+      if (!npc || !place) return undefined;
       const text = stationThingText("person", "staff");
       return details(
         text && { ...text, about: NPC_MANNER_TEXT[npc.manner] },
-        wingToStation(wingOf(layout.wing), keeper.at),
+        [place.x, place.y],
         {
           name: npc.name,
-          room: layout.rooms[0],
+          room: place.rooms[0],
           stats: [
             { label: "Works as", value: npc.role },
-            { label: "Works at", value: nameText(shop.name) },
+            ...(shop
+              ? [{ label: "Works at", value: nameText(shop.name) }]
+              : []),
             {
               label: "Manner",
               value: npc.manner[0]!.toUpperCase() + npc.manner.slice(1),

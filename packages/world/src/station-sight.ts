@@ -603,7 +603,8 @@ export function repairCameras(ctx: Context, stationId: string, now: number) {
 
 /** Where the caller's character visits. Reads the character only when no session
  * says which one plays: that row changes with every step they walk. */
-function visitOf(ctx: ReadContext) {
+/** The visit of the caller, for views. */
+export function visitOf(ctx: ReadContext) {
   const id =
       ctx.db.activeCharacterSession.owner.find(ctx.sender)?.characterId ??
       activeCharacterFor(ctx.db, ctx.sender)?.id,

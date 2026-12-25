@@ -755,7 +755,8 @@ const peoplePage: KitPage = {
   title: "People",
   create(ui) {
     const view = createDeveloperPeople(ui, "sample-people");
-    let selected: string | undefined = "post:arrivals-gate";
+    let selected: string | undefined = "post:arrivals-gate",
+      stopAt = 1;
     const select = (id: string | undefined) => {
       selected = id;
       ui.invalidate();
@@ -888,7 +889,7 @@ const peoplePage: KitPage = {
                 x: 18,
                 y: 18,
                 facing: -1.8,
-                draggable: true,
+                senses: { seesM: 14, halfAngle: 1, hearsM: 9 },
               },
               {
                 id: "post:arrivals-baggage",
@@ -913,6 +914,37 @@ const peoplePage: KitPage = {
             links: [
               { id: "mate-1", from: { x: 18, y: 18 }, to: { x: 26, y: 18 } },
             ],
+            round:
+              selected === "post:arrivals-gate"
+                ? {
+                    ways: [
+                      [
+                        { x: 18, y: 18 },
+                        { x: 30, y: 27 },
+                        { x: 52, y: 27 },
+                      ],
+                      [
+                        { x: 52, y: 27 },
+                        { x: 66, y: 10 },
+                      ],
+                      [
+                        { x: 66, y: 10 },
+                        { x: 40, y: 9 },
+                        { x: 18, y: 18 },
+                      ],
+                    ],
+                    stops: [
+                      { x: 18, y: 18, label: "1" },
+                      { x: 52, y: 27, label: "2" },
+                      { x: 66, y: 10, label: "3" },
+                    ],
+                    at: stopAt,
+                    choose: (i) => {
+                      stopAt = i;
+                      ui.invalidate();
+                    },
+                  }
+                : undefined,
           },
           selected,
           select,

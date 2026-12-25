@@ -282,7 +282,8 @@ export function stationProtectedIds(
     if ("fixture" in shop.place) addFixture(shop.place.fixture);
   }
   for (const post of stationPeople(ref).posts) {
-    if ("seat" in post.place) addRoom(post.place.seat.split("/")[0]);
+    for (const stop of post.round?.stops ?? [post.place])
+      if ("seat" in stop) addRoom(stop.seat.split("/")[0]);
   }
   if (ref.id === KEYSTONE_SERVICES.planId) {
     for (const sec of KEYSTONE_SERVICES.sections) {

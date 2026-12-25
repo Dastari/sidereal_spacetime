@@ -4,11 +4,13 @@
  * place. A place on the floor is a body in the way like any furniture, and a
  * taken seat is taken for everybody (`@sidereal/sim/station-posts`).
  *
- * They only look the part. What the station's guards see, warn and shoot at is
- * decided by its cameras and drones (#799); nobody here watches for them.
+ * They only look the part: what the station's guards see, warn and shoot at is
+ * decided by its cameras and drones (#799). A plan can give somebody eyes and
+ * ears for them (`watches`, #876). Nobody who ships with the game has them.
  */
 import type { NpcManner } from "./npcs";
 import type { StationPlan, StationPoint } from "./station-plan";
+import { VISITOR_ROUNDS, type PostRound } from "./station-rounds";
 
 export interface StationPost {
   /** Unique in its plan, beside the shops: `npcId(planId, id)` is the person. */
@@ -36,6 +38,18 @@ export interface StationPost {
     | { /** `<room>/<piece>-<n>/<place>`, a seat of the plan. */ seat: string };
   /** The post they chat with now and then; it names this one back. */
   mate?: string;
+  /** They go from place to place by the clock (#879). `place` is the first stop. */
+  round?: PostRound;
+  /** What they see and hear, the security of the station knows. */
+  watches?: PostWatch;
+}
+export interface PostWatch {
+  /** Metres. */
+  seesM: number;
+  /** Of the whole view, round the way they look, degrees. */
+  angleDeg: number;
+  /** A noise is heard this near, if walls let it through. 0: only eyes. */
+  hearsM: number;
 }
 
 /** What a plan says about somebody behind a counter. The rest stays as it ships. */
@@ -210,16 +224,25 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     place: { seat: "arrivals/seat.row.3-1/2" },
   },
 ];
-export const STATION_POSTS: readonly StationPost[] = KEYSTONE.map((post) => ({
-  planId: "keystone",
-  ...post,
-}));
+export const STATION_POSTS: readonly StationPost[] = KEYSTONE.map((post) => {
+  const planId = "keystone",
+    known = VISITOR_ROUNDS.find(
+      (round) => round.planId === planId && round.postId === post.id,
+    );
+  if (!known) return { planId, ...post };
+  const { planId: _plan, postId: _post, ...round } = known;
+  return { planId, ...post, round };
+});
+const SHIPPED = new Map<string, StationPeople>();
 /** The people of a plan: its own list, or the one that ships with the game. */
-export const stationPeople = ({
+export function stationPeople({
   id,
   people,
-}: Pick<StationPlan, "id" | "people">): StationPeople =>
-  people ?? {
-    posts: STATION_POSTS.filter((post) => post.planId === id),
-    keepers: [],
-  };
+}: Pick<StationPlan, "id" | "people">): StationPeople {
+  let own = people ?? SHIPPED.get(id);
+  if (!own) {
+    const posts = STATION_POSTS.filter((post) => post.planId === id);
+    SHIPPED.set(id, (own = { posts, keepers: [] }));
+  }
+  return own;
+}

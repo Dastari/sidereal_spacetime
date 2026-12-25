@@ -4727,6 +4727,14 @@ export default function App({
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
                   quests: () => quests.read(),
+                  workMarks: () => {
+                    const marks = quests.marks();
+                    return marks.size
+                      ? (view.current?.heads(marks.keys()) ?? []).map(
+                          (head) => ({ ...head, ready: marks.get(head.id)! }),
+                        )
+                      : [];
+                  },
                   speech: () => [
                     ...(view.current?.speech() ?? []),
                     ...scenePlayer.speechBubbles((x, y, deck) =>
@@ -5681,6 +5689,8 @@ export default function App({
           : undefined,
       reducedMotion,
       reducedFlash,
+      stationAlarm:
+        c && stationVisit ? [...c.db.ownStationAlarm.iter()][0] : undefined,
       stationTalk: {
         // Both are read in every frame: they change between two updates.
         // While a guard warns the player nobody makes small talk.

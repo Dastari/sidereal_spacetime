@@ -94,7 +94,12 @@ test("everyone can sit down on Keystone's seats and get up again", () => {
 test("a bed is sat on by two or lain in by one, and so is a couch", () => {
   const seats = [...allStationSeats(keystone)];
   for (const kind of ["bed.medical", "bench.2", "booth.seat"]) {
-    const [first] = seats.filter(({ id }) => id.includes(`/${kind}-`)),
+    // Not one that is kept free for a visitor.
+    const [first] = seats.filter(
+        ({ id, piece }) =>
+          id.includes(`/${kind}-`) &&
+          !seats.some((s) => s.piece === piece && s.resident),
+      ),
       all = seats.filter(({ piece }) => piece === first!.piece),
       lying = all.filter(({ spec }) => spec.pose === "lie"),
       sitting = all.filter(({ spec }) => spec.pose === "sit");

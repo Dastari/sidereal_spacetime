@@ -9,16 +9,19 @@ import {
   npcId,
   type NpcManner,
 } from "@sidereal/content/npcs";
-import type { StationPlan } from "@sidereal/content/station-plan";
+import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
+import type { PostRound, VisitorStop } from "@sidereal/content/station-rounds";
 import {
   stationPeople,
   type StationKeeper,
   type StationPeople,
+  type PostWatch,
   type StationPost,
 } from "@sidereal/content/station-posts";
 import { STATION_SHOPS, stationShop } from "@sidereal/content/station-shops";
 import type { DraftProblem } from "./developer-draft";
 import { stationPostPlace } from "./station-posts";
+import { roundBlocked } from "./station-round-ways";
 import { stationSeat } from "./station-seats";
 import type { CompiledStation } from "./station-structure";
 
@@ -48,6 +51,19 @@ export const PEOPLE_HAIR_COLOURS = [
   "#743A2A",
   "#8A8D93",
 ] as const;
+
+/** What eyes and ears can be given to somebody, metres and degrees. */
+export const PEOPLE_WATCH = {
+  seesM: [2, 34],
+  angleDeg: [20, 360],
+  hearsM: [0, 40],
+} as const;
+export const ROUND_LIMITS = {
+  stops: [2, 12],
+  minutes: [0.1, 60],
+  everyMinutes: [0, 240],
+  behindS: [0, 600],
+} as const;
 
 export interface StationPeopleDocument {
   version: 1;
@@ -125,6 +141,83 @@ export function readKeeper(v: unknown, planId: string): StationKeeper {
 }
 const saysNothing = (keeper: StationKeeper) => Object.keys(keeper).length === 1;
 
+const number = (
+  v: unknown,
+  label: string,
+  [least, most]: readonly [number, number],
+) =>
+  typeof v === "number" && v >= least && v <= most
+    ? Number(v.toFixed(2))
+    : refuse(`${label} must be from ${least} to ${most}`);
+const readFace = (v: unknown) =>
+  typeof v === "number" && Number.isFinite(v)
+    ? Number(((((v % 360) + 540) % 360) - 180).toFixed(1))
+    : refuse("Invalid facing angle");
+const readPoint = (v: unknown): StationPoint => {
+  if (!Array.isArray(v) || v.length !== 2) return refuse("Invalid floor place");
+  const [x, y] = v as [unknown, unknown];
+  return typeof x === "number" &&
+    typeof y === "number" &&
+    Number.isFinite(x) &&
+    Number.isFinite(y)
+    ? [Number(x.toFixed(2)), Number(y.toFixed(2))]
+    : refuse("Invalid floor coordinates");
+};
+const readDeck = (v: unknown) =>
+  Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 20
+    ? (v as number)
+    : refuse("Invalid deck");
+/** All ways together have at most this many corners. */
+const CORNERS_MOST = 2_000;
+function readRound(v: unknown): PostRound {
+  const r = record(v),
+    { stops, ways } = r;
+  if (
+    !Array.isArray(stops) ||
+    stops.length < ROUND_LIMITS.stops[0] ||
+    stops.length > ROUND_LIMITS.stops[1]
+  )
+    return refuse(`A round has ${ROUND_LIMITS.stops.join(" to ")} stops`);
+  if (
+    !Array.isArray(ways) ||
+    ways.length !== stops.length + 1 ||
+    !ways.every((way) => Array.isArray(way) && way.length > 0) ||
+    (ways as unknown[][]).flat().length > CORNERS_MOST
+  )
+    return refuse("The ways of this round are missing");
+  const read = (ways as unknown[][]).map((way) => way.map(readPoint));
+  return {
+    party: cleanText(r.party, "party", 60),
+    behindS: number(r.behindS, "Seconds behind", ROUND_LIMITS.behindS),
+    deck: readDeck(r.deck),
+    // Without a door they cannot leave, and go round without a break.
+    everyMinutes:
+      read[0]!.length > 1
+        ? number(
+            r.everyMinutes,
+            "Minutes from round to round",
+            ROUND_LIMITS.everyMinutes,
+          )
+        : 0,
+    stops: (stops as unknown[]).map((one): VisitorStop => {
+      const s = record(one),
+        minutes = number(s.minutes, "Minutes at a stop", ROUND_LIMITS.minutes);
+      return s.seat === undefined
+        ? { at: readPoint(s.at), faceDeg: readFace(s.faceDeg), minutes }
+        : { seat: cleanText(s.seat, "seat", 120), minutes };
+    }),
+    ways: read,
+  };
+}
+const readWatch = (v: unknown): PostWatch => {
+  const r = record(v);
+  return {
+    seesM: number(r.seesM, "Sees", PEOPLE_WATCH.seesM),
+    angleDeg: number(r.angleDeg, "View", PEOPLE_WATCH.angleDeg),
+    hearsM: number(r.hearsM, "Hears", PEOPLE_WATCH.hearsM),
+  };
+};
+
 export function readPost(v: unknown, planId?: string): StationPost {
   const r = record(v);
   const id =
@@ -144,39 +237,25 @@ export function readPost(v: unknown, planId?: string): StationPost {
   const manner = readManner(r.manner);
   const hair = readHair(r.hair);
   const clothes = readClothes(r.clothes);
-  const p = record(r.place);
+  const p = record(r.place),
+    round = r.round === undefined ? undefined : readRound(r.round),
+    watches = r.watches === undefined ? undefined : readWatch(r.watches);
   let place: StationPost["place"];
-  if ("seat" in p && p.seat !== undefined) {
-    const seat = cleanText(p.seat, "seat", 120);
-    place = { seat };
-  } else {
-    const deck = p.deck;
-    if (
-      typeof deck !== "number" ||
-      !Number.isInteger(deck) ||
-      deck < 0 ||
-      deck > 20
-    )
-      return refuse("Invalid deck");
-    if (!Array.isArray(p.at) || p.at.length !== 2)
-      return refuse("Invalid floor place");
-    const [x, y] = p.at as [unknown, unknown];
-    if (
-      typeof x !== "number" ||
-      typeof y !== "number" ||
-      !Number.isFinite(x) ||
-      !Number.isFinite(y)
-    )
-      return refuse("Invalid floor coordinates");
-    const faceDeg = p.faceDeg;
-    if (typeof faceDeg !== "number" || !Number.isFinite(faceDeg))
-      return refuse("Invalid facing angle");
+  const first = round?.stops[0];
+  if (first)
+    // Where a round begins is their place.
+    place =
+      "seat" in first
+        ? { seat: first.seat }
+        : { deck: round.deck, at: first.at, faceDeg: first.faceDeg };
+  else if (p.seat !== undefined)
+    place = { seat: cleanText(p.seat, "seat", 120) };
+  else
     place = {
-      deck,
-      at: [Number(x.toFixed(2)), Number(y.toFixed(2))],
-      faceDeg: Number(((((faceDeg % 360) + 540) % 360) - 180).toFixed(1)),
+      deck: readDeck(p.deck),
+      at: readPoint(p.at),
+      faceDeg: readFace(p.faceDeg),
     };
-  }
   const mate =
     r.mate === undefined || r.mate === ""
       ? undefined
@@ -195,6 +274,8 @@ export function readPost(v: unknown, planId?: string): StationPost {
     clothes,
     place,
     ...(mate ? { mate } : {}),
+    ...(round ? { round } : {}),
+    ...(watches ? { watches } : {}),
   };
 }
 
@@ -254,6 +335,14 @@ export function peopleProblems(
         text: `${post.role} has no valid place on ${doc.name}`,
         severity: "error",
       });
+    const blocked = post.round && roundBlocked(station, post.round);
+    if (blocked)
+      out.push({
+        code: "round-blocked",
+        piece: post.id,
+        text: `${post.role} cannot go round: ${blocked}. Search the ways again`,
+        severity: "error",
+      });
     const mate = post.mate && doc.posts.find((p) => p.id === post.mate);
     if (mate && mate.mate !== post.id)
       out.push({
@@ -263,8 +352,20 @@ export function peopleProblems(
         severity: "warning",
       });
   }
+  const round = new Set(
+    doc.posts.flatMap(({ id, round }) =>
+      round ? [npcId(doc.planId, id)] : [],
+    ),
+  );
   for (const { id, story } of needed)
-    if (id.startsWith(`${doc.planId}.`) && !here.has(id))
+    if (round.has(id))
+      out.push({
+        code: "story-person-walks",
+        piece: id.slice(doc.planId.length + 1),
+        text: `${story} needs somebody who can be talked to at their place, and this person goes round`,
+        severity: "error",
+      });
+    else if (id.startsWith(`${doc.planId}.`) && !here.has(id))
       out.push({
         code: "story-person-missing",
         text: `${story} needs somebody who is not here any more (${id.slice(doc.planId.length + 1)})`,
@@ -289,10 +390,19 @@ export function validatePeopleDocument(
     ids.add(post.id);
     if (post.planId !== doc.planId)
       refuse(`${post.role} belongs to another station plan`);
-    if ("seat" in post.place) {
-      if (seats.has(post.place.seat))
-        refuse(`Two people cannot share seat ${post.place.seat}`);
-      seats.add(post.place.seat);
+    const taken = new Set(
+      (post.round?.stops ?? [post.place]).flatMap((stop) =>
+        "seat" in stop ? [stop.seat] : [],
+      ),
+    );
+    for (const seat of taken) {
+      if (seats.has(seat)) refuse(`Two people cannot share seat ${seat}`);
+      seats.add(seat);
+      const known = station && stationSeat(station, seat);
+      if (station && !known)
+        refuse(`${post.role}: seat ${seat} is not on this station`);
+      if (known && post.round && known.deck !== post.round.deck)
+        refuse(`${post.role} cannot change the deck on their round`);
     }
     if (station) {
       if ("seat" in post.place) {
@@ -421,7 +531,7 @@ export function peopleDifference(
     if (old.role !== post.role) parts.push(`works as ${post.role}`);
     if (old.name !== post.name)
       parts.push(post.name ? `is called ${post.name}` : "loses the name");
-    if (!same(old.place, post.place))
+    if (!post.round && !same(old.place, post.place))
       parts.push("seat" in post.place ? `sits at ${post.place.seat}` : "moves");
     if (
       old.clothes !== post.clothes ||
@@ -432,6 +542,18 @@ export function peopleDifference(
     if (old.manner !== post.manner) parts.push(`is ${post.manner}`);
     if (old.trade !== post.trade) parts.push(`works in ${post.trade}`);
     if (old.mate !== post.mate) parts.push("changes mate");
+    if (!same(old.round, post.round))
+      parts.push(
+        !post.round
+          ? "stays at one place"
+          : old.round
+            ? "has another round"
+            : `goes round ${post.round.stops.length} stops`,
+      );
+    if (!same(old.watches, post.watches))
+      parts.push(
+        post.watches ? "watches for the security" : "watches for nobody",
+      );
     lines.push(`${old.role} ${parts.length ? parts.join(", ") : "changes"}`);
   }
   for (const post of before.values()) lines.push(`${post.role} is removed`);

@@ -17,6 +17,8 @@ import { leaveWatch, stepStationWatch } from "./station-watch";
 import { leaveTalk, stepTalks } from "./rules/dialogues";
 import { leaveReactions, stepReactions } from "./rules/reactions";
 import { leaveScene, stepScenes } from "./rules/scenes";
+import { leaveStationWork } from "./rules/work";
+import { stepStationAlarm } from "./station-alarm";
 import { stepStationWaysFor } from "./station-ways";
 import { stepStationChannels } from "./station-channels";
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -27,6 +29,7 @@ export function beforeStationWalk(ctx: Context, stationId: string) {
   stepStationPower(ctx, stationId);
   stepStationDrones(ctx, stationId);
   stepStationWatch(ctx, stationId);
+  stepStationAlarm(ctx, stationId);
   stepReactions(ctx, stationId);
   stepTalks(ctx, stationId);
   stepScenes(ctx, stationId);
@@ -51,6 +54,7 @@ export function onStationLeave(
   leaveReactions(ctx, characterId);
   leaveTalk(ctx, characterId);
   leaveScene(ctx, characterId);
+  leaveStationWork(ctx, characterId);
 }
 
 /** The light of a section changed: `level` counts from `atMicros` on, which may

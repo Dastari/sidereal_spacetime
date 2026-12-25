@@ -644,8 +644,10 @@ import * as drones from "./drones";
 import * as droneTables from "./drones-tables";
 import * as stationSight from "./station-sight";
 import * as stationSightTables from "./station-sight-tables";
+import * as stationAlarm from "./station-alarm";
 import * as dialogues from "./rules/dialogues";
 import * as quests from "./rules/quests";
+import * as stationWork from "./rules/work";
 import * as reactions from "./rules/reactions";
 import * as scenes from "./rules/scenes";
 import * as ruleTables from "./rules/tables";
@@ -1144,10 +1146,12 @@ const db = schema(
     watchPerson: droneTables.watchPerson,
     stationNotice: stationSightTables.stationNotice,
     stationCameraFault: stationSightTables.stationCameraFault,
+    stationAlarm: stationSightTables.stationAlarm,
     stationCameraWatch: stationSightTables.stationCameraWatch,
     ruleState: ruleTables.ruleState,
     personNote: ruleTables.personNote,
     characterQuest: ruleTables.characterQuest,
+    stationWork: ruleTables.stationWork,
     ruleReceipt: ruleTables.ruleReceipt,
     activeDialogue: ruleTables.activeDialogue,
     activeScene: ruleTables.activeScene,
@@ -2630,7 +2634,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     if (!asleep && lifecycle.authorityTick(ctx) % 20n === 0n) {
       stationJobs.stepStationJobs(ctx);
       quests.stepQuestVisits(ctx);
+      quests.stepQuestTimes(ctx);
     }
+    if (!asleep && lifecycle.authorityTick(ctx) % 60n === 0n)
+      stationWork.stepStationWork(ctx);
     tractorBeam.stepTractorBeams(ctx);
     dropScrap(ctx);
     stepShipSalvageBeams(ctx);
@@ -5229,6 +5236,12 @@ export const ownStationNotices = db.view(
   t.array(stationSightTables.stationNoticeProjection),
   auth.gameView(stationSight.ownStationNotices),
 );
+// Where something happened on this station, for everybody on it (#879).
+export const ownStationAlarm = db.view(
+  { name: "own_station_alarm", public: true },
+  t.array(stationSightTables.stationAlarmProjection),
+  auth.gameView(stationAlarm.ownStationAlarm),
+);
 // What a guard says to the player (#879).
 export const ownReactions = db.view(
   { name: "own_reactions", public: true },
@@ -5264,6 +5277,11 @@ export const ownQuests = db.view(
   { name: "own_quests", public: true },
   t.array(ruleTables.ownQuestProjection),
   auth.gameView(quests.ownQuests),
+);
+export const ownStationWork = db.view(
+  { name: "own_station_work", public: true },
+  t.array(ruleTables.ownStationWorkProjection),
+  auth.gameView(stationWork.ownStationWork),
 );
 export const abandonQuest = db.reducer(
   { questId: t.string() },
