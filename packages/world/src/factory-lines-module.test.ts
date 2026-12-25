@@ -353,6 +353,30 @@ describe("what the station gives and takes", () => {
     ]);
     expect([...db().factoryWake.iter()]).toEqual([]);
   });
+
+  test("resin out of a tank and carbon become lining, and with metal frames drone frames", () => {
+    const lineId = `${STATION}/keystone-drones`;
+    operator("operatorPlaceFactoryLine", {
+      instanceId: STATION,
+      designId: "keystone-drones",
+    });
+    const supply = (storeId: string, definitionId: string, quantity = 50) =>
+      operator("operatorSupplyFactoryLine", {
+        ...{ lineId, storeId, definitionId, quantity },
+      });
+    expect(() => supply("resin", "carbon-powder")).toThrow(
+      "This tank does not take that",
+    );
+    supply("resin", "polymer-resin");
+    supply("carbon", "carbon-powder");
+    supply("frames", "metal-frame", 100);
+    pass(1_000_000n);
+    for (let i = 0; i < 8; i++) pass(HOUR / 4n);
+    // 50 of each make 100 lining, and with 100 metal frames 200 frames of drones.
+    expect(crate("goods", lineId)["drone-frame"]).toBeGreaterThan(180);
+    expect(() => supply("resin", "polymer-resin", 9000)).not.toThrow();
+    expect(() => supply("resin", "polymer-resin")).toThrow("The tank is full");
+  });
 });
 
 describe("the hand machines of the hall", () => {

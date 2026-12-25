@@ -887,7 +887,7 @@ export function stationGuide(
         deck: node.deck,
         room,
         points: roundCircles(
-          squareWay(at, node.at, axis, node.axis),
+          squareWay(at, node.at, axis, node.axis, ways.rooms.get(room)?.rect),
           roundObstacles(ways.plan, room),
         ),
         link: jump ? { ...node.link!, toDeck: onward.deck } : undefined,
@@ -923,14 +923,35 @@ export function stationGuide(
   }
   return { to, distance: ways.next(from, to)?.distance ?? 0, legs };
 }
+/** How far from a wall the way runs between two doors in it: clear of what stands along it. */
+const OFF_WALL_M = 2.5,
+  NEAR_WALL_M = 1.5;
 /** Leave and reach doors squarely, with one straight run between. */
 function squareWay(
   a: StationPoint,
   b: StationPoint,
   leaving?: "x" | "y",
   reaching?: "x" | "y",
+  room?: StationRect,
 ): StationPoint[] {
   const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  // Along the wall that the door is in: out into the room first.
+  const wall =
+    reaching === "y" && Math.abs(dx) < NEAR_WALL_M && Math.abs(dy) > OFF_WALL_M
+      ? 0
+      : reaching === "x" &&
+          Math.abs(dy) < NEAR_WALL_M &&
+          Math.abs(dx) > OFF_WALL_M
+        ? 1
+        : undefined;
+  if (wall !== undefined && room) {
+    const half = (room[wall + 2]! - room[wall]!) / 2,
+      side = Math.sign(room[wall]! + half - b[wall]),
+      off = b[wall] + side * Math.min(OFF_WALL_M, half);
+    return wall === 0
+      ? [a, [off, a[1]], [off, b[1]], b]
+      : [a, [a[0], off], [b[0], off], b];
+  }
   if (Math.abs(dx) < 0.3 || Math.abs(dy) < 0.3) return [a, b];
   // An opening along x is walked through along y.
   const start = leaving ? (leaving === "x" ? "y" : "x") : undefined,

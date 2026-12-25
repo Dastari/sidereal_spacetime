@@ -10,7 +10,7 @@ import {
   type PieceLook,
 } from "@sidereal/content/conveyor";
 import { machineLayout } from "@sidereal/content/factory";
-import { FACILITIES } from "@sidereal/content/industry-core";
+import { FACILITIES, type Facility } from "@sidereal/content/industry-core";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type {
   DeckCollisionFrame,
@@ -59,6 +59,8 @@ export type LineDesign = {
   /** What each machine makes. */
   orders: Record<string, string>;
   crates: LineCrate[];
+  /** The liquid in each tank of the layout. An operator fills it. */
+  tanks?: Record<string, string>;
   /** Small machines on a station that anybody may use by hand, one person at each. */
   public?: true;
 };
@@ -122,7 +124,7 @@ function cellLayout() {
   return lay(f, "parts", [21, 9], [24, 9]);
 }
 /** Crate, one medium machine, crate. */
-function shortLayout(facility: "smelter") {
+function shortLayout(facility: "smelter" | "recycler") {
   let f = emptyLayout(13, 8);
   f.stores = [
     { id: "ore", x: 2, y: 4, turns: 0 },
@@ -194,6 +196,48 @@ function pressLayout() {
   f = lay(f, "nickel", [3, 4], [4, 4], [4, 5], [6, 5]);
   return lay(f, "frames", [11, 3], [12, 3]);
 }
+/** Resin out of a tank and carbon become lining, and lining and metal frames become the frames of drones. The
+ * second machine works back towards the first crate: the bay is short. */
+function droneLayout() {
+  let f = emptyLayout(14, 14);
+  f.stores = [
+    { id: "carbon", x: 2, y: 4, turns: 0 },
+    { id: "frames", x: 13, y: 11, turns: 2 },
+    { id: "goods", x: 3, y: 11, turns: 2 },
+  ];
+  f.machines = [
+    {
+      id: "composite",
+      facility: "composite_fabricator",
+      size: "md",
+      x: 8,
+      y: 4.5,
+      turns: 0,
+    },
+    {
+      id: "fabricator",
+      facility: "fabricator_sm",
+      size: "md",
+      x: 8,
+      y: 10.5,
+      turns: 2,
+    },
+  ];
+  fixtures(f);
+  f.tanks = [{ id: "resin", machine: "composite" }];
+  f = lay(f, "carbon", [3, 3], [5, 3]);
+  f = lay(f, "lining", [10, 3], [11, 3], [11, 9], [9, 9]);
+  f = lay(f, "metal-frames", [11, 11], [9, 11]);
+  return lay(f, "goods", [6, 11], [4, 11]);
+}
+/** The tanks of a new line, with so much in each. */
+export const lineTanks = ({ tanks }: LineDesign, stock = 0) =>
+  Object.fromEntries(
+    Object.entries(tanks ?? {}).map(([id, product]) => [
+      id,
+      { product, stock },
+    ]),
+  );
 /** One crate of ore serves two refineries, and one crate takes what they make. */
 function crystalLayout() {
   let f = emptyLayout(13, 13);
@@ -249,9 +293,12 @@ const BENCHES = [
   ["polymer", "polymer_plant", "polymer-resin"],
   ["parts", "fabricator_sm", "patch-kit"],
 ] as const;
-function benchLayout() {
-  const f = emptyLayout(28, 5);
-  f.machines = BENCHES.map(([id, facility], i) => ({
+function benchLayout(
+  benches: readonly (readonly [string, Facility, ...unknown[]])[] = BENCHES,
+  width = 28,
+) {
+  const f = emptyLayout(width, 5);
+  f.machines = benches.map(([id, facility], i) => ({
     id,
     facility,
     size: "sm",
@@ -470,6 +517,67 @@ export const LINE_DESIGNS: readonly LineDesign[] = [
         store: "goods",
         name: "Crystal crate",
         access: [12, 7.5],
+        policy: "staff_only",
+      },
+    ],
+  },
+  {
+    id: "keystone-recycling",
+    name: "Recycling line",
+    place: { planId: "keystone", room: "recycle" },
+    // Under the hoppers, where the scrap comes down.
+    origin: [67, 25],
+    layout: shortLayout("recycler"),
+    orders: { recycler: "iron-ingot" },
+    crates: [
+      oreCrate("ore", "Scrap crate", "raw-scrap", [2, 5.5]),
+      {
+        store: "goods",
+        name: "Ingot crate",
+        access: [12, 5.5],
+        policy: "staff_only",
+      },
+    ],
+  },
+  {
+    // Recycling itself is for the people who work there, so this one stands beside the
+    // other hand machines.
+    id: "keystone-bench-recycler",
+    name: "Hand recycler",
+    place: { planId: "keystone", room: "factory" },
+    origin: [116, 49],
+    layout: benchLayout([["recycler", "recycler"]], 8),
+    orders: { recycler: "iron-ingot" },
+    crates: [],
+    public: true,
+  },
+  {
+    id: "keystone-bench-composite",
+    name: "Hand composite fabricator",
+    place: { planId: "keystone", room: "factory" },
+    // In the same row, past the pallets.
+    origin: [129, 49],
+    layout: benchLayout([["composite", "composite_fabricator"]], 8),
+    orders: { composite: "armor-liner" },
+    crates: [],
+    public: true,
+  },
+  {
+    id: "keystone-drones",
+    name: "Drone frame line",
+    place: { planId: "keystone", room: "shops" },
+    // The bay behind the benches, where two fabricators were only drawn.
+    origin: [180, 58],
+    layout: droneLayout(),
+    orders: { composite: "armor-liner", fabricator: "drone-frame" },
+    tanks: { resin: "polymer-resin" },
+    crates: [
+      oreCrate("carbon", "Carbon crate", "carbon-powder", [2, 5.5]),
+      oreCrate("frames", "Metal frame crate", "metal-frame", [13, 12.5]),
+      {
+        store: "goods",
+        name: "Drone frame crate",
+        access: [3, 12.5],
         policy: "staff_only",
       },
     ],

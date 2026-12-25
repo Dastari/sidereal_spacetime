@@ -27,7 +27,7 @@ import {
   stationSight,
 } from "./station-visit";
 import { commitPin } from "./item-definitions";
-import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
+import { CRAFTED_ITEM_SOURCE, isLent } from "@sidereal/sim/station-shops";
 import { missingItemLevel, rollOf } from "./item-gear";
 import {
   bindPickedUp,
@@ -258,6 +258,61 @@ export function destroyItem(ctx: Context, args: Mutation & { itemId: string }) {
   });
 }
 /**
+ * One piece of gear out of the bag, gone for good: taken apart by hand or put into a recycler. The
+ * caller first asks `spare` what would be left of it. Returns what the person has without it.
+ */
+export function breakUp<T>(
+  ctx: Context,
+  a: Access,
+  itemId: string,
+  words: { done: string; reason: string },
+  spare: (item: Access["data"]["items"][number]) => T,
+): { a: Access; left: T } {
+  const no = (message: string): never => {
+    throw new SenderError(message);
+  };
+  const { done, reason } = words;
+  const item = a.data.items.find((i) => i.id === itemId);
+  if (!item || !a.carriedContainer(item.containerId) || item.equipmentSlot)
+    return no(`Only things in your bag can be ${done}`);
+  if (isTestCopy(ctx, item.id)) no(`Free test items cannot be ${done}`);
+  if (nothingIsLost(ctx, a.actor.id)) no("Not inside an arena");
+  if (isLent(ctx.db.inventoryItemPin.itemId.find(item.id)?.source))
+    no("This is not yours");
+  if (["legendary", "unique"].includes(rollOf(ctx.db, item)?.quality ?? ""))
+    no(`This is too rare to be ${done}`);
+  if (hasSilencer(ctx.db, item)) no("Take the silencer off first");
+  const boxes = a.data.containers.filter((c) => c.parentItemId === item.id),
+    inside = new Set(boxes.map((c) => c.id));
+  if (
+    boxes.some((c) => c.amountLitres > 0) ||
+    a.data.items.some((i) => inside.has(i.containerId))
+  )
+    no("Empty it first");
+  const left = spare(item);
+  for (const { id } of boxes) ctx.db.inventoryContainer.id.delete(id);
+  spendItemUnit(
+    ctx,
+    item,
+    {
+      causationId: a.causationId ?? `inventory:${a.actor.id}`,
+      actorId: a.actor.id,
+    },
+    reason,
+  );
+  const data = {
+    items: a.data.items.flatMap((i) =>
+      i.id !== item.id
+        ? i
+        : (i.quantity ?? 1) > 1
+          ? { ...i, quantity: i.quantity! - 1 }
+          : [],
+    ),
+    containers: a.data.containers.filter((c) => !inside.has(c.id)),
+  };
+  return { a: { ...a, data }, left };
+}
+/**
  * Strip It (#471): one piece of gear out of the bag becomes some of the material it is made of.
  * `keep` names the material; only the mastery may name another one than the first.
  */
@@ -270,47 +325,16 @@ export function takeApartItem(
       throw new SenderError(message);
     };
     if (!hasTalent(ctx.db, a.actor.id, "strip-it")) no("Learn Strip It first");
-    const item = a.data.items.find((i) => i.id === args.itemId);
-    if (!item || !a.carriedContainer(item.containerId) || item.equipmentSlot)
-      return no("Only things in your bag can be taken apart");
-    if (isTestCopy(ctx, item.id)) no("Free test items cannot be taken apart");
-    if (nothingIsLost(ctx, a.actor.id)) no("Not inside an arena");
-    if (["legendary", "unique"].includes(rollOf(ctx.db, item)?.quality ?? ""))
-      no("This is too rare to be taken apart");
-    if (hasSilencer(ctx.db, item)) no("Take the silencer off first");
-    const boxes = a.data.containers.filter((c) => c.parentItemId === item.id),
-      inside = new Set(boxes.map((c) => c.id));
-    if (
-      boxes.some((c) => c.amountLitres > 0) ||
-      a.data.items.some((i) => inside.has(i.containerId))
-    )
-      no("Empty it first");
-    const parts = strippedParts(a.defs.item(item)),
-      part = args.keep ? parts.find((p) => p.id === args.keep) : parts[0];
-    if (!part) return no("Nothing useful would be left of this");
-    if (part !== parts[0] && !hasTalent(ctx.db, a.actor.id, "strip-it+"))
-      no("Master Strip It to choose the material");
-    for (const { id } of boxes) ctx.db.inventoryContainer.id.delete(id);
-    spendItemUnit(
-      ctx,
-      item,
-      {
-        causationId: a.causationId ?? `inventory:${a.actor.id}`,
-        actorId: a.actor.id,
-      },
-      "taken-apart",
-    );
-    const data = {
-      items: a.data.items.flatMap((i) =>
-        i.id !== item.id
-          ? i
-          : (i.quantity ?? 1) > 1
-            ? { ...i, quantity: i.quantity! - 1 }
-            : [],
-      ),
-      containers: a.data.containers.filter((c) => !inside.has(c.id)),
-    };
-    changePack(ctx, { ...a, data }, { [part.id]: part.units }, "taken-apart");
+    const words = { done: "taken apart", reason: "taken-apart" };
+    const { a: rest, left } = breakUp(ctx, a, args.itemId, words, (item) => {
+      const parts = strippedParts(a.defs.item(item)),
+        part = args.keep ? parts.find((p) => p.id === args.keep) : parts[0];
+      if (!part) return no("Nothing useful would be left of this");
+      if (part !== parts[0] && !hasTalent(ctx.db, a.actor.id, "strip-it+"))
+        no("Master Strip It to choose the material");
+      return part;
+    });
+    changePack(ctx, rest, { [left.id]: left.units }, "taken-apart");
   });
 }
 export const groundItemProjection = t.row("VisibleGroundItem", {

@@ -191,19 +191,23 @@ test("a shopkeeper gets a listed name and a look, and undo gives back the old on
     command({
       shopId: "general",
       name: "Emma Nyman",
+      reaction: "silent",
       hair: ["hair.bun", "#1F1B1E"],
     }),
     keystone,
   );
   expect(peopleDifference(initial, document)).toHaveLength(1);
   expect(peopleDifference(initial, document)[0]).toMatch(
-    /is Emma Nyman, changes look$/,
+    /is Emma Nyman, is silent to players, changes look$/,
   );
   expect(editPeopleDocument(document, undo, keystone).document).toEqual(
     initial,
   );
   expect(() => command({ shopId: "general", name: "Zed Starlord" })).toThrow(
     /lists of names/,
+  );
+  expect(() => command({ shopId: "general", reaction: "hostile" })).toThrow(
+    /reaction/,
   );
   expect(() => command({ shopId: "no-shop" })).toThrow(/no such shop/);
 });

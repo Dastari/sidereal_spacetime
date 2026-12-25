@@ -47,6 +47,8 @@ export interface ShopGood {
   readonly unshown?: boolean;
   /** Not for sale here: the shop that has it, "Ship Hall, deck 2". */
   readonly soldAt?: string;
+  /** The customer stands at a shelf with something else on it: this is only sold at the counter. */
+  readonly counterOnly?: boolean;
 }
 export interface ShopResale {
   readonly itemId: string;
@@ -196,6 +198,7 @@ export function buyBlock(view: ShopView, good: ShopGood, quantity = 1) {
   if (locked(view, good)) return `Opens at ${count(good.opensAt!)}`;
   if (good.left < quantity)
     return good.left ? "Not that many left" : "Sold out";
+  if (good.counterOnly) return "Only at the counter";
   if (view.balance === undefined) return "Wallet unavailable";
   if (view.balance < good.price * quantity)
     return view.currency && view.currency !== CREDITS

@@ -6,6 +6,7 @@
  * the rules of `@sidereal/sim/factory-line` from that time to now, at a bounded
  * cost. The goods in its crates are ordinary items, never a second copy.
  */
+import { TANK } from "@sidereal/content/conveyor";
 import {
   SenderError,
   type InferSchema,
@@ -28,6 +29,7 @@ import {
   nextScheduledRepairMicros,
   plantGoods,
   rebuildFloor,
+  recipeOf,
   repairMachineInFloor,
   type Floor,
 } from "@sidereal/sim/factory-floor";
@@ -50,6 +52,7 @@ import {
   lineDesign,
   lineLoadKw,
   lineObstacles,
+  lineTanks,
   type LineDesign,
 } from "@sidereal/sim/factory-line-designs";
 import { BUILD_MACHINES } from "@sidereal/sim/factory-build";
@@ -447,7 +450,7 @@ export function settleLine(
       CRAFTED_ITEM_SOURCE,
     );
   const { at, turns, coolTurns, finished, behind } = done;
-  payOrders(ctx, lineId, finished);
+  payOrders(ctx, lineId, finished, floor.state.plants);
   let turned =
     turns.length < run.turns.length || coolTurns.length < run.coolTurns.length;
   if (!behind) {
@@ -596,6 +599,7 @@ function payOrders(
   ctx: Context,
   lineId: string,
   finished: ReturnType<typeof replay>["finished"],
+  plants: Floor["state"]["plants"],
 ) {
   if (!finished.length) return;
   for (const machine of new Set(finished.map((batch) => batch.machine))) {
@@ -624,7 +628,10 @@ function payOrders(
       order.characterId,
       order.productId,
       parts.reduce((sum, { count }) => sum + count, 0) *
-        (catalog().get(order.productId)?.recipe?.output ?? 0),
+        (recipeOf(catalog(), {
+          target: order.productId,
+          facility: plants[machine]!.facility,
+        })?.output ?? 0),
     );
   }
 }
@@ -1196,7 +1203,14 @@ export function placeFactoryLine(
       }
       bins[crate.store] = { stock: {}, capacity: 0, lanes: crate.lanes };
     }
-    const floor = createFloor(catalog(), design.layout, design.orders, bins);
+    const floor = createFloor(
+      catalog(),
+      design.layout,
+      design.orders,
+      bins,
+      "standard",
+      lineTanks(design),
+    );
     // Each person says for themselves what a public machine makes.
     if (design.public)
       floor.state.orders = Object.fromEntries(
@@ -1264,7 +1278,7 @@ export function removeFactoryLine(
     return { line, last: floor && saveLine(floor) };
   });
 }
-/** Put goods into a crate of a line: how a station gets its ore for now. */
+/** Put goods into a crate or a liquid into a tank of a line: how a station gets its ore for now. */
 export function supplyFactoryLine(
   ctx: Context,
   args: {
@@ -1278,6 +1292,15 @@ export function supplyFactoryLine(
   record(ctx, args, "supply-factory-line", () => {
     let added = 0;
     const floor = settleLine(ctx, args.lineId, (now) => {
+      const tank = now.state.tanks[args.storeId];
+      if (tank) {
+        if (tank.product !== args.definitionId)
+          fail("This tank does not take that");
+        added = Math.min(args.quantity, TANK.units - tank.stock);
+        if (added <= 0) fail("The tank is full");
+        tank.stock += added;
+        return;
+      }
       const store = [...ctx.db.factoryStore.by_line.filter(args.lineId)].find(
         ({ storeId }) => storeId === args.storeId,
       );

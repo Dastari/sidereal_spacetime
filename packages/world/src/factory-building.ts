@@ -10,7 +10,11 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
-import { isInventoryItem } from "@sidereal/content/inventory";
+import {
+  inventoryDefinition,
+  isInventoryItem,
+} from "@sidereal/content/inventory";
+import { SCRAP, scrapOf } from "@sidereal/content/recycling";
 import type { Bill } from "@sidereal/content/industry-core";
 import { CARGO_STANDING_OFFSET_M } from "@sidereal/sim/cargo-containers";
 import {
@@ -54,6 +58,7 @@ import {
   settleLine,
 } from "./factory-lines";
 import { transaction } from "./inventory";
+import { breakUp } from "./inventory-operations";
 import { carriedGoods, changePack, goodsText, packTakes } from "./pack-goods";
 import { berthClaimOf } from "./station-berths";
 import { keepFreight } from "./station-freight";
@@ -334,6 +339,43 @@ export function loadFactoryMachine(
       if (!n) fail(`You carry no ${goodsText(a, { [productId]: 2 }).slice(2)}`);
       if (own) changePack(ctx, a, { [productId]: -own }, "factory-loading");
       handLoad(now, machineId, productId, n);
+    });
+    if (!floor) fail("This line cannot go on");
+  });
+}
+/** Put a worn or unwanted thing from the bag into a recycler, which counts it as scrap (#1045): one
+ * piece of gear, or as much of a stack of goods as the slot takes. */
+export function scrapInMachine(
+  ctx: Context,
+  args: Operation & { lineId: string; machineId: string; itemId: string },
+) {
+  const { lineId, machineId, itemId } = args;
+  const request = [lineId, machineId, itemId];
+  transaction(ctx, args, "scrap-in-machine", request, (a) => {
+    commanded(ctx, args, true);
+    const floor = settleLine(ctx, lineId, (now) => {
+      const { room, reason } = handRoom(now, machineId, SCRAP);
+      if (reason) fail(reason);
+      const units = (id: string, n?: number) =>
+        scrapOf(id, n) || fail("There is too little metal in this");
+      const { definitionId: id = "", quantity = 1 } =
+        a.data.items.find((i) => i.id === itemId) ?? {};
+      if (id && (inventoryDefinition(id).maxStack ?? 1) > 1) {
+        let n = Math.min(quantity, carriedGoods(ctx, a, id));
+        units(id, n);
+        while (n > 1 && scrapOf(id, n) > room) n--;
+        changePack(ctx, a, { [id]: -n }, "scrapped");
+        handLoad(now, machineId, SCRAP, units(id, n));
+        return;
+      }
+      const words = { done: "scrapped", reason: "scrapped" };
+      const { left } = breakUp(ctx, a, itemId, words, (item) => {
+        const n = units(item.definitionId);
+        // Whole things only: what does not fit waits for the machine.
+        if (n > room) fail("Let the machine work first, its slot is too full");
+        return n;
+      });
+      handLoad(now, machineId, SCRAP, left);
     });
     if (!floor) fail("This line cannot go on");
   });

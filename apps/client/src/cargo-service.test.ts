@@ -10,6 +10,7 @@ import {
 import { cargoLayout, suggestCargoCell } from "./cargo-service-layout";
 import {
   cargoDragTarget,
+  crateGrip,
   snapCargoRay,
   type DeckCargoHost,
 } from "./deck-cargo";
@@ -134,6 +135,12 @@ function setup(
     const fields = new Map<string, (v: string) => void>();
     const messages: string[] = [];
     const painted: string[] = [];
+    // As the game draws a service: closed to the scene unless the service opens it.
+    Object.assign(ui, {
+      modal: true,
+      allowScenePointer: false,
+      sceneKeyCodes: undefined,
+    });
     display.draw(
       Object.assign(ui, {
         paragraph(text: string) {
@@ -187,6 +194,7 @@ function setup(
     connection,
     reducers,
     paint,
+    ui,
     display,
     dispose,
     close,
@@ -529,11 +537,13 @@ function onDeck(
   };
   const host: DeckCargoHost = {
     canvas: canvas as unknown as HTMLCanvasElement,
-    blocked: () => false,
+    blocked: () => blocked(),
     renderer: () => view,
   };
+  let blocked = () => false;
   const openStorage = vi.fn(() => true);
   const service = setup(Object.assign(host, { openStorage }, extra), prepare);
+  blocked = () => service.ui.modal && !service.ui.allowScenePointer;
   function pointer(type: string, x: number, y: number, id = 5) {
     canvas.dispatchEvent(
       Object.assign(new Event(type, { cancelable: true }), {
@@ -624,6 +634,7 @@ it("restores the form on cancel, releases capture and rejects changed targets", 
   } = onDeck();
   press("move-hold");
   press("on-deck");
+  paint();
   pointer("pointerdown", 7, 3.5);
   paint();
   display.close();
@@ -875,10 +886,11 @@ function directDrag(
   y = 3.5,
   prepare?: Parameters<typeof setup>[1],
   reject = vi.fn(),
+  [pressX, pressY]: [number, number] = [3, 1.5],
 ) {
   const drag = {
     containerId: "hold",
-    press: pointerEvent("pointerdown", 2.5, 1.5),
+    press: pointerEvent("pointerdown", pressX, pressY),
     current: pointerEvent("pointermove", x, y),
   };
   return { ...onDeck({ drag, reject }, prepare), reject };
@@ -898,7 +910,8 @@ it("drags only coloured floor freight on the viewed deck", () => {
 });
 
 it("opens straight into a held drag, turns with Q/E/R and commits on release", async () => {
-  const { canvas, view, pointer, key, paint, reducers, close } = directDrag();
+  const { canvas, view, pointer, key, paint, reducers, close, ui } =
+    directDrag();
   // Capture the held press at once and preview where the pointer already is.
   expect(canvas.setPointerCapture).toHaveBeenCalledWith(5);
   // Direct world gestures draw just the preview with no panel or toolbar.
@@ -910,7 +923,15 @@ it("opens straight into a held drag, turns with Q/E/R and commits on release", a
   expect(painted.join(" ")).toContain("Fits here, beside the cargo grid");
   expect(buttons.has("move-hold")).toBe(false);
   expect(buttons.has("deck-confirm")).toBe(false);
+  // The keys of its hint reach it too.
+  for (const code of ["KeyQ", "KeyE", "KeyR"])
+    expect(ui.sceneKeyCodes?.has(code), code).toBe(true);
   pointer("pointermove", 8, 2.5);
+  paint();
+  expect(view.previewCargo).toHaveBeenLastCalledWith(
+    expect.objectContaining({ x: 7, y: 2 }),
+    true,
+  );
   const turns = () => {
     paint();
     return (
@@ -945,6 +966,45 @@ it("opens straight into a held drag, turns with Q/E/R and commits on release", a
   await Promise.resolve();
   expect(close).toHaveBeenCalled();
   expect(view.clearCargoPreview).toHaveBeenCalled();
+});
+
+it("stays under the pointer where it was grabbed, on the floor and while it turns (#1241)", () => {
+  // Obliquely from above, as the game looks at the deck.
+  const ray = (x: number, y: number, z: number) => ({
+    origin: [x, y - 5, z + 5] as [number, number, number],
+    direction: [0, 1, -1] as [number, number, number],
+    floor: 2,
+  });
+  // The lid, 1 m high, near its right end.
+  const grip = crateGrip(ray(3.8, 1.2, 3), hold)!;
+  expect(grip.map((n) => +n.toFixed(6))).toEqual([0.8, -0.3, 1]);
+  const at = (x: number, y: number) =>
+    snapCargoRay(ray(x, y, 3), 2, 1, [], hold.id, grip);
+  expect(at(3.8, 1.2)).toEqual({ x: 2, y: 1 });
+  expect(at(4.8, 0.7)).toEqual({ x: 3, y: 0.5 });
+  // The front, half a metre up.
+  expect(crateGrip(ray(3, 1, 2.5), hold)!.map((n) => +n.toFixed(6))).toEqual([
+    0, -0.5, 0.5,
+  ]);
+  expect(crateGrip(ray(9, 9, 3), hold)).toBeUndefined();
+
+  // Grabbed 0.5 m left of its middle: after a quarter turn that spot lies below the middle.
+  const { paint, view, key } = directDrag(
+    6.5,
+    3.5,
+    undefined,
+    vi.fn(),
+    [2.5, 1.5],
+  );
+  const shown = () => {
+    paint();
+    const [{ x, y, quarterTurns }] = view.previewCargo.mock
+      .lastCall as unknown as [typeof hold];
+    return [x, y, quarterTurns];
+  };
+  expect(shown()).toEqual([6, 3, 0]);
+  key("KeyE");
+  expect(shown()).toEqual([6, 3, 1]);
 });
 
 it("snaps back without writing when released where it started", () => {
@@ -1002,7 +1062,7 @@ it("snaps back when the press ended before the editor opened", async () => {
   const { close, reducers, canvas } = (() => {
     const drag = {
       containerId: "hold",
-      press: pointerEvent("pointerdown", 2.5, 1.5),
+      press: pointerEvent("pointerdown", 3, 1.5),
       current: pointerEvent("pointermove", 7, 3.5),
     };
     const canvas = Object.assign(new EventTarget(), {

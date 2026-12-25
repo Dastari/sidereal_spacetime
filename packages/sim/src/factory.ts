@@ -10,6 +10,7 @@ import {
 import {
   FACILITIES,
   INDUSTRY_REVISION,
+  madeIn,
   type Product,
   type Bill,
 } from "@sidereal/content/industry-core";
@@ -74,7 +75,8 @@ function used(bin: Bill) {
   return count(Object.values(bin).reduce((total, n) => total + count(n), 0));
 }
 function cycle(catalog: Catalog, plant: Plant) {
-  const product = catalog.get(plant.target);
+  const target = catalog.get(plant.target),
+    product = target && madeIn(target, plant.facility);
   if (
     !product ||
     (product.recipe?.facility ?? "extractor") !== plant.facility ||
