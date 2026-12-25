@@ -41,7 +41,10 @@ import {
 } from "@sidereal/content/ship-component-paint";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { fleetBytes } from "../../packages/render/src/prefab-ship/fleet-components";
+import {
+  fleetBytes,
+  fleetSurface,
+} from "../../packages/render/src/prefab-ship/fleet-components";
 import kitPins from "../../packages/render/src/prefab-ship/orbital-kit.json";
 import {
   coatingUV,
@@ -274,10 +277,7 @@ async function alone(ids: string[]) {
       ),
     ),
     looks = await partLooks(was),
-    finish = orbitalSurface(
-      scene,
-      await fleetBytes(kitPins.surfaceSha256, 512 * 512 * 12),
-    ),
+    finish = orbitalSurface(scene, await fleetSurface()),
     seen = params.get("parts") === "old" ? was : new Map([...was, ...looks]),
     gap = Number(params.get("gap") ?? 4),
     root = new TransformNode("parts", scene);
