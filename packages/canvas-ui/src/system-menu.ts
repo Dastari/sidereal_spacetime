@@ -127,6 +127,8 @@ export interface SystemMenuProps {
     readonly note: string;
     readonly transfer?: () => void;
     readonly transferShown: boolean;
+    /** Back to the list of characters. */
+    readonly changeCharacter?: () => void;
     readonly signOut?: () => void;
   };
 }
@@ -417,6 +419,17 @@ export function createSystemMenu(ui: CanvasUI) {
     drawSeparator(ui, { ...r, y, h: 1 });
     y += 18;
     const w = Math.min(r.w, 280);
+    if (a.changeCharacter) {
+      drawButton(
+        ui,
+        "change-character",
+        "Change character",
+        { x: r.x, y, w, h: 42 },
+        a.changeCharacter,
+        { icon: "user", align: "start" },
+      );
+      y += 50;
+    }
     if (a.transferShown) {
       drawButton(
         ui,

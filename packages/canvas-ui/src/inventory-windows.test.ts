@@ -1590,18 +1590,18 @@ test("empty slots filter gear and a locker change invalidates the equip request"
   hit("equip-slot-helmet").action?.();
   paint();
   expect(ui.hits.some((h) => h.id === "gear-equip-gun")).toBe(false);
-  const confirm = hit("gear-equip-helmet").confirmation;
-  expect(confirm?.message).toContain("Storage crate");
-  expect(actions.equipItem).not.toHaveBeenCalled();
+  // Clothes change places without a question; the row names the place.
+  expect(hit("gear-equip-helmet").confirmation).toBeUndefined();
+  const before = hit("gear-equip-helmet").action;
   paint(false);
   expect(hit("gear-equip-helmet").disabled).toBe(true);
   paint(true, true);
   expect(hit("gear-equip-helmet").disabled).toBe(true);
   state.revision = "2";
   paint();
-  confirm?.run();
+  before?.();
   expect(actions.equipItem).not.toHaveBeenCalled();
-  hit("gear-equip-helmet").confirmation?.run();
+  hit("gear-equip-helmet").action?.();
   expect(actions.equipItem).toHaveBeenCalledWith("helmet");
   hit("gear-clear").action?.();
   paint();
@@ -1936,7 +1936,7 @@ test.each([
     const sheet = hit("character-surface").rect;
     expect(close.rect.y + close.rect.h).toBeLessThan(sheet.y + sheet.h);
     expect(hit("gear-equip-body").rect).toEqual(first);
-    expect(hit("gear-equip-boots").confirmation).toBeDefined();
+    expect(hit("gear-equip-boots").action).toBeDefined();
     for (const h of ui.hits.filter(
       (h) => h.id.startsWith("character-page-") || h.id.startsWith("gear-"),
     ))

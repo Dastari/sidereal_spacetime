@@ -737,6 +737,33 @@ describe("contextual airlock readings", () => {
         rows: [{ ...controller, state: "pressurised" }],
       }),
     ).toEqual({ phase: "Pressurised", readingNote: "Reading late" });
+    // Air nobody has disturbed is at rest, not without a reading.
+    expect(
+      airlockReadout({
+        ...input,
+        atmosphere: [
+          { ...hold, pressureKpa: 101.3, breathable: true, updatedMicros: 0n },
+        ],
+        rows: [{ ...controller, state: "pressurised" }],
+      }),
+    ).toMatchObject({ phase: "Pressurised", pressureKpa: 101.3 });
+    // The hatch field keeps the air in while the hatch stands open.
+    expect(
+      airlockReadout({
+        ...input,
+        atmosphere: [{ ...hold, pressureKpa: 101.3, breathable: true }],
+        rows: [
+          { ...controller, state: "vacuum" },
+          {
+            ...controller,
+            deviceId: "door-outer",
+            kind: "door",
+            state: "open",
+            open: true,
+          },
+        ],
+      }),
+    ).toMatchObject({ phase: "Outer hatch open", pressureKpa: 101.3 });
     expect(
       airlockReadout({
         ...input,

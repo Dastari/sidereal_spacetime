@@ -1,3 +1,4 @@
+import { nameText } from "@sidereal/canvas-ui/kit";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import { freightPaintKey } from "@sidereal/content/freight-paint";
 import {
@@ -13,7 +14,11 @@ import {
   type PlacedCargoFootprint,
 } from "@sidereal/sim/cargo-containers";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
-import { planDeckOf, standsOnCargoGrid } from "@sidereal/sim/grid-storage";
+import {
+  planDeckOf,
+  roomNameAt,
+  standsOnCargoGrid,
+} from "@sidereal/sim/grid-storage";
 import { prefabWalkFrame } from "@sidereal/sim/prefab-construction";
 import { shipToPlanMetres } from "@sidereal/sim/prefab-deck-objects";
 import { prefabShipOf } from "./prefab-objects";
@@ -92,6 +97,15 @@ export function cargoLayout(documentJson?: string, furnishingsJson?: string) {
       crate: Parameters<typeof standsOnCargoGrid>[2],
     ) =>
       !!prefab && standsOnCargoGrid(prefab, planDeckOf(deck?.elevation), crate),
+    /** The room this place of the deck is in. */
+    roomAt: (
+      deck: { elevation: number } | undefined,
+      { x, y }: { x: number; y: number },
+    ) => {
+      const room =
+        prefab && roomNameAt(prefab, planDeckOf(deck?.elevation), [x, y]);
+      return room && nameText(room);
+    },
     paintKey: freightPaintKey(prefab?.theme),
     actorCell(x: number, y: number) {
       const [u, v] = toPlan ? toPlan([x, y]) : [x, y];

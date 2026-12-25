@@ -111,12 +111,18 @@ test("aim marks that move are sent alone, only where they were and are", () => {
   expect(frame(5)).toEqual([
     { on: "marks", part: { x: 19, y: 39, w: 142, h: 22 } },
   ]);
+  // Without marks the layer is only hidden. The next ones replace what was in it.
   at = undefined;
-  expect(frame(5)).toEqual([
-    { on: "marks", part: { x: 99, y: 39, w: 62, h: 22 } },
-  ]);
+  expect(frame(5)).toEqual([]);
   expect(marks.layer.isEnabled).toBe(false);
-  expect(frame()).toEqual([]);
+  ui.setVisible(true);
+  expect(marks.layer.isEnabled).toBe(false);
+  frame();
+  at = 10;
+  expect(frame(5)).toEqual([
+    { on: "marks", part: { x: 19, y: 39, w: 142, h: 22 } },
+  ]);
+  expect(marks.layer.isEnabled).toBe(true);
 });
 
 test("what stays the same is painted again but not sent, whatever asked for it", () => {

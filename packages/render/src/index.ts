@@ -4598,7 +4598,13 @@ async function buildWorld(
     },
     /** The pile under the pointer, for whoever flies a ship. */
     salvageAtPointer() {
-      if (!pointerClient || !state.salvageReachM || focusedBodyId) return;
+      // A pilot without a beam is told what is missing.
+      if (
+        !pointerClient ||
+        !(state.salvageReachM || state.seated) ||
+        focusedBodyId
+      )
+        return;
       const rect = canvas.getBoundingClientRect(),
         px = pointerClient.x - rect.left,
         py = pointerClient.y - rect.top;
@@ -4616,8 +4622,9 @@ async function buildWorld(
       for (const body of visibleBodies(performance.now())) {
         if (body.kind !== "asteroid") continue;
         if (isMassive(body.radius)) {
-          // It may fill the picture: is the pointer over its circle?
-          const at = spaceAtPointer();
+          // It may fill the picture: is the pointer over its circle? Not from the rooms: a ship in
+          // its own cut lies inside the circle, and everything aboard would mean the rock.
+          const at = state.interior ? undefined : spaceAtPointer();
           if (at && Math.hypot(at.x - body.x, at.y - body.y) <= body.radius)
             return `asteroid:${body.id}`;
           continue;

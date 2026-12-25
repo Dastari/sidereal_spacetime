@@ -633,7 +633,7 @@ const upgradeCase = (pin: PinnedPrefabShip, revision: number) =>
         characterId,
         shipId,
         socketKey: WREN_SUIT_LOCKER_SOCKET,
-        containerName: "EVA suit locker",
+        containerName: "Suit locker",
         definitionIdsJson: JSON.stringify(CREW_WARDROBE_KITS["eva-suit"]),
       });
       const suitBinding = f.db.instanceInventoryBinding.rows.find((b: Row) =>
@@ -839,7 +839,7 @@ test(
       characterId,
       shipId,
       socketKey: WREN_SUIT_LOCKER_SOCKET,
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       definitionIdsJson: JSON.stringify(CREW_WARDROBE_KITS["eva-suit"]),
     });
     const binding = {

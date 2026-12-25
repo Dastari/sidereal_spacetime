@@ -316,7 +316,7 @@ import {
   tractorLanding,
 } from "./tractor-beam-service";
 import { stationTips } from "./station-tips";
-import { hasGridStorage } from "./grid-storage";
+import { cargoCard, hasGridStorage } from "./grid-storage";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
 import { stationHatches } from "@sidereal/sim/station-airlock";
@@ -3149,10 +3149,12 @@ export default function App({
           })()
         : selectedObject?.startsWith("cargo:")
           ? {
+              name: "Cargo",
+              stats: [],
+              ...(c && cargoCard(c.db, selectedObject)),
+              ...propellantSource,
               placementId: selectedObject,
-              name: propellantSource?.name ?? "Cargo",
               category: propellantSource ? "Suit service" : "Storage",
-              stats: propellantSource?.stats ?? [],
               // What it offers stands in the tooltip beside it.
               actions: [],
             }
@@ -5085,6 +5087,8 @@ export default function App({
                     } else setServicePanel("");
                     return true;
                   },
+                  // The page that opens is the list of characters: nothing of this one is left.
+                  changeCharacter: () => location.reload(),
                   signOut: () => onSignOutRef.current(),
                   objectDetails: {
                     preview: (id, invalidate) =>
