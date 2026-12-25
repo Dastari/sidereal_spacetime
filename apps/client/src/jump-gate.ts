@@ -403,15 +403,14 @@ export function jumpGateScene(db: Db):
           }
         : undefined;
     // The ship is drawn standing here while the server still brings it out.
-    const stands =
-      to && toLook && (own || to.systemId === systemId)
-        ? {
-            ...gateThrow(to, toLook, JUMP_LAND_S),
-            way:
-              inGate(to, gateThrow(to, toLook, JUMP_LAND_S)).along -
-              toLook.light.atM,
-          }
-        : undefined;
+    const place =
+        to && toLook && (own || to.systemId === systemId)
+          ? gateThrow(to, toLook, JUMP_LAND_S)
+          : undefined,
+      stands = place && {
+        ...place,
+        way: own ? undefined : inGate(to!, place).along - toLook!.light.atM,
+      };
     return wavesOf(
       db,
       gate,

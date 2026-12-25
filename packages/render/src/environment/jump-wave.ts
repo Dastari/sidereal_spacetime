@@ -34,7 +34,7 @@ export interface JumpWave {
   readonly x: number;
   readonly y: number;
   readonly heading: number;
-  /** Metres from the light of a gate to where the ship stands. */
+  /** Metres from the light of a gate to where the ship stands, for those who see it come out of there. */
   readonly way?: number;
   /** Half of the ship, metres. */
   readonly ship: { readonly length: number; readonly width: number };

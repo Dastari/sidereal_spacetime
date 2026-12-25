@@ -33,7 +33,7 @@ export function createJumpStretches() {
     if (wave?.kind === "arrive" && !wave.drive) {
       const along = (pose.x - wave.x) * bow.x + (pose.y - wave.y) * bow.y;
       lag = jumpLandingLag(wave.at, along, FREE_MS);
-      if (!wave.own) way = wave.way;
+      way = wave.way;
     }
     const look = wave && jumpStretch(wave, wave.ship.length, way);
     if (!look && !lag) {
