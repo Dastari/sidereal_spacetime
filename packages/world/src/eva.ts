@@ -84,7 +84,12 @@ import {
   commitFlightCharacter,
   markShipFlightDirty,
 } from "./construction-flight-dirty";
-import { damageCharacter, isDead, wearsVisor } from "./combat-damage";
+import {
+  damageCharacter,
+  isDead,
+  wearsNightGoggles,
+  wearsVisor,
+} from "./combat-damage";
 import { clearAim } from "./combat";
 import { freeDeckSpot } from "./character-death";
 import { visibleEquipment, visibleAppearance } from "./crew-presentation";
@@ -709,7 +714,8 @@ export function evaSetHelmetSeal(
 }
 
 /**
- * The night vision of the visor. Every helmet with a visor has it, and it works while the visor is shut.
+ * The night vision. Every helmet with a visor has it, and it works while the visor is shut. Night-vision
+ * goggles need neither visor nor suit.
  * The server keeps the switch because it takes suit power outside; what it shows is the client's paint
  * over what was sent anyway. Says the state that is wanted, so a repeat changes nothing.
  */
@@ -720,7 +726,7 @@ export function evaSetNightVision(ctx: Context, { on }: { on: boolean }) {
     ? normalizeSuit(existing)
     : defaultSuitRow(ctx, actor.id, actor.owner, 0);
   if (base.nightVision === on) return;
-  if (on) {
+  if (on && !wearsNightGoggles(ctx, actor.id)) {
     if (!wearsVisor(ctx, actor.id))
       throw new SenderError("Put on a helmet with a visor.");
     if (!base.helmetSealed) throw new SenderError("Close the visor first.");

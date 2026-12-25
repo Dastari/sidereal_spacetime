@@ -156,7 +156,11 @@ import {
   shortcutsOf,
   moveCargoBatch,
 } from "./scoped-cargo";
-import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
+import {
+  evaSuitCheck,
+  isNightGoggles,
+  isVisoredHelmet,
+} from "@sidereal/content/crew-wardrobe";
 import { useSharedWorldEntry } from "./use-shared-world-entry";
 import { remoteExhaustByShip, remoteRedlineShips } from "./remote-exhaust";
 import { createDeliveryShips, keepStationTime } from "./delivery-ships";
@@ -3049,6 +3053,9 @@ export default function App({
           suit: evaSuitRow,
           visor: wornGear.some(
             (i) => i.slot === "helmet" && isVisoredHelmet(i.id),
+          ),
+          goggles: wornGear.some(
+            (i) => i.slot === "helmet" && isNightGoggles(i.id),
           ),
           outside: !!evaBody,
           seated,

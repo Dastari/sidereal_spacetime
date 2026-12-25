@@ -96,6 +96,7 @@ it("has night vision behind a shut visor with power, or at a helm", () => {
     expect(
       nightVisionReady({ ...well, suit: { ...suit, ...change } }).ready,
     ).toBe(false);
+  expect(s.of({ ...on, visor: false, goggles: true })("night-vision")).toBe(1);
   s.helm(true);
   expect(s.of({})("night-vision")).toBe(0);
   expect(s.of({ seated: true, visor: false })("night-vision")).toBe(1);

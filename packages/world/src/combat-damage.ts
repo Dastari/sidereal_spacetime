@@ -25,7 +25,11 @@ import {
   sharedShipPrefab,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
+import {
+  evaSuitCheck,
+  isNightGoggles,
+  isVisoredHelmet,
+} from "@sidereal/content/crew-wardrobe";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { shipToWorld, type EvaShipModel } from "@sidereal/sim/eva";
 import { GUN_PLATFORM } from "@sidereal/sim/gun-platform";
@@ -778,11 +782,20 @@ export function closeVisor(ctx: Context, characterId: string) {
 }
 
 /** A helmet with a visor is on the head. */
-export function wearsVisor(ctx: Pick<Context, "db">, characterId: string) {
+export const wearsVisor = (ctx: Pick<Context, "db">, characterId: string) =>
+  onTheHead(ctx, characterId, isVisoredHelmet);
+export const wearsNightGoggles = (
+  ctx: Pick<Context, "db">,
+  characterId: string,
+) => onTheHead(ctx, characterId, isNightGoggles);
+function onTheHead(
+  ctx: Pick<Context, "db">,
+  characterId: string,
+  kind: (definitionId: string) => boolean,
+) {
   for (const item of ctx.db.inventoryItem?.by_character.filter(characterId) ??
     [])
-    if (item.equipmentSlot === "helmet" && isVisoredHelmet(item.definitionId))
-      return true;
+    if (item.equipmentSlot === "helmet" && kind(item.definitionId)) return true;
   return false;
 }
 

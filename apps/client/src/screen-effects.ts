@@ -26,6 +26,8 @@ export interface BodyReading {
   };
   /** A helmet with a visor is on the head. */
   readonly visor: boolean;
+  /** Night-vision goggles are on the head. */
+  readonly goggles?: boolean;
   readonly outside: boolean;
   /** At the helm the ship has a night vision of its own. */
   readonly seated: boolean;
@@ -53,9 +55,9 @@ export const isElectronics = (componentId: string) =>
 
 /** Whether the night vision works where the player is now, and why not. */
 export function nightVisionReady(
-  body: Pick<BodyReading, "seated" | "visor" | "suit">,
+  body: Pick<BodyReading, "seated" | "visor" | "goggles" | "suit">,
 ): { ready: boolean; reason?: string } {
-  if (body.seated) return { ready: true };
+  if (body.seated || body.goggles) return { ready: true };
   if (!body.visor)
     return { ready: false, reason: "Put on a helmet with a visor." };
   if (!body.suit?.helmetSealed)
