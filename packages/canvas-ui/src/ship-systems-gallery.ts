@@ -1,4 +1,8 @@
-import { drawAbilitySlot, drawHelmAbilities, drawSkillNote } from "./ability-bar";
+import {
+  drawAbilitySlot,
+  drawHelmAbilities,
+  drawSkillNote,
+} from "./ability-bar";
 import { drawSpecimens, type KitPage } from "./kit/gallery-page";
 import type { Rect } from "./layout";
 import {

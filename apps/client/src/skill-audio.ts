@@ -7,8 +7,6 @@ const skillStrokes: Readonly<Partial<Record<string, Stroke>>> = {
   brace: ["crouch", 0.48, 0.86],
   "slow-dose": ["equip", 0.5, 0.78],
   "jury-rig": ["hull-patch", 0.51, 1.16],
-  // The same hand on a ship part as Jury Rig, until it gets a sound of its own.
-  "push-it": ["hull-patch", 0.51, 1.16],
   "map-swap": ["console", 0.44, 1.22],
   "throw-line": ["feed", 0.49, 0.92],
   "cover-me": ["equip", 0.5, 0.96],
