@@ -266,7 +266,8 @@ it("leaves the way through a gate free, and connects its parts", () => {
       positions.filter((_, i) => i % 3 === 2),
     ),
   );
-  expect(low).toBeGreaterThanOrEqual(6);
+  // The dish of a large ship reaches 8.5 m.
+  expect(low).toBeGreaterThanOrEqual(9.5);
 });
 
 it("says stop, go and wait at a gate by shape, not by colour alone", async () => {

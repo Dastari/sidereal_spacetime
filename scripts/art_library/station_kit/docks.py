@@ -335,24 +335,24 @@ def _(p):
 # ---- the gate of a flight lane -----------------------------------------------------------------------------------
 # A gantry over the lane, X across it: two towers, a girder between their heads and a board for its name. A pilot looks
 # down on it, so signals and print lie on top. The light itself is code's: no lamp of these shines by itself.
-HEAD = 7.0  # deck of a tower's head
-GIRDER = 6.05  # nothing hangs lower over the lane
+HEAD = 10.5  # deck of a tower's head
+GIRDER = 9.55  # nothing hangs lower over the lane: the dish of a large ship reaches 8.5 m
 
 
-@piece("dock.lane.tower", (7, 7, 11), "Tower at the side of a lane gate; the signal of the lane shines on the dark face of its head. The girder comes in at +X")
+@piece("dock.lane.tower", (7, 7, 15), "Tower at the side of a lane gate; the signal of the lane shines on the dark face of its head. The girder comes in at +X")
 def _(p):
     # Keel with its jets, below the lane.
     p.lathe("metal", [(0.0, -4.2), (0.55, -4.2), (0.8, -3.5)], (0, 0), 12, shade=GRAPHITE, sharp=0.5)
     p.prism("secondary", octagon(-1.5, -1.5, 1.5, 1.5, 0.55), -3.6, -2.7, "z", 0.12, 1)
     p.prism("secondary", octagon(-2.1, -2.1, 2.1, 2.1, 0.75), -2.8, -1.5, "z", 0.16, 1)
-    p.prism("metal", octagon(-1.2, -1.2, 1.2, 1.2, 0.42), -1.6, 5.4, "z", 0.05, 1, GRAPHITE * 1.4, skip_ends="01")
+    p.prism("metal", octagon(-1.2, -1.2, 1.2, 1.2, 0.42), -1.6, HEAD - 1.6, "z", 0.05, 1, GRAPHITE * 1.4, skip_ends="01")
     for turn in range(4):
         with p.at(0, 0, 0, turn * pi / 2):
-            for z0, z1, s in ((-1.3, 1.0, 0.92), (1.2, 3.3, 1.05)):
+            for z0, z1, s in ((-1.3, 0.9, 0.92), (1.1, 3.4, 1.05), (4.4, 6.7, 0.98)):
                 p.prism("primary", octagon(-0.86, z0, 0.86, z1, 0.24), -1.40, -1.15, "y", 0.06, 1, PALE * s, skip_ends="1")
-            hazard(p, -0.8, 0.8, 3.55, 4.15, -1.206, 0.6)
+            hazard(p, -0.8, 0.8, 3.6, 4.2, -1.206, 0.6)
             # Struts from the shaft to the head.
-            p.prism("secondary", [(-1.15, 3.6), (-1.5, 3.6), (-2.55, 5.2), (-1.15, 5.2)], -0.22, 0.22, "x", 0.05, 1)
+            p.prism("secondary", [(-1.15, 7.0), (-1.5, 7.0), (-2.55, 8.7), (-1.15, 8.7)], -0.22, 0.22, "x", 0.05, 1)
     # A pod with a jet before and behind holds the tower in its place.
     for s in (-1, 1):
         with p.at(0, 0, 0, 0 if s < 0 else pi):
@@ -371,7 +371,7 @@ def _(p):
             p.prism("accent", octagon(-0.55, -3.0, 0.55, -2.55, 0.14), HEAD + 0.02, HEAD + 0.30, "z", 0.04, 1, skip_ends="0")
 
 
-@piece("dock.lane.girder.2", (2, 2, 7), "2 m of the girder over a lane gate, along X, with a groove on top for its line of light. Stretch it along X")
+@piece("dock.lane.girder.2", (2, 2, 11), "2 m of the girder over a lane gate, along X, with a groove on top for its line of light. Stretch it along X")
 def _(p):
     z0, z1 = GIRDER, GIRDER + 0.85
     for m in (-1, 1):
@@ -387,7 +387,7 @@ def _(p):
     p.box("metal", (0.86, 1.14), (-0.92, 0.92), (z1 - 0.34, z1 - 0.18), 0.02, skip="u", shade=STEEL * 0.8)
 
 
-@piece("dock.lane.board", (24, 7, 8), "Board beside a lane gate that carries its name in print by code; it lies flat, the middle is the origin and the arm comes in at +-Y")
+@piece("dock.lane.board", (24, 7, 11), "Board beside a lane gate that carries its name in print by code; it lies flat, the middle is the origin and the arm comes in at +-Y")
 def _(p):
     x, y, z = 11.7, 3.3, HEAD - 0.55
     p.prism("secondary", octagon(-x, -y, x, y, 0.9), z, HEAD, "z", 0.12, 1)

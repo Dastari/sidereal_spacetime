@@ -19,11 +19,11 @@ import { GlowShape, type GlowQuad } from "./glow";
 export const LANE_UP_M = -3;
 
 /** As the pieces `dock.lane.*` have it. */
-const HEAD_UP_M = 7,
+const HEAD_UP_M = 10.5,
   /** Half the head of a tower, where the girder meets it. */
   HEAD_HALF_M = 3.1,
   GIRDER_M = 2,
-  GIRDER_TOP_M = 6.88,
+  GIRDER_TOP_M = 10.38,
   /** From a tower's head to the board with the name of the gate, and half its size. */
   BOARD_ARM_M = 2.6,
   BOARD_HALF_M = [11.7, 3.3] as const;
