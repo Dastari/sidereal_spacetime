@@ -29,6 +29,7 @@ import { RULE_LIMITS } from "@sidereal/scripting/rules";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import type { StationSpot } from "./station-arena";
+import { stationWayTo } from "./station-map-service";
 import { talkParts, talkWords, type LinkHost } from "./talk-text";
 import { serverSeconds } from "./station-docking";
 
@@ -44,6 +45,8 @@ export interface QuestHost {
   guide(room: string): boolean;
   /** The character whose quests these are, once the server has sent them. */
   who?(): string | undefined;
+  /** Somebody new, who is told where work is while they have none. */
+  newcomer?(): boolean;
   /** Optional call point for the active quest's music track id (player supplied separately). */
   setMusic?(trackId: string | undefined): void;
   failed(error: unknown): void;
@@ -139,6 +142,10 @@ export interface QuestNotice {
   readonly detail: string;
   readonly until: number;
 }
+
+/** Near enough to have talked, and far enough to have walked on. */
+const THERE_M = 3,
+  GONE_M = 6;
 
 const HIDDEN = "sidereal.quests.unfollowed";
 /** A browser that blocks its storage follows every quest again next time. */
@@ -251,11 +258,78 @@ export function createQuests(host: QuestHost) {
       else if (is.done > was.done) say("Step done", next && `Next: ${next}`);
     }
   }
+  /** Whoever has work for somebody new without any, as a lead of its own. The nearest one stays it until
+   * the player has stood there and walked on. */
+  let nextWork: string | undefined,
+    lookedAt = -Infinity;
+  const walkedOn = new Set<string>();
+  function workLead(): { questId: string; leadsTo: string } | undefined {
+    const spot = host.spot(),
+      station = spot && hostedStation(spot.station);
+    // Before the server has sent the quests there is no telling that there are none.
+    if (!station || !owner || !host.newcomer?.() || rows().some(goesOn))
+      return void (nextWork = undefined);
+    const people = [...marks()].flatMap(([id, ready]) => (ready ? [] : [id])),
+      metres = (id: string) => {
+        const at = npcPlaces(station).get(id);
+        return at && at.deck === spot.deck
+          ? Math.hypot(at.x - spot.x, at.y - spot.y)
+          : Infinity;
+      };
+    if (nextWork && metres(nextWork) < THERE_M) walkedOn.add(nextWork);
+    if (
+      !nextWork ||
+      !people.includes(nextWork) ||
+      (walkedOn.has(nextWork) && metres(nextWork) > GONE_M)
+    ) {
+      const now = performance.now();
+      nextWork = undefined;
+      // Off the ways, as on a gangway, there is nobody to find: not a search in every frame.
+      if (now - lookedAt < 500) return undefined;
+      lookedAt = now;
+      nextWork = people
+        .filter((id) => !walkedOn.has(id))
+        .flatMap((id) => {
+          const room = roomOf(`person:${id}`, spot),
+            way = room && stationWayTo(spot, room);
+          return way ? [{ id, far: way.distance }] : [];
+        })
+        .sort((a, b) => a.far - b.far)[0]?.id;
+    }
+    return nextWork
+      ? { questId: `work:${nextWork}`, leadsTo: `person:${nextWork}` }
+      : undefined;
+  }
   /** The followed quest that leads somewhere, the newest news first. */
   const leader = () =>
     rows().find(
       (row) => goesOn(row) && !hidden.has(row.questId) && row.leadsTo,
-    );
+    ) ?? workLead();
+  /** What stands at the edge of the screen. */
+  function followed(): readonly QuestView[] {
+    const quests = read(),
+      id = workLead()?.leadsTo.slice("person:".length),
+      person = id && workViews().find((one) => one.id === `work:${id}`);
+    if (!person) return quests;
+    return [
+      ...quests,
+      {
+        ...person,
+        name: "Find more work",
+        level: 1,
+        parts: [],
+        steps: [
+          {
+            text: `Talk to ${nameText(person.giver)}${person.place && ` at ${person.place}`}`,
+            done: false,
+          },
+        ],
+        reward: { money: [], items: [] },
+        ready: false,
+        tracked: true,
+      },
+    ];
+  }
   /** Asked in every frame: works only when the server sent something. */
   function read(again = false) {
     const now = all();
@@ -368,6 +442,7 @@ export function createQuests(host: QuestHost) {
   }
   return {
     read,
+    followed,
     pins,
     marks,
     /** Where the followed quest leads now. */

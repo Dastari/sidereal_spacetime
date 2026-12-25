@@ -324,6 +324,7 @@ import {
   stationWayTo,
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
+import { levelStart } from "@sidereal/sim/progression";
 import { questLead, shownFrom, type QuestLead } from "./quest-lead";
 import { createQuests } from "./quests";
 import { createScenePlayer } from "./scene-player";
@@ -806,6 +807,10 @@ export default function App({
       who: () => {
         const c = connection.current;
         return c?.isActive ? activeCharacter(c.db)?.id : undefined;
+      },
+      newcomer: () => {
+        const [row] = connection.current?.db.ownProgress.iter() ?? [];
+        return !!row && Number(row.experience) < levelStart(3);
       },
       setMusic(track) {
         questMusicRef.current = track;
@@ -1907,6 +1912,7 @@ export default function App({
               row.stationId === stationHere.stationId && row.role === "staff",
           ),
           sections: c.db.visibleStationSections.iter(),
+          way: stationWayLit,
         })
       : undefined;
   const onStationWays =
@@ -5191,7 +5197,7 @@ export default function App({
                   bodyCompass: (space) => view.current?.bodyCompass(space),
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
-                  quests: () => quests.read(),
+                  quests: () => quests.followed(),
                   workMarks: () => {
                     const marks = quests.marks();
                     return marks.size

@@ -50,6 +50,21 @@ describe("finding a place", () => {
     expect(steps.some((s) => /(Lift|Stairs) to deck 3/.test(s))).toBe(true);
     expect(steps.at(-1)).toBe(`Arrive at ${target.name}`);
   });
+  it("runs out in the room between two doors in one wall, not under what stands along it", () => {
+    const [x0, y0] = ways.rooms.get("exchange")!.rect,
+      way = stationGuide(
+        ways,
+        { wing: "main", deck: 2, room: "exchange", at: [x0 + 5, y0 + 3] },
+        "inspect",
+      )!,
+      street = way.legs.find(({ room }) => room === "street")!,
+      [from, ...turns] = street.points,
+      to = turns.pop()!;
+    // Both doors are in the east wall of the street.
+    expect(to[0]).toBe(from![0]);
+    expect(turns).toHaveLength(2);
+    for (const [x] of turns) expect(from![0] - x).toBeGreaterThanOrEqual(2);
+  });
   it("shows every room and berth of a deck, in one frame for all decks", () => {
     const decks = [...new Set(plan.rooms.map((room) => room.deck))];
     const scenes = decks.map((deck) => deckScene(plan, "main", deck));
