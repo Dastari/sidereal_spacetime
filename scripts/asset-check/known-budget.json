@@ -89,6 +89,9 @@
   "factory/industry/r*/advanced_alloy_forge/federation-sm.glb": {
     "materials": 16
   },
+  "factory/industry/r*/biotech_vat/federation-sm.glb": {
+    "materials": 16
+  },
   "factory/industry/r*/chemical_refinery/federation-md.glb": {
     "materials": 15
   },

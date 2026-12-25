@@ -226,6 +226,11 @@
       "model": "06f24d923029ec982d2f2533ae1a94997a4a31d8d35cf9c2e533481620c971b5",
       "cells": [1, 1]
     },
+    "item.part_distilled_water": {
+      "sha256": "3adfba179d4ee90bf0b2814333811701d109d89a17d428d467b9d198fd76e620",
+      "model": "9d60d35ce955c26a9439fe47fd53f434695ca9c1e85b881ce58aedae96864b68",
+      "cells": [1, 1]
+    },
     "item.part_drone_frame": {
       "sha256": "f679a75bd07c60d61f4f79b1075d97c69f2644fb9b5033d7c71ecea038275015",
       "model": "d70370d5882ed295074878afbea65c4c54270ef84ff0f143551d79e0dc80cce5",
@@ -244,6 +249,11 @@
     "item.part_glass": {
       "sha256": "256aec1ebeb2dff850cb2f6aaf27ee07c4b2f0f2b65ef8702792ec1185d840d3",
       "model": "8bdd60a02ae4465d8363ec833fca0f2921554948da63f48d7bba8b5537f1ee4b",
+      "cells": [1, 1]
+    },
+    "item.part_greens": {
+      "sha256": "eb8b25f596ccaa2e65b3524bfe9506b84fc68dfb6b8ce48ddfff28087da83a27",
+      "model": "f832a7ed239787644d4835fd0d576e48ae308bb7c06742db86d7b78415982253",
       "cells": [1, 1]
     },
     "item.part_heat_exchanger": {
@@ -266,9 +276,19 @@
       "model": "35b9224f1b7942e864a665038e5e4647ad6efceeb8e503cc5a77e0bf2352cf47",
       "cells": [1, 1]
     },
+    "item.part_liquid_oxygen": {
+      "sha256": "39fe0eae13a7cf6864d30a37cc8a4a98d8d963bb7d66523c18e0adb007c5ce76",
+      "model": "2ec1ea1f03e29e1f46ceefe7f5b46bc74e965bef545c6855a8930c6d217920a9",
+      "cells": [1, 1]
+    },
     "item.part_logic_board": {
       "sha256": "651a5df793e1fb01b402394a788c30ec89ccc6ec537d4b584aff7c3e1f85a351",
       "model": "7de47cee6a245cdb87498b5079ba19c3aad80f81fa053020ea53ceed9a166c20",
+      "cells": [1, 1]
+    },
+    "item.part_med_gel": {
+      "sha256": "d896135b77fc6e161eedcc7457189e7c643c155fa5382569aac51fc8c98ccda1",
+      "model": "545c0ee1220bcb8a002e2aea0d078c7ebfe345e4e51fb70b74e538eabc80912a",
       "cells": [1, 1]
     },
     "item.part_metal_frame": {
