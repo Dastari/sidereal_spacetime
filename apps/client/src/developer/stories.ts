@@ -1441,7 +1441,12 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     const err = (path: string) =>
       issues.find((i) => i.path === path || i.path.startsWith(path + "."))
         ?.message;
-    const edit = writable ? change : undefined;
+    // A field applies its text when it is left, and that must never land in another story.
+    const edit = writable
+      ? (value: StoryValue, label: string) => {
+          if (work === w) change(value, label);
+        }
+      : undefined;
 
     let title = nameText(w.value.name || w.id),
       detailText =
