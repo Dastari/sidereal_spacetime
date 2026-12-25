@@ -875,6 +875,8 @@ export const ABILITY_RULES = Object.freeze({
   cacheLow: 0.25,
   cacheFills: 0.5,
   cacheGuests: 3,
+  /** The space around a station stays clear of them. */
+  cacheKeepsM: 500,
   /** Break Lock: engines hotter than this have nothing left for it, and it pushes for this long with
    * the side jets of the ship, but never faster than that. */
   breakHeat: 0.5,
