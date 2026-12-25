@@ -373,6 +373,7 @@ import { createOperationId } from "./operation-id";
 import { readReducedFlash, writeReducedFlash } from "./reduced-flash";
 import { readStationChatter, writeStationChatter } from "./station-chatter";
 import { ideaInSpace, readIdeas, writeIdeas } from "./ideas";
+import { nextGoal, readMeans, withGoal } from "./goals";
 import {
   activeAppearance,
   activeCharacter,
@@ -618,6 +619,9 @@ export default function App({
   const [chatter, setChatter] = useState(readStationChatter);
   const [ideas, setIdeas] = useState(readIdeas);
   const spaceIdea = useRef<string | undefined>(undefined);
+  const goal = useRef<string | undefined>(undefined);
+  /** On a station the server does not send the inside of the own ship: what it was there still counts. */
+  const goalShip = useRef<Parameters<typeof readMeans>[2]>(undefined);
   const [loadedSceneKey, setLoadedSceneKey] = useState<string>();
   const [worldReady, setWorldReady] = useState(false);
   /** The station whose rooms are built and on the picture. */
@@ -2809,6 +2813,17 @@ export default function App({
           jobs: [...c.db.ownJobs.iter()],
           nowMicros: Date.now() * 1000,
         })
+      : undefined;
+  if (ownsCurrentShip && prefabShip) goalShip.current = prefabShip;
+  // On a station, at a berth, or in space with nothing else to do.
+  goal.current =
+    ideas &&
+    c &&
+    ready &&
+    actor?.connected &&
+    !evaBody &&
+    (stationHere || berthWay?.exit || (!berthWay && !autopilot.active))
+      ? nextGoal(readMeans(c, inventory.items, goalShip.current))
       : undefined;
   const uiState: GameUIState = {
     networkTelemetry: network.read,
@@ -5376,7 +5391,7 @@ export default function App({
                   bodyCompass: (space) => view.current?.bodyCompass(space),
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
-                  quests: () => quests.followed(),
+                  quests: () => withGoal(quests.followed(), goal.current),
                   workMarks: () => {
                     const marks = quests.marks();
                     return marks.size
