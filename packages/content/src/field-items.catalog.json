@@ -2700,15 +2700,15 @@
       "files": {
         "lod0": {
           "file": "field/builder_drone.glb",
-          "sha256": "9045b741e248814bb0cc098efbcdfdc7d5dd7205dd9f476c5fbda537cdb19ef5",
-          "bytes": 134856,
-          "tris": 1794
+          "sha256": "54ba35f632d9615d3f64fc87b909797a55e807765162c821bf6723e0e5a9c7f0",
+          "bytes": 119448,
+          "tris": 1579
         },
         "lod1": {
           "file": "field/builder_drone.lod1.glb",
-          "sha256": "642a0ec4746734be6c936b9998b6b924fcb85a9cf7aedddc7f877c839bbbefb9",
-          "bytes": 73304,
-          "tris": 752
+          "sha256": "3d9921fe00cca0926b92fc88ca92ded09a2578211ef2a829e194b326a7173677",
+          "bytes": 67300,
+          "tris": 662
         }
       },
       "palette": {
@@ -2717,7 +2717,7 @@
         "metal": "#9aa3b5",
         "glass": "#a8d8cc",
         "visor": "#0b131c",
-        "emit": "#ffb21e",
+        "emit": "#2fa8ff",
         "emit_b": "#ffa53a",
         "suit_primary": "#eceef4",
         "accent": "#ffb400"
