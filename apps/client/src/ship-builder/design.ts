@@ -7,7 +7,9 @@ import {
 } from "@sidereal/content/construction-grammar";
 import {
   isSideGun,
+  mountTileAccepts,
   mountTileRequired,
+  mountTileSizes,
 } from "@sidereal/content/ship-mount-tiles";
 import {
   roomStampSize,
@@ -67,6 +69,9 @@ import {
   type VesselPiece,
   type VesselProblem,
   type VesselProfile,
+  canPlaceOnRoof,
+  roofMountCells,
+  type RoofMount,
 } from "@sidereal/sim/vessel-edit";
 
 export const HULL_ADD_TOOL = "__hull-add__";
@@ -117,6 +122,8 @@ export interface DesignPreview {
   readonly code?: string;
   readonly firingArc?: SideGunArcClearance;
   readonly door?: RoomDoorChoice;
+  /** The name of the gun whose place this one takes. */
+  readonly replaces?: string;
   readonly polygon?: readonly (readonly [number, number])[];
   readonly pieces: VesselPiece[];
 }
@@ -131,6 +138,8 @@ export interface HeldPiece {
   readonly from?: VesselPiece;
   /** Existing room being moved (#940). */
   readonly roomFrom?: PrefabRoom;
+  /** Set for a gun or a dish: the roof mount it brings along (#940). */
+  readonly roof?: RoofMount;
 }
 
 /** The design somebody works on (#985). It lives in this window only: the ship changes when the
@@ -157,6 +166,8 @@ export function createShipDesign(
     hullCells: readonly [number, number][] = [],
     hullRemoveTiles: readonly ShapeTilePlacement[] = [],
     roomCells: readonly [number, number][] = [],
+    /** Guns on the roof that the one in the hand can replace. */
+    roofSwaps: readonly string[] = [],
     near: readonly [number, number] | undefined,
     serial = 0;
   let baseProblemsCache: ReadonlySet<string> | undefined;
@@ -204,6 +215,41 @@ export function createShipDesign(
       ? part
       : undefined;
   };
+  /** A gun or a dish that stands on a roof mount. */
+  const roofGunSpec = (what: string) => {
+    const part = catalog.get(what);
+    return part &&
+      part.attach.includes("top") &&
+      !part.attach.includes("interior") &&
+      mountTileRequired(part.category)
+      ? part
+      : undefined;
+  };
+  const roofKinds = (what: string) =>
+    (["turret", "fixed"] as const).filter((kind) => {
+      const { sizeClass } = catalog.get(what)!;
+      return mountTileSizes(kind).some((size) =>
+        mountTileAccepts(kind, size, 1, sizeClass),
+      );
+    });
+  const roofCells = ({ what, roof, from }: HeldPiece) => {
+    const tile = ship.mountTiles?.find((t) => t.id === from?.on);
+    return tile
+      ? G.mountSizes[tile.size].cells
+      : roofMountCells(what, roof!, catalog);
+  };
+  /** The gun under the pointer that this one can take the place of. */
+  const roofSwap = () =>
+    held?.roof && near && !held.from
+      ? pieces.find(
+          ({ id, rect: [x0, y0, x1, y1] }) =>
+            roofSwaps.includes(id) &&
+            near![0] >= x0 &&
+            near![0] < x1 &&
+            near![1] >= y0 &&
+            near![1] < y1,
+        )
+      : undefined;
   const name = (what: string) => {
     if (what === HULL_ADD_TOOL) return "Add hull tile";
     if (what === HULL_REMOVE_TOOL) return "Remove hull tile";
@@ -313,6 +359,7 @@ export function createShipDesign(
     hullCells = [];
     hullRemoveTiles = [];
     roomCells = [];
+    roofSwaps = [];
   };
   const refreshExteriorGuides = () => {
     sideSlots =
@@ -394,6 +441,13 @@ export function createShipDesign(
         Math.round(near[1] - rh / 2),
       ];
       return { id, what, turn, at };
+    }
+    if (held.roof) {
+      const n = roofCells(held);
+      return {
+        ...{ id, what, turn: held.roof.facing },
+        at: near.map((v) => Math.round(v - n / 2) + 0) as [number, number],
+      };
     }
     if (sideGunSpec(what)) {
       const snapped = snapSideGun(ship, what, near, { catalog });
@@ -500,7 +554,7 @@ export function createShipDesign(
                 ? hasSideGunSlot(ship, what, { catalog, profile })
                 : engineSpec(what)
                   ? hasEngineSocket(ship, what, { catalog, profile })
-                  : openRoofSpec(what)
+                  : openRoofSpec(what) || roofGunSpec(what)
                     ? true
                     : pieces.some((p) => sameSocket(what, p.what));
       hasPlaceCache.set(what, result);
@@ -652,6 +706,16 @@ export function createShipDesign(
             part && isSideGun(part) ? "port" : engineSpec(what) ? "aft" : turn,
         };
         refreshExteriorGuides();
+      } else if (roofGunSpec(what)) {
+        const [kind] =
+          part.category === "sensor" ? ["fixed" as const] : roofKinds(what);
+        held = {
+          ...{ id: freshId(what), what, turn: "fore" },
+          roof: { kind: kind ?? "fixed", facing: "fore" },
+        };
+        roofSwaps = pieces
+          .filter((p) => sameSocket(what, p.what) && canReplace(p.id, what))
+          .map(({ id }) => id);
       } else
         fitting = {
           what,
@@ -670,11 +734,18 @@ export function createShipDesign(
             from.kind === "side" &&
             (sideGunSpec(from.what) || engineSpec(from.what))
           ) &&
-          !(from.kind === "roof" && openRoofSpec(from.what)))
+          !(
+            from.kind === "roof" &&
+            (openRoofSpec(from.what) || roofGunSpec(from.what))
+          ))
       )
         return;
       letGo();
-      held = { id, what: from.what, turn: from.turn ?? "fore", from };
+      const tile = ship.mountTiles?.find((t) => t.id === from.on);
+      held = {
+        ...{ id, what: from.what, turn: from.turn ?? "fore", from },
+        ...(tile ? { roof: { kind: tile.kind, facing: tile.facing } } : {}),
+      };
       near = [
         (from.rect[0] + from.rect[2]) / 2,
         (from.rect[1] + from.rect[3]) / 2,
@@ -684,8 +755,30 @@ export function createShipDesign(
     point(at: readonly [number, number] | undefined) {
       near = at;
     },
+    /** The other kind of roof mount: one that looks one way, or one that turns. */
+    get otherMount() {
+      if (!held?.roof || held.from) return undefined;
+      return roofKinds(held.what).find((kind) => kind !== held!.roof!.kind);
+    },
+    switchMount() {
+      const kind = this.otherMount;
+      if (kind) held = { ...held!, roof: { ...held!.roof!, kind } };
+    },
     turnHeld(steps = 1) {
       if (!held) return;
+      if (held.roof) {
+        // One that stands already keeps the way its mount looks.
+        if (held.from) return;
+        const { kind, facing } = held.roof;
+        held = {
+          ...held,
+          roof: {
+            kind,
+            facing: TURNS[(TURNS.indexOf(facing) + steps + 4) % 4]!,
+          },
+        };
+        return;
+      }
       const shape = hullShapeFromTool(held.what);
       if (shape) {
         const orients = hullTileOrientations(shape);
@@ -711,9 +804,30 @@ export function createShipDesign(
     preview(): DesignPreview | undefined {
       const at = wanted();
       if (!at) return undefined;
-      const key = `${at.id}|${at.what}|${at.turn}|${held?.hullOrient ?? 0}|${at.at[0]},${at.at[1]}`;
+      const takes = roofSwap();
+      const key = `${at.id}|${at.what}|${at.turn}|${held?.hullOrient ?? 0}|${at.at[0]},${at.at[1]}|${held?.roof?.kind ?? ""}|${takes?.id ?? ""}`;
       if (previewCache?.ship === ship && previewCache.key === key)
         return previewCache.value;
+      if (held?.roof) {
+        const n = roofCells(held),
+          [x, y] = at.at,
+          problem = takes
+            ? undefined
+            : canPlaceOnRoof(ship, at, held.roof, { catalog, profile })[0];
+        const value: DesignPreview = {
+          ...{ why: problem?.text, code: problem?.code },
+          ...(takes ? { replaces: takes.name } : {}),
+          pieces: [
+            {
+              ...{ id: at.id, kind: "roof" as const, what: at.what },
+              ...{ name: name(at.what), at: at.at, turn: at.turn },
+              rect: takes?.rect ?? [x, y, x + n, y + n],
+            },
+          ],
+        };
+        previewCache = { key, ship, value };
+        return value;
+      }
       if (held?.roomFrom || isRoomTool(at.what)) {
         const check = held?.roomFrom
           ? roomMoveCheck(ship, held.id, at.at, at.turn, catalog, profile)
@@ -936,8 +1050,26 @@ export function createShipDesign(
         if (!said.length) refreshExteriorGuides();
         return said;
       }
-      const { from } = held;
+      const { from, roof } = held;
       const { id, what, turn } = at;
+      if (roof) {
+        const takes = roofSwap();
+        if (takes) return replace(takes, what);
+        const said = change(
+          `${from ? "Move" : "Add"} ${nameText(name(what))}`,
+          [
+            from
+              ? { do: "move", id, at: at.at }
+              : { do: "place", id, what, at: at.at, roof },
+          ],
+        );
+        if (said.length) return said;
+        if (from) {
+          selected = id;
+          letGo();
+        } else held = { ...held, id: freshId(what) };
+        return [];
+      }
       const said = change(`${from ? "Move" : "Add"} ${nameText(name(what))}`, [
         from
           ? { do: "move", id, at: at.at, turn }
@@ -959,9 +1091,16 @@ export function createShipDesign(
     },
     takeOut(id: string) {
       const piece = pieces.find((p) => p.id === id);
-      return piece
-        ? change(`Take out ${nameText(piece.name)}`, [{ do: "remove", id }])
-        : [];
+      if (!piece) return [];
+      // Guns that are linked on one mount go together.
+      const all =
+        piece.on === undefined
+          ? [piece]
+          : pieces.filter((p) => p.on === piece.on);
+      return change(
+        `Take out ${nameText(piece.name)}`,
+        all.map((p) => ({ do: "remove" as const, id: p.id })),
+      );
     },
     /** The design as its keeper has it now; what is in the hand stays there. */
     take(document: ShipPrefabDocumentV1, wrong: readonly VesselProblem[]) {

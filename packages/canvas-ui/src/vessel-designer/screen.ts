@@ -32,6 +32,8 @@ export interface DesignerStep {
 export interface DesignerPriceLine {
   readonly label: string;
   readonly price: string;
+  /** A smaller line under it, such as where the thing is sold. */
+  readonly detail?: string;
   /** Optional tone (e.g. "danger" for missing materials in queue mode). */
   readonly tone?: "danger";
 }
@@ -89,6 +91,28 @@ export function createShipDesignerCanvas(canvas: HTMLCanvasElement) {
   return ui;
 }
 
+const LINE = 25,
+  DETAIL = 16;
+export const designerPriceLineHeight = ({ detail }: DesignerPriceLine) =>
+  LINE + (detail ? DETAIL : 0);
+/** One line of the bill, and how much height it took. */
+export function drawDesignerPriceLine(
+  ui: CanvasUI,
+  { x, y, w }: Pick<Rect, "x" | "y" | "w">,
+  line: DesignerPriceLine,
+) {
+  const { label, price, detail, tone } = line,
+    color = tone === "danger" ? palette.red : undefined,
+    taken = price ? textWidth(ui, price, 15) + 12 : 0;
+  drawText(ui, label, x, y, { size: 15, width: w - taken, color });
+  drawText(ui, price, x + w, y, { size: 15, align: "right", color });
+  if (detail)
+    drawText(ui, detail, x, y + 19, {
+      ...{ size: 13, width: w, color: palette.muted },
+    });
+  return designerPriceLineHeight(line);
+}
+
 /** Shelf, ship and price around the ship, which stays in the open middle. */
 export function createShipDesigner(ui: CanvasUI) {
   const shelf = createDesignerShelf(ui);
@@ -97,7 +121,6 @@ export function createShipDesigner(ui: CanvasUI) {
   });
   let side: DesignerSide = "parts";
 
-  const LINE = 25;
   const ship = (r: Rect, p: ShipDesignerProps) => {
     const problem = p.problems.length
       ? ({
@@ -158,15 +181,16 @@ export function createShipDesigner(ui: CanvasUI) {
   type Order = NonNullable<ShipDesignerProps["order"]>;
   /** The end of a long list is on the page before paying. */
   const linesOf = (r: Rect, { prices }: Order) => {
-    const most = Math.max(1, Math.floor((r.h * 0.34) / LINE)),
-      lines =
-        prices.length > most
-          ? [
-              ...prices.slice(0, most - 1),
-              { label: `${prices.length - most + 1} more`, price: "" },
-            ]
-          : prices;
-    return { lines, h: 36 + Math.max(1, lines.length) * LINE + 48 };
+    const room = Math.max(LINE, r.h * 0.34),
+      height = (all: readonly DesignerPriceLine[]) =>
+        all.reduce((h, line) => h + designerPriceLineHeight(line), 0);
+    let lines = prices;
+    for (let n = prices.length - 1; n >= 0 && height(lines) > room; n--)
+      lines = [
+        ...prices.slice(0, n),
+        { label: `${prices.length - n} more`, price: "" },
+      ];
+    return { lines, h: 36 + Math.max(LINE, height(lines)) + 48 };
   };
   const pay = (
     r: Rect,
@@ -187,13 +211,8 @@ export function createShipDesigner(ui: CanvasUI) {
         size: 15,
         color: palette.muted,
       });
-    for (const { label, price, tone } of lines) {
-      const w = price ? textWidth(ui, price, 15) + 12 : 0;
-      const color = tone === "danger" ? palette.red : undefined;
-      drawText(ui, label, r.x, y, { size: 15, width: r.w - w, color });
-      drawText(ui, price, r.x + r.w, y, { size: 15, align: "right", color });
-      y += LINE;
-    }
+    for (const line of lines)
+      y += drawDesignerPriceLine(ui, { x: r.x, y, w: r.w }, line);
     y = foot - 14 - 38;
     drawSeparator(ui, { x: r.x, y: y - 8, w: r.w, h: 1 });
     drawText(ui, totalLabel ?? "To pay", r.x, y + 4, {

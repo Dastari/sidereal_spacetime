@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { createFlightMotion } from "./flight-motion";
+import { createFlightMotion, seenFieldSpeed } from "./flight-motion";
 import { DUST_SIDE, dustAnchor, dustCell } from "./environment/dust";
 const pose = (x: number, heading = 0) => ({ x, y: -x, heading });
 const stamp = (tick: number, scope = "wren") => ({ scope, tick: BigInt(tick) });
@@ -322,4 +322,47 @@ it("plays accepted field travel across packet gaps and drops the reserve on exit
   motion.receive(stamp(21), { ...stopped, x: stopped.x + 200 }, 1050);
   motion.sample(out, 1050);
   expect(out.x).toBe(stopped.x + 200);
+});
+
+it("reads the field speed of another ship from its places, and nothing from a jump", () => {
+  const at = (y: number, tick: number, vy = 0) => ({
+    ...{ x: 0, y, heading: 0, vx: 0, vy, tick: BigInt(tick) },
+  });
+  expect(seenFieldSpeed(at(0, 1), at(100, 2))).toBe(2000);
+  expect(seenFieldSpeed(at(0, 1), at(100, 3))).toBe(1000);
+  for (const next of [at(100, 2, 200), at(2, 2), at(5000, 2)])
+    expect(seenFieldSpeed(at(0, 1), next)).toBeUndefined();
+});
+
+it("shows no step where a field that ran down hands over to ordinary cruise", () => {
+  const motion = createFlightMotion(),
+    out = { x: 0, y: 0, heading: 0 };
+  // The last steps of a field, then 200 m/s.
+  const speeds = [3752, 2198, 1088, 422, 200, 200, 200, 200, 200, 200, 200];
+  let y = 0,
+    fastest = Infinity;
+  for (let frame = 0; frame < speeds.length * 6; frame++) {
+    const now = (frame * 1000) / 120,
+      before = out.y,
+      tick = frame / 6;
+    if (Number.isInteger(tick)) {
+      const speed = speeds[tick];
+      if (tick) y += (speeds[tick - 1] + speed) * 0.025;
+      motion.receive(
+        stamp(tick),
+        speed > 200
+          ? { x: 0, y, heading: 0, vx: 0, vy: 0, transitSpeed: speed }
+          : { x: 0, y, heading: 0, vx: 0, vy: 200 },
+        now,
+      );
+    }
+    motion.sample(out, now);
+    const shown = (out.y - before) * 120;
+    // It only gets slower, and never stands or jumps.
+    if (frame > 20) {
+      expect(shown).toBeLessThan(fastest * 1.1);
+      expect(shown).toBeGreaterThan(150);
+      fastest = Math.min(fastest, shown);
+    }
+  }
 });

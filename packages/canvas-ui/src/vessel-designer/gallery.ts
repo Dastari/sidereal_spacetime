@@ -88,6 +88,7 @@ const builder: KitPage = {
               drawDesignerCamera(ui, r, {
                 ...{ nearer: nothing, farther: nothing, whole: nothing },
                 ...{ turnLeft: nothing, turnRight: nothing },
+                roof: { on: false, toggle: nothing },
               });
               drawDesignerPiece(ui, r, {
                 name: "Crew bunk SM",
@@ -215,7 +216,12 @@ const builder: KitPage = {
             after: "Your storage",
           },
         ],
-        prices: [{ label: "CREW BUNK SM", price: "600 cr" }],
+        prices: [
+          {
+            ...{ label: "CREW BUNK SM", price: "600 cr" },
+            detail: "Sold ready-made: Ship Hall",
+          },
+        ],
         total: "600 cr",
         purse: "12,450 cr",
         note: {

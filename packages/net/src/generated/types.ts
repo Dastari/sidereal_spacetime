@@ -4375,6 +4375,7 @@ export const ShipBuildQueue = __t.object("ShipBuildQueue", {
   materialsRevision: __t.u32(),
   createdMicros: __t.i64(),
   revision: __t.u64(),
+  heldJson: __t.string(),
 });
 export type ShipBuildQueue = __Infer<typeof ShipBuildQueue>;
 
@@ -5565,6 +5566,7 @@ export const ShipTransit = __t.object("ShipTransit", {
   speed: __t.f64(),
   reason: __t.string(),
   holdTicks: __t.u32(),
+  ending: __t.string(),
 });
 export type ShipTransit = __Infer<typeof ShipTransit>;
 
@@ -6672,6 +6674,7 @@ export const SupercruiseReading = __t.object("SupercruiseReading", {
   speed: __t.f64(),
   reason: __t.string(),
   guided: __t.bool(),
+  ending: __t.string(),
 });
 export type SupercruiseReading = __Infer<typeof SupercruiseReading>;
 
