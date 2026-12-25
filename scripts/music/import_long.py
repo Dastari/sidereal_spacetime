@@ -2,7 +2,7 @@
 
 Every piece keeps its original recording in the catalogue and names it as `recording`, which the
 game plays when the score cannot be fetched. Then format music-catalogue.json with Prettier and
-run pack_ci.py --long.
+run pack_ci.py --new <archive name>.
 """
 import hashlib
 import json
