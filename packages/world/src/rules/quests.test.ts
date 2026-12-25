@@ -514,6 +514,12 @@ describe("the work of the people on Keystone", () => {
       take(id);
       abandonQuest(w.as(1), { questId: id });
     }
+    // Rock is cut in a field, and only who has it all goes back with it.
+    take("ore-for-the-belts");
+    const leads = () => quests().find((q) => q.leadsTo)?.leadsTo;
+    expect(leads()).toBe("ore:iron-ore");
+    giveItems(w.as(1), "c1", [{ item: "iron-ore", count: 10 }]);
+    expect(leads()).toBe("person:keystone.cargo-loader");
   });
   test("who has work is known to that player, follows a deal at once and is not written twice", () => {
     const shown = () =>

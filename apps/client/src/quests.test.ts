@@ -351,6 +351,22 @@ it("points from every place to where the followed quest goes on", () => {
     questLead({ target, stations, aboard: { helm, exit } }).deck,
   ).toMatchObject({ x: 3, y: 0 });
   expect(questLead({ target, stations }).space).toMatchObject({ x: 5, y: 6 });
+  // For ore: to the ship, and out there to the nearest field that has it.
+  const ore = targetOf("ore:iron-ore"),
+    fields = [
+      { name: "Far", at: [90, 0] as [number, number] },
+      { name: "Ice", at: [5, 0] as [number, number], ores: ["water-ice"] },
+      { name: "Near", at: [20, 0] as [number, number], ores: ["iron-ore"] },
+    ],
+    ship = { x: 0, y: 0 };
+  expect(
+    questLead({ target: ore, stations, aboard: { helm } }).deck,
+  ).toBeDefined();
+  expect(questLead({ target: ore, stations, fields, ship }).space).toEqual({
+    x: 20,
+    y: 0,
+    lines: ["Near"],
+  });
   // On the station: to the person, and to a room only from outside of it.
   expect(questLead({ target, stations, spot: here }).deck).toMatchObject({
     x: at.x,

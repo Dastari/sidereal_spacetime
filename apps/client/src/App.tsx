@@ -2946,6 +2946,8 @@ export default function App({
           }
         : undefined,
     stations: stationRows,
+    fields: activeSpaceRegion?.charted,
+    ship,
   });
   questWayRef.current = questWay;
   // With a berth asked for, or in the middle of a flight, they have something to do.
