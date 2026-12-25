@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { GATE_LOOKS } from "@sidereal/content/jump-gates";
-import { HOME_SYSTEM } from "@sidereal/content/star-systems";
+import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
 import {
   gateAdvice,
   gateApproach,
@@ -12,6 +12,7 @@ import {
   inGate,
   inGateExit,
 } from "./jump-gate";
+import { jumpTravelSeconds } from "./jump-travel";
 
 const gate = { x: 4000, y: -900, heading: 2.2 },
   LOOKS = Object.entries(GATE_LOOKS);
@@ -66,6 +67,16 @@ it.each(LOOKS)("%s: takes a ship down the middle and lets it go", (_, look) => {
   expect(inGateExit(gate, look, out(0.5), 8)).toBe(true);
   // Those who wait are not in the way of those who come.
   expect(inGateExit(gate, look, at, 8)).toBe(false);
+});
+
+it("travels longer to places that are farther away", () => {
+  const { x, y } = ACUBENS.gate;
+  // Owner: about 10 seconds to the nearest system, 10 to 15 to the near ones.
+  expect(jumpTravelSeconds(Math.hypot(x, y))).toBeCloseTo(10, 0);
+  expect(jumpTravelSeconds(1.2e9)).toBeCloseTo(15, 0);
+  // From one corner of the map to the other.
+  expect(jumpTravelSeconds(2.83e9)).toBe(45);
+  expect(jumpTravelSeconds(NaN)).toBe(jumpTravelSeconds(0));
 });
 
 it("asks for the fare at home, and lets everybody home", () => {
