@@ -50,6 +50,10 @@ import {
   attachStationBatteryLamps,
   stationPiecesWithBatteryLamps,
 } from "../station-battery-lamps";
+import {
+  attachStationMachines,
+  stationPiecesWithoutMachineParts,
+} from "../station-machines";
 import { createStationPowerLights } from "../station-power-lights";
 import {
   attachStationSigns,
@@ -129,7 +133,7 @@ export function createStationVessel(
   const view = createStationView(scene, parent, input, {
     ...options,
     pieces: stationPiecesWithoutWays(
-      stationPiecesWithBatteryLamps(given),
+      stationPiecesWithoutMachineParts(stationPiecesWithBatteryLamps(given)),
       options.kit,
     ),
     allPieces: createStationPieces(given),
@@ -156,7 +160,8 @@ export function createStationVessel(
   const drawBattery = given.fixture?.["equipment:battery"],
     batteries = drawBattery
       ? attachStationBatteryLamps(scene, view, drawBattery)
-      : undefined;
+      : undefined,
+    machines = drawBattery ? attachStationMachines(scene, view) : undefined;
   const none: readonly Float32Array[] = [];
   let soft = {
     of: [none, none],
@@ -397,12 +402,17 @@ export function createStationVessel(
         dark,
         still: state.reducedMotion,
       });
+      const moved = machines?.update(state.stationWays?.machines, {
+        dt,
+        dark,
+        still: state.reducedMotion,
+      });
       const warned = alarm.update(state.stationAlarm, {
         dt,
         nowMs: sharedMs,
         still: state.reducedMotion || state.reducedFlash,
       });
-      changed = lit || charged || warned || changed;
+      changed = lit || charged || moved || warned || changed;
       shops.look(frame.deck, [at.x, at.y]);
       changed =
         shops.live({
@@ -502,6 +512,7 @@ export function createStationVessel(
       shops.dispose();
       ways.dispose();
       view.dispose();
+      machines?.dispose();
     },
   };
 }

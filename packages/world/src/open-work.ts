@@ -12,5 +12,7 @@ export function openWork({ db }: Pick<Context, "db">, characterId: string) {
     if (jobOpen(row.state)) open++;
   for (const row of db.stationOrder?.by_character.filter(characterId) ?? [])
     if (row.state === "taken") open++;
+  for (const row of db.stationHaul?.by_character.filter(characterId) ?? [])
+    if (row.state === "taken") open++;
   return open;
 }

@@ -35,6 +35,12 @@ import {
 import * as freighters from "./freighters";
 import { freighter, freighterSwitch, freighterTrip } from "./freighter-tables";
 import * as pirates from "./pirate-ships";
+import * as patrols from "./patrol-ships";
+import {
+  ownPatrolNoticeProjection,
+  patrolShip,
+  stationPatrol,
+} from "./patrol-tables";
 import {
   ownPirateNoticeProjection,
   pirateBase,
@@ -49,6 +55,7 @@ import {
 } from "./ship-parts-kept";
 import { rememberingRows } from "./step-memory";
 import { refreshSignals } from "./scanner-signals";
+import { findPlaces, setWildGates } from "./hidden-places";
 import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
 import {
@@ -82,6 +89,7 @@ import {
   shipRunningOrder,
 } from "./ship-running-tables";
 import { checkSight, syncSight } from "./character-sight";
+import { checkAccess, watchedContext } from "./access-marks";
 import {
   fillPlaces,
   saveCharacter,
@@ -664,9 +672,11 @@ import {
 } from "./station-delivery-ship-tables";
 import {
   stationDelivery,
+  stationTradeNews,
   stationEconomy,
   stationStockChange,
   stationYard,
+  visibleTradeNewsProjection,
   visibleYardShipProjection,
   ownYardOfferProjection,
 } from "./station-economy-tables";
@@ -678,6 +688,11 @@ import * as lawAnswer from "./law-answer";
 import * as substances from "./substances";
 import { ownStationFreight as ownStationFreightRows } from "./station-freight";
 import * as stationJobs from "./station-jobs";
+import * as stationHauls from "./station-hauls";
+import {
+  stationHaul,
+  visibleStationHaulProjection,
+} from "./station-hauls-tables";
 import * as stationOrders from "./station-orders";
 import {
   stationOrder,
@@ -1050,6 +1065,8 @@ const db = schema(
     freighterSwitch,
     freighter,
     freighterTrip,
+    stationPatrol,
+    patrolShip,
     shipAfterburner,
     systemBody,
     bodyWorldMotion,
@@ -1244,6 +1261,7 @@ const db = schema(
     stationInstance,
     stationPlanHost: stationPlanTables.stationPlanHost,
     stationTester: stationPlanTables.stationTester,
+    stationFound: stationPlanTables.stationFound,
     stationVisit: stationPlanTables.stationVisit,
     stationOutlook: stationPlanTables.stationOutlook,
     stationBerthClaim: stationDockingTables.stationBerthClaim,
@@ -1319,9 +1337,11 @@ const db = schema(
     stationShopState,
     stationEconomy,
     stationDelivery,
+    stationTradeNews,
     stationDeliveryShip,
     stationYard,
     stationOrder,
+    stationHaul,
     stationStockChange,
     stationFreight,
     stationFreightOrigin,
@@ -1360,6 +1380,25 @@ const db = schema(
     },
   },
 );
+// Every reducer writes through tables that move the marks of who may see what (access-marks.ts).
+for (const kind of [
+  "reducer",
+  "init",
+  "clientConnected",
+  "clientDisconnected",
+] as const) {
+  const define = db[kind].bind(db) as (...args: unknown[]) => unknown;
+  Object.assign(db, {
+    [kind]: (...args: unknown[]) => {
+      const run = args.pop() as (ctx: object, args: unknown) => unknown;
+      return define(
+        ...args,
+        (ctx: Parameters<typeof watchedContext>[0], sent: unknown) =>
+          run(watchedContext(ctx), sent),
+      );
+    },
+  });
+}
 export default db;
 const TABLES = tablesWithoutQueryBuilder(db.schemaType);
 /** Wrap a world action a dead character may not take (move, interact, pilot, use inventory). */
@@ -1757,6 +1796,11 @@ export const ownPirateNotices = db.view(
   { name: "own_pirate_notices", public: true },
   t.array(ownPirateNoticeProjection),
   auth.gameView(pirates.ownPirateNotices),
+);
+export const ownPatrolNotices = db.view(
+  { name: "own_patrol_notices", public: true },
+  t.array(ownPatrolNoticeProjection),
+  auth.gameView(patrols.ownPatrolNotices),
 );
 /** Edge of the held afterburner key. The physics tick rechecks the helm, lease,
  * power and engine temperature every step; this row grants nothing by itself. */
@@ -2207,6 +2251,7 @@ function walkSteps(
   micros: bigint,
   poweredAt: Timestamp,
 ) {
+  const ground: constructionInstances.WalkGround = {};
   for (let left = micros; left > 0n; left -= WALK_STEP_MICROS) {
     const actor = ctx.db.character.id.find(characterId);
     if (!actor) return;
@@ -2225,6 +2270,8 @@ function walkSteps(
         createConstructionStairWorldHooks(ctx),
         Number(step) / 1e6,
         poweredAt,
+        undefined,
+        ground,
       )
     )
       walkLegacyDeck(ctx, actor, command, Number(step) / 1e6);
@@ -2403,6 +2450,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     const shipCountBeforeEconomy = ctx.db.ship.count();
     stepStationEconomy(ctx, previous?.last);
     stationOrders.stepStationOrders(ctx, previous?.last);
+    stationHauls.stepStationHauls(ctx, previous?.last);
     stepDeliveryShips(ctx, previous?.last);
     if (ctx.db.ship.count() !== shipCountBeforeEconomy) {
       shipExistsCache.clear();
@@ -2471,6 +2519,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       captains = [
         pirates.captainsAtTheHelm(ctx),
         freighters.freightersAtTheHelm(ctx),
+        patrols.patrolsAtTheHelm(ctx),
       ].flatMap((c) => c ?? []),
       captainOf = (id: string) => captains.find((c) => c.ordered(id));
     const autopilot: typeof orders = captains.length
@@ -2783,6 +2832,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stepDefensePlatforms(ctx, previous?.last);
     pirates.stepPirates(ctx, previous?.last);
     freighters.stepFreighters(ctx, previous?.last);
+    patrols.stepPatrols(ctx, previous?.last);
     shipMountActivations.stepMissileLocks(ctx);
     shipMountActivations.stepWeaponCooling(ctx, previous?.last);
     shipMountActivations.stepRailCharges(ctx);
@@ -2814,7 +2864,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationPlan.stepStations(ctx);
     stationDefence.stepStationDefence(ctx);
     stepStationGuns(ctx);
-    const connected: { id: string }[] = [];
+    const connected: Infer<typeof character.rowType>[] = [];
     const stationSweeps = new Map<
       string,
       Map<string, readonly [number, number]>
@@ -2896,6 +2946,12 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     mining.stepShipMiningBeams(ctx);
     mining.stepMiningContactCollect(ctx);
     salvage.expireSalvageContainers(ctx);
+    if (secondChanged)
+      checkAccess(
+        ctx.db,
+        connected,
+        Number(second(ctx.timestamp.microsSinceUnixEpoch)),
+      );
     // A position that an operator changed with SQL shows within a second.
     const placesResult = syncShipPlacesWithMotions(
       ctx.db,
@@ -2906,6 +2962,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     );
     if (placesResult.changed)
       shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
+    if (secondChanged) findPlaces(ctx);
     if (movedLately) refreshSignals(ctx, movedLately);
   } finally {
     restoreCaller();
@@ -4860,10 +4917,20 @@ export const operatorSetPirateBase = db.reducer(
   { operationId: t.string(), baseId: t.string(), on: t.bool(), ships: t.u32() },
   withComponentSnapshots(pirates.setPirateBase),
 );
+/** The pair of wild gates (#248): in no world until somebody places them. */
+export const operatorSetWildGates = db.reducer(
+  { operationId: t.string(), on: t.bool() },
+  withComponentSnapshots(setWildGates),
+);
 /** Supply ships that fly near players and can be attacked (#1441): off until somebody turns them on. */
 export const operatorSetFreighters = db.reducer(
   { operationId: t.string(), on: t.bool() },
   withComponentSnapshots(freighters.setFreighters),
+);
+/** The patrol of a station that helps against pirates (#1224): off until somebody turns it on. */
+export const operatorSetStationPatrol = db.reducer(
+  { operationId: t.string(), stationId: t.string(), on: t.bool() },
+  withComponentSnapshots(patrols.setStationPatrol),
 );
 /** Put an uncrewed ship of the Common Watch at a station's berth, and take one away. */
 export const operatorParkWatchShip = db.reducer(
@@ -5594,6 +5661,12 @@ export const visibleStationBatteries = db.view(
   t.array(stationPowerTables.visibleStationBatteryProjection),
   auth.gameView(stationPower.visibleStationBatteries),
 );
+/** Additive: which machines of the station run. */
+export const visibleStationMachines = db.view(
+  { name: "visible_station_machines", public: true },
+  t.array(stationPowerTables.visibleStationMachineProjection),
+  auth.gameView(stationPower.visibleStationMachines),
+);
 export const ownStationPower = db.view(
   { name: "own_station_power", public: true },
   t.array(stationPowerTables.ownStationPowerProjection),
@@ -5998,6 +6071,12 @@ export const visibleStationDeliveries = db.view(
   t.array(visibleStationDeliveryProjection),
   auth.gameView(stationShops.visibleStationDeliveries),
 );
+/** Additive (#1441): what the other stations had when their last supply ship left. */
+export const visibleTradeNews = db.view(
+  { name: "visible_trade_news", public: true },
+  t.array(visibleTradeNewsProjection),
+  auth.gameView(stationShops.visibleTradeNews),
+);
 export const visibleDeliveryShips = db.view(
   { name: "visible_delivery_ships", public: true },
   t.array(visibleDeliveryShipProjection),
@@ -6177,6 +6256,17 @@ export const sellBulkGoods = db.reducer(
   },
   auth.gameAction(alive(bulkSale.sellBulkGoods), true),
 );
+/** Additive (#1441): buy so many kilograms of one ore or metal into the crates of a docked ship. */
+export const buyBulkGoods = db.reducer(
+  {
+    shopId: t.string(),
+    definitionId: t.string(),
+    quantity: t.u32(),
+    expectedCredits: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(bulkSale.buyBulkGoods), true),
+);
 /** Additive (#1438): what the shops in this room ask players to bring. */
 export const visibleStationOrders = db.view(
   { name: "visible_station_orders", public: true },
@@ -6190,6 +6280,20 @@ export const takeStationOrder = db.reducer(
 export const deliverStationOrder = db.reducer(
   { orderId: t.string(), operationId: t.string() },
   auth.gameAction(alive(stationOrders.deliverStationOrder), true),
+);
+/** Sealed crates between two stations (#1438). */
+export const visibleStationHauls = db.view(
+  { name: "visible_station_hauls", public: true },
+  t.array(visibleStationHaulProjection),
+  auth.gameView(stationHauls.visibleStationHauls),
+);
+export const takeStationHaul = db.reducer(
+  { haulId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(stationHauls.takeStationHaul), true),
+);
+export const deliverStationHaul = db.reducer(
+  { haulId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(stationHauls.deliverStationHaul), true),
 );
 /** Additive (#1036): buy a finished ship at the counter of the yard. */
 export const buyYardShip = db.reducer(

@@ -203,8 +203,12 @@ function stationStruck({ db }: Context, contactId: string) {
   if (isShipClamped(db, contactId))
     return { stationId: berthClaimOf(db, contactId)!.stationId, struck: "" };
   const supply = db.freighter?.shipId.find(contactId);
-  return supply && supply.stage !== "beaten"
-    ? { stationId: supply.stationId, struck: "supply ship" }
+  if (supply && supply.stage !== "beaten")
+    return { stationId: supply.stationId, struck: "supply ship" };
+  // The patrol itself never shoots back. Its station has the words for this, too.
+  const patrol = db.patrolShip?.shipId.find(contactId);
+  return patrol && patrol.stage !== "beaten"
+    ? { stationId: patrol.stationId, struck: "patrol ship" }
     : undefined;
 }
 /** A round of `shipId` has met this contact. Only that counts: whoever shoots near a station and hits
@@ -220,8 +224,14 @@ export function noteStationHit(
   const { stationId, struck = "" } = stationStruck(ctx, contactId) ?? {},
     host = stationId && db.stationPlanHost.stationId.find(stationId),
     owner = db.ship.id.find(shipId)?.owner;
-  // Words are for players. A pirate would not listen.
-  if (!stationId || !owner || db.pirateShip?.shipId.find(shipId)) return;
+  // Words are for players. A pirate would not listen, and a patrol is one of their own.
+  if (
+    !stationId ||
+    !owner ||
+    db.pirateShip?.shipId.find(shipId) ||
+    db.patrolShip?.shipId.find(shipId)
+  )
+    return;
   // Everybody knows a depot in open space. It has words, but no guns.
   if (
     !DEPOT_IDS.has(stationId) &&

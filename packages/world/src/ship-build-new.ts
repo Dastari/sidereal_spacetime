@@ -234,6 +234,7 @@ export function startNewShip(
     revision: 1n,
     heldJson: "",
     newShipJson: JSON.stringify(newShip),
+    boughtJson: "",
   });
   scheduleQueueWake(
     ctx,

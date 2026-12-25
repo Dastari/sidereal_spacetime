@@ -326,7 +326,7 @@ export function stationLights(plan: StationPlan) {
   const oneWay = (id: string) => !!plan.lanes.find((l) => l.id === id)?.oneWay;
   for (const lamp of laneLamps(plan))
     add(
-      flat(GlowShape.Lamp, lamp.at, lamp.big ? 4.4 : 2.8, 0.9),
+      flat(GlowShape.Lamp, lamp.at, lamp.big ? 4.4 : 2.8, LANE_UP_M + 0.9),
       colorOf(lamp.laneId),
       1,
       { kind: "lamp", lamp, oneWay: oneWay(lamp.laneId) },
@@ -338,11 +338,16 @@ export function stationLights(plan: StationPlan) {
     for (let i = 0; i < count; i++) {
       const s = 46 + ((total - 60) * i) / count,
         { at, dir } = pointAlong(lane.points, s);
-      add(flat(GlowShape.Chevron, at, 4.2, 0.2, dir), colorOf(lane.id), 0.55, {
-        kind: "lamp",
-        lamp: { at, s, big: true, laneId: lane.id, berthId: "" },
-        oneWay: lane.oneWay,
-      });
+      add(
+        flat(GlowShape.Chevron, at, 4.2, LANE_UP_M + 0.2, dir),
+        colorOf(lane.id),
+        0.55,
+        {
+          kind: "lamp",
+          lamp: { at, s, big: true, laneId: lane.id, berthId: "" },
+          oneWay: lane.oneWay,
+        },
+      );
     }
   }
   // One chevron on the way from the lane into each berth.
@@ -354,7 +359,7 @@ export function stationLights(plan: StationPlan) {
     if (s < 4) continue;
     const { at, dir } = pointAlong(route.spur, s);
     add(
-      flat(GlowShape.Chevron, at, 3, 0.2, dir),
+      flat(GlowShape.Chevron, at, 3, LANE_UP_M + 0.2, dir),
       colorOf(route.lane.id),
       0.55,
       {
@@ -388,10 +393,15 @@ export function stationLights(plan: StationPlan) {
       );
   }
   for (const ring of holdRings(plan))
-    add(flat(GlowShape.Ring, ring.at, 17, 0.3), colorOf(ring.lane ?? ""), 0.8, {
-      kind: "ring",
-      laneId: ring.lane ?? "",
-    });
+    add(
+      flat(GlowShape.Ring, ring.at, 17, LANE_UP_M + 0.3),
+      colorOf(ring.lane ?? ""),
+      0.8,
+      {
+        kind: "ring",
+        laneId: ring.lane ?? "",
+      },
+    );
   for (const berth of shipBerths(plan)) {
     // The mouth of a cargo bay has the field of the station's own pieces.
     if (berth.kind !== "bay" && berth.kind !== "pad") continue;
@@ -476,6 +486,9 @@ export function stationLights(plan: StationPlan) {
   return { quads, lights };
 }
 const GATE_POST_M = 7,
+  /** Lamps, arrows and rings of a lane lie below the keel of a ship that flies
+   * or waits over them; at the height of the deck they shone in its rooms. */
+  LANE_UP_M = -3,
   /** The light of a shield pylon: its height, and how bright it is. The pylon
    * itself belongs to the outside of the station. */
   PYLON_GLOW_M = 4.75,
@@ -510,7 +523,14 @@ function placeSolids(plan: StationPlan, scene: Scene, root: TransformNode) {
     if (plan.berths.find(({ id }) => id === berthId)!.kind === "cargo")
       s.drum([at[0], at[1], up - 0.2], 0.55, 0.3, DARK, 8, 0.45);
   for (const { at, big } of laneLamps(plan))
-    s.drum([at[0], at[1], 0], big ? 0.9 : 0.6, 0.7, DARK, 6, big ? 0.7 : 0.45);
+    s.drum(
+      [at[0], at[1], LANE_UP_M],
+      big ? 0.9 : 0.6,
+      0.7,
+      DARK,
+      6,
+      big ? 0.7 : 0.45,
+    );
   for (const { at, dir, halfM } of laneGates(plan)) {
     const across: StationPoint = [-dir[1], dir[0]];
     for (const side of [-1, 1])
@@ -576,7 +596,7 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
   }
   for (const ring of holdRings(plan))
     add(
-      { text: "HOLD", at: ring.at, up: 0.3, height: 6.5 },
+      { text: "HOLD", at: ring.at, up: LANE_UP_M + 0.3, height: 6.5 },
       district(ring.lane)?.color ?? PALE,
     );
   const row = CODE_ROW_PX,

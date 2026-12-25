@@ -8,6 +8,7 @@ import {
   KEYSTONE_PLAN as plan,
 } from "@sidereal/content/station-plan";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { holdRings } from "@sidereal/sim/station-lanes";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
 import { stationCratePose } from "./cargo";
@@ -180,6 +181,28 @@ it("runs green to a cargo bay, amber on hold, and stands still with reduced moti
       .filter(({ kind }) => kind === "ring")
       .map(({ signal }) => signal),
   ).toEqual(["hold", "hold", "hold", "hold"]);
+});
+
+it("keeps the lamps, arrows and rings of the lanes below the keels of ships", () => {
+  const view = createStationDockingView(scene, () => Promise.resolve(kit));
+  view.update(state(), origin, 0);
+  const points = (name: string) => {
+    const at = scene.getMeshByName(name)!.getVerticesData("position")!;
+    return Array.from({ length: at.length / 3 }, (_, i) =>
+      Vector3.FromArray(at, i * 3),
+    );
+  };
+  // Between a keel and the lamps at the bays and gates stands nothing.
+  const inRooms = ({ y }: Vector3) => y > -1.4 && y < 1;
+  expect(points("station-dock-solids").filter(inRooms)).toEqual([]);
+  // Where ships wait nothing shines in them either.
+  const waiting = holdRings(plan).flatMap(({ at: [x, y] }) =>
+    points("station-lane-lights").filter(
+      (p) => Math.hypot(p.x - x, p.z + y) < 25,
+    ),
+  );
+  expect(waiting.length).toBeGreaterThan(0);
+  expect(waiting.filter(inRooms)).toEqual([]);
 });
 
 it("shows a ship on its way to a collar only the two lamps of its frame and the gate", () => {

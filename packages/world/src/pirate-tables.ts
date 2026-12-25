@@ -12,6 +12,8 @@ export const pirateBase = table(
     /** Ships in stock at `stockMicros`. What was built since then follows from the time. */
     stock: t.u32(),
     stockMicros: t.u64(),
+    /** No ship before this: one has just fled home. */
+    restMicros: t.u64().default(0n),
   },
 );
 /** The computer captain of one of their ships. Private. Written when its stage, its target or the
