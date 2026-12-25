@@ -975,6 +975,15 @@ describe("hulls that players draw", () => {
       );
       return { name, input, ...buildStructure(input) };
     });
+  it("keeps the roof behind a cockpit on every outline, also where the glass ends at a step of 1 m", () => {
+    for (const { name, input } of drawn)
+      expect(
+        buildStructure({ ...input, cockpit: "canopy" }).layers.filter(
+          ({ part }) => /^roof\.(plate|slab|field)$/.test(part),
+        ).length,
+        name,
+      ).toBeGreaterThan(1);
+  });
   it("keeps the lower hull under the ship, also in the thin tip beside a hollow curve", () => {
     const away = ([x, y]: Pt2, outline: readonly Pt2[]) =>
       holds(outline, x, y)
