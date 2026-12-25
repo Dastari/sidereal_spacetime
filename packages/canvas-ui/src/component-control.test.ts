@@ -183,3 +183,27 @@ test("a line is drawn from machine over corners to machine, or taken up", () => 
   f.click("control-lay-save");
   expect(f.actions.lay.save).toHaveBeenCalled();
 });
+test("a vent opens only after a yes, and the same trouble is told once", () => {
+  const f = setup();
+  const room = (id: string): ControlEntry =>
+    entry(id, {
+      switchable: false,
+      tone: "warning",
+      missing: ["Life support has no power"],
+      together: "rooms",
+      control: {
+        label: "Vent",
+        on: false,
+        confirm: { title: "Air out", detail: "Seal helmets", label: "Open it" },
+      },
+    });
+  f.state.entries = [room("bridge"), room("cabin")];
+  f.paint();
+  expect(f.words()).toContain("2 rooms");
+  expect(f.has("control-trouble-cabin")).toBe(false);
+  f.click("control-trouble-bridge");
+  f.click("control-switch-bridge");
+  expect(f.actions.flip).not.toHaveBeenCalled();
+  f.click("control-confirm-action");
+  expect(f.actions.flip).toHaveBeenCalledWith("bridge", true);
+});

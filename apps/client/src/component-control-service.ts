@@ -16,6 +16,7 @@ import {
   type LinePlan,
 } from "@sidereal/sim/service-laying";
 import { channelToServiceNetworkKind } from "@sidereal/sim/ship-service-routes";
+import { createShipLines } from "./component-control-aboard";
 import { shipControl, shipLaying, shipSwitch } from "./component-control-ship";
 import { stationControl, type StationSpot } from "./component-control-station";
 import { gameAudio } from "./game-audio";
@@ -73,6 +74,7 @@ export function openComponentControlService(
   const { db } = connection,
     clock = options.clock ?? Date.now;
   gameAudio.prepare("engine-switch");
+  const lines = createShipLines();
   let disposed = false,
     ready = options.onStation,
     pending = "",
@@ -92,7 +94,7 @@ export function openComponentControlService(
     if (state) return state;
     const reading = options.onStation
       ? stationControl(db, options.station(), clock())
-      : shipControl(db, draft);
+      : shipControl(db, draft, lines);
     if (options.onStation || reading.empty)
       return (state = { ...reading, ready, error, pending });
     // Only what the plan does: machines that lose a line they had.
@@ -284,6 +286,27 @@ export function openComponentControlService(
           on,
           expectedRevision: row.revision,
         });
+      } else if (id.startsWith("machine:")) {
+        const [lineId, machineId] = id.slice("machine:".length).split("#");
+        await connection.reducers.changeFactoryOrder({
+          lineId: lineId!,
+          machineId: machineId!,
+          change: on ? "resume" : "pause",
+        });
+      } else if (id.startsWith("air:")) {
+        const actor = [...db.ownCharacters.iter()].find((c) => c.connected),
+          row = [...db.ownShipAtmosphere.iter()].find(
+            (r) =>
+              r.shipId === actor?.shipId && "air:" + r.compartmentId === id,
+          );
+        if (!row) throw new Error("That room gives no reading");
+        await connection.reducers.cycleShipVent({
+          shipId: row.shipId,
+          compartmentId: row.compartmentId,
+          expectedRevision: row.revision,
+          vented: on,
+          operationId: createOperationId(),
+        });
       } else {
         const actor = [...db.ownCharacters.iter()].find((c) => c.connected),
           control = actor && shipSwitch(db, actor.shipId, id);
@@ -323,6 +346,9 @@ export function openComponentControlService(
         db.ownShipServiceGraphState,
         db.ownShipMountSlots,
         db.ownShipComponentDamage,
+        db.visibleShipLogic,
+        db.ownShipAtmosphere,
+        db.visibleFactoryLines,
       ];
   for (const table of watched) {
     table.onInsert(refresh);
