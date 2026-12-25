@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./furniture-names": "./src/furniture-names.ts",
     "./star-systems": "./src/star-systems.ts",
+    "./mapped-fields": "./src/mapped-fields.ts",
     "./test-every": "./src/test-every.ts",
     "./test-measured": "./src/test-measured.ts",
     "./silencers": "./src/silencers.ts",

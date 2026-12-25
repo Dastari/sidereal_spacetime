@@ -2742,6 +2742,7 @@ export default function App({
               },
               sharedAdmission.systemId,
             ),
+            fields: activeSpaceRegion?.charted,
             onStation: stationHere
               ? (() => {
                   const ownShip = c

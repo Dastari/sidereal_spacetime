@@ -24,6 +24,7 @@ import {
   issueSocketStock,
   issueEmptySocketStorage,
 } from "./ship-cargo-operator";
+import { issueCargoCrate } from "./ship-stores-fit";
 import { prefabById } from "@sidereal/content/prefabs";
 import { shipName } from "@sidereal/content/display-names";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
@@ -110,6 +111,7 @@ export function registerPinnedPrefab(pin: PinnedPrefabShip) {
             socket.key,
             furnitureName(socket.designId),
           );
+      if (pin.issueCrate) issueCargoCrate(ctx, result.shipId);
       return result;
     },
   });

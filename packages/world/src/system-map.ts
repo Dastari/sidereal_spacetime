@@ -239,7 +239,9 @@ export function admittedSystemScapes(ctx: ReadContext) {
     if (
       actor?.connected &&
       actor.owner.isEqual(ctx.sender) &&
-      actor.shipId === a.shipId &&
+      // Aboard, or on a station with the ship in the same system: the chart is there as well.
+      (actor.shipId === a.shipId ||
+        ctx.db.stationVisit?.characterId.find(actor.id)) &&
       ship?.systemId === a.systemId
     )
       ids.add(a.systemId);
@@ -321,6 +323,8 @@ export function putSystemMap(
   doc: SystemMapDocument,
   editId: string,
   hooks?: MapBodyArchiveHooks,
+  /** Only the checks: nothing is written, and the revision is that of now. */
+  trial = false,
 ): bigint {
   const { db } = ctx,
     old = db.systemMapDefinition.id.find(doc.id),
@@ -396,6 +400,7 @@ export function putSystemMap(
     evas.some((e) => proceduralFieldsOverlapPoint(doc, e, 100))
   )
     throw new SenderError("Asteroid field overlaps a live ship safety area");
+  if (trial) return old?.revision ?? 0n;
   if (!system)
     db.worldSystem.insert({
       id: doc.id,
