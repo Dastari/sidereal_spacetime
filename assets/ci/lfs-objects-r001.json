@@ -18768,6 +18768,37 @@
       ]
     },
     {
+      "path": "assets/ci/recorded-flight-r001-lfs.tar.xz",
+      "sha256": "d3ccafc90cf345ba1409e91d0d069e2b4a710b1c8407a305ba1819ff1022680d",
+      "bytes": 368596,
+      "objects": [
+        {
+          "sha256": "1c72a546cbdfb78247a4fd6cf545c1f2a9c7eb6138864ecfb6239096d77e627d",
+          "bytes": 35894
+        },
+        {
+          "sha256": "300a4b93401b46efa0f82b58af0d66babd37bc21ab9fdf3bfc3ffab0ee562c0f",
+          "bytes": 63727
+        },
+        {
+          "sha256": "4525b649b48a2fdfb7a1218f5296bd0600baf77e5548ec6b86ca6eebbba60cfe",
+          "bytes": 82580
+        },
+        {
+          "sha256": "af59e28cd297e445555ac68736af64480d39e7e1b46a8bbf5eca40675febbfea",
+          "bytes": 82580
+        },
+        {
+          "sha256": "b4b07f87725683d8028328bf1d581746ff3c2112801620c5d80bce11cd4ce13f",
+          "bytes": 66659
+        },
+        {
+          "sha256": "fa2cb00ad8bd084ce5687c28921e163587f8d82cb09758b79ea34f6d5eed48ec",
+          "bytes": 38900
+        }
+      ]
+    },
+    {
       "path": "assets/ci/parts-icons-r001-lfs.tar.xz",
       "bytes": 164208,
       "sha256": "0216eb62d92064bbc702169dc306b972d0b73ec6431bb5f5f541bec50590c149",
