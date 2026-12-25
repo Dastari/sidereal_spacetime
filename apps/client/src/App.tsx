@@ -5029,13 +5029,14 @@ export default function App({
     const { systemPlaces, uiState } = live.current,
       nav = uiState.tactical,
       tip = /^(asteroid|salvage):/.test(key) ? readTip() : undefined,
-      berth = key.startsWith("space:station:") ? berthNow() : undefined,
+      berth = from.pose === "helm" ? berthNow() : undefined,
       docking =
-        berth && key.endsWith(":" + berth.stationId) ? berth : undefined;
+        berth && key === "space:station:" + berth.stationId ? berth : undefined;
     const view = targetView(conn, key, {
       from,
       places: systemPlaces,
       canFly: !!nav?.canPilot,
+      held: !!berth && /clamping|docked|releasing/.test(berth.phase),
       flying:
         autopilot.active && autopilot.waypoint ? autopilot.waypoint : undefined,
       offers:
