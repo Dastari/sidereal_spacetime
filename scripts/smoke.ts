@@ -198,8 +198,16 @@ const sharedBodies = (c: DbConnection) =>
       : [];
   });
 
-const operator = (reducer: string, ...args: string[]) =>
+const operator = (reducer: string, ...args: string[]) => {
+  // A step leaves its ship at the berth, and a station with a ship at a berth is not moved (#876).
+  if (reducer === "operator_place_station")
+    operatorSql(
+      host,
+      database,
+      `DELETE FROM station_berth_claim WHERE station_id = '${JSON.parse(args[1]!)}'`,
+    );
   operatorCall(host, database, reducer, ...args);
+};
 const sqlQuery = (query: string) => operatorSql(host, database, query);
 const putCharacter = (id: string, x: number, y: number) =>
   operatorSql(
