@@ -17,6 +17,7 @@ import {
   edge,
   face,
   fixture,
+  frontLights,
   furnished,
   lockControls,
   module,
@@ -25,6 +26,7 @@ import {
   prefab,
   rectTiles,
   room,
+  spotLight,
   top,
   volume,
 } from "./builders";
@@ -85,6 +87,7 @@ const chair = (y: number) =>
 
 export const LIGONG_PLAN = shuttle({
   id: "au.s.shuttle-plan",
+  revision: 2,
   name: "Ligong",
   description:
     "A dome of glass with one seat and a bed of plants, a lock and a small machine room.",
@@ -135,6 +138,8 @@ export const LIGONG_PLAN = shuttle({
     module("core", "computer-core.sm", [6, 0], "port"),
     module("garden", "hydroponics.sm", [5, 3], "starboard"),
     module("helm", "console.navigation.sm", [7, 1.5]),
+    ...frontLights("sm", [6.5, 4], [6.5, 0]),
+    spotLight("sm", [6, 1]),
   ],
   armed: [armed("gun", "fixed", "SM", [4, 1.5], "fore", "laser-cannon.sm")],
   fixtures: [suits(3.05), chair(1.5)],
@@ -150,7 +155,7 @@ export const LIGONG_PLAN = shuttle({
 
 export const CLOY_PLAN = shuttle({
   id: "rj.s.shuttle-plan",
-  revision: 2,
+  revision: 3,
   name: "Cloy",
   description:
     "Two engines that do not match, a lock that sticks out for loading, and one seat off to the side.",
@@ -206,6 +211,8 @@ export const CLOY_PLAN = shuttle({
     module("coolant", "coolant-pump.sm", [5, 2], "starboard"),
     module("core", "computer-core.sm", [6, 2], "starboard"),
     module("helm", "console.navigation.sm", [7, 1]),
+    ...frontLights("sm", [2.5, 4], [2.5, -1]),
+    spotLight("sm", [6, 0]),
   ],
   armed: [armed("gun", "fixed", "SM", [4, 0], "fore", "flak-cannon.sm")],
   fixtures: [suits(2.05), chair(1)],
@@ -221,7 +228,7 @@ export const CLOY_PLAN = shuttle({
 
 export const PROVOST_PLAN = shuttle({
   id: "cw.s.shuttle-plan",
-  revision: 2,
+  revision: 3,
   name: "Provost",
   description:
     "Two engines, two guns, one officer, and room in the lock for whoever is picked up.",
@@ -279,6 +286,8 @@ export const PROVOST_PLAN = shuttle({
     module("life", "life-support.sm", [5, 0], "port"),
     module("core", "computer-core.sm", [5, 3], "starboard"),
     module("helm", "console.navigation.sm", [7, 1.5]),
+    ...frontLights("sm", [2.5, 4], [2.5, 0]),
+    spotLight("sm", [5, 1]),
   ],
   armed: [armed("guns", "fixed", "MD", [3, 1], "fore", "autocannon.sm", 2)],
   fixtures: [suits(3.05), chair(1.5)],
@@ -294,7 +303,7 @@ export const PROVOST_PLAN = shuttle({
 
 export const TELFER_PLAN = shuttle({
   id: "ind.s.shuttle-plan",
-  revision: 2,
+  revision: 3,
   name: "Telfer",
   description:
     "A square body with a narrow cab beside the lock, so the pilot sees who works outside.",
@@ -340,6 +349,8 @@ export const TELFER_PLAN = shuttle({
     module("life", "life-support.sm", [5, 1], "port"),
     module("core", "computer-core.sm", [5, 3], "starboard"),
     module("helm", "console.navigation.sm", [7, 2]),
+    ...frontLights("sm", [6.5, 4], [6.5, 1]),
+    spotLight("sm", [6, 1]),
   ],
   armed: [armed("gun", "fixed", "SM", [4, 2.5], "fore", "autocannon.sm")],
   fixtures: [suits(3.05), chair(2)],
@@ -355,6 +366,7 @@ export const TELFER_PLAN = shuttle({
 
 export const QUINT_PLAN = shuttle({
   id: "cry.s.shuttle-plan",
+  revision: 2,
   name: "Quint",
   description:
     "One long crystal: the pilot sits behind its tip, and the lock is where it is widest.",
@@ -408,6 +420,8 @@ export const QUINT_PLAN = shuttle({
     module("life", "life-support.sm", [5, 0], "port"),
     module("core", "computer-core.sm", [5, 3], "starboard"),
     module("helm", "console.navigation.sm", [7, 1.5]),
+    ...frontLights("sm", [2.5, 4], [2.5, 0]),
+    spotLight("sm", [5, 1]),
   ],
   armed: [armed("gun", "fixed", "SM", [4, 1.5], "fore", "laser-cannon.sm")],
   fixtures: [suits(3.05), chair(1.5)],

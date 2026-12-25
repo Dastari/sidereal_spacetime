@@ -12,6 +12,7 @@ import {
   edge,
   face,
   fixture,
+  frontLights,
   furnished,
   lockLogic,
   module,
@@ -19,6 +20,7 @@ import {
   polygonTiles,
   prefab,
   room,
+  spotLight,
   top,
   volume,
 } from "./builders";
@@ -40,7 +42,7 @@ const OUTLINE: Pt[] = [
 ];
 export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.m.crest-plan",
-  revision: 2,
+  revision: 3,
   name: "Orion Crest",
   description:
     "Corvette built on one line of sight: from the command seat you see the core turn at the far end of the way.",
@@ -144,6 +146,9 @@ export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
     module("command", "console.command.sm", [21.5, 1.5]),
     module("sensors", "console.sensor.sm", [22.5, -2.5]),
     module("core", "computer-core.md", [20, 3], "fore"),
+    ...frontLights("sm", [19.5, 5], [19.5, -5]),
+    ...frontLights("sm", [16.5, 5], [16.5, -5], "-2"),
+    spotLight("md", [18, -1]),
   ],
   armed: [
     armed("turret", "turret", "LG", [5, -1.5], "fore", "autocannon.md"),

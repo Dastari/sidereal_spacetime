@@ -15,7 +15,7 @@ export const shipLamps = table(
     out: t.string(),
   },
 );
-export const visibleShipLampsProjection = t.row("VisibleShipLamps", {
+export const visibleShipLampsProjection = t.row("VisibleShipLampsRow", {
   shipId: t.string().primaryKey(),
   front: t.bool(),
   spot: t.bool(),

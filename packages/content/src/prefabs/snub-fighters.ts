@@ -14,6 +14,7 @@ import {
   door,
   face,
   fixture,
+  frontLights,
   furnished,
   lockControls,
   mirrorTilesY,
@@ -23,6 +24,7 @@ import {
   prefab,
   rectTiles,
   room,
+  spotLight,
   top,
   volume,
   type ArmedTile,
@@ -180,6 +182,7 @@ export function snubFighter({
     ];
   return prefab({
     ...rest,
+    revision: 2,
     sizeClass: "XS",
     role: "Fighter",
     volumes: [
@@ -225,6 +228,8 @@ export function snubFighter({
       module("core", "computer-core.sm", [5, 1], "starboard"),
       module("coolant", "coolant-pump.md", [7, 0], "aft"),
       module("helm", "console.navigation.sm", [7, 1]),
+      ...frontLights("sm", [7.5, 2], [7.5, 0]),
+      spotLight("sm", [1, 0]),
     ],
     armed: guns,
     fixtures: [

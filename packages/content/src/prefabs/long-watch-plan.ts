@@ -12,6 +12,7 @@ import {
   edge,
   face,
   fixture,
+  frontLights,
   furnished,
   lockLogic,
   module,
@@ -19,6 +20,7 @@ import {
   polygonTiles,
   prefab,
   room,
+  spotLight,
   top,
   volume,
 } from "./builders";
@@ -38,7 +40,7 @@ const OUTLINE: Pt[] = [
 ];
 export const LONG_WATCH_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "cw.m.cutter-plan",
-  revision: 4,
+  revision: 5,
   name: "Long Watch",
   description:
     "Cutter of the Common Watch: who is brought in goes lock, desk, cell, and never through the crew's rooms.",
@@ -151,6 +153,9 @@ export const LONG_WATCH_PLAN: ShipPrefabDocumentV1 = prefab({
     module("command", "console.command.sm", [21.5, 1.5]),
     module("sensors", "console.sensor.sm", [22.5, -2.5]),
     module("core", "computer-core.md", [20, 3], "fore"),
+    ...frontLights("sm", [19.5, 5], [19.5, -5]),
+    ...frontLights("sm", [16.5, 5], [16.5, -5], "-2"),
+    spotLight("md", [18, -1]),
   ],
   armed: [
     armed("turret", "turret", "LG", [5, -1.5], "fore", "autocannon.md"),
