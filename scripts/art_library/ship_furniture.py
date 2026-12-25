@@ -102,7 +102,7 @@ SHIP = {
     "cabin.cell.bed": ("Cell bunk", "bunk.cell"), "cabin.cell.toilet": ("Cell toilet with basin", "toilet.steel"),
     "cabin.desk.custody": ("Custody desk", "desk.staff.l", custody), "cabin.tree": "Tree in a planter", "cabin.crystal": "Singing crystal",
 }  # fmt: skip
-STORAGE = ("cabin.locker.suit", "cabin.locker.gun")
+STORAGE = ("cabin.locker.suit", "cabin.locker.gun", "cabin.cold-store", "cabin.safe")
 # Models of designs that have another name: the lounge sofa where a ship has 0.875 m for it, and the wall locker.
 PLAIN = {"cabin.sofa.3": "Straight sofa for three", "cabin.locker.gear": "Gear locker"}
 

@@ -83,7 +83,7 @@ import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { requireGame } from "./auth";
 import { beforeCrateChange } from "./factory-lines";
 import { besideSeat } from "./seat-reach";
-import { fitGunLocker } from "./gun-lockers";
+import { fitLocker } from "./gun-lockers";
 import { rackContents, rackInReach, settleRacks } from "./station-racks";
 import { stationCargo } from "./station-visit";
 
@@ -842,7 +842,7 @@ export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
       if (pickedUp) bindPickedUp(ctx, mover, request.itemId);
       settleWornHealth(ctx, mover);
     }
-    for (const id of affectedRoots) fitGunLocker(ctx, id);
+    for (const id of affectedRoots) fitLocker(ctx, id);
   }
 }
 /** Atomic direct equip/swap from a reachable ship cargo container into an equipment slot. */
@@ -899,7 +899,7 @@ function executeScopedEquip(ctx: Context, request: ScopedEquipIntent) {
     }
     if (actor) {
       settleRacks(ctx, actor.id, racks);
-      for (const id of affectedRoots) fitGunLocker(ctx, id);
+      for (const id of affectedRoots) fitLocker(ctx, id);
       for (const item of ctx.db.inventoryItem.by_character.filter(actor.id))
         if (item.equipmentSlot && !wornBefore.has(item.id)) {
           requireItemLevel(ctx, actor.id, item);

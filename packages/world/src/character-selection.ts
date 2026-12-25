@@ -12,6 +12,7 @@ import { activeCharacterFor } from "./active-character";
 import * as combat from "./combat";
 import * as combatDamage from "./combat-damage";
 import * as eva from "./eva";
+import { fitLockersOf } from "./gun-lockers";
 import * as inputControl from "./input-control";
 import * as interactions from "./interactions";
 import * as inventory from "./inventory";
@@ -193,6 +194,7 @@ export function hydrateAndConnectCharacter(
   // First: nothing else may change the inventory while a worn item is in the wrong slot.
   moveWornNeckwear(ctx, target.id);
   giveStarterClothing(ctx, target.id);
+  fitLockersOf(ctx, target.owner);
   if (isAwaitingShip(target)) {
     if (!target.connected) saveCharacter(ctx, { ...target, connected: true });
     return;

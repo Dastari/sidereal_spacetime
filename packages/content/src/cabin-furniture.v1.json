@@ -10,7 +10,12 @@
     { "id": "cabin.galley", "name": "Small galley", "texels": [16, 10, 20] },
     { "id": "cabin.worktop", "name": "Galley worktop", "texels": [8, 10, 20] },
     { "id": "cabin.counter", "name": "Breakfast bar", "texels": [24, 10, 19] },
-    { "id": "cabin.cold-store", "name": "Cold store", "texels": [8, 10, 29] },
+    {
+      "id": "cabin.cold-store",
+      "name": "Cold store",
+      "texels": [8, 10, 29],
+      "storage": true
+    },
     { "id": "cabin.table", "name": "Table for two", "texels": [16, 16, 10] },
     { "id": "cabin.table.wall", "name": "Small table", "texels": [11, 11, 13] },
     {
@@ -110,7 +115,12 @@
       "texels": [16, 8, 32],
       "storage": true
     },
-    { "id": "cabin.safe", "name": "Safe", "texels": [10, 10, 18] },
+    {
+      "id": "cabin.safe",
+      "name": "Safe",
+      "texels": [10, 10, 18],
+      "storage": true
+    },
     { "id": "cabin.finds", "name": "Shelf of finds", "texels": [24, 8, 20] },
     { "id": "cabin.telescope", "name": "Telescope", "texels": [10, 10, 20] },
     { "id": "cabin.table.map", "name": "Map table", "texels": [16, 16, 19] },

@@ -3636,7 +3636,6 @@ export default function App({
             !isRackContainer(row.id),
         ),
         cargo: [...c.db.ownShipCargoContainers.iter()],
-        carried: carriedCrate(c.db),
         shortcuts: (id) => shortcutsOf(inventory, id),
         tractorOffers: (crateId, distanceM) =>
           crateTractorOffers({

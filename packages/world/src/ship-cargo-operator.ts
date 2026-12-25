@@ -56,7 +56,7 @@ import {
 } from "./ship-operator";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import { constructionCollision } from "./construction-doors";
-import { GUN_LOCKER_DESIGN, GUN_LOCKER_RACK } from "@sidereal/sim/gun-locker";
+import { FITTED_STORAGE } from "@sidereal/sim/fitted-storage";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 
@@ -264,12 +264,9 @@ function planSocketStock(
       rootScope.instanceId !== instance.id)
   )
     fail("Bound storage container is incomplete");
-  // A gun locker is a rack from the start (#654). One from before keeps its box.
+  // A gun or suit locker has its places from the start (#654). One from before keeps its box.
   const slottedTarget =
-    display ??
-    (!root && socket.designId === GUN_LOCKER_DESIGN
-      ? GUN_LOCKER_RACK
-      : undefined);
+    display ?? (root ? undefined : FITTED_STORAGE[socket.designId]);
   const existingPolicyRow =
     root && ctx.db.inventoryContainerSlotPolicy?.containerId.find(root.id);
   const existingPolicy =
