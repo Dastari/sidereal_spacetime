@@ -79,7 +79,24 @@ export function fort(out: BuiltStructure, input: StructureInput) {
       hoist(pen, m);
     }
   });
+  shoes(out);
   keel(out, outline, z[0] - (input.belly ?? 0));
+}
+/** The posts round the corners end in a foot, not in a bare cut. */
+function shoes(out: BuiltStructure) {
+  for (const post of [...out.layers]) {
+    if (post.part !== "hull.corner" || post.axis !== "up") continue;
+    const by = 1 + 1.8 / Math.max(...post.points.map(([, v]) => -v));
+    new Pen(out, "outside", post.frame).prism(
+      "fort.shoe",
+      "plate",
+      "secondary",
+      "up",
+      post.points.map(([u, v]): Pt2 => [u * by, v * by]),
+      [post.from - 2, post.from + 8],
+      { soft: HEAVY, skin: "plain" },
+    );
+  }
 }
 function buttress(pen: Pen, m: number) {
   const face = profile(0),

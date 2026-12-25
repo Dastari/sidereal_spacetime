@@ -804,7 +804,7 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "cry.s.shuttle-plan": "333737c257af3278",
     "cw.s.patrol": "d63c2be2e33132e3",
     "cw.m.cutter": "0b48bf1cf2e8979f",
-    "fed.s.sentinel": "18fa6fdc777685ff",
+    "fed.s.sentinel": "671b47018ae30b7b",
     "fed.s.wren": "0d75266155cf9f3b",
     "fed.xs.fighter-plan": "3efb8dbe321e33ef",
     "rj.xs.fighter-plan": "77742adb1fa176fe",
