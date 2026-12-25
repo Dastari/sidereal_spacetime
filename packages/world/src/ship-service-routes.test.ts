@@ -1084,8 +1084,8 @@ test("voxel breach severs routes & blocks free damage clearing; intact bypass ro
     ctxAs(alice),
     "ship-a",
     "deck-a-0",
-    -2,
-    -1,
+    0,
+    -4.5,
     0.2,
   );
   expect(direct.severedRoutes).toEqual(["pwr-bat"]);
