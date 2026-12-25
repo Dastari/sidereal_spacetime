@@ -2365,10 +2365,12 @@ export default function App({
   if (inspected && prefabDetails && bindingsKey) {
     const row = weaponRows.find((r) => r.mountId === inspected.mount);
     if (
-      row?.barrelCount === 3 &&
+      row &&
+      row.barrelCount > 1 &&
       (row.mode === "rotating" || row.mode === "salvo")
     ) {
-      prefabDetails.name = "Triple autocannon LG";
+      prefabDetails.name =
+        row.barrelCount === 4 ? "Quad autocannon XL" : "Triple autocannon LG";
       prefabDetails.barrelMode = row.mode;
       prefabDetails.canChangeMode = seated;
     }

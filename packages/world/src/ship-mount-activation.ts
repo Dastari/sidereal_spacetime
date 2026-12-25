@@ -1638,8 +1638,8 @@ export function setShipFireMode(
   if (prev?.recentRequests.includes(request)) return;
   const rig = readShipArmament(ctx, shipId);
   const weapon = rig?.arcs.find((a) => a.mount === mountId);
-  if (!weapon || weapon.rangeM <= 0 || weapon.component !== "autocannon.lg")
-    throw new SenderError("Requires a triple autocannon");
+  if (!weapon || weapon.rangeM <= 0 || !HEAVY_AUTOCANNONS[weapon.component])
+    throw new SenderError("Requires a triple autocannon or a larger one");
   const next = {
     ...(prev ?? {
       key,

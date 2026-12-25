@@ -762,7 +762,7 @@ function StoragePanel({ tools, setTools }: Pick<Props, "tools" | "setTools">) {
   );
 }
 
-const SIZE_NUMBER = { SM: 0, MD: 1, LG: 2, XL: 3 } as const;
+const SIZE_NUMBER = { SM: 0, MD: 1, LG: 2, XL: 3, XXL: 4 } as const;
 
 /** Mount-tile tool: fixed directional plinths and turret rings, with the size-penalty table. */
 function MountTilePanel({ doc, tools, setTools }: Props) {

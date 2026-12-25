@@ -4,9 +4,9 @@ from math import cos, pi, sin
 
 from shapes import GRAPHITE, STEEL, octo, piece
 
-TILES = dict(sm=1, md=2, lg=3, xl=4)
+TILES = dict(sm=1, md=2, lg=3, xl=4, xxl=6)
 HEIGHT = dict(fixed=0.25, turret=0.375)
-MOUNTS = [("fixed", s) for s in ("sm", "md", "lg", "xl")] + [("turret", s) for s in ("md", "lg", "xl")]
+MOUNTS = [("fixed", s) for s in ("sm", "md", "lg", "xl", "xxl")] + [("turret", s) for s in ("md", "lg", "xl", "xxl")]
 
 
 def build(kind, size):
@@ -34,11 +34,12 @@ def build(kind, size):
                 d = half * 1.13
                 p.box("metal", (-0.13, 0.13), (d - 0.34, d), (0.02, h * 0.86), 0, shade=GRAPHITE * 1.3)
     foot = 0.4 * tiles
-    sides = {1: 8, 2: 12, 3: 24, 4: 28}[tiles]
+    sides = {1: 8, 2: 12, 3: 24, 4: 28, 6: 36}[tiles]
     if turret:
         p.lathe("metal", [(foot, h * 0.6), (foot, h - 0.03), (foot - 0.04, h), (foot * 0.6, h), (0, h - 0.02)], (0, 0), sides, shade=STEEL)
-        for i in range({2: 0, 3: 8, 4: 12}[tiles]):  # teeth of the turning gear
-            a = 2 * pi * (i + 0.5) / {3: 8, 4: 12}[tiles]
+        teeth = {2: 0, 3: 8, 4: 12, 6: 20}[tiles]
+        for i in range(teeth):  # of the turning gear
+            a = 2 * pi * (i + 0.5) / teeth
             with p.at(foot * cos(a), foot * sin(a), 0, turn=a):
                 p.box("dark", (-0.05, 0.012), (-0.07, 0.07), (h * 0.66, h - 0.05), 0)
     else:

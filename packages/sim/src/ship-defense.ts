@@ -248,8 +248,19 @@ export const PDC_GRACE_MS = 60;
 /** A charged rail bank holds this long before its energy dissipates. */
 export const RAIL_HOLD_MS = 2000;
 
-/** Weapons with no published shot heat use their rated thermal load.
- * Triple autocannon dynamics supersede the old paired-round catalogue estimate. */
+/** Autocannons with a row of heavy barrels: they fire one after the other, or all at once and
+ * then wait as long as that took. This supersedes the paired-round estimate of the catalogue. */
+export const HEAVY_AUTOCANNONS: Readonly<
+  Record<
+    string,
+    { barrels: number; periodMs: number; damage: number; heatJ: number }
+  >
+> = {
+  "autocannon.lg": { barrels: 3, periodMs: 750, damage: 240, heatJ: 27000 },
+  // First proposal (#1047): 467 damage a second against 320 of the LG.
+  "autocannon.xl": { barrels: 4, periodMs: 900, damage: 420, heatJ: 50000 },
+};
+/** Weapons with no published shot heat use their rated thermal load. */
 export function weaponCycle(
   component: ShipComponentDefinition,
   mode?: string,
@@ -257,19 +268,19 @@ export function weaponCycle(
   coolant = 1,
 ) {
   const weapon = component.weapon!;
-  const triple = component.id === "autocannon.lg";
-  const salvo = triple && mode === "salvo";
-  const count = salvo ? 3 : 1;
+  const heavy = HEAVY_AUTOCANNONS[component.id];
+  const salvo = !!heavy && mode === "salvo";
+  const count = salvo ? heavy.barrels : 1;
   const pd = component.kind === "point-defense";
   const cooldownMs = pd
     ? PDC_BURST.periodMs
-    : triple
-      ? 750 * count
+    : heavy
+      ? heavy.periodMs * count
       : Math.max(400, Math.ceil(60000 / Math.max(1, weapon.shotsPerMinute)));
   const energyPerShotJ = laserPulseJ(component);
   const thermalW = component.heat.activeKw * 1000;
-  const heatPerShotJ = triple
-    ? 27000 * count
+  const heatPerShotJ = heavy
+    ? heavy.heatJ * count
     : weapon.heatPerShotKj * 1000 || (thermalW * cooldownMs) / 1000;
   const heatCapacityJ = Math.max(thermalW * 8, (heatPerShotJ / count) * 6);
   const coolingW =
@@ -277,10 +288,14 @@ export function weaponCycle(
     (energyPerShotJ > 0 ? 0.65 : 1) *
     (0.2 + 0.8 * Math.max(0, Math.min(1, coolant)));
   return {
-    mode: triple ? (salvo ? "salvo" : "rotating") : "single",
-    barrelCount: triple ? 3 : 1,
-    barrelMask: triple ? (salvo ? 7 : 1 << nextBarrel) : 0,
-    nextBarrel: triple ? (nextBarrel + count) % 3 : 0,
+    mode: heavy ? (salvo ? "salvo" : "rotating") : "single",
+    barrelCount: heavy?.barrels ?? 1,
+    barrelMask: heavy
+      ? salvo
+        ? (1 << heavy.barrels) - 1
+        : 1 << nextBarrel
+      : 0,
+    nextBarrel: heavy ? (nextBarrel + count) % heavy.barrels : 0,
     cooldownMs,
     // Part of the cooldown, so charging does not change the sustained rate.
     chargeMs:
@@ -293,12 +308,12 @@ export function weaponCycle(
     // Damage per second is independent of how many rounds share a burst.
     damagePerShot: pd
       ? (weapon.damagePerShot * 0.5 * cooldownMs) / 90
-      : triple
-        ? 240 * count
+      : heavy
+        ? heavy.damage * count
         : weapon.damagePerShot * weapon.projectilesPerShot,
     roundsPerShot: pd
       ? PDC_BURST.rounds
-      : triple
+      : heavy
         ? count
         : weapon.roundsPerShot,
     energyPerShotJ,

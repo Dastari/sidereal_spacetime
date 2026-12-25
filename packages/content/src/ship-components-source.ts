@@ -49,8 +49,9 @@ export const SHIP_COMPONENT_CATALOG_ID = "ship-components-v1";
  *   compiler (`prefab-flight.ts`, `PREFAB_QUAD_RCS_CATALOG_REVISION`) reads the revision.
  *   Side guns came back on 2026-12-24 (#940): they stand on the side of a hull, on whole tiles.
  * - 5 (2026-12-23, #806; one building system: size and power limit a part, not the word station):
- *   adds the XXL roof parts, everything else as in revision 4. Keystone reads it. Ships stay on 4
- *   until there is a hull class and a place in the shipyard for XXL parts.
+ *   adds the XXL roof parts, everything else as in revision 4. Keystone reads it. Ships stay on 4:
+ *   an open roof part of 16 x 16 m has no frame on a ship. The reactor XXL stands inside and is a
+ *   ship part too (#1047).
  */
 export const SHIP_COMPONENT_CATALOG_REVISION = 4;
 export const SHIP_COMPONENT_CATALOG_REVISIONS = [1, 2, 3, 4, 5] as const;
@@ -935,6 +936,26 @@ const reactorSpec: KindSpec = {
   notes:
     "Generation is rated output. Waste heat ~20% of delivered power at full load; fuel scales with load. The art-library reactor review lists 1 MW / 200 kW heat, which is not an approved stat.",
 };
+/** Three reactors XL: for stations and the largest hulls. It feeds a turret XXL (#1047). */
+const reactorXxlSpec: KindSpec = {
+  ...reactorSpec,
+  sizes: ["XXL"],
+  cells: () => [8, 8],
+  envelope: () => interior(7.8, 7.8, 2.3),
+  revision: () => 5,
+  massKg: [26000],
+  hp: [8000],
+  armor: [14],
+  explosionDamage: [10000],
+  power: { idle: [70], active: [70], peak: [70], generation: [14400] },
+  heat: { idle: [480], active: [2880], peak: [3450] },
+  fuel: { idle: [0.04], active: [0.19] },
+  data: { demandKbps: [240], slotsUsed: [1] },
+  cost: [420000],
+  buildTimeS: [7200],
+  techTier: [3],
+  artLibraryDesignId: undefined,
+};
 const batterySpec: KindSpec = {
   kind: "battery",
   name: "Battery bank",
@@ -1274,34 +1295,35 @@ const weaponKinds: WeaponKind[] = [
     kind: "autocannon",
     name: "Twin autocannon",
     kit: "wpn.autocannon",
-    sizes: SML,
+    // XL is the gun of an XXL mount; its values are a first proposal (#1047).
+    sizes: ALL,
     heightScale: 1.32,
     forward: 0.73,
-    mass: [260, 620, 1400],
-    hp: [120, 260, 460],
-    power: { idle: [1, 2, 4], active: [6, 12, 22] },
-    heat: { idle: [0, 1, 2], active: [5, 10, 18] },
-    dataKbps: [50, 60, 80],
-    ammoFeed: { capacity: [10, 10, 10], medium: "ballistic" },
+    mass: [260, 620, 1400, 3400],
+    hp: [120, 260, 460, 900],
+    power: { idle: [1, 2, 4, 9], active: [6, 12, 22, 45] },
+    heat: { idle: [0, 1, 2, 4], active: [5, 10, 18, 36] },
+    dataKbps: [50, 60, 80, 120],
+    ammoFeed: { capacity: [10, 10, 10, 10], medium: "ballistic" },
     w: (i) =>
       W({
         class: "ballistic",
         damageType: "kinetic",
-        damagePerShot: [28, 52, 90][i],
+        damagePerShot: [28, 52, 90, 210][i],
         projectilesPerShot: 2,
         roundsPerShot: 2,
-        shotsPerMinute: [240, 210, 180][i],
-        rangeM: [1000, 1300, 1600][i],
-        projectileSpeedMps: [1100, 1200, 1300][i],
+        shotsPerMinute: [240, 210, 180, 66][i],
+        rangeM: [1000, 1300, 1600, 2000][i],
+        projectileSpeedMps: [1100, 1200, 1300, 1400][i],
         ammoType: "ac-30mm",
         energyPerShotKj: 0,
         arcDeg: 270,
-        trackingDegPerS: [60, 45, 30][i],
+        trackingDegPerS: [60, 45, 30, 18][i],
       }),
-    cost: [3000, 7200, 16000],
-    buildTimeS: [90, 180, 360],
+    cost: [3000, 7200, 16000, 38000],
+    buildTimeS: [90, 180, 360, 900],
     notes:
-      "Versatile ballistic mount; twin barrels fire together (damage per projectile).",
+      "Versatile ballistic mount; twin barrels fire together (damage per projectile). Size XL has four barrels that fire one after the other or all at once.",
   },
   {
     kind: "laser-cannon",
@@ -1921,26 +1943,6 @@ const roofField = (
   ...values,
 });
 const XXL_SPECS: readonly KindSpec[] = [
-  // Three reactors XL: for stations and the largest hulls.
-  {
-    ...reactorSpec,
-    sizes: ["XXL"],
-    cells: () => [8, 8],
-    envelope: () => interior(7.8, 7.8, 2.3),
-    revision: () => 5,
-    massKg: [26000],
-    hp: [8000],
-    armor: [14],
-    explosionDamage: [10000],
-    power: { idle: [70], active: [70], peak: [70], generation: [14400] },
-    heat: { idle: [480], active: [2880], peak: [3450] },
-    fuel: { idle: [0.04], active: [0.19] },
-    data: { demandKbps: [240], slotsUsed: [1] },
-    cost: [420000],
-    buildTimeS: [7200],
-    techTier: [3],
-    artLibraryDesignId: undefined,
-  },
   // Two solar arrays MD.
   roofField(solarSpec, "Solar field", [16, 16, 2], {
     massKg: [320],
@@ -2644,6 +2646,7 @@ const specsFor = (rev: number): readonly KindSpec[] => [
   vtolSpec,
   warpSpec,
   reactorSpec,
+  reactorXxlSpec,
   batterySpec,
   capacitorSpec,
   fuelTankSpec,
