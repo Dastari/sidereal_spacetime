@@ -141,7 +141,7 @@ export function createCombatInput(options: {
           // Pulling the trigger on an empty weapon reloads it where the weapon allows.
           await reload();
         } else if (now() - lastFire >= weapon.cooldownMs) {
-          if (await spinsUp(weapon)) return;
+          if (weapon.spinUpMs && (await spinsUp(weapon))) return;
           // A pointer move can land while the previous visibility update is in flight.
           const current = options.aim();
           if (current === undefined || !Number.isFinite(current)) return;
