@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SEAT_ATTEMPTS, SEAT_RETRY_MS, enterOnFreshPower } from "./pilot-power";
+import {
+  SEAT_ATTEMPTS,
+  SEAT_RETRY_MS,
+  enterOnFreshPower,
+  pressOnFreshPower,
+} from "./pilot-power";
 const stale = new Error(
   "Ship power state is stale; wait for the next server power tick",
 );
@@ -42,4 +47,20 @@ it("does not ask again when the power fails or the window closes during the paus
   await vi.runAllTimersAsync();
   await refused;
   expect(enter).toHaveBeenCalledOnce();
+});
+it("asks once more for a press, only when the server was behind", async () => {
+  const press = vi.fn().mockRejectedValueOnce(stale).mockResolvedValue("ok");
+  const pending = pressOnFreshPower(press);
+  await vi.runAllTimersAsync();
+  await expect(pending).resolves.toBe("ok");
+  for (const [error, times] of [
+    [stale, 2],
+    [new Error("Denied"), 1],
+  ] as const) {
+    const refusing = vi.fn().mockRejectedValue(error);
+    const refused = expect(pressOnFreshPower(refusing)).rejects.toBe(error);
+    await vi.runAllTimersAsync();
+    await refused;
+    expect(refusing).toHaveBeenCalledTimes(times);
+  }
 });

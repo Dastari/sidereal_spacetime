@@ -41,3 +41,14 @@ export async function enterOnFreshPower(
     }
   }
 }
+
+/** One press, such as fire at will or run dark: a server that is behind is asked once more, quietly. */
+export async function pressOnFreshPower(press: () => Promise<unknown>) {
+  try {
+    return await press();
+  } catch (error) {
+    if (!isStalePower(error)) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 3 * SEAT_RETRY_MS));
+    return press();
+  }
+}

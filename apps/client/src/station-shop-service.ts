@@ -587,7 +587,7 @@ export function openStationShopService(
     return {
       ...front,
       ...orders.state(),
-      buysOre: !!shop!.wants,
+      buysOre: shop!.wants?.includes("iron-ore"),
       goods: [
         ...offers.map(({ offer, definition }) => ({
           definition,

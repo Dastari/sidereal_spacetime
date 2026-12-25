@@ -735,10 +735,15 @@ export const STATION_SHOPS: readonly StationShop[] = [
     sells: [
       { section: "Ship fuel", goods: ["ship-fuel"], full: 6 },
       { section: "Repair stock", goods: ["repair"], full: 20 },
+      // What the repair bay mends ships with (#1626). One reactor takes 600 iron and 750 copper.
+      { section: "Repair metal", ids: SHOP_METALS, full: 800 },
+      { section: "Repair metal", ids: ["alloy-sheet", "glass"], full: 100 },
       { section: "Ship rounds", goods: ["ship-ammo"] },
       { section: "Supplies", ids: [...TRAVEL, "ammo-mag-carbine"] },
       { section: "Food and drink", ids: ["food-bean-stew", "drink-coffee"] },
     ],
+    // The rest of what repairs take. The ships bring some, players may sell more.
+    wants: ["nickel-ingot", "polymer-resin"],
     markup: 1.15,
   },
   {
