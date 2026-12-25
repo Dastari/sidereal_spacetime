@@ -386,6 +386,7 @@ export function openMachineService(
                   state.lastMinute(id),
                   floor.catalog.get(target)?.recipe?.output ?? 1,
                 ),
+                aboard: !readStationDeckId(row.deckId),
                 elapsedMs: ((tick % 20) + state.ahead) * 50,
                 taps: {
                   power: powered,

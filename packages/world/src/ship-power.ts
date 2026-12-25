@@ -1017,16 +1017,24 @@ export function stepShipPower(
     const jumpDrive = hasJumpDrive
       ? shipJumpDriveDevice(ctx.db, shipId)
       : undefined;
-    const shore = shorePowerFor(ctx.db, shipId, devices, installed);
+    const shore = shorePowerFor(ctx.db, shipId, devices, installed, lines);
+    // What feeds machines and belts: reactors that run, or the berth. Never the battery alone.
+    const feeding = shore
+      ? [shore]
+      : devices.filter(
+          (d) =>
+            d.alive && d.generationW > 0 && installedByMount.get(d.id)?.running,
+        );
+    const fedLines = lines && feeding.length ? lines : undefined;
     const extraDevices = [
       ...(shore ? [shore] : []),
-      ...(lines ? [lines] : []),
+      ...(fedLines ? [fedLines] : []),
       ...(jumpDrive ? [jumpDrive] : []),
     ];
     let powerNetworks: Parameters<typeof stepPower>[1] =
       compiled.report.networks;
-    if (lines) powerNetworks = joinLines(powerNetworks, devices);
     if (shore) powerNetworks = joinShorePower(powerNetworks);
+    if (fedLines) powerNetworks = joinLines(powerNetworks, feeding);
     if (jumpDrive)
       powerNetworks = joinPowerDevice(
         powerNetworks,
@@ -1725,6 +1733,7 @@ function shorePowerFor(
   shipId: string,
   devices: readonly PowerDevice[],
   installed: readonly { mountId: string; energyJ: number; running: boolean }[],
+  lines?: PowerDevice,
 ): PowerDevice | undefined {
   if (!isShipClamped(db, shipId)) return undefined;
   const state = new Map(installed.map((r) => [r.mountId, r]));
@@ -1740,7 +1749,9 @@ function shorePowerFor(
     alive: true,
     demandW: 0,
     idleW: 0,
-    generationW: shorePowerW(devices, (id) => state.get(id)?.energyJ ?? 0),
+    generationW:
+      shorePowerW(devices, (id) => state.get(id)?.energyJ ?? 0) +
+      (lines?.demandW ?? 0),
     capacityJ: 0,
     dischargeW: 0,
     chargeW: 0,
