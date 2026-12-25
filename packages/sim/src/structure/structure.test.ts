@@ -663,7 +663,7 @@ it("fills the places between the rooms and the hull, and nowhere else", () => {
 it("leaves the floor of a hull that somebody has just begun free for rooms", () => {
   const doc = prefabById("fed.m.wayfarer-plan")!,
     begun = structureOfShip(
-      { ...doc, rooms: [], portals: [], mounts: [], fixtures: [] },
+      { ...doc, rooms: [], mounts: [], fixtures: [] },
       catalog,
       0,
       CUT,
