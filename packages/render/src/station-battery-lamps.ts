@@ -70,10 +70,9 @@ export function stationPiecesWithBatteryLamps(
     : given;
 }
 
-function lampMesh(scene: Scene, id: string, piece: StationKitPiece) {
-  const part = piece.moving[LAMP]?.parts[0];
-  if (!part) return undefined;
-  const mesh = new Mesh(`station-battery:${id}`, scene),
+type Shape = StationKitPiece["moving"][string] & {};
+function shape(scene: Scene, name: string, part: Shape["parts"][number]) {
+  const mesh = new Mesh(name, scene),
     data = new VertexData(),
     // Station frame to the renderer's: x, up, -y.
     turned = (list: readonly number[]) =>
@@ -85,6 +84,14 @@ function lampMesh(scene: Scene, id: string, piece: StationKitPiece) {
   data.normals = turned(part.normals);
   data.indices = [...part.indices];
   data.applyToMesh(mesh, true);
+  mesh.sideOrientation = Material.CounterClockWiseSideOrientation;
+  return mesh;
+}
+
+function lampMesh(scene: Scene, id: string, piece: StationKitPiece) {
+  const part = piece.moving[LAMP]?.parts[0];
+  if (!part) return undefined;
+  const mesh = shape(scene, `station-battery:${id}`, part);
   const lamp = new PBRMaterial(LAMP, scene);
   // Graded like a ship, or the strong light would burn out to white.
   lamp.imageProcessingConfiguration = moldedImageProcessing(scene);
@@ -95,11 +102,42 @@ function lampMesh(scene: Scene, id: string, piece: StationKitPiece) {
   lamp.roughness = 0.3;
   setPbrLightBudget(lamp, GAME_PBR_LIGHT_LIMIT);
   mesh.material = lamp;
-  mesh.sideOrientation = Material.CounterClockWiseSideOrientation;
   dress(mesh);
   mesh.metadata = { ...mesh.metadata, chargeLamp: id };
   mesh.onDisposeObservable.addOnce(() => lamp.dispose());
   return mesh;
+}
+
+/** The amber line at the foot belongs to the room's mesh. Over a battery that does not work lies
+ * a strip of dark glass, a little larger and nearer than the line. */
+function footCover(scene: Scene, bars: Mesh, piece: StationKitPiece) {
+  const line = Object.values(piece.lods[0]!)
+    .flat()
+    .find(({ slot }) => slot === "emit_b");
+  if (!line) return undefined;
+  const cover = shape(scene, `${bars.name}:foot`, line),
+    { center, extendSize } = cover.getBoundingInfo().boundingBox,
+    [nx, ny, nz] = cover.getVerticesData("normal")!,
+    // The line is a flat strip.
+    grow = (half: number) => 1 + (half > 1e-4 ? 0.003 / half : 0),
+    { x, y, z } = extendSize;
+  cover.parent = bars;
+  cover.scaling.set(grow(x), grow(y), grow(z));
+  cover.position
+    .set(nx!, ny!, nz!)
+    .scaleInPlace(0.003)
+    .addInPlace(center.subtract(center.multiply(cover.scaling)));
+  const glass = new PBRMaterial(`${LAMP}:foot`, scene);
+  glass.albedoColor.set(0.03, 0.02, 0.01);
+  glass.metallic = 0;
+  glass.roughness = 0.3;
+  glass.imageProcessingConfiguration = moldedImageProcessing(scene);
+  setPbrLightBudget(glass, GAME_PBR_LIGHT_LIMIT);
+  cover.material = glass;
+  dress(cover);
+  cover.isVisible = false;
+  cover.onDisposeObservable.addOnce(() => glass.dispose());
+  return cover;
 }
 
 export function attachStationBatteryLamps(
@@ -127,6 +165,7 @@ export function attachStationBatteryLamps(
           mountFaults: new Map<string, "off">(),
         },
         node: undefined as TransformNode | undefined,
+        cover: undefined as Mesh | undefined,
         advance: undefined as ReturnType<typeof storeLights>,
       };
     });
@@ -162,6 +201,7 @@ export function attachStationBatteryLamps(
           mesh.position.set(...battery.at);
           mesh.rotation.y = battery.turn;
           battery.advance = storeLights([mesh], controls);
+          battery.cover = footCover(scene, mesh, piece);
           changed = true;
         }
         if (!view.rooms.visible.has(battery.room)) continue;
@@ -171,8 +211,13 @@ export function attachStationBatteryLamps(
         );
         if (row) controls.charge.set(id, stationBatteryCharge(row, now.nowMs));
         else controls.charge.delete(id);
-        if (row && !row.working) controls.mountFaults.set(id, "off");
+        const off = !!row && !row.working;
+        if (off) controls.mountFaults.set(id, "off");
         else controls.mountFaults.delete(id);
+        if (battery.cover && battery.cover.isVisible !== off) {
+          battery.cover.isVisible = off;
+          if (now.still) changed = true;
+        }
         controls.darkRooms = now.dark.has(battery.room) ? 1 : 0;
         controls.paused = !!now.still;
         // Pictures that are kept have to be taken again. While things move there are none.

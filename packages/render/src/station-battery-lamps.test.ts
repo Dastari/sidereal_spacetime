@@ -60,7 +60,9 @@ test("the bars of a station battery follow its charge between two rows of the se
   expect([0, 50, 75, 90, 99, 100, 500].map((s) => lit(s))).toEqual([
     6, 3, 2, 1, 1, 0, 0,
   ]);
-  expect(lit(0, { working: false })).toBe(0);
-  expect(lit(0)).toBe(6);
+  const foot = () =>
+    scene.getMeshByName("station-battery:battery-1:foot")!.isVisible;
+  expect([lit(0, { working: false }), foot()]).toEqual([0, true]);
+  expect([lit(0), foot()]).toEqual([6, false]);
   scene.getEngine().dispose();
 });
