@@ -69,15 +69,15 @@ test("a star can be of another kind, as warm and as old as somebody says", () =>
     put = (more: object, item: object = sun) =>
       step(home, { do: "put", list: "bodies", item: { ...item, ...more } });
   const { document } = put({
-    ...{ appearance: "black-hole-r001", seed: 5 },
+    ...{ appearance: "star-red-giant-r001", seed: 5 },
     star: { temperatureK: 5200, ageGyr: 9, owner: "me" },
   });
   expect(document.bodies.find((b) => b.id === sun.id)).toMatchObject({
-    appearance: "black-hole-r001",
+    appearance: "star-red-giant-r001",
     star: { temperatureK: 5200, ageGyr: 9 },
   });
   expect(systemDifference(home, document)).toEqual([
-    `${sun.name} looks like Black hole and burns another way`,
+    `${sun.name} looks like Red giant and burns another way`,
   ]);
   expect(JSON.stringify(document)).not.toContain("owner");
   expect(() => put({ star: { temperatureK: 3 } })).toThrow("Star temperature");

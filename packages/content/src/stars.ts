@@ -3,7 +3,7 @@
  * to every body (`appearance`, `radius`); temperature, age and colour are the star's own and may be left
  * out, then it is like most of its kind. Only looks: nothing here pulls, burns or hides anything.
  */
-export type StarSort = "sun" | "black-hole" | "neutron" | "pulsar";
+export type StarSort = "sun";
 export interface StarTraits {
   /** Of its surface, kelvin. It decides the colour. */
   temperatureK?: number;
@@ -95,9 +95,6 @@ export const STAR_KINDS: readonly StarKind[] = [
     [3500, 11, 12, 4, 130],
     [0.26, 1.7, 0.75, 0.6, 0.6, 1, 0.4],
   ),
-  kind("black-hole-r001", "Black hole", "black-hole", [4300, 8, 100, 0.5, 40]),
-  kind("neutron-star-r001", "Neutron star", "neutron", [30000, 1, 14, 0.5, 9]),
-  kind("pulsar-r001", "Pulsar", "pulsar", [30000, 0.02, 14, 1, 9]),
 ];
 /** The first sun of the game. It is a yellow star like the others now. */
 export const FIRST_STAR = "yellow-main-sequence-r013";

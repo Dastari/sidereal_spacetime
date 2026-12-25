@@ -29,9 +29,9 @@ test("the stars that are in the world already get the kind that fits, and keep s
   const seen = scenicBody(star);
   expect(starKind(seen.appearance)!.label).toBe("White star");
   // Whoever gives it another look on the map sees that one.
-  expect(scenicBody({ ...star, appearance: "pulsar-r001" }).appearance).toBe(
-    "pulsar-r001",
-  );
+  expect(
+    scenicBody({ ...star, appearance: "star-red-giant-r001" }).appearance,
+  ).toBe("star-red-giant-r001");
   expect(CELESTIAL_ASSETS.map((a) => a.id)).toEqual(
     expect.arrayContaining(STAR_KINDS.map((k) => k.id)),
   );

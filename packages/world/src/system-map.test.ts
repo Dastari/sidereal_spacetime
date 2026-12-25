@@ -387,14 +387,14 @@ test("a star keeps what is its own, and one without it stays the same text", () 
     doc = JSON.parse(view.documentJson),
     sun = doc.bodies.find((b: any) => b.id === "sun");
   expect(sun).not.toHaveProperty("star");
-  sun.appearance = "pulsar-r001";
+  sun.appearance = "star-red-giant-r001";
   sun.star = { temperatureK: 40000, colour: "#2f6dff" };
   applySystemMap(f.ctx, {
     ...{ ...f.args, sourceFingerprint: view.sourceFingerprint },
     documentJson: JSON.stringify(doc),
   });
   expect(f.db.systemBody.id.find("sun")).toMatchObject({
-    appearance: "pulsar-r001",
+    appearance: "star-red-giant-r001",
     starJson: JSON.stringify(sun.star),
   });
   const after = JSON.parse(ownMaps(f.ctx)[0]!.documentJson);

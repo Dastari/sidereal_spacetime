@@ -34,9 +34,6 @@ assets/source/ship-kit/orbital-r001/orbital.kit.gz -filter -diff -merge -text
 assets/runtime/environment/*.webp -filter -diff -merge -text
 # The small pictures of stars on the map (about 10 KB each).
 assets/reviewed-celestials/map-snapshots/star-*.webp -filter -diff -merge -text
-assets/reviewed-celestials/map-snapshots/black-hole-*.webp -filter -diff -merge -text
-assets/reviewed-celestials/map-snapshots/neutron-star-*.webp -filter -diff -merge -text
-assets/reviewed-celestials/map-snapshots/pulsar-*.webp -filter -diff -merge -text
 # Pictures of ship parts, a few kilobytes each: ordinary Git for the same reason.
 assets/runtime/ship-components/icons-r001/*.webp -filter -diff -merge -text
 # Pictures of money, for the same reason.

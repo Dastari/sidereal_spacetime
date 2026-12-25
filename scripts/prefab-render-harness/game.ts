@@ -382,7 +382,7 @@ async function main() {
           ],
         }
       : {}),
-    // `&star=black-hole-r001`: a star under the ship, at the place and depth of those in the world.
+    // `&star=star-blue-giant-r001`: a star under the ship, at the place and depth of those in the world.
     ...(starKind(q.get("star") ?? "")
       ? {
           bodies: [
