@@ -3111,6 +3111,17 @@ export function createGameUI(
               h: 0,
             }
           : { x: 18, y: 155, w: Math.min(500, w - 36), h: 0 };
+      // Not behind the window of a target, whose action may have been refused.
+      const window = state.objectDetails && objectDetails?.bounds();
+      if (window && window.x < box.x + box.w && window.y < box.y + 60) {
+        const x = window.x + window.w + 10;
+        if (box.x < x && w - x >= 260) {
+          box.x = x;
+          box.w = Math.min(500, w - 12 - x);
+          if (berthPanel)
+            box.y = Math.max(box.y, berthPanel.y + berthPanel.h + 8);
+        }
+      }
       const height = drawBanner(ui, "error", box, {
         title: "Action could not complete",
         text: state.error,
