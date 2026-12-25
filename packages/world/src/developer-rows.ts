@@ -81,6 +81,7 @@ const MOMENTARY = [
   "shieldImpact",
   "shipAfterburner",
   "shipDefense",
+  "shipLoadedTubes",
   "shipMissileLock",
   "shipMountTrace",
   "shipRailCharge",

@@ -11,7 +11,7 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       "ship-ammo-flak-40mm": 1.2,
       "ship-ammo-cannon-60mm": 2.5,
       "ship-ammo-rail-slug": 6,
-      "ship-ammo-missile-std": 45,
+      "ship-ammo-missile-std": 18,
       "ship-ammo-torpedo-hvy": 600,
     }).map(([id, massKg]): FlightPhysicalDefinition => ({
       id: "inventory:" + id,

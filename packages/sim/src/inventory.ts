@@ -20,6 +20,8 @@ export interface GridContainer {
   capacityLitres: number;
   amountLitres: number;
   liquidType: string;
+  /** Of the rules for its places only what counts for its stacks. */
+  slotPolicy?: { readonly maxKgPerSlot?: number } | null;
 }
 export interface GridDefinition {
   id: string;
@@ -31,6 +33,8 @@ export interface GridDefinition {
   category?: string;
   twoHanded?: boolean;
   pose?: "pistol" | "rifle";
+  role?: string;
+  tags?: readonly string[];
   storage?: { width: number; height: number; maxMassKg: number };
   reservoir?: { capacityLitres: number; liquidType: string };
 }
@@ -42,9 +46,20 @@ export interface InventorySnapshot {
   items: readonly GridItem[];
   containers: readonly GridContainer[];
 }
-const MAX_ITEMS = 128,
+const MAX_ITEMS = 192,
   MAX_CONTAINERS = 152,
   MAX_DEPTH = 6;
+/** How many of one kind lie together here: a place in a gun or a magazine takes as many rounds as it
+ * can carry, everything else keeps to the crate. */
+export function stackLimit(
+  container: Pick<GridContainer, "slotPolicy"> | undefined,
+  { maxStack = 1, massKg }: Pick<GridDefinition, "maxStack" | "massKg">,
+) {
+  const kg = container?.slotPolicy?.maxKgPerSlot;
+  return kg && maxStack > 1
+    ? Math.max(1, Math.ceil(kg / massKg - 1e-9))
+    : maxStack;
+}
 export function itemSize(item: GridItem, definition: GridDefinition) {
   return item.rotated
     ? { width: definition.height, height: definition.width }
@@ -170,7 +185,8 @@ export function validateInventory(
       throw new Error("Invalid item stack limit");
     if (!Number.isInteger(qty) || qty < 1)
       throw new Error("Invalid item stack quantity");
-    if (qty > maxStack) throw new Error("Item stack quantity exceeds limit");
+    if (qty > stackLimit(containers.get(item.containerId), definition))
+      throw new Error("Item stack quantity exceeds limit");
     if (qty > 1 && parentItemIds.has(item.id))
       throw new Error("Container or reservoir items cannot stack");
     if (Boolean(item.containerId) === Boolean(item.equipmentSlot))

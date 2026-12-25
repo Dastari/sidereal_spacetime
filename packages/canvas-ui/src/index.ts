@@ -253,7 +253,7 @@ export type {
   StruckFeedback,
   VitalsFeedback,
 } from "./combat-feedback";
-import { cargoReload, type RearmIntent } from "./ship-rearm";
+import type { RearmIntent } from "./ship-rearm";
 import {
   actionTipSize,
   drawActionTip,
@@ -858,11 +858,9 @@ export function createGameUI(
     } else if (
       s.bank !== intent.bank ||
       s.unlimited ||
-      (intent.source === "station"
-        ? s.stationId !== intent.stationId ||
-          s.price !== intent.expectedPrice ||
-          s.credits < BigInt(s.price)
-        : !cargoReload(s))
+      s.stationId !== intent.stationId ||
+      s.price !== intent.expectedPrice ||
+      s.credits < BigInt(s.price)
     )
       return;
     actions.rearmShip?.(intent);
@@ -977,14 +975,8 @@ export function createGameUI(
       actions.openService?.("ship-systems");
       return true;
     }
-    if (on("reload") && !menu) {
-      const s = rearmState();
-      if (s) {
-        const intent = cargoReload(s);
-        if (intent) sendRearm(intent);
-        return true;
-      }
-    }
+    // Weapons of a ship reload by themselves.
+    if (on("reload") && !menu && rearmState()) return true;
     if (
       numbered("helm-skill", 2) &&
       !menu &&

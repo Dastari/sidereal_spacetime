@@ -44,6 +44,7 @@ import {
 } from "@sidereal/sim/prefab-construction";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
+import { ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import {
   PREFAB_FLIGHT_DEFINITION,
   prefabFlightInput,
@@ -317,6 +318,11 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
     ctx.db.instanceInventoryBinding.by_instance.filter(shipId),
     512,
   )) {
+    // The mass of a gun or a magazine is that of the part with its rounds.
+    if (ammoStoreMount(binding.placedObjectId)) {
+      roots.add(binding.containerId);
+      continue;
+    }
     const root = ctx.db.inventoryContainer.id.find(binding.containerId);
     const scope = ctx.db.inventoryContainerScope.containerId.find(
       binding.containerId,

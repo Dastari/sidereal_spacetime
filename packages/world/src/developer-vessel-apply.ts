@@ -95,6 +95,7 @@ import {
   trustedPrefabTemplateFor,
 } from "./prefab-ship-authority";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
+import { restoreRounds, roundsIn } from "./ship-ammo-stores";
 import { issueEmptySocketStorage } from "./ship-cargo-operator";
 import {
   settleShipMotion,
@@ -1042,6 +1043,7 @@ export function applyPublishedShipDesign(
   );
 
   // Archive & delete ALL pre-rebuild ship rows so Undo restores exact prior state.
+  const rounds = roundsIn(ctx, shipId);
   forgetMoments(ctx, shipId);
   takeRows(ctx, operationId, snap.rows);
   const charSeq = { next: 8_000_000 };
@@ -1577,6 +1579,7 @@ export function applyPublishedShipDesign(
     }
   }
 
+  restoreRounds(ctx, shipId, rounds);
   markShipFlightDirty(ctx, shipId);
   markShipSystemsDirty(ctx, shipId, "refit");
   return {

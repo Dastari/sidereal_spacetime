@@ -25,6 +25,7 @@ import {
   planRectToShip,
   prefabShipObjects,
 } from "@sidereal/sim/prefab-deck-objects";
+import { ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
 import {
   inChamber,
@@ -522,6 +523,38 @@ export const groundTips = (
 
 /** In space: a button on a hull, and the way into a station. `ship` is the one
  * the picture is drawn from; the others are where they float now. */
+/** The storage of a weapon that an arm reaches on a spacewalk. The server lists only those. */
+export function weaponStorageTips({
+  containers,
+  ship,
+  at,
+}: {
+  containers: Iterable<{ id: string; name: string; placedObjectId: string }>;
+  ship?: PrefabShipBinding;
+  at: { x: number; y: number };
+}): TipObject[] {
+  return [...containers].flatMap((row): TipObject[] => {
+    const mountId = ammoStoreMount(row.placedObjectId);
+    if (!mountId) return [];
+    const id = `${PREFAB_OBJECT_PREFIX}mount:${mountId}`,
+      box = (ship && shipObjectBoxes(ship).get(id)) || boxAt(at.x, at.y);
+    return [
+      {
+        ...{ id, name: row.name, box },
+        offers: [
+          {
+            id: "open-storage",
+            verb: "crate",
+            label: actionText("Open", row.name),
+            distanceM: 0,
+            reachM: REACH_M,
+            run: { kind: "container", id: row.id },
+          },
+        ],
+      },
+    ];
+  });
+}
 export function spaceTips(input: {
   ship: ShipPose;
   button?: NonNullable<EvaAction>;

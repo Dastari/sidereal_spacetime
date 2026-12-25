@@ -1008,7 +1008,7 @@ type PlannedReturnOp =
 
 /** Dry-run planner for returning a full bill to ship hold/crates/inventory without overlap or overflow. */
 function planContainerReturn(
-  ctx: Context,
+  ctx: Pick<ReadContext, "db">,
   defs: ReturnType<typeof itemDefinitions>,
   containers: readonly { id: string; isShip: boolean }[],
   bill: Readonly<Bill>,
@@ -1158,10 +1158,44 @@ export function returnMaterials(
   const containers = sourceContainers(ctx.db, actor.id, shipId);
   const plan = planContainerReturn(ctx, defs, containers, bill);
   if (!plan.ok) fail(plan.reason);
+  putGoods(ctx, actor, shipId, plan.ops, craftedDefs);
+}
 
+/** As much of a bill as goes into the containers on the cargo grid. */
+export function gridRoomFor(
+  ctx: Pick<ReadContext, "db">,
+  shipId: string,
+  bill: Readonly<Bill>,
+) {
+  const containers = gridStorageOf(ctx.db, shipId).map(({ container }) => ({
+      id: container.id,
+      isShip: true,
+    })),
+    fits = { ...bill };
+  for (;;) {
+    const plan = planContainerReturn(
+      ctx,
+      itemDefinitions(ctx),
+      containers,
+      fits,
+    );
+    if (plan.ok) return { fits, ops: plan.ops };
+    fits[plan.definitionId]! -= plan.missing;
+  }
+}
+
+/** Writes what `planContainerReturn` found. */
+export function putGoods(
+  ctx: Context,
+  actor: Actor,
+  shipId: string,
+  ops: readonly PlannedReturnOp[],
+  craftedDefs: ReadonlySet<string>,
+) {
+  const defs = itemDefinitions(ctx);
   const touchedShip = new Set<string>();
   let touchedPersonal = false;
-  for (const op of plan.ops) {
+  for (const op of ops) {
     const isCrafted = craftedDefs.has(op.definitionId);
     if (op.kind === "merge") {
       const item = ctx.db.inventoryItem.id.find(op.itemId)!;

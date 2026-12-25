@@ -9,7 +9,6 @@ import {
 import {
   ownShipRearm,
   ownRearmStation,
-  rearmShip,
   resetTestShip,
   setShipAmmoTest,
 } from "./ship-rearm";
@@ -384,7 +383,7 @@ test("replays and cooldowns cannot drain reserves twice", () => {
   expect(ownShipDefense(ctx)).toEqual([first]);
   const [row] = ctx.db.shipReserve.values.values();
   row.spentGrams = 999999999n;
-  expect(() => fire(ctx, { ...cmd, mountId: "guns-b" })).toThrow(/Magazine/);
+  expect(() => fire(ctx, { ...cmd, mountId: "guns-b" })).toThrow(/rounds left/);
 });
 test("auto ignores neutral ships, pauses in cruise and clears on lease loss", () => {
   const { ctx, events, advance } = fixture();
@@ -618,7 +617,7 @@ test("Marauder spends eight missiles per salvo and observes its twelve-second co
   advance(12_000_000n);
   expect(() =>
     fireShipMountAt(ctx, { ...salvo, operationId: "third" }),
-  ).toThrow(/Magazine/);
+  ).toThrow(/launcher empty/);
   expect(events.get("wren/missiles").sequence).toBe(2n);
 });
 
@@ -724,104 +723,9 @@ function serviceFixture(prefab = prefabById("rj.m.marauder")!) {
     revision: 1n,
     credits: 3000n,
   });
-  db.stores = new Map<string, number>([
-    ["ship-ammo-missile-std", 3],
-    ["ship-ammo-rail-slug", 9],
-  ]);
-  const motion = { x: 80, y: 0, vx: 0, vy: 0, systemId: "test-system" };
-  const hosted = {
-    stationId: "host",
-    name: "Market",
-    dockingRadiusM: 80,
-    x: 0,
-    y: 0,
-    lifecycle: "active",
-  };
-  db.shipWorldMotion = { shipId: { find: () => motion } };
-  db.stationInstance = { by_system: { filter: () => [hosted] } };
-  const reload = {
-    shipId,
-    source: "cargo",
-    bank: "missiles",
-    stationId: "",
-    expectedPrice: 0,
-    operationId: "reload-ship",
-  };
   const shot = { ...cmd, mountId: "missiles", localHeading: 0.02 };
-  return { ...f, db, motion, hosted, reload, shot };
+  return { ...f, db, shot };
 }
-
-test("missile reload consumes only matching units up to capacity and keeps fractional salvos", () => {
-  const { ctx, db, reload, shot, advance } = serviceFixture();
-  fireShipMountAt(ctx, shot);
-  expect(ownShipRearm(ctx)[0]).toMatchObject({
-    missilesLeft: 1,
-    missileSpares: 3,
-    missilePrice: 8 * MISSILE,
-  });
-  rearmShip(ctx, reload);
-  rearmShip(ctx, reload);
-  expect(db.shipReserve.key.find("wren/ammo").spentGrams).toBe(225000n);
-  expect(db.stores.get("ship-ammo-rail-slug")).toBe(9);
-  expect(() => rearmShip(ctx, { ...reload, operationId: "empty" })).toThrow(
-    /compatible/,
-  );
-  db.stores.set("ship-ammo-missile-std", 12);
-  rearmShip(ctx, { ...reload, operationId: "partial" });
-  expect(ownShipRearm(ctx)[0]).toMatchObject({
-    missilesLeft: 2,
-    missileSpares: 7,
-    missilePrice: 0,
-  });
-  expect(() => rearmShip(ctx, { ...reload, operationId: "full" })).toThrow(
-    /full/,
-  );
-  expect(() => fireShipMountAt(ctx, { ...shot, operationId: "rapid" })).toThrow(
-    /cooling/,
-  );
-  advance(12000000n);
-  fireShipMountAt(ctx, { ...shot, operationId: "fresh" });
-  expect(() => rearmShip(ctx, { ...reload, bank: "guns" })).toThrow(/reused/);
-  ctx.pilot = "other";
-  expect(() => rearmShip(ctx, { ...reload, operationId: "lost" })).toThrow(
-    /control/,
-  );
-});
-
-test("hosted station rechecks motion, active radius, quote and wallet before debit", () => {
-  const { ctx, db, reload, shot, motion, hosted } = serviceFixture();
-  fireShipMountAt(ctx, shot);
-  const buy = {
-    ...reload,
-    source: "station",
-    stationId: "host",
-    expectedPrice: 8 * MISSILE,
-  };
-  expect(ownRearmStation(ctx)[0].stationId).toBe("host");
-  motion.x = 81;
-  expect(() => rearmShip(ctx, buy)).toThrow(/radius/);
-  motion.x = 40;
-  motion.vx = 2;
-  expect(ownRearmStation(ctx)).toEqual([]);
-  expect(() => rearmShip(ctx, buy)).toThrow(/radius/);
-  motion.vx = 0;
-  hosted.lifecycle = "closed";
-  expect(() => rearmShip(ctx, buy)).toThrow(/radius/);
-  hosted.lifecycle = "active";
-  expect(() => rearmShip(ctx, { ...buy, expectedPrice: 1 })).toThrow(/quote/);
-  const wallet = db.characterWallet.characterId.find("pilot");
-  wallet.credits = BigInt(8 * MISSILE - 1);
-  expect(() => rearmShip(ctx, buy)).toThrow(/credits/);
-  wallet.credits = BigInt(8 * MISSILE);
-  rearmShip(ctx, buy);
-  rearmShip(ctx, buy);
-  expect(ownShipRearm(ctx)[0]).toMatchObject({
-    missilesLeft: 2,
-    credits: 0n,
-    missilePrice: 0,
-    missileSpares: 3,
-  });
-});
 
 test("test ammunition is opt-in and scoped to the authorized pilot. Real spending survives toggles", () => {
   const { ctx, db, shot, advance } = serviceFixture();
@@ -832,44 +736,24 @@ test("test ammunition is opt-in and scoped to the authorized pilot. Real spendin
   setShipAmmoTest(ctx, toggle);
   advance(12000000n);
   fireShipMountAt(ctx, { ...shot, operationId: "free-shot" });
-  expect(ownShipRearm(ctx)[0]).toMatchObject({
-    missilesLeft: 1,
-    unlimited: true,
-  });
+  const missiles = () =>
+    ownShipWeapons(ctx).find((row) => row.mountId === "missiles")?.ammoLeft;
+  expect(missiles()).toBe(8);
+  expect(ownShipRearm(ctx)[0]).toMatchObject({ unlimited: true });
   db.shipAmmoTest.insert({ shipId, characterId: "other", enabled: true });
   advance(12000000n);
   fireShipMountAt(ctx, { ...shot, operationId: "spent-shot" });
+  expect(missiles()).toBe(0);
   expect(ownShipRearm(ctx)[0]).toMatchObject({
-    missilesLeft: 0,
     canTest: false,
     unlimited: false,
   });
 });
 
-test("pre-upgrade spent mass can be restored with compatible stored missiles", () => {
-  const { ctx, db, reload } = serviceFixture();
-  db.shipReserve.insert({ key: "wren/ammo", spentGrams: 360000n });
-  rearmShip(ctx, reload);
-  expect(ownShipRearm(ctx)[0]).toMatchObject({
-    missilePrice: 5 * MISSILE,
-    missileSpares: 0,
-  });
-});
-// Physical scope validation and sidecar writes are exercised in ship-manifest.test.
-vi.mock("./ship-manifest", () => ({
-  shipStores: (db: any) =>
-    [...db.stores].map(([definitionId, quantity]) => ({
-      definitionId,
-      quantity,
-      rootContainerId: "grid-crate",
-    })),
-  gridRoots: () => new Set(["grid-crate"]),
-  consumeShipStores: (ctx: any, _id: string, item: string, n: number) =>
-    ctx.db.stores.set(item, ctx.db.stores.get(item) - n),
-}));
+vi.mock("./ship-manifest", () => ({ looseRounds: () => new Map() }));
 
-test("Marauder rotating guns debit different calibres and reload from the same magazine without crossing feeds", () => {
-  const { ctx, db, reload } = serviceFixture();
+test("Marauder rotating guns debit different calibres of the same magazine without crossing feeds", () => {
+  const { ctx } = serviceFixture();
   const read = (id: string) =>
     ownShipWeapons(ctx).find((row) => row.mountId === id);
   expect(read("guns")).toMatchObject({
@@ -890,15 +774,6 @@ test("Marauder rotating guns debit different calibres and reload from the same m
     ammoLeft: 4996,
     lastFiredMicros: 1000000n,
   });
-  expect(ownShipRearm(ctx)[0]).toMatchObject({ gunPrice: 14, missilesLeft: 2 });
-  db.stores.set("ship-ammo-flak-40mm", 1);
-  rearmShip(ctx, { ...reload, bank: "guns" });
-  expect(ownShipRearm(ctx)[0].gunPrice).toBe(4);
-  expect(read("guns")?.ammoLeft).toBe(4999);
-  db.stores.set("ship-ammo-ac-30mm", 1);
-  rearmShip(ctx, { ...reload, bank: "guns", operationId: "ac" });
-  expect(ownShipRearm(ctx)[0].gunPrice).toBe(0);
-  expect(read("guns")?.ammoLeft).toBe(5000);
   expect(ownShipWeapons({ ...ctx, sender: "guest" })).toEqual([]);
 });
 
@@ -1206,7 +1081,7 @@ test("with only two heavy rounds left a rejected salvo leaves both rounds availa
     BigInt(read().ammoCapacity - 2);
   ctx.db.shipReserve.insert({ key: "wren/mag", spentGrams });
   expect(read().ammoLeft).toBe(2);
-  expect(() => fireShipMountAt(ctx, guns)).toThrow(/Magazine/);
+  expect(() => fireShipMountAt(ctx, guns)).toThrow(/Reloading: 2 of 3/);
   expect(read().heatJ).toBe(0);
   expect(visibleShipBarrels(ctx)).toEqual([]);
   expect(read().ammoLeft).toBe(2);
@@ -2149,7 +2024,6 @@ test("Bastion range reset recovers a disabled helm and both banks without a pilo
   for (const slot of ["ammo", "mag"])
     expect(db.shipReserve.key.find(shipId + "/" + slot).spentGrams).toBe(0n);
   expect(db.characterWallet.characterId.find(actor.id).credits).toBe(3000n);
-  expect(db.stores.get("ship-ammo-missile-std")).toBe(3);
   expect(seat.occupantId).toBe("");
   expect(db.shieldSector.key.find(shipId + "|0")).toMatchObject({
     chargeHp: 300,
@@ -2493,24 +2367,23 @@ test("point defense warns clearly when no single magazine can supply a full 6-ro
     Math.floor(1000 * rig.installed(mags[0].id)!.magazine!.capacityKg),
   );
 
-  // 1. Depleted single magazine with 5 rounds left (< 6-round burst): clear reload refusal + maxFeedRounds telemetry.
+  // 1. Depleted single magazine with 5 rounds left (< 6-round burst): clear reload refusal.
   expect(readPdc()).toMatchObject({
     roundsPerShot: 6,
     ammoLeft: 5,
-    maxFeedRounds: 5,
   });
   expect(() => fire(ctx, { ...pdCmd, operationId: "pdc-5" })).toThrow(
-    /Magazine reload needed: requires 6 rounds in one feed/,
+    /Reloading: 5 of 6 rounds/,
   );
   expect(() => setShipDefense(ctx, { shipId, enabled: true })).toThrow(
-    /Magazine reload needed: requires 6 rounds in one feed/,
+    /Reloading: 5 of 6 rounds/,
   );
 
-  // 2. Empty (0 rounds): standard Magazine unavailable.
+  // 2. Empty (0 rounds): says so.
   ctx.db.shipReserve.key.update({ key, spentGrams: magCap });
-  expect(readPdc()).toMatchObject({ ammoLeft: 0, maxFeedRounds: 0 });
+  expect(readPdc()).toMatchObject({ ammoLeft: 0 });
   expect(() => fire(ctx, { ...pdCmd, operationId: "pdc-0" })).toThrow(
-    /^Magazine unavailable$/,
+    /^No 20 mm point defence rounds left$/,
   );
 
   // 3. Reloaded (>= 6 rounds in one feed): fires full 6-round burst.
@@ -2518,9 +2391,9 @@ test("point defense warns clearly when no single magazine can supply a full 6-ro
     key,
     spentGrams: magCap - 6n * roundGrams,
   });
-  expect(readPdc()).toMatchObject({ ammoLeft: 6, maxFeedRounds: 6 });
+  expect(readPdc()).toMatchObject({ ammoLeft: 6 });
   fire(ctx, { ...pdCmd, operationId: "pdc-6" });
-  expect(readPdc()).toMatchObject({ ammoLeft: 0, maxFeedRounds: 0 });
+  expect(readPdc()).toMatchObject({ ammoLeft: 0 });
 });
 
 test("fragmented PDC reserves across two magazines warn instead of claiming magazine unavailable (#439)", () => {
@@ -2564,10 +2437,9 @@ test("fragmented PDC reserves across two magazines warn instead of claiming maga
   expect(readPdc()).toMatchObject({
     roundsPerShot: 6,
     ammoLeft: 6,
-    maxFeedRounds: 3,
   });
   expect(() => fire(ctx, { ...pdCmd, operationId: "pdc-split" })).toThrow(
-    /Magazine reload needed: requires 6 rounds in one feed/,
+    /Reloading: 3 of 6 rounds/,
   );
   // Topping up one magazine to 6 rounds clears the warning and lets the burst fire.
   const firstCap = BigInt(
@@ -2577,7 +2449,7 @@ test("fragmented PDC reserves across two magazines warn instead of claiming maga
     key: `${shipId}/${mags[0].id}`,
     spentGrams: firstCap - 6n * roundGrams,
   });
-  expect(readPdc()).toMatchObject({ ammoLeft: 9, maxFeedRounds: 6 });
+  expect(readPdc()).toMatchObject({ ammoLeft: 9 });
   fire(ctx, { ...pdCmd, operationId: "pdc-topup" });
-  expect(readPdc()).toMatchObject({ ammoLeft: 3, maxFeedRounds: 3 });
+  expect(readPdc()).toMatchObject({ ammoLeft: 3 });
 });
