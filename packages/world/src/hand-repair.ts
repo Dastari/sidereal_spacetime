@@ -1,0 +1,289 @@
+/**
+ * Server side of repairs by hand (#422). `start_hand_repair` only begins the work; the world step
+ * ends it, and only then is the part repaired and are the patch kits gone. Whoever moves away, dies
+ * or leaves has done nothing and paid nothing. Rules and reasons: sim `hand-repair`.
+ */
+import {
+  SenderError,
+  t,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+} from "spacetimedb/server";
+import {
+  HAND_REPAIR_REACH_M,
+  HAND_REPAIR_SLACK_M,
+  PATCHED_HOLE_INTEGRITY,
+  PATCHED_PART_SHARE,
+  boxDistanceM,
+  holePatchPlan,
+  partRepairPlan,
+  type HandRepairOutcome,
+  type HandRepairPlan,
+} from "@sidereal/sim/hand-repair";
+import { holeMark } from "@sidereal/sim/hull-holes";
+import { millisToMicros } from "@sidereal/sim/medkit-use";
+import {
+  planRectToShip,
+  prefabShipObjects,
+} from "@sidereal/sim/prefab-deck-objects";
+import {
+  isVoxelBreached,
+  voxelToMetresCenter,
+} from "@sidereal/sim/ship-voxel-damage";
+import type world from "./index";
+import { activeCharacterFor } from "./active-character";
+import { touchShipAtmosphere } from "./airlock-field";
+import { canAccessShipCargo } from "./cargo-containers";
+import { isDead } from "./combat-damage";
+import { invalidateShipVoxelBreaches } from "./compartment-pressure";
+import { recordLifecycleEvent } from "./lifecycle";
+import { consumePatchKits } from "./patch-kits";
+import { noteMountRepair } from "./scrap";
+import { shipPrefabBinding } from "./ship-logic";
+import { repairMount } from "./ship-mount-repair";
+import { wakeShipPower } from "./ship-rest";
+import { repairStand } from "./ship-voxel-damage";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type Work = NonNullable<
+  ReturnType<Context["db"]["handRepair"]["characterId"]["find"]>
+>;
+type Point = readonly [number, number];
+
+function fail(message: string): never {
+  throw new SenderError(message);
+}
+
+/** The damage, how far it is from a point in the ship, and what mends it. */
+function targetOf(ctx: Context, targetId: string, shipId: string) {
+  if (targetId.startsWith("mount:")) {
+    const row = ctx.db.shipComponentDamage.id.find(`${shipId}|${targetId}`),
+      binding = shipPrefabBinding(ctx.db, shipId);
+    const part =
+      binding &&
+      prefabShipObjects(binding.doc, binding.catalog).find(
+        ({ id }) => id === targetId,
+      );
+    if (!row || !part) return;
+    const [min, , max] = planRectToShip(binding.doc, [
+      part.min[0],
+      part.min[1],
+      part.max[0],
+      part.max[1],
+    ]) as unknown as [Point, Point, Point, Point];
+    return {
+      row,
+      distanceM: (from: Point) => boxDistanceM(from, min, max),
+      plan: (withKits: boolean) => partRepairPlan(row.hp, row.maxHp, withKits),
+      finish(kits: number) {
+        if (!kits) return repairMount(ctx, row, row.maxHp * PATCHED_PART_SHARE);
+        repairMount(ctx, row);
+        noteMountRepair(ctx, shipId, targetId, kits);
+      },
+    };
+  }
+  const row = ctx.db.shipVoxelDamage.id.find(targetId);
+  if (!row || row.shipId !== shipId || !isVoxelBreached(row.integrity)) return;
+  const [x, y] = voxelToMetresCenter(row);
+  return {
+    row,
+    distanceM: (from: Point) => Math.hypot(x - from[0], y - from[1]),
+    plan: (withKits: boolean): HandRepairPlan | string =>
+      withKits ? "Use patch kits on the hull directly" : holePatchPlan(),
+    finish() {
+      const hole = holeMark(row);
+      for (const cell of [...ctx.db.shipVoxelDamage.by_ship.filter(shipId)])
+        if (isVoxelBreached(cell.integrity) && holeMark(cell) === hole)
+          ctx.db.shipVoxelDamage.id.update({
+            ...cell,
+            integrity: PATCHED_HOLE_INTEGRITY,
+            revision: cell.revision + 1n,
+            updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+          });
+      invalidateShipVoxelBreaches(shipId);
+      touchShipAtmosphere(ctx, shipId);
+      wakeShipPower(ctx.db, shipId);
+    },
+  };
+}
+
+/** The ship somebody can work on: the one they are aboard, or hold on to from outside. */
+function shipAt(ctx: Context, actor: { id: string; shipId: string }) {
+  const body = ctx.db.evaBody.characterId.find(actor.id);
+  return body?.anchorShipId || actor.shipId;
+}
+
+export function startHandRepair(
+  ctx: Context,
+  { targetId, withKits }: { targetId: string; withKits: boolean },
+) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) fail("Connected character required");
+  if (ctx.db.handRepair.characterId.find(actor.id))
+    fail("Finish this repair first");
+  if (ctx.db.medkitUse?.characterId.find(actor.id))
+    fail("Finish using the medkit first");
+  const shipId = shipAt(ctx, actor),
+    stand = repairStand(ctx, actor, shipId),
+    target = targetOf(ctx, targetId, shipId);
+  if (!target) fail("There is nothing to repair here");
+  if (target.distanceM([stand.x, stand.y]) > HAND_REPAIR_REACH_M)
+    fail(`Move within ${HAND_REPAIR_REACH_M} m of the damage`);
+  const plan = target.plan(withKits);
+  if (typeof plan === "string") fail(plan);
+  const now = ctx.timestamp.microsSinceUnixEpoch,
+    shipStock = stand.ownsShip || canAccessShipCargo(ctx, shipId, actor, now);
+  const work = {
+    characterId: actor.id,
+    shipId,
+    targetId,
+    kits: plan.kits,
+    shipStock,
+    startedMicros: now,
+    finishMicros: now + millisToMicros(plan.ms),
+    x: stand.x,
+    y: stand.y,
+  };
+  takeKits(ctx, work, true);
+  ctx.db.handRepair.insert(work);
+}
+
+function takeKits(ctx: Context, work: Work, checkOnly = false) {
+  const actor = ctx.db.character.id.find(work.characterId)!;
+  consumePatchKits(ctx, {
+    actor,
+    count: work.kits,
+    reason: "part-repair",
+    causationId: `hand-repair:${work.characterId}@${work.startedMicros}`,
+    shipId: work.shipId,
+    allowShipStock: work.shipStock,
+    checkOnly,
+  });
+}
+
+function end(ctx: Context, work: Work, outcome: HandRepairOutcome) {
+  const { characterId, targetId, kits } = work,
+    old = ctx.db.handRepairEnd.characterId.find(characterId);
+  ctx.db.handRepair.characterId.delete(characterId);
+  const row = {
+    characterId,
+    sequence: (old?.sequence ?? 0n) + 1n,
+    endedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    outcome,
+    targetId,
+    kits,
+  };
+  if (old) ctx.db.handRepairEnd.characterId.update(row);
+  else ctx.db.handRepairEnd.insert(row);
+}
+
+/** Safe to repeat. */
+export function cancelHandRepair(ctx: Context) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender),
+    work = actor && ctx.db.handRepair.characterId.find(actor.id);
+  if (work) end(ctx, work, "cancelled");
+}
+
+/** Why the work cannot go on, or nothing. */
+function interruption(ctx: Context, work: Work): HandRepairOutcome | undefined {
+  const actor = ctx.db.character.id.find(work.characterId);
+  if (!actor?.connected) return "left";
+  if (
+    isDead(ctx, actor.id) ||
+    (ctx.db.combatAction.characterId.find(actor.id)?.stunnedUntilMicros ?? 0n) >
+      ctx.timestamp.microsSinceUnixEpoch
+  )
+    return "hurt";
+  if (shipAt(ctx, actor) !== work.shipId) return "left";
+  try {
+    const { x, y } = repairStand(ctx, actor, work.shipId);
+    if (Math.hypot(x - work.x, y - work.y) > HAND_REPAIR_SLACK_M)
+      return "moved";
+  } catch (error) {
+    if (error instanceof SenderError) return "left";
+    throw error;
+  }
+}
+
+/** World step. Rows are there only while somebody works, so this is nearly always empty. */
+export function stepHandRepairs(ctx: Context) {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  for (const work of [...ctx.db.handRepair.iter()]) {
+    const stop = interruption(ctx, work);
+    if (stop) {
+      end(ctx, work, stop);
+      continue;
+    }
+    if (now < work.finishMicros) continue;
+    const target = targetOf(ctx, work.targetId, work.shipId),
+      plan = target?.plan(work.kits > 0);
+    if (!target || typeof plan !== "object") {
+      end(ctx, work, "gone");
+      continue;
+    }
+    // Hit again in the meantime: the work costs what the damage is now.
+    const paid = { ...work, kits: plan.kits };
+    try {
+      takeKits(ctx, paid);
+    } catch (error) {
+      if (!(error instanceof SenderError)) throw error;
+      end(ctx, work, "kits");
+      continue;
+    }
+    target.finish(plan.kits);
+    end(ctx, paid, "done");
+    recordLifecycleEvent(
+      ctx,
+      {
+        objectId: target.row.id,
+        objectKind: "component",
+        frameId: work.shipId,
+        ownerId: work.shipId,
+        adoptAs: "active",
+      },
+      "object.updated",
+      {
+        causationId: `hand-repair:${work.characterId}@${work.startedMicros}`,
+        actorId: work.characterId,
+      },
+      {
+        event: plan.kits ? "part.repaired" : "damage.patched",
+        kits: plan.kits,
+      },
+    );
+  }
+}
+
+export const handRepairProjection = t.row("OwnHandRepairRow", {
+  characterId: t.string().primaryKey(),
+  /** What is worked on, "" when nothing is. */
+  targetId: t.string(),
+  kits: t.u32(),
+  startedMicros: t.u64(),
+  finishMicros: t.u64(),
+  /** Rises with each end; then the outcome is that of the last work. */
+  sequence: t.u64(),
+  endedMicros: t.u64(),
+  outcome: t.string(),
+});
+export function ownHandRepairView(ctx: ReadContext) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor) return [];
+  const work = ctx.db.handRepair.characterId.find(actor.id),
+    last = ctx.db.handRepairEnd.characterId.find(actor.id);
+  if (!work && !last) return [];
+  return [
+    {
+      characterId: actor.id,
+      targetId: work?.targetId ?? "",
+      kits: work?.kits ?? 0,
+      startedMicros: work?.startedMicros ?? 0n,
+      finishMicros: work?.finishMicros ?? 0n,
+      sequence: last?.sequence ?? 0n,
+      endedMicros: last?.endedMicros ?? 0n,
+      outcome: last?.outcome ?? "",
+    },
+  ];
+}

@@ -25,7 +25,6 @@ import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { shipToWorld, type EvaShipModel } from "@sidereal/sim/eva";
 import { EVA_SUIT_RESOURCES, evaExposureKind } from "@sidereal/sim/eva-suit";
-import { WARSHIP_LOOT_LEVEL, warshipLootTable } from "@sidereal/sim/mining";
 import { isBreathablePressure } from "@sidereal/sim/compartment-pressure";
 import { characterInteriorExposure, isAirUnsafe } from "./compartment-pressure";
 import { parseFactoryMachineBeamId } from "@sidereal/sim/factory-line-designs";
@@ -53,7 +52,7 @@ import { releaseForDeath, vitalsOf } from "./character-death";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { guardianOf } from "./cover";
 import { bracedUntil, effectsOf, hasTalent, stopDose } from "./ability-state";
-import { payShipDestroyed } from "./progression";
+import { settleShipLoss } from "./ship-lost";
 import { wornFigures } from "./item-gear";
 import { figuresNow, noRecoveryUntil } from "./substances";
 import { recordLifecycleEvent, type LifecycleCause } from "./lifecycle";
@@ -278,8 +277,13 @@ export function damageCharacter(
         health: result.vitals.health,
       },
     );
-  if (result.killed) releaseForDeath(ctx, characterId);
-  else if (result.applied > 0 && !bypassArmor)
+  if (result.killed) {
+    releaseForDeath(ctx, characterId);
+    const shipId = ctx.db.character.id.find(characterId)?.shipId;
+    // The last one who could have saved a ship without power.
+    if (shipId)
+      settleShipLoss(ctx, shipId, { causationId: "crew-lost:" + shipId });
+  } else if (result.applied > 0 && !bypassArmor)
     raiseShield(
       ctx,
       characterId,
@@ -590,19 +594,8 @@ export function damageComponent(
     const lost = state.state === "destroyed" && row?.state !== "destroyed";
     const parts = lost && shipPrefabBinding(ctx.db, shipId);
     if (parts) shedPart(ctx, shipId, parts, objectId, mount.component);
-    if (lost && isShipDestroyed(ctx, shipId, binding)) {
-      // Paid once here: a repaired and destroyed ship meets the repeat limits.
-      payShipDestroyed(ctx, shipId, cause.actorId, binding.doc.sizeClass);
-      // Players' ships leave their own cargo; a computer's warship carries guns and armour too.
-      const armed = !!ctx.db.defensePlatform?.shipId.find(shipId);
-      handleShipDestruction(
-        ctx,
-        shipId,
-        cause,
-        armed ? JSON.stringify(warshipLootTable(shipId)) : undefined,
-        armed ? WARSHIP_LOOT_LEVEL : undefined,
-      );
-    }
+    // A repaired and destroyed ship meets the repeat limits of the experience.
+    settleShipLoss(ctx, shipId, cause);
   }
   return {
     damage: applied,

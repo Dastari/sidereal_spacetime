@@ -11,7 +11,8 @@ import {
 import { settleHullHit } from "@sidereal/sim/hull-holes";
 import { writeHullDamage } from "./ship-voxel-damage";
 import { resolveShipStrike } from "./ship-shields";
-import { damageComponent, isShipDestroyed } from "./combat-damage";
+import { damageComponent } from "./combat-damage";
+import { isShipLost } from "./ship-lost";
 import { damageShipFactoryMachinesAtImpact } from "./factory-lines";
 import { shipPrefabBinding } from "./ship-logic";
 import { shedHull } from "./scrap";
@@ -73,7 +74,7 @@ export function applyShipStrike(
     local,
     destroyed,
   );
-  if (!objectId || isShipDestroyed(ctx, victimId)) return "Disabled contact";
+  if (!objectId || isShipLost(ctx, victimId)) return "Disabled contact";
   const result = resolveShipStrike(
     ctx,
     victimId,
@@ -88,11 +89,14 @@ export function applyShipStrike(
       ? strikeHull(ctx, victimId, other, local, result.physical, outward)
       : undefined;
   const penetration = structure?.penetration ?? result.physical;
+  const cause = {
+    causationId,
+    actorId: ctx.db.station?.shipId.find(shipId)?.occupantId,
+  };
   const damage =
     penetration > 0
-      ? damageComponent(ctx, victimId, objectId, penetration, false, {
-          causationId,
-        }).damage
+      ? damageComponent(ctx, victimId, objectId, penetration, false, cause)
+          .damage
       : 0;
   const machineHits =
     penetration > 0
@@ -102,7 +106,7 @@ export function applyShipStrike(
           structure?.deckIndex ?? 0,
           structure?.centre ?? local,
           penetration,
-          { causationId },
+          cause,
         )
       : [];
   const machineDamage = machineHits.reduce((sum, hit) => sum + hit.damage, 0);

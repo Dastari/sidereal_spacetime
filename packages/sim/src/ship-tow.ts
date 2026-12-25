@@ -3,7 +3,8 @@
  * unable to fly with its own switches. The server gathers the facts, the player states none of them.
  */
 export type TowFacts = {
-  /** A gate that works and that this player may use leads out of the system. */
+  /** The ship could go home by itself: it is in the home system, or a gate that works and that this
+   * player may use leads out. */
   gate: boolean;
   destroyed: boolean;
   /** The ship was just damaged or changed: what it can do is worked out in the next steps. */
