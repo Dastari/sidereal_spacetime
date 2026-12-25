@@ -919,6 +919,16 @@ export function openCargoService(
           }
         });
       }
+      const onGrid = plan.onGrid(target, {
+        sizeClass: spec.sizeClass,
+        ...coords,
+      });
+      if (!placementIssue)
+        text(
+          onGrid
+            ? "On the cargo grid: drones, beams and shops use what is in it."
+            : "Beside the cargo grid: only people use what is in it.",
+        );
       const unchanged =
         held &&
         held.deckId === target.id &&
@@ -982,6 +992,7 @@ export function openCargoService(
           height: footprint.height,
           problem,
           still: !!unchanged && !error && !placementIssue,
+          onGrid,
           stamp: view.command?.stamp,
         };
       }

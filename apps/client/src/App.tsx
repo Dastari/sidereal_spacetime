@@ -302,6 +302,7 @@ import {
   tractorLanding,
 } from "./tractor-beam-service";
 import { stationTips } from "./station-tips";
+import { hasGridStorage } from "./grid-storage";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
 import { stationHatches } from "@sidereal/sim/station-airlock";
@@ -3407,9 +3408,7 @@ export default function App({
             droneBays: salvageBays,
             drones: [...c.db.visibleShipSalvageDrones.iter()],
             piles: pilesInSpace(c.db),
-            hold: [...c.db.ownShipCargoContainers.iter()].some(
-              (row) => row.shipId === evaShipPose.id,
-            ),
+            hold: hasGridStorage(c.db, evaShipPose.id),
             enemyNear: (() => {
               const hostileIds = new Set(
                 [...c.db.ownScannerContacts.iter()]

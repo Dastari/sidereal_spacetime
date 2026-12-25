@@ -25,6 +25,7 @@ import { drawButton } from "./kit/display/button";
 import { drawEmptyState, drawSurface } from "./kit/display/card";
 import { controlHeight } from "./kit/display/layout";
 import {
+  clampLines,
   drawSeparator,
   drawText,
   nameLines,
@@ -400,16 +401,29 @@ export function createShopWindow(
     figure?.release();
     const h = controlHeight(ui, "lg");
     about.draw({ ...r, h: r.h - h - 14 }, (page) => {
+      // Where it lies comes first: it decides whether it can be sold.
+      let y = 0;
+      if (item.cargo) {
+        const { lines } = clampLines(ui, item.cargo, page.w - 4, 4, 14);
+        for (const text of lines) {
+          drawText(ui, text, page.x + 2, page.y + y + 2, {
+            size: 14,
+            color: item.refusal ? palette.gold : palette.muted,
+          });
+          y += 19;
+        }
+        y += 10;
+      }
       const ref = { id: item.itemId, definitionId: item.definition.id };
       const card = itemCard(ui, item.definition, page.w, {
         icon: drawInventoryIcon,
         itemId: item.itemId,
         weapon: weaponDefinitionOf(ref),
       });
-      const at = { x: page.x, y: page.y, w: page.w, h: card.height };
+      const at = { x: page.x, y: page.y + y, w: page.w, h: card.height };
       drawSurface(ui, at, { kind: "raised" });
       card.draw(at);
-      return { h: card.height };
+      return { h: y + card.height };
     });
     drawButton(
       ui,
@@ -601,7 +615,7 @@ export function createShopWindow(
       if (!list.length)
         return empty(
           "Nothing to sell here",
-          "This shop buys the kind of goods it sells. Bound items and things you were given for free have no price.",
+          "This shop buys the kind of goods it sells: what you carry, and what stands in a container on the cargo grid of your docked ship. Bound items and things you were given for free have no price.",
         );
       if (wide || !opened)
         tiles(
@@ -613,7 +627,7 @@ export function createShopWindow(
             amount: i.credits,
             currency: CREDITS,
             ...rarityNote(i),
-            dim: false,
+            dim: !!i.cargo && !!i.refusal,
             selected: wide && i === item,
             run: () => {
               offered = i.itemId;

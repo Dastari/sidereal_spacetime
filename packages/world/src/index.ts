@@ -604,6 +604,7 @@ import {
 } from "./station-hosting-tables";
 import * as stationHosting from "./station-hosting";
 import * as stationShops from "./station-shops";
+import * as shipCargoSale from "./ship-cargo-sale";
 import { stepStationEconomy } from "./station-economy";
 import {
   stepDeliveryShips,
@@ -646,6 +647,7 @@ import {
 import * as wallet from "./wallet";
 import * as walletTables from "./wallet-tables";
 import {
+  ownCargoResaleOfferProjection,
   ownResaleOfferProjection,
   visibleStationDeliveryProjection,
   visibleStationPurseProjection,
@@ -5616,6 +5618,12 @@ export const ownResaleOffers = db.view(
   t.array(ownResaleOfferProjection),
   auth.gameView(stationShops.ownResaleOffers),
 );
+/** Additive (#1241): what the docked ships of the player hold for these shops. */
+export const ownCargoResaleOffers = db.view(
+  { name: "own_cargo_resale_offers", public: true },
+  t.array(ownCargoResaleOfferProjection),
+  auth.gameView(shipCargoSale.ownCargoResaleOffers),
+);
 export const visibleStationPurse = db.view(
   { name: "visible_station_purse", public: true },
   t.array(visibleStationPurseProjection),
@@ -5759,6 +5767,16 @@ export const sellShopItem = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(stationShops.sellShopItem), true),
+);
+/** Additive (#1241): sell out of a container on the cargo grid of a docked ship. */
+export const sellShipCargo = db.reducer(
+  {
+    shopId: t.string(),
+    itemId: t.string(),
+    expectedCredits: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipCargoSale.sellShipCargo), true),
 );
 /** Additive (#718): what a hidden place right beside the player offers. */
 export const ownContrabandOffers = db.view(

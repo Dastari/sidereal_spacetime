@@ -290,6 +290,21 @@ describe("full shop", () => {
     f.click("shop-sell");
     expect(f.actions.sell).toHaveBeenCalledWith("owned-0", 288);
   });
+  it("sells out of a crate on the cargo grid, and says where other goods must go", () => {
+    const f = open("weapons");
+    f.click("Sell");
+    f.click("shop-resale-crated");
+    f.click("shop-sell");
+    expect(f.actions.sell).toHaveBeenCalledWith("crated", 96);
+    f.click("shop-resale-locked");
+    const drawn: string[] = [];
+    f.ui.ctx.fillText = ((text: string) => void drawn.push(text)) as never;
+    f.paint();
+    expect(drawn.join(" ")).toMatch(
+      /In Weapon locker in Armory: put it in a\s+container on the cargo grid/,
+    );
+    expect(f.find("shop-sell").disabled).toBe(true);
+  });
   it("opens details over the shelf on a phone and returns", () => {
     const f = open("weapons", [360, 640]);
     expect(f.ui.hits.some((h) => h.id === "shop-buy")).toBe(false);

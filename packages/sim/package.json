@@ -125,6 +125,7 @@
     "./cargo-carrier-assembly": "./src/cargo-carrier-assembly.ts",
     "./cargo-carrier-collision": "./src/cargo-carrier-collision.ts",
     "./cargo-containers": "./src/cargo-containers.ts",
+    "./grid-storage": "./src/grid-storage.ts",
     "./compartment-pressure": "./src/compartment-pressure.ts",
     "./construction-cargo": "./src/construction-cargo.ts",
     "./construction-instance": "./src/construction-instance.ts",

@@ -43,6 +43,8 @@ export type DeckCargoFrame = {
   problem?: string;
   /** The place where the crate stands already. Letting go there changes nothing. */
   still?: boolean;
+  /** On a cargo grid of the ship: drones, beams and shops reach it there (#1241). */
+  onGrid?: boolean;
   stamp?: string;
 };
 
@@ -326,11 +328,12 @@ export function deckCargoEditor(
           problem: (!frame.still && frame.problem) || paintProblem || undefined,
           status: session.pending()
             ? "Moving…"
-            : frame.still
-              ? "Stands here now"
-              : frame.row.baseZM
-                ? "Fits on top"
-                : "Fits here",
+            : (frame.still
+                ? "Stands here now"
+                : frame.row.baseZM
+                  ? "Fits on top"
+                  : "Fits here") +
+              (frame.onGrid ? "" : ", beside the cargo grid"),
         });
     },
   };

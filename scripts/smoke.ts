@@ -34,6 +34,7 @@ import { watchSmoke } from "./watch-smoke";
 import { stationSmoke } from "./station-smoke";
 import { stationDefenceSmoke } from "./station-defence-smoke";
 import { stationCargoSmoke } from "./station-cargo-smoke";
+import { gridCrateSmoke } from "./grid-crate-smoke";
 import { stationAirlockSmoke } from "./station-airlock-smoke";
 import { stationDockSmoke, stationHangarSmoke } from "./station-dock-smoke";
 import { combatSmoke } from "./combat-smoke";
@@ -1320,6 +1321,11 @@ if (restore) {
         wait,
         operator,
       );
+    });
+
+    await runner.step("yard", "grid-crate-sale", async () => {
+      freeBerths();
+      summary.grid_crate_sale = await gridCrateSmoke(client, wait, operator);
     });
 
     await runner.step("yard", "factory-line", async () => {
