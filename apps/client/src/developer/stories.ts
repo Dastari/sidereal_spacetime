@@ -4515,7 +4515,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
           !boardMode && !work
             ? {
                 kind: "empty",
-                title: "Pick a conversation, quest, or reaction on the left",
+                title: "Pick a conversation, quest, or reaction from the list",
               }
             : undefined,
         selected: boardMode ? boardSelected : selectionId(selection),

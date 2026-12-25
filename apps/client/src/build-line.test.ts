@@ -5,6 +5,10 @@ import { buildRooms } from "@sidereal/sim/factory-build";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { serviceTestUi } from "@sidereal/canvas-ui/test-ui";
+import { gameAudio } from "./game-audio";
+vi.mock("./game-audio", () => ({
+  gameAudio: { prepare: vi.fn(), play: vi.fn() },
+}));
 import { openBuildLineService } from "./build-line";
 
 /** The build window of somebody in the first cargo room of a ship: what it says under
@@ -30,6 +34,18 @@ function openIn(prefabId: string, tool: string, smeltersElsewhere = 0) {
     })),
   };
   const rows: Record<string, unknown[]> = {
+    ownInventoryState: [{ revision: 2n }],
+    ownBuildingMetal:
+      tool === "crate"
+        ? []
+        : [
+            {
+              deckId: "d",
+              x: localX,
+              y: localY,
+              goodsJson: JSON.stringify({ "iron-ingot": 100 }),
+            },
+          ],
     ownCharacters: [{ id: "c", shipId: "s", connected: true, localX, localY }],
     ownConstructionLocation: [
       { characterId: "c", instanceId: "s", deckId: "d" },
@@ -55,7 +71,9 @@ function openIn(prefabId: string, tool: string, smeltersElsewhere = 0) {
     onApplied: () => subscription,
     subscribe: () => ({ isActive: () => false }),
   };
+  const submit = vi.fn(async () => {});
   const connection = {
+    reducers: { buildFactoryLine: submit },
     isActive: true,
     subscriptionBuilder: () => subscription,
     db: new Proxy(
@@ -115,7 +133,12 @@ function openIn(prefabId: string, tool: string, smeltersElsewhere = 0) {
         clientY: Math.ceil(room.y0) + cy + 0.5,
       }),
     );
-  return { said: read, mouse };
+  return {
+    said: read,
+    mouse,
+    submit,
+    commit: () => buttons.get("build-commit")!(),
+  };
 }
 
 test("a piece just placed is not called wrong until the mouse has moved on", () => {
@@ -138,4 +161,43 @@ test("before a place is chosen it says whether room, power or cooling stops a ma
   expect(says("fed.l.albatross-plan", "smelter", 15)).toMatch(
     /^Not enough cooling: with it the ship gets \d+ kW more heat/,
   );
+});
+
+test.each([
+  ["belt", "snap"],
+  ["splitter", "gate"],
+  ["merger", "merge"],
+])(
+  "acknowledges a %s once after the server accepts the layout",
+  async (tool, cue) => {
+    vi.mocked(gameAudio.play).mockClear();
+    const { mouse, submit, commit, said } = openIn(
+      "fed.l.albatross-plan",
+      tool,
+    );
+    mouse("down", 3, 3);
+    mouse("up", tool === "belt" ? 6 : 3, 3);
+    expect(said()).toMatch(/^Fits/);
+    commit();
+    expect(submit).toHaveBeenCalledOnce();
+    expect(gameAudio.play).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(gameAudio.play).toHaveBeenCalledExactlyOnceWith(cue, 0.52);
+  },
+);
+
+test("a refused belt plan never sounds built", async () => {
+  vi.mocked(gameAudio.play).mockClear();
+  const { mouse, submit, commit, said } = openIn(
+    "fed.l.albatross-plan",
+    "belt",
+  );
+  mouse("down", 3, 3);
+  mouse("up", 6, 3);
+  expect(said()).toMatch(/^Fits/);
+  submit.mockRejectedValueOnce(new Error("changed"));
+  commit();
+  await Promise.resolve();
+  expect(submit).toHaveBeenCalledOnce();
+  expect(gameAudio.play).not.toHaveBeenCalled();
 });

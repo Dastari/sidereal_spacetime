@@ -45,14 +45,7 @@ export interface ActorCondition {
 }
 
 export type ActionReason =
-  | "far"
-  | "blocked"
-  | "stand-up"
-  | "leave-helm"
-  | "way"
-  | "space"
-  | "aboard"
-  | "object";
+  "far" | "blocked" | "stand-up" | "way" | "space" | "aboard" | "object";
 /** In the order in which they are checked. `object` brings its own words. */
 export const ACTION_REASON_TEXT: Record<
   Exclude<ActionReason, "object">,
@@ -63,7 +56,6 @@ export const ACTION_REASON_TEXT: Record<
   space: "Only from outside",
   far: "Too far away",
   "stand-up": "Stand up first",
-  "leave-helm": "Leave the helm first",
   blocked: "Something is in the way",
 };
 
@@ -170,12 +162,15 @@ function refusal(
   // Out of reach on foot as well: then getting up alone would not help.
   if (!(offer.distanceM <= (reach ?? offer.reachM) - REACH_MARGIN_M))
     return "far";
-  if (reach === undefined) return pose === "helm" ? "leave-helm" : "stand-up";
+  if (reach === undefined) return "stand-up";
   if (way === "link" && !rules.link.has(verb)) return "way";
   if (offer.blocked) return "blocked";
   return offer.refusal ? "object" : undefined;
 }
 
+/** Nobody walks about at the helm. What only hands can do elsewhere is left out there: a grey
+ * row on everything aboard would say nothing. What the ship itself does keeps its reason. */
+const HANDS = new Set<ActionReason>(["far", "blocked", "stand-up"]);
 /** The list for one object, in the order in which the object offers it. */
 export function objectActions(
   offers: readonly OfferedAction[],
@@ -192,6 +187,8 @@ export function objectActions(
     // Nobody is told that they cannot get up from a chair they do not sit on.
     if (own && !own.includes(actor.pose)) return [];
     const reason = refusal(offer, actor, rules);
+    if (actor.pose === "helm" && verb !== "salvage" && HANDS.has(reason!))
+      return [];
     if (reason)
       return [
         {
@@ -212,31 +209,6 @@ export function objectActions(
 export const defaultAction = (actions: readonly ObjectAction[]) =>
   actions.find(({ key }) => key === "E");
 
-/** The way up, at the end of every other list of somebody who sits: the key
- * always does something, and "Stand up first" has its answer beside it. */
-export function withStandUp(
-  offers: readonly OfferedAction[],
-  actor: ActorCondition,
-): readonly OfferedAction[] {
-  const verb =
-    actor.pose === "helm"
-      ? "leave-helm"
-      : actor.pose === "seated" || actor.pose === "lying"
-        ? "stand"
-        : undefined;
-  if (!verb || offers.some((offer) => offer.verb === verb)) return offers;
-  return [
-    ...offers,
-    {
-      id: verb,
-      verb,
-      label: verb === "stand" ? "Stand up" : "Leave the helm",
-      distanceM: 0,
-      reachM: 1,
-    },
-  ];
-}
-
 // --------------------------------------------------------- which object is meant
 
 export interface ActionTarget {
@@ -248,13 +220,15 @@ export interface ActionTarget {
   usable: boolean;
   /** The seat or the helm the character is in. */
   own?: boolean;
+  /** It hangs in the own beam: until something else is asked for, it is what is meant. */
+  held?: boolean;
   /** Higher wins among unpointed near targets (e.g. airlock cycle over locker). */
   priority?: number;
 }
 export interface TargetChoice {
   id: string;
   /** `near`: nobody asked for it, so only its first action is shown. */
-  by: "selected" | "pointer" | "near";
+  by: "selected" | "pointer" | "held" | "near";
 }
 /** The pointer passes over many things: only what is about this near answers. */
 export const POINTER_M = 4;
@@ -265,8 +239,8 @@ const STAY_M = 0.35;
 
 /**
  * The object the tooltip belongs to. First what was clicked, from any distance;
- * then what is under the pointer; then the own seat; then the nearest usable
- * thing in front. That last choice stays until another one is clearly better,
+ * then what is under the pointer; then the own seat; then what the own beam
+ * holds; then the nearest usable thing in front. That last choice stays until another one is clearly better,
  * so it does not jump between two lockers.
  */
 export function chooseActionTarget(input: {
@@ -286,6 +260,8 @@ export function chooseActionTarget(input: {
     return { id: under.id, by: "pointer" };
   const own = targets.find((t) => t.own);
   if (own) return { id: own.id, by: "near" };
+  const held = targets.find((t) => t.held && t.usable);
+  if (held) return { id: held.id, by: "held" };
   const cost = (t: ActionTarget) =>
     t.distanceM + (BEHIND_M * (1 - Math.cos(t.bearing - facing))) / 2;
   const prio = (t: ActionTarget) => t.priority ?? 0;

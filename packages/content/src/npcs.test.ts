@@ -4,6 +4,8 @@ import {
   NPC_MANNERS,
   hearPeople,
   isSourcedName,
+  type NpcManner,
+  type NpcReaction,
   npcIn,
   npcProfile,
   npcsOf,
@@ -102,6 +104,18 @@ it("has something to say for everybody on every occasion, and not only one thing
       expect(first, `${npc.id} ${on}`).toBeDefined();
       expect(npcRemark(npc, on, 0, [first.id])!.id).not.toBe(first.id);
     }
+});
+
+it("nobody who is friendly to players grumbles at them, and nobody wary is sweet", () => {
+  const words = (manner: NpcManner, reaction: NpcReaction) =>
+    everybody.flatMap((npc) =>
+      Array.from({ length: 60 }, (_, i) =>
+        npcRemark({ ...npc, manner, reaction }, "greet", i * 20_000)!,
+      ).flatMap((r) => r.manners ?? []),
+    );
+  expect(new Set(words("grumpy", "friendly"))).toEqual(new Set(["gentle"]));
+  expect(words("cheerful", "wary")).toContain("grumpy");
+  expect(words("cheerful", "wary")).not.toContain("cheerful");
 });
 
 it("asks nobody in where there is no room, and claims nothing about the player", () => {

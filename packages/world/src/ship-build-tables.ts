@@ -106,6 +106,8 @@ export const shipBuildQueue = table(
     materialsRevision: t.u32(),
     createdMicros: t.i64(),
     revision: t.u64(),
+    /** JSON of `ShipStores`: fuel and charge of what came out, until a later step has room for them. */
+    heldJson: t.string().default(""),
   },
 );
 

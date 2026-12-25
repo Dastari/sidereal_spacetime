@@ -1,0 +1,28 @@
+{
+  "air-loss": {
+    "channels": 1,
+    "count": 4,
+    "frames": 77760,
+    "mp3": {
+      "bytes": 65300,
+      "sha256": "2762bebb1d3314795beee05dc96cac79f0a910bffd80c7a7a6cb69a5fda9d9e6"
+    },
+    "opus": {
+      "bytes": 55892,
+      "sha256": "c29705fec7ceb9b7d92789b692e2041be4ce97d424afd0deaf69ec6ce7bc1a72"
+    }
+  },
+  "departure": {
+    "channels": 1,
+    "count": 4,
+    "frames": 57120,
+    "mp3": {
+      "bytes": 48260,
+      "sha256": "a7a2b561af3b04784d805d6b0ff05d99095939931f1aa3eea3d0899027a18721"
+    },
+    "opus": {
+      "bytes": 40621,
+      "sha256": "6118c7b8ef94940603bcd36ee0fd704253b38d718ca1cafdd1fac0636aa21dd5"
+    }
+  }
+}

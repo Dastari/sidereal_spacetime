@@ -8,7 +8,6 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import {
-  recordStationBaseRevision,
   stationPlanErrors,
   type StationAccess,
   type StationDoor,
@@ -26,21 +25,23 @@ import {
   stationServiceFixtures,
 } from "@sidereal/content/station-services";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
+import type { StationFurnishRow } from "@sidereal/content/station-furnish";
 import type { DraftChange, DraftDetail, DraftProblem } from "./developer-draft";
 import { stableStringify } from "./layout-geometry";
+import {
+  DEVELOPER_STATION_REVISION_BASE,
+  STATION_ID,
+} from "./station-blueprint";
+import {
+  furnitureFaults,
+  furnitureNeeded,
+  readFurnitureRows,
+  roomRows,
+  withRoomFurniture,
+} from "./station-dress";
+import { outsideFaults } from "./station-place";
 
-export const DEVELOPER_STATION_WORKSPACE = "developer:station";
-export const STATION_BLUEPRINT_SCHEMA = "sidereal.station-plan-blueprint.v1";
-/**
- * Revision namespace boundary separating shipped authored station plans
- * (`1 .. 999_999`) from developer-published revisions (`1_000_001+`, still well
- * inside `u32`). This makes a collision impossible when the game later ships a
- * higher authored revision number.
- */
-export const DEVELOPER_STATION_REVISION_BASE = 1_000_000;
-
-export const isDeveloperStationRevision = (revision: number): boolean =>
-  revision >= DEVELOPER_STATION_REVISION_BASE;
+export * from "./station-blueprint";
 
 export function formatStationRevision(revision: number): string {
   if (revision >= DEVELOPER_STATION_REVISION_BASE) {
@@ -131,40 +132,6 @@ export function plainStationPlanError(plan: StationPlan, raw: string): string {
   return raw;
 }
 
-export function parseStationPlanBlueprint(canonical: string): StationPlan {
-  const parsed = JSON.parse(canonical) as {
-    schema?: unknown;
-    baseRevision?: unknown;
-    plan?: unknown;
-  } | null;
-  if (!parsed || parsed.schema !== STATION_BLUEPRINT_SCHEMA || !parsed.plan) {
-    throw new Error("This published blueprint does not contain a station plan");
-  }
-  const plan = parseStationPlanJson(JSON.stringify(parsed.plan));
-  const rawBase =
-    typeof parsed.baseRevision === "number" &&
-    Number.isInteger(parsed.baseRevision) &&
-    parsed.baseRevision > 0
-      ? parsed.baseRevision
-      : typeof plan.baseRevision === "number" &&
-          Number.isInteger(plan.baseRevision) &&
-          plan.baseRevision > 0
-        ? plan.baseRevision
-        : 1;
-  const withBase: StationPlan =
-    plan.revision >= DEVELOPER_STATION_REVISION_BASE
-      ? { ...plan, baseRevision: rawBase }
-      : plan;
-  if (withBase.baseRevision !== undefined) {
-    recordStationBaseRevision(
-      withBase.id,
-      withBase.revision,
-      withBase.baseRevision,
-    );
-  }
-  return withBase;
-}
-
 export type StationRoomPatch = Partial<
   Pick<
     StationRoom,
@@ -210,12 +177,18 @@ export type StationCommand =
       readonly id: string;
       readonly patch: StationFixturePatch;
     }
-  | { readonly do: "remove-fixture"; readonly id: string };
+  | { readonly do: "remove-fixture"; readonly id: string }
+  /** All furniture of a room at once. `null`: what ships with the plan. */
+  | {
+      readonly do: "set-furniture";
+      readonly room: string;
+      readonly rows: readonly StationFurnishRow[] | null;
+    };
 
 export type StationDraftChange = DraftChange<StationPlan, StationCommand>;
 export type StationDraftDetail = DraftDetail<StationPlan>;
 
-const ID_RE = /^[a-z0-9][a-z0-9._:-]{0,79}$/i;
+const ID_RE = STATION_ID;
 const DOOR_KINDS: readonly StationDoorKind[] = [
   "arch",
   "window",
@@ -319,32 +292,6 @@ const isRect = (v: unknown): v is StationRect =>
   v[2] > v[0] &&
   v[3] > v[1];
 
-export function parseStationPlanJson(json: string): StationPlan {
-  const parsed: unknown = JSON.parse(json);
-  if (!isRecord(parsed) || parsed.schema !== "sidereal.station-plan.v1")
-    throw new Error("Expected a sidereal.station-plan.v1 station plan");
-  if (typeof parsed.id !== "string" || !ID_RE.test(parsed.id))
-    throw new Error("Station plan id is missing or invalid");
-  if (typeof parsed.name !== "string" || !parsed.name.trim())
-    throw new Error("Station plan name is missing");
-  for (const key of [
-    "districts",
-    "wings",
-    "joints",
-    "rooms",
-    "doors",
-    "links",
-    "berths",
-    "lanes",
-    "routes",
-    "fixtures",
-  ] as const) {
-    if (!Array.isArray(parsed[key]))
-      throw new Error(`Station plan is missing ${key}`);
-  }
-  return parsed as unknown as StationPlan;
-}
-
 export function canonicalStationPlanJson(plan: StationPlan): string {
   return stableStringify(plan);
 }
@@ -357,8 +304,23 @@ export function stationPlanHash(plan: StationPlan): string {
   );
 }
 
-/** Validates a station plan against `stationPlanErrors` and protected live-row IDs. */
+const checked = new WeakMap<
+  StationPlan,
+  { readonly baseline?: StationPlan; readonly problems: DraftProblem[] }
+>();
+/** Validates a station plan against `stationPlanErrors`, protected live-row IDs, and the rules for
+ * the rooms that differ from the baseline: their furniture, and what lies before their walls. */
 export function validateStationDraft(
+  plan: StationPlan,
+  baseline?: StationPlan,
+): DraftProblem[] {
+  const known = checked.get(plan);
+  if (known && known.baseline === baseline) return known.problems;
+  const problems = findProblems(plan, baseline);
+  checked.set(plan, { baseline, problems });
+  return problems;
+}
+function findProblems(
   plan: StationPlan,
   baseline?: StationPlan,
 ): DraftProblem[] {
@@ -402,8 +364,41 @@ export function validateStationDraft(
         });
       }
     }
+    if (!out.length)
+      for (const room of plan.rooms) {
+        const old = baseline.rooms.find((r) => r.id === room.id);
+        if (old && sameRoom(baseline, plan, old, room)) continue;
+        const had = new Set(
+          (old ? roomFaults(baseline, old) : []).map((f) => f.key),
+        );
+        for (const { key, text } of roomFaults(plan, room))
+          if (!had.has(key))
+            out.push({ code: key, text, piece: room.id, severity: "error" });
+      }
   }
   return out;
+}
+
+const roomFaults = (plan: StationPlan, room: StationRoom) => [
+  ...outsideFaults(plan, room),
+  ...furnitureFaults(plan, room),
+];
+/** Nothing about the room itself, its doors, fixtures and furniture was changed. */
+function sameRoom(
+  a: StationPlan,
+  b: StationPlan,
+  was: StationRoom,
+  now: StationRoom,
+) {
+  const of = (plan: StationPlan, room: StationRoom) =>
+    stableStringify([
+      room.rect,
+      plan.doors.filter((d) => d.a === room.id || d.b === room.id),
+      plan.fixtures.filter((f) => f.room === room.id),
+    ]);
+  return (
+    roomRows(a, was.id) === roomRows(b, now.id) && of(a, was) === of(b, now)
+  );
 }
 
 function readOuterEdges(raw: unknown): StationOuterEdge[] | undefined {
@@ -698,6 +693,14 @@ export function readStationCommands(raw: unknown): StationCommand[] {
         if (typeof item.id !== "string" || !ID_RE.test(item.id))
           throw new Error("Invalid fixture id");
         return { do: "remove-fixture", id: item.id };
+      case "set-furniture":
+        if (typeof item.room !== "string" || !ID_RE.test(item.room))
+          throw new Error("Invalid room id");
+        return {
+          do: "set-furniture",
+          room: item.room,
+          rows: item.rows === null ? null : readFurnitureRows(item.rows),
+        };
       default:
         throw new Error(`Unknown station command "${item.do}"`);
     }
@@ -832,6 +835,7 @@ export function editStation(
   let rooms = [...before.rooms];
   let doors = [...before.doors];
   let fixtures = [...before.fixtures];
+  const furniture = new Map<string, readonly StationFurnishRow[] | undefined>();
   const undo: StationCommand[] = [];
 
   const reject = (text: string, piece?: string): StationEditResult => ({
@@ -1000,12 +1004,58 @@ export function editStation(
         undo.unshift({ do: "add-fixture", fixture: old });
         break;
       }
+      case "set-furniture": {
+        const known = furniture.has(cmd.room)
+          ? furniture.get(cmd.room)
+          : before.furnish?.rooms[cmd.room];
+        undo.unshift({
+          do: "set-furniture",
+          room: cmd.room,
+          rows: known ?? null,
+        });
+        furniture.set(cmd.room, cmd.rows ?? undefined);
+        break;
+      }
     }
   }
 
-  const next: StationPlan = { ...before, rooms, doors, fixtures };
-  const problems = validateStationDraft(next, options.baseline ?? before);
+  let next: StationPlan = { ...before, rooms, doors, fixtures };
+  // What hangs on a wall and hides a print follows from the walls too.
+  for (const room of rooms) {
+    const old = before.rooms.find((r) => r.id === room.id),
+      own = before.furnish?.rooms[room.id];
+    if (
+      own &&
+      !furniture.has(room.id) &&
+      old &&
+      stableStringify(old.rect) !== stableStringify(room.rect)
+    )
+      furniture.set(room.id, own);
+  }
+  for (const [id, rows] of furniture) {
+    const room =
+      rooms.find((r) => r.id === id) ?? before.rooms.find((r) => r.id === id);
+    if (!room) return reject(`Room "${id}" does not exist`, id);
+    next = withRoomFurniture(
+      next,
+      room,
+      rooms.includes(room) ? rows : undefined,
+    );
+  }
+  const errors = validateStationDraft(next, options.baseline ?? before),
+    // Only what a step makes worse is refused.
+    had = errors.length
+      ? new Set(
+          validateStationDraft(before, options.baseline).map((p) => p.text),
+        )
+      : undefined,
+    problems = errors.filter((p) => !had!.has(p.text));
   if (problems.length) return { ok: false, problems };
+  for (const [id] of furniture) {
+    const needed =
+      rooms.some((r) => r.id === id) && furnitureNeeded(before, next, id);
+    if (needed) return reject(needed, id);
+  }
   return { ok: true, document: next, undo, problems: [] };
 }
 
@@ -1041,11 +1091,51 @@ export function stationStepWords(
         const f = before.fixtures.find((x) => x.id === c.id);
         return `Removed fixture ${f?.text || c.id}`;
       }
+      case "set-furniture": {
+        const name =
+          before.rooms.find((r) => r.id === c.room)?.name ?? "the new room";
+        return `${furnitureWords(roomRows(before, c.room), c.rows ?? []) || "Furniture"} in ${name}`;
+      }
     }
   });
   return words.length > 1
     ? `${words[0]} and ${words.length - 1} more`
     : (words[0] ?? "");
+}
+
+/** "2 moved, 1 more": what happened to the furniture of a room. */
+export function furnitureWords(
+  was: readonly StationFurnishRow[],
+  now: readonly StationFurnishRow[],
+): string {
+  const left = new Map<string, number>(),
+    names = new Map<string, number>(),
+    count = (of: Map<string, number>, key: string, n: number) =>
+      of.set(key, (of.get(key) ?? 0) + n);
+  for (const row of was) {
+    count(left, JSON.stringify(row), 1);
+    count(names, row[0], -1);
+  }
+  let other = 0;
+  for (const row of now) {
+    const key = JSON.stringify(row),
+      n = left.get(key) ?? 0;
+    if (n) left.set(key, n - 1);
+    else other++;
+    count(names, row[0], 1);
+  }
+  let more = 0,
+    fewer = 0;
+  for (const n of names.values())
+    if (n > 0) more += n;
+    else fewer -= n;
+  return [
+    more && `${more} added`,
+    fewer && `${fewer} removed`,
+    other > more && `${other - more} moved`,
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 export interface StationDiffEntry {
@@ -1142,19 +1232,21 @@ export function stationComparison(
       changes.push({
         id: `door-add:${d.id}`,
         group: "Doors",
-        label: `Added door ${d.id}`,
+        label: `Added door ${stationDoorName(after, d)}`,
         after: `${d.kind} (${d.width} m)`,
       });
-      lines.push(`Adds ${d.kind} door ${d.id} between ${d.a} and ${d.b}`);
+      lines.push(`Adds ${d.kind} door between ${stationDoorName(after, d)}`);
     } else if (stableStringify(prev) !== stableStringify(d)) {
       changes.push({
         id: `door-mod:${d.id}`,
         group: "Doors",
-        label: `Door ${d.id}`,
+        label: `Door ${stationDoorName(after, d)}`,
         before: `${prev.kind} (${prev.width} m)`,
         after: `${d.kind} (${d.width} m)`,
       });
-      lines.push(`Updates door ${d.id} (${prev.kind} → ${d.kind})`);
+      lines.push(
+        `Updates door ${stationDoorName(after, d)} (${prev.kind} → ${d.kind})`,
+      );
     }
   }
   for (const d of before.doors) {
@@ -1162,11 +1254,26 @@ export function stationComparison(
       changes.push({
         id: `door-rem:${d.id}`,
         group: "Doors",
-        label: `Removed door ${d.id}`,
+        label: `Removed door ${stationDoorName(before, d)}`,
         before: `${d.kind} (${d.width} m)`,
       });
-      lines.push(`Removes door ${d.id}`);
+      lines.push(`Removes door ${stationDoorName(before, d)}`);
     }
+  }
+
+  for (const room of after.rooms) {
+    const was = roomRows(before, room.id),
+      now = roomRows(after, room.id),
+      words = was === now ? "" : furnitureWords(was, now);
+    if (!words) continue;
+    changes.push({
+      id: `furniture:${room.id}`,
+      group: "Furniture",
+      label: room.name,
+      before: `${was.length} pieces`,
+      after: words,
+    });
+    lines.push(`Furniture in ${room.name}: ${words}`);
   }
 
   const oldFix = new Map(before.fixtures.map((f) => [f.id, f]));

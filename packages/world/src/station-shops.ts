@@ -336,9 +336,9 @@ const itemRef = (row: Item) => ({
   frameId: row.containerId,
 });
 /** A new pack is empty, and so is a new canister. */
-function storageOf(
+export function storageOf(
   d: InventoryDefinition,
-  item: Item,
+  item: Pick<Item, "id" | "characterId">,
   uuid: () => string,
 ): Container | undefined {
   if (!d.storage && !d.reservoir) return undefined;

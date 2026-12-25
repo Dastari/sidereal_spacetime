@@ -40,8 +40,10 @@ import { isPlayerCargoSizeClass } from "@sidereal/content/cargo-containers";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { conditionOf } from "@sidereal/sim/combat-damage";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
+import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
+import { isTestCopy } from "./armoury";
 import { canReadGame } from "./auth";
 import { crateInStationBeam } from "./cargo-in-beam";
 import { gridStorageOf } from "./grid-storage";
@@ -55,7 +57,11 @@ import { acceptedStationVisitorAccess } from "./construction-passenger-views";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { itemDefinitions } from "./item-definitions";
-import { recordItemMove, type LifecycleCause } from "./lifecycle";
+import {
+  recordItemMove,
+  recordLifecycleEvent,
+  type LifecycleCause,
+} from "./lifecycle";
 import { createRoll, forgetRoll } from "./item-rolls";
 import { bindPickedUp, holdsBoundItem, requireBoundMove } from "./item-binding";
 import { spaceObserver } from "./shared-world-views";
@@ -1106,6 +1112,25 @@ function roomFor(
   return { placement };
 }
 
+/** The contents of a container changed: its revisions, and the weight of the ship it is in. */
+function crateChanged(ctx: Context, containerId: string, shipId: string) {
+  const crate = ctx.db.shipCargoContainer?.id.find(containerId);
+  if (crate)
+    ctx.db.shipCargoContainer.id.update({
+      ...crate,
+      revision: crate.revision + 1n,
+      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+  const scope = ctx.db.inventoryContainerScope?.containerId.find(containerId);
+  if (scope)
+    ctx.db.inventoryContainerScope.containerId.update({
+      ...scope,
+      revision: scope.revision + 1n,
+    });
+  if (shipId && ctx.db.constructionFlightBinding)
+    markShipFlightDirty(ctx, shipId);
+}
+
 /** Goods go from a pile into a container, whoever carries them: by hand, in a beam or with a
  * drone. Room, weight and the records are the same for all. Says why, if they do not fit. */
 function stow(
@@ -1119,7 +1144,6 @@ function stow(
   const { dest, ownerId, carried, shipId, cause } = to;
   const { placement, refusal } = roomFor(ctx, item, to);
   if (refusal !== undefined) return { refusal };
-  const cargoRow = ctx.db.shipCargoContainer?.id.find(dest.id);
 
   // Atomic commit preserving exact item UUID.
   const moved: ItemRow = {
@@ -1165,19 +1189,7 @@ function stow(
     revision: nextSalvageRevision,
   });
 
-  if (cargoRow) {
-    ctx.db.shipCargoContainer.id.update({
-      ...cargoRow,
-      revision: cargoRow.revision + 1n,
-      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-    });
-  }
-  if (destScope) {
-    ctx.db.inventoryContainerScope.containerId.update({
-      ...destScope,
-      revision: destScope.revision + 1n,
-    });
-  }
+  crateChanged(ctx, dest.id, shipId);
   if (ownerId && ctx.db.inventoryState) {
     const state = ctx.db.inventoryState.characterId.find(ownerId);
     if (state)
@@ -1187,10 +1199,8 @@ function stow(
       });
   }
 
-  if (ctx.db.constructionFlightBinding) {
-    if (shipId) markShipFlightDirty(ctx, shipId);
-    if (ownerId) markCharacterFlightDirty(ctx, ownerId);
-  }
+  if (ownerId && ctx.db.constructionFlightBinding)
+    markCharacterFlightDirty(ctx, ownerId);
   return { revision: nextSalvageRevision };
 }
 
@@ -1206,6 +1216,127 @@ export function shipHolds(ctx: Pick<Context, "db">, shipId: string) {
 /** Why a ship without holds takes nothing aboard. */
 export const NO_HOLD = "This ship has no crate on its cargo grid";
 
+/** What tells two stacks of the same goods apart: the revisions they are pinned to, a roll or a
+ * mark of its own. Goods like that keep their own cell. */
+function plainStack(ctx: Pick<Context, "db">, item: ItemRow) {
+  if (item.equipmentSlot || item.characterId) return undefined;
+  if (ctx.db.itemRoll?.itemId.find(item.id) || isTestCopy(ctx, item.id))
+    return undefined;
+  const pin = ctx.db.inventoryItemPin?.itemId.find(item.id);
+  return `${item.definitionId}:${pin?.itemRevision ?? ""}:${pin?.weaponRevision ?? ""}`;
+}
+/** How much of an item joins the open stacks of a container, and which. */
+function openStacks(
+  ctx: Pick<Context, "db">,
+  item: ItemRow,
+  dest: ContainerRow,
+): { stack: ItemRow; units: number }[] {
+  if (!ctx.db.contentDefinition) return [];
+  const defs = itemDefinitions(ctx),
+    def = defs.find(item),
+    kind = def && (def.maxStack ?? 1) > 1 ? plainStack(ctx, item) : undefined;
+  if (!def || !kind) return [];
+  let most = def.maxStack ?? 1;
+  const policy = ctx.db.inventoryContainerSlotPolicy?.containerId.find(dest.id);
+  if (policy)
+    most = Math.min(
+      most,
+      parseContainerSlotPolicy(policy.policyJson, dest)?.maxQuantityPerSlot ??
+        0,
+    );
+  const open = itemsInContainer(ctx, dest.id).filter(
+    (stack) =>
+      stack.definitionId === item.definitionId &&
+      (stack.quantity ?? 1) < most &&
+      plainStack(ctx, stack) === kind,
+  );
+  if (!open.length) return [];
+  let left = item.quantity ?? 1;
+  if (def.massKg > 0)
+    left = Math.min(
+      left,
+      Math.floor(
+        (dest.maxMassKg - containerMassKg(ctx, defs, dest.id) + 1e-8) /
+          def.massKg,
+      ),
+    );
+  const joins = [];
+  for (const stack of open) {
+    if (left <= 0) break;
+    const units = Math.min(left, most - (stack.quantity ?? 1));
+    joins.push({ stack, units });
+    left -= units;
+  }
+  return joins;
+}
+/** Goods fill the open stacks of a crate before they take a cell of their own (#1241). Returns
+ * what is left of the item, `undefined` when all of it went in. */
+function fillStacks(
+  ctx: Context,
+  salvageId: string,
+  item: ItemRow,
+  dest: ContainerRow,
+  shipId: string,
+  cause: LifecycleCause,
+): ItemRow | undefined {
+  const joins = openStacks(ctx, item, dest);
+  if (!joins.length) return item;
+  const pins = ctx.db.inventoryItemPin,
+    source = pins?.itemId.find(item.id)?.source;
+  let left = item.quantity ?? 1;
+  const tell = (
+    { id, definitionId, containerId }: ItemRow,
+    kind: "object.updated" | "object.destroyed",
+    facts: Record<string, string | number>,
+  ) => {
+    if (!ctx.db.objectLifecycle) return;
+    const ref = {
+      objectId: id,
+      objectKind: "item" as const,
+      definitionRef: definitionId,
+      frameId: containerId,
+    };
+    recordLifecycleEvent(ctx, ref, kind, cause, facts);
+  };
+  for (const { stack, units } of joins) {
+    const quantity = (stack.quantity ?? 1) + units;
+    left -= units;
+    ctx.db.inventoryItem.id.update({ ...stack, quantity });
+    const member = ctx.db.inventoryItemMembership?.itemId.find(stack.id);
+    if (member)
+      ctx.db.inventoryItemMembership.itemId.update({
+        ...member,
+        revision: member.revision + 1n,
+      });
+    // As when stacks are put together by hand: one crafted part makes the stack crafted.
+    const pin = pins?.itemId.find(stack.id);
+    if (pin && source === CRAFTED_ITEM_SOURCE && pin.source !== source)
+      pins.itemId.update({ ...pin, source });
+    tell(stack, "object.updated", {
+      quantity,
+      mergedFrom: item.id,
+      added: units,
+    });
+  }
+  const rest = left > 0 ? { ...item, quantity: left } : undefined;
+  if (rest) {
+    ctx.db.inventoryItem.id.update(rest);
+    tell(item, "object.updated", { quantity: left });
+  } else {
+    ctx.db.inventoryItem.id.delete(item.id);
+    ctx.db.inventoryItemMembership?.itemId.delete(item.id);
+    pins?.itemId.delete(item.id);
+    tell(item, "object.destroyed", {
+      reason: "merged",
+      mergedInto: joins[joins.length - 1].stack.id,
+    });
+  }
+  const pile = ctx.db.salvageContainer.id.find(salvageId)!;
+  ctx.db.salvageContainer.id.update({ ...pile, revision: pile.revision + 1n });
+  crateChanged(ctx, dest.id, shipId);
+  return rest;
+}
+
 /** Something in the pile would fit into the hold of this ship. */
 export function holdHasRoom(ctx: Context, pile: SalvageRow, shipId: string) {
   const holds = shipHolds(ctx, shipId);
@@ -1214,7 +1345,8 @@ export function holdHasRoom(ctx: Context, pile: SalvageRow, shipId: string) {
       !item.characterId &&
       holds.some(
         (dest) =>
-          !!roomFor(ctx, item, { dest, ownerId: "", carried: false }).placement,
+          !!roomFor(ctx, item, { dest, ownerId: "", carried: false })
+            .placement || openStacks(ctx, item, dest).length > 0,
       ),
   );
 }
@@ -1251,12 +1383,17 @@ export function collectPile(
       if (cause.actorId) tookSalvage(ctx, cause.actorId, pile, moved);
       return { moved, done: false };
     }
+    let rest: ItemRow | undefined = item;
+    for (const dest of holds)
+      rest &&= fillStacks(ctx, salvageId, rest, dest, shipId, cause);
+    if (rest?.quantity !== item.quantity) moved++;
+    if (!rest) continue;
     for (const dest of holds) {
       // Every move counts up the revision of the pile.
       const now = ctx.db.salvageContainer.id.find(salvageId)!;
       const to = { dest, ownerId: "", carried: false, shipId, cause };
-      if (stow(ctx, now, item, to).refusal === undefined) {
-        moved++;
+      if (stow(ctx, now, rest, to).refusal === undefined) {
+        if (rest === item) moved++;
         break;
       }
     }

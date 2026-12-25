@@ -34,6 +34,8 @@ export interface ItemPresentationSource {
   /** "bound": the viewer's own for good. "test": goes back when they leave the station. */
   hold?(instance: ItemInstanceRef): "bound" | "test" | undefined;
   roll?(instance: ItemInstanceRef): ItemRollView | undefined;
+  /** Level of the viewer's character. */
+  level?(): number | undefined;
   item(instance: ItemInstanceRef): InventoryDefinition | undefined;
   weapon(instance: ItemInstanceRef): WeaponDefinition | undefined;
 }
@@ -90,6 +92,8 @@ export function itemRollOf(
 ): ItemRollView | undefined {
   return instance && source?.roll?.(instance);
 }
+/** Level of the viewer's character, or undefined before the server has sent it. */
+export const viewerLevel = () => source?.level?.();
 export const itemHoldOf = (instance: ItemInstanceRef | undefined) =>
   instance && source?.hold?.(instance);
 /** Putting this item on would make it the viewer's own for good. */

@@ -48,6 +48,7 @@ import { setUpShelves } from "./station-economy";
 import { keptWithShip, noteShipIssue } from "./ship-kept-material";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
+import { devicesOf, tanksOf } from "./ship-running";
 import { placeOnStation } from "./station-plan-host";
 import { keepFreight, loadFreight } from "./station-freight";
 import { insertPart } from "./ship-parts-kept";
@@ -818,6 +819,40 @@ it("preserves crafted provenance on cancel both away from station and through st
   expect(db().inventoryItemPin.itemId.find(loadedAlloy.id)?.source).toBe(
     CRAFTED_ITEM_SOURCE,
   );
+
+  // A pack that was made and left lying on a machine has its room and its roll in the crate too (#1436).
+  world.harness.withReducerTx(session.auth, (ctx) => {
+    const actor = ctx.db.character.id.find(me)!;
+    keepFreight(
+      ctx,
+      actor,
+      STATION,
+      "wardrobe-study-eva-pilot-back",
+      "common",
+      1,
+      undefined,
+      CRAFTED_ITEM_SOURCE,
+    );
+    const [{ id: freightId }] = [
+      ...ctx.db.stationFreight.by_character.filter(me),
+    ].filter((f: any) => f.definitionId === "wardrobe-study-eva-pilot-back");
+    loadFreight(
+      ctx,
+      actor,
+      STATION,
+      { freightId, shipId: S },
+      `load-pack-${++ops}`,
+    );
+  });
+  const pack = [...db().inventoryItem.iter()].find(
+    (i: any) =>
+      i.definitionId === "wardrobe-study-eva-pilot-back" && !i.characterId,
+  )!;
+  expect(db().itemRoll.itemId.find(pack.id)).toMatchObject({ makerId: me });
+  const inside = [...db().inventoryContainer.iter()].filter(
+    (c: any) => c.parentItemId === pack.id,
+  );
+  expect(inside).toMatchObject([{ kind: "grid", shipId: S }]);
 }, 120_000);
 
 it("refuses cancel away from a station when containers are full instead of overlapping at (0,0) (#986)", () => {
@@ -1046,6 +1081,29 @@ it("builds an exterior hull tile via the drone build queue and applies it to the
   );
 }, 120_000);
 
+it("an order that takes the floor from under a crate is refused at once, not halfway", () => {
+  const { doc } = shipPrefabBinding(db(), S)!,
+    crates = [...db().shipCargoContainer.by_ship.filter(S)],
+    hold = doc.rooms.find(
+      ({ rect: r }) =>
+        crates[0]!.x >= r[0] &&
+        crates[0]!.x < r[2] &&
+        crates[0]!.y >= r[1] &&
+        crates[0]!.y < r[3],
+    )!;
+  const expectedInstanceRevision = instance().revision;
+  expect(() =>
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.startShipBuildQueue(ctx, {
+        ...{ shipId: S, expectedInstanceRevision },
+        commandsJson: JSON.stringify([{ do: "room-remove", id: hold.id }]),
+        operationId: `crate-queue-${++ops}`,
+      }),
+    ),
+  ).toThrow(/in the way/);
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+}, 120_000);
+
 it("drone build queue builds a stamped room with auto-door, pressurized air, and walkability (#940, #986)", () => {
   const binding = shipPrefabBinding(db(), S)!;
   const bayCells: [number, number][] = [
@@ -1117,6 +1175,67 @@ it("drone build queue builds a stamped room with auto-door, pressurized air, and
   ).toBe(true);
   const atmos = [...db().prefabCompartmentAtmosphere.by_ship.filter(S)];
   expect(atmos.every((a: any) => a.pressureKpa > 90 && !a.vented)).toBe(true);
+}, 120_000);
+
+it("a machine that comes out and goes in again is not paid out as well, and its fuel and charge come back", () => {
+  const binding = shipPrefabBinding(db(), S)!,
+    unit = binding.doc.mounts.find((m) => m.component === "battery.sm")!,
+    tank = binding.doc.mounts.find((m) =>
+      m.component.startsWith("fuel-tank."),
+    )!;
+  const again = [unit, tank].flatMap((m) => [
+    { do: "remove" as const, id: m.id },
+    {
+      ...{ do: "place" as const, id: `${m.id}-again`, what: m.component },
+      ...{ at: [m.at[0], m.at[1]] as [number, number] },
+      turn: "fore" as const,
+    },
+  ]);
+  const fuelL = () =>
+    tanksOf(db(), S).reduce((sum, t) => sum + t.remainingL, 0);
+  const chargeJ = () =>
+    devicesOf(db(), S).reduce((sum, d) => sum + d.energyJ, 0);
+  const full = { fuelL: fuelL(), chargeJ: chargeJ() };
+  expect(full.fuelL).toBeGreaterThan(300);
+  expect(full.chargeJ).toBeGreaterThan(0);
+  // Something else too, or the ship would not change at all.
+  const loose = binding.doc.fixtures!.find(
+    ({ id }) =>
+      editVessel(binding.doc, [{ do: "remove", id }], {
+        catalog: binding.catalog,
+        profile: PLAYER_PROFILE,
+      }).ok,
+  )!;
+  const cmds = [...again, { do: "remove" as const, id: loose.id }];
+  const expectedInstanceRevision = instance().revision;
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, {
+      ...{ shipId: S, expectedInstanceRevision },
+      ...{ commandsJson: JSON.stringify(cmds) },
+      operationId: `again-queue-${++ops}`,
+    }),
+  );
+  const paidOut = () =>
+    [...db().stationFreight.by_character.filter(me)]
+      .filter((f) => f.definitionId === "part.battery.sm")
+      .reduce((n, f) => n + f.quantity, 0);
+  const had = paidOut();
+  for (let guard = 0; guard < 20; guard++) {
+    const q = db().shipBuildQueue.shipId.find(S);
+    if (!q) break;
+    advanceTo(q.stepFinishesMicros + 1n);
+    const wake = db().shipBuildWake.shipId.find(S)!;
+    operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake }));
+  }
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  const batteries = shipPrefabBinding(db(), S)!.doc.mounts.filter(
+    (m) => m.component === "battery.sm",
+  );
+  expect(batteries).toHaveLength(1);
+  expect(batteries[0]!.id).not.toBe(unit.id);
+  expect(paidOut()).toBe(had);
+  expect(fuelL()).toBeCloseTo(full.fuelL, 3);
+  expect(chargeJ()).toBeGreaterThan(full.chargeJ * 0.9);
 }, 120_000);
 
 it("waits for missing material, pauses on undock/combat without losing progress, and applies #981 scrap rule to damaged pieces", () => {

@@ -195,7 +195,12 @@ import {
   dockingPanel,
   stationDockingScene,
 } from "./station-docking";
-import { createGateCommand, gatePanel, jumpGateScene } from "./jump-gate";
+import {
+  createGateCommand,
+  gatePanel,
+  jumpGateScene,
+  nearerPanel,
+} from "./jump-gate";
 import { createEvaSuitInput } from "./eva-suit-input";
 import { evaDockingForScene, evaTethersForScene } from "./eva-tether-scene";
 import { airlockReadout, pressureWarnings } from "./airlock-readout";
@@ -304,6 +309,7 @@ import { activeMiningNotice, shipMiningTips } from "./mining";
 import { miningForScene } from "./mining-scene";
 import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import {
+  carriedCrate,
   crateTractorOffers,
   engagePersonalTractor,
   ownTractorLink,
@@ -315,7 +321,7 @@ import {
   tractorLanding,
 } from "./tractor-beam-service";
 import { stationTips } from "./station-tips";
-import { hasGridStorage } from "./grid-storage";
+import { cargoCard, hasGridStorage } from "./grid-storage";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
 import { stationHatches } from "@sidereal/sim/station-airlock";
@@ -328,6 +334,7 @@ import {
   stationWayTo,
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
+import { LET_GO } from "@sidereal/sim/supercruise";
 import { levelStart } from "@sidereal/sim/progression";
 import { questLead, shownFrom, type QuestLead } from "./quest-lead";
 import { createQuests } from "./quests";
@@ -365,6 +372,7 @@ import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
 import { readReducedFlash, writeReducedFlash } from "./reduced-flash";
 import { readStationChatter, writeStationChatter } from "./station-chatter";
+import { ideaInSpace, readIdeas, writeIdeas } from "./ideas";
 import {
   activeAppearance,
   activeCharacter,
@@ -373,7 +381,7 @@ import {
   createRosterReader,
   plainError,
 } from "./character-roster";
-import { combatNote, reloadOf, trackReload } from "./combat-status";
+import { combatNote, createReloadClock } from "./combat-status";
 import {
   objectDetails,
   interactionAction,
@@ -608,6 +616,8 @@ export default function App({
   const [flashChoice, setFlashChoice] = useState(readReducedFlash);
   const reducedFlash = flashChoice ?? reducedMotion;
   const [chatter, setChatter] = useState(readStationChatter);
+  const [ideas, setIdeas] = useState(readIdeas);
+  const spaceIdea = useRef<string | undefined>(undefined);
   const [loadedSceneKey, setLoadedSceneKey] = useState<string>();
   const [worldReady, setWorldReady] = useState(false);
   /** The station whose rooms are built and on the picture. */
@@ -625,8 +635,7 @@ export default function App({
   entryBlocked.current = !enteredWorld;
   const pausedRef = useRef(false);
   // HUD-only reload label timing (see combat-status.ts).
-  const reloadingUntil = useRef(0);
-  const reloadSeen = useRef<bigint | undefined>(undefined);
+  const reloadClock = useRef(createReloadClock());
   const medkitClock = useRef(createMedkitClock());
   const abilityClock = useRef(createAbilityClock());
   const repairClock = useRef(createHandRepairClock());
@@ -794,6 +803,7 @@ export default function App({
       openShop: (panel) => openServicePanel(panel),
       closeShop: () => closeServicePanel(),
       failed: (reason) => setError(cargoFailure(reason)),
+      asked: () => setError(""),
       still: () => sceneState.current.reducedMotion ?? false,
       changed: () => gui.current?.invalidate(),
       // The music player that can do this comes with the soundplan.
@@ -828,6 +838,7 @@ export default function App({
         const [row] = connection.current?.db.ownProgress.iter() ?? [];
         return !!row && Number(row.experience) < levelStart(3);
       },
+      idea: () => spaceIdea.current,
       setMusic(track) {
         questMusicRef.current = track;
         syncStoryMusic();
@@ -2324,7 +2335,16 @@ export default function App({
           (row) => row.characterId === actor.id,
         )
       : undefined;
-  trackReload(ownCombatAction, reloadingUntil, reloadSeen);
+  const reloadNow = reloadClock.current.read(
+    ownCombatAction,
+    combat?.weaponItemId
+      ? {
+          itemId: combat.weaponItemId,
+          definitionId: combat.weaponDefinitionId,
+          energy: combat.energy,
+        }
+      : undefined,
+  );
   // Skills at work on bodies in view, own included.
   const abilityCues =
     c && ready && actor?.connected ? [...c.db.visibleAbilityCues.iter()] : [];
@@ -2423,12 +2443,24 @@ export default function App({
   const transit = field?.reason === "" ? field : undefined;
   const fieldRequest = useRef<"enter" | "exit" | undefined>(undefined);
   const previousField = useRef(false);
+  /** Why the field falls together, from the moment it begins. */
+  const fieldFall =
+    transit?.ending && transit.ending !== LET_GO ? transit.ending : undefined;
+  const fieldEnd = fieldFall ?? field?.reason;
   useEffect(() => {
-    if (previousField.current && !transit && seated) {
-      // A missing row is a manual drop or a gap in the view. The autopilot says
-      // itself why it stops.
-      if (field?.reason && field.reason !== "Arrived" && !field.guided)
-        setError("Supercruise ended · " + field.reason);
+    // The autopilot says itself why it stops.
+    if (
+      previousField.current &&
+      seated &&
+      fieldEnd &&
+      fieldEnd !== "Arrived" &&
+      !field?.guided
+    )
+      setError("Supercruise ended · " + fieldEnd);
+  }, [fieldEnd, seated]);
+  useEffect(() => {
+    // Let go, the row is gone at the end and the ship is in ordinary cruise. Every other end brakes it.
+    if (previousField.current && !transit && seated && field?.reason) {
       cruise.cancel();
       refresh((v) => v + 1);
     }
@@ -2750,6 +2782,34 @@ export default function App({
     stations: stationRows,
   });
   questWayRef.current = questWay;
+  // With a berth asked for, or in the middle of a flight, they have something to do.
+  spaceIdea.current =
+    ideas &&
+    c &&
+    ready &&
+    actor?.connected &&
+    ship &&
+    sharedAdmission &&
+    !evaBody &&
+    !berthWay &&
+    !autopilot.active
+      ? ideaInSpace({
+          ship,
+          stations: placesOf(
+            { stations: stationRows, gates: [] },
+            sharedAdmission.systemId,
+          ).map((place) => ({
+            ...place,
+            planId:
+              stationRows.find((row) => row.stationId === place.id)?.planId ??
+              "",
+          })),
+          fields: activeSpaceRegion?.charted ?? [],
+          laser: shipMiningLasers.length > 0,
+          jobs: [...c.db.ownJobs.iter()],
+          nowMicros: Date.now() * 1000,
+        })
+      : undefined;
   const uiState: GameUIState = {
     networkTelemetry: network.read,
     flightTelemetry:
@@ -2965,14 +3025,11 @@ export default function App({
         heldHandheld,
         combat?.weaponItemId,
       ),
-      reload: reloadOf(
-        combat?.weaponDefinitionId,
-        ownCombatAction,
-        reloadingUntil.current,
-      ),
+      reload: reloadNow && { ...reloadNow, canStop: learned("half-load") },
       energy: combat?.energy ?? 0,
       capacity: combat?.capacity ?? 0,
       shotCost: combat?.shotCost ?? 0,
+      kept: combat?.kept,
       lastHit,
     },
     suit: evaSuitRow && {
@@ -3095,6 +3152,7 @@ export default function App({
                 ? `Flight ${compiledPhysics.status}`
                 : "Flight telemetry unavailable",
           transitSpeed: transit?.speed,
+          transitEnding: !!transit?.ending,
           afterburner:
             c && ship
               ? [...c.db.ownAfterburner.iter()].find(
@@ -3148,10 +3206,12 @@ export default function App({
           })()
         : selectedObject?.startsWith("cargo:")
           ? {
+              name: "Cargo",
+              stats: [],
+              ...(c && cargoCard(c.db, selectedObject)),
+              ...propellantSource,
               placementId: selectedObject,
-              name: propellantSource?.name ?? "Cargo",
               category: propellantSource ? "Suit service" : "Storage",
-              stats: propellantSource?.stats ?? [],
               // What it offers stands in the tooltip beside it.
               actions: [],
             }
@@ -3329,6 +3389,7 @@ export default function App({
     reducedMotion,
     reducedFlash,
     chatter,
+    ideas,
     destinations: bodyDestinations(navigationBodies),
   };
 
@@ -3512,6 +3573,7 @@ export default function App({
             !isRackContainer(row.id),
         ),
         cargo: [...c.db.ownShipCargoContainers.iter()],
+        carried: carriedCrate(c.db),
         tractorOffers: (crateId, distanceM) =>
           crateTractorOffers({
             db: c.db,
@@ -3775,6 +3837,9 @@ export default function App({
     )
       return;
     cruise.cancel();
+    // The field runs down into ordinary cruise.
+    if (!enabled)
+      cruise.toggle(live.current.cruiseRelation, 0, SHIP_FLIGHT_SPEED.forward);
     const action = enabled ? "enter" : "exit";
     const epoch = connectionEpoch.current;
     fieldRequest.current = action;
@@ -3806,7 +3871,8 @@ export default function App({
       (!live.current.transit && fieldRequest.current !== "enter")
     )
       return false;
-    requestField(false);
+    // It runs down already: nothing to stop, and no new field before it is gone.
+    if (!live.current.transit?.ending) requestField(false);
     return true;
   };
   /** Another mark: whoever is at the helm has the ship in hand again. */
@@ -3815,7 +3881,8 @@ export default function App({
     else stopField();
   };
   const toggleCruise = () => {
-    if (!autopilot.active && stopField()) return;
+    if (!autopilot.active && !live.current.transit?.ending && stopField())
+      return;
     const current = live.current;
     const conn = connection.current;
     const eligible =
@@ -4087,7 +4154,7 @@ export default function App({
         (row) =>
           row.shipId === live.current.actor?.shipId &&
           PREFAB_OBJECT_PREFIX + "mount:" + row.mountId === placementId &&
-          row.reachable &&
+          (row.reachable || row.atConsole) &&
           deviceSwitchAction(row) === action,
       );
       if (!control) return;
@@ -4384,7 +4451,7 @@ export default function App({
         anchor: view.current?.objectOnScreen(eye).object,
       };
     if (!tip) return undefined;
-    const { object, rows, by } = tip,
+    const { object, rows, by, leave } = tip,
       { uiState, evaPhase } = live.current,
       seen = view.current?.objectOnScreen(object),
       // From outside, the seat is somewhere behind the hull.
@@ -4395,6 +4462,7 @@ export default function App({
       note: object.note,
       accent: object.accent,
       rows,
+      leave,
       brief: by === "near",
       anchor: hidden ? undefined : seen?.object,
       avoid:
@@ -4564,7 +4632,8 @@ export default function App({
   };
   /** The row of the tooltip with this key. False when there is none. */
   const interact = (key: "E" | "X" = "E") => {
-    const row = readTip()?.rows.find((r) => r.key === key);
+    const tip = readTip(),
+      row = [...(tip?.rows ?? []), tip?.leave].find((r) => r?.key === key);
     if (row) runTip(row.id);
     return !!row;
   };
@@ -5081,6 +5150,8 @@ export default function App({
                     } else setServicePanel("");
                     return true;
                   },
+                  // The page that opens is the list of characters: nothing of this one is left.
+                  changeCharacter: () => location.reload(),
                   signOut: () => onSignOutRef.current(),
                   objectDetails: {
                     preview: (id, invalidate) =>
@@ -5208,6 +5279,10 @@ export default function App({
                     setChatter(on);
                     writeStationChatter(on);
                   },
+                  ideas: (on) => {
+                    setIdeas(on);
+                    writeIdeas(on);
+                  },
                   camera: () => view.current?.resetCamera(),
                   diagnostics: (enabled) =>
                     view.current?.getDiagnostics(enabled),
@@ -5292,9 +5367,9 @@ export default function App({
                           autopilot.waypoint?.scope === tactical.scope
                             ? autopilot.waypoint
                             : undefined;
-                      return (
-                        dockingPanel(db, seated, request) ??
-                        gatePanel(db, seated, request, waypoint)
+                      return nearerPanel(
+                        dockingPanel(db, seated, request),
+                        gatePanel(db, seated, request, waypoint),
                       );
                     },
                   },
@@ -6354,6 +6429,7 @@ export default function App({
       vistaId: systemScape ? DEFAULT_SPACE_VISTA : vistaId,
       spaceRegion: activeSpaceRegion,
       transitSpeed: transit?.speed,
+      transitFall: !!fieldFall,
       transitArrival:
         transit?.guided && autopilot.waypoint?.scope === routeScope
           ? autopilot.waypoint
@@ -6404,7 +6480,7 @@ export default function App({
       entered: enteredWorld,
       work:
         ready && c && actor?.connected
-          ? workReadings(c.db, actor.shipId)
+          ? workReadings(c.db, actor.shipId, stationHere?.stationId)
           : undefined,
       systemId: sharedAdmission?.systemId,
       chargingDrive: jumpDrive?.own && jumpDrive.phase === "charging",
@@ -6470,8 +6546,16 @@ export default function App({
           : undefined,
       crouched: !!stances.get(actor?.id ?? "")?.crouched,
       tractor: ready && c ? ownTractorLink(c.db)?.targetId : undefined,
-      collar:
-        berth && !berthOpensToSpace(berth.kind) ? claim?.phase : undefined,
+      berth:
+        claim && claim.shipId === actor?.shipId
+          ? {
+              shipId: claim.shipId,
+              stationId: claim.stationId,
+              berthId: claim.berthId,
+              phase: claim.phase,
+              collar: !!berth && !berthOpensToSpace(berth.kind),
+            }
+          : undefined,
       weaponDefinitionId: combat?.weaponDefinitionId,
       cabin:
         !stationHere && constructionInstance && constructionVisit
@@ -6744,16 +6828,21 @@ export default function App({
         // deliberate control ends the run from here.
         if ((suspended && !field?.guided) || intent.throttle) stopField();
         const burn = fieldRequest.current !== "exit";
+        // Let go: what the ship is to do as soon as the field is gone.
+        const after =
+          field?.ending === LET_GO
+            ? cruise.demand(intent.throttle, relation, suspended)
+            : 0;
         transmitter.offer(
           c,
           {
             // The field ignores throttle. A zero keeps the lease fresh even
             // on a tick where the server cannot accept thrust.
-            throttle: 0,
+            throttle: Math.max(0, after),
             turn: burn && !field?.guided ? intent.turn : 0,
             dx: 0,
             dy: 0,
-            sprint: false,
+            sprint: after > 0 && cruise.active,
           },
           true,
           live.current.ship
@@ -7182,9 +7271,10 @@ export default function App({
                 spinUpMs: rules?.spinUpMs,
                 canStopReload: learned("half-load"),
                 canReload:
-                  liveState.uiState.combat?.spares !== 0 && !!rules?.reloadMs,
+                  (liveState.uiState.combat?.spares !== 0 || row.kept > 0) &&
+                  !!rules?.reloadMs,
                 // The view shows a reloading weapon as full; hold fire until it completes.
-                reloading: reloadingUntil.current > performance.now(),
+                reloading: reloadClock.current.now(),
               }
             : undefined,
         };
