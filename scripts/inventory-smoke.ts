@@ -11,6 +11,7 @@ import {
   walkStarterTo,
 } from "./native-starter-smoke";
 import { prefabCargoSockets } from "../packages/sim/src/prefab-cargo-sockets";
+import { FITTED_STORAGE } from "../packages/sim/src/fitted-storage";
 import { CREW_WARDROBE_KITS } from "../packages/content/src/crew-wardrobe";
 import { INVENTORY_PHYSICAL_DEFINITIONS } from "../packages/content/src/inventory-physical-definitions";
 import { backpackSmoke } from "./backpack-smoke";
@@ -221,8 +222,11 @@ export async function inventorySmoke(
   // live. Personal inventory remains private; scoped transfers validate both
   // container revisions and item identity.
   await a.reducers.claimInputControl({});
-  const sockets = prefabCargoSockets(STARTER_PREFAB, 0, STARTER_CATALOG);
-  assert(sockets.length >= 1, "starter ship has storage sockets");
+  // The suit locker and the cold store have places of their own and refuse the rest.
+  const storage = prefabCargoSockets(STARTER_PREFAB, 0, STARTER_CATALOG);
+  const sockets = storage.filter((s) => !FITTED_STORAGE[s.designId]);
+  const coldStore = storage.find((s) => s.designId === "cabin.cold-store")!;
+  assert(sockets.length >= 1 && coldStore, "starter ship has storage sockets");
   const stockItem = INVENTORY_DEFINITIONS.find((d) =>
     INVENTORY_PHYSICAL_DEFINITIONS.some((p) => p.id === "inventory:" + d.id),
   )!.id;
@@ -247,11 +251,11 @@ export async function inventorySmoke(
     cargoItems().find((r) => r.id === id)?.revision;
   const socketRoot = (key: string) =>
     cargo().find((c) => c.placedObjectId.endsWith(":" + key));
-  const roots: ReturnType<typeof cargo> = [];
-  for (const socket of sockets) {
+  const seen: ReturnType<typeof cargo> = [];
+  for (const socket of storage) {
     await walkStarterTo(a, socket.approachesM[0]!);
     await wait(() => !!socketRoot(socket.key), socket.key + " reachable");
-    roots.push(socketRoot(socket.key)!);
+    seen.push(socketRoot(socket.key)!);
     // Starters are issued with the EVA suit in the suit locker (next to the smoke item).
     if (socket.key === STARTER_SUIT_LOCKER) {
       const suit = () =>
@@ -271,14 +275,15 @@ export async function inventorySmoke(
     }
   }
   assert.equal(
-    new Set(roots.map((c) => c.id)).size,
-    sockets.length,
+    new Set(seen.map((c) => c.id)).size,
+    storage.length,
     "independent container UUIDs",
   );
   assert(
-    roots.every((c) => c.id !== c.placedObjectId),
+    seen.every((c) => c.id !== c.placedObjectId),
     "inventory and placed-object identities remain distinct",
   );
+  const roots = sockets.map((s) => seen[storage.indexOf(s)]!);
   const crate = roots[0]!;
   const crateSocket = sockets[0]!;
   const fitInto = (containerId: string, itemId: string) =>
@@ -389,6 +394,16 @@ export async function inventorySmoke(
     );
     await restorePistol();
   }
+  // A storage with a filter says no, and the item stays where it was.
+  await walkStarterTo(a, coldStore.approachesM[0]!);
+  const cold = seen[storage.indexOf(coldStore)]!;
+  await assert.rejects(
+    a.reducers.transferScopedCargoItem(
+      transferCommand(pistol.id, cold.id, 0, 0),
+    ),
+    /Food and drinks only/,
+  );
+  assert.deepEqual(find("compact-pistol"), originalPistol);
   // A stored weapon cannot be equipped through the legacy private reducer. The
   // deliberate take-then-equip sequence must preserve the displaced hand item.
   await walkStarterTo(a, crateSocket.approachesM[0]!);
