@@ -74,8 +74,9 @@ function fight(
   const standing = () =>
     [...db().stationDrone.iter()].filter((d: any) => d.intent !== "dead");
   for (let wave = 1; wave <= waves; wave++) {
+    const drones = standing() as any[];
     operator((ctx) => {
-      for (const d of standing() as any[])
+      for (const d of drones)
         hitDrone(ctx, {
           ...{ droneId: d.id, characterId: me, from: ARENA, damage: 10_000 },
           ...{ distanceM: 9, weaponId: "rifle", how: "shot" },

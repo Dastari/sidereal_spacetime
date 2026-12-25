@@ -11,6 +11,7 @@ import {
   createWorldTestContext,
   type TestSession,
 } from "./module-test-harness";
+import { freshVitals } from "@sidereal/sim/combat-damage";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
 import { saveCharacter } from "./character-place";
 import { shipPrefabBinding } from "./ship-logic";
@@ -49,6 +50,7 @@ function world(...nodes: string[]) {
           key: JSON.stringify([me, node]),
           characterId: me,
           node,
+          learnedMicros: 0n,
         });
     });
   learn(...nodes);
@@ -65,6 +67,20 @@ function world(...nodes: string[]) {
       }),
     );
   const vitals = () => db.characterVitals.characterId.find(me);
+  /** Nobody has a row for their health before the first hit. */
+  const setHealth = (ctx: any, characterId: string, health: number) => {
+    const rows = ctx.db.characterVitals,
+      row = rows.characterId.find(characterId);
+    if (row) rows.characterId.update({ ...row, health });
+    else
+      rows.insert({
+        characterId,
+        ...freshVitals(ctx.timestamp.microsSinceUnixEpoch),
+        health,
+        hitSequence: 0n,
+        lastHitDamage: 0,
+      });
+  };
   /** Somebody else on the same deck, so many metres beside the player. */
   const friend = (name: string, metres: number, health = 40): string => {
     const { characterId: id } = w.enterPlayer(w.connectDevPlayer(name), name);
@@ -83,10 +99,7 @@ function world(...nodes: string[]) {
         instanceId,
         deckId,
       });
-      ctx.db.characterVitals.characterId.update({
-        ...ctx.db.characterVitals.characterId.find(id),
-        health,
-      });
+      setHealth(ctx, id, health);
     });
     return id;
   };
@@ -101,12 +114,7 @@ function world(...nodes: string[]) {
       ),
     seconds: (n: number) => w.stepWorldTicks(Math.round(n * 20)),
     health: (health: number) =>
-      operator((ctx) =>
-        ctx.db.characterVitals.characterId.update({
-          ...ctx.db.characterVitals.characterId.find(me),
-          health,
-        }),
-      ),
+      operator((ctx) => setHealth(ctx, me, health)),
     hit: (amount: number, id = me) =>
       operator(
         (ctx) => void damageCharacter(ctx, id, amount, { causationId: "test" }),
@@ -121,7 +129,8 @@ function world(...nodes: string[]) {
 test("Brace has to be learned, holds the body still, softens hits and then needs its wait", () => {
   const p = world();
   expect(p.use("brace")).toBe("Learn Brace first");
-  const plain = p.vitals().health;
+  const plain = 100;
+  p.health(plain);
   p.hit(20);
   const without = plain - p.vitals().health;
   p.learn("brace");
