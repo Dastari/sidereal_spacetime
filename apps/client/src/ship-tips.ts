@@ -212,7 +212,10 @@ function detailOffers({ actions, distance = 0 }: ObjectDetailsState) {
     // Over the ship's network only for whoever means it: the key stays with what is close by.
     if (remote) return offer("switch", { clickOnly: true });
     if (id.startsWith("switch:") || id.startsWith(HAND_START))
-      return offer("switch", why ? { distanceM: 0, refusal: why } : {});
+      return offer(
+        "switch",
+        why ? { distanceM: 0, blocked: false, refusal: why } : {},
+      );
     return [];
   });
 }

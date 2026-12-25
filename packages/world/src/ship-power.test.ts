@@ -1476,7 +1476,7 @@ test("switches check current owner, UUID, seating, health, range and partitions"
 });
 test("the helm switches everything aboard, however far away", () => {
   const f = physicalSwitchFixture();
-  f.stand(0, 4);
+  f.stand(0, -1);
   expect(() => f.toggle("reactor", false)).toThrow(/within reach/);
   f.db.constructionPilotSeat.insert({ characterId: "pilot" });
   expect(ownShipSwitches(f.ctx).every((s) => s.atConsole)).toBe(true);
