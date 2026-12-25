@@ -4,7 +4,6 @@
  * draw calls than one of each. Server rows decide; this only shows them.
  */
 import { Constants } from "@babylonjs/core/Engines/constants";
-import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Material } from "@babylonjs/core/Materials/material";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
@@ -24,7 +23,6 @@ import {
   MAX_DRONES,
   type DroneType,
 } from "@sidereal/sim/drones";
-import { PatternPaint } from "../surface-pattern";
 import {
   createSignalBars,
   WATCH_LAMPS,
@@ -33,9 +31,7 @@ import {
 import { droneItemId } from "./actions";
 import {
   droneBar,
-  droneCoat,
   droneTheme,
-  FACTION_SLOTS,
   markDronePart,
   signalOf,
 } from "./faction-paint";
@@ -44,8 +40,8 @@ import {
   PAINT_SLOTS,
   standInModel,
   type DroneModel,
-  type PaintSlot,
 } from "./model";
+import { dronePaint } from "./paint";
 import {
   createDroneMotion,
   type DroneLight,
@@ -55,17 +51,6 @@ import {
 
 /** Wrecks lie among the next wave for a moment. */
 const CAPACITY = MAX_DRONES * 2;
-export const DRONE_PAINT: Record<
-  Exclude<PaintSlot, "accent" | "emit_b">,
-  string
-> = {
-  primary: "#d9d7d0",
-  secondary: "#3b4150",
-  trim: "#565d6d",
-  metal: "#9aa3b5",
-  dark: "#12151d",
-  emit_a: "#ff8a1e",
-};
 export const DRONE_ACCENT: Readonly<Record<DroneType, string>> = {
   scout: "#2fd6c3",
   trooper: "#4aa8ff",
@@ -204,45 +189,6 @@ export function createStationDrones(
     m.alpha = alpha;
     return m;
   };
-  function paint(type: DroneType, faction: string) {
-    const theme = droneTheme(faction);
-    const albedo = new Uint8Array(PAINT_SLOTS.length * 4),
-      lamp = new Uint8Array(PAINT_SLOTS.length * 4);
-    PAINT_SLOTS.forEach((slot, i) => {
-      const c = Color3.FromHexString(
-        slot === "accent"
-          ? DRONE_ACCENT[type]
-          : slot === "emit_b"
-            ? "#000000"
-            : DRONE_PAINT[slot],
-      );
-      const own = FACTION_SLOTS.find((s) => s === slot);
-      if (theme && own)
-        Color3.FromArray(droneCoat(theme, own)).toGammaSpaceToRef(c);
-      const bytes = [c.r, c.g, c.b].map((v) => Math.round(v * 255));
-      albedo.set([...bytes, 255], i * 4);
-      if (slot === "emit_a") lamp.set([...bytes, 255], i * 4);
-    });
-    const strip = (data: Uint8Array) =>
-      RawTexture.CreateRGBATexture(
-        data,
-        PAINT_SLOTS.length,
-        1,
-        scene,
-        false,
-        false,
-        Texture.NEAREST_SAMPLINGMODE,
-      );
-    const m = new PBRMaterial(`station-drone-paint:${type}${faction}`, scene);
-    m.albedoTexture = strip(albedo);
-    m.emissiveTexture = strip(lamp);
-    m.emissiveColor = Color3.White();
-    m.emissiveIntensity = 0.9;
-    m.metallic = 0.05;
-    m.roughness = 0.5;
-    if (theme?.pattern) new PatternPaint(m, theme.pattern);
-    return { material: m, albedo };
-  }
   function batch(
     name: string,
     mesh: Mesh,
@@ -272,8 +218,13 @@ export function createStationDrones(
   }
   function build(type: DroneType, model: DroneModel, faction: string): Kit {
     glow ??= plain("station-drone-light");
-    const { material, albedo } = paint(type, faction),
-      theme = droneTheme(faction);
+    const theme = droneTheme(faction),
+      { material, albedo } = dronePaint(
+        scene,
+        `station-drone-paint:${type}${faction}`,
+        DRONE_ACCENT[type],
+        theme,
+      );
     // Four lift fans of one drone are one mesh, drawn once.
     const keyOf = (data: VertexData) =>
       `${data.indices!.length}:${data.positions!.join()}:${data.uvs?.join()}`;

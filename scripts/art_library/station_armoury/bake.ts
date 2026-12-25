@@ -47,10 +47,8 @@ import {
   loadDroneModel,
   PAINT_SLOTS,
 } from "../../../packages/render/src/station-drones/model";
-import {
-  DRONE_ACCENT,
-  DRONE_PAINT,
-} from "../../../packages/render/src/station-drones/view";
+import { DRONE_PAINT } from "../../../packages/render/src/station-drones/paint";
+import { DRONE_ACCENT } from "../../../packages/render/src/station-drones/view";
 import { bake } from "../../../packages/render/src/station-shops/bake";
 import { outside, picture, type Shape } from "./raster";
 import { armourySources } from "./sources";
