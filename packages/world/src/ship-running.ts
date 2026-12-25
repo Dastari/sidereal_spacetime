@@ -183,8 +183,12 @@ export function sameRow<T extends object>(a: T, b: T) {
       : x === y;
   });
 }
-const byId = (ids: readonly string[] = [], values?: ArrayLike<number>) =>
-  new Map(ids.flatMap((id, i) => (values ? [[id, values[i] ?? 0]] : [])));
+const byId = (ids: readonly string[] = [], values?: ArrayLike<number>) => {
+  const now = new Map<string, number>();
+  if (values)
+    for (let i = 0; i < ids.length; i++) now.set(ids[i], values[i] ?? 0);
+  return now;
+};
 
 const trimTrailingZeros = (values: number[]) => {
   let end = values.length;

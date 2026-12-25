@@ -30,6 +30,7 @@ import {
   type PrefabShipSystemsCompile,
 } from "@sidereal/sim/prefab-ship-systems";
 import {
+  componentOf,
   powerDevices,
   restingDevices,
   shorePowerW,
@@ -133,6 +134,8 @@ interface CompiledPowerMeta {
   coreIds: readonly string[];
   combatMountIds: ReadonlySet<string>;
   hasDroneBay: boolean;
+  /** The installed definition of each of `combatDevices`. */
+  identities?: { catalog: string; list: readonly string[] };
 }
 const COMPILED_META = new WeakMap<
   PrefabShipSystemsCompile,
@@ -259,6 +262,23 @@ function reconcile(
   const meta = compiledMetaOf(compiled);
   const devices = meta.combatDevices;
   const old = devicesOf(ctx.db, shipId);
+  // As at nearly every step: each device has its row, and nothing else is installed.
+  if (old.length === devices.length) {
+    if (meta.identities?.catalog !== catalog)
+      meta.identities = {
+        catalog,
+        list: devices.map((d) => `${catalog}/${d.definition}`),
+      };
+    const { list } = meta.identities;
+    const rows = new Map(old.map((r) => [r.mountId, r]));
+    if (
+      devices.every((d, i) => {
+        const row = rows.get(d.id);
+        return row?.definition === list[i] && row!.energyJ <= d.capacityJ;
+      })
+    )
+      return old;
+  }
   const oldByMount = new Map<string, (typeof old)[number][]>();
   for (const r of old) {
     let list = oldByMount.get(r.mountId);
@@ -271,7 +291,7 @@ function reconcile(
   const seen = new Set<string>();
   for (const d of devices) {
     const identity = `${catalog}/${d.definition}`;
-    const baseDef = d.definition.split("@")[0];
+    const baseDef = componentOf(d.definition);
     const found = oldByMount
       .get(d.id)
       ?.find((r) => r.definition.split("/").at(-1)?.split("@")[0] === baseDef);
@@ -971,7 +991,7 @@ export function stepShipPower(
         !d.id.startsWith("mount:")
       )
         continue;
-      const component = meta.componentById.get(d.definition.split("@")[0]);
+      const component = meta.componentById.get(componentOf(d.definition));
       const installedLaser = installedByMount.get(d.id);
       if (!installedLaser || !component) continue;
       const capacity = laserPulseJ(component);
@@ -1163,7 +1183,7 @@ export function stepShipPower(
       generator = false;
     for (const d of devices) {
       if (!d.definition.startsWith("shield-")) continue;
-      const shield = meta.componentById.get(d.definition.split("@")[0])?.shield;
+      const shield = meta.componentById.get(componentOf(d.definition))?.shield;
       if (!shield) continue;
       const ready = d.alive && (supply[d.id] ?? 0) >= 1;
       if (shield.role === "emitter") {
