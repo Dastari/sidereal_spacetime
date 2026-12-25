@@ -201,7 +201,8 @@ export function drawComponent(
     const x = positions[i] * cos - positions[i + 2] * sin,
       y = positions[i + 1],
       z = positions[i] * sin + positions[i + 2] * cos;
-    const u = x * 0.8 + z * 0.6,
+    // The scenes of the game are right-handed: seen from the bow, starboard is on the left.
+    const u = -(x * 0.8 + z * 0.6),
       front = x * 0.6 - z * 0.8;
     const v = front * 0.6 - y * 0.8;
     projected[i] = u;

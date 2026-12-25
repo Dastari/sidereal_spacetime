@@ -9,12 +9,15 @@ function piecesOf(soup: TriangleSoup): Int32Array {
   if (piece) return piece;
   const { positions: p, indices } = soup,
     corners = new Map<string, number>(),
-    up = new Int32Array(p.length / 3).map((_, i) => i),
+    up = new Int32Array(p.length / 3).fill(-1),
     top = (i: number) => {
       while (up[i] !== i) i = up[i] = up[up[i]!]!;
       return i;
     };
-  for (let i = 0; i < up.length; i++) {
+  for (let at = 0; at < indices.length; at++) {
+    const i = indices[at]!;
+    if (up[i] !== -1) continue;
+    up[i] = i;
     const key = `${Math.round(p[i * 3]! * 1000)},${Math.round(p[i * 3 + 1]! * 1000)},${Math.round(p[i * 3 + 2]! * 1000)}`,
       first = corners.get(key);
     if (first === undefined) corners.set(key, i);
