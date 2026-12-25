@@ -551,7 +551,7 @@ def export(part, folder):
             lo[i], hi[i] = max(-radius, lo[i]), min(radius, hi[i])
         source = dict(
             boundsMin=lo, boundsMax=[*hi[:2], min(hi[2], 37 / 16)],
-            triangles=32000 if part.name.endswith(".xxl") else 16000,  # two drums side by side
+            triangles=40000 if part.name.endswith(".xxl") else 16000,  # the approved model of the plant room: two drums
         )
     if part.name == "medical.infusion":
         source = dict(
