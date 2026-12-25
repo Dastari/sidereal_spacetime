@@ -54,6 +54,7 @@ import {
   synchronizeLegacyInventory,
 } from "../scoped-inventory-authority";
 import { deliver } from "../station-shops";
+import { stationKnownTo } from "../station-plan-host";
 import { stationPlaceOf } from "../station-visit";
 import { changeMoney, moneyOf } from "../wallet";
 import { firstQuests, pinned, questOfJob, runningQuest } from "./definitions";
@@ -313,12 +314,54 @@ export function stepQuestTimes(ctx: Context) {
   for (const row of [...(due ?? [])]) if (row.open) failQuest(ctx, row, "time");
 }
 
+/** What a step waits for that nobody was given yet. Such a row is not open and nobody is shown it. */
+const UNOPENED = "station";
 /** For a character that was just made. */
 export function beginFirstQuests(ctx: Context, characterId: string) {
   // Older fixtures run without the tables of the rules.
   if (!ctx.db.characterQuest) return;
-  for (const { id, ref, rule } of firstQuests(ctx))
-    if (!isJobQuest(rule)) openQuest(ctx, characterId, id, ref, rule);
+  for (const { id: questId, ref } of firstQuests(ctx))
+    openFirstQuest(
+      ctx,
+      ctx.db.characterQuest.insert({
+        id: keyOf(questId, characterId),
+        questId,
+        characterId,
+        ref,
+        open: false,
+        step: 0,
+        have: 0,
+        waits: UNOPENED,
+        startedMs: nowMs(ctx),
+        finished: 0,
+        finishedMs: 0,
+        endsMicros: 0n,
+        failed: "",
+      }),
+    );
+}
+/** Nobody is sent to a station that is not open for them. They get the quest when it opens. */
+function openFirstQuest(ctx: Context, { characterId, questId }: QuestRow) {
+  const actor = ctx.db.character.id.find(characterId),
+    one = runningQuest(ctx, questId);
+  if (!actor || !one || isJobQuest(one.rule)) return;
+  if (knowsTheWay(ctx, actor.owner, one.rule))
+    openQuest(ctx, characterId, questId, one.ref, one.rule);
+}
+/** May this account know every station that the quest leads to? */
+function knowsTheWay(ctx: Db, owner: Context["sender"], quest: StepQuest) {
+  const known = new Set(
+    [...ctx.db.stationPlanHost.iter()]
+      .filter((host) => stationKnownTo(ctx.db, host, owner))
+      .map((host) => host.planId),
+  );
+  return quest.steps.every((_, step) => {
+    // `station:<plan>`, `place:<plan>.<room>` or `person:<plan>.<name>`
+    const plan = /^(?:station|place|person):([^.]+)/.exec(
+      leadsTo(quest, step),
+    )?.[1];
+    return !plan || known.has(plan);
+  });
 }
 
 /** Something happened that a step may wait for. True when a quest went on. */
@@ -404,6 +447,11 @@ function payQuestExperience(
 }
 /** Once a second: what somebody was asked to bring about, and the rooms they were asked to go to. */
 export function stepQuestVisits(ctx: Context) {
+  for (const row of [
+    ...(ctx.db.characterQuest?.by_waits.filter(UNOPENED) ?? []),
+  ])
+    if (ctx.db.character.id.find(row.characterId)?.connected)
+      openFirstQuest(ctx, row);
   const until = new Set(
     [...(ctx.db.characterQuest?.by_waits.filter("until") ?? [])].map(
       (row) => row.characterId,
@@ -777,6 +825,11 @@ export function ownQuests(ctx: ReadContext) {
     ...[...(ctx.db.characterQuest?.by_character.filter(own.id) ?? [])]
       // One that failed stays until it is taken again or put away.
       .filter((row) => row.open || row.failed)
+      .filter((row) => {
+        const quest = stepsOf(ctx, row);
+        // The station may have been closed for them since they were given it.
+        return !quest?.begins || knowsTheWay(ctx, own.owner, quest);
+      })
       .flatMap((row) => stepRow(ctx, row)),
     ...jobs.flatMap((row) => {
       const one = questOfJob(ctx, row.jobId),

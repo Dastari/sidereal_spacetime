@@ -508,9 +508,44 @@ describe("the first job of a new player", () => {
   beforeEach(() => {
     w.db.stationBerthClaim = table("shipId", { by_station: "stationId" });
     aboard();
+    // The station is for testers for now, and c1 is one.
+    w.db.stationTester.insert({ owner: body().owner });
     beginFirstQuests(w.as(1), "c1");
   });
 
+  test("is only for somebody who may know the station, and comes when it opens", () => {
+    w.add(2, [0, 0]);
+    const theirs = () => {
+        const own = (ownQuests(w.as(2)) as any[]).map((q) => q.leadsTo);
+        w.as(1);
+        return own;
+      },
+      stage = (to: string) => {
+        w.db.stationPlanHost.stationId.find(STATION).stage = to;
+        pass();
+      };
+    beginFirstQuests(w.as(2), "c2");
+    w.db.stationVisit.characterId.delete("c2");
+    w.db.character.id.find("c2").shipId = "other-ship";
+    pass();
+    expect(theirs()).toEqual([]);
+    expect(now()).toEqual([1, "helm"]);
+    // It opens for everybody: they get it now. Somebody from before it existed does not.
+    w.add(3, [0, 0]);
+    stage("public");
+    expect(theirs()).toEqual(["helm"]);
+    expect(ownQuests(w.as(3))).toEqual([]);
+    // It is closed again: nobody is led there any more.
+    stage("off");
+    expect(theirs()).toEqual([]);
+    expect(now()).toBeUndefined();
+    // Whoever gave it up is not given it again.
+    stage("public");
+    abandonQuest(w.as(2), { questId: "first-job" });
+    stage("testers");
+    stage("public");
+    expect(theirs()).toEqual([]);
+  });
   test("leads from the helm to the first work, and ends by itself", () => {
     pass();
     expect(now()).toEqual([1, "helm"]);
