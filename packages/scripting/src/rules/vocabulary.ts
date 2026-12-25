@@ -15,6 +15,7 @@ export type ValueType =
   | "number"
   | "choice"
   | "rooms"
+  | "station"
   | "item"
   | "faction"
   | "currency"
@@ -42,6 +43,9 @@ const value = (
   more: Partial<ValueSpec> = {},
 ): ValueSpec => ({ key, type, label, required: true, ...more });
 const MILLION = 1_000_000;
+/** How far a ship is with docking. The later one includes the one before it. */
+export const BERTH_STATES = ["asked", "held"] as const;
+export type BerthState = (typeof BERTH_STATES)[number];
 
 export const CONDITIONS = [
   {
@@ -56,6 +60,28 @@ export const CONDITIONS = [
     label: "Is in a room",
     about: "The player stands in one of these rooms of the station.",
     values: [value("rooms", "rooms", "Rooms")],
+  },
+  {
+    id: "on-station",
+    label: "Is on a station",
+    about: "The player stands on a deck of this station, not on a ship there.",
+    values: [value("station", "station", "Station")],
+  },
+  {
+    id: "at-helm",
+    label: "Sits at the helm",
+    about: "The player flies a ship right now.",
+    values: [],
+  },
+  {
+    id: "berth",
+    label: "The ship has a berth",
+    about:
+      "The ship that the player is on. asked: traffic control has given it a berth or a place in the queue. held: the station holds it. Whoever is held has asked.",
+    values: [
+      value("station", "station", "Station"),
+      value("state", "choice", "State", { options: BERTH_STATES }),
+    ],
   },
   {
     id: "wanted",
@@ -312,6 +338,13 @@ export type Condition =
   | { readonly is: "weapon-raised" }
   | { readonly is: "wanted" }
   | { readonly is: "in-room"; readonly rooms: readonly string[] }
+  | { readonly is: "on-station"; readonly station: string }
+  | { readonly is: "at-helm" }
+  | {
+      readonly is: "berth";
+      readonly station: string;
+      readonly state: BerthState;
+    }
   | { readonly is: "has-item"; readonly item: string; readonly count?: number }
   | {
       readonly is: "has-money";

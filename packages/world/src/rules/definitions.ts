@@ -158,6 +158,11 @@ export function pinned<K extends Kind>(ctx: Reads, kind: K, ref: string) {
     ? published(ctx, kind, row.definitionId, ref)
     : undefined;
 }
+/** What every new character has from the beginning. */
+export const firstQuests = (ctx: Context) =>
+  running(ctx, "quest").filter(
+    ({ rule }) => !isJobQuest(rule) && rule.begins === "new-character",
+  );
 export const runningQuest = (ctx: Context, id: string) =>
   running(ctx, "quest").find((one) => one.id === id);
 export const runningScene = (ctx: Context, id: string) =>

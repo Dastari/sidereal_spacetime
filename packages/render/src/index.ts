@@ -4346,6 +4346,22 @@ async function buildWorld(
         new Vector3(x * c - y * s, deckY + heightM, -(x * s + y * c)),
       );
     },
+    /** A point of the deck under the player, on the canvas in CSS pixels, in the frame of the ship
+     * or station they stand in. Without a deck it is the one they walk on. */
+    projectDeckPoint(x: number, y: number, deck?: number, heightM = 1.9) {
+      if (focusedBodyId || state.dead || state.awaitingInterior)
+        return undefined;
+      const deckY =
+          (deck === undefined
+            ? undefined
+            : stationVessel?.station.station.decks.get(deck)?.elevationM) ??
+          (stationVessel ? avatar.position.y : walkingElevation),
+        c = Math.cos(displayed.heading),
+        s = Math.sin(displayed.heading);
+      return pointOnScreen(
+        new Vector3(x * c - y * s, deckY + heightM, -(x * s + y * c)),
+      );
+    },
     /** Heads of who may speak to the player, on the canvas in CSS pixels:
      * above the middle, and how high. */
     faces() {

@@ -22,10 +22,20 @@ export type QuestStep = {
   | { readonly kind: "visit"; readonly place: string }
   | { readonly kind: "talk"; readonly person: string }
   | { readonly kind: "buy"; readonly item: string; readonly count: number }
+  /**
+   * Done as soon as `when` holds, whoever or whatever brought it about. Write `when` so that it also
+   * holds for somebody who is further already: then a player may do things in any order.
+   */
+  | {
+      readonly kind: "until";
+      readonly when: Condition;
+      /** Where the marker leads: `helm`, `station:<id>`, `place:<id>` or `person:<id>`. */
+      readonly leads: string;
+    }
   /** The last step: they are handed over with the report. */
   | { readonly kind: "bring"; readonly item: string; readonly count: number }
 );
-export const QUEST_STEPS = ["visit", "talk", "buy", "bring"] as const;
+export const QUEST_STEPS = ["visit", "talk", "buy", "until", "bring"] as const;
 
 export interface QuestReward {
   readonly credits?: number;
@@ -52,6 +62,10 @@ export interface StepQuest extends QuestBase {
   readonly repeatMinutes?: number;
   readonly steps: readonly QuestStep[];
   readonly reward: QuestReward;
+  /** Every new character has it from the beginning; nobody needs to offer it. */
+  readonly begins?: "new-character";
+  /** Over with its last step, without a report. It may pay experience only: that can never fail. */
+  readonly ends?: "last-step";
 }
 /** A job of a counter as a quest: its steps, its wait and its pay are the job's own. */
 export interface JobQuest extends QuestBase {
@@ -129,7 +143,9 @@ export function questState(
 export type QuestEvent =
   | { readonly kind: "visit"; readonly place: string }
   | { readonly kind: "talk"; readonly person: string }
-  | { readonly kind: "buy"; readonly item: string; readonly count: number };
+  | { readonly kind: "buy"; readonly item: string; readonly count: number }
+  /** Time has passed: look whether it holds now. */
+  | { readonly kind: "until" };
 /** The progress after it, or undefined when the current step waits for something else. */
 export function questStep(
   quest: StepQuest,
@@ -140,6 +156,8 @@ export function questStep(
   const step = countedSteps(quest)[progress.step];
   if (step?.kind !== event.kind) return undefined;
   if (step.when && facts && !holds(step.when, facts)) return undefined;
+  if (step.kind === "until")
+    return facts && { step: progress.step + 1, have: 0 };
   if (step.kind === "buy") {
     const bought = event as Extract<QuestEvent, { kind: "buy" }>;
     if (step.item !== bought.item) return undefined;
