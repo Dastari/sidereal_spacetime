@@ -674,7 +674,7 @@ export function openStationShopService(
                 ? [
                     {
                       ...{ id, name: shipName(ship.prefab), price: ship.price },
-                      about: `${ship.prefab.role}, ${ship.lengthM} × ${ship.beamM} m, ${GUN_SKIN_NAMES[ship.prefab.theme as keyof typeof GUN_SKIN_NAMES] ?? ship.prefab.faction}`,
+                      about: `${ship.prefab.role}, ${ship.lengthM} × ${ship.beamM} m, ${GUN_SKIN_NAMES[ship.prefab.theme as keyof typeof GUN_SKIN_NAMES] ?? ship.prefab.faction}${ship.crate ? ", with an empty crate" : ""}`,
                       stock: row.stock,
                       built: row.doneKg / ship.massKg,
                       waitsFor: (

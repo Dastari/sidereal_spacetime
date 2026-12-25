@@ -99,6 +99,12 @@ it("sells the ship that is ready once, moored at a berth, and builds the next fr
   const shipId = myShips().find((a: any) => a.shipId !== wren)!.shipId;
   const [berth] = run(ownStationBerths).filter((b) => b.shipId === shipId);
   expect(berth).toMatchObject({ stationId: STATION, phase: "docked" });
+  // One empty crate stands on its cargo grid.
+  const crates = [...db().shipCargoContainer.by_ship.filter(shipId)];
+  expect(crates.map((c: any) => c.sizeClass)).toEqual([
+    yardShip(curlew)!.crate,
+  ]);
+  expect([...db().inventoryItem.by_container.filter(crates[0].id)]).toEqual([]);
   // The player stays where they are, and their own ship as well.
   expect(db().stationVisit.characterId.find(me)?.stationId).toBe(STATION);
   const motion = shipMotionOf(db(), shipId) as any;
@@ -240,9 +246,14 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
   expect(credits() - before.mine).toBe(worth);
   expect(before.purse - purse()).toBe(worth);
   const design = YARD_SHIPS.map((id) => yardShip(id)!).find(
-    (y) => BigInt(usedShip(y.prefab, catalog, unharmed).credits) === worth,
+    (y) =>
+      BigInt(
+        usedShip(y.prefab, catalog, unharmed, y.crate ? [y.crate] : []).credits,
+      ) === worth,
   )!;
   expect(Math.abs(stock() - before.stock - design.massKg)).toBeLessThan(12);
+  // Buying it and selling it back loses, crate and all.
+  expect(worth).toBeLessThan(BigInt(design.price));
   expect(db().stationVisit.characterId.find(me).returnShipId).toBe(other);
   expect(db().worldAdmission.characterId.find(me).shipId).toBe(other);
 

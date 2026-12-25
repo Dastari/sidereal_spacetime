@@ -21,8 +21,6 @@ export interface PinnedPrefabShip {
   readonly issueStock?: readonly PrefabIssueStock[];
   /** Bind all authored storage sockets to new empty, collision-qualified inventories. */
   readonly issueEmptyStorage?: boolean;
-  /** One empty crate stands in the cargo bay, so that the ship can take ore and scrap aboard. */
-  readonly issueCrate?: boolean;
 }
 
 export interface PrefabIssueStock {
@@ -353,7 +351,6 @@ export const FED_WREN_PLAN_PIN: PinnedPrefabShip = {
   ],
   // The two lockers in the cabin.
   issueEmptyStorage: true,
-  issueCrate: true,
 };
 
 /** The new Wayfarer (#886), only issued by an operator. A change of the plan: see `AU_LUMEN_PIN`. */
@@ -472,26 +469,20 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
     "Crescent (Aurelian envoy, size M, plan r3)",
     "suit/cabin.locker.suit",
   ),
-  {
-    ...planPin(
-      "ind.m.mule-plan",
-      "4b8da29cb5bbf288c517ad5882965d9072e4132816abd1e683595aeebd0b77ef",
-      "e84555694cbd7eb067f6de1032cfda48d3289452f4a11eb5a20ad07df4ea5f65",
-      "Rinsey (Frontier Guilds mining hauler, size M, plan r2)",
-      "suit/cabin.locker.suit",
-    ),
-    issueCrate: true,
-  },
-  {
-    ...planPin(
-      "cry.m.shard-plan",
-      "c2a4293ac9c8978235a334f224da13d9ac557643c04042450d53c110be030655",
-      "968526aac514c773099c427667f0c80b3935ac1b65d3d50855de89ba9cd7843c",
-      "Dulcian (Vitreous Choir envoy, size M, plan r2)",
-      "lock/cabin.locker.suit",
-    ),
-    issueCrate: true,
-  },
+  planPin(
+    "ind.m.mule-plan",
+    "4b8da29cb5bbf288c517ad5882965d9072e4132816abd1e683595aeebd0b77ef",
+    "e84555694cbd7eb067f6de1032cfda48d3289452f4a11eb5a20ad07df4ea5f65",
+    "Rinsey (Frontier Guilds mining hauler, size M, plan r2)",
+    "suit/cabin.locker.suit",
+  ),
+  planPin(
+    "cry.m.shard-plan",
+    "c2a4293ac9c8978235a334f224da13d9ac557643c04042450d53c110be030655",
+    "968526aac514c773099c427667f0c80b3935ac1b65d3d50855de89ba9cd7843c",
+    "Dulcian (Vitreous Choir envoy, size M, plan r2)",
+    "lock/cabin.locker.suit",
+  ),
   planPin(
     "fed.l.kestrel-plan",
     "e23905a7f28a02c54964817e43b1fbe34080112f7433c61bb32f72b0f4195a63",
@@ -669,19 +660,24 @@ export const SHIP_PLAN_R1_PINS: readonly PinnedPrefabShip[] = [
   ),
 ];
 
+/** The designs that ships are built to today. Each comes with one empty crate (`first-crate.ts`); the
+ * designs before them are only kept for the ships that exist. */
+export const CURRENT_SHIP_PINS: readonly PinnedPrefabShip[] = [
+  FED_WREN_PLAN_PIN,
+  FED_SHUTTLE_PIN,
+  FED_WAYFARER_PLAN_PIN,
+  RJ_MARAUDER_PLAN_PIN,
+  AU_LUMEN_PIN,
+  ...SHIP_PLAN_PINS,
+];
+
 const lastWithMagazine = (
   prefabId: string,
   blueprintSha256: string,
   flightDefinitionSha256: string,
   description: string,
 ): PinnedPrefabShip => ({
-  ...[
-    FED_WREN_PLAN_PIN,
-    FED_SHUTTLE_PIN,
-    FED_WAYFARER_PLAN_PIN,
-    RJ_MARAUDER_PLAN_PIN,
-    ...SHIP_PLAN_PINS,
-  ].find((pin) => pin.prefabId === prefabId)!,
+  ...CURRENT_SHIP_PINS.find((pin) => pin.prefabId === prefabId)!,
   ...{ blueprintSha256, flightDefinitionSha256, description },
 });
 /**
