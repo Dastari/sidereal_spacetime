@@ -34,6 +34,7 @@ import {
   effectivePrefabPin,
 } from "./component-catalog";
 import {
+  CURRENT_SHIP_PINS,
   REGISTERED_PREFAB_PINS,
   type PinnedPrefabShip,
 } from "./prefab-ship-pins";
@@ -112,7 +113,8 @@ export function registerPinnedPrefab(pin: PinnedPrefabShip) {
             socket.key,
             furnitureName(socket.designId),
           );
-      if (firstCrate(prefab)) issueCargoCrate(ctx, result.shipId);
+      if (CURRENT_SHIP_PINS.includes(pin) && firstCrate(prefab))
+        issueCargoCrate(ctx, result.shipId);
       return result;
     },
   });

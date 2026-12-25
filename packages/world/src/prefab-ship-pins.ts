@@ -660,19 +660,24 @@ export const SHIP_PLAN_R1_PINS: readonly PinnedPrefabShip[] = [
   ),
 ];
 
+/** The designs that ships are built to today. Each comes with one empty crate (`first-crate.ts`); the
+ * designs before them are only kept for the ships that exist. */
+export const CURRENT_SHIP_PINS: readonly PinnedPrefabShip[] = [
+  FED_WREN_PLAN_PIN,
+  FED_SHUTTLE_PIN,
+  FED_WAYFARER_PLAN_PIN,
+  RJ_MARAUDER_PLAN_PIN,
+  AU_LUMEN_PIN,
+  ...SHIP_PLAN_PINS,
+];
+
 const lastWithMagazine = (
   prefabId: string,
   blueprintSha256: string,
   flightDefinitionSha256: string,
   description: string,
 ): PinnedPrefabShip => ({
-  ...[
-    FED_WREN_PLAN_PIN,
-    FED_SHUTTLE_PIN,
-    FED_WAYFARER_PLAN_PIN,
-    RJ_MARAUDER_PLAN_PIN,
-    ...SHIP_PLAN_PINS,
-  ].find((pin) => pin.prefabId === prefabId)!,
+  ...CURRENT_SHIP_PINS.find((pin) => pin.prefabId === prefabId)!,
   ...{ blueprintSha256, flightDefinitionSha256, description },
 });
 /**

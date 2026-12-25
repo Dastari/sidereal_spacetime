@@ -3,7 +3,7 @@ import { every } from "@sidereal/content/test-every";
 import { prefabById } from "@sidereal/content/prefabs";
 import { firstCrate } from "@sidereal/sim/first-crate";
 import { createWorldTestContext } from "./module-test-harness";
-import { FED_WREN_PLAN_PIN, REGISTERED_PREFAB_PINS } from "./prefab-ship-pins";
+import { FED_WREN_PLAN_PIN, CURRENT_SHIP_PINS } from "./prefab-ship-pins";
 import { prefabShipSpawner } from "./ship-assign";
 import { shipMotionOf } from "./ship-motion";
 
@@ -17,7 +17,7 @@ it("a new ship comes with one empty crate, the biggest that its cargo grid takes
     ),
     { systemId } = shipMotionOf(db, shipId) as any;
   every(
-    REGISTERED_PREFAB_PINS.map((pin, i) => [pin.prefabId, i] as const),
+    CURRENT_SHIP_PINS.map((pin, i) => [pin.prefabId, i] as const),
     (id, i) => {
       const { shipId } = world.harness.withReducerTx(
         world.operatorAuth,
