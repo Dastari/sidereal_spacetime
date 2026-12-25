@@ -128,7 +128,8 @@ export function timeLeft(seconds: number) {
 export function autopilotLine(
   order: ShipOrder,
   ship: Fix,
-  places: readonly (Fix & { name: string })[],
+  /** `reachM`: only a goal so near is about this place. */
+  places: readonly (Fix & { name: string; reachM?: number })[],
   envelope: FlightEnvelope | undefined,
   inField: boolean,
 ) {
@@ -136,7 +137,7 @@ export function autopilotLine(
   const distance = (at: Fix) =>
     Math.hypot(at.x - order.goalX, at.y - order.goalY);
   const place = places
-    .filter((at) => distance(at) <= NEAR_PLACE_M)
+    .filter((at) => distance(at) <= (at.reachM ?? NEAR_PLACE_M))
     .sort((a, b) => distance(a) - distance(b))[0];
   if (/^(Docking|Undocking|Waiting)$/.test(order.stage))
     return [place?.name, order.stage].filter(Boolean).join(" · ");

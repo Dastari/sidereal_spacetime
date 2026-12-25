@@ -15,6 +15,7 @@ import {
 import {
   chitsOf,
   CREDITS,
+  moneyText,
   type ChitFaction,
 } from "@sidereal/content/currencies";
 import {
@@ -77,6 +78,22 @@ export function rewardView(reward: Row["reward"]): QuestReward {
     }),
   };
 }
+/** What was paid, in two short lines. The experience has a message of its own. */
+function payLines(name: string, reward: Row["reward"]) {
+  const { money, items } = rewardView(reward),
+    paid = money.map((m) => moneyText(m.currency, m.amount)).join(", "),
+    goods = items
+      .map(
+        ({ definition, count }) =>
+          (count > 1 ? `${count} × ` : "") + nameText(definition.name),
+      )
+      .join(", ");
+  return paid
+    ? { title: `You got ${paid}`, detail: goods || name }
+    : goods
+      ? { title: `Paid: ${name}`, detail: goods }
+      : undefined;
+}
 const againText = (minutes: number) =>
   !minutes
     ? "One time"
@@ -124,6 +141,8 @@ export function roomOf(target: string, spot: StationSpot | undefined) {
 /** What a step points at, for the marker: the helm of the own ship, or something on a station. */
 export type QuestTarget =
   | { kind: "helm" }
+  /** The asteroid field near that station. */
+  | { kind: "field"; planId?: string }
   | { kind: "station"; planId: string; room?: string; person?: string };
 export function targetOf(leadsTo: string): QuestTarget | undefined {
   if (leadsTo === "helm") return { kind: "helm" };
@@ -133,6 +152,8 @@ export function targetOf(leadsTo: string): QuestTarget | undefined {
     const [planId, room] = id.split(".");
     return { kind: "station", planId: planId!, room };
   }
+  if (what === "field")
+    return { kind: "field", planId: npcProfile(id)?.at.planId };
   const npc = what === "person" ? npcProfile(id) : undefined;
   return npc && { kind: "station", planId: npc.at.planId, person: id };
 }
@@ -168,7 +189,16 @@ export function createQuests(host: QuestHost) {
     seen: Row[] = [],
     list: QuestView[] = [],
     /** The quests of `owner` as the last notice left them. */
-    told = new Map<string, { name: string; done: number; ready: boolean }>(),
+    told = new Map<
+      string,
+      {
+        name: string;
+        done: number;
+        ready: boolean;
+        giver: string;
+        paid: ReturnType<typeof payLines>;
+      }
+    >(),
     owner: string | undefined,
     notice: QuestNotice | undefined,
     guided = "";
@@ -222,8 +252,8 @@ export function createQuests(host: QuestHost) {
   const goesOn = (row: Row) => row.state !== "failed" && going(row);
   const say = (title: string, detail: string) =>
     (notice = { title, detail, until: performance.now() + NOTICE_MS });
-  /** A step that is done, a quest that begins and one that ends by itself are said one time. What is
-   * handed in is said by the person who takes it. */
+  /** A step that is done, a quest that begins and one that ends by itself are said one time, and what
+   * was paid for one that was handed in. */
   function tell(now: readonly Row[]) {
     const who = host.who?.();
     if (!who) return;
@@ -237,6 +267,8 @@ export function createQuests(host: QuestHost) {
           name: row.name,
           done: row.steps.filter((s) => s.done).length,
           ready: row.state === "ready",
+          giver: row.giver,
+          paid: payLines(row.name, row.reward),
         },
       ]),
     );
@@ -246,6 +278,10 @@ export function createQuests(host: QuestHost) {
       // Without a row it is not over: the server does not show it for now.
       const over = now.find((row) => row.questId === id);
       if (over) say(going(over) ? "Quest failed" : "Quest done", was.name);
+      else if (was.ready) {
+        paidBy = was.giver;
+        if (was.paid) say(was.paid.title, was.paid.detail);
+      }
     }
     for (const row of now.filter(goesOn)) {
       const was = before.get(row.questId),
@@ -265,6 +301,8 @@ export function createQuests(host: QuestHost) {
   let nextWork: string | undefined,
     lookedAt = -Infinity;
   const walkedOn = new Set<string>();
+  /** Who paid last. Their next job waits: the way goes on to somebody else, if there is one. */
+  let paidBy: string | undefined;
   function workLead(): { questId: string; leadsTo: string } | undefined {
     const spot = host.spot(),
       station = spot && hostedStation(spot.station);
@@ -299,17 +337,24 @@ export function createQuests(host: QuestHost) {
             way = room && stationWayTo(spot, room);
           return way ? [{ id, far: way.distance }] : [];
         })
-        .sort((a, b) => a.far - b.far)[0]?.id;
+        .sort(
+          (a, b) =>
+            Number(a.id === paidBy) - Number(b.id === paidBy) || a.far - b.far,
+        )[0]?.id;
     }
     return nextWork
       ? { questId: `work:${nextWork}`, leadsTo: `person:${nextWork}` }
       : undefined;
   }
-  /** The followed quest that leads somewhere, the newest news first. */
+  /** The followed quest that leads somewhere: the one whose time runs out, then the newest. */
   const leader = () =>
-    rows().find(
-      (row) => goesOn(row) && !hidden.has(row.questId) && row.leadsTo,
-    ) ?? workLead();
+    rows()
+      .filter((row) => goesOn(row) && !hidden.has(row.questId) && row.leadsTo)
+      .sort(
+        (a, b) =>
+          Number(!a.endsMicros) - Number(!b.endsMicros) ||
+          Number((b.startedMicros ?? 0n) - (a.startedMicros ?? 0n)),
+      )[0] ?? workLead();
   /** What stands at the edge of the screen. */
   function followed(): readonly QuestView[] {
     const quests = read(),
@@ -486,6 +531,13 @@ export function createQuests(host: QuestHost) {
     followed,
     pins,
     marks,
+    /** Whoever a quest leads to now, followed or not. */
+    sentTo: (): ReadonlySet<string> =>
+      new Set(
+        rows().flatMap(({ leadsTo }) =>
+          leadsTo.startsWith("person:") ? [leadsTo.slice(7)] : [],
+        ),
+      ),
     /** Where the followed quest leads now. */
     target: () => {
       const row = leader();

@@ -18,12 +18,13 @@ import {
 } from "../molded-plastic";
 import { finishRow, hasShipFinishes, ShipFinishes } from "./ship-finishes";
 import { finishAlpha } from "./ship-palette";
+import type { ShipHood } from "../structure/ship";
 import type { ShipSkin } from "../structure/skin";
 import { PLAIN_AT } from "../structure/skin-map";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Constants } from "@babylonjs/core/Engines/constants";
 
@@ -289,7 +290,13 @@ export function scheduleBake(
   return finish;
 }
 
-export function reliefMesh(root: TransformNode, data: BakedHull) {
+/** `like`: the paint of the ship close by. A new hull is plastic all over; without it the
+ * white of its armour turns grey as soon as the simple version is drawn. */
+export function reliefMesh(
+  root: TransformNode,
+  data: BakedHull,
+  like?: PBRMaterial,
+) {
   const scene = root.getScene(),
     mesh = new Mesh(root.name + ":relief", scene);
   mesh.parent = root;
@@ -309,6 +316,15 @@ export function reliefMesh(root: TransformNode, data: BakedHull) {
   finish.roughness = 0.62;
   finish.directIntensity = 0.6;
   finish.allowShaderHotSwapping = false;
+  if (like?.pluginManager?.getPlugin("ShipSkin")) {
+    applySurfaceFinish(finish, "plastic-light", { clearCoat: false });
+    // Matt: its roofs are all exactly level, and gloss would turn them into one mirror of
+    // the sky. Without its mark a change of the finish does not make it shine again.
+    finish.roughness = 0.8;
+    finish.specularIntensity = 0.4;
+    finish.metadata = null;
+    finish.directIntensity = like.directIntensity;
+  }
   const texture = RawTexture.CreateRGBATexture(
     data.pixels,
     data.width,
@@ -358,6 +374,44 @@ function paintProxy(mesh: Mesh, texture: RawTexture, data: BakedHull) {
   return true;
 }
 
+const hingeOf = (mesh: Mesh) =>
+  (mesh.parent?.metadata as { shipHood?: ShipHood } | undefined)?.shipHood;
+/** The hood of a fighter (#434) on one of many ships: it opens there with that ship's hatch, so it is
+ * never a part of the shared hull. */
+function hoodOn<T extends { mesh: Mesh }>(
+  parts: readonly T[],
+  full: TransformNode,
+  id: string,
+  instantiate: (parts: T[], parent: TransformNode, id: string) => void,
+) {
+  const scene = full.getScene(),
+    source = parts[0]!.mesh.parent as TransformNode,
+    hood = hingeOf(parts[0]!.mesh)!,
+    // The parts are placed in the frame of the whole ship, the hinge in that of its hull.
+    frame = (source.parent as TransformNode).computeWorldMatrix(true),
+    node = (name: string, parent: TransformNode, matrix?: Matrix) => {
+      const made = new TransformNode(`${full.name}:${name}`, scene);
+      made.parent = parent;
+      if (matrix) {
+        made.rotationQuaternion = new Quaternion();
+        matrix.decompose(made.scaling, made.rotationQuaternion, made.position);
+      }
+      return made;
+    },
+    root = node("hood", full, frame),
+    hinge = node("hood-hinge", root);
+  instantiate([...parts], node("hood-parts", hinge, Matrix.Invert(frame)), id);
+  let shown = 0;
+  return {
+    root,
+    door: hood.door,
+    pose(open: number) {
+      if (open === shown) return;
+      hood.pose((shown = open), hinge);
+    },
+  };
+}
+
 /** All consumers of one exterior share one merged source. Door nodes live
  * directly under full and stay independent of this distance switch. */
 export function formationBank<T extends { mesh: Mesh }>(
@@ -371,12 +425,18 @@ export function formationBank<T extends { mesh: Mesh }>(
     sources: Mesh[] = [];
   let formation: T[] | undefined;
   let relief: T | undefined;
+  /** Above this size, pixels, the merged ship is drawn; twice, for coming and going. */
+  let simple: readonly [below: number, until: number] = [152, 176];
   let lamps: Mesh | undefined;
   let painted = false;
   let cancel: (() => void) | undefined;
   let split: ReturnType<typeof splitRemoteJoints<T>> | undefined;
-  const partition = (parts: T[]) =>
-    (split ??= splitRemoteJoints(parts, (meshes) => {
+  let hoods: T[] = [];
+  const partition = (all: T[]) => {
+    if (split) return split;
+    hoods = all.filter(({ mesh }) => hingeOf(mesh));
+    const parts = hoods.length ? all.filter((p) => !hoods.includes(p)) : all;
+    return (split = splitRemoteJoints(parts, (meshes) => {
       const joint = compactExterior(meshes, true)?.mesh;
       if (!joint) return;
       joint.parent = root;
@@ -385,14 +445,22 @@ export function formationBank<T extends { mesh: Mesh }>(
       moldedLightRig(scene).include([joint]);
       return joint;
     }));
+  };
   const compactParts = (parts: T[]) => {
     if (formation) return formation;
     const result = compactExterior(parts.map((p) => p.mesh));
     if (!result) return (formation = parts);
     result.mesh.parent = root;
+    // The blocks of the simple version bury the lights of the engines and have no panel
+    // lines. A new hull has few triangles, so it can keep its own shape for longer.
+    if (skinOn(result.mesh)) simple = [96, 112];
     cancel = scheduleBake(result.surface, (data) => {
       if (!data || root.isDisposed() || scene.isDisposed) return;
-      const { mesh, texture } = reliefMesh(root, data);
+      const { mesh, texture } = reliefMesh(
+        root,
+        data,
+        result.mesh.material as PBRMaterial,
+      );
       const paint = mesh.material as PBRMaterial;
       paint.imageProcessingConfiguration = moldedImageProcessing(scene);
       paint.metallicF0Factor = (
@@ -449,7 +517,16 @@ export function formationBank<T extends { mesh: Mesh }>(
       let compact = false;
       let detail: TransformNode | undefined, reduced: TransformNode | undefined;
       let simplified = false;
+      let hood: ReturnType<typeof hoodOn<T>> | undefined;
+      /** With the hull, at whatever size that is drawn. */
+      const raiseHood = (parent: TransformNode) => {
+        if (!hoods.length) return;
+        hood ??= hoodOn(hoods, full, shipId, instantiate);
+        if (hood.root.parent !== parent) hood.root.parent = parent;
+      };
       const releaseFull = () => {
+        hood?.root.dispose();
+        hood = undefined;
         if (shellVisible) motion.releaseDetail();
         else motion.dispose();
         close?.dispose();
@@ -462,6 +539,8 @@ export function formationBank<T extends { mesh: Mesh }>(
       return {
         activeMounts: motion.activeMounts,
         releaseFull,
+        /** The hood of a fighter near enough to see it. */
+        hood: () => hood,
         /** The ship's own name, or undefined for the design's on the shared marks. */
         setName(next: string | undefined) {
           if (next === name) return;
@@ -488,8 +567,10 @@ export function formationBank<T extends { mesh: Mesh }>(
             for (const child of original ?? []) child.setEnabled(!visible);
             shell?.setEnabled(visible);
           }
-          if (visible && split && coarse) motion.show(split, coarse, false);
-          else if (level !== "full") motion.hide();
+          if (visible && split && coarse) {
+            motion.show(split, coarse, false);
+            raiseHood(coarse);
+          } else if (level !== "full") motion.hide();
           if (visible || level === "full") motion.update(dt);
         },
         prepareFull(px = Infinity) {
@@ -499,7 +580,8 @@ export function formationBank<T extends { mesh: Mesh }>(
           const parts = bank.stationary;
           const next = px < (compact ? 230 : 195);
           motion.show(bank, full, !next);
-          const simplify = next && !!relief && px < (simplified ? 176 : 152);
+          raiseHood(full);
+          const simplify = next && !!relief && px < simple[simplified ? 1 : 0];
           if (
             next === compact &&
             (next ? distant : close) &&

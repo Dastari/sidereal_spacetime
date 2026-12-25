@@ -9,10 +9,15 @@ import {
   holdPointer,
   mountCanvasOverlay,
 } from "@sidereal/canvas-ui/canvas-overlay";
-import { createAlertDialog, createToasts } from "@sidereal/canvas-ui/kit";
+import {
+  createAlertDialog,
+  createToasts,
+  nameText,
+} from "@sidereal/canvas-ui/kit";
 import {
   createShipDesigner,
   createShipDesignerCanvas,
+  DESIGNER_BAR,
   designerLayout,
   type DesignerPartGroup,
   type ShipDesignerProps,
@@ -32,6 +37,7 @@ import { shipOrder } from "@sidereal/sim/ship-order";
 import type { VesselPiece } from "@sidereal/sim/vessel-edit";
 import type { VesselPlan } from "@sidereal/sim/vessel-plan";
 import type { FlightKey } from "../developer/flight";
+import { createDesignLines, unjoined } from "../developer/vessel-lines";
 import { createBuilderCamera } from "./camera";
 import {
   isHullTool,
@@ -41,8 +47,10 @@ import {
   type ShipDesign,
 } from "./design";
 import { lookView } from "./look-view";
+import { modulesView } from "./modules-view";
 import { pieceUnder, planFrame, type ShipPose } from "./plan-frame";
 import {
+  linesWords,
   numberGroups,
   pieceView,
   shelfGroups,
@@ -182,7 +190,7 @@ export function looseShow(
 export function openShipBench(host: ShipBenchHost, first: BenchShip) {
   gameAudio.prepare("snap");
   const overlay = mountCanvasOverlay(
-    `${host.title}. Click a part and click where it should stand. R turns it, M moves, X swaps, Delete takes out, Escape puts away or leaves. Q and E turn the ship, F shows all of it, C its roof.`,
+    `${host.title}. Click a part and click where it should stand. R turns it, M moves, X swaps, Delete takes out, Escape puts away or leaves. Q and E turn the ship, F shows all of it, C its roof, U its pipes and cables.`,
     host.covered,
   );
   const { canvas } = overlay,
@@ -208,6 +216,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     hovered: VesselPiece | undefined,
     /** Seen from outside: with the roof, and with the guns and dishes on it. */
     roof = false,
+    underFloor: ReturnType<typeof createDesignLines> | undefined,
     shelf:
       | { ship: ShipPrefabDocumentV1; at: number; groups: DesignerPartGroup[] }
       | undefined;
@@ -354,6 +363,56 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     ui.invalidate();
   };
   const piece = () => pieceView(design, offered, changed);
+  /** Pipes and cables: the window of the console, over the ship. Each line is a step of the design. */
+  const createLines = () => {
+    let steps = 0;
+    const undo = () => {
+      steps--;
+      design.undo();
+      changed();
+    };
+    return createDesignLines({
+      ...{ catalog: design.catalog, document: () => design.ship },
+      busy: () => busy() || locked(),
+      bounds: () => ({
+        ...{ x: 0, y: DESIGNER_BAR },
+        ...{ w: ui.width, h: ui.height - DESIGNER_BAR },
+      }),
+      // Only what was done here, not the steps from before.
+      undo: () => (steps && !busy() && !locked() ? undo : undefined),
+      step(_, next) {
+        const said = design.setLines(next);
+        if (!said.length) steps++;
+        tell(said);
+      },
+      laid: (doc) => linesWords(doc, design.catalog),
+      close: closeLines,
+      changed: () => ui.invalidate(),
+    });
+  };
+  const closeLines = () => {
+    underFloor = undefined;
+    ui.invalidate();
+  };
+  const openLines = () => {
+    const why = locked() ? "The drones build this ship now" : design.linesLock;
+    if (why) return tell([{ text: why }]);
+    design.drop();
+    underFloor = createLines();
+    changed();
+  };
+  /** Somebody laid lines, and a machine that came later is not on them. */
+  const darkMachine = () => {
+    const [first] = locked() ? [] : unjoined(design.ship, design.catalog);
+    return (
+      first && {
+        tone: "warning" as const,
+        title: `${nameText(first.name)}: ${first.why}`,
+        detail: "Lay a line to it, or take the standard lines again.",
+        action: { label: "Under the floor", run: openLines },
+      }
+    );
+  };
   const problems = () => {
     const quick = design.problems.map(({ text }) => text),
       slow = quick.length ? undefined : host.slowProblem?.();
@@ -383,6 +442,13 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
           changed();
         },
       },
+      modules: modulesView(design, {
+        locked: locked(),
+        choose: (slot, to) => {
+          lookFrom(true);
+          tell(design.setModule(slot, to));
+        },
+      }),
       ...(host.look
         ? {
             look: lookView(design, {
@@ -391,14 +457,14 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
               typed: (look) => lookChanged(look, true),
             }),
             turned: (side) => {
-              if (side === "look") lookFrom(true);
+              if (side === "look" || side === "modules") lookFrom(true);
             },
           }
         : {}),
       piece: locked() ? undefined : piece(),
       numbers: numberGroups(before, statsOf(design)),
       problems: problems(),
-      notice: host.notice?.(),
+      notice: darkMachine() ?? host.notice?.(),
       checklist: host.checklist?.(),
       order: host.order?.(),
       camera: {
@@ -408,6 +474,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
         turnRight: () => camera.step(-1),
         whole: camera.whole,
         roof: { on: roof, toggle: () => lookFrom(!roof) },
+        floor: openLines,
       },
       world: host.built()
         ? worldView(
@@ -419,6 +486,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
           )
         : undefined,
     });
+    underFloor?.draw(ui);
     host.over?.();
     const ask = host.leaving?.();
     if (ask)
@@ -432,6 +500,10 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     toasts.draw({ ...world, h: world.h - 90 });
   };
   ui.escape = () => {
+    if (underFloor) {
+      if (!underFloor.close?.()) closeLines();
+      return ui.invalidate();
+    }
     if (design.held || design.swapping || design.fitting) {
       design.drop();
       changed();
@@ -461,7 +533,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       e.target instanceof HTMLTextAreaElement;
     // The canvas UI had this key first. What is left must not reach the game below.
     if (!typing) e.stopImmediatePropagation();
-    if (typing || ui.blocked() || busy()) return;
+    if (typing || underFloor || ui.blocked() || busy()) return;
     if (e.ctrlKey || e.metaKey) {
       if (locked()) return;
       const back = e.code === "KeyZ" && !e.shiftKey,
@@ -490,6 +562,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       KeyE: () => camera.step(-1),
       ...{ KeyF: camera.whole, Home: camera.whole },
       KeyC: () => lookFrom(!roof),
+      KeyU: openLines,
     }[e.code];
     if (look) {
       e.preventDefault();
@@ -596,8 +669,8 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     const was = press;
     if (was?.id !== e.pointerId) return;
     press = undefined;
-    if (e.type !== "pointerup" || was.moved || was.button !== 0 || locked())
-      return;
+    if (e.type !== "pointerup" || was.moved || was.button !== 0) return;
+    if (locked() || underFloor) return;
     const hit = under(e);
     if (design.held || design.fitting) {
       if (design.held) carry(e);
@@ -666,6 +739,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     /** Another ship on the bench, or the same one after it was built. */
     show(next: BenchShip) {
       const prevPose = ship.pose;
+      if (next.design !== design) underFloor = undefined;
       ship = next;
       ({ design } = ship);
       frame = planFrame(host.builtDocument?.() ?? design.original, ship.pose);

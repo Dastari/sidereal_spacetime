@@ -280,7 +280,7 @@ async function main() {
     };
   };
   clearInterval(pump);
-  Object.assign(window, { __sight: { look }, __ready: true });
+  Object.assign(window, { __sight: { look, scene: stage }, __ready: true });
 }
 /** The page's own clocks stand still, so this one asks the browser. */
 const realNow = () => new Event("tick").timeStamp;

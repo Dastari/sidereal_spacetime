@@ -69,6 +69,8 @@ export interface ShipPrefabBinding {
 }
 
 const bindings = new Map<string, ShipPrefabBinding | null>();
+/** For a transaction that built a ship and then failed: the next one builds the same revision anew. */
+export const forgetShipPrefabs = () => bindings.clear();
 /** Parsed prefab binding for an already-loaded construction instance (cached per revision), or null. */
 export function shipPrefabBindingOfInstance(
   instance:

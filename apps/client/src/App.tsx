@@ -24,7 +24,7 @@ import {
 import { createHelmTap, FIGHT_RANGE_M } from "./helm-tap";
 import { flushSync } from "react-dom";
 import { chartView } from "./chart-view";
-import { courseTo, placesOf } from "./places";
+import { courseTo, goalPlaces, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
 import { useShipBuilder } from "./ship-builder/hook";
@@ -38,6 +38,7 @@ import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { lockerSound, lockerDesign } from "./fitting-audio";
 import { workReadings } from "./train-audio";
+import { skillAim } from "./skill-aim";
 import { soundOnSuccess } from "./skill-audio";
 import { createWorldSound } from "./game-audio-events";
 import {
@@ -909,7 +910,8 @@ export default function App({
       },
       newcomer: () => {
         const [row] = connection.current?.db.ownProgress.iter() ?? [];
-        return !!row && Number(row.experience) < levelStart(3);
+        // The first jobs alone lead to level 3, and there is more work than those.
+        return !!row && Number(row.experience) < levelStart(5);
       },
       idea: () => spaceIdea.current,
       setMusic(track) {
@@ -2056,6 +2058,7 @@ export default function App({
               row.stationId === stationHere.stationId && row.role === "staff",
           ),
           sections: c.db.visibleStationSections.iter(),
+          batteries: c.db.visibleStationBatteries.iter(),
           way: stationWayLit,
         })
       : undefined;
@@ -2732,8 +2735,9 @@ export default function App({
           shipOrder,
           evaShipPose,
           [
-            ...[...c.db.visibleTransitGates.iter(), ...stationRows].filter(
-              (row) => row.systemId === sharedAdmission?.systemId,
+            ...goalPlaces(
+              { stations: stationRows, gates: c.db.visibleTransitGates.iter() },
+              sharedAdmission?.systemId ?? "",
             ),
             ...(job?.name ? [job] : []),
           ],
@@ -2959,6 +2963,8 @@ export default function App({
           }
         : undefined,
     stations: stationRows,
+    fields: activeSpaceRegion?.charted,
+    ship,
   });
   questWayRef.current = questWay;
   // With a berth asked for, or in the middle of a flight, they have something to do.
@@ -3717,6 +3723,7 @@ export default function App({
           },
           shops: shopThings(c),
           work: quests.marks(),
+          sentTo: quests.sentTo(),
           shuttle: !atStationBerth(c.db),
           staff: [...c.db.ownStationPower.iter()].length > 0,
           rackShortcuts: (rackId, slotId) => {
@@ -5505,8 +5512,28 @@ export default function App({
                   useAbility: (ability) => {
                     const conn = connection.current;
                     if (!conn?.isActive || !live.current.ready) return;
-                    // The skills that need a side take the one the pointer is on.
-                    const aim = view.current?.pointerHeading() ?? 0;
+                    // The skills that need a direction. The server checks what lies there.
+                    const from = observerNow(),
+                      chosen = contactKeyNow.current,
+                      helm = from?.pose === "helm" ? from : undefined,
+                      aim = skillAim({
+                        mouse:
+                          playerControls.device === "keyboard" &&
+                          !gui.current?.pointerBlocked(),
+                        aimed: playerControls.aimed,
+                        helm,
+                        target:
+                          helm && chosen
+                            ? targetAt(
+                                conn.db,
+                                chosen,
+                                helm,
+                                live.current.systemPlaces,
+                              )
+                            : undefined,
+                        heading: (pointed) =>
+                          view.current?.skillHeading(pointed),
+                      });
                     const actorId = live.current.actor?.id;
                     soundOnSuccess(
                       gameAudio,
@@ -5996,6 +6023,7 @@ export default function App({
                       : [];
                   },
                   questNotice: () => quests.notice(),
+                  berthPhase: () => berthNow()?.phase,
                   questGuide: () => {
                     const at = questWayRef.current.deck,
                       { localX, localY } = sceneState.current;
@@ -7562,9 +7590,9 @@ export default function App({
         loadingRef.current ||
         servicePanelOpen.current ||
         isEditableTarget(document.activeElement) ||
+        // Not the panels of the HUD: an enemy behind the weapon bar is still an enemy.
         gui.current?.blocked() !== false ||
-        gui.current.movementBlocked() ||
-        (playerControls.device === "keyboard" && gui.current.pointerBlocked())
+        gui.current.movementBlocked()
       ) {
         trigger.cancel();
         return;

@@ -1511,7 +1511,8 @@ async function createPrefabShipViewImpl(
     out: Built,
     [ox, oy]: readonly [number, number],
   ) {
-    const props = out.authored?.footings ?? [];
+    const props = out.authored?.footings ?? [],
+      walls = out.authored?.floorShade;
     if (!out.dressed.contacts.length && !props.length) return;
     const g = {
       positions: [] as number[],
@@ -1519,12 +1520,16 @@ async function createPrefabShipViewImpl(
       indices: [] as number[],
     };
     const colours: number[] = [];
-    const z = G.deck.floorTopTexels * TEXEL + 0.012;
+    const floor = G.deck.floorTopTexels * TEXEL + 0.012;
     // The tile lattice alone misses small pads between its vertices. Feather
     // the fitted contact patch into the existing transparent wall-shadow batch.
     for (const { x0, x1, z0, z1 } of props) {
       const cx = ox - (z0 + z1) / 2,
-        cy = oy - (x0 + x1) / 2;
+        cy = oy - (x0 + x1) / 2,
+        // Parts on the hull stand on no floor.
+        over = walls ? walls.over(cx, cy) : 0;
+      if (over === undefined) continue;
+      const z = floor + over;
       const a = (z1 - z0) / 2,
         b = (x1 - x0) / 2;
       const start = g.positions.length / 3;
@@ -1533,7 +1538,8 @@ async function createPrefabShipViewImpl(
       colours.push(0, 0, 0, 0.69);
       for (const [pad, alpha] of [
         [0, 0.58],
-        [0.24, 0],
+        // What is tall and wide takes the light from more of the floor.
+        [Math.min(0.42, Math.max(0.24, Math.min(a, b) * 0.4)), 0],
       ]) {
         for (const [u, v] of [
           [-1, -0.72],
@@ -1556,8 +1562,19 @@ async function createPrefabShipViewImpl(
         g.indices.push(start, j, k, j, j + 8, k + 8, j, k + 8, k);
       }
     }
-    const W = 0.42;
-    for (const [a, b] of out.dressed.contacts) {
+    if (walls) {
+      const first = g.positions.length / 3;
+      // Over a carpet as well: nothing else lies on the floor so close to a wall.
+      for (let i = 0; i < walls.points.length; i += 2) {
+        g.positions.push(walls.points[i]!, walls.points[i + 1]!, floor + 0.028);
+        g.normals.push(0, 0, 1);
+      }
+      for (const alpha of walls.alphas) colours.push(0, 0, 0, alpha);
+      for (const i of walls.indices) g.indices.push(first + i);
+    }
+    const W = 0.42,
+      z = floor;
+    for (const [a, b] of walls ? [] : out.dressed.contacts) {
       const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (L < 1e-6) continue;
       const n = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L];

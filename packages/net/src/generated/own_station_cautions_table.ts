@@ -15,4 +15,5 @@ export default __t.row({
   shipId: __t.string().name("ship_id"),
   step: __t.u8(),
   saidMicros: __t.u64().name("said_micros"),
+  struck: __t.string(),
 });

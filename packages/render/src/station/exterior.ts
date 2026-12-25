@@ -11,6 +11,7 @@ import type {
   StationPoint,
   StationRect,
 } from "@sidereal/content/station-plan";
+import { UNDRAWN_PLANS } from "@sidereal/content/jump-gates";
 import {
   STATION_ARM_TOP_M,
   stationServicesOf,
@@ -869,6 +870,8 @@ export function createStationExteriors(
       while (left[0] && performance.now() - left[0].at > TWIN_MS)
         left.shift()!.own.dispose();
       for (const pose of pieces ? stations : []) {
+        // The generators of a wild gate are drawn by the gate itself.
+        if (UNDRAWN_PLANS.has(pose.planId)) continue;
         const inside = pose.id === insideId;
         if (!opened && !entries.has(pose.id)) continue;
         const own = entry(pose, pieces!);

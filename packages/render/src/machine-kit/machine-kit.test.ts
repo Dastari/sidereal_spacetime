@@ -62,7 +62,13 @@ describe("machines of ships and stations", () => {
       ];
       expect(size, id).toEqual(low.map((v, k) => +(high[k]! - v).toFixed(3)));
       piece!.lods.forEach((layers, lod) => {
-        const parts = Object.values(layers).flat();
+        const parts = [
+          ...Object.values(layers).flat(),
+          // Lamps of their own are in the near version.
+          ...(lod
+            ? []
+            : Object.values(piece!.moving).flatMap((part) => part!.parts)),
+        ];
         expect(
           parts.reduce((n, { indices }) => n + indices.length / 3, 0),
           `${id} lod ${lod}`,

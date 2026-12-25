@@ -331,7 +331,7 @@ function difference(
     say("heading", "turns");
     if (!same(a.look, b.look))
       words.push(
-        `looks like ${gateLook(String(b.look ?? ""))?.plan.name ?? "another gate"}`,
+        `looks like ${gateLook(String(b.look ?? ""))?.label ?? "another gate"}`,
       );
     if (
       !same(a.destinationSystemId, b.destinationSystemId) ||

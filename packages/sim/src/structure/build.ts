@@ -89,6 +89,7 @@ export function outsideOfStructure(input: StructureInput): StructureInput {
     edges: [],
     doors: [],
     stands: [],
+    grids: [],
   };
 }
 /** A ship of the Watch is dark: white posts show where its corners are. Hardly a white

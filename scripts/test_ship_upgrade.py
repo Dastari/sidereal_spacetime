@@ -80,6 +80,36 @@ class ChosenUpgradePlanTests(unittest.TestCase):
                 ship_upgrade.apply(self.args())
         call.assert_not_called()
 
+    def upgrade(self, sha, confirm=None):
+        """The reducer calls (dry or not) that `upgrade` makes for a ship with this blueprint."""
+        known = {'registered': [{'prefabId': 'p', 'blueprintSha256': 'new'}], 'repair': {'blueprintSha256': 'bay'},
+                 'sources': [{'prefabId': 'p', 'blueprintSha256': 'old'}]}
+        rows = {'ship ': [{'id': 'ship-0001', 'name': 'Ship'}], 'ship_build': [{'blueprint_sha_256': 'own'}],
+                'game_ship_access': [{'ship_id': 'ship-0001', 'character_id': 'c'}],
+                'construction_instance': [{'id': 'ship-0001', 'blueprint_sha_256': sha, 'revision': 1,
+                                           'document_json': '{"prefab":{"id":"p","revision":1}}'}]}
+        args = SimpleNamespace(server='s', database='fixture', ship_id='ship-0001', confirm_database=confirm)
+        with patch.object(ship_upgrade, 'pins', return_value=known), \
+                patch.object(ship_upgrade, 'sql', side_effect=lambda _s, _d, q: next(
+                    v for k, v in rows.items() if f'FROM {k}' in f'{q} ')), \
+                patch.object(ship_upgrade, 'ledger', return_value=self.plan()), \
+                patch.object(ship_upgrade, 'account_text', return_value=''), \
+                patch.object(ship_upgrade, 'export', return_value={'backup': 'b'}) as export, \
+                patch.object(ship_upgrade, 'verify') as verify, \
+                patch.object(ship_upgrade, 'call') as call, patch('builtins.print'):
+            try:
+                ship_upgrade.upgrade(args)
+            except SystemExit:
+                return 'refused', call.call_count
+        return [c.args[4] for c in call.call_args_list], export.called and verify.called
+
+    def test_upgrade_in_one_line(self):
+        self.assertEqual(self.upgrade('old'), ([True], False))
+        self.assertEqual(self.upgrade('old', 'fixture'), ([True, False], True))
+        self.assertEqual(self.upgrade('old', 'other'), ('refused', 0))
+        self.assertEqual(self.upgrade('new', 'fixture'), ([], False))
+        self.assertEqual(self.upgrade('own', 'fixture'), ('refused', 0))
+
 
 if __name__ == '__main__':
     unittest.main()

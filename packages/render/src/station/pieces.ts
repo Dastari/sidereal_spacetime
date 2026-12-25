@@ -81,6 +81,8 @@ export interface StationFixtureSpec {
   material?: string;
   /** Seen from another room or from far: the simple version. */
   far?: boolean;
+  /** Its lamps are drawn apart, because they show something live. */
+  ownLamps?: boolean;
 }
 export interface StationCargoBaySpec {
   /** Metres of the wall that the bay opens in. */

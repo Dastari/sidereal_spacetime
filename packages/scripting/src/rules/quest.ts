@@ -109,7 +109,8 @@ export interface StepQuest extends QuestBase {
   readonly repeatMinutes?: number;
   /** Handed to the player at the start and taken back at the end. Nobody buys them. */
   readonly gives?: readonly Goods[];
-  /** From the start to the report. Later it has failed. */
+  /** From the start to the last step; what has to be brought counts until it is handed in. Later it has
+   * failed. */
   readonly minutes?: number;
   readonly fails?: readonly QuestFail[];
   readonly steps: readonly QuestStep[];
