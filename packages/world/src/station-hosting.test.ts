@@ -21,6 +21,7 @@ import {
 import { buildHandheldDisplayPolicy } from "@sidereal/sim/inventory-slot-policy";
 import { SHIP_OPERATOR } from "./ship-operator";
 import { clearConstructionCollisionCache } from "./construction-doors";
+import { forgetShipParts } from "./ship-parts-kept";
 import {
   acceptedStationVisitorAccess,
   clearStationRoomCache,
@@ -325,6 +326,8 @@ function makeFixture() {
   const systemId = "helion";
   const stationId = "helion-waypoint";
   const stationInstId = "inst-station-helion";
+  // Every test builds the same station by hand; nothing of the last one may be left.
+  forgetShipParts(db, stationInstId);
   const deckId = "deck-concourse";
 
   db.worldSystem.insert({
