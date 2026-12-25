@@ -220,11 +220,12 @@ export function missingMaterialGuidance(
     readonly definitionId: string;
     readonly quantity: number;
   }[],
+  lead = "Waiting for",
 ): string {
   if (!missing.length) return "";
   const first = missing[0]!;
   const name = plainName(first.definitionId);
   const where = describeItemWhere(first.definitionId);
   const extra = missing.length > 1 ? ` (+${missing.length - 1} more)` : "";
-  return `Waiting for ${first.quantity} ${name}${extra} — ${where}.`;
+  return `${lead} ${first.quantity} ${name}${extra} — ${where}.`;
 }
