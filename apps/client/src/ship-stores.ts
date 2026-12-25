@@ -97,15 +97,13 @@ export function shipStoreReader(
   };
 }
 
-/** "40 s", "5 min", "2 h 10 min": in steps that a player can read. */
+/** "40 s", "5 min", "1.5 h": in steps that a player can read. */
 export function roughTime(seconds: number) {
   if (seconds < 60) return `${Math.max(10, Math.round(seconds / 10) * 10)} s`;
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return `${minutes} min`;
-  const steps = Math.round(minutes / 10) * 10;
-  return steps % 60
-    ? `${Math.floor(steps / 60)} h ${steps % 60} min`
-    : `${steps / 60} h`;
+  // Short, or the line at the helm leaves no room for its bars.
+  return `${Math.round(minutes / 30) / 2} h`;
 }
 /** Until it is empty, or full while it charges. Undefined when neither comes nearer. */
 export function storeTime(
