@@ -4782,6 +4782,14 @@ export default function App({
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
                   quests: () => quests.read(),
+                  workMarks: () => {
+                    const marks = quests.marks();
+                    return marks.size
+                      ? (view.current?.heads(marks.keys()) ?? []).map(
+                          (head) => ({ ...head, ready: marks.get(head.id)! }),
+                        )
+                      : [];
+                  },
                   questNotice: () => quests.notice(),
                   questGuide: () => {
                     const at = questWayRef.current.deck,

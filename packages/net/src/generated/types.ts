@@ -469,6 +469,8 @@ export const CharacterQuest = __t.object("CharacterQuest", {
   startedMs: __t.f64(),
   finished: __t.u32(),
   finishedMs: __t.f64(),
+  endsMicros: __t.u64(),
+  failed: __t.string(),
 });
 export type CharacterQuest = __Infer<typeof CharacterQuest>;
 
@@ -2980,6 +2982,9 @@ export const OwnQuest = __t.object("OwnQuest", {
   },
   leadsTo: __t.string(),
   music: __t.string(),
+  startedMicros: __t.u64(),
+  endsMicros: __t.u64(),
+  failed: __t.string(),
 });
 export type OwnQuest = __Infer<typeof OwnQuest>;
 
@@ -3238,6 +3243,17 @@ export type OwnStationVisit = __Infer<typeof OwnStationVisit>;
 
 export const OwnStationWarnings = __t.object("OwnStationWarnings", {});
 export type OwnStationWarnings = __Infer<typeof OwnStationWarnings>;
+
+export const OwnStationWork = __t.object("OwnStationWork", {});
+export type OwnStationWork = __Infer<typeof OwnStationWork>;
+
+export const OwnStationWorkRow = __t.object("OwnStationWorkRow", {
+  id: __t.string(),
+  npcId: __t.string(),
+  name: __t.string(),
+  ready: __t.bool(),
+});
+export type OwnStationWorkRow = __Infer<typeof OwnStationWorkRow>;
 
 export const OwnStations = __t.object("OwnStations", {});
 export type OwnStations = __Infer<typeof OwnStations>;
@@ -6098,6 +6114,23 @@ export const StationWarning = __t.object("StationWarning", {
   armed: __t.bool(),
 });
 export type StationWarning = __Infer<typeof StationWarning>;
+
+export const StationWork = __t.object("StationWork", {
+  characterId: __t.string(),
+  owner: __t.identity(),
+  stationId: __t.string(),
+  get people() {
+    return __t.array(StationWorkEntry);
+  },
+});
+export type StationWork = __Infer<typeof StationWork>;
+
+export const StationWorkEntry = __t.object("StationWorkEntry", {
+  npcId: __t.string(),
+  name: __t.string(),
+  ready: __t.bool(),
+});
+export type StationWorkEntry = __Infer<typeof StationWorkEntry>;
 
 export const StorageBinding = __t.object("StorageBinding", {
   id: __t.string(),

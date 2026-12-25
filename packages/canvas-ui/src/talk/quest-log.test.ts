@@ -110,3 +110,18 @@ it("shows the keys of the moment under the first job, and under nothing else", (
   );
   expect(track(false, false)).not.toContain("Walk");
 });
+it("shows who has work here, also without a quest, and leads there", () => {
+  const visit = vi.fn();
+  Object.assign(act, { visit });
+  view = {
+    ...view,
+    quests: [],
+    work: [
+      { id: "work:x", name: "Boxes", giver: "Goran", place: "Pier", way: true },
+    ],
+  };
+  again();
+  expect(words).toContain("Work on this station");
+  kit.click("quest-visit");
+  expect(visit).toHaveBeenCalledWith("work:x");
+});

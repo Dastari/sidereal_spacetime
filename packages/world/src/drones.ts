@@ -84,6 +84,7 @@ import {
   looksNow,
   startleGroup,
 } from "./station-sight";
+import { questDeed } from "./rules/quests";
 import {
   attackedWatch,
   isWatch,
@@ -919,7 +920,8 @@ export function hitDrone(
       bestDps: Math.max(s.bestDps, perSecond(runDamage, runStartMs, now)),
     };
   });
-  if (result.killed)
+  if (result.killed) {
+    questDeed(ctx, hit.characterId, "arena-drone");
     writeBoard(ctx, row.arenaId, now, {
       id: row.id,
       name: ctx.db.character.id.find(hit.characterId)?.name ?? "",
@@ -932,6 +934,7 @@ export function hitDrone(
       seconds: (now - woundedMs) / 1000,
       atMs: now,
     });
+  }
   return result.applied;
 }
 /** A burst shorter than a second counts as a second, so one hit is no record. */

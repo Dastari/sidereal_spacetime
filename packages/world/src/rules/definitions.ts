@@ -165,6 +165,7 @@ export const firstQuests = (ctx: Context) =>
   );
 export const runningQuest = (ctx: Context, id: string) =>
   running(ctx, "quest").find((one) => one.id === id);
+export const runningQuests = (ctx: Context) => running(ctx, "quest");
 export const runningScene = (ctx: Context, id: string) =>
   running(ctx, "scene").find((one) => one.id === id);
 /** The quest that a job of a counter is shown as. */

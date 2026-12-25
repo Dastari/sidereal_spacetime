@@ -30,6 +30,9 @@ import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { npcProfile, npcsOf } from "@sidereal/content/npcs";
 import { STATION_JOBS } from "@sidereal/content/station-jobs";
 import {
+  canTakeQuest,
+  QUEST_DEEDS,
+  stepCount,
   ACTIONS,
   CHOICE_KINDS,
   CONDITIONS,
@@ -368,6 +371,8 @@ export function stepTargetLabel(step: QuestStep): string {
       return `Talk to ${npcProfile(step.person)?.name ?? step.person}`;
     case "buy":
       return `Buy ${step.count}× ${step.item}`;
+    case "deed":
+      return `${step.count}× ${QUEST_DEEDS.find((d) => d.id === step.deed)?.label ?? step.deed}`;
     case "bring":
       return `Bring ${step.count}× ${step.item}`;
     case "until":
@@ -519,6 +524,14 @@ export function defaultQuestStep(
         item: cat.items[0]?.value ?? "drink-water",
         count: 1,
         text: "Buy supplies at a counter",
+      };
+    case "deed":
+      return {
+        id,
+        kind: "deed",
+        deed: QUEST_DEEDS[0].id,
+        count: 3,
+        text: "Shoot down three drones in the arena",
       };
     case "bring":
       return {
@@ -2140,7 +2153,7 @@ export function createQuestTryout(quest: Quest, preset: PlayerPreset) {
     take() {
       if (isJobQuest(quest)) return;
       const st = currentState();
-      if (st !== "free") {
+      if (st === "job" || !canTakeQuest(st)) {
         const why = explainQuest(quest, progress, facts(), nowMs);
         log(
           "Held back",
@@ -2180,12 +2193,16 @@ export function createQuestTryout(quest: Quest, preset: PlayerPreset) {
               ? ({ kind: "talk", person: step.person } as const)
               : step.kind === "until"
                 ? ({ kind: "until" } as const)
-                : ({
-                    kind: "buy",
-                    item: step.item,
-                    count: step.count,
-                  } as const);
-        const next = questStep(quest, progress, event, facts());
+                : step.kind === "deed"
+                  ? ({ ...step, kind: "deed" } as const)
+                  : step.kind === "buy"
+                    ? ({ ...step, kind: "buy" } as const)
+                    : undefined;
+        // One press is the whole step, also where it counts seconds.
+        const have = step.kind === "visit" ? stepCount(step) : 0;
+        const next =
+          event &&
+          questStep(quest, { step: progress.step, have }, event, facts());
         if (!next) {
           log(
             "Held back",
