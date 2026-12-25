@@ -4,6 +4,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import {
   ROCK_RULES,
+  bareStone,
   breakLines,
   cellAt,
   rockGrid,
@@ -98,6 +99,11 @@ const wholeForm = ({ x, y, radius }: RockBody): RockForm => ({
   fromX: x,
   fromY: y,
 });
+/** Stone without ore cracks by what is chipped off. */
+function stoneOf(body: RockBody, { cellsLeft, rockRadius }: RockForm) {
+  const grid = rockGrid(body.seed, rockRadius);
+  return bareStone(unpackCells(cellsLeft, grid), grid, body.radius, rockRadius);
+}
 /** Middle of the body in the frame of the rock whose grid it has. */
 const middleOf = ({ body, form }: Pick<Worked, "body" | "form">) => ({
   x: (body.x - form.frameX) / form.rockRadius,
@@ -360,11 +366,18 @@ export function createWorkedRocks(
       let built = 0;
       for (const body of near) {
         const amount = known.get(body.id),
-          total = Math.max(1, amount?.total ?? 1),
-          left = amount?.left ?? total,
           form = amount?.form ?? wholeForm(body),
           { mineral } = rockRecipe(body);
         let rock = worked.get(body.id);
+        const { left, total } =
+          !amount || amount.total
+            ? {
+                left: amount?.left ?? 1,
+                total: Math.max(1, amount?.total ?? 1),
+              }
+            : rock?.form.cellsLeft === form.cellsLeft
+              ? rock
+              : stoneOf(body, form);
         if (rock?.breaking) continue;
         if (!rock) {
           const parent = parentOf(body.id),
