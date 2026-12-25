@@ -55,7 +55,10 @@ export function drawDesignerPiece(
     ),
     text = w - tools - 34,
     // What stops somebody is read to its end.
-    lines = ui.wrap(p.detail, text, 13),
+    lines =
+      textWidth(ui, p.detail, 13) <= text
+        ? [p.detail]
+        : ui.wrap(p.detail, text - 20, 13),
     detail = [...lines.slice(0, 2), lines.slice(2).join(" ")].filter(Boolean),
     more = Math.max(0, detail.length - 1) * 17,
     h = (p.note ? 82 : 62) + more,
