@@ -603,7 +603,7 @@ export function createComponentControlWindow(
     const risers = (state.risers ?? []).filter(
       (d) =>
         d.deck === here.id &&
-        carries({ id: "", from: "", to: "", cut: false, ...d }, channel),
+        carries({ ...d, from: "", to: "", cut: false }, channel),
     );
     const nameOf = (id: string) =>
       nameText(

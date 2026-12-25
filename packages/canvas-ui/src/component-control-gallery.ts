@@ -1,7 +1,10 @@
+import { linePath } from "@sidereal/sim/service-laying";
 import {
   createComponentControlWindow,
   type ComponentControlState,
   type ControlEntry,
+  type ControlRun,
+  type LayingActions,
 } from "./component-control";
 import type { KitPage } from "./kit/gallery-page";
 import type { Rect } from "./layout";
@@ -20,6 +23,7 @@ const part = (
   state: "Runs",
   missing: [],
   figures: [{ label: "Uses", value: "12 kW" }],
+  channels: ["power"],
   switchable: true,
   on: true,
   deck: "1",
@@ -107,6 +111,71 @@ const sample = (off: ReadonlySet<string>): ComponentControlState => {
   };
 };
 
+/** Lines that are laid here and nowhere else. */
+function sampleLaying(changed: () => void) {
+  let laid: readonly ControlRun[] = sample(new Set()).runs,
+    plan: readonly ControlRun[] | undefined,
+    past: (readonly ControlRun[])[] = [],
+    count = 0;
+  const put = (next: readonly ControlRun[]) => {
+    past.push(plan!);
+    plan = next;
+    changed();
+  };
+  const stop = () => {
+    plan = undefined;
+    past = [];
+    changed();
+  };
+  const at = (id: string) =>
+    sample(new Set()).entries.find((e) => e.id === id)!.at!;
+  const actions: LayingActions = {
+    start: () => {
+      plan = laid;
+      changed();
+    },
+    cancel: stop,
+    save: () => {
+      laid = plan!;
+      stop();
+    },
+    undo: () => {
+      plan = past.pop() ?? plan;
+      changed();
+    },
+    standard: () => put(sample(new Set()).runs),
+    add: ({ channel, from, to, corners }) =>
+      put([
+        ...plan!,
+        {
+          id: `laid-${++count}`,
+          channel,
+          from,
+          to,
+          cut: false,
+          deck: "1",
+          points: linePath(
+            [at(from), ...corners, at(to)].map(([x, y]) => [x, y]),
+          ),
+        },
+      ]),
+    remove: (id) => put(plan!.filter((run) => run.id !== id)),
+  };
+  return {
+    actions,
+    read: (state: ComponentControlState): ComponentControlState => ({
+      ...state,
+      runs: plan ?? laid,
+      laying: {
+        active: !!plan,
+        changed: past.length > 0,
+        canUndo: past.length > 0,
+        note: { bad: false, text: "The ship changes when you lay them" },
+      },
+    }),
+  };
+}
+
 const page = (
   id: string,
   title: string,
@@ -116,9 +185,10 @@ const page = (
   title,
   create(ui) {
     let rect: Rect = { x: 0, y: 0, w: 780, h: 620 };
-    const off = new Set<string>();
+    const off = new Set<string>(),
+      laying = sampleLaying(() => ui.invalidate());
     const view = createComponentControlWindow(
-      () => sample(off),
+      () => laying.read(sample(off)),
       {
         close: () => {},
         flip(id, on) {
@@ -126,6 +196,7 @@ const page = (
           else off.add(id);
           ui.invalidate();
         },
+        lay: laying.actions,
       },
       { ...options, frame: () => rect },
     );
@@ -141,5 +212,8 @@ const page = (
 export const pages: readonly KitPage[] = [
   page("overview", "Overview of the machines", {}),
   page("machine", "One machine", { focus: "pump" }),
-  page("lines", "Map of the lines", { page: "Lines", focus: "pump" }),
+  page("lines", "Map of the lines, and laying them", {
+    page: "Lines",
+    focus: "pump",
+  }),
 ];
