@@ -280,7 +280,7 @@ test("Ship systems shows the price before fuel is bought, and what an empty purs
       win.draw(ui);
       return {
         buyFuel,
-        words: text.join(" "),
+        words: text.join(" ").replace(/\s+/g, " "),
         buttons: ui.hits.filter(({ id }) => id.startsWith("buy-fuel:")),
       };
     };
