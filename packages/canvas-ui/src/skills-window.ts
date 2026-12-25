@@ -254,7 +254,7 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
               ? `Pick a key for ${ability.name}`
               : `${ability.name} is on key`,
             x,
-            y + 9,
+            y + 14,
             {
               size: 14,
               color: palette.muted,
