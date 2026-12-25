@@ -23,7 +23,7 @@ import {
 import {
   issueSocketStock,
   issueEmptySocketStorage,
-  issueTankPlaces,
+  issueMissingStorage,
 } from "./ship-cargo-operator";
 import { issueCargoCrate } from "./ship-stores-fit";
 import { prefabById } from "@sidereal/content/prefabs";
@@ -114,7 +114,7 @@ export function registerPinnedPrefab(pin: PinnedPrefabShip) {
             socket.key,
             furnitureName(socket.designId),
           );
-      else issueTankPlaces(ctx, result.shipId);
+      else issueMissingStorage(ctx, result.shipId);
       if (CURRENT_SHIP_PINS.includes(pin) && firstCrate(prefab))
         issueCargoCrate(ctx, result.shipId);
       return result;

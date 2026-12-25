@@ -5,7 +5,7 @@
  */
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { StationPoint } from "@sidereal/content/station-plan";
-import { stationFoot, type StationFoot } from "./floor-shade";
+import { stationFoot, stationLegs, type StationFoot } from "./floor-shade";
 import {
   createStationGeometry,
   type StationGeometry,
@@ -26,6 +26,8 @@ export interface StationFurnitureItem {
   at: StationPoint;
   /** The way it is turned, radians. */
   turn: number;
+  /** A deck on legs, high enough to walk below it. */
+  legs?: boolean;
   draw(solid: StationSink, clear: StationSink, far: boolean): void;
 }
 export interface StationFurniture {
@@ -101,6 +103,10 @@ export function* createStationFurniture<T>(
       const first = positions.length;
       item.draw(solid, clear, far);
       if (!far) continue;
+      if (item.legs) {
+        feet.push(...stationLegs(positions, first, item.turn));
+        continue;
+      }
       const foot = stationFoot(positions, first, item.turn);
       if (foot) feet.push(foot);
     }

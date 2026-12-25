@@ -1,3 +1,4 @@
+import { buildWhenQuiet } from "./shader-keeping";
 import { setMeshRole } from "./mesh-roles";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Scene } from "@babylonjs/core/scene";
@@ -182,6 +183,7 @@ export function createFlightEffects(scene: Scene, shipRoot: TransformNode) {
   });
   const engines = new Map<string, { node: TransformNode; pieces: Mesh[] }>();
   const meshes: Mesh[] = [];
+  const forget = buildWhenQuiet(scene, () => meshes);
   return {
     meshes,
     update(rows: readonly FlightEffectActuator[] = [], _reducedMotion = false) {
@@ -200,6 +202,8 @@ export function createFlightEffects(scene: Scene, shipRoot: TransformNode) {
         if (!engine) {
           const node = new TransformNode("exhaust-" + device.id, scene);
           node.parent = root;
+          // They have no light on them; else the shaders are built again for the stretched normals.
+          node.ignoreNonUniformScaling = true;
           const pieces = PLUME_LAYERS.map((layer, i) => {
             const mesh = steppedVolumeMesh(
               scene,
@@ -234,6 +238,7 @@ export function createFlightEffects(scene: Scene, shipRoot: TransformNode) {
       return changed;
     },
     dispose() {
+      forget();
       root.dispose();
       engines.clear();
       meshes.length = 0;

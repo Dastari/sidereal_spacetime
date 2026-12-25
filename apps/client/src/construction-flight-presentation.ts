@@ -95,7 +95,7 @@ export interface AuthoredFlightFitting {
 export function authoredExhaustTelemetry(
   shipId: string,
   fittings: readonly AuthoredFlightFitting[],
-  outputs: readonly { shipId: string; actuatorId: string; throttle: number }[],
+  engines: readonly { shipId: string; id: string; throttle: number }[],
 ) {
   const actuators = fittings.filter(
     (f) => f.shipId === shipId && f.kind === "actuator",
@@ -110,8 +110,8 @@ export function authoredExhaustTelemetry(
   )
     return [];
   return actuators.flatMap((f) => {
-    const matches = outputs.filter(
-      (o) => o.shipId === shipId && o.actuatorId === f.id,
+    const matches = engines.filter(
+      (engine) => engine.shipId === shipId && engine.id === f.id,
     );
     if (matches.length !== 1 || !Number.isFinite(matches[0].throttle))
       return [];

@@ -23,6 +23,10 @@ import { hasShipFinishes } from "../prefab-ship/ship-finishes";
 import { darkCover } from "../prefab-ship/remote-dark";
 import { pressureLights } from "../prefab-ship/pressure-light";
 import { playback } from "../orbital-motion";
+import { decalInk } from "../prefab-ship/decals";
+import { buildStructure } from "@sidereal/sim/structure/build";
+import { structureOfShip } from "@sidereal/sim/structure/from-ship";
+import { structureDecals } from "./marks";
 import { createShipStructure } from "./ship";
 import {
   configureShipStructure,
@@ -255,5 +259,44 @@ it("leaves no piece of an inner wall standing over rooms a visitor may not see",
         )
           high++;
     expect(high, id).toBe(0);
+  }
+});
+
+it("the badge on a white plate is dark, and clear of the band of checks", () => {
+  const ink = (id: string) => {
+    const doc = prefabById(id)!,
+      badges = structureDecals(
+        buildStructure(structureOfShip(doc, catalog)),
+      ).filter((d) => d.accent);
+    expect(badges, id).not.toHaveLength(0);
+    // The roof is 8 m wide, the band ends 13/16 m from its side.
+    if (id === "cw.s.patrol-plan")
+      for (const { corners } of badges)
+        for (const [, y] of corners)
+          expect(Math.abs(y)).toBeLessThan(4 - 13 / 16);
+    return badges.map((d) => decalInk(doc.theme, d, true, true));
+  };
+  const { inkOnLight, inkOnDark } = SHIP_THEMES.security;
+  expect(inkOnLight).not.toEqual(inkOnDark);
+  expect(ink("cw.s.patrol-plan")).toEqual([inkOnLight, inkOnLight]);
+  // Red plates keep the bright badge.
+  for (const seen of ink("rj.s.jackal-plan"))
+    expect(seen).toEqual(SHIP_THEMES.riftjack.inkOnDark);
+});
+
+it("a Watch ship shows its number large on the left fin, upright with the bow to the right", () => {
+  const large = (id: string) =>
+    buildStructure(structureOfShip(prefabById(id)!, catalog)).names.filter(
+      ({ what, flat, w }) => what === "number" && flat && w > 2.5,
+    );
+  // The letters fill most of the board: 2.8 m and 4.4 m on the ships of before.
+  for (const [id, wide] of [
+    ["cw.s.patrol-plan", 2.6],
+    ["cw.m.cutter-plan", 4.3],
+  ] as const) {
+    const seen = large(id);
+    expect(seen, id).toHaveLength(1);
+    expect(seen[0]!.turn, id).toBe(0);
+    expect(seen[0]!.w * 0.92, id).toBeGreaterThan(wide);
   }
 });

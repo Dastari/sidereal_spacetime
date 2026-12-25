@@ -10,6 +10,7 @@
  * - Station dock lends 4 small drones; away from a station the ship needs its own powered drone bay.
  * - Stopping returns 100% of all unbuilt reserved materials/parts.
  */
+import { SHOP_PURSE } from "@sidereal/content/shop-economy";
 import { ScheduleAt } from "spacetimedb";
 import {
   SenderError,
@@ -122,6 +123,7 @@ import {
   designAfter,
   matchStorage,
   moveStorage,
+  madeAboard,
   nextRevision,
   readOrder,
   rebuild,
@@ -158,7 +160,12 @@ import { requireOpen, servedAt } from "./station-shops";
 import { noteShipWounds } from "./ship-wounds";
 import { wakeNewShip } from "./ship-build-new";
 import { shipPrefabBinding } from "./ship-logic";
-import { moveStock, setUpShelves, shelfRow } from "./station-economy";
+import {
+  moveStock,
+  setUpShelves,
+  shelfRow,
+  shopPurse,
+} from "./station-economy";
 import { changeMoney, moneyOf } from "./wallet";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -1095,6 +1102,8 @@ export function planContainerReturn(
   defs: ReturnType<typeof itemDefinitions>,
   containers: readonly { id: string; isShip: boolean }[],
   bill: Readonly<Bill>,
+  /** The stacks it may join. */
+  joins: (itemId: string) => boolean = () => true,
 ):
   | { ok: true; ops: PlannedReturnOp[] }
   | { ok: false; definitionId: string; missing: number; reason: string } {
@@ -1111,7 +1120,7 @@ export function planContainerReturn(
       boxes.push({ x: item.x, y: item.y, w, h });
       const qty = item.quantity ?? 1;
       usedMassKg += (d?.massKg ?? 0) * qty;
-      if (!item.equipmentSlot) {
+      if (!item.equipmentSlot && joins(item.id)) {
         stacks.push({
           id: item.id,
           definitionId: item.definitionId,
@@ -1249,6 +1258,7 @@ export function gridRoomFor(
   ctx: Pick<ReadContext, "db">,
   shipId: string,
   bill: Readonly<Bill>,
+  joins?: (itemId: string) => boolean,
 ) {
   const containers = gridStorageOf(ctx.db, shipId).map(({ container }) => ({
       id: container.id,
@@ -1261,6 +1271,7 @@ export function gridRoomFor(
       itemDefinitions(ctx),
       containers,
       fits,
+      joins,
     );
     if (plan.ok) return { fits, ops: plan.ops };
     fits[plan.definitionId]! -= plan.missing;
@@ -1274,6 +1285,8 @@ export function putGoods(
   shipId: string,
   ops: readonly PlannedReturnOp[],
   craftedDefs: ReadonlySet<string>,
+  /** On the pin of what was not made by the player. */
+  source = "created",
 ) {
   const defs = itemDefinitions(ctx);
   const touchedShip = new Set<string>();
@@ -1321,7 +1334,7 @@ export function putGoods(
           revision: 1n,
         });
       }
-      commitPin(ctx, defs, itemId, isCrafted ? CRAFTED_ITEM_SOURCE : "created");
+      commitPin(ctx, defs, itemId, isCrafted ? CRAFTED_ITEM_SOURCE : source);
     }
     if (op.isShip) touchedShip.add(op.containerId);
     else touchedPersonal = true;
@@ -1337,6 +1350,64 @@ export function putGoods(
         revision: st.revision + 1n,
       });
   }
+}
+
+interface BoughtGoods {
+  shopId: string;
+  definitionId: string;
+  quantity: number;
+  /** Paid for all of them, with parts of a credit. */
+  credits: number;
+}
+/** What a station sold for a repair and nobody used goes back to its shelf, for what was paid (#1441).
+ * Handed out as goods it would be a cheap way to buy where the counter asks more. The material of the
+ * owner went in first, so what is left is what they bought. Takes it out of `left`. */
+function returnBought(
+  ctx: Context,
+  actor: Actor,
+  queue: Pick<QueueRow, "shipId" | "stationId" | "operationId" | "boughtJson">,
+  left: Bill,
+) {
+  const host =
+    queue.boughtJson && ctx.db.stationPlanHost.stationId.find(queue.stationId);
+  if (!host) return 0n;
+  let credits = 0;
+  const shelves = tradedShelves(host.planId),
+    moves = (JSON.parse(queue.boughtJson) as BoughtGoods[]).flatMap((line) => {
+      const shelf = shelves.find(
+          ({ shop, offer }) =>
+            shop.id === line.shopId &&
+            offer.definitionId === line.definitionId &&
+            offer.quality === COMMON,
+        ),
+        change = Math.min(line.quantity, left[line.definitionId] ?? 0);
+      if (!shelf || !change) return [];
+      addBill(left, { [line.definitionId]: change }, -1);
+      credits += (line.credits * change) / line.quantity;
+      const { shop, offer } = shelf;
+      return [{ shop, offer, ware: offer, change }];
+    });
+  if (!moves.length) return 0n;
+  const back = BigInt(Math.floor(credits + 1e-6)),
+    purse = shopPurse(ctx, queue.stationId, ctx.timestamp.microsSinceUnixEpoch),
+    // The shops kept only this part of it.
+    share = BigInt(Math.floor(Number(back) * SHOP_PURSE.spentShare));
+  moveStock(ctx, queue.stationId, {
+    kind: "ship-repair-stopped",
+    actorId: actor.id,
+    ref: queue.operationId,
+    moves,
+    paid: share < purse ? share : purse,
+  });
+  if (back)
+    changeMoney(ctx, actor, {
+      currency: CREDITS,
+      delta: back,
+      reason: "ship-repair-stopped",
+      operationId: `${queue.operationId}:back`,
+      ref: queue.shipId,
+    });
+  return back;
 }
 
 /** As `returnMaterials`, less what stays with a further free ship (#988). */
@@ -1525,6 +1596,7 @@ export function startShipBuildQueue(
     revision: 1n,
     heldJson: "",
     newShipJson: "",
+    boughtJson: "",
   });
   scheduleQueueWake(
     ctx,
@@ -1641,6 +1713,7 @@ function queueRepair(
     reserved,
     craftedDefs,
     missing = [],
+    bought = [],
   }: Omit<
     ReturnType<typeof prepareRepair>,
     "available" | "broken" | "timed"
@@ -1648,6 +1721,7 @@ function queueRepair(
     reserved: Bill;
     craftedDefs: string[];
     missing?: { definitionId: string; quantity: number }[];
+    bought?: BoughtGoods[];
   },
 ) {
   const { db } = ctx;
@@ -1722,6 +1796,7 @@ function queueRepair(
     revision: 1n,
     heldJson: "",
     newShipJson: "",
+    boughtJson: bought.length ? JSON.stringify(bought) : "",
   });
   scheduleQueueWake(
     ctx,
@@ -1877,6 +1952,12 @@ export function buyShipRepair(
     steps: plan.timed(offer.steps),
     reserved,
     craftedDefs,
+    bought: offer.bought.map(({ shelf, quantity, credits }) => ({
+      shopId: shelf.shop.id,
+      definitionId: shelf.offer.definitionId,
+      quantity,
+      credits,
+    })),
   });
   writeStationReceipt(ctx, {
     id: receipt.id,
@@ -2259,6 +2340,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     const nextIndex = activeQueue.currentStep + 1;
     const nextWorkUsed = activeQueue.workSecondsUsed + step.workSeconds;
     if (nextIndex >= steps.length) {
+      returnBought(ctx, actor, queue, reserved);
       if (Object.keys(reserved).length)
         giveBack(
           ctx,
@@ -2412,7 +2494,15 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   addBill(reserved, kept);
 
   // Return any removed parts, material, and magazine rounds from this step.
-  giveBack(ctx, actor, shipId, returnStationId, back, craftedDefs, reserved);
+  giveBack(
+    ctx,
+    actor,
+    shipId,
+    returnStationId,
+    back,
+    new Set([...craftedDefs, ...madeAboard(rounds)]),
+    reserved,
+  );
 
   db.shipBuild.insert({
     id: shipBuildId(shipId, revision),
@@ -2506,6 +2596,7 @@ export function cancelShipBuildQueue(
   const reserved = JSON.parse(queue.reservedJson) as Bill;
   // No ship stands there yet: what is built of it is taken to pieces again.
   if (queue.newShipJson) addBill(reserved, JSON.parse(queue.spentJson) as Bill);
+  const back = returnBought(ctx, actor, queue, reserved);
   const craftedDefs = new Set<string>(
     JSON.parse(queue.craftedJson || "[]") as string[],
   );
@@ -2522,7 +2613,7 @@ export function cancelShipBuildQueue(
     kind: "ship-build-queue-cancel",
     request,
     targetId: shipId,
-    creditsDelta: 0n,
+    creditsDelta: back,
     resultingRevision: queue.revision,
   });
 }

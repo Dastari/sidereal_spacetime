@@ -19,6 +19,7 @@ import type {
 import {
   STATION_ARM_HEAD_M,
   STATION_ARM_TOP_M,
+  type StationEquipment,
   type StationServices,
 } from "@sidereal/content/station-services";
 import {
@@ -29,6 +30,8 @@ import {
 } from "./eva";
 import { barrelHeight } from "./own-hull";
 import { shipComponentCatalogFor } from "./prefab-ship-systems";
+import { outsideReachM, type AmmoSocket } from "./ship-ammo-places";
+import { ammoStore, ammoStoreKey } from "./ship-ammo-store";
 import { STATION_ROOF_M, stationHullModel, stationRoofs } from "./station-hull";
 import {
   stationToWing,
@@ -151,6 +154,55 @@ export function stationBatteries(
   });
   known.set(services, batteries);
   return batteries;
+}
+
+export interface StationAmmoSocket extends Omit<AmmoSocket, "approachesM"> {
+  name: string;
+  battery: StationBattery;
+  /** From how far somebody on a spacewalk reaches into it: nobody floats over a roof. */
+  reachM: number;
+  /** Of what it stands on, over the deck that ships dock at. */
+  floorM: number;
+}
+const sockets = new WeakMap<StationServices, readonly StationAmmoSocket[]>();
+/** The guns and magazines of a station that hold rounds, station frame: storage like that of the guns
+ * of a ship. */
+export function stationAmmoSockets(
+  station: CompiledStation,
+  services: StationServices,
+): readonly StationAmmoSocket[] {
+  let found = sockets.get(services);
+  if (found) return found;
+  const { plan } = station,
+    { hull } = stationHullModel(station);
+  found = stationBatteries(plan, services).flatMap((battery) =>
+    (battery.mounts as readonly StationEquipment[]).flatMap((e) => {
+      const part = battery.components.get(e.id)!,
+        store = ammoStore(part);
+      if (!store) return [];
+      const wing = plan.wings.find(({ id }) => id === e.wing)!,
+        place = plan.outside?.find(({ id }) => id === battery.arm),
+        [x, y] = wingToStation(wing, e.at),
+        [[x0, y0], [x1, y1]] = part.mount.envelopeM,
+        r = Math.max(-x0, -y0, x1, y1),
+        minM: [number, number] = [x - r, y - r],
+        maxM: [number, number] = [x + r, y + r];
+      let reachM: number | undefined;
+      return [
+        {
+          ...{ key: ammoStoreKey(e.id), mountId: e.id, name: e.name },
+          ...{ battery, part, store, outside: true, minM, maxM },
+          centreM: [x, y] as [number, number],
+          get reachM() {
+            return (reachM ??= outsideReachM(hull, { minM, maxM }));
+          },
+          floorM: place ? gunFloorM(plan, place) : 0,
+        },
+      ];
+    }),
+  );
+  sockets.set(services, found);
+  return found;
 }
 
 /** What a battery stands on: the platform of its strut, or the roof. Metres over

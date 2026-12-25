@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
 import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
+import { stationDeckId, wingToStation } from "@sidereal/sim/station-structure";
 import * as worldModule from "./index";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { newSystemMap } from "@sidereal/content/system-map";
@@ -367,7 +368,7 @@ describe("ships", () => {
       old = sha();
     const swapped = does({
       ...{ do: "design", kind: "ship", id },
-      design: "cw.s.patrol",
+      design: "cw.s.patrol-plan",
     });
     expect(sha()).not.toBe(old);
     expect(revision()).toBe(2n);
@@ -467,6 +468,14 @@ describe("ships", () => {
   });
 });
 
+/** A production line of one machine. */
+const LINE = JSON.stringify({
+  ...{ pieces: [], stores: [], walls: [], tanks: [], walkways: [] },
+  ...{ bounds: { x0: 0, y0: 0, x1: 4, y1: 4 }, ceilingM: 3 },
+  machines: [
+    { id: "m", facility: "smelter", size: "sm", x: 0, y: 0, turns: 0 },
+  ],
+});
 describe("stations and people", () => {
   test("a station starts unseen, is shown, moved, copied and removed", () => {
     const { id } = makeStation(),
@@ -672,23 +681,15 @@ describe("stations and people", () => {
       "Developer access required",
     );
 
-    // 2. Refused while someone is aboard the station
+    // 2. Nobody has to leave for it: not who stands in that room, nor a docked ship
     const wing = KEYSTONE_PLAN.wings.find((w) => w.id === wharf.wing)!;
-    const turn = (wing.angleDeg * Math.PI) / 180;
-    const aboard = does({
+    const [x, y] = wingToStation(wing, [cx, cy]);
+    const elsewhere = { ...db().character.id.find(player.characterId) };
+    does({
       do: "stand",
       id: player.characterId,
-      to: {
-        vesselId: id!,
-        deck: wharf.deck,
-        x: wing.origin[0] + Math.cos(turn) * cx - Math.sin(turn) * cy,
-        y: wing.origin[1] + Math.sin(turn) * cx + Math.cos(turn) * cy,
-      },
+      to: { vesselId: id!, deck: wharf.deck, x, y },
     });
-    expect(refused(applyChange)).toMatch("Player");
-    undo(aboard.operationId);
-
-    // 3. Refused while a berth is taken
     const berth = KEYSTONE_PLAN.berths[0]!;
     db().stationBerthClaim.insert({
       shipId: player.shipId,
@@ -719,30 +720,25 @@ describe("stations and people", () => {
       expiresMicros: FOREVER,
       revision: 1n,
     });
-    expect(refused(applyChange)).toMatch("docked");
-    // Once let go, a ship that is still near keeps nobody from moving the station.
-    db().stationBerthClaim.shipId.update({
-      ...db().stationBerthClaim.shipId.find(player.shipId)!,
-      phase: "departing",
-    });
+    expect(plan(applyChange).lines).toContain(
+      "Nobody is in the way, so everybody aboard and every docked ship can stay",
+    );
 
-    // 4. Refused while a production line is installed on the station
+    // 3. Refused while a production line stands in a room that changes
     db().factoryLine.insert({
       id: "line-block-test",
       instanceId: id!,
-      deckId: "deck-2",
+      deckId: stationDeckId(id!, wharf.deck),
       designId: "smelter",
       name: "Test line",
-      x: 0,
-      y: 0,
-      layoutJson: "{}",
-      createdMicros: 1n,
+      ...{ x, y, layoutJson: LINE, createdMicros: 1n },
     });
-    expect(refused(applyChange)).toMatch("production lines");
+    expect(refused(applyChange)).toMatch(
+      `The production line Test line stands in ${wharf.name}`,
+    );
     db().factoryLine.id.delete("line-block-test");
-    db().stationBerthClaim.shipId.delete(player.shipId);
 
-    // 5. Clear station: pre-confirm plan lists exact changes + public warning
+    // 4. The pre-confirm plan lists exact changes + public warning
     const preview = plan(applyChange);
     expect(preview.blocked).toBeUndefined();
     expect(preview.lines.join("\n")).toContain("Dev rev 1");
@@ -750,7 +746,7 @@ describe("stations and people", () => {
     expect(preview.lines.join("\n")).toContain("MAIN WHARF");
     expect(preview.warnings.length).toBeGreaterThan(0);
 
-    // 6. Apply revision: updates live stationPlanHost, writes audit record, resolves new layout
+    // 5. Apply revision: updates live stationPlanHost, writes audit record, resolves new layout
     const applied = does(applyChange);
     expect(host().planRevision).toBe(1_000_001);
     const compiled = stationStructureFor(db(), host());
@@ -792,8 +788,12 @@ describe("stations and people", () => {
         planRevision: 1,
       }),
     ).toBe("");
-    // Hidden ("off") station is NOT delivered to a normal player, but IS delivered to a developer.
+    // Hidden ("off") station is NOT delivered to a normal player who is not aboard, but IS delivered to a developer.
     const rowNow = host();
+    db().stationBerthClaim.shipId.delete(player.shipId);
+    for (const visit of [...db().stationVisit.by_station.filter(id!)])
+      db().stationVisit.delete(visit);
+    db().character.id.update(elsewhere);
     db().stationPlanHost.stationId.update({ ...rowNow, stage: "off" });
     expect(
       worldModule.publishedStationPlan(asked(player), {
@@ -871,8 +871,9 @@ describe("stations and people", () => {
       to: { vesselId: id!, deck, x: next[0], y: next[1] },
     });
     db().factoryLine.insert({
-      ...{ id: "line", instanceId: id!, deckId: "deck-2", designId: "smelter" },
-      ...{ name: "Line", x: 0, y: 0, layoutJson: "{}", createdMicros: 1n },
+      ...{ id: "line", instanceId: id!, designId: "smelter", name: "Line" },
+      ...{ deckId: stationDeckId(id!, deck), x: next[0], y: next[1] },
+      ...{ layoutJson: LINE, createdMicros: 1n },
     });
     expect(refused(shift)).toMatch("Player is where Gate guard will be");
     const own = db().character.id.find(player.characterId);
@@ -883,14 +884,6 @@ describe("stations and people", () => {
     expect(db().character.id.find(player.characterId).shipId).toBe(id);
     undo(applied.operationId);
     expect(host().planRevision).toBe(1);
-
-    // One other thing in the same revision, and it is a new layout again.
-    publish("station", [
-      { do: "set-room", id: "wharf", patch: { name: "The Main Wharf" } },
-    ]);
-    expect(refused({ ...shift, design: "keystone@1000002" })).toMatch(
-      "Player is on",
-    );
   });
 });
 
@@ -1104,6 +1097,7 @@ describe("apply published developer:vessel design to a live ship", () => {
       revision: 1n,
       heldJson: "",
       newShipJson: "",
+      boughtJson: "",
     });
     expect(refused(applyReq)).toMatch("build job");
     db().shipBuildQueue.shipId.delete(admin.shipId);
@@ -1264,6 +1258,24 @@ describe("apply published developer:vessel design to a live ship", () => {
     const shaBefore = db().constructionInstance.id.find(admin.shipId)
       .blueprintSha256 as string;
 
+    // Kits in a drone bay and a cover, which no part of the design names.
+    const stock = (deviceId: string, mountId: string) => ({
+      ...{ deviceId, shipId: admin.shipId, mountId: `mount:${mountId}` },
+      ...{ enabled: false, revision: 1n },
+      stateJson: JSON.stringify({ stock: { "patch-kit": 6 }, bench: {} }),
+    });
+    run(admin.session, (ctx) => {
+      ctx.db.shipRepairBay.insert(stock("bay-stays", "fuel"));
+      ctx.db.shipCover.insert({
+        ...{ key: `${admin.shipId}/engines`, shipId: admin.shipId },
+        ...{ kind: "engines", itemId: "c", fittedMicros: 0n, source: "" },
+      });
+    });
+    const keepsBoth = () => {
+      expect(db().shipRepairBay.deviceId.find("bay-stays")).toBeTruthy();
+      expect([...db().shipCover.by_ship.filter(admin.shipId)]).toHaveLength(1);
+    };
+
     // 1. Clean edit: move chair-a (nothing removed, nothing blocked) -> applies with zero unplaced
     const bpClean = publishVesselDraft(
       "fed.s.wren-plan",
@@ -1291,6 +1303,7 @@ describe("apply published developer:vessel design to a live ship", () => {
       expectedRevision: rev1,
     });
 
+    keepsBoth();
     // Every matching fitting ID, helm ID, container ID, item ID, and crate ID is preserved!
     expect(db().station.shipId.find(admin.shipId)!.id).toBe(helmIdBefore);
     for (const [src, fid] of fittingsBefore) {
@@ -1450,6 +1463,15 @@ describe("apply published developer:vessel design to a live ship", () => {
           : u.options[0]!.value,
       ]),
     );
+    run(admin.session, (ctx) =>
+      ctx.db.shipRepairBay.insert(stock("bay-goes", removableMount!.id)),
+    );
+    expect(
+      plan({
+        ...{ do: "design", kind: "ship", id: admin.shipId },
+        ...{ design: bpRemoved, expectedRevision: revNow, placements },
+      }).warnings.join(),
+    ).toMatch(/drone bay .*Patch kit ×6/i);
     const appliedRemoved = does({
       do: "design",
       kind: "ship",

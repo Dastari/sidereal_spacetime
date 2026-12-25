@@ -32,7 +32,8 @@ import {
   type DeckCollisionFrame,
 } from "./construction-collision";
 import { isJumpDriveSizeAllowed, JUMP_DRIVE_MIN_POWER_KW } from "./jump-drive";
-import { prefabWalkFrame } from "./prefab-construction";
+import { compileLayout } from "./layout-compiler";
+import { prefabLayout, prefabWalkFrame } from "./prefab-construction";
 import {
   prefabComponentDefinition,
   prefabShipObjects,
@@ -41,6 +42,14 @@ import { prefabBedSeats, qualifyPrefabBed } from "./prefab-seats";
 import { shipPowerDemandKw, shipPowerPriority } from "./ship-systems";
 
 type Point = readonly [number, number];
+/** What is wrong with the floor that the rooms make together (`compileLayout`). */
+const APART: Record<string, string> = {
+  "unclassified-hole":
+    "The rooms stand around an empty place: put a room or a corridor there",
+  "point-contact":
+    "Two rooms touch only at a corner: put a room or a corridor beside it",
+  islands: "Some rooms stand apart from the others: join them with a corridor",
+};
 const BODY_M = 0.3;
 /** How far away the other ship is that a roof gun aims at: near, so the shot points down most. */
 const TARGET_M = 60;
@@ -790,6 +799,19 @@ export function shipBuildProblems(
     start = [hatch.at[0] + nx * 0.5, hatch.at[1] + ny * 0.5];
   }
   if (!start) return problems;
+  // Nobody can walk through rooms that do not make one floor.
+  const apart = compileLayout(prefabLayout(ship, catalog)).diagnostics.filter(
+    (d) => d.severity === "error",
+  );
+  if (apart.length) {
+    for (const code of new Set(apart.map((d) => d.code)))
+      stop(
+        `rooms.${code}`,
+        APART[code] ?? "The rooms do not fit together to one floor",
+        { kind: "document" },
+      );
+    return problems;
+  }
   const from = hatch ? "the airlock" : "the helm";
   const frame = prefabWalkFrame(ship, catalog);
   const reached = walkFrom(frame, toShip(start));

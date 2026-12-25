@@ -652,6 +652,7 @@ import {
   canOccupyDeck,
   sweepDeckCircle,
   withoutPenetratedObstacles,
+  type DeckCollisionFrame,
 } from "@sidereal/sim/construction-collision";
 import type { ConstructionDocument } from "@sidereal/content/construction";
 import {
@@ -663,6 +664,7 @@ import {
 import { maglockBootsActive } from "@sidereal/sim/eva";
 import { clearAim } from "./combat";
 import { equippedBootsId, shipDeckGravityOn } from "./eva";
+import { shipPlan } from "./ship-parts-kept";
 const actorFor = (ctx: ReadContext) => activeCharacterFor(ctx.db, ctx.sender);
 function clearControls(ctx: Context, characterId: string) {
   const input = ctx.db.input.characterId.find(characterId);
@@ -973,6 +975,16 @@ export function ownLocation(ctx: ReadContext) {
     return [];
   }
 }
+/** What does not change while one walk is cut into short steps: whether its walker may walk here, what is
+ * solid, and whether their feet hold. Nothing else runs between those steps (#616). */
+export interface WalkGround {
+  on?: string;
+  mayWalk?: boolean;
+  onStation?: boolean;
+  solid?: DeckCollisionFrame;
+  gravity?: boolean;
+  maglocked?: boolean;
+}
 export function stepActor(
   ctx: Context,
   actor: NonNullable<ReturnType<typeof actorFor>>,
@@ -984,6 +996,8 @@ export function stepActor(
   poweredAt = ctx.timestamp,
   /** Asked instead of walking: a way over an obstacle. */
   over?: StepOver,
+  /** The same object for all short steps of one walk. */
+  ground: WalkGround = {},
 ) {
   const location = ctx.db.constructionLocation.characterId.find(actor.id);
   if (!location) return false;
@@ -992,22 +1006,28 @@ export function stepActor(
     ctx.db.constructionStairWalk.characterId.find(actor.id)
   )
     return true;
-  const instance = ctx.db.constructionInstance.id.find(location.instanceId);
+  const instance = shipPlan(ctx.db, location.instanceId);
   if (!instance || actor.shipId !== instance.id) return true;
   // A retained review visit does not restore workspace interaction after revocation.
   const passenger = !instance.owner.isEqual(actor.owner);
-  const stationAccess = acceptedStationVisitorAccess(
+  const on = `${location.visitId}/${location.revision}/${location.deckId}`;
+  if (ground.on !== on) {
+    for (const fact of Object.keys(ground) as (keyof WalkGround)[])
+      delete ground[fact];
+    ground.on = on;
+  }
+  const onStation = (ground.onStation ??= acceptedStationVisitorAccess(
     { ...ctx, sender: actor.owner },
     actor.id,
     ctx.timestamp.microsSinceUnixEpoch,
-  );
-  const mayWalk = passenger
+  ).walkDeck);
+  const mayWalk = (ground.mayWalk ??= passenger
     ? acceptedPassengerAccess(
         { ...ctx, sender: actor.owner },
         actor.id,
         ctx.timestamp.microsSinceUnixEpoch,
-      ).walkDeck || stationAccess.walkDeck
-    : stationAccess.walkDeck ||
+      ).walkDeck || onStation
+    : onStation ||
       (instance.workspaceId === GAME_OWNED_TEMPLATE_NAMESPACE
         ? ownedGameShipAccess(
             { ...ctx, sender: actor.owner },
@@ -1015,7 +1035,7 @@ export function stepActor(
             location.deckId,
             ctx.timestamp.microsSinceUnixEpoch,
           ).walkDeck
-        : stairHooks.mayEnter(actor.owner, instance.workspaceId));
+        : stairHooks.mayEnter(actor.owner, instance.workspaceId)));
   if (!mayWalk) return true;
   if (
     !passenger &&
@@ -1030,17 +1050,17 @@ export function stepActor(
   };
   // A body already inside furniture (collision added after it stood there) may walk out of it.
   const frame = withoutPenetratedObstacles(
-    constructionCollision(ctx, instance, location.deckId),
+    (ground.solid ??= constructionCollision(ctx, instance, location.deckId)),
     start.position,
     0.3,
   );
   // Never abort the world tick on an unsupported start: the actor simply does not move.
   if (!canOccupyDeck(frame, start, 0.3)) return true;
-  const gravity = shipDeckGravityOn(
+  const gravity = (ground.gravity ??= shipDeckGravityOn(
     { db: ctx.db, timestamp: poweredAt },
     instance.id,
-  );
-  const maglocked =
+  ));
+  const maglocked = (ground.maglocked ??=
     !gravity &&
     maglockBootsActive({
       aboard: true,
@@ -1048,7 +1068,7 @@ export function stepActor(
       gravity,
       enabled:
         ctx.db.evaSuit?.characterId.find(actor.id)?.maglockRequested ?? true,
-    });
+    }));
   const speed = gravity
     ? command.sprint
       ? SPRINT_SPEED_MPS
@@ -1070,7 +1090,7 @@ export function stepActor(
         0.3,
       );
   if (
-    stationAccess.walkDeck &&
+    onStation &&
     !stationVisitorPositionAllowed(
       ctx,
       actor.id,

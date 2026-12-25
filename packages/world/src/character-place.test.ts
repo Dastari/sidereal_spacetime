@@ -219,16 +219,11 @@ describe("a scenario with an owner, a guest and a stranger", () => {
     // Which rooms a visitor sees comes from character_sight (#511), not from the position.
     // Which crates a character can reach comes from character_cargo_reach (#758), not from the position.
     const guest = ["currentInteriorCrew", "ownCharacters"];
-    const own = [
-      "currentInteriorCrew",
-      "ownCharacters",
-      "ownInteractions",
-      "ownShipSwitches",
-    ];
+    // What a hand can reach is asked again only when the answer changed (#616).
     expect({
       owner: [...reads.owner!].sort(),
       guest: [...reads.guest!].sort(),
-    }).toEqual({ owner: own, guest });
+    }).toEqual({ owner: guest, guest });
   });
   test("near a dropped item the views of what it is stay out", () => {
     const more = (who: "owner" | "guest") =>

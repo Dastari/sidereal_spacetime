@@ -17,6 +17,7 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { prefabById } from "@sidereal/content/prefabs";
 import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
+import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { CREW_WARDROBE_KITS } from "@sidereal/content/crew-wardrobe";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
@@ -84,7 +85,10 @@ import {
   UPGRADE_REFUSED_SHIP_TABLES,
   upgradePrefabShip,
 } from "./ship-upgrade";
-import { buildSuitLockerPolicy } from "@sidereal/sim/inventory-slot-policy";
+import {
+  buildSuitLockerPolicy,
+  planSlotPolicyStock,
+} from "@sidereal/sim/inventory-slot-policy";
 import {
   cargoContainerSpec,
   cargoFootprintForRotation,
@@ -319,11 +323,16 @@ function liveWren(pin: PinnedPrefabShip, revision: number) {
   return { f, characterId, shipId, deckId };
 }
 
-/** Guns that had no places for their rounds get them with the upgrade; those are not counted. */
+/** Guns that had no places for their rounds get them with the upgrade, and tanks one for a canister. */
+const isNew = (f: ReturnType<typeof fixture>, b: Row) =>
+  !!ammoStoreMount(b.placedObjectId) ||
+  (b.placedObjectId.includes("/fuel-tank.canister") &&
+    !f.db.inventoryItem.rows.some((i: Row) => i.containerId === b.containerId));
+/** What is not new. */
 const heldInventory = (f: ReturnType<typeof fixture>, shipId: string) => {
   const rounds = new Set(
     f.db.instanceInventoryBinding.rows
-      .filter((b: Row) => ammoStoreMount(b.placedObjectId))
+      .filter((b: Row) => isNew(f, b))
       .map((b: Row) => b.containerId),
   );
   const containers = f.db.inventoryContainer.rows
@@ -420,10 +429,9 @@ test.each(
   [
     ...SHIP_PLAN_R1_PINS,
     ...SHIP_PLAN_CLOSED_SEAT_PINS,
-    ...SHIP_PLAN_MAGAZINE_PINS.filter((p) =>
-      ["fed.s.wren-plan", "cw.s.patrol-plan", "fed.l.bastion-plan"].includes(
-        p.prefabId,
-      ),
+    // The grid of the Lapwing has not enough room for the rounds of its old magazines: it refuses.
+    ...SHIP_PLAN_MAGAZINE_PINS.filter(
+      (p) => p.prefabId !== "fed.l.kestrel-plan",
     ),
   ].map((pin) => [pin.description, pin] as const),
 )(
@@ -471,6 +479,7 @@ test.each(
       containerName: suit.containerName,
       definitionIdsJson: JSON.stringify(CREW_WARDROBE_KITS[suit.kit]),
     });
+    fillHolders(f, shipId, old, pin);
     // The rounds are goods by now, as in every ship that has flown.
     settleAmmoStores(f.ctx, shipId);
     const before = heldInventory(f, shipId),
@@ -479,6 +488,16 @@ test.each(
     upgradePrefabShip(f.ctx, args("plan", true));
     expect(summary("plan").refusals).toEqual([]);
     upgradePrefabShip(f.ctx, args("apply"));
+    // What is new in the plan can be opened too.
+    const bound = f.db.instanceInventoryBinding.rows.map((b: Row) =>
+      b.placedObjectId.split(":").slice(2).join(":"),
+    );
+    for (const { key } of prefabCargoSockets(
+      now,
+      0,
+      prefabComponentCatalogFor(target.catalogRevision),
+    ))
+      expect(bound).toContain(key);
     // Not one round is lost, nor one made: those of a magazine that goes are in the guns and in crates.
     expect(goodsAboard(f, shipId)).toEqual(goods);
     expect(f.db.constructionInstance.id.find(shipId).blueprintSha256).toBe(
@@ -492,6 +511,52 @@ test.each(
     );
   },
 );
+
+/** Every storage that the plan of a ship has room for, with something in it that belongs there. */
+function fillHolders(
+  f: ReturnType<typeof fixture>,
+  shipId: string,
+  plan: ReturnType<typeof readShipPrefab>,
+  pin: PinnedPrefabShip,
+  furnishings: FurnishingOverrides = {},
+) {
+  const catalog = prefabComponentCatalogFor(pin.catalogRevision),
+    defs = itemDefinitions(f.ctx);
+  for (const { key, designId } of prefabCargoSockets(
+    plan,
+    0,
+    catalog,
+    furnishings,
+  )) {
+    const id = issueEmptySocketStorage(f.ctx, shipId, key, designId);
+    if (!id || f.db.inventoryItem.rows.some((i: Row) => i.containerId === id))
+      continue;
+    const box = f.db.inventoryContainer.id.find(id),
+      policy = f.db.inventoryContainerSlotPolicy.containerId.find(id),
+      fit = (d: any) =>
+        policy
+          ? planSlotPolicyStock(
+              box,
+              JSON.parse(policy.policyJson),
+              [],
+              [d],
+              () => d,
+            )
+          : {
+              ok: true as const,
+              placements: [{ definitionId: d.id, x: 0, y: 0, rotated: false }],
+            };
+    const found = INVENTORY_DEFINITIONS.map(fit).find((r) => r.ok);
+    if (!found?.ok) throw Error(`Nothing belongs into ${designId}`);
+    insertShipStock(
+      f.ctx,
+      defs,
+      box,
+      f.db.inventoryContainerScope.containerId.find(id),
+      found.placements.map((p) => ({ ...p, quantity: 1 })),
+    );
+  }
+}
 
 /** By item: everything in the containers of a ship, rounds in guns and magazines included. */
 const goodsAboard = (f: ReturnType<typeof fixture>, shipId: string) => {
@@ -738,7 +803,7 @@ const upgradeCase = (pin: PinnedPrefabShip, revision: number) =>
       expect(held.items).toEqual(expect.arrayContaining(before.items));
       expect(
         f.db.instanceInventoryBinding.rows
-          .filter((b: Row) => !ammoStoreMount(b.placedObjectId))
+          .filter((b: Row) => !isNew(f, b))
           .map((b: Row) => ({ ...b })),
       ).toEqual(bound);
       // ...and the storage roots now sit at the r8 sockets with a qualified approach.
@@ -1089,8 +1154,7 @@ function furnishedWayfarer(dx = 0, customOverrides?: FurnishingOverrides) {
   f.db.shipFurnishingState.insert(furnishing);
   for (const c of f.db.inventoryContainer.rows)
     if (c.characterId === characterId) c.shipId = shipId;
-  for (const socket of prefabCargoSockets(source, 0, catalog, overrides))
-    issueEmptySocketStorage(f.ctx, shipId, socket.key, socket.designId);
+  fillHolders(f, shipId, source, FED_WAYFARER_R1_PIN, overrides);
   const args = {
     operationId: "furnished-wayfarer-dryrun-0001",
     dryRun: true,

@@ -15,10 +15,13 @@ import {
   isShipDestroyed,
   prefabBindingOf,
 } from "./combat-damage";
+import { takeRoundsOff } from "./crew-ship-rounds";
 import type { LifecycleCause } from "./lifecycle";
 import { payShipDestroyed } from "./progression";
+import { layCargo } from "./salvage";
 import { shedPart } from "./scrap";
 import { shipPrefabBinding } from "./ship-logic";
+import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -35,7 +38,8 @@ export function isShipLost(ctx: Pick<ReadContext, "db">, shipId: string) {
     (isShipDestroyed(ctx, shipId) && !crewLives(ctx, shipId)) ||
     // Its computer captain has given up (#1224).
     ctx.db.pirateShip?.shipId.find(shipId)?.stage === "beaten" ||
-    ctx.db.freighter?.shipId.find(shipId)?.stage === "beaten"
+    ctx.db.freighter?.shipId.find(shipId)?.stage === "beaten" ||
+    ctx.db.patrolShip?.shipId.find(shipId)?.stage === "beaten"
   );
 }
 
@@ -100,8 +104,11 @@ export function settleShipLoss(
   const instance = ctx.db.constructionInstance?.id.find(shipId),
     binding = instance && prefabBindingOf(instance);
   if (!binding || !isShipLost(ctx, shipId)) return;
-  // Nobody learns anything from a supply ship that did no harm (#1441).
-  if (!ctx.db.freighter?.shipId.find(shipId))
+  // Nobody learns anything from a supply ship that did no harm (#1441), or from a patrol.
+  if (
+    !ctx.db.freighter?.shipId.find(shipId) &&
+    !ctx.db.patrolShip?.shipId.find(shipId)
+  )
     payShipDestroyed(
       ctx,
       shipId,
@@ -110,7 +117,20 @@ export function settleShipLoss(
     );
   // Players' ships leave their own cargo; a pirate carries guns and armour too, a gun platform nothing.
   const pirate = !!ctx.db.pirateShip?.shipId.find(shipId),
-    whole = pirate ? wholeParts(ctx, shipId, binding.doc.mounts) : [];
+    whole = pirate ? wholeParts(ctx, shipId, binding.doc.mounts) : [],
+    at = pirate && shipMotionOf(ctx.db, shipId);
+  // Its rounds fill crates of their own, so that they leave room for the rest.
+  if (at)
+    layCargo(
+      ctx,
+      {
+        ...{ shipId, systemId: at.systemId, x: at.x, y: at.y },
+        name: `${ctx.db.ship.id.find(shipId)?.name ?? "Ship"} ammunition`,
+        theme: binding.doc.theme,
+        besideM: (shipPrefabBinding(ctx.db, shipId)?.eva.radiusM ?? 20) + 12,
+      },
+      takeRoundsOff(ctx, shipId),
+    );
   handleShipDestruction(
     ctx,
     shipId,

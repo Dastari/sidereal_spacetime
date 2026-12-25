@@ -235,6 +235,7 @@ export const ownWorldAdmissionProjection = t.row("SharedAdmissionProjection", {
   systemId: t.string(),
   revision: t.u64(),
 });
+import { rememberedAccess } from "./access-marks";
 import { hasGameReadAccess } from "./game-read-access";
 function limited<T>(rows: Iterable<T>, max: number): T[] | undefined {
   const result: T[] = [];
@@ -252,8 +253,15 @@ function game(ctx: SharedViewContext): boolean {
     ctx.sender,
   );
 }
+/** With which ship the caller is in the world. */
 function admission(ctx: SharedViewContext): AdmissionRow | undefined {
   if (!game(ctx)) return undefined;
+  const row = rememberedAccess(ctx.db, ctx.sender, "admission", () =>
+    findAdmission(ctx),
+  );
+  return row && ctx.db.worldSystem.id.find(row.systemId) ? row : undefined;
+}
+function findAdmission(ctx: SharedViewContext) {
   let row: AdmissionRow | null | undefined;
   const session = ctx.db.activeCharacterSession?.owner?.find(ctx.sender);
   if (session) {
@@ -276,14 +284,16 @@ function admission(ctx: SharedViewContext): AdmissionRow | undefined {
     !row.owner.isEqual(ctx.sender) ||
     !actor?.connected ||
     !actor.owner.isEqual(ctx.sender) ||
-    (actor.shipId !== row.shipId && !visitingFrom(ctx, actor, row)) ||
-    (ctx.db.constructionLocation.characterId.find(actor.id) &&
-      !hasAcceptedAuthoredFlight(ctx, actor) &&
-      !acceptedPassengerAccess(ctx, actor.id).readInterior) ||
-    !ctx.db.worldSystem.id.find(row.systemId)
+    (actor.shipId !== row.shipId && !visitingFrom(ctx, actor, row))
   )
     return undefined;
-  return row;
+  // The right of a guest aboard rests on rows of its own.
+  const keep =
+    !ctx.db.constructionLocation.characterId.find(actor.id) ||
+    hasAcceptedAuthoredFlight(ctx, actor);
+  return keep || acceptedPassengerAccess(ctx, actor.id).readInterior
+    ? { shipId: row.shipId, value: row, keep }
+    : undefined;
 }
 /** On a station the admission still names the ship they came from. */
 const visitingFrom = (
@@ -580,13 +590,15 @@ export function visibleShipExhaust(ctx: ExhaustContext): ShownExhaust[] {
   const ids = visibleShipIds(ctx);
   if (!ids.length) return [];
   const exhaustOf = exhaustForViews(ctx.db),
-    // Almost always empty, so it is one question for all ships instead of one for each.
-    compiling = new Set(
-      [...ctx.db.constructionFlightDirty.iter()].map(({ shipId }) => shipId),
-    );
-  return ids.flatMap((shipId) =>
-    compiling.has(shipId) ? [] : (exhaustOf(shipId) ?? []),
+    firing = ids.flatMap((shipId) => exhaustOf(shipId) ?? []);
+  // Whoever walks aboard makes their ship weigh itself again now and then. That is nothing to somebody
+  // who sees no engine burn (#616).
+  if (!firing.length) return firing;
+  // Almost always empty, so it is one question for all ships instead of one for each.
+  const compiling = new Set(
+    [...ctx.db.constructionFlightDirty.iter()].map(({ shipId }) => shipId),
   );
+  return firing.filter(({ shipId }) => !compiling.has(shipId));
 }
 export const visibleActuatorExhaustProjection = t.row(
   "SharedThrusterExhaustProjection",

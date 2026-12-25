@@ -11,7 +11,9 @@ import {
 } from "@sidereal/content/ship-materials";
 import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
 import type { BuildQueueStep } from "./ship-build-queue";
-import { askPrice, type Shelf } from "./station-economy";
+import { repairPrice } from "@sidereal/content/station-shops";
+import { lackAt } from "@sidereal/content/station-trade";
+import { askPrice, askSum, type Shelf } from "./station-economy";
 
 /** Material is weighed out: priced by the ten, as for building (`ship-build-quote.ts`). */
 const WEIGHED = 10;
@@ -25,7 +27,7 @@ export interface RepairOffer {
   steps: BuildQueueStep[];
   /** Everything the steps take, and the part of it that the station sells. */
   required: Bill;
-  bought: { shelf: Shelf; quantity: number }[];
+  bought: { shelf: Shelf; quantity: number; credits: number }[];
   credits: number;
   /** Goods that the shops are short of for the rest. */
   short: string[];
@@ -33,20 +35,27 @@ export interface RepairOffer {
   poor: boolean;
 }
 
-/** One unit costs this much with so many on the shelf. */
-const priceOf = ({ shelf, quantity }: RepairShelf) => {
-  const { offer } = shelf;
-  if (!(offer.definitionId in SHIP_MATERIAL_PRICE))
-    return askPrice(shelf, quantity);
-  // Goods that the shops keep only for the works of the station have no price of their own.
-  const price =
-    offer.price || SHIP_MATERIAL_PRICE[offer.definitionId as ShipMaterial];
-  return (
-    askPrice(
-      { ...shelf, offer: { ...offer, price: price * WEIGHED } },
-      quantity,
-    ) / WEIGHED
-  );
+/** What the first so many units cost, with so many on the shelf. */
+const pricesOf = ({ shelf, quantity }: RepairShelf) => {
+  const { shop, offer } = shelf;
+  let each: number;
+  if (offer.definitionId in SHIP_MATERIAL_PRICE) {
+    // Goods that the shops keep only for the works of the station have no price of their own.
+    const price =
+      repairPrice(shop, offer) ||
+      SHIP_MATERIAL_PRICE[offer.definitionId as ShipMaterial];
+    // The counter pays much for what the place lacks (#1441). So each unit costs a little more than the
+    // one before, or a repair would be a way to buy cheaply and sell again.
+    if (lackAt(shop.planId, offer.definitionId))
+      return (units: number) =>
+        askSum({ shop, offer: { ...offer, price } }, quantity, units);
+    each =
+      askPrice(
+        { shop, offer: { ...offer, price: price * WEIGHED } },
+        quantity,
+      ) / WEIGHED;
+  } else each = askPrice(shelf, quantity);
+  return (units: number) => units * each;
 };
 
 /** A part that is lost can also be replaced by a finished one, as the drones do with one of the owner. */
@@ -77,8 +86,8 @@ export function repairOffer(
 ): RepairOffer {
   const ownLeft: Bill = { ...own },
     stock = shelves
-      .map((s) => ({ ...s, left: s.quantity, each: priceOf(s) }))
-      .sort((a, b) => a.each - b.each),
+      .map((s) => ({ ...s, left: s.quantity, costs: pricesOf(s) }))
+      .sort((a, b) => a.costs(1) - b.costs(1)),
     chosen = new Map<BuildQueueStep, Readonly<Bill>>(),
     short = new Set<string>();
   let spent = 0,
@@ -97,7 +106,8 @@ export function repairOffer(
           s.shelf.offer.definitionId === id ? Math.min(left, s.left) : 0;
         if (!take) continue;
         left -= take;
-        price += take * s.each;
+        const gone = s.quantity - s.left;
+        price += s.costs(gone + take) - s.costs(gone);
         takes.push(() => (s.left -= take));
       }
       if (left) lacks.push(id);
@@ -136,8 +146,16 @@ export function repairOffer(
   return {
     steps: done,
     required: done.reduce((sum, s) => addBill(sum, s.materialBill), {} as Bill),
-    bought: stock.flatMap(({ shelf, quantity, left }) =>
-      left < quantity ? [{ shelf, quantity: quantity - left }] : [],
+    bought: stock.flatMap(({ shelf, quantity, left, costs }) =>
+      left < quantity
+        ? [
+            {
+              shelf,
+              quantity: quantity - left,
+              credits: costs(quantity - left),
+            },
+          ]
+        : [],
     ),
     credits: Math.max(0, Math.ceil(spent - 1e-6)),
     short: [...short].sort(),
