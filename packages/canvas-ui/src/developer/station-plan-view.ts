@@ -27,11 +27,18 @@ import {
 import type { Rect } from "../layout";
 import { deckScene } from "../station-map";
 import { palette, type CanvasUI } from "../toolkit";
+import {
+  createStationFurnitureView,
+  type StationFurnitureProps,
+  type StationPlacingProps,
+} from "./station-furniture-view";
 
 export type StationPlanPick =
   | { readonly kind: "room"; readonly id: string }
   | { readonly kind: "door"; readonly id: string }
-  | { readonly kind: "fixture"; readonly id: string };
+  | { readonly kind: "fixture"; readonly id: string }
+  /** A piece of furniture, by its number in the room `id`. */
+  | { readonly kind: "piece"; readonly id: string; readonly piece: number };
 
 export interface StationPlanViewProps {
   readonly plan: StationPlan;
@@ -50,6 +57,10 @@ export interface StationPlanViewProps {
   ) => string | undefined;
   /** Called on drop when an edge drag changes the room rectangle on the 1 m grid. */
   readonly onResizeRoom?: (roomId: string, rect: StationRect) => void;
+  /** The furniture of the room somebody works in. */
+  readonly furniture?: StationFurnitureProps;
+  /** Something is about to be put down. Nothing else can be pressed until then. */
+  readonly placing?: StationPlacingProps;
 }
 
 type EdgeSide = "w" | "e" | "s" | "n";
@@ -85,7 +96,7 @@ function selectedDeckWing(
   pick: StationPlanPick | undefined,
 ): { wing: string; deck: number } | undefined {
   if (!pick) return undefined;
-  if (pick.kind === "room") {
+  if (pick.kind === "room" || pick.kind === "piece") {
     const r = plan.rooms.find((x) => x.id === pick.id);
     return r ? { wing: r.wing, deck: r.deck } : undefined;
   }
@@ -106,11 +117,13 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
     areaId: (room) => `${id}-room-${room}`,
   });
 
+  const furniture = createStationFurnitureView(ui, id);
   let currentWing = "";
   let currentDeck: number | undefined;
   let lastPlanId = "";
   let lastPickKey = "";
   let drag: EdgeDragState | undefined;
+  let shown: string | undefined;
 
   return {
     get deck() {
@@ -120,6 +133,11 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
       return currentWing;
     },
     fit: () => view.fit(),
+    /** Shows a room as large as it fits. The next frame knows how large the map is. */
+    show(room: string) {
+      shown = room;
+      ui.invalidate();
+    },
     draw(r: Rect, p: StationPlanViewProps) {
       const { plan, selected } = p;
       const wings = plan.wings;
@@ -240,7 +258,7 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
           ...a,
           color:
             a.color ?? (room ? districtColor.get(room.district) : undefined),
-          press: true,
+          press: !p.placing,
         };
       });
       const metre = 1 / view.camera.scale;
@@ -249,7 +267,11 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
         ...base,
         grid: 1,
         areas,
-        marks: base.marks.map((m) => (m.icon ? { ...m, size: markSize } : m)),
+        marks: base.marks.map((m) => ({
+          ...m,
+          ...(m.icon ? { size: markSize } : {}),
+          ...(p.placing ? { press: false } : {}),
+        })),
       };
 
       const mapRect: Rect = {
@@ -268,14 +290,48 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
 
       let liveDragRefusal: string | undefined;
 
+      if (shown) {
+        const rect = roomById.get(shown)?.rect;
+        shown = undefined;
+        if (rect)
+          view.focus(
+            [(rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2],
+            Math.max(
+              (rect[2] - rect[0] + 3) / mapRect.w,
+              (rect[3] - rect[1] + 3) / mapRect.h,
+            ),
+          );
+      }
+
       view.draw(mapRect, scene, {
-        selected: selected?.kind === "room" ? selected.id : undefined,
+        selected:
+          selected?.kind === "room" || selected?.kind === "piece"
+            ? selected.id
+            : undefined,
+        onPlace: p.placing?.place,
         onSelect: (roomId) => {
           p.onClearRefusal?.();
           p.onSelect({ kind: "room", id: roomId });
         },
         over: (frame: MapFrame) => {
           const c = ui.ctx;
+          if (p.furniture) {
+            const { room } = p.furniture;
+            liveDragRefusal = furniture.furniture(
+              frame,
+              p.placing
+                ? { ...p.furniture, check: undefined, selected: undefined }
+                : p.furniture,
+              (piece) => {
+                p.onClearRefusal?.();
+                p.onSelect({ kind: "piece", id: room, piece });
+              },
+            );
+          }
+          if (p.placing) {
+            liveDragRefusal = furniture.placing(frame, p.placing);
+            return;
+          }
 
           // 1. Fixtures as small crisp clickable marks
           for (const fix of deckFixtures) {
@@ -635,8 +691,10 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
       });
 
       // Plain-word refusal banner overlaid cleanly at bottom-left (clear of right zoom buttons)
-      const notice = liveDragRefusal ?? p.refusal;
+      const refused = liveDragRefusal ?? p.refusal;
+      const notice = refused ?? p.placing?.label;
       if (notice) {
+        const tone = refused ? palette.red : palette.gold;
         const maxW = Math.max(140, mapRect.w - 64);
         const lines = clampLines(ui, notice, maxW - 58, 2, 12).lines;
         const boxH = Math.max(30, lines.length * 16 + 14);
@@ -649,9 +707,9 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
         const c = ui.ctx;
         c.save();
         chamfer(ui, box, 5);
-        c.fillStyle = alpha("#1c0c12", 0.94);
+        c.fillStyle = alpha(refused ? "#1c0c12" : "#06101e", 0.94);
         c.fill();
-        c.strokeStyle = alpha(palette.red, 0.9);
+        c.strokeStyle = alpha(tone, 0.9);
         c.lineWidth = 1.4;
         c.stroke();
         drawIcon(
@@ -662,8 +720,8 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
             w: 16,
             h: 16,
           },
-          "warning",
-          { color: palette.red },
+          refused ? "warning" : "locate",
+          { color: tone },
         );
         lines.forEach((line, idx) => {
           drawText(ui, line, box.x + 30, box.y + 7 + idx * 16, {
@@ -673,19 +731,24 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
           });
         });
         c.restore();
-        if (!liveDragRefusal && p.onClearRefusal) {
+        const dismiss = p.placing
+          ? p.placing.cancel
+          : liveDragRefusal
+            ? undefined
+            : p.onClearRefusal;
+        if (dismiss) {
           drawIconButton(
             ui,
             `${id}-refusal-close`,
             "close",
-            "Dismiss notice",
+            p.placing ? "Stop placing" : "Dismiss notice",
             {
               x: box.x + box.w - 26,
               y: box.y + Math.floor((box.h - 22) / 2),
               w: 22,
               h: 22,
             },
-            p.onClearRefusal,
+            dismiss,
             { variant: "ghost" },
           );
         }

@@ -2,6 +2,12 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { iconPainter } from "../kit/display/icon";
 import { kitFixture } from "../kit/test-fixture";
+import type { MapPoint } from "../kit/data/map-view";
+import type { StationPlacingProps } from "./station-furniture-view";
+import {
+  createDeveloperStationPlanView,
+  type StationPlanPick,
+} from "./station-plan-view";
 import { createDeveloperVessels, vesselsLayout } from "./vessels";
 
 afterEach(() => {
@@ -20,15 +26,24 @@ describe("DeveloperVessels", () => {
     expect(at.stage.y + at.stage.h).toBeLessThan(at.checks.y);
     expect(at.checks.y + at.checks.h).toBeLessThanOrEqual(r.y + r.h + 1);
 
-    // Narrow window with station map keeps all four panels non-overlapping inside bounds
-    const narrow = { x: 12, y: 52, w: 860, h: 660 };
-    const nAt = vesselsLayout(narrow, true);
-    expect(nAt.list.x + nAt.list.w).toBeLessThan(nAt.stage.x);
-    expect(nAt.stage.y + nAt.stage.h).toBeLessThan(nAt.checks.y);
-    expect(nAt.checks.y + nAt.checks.h).toBeLessThan(nAt.inspector.y);
-    expect(nAt.inspector.y + nAt.inspector.h).toBeLessThanOrEqual(
-      narrow.y + narrow.h + 1,
-    );
+    // Beside a station plan on a small screen one place holds the rest, and the
+    // plan keeps most of the screen.
+    for (const small of [
+      { x: 12, y: 52, w: 936, h: 440 },
+      { x: 6, y: 52, w: 378, h: 680 },
+    ]) {
+      const { stage, tabs, inspector, list, checks } = vesselsLayout(
+        small,
+        true,
+      );
+      expect(stage.w * stage.h).toBeGreaterThan(small.w * small.h * 0.5);
+      expect([list, checks]).toEqual([inspector, inspector]);
+      expect(tabs!.y + tabs!.h).toBeLessThan(inspector.y);
+      expect(tabs!.x >= stage.x + stage.w || tabs!.y >= stage.y + stage.h).toBe(
+        true,
+      );
+      expect(inspector.y + inspector.h).toBeLessThanOrEqual(small.y + small.h);
+    }
   });
 
   test("renders interactive station floor plan, selects rooms/doors/fixtures, and switches decks", () => {
@@ -92,6 +107,84 @@ describe("DeveloperVessels", () => {
     expect(nextRect[2]).toBeGreaterThan(
       KEYSTONE_PLAN.rooms.find((r) => r.id === "wharf")!.rect[2],
     );
+  });
+
+  test("furniture of the open room is picked and dragged, and a click puts new things down", () => {
+    const f = kitFixture(936, 520),
+      view = createDeveloperStationPlanView(f.ui, "plan"),
+      wharf = KEYSTONE_PLAN.rooms.find((r) => r.id === "wharf")!,
+      [x, y] = [
+        (wharf.rect[0] + wharf.rect[2]) / 2,
+        (wharf.rect[1] + wharf.rect[3]) / 2,
+      ],
+      square = (at: MapPoint): MapPoint[] =>
+        [
+          [-2, -2],
+          [2, -2],
+          [2, 2],
+          [-2, 2],
+        ].map(([a, b]) => [at[0] + a!, at[1] + b!]),
+      onSelect = vi.fn(),
+      move = vi.fn(),
+      place = vi.fn(),
+      cancel = vi.fn();
+    let selected: StationPlanPick = { kind: "room", id: "wharf" },
+      placing: StationPlacingProps | undefined;
+    f.ui.draw = () =>
+      view.draw(
+        { x: 0, y: 0, w: 936, h: 520 },
+        {
+          plan: KEYSTONE_PLAN,
+          selected,
+          editable: true,
+          onSelect,
+          onResizeRoom: vi.fn(),
+          furniture: {
+            room: "wharf",
+            pieces: [
+              { index: 4, label: "Desk", at: [x, y], corners: square([x, y]) },
+            ],
+            selected: selected.kind === "piece" ? selected.piece : undefined,
+            check: (_, at) => ({ at, corners: square(at) }),
+            move,
+          },
+          placing,
+        },
+      );
+    f.paint();
+    f.click("plan-piece-wharf-4");
+    expect(onSelect).toHaveBeenCalledWith({
+      kind: "piece",
+      id: "wharf",
+      piece: 4,
+    });
+    selected = { kind: "piece", id: "wharf", piece: 4 };
+    f.paint();
+    const piece = f.ui.hits.find((h) => h.id === "plan-piece-wharf-4")!;
+    piece.press!();
+    piece.drag!(10, -10);
+    piece.drop!(0, 0);
+    const [index, [toX, toY]] = move.mock.calls[0]!;
+    expect(index).toBe(4);
+    expect(toX - x).toBeGreaterThan(0);
+    expect(toY - y).toBeCloseTo(toX - x);
+
+    placing = {
+      ...{ label: "Press where it goes", place, cancel },
+      shape: (at) => ({ points: square(at) }),
+    };
+    f.paint();
+    const ids = f.ui.hits.map((h) => h.id);
+    expect(ids.some((id) => /plan-(room|door|fix|edge)-/.test(id))).toBe(false);
+    f.click("plan-refusal-close");
+    expect(cancel).toHaveBeenCalledOnce();
+    f.ui.hits.find((h) => h.id === "plan-map-plot")!.action!({
+      x: 468,
+      y: 260,
+      button: 0,
+      shiftKey: false,
+    });
+    expect(place).toHaveBeenCalledOnce();
   });
 
   test("renders outliner, checks, diff, and triggers launch and publish buttons", () => {

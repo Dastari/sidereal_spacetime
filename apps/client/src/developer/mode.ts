@@ -1476,6 +1476,14 @@ export function openDeveloperMode(host: DeveloperHost) {
       else if (e.key === "/") openSearch();
       else if (page === stories && stories.key(e)) {
         // Handled by the real TalkWindow try-out.
+      } else if (
+        page === vesselRoom &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        vesselRoom.key(e)
+      ) {
+        // Turn, add and remove on the plan of a station.
       } else if (page !== maps || !maps.key(e)) return;
       return e.preventDefault();
     }
