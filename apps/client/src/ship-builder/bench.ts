@@ -384,7 +384,9 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
         ...{ acceptLabel: "Leave", cancelLabel: "Keep building" },
         accept: () => close(),
       });
-    toasts.draw();
+    // Over the open middle, above the bar of the piece in hand: never over the button that starts.
+    const { world } = designerLayout(ui.width, ui.height);
+    toasts.draw({ ...world, h: world.h - 90 });
   };
   ui.escape = () => {
     if (design.held || design.swapping || design.fitting) {
