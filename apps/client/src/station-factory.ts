@@ -430,7 +430,8 @@ export function openMachineService(
     {
       art: (ui) => ({
         item: (id) => {
-          const d = inventoryDefinition(id),
+          // The catalogue of the machines knows ship parts that are no goods of a bag.
+          const d = isInventoryItem(id) ? inventoryDefinition(id) : undefined,
             url = id.startsWith("component:")
               ? shipPartIcon(id.slice("component:".length))
               : d && (itemModelIcon(d) ?? d.iconUrl);

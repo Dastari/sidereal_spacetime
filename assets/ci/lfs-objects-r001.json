@@ -31316,6 +31316,18 @@
           "bytes": 57656
         }
       ]
+    },
+    {
+      "path": "assets/ci/coil-far-r002-lfs.tar.xz",
+      "bytes": 17816,
+      "sha256": "a7d3bed164e61c20a06c4fd285b9d9e7f973654c0066fd33d7d37089a56a567d",
+      "status": "Far model of the coil with whole windings; CI hydration only",
+      "objects": [
+        {
+          "sha256": "2d507b03833d75e6f4d2bd59cdf53db99f7f1875b5ee43f8490828428969ee86",
+          "bytes": 120580
+        }
+      ]
     }
   ]
 }
