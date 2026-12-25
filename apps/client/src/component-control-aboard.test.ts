@@ -11,6 +11,7 @@ import {
   doorEntries,
   productionEntries,
 } from "./component-control-aboard";
+import { powerText } from "./component-control-ship";
 
 const design = lineDesign("bastion-iron")!,
   CATALOG = "ship-components-v1@4",
@@ -136,4 +137,16 @@ it("reads the rooms and doors of a real ship by their names", () => {
   );
   expect(doors.length).toBeGreaterThan(0);
   for (const d of doors) expect(d.name).toMatch(/, [A-Z]/);
+});
+
+it("says where the power comes from when no reactor runs", () => {
+  const grid = { demandW: 232_486, generationW: 0, energyJ: 5e8 };
+  expect(powerText({ ...grid, generationW: 232_486 }, 3500)).toBe(
+    "232 kW of 3.5 MW",
+  );
+  expect(powerText(grid, 0)).toBe("232 kW from the batteries");
+  expect(powerText({ ...grid, generationW: 232_486 }, 0)).toBe(
+    "232 kW from the station",
+  );
+  expect(powerText({ ...grid, energyJ: 0 }, 0)).toBe("232 kW needed");
 });
