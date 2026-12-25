@@ -5,7 +5,7 @@
  */
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import type world from "../index";
-import { npcProfile } from "@sidereal/content/npcs";
+import { npcIn, npcProfile } from "@sidereal/content/npcs";
 import { resolveSceneForPlayer, type Scene } from "@sidereal/scripting/rules";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 import { activeCharacterFor } from "../active-character";
@@ -101,9 +101,11 @@ export function startScene(
   if (!body) return false;
   // End any open dialogue before taking the screen.
   leaveTalk(ctx, characterId);
+  const plan = stationPlaceOf(ctx, characterId)?.station.plan;
   const resolved = resolveSceneForPlayer(one.rule, {
     player: body.name,
-    speakerName: (id) => npcProfile(id)?.name ?? id,
+    speakerName: (id) =>
+      ((plan && npcIn(plan, id)) ?? npcProfile(id))?.name ?? id,
   });
   const playId = String(ctx.newUuidV4());
   const row: SceneRow = {

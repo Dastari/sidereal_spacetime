@@ -60,6 +60,7 @@ import { createDeveloperEditor, type DeveloperEditCalls } from "./editor";
 import { createDeveloperFeed } from "./feed";
 import { createDeveloperFlight, type FlightKey } from "./flight";
 import { createMusicRoom } from "./music";
+import type { DeveloperShops } from "@sidereal/sim/developer-change";
 import { createPeopleRoom } from "./people";
 import {
   distance,
@@ -878,6 +879,22 @@ export function openDeveloperMode(host: DeveloperHost) {
   });
   const people = createPeopleRoom(ui, {
     ask,
+    live:
+      editor &&
+      ((change, title, accept) =>
+        void editor.begin(change, title, accept, true)),
+    shops: async () =>
+      host.rights().includes("developer.edit")
+        ? ask<DeveloperShops>((c) => c.shops())
+        : undefined,
+    talks: (id) =>
+      stories.of(id).map((story) => ({
+        ...story,
+        open: () => {
+          openRoom("stories");
+          story.open();
+        },
+      })),
     may: () => host.rights().includes("developer.design"),
     choose: pickOne,
     storage: localStorage,

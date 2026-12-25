@@ -21,7 +21,9 @@ import type {
   DeveloperChange,
   DeveloperDone,
   DeveloperPlan,
+  DeveloperShops,
 } from "@sidereal/sim/developer-change";
+import { setUpShelves } from "./station-economy";
 import { leftCharacterSafety } from "./developer-safety";
 import { shipMotionOf } from "./ship-motion";
 import {
@@ -434,6 +436,38 @@ describe("stations and people", () => {
       }),
     ).toMatch("is in the way");
   });
+  test("a shop shuts and a shelf is filled, with a record, and both are taken back", () => {
+    const { id } = makeStation();
+    const shopsOf = (who = admin) =>
+      readDeveloperAnswer<DeveloperShops>(
+        worldModule.developerShops(asked(who), {}),
+      ).stations.find((s) => s.id === id)!.shops;
+    const shop = { id: id!, shopId: "general" };
+    run(admin.session, (ctx) => setUpShelves(ctx, id!, KEYSTONE_PLAN.id));
+    expect(() => shopsOf(player)).toThrow("Developer access required");
+    const general = () => shopsOf().find((s) => s.id === "general")!;
+    const [shelf] = general().shelves;
+    const { definitionId, quality, most } = shelf!;
+    const quantity = shelf!.quantity ? 0 : 1;
+    const stock = { do: "stock", ...shop, definitionId, quality } as const;
+
+    const shut = does({ do: "shop", ...shop, open: false });
+    expect(general().open).toBe(false);
+    expect(refused({ do: "shop", ...shop, open: false })).toMatch("already");
+    undo(shut.operationId);
+    expect(general().open).toBe(true);
+
+    const records = () => db().stationStockChange.count();
+    const before = records();
+    const set = does({ ...stock, quantity });
+    expect(set.warnings).toHaveLength(1);
+    expect(general().shelves[0]!.quantity).toBe(quantity);
+    expect(records()).toBe(before + 1n);
+    expect(refused({ ...stock, quantity: most + 1 })).toMatch("No more than");
+    undo(set.operationId);
+    expect(general().shelves[0]!.quantity).toBe(shelf!.quantity);
+  });
+
   test("a person goes to a station and back to where they stood", () => {
     const { id } = makeStation();
     does({ do: "stage", id: id!, stage: "public" });

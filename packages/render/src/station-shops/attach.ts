@@ -42,7 +42,7 @@ export interface ShopPurchase {
  */
 export function attachStationShops(scene: Scene, view: StationView) {
   const { plan } = view.station;
-  const goods = createShopGoods(scene);
+  const goods = createShopGoods(scene, (shop) => shopNpc(shop, plan)!.look);
   const shops = STATION_SHOPS.flatMap((shop) => {
     const layout =
       shop.planId === plan.id ? shopLayout(view.station, shop) : undefined;
@@ -126,7 +126,7 @@ export function attachStationShops(scene: Scene, view: StationView) {
             Math.sin(turn),
             -Math.cos(turn),
           ]),
-          npc = shopNpc(shop)!,
+          npc = shopNpc(shop, plan)!,
           counter = layout.pieces.find(({ kind }) => kind === "counter");
         stop.push(
           people.add({

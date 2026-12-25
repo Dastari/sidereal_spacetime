@@ -9,7 +9,7 @@ import {
   seatsShareCushion,
   type SeatPose,
 } from "@sidereal/content/seating";
-import { STATION_POSTS } from "@sidereal/content/station-posts";
+import { stationPeople } from "@sidereal/content/station-posts";
 import {
   canOccupyDeck,
   deckLineOfSight,
@@ -125,11 +125,8 @@ function indexOf(station: CompiledStation): Index {
           piece: pieceId,
           main: pose === spec,
           shares: [],
-          resident: STATION_POSTS.some(
-            ({ planId, place }) =>
-              planId === station.plan.id &&
-              "seat" in place &&
-              place.seat === seatId,
+          resident: stationPeople(station.plan).posts.some(
+            ({ place }) => "seat" in place && place.seat === seatId,
           ),
           x,
           y,

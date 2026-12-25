@@ -6,7 +6,7 @@
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import { SenderError } from "spacetimedb/server";
 import type world from "../index";
-import { npcProfile } from "@sidereal/content/npcs";
+import { npcIn, npcProfile } from "@sidereal/content/npcs";
 import {
   explainNode,
   explainOpening,
@@ -58,6 +58,17 @@ const talkFacts = (
   row: Pick<TalkRow, "characterId" | "stationId" | "npcId">,
 ) => factsOf(ctx, row.characterId, row.stationId, row.npcId);
 
+/** Everybody has the name that the plan of their own station gives them. */
+function nameOf(
+  ctx: Context,
+  { characterId, npcId }: Pick<TalkRow, "characterId" | "npcId">,
+) {
+  const plan = stationPlaceOf(ctx, characterId)?.station.plan;
+  return (
+    ((plan && npcIn(plan, npcId)) ?? npcProfile(npcId))?.name ?? "Somebody"
+  );
+}
+
 /** The row for a node as this player sees it now. */
 function shown(
   ctx: Context,
@@ -81,7 +92,7 @@ function shown(
     serial: (row.serial ?? 0n) + 1n,
     text: fillNames(node.text, {
       player: ctx.db.character.id.find(row.characterId)!.name,
-      speaker: npcProfile(row.npcId)!.name,
+      speaker: nameOf(ctx, row),
     }),
     mood: node.mood ?? "neutral",
     choices: offered.map(({ choice, locked }, i) => ({

@@ -443,7 +443,7 @@ export function stationObjectDetails(
       const shop = STATION_SHOPS.find(
           (s) => s.id === id && s.planId === plan.id,
         ),
-        npc = shop && shopNpc(shop),
+        npc = shop && shopNpc(shop, plan),
         layout = shop && shopLayout(station, shop),
         keeper = layout?.pieces.find(({ kind }) => kind === "keeper");
       if (!shop || !npc || !layout || !keeper) return undefined;

@@ -52,6 +52,7 @@ export interface DeveloperEditCalls {
   }): Promise<unknown>;
   history(): Promise<string>;
   designs(): Promise<string>;
+  shops(): Promise<string>;
 }
 export interface EditedThing {
   readonly kind: DeveloperKind;
