@@ -1,0 +1,314 @@
+{
+  "rock-beam": {
+    "count": 1,
+    "frames": 777600,
+    "channels": 1,
+    "opus": {
+      "sha256": "e2a29c6d197f2ed230a3bc3d7f2b36273e0b34a5b2202e26eaa125ae9f8b4b69",
+      "bytes": 100585
+    },
+    "mp3": {
+      "sha256": "4ba79443b780e2512eab1db62ebf310a88c66bd89b7f1767bb61b506a7199b69",
+      "bytes": 130004
+    }
+  },
+  "vein-break": {
+    "count": 4,
+    "frames": 69120,
+    "channels": 1,
+    "opus": {
+      "sha256": "8034a37899c1443ff3cc5a14491a9f8cd08f05f153084235d41e31c3deff4351",
+      "bytes": 48666
+    },
+    "mp3": {
+      "sha256": "54ad4654bf9a5f9634246b9100bbf262179f5638f069bc9660bcfcbf70c62cea",
+      "bytes": 58100
+    }
+  },
+  "ore-catch": {
+    "count": 4,
+    "frames": 38400,
+    "channels": 1,
+    "opus": {
+      "sha256": "25e769d306a69d46e720a6ecc15ef1dcc7e7ef0a33228e89696325ad70f63486",
+      "bytes": 27941
+    },
+    "mp3": {
+      "sha256": "2be74309c954394a0ceefb092a5c869db370ab4d364d32f6c28ce76802703c96",
+      "bytes": 32660
+    }
+  },
+  "hold-full": {
+    "count": 4,
+    "frames": 30720,
+    "channels": 1,
+    "opus": {
+      "sha256": "ce5923ca400c25a8b433dd1f1537a5e10a418d7917a3ca55d9b3f5124a1c3a33",
+      "bytes": 25966
+    },
+    "mp3": {
+      "sha256": "b5a55619fa1b6cf85273fc24a3e618f940f31b0c9770577e2b2639e3f747815c",
+      "bytes": 26180
+    }
+  },
+  "builder-fly": {
+    "count": 1,
+    "frames": 777600,
+    "channels": 1,
+    "opus": {
+      "sha256": "88eedc3b18affa1531ea974efe3c35c12c8bf6e58add036dba9ce45770ca1294",
+      "bytes": 101218
+    },
+    "mp3": {
+      "sha256": "7df7bcd2ae7c854fa489e501f442d30a002ae8ac9d9e977051b6a1120eb60f6c",
+      "bytes": 130004
+    }
+  },
+  "builder-clamp": {
+    "count": 4,
+    "frames": 36960,
+    "channels": 1,
+    "opus": {
+      "sha256": "5b0d68bccab10c777b072733175db8794b5d581a2f1a214996eca947182aeb4e",
+      "bytes": 27696
+    },
+    "mp3": {
+      "sha256": "e73e9f85ea940c573d11472d8bb5c3b6fb11f8726c5e3bcc2add96dc1e77c265",
+      "bytes": 31460
+    }
+  },
+  "builder-weld": {
+    "count": 1,
+    "frames": 777600,
+    "channels": 1,
+    "opus": {
+      "sha256": "8d039b0394cb64fdfa76ee232620437813988c32c5013993789b679d78857d9b",
+      "bytes": 102422
+    },
+    "mp3": {
+      "sha256": "31c9551a91dc231e625e94cc8116b2cd144a6409494c4f06a27b9fa328e34c18",
+      "bytes": 130004
+    }
+  },
+  "builder-place": {
+    "count": 4,
+    "frames": 55200,
+    "channels": 1,
+    "opus": {
+      "sha256": "826022feeed8c9e202a627de278e451f5815022c617d6955c149cfce397c8694",
+      "bytes": 39575
+    },
+    "mp3": {
+      "sha256": "86494fa8649738529ffca87f154bf9d375d01e11030144d3edb93ffeb031f01c",
+      "bytes": 46580
+    }
+  },
+  "builder-finished": {
+    "count": 4,
+    "frames": 58560,
+    "channels": 1,
+    "opus": {
+      "sha256": "19744bf8ba9c997e77c9874e33b30febca64aafab9fc78144058f512506d4a45",
+      "bytes": 43372
+    },
+    "mp3": {
+      "sha256": "936f355d1906acd63ac86ca565358a9c55549860cc6986a8ed184c9842418bfd",
+      "bytes": 49460
+    }
+  },
+  "hologram-hold": {
+    "count": 1,
+    "frames": 777600,
+    "channels": 1,
+    "opus": {
+      "sha256": "f0941bc2497482c222d32c90bc0ce891e953956dbab037b874ce14620404e8a8",
+      "bytes": 98522
+    },
+    "mp3": {
+      "sha256": "a10fdb7f585fc87cbb5c193dd5dfb2a71b4a844d7c25b18ca0afe0be1852fca5",
+      "bytes": 130004
+    }
+  },
+  "hologram-open": {
+    "count": 4,
+    "frames": 36000,
+    "channels": 1,
+    "opus": {
+      "sha256": "31464387c70a7977cb453e3745522d8db73bd820f92c95e519b0be4a7ffa57fb",
+      "bytes": 26814
+    },
+    "mp3": {
+      "sha256": "ddc04913941da6a67c4e6cfb95ea00a0fb30018630312ecd62fc6364c02b0e88",
+      "bytes": 30500
+    }
+  },
+  "hologram-solid": {
+    "count": 4,
+    "frames": 34560,
+    "channels": 1,
+    "opus": {
+      "sha256": "884fafd4c0f9d20937e62af343d0a41cb0d9ca3388407b9cd1fb01926cb6f90e",
+      "bytes": 26256
+    },
+    "mp3": {
+      "sha256": "8dd807be7a8b712ed42ec11180d59a002f9b8541fa68bc7517ff3859897a0765",
+      "bytes": 29300
+    }
+  },
+  "hatch-refused": {
+    "count": 4,
+    "frames": 36000,
+    "channels": 1,
+    "opus": {
+      "sha256": "be40d2c4417da95069dc9e2f91fd79d01768ada9759a34c43ecfe96ea38ac308",
+      "bytes": 27944
+    },
+    "mp3": {
+      "sha256": "d7235e3d8cfd6181c2ce3ec57e48ec867709a271f29c651a39450ce61078cad9",
+      "bytes": 30500
+    }
+  },
+  "quest-accept": {
+    "count": 4,
+    "frames": 29760,
+    "channels": 1,
+    "opus": {
+      "sha256": "699c753c4ef2b65779e928473f40599669b24a2e0008967caaa2072319b8161c",
+      "bytes": 27795
+    },
+    "mp3": {
+      "sha256": "f68db7ed2cdb1af9c702a0d655eeaa036737ad1a86a93da8b9c8d0294cd02bb6",
+      "bytes": 25460
+    }
+  },
+  "quest-step": {
+    "count": 4,
+    "frames": 18240,
+    "channels": 1,
+    "opus": {
+      "sha256": "b04f035ff8cb688769a442c30e3815f0f773512a59099cd16e619ddd61c49811",
+      "bytes": 18875
+    },
+    "mp3": {
+      "sha256": "d105cfa9619ce5c9c6b658c1ceb90da62db52b75d1885001fd0017df880c6f1c",
+      "bytes": 15860
+    }
+  },
+  "quest-done": {
+    "count": 4,
+    "frames": 45600,
+    "channels": 1,
+    "opus": {
+      "sha256": "075a9eb72c3b590add26771b2e742209758d91544ebba31eb0353c9147140df5",
+      "bytes": 37481
+    },
+    "mp3": {
+      "sha256": "134ba5187847cf0d6ade821408e033df05697335e816e9bffbf2700b03e66582",
+      "bytes": 38660
+    }
+  },
+  "hull-breach": {
+    "count": 4,
+    "frames": 73440,
+    "channels": 1,
+    "opus": {
+      "sha256": "0a26ddd40c155960c11b45cf522d7b7e2cf0527adb33d3313cf79d19db2322bc",
+      "bytes": 53296
+    },
+    "mp3": {
+      "sha256": "3e0c6c0c9ed340516c51c9eb7a95916b144af22d38744030945b3f96844cde4c",
+      "bytes": 61700
+    }
+  },
+  "hull-air": {
+    "count": 1,
+    "frames": 777600,
+    "channels": 1,
+    "opus": {
+      "sha256": "96c798ebec34f75346da038a2af35cd8ed8ddc32ceb5f0e9da870130f6448726",
+      "bytes": 102228
+    },
+    "mp3": {
+      "sha256": "6d330ea94ef46ed289a290b7ea3cec9bc85dd65f1445acb6e71725197466ea4d",
+      "bytes": 130004
+    }
+  },
+  "part-lost": {
+    "count": 4,
+    "frames": 80160,
+    "channels": 1,
+    "opus": {
+      "sha256": "af2873935c3a72a8c105177a4e0cf50c43d4898b260b1d066fcd5ea200ec0ca6",
+      "bytes": 57169
+    },
+    "mp3": {
+      "sha256": "6fa89d8c1479918fa51917c4970b674a2de23148f374cf921816627356b05614",
+      "bytes": 67460
+    }
+  },
+  "hull-patch": {
+    "count": 4,
+    "frames": 45600,
+    "channels": 1,
+    "opus": {
+      "sha256": "c9f258ac6add0b35c09b17ae6a710c9e7a78f15a21f307dfb6cab27131453656",
+      "bytes": 35068
+    },
+    "mp3": {
+      "sha256": "95a579a1be00862e45529684518e611d9ae0b262ae25bad60621c36f4109b043",
+      "bytes": 38660
+    }
+  },
+  "item-titanium": {
+    "count": 4,
+    "frames": 24480,
+    "channels": 1,
+    "opus": {
+      "sha256": "7c7ebd1e77a703cffbf45c18f032f8208887007fb9619054b4b50e0e77dc0b7e",
+      "bytes": 19446
+    },
+    "mp3": {
+      "sha256": "39fb04d68a147dc1f2418476db955104dba9d0671f7efa0472874972d4c8ff8d",
+      "bytes": 20900
+    }
+  },
+  "item-mineral": {
+    "count": 4,
+    "frames": 26400,
+    "channels": 1,
+    "opus": {
+      "sha256": "7f1aa292e7c86756b299b90df6231ba4ada03bedb64e3f4e7e4a0b1ecf4cfba0",
+      "bytes": 20475
+    },
+    "mp3": {
+      "sha256": "6764c82afe09104a81a18c8cd1c316a53a7a0eee18b4bbb902c2d102c0a8c246",
+      "bytes": 22580
+    }
+  },
+  "item-composite": {
+    "count": 4,
+    "frames": 22080,
+    "channels": 1,
+    "opus": {
+      "sha256": "5245247300e97166822cde0658ebfe80c68dbad3e4bb973408573fe1d115ba49",
+      "bytes": 18145
+    },
+    "mp3": {
+      "sha256": "aa568fa610a07385b9864aeb06148579513051f59816e17a7d88dc5a80210008",
+      "bytes": 18980
+    }
+  },
+  "item-crystal": {
+    "count": 4,
+    "frames": 25920,
+    "channels": 1,
+    "opus": {
+      "sha256": "969cfbbb5881ea1eb9db45df2957bb5fbf476b9101d3d2b2767d705a8e880702",
+      "bytes": 20860
+    },
+    "mp3": {
+      "sha256": "3e137954efcc024edde986dc1f32cf622bd91856c9425282e33d81d2f867fe15",
+      "bytes": 22100
+    }
+  }
+}
