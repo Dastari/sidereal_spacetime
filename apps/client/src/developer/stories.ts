@@ -28,13 +28,13 @@ import { npcProfile } from "@sidereal/content/npcs";
 import {
   SIGNALS,
   TALK_END,
+  bestDialoguesForPerson,
   isJobQuest,
   QUEST_DEEDS,
   type QuestDeed,
   type RuleIssue,
 } from "@sidereal/scripting/rules";
 import {
-  DEFINITION_ID_PATTERN,
   DEFINITION_KIND_SPECS,
   publishBlocker,
   retireBlocker,
@@ -71,6 +71,7 @@ import {
   createDialogueTryout,
   createQuestTryout,
   defaultQuestStep,
+  stepInWords,
   defaultSceneCue,
   dialogueGraph,
   musicOptions,
@@ -87,6 +88,7 @@ import {
   storyAuditTraces,
   storyBoardGraph,
   storyCatalogues,
+  storyCrossLinks,
   storyDifferences,
   storyLinkRoleBadge,
   storyLinkRoleLabel,
@@ -123,6 +125,7 @@ import {
   type StorySelection,
   type StoryValue,
 } from "./story-model";
+import { offerQuest } from "./story-offer";
 import {
   questTermGroups,
   stepTermFields,
@@ -168,6 +171,8 @@ const KEPT = "sidereal.developer.stories.v1",
     "behaviour",
     "scene",
   ];
+/** The story that was open last: an author goes to the game and back to try it. */
+const OPEN = "sidereal.developer.story-open.v1";
 
 const words = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).replace(
@@ -359,6 +364,11 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       trouble = words(error);
     }
     await Promise.all(kinds.map((k) => load(k.kind as StoryKind)));
+    const [last, id = ""] = host.storage?.getItem(OPEN)?.split(":") ?? [];
+    if (!work && rowOf(last as StoryKind, id)) {
+      openStoryAt(last as StoryKind, id);
+      showInList = `${last}:${id}`;
+    }
     if (!work) {
       for (const kind of STORY_KINDS) {
         const first = rows.get(kind)?.[0];
@@ -439,6 +449,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       parseStory(row?.draft) ??
       parseStory(row?.published);
     work = value ? { kind, id, value, before: [], after: [] } : undefined;
+    if (work) host.storage?.setItem(OPEN, `${kind}:${id}`);
     if (work?.kind === "dialogue") {
       const firstNode = Object.keys((work.value as Dialogue).nodes)[0];
       selection = firstNode
@@ -495,7 +506,13 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       else if (work.kind === "scene") scenes.set(work.id, work.value as Scene);
       else behaviours.set(work.id, work.value as Behaviour);
     }
-    return { dialogues, quests, behaviours, scenes };
+    return {
+      dialogues,
+      quests,
+      behaviours,
+      // Without the right to read them nobody can tell that one is missing.
+      ...(rows.has("scene") && { scenes }),
+    };
   };
 
   const openStoryAt = (
@@ -537,7 +554,14 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         }
       }
     }
-    view.resetView();
+    if (selection.kind === "story") view.resetView();
+    // An answer stands inside the box of its page.
+    else
+      view.showNode(
+        selection.kind === "choice"
+          ? `node:${selection.nodeId}`
+          : (selectionId(selection) ?? ""),
+      );
     ui.invalidate();
   };
 
@@ -697,6 +721,37 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       ? storyDifferences(work.kind, parseStory(row?.published), work.value)
       : [];
   };
+  /** Why players will not see it although it is published. */
+  const unseen = ({ kind, id, value }: Work): string[] => {
+    const name = (q: Quest) => `“${nameText(q.name)}”`;
+    if (value.off) return ["Players will not see it: “In the game” is off."];
+    if (kind === "quest") {
+      if (!isOffered(id, value as Quest))
+        return ["Nobody offers it yet, so no player can take it."];
+      const by = offersOf(id);
+      return by.length && by.every((ref) => rowOf(ref.kind, ref.id)?.draft)
+        ? [
+            `Publish the conversation “${nameText(by[0]!.name)}” too: it is offered there.`,
+          ]
+        : [];
+    }
+    if (kind !== "dialogue") return [];
+    const { quests } = allStories();
+    return storyCrossLinks({
+      dialogues: new Map([[id, value as Dialogue]]),
+      quests,
+      behaviours: new Map(),
+    }).flatMap((link) => {
+      const quest = link.role === "offers" ? quests.get(link.toId) : undefined;
+      return !quest
+        ? []
+        : quest.off
+          ? [`${name(quest)} is not in the game yet, so it is not offered.`]
+          : rowOf("quest", link.toId)?.published
+            ? []
+            : [`Publish ${name(quest)} too, or it is not offered.`];
+    });
+  };
   const publish = () => {
     const w = work,
       row = rowOf();
@@ -705,9 +760,12 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     agree({
       title: `Publish ${w.value.name}, revision ${row.latest + 1}?`,
       lines: [
-        ...diff.map(
-          (d) =>
-            `${d.label}: ${d.before ?? "nothing"} → ${d.after ?? "nothing"}`,
+        ...diff.map((d) =>
+          d.before === undefined
+            ? `${d.label} is new: ${d.after}`
+            : d.after === undefined
+              ? `${d.label} goes away: ${d.before}`
+              : `${d.label}: ${d.before} → ${d.after}`,
         ),
         w.kind === "dialogue"
           ? "New talks follow this revision; active talks finish cleanly on the revision they started with."
@@ -718,6 +776,12 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
               : "Stations follow this revision immediately on the next step.",
       ],
       warnings: [
+        ...unseen(w),
+        ...(w.kind === "quest" &&
+        (w.value as Quest).summary ===
+          DEFINITION_KIND_SPECS.quest.template("").summary
+          ? ["The summary still has the words of the example."]
+          : []),
         "A published revision cannot be edited, only followed by another.",
       ],
       accept: `Publish revision ${row.latest + 1}`,
@@ -872,6 +936,79 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             }))
         : []),
     ]);
+  };
+  /** The name in the way the game keeps it, with a number when it is taken. */
+  const newId = (kind: StoryKind, name: string) => {
+    const base =
+        name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "")
+          .slice(0, 70) || kind,
+      taken = (id: string) =>
+        !!rowOf(kind, id) || Object.hasOwn(kept(), `${kind}:${id}`);
+    let id = base;
+    for (let n = 2; taken(id); n++) id = `${base}-${n}`;
+    return id;
+  };
+  /** A new story stands somewhere down the list once it is saved: that is where the list goes. */
+  let showInList = "";
+  const openDraft = (kind: StoryKind, id: string, value: StoryValue) => {
+    selectStory(kind, id, value);
+    if (work) keep(work, work.value);
+    showInList = `${kind}:${id}`;
+    saveSoon();
+  };
+  const offersOf = (id: string) =>
+    storyUsedBy(allStories(), { kind: "quest", id }).filter(
+      (ref) => ref.direction === "incoming" && ref.role === "offers",
+    );
+  /** Nobody can take a quest that no answer starts. */
+  const isOffered = (id: string, q: Quest) =>
+    isJobQuest(q) || !!q.begins || offersOf(id).length > 0;
+  /** Writes the offer, the report and the thanks into what the giver says, and shows it. */
+  const letGiverOffer = (id: string, q: Quest) => {
+    const { dialogues } = allStories(),
+      said = bestDialoguesForPerson(dialogues, q.giver)[0],
+      talk = said ? dialogues.get(said) : undefined,
+      npc = npcProfile(q.giver),
+      name = npc?.name ?? q.giver,
+      // Words that others say too stay as they are: this person gets their own.
+      own = talk?.people.length === 1 && talk.people[0] === q.giver,
+      next = offerQuest(
+        own
+          ? talk
+          : {
+              ...(talk ??
+                (DEFINITION_KIND_SPECS.dialogue.template(
+                  "",
+                ) as unknown as Dialogue)),
+              name,
+              people: [q.giver],
+            },
+        id,
+        q,
+      );
+    if (!next)
+      return agree({
+        title: `${nameText(name)} has no room for another quest`,
+        lines: [
+          "A page holds eight answers. Take one away in their conversation, or choose somebody else as the giver.",
+        ],
+        warnings: [],
+        accept: "Good",
+        run: async () => {},
+      });
+    if (own && said) {
+      selectStory("dialogue", said);
+      change(next, `Offer ${q.name}`);
+    } else {
+      const { off: _, ...on } = next;
+      openDraft("dialogue", newId("dialogue", q.giver), on);
+    }
+    selection = { kind: "node", nodeId: `${id}-offer` };
+    view.showNode(`node:${id}-offer`);
+    ui.invalidate();
   };
   const askNew = () => {
     const writable = STORY_KINDS.filter((k) => may(k, "definition.write"));
@@ -1314,7 +1451,12 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
     const err = (path: string) =>
       issues.find((i) => i.path === path || i.path.startsWith(path + "."))
         ?.message;
-    const edit = writable ? change : undefined;
+    // A field applies its text when it is left, and that must never land in another story.
+    const edit = writable
+      ? (value: StoryValue, label: string) => {
+          if (work === w) change(value, label);
+        }
+      : undefined;
 
     let title = nameText(w.value.name || w.id),
       detailText =
@@ -1852,15 +1994,16 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
               },
               {
                 id: "story-off",
-                label: "Switched off",
+                label: "In the game",
+                description: "Off = players do not see it.",
                 kind: "toggle",
-                value: !!d.off,
+                value: !d.off,
                 disabled: !writable,
-                onChange: (off) => {
+                onChange: (on) => {
                   const next = { ...d };
-                  if (off) next.off = true;
+                  if (!on) next.off = true;
                   else delete (next as { off?: unknown }).off;
-                  edit?.(next, off ? "Switch off" : "Switch on");
+                  edit?.(next, on ? "Switch on" : "Switch off");
                 },
               },
             ],
@@ -1882,7 +2025,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       ) {
         const idx = selection.index,
           st = q.steps[idx]!;
-        title = `Step ${idx + 1}: ${st.id}`;
+        title = `Step ${idx + 1}`;
         detailText = `Step (${st.kind})`;
         icon =
           st.kind === "visit"
@@ -1897,7 +2040,12 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
 
         const replaceStep = (nextStep: QuestStep, label: string) =>
           edit?.(
-            { ...q, steps: q.steps.map((s, i) => (i === idx ? nextStep : s)) },
+            {
+              ...q,
+              steps: q.steps.map((s, i) =>
+                i === idx ? stepInWords(nextStep, st) : s,
+              ),
+            },
             label,
           );
 
@@ -2060,23 +2208,6 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             title: "Step",
             fields: [
               {
-                id: `step-${idx}-id`,
-                label: "Step ID",
-                kind: "text",
-                max: 40,
-                value: st.id,
-                disabled: !writable,
-                invalid: err(`steps.${idx}.id`),
-                onChange: (id) =>
-                  replaceStep(
-                    {
-                      ...st,
-                      id: id.toLowerCase().replace(/[^a-z0-9-]+/g, "-"),
-                    },
-                    "Rename step ID",
-                  ),
-              },
-              {
                 id: `step-${idx}-kind`,
                 label: "Kind",
                 kind: "choice",
@@ -2148,6 +2279,24 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                   else delete (next as { music?: string }).music;
                   replaceStep(next, "Change step music");
                 },
+              },
+              {
+                id: `step-${idx}-id`,
+                label: "Step ID",
+                description: "Conditions elsewhere name the step by it.",
+                kind: "text",
+                max: 40,
+                value: st.id,
+                disabled: !writable,
+                invalid: err(`steps.${idx}.id`),
+                onChange: (id) =>
+                  replaceStep(
+                    {
+                      ...st,
+                      id: id.toLowerCase().replace(/[^a-z0-9-]+/g, "-"),
+                    },
+                    "Rename step ID",
+                  ),
               },
             ],
           },
@@ -2361,7 +2510,19 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         ];
       } else {
         // Quest overview
+        const giver = npcProfile(q.giver)?.name ?? q.giver;
         tools = [
+          ...(may("dialogue", "definition.write") && !isOffered(w.id, q)
+            ? [
+                {
+                  id: "quest-offer",
+                  label: `Let ${nameText(giver.split(" ")[0]!)} offer it`,
+                  icon: iconPainter("chat"),
+                  text: true,
+                  action: () => letGiverOffer(w.id, q),
+                },
+              ]
+            : []),
           ...(!isJobQuest(q)
             ? [
                 {
@@ -2469,15 +2630,16 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
           },
           {
             id: "quest-off",
-            label: "Switched off",
+            label: "In the game",
+            description: "Off = players do not see it.",
             kind: "toggle",
-            value: !!q.off,
+            value: !q.off,
             disabled: !writable,
-            onChange: (off) => {
+            onChange: (on) => {
               const next = { ...q };
-              if (off) next.off = true;
+              if (!on) next.off = true;
               else delete (next as { off?: unknown }).off;
-              edit?.(next, off ? "Switch off" : "Switch on");
+              edit?.(next, on ? "Switch on" : "Switch off");
             },
           },
         ];
@@ -3183,15 +3345,16 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
               },
               {
                 id: "scene-off",
-                label: "Switched off",
+                label: "In the game",
+                description: "Off = players do not see it.",
                 kind: "toggle",
-                value: !!sc.off,
+                value: !sc.off,
                 disabled: !writable,
-                onChange: (off) => {
+                onChange: (on) => {
                   const next = { ...sc };
-                  if (off) next.off = true;
+                  if (!on) next.off = true;
                   else delete (next as { off?: boolean }).off;
-                  edit?.(next, off ? "Switch off" : "Switch on");
+                  edit?.(next, on ? "Switch on" : "Switch off");
                 },
               },
             ],
@@ -3469,15 +3632,16 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
               },
               {
                 id: "rx-off",
-                label: "Switched off",
+                label: "In the game",
+                description: "Off = players do not see it.",
                 kind: "toggle",
-                value: !!b.off,
+                value: !b.off,
                 disabled: !writable,
-                onChange: (off) => {
+                onChange: (on) => {
                   const next = { ...b };
-                  if (off) next.off = true;
+                  if (!on) next.off = true;
                   else delete (next as { off?: unknown }).off;
-                  edit?.(next, off ? "Switch off" : "Switch on");
+                  edit?.(next, on ? "Switch on" : "Switch off");
                 },
               },
             ],
@@ -4473,6 +4637,11 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             : 312
           : 0;
 
+      const fresh = work && `${work.kind}:${work.id}` === showInList;
+      if (fresh && rowOf()) {
+        view.reveal(showInList);
+        showInList = "";
+      }
       view.draw(r, {
         reserveBottom,
         outliner: {
@@ -4676,32 +4845,26 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         naming.draw({
           title:
             n.kind === "dialogue"
-              ? "Which ID does this conversation get?"
+              ? "What is this conversation called?"
               : n.kind === "quest"
-                ? "Which ID does this quest get?"
+                ? "What is this quest called?"
                 : n.kind === "scene"
-                  ? "Which ID does this scene get?"
-                  : "Which ID does this reaction get?",
+                  ? "What is this scene called?"
+                  : "What is this reaction called?",
           value: n.value,
-          max: 80,
+          max: 60,
           acceptLabel: "Make a draft",
           change: (value) => {
-            n.value = value.toLowerCase().replace(/[^a-z0-9._-]+/g, "-");
+            n.value = value;
             ui.invalidate();
           },
           accept: () => {
-            const id = n.value;
-            if (
-              !DEFINITION_ID_PATTERN.test(id) ||
-              rows.get(n.kind)?.some((x) => x.id === id)
-            )
-              return;
-            const start = DEFINITION_KIND_SPECS[n.kind].template(
-              id,
-            ) as unknown as StoryValue;
-            selectStory(n.kind, id, start);
-            if (work) keep(work, work.value);
-            saveSoon();
+            const name = n.value.trim(),
+              id = newId(n.kind, name);
+            openDraft(n.kind, id, {
+              ...DEFINITION_KIND_SPECS[n.kind].template(id),
+              name,
+            } as unknown as StoryValue);
           },
           closed: () => {
             naming_ = undefined;

@@ -1148,6 +1148,8 @@ export class CanvasUI {
     startX: number;
     startY: number;
     moved?: boolean;
+    /** The press took the focus from a text field, which applies its text when it is painted. */
+    leftField?: boolean;
   };
   private pointer = { x: -1, y: -1 };
   private worldCursor = "default";
@@ -1523,6 +1525,7 @@ export class CanvasUI {
       hit.context?.(event);
     }
     if (hit && !hit.disabled && e.button === 0) {
+      const left = this.focus;
       hit.press?.();
       if (!hit.keepFocus) {
         this.focus = hit.id;
@@ -1542,6 +1545,9 @@ export class CanvasUI {
         startX: this.pointer.x,
         startY: this.pointer.y,
         id: e.pointerId,
+        leftField:
+          this.focus !== left &&
+          this.hits.some((h) => h.id === left && !!h.edit),
       };
       holdPointer(this.canvas, e.pointerId);
       if (hit.change) this.setSlider(hit, this.pointer.x);
@@ -1603,9 +1609,15 @@ export class CanvasUI {
     e.stopImmediatePropagation();
     const hit = this.active.hit,
       p = this.point(e);
-    const moved = this.active.moved;
+    const { moved, leftField } = this.active;
     this.active = undefined;
     this.textInput?.release();
+    // A quick press can end before the next picture. The first one applies the typed text, the
+    // second gives the pressed control the values with it.
+    for (let n = 0; leftField && n < 2; n++) {
+      this.fluid = this.dirty = true;
+      this.paint();
+    }
     if (this.canvas.hasPointerCapture(e.pointerId))
       this.canvas.releasePointerCapture(e.pointerId);
     if (moved && hit.drop) hit.drop(p.x, p.y);
