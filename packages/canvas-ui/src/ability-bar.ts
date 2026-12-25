@@ -7,15 +7,21 @@ import type { AbilitySeat } from "@sidereal/content/progression";
 import { abilityOf } from "@sidereal/sim/abilities";
 import { drawIcon } from "./kit/display/icon";
 import type { KitIcon } from "./kit/display";
-import { drawInputHint } from "./kit/display/input-hint";
+import type { ActionId } from "./input/actions";
+import { drawInputHint, hintWords } from "./kit/display/input-hint";
 import { drawText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import type { AbilityState } from "./skills-window";
 import { drawSlot } from "./slot-grid";
 import { palette, type CanvasUI } from "./toolkit";
 
-export const ABILITY_KEYS: Readonly<Record<AbilitySeat, readonly string[]>> =
-  Object.freeze({ foot: ["6", "7", "8"], helm: ["C", "B"] });
+/** The places a learned skill can lie on. Their keys are in the action table. */
+export const ABILITY_ACTIONS: Readonly<
+  Record<AbilitySeat, readonly ActionId[]>
+> = Object.freeze({
+  foot: ["skill-1", "skill-2", "skill-3"],
+  helm: ["helm-skill-1", "helm-skill-2"],
+});
 export const ABILITY_ICONS: Readonly<Record<string, KitIcon>> = Object.freeze({
   brace: "shield",
   "cover-me": "users",
@@ -49,7 +55,8 @@ export function drawAbilitySlot(
   narrow = false,
 ) {
   const ability = abilityOf(state.id)!,
-    key = ABILITY_KEYS[seat][slot]!,
+    action = ABILITY_ACTIONS[seat][slot],
+    key = action ? { action } : "",
     id = `ability-${seat}-${slot}`,
     wait = abilityWait(state),
     disabled = !use;
@@ -84,7 +91,7 @@ export function drawAbilitySlot(
   }
   ui.hits.push({
     id,
-    label: `${key}: ${ability.name}${wait ? `; again in ${wait} s` : state.armed ? "; set in advance" : ""}`,
+    label: `${hintWords(ui, key)}: ${ability.name}${wait ? `; again in ${wait} s` : state.armed ? "; set in advance" : ""}`,
     rect: box,
     disabled,
     action: () => use?.(state.id),
@@ -100,7 +107,7 @@ export function drawHelmAbilities(
   abilities: readonly AbilityState[] | undefined,
   use: ((id: string) => void) | undefined,
 ): Rect | undefined {
-  const shown = ABILITY_KEYS.helm.flatMap((_, slot) => {
+  const shown = ABILITY_ACTIONS.helm.flatMap((_, slot) => {
     const state = abilityOnKey(abilities, "helm", slot);
     return state ? [{ slot, state }] : [];
   });

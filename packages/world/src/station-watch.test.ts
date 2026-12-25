@@ -12,6 +12,8 @@ import {
   shotAtCamera,
   shotAtStationProperty,
 } from "./station-watch";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { STATION_POSTS } from "@sidereal/content/station-posts";
 import { shotCarriesM } from "@sidereal/content/weapon-noise";
 import { bangOf, heardAt } from "./station-hearing";
 import {
@@ -26,6 +28,7 @@ import { LINE_DESIGNS } from "@sidereal/sim/factory-line-designs";
 import { CROUCHED_M } from "@sidereal/sim/watch-sight";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
 import {
+  registerPublishedStationPlan,
   stationDeckId,
   stationStructure,
 } from "@sidereal/sim/station-structure";
@@ -201,6 +204,44 @@ describe("people against people", () => {
     both(UNSEEN);
     hurt(1, 2);
     expect(stage(1)).toBe("");
+  });
+  test("a guard whom the plan gave eyes sees it, one with ears hears it", () => {
+    const guard = (
+      revision: number,
+      watches: { seesM: number; angleDeg: number; hearsM: number },
+    ) => {
+      const [post] = STATION_POSTS;
+      registerPublishedStationPlan({
+        ...{ ...KEYSTONE_PLAN, revision },
+        people: {
+          posts: [
+            {
+              ...post!,
+              mate: undefined,
+              // Their back to the corner.
+              place: { deck: 2, at: [86.5, 48], faceDeg: -37 },
+              watches,
+            },
+          ],
+          keepers: [],
+        },
+      });
+      w.db.stationPlanHost.stationId.update({
+        ...w.db.stationPlanHost.stationId.find(STATION),
+        planRevision: revision,
+      });
+      both(UNSEEN);
+      hurt(1, 2);
+      return stage(1);
+    };
+    expect(guard(1_900_001, { seesM: 10, angleDeg: 90, hearsM: 0 })).toBe("");
+    expect(guard(1_900_002, { seesM: 10, angleDeg: 90, hearsM: 10 })).toBe(
+      "warned",
+    );
+    w.db.watchPerson.characterId.delete("c1");
+    expect(guard(1_900_003, { seesM: 10, angleDeg: 360, hearsM: 0 })).toBe(
+      "warned",
+    );
   });
   test("a camera sees it where no patrol goes, unless its section is dark", () => {
     both(MEDICAL);

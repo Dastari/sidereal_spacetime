@@ -110,7 +110,49 @@ export type DeveloperChange =
       readonly draftId: string;
       readonly revision: number;
     }
+  | {
+      /** Shut a shop of a station, or open it again. */
+      readonly do: "shop";
+      /** The station. */
+      readonly id: string;
+      readonly shopId: string;
+      readonly open: boolean;
+    }
+  | {
+      /** So many of these lie on their shelf from now on. */
+      readonly do: "stock";
+      /** The station. */
+      readonly id: string;
+      readonly shopId: string;
+      readonly definitionId: string;
+      readonly quality: string;
+      readonly quantity: number;
+    }
   | { readonly do: "undo"; readonly operationId: string };
+
+/** What the shops of a station have now, for whoever designs them. */
+export interface DeveloperShops {
+  readonly stations: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly planId: string;
+    readonly planRevision: number;
+    readonly shops: readonly DeveloperShop[];
+  }[];
+}
+export interface DeveloperShop {
+  readonly id: string;
+  readonly open: boolean;
+  readonly shelves: readonly {
+    readonly definitionId: string;
+    readonly quality: string;
+    readonly quantity: number;
+    /** A full shelf. */
+    readonly full: number;
+    /** The most that may lie there. */
+    readonly most: number;
+  }[];
+}
 
 export const VESSEL_NAME_MOST = 40;
 /** As far as the maps of star systems reach. */
@@ -300,6 +342,21 @@ const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
       installed,
       ...(tank !== undefined ? { tank } : {}),
       ...(fuelL !== undefined ? { fuelL } : {}),
+    };
+  },
+  shop: (v) => ({
+    do: "shop",
+    ...{ id: id(v.id), shopId: id(v.shopId) },
+    open: typeof v.open === "boolean" ? v.open : refuse("Invalid shop"),
+  }),
+  stock: (v) => {
+    const quantity = number(v.quantity, 1e5);
+    if (!Number.isInteger(quantity) || quantity < 0) refuse("Invalid amount");
+    return {
+      do: "stock",
+      ...{ id: id(v.id), shopId: id(v.shopId) },
+      ...{ definitionId: id(v.definitionId), quality: id(v.quality) },
+      quantity,
     };
   },
   undo: (v) => ({ do: "undo", operationId: id(v.operationId) }),

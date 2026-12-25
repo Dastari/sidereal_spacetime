@@ -1056,7 +1056,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       nav.active ? "Cancel pilot" : "Autopilot",
       { x, y, w: pilot, h: size },
       togglePilot,
-      { variant: nav.active ? "secondary" : "primary", hint: "P" },
+      {
+        variant: nav.active ? "secondary" : "primary",
+        hint: { action: "autopilot" },
+      },
     );
   }
 

@@ -1,23 +1,23 @@
-export const EVA_HELP =
-  "WASD move · Shift+A/D turn · Right-drag view · O north up · X stabilizer · E interact · V combat";
+import { steeringOf } from "@sidereal/canvas-ui";
 
 /**
- * Keys to suit controls. WASD thrusts the way it points on the screen, however the
+ * Held actions and the stick to suit controls. The directions thrust the way it points on the screen, however the
  * view is turned; `screenToFrame` maps that into the frame the body floats in. A held
- * suit turns to face its flight, as a walker does. Shift+A/D turns it on the spot, and
+ * suit turns to face its flight, as a walker does. With `spin` held, left and right turn it on the spot, and
  * in free flight gives the yaw torque that starts or stops a spin.
  */
 export function evaSteering(
-  keys: ReadonlySet<string>,
+  held: ReadonlySet<string>,
   mode: string,
   heading: number,
   blocked: boolean,
   screenToFrame: (h: number, v: number) => { dx: number; dy: number },
+  stick?: { readonly x: number; readonly y: number },
 ) {
-  const down = (code: string) => Number(!blocked && keys.has(code));
-  const side = down("KeyD") - down("KeyA");
-  const forward = down("KeyW") - down("KeyS");
-  const shift = down("ShiftLeft") || down("ShiftRight");
+  const { across: side, ahead: forward } = blocked
+    ? { across: 0, ahead: 0 }
+    : steeringOf(held, stick);
+  const shift = !blocked && held.has("spin");
   const turn = shift ? 0 - side : 0;
   const across = shift ? 0 : side;
   const moving = forward !== 0 || across !== 0;

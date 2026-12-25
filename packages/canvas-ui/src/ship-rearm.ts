@@ -110,7 +110,7 @@ export function drawShipRearm(
     { x: start, y, w: reloadWidth, h: 36 },
     () => reload && send?.(reload),
     {
-      hint: "R",
+      hint: { action: "reload" },
       disabled: !reload || !send,
       description: "Reload " + name.toLowerCase() + " from ship storage",
     },

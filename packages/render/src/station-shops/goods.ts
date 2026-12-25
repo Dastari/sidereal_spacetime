@@ -24,6 +24,10 @@ import {
 } from "@sidereal/content/inventory";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationShop } from "@sidereal/content/station-shops";
+import {
+  type NpcLook,
+  shopKeeperLook,
+} from "@sidereal/content/station-shop-keepers";
 import { shipPart } from "@sidereal/content/ship-part-items";
 import { CREW_STUDY, crewStudyPartFile } from "@sidereal/content/crew-study";
 import { provision } from "@sidereal/content/provisions";
@@ -214,7 +218,10 @@ export async function loadGood(
 /** How many models are read at the same time. */
 const LOADS_AT_ONCE = 3;
 
-export function createShopGoods(scene: Scene) {
+export function createShopGoods(
+  scene: Scene,
+  lookOf = (shop: StationShop): NpcLook => shopKeeperLook(shop.id, shop.fitout),
+) {
   const models = new Map<string, Promise<Model | undefined>>();
   let grey: StandardMaterial | undefined;
   const finishes: Finishes = {
@@ -373,7 +380,7 @@ export function createShopGoods(scene: Scene) {
     }
     let keeper: TransformNode | undefined;
     async function staff(piece: ShopPiece, shop: StationShop) {
-      const person = await keepers.stand(shop.id, shop.fitout);
+      const person = await keepers.pose(`shop-keeper:${shop.id}`, lookOf(shop));
       if (!person) return;
       if (gone) return person.dispose();
       person.parent = groups.get(piece.id)!.node;
