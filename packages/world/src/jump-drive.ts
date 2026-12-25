@@ -415,7 +415,9 @@ export function nearJumpExclusion(
     if (
       Math.hypot(host.x - pos.x, host.y - pos.y) < JUMP_DRIVE_EXCLUSION_RADIUS_M
     ) {
-      return host.name || "a station";
+      return host.stage === "found"
+        ? "something without a name"
+        : host.name || "a station";
     }
   }
   for (const gate of db.transitGateStructure.by_system.filter(systemId)) {
