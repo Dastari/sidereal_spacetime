@@ -187,11 +187,12 @@ void main(){
 `;
 
 /**
- * Planets, moons, stars and fields lie below the plane the ships fly in. A second sheet of the jump's sky
- * at this height is behind every ship and before all of them, so they fade while it does, whatever they are
- * made of (#1062). It is drawn for about a second at each end of a jump and at no other time.
+ * Planets, moons, stars and fields lie at least 180 m below the plane the ships fly in; the ring gate reaches
+ * 45 m down. A second sheet of the jump's sky at this height is behind ships and gates and before all bodies,
+ * so they fade while it does, whatever they are made of (#1062). It is drawn for about a second at each end of
+ * a jump and at no other time.
  */
-export const JUMP_SHEET_Y = -32;
+export const JUMP_SHEET_Y = -120;
 const SHEET_VERTEX = `precision highp float;attribute vec3 position;
 uniform mat4 viewProjection;uniform mat4 world;uniform float drop;varying vec3 vLocal;
 void main(){vLocal=vec3(position.x,-drop,position.z);gl_Position=viewProjection*world*vec4(position,1.);}`;
@@ -306,7 +307,7 @@ export function createJumpSky(
     data.applyToMesh(mesh);
     // Clear things are drawn from far to near: after everything of a body, before the glass of a ship.
     mesh.setBoundingInfo(
-      new BoundingInfo(new Vector3(-R, -32, -R), new Vector3(R, 0, R)),
+      new BoundingInfo(new Vector3(-R, -20, -R), new Vector3(R, 0, R)),
     );
     mesh.parent = sky.parent;
     mesh.isPickable = false;
