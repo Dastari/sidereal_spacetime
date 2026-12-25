@@ -35,6 +35,7 @@ import {
   stepCount,
   ACTIONS,
   CHOICE_KINDS,
+  CUES,
   CONDITIONS,
   HINTS,
   MOODS,
@@ -89,9 +90,11 @@ import {
   type Facts,
   type Hint,
   type JobQuest,
+  type Cue,
   type Mood,
   type Quest,
   type QuestProgress,
+  QUEST_FAILS,
   RULE_LIMITS,
   type QuestReward,
   type QuestState,
@@ -1554,6 +1557,29 @@ export function actionListGroups(p: {
 
 // ------------------------------------------------------------------ semantic diff (compare with live)
 
+/** How a quest begins and ends, in words. */
+const QUEST_TERMS: readonly (readonly [
+  id: string,
+  label: string,
+  of: (quest: StepQuest) => string,
+])[] = [
+  ["begins", "For every newcomer", (q) => (q.begins ? "Yes" : "No")],
+  ["ends", "Over with its last step", (q) => (q.ends ? "Yes" : "No")],
+  ["minutes", "Time limit", (q) => (q.minutes ? `${q.minutes} min` : "None")],
+  [
+    "fails",
+    "Fails if",
+    (q) =>
+      QUEST_FAILS.filter((why) => q.fails?.includes(why)).join(", ") || "Never",
+  ],
+  [
+    "gives",
+    "Lent to the player",
+    (q) =>
+      q.gives?.map(({ item, count }) => `${count} ${item}`).join(", ") ||
+      "Nothing",
+  ],
+];
 export function storyDifferences(
   kind: StoryKind,
   before: StoryValue | undefined,
@@ -1577,6 +1603,7 @@ export function storyDifferences(
   if (kind === "dialogue") {
     const b = before as Dialogue,
       a = after as Dialogue;
+    push("music", "Music", b.music ?? "None", a.music ?? "None");
     if (JSON.stringify(b.people) !== JSON.stringify(a.people))
       push("people", "Who talks", b.people.join(", "), a.people.join(", "));
     const maxE = Math.max(b.entries.length, a.entries.length);
@@ -1618,6 +1645,13 @@ export function storyDifferences(
           readable(bn.mood ?? "neutral"),
           readable(an.mood ?? "neutral"),
         );
+      push(
+        `nodes.${k}.cue`,
+        `Line ${k}: Music`,
+        bn.cue && readable(bn.cue),
+        an.cue && readable(an.cue),
+      );
+      push(`nodes.${k}.quest`, `Line ${k}: Quest`, bn.quest, an.quest);
       if (JSON.stringify(bn.do ?? []) !== JSON.stringify(an.do ?? []))
         push(
           `nodes.${k}.do`,
@@ -1669,6 +1703,7 @@ export function storyDifferences(
         b.repeatMinutes !== undefined ? `${b.repeatMinutes} min` : "Once",
         a.repeatMinutes !== undefined ? `${a.repeatMinutes} min` : "Once",
       );
+      for (const [id, label, of] of QUEST_TERMS) push(id, label, of(b), of(a));
       const maxS = Math.max(b.steps.length, a.steps.length);
       for (let i = 0; i < maxS; i++) {
         const bs = b.steps[i],
@@ -2415,6 +2450,10 @@ export const MOOD_OPTIONS: readonly Option[] = MOODS.map((m) => ({
   value: m,
   label: readable(m),
 }));
+export const CUE_OPTIONS: readonly Option[] = [
+  { value: "", label: "Goes on as before" },
+  ...CUES.map((c) => ({ value: c, label: readable(c) })),
+];
 export const CHOICE_KIND_OPTIONS: readonly Option[] = CHOICE_KINDS.map((k) => ({
   value: k,
   label: readable(k),
@@ -3186,6 +3225,7 @@ export type {
   DialogueNode,
   Hint,
   JobQuest,
+  Cue,
   Mood,
   Quest,
   QuestReward,

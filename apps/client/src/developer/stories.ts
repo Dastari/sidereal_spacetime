@@ -52,6 +52,7 @@ import { gameAudioMusicPlayer, type DeveloperMusicPlayer } from "./music";
 import {
   CHOICE_KIND_OPTIONS,
   HINT_OPTIONS,
+  CUE_OPTIONS,
   MOOD_OPTIONS,
   PLAYER_PRESETS,
   QUEST_STEP_KIND_OPTIONS,
@@ -99,6 +100,7 @@ import {
   type DialogueChoice,
   type DialogueNode,
   type Hint,
+  type Cue,
   type Mood,
   type PlayerPreset,
   type Quest,
@@ -1301,6 +1303,10 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       writable = may(w.kind, "definition.write"),
       cat = storyCatalogues(),
       tracks = musicOptions(music.listMusic()),
+      trackOptions = (current: string | undefined) =>
+        current && !tracks.some((t) => t.value === current)
+          ? [{ value: current, label: `${current} (unlisted)` }, ...tracks]
+          : tracks,
       diff = differences(),
       drafted = !!row?.draft || unsaved(),
       blocker = publishBlocker(w.kind);
@@ -1452,6 +1458,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             delete (next as { mood?: unknown }).mood;
           if (!next.do?.length) delete (next as { do?: unknown }).do;
           if (!next.quest) delete (next as { quest?: unknown }).quest;
+          if (!next.cue) delete (next as { cue?: unknown }).cue;
           edit?.({ ...d, nodes: { ...d.nodes, [nid]: next } }, label);
         };
         tools = [
@@ -1521,9 +1528,24 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                   updateNode({ mood: mood as Mood }, `Change face of ${nid}`),
               },
               {
+                id: `node-${nid}-cue`,
+                label: "Music",
+                description: "This part holds while the page waits.",
+                kind: "choice",
+                value: node.cue ?? "",
+                options: CUE_OPTIONS,
+                disabled: !writable,
+                invalid: err(`nodes.${nid}.cue`),
+                onChange: (cue) =>
+                  updateNode(
+                    { cue: (cue || undefined) as Cue | undefined },
+                    `Change music of ${nid}`,
+                  ),
+              },
+              {
                 id: `node-${nid}-quest`,
                 label: "Shows quest",
-                description: "Its steps and its pay stand beside the words.",
+                description: "Shown beside the words.",
                 kind: "choice",
                 value: node.quest ?? "",
                 options: [
@@ -1813,6 +1835,22 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                 },
               },
               {
+                id: "story-music",
+                label: "Music",
+                description: "Moves with the talk, page by page.",
+                kind: "choice",
+                value: d.music ?? "",
+                options: trackOptions(d.music),
+                disabled: !writable,
+                invalid: err("music"),
+                onChange: (track) => {
+                  const next = { ...d };
+                  if (track) next.music = track;
+                  else delete (next as { music?: unknown }).music;
+                  edit?.(next, "Change music");
+                },
+              },
+              {
                 id: "story-off",
                 label: "Switched off",
                 kind: "toggle",
@@ -1836,10 +1874,6 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
       }
     } else if (w.kind === "quest") {
       const q = w.value as Quest;
-      const musicTrackOpts = (current: string | undefined) =>
-        current && !tracks.some((t) => t.value === current)
-          ? [{ value: current, label: `${current} (unlisted)` }, ...tracks]
-          : tracks;
 
       if (
         !isJobQuest(q) &&
@@ -2105,7 +2139,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                 label: "Music track",
                 kind: "choice",
                 value: st.music ?? "",
-                options: musicTrackOpts(st.music),
+                options: trackOptions(st.music),
                 disabled: !writable,
                 invalid: err(`steps.${idx}.music`),
                 onChange: (track) => {
@@ -2423,7 +2457,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             label: "Music track",
             kind: "choice",
             value: q.music ?? "",
-            options: musicTrackOpts(q.music),
+            options: trackOptions(q.music),
             disabled: !writable,
             invalid: err("music"),
             onChange: (track) => {

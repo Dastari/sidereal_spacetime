@@ -3013,6 +3013,8 @@ export const OwnDialogueRow = __t.object("OwnDialogueRow", {
   get offer() {
     return __t.option(QuestOfferRow);
   },
+  music: __t.string(),
+  cue: __t.string(),
 });
 export type OwnDialogueRow = __Infer<typeof OwnDialogueRow>;
 

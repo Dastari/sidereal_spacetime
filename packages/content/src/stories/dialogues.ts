@@ -121,6 +121,7 @@ const questNodes = (
 ): Record<string, DialogueNode> => ({
   ...(q.news && {
     [`${q.quest}-news`]: {
+      cue: "news",
       text: q.news,
       do: [
         { do: "remember", key: `${q.quest}-news` },
@@ -135,6 +136,7 @@ const questNodes = (
     },
   }),
   [`${q.quest}-offer`]: {
+    cue: "offer",
     text: q.offer,
     quest: q.quest,
     choices: [
@@ -154,6 +156,7 @@ const questNodes = (
   },
   ...(q.why && {
     [`${q.quest}-why`]: {
+      cue: "why",
       text: q.why[1],
       quest: q.quest,
       choices: [
@@ -163,12 +166,14 @@ const questNodes = (
     },
   }),
   [`${q.quest}-started`]: {
+    cue: "started",
     mood: "friendly",
     text: q.started,
     choices: [...goods, bye("On my way.")],
   },
   ...(q.failed && {
     [`${q.quest}-failed`]: {
+      cue: "news",
       mood: "worried",
       text: q.failed,
       do: [{ do: "remember", key: `${q.quest}-failed` }],
@@ -180,6 +185,7 @@ const questNodes = (
     },
   }),
   [`${q.quest}-back`]: {
+    cue: "back",
     mood: "friendly",
     text: q.back,
     do: [{ do: "remember", key: `${q.quest}-back` }],
@@ -222,6 +228,7 @@ const questNodes = (
     ].map(([key, text]): [string, DialogueNode] => [
       `${q.quest}-${key}`,
       {
+        cue: "thanks",
         mood: "friendly",
         text: text!,
         choices: [
@@ -266,6 +273,8 @@ function keeper(p: {
   news?: readonly News[];
   /** The quest that leads new players here for work. */
   newcomers?: string;
+  /** A piece of music that moves with the talk, page by page. */
+  music?: string;
 }): Dialogue {
   const news = p.news ?? [],
     quests = p.quests ?? [],
@@ -303,6 +312,7 @@ function keeper(p: {
   ];
   return {
     name: p.name,
+    ...(p.music && { music: p.music }),
     people: p.people,
     entries: [
       {
@@ -383,12 +393,14 @@ function keeper(p: {
     ],
     nodes: {
       hello: {
+        cue: "greet",
         mood: "friendly",
         text: p.hello,
         do: [{ do: "remember", key: "met" }],
         choices: [...goods, ...wants, ...ask, bye()],
       },
       again: {
+        cue: "greet",
         text: p.again,
         do: [
           { do: "remember", key: "met" },
@@ -402,6 +414,7 @@ function keeper(p: {
         dry.map((text, i): [string, DialogueNode] => [
           dryNode(i),
           {
+            cue: "greet",
             text,
             do: [{ do: "remember", key: "in-a-row" }],
             // Short, like the words. The rest is one answer away.
@@ -428,6 +441,7 @@ function keeper(p: {
         news.map(({ key, text }): [string, DialogueNode] => [
           key,
           {
+            cue: "news",
             text,
             do: [
               { do: "remember", key },
@@ -1062,6 +1076,7 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
   "inspector-keystone": keeper({
     name: "Cargo inspector of Keystone",
     people: ["keystone.cargo-inspector"],
+    music: "28-conversation-v01",
     goods: false,
     hello:
       "Inspection. If it has a seal, do not touch the seal. If it has no seal, do not touch it at all.",

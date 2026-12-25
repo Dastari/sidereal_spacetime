@@ -311,23 +311,33 @@ describe("a talk", () => {
     expect(talk()).toMatchObject({ text: "A", choices: [{ text: "Bye." }] });
     expect(talk().serial).toBeGreaterThan(serial);
   });
-  test("goes on in the words it began with when a new version is published", () => {
-    publish(
-      small({
+  test("goes on in the words and the music it began with when a new version is published", () => {
+    publish({
+      ...small({
         a: {
           text: "Old",
+          cue: "greet",
           choices: [{ id: "on", kind: "say", text: "On", go: "b" }],
         },
         b: { text: "Old end", choices: [bye] },
       }),
-    );
+      music: "28-conversation-v01",
+    });
     start();
+    expect(talk()).toMatchObject({
+      music: "28-conversation-v01",
+      cue: "greet",
+    });
     publish(small({ a: { text: "New", choices: [bye] } }), 2n);
     choose("say");
-    expect(talk().text).toBe("Old end");
+    expect(talk()).toMatchObject({
+      text: "Old end",
+      music: "28-conversation-v01",
+      cue: "",
+    });
     choose("leave");
     start();
-    expect(talk().text).toBe("New");
+    expect(talk()).toMatchObject({ text: "New", music: "", cue: "" });
   });
   test("a published dialogue that is wrong is counted, and the general one answers", () => {
     publish({ ...small({}), entries: [{ go: "nowhere" }] });

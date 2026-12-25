@@ -32,8 +32,8 @@ const whole = (typed: string) => {
   return typed.trim() && Number.isFinite(n) ? Math.round(n) : undefined;
 };
 const FAILS: Record<QuestFail, string> = {
-  caught: "Fails when a scan finds smuggled goods",
-  fallen: "Fails when they go down",
+  caught: "Fails if caught",
+  fallen: "Fails if knocked out",
 };
 export const failLabel = (why: QuestFail) => FAILS[why];
 
@@ -97,8 +97,8 @@ export function questTermGroups(
       fields: [
         {
           id: "quest-begins",
-          label: "Every new character has it",
-          description: "Then it needs level 1 and no condition.",
+          label: "For every newcomer",
+          description: "Needs level 1 and no condition.",
           kind: "toggle",
           value: !!q.begins,
           disabled,
@@ -113,7 +113,7 @@ export function questTermGroups(
         {
           id: "quest-ends",
           label: "Over with its last step",
-          description: "Nobody takes a report. It may pay experience only.",
+          description: "No report. Pays experience only.",
           kind: "toggle",
           value: !!q.ends,
           disabled,
@@ -124,7 +124,7 @@ export function questTermGroups(
         {
           id: "quest-minutes",
           label: "Time limit (min)",
-          description: "From the start to the report. Blank = no limit.",
+          description: "Up to the report. Blank = no limit.",
           kind: "text",
           max: 5,
           value: q.minutes === undefined ? "" : String(q.minutes),
@@ -156,8 +156,7 @@ export function questTermGroups(
         {
           id: "quest-gives-many",
           label: "Things",
-          description:
-            "Handed over at the start and taken back at the end. Nobody buys them.",
+          description: "Taken back at the end.",
           kind: "number",
           min: 0,
           max: RULE_LIMITS.rewardItems,
@@ -256,7 +255,7 @@ export function stepTermFields(
           {
             id: `${id}-seconds`,
             label: "Stay this long (s)",
-            description: "All in all. Blank = arriving is enough.",
+            description: "Blank = arriving is enough.",
             kind: "text",
             max: 4,
             value: step.seconds === undefined ? "" : String(step.seconds),
@@ -272,8 +271,7 @@ export function stepTermFields(
       : []),
     {
       id: `${id}-takes`,
-      label:
-        step.kind === "visit" ? "Uses something up" : "Hands something over",
+      label: step.kind === "visit" ? "Uses a thing up" : "Hands a thing over",
       description: "Without it, the step waits.",
       kind: "toggle",
       value: !!takes,
