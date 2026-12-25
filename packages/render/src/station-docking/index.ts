@@ -136,6 +136,17 @@ export function openHangars(
   }
   return open;
 }
+/** Is this place at a berth of the station? There the station makes way for the deck of the
+ * ship that the player is in. */
+export function atBerth(
+  { plan, pose }: Pick<StationDockingState, "plan" | "pose">,
+  from: { x: number; y: number },
+): boolean {
+  const [x, y] = worldToStation(pose, [from.x, from.y]);
+  return plan.berths.some(
+    ({ at }) => Math.hypot(x - at[0], y - at[1]) < ROOF_OPENS_M,
+  );
+}
 /** Ships at rest under a closed roof: nobody sees them from space, and their guns would stick out. */
 export function shipsUnderRoof(
   { plan, inside, deep = [] }: StationDockingState,

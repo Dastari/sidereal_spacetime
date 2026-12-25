@@ -5,6 +5,7 @@ import {
 } from "./environment/jump-look";
 import {
   createStationDockingView,
+  atBerth,
   openHangars,
   shipsUnderRoof,
   type StationDockingState,
@@ -186,7 +187,7 @@ import { PILOT_LAYOUT } from "@sidereal/content/pilot-layout";
 import type { InstalledPlacement } from "./installed-equipment";
 import { createObjectPresentation } from "./object-presentation";
 import { applyCutawayVisibility, prepareCutawayMeshes } from "./cutaway";
-import { createSeePlayer } from "./see-player";
+import { createSeePlayer, deckInView } from "./see-player";
 import {
   createFlightEffects,
   type FlightEffectActuator,
@@ -3253,6 +3254,27 @@ async function buildWorld(
       const open = openHangars(docksNow, viewerPoint());
       stationExteriors.setOpenRoofs(docksNow.stationId, open);
       stowed = shipsUnderRoof(docksNow, open);
+    }
+    // The deck one walks on is never under a roof of the station.
+    if (
+      seePlayer.showShip(
+        docksNow &&
+          prefabBinding &&
+          !stationVessel &&
+          vesselPresented &&
+          state.interior &&
+          !state.eva &&
+          !focusedBodyId &&
+          !freePose &&
+          atBerth(docksNow, displayed)
+          ? deckInView(prefabBinding.doc, shipRoot, avatar)
+          : undefined,
+        dt,
+        state.reducedMotion,
+      )
+    ) {
+      fastSnapshot?.invalidate();
+      antialiasing.resetHistory();
     }
     const servicing = repairDrones.update(
       vesselPresented ? state.repairBays : undefined,

@@ -23,6 +23,7 @@ import {
   type StationWall,
 } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
+import { opensOverShip } from "../see-player";
 import { projectedRadiusPx } from "../presentation-lod";
 import { roomsSeenFromSpace } from "@sidereal/sim/station-visibility";
 import {
@@ -248,6 +249,7 @@ function* buildExterior(
       mesh.parent = owner;
       mesh.material = material;
       setMeshRole(mesh, "remote");
+      opensOverShip(mesh);
       if (material === materials.solid) tilt.add(mesh);
     }
     return whole;

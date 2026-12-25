@@ -11,6 +11,7 @@ import type { StationPlan } from "@sidereal/content/station-plan";
 import { wingToStation } from "@sidereal/sim/station-structure";
 import type { RoofPrint } from "@sidereal/sim/station-wall-signs";
 import { setMeshRole } from "../mesh-roles";
+import { opensOverShip } from "../see-player";
 import { createSignAtlas } from "../station-signs/atlas";
 import { SignQuads } from "../station-signs/quads";
 import { roofPrint } from "../station-signs/walls";
@@ -55,6 +56,7 @@ function build(
     mesh.isPickable = false;
     mesh.parent = owner;
     setMeshRole(mesh, "effect");
+    opensOverShip(mesh);
   };
   for (const print of prints) {
     const out = new SignQuads(atlas),

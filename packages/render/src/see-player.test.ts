@@ -9,7 +9,16 @@ import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { RPG_BETA } from "./camera";
 import { setMeshRole, type MeshRole } from "./mesh-roles";
-import { createSeePlayer, opensForPlayer, staysSolid } from "./see-player";
+import {
+  createSeePlayer,
+  deckInView,
+  opensForPlayer,
+  opensOverShip,
+  staysSolid,
+} from "./see-player";
+import { createSight } from "./in-sight";
+import { prefabById } from "@sidereal/content/prefabs";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 
 let engine: NullEngine, scene: Scene, camera: ArcRotateCamera;
 let player: ReturnType<typeof createSeePlayer>;
@@ -127,4 +136,40 @@ test("only paint of this scene gets the code", () => {
   expect(
     opensForPlayer({ metadata: { role: "effect", seePlayer: true } }),
   ).toBe(true);
+});
+test("the roof of a station makes way for the deck of the player's ship, and only there", () => {
+  const roof = box("remote", [60, 0.4, 60], [0, 4, 0]),
+    floor = box("floor", [4, 0.2, 8], [6, -0.1, 0]),
+    root = new TransformNode("ship", scene),
+    deck = deckInView(prefabById("fed.m.wayfarer-plan")!, root, {
+      position: Vector3.Zero(),
+    }),
+    /** What the camera sees over a place of the floor. */
+    seen = (x: number, z: number) => {
+      scene.render();
+      const way = new Vector3(x, 0, z).subtract(camera.globalPosition);
+      return createSight(scene)(camera.globalPosition, way.normalize()).mesh;
+    };
+  opensOverShip(roof);
+  // Longer than wide, with its bow along Z.
+  expect(deck.half[1]).toBeGreaterThan(deck.half[0]);
+  deck.at.x = 6;
+  deck.at.z = 0;
+  expect(seen(6, 0)).toBe(roof);
+  expect(player.showShip(deck, 1)).toBe(true);
+  expect(player.active).toBe(true);
+  expect(seen(6, 0)).toBe(floor);
+  expect(seen(6 - deck.half[0] - 4, 0)).toBe(roof);
+  // Turned by a quarter it opens across.
+  root.rotation.y = Math.PI / 2;
+  const turned = deckInView(prefabById("fed.m.wayfarer-plan")!, root, {
+    position: Vector3.Zero(),
+  });
+  player.showShip(turned, 1);
+  expect(seen(deck.half[1] - 0.5, 0)).not.toBe(roof);
+  expect(seen(0, deck.half[1] - 0.5)).toBe(roof);
+  // Nobody aboard: the roof is whole again.
+  player.showShip(undefined, 1);
+  expect(player.active).toBe(false);
+  expect(seen(6, 0)).toBe(roof);
 });
