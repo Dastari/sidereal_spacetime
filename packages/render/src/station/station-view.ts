@@ -65,6 +65,7 @@ import {
   STATION_OPENING_HEIGHT_M,
   type StationPieceSet,
 } from "./pieces";
+import { stationFurnitureIsNear } from "./furniture";
 import {
   STATION_LEAF_KINDS,
   stationRoomSteps,
@@ -257,6 +258,37 @@ export function createStationView(
     return door.leaves;
   }
 
+  const roomBoxes = new Map<string, [number, number, number, number]>();
+  for (const [id, r] of station.rooms) {
+    let x0 = Infinity,
+      y0 = Infinity,
+      x1 = -Infinity,
+      y1 = -Infinity;
+    for (const [px, py] of r.polygon) {
+      if (px < x0) x0 = px;
+      if (py < y0) y0 = py;
+      if (px > x1) x1 = px;
+      if (py > y1) y1 = py;
+    }
+    roomBoxes.set(id, [x0, y0, x1, y1]);
+  }
+  const structureIsNear = (
+    id: string,
+    at: StationPoint,
+    ownRoom: string | undefined,
+    was = false,
+  ) => {
+    if (id === ownRoom) return true;
+    const box = roomBoxes.get(id);
+    if (!box) return true;
+    const dist = Math.hypot(
+      Math.max(box[0] - at[0], 0, at[0] - box[2]),
+      Math.max(box[1] - at[1], 0, at[1] - box[3]),
+    );
+    return stationFurnitureIsNear(dist, false, was);
+  };
+  let lastBuildFocus:
+    { player: StationPoint; own: string | undefined } | undefined;
   /** The room out of view that is being built, a little in each frame. */
   let started:
     { id: string; steps: ReturnType<typeof stationRoomSteps> } | undefined;
@@ -266,9 +298,21 @@ export function createStationView(
     if (started?.id !== id) {
       // Another one that was started stays for later.
       if (started) giveUp();
+      const farStructure =
+        !!lastBuildFocus &&
+        !structureIsNear(id, lastBuildFocus.player, lastBuildFocus.own);
       started = {
         id,
-        steps: stationRoomSteps(scene, parent, station, id, pieces, materials),
+        steps: stationRoomSteps(
+          scene,
+          parent,
+          station,
+          id,
+          pieces,
+          materials,
+          false,
+          farStructure,
+        ),
       };
     }
     do {
@@ -675,6 +719,7 @@ export function createStationView(
         : shownStationRooms(station, frame.deck, ...eyes, see, inView);
       let next = inView;
       const own = station.roomAt(frame.deck, ...eyes)?.id;
+      lastBuildFocus = { player: frame.player, own };
       // All are asked, so that everything they need comes in together.
       const late = new Set([...inView].filter((id) => !canBuild(id)));
       settled = !late.size;
@@ -721,6 +766,23 @@ export function createStationView(
         const view = rooms.get(id),
           state = shown.get(id)!;
         let roomChanged = moved;
+        if (view) {
+          const wantNear = structureIsNear(
+            id,
+            frame.player,
+            own,
+            view.structureNear,
+          );
+          if (
+            wantNear !== view.structureNear &&
+            (id === own || first || most > 0)
+          ) {
+            if (view.setStructureNear(wantNear)) {
+              changed = roomChanged = true;
+              if (!first && id !== own) most--;
+            }
+          }
+        }
         if (sliced)
           while (true) {
             if (started && performance.now() > until) {

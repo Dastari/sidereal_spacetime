@@ -9,7 +9,14 @@ import { describe, expect, it } from "vitest";
 import { createInsetNativeBatches } from "../inset-native-batches";
 import { setMeshRole } from "../mesh-roles";
 import { opensForPlayer, staysSolid } from "../see-player";
+import { createStationGeometry } from "./geometry";
 import { createStationView } from "./station-view";
+import {
+  createNeonMaterials,
+  createNeonRoom,
+  type NeonGlow,
+} from "../station-signs/neon";
+import { neonStrokes } from "@sidereal/content/station-neon-strokes";
 
 const KEYSTONE = { id: "keystone", planId: "keystone", planRevision: 1 };
 
@@ -311,6 +318,181 @@ describe("per-room station render batches (#493 Stage A)", () => {
       expect(batches.metrics.fallbackMeshes).toBe(2);
       expect(batches.metrics.unbatchedMeshes).toBe(0);
       batches.dispose();
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
+  it("culls downward-facing interior triangles and wall-flush fixture back faces below cut height", () => {
+    const plain = createStationGeometry(0);
+    plain.box("metal", [0, 0, 0], [1, 1, 0.8]);
+    expect(plain.triangles).toBe(12); // 6 faces * 2 tris
+
+    const noDown = createStationGeometry(0, { cullDownward: true });
+    noDown.box("metal", [0, 0, 0], [1, 1, 0.8]);
+    expect(noDown.triangles).toBe(10); // bottom face culled
+
+    const withWall = createStationGeometry(0, {
+      cullDownward: true,
+      wallBackCull: [
+        {
+          ax: 0,
+          ay: 1,
+          tx: 1,
+          ty: 0,
+          nx: 0,
+          ny: 1,
+          length: 4,
+          maxZ: 1.05,
+        },
+      ],
+    });
+    // Low fixture flush against y = 1 wall: both bottom and +Y back face culled.
+    withWall.box("metal", [0.2, 0.4, 0], [0.8, 0.98, 0.8]);
+    expect(withWall.triangles).toBe(8);
+
+    // Tall fixture extending above maxZ = 1.05 keeps its back face so a cut wall never exposes a hole.
+    const tall = createStationGeometry(0, {
+      cullDownward: true,
+      wallBackCull: [
+        {
+          ax: 0,
+          ay: 1,
+          tx: 1,
+          ty: 0,
+          nx: 0,
+          ny: 1,
+          length: 4,
+          maxZ: 1.05,
+        },
+      ],
+    });
+    tall.box("metal", [0.2, 0.4, 0], [0.8, 0.98, 2.0]);
+    expect(tall.triangles).toBe(10);
+  });
+
+  it("uses far structure LOD for distant visible rooms and upgrades to near LOD on approach", () => {
+    const { engine, scene, root } = setup();
+    try {
+      const seenFar = new Map<string, boolean[]>();
+      const view = createStationView(scene, root, KEYSTONE, {
+        pieces: {
+          wall(sink, spec) {
+            const key = spec.low ? "low" : "full";
+            const list = seenFar.get(key) ?? [];
+            list.push(Boolean(spec.far));
+            seenFar.set(key, list);
+            sink.box("primary", [0, 0, 0], [spec.length, 0.1, 1]);
+          },
+        },
+      });
+      // Stand in Atrium center: own room uses near (far=false), distant visible rooms use far=true.
+      view.update({
+        deck: 2,
+        player: [134, 80],
+        toCamera: [0, -1],
+        people: [{ deck: 2, x: 134, y: 80 }],
+        dt: Infinity,
+      });
+      expect(seenFar.get("full")?.includes(false)).toBe(true);
+      expect(seenFar.get("full")?.includes(true)).toBe(true);
+      const arrivalsNode = view.rooms.node("arrivals")!;
+      expect(
+        arrivalsNode
+          .getChildTransformNodes(true)
+          .some(
+            (n) => n.name === "station-room-lod:arrivals:far" && n.isEnabled(),
+          ),
+      ).toBe(true);
+
+      // Step into Arrivals: upgrades Arrivals to near LOD and disposes its far slot.
+      view.update({
+        deck: 2,
+        player: [134, 117],
+        toCamera: [0, -1],
+        people: [{ deck: 2, x: 134, y: 117 }],
+        dt: 0.1,
+      });
+      expect(
+        arrivalsNode
+          .getChildTransformNodes(true)
+          .some(
+            (n) => n.name === "station-room-lod:arrivals:near" && n.isEnabled(),
+          ),
+      ).toBe(true);
+      expect(
+        arrivalsNode
+          .getChildTransformNodes(true)
+          .some((n) => n.name === "station-room-lod:arrivals:far"),
+      ).toBe(false);
+      view.dispose();
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
+  it("builds neon signs as front-facing ridges with box culling and 16 m corridor tiling", () => {
+    const { engine, scene, root } = setup();
+    try {
+      const glow: NeonGlow = {
+        texture: null as never,
+        halo: (text, icon) => ({
+          shape: neonStrokes(text, icon),
+          uv: [0, 0, 1, 1],
+        }),
+      };
+      const materials = createNeonMaterials(scene, glow);
+      const room = createNeonRoom(
+        scene,
+        "test-neon",
+        [
+          {
+            id: "a",
+            text: "EVERYDAY",
+            color: "#33ffcc",
+            at: [74, 80],
+            z: 2.5,
+            facing: 0,
+            cap: 0.4,
+            maxWidth: 4,
+          },
+          {
+            id: "b",
+            text: "OUTSIDE",
+            color: "#33ccff",
+            at: [110, 80],
+            z: 2.5,
+            facing: 0,
+            cap: 0.4,
+            maxWidth: 4,
+          },
+        ],
+        glow,
+        materials,
+        root,
+      );
+      // 36 m corridor splits into 2 tiles (2 tube + 2 halo meshes) with standard box culling.
+      expect(room.meshes.length).toBe(4);
+      for (const m of room.meshes) {
+        expect(m.cullingStrategy).toBe(AbstractMesh.CULLINGSTRATEGY_STANDARD);
+      }
+      const totalTubeTris = room.meshes
+        .filter((m) => m.name.endsWith("-tube"))
+        .reduce((s, m) => s + m.getTotalIndices() / 3, 0);
+      // 3-point open ridge uses <= 4 tris/segment (~1/3 of the old 6-sided closed cylinder).
+      const strokeSegs =
+        neonStrokes("EVERYDAY").strokes.reduce(
+          (s, st) => s + Math.max(0, st.points.length - 1),
+          0,
+        ) +
+        neonStrokes("OUTSIDE").strokes.reduce(
+          (s, st) => s + Math.max(0, st.points.length - 1),
+          0,
+        );
+      expect(totalTubeTris).toBe(strokeSegs * 4);
+      room.dispose();
     } finally {
       scene.dispose();
       engine.dispose();

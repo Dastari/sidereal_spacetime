@@ -151,9 +151,35 @@ export interface StationGeometry extends StationSink {
   aside(): void;
 }
 
+/** A solid wall segment whose inward surface hides flush fixture backs. */
+export interface StationWallCullPlane {
+  /** Wall start in station XY, metres. */
+  ax: number;
+  ay: number;
+  /** Unit tangent along wall length, station XY. */
+  tx: number;
+  ty: number;
+  /** Unit outward normal pointing INTO the wall (away from the room), station XY. */
+  nx: number;
+  ny: number;
+  length: number;
+  /** Only cull faces at or below this height (metres), so cut walls never expose holes. */
+  maxZ: number;
+}
+export interface StationGeometryOptions {
+  /** Skip downward-facing triangles (ny < -0.95) on single-sided interior solid geometry. */
+  cullDownward?: boolean;
+  /** Skip fixture back faces flush against solid room walls below cut height. */
+  wallBackCull?: readonly StationWallCullPlane[];
+}
+
 /** `palette` is the row of the paint table: one row for each district. Other
  * paints are taken from the same block, so they go dark with the same power. */
-export function createStationGeometry(palette: number): StationGeometry {
+export function createStationGeometry(
+  palette: number,
+  options: StationGeometryOptions = {},
+): StationGeometry {
+  const { cullDownward = false, wallBackCull } = options;
   const block = palette - (palette % STATION_PALETTE_ROWS),
     inBlock = (row: number) => (row < STATION_PALETTE_ROWS ? block + row : row);
   const positions: number[] = [],
@@ -274,10 +300,57 @@ export function createStationGeometry(palette: number): StationGeometry {
       colors.push(shade, shade, shade, 1);
       return positions.length / 3 - 1;
     };
+    const keepTri = (v0: number, v1: number, v2: number) => {
+      if (cullDownward) {
+        const ny =
+          (normals[v0 * 3 + 1]! + normals[v1 * 3 + 1]! + normals[v2 * 3 + 1]!) /
+          3;
+        if (ny < -0.95) return false;
+      }
+      if (wallBackCull?.length) {
+        const z0 = positions[v0 * 3 + 1]!,
+          z1 = positions[v1 * 3 + 1]!,
+          z2 = positions[v2 * 3 + 1]!;
+        const snx =
+            (normals[v0 * 3]! + normals[v1 * 3]! + normals[v2 * 3]!) / 3,
+          sny =
+            -(
+              normals[v0 * 3 + 2]! +
+              normals[v1 * 3 + 2]! +
+              normals[v2 * 3 + 2]!
+            ) / 3;
+        for (const w of wallBackCull) {
+          if (z0 > w.maxZ || z1 > w.maxZ || z2 > w.maxZ) continue;
+          if (snx * w.nx + sny * w.ny <= 0.95) continue;
+          let flush = true;
+          for (const v of [v0, v1, v2]) {
+            const dx = positions[v * 3]! - w.ax,
+              dy = -positions[v * 3 + 2]! - w.ay;
+            const along = dx * w.tx + dy * w.ty;
+            const dist = dx * w.nx + dy * w.ny;
+            if (
+              along < -0.05 ||
+              along > w.length + 0.05 ||
+              dist < -0.24 ||
+              dist > 0.24
+            ) {
+              flush = false;
+              break;
+            }
+          }
+          if (flush) return false;
+        }
+      }
+      return true;
+    };
     /** Counter-clockwise from outside; the scene is right-handed. */
     const fan = (corners: number[]) => {
-      for (let i = 2; i < corners.length; i++)
-        indices.push(corners[0]!, corners[i]!, corners[i - 1]!);
+      for (let i = 2; i < corners.length; i++) {
+        const a = corners[0]!,
+          b = corners[i]!,
+          cIdx = corners[i - 1]!;
+        if (keepTri(a, b, cIdx)) indices.push(a, b, cIdx);
+      }
     };
     const face = (
       slot: StationSlot,
@@ -430,12 +503,12 @@ export function createStationGeometry(palette: number): StationGeometry {
             for (let k = 0; k < 3; k++)
               colors[at * 4 + k] = part.tints[i * 3 + k]!;
         }
-        for (let i = 0; i < part.indices.length; i += 3)
-          indices.push(
-            first + part.indices[i]!,
-            first + part.indices[i + 2]!,
-            first + part.indices[i + 1]!,
-          );
+        for (let i = 0; i < part.indices.length; i += 3) {
+          const a = first + part.indices[i]!,
+            b = first + part.indices[i + 2]!,
+            cIdx = first + part.indices[i + 1]!;
+          if (keepTri(a, b, cIdx)) indices.push(a, b, cIdx);
+        }
       },
       lamp([x, y, z], watts, slot, row = palette) {
         lamps.push({

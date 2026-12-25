@@ -246,8 +246,10 @@ export function stationKitPieces(
     start = 0,
     layer: StationKitLayer = "solid",
     faction = options.faction,
+    far = false,
   ) => {
     const painted = stationHasBand(faction) ? sink : lowerPainted(sink);
+    const lod = far ? 1 : 0;
     for (const { id, at, length, stretch } of runs)
       kit.stamp(
         PAINTED.test(id) ? painted : sink,
@@ -256,7 +258,7 @@ export function stationKitPieces(
         0,
         0,
         Math.PI,
-        { stretch: [stretch, 1, 1], layer },
+        { stretch: [stretch, 1, 1], layer, lod },
       );
   };
   /** The faction's stripe under the plates, as far out as they are: in the kit
@@ -406,6 +408,7 @@ export function stationKitPieces(
         kit.stamp(sink, id, at, y, z, (turn * Math.PI) / 2, {
           stretch: [stretch, 1, 1],
           shade: id.startsWith("floor.mark") ? undefined : shade,
+          lod: spec.far ? 1 : 0,
         });
       }
       const tone = kitRandom(from + 23),
@@ -422,6 +425,7 @@ export function stationKitPieces(
       ))
         kit.stamp(sink, tile.id, tile.x * sx, tile.y * sy, 0, 0, {
           stretch: sx === 1 && sy === 1 ? undefined : [sx, sy, 1],
+          lod: spec.far ? 1 : 0,
           // Here and there a dark field, so that a street is no plain sheet.
           shade:
             kind === "street" && tile.size === 4 && tone() < 0.14
@@ -438,17 +442,17 @@ export function stationKitPieces(
         kit.stamp(along, id, at, 0, 0, 0, { stretch: [stretch, 1, 1] });
     },
     wall(sink, spec) {
-      const { length, low, seed, style, plain, factionId } = spec,
+      const { length, low, seed, style, plain, factionId, far } = spec,
         faction = stationKitFaction(factionId) ?? options.faction,
         from = seed ?? Math.round(length * 8),
         runs = low ? lowRun(length, from) : wallRun(length, from, style, plain);
-      faces(sink, runs, 0, "solid", faction);
+      faces(sink, runs, 0, "solid", faction, far);
       if (!low) {
         if (stationHasBand(faction)) checks(sink, runs);
         else stripe(sink, runs);
       }
     },
-    wallPost(sink, { low }) {
+    wallPost(sink, { low, far }) {
       // Its back stays a little inside, behind the backs of the two walls.
       kit.stamp(
         withoutPlateBacks(sink),
@@ -457,24 +461,30 @@ export function stationKitPieces(
         BACK_M,
         0,
         Math.PI,
+        { lod: far ? 1 : 0 },
       );
     },
-    windowRib(sink, { low }) {
-      if (!low) kit.stamp(sink, "face.rib.1", 0.5, 0, 0, Math.PI);
+    windowRib(sink, { low, far }) {
+      if (!low)
+        kit.stamp(sink, "face.rib.1", 0.5, 0, 0, Math.PI, { lod: far ? 1 : 0 });
     },
-    opening(sink, { width, kind, low }: StationOpeningSpec) {
+    opening(sink, { width, kind, low, far }: StationOpeningSpec) {
       const half = width / 2;
+      const lod = far ? 1 : 0;
       if (kind === "window") {
         faces(
           sink,
           low ? lowRun(width, Math.round(width * 8)) : plainWindow(width),
           -half,
+          "solid",
+          options.faction,
+          far,
         );
         return;
       }
       if (low) {
         // Turned round, the left jamb of the piece stands at the far end.
-        const over = { stretch: [1, 1, JAMB_OVER] } as const;
+        const over = { stretch: [1, 1, JAMB_OVER], lod } as const;
         kit.stamp(sink, "face.jamb.low.l", half, 0, 0, Math.PI, over);
         kit.stamp(sink, "face.jamb.low.r", -half, 0, 0, Math.PI, over);
         return;
@@ -485,6 +495,7 @@ export function stationKitPieces(
           kit.stamp(sink, portal.id, half, 0, 0, Math.PI, {
             stretch: [portal.stretch, 1, 1],
             layer,
+            lod,
           });
     },
     // The board is part of the frame; its socket is `sign.header`.
@@ -518,13 +529,14 @@ export function stationKitPieces(
       );
     },
     /** Inside of an outer wall of glass. */
-    windowWall(sink, { length, low, factionId }) {
+    windowWall(sink, { length, low, factionId, far }) {
       faces(
         sink,
         low ? lowRun(length, Math.round(length * 8)) : glassFaces(length),
         0,
         "solid",
         stationKitFaction(factionId) ?? options.faction,
+        far,
       );
     },
     /** One half, closed: from the jamb at 0 to the meeting edge at `width`. */

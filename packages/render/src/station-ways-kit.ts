@@ -623,6 +623,7 @@ function wayPieces(kit: StationKit) {
         const wide = nearest([2, 3, 4], long);
         kit.stamp(own, `face.portal.arch.${wide}`, 0, 0, 0, 0, {
           stretch: [long / wide, 0.5, 1],
+          lod: 1,
         });
         own.box("secondary", [0, -WALL_DEEP_M, WALL_M], [long, 0, top], {
           skip: "bud",
@@ -633,12 +634,14 @@ function wayPieces(kit: StationKit) {
             w: long,
             d: 1,
             bay: false,
+            far: true,
           }),
         );
       } else
         for (const { id, at, stretch } of plainRun("face.tall", long))
           kit.stamp(own, id, at, 0, 0, 0, {
             stretch: [stretch, 1, top / STOREY_M],
+            lod: 1,
           });
       own.box(
         "emit_b_mid",
@@ -1099,7 +1102,10 @@ export function stationWaysKit(
             for (const mesh of solids) mesh.dispose();
             solids = LAYERS.flatMap((layer) => {
               // One mesh with the paint of each room: rows differ inside it.
-              const geometry = createStationGeometry(0),
+              const geometry = createStationGeometry(
+                  0,
+                  layer === "solid" ? { cullDownward: true } : {},
+                ),
                 painted = (row: number) => withRow(geometry, row);
               for (const { way, low } of airlocks) {
                 const sink = painted(rowOf(way.door.a));
@@ -1150,13 +1156,11 @@ export function stationWaysKit(
                 true,
               );
               if (layer === "solid") glows.solid = geometry.glows;
-              const mesh = geometry.build(
-                `station ways ${deck} ${layer}`,
-                scene,
-              );
-              return mesh
-                ? [finish(mesh, node, materials[layer], layer === "clear")]
-                : [];
+              return geometry
+                .buildParts(`station ways ${deck} ${layer}`, scene)
+                .map((mesh) =>
+                  finish(mesh, node, materials[layer], layer === "clear"),
+                );
             });
           }
           for (const mesh of signals) mesh.dispose();
