@@ -92,4 +92,20 @@ describe("serviceStation coarse cell gating (#361)", () => {
     });
     expect(nearDepot.motionFind).toHaveBeenCalledTimes(1);
   });
+
+  test("a ship made fast at a station with a fuel point is served there", () => {
+    const at = (planId: string, phase: string) => {
+      const { db } = makeViewDb({ x: 20_000, y: 20_000 });
+      db.stationBerthClaim = {
+        shipId: { find: () => ({ shipId: "ship-1", stationId: "s", phase }) },
+      };
+      db.stationPlanHost = {
+        stationId: { find: () => ({ stationId: "s", planId, name: "Tumbe" }) },
+      };
+      return serviceStation(db, "ship-1")?.stationName;
+    };
+    expect(at("tumbe", "docked")).toBe("Tumbe");
+    expect(at("tumbe", "assigned")).toBeUndefined();
+    expect(at("keystone", "docked")).toBeUndefined();
+  });
 });

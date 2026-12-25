@@ -51,6 +51,7 @@ import type { StationKitPaint } from "../station-kit/paints";
 import {
   createStationMaterials,
   STATION_OUTSIDE_ROW,
+  stationWingRow,
   type StationMaterials,
 } from "./materials";
 import { createStationPieces, type StationPieceSet } from "./pieces";
@@ -271,21 +272,32 @@ function* buildExterior(
       glass.set(
         room.id,
         (parts = {
-          glow: createStationGeometry(STATION_OUTSIDE_ROW),
-          clear: createStationGeometry(STATION_OUTSIDE_ROW),
+          glow: createStationGeometry(stationWingRow(plan, room.wing)),
+          clear: createStationGeometry(stationWingRow(plan, room.wing)),
         }),
       );
     return parts;
   };
+  // One shell for each paint: most stations have one, a patched one has more.
+  const shells = new Map<number, StationGeometry>();
+  const shellIn = (row: number) => {
+    let shell = shells.get(row);
+    if (!shell) shells.set(row, (shell = createStationGeometry(row)));
+    return shell;
+  };
+  const shell = shellIn(STATION_OUTSIDE_ROW),
+    shellOf = (wing: string) => shellIn(stationWingRow(plan, wing));
   // Bays keep a roof of their own, so a ship flying in can look inside.
-  const shell = createStationGeometry(STATION_OUTSIDE_ROW);
   const bayRoofs = new Map<string, StationGeometry>();
   const items = stationRoofItems(plan),
     batteries = stationRoofBatteries(plan);
   for (const { room, rect } of stationRoofs(station)) {
     const own = room.kind === "bay";
     if (own && !bayRoofs.has(room.id))
-      bayRoofs.set(room.id, createStationGeometry(STATION_OUTSIDE_ROW));
+      bayRoofs.set(
+        room.id,
+        createStationGeometry(stationWingRow(plan, room.wing)),
+      );
     const { origin, angle } = turn(room.wing),
       [x0, y0, x1, y1] = rect,
       size = { w: x1 - x0, d: y1 - y0 },
@@ -307,14 +319,15 @@ function* buildExterior(
         at[1] + depth / 2 - y0,
       ];
     if (room.roof === "glass") {
-      pieces.roofGlass(place(shell), { ...size, part: "frame" });
+      pieces.roofGlass(place(shellOf(room.wing)), { ...size, part: "frame" });
       if (isOpen(room)) {
         const { glow, clear } = glassOf(room);
         pieces.roofGlass(place(glow), { ...size, part: "glow" });
         pieces.roofGlass(place(clear), { ...size, part: "clear" });
-      } else pieces.roofGlass(place(shell), { ...size, part: "glow" });
+      } else
+        pieces.roofGlass(place(shellOf(room.wing)), { ...size, part: "glow" });
     } else
-      pieces.roof(place(own ? bayRoofs.get(room.id)! : shell), {
+      pieces.roof(place(own ? bayRoofs.get(room.id)! : shellOf(room.wing)), {
         ...size,
         room: room.id,
         bay: own,
@@ -328,7 +341,7 @@ function* buildExterior(
       });
     for (const { at, component, quarterTurns } of standing)
       pieces.roofItem?.(
-        place(own ? bayRoofs.get(room.id)! : shell).at(
+        place(own ? bayRoofs.get(room.id)! : shellOf(room.wing)).at(
           at[0] - x0,
           at[1] - y0,
           0,
@@ -365,6 +378,7 @@ function* buildExterior(
   if (pieces.front)
     for (const front of stationFronts(station, sections, cargoRooms(station))) {
       const { at, turn, elevationM, walls } = front,
+        shell = shellOf(walls[0]!.wing),
         place = (geometry: StationGeometry) =>
           geometry.at(at[0], at[1], elevationM, turn),
         closed = (id: string | undefined) =>
@@ -406,6 +420,7 @@ function* buildExterior(
       // Seen from outside: the room is on the far side of the wall.
       const outsideLeft = wall.rooms[0] === undefined,
         [from, to] = outsideLeft ? [wall.b, wall.a] : [wall.a, wall.b],
+        shell = shellOf(wall.wing),
         length = Math.hypot(to[0] - from[0], to[1] - from[1]),
         height = top - 0.5,
         place = (geometry: StationGeometry) =>
@@ -454,7 +469,7 @@ function* buildExterior(
       pieces.roofEdge(place(shell).at(0, 0, top), { length });
       yield;
     }
-  shell.aside();
+  for (const part of shells.values()) part.aside();
   for (const { kind, at, mount } of plan.outside ?? [])
     if (mount && (kind === "shield-pylon" || kind === "turret")) {
       const [dx, dy] = [mount[0] - at[0], mount[1] - at[1]],
@@ -481,7 +496,14 @@ function* buildExterior(
     panes.set(room, { glow: finish(parts.glow, `glow:${room}`, near), clear });
     yield;
   }
-  finish(shell, "shell", near, materials.solid, true);
+  for (const [row, part] of shells)
+    finish(
+      part,
+      row === STATION_OUTSIDE_ROW ? "shell" : `shell:${row}`,
+      near,
+      materials.solid,
+      true,
+    );
   const glow = createStationGlow(scene, parent, glowOn);
   const cards = (geometry: StationGeometry) =>
       stationGlowCards(geometry.glows, materials.lampColor),
@@ -489,7 +511,7 @@ function* buildExterior(
       room.glow,
       ...room.sides.map(({ fullGlow }) => fullGlow),
     ],
-    shellCards = [cards(shell)],
+    shellCards = [...shells.values()].map(cards),
     roofCards = [...bayRoofs].map(([id, roof]) => [id, cards(roof)] as const),
     bays = new Map<string, StationRoomView>();
   // A cargo bay is open to space, so its room belongs to the outside too.

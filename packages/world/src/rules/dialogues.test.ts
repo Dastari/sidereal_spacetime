@@ -22,6 +22,7 @@ import { DIALOGUES } from "@sidereal/content/stories/dialogues";
 import type { Dialogue } from "@sidereal/scripting/rules";
 import { validateDefinition } from "@sidereal/sim/content-definitions";
 import { npcPlaces } from "@sidereal/sim/npc-places";
+import { stationStructure } from "@sidereal/sim/station-structure";
 import { onStationLeave } from "../station-hooks";
 import { STATION, stationWorld, table } from "../station-test-world";
 import { dialogueOf } from "./definitions";
@@ -111,12 +112,15 @@ beforeEach(() => {
 });
 
 describe("the authored dialogues", () => {
-  test("are valid, and somebody answers for every person of the station", () => {
+  test("are valid, and somebody answers for every person of a station", () => {
     for (const [id, rule] of Object.entries(DIALOGUES)) {
       const checked = validateDefinition("dialogue", id, rule);
       expect(checked.ok ? [] : checked.issues, id).toEqual([]);
     }
-    for (const { id } of npcsOf("keystone"))
+    for (const { id } of [
+      ...npcsOf("keystone"),
+      ...npcPlaces(stationStructure("tumbe", 1)!).values(),
+    ])
       expect(dialogueOf(w.ctx, id), id).toBeDefined();
     expect(dialogueOf(w.ctx, NPC)!.id).toBe("quartermaster-keystone");
     expect(dialogueOf(w.ctx, "keystone.general")!.id).toBe("general-keystone");
@@ -126,7 +130,11 @@ describe("goods and talk", () => {
   const ZENITH = "keystone.zenith-bar";
   const at = (npcId: string) => (stand(1, npcId), start(1, npcId), talk());
   test("wherever goods can be asked for, that is the first answer, and a guard sells nothing", () => {
-    const places = npcPlaces(w.structure());
+    const places = new Map(
+      [w.structure(), stationStructure("tumbe", 1)!].flatMap((station) => [
+        ...npcPlaces(station),
+      ]),
+    );
     for (const [id, rule] of Object.entries(DIALOGUES)) {
       const sells = rule.people.map(
         (who) => who.endsWith("*") || !!places.get(who)!.shopId,

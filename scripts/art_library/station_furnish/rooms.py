@@ -9,13 +9,21 @@ from math import cos, radians, sin
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+CONTENT = HERE.parents[2] / "packages/content/src"
+# Which station: its plan, services and furniture are station-<name>*.json. The rooms of any but Keystone are in rooms_outpost.py.
+STATION = os.environ.get("FURNISH_STATION", "keystone")
 # FURNISH_PLAN checks the same furniture against a plan that is still on its way.
-PLAN = json.loads(Path(os.environ.get("FURNISH_PLAN") or HERE.parents[2] / "packages/content/src/station-keystone.v1.json").read_text())
+PLAN = json.loads(Path(os.environ.get("FURNISH_PLAN") or CONTENT / f"station-{STATION}.v1.json").read_text())
 # The working machines and power consoles: content of the systems, drawn by the game as fixtures of the plan.
-SERVICES = json.loads((HERE.parents[2] / "packages/content/src/station-keystone-services.v1.json").read_text())
+SERVICES = json.loads((CONTENT / f"station-{STATION}-services.v1.json").read_text())
 PLAN["fixtures"] += [dict(e, kind="equipment:" + e["component"].split(".")[0], rotationDeg=90 * e["quarterTurns"]) for e in SERVICES["equipment"] if e["mount"] == "floor"]
 PLAN["fixtures"] += SERVICES["consoles"]
 ROOMS = {r["id"]: r for r in PLAN["rooms"]}
+# A joint to another wing is an open way in the wall of both rooms.
+for j in PLAN["joints"]:
+    for end in (j["a"], j["b"]):
+        x0, y0, x1, y1 = ROOMS[end["room"]]["rect"]
+        PLAN["doors"].append(dict(id=j["id"], wing=end["wing"], deck=j["deck"], a=end["room"], b="", axis="x" if end["at"][1] in (y0, y1) else "y", at=end["at"], width=j["width"], kind="arch"))
 # Built by build.py --glb; a draft of it can stand in while pieces change.
 FACTS = json.loads(Path(os.environ.get("FURNISH_PIECES", HERE / "pieces.json")).read_text())["pieces"]
 SIZE = {p["id"]: p["size"][:2] for p in FACTS}
@@ -910,7 +918,7 @@ SCENES = dict(guns=guns, armour=armour, counter=counter, arrivals=arrivals, gene
               silos=silos, arena=arena, range=range_)
 
 
-HOMELY = {"counter", "office", "council", "director", "quarters", "guild", "hotel", "library", "canteen", "mess", "ready", "lounge", "zenith", "interview", "secoff"}
+HOMELY = {"counter", "office", "council", "director", "quarters", "guild", "hotel", "library", "canteen", "mess", "ready", "lounge", "zenith", "interview", "secoff", "bunks"}
 
 
 def free_wall(r, side, sign=3.2):
@@ -960,7 +968,7 @@ def free_wall(r, side, sign=3.2):
 
 
 # Rooms where the shops lane puts real goods on every free board.
-SHOPS = {"general", "eva-shop", "engines", "power-s", "mounts", "paint", "hall", "food", "canteen", "guns", "armour", "gunsmith"}
+SHOPS = {"general", "eva-shop", "engines", "power-s", "mounts", "paint", "hall", "food", "canteen", "guns", "armour", "gunsmith", "store"}
 
 
 def stocked(scene):
@@ -1040,6 +1048,12 @@ def hung(scene):
 
 
 def _more():
+    if STATION != "keystone":
+        import rooms_outpost
+
+        SCENES.clear()
+        SCENES.update({name: stocked(hung(scene)) for name, scene in rooms_outpost.SCENES.items()})
+        return
     import rooms_more
 
     SCENES.update(rooms_more.SCENES)

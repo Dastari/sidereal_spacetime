@@ -227,11 +227,56 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     place: { seat: "arrivals/seat.row.3-1/2" },
   },
 ];
-export const STATION_POSTS: readonly StationPost[] = KEYSTONE.map((post) => {
-  const planId = "keystone",
-    known = VISITOR_ROUNDS.find(
-      (round) => round.planId === planId && round.postId === post.id,
-    );
+/** The outpost at the wild gate: who works there and who waits for a berth. */
+const TUMBE: readonly Omit<StationPost, "planId">[] = [
+  {
+    id: "fuel-hand",
+    trade: "dock",
+    role: "Fuel hand",
+    bodyType: "male",
+    manner: "dry",
+    hair: ["hair.short_side", "#1F1B1E"],
+    clothes: MECHANIC,
+    place: stands(28.5, 21.2, 0),
+  },
+  {
+    id: "plant-hand",
+    trade: "dock",
+    role: "Plant hand",
+    bodyType: "female",
+    manner: "grumpy",
+    hair: ["hair.bun", "#743A2A"],
+    clothes: ENGINEER,
+    place: stands(48.7, 7.9, 152),
+  },
+  {
+    id: "visitor-hall",
+    trade: "visitor",
+    role: "Visitor",
+    bodyType: "male",
+    manner: "cheerful",
+    hair: ["hair.tousled", "#5A3A28"],
+    clothes: CIVILIAN,
+    place: { seat: "hall/chair.cafe-2/1" },
+  },
+  {
+    id: "visitor-quay",
+    trade: "visitor",
+    role: "Visitor",
+    bodyType: "female",
+    manner: "bored",
+    hair: ["hair.short_bob", "#1F1B1E"],
+    clothes: CIVILIAN_F,
+    place: { seat: "quay/seat.row.3-1/2" },
+  },
+];
+export const STATION_POSTS: readonly StationPost[] = [
+  ...KEYSTONE.map((post) => ({ planId: "keystone", ...post })),
+  ...TUMBE.map((post) => ({ planId: "tumbe", ...post })),
+].map(({ planId, ...post }) => {
+  const known = VISITOR_ROUNDS.find(
+    (round) => round.planId === planId && round.postId === post.id,
+  );
   if (!known) return { planId, ...post };
   const { planId: _plan, postId: _post, ...round } = known;
   return { planId, ...post, round };

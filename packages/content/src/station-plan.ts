@@ -1,6 +1,12 @@
 import type { StationPeople } from "./station-posts";
 import keystone from "./station-keystone.v1.json";
-import { KEYSTONE_SERVICES, stationServiceFixtures } from "./station-services";
+import tumbe from "./station-tumbe.v1.json";
+import {
+  KEYSTONE_SERVICES,
+  stationServiceFixtures,
+  TUMBE_SERVICES,
+  type StationServices,
+} from "./station-services";
 
 export {
   recordStationBaseRevision,
@@ -54,6 +60,9 @@ export interface StationWing {
   angleDeg: number;
   bounds: StationRect;
   decks: number[];
+  /** Who built this part, when it was bought from somebody else than the rest:
+   * its hull wears that paint. It gives no rights. */
+  factionId?: string;
 }
 /** The one standard connection between two wings. */
 export interface StationJoint {
@@ -240,12 +249,28 @@ export interface StationPlan {
   people?: StationPeople;
 }
 
-const layout = keystone as unknown as StationPlan;
-/** The layout, with the machines and consoles of its services standing in it. */
-export const KEYSTONE_PLAN: StationPlan = {
+/** A layout, with the machines and consoles of its services standing in it. */
+const withServices = (
+  layout: StationPlan,
+  services: StationServices,
+): StationPlan => ({
   ...layout,
-  fixtures: [...layout.fixtures, ...stationServiceFixtures(KEYSTONE_SERVICES)],
-};
+  fixtures: [...layout.fixtures, ...stationServiceFixtures(services)],
+});
+export const KEYSTONE_PLAN = withServices(
+  keystone as unknown as StationPlan,
+  KEYSTONE_SERVICES,
+);
+/** The small outpost at the wild gate: fuel, repairs and one trader. */
+export const TUMBE_PLAN = withServices(
+  tumbe as unknown as StationPlan,
+  TUMBE_SERVICES,
+);
+/** Every station that ships with the game. */
+export const STATION_PLANS: readonly StationPlan[] = [
+  KEYSTONE_PLAN,
+  TUMBE_PLAN,
+];
 
 /** Doors a person can walk through when they are open. */
 export const stationDoorPassable = (kind: StationDoorKind) => kind !== "window";

@@ -30,6 +30,7 @@ import {
   showroomOffers,
   wareKey,
   type StationShop,
+  STATION_SHOPS,
   stationShop,
 } from "@sidereal/content/station-shops";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
@@ -92,6 +93,15 @@ export function shopsInReach(connection: DbConnection | null) {
     return shop ? [{ id: shopPanel(shop.id), label: shop.name }] : [];
   });
 }
+
+/** The shop with this id on the station the player is on; every station can have one called that. */
+const shopHere = (connection: DbConnection, shopId: string) =>
+  stationShop(
+    shopId,
+    [...connection.db.visibleStationShops.iter()].find(
+      (row) => row.shopId === shopId,
+    )?.planId,
+  );
 
 /** What is left of each offer now. Until the server's rows are here: a full shelf. */
 function shelvesOf(connection: DbConnection, shop: StationShop, now: number) {
@@ -212,7 +222,7 @@ export function shopStock(connection: DbConnection, now = Date.now()) {
     [...connection.db.visibleShopShelves.iter()].map((r) => r.shopId),
   );
   return [...shops].flatMap((shopId) => {
-    const shop = stationShop(shopId);
+    const shop = STATION_SHOPS.find(({ id }) => id === shopId);
     if (!shop) return [];
     const left = shelvesOf(connection, shop, now);
     const models = new Map<string, number>();
@@ -433,7 +443,7 @@ export function openStationShopService(
     spot?(): StationSpot | undefined;
   },
 ) {
-  const shop = stationShop(shopId);
+  const shop = shopHere(connection, shopId);
   if (!shop) return undefined;
   if (shop.service === "freight") {
     gameAudio.prepare("loader-seat");

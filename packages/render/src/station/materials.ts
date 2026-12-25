@@ -116,6 +116,19 @@ function roomPaints(plan: StationPlan) {
   }
   return out;
 }
+/** Paints of the parts of the hull that come from other builders. */
+const wingPaints = (plan: StationPlan) => [
+  ...new Set(plan.wings.flatMap((w) => stationKitFaction(w.factionId) ?? [])),
+];
+/** Row of the paint table for the outside of a wing. */
+export function stationWingRow(plan: StationPlan, wing: string) {
+  const faction = stationKitFaction(
+      plan.wings.find(({ id }) => id === wing)?.factionId,
+    ),
+    own = faction ? wingPaints(plan).indexOf(faction) : -1,
+    row = plan.districts.length + roomPaints(plan).length + own;
+  return own < 0 || row >= STATION_OUTSIDE_ROW ? STATION_OUTSIDE_ROW : row;
+}
 /** Block of the paint table for a power section; 0 for one that has none. */
 function sectionBlock(plan: StationPlan, section?: string) {
   const at = [...(stationSections(plan)?.sections.keys() ?? [])].findIndex(
@@ -201,6 +214,10 @@ export function createStationMaterials(
   roomPaints(plan).forEach(({ district, faction }, i) =>
     wear(kitRow(faction, district), plan.districts.length + i),
   );
+  for (const { id, factionId } of plan.wings) {
+    const row = stationWingRow(plan, id);
+    if (row !== STATION_OUTSIDE_ROW) wear(stationKitFaction(factionId)!, row);
+  }
   for (const [paint, row] of Object.entries(STATION_FIXED_PAINT_ROW))
     wear(paint as StationKitRow, row);
   for (let block = 1; block < STATION_TABLE_BLOCKS; block++)
