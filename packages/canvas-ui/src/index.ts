@@ -51,6 +51,7 @@ export type { NoticeMeterState } from "./notice-meter";
 export type { WarningView } from "./talk";
 import {
   drawSpeechBubble,
+  faceBox,
   speechRevision,
   speechRoom,
   type FaceOnScreen,
@@ -954,6 +955,7 @@ export function createGameUI(
   const change = () => ui.invalidate();
   const drawFeedback = createCombatFeedback();
   ui.escape = () => {
+    if (sceneOverlay.key("Escape")) return change();
     if (networkInfo.open) return networkInfo.close();
     if (flightInfo.open) return flightInfo.close();
     if (factions.open) return factions.close();
@@ -1970,16 +1972,24 @@ export function createGameUI(
         );
       }
       // The tooltip beside the object and the bars come first: a remark gives
-      // way to them.
-      for (const bubble of speechNow())
-        drawSpeechBubble(ui, bubble, {
+      // way to them and stays clear of other people's faces.
+      const faceRects = (actions.faces?.() ?? []).map(({ x, y, h }) =>
+        faceBox({ x: x / ui.scale, y: y / ui.scale, h: h / ui.scale }),
+      );
+      const placedBubbles: Rect[] = [];
+      for (const bubble of speechNow()) {
+        const box = drawSpeechBubble(ui, bubble, {
           bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
           avoid: [
             ...(tipAt ? [tipAt] : []),
             ...(vaulting ? [vault] : []),
             ...(details ? [details] : []),
+            ...faceRects,
+            ...placedBubbles,
           ],
         });
+        if (box) placedBubbles.push(box);
+      }
     }
     if (medkit)
       drawMedkitHud(ui, weapon, state.inventory?.medkit, {

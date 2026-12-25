@@ -15,7 +15,10 @@ import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { NPC_MANNER_TEXT, npcProfile } from "@sidereal/content/npcs";
 import { stationShop } from "@sidereal/content/station-shops";
 import { parseText, type TextPart } from "@sidereal/scripting/rules";
-import { hostedStation } from "@sidereal/sim/station-structure";
+import {
+  hostedStation,
+  PINNED_STATION_PLANS,
+} from "@sidereal/sim/station-structure";
 import type { StationSpot } from "./station-arena";
 import { stationWayTo } from "./station-map-service";
 
@@ -34,10 +37,25 @@ export const factionName = (id: string) =>
       ? publicFactionName(id)
       : id[0]!.toUpperCase() + id.slice(1);
 
+/**
+ * Formats a place display name for inline prose: preserves a leading "The" at the start of a
+ * sentence ("The Atrium is busy"), lowercases it mid-sentence ("Start at the Atrium"), and strips
+ * a duplicate leading article when the surrounding text already ends with one ("Start at the Atrium").
+ */
+export function placeLabel(name: string, prevText = ""): string {
+  const hasLeadingThe = /^the\s+/i.test(name);
+  if (!hasLeadingThe) return name;
+  const bare = name.slice(4);
+  if (/\b(?:the|a|an)\s+$/i.test(prevText)) return bare;
+  if (!prevText.trim() || /[.!?]["”']?\s*$/.test(prevText)) return name;
+  return `the ${bare}`;
+}
+
 /** A link with what its card says. A link whose thing is gone stays as plain words. */
 function linkPart(
   { kind, id, label, amount = 0 }: Extract<TextPart, { type: "link" }>,
   host: LinkHost,
+  prevText = "",
 ): TalkPart {
   switch (kind) {
     case "item": {
@@ -89,23 +107,31 @@ function linkPart(
     }
     case "place": {
       const cut = id.indexOf("."),
-        room = id.slice(cut + 1),
+        planId = cut >= 0 ? id.slice(0, cut) : "",
+        room = cut >= 0 ? id.slice(cut + 1) : id,
         spot = host.spot(),
-        station = spot && hostedStation(spot.station),
+        live = spot && hostedStation(spot.station),
+        plan =
+          live?.plan.id === planId
+            ? live.plan
+            : PINNED_STATION_PLANS.find((p) => p.plan.id === planId)?.plan,
         here =
-          station?.plan.id === id.slice(0, cut)
-            ? station.rooms.get(room)
-            : undefined,
-        way = here && spot && stationWayTo(spot, room);
+          live?.plan.id === planId
+            ? live.rooms.get(room)
+            : plan?.rooms.find((r) => r.id === room),
+        way =
+          live?.plan.id === planId && here && spot
+            ? stationWayTo(spot, room)
+            : undefined;
       return here
         ? {
-            label: label ?? here.name,
+            label: label ?? placeLabel(here.name, prevText),
             link: {
               kind,
               id,
               card: {
                 title: here.name,
-                subtitle: `Place on ${station!.plan.name}`,
+                subtitle: `Place on ${plan!.name}`,
                 rows: way
                   ? [{ label: "Way", value: `${Math.round(way.distance)} m` }]
                   : [],
@@ -126,13 +152,17 @@ function linkPart(
 }
 export function talkParts(source: string, host: LinkHost): TalkPart[] {
   try {
-    return parseText(source).map((part) =>
-      part.type === "text"
-        ? part.text
-        : part.type === "name"
-          ? ""
-          : linkPart(part, host),
-    );
+    let prevText = "";
+    return parseText(source).map((part) => {
+      if (part.type === "text") {
+        prevText += part.text;
+        return part.text;
+      }
+      if (part.type === "name") return "";
+      const out = linkPart(part, host, prevText);
+      prevText += typeof out === "string" ? out : out.label;
+      return out;
+    });
   } catch {
     return [source];
   }

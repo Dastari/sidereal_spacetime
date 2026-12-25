@@ -26,7 +26,7 @@ const SIZE = 15,
   WIDEST = 216,
   MARGIN = 8,
   /** So far above the head it still belongs to it. */
-  RAISE = 120,
+  RAISE = 160,
   /** It moves in steps of this many pixels, so that a player who walks does not
    * paint the whole screen again for less than one can see. */
   STEP = 2;
@@ -43,6 +43,13 @@ export interface FaceOnScreen {
   y: number;
   h: number;
 }
+/** The screen area of one person's face, so speech bubbles stay off other faces. */
+export const faceBox = ({ x, y, h }: FaceOnScreen): Rect => ({
+  x: x - h * 0.65,
+  y: y - 4,
+  w: h * 1.3,
+  h: h + 10,
+});
 /** What a tooltip leaves free beside somebody who may speak: the face, and a
  * remark above it. */
 export const speechRoom = ({ x, y, h }: FaceOnScreen): Rect[] => [
@@ -99,7 +106,7 @@ export function placeSpeech(
         .sort((a, b) => b - a),
     ];
   for (const top of heights)
-    for (const lean of [0, -0.36, 0.36]) {
+    for (const lean of [0, -0.36, 0.36, -0.46, 0.46]) {
       const rect = {
         x: Math.round(
           inside(

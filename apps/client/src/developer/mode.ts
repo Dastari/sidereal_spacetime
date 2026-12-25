@@ -918,6 +918,8 @@ export function openDeveloperMode(host: DeveloperHost) {
           if (tryingScene || closed) return;
           tryingScene = true;
           overlay.canvas.style.display = "none";
+          overlay.canvas.inert = true;
+          if (host.covered) host.covered.inert = false;
           renderer.setFreeCamera(undefined);
           host.showStore?.(undefined);
           host.hudVisible?.(true);
@@ -925,7 +927,9 @@ export function openDeveloperMode(host: DeveloperHost) {
           host.tryScene?.(sc, () => {
             tryingScene = false;
             if (!closed) {
+              overlay.canvas.inert = false;
               overlay.canvas.style.display = "";
+              if (host.covered) host.covered.inert = true;
               host.hudVisible?.(false);
               host.showStore?.(feed.store);
               renderer.setFreeCamera((seconds) => flight.step(seconds));
