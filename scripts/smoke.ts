@@ -198,16 +198,8 @@ const sharedBodies = (c: DbConnection) =>
       : [];
   });
 
-const operator = (reducer: string, ...args: string[]) => {
-  // A step leaves its ship at the berth, and a station with a ship at a berth is not moved (#876).
-  if (reducer === "operator_place_station")
-    operatorSql(
-      host,
-      database,
-      `DELETE FROM station_berth_claim WHERE station_id = '${JSON.parse(args[1]!)}'`,
-    );
+const operator = (reducer: string, ...args: string[]) =>
   operatorCall(host, database, reducer, ...args);
-};
 const sqlQuery = (query: string) => operatorSql(host, database, query);
 const putCharacter = (id: string, x: number, y: number) =>
   operatorSql(
@@ -1270,6 +1262,10 @@ if (restore) {
   }
 
   async function runStationGroup() {
+    // A ship left at a berth, by a step that failed or by the freighter, would keep the next step
+    // from moving the station.
+    const freeBerths = () =>
+      operatorSql(host, database, "DELETE FROM station_berth_claim");
     await runner.step("station", "station-visit", async () => {
       summary.plan_station_visit = await stationSmoke(client, wait, operator);
     });
@@ -1283,6 +1279,7 @@ if (restore) {
     });
 
     await runner.step("station", "station-hangar", async () => {
+      freeBerths();
       summary.plan_station_hangar = await stationHangarSmoke(
         client,
         wait,
@@ -1291,6 +1288,7 @@ if (restore) {
     });
 
     await runner.step("station", "station-airlock", async () => {
+      freeBerths();
       summary.plan_station_airlock = await stationAirlockSmoke(
         client,
         wait,
@@ -1299,6 +1297,7 @@ if (restore) {
     });
 
     await runner.step("station", "station-cargo", async () => {
+      freeBerths();
       summary.plan_station_cargo = await stationCargoSmoke(
         client,
         wait,
@@ -1307,6 +1306,7 @@ if (restore) {
     });
 
     await runner.step("station", "factory-line", async () => {
+      freeBerths();
       summary.factory_line = await factorySmoke(
         client,
         wait,
