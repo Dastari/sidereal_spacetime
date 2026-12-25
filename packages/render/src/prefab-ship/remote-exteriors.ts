@@ -35,7 +35,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { Constants } from "@babylonjs/core/Engines/constants";
-import { prefabById } from "@sidereal/content/prefabs";
+import { prefabById, publishedPrefab } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   type PrefabComponentCatalog,
@@ -81,7 +81,6 @@ import type { ShipAccessDoorPiece } from "@sidereal/content/ship-access-doors";
 import {
   WAYFARER_ACCESS_DOORS,
   isWayfarerAccessProfile,
-  WAYFARER_ACCESS_SOURCE,
 } from "@sidereal/content/wayfarer-access-profile";
 import {
   accessDoorPlacements,
@@ -134,7 +133,7 @@ export interface ResolvedExterior {
   key: string;
   doc: ShipPrefabDocumentV1;
   catalog: PrefabComponentCatalog;
-  /** False when the bundled prefab revision differs from the pinned one (legacy live pins). */
+  /** False when the outside of the pinned revision is not the one drawn (legacy live pins). */
   exact: boolean;
 }
 
@@ -144,22 +143,19 @@ export function resolvePublishedExterior(
   revision: bigint,
 ): ResolvedExterior | undefined {
   const prefabId = prefabIdOfExterior(assetId);
-  const bundled = prefabId ? prefabById(prefabId, revision) : undefined;
-  const baseDoc =
-    prefabId === WAYFARER_ACCESS_SOURCE.id &&
-    BigInt(WAYFARER_ACCESS_SOURCE.revision) === revision
-      ? WAYFARER_ACCESS_SOURCE
-      : bundled;
+  if (!prefabId) return undefined;
+  const known = publishedPrefab(prefabId, revision);
+  // An outside that changed since is drawn as the design looks today.
+  const baseDoc = known ?? prefabById(prefabId, revision);
   if (!baseDoc) return undefined;
-  if (isFederationFleet(baseDoc) && BigInt(baseDoc.revision) !== revision)
-    return undefined;
+  if (isFederationFleet(baseDoc) && !known) return undefined;
   const swaps = exteriorSwapsOf(assetId);
   const doc = swaps ? applyExteriorSwaps(baseDoc, swaps) : baseDoc;
   return {
     key: `${assetId}@r${baseDoc.revision}`,
     doc,
     catalog: defaultPrefabComponentCatalog(),
-    exact: BigInt(baseDoc.revision) === revision,
+    exact: !!known,
   };
 }
 
