@@ -60,7 +60,8 @@ void main(){
  float wave=noise3(normal*6.*kind.x+face+vec3(time*.07,h,-time*.05));
  float heat=clamp(wave*.85+swell*.42-.18,0.,1.);
  float dark=cool(normalize(normal+(h-.5)*.02));
- float lift=plates*(.004+.03*heat*(1.-dark)-.012*dark)*step(uv.x,.9)-.006*plates*step(.9,uv.x);
+ // A star with a soft edge has no plates to see.
+ float lift=plates*(1.-more.y)*(.004+.03*heat*(1.-dark)-.012*dark)*step(uv.x,.9)-.006*plates*(1.-more.y)*step(.9,uv.x);
  vP=position;vPlate=vec4(uv.x,heat,dark,h);
  vec4 at=world*vec4(normalize(position)*(1.+lift),1.);
  vRel=mat3(world)*(normalize(position)*(1.+lift))/length(world[0].xyz);
@@ -84,7 +85,7 @@ void main(){
  float grain=mix(.5,noise3(q*62.-vec3(time*.2,0.,time*.23)),1.-smoothstep(.006,.016,px*kind.x));
  float heat=broad*.62+cell*.38;
  // The plates are the cells of the hottest places, and nowhere else.
- float cells=plates*smoothstep(.44,.68,broad);
+ float cells=plates*(1.-more.y)*smoothstep(.44,.68,broad);
  heat=mix(heat,vPlate.y*.5+broad*.5,cells*.6)+(grain-.5)*.24;
  // Thin veins of the hottest matter.
  float vein=1.-abs(noise3(q*4.7+w*2.+vec3(-time*.03))*2.-1.);
@@ -92,7 +93,7 @@ void main(){
  float vein2=1.-abs(noise3(q*11.3+4.1+time*.04)*2.-1.);
  vein+=pow(clamp(vein2,0.,1.),12.)*.5*smoothstep(.4,.7,broad);
  // The border of a spot is frayed by the cells.
- float dark=mix(cool(normalize(p+(cell-.5)*.075+(grain-.5)*.03+w*.05)),vPlate.z,plates*.2);
+ float dark=mix(cool(normalize(p+(cell-.5)*.075+(grain-.5)*.03+w*.05)),vPlate.z,plates*(1.-more.y)*.2);
  float hot=clamp((heat-.5)*2.1+.5,0.,1.);
  vec3 c=mix(deep,body,smoothstep(.02,.52,hot));
  c=mix(c,core,smoothstep(.72,1.1,hot)*.7);
@@ -110,7 +111,7 @@ void main(){
  // Darker and redder towards the edge, which makes a ball of it, then a thin burning line.
  c*=mix(mix(corona,vec3(1.),.2)*.8,vec3(1.),smoothstep(0.,.62,mu));
  c+=mix(corona,core,.45)*pow(1.-mu,3.5)*1.05;
- c=mix(c,corona*.8,more.y*pow(1.-mu,1.6)*.85);
+ c=mix(c,corona*.72,more.y*smoothstep(.62,.04,mu)*.94);
  gl_FragColor=vec4(c,1.);
 }`;
 
@@ -140,7 +141,7 @@ void main(){
  float fire=broad*.4+lick*.34+lash*.26;
  float flame=smoothstep(-.12,.3,fire+.18-.52*e)*(1.-smoothstep(.9,1.75,e));
  float glow=(.45+1.05*smoothstep(.25,.75,fire))*(1.-.36*min(e,1.4));
- float hot=clamp(1.-e*1.25+(lick-.5)*.9,0.,1.);
+ float hot=clamp(1.-e*1.25+(lick-.5)*.9,0.,1.)*(1.-.45*more.y);
  vec3 c=mix(corona*corona*vec3(.95,.8,.8),corona,smoothstep(0.,.45,hot));
  c=mix(c,core,smoothstep(.62,1.05,hot)*.85)*flame*glow*1.1;
  // Long soft rays and a halo behind it, and the burning line of the edge.
@@ -168,7 +169,7 @@ void main(){
  vec3 foot=normalize(position);
  float h=length(position)-1.;
  vec3 p=foot*(1.+h*(.25+.75*grow));
- vec3 sway=vec3(noise3(position*5.+time*.22),noise3(position*5.+8.+time*.19),noise3(position*5.+17.-time*.2))-.5;
+ vec3 sway=vec3(noise3(position*2.4+time*.2),noise3(position*2.4+8.+time*.17),noise3(position*2.4+17.-time*.18))-.5;
  p+=sway*.11*h/(h+.12);
  vec3 rel=mat3(world)*p/length(world[0].xyz);
  vec3 along=normalize(mat3(world)*normal);
@@ -229,7 +230,8 @@ function arcMesh(scene: Scene, name: string, seed: number, tall: number) {
     uvs: number[] = [],
     uvs2: number[] = [],
     indices: number[] = [],
-    STEPS = 22;
+    // High ones need more pieces to look round.
+    STEPS = Math.round(22 * Math.max(1, tall));
   const arc = (
     a: Vector3,
     b: Vector3,
