@@ -162,7 +162,6 @@ export function crateTractorOffers(input: {
 
   if (heldByMe && link) {
     const snapRefusal = tractorLanding(db)?.refusal;
-    // The keys hold the first two: how the crate gets out of the beam.
     return [
       {
         id: "tractor-snap",
@@ -213,32 +212,6 @@ export function crateTractorOffers(input: {
         run: {
           kind: "tractor",
           action: "release",
-          targetKind: "cargo_crate",
-          targetId: crateId,
-        },
-      },
-      {
-        id: "tractor-pull",
-        verb: "salvage",
-        label: "Pull closer",
-        distanceM,
-        reachM: TRACTOR_BEAM_LIMITS.maxRangeM,
-        run: {
-          kind: "tractor",
-          action: "pull",
-          targetKind: "cargo_crate",
-          targetId: crateId,
-        },
-      },
-      {
-        id: "tractor-rotate",
-        verb: "salvage",
-        label: "Turn 90°",
-        distanceM,
-        reachM: TRACTOR_BEAM_LIMITS.maxRangeM,
-        run: {
-          kind: "tractor",
-          action: "rotate",
           targetKind: "cargo_crate",
           targetId: crateId,
         },

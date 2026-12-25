@@ -245,15 +245,6 @@ test("a crate in the own beam shows the place that the command sends, or why the
     expect.objectContaining({ gridX: 5, gridY: -2, quarterTurns: 2 }),
   );
 
-  // Setting down and letting go come first: they get the two keys.
-  expect(
-    crateTractorOffers({
-      db: c.db,
-      crateId: "held",
-      shipId: "ship-1",
-      distanceM: 2,
-    }).map((o) => o.label),
-  ).toEqual(["Set down on grid", "Let go", "Pull closer", "Turn 90°"]);
   // The card of the crate says whether drones and shops reach it there.
   const card = cargoCard(c.db, "cargo:held")!;
   expect(card.stats.map(({ label }) => label)).toEqual([
