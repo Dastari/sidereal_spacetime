@@ -1,3 +1,4 @@
+import { updatePart } from "./ship-parts-kept";
 import { SHIELD_SECTORS } from "@sidereal/sim/combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { touchShipAtmosphere } from "./airlock-field";
@@ -425,13 +426,13 @@ export function restoreHull(ctx: Context, shipId: string, rig: Layout) {
         (f.kind !== "actuator" && f.kind !== "computer")
       )
         continue;
-      db.constructionFlightFitting.id.update({
+      updatePart(db, "constructionFlightFitting", {
         ...f,
         availability: 1,
         revision: f.revision + 1n,
       });
     }
-    db.constructionFlightBinding.shipId.update({
+    updatePart(db, "constructionFlightBinding", {
       ...binding,
       revision: binding.revision + 1n,
     });

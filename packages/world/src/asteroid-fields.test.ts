@@ -10,6 +10,7 @@ import {
   MAP_WORKSPACE,
   type AsteroidField,
 } from "@sidereal/content/system-map";
+import { isMassive } from "@sidereal/sim/rock-carving";
 import { constructionHash } from "@sidereal/sim/construction-transactions";
 import { fieldRocksInCell } from "@sidereal/sim/asteroid-fields";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
@@ -20,6 +21,7 @@ import {
 import {
   clearCompiledFieldCache,
   depleteFieldRock,
+  massiveFieldRocksAlong,
   nearbyFieldPhysicsBodies,
   nearbyFieldRocksForMover,
   stepFieldRespawns,
@@ -543,4 +545,67 @@ test("60 ships inside a procedural ring are all stopped by their own nearest roc
     rockStateUpdates: 0,
     rockStateDeletes: 0,
   });
+});
+
+test("supercruise finds every massive rock on its way, and never looks in a field of small ones", () => {
+  const way = (maxRadius: number) => {
+    clearCompiledFieldCache();
+    const { ctx, db } = makeDb(),
+      doc = newSystemMap("sys-big");
+    doc.radius = 50_000;
+    doc.fields = [
+      {
+        ...newAsteroidField("big", 0, 0),
+        procedural: true,
+        shape: "ring",
+        innerRadius: 2000,
+        outerRadius: 10_000,
+        arcStartRad: 0,
+        arcSweepRad: Math.PI * 2,
+        depth: 10,
+        density: 60,
+        minRadius: 10,
+        maxRadius,
+        seed: 7,
+        resources: [],
+        finds: [],
+      },
+    ];
+    applySystemMap(ctx, {
+      documentJson: JSON.stringify(doc),
+      expectedRevision: 0n,
+      sourceFingerprint: constructionHash("[]"),
+      operationId: "apply-big",
+    });
+    const from = { x: -5000, y: -5000 },
+      to = { x: 2000, y: 2200 };
+    return {
+      db,
+      found: massiveFieldRocksAlong(db, "sys-big", from, to, 40),
+      from,
+      to,
+    };
+  };
+  expect(way(16).found).toEqual([]);
+  const { db, found, from, to } = way(120),
+    far = Math.hypot(to.x - from.x, to.y - from.y),
+    ids = new Set(found.map(({ id }) => id));
+  expect(found.length).toBeGreaterThan(0);
+  expect(found.every(({ radius }) => isMassive(radius))).toBe(true);
+  // The same way in short pieces misses nothing either.
+  for (let i = 0; i < 20; i++) {
+    const at = (n: number) => ({
+      x: from.x + ((to.x - from.x) * n) / 20,
+      y: from.y + ((to.y - from.y) * n) / 20,
+    });
+    for (const { id } of massiveFieldRocksAlong(
+      db,
+      "sys-big",
+      at(i),
+      at(i + 1),
+      40,
+    ))
+      expect(ids).toContain(id);
+  }
+  expect(far).toBeGreaterThan(10_000);
 });

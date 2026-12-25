@@ -1,3 +1,4 @@
+import { shipPlan } from "./ship-parts-kept";
 import { t } from "spacetimedb/server";
 import type { Identity } from "spacetimedb";
 import {
@@ -97,9 +98,9 @@ export function readGameShipInstance<C extends GameShipAccessContext>(
   ctx: C,
   targetInstanceId: string,
 ) {
-  const instance = ctx.db.constructionInstance.id.find(
-    targetInstanceId,
-  ) as ReturnType<C["db"]["constructionInstance"]["id"]["find"]>;
+  const instance = shipPlan(ctx.db, targetInstanceId) as ReturnType<
+    C["db"]["constructionInstance"]["id"]["find"]
+  >;
   return {
     instance,
     access: (deckId: string) =>

@@ -34,6 +34,8 @@ export type TransitFlight = {
   control: Pick<SystemFlightControl, "mass" | "actuators">;
   /** A reading is missing this tick. Coast the field without burning. */
   hold?: boolean;
+  /** What stands along the way it can fly in this step. */
+  ahead?: readonly TransitObstacle[];
 };
 
 const envelope = (b: RigidBody) =>
@@ -45,16 +47,17 @@ const envelope = (b: RigidBody) =>
 export function advanceTransit(
   flights: Map<string, TransitFlight>,
   bodies: RigidBody[],
-  fixed: TransitObstacle[],
+  /** Parked ships, which the contact step leaves out. */
+  parked: readonly TransitObstacle[],
   result: SystemSpaceStep,
 ) {
   const completed = new Map(result.bodies.map((b) => [b.id, b]));
   const moved: RigidBody[] = [];
   const updates: TransitRow[] = [];
   for (const id of [...flights.keys()].sort()) {
-    const { row, ship, ceiling, turn, control, hold } = flights.get(id)!;
+    const { row, ship, ceiling, turn, control, hold, ahead } = flights.get(id)!;
     const body = bodies.find((b) => b.id === id)!;
-    const obstacles = fixed.slice();
+    const obstacles = [...parked, ...(ahead ?? [])];
     for (const other of bodies) {
       if (other.id === id || (other.solidFor && !other.solidFor.has(id)))
         continue;

@@ -316,7 +316,9 @@ describe("ships", () => {
           Object.entries(everything())
             .map(([n, rows]) => [n, rows.filter((r) => r.includes(id!))])
             .filter(
-              ([n, rows]) => rows!.length && !/lifecycle/i.test(n as string),
+              ([n, rows]) =>
+                // The mark counts on, so a ship that comes back never has an old number.
+                rows!.length && !/lifecycle|viewMark/i.test(n as string),
             ),
         );
     const before = own();

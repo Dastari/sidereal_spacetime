@@ -1,0 +1,64 @@
+import { Identity } from "spacetimedb";
+import { expect, test, vi } from "vitest";
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
+import { transitStep } from "@sidereal/sim/supercruise";
+import { DEFAULT_JUMP_GATE_SPEC } from "@sidereal/sim/transit-gate";
+import { cruiseObstacles } from "./cruise-obstacles";
+import { AUTOPILOT } from "./ship-autopilot";
+
+const owner = Identity.fromString("1".repeat(64)),
+  systemId = "sys";
+/** One ship at the origin, on its way north. */
+function world({ stage = "public", stationY = 6000, gateY = 1e6 } = {}) {
+  const host = {
+      stationId: "station",
+      planId: "keystone",
+      planRevision: 1,
+      systemId,
+      x: -150,
+      y: stationY,
+      heading: 0,
+      stage,
+    },
+    in_ = (rows: object[]) => ({ by_system: { filter: () => rows } });
+  const db: any = {
+    ship: { id: { find: () => ({ owner }) } },
+    stationPlanHost: { ...in_([host]), stationId: { find: () => host } },
+    stationTester: { owner: { find: () => undefined } },
+    transitGateStructure: in_([
+      {
+        gateId: "gate",
+        x: 0,
+        y: gateY,
+        specJson: JSON.stringify(DEFAULT_JUMP_GATE_SPEC),
+      },
+    ]),
+    systemMapDefinition: { id: { find: () => undefined } },
+  };
+  const ship = { shipId: "ship", x: 0, y: 0, heading: 0 };
+  return transitStep(
+    ship,
+    { speed: 200_000, initialHeading: 0 },
+    200,
+    0,
+    20,
+    cruiseObstacles(db, systemId, ship, 20),
+  );
+}
+
+test("supercruise ends in front of a station or a gate that it reaches in this step", () => {
+  const station = world();
+  expect(station.reason).toBe("Traffic");
+  expect(station.y).toBeGreaterThan(5000);
+  expect(station.y).toBeLessThan(6000);
+  const gate = world({ stationY: 1e6, gateY: 8000 });
+  expect(gate).toMatchObject({ reason: "Traffic", speed: 0 });
+  expect(gate.y).toBeCloseTo(8000 - AUTOPILOT.gateM - 24);
+});
+
+test("it flies on when they are farther away, switched off or still a secret", () => {
+  for (const at of [{ stationY: 1e6 }, { stage: "off" }, { stage: "testers" }])
+    expect(world(at)).toMatchObject({ reason: "", y: 10_000 });
+});

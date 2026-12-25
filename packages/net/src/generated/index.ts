@@ -69,6 +69,7 @@ import CancelShipJumpDriveReducer from "./cancel_ship_jump_drive_reducer";
 import CancelShipTransitReducer from "./cancel_ship_transit_reducer";
 import CancelStationBerthReducer from "./cancel_station_berth_reducer";
 import CaptureConstructionBlueprintReducer from "./capture_construction_blueprint_reducer";
+import CarveRockReducer from "./carve_rock_reducer";
 import ChangeFactoryOrderReducer from "./change_factory_order_reducer";
 import ChangeShipReducer from "./change_ship_reducer";
 import ChooseDialogueReducer from "./choose_dialogue_reducer";
@@ -229,6 +230,7 @@ import SelectCharacterReducer from "./select_character_reducer";
 import SellBulkGoodsReducer from "./sell_bulk_goods_reducer";
 import SellContrabandReducer from "./sell_contraband_reducer";
 import SellShipCargoReducer from "./sell_ship_cargo_reducer";
+import SellShipToYardReducer from "./sell_ship_to_yard_reducer";
 import SellShopItemReducer from "./sell_shop_item_reducer";
 import SetAfterburnerReducer from "./set_afterburner_reducer";
 import SetArenaAmmoReducer from "./set_arena_ammo_reducer";
@@ -471,6 +473,7 @@ import OwnTargetIntelRow from "./own_target_intel_table";
 import OwnTestItemsRow from "./own_test_items_table";
 import OwnTractorBeamLinksRow from "./own_tractor_beam_links_table";
 import OwnWorldAdmissionRow from "./own_world_admission_table";
+import OwnYardOffersRow from "./own_yard_offers_table";
 import PublishedItemDefinitionsRow from "./published_item_definitions_table";
 import ReachableStationContainerPoliciesRow from "./reachable_station_container_policies_table";
 import VisibleAbilityCuesRow from "./visible_ability_cues_table";
@@ -1619,6 +1622,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnWorldAdmissionRow),
+  ownYardOffers: __table({
+    name: 'own_yard_offers',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnYardOffersRow),
   publishedItemDefinitions: __table({
     name: 'published_item_definitions',
     indexes: [
@@ -2064,6 +2074,7 @@ const reducersSchema = __reducers(
   __reducerSchema("cancel_ship_transit", CancelShipTransitReducer),
   __reducerSchema("cancel_station_berth", CancelStationBerthReducer),
   __reducerSchema("capture_construction_blueprint", CaptureConstructionBlueprintReducer),
+  __reducerSchema("carve_rock", CarveRockReducer),
   __reducerSchema("change_factory_order", ChangeFactoryOrderReducer),
   __reducerSchema("change_ship", ChangeShipReducer),
   __reducerSchema("choose_dialogue", ChooseDialogueReducer),
@@ -2224,6 +2235,7 @@ const reducersSchema = __reducers(
   __reducerSchema("sell_bulk_goods", SellBulkGoodsReducer),
   __reducerSchema("sell_contraband", SellContrabandReducer),
   __reducerSchema("sell_ship_cargo", SellShipCargoReducer),
+  __reducerSchema("sell_ship_to_yard", SellShipToYardReducer),
   __reducerSchema("sell_shop_item", SellShopItemReducer),
   __reducerSchema("set_afterburner", SetAfterburnerReducer),
   __reducerSchema("set_arena_ammo", SetArenaAmmoReducer),

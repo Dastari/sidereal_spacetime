@@ -15,6 +15,7 @@
  * Structure hits (walls, hull, glass, hatches) are recorded on the impact row only: prefab ships
  * have no pressure/breach model, and per-tile hull hp is deferred.
  */
+import { shipPart, updatePart } from "./ship-parts-kept";
 import { weaponPassesOver } from "./developer-safety";
 import { stationDeckOf } from "./station-visit";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
@@ -24,6 +25,7 @@ import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { shipToWorld, type EvaShipModel } from "@sidereal/sim/eva";
+import { GUN_PLATFORM } from "@sidereal/sim/gun-platform";
 import { EVA_SUIT_RESOURCES, evaExposureKind } from "@sidereal/sim/eva-suit";
 import { isBreathablePressure } from "@sidereal/sim/compartment-pressure";
 import { characterInteriorExposure, isAirUnsafe } from "./compartment-pressure";
@@ -63,6 +65,7 @@ import { takeStrike } from "./first-shot";
 import type { Strike } from "@sidereal/sim/first-shot";
 
 import { bodyInStance } from "./crew-stance";
+import { isShipCrew } from "./ship-crew-access";
 import { activeCharacterFor } from "./active-character";
 import { isQuantumTankPart } from "@sidereal/content/jump-parts";
 import { interruptJumpDriveOnHit, spillQuantumFuel } from "./gate-hold";
@@ -389,7 +392,10 @@ export function shipHullPercent(
   if (!binding) return -1;
   let hp = 0,
     total = 0;
+  // Every hit on a gun platform goes on to its reactor, and nothing else ends it.
+  const core = !!ctx.db.defensePlatform?.shipId.find(shipId);
   for (const mount of binding.doc.mounts) {
+    if (core && !mount.component.startsWith("reactor.")) continue;
     const pristine =
       prefabComponentDefinition(mount.component, binding.catalog)?.integrity
         .hp ?? 0;
@@ -524,10 +530,12 @@ export function damageComponent(
   const row = ctx.db.shipComponentDamage.id.find(id);
   const maxHp = row?.maxHp ?? definition.integrity.hp;
   const before = row?.hp ?? maxHp;
+  const platform = !!ctx.db.defensePlatform?.shipId.find(shipId);
   const hp = Math.max(
     0,
     before -
-      componentHitDamage(damage, definition.integrity.armor, armorMultiplier),
+      componentHitDamage(damage, definition.integrity.armor, armorMultiplier) *
+        (platform ? GUN_PLATFORM.damageShare : 1),
   );
   const applied = before - hp;
   const state = componentDamageState(
@@ -537,9 +545,7 @@ export function damageComponent(
   );
   if (applied > 0) {
     // Nobody can come back to a computer's warship: it is lost once, not with every hit on its wreck.
-    const wreckAlready =
-      !!ctx.db.defensePlatform?.shipId.find(shipId) &&
-      isShipDestroyed(ctx, shipId, binding);
+    const wreckAlready = platform && isShipDestroyed(ctx, shipId, binding);
     ctx.db.shipTow?.shipId.delete(shipId);
     // Wear is no hit: a pushed reactor may fill the jump drive.
     if (
@@ -874,7 +880,9 @@ export function stepDamage(ctx: Context) {
   }
   const tick = now / 50_000n;
   for (const [shipId, damage] of ships) {
-    const fitted = ctx.db.constructionFlightBinding?.shipId.find(shipId),
+    const fitted =
+        ctx.db.constructionFlightBinding &&
+        shipPart(ctx.db, "constructionFlightBinding", shipId),
       state = `${fitted?.instanceRevision}/${fitted?.revision}/${damage}`;
     if (
       SETTLED_DAMAGE.get(shipId) === state &&
@@ -964,13 +972,13 @@ export function setMountAvailability(
       (f.kind !== "actuator" && f.kind !== "computer")
     )
       continue;
-    db.constructionFlightFitting.id.update({
+    updatePart(db, "constructionFlightFitting", {
       ...f,
       availability,
       revision: f.revision + 1n,
     });
   }
-  db.constructionFlightBinding.shipId.update({
+  updatePart(db, "constructionFlightBinding", {
     ...binding,
     revision: binding.revision + 1n,
   });
@@ -1024,9 +1032,13 @@ export function componentDamageView(ctx: ReadContext) {
   const ships = new Set(
     [...ctx.db.ship.by_owner.filter(ctx.sender)].map((ship) => ship.id),
   );
-  // Fault Finder (#471) also reads the ship of somebody else, while aboard.
+  // Fault Finder (#471) and the crew (#337) also read the ship of somebody else, while aboard.
   const actor = activeCharacterFor(ctx.db, ctx.sender);
-  if (actor?.shipId && hasTalent(ctx.db, actor.id, "fault-finder"))
+  if (
+    actor?.shipId &&
+    (hasTalent(ctx.db, actor.id, "fault-finder") ||
+      isShipCrew(ctx, actor, actor.shipId))
+  )
     ships.add(actor.shipId);
   for (const shipId of ships)
     for (const r of ctx.db.shipComponentDamage.by_ship.filter(shipId))

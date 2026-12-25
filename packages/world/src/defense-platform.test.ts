@@ -3,9 +3,13 @@ vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
 vi.mock("./prefab-ship-authority", () => ({ installPrefabShip: vi.fn() }));
+const stepPlatformDefense = vi.hoisted(() => vi.fn());
 vi.mock("./ship-mount-activation", () => ({
   readShipArmament: () => ({}),
-  stepPlatformDefense: vi.fn(),
+  stepPlatformDefense,
+}));
+vi.mock("./faction-relations", () => ({
+  enemyShip: (_: any, __: string, id: string) => id === "at-war",
 }));
 const restoreHull = vi.hoisted(() => vi.fn(() => ({ components: 12 })));
 vi.mock("./ship-rearm", () => ({ restoreHull }));
@@ -52,6 +56,7 @@ function rig(others: any[] = [], receipt = true) {
       },
     ]),
     defensePlatformBerth: table("shipId", []),
+    shipDefense: table("shipId", []),
     shipWorldMotion: table("shipId", [drifted, ...others]),
     systemBody: table("id", []),
     bodyWorldMotion: table("bodyId", []),
@@ -96,6 +101,25 @@ test("without a receipt it holds the pose it has", () => {
     x: drifted.x,
     y: drifted.y,
   });
+});
+test("it shoots back at whoever hit it, for a while, and leaves the others alone", () => {
+  const { ctx, db } = rig();
+  db.shipDefense.insert({
+    shipId: "station",
+    attacker: "hauler",
+    untilMicros: 60_000_000n,
+  });
+  const hostile = (id: string) => {
+    stepDefensePlatforms(ctx);
+    return stepPlatformDefense.mock.lastCall![2](id);
+  };
+  expect(["hauler", "passer", "at-war"].map(hostile)).toEqual([
+    true,
+    false,
+    true,
+  ]);
+  ctx.timestamp.microsSinceUnixEpoch = 61_000_000n;
+  expect(hostile("hauler")).toBe(false);
 });
 test("operator restore repairs and returns it to rest once", () => {
   const { ctx, db } = rig();

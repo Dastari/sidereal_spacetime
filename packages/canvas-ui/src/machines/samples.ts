@@ -16,6 +16,8 @@ import {
   type Product,
 } from "@sidereal/content/industry-core";
 import {
+  loadManual,
+  manualRoom,
   stepFactory,
   type Link,
   type Plant,
@@ -325,7 +327,7 @@ export function createMachineBench(o: BenchOptions) {
   const recipe = () => catalog.get(plant.target)!.recipe!;
   const used = (bin: Bill) => Object.values(bin).reduce((a, b) => a + b, 0);
   /** Batches the loaded stock and the free output allow. A recipe with several
-   * ingredients is loaded one batch at a time through the single slot. */
+   * ingredients can be loaded while it runs. */
   const available = () => {
     const parts = Object.entries(recipe().inputs);
     const free = Math.floor(
@@ -345,15 +347,11 @@ export function createMachineBench(o: BenchOptions) {
     status = undefined;
   };
   function load(id: string, quantity = Infinity) {
-    const other = Object.keys(plant.input).some(
-      (x) => x !== id && plant.input[x],
-    );
-    if (!recipe().inputs[id] || other) return;
-    const have = plant.input[id] ?? 0;
-    const n = Math.min(quantity, bag[id] ?? 0, profile.bufferUnits - have);
+    const { inputs } = recipe();
+    const n = Math.min(quantity, bag[id] ?? 0, manualRoom(plant, inputs, id));
     if (n <= 0) return;
     bag[id] -= n;
-    plant.input[id] = have + n;
+    loadManual(plant, inputs, id, n);
     if (!asked) status = undefined;
   }
   /** Return the slot, the part-built batch and the running batch to the player. */
