@@ -13,6 +13,7 @@ import { top } from "./builders";
 import { FED_SENTINEL } from "./sentinel";
 export { FED_SENTINEL };
 import { WATCH_SHIPS } from "./common-watch";
+import { WAYFARER_ACCESS_SOURCE } from "../wayfarer-access-profile";
 import { WAYFARER_PLAN } from "./wayfarer-plan";
 import { PETREL_PLAN } from "./petrel-plan";
 import { CREST_PLAN } from "./crest-plan";
@@ -167,4 +168,38 @@ export function prefabById(
     WATCH_SHIPS.find(named) ??
     SHIP_PLANS.find(named)
   );
+}
+
+/**
+ * The first revision with the outside of today: hull, airlocks, and the doors and buttons in the hull.
+ * A design that is not listed never changed it. `older-ship-plans.test.ts` in `packages/world` compares
+ * every revision that a flying ship may still have.
+ */
+const OUTSIDE_SINCE: Readonly<Record<string, number>> = {
+  "fed.s.wren": 7,
+  "fed.l.bastion": 5,
+  "rj.m.marauder": 5,
+  "fed.m.wayfarer": 3,
+};
+/**
+ * The document that shows the outside of a published ship of this revision. A new revision of a plan
+ * reaches the page long before the ships that fly are rebuilt to it (#1603), so an older one is found
+ * too as long as its outside is the same. Inside it may differ: for a ship that one is aboard of, take
+ * its own document. Undefined: this page does not know it.
+ */
+export function publishedPrefab(
+  id: string,
+  revision: bigint,
+): ShipPrefabDocumentV1 | undefined {
+  if (
+    id === WAYFARER_ACCESS_SOURCE.id &&
+    revision === BigInt(WAYFARER_ACCESS_SOURCE.revision)
+  )
+    return WAYFARER_ACCESS_SOURCE;
+  const doc = prefabById(id, revision);
+  if (!doc || revision > BigInt(doc.revision)) return undefined;
+  return revision === BigInt(doc.revision) ||
+    revision >= BigInt(OUTSIDE_SINCE[id] ?? 1)
+    ? doc
+    : undefined;
 }

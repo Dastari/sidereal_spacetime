@@ -541,6 +541,9 @@ it("reports and applies a newer design revision to a player-changed ship, or ref
   const compatible = {
     ...WREN_PLAN,
     revision: WREN_PLAN.revision + 1,
+    mounts: WREN_PLAN.mounts.map((m) =>
+      m.id === "coolant" ? { ...m, id: "old-coolant" } : m,
+    ),
   };
   const okCounter: ShipsAtCounter = JSON.parse(
     world.harness.withReducerTx(session.auth, (ctx) =>
@@ -577,6 +580,25 @@ it("reports and applies a newer design revision to a player-changed ship, or ref
     upgradeChangedShip(ctx, okArgs, compatible),
   );
   expect(state()).toBe(afterUpgrade);
+
+  // 3. The ship is now of a plan that this server no longer has at hand. What the next one does
+  // away with goes, and is not taken for a wish of the owner (#1603).
+  expect(afterDoc.mounts.map((m) => m.id)).toContain("old-coolant");
+  const next = { ...WREN_PLAN, revision: WREN_PLAN.revision + 2 };
+  const nextArgs = {
+    shipId: S,
+    expectedInstanceRevision: instance().revision,
+    operationId: `upgrade-next-${++operations}`,
+  };
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    upgradeChangedShip(ctx, nextArgs, next),
+  );
+  const nextDoc = shipPrefabBinding(db(), S)!.doc;
+  expect(nextDoc.revision).toBe(next.revision);
+  expect(nextDoc.mounts.map((m) => m.id)).not.toContain("old-coolant");
+  expect(
+    nextDoc.mounts.filter((m) => m.component === "crew-bunk.sm"),
+  ).toHaveLength(2);
 }, 120_000);
 
 it("keeps added hull tiles sealed, updates collision, mass, thrust, visibility, and berth fit after a paid change (#940)", () => {
