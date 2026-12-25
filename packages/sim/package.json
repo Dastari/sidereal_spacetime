@@ -33,6 +33,7 @@
     "./station-jobs": "./src/station-jobs.ts",
     "./station-shops": "./src/station-shops.ts",
     "./station-economy": "./src/station-economy.ts",
+    "./economy-graph": "./src/economy-graph.ts",
     "./station-delivery-ship": "./src/station-delivery-ship.ts",
     "./contraband": "./src/contraband.ts",
     "./supercruise": "./src/supercruise.ts",
