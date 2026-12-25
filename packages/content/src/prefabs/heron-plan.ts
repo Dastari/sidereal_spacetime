@@ -140,6 +140,7 @@ export const HERON_PLAN: ShipPrefabDocumentV1 = prefab({
     module("shield", "shield-generator.md", [4, -7], "port"),
     module("life", "life-support.lg", [1, 2], "fore"),
     module("oxygen", "oxygen-tank.md", [6, 7], "starboard"),
+    module("ammo", "magazine.ballistic.sm", [2, 6], "starboard"),
     module("engineer", "console.engineering.sm", [4, 6], "port"),
     module("bunk-a", "crew-bunk.sm", [18, 4], "starboard"),
     module("bunk-b", "crew-bunk.sm", [18, 1], "fore"),

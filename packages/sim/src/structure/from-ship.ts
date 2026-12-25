@@ -6,6 +6,7 @@ import {
   placeMountTile,
   roomFinish,
   volumeGeometry,
+  prefabPilotChair,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
@@ -15,6 +16,7 @@ import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { shownMarkings } from "@sidereal/content/display-names";
 import { TEXELS, type Pt2 } from "./layers";
 import { blunt } from "./outline";
+import { LOGIC_PANEL_HEIGHT_M } from "../ship-logic-model";
 import type { StructureInput, StructureMount } from "./build";
 
 const WORKS = new Set([
@@ -81,7 +83,44 @@ const COCKPITS: Record<string, StructureInput["cockpit"]> = {
   "cw.s.shuttle-plan": "canopy",
   "ind.s.shuttle-plan": "canopy",
   "cry.s.shuttle-plan": "canopy",
+  "fed.xs.fighter-plan": "hood",
+  "rj.xs.fighter-plan": "hood",
+  "au.xs.fighter-plan": "hood",
+  "cw.xs.fighter-plan": "hood",
+  "ind.xs.fighter-plan": "hood",
+  "cry.xs.fighter-plan": "hood",
 };
+/** What stands at the front of a fighter, from its plan. */
+function tubOf(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): StructureInput["tub"] {
+  const chair = prefabPilotChair(doc, catalog),
+    helm = doc.mounts.find(({ id }) => id === chair?.helm);
+  if (!chair || !helm) return undefined;
+  const middle = ({ at }: { at: readonly number[] }): Pt2 => [
+      at[0]! + 0.5,
+      at[1]! + 0.5,
+    ],
+    machine = doc.mounts.find(
+      ({ attach, at, id }) =>
+        attach === "interior" && id !== helm.id && at[0] === helm.at[0],
+    );
+  return {
+    seat: chair.at,
+    desk: middle(helm),
+    ...(machine && { machine: middle(machine) }),
+  };
+}
+/** Its cockpit is a hood that opens. */
+export const hasHood = ({ id }: Pick<ShipPrefabDocumentV1, "id">) =>
+  COCKPITS[id] === "hood";
+/** The button beside the hatch: its middle over the deck, and how far it stands off the wall, m. On a tub it
+ * sits on the rail under the sill, or it would hang in the air while the hood is open. */
+export const hullButton = (doc: Pick<ShipPrefabDocumentV1, "id">) =>
+  hasHood(doc)
+    ? { height: 0.68, out: 0.12 }
+    : { height: LOGIC_PANEL_HEIGHT_M, out: 0 };
 /** `cut`: the height the walls are cut at while walking, texels; without it
  * the ship is seen from outside, with its roof. */
 export function structureOfShip(
@@ -223,6 +262,7 @@ export function structureOfShip(
     ...(baseRef && { baseBox: baseRef.box, baseOutline: baseRef.outline }),
     ...(letters && { name: letters }),
     ...(COCKPITS[doc.id] && { cockpit: COCKPITS[doc.id] }),
+    ...(hasHood(doc) && { tub: tubOf(doc, catalog) }),
     ...(doc.theme === "aurelian" && { crystals: true }),
     ...(doc.theme === "riftjack" && { patched: true }),
     floor: FLOOR,

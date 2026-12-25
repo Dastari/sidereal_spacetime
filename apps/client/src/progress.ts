@@ -111,9 +111,23 @@ export const pushedParts = (
   [...cues].flatMap(({ ability, target }) =>
     ability === "push-it" && target ? target.split(",") : [],
   );
-/** Whoever stands near enough and offers a map of this system. The server checks it again. */
+interface Offer {
+  characterId: string;
+  ability: string;
+  target: string;
+  /** Set when the server says this is offered to the player from however far. */
+  name: string;
+}
+/** Whoever throws the player a line. */
+export function lineOffer(cues: Iterable<Offer>) {
+  for (const { characterId, ability, name } of cues)
+    if (ability === "throw-line" && name) return { characterId, name };
+  return undefined;
+}
+/** Whoever stands near enough, or has mastered it, and offers a map of this system. The server
+ * checks it again. */
 export function mapOffer(
-  cues: Iterable<{ characterId: string; ability: string; target: string }>,
+  cues: Iterable<Offer>,
   me: { id: string; x: number; y: number },
   systemId: string | undefined,
   people: Iterable<{ id: string; name: string; x: number; y: number }>,
@@ -125,8 +139,10 @@ export function mapOffer(
       Math.hypot(x - me.x, y - me.y) <= ABILITY_RULES.mapReachM
     )
       near.set(id, name);
-  for (const { characterId, ability, target } of cues)
-    if (ability === "map-swap" && target === systemId && near.has(characterId))
-      return { characterId, name: near.get(characterId)! };
+  for (const { characterId, ability, target, name } of cues) {
+    const from = name || near.get(characterId);
+    if (ability === "map-swap" && target === systemId && from)
+      return { characterId, name: from };
+  }
   return undefined;
 }

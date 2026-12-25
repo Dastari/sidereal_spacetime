@@ -1,4 +1,4 @@
-"""Game export: blender -b -P export.py -- <folder>
+"""Game export: blender -b -P export.py -- <folder> [builder]     only drones whose name starts so
 
 One GLB per drone. Every part is a node with its pivot; its solids share one mesh
 whose UVs only point at a paint slot (u = (slot + 0.5) / 8), so the game draws all
@@ -16,6 +16,7 @@ import bpy
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "station_kit")]
 import designs  # noqa: E402
+import utility  # noqa: E402
 from solids import Part  # noqa: E402
 
 SLOTS = ["primary", "secondary", "trim", "metal", "dark", "accent", "emit_a", "emit_b"]
@@ -54,9 +55,17 @@ def split(me, keep, name):
     return out
 
 
-def main(folder):
+def same(me):
+    """Equal for two meshes with the same faces: they are written once."""
+    return (tuple(tuple(round(c, 5) for c in v.co) for v in me.vertices), tuple(tuple(p.vertices) for p in me.polygons), tuple(round(d.uv[0], 4) for d in me.uv_layers[0].data))
+
+
+def main(folder, only=""):
     rows = {}
-    for key, make in designs.ALL.items():
+    for key, make in {**designs.ALL, **utility.ALL}.items():
+        if not key.startswith(only):
+            continue
+        shared = {}
         bpy.ops.wm.read_factory_settings(use_empty=True)
         Part.far = True
         far = {p.name: p for p in make()["parts"]}
@@ -83,6 +92,7 @@ def main(folder):
                     if not me:
                         continue
                     me.materials.append(mat["drone-paint" if kind == "body" else "drone-light"])
+                    me = shared.setdefault((kind, same(me)), me) if key in utility.ALL else me
                     ob = bpy.data.objects.new(name, me)
                     bpy.context.collection.objects.link(ob)
                     ob.parent = node
@@ -100,4 +110,4 @@ def main(folder):
 
 
 if __name__ == "__main__":
-    main(sys.argv[sys.argv.index("--") + 1])
+    main(*sys.argv[sys.argv.index("--") + 1 :])

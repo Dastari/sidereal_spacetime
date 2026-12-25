@@ -306,6 +306,23 @@ function hanging(station: CompiledStation, mass: Mass): boolean[] {
     },
   );
 }
+/** A wall under the floor of a room that goes on on both sides of it. Nobody sees it, and
+ * its top would come up through that floor, which a hangar shows when its roof opens. */
+function buried(station: CompiledStation, mass: Mass, along: number): boolean {
+  const above = station.decks.get(mass.base + mass.decks)?.rooms ?? [],
+    [dx, dy] = mass.dir;
+  return [-0.5, 0.5].every((out) =>
+    above.some(({ polygon }) =>
+      inside(
+        [
+          mass.origin[0] + along * dx - out * dy,
+          mass.origin[1] + along * dy + out * dx,
+        ],
+        polygon,
+      ),
+    ),
+  );
+}
 function spans(metres: readonly boolean[], length: number) {
   const out: [number, number][] = [];
   metres.forEach((hangs, i) => {
@@ -441,14 +458,10 @@ export function stationFronts(
         })),
       ),
       previous = before(mass),
-      corner = corners.get(mass);
-    return {
-      at: mass.origin,
-      turn: Math.atan2(mass.dir[1], mass.dir[0]),
-      elevationM: station.decks.get(mass.base)!.elevationM,
-      length,
-      decks: mass.decks,
-      facade: composeFacade({
+      corner = buried(station, mass, length - 0.5)
+        ? undefined
+        : corners.get(mass),
+      facade = composeFacade({
         length,
         decks: halls,
         ends: ends.get(mass)!,
@@ -468,7 +481,21 @@ export function stationFronts(
           !!previous && corners.get(previous)!.kind === "glass",
           corner?.kind === "glass",
         ],
-      }),
+      });
+    return {
+      at: mass.origin,
+      turn: Math.atan2(mass.dir[1], mass.dir[0]),
+      elevationM: station.decks.get(mass.base)!.elevationM,
+      length,
+      decks: mass.decks,
+      facade: {
+        ...facade,
+        parts: facade.parts.filter(
+          ({ id, at, length }) =>
+            /^facade\.(base|keel)\./.test(id) ||
+            !buried(station, mass, at + length / 2),
+        ),
+      },
       ...(corner && { corner }),
       walls: mass.stretches.flatMap((row) =>
         row.flatMap(({ wall }) => (wall ? [wall] : [])),

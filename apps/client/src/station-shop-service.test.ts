@@ -45,6 +45,8 @@ const rows = (list: unknown[] = []) => ({
 function world(shopId: string, patch: Record<string, unknown[]> = {}) {
   const buyShopItem = vi.fn(async (_: unknown) => {}),
     sellShopItem = vi.fn(async (_: unknown) => {}),
+    sellShipCargo = vi.fn(async (_: unknown) => {}),
+    sellBulkGoods = vi.fn(async (_: unknown) => {}),
     claimTestAllowance = vi.fn(async (_: unknown) => {}),
     loadStationFreight = vi.fn(async (_: unknown) => {}),
     takeStationJob = vi.fn(async (_: unknown) => {}),
@@ -84,6 +86,8 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     reducers: {
       buyShopItem,
       sellShopItem,
+      sellShipCargo,
+      sellBulkGoods,
       claimTestAllowance,
       loadStationFreight,
       takeStationJob,
@@ -111,6 +115,8 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     connection,
     buyShopItem,
     sellShopItem,
+    sellShipCargo,
+    sellBulkGoods,
     claimTestAllowance,
     loadStationFreight,
     takeStationJob,
@@ -317,6 +323,66 @@ it("offers for resale only what is still carried", async () => {
     expectedCredits: 240n,
     expectedRevision: 41n,
   });
+});
+it("sells goods out of the ship, but not those beside its cargo grid", async () => {
+  const goods = {
+    definitionId: "rifle",
+    quality: "common",
+    credits: 600n,
+  };
+  const w = world("weapons", {
+    ownCargoResaleOffers: [
+      { ...goods, itemId: "locked", containerName: "", refusal: "In a locker" },
+      { ...goods, itemId: "crated", containerName: "Crate", refusal: "" },
+    ],
+  });
+  const [first, second] = windows.read().resale;
+  expect(first).toMatchObject({
+    itemId: "crated",
+    credits: 240,
+    cargo: "In Crate on the cargo grid",
+  });
+  expect(first.refusal).toBeUndefined();
+  expect(second).toMatchObject({
+    refusal: "Not on the cargo grid",
+    cargo: "In a locker",
+  });
+  windows.actions.sell("crated", first.credits);
+  await settled();
+  expect(w.sellShopItem).not.toHaveBeenCalled();
+  expect(w.sellShipCargo.mock.calls[0]![0]).toMatchObject({
+    itemId: "crated",
+    expectedCredits: 240n,
+  });
+});
+it("sells ore by the kilogram, as much as the shop has room and money for", async () => {
+  const ore = { definitionId: "iron-ore", quantity: 1_500, refusal: "" };
+  const shelf = (quantity: number) => ({
+    ...{ id: "o", shopId: "hull-and-paint", definitionId: "iron-ore" },
+    ...{ quality: "common", quantity, sinceMicros: 0n },
+  });
+  const offer = (quantity: number, credits: bigint) => {
+    const w = world("hull-and-paint", {
+      ownBulkOffers: [ore],
+      visibleShopShelves: [shelf(quantity)],
+      visibleStationPurse: [
+        { stationId: "s1", credits, sinceMicros: BigInt(NOW) * 1000n },
+      ],
+    });
+    return { w, item: windows.read().resale[0] };
+  };
+  const { w, item } = offer(1_200, 5_000n);
+  expect(item.bulk).toMatchObject({ have: 1_500, most: 800 });
+  expect(item.cargo).toMatch(/room for 800 kg.*makes iron ingot/i);
+  windows.actions.sell(item.itemId, item.bulk.credits(300), 300);
+  await settled();
+  expect(w.sellBulkGoods.mock.calls[0]![0]).toMatchObject({
+    ...{ definitionId: "iron-ore", quantity: 300 },
+    expectedCredits: BigInt(item.bulk.credits(300)),
+  });
+  expect(offer(2_000, 5_000n).item.refusal).toMatch(/enough/);
+  expect(offer(0, 0n).item.refusal).toMatch(/money/);
+  expect(offer(0, 50n).item.cargo).toMatch(/money for \d+ kg/);
 });
 it("shows test credits only when the server offers them, and no goods once out of reach", () => {
   world("weapons");

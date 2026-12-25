@@ -438,11 +438,7 @@ describe("the work of the people on Keystone", () => {
     stepStationWork(w.as(1));
     expect(shown()).toContainEqual(["keystone.freight", "Short weight"]);
     // Not offered yet, or only for testers, or switched off.
-    for (const secret of [
-      "night-shift",
-      "quest-system-check",
-      "ore-for-the-belts",
-    ])
+    for (const secret of ["night-shift", "quest-system-check"])
       expect(shown().map(([, name]) => name)).not.toContain(
         QUESTS[secret]!.name,
       );

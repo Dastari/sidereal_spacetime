@@ -48,9 +48,11 @@ deck-tile bulkhead patch-kit
 # Drawn from the item in the hand (industry/item_models.ts), so that both have the same colours.
 ITEMS = Path.cwd() / "assets/runtime/crew/field-items-r001/field"
 AS_ITEM = """silica carbonaceous-rock carbon-powder reinforced-polymer water-ice phase-quartz
-phase-quartz-lattice pressure-vessel patch-kit""".split()
+phase-quartz-lattice pressure-vessel patch-kit coil heat-exchanger""".split()
 # Thin plates that lie on each other: joined, they lose their sides.
 LOOSE = ("silicon-wafer",)
+# Closed with fewer, but its windings fray.
+AT_LEAST = {"coil": 1100}
 LATER = "metal-frame hull-paint slag greens quantum-canister".split()
 # Small castings travel as a stack, so they read from the high camera.
 STACKED = {
@@ -219,6 +221,8 @@ for name in LATER if part == 2 else IDS[part::parts]:
     whole, tried = me, []
     count = sum(len(p.vertices) - 2 for p in me.polygons)
     for limit in TRIANGLES:
+        if limit < AT_LEAST.get(name, 0):
+            continue
         reduced = whole
         if count > limit:
             mod = o.modifiers.new("Reduce", "DECIMATE")

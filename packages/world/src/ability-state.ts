@@ -16,6 +16,7 @@ type Db = ViewCtx<InferSchema<typeof world>>["db"];
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type WriteDb = Context["db"];
 
+const CALLED = "called-shot";
 export const abilityKey = (characterId: string, ability: string) =>
   JSON.stringify([characterId, ability]);
 
@@ -104,6 +105,29 @@ export function focusedSector(
 ) {
   const row = db.shieldFocus?.shipId.find(shipId);
   return row && row.untilMicros > now ? row.sector : undefined;
+}
+
+/** Called Shot: the part of another ship that the pilot of this one marked. */
+export function calledPart(
+  db: Partial<Pick<Db, "abilityCue" | "station">>,
+  shipId: string,
+  victimId: string,
+  now: bigint,
+) {
+  if (!db.abilityCue?.count()) return undefined;
+  const characterId = db.station?.shipId.find(shipId)?.occupantId;
+  const cue =
+    characterId && db.abilityCue.key.find(abilityKey(characterId, CALLED));
+  if (!cue || cue.untilMicros <= now) return undefined;
+  const [ship, objectId] = cue.target.split("|");
+  return ship === victimId && objectId ? { characterId, objectId } : undefined;
+}
+/** The marked part broke: the mark is over, and one who mastered it may mark at once. */
+export function calledPartBroke(ctx: Context, characterId: string) {
+  const key = abilityKey(characterId, CALLED);
+  ctx.db.abilityCue.key.delete(key);
+  if (hasTalent(ctx.db, characterId, CALLED + "+"))
+    ctx.db.abilityWait.key.delete(key);
 }
 
 /** A hit stops a medkit that works slowly. One set in advance waits on. */

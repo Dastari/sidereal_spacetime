@@ -296,7 +296,7 @@ const skills: KitPage = {
         area,
         [
           {
-            label: "At the helm. Press one to start its wait",
+            label: "At the helm: two of these. Press one to start its wait",
             height: 60,
             draw: (r) =>
               drawHelmAbilities(
@@ -304,6 +304,13 @@ const skills: KitPage = {
                 r.x,
                 r.y + 52,
                 [state("shift-shields", 0), state("redline+", 1)],
+                use,
+              ) &&
+              drawHelmAbilities(
+                ui,
+                r.x + 130,
+                r.y + 52,
+                [state("called-shot", 0)],
                 use,
               ),
           },
@@ -318,6 +325,8 @@ const skills: KitPage = {
                 "slow-dose",
                 "jury-rig",
                 "push-it",
+                "map-swap",
+                "throw-line",
               ].forEach((id, slot) =>
                 drawAbilitySlot(
                   ui,

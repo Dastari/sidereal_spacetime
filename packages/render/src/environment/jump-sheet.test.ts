@@ -1,0 +1,69 @@
+import { expect, it, vi } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
+import { createJumpSky } from "./hyperspace";
+import type { JumpMoment } from "./jump-look";
+
+it("lays the fading sky over planets and under a gate, also for a low camera", () => {
+  const ready = vi
+    .spyOn(ShaderMaterial.prototype, "isReady")
+    .mockReturnValue(true);
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    camera = new Vector3(0, 6, 0),
+    root = new TransformNode("space", scene),
+    picture = RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, scene),
+    sky = CreateSphere("sky", { diameter: 1200 }, scene);
+  new FreeCamera("camera", camera.clone(), scene);
+  sky.parent = root;
+  const clear = (name: string, x: number, y: number) => {
+    const mesh = CreateSphere(name, { diameter: 40 }, scene);
+    mesh.position.set(x, y, 0);
+    mesh.material = new StandardMaterial(name, scene);
+    mesh.material.alpha = 0.5;
+    mesh.computeWorldMatrix(true);
+    return mesh;
+  };
+  // The light of the gate is much farther away than the middle of the sheet.
+  const halo = clear("halo", 40, -230),
+    gate = clear("gate", 220, 0);
+  halo.parent = root;
+  const starfield = {
+    mesh: CreateSphere("stars", {}, scene),
+    jump: () => {},
+  } as unknown as Parameters<typeof createJumpSky>[2];
+  const jump = createJumpSky(scene, sky, starfield, {
+    nebula: picture,
+    violet: picture,
+  });
+  const tints = { tint: Vector3.One(), tint2: Vector3.One(), gas: 1 },
+    at = (moment?: JumpMoment) =>
+      jump.update(moment, { camera, heading: 0, reducedMotion: false }, tints),
+    build = (elapsed: number): JumpMoment => ({
+      ...{ phase: "build-up", elapsed, length: 3.1 },
+      ship: { length: 19.5, width: 9 },
+    });
+  const before = [halo.alphaIndex, gate.alphaIndex];
+  at(build(1));
+  const { bodies } = at(build(1));
+  expect(bodies).toBeGreaterThan(0);
+  expect(bodies).toBeLessThan(1);
+  const sheet = scene.getMeshByName("jump-sky-over")!;
+  expect(sheet.isEnabled()).toBe(true);
+  expect(halo.alphaIndex).toBeLessThan(sheet.alphaIndex);
+  expect(sheet.alphaIndex).toBeLessThan(gate.alphaIndex);
+  at(undefined);
+  expect(sheet.isEnabled()).toBe(false);
+  expect([halo.alphaIndex, gate.alphaIndex]).toEqual(before);
+  jump.dispose();
+  scene.dispose();
+  engine.dispose();
+  ready.mockRestore();
+});

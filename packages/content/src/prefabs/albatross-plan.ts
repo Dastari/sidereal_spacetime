@@ -143,6 +143,7 @@ export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
     module("coolant-b", "coolant-pump.md", [6, -7], "port"),
     module("life", "life-support.md", [1, -3], "starboard"),
     module("oxygen", "oxygen-tank.md", [5, 6], "starboard"),
+    module("ammo", "magazine.ballistic.sm", [6, 1], "aft"),
     module("engineer", "console.engineering.sm", [4, 6], "port"),
     module("load", "console.command.sm", [27, -5], "aft"),
     module("bunk-c", "crew-bunk.sm", [35, -6], "port"),

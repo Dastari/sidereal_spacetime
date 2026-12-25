@@ -390,6 +390,9 @@ export function openMachineService(
                   recipes,
                   pending,
                   refused,
+                  keeps: lineDesign(row.designId)?.public
+                    ? "Kept for you for 24 hours, then at the Freight exchange"
+                    : undefined,
                   carried: byHand
                     ? carriedStacks(connection.db).map((item) => ({
                         id: item.id,

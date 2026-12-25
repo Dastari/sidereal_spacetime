@@ -113,6 +113,13 @@ const foot: GameUIState = {
     active: false,
     waypoint: { x: 5200, y: 3100 },
   } as GameUIState["tactical"],
+  progress: {
+    characterId: "rhea",
+    experience: 5200,
+    skills: {},
+    owned: ["brace"],
+    dayBonusLeft: 640,
+  },
   account: {
     name: "rhea.calder",
     note: "Characters and ships are saved on the server.",

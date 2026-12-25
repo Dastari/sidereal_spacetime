@@ -22,7 +22,7 @@ import {
 import { weaponCycle } from "@sidereal/sim/ship-defense";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import { readShipArmament, loadRig, pilot } from "./ship-mount-activation";
-import { shipStores, consumeShipStores } from "./ship-manifest";
+import { gridRoots, shipStores, consumeShipStores } from "./ship-manifest";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import {
   archiveJson,
@@ -64,8 +64,13 @@ type Load = {
 };
 function stores(db: Reader["db"], shipId: string) {
   const counts = new Map<string, number>();
-  for (const { definitionId, quantity } of shipStores(db, shipId))
-    counts.set(definitionId, (counts.get(definitionId) ?? 0) + quantity);
+  const onGrid = gridRoots(db, shipId);
+  for (const { definitionId, quantity, rootContainerId } of shipStores(
+    db,
+    shipId,
+  ))
+    if (onGrid.has(rootContainerId))
+      counts.set(definitionId, (counts.get(definitionId) ?? 0) + quantity);
   return counts;
 }
 

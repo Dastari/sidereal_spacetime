@@ -89,12 +89,12 @@ function open(
 ) {
   const f = kitFixture(...(size as [number, number]));
   const words: string[] = [],
-    heights = new Map<string, number>(),
+    heights = new Map<string, number[]>(),
     circles: number[][] = [];
   const text = f.ui.text.bind(f.ui);
   vi.spyOn(f.ui, "text").mockImplementation((...a) => {
     words.push(a[0]);
-    heights.set(a[0], a[2]);
+    heights.set(a[0], [...(heights.get(a[0]) ?? []), a[2]]);
     return text(...a);
   });
   Object.assign(f.ui.ctx, {
@@ -106,6 +106,7 @@ function open(
   const show = (patch: Partial<GameUIState> = {}) => {
     state = { ...state, ...patch };
     words.length = circles.length = 0;
+    heights.clear();
     f.paint();
     return words;
   };
@@ -355,6 +356,7 @@ it("keeps the names of two places on one spot apart, and calls neither a waypoin
   const { show, click, heights } = open(
     {},
     {
+      x: -3e8,
       tactical: {
         ...tactical,
         // The bar with range and bearing says this one, so any "Waypoint" is on the chart.
@@ -368,10 +370,11 @@ it("keeps the names of two places on one spot apart, and calls neither a waypoin
     },
   );
   click("chart-fit");
-  const words = show();
-  expect(words).not.toContain("Waypoint");
+  show();
+  // Only the bar with the autopilot, at the bottom, says it.
+  for (const y of heights.get("Waypoint")!) expect(y).toBeGreaterThan(500);
   expect(
-    Math.abs(heights.get("KEYSTONE")! - heights.get("FAR GATE")!),
+    Math.abs(heights.get("KEYSTONE")![0]! - heights.get("FAR GATE")![0]!),
   ).toBeGreaterThan(30);
 });
 

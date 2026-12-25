@@ -77,6 +77,7 @@ import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { equipmentAppearance } from "./inventory";
 import {
   createAbilityClock,
+  lineOffer,
   mapOffer,
   progressState,
   pushedParts,
@@ -270,6 +271,7 @@ import {
   batteryNotice,
   batteryReading,
   batteryWarnings,
+  roomPower,
   useShipStores,
 } from "./ship-stores";
 import { groundTips, shipTips, spaceTips } from "./ship-tips";
@@ -304,8 +306,10 @@ import {
   rotatePersonalTractor,
   snapPersonalTractorToGrid,
   tractorBeamsForScene,
+  tractorLanding,
 } from "./tractor-beam-service";
 import { stationTips } from "./station-tips";
+import { hasGridStorage } from "./grid-storage";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
 import { stationHatches } from "@sidereal/sim/station-airlock";
@@ -745,7 +749,8 @@ export default function App({
       claim: (c) => c.reducers.claimInputControl({}),
       release: (c) =>
         c.isActive ? c.reducers.releaseInputControl({}) : Promise.resolve(),
-      onError: (e) => setError(String(e)),
+      onError: (e) => setError(cargoFailure(e)),
+      onSilent: (c) => c.disconnect(),
     });
     movementControl.current = control;
     return () => {
@@ -3081,6 +3086,7 @@ export default function App({
                 ),
     vaultPrompt:
       vaultHere && !assignment.notice && !seated && !constructionSeat,
+    lineOffer: evaBody && lineOffer(abilityCues),
     mapOffer:
       c && ready && actor?.connected && !seated && abilityCues.length
         ? mapOffer(
@@ -3410,9 +3416,7 @@ export default function App({
             droneBays: salvageBays,
             drones: [...c.db.visibleShipSalvageDrones.iter()],
             piles: pilesInSpace(c.db),
-            hold: [...c.db.ownShipCargoContainers.iter()].some(
-              (row) => row.shipId === evaShipPose.id,
-            ),
+            hold: hasGridStorage(c.db, evaShipPose.id),
             enemyNear: (() => {
               const hostileIds = new Set(
                 [...c.db.ownScannerContacts.iter()]
@@ -4735,6 +4739,12 @@ export default function App({
                         characterId,
                       }),
                     ),
+                  acceptLine: (characterId) =>
+                    void perform(() =>
+                      connection.current!.reducers.acceptLineOffer({
+                        characterId,
+                      }),
+                    ),
                   resetTalents: () => {
                     const conn = connection.current;
                     const row = conn && [...conn.db.ownProgress.iter()][0];
@@ -5649,6 +5659,7 @@ export default function App({
                 generationW: shipPower.generationW,
                 energyJ: shipPower.energyJ,
               },
+              lights: roomPower(shipStores, shipPower),
               reactors: shipStores?.reactors,
               stores: shipStores?.stores,
               damage: currentShipDamage?.map(
@@ -6399,7 +6410,8 @@ export default function App({
       onError: (e) => {
         cruise.cancel();
         refresh((v) => v + 1);
-        setError(String(e));
+        // A server that is behind takes the controls again by itself.
+        if (!isStalePower(e)) setError(cargoFailure(e));
       },
       onStalled: (c) => {
         clearControlsRef.current();
@@ -7259,6 +7271,17 @@ export default function App({
     onPresentation,
     canvasElement,
   ]);
+  // A crate in the own beam shows where it comes to stand when it is set down.
+  const landingShown = useRef(false);
+  useEffect(() => {
+    // The cargo editor shows its own crate in the same way.
+    if (servicePanel === "cargo") return;
+    const db = connection.current?.isActive && connection.current.db;
+    const landing = db ? tractorLanding(db) : undefined;
+    if (landing) view.current?.previewCargo(landing.row, !landing.refusal);
+    else if (landingShown.current) view.current?.clearCargoPreview();
+    landingShown.current = !!landing;
+  });
   // No React/DOM player interface: this child owns pointer/SDK lifecycles only.
   // One gesture serves both furnishing crates (owner only) and placed coloured
   // cargo containers, whose move access the server decides on submit.

@@ -327,6 +327,32 @@ describe("what the station gives and takes", () => {
     expect(crate("goods", frames)["metal-frame"]).toBeGreaterThan(380);
     expect(crate("ore", frames)).toEqual({});
   });
+
+  test("belts without a machine sort mixed ore into its crates, and then rest", () => {
+    const lineId = `${STATION}/keystone-sorting`;
+    operator("operatorPlaceFactoryLine", {
+      instanceId: STATION,
+      designId: "keystone-sorting",
+    });
+    for (const definitionId of ["iron-ore", "nickel-ore", "copper-ore"])
+      operator("operatorSupplyFactoryLine", {
+        lineId,
+        storeId: "ore",
+        definitionId,
+        quantity: 100,
+      });
+    pass(1_000_000n);
+    pass(HOUR);
+    expect(
+      ["ore", "iron", "nickel", "goods"].map((store) => crate(store, lineId)),
+    ).toEqual([
+      {},
+      { "iron-ore": 100 },
+      { "nickel-ore": 100 },
+      { "copper-ore": 100 },
+    ]);
+    expect([...db().factoryWake.iter()]).toEqual([]);
+  });
 });
 
 describe("the hand machines of the hall", () => {
@@ -388,6 +414,33 @@ describe("the hand machines of the hall", () => {
     expect(ingots).toBe(8);
     // It is empty again.
     order(bo);
+  });
+  test("a day after its owner was there, a machine is free and their goods wait in the freight", () => {
+    operator("operatorPlaceFactoryLine", {
+      instanceId: STATION,
+      designId: "keystone-benches",
+    });
+    timers();
+    const ada = visitor("Ada", false, 91.5, 49.9);
+    const bo = visitor("Bo", false, 91.5, 49.9);
+    give(ada, { "iron-ore": 15 });
+    order(ada);
+    load(ada, 15);
+    pass(23n * HOUR);
+    expect(() => order(bo)).toThrow("Somebody else's goods");
+    pass(2n * HOUR);
+    order(bo);
+    const waiting = [
+      ...db().stationFreight.by_character.filter(ada.characterId),
+    ].map((row) => [row.stationId, row.definitionId, row.quantity]);
+    // One batch of ten is done; the other five never made a batch.
+    expect(waiting.sort()).toEqual([
+      [STATION, "iron-ingot", 8],
+      [STATION, "iron-ore", 5],
+    ]);
+    expect([
+      ...db().stationFreight.by_character.filter(bo.characterId),
+    ]).toEqual([]);
   });
 });
 

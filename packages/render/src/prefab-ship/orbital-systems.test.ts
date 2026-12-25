@@ -5,6 +5,7 @@ import { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { playback } from "../orbital-motion";
+import { roomPowerLight } from "./running-dark";
 import { bindCabinBounce, type CabinBounce } from "./orbital-bounce";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { createStaticMaterialFreeze } from "../static-material-freeze";
@@ -60,4 +61,17 @@ it("freezes CabinBounce materials in steady state and still updates uniforms on 
     freeze.dispose();
     mesh.subMeshes[0].setEffect(null);
   }
+});
+
+it("rooms go dim on the last of the batteries and dark without power, and do not flicker", () => {
+  const light = roomPowerLight();
+  // A ship seen for the first time shows as it is.
+  expect({ ...light("low", 0, 0) }).toEqual({ amount: 0.9, out: 0 });
+  // Supply on the edge: the rooms keep their light for three seconds.
+  expect(light("normal", 1, 1).amount).toBe(0.9);
+  expect(light("normal", 3, 1).amount).toBe(0);
+  // Loss of all power does not wait, and fades in.
+  const { amount, out } = light("out", 3.3, 0.3);
+  expect([amount, out]).toEqual([0.5, 0.5]);
+  expect({ ...light("out", 4, 0.7) }).toEqual({ amount: 1, out: 1 });
 });

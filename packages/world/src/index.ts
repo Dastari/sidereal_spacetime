@@ -604,6 +604,8 @@ import {
 } from "./station-hosting-tables";
 import * as stationHosting from "./station-hosting";
 import * as stationShops from "./station-shops";
+import * as bulkSale from "./bulk-sale";
+import * as shipCargoSale from "./ship-cargo-sale";
 import { stepStationEconomy } from "./station-economy";
 import {
   stepDeliveryShips,
@@ -646,6 +648,8 @@ import {
 import * as wallet from "./wallet";
 import * as walletTables from "./wallet-tables";
 import {
+  ownBulkOfferProjection,
+  ownCargoResaleOfferProjection,
   ownResaleOfferProjection,
   visibleStationDeliveryProjection,
   visibleStationPurseProjection,
@@ -2640,6 +2644,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     shipMountActivations.stepShipDefense(ctx);
     stepDefensePlatforms(ctx, previous?.last);
     shipMountActivations.stepMissileLocks(ctx);
+    shipMountActivations.stepWeaponCooling(ctx, previous?.last);
     shipMountActivations.stepRailCharges(ctx);
     missiles.stepMissileFlights(ctx);
     stationHatches.stepStationHatches(ctx);
@@ -2878,6 +2883,11 @@ export const readyAbility = db.reducer(
 export const acceptMapOffer = db.reducer(
   { characterId: t.string() },
   auth.gameAction(alive(abilities.acceptMap), true),
+);
+/** Additive (#471): hold on to the line somebody throws you from an airlock. */
+export const acceptLineOffer = db.reducer(
+  { characterId: t.string() },
+  auth.gameAction(alive(abilities.acceptLine), true),
 );
 export const transferLiquid = db.reducer(
   {
@@ -5618,6 +5628,18 @@ export const ownResaleOffers = db.view(
   t.array(ownResaleOfferProjection),
   auth.gameView(stationShops.ownResaleOffers),
 );
+/** Additive (#1241): what the docked ships of the player hold for these shops. */
+export const ownCargoResaleOffers = db.view(
+  { name: "own_cargo_resale_offers", public: true },
+  t.array(ownCargoResaleOfferProjection),
+  auth.gameView(shipCargoSale.ownCargoResaleOffers),
+);
+/** Additive (#924): ore and metal of the player that these shops buy by the kilogram. */
+export const ownBulkOffers = db.view(
+  { name: "own_bulk_offers", public: true },
+  t.array(ownBulkOfferProjection),
+  auth.gameView(bulkSale.ownBulkOffers),
+);
 export const visibleStationPurse = db.view(
   { name: "visible_station_purse", public: true },
   t.array(visibleStationPurseProjection),
@@ -5761,6 +5783,27 @@ export const sellShopItem = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(stationShops.sellShopItem), true),
+);
+/** Additive (#1241): sell out of a container on the cargo grid of a docked ship. */
+export const sellShipCargo = db.reducer(
+  {
+    shopId: t.string(),
+    itemId: t.string(),
+    expectedCredits: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipCargoSale.sellShipCargo), true),
+);
+/** Additive (#924): sell so many kilograms of one ore or metal. */
+export const sellBulkGoods = db.reducer(
+  {
+    shopId: t.string(),
+    definitionId: t.string(),
+    quantity: t.u32(),
+    expectedCredits: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(bulkSale.sellBulkGoods), true),
 );
 /** Additive (#718): what a hidden place right beside the player offers. */
 export const ownContrabandOffers = db.view(

@@ -40,6 +40,7 @@ import {
 import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
 import { G, type Pt } from "@sidereal/content/construction-grammar";
 import {
+  COMMAND_POST,
   PILOT_APPROACH_OFFSET_M,
   deckApproachZones,
   deriveInterior,
@@ -51,6 +52,7 @@ import {
   readShipPrefab,
   volumeGeometry,
   type DerivedDoor,
+  type DerivedInterior,
   type MountPlacement,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
@@ -158,6 +160,17 @@ const turned = (quarterTurns: number) => FACINGS[(quarterTurns + 4) % 4];
 /** The quarter nearest to a direction in the plan. */
 const facingOf = (x: number, y: number) =>
   turned(Math.round((Math.atan2(y, x) * 2) / Math.PI));
+
+/** How a piece of furniture is drawn: its name in the ship, and the side people use. */
+const drawnFurniture = (
+  s: DerivedInterior["sockets"][number],
+  index: number,
+) => ({
+  drawnAs: `furnishing:${s.fixture ?? `${s.room}:${index}`}`,
+  front: turned(
+    FACINGS.indexOf(s.facing) + interiorArtQuarterTurns(s.designId),
+  ),
+});
 
 const componentIndexes = new Map<
   string,
@@ -351,8 +364,11 @@ export function prefabShipObjects(
   const out: PrefabShipObject[] = [];
   // Without a chair in front of it the helm console is drawn as one, and shows its other side.
   const helmChair = !interior.sockets.some(
-    (s) => s.fixture && s.designId === "shipyard.equipment.pilot-seat",
-  );
+      (s) => s.fixture && s.designId === "shipyard.equipment.pilot-seat",
+    ),
+    // In a command post the curved desk is the helm console.
+    post = interior.sockets.findIndex((s) => s.designId === COMMAND_POST),
+    desk = post >= 0 && drawnFurniture(interior.sockets[post], post);
   for (const m of doc.mounts) {
     const spec = catalog.get(m.component);
     const p = placeMount(m, spec, geoms, doc);
@@ -397,6 +413,7 @@ export function prefabShipObjects(
           : m.attach === "face"
             ? turned(p.quarterTurns + 2)
             : undefined,
+      ...(m.component === "console.navigation.sm" && desk),
     });
   }
   const floor = G.deck.floorTopTexels * TEXEL;
@@ -439,13 +456,10 @@ export function prefabShipObjects(
       ],
       blocks: !s.control,
       station: s.control ? "pilot" : null,
-      drawnAs:
-        s.designId === "cargo.standard.medium"
-          ? `${s.room}:${n}`
-          : `furnishing:${s.fixture ?? `${s.room}:${index}`}`,
-      front: turned(
-        FACINGS.indexOf(s.facing) + interiorArtQuarterTurns(s.designId),
-      ),
+      ...drawnFurniture(s, index),
+      ...(s.designId === "cargo.standard.medium" && {
+        drawnAs: `${s.room}:${n}`,
+      }),
     });
   }
   for (const d of interior.doors) {

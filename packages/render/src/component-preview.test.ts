@@ -16,12 +16,13 @@ test("a picture shows the front of a piece, and what stands behind its glass", (
     cover = new Float32Array([1, 1, 1, 1, 0.2, 0.2]);
   for (const at of [0, 3]) colors[at] = 1;
   for (const at of [6, 9]) colors[at + 2] = 1;
-  const middle = (turns: number) => {
+  const middle = (turns: number, more: number[] = []) => {
+    const shape = new Float32Array([...positions, ...more]);
     const pixels = new Uint8ClampedArray(544 * 288 * 4);
     drawComponent(
-      positions,
-      colors,
-      new Float32Array(positions.length),
+      shape,
+      new Float32Array([...colors, ...more.map(() => 0)]),
+      new Float32Array(shape.length),
       pixels,
       new Float32Array(544 * 288),
       turns,
@@ -33,6 +34,13 @@ test("a picture shows the front of a piece, and what stands behind its glass", (
   const [frontRed, , frontBlue, solid] = middle(0);
   expect(frontBlue).toBeGreaterThan(frontRed + 60);
   expect(solid).toBe(255);
+  // A board of a door that is not there in this view is one point at the middle of the ship.
+  expect(middle(0, Array(9).fill(40))).toEqual([
+    frontRed,
+    expect.any(Number),
+    frontBlue,
+    solid,
+  ]);
   const [backRed, , backBlue] = middle(2);
   expect(backRed).toBeGreaterThan(backBlue + 60);
 });
