@@ -273,30 +273,46 @@ export function serveOrders(floor: Floor, isItem: (id: string) => boolean) {
 
 /** Goods that go back into a crate, because the new order has no use for them. */
 export type Returned = { store?: string; goods: Bill };
-/**
- * Give a machine a new order. Throws an Error that a player can read when it
- * cannot be. The caller puts `returned` into its crate or undoes everything.
- */
-export function startOrder(
+/** What feeds a machine: the crate its belts begin at. */
+const crateBefore = (net: Network, machineId: string) =>
+  routesOf(net).find(
+    ({ from, to }) =>
+      from.ownerKind === "store" && to.some(({ owner }) => owner === machineId),
+  )?.from.owner;
+/** The plan for a machine that has nothing to do, or an Error for the player. */
+function planIdle(
   floor: Floor,
   machineId: string,
   productId: string,
-  batches: number,
   isItem: (id: string) => boolean,
-): Returned {
-  const { state, catalog, net } = floor;
+): Plan {
+  const { state, catalog } = floor;
   const plant = state.plants[machineId];
   if (!plant) throw Error("No such machine");
-  if (!Number.isSafeInteger(batches) || batches < 0 || batches > MAX_BATCHES)
-    throw Error("Choose between 1 and " + MAX_BATCHES + " batches");
   const plan = planFor(floor, machineId, catalog.get(productId), isItem);
   if (typeof plan === "string") throw Error(plan);
   if (orderOpen(state.orders?.[machineId])) throw Error("Stop its order first");
   if (plant.job) throw Error("The last batch is not finished yet");
-
-  const { inputs } = madeIn(catalog.get(productId)!, plant.facility).recipe!;
+  return plan;
+}
+/**
+ * Choose what a waiting machine makes, before it has an order, so that its hand
+ * slot takes the goods for it. Throws like `startOrder`.
+ */
+export function setRecipe(
+  floor: Floor,
+  machineId: string,
+  productId: string,
+  isItem: (id: string) => boolean,
+): Returned {
+  planIdle(floor, machineId, productId, isItem);
+  const plant = floor.state.plants[machineId];
   const goods: Bill = {};
   if (plant.target !== productId) {
+    const { inputs } = madeIn(
+      floor.catalog.get(productId)!,
+      plant.facility,
+    ).recipe!;
     for (const [id, n] of Object.entries(plant.staged?.inputs ?? {}))
       put(goods, id, n);
     delete plant.staged;
@@ -308,14 +324,28 @@ export function startOrder(
     }
     plant.target = productId;
   }
+  return { store: crateBefore(floor.net, machineId), goods };
+}
+/**
+ * Give a machine a new order. Throws an Error that a player can read when it
+ * cannot be. The caller puts `returned` into its crate or undoes everything.
+ */
+export function startOrder(
+  floor: Floor,
+  machineId: string,
+  productId: string,
+  batches: number,
+  isItem: (id: string) => boolean,
+): Returned {
+  const { state } = floor;
+  if (!Number.isSafeInteger(batches) || batches < 0 || batches > MAX_BATCHES)
+    throw Error("Choose between 1 and " + MAX_BATCHES + " batches");
+  const plan = planIdle(floor, machineId, productId, isItem);
+  const { store, goods } = setRecipe(floor, machineId, productId, isItem);
   setLanes(floor, plan);
   for (const [id, n] of Object.entries(clearBelts(floor))) put(goods, id, n);
   state.orders = { ...state.orders, [machineId]: { batches, done: 0 } };
   state.status[machineId] = "idle";
-  const store = routesOf(net).find(
-    ({ from, to }) =>
-      from.ownerKind === "store" && to.some(({ owner }) => owner === machineId),
-  )?.from.owner;
   return { store, goods };
 }
 

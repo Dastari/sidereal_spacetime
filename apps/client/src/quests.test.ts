@@ -1,3 +1,4 @@
+import { npcProfile } from "@sidereal/content/npcs";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -136,6 +137,11 @@ it("lists each person with work once, marks them, and lights the way to them", (
       way: true,
     }),
   );
+  expect(quests.pins()).toContainEqual({
+    room: "exchange",
+    name: npcProfile("keystone.freight")!.name,
+    work: true,
+  });
   log.visit("work:keystone.freight");
   expect(host.guide).toHaveBeenCalledWith("exchange");
   work = [];

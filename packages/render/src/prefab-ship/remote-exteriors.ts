@@ -597,9 +597,19 @@ export interface RemoteShipExteriorsOptions {
   /** Single-view gameplay. Keep the size-only policy for multi-view and export scenes. */
   viewDependentDetail?: boolean;
   onError?: (error: unknown) => void;
-  /** Every ship is about to go: the viewer's place in the world is a new one. */
   /** Ships nobody can see now: they are in the light of a jump gate. */
   hidden?: (shipId: string) => boolean;
+  /** Draws a ship long that is about to jump or lands; `x` and `z` are its place in the scene. Then it puts
+   * the root there itself and says so. */
+  stretch?: (
+    shipId: string,
+    root: TransformNode,
+    pose: { x: number; y: number; heading: number },
+    x: number,
+    z: number,
+    nowMs: number,
+  ) => boolean;
+  /** Every ship is about to go: the viewer's place in the world is a new one. */
   onLeave?: () => void;
 }
 
@@ -1139,7 +1149,10 @@ export function createRemoteShipExteriors(
           heading = origin.heading + mate.heading;
         }
         // Babylon dirties descendants even on identical assignments.
-        if (!entry.root.position.equalsToFloats(x, 0, z))
+        if (
+          !options.stretch?.(id, entry.root, sample, x, z, nowMs) &&
+          !entry.root.position.equalsToFloats(x, 0, z)
+        )
           entry.root.position.set(x, 0, z);
         if (entry.root.rotation.y !== heading) entry.root.rotation.y = heading;
         if (id === local) {
@@ -1353,6 +1366,8 @@ export function createRemoteShipExteriors(
             { exteriorOnly: true },
           );
           entry.wounds.setEnabled(tier < 2);
+          if (tier < 2)
+            entry.wounds.setHull(tier === 0 && !safeProxy ? "full" : "proxy");
           if (entry.wounds.set(wounds)) options.onCoversChanged?.();
         }
         const goesDark = !!runningDark?.has(id);

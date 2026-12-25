@@ -22,6 +22,7 @@ import { DIALOGUES } from "@sidereal/content/stories/dialogues";
 import type { Dialogue } from "@sidereal/scripting/rules";
 import { validateDefinition } from "@sidereal/sim/content-definitions";
 import { npcPlaces } from "@sidereal/sim/npc-places";
+import { stationStructure } from "@sidereal/sim/station-structure";
 import { onStationLeave } from "../station-hooks";
 import { STATION, stationWorld, table } from "../station-test-world";
 import { dialogueOf } from "./definitions";
@@ -111,12 +112,15 @@ beforeEach(() => {
 });
 
 describe("the authored dialogues", () => {
-  test("are valid, and somebody answers for every person of the station", () => {
+  test("are valid, and somebody answers for every person of a station", () => {
     for (const [id, rule] of Object.entries(DIALOGUES)) {
       const checked = validateDefinition("dialogue", id, rule);
       expect(checked.ok ? [] : checked.issues, id).toEqual([]);
     }
-    for (const { id } of npcsOf("keystone"))
+    for (const { id } of [
+      ...npcsOf("keystone"),
+      ...npcPlaces(stationStructure("tumbe", 1)!).values(),
+    ])
       expect(dialogueOf(w.ctx, id), id).toBeDefined();
     expect(dialogueOf(w.ctx, NPC)!.id).toBe("quartermaster-keystone");
     expect(dialogueOf(w.ctx, "keystone.general")!.id).toBe("general-keystone");
@@ -126,7 +130,11 @@ describe("goods and talk", () => {
   const ZENITH = "keystone.zenith-bar";
   const at = (npcId: string) => (stand(1, npcId), start(1, npcId), talk());
   test("wherever goods can be asked for, that is the first answer, and a guard sells nothing", () => {
-    const places = npcPlaces(w.structure());
+    const places = new Map(
+      [w.structure(), stationStructure("tumbe", 1)!].flatMap((station) => [
+        ...npcPlaces(station),
+      ]),
+    );
     for (const [id, rule] of Object.entries(DIALOGUES)) {
       const sells = rule.people.map(
         (who) => who.endsWith("*") || !!places.get(who)!.shopId,
@@ -154,6 +162,26 @@ describe("goods and talk", () => {
     expect(at(ZENITH).shop).toBe(true);
     // The quartermaster introduces themselves once.
     expect(at(NPC).shop).toBe(false);
+    expect(at(NPC).shop).toBe(true);
+  });
+  test("who comes back at once hears something else each time, and after a while the usual words", () => {
+    const CHECKPOINT = "keystone.crew-checkpoint",
+      { again } = DIALOGUES["checkpoint-keystone"]!.nodes,
+      visit = () => at(CHECKPOINT).text as string;
+    visit();
+    const said = [visit(), visit(), visit(), visit()];
+    expect(said[0]).toBe(again!.text.replace("{player}", "Tester 1"));
+    expect(new Set(said).size).toBe(4);
+    expect(visit()).toBe(said[3]);
+    // After a while: from the beginning.
+    w.ctx.timestamp = {
+      microsSinceUnixEpoch:
+        w.ctx.timestamp.microsSinceUnixEpoch + 4n * 60_000_000n,
+    };
+    expect(visit()).toBe(said[0]);
+    // The goods still come first at a counter.
+    at(NPC);
+    at(NPC);
     expect(at(NPC).shop).toBe(true);
   });
   test("asking for the goods keeps the talk where it was", () => {
@@ -283,23 +311,33 @@ describe("a talk", () => {
     expect(talk()).toMatchObject({ text: "A", choices: [{ text: "Bye." }] });
     expect(talk().serial).toBeGreaterThan(serial);
   });
-  test("goes on in the words it began with when a new version is published", () => {
-    publish(
-      small({
+  test("goes on in the words and the music it began with when a new version is published", () => {
+    publish({
+      ...small({
         a: {
           text: "Old",
+          cue: "greet",
           choices: [{ id: "on", kind: "say", text: "On", go: "b" }],
         },
         b: { text: "Old end", choices: [bye] },
       }),
-    );
+      music: "28-conversation-v01",
+    });
     start();
+    expect(talk()).toMatchObject({
+      music: "28-conversation-v01",
+      cue: "greet",
+    });
     publish(small({ a: { text: "New", choices: [bye] } }), 2n);
     choose("say");
-    expect(talk().text).toBe("Old end");
+    expect(talk()).toMatchObject({
+      text: "Old end",
+      music: "28-conversation-v01",
+      cue: "",
+    });
     choose("leave");
     start();
-    expect(talk().text).toBe("New");
+    expect(talk()).toMatchObject({ text: "New", music: "", cue: "" });
   });
   test("a published dialogue that is wrong is counted, and the general one answers", () => {
     publish({ ...small({}), entries: [{ go: "nowhere" }] });

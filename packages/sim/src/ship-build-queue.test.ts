@@ -139,7 +139,7 @@ describe("ship build queue timing and rules (#986)", () => {
       ...WREN_PLAN,
       mounts: [module("jump", "warp-drive.lg", [4, 4], "fore")],
     };
-    const required = (hp: number, state: string) =>
+    const repair = (hp: number, state: string) =>
       repairQueueSteps(
         ship,
         {
@@ -154,9 +154,12 @@ describe("ship build queue timing and rules (#986)", () => {
         shipBuildCatalogFor(catalog.revision),
         BUILD_DRONE_SPECS.station,
         4,
-      ).required;
-    expect(required(300, "damaged")).toEqual({ "metal-frame": 3250 });
-    expect(required(0, "destroyed")).toMatchObject({
+      );
+    const patched = repair(300, "damaged");
+    expect(patched.required).toEqual({ "metal-frame": 3250 });
+    // Metal for a machine comes by the 10 kg, as for building (#1469).
+    expect(patched.steps[0]!.units).toBe(325);
+    expect(repair(0, "destroyed").required).toMatchObject({
       "phase-quartz-lattice": 200,
     });
   });

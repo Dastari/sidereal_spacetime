@@ -31,7 +31,23 @@ export interface TalkHost extends LinkHost {
   failed(error: unknown): void;
   still(): boolean;
   changed(): void;
+  /**
+   * A new page of a talk that brings its own music. Nothing: that music is over, or the goods are in
+   * front of it. A page without a cue lets the last one go on.
+   */
+  music?(step?: TalkMusicStep): void;
 }
+export interface TalkMusicStep {
+  /** Track id, as in `listMusic()`. */
+  music: string;
+  /** Which part of it holds until the player goes on: one of `CUES`. */
+  cue: string;
+  mood: string;
+  /** Another one for every page. */
+  key: string;
+}
+/** The numbers begin again with every talk. */
+const talkKey = (row: Row) => `${row.npcId}:${row.startedMicros}:`;
 
 export function createTalk(host: TalkHost) {
   let last: Row | undefined,
@@ -41,7 +57,9 @@ export function createTalk(host: TalkHost) {
     /** Number of the answer that is on its way, for this node. */
     pending: bigint | undefined,
     /** The node the player came back to from the goods. */
-    resumed: bigint | undefined;
+    resumed: bigint | undefined,
+    /** The page whose music was asked for. */
+    played: string | undefined;
   /** The goods are in front of the talk. */
   const behind = () => !!last?.shop && resumed !== last.serial;
 
@@ -56,7 +74,22 @@ export function createTalk(host: TalkHost) {
     history = [];
     portrait.dispose();
   }
-  const read = () => (update(), behind() ? undefined : view);
+  function tune() {
+    const row = behind() ? undefined : last,
+      key = row && talkKey(row) + row.serial;
+    if (played && !(row?.music && played.startsWith(talkKey(row)))) {
+      played = undefined;
+      host.music?.();
+    }
+    if (!key || !row.music || !row.cue || key === played) return;
+    played = key;
+    host.music?.({ music: row.music, cue: row.cue, mood: row.mood, key });
+  }
+  const read = () => {
+    update();
+    tune();
+    return behind() ? undefined : view;
+  };
   /** Asked several times in a frame: works only when the server sent something. */
   function update(): TalkView | undefined {
     const connection = host.connection(),
@@ -82,7 +115,7 @@ export function createTalk(host: TalkHost) {
         ? FACTION_EMBLEMS[npc.faction]
         : undefined;
     return (view = {
-      key: `${row.npcId}:${row.serial}`,
+      key: talkKey(row) + row.serial,
       name: npc.name,
       role: npc.role,
       ...(emblem && {
@@ -124,7 +157,7 @@ export function createTalk(host: TalkHost) {
   };
   /** The server put the goods in front: nothing new to say, or they were asked for. */
   function showGoods() {
-    update();
+    read();
     const shop = last && behind() && npcProfile(last.npcId)?.at.shopId;
     if (shop) host.openShop(shopPanel(shop));
     return !!shop;
@@ -173,6 +206,9 @@ export function createTalk(host: TalkHost) {
     },
     leave,
     portrait: portrait.source,
-    dispose: closed,
+    dispose() {
+      closed();
+      tune();
+    },
   };
 }

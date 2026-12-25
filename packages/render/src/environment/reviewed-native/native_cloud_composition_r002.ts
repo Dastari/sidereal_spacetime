@@ -15,6 +15,8 @@ const BANKS = [
   "cloud-towering-bank",
 ] as const;
 export const NATIVE_CLOUD_BANK_LIMIT = 16;
+/** All clouds of a planet together. The puffs come first: a thicker cover gets fewer small bricks. */
+export const NATIVE_CLOUD_TRIANGLE_LIMIT = 30_000;
 // The first seven anchors cover the sphere with caps of about 60°.
 // Keep a fixed prefix at every coverage so changing density does not move weather.
 const ANCHOR_ORDER = [
@@ -125,6 +127,18 @@ export function composeNativeClouds(
                 NATIVE_CLOUD_BANK_LIMIT,
             ),
           );
+  const names = Array.from({ length: count }, (_, i) =>
+    marine && i % 5 === 4 ? "cloud-broken-wisp" : BANKS[i % BANKS.length],
+  );
+  const puffTriangles = names.reduce(
+      (sum, name) =>
+        sum + kit.variants.find((v) => v.name === name)!.indices.length / 3,
+      0,
+    ),
+    bricksPerBank = Math.max(
+      0,
+      Math.floor((NATIVE_CLOUD_TRIANGLE_LIMIT - puffTriangles) / 12 / count),
+    );
   const shapes = new Map<string, ReturnType<typeof cloudLobes>>();
   const directionPhase = random() * Math.PI * 2 + (marine ? 1.05 : -0.67),
     c = Math.cos(phase),
@@ -143,8 +157,7 @@ export function composeNativeClouds(
     const scale = (marine ? 0.27 : 0.28) + random() * 0.103,
       rotation = (random() - 0.5) * (marine ? 0.44 : 0.52) - anchor[1] * 0.18,
       altitude = (marine ? 0.097 : 0.127) + random() * 0.021;
-    const name =
-        marine && i % 5 === 4 ? "cloud-broken-wisp" : BANKS[i % BANKS.length],
+    const name = names[i]!,
       heightScale = (name === "cloud-towering-bank" ? 0.076 : 0.084) * 1.92;
     let shape = shapes.get(name);
     if (!shape) {
@@ -231,9 +244,13 @@ export function composeNativeClouds(
         turn: wind * Math.sin(x * 4),
       });
     }
+    const share = Math.min(
+      1 / Math.round(1 / detail),
+      bricksPerBank / bricks.length,
+    );
     assembly.solid(0, `cloud-bricks-${String(i).padStart(3, "0")}`, () =>
       bricks
-        .filter((_, k) => k % Math.round(1 / detail) === 0)
+        .filter((_, k) => Math.floor(k * share) > Math.floor((k - 1) * share))
         .flatMap(({ centre, size, turn }) => {
           const a = Math.cos(turn),
             b = Math.sin(turn);

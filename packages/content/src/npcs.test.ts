@@ -11,6 +11,7 @@ import {
   servesShop,
   shopNpc,
 } from "./npcs";
+import { STATION_PLANS } from "./station-plan";
 import { STATION_POSTS } from "./station-posts";
 import PEOPLE from "./people-names.json";
 import {
@@ -21,7 +22,7 @@ import {
 } from "./npc-remarks";
 import { shopKeeperLook } from "./station-shop-keepers";
 
-const all = npcsOf("keystone"),
+const all = STATION_PLANS.flatMap(({ id }) => npcsOf(id)),
   everybody = all.filter(({ trade }) => servesShop(trade)),
   posted = all.filter(({ trade }) => !servesShop(trade));
 

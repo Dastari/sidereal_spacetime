@@ -316,7 +316,7 @@ it.each([
   "cry.m.shard in ORE",
   "fed.m.wayfarer in H3",
   "fed.l.albatross-fleet in H1",
-  "rj.l.maw in REFIT",
+  "rj.l.maw-plan in REFIT",
 ])(
   "moves a crowd aside gently while %s comes and goes",
   (name) => {
@@ -389,7 +389,7 @@ it("keeps a hatch on the side where there is room in a narrow bay", () => {
         ),
       );
       expect(top, name).toBeLessThanOrEqual(
-        51 - STATION_DOCKING.bayWayM + 1e-6,
+        51 - STATION_DOCKING.bayLockLeastM + 1e-6,
       );
     }
 });

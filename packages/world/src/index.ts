@@ -668,6 +668,7 @@ import {
   ownHullPlansProjection,
 } from "./hull-plan-tables";
 import {
+  ownRepairOfferProjection,
   ownShipBuildQueueProjection,
   shipBuild,
   shipBuildPolicy,
@@ -5444,6 +5445,11 @@ export const orderFactoryMachine = db.reducer(
   },
   auth.gameAction(alive(factoryLines.orderFactoryMachine), true),
 );
+/** Choose what a waiting machine makes, before it is started. */
+export const setFactoryRecipe = db.reducer(
+  { lineId: t.string(), machineId: t.string(), productId: t.string() },
+  auth.gameAction(alive(factoryLines.setFactoryRecipe), true),
+);
 export const changeFactoryOrder = db.reducer(
   { lineId: t.string(), machineId: t.string(), change: t.string() },
   auth.gameAction(alive(factoryLines.changeFactoryOrder), true),
@@ -5836,6 +5842,21 @@ export const startShipRepairQueue = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(shipBuildQueueOps.startShipRepairQueue), true),
+);
+/** Additive (#1442): the station at whose berth the ship lies mends it for credits. */
+export const buyShipRepair = db.reducer(
+  {
+    shipId: t.string(),
+    stationId: t.string(),
+    mostCredits: t.u32(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipBuildQueueOps.buyShipRepair), true),
+);
+export const ownRepairOffer = db.view(
+  { name: "own_repair_offer", public: true },
+  t.array(ownRepairOfferProjection),
+  auth.gameView(shipBuildQueueOps.ownRepairOffer),
 );
 /** Additive (#986): stop a build queue and return all unbuilt reserved materials. */
 export const cancelShipBuildQueue = db.reducer(
