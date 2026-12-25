@@ -1753,7 +1753,7 @@ const sceneTimelinePage: KitPage = {
 const walkPage: KitPage = {
   id: "draft-walk",
   title: "Walk through a draft",
-  create: (ui) => (r) => {
+  create: (ui) => ({ area: r }) => {
     const h = 200;
     drawDraftWalk(
       ui,
