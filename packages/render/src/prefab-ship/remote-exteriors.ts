@@ -1,3 +1,4 @@
+import { lateFiles } from "../late-files";
 import { proxySurface } from "./hull-proxy";
 import { createFlightMotion, seenFieldSpeed } from "../flight-motion";
 import { formationBank } from "./compact-exterior";
@@ -181,6 +182,8 @@ interface ExteriorMotion {
   hood?: () => { door?: string; pose(open: number): void } | undefined;
 }
 export interface RemoteExteriorPrototype {
+  /** Files that did not arrive: it is drawn without them. */
+  readonly missing?: readonly string[];
   /** Immutable public template access slots; never a remote instance document. */
   readonly nativeAccess?: ResolvedExterior;
   prepareProxy?: () => boolean;
@@ -266,7 +269,9 @@ export async function loadRemoteExteriorPrototype(
   // Source assembly spans asynchronous asset loads. Never render partial
   // prototypes at the camera origin while the actual ships show markers.
   root.setEnabled(false);
+  const missing: string[] = [];
   const view = await createPrefabShipView(scene, resolved.doc, {
+    onMissing: (url) => missing.push(url),
     catalog: resolved.catalog,
     view: "flight",
     exteriorOnly: true,
@@ -371,6 +376,7 @@ export async function loadRemoteExteriorPrototype(
     enginePoints(scene, resolved.doc, nozzles, view.mapExhaust),
   );
   return {
+    missing,
     nativeAccess: resolved,
     prepareProxy: bank.prepareProxy,
     hasShell: bank.hasShell,
@@ -859,10 +865,18 @@ export function createRemoteShipExteriors(
             prototype.dispose();
             return undefined;
           }
+          const before = loaded.get(resolved.key);
           loaded.set(resolved.key, prototype);
           prototypeFailures.delete(resolved.key);
           for (const entry of entries.values())
             if (entry.key === resolved.key) attach(entry);
+          before?.dispose();
+          const again = () => {
+            if (disposed || loaded.get(resolved.key) !== prototype) return;
+            prototypes.delete(resolved.key);
+            request(resolved);
+          };
+          for (const url of prototype.missing ?? []) lateFiles.ask(url, again);
           return prototype;
         })
         .catch((error) => {

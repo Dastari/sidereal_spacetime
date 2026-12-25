@@ -68,19 +68,73 @@ test("what a person may see is remembered for their views, and a lost right coun
     expect(sees(), name).toEqual(all);
   }
 
-  // A row changed by hand moves no mark: the views keep their answer, and the check finds it.
-  const check = () =>
+  // A row changed by hand moves no mark: the views keep their answer, and within a second of steps the
+  // check finds it, whichever row and value it is.
+  let tick = 0;
+  const second = () =>
     w.harness.withReducerTx(w.operatorAuth, (ctx: any) => {
-      for (let second = 0; second < 10; second++)
-        checkAccess(ctx.db, [actor], second);
+      for (let step = 0; step < 20; step++)
+        checkAccess(ctx.db, [actor], tick++);
     });
-  check();
+  second();
   expect(sees()).toEqual(all);
-  const access = db.gameShipAccess.shipId.find(shipId),
-    before = marks();
+  let quiet = marks();
+  second();
+  expect(marks(), "nothing changed").toBe(quiet);
+  for (const name of WATCHED_TABLES) {
+    const row = [...db[name].iter()][0];
+    if (!row) continue;
+    const key = Object.keys(row).find((k) => db[name][k]?.update)!;
+    for (const [field, value] of Object.entries(row)) {
+      if (field === key || !["bigint", "boolean"].includes(typeof value))
+        continue;
+      const other = typeof value === "bigint" ? value + 1n : !value;
+      quiet = marks();
+      db[name][key].update({ ...row, [field]: other });
+      second();
+      expect(marks(), `${name}.${field}`).not.toBe(quiet);
+      db[name][key].update(row);
+      second();
+    }
+  }
+  expect(sees()).toEqual(all);
+  const access = db.gameShipAccess.shipId.find(shipId);
   db.gameShipAccess.shipId.update({ ...access, lifecycle: "revoked" });
-  expect(sees()).toEqual(all);
-  check();
-  expect(marks()).not.toBe(before);
+  second();
   expect(sees().flight).toBe(0);
+});
+
+test("a visitor who is put on another deck by hand is there for the views within a second", () => {
+  const w = createWorldTestContext(),
+    db = w.harness.db as any;
+  w.configureStarterPrefab();
+  const alice = w.connectDevPlayer("alice"),
+    { characterId } = w.enterPlayer(alice, "Alice"),
+    actor = db.character.id.find(characterId),
+    deck = () => {
+      let found: unknown;
+      gameView((ctx: any) => {
+        found = ctx.db.stationVisit.characterId.find(characterId)?.deck;
+        // Whose character it is comes with their places.
+        return [...ctx.db.character.by_owner.filter(alice.identity)];
+      })({ db, sender: alice.identity } as never);
+      return found;
+    };
+  w.harness.withReducerTx(alice.auth, (ctx: any) =>
+    ctx.db.stationVisit.insert({
+      ...{ characterId, owner: alice.identity, visitId: "visit" },
+      ...{ stationId: "station", returnShipId: actor.shipId },
+      ...{ returnX: 0, returnY: 0, deck: 0, z: 0, linkId: "" },
+      revision: 1n,
+    }),
+  );
+  w.stepWorldTicks(21);
+  deck();
+  expect(deck()).toBe(0);
+  const visit = db.stationVisit.characterId.find(characterId);
+  db.stationVisit.characterId.update({ ...visit, deck: 2 });
+  w.harness.withReducerTx(w.operatorAuth, (ctx: any) => {
+    for (let step = 0; step < 20; step++) checkAccess(ctx.db, [actor], step);
+  });
+  expect(deck()).toBe(2);
 });

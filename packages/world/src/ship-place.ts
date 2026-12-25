@@ -435,8 +435,11 @@ export function placedShips(db: PlaceDb & Partial<Pick<Db, "worldSystem">>) {
       value: {
         shipId: {
           find: oncePerRun((id: string) => {
-            const read = () => places.shipId.find(id),
-              place = memory ? memory.ofShip("shipPlace", id, read) : read();
+            const place = memory
+              ? memory.ofShip("shipPlace", id, (from) =>
+                  from.shipPlace.shipId.find(id),
+                )
+              : places.shipId.find(id);
             return place ? placedMotion(db, place) : shipMotionOf(db, id);
           }),
         },
