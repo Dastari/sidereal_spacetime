@@ -4,6 +4,7 @@ vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
 import {
+  checkShipParts,
   deletePart,
   insertPart,
   noteShipParts,
@@ -163,4 +164,25 @@ test("every write of a kept row goes through ship-parts-kept.ts", () => {
       ),
   );
   expect(direct, "use insertPart, updatePart or deletePart").toEqual([]);
+});
+
+test("the check of the world step finds a row changed by hand within a second, also for views alone", () => {
+  const { db, list, running, step } = ships("looked at"),
+    mark = () => db.viewMark.id.find("parts|looked at").mark,
+    second = () => {
+      for (let i = 0; i < 20; i++) step(() => checkShipParts(db, i));
+    };
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  step(() => {});
+  // Only a view asks for these rows, no step does.
+  expect(running()).toEqual([false]);
+  const before = mark(),
+    shown = list();
+  second();
+  expect(mark(), "nothing changed").toBe(before);
+  expect(list()).toBe(shown);
+  db.shipPowerDevice.id.update(device("reactor", "looked at", true));
+  second();
+  expect(mark()).toBeGreaterThan(before);
+  expect(running()).toEqual([true]);
 });

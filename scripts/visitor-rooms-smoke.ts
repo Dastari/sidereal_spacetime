@@ -185,13 +185,6 @@ export async function visitorRoomsSmoke(options: {
     write(
       `UPDATE construction_instance SET document_json = '${JSON.stringify(document).replaceAll("'", "''")}' WHERE id = '${shipId}'`,
     );
-    // The game moves this mark with every change of a plan. By hand it is moved here: without it the views
-    // would hear of the change only when a step looks, within twenty seconds.
-    const parts = `view_mark WHERE id = 'parts|${shipId}'`,
-      [{ mark }] = options.sql(["mark"], parts);
-    write(
-      `UPDATE view_mark SET mark = ${BigInt(String(mark)) + 1_000_000n} WHERE id = 'parts|${shipId}'`,
-    );
     /** Where the guest finds something of a room: its name, or a thing that stands in it. */
     const found = (room: (typeof design.rooms)[number]) => {
       const [x0, y0, x1, y1] = room.rect,
