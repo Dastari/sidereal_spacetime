@@ -7,11 +7,7 @@ import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
 import { lineDesign } from "@sidereal/sim/factory-line-designs";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import { kitFixture } from "@sidereal/canvas-ui/test-fixture";
-import {
-  machineItemPicture,
-  machineTips,
-  openMachineService,
-} from "./station-factory";
+import { machineTips, openMachineService } from "./station-factory";
 
 vi.stubGlobal(
   "Image",
@@ -93,12 +89,6 @@ it("offers every machine of the deck, measured from its edge", () => {
   });
 });
 
-it("has a picture for ship parts, and nothing that a machine makes breaks the window", () => {
-  for (const id of manufacturingCatalog().keys())
-    expect(() => machineItemPicture(id)).not.toThrow();
-  expect(machineItemPicture("component:quantum-tank.md")).toMatch(/webp|png/);
-});
-
 it("draws the window, and closes it when the line is out of view", () => {
   const close = vi.fn();
   let row: FactoryLineRow | undefined = lineRow();
@@ -118,6 +108,25 @@ it("draws the window, and closes it when the line is out of view", () => {
   row = undefined;
   paint();
   expect(close).toHaveBeenCalled();
+});
+
+it("draws a machine that makes a ship part, which is no item of the bag", () => {
+  const row = lineRow();
+  const state = JSON.parse(row.stateJson);
+  state.plants.smelter.target = "component:quantum-tank.lg";
+  row.stateJson = JSON.stringify(state);
+  const service = openMachineService(
+    {
+      isActive: true,
+      db: { visibleFactoryLines: { id: { find: () => row } } },
+    } as unknown as DbConnection,
+    vi.fn(),
+    () => "s/keystone-iron#smelter",
+  );
+  const { ui, paint } = kitFixture(1280, 800);
+  ui.draw = () => service.display.draw(ui);
+  expect(paint).not.toThrow();
+  expect(ui.hits.some(({ id }) => id === "factory-machine-line")).toBe(true);
 });
 
 it("reads the same clock as the picture of the line, whatever that is", () => {

@@ -8,6 +8,7 @@ import {
   acceptedStationVisitorAccess,
   stationVisitorPositionAllowed,
 } from "./station-hosting";
+import { insertInstance, saveInstance } from "./construction-instance-head";
 import { recordSpawn } from "./lifecycle";
 import {
   commitFlightCharacter,
@@ -129,7 +130,7 @@ export function spawnBlueprint(
   }
   // Zero-thickness nominal boundary blocking is a walking review contract only;
   // it is not evidence of wall physical strength, pressure sealing or damage support.
-  ctx.db.constructionInstance.insert({
+  insertInstance(ctx, {
     id: plan.instanceId,
     owner: ctx.sender,
     workspaceId: blueprint.workspaceId,
@@ -510,7 +511,7 @@ export function refitInstance(
     spawnX: plan.spawn.positionM[0],
     spawnY: plan.spawn.positionM[1],
   };
-  ctx.db.constructionInstance.id.update(nextInstance);
+  saveInstance(ctx, nextInstance);
   if (ctx.db.shipSystemsState?.shipId.find(instance.id))
     markShipSystemsDirty(ctx, instance.id, "refit");
   // It belongs to the old revision, with which nobody may fly any more (construction-flight-resolver.ts).

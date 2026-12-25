@@ -24,6 +24,7 @@ import {
 } from "./ship-operator";
 import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 import { bodiesChanged } from "./ship-place";
+import { forgetRockPieces } from "./rock-pieces";
 import { writeMapFields } from "./system-map";
 import { publishZones } from "./zones";
 
@@ -165,6 +166,7 @@ function removeSystem({ db }: Context, id: string) {
     db.fieldAsteroid.id.delete(row.id);
   for (const row of [...(db.asteroidRockState?.by_system?.filter(id) ?? [])])
     db.asteroidRockState.rockId.delete(row.rockId);
+  forgetRockPieces(db, id);
   for (const row of [...db.systemZone.by_system.filter(id)])
     db.systemZone.id.delete(row.id);
   for (const row of [...(db.shipZoneState?.by_system?.filter(id) ?? [])])

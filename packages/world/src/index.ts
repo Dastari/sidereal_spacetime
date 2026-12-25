@@ -28,6 +28,7 @@ import {
 } from "./ship-autopilot-tables";
 import { shipRestOf, wakeShip, wakeShipAir } from "./ship-rest";
 import { rememberingRows } from "./step-memory";
+import { refreshSignals } from "./scanner-signals";
 import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
 import {
@@ -142,7 +143,11 @@ import {
   fieldAsteroid,
   systemMapEdit,
 } from "./system-map-tables";
-import { asteroidRockState } from "./asteroid-field-tables";
+import {
+  asteroidRockPiece,
+  asteroidRockState,
+  nearbyRockShapeProjection,
+} from "./asteroid-field-tables";
 import { quickIdentities } from "./identity-compare";
 import { tablesWithoutQueryBuilder } from "./view-query-builder";
 import { nearbyFieldRocksForMover, stepFieldRespawns } from "./asteroid-fields";
@@ -335,6 +340,7 @@ import {
 } from "./construction-native-pressure-tables";
 import * as constructionDoors from "./construction-doors";
 import * as constructionInstances from "./construction-instances";
+import { fillInstanceHeads } from "./construction-instance-head";
 import * as construction from "./construction";
 import * as shipDraftOps from "./ship-draft-ops";
 import {
@@ -450,6 +456,7 @@ import {
   constructionBlueprint,
   constructionReceipt,
   constructionInstance,
+  constructionInstanceHead,
   constructionDeck,
   constructionLocation,
   constructionDoor,
@@ -979,6 +986,7 @@ const db = schema(
     systemMapEdit,
     fieldAsteroid,
     asteroidRockState,
+    asteroidRockPiece,
     shipMiningBeam,
     shipMiningNotice,
     worldSystem,
@@ -1016,6 +1024,7 @@ const db = schema(
     constructionBlueprint,
     constructionReceipt,
     constructionInstance,
+    constructionInstanceHead,
     constructionDeck,
     constructionLocation,
     constructionDoor,
@@ -1358,16 +1367,15 @@ export const selectCharacter = db.reducer(
 export const ownActuatorOutputs = db.view(
   { name: "own_actuator_outputs", public: true },
   t.array(actuatorOutput.rowType),
-  (ctx) =>
-    !auth.canReadGame(ctx)
-      ? []
-      : [...ctx.db.ship.by_owner.filter(ctx.sender)].flatMap((s) => {
-          const throttleOf = shownThrottles(ctx.db, s.id);
-          return [...ctx.db.actuatorOutput.by_ship.filter(s.id)].map((row) => ({
-            ...row,
-            throttle: throttleOf(row.actuatorId),
-          }));
-        }),
+  auth.gameView((ctx) =>
+    [...ctx.db.ship.by_owner.filter(ctx.sender)].flatMap((s) => {
+      const throttleOf = shownThrottles(ctx.db, s.id);
+      return [...ctx.db.actuatorOutput.by_ship.filter(s.id)].map((row) => ({
+        ...row,
+        throttle: throttleOf(row.actuatorId),
+      }));
+    }),
+  ),
 );
 export const ownSpaceBodies = db.view(
   { name: "own_space_bodies", public: true },
@@ -2246,6 +2254,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     componentCatalog.syncComponentSnapshots(ctx.db);
     migrateSolarSystem(ctx.db, ctx.timestamp.microsSinceUnixEpoch);
     fillPlaces(ctx.db);
+    fillInstanceHeads(ctx.db);
     changeMarkKey(ctx);
     auth.expireSessions(ctx);
     construction.expireGrants(ctx);
@@ -2370,6 +2379,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     const autopilot = autopilotStep(ctx, shipDocked);
     const hasRunningDark = ctx.db.shipRunningDark.count() > 0n;
     const hasVents = ctx.db.engineVent.count() > 0n;
+    const hasPushed = ctx.db.pushedPart.count() > 0n;
     const hasBerths = ctx.db.defensePlatformBerth.count() > 0n;
     const hasClamps = ctx.db.stationBerthClaim.count() > 0n;
     let inLightShips: Set<string> | undefined;
@@ -2400,6 +2410,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     }
     const stepSystem = (id: string) => {
       stepFieldRespawns(ctx.db, id, ctx.timestamp.microsSinceUnixEpoch);
+      mining.stepRemains(ctx, id);
       return stepSharedWorld(ctx, id, {
         preRead: {
           shipExists: (shipId) => {
@@ -2484,6 +2495,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             !!ventedUntil(ctx.db, shipId, ctx.timestamp.microsSinceUnixEpoch),
           redline: (row, mains) => abilities.redline(ctx, row, mains),
         },
+        pushedDrives: (shipId) =>
+          hasPushed ? abilities.pushedDrives(ctx, shipId) : undefined,
         runningDark: (shipId) =>
           hasRunningDark && runningDark.isRunningDark(ctx.db, shipId),
         untouchable: (shipId) =>
@@ -2653,7 +2666,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     const newSecond =
       (previous?.last ?? 0n) / 1_000_000n !==
       ctx.timestamp.microsSinceUnixEpoch / 1_000_000n;
-    if (newSecond) noticeForeignMotions(ctx.db);
+    const movedLately = newSecond ? noticeForeignMotions(ctx.db) : undefined;
     const legacy =
       newSecond || ctx.db.ship.count() !== ctx.db.shipWorldMotion.count();
     for (const target of legacy ? ctx.db.ship.iter() : []) {
@@ -2761,6 +2774,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     );
     if (placesResult.changed)
       shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
+    if (movedLately) refreshSignals(ctx, movedLately);
   } finally {
     restoreCaller();
   }
@@ -5109,6 +5123,11 @@ export const nearbyFieldRockVeins = db.view(
   { name: "nearby_field_rock_veins", public: true },
   t.array(nearbyFieldRockVeinProjection),
   auth.gameView(mining.nearbyFieldRockVeins),
+);
+export const nearbyRockShapes = db.view(
+  { name: "nearby_rock_shapes", public: true },
+  t.array(nearbyRockShapeProjection),
+  auth.gameView(mining.nearbyRockShapes),
 );
 export const ownShipMiningNotice = db.view(
   { name: "own_ship_mining_notice", public: true },

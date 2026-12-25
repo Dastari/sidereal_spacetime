@@ -219,6 +219,14 @@ export function createWorkSounds(
       // piece in the release band of miningPiecePosition as well as loss of
       // the last cut and beam. Losing discovery alone can never make a sound.
       const radius = b.radius;
+      // A rock that breaks long before its last ore, or a part cut off a massive one: its parts are
+      // rocks of their own, named after it.
+      const parted = w.veins.some(
+        ({ rockId }) =>
+          (rockId.startsWith(`${b.rockId}~`) ||
+            (b.rockId.includes("~") && rockId.startsWith(`${b.rockId}.`))) &&
+          !old.veins.some((x) => x.rockId === rockId),
+      );
       const broken =
         !after &&
         before.remainingUnits <= MINING_LIMITS.chunkUnits &&
@@ -232,6 +240,7 @@ export function createWorkSounds(
         });
       if (
         broken ||
+        parted ||
         (after &&
           after.remainingUnits < before.remainingUnits &&
           (!after.remainingUnits ||

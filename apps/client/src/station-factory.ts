@@ -59,15 +59,6 @@ function layoutOf({ layoutJson }: Pick<FactoryLineRow, "layoutJson">) {
   return layout;
 }
 
-/** The picture of what a machine takes or makes. A ship part is no inventory item. */
-export function machineItemPicture(id: string) {
-  if (id.startsWith("component:"))
-    return shipPartIcon(id.slice("component:".length));
-  if (!isInventoryItem(id)) return undefined;
-  const item = inventoryDefinition(id);
-  return itemModelIcon(item) ?? item.iconUrl;
-}
-
 /** The machines of the lines on a deck, with what each offers (#864). */
 export function machineTips(
   here: { deckId: string; x: number; y: number },
@@ -439,7 +430,11 @@ export function openMachineService(
     {
       art: (ui) => ({
         item: (id) => {
-          const url = machineItemPicture(id);
+          // The catalogue of the machines knows ship parts that are no goods of a bag.
+          const d = isInventoryItem(id) ? inventoryDefinition(id) : undefined,
+            url = id.startsWith("component:")
+              ? shipPartIcon(id.slice("component:".length))
+              : d && (itemModelIcon(d) ?? d.iconUrl);
           const image = url ? requestImage(ui, url) : undefined;
           return image?.complete && image.naturalWidth ? { image } : undefined;
         },

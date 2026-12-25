@@ -336,6 +336,7 @@ export function spaceObserver(ctx: SharedViewContext) {
       admitted,
       center,
       observerId,
+      fromShip: true,
       seesShip,
       sees,
       named,
@@ -353,6 +354,7 @@ export function spaceObserver(ctx: SharedViewContext) {
       admitted,
       center,
       observerId,
+      fromShip: !from,
       seesShip,
       sees,
       named,
@@ -368,6 +370,13 @@ const observer = spaceObserver;
 function shipContacts(ctx: SharedViewContext): ShipMotionRow[] {
   const origin = observer(ctx);
   if (!origin) return [];
+  const { systemId } = origin.admitted,
+    shared = remembers(ctx.db)
+      ? shipsForViews<ShipMotionRow>(ctx.db, systemId)
+      : undefined,
+    center = shared?.of(origin.center.shipId) ?? origin.center,
+    // Somebody aboard looks from their ship, whose motion was read for everybody already.
+    point = origin.fromShip ? { x: center.x, y: center.y } : origin.point;
   const found = new Map<string, ShipMotionRow>();
   let examined = 0;
   // Centre cell first, so a work-bound overflow keeps the nearest contacts (never nothing).
@@ -378,27 +387,20 @@ function shipContacts(ctx: SharedViewContext): ShipMotionRow[] {
       Math.abs(a.cellY - cy) -
       (Math.abs(b.cellX - cx) + Math.abs(b.cellY - cy)),
   );
-  const { systemId } = origin.admitted,
-    shared = remembers(ctx.db)
-      ? shipsForViews<ShipMotionRow>(ctx.db, systemId)
-      : undefined;
   scan: for (const { cellX, cellY } of cells)
-    for (const motion of shared?.(cellX, cellY) ??
+    for (const motion of shared?.at(cellX, cellY) ??
       shipMotionsAt(ctx.db, [systemId, BigInt(cellX), BigInt(cellY)])) {
       if (++examined > SHIP_CONTACT_CANDIDATE_BUDGET) break scan;
       if (motion.systemId !== origin.admitted.systemId) continue;
       try {
-        if (
-          withinSpaceDiscovery(origin.point, motion) &&
-          origin.seesShip(motion)
-        )
+        if (withinSpaceDiscovery(point, motion) && origin.seesShip(motion))
           found.set(motion.shipId, motion);
       } catch {
         // An invalid row is skipped; it never blinds the observer to every other contact.
         continue;
       }
     }
-  found.set(origin.center.shipId, origin.center);
+  found.set(center.shipId, center);
   return [...found.values()].sort((a, b) =>
     a.shipId < b.shipId ? -1 : a.shipId > b.shipId ? 1 : 0,
   );
@@ -573,26 +575,19 @@ export const visibleActuatorExhaustProjection = t.row(
  */
 export function visibleActuatorExhaust(
   ctx: SharedViewContext & {
-    db: { constructionFlightDirty: { shipId: { find(id: string): unknown } } };
+    db: {
+      constructionFlightDirty: { iter(): Iterable<{ shipId: string }> };
+    };
   },
 ) {
-  const out: {
-    key: string;
-    shipId: string;
-    sourceId: string;
-    throttle: number;
-    redline: boolean;
-  }[] = [];
-  const jetsOf = jetsForViews(ctx.db);
-  for (const shipId of visibleShipIds(ctx)) {
-    const jets = jetsOf(shipId);
-    // Most ships fire nothing, and then nobody needs to know more about them.
-    if (!jets.length || ctx.db.constructionFlightDirty.shipId.find(shipId))
-      continue;
-    for (const jet of jets)
-      out.push({ key: `${shipId}/${jet.sourceId}`, shipId, ...jet });
-  }
-  return out;
+  const ids = visibleShipIds(ctx);
+  if (!ids.length) return [];
+  const jetsOf = jetsForViews(ctx.db),
+    // Almost always empty, so it is one question for all ships instead of one for each.
+    compiling = new Set(
+      [...ctx.db.constructionFlightDirty.iter()].map(({ shipId }) => shipId),
+    );
+  return ids.flatMap((shipId) => (compiling.has(shipId) ? [] : jetsOf(shipId)));
 }
 export function visibleBodyMotion(ctx: SharedViewContext) {
   return bodyContacts(ctx).flatMap(({ body, motion }) =>

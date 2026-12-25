@@ -255,7 +255,11 @@ describe("remote thruster exhaust (exterior-only, coarse)", () => {
     const f = setup();
     const table = (primary: string) => {
       const rows = new Map<string, any>();
-      return { rows, [primary]: { find: (id: string) => rows.get(id) } };
+      return {
+        rows,
+        iter: () => rows.values(),
+        [primary]: { find: (id: string) => rows.get(id) },
+      };
     };
     f.db.constructionFlightCompiled = table("shipId");
     f.db.constructionFlightDirty = table("shipId");

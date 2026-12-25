@@ -57,6 +57,7 @@ const PRIVATE_TABLES = [
   "ship",
   "character",
   "construction_instance",
+  "construction_instance_head",
   "construction_deck",
   "construction_location",
   "game_ship_access",
