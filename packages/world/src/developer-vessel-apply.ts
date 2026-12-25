@@ -10,6 +10,7 @@
  *   berthed, active airlock/hatch/stair traversal, crew standing where a wall/piece would stand,
  *   active ship build queue, factory lines, repair bay jobs, depot refuelling, or cargo transfers).
  */
+import { insertPart } from "./ship-parts-kept";
 import {
   SenderError,
   type InferSchema,
@@ -1047,7 +1048,8 @@ export function applyPublishedShipDesign(
   // Re-insert surviving power/fuel state so `installPrefabShip(..., { refit: true })` preserves
   // matching power device IDs, switch states, and fuel levels.
   if (oldPowerInstall) db.shipPowerInstallation.insert(oldPowerInstall);
-  for (const row of survivingPowerDevices) db.shipPowerDevice.insert(row);
+  for (const row of survivingPowerDevices)
+    insertPart(db, "shipPowerDevice", row);
   for (const row of survivingSwitches) db.shipDeviceSwitch.insert(row);
   putRows(
     ctx,
