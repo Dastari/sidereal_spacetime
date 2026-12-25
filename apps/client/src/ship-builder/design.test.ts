@@ -2,7 +2,8 @@ import { expect, test } from "vitest";
 import { prefabById, WREN_PLAN } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { compileShownShip } from "@sidereal/sim/visitor-document";
-import { DEVELOPER_PROFILE } from "@sidereal/sim/vessel-edit";
+import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import { DEVELOPER_PROFILE, editVessel } from "@sidereal/sim/vessel-edit";
 import {
   createShipDesign,
   hasFloorFor,
@@ -12,7 +13,7 @@ import {
   roomStampToolId,
 } from "./design";
 import { looseShow } from "./bench";
-import { previewDocument } from "./mode";
+import { previewDocument } from "./ships";
 import { pieceUnder, planFrame } from "./plan-frame";
 import { counterPrices, createReviewLock } from "./prices";
 import { orderView, pieceView, shelfGroups, statsOf, worldView } from "./view";
@@ -547,4 +548,83 @@ test("a changed design is drawn in the place of the ship it changes", () => {
   expect(layout.id).toBe(ship.shipId);
   expect(layout.decks.map(({ id }) => id)).toContain(ship.deckId);
   expect(layout.rooms).toHaveLength(design.ship.rooms.length);
+});
+
+test("what a line or own pipes need stays as it is, and the builder says why (#1492)", () => {
+  const catalog = defaultPrefabComponentCatalog(),
+    locks = [
+      { room: "hold", inside: true as const, why: "A line stands here" },
+      { room: "wash", inside: true as const, why: "A line stands here" },
+      { room: "eng", why: "Pipes run here" },
+      { piece: "battery", why: "A cable ends here" },
+    ],
+    design = createShipDesign(
+      ...([WREN_PLAN, catalog, undefined, undefined, locks] as const),
+    ),
+    said = () =>
+      pieceView(
+        design,
+        () => [],
+        () => {},
+      )!;
+  for (const [id, why] of [
+    ["shower", "A line stands here"],
+    ["battery", "A cable ends here"],
+  ] as const) {
+    expect(design.takeOut(id)[0]?.text).toBe(why);
+    design.select(id);
+    expect(said()).toMatchObject({ detail: why, actions: [] });
+  }
+  design.selectRoom("eng");
+  expect(said().detail).toContain("Pipes run here");
+  // Nothing new in the room of the line either, and the ghost says so before the click.
+  design.pick("battery.sm");
+  design.point([4.5, -2.5]);
+  expect(design.preview()?.why).toBe("A line stands here");
+  expect(design.place()[0]?.text).toBe("A line stands here");
+  design.drop();
+  // The rest of the ship is free, also the furniture above the pipes.
+  expect(design.takeOut("life")).toEqual([]);
+  expect(design.takeOut("locker-a")).toEqual([]);
+});
+
+test("one door, one wall out, one wall up, and the order says the same (#1494)", () => {
+  const design = open(),
+    said = () =>
+      pieceView(
+        design,
+        () => [],
+        () => {},
+      )!;
+  const use = (tool: string, at: [number, number], turn = 0) => {
+    design.pick(tool);
+    if (turn) design.turnHeld();
+    design.point(at);
+    const { why, pieces } = design.preview()!;
+    expect(why).toBeUndefined();
+    expect(design.place()).toEqual([]);
+    return pieces[0]!.rect.map((n) => Math.round(n));
+  };
+  // A door into the hold, where the pointer is nearest to the wall.
+  expect(use("__wall-door__", [4.4, -1.2])).toEqual([4, -1, 5, -1]);
+  expect(said().detail).toMatch(/2 m wide/);
+  // All of the wall to the washroom.
+  expect(use("__wall-open__", [8.2, 3.5])).toEqual([8, 2, 8, 4]);
+  for (const id of ["table", "chair-a", "chair-b"])
+    expect(design.takeOut(id)).toEqual([]);
+  // Between the two parts of the cabin.
+  expect(use("__wall-wall__", [5.6, 1.1], 1)).toEqual([4, 1, 8, 1]);
+  expect(design.held).toBeUndefined();
+  const built = editVessel(design.original, design.commands(), {
+    ...{ catalog: design.catalog, profile: design.profile },
+  });
+  if (!built.ok) throw Error(built.problems[0]!.text);
+  const inside = (doc: ShipPrefabDocumentV1) => [
+    doc.rooms.map((r) => [r.label, r.rect]),
+    doc.edges.map((e) => `${e.type} ${e.a} ${e.b}`).sort(),
+  ];
+  expect(inside(built.document)).toEqual(inside(design.ship));
+  expect(orderView(design, counter().quote).changes?.length).toBeGreaterThan(3);
+  while (design.undoLabel) design.undo();
+  expect(inside(design.ship)).toEqual(inside(WREN_PLAN));
 });

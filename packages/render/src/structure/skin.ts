@@ -11,7 +11,10 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import type { Scene } from "@babylonjs/core/scene";
 
-export const SKIN_ROOT = "/assets/ship-structure/r002/";
+const SKIN_ROOT = "/assets/ship-structure/r002/";
+export const SKIN_URLS = ["relief", "paint"].map(
+  (name) => `${SKIN_ROOT}${name}.webp`,
+);
 export interface SkinOptions {
   /** Without them the plates are plain paint. */
   off?: boolean;

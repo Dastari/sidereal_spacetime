@@ -97,7 +97,11 @@ import {
 } from "./scene-overlay";
 export { createSceneOverlay, SCENE_SKIP_HOLD_MS };
 export type { SceneOverlay, SceneOverlayView };
-import { createContextNotice, type ContextNotice } from "./context-notice";
+import {
+  contextNoticeArea,
+  createContextNotice,
+  type ContextNotice,
+} from "./context-notice";
 export type { ContextNotice } from "./context-notice";
 import {
   drawEnvelope,
@@ -254,7 +258,8 @@ import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawInputHint, hintWidth, hintWords } from "./kit/display/input-hint";
 import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
-import { drawBanner } from "./kit/overlays/toast";
+import { bannerHeight, drawBanner } from "./kit/overlays/toast";
+import { freePlace } from "./free-place";
 import {
   combatSupplyLine,
   type ReloadReading,
@@ -287,6 +292,7 @@ import type { AbilitySeat } from "@sidereal/content/progression";
 import {
   abilityOnKey,
   drawHelmAbilities,
+  hasHelmAbilities,
   drawSkillNote,
   SKILL_NOTE_H,
 } from "./ability-bar";
@@ -461,10 +467,13 @@ export type GameUIState = {
   objectMenuAt?: { x: number; y: number };
   /** Something chest-high stands before the player, with free floor behind it. */
   vaultPrompt?: boolean;
-  /** Somebody beside the player offers their map (#471). */
-  mapOffer?: { characterId: string; name: string };
-  /** Somebody throws the player a line from an airlock. */
-  lineOffer?: { characterId: string; name: string };
+  /** What somebody offers the player with a skill (#471, #1465), and the words of the button. */
+  offer?: {
+    characterId: string;
+    ability: string;
+    name: string;
+    label: string;
+  };
   /** What the running skill of the player does (#471). */
   skillNote?: string;
   /** On a station: the panel of the lift the player stands in. */
@@ -504,6 +513,9 @@ export type GameUIState = {
   thrust?: number;
   x?: number;
   y?: number;
+  /** Somebody on a spacewalk is here, not where their ship is: the marks at the edge point and
+   * count from here. */
+  floating?: { x: number; y: number };
   revision?: string;
   receipts: number;
   pending: boolean;
@@ -638,8 +650,9 @@ export type GameUIActions = FireActions &
     /** Press a learned skill (#471). The server decides what it does. */
     useAbility?: (ability: string) => void;
     readyAbility?: (ability: string, slot: number) => void;
-    acceptMap?: (characterId: string) => void;
-    acceptLine?: (characterId: string) => void;
+    acceptOffer?: (characterId: string, ability: string) => void;
+    /** While dead: come back at this beacon (Rally Point), or as usual. */
+    comeBackAt?: (beaconId: string, yes: boolean) => void;
     /** Patch a broken part or a hole by hand; the id is that of its trouble. */
     patchShip?(targetId: string): void;
     cancelShipRepair?(): void;
@@ -830,6 +843,7 @@ export function createGameUI(
         cancelBerth: then(target.docking.cancelBerth),
         leaveBerth: then(target.docking.leaveBerth),
         dockByItself: then(target.docking.dockByItself),
+        undockByItself: then(target.docking.undockByItself),
         moveCargo: then(target.docking.moveCargo),
         stopCargo: then(target.docking.stopCargo),
         useGate: then(target.docking.useGate),
@@ -1099,13 +1113,13 @@ export function createGameUI(
     // Weapons of a ship reload by themselves.
     if (on("reload") && !menu && rearmState()) return true;
     if (
-      numbered("helm-skill", 2) &&
+      numbered("helm-skill", 3) &&
       !menu &&
       !inventory?.isOpen() &&
       state.status === "ready" &&
       atHelm()
     )
-      return pressAbility("helm", numbered("helm-skill", 2)! - 1);
+      return pressAbility("helm", numbered("helm-skill", 3)! - 1);
     if (
       (numbered("group", 6) || on("lock")) &&
       !menu &&
@@ -1409,13 +1423,10 @@ export function createGameUI(
       local = false,
       track?: Pick<TrackedMarker, "key" | "position" | "vitals" | "lines">,
     ) => {
-      if (
-        !point ||
-        (!local && (state.x === undefined || state.y === undefined))
-      )
-        return;
-      const x = point.x - (local ? 0 : state.x!),
-        y = point.y - (local ? 0 : state.y!),
+      const from = local ? { x: 0, y: 0 } : (state.floating ?? state);
+      if (!point || from.x === undefined || from.y === undefined) return;
+      const x = point.x - from.x,
+        y = point.y - from.y,
         a = basis.alpha + (local ? basis.heading : 0);
       markers.push({
         kind,
@@ -2158,10 +2169,15 @@ export function createGameUI(
           seconds: GUNS_NOTE_S,
         }
       : state.contextNotice;
-    contextNotice.draw(notice, {
-      x: 12,
+    const quests = currentActions.quests?.() ?? [];
+    // Beside the navigation there is room for it only on a wide screen.
+    const small = w < 900 || h < 600,
+      questW = small ? Math.min(220, w - 24) : 260,
+      questX = (navVisible ? w - 280 - 12 : w - (narrow ? 12 : 16)) - questW,
+      questsShown = quests.some((q) => q.tracked) && (!navVisible || w >= 900);
+    const contextPlate = contextNotice.draw(notice, {
+      ...contextNoticeArea(w, questsShown ? questX : w, berth ? 306 : 0),
       y: state.seated && !state.interior ? 128 : 64,
-      w: w - 24,
     });
     // Floating inventory/character windows own their panel bounds, not the
     // uncovered world. Keyboard/gameplay remains blocked while they are open.
@@ -2287,7 +2303,11 @@ export function createGameUI(
     clearTimeout(breathTimer);
     clearTimeout(darkTimer);
     clearTimeout(towTimer);
-    let messageTop = topHud.bottom + 8;
+    // Under the notice of the moment ("Arrived"): that one is drawn first, and says it only once.
+    let messageTop = Math.max(
+      topHud.bottom + 8,
+      contextPlate ? contextPlate.y + contextPlate.h + 8 : 0,
+    );
     const warning = state.suitWarning;
     if (
       warning &&
@@ -2553,6 +2573,11 @@ export function createGameUI(
           (control, shut) => currentActions.setStationLock?.(control, shut),
         );
       }
+      // What a station says stands under the notices at the top.
+      let stationTop = Math.max(
+        h * 0.24,
+        stepRect ? stepRect.y + stepRect.h + 8 : messageTop,
+      );
       if (
         stationNotice &&
         !(stationLift && state.connected) &&
@@ -2562,31 +2587,23 @@ export function createGameUI(
         )
       ) {
         const width = Math.min(300, w - 24);
-        drawStationWayNotice(
-          ui,
-          {
-            x: (w - width) / 2,
-            y: Math.max(topHud.bottom + 6, h * 0.24),
-            w: width,
-            h: 58,
-          },
-          stationNotice,
-        );
+        stationTop +=
+          drawStationWayNotice(
+            ui,
+            { x: (w - width) / 2, y: stationTop, w: width },
+            stationNotice,
+          ) + 6;
       }
-      const quests = currentActions.quests?.() ?? [];
-      // Beside the navigation there is room for it only on a wide screen.
-      const small = w < 900 || h < 600,
-        width = small ? Math.min(220, w - 24) : 260,
-        right = navVisible ? w - 280 - 12 : w - (narrow ? 12 : 16);
-      if (
-        quests.some((q) => q.tracked) &&
-        (!navVisible || w >= 900) &&
-        !(stepRect && stepRect.x + stepRect.w + 8 > right - width)
-      ) {
-        const rect = {
-            x: right - width,
-            y: underButtons + (small ? 8 : 14),
-            w: width,
+      if (questsShown && !(stepRect && stepRect.x + stepRect.w + 8 > questX)) {
+        const top = underButtons + (small ? 8 : 14),
+          rect = {
+            x: questX,
+            // A narrow screen has no room beside the notice.
+            y:
+              contextPlate && contextPlate.x + contextPlate.w > questX
+                ? Math.max(top, contextPlate.y + contextPlate.h + 8)
+                : top,
+            w: questW,
             h: 0,
           },
           used = drawQuestTracker(
@@ -2610,7 +2627,7 @@ export function createGameUI(
             x: (w - width) / 2,
             y: Math.max(
               topHud.bottom + 6 + (shout ? WARNING_H + 8 : 0),
-              h * 0.24 + (stationNotice ? 64 : 0),
+              stationTop,
             ),
             w: width,
             h: NOTICE_METER_H,
@@ -2706,13 +2723,10 @@ export function createGameUI(
           },
         );
       }
-      const { mapOffer, lineOffer } = state;
+      const { offer } = state;
       let offered: Rect | undefined;
-      // A line may save a life, so it goes before a map.
-      if ((lineOffer || mapOffer) && !talk && state.vitals?.state !== "dead") {
-        const label = lineOffer
-            ? actionText("Take the line of", lineOffer.name)
-            : actionText("Take the map of", mapOffer!.name),
+      if (offer && !talk && state.vitals?.state !== "dead") {
+        const { label, characterId, ability } = offer,
           wide = Math.min(w - 24, buttonWidth(ui, label));
         offered = {
           ...vault,
@@ -2722,13 +2736,10 @@ export function createGameUI(
         };
         drawButton(
           ui,
-          lineOffer ? "line-offer" : "map-offer",
+          "skill-offer",
           label,
           offered,
-          () =>
-            lineOffer
-              ? currentActions.acceptLine?.(lineOffer.characterId)
-              : currentActions.acceptMap?.(mapOffer!.characterId),
+          () => currentActions.acceptOffer?.(characterId, ability),
           {
             align: "center",
             fontSize: 16,
@@ -2738,7 +2749,13 @@ export function createGameUI(
         );
       }
       let noteAt: Rect | undefined;
-      if (state.skillNote && !state.seated && !talk && !menu) {
+      // At the helm it stands above the row of skills, once that is drawn.
+      const besideSkills =
+        !!helm &&
+        !!state.shipHud &&
+        !inventory?.isOpen() &&
+        hasHelmAbilities(abilities());
+      if (state.skillNote && !talk && !menu && !besideSkills) {
         // Above the action bar, and above whatever stands there already.
         let bottom = bar.y - 6;
         const left = Math.max(12, bar.x),
@@ -2881,6 +2898,7 @@ export function createGameUI(
         docked && w < 600 ? Math.min(docked.y, weapon.y) : weapon.y,
         actions.bodyCompass,
         actions.callTow,
+        actions.comeBackAt,
       );
     if (state.status !== "ready" || !state.connected) {
       const label = state.connected ? state.status : "No connection";
@@ -2904,7 +2922,8 @@ export function createGameUI(
       );
     }
     // The left side below the top row: first the damage, then the berth.
-    let leftTop = topHud.bottom + 10;
+    let leftTop = topHud.bottom + 10,
+      troublePanel: Rect | undefined;
     if (showStatus && state.connected && state.vitals?.state !== "dead") {
       const trouble = drawShipTrouble(
         ui,
@@ -2922,6 +2941,7 @@ export function createGameUI(
         },
       );
       if (trouble) leftTop = trouble.y + trouble.h + 8;
+      troublePanel = trouble;
     }
     let berthPanel: Rect | undefined;
     if (
@@ -2949,12 +2969,14 @@ export function createGameUI(
           window && window.x < 200 && window.y < leftTop + 44
             ? window.x + window.w + 10
             : 12;
-      berthPanel = drawTargetHint(
-        ui,
-        { x, y: leftTop, w: w - x - 12 },
-        hint,
-        () => selectTarget(hint.id),
-      );
+      // Beside the window it would lie on the notice in the middle.
+      if (x === 12 || !contextPlate || contextPlate.y > leftTop + 44)
+        berthPanel = drawTargetHint(
+          ui,
+          { x, y: leftTop, w: w - x - 12 },
+          hint,
+          () => selectTarget(hint.id),
+        );
     }
     // Use the open space to the right of the instruments in landscape.
     // In portrait reserve the actual bounds of prompts and status below.
@@ -3195,6 +3217,13 @@ export function createGameUI(
       const beside = topHud.vessel.x + topHud.vessel.w + 12;
       const wide = w - beside >= 260;
       const noticeX = wide ? beside : 12;
+      const banner = {
+        title: "Action could not complete",
+        text: state.error,
+        tone: "danger" as const,
+        dismiss: actions.dismiss,
+      };
+      const width = Math.min(500, w - 36);
       // A short screen has room only under the buttons.
       const box =
         h < 500
@@ -3204,13 +3233,29 @@ export function createGameUI(
               w: Math.min(500, w - 12 - noticeX),
               h: 0,
             }
-          : { x: 18, y: 155, w: Math.min(500, w - 36), h: 0 };
-      const height = drawBanner(ui, "error", box, {
-        title: "Action could not complete",
-        text: state.error,
-        tone: "danger",
-        dismiss: actions.dismiss,
-      });
+          : freePlace(
+              { w: width, h: bannerHeight(ui, width, banner) },
+              [18, (w - width) / 2, w - 18 - width],
+              [topHud.bottom + 8, Math.max(status.y - 8, h / 2)],
+              // Never over a button (#1589), nor over what somebody reads.
+              [
+                ...ui.hits
+                  .filter(
+                    ({ rect, ...hit }) =>
+                      (hit.action || hit.edit || hit.change) &&
+                      rect.w * rect.h < (w * h) / 3,
+                  )
+                  .map((hit) => hit.rect),
+                ...[berthPanel, destinationPanel, offerPanel, questPanel],
+                ...[stepRect, contextPlate, troublePanel],
+                {
+                  ...{ x: w / 2 - 215, y: topHud.bottom },
+                  ...{ w: 430, h: messageTop - topHud.bottom - 8 },
+                },
+                ...(state.objectDetails ? [objectDetails?.bounds()] : []),
+              ],
+            );
+      const height = drawBanner(ui, "error", box, banner);
       ui.panels.push({ ...box, h: height });
     }
     if (!state.hasActor || state.status !== "ready") {
@@ -3486,6 +3531,7 @@ export function createGameUI(
         shown,
         state.pending,
         tip && tip.id === shown.placementId ? tip.rows : [],
+        thumbs ? undefined : readings?.y,
       );
     }
     if (canCall()) comms.draw();

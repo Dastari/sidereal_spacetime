@@ -28,6 +28,8 @@ export type Placement = {
 export function reliefAssembly(
   kit: ReviewedComposerInput,
   accepts: (role: number) => boolean = () => true,
+  /** Placed faces with all corners in here can never be seen. */
+  buried?: (x: number, y: number, z: number) => boolean,
 ) {
   const batches = kit.materials.map(() => ({
     positions: [] as number[],
@@ -125,6 +127,19 @@ export function reliefAssembly(
           }
         }
         b.uvs.push(uvs[j * 2], uvs[j * 2 + 1]);
+      }
+      if (buried && chart) {
+        const p = b.positions,
+          first = start * 3;
+        if (
+          buried(p[first], p[first + 1], p[first + 2]) &&
+          buried(p[first + 3], p[first + 4], p[first + 5]) &&
+          buried(p[first + 6], p[first + 7], p[first + 8])
+        ) {
+          p.length = b.normals.length = first;
+          b.uvs.length = start * 2;
+          continue;
+        }
       }
       b.indices.push(start, start + 1, start + 2);
     }

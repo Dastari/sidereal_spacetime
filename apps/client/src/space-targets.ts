@@ -215,7 +215,14 @@ export function placeAtPoint(
 /** So many of the rocks about the ship are worth a press each. */
 const ROCKS = 4,
   ROCK_RANGE_M = 1000;
-/** All targets, the nearest first. */
+/** The ships that threaten or shoot at the ship of the player now. */
+export const attackers = (db: Db): ReadonlySet<string> =>
+  new Set(
+    [...db.ownPirateNotices.iter()]
+      .filter(({ stage }) => stage === "warning" || stage === "attack")
+      .map(({ shipId }) => "space:ship:" + shipId),
+  );
+/** All targets, the nearest first. Under attack: who attacks, then the other ships, then the rest. */
 export function listTargets(
   db: Db,
   from: Observer,
@@ -235,6 +242,13 @@ export function listTargets(
   )
     .filter(({ m }) => m <= ROCK_RANGE_M)
     .slice(0, ROCKS);
+  const hostile = attackers(db),
+    rank = (key: string) =>
+      hostile.has(key)
+        ? 0
+        : hostile.size && key.startsWith("space:ship:")
+          ? 1
+          : 2;
   return [
     ...near([
       ...[...db.visibleShipMotion.iter()].map((r) => "space:ship:" + r.shipId),
@@ -252,7 +266,7 @@ export function listTargets(
     ]),
     ...rocks,
   ]
-    .sort((a, b) => a.m - b.m)
+    .sort((a, b) => rank(a.key) - rank(b.key) || a.m - b.m)
     .map(({ key }) => key);
 }
 /** A station or gate this far away still answers (m). */
@@ -303,14 +317,18 @@ export function commsContacts(
   }
   return found.sort((a, b) => a.m - b.m).map(({ m: _, ...contact }) => contact);
 }
-/** The next one farther away, or the one before it, and round again at the end. */
+/** The next one farther away, or the one before it, and round again at the end. From scrap, a rock or a
+ * place the way leads to whoever attacks. */
 export function stepTarget(
   targets: readonly string[],
   selected: string | undefined,
   step: 1 | -1,
+  attacked = false,
 ): string | undefined {
   const { length } = targets;
   if (!length) return undefined;
+  if (attacked && step > 0 && !selected?.startsWith("space:ship:"))
+    return targets[0];
   const at = selected ? targets.indexOf(selected) : -1;
   if (at < 0) return targets[step > 0 ? 0 : length - 1];
   return targets[(at + step + length) % length];
@@ -630,6 +648,8 @@ export interface TargetInput {
   places: SystemPlaces;
   /** The autopilot can take the ship somewhere. */
   canFly: boolean;
+  /** The clamps of a berth have the ship. */
+  held?: boolean;
   /** Where it flies by itself now. */
   flying?: Point;
   /** What the tooltip of this thing offers: the beam, the drones, the laser. */
@@ -725,13 +745,13 @@ export function targetView(
     // Docking control has the ship on the last metres: no second way there.
     else if (goal && !(docking?.phase === "assigned"))
       rows.push(
-        input.canFly
+        input.canFly && !input.held
           ? { id: FLY, label, allowed: true }
           : {
               id: FLY,
               label,
               allowed: false,
-              why: "The autopilot is not ready",
+              why: input.held ? "Undock first" : "The autopilot is not ready",
             },
       );
   }

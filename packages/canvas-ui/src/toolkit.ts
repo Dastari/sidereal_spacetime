@@ -184,6 +184,8 @@ type Hit = {
    * that is scrolled out of sight, so the arrow keys still find it. */
   home?: Rect;
   grid?: GridNavigation;
+  /** A field with a list below it: A takes the marked line, X types. */
+  picks?: boolean;
   skipTab?: boolean;
   a11y?: GlassA11yMeta;
   confirmation?: Confirmation & { run: () => void };
@@ -970,7 +972,7 @@ export class CanvasUI {
       return;
     }
     if (
-      command === "confirm" &&
+      command === (hit?.picks ? "alternate" : "confirm") &&
       hit?.edit &&
       !this.dialog &&
       !this.picker &&
@@ -1817,7 +1819,14 @@ export class CanvasUI {
   }
   private key = (e: KeyboardEvent, pad = false) => {
     const typing = !!this.textInput?.owns(e.target);
-    if (this.scopedInput && !typing && document.activeElement !== this.canvas)
+    // In a text field the hidden text element has the page's focus, and a
+    // controller has no target of its own.
+    if (
+      this.scopedInput &&
+      !typing &&
+      !(pad && this.textInput?.owns()) &&
+      document.activeElement !== this.canvas
+    )
       return;
     // The DOM loading/error layer owns input while the game surface is inert.
     // Window listeners still receive keys even when their canvas is inert.
@@ -2049,6 +2058,15 @@ export class CanvasUI {
       this.invalidate();
       return;
     }
+    // Beside an open window the keys still belong to the game. The browser would
+    // move its focus off the picture and nobody could walk (#1591).
+    if (
+      e.code === "Tab" &&
+      !(e.ctrlKey || e.altKey || e.metaKey) &&
+      !this.scopedInput &&
+      document.activeElement === this.canvas
+    )
+      e.preventDefault();
     // The D-pad types arrows too. Those are for the buttons, never for the room.
     if (!pad && !this.dialog && this.sceneKeyCodes?.has(e.code)) return;
     if (!this.blocked()) return;

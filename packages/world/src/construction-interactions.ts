@@ -222,7 +222,7 @@ function unobstructed(
     Math.hypot(swept.position[0] - to[0], swept.position[1] - to[1]) < 1e-5
   );
 }
-/** The clear way to an object: straight, and to a seat also round one corner. */
+/** The clear way to an object: straight, and to a seat also round a corner. */
 const comesTo = (
   actor: { localX: number; localY: number },
   binding: ConstructionInteractionBinding,

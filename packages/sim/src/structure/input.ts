@@ -109,6 +109,8 @@ export interface StructureInput {
   doorsOpen?: number;
   /** A faction with a checker band: the edge of one square, texels. */
   checks?: number;
+  /** A gun platform: it has no front and stays in its place, see `fort.ts`. */
+  fort?: boolean;
   /** Crystals grow on its wings. */
   crystals?: boolean;
   /** Plates from other ships are bolted on its sides. */

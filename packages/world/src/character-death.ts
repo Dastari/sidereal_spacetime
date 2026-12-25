@@ -16,7 +16,10 @@
  *
  * Every step is idempotent: a respawn only happens for a stored dead row, and writes an alive row.
  */
-import { wakeOnStation } from "./station-plan-host";
+import { ABILITY_RULES } from "@sidereal/content/progression";
+import { readStationDeckId } from "@sidereal/sim/station-structure";
+import { placeOnStation, wakeOnStation } from "./station-plan-host";
+import { takeRally, type GearRow } from "./placed-gear";
 import { countFall, nothingIsLost } from "./drones";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { saveCharacter } from "./character-place";
@@ -258,12 +261,63 @@ export function freeDeckSpot(
   return;
 }
 
+/** Stand somebody up beside a beacon. False when there is no room for them. */
+function comesBackAtRally(ctx: Context, characterId: string, gear: GearRow) {
+  const at = { x: gear.localX, y: gear.localY },
+    floor = readStationDeckId(gear.deckId);
+  if (floor)
+    return placeOnStation(ctx, characterId, floor.stationId, {
+      deck: floor.deck,
+      ...at,
+    });
+  const actor = ctx.db.character.id.find(characterId)!,
+    location = ctx.db.constructionLocation.characterId.find(characterId),
+    instance = ctx.db.constructionInstance.id.find(gear.shipId),
+    deck = ctx.db.constructionDeck.id.find(gear.deckId);
+  if (!location || location.instanceId !== gear.shipId || !instance || !deck)
+    return false;
+  // Whoever lies on a stair or a ladder comes back there.
+  if (
+    ctx.db.constructionTraversal.characterId.find(characterId) ||
+    ctx.db.constructionStairWalk.characterId.find(characterId)
+  )
+    return false;
+  const spot = freeDeckSpot(ctx, actor, instance, deck, location, [at.x, at.y]);
+  if (!spot) return false;
+  moveOnDeck(ctx, characterId, spot);
+  return true;
+}
+function moveOnDeck(
+  ctx: Context,
+  characterId: string,
+  place: RespawnPlacement,
+) {
+  const location = ctx.db.constructionLocation.characterId.find(characterId)!;
+  ctx.db.constructionLocation.characterId.update({
+    ...location,
+    instanceId: place.shipId,
+    deckId: place.deckId,
+    revision: location.revision + 1n,
+  });
+  commitFlightCharacter(
+    ctx,
+    {
+      ...ctx.db.character.id.find(characterId)!,
+      localX: place.x,
+      localY: place.y,
+      sprinting: false,
+    },
+    (next) => saveCharacter(ctx, next),
+  );
+}
+
 /** Respawn one dead character now. Returns false when there is nothing to do. */
 export function respawnCharacter(ctx: Context, characterId: string) {
   const row = ctx.db.characterVitals.characterId.find(characterId);
   if (!row || conditionOf(row.state) !== "dead") return false;
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const actor = ctx.db.character.id.find(characterId);
+  let rallied = false;
   if (actor) {
     releaseForDeath(ctx, characterId, false);
     // EVA: bring the character back aboard the own ship's bound deck first (a fresh
@@ -271,37 +325,24 @@ export function respawnCharacter(ctx: Context, characterId: string) {
     // body stays in EVA and respawns in place.
     if (ctx.db.evaBody.characterId.find(characterId))
       evaReturnAboard(ctx, characterId);
-    wakeOnStation(ctx, characterId);
+    // A friend's beacon, when they chose one; otherwise where they always come back.
+    const rally = takeRally(ctx, actor);
+    rallied = !!rally && comesBackAtRally(ctx, characterId, rally);
+    if (!rallied) wakeOnStation(ctx, characterId);
     let place: RespawnPlacement | undefined;
     try {
-      place = respawnPlacement(ctx, ctx.db.character.id.find(characterId)!);
+      place = rallied
+        ? undefined
+        : respawnPlacement(ctx, ctx.db.character.id.find(characterId)!);
     } catch {
       place = undefined; // unreadable geometry: respawn in place rather than stall
     }
-    if (place) {
-      const location =
-        ctx.db.constructionLocation.characterId.find(characterId)!;
-      ctx.db.constructionLocation.characterId.update({
-        ...location,
-        instanceId: place.shipId,
-        deckId: place.deckId,
-        revision: location.revision + 1n,
-      });
-      commitFlightCharacter(
-        ctx,
-        {
-          ...ctx.db.character.id.find(characterId)!,
-          localX: place.x,
-          localY: place.y,
-          sprinting: false,
-        },
-        (next) => saveCharacter(ctx, next),
-      );
-    }
+    if (place) moveOnDeck(ctx, characterId, place);
   }
   ctx.db.characterVitals.characterId.update({
     ...row,
     ...respawnedVitals(vitalsOf(row), now),
+    ...(rallied && { health: row.maxHealth * ABILITY_RULES.rallyShare }),
     state: "active",
   });
   restoreEvaSuitOnRespawn(ctx, characterId);

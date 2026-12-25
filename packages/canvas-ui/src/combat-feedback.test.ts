@@ -7,6 +7,7 @@ import {
   hitText,
   createCombatFeedback,
 } from "./combat-feedback";
+import { kitFixture } from "./kit/test-fixture";
 
 const hit = {
   shotSequence: 3n,
@@ -62,6 +63,67 @@ describe("combat hit feedback", () => {
     expect(
       deathText({ downedUntilMicros: 20_000_000n }, 19_000_000).countdown,
     ).toBe("You wake up in 1 s");
+  });
+  it("offers the beacon of a friend on the death screen, and the way back", () => {
+    const kit = kitFixture(960, 540),
+      comeBackAt = vi.fn(),
+      state = {
+        connected: true,
+        vitals: {
+          ...{ health: 0, maxHealth: 100, state: "dead", hitSequence: 1n },
+          ...{ lastHitDamage: 5, downedUntilMicros: 8_000_000n },
+          beacon: { id: "b", name: "Mio", chosen: false },
+        },
+      };
+    const draw = createCombatFeedback(
+      () => 0,
+      () => 0,
+    );
+    kit.ui.draw = () =>
+      draw(
+        ...([kit.ui, 960, 540, state, () => {}, 1, 1] as const),
+        ...([undefined, undefined, comeBackAt] as const),
+      );
+    kit.paint();
+    kit.click("come-back-at-beacon");
+    expect(comeBackAt).toHaveBeenLastCalledWith("b", true);
+    state.vitals.beacon.chosen = true;
+    kit.paint();
+    kit.click("come-back-at-beacon");
+    expect(comeBackAt).toHaveBeenLastCalledWith("b", false);
+    expect(deathText(state.vitals, 0).countdown).toMatch(/beacon of MIO/);
+  });
+  it("holds the beacon and the tow on one death screen, each with its own key", () => {
+    const kit = kitFixture(960, 540),
+      callTow = vi.fn(),
+      comeBackAt = vi.fn(),
+      state = {
+        connected: true,
+        rescue: { suit: false, tow: "offer" as const },
+        vitals: {
+          ...{ health: 0, maxHealth: 100, state: "dead", hitSequence: 1n },
+          ...{ lastHitDamage: 5, downedUntilMicros: 8_000_000n },
+          beacon: { id: "b", name: "Mio", chosen: false },
+        },
+      };
+    const draw = createCombatFeedback(
+      () => 0,
+      () => 0,
+    );
+    kit.ui.draw = () =>
+      draw(
+        ...([kit.ui, 960, 540, state, () => {}, 1, 1] as const),
+        ...([undefined, callTow, comeBackAt] as const),
+      );
+    kit.paint();
+    const beacon = kit.find("come-back-at-beacon").rect,
+      tow = kit.find("rescue-tow").rect;
+    expect(tow.y).toBeGreaterThan(beacon.y + beacon.h);
+    kit.click("rescue-tow");
+    expect(callTow).toHaveBeenCalledOnce();
+    expect(comeBackAt).not.toHaveBeenCalled();
+    kit.click("come-back-at-beacon");
+    expect(comeBackAt).toHaveBeenCalledWith("b", true);
   });
 });
 

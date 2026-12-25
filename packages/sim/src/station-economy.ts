@@ -21,6 +21,12 @@ import {
 } from "@sidereal/content/shop-economy";
 import { METAL_A_DAY } from "@sidereal/content/shop-metal";
 import { STATION_WORKS, WORKS_AN_HOUR } from "@sidereal/content/shop-works";
+import { itemSources } from "@sidereal/content/item-sources";
+import {
+  STATION_WORKSHOPS,
+  WORKSHOP,
+  WORKSHOP_MATERIAL,
+} from "@sidereal/content/station-workshops";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import {
   DEPOT_PLAN,
@@ -336,6 +342,125 @@ export interface DeliveryLine {
   shelf: Shelf;
   count: number;
 }
+/** What a room of the station works into one of these goods. */
+export interface Making {
+  room: (typeof STATION_WORKSHOPS)[number]["id"];
+  /** Units off the shelves for one, in parts of a unit. */
+  bill: Readonly<Record<string, number>>;
+  seconds: number;
+}
+const isMaterial = ({ kind }: Pick<Shelf, "kind">) =>
+  kind === "metal" || kind === "works";
+let materials: ReadonlySet<string> | undefined;
+/** What some station keeps on its shelves to work with. */
+const materialIds = () =>
+  (materials ??= new Set(
+    STATION_SHOPS.flatMap((shop) =>
+      [...shopOffers(shop), ...wantedOffers(shop)].flatMap((offer) =>
+        isMaterial({ kind: stockKind(shop, offer) }) ? offer.definitionId : [],
+      ),
+    ),
+  ));
+const makings = new Map<string, Making | undefined>();
+/** How the station makes the goods of a shelf (#1440): each step by the recipe of players, down to
+ * material that lies on its shelves. Undefined: they come by ship. */
+export function makingOf({ shop, offer, kind }: Shelf): Making | undefined {
+  if (
+    shop === DEPOT_SHOP ||
+    offer.quality !== "common" ||
+    (kind !== "ordinary" && kind !== "basic")
+  )
+    return undefined;
+  const { definitionId } = offer;
+  if (makings.has(definitionId)) return makings.get(definitionId);
+  const room = STATION_WORKSHOPS.find(({ goods }) =>
+      goods.includes(offer.goods),
+    )?.id,
+    bill: Record<string, number> = {};
+  let seconds = 0;
+  const take = (id: string, units: number): boolean => {
+    if (materialIds().has(id)) {
+      bill[id] = (bill[id] ?? 0) + units;
+      return true;
+    }
+    const made = itemSources({ id }).find((s) => s.kind === "made");
+    if (!made) return false;
+    seconds += (made.seconds * units) / made.output;
+    return Object.entries(made.inputs).every(([input, n]) =>
+      take(input, (n * units) / made.output),
+    );
+  };
+  const making =
+    room &&
+    take(definitionId, 1) &&
+    seconds > 0 &&
+    seconds <= WORKSHOP.secondsAnHour
+      ? { room, bill, seconds }
+      : undefined;
+  makings.set(definitionId, making);
+  return making;
+}
+/** Only a station that buys ore has a kitchen, a press and a workshop. An outpost keeps its little metal
+ * for repairs (#1626). */
+const makesGoods = (shelves: readonly Shelf[]) =>
+  shelves.some(({ offer }) => offer.definitionId === "iron-ore");
+/** One hour in the kitchen, the ammunition press and the workshop (#1440): the emptiest shelves first,
+ * as long as there is material and time. */
+export function workshopRound(
+  shelves: readonly StockedShelf[],
+): { shelf: Shelf; change: number }[] {
+  if (!makesGoods(shelves)) return [];
+  const stock = new Map(
+      shelves.filter(isMaterial).map((shelf) => {
+        const keep = shelf.kind === "metal" ? WORKSHOP.keepMetal : 0,
+          left = shelf.quantity - Math.ceil(shelf.offer.full * keep);
+        return [shelf.offer.definitionId, { shelf, left, used: 0 }];
+      }),
+    ),
+    time = new Map<Making["room"], number>(
+      STATION_WORKSHOPS.map(({ id }) => [id, WORKSHOP.secondsAnHour]),
+    ),
+    made = shelves
+      .flatMap((shelf) => {
+        const making = makingOf(shelf);
+        return making && shelf.quantity < shelf.offer.full * WORKSHOP.fill
+          ? { shelf, making }
+          : [];
+      })
+      .sort(
+        (a, b) =>
+          a.shelf.quantity / a.shelf.offer.full -
+          b.shelf.quantity / b.shelf.offer.full,
+      )
+      .flatMap(({ shelf, making: { room, bill, seconds } }) => {
+        const { full } = shelf.offer,
+          parts = Object.entries(bill),
+          change = Math.floor(
+            Math.min(
+              Math.ceil(full * WORKSHOP.batch),
+              Math.ceil(full * WORKSHOP.fill) - shelf.quantity,
+              time.get(room)! / seconds,
+              ...parts.map(([id, units]) => {
+                const { left = 0, used = 0 } = stock.get(id) ?? {};
+                return (left - used) / units;
+              }),
+            ) + 1e-9,
+          );
+        if (change < 1) return [];
+        time.set(room, time.get(room)! - change * seconds);
+        for (const [id, units] of parts) stock.get(id)!.used += change * units;
+        return [{ shelf: shelf as Shelf, change }];
+      });
+  return [
+    ...[...stock.values()].flatMap(({ shelf, used }) =>
+      used > 0
+        ? [{ shelf: shelf as Shelf, change: -Math.ceil(used - 1e-6) }]
+        : [],
+    ),
+    ...made,
+  ];
+}
+
 /** What a ship takes aboard, by what is short when it leaves. The emptiest shelves come first,
  * with some luck in it, so that no shelf waits for ever. */
 export function loadDelivery(
@@ -407,7 +532,21 @@ export function loadDelivery(
   // In tanks, not in the hold, and always the same: much may be sold after the ship was loaded.
   for (const shelf of shelves)
     if (shelf.kind === "fuel") lines.push({ shelf, count: SHIP_FUEL_A_VISIT });
-  const ordinary = shelves.filter(({ kind }) => kind === "ordinary");
+  // For the rooms where the station makes its own goods.
+  load(
+    shelves.filter(isMaterial),
+    Infinity,
+    0,
+    ({ kind, quantity, offer: { definitionId, full } }) =>
+      Math.min(
+        WORKSHOP_MATERIAL[definitionId] ?? 0,
+        kind === "works" && !METAL_A_DAY[definitionId]
+          ? Math.ceil(full * WORKSHOP.keepRock) - quantity
+          : Infinity,
+      ),
+  );
+  const makes = makesGoods(shelves),
+    ordinary = shelves.filter(({ kind }) => kind === "ordinary");
   const filled =
     ordinary.reduce(
       (sum, s) => sum + Math.min(1, s.quantity / s.offer.full),
@@ -416,7 +555,12 @@ export function loadDelivery(
   // At 35% it brings the most, at the share it fills up to the least.
   const short = Math.min(1, Math.max(0, (SUPPLY_FILL - filled) / 0.4));
   load(
-    below(SUPPLY_FILL, "ordinary", "basic"),
+    below(SUPPLY_FILL, "ordinary", "basic").filter(
+      (shelf) =>
+        !makes ||
+        !makingOf(shelf) ||
+        shelf.quantity < shelf.offer.full * WORKSHOP.shipFill,
+    ),
     Math.round(
       SUPPLY_LINES.least + (SUPPLY_LINES.most - SUPPLY_LINES.least) * short,
     ),
@@ -459,9 +603,13 @@ export function worksRound(
     const ore = shelves.find((s) => s.offer.definitionId === from),
       made = shelves.find((s) => s.offer.definitionId === to);
     if (!ore || !made) return [];
+    // Rock that the kitchen and the press need as well is not all melted down.
+    const left = WORKSHOP_MATERIAL[from]
+      ? ore.quantity - Math.ceil(ore.offer.full * WORKSHOP.keepRock)
+      : ore.quantity;
     const batches = Math.floor(
       Math.min(
-        Math.min(ore.quantity, WORKS_AN_HOUR) / 10,
+        Math.min(left, WORKS_AN_HOUR) / 10,
         (made.offer.full - made.quantity) / gives,
       ),
     );

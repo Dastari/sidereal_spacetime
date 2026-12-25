@@ -14,6 +14,21 @@ export interface RescueState {
 }
 export const RESCUE_H = 78;
 
+/** What a dead player can choose, most useful first: the beacon of somebody (Rally Point), then the tow for a
+ * ship without air. Each has a key of its own. Drawing and keys both read this list. */
+export function deathChoices(
+  beacon: object | undefined,
+  rescue: RescueState | undefined,
+) {
+  const choices: ("beacon" | "tow")[] = [];
+  if (beacon) choices.push("beacon");
+  if (rescue?.tow === "offer") choices.push("tow");
+  return choices.map((choice, i) => ({
+    choice,
+    action: i ? ("reload" as const) : ("interact" as const),
+  }));
+}
+
 /** Exported for tests. */
 export function rescueText(
   { suit, tow }: RescueState,
@@ -28,7 +43,7 @@ export function rescueText(
     title: dead
       ? "No air aboard. You wake up in a rescue suit"
       : suit
-        ? "No air aboard. Your rescue suit holds"
+        ? "No air aboard. Your suit holds"
         : "No air aboard",
     tow:
       typeof tow === "object"
@@ -46,6 +61,8 @@ export function drawRescue(
   dead: boolean,
   callTow: (() => void) | undefined,
   wallMicros = Date.now() * 1000,
+  /** The key of the tow on the death screen. */
+  key?: "interact" | "reload",
 ) {
   const text = rescueText(state, dead, wallMicros),
     button = state.tow === "offer" && callTow,
@@ -65,7 +82,7 @@ export function drawRescue(
       {
         variant: "primary",
         icon: "home",
-        hint: dead ? { action: "interact" } : undefined,
+        hint: key && { action: key },
         description:
           "Takes 3 minutes. The ship and everybody aboard come to a free berth of the nearest station. A hit sends the tow away",
       },

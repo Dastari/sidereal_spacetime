@@ -37,6 +37,7 @@ function open(view: Partial<TargetView>) {
     cancelBerth: vi.fn(),
     leaveBerth: vi.fn(),
     dockByItself: vi.fn(),
+    undockByItself: vi.fn(),
     moveCargo: vi.fn(),
     stopCargo: vi.fn(),
     useGate: vi.fn(),
@@ -157,4 +158,15 @@ it("names a thing on the map as in the world", () => {
   ]);
   // An echo has no known place, so nothing says that it is a ship.
   expect(spaceTargetId("contact:echo:7", nav)).toBeUndefined();
+});
+
+it("leaves the panel under it free, with its button in view", () => {
+  const f = open({ docking: berth }),
+    floor = 420;
+  f.ui.draw = () => f.card.draw(station, false, [], floor);
+  f.paint();
+  const window = f.card.bounds()!;
+  expect(window.y + window.h).toBeLessThanOrEqual(floor);
+  const button = f.ui.hits.find(({ id }) => id === "dock-ask")!.rect;
+  expect(button.y + button.h).toBeLessThanOrEqual(window.y + window.h);
 });

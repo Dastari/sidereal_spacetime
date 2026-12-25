@@ -23,6 +23,7 @@ import {
 import cabinKit from "../packages/render/src/prefab-ship/cabin-kit.json";
 import shipKit from "../packages/render/src/prefab-ship/orbital-kit.json";
 import partLooks from "../packages/render/src/prefab-ship/part-looks.json";
+import { GEAR_ICON_SHEETS } from "../packages/canvas-ui/src/gear-icon-sheets";
 import { gunIconJobs } from "./gun-icon-list";
 
 /** What draws the pictures of each kind. */
@@ -118,7 +119,10 @@ export function itemPictures(): PictureRow[] {
     guns = gunIcons.icons as Record<string, Pin>;
   return INVENTORY_DEFINITIONS.map((d) => {
     const { id, name } = d,
-      sheet = gearPicture(d)?.sheet;
+      // The sheet it was drawn on: the small one of the starting clothes is cut out of it.
+      sheet =
+        gearPicture(d) &&
+        GEAR_ICON_SHEETS.find((s) => Object.hasOwn(s.cells, id));
     if (sheet) {
       const worn = wornModel(d);
       const model =

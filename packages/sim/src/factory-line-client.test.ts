@@ -68,3 +68,17 @@ test("a new save does not make the belts jump, a change does show", () => {
   expect(live.update({ ...row(), savedMicros: now }, now)).toBe(true);
   expect(live.floor.state.broken).toEqual(["smelter"]);
 });
+test("the last minute does not count goods from before a change of recipe (#1588)", () => {
+  const { floor, row } = server();
+  const live = createLiveLine(catalog, row(), START);
+  const made = () => live.lastMinute("smelter").reduce((a, b) => a + b, 0);
+  const now = START + 60_000_000n;
+  advanceFloor(floor, 1200);
+  live.update(row(), now);
+  expect(made()).toBeGreaterThan(0);
+  floor.state.plants.smelter.target = "copper-cathode";
+  floor.state.orders = { smelter: { batches: 0, done: 0, stopped: true } };
+  delete floor.state.plants.smelter.job;
+  live.update(row(), now);
+  expect(made()).toBe(0);
+});

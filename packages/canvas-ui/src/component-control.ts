@@ -681,7 +681,15 @@ export function createComponentControlWindow(
     }
     const laying = state.laying?.active ? state.laying : undefined,
       current = laying ? undefined : entries.find((e) => e.id === selected),
-      foot = laying ? 84 : current || (state.laying && actions.lay) ? 54 : 0;
+      // A phone held sideways: the buttons go beside the map.
+      beside = laying && r.h < 260 && r.w > 560 ? 180 : 0,
+      foot = beside
+        ? 24
+        : laying
+          ? 84
+          : current || (state.laying && actions.lay)
+            ? 54
+            : 0;
     const shown = state.runs.filter(
       (l) => carries(l, channel) && (l.deck ?? here.id) === here.id,
     );
@@ -718,7 +726,10 @@ export function createComponentControlWindow(
     };
     const [west, east] = range(0),
       [south, north] = range(1);
-    const box = { x: r.x, y, w: r.w, h: r.y + r.h - y - foot };
+    const box = {
+      ...{ x: r.x, y, w: r.w - (beside && beside + 8) },
+      h: r.y + r.h - y - foot,
+    };
     map.draw(
       box,
       {
@@ -824,7 +835,7 @@ export function createComponentControlWindow(
         { size: 14, color: palette.muted, width: box.w - 28 },
       );
     if (laying) {
-      const bar = { x: r.x, y: r.y + r.h - 78, w: r.w, h: 78 },
+      const bar = { x: r.x, y: r.y + r.h - (beside ? 18 : 78), w: r.w, h: 78 },
         run = shown.find((l) => l.id === chosen);
       const hint = run
         ? `Line from ${nameOf(run.from)} to ${nameOf(run.to)}` +
@@ -833,12 +844,21 @@ export function createComponentControlWindow(
         : start
           ? `From ${nameOf(start)}: press the floor for corners, then the machine where the line ends`
           : "Press the machine where a line starts, or a line to take it up";
-      drawText(ui, hint, bar.x, bar.y, { size: 14, width: bar.w });
-      drawText(ui, laying.refusal ?? laying.note.text, bar.x, bar.y + 19, {
-        size: 13,
-        width: bar.w,
-        color: laying.refusal || laying.note.bad ? palette.gold : palette.muted,
-      });
+      const bad = !!laying.refusal || laying.note.bad;
+      // One line of text beside the buttons: what is wrong goes before what to do.
+      if (!beside || !bad)
+        drawText(ui, hint, bar.x, bar.y, { size: 14, width: bar.w });
+      if (!beside || bad)
+        drawText(
+          ui,
+          laying.refusal ?? laying.note.text,
+          bar.x,
+          bar.y + (beside ? 0 : 19),
+          {
+            ...{ size: 13, width: bar.w },
+            color: bad ? palette.gold : palette.muted,
+          },
+        );
       const busy = !!state.pending;
       const buttons = [
         run && !run.cut
@@ -887,7 +907,9 @@ export function createComponentControlWindow(
           ui,
           "control-lay-" + id,
           label,
-          { x: bar.x + i * (w + 8), y: bar.y + 40, w, h: 36 },
+          beside
+            ? { x: r.x + r.w - beside, y: y + i * 38, w: beside, h: 34 }
+            : { x: bar.x + i * (w + 8), y: bar.y + 40, w, h: 36 },
           run,
           {
             variant: id === "save" ? "primary" : "secondary",

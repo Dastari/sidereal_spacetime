@@ -346,7 +346,11 @@ export function compileConstruction(
     throw Error(
       "Boundary-treatment native installation adapters are not yet qualified",
     );
-  if (!input.floors.length || input.floors.length !== layout.tiles.length)
+  // A hull that a player only begins to design has no floor yet (`compileShownShip`).
+  if (
+    (!input.floors.length && !options.prefabDerivation) ||
+    input.floors.length !== layout.tiles.length
+  )
     throw Error("Every semantic floor requires one native interface binding");
   const decks = new Map(layout.decks.map((d) => [d.id, d])),
     tiles = new Map(layout.tiles.map((t) => [t.id, t]));

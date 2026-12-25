@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { kitFixture } from "../kit/test-fixture";
 import {
   createDesignerReview,
+  createShipChooser,
   createShipDesigner,
   designerLayout,
   drawDesignerWorld,
@@ -12,8 +13,12 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-function open(width: number, over: Partial<ShipDesignerProps> = {}) {
-  const f = kitFixture(width, 800),
+function open(
+  width: number,
+  over: Partial<ShipDesignerProps> = {},
+  height = 800,
+) {
+  const f = kitFixture(width, height),
     screen = createShipDesigner(f.ui),
     calls = { pick: vi.fn(), review: vi.fn(), undo: vi.fn(), out: vi.fn() };
   const props: ShipDesignerProps = {
@@ -220,4 +225,81 @@ test("world overlay projects polygonal boxes for slope and arc hull tiles (#940)
   expect(projected.some(([x, y]) => x === 4 && y === 3)).toBe(true);
   expect(projected.some(([x, y]) => x === 2 && y === 4)).toBe(true);
   f.ui.dispose();
+});
+
+test("one ship is chosen from the list, and one that cannot be had says why", () => {
+  for (const width of [1366, 390]) {
+    const f = kitFixture(width, 800),
+      chooser = createShipChooser(f.ui),
+      accept = vi.fn(),
+      ship = (id: string, off?: string) => ({
+        ...{ id, name: id, detail: "Size S", outline: [], facts: [] },
+        ...{ accept: `Take ${id}`, ...(off ? { off } : {}) },
+      }),
+      groups = [
+        { id: "here", label: "Here", ships: [ship("wren"), ship("mule")] },
+        { id: "new", label: "New", ships: [ship("hull", "Needs plan M")] },
+      ];
+    f.ui.draw = () => chooser.draw({ groups, accept, closed: () => {} });
+    chooser.open("wren");
+    f.ui.paint();
+    const hit = (id: string) => f.ui.hits.find((h) => h.id === id)!;
+    hit("designer-ships-list:hull").action?.();
+    f.ui.paint();
+    expect(hit("designer-ships-take")).toMatchObject({ disabled: true });
+    hit("designer-ships-list:mule").action?.();
+    f.ui.paint();
+    expect(hit("designer-ships-take").label).toBe("Take mule");
+    hit("designer-ships-take").action?.();
+    expect(accept).toHaveBeenCalledWith("mule");
+    expect(chooser.isOpen()).toBe(false);
+    f.ui.dispose();
+  }
+});
+test("the list of what a ship needs leaves room for the price on every height", () => {
+  const { ui } = open(1366, {
+    checklist: {
+      ...{ title: "Before the ship can fly", next: "Next: an engine" },
+      items: Array.from({ length: 9 }, (_, i) => ({
+        ...{ id: `${i}`, label: `Need ${i}`, done: i < 3 },
+      })),
+    },
+    ships: () => {},
+  });
+  expect(ui.hits.some((h) => h.id === "designer-other-ship")).toBe(true);
+  expect(ui.hits.some((h) => h.id === "designer-review")).toBe(true);
+  ui.dispose();
+});
+
+test("what a new ship needs stays under the heading of its panel, however long the bill is", () => {
+  const { ui, paint } = open(
+    1280,
+    {
+      problems: [
+        "A gun looks into the hull of the ship.",
+        "The hull has a hole.",
+      ],
+      checklist: {
+        title: "Before the ship can fly",
+        items: Array.from({ length: 9 }, (_, i) => ({
+          ...{ id: `${i}`, label: `Need ${i}`, done: i < 3 },
+        })),
+        next: "The drones can begin now. The rest may also follow at the berth. Next: put in a reactor.",
+      },
+      order: {
+        prices: Array.from({ length: 12 }, (_, i) => ({
+          ...{ label: `Material ${i}`, price: "40 of 40", detail: "Station" },
+        })),
+        ...{ total: "36 min", label: "Check and start", review: () => {} },
+      },
+    },
+    720,
+  );
+  const words = vi.fn<(text: string, x: number, y: number) => void>();
+  ui.ctx.fillText = words;
+  paint();
+  const at = (text: string) =>
+    words.mock.calls.find(([t]) => t.toLowerCase() === text)![2];
+  expect(at("before the ship can fly")).toBeGreaterThan(at("wren") + 24);
+  ui.dispose();
 });

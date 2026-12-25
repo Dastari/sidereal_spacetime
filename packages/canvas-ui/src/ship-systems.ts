@@ -88,6 +88,8 @@ export type ComponentDirectory = readonly {
   buttonId?: string;
   group: "Hull" | "Mounts" | "Logic" | "Cargo";
   name: string;
+  /** Where it is, in words. Tells two entries with one name apart; an id is never shown. */
+  place?: string;
   status: string;
   details: readonly string[];
   links: readonly string[];
@@ -145,8 +147,6 @@ const ID = "ship-systems";
 const WINDOW = { w: 780, h: 640 };
 /** Below this width the list and the details take turns. */
 const BESIDE = 560;
-/** The part of an id that tells two entries with one name apart. */
-const shortId = (id: string) => id.slice(id.indexOf(":") + 1);
 const none: ComponentDirectory = [];
 /** Keep a number and its unit on one line. */
 const budgetFacts = (budget: ShipSystemsState["budget"]) =>
@@ -168,6 +168,9 @@ export function createShipSystemsWindow(
     repairVoxel?: (spotId: string, amount: number) => void;
     /** Start work by hand; without kits it is an emergency patch. */
     workByHand?: (targetId: string, withKits: boolean) => void;
+    stripPart?: (targetId: string, donorId: string) => void;
+    /** Drone Foreman: repair drones fix this part first, or choose again. */
+    aimDrones?: (targetId: string, first: boolean) => void;
     repairRoute?: (routeId: string) => void;
     installFrame?: (mountId: string, deckId: string, frameKind: string) => void;
     socketPart?: (mountId: string, itemId: string) => void;
@@ -476,8 +479,8 @@ export function createShipSystemsWindow(
       drawText(ui, line.trimEnd(), r.x, y, { size: 20 });
       y += 25;
     }
-    if (entry.group === "Logic") {
-      drawText(ui, entry.id, r.x, y, {
+    if (entry.place) {
+      drawText(ui, entry.place, r.x, y, {
         size: 13,
         color: palette.muted,
         width: r.w,
@@ -573,6 +576,8 @@ export function createShipSystemsWindow(
         drawPartRepair(ui, { ...r, y }, entry.partRepair, {
           ready,
           work: actions.workByHand,
+          strip: actions.stripPart,
+          aimDrones: actions.aimDrones,
         }) -
         r.y
       );
@@ -783,8 +788,7 @@ export function createShipSystemsWindow(
               box,
               {
                 title: nameText(entry.name),
-                detail: entry.status,
-                meta: kind === "Logic" ? shortId(entry.id) : undefined,
+                detail: [entry.status, entry.place].filter(Boolean).join(" · "),
                 icon: (ui, at, color) =>
                   drawIcon(
                     ui,

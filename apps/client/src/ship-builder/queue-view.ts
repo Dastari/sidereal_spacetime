@@ -9,6 +9,7 @@ import type {
   ShipDesignerProps,
 } from "@sidereal/canvas-ui/vessel-designer";
 import { nameText } from "@sidereal/canvas-ui/kit";
+import { stationLenderFleet } from "@sidereal/sim/drone-rules";
 import {
   droneQualityLabel,
   isDroneQuality,
@@ -28,6 +29,7 @@ import {
   buildQueueSteps,
   formatBuildDuration,
   parseBuildTarget,
+  type BuildQueueStep,
 } from "@sidereal/sim/ship-build-queue";
 import type { MaterialSourceBreakdown } from "@sidereal/sim/ship-build-quote";
 import {
@@ -35,6 +37,7 @@ import {
   shipOrder,
   type ShipOrder,
 } from "@sidereal/sim/ship-order";
+import { newShipOrder, newShipSteps } from "@sidereal/sim/ship-new";
 import { vesselPieceName } from "@sidereal/sim/vessel-edit";
 import type { ShipDesign } from "./design";
 import { credits, type PartOffer } from "./view";
@@ -111,13 +114,15 @@ export function plainPauseReason(status: string, reason: string): string {
   if (status === "paused_missing_material")
     return "Waiting for missing material. Bring it to cargo or station storage to continue.";
   if (status === "paused_undocked")
-    return "Ship left the berth. Dock again or power an onboard drone bay to continue.";
+    return "The ship left its berth. Dock there again, or power a drone bay on board.";
   if (status === "paused_combat")
     return "Combat nearby. Drones wait until it is safe, then resume automatically.";
   if (status === "paused_occupied")
     return "Leave the helm or step off the ship so drones can continue.";
   if (status === "paused_no_power")
     return "The ship's drone bay has no power. Restore power to continue.";
+  if (status === "paused_no_berth")
+    return "The ship is ready, but no berth is free. It is moored as soon as one is.";
   if (status === "paused_no_room")
     return "No room on board for removed materials. Make room to continue.";
   return "Building is paused.";
@@ -128,6 +133,8 @@ export interface QueueConfirmSummary {
   readonly totalTimeText: string;
   readonly dronesText: string;
   readonly missingReason?: string;
+  /** What the drones do, piece by piece. */
+  readonly steps: readonly BuildQueueStep[];
   readonly reviewPatch: Pick<
     DesignerReviewProps,
     | "title"
@@ -168,7 +175,10 @@ export function queueConfirmView(
   /** What the shops here ask for a finished part. */
   offer?: (componentId: string) => PartOffer | undefined,
 ): QueueConfirmSummary {
-  const order = shipOrder(design.original, design.ship, design.catalog);
+  const fresh = !!design.profile.unbuilt;
+  const order = fresh
+    ? newShipOrder(design.ship, design.catalog)
+    : shipOrder(design.original, design.ship, design.catalog);
   const sourcesOf = (id: string): MaterialSourceBreakdown => {
     const s = ship.materialSources?.[id];
     if (s) return s;
@@ -184,18 +194,21 @@ export function queueConfirmView(
   const droneLevel = ship.droneLevel ?? STATION_BUILD_DRONES.itemLevel;
   const droneCount = ship.droneCount ?? STATION_BUILD_DRONES.count;
   const fromStation = (ship.droneSource ?? "station") === "station";
-  const commands = orderCommands(design.original, design.ship, design.catalog);
-  const steps = commands.length
-    ? buildQueueSteps(
-        design.original,
-        design.ship,
-        commands,
-        design.catalog,
-        buildDroneSpecFor(droneTier, droneLevel),
-        droneCount,
-        required,
-      )
-    : [];
+  const commands = design.commands();
+  const work = [
+    design.original,
+    design.ship,
+    commands,
+    design.catalog,
+    buildDroneSpecFor(droneTier, droneLevel),
+    droneCount,
+    required,
+  ] as const;
+  const steps = fresh
+    ? newShipSteps(...work, stationLenderFleet())
+    : commands.length
+      ? buildQueueSteps(...work)
+      : [];
   const totalMicros = steps.reduce(
     (sum, s) => sum + BigInt(s.durationMicros),
     0n,
@@ -255,16 +268,21 @@ export function queueConfirmView(
 
   return {
     lines,
+    steps,
     totalTimeText,
     dronesText,
     missingReason,
     reviewPatch: {
       title: missing.length
         ? "Queue build and wait for material?"
-        : "Start building your ship?",
+        : fresh
+          ? "Build this new ship?"
+          : "Start building your ship?",
       subtitle: missing.length
         ? `${missingReason} Drones will wait and start as soon as the material is on the cargo grid or in station storage.`
-        : "Nothing has changed yet. All material is set aside when the drones start.",
+        : fresh
+          ? "All material is set aside when the drones start. The ship stands at a free berth when they are done."
+          : "Nothing has changed yet. All material is set aside when the drones start.",
       prices: lines,
       totalLabel: "Build time",
       total: totalTimeText,
@@ -273,8 +291,9 @@ export function queueConfirmView(
       acceptLabel: missing.length ? "Queue and wait" : "Start building",
       note: {
         title: "You get everything back if you cancel",
-        detail:
-          "Material on hand is set aside now. Cancel anytime to get back 100% of unbuilt material; removed parts wait at the Freight exchange.",
+        detail: fresh
+          ? "Material on hand is set aside now. Cancel anytime before the ship is done and all of it comes back, also what is built already."
+          : "Material on hand is set aside now. Cancel anytime to get back 100% of unbuilt material; removed parts wait at the Freight exchange.",
       },
     },
   };
@@ -303,6 +322,8 @@ export function queuePanelView(
     readonly cancel: () => void;
     readonly pending?: boolean;
   },
+  /** A ship that is not there before the last piece. */
+  fresh = false,
 ): {
   readonly order: NonNullable<ShipDesignerProps["order"]>;
   readonly notice: NonNullable<ShipDesignerProps["notice"]>;
@@ -342,8 +363,9 @@ export function queuePanelView(
       : {
           tone: "primary",
           title: "Drones at work",
-          detail:
-            "Pieces appear as they finish. Cancel anytime. You get everything back that is not built yet.",
+          detail: fresh
+            ? "The ship stands at a free berth when they are done. Cancel anytime before and you get everything back."
+            : "Pieces appear as they finish. Cancel anytime. You get everything back that is not built yet.",
         },
   };
 }

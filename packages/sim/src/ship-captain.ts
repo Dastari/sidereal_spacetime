@@ -5,7 +5,14 @@
  * (`packages/world/src/pirate-ships.ts`).
  */
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
-import { guidance, type RouteMotion } from "./autopilot";
+import {
+  guidance,
+  pastRocks,
+  ROCK_ROOM_M,
+  routeLeg,
+  type RouteMotion,
+  type RouteObstacle,
+} from "./autopilot";
 import { headingCaptureRate, type FlightEnvelope } from "./ifcs";
 import { PREFAB_FLIGHT_PROFILE } from "./prefab-flight";
 import { SPACE_DISCOVERY_RADIUS_METERS } from "./spatial-cells";
@@ -135,7 +142,7 @@ const clamp = (n: number, lo: number, hi: number) =>
 const STILL = { throttle: 0, turn: 0, sprint: false };
 
 /** Nose on `aim`, and `keepM` away from `target`. */
-export function holdNoseOn(
+function holdNoseOn(
   ship: RouteMotion,
   target: Fix & { vx: number; vy: number },
   aim: Fix,
@@ -166,18 +173,60 @@ export function holdNoseOn(
     ),
   };
 }
+/** The next point on the way to `goal` round these rocks, for a ship this wide. */
+export const roundRocks = (
+  from: Fix,
+  goal: Fix,
+  rocks: readonly RouteObstacle[],
+  shipRadiusM: number,
+): Fix | undefined => routeLeg(from, goal, pastRocks(rocks, shipRadiusM));
+/** Nose on the other ship and at this distance from it. With a rock in the way it flies round: to where
+ * it sees that ship again, not only up to the rock. */
+export function facePast(
+  ship: RouteMotion,
+  target: Fix & { vx: number; vy: number },
+  aim: Fix,
+  keepM: number,
+  envelope: FlightEnvelope,
+  rocks: readonly RouteObstacle[],
+  shipRadiusM: number,
+) {
+  // It sees past the edge with a little to spare: when it backs off, the rock must not hide the other
+  // ship again.
+  const cover = rocks.find((rock) => {
+    const beside = Math.hypot(target.x - rock.x, target.y - rock.y) - 1;
+    return (
+      wayClearOf(ship, target, rock) <
+      Math.min(rock.radius + ROCK_ROOM_M, Math.max(rock.radius, beside))
+    );
+  });
+  let way: Fix | undefined;
+  if (cover) {
+    // Behind the other ship, as seen from the rock, nothing of it is hidden.
+    const x = target.x - cover.x,
+      y = target.y - cover.y,
+      on = keepM / 2 / (Math.hypot(x, y) || 1),
+      goal = { x: target.x + x * on, y: target.y + y * on };
+    way = roundRocks(ship, goal, rocks, shipRadiusM) ?? goal;
+  } else if (Math.hypot(target.x - ship.x, target.y - ship.y) > keepM * 1.1)
+    way = roundRocks(ship, target, rocks, shipRadiusM);
+  return way
+    ? holdNoseOn(ship, { ...way, vx: 0, vy: 0 }, way, 0, envelope)
+    : holdNoseOn(ship, target, aim, keepM, envelope);
+}
 /** Slowly round the middle of its area. Its place on the circle follows from where it is. */
 export function patrolSteering(
   ship: RouteMotion,
   middle: Fix,
   envelope: FlightEnvelope,
+  round: (goal: Fix) => Fix | undefined = () => undefined,
 ) {
   const at = Math.atan2(ship.y - middle.y, ship.x - middle.x) + 0.5,
     goal = {
       x: middle.x + Math.cos(at) * CAPTAIN.patrolM,
       y: middle.y + Math.sin(at) * CAPTAIN.patrolM,
     };
-  const { turn, throttle } = guidance(ship, goal, envelope);
+  const { turn, throttle } = guidance(ship, round(goal) ?? goal, envelope);
   return {
     turn,
     sprint: false,
@@ -192,14 +241,15 @@ export function fleeSteering(
   ship: RouteMotion,
   from: Fix,
   envelope: FlightEnvelope,
+  round: (goal: Fix) => Fix | undefined = () => undefined,
 ) {
-  const dx = ship.x - from.x,
-    dy = ship.y - from.y,
-    far = Math.hypot(dx, dy) || 1,
-    goal = {
-      x: ship.x + (dx / far) * 20_000,
-      y: ship.y + (dy / far) * 20_000,
-    };
+  const onward = (dx: number, dy: number) => {
+    const far = 20_000 / (Math.hypot(dx, dy) || 1);
+    return { x: ship.x + dx * far, y: ship.y + dy * far };
+  };
+  const straight = onward(ship.x - from.x, ship.y - from.y),
+    way = round(straight),
+    goal = way ? onward(way.x - ship.x, way.y - ship.y) : straight;
   if (!cruisesFrom(ship, from))
     return holdNoseOn(ship, { ...goal, vx: 0, vy: 0 }, goal, 0, envelope);
   const { turn, throttle, sprint } = guidance(ship, goal, envelope);

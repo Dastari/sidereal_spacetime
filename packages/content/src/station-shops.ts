@@ -735,16 +735,21 @@ export const STATION_SHOPS: readonly StationShop[] = [
     sells: [
       { section: "Ship fuel", goods: ["ship-fuel"], full: 6 },
       { section: "Repair stock", goods: ["repair"], full: 20 },
+      // What the repair bay mends ships with (#1626). One reactor takes 600 iron and 750 copper.
+      { section: "Repair metal", ids: SHOP_METALS, full: 800 },
+      { section: "Repair metal", ids: ["alloy-sheet", "glass"], full: 100 },
       { section: "Ship rounds", goods: ["ship-ammo"] },
       { section: "Supplies", ids: [...TRAVEL, "ammo-mag-carbine"] },
       { section: "Food and drink", ids: ["food-bean-stew", "drink-coffee"] },
     ],
+    // The rest of what repairs take. The ships bring some, players may sell more.
+    wants: ["nickel-ingot", "polymer-resin"],
     markup: 1.15,
   },
   {
     id: FREIGHT_SHOP_ID,
     planId: "tumbe",
-    name: "Freight exchange",
+    name: "Workshop counter",
     neon: { text: "FREIGHT", icon: "cargo", color: "amber" },
     kind: "open-front",
     fitout: "workshop",
@@ -756,6 +761,10 @@ export const STATION_SHOPS: readonly StationShop[] = [
 ];
 export const stationShop = (id: string, plan = planId) =>
   STATION_SHOPS.find((shop) => shop.id === id && shop.planId === plan);
+
+/** What a station calls its counter for heavy goods, for texts that send somebody there. */
+export const freightShopName = (plan: string) =>
+  stationShop(FREIGHT_SHOP_ID, plan)?.name ?? "freight counter";
 
 /** What weighs more goes to the Freight exchange instead of into the bag. */
 export const SHOP_CARRY_MAX_KG = 20;
@@ -937,13 +946,28 @@ export function isHandmade(definitionId: string) {
           !isFound(d.id) &&
           !isContraband(d.id) &&
           (sold.has(d.id) || !(issued.has(d.id) || kept.has(family(d)))) &&
-          !OUTDATED.has(d.wardrobeId ?? "") &&
-          !(d.legacy && d.crewItemId && d.crewItemId !== d.id) &&
+          !isReplaced(d) &&
           shopGoods(d),
       ).map((d) => d.id),
     );
   }
   return handmade.has(definitionId);
+}
+/** The first clothes and guns, which newer ones replaced. Who has one keeps it; nobody gets another. */
+export const isReplaced = (d: InventoryDefinition) =>
+  RETIRED(d) ||
+  OUTDATED.has(d.wardrobeId ?? "") ||
+  !!(d.legacy && d.crewItemId && d.crewItemId !== d.id);
+let loot: ReadonlySet<string> | undefined;
+/** What a crate in space may hold (#1045): all gear that is for players, also the shapes no shop
+ * sells. Not a model that newer ones replaced, nor what the people of a faction wear on duty. */
+export function isLoot(definitionId: string) {
+  loot ??= new Set(
+    INVENTORY_DEFINITIONS.filter(
+      (d) => rollModel(d.id) && !isReplaced(d) && shopGoods(d),
+    ).map((d) => d.id),
+  );
+  return loot.has(definitionId);
 }
 /** What a shop takes for its goods. */
 export const shopCurrency = (shop: StationShop) =>

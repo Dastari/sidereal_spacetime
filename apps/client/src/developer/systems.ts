@@ -252,7 +252,12 @@ export function addThing(
     return nodeOf(kind, id);
   }
   if (kind === "gates") {
-    (d.gates ??= []).push(newMapGate(id, at.x, at.y));
+    const gate = newMapGate(id, at.x, at.y),
+      gates = (d.gates ??= []);
+    // Two gates are often placed one after the other, and then chosen by name.
+    for (let n = 2; gates.some(({ name }) => name === gate.name); n++)
+      gate.name = `New jump gate ${n}`;
+    gates.push(gate);
     return nodeOf(kind, id);
   }
   if (kind === "depots") {

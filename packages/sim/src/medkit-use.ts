@@ -20,6 +20,7 @@ export const MEDKIT_INTERRUPTIONS = Object.freeze({
   died: "Medkit stopped: you died",
   left: "Medkit stopped: you left the game",
   full: "Health is already full. Medkit kept",
+  apart: "Medkit stopped: they are out of reach",
 });
 export type MedkitInterruption = keyof typeof MEDKIT_INTERRUPTIONS;
 

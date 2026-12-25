@@ -24,6 +24,7 @@ import {
   ownShipAutopilot as ownAutopilotView,
   startAutopilot,
   startDocking,
+  startUndocking,
   stopAutopilot,
 } from "./ship-autopilot";
 import { endShipAutopilot } from "./ship-autopilot-order";
@@ -100,13 +101,8 @@ import {
 } from "./exploration-tables";
 import * as exploration from "./exploration";
 import {
-  classifyPilotIntentRejection,
-  DAMAGE_UPDATE_ERROR,
-  HELM_BROKEN_ERROR,
-  LATE_COMMAND_ERROR,
-  NO_FUEL_ERROR,
   OCCUPY_CONTROL_STATION_ERROR,
-  STALE_SHIP_POWER_ERROR,
+  pilotRefusal,
 } from "./pilot-intent-guard";
 import { shipFurnishingState } from "./ship-furnishings-tables";
 import { editShipFurnishing as editFurnishing } from "./ship-furnishings";
@@ -522,10 +518,16 @@ import {
 import * as progression from "./progression";
 import { medkitUse, medkitWait } from "./medkit-use-tables";
 import * as abilityTables from "./ability-tables";
+import * as airCaches from "./air-cache";
+import * as placedGear from "./placed-gear";
+import * as shipWakes from "./ship-wake";
+import * as skillPacts from "./skill-pacts";
 import * as abilities from "./abilities";
+import * as droneForeman from "./drone-foreman";
 import { ventedUntil } from "./ability-state";
 import * as medkits from "./medkit-use";
 import { handRepair, handRepairEnd } from "./hand-repair-tables";
+import { workAtFieldBench } from "./field-bench";
 import * as handRepairs from "./hand-repair";
 import * as combatDamage from "./combat-damage";
 import * as characterDeath from "./character-death";
@@ -676,6 +678,7 @@ import {
   visibleStationOrderProjection,
 } from "./station-orders-tables";
 import * as shipBuilding from "./ship-build";
+import * as shipBuildNew from "./ship-build-new";
 import * as shipBuildQueueOps from "./ship-build-queue";
 import * as hullPlansOps from "./hull-plans";
 import {
@@ -1595,6 +1598,7 @@ export const releaseInputControl = db.reducer((ctx) => {
   auth.requireGame(ctx);
   inputControl.releaseInputControl(ctx);
 });
+const NO_FIELD = "Supercruise requires a powered helm in shared space";
 export const setSupercruise = db.reducer(
   {
     enabled: t.bool(),
@@ -1644,12 +1648,11 @@ export const setSupercruise = db.reducer(
       admission?.shipId !== shipId ||
       admission.systemId !== motion.systemId ||
       combatDamage.isDead(ctx, actor.id) ||
-      transitGate.isShipLockedInTransit(ctx.db, shipId) ||
-      !canRecordConstructionPilot(ctx, actor.id)
+      transitGate.isShipLockedInTransit(ctx.db, shipId)
     )
-      throw new SenderError(
-        "Supercruise requires a powered helm in shared space",
-      );
+      throw new SenderError(NO_FIELD);
+    if (!canRecordConstructionPilot(ctx, actor.id))
+      throw new SenderError(pilotRefusal(ctx, actor.id, NO_FIELD));
     if (!straightCruise(motion, { sprint: true, turn: 0, throttle: 1 }))
       throw new SenderError("Steady the ship before engaging supercruise");
     if (goalX !== undefined || goalY !== undefined) {
@@ -1718,6 +1721,14 @@ export const dockShipAutopilot = db.reducer(
   (ctx, args) => {
     auth.requireGame(ctx);
     startDocking(ctx, args, shipDocked);
+  },
+);
+/** The same on the way out: it lets go of the ship and flies it clear of the others. */
+export const undockShipAutopilot = db.reducer(
+  { sequence: t.u64(), operationId: t.string() },
+  (ctx, args) => {
+    auth.requireGame(ctx);
+    startUndocking(ctx, args);
   },
 );
 export const stopShipAutopilot = db.reducer(
@@ -1882,21 +1893,9 @@ export const setIntent = db.reducer(
         seat?.operational &&
         seat.occupantId === actor.id &&
         boundFlight
-          ? classifyPilotIntentRejection(ctx, actor.id)
-          : "occupy-station";
-      throw new SenderError(
-        reason === "stale-power"
-          ? STALE_SHIP_POWER_ERROR
-          : reason === "damage-update"
-            ? DAMAGE_UPDATE_ERROR
-            : reason === "late-command"
-              ? LATE_COMMAND_ERROR
-              : reason === "no-fuel"
-                ? NO_FUEL_ERROR
-                : reason === "broken-helm"
-                  ? HELM_BROKEN_ERROR
-                  : OCCUPY_CONTROL_STATION_ERROR,
-      );
+          ? pilotRefusal(ctx, actor.id, OCCUPY_CONTROL_STATION_ERROR)
+          : OCCUPY_CONTROL_STATION_ERROR;
+      throw new SenderError(reason);
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
     if (combatDamage.isDead(ctx, actor.id)) return;
@@ -2462,12 +2461,13 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       captains = pirates.captainsAtTheHelm(ctx);
     const autopilot: typeof orders = captains
       ? {
-          ordered: (id) => captains.ordered(id) || !!orders?.ordered(id),
-          holdsField: (id) => !!orders?.holdsField(id),
+          ordered: (id) => captains.ordered(id) || orders.ordered(id),
+          holdsField: (id) => orders.holdsField(id),
+          leftAlone: orders.leftAlone,
           steer: (ship, definition, inField) =>
             captains.ordered(ship.shipId)
               ? captains.steer(ship, definition)
-              : orders?.steer(ship, definition, inField),
+              : orders.steer(ship, definition, inField),
         }
       : orders;
     const hasRunningDark = ctx.db.shipRunningDark.count() > 0n;
@@ -2756,7 +2756,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationDocking.stepStationBerths(ctx);
     stationCargo.stepStationCargo(ctx);
     transitGate.stepTransitGatesTick(ctx);
-    jumpDrive.stepShipJumpDrives(ctx);
+    jumpDrive.stepShipJumpDrives(ctx, (shipId) =>
+      skillPacts.convoyWaitsMicros(ctx, shipId),
+    );
     shipTows.stepShipTows(ctx);
     shipLogic.stepShipLogic(ctx);
     shipMountActivations.stepShipDefense(ctx);
@@ -3000,6 +3002,11 @@ export const readyAbility = db.reducer(
   { ability: t.string(), slot: t.u8() },
   auth.gameAction(abilities.readyAbility),
 );
+/** Additive (#1465): switch a skill without a button on or off. */
+export const setSkillChoice = db.reducer(
+  { ability: t.string(), on: t.bool() },
+  auth.gameAction(abilities.setSkillChoice),
+);
 /** Additive (#471): take the map somebody beside you offers. */
 export const acceptMapOffer = db.reducer(
   { characterId: t.string() },
@@ -3009,6 +3016,41 @@ export const acceptMapOffer = db.reducer(
 export const acceptLineOffer = db.reducer(
   { characterId: t.string() },
   auth.gameAction(alive(abilities.acceptLine), true),
+);
+/** Additive (#1465): the health of one part goes into another of the same kind. */
+export const stripShipPart = db.reducer(
+  { targetId: t.string(), donorId: t.string() },
+  auth.gameAction(alive(handRepairs.stripPart), true),
+);
+/** Additive (#1465): the part that repair drones fix first, or "" for none. */
+export const aimRepairDrones = db.reducer(
+  { objectId: t.string() },
+  auth.gameAction(alive(repairBay.aimRepairDrones), true),
+);
+/** Additive (#1465): offer the repair drones to a docked ship, or call them back with "". */
+export const sendRepairDrones = db.reducer(
+  { shipId: t.string() },
+  auth.gameAction(alive(droneForeman.sendRepairDrones), true),
+);
+/** Additive (#1465): make a small thing out of the bag: "begin", "finish" when it is ready, or "cancel". */
+export const fieldBench = db.reducer(
+  {
+    productId: t.string(),
+    step: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(workAtFieldBench), true),
+);
+/** Additive (#1465): say yes to what the pilot of another ship offers. */
+export const acceptSkillOffer = db.reducer(
+  { characterId: t.string(), ability: t.string() },
+  auth.gameAction(alive(abilities.acceptSkillOffer), true),
+);
+/** Additive (#1465): the fallen choose to come back at the beacon of a friend, or not to. */
+export const comeBackAtBeacon = db.reducer(
+  { gearId: t.string(), yes: t.bool() },
+  auth.gameAction(placedGear.comeBackAt),
 );
 export const transferLiquid = db.reducer(
   {
@@ -3301,6 +3343,36 @@ export const visibleAbilityCues = db.view(
           ],
     ),
   ),
+);
+/** Additive (#1465): what players set down with a skill, where the viewer is. */
+export const visiblePlacedGear = db.view(
+  { name: "visible_placed_gear", public: true },
+  t.array(placedGear.gearProjection),
+  auth.gameView(placedGear.visibleGearView),
+);
+/** Additive (#1465): tanks that players left in space. */
+export const visibleAirCaches = db.view(
+  { name: "visible_air_caches", public: true },
+  t.array(airCaches.cacheProjection),
+  auth.gameView(airCaches.visibleCachesView),
+);
+/** Additive (#1465): ships that work together through a skill. */
+export const visibleSkillPacts = db.view(
+  { name: "visible_skill_pacts", public: true },
+  t.array(skillPacts.pactProjection),
+  auth.gameView(skillPacts.visiblePactsView),
+);
+/** Additive (#1465): signs of the skills of pilots on their ships. */
+export const visibleShipCues = db.view(
+  { name: "visible_ship_cues", public: true },
+  t.array(skillPacts.shipCueProjection),
+  auth.gameView(skillPacts.visibleShipCuesView),
+);
+/** Additive (#1465): trails of ships that jumped. */
+export const visibleShipWakes = db.view(
+  { name: "visible_ship_wakes", public: true },
+  t.array(shipWakes.wakeProjection),
+  auth.gameView(shipWakes.visibleWakesView),
 );
 /** Additive (#470): the player's own medkit use, wait and latest result. */
 export const ownMedkitUse = db.view(
@@ -5757,6 +5829,16 @@ export const startMaking = db.reducer(
   },
   auth.gameAction(alive(research.startMaking), true),
 );
+/** Additive (#1465): the same with the stats the maker chose, for twice the material. */
+export const startCustomOrder = db.reducer(
+  {
+    definitionId: t.string(),
+    stats: t.array(t.string()),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(research.startMaking), true),
+);
 export const collectResearch = db.reducer(
   { expectedRevision: t.u64(), operationId: t.string() },
   auth.gameAction(alive(research.collectResearch), true),
@@ -5914,6 +5996,15 @@ export const startShipBuildQueue = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(shipBuildQueueOps.startShipBuildQueue), true),
+);
+/** Additive (#1491): drones build a new ship from the bare hull of a plan; it is moored when done. */
+export const startNewShip = db.reducer(
+  {
+    startId: t.string(),
+    commandsJson: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipBuildNew.startNewShip), true),
 );
 /** Additive (#986): repair damaged/destroyed hull sections and components via the same drone build queue. */
 export const startShipRepairQueue = db.reducer(
@@ -6267,7 +6358,18 @@ export const requestShipJumpDrive = db.reducer(
     targetY: t.f64(),
     targetName: t.string(),
   },
-  auth.gameAction(alive(jumpDrive.requestShipJumpDrive), true),
+  auth.gameAction(
+    alive(
+      (
+        ctx: Parameters<typeof jumpDrive.requestShipJumpDrive>[0],
+        args: jumpDrive.RequestShipJumpDriveArgs,
+      ) => {
+        if (jumpDrive.requestShipJumpDrive(ctx, args))
+          skillPacts.jumpTogether(ctx, args);
+      },
+    ),
+    true,
+  ),
 );
 export const cancelShipJumpDrive = db.reducer(
   {

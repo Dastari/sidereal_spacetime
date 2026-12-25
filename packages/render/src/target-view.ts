@@ -37,11 +37,13 @@ const EVERY_MS: Readonly<Record<string, number>> = {
 };
 /** The meshes of a target change when parts of it load or break. */
 const LIST_MS = 1000;
-/** How much of the sphere has to fit in: ships and stations are longer than high, and gates have a front. */
+/** How much of the sphere has to fit in: ships and stations are longer than high, also when the
+ * bow points away from the eye; gates have a front, and a crate fills more than its sphere. */
 const ROOM: Readonly<Record<string, number>> = {
-  ship: 0.72,
+  ship: 0.88,
   station: 0.7,
   gate: 1.2,
+  salvage: 1.4,
 };
 const FOV = 0.5,
   /** From above at an angle, so roofs and flanks are both in the picture. */
@@ -50,6 +52,11 @@ const FOV = 0.5,
 const TOO_WIDE = 3;
 /** Haze and dust fill the space about the ship. From afar they would lie over the target. */
 const BACKDROP = /^(nebula-bank|volumetric-dust)$/;
+/** "GATE F1", HOLD and the berth numbers tell a pilot the way. In the picture they only cover it. */
+const SIGNPOST = /^station-berth-numbers$/;
+/** Is this mesh never in the picture, wherever it stands? */
+export const leftOut = (name: string) =>
+  BACKDROP.test(name) || SIGNPOST.test(name);
 
 /** Does this mesh belong to what stands in the sphere? */
 export function isPartOf(
@@ -84,6 +91,14 @@ export function placeOnScreen(
       offset: -(screen.h - at.y - at.h) / at.h,
     },
   };
+}
+
+/** Layers are drawn in this order: over the aim lines, which would run through
+ * the picture, and under the panels, which have a hole for it. */
+export function underPanels<T extends { name: string }>(layers: T[], own: T) {
+  layers.splice(layers.indexOf(own), 1);
+  const panels = layers.findIndex(({ name }) => name === "game-interface");
+  layers.splice(Math.max(0, panels), 0, own);
 }
 
 export function createTargetView(
@@ -121,8 +136,7 @@ export function createTargetView(
     const layer = new Layer("target-view", null, scene, false);
     layer.texture = texture;
     layer.applyPostProcess = false;
-    // Layers are drawn in this order: under the interface.
-    scene.layers.unshift(...scene.layers.splice(scene.layers.indexOf(layer)));
+    underPanels(scene.layers, layer);
     return {
       texture,
       eye,
@@ -159,7 +173,7 @@ export function createTargetView(
   const parts = (sphere: Sphere): AbstractMesh[] =>
     scene.meshes.filter((mesh) => {
       if (
-        BACKDROP.test(mesh.name) ||
+        leftOut(mesh.name) ||
         !mesh.isEnabled() ||
         !mesh.isVisible ||
         !(mesh.layerMask & camera.layerMask) ||

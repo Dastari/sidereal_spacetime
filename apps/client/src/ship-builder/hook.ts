@@ -28,6 +28,7 @@ const callsOf = (c: DbConnection): ShipBuilderCalls => ({
   change: (args) => c.reducers.changeShip(args),
   upgrade: (args) => c.reducers.upgradeChangedShip(args),
   startQueue: (args) => c.reducers.startShipBuildQueue(args),
+  startNew: (args) => c.reducers.startNewShip(args),
   cancelQueue: (args) => c.reducers.cancelShipBuildQueue(args),
 });
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -51,13 +52,13 @@ export function useShipBuilder(door: Door) {
     if (opening.current || mode.current || !c?.isActive) return;
     opening.current = true;
     try {
-      const [{ openShipBuilder, shipToChange }, text] = await Promise.all([
+      const [{ openShipBuilder, shipToBuild }, text] = await Promise.all([
         import("./mode"),
         callsOf(c).ships(),
       ]);
       const answer = JSON.parse(text),
-        { ship, why } = shipToChange(answer);
-      if (!ship) return notice(why!);
+        first = shipToBuild(answer);
+      if ("why" in first) return notice(first.why);
       const { renderer, canvas, hud, showStore, opened } = now.current;
       if (!renderer.current || !canvas.current) return;
       mode.current = openShipBuilder(
@@ -83,9 +84,9 @@ export function useShipBuilder(door: Door) {
             connection.current
               ? purse(connection.current, "credits")?.balance
               : undefined,
-          queue: () =>
+          queue: (shipId) =>
             [...(connection.current?.db.ownShipBuildQueue.iter() ?? [])].find(
-              (q) => q.shipId === ship.shipId,
+              (q) => q.shipId === shipId,
             ),
           newOperation: createOperationId,
           changed: (what) => {
@@ -103,7 +104,7 @@ export function useShipBuilder(door: Door) {
           },
         },
         answer,
-        ship,
+        first,
       );
       hud.current?.setVisible(false);
       showStore(mode.current.store);

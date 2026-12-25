@@ -43,6 +43,7 @@ import {
   drawStationLiftPanel,
   drawStationStaffButton,
   drawStationWayNotice,
+  type StationWayNotice,
 } from "./station-lift";
 
 const REWARD = {
@@ -357,24 +358,19 @@ const lift: KitPage = {
         },
         {
           label: "What a closed door says",
-          height: 470,
+          height: 560,
           draw: (r) => {
-            for (const [i, notice] of (
-              [
-                { kind: "staff-only" },
-                { kind: "no-power", way: "door" },
-                { kind: "gate", reasons: ["weapon-drawn"] },
-                { kind: "watch", stage: "wary" },
-                { kind: "watch", stage: "warned" },
-                { kind: "watch", stage: "answered" },
-                { kind: "case" },
-              ] as const
-            ).entries())
-              drawStationWayNotice(
-                ui,
-                { ...r, y: r.y + i * 66, h: 58 },
-                notice,
-              );
+            let { y } = r;
+            for (const notice of [
+              { kind: "staff-only" },
+              { kind: "no-power", way: "door" },
+              { kind: "gate", reasons: ["weapon-drawn"] },
+              { kind: "watch", stage: "wary" },
+              { kind: "watch", stage: "warned" },
+              { kind: "watch", stage: "answered" },
+              { kind: "case" },
+            ] as const)
+              y += drawStationWayNotice(ui, { ...r, y }, notice) + 8;
           },
         },
         {
@@ -546,38 +542,32 @@ const lift: KitPage = {
         },
         {
           label: "What a station tells a ship that hits it, and goes on",
-          height: 404,
+          height: 500,
           draw: (r) => {
             const now = performance.now();
+            let { y } = r;
+            const say = (notice: StationWayNotice) => {
+              y += drawStationWayNotice(ui, { ...r, y }, notice) + 8;
+            };
             for (const step of [1, 2, 3])
-              drawStationWayNotice(
-                ui,
-                { ...r, y: r.y + (step - 1) * 66, h: 58 },
-                {
-                  kind: "struck",
-                  gate: step === 2,
-                  step,
-                  untilMs: now + 9000,
-                },
-              );
-            for (const [i, [armed, hostileAtMs]] of (
-              [
-                [true, now + 4000],
-                [true, now - 1000],
-                [false, now - 1000],
-              ] as const
-            ).entries())
-              drawStationWayNotice(
-                ui,
-                { ...r, y: r.y + 198 + i * 66, h: 58 },
-                {
-                  kind: "attacker",
-                  station: "Keystone",
-                  armed,
-                  hostileAtMs,
-                  untilMs: now + 112_000,
-                },
-              );
+              say({
+                kind: "struck",
+                gate: step === 2,
+                step,
+                untilMs: now + 9000,
+              });
+            for (const [armed, hostileAtMs] of [
+              [true, now + 4000],
+              [true, now - 1000],
+              [false, now - 1000],
+            ] as const)
+              say({
+                kind: "attacker",
+                station: "Keystone",
+                armed,
+                hostileAtMs,
+                untilMs: now + 112_000,
+              });
           },
         },
         {
@@ -635,6 +625,11 @@ const DOCKING: readonly [
   ["Every berth is taken", 152, { phase: "hold" }],
   ["Docked", 152, { phase: "docked", berthId: "N2" }],
   [
+    "Docked, at a station with docking control",
+    240,
+    { phase: "docked", berthId: "N2", control: true },
+  ],
+  [
     "At a cargo bay, with crates aboard",
     240,
     { phase: "docked", berthId: "C1", cargo: { ...cargo, aboard: 6 } },
@@ -646,6 +641,21 @@ const DOCKING: readonly [
       phase: "docked",
       berthId: "C1",
       cargo: { ...cargo, waiting: 4, flying: 2, wait: "Landing zone full" },
+    },
+  ],
+  [
+    "A jump drive, with Parting Shot learned",
+    210,
+    {
+      station: "Jump drive",
+      free: [],
+      gate: {
+        title: "Ready",
+        tone: "ready",
+        text: "To Waypoint. 41 l of 280 l quantum fuel.",
+        command: { id: "open", text: "Start jump drive" },
+        guns: true,
+      },
     },
   ],
   [
@@ -698,6 +708,7 @@ const docking: KitPage = {
                 cancelBerth: nothing,
                 leaveBerth: nothing,
                 dockByItself: nothing,
+                undockByItself: nothing,
                 moveCargo: nothing,
                 stopCargo: nothing,
                 useGate: nothing,

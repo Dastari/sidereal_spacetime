@@ -56,7 +56,7 @@ import { activeCharacterFor } from "./active-character";
 import { factionDeals } from "./faction-relations";
 import { bindBought, bindPickedUp } from "./item-binding";
 import { changeMoney, moneyOf } from "./wallet";
-import type { RollSource } from "@sidereal/content/item-rolls";
+import type { ItemStat, RollSource } from "@sidereal/content/item-rolls";
 import { isTestCopy } from "./armoury";
 import { access, transaction } from "./inventory";
 import { commitPin } from "./item-definitions";
@@ -181,6 +181,8 @@ export function deliver(
     unique?: boolean;
     /** Who made it: their name stays on the item. */
     makerId?: string;
+    /** The stats they chose for it. */
+    ordered?: readonly ItemStat[];
   },
 ) {
   const itemSource = provenance?.itemSource ?? SHOP_ITEM_SOURCE;
@@ -318,6 +320,7 @@ export function deliver(
       quality,
       unique: provenance?.unique,
       makerId: provenance?.makerId,
+      ordered: provenance?.ordered,
     });
     if (provenance?.unique) bindPickedUp(ctx, a.actor.id, row.id);
     else if (bound) bindBought(ctx, a.actor.id, row.id);

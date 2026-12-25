@@ -36,6 +36,8 @@ export const researchJob = table(
     level: t.u32(),
     startedMicros: t.i64(),
     readyMicros: t.i64(),
+    /** Custom Order (#1465): the stats to put in, `armour,stun`, most wanted first. */
+    ordered: t.string().default(""),
   },
 );
 export const ownResearchProjection = t.row("OwnResearchRow", {

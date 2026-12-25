@@ -67,6 +67,15 @@ test("the damage plate offers a patch only in reach, keeps the worst on top and 
   ]);
   ui.hits[1]!.action?.();
   expect(order).toHaveBeenCalledWith("send");
+  // What they wait for is read to its end, in more lines than one.
+  const short = draw({ items, drones } as never).r!.h,
+    detail =
+      "Waiting for 1124 Copper cathode and 4 more: sold at the metal exchange of the station.";
+  expect(
+    draw({ items, drones: { ...drones, detail, waiting: true } } as never).r!.h,
+  ).toBeGreaterThan(short);
+  const read = words.mock.calls.map(([text]) => text).join(" ");
+  expect(read.replace(/\s+/g, " ")).toContain(detail);
   // The end of the work stays readable after the last fault is gone.
   const ended = { at: 900, text: "Repair finished", good: true };
   expect(draw({ items: [], ended }).r).toBeDefined();

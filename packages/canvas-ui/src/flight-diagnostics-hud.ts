@@ -12,6 +12,9 @@ export function flightHudPixels(s: GameUIState) {
     ...s,
     x: undefined,
     y: undefined,
+    // Only the marks at the edge read these, every frame.
+    floating: undefined,
+    airlocks: undefined,
     revision: undefined,
     speed: s.speed?.toFixed(1),
     heading: s.heading === undefined ? undefined : Math.round(s.heading) % 360,

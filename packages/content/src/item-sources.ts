@@ -13,7 +13,7 @@ import { uniqueQuality } from "./item-rolls";
 import { isFound } from "./never-made";
 import { blueprintOf } from "./research";
 import { shipPart } from "./ship-part-items";
-import { STATION_SHOPS, shopOffers, stationShop } from "./station-shops";
+import { isHandmade, isLoot, STATION_SHOPS, shopOffers } from "./station-shops";
 
 export type ItemSource =
   | {
@@ -95,6 +95,9 @@ export function itemSources(d: Thing): readonly ItemSource[] {
         ? "Won or given, never made"
         : "Crates in asteroid fields and wrecks of warships",
     });
+  // Shapes of armour that no shop sells and no machine offers.
+  else if (isLoot(d.id) && !isHandmade(d.id))
+    sources.push({ kind: "found", where: "Crates in asteroid fields" });
   if (blueprintOf(d.id))
     sources.push({
       kind: "found",
@@ -188,7 +191,7 @@ export function describeItemWhere(definitionId: string): string {
     const names = [
       ...new Set(
         shopSource.shops
-          .map((id) => stationShop(id)?.name ?? id)
+          .map((id) => STATION_SHOPS.find((shop) => shop.id === id)?.name)
           .filter(Boolean),
       ),
     ];
@@ -238,6 +241,6 @@ export function missingMaterialGuidance(
   const first = missing[0]!;
   const name = plainName(first.definitionId);
   const where = describeItemWhere(first.definitionId);
-  const extra = missing.length > 1 ? ` (+${missing.length - 1} more)` : "";
+  const extra = missing.length > 1 ? ` and ${missing.length - 1} more` : "";
   return `${lead} ${first.quantity} ${name}${extra} — ${where}.`;
 }

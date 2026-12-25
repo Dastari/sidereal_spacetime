@@ -17,6 +17,7 @@ import {
   atStationBerth,
   cratesInBeams,
   dockingPanel,
+  hatchesIntoStation,
   stationDockingScene,
 } from "./station-docking";
 
@@ -227,6 +228,19 @@ describe("docking panel", () => {
     // A flight to a point is another matter.
     expect(at([{ ...order, stage: "Cruising" }]).flies).toBeUndefined();
   });
+  it("stays the same from the clamps until the ship is clear, when the berth is long free", () => {
+    const order = [{ shipId: "wren", active: true, stage: "Undocking" }],
+      at = (row?: Record<string, unknown>) =>
+        dockingPanel(world({ at: [60, 300], claim: row, order }), true, idle);
+    for (const row of [
+      { ...claim, phase: "releasing" },
+      { ...claim, phase: "departing" },
+      undefined,
+    ])
+      expect(at(row)).toMatchObject({
+        ...{ phase: row?.phase ?? "departing", flies: "out", free: [] },
+      });
+  });
   it("is for the pilot, near a station", () => {
     expect(dockingPanel(world({}), false, idle)).toBeUndefined();
     expect(dockingPanel(world({ at: [9000, 0] }), true, idle)).toBeUndefined();
@@ -359,6 +373,24 @@ describe("the guns of the station", () => {
     expect(powered({ stationId: "other", armed: false })).toBe(true);
     expect(powered({ stationId: "keystone", armed: false })).toBe(false);
   });
+});
+
+it("knows which hatches of a docked ship open into the station", () => {
+  const open = (more: Record<string, unknown>) => {
+    const into = hatchesIntoStation(
+      world({ claim: { ...claim, entryId: "lock", ...more } }),
+      "wren",
+    );
+    return ["lock", "other"].filter((id) => into?.(id));
+  };
+  expect(open({})).toEqual(["lock"]);
+  expect(open({ phase: "clamping" })).toEqual([]);
+  expect(open({ phase: "departing" })).toEqual([]);
+  const of = (kind: string) =>
+    plan.berths.find((berth) => berth.kind === kind)!.id;
+  // A hangar has air all around the ship, a cargo bay has none.
+  expect(open({ berthId: of("bay") })).toEqual(["lock", "other"]);
+  expect(open({ berthId: of("cargo") })).toEqual([]);
 });
 
 describe("the way across a collar", () => {

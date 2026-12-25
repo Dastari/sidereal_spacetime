@@ -75,11 +75,17 @@ function roomAt(
 }
 
 const UNSEEN = "unseen-";
+const CONTROL_ROOMS = Object.entries(G.roomTypes)
+  .filter(([, type]) => type.control)
+  .map(([id]) => `"type":"${id}"`);
 /** For the client: a ship as this player knows it. While rooms are missing it differs from its design,
- * so only the server's word stands for it. */
+ * so only the server's word stands for it. Without a bridge it is a ship that the player still
+ * designs (#1491). */
 export const compileShownShip = (documentJson: string) =>
   compileConstruction(documentJson, {
-    prefabDerivation: documentJson.includes(`"id":"${UNSEEN}`),
+    prefabDerivation:
+      documentJson.includes(`"id":"${UNSEEN}`) ||
+      !CONTROL_ROOMS.some((type) => documentJson.includes(type)),
   });
 
 /** Undefined for a document without a prefab or without rooms: there is nothing to hide by. */

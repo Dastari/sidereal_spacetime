@@ -31,18 +31,42 @@ export interface AbilityCueState {
 export const CUE_RINGS: Readonly<
   Record<
     string,
-    { color: string; diameterM: number; line?: true; thrown?: true }
+    {
+      color: string;
+      diameterM: number;
+      line?: true;
+      thrown?: true;
+      /** How far it breathes, as a share of its size. */
+      pulse?: number;
+      /** Its target is an amount, and it is wider the more that is. */
+      grows?: true;
+    }
   >
 > = {
   brace: { color: "#38a8ff", diameterM: 1.3 },
   "slow-dose": { color: "#2ff0a4", diameterM: 1.45 },
   "jury-rig": { color: "#ff9a2e", diameterM: 1.6 },
   "push-it": { color: "#4fb4ff", diameterM: 1.6 },
+  "emergency-restart": { color: "#ffd23f", diameterM: 1.7, pulse: 0.25 },
+  "field-bench": { color: "#ff9a2e", diameterM: 1.6, pulse: 0.12 },
   "map-swap": { color: "#b58cff", diameterM: 1.75 },
   "throw-line": { color: "#5fe3ff", diameterM: 1.6, line: true },
+  "line-haul": { color: "#5fe3ff", diameterM: 1.6 },
+  // A tank left in space filled this suit.
+  "air-refill": { color: "#1fe08a", diameterM: 1.5, pulse: 0.2 },
   // A bright line joins the body to everybody it works on.
   "cover-me": { color: "#ffd23f", diameterM: 1.9, line: true },
   "throw-medkit": { color: "#2ff0a4", diameterM: 1.45, thrown: true },
+  // The body goes grey, and the ring grows with the damage that waits.
+  numb: { color: "#c3cede", diameterM: 1.3, grows: true },
+  "numb-lands": { color: "#c3cede", diameterM: 1.3, grows: true },
+  "last-stand": { color: "#ff2f3d", diameterM: 1.5, pulse: 0.22 },
+  // A medkit works on the person at the other end of the line, and the link guards both.
+  treat: { color: "#2ff0a4", diameterM: 1.45, line: true },
+  "shield-patient": { color: "#38a8ff", diameterM: 1.3, pulse: 0.12 },
+  // An open hand, and then the hose between two suits.
+  "shared-air": { color: "#1fe08a", diameterM: 1.6, pulse: 0.15 },
+  "air-hose": { color: "#1fe08a", diameterM: 1.5, line: true },
   // Shown at the feet of whoever caught it.
   "caught-medkit": { color: "#2ff0a4", diameterM: 1.3 },
 };
@@ -86,6 +110,8 @@ export function createAbilityFx(
   interface Entry {
     ring: Mesh;
     characterId: string;
+    pulse: number;
+    size: number;
     lines: { mesh: Mesh; to: string }[];
     flight?: Flight;
   }
@@ -174,8 +200,9 @@ export function createAbilityFx(
     entry.ring.position.y += 0.06;
     entry.ring.scaling.setAll(
       options.reducedMotion()
-        ? 1
-        : 1 + 0.05 * Math.sin((performance.now() / 400) * Math.PI),
+        ? entry.size
+        : entry.size +
+            entry.pulse * Math.sin((performance.now() / 400) * Math.PI),
     );
   };
   const remove = ({ ring, lines, flight }: Entry) => {
@@ -197,8 +224,11 @@ export function createAbilityFx(
         }
       for (const cue of cues) {
         const { key, ability, characterId, target } = cue;
-        const look = CUE_RINGS[ability];
-        if (!look || live.has(key)) continue;
+        const look = CUE_RINGS[ability],
+          known = live.get(key);
+        // A hundred damage makes it twice as wide.
+        if (known && look?.grows) known.size = 1 + Number(target || 0) / 100;
+        if (!look || known) continue;
         let material = materials.get(ability);
         if (!material)
           materials.set(
@@ -233,6 +263,8 @@ export function createAbilityFx(
         const entry: Entry = {
           ring,
           characterId,
+          pulse: look.pulse ?? 0.05,
+          size: 1,
           lines: people.map((to) => ({ mesh: beam("ability-line"), to })),
         };
         if (look.thrown && target) {

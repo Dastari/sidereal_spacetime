@@ -12,7 +12,9 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { newBuildProblem } from "./ship-build-check";
+import { lookChanges, lookLabel, shipLookOf } from "./ship-look";
 import { orderCommands } from "./ship-order";
+import { wallWords } from "./vessel-walls";
 import {
   editVessel,
   PLAYER_PROFILE,
@@ -82,6 +84,8 @@ function describeCommand(
         : "Add hull tile";
     case "hull-remove":
       return "Remove hull tile";
+    case "look":
+      return lookLabel(lookChanges(shipLookOf(current), cmd.look));
     case "room-stamp":
       return `Add ${shipRoomStamp(cmd.stamp)?.name ?? "room"}`;
     case "room-move":
@@ -90,6 +94,10 @@ function describeCommand(
       return `Remove ${current.rooms.find((r) => r.id === cmd.id)?.label ?? latest.rooms.find((r) => r.id === cmd.id)?.label ?? "room"}`;
     case "room-restore":
       return `Restore ${cmd.room.label}`;
+    case "wall":
+    case "room-part":
+    case "walls-restore":
+      return wallWords(cmd);
   }
   return "Change piece";
 }
@@ -178,9 +186,10 @@ export function planDesignUpgrade({
 }): DesignUpgradePlan | undefined {
   if (latest.id !== current.id || latest.revision <= current.revision)
     return undefined;
-  const commands: readonly VesselCommand[] = base
-    ? orderCommands(base, current, catalog)
-    : history.flat();
+  // A room that was parted (#1494) cannot be told from the two designs, only from its history.
+  const parted = history.flat().some((c) => c.do === "room-part");
+  const commands: readonly VesselCommand[] =
+    base && !parted ? orderCommands(base, current, catalog) : history.flat();
   let working = latest;
   const applied: VesselCommand[] = [];
   const conflicts: DesignUpgradeConflict[] = [];
