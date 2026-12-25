@@ -34581,6 +34581,31 @@
     ]
   },
   {
+    "id": "factory/industry/r005/composite_fabricator/federation-sm",
+    "name": "Composite fabricator · Small · Orion Crest",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r005/composite_fabricator/federation-sm.glb",
+    "triangles": 5616,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Copper",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Indigo",
+      "Marine",
+      "Output",
+      "Porcelain",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
     "id": "factory/industry/r005/fabricator_lg/federation-sm",
     "name": "Large fabricator · Small · Orion Crest",
     "group": "Interiors",
@@ -34637,31 +34662,6 @@
     "category": "Factory machines",
     "path": "/assets/factory/industry/r005/fabricator_sm/federation-sm.glb",
     "triangles": 3469,
-    "materials": [
-      "Active",
-      "Alarm",
-      "Brushed steel",
-      "Carbon",
-      "Copper",
-      "Enamel",
-      "Gunmetal",
-      "Hazard",
-      "Indigo",
-      "Marine",
-      "Output",
-      "Porcelain",
-      "Signal",
-      "Standby",
-      "Trim"
-    ]
-  },
-  {
-    "id": "factory/industry/r005/composite_fabricator/federation-sm",
-    "name": "Composite fabricator · Small · Orion Crest",
-    "group": "Interiors",
-    "category": "Factory machines",
-    "path": "/assets/factory/industry/r005/composite_fabricator/federation-sm.glb",
-    "triangles": 5616,
     "materials": [
       "Active",
       "Alarm",
