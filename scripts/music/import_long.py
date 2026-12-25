@@ -20,7 +20,6 @@ LONG = [
     ('23-field-long-v01', '23 · Field, far to near · v01', 'field-long', '23-uneasy-v01'),
     ('24-dark-bass-long-v01', '24 · Dark, bass, long · v01', 'dark-bass-long', '24-dark-bass-v03b'),
     ('24-dark-pulse-long-v01', '24 · Dark, pulse, long · v01', 'dark-pulse-long', '24-dark-pulse-v05'),
-    ('16-violin-long-v01', '16 · Violin and synth, long · v01', 'violin-long', '16-violin-synth-v02'),
     # A new piece has no recording. It names its place in the library instead.
     ('28-conversation-v01', '28 · Conversation · v01', 'conversation', None),
 ]
@@ -55,7 +54,7 @@ for track, title, package, recording in LONG:
         sizes[clip['file']] = len(data)
     data = (json.dumps(song, separators=(',', ':')) + '\n').encode()
     old = by_id[recording or '27-story-v01']
-    row = dict(id=track, title=title, tag=old['tag'], bpm=song['bpm'], format='tracker',
+    row = dict(id=track, title=title, tag=old['tag'] if recording else 'Conversations', bpm=song['bpm'], format='tracker',
                seconds=song['loopBars'] * song['beatsPerBar'] * 60 / song['bpm'],
                score=store(data, '.song.json'), bytes=sum(sizes.values()) + len(data),
                gainDb=0)

@@ -21,7 +21,7 @@
   {
     "id": "28-conversation-v01",
     "title": "28 · Conversation · v01",
-    "tag": "Story and piano",
+    "tag": "Conversations",
     "bpm": 80,
     "format": "tracker",
     "seconds": 240.0,
@@ -254,18 +254,6 @@
     "gainDb": -1.0,
     "pcmScale": 1.59950507,
     "snrDb": 27.32
-  },
-  {
-    "id": "16-violin-long-v01",
-    "title": "16 · Violin and synth, long · v01",
-    "tag": "Stations, flight and background",
-    "bpm": 100,
-    "format": "tracker",
-    "seconds": 208.8,
-    "score": "91fe62e87ee2bdd5c1cdda0ee54f73da2ddabcd209024333b5a1c26fbe55a331.song.json",
-    "bytes": 2471446,
-    "gainDb": 0,
-    "recording": "16-violin-synth-v02"
   },
   {
     "id": "16-violin-synth-v02",

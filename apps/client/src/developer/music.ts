@@ -35,6 +35,9 @@ export interface DeveloperMusicPlayer {
   listMusic(): readonly MusicTrack[];
   playMusic(id: string): void;
   stopMusic(): void;
+  /** The music of conversations, off until the owner has decided. */
+  talkMusicAllowed?(): boolean;
+  allowTalkMusic?(on: boolean): void;
 }
 export interface MusicHost {
   readonly may: () => boolean;
@@ -57,9 +60,12 @@ export function gameAudioMusicPlayer(): DeveloperMusicPlayer {
     stopMusic: () => {
       if (typeof api.stopMusic === "function") api.stopMusic();
     },
+    talkMusicAllowed: gameAudio.talkMusicAllowed,
+    allowTalkMusic: gameAudio.allowTalkMusic,
   };
 }
 
+const TALK_TAG = "Conversations";
 const trackNode = (id: string) => `track:${id}`;
 const readTrackNode = (node: string | undefined) =>
   node?.startsWith("track:") ? node.slice(6) : undefined;
@@ -301,6 +307,20 @@ export function createMusicRoom(ui: Ui, host: MusicHost) {
                       kind: "fact",
                       value: sel.id,
                     },
+                    ...(sel.tag === TALK_TAG && player.allowTalkMusic
+                      ? [
+                          {
+                            id: "in-talks",
+                            label: "In conversations",
+                            kind: "toggle" as const,
+                            value: player.talkMusicAllowed?.() ?? false,
+                            onChange: (on: boolean) => {
+                              player.allowTalkMusic?.(on);
+                              ui.invalidate();
+                            },
+                          },
+                        ]
+                      : []),
                     {
                       id: "state",
                       label: "State",

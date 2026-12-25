@@ -375,7 +375,8 @@ it("gives each line of a conversation its part, counts only the last click, and 
   await advance();
   await advance(2);
   say("greet");
-  await advance(0.4);
+  await advance();
+  await advance(0.25);
   const [zone, greet] = players;
   expect(greet!.play).toHaveBeenCalledWith(
     expect.objectContaining({ section: "greet", repeat: true, at: 2.4 }),
@@ -390,7 +391,7 @@ it("gives each line of a conversation its part, counts only the last click, and 
   say("offer");
   await advance();
   expect(greet!.nextBoundary).toHaveBeenCalledWith("bar");
-  await advance(2);
+  await advance(1.85);
   const [, , news, offer] = players;
   expect(news!.play).not.toHaveBeenCalled();
   expect(offer!.play).toHaveBeenCalledWith(
@@ -400,7 +401,8 @@ it("gives each line of a conversation its part, counts only the last click, and 
   offer!.holding = true;
   offer!.nextBoundary = vi.fn(() => ctx.currentTime + 0.4);
   beds.talkMusic(undefined);
-  await advance(0.4);
+  await advance();
+  await advance(0.25);
   expect(offer!.nextBoundary).toHaveBeenCalledWith("beat");
   const bye = players[4]!;
   expect(bye.play).toHaveBeenCalledWith(
