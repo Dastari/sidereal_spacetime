@@ -313,15 +313,24 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
     const last = detail?.past[0]?.payload;
     return last ? revisionIssues(w.kind, last, checked.canonical) : [];
   };
-  const saveNow = async () => {
+  const saveNow = async (toPublish = false) => {
     clearTimeout(saveTimer);
-    const w = work;
-    if (!w || saving || !unsaved() || !may("definition.write")) return;
+    const w = work,
+      row = w && rowOf(w.id),
+      // A copy of what a lost database had: the server offers it and does not have it yet.
+      offered = !!row?.draft && !row.draftSha256;
+    if (
+      !w ||
+      saving ||
+      !(unsaved() || (toPublish && offered)) ||
+      !may("definition.write")
+    )
+      return;
     const checked = validateDefinition(w.kind, w.id, w.value);
     if (!checked.ok) return;
-    const row = rowOf(w.id);
     // Typed back to what is published: there is nothing left to draft.
     const back = !!row?.draft && checked.canonical === row.published;
+    if (back && offered) return;
     saving = true;
     ui.invalidate();
     try {
@@ -440,7 +449,7 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
       ],
       accept: `Publish revision ${row.latest + 1}`,
       run: async () => {
-        await saveNow();
+        await saveNow(true);
         const now = rowOf(w.id);
         if (!now?.draftSha256) throw Error(notSaved || "There is no draft");
         await host.ask(async (c) => {
@@ -473,7 +482,7 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
       run: async () => {
         clearTimeout(saveTimer);
         const now = rowOf(w.id);
-        if (now?.draft)
+        if (now?.draftSha256)
           await host.ask(async (c) => {
             await c.discardDefinition({
               ...{ kind: w.kind, definitionId: w.id },
@@ -915,7 +924,10 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
                 : `${d.change > 0 ? "+" : ""}${d.change}${d.unit ? ` ${d.unit}` : ""}`,
           }))
         : [],
-      discard: drafted && may("definition.write") ? discard : undefined,
+      discard:
+        (row?.draftSha256 || unsaved()) && may("definition.write")
+          ? discard
+          : undefined,
       publish:
         drafted && may("definition.publish")
           ? {
