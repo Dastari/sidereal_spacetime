@@ -57,6 +57,7 @@ import {
   evaModelFor,
   evaServiceSuit,
   evaSetHelmetSeal,
+  evaSetNightVision,
   exteriorPanelAllowed,
   ownEvaBody,
   ownEvaSuit,
@@ -1719,6 +1720,23 @@ describe("EVA authority gaps slice 1: persistent suit life support & servicing",
     ctx.db.inventoryItem.insert(pack);
     stepDamage(ctx);
     expect(ownExposure(ctx)).toEqual([]);
+  });
+
+  it("switches the night vision only behind a shut visor with power, and writes only a change", () => {
+    expect(() => evaSetNightVision(ctx, { on: true })).toThrow(/helmet/);
+    suitUp("cap");
+    setVisor(false, "open-first");
+    expect(() => evaSetNightVision(ctx, { on: true })).toThrow(/visor/);
+    setVisor(true, "shut-again");
+    evaSetNightVision(ctx, { on: true });
+    const suit = ctx.db.evaSuit.characterId.find("cap");
+    expect(suit.nightVision).toBe(true);
+    evaSetNightVision(ctx, { on: true });
+    expect(ctx.db.evaSuit.characterId.find("cap")).toBe(suit);
+    ctx.db.evaSuit.characterId.update({ ...suit, powerJ: 0 });
+    // Switching off always works.
+    evaSetNightVision(ctx, { on: false });
+    expect(() => evaSetNightVision(ctx, { on: true })).toThrow(/power/);
   });
 
   it("closes an open visor before the first breath counts: hatch, stale requests, refusals (#475)", () => {
