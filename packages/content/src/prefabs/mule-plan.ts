@@ -49,7 +49,7 @@ const OUTLINE: Pt[] = [
 ];
 export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "ind.m.mule-plan",
-  revision: 3,
+  revision: 4,
   name: "Mule",
   description:
     "Mining hauler: ore comes in on one side, goods leave on the other, and the crew eats by the window between.",
@@ -127,6 +127,8 @@ export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
     top("arm-p", "salvage-arm.md", [11, 5]),
     top("tractor", "tractor-projector.md", [6, -7]),
     top("clamp", "docking-clamp.md", [18, -1]),
+    // Over the workshop beside the ore bay: whoever stands at the benches reaches it.
+    top("drones", "drone-bay.md", [14, -4]),
     top("rad-s", "radiator.lg", [0.5, -4]),
     top("rad-p", "radiator.lg", [0.5, 1]),
     top("rad-c", "radiator.md", [6, 3]),

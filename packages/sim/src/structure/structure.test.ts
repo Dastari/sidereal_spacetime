@@ -802,6 +802,7 @@ it("puts a single small engine between blocks of armour, and leaves its way out 
 // Again (#509): great slabs on sides of 18 m and more (Albatross, Maw, Crest), white corners and squares on
 // the larger Watch ships, a golden line at the foot of Aurelian armour.
 // Doors of the struts and of the stairs in the lower hull of the ships in `ship-landing.ts`.
+// Armour round the drone bays on the roofs of Mule, Albatross and Bastion (#1241).
 it("keeps the layers of the approved ship plans as they are", () => {
   const expected: Record<string, string> = {
     "fed.s.wren-plan": "fee0dca195f5acb5",
@@ -824,15 +825,15 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "fed.s.petrel-plan": "b674d030c7f5e5dc",
     "fed.m.crest-plan": "879815b07990b6b9",
     "fed.l.kestrel-plan": "62a71f483a804fd2",
-    "fed.l.bastion-plan": "8557ec9033ba3d40",
+    "fed.l.bastion-plan": "05d869adc611a98e",
     "au.s.lumen-plan": "82119bf874c547e0",
     "au.m.crescent-plan": "b881894819c397b9",
     "au.l.cathedral-plan": "aabe33c19c4b9295",
-    "ind.m.mule-plan": "a3b767a1c0c9fea7",
+    "ind.m.mule-plan": "18faf8167c619464",
     "cry.m.shard-plan": "3f8008d9719fe3ef",
     "rj.m.marauder-plan": "0d4453022c0ce418",
     "fed.m.heron-plan": "13309b0b309a23bd",
-    "fed.l.albatross-plan": "4e2040e1b70a2a88",
+    "fed.l.albatross-plan": "7cdd2b84e85d7978",
     "rj.l.maw-plan": "d9f2a21e12a7fee9",
     "rj.s.jackal-plan": "13255c3cf1a1ab61",
     "cw.s.patrol-plan": "640f9f685307d5e3",

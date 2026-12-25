@@ -184,6 +184,26 @@ const OUTSIDE_SINCE: Readonly<Record<string, number>> = {
   "rj.m.marauder": 5,
   "fed.m.wayfarer": 3,
 };
+/** A drone bay came onto the roof with this revision (#1241); a ship of an older one has none. */
+const DRONE_BAY_SINCE: Readonly<Record<string, number>> = {
+  "ind.m.mule-plan": 4,
+  "fed.l.albatross-plan": 3,
+  "fed.l.bastion-plan": 3,
+};
+const withoutBay = new Map<string, ShipPrefabDocumentV1>();
+function beforeDroneBay(doc: ShipPrefabDocumentV1): ShipPrefabDocumentV1 {
+  let old = withoutBay.get(doc.id);
+  if (!old)
+    withoutBay.set(
+      doc.id,
+      (old = {
+        ...doc,
+        revision: DRONE_BAY_SINCE[doc.id] - 1,
+        mounts: doc.mounts.filter(({ id }) => id !== "drones"),
+      }),
+    );
+  return old;
+}
 /**
  * The document that shows the outside of a published ship of this revision. A new revision of a plan
  * reaches the page long before the ships that fly are rebuilt to it (#1603), so an older one is found
@@ -201,6 +221,7 @@ export function publishedPrefab(
     return WAYFARER_ACCESS_SOURCE;
   const doc = prefabById(id, revision);
   if (!doc || revision > BigInt(doc.revision)) return undefined;
+  if (revision < BigInt(DRONE_BAY_SINCE[id] ?? 0)) return beforeDroneBay(doc);
   return revision === BigInt(doc.revision) ||
     revision >= BigInt(OUTSIDE_SINCE[id] ?? 1)
     ? doc

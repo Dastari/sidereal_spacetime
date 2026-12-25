@@ -471,9 +471,9 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "ind.m.mule-plan",
-    "cb0f98da54aaa25fab5be60fb1c03f7697138b22e58b3a8472a16ed35b9978fd",
-    "e84555694cbd7eb067f6de1032cfda48d3289452f4a11eb5a20ad07df4ea5f65",
-    "Rinsey (Frontier Guilds mining hauler, size M, plan r3)",
+    "1a357cfcce096ec986a2c0bf0dcc3d95cbd51467fc6c9da20b02bf1ec2698bbe",
+    "eb00c17c7d143caef95f1e4fab381364e35cec35eed08b488840ec444378f29d",
+    "Rinsey (Frontier Guilds mining hauler, size M, plan r4)",
     "suit/cabin.locker.suit",
   ),
   planPin(
@@ -492,16 +492,16 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "fed.l.albatross-plan",
-    "866cec4a2008b546c008d4fc9ceaa302ae158977ddac161bcc33ea12b507b1b6",
-    "135480ed36759ec3a650cc4070ba13c723df5d53165e7495d3e7b14dcef491bf",
-    "Albatross (Orion Crest freighter, size L, plan r2)",
+    "ce28b21ffdf1a07ec3bed96235aef134e1e643ebf37a16388460356fd99fbb61",
+    "2fb954d2832935a361809779da12878de12a81acdedf8de34a724368fd9e74c8",
+    "Albatross (Orion Crest freighter, size L, plan r3)",
     "suit/cabin.locker.suit",
   ),
   planPin(
     "fed.l.bastion-plan",
-    "1edd92dc922f390413ac4fbef35eab0fff7becf777b24738f6f81a9ed2bb31ce",
-    "1ec2d9f7656464fe348707519e26ada13540efa424a59589b16a439045e7e8e7",
-    "Minots (Orion Crest frigate, size L, plan r2)",
+    "440c9a27c3f75b9047dc638ed4b2f3abd174335623e161c92bf66b0985629e74",
+    "e2286bdf8aab26041443fa15d95fb721accb9ba7b38b92eeb62231cb411ba0a1",
+    "Minots (Orion Crest frigate, size L, plan r3)",
     "lock/cabin.locker.suit",
   ),
   planPin(
@@ -825,6 +825,28 @@ export const SHIP_PLAN_CLOSED_SEAT_PINS: readonly PinnedPrefabShip[] = [
   ),
 ];
 
+/** The plans of release 49 that had no drone bay yet (owner, 2026-12-26). */
+export const SHIP_PLAN_NO_BAY_PINS: readonly PinnedPrefabShip[] = [
+  planBefore(
+    "fed.l.albatross-plan",
+    "866cec4a2008b546c008d4fc9ceaa302ae158977ddac161bcc33ea12b507b1b6",
+    "135480ed36759ec3a650cc4070ba13c723df5d53165e7495d3e7b14dcef491bf",
+    "Albatross (Orion Crest freighter, size L, plan r2)",
+  ),
+  planBefore(
+    "fed.l.bastion-plan",
+    "1edd92dc922f390413ac4fbef35eab0fff7becf777b24738f6f81a9ed2bb31ce",
+    "1ec2d9f7656464fe348707519e26ada13540efa424a59589b16a439045e7e8e7",
+    "Minots (Orion Crest frigate, size L, plan r2)",
+  ),
+  planBefore(
+    "ind.m.mule-plan",
+    "cb0f98da54aaa25fab5be60fb1c03f7697138b22e58b3a8472a16ed35b9978fd",
+    "e84555694cbd7eb067f6de1032cfda48d3289452f4a11eb5a20ad07df4ea5f65",
+    "Rinsey (Frontier Guilds mining hauler, size M, plan r3)",
+  ),
+];
+
 /** Explicit range refit only. Regular Bastion issue and upgrades still target r5. */
 export const FED_BASTION_REPAIR_PIN: PinnedPrefabShip = {
   ...FED_BASTION_PIN,
@@ -892,4 +914,5 @@ export const PREFAB_UPGRADE_SOURCES: readonly PinnedPrefabShip[] = [
   ...SHIP_PLAN_R1_PINS,
   ...SHIP_PLAN_MAGAZINE_PINS,
   ...SHIP_PLAN_CLOSED_SEAT_PINS,
+  ...SHIP_PLAN_NO_BAY_PINS,
 ];

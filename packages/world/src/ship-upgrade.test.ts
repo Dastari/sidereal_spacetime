@@ -70,6 +70,7 @@ import {
   PREFAB_UPGRADE_SOURCES,
   REGISTERED_PREFAB_PINS,
   SHIP_PLAN_CLOSED_SEAT_PINS,
+  SHIP_PLAN_NO_BAY_PINS,
   SHIP_PLAN_MAGAZINE_PINS,
   SHIP_PLAN_R1_PINS,
   RJ_MARAUDER_PIN,
@@ -390,6 +391,7 @@ test("upgrade table lists classify wiped per-ship tables once; the rest refuse",
     ...SHIP_PLAN_R1_PINS,
     ...SHIP_PLAN_MAGAZINE_PINS,
     ...SHIP_PLAN_CLOSED_SEAT_PINS,
+    ...SHIP_PLAN_NO_BAY_PINS,
   ]);
   expect(trustedPrefabTemplate("fed.s.wren").snapshot.sha256).toBe(
     FED_WREN_PIN.blueprintSha256,
@@ -429,6 +431,7 @@ test.each(
   [
     ...SHIP_PLAN_R1_PINS,
     ...SHIP_PLAN_CLOSED_SEAT_PINS,
+    ...SHIP_PLAN_NO_BAY_PINS,
     // The grid of the Lapwing has not enough room for the rounds of its old magazines: it refuses.
     ...SHIP_PLAN_MAGAZINE_PINS.filter(
       (p) => p.prefabId !== "fed.l.kestrel-plan",
@@ -446,7 +449,8 @@ test.each(
     expect(prefabCargoGrids(now).length).toBeGreaterThan(0);
     const outside = (d: typeof old) => [
       d.volumes,
-      d.mounts.filter((m) => m.attach !== "interior"),
+      // The drone bay is the one part on a roof that a later plan got.
+      d.mounts.filter((m) => m.attach !== "interior" && m.id !== "drones"),
       d.mountTiles,
       d.skylights,
     ];
