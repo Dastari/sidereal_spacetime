@@ -32,7 +32,12 @@ import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 
 type Runtime = {
   root: TransformNode;
-  update(projected: number, time: number, camera: Vector3): void;
+  update(
+    projected: number,
+    time: number,
+    camera: Vector3,
+    turned: number,
+  ): void;
   ready(): boolean;
   lod(): number;
   error?(): string | undefined;
@@ -232,8 +237,8 @@ export function createReviewedSystemBodies(
         });
         created = {
           root: star.root,
-          update: (projected, time, camera) =>
-            star.update(time, camera, projected),
+          update: (projected, time, camera, turned) =>
+            star.update(time, camera, projected, turned),
           ready: () => true,
           lod: () => 2,
           dispose: star.dispose,
@@ -467,14 +472,14 @@ export function createReviewedSystemBodies(
           if (body.kind === "planet")
             entry.active.runtime.root.rotation.y =
               body.heading + planetAxialAngle(body.seed, rotationAge);
-          entry.active.runtime.update(projected, time, camera);
+          entry.active.runtime.update(projected, time, camera, rotationAge);
         }
         if (entry.pending?.runtime) {
           entry.pending.runtime.root.position.copyFrom(position);
           if (body.kind === "planet")
             entry.pending.runtime.root.rotation.y =
               body.heading + planetAxialAngle(body.seed, rotationAge);
-          entry.pending.runtime.update(projected, time, camera);
+          entry.pending.runtime.update(projected, time, camera, rotationAge);
         }
         const failure =
           entry.pending?.runtime?.error?.() ?? entry.active?.runtime?.error?.();
@@ -573,7 +578,12 @@ export function createReviewedSystemBodies(
           )
             void start(entry, signature);
           // Request the detail level needed on arrival. The root is disabled.
-          (entry.pending ?? entry.active)?.runtime?.update(size, time, camera);
+          (entry.pending ?? entry.active)?.runtime?.update(
+            size,
+            time,
+            camera,
+            rotationAge,
+          );
         }
       }
       for (let i = 0; i < MAX_RETAINED; i++) topSlots[i].body = undefined;

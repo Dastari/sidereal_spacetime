@@ -330,10 +330,10 @@ export function createNeutronStar(
     root,
     meshes,
     materials,
-    update(time, eye, pixels) {
+    update(time, eye, pixels, turned) {
       Quaternion.RotationAxisToRef(
         turns,
-        ((time % PULSAR_TURN_S) / PULSAR_TURN_S) * Math.PI * 2,
+        ((turned % PULSAR_TURN_S) / PULSAR_TURN_S) * Math.PI * 2,
         spin,
       );
       spin.multiplyToRef(lean, whole);

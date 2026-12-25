@@ -89,10 +89,16 @@ export async function createStarRuntime(
   };
   const ended = scene.onDisposeObservable.add(dispose);
   signal.addEventListener("abort", dispose, { once: true });
-  const update = (time: number, camera: Vector3, projected: number) => {
+  /** `turned`: the clock of what turns, which stands still for a player who wants a calm picture. */
+  const update = (
+    time: number,
+    camera: Vector3,
+    projected: number,
+    turned = time,
+  ) => {
     if (disposed) return;
     camera.subtractToRef(root.position, eye).scaleInPlace(1 / radius);
-    part.update(time, eye, projected);
+    part.update(time, eye, projected, turned);
   };
   try {
     if (signal.aborted) throw Error("Star load cancelled");
