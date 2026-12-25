@@ -38,7 +38,8 @@ export async function visitorRoomsSmoke(options: {
   try {
     const host = await enter("Room Host"),
       guest = await enter("Room Guest"),
-      { shipId } = host.actor();
+      { shipId } = host.actor(),
+      ownShipId = guest.actor().shipId;
 
     const moved = new Map<string, { source: string; dx: number }>();
     for (const { sourceId, room } of prefabShipObjects(
@@ -72,7 +73,8 @@ export async function visitorRoomsSmoke(options: {
       .build();
     open.push(spy);
     await wait(() => spyReady, "guest subscribed to every view");
-    /** All rows the guest has, by the name of their view. */
+    /** All rows the guest has, by the name of their view, but for those of their own ship: it has the
+     * same design. */
     const views = () =>
       Object.keys(tables).map((key) => {
         const table = (
@@ -81,7 +83,11 @@ export async function visitorRoomsSmoke(options: {
         // Documents inside a row are text of their own, with marks before each quote.
         return [
           key,
-          [...table.iter()].map(text).join("\n").replaceAll(/\\+"/g, '"'),
+          [...table.iter()]
+            .map(text)
+            .filter((row) => !row.includes(ownShipId))
+            .join("\n")
+            .replaceAll(/\\+"/g, '"'),
         ] as const;
       });
     const told = () => {
@@ -100,7 +106,7 @@ export async function visitorRoomsSmoke(options: {
       `ship_world_motion WHERE ship_id = '${shipId}'`,
     );
     write(
-      `UPDATE ship_world_motion SET x = ${Number(at.x) + 30}, y = ${Number(at.y) + 30}, cell_x = ${at.cell_x}, cell_y = ${at.cell_y}, vx = 0, vy = 0, omega = 0, motion_id = 0 WHERE ship_id = '${guest.actor().shipId}'`,
+      `UPDATE ship_world_motion SET x = ${Number(at.x) + 30}, y = ${Number(at.y) + 30}, cell_x = ${at.cell_x}, cell_y = ${at.cell_y}, vx = 0, vy = 0, omega = 0, motion_id = 0 WHERE ship_id = '${ownShipId}'`,
     );
     const [instance] = options.sql(
       ["revision"],
