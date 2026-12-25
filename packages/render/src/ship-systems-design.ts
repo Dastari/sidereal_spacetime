@@ -1,4 +1,5 @@
 /** Isolated ship planning scene. Never changes the live flight scene or ship state. */
+import { ROOM_LIGHT_URL } from "./environment/room-light";
 import { fleetMaterialChannel } from "./prefab-ship/fleet-components";
 import { shownPart } from "./prefab-ship/part-looks";
 import { Engine } from "@babylonjs/core/Engines/engine";
@@ -52,6 +53,7 @@ export const SYSTEMS_CHANNEL_COLORS: Record<DesignChannel, string> = {
   coolant: "#55d1df",
   fuel: "#ed7186",
   ventilation: "#91c879",
+  quantum: "#f4f7ff",
 };
 export type SystemsDeckMode = "hidden" | "lifted";
 const renderPoint = (p: readonly number[]) => new Vector3(p[0], p[2], -p[1]);
@@ -149,7 +151,7 @@ function buildView(
   scene.useRightHandedSystem = true;
   scene.clearColor = new Color4(0.045, 0.075, 0.115, 1);
   const environment = new HDRCubeTexture(
-    "/assets/materials/frontier-workshop.hdr",
+    ROOM_LIGHT_URL,
     scene,
     64,
     false,

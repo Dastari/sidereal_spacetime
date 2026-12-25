@@ -49,6 +49,7 @@ const PRIMARY: Record<string, string> = {
   stationFreightOrigin: "freightId",
   characterHullPlan: "characterId",
   shipExterior: "shipId",
+  shipIssue: "shipId",
   shipPowerState: "shipId",
   shipGravityState: "shipId",
   personalStarterReceipt: "owner",

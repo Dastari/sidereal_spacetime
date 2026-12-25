@@ -749,8 +749,10 @@ export type StationPieceSet = typeof plain & {
     sink: StationSink,
     spec: {
       front: StationFront;
-      part: StationGlassPart;
-      /** Draws only what lies behind the glass of these rooms. */
+      /** `beam`: only what crosses the mouth of a bay, over the ships. */
+      part: StationGlassPart | "beam";
+      /** Draws only what lies behind the glass of these rooms, and the beams over
+       * their mouths. */
       room?: (id: string | undefined) => boolean;
     },
   ) => void;

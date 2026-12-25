@@ -1,3 +1,4 @@
+import { constructionInstances } from "@sidereal/net/visited-ship";
 import {
   createServiceWindow,
   type ServiceRow,
@@ -182,9 +183,7 @@ function boardingRows(c: DbConnection, state: Contacts): Row[] {
   const flight = [...c.db.ownAuthoredFlights.iter()].find(
     (f) => f.shipId === shipId && f.active,
   );
-  const instance = [...c.db.ownConstructionInstances.iter()].find(
-    (i) => i.id === shipId,
-  );
+  const instance = constructionInstances(c.db).find((i) => i.id === shipId);
   const rows: Row[] = [];
   for (const link of docks.values()) {
     if (link.state !== "docked") continue;
@@ -371,8 +370,7 @@ function passengerRows(c: DbConnection, state: Contacts): Row[] {
     // Interior data disappears in EVA. The owner power view still carries the
     // instance revision. The grant reducer checks both revisions again.
     const expectedInstanceRevision =
-      [...c.db.ownConstructionInstances.iter()].find((i) => i.id === shipId)
-        ?.revision ??
+      constructionInstances(c.db).find((i) => i.id === shipId)?.revision ??
       (body
         ? [...c.db.ownShipPower.iter()].find((p) => p.shipId === shipId)
             ?.instanceRevision
@@ -748,23 +746,17 @@ function dockingRows(c: DbConnection, state: Contacts): Row[] {
   return rows;
 }
 
-/** The way home for a ship that cannot fly: only the owner aboard has it, in another star system. */
+/** The way home for a ship that cannot fly: only the owner aboard has it. */
 function towRows(c: DbConnection, state: Contacts): Row[] {
   const { actor, admission, body, owned, ships } = state,
     ship = ships.get(actor.shipId);
-  if (
-    body ||
-    !ship ||
-    !owned.has(actor.shipId) ||
-    admission.systemId === HOME_SYSTEM
-  )
-    return [];
+  if (body || !ship || !owned.has(actor.shipId)) return [];
   const tow = c.db.visibleShipTows.shipId.find(actor.shipId);
   if (!tow)
     return [
       heading("Tow home", "home"),
       note(
-        "For a ship that cannot fly any more. A tow brings it home with everybody aboard. It is free and takes 3 minutes. Others can see that you wait, and it leaves if the ship is hit or fires.",
+        "For a ship that cannot fly any more. A tow brings it to the berths of the home system with everybody aboard. It is free and takes 3 minutes. Others can see that you wait, and it leaves if the ship is hit or fires.",
       ),
       {
         kind: "action",
@@ -812,7 +804,14 @@ function readLinks(c: DbConnection) {
     docking = dockingRows(c, state);
   const rows = body ? [...tether, ...docking] : [...docking, ...tether];
   rows.push(...boardingRows(c, state), ...passengerRows(c, state));
-  rows.unshift(...towRows(c, state));
+  // At home it is the last thing offered: most ships there just fly to a berth.
+  const tow = towRows(c, state);
+  if (
+    state.admission.systemId === HOME_SYSTEM &&
+    !c.db.visibleShipTows.shipId.find(state.actor.shipId)
+  )
+    rows.push(...tow);
+  else rows.unshift(...tow);
   if (otherTethers) rows.push(note(`Other tethers in view · ${otherTethers}`));
   return {
     rows,

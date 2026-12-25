@@ -16,7 +16,6 @@ import {
 } from "./interior-visibility";
 import { personOf, stationPeopleSeenFromSpace } from "./station-outside";
 import { stationPeople, stationPlace, stationSight } from "./station-visit";
-import { currentNavigationOperatorSnapshots } from "./navigation-operator-presentation";
 type Context = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type StationInstanceRow = NonNullable<
   ReturnType<Context["db"]["stationInstance"]["stationId"]["find"]>
@@ -260,6 +259,7 @@ export const interiorCrewProjection = t.row("InteriorCrew", {
   connected: t.bool(),
   sprinting: t.bool(),
   dead: t.bool(),
+  /** Always "none" and empty. Nobody reads these two, but a public view keeps its columns (#664). */
   operatorPoseState: t.string(),
   operatorSnapshot: t.option(t.string()),
 });
@@ -367,45 +367,11 @@ export function visibleBodiesToDraw(ctx: Context) {
 export function currentInteriorCrew(ctx: Context) {
   const visible = visibleBodiesToDraw(ctx);
   if (!visible) return [];
-  // EMPTY activation returns before any new source admission or pinned visual resolver.
-  let operatorSnapshot: (
-    entry: NonNullable<typeof visible>["bodies"][number],
-  ) => string | undefined;
-  try {
-    const { instance, deck } = visible;
-    operatorSnapshot =
-      instance && deck
-        ? currentNavigationOperatorSnapshots(ctx, {
-            ...visible,
-            instance,
-            deck,
-          })
-        : () => undefined;
-  } catch {
-    operatorSnapshot = () => undefined;
-  }
   const out = [];
   for (const { body, location, standingElevationM } of visible.bodies) {
     try {
       const vitals = ctx.db.characterVitals.characterId.find(body.id);
       const dead = vitals?.state === "dead" || vitals?.state === "downed";
-      const pilot = ctx.db.constructionPilotSeat.characterId.find(body.id);
-      const seated =
-        !!pilot ||
-        !!ctx.db.couchSeat.characterId.find(body.id) ||
-        ctx.db.station.shipId.find(body.shipId)?.occupantId === body.id;
-      const operatorPoseState = seated
-        ? pilot?.recoveryRequested || dead || !body.connected
-          ? "recovering"
-          : "occupied"
-        : "none";
-      let snapshot: string | undefined;
-      try {
-        snapshot = operatorSnapshot({ body, location, standingElevationM });
-      } catch {
-        // A presentation helper failure never withdraws an already filtered body.
-        snapshot = undefined;
-      }
       out.push({
         characterId: body.id,
         name: body.name,
@@ -419,8 +385,8 @@ export function currentInteriorCrew(ctx: Context) {
         connected: body.connected,
         sprinting: body.sprinting,
         dead,
-        operatorPoseState,
-        operatorSnapshot: snapshot,
+        operatorPoseState: "none",
+        operatorSnapshot: undefined,
       });
     } catch {
       continue;

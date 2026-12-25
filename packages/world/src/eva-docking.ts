@@ -12,6 +12,7 @@
  */
 import { SenderError, t } from "spacetimedb/server";
 import { saveShipMotion } from "./ship-place";
+import { endShipAutopilot } from "./ship-autopilot-order";
 import { wakeShip } from "./ship-rest";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
@@ -214,7 +215,13 @@ export function updateShipWorldPose(
   });
 }
 
-export function zeroShipPilotInputs(ctx: Context, shipId: string) {
+/** Something else moves or holds the ship now: the helm and the autopilot let go of it. */
+export function zeroShipPilotInputs(
+  ctx: Context,
+  shipId: string,
+  reason = "Docked",
+) {
+  endShipAutopilot(ctx.db, shipId, reason);
   const now = ctx.timestamp.microsSinceUnixEpoch;
   for (const actor of ctx.db.character.iter()) {
     if (actor.shipId !== shipId) continue;

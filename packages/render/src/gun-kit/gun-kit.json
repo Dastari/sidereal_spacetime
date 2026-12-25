@@ -425,6 +425,29 @@
       },
       "pivot": [0.0, 1.66, -0.1]
     },
+    "autocannon.xl": {
+      "files": [
+        {
+          "file": "autocannon.xl.glb",
+          "bytes": 144944,
+          "sha256": "77ab20b26a09bc29793afeb90489cae1e8c413931bb971bc5a80b9acad653459"
+        },
+        {
+          "file": "autocannon.xl.lod1.glb",
+          "bytes": 34532,
+          "sha256": "43fd23ad267241bec4d3a4e960540dcb0cd10ba3cb269d70a6a68c109830fbd5"
+        }
+      ],
+      "triangles": [4686, 792],
+      "sockets": {
+        "socket.muzzle": [-0.73824, 1.85827, -6.7672],
+        "socket.muzzle_2": [-0.24608, 1.85827, -7.69],
+        "socket.muzzle_3": [0.24608, 1.85827, -7.69],
+        "socket.muzzle_4": [0.73824, 1.85827, -6.7672],
+        "socket.power": [0, 0, 0.0]
+      },
+      "pivot": [0.0, 1.85827, -0.25633]
+    },
     "torpedo-launcher.md": {
       "files": [
         {
@@ -615,6 +638,28 @@
         "socket.ammo": [0.72, 0, 0.0]
       }
     },
+    "mount.fixed.xxl": {
+      "files": [
+        {
+          "file": "mount.fixed.xxl.glb",
+          "bytes": 15360,
+          "sha256": "4eb757921221c27cc3513dcccf1e9674425db0384e9d71666d14352430d806f5"
+        },
+        {
+          "file": "mount.fixed.xxl.lod1.glb",
+          "bytes": 8912,
+          "sha256": "a260f1da6fe70a288a8013ee2f27d893ed9439ccaad13abd5293c0208257a5f6"
+        }
+      ],
+      "triangles": [508, 178],
+      "sockets": {
+        "socket.gun": [0, 0.25, 0.0],
+        "socket.power": [-1.08, 0, 0.0],
+        "socket.data": [-0.36, 0, 0.0],
+        "socket.coolant": [0.36, 0, 0.0],
+        "socket.ammo": [1.08, 0, 0.0]
+      }
+    },
     "mount.turret.md": {
       "files": [
         {
@@ -679,6 +724,28 @@
         "socket.data": [-0.24, 0, 0.0],
         "socket.coolant": [0.24, 0, 0.0],
         "socket.ammo": [0.72, 0, 0.0]
+      }
+    },
+    "mount.turret.xxl": {
+      "files": [
+        {
+          "file": "mount.turret.xxl.glb",
+          "bytes": 29116,
+          "sha256": "89d8398c2b72c0637b285703bbf9a5036f1fa4cbebfc85de9c7223fcac77484b"
+        },
+        {
+          "file": "mount.turret.xxl.lod1.glb",
+          "bytes": 9488,
+          "sha256": "b65c09e6ba55cffec462862896855a8413cdb7a8fdd8fdd6d1e859cfb1a04fad"
+        }
+      ],
+      "triangles": [820, 214],
+      "sockets": {
+        "socket.gun": [0, 0.375, 0.0],
+        "socket.power": [-1.08, 0, 0.0],
+        "socket.data": [-0.36, 0, 0.0],
+        "socket.coolant": [0.36, 0, 0.0],
+        "socket.ammo": [1.08, 0, 0.0]
       }
     }
   }

@@ -32,6 +32,7 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { persistedMountSlotsOf } from "./ship-mounts";
 import { recordLifecycleEvent } from "./lifecycle";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
+import { lineEndsMeet } from "@sidereal/sim/service-laying";
 import {
   isVoxelBreached,
   metresToVoxel,
@@ -569,6 +570,37 @@ function dirtySystemsAndFlight(
   }
 }
 
+/** A new or changed line lies where it says: a hit there must be able to cut it. */
+function checkLineEnds(
+  { endpointsByNodeId }: ReturnType<typeof resolveShipServiceValidationContext>,
+  feedthroughs: Iterable<{ feedthroughId: string; x: number; y: number }>,
+  line: {
+    fromNodeId: string;
+    toNodeId: string;
+    waypoints: readonly RouteWaypoint2D[];
+  },
+) {
+  const risers = [...feedthroughs];
+  const placeOf = (nodeId: string) => {
+    const at =
+      endpointsByNodeId?.get(nodeId) ||
+      risers.find(
+        ({ feedthroughId: id }) =>
+          nodeId === `feedthrough:${id}` ||
+          nodeId.startsWith(`feedthrough:${id}@`),
+      );
+    return at ? ([at.x, at.y] as RouteWaypoint2D) : undefined;
+  };
+  if (
+    !lineEndsMeet(
+      line.waypoints,
+      placeOf(line.fromNodeId),
+      placeOf(line.toNodeId),
+    )
+  )
+    fail("Service conduit does not reach the machines it joins");
+}
+
 /**
  * Authoritative reducer: atomically validate and commit a ship's complete service routing graph
  * (routes + multi-deck feedthroughs) under monotonic ship-level CAS (`expectedGraphRevision`).
@@ -693,6 +725,17 @@ export function commitShipServiceGraph(
         "Cannot modify or remove a severed service conduit before repairing it",
       );
     }
+  }
+
+  for (const inc of normalized.routes) {
+    const prev = existingRouteById.get(inc.routeId);
+    if (
+      prev?.waypointsJson === JSON.stringify(inc.waypoints) &&
+      prev.fromNodeId === inc.fromNodeId &&
+      prev.toNodeId === inc.toNodeId
+    )
+      continue;
+    checkLineEnds(validationCtx, normalized.feedthroughs, inc);
   }
 
   // Reject any new or modified conduit passing through active breached hull voxels.
@@ -1013,6 +1056,11 @@ export function editShipServiceRoute(
         );
       }
     }
+    checkLineEnds(
+      validationCtx,
+      ctx.db.shipServiceFeedthrough.by_ship.filter(args.shipId),
+      { fromNodeId, toNodeId, waypoints },
+    );
     const breaches = collectActiveBreachedVoxels(ctx.db, args.shipId);
     if (routeCrossesBreach(ctx.db, args.shipId, deckId, waypoints, breaches)) {
       fail(

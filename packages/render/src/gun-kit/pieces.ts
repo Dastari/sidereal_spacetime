@@ -27,7 +27,7 @@ export const gunKitIds = () => [...pieces.keys()];
 export const gunKitUrl = (file: string) =>
   `/assets/gun-kit/${list.revision}/${file}`;
 
-const SIZES = ["sm", "md", "lg", "xl"];
+const SIZES = ["sm", "md", "lg", "xl", "xxl"];
 /** A ring carries a gun one size smaller. Side guns stand on no ring. */
 export function turretFor(component: string): string | undefined {
   const size = SIZES.indexOf(component.split(".").at(-1)!),

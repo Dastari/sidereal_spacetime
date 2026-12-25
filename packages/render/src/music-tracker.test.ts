@@ -10,6 +10,7 @@ import {
 } from "soundplan";
 import { expect, it, vi } from "vitest";
 import { listMusic } from "./game-sound-bed";
+import { PhrasePlayer } from "./music-phrases";
 import catalogue from "./music-catalogue.json";
 import { allowWindow, checkTimeline, TrackerPlayer } from "./music-tracker";
 
@@ -27,6 +28,44 @@ function asset(name: string) {
 function recordingScore(): SongSource {
   return JSON.parse(asset(station.score).toString());
 }
+
+it("keeps 06 and 19 recordings and counts each streamed take once", () => {
+  const rows = catalogue.filter((r) => r.phrases);
+  expect(rows.map((r) => r.id)).toEqual([
+    "06-theme-finale-v02b",
+    "19-riff-combat-v02",
+  ]);
+  for (const row of rows) {
+    const data = asset(row.phrases!.file);
+    const { song, start }: { song: SongSource; start: number } = JSON.parse(
+      data.toString(),
+    );
+    const original = compileSong(JSON.parse(asset(row.score).toString()));
+    expect(original.lengthSeconds).toBeCloseTo(row.seconds);
+    expect(compileSong(song).lengthSeconds - start).toBeGreaterThanOrEqual(
+      row.seconds,
+    );
+    const clips = song.recording!.flatMap((l) => l.clips);
+    const files = new Set(clips.map((c) => c.file));
+    const first = files.size;
+    for (const clip of clips)
+      for (const take of clip.takes ?? []) files.add(take.file);
+    if (row.tag === "Combat") {
+      expect(first).toBe(99);
+      expect(files.size - first).toBe(87);
+      expect(song.sections?.find((s) => s.repeat)).toMatchObject({
+        entry: 0,
+        exit: 20,
+      });
+    }
+    let bytes = data.length;
+    for (const file of files) bytes += asset(file).length;
+    expect(listMusic().find((r) => r.id === row.id)).toMatchObject({
+      format: "tracker",
+      bytes: row.bytes + bytes,
+    });
+  }
+});
 
 it("plays the approved station bank with a complete, matching recording fallback", () => {
   expect(listMusic().find(({ id }) => id === station.id)).toMatchObject({
@@ -359,6 +398,60 @@ function automatedFixture(): {
     ),
   };
 }
+
+it("defers alternate takes and restores the running recording if one fails", async () => {
+  vi.useFakeTimers();
+  const { ctx, setTime, params } = makeFakeAudioContext();
+  const row = catalogue.find((r) => r.id === "19-riff-combat-v02")!;
+  const score: SongSource = JSON.parse(asset(row.score).toString());
+  const data = asset(row.phrases!.file);
+  const { song }: { song: SongSource } = JSON.parse(data.toString());
+  const takes = new Set(
+    song.recording!.flatMap((l) =>
+      l.clips.flatMap((c) => c.takes?.map((t) => t.file) ?? []),
+    ),
+  );
+  let alternate = 0;
+  const fetch = vi.fn(async (file: string) => {
+    const missing = takes.has(file);
+    if (missing) alternate++;
+    return { ok: !missing, arrayBuffer: async () => new ArrayBuffer(32) };
+  });
+  vi.stubGlobal("fetch", fetch);
+  const player = new PhrasePlayer(
+    ctx,
+    {} as AudioNode,
+    (f) => f,
+    96000000,
+    async () => Uint8Array.from(data).buffer,
+    1,
+    false,
+  );
+  try {
+    await player.load(score);
+    expect(fetch).toHaveBeenCalledOnce();
+    player.play({ at: 0.1, repeat: true, intensity: 1 });
+    const gain = player.layerInput(0).gain;
+    const events = params.gains.find((p) => p.param === gain)!.events;
+    // This context deliberately lacks cancelAndHoldAtTime, as in Firefox.
+    await vi.advanceTimersByTimeAsync(50);
+    expect(events).toContainEqual({ kind: "ramp", value: 0, time: 0.19 });
+    for (let tick = 1; tick <= 208; tick++) {
+      setTime(tick / 4);
+      await vi.advanceTimersByTimeAsync(250);
+    }
+    expect(alternate).toBe(0);
+    setTime(52.5);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(alternate).toBeGreaterThan(0);
+    expect(events.at(-1)).toMatchObject({ kind: "ramp", value: 1 });
+    expect(player.position).toBeCloseTo(52.4);
+  } finally {
+    player.dispose();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
 
 it("forwards channel automation on first play and each loop repeat", async () => {
   vi.useFakeTimers();

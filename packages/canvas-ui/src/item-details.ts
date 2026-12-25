@@ -1,3 +1,9 @@
+import { armorRatingForDefinition } from "@sidereal/content/armor-rating";
+import {
+  isJumpDrivePart,
+  QUANTUM_FUEL_CANISTER_L,
+} from "@sidereal/content/jump-parts";
+import { QUANTUM_CANISTER_ID } from "@sidereal/content/quantum-canister";
 import { gunLookText } from "@sidereal/content/gun-looks";
 import { silencerItem } from "@sidereal/content/silencers";
 import { shipCoverItem } from "@sidereal/content/ship-covers";
@@ -37,6 +43,7 @@ import {
   type ItemStat,
 } from "@sidereal/content/item-rolls";
 import { ITEM_EFFECTS } from "@sidereal/content/item-effects";
+import { MINING_LIMITS, miningChunkDurationMicros } from "@sidereal/sim/mining";
 import {
   requiredLevel,
   rollModel,
@@ -155,6 +162,7 @@ function weaponStats(
           `${w.shotCost} / ${w.capacity}`,
         ],
   );
+  if (w.spinUpMs) stats.push(["Spin-up", seconds(w.spinUpMs)]);
   if (w.reloadMs) stats.push(["Reload", seconds(w.reloadMs)]);
   if (w.stunMs) stats.push(["Stun", seconds(w.stunMs)]);
   if (w.blastRadiusM) stats.push(["Blast radius", `${w.blastRadiusM} m`]);
@@ -271,8 +279,17 @@ export function itemDescription(d: InventoryDefinition) {
   const cover = shipCoverItem(d.id);
   if (cover)
     return `${cover.about} For the look only. Aboard your own ship, fit it in the ship systems window.`;
-  if (shipPart(d.id))
-    return `${d.role}. Too heavy to carry: it travels in the cargo containers of a ship.`;
+  const part = shipPart(d.id);
+  if (part?.tool?.kind === "mining")
+    return `Cuts ore out of asteroids. Have it built onto the roof of your ship at the Ship Hall. It gets hot, so the ship may need another radiator, and a cargo crate to put the ore in.`;
+  if (part?.tool?.kind === "tractor")
+    return `Pulls floating ore, scrap and crates into the cargo crates of your ship. Have it built onto the roof at the Ship Hall.`;
+  if (part)
+    return isJumpDrivePart(part.id)
+      ? `${d.role}. Too heavy for a crate: it waits at the Freight exchange until you build it in.`
+      : `${d.role}. Too heavy to carry: it travels in the cargo containers of a ship.`;
+  if (d.id === QUANTUM_CANISTER_ID)
+    return "Pour it into the tank of a jump drive, in the ship systems window. It is used up.";
   const rating = evaRating(d.id);
   if (rating && d.equipSlot === "uniform")
     return "Wear in the uniform slot with a sealed helmet and EVA jetpack for vacuum protection.";
@@ -328,6 +345,7 @@ export function itemDetails(
     : plain
       ? d.role!
       : category;
+  const { tool, heat } = shipPart(d.id) ?? {};
   const effect = supplyEffect(d.id);
   const usable = (!d.category && !plain) || !!weapon || !!effect;
   const description = itemDescription(d);
@@ -357,22 +375,45 @@ export function itemDetails(
             ["Contents", d.reservoir.liquidType],
           ]
         : (weaponStats(d.id, weapon) ??
-          (plain
-            ? [["Use", "Not yet usable"]]
-            : d.category
-              ? [
-                  ["Use", "Not yet usable"],
-                  ["Hold", d.twoHanded ? "Two hands" : "One hand"],
-                ]
-              : d.storage
-                ? [
-                    [
-                      "Grid capacity",
-                      d.storage.width + " × " + d.storage.height,
-                    ],
-                    ["Payload", d.storage.maxMassKg + " kg"],
-                  ]
-                : []));
+          (d.id === QUANTUM_CANISTER_ID
+            ? [["Holds", `${QUANTUM_FUEL_CANISTER_L} l of quantum fuel`]]
+            : tool
+              ? ([
+                  ["Range", tool.rangeM + " m"],
+                  ...(tool.kind === "mining"
+                    ? [
+                        [
+                          "Cuts",
+                          `about ${Math.round((60e6 * MINING_LIMITS.chunkUnits) / Number(miningChunkDurationMicros(tool.rateKgPerS, 1)))} kg a minute`,
+                        ],
+                      ]
+                    : []),
+                  ...(heat ? [["Heat", heat.activeKw + " kW"]] : []),
+                ] as [string, string][])
+              : shipPart(d.id)
+                ? [["Use", "Built into a ship"]]
+                : plain
+                  ? [["Use", "Not yet usable"]]
+                  : d.category
+                    ? [
+                        ["Use", "Not yet usable"],
+                        ["Hold", d.twoHanded ? "Two hands" : "One hand"],
+                      ]
+                    : d.storage
+                      ? [
+                          [
+                            "Grid capacity",
+                            d.storage.width + " × " + d.storage.height,
+                          ],
+                          ["Payload", d.storage.maxMassKg + " kg"],
+                        ]
+                      : []));
+  const stops =
+    d.equipSlot && !d.category
+      ? armorRatingForDefinition(d.id, d.equipSlot)
+      : 0;
+  if (stops)
+    values.push(["Stops of a hit", `${Number((stops * 100).toFixed(1))}%`]);
   const size = shipPartSize(d.id);
   if (size)
     values.push(
@@ -439,7 +480,20 @@ function itemRollText(
     }),
   };
 }
+/** The worn item it would replace, and what would change. */
+export interface ItemComparison {
+  readonly name: string;
+  readonly rows: readonly {
+    readonly label: string;
+    readonly before: string;
+    readonly value: string;
+    readonly tone: "neutral" | "success" | "danger";
+  }[];
+}
+/** Lines of a comparison in the card; the shop shows them all. */
+const COMPARED = 6;
 export interface ItemCardOptions {
+  readonly compare?: ItemComparison;
   /** The item itself. Without it the card shows the model only. */
   readonly itemId?: string;
   /** Its roll, where it is not one of the player's items. */
@@ -552,7 +606,9 @@ export function itemCard(
     ),
   ];
   const effectsH = effects.length ? effects.length * 21 + 13 : 0;
-  const factsH = Math.ceil(facts.length / columns) * 43 + 5;
+  const compared = options.compare?.rows.slice(0, COMPARED) ?? [];
+  const compareH = options.compare ? compared.length * 21 + 34 : 0;
+  const factsH = Math.ceil(facts.length / columns) * 43 + 5 + compareH;
   const hintsH = options.hints?.length ? 35 : 0;
   // A split card has no line under the effects.
   const leftH = headH + 13 + effectsH - (split && effectsH ? 13 : 0);
@@ -639,6 +695,33 @@ export function itemCard(
           width: w,
         });
       });
+      if (options.compare) {
+        let cy = y + factsH - compareH + 6;
+        drawText(
+          ui,
+          (compared.length ? "Instead of your " : "As good as your ") +
+            nameText(options.compare.name),
+          x,
+          cy,
+          { size: 14, color: palette.muted, width: inner },
+        );
+        cy += 23;
+        for (const row of compared) {
+          const color = row.tone === "success" ? palette.green : palette.red;
+          drawText(ui, row.label, x, cy, {
+            size: 15,
+            color,
+            width: inner * 0.55,
+          });
+          drawText(ui, `${row.before} → ${row.value}`, x + inner, cy, {
+            size: 15,
+            color,
+            align: "right",
+            width: inner * 0.45,
+          });
+          cy += 21;
+        }
+      }
       y += factsH;
       rule();
       for (const line of about) {

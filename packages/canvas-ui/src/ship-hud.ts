@@ -1,3 +1,4 @@
+import { actionHint } from "./input/actions";
 import type { FireActions, FireControl } from "./fire-control";
 import type { ShipRearm } from "./ship-rearm";
 import { uiTheme } from "@sidereal/ui/theme";
@@ -20,6 +21,7 @@ import {
 } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import {
+  alpha,
   drawSeparator,
   drawText,
   nameText,
@@ -73,6 +75,8 @@ export type ShipHudState = {
   flight: string;
   cruiseAvailable: boolean;
   cruiseActive: boolean;
+  /** The running autopilot in one line: goal and time left. */
+  autopilot?: string;
   cruiseSpeed?: number;
   transitSpeed?: number;
   afterburner?: { active: boolean; locked: boolean; heat: number };
@@ -314,6 +318,56 @@ export function drawHudStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
   return state.ship
     ? drawHelmStatus(ui, r, state, state.ship)
     : drawCrewStatus(ui, r, state);
+}
+
+/** The same readings in one row: on a touch screen the thumbs have the place
+ * where the plate stands. */
+export function drawTouchStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
+  const readings: {
+    icon: StatusMeter["icon"];
+    color: string;
+    fraction?: number;
+  }[] = state.ship
+    ? shipMeters(state.ship, state.mass).filter((row) => "fraction" in row)
+    : evaMeters(state.eva?.reserves, state.health)
+        .slice(0, state.eva ? 4 : 1)
+        .map(({ icon, color, current, max }) => ({
+          ...{ icon, color },
+          fraction: ratio(current, max) ?? NaN,
+        }));
+  drawPlate(ui, r, { passive: true });
+  const size = 15,
+    y = r.y + (r.h - size) / 2;
+  let x = r.x + 10;
+  if (state.ship || state.eva) {
+    const speed =
+      state.ship?.transitSpeed !== undefined
+        ? transitReading(state.ship.transitSpeed)
+        : velocity(state.speed);
+    x +=
+      drawText(ui, `${speed}  ${facing(state.heading)}`, x, y, { size }) + 12;
+  }
+  const each = (r.x + r.w - 8 - x) / Math.max(1, readings.length);
+  readings.forEach(({ icon, color, fraction = NaN }, i) => {
+    const at = x + i * each,
+      known = Number.isFinite(fraction);
+    drawIcon(ui, { x: at, y: y - 1, w: size + 1, h: size + 1 }, icon, {
+      color,
+    });
+    const from = at + size + 5,
+      label = known ? `${Math.round(fraction * 100)}` : "—",
+      bar = each - size - 13 - 26;
+    // Numbers alone where a bar would be too short to read.
+    if (bar > 24) {
+      const { ctx } = ui;
+      ctx.fillStyle = alpha(color, 0.2);
+      ctx.fillRect(from, y + 5, bar, 5);
+      ctx.fillStyle = color;
+      ctx.fillRect(from, y + 5, bar * (known ? fraction : 0), 5);
+    }
+    drawText(ui, label, bar > 24 ? from + bar + 5 : from, y, { size: 14 });
+  });
+  return r;
 }
 
 function drawTitle(
@@ -582,17 +636,19 @@ export function drawShipNavigation(
             : state.transitSpeed < 200000
               ? "Spooling · "
               : "Transit · ") + transitReading(state.transitSpeed)
-        : cruiseActive
-          ? cruiseSpeed !== undefined && Number.isFinite(cruiseSpeed)
-            ? (compact ? "" : "Cruise · ") +
-              cruiseSpeed.toFixed(compact ? 0 : 1) +
-              " m/s"
-            : "Cruising"
-          : cruiseAvailable
-            ? "Cruise off"
-            : compact
-              ? "Offline"
-              : "Cruise offline";
+        : state.autopilot && !compact
+          ? state.autopilot
+          : cruiseActive
+            ? cruiseSpeed !== undefined && Number.isFinite(cruiseSpeed)
+              ? (compact ? "" : "Cruise · ") +
+                cruiseSpeed.toFixed(compact ? 0 : 1) +
+                " m/s"
+              : "Cruising"
+            : cruiseAvailable
+              ? "Cruise off"
+              : compact
+                ? "Offline"
+                : "Cruise offline";
   const status = drawText(ui, cruise, r.x + r.w - 12, r.y + 13, {
     size: compact ? 13 : 15,
     align: "right",
@@ -635,10 +691,12 @@ export function drawShipNavigation(
     {
       id: "ship-autopilot",
       key: "P",
-      label: "Pilot",
+      label: actions.pilotActive ? "Stop" : "Pilot",
       icon: "autopilot",
       active: actions.pilotActive,
-      note: "Autopilot to waypoint",
+      note: actions.pilotActive
+        ? "Stop the autopilot"
+        : "Autopilot to waypoint",
       action: actions.autopilot,
     },
     {
@@ -879,7 +937,7 @@ function drawSlots(ui: CanvasUI, r: Rect, slots: Slot[]) {
       {
         label: slot.label,
         icon: slot.icon,
-        hint: slot.key,
+        hint: slot.key && actionHint(slot.key, "helm"),
         selected: slot.active,
         disabled: !slot.action,
         description: [

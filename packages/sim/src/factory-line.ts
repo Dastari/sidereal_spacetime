@@ -1,13 +1,14 @@
 /** Production lines that go on while nobody is there (#565). A line is saved with
  * the time of its state. Whoever looks later runs the same floor rules up to now.
  * A line at work repeats itself exactly, so whole repeats are counted and not
- * run: a week costs about as much as a minute. Whole numbers only, so the server
- * and every window work out the same. */
+ * run, and so are the seconds in which nothing moves but the clocks of machines:
+ * a week costs about as much as a minute. Whole numbers only, so the server and
+ * every window work out the same. */
 import { BELT_SPEEDS, TICK_MS } from "@sidereal/content/conveyor";
 import { INDUSTRY_REVISION } from "@sidereal/content/industry-core";
 import type { Product } from "@sidereal/content/industry-core";
 import type { FactoryLayout } from "./conveyor-layout";
-import { compileNetwork } from "./conveyor-network";
+import { compileNetwork, SETTLE, STILL_MAX } from "./conveyor-network";
 import {
   stepFloor,
   type Bin,
@@ -19,6 +20,9 @@ import { goodsOfStore, orderOpen } from "./factory-orders";
 export const TICK_MICROS = BigInt(TICK_MS) * 1000n;
 /** Most steps in one go. A line that needs more is finished in a later call. */
 export const STEP_BUDGET = 8000;
+/** The same for the timer of a line, which nobody waits for: a world step should not
+ * wait for it either. About 25 ms. */
+export const WAKE_BUDGET = 2000;
 /** Long enough for any finite stock. */
 const FOREVER = 400 * 24 * 3600 * (1000 / TICK_MS);
 const PLANT_TICKS = 1000 / TICK_MS;
@@ -130,10 +134,17 @@ export function advanceFloor(
     n++
   )
     turns = lcm(turns, n);
-  const signature = () => {
+  /** All that decides what comes next, but for the stores and the number of the
+   * beat. `clocks`: with the time that is left of each batch. */
+  const signature = (clocks = true) => {
     const { plants, orders, status, faults, broken, belts, bins } = state;
     return JSON.stringify([
-      plants,
+      clocks
+        ? plants
+        : Object.values(plants).map(({ job, ...plant }) => [
+            plant,
+            job && { ...job, remainingMs: 0 },
+          ]),
       Object.values(orders ?? {}).map((o) => [!!o.paused, orderOpen(o)]),
       status,
       faults,
@@ -141,12 +152,22 @@ export function advanceFloor(
       belts.loads.map((load) => load?.product),
       belts.from,
       belts.turns,
-      belts.still,
+      // How long a belt has stood says how it looks, and no more than this.
+      belts.still.map((n) => Math.min(n, SETTLE + 1)),
       Object.values(belts.buffers).map((b) => b.map((l) => l.product)),
       Object.values(bins).map((bin) => bin.next),
-      belts.beat % turns,
     ]);
   };
+  /** Belts that stood for more than `least` beats go on standing. */
+  const stand = (beats: number, least: number) =>
+    (state.belts.still = state.belts.still.map((n) =>
+      n > least ? Math.min(n + beats, STILL_MAX) : n,
+    ));
+  /** The last tick in which the number of the beat decided something. */
+  let rivalsAt = -1;
+  const rivals = () => (rivalsAt = state.tick);
+  /** The state one sample ago without its clocks, and the goods as they lay. */
+  let before = "";
   const doneOf = () =>
     Object.fromEntries(
       Object.entries(state.orders ?? {}).map(([id, { done }]) => [id, done]),
@@ -154,18 +175,17 @@ export function advanceFloor(
   const start = state.tick;
   const end = start + ticks;
   const finished: Finished[] = [];
-  const seen = new Map<
-    string,
-    {
-      tick: number;
-      stock: Record<string, number>;
-      nextLoad: number;
-      loads: (number | undefined)[];
-      batches: number;
-      changed: number;
-      done: Record<string, number>;
-    }
-  >();
+  type Seen = {
+    tick: number;
+    stock: Record<string, number>;
+    nextLoad: number;
+    loads: (number | undefined)[];
+    batches: number;
+    changed: number;
+    done: Record<string, number>;
+  };
+  /** By state, and by state and number of the beat. */
+  const seen = new Map<string, Seen>();
   let steps = 0;
   let changed = 0;
   let lastChange = start;
@@ -173,10 +193,35 @@ export function advanceFloor(
   let last = JSON.stringify(stockOf(floor));
   while (state.tick < end && steps < budget) {
     if (state.tick % sample === 0) {
-      const key = signature();
-      const prior = seen.get(key);
-      const stock = stockOf(floor);
       const loads = state.belts.loads.map((l) => l?.id);
+      const picture = signature(false) + last + loads;
+      if (picture === before && rivalsAt < state.tick - sample) {
+        // Only clocks went on in this sample. So it goes until one runs out.
+        const clocks = Object.entries(state.plants).flatMap(([id, { job }]) =>
+          job && state.status[id] === "working" ? [job] : [],
+        );
+        const free = Math.min(
+          end - state.tick,
+          ...clocks.map((job) => (job.remainingMs / 1000 - 1) * PLANT_TICKS),
+        );
+        const skip = Math.floor(free / sample) * sample;
+        if (clocks.length && skip > 0) {
+          for (const job of clocks)
+            job.remainingMs -= (skip / PLANT_TICKS) * 1000;
+          state.tick += skip;
+          state.belts.beat += skip / beat;
+          stand(skip / beat, -1);
+          changed++;
+          lastChange = state.tick;
+          continue;
+        }
+      }
+      before = picture;
+      const key = signature();
+      const turn = key + (state.belts.beat % turns);
+      const same = seen.get(key);
+      const prior = same && same.tick > rivalsAt ? same : seen.get(turn);
+      const stock = stockOf(floor);
       if (prior) {
         const length = state.tick - prior.tick;
         const left = Math.floor((end - state.tick) / length);
@@ -227,13 +272,14 @@ export function advanceFloor(
           state.nextLoad += made;
           state.tick += n * length;
           state.belts.beat += (n * length) / beat;
+          stand((n * length) / beat, length / beat);
           if (!still) lastChange += n * length;
           last = JSON.stringify(stockOf(floor));
           seen.clear();
           continue;
         }
       }
-      seen.set(key, {
+      const now: Seen = {
         tick: state.tick,
         stock,
         nextLoad: state.nextLoad,
@@ -241,9 +287,10 @@ export function advanceFloor(
         batches: finished.length,
         changed,
         done: doneOf(),
-      });
+      };
+      seen.set(key, now).set(turn, now);
     }
-    stepFloor(floor);
+    stepFloor(floor, rivals);
     steps++;
     let moved = false;
     if (state.tick % PLANT_TICKS === 0)

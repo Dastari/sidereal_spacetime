@@ -37,6 +37,7 @@ import {
  * envelope (`mount.envelopeM`), not the whole-cell hardpoint rectangle; room sockets use their
  * derived footprint. Pure and deterministic.
  */
+import { interiorArtQuarterTurns } from "@sidereal/content/ship-furniture";
 import { G, type Pt } from "@sidereal/content/construction-grammar";
 import {
   PILOT_APPROACH_OFFSET_M,
@@ -147,7 +148,16 @@ export interface PrefabShipObject {
   blocks: boolean;
   /** Control station the object provides (seat you sit at), if any. */
   station: string | null;
+  /** Name its triangles carry in the drawn ship, where that is not `id`. */
+  drawnAs?: string;
+  /** The side people look at: where a locker opens, where an engine blows. */
+  front?: Facing;
 }
+const FACINGS: readonly Facing[] = ["fore", "port", "aft", "starboard"];
+const turned = (quarterTurns: number) => FACINGS[(quarterTurns + 4) % 4];
+/** The quarter nearest to a direction in the plan. */
+const facingOf = (x: number, y: number) =>
+  turned(Math.round((Math.atan2(y, x) * 2) / Math.PI));
 
 const componentIndexes = new Map<
   string,
@@ -191,7 +201,27 @@ function socketOf(p: MountPlacement): ShipMountSocket {
   return a === "face" ? (p.rear ? "rear" : "face") : a;
 }
 
-/** Envelope box of a placed component in plan metres (authored frame -> socket -> placement). */
+/** A point of the component's own frame in plan metres (authored frame -> socket -> placement). */
+export function mountPoint(
+  p: MountPlacement,
+  def: ShipComponentDefinition,
+  point: ShipVec3,
+): [number, number, number] {
+  const qt = p.quarterTurns;
+  const c = [1, 0, -1, 0][qt];
+  const s = [0, 1, 0, -1][qt];
+  const v = mul(shipMountRotation(def.mount.frame, socketOf(p)), point);
+  // Component frame at quarter turn 0: +Y forward -> plan +X (fore), +X -> plan -Y (starboard).
+  const px = v[1];
+  const py = -v[0];
+  return [
+    p.anchor[0] + c * px - s * py,
+    p.anchor[1] + s * px + c * py,
+    p.anchorZ * TEXEL + v[2],
+  ];
+}
+
+/** Envelope box of a placed component in plan metres. */
 export function mountBox(
   p: MountPlacement,
   def: ShipComponentDefinition | undefined,
@@ -202,24 +232,12 @@ export function mountBox(
       max: [p.rect[2], p.rect[3], p.z[1] * TEXEL],
     };
   const [lo, hi] = def.mount.envelopeM;
-  const r = shipMountRotation(def.mount.frame, socketOf(p));
-  const qt = p.quarterTurns;
-  const c = [1, 0, -1, 0][qt];
-  const s = [0, 1, 0, -1][qt];
   const min: [number, number, number] = [Infinity, Infinity, Infinity];
   const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
   for (const x of [lo[0], hi[0]])
     for (const y of [lo[1], hi[1]])
       for (const z of [lo[2], hi[2]]) {
-        const v = mul(r, [x, y, z]);
-        // Component frame at quarter turn 0: +Y forward -> plan +X (fore), +X -> plan -Y (starboard).
-        const px = v[1];
-        const py = -v[0];
-        const w: [number, number, number] = [
-          p.anchor[0] + c * px - s * py,
-          p.anchor[1] + s * px + c * py,
-          p.anchorZ * TEXEL + v[2],
-        ];
+        const w = mountPoint(p, def, [x, y, z]);
         for (let i = 0; i < 3; i++) {
           min[i] = Math.min(min[i], w[i]);
           max[i] = Math.max(max[i], w[i]);
@@ -301,6 +319,11 @@ export function prefabShipObjects(
         o.object !== "Cockpit_command_station" &&
         o.object !== "Cockpit_pilot_chair",
       station: o.object === "Cockpit_command_station" ? "pilot" : null,
+      drawnAs: o.object,
+      front: facingOf(
+        o.footprint[3][0] - o.footprint[0][0],
+        o.footprint[3][1] - o.footprint[0][1],
+      ),
     }));
   if (Object.keys(furnishings).length)
     return prefabShipObjects(doc, catalog).map((o) => {
@@ -326,6 +349,10 @@ export function prefabShipObjects(
   const roomAt = (x: number, y: number) =>
     cellRoom.get(`${Math.floor(x)},${Math.floor(y)}`) ?? null;
   const out: PrefabShipObject[] = [];
+  // Without a chair in front of it the helm console is drawn as one, and shows its other side.
+  const helmChair = !interior.sockets.some(
+    (s) => s.fixture && s.designId === "shipyard.equipment.pilot-seat",
+  );
   for (const m of doc.mounts) {
     const spec = catalog.get(m.component);
     const p = placeMount(m, spec, geoms, doc);
@@ -359,11 +386,22 @@ export function prefabShipObjects(
       max: box.max,
       blocks: m.attach === "interior" && !isStation,
       station: spec?.station ?? null,
+      front:
+        m.attach === "interior"
+          ? turned(
+              p.quarterTurns +
+                (helmChair && m.component === "console.navigation.sm"
+                  ? 0
+                  : interiorArtQuarterTurns(m.component)),
+            )
+          : m.attach === "face"
+            ? turned(p.quarterTurns + 2)
+            : undefined,
     });
   }
   const floor = G.deck.floorTopTexels * TEXEL;
   const perRoom = new Map<string, number>();
-  for (const s of interior.sockets) {
+  for (const [index, s] of interior.sockets.entries()) {
     const r: Rect = [
       s.at[0],
       s.at[1],
@@ -401,6 +439,13 @@ export function prefabShipObjects(
       ],
       blocks: !s.control,
       station: s.control ? "pilot" : null,
+      drawnAs:
+        s.designId === "cargo.standard.medium"
+          ? `${s.room}:${n}`
+          : `furnishing:${s.fixture ?? `${s.room}:${index}`}`,
+      front: turned(
+        FACINGS.indexOf(s.facing) + interiorArtQuarterTurns(s.designId),
+      ),
     });
   }
   for (const d of interior.doors) {
@@ -418,6 +463,7 @@ export function prefabShipObjects(
       max: box.max,
       blocks: false,
       station: null,
+      front: d.a[0] === d.b[0] ? "fore" : "port",
     });
   }
   cache.set(doc, out);

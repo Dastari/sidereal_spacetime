@@ -7,8 +7,9 @@ import {
   tickShipShields,
 } from "./ship-shields";
 import { applyPropulsionLoad } from "./ship-propellant";
+import { activeAutopilot } from "./ship-autopilot-order";
 import { laserPulseJ } from "@sidereal/sim/ship-defense";
-import { straightCruise } from "@sidereal/sim/ifcs";
+import { holdsCruise } from "@sidereal/sim/ifcs";
 import { consumeInputControl } from "./input-control";
 /** S4-2: installed state owns joules; S4-1 compiles only topology and pinned rules. */
 import {
@@ -44,6 +45,7 @@ import { markShipFlightDirty } from "./construction-flight-dirty";
 import {
   joinLines,
   linesSupplyChanged,
+  noteLinesCooling,
   shipLinesDevice,
 } from "./factory-power";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
@@ -695,6 +697,7 @@ export function stepShipPower(
   // hundreds of empty-table ABI lookups (#361).
   const hasSystemsDirty = tableNonEmpty(ctx.db.shipSystemsDirty);
   const hasTransit = tableNonEmpty(ctx.db.shipTransit);
+  const hasAutopilot = tableNonEmpty(ctx.db.shipAutopilot);
   const hasAfterburner = tableNonEmpty(ctx.db.shipAfterburner);
   const hasJumpDrive = tableNonEmpty(ctx.db.shipJumpDrive);
   const hasDamage = tableNonEmpty(ctx.db.shipComponentDamage);
@@ -717,6 +720,10 @@ export function stepShipPower(
   const instanceCache = sharedCaches?.instances;
   const shipCache = sharedCaches?.ships;
   const stationCache = sharedCaches?.stations;
+  // As many levels as solves, the way `syncPowerLevels` left them: no resting ship lacks its own (#616).
+  const levelsComplete =
+    !!ctx.db.shipPowerLevel?.count &&
+    ctx.db.shipPowerLevel.count() === ctx.db.shipPowerState.count();
   const shipExistsOf = (shipId: string) => {
     if (shipCache?.has(shipId)) return shipCache.get(shipId)!;
     const exists = Boolean(ctx.db.ship.id.find(shipId));
@@ -746,11 +753,13 @@ export function stepShipPower(
         !stationOf(shipId)?.occupantId &&
         (!hasTransit ||
           ctx.db.shipTransit?.shipId.find(shipId)?.reason !== "") &&
+        (!hasAutopilot || !activeAutopilot(ctx.db, shipId)) &&
         (!hasJumpDrive || !shipJumpDriveDevice(ctx.db, shipId)) &&
         transientBurnTickOf(shipId) < last.tick &&
-        (ctx.db.shipPowerLevel
-          ? !!ctx.db.shipPowerLevel.shipId.find(shipId)
-          : !!ctx.db.shipPowerState.shipId.find(shipId));
+        (levelsComplete ||
+          (ctx.db.shipPowerLevel
+            ? !!ctx.db.shipPowerLevel.shipId.find(shipId)
+            : !!ctx.db.shipPowerState.shipId.find(shipId)));
       if (fastGuardsOk && !safetyDue) {
         current.add(shipId);
         continue;
@@ -883,11 +892,15 @@ export function stepShipPower(
         : undefined;
     const fieldActive =
       hasTransit && ctx.db.shipTransit?.shipId.find(shipId)?.reason === "";
+    const autopilot = hasAutopilot
+      ? activeAutopilot(ctx.db, shipId)
+      : undefined;
     const mode =
       fieldActive ||
+      autopilot?.stage === "Cruising" ||
       (actor &&
         command &&
-        straightCruise(motion, command) &&
+        holdsCruise(command) &&
         command.updatedMicros <= now &&
         now - command.updatedMicros < 300000n &&
         consumeInputControl(ctx, actor.id))
@@ -1118,7 +1131,10 @@ export function stepShipPower(
         );
       }
     }
-    if (lines) supply[lines.id] = result.supply[lines.id] ?? 0;
+    if (lines) {
+      supply[lines.id] = result.supply[lines.id] ?? 0;
+      noteLinesCooling(supply, devices);
+    }
     if (jumpDrive) supply[jumpDrive.id] = result.supply[jumpDrive.id] ?? 0;
     for (const charge of chargeLasers) charge(supply);
     advanceBays?.(supply);
@@ -1237,6 +1253,7 @@ export function stepShipPower(
       disrupted.size === 0 &&
       mode === "combat" &&
       !fieldActive &&
+      !autopilot &&
       atRest &&
       marker.policy !== "legacy-pending";
     if (canRest) {
@@ -1370,9 +1387,15 @@ function matchedSolve(
   )
     return undefined;
   const compiled = ctx.db.shipSystemsState.shipId.find(shipId);
-  // Last, because it decodes the whole ship document.
-  const revision = (instance ?? ctx.db.constructionInstance.id.find(shipId))
-    ?.revision;
+  // Last, because it decodes the whole ship document. A level needs no such look: whoever gives a ship
+  // a new revision marks its systems dirty in the same transaction, which refuses it above. The view of
+  // a pilot runs at every step (#616).
+  const revision = (
+    instance ??
+    (level
+      ? { revision: level.instanceRevision }
+      : ctx.db.constructionInstance.id.find(shipId))
+  )?.revision;
   if (
     !compiled ||
     row.inputHash !== compiled.inputHash ||
@@ -1821,9 +1844,12 @@ function prepareShipPowerDevices(
  * read-only `stepPower` trial through the shared `prepareShipPowerDevices` path.
  */
 export function availableJumpDrivePowerKw(
-  ctx: Pick<Context, "db" | "timestamp">,
+  /** Without a clock, in a view, every disruption on record counts. */
+  ctx: Pick<ReadContext, "db"> & { timestamp?: Context["timestamp"] },
   shipId: string,
 ): number {
+  // Nothing here writes.
+  const db = ctx.db as Db;
   const powerState = ctx.db.shipPowerState.shipId.find(shipId);
   if (powerState) {
     if (!powerState.corePowered) return 0;
@@ -1842,18 +1868,18 @@ export function availableJumpDrivePowerKw(
   const installed = devicesOf(ctx.db, shipId);
   if (installed.length === 0) return 0;
 
-  const serviceRoutes = persistedServiceRoutesOf(ctx.db, shipId);
-  const compiled = compile(ctx, { instance, binding }, serviceRoutes);
+  const serviceRoutes = persistedServiceRoutesOf(db, shipId);
+  const compiled = compile({ db }, { instance, binding }, serviceRoutes);
   const fieldActive = ctx.db.shipTransit.shipId.find(shipId)?.reason === "";
   const { devices } = prepareShipPowerDevices(
-    ctx.db,
+    db,
     shipId,
     compiled,
     installed,
     fieldActive ? "cruise" : "combat",
     fieldActive,
   );
-  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const now = ctx.timestamp?.microsSinceUnixEpoch ?? 0n;
   const disrupted = new Set(
     [...ctx.db.shipDisruption.by_ship.filter(shipId)]
       .filter((row) => row.untilMicros > now)

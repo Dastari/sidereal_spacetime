@@ -31,6 +31,25 @@ describe("remote crew motion (presentation of accepted positions)", () => {
     });
   });
 
+  it("keeps an even pace when a busy server sends a position only every 150 ms", () => {
+    const m = createRemoteCrewMotion();
+    let next = 0,
+      last = 0;
+    const paces: number[] = [];
+    // Drawn at 100 frames a second, walking at 2.5 m/s.
+    for (let now = 0; now <= 3000; now += 10) {
+      if (now >= next) {
+        m.push(now, 0, now * 0.0025, 0);
+        next += 150;
+      }
+      const { y } = m.sample(now, standing);
+      if (now > 1000) paces.push((y - last) / 0.01);
+      last = y;
+    }
+    expect(Math.min(...paces)).toBeGreaterThan(2.4);
+    expect(Math.max(...paces)).toBeLessThan(2.6);
+  });
+
   it("stands still when positions stop, and turns towards travel smoothly", () => {
     const m = createRemoteCrewMotion();
     m.push(0, 0, 0, 0);

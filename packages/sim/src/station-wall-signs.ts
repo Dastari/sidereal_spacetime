@@ -50,6 +50,8 @@ const PRINT_FOOT_M = 1.4,
   BARE_FOOT_M = 2.6;
 /** How much higher a thing hides for each metre it stands nearer to the camera. */
 const VIEW_RISE = Math.SQRT1_2;
+/** Half the width and depth of the wall chart of the planets, and its height. */
+const CHART = [2, 0.12, 2.4] as const;
 /** Clear wall kept beside doors for their headers and lamps. */
 const DOOR_SIDE_M = 1.4;
 
@@ -143,6 +145,14 @@ export function freeWall(
   for (const [a, b, c, d, height] of (foot && furnish?.high[room.id]) || [])
     if (height > foot! + (foot! < HIGH_FOOT_M ? 0.2 : 0))
       block([a, b, c, d], height);
+  // The list above has no flat panels, but a chart covers all of its wall up to 2.4 m.
+  if (foot && foot < BARE_FOOT_M)
+    for (const [piece, x, y, , turnDeg] of furnish?.rooms[room.id] ?? [])
+      if (piece === "chart.orbit") {
+        const [hw, hd] =
+          Math.round(turnDeg / 90) % 2 ? [CHART[1], CHART[0]] : CHART;
+        block([x - hw, y - hd, x + hw, y + hd], CHART[2]);
+      }
   // The top board of an open rack hides next to nothing, but the small name high
   // on the wall stands just behind it.
   if (foot && foot >= HIGH_FOOT_M)

@@ -11,6 +11,8 @@ import { wakeAt } from "./factory-timer";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 /** Name of the lines among the devices of a ship. */
 const LINES = "factory-lines";
+/** Kept beside their supply: 1 while the ship carries their heat away. */
+const COOLING = "factory-cooling";
 /** Weapons, drives and shields come first when power is short. */
 const PRIORITY = 6;
 const REACT_MICROS = 500_000n;
@@ -25,6 +27,26 @@ export function shipLinesPowered(ctx: Pick<Context, "db">, shipId: string) {
   const row = ctx.db.shipPowerState.shipId.find(shipId);
   const supply = row && supplyOf(row);
   return supply && LINES in supply ? linesHavePower(supply) : undefined;
+}
+/** Does the ship carry the heat of its machines away? */
+export function shipLinesCooled(ctx: Pick<Context, "db">, shipId: string) {
+  const row = ctx.db.shipPowerState.shipId.find(shipId);
+  const supply = row && supplyOf(row);
+  return supply && COOLING in supply ? supply[COOLING] === 1 : undefined;
+}
+/** Note in `supply` whether coolant goes round: a pump that runs and a radiator
+ * that is whole. A ship without either is cooled by its hull alone. */
+export function noteLinesCooling(
+  supply: Record<string, number>,
+  devices: readonly PowerDevice[],
+) {
+  const all = (kind: string) =>
+    devices.filter(({ definition }) => definition.startsWith(kind));
+  const [pumps, radiators] = [all("coolant-pump."), all("radiator.")];
+  const pumped = pumps.some((d) => d.alive && (supply[d.id] ?? 0) >= 0.5);
+  const radiates = radiators.some(({ alive }) => alive);
+  supply[COOLING] =
+    (!pumps.length || pumped) && (!radiators.length || radiates) ? 1 : 0;
 }
 /** All lines aboard as one device, or undefined. */
 export function shipLinesDevice(
@@ -75,7 +97,8 @@ export function linesSupplyChanged(
   if (
     before &&
     LINES in before &&
-    linesHavePower(before) === linesHavePower(supply)
+    linesHavePower(before) === linesHavePower(supply) &&
+    before[COOLING] === supply[COOLING]
   )
     return;
   const at = ctx.timestamp.microsSinceUnixEpoch + REACT_MICROS;

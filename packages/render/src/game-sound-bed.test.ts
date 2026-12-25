@@ -35,7 +35,7 @@ function setup() {
     load: vi.fn(),
     transitionTo: vi.fn(() => ctx.currentTime + 0.5),
     setState: vi.fn(),
-    addLayer: vi.fn(async () => true),
+    layerInput: vi.fn(() => ctx.createGain()),
   });
   const first = transport(),
     second = transport();
@@ -43,35 +43,32 @@ function setup() {
     .fn()
     .mockResolvedValueOnce(first)
     .mockResolvedValueOnce(second);
-  const read = vi.fn(
-    async (name: string, layers = false): Promise<SongSource> =>
-      layers || name === "22-quantum-v03"
-        ? JSON.parse(
-            readFileSync(
-              new URL(
-                "../../../apps/client/public/music/" +
-                  catalogue.find((row) => row.id === name)![
-                    layers ? "layers" : "score"
-                  ],
-                import.meta.url,
-              ),
-              "utf8",
+  const read = vi.fn(async (name: string): Promise<SongSource> =>
+    name === "19-riff-combat-v02" || name === "22-quantum-v03"
+      ? JSON.parse(
+          readFileSync(
+            new URL(
+              "../../../apps/client/public/music/" +
+                catalogue.find((row) => row.id === name)!.score,
+              import.meta.url,
             ),
-          )
-        : {
-            name,
-            recording: [
-              { name, floor: 1, quantize: "beat", fadeBeats: 1, clips: [] },
-            ],
-            bpm: 80,
-            beatsPerBar: 4,
-            stepsPerBeat: 96,
-            loopBars: 20,
-            masterGainDb: 0,
-            swing: 0,
-            channels: [],
-            patterns: {},
-          },
+            "utf8",
+          ),
+        )
+      : {
+          name,
+          recording: [
+            { name, floor: 1, quantize: "beat", fadeBeats: 1, clips: [] },
+          ],
+          bpm: 80,
+          beatsPerBar: 4,
+          stepsPerBeat: 96,
+          loopBars: 20,
+          masterGainDb: 0,
+          swing: 0,
+          channels: [],
+          patterns: {},
+        },
   );
   const beds = createBeds(
     ctx as unknown as BaseAudioContext,
@@ -115,24 +112,35 @@ it("keeps the existing bed through failed loads and ignores a stale decode", asy
   beds.dispose();
 });
 it("adds combat only when needed and leaves on the same running clock", async () => {
-  const { beds, advance, first, read, factory } = setup();
+  const { beds, advance, first, second, read, factory } = setup();
   beds.update({ scene: "helm" });
   await advance();
   expect(read.mock.calls).toEqual([["26-flight-synth-v01"]]);
   beds.combat();
   await advance();
-  expect(first.addLayer).toHaveBeenCalledWith(
-    expect.objectContaining({ floor: 0, name: "Combat", quantize: "bar" }),
-  );
-  expect(first.setState).toHaveBeenCalledWith("combat");
+  expect(first.load.mock.calls[0]![0].recording[1]).toMatchObject({
+    name: "Combat",
+    quantize: "bar",
+    floor: 0,
+    clips: [],
+  });
+  expect(first.layerInput).toHaveBeenCalledWith(1);
+  expect(second.play).toHaveBeenCalledWith({
+    at: 0.4,
+    intensity: 1,
+    repeat: true,
+  });
+  expect(first.setState).toHaveBeenCalledWith("combat", 0.05);
   await advance(7);
   beds.combat();
   await advance(2);
   expect(first.setState).not.toHaveBeenCalledWith("calm");
   await advance(7);
   expect(first.setState).toHaveBeenCalledWith("calm");
-  expect(factory).toHaveBeenCalledOnce();
-  expect(first.addLayer).toHaveBeenCalledTimes(1);
+  expect(factory).toHaveBeenCalledTimes(2);
+  expect(second.dispose).not.toHaveBeenCalled();
+  await advance(4);
+  expect(second.dispose).toHaveBeenCalledOnce();
   beds.dispose();
 });
 it("holds a listening choice until stopped and fades to the latest zone", async () => {
@@ -163,21 +171,17 @@ it("holds a listening choice until stopped and fades to the latest zone", async 
 });
 
 it("retries the missing combat recording on the next event", async () => {
-  const { beds, advance, first } = setup();
-  first.addLayer.mockRejectedValueOnce(Error("missing"));
+  const { beds, advance, first, second, read } = setup();
   beds.update({ scene: "deck", musicZone: "cabin" });
   await advance();
+  read.mockRejectedValueOnce(Error("missing"));
   beds.combat();
   await advance();
   expect(first.setState).not.toHaveBeenCalled();
   beds.combat();
   await advance();
-  expect(first.addLayer).toHaveBeenCalledTimes(2);
-  expect(first.addLayer).toHaveBeenNthCalledWith(
-    2,
-    expect.objectContaining({ name: "Combat" }),
-  );
-  expect(first.setState).toHaveBeenCalledWith("combat");
+  expect(second.play).toHaveBeenCalledOnce();
+  expect(first.setState).toHaveBeenCalledWith("combat", expect.any(Number));
   beds.dispose();
 });
 
@@ -331,7 +335,7 @@ it("uses the disclosed flight system and field, rests between plays, and yields 
   beds.combat();
   await advance();
   expect(read).toHaveBeenCalledWith("26-flight-synth-v01");
-  expect(read).toHaveBeenCalledWith("19-riff-combat-v02", true);
+  expect(read).toHaveBeenCalledWith("19-riff-combat-v02");
   await advance(9);
   await advance(3);
   beds.update({ ...helm, musicZone: "station" });

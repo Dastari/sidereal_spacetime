@@ -40,6 +40,8 @@ export function stepEngineHeat(
   state: EngineHeat,
   load: number,
   mode: OverdriveMode,
+  /** Redline (#471): the burner stays lit at the limit, and the engines wear instead. */
+  redline = false,
 ): EngineHeat {
   const gain =
     mode === "burn"
@@ -57,7 +59,9 @@ export function stepEngineHeat(
   return {
     heat,
     locked:
-      heat >= ENGINE_HEAT.limit || (state.locked && heat > ENGINE_HEAT.relight),
+      !(redline && mode === "burn") &&
+      (heat >= ENGINE_HEAT.limit ||
+        (state.locked && heat > ENGINE_HEAT.relight)),
   };
 }
 

@@ -3,7 +3,7 @@
 Run with --source-root pointing to the checkout containing real (not LFS pointer)
 accepted output files. SDNPK001 stores geometry as lossless little-endian f64/u32.
 """
-import argparse,array,gc,hashlib,json,re,struct,sys
+import argparse,array,gc,hashlib,json,re,struct,subprocess,sys
 from pathlib import Path
 from project_ice_moon_reference import validated_projection
 ROOT=Path(__file__).resolve().parents[2]
@@ -56,7 +56,7 @@ def package(revision,expected,source,out):
    if not name:continue
    if not isinstance(name,str) or not re.fullmatch(r'[A-Za-z0-9_-]+\.(png|jpg|jpeg|webp|ktx2|basis)',name):raise ValueError(f'Unsafe texture path {name}')
    texture=(directory/name).read_bytes();write_exact(destination/name,texture);textures[name]={'sha256':sha(texture),'bytes':len(texture)}
- descriptor={'revision':revision,'layout':kit['layout'],'kitURL':f'/reviewed-planets/{revision}/{filename}','textureBaseURL':f'/reviewed-planets/{revision}/','sourceKitSha256':sourcehash,'runtimeKitSha256':sha(raw),'encoding':encoding}
+ descriptor={'revision':revision,'layout':kit['layout'],'kitURL':f'/reviewed-planets/{revision}/{filename}','textureBaseURL':f'/reviewed-planets/{revision}/','sourceKitSha256':sourcehash,'runtimeKitSha256':sha(raw),'encoding':encoding,'source':{'file':filename,'sha256':sha(raw)}}
  provenance={'schema':'sidereal.reviewed-native-package.v1','sourcePath':str(REL/revision/'kit.json'),'sourceKitSha256':sourcehash,'runtime':{**descriptor,'bytes':len(raw)},'textures':textures,'projection':projection,'numericTransport':'exact source JSON binary64 values; u32 triangle/role indices; unchanged metadata, variant order and attributes','roundTrip':'every packed numeric value independently unpacked and IEEE binary64 compared' if encoding!='json' else 'byte-identical validated projection' if projection else 'byte-identical source'}
  write_exact(destination/'provenance.json',encode(provenance)+b'\n')
  print(revision,encoding,len(raw),flush=True)
@@ -75,5 +75,7 @@ def main():
    descriptor['weather']=weather[wr]
   catalog.append(descriptor);gc.collect()
  target=ROOT/'packages/render/src/environment/reviewed-native-planet-catalog.json';target.write_text(json.dumps(catalog,indent=2)+'\n')
+ # The game loads packed kits: this fills in their names and hashes.
+ subprocess.run(['node',str(ROOT/'scripts/pack_planets.mjs'),'--write'],check=True)
  print('Packaged 28 reviewed bodies and',len(weather),'weather kits',flush=True)
 if __name__=='__main__':main()

@@ -46,6 +46,7 @@ import {
   type VoxelImpact,
 } from "@sidereal/sim/ship-voxel-damage";
 import { shipMotionOf } from "./ship-motion";
+import { noteShipWounds } from "./ship-wounds";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -141,7 +142,32 @@ export function applyShipVoxelDamage(
     throw new SenderError(String(error));
   }
 
-  let existingCount = [...ctx.db.shipVoxelDamage.by_ship.filter(shipId)].length;
+  return writeHullDamage(
+    ctx,
+    shipId,
+    cells,
+    [...ctx.db.shipVoxelDamage.by_ship.filter(shipId)].length,
+    [{ ...impact }],
+  );
+}
+
+/**
+ * Store the loss of `cells` and everything that follows from it. `damagedRows` is how many damaged
+ * cells the ship had, so that a hit reads the ship's rows only once. `cuts` are the places where
+ * pipes and cables under the floor may be cut.
+ */
+export function writeHullDamage(
+  ctx: Context,
+  shipId: string,
+  cells: VoxelDamageCell[],
+  damagedRows: number,
+  cuts: readonly {
+    deckIndex: number;
+    x: number;
+    y: number;
+    radiusM: number;
+  }[],
+): AppliedVoxelDamage {
   let affectedCount = 0;
   let breachedCount = 0;
   const now = ctx.timestamp.microsSinceUnixEpoch;
@@ -152,7 +178,7 @@ export function applyShipVoxelDamage(
     const before = row?.integrity ?? 1;
     const nextIntegrity = applyVoxelDamageDelta(before, cell.delta);
     if (nextIntegrity >= before) continue;
-    if (!row && existingCount >= VOXEL_MAX_DAMAGED_CELLS_PER_SHIP) continue;
+    if (!row && damagedRows >= VOXEL_MAX_DAMAGED_CELLS_PER_SHIP) continue;
     const nextRow = {
       id,
       shipId,
@@ -167,7 +193,7 @@ export function applyShipVoxelDamage(
     if (row) ctx.db.shipVoxelDamage.id.update(nextRow);
     else {
       ctx.db.shipVoxelDamage.insert(nextRow);
-      existingCount++;
+      damagedRows++;
     }
     affectedCount++;
     if (isVoxelBreached(nextIntegrity)) breachedCount++;
@@ -175,26 +201,23 @@ export function applyShipVoxelDamage(
 
   if (affectedCount > 0) {
     wakeShipPower(ctx.db, shipId);
-    let deckId = `deck-${impact.deckIndex}`;
-    if (ctx.db.constructionDeck?.by_instance) {
-      for (const deck of ctx.db.constructionDeck.by_instance.filter(shipId)) {
-        if (deck.sourceDeckId === deckId) {
-          deckId = deck.id;
-          break;
+    for (const cut of cuts) {
+      let deckId = `deck-${cut.deckIndex}`;
+      if (ctx.db.constructionDeck?.by_instance) {
+        for (const deck of ctx.db.constructionDeck.by_instance.filter(shipId)) {
+          if (deck.sourceDeckId === deckId) {
+            deckId = deck.id;
+            break;
+          }
         }
       }
+      severRoutesAtWorldCell(ctx, shipId, deckId, cut.x, cut.y, cut.radiusM);
     }
-    severRoutesAtWorldCell(
-      ctx,
-      shipId,
-      deckId,
-      impact.x,
-      impact.y,
-      impact.radiusM,
-    );
   }
-  if (breachedCount > 0) trackHullBreach(ctx, shipId);
-  else if (affectedCount > 0) invalidateShipVoxelBreaches(shipId);
+  if (breachedCount > 0) {
+    trackHullBreach(ctx, shipId);
+    noteShipWounds(ctx, shipId);
+  } else if (affectedCount > 0) invalidateShipVoxelBreaches(shipId);
 
   return { shipId, affectedCount, breachedCount, cells };
 }
@@ -208,6 +231,60 @@ function actorDeckIndexFromLocation(
   const sourceId = deck?.sourceDeckId ?? deckId;
   const match = /^deck-(\d+)$/.exec(sourceId);
   return match ? Number(match[1]) : undefined;
+}
+
+/**
+ * Where a person stands who repairs something of a ship: aboard it, or outside in a suit. In the
+ * frame of the ship. Refuses whoever has no business there.
+ */
+export function repairStand(
+  ctx: Context,
+  actor: { id: string; shipId: string; localX: number; localY: number },
+  shipId: string,
+): { x: number; y: number; deckIndex?: number; ownsShip: boolean } {
+  const ship = ctx.db.ship.id.find(shipId);
+  const instance = ctx.db.constructionInstance?.id.find(shipId);
+  if (!ship && !instance) throw new SenderError("Unknown ship");
+  const owner = ctx.db.character?.id?.find(actor.id)?.owner ?? ctx.sender;
+  const ownsShip =
+    (!!ship && ship.owner.isEqual(owner)) ||
+    (!!instance && instance.owner.isEqual(owner));
+  const eva = ctx.db.evaBody?.characterId.find(actor.id);
+  const location = ctx.db.constructionLocation?.characterId.find(actor.id);
+  const visit = ctx.db.constructionPassengerVisit?.characterId.find(actor.id);
+  const occupiesShip =
+    !eva &&
+    (actor.shipId === shipId ||
+      location?.instanceId === shipId ||
+      visit?.shipId === shipId);
+  if (!ownsShip && !occupiesShip)
+    throw new SenderError("Ship ownership or occupancy required to repair");
+  if (!eva) {
+    if (!occupiesShip)
+      throw new SenderError("Stand aboard or EVA near the ship to repair");
+    return {
+      x: actor.localX,
+      y: actor.localY,
+      deckIndex: actorDeckIndexFromLocation(ctx, location?.deckId),
+      ownsShip,
+    };
+  }
+  if (
+    (eva.phase === "local" || eva.phase === "maglocked") &&
+    eva.anchorShipId === shipId
+  )
+    return { x: eva.localX, y: eva.localY, ownsShip };
+  const motion = shipMotionOf(ctx.db, shipId);
+  if (motion && eva.systemId && motion.systemId !== eva.systemId)
+    throw new SenderError("Out of repair reach");
+  const pose = motion ?? ship;
+  if (!pose) throw new SenderError("Out of repair reach");
+  const { x, y, vx, vy, heading, omega } = pose;
+  const [localX, localY] = worldToShip({ x, y, vx, vy, heading, omega }, [
+    eva.x,
+    eva.y,
+  ]);
+  return { x: localX, y: localY, ownsShip };
 }
 
 /**
@@ -256,74 +333,15 @@ export function repairShipVoxel(
   if (!actor?.connected) throw new SenderError("Connected character required");
   requireAlive(ctx);
 
-  const ship = ctx.db.ship.id.find(args.shipId);
-  const instance = ctx.db.constructionInstance?.id.find(args.shipId);
-  if (!ship && !instance) throw new SenderError("Unknown ship");
+  const stand = repairStand(ctx, actor, args.shipId),
+    { ownsShip } = stand;
+  // On another deck the way through the floor counts too.
+  const actorLocalZ =
+    stand.deckIndex !== undefined && stand.deckIndex !== coord.deckIndex
+      ? stand.deckIndex * DECK_PITCH_M + ACTOR_TORSO_Z_M
+      : undefined;
 
-  const ownsShip =
-    (!!ship && ship.owner.isEqual(ctx.sender)) ||
-    (!!instance && instance.owner.isEqual(ctx.sender));
-  const eva = ctx.db.evaBody?.characterId.find(actor.id);
-  const location = ctx.db.constructionLocation?.characterId.find(actor.id);
-  const visit = ctx.db.constructionPassengerVisit?.characterId.find(actor.id);
-  const occupiesShip =
-    !eva &&
-    (actor.shipId === args.shipId ||
-      location?.instanceId === args.shipId ||
-      visit?.shipId === args.shipId);
-
-  if (!ownsShip && !occupiesShip)
-    throw new SenderError("Ship ownership or occupancy required to repair");
-
-  // Compute actor's ship-local coordinates and verify physical reach (<= 4.0 m).
-  let actorLocalX: number;
-  let actorLocalY: number;
-  let actorLocalZ: number | undefined;
-
-  if (eva) {
-    if (
-      (eva.phase === "local" || eva.phase === "maglocked") &&
-      eva.anchorShipId === args.shipId
-    ) {
-      actorLocalX = eva.localX;
-      actorLocalY = eva.localY;
-    } else {
-      const motion = shipMotionOf(ctx.db, args.shipId);
-      if (motion && eva.systemId && motion.systemId !== eva.systemId)
-        throw new SenderError("Out of repair reach");
-      const pose = motion ?? ship;
-      if (!pose) throw new SenderError("Out of repair reach");
-      const [lx, ly] = worldToShip(
-        {
-          x: pose.x,
-          y: pose.y,
-          vx: pose.vx,
-          vy: pose.vy,
-          heading: pose.heading,
-          omega: pose.omega,
-        },
-        [eva.x, eva.y],
-      );
-      actorLocalX = lx;
-      actorLocalY = ly;
-    }
-  } else {
-    if (!occupiesShip)
-      throw new SenderError("Stand aboard or EVA near the ship to repair");
-    actorLocalX = actor.localX;
-    actorLocalY = actor.localY;
-    const actorDeck = actorDeckIndexFromLocation(ctx, location?.deckId);
-    if (actorDeck !== undefined && actorDeck !== coord.deckIndex) {
-      actorLocalZ = actorDeck * DECK_PITCH_M + ACTOR_TORSO_Z_M;
-    }
-  }
-
-  const distM = voxelRepairDistanceM(
-    actorLocalX,
-    actorLocalY,
-    coord,
-    actorLocalZ,
-  );
+  const distM = voxelRepairDistanceM(stand.x, stand.y, coord, actorLocalZ);
   if (distM > VOXEL_REPAIR_REACH_M + 1e-6)
     throw new SenderError(
       `Move within ${VOXEL_REPAIR_REACH_M.toFixed(1)} m of the damaged hull voxel`,
@@ -400,6 +418,7 @@ export function repairShipVoxel(
   if (wasBreached) {
     invalidateShipVoxelBreaches(row.shipId);
     touchShipAtmosphere(ctx, row.shipId);
+    noteShipWounds(ctx, row.shipId);
   }
   ctx.db.shipVoxelRepairReceipt.insert({
     operationId: receiptKey,

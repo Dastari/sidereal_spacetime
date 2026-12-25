@@ -102,6 +102,8 @@ it("reports actual EVA gear properties and omits seeded combat and economic valu
   const helmet = itemDetails(inventoryDefinition("wardrobe-suit-helmet"));
   expect(helmet.description).toContain("opens and closes with H");
   expect(helmet.stats.map(({ label, value }) => [label, value])).toEqual([
+    // What the server takes off a hit (`equippedArmorMitigation`).
+    ["Stops of a hit", "2.5%"],
     ["Equipment slot", "helmet"],
     ["Footprint", "2 × 2"],
   ]);

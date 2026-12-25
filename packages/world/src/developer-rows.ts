@@ -60,6 +60,7 @@ const RECEIPTS = new Set(["shipOperatorOperation", "shipWipeArchive"]);
 export const SHIP_STATE_TABLES = [
   "constructionFlightConsumption",
   "interactionObjectPin",
+  "juryRig",
   "shieldSector",
   "shipAmmoTest",
   "shipDisruption",
@@ -73,6 +74,8 @@ export const SHIP_STATE_TABLES = [
 ] as const satisfies readonly (keyof Db)[];
 /** The same, but of a moment, and some name a connection: gone without a copy. */
 const MOMENTARY = [
+  "engineVent",
+  "shieldFocus",
   "shieldImpact",
   "shipAfterburner",
   "shipDefense",

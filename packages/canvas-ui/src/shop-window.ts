@@ -1,4 +1,3 @@
-import type { EquipmentSlot } from "@sidereal/content/character-components";
 import {
   CREDITS,
   type Currency,
@@ -8,20 +7,17 @@ import type { InventoryDefinition } from "@sidereal/content/inventory";
 import {
   itemDefinitionOf,
   itemRollOf,
-  type ItemRollView,
   weaponDefinitionOf,
 } from "@sidereal/content/item-presentation";
-import { ITEM_STATS } from "@sidereal/content/item-rolls";
-import type { WeaponDefinition } from "@sidereal/content/weapons";
 import {
   promisedRoll,
   requiredLevel,
   rolledWeapon,
-  statFigure,
 } from "@sidereal/sim/item-rolls";
 import { createCrewFigure } from "./crew-figure";
 import { drawInventoryIcon } from "./inventory";
-import { itemCard, itemDetails } from "./item-details";
+import { compareItems, wornRival } from "./item-compare";
+import { itemCard } from "./item-details";
 import { ITEM_RARITY_PALETTES, itemRarity } from "./item-frame";
 import { createQuantityPicker } from "./kit/choices/quantity";
 import { createScrollArea } from "./kit/data/scroll-area";
@@ -67,77 +63,6 @@ const BACK_W = 88;
 /** The details beside the shelf, on a wide screen. */
 const PANEL_W = 344;
 const ALL = "All";
-const lowerIsBetter = new Set([
-  "Reload",
-  "Energy cost",
-  "Battery cost",
-  "Mass",
-]);
-
-/** Named after a size, but a bigger one is not a better one. */
-const notASum = new Set([
-  "Footprint",
-  "Size",
-  "In a crate",
-  "Covers",
-  "Real size",
-  "Real height",
-  "Supply",
-]);
-
-/** What a real item adds to its model. */
-interface Figures {
-  readonly weapon?: WeaponDefinition;
-  readonly roll?: Pick<ItemRollView, "points">;
-}
-/** The numbers two items share, as "yours to this". */
-export function compareItems(
-  mine: InventoryDefinition,
-  other: InventoryDefinition,
-  figures: { mine?: Figures; other?: Figures } = {},
-) {
-  // A bonus counts as nothing where the other item has none.
-  const health = !!(figures.mine?.roll || figures.other?.roll);
-  const read = (d: InventoryDefinition, f: Figures = {}) => [
-    ...itemDetails(d, f.weapon).stats,
-    ...(health && d.category !== "weapon"
-      ? [
-          {
-            label: "Bonus health",
-            value: `${statFigure("health", f.roll?.points.health ?? 0)}`,
-          },
-        ]
-      : []),
-    { label: "Mass", value: `${d.massKg} kg` },
-  ];
-  const old = new Map(read(mine, figures.mine).map((s) => [s.label, s.value]));
-  const total = (text: string) => {
-    const parts = text.split("×").map((n) => parseFloat(n));
-    return parts.some(Number.isNaN) ? NaN : parts.reduce((a, b) => a * b, 1);
-  };
-  return read(other, figures.other).flatMap(({ label, value }) => {
-    const before = old.get(label);
-    if (before === undefined || before === value) return [];
-    // "4 / 120" and "2 × 3" sizes are not one number, so they are shown plainly.
-    const a = /\d\s*\/\s*\d/.test(before) ? NaN : total(before),
-      b = /\d\s*\/\s*\d/.test(value) ? NaN : total(value);
-    const plain =
-      Number.isNaN(a) || Number.isNaN(b) || a === b || notASum.has(label);
-    return [
-      {
-        label,
-        before,
-        value,
-        tone: plain
-          ? ("neutral" as const)
-          : b > a === !lowerIsBetter.has(label)
-            ? ("success" as const)
-            : ("danger" as const),
-      },
-    ];
-  });
-}
-
 /** The quality of an owned item in words and colour. Common says nothing. */
 const rarityNote = ({ definition, itemId }: ShopResale) => {
   const rarity = itemRarity(definition.id, itemId);
@@ -189,16 +114,6 @@ export function createShopWindow(
   };
   const wearable = (d: InventoryDefinition) =>
     !!(d.wardrobeId && d.equipSlot && d.equipSlot !== "hand");
-  const wornIn = (items: readonly Worn[], slot: EquipmentSlot | undefined) =>
-    slot ? items.find((i) => i.equipmentSlot === slot) : undefined;
-  /** What the good would replace: the same slot, or a carried weapon. */
-  const rival = (view: ShopView, d: InventoryDefinition) => {
-    const worn = wornIn(view.items, d.equipSlot);
-    if (d.category !== "weapon") return worn;
-    const isWeapon = (i?: Worn) => itemDefinitionOf(i)?.category === "weapon";
-    return isWeapon(worn) ? worn : view.items.find(isWeapon);
-  };
-
   function tiles(
     ui: CanvasUI,
     r: Rect,
@@ -320,7 +235,7 @@ export function createShopWindow(
       );
     } else {
       figure?.release();
-      const held = rival(view, d);
+      const held = wornRival(view.items, d);
       const mine = itemDefinitionOf(held);
       // The rest of its bonuses is drawn when it is bought.
       const promise = promisedRoll(d.id, good.level ?? 1, "shop", good.quality);

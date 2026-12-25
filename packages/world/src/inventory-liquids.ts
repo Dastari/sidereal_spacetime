@@ -1,8 +1,5 @@
 import { SenderError } from "spacetimedb/server";
-import {
-  CHARACTER_CARRY_LIMIT_KG,
-  LIQUID_DENSITY_KG_PER_LITRE,
-} from "@sidereal/content/inventory";
+import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import { planLiquidTransfer } from "@sidereal/sim/inventory";
 import {
   SCOPED_INVENTORY_LIMITS,
@@ -124,7 +121,7 @@ export function transferLiquid(ctx: Context, args: TransferLiquidArgs) {
           a.defs.grid,
           LIQUID_DENSITY_KG_PER_LITRE,
           a.pockets!.id,
-          CHARACTER_CARRY_LIMIT_KG,
+          a.carryLimitKg,
           args.sourceContainerId,
           args.destinationContainerId,
           args.litres,

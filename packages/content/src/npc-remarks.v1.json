@@ -930,6 +930,70 @@
       "on": "idle",
       "text": "It looked closer on the map.",
       "trades": ["visitor"]
+    },
+    {
+      "id": "alarm-shop-1",
+      "on": "alarm",
+      "text": "Was that a shot?"
+    },
+    {
+      "id": "alarm-shop-2",
+      "on": "alarm",
+      "text": "Get down. I mean it."
+    },
+    {
+      "id": "alarm-shop-3",
+      "on": "alarm",
+      "text": "Not again.",
+      "manners": ["grumpy", "bored", "dry"]
+    },
+    {
+      "id": "alarm-shop-4",
+      "on": "alarm",
+      "text": "Everybody stay where you are, please.",
+      "manners": ["brisk", "gentle", "cheerful"]
+    },
+    {
+      "id": "alarm-watch-1",
+      "on": "alarm",
+      "text": "Clear the way!",
+      "trades": ["watch"]
+    },
+    {
+      "id": "alarm-watch-2",
+      "on": "alarm",
+      "text": "Stay behind me.",
+      "trades": ["watch"]
+    },
+    {
+      "id": "alarm-watch-3",
+      "on": "alarm",
+      "text": "Where did that come from?",
+      "trades": ["watch"]
+    },
+    {
+      "id": "alarm-dock-1",
+      "on": "alarm",
+      "text": "Leave the crates. Get down.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "alarm-dock-2",
+      "on": "alarm",
+      "text": "That was no forklift.",
+      "trades": ["dock"]
+    },
+    {
+      "id": "alarm-visitor-1",
+      "on": "alarm",
+      "text": "What was that?",
+      "trades": ["visitor"]
+    },
+    {
+      "id": "alarm-visitor-2",
+      "on": "alarm",
+      "text": "Is there another way out?",
+      "trades": ["visitor"]
     }
   ]
 }

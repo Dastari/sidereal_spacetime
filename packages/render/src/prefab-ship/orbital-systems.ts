@@ -12,6 +12,8 @@ export interface ShipSystems {
   shipId: string;
   revision: bigint;
   pressureWarnings?: readonly string[];
+  /** Air rushes out of a room through holes in the hull. Heard only. */
+  losingAir?: boolean;
   /** The ship runs dark (running-dark.ts). */
   dark?: boolean;
   power?: {

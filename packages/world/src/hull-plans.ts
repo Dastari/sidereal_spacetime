@@ -39,6 +39,7 @@ import {
   type HullPlanTrialStock,
   type HullPlanTrialStockItem,
 } from "@sidereal/sim/hull-plans";
+import type { HullPlanWay } from "@sidereal/content/hull-plans";
 import { skillProgress } from "@sidereal/sim/progression";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
@@ -94,22 +95,16 @@ function planRowOf(db: ReadContext["db"], characterId: string) {
       researchDelivered: 0n,
       revision: 0n,
       updatedMicros: 0n,
+      waysJson: "{}",
+      madeKg: 0n,
     }
   );
 }
 
-function savePlanRow(
-  ctx: Context,
-  row: {
-    characterId: string;
-    highestPlan: string;
-    planXpSinceUnlock: bigint;
-    trialDeliveredKg: bigint;
-    researchDelivered: bigint;
-    revision: bigint;
-    updatedMicros: bigint;
-  },
-) {
+type Ways = Partial<Record<HullPlanWay, number>>;
+const waysOf = (row: { waysJson: string }): Ways => JSON.parse(row.waysJson);
+
+function savePlanRow(ctx: Context, row: ReturnType<typeof planRowOf>) {
   if (ctx.db.characterHullPlan.characterId.find(row.characterId)) {
     ctx.db.characterHullPlan.characterId.update(row);
   } else {
@@ -124,9 +119,9 @@ export function creditHullPlanXp(
   ctx: Context,
   characterId: string,
   earned: number,
+  way: HullPlanWay,
 ) {
-  if (!ctx.db.characterHullPlan || !Number.isFinite(earned) || earned <= 0)
-    return;
+  if (!ctx.db.characterHullPlan || !(earned >= 1)) return;
   const row = planRowOf(ctx.db, characterId);
   const highest = normalizeHighestPlan(row.highestPlan);
   if (!nextHullPlan(highest)) return;
@@ -134,6 +129,50 @@ export function creditHullPlanXp(
     ...row,
     highestPlan: highest,
     planXpSinceUnlock: row.planXpSinceUnlock + BigInt(Math.floor(earned)),
+    waysJson: JSON.stringify({
+      ...waysOf(row),
+      [way]: (waysOf(row)[way] ?? 0) + Math.floor(earned),
+    }),
+    revision: row.revision + 1n,
+    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+}
+
+/** Machines finished goods to the orders of this character. */
+export function noteShipGoodsMade(
+  ctx: Context,
+  characterId: string,
+  definitionId: string,
+  units: number,
+) {
+  if (!ctx.db.characterHullPlan || !isShipGoods(definitionId) || units < 1)
+    return;
+  const row = planRowOf(ctx.db, characterId);
+  if (!nextHullPlan(normalizeHighestPlan(row.highestPlan))) return;
+  savePlanRow(ctx, {
+    ...row,
+    madeKg: row.madeKg + BigInt(units * kgOf(definitionId)),
+    revision: row.revision + 1n,
+    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+}
+const kgOf = (definitionId: string) =>
+  Math.max(1, Math.round(inventoryDefinition(definitionId).massKg || 1));
+
+/** Finished research counts toward the shipyard work of the next hull plan (#465). */
+export function creditHullPlanResearch(
+  ctx: Context,
+  characterId: string,
+  data: number,
+) {
+  if (!ctx.db.characterHullPlan) return;
+  const row = planRowOf(ctx.db, characterId),
+    highest = normalizeHighestPlan(row.highestPlan);
+  if (!nextHullPlan(highest)) return;
+  savePlanRow(ctx, {
+    ...row,
+    highestPlan: highest,
+    researchDelivered: row.researchDelivered + BigInt(data),
     revision: row.revision + 1n,
     updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
@@ -157,6 +196,7 @@ export function hullPlanStatusFor(
     xpSinceUnlock: Number(row.planXpSinceUnlock),
     trialDeliveredKg: Number(row.trialDeliveredKg),
     researchDelivered: Number(row.researchDelivered),
+    ways: waysOf(row),
     skillRanks: skillRanksOf(ctx.db, characterId),
     canUseAboveS: canUsePlansAboveS(ctx),
   });
@@ -223,6 +263,9 @@ function writeHullPlanReceipt(
 
 // ------------------------------------------------------------------ crafted trial delivery
 
+const madeText = (madeKg: bigint) =>
+  `Only what machines made to your own orders counts. ${madeKg ? `That is ${madeKg.toLocaleString("en-US")} kg so far.` : "You have made nothing yet."}`;
+
 function isCraftedItem(db: ReadContext["db"], itemId: string): boolean {
   return (
     db.inventoryItemPin.itemId.find(itemId)?.source === CRAFTED_ITEM_SOURCE ||
@@ -230,7 +273,7 @@ function isCraftedItem(db: ReadContext["db"], itemId: string): boolean {
   );
 }
 
-function bumpShipContainer(ctx: Context, containerId: string) {
+export function bumpShipContainer(ctx: Context, containerId: string) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const scope = ctx.db.inventoryContainerScope.containerId.find(containerId);
   const cargo = ctx.db.shipCargoContainer.id.find(containerId);
@@ -333,7 +376,7 @@ export function deliverHullPlanTrial(
     fail(`Trial material for plan ${next} is already complete`);
 
   const def = inventoryDefinition(definitionId);
-  const unitMassKg = Math.max(1, Math.round(def.massKg || 1));
+  const unitMassKg = kgOf(definitionId);
   const maxUnitsNeeded = Math.ceil(remainingKg / unitMassKg);
   const want = Math.min(quantity, maxUnitsNeeded);
 
@@ -368,6 +411,8 @@ export function deliverHullPlanTrial(
   if (craftedHave < want) {
     fail(`You only have ${craftedHave} crafted ${def.name} here`);
   }
+
+  if (row.madeKg < BigInt(want * unitMassKg)) fail(madeText(row.madeKg));
 
   // Atomically deduct `want` units from crafted sources only.
   let left = want;
@@ -429,6 +474,7 @@ export function deliverHullPlanTrial(
     ...row,
     highestPlan: highest,
     trialDeliveredKg: row.trialDeliveredKg + deliveredKg,
+    madeKg: row.madeKg - deliveredKg,
     revision: row.revision + 1n,
     updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
@@ -470,8 +516,10 @@ export function claimHullPlan(ctx: Context, args: { operationId: string }) {
     characterId: actor.id,
     highestPlan: status.next.plan,
     planXpSinceUnlock: 0n,
+    waysJson: "{}",
     trialDeliveredKg: 0n,
     researchDelivered: 0n,
+    madeKg: row.madeKg,
     revision: row.revision + 1n,
     updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
@@ -632,6 +680,8 @@ function trialStockAtStation(
       }
     }
   }
+  const { madeKg: made } = planRowOf(db, actor.id),
+    madeKg = Number(made);
   const items: HullPlanTrialStockItem[] = [];
   let totalCraftedKg = 0;
   let totalBoughtOnlyKg = 0;
@@ -645,7 +695,7 @@ function trialStockAtStation(
         definitionId: defId,
         name: inventoryDefinition(defId)?.name ?? defId,
         craftedKg,
-        deliverKg: Math.min(craftedKg, remainingKg),
+        deliverKg: Math.min(craftedKg, remainingKg, madeKg),
       });
     }
   }
@@ -655,7 +705,7 @@ function trialStockAtStation(
       totalBoughtOnlyKg > 0
         ? `Only crafted ship material counts. You have ${totalBoughtOnlyKg.toLocaleString("en-US")} kg of bought shop goods here, which cannot be used.`
         : "No crafted ship material here. Bring crafted alloy sheets, frames, seals, wire, paint or glass in your pack, hold, crates or station freight.";
-  }
+  } else if (!madeKg) emptyReason = madeText(made);
   return {
     items,
     totalCraftedKg,
