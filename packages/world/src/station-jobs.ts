@@ -29,6 +29,7 @@ import { isDead } from "./combat-damage";
 import { factionDeals } from "./faction-relations";
 import { openWork } from "./open-work";
 import { payPatrol } from "./progression";
+import { refreshStationWork } from "./rules/work";
 import { shipMotionOf } from "./ship-motion";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { stationStructureFor } from "./station-plans";
@@ -148,6 +149,7 @@ export function takeJobFor(
   };
   if (old) ctx.db.characterJob.id.update(row);
   else ctx.db.characterJob.insert(row);
+  refreshStationWork(ctx, actor.id);
   writeStationReceipt(ctx, {
     id: receipt.id,
     actorId: actor.id,
@@ -172,6 +174,7 @@ export function dropStationJob(ctx: Context, args: { jobId: string }) {
     state: "dropped" satisfies JobState,
     updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
+  refreshStationWork(ctx, row.characterId);
 }
 export function claimStationJob(
   ctx: Context,
@@ -230,6 +233,7 @@ export function payJobTo(
     creditsDelta: pay.credits,
     resultingRevision: revision,
   });
+  refreshStationWork(ctx, actor.id);
 }
 
 /** The ship that flies for this character: they are at its helm, or its commander and aboard. */

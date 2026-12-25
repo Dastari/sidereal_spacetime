@@ -1346,6 +1346,15 @@ const alive =
     combatDamage.requireAlive(ctx);
     action(ctx, args);
   };
+/** For work that is done beside a talk: whoever stands there knows of it. */
+const thenTalk =
+  <C extends Parameters<typeof dialogues.refreshTalk>[0], A>(
+    action: (ctx: C, args: A) => void,
+  ) =>
+  (ctx: C, args: A) => {
+    action(ctx, args);
+    dialogues.refreshTalk(ctx);
+  };
 /** Wrap an action callable either by the deployment operator or a live standing game character. */
 const operatorOrGameAction = <A>(
   action: Parameters<typeof auth.gameAction<A>>[0],
@@ -2823,9 +2832,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       stationJobs.stepStationJobs(ctx);
       quests.stepQuestVisits(ctx);
       quests.stepQuestTimes(ctx);
-    }
-    if (!asleep && lifecycle.authorityTick(ctx) % 60n === 0n)
       stationWork.stepStationWork(ctx);
+    }
     tractorBeam.stepTractorBeams(ctx);
     dropScrap(ctx);
     stepShipSalvageBeams(ctx);
@@ -5627,7 +5635,7 @@ export const ownStationWork = db.view(
 );
 export const abandonQuest = db.reducer(
   { questId: t.string() },
-  auth.gameAction(quests.abandonQuest, true),
+  auth.gameAction(thenTalk(quests.abandonQuest), true),
 );
 export const visibleBrokenCameras = db.view(
   { name: "visible_broken_cameras", public: true },
@@ -6069,15 +6077,15 @@ export const ownJobs = db.view(
 );
 export const takeStationJob = db.reducer(
   { jobId: t.string(), operationId: t.string() },
-  auth.gameAction(alive(stationJobs.takeStationJob), true),
+  auth.gameAction(alive(thenTalk(stationJobs.takeStationJob)), true),
 );
 export const claimStationJob = db.reducer(
   { jobId: t.string(), operationId: t.string() },
-  auth.gameAction(alive(stationJobs.claimStationJob), true),
+  auth.gameAction(alive(thenTalk(stationJobs.claimStationJob)), true),
 );
 export const dropStationJob = db.reducer(
   { jobId: t.string() },
-  auth.gameAction(alive(stationJobs.dropStationJob), true),
+  auth.gameAction(alive(thenTalk(stationJobs.dropStationJob)), true),
 );
 export const operatorGrantCurrency = db.reducer(
   {
