@@ -8,6 +8,8 @@ import { areaOf, fillTiles, insetOutline, partsIn } from "./outline";
 
 /** Frames and pipes on the inner side of the hull reach this far in, texels. */
 const RIBS = 6;
+/** Tiles along each side of a room of middle size. */
+const ROOM = [0, 1, 2, 3];
 /** The three pipes that run round the ship: height over the floor, radius. */
 const PIPES = [
   [6, 2, "metal"],
@@ -190,13 +192,22 @@ export function hollows(
           ) > 1.4
         );
       }),
+    empty = new Set(free),
+    walled = (x: number, y: number) => !empty.has(`${x},${y}`),
+    // Where a room still fits, as in a hull that somebody has just begun, the
+    // floor stays free: one builds there.
+    roomy = (x: number, y: number) =>
+      ROOM.some((dx) =>
+        ROOM.some((dy) =>
+          ROOM.every((i) => ROOM.every((j) => !walled(x - dx + i, y - dy + j))),
+        ),
+      ),
     open = new Set(
       free.filter((k) => {
         const [x, y] = k.split(",").map(Number) as [number, number];
-        return clear(x + 0.5, y + 0.5);
+        return clear(x + 0.5, y + 0.5) && !roomy(x, y);
       }),
     ),
-    walled = (x: number, y: number) => !free.includes(`${x},${y}`),
     kinds = ["tank", "duct", "cabinet"] as const;
   let last = -1;
   for (const { x, y, w, d } of fillTiles(
