@@ -2669,7 +2669,6 @@ export const OwnCargoResaleOffer = __t.object("OwnCargoResaleOffer", {
   containerName: __t.string(),
   definitionId: __t.string(),
   quality: __t.string(),
-  quantity: __t.u32(),
   credits: __t.u64(),
   refusal: __t.string(),
 });
