@@ -1040,6 +1040,29 @@ it("builds an exterior hull tile via the drone build queue and applies it to the
   );
 }, 120_000);
 
+it("an order that takes the floor from under a crate is refused at once, not halfway", () => {
+  const { doc } = shipPrefabBinding(db(), S)!,
+    crates = [...db().shipCargoContainer.by_ship.filter(S)],
+    hold = doc.rooms.find(
+      ({ rect: r }) =>
+        crates[0]!.x >= r[0] &&
+        crates[0]!.x < r[2] &&
+        crates[0]!.y >= r[1] &&
+        crates[0]!.y < r[3],
+    )!;
+  const expectedInstanceRevision = instance().revision;
+  expect(() =>
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.startShipBuildQueue(ctx, {
+        ...{ shipId: S, expectedInstanceRevision },
+        commandsJson: JSON.stringify([{ do: "room-remove", id: hold.id }]),
+        operationId: `crate-queue-${++ops}`,
+      }),
+    ),
+  ).toThrow(/in the way/);
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+}, 120_000);
+
 it("drone build queue builds a stamped room with auto-door, pressurized air, and walkability (#940, #986)", () => {
   const binding = shipPrefabBinding(db(), S)!;
   const bayCells: [number, number][] = [
