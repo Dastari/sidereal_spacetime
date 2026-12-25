@@ -748,6 +748,30 @@ export function carvedForm(
       )
     : undefined;
 }
+/** Rocks near the straight way to this place, no farther ahead than `aheadM`: what a ship that a computer
+ * flies looks out for, a pirate as well as the autopilot. */
+export function rocksOnTheWay(
+  db: FieldReadDb,
+  systemId: string,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  aheadM: number,
+  besideM: number,
+) {
+  const part = Math.min(
+    1,
+    aheadM / (Math.hypot(to.x - from.x, to.y - from.y) || 1),
+  );
+  return fieldRocksAlong(
+    db,
+    systemId,
+    from,
+    { x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part },
+    besideM,
+    FIELD_FLIGHT_PLANE_MARGIN_M,
+  );
+}
+
 /** The rocks that are carved, on the way of a ship in supercruise: they end it. A field of small ones is
  * flown through. */
 export function massiveFieldRocksAlong(

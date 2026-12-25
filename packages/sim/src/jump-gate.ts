@@ -97,6 +97,15 @@ export const gateParts = (gateId: string, look: GateLook, gate: GatePose) =>
     heading: gate.heading + heading,
   }));
 
+/** What ships fly round and never stop in: the gate with its rings and posts, from its middle. */
+export const gateRadiusM = (look: GateLook | undefined) => look?.reachM ?? 330;
+
+/** Where nobody stops who does not use the gate: in the gate, and where ships come out of it. */
+export const gateKeepOut = (gate: GatePose, look: GateLook | undefined) => [
+  { x: gate.x, y: gate.y, hullM: gateRadiusM(look) },
+  ...(look ? [{ ...gateToWorld(gate, [0, -look.outM - 40]), hullM: 60 }] : []),
+];
+
 /** The place to stop at, before the light. */
 export const gateWait = (gate: GatePose, look: GateLook) =>
   gateToWorld(gate, [GATE_LANE_M, -look.waitM]);
