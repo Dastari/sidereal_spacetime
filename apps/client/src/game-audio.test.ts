@@ -5,7 +5,11 @@ import {
 } from "@sidereal/content/weapon-sound";
 import { it, expect, vi } from "vitest";
 import { createGameAudio, normalizeMix } from "./game-audio";
-import { createWorldSound, playReload } from "./game-audio-events";
+import {
+  createWorldSound,
+  playReload,
+  playTargetChange,
+} from "./game-audio-events";
 import musicCatalogue from "@sidereal/render/music-catalogue.json";
 import { weaponProfileOf } from "@sidereal/render/game-sound";
 import type { SceneState } from "@sidereal/render";
@@ -1197,4 +1201,45 @@ it("limits field motion to the living listener's own ship", () => {
     undefined,
     undefined,
   ]);
+});
+
+it("distinguishes inspecting the first target, switching and losing it without repeat clicks", () => {
+  const play = vi.fn();
+  playTargetChange(play, undefined, "one");
+  playTargetChange(play, "one", "one");
+  playTargetChange(play, "one", "two");
+  playTargetChange(play, "two", undefined);
+  playTargetChange(play);
+  expect(play.mock.calls).toEqual([
+    ["target-inspect", 0.38],
+    ["target-pick", 0.29],
+    ["target-pick", 0.24, 0, 0, 0.76],
+  ]);
+});
+it("keeps the launch on the accepted trace of this hull, with a dry response for a refused shot", () => {
+  const play = vi.fn(),
+    world = createWorldSound({ ...createGameAudio(), play });
+  const ship = {
+    ...deck,
+    selfCharacterId: "me",
+    mountShipId: "ship",
+    seated: true,
+  };
+  const launch = {
+    key: "pod",
+    shipId: "ship",
+    mountId: "pod",
+    sequence: 2n,
+    componentId: "missile-pod.sm",
+    activatedMicros: BigInt(Date.now()) * 1000n,
+  };
+  const frame = {
+    ...ship,
+    mountEvents: [launch, { ...launch, key: "other", shipId: "other" }],
+  };
+  world(ship, { cruise: false });
+  world(frame, { cruise: false });
+  world(frame, { cruise: false, error: "Missile launcher empty" });
+  world(frame, { cruise: false, error: "Missile launcher empty" });
+  expect(play.mock.calls.map(([cue]) => cue)).toEqual(["missile", "empty"]);
 });

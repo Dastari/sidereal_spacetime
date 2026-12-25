@@ -1,10 +1,14 @@
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { POWER_STEP_SECONDS } from "@sidereal/sim/ship-power";
-import { prefabBindingOf } from "./combat-damage";
+import { isDead, prefabBindingOf } from "./combat-damage";
 import {
+  canConsumeConstructionPilot,
+  canRecordConstructionPilot,
   constructionPilotRepository,
   type ConstructionPilotContext,
 } from "./construction-pilot-authority";
+import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import type world from "./index";
 import { isHelmBroken } from "./helm-damage";
 import { HELM_BROKEN_ERROR } from "./construction-pilot";
 export { HELM_BROKEN_ERROR };
@@ -157,6 +161,49 @@ export function classifyPilotIntentRejection(
   if (isPrefabPowerStale(ctx, station.shipId)) return "stale-power";
   if (shipPowerPassedCommand(ctx, station.shipId)) return "late-command";
   return isShipOutOfFuel(ctx, station.shipId) ? "no-fuel" : "occupy-station";
+}
+
+/** The pilot is at the helm of a ship with power; the server is only behind with its own work. */
+const SERVER_BEHIND: ReadonlySet<PilotIntentRejectionReason> = new Set([
+  "stale-power",
+  "damage-update",
+  "late-command",
+]);
+/**
+ * Whether this person flies this ship: the one question behind every order given at the helm, such
+ * as a jump, a gate, the autopilot, docking with a ship or running dark. Owning a ship is no answer.
+ * A busy server is no reason to say no: whatever the order starts reads the power of the ship again
+ * at each step. Steering and guns ask more strictly, and the client repeats those by itself.
+ */
+export function pilotHoldsHelm(
+  ctx: ReducerCtx<InferSchema<typeof world>>,
+  characterId: string,
+  shipId: string,
+): boolean {
+  const { db } = ctx,
+    actor = db.character.id.find(characterId),
+    seat = db.station.shipId.find(shipId),
+    asked = !!actor?.owner.isEqual(ctx.sender);
+  if (
+    !actor?.connected ||
+    !(asked || ctx.sender.isEqual(ctx.databaseIdentity)) ||
+    actor.shipId !== shipId ||
+    !seat?.operational ||
+    seat.occupantId !== characterId ||
+    isDead(ctx, characterId) ||
+    db.evaBody?.characterId.find(characterId) ||
+    db.stationVisitorAdmission?.characterId.find(characterId) ||
+    db.constructionStairWalk?.characterId.find(characterId) ||
+    db.constructionTraversal?.characterId.find(characterId)
+  )
+    return false;
+  if (!db.constructionFlightBinding?.shipId.find(shipId)) return true;
+  // Only a command may work out a flight that waits for its turn; a world step has a budget for it.
+  const may = asked ? canRecordConstructionPilot : canConsumeConstructionPilot;
+  return (
+    may(ctx, characterId) ||
+    SERVER_BEHIND.has(classifyPilotIntentRejection(ctx, characterId))
+  );
 }
 
 /** What the pilot is told. `otherwise` is for a seat, a right or power that is really missing; a
