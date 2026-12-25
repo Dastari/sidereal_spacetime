@@ -130,6 +130,7 @@ import {
   systemMapEdit,
 } from "./system-map-tables";
 import { asteroidRockState } from "./asteroid-field-tables";
+import { quickIdentities } from "./identity-compare";
 import { nearbyFieldRocksForMover, stepFieldRespawns } from "./asteroid-fields";
 import {
   nearbyFieldRockVeinProjection,
@@ -2095,6 +2096,7 @@ export const stepWorld = db.reducer(
   { onSchedule: movementTimer },
   { scheduledMessage: movementTimer.rowType },
   (ctx) => {
+    quickIdentities(ctx.sender);
     if (!ctx.sender.isEqual(ctx.databaseIdentity))
       throw new SenderError("Server schedule only");
     const now = ctx.timestamp.microsSinceUnixEpoch;
