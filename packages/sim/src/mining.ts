@@ -7,7 +7,10 @@
  * - Bounded scrap bills for wreck/scrap finds and non-unique rollable loot pools for loot crates.
  */
 import type { FieldFindKind } from "@sidereal/content/asteroid-fields";
-import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
+import {
+  INVENTORY_DEFINITIONS,
+  inventoryDefinition,
+} from "@sidereal/content/inventory";
 import type { ItemQuality } from "@sidereal/content/item-rolls";
 import type { Bill } from "@sidereal/content/manufacturing";
 import { rollModel } from "@sidereal/content/roll-models";
@@ -191,11 +194,12 @@ export function fieldFindLootTable(
   level: number,
   rarity: ItemQuality,
   seed = "",
+  only: (definitionId: string) => boolean = () => true,
 ): LootTableDocument {
   const safeLevel = Math.max(1, Math.min(60, Math.floor(level) || 1));
   const eligible = INVENTORY_DEFINITIONS.filter((def) => {
     const model = rollModel(def.id);
-    return !!model && model.firstLevel <= safeLevel;
+    return !!model && model.firstLevel <= safeLevel && only(def.id);
   });
   let selected = eligible;
   if (eligible.length > SALVAGE_LIMITS.maxLootEntries) {
@@ -224,3 +228,19 @@ export function fieldFindLootTable(
     })),
   };
 }
+
+/** Item level of the gear aboard a warship that a computer flies. */
+export const WARSHIP_LOOT_LEVEL = 20;
+/** What such a ship leaves in its wreck: guns and soldiers' armour, never a Unique. */
+export const warshipLootTable = (seed: string): LootTableDocument => ({
+  ...fieldFindLootTable(
+    WARSHIP_LOOT_LEVEL,
+    "rare",
+    seed,
+    (id) =>
+      /^wardrobe-(epic|legend)-/.test(id) ||
+      !!inventoryDefinition(id).twoHanded,
+  ),
+  name: "warship",
+  rolls: 3,
+});

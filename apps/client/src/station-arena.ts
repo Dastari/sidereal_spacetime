@@ -164,6 +164,7 @@ export function openDroneService(
   close: () => void,
   invalidate: () => void,
   page: "setup" | "board" = "setup",
+  inventoryRevision: () => string = () => "0",
 ): Service {
   const { db, reducers } = connection,
     ask = requests(connection, invalidate);
@@ -179,6 +180,11 @@ export function openDroneService(
           Number([...db.ownProgress.iter()][0]?.experience ?? 0n),
         ).level,
         armour: DRONE_ARMOUR_CHOICES,
+        prizes: new Map(
+          [...db.ownArenaPrizes.iter()].map(
+            (p) => [p.definitionId, p.collected ? "collected" : "won"] as const,
+          ),
+        ),
         pending: ask.pending,
         error: ask.error || undefined,
         blocked: row?.usable
@@ -196,6 +202,14 @@ export function openDroneService(
     {
       spawn: (order) => void ask.send(() => reducers.spawnDrones(order)),
       clear: () => void ask.send(() => reducers.clearDrones({})),
+      collect: (definitionId) =>
+        void ask.send(() =>
+          reducers.collectArenaPrize({
+            definitionId,
+            expectedRevision: BigInt(inventoryRevision()),
+            operationId: crypto.randomUUID(),
+          }),
+        ),
       ammo: (endless) =>
         void ask.send(() => reducers.setArenaAmmo({ endless })),
       close,

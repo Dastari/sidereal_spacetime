@@ -8,7 +8,8 @@ import { kitFixture } from "./kit/test-fixture";
 import { sampleShop } from "./shop-gallery";
 import { createKioskWindow } from "./shop-kiosk";
 import { affordable, buyBlock, type ShopView } from "./shop-parts";
-import { compareItems, createShopWindow } from "./shop-window";
+import { compareItems } from "./item-compare";
+import { createShopWindow } from "./shop-window";
 
 afterEach(() => {
   vi.restoreAllMocks();

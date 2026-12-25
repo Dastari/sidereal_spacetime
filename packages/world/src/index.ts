@@ -642,6 +642,8 @@ import * as stationHatches from "./station-hatches";
 import * as stationCargo from "./station-cargo";
 import * as stationCargoTables from "./station-cargo-tables";
 import { isShipClamped } from "./station-berths";
+import { collectArenaPrize as collectPrize } from "./arena-prize-desk";
+import { ownArenaPrizes as readArenaPrizes } from "./arena-prizes";
 import * as drones from "./drones";
 import * as droneTables from "./drones-tables";
 import * as stationSight from "./station-sight";
@@ -1139,6 +1141,7 @@ const db = schema(
     stationCrate: stationCargoTables.stationCrate,
     droneArena: droneTables.droneArena,
     droneGroup: droneTables.droneGroup,
+    arenaPrize: droneTables.arenaPrize,
     stationDrone: droneTables.stationDrone,
     droneScore: droneTables.droneScore,
     droneBoard: droneTables.droneBoard,
@@ -5343,8 +5346,22 @@ export const spawnDrones = db.reducer(
     armourId: t.string(),
     fire: t.string(),
     returns: t.string(),
+    side: t.string(),
   },
   auth.gameAction(alive(drones.spawnDrones), true),
+);
+export const ownArenaPrizes = db.view(
+  { name: "own_arena_prizes", public: true },
+  t.array(droneTables.arenaPrizeProjection),
+  auth.gameView(readArenaPrizes),
+);
+export const collectArenaPrize = db.reducer(
+  {
+    definitionId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(collectPrize), true),
 );
 export const clearDrones = db.reducer(
   {},

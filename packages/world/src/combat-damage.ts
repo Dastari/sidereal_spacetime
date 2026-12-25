@@ -25,6 +25,7 @@ import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { shipToWorld, type EvaShipModel } from "@sidereal/sim/eva";
 import { EVA_SUIT_RESOURCES, evaExposureKind } from "@sidereal/sim/eva-suit";
+import { WARSHIP_LOOT_LEVEL, warshipLootTable } from "@sidereal/sim/mining";
 import { isBreathablePressure } from "@sidereal/sim/compartment-pressure";
 import { characterInteriorExposure, isAirUnsafe } from "./compartment-pressure";
 import { parseFactoryMachineBeamId } from "@sidereal/sim/factory-line-designs";
@@ -405,6 +406,7 @@ export function handleShipDestruction(
   shipId: string,
   cause: LifecycleCause = { causationId: "ship-destroyed:" + shipId },
   lootTableJson?: string,
+  lootLevel?: number,
 ) {
   if (
     !shipId ||
@@ -458,6 +460,7 @@ export function handleShipDestruction(
     lootY,
     lootTableJson,
     cause,
+    lootLevel,
   );
 
   if (!alreadyActive && ctx.db.objectLifecycle) {
@@ -576,7 +579,15 @@ export function damageComponent(
     if (lost && isShipDestroyed(ctx, shipId, binding)) {
       // Paid once here: a repaired and destroyed ship meets the repeat limits.
       payShipDestroyed(ctx, shipId, cause.actorId, binding.doc.sizeClass);
-      handleShipDestruction(ctx, shipId, cause);
+      // Players' ships leave their own cargo; a computer's warship carries guns and armour too.
+      const armed = !!ctx.db.defensePlatform?.shipId.find(shipId);
+      handleShipDestruction(
+        ctx,
+        shipId,
+        cause,
+        armed ? JSON.stringify(warshipLootTable(shipId)) : undefined,
+        armed ? WARSHIP_LOOT_LEVEL : undefined,
+      );
     }
   }
   return {

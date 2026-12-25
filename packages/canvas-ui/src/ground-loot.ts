@@ -14,6 +14,7 @@ import { drawSurface } from "./kit/display/card";
 import { alpha, drawText, textWidth, nameText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
+import { wornComparison } from "./item-compare";
 import { drawItemTooltip } from "./item-details";
 import { drawInventoryIcon } from "./inventory";
 import { ITEM_RARITY_PALETTES, itemRarity, rarityLabel } from "./item-frame";
@@ -57,6 +58,8 @@ export function drawGroundLoot(
     avoid?: readonly Rect[];
     /** The player's own look, for a dropped backpack. */
     appearance?: CrewAppearance;
+    /** What the player has, to compare with. */
+    items?: Parameters<typeof wornComparison>[1];
   },
 ) {
   const closeMenu = () => dismissGroundLootMenu(ui);
@@ -238,6 +241,10 @@ export function drawGroundLoot(
         icon: (ui, d, r) =>
           drawInventoryIcon(ui, d, r, looseLook(d, equipment?.appearance)),
         itemId: hover.id,
+        compare: wornComparison(
+          { id: hover.id, definitionId: hover.d.id },
+          equipment?.items ?? [],
+        ),
         weapon: weaponDefinitionOf({ id: hover.id, definitionId: hover.d.id }),
       });
   }

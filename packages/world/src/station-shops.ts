@@ -53,7 +53,7 @@ import {
 import { CREDITS } from "@sidereal/content/currencies";
 import { activeCharacterFor } from "./active-character";
 import { factionDeals } from "./faction-relations";
-import { bindBought } from "./item-binding";
+import { bindBought, bindPickedUp } from "./item-binding";
 import { changeMoney, moneyOf } from "./wallet";
 import type { RollSource } from "@sidereal/content/item-rolls";
 import { isTestCopy } from "./armoury";
@@ -164,7 +164,10 @@ export function deliver(
     definitionId,
     quality,
     level,
-  }: Pick<ShopOffer, "definitionId" | "quality" | "level">,
+  }: Pick<ShopOffer, "definitionId" | "level"> & {
+    /** Drawn when it is left out. */
+    quality?: ShopOffer["quality"];
+  },
   quantity: number,
   sale: string,
   bound = false,
@@ -172,6 +175,8 @@ export function deliver(
     itemSource?: string;
     rollSource?: RollSource;
     reason?: string;
+    /** This is the source of a Unique, and the character has not had it yet. */
+    unique?: boolean;
   },
 ) {
   const itemSource = provenance?.itemSource ?? SHOP_ITEM_SOURCE;
@@ -307,8 +312,10 @@ export function deliver(
       event: `${sale}:${n}`,
       characterId: a.actor.id,
       quality,
+      unique: provenance?.unique,
     });
-    if (bound) bindBought(ctx, a.actor.id, row.id);
+    if (provenance?.unique) bindPickedUp(ctx, a.actor.id, row.id);
+    else if (bound) bindBought(ctx, a.actor.id, row.id);
     recordLifecycleEvent(ctx, itemRef(row), "object.created", cause, {
       reason,
       quantity: row.quantity ?? 1,

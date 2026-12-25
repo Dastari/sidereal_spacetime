@@ -31,6 +31,7 @@ import {
   drawSeparator,
   drawSurface,
   drawText,
+  nameText,
   type KitIcon,
 } from "./kit/display";
 import { ABILITY_KEYS } from "./ability-bar";
@@ -52,6 +53,8 @@ export interface ProgressState {
   abilities?: readonly AbilityState[];
   /** The latest paid deed. `sequence` grows by one each time. */
   gain?: { sequence: number; deed: string; skill: string; amount: number };
+  /** Names of everything won in an arena so far. */
+  prizes?: readonly string[];
 }
 export interface AbilityState {
   id: string;
@@ -441,15 +444,23 @@ export function createGainMessage() {
   let character = "",
     seen = 0,
     level = 0,
+    won: readonly string[] = [],
     shown: { title: string; detail: string; until: number } | undefined;
   return {
     read(state: ProgressState | undefined, now = performance.now()) {
       if (!state) return undefined;
       const sequence = state.gain?.sequence ?? 0;
       const current = levelProgress(state.experience).level;
+      const prize = state.prizes?.find((name) => !won.includes(name));
       if (state.characterId !== character) {
         character = state.characterId;
         shown = undefined;
+      } else if (prize) {
+        shown = {
+          title: `You won ${nameText(prize)}`,
+          detail: "Collect it at the drone console",
+          until: now + SHOW_MS * 2,
+        };
       } else if (sequence > seen && state.gain) {
         const { deed, amount, skill } = state.gain;
         const name = SKILLS.find((s) => s.id === skill)?.name;
@@ -464,6 +475,7 @@ export function createGainMessage() {
         };
       }
       seen = sequence;
+      won = state.prizes ?? [];
       level = current;
       return shown && now < shown.until ? shown : undefined;
     },

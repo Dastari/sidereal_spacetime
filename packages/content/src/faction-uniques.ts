@@ -8,8 +8,8 @@ import type { LegendFeel, WeaponDamage, WeaponFamily } from "./weapon-feel";
 /**
  * Faction Uniques: each faction's own version of eight standard guns, with its paint, barrel and lamps.
  * Looks only. Every gun hits, loads, weighs and packs like the standard gun it is made from, and no
- * special effect exists yet. Until Unique items have rules of their own (one source, once per player,
- * not tradeable) they come from operators only: never put them in a shop, a loot table or a recipe.
+ * special effect exists yet. Their one source is `arena-prizes.ts`, once for each character: never
+ * put them in a shop, a loot table or a recipe.
  * The models are in `faction-uniques.catalog.json`, which only the client reads; each has a
  * `socket.muzzle` and a `socket.vent`, the point where hot air leaves.
  */

@@ -1582,6 +1582,7 @@ export function createGameUI(
           ),
           avoid: hudReadings && [hudReadings],
           appearance,
+          items: state.inventory?.items,
         },
       );
     else dismissGroundLootMenu(ui);

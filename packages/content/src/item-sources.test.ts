@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { ARENA_PRIZES, ARENA_SIDES } from "./arena-prizes";
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import { hasOrigin, isOrigin, itemSources } from "./item-sources";
 import { manufacturingCatalog } from "./manufacturing";
@@ -73,4 +74,26 @@ it("records raw goods as mined without inventing shops and never sells crystals"
       id,
     ).toBe(false);
   }
+});
+it("has a source in the game for every special military gun and every faction's Uniques", () => {
+  const military = INVENTORY_DEFINITIONS.filter((d) =>
+    d.id.startsWith("legend-"),
+  );
+  expect(ARENA_PRIZES[""]!.map((p) => p.definitionId).sort()).toEqual(
+    military.map((d) => d.id).sort(),
+  );
+  for (const { id, name } of ARENA_SIDES.slice(1)) {
+    const own = INVENTORY_DEFINITIONS.filter((d) =>
+      new RegExp(`^(wardrobe-)?unique-${id}-`).test(d.id),
+    );
+    expect(own.length, name).toBeGreaterThanOrEqual(8);
+    expect(ARENA_PRIZES[id]!.map((p) => p.definitionId).sort(), name).toEqual(
+      own.map((d) => d.id).sort(),
+    );
+  }
+  // Players only hear rumours of one faction, so its name is nowhere in the list.
+  expect(ARENA_SIDES.map((s) => s.name)).not.toContain("Unknown");
+  expect(itemSources({ id: "legend-hg30-drumfire" })).toEqual([
+    { kind: "found", where: "Won from the drones in an arena" },
+  ]);
 });

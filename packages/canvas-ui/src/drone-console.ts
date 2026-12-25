@@ -15,14 +15,23 @@ import {
   type DroneReturns,
   type DroneType,
 } from "@sidereal/sim/drones";
+import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import {
+  ARENA_PRIZES,
+  ARENA_SIDES,
+  PRIZE_WAVE,
+  PRIZES_A_DAY,
+} from "@sidereal/content/arena-prizes";
+import { drawInventoryIcon } from "./inventory";
 import { createSelect, type ChoiceOption } from "./kit/choices";
 import { drawSlider } from "./kit/choices/sliders";
 import { drawSegmented } from "./kit/choices/toggles";
 import { createDataTable, type TableColumn } from "./kit/data";
 import { touching } from "./kit/data/interaction";
-import { GUTTER } from "./kit/data/scroll-area";
+import { createScrollArea, GUTTER } from "./kit/data/scroll-area";
 import { drawButton, drawToggleButton } from "./kit/display/button";
-import { drawText, nameText } from "./kit/display/text";
+import { drawSurface } from "./kit/display/card";
+import { clampLines, drawText, nameText } from "./kit/display/text";
 import { drawTabs } from "./kit/overlays/tabs";
 import type { Rect } from "./layout";
 import type { CanvasServiceView } from "./ship-systems";
@@ -38,6 +47,8 @@ export interface DroneOrder {
   armourId: string;
   fire: DroneFire;
   returns: DroneReturns;
+  /** Faction they fight as, "" for nobody. */
+  side: string;
 }
 export const FIRST_ORDER: DroneOrder = {
   droneType: "trooper",
@@ -47,7 +58,14 @@ export const FIRST_ORDER: DroneOrder = {
   armourId: "none",
   fire: "training",
   returns: "never",
+  side: "",
 };
+/** One prize of the chosen side, in the order they are won. */
+export interface ArenaPrizeRow {
+  definitionId: string;
+  level: number;
+  state: "open" | "won" | "collected";
+}
 export interface DroneScoreRow {
   id: string;
   own: boolean;
@@ -89,6 +107,8 @@ export interface DroneConsoleState extends DroneBoard {
   level?: number;
   /** Every armour set of the game, from the item catalogue. */
   armour: readonly ChoiceOption[];
+  /** What the player has won, by item. */
+  prizes?: ReadonlyMap<string, "won" | "collected">;
   pending?: boolean;
   error?: string;
   /** Why nothing can be asked for here, for example "Step up to the console". */
@@ -98,6 +118,7 @@ export interface DroneConsoleActions {
   spawn: (order: DroneOrder) => void;
   clear: () => void;
   ammo: (endless: boolean) => void;
+  collect: (definitionId: string) => void;
   close: () => void;
 }
 
@@ -125,6 +146,10 @@ const RETURN_CHOICES = choices(DRONE_RETURNS, {
   after5: "After 5 s",
   waves: "Endless waves",
 });
+const SIDE_CHOICES = ARENA_SIDES.map(({ id, name }) => ({
+  value: id,
+  label: name,
+}));
 /** What each drone is good at, for who meets it the first time. */
 const ABOUT: Record<DroneType, string> = {
   scout: "Fast and weak. Short bursts from a small gun.",
@@ -244,7 +269,8 @@ export function createDroneBoard(ui: CanvasUI, id: string) {
 
 /** The setup page. Returns the height used. */
 export function createDroneSetup(ui: CanvasUI, id: string) {
-  const armour = createSelect(ui, id + "-armour");
+  const armour = createSelect(ui, id + "-armour"),
+    sides = createSelect(ui, id + "-side");
   return {
     draw(
       r: Rect,
@@ -350,6 +376,14 @@ export function createDroneSetup(ui: CanvasUI, id: string) {
           (on) => set({ level: on ? 0 : (s.level ?? 1) }),
         );
       });
+      row("Fight as", (box) =>
+        sides.draw(box, {
+          label: "Fight as",
+          options: SIDE_CHOICES,
+          value: order.side,
+          change: (side) => set({ side }),
+        }),
+      );
       pick("Behaviour", BEHAVIOUR_CHOICES, order.behaviour, (behaviour) =>
         set({ behaviour }),
       );
@@ -428,6 +462,130 @@ export function createDroneSetup(ui: CanvasUI, id: string) {
   };
 }
 
+/** What the chosen side can be beaten for, lowest first. */
+export const prizeRows = (
+  side: string,
+  prizes: DroneConsoleState["prizes"],
+): ArenaPrizeRow[] =>
+  (ARENA_PRIZES[side] ?? []).map(({ definitionId, level }) => ({
+    definitionId,
+    level,
+    state: prizes?.get(definitionId) ?? "open",
+  }));
+
+/** The prizes page: what can be won, what is waiting, and how. */
+export function createPrizeBoard(ui: CanvasUI, id: string) {
+  const sides = createSelect(ui, id + "-side"),
+    list = createScrollArea(ui, id + "-list", { label: "Prizes" });
+  return {
+    draw(
+      r: Rect,
+      s: Pick<DroneConsoleState, "prizes" | "pending" | "blocked" | "error">,
+      side: string,
+      change: (side: string) => void,
+      collect: (definitionId: string) => void,
+    ) {
+      const touch = touching(ui),
+        h = touch ? 44 : 34;
+      // What waits comes first, whoever it was won from.
+      const waiting = Object.keys(ARENA_PRIZES)
+          .flatMap((one) => prizeRows(one, s.prizes))
+          .filter((p) => p.state === "won"),
+        rows = [
+          ...waiting,
+          ...prizeRows(side, s.prizes).filter((p) => p.state !== "won"),
+        ];
+      drawText(ui, "Fight as", r.x, r.y + (h - 18) / 2, {
+        size: 15,
+        color: palette.muted,
+        width: 74,
+      });
+      sides.draw(
+        { x: r.x + 78, y: r.y, w: Math.min(300, r.w - 78), h },
+        { label: "Fight as", options: SIDE_CHOICES, value: side, change },
+      );
+      const rule = clampLines(
+        ui,
+        `Clear wave ${PRIZE_WAVE} or later of endless waves that fire in full, with your own ammunition. Each cleared wave wins the next prize the drones are strong enough for, up to ${PRIZES_A_DAY} a day. Each comes once.`,
+        r.w,
+        4,
+        14,
+      ).lines;
+      let y = r.y + h + 10;
+      for (const line of rule) {
+        drawText(ui, line, r.x, y, { size: 14, color: palette.muted });
+        y += 19;
+      }
+      if (s.error || s.blocked) {
+        drawText(ui, (s.error || s.blocked)!, r.x, y + 2, {
+          size: 14,
+          color: s.error ? palette.red : palette.gold,
+          width: r.w,
+        });
+        y += 22;
+      }
+      y += 6;
+      const rowH = touch ? 60 : 52;
+      list.draw({ ...r, y, h: r.y + r.h - y }, (page) => {
+        rows.forEach((p, n) => {
+          const d = itemDefinitionOf({ definitionId: p.definitionId });
+          if (!d) return;
+          const at = {
+              x: page.x,
+              y: page.y + n * rowH,
+              w: page.w,
+              h: rowH - 6,
+            },
+            icon = { x: at.x + 4, y: at.y + 3, w: at.h - 6, h: at.h - 6 },
+            action = p.state === "won" ? 112 : 96;
+          drawSurface(ui, at, { kind: p.state === "won" ? "raised" : "inset" });
+          drawInventoryIcon(ui, d, icon);
+          const left = icon.x + icon.w + 10,
+            room = at.w - (left - at.x) - action - 12;
+          drawText(ui, d.name, left, at.y + 6, {
+            name: true,
+            size: 16,
+            width: room,
+            color: p.state === "collected" ? palette.muted : palette.text,
+          });
+          drawText(ui, `Level ${p.level}`, left, at.y + 26, {
+            size: 13,
+            color: palette.muted,
+            width: room,
+          });
+          if (p.state === "won")
+            drawButton(
+              ui,
+              `${id}-collect-${p.definitionId}`,
+              "Collect",
+              {
+                x: at.x + at.w - action - 4,
+                y: at.y + (at.h - (touch ? 44 : 34)) / 2,
+                w: action,
+                h: touch ? 44 : 34,
+              },
+              () => collect(p.definitionId),
+              { disabled: !!s.blocked, pending: s.pending, reason: s.blocked },
+            );
+          else
+            drawText(
+              ui,
+              p.state === "collected" ? "Yours" : "Not won yet",
+              at.x + at.w - 10,
+              at.y + (at.h - 16) / 2,
+              {
+                size: 14,
+                align: "right",
+                color: p.state === "collected" ? palette.green : palette.muted,
+              },
+            );
+        });
+        return { h: rows.length * rowH };
+      });
+    },
+  };
+}
+
 /** The window at the console: set up a fight, or read the board. */
 export function createDroneConsole(
   read: () => DroneConsoleState,
@@ -437,7 +595,8 @@ export function createDroneConsole(
   let manager: ReturnType<typeof createWindowManager> | undefined,
     owner: CanvasUI | undefined,
     setup: ReturnType<typeof createDroneSetup>,
-    board: ReturnType<typeof createDroneBoard>;
+    board: ReturnType<typeof createDroneBoard>,
+    prizes: ReturnType<typeof createPrizeBoard>;
   let page: string = first,
     order = FIRST_ORDER;
   const close = () => {
@@ -455,6 +614,7 @@ export function createDroneConsole(
         manager = createWindowManager(ui);
         setup = createDroneSetup(ui, "drone-setup");
         board = createDroneBoard(ui, "drone-board");
+        prizes = createPrizeBoard(ui, "drone-prizes");
       }
       const touch = ui.pointerType === "touch" || ui.width < 540;
       const rect = {
@@ -483,6 +643,7 @@ export function createDroneConsole(
                 {
                   items: [
                     { id: "setup", label: "Set up" },
+                    { id: "prizes", label: "Prizes" },
                     { id: "board", label: "Damage board" },
                   ],
                   value: page,
@@ -497,6 +658,19 @@ export function createDroneConsole(
                 y: content.y + tabs + 12,
                 h: content.h - tabs - 12,
               };
+              if (page === "prizes") {
+                prizes.draw(
+                  body,
+                  state,
+                  order.side,
+                  (side) => {
+                    order = { ...order, side };
+                    ui.invalidate();
+                  },
+                  actions.collect,
+                );
+                return content.h;
+              }
               if (page === "board") {
                 board.draw(body, state);
                 return content.h;
