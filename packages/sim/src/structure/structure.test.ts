@@ -750,6 +750,7 @@ it("puts a single small engine between blocks of armour, and leaves its way out 
 // a house round a single small engine (three shuttles), dark steel feet with stripes on miners.
 // Again (#509): great slabs on sides of 18 m and more (Albatross, Maw, Crest), white corners and squares on
 // the larger Watch ships, a golden line at the foot of Aurelian armour.
+// Doors of the struts and of the stairs in the lower hull of the ships in `ship-landing.ts`.
 it("keeps the layers of the approved ship plans as they are", () => {
   const expected: Record<string, string> = {
     "fed.s.wren-plan": "c9ed185e32ad7960",
@@ -768,10 +769,10 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "fed.m.heron-fleet": "891aefd7c36cbff9",
     "fed.l.kestrel-fleet": "9ef7bc34d3045ff9",
     "fed.l.albatross-fleet": "aa7ea3382400f1e1",
-    "fed.m.wayfarer-plan": "7d9c130b45e2234f",
+    "fed.m.wayfarer-plan": "4c10633489fd73b8",
     "fed.s.petrel-plan": "8b210928d208474e",
     "fed.m.crest-plan": "05b6a607bb1ca9e5",
-    "fed.l.kestrel-plan": "983347952acc4004",
+    "fed.l.kestrel-plan": "b26c161f40f5f1ee",
     "fed.l.bastion-plan": "af382a51d1d1403e",
     "au.s.lumen-plan": "79c87a9ce531ac40",
     "au.m.crescent-plan": "157a48914b1c2f14",
@@ -785,7 +786,7 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "rj.s.jackal-plan": "73ec2f6e8e4cdebc",
     "cw.s.patrol-plan": "79b842a8c0e132a4",
     "cw.m.cutter-plan": "f61fb1f6fdb0e144",
-    "fed.s.shuttle-plan": "3cc852d8e3ffa6bc",
+    "fed.s.shuttle-plan": "fcf291d44076fc35",
     "au.s.shuttle-plan": "e8152c1d080458d9",
     "rj.s.shuttle-plan": "d2855173e5250503",
     "cw.s.shuttle-plan": "4b5baeb97c208205",
