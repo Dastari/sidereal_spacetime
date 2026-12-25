@@ -70,6 +70,7 @@ import { authoredTemplatePropulsion } from "./authored-template-propulsion";
 import { machineryMotion, playback } from "../orbital-motion";
 import {
   cabinProps,
+  isCabinPiece,
   fleetComponents,
   fleetFixtures,
   fleetRoof,
@@ -371,7 +372,7 @@ export async function buildAuthoredTemplateView(
     ? new Map([
         ...review.pieces,
         ...(await fleetFixtures(
-          objectRows.filter(({ piece }) => piece.startsWith("prop.cabin.")),
+          objectRows.filter(({ piece }) => isCabinPiece(piece)),
         )),
       ])
     : await fleetFixtures(objectRows);

@@ -32679,6 +32679,74 @@
           "bytes": 5332
         }
       ]
+    },
+    {
+      "path": "assets/ci/first-ship-doors-r002-lfs.tar.xz",
+      "bytes": 1898400,
+      "sha256": "b30a0eabfbde1db3ecbda9c3b76ab63616046a11ab0c644dcd7179378b1e4900",
+      "status": "provisional, not owner-approved; CI-only runtime fixtures",
+      "objects": [
+        {
+          "sha256": "074e4e918ece65c1a7bca99848932259f7787c2e99d3fc066ac9f21360e2e575",
+          "bytes": 35108
+        },
+        {
+          "sha256": "227117c9adc8ebdc2fbaefc6737e2d8b2cbd9d54ea9fab42376d852eec19216d",
+          "bytes": 1989932
+        },
+        {
+          "sha256": "39bd795d176bfd577634ffa816f1b3a96bd58d018c5014eedb028a516941054b",
+          "bytes": 28568
+        },
+        {
+          "sha256": "4fc1a05166c6917ca59b208de162e5ca10ea11839800f3a5eed5bceae9716e05",
+          "bytes": 2367348
+        },
+        {
+          "sha256": "7170d87628576dfc43565a5ba6308a993019228d51b91e57bcb9c983fdc2bfbd",
+          "bytes": 35076
+        },
+        {
+          "sha256": "803886f5417682320793b3ad05977d010bbcf75c042a5dbbacb44d691e4b9a7a",
+          "bytes": 35104
+        },
+        {
+          "sha256": "a4a96079230ff90c0eac1665c203d86f098156faea82801b19938f8f0d9b93ee",
+          "bytes": 4355076
+        },
+        {
+          "sha256": "aff412fe0e0f973603d03010766da3b330bd29774c213874511ff3c6d56f3a17",
+          "bytes": 35088
+        },
+        {
+          "sha256": "ca534ff075a8791776db5cc00b194f7dd171510c41de7a7592462b13abf7f522",
+          "bytes": 3713036
+        },
+        {
+          "sha256": "cff588ddc3f1f1cf4f4e2022f1eee5ebdd5ad86934a4edc894be8ea8ecc91f7d",
+          "bytes": 28544
+        },
+        {
+          "sha256": "dbbd14015dd8f835f4277539413ba8d440b7cf4d6fa7c5f5fdbd2ef3e18fcf85",
+          "bytes": 35092
+        },
+        {
+          "sha256": "e5ffc6f5ff2e2ae38d569b01505461fc92e4eeafb1c2cc59f236f1e00896cb88",
+          "bytes": 35060
+        },
+        {
+          "sha256": "eadb07162758fd2b8c7dc9c48b5b6d0d7aaf31e5a0aef0813f750cc4848bdb38",
+          "bytes": 28548
+        },
+        {
+          "sha256": "f49850c8993e1257afa79ed31c1a58cedf2889a0dc7b512d34389908091599f3",
+          "bytes": 28552
+        },
+        {
+          "sha256": "f5ad5e631400a6bdecc004421e726a2a89d70e61cf66fe119548ca055ec7b24f",
+          "bytes": 28536
+        }
+      ]
     }
   ]
 }

@@ -1,6 +1,6 @@
 {
-  "bytes": 505935,
-  "sha256": "dd3107a1b1a9647fedad297726cefcf655ca37274d9cc7d8ebe64573605e833b",
+  "bytes": 551171,
+  "sha256": "12a40aa0c3e58416af7ed7778f22cfc365eef7737d4e5edfcbddea6040914c9b",
   "pieces": [
     {
       "id": "prop.cabin.shower",
@@ -337,6 +337,22 @@
       "bytes": 85640,
       "boundsMin": [-0.4035, -0.3285, 0],
       "boundsMax": [0.4035, 0.3285, 1.75]
+    },
+    {
+      "id": "prop.props_bridge.command_station",
+      "sha256": "09ac1d543313e2b465733d02663656f650d3639f182b30ebdcb9631617a82943",
+      "triangles": 1930,
+      "bytes": 108120,
+      "boundsMin": [-1.892649, -0.99, 0],
+      "boundsMax": [1.892648, 1.64, 1.387481]
+    },
+    {
+      "id": "prop.props_lounge.shelf_unit",
+      "sha256": "6de63f490f093c3d69fa8207bae2599ebe23cb8fc0c95e0404ccca9b7dbf614a",
+      "triangles": 1457,
+      "bytes": 89144,
+      "boundsMin": [-0.6, 0, 0],
+      "boundsMax": [0.6, 0.362, 1.0]
     }
   ]
 }

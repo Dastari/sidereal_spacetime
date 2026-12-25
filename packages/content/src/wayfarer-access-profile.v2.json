@@ -1181,6 +1181,12 @@
       "family": "plastic-colour",
       "kind": "shared",
       "strength": 0.0
+    },
+    "access.glass": {
+      "colour": [0.03, 0.09, 0.17],
+      "family": "glass",
+      "kind": "authored-access",
+      "strength": 0
     }
   },
   "pieces": [
@@ -1197,12 +1203,12 @@
     {
       "boundsMax": [0.6000000238418579, 0.07099999487400055, 2.200000047683716],
       "boundsMin": [-0.6000000238418579, -0.3799999952316284, 0.0],
-      "bytes": 187928,
+      "bytes": 28552,
       "file": "personnel.leaf.glb",
       "frame": "piece-local",
       "id": "personnel.leaf",
-      "sha256": "0150ff4dbdd550114e6b2b29b19abeeb5b909feb94ffd41372372677d5b97418",
-      "triangles": 2624
+      "sha256": "f49850c8993e1257afa79ed31c1a58cedf2889a0dc7b512d34389908091599f3",
+      "triangles": 1216
     },
     {
       "boundsMax": [1.9031250476837158, 0.3319999873638153, 2.4375],
@@ -1217,12 +1223,12 @@
     {
       "boundsMax": [0.6000000238418579, 0.07099999487400055, 2.200000047683716],
       "boundsMin": [-0.6000000238418579, -0.3799999952316284, 0.0],
-      "bytes": 187936,
+      "bytes": 28568,
       "file": "personnel.reverse.leaf.glb",
       "frame": "piece-local",
       "id": "personnel.reverse.leaf",
-      "sha256": "52bb0542235fe9270d5b428748038191325522c1bdd912bd862198932ab4289c",
-      "triangles": 2624
+      "sha256": "39bd795d176bfd577634ffa816f1b3a96bd58d018c5014eedb028a516941054b",
+      "triangles": 1216
     },
     {
       "boundsMax": [3.8531250953674316, 0.25, 2.4375],
@@ -1237,45 +1243,45 @@
     {
       "boundsMax": [0.0, 0.03449999913573265, 2.25],
       "boundsMin": [-1.875, -0.27000001072883606, 0.0],
-      "bytes": 127684,
+      "bytes": 35076,
       "file": "cargo.4m.left.glb",
       "frame": "piece-local",
       "id": "cargo.4m.left",
-      "sha256": "8c7393b2af9c97e9f46e49f3b3c81f69e36082726700bc2363e9926c7ce26219",
-      "triangles": 1744
+      "sha256": "7170d87628576dfc43565a5ba6308a993019228d51b91e57bcb9c983fdc2bfbd",
+      "triangles": 1520
     },
     {
       "boundsMax": [1.875, 0.03449999913573265, 2.25],
       "boundsMin": [0.0, -0.27000001072883606, 0.0],
-      "bytes": 127672,
+      "bytes": 35060,
       "file": "cargo.4m.right.glb",
       "frame": "piece-local",
       "id": "cargo.4m.right",
-      "sha256": "98465c77987847fbd6afcd0c8985e8909cd03d0bb50e9addbde93871e7d52713",
-      "triangles": 1744
+      "sha256": "e5ffc6f5ff2e2ae38d569b01505461fc92e4eeafb1c2cc59f236f1e00896cb88",
+      "triangles": 1520
     },
     {
       "boundsMax": [4.503999710083008, 7.375, 2.4375],
       "boundsMin": [-11.550000190734863, -6.5, -2.569999933242798],
-      "bytes": 5026320,
+      "bytes": 3713036,
       "file": "native.deck.glb",
       "frame": "piece-local",
       "id": "native.deck",
-      "sha256": "c54a5568361d267361cea191349613fec51bc331ab34d0d3da2a8ac57b3d7069",
-      "triangles": 133188
+      "sha256": "ca534ff075a8791776db5cc00b194f7dd171510c41de7a7592462b13abf7f522",
+      "triangles": 81086
     },
     {
       "boundsMax": [4.284999847412109, 7.375, 3.117164134979248],
       "boundsMin": [-11.550000190734863, -6.5, -2.569999933242798],
-      "bytes": 4476636,
+      "bytes": 2367348,
       "file": "native.flight.glb",
       "frame": "piece-local",
       "id": "native.flight",
-      "sha256": "94e6f583176766b5f7af58f3d26f5bb02e71d61d1ef7ba4b53eb8e847d520f68",
-      "triangles": 111991
+      "sha256": "4fc1a05166c6917ca59b208de162e5ca10ea11839800f3a5eed5bceae9716e05",
+      "triangles": 50014
     }
   ],
-  "revision": "wayfarer-access-r002",
+  "revision": "wayfarer-access-r003",
   "schema": "sidereal.wayfarer-access-profile/v1",
   "sourcePins": {
     "assets/runtime/ship-study/wayfarer-authored-r001/glb/floor/floor.access.glb": "d84898c825cbfc0c7133cdf6f062df7914a7268116b08ea7ac95a3935edccb72",
