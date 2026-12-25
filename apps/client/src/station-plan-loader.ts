@@ -113,6 +113,23 @@ export function ensurePublishedStationPlan(
 }
 
 /**
+ * The station under somebody's feet. A revision that changes only its people goes live around them: until
+ * the client has that plan they stay on the one they know, which has the same floors and walls.
+ */
+export const stationKept = <
+  S extends StationPlanTarget & { readonly stationId: string },
+>(
+  now: S | undefined,
+  before: S | undefined,
+): S | undefined =>
+  now &&
+  before?.stationId === now.stationId &&
+  !hasStationPlan(now.planId, now.planRevision) &&
+  hasStationPlan(before.planId, before.planRevision)
+    ? { ...now, planId: before.planId, planRevision: before.planRevision }
+    : now;
+
+/**
  * Fetches any missing published station plans among `stations`.
  * Returns `undefined` when every visible station plan is already registered
  * locally (zero RPCs), or a promise resolving to `true` once all missing plans

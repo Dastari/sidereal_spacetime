@@ -52,6 +52,8 @@ export function jobObjective({ db }: Rows, systemId: string | undefined) {
       return {
         x: row.x,
         y: row.y,
+        /** For the autopilot, which has little room beside the time that is left. */
+        name: "Patrol point",
         lines: [
           `Patrol point ${row.pointsDone + 1} of ${row.points}`,
           `Slow below ${job.patrol.maxSpeedMs} m/s`,

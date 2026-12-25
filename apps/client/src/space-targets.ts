@@ -1,0 +1,791 @@
+/**
+ * Everything in space the player can select, by click, on the map or with the next-target button,
+ * and what its window says. Only rows this client was sent: what the server hides is not in the
+ * list. Every action is asked of the server again.
+ */
+import type { ObjectDetailsState } from "@sidereal/canvas-ui";
+import type { ActionTipRow } from "@sidereal/canvas-ui/kit";
+import {
+  approachReadings,
+  dockingChip,
+  dockingKey,
+  type DockingPanelState,
+} from "@sidereal/canvas-ui/docking-panel";
+import type { CommsContact } from "@sidereal/canvas-ui/comms-window";
+import {
+  rangeLabel,
+  type TargetHint,
+  type TargetReading,
+  type TargetView,
+} from "@sidereal/canvas-ui/target-window";
+import { celestialAsset } from "@sidereal/content/celestial-assets";
+import { gateLook, gateLookOfPlan } from "@sidereal/content/jump-gates";
+import { prefabById } from "@sidereal/content/prefabs";
+import { NAMED_BODIES, SERVICE_DEPOTS } from "@sidereal/content/star-systems";
+import { hasDockingControl } from "@sidereal/content/station-plan";
+import type { DbConnection } from "@sidereal/net";
+import type { ChartedField } from "@sidereal/sim/asteroid-fields";
+import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
+import {
+  stationOutlineDistance,
+  worldToStation,
+} from "@sidereal/sim/station-docking";
+import { gateNear, gateState, type GateState } from "./jump-gate";
+import { isCarvedRock, rockContents } from "./mining";
+import { courseTo, middleOf } from "./places";
+import { pilesInSpace } from "./salvage";
+import { bodyDisplayName } from "./shared-body-presentation";
+import { contactPanel, contactVitals, targetIntel } from "./space-selection";
+import { planOf } from "./station-near";
+import { factionName } from "./station-objects";
+
+type Db = DbConnection["db"];
+type Point = { x: number; y: number };
+type Moving = Point & { vx: number; vy: number };
+export type TargetBody = Moving & {
+  id: string;
+  key: string;
+  name?: string;
+  kind: string;
+  appearance: string;
+  radius: number;
+  heading: number;
+};
+/** Who looks: the ship at its helm, or the body in its suit. */
+export interface Observer extends Moving {
+  heading: number;
+  shipId: string;
+  systemId: string;
+  pose: "helm" | "space" | "aboard";
+}
+/** What else stands on the chart of this star system. */
+export interface SystemPlaces {
+  bodies: readonly TargetBody[];
+  fields: readonly ChartedField[];
+}
+
+export type TargetKind =
+  | "ship"
+  | "missile"
+  | "body"
+  | "gate"
+  | "station"
+  | "field"
+  | "rock"
+  | "salvage";
+const PREFIX: readonly (readonly [string, TargetKind])[] = [
+  ["space:ship:", "ship"],
+  ["space:missile:", "missile"],
+  ["space:body:", "body"],
+  ["space:gate:", "gate"],
+  ["space:station:", "station"],
+  ["space:field:", "field"],
+  ["asteroid:", "rock"],
+  ["salvage:", "salvage"],
+];
+export function readTargetId(key: string | undefined) {
+  const found = key && PREFIX.find(([prefix]) => key.startsWith(prefix));
+  return found ? { kind: found[1], id: key.slice(found[0].length) } : undefined;
+}
+
+/** A field is where its rocks begin, seen from the ship. */
+const nearestEdge = (field: ChartedField, from: Point): Point => {
+  let best: Point = { x: field.at[0], y: field.at[1] },
+    away = Infinity;
+  for (const loop of field.loops)
+    for (const [x, y] of loop) {
+      const d = Math.hypot(x - from.x, y - from.y);
+      if (d < away) {
+        away = d;
+        best = { x, y };
+      }
+    }
+  return best;
+};
+
+/** Where it is now. Undefined: it is gone, or the server no longer shows it. */
+export function targetAt(
+  db: Db,
+  key: string,
+  { systemId, shipId, ...from }: Observer,
+  places: SystemPlaces,
+): (Moving & { radius: number }) | undefined {
+  const target = readTargetId(key);
+  if (!target) return;
+  const { kind, id } = target,
+    still = (at: Point, radius: number) => ({
+      x: at.x,
+      y: at.y,
+      vx: 0,
+      vy: 0,
+      radius,
+    });
+  switch (kind) {
+    case "ship": {
+      const row = db.visibleShipMotion.shipId.find(id);
+      return row && row.systemId === systemId && id !== shipId
+        ? { ...still(row, 12), vx: row.vx, vy: row.vy }
+        : undefined;
+    }
+    case "missile": {
+      const row = db.visibleMissiles.id.find(id);
+      return row?.systemId === systemId
+        ? { ...still(row, 1), vx: row.vx, vy: row.vy }
+        : undefined;
+    }
+    case "body": {
+      const row = places.bodies.find((body) => body.id === id);
+      return row
+        ? { ...still(row, row.radius), vx: row.vx, vy: row.vy }
+        : undefined;
+    }
+    case "gate": {
+      const row = db.visibleTransitGates.gateId.find(id),
+        look = row?.systemId === systemId ? gateLook(row.look) : undefined;
+      return row && look ? still(row, look.mouthM) : undefined;
+    }
+    case "station": {
+      const row = db.visibleStations.stationId.find(id);
+      return row?.systemId === systemId && !gateLookOfPlan(row.planId)
+        ? still(middleOf(row), 60)
+        : undefined;
+    }
+    case "field": {
+      const field = places.fields.find((row) => row.id === id);
+      return field && still(nearestEdge(field, from), 0);
+    }
+    case "rock": {
+      const row = db.nearbyFieldAsteroids.id.find(id);
+      return row?.systemId === systemId ? still(row, row.radius) : undefined;
+    }
+    case "salvage": {
+      const row = pilesInSpace(db).find((pile) => pile.id === id);
+      return row?.systemId === systemId ? still(row, 1) : undefined;
+    }
+  }
+}
+
+/** Radius of the frame about a gate or a station (m). */
+export function placeSphere(
+  db: Db,
+  key: string,
+): (Point & { radius: number }) | undefined {
+  const target = readTargetId(key);
+  if (target?.kind === "gate") {
+    const row = db.visibleTransitGates.gateId.find(target.id),
+      look = gateLook(row?.look);
+    return row && look
+      ? { x: row.x, y: row.y, radius: look.mouthM + 40 }
+      : undefined;
+  }
+  const row =
+    target?.kind === "station"
+      ? db.visibleStations.stationId.find(target.id)
+      : undefined;
+  return row ? middleOf(row) : undefined;
+}
+/** The gate or station that stands at this point of space, with `slackM` about it. */
+export function placeAtPoint(
+  db: Db,
+  systemId: string,
+  { x, y }: Point,
+  slackM: number,
+): string | undefined {
+  let best: string | undefined,
+    away = slackM;
+  for (const row of db.visibleStations.iter()) {
+    const plan = row.systemId === systemId ? planOf(row) : undefined;
+    if (!plan) continue;
+    const m = stationOutlineDistance(plan, worldToStation(row, [x, y]));
+    if (m > away) continue;
+    away = m;
+    // The solid halves of a gate belong to the gate.
+    best = gateLookOfPlan(row.planId)
+      ? undefined
+      : "space:station:" + row.stationId;
+  }
+  if (best) return best;
+  for (const row of db.visibleTransitGates.iter()) {
+    const look = row.systemId === systemId ? gateLook(row.look) : undefined;
+    if (look && Math.hypot(row.x - x, row.y - y) <= look.mouthM + 40 + slackM)
+      return "space:gate:" + row.gateId;
+  }
+}
+
+/** So many of the rocks about the ship are worth a press each. */
+const ROCKS = 4,
+  ROCK_RANGE_M = 1000;
+/** All targets, the nearest first. */
+export function listTargets(
+  db: Db,
+  from: Observer,
+  places: SystemPlaces,
+): string[] {
+  const range = (key: string) => {
+    const at = targetAt(db, key, from, places);
+    return at ? Math.hypot(at.x - from.x, at.y - from.y) : Infinity;
+  };
+  const near = (ids: readonly string[]) =>
+    ids
+      .map((key) => ({ key, m: range(key) }))
+      .filter(({ m }) => Number.isFinite(m))
+      .sort((a, b) => a.m - b.m);
+  const rocks = near(
+    [...db.nearbyFieldAsteroids.iter()].map((row) => "asteroid:" + row.id),
+  )
+    .filter(({ m }) => m <= ROCK_RANGE_M)
+    .slice(0, ROCKS);
+  return [
+    ...near([
+      ...[...db.visibleShipMotion.iter()].map((r) => "space:ship:" + r.shipId),
+      ...[...db.visibleTransitGates.iter()].map(
+        (r) => "space:gate:" + r.gateId,
+      ),
+      ...[...db.visibleStations.iter()].map(
+        (r) => "space:station:" + r.stationId,
+      ),
+      ...places.bodies
+        .filter(({ kind }) => kind !== "asteroid")
+        .map((r) => "space:body:" + r.id),
+      ...places.fields.map((r) => "space:field:" + r.id),
+      ...pilesInSpace(db).map((r) => "salvage:" + r.id),
+    ]),
+    ...rocks,
+  ]
+    .sort((a, b) => a.m - b.m)
+    .map(({ key }) => key);
+}
+/** A station or gate this far away still answers (m). */
+const COMMS_RANGE_M = 25_000;
+/** Who can be called from the helm: the nearest first. What can be asked is in the window of each. */
+export function commsContacts(
+  db: Db,
+  from: Observer,
+  docking: (DockingPanelState & { stationId: string }) | undefined,
+): CommsContact[] {
+  const found: (CommsContact & { m: number })[] = [];
+  const offer = (at: Point, contact: Omit<CommsContact, "range">) => {
+    const m = Math.hypot(at.x - from.x, at.y - from.y);
+    if (m <= COMMS_RANGE_M) found.push({ ...contact, m, range: rangeLabel(m) });
+  };
+  for (const row of db.visibleStations.iter()) {
+    if (row.systemId !== from.systemId || gateLookOfPlan(row.planId)) continue;
+    const here = docking?.stationId === row.stationId ? docking : undefined,
+      chip = here && dockingChip(here),
+      free = here && !here.tooFar && !here.refusal ? here.free.length : 0;
+    offer(middleOf(row), {
+      id: "space:station:" + row.stationId,
+      name: row.name,
+      kind: stationKind(planOf(row)),
+      icon: "station",
+      state:
+        chip ??
+        (free
+          ? {
+              text: free === 1 ? "1 free berth" : `${free} free berths`,
+              tone: "success",
+            }
+          : undefined),
+    });
+  }
+  for (const row of db.visibleTransitGates.iter()) {
+    if (row.systemId !== from.systemId || !gateLook(row.look)) continue;
+    const gate = gateState(db, row.gateId);
+    offer(row, {
+      id: "space:gate:" + row.gateId,
+      name: row.name,
+      kind: gate ? `Jump gate to ${gate.leadsTo}` : "Jump gate",
+      icon: "jump-gate",
+      state: gate?.title
+        ? { text: gate.title, tone: GATE_TONE[gate.tone] }
+        : undefined,
+    });
+  }
+  return found.sort((a, b) => a.m - b.m).map(({ m: _, ...contact }) => contact);
+}
+/** The next one farther away, or the one before it, and round again at the end. */
+export function stepTarget(
+  targets: readonly string[],
+  selected: string | undefined,
+  step: 1 | -1,
+): string | undefined {
+  const { length } = targets;
+  if (!length) return undefined;
+  const at = selected ? targets.indexOf(selected) : -1;
+  if (at < 0) return targets[step > 0 ? 0 : length - 1];
+  return targets[(at + step + length) % length];
+}
+
+// -------------------------------------------------------------- the facts
+
+type Stat = ObjectDetailsState["stats"][number];
+const stats = (rows: readonly (readonly [string, string | undefined])[]) =>
+  rows.flatMap(([label, value]): Stat[] => (value ? [{ label, value }] : []));
+const upper = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
+const familyOf = new Map(
+  NAMED_BODIES.map(({ id, name, kind, parentId }) => [
+    id,
+    { name, star: kind === "star", parentId },
+  ]),
+);
+const AROUND_M = 5000;
+function bodyFacts(
+  db: Db,
+  body: TargetBody,
+  systemId: string,
+): Pick<ObjectDetailsState, "name" | "category" | "stats" | "image"> {
+  const asset = celestialAsset(body.appearance),
+    own = familyOf.get(body.id),
+    parent = own?.parentId ? familyOf.get(own.parentId) : undefined,
+    moon = body.kind === "moon" || (!!parent && !parent.star),
+    star = body.kind === "star";
+  // "Ocean Moon 2" is a picture; the kind is an ocean moon.
+  const type = asset?.label.replace(/\s*\d+$/, "").toLowerCase();
+  const orbits = [...familyOf.values()].filter(
+    ({ parentId }) => parentId === body.id,
+  );
+  const stands = [
+    ...[...db.visibleStations.iter()].filter(
+      ({ planId }) => !gateLookOfPlan(planId),
+    ),
+    ...db.visibleTransitGates.iter(),
+  ]
+    .filter(
+      (row) =>
+        row.systemId === systemId &&
+        Math.hypot(row.x - body.x, row.y - body.y) < AROUND_M,
+    )
+    .map(({ name }) => name);
+  const size = star
+    ? undefined
+    : moon
+      ? body.radius < 6.5
+        ? "Small"
+        : "Large"
+      : body.radius < 28
+        ? "Small"
+        : body.radius < 40
+          ? "Medium"
+          : "Large";
+  return {
+    name: bodyDisplayName(body),
+    category: star ? "Star" : moon ? "Moon" : "Planet",
+    image: asset && `/map-snapshots/${asset.id}-alpha-v1.webp`,
+    stats: stats([
+      [
+        "Class",
+        type && upper(moon || star ? type.replace(/ (moon|star)$/, "") : type),
+      ],
+      ["Size", size],
+      ["Orbits", parent?.name],
+      [
+        star ? "Planets" : "Moons",
+        star
+          ? String(orbits.length || "")
+          : orbits.map(({ name }) => name).join(", "),
+      ],
+      ["Close by", stands.join(", ")],
+    ]),
+  };
+}
+
+const shipBerthsOf = (plan: ReturnType<typeof planOf>) =>
+  plan?.berths.filter(({ kind }) => kind !== "eva").length ?? 0;
+const stationKind = (plan: ReturnType<typeof planOf>) =>
+  shipBerthsOf(plan) > 4 ? "Station" : "Outpost";
+const depotAt = (systemId: string, at: Point, reachM: number) => {
+  const depot = SERVICE_DEPOTS[systemId];
+  return !!depot && Math.hypot(depot.x - at.x, depot.y - at.y) <= reachM;
+};
+
+/** What stays the same while one looks at it: the numbers come from `targetReadings`. */
+export function targetDetails(
+  c: DbConnection,
+  key: string,
+  from: Observer,
+  places: SystemPlaces,
+): ObjectDetailsState | undefined {
+  const { db } = c,
+    target = readTargetId(key),
+    at = targetAt(db, key, from, places);
+  if (!target || !at) return;
+  const { kind, id } = target;
+  const card = (
+    card: Pick<ObjectDetailsState, "name" | "category" | "stats"> &
+      Partial<ObjectDetailsState>,
+  ): ObjectDetailsState => ({
+    placementId: key,
+    target: true,
+    position: { x: at.x, y: at.y },
+    actions: [],
+    ...card,
+  });
+  switch (kind) {
+    case "ship": {
+      const look = db.visibleShipDescriptions.shipId.find(id),
+        intel = targetIntel(c, key, from.shipId, from.systemId),
+        found = db.ownScannerContacts.shipId.find(id),
+        iff = found?.sourceId === from.shipId ? found : undefined,
+        platform =
+          iff?.platform ||
+          look?.publishedExteriorAssetId === "prefab:fed.s.sentinel",
+        prefab = look && prefabIdOfExterior(look.publishedExteriorAssetId),
+        type = prefab ? prefabById(prefab, look.appearanceRevision) : undefined;
+      return card({
+        ...contactPanel(
+          key,
+          intel,
+          iff,
+          type && `${type.sizeClass} · ${type.name}`,
+        ),
+        name: look?.displayName || "Contact",
+        category: platform ? "Defense station" : "Ship",
+        about: db.visibleShipTows.shipId.find(id)
+          ? "Waits for a tow home."
+          : undefined,
+        vitals: contactVitals(key, intel),
+      });
+    }
+    case "missile": {
+      const row = db.visibleMissiles.id.find(id)!,
+        intel = targetIntel(c, key, from.shipId, from.systemId);
+      return card({
+        ...contactPanel(key, intel, undefined, undefined, row.payload),
+        name: "Missile",
+        category: (intel?.tier ?? 0) >= 2 ? upper(row.variant) : "Ordnance",
+      });
+    }
+    case "body": {
+      const body = places.bodies.find((row) => row.id === id)!;
+      return card(bodyFacts(db, body, from.systemId));
+    }
+    case "gate": {
+      const row = db.visibleTransitGates.gateId.find(id)!,
+        gate = gateState(db, id);
+      return card({
+        name: row.name,
+        category: "Jump gate",
+        stats: stats([
+          ["Leads to", gate?.leadsTo],
+          [
+            "Price",
+            gate?.fare === undefined
+              ? undefined
+              : gate.fare
+                ? `${gate.fare} credits`
+                : "Free",
+          ],
+          ["Owner", factionName(row.factionPaletteId)],
+          [
+            "Services",
+            depotAt(from.systemId, row, 250) ? "Fuel and rounds" : undefined,
+          ],
+        ]),
+      });
+    }
+    case "station": {
+      const row = db.visibleStations.stationId.find(id)!,
+        plan = planOf(row),
+        shops = [...db.visibleStationShops.iter()].filter(
+          (shop) => shop.stationId === id && shop.open,
+        ).length,
+        berths = shipBerthsOf(plan);
+      const services = [
+        plan && hasDockingControl(plan) && "docking control",
+        plan?.berths.some(({ kind }) => kind === "cargo") && "cargo bays",
+        shops > 0 && (shops === 1 ? "1 shop" : `${shops} shops`),
+        depotAt(from.systemId, row, 1500) && "fuel and rounds",
+      ].filter((text) => typeof text === "string");
+      return card({
+        name: row.name,
+        category: stationKind(plan),
+        stats: stats([
+          ["Owner", factionName(row.factionId)],
+          ["Berths", berths ? String(berths) : undefined],
+          ["Services", upper(services.join(", "))],
+        ]),
+      });
+    }
+    case "field": {
+      const field = places.fields.find((row) => row.id === id)!;
+      return card({
+        name: field.name,
+        category: "Asteroid field",
+        noPicture: true,
+        about: "Rocks to mine with a laser. Fly slowly in between them.",
+        stats: [],
+      });
+    }
+    case "rock": {
+      const row = db.nearbyFieldAsteroids.id.find(id)!,
+        shapes = [...(db.nearbyRockShapes?.iter() ?? [])],
+        found = rockContents(
+          row,
+          [...(db.nearbyFieldRockVeins?.iter() ?? [])].find(
+            (vein) => vein.rockId === id,
+          ),
+          shapes,
+        );
+      return card({
+        name: isCarvedRock(row, shapes) ? "Massive asteroid" : "Asteroid",
+        category: "Asteroid",
+        stats: stats([
+          ["Diameter", `${Math.round(row.radius * 2)} m`],
+          ["Found in it", found || "Nothing that a laser can cut"],
+        ]),
+      });
+    }
+    case "salvage": {
+      const row = pilesInSpace(db).find((pile) => pile.id === id)!;
+      return card({
+        name: row.sourceName,
+        category:
+          row.kind === "corpse"
+            ? "Lost crew"
+            : row.kind === "loot_crate"
+              ? "Crate"
+              : row.kind === "ore_chunk"
+                ? "Ore"
+                : "Wreck",
+        stats: [],
+      });
+    }
+  }
+}
+
+// ------------------------------------------------- what changes while one looks
+
+const speed = (ms: number) =>
+  ms < 9_950
+    ? `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} m/s`
+    : `${(ms / 1000).toFixed(ms < 99_950 ? 1 : 0)} km/s`;
+const compass = (x: number, y: number) =>
+  `${((Math.round((Math.atan2(x, y) * 180) / Math.PI) % 360) + 360) % 360}°`;
+export function targetReadings(
+  c: DbConnection,
+  key: string,
+  from: Observer,
+  places: SystemPlaces,
+  approach?: DockingPanelState["approach"],
+): TargetReading[] {
+  if (approach) return approachReadings(approach);
+  const at = targetAt(c.db, key, from, places);
+  if (!at) return [];
+  const x = at.x - from.x,
+    y = at.y - from.y,
+    // The speed of a ship is telemetry: only a strong scanner reads it.
+    read =
+      !/^space:(ship|missile):/.test(key) ||
+      (targetIntel(c, key, from.shipId, from.systemId)?.tier ?? 0) >= 3;
+  return [
+    { label: "Distance", value: rangeLabel(Math.hypot(x, y)) },
+    {
+      label: "Relative speed",
+      value: read ? speed(Math.hypot(at.vx - from.vx, at.vy - from.vy)) : "—",
+    },
+    { label: "Bearing", value: compass(x, y) },
+  ];
+}
+
+/** Metres from the middle of something at which the ship stops beside it. */
+const STOP_M: Partial<Record<TargetKind, number>> = {
+  ship: 250,
+  body: 60,
+  rock: 50,
+  salvage: 40,
+};
+const HERE_M = 60;
+/** The place a ship flies to for this target; undefined when it is there. */
+export function targetCourse(
+  db: Db,
+  key: string,
+  from: Observer,
+  places: SystemPlaces,
+): Point | undefined {
+  const target = readTargetId(key),
+    at = targetAt(db, key, from, places);
+  if (!target || !at) return;
+  if (target.kind === "gate" || target.kind === "station")
+    return courseTo(
+      {
+        stations: db.visibleStations.iter(),
+        gates: db.visibleTransitGates.iter(),
+      },
+      target.id,
+      from,
+    );
+  const away = Math.hypot(at.x - from.x, at.y - from.y),
+    stop = (STOP_M[target.kind] ?? 0) + at.radius;
+  if (away <= stop + HERE_M) return;
+  const share = 1 - stop / away;
+  return {
+    x: from.x + (at.x - from.x) * share,
+    y: from.y + (at.y - from.y) * share,
+  };
+}
+
+export interface TargetInput {
+  from: Observer;
+  places: SystemPlaces;
+  /** The autopilot can take the ship somewhere. */
+  canFly: boolean;
+  /** Where it flies by itself now. */
+  flying?: Point;
+  /** What the tooltip of this thing offers: the beam, the drones, the laser. */
+  offers: readonly ActionTipRow[];
+  /** The docking of the station that is selected, if the ship can ask it. */
+  docking?: DockingPanelState;
+  request: { pending: boolean; error: string };
+}
+const GATE_TONE = {
+  ready: "success",
+  wait: "warning",
+  stop: "danger",
+} as const;
+export const FLY = "fly",
+  STOP_FLIGHT = "stop-flight",
+  GATE_OPEN = "gate-open",
+  GATE_STOP = "gate-stop";
+
+function gateRows(gate: GateState): ActionTipRow[] {
+  const { command, text } = gate;
+  if (command?.id === "stop")
+    return [{ id: GATE_STOP, label: command.text, allowed: true }];
+  if (!command && gate.tone === "ready") return [];
+  const open: ActionTipRow =
+    command?.id === "open"
+      ? { id: GATE_OPEN, label: "Open the gate", allowed: true }
+      : {
+          id: GATE_OPEN,
+          label: "Open the gate",
+          allowed: false,
+          // The line above says what to do.
+          why: command ? "Too far away" : "Not yet",
+        };
+  return [open];
+}
+
+/** Its state, its actions and what is missing for them. Read each frame while it is selected. */
+export function targetView(
+  c: DbConnection,
+  key: string,
+  input: TargetInput,
+): TargetView | undefined {
+  const target = readTargetId(key);
+  if (!target) return;
+  const { from, places, offers, docking, request } = input,
+    { db } = c,
+    helm = from.pose === "helm",
+    rows: ActionTipRow[] = [...offers];
+  let chip: TargetView["chip"],
+    note: string | undefined,
+    // It opens for the ship, or the ship is inside.
+    jumping = false;
+  if (target.kind === "gate" && helm) {
+    const gate = gateState(db, target.id);
+    if (gate) {
+      if (gate.title) chip = { text: gate.title, tone: GATE_TONE[gate.tone] };
+      note = gate.text || undefined;
+      jumping = !gate.command && gate.tone === "ready";
+      rows.push(...gateRows(gate));
+    }
+  }
+  if (target.kind === "ship") {
+    const row = db.ownScannerContacts.shipId.find(target.id),
+      iff = row?.sourceId === from.shipId ? row : undefined;
+    if (iff)
+      chip = iff.atWar
+        ? { text: "At war", tone: "danger" }
+        : iff.hostile
+          ? { text: "Hostile", tone: "danger" }
+          : { text: "Neutral", tone: "success" };
+  }
+  if (target.kind === "rock" && helm && !offers.length)
+    note = "This ship has no mining laser for it.";
+  if (target.kind === "salvage" && !offers.length)
+    note = helm
+      ? "A salvage projector or a salvage drone brings it aboard. Or go out to it."
+      : "Come closer: the beam of the suit pulls it in.";
+  const busy = docking?.phase && !/^(hold|assigned)$/.test(docking.phase);
+  if (helm && !busy && !jumping && !rows.some(({ id }) => id === GATE_STOP)) {
+    const goal = targetCourse(db, key, from, places);
+    const there =
+      !!goal &&
+      !!input.flying &&
+      Math.hypot(goal.x - input.flying.x, goal.y - input.flying.y) <
+        Math.max(400, Math.hypot(goal.x - from.x, goal.y - from.y) * 0.05);
+    const label = target.kind === "gate" ? "Fly to the gate" : "Fly there";
+    if (there)
+      rows.push({
+        id: STOP_FLIGHT,
+        label: "Stop the autopilot",
+        allowed: true,
+      });
+    // Docking control has the ship on the last metres: no second way there.
+    else if (goal && !(docking?.phase === "assigned"))
+      rows.push(
+        input.canFly
+          ? { id: FLY, label, allowed: true }
+          : {
+              id: FLY,
+              label,
+              allowed: false,
+              why: "The autopilot is not ready",
+            },
+      );
+  }
+  // The docking control has the key while it offers something. Flying there has the key of the
+  // autopilot: whoever wants to stand up in open space must not fly off instead.
+  const flight = (id: string) => id === FLY || id === STOP_FLIGHT;
+  const first =
+    docking && dockingKey(docking)
+      ? -1
+      : rows.findIndex(({ id, allowed }) => allowed && !flight(id));
+  return {
+    id: key,
+    chip,
+    note,
+    error: request.error || undefined,
+    docking,
+    rows: rows.map((row, i) => ({
+      ...row,
+      key: i === first ? "E" : flight(row.id) && row.allowed ? "P" : undefined,
+    })),
+  };
+}
+
+/** So near to a gate the pilot is told that it can be used. */
+const HINT_M = 1500;
+/** One line at the helm while a place is near, or has a berth for this ship, and something else or
+ * nothing is selected. */
+export function targetNear(
+  db: Db,
+  selected: string | undefined,
+  docking: (DockingPanelState & { stationId: string }) | undefined,
+): TargetHint | undefined {
+  const station = docking && "space:station:" + docking.stationId;
+  if (docking?.phase && station !== selected) {
+    const way = docking.approach?.text;
+    return {
+      id: station!,
+      text:
+        docking.phase === "docked"
+          ? "Select the station to undock"
+          : way
+            ? `Berth ${docking.berthId}: ${way}`
+            : `Berth ${docking.berthId}`,
+    };
+  }
+  // The nearer one of the two.
+  const near = gateNear(db),
+    gate = near && "space:gate:" + near.gate.gateId,
+    free = !!docking && !docking.tooFar && !docking.refusal;
+  if (gate && near.rangeM < HINT_M && !(free && docking.rangeM < near.rangeM))
+    return gate === selected
+      ? undefined
+      : { id: gate, text: "Select the gate to jump" };
+  return free && station !== selected
+    ? { id: station!, text: "Select the station to dock" }
+    : undefined;
+}

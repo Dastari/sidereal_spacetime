@@ -3566,6 +3566,7 @@ export const OwnStationWorkRow = __t.object("OwnStationWorkRow", {
   npcId: __t.string(),
   name: __t.string(),
   ready: __t.bool(),
+  order: __t.bool(),
 });
 export type OwnStationWorkRow = __Infer<typeof OwnStationWorkRow>;
 
@@ -4317,6 +4318,8 @@ export const ShipAutopilot = __t.object("ShipAutopilot", {
   retryMicros: __t.u64(),
   lostMicros: __t.u64(),
   aloneMicros: __t.u64(),
+  dock: __t.string(),
+  stillMicros: __t.u64(),
 });
 export type ShipAutopilot = __Infer<typeof ShipAutopilot>;
 
@@ -5149,6 +5152,9 @@ export const ShipPowerMeter = __t.object("ShipPowerMeter", {
   id: __t.u32(),
   energyJ: __t.array(__t.f64()),
   flowW: __t.array(__t.f32()),
+  totalJ: __t.f64(),
+  generationW: __t.f64(),
+  demandW: __t.f64(),
 });
 export type ShipPowerMeter = __Infer<typeof ShipPowerMeter>;
 
@@ -5238,6 +5244,8 @@ export const ShipRearmStation = __t.object("ShipRearmStation", {
   shipId: __t.string(),
   stationId: __t.string(),
   stationName: __t.string(),
+  planId: __t.string(),
+  suppliesJson: __t.string(),
 });
 export type ShipRearmStation = __Infer<typeof ShipRearmStation>;
 
@@ -5251,6 +5259,8 @@ export const ShipRearmStatus = __t.object("ShipRearmStatus", {
   credits: __t.u64(),
   gunPrice: __t.u32(),
   missilePrice: __t.u32(),
+  gunNeedJson: __t.string(),
+  missileNeedJson: __t.string(),
   unlimited: __t.bool(),
   canTest: __t.bool(),
 });
@@ -6380,6 +6390,21 @@ export const StationNotice = __t.object("StationNotice", {
 });
 export type StationNotice = __Infer<typeof StationNotice>;
 
+export const StationOrder = __t.object("StationOrder", {
+  id: __t.string(),
+  stationId: __t.string(),
+  shopId: __t.string(),
+  definitionId: __t.string(),
+  quantity: __t.u32(),
+  credits: __t.u64(),
+  state: __t.string(),
+  characterId: __t.string(),
+  createdMicros: __t.u64(),
+  takenMicros: __t.u64(),
+  endsMicros: __t.u64(),
+});
+export type StationOrder = __Infer<typeof StationOrder>;
+
 export const StationOutlook = __t.object("StationOutlook", {
   characterId: __t.string(),
   stationId: __t.string(),
@@ -6635,6 +6660,9 @@ export const StationWork = __t.object("StationWork", {
   owner: __t.identity(),
   stationId: __t.string(),
   get people() {
+    return __t.array(StationWorkEntry);
+  },
+  get orders() {
     return __t.array(StationWorkEntry);
   },
 });
@@ -7415,6 +7443,21 @@ export type VisibleStationInstances = __Infer<typeof VisibleStationInstances>;
 
 export const VisibleStationLifts = __t.object("VisibleStationLifts", {});
 export type VisibleStationLifts = __Infer<typeof VisibleStationLifts>;
+
+export const VisibleStationOrder = __t.object("VisibleStationOrder", {
+  id: __t.string(),
+  shopId: __t.string(),
+  definitionId: __t.string(),
+  quantity: __t.u32(),
+  credits: __t.u64(),
+  state: __t.string(),
+  have: __t.u32(),
+  refusal: __t.string(),
+});
+export type VisibleStationOrder = __Infer<typeof VisibleStationOrder>;
+
+export const VisibleStationOrders = __t.object("VisibleStationOrders", {});
+export type VisibleStationOrders = __Infer<typeof VisibleStationOrders>;
 
 export const VisibleStationPurse = __t.object("VisibleStationPurse", {});
 export type VisibleStationPurse = __Infer<typeof VisibleStationPurse>;

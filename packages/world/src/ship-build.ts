@@ -87,7 +87,7 @@ import {
 } from "./cargo-containers";
 import { builtShipCatalog } from "./component-catalog";
 import { constructionCollision } from "./construction-doors";
-import { LINE_ABOARD } from "./factory-floor-space";
+import { linesInDesign, moveLines, settleLines } from "./factory-refit";
 import { forgetMoments } from "./developer-rows";
 import {
   installPrefabShip,
@@ -218,8 +218,6 @@ export function shipInBerth(
       [...db.shipVoxelDamage.by_ship.filter(shipId)].length)
   )
     fail(`Repair ${ship.name} first`);
-  if ([...db.factoryLine.by_instance.filter(shipId)].length)
-    fail(LINE_ABOARD[0]!.toUpperCase() + LINE_ABOARD.slice(1));
   if (
     [...db.shipServiceRoute.by_ship.filter(shipId)].length ||
     [...db.shipServiceFeedthrough.by_ship.filter(shipId)].length
@@ -232,7 +230,9 @@ export function shipInBerth(
         // Tied to the ship as it was: whoever may come aboard is asked again.
         table !== "constructionPassengerGrant" &&
         table !== "shipInventoryGrant" &&
-        table !== "shipBuildQueue",
+        table !== "shipBuildQueue" &&
+        // What a line draws; `matchStorage` decides whether the line can stay.
+        table !== "factoryLoad",
     ),
     ...(["shipMountSlot", "shipFurnishingState"] as const).map(
       (table) => [table, "shipId"] as const,
@@ -352,10 +352,11 @@ const near = (a: Point, b: Point) =>
 /** Which box belongs to which piece of furniture before and after. The key of a socket counts the
  * pieces of a room, so it changes when one of them goes; the piece itself does not. */
 export function matchStorage(
-  { db }: Context,
+  ctx: Context,
   { ship, deck, design, catalog }: Berthed,
   after: ShipPrefabDocumentV1,
 ) {
+  const { db } = ctx;
   const pieces = (doc: ShipPrefabDocumentV1) => {
     const all = vesselPieces(doc, catalog),
       furniture = all.filter((p) => p.kind === "furniture");
@@ -408,16 +409,24 @@ export function matchStorage(
   ].filter((b) => !ammoStoreMount(b.placedObjectId));
   if (bound.length !== kept.length + gone.length)
     fail("This ship cannot be changed here");
-  return { kept, gone, fresh: now.filter(({ id }) => !old.has(id)) };
+  return {
+    kept,
+    gone,
+    fresh: now.filter(({ id }) => !old.has(id)),
+    lines: linesInDesign(ctx, ship.id, design, after, catalog),
+  };
 }
 type Storage = ReturnType<typeof matchStorage>;
 
 /** Every box goes to its place in the new design, before the ship stands: its mass counts there. */
 export function moveStorage(
-  { db }: Context,
+  ctx: Context,
   { ship, deck }: Berthed,
   storage: Storage,
 ) {
+  const { db } = ctx;
+  // They ran on the power of the ship as it was, up to now.
+  settleLines(ctx, storage.lines);
   for (const row of [
     ...db.instanceInventoryBinding.by_instance.filter(ship.id),
   ])
@@ -452,8 +461,10 @@ export function moveStorage(
 export function settleStorage(
   ctx: Context,
   { ship, deck }: Berthed,
-  { kept, fresh }: Storage,
+  { kept, fresh, lines }: Storage,
 ) {
+  // Before the crates, which have to stand beside them.
+  const ofLines = moveLines(ctx, ship.id, lines);
   const { db } = ctx,
     instance = db.constructionInstance.id.find(ship.id)!,
     { revision } = instance,
@@ -526,11 +537,14 @@ export function settleStorage(
   }
   // What somebody dropped lies where it lay.
   const boxes = new Set(
-    [...kept.map((k) => k.containerId), ...crates.map((c) => c.id)].flatMap(
-      (id) =>
-        [...db.inventoryContainerScope.by_root.filter(id)].map(
-          (s) => s.containerId,
-        ),
+    [
+      ...kept.map((k) => k.containerId),
+      ...crates.map((c) => c.id),
+      ...ofLines,
+    ].flatMap((id) =>
+      [...db.inventoryContainerScope.by_root.filter(id)].map(
+        (s) => s.containerId,
+      ),
     ),
   );
   const rounds = new Set(ammoBoxes(db, ship.id).values());

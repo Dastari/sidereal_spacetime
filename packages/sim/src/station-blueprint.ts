@@ -47,6 +47,8 @@ export function parseStationPlanJson(json: string): StationPlan {
     if (!Array.isArray(parsed[key]))
       throw new Error(`Station plan is missing ${key}`);
   }
+  if (!["undefined", "boolean"].includes(typeof parsed.dockingControl))
+    throw new Error("Docking control is on or off");
   return parsed as unknown as StationPlan;
 }
 

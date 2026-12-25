@@ -7,9 +7,9 @@ import { prefabExteriorAssetId } from "@sidereal/sim/ship-exterior";
 import { gateToWorld } from "@sidereal/sim/jump-gate";
 import {
   createGateCommand,
-  gatePanel,
+  gateState,
+  jumpDriveHud,
   jumpGateScene,
-  nearerPanel,
 } from "./jump-gate";
 
 const wren = prefabById("fed.s.wren")!,
@@ -85,18 +85,18 @@ function world(
 const front = [0, -look.waitM] as const;
 
 it("offers the way there, then the gate, and says what is missing", () => {
-  const panel = (at: readonly [number, number]) =>
-    gatePanel(world(at), true, idle);
-  expect(panel([0, -30_000])).toBeUndefined();
-  expect(gatePanel(world(front), false, idle)).toBeUndefined();
-  expect(panel([0, -5000])?.gate?.command?.id).toBe("fly");
-  expect(panel([30, -62])?.gate).toMatchObject({
+  const gate = (at: readonly [number, number]) => gateState(world(at), "a");
+  // A gate that is selected is told about at any distance; the nearest one only when it is near.
+  expect(gate([0, -30_000])?.command?.id).toBe("fly");
+  expect(gateState(world([0, -30_000]))).toBeUndefined();
+  expect(gate([30, -62])).toMatchObject({
     text: "Come to the middle of the way.",
     command: undefined,
   });
-  expect(panel(front)?.gate).toMatchObject({
+  expect(gate(front)).toMatchObject({
     title: "Ready",
-    text: "Leads to Gate B. Free.",
+    leadsTo: "Gate B",
+    fare: 0,
     command: { id: "open" },
   });
 });
@@ -118,13 +118,9 @@ it("names the fare, and what is missing at home", () => {
       db.ownCharacterWallet = table("characterId", [
         { characterId: "me", credits },
       ]);
-      return gatePanel(
-        db as unknown as Parameters<typeof gatePanel>[0],
-        true,
-        idle,
-      )?.gate;
+      return gateState(db as unknown as Parameters<typeof gateState>[0], "a");
     };
-  expect(gate(HOME_SYSTEM, 500n)?.text).toContain("100 credits");
+  expect(gate(HOME_SYSTEM, 500n)?.fare).toBe(100);
   expect(gate(HOME_SYSTEM, 40n)).toMatchObject({
     text: "You need 60 more credits.",
     command: undefined,
@@ -132,25 +128,8 @@ it("names the fare, and what is missing at home", () => {
   expect(gate("far", 40n)?.command?.id).toBe("open");
 });
 
-it("opens in front of the gate although a station is near", () => {
-  const station = (rangeM: number, phase = "") => ({
-      ...gatePanel(world(front), true, idle)!,
-      ...{ station: "Outpost", rangeM, phase, gate: undefined },
-    }),
-    shown = (rangeM: number, phase?: string, jump?: string) =>
-      nearerPanel(
-        station(rangeM, phase),
-        gatePanel(world(front, jump), true, idle),
-      );
-  expect(shown(1126)?.gate?.command?.id).toBe("open");
-  expect(shown(20)?.station).toBe("Outpost");
-  expect(shown(1126, "assigned")?.station).toBe("Outpost");
-  expect(shown(1126, "assigned", "charging")?.gate?.title).toBe("Charging");
-});
-
 it("lets the own ship stop the charging, and others wait", () => {
-  const gate = (own: boolean) =>
-    gatePanel(world(front, "charging", own), true, idle)?.gate;
+  const gate = (own: boolean) => gateState(world(front, "charging", own), "a");
   expect(gate(true)).toMatchObject({
     title: "Charging",
     command: { id: "stop" },
@@ -168,12 +147,11 @@ it("lets the own ship stop the charging, and others wait", () => {
     phase: "exit",
     activeShipId: "wren",
   });
-  const arrivingPanel = gatePanel(
-    arrivingDb as unknown as Parameters<typeof gatePanel>[0],
-    true,
-    idle,
+  const arrivingPanel = gateState(
+    arrivingDb as unknown as Parameters<typeof gateState>[0],
+    "a",
   );
-  expect(arrivingPanel?.gate).toMatchObject({
+  expect(arrivingPanel).toMatchObject({
     title: "Arriving",
     text: "Coming out of the gate.",
   });
@@ -210,12 +188,12 @@ it("lets go of the autopilot before the gate takes the ship", async () => {
       } as unknown as DbConnection),
     (point) => calls.push(point ? "fly" : "let go"),
   );
-  run("open");
+  run("open", "a");
   await Promise.resolve();
   expect(calls).toEqual(["let go", "open a"]);
 });
 
-it("shows large-ship jump drive status, fuel shortage, hyperspace moment and commands in the gate panel", async () => {
+it("shows large-ship jump drive status, fuel shortage, hyperspace moment and commands at the helm", async () => {
   const driveWorld = (over: Record<string, unknown> = {}) => {
     const drive = {
       shipId: "wren",
@@ -270,24 +248,26 @@ it("shows large-ship jump drive status, fuel shortage, hyperspace moment and com
     } as unknown as DbConnection["db"];
   };
 
-  expect(gatePanel(driveWorld({ fuelL: 40 }), true, idle)?.gate).toMatchObject({
+  expect(
+    jumpDriveHud(driveWorld({ fuelL: 40 }), true, idle)?.gate,
+  ).toMatchObject({
     tone: "wait",
     command: undefined,
   });
-  expect(gatePanel(driveWorld({ fuelL: 40 }), true, idle)?.gate?.text).toMatch(
-    /Needs \d+ l of quantum fuel\. \d+ l missing\./,
-  );
+  expect(
+    jumpDriveHud(driveWorld({ fuelL: 40 }), true, idle)?.gate?.text,
+  ).toMatch(/Needs \d+ l of quantum fuel\. \d+ l missing\./);
 
   expect(
-    gatePanel(driveWorld({ fuelL: 120 }), true, idle)?.gate?.text,
+    jumpDriveHud(driveWorld({ fuelL: 120 }), true, idle)?.gate?.text,
   ).toContain("Enough to go, not to come back.");
-  expect(gatePanel(driveWorld(), true, idle)?.gate).toMatchObject({
+  expect(jumpDriveHud(driveWorld(), true, idle)?.gate).toMatchObject({
     title: "Ready",
     command: { id: "open", text: "Start jump drive" },
   });
   // Never "Ready" while the ship itself lacks something (#1208).
   const missing = (over: Record<string, unknown>) =>
-    gatePanel(driveWorld(over), true, idle)?.gate;
+    jumpDriveHud(driveWorld(over), true, idle)?.gate;
   expect(missing({ powerAvailableKw: 340 })).toMatchObject({
     title: "Not ready",
     text: expect.stringMatching(/1,500 kW.*340 kW/),
@@ -355,8 +335,8 @@ it("says at the helm where the ship goes and when it arrives, also after a reloa
     });
   // The page only knows when it began; the ship says that 5.4 seconds have passed.
   for (const row of db.visibleShipMotion!.iter()) row.serverTick = tick + 108n;
-  const seen = db as unknown as Parameters<typeof gatePanel>[0];
-  expect(gatePanel(seen, true, idle)?.gate?.text).toBe(
+  const seen = db as unknown as Parameters<typeof gateState>[0];
+  expect(gateState(seen, "a")?.text).toBe(
     "In hyperspace to Acubens. Arrival in 7 s.",
   );
   expect(jumpGateScene(seen)?.jump?.elapsed).toBeCloseTo(5.4, 0);

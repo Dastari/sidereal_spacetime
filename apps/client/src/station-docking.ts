@@ -11,7 +11,10 @@ import type {
   StationDockingState,
 } from "@sidereal/render/station-docking";
 import { hostedStation } from "@sidereal/sim/station-structure";
-import type { StationPlan } from "@sidereal/content/station-plan";
+import {
+  hasDockingControl,
+  type StationPlan,
+} from "@sidereal/content/station-plan";
 import { shipWearsStructure } from "@sidereal/content/ship-structure-paint";
 import {
   shipsOverChannel,
@@ -398,12 +401,25 @@ function cargoAtBay(db: Db, shipId: string, stationId: string, bayId: string) {
   };
 }
 
+/** The order "Dock for me" that the ship flies now. */
+function fliesIn(db: Db, shipId: string): DockingPanelState["flies"] {
+  for (const row of db.ownShipAutopilot.iter())
+    if (row.shipId === shipId && row.active)
+      return row.stage === "Docking"
+        ? "in"
+        : row.stage === "Waiting"
+          ? "waits"
+          : undefined;
+}
+
 /** For the HUD, while the player is in the pilot seat near a station. */
 export function dockingPanel(
   db: Db,
   pilot: boolean,
   request: { pending: boolean; error: string },
-): DockingPanelState | undefined {
+  /** Its computer and its engines could follow the docking control of a station. */
+  follows = false,
+): (DockingPanelState & { stationId: string }) | undefined {
   if (!pilot) return;
   const near = around(db);
   if (!near?.motion || near.visit) return;
@@ -413,6 +429,7 @@ export function dockingPanel(
     middle = middleOf(host);
   const status = traffic(db, host.stationId, shipId);
   const base = {
+    stationId: host.stationId,
     station: host.name,
     rangeM: Math.hypot(motion.x - middle.x, motion.y - middle.y),
     pending: request.pending,
@@ -422,19 +439,36 @@ export function dockingPanel(
     queue: claim?.queue ?? 0,
   };
   if (claim) {
-    const result = profile && fitBerth(plan, claim.berthId, profile);
+    const result = profile && fitBerth(plan, claim.berthId, profile),
+      ship = motionInStation(host, motion),
+      flies = claim.phase === "assigned" ? fliesIn(db, shipId) : undefined;
     const bay =
       claim.phase === "docked" ? cargoBayAt(plan, claim.berthId) : undefined;
     return {
       ...base,
       cargo: bay && cargoAtBay(db, shipId, host.stationId, bay.id),
       phase: claim.phase,
-      approach: approachAdvice(
-        plan,
-        claim,
-        result?.ok ? result.fit : undefined,
-        motionInStation(host, motion),
-      ),
+      control: follows && hasDockingControl(plan),
+      flies,
+      approach: flies
+        ? // It does not follow the lanes, so the pilot reads the way to the berth itself.
+          {
+            text: "",
+            distanceM: result?.ok
+              ? Math.hypot(
+                  ship.x - result.fit.pose.x,
+                  ship.y - result.fit.pose.y,
+                )
+              : 0,
+            speedMs: Math.hypot(ship.vx, ship.vy),
+            offsetM: 0,
+          }
+        : approachAdvice(
+            plan,
+            claim,
+            result?.ok ? result.fit : undefined,
+            ship,
+          ),
     };
   }
   const berths =
@@ -482,7 +516,7 @@ export function berthLead(db: Db):
     ),
     route = berthRoute(plan, claim.berthId),
     gate =
-      step === "gate"
+      step === "gate" && !fliesIn(db, shipId)
         ? laneGates(plan).find(({ laneId }) => laneId === route?.lane.id)
         : undefined,
     at =

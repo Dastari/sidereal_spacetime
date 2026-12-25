@@ -42,6 +42,8 @@ export interface FuelSale {
   readonly stationId: string;
   readonly stationName: string;
   readonly credits: number;
+  /** Fuel that is left there. Without it the place has no end of it. */
+  readonly litres?: number;
 }
 
 export function formatFuelLitres(litres: number): string {
@@ -246,7 +248,9 @@ export function drawFuelSale(
   const { sale } = s;
   if (sale) {
     const narrow = r.w < 550,
-      offers = fuelOffers(s.capacityL, shipTankNeedL(s), sale.credits),
+      needL = shipTankNeedL(s),
+      short = sale.litres !== undefined && sale.litres < needL,
+      offers = fuelOffers(s.capacityL, needL, sale.credits, sale.litres),
       h = narrow ? 94 : 56,
       gap = 6,
       buttonW = narrow
@@ -265,12 +269,20 @@ export function drawFuelSale(
     const poor = sale.credits < 1;
     drawText(
       ui,
-      !shipTankNeedL(s)
+      !needL
         ? "The tank is full"
-        : `You have ${creditsText(sale.credits)}`,
+        : short
+          ? sale.litres
+            ? `Only ${formatFuelLitres(sale.litres)} left here`
+            : "No fuel left here. A supply ship brings more"
+          : `You have ${creditsText(sale.credits)}`,
       r.x + 10,
       y + 29,
-      { size: 13, color: poor ? palette.gold : palette.muted, width: textW },
+      {
+        size: 13,
+        color: poor || short ? palette.gold : palette.muted,
+        width: textW,
+      },
     );
     offers.forEach(({ kind, litres, credits }, i) =>
       drawButton(
@@ -295,7 +307,9 @@ export function drawFuelSale(
               ? "Fill the tank: "
               : kind === "affordable"
                 ? "As much as you can pay: "
-                : "A quarter of the tank: "
+                : kind === "left"
+                  ? "All that is left here: "
+                  : "A quarter of the tank: "
           }${formatFuelLitres(litres)} for ${credits.toLocaleString("en-US")} credits`,
         },
       ),

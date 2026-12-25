@@ -299,6 +299,8 @@ export const stationWork = table(
     owner: t.identity(),
     stationId: t.string(),
     people: t.array(stationWorkEntry),
+    /** Who asks for goods (#1438), or can have those of the player now. */
+    orders: t.array(stationWorkEntry).default([]),
   },
 );
 export const ownStationWorkProjection = t.row("OwnStationWorkRow", {
@@ -306,6 +308,8 @@ export const ownStationWorkProjection = t.row("OwnStationWorkRow", {
   npcId: t.string(),
   name: t.string(),
   ready: t.bool(),
+  /** Goods for the shop, not a quest: the counter takes it, no talk. */
+  order: t.bool(),
 });
 /** One active scripted scene for one player (#876). Private; only that player sees their own row. */
 export const activeScene = table(

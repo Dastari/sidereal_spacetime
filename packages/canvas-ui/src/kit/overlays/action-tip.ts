@@ -202,13 +202,16 @@ export function actionTipSize(
   };
 }
 
+/** The control behind a key: on foot, or one that only the helm has. */
+const keyHint = (key: string) => {
+  const hint = actionHint(key, "foot");
+  return typeof hint === "string" ? actionHint(key, "helm") : hint;
+};
 /** Width of the keys in front of the labels of these rows. */
 const keyColumn = (ui: CanvasUI, rows: readonly ActionTipRow[]) =>
   Math.max(
     0,
-    ...rows.map(({ key }) =>
-      key ? hintWidth(ui, actionHint(key, "foot"), KEY) + 8 : 0,
-    ),
+    ...rows.map(({ key }) => (key ? hintWidth(ui, keyHint(key), KEY) + 8 : 0)),
   );
 
 /** The actions of an object, one below the other: beside it, and in the window about it. Both draw
@@ -246,7 +249,7 @@ export function drawActionRows(
     const left = at.x + inner,
       end = at.x + at.w - inner;
     if (key)
-      drawInputHint(ui, left, y + (row - KEY) / 2, actionHint(key, "foot"), {
+      drawInputHint(ui, left, y + (row - KEY) / 2, keyHint(key), {
         size: KEY,
         pressed: on.pressed,
         disabled: !allowed,

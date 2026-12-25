@@ -25,7 +25,7 @@ import {
 
 const locker = "shipyard.equipment.wall-locker";
 const sofa = "shipyard.equipment.lounge-sofa";
-const bench = "pale-studless.console.standard";
+const bench = "cabin.workbench";
 const bed = "shipyard.equipment.medical-bed";
 
 const plate = (
@@ -49,6 +49,7 @@ const OUTLINE: Pt[] = [
 ];
 export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "rj.l.maw-plan",
+  revision: 2,
   name: "Maw",
   description:
     "Carrier raider that eats wrecks: the hold opens between its jaws.",
@@ -94,7 +95,7 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
       room("ctl", "ENGINE CONTROL", "engineering", [0, -2, 7, 2]),
       room("air", "FUEL AND AIR", "engineering", [0, 2, 7, 9]),
       room("way", "GANGWAY", "corridor", [7, -1, 18, 1]),
-      room("mags", "MAGAZINE", "armory", [7, -9, 12, -5]),
+      room("cell", "HOLDING CELL", "armory", [7, -9, 12, -5]),
       room("armory", "ARMORY", "armory", [7, -5, 12, -1]),
       room("muster", "MUSTER", "armory", [12, -5, 18, -1]),
       room("lock", "BOARDING LOCK", "airlock", [12, -9, 18, -5]),
@@ -123,6 +124,7 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
     {
       wash: { use: "washroom" },
       ctl: { floor: "plate" },
+      cell: { lamp: "cool" },
       air: { lamp: "warm" },
       crewa: { tone: "secondary" },
       crewb: { tone: "primary" },
@@ -136,7 +138,9 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
     door("d-air", [4, 2], [6, 2], "door.blast"),
     door("d-ctl", [7, -1], [7, 1], "door.blast"),
     door("d-eng-arm", [7, -4], [7, -2], "door.blast"),
-    door("d-mags", [8, -5], [10, -5], "door.blast"),
+    // Whoever is brought in goes from the lock into the cell. It is the way round the armory, too.
+    door("d-cell-lock", [12, -6], [12, -5], "door.airlock"),
+    door("d-cell", [8, -5], [10, -5], "door.blast"),
     door("d-armory", [9, -1], [11, -1], "door.blast"),
     door("d-arm-muster", [12, -4], [12, -2], "door.blast"),
     door("d-muster", [13, -1], [15, -1], "door.sliding"),
@@ -202,8 +206,6 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
     module("life", "life-support.md", [3, 8], "starboard"),
     module("shieldgen", "shield-generator.md", [5, 7], "aft"),
     module("oxygen", "oxygen-tank.md", [0, 2], "port"),
-    module("mag", "magazine.missile.lg", [7, -9], "port"),
-    module("ammo", "magazine.ballistic.lg", [10, -9], "port"),
     module("bunk-1", "crew-bunk.sm", [7, 2], "fore"),
     module("bunk-2", "crew-bunk.sm", [10, 3], "starboard"),
     module("bunk-3", "crew-bunk.sm", [7, 8], "starboard"),
@@ -226,10 +228,10 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
   ],
   fixtures: [
     ...commandPost([35, 5.5]),
-    fixture("bench-a", bench, [25, -8.8], "starboard"),
-    fixture("bench-b", bench, [26.6, -8.8], "starboard"),
+    fixture("bench-a", bench, [25, -8.8], "port"),
+    fixture("bench-b", bench, [26.6, -8.8], "port"),
     fixture("tools", locker, [28.2, -4.7], "starboard"),
-    fixture("crane", bench, [33.8, -6.3], "fore"),
+    fixture("crane", "pale-studless.console.standard", [33.8, -6.3], "fore"),
     fixture("sofa", sofa, [16.15, 1.2], "aft"),
     fixture("cupboard", locker, [17.3, 6.5], "aft"),
     fixture("locker-a", locker, [11.3, 1.3], "aft"),
@@ -269,7 +271,11 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("raid-stool-a", "cabin.stool", [13.9, -3.3], "fore"),
     fixture("lock-bench-a", "cabin.bench.2", [12.2, -8.7], "fore"),
     fixture("lock-bench-b", "cabin.bench.2", [17.3, -7.6], "aft"),
-    fixture("lock-arms", "cabin.locker.gun", [12.2, -5.7], "starboard"),
+    fixture("lock-arms", "cabin.locker.gun", [17.3, -8.65], "aft"),
+    fixture("cell-bed-a", "cabin.cell.bed", [7.2, -8.8], "port"),
+    fixture("cell-bed-c", "cabin.cell.bed", [9, -8.8], "port"),
+    fixture("cell-bed-b", "cabin.cell.bed", [10.8, -8.8], "port"),
+    fixture("cell-toilet", "cabin.cell.toilet", [7.2, -5.9], "fore"),
     fixture("loot-a", "cargo.standard.medium", [19.2, 2.8], "starboard"),
     fixture("loot-b", "cargo.standard.medium", [20.25, 2.8], "starboard"),
     fixture("hangar-bench", "cabin.bench.2", [22, 3.3], "starboard"),
@@ -291,7 +297,7 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
   wakeBeside: "bunk-1",
   logic: lockLogic({
     personnel: {
-      inner: "d-lock",
+      inner: ["d-lock", "d-cell-lock"],
       outer: "personnel-outer",
       normal: "starboard",
       hullButton: [16.5, -9],

@@ -7,7 +7,8 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
-import { compactGeometry } from "../compact-geometry";
+import { createCompactMesh, pointsOf } from "../compact-geometry";
+import { canReadPackedLight } from "../packed-light";
 import { setMeshRole } from "../mesh-roles";
 
 /** The space one good may fill: along the rack, up, and out from the wall. */
@@ -34,7 +35,7 @@ export interface Finishes {
 }
 /** The points of a mesh, a skinned one as it stands at this moment. */
 export function still(mesh: Mesh): VertexData {
-  const data = VertexData.ExtractFromMesh(mesh, true, true);
+  const data = pointsOf(mesh);
   if (!mesh.skeleton) return data;
   mesh.skeleton.prepare(true);
   data.positions = mesh.getPositionData(true, true);
@@ -142,9 +143,12 @@ export function bake(
   const parts = (["lit", "glow"] as const).flatMap((kind) => {
     const [first, ...rest] = groups[kind];
     if (!first) return [];
-    const mesh = new Mesh(`${name}:${kind}`, scene);
-    (rest.length ? first.merge(rest, true) : first).applyToMesh(mesh);
-    compactGeometry(mesh);
+    const mesh = createCompactMesh(
+      `${name}:${kind}`,
+      scene,
+      rest.length ? first.merge(rest, true) : first,
+      { light: canReadPackedLight(finishes[kind]) ? "pack" : undefined },
+    );
     mesh.material = finishes[kind];
     mesh.isVisible = false;
     dress(mesh);

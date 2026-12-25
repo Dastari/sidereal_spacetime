@@ -25,7 +25,13 @@ import {
   weaponLoad,
 } from "./ship-ammo-stores";
 import { gridRoomFor, putGoods } from "./ship-build-queue";
-import { moveStock, stockedShelves } from "./station-economy";
+import {
+  moveStock,
+  shelfRow,
+  stockedShelves,
+  tradingPlanOf,
+} from "./station-economy";
+import { shipSupplies, type SupplyRow } from "@sidereal/sim/station-economy";
 import {
   shipAmmoPrice,
   shipAmmoTypeOf,
@@ -65,7 +71,15 @@ export function ownRearmStation(ctx: Reader) {
     (c) => c.connected && ctx.db.ship.id.find(c.shipId)?.owner.isEqual(c.owner),
   );
   const station = actor && serviceStation(ctx.db, actor.shipId);
-  return station ? [station] : [];
+  if (!station) return [];
+  const planId = tradingPlanOf(ctx, station.stationId) ?? "";
+  const rows = shipSupplies(planId).flatMap(({ shop, offer }): SupplyRow[] => {
+    const row = shelfRow(ctx, station.stationId, shop.id, offer);
+    return row
+      ? [[offer.definitionId, row.quantity, row.sinceMicros.toString()]]
+      : [];
+  });
+  return [{ ...station, planId, suppliesJson: JSON.stringify(rows) }];
 }
 
 /** Rounds that a station adds for each weapon once all of them are full, in loads of the weapon. */
@@ -124,6 +138,12 @@ function plan(
   return { ...found, price: sum(room.fits), weapons, spare: room.fits };
 }
 type Rounds = { itemId: string; rounds: number };
+function needJson({ weapons, spare }: ReturnType<typeof plan>) {
+  const need: Record<string, number> = {};
+  for (const { itemId, rounds } of [...weapons, ...spare])
+    need[itemId] = (need[itemId] ?? 0) + rounds;
+  return JSON.stringify(need);
+}
 /** As many of these as go into the magazines that the ship came with and onto its cargo grid. */
 function roomForSpares(
   ctx: Pick<Reader, "db">,
@@ -179,6 +199,8 @@ export function ownShipRearm(ctx: Reader) {
       aboardJson: JSON.stringify(Object.fromEntries(loose)),
       gunPrice: guns.price,
       missilePrice: missiles.price,
+      gunNeedJson: needJson(guns),
+      missileNeedJson: needJson(missiles),
       credits: wallet?.owner.isEqual(actor.owner) ? wallet.credits : 0n,
       canTest,
       unlimited: canTest && !!tester?.enabled,
@@ -186,10 +208,10 @@ export function ownShipRearm(ctx: Reader) {
   ];
 }
 
-/** The ship ammunition in the shops of a station. A place without shops, like the shared depot, has no
- * shelves and gives as much as is paid for. */
+/** The ship ammunition in the shops of a station or on the shelves of a depot. A place with neither
+ * gives as much as is paid for. */
 function ammoShelves(ctx: Context, stationId: string) {
-  const plan = ctx.db.stationPlanHost?.stationId.find(stationId)?.planId;
+  const plan = tradingPlanOf(ctx, stationId);
   if (!plan) return undefined;
   const shelves = stockedShelves(ctx, stationId, plan).filter(
     ({ offer }) => offer.goods === "ship-ammo" && offer.quality === "common",

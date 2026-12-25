@@ -1,4 +1,6 @@
-import { isStalePower } from "./pilot-power";
+import { isStalePower, SEAT_RETRY_MS } from "./pilot-power";
+/** The server may be behind for this long before the pilot hears of it. */
+const BEHIND_MS = 400;
 /** This long without any answer, a connection counts as dead. */
 const STALLED_MS = 8_000;
 const DAMAGE_UPDATE = "Ship systems recalculating after damage";
@@ -38,30 +40,16 @@ export function createIntentTransmitter<T extends object>(options: {
     at: number;
     piloting: boolean;
     acknowledged: boolean;
-    powerTick?: bigint;
   };
   let previous: Attempt | undefined;
   let pending = new Set<Attempt>();
   let currentConnection: T | undefined;
   let failedUntil = 0;
-  let stale:
-    | {
-        tick: bigint | undefined;
-        damage: boolean;
-        since: number;
-        count: number;
-        error: unknown;
-      }
-    | undefined;
+  let stale: { since: number; at: number; error: unknown } | undefined;
   let stalled = false;
   let disposed = false;
   return {
-    offer(
-      connection: T,
-      intent: MovementIntent,
-      piloting = false,
-      powerTick?: bigint,
-    ) {
+    offer(connection: T, intent: MovementIntent, piloting = false) {
       if (disposed) return false;
       const now = options.now();
       if (currentConnection !== connection) {
@@ -77,22 +65,16 @@ export function createIntentTransmitter<T extends object>(options: {
       // current controls. A release/brake can go through immediately.
       if (!piloting || !moving(intent)) stale = undefined;
       if (stale) {
-        if (
-          (!stale.damage && powerTick === undefined) ||
-          now - stale.since >= 400
-        ) {
+        if (now - stale.since >= BEHIND_MS) {
           const error = stale.error;
           stale = undefined;
           failedUntil = now + 1000;
           options.onError(error);
           return false;
         }
-        // The power view can temporarily disappear during a damage rebuild.
-        if (
-          powerTick === undefined ||
-          (stale.tick !== undefined && powerTick <= stale.tick)
-        )
-          return false;
+        // Two world steps later power is solved again. The row of the power says so only when one
+        // of its figures changes.
+        if (now - stale.at < SEAT_RETRY_MS) return false;
       }
       const isIdle = !piloting && idle(intent);
       if (previous && same(previous.intent, intent)) {
@@ -117,7 +99,6 @@ export function createIntentTransmitter<T extends object>(options: {
         at: now,
         piloting,
         acknowledged: false,
-        powerTick,
       };
       const batch = pending;
       batch.add(attempt);
@@ -139,21 +120,13 @@ export function createIntentTransmitter<T extends object>(options: {
             batch.delete(attempt);
             if (disposed || pending !== batch || previous !== attempt) return;
             previous = undefined;
-            const damage = isDamageUpdate(error);
             if (
               attempt.piloting &&
               moving(attempt.intent) &&
-              (damage ||
-                (attempt.powerTick !== undefined && isStalePower(error))) &&
-              (stale?.count ?? 0) < 3
+              (isDamageUpdate(error) || isStalePower(error))
             ) {
-              stale = {
-                tick: attempt.powerTick,
-                damage,
-                since: stale?.since ?? options.now(),
-                count: (stale?.count ?? 0) + 1,
-                error,
-              };
+              const at = options.now();
+              stale = { since: stale?.since ?? at, at, error };
               return;
             }
             stale = undefined;

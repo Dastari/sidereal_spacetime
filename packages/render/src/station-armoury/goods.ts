@@ -36,7 +36,6 @@ import {
   type CompiledStation,
   wingToStation,
 } from "@sidereal/sim/station-structure";
-import { compactGeometry } from "../compact-geometry";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
 import {
   bounds,

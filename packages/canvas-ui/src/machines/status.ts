@@ -169,7 +169,9 @@ function full(v: MachineView): MachineStop {
       return {
         tone,
         title: `${link.other.name} is full`,
-        advice: `It takes no more ${name}. Use some there, or connect another machine.`,
+        advice: link.other.crate
+          ? `It takes no more ${name}. Take some out.`
+          : `It takes no more ${name}. Use some there, or connect another machine.`,
       };
   }
   return {

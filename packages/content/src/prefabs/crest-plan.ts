@@ -25,7 +25,7 @@ import {
 
 const locker = "shipyard.equipment.wall-locker";
 const bed = "shipyard.equipment.medical-bed";
-const bench = "pale-studless.console.standard";
+const bench = "cabin.workbench";
 const crate = "cargo.standard.medium";
 
 const OUTLINE: Pt[] = [
@@ -40,6 +40,7 @@ const OUTLINE: Pt[] = [
 ];
 export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.m.crest-plan",
+  revision: 2,
   name: "Orion Crest",
   description:
     "Corvette built on one line of sight: from the command seat you see the core turn at the far end of the way.",
@@ -77,10 +78,10 @@ export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
       room("eng", "ENGINEERING", "engineering", [0, -5, 5, 5]),
       room("way", "CORRIDOR", "corridor", [5, -1, 20, 1]),
       room("med", "MEDBAY", "medbay", [5, -5, 8, -1]),
-      room("shop", "WORKSHOP", "workshop", [8, -5, 12, -1]),
+      room("shop", "WORKSHOP", "workshop", [8, -5, 11, -1]),
       {
-        ...room("hold", "CARGO", "cargo", [12, -5, 16, -1]),
-        cargoGrid: [13, -4, 14.5, -2] as [number, number, number, number],
+        ...room("hold", "CARGO", "cargo", [11, -5, 16, -1]),
+        cargoGrid: [12, -4, 14.5, -2] as [number, number, number, number],
       },
       room("lock", "AIRLOCK", "airlock", [16, -5, 20, -1]),
       room("cells", "QUARTERS", "quarters", [5, 1, 9, 5]),
@@ -99,7 +100,7 @@ export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
     door("d-med", [6, -1], [7, -1]),
     door("d-med-shop", [8, -3], [8, -2]),
     door("d-shop", [9, -1], [11, -1], "door.sliding"),
-    door("d-shop-hold", [12, -4], [12, -2], "door.blast"),
+    door("d-shop-hold", [11, -4], [11, -2], "door.blast"),
     door("d-hold", [13, -1], [15, -1], "door.blast"),
     door("d-hold-lock", [16, -3], [16, -2], "door.airlock"),
     door("d-lock", [17, -1], [19, -1], "door.airlock"),
@@ -136,7 +137,6 @@ export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
     module("life", "life-support.md", [0, 4], "starboard"),
     module("battery", "battery.md", [2, 3], "starboard"),
     module("engineer", "console.engineering.sm", [3, 4], "port"),
-    module("ammo", "magazine.ballistic.md", [8, -5], "port"),
     module("bunk-a", "crew-bunk.sm", [5, 4], "starboard"),
     module("bunk-b", "crew-bunk.sm", [7, 4], "starboard"),
     module("bunk-c", "crew-bunk.sm", [18, 4], "starboard"),
@@ -155,7 +155,8 @@ export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
     ...commandPost([24, -0.5]),
     fixture("sickbed-1", bed, [5.2, -4.8], "port"),
     fixture("cabinet-1", locker, [7.3, -3.65], "aft"),
-    fixture("bench-1", bench, [10.25, -4.8], "starboard"),
+    fixture("bench-1", bench, [8.25, -4.8], "port"),
+    fixture("tools", locker, [9.85, -4.8], "port"),
     fixture("crate-1", crate, [14.8, -3.9], "aft"),
     fixture("locker-1", locker, [7.65, 1.2], "port"),
     fixture("suits-1", "cabin.locker.suit", [19.3, -4.75], "aft"),
@@ -188,7 +189,7 @@ export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
       outer: "hold-outer",
       normal: "starboard",
       hullButton: [12.5, -5],
-      lockButton: [12, -4.5, "fore"],
+      lockButton: [11, -4.5, "fore"],
       hallButton: [12.5, -1],
       hallNormal: "port",
     },

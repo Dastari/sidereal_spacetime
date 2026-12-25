@@ -6,7 +6,7 @@ import {
   createStationMap,
   type StationMapQuestPin,
 } from "@sidereal/canvas-ui/station-map";
-import type { StationPlan } from "@sidereal/content/station-plan";
+import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
 import {
   stationGuide,
   stationWays,
@@ -14,6 +14,7 @@ import {
   type StationWays,
   type WayPlace,
 } from "@sidereal/content/station-wayfinding";
+import { stationDoorstep } from "@sidereal/sim/station-doorstep";
 import {
   hostedStation,
   stationToWing,
@@ -29,12 +30,29 @@ function waysOf(plan: StationPlan) {
   if (!ways) known.set(plan, (ways = stationWays(plan)));
   return ways;
 }
+/** The room that the lift somebody stands in opens to on this deck. Up there it hangs in a void. */
+function liftRoom(plan: StationPlan, deck: number, spot: StationPoint) {
+  for (const { wing: id, rect, stops } of plan.links) {
+    const stop = stops.find((s) => s.deck === deck && s.side),
+      wing = stop && plan.wings.find((w) => w.id === id);
+    if (!stop || !wing) continue;
+    const [x, y] = stationToWing(wing, spot);
+    if (x > rect[0] && x < rect[2] && y > rect[1] && y < rect[3])
+      return plan.rooms.find((r) => r.id === stop.room);
+  }
+}
 function placeOf({ station: row, deck, x, y }: StationSpot) {
   const station = hostedStation(row),
-    room = station?.roomAt(deck, x, y),
+    inside = station?.roomAt(deck, x, y),
+    // On the gangway from their ship: as if at its end.
+    step =
+      station && !inside ? stationDoorstep(station, deck, [x, y]) : undefined,
+    room =
+      (station && liftRoom(station.plan, deck, [x, y])) ??
+      (step ? station?.roomAt(deck, ...step) : inside),
     wing = station?.plan.wings.find(({ id }) => id === room?.wing);
   if (!station || !room || !wing) return undefined;
-  const at = stationToWing(wing, [x, y]);
+  const at = stationToWing(wing, step ?? [x, y]);
   const here: WayPlace = { wing: wing.id, deck, room: room.id, at };
   return { plan: station.plan, here };
 }
