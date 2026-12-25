@@ -426,6 +426,27 @@ function selectFairActiveSlice<
   return selected.sort(byFairness);
 }
 
+/** The same flight, never told to go faster than `mps`. A faster ship brakes with its own drives. */
+function noFasterThan(
+  c: SystemFlightControl,
+  mps: number,
+): SystemFlightControl {
+  const speed = c.desired ? Math.hypot(c.desired.vx, c.desired.vy) : 0,
+    share = speed > mps ? mps / speed : 1;
+  return {
+    ...c,
+    maxForwardSpeed: Math.min(c.maxForwardSpeed, mps),
+    maxReverseSpeed: Math.min(c.maxReverseSpeed, mps),
+    ...(c.desired && {
+      desired: {
+        ...c.desired,
+        vx: c.desired.vx * share,
+        vy: c.desired.vy * share,
+      },
+    }),
+  };
+}
+
 /** One invocation per fixed world tick/system, never once per observer or ship.
  * All ship inertia, hull offsets and control inputs come from compiled authority.
  * Persisted motion retains the authored origin while contacts advance the COM.
@@ -482,6 +503,8 @@ export function stepSharedWorld(
       hullM: number,
       lookM: number,
     ): readonly TransitObstacle[];
+    /** The highest speed where the ship is, m/s. Infinity where the map sets none. */
+    speedLimit?(ship: ShipMotionRow): number;
     /** Fixed obstacles (e.g. procedural field rocks) checked per mover outside the 64-body island. */
     fixedObstaclesForMover?(
       systemId: string,
@@ -1077,6 +1100,9 @@ export function stepSharedWorld(
           controls.push(inField ? control : drive.control);
         }
       } else controls.push(control);
+      const limit = hooks.speedLimit?.(ship) ?? Infinity;
+      if (enabled && limit < Infinity)
+        controls.push(noFasterThan(controls.pop()!, limit));
       if (
         !cached &&
         !flightDirty &&
@@ -1124,11 +1150,16 @@ export function stepSharedWorld(
         lost &&
         (transit.holdTicks ?? 0) < TRANSIT_HOLD_TICKS &&
         !!hooks.transit?.holds?.(ship.shipId, transit.characterId);
+      const slow = (hooks.speedLimit?.(ship) ?? Infinity) < ceiling;
       const ending =
         lost && !hold
           ? "Drive offline"
           : transit.ending ||
-            (held ? "" : byAutopilot ? LET_GO : "Helm control lost");
+            (!held && !byAutopilot
+              ? "Helm control lost"
+              : held && !slow
+                ? ""
+                : LET_GO);
       const steers =
         held && drive && !falls && !byAutopilot && age < 300000n && !!input;
       flights.set(ship.shipId, {

@@ -95,3 +95,38 @@ it("shows lightning as often as asked and never three flashes in a second", () =
   expect(strikes.size / 20).toBeLessThan(17);
   expect(peaks.filter((t, i) => i > 1 && t - peaks[i - 2]! < 1)).toEqual([]);
 });
+
+it("a belt and a whole ring change space along the rocks, not in the middle", () => {
+  const rocks = {
+      ...{ x: 0, y: 0, height: 0, width: 8000, length: 8000, depth: 60 },
+      ...{ procedural: true, density: 20, seed: 1 },
+      ...{ minRadius: 5, maxRadius: 10, resources: [] },
+      ambience: { fog: { density: 0.8 } },
+    },
+    region = spaceRegion({
+      ...newSystemMap("test"),
+      radius: 100_000,
+      fields: [
+        {
+          ...{ ...rocks, id: "ring", name: "Ring", shape: "ring" },
+          ...{ innerRadius: 3000, outerRadius: 4000, vertices: [] },
+        },
+        {
+          ...{ ...rocks, id: "belt", name: "Belt", shape: "belt" },
+          ...{ x: 20_000, beltWidth: 800 },
+          vertices: [
+            { x: 0, y: -5000 },
+            { x: 0, y: 0 },
+            { x: 5000, y: 0 },
+          ],
+        },
+      ],
+    }),
+    fog = (x: number, y: number) =>
+      prepareAmbience(region)({ x, y, height: 0 }).fog.density;
+  expect(fog(0, 3500)).toBeCloseTo(0.8);
+  expect(fog(0, 0)).toBe(0);
+  expect(fog(20_000, -2500)).toBeCloseTo(0.8);
+  expect(fog(22_500, 0)).toBeCloseTo(0.8);
+  expect(fog(22_500, -2500)).toBe(0);
+});

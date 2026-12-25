@@ -165,7 +165,11 @@ import {
   setStarterPrefab,
 } from "./ship-policy";
 import { systemZone, shipZoneState, shipZoneProjection } from "./zone-tables";
-import { stepZones, ownShipZones as readOwnShipZones } from "./zones";
+import {
+  areaRulesReader,
+  stepZones,
+  ownShipZones as readOwnShipZones,
+} from "./zones";
 import {
   systemMapDefinition,
   fieldAsteroid,
@@ -2529,6 +2533,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         }
       : orders;
     const hasRunningDark = ctx.db.shipRunningDark.count() > 0n;
+    const areaRules = areaRulesReader(ctx.db);
     const hasVents = ctx.db.engineVent.count() > 0n;
     const hasPushed = ctx.db.pushedPart.count() > 0n;
     const hasBerths = ctx.db.defensePlatformBerth.count() > 0n;
@@ -2668,6 +2673,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             : isShipInTheLight(ctx.db, shipId),
         fixedBodies: (systemId, movers) =>
           stationHull.stationBodies(ctx.db, systemId, movers),
+        speedLimit: (ship) => areaRules(ship).speedLimitMs,
         cruiseObstacles: (systemId, ship, hullM, lookM) =>
           cruiseObstacles(ctx.db, systemId, ship, hullM, lookM),
         fixedObstaclesForMover: (systemId, mover) =>
