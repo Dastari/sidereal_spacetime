@@ -1,6 +1,7 @@
 /**
- * Write `.br` and `.gz` sidecars beside compressible files in a built app
- * directory so delivery never re-encodes a release per request.
+ * Write `.br` sidecars beside compressible files in a built app directory so
+ * delivery never re-encodes a release per request. Every browser takes Brotli
+ * from the public address; for anything else delivery makes gzip as it sends.
  *
  *   node scripts/precompress_assets.mjs apps/client/dist
  *
@@ -21,19 +22,12 @@ import {
 } from "node:fs/promises";
 import { extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  brotliCompress,
-  brotliDecompress,
-  constants,
-  gzip,
-  gunzip,
-} from "node:zlib";
+import { brotliCompress, brotliDecompress, constants } from "node:zlib";
 import { promisify } from "node:util";
 import { COMPRESSIBLE } from "./glb_delivery.mjs";
 
 const brotli = promisify(brotliCompress);
-const gz = promisify(gzip);
-const decode = { ".br": promisify(brotliDecompress), ".gz": promisify(gunzip) };
+const unbrotli = promisify(brotliDecompress);
 // Shared across simultaneous precompress calls, not only the four workers in one call.
 const inFlight = new Map();
 const MIN_BYTES = 1024;
@@ -50,22 +44,18 @@ async function* walk(folder) {
 }
 
 async function encode(bytes, extension) {
-  // Large meshes favour a faster brotli level; text and small files get the best ratio.
+  // The largest meshes favour a faster brotli level; everything else gets the best ratio.
   const quality = bytes.length > 8 * 1024 * 1024 ? 9 : 11;
-  const [br, zipped] = await Promise.all([
-    brotli(bytes, {
-      params: {
-        [constants.BROTLI_PARAM_QUALITY]: quality,
-        [constants.BROTLI_PARAM_SIZE_HINT]: bytes.length,
-        [constants.BROTLI_PARAM_MODE]:
-          extension === ".glb" || extension === ".wasm" || extension === ".snp"
-            ? constants.BROTLI_MODE_GENERIC
-            : constants.BROTLI_MODE_TEXT,
-      },
-    }),
-    gz(bytes, { level: 9 }),
-  ]);
-  return { ".br": br, ".gz": zipped };
+  return brotli(bytes, {
+    params: {
+      [constants.BROTLI_PARAM_QUALITY]: quality,
+      [constants.BROTLI_PARAM_SIZE_HINT]: bytes.length,
+      [constants.BROTLI_PARAM_MODE]:
+        extension === ".glb" || extension === ".wasm" || extension === ".snp"
+          ? constants.BROTLI_MODE_GENERIC
+          : constants.BROTLI_MODE_TEXT,
+    },
+  });
 }
 
 async function publish(cached, output) {
@@ -79,51 +69,41 @@ async function publish(cached, output) {
   }
 }
 
-async function cachedEncodings(cache, key, bytes, extension) {
-  const location = join(resolve(cache), key);
-  let work = inFlight.get(location);
+async function cachedEncoding(cache, key, bytes, extension) {
+  const cached = join(resolve(cache), key) + ".br";
+  let work = inFlight.get(cached);
   if (!work) {
     work = (async () => {
-      let encoded;
-      const outputs = {};
-      for (const suffix of [".br", ".gz"]) {
-        const cached = location + suffix;
-        let output;
-        try {
-          output = await readFile(cached);
-        } catch (error) {
-          if (error.code !== "ENOENT") throw error;
-        }
-        if (output) {
-          try {
-            // Old builds could publish a truncated entry. A decode alone does not prove
-            // Brotli content identity; require the source hash for both encodings.
-            const decoded = await decode[suffix](output);
-            if (createHash("sha256").update(decoded).digest("hex") !== key)
-              output = undefined;
-          } catch {
-            output = undefined;
-          }
-        }
-        if (!output) {
-          encoded ??= await encode(bytes, extension);
-          output = encoded[suffix];
-          await publish(cached, output);
-        }
-        outputs[suffix] = output;
+      let output;
+      try {
+        output = await readFile(cached);
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
       }
-      return outputs;
+      if (output)
+        try {
+          // Old builds could publish a truncated entry. A decode alone does not prove
+          // Brotli content identity; require the source hash.
+          const decoded = await unbrotli(output);
+          if (createHash("sha256").update(decoded).digest("hex") === key)
+            return output;
+        } catch {
+          // Made again below.
+        }
+      output = await encode(bytes, extension);
+      await publish(cached, output);
+      return output;
     })();
-    inFlight.set(location, work);
+    inFlight.set(cached, work);
   }
   try {
     return await work;
   } finally {
-    if (inFlight.get(location) === work) inFlight.delete(location);
+    if (inFlight.get(cached) === work) inFlight.delete(cached);
   }
 }
 
-/** @returns {Promise<{files:number, sidecars:number, bytes:number, brotli:number}>} bytes/brotli count files that gained a .br sidecar. */
+/** @returns {Promise<{files:number, sidecars:number, bytes:number, brotli:number}>} bytes/brotli count files that gained a sidecar. */
 export async function precompress(folder, { cache = defaultCache() } = {}) {
   const root = resolve(folder);
   await mkdir(cache, { recursive: true });
@@ -144,20 +124,15 @@ export async function precompress(folder, { cache = defaultCache() } = {}) {
       if (info.size < MIN_BYTES) continue;
       const bytes = await readFile(file);
       const key = createHash("sha256").update(bytes).digest("hex");
-      const encoded = await cachedEncodings(cache, key, bytes, extension);
-      for (const suffix of [".br", ".gz"]) {
-        const output = encoded[suffix];
-        if (output.length > bytes.length * (1 - MIN_SAVING)) continue;
-        // Use the verified in-memory representation; no second read of a mutable cache path.
-        await writeFile(file + suffix, output);
-        // Delivery trusts a sidecar only when it is not older than its source.
-        await utimes(file + suffix, info.atime, new Date(info.mtimeMs + 1000));
-        summary.sidecars++;
-        if (suffix === ".br") {
-          summary.bytes += bytes.length;
-          summary.brotli += output.length;
-        }
-      }
+      const output = await cachedEncoding(cache, key, bytes, extension);
+      if (output.length > bytes.length * (1 - MIN_SAVING)) continue;
+      // Use the verified in-memory representation; no second read of a mutable cache path.
+      await writeFile(file + ".br", output);
+      // Delivery trusts a sidecar only when it is not older than its source.
+      await utimes(file + ".br", info.atime, new Date(info.mtimeMs + 1000));
+      summary.sidecars++;
+      summary.bytes += bytes.length;
+      summary.brotli += output.length;
     }
   }
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));

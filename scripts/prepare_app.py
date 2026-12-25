@@ -117,6 +117,12 @@ UNPUBLISHED_PATTERNS = (
     "equipment/contact-sheet.png",
     "equipment/icons/contact-sheet.png",
 )
+# Pictures of the sky the game loads as WebP; only the map editor of the dashboard
+# still asks for the originals.
+DASHBOARD_ONLY_FILES = (
+    "environment/orion-veil-v1.png",
+    "environment/veil-nebula-v1.png",
+)
 ASSET_REFERENCE = re.compile(r'"/assets/([^"?#]+)')
 
 
@@ -172,6 +178,22 @@ def published_runtime_entries(
     return PUBLISHED_RUNTIME
 
 
+def superseded_crew_files(root: Path = ROOT) -> set[str]:
+    """Crew files that later revisions replaced: `crewStudyUrl` never names the old ones.
+
+    Refitted bodies and garments come from the refit, all animations from their own pack.
+    """
+    content = root / "packages/content/src"
+    names = ("crew-study", "crew-refit", "crew-anims")
+    if not all((content / f"{name}.catalog.json").is_file() for name in names):
+        return set()
+    study, refit, anims = (
+        json.loads((content / f"{name}.catalog.json").read_text()) for name in names
+    )
+    old = {f"crew/{study['revision']}/{file}" for file in (*refit["files"], *anims["packs"])}
+    return old | {f"crew/{refit['revision']}/{file}" for file in anims["packs"]}
+
+
 _TEMP_PREFIX = ".prepare-tmp-"
 _INLINE_COMPARE_BYTES = 65536
 
@@ -200,6 +222,9 @@ def _collect_published_files(
                     desired[relative] = folder_path / name
         else:
             raise FileNotFoundError(f"Published runtime entry missing: {entry}")
+    if app == "client":
+        for unused in (*DASHBOARD_ONLY_FILES, *superseded_crew_files(resolved_root)):
+            desired.pop(unused, None)
     return desired
 
 

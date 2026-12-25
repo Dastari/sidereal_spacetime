@@ -13,6 +13,7 @@ from prepare_app import (
     check_references,
     prepare,
     published_runtime_entries,
+    superseded_crew_files,
 )
 
 ASSET_LITERAL = re.compile(r'["\'`](/assets/[^"\'`\s]+)')
@@ -293,6 +294,14 @@ class PrepareAppTests(unittest.TestCase):
             released.update(pin["sha256"] for pin in cabin["pieces"])
             self.assertEqual({p.stem for p in (public / "ship-components/fleet/plain").glob("*.bin")}, released)
             self.assertFalse(list(public.rglob("orbital.kit.gz")))
+            # Replaced crew files are gone, and what replaced them is there.
+            old = superseded_crew_files(ROOT)
+            self.assertIn("crew/refit-r002/anim/crew-anims.glb", old)
+            for file in old:
+                self.assertFalse((public / file).exists(), file)
+            for file in ("crew/anims-r001/anim/crew-anims.glb", "crew/refit-r002/crew-body.glb",
+                         "crew/refit-r002/parts/outfits/gloves.black@narrow.glb"):
+                self.assertTrue((public / file).is_file(), file)
 
     def test_repeat_prepare_syncs_in_place_without_replacing_unchanged_tree(self):
         with tempfile.TemporaryDirectory() as folder:
