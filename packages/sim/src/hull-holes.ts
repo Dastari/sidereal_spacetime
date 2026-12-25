@@ -24,7 +24,7 @@ import {
 export const HOLE_WIDTH_M = 0.25;
 export const HOLES_PER_METRE = 4;
 /** A hit this close to a damaged, still closed place lands on it (m). */
-export const GATHER_M = 0.5;
+export const GATHER_M = HOLE_WIDTH_M;
 /** One hit never opens more holes than this. */
 export const MAX_HOLES_PER_HIT = HOLES_PER_METRE;
 

@@ -5,7 +5,11 @@ import {
   planRectToShip,
   prefabShipObjects,
 } from "@sidereal/sim/prefab-deck-objects";
-import { createHandRepairClock, shipTroubles } from "./ship-trouble";
+import {
+  createHandRepairClock,
+  droneRepair,
+  shipTroubles,
+} from "./ship-trouble";
 import { nearestRoom } from "./ship-repair-fit";
 
 const doc = prefabById("fed.s.wren")!,
@@ -119,4 +123,43 @@ test("the clock of a repair runs from its arrival and tells once how it ended", 
   expect(clock.read({ ...idle, sequence: 5n, outcome: "done" }, "me")).toEqual({
     ended: { at: 14000, text: "Repair finished", good: true },
   });
+});
+
+test("drones are offered only where there are some, and say what they wait for", () => {
+  const at = {
+      own: true,
+      docked: false,
+      mounts: [{ component: "reactor.md" }],
+    },
+    bay = { ...at, mounts: [{ component: "drone-bay.md" }] };
+  expect(droneRepair(undefined, at)).toBeUndefined();
+  expect(droneRepair(undefined, { ...at, docked: true })?.order).toBe("send");
+  expect(droneRepair(undefined, bay)?.order).toBe("send");
+  expect(droneRepair(undefined, { ...bay, own: false })).toBeUndefined();
+
+  const queue = {
+    currentStep: 1,
+    totalSteps: 5,
+    currentLabel: "Repair hull [6, 2]",
+    status: "active",
+    statusReason: "",
+  };
+  expect(droneRepair(queue, bay)).toMatchObject({
+    detail: "Repair 2 of 5",
+    order: "stop",
+  });
+  const short = {
+    ...queue,
+    status: "paused_missing_material",
+    statusReason: "Bring alloy",
+  };
+  expect(droneRepair(short, bay)).toMatchObject({
+    detail: "Bring alloy",
+    waiting: true,
+    order: "resume",
+  });
+  // The same drones build: then this is no repair.
+  expect(
+    droneRepair({ ...queue, currentLabel: "Build hull [1, 1]" }, bay),
+  ).toBeUndefined();
 });
