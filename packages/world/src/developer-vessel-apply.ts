@@ -79,7 +79,13 @@ import {
   VESSEL_BLUEPRINT_PREFIX,
   prefabFromBlueprint,
 } from "./developer-draft-vessel";
-import { forgetMoments, shipRows, takeRows, type Row } from "./developer-rows";
+import {
+  forgetMoments,
+  putRows,
+  shipRows,
+  takeRows,
+  type Row,
+} from "./developer-rows";
 import { shipsDockedTo } from "./eva-docking";
 import { LINE_ABOARD } from "./factory-floor-space";
 import { itemDefinitions } from "./item-definitions";
@@ -95,7 +101,12 @@ import {
   type ShipMotionRow,
 } from "./ship-motion";
 import { archiveRow } from "./ship-operator";
-import { dropCompactShown, settleShip, tanksOf } from "./ship-running";
+import {
+  devicesOf,
+  dropCompactShown,
+  settleShip,
+  tanksOf,
+} from "./ship-running";
 import { serviceStation } from "./ship-service-station";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { berthClaimOf } from "./station-berths";
@@ -963,16 +974,16 @@ export function applyPublishedShipDesign(
     after.mounts.flatMap((m) => [m.id, `mount:${m.id}`]),
   );
   const oldPowerInstall = db.shipPowerInstallation.shipId.find(shipId);
-  const survivingPowerDevices = [
-    ...db.shipPowerDevice.by_ship.filter(shipId),
-  ].filter((d) => survivingMountIds.has(d.mountId));
+  const survivingPowerDevices = devicesOf(db, shipId).filter((d) =>
+    survivingMountIds.has(d.mountId),
+  );
   const survivingDeviceIds = new Set(survivingPowerDevices.map((d) => d.id));
   const survivingSwitches = [
     ...db.shipDeviceSwitch.by_ship.filter(shipId),
   ].filter((s) => survivingDeviceIds.has(s.deviceId));
-  const survivingPropellant = [
-    ...db.shipPropellant.by_ship.filter(shipId),
-  ].filter((p) => survivingDeviceIds.has(p.id));
+  const survivingPropellant = tanksOf(db, shipId).filter((p) =>
+    survivingDeviceIds.has(p.id),
+  );
 
   const snap = shipRows(ctx, shipId, captain?.id);
   const rowsByTable = snap.rows;
@@ -1038,7 +1049,13 @@ export function applyPublishedShipDesign(
   if (oldPowerInstall) db.shipPowerInstallation.insert(oldPowerInstall);
   for (const row of survivingPowerDevices) db.shipPowerDevice.insert(row);
   for (const row of survivingSwitches) db.shipDeviceSwitch.insert(row);
-  for (const row of survivingPropellant) db.shipPropellant.insert(row);
+  putRows(
+    ctx,
+    survivingPropellant.map((row) => ({
+      table: "shipPropellant",
+      row: row as Row,
+    })),
+  );
 
   // Rebuild ship via existing trusted installPrefabShip authority path.
   installPrefabShip(
