@@ -4,6 +4,7 @@
  */
 import type { GateFares, GateLook } from "@sidereal/content/jump-gates";
 import { HOME_SYSTEM } from "@sidereal/content/star-systems";
+import { jumpTravelMicros } from "./jump-travel";
 import type { TransitPhaseDurationsMicros } from "./transit-gate";
 
 export interface GatePose {
@@ -17,30 +18,37 @@ export interface GateMotion extends GatePose {
 }
 /** Speed at which the pilot has the helm again. */
 const FREE_MS = 8;
-/** Time in the other space, after the gate has brought the ship into the light. */
-const TRAVEL_S = 5.2,
-  EXIT_S = 1.5;
-export const gateDurations = ({
-  light,
-}: GateLook): Partial<TransitPhaseDurationsMicros> => ({
-  transitMicros: BigInt(Math.round((light.pullS + TRAVEL_S) * 1e6)),
+const EXIT_S = 1.5;
+/** The gate brings the ship into the light first; from there on it is in the other space. */
+export const gateDurations = (
+  { light }: GateLook,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): Partial<TransitPhaseDurationsMicros> => ({
+  alignmentMicros: 500_000n,
+  minChargingMicros: 4_000_000n,
+  transitMicros:
+    BigInt(Math.round(light.pullS * 1e6)) +
+    jumpTravelMicros(Math.hypot(to.x - from.x, to.y - from.y)),
   exitMicros: BigInt(EXIT_S * 1e6),
 });
 
 /** The ship stays in the light while its way out is not free, but not for ever. */
 const LONGER_MICROS = 1_000_000n,
-  LONGEST_MICROS = 16_000_000n;
+  LONGEST_MICROS = 10_000_000n;
 /** Before the light at the other gate begins, so that it never begins twice. */
 const DECIDE_MICROS = 1_300_000n;
-/** How long the flight through the light takes, asked at each step of the world. */
+/** How long the flight through the light takes, asked at each step of the world. `plannedMicros`: what it
+ * would take with a free way out. */
 export function gateFlightMicros(
   elapsedMicros: bigint,
   lengthMicros: bigint,
+  plannedMicros: bigint,
   wayOutFree: () => boolean,
 ): bigint {
   return lengthMicros - elapsedMicros > DECIDE_MICROS ||
     elapsedMicros >= lengthMicros ||
-    lengthMicros + LONGER_MICROS > LONGEST_MICROS ||
+    lengthMicros + LONGER_MICROS > plannedMicros + LONGEST_MICROS ||
     wayOutFree()
     ? lengthMicros
     : lengthMicros + LONGER_MICROS;
