@@ -723,6 +723,7 @@ import * as stationPowerTables from "./station-power-tables";
 import * as stationDefenceTables from "./station-defence-tables";
 import * as stationDefence from "./station-defence";
 import { stepStationGuns } from "./station-guns";
+import { stepStationGunStores } from "./station-gun-stores";
 import * as stationDocking from "./station-docking";
 import * as stationDockingTables from "./station-docking-tables";
 import * as stationAirlock from "./station-airlock";
@@ -2780,6 +2781,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     shipMountActivations.stepWeaponCooling(ctx, previous?.last);
     shipMountActivations.stepRailCharges(ctx);
     ammoStores.stepAmmoStores(ctx, previous?.last);
+    stepStationGunStores(ctx, previous?.last);
     missiles.stepMissileFlights(ctx);
     rockShots.stepRockShots(ctx);
     stationHatches.stepStationHatches(ctx);
