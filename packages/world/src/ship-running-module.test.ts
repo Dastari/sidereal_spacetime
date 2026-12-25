@@ -16,11 +16,7 @@ import {
   createWorldTestContext,
   type TestSession,
 } from "./module-test-harness";
-import {
-  FED_BASTION_PIN,
-  FED_WREN_PIN,
-  type PinnedPrefabShip,
-} from "./prefab-ship-pins";
+import { FED_WREN_PIN, type PinnedPrefabShip } from "./prefab-ship-pins";
 import { shipPrefabBinding } from "./ship-logic";
 import {
   allShipMotions,
@@ -419,21 +415,15 @@ function differences(a: any, b: any, path = ""): string[] {
     : [`${path}: ${String(a).slice(0, 200)} not ${String(b).slice(0, 200)}`];
 }
 
-test.each([
-  ["Wren", FED_WREN_PIN, 5581],
-  ["Bastion", FED_BASTION_PIN, 5582],
-] as const)(
-  "%s: copying the figures out of the wide rows changes nothing in a flight",
-  (name, pin, seed) => {
-    const small = flight(pin, false, seed);
-    const out = process.env.SIDEREAL_FLIGHT_STORY;
-    if (out) writeFileSync(`${out}-${name}.json`, JSON.stringify(small));
-    if (out) return;
-    expect(small.told.phase).toBe("docked");
-    // Without fuel the pilot is refused; before that only for a moment after the hit.
-    expect(small.told.refused).toBeLessThan(5);
-    const copied = flight(pin, true, seed);
-    expect(differences(copied, small).slice(0, 20)).toEqual([]);
-  },
-  300_000,
-);
+/** One ship: a larger one goes through the same code. */
+test("copying the figures out of the wide rows changes nothing in a flight", () => {
+  const small = flight(FED_WREN_PIN, false, 5581);
+  const out = process.env.SIDEREAL_FLIGHT_STORY;
+  if (out) writeFileSync(`${out}-Wren.json`, JSON.stringify(small));
+  if (out) return;
+  expect(small.told.phase).toBe("docked");
+  // Without fuel the pilot is refused; before that only for a moment after the hit.
+  expect(small.told.refused).toBeLessThan(5);
+  const copied = flight(FED_WREN_PIN, true, 5581);
+  expect(differences(copied, small).slice(0, 20)).toEqual([]);
+}, 300_000);

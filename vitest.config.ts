@@ -152,6 +152,8 @@ export default defineConfig({
     // test takes over the usual 5 s without being wrong.
     testTimeout: 30_000,
     hookTimeout: 30_000,
+    // The module test plugin asks for this too, but a project does not get it from there.
+    server: { deps: { inline: ["spacetimedb"] } },
     projects: [
       {
         extends: true,

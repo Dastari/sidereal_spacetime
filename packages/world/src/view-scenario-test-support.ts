@@ -44,6 +44,38 @@ export function answer(name: string, ctx: object) {
     .join("\n");
 }
 
+/**
+ * Asks views what they show, with and without some tables. A view that never looks at one of them
+ * cannot differ, so it is asked once.
+ */
+export function comparing(ctx: any, hidden: readonly string[]) {
+  let looked = false;
+  const noting = {
+    ...ctx,
+    db: Object.create(
+      ctx.db,
+      Object.fromEntries(
+        hidden.map((table) => [
+          table,
+          { get: () => ((looked = true), ctx.db[table]) },
+        ]),
+      ),
+    ),
+  };
+  const without = {
+    ...ctx,
+    db: Object.create(
+      ctx.db,
+      Object.fromEntries(hidden.map((table) => [table, { value: undefined }])),
+    ),
+  };
+  return (name: string) => {
+    looked = false;
+    const now = answer(name, noting);
+    return { now, same: !looked || now === answer(name, without) };
+  };
+}
+
 export interface ScenarioMoment {
   world: WorldTestContext;
   sessions: Record<"owner" | "guest" | "stranger", TestSession>;

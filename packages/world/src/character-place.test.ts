@@ -5,26 +5,21 @@ import { syncSight } from "./character-sight";
 import {
   type ScenarioMoment,
   VIEW_NAMES,
-  answer,
+  comparing,
   playViewScenario,
   show,
 } from "./view-scenario-test-support";
 
 /** Views read the plain rows when the database has no remembered ones, as before #498 and #512. */
-function withoutPlaces(ctx: any) {
-  return {
-    ...ctx,
-    db: Object.create(ctx.db, {
-      characterPlace: { value: undefined },
-      characterSight: { value: undefined },
-      shipPlace: { value: undefined },
-      shipCell: { value: undefined },
-      systemPlace: { value: undefined },
-      spaceContacts: { value: undefined },
-      shipPowerLevel: { value: undefined },
-    }),
-  };
-}
+const TABLES = [
+  "characterPlace",
+  "characterSight",
+  "shipPlace",
+  "shipCell",
+  "systemPlace",
+  "spaceContacts",
+  "shipPowerLevel",
+];
 /** Counts how often a view reads the row that changes at every walking step. */
 function watched(ctx: any, read: () => void) {
   const real = ctx.db.character,
@@ -161,12 +156,10 @@ describe("a scenario with an owner, a guest and a stranger", () => {
       }
       for (const [who, session] of Object.entries(sessions)) {
         const ctx = world.harness.viewContext(session.auth);
+        const ask = comparing(ctx, TABLES);
         for (const name of VIEW_NAMES) {
-          const now = show(name, ctx);
-          if (
-            answer(name, ctx) !== answer(name, withoutPlaces(ctx)) ||
-            now.startsWith("threw")
-          )
+          const { now, same } = ask(name);
+          if (!same || now.startsWith("threw"))
             different.push(`${what}: ${name} for ${who}`);
           if (!seen.has(name)) seen.set(name, new Set());
           seen.get(name)!.add(now);

@@ -1,3 +1,4 @@
+// @own-modules: the limits are close, and a body moves a little differently after other bodies.
 import { readFileSync } from "node:fs";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";

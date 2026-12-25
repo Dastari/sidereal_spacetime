@@ -60,9 +60,12 @@ export class TimedSequencer extends BaseSequencer {
   }
 }
 
-/** What a test does to the modules or the globals that the next file would see. */
+/**
+ * What a test does to the modules or the globals that the next file would see. A test that needs
+ * modules nobody used before says `@own-modules` in a comment.
+ */
 const LEAVES_TRACES =
-  /\bvi\.(mock|doMock|stubGlobal|stubEnv|useFakeTimers|setSystemTime|spyOn|resetModules)\b|\bglobalThis(\.\w+|\[[^\]]+\])\s*=[^=]|\bprocess\.env(\.\w+|\[[^\]]+\])\s*=[^=]|\bObject\.(assign|defineProperty)\(\s*(globalThis|\w+\.prototype)\b|\.prototype\.\w+\s*=[^=]/;
+  /@own-modules|\bvi\.(mock|doMock|stubGlobal|stubEnv|useFakeTimers|setSystemTime|spyOn|resetModules)\b|\bglobalThis(\.\w+|\[[^\]]+\])\s*=[^=]|\bprocess\.env(\.\w+|\[[^\]]+\])\s*=[^=]|\bObject\.(assign|defineProperty)\(\s*(globalThis|\w+\.prototype)\b|\.prototype\.\w+\s*=[^=]/;
 
 /** Sorts the test files into those that may share the loaded modules and those that need their own. */
 export function sharedAndOwn(places: readonly string[]) {

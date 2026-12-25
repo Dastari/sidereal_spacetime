@@ -1,3 +1,4 @@
+// @own-modules: other files register more loader extensions.
 import { expect, test } from "vitest";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { registeredGLTFExtensions } from "@babylonjs/loaders/glTF/2.0/glTFLoaderExtensionRegistry";
