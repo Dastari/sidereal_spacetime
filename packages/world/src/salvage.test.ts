@@ -13,6 +13,11 @@ vi.mock("./auth", () => ({
   canConsume: (ctx: { live?: boolean }) => ctx.live !== false,
 }));
 
+vi.mock("./rules/quests", async (original) => ({
+  ...(await original<typeof import("./rules/quests")>()),
+  questDeed: vi.fn(),
+}));
+
 import { SenderError } from "spacetimedb/server";
 import { hullSurfaceAt } from "@sidereal/sim/eva";
 import { SALVAGE_LIMITS } from "@sidereal/sim/salvage";
@@ -28,6 +33,7 @@ import {
   visibleSalvageContainers,
   visibleSalvageItems,
 } from "./salvage";
+import { questDeed } from "./rules/quests";
 import { releaseForDeath } from "./character-death";
 import {
   damageComponent,
@@ -907,6 +913,17 @@ describe("salvage world authority", () => {
     expect(
       [...goods("crate"), ...goods(containerId)].map((i) => i.id).sort(),
     ).toEqual(ids.sort());
+
+    // A job counts the four from the wreck, and none of ore cut from a rock.
+    const counted = vi.mocked(questDeed).mock.calls;
+    expect(counted.map((call) => call.slice(1))).toEqual([
+      ["char-owner", "salvage", 3],
+      ["char-owner", "salvage", 1],
+    ]);
+    for (const { id } of goods("crate")) db.inventoryItem.id.delete(id);
+    db.salvageContainer.id.update({ ...pileRow(), kind: "ore_chunk" });
+    expect(collect(3).moved).toBe(3);
+    expect(counted).toHaveLength(2);
 
     function pileRow() {
       return db.salvageContainer.id.find(id);

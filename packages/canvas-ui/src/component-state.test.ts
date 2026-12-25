@@ -18,6 +18,7 @@ vi.mock("@babylonjs/core/Materials/Textures/dynamicTexture", () => ({
     getContext() {
       return context;
     }
+    update() {}
   },
 }));
 vi.mock("@babylonjs/core/Layers/layer", () => ({

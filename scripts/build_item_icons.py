@@ -52,7 +52,7 @@ def wanted():
         import {CREW_ITEMS} from './packages/content/src/crew-items';
         import {FIELD_ITEMS, crewStudyUrl} from './packages/content/src/crew-study';
         import {wornItemPalette} from './packages/render/src/crew/worn-item-view';
-        import {handheldPalette, handheldStyle} from './packages/render/src/equipment/handheld-style';
+        import {handheldPalette} from './packages/render/src/equipment/handheld-style';
         const out = {};
         for (const d of INVENTORY_DEFINITIONS) {
           const m = itemModel(d);
@@ -62,8 +62,7 @@ def wanted():
           const cells = item ? item.grid : d;
           const worn = !m.item && wornModel(d);
           const palette = worn ? wornItemPalette(d, worn) : item && handheldPalette(item);
-          const style = item && handheldStyle(item);
-          out[m.key] = {url: m.near, palette: palette ?? {}, ...(style?.stripes && {bands: [style.stripes, style.family]}), cells: [cells.width, cells.height], ...(worn && {suit: palette.suit_primary})};
+          out[m.key] = {url: m.near, palette: palette ?? {}, cells: [cells.width, cells.height], ...(worn && {suit: palette.suit_primary})};
         }
         // Goods whose model came before their item (#1045).
         for (const [key, {files}] of Object.entries(FIELD_ITEMS.items))
@@ -125,30 +124,6 @@ def spin(axis, degrees):
 
 def linear(colour):
     return np.array([(int(colour[i:i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5)])
-
-
-def bands(stripes, family, shell):
-    """The enamel bands round the standard guns (`styleHandheld` in packages/render/src/equipment/handheld-style.ts)."""
-    band = 40 if family in ("laser", "plasma") else 80
-    strip = [(band - 10 * i, band - 10 * i + (4 if i else 9), "#202c40") for i in range(stripes)] + [(band + 12, band + 16, "#ffb759")]
-
-    def paint(at):
-        there, colour, u = np.zeros(len(at), bool), np.zeros((len(at), 3)), at[:, 0] * 128
-        for left, right, c in strip:
-            here = (u >= left) & (u < right)
-            there |= here
-            colour[here] = linear(c) * linear(shell)
-        return there, colour
-
-    def pattern(parts):
-        out = {}
-        for k, p in enumerate(parts):
-            lo, hi = p[0].min((0, 1)), p[0].max((0, 1))
-            if p[3]["name"].startswith("slot:primary@") and hi[2] - lo[2] >= 0.12:
-                u = (hi[2] - p[0][..., 2] + 0.25 * (p[0][..., 1] - hi[1])) / (hi[2] - lo[2])
-                out[k] = (np.stack([u, u, u], -1), paint)
-        return out
-    return pattern
 
 
 def picture(key, path, palette, cells, turn_by=None, tilt=None, cell_px=CELL_PX, pattern=None, gleam=0.5, clear_parts=False):
@@ -224,8 +199,7 @@ def bake(job):
     key, spec = job
     name = key.removeprefix("item.")
     model = ROOT / "assets/runtime" / spec["url"].removeprefix("/assets/")
-    pattern = bands(*spec["bands"], spec["palette"]["suit_primary"]) if "bands" in spec else None
-    image = picture(name, model, spec["palette"], spec["cells"], pattern=pattern)
+    image = picture(name, model, spec["palette"], spec["cells"])
     OUT.mkdir(parents=True, exist_ok=True)
     image.save(OUT / f"{name}.png", optimize=True)
     pin = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()  # noqa: E731

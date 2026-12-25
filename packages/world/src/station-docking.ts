@@ -296,6 +296,31 @@ function chooseBerth(
   }
 }
 
+/** Moor a ship that was made just now at a free berth with a way in on foot, without a flight there.
+ * Returns the berth, or undefined when none is free that fits it. */
+export function moorNewShip(
+  ctx: Context,
+  host: Host,
+  shipId: string,
+  characterId: string,
+): string | undefined {
+  const plan = planOf(ctx.db, host),
+    binding = shipPrefabBinding(ctx.db, shipId),
+    motion = shipMotionOf(ctx.db, shipId);
+  if (!plan || !binding || !motion) return;
+  const claim = freshClaim(ctx, shipId, characterId, host.stationId, "");
+  const fit = chooseBerth(ctx, host, plan, claim, binding);
+  if (!fit) return;
+  ctx.db.stationBerthClaim.insert({
+    ...reserve(ctx, claim, fit),
+    phase: "docked",
+    expiresMicros: 0n,
+  });
+  hold(ctx, host, motion, still(fit.pose));
+  wakeShip(ctx.db, shipId);
+  return fit.berthId;
+}
+
 // ------------------------------------------------------------------ reducers
 
 /** Ask traffic control for a berth. An empty `berthId` means any that fits. */

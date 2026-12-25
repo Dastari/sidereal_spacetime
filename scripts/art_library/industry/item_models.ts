@@ -311,7 +311,8 @@ const GOODS: Record<string, Goods> = {
     scale: 0.8,
     pieces: [{ at: [0, 0, 0], turn: 0 }],
     near: 0.23,
-    far: 0.12,
+    // Below about a thousand triangles the windings fall apart.
+    far: 0.36,
     slots: {
       Copper: "primary",
       Anodised: "accent",

@@ -483,6 +483,16 @@ export function canRecordConstructionPilot(
   ctx: ConstructionPilotContext,
   characterId: string,
 ) {
+  const shipId =
+    ctx.db.constructionPilotSeat.characterId.find(characterId)?.shipId;
+  // Nothing to refresh: the check only reads, and reads the long rows of the ship once. Every pilot
+  // asks it for every change of the controls (#616).
+  if (shipId && !ctx.db.constructionFlightDirty.shipId.find(shipId))
+    return canConsumeConstructionPilot(ctx, characterId, {
+      shipId,
+      instance: ctx.db.constructionInstance.id.find(shipId),
+      binding: ctx.db.constructionFlightBinding.shipId.find(shipId),
+    });
   return constructionPilotCanControl(
     constructionPilotRepository(ctx, characterId, true),
     characterId,

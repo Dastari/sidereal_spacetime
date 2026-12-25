@@ -1,3 +1,11 @@
+import {
+  ASTEROID_MINERALS,
+  rockColumns,
+  rockHash as hash,
+  rockNoise as noise,
+  type AsteroidMineral,
+  type AsteroidShape,
+} from "@sidereal/sim/rock-shape";
 import { crystalCluster } from "./asteroid-crystal";
 import {
   connectedRock,
@@ -5,8 +13,8 @@ import {
   separateRock,
   type AsteroidFracture,
 } from "./asteroid-fracture";
-export type AsteroidShape =
-  "boulder" | "cratered" | "ridge" | "binary" | "dumbbell" | "arch";
+export { ASTEROID_MINERALS };
+export type { AsteroidMineral, AsteroidShape };
 
 // Coordinates are normalized to the contact radius in the game's XY plane.
 // A missing cell is a through-cut. Height is relief only, never collision data.
@@ -17,18 +25,6 @@ export interface AsteroidCut {
   /** 0..1: how hot its walls still are from the beam. */
   heat?: number;
 }
-/** What a rock can show. Each has a pattern and a brightness of its own besides its colour, so they stay
- * apart in grey as well: a sunken thread, broad knots, pale ice, spikes, straight bars, rings, dots. */
-export const ASTEROID_MINERALS = [
-  "iron",
-  "ice",
-  "copper",
-  "crystal",
-  "titanium",
-  "silica",
-  "carbon",
-] as const;
-export type AsteroidMineral = "none" | (typeof ASTEROID_MINERALS)[number];
 export const asteroidMineral = (appearance?: string): AsteroidMineral =>
   ASTEROID_MINERALS.find((id) => id === appearance) ?? "none";
 export interface AsteroidRecipe {
@@ -40,6 +36,12 @@ export interface AsteroidRecipe {
   cuts?: readonly AsteroidCut[];
   /** 0..1: how hot the cracks are. */
   heat?: number;
+  /** Per column, 0 where a laser or a break has taken it away. */
+  left?: Uint8Array;
+  /** Per column, 0..1: how hot the walls around a hole still are. */
+  glow?: Float32Array;
+  /** Per column, the part that it will belong to when the rock breaks. */
+  parts?: Uint8Array;
 }
 export const MAX_ASTEROID_CUTS = 32;
 type RGB = readonly [number, number, number];
@@ -68,24 +70,6 @@ export function hostRock(mineral: AsteroidMineral, seed: number): RGB {
     hosts[mineral] ?? [0.44 + hue * 0.11, 0.43 + hue * 0.05, 0.57 - hue * 0.13]
   );
 }
-function hash(seed: number, x: number, y: number) {
-  let h = seed ^ Math.imul(x, 0x9e3779b1) ^ Math.imul(y, 0x85ebca77);
-  h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
-  h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-function noise(seed: number, x: number, y: number) {
-  const i = Math.floor(x),
-    j = Math.floor(y);
-  const u = x - i,
-    v = y - j;
-  const a = u * u * (3 - 2 * u),
-    b = v * v * (3 - 2 * v);
-  const row = (r: number) =>
-    hash(seed, i, r) * (1 - a) + hash(seed, i + 1, r) * a;
-  return (1 - b) * row(j) + b * row(j + 1) - 0.5;
-}
-
 /** One indexed mesh. Only emit the uncovered spans on each side of a column.
  * An ore band can split an exposed side into at most three coplanar runs. */
 export function buildAsteroid({
@@ -96,6 +80,9 @@ export function buildAsteroid({
   fracture = "intact",
   cuts = [],
   heat = 0,
+  left,
+  glow,
+  parts,
 }: AsteroidRecipe) {
   if (
     !Number.isInteger(n) ||
@@ -105,90 +92,43 @@ export function buildAsteroid({
   )
     throw new RangeError("Asteroid preview exceeds the mesh budget");
   const unit = 2 / n;
-  const low = new Int16Array(n * n),
-    high = new Int16Array(n * n);
-  const sectors = fracture === "intact" ? undefined : new Uint8Array(n * n);
-  const pit = new Float32Array(n * n);
-  const ore = new Uint8Array(n * n),
-    removed = new Uint8Array(n * n),
-    hot = new Float32Array(n * n);
-  const phase = hash(seed, 1, 2) * Math.PI * 2,
-    c = Math.cos(phase),
-    s = Math.sin(phase);
-  const flatten = 1.02 + hash(seed, 9, 4) * 0.39;
-  const rock = hostRock(mineral, seed);
-  const binary = shape === "binary" || shape === "dumbbell";
-  const cratered = shape === "cratered";
-  const craters = Array.from({ length: 6 }, (_, i) => {
-    const angle = hash(seed, i, 12) * Math.PI * 2,
-      d = hash(seed, i, 13) * 0.69;
-    return {
-      x: d * Math.cos(angle),
-      y: d * Math.sin(angle),
-      r: 0.075 + hash(seed, i, 14) * 0.18,
-    };
+  const { high, low, pit, ore, grain } = rockColumns({
+    seed,
+    resolution: n,
+    mineral,
+    shape,
   });
-  if (cratered) {
-    craters[0] = { x: 0.21, y: -0.22, r: 0.355 };
-    craters[1] = { x: -0.39, y: 0.16, r: 0.21 };
-    craters[2] = { x: 0.28, y: 0.39, r: 0.16 };
-  }
+  const sectors =
+    parts ?? (fracture === "intact" ? undefined : new Uint8Array(n * n));
+  const removed = new Uint8Array(n * n),
+    hot = new Float32Array(n * n);
+  const rock = hostRock(mineral, seed),
+    cratered = shape === "cratered";
   let columns = 0,
     excavated = 0,
     deposits = 0;
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const x = (i + 0.5) * unit - 1,
-        y = (j + 0.5) * unit - 1,
-        k = j * n + i;
-      if (Math.hypot(Math.abs(x) + unit / 2, Math.abs(y) + unit / 2) > 1.000001)
-        continue;
-      const u = x * c - y * s,
-        v = (y * c + x * s) * flatten;
-      const hills = noise(seed, 2.7 * u, 2.7 * v),
-        grit = noise(seed + 1, 8 * x, 8 * y);
-      const contour =
-        0.88 +
-        0.23 * hills +
-        0.085 * grit +
-        0.075 * Math.cos(3 * Math.atan2(v, u) + phase);
-      const roughness = 0.065 * hills + 0.043 * grit;
-      let depth = contour * contour - u * u - v * v;
-      if (binary) {
-        // An uneven contact pair and a curved, narrow-waisted pair use
-        // different necks. Preserve the neck down to the field's far LOD.
-        const twin = shape === "dumbbell";
-        const a = twin ? 0.55 : 0.329,
-          b = twin ? 0.55 : 0.591;
-        const r = twin ? 0.42 : 0.632,
-          r2 = twin ? 0.409 : 0.389;
-        const t = v - 0.087 * Math.sin(4.4 * u + phase);
-        const lobe = (r + roughness) ** 2 - (u + a) ** 2 - (t - 0.027) ** 2;
-        const bud = (r2 + roughness) ** 2 - (u - b) ** 2 - (t + 0.024) ** 2;
-        const waist = Math.max(twin ? 0.132 : 0.177, unit * 0.99);
-        depth = Math.max(
-          lobe,
-          bud,
-          waist * waist - t * t - (u - (b - a) / 2) ** 2 * 0.076,
-        );
-      } else if (shape === "ridge") {
-        const ridge = v - 0.18 * Math.sin(5 * u + phase);
-        depth =
-          0.49 * (contour ** 2 - u * u) - ridge * ridge * 1.27 + roughness;
-      } else if (shape === "arch") {
-        // A breached annulus gives a recognisable silhouette from orbit.
-        const gap = Math.hypot(u - 0.37, v + 0.03) - 0.54 + roughness;
-        depth = Math.min(depth, gap) * 0.85;
-      } else if (cratered) {
-        depth = 0.785 - u * u - 0.8 * v * v + roughness * 2.2;
+  // The relief at the rim is that of the whole rock. A fresh cut changes neither the height nor the
+  // ore of the columns that are left: a drilled wall shows a full section.
+  if (left || cuts.length || (sectors && !parts))
+    for (let k = 0; k < high.length; k++) {
+      if (!high[k]) continue;
+      const x = ((k % n) + 0.5) * unit - 1,
+        y = (Math.floor(k / n) + 0.5) * unit - 1;
+      if (left && !left[k]) {
+        removed[k] = 1;
+        hot[k] = glow?.[k] ?? 0;
       }
-      if (depth <= 0) continue;
       for (const cut of cuts)
         if (Math.hypot(x - cut.x, y - cut.y) <= cut.radius) {
           removed[k] = 1;
           hot[k] = Math.max(hot[k]!, cut.heat ?? 0);
         }
-      if (sectors) {
+      if (sectors && !parts) {
+        const { cos: c, sin: s, phase, flatten } = grain,
+          u = x * c - y * s,
+          v = (y * c + x * s) * flatten,
+          hills = noise(seed, 2.7 * u, 2.7 * v),
+          grit = noise(seed + 1, 8 * x, 8 * y);
         const fault =
           u +
           0.046 * Math.sin(v * 13 + phase) +
@@ -201,112 +141,9 @@ export function buildAsteroid({
               (Math.abs(fault) > 0.45 + 0.117 * grit ? 4 : 0)
             : 0);
       }
-      const h =
-        (binary ? 0.92 : 0.79) * Math.sqrt(Math.min(depth, 1 - x * x - y * y));
-      // Short ledges break up the regular staircase on steep slopes.
-      const ledge = noise(seed + 24, x * 18, y * 18);
-      let top = h + 0.19 * grit + 0.14 * hills + 0.096 * ledge;
-      for (const crater of craters) {
-        const d = Math.hypot(x - crater.x, y - crater.y) / crater.r;
-        if (d >= 1.24) continue;
-        const depression = Math.max(0, 1 - d * d);
-        pit[k] = Math.max(pit[k], depression);
-        top +=
-          crater.r *
-          (0.31 * Math.max(0, 1 - Math.abs(d - 1) * 4) -
-            (cratered ? 1.2 : 0.75) * depression);
-      }
-      high[k] = Math.max(1, Math.round(top / unit));
-      low[k] = -Math.max(
-        1,
-        Math.round((h + 0.2 * noise(seed + 2, 5 * x, 5 * y)) / unit),
-      );
-      // Keep the intact rim until after erosion. A fresh cut must not
-      // change the height or ore content of surviving columns.
-
-      if (mineral !== "none") {
-        const distance =
-          v +
-          0.23 * Math.sin(4.7 * u + phase) +
-          0.25 * noise(seed + 3, 4 * u, 4 * v);
-        const branch = distance - 0.49 * Math.sin(2.95 * u - 0.3);
-        const width = mineral === "iron" ? Math.max(0.05, unit * 0.45) : 0.092;
-        const pocket =
-          (mineral === "ice" && noise(seed + 15, 3 * u, 3 * v) > 0.263) ||
-          (mineral === "copper" && noise(seed + 15, 4.4 * u, 4.4 * v) > 0.21);
-        let found =
-          Math.abs(distance) < width + 0.08 * grit ||
-          (u > 0.08 && Math.abs(branch) < 0.058) ||
-          pocket;
-        if (mineral === "titanium") {
-          // Straight bars side by side along the grid, some of them broken off.
-          const [along, across] = hash(seed, 4, 21) < 0.5 ? [i, j] : [j, i],
-            step = Math.max(3, Math.round(n / 4.7)),
-            lane = Math.floor(across / step);
-          found =
-            across % step < Math.max(1, Math.round(n / 15)) &&
-            noise(seed + 21, (along / n) * 5 + 0.5, 9 * lane + 0.5) > -0.27;
-        } else if (mineral === "silica") {
-          // Rings about one heart like those of an agate, a cell of ore and two or more of rock.
-          const heart = [
-              0.43 + 0.14 * hash(seed, 5, 21),
-              0.62 - 0.1 * hash(seed, 6, 21),
-            ],
-            step = Math.max(3, Math.round(n / 5.2)),
-            r = Math.hypot(i + 0.5 - heart[0]! * n, j + 0.5 - heart[1]! * n);
-          found =
-            Math.round(r + 0.12 * step) % step <
-              Math.max(1, Math.round(n / 16)) && r < n * 0.46;
-        } else if (mineral === "carbon") {
-          // Beads in black rock, evenly spread, never two side by side.
-          const step = Math.max(2, Math.round(n / 9)),
-            row = Math.floor(j / step),
-            col = Math.floor((i + (row % 2) * Math.ceil(step / 2)) / step),
-            size = n > 24 ? 2 : 1;
-          found =
-            j % step < size &&
-            (i + (row % 2) * Math.ceil(step / 2)) % step < size &&
-            hash(seed + 31, col, row) > 0.22;
-        }
-        if (found) {
-          ore[k] = 1;
-          if (mineral === "iron")
-            high[k] = Math.max(1, high[k] - Math.ceil(0.037 * n));
-          else if (
-            mineral === "titanium" ||
-            mineral === "silica" ||
-            (mineral === "copper" && pocket)
-          )
-            high[k] += Math.ceil(0.03 * n);
-        }
-      }
     }
-
-  // A pair of distance sweeps caps the change in relief at the rim.
-  // Taper only the unbroken rock. Drilled walls still expose a full section.
-  for (const step of [1, -1]) {
-    for (
-      let k = step > 0 ? 0 : high.length - 1;
-      k >= 0 && k < high.length;
-      k += step
-    ) {
-      if (!high[k]) continue;
-      const edge = hash(seed + 7, k, 0) < 0.4 ? 1 : 2;
-      high[k] = Math.min(
-        high[k],
-        edge + Math.min(high[k - step], high[k - n * step]),
-      );
-      low[k] = Math.max(
-        low[k],
-        -edge + Math.max(low[k - step], low[k - n * step]),
-      );
-    }
-  }
-  // Reject stray specks from the sampling step before applying damage.
-  // The occupancy and seam are then immutable for all surviving columns.
+  // The occupancy and seam are immutable for all surviving columns.
   const base = connectedRock(high, low);
-  for (const p of base.pieces.slice(1))
-    for (const k of p.cells) removed[k] = high[k] = low[k] = ore[k] = 0;
   const crystals: number[] = [];
   for (let k = 0; k < high.length; k++) {
     if (!high[k]) continue;

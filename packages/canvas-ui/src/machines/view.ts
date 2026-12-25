@@ -151,6 +151,8 @@ export interface MachineView {
   readonly mixedBelts?: boolean;
   readonly services: readonly MachineService[];
   readonly on?: boolean;
+  /** Stands in a ship, whose reactors or berth feed it. */
+  readonly aboard?: boolean;
   readonly order?: MachineOrder;
   readonly history?: readonly MachineSample[];
   /** Carried stacks that fit this recipe, for hand loading. */
@@ -186,6 +188,7 @@ export interface MachineSnapshot {
   /** One belt may carry several goods, so belt inputs do not limit a recipe. */
   readonly mixedBelts?: boolean;
   readonly on?: boolean;
+  readonly aboard?: boolean;
   readonly damaged?: boolean;
   readonly access?: boolean;
   /** What it can make where it stands. Without it, all that its kind can. */
@@ -394,6 +397,7 @@ export function machineView(s: MachineSnapshot): MachineView {
       ...service("fuel", profile.fuelKw, s.supplied?.fuelKj, s.taps?.fuel),
     ],
     on: s.on,
+    aboard: s.aboard,
     order: s.order,
     history: s.history,
     carried: s.carried?.filter(

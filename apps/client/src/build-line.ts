@@ -33,6 +33,7 @@ import {
   cargoBoxes,
   createBuildSite,
   inBox,
+  isMachineKind,
   MAX_BUILD_EDITS,
   pieceAt,
   roomFits,
@@ -46,6 +47,10 @@ import {
 } from "@sidereal/sim/factory-build";
 import { emptyLayout } from "@sidereal/sim/factory-floor-demo";
 import { lineObstacles, withLines } from "@sidereal/sim/factory-line-designs";
+import {
+  machineBudget,
+  type MachineBudget,
+} from "@sidereal/sim/machine-budget";
 import {
   prefabToShipMetres,
   prefabWalkFrame,
@@ -359,6 +364,7 @@ export function openBuildLineService(
   let ship: ReturnType<typeof prefabShipOf>;
   let rooms: BuildRoom[] = [];
   let frame: ReturnType<typeof prefabWalkFrame> | undefined;
+  let budget: MachineBudget | undefined;
   let read: { document?: string; furnishings?: string } = {};
   function shipHere(shipId: string) {
     const row = constructionInstances(db).find(({ id }) => id === shipId);
@@ -369,6 +375,7 @@ export function openBuildLineService(
       ship = prefabShipOf(document, furnishings);
       rooms = ship ? buildRooms(ship.doc, ship.catalog) : [];
       frame = undefined;
+      budget = ship && machineBudget(ship.doc, ship.catalog.revision);
     }
     return ship;
   }
@@ -378,6 +385,8 @@ export function openBuildLineService(
     site: BuildSite;
     seenJson: string;
     paid: Record<string, Bill>;
+    /** All that stands in the room, without the people in it. */
+    standing: string;
   };
   let place: Place | undefined;
   let placeKey = "";
@@ -458,13 +467,8 @@ export function openBuildLineService(
       builder: [localX, localY],
       people: [[localX, localY]],
       things,
-      elsewhere: {
-        machines: others.reduce(
-          (n, { layout }) => n + layout.machines.length,
-          0,
-        ),
-        belts: others.reduce((n, { layout }) => n + layout.pieces.length, 0),
-      },
+      elsewhere: others.map(({ layout }) => layout),
+      budget,
     });
     if (place?.room.id !== room.id) {
       edits = [];
@@ -483,6 +487,13 @@ export function openBuildLineService(
       site,
       seenJson: mine?.row.layoutJson ?? "",
       paid: JSON.parse(mine?.row.paidJson ?? "{}"),
+      standing: JSON.stringify([
+        room.id,
+        read.document?.length,
+        read.furnishings,
+        lines.map(({ row }) => [row.id, row.layoutJson]),
+        crates.map((c) => [c.id, c.x, c.y, c.quarterTurns, c.baseZM]),
+      ]),
     };
     return place;
   }
@@ -585,6 +596,27 @@ export function openBuildLineService(
     };
     return look;
   }
+  let stopsKey = "";
+  let stopped: ReturnType<BuildSite["stops"]>;
+  /** What stops one more of the chosen machine anywhere in this room. */
+  function stops({ site, standing }: Place) {
+    if (!isMachineKind(tool)) return undefined;
+    const key = JSON.stringify([standing, edits, tool]);
+    if (key !== stopsKey) {
+      stopsKey = key;
+      stopped = site.stops(tool, edits);
+    }
+    return stopped;
+  }
+  /** Power and cooling left with the plan in place. */
+  function leftText({ site }: Place, layout: FactoryLayout) {
+    const left = site.left(layout);
+    if (!left) return "";
+    const [power, heat] = [left.powerKw, left.heatKw].map((kw) =>
+      Math.max(0, Math.floor(kw)).toLocaleString("en-US"),
+    );
+    return `Left for machines: ${power} kW of power and ${heat} kW of cooling.`;
+  }
   let shown: LinePlan | undefined;
   let shownBy: BuildLineRenderer | undefined;
   function show(plan: LinePlan | undefined) {
@@ -677,27 +709,37 @@ export function openBuildLineService(
     ]
       .filter(Boolean)
       .join(", ");
+    const stop = stops(now);
+    // Power and cooling stop it everywhere; a full room only while nothing is planned.
+    const stopText =
+      stop && (!edits.length || (stop.what === "ship" && hover))
+        ? stop.text
+        : undefined;
     const said: Pick<BuildLineState, "status" | "tone"> = refused
       ? { status: refused, tone: "problem" }
-      : hover && problem
-        ? { status: problem, tone: "problem" }
-        : !edits.length
-          ? {
-              status:
-                tool === "take"
-                  ? "Choose a piece to take away"
-                  : hover
-                    ? "It fits here"
-                    : "Choose a place on the grid",
-              tone: hover && tool !== "take" ? "ok" : "idle",
-            }
-          : price.missing
-            ? { status: `You need ${price.missing} more`, tone: "problem" }
-            : { status: "Fits: " + wants + powerText(added), tone: "ok" };
+      : stopText
+        ? { status: stopText, tone: "problem" }
+        : hover && problem
+          ? { status: problem, tone: "problem" }
+          : !edits.length
+            ? {
+                status:
+                  tool === "take"
+                    ? "Choose a piece to take away"
+                    : hover
+                      ? "It fits here"
+                      : "Choose a place on the grid",
+                tone: hover && tool !== "take" ? "ok" : "idle",
+              }
+            : price.missing
+              ? { status: `You need ${price.missing} more`, tone: "problem" }
+              : { status: "Fits: " + wants + powerText(added), tone: "ok" };
     return {
       ...base,
       ...said,
-      note: fits.get(now.room.id) ?? "",
+      note:
+        (isMachineKind(tool) && leftText(now, draft!.layout)) ||
+        (fits.get(now.room.id) ?? ""),
       price: price.text,
       metal: price.metal,
       short: !!price.missing,

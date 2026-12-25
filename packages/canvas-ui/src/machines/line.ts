@@ -1,6 +1,6 @@
 /** Linked machines as one line: stops, the belts between them, and what holds
  * the line back. Pure, and the same for a test floor and a server. */
-import { inSentence, lengthText } from "./status";
+import { inSentence, lengthText, SHIP_POWER_STOP } from "./status";
 import type { LinkState, MachineItem, MachineStop, MachineView } from "./view";
 
 export type JunctionKind = "splitter" | "merger" | "sorter" | "buffer" | "end";
@@ -178,9 +178,13 @@ export function findBottleneck(line: LineView): LineFinding | undefined {
     return {
       kind: "stopped",
       at: line.belts.flatMap((b) => (b.unpowered ? [b.id] : [])),
-      tone: "danger",
-      title: "The belts have no power",
-      advice: "Run a power cable to them.",
+      ...(all.some((m) => m.view.aboard)
+        ? SHIP_POWER_STOP
+        : {
+            tone: "danger" as const,
+            title: "The belts have no power",
+            advice: "Run a power cable to them.",
+          }),
     };
 
   // A machine that waits is a sign. An empty or full store at the end is a cause.

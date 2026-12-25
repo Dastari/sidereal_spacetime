@@ -403,8 +403,8 @@
     45, 9, 243, 183
   ],
   "/assets/crew/field-items-r001/icons/baton.png?v=2747a84f": [14, 11, 274, 85],
-  "/assets/crew/field-items-r001/icons/beam_rifle.png?v=e26c81c3": [
-    72, 9, 312, 183
+  "/assets/crew/field-items-r001/icons/beam_rifle.png?v=d6946b3d": [
+    33, 9, 351, 183
   ],
   "/assets/crew/field-items-r001/icons/bilgefire.png?v=bc86b3a7": [
     4, 12, 92, 180
@@ -415,8 +415,8 @@
   "/assets/crew/field-items-r001/icons/cargo_box.png?v=8b9f2655": [
     9, 28, 183, 164
   ],
-  "/assets/crew/field-items-r001/icons/compact_carbine.png?v=05397ce3": [
-    91, 9, 293, 183
+  "/assets/crew/field-items-r001/icons/compact_carbine.png?v=39a36542": [
+    87, 9, 297, 183
   ],
   "/assets/crew/field-items-r001/icons/data_pad.png?v=98faf95a": [
     60, 4, 132, 92
@@ -462,8 +462,8 @@
     9, 50, 183, 142
   ],
   "/assets/crew/field-items-r001/icons/grenade.png?v=e544bf33": [21, 4, 75, 92],
-  "/assets/crew/field-items-r001/icons/heavy_gun.png?v=1dfd74d6": [
-    80, 9, 304, 183
+  "/assets/crew/field-items-r001/icons/heavy_gun.png?v=9b5b33e5": [
+    39, 9, 345, 183
   ],
   "/assets/crew/field-items-r001/icons/mag_carbine.png?v=ede4cdd3": [
     4, 16, 92, 176
@@ -597,14 +597,14 @@
   "/assets/crew/field-items-r001/icons/part_wire.png?v=dcf61c02": [
     10, 4, 86, 92
   ],
-  "/assets/crew/field-items-r001/icons/pistol.png?v=6bbc6b85": [
-    43, 9, 245, 183
+  "/assets/crew/field-items-r001/icons/pistol.png?v=456da6c1": [
+    47, 9, 241, 183
   ],
   "/assets/crew/field-items-r001/icons/power_cell.png?v=a093121a": [
     4, 23, 92, 169
   ],
-  "/assets/crew/field-items-r001/icons/rail_rifle.png?v=c8164398": [
-    62, 9, 322, 183
+  "/assets/crew/field-items-r001/icons/rail_rifle.png?v=2ffac512": [
+    31, 9, 353, 183
   ],
   "/assets/crew/field-items-r001/icons/repair_tool.png?v=bff0eb72": [
     9, 20, 183, 172
@@ -612,7 +612,7 @@
   "/assets/crew/field-items-r001/icons/resource_canister.png?v=0929db39": [
     4, 24, 92, 168
   ],
-  "/assets/crew/field-items-r001/icons/rifle.png?v=bdb33b17": [44, 9, 340, 183],
+  "/assets/crew/field-items-r001/icons/rifle.png?v=a7f9a84e": [37, 9, 347, 183],
   "/assets/crew/field-items-r001/icons/sample_scanner.png?v=7fa69a40": [
     14, 9, 178, 183
   ],
@@ -641,8 +641,8 @@
   "/assets/crew/field-items-r001/icons/ship_torpedo.png?v=9a505edc": [
     14, 14, 274, 178
   ],
-  "/assets/crew/field-items-r001/icons/shotgun.png?v=96e0a5b0": [
-    27, 9, 357, 183
+  "/assets/crew/field-items-r001/icons/shotgun.png?v=874e80eb": [
+    36, 9, 348, 183
   ],
   "/assets/crew/field-items-r001/icons/silencer_l.png?v=4d2de7a3": [
     9, 15, 183, 81
@@ -653,7 +653,7 @@
   "/assets/crew/field-items-r001/icons/silencer_s.png?v=a1c78f90": [
     4, 25, 92, 71
   ],
-  "/assets/crew/field-items-r001/icons/smg.png?v=b6477787": [46, 9, 242, 183],
+  "/assets/crew/field-items-r001/icons/smg.png?v=086eb60f": [27, 9, 261, 183],
   "/assets/crew/field-items-r001/icons/stun_gun.png?v=ba7e63c8": [
     9, 11, 183, 181
   ],

@@ -695,7 +695,10 @@ export function lineRoom(designId: string) {
 }
 
 /** Power a line draws while it runs. */
-export const lineLoadKw = ({ machines, pieces }: FactoryLayout) =>
+export const lineLoadKw = ({
+  machines,
+  pieces,
+}: Pick<FactoryLayout, "machines" | "pieces">) =>
   machines.reduce((sum, m) => sum + FACILITIES[m.facility][0], 0) +
   pieces.reduce((sum, p) => sum + PIECE_POWER_KW[p.kind], 0);
 

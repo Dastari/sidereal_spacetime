@@ -55,7 +55,7 @@ import {
 import { createStationThings, type StationThingLook } from "./things";
 import { stationWallIsLow } from "./layout";
 import type { StationKitPaint } from "../station-kit/paints";
-import { createStationGlow } from "./glow-cards";
+import { alarmGlowCards, createStationGlow } from "./glow-cards";
 import { createStationMaterials, stationPaletteRow } from "./materials";
 import { STATION_AHEAD_M, stationRoomsAhead } from "./near-rooms";
 import { createRoomFade } from "./room-fade";
@@ -509,21 +509,23 @@ export function createStationView(
     along = Vector3.Zero();
 
   let more: readonly Float32Array[] = [],
-    dark: ReadonlySet<string> = new Set();
+    dark: ReadonlySet<string> = new Set(),
+    alarmed: ReadonlySet<string> = new Set();
   /** Cards for every lamp in view, in the one mesh that draws them. */
   const light = () =>
     glow.set([
       ...[...visible].flatMap((id) => {
         const view = rooms.get(id);
         if (!view || dark.has(id)) return [];
-        const low = shown.get(id)!;
-        return [
-          view.glow,
-          ...view.furniture.glows(),
-          ...view.sides.map(({ fullGlow, lowGlow }, i) =>
-            low[i] ? lowGlow : fullGlow,
-          ),
-        ];
+        const low = shown.get(id)!,
+          cards = [
+            view.glow,
+            ...view.furniture.glows(),
+            ...view.sides.map(({ fullGlow, lowGlow }, i) =>
+              low[i] ? lowGlow : fullGlow,
+            ),
+          ];
+        return alarmed.has(id) ? cards.map(alarmGlowCards) : cards;
       }),
       ...more,
     ]);
@@ -902,6 +904,12 @@ export function createStationView(
       dark = rooms;
       light();
     },
+    /** Rooms with an alarm: the light lines there turn red. */
+    setAlarm(rooms: ReadonlySet<string>) {
+      alarmed = rooms;
+      light();
+    },
+    alarmGlow: glow.alarm,
     /** For measuring: what is drawn now. */
     stats() {
       let triangles = 0,

@@ -21,7 +21,10 @@ import {
   cargoFootprintForRotation,
 } from "@sidereal/sim/cargo-containers";
 import type { ActionVerb } from "@sidereal/sim/object-actions";
-import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import {
+  planRectToShip,
+  prefabShipObjects,
+} from "@sidereal/sim/prefab-deck-objects";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
 import {
   inChamber,
@@ -159,7 +162,7 @@ export interface ShipTipsInput {
   cargo: readonly {
     id: string;
     sizeClass: string;
-    /** The corner of its footprint. */
+    /** The corner of its footprint, in the plan of the ship. */
     x: number;
     y: number;
     baseZm: number;
@@ -353,7 +356,8 @@ export function shipTips(input: ShipTipsInput): {
           ? `cargo:${row.id}`
           : row.placedObjectId),
       stowed = input.cargo.find((c) => c.id === row.id);
-    const box = boxOf(id) ?? (stowed ? cargoBox(stowed) : boxAt(at.x, at.y)),
+    const box =
+        boxOf(id) ?? (stowed ? cargoBox(stowed, ship) : boxAt(at.x, at.y)),
       name = placedName(row);
     add(id, name, box, [
       {
@@ -381,7 +385,7 @@ export function shipTips(input: ShipTipsInput): {
         const stowed = input.cargo.find((c) => `cargo:${c.id}` === id),
           details = input.details(id);
         if (base || !stowed || !details) return base;
-        const box = cargoBox(stowed);
+        const box = cargoBox(stowed, ship);
         const gap = boxGapM(box, at.x, at.y);
         return {
           id,
@@ -424,17 +428,19 @@ export function shipTips(input: ShipTipsInput): {
   };
 }
 
-function cargoBox(row: ShipTipsInput["cargo"][number]): TipBox {
+/** Where a crate stands aboard. Its row has the coordinates of the plan of the ship (#1241). */
+function cargoBox(
+  row: ShipTipsInput["cargo"][number],
+  ship: PrefabShipBinding | undefined,
+): TipBox {
   const spec = cargoContainerSpec(row.sizeClass),
-    face = spec && cargoFootprintForRotation(spec, row.quarterTurns);
-  return [
-    row.x,
-    row.y,
-    row.baseZm,
-    row.x + (face?.width ?? 0.5),
-    row.y + (face?.height ?? 0.5),
-    row.baseZm + (spec?.heightM ?? 0.5),
-  ];
+    face = spec && cargoFootprintForRotation(spec, row.quarterTurns),
+    right = row.x + (face?.width ?? 0.5),
+    top = row.y + (face?.height ?? 0.5),
+    [min, , max] = ship
+      ? planRectToShip(ship.doc, [row.x, row.y, right, top])
+      : [[row.x, row.y] as const, , [right, top] as const];
+  return [...min!, row.baseZm, ...max!, row.baseZm + (spec?.heightM ?? 0.5)];
 }
 /** A tank that fills the suit, or a crate that is out of reach. */
 function cargoOffers(

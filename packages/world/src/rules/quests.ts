@@ -785,7 +785,8 @@ function stepRow(ctx: Db, row: QuestRow) {
     card: Card | undefined = quest && questCard(row.questId, quest);
   if (!quest || !card) return [];
   const has = (item: string) => countSpare(ctx, row.characterId, item),
-    state = openQuestState(quest, row, has);
+    state = openQuestState(quest, row, has),
+    over = !row.open && !row.failed;
   const steps = quest.steps.slice(0, row.step + 1).map((step, i) => {
     const of = stepCount(step),
       done = i < row.step;
@@ -803,19 +804,25 @@ function stepRow(ctx: Db, row: QuestRow) {
   return [
     {
       ...card,
-      state: row.open ? state : "failed",
+      state: row.open ? state : row.failed ? "failed" : "done",
       startedMicros: BigInt(Math.floor(row.startedMs * 1000)),
       endsMicros: row.endsMicros,
       failed: row.failed,
       steps:
-        steps.length <= row.step
+        steps.length <= row.step && !over
           ? [...steps, { text: REPORT, done: false, have: 0, of: 0 }]
           : steps,
-      leadsTo: leadsTo(quest, row.step),
-      music: questMusicOf(quest, row.step),
+      leadsTo: over ? "" : leadsTo(quest, row.step),
+      music: over ? "" : questMusicOf(quest, row.step),
     },
   ];
 }
+/** It ended without a report. The player is told so, because a quest may also just be hidden. */
+const endedByItself = (ctx: Db, row: QuestRow) =>
+  !row.open &&
+  row.finished > 0 &&
+  row.finishedMs >= row.startedMs &&
+  !!stepsOf(ctx, row)?.ends;
 /** Everything the caller has taken, with the steps up to the one they are at. */
 export function ownQuests(ctx: ReadContext) {
   const own = activeCharacterFor(ctx.db, ctx.sender);
@@ -824,7 +831,7 @@ export function ownQuests(ctx: ReadContext) {
   return [
     ...[...(ctx.db.characterQuest?.by_character.filter(own.id) ?? [])]
       // One that failed stays until it is taken again or put away.
-      .filter((row) => row.open || row.failed)
+      .filter((row) => row.open || row.failed || endedByItself(ctx, row))
       .filter((row) => {
         const quest = stepsOf(ctx, row);
         // The station may have been closed for them since they were given it.

@@ -1,6 +1,6 @@
 """Sounds of a jump through hyperspace and of the gate (#248): transformers, turbines, thunder, wind in a tunnel.
 
-Adds to the tables in ship.py. gate-charge lasts as long as charging (2 s) and opening (1.5 s) together.
+The recorded rise ends at the light. The ring adds the first 1.6 seconds of the pull.
 """
 import ship
 from ship import *
@@ -11,16 +11,25 @@ def swell(i, t, d, sp, top):
     return fade(lp(speed(hit(i, t, d), sp), top)[::-1], 0.4, 0.01)
 
 
-def gate_charge(m, k, r):  # contactors, then transformers and a turbine that climb until the mouth is open
-    d = 3.5
+CHARGES = {"gate-charge": 5.5, "gate-charge-ring": 7.1}
+
+
+def gate_charge(m, d):
     for n in range(2):
-        m.add(relay(n, 0.55), 0.16 * n, -7)
-        m.add(bang(n, 0.6, 0.7), 0.16 * n + 0.01, -5)
+        m.add(relay(n, 0.55), 0.16 * n, -10)
+        m.add(bang(n, 0.6, 0.7), 0.16 * n + 0.01, -9)
     m.add(rise(lp(tidy(norm(vari(cut("453445", 4, 6), np.geomspace(0.45, 1.0, int(d * SR)))), 1.4), 1500), -15, 0), 0, -2)
     m.add(rise(spool("704945", 19, 52, d, 0.4, 0.8, 2600), -20, 0), 0, 0)
     m.add(rise(openlp(norm(cut("815100", 60, d)), np.linspace(0.05, 0.6, int(d * SR))), -20, 0), 0, -3)
     x = swell("574412", 3.05, 1.7, 0.7, 1800)
-    m.add(norm(x), d - 0.33 - len(x) / SR, -1)
+    m.add(norm(x), d - len(x) / SR, -2)
+
+
+def charge_recording(d):
+    # No sprite padding or long room fade here. The next frame is the entry.
+    m = Mix(d)
+    gate_charge(m, d)
+    return finish(carry(m.d.mean(1)), -21, mono=True, fo=.008)
 
 
 def jump_enter(m, k, r):  # the strike as the light closes over the ship, and the pull of air after it
@@ -50,7 +59,8 @@ def rolls():
     return nrms(y, -20)
 
 
-ship.EVENTS.update({"gate-charge": (gate_charge, 1, 3.5), "jump-enter": (jump_enter, 1, 3.6), "jump-exit": (jump_exit, 1, 3.6)})
+ship.EVENTS.update({name: (lambda m, k, r, d=d: gate_charge(m, d), 1, d) for name, d in CHARGES.items()})
+ship.EVENTS.update({"jump-enter": (jump_enter, 1, 3.6), "jump-exit": (jump_exit, 1, 3.6)})
 ship.BEDS.update({
     "gate-hum": lambda: lay((run("453445", 2, 24, 71, 0.6, 520, 1.3), 0), (run("166014", 40, 80, 72, 0.45, 500), -2), (run("144559", 30, 90, 73, 0.5, 420, 1.3), -12), (run("815100", 20, 60, 74, 0.6, 700), -4)),
     "jump-travel": lambda: lay((run("704945", 62, 24, 74, 0.5, 1500, 1.7), 0), (run("815100", 60, 90, 75, 0.7, 2200), -1), (run("166014", 40, 80, 76, 0.5, 900), -5), (rolls(), -2)),

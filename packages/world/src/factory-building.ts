@@ -37,6 +37,7 @@ import {
   handTake,
   shipPartOf,
 } from "@sidereal/sim/factory-orders";
+import { machineBudget } from "@sidereal/sim/machine-budget";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
@@ -135,9 +136,6 @@ export function buildFactoryLine(
             ]
           : [],
       );
-    const others = lines
-      .filter((line) => line !== standing)
-      .map((line) => layoutOf(line.layoutJson).layout);
     const site = createBuildSite({
       room,
       line: standing && {
@@ -161,10 +159,10 @@ export function buildFactoryLine(
         ),
         ...lockers,
       ],
-      elsewhere: {
-        machines: others.reduce((n, { machines }) => n + machines.length, 0),
-        belts: others.reduce((n, { pieces }) => n + pieces.length, 0),
-      },
+      elsewhere: lines
+        .filter((line) => line !== standing)
+        .map((line) => layoutOf(line.layoutJson).layout),
+      budget: machineBudget(doc, catalog),
     });
     const { layout, added, removed, back, access, problem } = site.draft(edits);
     if (problem) fail(problem);

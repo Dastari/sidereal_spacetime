@@ -561,9 +561,15 @@ export class CanvasUI {
   private get typing() {
     return (this.textInput ??= new TextInput(this));
   }
-  /** Opens an on-screen keyboard when a controller confirms a field.
-   * Return false to keep the field's ordinary Enter behaviour. */
-  textKeyboard?: (id: string) => boolean;
+  /** The on-screen keyboard, for a controller. */
+  textKeyboard?: {
+    /** A controller confirmed a field. False keeps the ordinary Enter of the field. */
+    open(id: string): boolean;
+    /** Buttons that type while it is open. False: not taken. */
+    pad(command: PadCommand): boolean;
+    /** Queues its overlay, once in every paint. */
+    draw(): void;
+  };
   private dialog?:
     | {
         kind: "confirmation";
@@ -745,7 +751,10 @@ export class CanvasUI {
       if (item.above) above.push(item);
       else paint(item);
     }
-    const closed = previous.filter((o) => !live.some((l) => l.id === o.id));
+    // Those above are painted last, and are not closed because of that.
+    const closed = previous.filter(
+      (o) => ![...live, ...above].some((l) => l.id === o.id),
+    );
     this.paintLeaving(closed, live, now, still);
     above.forEach(paint);
     this.overlayQueue = [];
@@ -906,6 +915,11 @@ export class CanvasUI {
       (isEditableTarget(document.activeElement) && !this.typing.owns())
     )
       return;
+    if (this.textKeyboard?.pad(command)) {
+      this.inputModality = "gamepad";
+      this.invalidate();
+      return;
+    }
     const hit = this.hits.find((h) => h.id === this.focus && !h.disabled);
     const direction = ["up", "down", "left", "right"].includes(command)
       ? (command as FocusDirection)
@@ -944,7 +958,7 @@ export class CanvasUI {
       !this.dialog &&
       !this.picker &&
       !this.actionMenu &&
-      this.textKeyboard?.(hit.id)
+      this.textKeyboard?.open(hit.id)
     ) {
       this.inputModality = "gamepad";
       this.invalidate();
@@ -1094,6 +1108,9 @@ export class CanvasUI {
   allowScenePointer = false;
   /** True for a whole screen that is worked with a pointer. */
   padPoints?: () => boolean;
+  /** True where parts are moved and taken out and steps undone: with LB held a
+   * controller has buttons for that. */
+  padEdits = false;
   private readonly padPointer: ReturnType<typeof createPadPointer>;
   /** Only these editor shortcuts may reach the canvas host during this frame. */
   sceneKeyCodes?: ReadonlySet<string>;
@@ -1266,7 +1283,7 @@ export class CanvasUI {
       this.rasterFrame = requestAnimationFrame(paint);
     }
     this.ctx = this.texture.getContext() as CanvasRenderingContext2D;
-    this.padPointer = createPadPointer(this);
+    this.padPointer = createPadPointer(this, undefined, () => this.padEdits);
     canvas.addEventListener("pointerdown", this.down, true);
     canvas.addEventListener("pointermove", this.move, true);
     canvas.addEventListener("pointerup", this.up, true);
@@ -2284,6 +2301,7 @@ export class CanvasUI {
     this.overlayQueue = [];
     marks?.draw();
     this.draw();
+    this.textKeyboard?.draw();
     const covered =
       !!(
         this.overlayQueue.length ||

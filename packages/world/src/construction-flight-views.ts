@@ -261,14 +261,18 @@ export const authoredFlightPowerFittingProjection = t.row(
 );
 function acceptedOwnerFittings(ctx: FlightViewContext) {
   const a = actor(ctx);
-  if (!a || !hasAcceptedAuthoredFlight(ctx, a)) return [];
+  return a && hasAcceptedAuthoredFlight(ctx, a)
+    ? fittingsOf(ctx, a.shipId)
+    : [];
+}
+function fittingsOf(ctx: FlightViewContext, shipId: string) {
   const rows = bounded(
-    ctx.db.constructionFlightFitting.by_ship.filter(a.shipId),
+    ctx.db.constructionFlightFitting.by_ship.filter(shipId),
     256,
   );
   if (
     !rows ||
-    rows.some((r) => r.shipId !== a.shipId) ||
+    rows.some((r) => r.shipId !== shipId) ||
     new Set(rows.map((r) => r.id)).size !== rows.length ||
     new Set(rows.map((r) => r.sourceDeviceId)).size !== rows.length ||
     new Set(rows.map((r) => r.placedObjectId)).size !== rows.length
@@ -411,6 +415,17 @@ export const authoredFlightActuatorProjection = t.row(
     throttle: t.f64(),
   },
 );
+/** The engines of a ship as last compiled. Their text is read at every step of a flight and is the
+ * same for hours. */
+const enginesOf = new Map<string, { json: string; engines: unknown }>();
+function readEngines(shipId: string, json: string) {
+  const known = enginesOf.get(shipId);
+  if (known?.json === json) return known.engines;
+  const engines: unknown = JSON.parse(json);
+  if (enginesOf.size >= 256) enginesOf.clear();
+  enginesOf.set(shipId, { json, engines });
+  return engines;
+}
 export function ownAuthoredFlightActuators(ctx: PhysicalViewContext) {
   const a = actor(ctx);
   if (
@@ -423,12 +438,15 @@ export function ownAuthoredFlightActuators(ctx: PhysicalViewContext) {
   if (c?.status !== "ready") return [];
   let actuators: CompiledFlightActuator[];
   try {
-    actuators = JSON.parse(c.actuatorsJson);
+    actuators = readEngines(
+      a.shipId,
+      c.actuatorsJson,
+    ) as CompiledFlightActuator[];
   } catch {
     return [];
   }
   if (!Array.isArray(actuators) || actuators.length > 256) return [];
-  const fittings = new Map(acceptedOwnerFittings(ctx).map((f) => [f.id, f]));
+  const fittings = new Map(fittingsOf(ctx, a.shipId).map((f) => [f.id, f]));
   const throttleOf = shownThrottles(ctx.db, a.shipId);
   return actuators
     .filter((a) => fittings.get(a.id)?.installed)

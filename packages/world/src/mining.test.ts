@@ -163,6 +163,7 @@ describe("asteroid mining loop (#1180, #1045)", () => {
           cellY: BigInt(cell.cellY),
         });
         harness.db.shipVicinity.shipId.delete(shipId);
+        harness.db.shipCell.shipId.delete(shipId);
       };
 
       // Idle check: zero beams & zero ore chunks -> 0 work, 0 rows.

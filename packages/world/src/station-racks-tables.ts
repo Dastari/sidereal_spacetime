@@ -38,7 +38,7 @@ export const stationRackTimer = table(
 );
 export const visibleRackSlotProjection = t.row("VisibleRackSlot", {
   id: t.string().primaryKey(),
-  /** The furniture, as the station's list names it. */
+  /** The furniture, as the station's list names it, or the place aboard a ship. */
   rackId: t.string(),
   slotId: t.string(),
   /** Empty where nothing hangs. */

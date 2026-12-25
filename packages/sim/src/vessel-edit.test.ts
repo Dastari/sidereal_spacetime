@@ -985,7 +985,31 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
     if (!overlap.ok) expect(overlap.problem.code).toBe("room.overlap");
   });
 
-  it("adds, rotates, removes, and replays slope and convex arc hull tiles with 100% return and zero structure errors (#940)", () => {
+  it("lets a side curve inwards in an inner corner, never out to a thin tip", () => {
+    const mule = prefabById("ind.m.mule-plan")!;
+    const spec = { shape: "arc2c", rot: 0, reflected: false } as const;
+    // On the flat side aft of the corner the far end of the curve would stand out as a blade.
+    expect(
+      hullTileReason(mule, "add", [13, -7], catalog, PLAYER_PROFILE, spec),
+    ).toMatchObject({ code: "hull.tip" });
+    const spots = hullAddCandidates(mule, catalog, PLAYER_PROFILE, spec);
+    expect(spots).toContainEqual([3, -7]);
+    expect(spots).not.toContainEqual([13, -7]);
+    const curved = done(
+      mule,
+      [{ do: "hull-add", cell: [3, -7], ...spec }],
+      PLAYER_PROFILE,
+    );
+    for (const cut of [undefined, 32])
+      expect(
+        layerErrors(
+          buildStructure(structureOfShip(curved.document, catalog, 0, cut))
+            .layers,
+        ),
+      ).toEqual([]);
+  });
+
+  it("adds, rotates, removes, and replays slope and arc hull tiles with 100% return and zero structure errors (#940)", () => {
     const heron = prefabById("fed.m.heron-plan")!;
     expect(hullTileOrientations("square")).toHaveLength(1);
     expect(hullTileOrientations("slope1")).toHaveLength(4);
@@ -996,17 +1020,6 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
     expect(hullTileOrientations("arc2")).toHaveLength(4);
     expect(hullTileOrientations("arc3")).toHaveLength(4);
     expect(hullTileOrientations("arc4")).toHaveLength(4);
-
-    // Concave arcs are refused under PLAYER_PROFILE until #1021 is fixed.
-    for (const concave of ["arc2c", "arc3c", "arc4c"] as const) {
-      const res = edit(
-        heron,
-        [{ do: "hull-add", cell: [18, -7], shape: concave, rot: 0 }],
-        PLAYER_PROFILE,
-      );
-      expect(res.ok).toBe(false);
-      if (!res.ok) expect(res.problems[0]?.code).toBe("hull.concave");
-    }
 
     // Wrong rotation beside a straight wall suggests pressing R.
     const validSlopeSpot = hullAddCandidates(heron, catalog, PLAYER_PROFILE, {
@@ -1026,9 +1039,14 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
     expect(wrongTurn?.code).toBe("hull.turn");
     expect(wrongTurn?.text).toMatch(/Turn this hull tile \(R\)/i);
 
-    // Every player slope and convex arc shape finds a valid placement on a broad hull side (Mule),
+    // Every player slope and arc shape finds a valid placement on the Mule,
     // builds cleanly with zero structure layerErrors (inside and outside), and returns 100% of material on removal.
-    const muleForShapes = prefabById("ind.m.mule-plan")!;
+    // One more tile at the shoulder makes the 4 m inner corner that the largest inward curve needs.
+    const muleForShapes = done(
+      prefabById("ind.m.mule-plan")!,
+      [{ do: "hull-add", cell: [12, 8] }],
+      PLAYER_PROFILE,
+    ).document;
     const baseMaterials = shipMaterials(muleForShapes, catalog).built;
     for (const shape of PLAYER_HULL_SHAPES) {
       if (shape === "square") continue;

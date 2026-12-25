@@ -461,7 +461,6 @@ export const formPages: readonly KitPage[] = [
           ],
           330,
         );
-        keyboard.draw();
         return used;
       };
     },
