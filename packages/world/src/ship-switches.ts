@@ -38,6 +38,7 @@ import { placeOf } from "./standing";
 import { REACTOR_HAND_START_MS } from "@sidereal/sim/ship-power";
 import { reactorCanRun } from "./ship-power";
 import { fittedDevices } from "./ship-running";
+import { lampKind, lampsAreOn, lampSwitched } from "./ship-lamps";
 import { wakeShipPower } from "./ship-rest";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -198,7 +199,10 @@ function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
       mountId: mountId.slice(6),
       deviceId: device.id,
       reachable: inHand.has(mountId),
-      enabled: state?.enabled ?? true,
+      enabled:
+        (state?.enabled ?? true) &&
+        (!lampKind(device.definition) ||
+          lampsAreOn(ctx.db, shipId, lampKind(device.definition)!)),
       revision: state?.revision ?? 0n,
       atConsole,
     });
@@ -343,8 +347,16 @@ function throwSwitch(
   deviceId: string,
   enabled: boolean,
 ) {
-  const old = ctx.db.shipDeviceSwitch.deviceId.find(deviceId);
-  if ((old?.enabled ?? true) === enabled) return;
+  const old = ctx.db.shipDeviceSwitch.deviceId.find(deviceId),
+    lamp = lampKind(ctx.db.shipPowerDevice.id.find(deviceId)?.definition);
+  if ((old?.enabled ?? true) === enabled) {
+    // The switch of a lamp stands on, but the pilot turned all of them off.
+    if (lamp && enabled) {
+      lampSwitched(ctx.db, shipId, lamp, true);
+      wakeShipPower(ctx.db, shipId);
+    }
+    return;
+  }
   const row = {
     shipId,
     deviceId,
@@ -353,6 +365,7 @@ function throwSwitch(
   };
   if (old) ctx.db.shipDeviceSwitch.deviceId.update(row);
   else ctx.db.shipDeviceSwitch.insert(row);
+  if (lamp) lampSwitched(ctx.db, shipId, lamp, enabled);
   wakeShipPower(ctx.db, shipId);
 }
 

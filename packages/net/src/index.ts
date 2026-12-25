@@ -180,6 +180,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownShipPower: "shipLogic",
     ownShipRunningDark: "shipLogic",
     visibleShipsRunningDark: "shipLogic",
+    visibleShipLamps: "shipLogic",
     visibleShipCovers: "shipLogic",
     visibleShipWounds: "shipLogic",
     ownShipAtmosphere: "shipLogic",

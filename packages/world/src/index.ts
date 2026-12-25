@@ -291,6 +291,8 @@ import {
 } from "./eva-docking-tables";
 import * as evaDocking from "./eva-docking";
 import * as runningDark from "./ship-running-dark";
+import * as shipLampRules from "./ship-lamps";
+import { shipLamps, visibleShipLampsProjection } from "./ship-lamps-tables";
 import {
   fitShipCover as fitCover,
   visibleShipCovers as shipCoversSeen,
@@ -1155,6 +1157,7 @@ const db = schema(
     shipRun,
     shipRunning,
     shipRunningDark,
+    shipLamps,
     shipCover,
     shipCharge,
     shipRunningOrder,
@@ -3964,6 +3967,30 @@ export const visibleShipsRunningDark = db.view(
   { name: "visible_ships_running_dark", public: true },
   t.array(visibleRunningDarkProjection),
   auth.gameView(runningDark.visibleShipsRunningDark),
+);
+/** All front lights or all spot lights of the ship at whose helm you sit. */
+export const setShipLamps = db.reducer(
+  { shipId: t.string(), kind: t.string(), on: t.bool() },
+  auth.gameAction(
+    alive((ctx, args: { shipId: string; kind: string; on: boolean }) =>
+      shipLampRules.setShipLamps(ctx, args),
+    ),
+    true,
+  ),
+);
+export const aimShipSpot = db.reducer(
+  { shipId: t.string(), heading: t.f64() },
+  auth.gameAction(
+    alive((ctx, args: { shipId: string; heading: number }) =>
+      shipLampRules.aimShipSpot(ctx, args),
+    ),
+    true,
+  ),
+);
+export const visibleShipLamps = db.view(
+  { name: "visible_ship_lamps", public: true },
+  t.array(visibleShipLampsProjection),
+  auth.gameView(shipLampRules.visibleShipLamps),
 );
 /** Fit a carried cover to the own ship, or take it off (`content/ship-covers.ts`). */
 export const fitShipCover = db.reducer(

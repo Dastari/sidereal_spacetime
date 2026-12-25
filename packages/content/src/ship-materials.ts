@@ -79,7 +79,7 @@ const KINDS: Record<keyof typeof MIX, string> = {
   cooling: "radiator coolant-pump heat-sink",
   tank: "fuel-tank quantum-tank oxygen-tank life-support air-filter hydroponics",
   gun: "autocannon flak-cannon side-cannon point-defense railgun plasma-turret missile-pod torpedo-launcher magazine salvage-arm docking-clamp drone-bay",
-  lens: "laser-cannon mining-laser solar-array sensor-dish radar-array scanner-mast relay-beacon computer-core console",
+  lens: "laser-cannon mining-laser solar-array sensor-dish radar-array scanner-mast relay-beacon computer-core console front-light spot-light",
   hatch: "airlock hatch cargo-door docking-port",
   plate: "armor-plate",
   soft: "crew-bunk",
