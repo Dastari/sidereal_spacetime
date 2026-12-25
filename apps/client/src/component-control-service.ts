@@ -19,6 +19,7 @@ import { channelToServiceNetworkKind } from "@sidereal/sim/ship-service-routes";
 import { shipControl, shipLaying, shipSwitch } from "./component-control-ship";
 import { stationControl, type StationSpot } from "./component-control-station";
 import { gameAudio } from "./game-audio";
+import { lineSound } from "./fitting-audio";
 import { createOperationId } from "./operation-id";
 
 type Laying = ReturnType<typeof shipLaying>;
@@ -147,6 +148,7 @@ export function openComponentControlService(
     start() {
       const now = shipLaying(db);
       if (!now) return;
+      gameAudio.prepare("feed", "breaker");
       draft = now.live.plan;
       base = now.live.revision;
       past = [];
@@ -209,6 +211,8 @@ export function openComponentControlService(
       const { routes, feedthroughs } = sameLines(draft, now.standard())
         ? { routes: [], feedthroughs: [] }
         : draft;
+      const changed = !sameLines(draft, now.live.plan),
+        removed = draft.routes.length < now.live.plan.routes.length;
       pending = "lay-lines";
       error = "";
       refresh();
@@ -249,10 +253,17 @@ export function openComponentControlService(
           expectedGraphRevision: base,
           operationId: createOperationId(),
         })
-        .then(stop, (reason: unknown) => {
-          error =
-            reason instanceof Error ? reason.message : "Laying lines failed.";
-        })
+        .then(
+          () => {
+            if (changed && !disposed && connection.isActive)
+              lineSound(gameAudio.play, removed);
+            stop();
+          },
+          (reason: unknown) => {
+            error =
+              reason instanceof Error ? reason.message : "Laying lines failed.";
+          },
+        )
         .finally(() => {
           pending = "";
           refresh();
