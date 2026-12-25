@@ -331,8 +331,15 @@ type PlacedMotion = ShipMotionRow & {
   placedCell?: () => { cellX: number; cellY: number };
 };
 function placedMotion(db: PlaceDb, place: Place): PlacedMotion {
-  let row: ShipMotionRow | null | undefined;
+  let row: ShipMotionRow | null | undefined,
+    at: { cellX: number; cellY: number } | undefined;
   const exact = () => (row ??= shipMotionOf(db, place.shipId))!;
+  const cellOf = () => {
+    const cell = db.shipCell?.shipId.find(place.shipId);
+    return cell
+      ? { cellX: Number(cell.cellX), cellY: Number(cell.cellY) }
+      : spatialCell(exact());
+  };
   return Object.defineProperty(
     {
       shipId: place.shipId,
@@ -368,12 +375,7 @@ function placedMotion(db: PlaceDb, place: Place): PlacedMotion {
     },
     "placedCell",
     {
-      value: () => {
-        const cell = db.shipCell?.shipId.find(place.shipId);
-        return cell
-          ? { cellX: Number(cell.cellX), cellY: Number(cell.cellY) }
-          : spatialCell(exact());
-      },
+      value: () => (at ??= cellOf()),
       enumerable: false,
     },
   );
