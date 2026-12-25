@@ -49,7 +49,7 @@ const fail = (why: string): never => {
   throw new SenderError(why);
 };
 
-function prefabFromBlueprint(canonical: string): ShipPrefabDocumentV1 {
+export function prefabFromBlueprint(canonical: string): ShipPrefabDocumentV1 {
   const parsed = JSON.parse(canonical) as {
     prefab?: { document?: unknown };
   } | null;
