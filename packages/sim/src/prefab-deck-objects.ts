@@ -280,19 +280,31 @@ function doorBox(d: DerivedDoor): {
 }
 
 const cache = new WeakMap<ShipPrefabDocumentV1, PrefabShipObject[]>();
-/** Where a door opening took the whole place of a post, nothing stands any more. */
-const goneForDoor = (doc: ShipPrefabDocumentV1, object: string) => {
+/** What a door opening left of a wall or post, as places on the deck; none if nothing stands
+ * there any more. */
+export const leftByDoor = (doc: ShipPrefabDocumentV1, object: string) => {
   const physical = isWayfarerHullAccessProfile(doc)
     ? HULL_ACCESS_PHYSICAL
     : isWayfarerAccessProfile(doc)
       ? WAYFARER_ACCESS_PHYSICAL
       : undefined;
   return (
-    (
-      physical?.collisionReplacements as Record<string, number[][]> | undefined
-    )?.[object]?.length === 0
-  );
+    physical?.collisionReplacements as Record<string, number[][]> | undefined
+  )?.[object];
 };
+/** The box of an object, only as long as a door opening left it. */
+function boxLeft(
+  doc: ShipPrefabDocumentV1,
+  o: { object: string } & Pick<PrefabShipObject, "min" | "max">,
+): Pick<PrefabShipObject, "min" | "max"> {
+  const left = leftByDoor(doc, o.object);
+  if (!left?.length) return { min: o.min, max: o.max };
+  const at = (i: number) => left.map((r) => r[i]!);
+  return {
+    min: [Math.min(...at(0)), Math.min(...at(1)), o.min[2]],
+    max: [Math.max(...at(2)), Math.max(...at(3)), o.max[2]],
+  };
+}
 const nativeObjects = (
   doc: ShipPrefabDocumentV1,
   furnishings: FurnishingOverrides,
@@ -315,7 +327,7 @@ export function prefabShipObjects(
 ): PrefabShipObject[] {
   if (isWayfarerGameplay(doc))
     return nativeObjects(doc, furnishings)
-      .filter((o) => !goneForDoor(doc, o.object))
+      .filter((o) => leftByDoor(doc, o.object)?.length !== 0)
       .map((o) => ({
         id:
           o.object === "Cockpit_command_station"
@@ -341,8 +353,7 @@ export function prefabShipObjects(
             : ("socket" as const),
         room: o.room,
         view: "deck" as const,
-        min: o.min,
-        max: o.max,
+        ...boxLeft(doc, o),
         blocks:
           o.max[2] > 0.3 &&
           o.min[2] < 1.9875 &&

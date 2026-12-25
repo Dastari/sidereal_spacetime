@@ -376,21 +376,23 @@ const shipTriangleCache = new WeakMap<
 >();
 const batches = new WeakMap<TriangleSoup, TriangleSoup[]>();
 /** The triangles of each placed thing in a merged mesh by themselves: what only touches
- * another thing does not hang together with it. */
+ * another thing does not hang together with it. Floor plates are left out, with their bolts. */
 function batchesOf(mesh: Mesh, all: TriangleSoup) {
   let own = batches.get(all);
   if (!own) {
     const ranges = mesh.metadata?.authoredStudy?.placementRanges as
-      { indexStart: number; indexCount: number }[] | undefined;
+      { role?: string; indexStart: number; indexCount: number }[] | undefined;
     own = ranges?.length
-      ? ranges.map(({ indexStart, indexCount }) => ({
-          positions: all.positions,
-          indices: Array.prototype.slice.call(
-            all.indices,
-            indexStart,
-            indexStart + indexCount,
-          ) as number[],
-        }))
+      ? ranges
+          .filter((range) => range.role !== "floor")
+          .map(({ indexStart, indexCount }) => ({
+            positions: all.positions,
+            indices: Array.prototype.slice.call(
+              all.indices,
+              indexStart,
+              indexStart + indexCount,
+            ) as number[],
+          }))
       : [all];
     batches.set(all, own);
   }
