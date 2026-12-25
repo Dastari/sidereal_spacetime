@@ -23,6 +23,11 @@ import {
   type ToolbarItem,
 } from "@sidereal/canvas-ui/kit";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
+import {
+  AUTHORED_ITEM_TAGS,
+  ITEM_TAGS,
+  itemTags,
+} from "@sidereal/content/item-tags";
 import { itemModel, wornModel } from "@sidereal/content/item-models";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { WeaponDefinition } from "@sidereal/content/weapons";
@@ -501,6 +506,13 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
       },
     });
   };
+  /** Some tags follow from the id of an item. A copy has another one, so it says them itself. */
+  const copyOf = (w: { kind: DefinitionKind; value: Payload }): Payload => {
+    const d = w.kind === "item" && asItem();
+    if (!d) return w.value;
+    const tags = [...itemTags(d)].filter((t) => AUTHORED_ITEM_TAGS.includes(t));
+    return { ...w.value, tags };
+  };
   const makeNew = (from?: Payload) => {
     naming_ = { value: "", from };
     naming.open();
@@ -820,7 +832,7 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
               label: "Make a copy",
               icon: iconPainter("add"),
               text: true,
-              action: () => makeNew(w.value),
+              action: () => makeNew(copyOf(w)),
             },
           ]
         : []),
@@ -865,7 +877,23 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
     const d = asItem(),
       weapon = asWeapon();
     return [
-      ...(d ? [forge.group(d, weapon)] : []),
+      ...(d
+        ? [
+            {
+              ...{ id: "tags-found", title: "For lockers, racks and storage" },
+              fields: [
+                {
+                  ...{ id: "tags-all", label: "All its tags" },
+                  kind: "fact" as const,
+                  value: [...itemTags(d)]
+                    .map((tag) => ITEM_TAGS[tag]?.label ?? tag)
+                    .join(", "),
+                },
+              ],
+            },
+            forge.group(d, weapon),
+          ]
+        : []),
       ...(weapon ? [forge.strength(w.id, weapon)] : []),
     ].filter((group) => !!group);
   };

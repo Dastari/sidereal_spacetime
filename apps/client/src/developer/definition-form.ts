@@ -146,7 +146,7 @@ export function definitionGroups(p: {
                 ...(needed ? [] : [{ value: NONE, label: "None" }]),
                 ...spec.options.map((value) => ({
                   value,
-                  label: readable(value),
+                  label: spec.optionNames?.[value] ?? readable(value),
                 })),
               ],
               onChange: (next) => put(next === NONE && !needed ? none : next),
