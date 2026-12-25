@@ -68,6 +68,21 @@ function stepCount(a: Observation, b: Observation, ticks: number) {
     : ticks;
 }
 
+/** The field speed of somebody else's ship, which only its place gives away: it has no velocity then.
+ * Farther than this in one step is no flight that anybody could follow. */
+const FOLLOWED_M = 1500;
+export function seenFieldSpeed(
+  last: (Pose & { tick: bigint }) | undefined,
+  now: Observation & { tick: bigint },
+) {
+  const ticks = last ? Number(now.tick - last.tick) : 0;
+  if (!last || ticks < 1 || now.vx || now.vy) return undefined;
+  const step = Math.hypot(now.x - last.x, now.y - last.y) / ticks;
+  return step > SUPERCRUISE_SPEED * 0.05 && step < FOLLOWED_M
+    ? step / 0.05
+    : undefined;
+}
+
 function isMoving(last: Observation) {
   return (
     (last.transitSpeed ?? 0) > 0 ||
