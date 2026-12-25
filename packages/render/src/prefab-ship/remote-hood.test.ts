@@ -80,7 +80,7 @@ it("lifts the glass of the fighter whose hatch opens, and of no other of its kin
   let now = 0;
   const show = (height: number, open: boolean) => {
       camera.position.y = height;
-      camera.computeWorldMatrix(true);
+      camera.computeWorldMatrix();
       for (let i = 0; i < 60; i++)
         remote.update(
           { x: 0, y: 0 },

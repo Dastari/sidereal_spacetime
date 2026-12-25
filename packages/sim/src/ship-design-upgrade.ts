@@ -12,6 +12,7 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { newBuildProblem } from "./ship-build-check";
+import { fighterModuleWords } from "./fighter-modules";
 import { lookChanges, lookLabel, shipLookOf } from "./ship-look";
 import { orderCommands } from "./ship-order";
 import { wallWords } from "./vessel-walls";
@@ -86,6 +87,8 @@ function describeCommand(
       return "Remove hull tile";
     case "look":
       return lookLabel(lookChanges(shipLookOf(current), cmd.look));
+    case "module":
+      return fighterModuleWords(cmd);
     case "room-stamp":
       return `Add ${shipRoomStamp(cmd.stamp)?.name ?? "room"}`;
     case "room-move":

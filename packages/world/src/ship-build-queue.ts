@@ -66,6 +66,7 @@ import {
   type DroneQuality,
   type DroneSpec,
 } from "@sidereal/sim/drone-rules";
+import { fighterModuleWords } from "@sidereal/sim/fighter-modules";
 import {
   SHIP_BUILD_SHOP_ID,
   type MaterialSourceBreakdown,
@@ -885,14 +886,16 @@ export const fittedIn = (
       ? [{ what: c.what, name: vesselPieceName(c.what, catalog) }]
       : c.do === "hull-add"
         ? [{ what: `hull:${c.shape ?? "square"}`, name: "hull tile" }]
-        : c.do === "room-stamp"
-          ? [
-              {
-                what: `room:${c.stamp}`,
-                name: shipRoomStamp(c.stamp)?.name ?? "room",
-              },
-            ]
-          : [],
+        : c.do === "module"
+          ? [{ what: `module:${c.slot}`, name: fighterModuleWords(c) }]
+          : c.do === "room-stamp"
+            ? [
+                {
+                  what: `room:${c.stamp}`,
+                  name: shipRoomStamp(c.stamp)?.name ?? "room",
+                },
+              ]
+            : [],
   );
 
 export type QueueRow = NonNullable<

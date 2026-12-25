@@ -7,6 +7,7 @@ import type {
   ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import type { DraftChange, DraftDetail } from "./developer-draft";
+import { fighterModuleWords } from "./fighter-modules";
 import { lookChanges, lookLabel, shipLookOf } from "./ship-look";
 import {
   vesselPieceName,
@@ -54,6 +55,8 @@ export function vesselStepWords(
       if (c.do === "hull-remove") return "Removed hull tile";
       if (c.do === "look")
         return lookLabel(lookChanges(shipLookOf(before), c.look));
+      if (c.do === "module") return fighterModuleWords(c);
+      if (c.do === "module-restore") return "Put back the old parts";
       if (c.do === "room-stamp")
         return `Added ${shipRoomStamp(c.stamp)?.name ?? "room"}`;
       if (c.do === "room-move") {
