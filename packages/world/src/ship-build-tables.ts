@@ -40,6 +40,19 @@ export const shipExterior = table(
   },
 );
 
+/** The free ship of a further character (#988): what it came with stays with it. Private; no row for
+ * any other ship. Rules: `@sidereal/sim/ship-issue`. */
+export const shipIssue = table(
+  { name: "ship_issue", public: false },
+  {
+    shipId: t.string().primaryKey(),
+    /** JSON Record<material, quantity> the ship came with and still has. */
+    issuedJson: t.string(),
+    /** JSON Record<definitionId, quantity> of that which is not built in now. */
+    keptJson: t.string(),
+  },
+);
+
 /** Server switch (#986): "instant" (first version, instant for credits) or "queue" (drones over time). */
 export const shipBuildPolicy = table(
   { name: "ship_build_policy", public: false },

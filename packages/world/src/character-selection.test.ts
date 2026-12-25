@@ -58,6 +58,7 @@ const PRIMARY: Record<string, string> = {
   lifecycleCursor: "consumerId",
   gameShipAccess: "shipId",
   shipWorldMotion: "shipId",
+  shipIssue: "shipId",
   shipPlace: "shipId",
   shipCell: "shipId",
   spaceContacts: "observerId",
@@ -410,6 +411,10 @@ describe("multi-character selection and cross-character isolation (#294)", () =>
     expect(charAUpdated.localX).toBe(2.25);
     expect(charAUpdated.localY).toBe(-1.5);
     expect(charB.connected).toBe(true);
+    // Only the first free ship of an account gives its material away (#988).
+    expect([...f.db.shipIssue.iter()].map((r: any) => r.shipId)).toEqual([
+      charB.shipId,
+    ]);
 
     expect(ownActiveCharacter(f.ctx)[0]).toMatchObject({
       characterId: charB.id,

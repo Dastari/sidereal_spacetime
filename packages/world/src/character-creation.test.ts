@@ -47,6 +47,7 @@ const PRIMARY: Record<string, string> = {
   lifecycleCursor: "consumerId",
   gameShipAccess: "shipId",
   shipWorldMotion: "shipId",
+  shipIssue: "shipId",
   shipPlace: "shipId",
   shipCell: "shipId",
   spaceContacts: "observerId",

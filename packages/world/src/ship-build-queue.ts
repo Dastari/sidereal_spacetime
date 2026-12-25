@@ -81,6 +81,7 @@ import {
   settleStorage,
   shipInBerth,
 } from "./ship-build";
+import { keptWithShip, ownersPart, takeKept } from "./ship-issue";
 import type {
   ownShipBuildQueueProjection,
   shipBuildWake,
@@ -422,6 +423,8 @@ export function availableMaterialSources(
     const row = (out[id] ??= { station: 0, hold: 0, crates: 0, inventory: 0 });
     row[bucket] += qty;
   };
+  for (const [id, n] of Object.entries(keptWithShip(ctx, shipId)))
+    add(id, "station", n);
   if (stationId) {
     for (const row of ctx.db.stationFreight.by_character.filter(actorId)) {
       if (row.stationId === stationId && row.quality === COMMON)
@@ -463,6 +466,7 @@ function availableMaterials(
   const add = (id: string, qty: number) => {
     if (qty > 0) counts.set(id, (counts.get(id) ?? 0) + qty);
   };
+  for (const [id, n] of Object.entries(keptWithShip(ctx, shipId))) add(id, n);
   // Station storage counts while docked.
   if (stationId) {
     for (const row of ctx.db.stationFreight.by_character.filter(actorId)) {
@@ -589,11 +593,12 @@ function reserveAvailableMaterials(
   const reserved: Bill = {};
   const missing: { definitionId: string; quantity: number }[] = [];
   let touchedPersonal = false;
+  const kept = takeKept(ctx, shipId, bill);
 
   for (const [definitionId, needed] of Object.entries(bill)) {
-    let left = needed;
-    if (left <= 0) continue;
-    let took = 0;
+    let took = kept[definitionId] ?? 0;
+    let left = needed - took;
+    if (needed <= 0) continue;
     // 1. Station storage while docked
     if (stationId) {
       const f = freightRow(ctx, actor.id, stationId, definitionId, COMMON);
@@ -1135,6 +1140,22 @@ function returnMaterials(
   }
 }
 
+/** As `returnMaterials`, less what stays with a further free ship (#988). */
+function giveBack(
+  ctx: Context,
+  actor: Actor,
+  shipId: string,
+  stationId: string,
+  bill: Readonly<Bill>,
+  craftedDefs: ReadonlySet<string>,
+  /** Set aside for the steps that come after this. */
+  reserved: Readonly<Bill>,
+) {
+  const own = ownersPart(ctx, shipId, bill, reserved);
+  if (Object.keys(own).length)
+    returnMaterials(ctx, actor, shipId, stationId, own, craftedDefs);
+}
+
 // ------------------------------------------------------------------ reducers
 
 export interface StartShipBuildQueueArgs {
@@ -1412,13 +1433,14 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
         }
       }
       if (Object.keys(surplus).length) {
-        returnMaterials(
+        giveBack(
           ctx,
           actor,
           shipId,
           liveStationId,
           surplus,
           craftedDefs,
+          reserved,
         );
       }
       activeQueue = {
@@ -1553,11 +1575,6 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   settleStorage(ctx, berthed, storage);
   settleGuns(ctx, shipId, order, catalog);
 
-  // Return any removed parts, material, and magazine rounds from this step.
-  if (Object.keys(back).length) {
-    returnMaterials(ctx, actor, shipId, returnStationId, back, craftedDefs);
-  }
-
   // Move this step's material from reserved -> spent.
   const spent = JSON.parse(activeQueue.spentJson) as Bill;
   for (const [id, qty] of Object.entries(step.materialBill)) {
@@ -1567,6 +1584,9 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
       addBill(spent, { [id]: taken });
     }
   }
+
+  // Return any removed parts, material, and magazine rounds from this step.
+  giveBack(ctx, actor, shipId, returnStationId, back, craftedDefs, reserved);
 
   db.shipBuild.insert({
     id: shipBuildId(shipId, revision),
@@ -1595,14 +1615,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   if (nextIndex >= steps.length) {
     // Queue complete! Return any residual reserved material if non-empty.
     if (Object.keys(reserved).length)
-      returnMaterials(
-        ctx,
-        actor,
-        shipId,
-        returnStationId,
-        reserved,
-        craftedDefs,
-      );
+      giveBack(ctx, actor, shipId, returnStationId, reserved, craftedDefs, {});
     clearQueueWake(db, shipId);
     db.shipBuildQueue.shipId.delete(shipId);
     return;
@@ -1664,7 +1677,7 @@ export function cancelShipBuildQueue(
     JSON.parse(queue.craftedJson || "[]") as string[],
   );
   if (Object.keys(reserved).length) {
-    returnMaterials(ctx, actor, shipId, queue.stationId, reserved, craftedDefs);
+    giveBack(ctx, actor, shipId, queue.stationId, reserved, craftedDefs, {});
   }
   clearQueueWake(db, shipId);
   db.shipBuildQueue.shipId.delete(shipId);

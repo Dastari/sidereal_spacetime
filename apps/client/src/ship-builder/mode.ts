@@ -356,7 +356,15 @@ export function openShipBuilder(
   };
   const designNotice = () => {
     const update = ship.designUpdate;
-    if (!update) return undefined;
+    if (!update)
+      return ship.keepsMaterial
+        ? {
+            tone: "primary" as const,
+            title: "A free ship keeps its material",
+            detail:
+              "What this ship came with stays with it and is used first when you change it. What you add is yours.",
+          }
+        : undefined;
     const summary = update.whatsNew.join(" · ");
     if (update.canApply) {
       return {

@@ -191,6 +191,8 @@ export interface ShipsAtCounter {
     designUpdate?: ShipDesignUpdate;
     /** Per-definition material quantities across station storage, ship hold, crates, and inventory (#986). */
     materialSources?: Record<string, MaterialSourceBreakdown>;
+    /** The free ship of a further character: what it came with stays with it (#988). */
+    keepsMaterial?: boolean;
     /** Number of drones available to build this ship here (4 basic at station dock, #986). */
     droneCount?: number;
     /** Where the build drones come from ("station" when docked, "bay" otherwise). */
