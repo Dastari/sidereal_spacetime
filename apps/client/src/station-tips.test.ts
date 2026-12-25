@@ -17,7 +17,7 @@ test("the desk in the room is the drone console: pointing at it offers to open i
     });
   const desk = tips.object("station:piece:ready/console.drone-1");
   expect(desk?.offers.map(({ label }) => label)).toEqual([
-    "Open drone console",
+    "Open DRONE CONSOLE",
   ]);
 });
 
