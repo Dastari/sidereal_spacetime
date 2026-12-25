@@ -170,7 +170,12 @@ function sampleLaying(changed: () => void) {
         active: !!plan,
         changed: past.length > 0,
         canUndo: past.length > 0,
-        note: { bad: false, text: "The ship changes when you lay them" },
+        note: {
+          bad: false,
+          text: past.length
+            ? "Every machine is joined. Takes 12 wiring, 4 alloy sheet"
+            : "The ship runs on these lines now",
+        },
       },
     }),
   };

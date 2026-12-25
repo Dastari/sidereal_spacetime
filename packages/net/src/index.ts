@@ -212,6 +212,8 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleStationShops: "inventory",
     visibleShopShelves: "inventory",
     ownResaleOffers: "inventory",
+    ownCargoResaleOffers: "inventory",
+    ownBulkOffers: "inventory",
     visibleStationPurse: "inventory",
     visibleStationDeliveries: "inventory",
     ownStationFreight: "inventory",
@@ -640,6 +642,9 @@ export function connect(
     onDispose: () => {
       worldWatch.stop();
       resources.dispose();
+      // The input guard ends a connection that stopped answering, the SDK one
+      // whose rows it cannot trust. Unsaid, the session keeps the dead one.
+      onStatus("offline");
     },
   });
   domainHandle = bindGameTableRevisions({

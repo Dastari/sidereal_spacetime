@@ -31,8 +31,10 @@ import {
   handRoom,
   handStock,
   handTake,
+  shipPartOf,
 } from "@sidereal/sim/factory-orders";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { payFromCrates, storeInCrates } from "./building-metal";
 import { canAccessShipCargo } from "./cargo-containers";
@@ -51,6 +53,8 @@ import {
 } from "./factory-lines";
 import { transaction } from "./inventory";
 import { carriedGoods, changePack, goodsText, packTakes } from "./pack-goods";
+import { berthClaimOf } from "./station-berths";
+import { keepFreight } from "./station-freight";
 import { usableNow } from "./ship-stores-fit";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -233,7 +237,12 @@ export function buildFactoryLine(
     for (const id of back) delete paid[id];
     for (const { id, kind } of added) paid[id] = BUILD_PRICES[kind];
     const lost = Object.keys(goods).find((id) => !isInventoryItem(id));
-    if (lost) fail("Stop its order and let the machine run empty first");
+    if (lost)
+      fail(
+        shipPartOf(lost)
+          ? "Take the finished part out of the machine first"
+          : "Stop its order and let the machine run empty first",
+      );
     const change = addBills([
       ...returns,
       ...added.map(({ kind }) => minus(BUILD_PRICES[kind])),
@@ -268,7 +277,19 @@ export function buildFactoryLine(
   });
 }
 
-/** Put goods from a pack into a small machine: as much as the slot takes. */
+/** The cargo room that a line of this ship stands in. */
+function roomOf(ctx: Context, line: Parameters<typeof middleOf>[0]) {
+  const instance = ctx.db.constructionInstance.id.find(line.instanceId);
+  const binding = instance && prefabBindingOf(instance);
+  if (!binding) return undefined;
+  const { x, y } = middleOf(line);
+  return buildRooms(
+    binding.doc,
+    prefabComponentCatalogFor(binding.catalog),
+  ).find((room) => inBox(room, x, y));
+}
+/** Put goods into a small machine: as much as the slot takes. What the pack does not
+ * hold comes out of the crates in the same room of the ship. */
 export function loadFactoryMachine(
   ctx: Context,
   args: Operation & {
@@ -281,20 +302,38 @@ export function loadFactoryMachine(
   const { lineId, machineId, productId, units } = args;
   const request = [lineId, machineId, productId, units];
   transaction(ctx, args, "load-factory-machine", request, (a) => {
-    commanded(ctx, args, true);
+    const { line } = commanded(ctx, args, true);
     if (!units) fail("Choose what to put in");
+    const before = settleLine(ctx, lineId);
+    if (!before) return fail("This line cannot go on");
+    const wanted = Math.min(units, handRoom(before, machineId, productId).room);
+    const cargo =
+      wanted > carriedGoods(ctx, a, productId) &&
+      line.instanceId === a.actor.shipId
+        ? roomOf(ctx, line)
+        : undefined;
+    const due = { [productId]: -wanted };
+    const left = cargo ? payFromCrates(ctx, a, cargo, line.deckId, due) : due;
+    const fetched = wanted + left[productId]!;
     const floor = settleLine(ctx, lineId, (now) => {
       const { room, reason } = handRoom(now, machineId, productId);
       if (reason) fail(reason);
-      const n = Math.min(units, room, carriedGoods(ctx, a, productId));
+      const own = Math.min(
+        units - fetched,
+        room - fetched,
+        carriedGoods(ctx, a, productId),
+      );
+      const n = fetched + own;
       if (!n) fail(`You carry no ${goodsText(a, { [productId]: 2 }).slice(2)}`);
-      changePack(ctx, a, { [productId]: -n }, "factory-loading");
+      if (own) changePack(ctx, a, { [productId]: -own }, "factory-loading");
       handLoad(now, machineId, productId, n);
     });
     if (!floor) fail("This line cannot go on");
   });
 }
-/** Take goods out of a slot of a small machine: as much as the pack takes. */
+/** Take goods out of a slot of a small machine: as much as the pack takes. A ship
+ * part is too heavy for that: people of the station bring it to its Freight exchange,
+ * where drones and yards look for it. */
 export function unloadFactoryMachine(
   ctx: Context,
   args: Operation & { lineId: string; machineId: string; slot: string },
@@ -303,10 +342,36 @@ export function unloadFactoryMachine(
   if (slot !== "in" && slot !== "out") return fail("Unknown slot");
   const request = [lineId, machineId, slot];
   transaction(ctx, args, "unload-factory-machine", request, (a) => {
-    commanded(ctx, args, true);
+    const { line } = commanded(ctx, args, true);
     const floor = settleLine(ctx, lineId, (now) => {
       const goods = handStock(now, machineId, slot);
       if (!Object.keys(goods).length) fail("Nothing lies in this slot");
+      const parts = Object.keys(goods).filter(shipPartOf);
+      if (parts.length) {
+        const berth = berthClaimOf(ctx.db, line.instanceId);
+        const stationId =
+          readStationDeckId(line.deckId)?.stationId ??
+          (berth?.phase === "docked" ? berth.stationId : undefined);
+        if (!stationId)
+          return fail(
+            "This is too heavy to carry. Dock at a station, and it goes to the Freight exchange there",
+          );
+        for (const id of parts) {
+          const { [id]: n } = goods;
+          keepFreight(
+            ctx,
+            a.actor,
+            stationId,
+            shipPartOf(id)!,
+            "common",
+            n!,
+            undefined,
+            CRAFTED_ITEM_SOURCE,
+          );
+          handTake(now, machineId, slot, { [id]: n! });
+        }
+        return;
+      }
       const taken = packTakes(ctx, a, goods);
       if (!Object.keys(taken).length)
         fail("Your pack has no room: it is full or too heavy");

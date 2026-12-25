@@ -37,8 +37,8 @@ TILT = 26
 VIEW = {"away": 143, "pilot": -82, "cabin": 143, "other": -37}
 # A cover item shows the shape for one common part (packages/content/src/ship-covers.ts).
 COVERS = {"engines": "ion-drive.md", "radiators": "radiator.md", "thrusters": "rcs.md", "dishes": "sensor-dish.sm"}
-# On the roof and looking away from the usual view. Side guns look at it.
-AWAY = re.compile(r"^(point-defense|autocannon|laser-cannon|railgun|missile-pod|flak-cannon|plasma-turret|mining-laser|sensor-dish|tractor-projector)\.")
+# On the roof and looking away from the usual view, and magazines, whose trays are open there. Side guns look at it.
+AWAY = re.compile(r"^(magazine|point-defense|autocannon|laser-cannon|railgun|missile-pod|flak-cannon|plasma-turret|mining-laser|sensor-dish|tractor-projector)\.")
 
 
 def models():
@@ -104,7 +104,7 @@ def bake(job):
         view = VIEW["cabin" if part.startswith("cabin.") else "away" if AWAY.match(part) else "pilot" if part == "console.navigation.sm" else "other"]
         # `picture` counts from the left side of a hand item.
         cells, long = (spec["cells"], LONG_PX) if spec["cells"] else ([1, 1], ROW_PX)
-        image = picture(part, Path(model.name), {}, cells, -108 - view, TILT, long // max(cells))
+        image = picture(part, Path(model.name), {}, cells, -108 - view, TILT, long // max(cells), clear_parts=part.startswith("warp-drive."))
     if not spec["cells"]:
         image = image.crop(image.getbbox())
     file = out / f"{part}.webp"

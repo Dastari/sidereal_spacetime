@@ -292,7 +292,7 @@ export function prefab(
     ShipPrefabDocumentV1,
     "schema" | "revision" | "decks" | "edges" | "skylights" | "mountTiles"
   > &
-    Partial<Pick<ShipPrefabDocumentV1, "edges" | "skylights">> & {
+    Partial<Pick<ShipPrefabDocumentV1, "revision" | "edges" | "skylights">> & {
       /**
        * Roof mount tiles and their weapons/sensors. Present (even empty) = the 2026-09-29 mount
        * rules apply; omit only to rebuild a legacy document.

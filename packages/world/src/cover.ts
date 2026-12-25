@@ -42,7 +42,8 @@ export function guardianOf(ctx: Context, characterId: string) {
         ctx.db.characterVitals.characterId.find(guardian.id)?.health;
     if (
       guardian?.connected &&
-      health &&
+      // Nobody has a row for their health before the first hit.
+      health !== 0 &&
       (apartM(ctx, guardian, body) ?? Infinity) <= ABILITY_RULES.coverReachM
     )
       return guardian.id;

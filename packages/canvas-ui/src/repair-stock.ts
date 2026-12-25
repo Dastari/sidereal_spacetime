@@ -262,7 +262,7 @@ function bayStrip(
     icon: "warning",
     tone: "warning",
     title: "Needs parts",
-    text: `Load ${list} to make ${made === "patch-kit" ? "patch kits" : "a repair drone"}.`,
+    text: `Load ${list} to make ${made === "patch-kit" ? "patch kits" : "a repair drone"}, or keep the parts in a container on the cargo grid.`,
   };
 }
 
