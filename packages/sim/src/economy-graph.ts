@@ -195,6 +195,7 @@ export const GOODS_BONUS: Readonly<
   breathMs: {},
   jetUse: {},
   gunHeat: {},
+  carryKg: {},
   craftTime: {},
 };
 
