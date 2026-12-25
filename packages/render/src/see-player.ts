@@ -33,9 +33,10 @@ const OPEN_M = 0.7,
    * along the floor. The slope of the view does not count: the foot of a wall
    * beside the player hides their legs. */
   AHEAD_M = 0.2,
-  /** On a spacewalk the camera looks down on the body. There only what hangs over
-   * it hides it: so far over its middle, along the line of sight. */
-  OVER_M = 0.6,
+  /** On a spacewalk the camera looks down on the body. There what hides it begins
+   * so far over its middle, along the line of sight. The body lies flat and can
+   * float right under a platform: that touches its back (#1719). */
+  OVER_M = 0.25,
   /** Dots per picture pixel are the same on every screen. */
   DOT_CSS_PX = 4;
 /** Where a ray must reach the camera: across the view and up from the feet. No

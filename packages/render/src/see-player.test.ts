@@ -193,6 +193,9 @@ describe("on a spacewalk the camera looks down on the body", () => {
   test("a roof over them opens, one under them or beside them does not", () => {
     const roof = box("remote", [6, 0.4, 6], [0, 3, 0]);
     expect(walk()).toBe(1);
+    // The deck of a gun platform, right on the back of the floating body.
+    roof.position.y = 1.55 - 0.2;
+    expect(walk()).toBe(1);
     roof.position.y = -1;
     expect(walk()).toBe(0);
     roof.position.set(5, 3, 0);
