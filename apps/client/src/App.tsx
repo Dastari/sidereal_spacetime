@@ -2726,7 +2726,7 @@ export default function App({
           envelope,
           !!transit,
         )
-      : undefined;
+      : autopilot.gaveUp;
   const layout = useMemo(
     () => (ownsCurrentShip ? helmLayout(prefabShip) : undefined),
     [prefabShip, ownsCurrentShip],
