@@ -12,9 +12,15 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { setMeshRole } from "./mesh-roles";
 
-/** `planned`: part of the design, fainter than the piece in the hand. `paused`: the work stops under fire. `blocked`: a place in the ship builder that is not allowed. */
+/** `planned`: part of the design, fainter than the piece in the hand. `paused`: the work stops under fire. `fits`: a crate held over a place where it can stand. `blocked`: a place that is not allowed. */
 export type HologramState =
-  "building" | "planned" | "waiting" | "paused" | "blocked" | "finished";
+  | "building"
+  | "planned"
+  | "waiting"
+  | "paused"
+  | "fits"
+  | "blocked"
+  | "finished";
 
 /** `line` is the light of edges, `body` the see-through surface: darker, so that it also shows on white. */
 const LOOKS: Record<
@@ -25,6 +31,7 @@ const LOOKS: Record<
   planned: look(0, [0.7, 0.9, 1], [0.05, 0.29, 0.72], 0.55),
   waiting: look(1, [1, 0.83, 0.4], [0.78, 0.38, 0.01]),
   paused: look(2, [0.62, 0.74, 0.86], [0.1, 0.19, 0.31]),
+  fits: look(0, [0.6, 1, 0.72], [0.03, 0.5, 0.16]),
   blocked: look(3, [1, 0.56, 0.5], [0.72, 0.05, 0.05]),
   finished: look(4, [0.86, 0.97, 1], [0.3, 0.72, 1]),
 };

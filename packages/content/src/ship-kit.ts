@@ -503,7 +503,8 @@ export function enumerateShipKitPieces(): ShipKitPieceSpec[] {
   // centre, +Y the boresight. The kit exporter keeps the bundle; mount_tiles_blender.py rebuilds it.
   for (const kind of ["fixed", "turret"] as const)
     for (const size of MOUNT_SIZE_IDS) {
-      if (!G.mountTiles.kinds[kind][size]) continue;
+      // XXL has no plate of its own (`mountTilePiece`).
+      if (size === "XXL" || !G.mountTiles.kinds[kind][size]) continue;
       add({
         id: `mount.${kind}.${size.toLowerCase()}`,
         family: "mount-tile",

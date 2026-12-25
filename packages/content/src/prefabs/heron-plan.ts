@@ -48,6 +48,7 @@ const OUTLINE: Pt[] = [
 ];
 export const HERON_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.m.heron-plan",
+  revision: 2,
   name: "Heron",
   faction: "Federation",
   theme: "federation",
@@ -70,7 +71,10 @@ export const HERON_PLAN: ShipPrefabDocumentV1 = prefab({
   rooms: furnished(
     [
       room("eng", "MACHINE ROOM", "engineering", [1, -7, 6, 7]),
-      room("bay", "AMBULANCE BAY", "cargo", [6, -9, 11, -4]),
+      {
+        ...room("bay", "AMBULANCE BAY", "cargo", [6, -9, 11, -4]),
+        cargoGrid: [10, -8, 11, -4] as [number, number, number, number],
+      },
       room("triage", "TRIAGE", "medbay", [6, -4, 11, -1]),
       room("theatre", "THEATRE", "medbay", [6, 1, 10, 5]),
       room("sterile", "STERILE STORE", "medbay", [6, 5, 10, 8]),
@@ -140,6 +144,7 @@ export const HERON_PLAN: ShipPrefabDocumentV1 = prefab({
     module("shield", "shield-generator.md", [4, -7], "port"),
     module("life", "life-support.lg", [1, 2], "fore"),
     module("oxygen", "oxygen-tank.md", [6, 7], "starboard"),
+    module("ammo", "magazine.ballistic.sm", [2, 6], "starboard"),
     module("engineer", "console.engineering.sm", [4, 6], "port"),
     module("bunk-a", "crew-bunk.sm", [18, 4], "starboard"),
     module("bunk-b", "crew-bunk.sm", [18, 1], "fore"),

@@ -596,9 +596,11 @@ export function createTalkWindow(
           });
         if (typing() && ui.pointerType !== "touch") {
           const w = hintWidth(ui, "Space", 20),
-            y = r.y + r.h - 36;
-          drawInputHint(ui, l.text.x + 4, y, "Space", { size: 20 });
-          drawText(ui, "Show all", l.text.x + w + 12, y + 3, {
+            // In the head line: at the bottom it lay over the last step of an offer.
+            x = l.text.x + l.text.w - w - 8 - textWidth(ui, "Show all", 14) - 4,
+            y = r.y + 12;
+          drawInputHint(ui, x, y, "Space", { size: 20 });
+          drawText(ui, "Show all", x + w + 8, y + 3, {
             size: 14,
             color: palette.muted,
           });

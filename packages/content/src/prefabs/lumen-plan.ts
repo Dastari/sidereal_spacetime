@@ -26,6 +26,7 @@ const locker = "shipyard.equipment.wall-locker";
 
 export const LUMEN_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "au.s.lumen-plan",
+  revision: 2,
   name: "Lumen",
   description:
     "Seedling scout: a round bow of glass and a garden you walk through on the way to the helm.",
@@ -57,7 +58,10 @@ export const LUMEN_PLAN: ShipPrefabDocumentV1 = prefab({
   rooms: furnished(
     [
       room("eng", "RESONATOR", "engineering", [0, -4, 4, 4]),
-      room("store", "STORE", "engineering", [4, -4, 6, -1]),
+      {
+        ...room("store", "STORE", "cargo", [4, -4, 6, -1]),
+        cargoGrid: [4, -2, 6, -1] as [number, number, number, number],
+      },
       room("lock", "AIRLOCK", "airlock", [6, -4, 9, -1]),
       room("wash", "WASHROOM", "corridor", [4, 2, 6, 4]),
       room("entry", "ENTRY", "corridor", [4, -1, 6, 2]),
@@ -101,7 +105,7 @@ export const LUMEN_PLAN: ShipPrefabDocumentV1 = prefab({
     module("capacitor", "capacitor.sm", [1, 3], "starboard"),
     module("fuel", "fuel-tank.sm", [4, -4], "port"),
     module("battery", "battery.sm", [5, -4], "port"),
-    module("core", "computer-core.sm", [5, -2], "aft"),
+    module("core", "computer-core.sm", [2, 3], "starboard"),
     module("bunk", "crew-bunk.sm", [7, 3], "starboard"),
     module("garden-p", "hydroponics.sm", [9, 1], "fore"),
     module("garden-s", "hydroponics.sm", [9, -3], "fore"),

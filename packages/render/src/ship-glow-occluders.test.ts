@@ -5,6 +5,7 @@ import { vi, expect, test } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
@@ -793,6 +794,83 @@ test("per-frame beforeRender catches bank toggle, shared material alpha change a
     expect(batch.proxies).toHaveLength(2);
     expect(batch.proxies[0]).not.toBe(afterWake);
   } finally {
+    batch.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+test("a new lamp material merges no mask again, a changed part only its own", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("ship", scene),
+    layer = new GlowLayer("glow", scene),
+    white = new PBRMaterial("white", scene);
+  const parts = ["wall", "wall", "roof"].map((role, i) => {
+    const mesh = CreateBox(role + i, {}, scene);
+    mesh.parent = root;
+    mesh.position.x = 3 * i;
+    mesh.material = white;
+    mesh.metadata = { partId: String(i), role };
+    return mesh;
+  });
+  const [one, , roof] = parts as [Mesh, Mesh, Mesh];
+  const batch = createShipGlowOccluders(scene, root, layer);
+  const maskOf = (role: string) => {
+    const mask = batch.proxies.find(
+      ({ metadata }) => metadata.structuralRole === role,
+    )!;
+    return {
+      points: Array.from(mask.getVerticesData("position")!),
+      triangles: Array.from(mask.getIndices()!),
+      owners: mask.metadata.trianglePlacements,
+    };
+  };
+  const merged = vi.spyOn(VertexData.prototype, "transform");
+  try {
+    batch.set(parts);
+    const wall = maskOf("wall"),
+      top = maskOf("roof");
+    expect(merged).toHaveBeenCalledTimes(3);
+    // Somebody takes triangles out of the finished mask, as the room cull does.
+    batch.proxies[0]!.getIndices()!.fill(0);
+    roof.material = new PBRMaterial("other", scene);
+    batch.update();
+    expect(merged).toHaveBeenCalledTimes(3);
+    expect(maskOf("wall")).toEqual(wall);
+    expect(maskOf("roof")).toEqual(top);
+
+    // Under way every part gets other last digits, but keeps its place in the ship.
+    root.position.set(211.37, 0, -98.21);
+    root.rotation.y = 1.234;
+    roof.material = white;
+    batch.update();
+    expect(merged).toHaveBeenCalledTimes(3);
+
+    roof.position.y = 0.5;
+    batch.update();
+    expect(merged).toHaveBeenCalledTimes(4);
+    expect(maskOf("roof")).not.toEqual(top);
+
+    const points = Array.from(one.getVerticesData("position")!);
+    points[0]! += 1;
+    one.setVerticesData("position", points, true);
+    batch.update();
+    expect(merged).toHaveBeenCalledTimes(6);
+    expect(maskOf("wall").points[0]).toBeCloseTo(points[0]!);
+
+    // While the glow sleeps nobody follows the parts.
+    layer.isEnabled = false;
+    batch.set([...parts].reverse());
+    points[0]! += 1;
+    one.setVerticesData("position", points, true);
+    layer.isEnabled = true;
+    batch.update();
+    expect(
+      maskOf("wall").points.some((x) => Math.abs(x - points[0]!) < 1e-4),
+    ).toBe(true);
+  } finally {
+    merged.mockRestore();
     batch.dispose();
     scene.dispose();
     engine.dispose();

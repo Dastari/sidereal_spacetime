@@ -86,6 +86,18 @@ it("says what to do next, with distance, speed and sideways offset", () => {
   expect(actions.cancelBerth).toHaveBeenCalled();
 });
 
+it("says when a berth is no longer kept, but not after the pilot gave it up", () => {
+  const panel = createDockingPanel(),
+    lost = "Berth N2 is no longer kept for you. Ask again.",
+    kept = { phase: "assigned", berthId: "N2" };
+  draw(panel, kept);
+  expect(draw(panel).words.join(" ")).toContain(lost);
+  draw(panel, kept).buttons.get("dock-cancel")!();
+  // The answer of the server takes a moment.
+  draw(panel, kept);
+  expect(draw(panel).words.join(" ")).not.toContain(lost);
+});
+
 it("offers the queue, undocking and nothing at all when a ship cannot dock", () => {
   const wait = draw(createDockingPanel(), { free: [] });
   wait.buttons.get("dock-queue")!();

@@ -46,6 +46,9 @@ it("leaves no way to earn from nothing, whatever is bought, made, taken apart an
   expect(rules.buy.size).toBeGreaterThan(500);
   expect(rules.sell.size).toBeGreaterThan(500);
   expect(rules.apart.length).toBeGreaterThan(50);
+  // Ore and metal by the kilogram are among it.
+  expect(rules.sell.get("iron-ore")).toBeCloseTo(0.55);
+  expect(rules.sell.get("iron-ingot")).toBeLessThan(1);
   expect(freeMoney(rules)).toEqual([]);
 });
 it("finds each kind of leak", () => {

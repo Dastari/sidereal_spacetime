@@ -1,8 +1,10 @@
 import { expect, it } from "vitest";
 import {
+  costChange,
   layLine,
   lineEndsMeet,
   linePath,
+  linesCost,
   removeLine,
   type LineNode,
   type LinePlan,
@@ -102,4 +104,28 @@ it("knows a line that does not reach its machine", () => {
       [9, 0],
     ),
   ).toBe(false);
+});
+it("lines cost by the metre; the standard ones are used again and never paid out", () => {
+  const line = (networkKind: "power" | "data" | "fluid", m: number) => ({
+      networkKind,
+      waypoints: [
+        [0, 0],
+        [m, 0],
+      ] as [number, number][],
+    }),
+    standard = { routes: [line("power", 10)], feedthroughs: [] };
+  // Half metres of cable for data count together before they are rounded up.
+  const cost = linesCost(
+    {
+      routes: [line("power", 12), line("data", 3), line("fluid", 5)],
+      feedthroughs: [{ networkKind: "fluid" }],
+    },
+    standard,
+  );
+  expect(cost).toEqual({ wire: 4, "alloy-sheet": 8, "pressure-seal": 1 });
+  expect(linesCost({ routes: [], feedthroughs: [] }, standard)).toEqual({});
+  expect(costChange({ wire: 9, "alloy-sheet": 2 }, cost)).toEqual({
+    takes: { "alloy-sheet": 6, "pressure-seal": 1 },
+    back: { wire: 5 },
+  });
 });

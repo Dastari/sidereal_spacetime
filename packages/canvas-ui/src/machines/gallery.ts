@@ -323,6 +323,14 @@ export const STATE_SAMPLES: readonly {
       bench: small,
       over: { refused: "You are too far from the machine." },
     },
+    {
+      id: "shared",
+      label: "Shared with others",
+      bench: small,
+      over: {
+        keeps: "Kept for you for 24 hours, then at the Freight exchange",
+      },
+    },
   ];
 })();
 export function stateSample(id: string) {

@@ -39,6 +39,7 @@ const features: readonly [DebugFeature, string][] = [
   ["planets", "Planets"],
   ["characters", "Characters"],
   ["globalIllumination", "Global illumination"],
+  ["powerLights", "Room lights follow power"],
 ];
 const overlays: readonly [DebugFeature, string][] = [
   ["skeleton", "Rig skeleton"],

@@ -1981,6 +1981,7 @@ export const EvaTetherLink = __t.object("EvaTetherLink", {
   revision: __t.u64(),
   createdMicros: __t.u64(),
   updatedMicros: __t.u64(),
+  thrownBy: __t.string(),
 });
 export type EvaTetherLink = __Infer<typeof EvaTetherLink>;
 
@@ -2808,11 +2809,35 @@ export type OwnAuthoredFlights = __Infer<typeof OwnAuthoredFlights>;
 export const OwnBuildingMetal = __t.object("OwnBuildingMetal", {});
 export type OwnBuildingMetal = __Infer<typeof OwnBuildingMetal>;
 
+export const OwnBulkOffer = __t.object("OwnBulkOffer", {
+  definitionId: __t.string(),
+  quantity: __t.u32(),
+  refusal: __t.string(),
+});
+export type OwnBulkOffer = __Infer<typeof OwnBulkOffer>;
+
+export const OwnBulkOffers = __t.object("OwnBulkOffers", {});
+export type OwnBulkOffers = __Infer<typeof OwnBulkOffers>;
+
 export const OwnCargoCarriers = __t.object("OwnCargoCarriers", {});
 export type OwnCargoCarriers = __Infer<typeof OwnCargoCarriers>;
 
 export const OwnCargoGrids = __t.object("OwnCargoGrids", {});
 export type OwnCargoGrids = __Infer<typeof OwnCargoGrids>;
+
+export const OwnCargoResaleOffer = __t.object("OwnCargoResaleOffer", {
+  itemId: __t.string(),
+  shipId: __t.string(),
+  containerName: __t.string(),
+  definitionId: __t.string(),
+  quality: __t.string(),
+  credits: __t.u64(),
+  refusal: __t.string(),
+});
+export type OwnCargoResaleOffer = __Infer<typeof OwnCargoResaleOffer>;
+
+export const OwnCargoResaleOffers = __t.object("OwnCargoResaleOffers", {});
+export type OwnCargoResaleOffers = __Infer<typeof OwnCargoResaleOffers>;
 
 export const OwnCarriedInventoryRevisions = __t.object("OwnCarriedInventoryRevisions", {});
 export type OwnCarriedInventoryRevisions = __Infer<typeof OwnCarriedInventoryRevisions>;
@@ -5198,6 +5223,8 @@ export const ShipServiceGraphState = __t.object("ShipServiceGraphState", {
   shipId: __t.string(),
   revision: __t.u64(),
   updatedMicros: __t.u64(),
+  paidJson: __t.string(),
+  craftedJson: __t.string(),
 });
 export type ShipServiceGraphState = __Infer<typeof ShipServiceGraphState>;
 
@@ -5205,6 +5232,7 @@ export const ShipServiceGraphStateStatus = __t.object("ShipServiceGraphStateStat
   shipId: __t.string(),
   revision: __t.u64(),
   updatedMicros: __t.u64(),
+  paidJson: __t.string(),
 });
 export type ShipServiceGraphStateStatus = __Infer<typeof ShipServiceGraphStateStatus>;
 
@@ -6723,6 +6751,7 @@ export const VisibleAbilityCueRow = __t.object("VisibleAbilityCueRow", {
   target: __t.string(),
   startedMicros: __t.u64(),
   untilMicros: __t.u64(),
+  name: __t.string(),
 });
 export type VisibleAbilityCueRow = __Infer<typeof VisibleAbilityCueRow>;
 

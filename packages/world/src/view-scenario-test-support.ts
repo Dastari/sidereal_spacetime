@@ -39,7 +39,14 @@ export function answer(name: string, ctx: object) {
   const shown = show(name, ctx);
   if (!shown.startsWith("[")) return shown;
   return (JSON.parse(shown) as unknown[])
-    .map((row) => JSON.stringify(row))
+    .map((row) =>
+      JSON.stringify(row, (key, value) =>
+        // The charge of a store is shown once a second, and is another one in between.
+        name === "ownShipPowerDevices" && (key === "energyJ" || key === "flowW")
+          ? undefined
+          : value,
+      ),
+    )
     .sort()
     .join("\n");
 }

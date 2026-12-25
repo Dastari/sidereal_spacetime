@@ -150,7 +150,7 @@ function stow(definitionId: string, containerId: string) {
     expectedCharacterRevision: revision(owner),
   });
 }
-/** A cargo crate of the player on the deck, at a place in metres of the ship. */
+/** A cargo crate of the player on the cargo grid (#1241), at a place in metres of the ship. */
 function deckCrate(at: [number, number]) {
   const [x, y] = shipToPlanMetres(prefabById("fed.l.bastion")!)(at);
   const known = new Set(
@@ -396,7 +396,7 @@ test("crates in the room pay for what the pack does not hold", () => {
   ).find(({ id }) => id === ROOM)!.doors;
   const enter = () =>
     put(owner, (door!.x0 + door!.x1) / 2, (door!.y0 + door!.y1) / 2);
-  const here = deckCrate([9, 1]);
+  const here = deckCrate([9, -2]);
   const next = deckCrate([-8, 1]);
   for (const [id, crate] of [
     ["iron-ingot", here],
@@ -465,7 +465,7 @@ test("what the pack cannot hold when a piece goes away lies in a crate of the ro
   expect(state().plants.p1).toBeDefined();
   expect([carried(owner)["iron-ingot"], holds(next)]).toEqual([undefined, 0]);
 
-  const here = deckCrate([9, 1]);
+  const here = deckCrate([9, -2]);
   build([take]);
   const { "iron-ingot": iron = 0, "copper-cathode": copper = 0 } =
     carried(owner);
@@ -514,7 +514,7 @@ test("a shot aboard ends at a machine and at a crate, and goes on when they are 
   expect(shot(smelter, 1.3).kind).toBe("none");
 
   // A crate of 1 m: over it at chest height, and into it from above.
-  const id = deckCrate([9, 1]),
+  const id = deckCrate([9, -2]),
     crate = db().shipCargoContainer.id.find(id)!,
     at = prefabToShipMetres(prefabById("fed.l.bastion")!)([
       crate.x + 0.5,
@@ -634,7 +634,7 @@ test("hand-unloaded and dismantled machine outputs are marked crafted, raw input
     ...operation(owner),
   });
   pass(20_000_000n);
-  const crate = deckCrate([9, 1]);
+  const crate = deckCrate([9, -2]);
   build([{ do: "take", x: 1, y: 5 }]);
   const allIngots = [...db().inventoryItem.iter()].filter(
     (i) => i.definitionId === "iron-ingot",
@@ -690,7 +690,7 @@ test("every one of the six ship materials can be made from raw goods to the end 
   // A ship may hold 4 machines at once.
   // cargo-s gets Smelter, Refinery, and Parts fabricator (3 machines);
   // cargo-p starts with Press (4th machine) for Phase A, then swaps to Polymer plant for Phase B.
-  stockCrate([9, 1], 75, 20, "all6-s");
+  stockCrate([9, -4], 75, 20, "all6-s");
   const smelterAt = snapFixture("smelter", 1, [1.5, 4.5]);
   const refineryAt = snapFixture("refinery", 1, [1.5, 10.5]);
   const fabAt = snapFixture("fabricator", 1, [1.5, 1]);
@@ -711,7 +711,7 @@ test("every one of the six ship materials can be made from raw goods to the end 
       (portRoom.doors[0]!.y0 + portRoom.doors[0]!.y1) / 2,
     );
   toPortDoor();
-  stockCrate([-9, 1], 40, 10, "all6-p");
+  stockCrate([-8, 1], 40, 10, "all6-p");
   const pressAt = snapFixture("press", 1, [1.5, 4.5]);
   as(owner, "buildFactoryLine", {
     ...operation(owner),
@@ -941,4 +941,123 @@ test("every one of the six ship materials can be made from raw goods to the end 
     16,
   );
   expectCrafted("hull-paint", 9);
+});
+
+test("a quantum tank is made from what lies in the crates here, and leaves by the Freight exchange", () => {
+  strip(owner);
+  const TANK = "component:quantum-tank.md";
+  const here = deckCrate([9, -1.5]);
+  const next = deckCrate([-8, 1]);
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    let n = 0;
+    const stock = (crate: string, definitionId: string, units: number) => {
+      const { maxStack = 1 } = inventoryDefinition(definitionId)!;
+      for (let left = units; left > 0; left -= maxStack, n++) {
+        const itemId = `tank-${n}`;
+        ctx.db.inventoryItem.insert({
+          id: itemId,
+          characterId: "",
+          definitionId,
+          containerId: crate,
+          equipmentSlot: "",
+          x: n % 8,
+          y: Math.floor(n / 8),
+          rotated: false,
+          quantity: Math.min(left, maxStack),
+        });
+        ctx.db.inventoryItemMembership.insert({
+          itemId,
+          revision: 1n,
+          containerId: crate,
+          rootContainerId: crate,
+          rootCharacterId: "",
+        });
+      }
+    };
+    stock(here, "iron-ingot", 21);
+    stock(here, "copper-cathode", 5);
+    stock(here, "alloy-sheet", 230);
+    stock(here, "pressure-vessel", 237);
+    // The other wing is another room.
+    stock(next, "alloy-sheet", 50);
+  });
+  const [x, y] = snapFixture("moduleFabricator", 1, [1.5, 5.5]);
+  build([{ do: "moduleFabricator", x, y, turns: 1 }]);
+  const lineId = lineRow()!.id;
+  const [machineId] = Object.keys(state().plants);
+  const at = { lineId, machineId };
+  as(owner, "orderFactoryMachine", { ...at, productId: TANK, batches: 1 });
+  const load = (productId: string) =>
+    as(owner, "loadFactoryMachine", {
+      ...at,
+      productId,
+      units: 237,
+      ...operation(owner),
+    });
+  const collect = () =>
+    as(owner, "unloadFactoryMachine", {
+      ...at,
+      slot: "out",
+      ...operation(owner),
+    });
+
+  // What is carried goes in first, and the crates of this room give the rest.
+  give(owner, { "alloy-sheet": 3 });
+  load("alloy-sheet");
+  expect([holds(here), holds(next)]).toEqual([237, 50]);
+  expect(() => load("alloy-sheet")).toThrow("You carry no");
+  give(owner, { "alloy-sheet": 4 });
+  load("alloy-sheet");
+  pass(1_000_000n);
+  load("pressure-vessel");
+  expect(holds(here)).toBe(0);
+  pass(300_000_000n);
+  expect(state().plants[machineId!].output).toEqual({ [TANK]: 1 });
+
+  expect(collect).toThrow("Dock at a station");
+  expect(() => build([{ do: "take", x: 1, y: 5 }])).toThrow(
+    "Take the finished part out",
+  );
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    ctx.db.stationBerthClaim.insert({
+      shipId,
+      stationId: "somewhere",
+      berthKey: "somewhere/1",
+      berthId: "1",
+      wantedBerthId: "",
+      entryId: "",
+      kind: "collar",
+      characterId: owner.id,
+      phase: "docked",
+      collarM: 0,
+      shiftM: 0,
+      fromX: 0,
+      fromY: 0,
+      fromVx: 0,
+      fromVy: 0,
+      fromHeading: 0,
+      fromOmega: 0,
+      toX: 0,
+      toY: 0,
+      toHeading: 0,
+      moveSeconds: 0,
+      collarOut: true,
+      doorOpened: false,
+      queuedMicros: 0n,
+      expiresMicros: 0n,
+      phaseMicros: 0n,
+      revision: 1n,
+    });
+  });
+  collect();
+  const [freight] = [...db().stationFreight.by_character.filter(owner.id)];
+  expect(freight).toMatchObject({
+    stationId: "somewhere",
+    definitionId: "part.quantum-tank.md",
+    quantity: 1,
+  });
+  expect(db().stationFreightOrigin.freightId.find(freight!.id)?.source).toBe(
+    "crafted",
+  );
+  expect(collect).toThrow("Nothing lies in this slot");
 });

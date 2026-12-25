@@ -31,6 +31,7 @@ import {
   firstChainLayout,
   fixtures,
   lay,
+  swap,
 } from "./factory-floor-demo";
 import { beamHeightBand, type BeamObject } from "./prefab-beam";
 
@@ -119,6 +120,126 @@ function cellLayout() {
   f = lay(f, "carbon", [11, 8], [14, 8], [14, 9], [18, 9]);
   f = lay(f, "nickel", [11, 5], [16, 5], [16, 7], [18, 7]);
   return lay(f, "parts", [21, 9], [24, 9]);
+}
+/** Crate, one medium machine, crate. */
+function shortLayout(facility: "smelter") {
+  let f = emptyLayout(13, 8);
+  f.stores = [
+    { id: "ore", x: 2, y: 4, turns: 0 },
+    { id: "goods", x: 12, y: 4, turns: 0 },
+  ];
+  f.machines = [
+    { id: facility, facility, size: "md", x: 7.5, y: 4.5, turns: 0 },
+  ];
+  fixtures(f);
+  f = lay(f, "ore", [3, 3], [5, 3]);
+  return lay(f, "goods", [9, 3], [10, 3]);
+}
+/** Two smelters, each with a press of its own behind it. */
+function sheetLayout() {
+  let f = emptyLayout(21, 15);
+  const rows = [
+    ["", 4],
+    ["-2", 11],
+  ] as const;
+  f.stores = rows.flatMap(([n, y]) => [
+    { id: "ore" + n, x: 2, y, turns: 0 as const },
+    { id: "goods" + n, x: 19, y, turns: 0 as const },
+  ]);
+  f.machines = rows.flatMap(([n, y]) => [
+    {
+      id: "smelter" + n,
+      facility: "smelter" as const,
+      size: "md" as const,
+      x: 7.5,
+      y: y + 0.5,
+      turns: 0 as const,
+    },
+    {
+      id: "press" + n,
+      facility: "advanced_alloy_forge" as const,
+      size: "md" as const,
+      x: 14,
+      y: y + 0.5,
+      turns: 0 as const,
+    },
+  ]);
+  fixtures(f);
+  for (const [n, y] of rows) {
+    f = lay(f, "ore" + n, [3, y - 1], [5, y - 1]);
+    f = lay(f, "ingots" + n, [9, y - 1], [11, y - 1]);
+    f = lay(f, "sheets" + n, [16, y - 1], [17, y - 1]);
+  }
+  return f;
+}
+/** Two metals out of one crate, each on its own belt into the press. */
+function pressLayout() {
+  let f = emptyLayout(16, 8);
+  f.stores = [
+    { id: "metal", x: 2, y: 4, turns: 0 },
+    { id: "goods", x: 14, y: 4, turns: 0 },
+  ];
+  f.machines = [
+    {
+      id: "press",
+      facility: "advanced_alloy_forge",
+      size: "md",
+      x: 9,
+      y: 4.5,
+      turns: 0,
+    },
+  ];
+  fixtures(f);
+  f = lay(f, "iron", [3, 3], [6, 3]);
+  f = lay(f, "nickel", [3, 4], [4, 4], [4, 5], [6, 5]);
+  return lay(f, "frames", [11, 3], [12, 3]);
+}
+/** One crate of ore serves two refineries, and one crate takes what they make. */
+function crystalLayout() {
+  let f = emptyLayout(13, 13);
+  f.stores = [
+    { id: "ore", x: 2, y: 6, turns: 0 },
+    { id: "goods", x: 12, y: 6, turns: 0 },
+  ];
+  f.machines = (["refinery", "refinery-2"] as const).map((id, i) => ({
+    id,
+    facility: "chemical_refinery",
+    size: "md",
+    x: 7.5,
+    y: 3.5 + i * 6,
+    turns: 0,
+  }));
+  fixtures(f);
+  f = lay(f, "ore", [3, 5], [4, 5], [4, 4], [5, 4]);
+  f = lay(f, "ore-2", [3, 6], [4, 6], [4, 8], [5, 8]);
+  f = lay(f, "goods", [9, 4], [10, 4], [10, 5]);
+  return lay(f, "goods-2", [9, 8], [10, 8], [10, 6]);
+}
+/** Mixed ore passes two sorters: iron and nickel turn off to crates beside the
+ * belt, all the rest runs to the end. */
+function sortLayout() {
+  let f = emptyLayout(36, 8);
+  f.stores = [
+    { id: "ore", x: 2, y: 2, turns: 0 },
+    { id: "iron", x: 15, y: 6, turns: 0 },
+    { id: "nickel", x: 29, y: 6, turns: 0 },
+    { id: "goods", x: 34, y: 2, turns: 0 },
+  ];
+  fixtures(f);
+  f = lay(f, "trunk", [3, 1], [32, 1]);
+  f = lay(f, "iron", [10, 1], [10, 5], [13, 5]);
+  f = lay(f, "nickel", [24, 1], [24, 5], [27, 5]);
+  f = swap(f, [10, 1], { kind: "sorter", filter: ["iron-ore"] });
+  return swap(f, [24, 1], { kind: "sorter", filter: ["nickel-ore"] });
+}
+/** A long belt from one crate to another. */
+function carryLayout(lengthM: number) {
+  const f = emptyLayout(lengthM, 4);
+  f.stores = [
+    { id: "from", x: 2, y: 2, turns: 0 },
+    { id: "goods", x: lengthM - 2, y: 2, turns: 0 },
+  ];
+  return lay(fixtures(f), "belt", [3, 1], [lengthM - 4, 1]);
 }
 /** One small machine of each kind in a row, with nothing but their hand slots. */
 const BENCHES = [
@@ -261,6 +382,181 @@ export const LINE_DESIGNS: readonly LineDesign[] = [
     orders: Object.fromEntries(BENCHES.map(([id, , makes]) => [id, makes])),
     crates: [],
     public: true,
+  },
+  {
+    id: "keystone-sheets",
+    name: "Sheet line",
+    place: { planId: "keystone", room: "refinery" },
+    // The east half of the refinery, in front of the tanks.
+    origin: [39, 44],
+    layout: sheetLayout(),
+    orders: {
+      smelter: "iron-ingot",
+      press: "alloy-sheet",
+      "smelter-2": "iron-ingot",
+      "press-2": "alloy-sheet",
+    },
+    crates: [
+      oreCrate("ore", "Iron ore crate", "iron-ore", [2, 5.5]),
+      oreCrate("ore-2", "Iron ore crate 2", "iron-ore", [2, 12.5]),
+      {
+        store: "goods",
+        name: "Sheet crate",
+        access: [19, 5.5],
+        policy: "staff_only",
+      },
+      {
+        store: "goods-2",
+        name: "Sheet crate 2",
+        access: [19, 12.5],
+        policy: "staff_only",
+      },
+    ],
+  },
+  {
+    id: "keystone-press",
+    name: "Frame press",
+    place: { planId: "keystone", room: "refinery" },
+    origin: [39, 62],
+    layout: pressLayout(),
+    orders: { press: "metal-frame" },
+    crates: [
+      {
+        store: "metal",
+        name: "Ingot crate",
+        lanes: [["iron-ingot"], ["nickel-ingot"]],
+        access: [2, 5.5],
+        policy: "staff_only",
+      },
+      {
+        store: "goods",
+        name: "Frame crate",
+        access: [14, 5.5],
+        policy: "staff_only",
+      },
+    ],
+  },
+  {
+    id: "keystone-glass",
+    name: "Glass line",
+    place: { planId: "keystone", room: "refinery" },
+    // The west half, between the tanks and the way through the room.
+    origin: [18, 46],
+    layout: shortLayout("smelter"),
+    orders: { smelter: "glass" },
+    crates: [
+      oreCrate("ore", "Silica crate", "silica", [2, 5.5]),
+      {
+        store: "goods",
+        name: "Glass crate",
+        access: [12, 5.5],
+        policy: "staff_only",
+      },
+    ],
+  },
+  {
+    id: "keystone-crystals",
+    name: "Crystal line",
+    place: { planId: "keystone", room: "refinery" },
+    origin: [18, 54],
+    layout: crystalLayout(),
+    orders: {
+      refinery: "phase-quartz-lattice",
+      "refinery-2": "phase-quartz-lattice",
+    },
+    crates: [
+      oreCrate("ore", "Quartz crate", "phase-quartz", [2, 7.5]),
+      {
+        store: "goods",
+        name: "Crystal crate",
+        access: [12, 7.5],
+        policy: "staff_only",
+      },
+    ],
+  },
+  {
+    id: "keystone-sorting",
+    name: "Ore sorting belt",
+    place: { planId: "keystone", room: "hopper" },
+    // In front of the hoppers.
+    origin: [16, 24],
+    layout: sortLayout(),
+    orders: {},
+    crates: [
+      {
+        store: "ore",
+        name: "Mixed ore crate",
+        lanes: [["iron-ore", "nickel-ore", "copper-ore"], []],
+        access: [2, 3.5],
+        policy: "staff_only",
+      },
+      {
+        store: "iron",
+        name: "Iron ore crate",
+        access: [15, 7.5],
+        policy: "staff_only",
+      },
+      {
+        store: "nickel",
+        name: "Nickel ore crate",
+        access: [29, 7.5],
+        policy: "staff_only",
+      },
+      {
+        store: "goods",
+        name: "Copper ore crate",
+        access: [34, 3.5],
+        policy: "staff_only",
+      },
+    ],
+  },
+  {
+    id: "keystone-street-west",
+    name: "Sheet belt",
+    place: { planId: "keystone", room: "belts" },
+    // From the refinery to the warehouse, clear of the sign over x 108.
+    origin: [87, 78],
+    layout: carryLayout(20),
+    orders: {},
+    crates: [
+      {
+        store: "from",
+        name: "Sheet crate",
+        lanes: [["alloy-sheet"], []],
+        access: [2, 3.5],
+        policy: "staff_only",
+      },
+      {
+        store: "goods",
+        name: "Sheet crate, far end",
+        access: [18, 3.5],
+        policy: "staff_only",
+      },
+    ],
+  },
+  {
+    id: "keystone-street-east",
+    name: "Frame belt",
+    place: { planId: "keystone", room: "belts" },
+    // From the factory hall to the shops.
+    origin: [134, 78],
+    layout: carryLayout(32),
+    orders: {},
+    crates: [
+      {
+        store: "from",
+        name: "Frame crate",
+        lanes: [["metal-frame"], []],
+        access: [2, 3.5],
+        policy: "staff_only",
+      },
+      {
+        store: "goods",
+        name: "Frame crate, far end",
+        access: [30, 3.5],
+        policy: "staff_only",
+      },
+    ],
   },
   {
     id: "bastion-iron",

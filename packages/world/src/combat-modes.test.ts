@@ -315,6 +315,49 @@ test("a test magazine from the armoury fills a gun only until the player leaves"
   expect(db.armouryRounds.weaponId.find("item-shooter")).toBeUndefined();
 });
 
+test("reloading a second weapon does not finish the reload of the first", () => {
+  const { db, ctx, at, shoot } = fixture("rifle", [5, 0]);
+  const first = db.inventoryItem.id.find("item-shooter");
+  db.inventoryItem.insert({ ...first, id: "second", equipmentSlot: "back" });
+  db.inventoryItem.insert({
+    ...{ id: "mags", characterId: "shooter", containerId: "pockets" },
+    ...{ definitionId: "ammo-mag-carbine", equipmentSlot: "", quantity: 2 },
+    ...{ x: 0, y: 0, rotated: false },
+  });
+  const inHand = (id: string) => {
+    for (const other of ["item-shooter", "second"])
+      db.inventoryItem.id.update({
+        ...db.inventoryItem.id.find(other),
+        equipmentSlot: other === id ? "hand" : "back",
+      });
+  };
+  const load = (itemId: string) =>
+    reload(ctx, {
+      itemId,
+      expectedRevision: db.weaponEnergy.itemId.find(itemId).revision,
+      operationId: "reload-" + itemId,
+    });
+  at(10_000_000n);
+  shoot();
+  inHand("second");
+  at(10_500_000n);
+  shoot(shooterId, "second");
+  inHand("item-shooter");
+  at(11_000_000n);
+  load("item-shooter");
+  inHand("second");
+  at(11_200_000n);
+  load("second");
+  inHand("item-shooter");
+  at(11_400_000n);
+  expect(() => shoot()).toThrow("Reloading");
+  // It is ready after its own two seconds, though the other is not.
+  at(13_000_001n);
+  shoot();
+  inHand("second");
+  expect(() => shoot(shooterId, "second")).toThrow("Reloading");
+});
+
 test("reload consumes a compatible carried magazine, refuses fire meanwhile and is a replay-safe intent", () => {
   const { db, ctx, at, shoot } = fixture("rifle", [5, 0]);
   // Carry two compatible 6.8mm Flechette magazines for the rifle
