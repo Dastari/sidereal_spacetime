@@ -3407,6 +3407,7 @@ async function buildWorld(
       enabled: !state.grid && !surround.skyless,
       planetsEnabled: debugFeatures.snapshot().planets,
       reducedMotion: state.reducedMotion ?? false,
+      reducedFlash: state.reducedFlash,
       bodies: wholeBodies,
       jump: focusedBodyId ? undefined : jumpNow(),
     });
@@ -4470,6 +4471,10 @@ async function buildWorld(
     /** Nothing but the own ship is left in the picture of a jump; the rest may be hidden. */
     get jumpCovers() {
       return environment.jumpCovers;
+    },
+    /** What space is like where the ship is, blended for this picture, and the lightning of now. */
+    get area() {
+      return environment.area;
     },
     setVessel(input: VesselInput) {
       const source = options.construction;

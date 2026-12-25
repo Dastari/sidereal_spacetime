@@ -68,7 +68,10 @@ import { createCombatBatch } from "./ship-activation-batch";
 import { createFeelPlayer } from "./weapon-feel/player";
 import { createMining } from "./mining";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { createFogVolume } from "./environment/fog-volume";
+import { createAreaFog } from "./environment/area-fog";
+import { createAreaNoise } from "./environment/area-noise";
+import { createAreaSky } from "./environment/area-sky";
+import { fullAreaAmbience } from "@sidereal/sim/ambience";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
 import { createSignalBars } from "./signal-lights";
 import { createSeePlayer, opensForShip } from "./see-player";
@@ -372,30 +375,20 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     const scene = sceneWithCamera(),
       root = new TransformNode("ship", scene);
     createCombatBatch(scene);
-    const fog = createFogVolume(scene, root);
-    fog.setRegion({
-      center: { x: 0, y: 0, height: 0 },
-      radius: 1000,
-      backgroundId: "deep-space",
-      fields: [
-        {
-          id: "bank",
-          shape: "ellipsoid",
-          x: 0,
-          y: 0,
-          height: 0,
-          width: 500,
-          length: 300,
-          depth: 200,
-          vertices: [],
-          backgroundId: "veil-expanse",
-        },
-      ],
+    const noise = createAreaNoise(scene),
+      sky = createAreaSky(scene, root, noise),
+      fog = createAreaFog(scene, root, noise),
+      at = { x: 0, y: 0, age: 0 };
+    sky.update(0.5, Vector3.Zero(), at);
+    fog.update(1, scene.activeCamera, {
+      ...at,
+      fog: fullAreaAmbience({ look: "dark-field" }).fog as never,
+      lights: [{ x: 0, y: 0, z: 0, reach: 40, color: [1, 1, 1] }],
     });
-    fog.update(0, 0, 0);
     const { failures, glsl } = await compileScene(scene);
-    expectClean(failures, "combat and fog shaders");
-    expect(glsl).toBeGreaterThanOrEqual(2);
+    expectClean(failures, "combat, fog and moving sky shaders");
+    expect(glsl).toBeGreaterThanOrEqual(3);
+    sky.dispose();
     fog.dispose();
     scene.dispose();
   });

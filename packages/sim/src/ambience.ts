@@ -4,6 +4,7 @@
  * presentation only; the rules of an area for ships are read by the server from the same map.
  */
 import {
+  AMBIENCE_LOOKS,
   ambienceLook,
   CLEAR_AMBIENCE,
   type AmbienceFog,
@@ -139,6 +140,23 @@ const effectsOf = (values: readonly number[]): ScreenEffect[] =>
     values[i]! > 0.004 ? [{ name, strength: Math.min(1, values[i]!) }] : [],
   );
 
+/** What an area says of itself, or what belongs to its sky when it says nothing more. */
+const areaAmbience = (a: {
+  ambience?: AreaAmbience;
+  backgroundId?: string;
+}): AreaAmbience | undefined =>
+  a.ambience ??
+  (a.backgroundId
+    ? AMBIENCE_LOOKS.find((l) => l.backgroundId === a.backgroundId)?.ambience
+    : undefined);
+/** Whether anything in a system can bring fog, lightning or a moving sky. */
+export const hasAmbience = (region: SpaceRegion | undefined) =>
+  !!region &&
+  (!!region.ambience ||
+    [...(region.zones ?? []).filter((z) => !z.root), ...region.fields].some(
+      (a) => !!areaAmbience(a),
+    ));
+
 /** What a place in a system is like. Its cost is that of the areas round it. */
 export function prepareAmbience(region: SpaceRegion | undefined) {
   const areasAt = prepareSpaceAreas(region),
@@ -166,7 +184,7 @@ export function prepareAmbience(region: SpaceRegion | undefined) {
       if (whole.music && share >= 0.5) music = whole.music;
     };
     add(region?.ambience, system);
-    for (const { area, share } of areas) add(area.ambience, share);
+    for (const { area, share } of areas) add(areaAmbience(area), share);
     return {
       ...{ backdrop, fog: now.fog, light: now.light, storm: now.storm },
       ...{ dust: now.dust, music, effects: effectsOf(now.effects) },

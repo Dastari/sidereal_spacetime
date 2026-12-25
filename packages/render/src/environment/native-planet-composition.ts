@@ -5,7 +5,12 @@ import { composeNativeGlacier } from "./native-glacier-composition";
 /** Seeded assembly of authored Blender surfaces. No legacy voxel geometry input. */
 export interface NativePlanetKit {
   schema: "sidereal.native-planet-kit.v1";
-  layout?: "connected-ravines" | "clustered-glaciers" | "glacial-geography" | "glacial-interior" | "volcanic-geology";
+  layout?:
+    | "connected-ravines"
+    | "clustered-glaciers"
+    | "glacial-geography"
+    | "glacial-interior"
+    | "volcanic-geology";
   materials: { name: string; linearColor: number[]; roughness: number }[];
   variants: {
     name: string;
@@ -27,7 +32,12 @@ export interface NativePlanetComposition {
   seed: number;
   rotations: number[];
   links: number[][];
-  diagnostics?: {buriedBaseMaxClearance:number;regionalGroupCount:number;nativeUnitCount?:number;actualCells?:number};
+  diagnostics?: {
+    buriedBaseMaxClearance: number;
+    regionalGroupCount: number;
+    nativeUnitCount?: number;
+    actualCells?: number;
+  };
 }
 function random(seed: number) {
   let n = seed >>> 0;
@@ -102,7 +112,12 @@ function balancedConnectedLayout(seed: number, coverage: number) {
     ports: number[][];
     reserved: Set<number>;
     links: number[][];
-  diagnostics?: {buriedBaseMaxClearance:number;regionalGroupCount:number;nativeUnitCount?:number;actualCells?:number};
+    diagnostics?: {
+      buriedBaseMaxClearance: number;
+      regionalGroupCount: number;
+      nativeUnitCount?: number;
+      actualCells?: number;
+    };
     extras: number[];
     score: number;
   };
@@ -185,7 +200,10 @@ export function composeNativePlanet(
         "[[0],[0,2],[0,1]]")
   )
     throw new Error("Invalid shared-port kit");
-  if (kit.variants[6]?.name === "basin-end" && JSON.stringify(kit.variants[6].ports) !== "[0]")
+  if (
+    kit.variants[6]?.name === "basin-end" &&
+    JSON.stringify(kit.variants[6].ports) !== "[0]"
+  )
     throw new Error("Invalid basin shared-port variant");
   if (
     kit.materials.some(
@@ -215,10 +233,14 @@ export function composeNativePlanet(
     )
       throw new Error("Invalid authored patch geometry");
   }
-  if (kit.layout === "volcanic-geology") return composeNativeVolcanic(kit, seed, coverage);
-  if (kit.layout === "glacial-interior") return composeNativeGlacialInterior(kit, seed, coverage);
-  if (kit.layout === "glacial-geography") return composeNativeGlacialGeography(kit, seed, coverage);
-  if (kit.layout === "clustered-glaciers") return composeNativeGlacier(kit, seed, coverage);
+  if (kit.layout === "volcanic-geology")
+    return composeNativeVolcanic(kit, seed, coverage);
+  if (kit.layout === "glacial-interior")
+    return composeNativeGlacialInterior(kit, seed, coverage);
+  if (kit.layout === "glacial-geography")
+    return composeNativeGlacialGeography(kit, seed, coverage);
+  if (kit.layout === "clustered-glaciers")
+    return composeNativeGlacier(kit, seed, coverage);
   const rng = random(seed),
     batches = kit.materials.map(
       () => ({ positions: [], normals: [], indices: [] }) as NativePlanetBatch,
