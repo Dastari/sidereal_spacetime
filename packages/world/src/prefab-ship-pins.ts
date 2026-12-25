@@ -460,8 +460,8 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "fed.m.heron-plan",
-    "ba422d173c582c6f8d310b0e138e41020a1b521386af7650dccef89d0097dc15",
-    "9b8fbf857046d2aea4a40f2a635afe173c196b17a1223efa2a9746f007f09691",
+    "5044d09bbe57e29a324e74f6aa13b003b4ea288596fcf5b4daa66d4909e63cec",
+    "f5758a7ed5fd142b0e62930582d7fff51fa4b5be7ed81c223ddeb5b738dda2c3",
     "Heron (Orion Crest medical tender, size M, plan r1)",
     "bay/cabin.locker.suit",
   ),
@@ -498,8 +498,8 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "fed.l.albatross-plan",
-    "98af0bf269cc08cabf40540cbaf5f61c220dd4e3c4b787c4d1aea67885ea8544",
-    "135480ed36759ec3a650cc4070ba13c723df5d53165e7495d3e7b14dcef491bf",
+    "567a56011fb9d71f36b385777d16212a104de6acd0cf2c7781495d56cfd0561f",
+    "253f7aa02e2645f6285eb7489692b3c5aacefde797bce3f510f996b5e961deb8",
     "Albatross (Orion Crest freighter, size L, plan r1)",
     "suit/cabin.locker.suit",
   ),
