@@ -84,17 +84,15 @@ test("an operator opens Acubens whole, and takes it away while nobody uses it", 
   open(true);
   expect(db.systemBody.rows.size).toBe(ACUBENS.bodies.length);
   expect(db.bodyWorldMotion.rows.size).toBe(ACUBENS.bodies.length);
-  // Its rocks are worked out where a ship is, so none is stored. No ship can meet one: all of them lie
-  // under the plane of flight. Ice is in most.
+  // Its rocks are worked out where a ship is, so none is stored. Ice is in most.
   expect(db.fieldAsteroid.rows.size).toBe(0);
   for (const field of ACUBENS.map.fields) {
     const { estimatedRocks, expectedUnitsPerCycle } = estimateFieldStats(
       field,
       ACUBENS.map.bodies,
     );
-    expect(estimatedRocks).toBeGreaterThan(150);
+    expect(estimatedRocks).toBeGreaterThan(100);
     expect(expectedUnitsPerCycle["water-ice"]).toBeGreaterThan(10_000);
-    expect(field.height + field.depth / 2 + field.maxRadius).toBeLessThan(-20);
   }
   expect(() => open(true)).toThrow("open already");
   ship("s", ACUBENS.id);

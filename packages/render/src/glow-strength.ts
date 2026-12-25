@@ -8,6 +8,11 @@ export function markPulsing(material: PBRMaterial) {
     material.metadata = { ...material.metadata, mutableMaterial: true };
 }
 
+/** It rests for a while and may be drawn with fixed values again. */
+export function markSteady(material: PBRMaterial) {
+  material.metadata = { ...material.metadata, mutableMaterial: false };
+}
+
 export function setGlowStrength(material: PBRMaterial, strength: number) {
   // A frozen material is drawn with its old values until it is marked.
   if (material.isFrozen) {

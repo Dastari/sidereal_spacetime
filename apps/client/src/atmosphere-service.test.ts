@@ -1,5 +1,8 @@
 import { expect, it, vi } from "vitest";
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import type { DbConnection } from "@sidereal/net";
+import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { openAtmosphereService } from "./atmosphere-service";
 import { serviceTestUi } from "@sidereal/canvas-ui/test-ui";
 
@@ -29,6 +32,7 @@ function setup() {
     revision: 9n,
   };
   const readings = [bridge, lock];
+  const hulls: { id: string; documentJson: string }[] = [];
   const cycleShipVent = vi.fn().mockResolvedValue(undefined);
   const connection = {
     db: {
@@ -41,6 +45,7 @@ function setup() {
       ownCharacters: { iter: () => [actor].values() },
       ownShips: { iter: () => [{ id: "crest", name: "Wayfarer" }].values() },
       ownShipAtmosphere: { iter: () => readings.values() },
+      ownConstructionInstances: { iter: () => hulls.values() },
     },
     isActive: true,
     reducers: { cycleShipVent },
@@ -99,6 +104,7 @@ function setup() {
     connection,
     actor,
     readings,
+    hulls,
     bridge,
     lock,
     cycleShipVent,
@@ -217,6 +223,24 @@ it("disables actions and close during a request and shows the server rejection",
   expect(paint().messages).toContain("Ship compartment access denied");
   display.close();
   expect(close).toHaveBeenCalledOnce();
+});
+
+it("calls a room what the plan of the ship calls it", () => {
+  const { lock, hulls, paint, press } = setup();
+  Object.assign(lock, { compartmentId: "lock" });
+  expect(paint().messages).toMatch(/LOCK/i);
+  hulls.push({
+    id: "crest",
+    documentJson: JSON.stringify(
+      prefabConstructionDocument(
+        prefabById("fed.s.wren-plan")!,
+        defaultPrefabComponentCatalog(),
+      ),
+    ),
+  });
+  expect(paint().messages).toContain("AIRLOCK");
+  press("room-crest:airlock");
+  expect(paint().messages).toContain("AIRLOCK");
 });
 
 it("lists current ship first and binds equal compartment names to their own ships", () => {

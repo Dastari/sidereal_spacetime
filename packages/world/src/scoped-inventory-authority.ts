@@ -1311,13 +1311,17 @@ function rememberedReachableRoots(
       preloadedInstance?: ConstructionInstanceRow | null;
     } {
   const actor = actorFor(ctx),
-    outside = actor && outsideReach(ctx.db, actor.id);
-  if (outside) return { hit: true, rootIds: outside.containerIds };
-  const onStation = stationCargo(ctx, actor),
+    onStation = stationCargo(ctx, actor),
     visit =
       onStation?.visit ??
       (actor && ctx.db.constructionLocation.characterId.find(actor.id));
-  if (!actor || !visit) return { hit: true, rootIds: [] };
+  if (!actor) return { hit: true, rootIds: [] };
+  // Only somebody on no deck can be on a spacewalk: aboard, the reach stays unread until needed.
+  if (!visit)
+    return {
+      hit: true,
+      rootIds: outsideReach(ctx.db, actor.id)?.containerIds ?? [],
+    };
   const roots = activeDeckRoots(ctx.db, visit.instanceId, visit.deckId);
   // Nothing to reach on this deck: the position and reach cache stay unread.
   if (!roots.length) return { hit: true, rootIds: [] };
@@ -1560,12 +1564,12 @@ export function carriedInventoryRevisions(ctx: ReadContext) {
   const containers = [
     ...ctx.db.inventoryContainerScope.by_character.filter(actor.id),
   ].filter((c) => c.rootKind === "character" && c.lifecycle === "active");
-  if (containers.length > 152) return [];
+  if (containers.length > SCOPED_INVENTORY_LIMITS.containers) return [];
   const rootIds = new Set(containers.map((c) => c.rootContainerId));
   const items = [
     ...ctx.db.inventoryItemMembership.by_character.filter(actor.id),
   ].filter((i) => rootIds.has(i.rootContainerId));
-  if (items.length > 128) return [];
+  if (items.length > SCOPED_INVENTORY_LIMITS.items) return [];
   return [
     ...containers.map((c) => ({
       id: c.containerId,

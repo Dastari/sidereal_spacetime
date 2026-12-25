@@ -32,17 +32,25 @@ type Db = DbConnection["db"];
 type Row = NonNullable<ReturnType<Db["visibleDeliveryShips"]["id"]["find"]>>;
 export const DELIVERY_SHIP_ID = "delivery:";
 
-/** Server time (s) for a moment of the page's own clock (ms). The wall clock is put right when a
- * message proves that it is slow. */
-function serverSeconds(db: Db, atMs: number) {
+/** Server time (s) for a moment of the page's own clock (ms). On a station it is the clock that its
+ * doors and its people keep, so a shuttle comes with the visitors also when the computer's clock is
+ * wrong. Elsewhere the wall clock is put right when a message proves that it is slow. */
+export function serverSeconds(db: Db, atMs: number) {
   const wall = (Date.now() - performance.now() + atMs) / 1000;
+  if (aheadS !== undefined) return wall + aheadS;
   let sent = -Infinity;
   for (const { sentMicros } of db.visibleDeliveryShips.iter())
     sent = Math.max(sent, Number(sentMicros) / 1e6);
   late = Math.max(late, sent - wall);
   return wall + late;
 }
-let late = 0;
+let late = 0,
+  /** How far the station's clock is before the computer's. */
+  aheadS: number | undefined;
+/** For each frame on a station: its clock, as its doors and people are drawn. */
+export function keepStationTime(micros: bigint) {
+  aheadS = (Number(micros) / 1000 - Date.now()) / 1000;
+}
 
 const planAt = (db: Db, stationId: string) => {
   const host = db.visibleStations.stationId.find(stationId),
@@ -214,6 +222,18 @@ export function createDeliveryShips(
   };
 }
 type Exhaust = ReadonlyMap<string, ReadonlyMap<string, number>>;
+
+/** Public departure board. Use the same time correction and right of way
+ * as the visitor in the dock. A missing visit says nothing about release. */
+export function visitorAtDock(db: Db, stationId: string) {
+  const time = serverSeconds(db, performance.now()) * 1000;
+  const visitor = shuttlesNow(db, time).find(
+    (one) => one.stationId === stationId,
+  );
+  if (!visitor) return;
+  const phase = shuttlePhaseAt(visitor, time);
+  if (phase) return { stationId, visitId: visitor.visit.id, phase };
+}
 
 /** What a station's docks show of its deliveries now. */
 export function deliveriesAtDock(db: Db, stationId: string) {

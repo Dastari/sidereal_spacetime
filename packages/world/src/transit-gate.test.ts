@@ -18,6 +18,8 @@ vi.mock("./construction-pilot-authority", () => ({
 }));
 
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
+import { GATE_LOOKS } from "@sidereal/content/jump-gates";
+import { gateWait } from "@sidereal/sim/jump-gate";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { prefabEvaModel } from "@sidereal/sim/eva";
@@ -742,8 +744,8 @@ describe("modular jump gates & linear accelerators server authority (#248)", () 
       destinationSystemId: "sys-alpha",
       destinationGateId: "gate-alpha-beta",
       destinationX: 1000,
-      destinationY: 2040,
-      destinationHeading: 0,
+      destinationY: 2050,
+      destinationHeading: Math.PI,
       powerAvailableMW: 50,
       powered: true,
       expectedRevision: 0n,
@@ -815,8 +817,9 @@ describe("modular jump gates & linear accelerators server authority (#248)", () 
     expect(arrivedMotion.y).toBe(3200);
     expect(arrivedMotion.cellX).toBe(BigInt(expectedCell.cellX));
     expect(arrivedMotion.cellY).toBe(BigInt(expectedCell.cellY));
-    expect(arrivedMotion.heading).toBeCloseTo(Math.PI / 2, 6);
-    expect(arrivedMotion.vx).toBeCloseTo(-TRANSIT_EXIT_SPEED_MPS, 6);
+    // Out at the front of the other gate: against the way in.
+    expect(arrivedMotion.heading).toBeCloseTo(-Math.PI / 2, 6);
+    expect(arrivedMotion.vx).toBeCloseTo(TRANSIT_EXIT_SPEED_MPS, 6);
     expect(arrivedMotion.vy).toBeCloseTo(0, 6);
     expect(arrivedMotion.omega).toBe(0);
     expect(arrivedMotion.serverTick).toBeGreaterThanOrEqual(25n);
@@ -859,6 +862,14 @@ describe("modular jump gates & linear accelerators server authority (#248)", () 
     );
 
     // Travel back via linear_accelerator gate-beta-alpha to sys-alpha, then repeat gate-alpha-beta!
+    const turnRound = () => {
+      const row = f.db.shipWorldMotion.shipId.find("ship-1");
+      f.db.shipWorldMotion.shipId.update({
+        ...row,
+        heading: row.heading + Math.PI,
+      });
+    };
+    turnRound();
     requestShipTransit(f.ctxFor(f.pilotOwner), {
       operationId: "op-return-1",
       gateId: "gate-beta-alpha",
@@ -890,6 +901,7 @@ describe("modular jump gates & linear accelerators server authority (#248)", () 
     ).toBe("sys-alpha");
 
     // Repeat travel on gate-alpha-beta increments sequenceId 1n -> 2n!
+    turnRound();
     requestShipTransit(f.ctxFor(f.pilotOwner), {
       operationId: "op-transit-2",
       gateId: "gate-alpha-beta",
@@ -1305,7 +1317,7 @@ describe("a gate with a picture (#248)", () => {
         destinationGateId,
         destinationX: to.x,
         destinationY: to.y,
-        destinationHeading: to.heading,
+        destinationHeading: to.heading + Math.PI,
         powerAvailableMW: 50,
         powered: true,
         expectedRevision: 0n,
@@ -1366,17 +1378,13 @@ describe("a gate with a picture (#248)", () => {
       crew = { characterId: "char-passenger", anchorShipId: "" };
     f.move("ship-1", { heading: 1 });
     expect(() => f.ask()).toThrow("Turn the bow to the gate");
-    // On the side where ships come out.
+    // Behind the gate.
     f.move("ship-1", { heading: 0, y: 2120 });
     expect(() => f.ask()).toThrow("in front of the gate");
     f.move("ship-1", { y: 2000 });
     f.db.evaBody.insert(crew);
     expect(() => f.ask()).toThrow("outside");
     f.db.evaBody.characterId.delete(crew.characterId);
-    // Another ship lies where this one would come out.
-    f.move("ship-2", { x: 90_000 - 40, y: 505 });
-    expect(() => f.ask()).toThrow("way out is not free");
-    f.move("ship-2", { x: 90_000 - 400 });
     f.ask();
     // Whoever steps out while it charges stops it.
     f.until("charging");
@@ -1529,9 +1537,11 @@ describe("a gate with a picture (#248)", () => {
     expect(held / 20).toBeCloseTo(6, 0);
     f.until("cooldown");
     const out = f.db.shipWorldMotion.shipId.find("ship-1");
-    // Beyond the other gate, in its direction, slow enough to take over.
-    expect(out.x).toBeCloseTo(f.far.x - 74, 0);
-    expect(out.y).toBeCloseTo(f.far.y, 3);
+    // In front of the other gate, away from it, slow enough to take over, and beside those who wait.
+    expect(out.x).toBeCloseTo(f.far.x + 74, 0);
+    expect(out.y).toBeCloseTo(f.far.y - 14, 3);
+    expect(out.vx).toBeGreaterThan(5);
+    expect(Math.sin(out.heading)).toBeCloseTo(-1);
     expect(Math.hypot(out.vx, out.vy)).toBeLessThan(15);
     expect(isShipLockedInTransit(f.db, "ship-1")).toBe(false);
   });
@@ -1544,7 +1554,8 @@ describe("a gate with a picture (#248)", () => {
     f.until("transit");
     const planned = seconds();
     expect(planned).toBeCloseTo(6.8);
-    f.move("ship-2", { x: 90_000 - 40, y: 505 });
+    // Across both lanes.
+    f.move("ship-2", { x: 90_000 + 40, y: 505 });
     for (let i = 0; i < 176; i++) {
       f.advanceMicros(50_000n);
       stepTransitGatesTick(f.ctxFor(f.operatorId));
@@ -1561,10 +1572,59 @@ describe("a gate with a picture (#248)", () => {
     f.move("ship-1", { x: 1000, y: 2000, heading: 0 });
     f.ask();
     f.until("transit");
-    f.move("ship-2", { x: 90_000 - 40, y: 505 });
+    f.move("ship-2", { x: 90_000 + 40, y: 505 });
     let steps = 0;
     f.until("exit", () => steps++);
     expect(steps / 20).toBeCloseTo(planned + 10, 0);
+    // It never comes out into the other ship, but beside the way, and stays there.
+    const beside = f.db.shipWorldMotion.shipId.find("ship-1");
+    f.until("cooldown");
+    const { x, y } = f.db.shipWorldMotion.shipId.find("ship-1");
+    expect([x, y]).toEqual([beside.x, beside.y]);
+    expect(x).toBeGreaterThan(f.far.x + 140);
+  });
+
+  it("lets a ship wait in its lane while another one comes out beside it", () => {
+    const f = pair(),
+      gate = () => f.db.transitGateState.gateId.find("gate-near");
+    // In front of the far gate, bow to the light, in the right half of the way.
+    f.move("ship-2", {
+      ...gateWait(f.far, GATE_LOOKS.halves!),
+      heading: f.far.heading,
+    });
+    f.ask();
+    f.until("transit");
+    const planned = gate().phaseDurationMicros;
+    f.until("exit", () =>
+      expect(gate().phaseDurationMicros).toBeLessThanOrEqual(planned),
+    );
+    f.until("cooldown");
+    const [a, b] = ["ship-1", "ship-2"].map((id) =>
+      f.db.shipWorldMotion.shipId.find(id),
+    );
+    expect(Math.abs(a.y - b.y)).toBeCloseTo(28);
+  });
+
+  it("has one front: a wrong end is refused, and turning a gate turns the way out to it", () => {
+    const f = pair(),
+      row = () => f.db.transitGateStructure.gateId.find("gate-near"),
+      turn = (heading: number, destinationHeading: number) =>
+        registerTransitGate(f.ctxFor(f.operatorId), {
+          ...f.db.transitGateStructure.gateId.find("gate-far"),
+          operationId: `turn-${heading}-${destinationHeading}`,
+          heading,
+          destinationHeading,
+          expectedRevision: 1n,
+        });
+    expect(() => turn(Math.PI, 0)).toThrow("front of gate-near");
+    expect(row().destinationHeading).toBe(-Math.PI / 2);
+    turn(Math.PI, Math.PI);
+    expect(row()).toMatchObject({ destinationHeading: 0, revision: 3n });
+    f.ask();
+    f.until("cooldown");
+    const out = f.db.shipWorldMotion.shipId.find("ship-1");
+    expect(out.y).toBeCloseTo(f.far.y + 74, 0);
+    expect(out.heading).toBeCloseTo(0);
   });
 
   it("lands cleanly past the exit after a server restart or power loss mid-transit, and aborts pre-commit if the pilot leaves", () => {
@@ -1593,8 +1653,8 @@ describe("a gate with a picture (#248)", () => {
       "standby",
     );
     const out = f.db.shipWorldMotion.shipId.find("ship-1");
-    expect(out.x).toBeCloseTo(f.far.x - 74, 1);
-    expect(out.y).toBeCloseTo(f.far.y, 3);
+    expect(out.x).toBeCloseTo(f.far.x + 74, 1);
+    expect(out.y).toBeCloseTo(f.far.y - 14, 3);
 
     // Failsafe arrival on power loss mid-transit also lands safely at outM.
     f.move("ship-1", { x: 1000, y: 2000, heading: 0, vx: 0, vy: 0 });
@@ -1611,8 +1671,8 @@ describe("a gate with a picture (#248)", () => {
       expectedRevision: rev,
     });
     const out2 = f.db.shipWorldMotion.shipId.find("ship-1");
-    expect(out2.x).toBeCloseTo(f.far.x - 74, 1);
-    expect(out2.y).toBeCloseTo(f.far.y, 3);
+    expect(out2.x).toBeCloseTo(f.far.x + 74, 1);
+    expect(out2.y).toBeCloseTo(f.far.y - 14, 3);
   });
 
   /** The ring gate to a system 0.9 million km away. */

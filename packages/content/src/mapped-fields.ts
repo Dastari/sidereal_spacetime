@@ -80,7 +80,7 @@ export const KEYSTONE_ICE_FIELD: AsteroidField = {
 /**
  * Four massive asteroids eight kilometres south of the station, to be carved instead of broken: away from
  * the lane to the gate, from the two fields above and from the ways to the planets, and further out than
- * the 5 km around a station. About 3 t in a rock of 100 m, because the amount of ore sets the pace of
+ * the ice. About 3 t in a rock of 100 m, because the amount of ore sets the pace of
  * carving. The crystals are the core; there are as few of them to the ice as in the ice field.
  */
 export const KEYSTONE_DEEP_FIELD: AsteroidField = {

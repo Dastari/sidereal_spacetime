@@ -7,7 +7,7 @@ type Options = NonNullable<Parameters<Player["play"]>[0]>;
  * recording phrase is needed to start. The second player streams its own
  * instruments after that, through the same tap, fades and music bus. */
 export class PhrasePlayer extends Player {
-  private end?: () => void;
+  private closeParts?: () => void;
   private period = 0;
   constructor(
     private ctx: BaseAudioContext,
@@ -66,7 +66,7 @@ export class PhrasePlayer extends Player {
       parts.dispose();
       mix.disconnect();
     };
-    this.end = close;
+    this.closeParts = close;
     if (typeof AbortSignal.any !== "function") {
       close();
       return;
@@ -134,8 +134,8 @@ export class PhrasePlayer extends Player {
   }
 
   override stop() {
-    this.end?.();
-    this.end = undefined;
+    this.closeParts?.();
+    this.closeParts = undefined;
     super.stop();
   }
 }

@@ -21,6 +21,7 @@ import {
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import {
   componentSwitchable,
+  switchedByHand,
   PART_SWITCH_REACH_M,
 } from "@sidereal/sim/component-control";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
@@ -47,7 +48,7 @@ type Switch = {
   reachable: boolean;
   enabled: boolean;
   revision: bigint;
-  /** At a console of the ship, which switches everything aboard. */
+  /** At a console of the ship, which switches everything aboard. The helm is one. */
   atConsole: boolean;
 };
 export const switchProjection = t.row("ShipDeviceSwitchStatus", {
@@ -76,18 +77,14 @@ function layout({ doc, catalog }: Binding) {
       const desk = o.componentId.startsWith("console."),
         mount = mounts.get(o.sourceId);
       if (!mount && !desk) return [];
-      let hand = o.attach === "interior";
+      const hand = switchedByHand(o.attach, o.componentId);
       const [min, , max] = planRectToShip(doc, [
         o.min[0],
         o.min[1],
         o.max[0],
         o.max[1],
       ]);
-      if (
-        o.attach === "face" &&
-        mount?.normal &&
-        /^(ion-drive|thrust-block)\./.test(o.componentId)
-      ) {
+      if (hand && o.attach === "face" && mount?.normal) {
         const [a, b] = NORMAL_VECTOR[mount.normal],
           normal = [-b, a];
         // A service panel sits on the inner hull face, clear of the wall collider.
@@ -96,7 +93,6 @@ function layout({ doc, catalog }: Binding) {
           min[axis] = max[axis] =
             (normal[axis] > 0 ? min[axis] : max[axis]) - normal[axis] * 0.25;
         }
-        hand = true;
       }
       const switched = !!mount && powered.has(o.componentId);
       if (!desk && !switched) return [];
@@ -153,7 +149,8 @@ function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
   const position: Point = [actor.localX, actor.localY];
   if (!position.every(Number.isFinite)) return [];
   const from = { shipId, deckId: visit.deckId, position };
-  const sits = bodyPose(ctx, id) !== "standing",
+  const pose = bodyPose(ctx, id),
+    sits = pose !== "standing",
     reachM = reachNow(ctx, id, "switch", PART_SWITCH_REACH_M) ?? -1,
     screenM = reachNow(ctx, id, "screen", PART_SWITCH_REACH_M) ?? -1;
   let frame: ReturnType<typeof constructionCollision> | undefined;
@@ -170,7 +167,7 @@ function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
     ]),
   );
   const rows: Switch[] = [];
-  let atConsole = false;
+  let atConsole = pose === "helm";
   for (const target of targets) {
     const { mountId, componentId, min, max } = target,
       farthest = Math.max(

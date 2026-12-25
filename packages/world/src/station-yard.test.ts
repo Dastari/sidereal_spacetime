@@ -200,8 +200,8 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
     });
     ctx.db.inventoryItem.insert({ ...item, ...thing, equipmentSlot: "" });
   });
-  expect(offer(small).refusal).toMatch(/Still aboard: 3 things in Gear locker/);
-  expect(() => sell(small, "full")).toThrow(/Gear locker/);
+  expect(offer(small).refusal).toMatch(/Still aboard: 3 things in Suit locker/);
+  expect(() => sell(small, "full")).toThrow(/Suit locker/);
   operator((ctx) => {
     ctx.db.inventoryItem.id.delete("left-gun");
     ctx.db.inventoryContainer.id.delete("left-box");

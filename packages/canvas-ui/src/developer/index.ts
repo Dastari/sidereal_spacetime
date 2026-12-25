@@ -11,6 +11,7 @@ export * from "./scene-timeline";
 export * from "./system";
 export * from "./people";
 export * from "./music";
+export * from "./station-furniture-view";
 export * from "./station-plan-view";
 export * from "./vessels";
 export * from "./walk";

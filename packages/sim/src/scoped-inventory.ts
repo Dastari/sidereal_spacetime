@@ -5,6 +5,7 @@ import {
   firstInventoryPlacement,
   PAYLOAD_LIMIT,
   validateInventory,
+  INVENTORY_LIMITS,
   type GridContainer,
   type GridDefinition,
   type GridDefinitions,
@@ -27,13 +28,11 @@ import {
 import { inside } from "./layout-geometry";
 
 /** First shared-storage slice: complete bounded working set, never truncated.
- * The authority adapter supplies carried inventory + complete selected root trees.
- * A 14x14 grid does not override the current inventory solver's item-work limit.
- * A full rack of 40 missiles, a crate and a full pack fit in it. */
+ * The authority adapter supplies carried inventory + complete selected root trees. */
 export const SCOPED_INVENTORY_LIMITS = Object.freeze({
-  items: 192,
-  containers: 152,
-  definitions: 256,
+  ...INVENTORY_LIMITS,
+  // One for each item when every item names its own pinned definition.
+  definitions: INVENTORY_LIMITS.items,
   grants: 64,
   receipts: 256,
   depth: 6,

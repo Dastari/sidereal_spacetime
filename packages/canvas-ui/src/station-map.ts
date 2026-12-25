@@ -17,6 +17,7 @@ import {
   type StationWays,
   type WayPlace,
 } from "@sidereal/content/station-wayfinding";
+import { drawWorkBadge } from "./talk/work-mark";
 import { drawSegmented } from "./kit/choices/toggles";
 import { clamp, prefersReducedMotion } from "./kit/data/interaction";
 import { drawRowContent } from "./kit/data/list-row";
@@ -55,7 +56,11 @@ export interface StationMapQuestPin {
   readonly room: string;
   readonly name: string;
   readonly ready?: boolean;
+  /** Not a quest they have: somebody here offers work, and `name` says who. */
+  readonly work?: boolean;
 }
+const pinText = ({ name, work }: StationMapQuestPin) =>
+  work ? `Work from ${nameText(name)}` : nameText(name);
 export interface StationMapState {
   plan: StationPlan;
   /** Where this board stands, or the player when the map is their own. */
@@ -356,6 +361,24 @@ export function createStationMap(
             if (pin.room === target?.id) continue;
             const room = ways!.rooms.get(pin.room);
             if (!room || room.deck !== shown) continue;
+            if (pin.work) {
+              // In the corner, so the name of the room stays free.
+              const [x0, y0, x1, y1] = room.rect,
+                a = pixel([x0, y0]),
+                b = pixel([x1, y1]),
+                size = 18;
+              drawWorkBadge(
+                owner!,
+                {
+                  x: Math.max(a[0], b[0]) - size - 1,
+                  y: Math.min(a[1], b[1]) + 1,
+                  w: size,
+                  h: size,
+                },
+                false,
+              );
+              continue;
+            }
             const [x, y] = pixel(middle(room.rect));
             drawIcon(
               owner!,
@@ -417,7 +440,7 @@ export function createStationMap(
       ui,
       [
         `${codeFrom(room, here.deck)} · ${nameText(area.name)} · ${distance}`,
-        questPin ? nameText(questPin.name) : "",
+        questPin ? pinText(questPin) : "",
       ]
         .filter(Boolean)
         .join(" · "),
@@ -561,7 +584,7 @@ export function createStationMap(
             {
               title: nameText(item.name),
               detail: pin
-                ? `${item.code} · deck ${item.deck} · ${nameText(pin.name)}`
+                ? `${item.code} · deck ${item.deck} · ${pinText(pin)}`
                 : `${item.code} · deck ${item.deck}`,
               meta:
                 item.room === here.room

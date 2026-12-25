@@ -51,6 +51,8 @@ function graph() {
       value: 1,
       setTargetAtTime: vi.fn((...args: number[]) => targets(...args)),
       cancelScheduledValues: vi.fn(),
+      setValueAtTime: vi.fn(),
+      linearRampToValueAtTime: vi.fn(),
     };
   }
   class NodeStub {
@@ -108,12 +110,14 @@ function graph() {
     effects: node(),
     ui: node(),
   };
+  const wave = { output: node(), dip: param() };
   const sound = createSoundscape(
     ctx as unknown as BaseAudioContext,
     buses as unknown as Parameters<typeof createSoundscape>[1],
+    wave as unknown as Parameters<typeof createSoundscape>[2],
   );
   const voices = () => starts.filter((n) => n.buffer && !n.loop);
-  return { ctx, buses, starts, nodes, targets, sound, voices };
+  return { ctx, buses, starts, nodes, targets, sound, voices, wave };
 }
 const all = Object.keys(takes) as (keyof typeof takes)[];
 const camera = { target: { x: 0, y: 0, z: 0 }, alpha: Math.PI / 2, radius: 50 };
@@ -595,6 +599,41 @@ it("shares the first minute download allowance across scenes and resumes nearby 
   }
 });
 
+it("tracks the field through normal run-down and knocks once only on a witnessed collapse", () => {
+  const { sound, starts } = graph();
+  const tick = (speed?: number, emergency = false, shipId = "a") =>
+    sound.update({
+      scene: "helm",
+      powered: true,
+      speed: 0,
+      thrust: 0,
+      cruise: false,
+      fieldDrive:
+        speed === undefined ? undefined : { shipId, speed, emergency },
+    });
+  const field = () =>
+    starts.filter((n) =>
+      (n.buffer as { url?: string })?.url?.includes("/flight/"),
+    );
+  tick();
+  expect(field()).toHaveLength(0);
+  tick(200000);
+  const [wind, drive] = field();
+  expect(wind.loop && drive.loop).toBe(true);
+  expect(wind.playbackRate.setTargetAtTime.mock.lastCall![0]).toBeCloseTo(1.27);
+  tick(50150);
+  expect(wind.playbackRate.setTargetAtTime.mock.lastCall![0]).toBeCloseTo(0.95);
+  expect(field()).toHaveLength(2);
+  tick(30100, true);
+  tick(900, true);
+  expect(field().map((n) => n.loop)).toEqual([true, true, false]);
+  tick();
+  for (const v of field()) expect(v.stop).toHaveBeenCalled();
+  tick(2000, true, "b");
+  expect(field().filter((n) => !n.loop)).toHaveLength(1);
+  sound.dispose();
+});
+
 function driveGraph() {
   const { sound, ctx, starts } = graph();
   const base = {
@@ -688,4 +727,87 @@ it("does not add pitch drift or discard the gate clock correction", () => {
   sound.play("gate-charge", 1, 0, 0, 5.5 / 5.3);
   sound.play("gate-charge-ring", 1);
   expect(voices().map((v) => v.playbackRate.value)).toEqual([5.5 / 5.3, 1]);
+});
+
+it("only dips the mix on board and schedules recovery even without a later impact", () => {
+  const { sound, wave, ctx, voices } = graph();
+  sound.play("jump-pull", 0.4, 0, 0, 1, { who: "across" });
+  expect(wave.dip.linearRampToValueAtTime).not.toHaveBeenCalled();
+  ctx.currentTime = 1;
+  sound.play("jump-pull", 1, 0, 0, 1, { waveRemaining: 0.55 });
+  const source = voices().at(-1)!;
+  expect(source.outputs[0].outputs[0].outputs).toContain(wave.output);
+  const end = ctx.currentTime + 0.55;
+  expect(wave.dip.linearRampToValueAtTime).toHaveBeenCalledWith(
+    0.012,
+    end - 0.1,
+  );
+  expect(wave.dip.setTargetAtTime).toHaveBeenCalledWith(1, end + 0.065, 0.115);
+  ctx.currentTime = 1.2;
+  sound.stop("jump-pull");
+  expect(wave.dip.setTargetAtTime).toHaveBeenLastCalledWith(1, 1.2, 0.055);
+  sound.dispose();
+});
+
+it("does not double the compartment call with general oxygen or replay it on leaving", () => {
+  const { sound, starts } = graph();
+  const state: SoundState = {
+    scene: "deck",
+    powered: true,
+    speed: 0,
+    thrust: 0,
+    cruise: false,
+    alarms: ["oxygen"],
+  };
+  const calls = () =>
+    starts.filter((n) =>
+      (n.buffer as { url?: string })?.url?.endsWith("/oxygen.opus"),
+    );
+  sound.update({ ...state, localPressureWarning: true });
+  sound.update(state);
+  expect(calls()).toHaveLength(0);
+  sound.update({ ...state, alarms: [] });
+  sound.update(state);
+  expect(calls()).toHaveLength(1);
+  sound.dispose();
+});
+
+it("starts a small fabricator on an observed run, never on join or on each batch", () => {
+  const { sound, starts, ctx } = graph();
+  const tick = (state: "idle" | "working" | "batch-done") => {
+    ctx.currentTime += 1;
+    sound.update({
+      scene: "deck",
+      powered: true,
+      speed: 0,
+      thrust: 0,
+      cruise: false,
+      machines: [
+        {
+          id: "a",
+          facility: "fabricator_sm",
+          size: "sm",
+          distance: 2,
+          pan: 0,
+          power: 1,
+          state,
+        },
+      ],
+    });
+  };
+  const count = (name: string) =>
+    starts.filter((n) =>
+      (n.buffer as { url?: string })?.url?.endsWith("/" + name + ".opus"),
+    ).length;
+  tick("working");
+  expect(count("machine-start")).toBe(0);
+  expect(count("fabricator_sm")).toBe(1);
+  tick("idle");
+  tick("working");
+  tick("working");
+  tick("batch-done");
+  tick("working");
+  expect(count("machine-start")).toBe(1);
+  expect(count("batch-done")).toBe(1);
+  sound.dispose();
 });

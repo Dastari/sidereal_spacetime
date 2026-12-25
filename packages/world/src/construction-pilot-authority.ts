@@ -322,9 +322,12 @@ export function constructionPilotRepository(
       // pending ship before checking the exact same operational computer gate;
       // the final walking step must not cause a transient false power loss.
       // Tick/recovery repositories never opt in and retain the scheduled budget.
+      // A ship refused by an older release is tried again, so that it flies after an update.
       if (
         compilePendingForCommand &&
-        ctx.db.constructionFlightDirty.shipId.find(id)
+        (ctx.db.constructionFlightDirty.shipId.find(id) ||
+          ctx.db.constructionFlightCompiled.shipId.find(id)?.status ===
+            "rejected")
       )
         compileShipFlight(ctx.db, id, (shipId) =>
           readConstructionFlightInput(ctx, shipId),

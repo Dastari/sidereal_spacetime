@@ -1,3 +1,4 @@
+import { npcProfile } from "@sidereal/content/npcs";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -136,6 +137,11 @@ it("lists each person with work once, marks them, and lights the way to them", (
       way: true,
     }),
   );
+  expect(quests.pins()).toContainEqual({
+    room: "exchange",
+    name: npcProfile("keystone.freight")!.name,
+    work: true,
+  });
   log.visit("work:keystone.freight");
   expect(host.guide).toHaveBeenCalledWith("exchange");
   work = [];
@@ -175,6 +181,29 @@ it("leads somebody new without a quest to the nearest person with work, and on w
   expect(next()).toEqual([]);
   expect(quests.target()).toBeUndefined();
   work = [];
+});
+it("has one idea for somebody new in space, and none with a quest or on a station", () => {
+  let level = 1,
+    spot: ReturnType<typeof host.spot> = undefined;
+  rows = [];
+  const quests = createQuests({
+      ...host,
+      spot: () => spot,
+      who: () => "me",
+      newcomer: () => level < 3,
+      idea: () => "You could cut ore.",
+    }),
+    next = () => quests.followed().map((q) => [q.id, q.steps[0]!.text]);
+  expect(next()).toEqual([["idea", "You could cut ore."]]);
+  expect(quests.target()).toBeUndefined();
+  spot = host.spot();
+  expect(next()).toEqual([]);
+  spot = undefined;
+  rows = [row("a")];
+  expect(next().map(([id]) => id)).toEqual(["a"]);
+  rows = [];
+  level = 3;
+  expect(next()).toEqual([]);
 });
 it("counts the time left of a quest that was taken before the page was loaded", () => {
   const micros = (secondsAgo: number) =>
