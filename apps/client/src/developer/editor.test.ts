@@ -251,4 +251,109 @@ describe("changing the world", () => {
     expect(calls.plan).not.toHaveBeenCalled();
     expect(editor.stop()).toBe(false);
   });
+  it("forwards expectedRevision and re-plans when picking dispositions for unplaced items", async () => {
+    const { asked, calls, editor, host, ui } = bench();
+    (host as { vessel: DeveloperEditorHost["vessel"] }).vessel = (_, id) => ({
+      systemId: "sys",
+      x: 5,
+      y: 5,
+      heading: 0,
+      name: id,
+      design: PREFAB_SHIPS[0]!.id,
+      revision: 7,
+    });
+    calls.plan
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          lines: [],
+          warnings: [],
+          basis: "",
+          blocked: "1 entry has no place in the new design",
+          unplaced: [
+            {
+              key: "item:i1",
+              kind: "item",
+              id: "i1",
+              label: "Medkit ×1",
+              reason: "Storage removed",
+              options: [
+                { value: "move-to-storage", label: "Move to ship storage" },
+                { value: "remove", label: "Remove (Undo restores)" },
+              ],
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          lines: ["Rebuilds ship", "Moves Medkit ×1 to ship storage"],
+          warnings: [],
+          basis: "b-resolved",
+          unplaced: [
+            {
+              key: "item:i1",
+              kind: "item",
+              id: "i1",
+              label: "Medkit ×1",
+              reason: "Storage removed",
+              options: [
+                { value: "move-to-storage", label: "Move to ship storage" },
+                { value: "remove", label: "Remove (Undo restores)" },
+              ],
+            },
+          ],
+        }),
+      );
+
+    const designTool = editor
+      .tools(ship)
+      .find((t) => "id" in t && t.id === "design");
+    expect(designTool && "action" in designTool).toBe(true);
+    if (designTool && "action" in designTool) designTool.action();
+    await settle();
+    const chosen = (host.choose as ReturnType<typeof vi.fn>).mock
+      .calls[0]![1] as Array<{ run(): void }>;
+    chosen[0]!.run();
+    await settle();
+
+    expect(
+      JSON.parse(
+        (calls.plan.mock.calls[0] as unknown as [{ changeJson: string }])[0]
+          .changeJson,
+      ),
+    ).toMatchObject({
+      do: "design",
+      kind: "ship",
+      id: "s1",
+      expectedRevision: 7,
+    });
+
+    editor.drawTop(area as never);
+    const props = ui.review.draw.mock.calls.at(-1)![0] as {
+      onPickPlacement?: (k: string, v: string) => void;
+      accept: () => void;
+    };
+    expect(props.onPickPlacement).toBeDefined();
+    props.onPickPlacement!("item:i1", "move-to-storage");
+    await settle();
+
+    expect(
+      JSON.parse(
+        (calls.plan.mock.calls[1] as unknown as [{ changeJson: string }])[0]
+          .changeJson,
+      ),
+    ).toMatchObject({
+      do: "design",
+      kind: "ship",
+      id: "s1",
+      expectedRevision: 7,
+      placements: { "item:i1": "move-to-storage" },
+    });
+
+    editor.drawTop(area as never);
+    (ui.review.draw.mock.calls.at(-1)![0] as { accept(): void }).accept();
+    await settle();
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.basis).toBe("b-resolved");
+  });
 });

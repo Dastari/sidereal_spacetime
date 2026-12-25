@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import shlex
+import subprocess
 import time
 import fcntl
 
@@ -27,6 +28,61 @@ def validate_build(folder):
             with file.open('rb') as stream:
                 digest.update(hashlib.file_digest(stream, 'sha256').digest())
     return digest.hexdigest()
+
+
+SOURCE_SCHEMA = 'sidereal.client-build-source.v1'
+UNKNOWN_SOURCE = {'state': 'unknown'}
+
+
+def look_at_source(root):
+    """The revision and tree of a checkout, and whether every tracked file is as committed and none was added."""
+    def git(*args):
+        return subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True, text=True).stdout.strip()
+    try:
+        return {'state': 'modified' if git('status', '--porcelain') else 'clean',
+                'revision': git('rev-parse', 'HEAD'), 'tree': git('rev-parse', 'HEAD^{tree}')}
+    except (OSError, subprocess.CalledProcessError):
+        return dict(UNKNOWN_SOURCE)
+
+
+def build_client(lifecycle, root):
+    """Build the client here and say from which source; files that change during the build are a modified tree."""
+    before = look_at_source(root)
+    lifecycle.run(['npm', 'run', 'build:client'])
+    after = look_at_source(root)
+    return before if before == after else {**before, 'state': 'modified'}
+
+
+def source_file(artifact):
+    """Beside a build, never inside it: its content is public and part of the digest."""
+    artifact = Path(artifact).absolute()
+    return artifact.with_name(artifact.name + '.source.json')
+
+
+def write_source(artifact, source):
+    source_file(artifact).write_text(json.dumps({'schema': SOURCE_SCHEMA, 'sha256': validate_build(artifact), 'source': source}, indent=2))
+
+
+def source_of_artifact(artifact, digest):
+    """What the builder wrote down for exactly these files. The checkout that stages them proves nothing."""
+    path = source_file(artifact)
+    if not path.exists():
+        return dict(UNKNOWN_SOURCE)
+    record = json.loads(path.read_text())
+    source = record.get('source', {})
+    if record.get('schema') != SOURCE_SCHEMA or source.get('state') not in ('clean', 'modified', 'unknown'):
+        raise RuntimeError(f'{path.name} is not a client build record')
+    if record.get('sha256') != digest:
+        raise RuntimeError(f'{path.name} describes another build')
+    return {key: source[key] for key in ('state', 'revision', 'tree') if key in source}
+
+
+def source_words(record):
+    """For people. A receipt from before #364 has no source."""
+    source = record.get('source', UNKNOWN_SOURCE)
+    if source['state'] == 'unknown':
+        return 'source unknown'
+    return f"source {source['revision'][:12]}" + (' with changes that are not committed' if source['state'] == 'modified' else '')
 
 
 def command(action, cfg, lifecycle, *, artifact=None, artifact_sha256=None, expected_live_sha256=None, expected_staged_sha256=None):
@@ -64,9 +120,15 @@ def _command(action, cfg, lifecycle, *, artifact=None, artifact_sha256=None, exp
     settings = cfg['public_client']
     home = ROOT / '.runtime/public-client'
     current = home / 'current'
+    if action == 'build':
+        source = ROOT / 'apps/client/dist'
+        write_source(source, build_client(lifecycle, ROOT))
+        digest = validate_build(source)
+        print('Client built:', digest, source_words({'source': source_of_artifact(source, digest)}))
+        return
     if action in ('deploy', 'stage'):
         if artifact is None:
-            lifecycle.run(['npm', 'run', 'build:client'])
+            origin = build_client(lifecycle, ROOT)
             source = ROOT / 'apps/client/dist'
         else:
             source = Path(artifact).absolute()
@@ -75,12 +137,15 @@ def _command(action, cfg, lifecycle, *, artifact=None, artifact_sha256=None, exp
         digest = validate_build(source)
         if artifact is not None and digest != artifact_sha256:
             raise RuntimeError('Prebuilt client digest mismatch')
+        if artifact is not None:
+            origin = source_of_artifact(source, digest)
         release = home / 'releases' / (time.strftime('%Y%m%d-%H%M%S') + '-' + digest[:12])
         shutil.copytree(source, release)
         if validate_build(release) != digest:
             raise RuntimeError('Release copy verification failed')
-        (home / 'staged.json').write_text(json.dumps({'origin': cfg['auth']['client_origin'], 'sha256': digest, 'release': str(release)}, indent=2))
-        print('Public build staged:', digest)
+        staged = {'origin': cfg['auth']['client_origin'], 'sha256': digest, 'release': str(release), 'source': origin}
+        (home / 'staged.json').write_text(json.dumps(staged, indent=2))
+        print('Public build staged:', digest, source_words(staged))
     if action in ('deploy', 'activate'):
         staged = json.loads((home / 'staged.json').read_text())
         if expected_staged_sha256 is not None:
@@ -98,7 +163,7 @@ def _command(action, cfg, lifecycle, *, artifact=None, artifact_sha256=None, exp
         pending.symlink_to(release)
         pending.replace(current)
         (home / 'release.json').write_text(json.dumps(staged, indent=2))
-        print('Public build activated:', staged['sha256'])
+        print('Public build activated:', staged['sha256'], source_words(staged))
     if action in ('deploy', 'activate', 'up'):
         command, env = serve_command(cfg)
         existing = lifecycle.load().get('public-client')
