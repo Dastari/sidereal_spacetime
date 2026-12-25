@@ -2,7 +2,10 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { setMeshRole } from "../mesh-roles";
 import { jumpLook, type JumpColour, type JumpMoment } from "./jump-look";
 import { noise, skyPlates, skyVertex } from "./shaders";
 import type { createDistantStarfield } from "./starfield";
@@ -27,6 +30,9 @@ uniform vec4 bubble; // half length, half width, strength, brightness of the edg
 uniform vec3 flow;   // metres travelled, distance of the walls, cross-fade
 uniform vec2 look;   // mouth holds ordinary space, bend of the mouth
 uniform vec3 deep;uniform vec3 body;uniform vec3 stream;uniform vec3 spark;
+#ifdef JUMP_OVER
+uniform float over; // how far this sky lies over the bodies below the ship
+#endif
 
 // The nearest cell of a cut ball: flat faces, as our planets have.
 vec3 cut(vec3 n,float cells){return normalize(floor(n*cells)+.5);}
@@ -171,9 +177,26 @@ void main(){
  vec3 color=other?otherSpace(o,d,sky):ordinary;
  if(flow.z>0.)color=mix(ordinary,otherSpace(o,d,sky),flow.z);
  color=color*shade+mix(stream,vec3(1.),.35)*edge+mix(stream,body*2.2,.35)*ring+vec3(.4)*ring*ring*ring;
+ #ifdef JUMP_OVER
+ gl_FragColor=vec4(color,over);
+ #else
  gl_FragColor=vec4(color,1.);
+ #endif
 }
 `;
+
+/**
+ * Planets, moons, stars and fields lie below the plane the ships fly in. A second sheet of the jump's sky
+ * at this height is behind every ship and before all of them, so they fade while it does, whatever they are
+ * made of (#1062). It is drawn for about a second at each end of a jump and at no other time.
+ */
+export const JUMP_SHEET_Y = -32;
+const SHEET_VERTEX = `precision highp float;attribute vec3 position;
+uniform mat4 viewProjection;uniform mat4 world;uniform float drop;varying vec3 vLocal;
+void main(){vLocal=vec3(position.x,-drop,position.z);gl_Position=viewProjection*world*vec4(position,1.);}`;
+/** The sheet can hide this body: all of it is below. */
+export const belowJumpSheet = (body: { height: number; radius: number }) =>
+  body.height + body.radius < JUMP_SHEET_Y;
 
 /** Our nebula's violet with cyan light and amber sparks; for a red gate, embers with rose light. */
 const COLOURS: Record<
@@ -202,6 +225,16 @@ export interface JumpSkyFrame {
   reducedMotion: boolean;
 }
 
+export interface JumpSkyState {
+  /** Nothing of ordinary space is left in the picture. */
+  readonly covers: boolean;
+  /** Bodies below the ship are not seen at all, or how much of them is, 0 to 1. */
+  readonly bodies: number;
+  /** They are drawn under the sheet although nothing is seen of them yet: they are built in time. */
+  readonly building: boolean;
+}
+const NO_JUMP: JumpSkyState = { covers: false, bodies: 1, building: false };
+
 /** Built with the first jump. Outside a jump the ordinary sky is drawn and this costs nothing. */
 export function createJumpSky(
   scene: Scene,
@@ -223,22 +256,30 @@ export function createJumpSky(
     look = new Vector2(),
     starMouth = new Vector4(),
     lens = new Vector4();
-  function build() {
+  let sheet: { mesh: Mesh; material: ShaderMaterial } | undefined;
+  function build(over = false) {
     const cube = pictures.cube?.();
     const made = new ShaderMaterial(
-      "jump-sky",
+      over ? "jump-sky-over" : "jump-sky",
       scene,
-      { vertexSource: skyVertex, fragmentSource: hyperspaceFragment },
+      {
+        vertexSource: over ? SHEET_VERTEX : skyVertex,
+        fragmentSource: hyperspaceFragment,
+      },
       {
         attributes: ["position"],
         uniforms: [
           ...["world", "viewProjection", "tint", "tint2", "gasStrength"],
           ...["eye", "bow", "mouth", "bubble", "flow", "look"],
           ...Object.keys(COLOURS.blue),
+          ...(over ? ["over", "drop"] : []),
         ],
         samplers: [...(cube ? ["skyCube"] : []), "nebula", "nebula2"],
-        defines: cube ? ["#define JUMP_SKY_CUBE"] : [],
-        needAlphaBlending: false,
+        defines: [
+          ...(cube ? ["#define JUMP_SKY_CUBE"] : []),
+          ...(over ? ["#define JUMP_OVER"] : []),
+        ],
+        needAlphaBlending: over,
       },
     );
     made.disableDepthWrite = true;
@@ -247,7 +288,29 @@ export function createJumpSky(
     made.setTexture("nebula2", pictures.violet);
     return made;
   }
+  function buildSheet() {
+    const mesh = setMeshRole(new Mesh("jump-sky-over", scene), "environment"),
+      data = new VertexData(),
+      R = 4000;
+    data.positions = [-R, 0, -R, R, 0, -R, R, 0, R, -R, 0, R];
+    data.indices = [0, 1, 2, 0, 2, 3];
+    data.applyToMesh(mesh);
+    // Clear things are drawn from far to near: after everything of a body, before the glass of a ship.
+    mesh.setBoundingInfo(
+      new BoundingInfo(new Vector3(-R, -32, -R), new Vector3(R, 0, R)),
+    );
+    mesh.parent = sky.parent;
+    mesh.isPickable = false;
+    mesh.alwaysSelectAsActiveMesh = true;
+    mesh.receiveShadows = false;
+    const made = build(true);
+    made.backFaceCulling = false;
+    mesh.material = made;
+    mesh.setEnabled(false);
+    return { mesh, material: made };
+  }
   function stop() {
+    sheet?.mesh.setEnabled(false);
     if (!material || sky.material !== material) return;
     sky.material = ordinary;
     starfield.jump();
@@ -257,20 +320,19 @@ export function createJumpSky(
     get material() {
       return material;
     },
-    /** Returns true while nothing of ordinary space is left to draw. */
     update(
       moment: JumpMoment | undefined,
       frame: JumpSkyFrame,
       tints: { tint: Vector3; tint2: Vector3; gas: number },
-    ) {
+    ): JumpSkyState {
       if (!moment) {
         stop();
-        return false;
+        return NO_JUMP;
       }
       material ??= build();
       if (sky.material !== material) {
         // The jump begins with nothing to see, so the ordinary sky can stay until this one is compiled.
-        if (!material.isReady(sky)) return false;
+        if (!material.isReady(sky)) return NO_JUMP;
         ordinary = sky.material;
         sky.material = material;
       }
@@ -285,16 +347,30 @@ export function createJumpSky(
       bubble.set(length, width, now.bubble, now.bubble * 0.75);
       flow.set(now.travelled, Math.max(70, away * 1.3), now.veil);
       look.set(now.holds === "ordinary" ? 1 : 0, now.bend);
-      material.setVector4("mouth", mouth).setVector4("bubble", bubble);
-      material.setVector3("flow", flow).setVector2("look", look);
-      for (const [name, value] of Object.entries(
-        COLOURS[moment.colour ?? "blue"],
-      ))
-        material.setVector3(name, value);
-      material.setVector3("eye", eye).setVector3("bow", bow);
-      material.setVector3("tint", tints.tint);
-      material.setVector3("tint2", tints.tint2);
-      material.setFloat("gasStrength", tints.gas);
+      // Made with the sky, so that it is compiled when the bodies begin to fade.
+      sheet ??= buildSheet();
+      // Seen from below it would be nowhere: there the bodies come and go with the walls.
+      const drop = frame.camera.y - JUMP_SHEET_Y,
+        fades = drop > 1 && sheet.material.isReady(sheet.mesh),
+        building = fades && moment.phase === "exit" && now.covered,
+        under = fades && now.over > 0 && (now.over < 1 || building);
+      sheet.mesh.setEnabled(under);
+      if (under) {
+        sheet.mesh.position.set(frame.camera.x, JUMP_SHEET_Y, frame.camera.z);
+        sheet.material.setFloat("over", now.over).setFloat("drop", drop);
+      }
+      for (const m of under ? [material, sheet.material] : [material]) {
+        m.setVector4("mouth", mouth).setVector4("bubble", bubble);
+        m.setVector3("flow", flow).setVector2("look", look);
+        for (const [name, value] of Object.entries(
+          COLOURS[moment.colour ?? "blue"],
+        ))
+          m.setVector3(name, value);
+        m.setVector3("eye", eye).setVector3("bow", bow);
+        m.setVector3("tint", tints.tint);
+        m.setVector3("tint2", tints.tint2);
+        m.setFloat("gasStrength", tints.gas);
+      }
       starMouth.set(
         mouth.x - eye.x,
         mouth.y - eye.y,
@@ -314,10 +390,17 @@ export function createJumpSky(
       );
       starfield.jump({ mouth: starMouth, lens, cameraFromShip: eye });
       starfield.mesh.setEnabled(!walled);
-      return now.covered;
+      return {
+        covers: now.covered,
+        bodies: fades ? 1 - now.over : now.covered ? 0 : 1,
+        building,
+      };
     },
     dispose() {
       stop();
+      sheet?.mesh.dispose();
+      sheet?.material.dispose();
+      sheet = undefined;
       material?.dispose();
       material = undefined;
     },

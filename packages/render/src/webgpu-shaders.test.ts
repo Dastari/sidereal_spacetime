@@ -316,6 +316,12 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       "#define JUMP_SKY_CUBE\n" + hyperspaceFragment,
       false,
     );
+    environmentMaterial(
+      scene,
+      "jump-sky-over",
+      "#define JUMP_OVER\n#define JUMP_SKY_CUBE\n" + hyperspaceFragment,
+      true,
+    );
     createCurtain(scene, new TransformNode("gate", scene), GATE_LOOKS.halves!);
     createRingLight(
       scene,
