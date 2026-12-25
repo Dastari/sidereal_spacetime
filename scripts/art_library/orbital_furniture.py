@@ -247,48 +247,6 @@ def _bed(part):
     part.panel("emit_b@low", 0.19, 0.971, 0.47, 0.036, 0.135, 0.148, 0)
 
 
-def _sofa(part):
-    red = "x_lounge_sofa_red"
-    seam = "x_lounge_sofa_red_back"
-    for x, y, w, d in [(0, 0, 2.30, 0.842), (1.5, 0.835, 0.795, 0.775)]:
-        _slab(
-            part, "rubber", x + 0.032, y + 0.025, 0, w - 0.064, d - 0.053, 0.11, 0.039
-        )
-        _slab(
-            part,
-            "x_lounge_sofa_base",
-            x + 0.006,
-            y + 0.005,
-            0.075,
-            w - 0.012,
-            d - 0.01,
-            0.215,
-            0.042,
-        )
-    for i in range(3):
-        x = 0.13 + i * 0.684
-        _slab(part, seam, x, 0, 0.249, 0.676, 0.219, 0.571, 0.043, 0.017)
-        _slab(part, red, x + 0.012, 0.114, 0.354, 0.65, 0.157, 0.442, 0.059, 0.028)
-        _slab(part, red, x, 0.229, 0.259, 0.676, 0.618, 0.179, 0.054, 0.038)
-    _slab(part, red, 1.498, 0.851, 0.259, 0.678, 0.737, 0.179, 0.055, 0.034)
-    for x, d in [(0, 0.826), (2.172, 1.50)]:
-        _slab(part, seam, x, 0, 0.163, 0.128, d, 0.457, 0.026)
-        _slab(part, red, x - 0.003, 0.018, 0.575, 0.134, d - 0.036, 0.067, 0.027)
-    # Woven accent pad resting upright against the long back.
-    _slab(
-        part,
-        "x_lounge_pale_blue",
-        0.192,
-        0.258,
-        0.422,
-        0.346,
-        0.122,
-        0.31,
-        0.038,
-        0.024,
-    )
-
-
 def _table(part, kind):
     desk = kind == "desk"
     bedside = kind == "bedside"
@@ -971,7 +929,7 @@ def furniture(Block):
         ("quarters.locker_lit", _locker, ()),
         ("lounge.fridge_cabinet", _drinks, ()),
         ("workrooms.fabricator", _fabricator, ()),
-        ("lounge.sofa_l", _sofa, ()),
+        ("lounge.sofa_l", None, ()),  # ship_sofas.py draws it
         ("lounge.plant_tall", _plant, (0, 0, 0, 0.29)),
         ("lounge.coffee_table", _table, ("coffee",)),
         ("lounge.wall_screen_tall", _screen, (0, 0, 0, 0.62, 1.05, "emit_c@mid", True)),
@@ -990,6 +948,9 @@ def furniture(Block):
         ("bridge.wall_console", _console, ("wall_console",)),
         ("bridge.wall_console_low", _console, ("wall_console_low",)),
     ]:
+        if not build:
+            parts.append("prop.props_" + key)
+            continue
         part = Block("prop.props_" + key)
         build(part, *args)
         _fit(part, sources[part.name])

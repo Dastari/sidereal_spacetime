@@ -14,7 +14,7 @@ import {
 import { prefabSeats } from "@sidereal/sim/prefab-seats";
 import { stationBedSide, stationSeatAt } from "@sidereal/sim/station-seats";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
-import { seatHasPackRoom } from "@sidereal/content/seating";
+import { SEATING_STANDARD, seatHasPackRoom } from "@sidereal/content/seating";
 import type { VoxelCrewUse } from "./crew-use";
 
 /** How a sitting or lying body is drawn. Presentation only. */
@@ -30,7 +30,7 @@ export interface SeatContact {
   at?: { x: number; y: number };
 }
 export type SeatPresentation = SeatContact & { facing: number };
-/** A soft cushion higher than the pose allows gives way under the sitter. */
+/** A cushion higher than the pose allows gives way under the sitter. */
 const CUSHION_GIVES_M = 0.05,
   SOFT_SEAT_M = 0.42;
 /** `contact` for a body that sits in the common pose. */
@@ -237,9 +237,11 @@ export function prefabSeatPresentation(
     return using(
       {
         kind: "bench",
-        height: seat.sofa.rest
-          ? seat.supportHeight
-          : Math.min(seat.supportHeight - CUSHION_GIVES_M, SOFT_SEAT_M),
+        height:
+          seat.sofa.rest ||
+          seat.supportHeight <= SEATING_STANDARD.sit.heightRange[1]
+            ? seat.supportHeight
+            : Math.min(seat.supportHeight - CUSHION_GIVES_M, SOFT_SEAT_M),
         rest: seat.sofa.rest,
         behind: -seat.sofa.front,
         backrest: !seatHasPackRoom(seat.sofa),

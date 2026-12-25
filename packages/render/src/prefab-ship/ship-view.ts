@@ -679,10 +679,7 @@ async function createPrefabShipViewImpl(
         buildKit(out),
         ...(localTemplate?.services
           ? []
-          : [
-              buildComponents(out, localTemplate),
-              buildObjects(out, !!localTemplate),
-            ]),
+          : [buildComponents(out, localTemplate), buildObjects(out)]),
       ]);
       const failed = loads.find((r) => r.status === "rejected");
       if (failed?.status === "rejected") throw failed.reason;
@@ -1369,7 +1366,7 @@ async function createPrefabShipViewImpl(
   }
 
   /** Deck furniture: published GLBs where a design has one (ship-furniture.ts), else placeholder boxes. */
-  async function buildObjects(out: Built, orbital: boolean) {
+  async function buildObjects(out: Built) {
     const fill: Record<DressView, GeometryBuilder> = {
       both: newBuilder(),
       flight: newBuilder(),
@@ -1388,7 +1385,7 @@ async function createPrefabShipViewImpl(
       if (
         out.authored &&
         !options.standinComponents &&
-        (authoredTemplateObjectPiece(o, orbital) ||
+        (authoredTemplateObjectPiece(o) ||
           (out.authored.replacedReactorObjects &&
             o.designId === "shipyard.equipment.reactor"))
       )

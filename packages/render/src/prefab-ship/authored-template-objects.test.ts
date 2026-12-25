@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   authoredTemplateComponents,
@@ -9,10 +7,8 @@ import {
   TEMPLATE_OBJECT_PIECES,
   authoredInteriorComponentPiece,
 } from "./authored-template-objects";
-import {
-  DECK_OBJECT_DESIGNS,
-  deckObjectVisualUrl,
-} from "@sidereal/content/ship-furniture";
+import { cabinProps } from "./fleet-components";
+import { DECK_OBJECT_DESIGNS } from "@sidereal/content/ship-furniture";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { dressShip } from "@sidereal/sim/ship-dresser";
@@ -25,54 +21,24 @@ const point = (m: number[][], p: number[]) =>
   m.slice(0, 3).map((r) => r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]);
 describe("template furnishing socket fit", () => {
   const sofa = "shipyard.equipment.lounge-sofa";
-  it("verifies the native straight sofa GLB and its reserved envelope", () => {
-    const url = deckObjectVisualUrl(sofa)!;
-    const source = new URL(
-      "../../../../assets/runtime/" + url.slice("/assets/".length),
-      import.meta.url,
-    );
-    const manifest = JSON.parse(
-      readFileSync(new URL("manifest.json", source), "utf8"),
-    );
-    const asset = manifest.objects.find(
-      (o: { designId: string }) => o.designId === sofa,
-    );
-    expect(
-      createHash("sha256").update(readFileSync(source)).digest("hex"),
-    ).toBe(asset.sha256);
-    expect(asset.boundsM).toEqual([
-      [-1.25, -0.4375, 0],
-      [1.25, 0.4375, 0.875],
-    ]);
-  });
-  it("assigns only generated shallow sockets to the straight sofa at every facing", () => {
-    const catalog = defaultPrefabComponentCatalog();
-    const dressed = dressShip(prefabById("fed.m.crest")!, { catalog });
+  it("draws the straight sofa at its full size in a shallow socket at every facing", () => {
+    const dressed = dressShip(prefabById("fed.m.crest")!, {
+      catalog: defaultPrefabComponentCatalog(),
+    });
     const generated = dressed.objects.find((o) => o.designId === sofa)!;
     expect(generated.size).toEqual([2.5, 0.875]);
+    const pieces = new Map(cabinProps().map((p) => [p.id, p]));
     for (const facing of ["fore", "port", "aft", "starboard"] as const) {
       const size: [number, number] =
         facing === "port" || facing === "starboard"
           ? [2.5, 0.875]
           : [0.875, 2.5];
-      const socket = { ...generated, facing, size };
-      expect(authoredTemplateObjectPiece(socket)).toBe(
-        TEMPLATE_OBJECT_PIECES[sofa],
+      const [row] = authoredTemplateObjects(
+        { ...dressed, objects: [{ ...generated, facing, size }] },
+        pieces,
       );
-      expect(authoredTemplateObjectPiece(socket, true)).toBeUndefined();
-      expect(
-        authoredTemplateObjects(
-          { ...dressed, objects: [socket] },
-          new Map(),
-          true,
-        ),
-      ).toEqual([]);
-      expect(
-        authoredTemplateObjectPiece({ ...socket, heightTexels: 13 }, true),
-      ).toBe(TEMPLATE_OBJECT_PIECES[sofa]);
-      expect(
-        authoredTemplateObjectPiece({ ...socket, fixture: "manual" }, true),
-      ).toBe(TEMPLATE_OBJECT_PIECES[sofa]);
+      expect(row!.piece).toBe("prop.cabin.sofa.3");
+      expect(Math.hypot(...row!.matrix.slice(0, 3).map((r) => r[0]!))).toBe(1);
     }
   });
   it("keeps the full corner sofa for the deep fixture of the Kestrel", () => {
@@ -82,7 +48,7 @@ describe("template furnishing socket fit", () => {
     }).objects.filter((o) => o.designId === sofa);
     expect(fixtures).toHaveLength(1);
     for (const fixture of fixtures)
-      expect(authoredTemplateObjectPiece(fixture, true)).toBe(
+      expect(authoredTemplateObjectPiece(fixture)).toBe(
         "prop.props_lounge.sofa_l",
       );
   });

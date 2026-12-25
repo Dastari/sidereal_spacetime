@@ -212,12 +212,7 @@ export async function buildAuthoredTemplateView(
     options.exteriorOnly || options.standinComponents || review?.services
       ? []
       : [
-          ...authoredTemplateObjects(
-            dressed,
-            propMap,
-            !!review,
-            options.furnishings,
-          ),
+          ...authoredTemplateObjects(dressed, propMap, options.furnishings),
           ...authoredTemplateComponents(dressed, propMap, !!review).filter(
             (row) =>
               !propulsion.replacedMounts.has(row.object.slice("mount:".length)),

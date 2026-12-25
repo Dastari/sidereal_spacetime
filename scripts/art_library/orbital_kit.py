@@ -596,11 +596,15 @@ def export(part, folder):
     )
 
 
+MAGAZINES = ["module.magazine." + k for k in ("ballistic.sm", "ballistic.md", "ballistic.lg", "missile.md", "missile.lg")]
+
+
 def shared_parts():
-    """The guns, which ships share with stations, and the medical bed. Their own scripts (gun_kit/ship_export.py and
-    ship_medical_bed.py) draw them into the archive, so this script takes them over as they are: {id: (pin, bytes)}."""
+    """The guns, which ships share with stations, the medical bed, the lounge sofa and the magazines. Their own scripts
+    (gun_kit/ship_export.py, ship_medical_bed.py, ship_sofas.py and ship_magazines.py) draw them into the archive, so
+    this script takes them over as they are: {id: (pin, bytes)}."""
     guns = json.loads((ROOT / "packages/render/src/gun-kit/gun-kit.json").read_text())["pieces"]
-    names = {"prop.props_quarters.bed_single", *("module." + name for name in guns)}
+    names = {"prop.props_quarters.bed_single", "prop.props_lounge.sofa_l", *MAGAZINES, *("module." + name for name in guns)}
     data = gzip.decompress((ROOT / "assets/source/ship-kit/orbital-r001/orbital.kit.gz").read_bytes())
     found, at = {}, 512 * 512 * 4 * 3
     for pin in json.loads((ROOT / "packages/render/src/prefab-ship/orbital-kit.json").read_text())["pieces"]:

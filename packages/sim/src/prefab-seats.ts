@@ -285,7 +285,7 @@ const SOFA_PLACES = {
 };
 /** Across the sofa, where one comes to a corner sofa from. */
 const CORNER_WAY_IN = 0.8,
-  SOFA_HEIGHT_M = 0.46,
+  SOFA_HEIGHT_M = 0.32,
   SOFA_NAME = "Lounge sofa";
 /** Every place on the sofas of a ship. The first keeps the id of the sofa itself. */
 export function prefabSofaSeats(

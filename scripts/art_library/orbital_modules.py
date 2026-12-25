@@ -162,11 +162,9 @@ def module(Block, spec):
                             d,
                         )
     elif family == "ammunition":
+        # Torpedoes. ship_magazines.py draws the others.
         w, d = w - 0.091, d - 0.091
-        cols = (
-            size if variant == "ballistic" else 2 if variant == "torpedo" else size + 1
-        )
-        rows = 2 if size == 3 and variant != "torpedo" else 1
+        cols, rows = 2, 1
         tile("trim", 0, 0, 0.069, w * 2, d * 2, 0.138)
         for i in range(cols):
             for j in range(rows):
@@ -177,7 +175,7 @@ def module(Block, spec):
                 tile("primary", x, y, z - 0.071, a + 0.012, b + 0.014, 0.132)
                 for s in (-1, 1):
                     tile(
-                        "accent" if variant == "missile" else "orange",
+                        "orange",
                         x + s * a * 0.341,
                         y,
                         z * 0.555,
