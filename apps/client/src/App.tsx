@@ -2538,14 +2538,19 @@ export default function App({
       ? [...c.db.ownShipAutopilot.iter()].find((r) => r.shipId === ship.id)
       : undefined;
   autopilot.follow(routeScope ?? "", shipOrder);
+  const job =
+    c && ready ? jobObjective(c, sharedAdmission?.systemId) : undefined;
   const autopilotText =
     c && shipOrder?.active && evaShipPose && !evaBody && !stationHere
       ? autopilotLine(
           shipOrder,
           evaShipPose,
-          [...c.db.visibleTransitGates.iter(), ...stationRows].filter(
-            (row) => row.systemId === sharedAdmission?.systemId,
-          ),
+          [
+            ...[...c.db.visibleTransitGates.iter(), ...stationRows].filter(
+              (row) => row.systemId === sharedAdmission?.systemId,
+            ),
+            ...(job ? [{ ...job, name: job.lines[0]! }] : []),
+          ],
           envelope,
           !!transit,
         )
@@ -2846,7 +2851,7 @@ export default function App({
     objective:
       c && ready && (ship || evaBody) && !stationHere
         ? ((seated ? berthWay?.space : undefined) ??
-          jobObjective(c, sharedAdmission?.systemId) ??
+          job ??
           (seated && !berthWay ? questWay.space : undefined))
         : undefined,
     tactical:

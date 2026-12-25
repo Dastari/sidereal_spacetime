@@ -538,18 +538,22 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         pixel: project(ps),
         radius: 18,
       });
-    // A task that leads to a station needs no second mark there.
+    // One mark on one spot: a task at a station has the mark of the station, and so has one that is
+    // beside it on a chart of the whole system.
     const task = state.objective,
+      spot = task && project(task),
       objective =
         task &&
-        !publicStations.some(
-          (ps) => Math.hypot(ps.x - task.x, ps.y - task.y) < 300,
-        )
+        spot &&
+        !publicStations.some((ps) => {
+          const at = project(ps);
+          return Math.hypot(at.x - spot.x, at.y - spot.y) < 40;
+        })
           ? {
               id: "objective",
               name: task.lines?.[0] ?? "Objective",
               point: task,
-              pixel: project(task),
+              pixel: spot,
               radius: 16,
             }
           : undefined;
