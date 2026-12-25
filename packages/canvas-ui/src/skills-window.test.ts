@@ -116,6 +116,17 @@ test("says which skill comes first while there are points for it", () => {
   expect(words).toContain("Level 2 brings the next one");
 });
 
+test("the end of a path is a choice of one of two", () => {
+  const { actions, scrollThrough, click } = mount({
+    ...fresh,
+    experience: 50_000,
+    owned: ["brace", "cover-me", "cover-me+", "half-load", "half-load+"],
+  });
+  expect(scrollThrough().words).toContain("Final skill: choose one of two");
+  click("learn-rally-point");
+  expect(actions.learnTalent).toHaveBeenCalledExactlyOnceWith("rally-point");
+});
+
 test("without points nothing more can be learned, and taking back asks first", () => {
   const { actions, read, view, scrollThrough, click } = mount({
     ...fresh,

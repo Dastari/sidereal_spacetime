@@ -111,6 +111,7 @@ import { equipmentAppearance } from "./inventory";
 import { RESCUE_LOOK, rescueState } from "./rescue";
 import {
   createAbilityClock,
+  beaconToComeBack,
   lineOffer,
   mapOffer,
   skillNote,
@@ -2448,6 +2449,14 @@ export default function App({
   const braced = abilityCues.some(
     (cue) => cue.characterId === actor?.id && cue.ability === "brace",
   );
+  /** Whom a hit almost killed (Last Stand): they are on one knee. */
+  const kneeling = new Set(
+    abilityCues
+      .filter((cue) => cue.ability === "last-stand")
+      .map((cue) => cue.characterId),
+  );
+  const placedGear =
+    c && ready && actor?.connected ? [...c.db.visiblePlacedGear.iter()] : [];
   const medkit = medkitClock.current.read(
     c && ready
       ? [...c.db.ownMedkitUse.iter()].find(
@@ -3196,6 +3205,7 @@ export default function App({
         : gameShipAccess && ship
           ? `aboard ${nameText(ship.name)}`
           : undefined,
+      beacon: beaconToComeBack(placedGear),
     },
     rescue:
       c && ready && actor?.connected && actor.shipId && !evaBody && !stationHere
@@ -5424,6 +5434,13 @@ export default function App({
                         characterId,
                       }),
                     ),
+                  comeBackAt: (gearId, yes) =>
+                    void perform(() =>
+                      connection.current!.reducers.comeBackAtBeacon({
+                        gearId,
+                        yes,
+                      }),
+                    ),
                   resetTalents: () => {
                     const conn = connection.current;
                     const row = conn && [...conn.db.ownProgress.iter()][0];
@@ -6829,6 +6846,7 @@ export default function App({
               return {
                 ...mate,
                 ...stances.get(mate.id),
+                kneeling: kneeling.has(mate.id),
                 stationId: shipId,
                 seatFacing: seat?.facing,
                 seatContact: seat,
@@ -6857,6 +6875,7 @@ export default function App({
               return {
                 ...crewWithMedkit(mate, medkitUsers),
                 ...stances.get(mate.id),
+                kneeling: kneeling.has(mate.id),
                 seatFacing: mateSeat?.facing,
                 seatContact: mateSeat,
               };
@@ -6885,6 +6904,8 @@ export default function App({
         c && stationVisit ? [...c.db.arenaBoard.iter()][0] : undefined,
       medkitUses,
       abilityCues,
+      placedGear,
+      kneeling: !!actor && kneeling.has(actor.id),
       faults: [
         ...(c && ready && actor?.connected && learned("fault-finder")
           ? [...c.db.ownShipComponentDamage.iter()]

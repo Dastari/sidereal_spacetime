@@ -17,6 +17,7 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type WriteDb = Context["db"];
 
 const CALLED = "called-shot";
+export const LAST_STAND = "last-stand";
 export const abilityKey = (characterId: string, ability: string) =>
   JSON.stringify([characterId, ability]);
 
@@ -72,6 +73,19 @@ export function bracedUntil(
 ) {
   const until =
     db.abilityCue?.key.find(abilityKey(characterId, "brace"))?.untilMicros ??
+    0n;
+  return until > now ? until : 0n;
+}
+
+/** Last Stand: when somebody whom a hit almost killed can shoot again, 0 when they can. */
+export function lastStandUntil(
+  db: Partial<Pick<Db, "abilityCue">>,
+  characterId: string,
+  now: bigint,
+) {
+  if (!db.abilityCue?.count()) return 0n;
+  const until =
+    db.abilityCue.key.find(abilityKey(characterId, LAST_STAND))?.untilMicros ??
     0n;
   return until > now ? until : 0n;
 }
@@ -139,6 +153,25 @@ export function stopDose(
   if (!dose?.untilMicros) return;
   db.slowDose!.characterId.delete(characterId);
   db.abilityCue?.key.delete(abilityKey(characterId, "slow-dose"));
+}
+
+/** From now on the ability has to wait this long. */
+export function setWait(
+  ctx: Context,
+  characterId: string,
+  ability: string,
+  ms: number,
+) {
+  const key = abilityKey(characterId, ability);
+  const row = {
+    key,
+    characterId,
+    ability,
+    readyMicros:
+      ctx.timestamp.microsSinceUnixEpoch + BigInt(Math.round(ms)) * 1000n,
+  };
+  if (ctx.db.abilityWait.key.find(key)) ctx.db.abilityWait.key.update(row);
+  else ctx.db.abilityWait.insert(row);
 }
 
 /** The sign that others see, for as long as an ability works. */

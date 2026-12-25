@@ -285,9 +285,21 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
       }
       y += 52;
     };
-    for (const node of TALENTS.filter(
-      (n) => n.branch === skill.id && !n.masters,
-    )) {
+    const nodes = TALENTS.filter((n) => n.branch === skill.id && !n.masters);
+    for (const node of [
+      ...nodes.filter((n) => !n.final),
+      ...nodes.filter((n) => n.final),
+    ]) {
+      if (node.final && node === nodes.find((n) => n.final)) {
+        y += 4;
+        if (paint)
+          drawText(ui, "Final skill: choose one of two", x, y, {
+            size: 15,
+            color: palette.gold,
+            width: w,
+          });
+        y += 26;
+      }
       if (paint) drawSeparator(ui, { x, y, w, h: 1 });
       y += 12;
       offer(node, node.name, "Learned");

@@ -188,7 +188,14 @@ export function talentRefusal(
   if (owned.has(id)) return "You already have this skill";
   if (!talentLive(node)) return "This skill is not in the game yet";
   const missing = node.needs.find((need) => !owned.has(need));
-  if (missing) return `Learn ${byId.get(missing)?.name ?? missing} first`;
+  if (missing) {
+    const need = byId.get(missing);
+    return `${need?.masters ? "Master" : "Learn"} ${byId.get(need?.masters ?? missing)?.name ?? missing} first`;
+  }
+  const other =
+    node.final &&
+    TALENTS.find((n) => n.final && n.branch === node.branch && owned.has(n.id));
+  if (other) return `You chose ${other.name}. Each branch has one final skill`;
   const free = pointsAt(level) - pointsSpent(owned);
   if (free < node.cost)
     return free === 0

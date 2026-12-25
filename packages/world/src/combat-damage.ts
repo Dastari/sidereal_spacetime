@@ -58,6 +58,8 @@ import { releaseForDeath, vitalsOf } from "./character-death";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { guardianOf } from "./cover";
 import { bracedUntil, effectsOf, hasTalent, stopDose } from "./ability-state";
+import { standsAgain } from "./last-stand";
+import { noteFoes } from "./placed-gear";
 import { settleShipLoss } from "./ship-lost";
 import { wornFigures } from "./item-gear";
 import { figuresNow, noRecoveryUntil } from "./substances";
@@ -256,7 +258,13 @@ export function damageCharacter(
   if (covered)
     damageCharacter(ctx, guardian!, covered, cause, { bypassArmor: true });
   const effectiveDamage = landed - covered;
-  const result = hitCharacter(baseVitals, effectiveDamage, now);
+  if (cause?.actorId) noteFoes(ctx, characterId, cause.actorId);
+  const struck = hitCharacter(baseVitals, effectiveDamage, now),
+    result = standsAgain(ctx, characterId, struck, {
+      now,
+      // Bad air is not a hit.
+      hit: !bypassArmor || !!cause?.actorId,
+    });
   const next = {
     characterId,
     ...result.vitals,

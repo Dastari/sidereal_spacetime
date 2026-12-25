@@ -150,6 +150,8 @@ export function skillNote(
           .join(", ")}`;
       case "jury-rig":
         return `${names(partOf, "The part")} holds for now. Repair it soon`;
+      case "last-stand":
+        return `Last Stand: ${ABILITY_RULES.lastStandHealth} health left. You cannot shoot for ${ABILITY_RULES.lastStandMs / 1000} s`;
       case "called-shot":
         return "Your hits near the mark go to that part first";
     }
@@ -162,6 +164,26 @@ interface Offer {
   target: string;
   /** Set when the server says this is offered to the player from however far. */
   name: string;
+}
+/** Rally Point: the beacon that may bring the player back when they die. The one they chose first,
+ * then the newest. */
+export function beaconToComeBack(
+  gear: readonly {
+    id: string;
+    name: string;
+    open: boolean;
+    chosen: boolean;
+    startedMicros: bigint;
+  }[],
+) {
+  const beacon = gear
+    .filter(({ open }) => open)
+    .sort(
+      (a, b) =>
+        Number(b.chosen) - Number(a.chosen) ||
+        Number(b.startedMicros - a.startedMicros),
+    )[0];
+  return beacon && { id: beacon.id, name: beacon.name, chosen: beacon.chosen };
 }
 /** Whoever throws the player a line. */
 export function lineOffer(cues: Iterable<Offer>) {

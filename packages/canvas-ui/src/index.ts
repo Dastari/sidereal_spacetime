@@ -640,6 +640,8 @@ export type GameUIActions = FireActions &
     readyAbility?: (ability: string, slot: number) => void;
     acceptMap?: (characterId: string) => void;
     acceptLine?: (characterId: string) => void;
+    /** While dead: come back at this beacon (Rally Point), or as usual. */
+    comeBackAt?: (beaconId: string, yes: boolean) => void;
     /** Patch a broken part or a hole by hand; the id is that of its trouble. */
     patchShip?(targetId: string): void;
     cancelShipRepair?(): void;
@@ -2881,6 +2883,7 @@ export function createGameUI(
         docked && w < 600 ? Math.min(docked.y, weapon.y) : weapon.y,
         actions.bodyCompass,
         actions.callTow,
+        actions.comeBackAt,
       );
     if (state.status !== "ready" || !state.connected) {
       const label = state.connected ? state.status : "No connection";

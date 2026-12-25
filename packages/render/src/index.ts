@@ -239,6 +239,7 @@ import {
   type AbilityCueState,
   type FaultState,
 } from "./ability-fx";
+import { createPlacedGear, type PlacedGearState } from "./placed-gear";
 import { createMedkitFx, type MedkitUseState } from "./medkit-fx";
 export type { RemoteCrewState } from "./crew/remote-crew";
 export {
@@ -531,6 +532,8 @@ export type SceneState = {
   medkitUses?: readonly MedkitUseState[];
   /** Skills at work on bodies in view (#471). */
   abilityCues?: readonly AbilityCueState[];
+  /** What players set down with a skill, on this deck (#1465). */
+  placedGear?: readonly PlacedGearState[];
   /** Damaged parts of this ship that glow through walls: object id and what is left of them. */
   faults?: readonly FaultState[];
   heading: number;
@@ -550,6 +553,8 @@ export type SceneState = {
   sprinting?: boolean;
   /** Ducked behind cover. Aiming stands up for as long as it lasts. */
   crouched?: boolean;
+  /** On one knee after a hit that almost killed (Last Stand). */
+  kneeling?: boolean;
   /** The latest vault of the own body (`visible_crew_stance`). */
   vault?: AcceptedVault;
   /** Own character is dead (authoritative vitals): the crew rig plays and holds `death`. */
@@ -2025,6 +2030,14 @@ async function buildWorld(
       return root;
     },
   });
+  const placedGear = createPlacedGear(scene, shipRoot, {
+    floorAt: (x, y) =>
+      stationVessel?.groundAt(x, y, walkingElevation)?.(x, -y) ??
+      walkingElevation,
+    reducedMotion: () => !!state.reducedMotion,
+    onMesh: (mesh) => includeLocalGlowMesh(mesh),
+    nowMicros: () => Date.now() * 1000,
+  });
   const partMark = createPartMark(
     scene,
     (id) => remoteShips?.activationTarget(id),
@@ -2867,7 +2880,9 @@ async function buildWorld(
             ? undefined
             : movementHeading + avatar.rotation.y,
         combat: !over && (state.combat?.active ?? false),
-        crouching: !!state.crouched && !state.combat?.active && !eva,
+        crouching:
+          ((!!state.crouched && !state.combat?.active) || !!state.kneeling) &&
+          !eva,
         vault: over?.shown,
         seated: !!state.seated && !seatUse,
         use: seatUse,
@@ -5139,6 +5154,7 @@ async function buildWorld(
       combatFx?.syncEffects(next.itemEffects ?? []);
       medkitFx.sync(next.medkitUses ?? []);
       abilityFx.sync(next.abilityCues ?? []);
+      placedGear.sync(next.interior ? (next.placedGear ?? []) : []);
       partMark.sync(next.abilityCues ?? []);
       faultGlow.sync(next.interior ? (next.faults ?? []) : []);
       const impact = combatFx ? undefined : next.combat?.impact;
@@ -5316,6 +5332,7 @@ async function buildWorld(
       combatFx?.dispose();
       medkitFx.dispose();
       abilityFx.dispose();
+      placedGear.dispose();
       partMark.dispose();
       faultGlow.dispose();
       fxPlayer?.dispose();
