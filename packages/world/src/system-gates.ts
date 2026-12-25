@@ -9,13 +9,16 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
-import { gateLook, GATE_LOOKS } from "@sidereal/content/jump-gates";
+import { gateLook } from "@sidereal/content/jump-gates";
 import { SERVICE_DEPOTS } from "@sidereal/content/star-systems";
 import type { MapGate, SystemMapDocument } from "@sidereal/content/system-map";
 import { connectGates, gatePlaceProblems } from "@sidereal/sim/gate-place";
 import { gateParts, gateWayOut } from "@sidereal/sim/jump-gate";
 import { stationDistanceM } from "@sidereal/sim/station-structure";
-import { createDefaultTransitStructureSpec } from "@sidereal/sim/transit-gate";
+import {
+  createDefaultTransitStructureSpec,
+  DEFAULT_JUMP_GATE_SPEC,
+} from "@sidereal/sim/transit-gate";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionsIn } from "./ship-motion";
 import { writeStation } from "./station-plan-host";
@@ -232,10 +235,13 @@ export function planMapGates(
         spec = like
           ? { ...JSON.parse(like.specJson), ...(lookId && { look: lookId }) }
           : createDefaultTransitStructureSpec("jump_gate", { look: lookId }),
-        factionPaletteId: string = spec.factionPaletteId;
-      for (const part of lookId
-        ? gateParts(id, GATE_LOOKS[lookId]!, gate)
-        : []) {
+        look = gateLook(lookId);
+      // Raiders have their own gates: a gate that becomes one, or no longer is one, changes its colours.
+      if (look?.factionId !== (like && gateLook(lookIdOf(like))?.factionId))
+        spec.factionPaletteId =
+          look?.factionId ?? DEFAULT_JUMP_GATE_SPEC.factionPaletteId;
+      const factionPaletteId: string = spec.factionPaletteId;
+      for (const part of look ? gateParts(id, look, gate) : []) {
         const stands = db.stationPlanHost.stationId.find(part.stationId);
         writeStation(ctx, {
           ...{ ...part, systemId: doc.id, name, factionId: factionPaletteId },
@@ -245,7 +251,7 @@ export function planMapGates(
         });
       }
       const place = {
-        ...{ name, x, y, heading, systemId: doc.id },
+        ...{ name, x, y, heading, systemId: doc.id, factionPaletteId },
         ...{ specJson: JSON.stringify(spec), updatedMicros: micros },
       };
       if (old) {
@@ -257,7 +263,7 @@ export function planMapGates(
         continue;
       }
       const made: Structure = {
-        ...{ gateId: id, kind: spec.kind, factionPaletteId },
+        ...{ gateId: id, kind: spec.kind },
         ...{ destinationSystemId: "", destinationGateId: "" },
         ...{ destinationX: 0, destinationY: 0, destinationHeading: 0 },
         powerAvailableMW: like?.powerAvailableMW ?? POWER_MW,

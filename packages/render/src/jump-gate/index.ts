@@ -27,6 +27,8 @@ import {
   type GlowQuad,
 } from "../station-docking/glow";
 import { createRingLight, repeatRing, ringBody } from "./ring";
+import { createPods, createStorm } from "./wild";
+import { projectedRadiusPx } from "../presentation-lod";
 
 export interface JumpGateState {
   id: string;
@@ -47,7 +49,13 @@ export interface JumpGateState {
 }
 /** The ship is in the light this long after the travel began. */
 const pullS = (s: JumpGateState) => gateLook(s.look)?.light.pullS ?? 0;
-const VISIBLE_M = 3000;
+const VISIBLE_M = 3000,
+  /** Loose generators have no station outside that shows them from farther away. */
+  PODS_VISIBLE_M = 20_000,
+  /** Half of the size on the screen at which they get their far version, and its middle for the near one. */
+  PODS_M = 50,
+  PODS_FAR_PX = 110,
+  PODS_NEAR_PX = PODS_FAR_PX * 1.15;
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
 /** How far the light is open: 0 shut, 1 a way for ships. */
@@ -222,8 +230,8 @@ function buildSolids(
         for (const layer of ["solid", "signal"] as const)
           kit.stamp(geometry, piece, side, y, 0, 0, { lod: 0, layer });
   };
-  both("dock.approach.bar", look.lamps);
-  both("dock.lane.post", look.posts);
+  both(look.lampPiece ?? "dock.approach.bar", look.lamps);
+  both(look.lampPiece ?? "dock.lane.post", look.posts);
   for (const mesh of geometry.buildParts("jump-gate", scene)) {
     mesh.parent = root;
     mesh.material = materials.solid;
@@ -279,7 +287,9 @@ function lampQuads(look: GateLook) {
   look.lamps.forEach((at, i) =>
     add(at, 3, 1, i / Math.max(1, look.lamps.length - 1)),
   );
-  for (const at of look.posts) add(at, 7, 7.4, 1);
+  // A buoy is lower than a post.
+  for (const at of look.posts)
+    look.lampPiece ? add(at, 5, 0.9, 1) : add(at, 7, 7.4, 1);
   return { quads, lamps };
 }
 
@@ -298,6 +308,7 @@ export function createJumpGates(
     lights: ReturnType<typeof createGlowMesh>;
     lamps: ReturnType<typeof lampQuads>["lamps"];
     glow: ReturnType<typeof createStationGlow>;
+    pods?: ReturnType<typeof createPods>;
     dispose(): void;
   }
   const entries = new Map<string, Entry>();
@@ -329,14 +340,19 @@ export function createJumpGates(
         state.factionId,
       ),
       glows = buildSolids(scene, root, look, pieces, materials),
+      pods = look.pods && createPods(scene, root, look.pods, pieces, materials),
       light =
         look.light.kind === "rings"
           ? createRingLight(scene, root, look, gateColour(look))
-          : createCurtain(scene, root, look),
+          : look.pods
+            ? createStorm(scene, root, look.pods, gateColour(look))
+            : createCurtain(scene, root, look),
       { quads, lamps } = lampQuads(look),
       lights = createGlowMesh(scene, root, quads),
       glow = createStationGlow(scene, root, options.glow);
-    glow.set([stationGlowCards(glows, materials.lampColor)]);
+    glow.set([
+      stationGlowCards([...glows, ...(pods?.glows ?? [])], materials.lampColor),
+    ]);
     return {
       key: `${state.look}|${state.factionId}`,
       root,
@@ -344,6 +360,7 @@ export function createJumpGates(
       lights,
       lamps,
       glow,
+      pods,
       dispose() {
         glow.dispose();
         lights.dispose();
@@ -352,6 +369,18 @@ export function createJumpGates(
         materials.dispose();
       },
     };
+  }
+  /** Small on the screen: the far version. */
+  function detail({ pods, root }: Entry): boolean {
+    const camera = scene.activeCamera;
+    if (!pods || !camera) return false;
+    const px = projectedRadiusPx(
+      PODS_M,
+      Vector3.Distance(camera.globalPosition, root.position),
+      camera.fov,
+      scene.getEngine().getRenderHeight(),
+    );
+    return pods.showFar(px < (pods.isFar() ? PODS_NEAR_PX : PODS_FAR_PX));
   }
   /** Lamps run towards the gate on the way in, and away from it on the way out. */
   function shine(
@@ -399,9 +428,11 @@ export function createJumpGates(
     ): boolean {
       let changed = false;
       const near = gates.filter(
-        ({ x, y, arriving }) =>
+        ({ x, y, arriving, look }) =>
           // The gate where a ship is about to come out is ready before it is seen.
-          arriving > 0 || Math.hypot(x - origin.x, y - origin.y) < VISIBLE_M,
+          arriving > 0 ||
+          Math.hypot(x - origin.x, y - origin.y) <
+            (gateLook(look)?.pods ? PODS_VISIBLE_M : VISIBLE_M),
       );
       if (near.length) ask();
       const kept = new Set(near.map(({ id }) => id));
@@ -427,12 +458,12 @@ export function createJumpGates(
         }
         entry.root.position.set(state.x - origin.x, 0, origin.y - state.y);
         entry.root.rotation.y = state.heading;
-        const lit = entry.light.mesh.isEnabled(false);
-        entry.light.set(
-          gatePower(state),
-          still ? 0 : seconds,
-          !!state.arriving,
-        );
+        if (detail(entry)) changed = true;
+        const lit = entry.light.mesh.isEnabled(false),
+          power = gatePower(state),
+          time = still ? 0 : seconds;
+        entry.pods?.turn(power, time);
+        entry.light.set(power, time, !!state.arriving);
         if (lit !== entry.light.mesh.isEnabled(false)) changed = true;
         shine(entry, state, seconds, still);
         if (entry.glow.sync()) changed = true;

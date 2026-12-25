@@ -1,0 +1,48 @@
+{
+  "schema": "sidereal.station-plan.v1",
+  "id": "gate-wild",
+  "revision": 1,
+  "name": "Wild gate",
+  "status": "test",
+  "districts": [
+    {
+      "id": "works",
+      "letter": "W",
+      "color": "#b9896a",
+      "name": "Works"
+    }
+  ],
+  "deckPitchM": 5,
+  "clearHeightM": 4,
+  "wings": [
+    {
+      "id": "side",
+      "shape": "rect",
+      "origin": [25.5, -5],
+      "angleDeg": 0,
+      "bounds": [0, 0, 23, 10],
+      "decks": [2]
+    }
+  ],
+  "joints": [],
+  "rooms": [
+    {
+      "id": "generator",
+      "wing": "side",
+      "deck": 2,
+      "rect": [0, 0, 23, 10],
+      "kind": "room",
+      "district": "works",
+      "name": "Generator",
+      "code": "2-POD",
+      "access": "staff",
+      "storeys": 1
+    }
+  ],
+  "doors": [],
+  "links": [],
+  "berths": [],
+  "lanes": [],
+  "routes": [],
+  "fixtures": []
+}
