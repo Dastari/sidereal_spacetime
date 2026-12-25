@@ -56,13 +56,21 @@ import { outside, picture, type Shape } from "./raster";
 import { armourySources } from "./sources";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const OUT = resolve(ROOT, "assets/runtime/station/armoury-r001/goods.glb");
+const OUT = {
+  near: resolve(ROOT, "assets/runtime/station/armoury-r001/goods.glb"),
+  far: resolve(ROOT, "assets/runtime/station/armoury-far-r001/goods.glb"),
+};
 /** Step of the written points: an eighth of a millimetre. */
 const UNIT_M = 1 / 8192;
-/** Triangles a thing may have: about what is still seen from the game camera. */
-const BUDGET = { long: 800, small: 340, part: 340, figure: 1200, drone: 2200 },
+/** Triangles a thing may have. Near: about what is still seen when the player has
+ * zoomed in. Far: what is left of that at the usual height of the camera, where
+ * a long gun is 60 dots long and a figure 80 high. */
+const BUDGET = {
+    near: { long: 800, small: 340, part: 340, figure: 1200, drone: 2200 },
+    far: { long: 320, small: 150, part: 150, figure: 620, drone: 900 },
+  },
   /** Eight to a rack, a hundred in one look. */
-  UNIQUE_BUDGET = 560;
+  UNIQUE_BUDGET = { near: 560, far: 280 };
 
 // ------------------------------------------------------ the game's files
 
@@ -530,21 +538,30 @@ const args = process.argv.slice(2);
 const at = args.indexOf("--picture"),
   paint = at < 0 ? undefined : args.splice(at, 2)[1];
 const only = args;
-const jobs: [string, number, () => Promise<Model | undefined>][] = [
-  ...armouryLooks().map(
-    (look) =>
-      [
-        look.id,
-        look.faction ? UNIQUE_BUDGET : BUDGET[look.as],
-        () => model(look),
-      ] as const,
-  ),
-  ...(Object.keys(DRONES) as DroneType[]).map(
-    (type) => [`drone:${type}`, BUDGET.drone, () => drone(type)] as const,
-  ),
-].map(([...job]) => job);
-const made = new Map<string, Model>();
-let total = 0;
+type Far = "near" | "far";
+const BOTH: readonly Far[] = ["near", "far"];
+const jobs: [string, Record<Far, number>, () => Promise<Model | undefined>][] =
+  [
+    ...armouryLooks().map((look): (typeof jobs)[number] => [
+      look.id,
+      look.faction
+        ? UNIQUE_BUDGET
+        : { near: BUDGET.near[look.as], far: BUDGET.far[look.as] },
+      () => model(look),
+    ]),
+    ...(Object.keys(DRONES) as DroneType[]).map(
+      (type): (typeof jobs)[number] => [
+        `drone:${type}`,
+        { near: BUDGET.near.drone, far: BUDGET.far.drone },
+        () => drone(type),
+      ],
+    ),
+  ];
+const made = {
+  near: new Map<string, Model>(),
+  far: new Map<string, Model>(),
+};
+const total = { near: 0, far: 0 };
 for (const [id, budget, make] of jobs) {
   if (only.length && !only.some((o) => id.includes(o))) continue;
   const raw = await make();
@@ -558,29 +575,39 @@ for (const [id, budget, make] of jobs) {
     list.reduce((n, { indices }) => n + indices.length / 3, 0);
   const full = count(kinds.map((kind) => raw[kind]!)),
     open = count(seen);
-  const small: Model = {};
-  kinds.forEach((kind, i) => {
-    const share = Math.max(12, (budget * count([seen[i]!])) / open);
-    small[kind] = simpler(seen[i]!, Math.round(share));
+  const now = BOTH.map((far) => {
+    const small: Model = {};
+    kinds.forEach((kind, i) => {
+      const share = Math.max(12, (budget[far] * count([seen[i]!])) / open);
+      small[kind] = simpler(seen[i]!, Math.round(share));
+    });
+    const n = count(Object.values(small));
+    total[far] += n;
+    made[far].set(id, small);
+    return n;
   });
-  const now = Object.values(small).reduce(
-    (n, s) => n + s!.indices.length / 3,
-    0,
+  console.log(
+    `${id}: ${full} -> ${open} seen -> ${now.join(" near, ")} far triangles`,
   );
-  total += now;
-  console.log(`${id}: ${full} -> ${open} seen -> ${now} triangles`);
-  made.set(id, small);
 }
 if (paint)
   writeFileSync(
     paint,
-    picture([...made.values()].map((m) => Object.values(m) as Shape[])),
+    picture(
+      BOTH.flatMap((far) =>
+        [...made[far].values()].map((m) => Object.values(m) as Shape[]),
+      ),
+    ),
   );
-const file = glb(made);
-if (only.length) console.log("nothing written: only some were asked for");
-else {
-  mkdirSync(dirname(OUT), { recursive: true });
-  writeFileSync(OUT, file);
+for (const far of BOTH) {
+  const file = glb(made[far]);
+  if (only.length) console.log("nothing written: only some were asked for");
+  else {
+    mkdirSync(dirname(OUT[far]), { recursive: true });
+    writeFileSync(OUT[far], file);
+  }
+  console.log(
+    `${far}: ${made[far].size} models, ${total[far]} triangles, ${file.length} bytes`,
+  );
 }
-console.log(`${made.size} models, ${total} triangles, ${file.length} bytes`);
 process.exit(0);
