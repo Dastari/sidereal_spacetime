@@ -58,6 +58,66 @@ test("Break Lock sheds locks and missiles, pushes to the side, and costs the eng
   expect(p.use("break-lock")).toMatch(/again in \d+ s/);
 });
 
+test("overcharged guns glow, fire faster and are locked, also after the pilot got up", () => {
+  const p = world("overcharge"),
+    foe = p.wingman("Foe", 300);
+  sitAtHelm(p);
+  p.seconds(0.1);
+  const guns = (id = foe.id) =>
+    p.seenBy(id, "visibleShipCues").map((c: any) => c.target);
+  expect(p.use("overcharge")).toBe("");
+  expect(guns()).toEqual(["glow"]);
+  p.seconds(1.5);
+  expect(guns()).toEqual(["fast"]);
+  p.operator((ctx) => {
+    const seat = ctx.db.station.shipId.find(p.shipId);
+    ctx.db.station.id.update({ ...seat, occupantId: undefined });
+  });
+  p.seconds(4);
+  expect(guns()).toEqual(["locked"]);
+  p.seconds(8.5);
+  expect(guns()).toEqual([]);
+});
+
+test("an armed pilot with Umbrella asks the nearest pilot by itself, once in a while", () => {
+  const p = world("umbrella"),
+    mate = p.wingman("Mate", 200),
+    other = p.wingman("Other", 280);
+  sitAtHelm(p);
+  for (const pilot of [mate, other]) sitAtHelm(p, pilot);
+  const offers = (id: string) =>
+    p.seenBy(id, "visibleAbilityCues").filter((c: any) => c.name);
+  p.seconds(1.1);
+  expect(offers(mate.id)).toEqual([]);
+  expect(
+    p.call((ctx) =>
+      worldModule.setShipDefense(ctx, { shipId: p.shipId, enabled: true }),
+    ),
+  ).toBe("");
+  p.seconds(1.1);
+  expect(offers(mate.id)).toMatchObject([
+    { ability: "umbrella", name: "Skilled" },
+  ]);
+  expect(offers(other.id)).toEqual([]);
+  const accept = (id: string) =>
+    p.callAs(id, (ctx) =>
+      worldModule.acceptSkillOffer(ctx, {
+        characterId: p.me,
+        ability: "umbrella",
+      }),
+    );
+  expect(accept(other.id)).toBe("This offer is over");
+  expect(accept(mate.id)).toBe("");
+  expect(p.seenBy(mate.id, "visibleSkillPacts")).toMatchObject([
+    { kind: "umbrella", lead: false, name: "Skilled" },
+  ]);
+  // They part: the cover ends, and the next question waits its time.
+  p.place(mate.shipId, 5_000, 5_000);
+  p.place(other.shipId, 9_000, 5_000);
+  p.seconds(0.5);
+  expect(p.see("visibleSkillPacts")).toEqual([]);
+});
+
 test("a convoy jumps together at the pace of the slowest ship, and only those who said yes", () => {
   const p = world("convoy");
   // Far from stations, gates and planets, where a jump may begin.

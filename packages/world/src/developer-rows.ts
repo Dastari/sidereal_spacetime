@@ -79,6 +79,7 @@ const MOMENTARY = [
   "placedGear",
   "airCache",
   "skillPact",
+  "gunOvercharge",
   "shipWake",
   "pushedPart",
   "shieldFocus",

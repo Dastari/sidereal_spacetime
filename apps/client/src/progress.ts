@@ -143,6 +143,10 @@ export function skillNote(
         return `Your line waits until ${names(personOf, "they")} take${targets.length && personOf(targets[0]!) ? "s" : ""} it`;
       case "convoy":
         return `Pilots within ${ABILITY_RULES.convoyReachM} m can join your next jump`;
+      case "overcharge":
+        return "Your guns fire twice as fast in a moment";
+      case "guns-locked":
+        return "Your weapons are locked until they cool down";
       case "break-lock":
         return "Nobody can lock a missile on you for a moment";
       case "line-haul":
@@ -244,6 +248,7 @@ export function beaconToComeBack(
  * life first. */
 const OFFERS = [
   ["throw-line", "Take the line of"],
+  ["umbrella", "Take the cover of"],
   ["convoy", "Jump with"],
 ] as const;
 export function skillOffer(cues: Iterable<Offer>) {
@@ -260,8 +265,20 @@ export function skillOffer(cues: Iterable<Offer>) {
   }
   return undefined;
 }
-/** What the pilot reads about the ships that come along with them. */
-export function convoyNote(
+/** What the pilot reads about the ships that work with theirs. */
+export function shipsNote(
+  pacts: readonly { kind: string; name: string; note: string; lead: boolean }[],
+) {
+  const cover = pacts.find(({ kind, name }) => kind === "umbrella" && name);
+  return (
+    convoyNote(pacts) ??
+    (cover &&
+      (cover.lead
+        ? `Your flak guns also cover ${nameText(cover.name)}`
+        : `${nameText(cover.name)} also shoots at missiles that fly at you`))
+  );
+}
+function convoyNote(
   pacts: Iterable<{ kind: string; name: string; note: string; lead: boolean }>,
 ) {
   const own = [...pacts].filter(({ kind, name }) => kind === "convoy" && name);

@@ -176,6 +176,17 @@ export const shipWake = table(
     jumpedMicros: t.u64(),
   },
 );
+/** Private (#1465): overcharged guns. The lock at the end stays when the pilot leaves. */
+export const gunOvercharge = table(
+  { name: "gun_overcharge" },
+  {
+    shipId: t.string().primaryKey(),
+    /** glow, fast or locked. */
+    phase: t.string(),
+    startedMicros: t.u64(),
+    untilMicros: t.u64(),
+  },
+);
 /** Private (#1465): two ships whose pilots agreed to work together through a skill. */
 export const skillPact = table(
   {

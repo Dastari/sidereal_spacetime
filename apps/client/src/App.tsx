@@ -83,7 +83,7 @@ import {
   createAbilityClock,
   beaconToComeBack,
   skillOffer,
-  convoyNote,
+  shipsNote,
   findsOnChart,
   mapOffer,
   skillNote,
@@ -3211,7 +3211,7 @@ export default function App({
       vaultHere && !assignment.notice && !seated && !constructionSeat,
     skillNote: takenMap?.news
       ? `You have the map of ${nameText(takenMap.name)} now`
-      : (convoyNote(shipPacts) ??
+      : (shipsNote(shipPacts) ??
         (c && abilityCues.length
           ? skillNote(
               abilityCues,

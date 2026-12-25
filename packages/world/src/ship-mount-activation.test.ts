@@ -2204,6 +2204,71 @@ test("a proximity shell breaks up a cluster without detonating payloads, crossin
   });
 });
 
+test("Umbrella: auto defence also breaks up a missile that flies at the ship it covers, its own first", () => {
+  const { ctx, target, advance } = lockFixture(),
+    arc = readShipArmament(ctx, shipId)!.arcs.find((a) => a.mount === "flak")!,
+    [x, y] = mountOrigin(prefabById("rj.m.marauder")!, arc),
+    shots = ctx.db.shipMissileFlight,
+    left = () => [...shots.iter()].map((m: any) => m.id);
+  const missile = (id: string, targetShipId: string, far: number, side = 0) =>
+    shots.insert({
+      ...{ id, targetShipId, shipId: "enemy", mountId: "pod", sequence: 1n },
+      ...{
+        systemId: "home",
+        x: x + side,
+        y: y + far,
+        vx: 0,
+        vy: 50,
+        payload: "he",
+      },
+    });
+  setShipDefense(ctx, { shipId, enabled: true });
+  missile("at-friend", target.shipId, 60);
+  stepShipDefense(ctx);
+  expect(left()).toEqual(["at-friend"]);
+  ctx.db.skillPact = rows("key");
+  ctx.db.skillPact.insert({
+    ...{ key: "u", kind: "umbrella", shipId, otherShipId: target.shipId },
+  });
+  // Too far apart: the friend is on their own.
+  target.y = 310;
+  advance();
+  stepShipDefense(ctx);
+  expect(left()).toEqual(["at-friend"]);
+  target.y = 110;
+  missile("at-us", shipId, 70, 40);
+  advance();
+  stepShipDefense(ctx);
+  expect(left()).toEqual(["at-friend"]);
+  advance(5_000_000n);
+  stepShipDefense(ctx);
+  expect([ownShipDefense(ctx)[0].status, left()]).toEqual(["Intercepting", []]);
+});
+
+test("Overcharge: guns fire twice as fast at full heat, missiles do not, and then nothing fires", () => {
+  const { ctx, advance } = lockFixture(),
+    over = rows("shipId");
+  ctx.db.gunOvercharge = over;
+  const gun = () => ctx.db.shipWeaponCycle.key.find(shipId + "/guns"),
+    pause = () => {
+      const before = ctx.timestamp.microsSinceUnixEpoch;
+      fire(ctx, { ...cmd, mountId: "guns", operationId: "o" + before });
+      return Number(gun().nextFireMicros - before);
+    },
+    normal = pause(),
+    heat = gun().heatJ;
+  advance(60_000_000n);
+  over.insert({ shipId, phase: "fast", untilMicros: 1n << 60n });
+  expect(pause()).toBeCloseTo(normal / 2, -1);
+  expect(gun().heatJ).toBeCloseTo(heat, 5);
+  advance(60_000_000n);
+  over.insert({ shipId, phase: "locked", untilMicros: 1n << 60n });
+  expect(pause).toThrow(/Guns are locked/);
+  expect(() => launch(ctx, guided)).toThrow();
+  const [shown] = ownShipWeapons(ctx).filter((w) => w.mountId === "guns");
+  expect(shown.nextFireMicros).toBe(1n << 60n);
+});
+
 test("local target intel is tiered, scoped by receiver cone and withdrawn on power or ownership loss", () => {
   for (const [id, tier] of [
     ["fed.s.wren", 1],

@@ -483,6 +483,17 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     live: true,
   },
   {
+    id: "umbrella",
+    branch: "gunnery",
+    name: "Umbrella",
+    cost: 5,
+    text: "Your flak guns also shoot at missiles that fly at one ship within 300 m, if its pilot accepts.",
+    why: "Two ships fight as a pair.",
+    needs: ["shift-shields+"],
+    final: true,
+    live: true,
+  },
+  {
     id: "called-shot",
     branch: "gunnery",
     name: "Called Shot",
@@ -501,6 +512,17 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     why: "",
     needs: ["called-shot"],
     masters: "called-shot",
+    live: true,
+  },
+  {
+    id: "overcharge",
+    branch: "gunnery",
+    name: "Overcharge",
+    cost: 5,
+    text: "Your ship's guns glow for a second, then fire twice as fast for 4 seconds. After that all its weapons are locked for 8 seconds.",
+    why: "All now, nothing after.",
+    needs: ["called-shot+"],
+    final: true,
     live: true,
   },
   {
@@ -714,6 +736,13 @@ export const ABILITIES: readonly AbilityDefinition[] = Object.freeze([
     waitMs: 30_000,
   },
   {
+    id: "overcharge",
+    name: "Overcharge",
+    seat: "helm",
+    lastsMs: 5_000,
+    waitMs: 60_000,
+  },
+  {
     id: "redline+",
     name: "Dump heat",
     seat: "helm",
@@ -800,6 +829,14 @@ export const ABILITY_RULES = Object.freeze({
   breakHeat: 0.5,
   breakPushS: 1.5,
   breakMostMps: 12,
+  /** Overcharge: the guns glow first, then fire faster, and then nothing fires. */
+  overGlowMs: 1_000,
+  overLockMs: 8_000,
+  overRate: 2,
+  /** Umbrella: how near the other ship has to be, and how often its pilot is asked. */
+  umbrellaReachM: 300,
+  umbrellaAsksMs: 15_000,
+  umbrellaRestsMs: 60_000,
   /** Convoy: how near the other ships have to be. */
   convoyReachM: 200,
   /** Read the Wake: how long a trail stays. */

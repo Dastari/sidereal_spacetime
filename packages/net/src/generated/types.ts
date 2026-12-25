@@ -2256,6 +2256,14 @@ export const GravityEcho = __t.object("GravityEcho", {
 });
 export type GravityEcho = __Infer<typeof GravityEcho>;
 
+export const GunOvercharge = __t.object("GunOvercharge", {
+  shipId: __t.string(),
+  phase: __t.string(),
+  startedMicros: __t.u64(),
+  untilMicros: __t.u64(),
+});
+export type GunOvercharge = __Infer<typeof GunOvercharge>;
+
 export const HandRepair = __t.object("HandRepair", {
   characterId: __t.string(),
   shipId: __t.string(),

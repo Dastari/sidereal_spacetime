@@ -133,7 +133,8 @@ export function muzzleSockets(
   return muzzles;
 }
 
-function mountOrigins(
+/** Where the weapons of a ship stand, and their muzzles. */
+export function mountOrigins(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
 ) {

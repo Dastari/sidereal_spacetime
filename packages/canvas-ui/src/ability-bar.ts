@@ -40,6 +40,7 @@ export const ABILITY_ICONS: Readonly<Record<string, KitIcon>> = Object.freeze({
   "redline+": "flame",
   "called-shot": "crosshair",
   "break-lock": "scan",
+  overcharge: "bolt",
   convoy: "warp",
 });
 

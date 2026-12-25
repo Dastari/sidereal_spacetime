@@ -111,7 +111,13 @@ import { isShipLockedInTransit } from "./transit-gate";
 import { ownGameShipAccess } from "./game-ship-access-authority";
 import { shipsActivelyDocked } from "./eva-docking";
 import { ABILITY_RULES } from "@sidereal/content/progression";
-import { effectsOf, lockBroken, pushedParts } from "./ability-state";
+import {
+  UMBRELLA,
+  effectsOf,
+  lockBroken,
+  overcharged,
+  pushedParts,
+} from "./ability-state";
 import { rememberedSight, saveSight } from "./scanner-sight";
 import { drivesOf } from "./ship-running";
 import {
@@ -599,6 +605,8 @@ export function resolve(
   if (payload && weapon.class !== "missile") return "Missile launcher required";
   if (weaponsAreCold(ctx.db, shipId, ctx.timestamp.microsSinceUnixEpoch))
     return "Weapons are cold";
+  const over = overcharged(ctx.db, shipId);
+  if (over === "locked") return "Guns are locked";
   if (mountDisabled(ctx, shipId, mountId)) return "Mount unavailable";
   if (!rig.ready(mountId)) return rig.lack?.(mountId) ?? "Mount unavailable";
   const key = mountSlotKey(shipId, mountId);
@@ -613,7 +621,12 @@ export function resolve(
     cycle?.nextBarrel,
     coolantRatio(ctx.db, shipId),
   );
-  const interval = BigInt(shot.cooldownMs) * 1000n;
+  // Overcharge: only guns fire faster. Heat, energy and ammunition cost the same for every shot.
+  const interval =
+    (BigInt(shot.cooldownMs) * 1000n) /
+    (over === "fast" && weapon.class !== "missile"
+      ? BigInt(ABILITY_RULES.overRate)
+      : 1n);
   // The previous shot owns its cooldown even across a mode switch.
   const deadline =
     cycle?.nextFireMicros || (prior ? prior.activatedMicros + interval : 0n);
@@ -1071,6 +1084,22 @@ function sensors(rig: Rig) {
     (a) => a.rangeM > 0 && rig.installed(a.mount)?.sensor && rig.ready(a.mount),
   );
 }
+/** Umbrella: the ship that this one also covers, while it is near. */
+function shipUnderUmbrella(
+  db: Context["db"],
+  shipId: string,
+  { source, contacts }: NonNullable<Field>,
+) {
+  if (!db.skillPact?.count()) return undefined;
+  const pact = [...db.skillPact.by_ship.filter(shipId)].find(
+      ({ kind }) => kind === UMBRELLA,
+    ),
+    to = contacts.find((c) => c.shipId === pact?.otherShipId);
+  return to &&
+    Math.hypot(to.x - source.x, to.y - source.y) <= ABILITY_RULES.umbrellaReachM
+    ? to.shipId
+    : undefined;
+}
 function track(ctx: Context, state: State, now: bigint) {
   const { db } = ctx,
     { pilotId, shipId } = state;
@@ -1110,6 +1139,7 @@ function track(ctx: Context, state: State, now: bigint) {
     const field = contactsFor(ctx, rig, pilotId);
     if (field) {
       const { source } = field;
+      const friend = shipUnderUmbrella(db, shipId, field);
       const incoming = [
         ...db.shipMissileFlight.by_system.filter(source.systemId),
       ]
@@ -1117,14 +1147,18 @@ function track(ctx: Context, state: State, now: bigint) {
           (m) =>
             m.shipId !== shipId &&
             (m.targetShipId === shipId ||
+              (!!friend && m.targetShipId === friend) ||
               (m.shipId === state.attacker &&
                 now < state.untilMicros &&
                 (m.x - source.x) * m.vx + (m.y - source.y) * m.vy < 0)),
         )
+        // The own ship comes first, then the nearest.
         .sort(
           (a, b) =>
+            Number(a.targetShipId === friend) -
+              Number(b.targetShipId === friend) ||
             Math.hypot(a.x - source.x, a.y - source.y) -
-            Math.hypot(b.x - source.x, b.y - source.y),
+              Math.hypot(b.x - source.x, b.y - source.y),
         );
       for (const m of incoming) {
         if (!scan.some((s) => scanBearing(source, rig.doc, s, m) !== undefined))
@@ -1719,6 +1753,11 @@ export function ownShipWeapons(ctx: ReadContext) {
       : {};
   const test = ctx.db.shipAmmoTest.shipId.find(shipId);
   const infinite = !!test?.enabled && test.characterId === access.characterId;
+  const over = overcharged(ctx.db, shipId),
+    lockedMicros =
+      over === "locked"
+        ? ctx.db.gunOvercharge.shipId.find(shipId)!.untilMicros
+        : 0n;
   const mags = rig.doc.mounts.flatMap((m) => {
     const mag = rig.installed(m.id)?.magazine;
     if (!mag) return [];
@@ -1781,8 +1820,14 @@ export function ownShipWeapons(ctx: ReadContext) {
         unlimited: infinite && ammoCapacity >= shot.roundsPerShot,
         mode: shot.mode,
         barrelCount: shot.barrelCount,
-        cooldownMs: shot.cooldownMs,
-        nextFireMicros: cycle?.nextFireMicros ?? 0n,
+        cooldownMs:
+          over === "fast" && component.weapon?.class !== "missile"
+            ? shot.cooldownMs / ABILITY_RULES.overRate
+            : shot.cooldownMs,
+        nextFireMicros:
+          lockedMicros > (cycle?.nextFireMicros ?? 0n)
+            ? lockedMicros
+            : (cycle?.nextFireMicros ?? 0n),
         // A cold gun needs no time, which changes at every step (ship-power-level.ts).
         heatJ: cycle?.heatJ
           ? remainingWeaponHeat(
