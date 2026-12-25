@@ -8,6 +8,7 @@ import {
   createDeveloperSystem,
   type DeveloperBarProps,
   type SystemHandle,
+  type SystemPreviewDot,
   type SystemThingMark,
 } from "@sidereal/canvas-ui/developer";
 import {
@@ -19,6 +20,12 @@ import {
   type ToolbarItem,
   type TreeItem,
 } from "@sidereal/canvas-ui/kit";
+import {
+  DEFAULT_FIELD_RESPAWN_SECONDS,
+  isProceduralField,
+  type FieldBrushOp,
+  type FieldBrushStroke,
+} from "@sidereal/content/asteroid-fields";
 import { CELESTIAL_ASSETS } from "@sidereal/content/celestial-assets";
 import {
   mapBodyOutline,
@@ -29,6 +36,7 @@ import {
   systemCenter,
 } from "@sidereal/content/system-map";
 import { newMapZone } from "@sidereal/content/zones";
+import { FIELD_LIMITS, fieldOrigin } from "@sidereal/sim/asteroid-fields";
 import {
   liveDraftId,
   type DraftChange,
@@ -50,15 +58,17 @@ import {
   bodyGroups,
   depotGroups,
   gateGroups,
+  holesOf,
   keepCount,
   lying,
   outlineOf,
-  setCount,
+  previewDotsOf,
   systemGroups,
   type Body,
   type Depot,
   type Doc,
   type Field,
+  type FieldBrushConfig,
   type Gate,
   type Zone,
 } from "./system-form";
@@ -181,12 +191,7 @@ const middle = (values: readonly number[], otherwise: number) =>
     ? [...values].sort((a, b) => a - b)[values.length >> 1]!
     : otherwise;
 
-/** As the fields that the game has: rocks a little below the ships. */
-const FIELD_LIKE = {
-  ...{ width: 2400, length: 1700, height: -70, depth: 36 },
-  ...{ minRadius: 3, maxRadius: 13 },
-};
-/** Puts a new thing on a map, like the ones that are there. Gives its ID. */
+/** Procedural ring starter defaults: flies on the ship plane, clamped inside the system sphere. */
 export function addThing(
   d: Doc,
   kind: NewThing,
@@ -197,11 +202,44 @@ export function addThing(
   reachM = d.radius,
 ) {
   if (kind === "fields") {
-    const f = {
+    const center = systemCenter(d);
+    const room = Math.max(
+      120,
+      d.radius - Math.hypot(at.x - center.x, at.y - center.y) - 100,
+    );
+    const outer = Math.round(
+      Math.max(120, Math.min(room, Math.max(800, reachM * 0.25), 5000)),
+    );
+    const inner = Math.round(Math.max(0, Math.min(outer - 50, outer * 0.45)));
+    const f: Field = {
       ...newAsteroidField(id, at.x, at.y),
-      ...FIELD_LIKE,
+      procedural: true,
+      shape: "ring",
+      height: 0,
+      width: outer * 2,
+      length: outer * 2,
+      depth: 12,
+      innerRadius: inner,
+      outerRadius: outer,
+      arcStartRad: 0,
+      arcSweepRad: Math.PI * 2,
+      density: 30,
+      edgeFalloff: 0.25,
+      minRadius: 3,
+      maxRadius: 12,
+      sizeDistribution: "small-heavy",
+      materials: [
+        {
+          materialId: "iron-ore",
+          chancePct: 60,
+          richness: { small: 8, medium: 14, large: 24 },
+        },
+      ],
+      finds: [],
+      dangerLevel: 0,
+      policeLevel: 0,
+      respawnSeconds: DEFAULT_FIELD_RESPAWN_SECONDS,
     };
-    setCount(f, 250);
     d.fields.push(f);
     return nodeOf(kind, id);
   }
@@ -267,6 +305,11 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     preview: Doc | undefined,
     placing: NewThing | undefined,
     point: number | undefined,
+    brushOp: FieldBrushOp = "add",
+    brushRadiusM = 600,
+    brushWeight = 0.8,
+    painting = false,
+    strokeBuf: { fieldId: string; added: FieldBrushStroke[] } | undefined,
     things: readonly SystemThingMark[] = [],
     renaming: string | undefined,
     readings = 0,
@@ -279,6 +322,11 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
   let differs: { of?: Doc; from?: Doc; lines: readonly string[] } = {
     lines: [],
   };
+  let dotCache: {
+    of?: Doc;
+    selected?: string;
+    dots: readonly SystemPreviewDot[];
+  } = { dots: [] };
   const doc = () => preview ?? open?.document;
   const isLive = () => !!open && open.revision === "0";
   const draft = () => (open && !isLive() ? open : undefined);
@@ -336,6 +384,8 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
         ({ selected, point, placing } = {
           ...{ selected: undefined, point: undefined, placing: undefined },
         });
+        painting = false;
+        strokeBuf = undefined;
         fitted = false;
         things = [];
         void readThings(got.document);
@@ -591,6 +641,8 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     if (node === selected) return;
     selected = node;
     point = undefined;
+    painting = false;
+    strokeBuf = undefined;
     ui.invalidate();
   };
   const moveTo = (d: Doc, node: string, to: Place) => {
@@ -598,6 +650,18 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     if (at?.list === "bodies") {
       const body = d.bodies.find((b) => b.id === at.id);
       if (body) moveMapBody(d, at.id, { ...to, height: body.height });
+    } else if (at?.list === "fields") {
+      const f = d.fields.find((a) => a.id === at.id);
+      if (!f) return;
+      const anchor = f.anchorBodyId
+        ? d.bodies.find((b) => b.id === f.anchorBodyId)
+        : undefined;
+      if (anchor) {
+        f.x = to.x - anchor.x;
+        f.y = to.y - anchor.y;
+      } else {
+        Object.assign(f, to);
+      }
     } else if (at) {
       const area = d[at.list]?.find((a) => a.id === at.id);
       if (area) Object.assign(area, to);
@@ -612,56 +676,179 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     run(preview);
     ui.invalidate();
   };
-  const handles = (area: Field | Zone): SystemHandle[] =>
-    area.shape === "polygon"
-      ? area.vertices.map((v, i) => ({
-          ...{ id: `point-${i}`, x: area.x + v.x, y: area.y + v.y },
-          ...{ label: `Point ${i + 1}`, chosen: i === point },
-        }))
-      : [
+  const TWO_PI = Math.PI * 2;
+  const handles = (d: Doc, area: Field | Zone): SystemHandle[] => {
+    const isField = "seed" in area;
+    const o = isField ? fieldOrigin(area, d.bodies) : area;
+    if (area.shape === "polygon" || area.shape === "belt") {
+      return area.vertices.map((v, i) => ({
+        ...{ id: `point-${i}`, x: o.x + v.x, y: o.y + v.y },
+        ...{ label: `Point ${i + 1}`, chosen: i === point },
+      }));
+    }
+    if (area.shape === "ring") {
+      const f = area as Field;
+      const inner = Math.max(0, f.innerRadius ?? 0);
+      const outer = Math.max(
+        inner + 10,
+        f.outerRadius ?? Math.max(f.width, f.length) / 2,
+      );
+      const start = f.arcStartRad ?? 0;
+      const sweep = Math.min(TWO_PI, Math.max(0.05, f.arcSweepRad ?? TWO_PI));
+      const midAngle = start + sweep / 2;
+      const midR = (inner + outer) / 2;
+      const out: SystemHandle[] = [
+        {
+          id: "outer",
+          x: o.x + Math.cos(midAngle) * outer,
+          y: o.y + Math.sin(midAngle) * outer,
+          label: "Outer radius",
+        },
+        {
+          id: "inner",
+          x: o.x + Math.cos(midAngle) * inner,
+          y: o.y + Math.sin(midAngle) * inner,
+          label: "Inner radius",
+        },
+      ];
+      if (sweep < TWO_PI - 1e-3) {
+        out.push(
           {
-            id: "width",
-            x: area.x + area.width / 2,
-            y: area.y,
-            label: "Width",
+            id: "arc-start",
+            x: o.x + Math.cos(start) * midR,
+            y: o.y + Math.sin(start) * midR,
+            label: "Arc start",
           },
           {
-            ...{ id: "length", x: area.x, y: area.y + area.length / 2 },
-            label: "Length",
+            id: "arc-end",
+            x: o.x + Math.cos(start + sweep) * midR,
+            y: o.y + Math.sin(start + sweep) * midR,
+            label: "Arc end",
           },
-        ];
+        );
+      }
+      return out;
+    }
+    if (area.shape === "disc") {
+      const f = area as Field;
+      const outer = Math.max(
+        10,
+        f.outerRadius ?? Math.max(f.width, f.length) / 2,
+      );
+      return [{ id: "outer", x: o.x + outer, y: o.y, label: "Radius" }];
+    }
+    if (area.shape === "ellipse") {
+      const rot = (area as Field).rotationRad ?? 0;
+      const c = Math.cos(rot),
+        s = Math.sin(rot);
+      return [
+        {
+          id: "width",
+          x: o.x + (area.width / 2) * c,
+          y: o.y + (area.width / 2) * s,
+          label: "Width",
+        },
+        {
+          id: "length",
+          x: o.x - (area.length / 2) * s,
+          y: o.y + (area.length / 2) * c,
+          label: "Length",
+        },
+      ];
+    }
+    if (area.shape === "blob") return [];
+    return [
+      {
+        id: "width",
+        x: area.x + area.width / 2,
+        y: area.y,
+        label: "Width",
+      },
+      {
+        ...{ id: "length", x: area.x, y: area.y + area.length / 2 },
+        label: "Length",
+      },
+    ];
+  };
   const reshape = (handle: string, to: Place, done: boolean) => {
     const at = readNode(selected);
     if (!at || (at.list !== "fields" && at.list !== "zones")) return;
     const { list } = at;
     during(done, (map) => {
-      const a = map[list]?.find((a) => a.id === at.id) as Field & Zone;
+      const a = map[list]?.find((a) => a.id === at.id) as Field;
       if (!a) return;
+      const o = list === "fields" ? fieldOrigin(a, map.bodies) : a;
+      const dx = to.x - o.x;
+      const dy = to.y - o.y;
       const run = () => {
         const corner = /^point-(\d+)$/.exec(handle);
         if (corner) {
           const v = a.vertices[Number(corner[1])];
-          if (v) Object.assign(v, { x: to.x - a.x, y: to.y - a.y });
-        } else if (handle === "width")
-          a.width = Math.max(1, Math.abs(to.x - a.x) * 2);
-        else a.length = Math.max(1, Math.abs(to.y - a.y) * 2);
+          if (v) Object.assign(v, { x: dx, y: dy });
+        } else if (handle === "outer") {
+          const r = Math.max(10, Math.hypot(dx, dy));
+          a.outerRadius =
+            a.shape === "ring" ? Math.max((a.innerRadius ?? 0) + 10, r) : r;
+        } else if (handle === "inner") {
+          const outer = a.outerRadius ?? Math.max(a.width, a.length) / 2;
+          a.innerRadius = Math.max(0, Math.min(outer - 10, Math.hypot(dx, dy)));
+        } else if (handle === "arc-start") {
+          const end = (a.arcStartRad ?? 0) + (a.arcSweepRad ?? TWO_PI);
+          const nextStart = Math.atan2(dy, dx);
+          let sweep = (end - nextStart) % TWO_PI;
+          if (sweep < 0) sweep += TWO_PI;
+          a.arcStartRad = nextStart;
+          a.arcSweepRad = Math.max(0.1, Math.min(TWO_PI, sweep));
+        } else if (handle === "arc-end") {
+          const start = a.arcStartRad ?? 0;
+          let sweep = (Math.atan2(dy, dx) - start) % TWO_PI;
+          if (sweep < 0) sweep += TWO_PI;
+          a.arcSweepRad = Math.max(0.1, Math.min(TWO_PI, sweep));
+        } else if (handle === "width") {
+          if (a.shape === "ellipse") {
+            const rot = a.rotationRad ?? 0;
+            const proj = Math.abs(dx * Math.cos(rot) + dy * Math.sin(rot));
+            a.width = Math.max(10, proj * 2);
+          } else {
+            a.width = Math.max(1, Math.abs(dx) * 2);
+          }
+        } else {
+          if (a.shape === "ellipse") {
+            const rot = a.rotationRad ?? 0;
+            const proj = Math.abs(-dx * Math.sin(rot) + dy * Math.cos(rot));
+            a.length = Math.max(10, proj * 2);
+          } else {
+            a.length = Math.max(1, Math.abs(dy) * 2);
+          }
+        }
       };
-      if (list === "fields") keepCount(a, run);
+      if (list === "fields" && !isProceduralField(a)) keepCount(a, run);
       else run();
     });
   };
   const morePoints = (list: "fields" | "zones", id: string) =>
     edit((map) => {
-      const a = map[list]!.find((a) => a.id === id)! as Field & Zone,
-        { vertices: v } = a,
-        far = v.map((p, i) => {
+      const a = map[list]!.find((a) => a.id === id)! as Field,
+        { vertices: v } = a;
+      if (a.shape === "belt") {
+        if (v.length >= FIELD_LIMITS.maxBeltVertices) return;
+        const last = v[v.length - 1] ?? { x: 0, y: 0 };
+        const prev = v[v.length - 2] ?? { x: last.x - 400, y: last.y };
+        v.push({
+          x: last.x + (last.x - prev.x) * 0.5,
+          y: last.y + (last.y - prev.y) * 0.5,
+        });
+        point = v.length - 1;
+        return;
+      }
+      const far = v.map((p, i) => {
           const q = v[(i + 1) % v.length]!;
           return Math.hypot(p.x - q.x, p.y - q.y);
         }),
         // After the chosen point, else in the longest side.
         at = point ?? far.indexOf(Math.max(...far));
       const run = () => splitZoneEdge(v, at);
-      if (list === "fields") keepCount(a, run);
+      if (list === "fields" && !isProceduralField(a)) keepCount(a, run);
       else run();
       point = at + 1;
     });
@@ -672,8 +859,83 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     edit((map) => {
       const a = map[list]!.find((a) => a.id === id)! as Field & Zone,
         run = () => void a.vertices.splice(at, 1);
-      if (list === "fields") keepCount(a, run);
+      if (list === "fields" && !isProceduralField(a)) keepCount(a, run);
       else run();
+    });
+  };
+  /** Accumulate brush strokes during drag and commit as ONE undoable edit step on release. */
+  const paintStroke = (at: Place, phase: "start" | "move" | "end") => {
+    const now = draft();
+    const sel = chosen();
+    if (!now || sel?.list !== "fields" || sel.item.shape !== "blob") {
+      strokeBuf = undefined;
+      return;
+    }
+    const fieldId = sel.item.id;
+    const baseField = now.document.fields.find((f) => f.id === fieldId);
+    if (!baseField) return;
+    const origin = fieldOrigin(baseField, now.document.bodies);
+    const lx = Number((at.x - origin.x).toFixed(1));
+    const ly = Number((at.y - origin.y).toFixed(1));
+    const dab = (): FieldBrushStroke => ({
+      x: lx,
+      y: ly,
+      radius: Math.max(5, Math.round(brushRadiusM)),
+      weight:
+        brushOp === "density"
+          ? Math.max(0.1, Math.min(2, Number(brushWeight.toFixed(2))))
+          : Math.max(0.1, Math.min(1, Number(brushWeight.toFixed(2)))),
+      op: brushOp,
+    });
+
+    if (phase === "start") {
+      const existing = baseField.strokes?.length ?? 0;
+      if (existing >= FIELD_LIMITS.maxStrokes) {
+        say(
+          "Brush limit reached",
+          `A painted field holds at most ${FIELD_LIMITS.maxStrokes} strokes`,
+        );
+        return;
+      }
+      strokeBuf = { fieldId, added: [dab()] };
+      preview = structuredClone(now.document);
+      const pf = preview.fields.find((f) => f.id === fieldId)!;
+      pf.strokes = [...(pf.strokes ?? []), ...strokeBuf.added];
+      ui.invalidate();
+      return;
+    }
+    if (phase === "move") {
+      if (!strokeBuf || strokeBuf.fieldId !== fieldId) return;
+      const existing = baseField.strokes?.length ?? 0;
+      if (existing + strokeBuf.added.length >= FIELD_LIMITS.maxStrokes) return;
+      const last = strokeBuf.added.at(-1);
+      const minSpacing = Math.max(20, brushRadiusM * 0.35);
+      if (last && Math.hypot(lx - last.x, ly - last.y) < minSpacing) return;
+      strokeBuf.added.push(dab());
+      preview = structuredClone(now.document);
+      const pf = preview.fields.find((f) => f.id === fieldId)!;
+      pf.strokes = [...(pf.strokes ?? []), ...strokeBuf.added];
+      ui.invalidate();
+      return;
+    }
+    // phase === "end": idempotent commit of the whole stroke as one undoable step.
+    const finished = strokeBuf;
+    strokeBuf = undefined;
+    if (!finished || finished.fieldId !== fieldId || !finished.added.length) {
+      preview = undefined;
+      ui.invalidate();
+      return;
+    }
+    const added = finished.added;
+    edit((map) => {
+      const f = map.fields.find((item) => item.id === fieldId);
+      if (!f) return;
+      const list = [...(f.strokes ?? [])];
+      for (const st of added) {
+        if (list.length >= FIELD_LIMITS.maxStrokes) break;
+        list.push(st);
+      }
+      f.strokes = list;
     });
   };
   const remove = () => {
@@ -767,7 +1029,9 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
         ...{ id: nodeOf(list, a.id), label: nameText(a.name) },
         icon: iconPainter(icon),
         detail:
-          list === "fields" ? `${fieldCount(a as Field)} asteroids` : undefined,
+          list === "fields"
+            ? `${fieldCount(a as Field, d.bodies)} asteroids`
+            : undefined,
       }));
     return [
       { id: "system", label: nameText(d.name), icon: iconPainter("galaxy") },
@@ -839,9 +1103,11 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     if (at.list === "gates") return view.focus(item, 2000);
     if (at.list === "depots")
       return view.focus(item, Math.max((item as Depot).radiusM * 4, 2000));
-    const b = fieldBounds(item as Field);
+    const b = fieldBounds(item as Field, d.bodies);
+    const o =
+      at.list === "fields" ? fieldOrigin(item as Field, d.bodies) : item;
     view.focus(
-      { x: item.x + (b.minX + b.maxX) / 2, y: item.y + (b.minY + b.maxY) / 2 },
+      { x: o.x + (b.minX + b.maxX) / 2, y: o.y + (b.minY + b.maxY) / 2 },
       Math.max(b.maxX - b.minX, b.maxY - b.minY) * 0.8,
     );
   };
@@ -934,7 +1200,38 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     const { list: itemList, item } = now,
       drawn =
         (itemList === "fields" || itemList === "zones") &&
-        (item as Zone).shape === "polygon";
+        ((item as Zone).shape === "polygon" ||
+          (item as Field).shape === "belt"),
+      isBlob = itemList === "fields" && (item as Field).shape === "blob";
+    const brushConfig: FieldBrushConfig | undefined =
+      change && isBlob
+        ? {
+            op: brushOp,
+            radiusM: brushRadiusM,
+            weight: brushWeight,
+            active: painting,
+            setOp: (op) => {
+              brushOp = op;
+              if (op === "density" && brushWeight < 0.2) brushWeight = 1.5;
+              if (op !== "density" && brushWeight > 1) brushWeight = 0.8;
+              painting = true;
+              ui.invalidate();
+            },
+            setRadiusM: (r) => {
+              brushRadiusM = r;
+              ui.invalidate();
+            },
+            setWeight: (w) => {
+              brushWeight = w;
+              ui.invalidate();
+            },
+            setActive: (on) => {
+              painting = on;
+              placing = undefined;
+              ui.invalidate();
+            },
+          }
+        : undefined;
     const tools: ToolbarItem[] = [
       {
         ...{ id: "focus", label: "Show", text: true },
@@ -951,6 +1248,52 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
                   (b) => b.id === item.id,
                 )!;
                 host.show({ id: item.id, at: { systemId: d.id, x, y } });
+              },
+            },
+          ]
+        : []),
+      ...(brushConfig
+        ? [
+            {
+              kind: "toggle" as const,
+              id: "brush-add",
+              label: "Add brush",
+              icon: iconPainter("add"),
+              active: painting && brushOp === "add",
+              change: (on: boolean) => {
+                brushOp = "add";
+                if (brushWeight > 1) brushWeight = 0.8;
+                painting = on;
+                placing = undefined;
+                ui.invalidate();
+              },
+            },
+            {
+              kind: "toggle" as const,
+              id: "brush-erase",
+              label: "Erase brush",
+              icon: iconPainter("remove"),
+              active: painting && brushOp === "erase",
+              change: (on: boolean) => {
+                brushOp = "erase";
+                if (brushWeight > 1) brushWeight = 0.8;
+                painting = on;
+                placing = undefined;
+                ui.invalidate();
+              },
+            },
+            {
+              kind: "toggle" as const,
+              id: "brush-density",
+              label: "Density brush",
+              icon: iconPainter("edit"),
+              active: painting && brushOp === "density",
+              change: (on: boolean) => {
+                brushOp = "density";
+                if (brushWeight <= 1) brushWeight = 1.5;
+                painting = on;
+                placing = undefined;
+                ui.invalidate();
               },
             },
           ]
@@ -1007,7 +1350,14 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
             ? gateGroups(d, item as Gate, change, knownSystems)
             : itemList === "depots"
               ? depotGroups(d, item as Depot, change)
-              : areaGroups(d, itemList, item as Zone, change, point),
+              : areaGroups(
+                  d,
+                  itemList,
+                  item as Zone,
+                  change,
+                  point,
+                  brushConfig,
+                ),
     };
   };
   const step = (what: "undo" | "redo") => {
@@ -1037,6 +1387,8 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     },
     rest() {
       placing = undefined;
+      painting = false;
+      strokeBuf = undefined;
     },
     /** Something changed in the world, or the connection is another one. */
     refresh() {
@@ -1048,7 +1400,11 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     steps: () => ({ undo: step("undo"), redo: step("redo") }),
     /** True: there was something to let go of. */
     stop() {
-      if (placing) placing = undefined;
+      if (painting) {
+        painting = false;
+        strokeBuf = undefined;
+        preview = undefined;
+      } else if (placing) placing = undefined;
       else if (point !== undefined) point = undefined;
       else if (selected) select(undefined);
       else return false;
@@ -1140,10 +1496,31 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
         };
       const area = chosen(),
         n = lines().length;
+      const selectedFieldId =
+        area?.list === "fields" ? area.item.id : undefined;
+      if (d && (dotCache.of !== d || dotCache.selected !== selectedFieldId)) {
+        dotCache = {
+          of: d,
+          selected: selectedFieldId,
+          dots: previewDotsOf(d, selectedFieldId),
+        };
+      }
+      const paintActive = Boolean(
+        now &&
+        painting &&
+        area?.list === "fields" &&
+        area.item.shape === "blob",
+      );
       if (d && !fitted) {
         fitted = true;
         view.fit();
       }
+      const areaOrigin =
+        d && area && area.list === "fields"
+          ? fieldOrigin(area.item as Field, d.bodies)
+          : area && area.list === "zones"
+            ? area.item
+            : undefined;
       view.draw(r, {
         outliner: {
           ...{ title: "On this map", icon: "galaxy", select },
@@ -1183,12 +1560,17 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
             parentId: b.parentId && nodeOf("bodies", b.parentId),
           })),
           areas: (["fields", "zones"] as const).flatMap((list) =>
-            (d[list] ?? []).map((a) => ({
-              ...{ id: nodeOf(list, a.id), name: nameText(a.name) },
-              color: a.color ?? (list === "fields" ? "#d4a660" : "#6ca6cb"),
-              outline: outlineOf(a),
-            })),
+            (d[list] ?? []).map((a) => {
+              const holes = holesOf(a, d.bodies);
+              return {
+                ...{ id: nodeOf(list, a.id), name: nameText(a.name) },
+                color: a.color ?? (list === "fields" ? "#d4a660" : "#6ca6cb"),
+                outline: outlineOf(a, d.bodies),
+                ...(holes.length ? { holes } : {}),
+              };
+            }),
           ),
+          previewDots: dotCache.dots,
           points: [
             ...(d.gates ?? []).map((g) => ({
               ...{ id: nodeOf("gates", g.id), name: nameText(g.name) },
@@ -1214,13 +1596,17 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
           ? (node, to, done) => during(done, (map) => moveTo(map, node, to))
           : undefined,
         handles:
-          now && area && (area.list === "fields" || area.list === "zones")
+          now &&
+          d &&
+          area &&
+          areaOrigin &&
+          (area.list === "fields" || area.list === "zones")
             ? [
                 {
-                  ...{ id: "middle", x: area.item.x, y: area.item.y },
+                  ...{ id: "middle", x: areaOrigin.x, y: areaOrigin.y },
                   ...{ label: "Move it", low: true },
                 },
-                ...handles(area.item as Zone),
+                ...handles(d, area.item as Field | Zone),
               ]
             : undefined,
         reshape: (handle, to, done) =>
@@ -1236,6 +1622,14 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
           label: `Click where the new ${NEW[placing]} goes. Esc stops`,
           put,
         },
+        paint: paintActive
+          ? {
+              op: brushOp,
+              label: `Paint (${brushOp === "add" ? "Add" : brushOp === "erase" ? "Erase" : "Density"} · ${(brushRadiusM / 1000).toFixed(2)} km). Drag on the map. Esc stops`,
+              radiusM: brushRadiusM,
+              stroke: paintStroke,
+            }
+          : undefined,
         form: d && form(d),
       });
       if (renaming !== undefined)

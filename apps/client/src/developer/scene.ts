@@ -263,6 +263,7 @@ export function developerScene(
     ...{ vx: moving.vx, vy: moving.vy, omega: moving.omega },
     ...{ ...under(moving), inspect: false, grid: false },
     mountShipId: place.kind === "open" ? undefined : place.id,
+    shipName: place.kind === "ship" ? place.ship.name : undefined,
     flightStamp:
       ship && look
         ? { scope: "developer:" + ship.id, tick: BigInt(look.tick) }

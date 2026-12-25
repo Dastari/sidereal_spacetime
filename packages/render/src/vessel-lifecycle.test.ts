@@ -55,3 +55,24 @@ test("same-context updates reuse assembly, failed loads can retry, and disposal 
   lifecycle.dispose();
   expect(await lifecycle.replace("new", {})).toBe(false);
 });
+test("same-ship rebuild with keepCurrent keeps the previous assembly visible until the replacement resolves", async () => {
+  let finish!: (value: string) => void;
+  const events: string[] = [];
+  const lifecycle = createVesselLifecycle({
+    initialKey: "ship-r1",
+    clear: () => events.push("clear"),
+    prepare: () => ({
+      cancel: () => events.push("cancel"),
+      ready: new Promise<string>((r) => (finish = r)),
+    }),
+    install: (v) => events.push(`install:${v}`),
+    discard: (v) => events.push(`discard:${v}`),
+  });
+  const rebuild = lifecycle.replace("ship-r2", true, true);
+  // Old ship stays visible while new ship loads (zero blank-starfield flash).
+  expect(events).toEqual([]);
+  finish("ship-r2-mesh");
+  expect(await rebuild).toBe(true);
+  // Clears right before installing in one atomic swap.
+  expect(events).toEqual(["clear", "install:ship-r2-mesh"]);
+});

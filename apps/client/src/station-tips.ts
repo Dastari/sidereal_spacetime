@@ -477,7 +477,8 @@ export function stationTips(
           return b.offer.distanceM < a.offer.distanceM ? b : a;
         });
       offers.push(offer.offer);
-      if (offer.offer.run.kind === "fixture") name = offer.offer.run.action.label;
+      if (offer.offer.run.kind === "fixture")
+        name = offer.offer.run.action.label;
       if (crates.length > 1) {
         const { wing, at, half } = offer.crate,
           a = wingToStation(wing, [at[0] - half[0], at[1] - half[1]]),
