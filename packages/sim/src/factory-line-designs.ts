@@ -64,7 +64,7 @@ export type LineDesign = {
   /** Small machines on a station that anybody may use by hand, one person at each. */
   public?: true;
 };
-/** Cells and weight of a crate. One container may hold 128 items at most. */
+/** Cells and weight of a crate. */
 export const LINE_CRATE = { width: 12, height: 10, maxMassKg: 1200 } as const;
 /** An empty crate, aboard a ship that has to push it. */
 export const LINE_CRATE_TARE_KG = 180;

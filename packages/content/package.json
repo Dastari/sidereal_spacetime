@@ -63,6 +63,7 @@
     "./contraband": "./src/contraband.ts",
     "./station-things": "./src/station-things.ts",
     "./station-furnish": "./src/station-furnish.ts",
+    "./station-furnish-pieces": "./src/station-furnish-pieces.ts",
     "./seating": "./src/seating.ts",
     "./cabin-furniture": "./src/cabin-furniture.ts",
     "./cabin-paint": "./src/cabin-paint.ts",

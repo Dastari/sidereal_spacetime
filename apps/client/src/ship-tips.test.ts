@@ -1,7 +1,9 @@
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import { WREN_PLAN } from "@sidereal/content/prefabs";
+import { BASTION_PLAN, WREN_PLAN } from "@sidereal/content/prefabs";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { expect, it } from "vitest";
+import { readObjectTip, type TipObject } from "./object-tip";
+import { prefabObjectDetails } from "./prefab-objects";
 import { shipTips } from "./ship-tips";
 
 it("puts the tag of a crate where the crate stands, not where the plan counts from (#1241)", () => {
@@ -34,4 +36,95 @@ it("puts the tag of a crate where the crate stands, not where the plan counts fr
   // It lies along the ship.
   expect(maxX - minX).toBeCloseTo(1);
   expect(maxY - minY).toBeCloseTo(2);
+});
+
+it("a crate in the own beam is what E means, though a shelf is nearer", () => {
+  const offer = (id: string, refusal?: string) => ({
+    ...{ id, verb: "crate" as const, label: id, distanceM: 1, reachM: 5 },
+    ...{ refusal, run: { kind: "container" as const, id } },
+  });
+  const read = (pointer?: string) =>
+    readObjectTip({
+      ...shipTips({
+        ...{ at: { x: 0, y: 0 }, interactions: [], containers: [] },
+        ...{ cargo: [], ground: [], details: () => undefined },
+        machines: [
+          {
+            ...{ id: "shelf", name: "Shelf", box: [0, 0, 0, 1, 1, 1] },
+            offers: [offer("open")],
+          },
+        ],
+        carried: { id: "crate", name: "Medium crate", x: 2, y: 0 },
+        tractorOffers: () => [offer("set-down"), offer("turn")],
+      }),
+      ...{ actor: { pose: "standing" }, at: { x: 0, y: 0 }, facing: 0 },
+      pointer,
+    })!;
+  expect(read()).toMatchObject({
+    by: "held",
+    rows: [
+      { id: "set-down", key: "E" },
+      { id: "turn", key: "X" },
+    ],
+  });
+  expect(read("shelf").rows).toMatchObject([{ id: "open", key: "E" }]);
+});
+
+it("a gun of the own ship: switched from the helm by a click, and E still leaves the helm", () => {
+  const catalog = defaultPrefabComponentCatalog(),
+    ship = { doc: BASTION_PLAN, catalog, furnishings: {} },
+    gun = BASTION_PLAN.mounts.find((m) => m.id === "flak")!,
+    id = `prefab:mount:${gun.id}`,
+    at = { x: 0, y: 0 };
+  const shelf: TipObject = {
+    ...{ id: "shelf", name: "Shelf", box: [0, 0, 0, 1, 1, 1] },
+    offers: [
+      {
+        ...{ id: "open", verb: "crate", label: "Open" },
+        ...{ distanceM: 0, reachM: 2 },
+        run: { kind: "container", id: "shelf" },
+      },
+    ],
+  };
+  const read = (sits?: "helm", selected = id) => {
+    const tips = shipTips({
+      ...{ at, ship, sits, interactions: [], containers: [], cargo: [] },
+      ...{ ground: [], machines: [shelf] },
+      details: (of) =>
+        prefabObjectDetails(
+          ...([of, BASTION_PLAN, catalog, "owner"] as const),
+          {
+            shipId: "ship",
+            switches: [
+              {
+                ...{ shipId: "ship", mountId: gun.id, deviceId: "d" },
+                ...{
+                  reachable: false,
+                  atConsole: !!sits,
+                  enabled: true,
+                  revision: 0n,
+                },
+              },
+            ],
+          },
+          { localX: 0, localY: 0 },
+        ),
+    });
+    return readObjectTip({
+      ...tips,
+      ...{ at, facing: 0, selected },
+      actor: { pose: sits ?? "standing" },
+    });
+  };
+  const helm = read("helm")!;
+  expect(helm.rows).toMatchObject([{ label: "Switch off", allowed: true }]);
+  expect(helm.rows[0]!.key).toBeUndefined();
+  expect(helm.leave).toMatchObject({ label: "Leave the helm", key: "E" });
+  expect(helm.commands.get("leave-helm")).toEqual({ kind: "helm" });
+  // What needs hands says nothing there: the helm itself is shown, with the same key.
+  expect(read("helm", shelf.id)!.rows).toMatchObject([{ id: "leave-helm" }]);
+  expect(read(undefined, shelf.id)!.rows).toMatchObject([{ id: "open" }]);
+  expect(read()!.rows).toMatchObject([
+    { label: "Switch off", allowed: false, why: "Only at a console" },
+  ]);
 });

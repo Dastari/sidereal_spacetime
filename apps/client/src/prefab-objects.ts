@@ -36,6 +36,7 @@ import {
   prefabShipObjects,
   type PrefabShipObject,
 } from "@sidereal/sim/prefab-deck-objects";
+import { switchedByHand } from "@sidereal/sim/component-control";
 
 export const PREFAB_OBJECT_PREFIX = "prefab:";
 
@@ -99,6 +100,7 @@ export interface PrefabLiveState {
     mountId: string;
     deviceId: string;
     reachable: boolean;
+    atConsole: boolean;
     enabled: boolean;
     revision: bigint;
   }[];
@@ -609,7 +611,12 @@ export function prefabObjectDetails(
             {
               id: deviceSwitchAction(control),
               label: control.enabled ? "Switch off" : "Switch on",
-              enabled: control.reachable,
+              enabled: control.reachable || control.atConsole,
+              remote: !control.reachable && control.atConsole,
+              ...(!control.atConsole &&
+                !switchedByHand(object.attach, object.componentId ?? "") && {
+                  why: "Only at a console",
+                }),
             },
           ].filter(() => !handStart || control.enabled)
         : []),

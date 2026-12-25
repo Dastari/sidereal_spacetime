@@ -343,6 +343,46 @@ test("placed cargo tiers add tare and scoped payload once at the current ship-lo
   expect(f.compile).toThrow("unbound-flight-cargo-root");
 });
 
+test("a ship with full large crates still has a flight definition, with every stack in its mass", () => {
+  const f = fixture(),
+    empty = f.compile(),
+    { slotCount, tareMassKg } = cargoContainerSpec("cargo-crate-large")!,
+    crates = ["one", "two", "three"];
+  f.tables.constructionDeck = [{ id: "deck", instanceId: "ship" }];
+  f.tables.shipCargoContainer = crates.map((id) => ({
+    id,
+    shipId: "ship",
+    deckId: "deck",
+    sizeClass: "cargo-crate-large",
+  }));
+  f.tables.inventoryContainer = crates.map((id) => f.container(id, "", false));
+  f.tables.inventoryContainerScope = crates.map((id) => ({
+    containerId: id,
+    rootContainerId: id,
+    instanceId: "ship",
+    deckId: "deck",
+    placedObjectId: "cargo:" + id,
+    definitionRevision: "cargo-container:cargo-crate-large",
+    lifecycle: "active",
+    rootKind: "instance",
+  }));
+  f.tables.inventoryItem = crates.flatMap((id) =>
+    Array.from({ length: slotCount }, (_, i) => f.item(`${id}-${i}`, "", id)),
+  );
+  f.tables.inventoryItemMembership = f.tables.inventoryItem.map(
+    ({ id, containerId }) => ({
+      itemId: id,
+      containerId,
+      rootContainerId: containerId,
+    }),
+  );
+  expect(slotCount).toBe(192);
+  expect(f.compile().mass.massKg - empty.mass.massKg).toBeCloseTo(
+    3 * (tareMassKg + slotCount * f.definition.massKg),
+    6,
+  );
+});
+
 /** The installed ship with every fitting present, solved power and one walking character. */
 function crewed() {
   const f = fixture();

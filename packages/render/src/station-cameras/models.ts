@@ -19,6 +19,7 @@ import {
 } from "../station/geometry";
 import { stationRoomRow, type StationMaterials } from "../station/materials";
 import type { StationKit } from "../station-kit/kit-file";
+import { sendThinInstances } from "../thin-instance-send";
 
 export const STATION_CAMERAS_URL = "/assets/station/cameras-r001/cameras.glb";
 /** Lit by the deck's own light, not by the sun (cabin-lighting). */
@@ -249,8 +250,9 @@ export function createCameraModels(
         b.mesh.setEnabled(b.count > 0);
         if (!b.count) continue;
         b.mesh.thinInstanceCount = b.count;
-        b.mesh.thinInstanceBufferUpdated("matrix");
-        if (b.colours) b.mesh.thinInstanceBufferUpdated("color");
+        sendThinInstances(b.mesh, "matrix", b.matrices, 16, b.count);
+        if (b.colours)
+          sendThinInstances(b.mesh, "color", b.colours, 4, b.count);
         drawn += `${key}x${b.count} `;
       }
       return drawn;
