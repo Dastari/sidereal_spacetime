@@ -98,7 +98,6 @@ export const GAME_VIEW_KEYS = [
   "nearbyRockShapes",
   "visibleMiningBeams",
   "ownShipMiningNotice",
-  "ownActuatorOutputs",
   "ownInteractions",
   "ownCombat",
   "ownCombatImpact",

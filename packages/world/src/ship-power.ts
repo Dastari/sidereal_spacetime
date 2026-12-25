@@ -1585,10 +1585,7 @@ export function prefabPowerReady(
   shipId: string,
   instance?: InstanceRow | null,
 ) {
-  const row =
-    instance === undefined
-      ? ctx.db.constructionInstance.id.find(shipId)
-      : instance;
+  const row = instance === undefined ? shipPlan(ctx.db, shipId) : instance;
   // The power runtime governs prefab ships only; other construction admissions retain their gate.
   return (
     !row ||

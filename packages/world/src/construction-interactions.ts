@@ -43,6 +43,8 @@ import {
 } from "@sidereal/sim/construction-collision";
 import { constructionCollision } from "./construction-doors";
 import { bodyPose, reachNow, shipSeatsOf } from "./seat-reach";
+import { placeOf } from "./standing";
+import { poseReachM } from "@sidereal/sim/object-actions";
 import { ownStationSeat } from "./station-seats";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 
@@ -238,16 +240,14 @@ const comesTo = (
     : unobstructed(q.frame, binding, [actor.localX, actor.localY], q.approach);
 /** From a seat only an arm goes to the switch, not the whole body. */
 function armReaches(
-  ctx: ReadContext,
-  actor: { id: string; localX: number; localY: number },
+  actor: { localX: number; localY: number },
+  reachM: number,
   binding: ConstructionInteractionBinding,
   q: Pick<ReturnType<typeof qualified>, "frame" | "definition" | "approach">,
 ) {
-  const from: [number, number] = [actor.localX, actor.localY],
-    reach = reachNow(ctx, actor.id, "switch", DEFAULT_INTERACTION_REACH_M);
+  const from: [number, number] = [actor.localX, actor.localY];
   return (
-    reach !== undefined &&
-    Math.hypot(from[0] - q.definition.x, from[1] - q.definition.y) <= reach &&
+    Math.hypot(from[0] - q.definition.x, from[1] - q.definition.y) <= reachM &&
     canReachOnDeck(
       withoutPenetratedObstacles(q.frame, from, 0.3),
       loc(binding, ...from),
@@ -543,8 +543,11 @@ export function interactWithConstructionObject(
       ctx.db.station.shipId.find(actor.shipId)?.occupantId === actor.id;
     if (sits && q.definition.kind !== "light")
       throw new SenderError("Stand up before interacting");
+    const armM = reachNow(ctx, actor.id, "switch", DEFAULT_INTERACTION_REACH_M);
     if (
-      sits ? !armReaches(ctx, actor, binding, q) : !comesTo(actor, binding, q)
+      sits
+        ? !armReaches(actor, armM ?? -1, binding, q)
+        : !comesTo(actor, binding, q)
     )
       throw new SenderError("Move to the object's clear approach");
     if (args.action === "sit") {
@@ -609,6 +612,32 @@ export function interactWithConstructionObject(
 
 /** Register behind auth.gameView. Workspace grant loss removes every general
  * interaction row; the separate minimum own-seat pose below preserves support only. */
+function reachesObject(
+  ctx: ReadContext,
+  reaches: ReturnType<typeof placeOf>,
+  actor: { id: string },
+  binding: ConstructionInteractionBinding,
+  q: ReturnType<typeof qualified>,
+) {
+  const { definition, frame } = q,
+    reachM =
+      interactionRules(ctx.db, q.object.id, definition.kind)?.reachM ??
+      DEFAULT_INTERACTION_REACH_M,
+    pose = definition.kind === "light" ? bodyPose(ctx, actor.id) : "standing",
+    armM =
+      pose === "standing"
+        ? undefined
+        : (poseReachM(pose, "switch", DEFAULT_INTERACTION_REACH_M) ?? -1);
+  return !!reaches(
+    binding.objectId,
+    [frame, definition, binding.instanceId, binding.deckId, reachM, armM],
+    (localX, localY) =>
+      Math.hypot(localX - definition.x, localY - definition.y) <= reachM &&
+      (armM === undefined
+        ? comesTo({ localX, localY }, binding, q)
+        : armReaches({ localX, localY }, armM, binding, q)),
+  );
+}
 export function constructionInteractionView(ctx: ReadContext) {
   const actor = actorFor(ctx),
     visit = actor && ctx.db.constructionLocation.characterId.find(actor.id);
@@ -642,6 +671,7 @@ export function constructionInteractionView(ctx: ReadContext) {
   let solid: DeckCollisionFrame | undefined;
   const frame = () =>
     (solid ??= constructionCollision(ctx, instance, visit.deckId));
+  const reaches = placeOf(ctx.db, actor, "interactions");
   const registered = [
     ...ctx.db.constructionInteractionBinding.by_instance.filter(instance.id),
   ].flatMap((binding) => {
@@ -669,17 +699,7 @@ export function constructionInteractionView(ctx: ReadContext) {
           seatedByYou,
           reachable:
             seatedByYou ||
-            (canInteract &&
-              Math.hypot(
-                actor.localX - q.definition.x,
-                actor.localY - q.definition.y,
-              ) <=
-                (interactionRules(ctx.db, q.object.id, q.definition.kind)
-                  ?.reachM ?? DEFAULT_INTERACTION_REACH_M) &&
-              (q.definition.kind === "light" &&
-              bodyPose(ctx, actor.id) !== "standing"
-                ? armReaches(ctx, actor, binding, q)
-                : comesTo(actor, binding, q))),
+            (canInteract && reachesObject(ctx, reaches, actor, binding, q)),
         },
       ];
     } catch {
@@ -718,16 +738,19 @@ export function constructionInteractionView(ctx: ReadContext) {
         seatedByYou: false,
         reachable:
           canInteract &&
-          Math.hypot(
-            actor.localX - definition.x,
-            actor.localY - definition.y,
-          ) <= DEFAULT_INTERACTION_REACH_M &&
-          // Whoever sits or lies has no floor to start from.
-          walksToSeat(
-            deck,
-            [actor.localX, actor.localY],
-            [definition.approachX, definition.approachY],
-            definition.obstacleId,
+          !!reaches(
+            id,
+            [deck, definition],
+            (x, y) =>
+              Math.hypot(x - definition.x, y - definition.y) <=
+                DEFAULT_INTERACTION_REACH_M &&
+              // Whoever sits or lies has no floor to start from.
+              walksToSeat(
+                deck,
+                [x, y],
+                [definition.approachX, definition.approachY],
+                definition.obstacleId,
+              ),
           ),
       },
     ];

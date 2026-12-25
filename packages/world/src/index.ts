@@ -82,6 +82,7 @@ import {
   shipRunningOrder,
 } from "./ship-running-tables";
 import { checkSight, syncSight } from "./character-sight";
+import { checkAccess, watchedContext } from "./access-marks";
 import {
   fillPlaces,
   saveCharacter,
@@ -1362,6 +1363,25 @@ const db = schema(
     },
   },
 );
+// Every reducer writes through tables that move the marks of who may see what (access-marks.ts).
+for (const kind of [
+  "reducer",
+  "init",
+  "clientConnected",
+  "clientDisconnected",
+] as const) {
+  const define = db[kind].bind(db) as (...args: unknown[]) => unknown;
+  Object.assign(db, {
+    [kind]: (...args: unknown[]) => {
+      const run = args.pop() as (ctx: object, args: unknown) => unknown;
+      return define(
+        ...args,
+        (ctx: Parameters<typeof watchedContext>[0], sent: unknown) =>
+          run(watchedContext(ctx), sent),
+      );
+    },
+  });
+}
 export default db;
 const TABLES = tablesWithoutQueryBuilder(db.schemaType);
 /** Wrap a world action a dead character may not take (move, interact, pilot, use inventory). */
@@ -2209,6 +2229,7 @@ function walkSteps(
   micros: bigint,
   poweredAt: Timestamp,
 ) {
+  const ground: constructionInstances.WalkGround = {};
   for (let left = micros; left > 0n; left -= WALK_STEP_MICROS) {
     const actor = ctx.db.character.id.find(characterId);
     if (!actor) return;
@@ -2227,6 +2248,8 @@ function walkSteps(
         createConstructionStairWorldHooks(ctx),
         Number(step) / 1e6,
         poweredAt,
+        undefined,
+        ground,
       )
     )
       walkLegacyDeck(ctx, actor, command, Number(step) / 1e6);
@@ -2816,7 +2839,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationPlan.stepStations(ctx);
     stationDefence.stepStationDefence(ctx);
     stepStationGuns(ctx);
-    const connected: { id: string }[] = [];
+    const connected: Infer<typeof character.rowType>[] = [];
     const stationSweeps = new Map<
       string,
       Map<string, readonly [number, number]>
@@ -2898,6 +2921,12 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     mining.stepShipMiningBeams(ctx);
     mining.stepMiningContactCollect(ctx);
     salvage.expireSalvageContainers(ctx);
+    if (secondChanged)
+      checkAccess(
+        ctx.db,
+        connected,
+        Number(second(ctx.timestamp.microsSinceUnixEpoch)),
+      );
     // A position that an operator changed with SQL shows within a second.
     const placesResult = syncShipPlacesWithMotions(
       ctx.db,

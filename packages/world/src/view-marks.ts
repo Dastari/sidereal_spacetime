@@ -28,8 +28,9 @@ const NOTED = Symbol("noted topics");
 const given = new Map<string, Mark>();
 const answers = new Map<string, { mark: Mark; rows: unknown }>();
 
-/** Something under this topic was written. */
-export function noteChange(db: object, topic: string) {
+/** Something under this topic was written. `atLeast` keeps apart what two processes of the module give
+ * out, where that matters (access-marks.ts). */
+export function noteChange(db: object, topic: string, atLeast: Mark = 0n) {
   const table = (db as MarkDb).viewMark;
   if (!table) return;
   const noted = rowsOfStep(db, NOTED, () => new Set<string>());
@@ -37,11 +38,15 @@ export function noteChange(db: object, topic: string) {
   noted?.add(topic);
   const old = table.id.find(topic),
     last = given.get(topic) ?? 0n,
-    mark = (old && old.mark > last ? old.mark : last) + 1n;
+    next = (old && old.mark > last ? old.mark : last) + 1n,
+    mark = next > atLeast ? next : atLeast;
   given.set(topic, mark);
   if (old) table.id.update({ id: topic, mark });
   else table.insert({ id: topic, mark });
 }
+/** The present mark of a topic. */
+export const markNow = (db: object, topic: string): Mark | undefined =>
+  (db as MarkDb).viewMark?.id.find(topic)?.mark;
 /** What `read` says, read once for all views until the topic changes. For views only
  * (`remembers`, ship-place.ts): inside a reducer the mark may already be older than the rows. */
 export function sharedRows<T>(db: object, topic: string, read: () => T): T {
