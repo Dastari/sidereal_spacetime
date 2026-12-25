@@ -6,6 +6,9 @@
  * A row in `view_mark` says which version of these rows counts: every write goes through this file and
  * moves the mark, so a step reads one small row for each ship.
  *
+ * Commands and views take the same rows: walking asked for the plan of the ship at every short step, and
+ * the views of whoever walks did too. A view reads the mark, so it runs again when the rows change.
+ *
  * Only rows that are saved for good are kept. A step may still fail, and then its writes and its marks
  * are gone, and a write in another process of the module gets the same mark (this one never uses a number
  * twice). So whoever wrote rows of a ship asks the database for them until the next scheduled step, which
@@ -17,6 +20,7 @@
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import { REST_SAFETY_INTERVAL_TICKS, shipRestSlot } from "./ship-rest";
+import { remembers } from "./ship-place";
 import { rowsOfStep } from "./step-memory";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
@@ -141,34 +145,36 @@ const sameRows = (a: readonly object[], b: readonly object[]) =>
       same((row as Record<string, unknown>)[key], value),
     ),
   );
-/** `read` says which rows of `table` this ship has. A world step takes them from the last one while the
- * mark stands; anybody else always reads. The rows are frozen, and the same list means unchanged rows. */
+/** What is kept of a ship under its present mark. */
+function keptOf(marks: NonNullable<MarkDb["viewMark"]>, shipId: string): Kept {
+  const mark = marks.id.find(topicOf(shipId))?.mark ?? 0n,
+    old = kept.get(shipId);
+  if (old?.mark === mark && steps < old.until) return old;
+  const entry: Kept = {
+    mark,
+    until: steps + (old ? AGAIN : 1 + Number(shipRestSlot(shipId))),
+    rows: new Map(),
+    before: old?.mark === mark ? old.rows : undefined,
+  };
+  if (!old && kept.size >= 512) kept.clear();
+  kept.set(shipId, entry);
+  return entry;
+}
+/** `read` says which rows of `table` this ship has. They are read again when the mark has moved. The
+ * rows are frozen, and the same list means unchanged rows. */
 export function shipParts<T extends KeptTable>(
   db: object,
   shipId: string,
   table: T,
   read: () => Iterable<PartRow<T>>,
 ): readonly PartRow<T>[] {
-  const marks = (db as MarkDb).viewMark,
-    step = marks && asked(db);
-  if (!step) return [...read()];
-  let entry = step.get(shipId);
-  if (entry === undefined && unsure.has(shipId)) step.set(shipId, null);
-  else if (entry === undefined) {
-    const mark = marks.id.find(topicOf(shipId))?.mark ?? 0n,
-      known = kept.get(shipId);
-    if (known?.mark === mark && steps < known.until) entry = known;
-    else {
-      entry = {
-        mark,
-        until: steps + (known ? AGAIN : 1 + Number(shipRestSlot(shipId))),
-        rows: new Map(),
-        before: known?.mark === mark ? known.rows : undefined,
-      };
-      if (!known && kept.size >= 512) kept.clear();
-      kept.set(shipId, entry);
-    }
-    step.set(shipId, entry);
+  const marks = (db as MarkDb).viewMark;
+  if (!marks) return [...read()];
+  const step = asked(db);
+  let entry = step?.get(shipId);
+  if (entry === undefined) {
+    entry = unsure.has(shipId) ? null : keptOf(marks, shipId);
+    step?.set(shipId, entry);
   }
   if (!entry) return [...read()];
   const had = entry.rows.get(table);
@@ -202,17 +208,21 @@ export const shipPart = <
     const row = db[table].shipId.find(shipId);
     return row ? [row] : [];
   })[0] ?? null;
-/** The ship as it is built, with its whole plan: about 56 KB. */
-export const shipPlan = (
+/** The ship as it is built, with its whole plan: about 56 KB. A view gets the short row, whose plan is
+ * read when it is used (construction-instance-head.ts), and that read comes here. */
+export function shipPlan(
   db: object,
   shipId: string,
-): PartRow<"constructionInstance"> | null =>
-  shipParts(db, shipId, "constructionInstance", () => {
-    const row = (
-      db as Pick<Db, "constructionInstance">
-    ).constructionInstance.id.find(shipId);
-    return row ? [row] : [];
-  })[0] ?? null;
+): PartRow<"constructionInstance"> | null {
+  const { id } = (db as Pick<Db, "constructionInstance">).constructionInstance;
+  if (remembers(db)) return id.find(shipId) ?? null;
+  return (
+    shipParts(db, shipId, "constructionInstance", () => {
+      const row = id.find(shipId);
+      return row ? [row] : [];
+    })[0] ?? null
+  );
+}
 /** The engines, thrusters and computers built into a ship. */
 export const flightFittings = (
   db: Pick<Db, "constructionFlightFitting">,

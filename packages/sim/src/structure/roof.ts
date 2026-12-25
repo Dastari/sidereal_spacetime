@@ -522,6 +522,64 @@ function sunOn(
     });
   }
 }
+/** The wing on the left of a Watch ship carries its number as large as it can, to be
+ * read with the bow to the right: that is how the police is known from afar. */
+function watchNumber(
+  { pen, top, shapeOf }: RoofShape,
+  plates: Plate[],
+  /** Where the wing leaves the hull. */
+  hull: number,
+) {
+  const far = Math.max(...plates.map(({ rect: [, y, , d] }) => y + d)),
+    from = Math.min(...plates.map(({ rect }) => rect[0])),
+    to = Math.max(...plates.map(({ rect: [x, , w] }) => x + w)),
+    // The belt on the side of the hull stands over the first half metre.
+    centre = (hull + 0.5 + far) / 2;
+  for (let wide = 4.5; wide >= 2.5; wide -= 0.1) {
+    // Letters are about a quarter as high as the word is long.
+    const high = wide * 0.24;
+    for (const off of [0, -0.1, -0.2, -0.3])
+      for (let x = from; x + wide <= to; x += 0.125) {
+        const y = centre + off - high / 2;
+        if (y < hull + 0.5) continue;
+        const under = plates.filter(
+            ({ rect: [u, v, w, d] }) =>
+              u < x + wide && u + w > x && v < y + high && v + d > y,
+          ),
+          area = under
+            .flatMap(({ rect: [u, v, w, d] }) => {
+              const [p, q] = [Math.max(u, x), Math.max(v, y)];
+              return shapeOf(
+                [
+                  p,
+                  q,
+                  Math.min(u + w, x + wide) - p,
+                  Math.min(v + d, y + high) - q,
+                ],
+                0,
+              );
+            })
+            .reduce((sum, part) => sum + Math.abs(areaOf(part)), 0);
+        if (area < wide * high * 256 * 0.999) continue;
+        // It runs over the joints of plates of one height.
+        for (const plate of under)
+          Object.assign(plate, { kind: "plain", high: under[0]!.high });
+        pen.out.names.push({
+          what: "number",
+          flat: true,
+          always: true,
+          at: [x + wide / 2, y + high / 2],
+          turn: 0,
+          z: (top + under[0]!.high) / TEXELS,
+          // The board of a word is larger than its letters, see `TEXT_FILL`.
+          w: wide / 0.92,
+          h: wide * 0.42,
+        });
+        return true;
+      }
+  }
+  return false;
+}
 /** A wing carries the emblem on one side of the ship and its number on the
  * other, to be read from that side. */
 function wingOn(
@@ -532,8 +590,15 @@ function wingOn(
   const ys = input.volumes
       .filter(({ rooms }) => rooms)
       .flatMap(({ outline }) => outline.map((p) => p[1])),
-    middle = (Math.min(...ys) + Math.max(...ys)) / 2,
-    fits = plates.flatMap((plate) => {
+    middle = (Math.min(...ys) + Math.max(...ys)) / 2;
+  if (
+    input.checks &&
+    plates.length &&
+    plates.every(({ rect: [, y] }) => y > middle) &&
+    watchNumber({ pen, top, shapeOf }, plates, Math.max(...ys))
+  )
+    return;
+  const fits = plates.flatMap((plate) => {
       const [x, y, w, d] = plate.rect,
         // One tile is too narrow for the emblem.
         what: StructureBoard["what"] =

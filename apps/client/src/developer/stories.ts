@@ -176,6 +176,8 @@ const KEPT = "sidereal.developer.stories.v1",
     "behaviour",
     "scene",
   ];
+export const isStoryKind = (kind: string) =>
+  (STORY_KINDS as readonly string[]).includes(kind);
 /** The story that was open last: an author goes to the game and back to try it. */
 const OPEN = "sidereal.developer.story-open.v1";
 
@@ -4494,7 +4496,14 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
   };
 
   return {
-    open: () => void loadAll(),
+    /** `at`: `kind:id` of the one to show. */
+    open: (at?: string) => {
+      const [kind, id = ""] = at?.split(":") ?? [];
+      void loadAll().then(() => {
+        if (at && rowOf(kind as StoryKind, id))
+          selectStory(kind as StoryKind, id);
+      });
+    },
     any: () => kinds.length > 0,
     /** Where somebody has a part, with a way to each. */
     of(personId: string): PersonStory[] {

@@ -400,3 +400,22 @@ it("names a shopkeeper from the lists and publishes; stock and the station chang
     })),
   );
 });
+
+it("opens on one person, or ready to put one more into a room", async () => {
+  const b = bench();
+  b.room.open("post:keystone:arrivals-gate");
+  let view = await b.settle();
+  expect(view.form!.detail).toContain("GATE GUARD");
+  expect(b.drafts.size).toBe(0);
+
+  // It makes the draft by itself, and the next press on the floor puts somebody there.
+  b.room.open("room:keystone:wharf");
+  view = await b.settle();
+  expect(b.drafts.size).toBe(1);
+  expect(view.placing).toBeDefined();
+  // A room that is only in a draft of the layout has no floor here yet.
+  b.room.stop();
+  b.room.open("room:keystone:room-9");
+  await b.settle();
+  expect(b.ui.said!.at(-1)!.detail).toContain("Publish the layout first");
+});

@@ -44,6 +44,7 @@ beforeEach(() => {
       stationShopStock: table("id"),
       stationEconomy: table("stationId"),
       stationDelivery: table("id"),
+      stationTradeNews: table("stationId"),
       stationStockChange: table("id"),
     },
     get timestamp() {
@@ -96,6 +97,13 @@ describe("shop economy on the server", () => {
     expect(kinds().filter((k: string) => k === "supply")).toHaveLength(28);
     expect(kinds().filter((k: string) => k === "parts")).toHaveLength(7);
     expect(kinds().filter((k: string) => k === "metal")).toHaveLength(7);
+    // The last supply ship took along what traders ask for (#1441).
+    const [news] = ctx.db.stationTradeNews.iter();
+    expect(now - news.seenMicros).toBeLessThan(DAY / 4n);
+    expect(Object.keys(JSON.parse(news.stockJson)).sort()).toEqual([
+      "polymer-resin",
+      "water-ice",
+    ]);
     // One round of the station's people an hour. In the first ones everything is sold out.
     const rounds = kinds().filter((k: string) => k === "residents").length;
     expect(rounds).toBeGreaterThan(155);

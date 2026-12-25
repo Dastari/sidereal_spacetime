@@ -24,7 +24,8 @@ import {
 } from "./interior-visibility";
 import { CONSTRUCTION_INSET_VISUAL_PIN } from "@sidereal/content/construction-inset-visuals";
 import { planPinnedInsetBoundaries } from "@sidereal/sim/construction-inset-boundaries";
-import { cargoCarrierCollision } from "./construction-cargo-carriers";
+import { applyCargoCarrierCollision } from "@sidereal/sim/cargo-carrier-collision";
+import { cargoCarriersOn } from "./construction-cargo-carriers";
 import {
   requestNativeAirlockDoor,
   acceptedNativeAirlockCollision,
@@ -54,6 +55,7 @@ import {
   resolveDeckCollision,
   canReachOnDeck,
   type CompiledDeckCollision,
+  type DeckCollisionFrame,
   type DeckObstacle,
 } from "@sidereal/sim/construction-collision";
 import {
@@ -88,6 +90,8 @@ const baseCache = new Map<
       deckOrder: number;
       jumpDrive: Partial<Record<QuantumTankSize, readonly DeckObstacle[]>>;
     };
+    /** What is solid with the doors, crates and machines of `now`, as it was last asked for. */
+    solid?: { now: string; frame: DeckCollisionFrame };
   }
 >();
 /** Drop cached deck collision (tests: fixtures mint the same instance ids for different ships). */
@@ -233,14 +237,22 @@ export function shipCargoContainerCollision(
   instanceId: string,
   deckId: string,
   prefabOriginM: readonly [number, number] | undefined,
-  frame: ReturnType<typeof cargoCarrierCollision>,
+  frame: DeckCollisionFrame,
 ) {
-  if (!ctx.db.shipCargoContainer?.by_ship) return frame;
-  const rows = [...ctx.db.shipCargoContainer.by_ship.filter(instanceId)].filter(
+  return cargoContainerCollision(
+    frame,
+    shipCratesOn(ctx, instanceId, deckId),
+    prefabOriginM,
+  );
+}
+const shipCratesOn = (
+  ctx: Pick<ReadContext, "db">,
+  instanceId: string,
+  deckId: string,
+) =>
+  [...(ctx.db.shipCargoContainer?.by_ship.filter(instanceId) ?? [])].filter(
     (c) => c.deckId === deckId,
   );
-  return cargoContainerCollision(frame, rows, prefabOriginM);
-}
 
 /**
  * Doorway, airlock, and docking opening threshold segments on a deck (even while open),
@@ -276,6 +288,9 @@ export function constructionProtectedOpenings(
   }
 }
 
+/** What is solid on a deck now. The same doors, crates and machines give the same object, so what is
+ * worked out from it (where its walls are, which seats are free) counts until one of them changes (#616).
+ * All of them are read each time, so a view still runs again when one changes. */
 export function constructionCollision(
   ctx: Pick<ReadContext, "db">,
   instance: { id: string; revision: bigint; documentJson: string },
@@ -340,6 +355,10 @@ export function constructionCollision(
     if (!previewFurnishings) baseCache.set(key, cached);
   }
   const { base, origin, prefab } = cached;
+  const drive = prefab && ctx.db.shipJumpDrive?.shipId.find(instance.id),
+    tank = drive?.installed ? drive.tankSize : undefined,
+    crates = shipCratesOn(ctx, instance.id, deckId),
+    lines = factoryObstacles(ctx, instance.id, deckId);
   const doors = [...ctx.db.constructionDoor.by_deck.filter(deckId)].filter(
     (d) => d.instanceId === instance.id,
   );
@@ -350,6 +369,25 @@ export function constructionCollision(
     instance.id,
     new Set(base.openings.map((o) => o.id).filter((id) => !native.has(id))),
   );
+  const carriers = cargoCarriersOn(ctx, instance.id, deckId);
+  // Crates on carriers are only in review ships: with them everything is worked out each time.
+  const now = carriers.length
+    ? ""
+    : JSON.stringify([
+        doors.map((d) => [d.id, d.x, d.y, d.quarterTurns, d.fraction]),
+        logic.map((l) => l.passable),
+        crates.map((c) => [
+          c.id,
+          c.sizeClass,
+          c.x,
+          c.y,
+          c.quarterTurns,
+          c.baseZM,
+        ]),
+        tank,
+        lines.map((l) => [l.id, l.vertices, l.topM, l.runs]),
+      ]);
+  if (now && cached.solid?.now === now) return cached.solid.frame;
   const frame = resolveDeckCollision(base, [
     ...doors.map((d) => ({ openingId: d.id, passable: d.fraction === 1 })),
     ...logic,
@@ -361,36 +399,39 @@ export function constructionCollision(
     ),
   );
   // Leaf collision persists when the aperture becomes passable; it does not vanish at90°.
-  const withCarriers = cargoCarrierCollision(ctx, {
-    ...frame,
-    obstacles: [...frame.obstacles, ...obstacles],
-    segments: [
-      ...frame.segments,
-      ...obstacles.flatMap((o) =>
-        o.vertices.map((a, i) => ({
-          id: o.id + ":" + i,
-          a,
-          b: o.vertices[(i + 1) % o.vertices.length],
-          halfWidthM: 0,
-        })),
-      ),
-    ],
-  });
-  const drive = prefab && ctx.db.shipJumpDrive?.shipId.find(instance.id);
+  const withCarriers = applyCargoCarrierCollision(
+    {
+      ...frame,
+      obstacles: [...frame.obstacles, ...obstacles],
+      segments: [
+        ...frame.segments,
+        ...obstacles.flatMap((o) =>
+          o.vertices.map((a, i) => ({
+            id: o.id + ":" + i,
+            a,
+            b: o.vertices[(i + 1) % o.vertices.length],
+            halfWidthM: 0,
+          })),
+        ),
+      ],
+    },
+    carriers,
+  );
   const driveObstacles =
-    prefab && drive?.installed && isQuantumTankSize(drive.tankSize)
-      ? (prefab.jumpDrive[drive.tankSize] ??= jumpDriveDeckObstacles(
+    prefab && tank !== undefined && isQuantumTankSize(tank)
+      ? (prefab.jumpDrive[tank] ??= jumpDriveDeckObstacles(
           prefab.doc,
           prefab.catalog,
-          drive.tankSize,
+          tank,
           prefab.deckOrder,
         ))
       : [];
-  const lines = factoryObstacles(ctx, instance.id, deckId);
-  return withLines(
-    shipCargoContainerCollision(ctx, instance.id, deckId, origin, withCarriers),
+  const solid = withLines(
+    cargoContainerCollision(withCarriers, crates, origin),
     driveObstacles.length ? [...lines, ...driveObstacles] : lines,
   );
+  if (now) cached.solid = { now, frame: solid };
+  return solid;
 }
 export function requestDoor(
   ctx: Context,
