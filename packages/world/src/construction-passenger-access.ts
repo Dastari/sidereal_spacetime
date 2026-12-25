@@ -87,7 +87,14 @@ export function acceptedPassengerAccess(
           granteeOwnerId: g.granteeOwner.toHexString(),
         }
       : undefined,
-    instance: i ? { ...i, ownerId: i.owner.toHexString() } : undefined,
+    instance: i
+      ? {
+          id: i.id,
+          ownerId: i.owner.toHexString(),
+          revision: i.revision,
+          blueprintSha256: i.blueprintSha256,
+        }
+      : undefined,
     ship: s ? { ...s, ownerId: s.owner.toHexString() } : undefined,
     binding: b ? { ...b, ownerId: b.owner.toHexString() } : undefined,
     admission: m ? { ...m, ownerId: m.owner.toHexString() } : undefined,

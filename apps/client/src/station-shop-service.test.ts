@@ -43,11 +43,16 @@ const NOW = 1_800_000_000_000;
 const rows = (list: unknown[] = []) => ({
   iter: () => list[Symbol.iterator](),
 });
-function world(shopId: string, patch: Record<string, unknown[]> = {}) {
+function world(
+  shopId: string,
+  patch: Record<string, unknown[]> = {},
+  spot?: { deck: number; x: number; y: number },
+) {
   const buyShopItem = vi.fn(async (_: unknown) => {}),
     sellShopItem = vi.fn(async (_: unknown) => {}),
     sellShipCargo = vi.fn(async (_: unknown) => {}),
     sellBulkGoods = vi.fn(async (_: unknown) => {}),
+    buyYardShip = vi.fn(async (_: unknown) => {}),
     claimTestAllowance = vi.fn(async (_: unknown) => {}),
     loadStationFreight = vi.fn(async (_: unknown) => {}),
     takeStationJob = vi.fn(async (_: unknown) => {}),
@@ -89,6 +94,7 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
       sellShopItem,
       sellShipCargo,
       sellBulkGoods,
+      buyYardShip,
       claimTestAllowance,
       loadStationFreight,
       takeStationJob,
@@ -110,6 +116,7 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     look: () => ({}),
     reducedMotion: () => false,
     now: () => NOW,
+    spot: () => spot,
   })!;
   return {
     service,
@@ -118,6 +125,7 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     sellShopItem,
     sellShipCargo,
     sellBulkGoods,
+    buyYardShip,
     claimTestAllowance,
     loadStationFreight,
     takeStationJob,
@@ -317,6 +325,50 @@ it("offers for resale only what this shop deals in", () => {
   world("armour", carried);
   expect(windows.read().resale).toEqual([]);
 });
+it("says at a shelf what only the counter does, before the press (#1241)", () => {
+  const shop = stationShop("general")!,
+    station = stationStructure("keystone", 1)!,
+    { desks, displays, rooms } = shopLayout(station, shop)!,
+    room = station.rooms.get(rooms[0]!)!,
+    wing = station.plan.wings.find((w) => w.id === room.wing)!;
+  const stand = ([u, v]: readonly [number, number]) => {
+    const [x, y] = wingToStation(wing, [u, v]);
+    world(
+      "general",
+      {
+        ownCargoResaleOffers: [
+          {
+            definitionId: "repair-tool",
+            quality: "common",
+            credits: 180n,
+            itemId: "tool",
+            containerName: "Crate",
+            refusal: "",
+          },
+        ],
+      },
+      { deck: room.deck, x, y },
+    );
+    const { goods, resale } = windows.read();
+    return {
+      sale: resale[0].refusal,
+      counterOnly: (id: string) =>
+        goods.find((g: any) => g.definition.id === id).counterOnly,
+    };
+  };
+  const desk = desks.find((d) => d.service === "shop")!;
+  const counter = stand(desk.at);
+  expect(counter.sale).toBeUndefined();
+  expect(counter.counterOnly("wrench")).toBe(false);
+  // The shelf that is farthest from the counter.
+  const far = (d: (typeof displays)[number]) =>
+    Math.hypot(d.at[0] - desk.at[0], d.at[1] - desk.at[1]);
+  const display = [...displays].sort((a, b) => far(b) - far(a))[0]!;
+  const shelf = stand(display.at);
+  expect(shelf.sale).toBe("Only at the counter");
+  expect(shelf.counterOnly(display.definitionId)).toBe(false);
+  expect(shelf.counterOnly("wrench")).toBe(true);
+});
 it("offers for resale only what is still carried", async () => {
   const w = world("weapons", {
     ownResaleOffers: [
@@ -394,6 +446,41 @@ it("sells ore by the kilogram, as much as the shop has room and money for", asyn
   expect(offer(2_000, 5_000n).item.refusal).toMatch(/enough/);
   expect(offer(0, 0n).item.refusal).toMatch(/money/);
   expect(offer(0, 50n).item.cargo).toMatch(/money for \d+ kg/);
+});
+it("offers the ships of the yard with their price, and loads freight into the ship one came with", async () => {
+  const w = world("ship-hall", {
+    ownStationBerth: [
+      {
+        ...{ phase: "docked", stationId: "s1", berthId: "N2" },
+        ...{ shipId: "new", phaseMicros: 1n },
+      },
+    ],
+    visibleYardShips: [
+      {
+        ...{ id: "y", prefabId: "fed.s.shuttle-plan", stock: 1, doneKg: 0 },
+        waitsForJson: '["glass"]',
+      },
+    ],
+  });
+  const [ship] = windows.read().yard;
+  expect(ship).toMatchObject({ stock: 1, waitsFor: ["Glass panes"] });
+  expect(ship.price).toBeGreaterThan(20_000);
+  windows.actions.buyShip(ship.id, ship.price);
+  await settled();
+  expect(w.buyYardShip.mock.calls[0]![0]).toMatchObject({
+    prefabId: ship.id,
+    expectedCredits: BigInt(ship.price),
+  });
+  expect(windows.read().notice.text).toMatch(/CURLEW is yours, at berth N2/);
+  const berth = { phase: "docked", stationId: "s1" };
+  world("freight", {
+    ownStationBerth: [
+      { ...berth, shipId: "new" },
+      { ...berth, shipId: "wren" },
+    ],
+    ownStationVisit: [{ returnShipId: "wren" }],
+  });
+  expect(windows.read().ship).toBe("Morning Star");
 });
 it("shows test credits only when the server offers them, and no goods once out of reach", () => {
   world("weapons");

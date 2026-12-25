@@ -1,4 +1,5 @@
-import { jetsForViews } from "./shown-figures";
+import { EXHAUST_LEVELS } from "@sidereal/sim/exhaust-levels";
+import { exhaustForViews, type ShownExhaust } from "./shown-figures";
 import {
   activeCharacterFor,
   type ActiveCharacterReadDb,
@@ -336,6 +337,7 @@ export function spaceObserver(ctx: SharedViewContext) {
       admitted,
       center,
       observerId,
+      fromShip: true,
       seesShip,
       sees,
       named,
@@ -353,6 +355,7 @@ export function spaceObserver(ctx: SharedViewContext) {
       admitted,
       center,
       observerId,
+      fromShip: !from,
       seesShip,
       sees,
       named,
@@ -368,6 +371,13 @@ const observer = spaceObserver;
 function shipContacts(ctx: SharedViewContext): ShipMotionRow[] {
   const origin = observer(ctx);
   if (!origin) return [];
+  const { systemId } = origin.admitted,
+    shared = remembers(ctx.db)
+      ? shipsForViews<ShipMotionRow>(ctx.db, systemId)
+      : undefined,
+    center = shared?.of(origin.center.shipId) ?? origin.center,
+    // Somebody aboard looks from their ship, whose motion was read for everybody already.
+    point = origin.fromShip ? { x: center.x, y: center.y } : origin.point;
   const found = new Map<string, ShipMotionRow>();
   let examined = 0;
   // Centre cell first, so a work-bound overflow keeps the nearest contacts (never nothing).
@@ -378,27 +388,20 @@ function shipContacts(ctx: SharedViewContext): ShipMotionRow[] {
       Math.abs(a.cellY - cy) -
       (Math.abs(b.cellX - cx) + Math.abs(b.cellY - cy)),
   );
-  const { systemId } = origin.admitted,
-    shared = remembers(ctx.db)
-      ? shipsForViews<ShipMotionRow>(ctx.db, systemId)
-      : undefined;
   scan: for (const { cellX, cellY } of cells)
-    for (const motion of shared?.(cellX, cellY) ??
+    for (const motion of shared?.at(cellX, cellY) ??
       shipMotionsAt(ctx.db, [systemId, BigInt(cellX), BigInt(cellY)])) {
       if (++examined > SHIP_CONTACT_CANDIDATE_BUDGET) break scan;
       if (motion.systemId !== origin.admitted.systemId) continue;
       try {
-        if (
-          withinSpaceDiscovery(origin.point, motion) &&
-          origin.seesShip(motion)
-        )
+        if (withinSpaceDiscovery(point, motion) && origin.seesShip(motion))
           found.set(motion.shipId, motion);
       } catch {
         // An invalid row is skipped; it never blinds the observer to every other contact.
         continue;
       }
     }
-  found.set(origin.center.shipId, origin.center);
+  found.set(center.shipId, center);
   return [...found.values()].sort((a, b) =>
     a.shipId < b.shipId ? -1 : a.shipId > b.shipId ? 1 : 0,
   );
@@ -553,47 +556,60 @@ export function visibleShipDescriptions(
   });
 }
 /** Coarse thruster output of perceived ships: an engine plume is a public exterior effect. */
+export const visibleShipExhaustProjection = t.row("SharedShipExhaust", {
+  shipId: t.string().primaryKey(),
+  /** Firing jets only: blueprint-derived flight source ids (`mount-<id>[#suffix]`), never a fitting UUID. */
+  sources: t.array(t.string()),
+  /** Achieved command of each of them, 1 to EXHAUST_LEVELS. */
+  levels: t.array(t.u8()),
+  /** Server-derived cruise or overload plume tint flag (no private pilot inputs). */
+  redline: t.bool(),
+});
+type ExhaustContext = SharedViewContext & {
+  db: { constructionFlightDirty: { iter(): Iterable<{ shipId: string }> } };
+};
+/**
+ * Firing thrusters of every perceived ship, for remote plumes and RCS puffs (exterior only): the
+ * ship, the blueprint mounts the jets belong to and a coarse achieved throttle. No fitting UUID,
+ * power, fuel, damage or pilot data. Same perception as `visible_ship_motion`.
+ *
+ * One row for each ship: a ship that turns changes most of its jets in the same step, and every row
+ * is compared, sent and announced on its own (#616).
+ */
+export function visibleShipExhaust(ctx: ExhaustContext): ShownExhaust[] {
+  const ids = visibleShipIds(ctx);
+  if (!ids.length) return [];
+  const exhaustOf = exhaustForViews(ctx.db),
+    // Almost always empty, so it is one question for all ships instead of one for each.
+    compiling = new Set(
+      [...ctx.db.constructionFlightDirty.iter()].map(({ shipId }) => shipId),
+    );
+  return ids.flatMap((shipId) =>
+    compiling.has(shipId) ? [] : (exhaustOf(shipId) ?? []),
+  );
+}
 export const visibleActuatorExhaustProjection = t.row(
   "SharedThrusterExhaustProjection",
   {
     key: t.string().primaryKey(),
     shipId: t.string(),
-    /** Blueprint-derived flight source id (`mount-<id>[#suffix]`), never a fitting UUID. */
     sourceId: t.string(),
-    /** Achieved command 0..1 in steps of 1/EXHAUST_THROTTLE_STEPS; only firing jets. */
+    /** 0..1 in steps of 1/EXHAUST_LEVELS. */
     throttle: t.f64(),
-    /** Server-derived cruise or overload plume tint flag (no private pilot inputs). */
     redline: t.bool(),
   },
 );
-/**
- * Firing thrusters of every perceived ship, for remote plumes and RCS puffs (exterior only): the
- * ship, the blueprint mount the jet belongs to and a coarse achieved throttle. No fitting UUID,
- * power, fuel, damage or pilot data. Same perception as `visible_ship_motion`.
- */
-export function visibleActuatorExhaust(
-  ctx: SharedViewContext & {
-    db: { constructionFlightDirty: { shipId: { find(id: string): unknown } } };
-  },
-) {
-  const out: {
-    key: string;
-    shipId: string;
-    sourceId: string;
-    throttle: number;
-    redline: boolean;
-  }[] = [];
-  const jetsOf = jetsForViews(ctx.db);
-  for (const shipId of visibleShipIds(ctx)) {
-    const jets = jetsOf(shipId);
-    // Most ships fire nothing, and then nobody needs to know more about them.
-    if (!jets.length || ctx.db.constructionFlightDirty.shipId.find(shipId))
-      continue;
-    for (const jet of jets)
-      out.push({ key: `${shipId}/${jet.sourceId}`, shipId, ...jet });
-  }
-  return out;
-}
+/** The same with a row for each jet, for pages that were opened before `visible_ship_exhaust`. */
+export const visibleActuatorExhaust = (ctx: ExhaustContext) =>
+  visibleShipExhaust(ctx).flatMap(({ shipId, sources, levels, redline }) =>
+    sources.map((sourceId, i) => ({
+      key: `${shipId}/${sourceId}`,
+      shipId,
+      sourceId,
+      throttle: levels[i]! / EXHAUST_LEVELS,
+      redline,
+    })),
+  );
 export function visibleBodyMotion(ctx: SharedViewContext) {
   return bodyContacts(ctx).flatMap(({ body, motion }) =>
     motion ? [{ bodyId: body.id, ...projectMotion(motion) }] : [],

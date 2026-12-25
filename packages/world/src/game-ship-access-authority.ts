@@ -30,6 +30,7 @@ export interface GameShipAccessDatabase {
         workspaceId: string;
         revision: bigint;
         blueprintSha256: string;
+        blueprintId?: string;
       }
     >;
   };
@@ -212,7 +213,14 @@ function resolveOwnedAccess(
       ownerId: binding.owner.toHexString(),
       lifecycle: binding.lifecycle as "active" | "suspended",
     },
-    instance: { ...instance, ownerId: instance.owner.toHexString() },
+    // Named fields: copying the row would read the ship's plan (construction-instance-head.ts).
+    instance: {
+      id: instance.id,
+      ownerId: instance.owner.toHexString(),
+      revision: instance.revision,
+      blueprintSha256: instance.blueprintSha256,
+      blueprintId: instance.blueprintId,
+    },
     ship: { id: ship.id, ownerId: ship.owner.toHexString() },
     motion,
     deck,

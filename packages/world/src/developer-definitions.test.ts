@@ -1,6 +1,7 @@
 /** Definitions in developer mode (#876), against the real module. */
 import { beforeEach, describe, expect, test } from "vitest";
 import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
+import { offeredDrafts } from "./developer-definitions";
 import * as worldModule from "./index";
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
 import { sceneIssues, type Scene } from "@sidereal/scripting/rules";
@@ -254,6 +255,18 @@ describe("what differs", () => {
       ).map((d) => d.label),
     ).toEqual(["Container grid: Width"]);
   });
+});
+
+test("offers what a lost database had as drafts, and nothing the game ships anyway", () => {
+  const [id, gun] = Object.entries(LAB_WEAPONS)[0]!,
+    changed = { ...gun, damage: gun.damage + 1 };
+  expect([
+    ...offeredDrafts("weapon", { weapon: { [id]: gun, other: changed } }),
+  ]).toEqual([["other", changed]]);
+  expect(
+    offeredDrafts("weapon", { weapon: { [id]: changed } }).get(id),
+  ).toEqual(changed);
+  expect(offeredDrafts("item", { weapon: { [id]: changed } }).size).toBe(0);
 });
 
 describe("authored dialogues, quests, and reactions", () => {

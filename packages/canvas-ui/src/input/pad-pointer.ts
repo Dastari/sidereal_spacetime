@@ -12,7 +12,21 @@ const A = 0,
   LB = 4,
   LT = 6,
   RT = 7,
-  R3 = 11;
+  R3 = 11,
+  LEFT = 14,
+  RIGHT = 15;
+/** What a button types, alone and while LB is held in a place that is edited. */
+const TYPES: Readonly<Record<number, string>> = {
+  [X]: "KeyR",
+  [Y]: "KeyF",
+  [R3]: "KeyX",
+};
+const EDITS: Readonly<Record<number, string>> = {
+  [X]: "Delete",
+  [Y]: "KeyM",
+  [LEFT]: "Ctrl+KeyZ",
+  [RIGHT]: "Ctrl+Shift+KeyZ",
+};
 /** Pixels in one second, and wheel steps. */
 const SPEED = 900,
   ZOOM = 700;
@@ -33,6 +47,8 @@ type Pad = {
 export function createPadPointer(
   ui: Pick<CanvasUI, "canvas" | "ctx" | "scale" | "invalidate">,
   deadZone: () => number = () => 0.22,
+  /** Parts can be moved and taken out here, and steps undone. */
+  edits: () => boolean = () => false,
 ) {
   const { canvas } = ui;
   let at: { x: number; y: number } | undefined;
@@ -41,6 +57,9 @@ export function createPadPointer(
   let button: 0 | 2 | undefined;
   let readAt: number | undefined;
   const keys = new Set<string>();
+  /** What each held button types. Chosen when it goes down, so that LB pressed
+   * or let go later does not turn one thing into another. */
+  const typed = new Map<number, string>();
   /** Held since before this place was opened. */
   let armed = false;
 
@@ -64,15 +83,19 @@ export function createPadPointer(
           type === "pointerup" || button === undefined ? 0 : button ? 2 : 1,
       }),
     );
-  const key = (type: "keydown" | "keyup", code: string) =>
+  const key = (type: "keydown" | "keyup", stroke: string) => {
+    const code = stroke.split("+").at(-1)!;
     canvas.dispatchEvent(
       new KeyboardEvent(type, {
         code,
-        key: code.replace(/^Key/, "").toLowerCase(),
+        key: code.startsWith("Key") ? code.slice(3).toLowerCase() : code,
+        ctrlKey: stroke.includes("Ctrl+"),
+        shiftKey: stroke.includes("Shift+"),
         bubbles: true,
         cancelable: true,
       }),
     );
+  };
   const lift = () => {
     if (button === undefined) return;
     send("pointerup");
@@ -82,6 +105,7 @@ export function createPadPointer(
     lift();
     for (const code of keys) key("keyup", code);
     keys.clear();
+    typed.clear();
     if (shown) ui.invalidate();
     shown = armed = false;
     readAt = undefined;
@@ -95,7 +119,15 @@ export function createPadPointer(
         !!pad.buttons[i]?.pressed || (pad.buttons[i]?.value ?? 0) > 0.35;
       const used = new Set([X, Y, LB, LT, RT, R3]);
       if (!armed) armed = ![A, X, Y, LB, LT, RT].some(down);
-      if ([12, 13, 14, 15].some(down) && shown) {
+      for (const i of [X, Y, R3, LEFT, RIGHT])
+        if (!down(i)) typed.delete(i);
+        else if (armed && !typed.has(i))
+          typed.set(
+            i,
+            (down(LB) && edits() ? EDITS[i] : undefined) ?? TYPES[i] ?? "",
+          );
+      for (const i of [LEFT, RIGHT]) if (typed.get(i)) used.add(i);
+      if ([12, 13, LEFT, RIGHT].some((i) => down(i) && !used.has(i)) && shown) {
         lift();
         shown = false;
         ui.invalidate();
@@ -147,9 +179,7 @@ export function createPadPointer(
       const held = new Set<string>();
       for (const [code, axis, way] of DIRECTIONS)
         if ((axis ? ly : lx) * way > 0.5) held.add(code);
-      if (armed && down(X)) held.add("KeyR");
-      if (armed && down(Y)) held.add("KeyF");
-      if (armed && down(R3)) held.add("KeyX");
+      for (const code of typed.values()) if (code) held.add(code);
       for (const code of [...keys])
         if (!held.has(code)) {
           keys.delete(code);

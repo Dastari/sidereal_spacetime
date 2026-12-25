@@ -192,7 +192,8 @@ export function gameView<R, C extends ReadContext = ReadContext>(
   return (ctx: C): R[] => {
     quickIdentities(ctx.sender);
     leaveOutQueryBuilder();
-    return canReadGame(ctx) ? view(placedContext(ctx)) : [];
+    const placed = placedContext(ctx);
+    return canReadGame(placed) ? view(placed) : [];
   };
 }
 export function clearOwner(

@@ -233,6 +233,32 @@
       "sha256": "82cf07b6889036968bd95f1ba16a03249034b8ff393baecca7d0c557b84e97e6"
     }
   },
+  "gate-charge": {
+    "channels": 1,
+    "count": 1,
+    "frames": 264000,
+    "mp3": {
+      "bytes": 55700,
+      "sha256": "03f9dcb332af4f1ca5ee90dd5beb11826efe730a87046b195d7c7568086a4c4a"
+    },
+    "opus": {
+      "bytes": 48308,
+      "sha256": "6d7c600b3f8d14a21d32e646b3bde53b70c9d204248b8039da07dbe6850c67e3"
+    }
+  },
+  "gate-charge-ring": {
+    "channels": 1,
+    "count": 1,
+    "frames": 340800,
+    "mp3": {
+      "bytes": 71540,
+      "sha256": "514d6b52ec2fee8ebfbd50374c477d8a9be704477f86441ab9a76e66dfbacf44"
+    },
+    "opus": {
+      "bytes": 61671,
+      "sha256": "70ea3062ae40800bc84de8f4f674eea78a08a73f898df1b477943eafe23301a0"
+    }
+  },
   "hull-hit": {
     "channels": 1,
     "count": 4,

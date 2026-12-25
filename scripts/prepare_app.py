@@ -424,6 +424,10 @@ def _celestial_files(root: Path, name: str) -> dict[str, Path]:
             files.pop(f"{kit['revision']}/provenance.json", None)
             packed = kit["kitURL"].removeprefix("/reviewed-planets/")
             files[packed] = ROOT / ".runtime/planet-packs" / packed
+            # The game loads the WebP beside each PNG, see art_library/planet_pictures.py.
+            for path in [name for name in files
+                         if name.startswith(f"{kit['revision']}/") and name.endswith(".png")]:
+                del files[path]
     return files
 
 

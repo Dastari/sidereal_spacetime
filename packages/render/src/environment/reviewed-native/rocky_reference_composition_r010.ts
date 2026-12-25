@@ -39,6 +39,21 @@ const rimSites = [
   [1.21, 0.89, 0.09, 0.099, 0.97],
 ] as const;
 
+/** Eight faces of the small crater have a finish that nothing else here uses.
+ * As part of its sunlit rim they do not ask for a draw of their own. */
+function rimmed(
+  mesh: ReviewedComposerInput["variants"][number],
+): ReviewedComposerInput["variants"][number] {
+  return mesh.name === "crater-small"
+    ? {
+        ...mesh,
+        triangleMaterials: Array.from(mesh.triangleMaterials, (role) =>
+          role === 5 ? 1 : role,
+        ),
+      }
+    : mesh;
+}
+
 /** Native battered regions retain their two crater cavities. Keep narrow
  * seams on the opposing shelves, clear of the depressions and their rims. */
 export function composeRockyReference(
@@ -50,12 +65,11 @@ export function composeRockyReference(
   // The deepest bowl is 0.44 × 0.37 deep. The ground triangles still
   // enclose radius 0.835. At the smallest chart scale (0.39) the district
   // undersides at -0.43 cannot reach radius 0.833.
+  const exposed = exposedRelief(kit, (name) =>
+    name.startsWith("battered-region-") ? -0.429 : undefined,
+  );
   const { emit, finish } = reliefAssembly(
-    diagnostic
-      ? kit
-      : exposedRelief(kit, (name) =>
-          name.startsWith("battered-region-") ? -0.429 : undefined,
-        ),
+    diagnostic ? kit : { ...exposed, variants: exposed.variants.map(rimmed) },
   );
   const random = seeded(seed),
     phase = random() * Math.PI * 2;
@@ -127,6 +141,46 @@ export function composeRockyReference(
           spin: angle + (debris() - 0.5) * 0.54,
         },
       );
+    }
+  }
+  if (!diagnostic) {
+    // The widest plains lie between the regions (#240). Give each a young
+    // crater of the kit with broken ledges thrown up around its rim. Bases
+    // reach below the lowest shelf, so nothing floats where the ground dips.
+    const taken = regions.flatMap(({ frame, pit }) => [frame.n, pit]);
+    const sites = Array.from({ length: 192 }, (_, i) =>
+      globeAnchor(i, 192, phase + 0.73),
+    );
+    const young = seeded(seed ^ 0x6b1d5);
+    for (let i = 0; i < 7; i++) {
+      const near = (p: Vec) =>
+        Math.max(...taken.map((t) => t[0] * p[0] + t[1] * p[1] + t[2] * p[2]));
+      const site = sites.reduce((a, b) => (near(b) < near(a) ? b : a));
+      taken.push(site);
+      const frame = reliefFrame(site, young() * Math.PI * 2);
+      const scale = 0.27 + 0.1 * young();
+      emit("crater-small", "young-crater-" + i, {
+        frame,
+        scale,
+        height: scale * 0.8,
+        offset: [0, 0, 0.052],
+      });
+      for (let k = 0; k < 4; k++) {
+        const angle = (k + 0.3 + 0.5 * young()) * (Math.PI / 2),
+          reach = scale * (0.62 + 0.42 * young()),
+          ledge = young() < 0.6;
+        emit(
+          ledge ? "fractured-shelf" : "angular-outcrops",
+          "young-ejecta-" + i + "-" + k,
+          {
+            frame,
+            scale: (ledge ? 0.075 : 0.1) * (0.8 + 0.5 * young()),
+            height: (ledge ? 0.27 : 0.17) * (0.8 + 0.6 * young()),
+            offset: [Math.cos(angle) * reach, Math.sin(angle) * reach, 0.046],
+            spin: angle + Math.PI / 2,
+          },
+        );
+      }
     }
   }
   return finish();

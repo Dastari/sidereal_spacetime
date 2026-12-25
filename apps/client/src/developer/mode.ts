@@ -200,6 +200,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     false;
   ui.reducedMotion = still;
   ui.padPoints = () => true;
+  ui.padEdits = true;
   const renderer = host.renderer()!,
     feed = createDeveloperFeed(),
     benchStore = new SharedWorldStore(),

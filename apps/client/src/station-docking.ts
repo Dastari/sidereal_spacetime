@@ -55,14 +55,13 @@ import { activeCharacter } from "./character-roster";
 import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
 import { logicDoorStates, publishedExteriorModels } from "./eva";
 import { deliveriesAtDock } from "./delivery-ships";
+import { around, planOf } from "./station-near";
 import { createOperationId } from "./operation-id";
 
 /** The panel shows within this distance of a station (m). */
 const PANEL_RANGE_M = 2500;
 type Db = DbConnection["db"];
 type Host = NonNullable<ReturnType<Db["visibleStations"]["stationId"]["find"]>>;
-
-const planOf = (host: Host) => hostedStation(host)?.plan;
 
 const profiles = new Map<string, ShipDockProfile | null>();
 /** A ship's hull and the airlocks that can open, from its published exterior. */
@@ -108,36 +107,6 @@ function traffic(db: Db, stationId: string, ownShipId: string): BerthTraffic {
     else if (row.shipId !== ownShipId || !ownShipId) taken.add(row.berthId);
   }
   return { taken, closed };
-}
-
-/** The ship the player is on, or came from, with the station that matters to it. */
-function around(db: Db) {
-  const actor = activeCharacter(db);
-  if (!actor?.connected) return;
-  const visit = [...db.ownStationVisit.iter()].find(
-    (row) => row.characterId === actor.id,
-  );
-  const shipId = visit?.returnShipId ?? actor.shipId;
-  const claim = db.ownStationBerth.shipId.find(shipId);
-  const motion = db.visibleShipMotion.shipId.find(shipId);
-  let host: Host | undefined,
-    rangeM = Infinity;
-  const wanted = visit?.stationId ?? claim?.stationId;
-  for (const row of db.visibleStations.iter()) {
-    const plan = planOf(row);
-    // The halves of a jump gate have no berths; `jump-gate.ts` shows them.
-    if (!plan?.berths.length || (wanted && row.stationId !== wanted)) continue;
-    const distance = motion
-      ? stationOutlineDistance(plan, worldToStation(row, [motion.x, motion.y]))
-      : 0;
-    if (distance >= rangeM) continue;
-    host = row;
-    rangeM = distance;
-  }
-  const plan = host && planOf(host);
-  return host && plan
-    ? { actor, visit, shipId, claim, motion, host, plan, rangeM }
-    : undefined;
 }
 
 /** The server's clock (s), read from the newest time in what it sent: at most a message behind. */

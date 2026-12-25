@@ -4,6 +4,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Scene } from "@babylonjs/core/scene";
+import { rockKind, rockResolution } from "@sidereal/sim/rock-pieces";
 import { setMeshRole } from "../mesh-roles";
 import { createStaticAsteroidInstances } from "./asteroid-instances";
 import type { RockGeometry } from "./asteroid-crystal";
@@ -30,25 +31,11 @@ export function asteroidMesh(data: RockGeometry, material: StandardMaterial) {
   return mesh;
 }
 
-const SHAPES = [
-  "cratered",
-  "boulder",
-  "binary",
-  "ridge",
-  "boulder",
-  "dumbbell",
-  "cratered",
-  "ridge",
-] as const;
 /** Which of the few rocks a body is. The one a mining beam cuts is built from the same (`../mining`). */
-export function rockRecipe(body: { seed: number; appearance?: string }) {
-  const seed = Math.imul(body.seed ^ (body.seed >>> 16), 0x9e3779b1) >>> 29;
-  return {
-    seed,
-    mineral: asteroidMineral(body.appearance),
-    shape: SHAPES[seed]!,
-  };
-}
+export const rockRecipe = (body: { seed: number; appearance?: string }) => ({
+  ...rockKind(body.seed),
+  mineral: asteroidMineral(body.appearance),
+});
 
 // Lazy, per-scene, shared by the entire field. Even on long flights only
 // eight silhouettes x four resolutions x two looks exist. Bodies keep independent poses.
@@ -69,7 +56,7 @@ export function createAsteroidField(
     // Public visible vein appearance only. Never unrolled loot or damage masks.
     const { mineral, seed, shape } = rockRecipe(body);
     const resolution =
-      lod === 2 ? 8 : lod === 1 ? 14 : body.radius < 8 ? 20 : 32;
+      lod === 2 ? 8 : lod === 1 ? 14 : rockResolution(body.radius);
     const key = `${mineral}-${resolution * 8 + seed}`;
     let create = cache.get(key);
     if (!create) {

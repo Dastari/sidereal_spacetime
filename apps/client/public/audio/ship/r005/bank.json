@@ -1,0 +1,28 @@
+{
+  "cutter-bite": {
+    "count": 4,
+    "frames": 35520,
+    "channels": 1,
+    "opus": {
+      "sha256": "024483728b5ba0c12e5e3a499ed38c3bc8bf0360eadb8f324b8e7bad080c7a6e",
+      "bytes": 27292
+    },
+    "mp3": {
+      "sha256": "4efd6e95e8eadf4b78127746b6bbf40c52ebcc26396daf535d2b6d40bd82f9a0",
+      "bytes": 30260
+    }
+  },
+  "ore-split": {
+    "count": 4,
+    "frames": 29760,
+    "channels": 1,
+    "opus": {
+      "sha256": "84b5591b7730d101672e7d1a97ff6823cacd7bd30b964e2d177d8c6f49a35666",
+      "bytes": 21348
+    },
+    "mp3": {
+      "sha256": "4d0244411efa56f0f7ef4c52b0ee56a23dc0546f3973d6ec8db74bbfed3ddd2f",
+      "bytes": 25460
+    }
+  }
+}

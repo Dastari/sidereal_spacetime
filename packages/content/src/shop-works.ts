@@ -12,6 +12,7 @@ export const WORKS_SHELF: Readonly<Record<string, number>> = {
   "nickel-ore": 300,
   silica: 100,
   "carbonaceous-rock": 200,
+  "raw-scrap": 300,
   "nickel-ingot": 760,
   "polymer-resin": 200,
 };
@@ -23,12 +24,13 @@ export interface StationWork {
   /** Units out of ten, as in the recipes. */
   readonly gives: number;
 }
-/** What the smelter of a station does with the ore that players sold it. Rock goes through the
- * refinery and the polymer plant as well. */
+/** What the smelter of a station does with the ore that players sold it. Scrap goes through its
+ * recycler, rock through the refinery and the polymer plant as well. */
 export const STATION_WORKS: readonly StationWork[] = [
   { from: "iron-ore", to: "iron-ingot", gives: 8 },
   { from: "copper-ore", to: "copper-cathode", gives: 8 },
   { from: "nickel-ore", to: "nickel-ingot", gives: 7 },
+  { from: "raw-scrap", to: "iron-ingot", gives: 7 },
   { from: "silica", to: "glass", gives: 9 },
   { from: "carbonaceous-rock", to: "polymer-resin", gives: 7 },
 ];

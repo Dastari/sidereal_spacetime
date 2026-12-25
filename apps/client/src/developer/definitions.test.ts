@@ -207,6 +207,19 @@ describe("the room for definitions", () => {
     await settle();
     expect(JSON.parse(b.rows[0]!.draft!)).toMatchObject({ damage: damage + 1 });
   });
+  it("stores a copy from the project's files before it publishes it", async () => {
+    const b = bench(),
+      copy = stableStringify({ ...values(GUN), damage: 77 });
+    // The server offers it as a draft and has no row of its own yet.
+    b.rows[0] = { ...b.rows[0]!, draft: copy };
+    await start(b);
+    expect(b.draw().form!.discard).toBeUndefined();
+    expect(b.calls.saveDefinition).not.toHaveBeenCalled();
+    b.draw().form!.publish!.run();
+    await review(b);
+    expect(b.calls.saveDefinition).toHaveBeenCalledTimes(1);
+    expect(b.rows[0]).toMatchObject({ published: copy, current: 2 });
+  });
   it("keeps what cannot be saved over a reload, and says why", async () => {
     const b = bench();
     await start(b);

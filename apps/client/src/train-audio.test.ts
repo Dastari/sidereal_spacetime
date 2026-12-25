@@ -11,7 +11,7 @@ function rows(change: Record<string, unknown> = {}): Work {
     holes: 0,
     beams: [],
     veins: [],
-    chunks: new Set(),
+    chunks: new Map(),
     holds: new Map([["hold", 1n]]),
     ...change,
   } as unknown as Work;
@@ -25,7 +25,7 @@ it("hears only the local mining pass, even if the beam stops on the last unit", 
   const play = vi.fn(),
     work = createWorkSounds(play);
   const before = rows({
-    chunks: new Set(["rock"]),
+    chunks: new Map([["rock", {}]]),
     beams: [{ rockId: "x" }],
     veins: [{ rockId: "x", remainingUnits: 1 }],
   });
@@ -126,10 +126,72 @@ it("uses one swarm for all drones and stops it when paused", () => {
 it("waits for the hold when a chunk leaves view, including after the beam stops", () => {
   const play = vi.fn(),
     work = createWorkSounds(play);
-  work(s, rows({ chunks: new Set(["c"]) }));
+  work(s, rows({ chunks: new Map([["c", {}]]) }));
   work(s, rows());
   expect(play).not.toHaveBeenCalled();
-  work(s, rows({ chunks: new Set(["d"]) }));
+  work(s, rows({ chunks: new Map([["d", {}]]) }));
   work(s, rows({ holds: new Map([["hold", 2n]]) }));
   expect(play.mock.calls.map((c) => c[0])).toEqual(["ore-catch"]);
+});
+
+it("separates tool contact, chipping and the last visible fragment from discovery loss", () => {
+  const beam = { rockId: "r", rockX: 10, rockY: 0, radius: 8 };
+  const cut = (remainingUnits: number) =>
+    rows({
+      beams: [beam],
+      veins: [{ rockId: "r", remainingUnits, systemId: "home" }],
+    });
+  const fragment = (x: number) =>
+    rows({ chunks: new Map([["p", { id: "p", x, y: 0, systemId: "home" }]]) });
+  const play = vi.fn(),
+    work = createWorkSounds(play);
+  work(s, rows());
+  work(s, cut(10));
+  work(s, cut(10));
+  work(s, cut(5));
+  work(s, fragment(24));
+  expect(play.mock.calls.map((c) => c[0])).toEqual([
+    "cutter-bite",
+    "ore-split",
+    "vein-break",
+  ]);
+  for (const after of [rows(), fragment(80)]) {
+    const join = createWorkSounds(play);
+    play.mockClear();
+    join(s, cut(5));
+    join(s, after);
+    expect(play).not.toHaveBeenCalled();
+  }
+});
+
+it("hears a rock break into parts, a part break again and a part leave a rock that stays", () => {
+  const vein = (rockId: string, remainingUnits: number) => ({
+      ...{ rockId, remainingUnits, systemId: "home" },
+    }),
+    heard = (from: string, before: unknown[], after: unknown[]) => {
+      const play = vi.fn(),
+        work = createWorkSounds(play),
+        beams = [{ rockId: from, rockX: 10, rockY: 0, radius: 8 }];
+      work(s, rows({ beams, veins: before }));
+      play.mockClear();
+      work(s, rows({ beams, veins: after }));
+      return play.mock.calls.map((c) => c[0]);
+    };
+  expect(
+    heard("r", [vein("r", 90)], [vein("r~0.0", 50), vein("r~0.1", 35)]),
+  ).toEqual(["vein-break"]);
+  expect(heard("r~0.1", [vein("r~0.1", 35)], [vein("r~0.1.0", 20)])).toEqual([
+    "vein-break",
+  ]);
+  expect(
+    heard("r", [vein("r", 900)], [vein("r", 700), vein("r~3.0", 195)]),
+  ).toEqual(["vein-break"]);
+  // A neighbour whose name begins alike, or a part seen before, is no break.
+  expect(
+    heard(
+      "r~0.1",
+      [vein("r~0.1", 35), vein("r~0.2", 9)],
+      [vein("r~0.1", 30), vein("r~0.2", 9), vein("r~0.12", 9)],
+    ),
+  ).toEqual(["ore-split"]);
 });

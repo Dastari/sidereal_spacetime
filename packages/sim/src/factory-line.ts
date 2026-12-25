@@ -21,8 +21,10 @@ export const TICK_MICROS = BigInt(TICK_MS) * 1000n;
 /** Most steps in one go. A line that needs more is finished in a later call. */
 export const STEP_BUDGET = 8000;
 /** The same for the timer of a line, which nobody waits for: a world step should not
- * wait for it either. About 25 ms. */
-export const WAKE_BUDGET = 2000;
+ * wait for it either. A step costs more with every machine and belt, so a long line
+ * goes on in more and smaller parts. About 25 ms for four machines, and for sixteen. */
+export const wakeBudget = ({ machines }: { machines: readonly unknown[] }) =>
+  Math.round((2000 * 4) / Math.max(4, machines.length));
 /** Long enough for any finite stock. */
 const FOREVER = 400 * 24 * 3600 * (1000 / TICK_MS);
 const PLANT_TICKS = 1000 / TICK_MS;

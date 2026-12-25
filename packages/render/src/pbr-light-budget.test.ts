@@ -338,7 +338,8 @@ test("import completion cannot compile over-budget PBR before the first frame", 
   }
   expect(material.maxSimultaneousLights).toBe(8);
   expect(late.maxSimultaneousLights).toBe(8);
-  expect(ordinary.maxSimultaneousLights).toBe(13);
+  // A plain material too: its program text holds one block per allowed light.
+  expect(ordinary.maxSimultaneousLights).toBe(8);
   expect(dirty).toHaveBeenCalledTimes(1);
   late.maxSimultaneousLights = 13;
   expect(dirty).toHaveBeenCalledTimes(1);
