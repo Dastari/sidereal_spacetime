@@ -1,6 +1,7 @@
 """Import approved score packages. Usage: import_phrases.py <partner release folder>.
 
-The paired recordings and note-based station bank are left unchanged.
+Then format packages/render/src/music-catalogue.json with Prettier and run
+pack_ci.py --phrases. The recording scores and station bank stay unchanged.
 """
 import hashlib
 import json
@@ -57,4 +58,3 @@ def install(track, package, score, start):
 install('06-theme-finale-v02b', '06-theme-X', '06-theme.song.json', 1.845)
 install('19-riff-combat-v02', '19-combat-Y', 'adaptive.json', 0)
 catalogue.write_text(json.dumps(rows, indent=2, ensure_ascii=False) + '\n')
-
