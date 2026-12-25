@@ -283,7 +283,7 @@ export function addThing(
     ...{ id, name: `New ${kind}`, kind, radius, x: at.x, y: at.y },
     height: lying(radius),
     appearance: look.id,
-    seed: "seed" in look ? look.seed : 1,
+    seed: look.seed ?? 1,
     parentId:
       kind === "star"
         ? null

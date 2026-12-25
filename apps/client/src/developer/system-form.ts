@@ -517,7 +517,7 @@ export function bodyGroups(
               const look = looks.find((a) => a.id === id);
               if (!look) return;
               b.appearance = id;
-              if ("seed" in look) b.seed = look.seed;
+              if (look.seed !== undefined) b.seed = look.seed;
             }),
         },
         {

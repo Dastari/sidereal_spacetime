@@ -375,7 +375,11 @@ export function putSystemMap(
       throw new SenderError("Choose an approved Genesis asset");
     if (asset && (b.kind === "star") !== (asset.kind === "star"))
       throw new SenderError("Genesis asset must match the celestial type");
-    if (asset?.kind === "star" && b.seed !== undefined && b.seed !== asset.seed)
+    if (
+      asset?.seed !== undefined &&
+      b.seed !== undefined &&
+      b.seed !== asset.seed
+    )
       throw new SenderError(
         "The authored star uses its fixed composition seed",
       );

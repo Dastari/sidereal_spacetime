@@ -1,0 +1,72 @@
+#!/usr/bin/env node
+/** Pictures of stars from `stars.html`, one browser for all of them.
+ *   node scripts/prefab-render-harness/stars-capture.mjs --out DIR --looks looks.json [--w 960 --h 540] [--api webgpu]
+ * `looks.json`: { "name": { appearance, radius, camera, ... } }, see `Look` in stars.ts. */
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { cdp, launchChrome, sleep, startHarness } from "./cdp.mjs";
+
+const args = process.argv.slice(2),
+  opt = (name, other) => {
+    const at = args.indexOf(name);
+    return at < 0 ? other : args[at + 1];
+  };
+const out = resolve(opt("--out", "output/stars")),
+  looks = JSON.parse(readFileSync(opt("--looks"), "utf8")),
+  only = opt("--only")?.split(","),
+  W = Number(opt("--w", 960)),
+  H = Number(opt("--h", 540)),
+  port = Number(opt("--port", 5437));
+mkdirSync(out, { recursive: true });
+const vite = await startHarness(port),
+  { chrome, endpoint } = await launchChrome(W, H);
+try {
+  const session = await cdp(endpoint),
+    { targetId } = await session.send("Target.createTarget", {
+      url: "about:blank",
+    }),
+    { sessionId } = await session.send("Target.attachToTarget", {
+      targetId,
+      flatten: true,
+    }),
+    page = (method, params) => session.send(method, params, sessionId),
+    run = async (expression) => {
+      const { result, exceptionDetails: bad } = await page("Runtime.evaluate", {
+        ...{ expression, awaitPromise: true, returnByValue: true },
+      });
+      if (bad) throw Error(bad.exception?.description ?? bad.text);
+      return result.value;
+    };
+  session.on((m) => {
+    if (m.method === "Runtime.exceptionThrown")
+      console.error(m.params.exceptionDetails.exception?.description);
+  });
+  await page("Runtime.enable");
+  await page("Page.enable");
+  await page("Emulation.setDeviceMetricsOverride", {
+    ...{ width: W, height: H, deviceScaleFactor: 1, mobile: false },
+  });
+  const api = opt("--api");
+  await page("Page.navigate", {
+    url: `http://127.0.0.1:${port}/stars.html?${api ? `api=${api}` : ""}`,
+  });
+  for (let i = 0; !(await run("!!window.stars?.ready")); i++) {
+    if (i > 600) throw Error("The page did not start");
+    await sleep(250);
+  }
+  const costs = {};
+  for (const [name, look] of Object.entries(looks)) {
+    if (only && !only.some((o) => name.startsWith(o))) continue;
+    const began = Date.now();
+    costs[name] = await run(`stars.look(${JSON.stringify(look)})`);
+    const { data } = await page("Page.captureScreenshot", { format: "png" });
+    writeFileSync(join(out, `${name}.png`), Buffer.from(data, "base64"));
+    console.log(name, JSON.stringify(costs[name]), `${Date.now() - began} ms`);
+  }
+  writeFileSync(join(out, "costs.json"), JSON.stringify(costs, null, 2));
+  session.close();
+} finally {
+  chrome.kill();
+  vite?.kill();
+}
+process.exit(0);

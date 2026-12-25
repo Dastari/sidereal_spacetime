@@ -1,0 +1,385 @@
+import type { Scene } from "@babylonjs/core/scene";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { StarLook } from "@sidereal/content/stars";
+import { noise } from "./shaders";
+import { nearest, planeFor, quadVertex, type StarPart } from "./stellar-parts";
+import { starTiles } from "./stellar-tiles";
+
+export const SPOTS = 6;
+/** How far the light round a sun reaches, in its radii. */
+export const CORONA_REACH = 2.6;
+/** From this size on the screen (pixels, half of it) the plates are seen one by one. */
+const TILES_FROM = 110;
+const COLOURS = ["deep", "body", "core", "corona"] as const;
+
+/** The middle of the star is at zero and its radius is one, for every part. */
+const own = /* glsl */ `
+uniform vec3 eye;uniform float time;uniform float wild;
+uniform vec3 deep;uniform vec3 body;uniform vec3 core;uniform vec3 corona;
+`;
+const surfaceShared = /* glsl */ `
+uniform vec4 spots[${SPOTS}];
+/** How cool it is at p: 1 in the middle of a spot, about .5 in its frayed border. */
+float cool(vec3 p){
+ float c=0.;
+ for(int i=0;i<${SPOTS};i++){
+  float r=spots[i].w;
+  if(r<=0.)continue;
+  float d=length(p-spots[i].xyz)/r;
+  c=max(c,(1.-smoothstep(.42,.6,d))*.5+(1.-smoothstep(.8,1.12,d))*.5);
+ }
+ return c;
+}
+`;
+const surfaceVertex = /* glsl */ `
+precision highp float;
+attribute vec3 position;attribute vec3 normal;attribute vec2 uv;
+uniform mat4 world;uniform mat4 viewProjection;uniform float plates;
+varying vec3 vP;varying vec3 vRel;varying vec4 vPlate;
+${own}${noise}${surfaceShared}
+void main(){
+ // One value for the whole plate: it swells up, bright, and sinks back.
+ float h=uv.y,swell=.5+.5*sin(time*(.35+h*.75)+h*41.);
+ float wave=noise3(normal*6.+vec3(time*.07,h,-time*.05));
+ float heat=clamp(wave*.85+swell*.42-.18,0.,1.);
+ float dark=cool(normalize(normal+(h-.5)*.02));
+ float lift=plates*(.004+.03*heat*(1.-dark)-.012*dark)*step(uv.x,.9)-.006*plates*step(.9,uv.x);
+ vP=position;vPlate=vec4(uv.x,heat,dark,h);
+ vec4 at=world*vec4(normalize(position)*(1.+lift),1.);
+ vRel=mat3(world)*(normalize(position)*(1.+lift))/length(world[0].xyz);
+ gl_Position=viewProjection*at;
+}`;
+const surfaceFragment = /* glsl */ `
+precision highp float;
+varying vec3 vP;varying vec3 vRel;varying vec4 vPlate;
+uniform float plates;
+${own}${noise}${surfaceShared}
+void main(){
+ vec3 p=normalize(vP);
+ // Slow rivers that carry everything along.
+ vec3 w=vec3(noise3(p*2.3+time*.021),noise3(p*2.3+7.3-time*.017),noise3(p*2.3+13.9+time*.013))-.5;
+ vec3 q=p+w*.34;
+ float px=length(fwidth(p));
+ float broad=noise3(q*6.+vec3(time*.05,0.,-time*.04));
+ // Cells of cells: bright middles with thin dark borders.
+ float cell=noise3(q*21.+vec3(0.,time*.13,time*.09));
+ float grain=mix(.5,noise3(q*62.-vec3(time*.2,0.,time*.23)),1.-smoothstep(.006,.016,px));
+ float heat=broad*.62+cell*.38;
+ heat=mix(heat,vPlate.y*.6+broad*.4,plates*.72)+(grain-.5)*.24;
+ // Thin veins of the hottest matter.
+ float vein=1.-abs(noise3(q*4.7+w*2.+vec3(-time*.03))*2.-1.);
+ vein=pow(clamp(vein,0.,1.),9.);
+ float vein2=1.-abs(noise3(q*11.3+4.1+time*.04)*2.-1.);
+ vein+=pow(clamp(vein2,0.,1.),12.)*.5*smoothstep(.4,.7,broad);
+ // The border of a spot is frayed by the cells.
+ float dark=mix(cool(normalize(p+(cell-.5)*.05+w*.03)),vPlate.z,plates*.5);
+ float hot=clamp((heat-.5)*2.1+.5,0.,1.);
+ vec3 c=mix(deep,body,smoothstep(.02,.52,hot));
+ c=mix(c,core,smoothstep(.62,1.05,hot)*.75);
+ c+=core*vein*(1.-dark)*.55;
+ // The seams between the plates glow where it is hot and are dark where it is not.
+ float seam=smoothstep(.8,1.,vPlate.x)*plates;
+ c=mix(c,mix(deep,core*1.05,smoothstep(.38,.72,hot+vein*.4)),seam*.62*(1.-dark));
+ // A bright, restless ring round each spot.
+ float ring=smoothstep(.02,.3,dark)*(1.-smoothstep(.3,.62,dark));
+ c=mix(c,deep*.55,smoothstep(.3,.62,dark));
+ c=mix(c,deep*.09,smoothstep(.72,1.,dark));
+ c+=core*ring*.3*(.4+cell);
+ float mu=clamp(dot(normalize(eye-vRel),normalize(vRel)),0.,1.);
+ // Darker and redder towards the edge, which makes a ball of it, then a thin burning line.
+ c*=mix(mix(corona,vec3(1.),.12)*.62,vec3(1.),smoothstep(0.,.75,mu));
+ c+=mix(corona,core,.35)*pow(1.-mu,5.)*.85;
+ gl_FragColor=vec4(c,1.);
+}`;
+
+const coronaFragment = /* glsl */ `
+precision highp float;varying vec3 vRel;
+${own}${noise}${nearest}
+/** Matter that streams away from the edge without ever stretching: two turns of it, one fading in. */
+float stream(vec3 dir,float b,float k,float v){
+ float t=time*v,a=fract(t),c=fract(t+.5);
+ float one=noise3(dir*k*(1.+(b-1.)*.7)*(1.3-a*.42)+floor(t)*3.7);
+ float two=noise3(dir*k*(1.+(b-1.)*.7)*(1.3-c*.42)+floor(t+.5)*3.7+9.);
+ return mix(one,two,abs(a*2.-1.));
+}
+void main(){
+ vec4 n=nearest(eye,vRel);
+ float b=n.w,h=b-1.;
+ if(b>${CORONA_REACH.toFixed(1)}||h<-.05)discard;
+ vec3 dir=n.xyz;h=max(h,0.);
+ float slow=noise3(dir*3.1+time*.025),fine=noise3(dir*8.5-time*.04);
+ // Tongues of fire: some places burn high, most of them low.
+ float high=.035+(.05+.26*pow(slow,3.)*2.2)*(.35+.65*wild);
+ float lick=stream(dir,b,17.,.42),lash=stream(dir,b,41.,.7);
+ float body_=lick*.65+lash*.35;
+ float tongue=smoothstep(.0,.24,body_-.16-.52*h/high)*(1.-smoothstep(high*.5,high*1.9,h));
+ // Long soft rays.
+ float ray=slow*.55+fine*.45;
+ float rays=exp(-h*(4.6-3.*ray))*ray*ray*1.05;
+ float halo=exp(-h*8.)*.34;
+ float line=exp(-h*46.);
+ float end=1.-smoothstep(1.55,${CORONA_REACH.toFixed(1)},b);
+ vec3 c=corona*(rays*.62+halo+tongue*1.15)*end;
+ c+=core*(line*.8+tongue*tongue*exp(-h/high*1.6)*.75)*end;
+ gl_FragColor=vec4(c,1.);
+}`;
+
+const arcVertex = /* glsl */ `
+precision highp float;
+attribute vec3 position;attribute vec3 normal;attribute vec2 uv;attribute vec2 uv2;
+uniform mat4 world;uniform mat4 viewProjection;
+varying vec4 vArc;varying float vLife;
+${own}${noise}
+void main(){
+ // Each group of arcs grows out of the surface, stands a while and thins out.
+ float turn=time/(17.+uv2.y*9.)+uv2.y,life=fract(turn);
+ float grow=smoothstep(0.,.3,life);
+ vLife=smoothstep(0.,.12,life)*(1.-smoothstep(.62,1.,life))*(.45+.55*wild);
+ vec3 foot=normalize(position);
+ float h=length(position)-1.;
+ vec3 p=foot*(1.+h*(.25+.75*grow));
+ vec3 sway=vec3(noise3(position*5.+time*.22),noise3(position*5.+8.+time*.19),noise3(position*5.+17.-time*.2))-.5;
+ p+=sway*.11*h/(h+.12);
+ vec3 rel=mat3(world)*p/length(world[0].xyz);
+ vec3 along=normalize(mat3(world)*normal);
+ vec3 side=cross(along,normalize(eye-rel));
+ float wide=(.007+.011*uv2.x)*(1.+h*2.2);
+ rel+=side/max(length(side),.05)*uv.y*wide;
+ vArc=vec4(uv,uv2);
+ gl_Position=viewProjection*vec4(world[3].xyz+rel*length(world[0].xyz),1.);
+}`;
+const arcFragment = /* glsl */ `
+precision highp float;varying vec4 vArc;varying float vLife;
+${own}${noise}
+void main(){
+ float s=vArc.x,x=vArc.y;
+ float thread=1.-x*x;
+ // Fire runs up from both feet and rains down over the top.
+ float up=min(s,1.-s);
+ float run=noise3(vec3(up*26.-time*1.1,vArc.z*31.,x*1.4+vArc.w*9.));
+ float knots=smoothstep(.25,.8,run);
+ float heat=exp(-up*7.)*.7+knots*.75;
+ vec3 c=mix(corona,core,clamp(heat*thread*.8,0.,1.));
+ gl_FragColor=vec4(c*thread*thread*(.22+heat)*vLife,1.);
+}`;
+
+/** A row of numbers that is always the same for a star. */
+function dice(seed: number) {
+  let state = (seed ^ 0x9e3779b9) >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return (state >>> 8) / 0xffffff;
+  };
+}
+/** Spots lie in pairs on both sides of the middle, and the arcs of fire go from one to the other. */
+export function starSpots(seed: number) {
+  const next = dice(seed);
+  return Array.from({ length: SPOTS / 2 }, (_, i) => {
+    const long = i * 2.399963 + next() * 0.9,
+      lat = (i % 2 ? -1 : 1) * (0.16 + next() * 0.42),
+      apart = 0.16 + next() * 0.13,
+      tilt = (next() - 0.5) * 0.12,
+      size = 0.1 + next() * 0.09,
+      at = (a: number, b: number) =>
+        new Vector3(
+          Math.cos(b) * Math.cos(a),
+          Math.sin(b),
+          Math.cos(b) * Math.sin(a),
+        );
+    return [
+      { at: at(long - apart, lat + tilt), size },
+      { at: at(long + apart, lat - tilt), size: size * (0.55 + next() * 0.3) },
+    ] as const;
+  });
+}
+function arcMesh(scene: Scene, name: string, seed: number) {
+  const next = dice(seed + 77),
+    positions: number[] = [],
+    normals: number[] = [],
+    uvs: number[] = [],
+    uvs2: number[] = [],
+    indices: number[] = [],
+    STEPS = 22;
+  const arc = (
+    a: Vector3,
+    b: Vector3,
+    high: number,
+    lean: Vector3,
+    group: number,
+  ) => {
+    const first = positions.length / 3,
+      thick = next(),
+      points = Array.from({ length: STEPS + 1 }, (_, i) => {
+        const s = i / STEPS,
+          rise = Math.pow(4 * s * (1 - s), 0.62);
+        return Vector3.Lerp(a, b, s)
+          .add(lean.scale(rise * high))
+          .normalize()
+          .scale(0.985 + rise * high);
+      });
+    points.forEach((p, i) => {
+      const along = points[Math.min(STEPS, i + 1)]!.subtract(
+        points[Math.max(0, i - 1)]!,
+      ).normalize();
+      for (const side of [-1, 1]) {
+        positions.push(p.x, p.y, p.z);
+        normals.push(along.x, along.y, along.z);
+        uvs.push(i / STEPS, side);
+        uvs2.push(thick, group);
+      }
+      if (i < STEPS) {
+        const v = first + i * 2;
+        indices.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+      }
+    });
+  };
+  const jump = (size: number) =>
+    new Vector3(next() - 0.5, next() - 0.5, next() - 0.5).scale(size);
+  starSpots(seed).forEach(([a, b], i) => {
+    const group = i / 3 + next() * 0.12,
+      lean = jump(1.1);
+    for (let k = 0; k < 7; k++)
+      arc(
+        a.at.add(jump(0.09)).normalize(),
+        b.at.add(jump(0.09)).normalize(),
+        0.1 + next() * 0.26,
+        lean.add(jump(0.5)),
+        group,
+      );
+  });
+  // Great loops that stand alone.
+  for (let i = 0; i < 4; i++) {
+    const a = jump(2).normalize(),
+      b = a.add(jump(0.75)).normalize(),
+      group = 0.17 + i * 0.23,
+      lean = jump(0.9);
+    for (let k = 0; k < 4; k++)
+      arc(
+        a.add(jump(0.05)).normalize(),
+        b.add(jump(0.08)).normalize(),
+        0.2 + next() * 0.22,
+        lean.add(jump(0.25)),
+        group,
+      );
+  }
+  const mesh = new Mesh(name, scene),
+    data = new VertexData();
+  Object.assign(data, { positions, normals, uvs, uvs2, indices });
+  data.applyToMesh(mesh);
+  return mesh;
+}
+
+/** A sun with its surface, the fire round it and the arcs over its spots. */
+export function createSun(
+  scene: Scene,
+  name: string,
+  look: StarLook,
+  options: { radius: number; seed: number; tiles?: boolean },
+): StarPart {
+  const root = new TransformNode(`${name}:turns`, scene),
+    spots = starSpots(options.seed).flat(),
+    spotData = new Float32Array(SPOTS * 4);
+  root.rotation.z = 0.22;
+  const uniforms = [
+    "world",
+    "viewProjection",
+    "eye",
+    "time",
+    "wild",
+    ...COLOURS,
+  ];
+  const material = (
+    id: string,
+    vertexSource: string,
+    fragmentSource: string,
+    more: { attributes: string[]; uniforms?: string[]; adds?: boolean },
+  ) => {
+    const made = new ShaderMaterial(
+      `${name}:${id}`,
+      scene,
+      { vertexSource, fragmentSource },
+      {
+        attributes: more.attributes,
+        uniforms: [...uniforms, ...(more.uniforms ?? [])],
+        needAlphaBlending: !!more.adds,
+      },
+    );
+    for (const c of COLOURS) made.setVector3(c, Vector3.FromArray(look[c]));
+    made.setFloat("wild", look.wild);
+    if (more.adds) {
+      made.alphaMode = Constants.ALPHA_ADD;
+      made.disableDepthWrite = true;
+      made.backFaceCulling = false;
+    }
+    return made;
+  };
+  const surface = material("surface-material", surfaceVertex, surfaceFragment, {
+      attributes: ["position", "normal", "uv"],
+      uniforms: ["plates", "spots"],
+    }),
+    fire = material("corona-material", quadVertex, coronaFragment, {
+      attributes: ["position"],
+      uniforms: ["radius"],
+      adds: true,
+    }),
+    arcs = material("arc-material", arcVertex, arcFragment, {
+      attributes: ["position", "normal", "uv", "uv2"],
+      adds: true,
+    });
+  surface.backFaceCulling = false;
+  const ball = (id: string, n: number) => {
+    const mesh = new Mesh(`${name}:${id}`, scene);
+    starTiles(n).applyToMesh(mesh);
+    mesh.parent = root;
+    mesh.material = surface;
+    return mesh;
+  };
+  const near = ball("plates", 18),
+    far = ball("ball", 7);
+  const corona = CreatePlane(
+    `${name}:corona`,
+    { size: CORONA_REACH * 2 },
+    scene,
+  );
+  corona.billboardMode = Mesh.BILLBOARDMODE_ALL;
+  corona.material = fire;
+  fire.setFloat("radius", options.radius);
+  const loops = arcMesh(scene, `${name}:arcs`, options.seed);
+  loops.parent = root;
+  loops.material = arcs;
+  // The fire is drawn over the surface, the arcs over the fire.
+  const all = [surface, fire, arcs];
+  return {
+    root,
+    meshes: [near, far, corona, loops],
+    materials: all,
+    update(time, eye, pixels) {
+      root.rotation.y = time * 0.006;
+      const plates = Math.min(1, Math.max(0, pixels / TILES_FROM - 1));
+      near.setEnabled(plates > 0);
+      far.setEnabled(plates <= 0);
+      loops.setEnabled(pixels > 24);
+      // From close by the edge of the light is seen past the plane through the middle.
+      corona.scaling.setAll(planeFor(CORONA_REACH, eye));
+      spots.forEach(({ at, size }, i) => {
+        const life = 0.8 + 0.2 * Math.sin(time * 0.05 + i * 1.9);
+        spotData.set(
+          [at.x, at.y, at.z, size * life * Math.min(1, look.wild * 1.6)],
+          i * 4,
+        );
+      });
+      surface.setArray4("spots", spotData as unknown as number[]);
+      surface.setFloat("plates", plates);
+      for (const m of all) {
+        m.setFloat("time", time);
+        m.setVector3("eye", eye);
+      }
+    },
+  };
+}

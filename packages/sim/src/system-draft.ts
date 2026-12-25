@@ -202,7 +202,7 @@ function checkLook(
   if (!asset) refuse(`${name} needs a look that the game has`);
   else if ((kind === "star") !== (asset.kind === "star"))
     refuse(`${name} is a ${kind} and cannot look like ${asset.label}`);
-  else if (asset.kind === "star" && seed !== asset.seed)
+  else if (asset.seed !== undefined && seed !== asset.seed)
     refuse(`The look of ${name} has a fixed number`);
 }
 /** Does a step. Throws what is wrong with it; nothing has happened then. `again`: this step was
