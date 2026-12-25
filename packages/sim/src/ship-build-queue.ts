@@ -846,6 +846,8 @@ export interface BuildStageVisual {
   readonly stage: 0 | 1 | 2 | 3;
   readonly kind: BuildQueueStep["kind"];
   readonly paused: boolean;
+  /** Paused because of a fight, not for material. */
+  readonly underFire?: boolean;
   /** Commands for the current step so the renderer can reveal the real piece model bottom-up. */
   readonly commands?: readonly VesselCommand[];
   /** Repair target when restoring a damaged/destroyed hull section or machine. */
@@ -859,6 +861,8 @@ export interface ParsedBuildTarget {
   readonly units: number;
   readonly kind: BuildQueueStep["kind"];
   readonly droneLevel: number;
+  /** Whole time of this piece. What a queue has left can be less: a pause keeps what is done. */
+  readonly durationMicros?: bigint;
   readonly commands?: readonly VesselCommand[];
   readonly repair?: RepairVisualTarget;
 }
@@ -936,6 +940,10 @@ export function parseBuildTarget(json: string): ParsedBuildTarget | undefined {
         units,
         kind,
         droneLevel,
+        ...(typeof obj.durationMicros === "string" &&
+        /^\d{1,18}$/.test(obj.durationMicros)
+          ? { durationMicros: BigInt(obj.durationMicros) }
+          : {}),
         ...(commands?.length ? { commands } : {}),
         ...(repair ? { repair } : {}),
       };
@@ -968,6 +976,7 @@ export function buildDroneSceneState(
     readonly stepRepair?: RepairVisualTarget;
     readonly stepStartedMicros?: bigint;
     readonly stepFinishesMicros?: bigint;
+    readonly stepDurationMicros?: bigint;
     readonly workSecondsUsed?: number;
   },
   nowMs: number,
@@ -992,13 +1001,41 @@ export function buildDroneSceneState(
   const commands = queue.stepCommands;
   const repair = queue.stepRepair;
 
+  const distM = Math.max(
+    2,
+    Math.hypot(target[0] - origin[0], target[1] - origin[1]),
+  );
+  const units = Math.max(1, Math.round(queue.stepUnits ?? 8));
+  const fleet = uniformDroneFleet(spec, count);
+  const plan = planDroneTrips(units, distM, fleet, queue.workSecondsUsed ?? 0);
+
+  const { stepStartedMicros: from, stepFinishesMicros: until } = queue;
+  const spanS =
+    from !== undefined && until !== undefined && until > from
+      ? Number(until - from) / 1_000_000
+      : 0;
+  // After a pause the authority counts only what was left.
+  const wholeS = Math.max(spanS, Number(queue.stepDurationMicros ?? 0n) / 1e6);
+  const doneBefore = spanS > 0 ? 1 - spanS / wholeS : 0;
+  /** Items welded across the trips up to a moment, as a fraction of the piece. */
+  const progressAt = (elapsed: number) => {
+    let welded = 0;
+    for (const trip of plan.trips)
+      welded +=
+        trip.items *
+        clamp01(
+          (elapsed - trip.arriveTargetS) /
+            Math.max(0.01, trip.finishWeldS - trip.arriveTargetS),
+        );
+    return clamp01(welded / units);
+  };
+
   // Waiting / paused: keep drones parked in a visible hover cluster at the supply point,
-  // or recall them safely during combat pause while keeping the amber paused outline visible.
+  // or recall them safely during combat pause while the piece stays visible as far as it is built.
   if (queue.status !== "active") {
     const showWaiting =
       queue.status === "paused_missing_material" ||
       queue.status === "paused_no_room";
-    const showPausedStage = showWaiting || queue.status === "paused_combat";
     const t = nowMs / 1000;
     const flights: BuildDroneFlight[] = showWaiting
       ? Array.from({ length: count }, (_, slot) => {
@@ -1023,63 +1060,32 @@ export function buildDroneSceneState(
       : [];
     return {
       flights,
-      stage: showPausedStage
-        ? {
-            target,
-            origin,
-            size,
-            progress: 0,
-            stage: 0,
-            kind,
-            paused: true,
-            ...(commands?.length ? { commands } : {}),
-            ...(repair ? { repair } : {}),
-          }
-        : undefined,
+      stage: {
+        target,
+        origin,
+        size,
+        progress: progressAt(doneBefore * plan.wallSeconds),
+        stage: 0,
+        kind,
+        paused: true,
+        underFire: queue.status === "paused_combat",
+        ...(commands?.length ? { commands } : {}),
+        ...(repair ? { repair } : {}),
+      },
     };
   }
 
-  const distM = Math.max(
-    2,
-    Math.hypot(target[0] - origin[0], target[1] - origin[1]),
-  );
-  const units = Math.max(1, Math.round(queue.stepUnits ?? 8));
-  const fleet = uniformDroneFleet(spec, count);
-  const plan = planDroneTrips(units, distM, fleet, queue.workSecondsUsed ?? 0);
-
   // Derive step elapsed seconds from authoritative timestamps when provided, else loop smoothly.
   let elapsedS: number;
-  if (
-    nowMicros !== undefined &&
-    queue.stepStartedMicros !== undefined &&
-    queue.stepFinishesMicros !== undefined &&
-    queue.stepFinishesMicros > queue.stepStartedMicros
-  ) {
-    const spanS =
-      Number(queue.stepFinishesMicros - queue.stepStartedMicros) / 1_000_000;
-    const rawS = Math.max(
-      0,
-      Number(nowMicros - queue.stepStartedMicros) / 1_000_000,
-    );
-    const ratio = clamp01(spanS > 0 ? rawS / spanS : 1);
-    elapsedS = ratio * plan.wallSeconds;
+  if (nowMicros !== undefined && from !== undefined && spanS > 0) {
+    const ran = clamp01(Number(nowMicros - from) / 1_000_000 / spanS);
+    elapsedS = (doneBefore + (1 - doneBefore) * ran) * plan.wallSeconds;
   } else {
     const cycleS = Math.max(4, plan.wallSeconds);
     elapsedS = (nowMs / 1000) % cycleS;
   }
 
-  // Real progress of the section based on items welded across trips so far.
-  let weldedItems = 0;
-  for (const trip of plan.trips) {
-    if (elapsedS >= trip.finishWeldS) {
-      weldedItems += trip.items;
-    } else if (elapsedS > trip.arriveTargetS) {
-      const wSpan = Math.max(0.01, trip.finishWeldS - trip.arriveTargetS);
-      weldedItems +=
-        trip.items * clamp01((elapsedS - trip.arriveTargetS) / wSpan);
-    }
-  }
-  const progress = clamp01(weldedItems / units);
+  const progress = progressAt(elapsedS);
   const stageNum: 1 | 2 | 3 = progress < 0.34 ? 1 : progress < 0.67 ? 2 : 3;
 
   const flights: BuildDroneFlight[] = [];
