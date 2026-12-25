@@ -40,6 +40,7 @@ import { InstrumentMotion } from "./prefab-ship/orbital-instrument-motion";
 import { createObjectOutline } from "./object-outline";
 import { createSelectionSilhouette } from "./selection-silhouette";
 import { createGraphicsSettings } from "./graphics-settings";
+import { createBuildHologram } from "./build-hologram";
 import { createHolographicDisc } from "./holographic-disc";
 import { createHullPaintBinding } from "./hull-paint";
 import { createTemporalInstanceAttributes } from "./temporal-instance-attributes";
@@ -158,6 +159,20 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
     const { failures, modules } = await compileScene(scene);
     expectClean(failures, "surface pattern");
     expect(modules).toBeGreaterThan(0);
+    scene.dispose();
+  }, 30_000);
+
+  it("compiles the projection of a piece that is being built", async () => {
+    const scene = sceneWithCamera(),
+      parent = new TransformNode("ship", scene),
+      box = CreateBox("section", {}, scene);
+    box.material = new PBRMaterial("hull", scene);
+    const view = createBuildHologram(parent);
+    view.dress([box]);
+    view.update({ state: "building", progress: 0.5, time: 1 });
+    const { failures, modules } = await compileScene(scene);
+    expectClean(failures, "build hologram");
+    expect(modules).toBeGreaterThanOrEqual(4);
     scene.dispose();
   }, 30_000);
 
