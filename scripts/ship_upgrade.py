@@ -3,11 +3,19 @@
 
 Calls the operator-only reducer ``operator_upgrade_prefab_ship`` with the local SpacetimeDB CLI
 identity (the deployment owner, same as scripts/ship_wipe.py). The reducer keeps the ship/instance
-id, deck id, owner, name, pose, every ship container and item (same UUIDs and grid positions) and
-rebuilds the prefab-derived rows at the next instance revision; storage containers are rebound to
-the equivalent socket (same ``<room>/<design>`` key) and the character aboard stands at the spawn.
-Unsafe states (moving or piloted ship, visitors, unknown containers, ...) are refused before any
-change. Every command names the server and database explicitly.
+id, deck id, owner, name, pose, berth, damage, every ship container and item (same UUIDs and grid
+positions) and rebuilds the prefab-derived rows at the next instance revision. Rounds of a magazine
+that the newer plan has no more go into the weapons, then into crates on the cargo grid, then into
+new ammunition crates there. The owner may be ashore; people aboard stay on a walkable floor.
+Unsafe states (moving or piloted ship, running autopilot, a ship that a player changed, unknown
+containers, ...) are refused before any change. Every command names the server and database.
+
+  list     read-only: every ship with its plan, and which of them have an older plan
+  upgrade  one ship, all steps in one: dry run with the account of everything aboard; with
+           --confirm-database equal to --database also backup, upgrade and verify.
+           A ship of the newest plan: "nothing to do".
+
+The single steps:
 
   resolve  read-only: the character's ship, its prefab pin and bound storage sockets
   export   private JSON backup (same format as ``ship_wipe.py export``)
@@ -18,12 +26,13 @@ change. Every command names the server and database explicitly.
            characters and map state unchanged; the ship now carries the target pins
   ledger   print the ledger row of an operation
 
-See the wiki: Operations/Ship Wipe Runbook ("Upgrading a live Wren to r4 in place").
+See the wiki: Operations/Ship Wipe Runbook ("Upgrading a ship of an older plan in place").
 """
 import argparse
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -39,6 +48,14 @@ SOLVER_CLOCKS = {
     'ship_power_installation': {'last_solved_tick'},
     'ship_power_state': {'solved_micros'},
     'prefab_compartment_atmosphere': {'updated_micros'},
+}
+# What other ships show while they fly and run: different at every look. `ship_world_motion` says that
+# they are all there.
+RUNNING_TABLES = {
+    'ship_motion',
+    'ship_run', 'ship_running', 'ship_burner_shown', 'ship_burner_meter', 'ship_fuel_shown', 'ship_fuel_meter',
+    'ship_power_meter', 'ship_power_level', 'ship_tanks_shown', 'ship_jets_shown', 'ship_engines_shown',
+    'ship_plumes', 'ship_vicinity', 'space_contacts',
 }
 EVA_MOVING_COLUMNS = MOTION_COLUMNS | {
     'local_x', 'local_y', 'local_heading', 'ref_ship_id', 'ref_vx', 'ref_vy', 'forward', 'strafe',
@@ -71,6 +88,154 @@ def target_pin(prefab_id, repair_bay=False):
             return pin, known['sources']
     raise SystemExit(f'{prefab_id} is not a registered prefab; registered: '
                      + ', '.join(p['prefabId'] for p in known['registered']))
+
+
+def plan_state(sha, known, custom):
+    """(state, pin of the newest plan or None) of an instance blueprint."""
+    newest = {p['prefabId']: p for p in known['registered']}
+    if any(p['blueprintSha256'] == sha for p in [*newest.values(), known['repair']]):
+        return 'newest plan', None
+    source = next((p for p in known['sources'] if p['blueprintSha256'] == sha), None)
+    if source and source['prefabId'] in newest:
+        return 'OLDER PLAN', newest[source['prefabId']]
+    return ('changed by a player' if custom else 'unknown plan'), None
+
+
+def fleet(server, database, ship_id=None):
+    """Every ship (or one) with the plan that it has and the newest plan of the same ship."""
+    known = pins()
+    one = f' WHERE id = {quote(ship_id)}' if ship_id else ''
+    names = {r['id']: r['name'] for r in sql(server, database, f'SELECT id, name FROM ship{one}')}
+    captains = {r['ship_id']: r['character_id']
+                for r in sql(server, database, 'SELECT ship_id, character_id FROM game_ship_access')}
+    custom = {r['blueprint_sha_256'] for r in sql(server, database, 'SELECT blueprint_sha_256 FROM ship_build')}
+    ships = []
+    for row in sql(server, database,
+                   f'SELECT id, blueprint_sha_256, revision, document_json FROM construction_instance{one}'):
+        if row['id'] not in names:
+            continue
+        prefab = json.loads(row['document_json']).get('prefab') or {}
+        prefab = prefab.get('document') or prefab
+        state, target = plan_state(row['blueprint_sha_256'], known, row['blueprint_sha_256'] in custom)
+        if state == 'unknown plan' and row['id'] not in captains:
+            state = "no player's ship"
+        ships.append({'shipId': row['id'], 'ship': names[row['id']], 'plan': prefab.get('id'),
+                      'planRevision': prefab.get('revision'), 'blueprintSha256': row['blueprint_sha_256'],
+                      'instanceRevision': int(row['revision']), 'state': state, 'target': target,
+                      'captain': captains.get(row['id'])})
+    return sorted(ships, key=lambda s: (s['state'] != 'OLDER PLAN', s['plan'] or '', s['ship']))
+
+
+def list_ships(args):
+    ships = fleet(args.server, args.database)
+    if args.json:
+        print(json.dumps(ships, indent=1))
+        return ships
+    for s in ships:
+        print(f"{s['state']:<20}{s['plan'] or '?'} r{s['planRevision'] or '?'}  {s['ship']}  {s['shipId']}")
+    older = sum(1 for s in ships if s['state'] == 'OLDER PLAN')
+    print(f'{len(ships)} ships, {older} with an older plan')
+    return ships
+
+
+def number(value):
+    value = value.get('$bigint', value) if isinstance(value, dict) else value
+    return f'{float(value):g}' if isinstance(value, float) else str(value)
+
+
+def account_text(summary):
+    """The plan or result of an upgrade in plain lines: where the rounds go, what is aboard before and after."""
+    before, after = summary['account']['before'], summary['account'].get('after')
+    source, target = summary['source'], summary['target']
+    lines = [f"{summary['shipName']} ({summary['shipId']}): {source['prefabId']} r{source['prefabRevision']}"
+             f" -> r{target['prefabRevision']}"]
+
+    def row(label, was, now):
+        lines.append(f'  {label:<34}{number(was):>12}' + (f'{number(now):>12}' if after is not None else '')
+                     + ('  <-- differs' if after is not None and was != now else ''))
+
+    lines.append(f"  {'Aboard':<34}{'before':>12}" + (f"{'after':>12}" if after is not None else ''))
+    for kind, unit in (('goods', ''), ('liquidsL', ' (litres)')):
+        for name in sorted({*before[kind], *((after or {}).get(kind) or {})}):
+            row(name + unit, before[kind].get(name, 0), (after or before)[kind].get(name, 0))
+    for key, label in (('fuelL', 'fuel in the tanks (litres)'), ('quantumFuelL', 'quantum fuel (litres)'),
+                       ('chargeKwh', 'charge in the batteries (kWh)'), ('credits', 'credits of the owner')):
+        row(label, before[key], (after or before)[key])
+    hurt, hurt_after = before['damage'], (after or before)['damage']
+    for part in sorted({*hurt['parts'], *hurt_after['parts']}):
+        row(f'damaged part {part}', hurt['parts'].get(part, 'whole'), hurt_after['parts'].get(part, 'whole'))
+    for key, label in (('hullCells', 'damaged pieces of the hull'), ('hullLost', 'hull lost (whole pieces)'),
+                       ('scrapShed', 'pieces of scrap shed')):
+        row(label, hurt[key], hurt_after[key])
+
+    rounds = summary.get('rounds') or {}
+    gone = {}
+    for m in rounds.get('from', []):
+        kinds = gone.setdefault(m['mountId'], {})
+        kinds[m['definitionId']] = kinds.get(m['definitionId'], 0) + m['quantity']
+    into = {m['mountId']: m['rounds'] for m in rounds.get('intoParts', [])}
+    for title, moves in (('Rounds of', gone), ('  go into', into)):
+        for mount, kinds in moves.items():
+            lines.append(f'  {title} {mount}: ' + ', '.join(f'{n} {i}' for i, n in kinds.items()))
+    for m in rounds.get('intoCrates', []):
+        lines.append(f"    go into crate {m['containerId']}: {m['quantity']} {m['definitionId']}")
+    for crate in rounds.get('newCrates', []):
+        total = {}
+        for item in crate['rounds']:
+            total[item['definitionId']] = total.get(item['definitionId'], 0) + item['quantity']
+        lines.append(f"    go into a new {crate['label'].lower()} ({crate['sizeClass']}) at {crate['x']}, {crate['y']}: "
+                     + ', '.join(f'{n} {i}' for i, n in total.items()))
+    parts = summary.get('parts') or {}
+    for title, names in (('Parts that go', parts.get('goes')), ('Parts that come', parts.get('comes'))):
+        lines.append(f"  {title}: " + (', '.join(names) if names else 'none'))
+    people = summary.get('people') or []
+    moved = sum(1 for p in people if p['fromM'] != p['toM'])
+    lines.append(f"  Owner {'aboard' if summary.get('ownerAboard') else 'ashore'};"
+                 f" people aboard: {len(people)}, of whom {moved} step aside to free floor")
+    return '\n'.join(lines)
+
+
+def upgrade(args):
+    """Dry run and account; with --confirm-database also backup, upgrade and verify."""
+    if args.confirm_database and args.confirm_database != args.database:
+        raise SystemExit('--confirm-database must repeat --database exactly')
+    ships = fleet(args.server, args.database, args.ship_id)
+    if not ships:
+        raise SystemExit(f'No ship {args.ship_id}')
+    ship = ships[0]
+    print(f"{ship['ship']}: {ship['plan']} r{ship['planRevision']}, {ship['state']}")
+    if ship['state'] in ('newest plan', "no player's ship"):
+        print('Nothing to do.')
+        return None
+    if ship['state'] == 'changed by a player':
+        print('REFUSED: a player changed this ship; its owner takes the newer plan at the Ship Hall', file=sys.stderr)
+        sys.exit(2)
+    if not ship['target']:
+        print('REFUSED: this plan has no newer one that the tool knows', file=sys.stderr)
+        sys.exit(2)
+    pin, operation = ship['target'], f"upgrade-{ship['shipId'][:8]}-{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}"
+    plan_id = f'{operation}-dry'
+
+    def run(operation_id, dry, chosen):
+        call(args.server, args.database, 'operator_upgrade_prefab_ship', operation_id, dry, ship['shipId'],
+             ship['blueprintSha256'], ship['instanceRevision'], pin['prefabId'], pin['blueprintSha256'], chosen)
+        return ledger(args.server, args.database, operation_id)['summary']
+
+    plan = run(plan_id, True, None)
+    print(account_text(plan))
+    if plan['refusals']:
+        print('REFUSED, nothing changed:\n' + '\n'.join(f'  - {r}' for r in plan['refusals']), file=sys.stderr)
+        sys.exit(2)
+    if not args.confirm_database:
+        print(f'Dry run {plan_id}: nothing changed. To upgrade: the same line with --confirm-database {args.database}')
+        return plan
+    args.backup, args.operation_id = export(args)['backup'], operation
+    started = time.monotonic()
+    result = run(operation, False, {'some': plan_id})
+    seconds = time.monotonic() - started
+    print(account_text(result))
+    print(f'Upgraded in {seconds:.1f} s, operation {operation}.')
+    return verify(args)
 
 
 def ship_of(args):
@@ -157,6 +322,29 @@ def _key(row):
     return json.dumps(row, sort_keys=True)
 
 
+def moved_rounds(before, after, summary):
+    """(ids of the stacks and boxes that hold moved rounds, {definition: (before, after)} aboard)."""
+    ship_id, plan = summary['shipId'], summary.get('rounds') or {}
+    kinds = {m['definitionId'] for m in plan.get('from', [])}
+    ids, totals = set(), []
+    for tables in (before, after):
+        held = {r['id'] for r in tables['inventory_container'] if r['ship_id'] == ship_id}
+        boxes = {r['container_id'] for r in tables['instance_inventory_binding']
+                 if r['instance_id'] == ship_id and r['placed_object_id'].endswith('/ammo')}
+        total = dict.fromkeys(sorted(kinds), 0)
+        for item in tables['inventory_item']:
+            if item['container_id'] in held and (item['definition_id'] in kinds or item['container_id'] in boxes):
+                ids.add(item['id'])
+                if item['definition_id'] in kinds:
+                    total[item['definition_id']] += int(item['quantity'])
+        ids |= boxes
+        totals.append(total)
+    known = {r['id'] for r in before['inventory_container']}
+    ids |= {r['id'] for r in after['inventory_container']
+            if r['ship_id'] == ship_id and r['id'] not in known and plan.get('newCrates')}
+    return ids, {k: (totals[0][k], totals[1][k]) for k in totals[0]}
+
+
 def _owned(row, ship_id):
     return any(row.get(c) == ship_id for c in ('id', 'ship_id', 'instance_id'))
 
@@ -181,6 +369,8 @@ def verify(args):
 
     # Other ships and their rows: untouched (motion columns keep simulating).
     for name in WIPED_SHIP_TABLES:
+        if name in RUNNING_TABLES:
+            continue
         if name in ('construction_location', 'world_admission', 'input'):
             same(name, keep=lambda r: r.get('character_id') != character_id)
         elif name in ('eva_body', 'eva_airlock_cycle'):
@@ -199,20 +389,25 @@ def verify(args):
         problems.append('upgraded instance does not carry the target blueprint/revision')
     if not access or access[0]['lifecycle'] != 'active' or access[0]['character_id'] != character_id:
         problems.append('game-ship access is not active for the character')
-    # Items, memberships, bindings and personal state: byte-identical.
+    # Rounds of magazines that are gone moved into other stacks and crates; the ledger holds their
+    # account. Everything else is byte-identical.
+    rounds, moved = moved_rounds(before, after, summary)
+    def besides_rounds(row):
+        return not rounds.intersection(v for v in row.values() if isinstance(v, str))
     for name in ('inventory_item', 'inventory_item_membership', 'instance_inventory_binding', 'storage_binding',
                  'inventory_hotbar', 'weapon_energy', 'inventory_item_pin', 'inventory_state', 'personal_starter_receipt',
                  'identity_link', 'character_appearance'):
-        same(name)
+        same(name, keep=besides_rounds)
     # Containers: identical except the ship-held containers' deck positions.
-    same('inventory_container', drop={'local_x', 'local_y'})
+    same('inventory_container', keep=besides_rounds, drop={'local_x', 'local_y'})
     same('inventory_container', keep=lambda r: r['ship_id'] != ship_id)
     # Scopes: identical except the rebound roots' access point, instance revision and revision.
-    same('inventory_container_scope', drop={'access_x', 'access_y', 'access_z', 'instance_revision', 'revision'})
+    same('inventory_container_scope', keep=besides_rounds, drop={'access_x', 'access_y', 'access_z', 'instance_revision', 'revision'})
     same('inventory_container_scope', keep=lambda r: r['instance_id'] != ship_id)
-    # Characters: only the upgraded character's deck position changes.
+    # Characters: only the deck position of the people aboard changes.
+    people = {p['characterId'] for p in summary.get('people', [])} | {character_id}
     same('character', drop={'local_x', 'local_y', 'sprinting', 'connected'})
-    same('character', keep=lambda r: r['id'] != character_id, drop={'connected'})
+    same('character', keep=lambda r: r['id'] not in people, drop={'connected'})
     # Map state and starter policy unchanged; the ledger only gains rows.
     fingerprint = map_fingerprint(after)
     backup_fingerprint = map_fingerprint(before)
@@ -222,21 +417,23 @@ def verify(args):
     old_ops = {r['operation_id'] for r in before['ship_operator_operation']}
     if not old_ops <= {r['operation_id'] for r in after['ship_operator_operation']}:
         problems.append('ledger rows disappeared')
-    held_before = sorted(r['id'] for r in before['inventory_container'] if r['ship_id'] == ship_id)
-    held_after = sorted(r['id'] for r in after['inventory_container'] if r['ship_id'] == ship_id)
-    items_before = sorted(r['id'] for r in before['inventory_item'] if r['container_id'] in held_before)
-    items_after = sorted(r['id'] for r in after['inventory_item'] if r['container_id'] in held_after)
+    lost = [f'{i}: {was} -> {now}' for i, (was, now) in moved.items() if now < was]
+    if lost:
+        problems.append('rounds are missing: ' + ', '.join(lost))
+    account = summary.get('account', {})
+    if account and any(account['before'][k] != account['after'][k] for k in ('goods', 'liquidsL', 'credits', 'damage')):
+        problems.append('the account differs')
+    held = {r['id'] for r in after['inventory_container'] if r['ship_id'] == ship_id}
     report = {
-        'ok': not problems and held_before == held_after and items_before == items_after,
+        'ok': not problems,
         'problems': problems,
         'shipId': ship_id,
-        'containersPreserved': held_before == held_after,
-        'containers': len(held_after),
-        'itemsPreserved': items_before == items_after,
-        'items': len(items_after),
+        'containers': len(held),
+        'items': sum(1 for r in after['inventory_item'] if r['container_id'] in held),
+        'movedRounds': {i: now for i, (_, now) in moved.items()},
         'sockets': [{k: s[k] for k in ('socketKey', 'containerId', 'fromCentreM', 'toCentreM')} | {'items': len(s['itemIds'])}
                     for s in summary['sockets']],
-        'instance': instance[0] if instance else None,
+        'instance': {k: instance[0][k] for k in ('id', 'revision', 'blueprint_sha_256')} if instance else None,
     }
     print(json.dumps(report, indent=1))
     if not report['ok']:
@@ -260,6 +457,14 @@ def main():
         p.add_argument('--target-prefab-id', default='fed.s.wren')
         p.add_argument('--repair-bay', action='store_true', help='Fit the four-drone Bastion r6 roof bay')
 
+    p = common(sub.add_parser('list', help='read-only: every ship with its plan'))
+    p.add_argument('--json', action='store_true')
+    p.set_defaults(func=list_ships)
+    p = common(sub.add_parser('upgrade', help='upgrade one ship of an older plan: account, backup, upgrade, verify'))
+    p.add_argument('--ship-id', required=True)
+    p.add_argument('--confirm-database', help='upgrade really; without it a dry run only')
+    p.add_argument('--out-dir', help='for the backup; defaults to .runtime/ship-wipe-backups (outside git)')
+    p.set_defaults(func=upgrade)
     p = common(sub.add_parser('resolve', help='read-only ship / pin / socket lookup'))
     which(p)
     p.set_defaults(func=resolve)

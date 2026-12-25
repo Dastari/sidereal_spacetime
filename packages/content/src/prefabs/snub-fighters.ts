@@ -30,7 +30,7 @@ import {
 
 /** The keel is two metres wide and lies between y 0 and 2: the tail with the machines up to x 3,
  * the seat ahead of it. The noses begin here. */
-const NOSE_X = 8;
+export const NOSE_X = 8;
 /** `lance` is a long point, `crown` is round, `hammer` is blunt. */
 export const SNUB_NOSES = {
   lance: () =>
@@ -124,6 +124,24 @@ export const SNUB_DRIVES = {
   { beside: string; solar: number[]; mounts: PrefabMount[] }
 >;
 
+/** Everything a drive brings along, each piece at its place. */
+export function snubDrive(drive: keyof typeof SNUB_DRIVES) {
+  const { beside, solar, mounts }: (typeof SNUB_DRIVES)[typeof drive] =
+    SNUB_DRIVES[drive];
+  return {
+    engines: mounts as PrefabMount[],
+    solar: solar.map((y) =>
+      top(`solar-${y ? "p" : "s"}`, "solar-array.sm", [3, y]),
+    ),
+    spare: module("spare", beside, [3, 1], "starboard"),
+  };
+}
+/** The port and the starboard wing. */
+export function snubWings(wings: keyof typeof SNUB_WINGS) {
+  const port = polygonTiles(SNUB_WINGS[wings].outline as Pt[]);
+  return { port, starboard: mirrorTilesY(port, 1) };
+}
+
 type Doc = Parameters<typeof prefab>[0];
 export interface SnubFighter extends Pick<
   Doc,
@@ -139,8 +157,9 @@ export function snubFighter({
   drive,
   ...rest
 }: SnubFighter): ShipPrefabDocumentV1 {
-  const { outline, gun, tip }: Wings = SNUB_WINGS[wings],
-    port = polygonTiles(outline),
+  const { gun, tip }: Wings = SNUB_WINGS[wings],
+    { port, starboard } = snubWings(wings),
+    { engines, solar, spare } = snubDrive(drive),
     guns: ArmedTile[] = [
       armed(
         "gun-s",
@@ -172,7 +191,7 @@ export function snubFighter({
         { spine: false, logo: false },
       ),
       volume("wing-p", "plate", "wing", port),
-      volume("wing-s", "plate", "wing", mirrorTilesY(port, 1)),
+      volume("wing-s", "plate", "wing", starboard),
     ],
     rooms: furnished(
       [
@@ -186,7 +205,7 @@ export function snubFighter({
     edges: [door("d-engine", [3, 0], [3, 1], "door.airlock")],
     mounts: [
       opening("canopy", "airlock.exterior.md", "starboard", [6, 0]),
-      ...SNUB_DRIVES[drive].mounts,
+      ...engines,
       face("rcs-stern-s", "rcs.sm", "starboard", [tip, -2]),
       face("rcs-stern-p", "rcs.sm", "port", [tip, 4]),
       // Low, on the side of the tub: above it is only the hood.
@@ -197,12 +216,10 @@ export function snubFighter({
       top("rad-c", "radiator.sm", [2, 0]),
       top("rad-d", "radiator.sm", [2, 1]),
       module("reactor", "reactor.sm", [0, 0], "fore"),
-      ...SNUB_DRIVES[drive].solar.map((y) =>
-        top(`solar-${y ? "p" : "s"}`, "solar-array.sm", [3, y]),
-      ),
+      ...solar,
       // A way along the starboard side leads to all of them. The seat stands to port of it, so that
       // the pump finds room beside the helm.
-      module("spare", SNUB_DRIVES[drive].beside, [3, 1], "starboard"),
+      spare,
       module("fuel", "fuel-tank.sm", [2, 1], "starboard"),
       module("life", "life-support.sm", [4, 1], "starboard"),
       module("core", "computer-core.sm", [5, 1], "starboard"),

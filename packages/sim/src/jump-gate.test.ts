@@ -9,6 +9,7 @@ import {
   gateThrow,
   gateBeside,
   gateLane,
+  gateLaneOf,
   gateToWorld,
   gateWait,
   inGate,
@@ -65,6 +66,14 @@ it.each(LOOKS)("%s: takes a ship down the middle and lets it go", (_, look) => {
   // Out at the same front, the other way round, in the other half of the way.
   const out = (t: number) => gateThrow(gate, look, t);
   expect(inGate(gate, out(0)).along).toBeCloseTo(-look.light.atM);
+  // Beside the light of some gates hang machines: out of the middle first, and still in a lane of its own.
+  for (let t = 0; t < 1.6; t += 0.05)
+    for (const lane of [14, -14]) {
+      const ship = gateThrow(gate, look, t, lane),
+        { side, along } = inGate(gate, ship);
+      if (along > -12) expect(Math.abs(side) + 10).toBeLessThan(look.mouthM);
+      expect(gateLaneOf(gate, look, ship)).toBe(lane);
+    }
   expect(inGate(gate, out(9)).along).toBeCloseTo(-look.outM);
   expect(inGate(gate, out(9)).side).toBeCloseTo(
     -inGate(gate, gateWait(gate, look)).side,
@@ -112,6 +121,14 @@ it("travels longer to places that are farther away", () => {
   // From one corner of the map to the other.
   expect(jumpTravelSeconds(2.83e9)).toBe(45);
   expect(jumpTravelSeconds(NaN)).toBe(jumpTravelSeconds(0));
+});
+
+it("takes nothing at a wild gate, whatever the size and the money", () => {
+  for (const size of ["S", "M", "L"] as const)
+    expect(gateFare(GATE_LOOKS.wild!.fares, size, HOME_SYSTEM, 0)).toEqual({
+      fare: 0,
+      short: 0,
+    });
 });
 
 it("asks for the fare at home, and lets everybody home", () => {

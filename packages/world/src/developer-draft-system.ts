@@ -120,7 +120,6 @@ function put(
       keep("transitGateStructure", row, gone ? "deleted" : "updated"),
     onGatePart: (row) => keep("stationPlanHost", row, "deleted"),
     say: (line) => w.lines.push(line),
-    warn: (line) => w.warnings.push(line),
     ...back,
   });
 }

@@ -3,6 +3,7 @@ import {
   canopySegments,
   deriveInterior,
   placeMount,
+  prefabCargoGrids,
   placeMountTile,
   roomFinish,
   volumeGeometry,
@@ -438,6 +439,7 @@ export function structureOfShip(
       }))
       .filter(inside),
     mounts,
+    grids: prefabCargoGrids(doc, deck).map(({ rect }) => [...rect]),
     stands: [
       ...stands,
       ...interior.sockets.map(

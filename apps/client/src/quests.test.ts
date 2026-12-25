@@ -29,6 +29,7 @@ const row = (questId: string, more = {}) => ({
   steps: [{ text: "Walk", done: false, have: 0, of: 0 }],
   leadsTo: "place:keystone.atrium",
   music: "",
+  endsMicros: 0n,
   ...more,
 });
 let rows: ReturnType<typeof row>[],
@@ -268,6 +269,52 @@ it("says a step that is done one time, with what comes next, and never what it f
   quests.read();
   expect(quests.notice()).toBe(last);
 });
+it("says what was paid for a quest that is handed in, and nothing for one that is given up", () => {
+  rows = [row("a", { state: "ready" }), row("b", { state: "ready" })];
+  const quests = createQuests({ ...host, who: () => "me" });
+  quests.open(() => {});
+  quests.read();
+  log.abandon("b");
+  rows = [rows[0]!];
+  quests.read();
+  expect(quests.notice()).toBeUndefined();
+  rows = [];
+  quests.read();
+  expect(quests.notice()).toMatchObject({
+    title: "You got 200 cr, 15 Chits",
+    detail: "2 × FIELD MEDKIT",
+  });
+});
+it("leads to the quest whose time runs out, then to the newest, and after the pay to somebody else", () => {
+  const micros = (seconds: number) =>
+      BigInt(Math.round((Date.now() / 1000 + seconds) * 1e6)),
+    old = row("a", { startedMicros: micros(-900), endsMicros: 0n }),
+    young = row("b", {
+      startedMicros: micros(-60),
+      endsMicros: 0n,
+      leadsTo: "person:keystone.freight",
+    });
+  rows = [old, young];
+  const quests = createQuests({
+    ...host,
+    who: () => "me",
+    newcomer: () => true,
+  });
+  expect(quests.target()).toMatchObject({ person: "keystone.freight" });
+  rows = [{ ...old, endsMicros: micros(300) }, young];
+  expect(quests.target()).toMatchObject({ room: "atrium" });
+  work = [
+    { npcId: "keystone.general", name: "Near", ready: false },
+    { npcId: "keystone.freight", name: "Far", ready: false },
+  ];
+  rows = [row("a", { state: "ready" })];
+  quests.followed();
+  rows = [];
+  expect(quests.followed()[0]!.id).toBe("work:keystone.freight");
+  work = [work[0]!];
+  expect(quests.followed()[0]!.id).toBe("work:keystone.general");
+  work = [];
+});
 it("lights the way to each new room of the followed quest one time", () => {
   rows = [row("a")];
   const quests = createQuests(host);
@@ -304,6 +351,21 @@ it("points from every place to where the followed quest goes on", () => {
     questLead({ target, stations, aboard: { helm, exit } }).deck,
   ).toMatchObject({ x: 3, y: 0 });
   expect(questLead({ target, stations }).space).toMatchObject({ x: 5, y: 6 });
+  // For ore: to the ship, and out there to the field near who wants it, wherever the ship is.
+  const ore = targetOf("field:keystone.cargo-loader"),
+    fields = [
+      { name: "Far", at: [90, 0] as [number, number] },
+      { name: "Near", at: [20, 0] as [number, number] },
+    ],
+    ship = { x: 80, y: 0 };
+  expect(
+    questLead({ target: ore, stations, aboard: { helm } }).deck,
+  ).toBeDefined();
+  expect(questLead({ target: ore, stations, fields, ship }).space).toEqual({
+    x: 20,
+    y: 0,
+    lines: ["Near"],
+  });
   // On the station: to the person, and to a room only from outside of it.
   expect(questLead({ target, stations, spot: here }).deck).toMatchObject({
     x: at.x,

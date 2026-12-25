@@ -281,6 +281,13 @@ export function gateWayM({ light, outM }: GateLook, t: number) {
     k = (outM - light.atM - FREE_MS * EXIT_S) / EXIT_S ** 2;
   return outM - light.atM - FREE_MS * left - k * left * left;
 }
+/** How much of the way to its lane a ship has made that comes out of the middle. Never nothing, so that its
+ * place says which lane it is. */
+const asideShare = ({ middleM }: GateLook, wayM: number) => {
+  if (!middleM) return 1;
+  const k = Math.min(1, wayM / middleM);
+  return 0.02 + 0.98 * k * k * (3 - 2 * k);
+};
 /** Out of the light: fast first, then at the speed at which the pilot takes over. */
 export function gateThrow(
   gate: GatePose,
@@ -291,9 +298,10 @@ export function gateThrow(
   const out = gateWayOut(gate),
     left = EXIT_S - Math.min(EXIT_S, Math.max(0, t)),
     k = (look.outM - look.light.atM - FREE_MS * EXIT_S) / EXIT_S ** 2,
-    speed = FREE_MS + 2 * k * left;
+    speed = FREE_MS + 2 * k * left,
+    way = gateWayM(look, t);
   return {
-    ...gateToWorld(out, [lane, look.light.atM + gateWayM(look, t)]),
+    ...gateToWorld(out, [lane * asideShare(look, way), look.light.atM + way]),
     heading: out.heading,
     vx: -Math.sin(out.heading) * speed,
     vy: Math.cos(out.heading) * speed,
@@ -302,7 +310,9 @@ export function gateThrow(
 /** The lane this ship comes out in. Undefined: it was put beside the way. */
 export function gateLaneOf(gate: GatePose, look: GateLook, ship: GatePose) {
   const { side, along } = inGate(gateWayOut(gate), ship);
-  return along < look.outM + 1 && Math.abs(Math.abs(side) - GATE_LANE_M) < 0.5
+  // How far aside it should be here.
+  const aside = GATE_LANE_M * asideShare(look, along - look.light.atM);
+  return along < look.outM + 1 && Math.abs(Math.abs(side) - aside) < 0.5
     ? Math.sign(side) * GATE_LANE_M
     : undefined;
 }

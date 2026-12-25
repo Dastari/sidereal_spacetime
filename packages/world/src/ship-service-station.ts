@@ -1,6 +1,6 @@
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
-import { SERVICE_DEPOTS } from "@sidereal/content/star-systems";
+import { depotOf } from "@sidereal/content/star-systems";
 import { SPATIAL_CELL_WIDTH_METERS } from "@sidereal/sim/spatial-cells";
 import { shipMotionOf } from "./ship-motion";
 import { remembers } from "./ship-place";
@@ -31,6 +31,8 @@ export function serviceStation(
   shipId: string,
   knownMotion?: ServiceMotion,
 ) {
+  const depotIn = (systemId: string) =>
+    depotOf(systemId, (id) => db.transitGateStructure?.gateId.find(id));
   // A station that people walk in serves whatever lies at one of its berths.
   const claim = berthClaimOf(db, shipId),
     host =
@@ -71,7 +73,7 @@ export function serviceStation(
         }
       }
       if (!nearAny) {
-        const depot = SERVICE_DEPOTS[place.systemId];
+        const depot = depotIn(place.systemId);
         if (
           depot &&
           cellMayOverlapCircle(
@@ -109,7 +111,7 @@ export function serviceStation(
   }
   if (best)
     return { shipId, stationId: best.stationId, stationName: best.stationName };
-  const depot = SERVICE_DEPOTS[motion.systemId];
+  const depot = depotIn(motion.systemId);
   if (
     depot &&
     Math.hypot(motion.x - depot.x, motion.y - depot.y) <= depot.radiusM

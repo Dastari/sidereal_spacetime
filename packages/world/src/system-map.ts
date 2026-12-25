@@ -1,5 +1,5 @@
 import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
-import { SERVICE_DEPOTS } from "@sidereal/content/star-systems";
+import { depotOf } from "@sidereal/content/star-systems";
 import { keepClear, rockInStation } from "./station-rocks";
 import { stationDistanceM } from "@sidereal/sim/station-structure";
 import { stationStructureFor } from "./station-plans";
@@ -154,13 +154,17 @@ function liveGates(ctx: Rows, systemId: string): MapGate[] {
     })
     .sort((a, b) => a.id.localeCompare(b.id));
 }
-function liveDepots(systemId: string): MapDepot[] {
-  const depot = SERVICE_DEPOTS[systemId];
-  return depot ? [{ ...depot }] : [];
+function liveDepots(ctx: Rows, systemId: string): MapDepot[] {
+  const depot = depotOf(systemId, (id) =>
+    ctx.db.transitGateStructure?.gateId.find(id),
+  );
+  if (!depot) return [];
+  const { gateId: _, ...onMap } = depot;
+  return [onMap];
 }
 function firstMap(ctx: Rows, id: string, bodies: MapBody[]): SystemMapDocument {
   const gates = liveGates(ctx, id),
-    depots = liveDepots(id),
+    depots = liveDepots(ctx, id),
     map: SystemMapDocument = {
       ...newSystemMap(id, bodies),
       name: "Bosona system",
@@ -183,10 +187,16 @@ function projection(ctx: Rows, id: string) {
   // The world has the gates, a map only shows them: gates change without their map as well.
   // Also when there are none, so that undo takes away the first one.
   if (ctx.db.transitGateStructure) doc.gates = liveGates(ctx, id);
+  const depots = liveDepots(ctx, id);
   if (doc.depots === undefined) {
-    const depots = liveDepots(id);
     if (depots.length) doc.depots = depots;
   }
+  // One that went along with its gate.
+  else
+    doc.depots = doc.depots.map((d) => {
+      const live = depots.find((l) => l.id === d.id);
+      return live ? { ...d, x: live.x, y: live.y } : d;
+    });
   doc.bodies = bodies.map((b) => ({
     ...b,
     name: doc.bodies.find((old) => old.id === b.id)?.name ?? b.name,

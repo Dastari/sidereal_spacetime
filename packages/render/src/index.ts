@@ -389,6 +389,7 @@ export type { FreeCamera, FreeCameraPose, FreeCameraView } from "./free-camera";
 export type { LooseShow } from "./prefab-ship/loose-pieces";
 import type { StationMoment, StationWaysState } from "./station-ways-link";
 export type { StationMoment, StationWaysState } from "./station-ways-link";
+export type { StationBatteryRow } from "./station-battery-lamps";
 import {
   createJumpGates,
   shipsInTheLight,
@@ -4342,6 +4343,7 @@ async function buildWorld(
             next.documentJson,
             next.furnishingsJson,
             () => new Promise((done) => setTimeout(done)),
+            deckLight.cover,
           )
           .catch((error) => {
             // The player has left this ship meanwhile.
@@ -4770,11 +4772,22 @@ async function buildWorld(
     helmBearing(shipId: string, mountId: string) {
       return helmAim.fire(shipId, mountId);
     },
-    /** The side of the ship the pointer is on. */
-    pointerHeading() {
-      return (
-        pointerClient && pointerHeading(scene, canvas, shipRoot, pointerClient)
-      );
+    /** Where a skill goes, as a ship-local heading (0 is the bow). With `pointed` to the pointer,
+     * seen from the ship at the helm and from the body on foot. Else, or without a pointer, the way
+     * the body faces, and at the helm the way up the screen. */
+    skillHeading(pointed: boolean) {
+      if (state.seated && !state.eva) {
+        const at =
+          pointed && pointerClient
+            ? pointerHeading(scene, canvas, shipRoot, pointerClient)
+            : undefined;
+        if (at !== undefined) return at;
+        const up = screenToDeck(0, 1, camera.alpha, state.heading);
+        return Math.atan2(-up.dx, up.dy);
+      }
+      // Aim angles turn the other way than headings.
+      const at = pointed ? pointerTarget()?.angle : undefined;
+      return angleDelta(0, at === undefined ? avatar.rotation.y : -at);
     },
     refreshHelmAim() {
       trackHelm(0);

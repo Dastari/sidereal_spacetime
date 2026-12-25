@@ -142,7 +142,8 @@ export interface DeveloperShops {
 }
 export interface DeveloperShop {
   readonly id: string;
-  readonly open: boolean;
+  /** Not there: it has no door that could be shut, as the pumps at the berths. */
+  readonly open?: boolean;
   readonly shelves: readonly {
     readonly definitionId: string;
     readonly quality: string;

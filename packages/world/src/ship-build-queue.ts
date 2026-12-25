@@ -66,6 +66,7 @@ import {
   type DroneQuality,
   type DroneSpec,
 } from "@sidereal/sim/drone-rules";
+import { fighterModuleWords } from "@sidereal/sim/fighter-modules";
 import {
   SHIP_BUILD_SHOP_ID,
   type MaterialSourceBreakdown,
@@ -75,7 +76,11 @@ import {
   crateInTheWork,
   type CrateAboard,
 } from "@sidereal/sim/ship-crates-aboard";
-import { sameRooms, shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
+import {
+  changesNothing,
+  shipOrder,
+  type ShipOrder,
+} from "@sidereal/sim/ship-order";
 import {
   isVoxelBreached,
   voxelToMetresCenter,
@@ -111,8 +116,8 @@ import {
   pieceShed,
 } from "./scrap";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { berthFitAfter } from "./ship-berth-seat";
 import {
-  berthFitAfter,
   contentsOf,
   designAfter,
   matchStorage,
@@ -885,14 +890,16 @@ export const fittedIn = (
       ? [{ what: c.what, name: vesselPieceName(c.what, catalog) }]
       : c.do === "hull-add"
         ? [{ what: `hull:${c.shape ?? "square"}`, name: "hull tile" }]
-        : c.do === "room-stamp"
-          ? [
-              {
-                what: `room:${c.stamp}`,
-                name: shipRoomStamp(c.stamp)?.name ?? "room",
-              },
-            ]
-          : [],
+        : c.do === "module"
+          ? [{ what: `module:${c.slot}`, name: fighterModuleWords(c) }]
+          : c.do === "room-stamp"
+            ? [
+                {
+                  what: `room:${c.stamp}`,
+                  name: shipRoomStamp(c.stamp)?.name ?? "room",
+                },
+              ]
+            : [],
   );
 
 export type QueueRow = NonNullable<
@@ -1062,7 +1069,7 @@ function queueBlocker(
   return undefined;
 }
 
-type PlannedReturnOp =
+export type PlannedReturnOp =
   | {
       kind: "merge";
       containerId: string;
@@ -1083,7 +1090,7 @@ type PlannedReturnOp =
     };
 
 /** Dry-run planner for returning a full bill to ship hold/crates/inventory without overlap or overflow. */
-function planContainerReturn(
+export function planContainerReturn(
   ctx: Pick<ReadContext, "db">,
   defs: ReturnType<typeof itemDefinitions>,
   containers: readonly { id: string; isShip: boolean }[],
@@ -1427,15 +1434,7 @@ export function startShipBuildQueue(
   assertShipSizeAllowed(ctx, actor.id, design.sizeClass, after.sizeClass);
   berthFitAfter(db, shipId, after, catalog);
   const order = shipOrder(design, after, catalog);
-  if (
-    !order.goesIn.length &&
-    !order.comesOut.length &&
-    !order.moves.length &&
-    !Object.keys(order.needs).length &&
-    !Object.keys(order.left).length &&
-    sameRooms(design, after)
-  )
-    fail("Nothing would change");
+  if (changesNothing(order, design, after)) fail("Nothing would change");
   // Check storage compatibility up front before taking any materials.
   matchStorage(ctx, berthed, after);
 

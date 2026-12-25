@@ -51,7 +51,10 @@ export const locksOfPipes = (
   db: Db,
   shipId: string,
   design: ShipPrefabDocumentV1,
-): ShipLock[] => pipeLocks(design, laidIn(db, shipId)?.own ?? []);
+): ShipLock[] => {
+  const laid = laidIn(db, shipId);
+  return laid ? pipeLocks(design, laid.own, laid.dropped) : [];
+};
 
 /** The own lines of the ship as they will lie in the new design, or a refusal that says which room or
  * machine has to stay. */
@@ -64,7 +67,9 @@ export function pipesInDesign(
 ) {
   const laid = laidIn(db, shipId);
   if (!laid) return undefined;
-  const found = pipesAfter(laid.own, design, after, catalog);
+  const found = pipesAfter(
+    ...([laid.own, design, after, catalog, laid.dropped] as const),
+  );
   if ("refusal" in found) throw new SenderError(found.refusal);
   return { own: found.own, dropped: laid.dropped };
 }

@@ -143,8 +143,8 @@ test("it warns a ship with cargo, fights by the rules of guns, flees damaged, an
       (r) => r.key.startsWith(`${warned.shipId}/`) && r.spentGrams > 0n,
     ),
   ).not.toEqual([]);
-  // Bow on, a small ship that does nothing at all still has its helm after twenty seconds.
-  v.stepWorldTicks(400);
+  // Bow on, a small ship that does nothing at all still has its helm after a quarter of a minute.
+  v.stepWorldTicks(300);
   expect(v.pirate()!.stage).toBe("attack");
   expect(isHelmBroken(v.db, v.shipId)).toBe(false);
 
@@ -169,6 +169,10 @@ test("it warns a ship with cargo, fights by the rules of guns, flees damaged, an
     expect(definitionId).not.toMatch(/autocannon|thrust-block/);
 
   // A kill brings no new one: the second comes from the stock, then there is none.
+  // But not at once: first there is time to search the wreck.
+  v.stepWorldTicks(100);
+  expect(v.stock()).toBe(1);
+  v.advanceMicros(PIRATES.restMicros);
   v.until(() => v.stock() === 0, 100);
   // The hull stays for half an hour, and longer while somebody is beside it.
   v.advanceMicros(PIRATES.wreckMicros);
@@ -235,4 +239,73 @@ test("a ship without cargo is left alone, and alone the pirate goes home whole",
   // Only a damaged ship would cost it one.
   const whole = v.stock();
   expect(whole).toBe(2);
+}, 240_000);
+
+/** The supply ship of the depot at the gate (#1441), due in so many seconds. */
+function expectSupplies(v: Visit, name: string, seconds: number) {
+  const id = JSON.stringify([ACUBENS.depot.id, "supply"]);
+  v.operator((ctx) =>
+    worldModule.operatorSetFreighters(ctx, { operationId: name, on: true }),
+  );
+  // The shelves of the depot are set up, and its first ship is loaded.
+  v.stepWorldTicks(2, 60_000_000n);
+  v.operator((ctx) =>
+    ctx.db.stationDelivery.id.update({
+      ...ctx.db.stationDelivery.id.find(id)!,
+      arrivesMicros:
+        ctx.timestamp.microsSinceUnixEpoch + BigInt(seconds) * 1_000_000n,
+    }),
+  );
+  return {
+    delivery: () => v.db.stationDelivery.id.find(id)!,
+    hauler: () => [...v.db.freighter.iter()][0],
+    where: () => shipMotionOf(v.db, [...v.db.freighter.iter()][0]!.shipId)!,
+  };
+}
+
+test("the supply ship of the depot flies between the ice rocks, unloads there and leaves empty", () => {
+  const v = visit("depot-supplies", { on: false });
+  v.move({ x: BASE.x + 1_000, y: BASE.y });
+  const s = expectSupplies(v, "depot-supplies", 175),
+    { arrivesMicros, goods } = s.delivery();
+  expect(JSON.parse(goods).length).toBeGreaterThan(0);
+  v.until(() => !!s.hauler(), 120);
+  v.move({ x: ACUBENS.depot.x + 900, y: ACUBENS.depot.y + 200 });
+  v.until(() => s.hauler()!.stage === "leaving", 4_800);
+  // On time, whole, and beside the depot.
+  expect(s.delivery().arrivesMicros).toBeGreaterThan(arrivesMicros);
+  const { x, y } = s.where();
+  expect(Math.hypot(x - ACUBENS.depot.x, y - ACUBENS.depot.y)).toBeLessThan(
+    ACUBENS.depot.radiusM + 120,
+  );
+  const { shipId } = s.hauler()!;
+  expect([...v.db.shipComponentDamage.by_ship.filter(shipId)]).toEqual([]);
+  expect(
+    [...v.db.stationStockChange.iter()]
+      .filter((r) => r.stationId === ACUBENS.depot.id)
+      .map((r) => r.kind),
+  ).toEqual(["opening", "supply"]);
+  v.until(() => !s.hauler(), 1_600);
+  expect(v.db.ship.id.find(shipId)).toBeNull();
+}, 240_000);
+
+test("a pirate attacks the supply ship, everybody hears its call, and it flees with its goods", () => {
+  const v = visit("pirate-robs", { cargo: false });
+  v.move({ x: BASE.x + 1_000, y: BASE.y });
+  v.until(() => !!v.pirate(), 160);
+  const s = expectSupplies(v, "pirate-robs", 175),
+    { arrivesMicros, goods } = s.delivery();
+  v.until(() => !!s.hauler(), 120);
+  v.until(() => s.where().y < BASE.y + PIRATES.areaM, 400);
+  near(v, 600);
+  v.until(() => v.pirate()!.stage === "warning", 40);
+  expect(v.pirate()!.targetShipId).toBe(s.hauler()!.shipId);
+  expect(v.news()).toBeUndefined();
+  v.until(() => v.news()?.stage === "hunting", 600);
+  v.until(() => s.hauler()!.stage === "fleeing", 900);
+  expect(s.hauler()!.threatShipId).toBe(v.pirate()!.shipId);
+  // The depot has nothing to say to a pirate.
+  expect([...v.db.stationCaution.iter()]).toEqual([]);
+  expect(s.delivery().goods).toBe(goods);
+  expect(s.delivery().arrivesMicros).toBeGreaterThan(arrivesMicros);
 }, 240_000);

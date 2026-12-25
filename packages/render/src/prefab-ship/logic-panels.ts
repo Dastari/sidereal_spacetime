@@ -177,7 +177,11 @@ export function createLogicPanels(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
   theme: ShipThemeId = doc.theme,
-  options: { url?: string | null } = {},
+  options: {
+    url?: string | null;
+    /** The meshes come later than the panels; before they are drawn. */
+    finish?: (meshes: Mesh[]) => void;
+  } = {},
 ) {
   const model = shipLogicModel(doc, catalog);
   const panels = model?.panels ?? [];
@@ -207,6 +211,7 @@ export function createLogicPanels(
     const parts = buildPanelParts(scene, doc, theme, geom, finish);
     bodies.push(...parts.bodies);
     for (const [key, mesh] of parts.lightMeshes) lightMeshes.set(key, mesh);
+    options.finish?.([...bodies.map((b) => b.mesh), ...lightMeshes.values()]);
     rebuild(Date.now());
   }
 
@@ -225,6 +230,9 @@ export function createLogicPanels(
     const body: number[] = [];
     const pressedBody: number[] = [];
     const byLight = new Map<string, number[]>();
+    // A hidden mesh keeps one empty copy: its shader is then built for copies
+    // ahead of time, and not when the first button comes into view.
+    const copies = (m: number[]) => new Float32Array(m.length ? m : 16);
     for (const p of shown) {
       const state = lights.get(p.deviceId);
       const pressed =
@@ -240,31 +248,20 @@ export function createLogicPanels(
     }
     for (const b of bodies) {
       const m = b.button ? pressedBody : body;
-      b.mesh.thinInstanceSetBuffer(
-        "matrix",
-        m.length ? new Float32Array(m) : null,
-        16,
-        false,
-      );
+      b.mesh.thinInstanceSetBuffer("matrix", copies(m), 16, false);
       b.mesh.setEnabled(m.length > 0);
     }
     for (const [key, mesh] of lightMeshes) {
       const m = byLight.get(key) ?? [];
-      mesh.thinInstanceSetBuffer(
-        "matrix",
-        m.length ? new Float32Array(m) : null,
-        16,
-        false,
-      );
+      mesh.thinInstanceSetBuffer("matrix", copies(m), 16, false);
       mesh.setEnabled(m.length > 0);
     }
   }
 
-  if (panels.length) {
-    const url = options.url === undefined ? LOGIC_PANEL_GLB : options.url;
-    if (url) void loadGlbGeometry(scene, url).then(build);
-    else build(null);
-  }
+  // Without a button too: a guest may not have seen the room with the first yet.
+  const url = options.url === undefined ? LOGIC_PANEL_GLB : options.url;
+  if (url) void loadGlbGeometry(scene, url).then(build);
+  else build(null);
 
   let hasInitialized = false;
   let lastFlashBucket = -1;

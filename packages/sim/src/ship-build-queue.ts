@@ -51,6 +51,7 @@ import {
   stepHaulItems,
   uniformDroneFleet,
 } from "./drone-rules";
+import { fighterModuleWords } from "./fighter-modules";
 import { lookLabel } from "./ship-look";
 import { shipOrder, type ShipOrder } from "./ship-order";
 import {
@@ -60,6 +61,7 @@ import {
   type VesselCommand,
   type VesselProfile,
 } from "./vessel-edit";
+import { UNDER_FLOOR } from "./vessel-lines";
 import { wallWords } from "./vessel-walls";
 
 export type ShipBuildMode = "instant" | "queue";
@@ -540,11 +542,13 @@ export function buildQueueSteps(
         ? "remove"
         : first.do === "move" || first.do === "room-move"
           ? "move"
-          : first.do === "replace"
+          : first.do === "replace" || first.do === "module"
             ? "replace"
             : "install";
     const label = (() => {
       if (first.do === "look") return lookLabel(stepOrd.look ?? []);
+      if (first.do === "module") return fighterModuleWords(first);
+      if (first.do === "under-floor") return UNDER_FLOOR;
       if (first.do === "hull-add")
         return stepCommands.length > 1
           ? `${stepCommands.length} hull tiles`
@@ -626,6 +630,12 @@ export function buildQueueSteps(
       return undefined;
     })();
     const roomTarget: readonly [number, number] | undefined = (() => {
+      if (first.do === "under-floor") {
+        const [x0, y0, x1, y1] = prefabBounds(
+          nextDoc.volumes.map(volumeGeometry),
+        );
+        return [(x0 + x1) / 2, (y0 + y1) / 2];
+      }
       if (first.do === "wall" || first.do === "room-part")
         return [(first.a[0] + first.b[0]) / 2, (first.a[1] + first.b[1]) / 2];
       if (first.do === "room-stamp" || first.do === "room-move") {

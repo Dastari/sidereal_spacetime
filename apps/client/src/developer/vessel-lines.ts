@@ -127,8 +127,10 @@ export function createDesignLines(host: {
   busy: () => boolean;
   /** Where the rooms of developer mode are drawn, between its two bars. */
   bounds: () => { x: number; y: number; w: number; h: number };
-  /** One more step of the draft. */
-  step: (command: VesselLineCommand) => void;
+  /** One more step of the draft, and the design with it. */
+  step: (command: VesselLineCommand, next: ShipPrefabDocumentV1) => void;
+  /** What to say of lines that somebody laid. */
+  laid?: (doc: ShipPrefabDocumentV1) => string;
   /** The last step of the draft, when it was one on the lines. */
   undo: () => (() => void) | undefined;
   close: () => void;
@@ -142,7 +144,9 @@ export function createDesignLines(host: {
     // The server decides; this only says at once what it would refuse.
     const done = editDesignLines(doc, command, host.catalog);
     refusal =
-      "refusal" in done ? { doc, text: done.refusal } : void host.step(command);
+      "refusal" in done
+        ? { doc, text: done.refusal }
+        : void host.step(command, done.document);
     host.changed();
   };
   return createComponentControlWindow(
@@ -168,7 +172,8 @@ export function createDesignLines(host: {
             : {
                 bad: false,
                 text: doc.serviceLines
-                  ? "Ships of this design run on these lines"
+                  ? (host.laid?.(doc) ??
+                    "Ships of this design run on these lines")
                   : "The standard lines. They follow every change of the ship",
               },
         },
