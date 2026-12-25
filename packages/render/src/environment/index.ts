@@ -1,5 +1,7 @@
 import { createAreaView, type AreaView } from "./area-view";
-import type { FogLight } from "./area-fog";
+import { createBodiesFirst } from "./bodies-first";
+import { createDeepRocks } from "./deep-rocks";
+import { fogShine } from "./fog-shine";
 import { notifySceneViewTransition } from "../session-resources";
 import { sessionTemplate } from "../orbital-session";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
@@ -254,7 +256,11 @@ export function createSpaceEnvironment(
   const glassShaders = createGlassShaders(scene);
   let jumpCovers = false;
   const tints = { tint: new Vector3(), tint2: new Vector3(), gas: 0 };
-  const area = createAreaView(scene, root);
+  const area = createAreaView(scene, root),
+    shine = fogShine(scene),
+    bodiesFirst = createBodiesFirst(() => root);
+  let fogScan = 0,
+    foggy = false;
   let region: SpaceRegion | undefined, seen: AreaView | undefined;
   const transitDust = createTransitDust();
   const backgroundMotion = createBackgroundMotion();
@@ -263,6 +269,7 @@ export function createSpaceEnvironment(
     root,
     options.instanceStaticAsteroids !== false,
   );
+  const deep = createDeepRocks(root, rocks);
   let disposed = false,
     active = "",
     age = 0;
@@ -791,8 +798,6 @@ export function createSpaceEnvironment(
       planetsEnabled?: boolean;
       reducedMotion: boolean;
       reducedFlash?: boolean;
-      /** What shines into fog: engines, shots. Lamps draw their own cones. */
-      fogLights?: readonly FogLight[];
       vx?: number;
       vy?: number;
       viewHalfExtent?: number;
@@ -838,8 +843,20 @@ export function createSpaceEnvironment(
         hidden: jumpCovers,
         quiet: !!options.quiet,
         reducedFlash: !!(options.reducedFlash ?? options.reducedMotion),
-        lights: options.fogLights,
+        lights: shine.take(foggy),
       });
+      // Clear parts of the bodies stay behind the fog. New ones come with the levels of detail.
+      foggy = seen.ambience.fog.density > 0.002 && !jumpCovers && !options.jump;
+      if (!foggy) {
+        if (fogScan) bodiesFirst(false);
+        fogScan = 0;
+      } else if (fogScan++ % 40 === 0) bodiesFirst(true);
+      const fogNow = seen.ambience.fog;
+      deep.update(
+        ...([options.x, options.y] as const),
+        foggy ? (fogNow.rocks ?? 0) * Math.min(1, fogNow.density * 1.6) : 0,
+        options.dt,
+      );
       const weights = seen.still;
       const key = weights.map((w) => w.id + ":" + w.weight).join("|");
       if (active !== key) {
@@ -1073,7 +1090,11 @@ export function createSpaceEnvironment(
       const dusty = dust > 0 && !jumpCovers && options.jump?.phase !== "travel";
       dustField.mesh.setEnabled(dusty);
       dustField.mesh.visibility = dust;
-      if (dusty) dustField.update(camera, target, transitDust(options));
+      if (dusty)
+        dustField.update(camera, target, {
+          ...transitDust(options),
+          fog: { share: Math.min(1, fogNow.density * 1.4), glow: fogNow.glow },
+        });
     },
     dispose() {
       disposed = true;
@@ -1092,6 +1113,7 @@ export function createSpaceEnvironment(
       planetGlow.dispose();
       jumpSky?.dispose();
       starfield.dispose();
+      deep.dispose();
       area.dispose();
       bakedSky?.dispose();
       root.dispose(false, true);

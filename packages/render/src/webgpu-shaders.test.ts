@@ -71,6 +71,8 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { createAreaFog } from "./environment/area-fog";
 import { createAreaNoise } from "./environment/area-noise";
 import { createAreaSky } from "./environment/area-sky";
+import { asteroidMaterial } from "./environment/asteroid-field";
+import { createAreaBolt } from "./environment/area-bolt";
 import { fullAreaAmbience } from "@sidereal/sim/ambience";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
 import { createSignalBars } from "./signal-lights";
@@ -378,6 +380,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     const noise = createAreaNoise(scene),
       sky = createAreaSky(scene, root, noise),
       fog = createAreaFog(scene, root, noise),
+      bolt = createAreaBolt(scene, root, noise),
       at = { x: 0, y: 0, age: 0 };
     sky.update(0.5, Vector3.Zero(), at);
     fog.update(1, scene.activeCamera, {
@@ -385,9 +388,19 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       fog: fullAreaAmbience({ look: "dark-field" }).fog as never,
       lights: [{ x: 0, y: 0, z: 0, reach: 40, color: [1, 1, 1] }],
     });
+    bolt.update(scene.activeCamera, {
+      ...{ center: new Vector3(40, -30, 20), size: 100, seed: 7 },
+      ...{ run: 1, light: 1, hue: [0.2, 1, 0.4] },
+    });
+    // Rocks take the light of the place with a plugin of their own.
+    CreateBox("rock", {}, scene).material = asteroidMaterial(scene);
     const { failures, glsl } = await compileScene(scene);
-    expectClean(failures, "combat, fog and moving sky shaders");
-    expect(glsl).toBeGreaterThanOrEqual(3);
+    expectClean(
+      failures,
+      "combat, fog, lightning, rock and moving sky shaders",
+    );
+    expect(glsl).toBeGreaterThanOrEqual(4);
+    bolt.dispose();
     sky.dispose();
     fog.dispose();
     scene.dispose();

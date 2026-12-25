@@ -8,12 +8,14 @@ import { rockKind, rockResolution } from "@sidereal/sim/rock-pieces";
 import { setMeshRole } from "../mesh-roles";
 import { createStaticAsteroidInstances } from "./asteroid-instances";
 import type { RockGeometry } from "./asteroid-crystal";
+import { RockPlaceLight } from "./rock-place";
 import { asteroidMineral, buildAsteroid } from "./asteroid-voxel";
 
 export function asteroidMaterial(scene: Scene) {
   const material = new StandardMaterial("asteroid-basalt", scene);
   material.specularColor = new Color3(0.09, 0.085, 0.11);
   material.specularPower = 18;
+  new RockPlaceLight(material);
   return material;
 }
 export function asteroidMesh(data: RockGeometry, material: StandardMaterial) {

@@ -19,10 +19,13 @@ import {
 } from "@sidereal/sim/ambience";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
+import { createAreaBolt, type AreaBoltNow } from "./area-bolt";
 import { createAreaFog, type FogLight } from "./area-fog";
 import { createAreaNoise } from "./area-noise";
 import { createAreaSky } from "./area-sky";
 import type { AreaLight } from "./jump-light";
+import { createViewAxes } from "./jump-wave-pass";
+import { rockPlace } from "./rock-place";
 
 export interface AreaFrame {
   readonly id: string;
@@ -45,11 +48,18 @@ export interface AreaView {
   readonly still: readonly { id: string; weight: number }[];
   readonly light: AreaLight;
   /** The strike of now, for what shows or sounds with it. */
-  readonly strike?: AmbienceStrike & { readonly light: number };
+  readonly strike?: AmbienceStrike & {
+    readonly light: number;
+    /** Metres in the system. */
+    readonly x: number;
+    readonly y: number;
+  };
 }
 /** Seconds in which fog and sky come in once they are built, when the ship is in them already. */
 const COME_IN_S = 1.6;
-const DEPTH_M = 34;
+/** A near strike runs through the fog this far below the ships. A far one is this far away. */
+const DEPTH_M = 38,
+  FAR_M = 1200;
 export function createAreaView(scene: Scene, root: TransformNode) {
   let region: SpaceRegion | undefined,
     at = prepareAmbience(undefined),
@@ -57,14 +67,59 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     noise: BaseTexture | undefined,
     sky: ReturnType<typeof createAreaSky> | undefined,
     fog: ReturnType<typeof createAreaFog> | undefined,
+    bolt: ReturnType<typeof createAreaBolt> | undefined,
+    strikes = -1,
     warmed = false,
     skyIn = 0,
     fogIn = 0;
   const glide = createAmbienceGlide(),
-    toStrike = new Vector3();
+    toStrike = new Vector3(),
+    center = new Vector3(),
+    stood = new Vector3(),
+    from = new Vector3(),
+    axes = createViewAxes(),
+    stone = rockPlace(scene);
   const picture = () => (noise ??= createAreaNoise(scene));
   const theSky = () => (sky ??= createAreaSky(scene, root, picture()));
   const theFog = () => (fog ??= createAreaFog(scene, root, picture()));
+  const theBolt = () => (bolt ??= createAreaBolt(scene, root, picture()));
+  /** Where a strike is seen: somewhere in the view of its first moment, else most of them would be behind
+   * one's back. A near one stands in the fog, a far one in the sky. It keeps its place in the system. */
+  function place(s: AmbienceStrike, f: AreaFrame) {
+    if (strikes !== s.n) {
+      strikes = s.n;
+      if (!f.camera) center.set(0, -DEPTH_M, -90);
+      else {
+        const { ahead, right, up } = axes.of(f.camera, 1.6),
+          side = ((s.seed % 101) / 101 - 0.5) * 1.3,
+          high = ((s.seed % 53) / 53 - 0.5) * 0.9,
+          level = Math.abs(ahead.y) < 0.6;
+        center
+          .copyFrom(ahead)
+          .addInPlace(right.scaleInPlace(side))
+          .addInPlace(up.scaleInPlace(high));
+        const eye = f.camera.globalPosition;
+        if (level) {
+          // At the helm it stands on the horizon.
+          center.y = s.near ? 0.04 : Math.max(0.16, center.y);
+          center.normalize().scaleInPlace(s.near ? 150 : FAR_M);
+        } else
+          center.scaleInPlace(
+            s.near ? (eye.y + DEPTH_M) / Math.max(0.2, -center.y) : FAR_M,
+          );
+        center.addInPlace(eye);
+      }
+      from.set(f.x, 0, -f.y);
+      stood.copyFrom(center);
+    }
+    // The scene goes with the ship.
+    center.copyFrom(stood).addInPlace(from).addInPlaceFromFloats(-f.x, 0, f.y);
+  }
+  /** Towards the strike as a hull sees it: from the side and a little from above, for a camera that looks down. */
+  function hullFlash() {
+    const l = Math.hypot(center.x, center.z) || 1;
+    return { x: (center.x / l) * 0.86, y: 0.5, z: (center.z / l) * 0.86 };
+  }
   /** One thing in each picture, long before the edge of an area. True when nothing is left. */
   function prepare() {
     if (!noise) return void picture();
@@ -72,8 +127,14 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     if (!sky.ready()) return;
     if (!fog) return void theFog();
     if (!fog.ready()) return;
+    if (!bolt) return void theBolt();
+    if (!bolt.ready()) return;
     warmed = true;
-    enqueueWebGPUPipelinePrewarm(scene, [sky.mesh, fog.mesh], "scene");
+    enqueueWebGPUPipelinePrewarm(
+      scene,
+      [sky.mesh, fog.mesh, bolt.mesh],
+      "scene",
+    );
   }
   return {
     setRegion(next?: SpaceRegion) {
@@ -104,15 +165,16 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       // The time of day, so that all who are there see the same strike.
       const struck = f.hidden
           ? undefined
-          : strikeAt(ambience.storm, Date.now() / 1000, f),
+          : strikeAt(ambience.storm, Date.now() / 1000),
         bright = struck
           ? strikeLight(struck, f.reducedFlash) * ambience.storm.brightness
           : 0,
-        x = struck ? struck.x - f.x : 0,
-        z = struck ? f.y - struck.y : 0,
         hue = ambience.storm.color;
       const eye = f.camera?.globalPosition ?? Vector3.ZeroReadOnly;
-      toStrike.set(x, -DEPTH_M, z).subtractInPlace(eye).normalize();
+      if (struck) {
+        place(struck, f);
+        center.subtractToRef(eye, toStrike).normalize();
+      }
 
       // While they are built nothing is shown of them, and then they come in softly.
       const showsSky = moving > 0.001 && !f.hidden,
@@ -125,18 +187,36 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       sky?.update(showsSky ? moving * skyIn : 0, eye, {
         ...{ age: f.age, x: f.x, y: f.y },
         bolt: struck && {
-          ...{ direction: toStrike, light: bright, seed: struck.seed, hue },
-          run: Math.min(1, struck.age / 0.09 + 0.15),
-          size: struck.near ? 0.55 : 0.95,
+          ...{ direction: toStrike, light: bright, hue },
         },
+        flashes: ambience.storm.perMinute > 0 ? (f.reducedFlash ? 0.35 : 1) : 0,
       });
+      if (bright > 0) theBolt();
+      const now: AreaBoltNow | undefined = struck && {
+        ...{ center, seed: struck.seed, hue },
+        size: struck.near ? 125 : FAR_M * 0.55,
+        run: Math.min(1, struck.age / 0.07 + 0.2),
+        light:
+          bright * (struck.near ? 1 : 0.85) * Math.max(moving * skyIn, fogIn),
+      };
+      bolt?.update(f.camera, now);
       fog?.update(showsFog ? fogIn : 0, f.camera, {
         ...{ fog: ambience.fog, x: f.x, y: f.y, age: f.age, lights: f.lights },
         strike: struck && {
-          ...{ x, y: -DEPTH_M * 0.5, z, light: bright, hue },
+          ...{ x: center.x, y: center.y, z: center.z, light: bright, hue },
           near: struck.near,
         },
       });
+      stone.share = showsFog
+        ? fogIn * Math.min(1, ambience.fog.density * 1.3)
+        : 0;
+      if (stone.share) {
+        stone.rim = [...ambience.fog.glow];
+        const lit = bright * (struck?.near ? 1.1 : 0.45);
+        stone.strike = [hue[0] * lit, hue[1] * lit, hue[2] * lit];
+        const at_ = struck?.near ? center : toStrike.scale(95);
+        stone.strikeAt = [at_.x, at_.y + (struck?.near ? 30 : 0), at_.z];
+      }
       return {
         ambience,
         still: still.length ? still : [{ id: "deep-space", weight: 1 }],
@@ -144,10 +224,20 @@ export function createAreaView(scene: Scene, root: TransformNode) {
           key: ambience.light.key,
           ambient: ambience.light.ambient,
           tint: ambience.light.ambientTint,
-          flash: bright * (struck?.near ? 0.55 : 0.28),
-          hue,
+          flash: bright * (struck?.near ? 0.5 : 0.2),
+          // On a hull its colour is paler, so that the paint is still known.
+          hue: [
+            0.35 + hue[0] * 0.65,
+            0.35 + hue[1] * 0.65,
+            0.35 + hue[2] * 0.65,
+          ],
+          from: hullFlash(),
         },
-        strike: struck && { ...struck, light: bright },
+        // Where it is seen is also where it is heard.
+        strike: struck && {
+          ...{ ...struck, light: bright },
+          ...{ x: f.x + center.x, y: f.y - center.z },
+        },
       };
     },
     /** How much of the sky of the system is seen (review, tests). */
@@ -157,6 +247,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     dispose() {
       sky?.dispose();
       fog?.dispose();
+      bolt?.dispose();
       noise?.dispose();
     },
   };

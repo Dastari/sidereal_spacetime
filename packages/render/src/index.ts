@@ -1,3 +1,4 @@
+import type { AreaView } from "./environment/area-view";
 import {
   JUMP_VIEW,
   jumpDrawsBack,
@@ -66,7 +67,6 @@ import { cabinLighting, type ParkedCabinLighting } from "./cabin-lighting";
 import { getAuthoredAssetLightSources } from "./authored-asset-lighting";
 import { createPbrLightBudget } from "./pbr-light-budget";
 import type { AmbienceMusic } from "@sidereal/content/ambience";
-import type { AmbienceStrike } from "@sidereal/sim/ambience";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { celestialObservationRadius } from "./environment/reviewed-star-catalog";
 import { createFlightActiveSet } from "./flight-active-set";
@@ -652,7 +652,7 @@ export interface AreaMoment {
   /** 0 to 1: how much of a storm it is there. */
   readonly storm: number;
   /** The lightning of now. */
-  readonly strike?: AmbienceStrike & { readonly light: number };
+  readonly strike?: AreaView["strike"];
   /** The ship in the system, metres. */
   readonly x: number;
   readonly y: number;

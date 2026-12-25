@@ -28,6 +28,8 @@ export interface AmbienceFog {
   readonly scaleM: number;
   /** How fast they drift, metres a second. */
   readonly driftMs: number;
+  /** How many rocks lie deep in it, far below the ships, 0 to 1. Only a picture. */
+  readonly rocks?: number;
 }
 export interface AmbienceLight {
   /** How much of the star's light arrives, 0 to 1. */
@@ -77,6 +79,7 @@ export const CLEAR_AMBIENCE = {
   fog: {
     ...{ density: 0, color: [0, 0, 0], glow: [0, 0, 0] },
     ...{ clearM: 40, reachM: 400, lanes: 0.6, scaleM: 180, driftMs: 2 },
+    rocks: 0,
   } as AmbienceFog,
   light: {
     ...{ key: 1, ambient: 1, ambientTint: [1, 1, 1] },
@@ -107,16 +110,16 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
     backgroundId: "green-storm",
     ambience: {
       fog: {
-        ...{ density: 0.9, color: [0.008, 0.045, 0.03] },
-        ...{ glow: [0.04, 0.3, 0.14], clearM: 34, reachM: 210 },
-        ...{ lanes: 0.8, scaleM: 150, driftMs: 3 },
+        ...{ density: 0.85, color: [0.006, 0.058, 0.048] },
+        ...{ glow: [0.045, 0.4, 0.18], clearM: 38, reachM: 260 },
+        ...{ lanes: 0.85, scaleM: 130, driftMs: 3.5, rocks: 0.6 },
       },
       light: {
         ...{ key: 0.16 },
         ...{ ambient: 0.4, ambientTint: [0.45, 1, 0.65] },
       },
-      dust: 0.8,
-      storm: { perMinute: 14, brightness: 1, color: [0.62, 1, 0.72] },
+      dust: 0.35,
+      storm: { perMinute: 14, brightness: 1, color: [0.24, 1, 0.46] },
       music: "dark",
       effects: { interference: 0.12, dark: 0.35 },
     },

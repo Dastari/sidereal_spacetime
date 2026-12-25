@@ -272,6 +272,10 @@ export function ambienceGroups(
           ] as const),
         ),
         ...colour("fog", "glow", "Fog", fog.glow),
+        slider(
+          ...(["fog", "rocks", "Rocks deep below", fog.rocks ?? 0] as const),
+          ...([share, percent] as const),
+        ),
       ],
     },
     {

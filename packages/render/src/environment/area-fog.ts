@@ -16,6 +16,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AmbienceFog } from "@sidereal/content/ambience";
 import { setMeshRole } from "../mesh-roles";
+import { softCeiling } from "./area-sky";
 import { createViewAxes } from "./jump-wave-pass";
 
 const SLICES = 14;
@@ -30,7 +31,9 @@ const vertexSource = /* glsl */ `
 precision highp float;
 attribute vec3 position;
 uniform mat4 worldViewProjection;
-uniform vec3 ahead;uniform vec3 right;uniform vec3 up;
+uniform vec3 ahead;
+uniform vec3 right;
+uniform vec3 up;
 uniform vec4 span; // first depth, last depth, slices, height of the camera
 varying vec3 fromEye;varying float thick;
 void main(){
@@ -49,22 +52,29 @@ uniform vec3 eye;       // the camera from the ship
 uniform vec4 fogPlace;  // where the ship is in the banks, and how far they have drifted, in turns
 uniform vec4 fogShape;  // density, clear, reach, lanes
 uniform vec4 fogSize;   // turns a metre, share that is seen, seconds, light on all of it
-uniform vec3 fogColor;uniform vec3 fogGlow;
+uniform vec3 fogColor;
+uniform vec3 fogGlow;
 uniform vec4 fogStrike; // place from the ship, how bright
 uniform vec3 fogStrikeHue;
 uniform float fogLights;
 uniform vec4 fogLightAt[${FOG_LIGHTS}];   // place from the ship, reach
 uniform vec4 fogLightHue[${FOG_LIGHTS}];
+${softCeiling(0.3, 2.2)}
 void main(){
  // Each pixel looks at another place within its slice: no steps are seen between them.
  float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
  vec3 ray=normalize(fromEye);
- vec3 p=eye+fromEye+ray*(grain-.5)*thick;
+ vec3 p=eye+fromEye+ray*(grain-.5)*thick*.3;
  float s=fogSize.x;
  vec2 at=fogPlace.xy+p.xz*s+p.y*vec2(.41,-.29)*s;
  vec4 big=texture2D(areaNoise,at+fogPlace.zw);
  vec2 bend=(big.rg-.5)*.17;
  vec4 small=texture2D(areaNoise,at*4.+bend-fogPlace.zw*2.6);
+ // Thin wisps before the ship and the rocks, which drift faster and another way.
+ vec4 thin=texture2D(areaNoise,at*1.8+bend*.6+vec2(-fogPlace.w,fogPlace.z)*3.7+.29);
+ // The clouds of the sky behind are seen in the thick fog too.
+ vec2 far=ray.xz/(abs(ray.y)+.42);
+ vec4 sky=texture2D(areaNoise,far*.62+fogPlace.xy*.35+(big.ba-.5)*.10-fogPlace.zw*.5);
  float cloud=big.r*.66+small.g*.34;
  float bank=smoothstep(.30,.70,cloud);
  float r=length(p.xz)+(big.g-.5)*fogShape.z*.42+(small.r-.5)*14.;
@@ -73,25 +83,31 @@ void main(){
  float top=mix(-9.,${ABOVE_M.toFixed(1)},away*away*(3.-2.*away))+(small.r-.5)*16.;
  float body=smoothstep(top+7.,top-9.,p.y)*smoothstep(${(-BELOW_M).toFixed(1)},${(-BELOW_M * 0.55).toFixed(1)},p.y);
  float lane=mix(1.,.14+1.5*bank,fogShape.w);
- float sigma=fogShape.x*lane*body*(.0035+.075*away*away*(60./(60.+fogShape.z*.25)));
+ float sigma=fogShape.x*lane*body*(.0035+.040*away*away*(60./(60.+fogShape.z*.25)));
+ float wisp=smoothstep(.55,.82,thin.g*.62+small.r*.38)*smoothstep(3.,14.,p.y)*smoothstep(${ABOVE_M.toFixed(1)},28.,p.y);
+ sigma+=fogShape.x*fogShape.w*wisp*.012*smoothstep(fogShape.y*.7,fogShape.y*1.9,r);
  float a=(1.-exp(-sigma*thick))*fogSize.y;
  if(a<.0015)discard;
  // Light comes up from below and gets through where the banks are thin.
  float deep=clamp(-p.y/${BELOW_M.toFixed(1)},0.,1.);
  float open=1.-bank;
  float edge=open*(.35+.65*small.b);
- vec3 c=fogColor*(.45+1.1*cloud)+fogGlow*(edge*(.10+.75*deep)+.05*small.r)*(1.-.55*away);
- c+=fogStrikeHue*fogSize.w*(.03+.16*cloud+.22*deep);
+ float folds=smoothstep(.44,.84,sky.r*.7+small.g*.3);
+ vec3 c=fogColor*(.12+1.5*cloud*cloud)+fogGlow*(edge*edge*(.10+.80*deep)+.03*small.r)*(1.-.5*away);
+ c+=fogGlow*away*(.015+.58*folds*folds+.26*folds*small.b);
+ c+=fogGlow*wisp*.16;
+ float billow=.015+2.7*cloud*cloud*cloud*(.4+1.2*small.g);
+ c+=fogStrikeHue*fogSize.w*(.035*billow+.05*deep*edge+.20*away*folds*folds);
  if(fogStrike.w>.001){
-  vec3 d=p-fogStrike.xyz;float far=dot(d,d);
-  c+=fogStrikeHue*fogStrike.w*(1.5*exp(-far/2600.)+.55*exp(-far/16000.))*(.35+.95*cloud);
+  vec3 d=p-fogStrike.xyz;float gap=dot(d,d);
+  c+=fogStrikeHue*fogStrike.w*(.95*exp(-gap/2600.)+.20*exp(-gap/13000.))*billow;
  }
  for(int i=0;i<${FOG_LIGHTS};i++){
   if(float(i)>=fogLights)break;
   vec3 d=p-fogLightAt[i].xyz;float reach=fogLightAt[i].w,q=1.-min(1.,dot(d,d)/(reach*reach));
   c+=fogLightHue[i].rgb*q*q*q*(.35+.9*cloud);
  }
- gl_FragColor=vec4(c*a,a);
+ gl_FragColor=vec4(ceiling(c)*a,a);
 }`;
 
 /** Something that shines into the fog. */

@@ -57,45 +57,44 @@ Date.now = () => stopped ?? realNow();
 async function main() {
   const doc = prefabById(q.get("prefab") ?? "ind.m.mule-plan")!,
     ship = prefabConstructionDocument(doc, defaultPrefabComponentCatalog());
+  const ordinary = spaceRegion(map),
+    dark = spaceRegion({
+      ...map,
+      zones: [...(map.zones ?? []), { ...DARK_FIELD_AREA, ...MIDDLE }],
+    });
   let scene: Scene,
     rocks: Body[] = [];
   const state: SceneState = {
     ...{ heading: 0, x: 0, y: 0, localX: 0, localY: 0 },
     ...{ interior: false, seated: true, grid: false, inspect: false },
-    spaceRegion: spaceRegion({
-      ...map,
-      zones: [
-        ...(map.zones ?? []),
-        ...(q.has("empty") ? [] : [{ ...DARK_FIELD_AREA, ...MIDDLE }]),
-      ],
-    }),
+    spaceRegion: ordinary,
   };
   const areas = {
     at: { x: 0, y: 0, heading: 0 },
     view: "flight" as "flight" | "deck" | "helm",
     half: 60,
     calm: false,
+    /** Only the ordinary space of the system. */
+    plain: false,
     show() {
       const x = MIDDLE.x + areas.at.x,
         y = MIDDLE.y + areas.at.y;
       rocks = rocksNear(x, y);
       Object.assign(state, { x, y, heading: areas.at.heading });
       state.reducedFlash = areas.calm;
+      state.spaceRegion = areas.plain ? ordinary : dark;
       world.update({ ...state });
     },
     storm(kind: "near" | "far" | "none", after = 0) {
-      const place = { x: state.x, y: state.y };
       let best = 0;
       for (let t = 1_800_000_000; t < 1_800_001_200; t += 0.02) {
-        const s = strikeAt({ perMinute: 14 }, t, place);
+        const s = strikeAt({ perMinute: 14 }, t);
         if (kind === "none") {
           if (s) continue;
           return void (stopped = t * 1000);
         }
         if (!s || s.near !== (kind === "near")) continue;
         const light = strikeLight(s);
-        // A near one that stands in the picture.
-        if (s.near && Math.hypot(s.x - place.x, s.y - place.y) > 130) continue;
         if (light > best) ((best = light), (stopped = (t + after) * 1000));
       }
     },

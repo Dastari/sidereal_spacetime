@@ -45,6 +45,7 @@ const AMBIENCE = object({
     ...{ density: one, color: rgb, glow: rgb },
     ...{ clearM: number(5, 5000), reachM: number(20, 20_000) },
     ...{ lanes: one, scaleM: number(10, 20_000), driftMs: number(0, 100) },
+    rocks: one,
   }),
   light: object({
     ...{ key: one, ambient: one, ambientTint: rgb },

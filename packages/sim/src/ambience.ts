@@ -274,18 +274,13 @@ export interface AmbienceStrike {
   readonly n: number;
   /** Seconds since it began. */
   readonly age: number;
-  /** Where on the plane of the ships, metres in the system. */
-  readonly x: number;
-  readonly y: number;
   /** In the fog beside the ship; else far away in the backdrop. */
   readonly near: boolean;
   readonly seed: number;
 }
 /** Seconds of a slot that holds one strike or none, and how long one is seen. */
 const SLOT_S = 1,
-  STRIKE_S = 0.9,
-  /** Places are kept to this grid, so everybody near sees the same. */
-  GRID_M = 400;
+  STRIKE_S = 0.9;
 const hash = (n: number, salt: number) => {
   let h = Math.imul(n ^ (salt * 0x9e3779b1), 0x85ebca6b);
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
@@ -296,7 +291,6 @@ const hash = (n: number, salt: number) => {
 export function strikeAt(
   storm: Pick<AmbienceStorm, "perMinute">,
   clockS: number,
-  place: { readonly x: number; readonly y: number },
 ): AmbienceStrike | undefined {
   if (storm.perMinute <= 0) return undefined;
   const chance = 1 - Math.cbrt(1 - 3 * Math.min(1 / 3, storm.perMinute / 60)),
@@ -306,14 +300,9 @@ export function strikeAt(
     return undefined;
   const age = clockS - n * SLOT_S - hash(n, 2) * (SLOT_S - STRIKE_S);
   if (age < 0 || age > STRIKE_S) return undefined;
-  const near = hash(n, 3) < 0.45,
-    angle = hash(n, 4) * Math.PI * 2,
-    far = near ? 90 + hash(n, 5) * 190 : 700,
-    cell = (v: number) => Math.round(v / GRID_M) * GRID_M;
   return {
-    ...{ n, age, near, seed: Math.floor(hash(n, 6) * 1e6) },
-    x: cell(place.x) + Math.cos(angle) * far,
-    y: cell(place.y) + Math.sin(angle) * far,
+    ...{ n, age, near: hash(n, 3) < 0.45 },
+    seed: Math.floor(hash(n, 6) * 1e6),
   };
 }
 /** How bright a strike is, 0 to 1: a flash, a weaker second one, and an afterglow. With `calm` it only swells

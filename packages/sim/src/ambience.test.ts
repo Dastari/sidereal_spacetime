@@ -3,6 +3,7 @@ import { newMapZone, type MapZone } from "@sidereal/content/zones";
 import { expect, it } from "vitest";
 import {
   createAmbienceGlide,
+  fullAreaAmbience,
   prepareAmbience,
   strikeAt,
   strikeLight,
@@ -23,6 +24,7 @@ const map = (...zones: Partial<MapZone>[]) =>
 const at = (region: ReturnType<typeof map>, x: number) =>
   prepareAmbience(region)({ x, y: 0, height: 0 });
 
+const DARK = fullAreaAmbience({ look: "dark-field" }).fog!;
 it("changes over the width of the edge, and the higher area wins", () => {
   const region = map(
     { ambience: { look: "dark-field" }, backgroundId: "green-storm" },
@@ -36,9 +38,9 @@ it("changes over the width of the edge, and the higher area wins", () => {
   expect(edge.fog.density).toBeGreaterThan(0.3);
   expect(edge.fog.density).toBeLessThan(0.6);
   // A colour of fog that begins is its own and not a mix with nothing.
-  expect(edge.fog.glow[1]).toBeCloseTo(0.3);
+  expect(edge.fog.glow[1]).toBeCloseTo(DARK.glow![1]);
   expect(at(region, -1000)).toMatchObject({
-    fog: { density: 0.9 },
+    fog: { density: DARK.density },
     music: "dark",
     backdrop: [{ id: "green-storm", weight: 1 }],
   });
@@ -69,7 +71,7 @@ it("never cuts: a jump into the middle of an area takes seconds", () => {
     if (i === 20) expect(last.fog.density).toBeLessThan(0.2);
   }
   expect(most).toBeLessThan(0.02);
-  expect(last.fog.density).toBeCloseTo(0.9, 2);
+  expect(last.fog.density).toBeCloseTo(DARK.density!, 2);
   expect(green(last)).toBeGreaterThan(0.99);
   expect(last.effects.map((e) => e.name)).toEqual(["interference", "dark"]);
 });
@@ -81,7 +83,7 @@ it("shows lightning as often as asked and never three flashes in a second", () =
   let before = 0,
     rising = false;
   for (let i = 0; i < 100 * 1200; i++) {
-    const s = strikeAt(storm, 1_000_000 + i / 100, { x: 0, y: 0 });
+    const s = strikeAt(storm, 1_000_000 + i / 100);
     if (s) strikes.add(s.n);
     const light = s ? strikeLight(s) : 0;
     if (light > before) rising = true;

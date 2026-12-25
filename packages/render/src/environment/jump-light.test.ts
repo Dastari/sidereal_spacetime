@@ -20,6 +20,7 @@ it("colours the lamps on the way and puts them back exactly", () => {
       ...fill.diffuse.asArray(),
       ...fill.groundColor.asArray(),
       ...star.diffuse.asArray(),
+      ...fill.direction.asArray(),
     ],
     before = seen(),
     walls = createWallLight(),
@@ -35,6 +36,7 @@ it("colours the lamps on the way and puts them back exactly", () => {
   const dark = {
     ...{ key: 0.2, ambient: 0.4, flash: 0 },
     ...{ tint: [0.5, 1, 0.6] as const, hue: [0.6, 1, 0.7] as const },
+    from: { x: 1, y: 0.2, z: 0 },
   };
   walls.update(undefined, dark);
   expect(star.intensity).toBeCloseTo(0.2);
@@ -42,6 +44,8 @@ it("colours the lamps on the way and puts them back exactly", () => {
   star.diffuse.set(1, 0.2, 0.1);
   walls.update(undefined, { ...dark, flash: 1 });
   expect(fill.intensity).toBeGreaterThan(0.8);
+  // It comes from the side of the strike.
+  expect(fill.direction.x).toBeGreaterThan(0.5);
   walls.update(undefined, { ...dark, key: 1, ambient: 1, tint: [1, 1, 1] });
   expect(star.diffuse.asArray()).toEqual([1, 0.2, 0.1]);
   star.diffuse.set(1, 0.87, 0.61);
