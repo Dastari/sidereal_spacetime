@@ -405,6 +405,14 @@ export const CharacterAppearanceStatus = __t.object("CharacterAppearanceStatus",
 });
 export type CharacterAppearanceStatus = __Infer<typeof CharacterAppearanceStatus>;
 
+export const CharacterBlueprint = __t.object("CharacterBlueprint", {
+  id: __t.string(),
+  characterId: __t.string(),
+  blueprintId: __t.string(),
+  learnedMicros: __t.i64(),
+});
+export type CharacterBlueprint = __Infer<typeof CharacterBlueprint>;
+
 export const CharacterCargoReach = __t.object("CharacterCargoReach", {
   id: __t.string(),
   instanceId: __t.string(),
@@ -3102,6 +3110,20 @@ export type OwnResaleOffer = __Infer<typeof OwnResaleOffer>;
 export const OwnResaleOffers = __t.object("OwnResaleOffers", {});
 export type OwnResaleOffers = __Infer<typeof OwnResaleOffers>;
 
+export const OwnResearch = __t.object("OwnResearch", {});
+export type OwnResearch = __Infer<typeof OwnResearch>;
+
+export const OwnResearchRow = __t.object("OwnResearchRow", {
+  characterId: __t.string(),
+  blueprints: __t.array(__t.string()),
+  kind: __t.string(),
+  targetId: __t.string(),
+  level: __t.u32(),
+  startedMicros: __t.i64(),
+  readyMicros: __t.i64(),
+});
+export type OwnResearchRow = __Infer<typeof OwnResearchRow>;
+
 export const OwnRosterEquipment = __t.object("OwnRosterEquipment", {});
 export type OwnRosterEquipment = __Infer<typeof OwnRosterEquipment>;
 
@@ -3553,6 +3575,17 @@ export const RepairBayStatus = __t.object("RepairBayStatus", {
   pace: __t.string(),
 });
 export type RepairBayStatus = __Infer<typeof RepairBayStatus>;
+
+export const ResearchJob = __t.object("ResearchJob", {
+  characterId: __t.string(),
+  id: __t.string(),
+  kind: __t.string(),
+  targetId: __t.string(),
+  level: __t.u32(),
+  startedMicros: __t.i64(),
+  readyMicros: __t.i64(),
+});
+export type ResearchJob = __Infer<typeof ResearchJob>;
 
 export const RetiredIdentity = __t.object("RetiredIdentity", {
   source: __t.identity(),
