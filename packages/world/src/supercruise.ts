@@ -4,7 +4,12 @@ import type {
   SystemFlightControl,
   SystemSpaceStep,
 } from "@sidereal/sim/system-space";
-import { transitStep, type TransitObstacle } from "@sidereal/sim/supercruise";
+import {
+  LET_GO,
+  transitStep,
+  type TransitObstacle,
+} from "@sidereal/sim/supercruise";
+import { SUPERCRUISE_SPEED } from "@sidereal/sim/flight-definition";
 import type { ShipMotionRow } from "./shared-world";
 export type TransitRow = {
   shipId: string;
@@ -17,6 +22,8 @@ export type TransitRow = {
   speed: number;
   reason: string;
   holdTicks?: number;
+  /** Why the field is running down. */
+  ending?: string;
 };
 export interface TransitHooks {
   read(shipId: string): TransitRow | null | undefined;
@@ -32,11 +39,41 @@ export type TransitFlight = {
   ceiling: number;
   turn: number;
   control: Pick<SystemFlightControl, "mass" | "actuators">;
+  /** What the ordinary brakes can do, m/s². */
+  reverse?: number;
   /** A reading is missing this tick. Coast the field without burning. */
   hold?: boolean;
   /** What stands along the way it can fly in this step. */
   ahead?: readonly TransitObstacle[];
 };
+
+type EndingDb<R> = {
+  shipTransit?: {
+    shipId: { find(id: string): R | null | undefined; update(row: R): unknown };
+  };
+};
+type EndingRow = Pick<TransitRow, "speed" | "reason"> & { ending: string };
+/** The field runs down from now on and hands the ship over to ordinary cruise. False when there is none.
+ * An emergency goes before letting go, and the first emergency is the one that is told. */
+export function endField<R extends EndingRow>(
+  db: EndingDb<R>,
+  shipId: string,
+  ending: string = LET_GO,
+) {
+  const row = db.shipTransit?.shipId.find(shipId);
+  if (!row || row.reason) return false;
+  if (!row.ending || (row.ending === LET_GO && ending !== LET_GO))
+    db.shipTransit!.shipId.update({ ...row, ending });
+  return true;
+}
+/** A shot that hits breaks the field. Not before it is there: who only runs up the engines gets away. */
+export function hitInField<R extends EndingRow>(
+  db: EndingDb<R>,
+  shipId: string,
+) {
+  const row = db.shipTransit?.shipId.find(shipId);
+  if (row && row.speed > SUPERCRUISE_SPEED) endField(db, shipId, "Hit");
+}
 
 const envelope = (b: RigidBody) =>
   b.radius +
@@ -55,7 +92,8 @@ export function advanceTransit(
   const moved: RigidBody[] = [];
   const updates: TransitRow[] = [];
   for (const id of [...flights.keys()].sort()) {
-    const { row, ship, ceiling, turn, control, hold, ahead } = flights.get(id)!;
+    const { row, ship, ceiling, turn, control, hold, ahead, reverse } =
+      flights.get(id)!;
     const body = bodies.find((b) => b.id === id)!;
     const obstacles = [...parked, ...(ahead ?? [])];
     for (const other of bodies) {
@@ -83,12 +121,20 @@ export function advanceTransit(
       turn,
       envelope(body) + Math.hypot(control.mass.centerX, control.mass.centerY),
       obstacles,
-      hold,
+      { hold, ending: row.ending, reverse },
     );
     const final = {
       ...body,
       ...toCenterOfMassMotion(
-        { x: next.x, y: next.y, vx: 0, vy: 0, heading: next.heading, omega: 0 },
+        {
+          x: next.x,
+          y: next.y,
+          // The field stores no velocity in the ship. At its end the ship has that of ordinary cruise.
+          vx: next.reason ? -Math.sin(next.heading) * next.leaves : 0,
+          vy: next.reason ? Math.cos(next.heading) * next.leaves : 0,
+          heading: next.heading,
+          omega: 0,
+        },
         control.mass,
       ),
     };

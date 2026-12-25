@@ -597,6 +597,19 @@ export function createWorldSound(audio: Audio = gameAudio) {
     audio.update(
       (mix = {
         ...standing(s),
+        fieldDrive:
+          !meta.station &&
+          !s.stationWays &&
+          !s.dead &&
+          !eva &&
+          s.mountShipId &&
+          s.transitSpeed !== undefined
+            ? {
+                shipId: s.mountShipId,
+                speed: s.transitSpeed,
+                emergency: !!s.transitFall,
+              }
+            : undefined,
         jumpDrive:
           !meta.station &&
           !s.stationWays &&

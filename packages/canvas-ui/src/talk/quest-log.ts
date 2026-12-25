@@ -56,6 +56,8 @@ export interface QuestView {
   readonly leftS?: number;
   /** Why it failed, in words. It can be taken again. */
   readonly failed?: string;
+  /** No quest at all: only a thought of what could be done, in one quiet line. */
+  readonly idea?: boolean;
 }
 /** Somebody on this station who has something to do for the player. */
 export interface QuestWorkView {
@@ -565,9 +567,9 @@ export const questRevision = (
     notice && `${notice.title}:${notice.detail}`,
     ...quests
       .filter((q) => q.tracked)
-      .map(({ id, steps, ready, failed, leftS }) =>
+      .map(({ id, steps, ready, failed, leftS, idea }) =>
         [
-          id,
+          idea ? steps[0]?.text : id,
           steps.map((s) => `${s.done}${s.have}`).join(),
           ready,
           failed,
@@ -599,8 +601,28 @@ export function drawQuestTracker(
         3,
         14,
         "label",
-      ),
-      tone = q.failed ? palette.red : q.ready ? palette.green : palette.text,
+      );
+    if (q.idea) {
+      const h = 18 + lines.length * LINE;
+      drawPlate(
+        ui,
+        { x: r.x, y, w: r.w, h },
+        { accent: palette.line, passive: true },
+      );
+      lines.forEach((line, i) =>
+        drawText(ui, line, r.x + 14, y + 9 + i * LINE, {
+          size: 14,
+          color: palette.muted,
+        }),
+      );
+      y += h + 8;
+      continue;
+    }
+    const tone = q.failed
+        ? palette.red
+        : q.ready
+          ? palette.green
+          : palette.text,
       caps = q.lesson ? keys : [],
       text = 40 + (lines.length + (left === undefined ? 0 : 1)) * LINE,
       h = text + (caps.length && caps.length * KEY + 5);
