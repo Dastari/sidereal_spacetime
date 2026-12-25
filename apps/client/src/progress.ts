@@ -160,6 +160,8 @@ export function skillNote(
               `${nameText(partOf(id) ?? "part")} ${Math.round(healthOf(id) * 100)}%`,
           )
           .join(", ")}`;
+      case "emergency-restart":
+        return `Emergency power for ${abilityOf("emergency-restart")!.lastsMs / 1000} seconds. Then the batteries are empty`;
       case "jury-rig":
         return `${names(partOf, "The part")} holds for now. Repair it soon`;
       case "numb":

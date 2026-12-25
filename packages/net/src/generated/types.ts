@@ -1874,6 +1874,12 @@ export const EditReceipt = __t.object("EditReceipt", {
 });
 export type EditReceipt = __Infer<typeof EditReceipt>;
 
+export const EmergencyPower = __t.object("EmergencyPower", {
+  shipId: __t.string(),
+  untilMicros: __t.u64(),
+});
+export type EmergencyPower = __Infer<typeof EmergencyPower>;
+
 export const EngineVent = __t.object("EngineVent", {
   shipId: __t.string(),
   untilMicros: __t.u64(),

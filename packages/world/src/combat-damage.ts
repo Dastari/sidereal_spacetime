@@ -545,6 +545,8 @@ export function handleShipDestruction(
   return wreck;
 }
 
+/** How the cause of the damage to a part begins that was stripped to mend another one. */
+export const STRIPPED = "strip:";
 /** Damage a placed component (`mount:<id>`) of the prefab ship `shipId`. */
 export function damageComponent(
   ctx: Context,
@@ -647,7 +649,11 @@ export function damageComponent(
       markShipFlightDirty(ctx, shipId);
     }
     const lost = state.state === "destroyed" && row?.state !== "destroyed";
-    const parts = lost && shipPrefabBinding(ctx.db, shipId);
+    // A part that was stripped for another has nothing left to lose into space (#1465).
+    const parts =
+      lost &&
+      !cause.causationId.startsWith(STRIPPED) &&
+      shipPrefabBinding(ctx.db, shipId);
     if (parts) shedPart(ctx, shipId, parts, objectId, mount.component);
     // A repaired and destroyed ship meets the repeat limits of the experience.
     if (!wreckAlready) settleShipLoss(ctx, shipId, cause);

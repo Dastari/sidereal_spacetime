@@ -3016,6 +3016,11 @@ export const acceptLineOffer = db.reducer(
   { characterId: t.string() },
   auth.gameAction(alive(abilities.acceptLine), true),
 );
+/** Additive (#1465): the health of one part goes into another of the same kind. */
+export const stripShipPart = db.reducer(
+  { targetId: t.string(), donorId: t.string() },
+  auth.gameAction(alive(handRepairs.stripPart), true),
+);
 /** Additive (#1465): say yes to what the pilot of another ship offers. */
 export const acceptSkillOffer = db.reducer(
   { characterId: t.string(), ability: t.string() },

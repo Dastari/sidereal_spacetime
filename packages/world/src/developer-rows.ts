@@ -80,6 +80,7 @@ const MOMENTARY = [
   "airCache",
   "skillPact",
   "gunOvercharge",
+  "emergencyPower",
   "shipWake",
   "pushedPart",
   "shieldFocus",
