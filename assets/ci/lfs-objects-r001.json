@@ -32467,6 +32467,26 @@
           "bytes": 106156
         }
       ]
+    },
+    {
+      "path": "assets/ci/lining-goods-r001-lfs.tar.xz",
+      "bytes": 20148,
+      "sha256": "72ae63568efde4fd9c030f6e66fecd2476aef7a9db54a094b777b260779f85b1",
+      "status": "Armour lining as an item; CI hydration only",
+      "objects": [
+        {
+          "sha256": "9082e7f2144aa9e03457762e28e98f30eb7705e8f89690a219d52e95e0f53a08",
+          "bytes": 62384
+        },
+        {
+          "sha256": "af07bee0f8e3fda947a153599249b92ce2021d6ec0ef5e56c4187e53a98548e4",
+          "bytes": 5595
+        },
+        {
+          "sha256": "b370fa69becc0f78b21eb6aa4c48d8490318687b5b4973b303d41cb4691d1c6a",
+          "bytes": 151648
+        }
+      ]
     }
   ]
 }

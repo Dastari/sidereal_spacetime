@@ -97,6 +97,8 @@ export const FACTORY_GOODS_DEFINITIONS: readonly InventoryDefinition[] =
     // For the jump drive (#1203).
     goods("coil", "Coil", "For jump drives", false),
     goods("heat-exchanger", "Heat exchanger", "Cools jump drives", false),
+    // Without it no drone, armour or clothes from raw goods (#422).
+    goods("armor-liner", "Armour lining", "For drones and armour", false),
   ]);
 /** What the hull, walls and floors of every ship are built from (#1045), the most used first. Two of
  * them are parts of the patch kit as well and stand with the repair stock in `inventory.ts`. */

@@ -11,6 +11,7 @@ import {
   LINE_DESIGNS,
   lineObstacles,
   lineRoom,
+  lineTanks,
   machineGapM,
   type LineDesign,
 } from "./factory-line-designs";
@@ -50,6 +51,7 @@ test.each([
   ["hopper", [34, 38]],
   ["belts", [66, 82]],
   ["recycle", [74, 42]],
+  ["shops", [174, 74]],
 ] as const)(
   "the lines of the %s stand on free floor, and people reach every crate and machine",
   (id, from) => {
@@ -119,7 +121,8 @@ test.each([
 
 test("every line of the station turns what it is given into its goods and stops", () => {
   const catalog = manufacturingCatalog();
-  for (const { id, layout, orders, crates, place } of LINE_DESIGNS) {
+  for (const design of LINE_DESIGNS) {
+    const { id, layout, orders, crates, place } = design;
     if (!crates.length || !("room" in place)) continue;
     const floor = createFloor(
       catalog,
@@ -137,6 +140,8 @@ test("every line of the station turns what it is given into its goods and stops"
           },
         ]),
       ),
+      "standard",
+      lineTanks(design, 400),
     );
     const ticks = 5 * 3600 * 20,
       run = advanceFloor(floor, ticks, { budget: ticks });

@@ -1788,6 +1788,7 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       coil: 1,
       "heat-exchanger": 1,
       "raw-scrap": 1,
+      "armor-liner": 1,
       "quantum-canister": 25,
       "part.warp-drive.lg": 6500,
       "part.quantum-tank.md": 450,

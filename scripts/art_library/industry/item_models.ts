@@ -91,6 +91,26 @@ const GOODS: Record<string, Goods> = {
       accent: "#ad7546",
     },
   },
+  "armor-liner": {
+    satin: true,
+    scale: 0.72,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    far: 0.4,
+    slots: {
+      Graphite: "dark",
+      Titanium: "metal",
+      Ceramic: "secondary",
+      Brass: "accent",
+      Anodised: "primary",
+    },
+    colours: {
+      dark: "#1d2230",
+      secondary: "#3b5b9c",
+      metal: "#a9b9cf",
+      primary: "#f0662c",
+      accent: "#f2b13c",
+    },
+  },
   "raw-scrap": {
     satin: true,
     scale: 1.25,
