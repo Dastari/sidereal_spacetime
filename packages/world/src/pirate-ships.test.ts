@@ -136,9 +136,14 @@ const hitBy = (v: Visit, shipId: string) =>
     else ctx.db.shipDefense.insert(next);
   });
 
-test("pirates are off until an operator turns them on, and never at home", () => {
-  for (const { systemId } of PIRATE_BASES)
-    expect(systemId).not.toBe(HOME_SYSTEM);
+test("pirates are off until an operator turns them on", () => {
+  // At home only near a station that sends help, and never for beginners.
+  for (const base of PIRATE_BASES)
+    if (base.systemId === HOME_SYSTEM)
+      expect(base).toMatchObject({
+        station: "keystone",
+        fromLevel: expect.any(Number),
+      });
   const v = visit("pirate-off", { on: false });
   v.stepWorldTicks(60);
   expect(v.pirate()).toBeUndefined();
