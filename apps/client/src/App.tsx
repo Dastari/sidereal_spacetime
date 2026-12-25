@@ -2173,6 +2173,22 @@ export default function App({
     !!c &&
     !!actor &&
     [...c.db.ownShips.iter()].some((row) => row.id === actor.shipId);
+  const shipFuel =
+    ready &&
+    c &&
+    actor?.connected &&
+    actor.shipId &&
+    !evaBody &&
+    !stationHere &&
+    ship &&
+    ownLocations.some(
+      (l) => l.characterId === actor.id && l.instanceId === actor.shipId,
+    )
+      ? buildShipFuelState(c.db, {
+          shipId: actor.shipId,
+          owned: ownsCurrentShip || !!gameShipAccess,
+        })
+      : undefined;
   const worksHere = !!c && ready && isCrewHere(c.db);
   const placementBinding = useMemo(
     () =>
@@ -3479,22 +3495,7 @@ export default function App({
       ...inventory,
       medkit,
       repairBays: ready && c ? [...c.db.ownRepairBays.iter()] : [],
-      shipFuel:
-        ready &&
-        c &&
-        actor?.connected &&
-        actor.shipId &&
-        !evaBody &&
-        !stationHere &&
-        ship &&
-        ownLocations.some(
-          (l) => l.characterId === actor.id && l.instanceId === actor.shipId,
-        )
-          ? buildShipFuelState(c.db, {
-              shipId: actor.shipId,
-              owned: ownsCurrentShip || !!gameShipAccess,
-            })
-          : undefined,
+      shipFuel,
     },
     effects: [
       ...itemEffects.filter((e) => e.targetId === actor?.id),
@@ -3741,7 +3742,7 @@ export default function App({
         ),
         cargo: [...c.db.ownShipCargoContainers.iter()],
         carried: carriedCrate(c.db),
-        shortcuts: (id) => shortcutsOf(inventory, id),
+        shortcuts: (id) => shortcutsOf({ ...inventory, shipFuel }, id),
         tractorOffers: (crateId, distanceM) =>
           crateTractorOffers({
             db: c.db,
