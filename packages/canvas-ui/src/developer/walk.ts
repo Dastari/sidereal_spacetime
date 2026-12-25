@@ -55,6 +55,7 @@ export function drawDraftWalk(ui: CanvasUI, r: Rect, p: DraftWalkProps) {
   const badgeW = textWidth(ui, "NOT PUBLISHED", 12) + 24,
     room = leave.x - left - 12 - (narrow ? 0 : badgeW + 14);
   drawText(ui, p.name, left, r.y + 8, {
+    name: true,
     size: 18,
     face: "title",
     width: room,
