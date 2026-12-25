@@ -97,7 +97,11 @@ import {
 } from "./scene-overlay";
 export { createSceneOverlay, SCENE_SKIP_HOLD_MS };
 export type { SceneOverlay, SceneOverlayView };
-import { createContextNotice, type ContextNotice } from "./context-notice";
+import {
+  contextNoticeArea,
+  createContextNotice,
+  type ContextNotice,
+} from "./context-notice";
 export type { ContextNotice } from "./context-notice";
 import {
   drawEnvelope,
@@ -2164,10 +2168,15 @@ export function createGameUI(
           seconds: GUNS_NOTE_S,
         }
       : state.contextNotice;
+    const quests = currentActions.quests?.() ?? [];
+    // Beside the navigation there is room for it only on a wide screen.
+    const small = w < 900 || h < 600,
+      questW = small ? Math.min(220, w - 24) : 260,
+      questX = (navVisible ? w - 280 - 12 : w - (narrow ? 12 : 16)) - questW,
+      questsShown = quests.some((q) => q.tracked) && (!navVisible || w >= 900);
     const contextPlate = contextNotice.draw(notice, {
-      x: 12,
+      ...contextNoticeArea(w, questsShown ? questX : w, berth ? 306 : 0),
       y: state.seated && !state.interior ? 128 : 64,
-      w: w - 24,
     });
     // Floating inventory/character windows own their panel bounds, not the
     // uncovered world. Keyboard/gameplay remains blocked while they are open.
@@ -2584,20 +2593,16 @@ export function createGameUI(
             stationNotice,
           ) + 6;
       }
-      const quests = currentActions.quests?.() ?? [];
-      // Beside the navigation there is room for it only on a wide screen.
-      const small = w < 900 || h < 600,
-        width = small ? Math.min(220, w - 24) : 260,
-        right = navVisible ? w - 280 - 12 : w - (narrow ? 12 : 16);
-      if (
-        quests.some((q) => q.tracked) &&
-        (!navVisible || w >= 900) &&
-        !(stepRect && stepRect.x + stepRect.w + 8 > right - width)
-      ) {
-        const rect = {
-            x: right - width,
-            y: underButtons + (small ? 8 : 14),
-            w: width,
+      if (questsShown && !(stepRect && stepRect.x + stepRect.w + 8 > questX)) {
+        const top = underButtons + (small ? 8 : 14),
+          rect = {
+            x: questX,
+            // A narrow screen has no room beside the notice.
+            y:
+              contextPlate && contextPlate.x + contextPlate.w > questX
+                ? Math.max(top, contextPlate.y + contextPlate.h + 8)
+                : top,
+            w: questW,
             h: 0,
           },
           used = drawQuestTracker(
