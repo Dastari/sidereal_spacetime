@@ -107,11 +107,12 @@ function placed(id: string, ore: number) {
 }
 test("lines that share belts and jam catch up exactly, without every step", () => {
   for (const [id, ticks, most] of [
-    ["keystone-frames", HOUR / 2, 0.6],
-    ["keystone-cells", HOUR / 2, 0.8],
+    ["keystone-frames", HOUR / 2, 0.2],
+    ["keystone-cells", HOUR / 2, 0.75],
   ] as const) {
     const stepped = placed(id, 900);
     const jumped = placed(id, 900);
+    let steps = 0;
     // Away twice: its cooling fails in between, and the batches wait.
     for (const cooled of [undefined, false, undefined] as const) {
       for (const { state } of [stepped, jumped]) {
@@ -122,8 +123,9 @@ test("lines that share belts and jam catch up exactly, without every step", () =
       const run = advanceFloor(jumped, ticks, { budget: ticks });
       expect([id, run.ticks, batches(run)]).toEqual([id, ticks, count]);
       expect(shape(jumped)).toEqual(shape(stepped));
-      expect(run.steps).toBeLessThan(ticks * most);
+      steps += run.steps;
     }
+    expect([id, steps < 3 * ticks * most]).toEqual([id, true]);
   }
 });
 

@@ -32,6 +32,7 @@ import {
 import { createStationExteriors } from "../../packages/render/src/station/exterior";
 import { createStationSurround } from "../../packages/render/src/station/surround";
 import { createStationVessel } from "../../packages/render/src/station/vessel";
+import { stationFurnishPieces } from "../../packages/render/src/station-furnish/game-furnish";
 import { arenaOutfits } from "@sidereal/render/training-station";
 import {
   stationDeckElevation,
@@ -120,6 +121,8 @@ const vessel = createStationVessel(
     glow: () => !query.has("noglow"),
     // `?boxes` leaves the kit out.
     kit: query.has("boxes") ? undefined : await stationKit(),
+    // `?furnish` puts the furniture into the rooms.
+    pieces: query.has("furnish") ? await stationFurnishPieces() : undefined,
   },
 );
 /** The plain black round the rooms in view, which the game draws too. */

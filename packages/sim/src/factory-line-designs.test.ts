@@ -123,8 +123,9 @@ test("every line of the hall turns its ore into its goods and stops", () => {
         ]),
       ),
     );
-    const run = advanceFloor(floor, 5 * 3600 * 20);
-    expect([id, run.ticks]).toEqual([id, 5 * 3600 * 20]);
+    const ticks = 5 * 3600 * 20,
+      run = advanceFloor(floor, ticks, { budget: ticks });
+    expect([id, run.ticks]).toEqual([id, ticks]);
     const [made] = Object.entries(floor.state.bins.goods!.stock);
     const last = layout.machines.find(({ id }) =>
       Object.keys(orders).includes(id) ? orders[id] === made?.[0] : false,

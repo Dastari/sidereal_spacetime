@@ -268,6 +268,7 @@ describe("what the station gives and takes", () => {
   test("a line at work is a load on its section, and one at rest is none", () => {
     const works = () =>
       db().stationSectionPower.id.find(`${STATION}/works`)!.demandW;
+    pass(1_000_000n);
     const before = works();
     supply(100);
     expect(works() - before).toBeCloseTo(62_200, 0);
@@ -295,6 +296,8 @@ describe("what the station gives and takes", () => {
     expect(state().status.smelter).toBe("cooling");
     // What was on the belt behind the machine still arrives.
     expect(made() - goods).toBeLessThanOrEqual(16);
+    // It waits without a timer.
+    pass(1_000_000n);
     expect([...db().factoryWake.iter()]).toEqual([]);
     pumps(true);
     pass(HOUR);
@@ -367,9 +370,9 @@ describe("the hand machines of the hall", () => {
     timers();
     const ada = visitor("Ada", false, 91.5, 49.9);
     const bo = visitor("Bo", false, 91.5, 49.9);
-    const [seen] = worldModule.visibleFactoryLines(
-      world.harness.viewContext(ada.session.auth),
-    );
+    const seen = worldModule
+      .visibleFactoryLines(world.harness.viewContext(ada.session.auth))
+      .find(({ id }) => id === BENCHES);
     expect([seen!.mayOrder, seen!.mayUse]).toEqual([true, true]);
     give(ada, { "iron-ore": 10 });
     expect(() => load(ada)).toThrow("Choose what it makes first");

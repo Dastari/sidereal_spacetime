@@ -212,7 +212,7 @@ export function compileStationPower(
           `wire:${id}:${kind}`,
           sectionNode(id),
           loadId(id, kind),
-          STATION_TRUNK_W.LG,
+          STATION_TRUNK_W.XL,
         ),
       ),
     ),

@@ -4,6 +4,7 @@ import {
   KEYSTONE_SERVICES,
   type StationServices,
 } from "@sidereal/content/station-services";
+import { LINE_DESIGNS, lineLoadKw } from "./factory-line-designs";
 import { shipComponentCatalogFor } from "./prefab-ship-systems";
 import {
   advanceStationPower,
@@ -19,6 +20,19 @@ import { stationPowerAnswers, stationSections } from "./station-sections";
 
 const net = compileStationPower(KEYSTONE_PLAN, KEYSTONE_SERVICES);
 const fresh = freshStationPower(net);
+/** Every line of the hall at work. */
+const busy: StationPowerState = {
+  ...fresh,
+  linesW: new Map([
+    [
+      "works",
+      LINE_DESIGNS.filter(({ place }) => "room" in place).reduce(
+        (sum, { layout }) => sum + lineLoadKw(layout) * 1000,
+        0,
+      ),
+    ],
+  ]),
+};
 const REACTORS = ["reactor-1", "reactor-2", "reactor-3"];
 const SECTIONS = KEYSTONE_SERVICES.sections.map(({ id }) => id);
 const boards = new Set(KEYSTONE_SERVICES.nodes.map(({ id }) => id));
@@ -55,6 +69,12 @@ describe("station power", () => {
     expect(solve.generationW).toBeGreaterThanOrEqual(solve.demandW - 1);
     expect(solve.availableW).toBeGreaterThan(solve.demandW * 1.2);
     expect(solve.nextS).toBeUndefined();
+  });
+
+  it("gives a full factory hall all of its power", () => {
+    const { supply, demandW } = solveStationPower(net, busy);
+    expect(demandW).toBeGreaterThan(solveStationPower(net, fresh).demandW);
+    expect(Object.entries(supply).filter(([, v]) => v < 1)).toEqual([]);
   });
 
   it("has enough for a fight that lasts a whole day", () => {
@@ -152,7 +172,7 @@ describe("station power", () => {
   });
 
   it("lets batteries carry a lost reactor, then sheds, then recovers", () => {
-    const lost = after({ off: REACTORS.slice(0, 2) });
+    const lost = after({ off: REACTORS.slice(0, 2) }, busy);
     const first = solveStationPower(net, lost);
     expect(first.devices.get("battery-1")!.rateW).toBeLessThan(0);
     expect([...first.sections.values()].every((s) => s.level === "mains")).toBe(
