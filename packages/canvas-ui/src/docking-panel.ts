@@ -521,7 +521,7 @@ function note(s: DockingPanelState, ranOut: string) {
   if (s.phase === "hold") return "All berths are taken. Wait at the hold ring.";
   if (s.phase === "assigned" && s.flies)
     return s.flies === "in"
-      ? "Docking control has your ship. Any flight key takes over."
+      ? "Docking control flies. Any flight key takes over."
       : "Something is in the way. Your ship waits.";
   if (s.phase) return "";
   if (s.refusal) return s.refusal;

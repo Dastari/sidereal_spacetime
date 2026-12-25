@@ -108,7 +108,7 @@ it("offers the docking control of a station that has one, and flying by hand aga
   });
   // It does not tell the pilot where to steer now.
   expect(flying.words.join(" ")).toMatch(
-    /Docking control has your ship.*Any flight key/,
+    /Docking control flies.*Any flight key/,
   );
   expect(flying.words.join(" ")).not.toContain("Turn left");
   expect([...flying.buttons.keys()]).toEqual(["dock-by-hand"]);
