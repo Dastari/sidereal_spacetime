@@ -10,6 +10,7 @@ import {
   type MassProperties,
   type FlightEnvelope,
 } from "./ifcs";
+import { SUPERCRUISE_SPEED } from "./flight-speeds";
 
 export type FlightPoint = readonly [number, number];
 export interface PhysicalPartDefinition {
@@ -108,7 +109,7 @@ export type CompiledFlightActuator = Actuator & {
 
 export const STANDARD_CRUISE_SPEED =
   SHIP_FLIGHT_SPEED.forward * CRUISE_SPEED_FACTOR;
-export const SUPERCRUISE_SPEED = 200;
+export { SUPERCRUISE_SPEED };
 /** Highest available forward main drive sets the straight cruise ceiling.
  * The compiled catalogue ID ends in the drive size. Nozzle and reverser IDs
  * carry a # suffix and never count. Reduced supply derates the extra speed. */
