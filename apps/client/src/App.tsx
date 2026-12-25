@@ -82,6 +82,7 @@ import {
   lineOffer,
   mapOffer,
   progressState,
+  pushedParts,
 } from "./progress";
 import { createEffectClock } from "./item-effects";
 import { createMedkitClock, crewWithMedkit, medkitInHand } from "./medkit-use";
@@ -6222,15 +6223,21 @@ export default function App({
         c && stationVisit ? [...c.db.arenaBoard.iter()][0] : undefined,
       medkitUses,
       abilityCues,
-      faults:
-        c && ready && actor?.connected && learned("fault-finder")
+      faults: [
+        ...(c && ready && actor?.connected && learned("fault-finder")
           ? [...c.db.ownShipComponentDamage.iter()]
               .filter((d) => d.shipId === actor.shipId && d.performance < 1)
               .map((d) => ({
                 id: PREFAB_OBJECT_PREFIX + d.objectId,
                 performance: d.performance,
               }))
-          : undefined,
+          : []),
+        ...pushedParts(abilityCues).map((id) => ({
+          id: PREFAB_OBJECT_PREFIX + id,
+          performance: 1,
+          pushed: true as const,
+        })),
+      ],
       itemEffects,
       vistaId: systemScape ? DEFAULT_SPACE_VISTA : vistaId,
       spaceRegion: activeSpaceRegion,
