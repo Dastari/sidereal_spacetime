@@ -14,6 +14,7 @@ import {
 import { STATION_DEFENCE } from "@sidereal/sim/station-defence";
 import type world from "./index";
 import { stationServicesOf } from "@sidereal/content/station-services";
+import { PART_SWITCH_REACH_M } from "@sidereal/sim/component-control";
 import type { ShipSystemsMode } from "@sidereal/sim/ship-systems";
 import {
   changeStationPower,
@@ -35,6 +36,7 @@ import {
   type StationShields,
 } from "@sidereal/sim/station-shields";
 import {
+  stationFixtureGapM,
   wingToStation,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
@@ -50,6 +52,7 @@ import { syncStationShields } from "./station-shield-rows";
 import {
   stationPlaceOf,
   stationStructureOf,
+  type StationPlace,
   type StationReadContext,
 } from "./station-visit";
 
@@ -507,7 +510,32 @@ export function setStationMode(
 
 // ------------------------------------------------------------------- requests
 
-/** A switch on a power console: equipment, or the breaker of a section. */
+/** A power console switches everything of the station; a machine has its own switch,
+ * for whoever stands beside it in the same room. */
+function switchInReach(
+  ctx: Context,
+  characterId: string,
+  { station, deck, x, y }: StationPlace,
+  targetId: string,
+) {
+  const spot = { deck, x, y },
+    room = station.roomAt(deck, x, y)?.id,
+    screenM = reachNow(ctx, characterId, "screen", POWER_CONSOLE_REACH_M) ?? -1,
+    handM = reachNow(ctx, characterId, "switch", PART_SWITCH_REACH_M) ?? -1;
+  return station.plan.fixtures.some((f) => {
+    if (f.deck !== deck) return false;
+    if (f.kind !== "power-console")
+      return (
+        f.id === targetId &&
+        f.room === room &&
+        stationFixtureGapM(station.plan, f, spot) <= handM
+      );
+    const wing = station.plan.wings.find(({ id }) => id === f.wing)!,
+      [cx, cy] = wingToStation(wing, f.at);
+    return Math.hypot(cx - x, cy - y) <= screenM;
+  });
+}
+/** Equipment, or the breaker of a section. */
 export function setStationSwitch(
   ctx: Context,
   {
@@ -519,23 +547,14 @@ export function setStationSwitch(
   const actor = activeCharacterFor(ctx.db, ctx.sender),
     place = actor?.connected ? stationPlaceOf(ctx, actor.id) : undefined;
   if (!actor || !place) throw new SenderError("You are not on a station");
-  const { station, stationId } = place;
-  const reachM = reachNow(ctx, actor.id, "screen", POWER_CONSOLE_REACH_M) ?? -1;
-  const near = station.plan.fixtures.some(({ kind, wing, deck, at }) => {
-    if (kind !== "power-console" || deck !== place.deck) return false;
-    const [x, y] = wingToStation(
-      station.plan.wings.find(({ id }) => id === wing)!,
-      at,
-    );
-    return Math.hypot(x - place.x, y - place.y) <= reachM;
-  });
-  if (!near) fail("Go to a power console first");
+  if (!switchInReach(ctx, actor.id, place, targetId))
+    fail("Go to the machine or to a power console first");
   // Testers count as staff until stations have staff.
   if (!ctx.db.stationTester.owner.find(actor.owner)) fail("Staff only");
-  const current = stepStationPower(ctx, stationId);
+  const current = stepStationPower(ctx, place.stationId);
   if (current && current.row.revision !== expectedRevision)
     fail("Somebody else switched something. Look again");
-  changeStationFault(ctx, stationId, "off", targetId, !on);
+  changeStationFault(ctx, place.stationId, "off", targetId, !on);
 }
 /** Cut a line, destroy equipment, or mend it, for tests until damage does it. */
 export function operatorSetStationFault(

@@ -185,6 +185,7 @@ function detailOffers({ actions, distance = 0 }: ObjectDetailsState) {
     if (id.startsWith("repair-bay:"))
       return offer("switch", { distanceM: 0, clickOnly: true });
     if (id.startsWith("switch:")) return offer("switch");
+    if (id === "component-control") return offer("screen");
     return [];
   });
 }

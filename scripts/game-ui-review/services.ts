@@ -10,6 +10,7 @@ import { openAtmosphereService } from "../../apps/client/src/atmosphere-service"
 import { publishedExteriorModels } from "../../apps/client/src/eva";
 import { openEvaLinksService } from "../../apps/client/src/eva-links-service";
 import { openEvaSuitService } from "../../apps/client/src/eva-suit-service";
+import { openComponentControlService } from "../../apps/client/src/component-control-service";
 import { openShipSystemsService } from "../../apps/client/src/ship-systems-service";
 
 type Tables = Record<string, readonly object[]>;
@@ -348,6 +349,13 @@ export function openReviewService(
       invalidate,
       error() {},
       canvas: () => document.querySelector("canvas"),
+    });
+  if (id === "component-control")
+    return openComponentControlService(connect(systems(scene), reply), {
+      close,
+      invalidate,
+      onStation: false,
+      station: () => undefined,
     });
   const entry = open[id as keyof typeof open];
   return entry?.[0](connect(entry[1](scene), reply), close, invalidate);

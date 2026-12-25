@@ -48,7 +48,7 @@ export type SystemsMap = {
   skipped: number;
 };
 /** Each service keeps one colour on every map, in the list and in the legend. */
-const colors: Record<string, string> = {
+export const CHANNEL_COLORS: Record<string, string> = {
   power: "#ffc958",
   data: "#5be3ff",
   signal: "#62e4cf",
@@ -59,7 +59,7 @@ const colors: Record<string, string> = {
 };
 const PRODUCES = "#ff8a45",
   REJECTS = "#68deff";
-const CHANNELS = {
+export const CHANNELS = {
   power: ["Electrical", "bolt"],
   data: ["Data", "network"],
   coolant: ["Coolant", "snowflake"],
@@ -300,7 +300,9 @@ export function createSystemsMapView(ui: CanvasUI) {
         return {
           id: `run-${i}`,
           points: l.points,
-          color: l.broken ? palette.red : (colors[l.channel] ?? palette.text),
+          color: l.broken
+            ? palette.red
+            : (CHANNEL_COLORS[l.channel] ?? palette.text),
           width: on ? 3 : 1.7,
           dim: !on && !l.broken,
           dash: l.broken
@@ -390,7 +392,7 @@ export function createSystemsMapView(ui: CanvasUI) {
               r.w - 16,
               mode === "Heat"
                 ? palette.text
-                : colors[fluid ? "fluid" : channel],
+                : CHANNEL_COLORS[fluid ? "fluid" : channel],
             );
             if (mode === "Heat") {
               strip("Produces", x, r.y + 36, r.w - 16, PRODUCES);

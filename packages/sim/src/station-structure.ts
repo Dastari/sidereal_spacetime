@@ -270,6 +270,24 @@ const FIXTURE_SIZE: Record<string, [number, number, number]> = {
 /** Size of a fixture that people walk around. Undefined: nothing in the way. */
 export const stationFixtureSize = (fixture: StationFixture) =>
   fixture.size ?? FIXTURE_SIZE[fixture.kind];
+/** Metres from somebody to the casing of a fixture on their deck. */
+export function stationFixtureGapM(
+  plan: StationPlan,
+  fixture: StationFixture,
+  spot: { deck: number; x: number; y: number },
+) {
+  const wing = plan.wings.find(({ id }) => id === fixture.wing);
+  if (!wing || fixture.deck !== spot.deck) return Infinity;
+  const here = stationToWing(wing, [spot.x, spot.y]),
+    turn = ((fixture.rotationDeg ?? 0) * Math.PI) / 180,
+    dx = here[0] - fixture.at[0],
+    dy = here[1] - fixture.at[1],
+    [w, d] = stationFixtureSize(fixture) ?? [0, 0];
+  return Math.hypot(
+    Math.max(0, Math.abs(dx * Math.cos(turn) + dy * Math.sin(turn)) - w / 2),
+    Math.max(0, Math.abs(dy * Math.cos(turn) - dx * Math.sin(turn)) - d / 2),
+  );
+}
 
 export function compileStation(
   plan: StationPlan,

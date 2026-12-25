@@ -22,6 +22,8 @@ import {
   stationThingId,
   stationThingText,
 } from "@sidereal/content/station-things";
+import { stationServicesOf } from "@sidereal/content/station-services";
+import { PART_SWITCH_REACH_M } from "@sidereal/sim/component-control";
 import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
 import { POWER_CONSOLE_REACH_M } from "@sidereal/sim/station-sections";
 import {
@@ -34,6 +36,7 @@ import {
 } from "@sidereal/sim/station-seats";
 import {
   stationDeckId,
+  stationFixtureGapM,
   stationFixtureSize,
   stationToWing,
   wingToStation,
@@ -79,6 +82,8 @@ export interface StationTipsInput {
   shops?: ShopThings;
   /** The shuttle comes only for somebody whose ship is not docked here. */
   shuttle?: boolean;
+  /** Staff may open and switch the equipment (#337). */
+  staff?: boolean;
 }
 export interface StationTips {
   near: TipObject[];
@@ -206,10 +211,19 @@ function thingsOf(station: CompiledStation) {
         : thing("piece", piece!, crate.room);
     if (made) (made.crates ??= []).push(crate);
   }
+  const equipment = new Map(
+    stationServicesOf(plan.id, plan.revision, plan.baseRevision)?.equipment.map(
+      ({ id, name }) => [id, name],
+    ),
+  );
   for (const fixture of plan.fixtures)
-    if (/^(map-kiosk|power-console|berth-board)$/.test(fixture.kind)) {
+    if (
+      /^(map-kiosk|power-console|berth-board|equipment:.*)$/.test(fixture.kind)
+    ) {
       const made = thing("fixture", fixture.id, fixture.room);
-      if (made) made.fixture = fixture;
+      if (!made) continue;
+      made.fixture = fixture;
+      made.name = equipment.get(fixture.id) ?? made.name;
     }
   for (const shop of STATION_SHOPS) {
     if (shop.planId !== plan.id || shop.closed) continue;
@@ -423,7 +437,7 @@ export function stationTips(
             distanceM: middle,
             reachM: POWER_CONSOLE_REACH_M,
             blocked: elsewhere,
-            run: { kind: "panel", panel: "station-power" },
+            run: { kind: "panel", panel: "component-control" },
           },
         ];
       case "berth-board":
@@ -440,7 +454,23 @@ export function stationTips(
             ]
           : [];
       default:
-        return [];
+        return input.staff && fixture.kind.startsWith("equipment:")
+          ? [
+              {
+                id: "machine",
+                verb: "switch",
+                label: actionText("Open", name),
+                distanceM: stationFixtureGapM(station.plan, fixture, spot),
+                reachM: PART_SWITCH_REACH_M,
+                blocked: elsewhere,
+                run: {
+                  kind: "panel",
+                  panel: "component-control",
+                  focus: fixture.id,
+                },
+              },
+            ]
+          : [];
     }
   }
   const under =
@@ -477,7 +507,8 @@ export function stationTips(
           return b.offer.distanceM < a.offer.distanceM ? b : a;
         });
       offers.push(offer.offer);
-      if (offer.offer.run.kind === "fixture") name = offer.offer.run.action.label;
+      if (offer.offer.run.kind === "fixture")
+        name = offer.offer.run.action.label;
       if (crates.length > 1) {
         const { wing, at, half } = offer.crate,
           a = wingToStation(wing, [at[0] - half[0], at[1] - half[1]]),
@@ -502,6 +533,7 @@ export function stationTips(
       box,
       ...(part && { part }),
       ...(accent && { accent }),
+      ...(thing.fixture?.kind.startsWith("equipment:") && { quiet: true }),
       offers,
     };
   }

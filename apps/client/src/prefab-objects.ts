@@ -587,6 +587,15 @@ export function prefabObjectDetails(
             },
           ]
         : []),
+      ...(object.componentId?.startsWith("console.")
+        ? [
+            {
+              id: "component-control",
+              label: "Machines and lines",
+              enabled: true,
+            },
+          ]
+        : []),
     ],
   };
 }
