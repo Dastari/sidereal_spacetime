@@ -61,6 +61,7 @@ import {
   StellarEjectaRadiance,
 } from "./environment/stellar-convection";
 import type { SurfaceGeometry } from "./environment/planet-terrain";
+import { applyNativeGeology } from "./environment/reviewed-native/native-geology";
 
 import { createCombatBatch } from "./ship-activation-batch";
 import { createFeelPlayer } from "./weapon-feel/player";
@@ -591,6 +592,39 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     expectClean(failures, "material plugins");
     expect(modules).toBeGreaterThanOrEqual(30);
     expect(glsl).toBeGreaterThanOrEqual(12);
+    scene.dispose();
+  }, 120_000);
+
+  it("compiles every ground of the planets and moons in both languages", async () => {
+    const scene = sceneWithCamera();
+    for (const [layout, role] of [
+      ["single-glacial-cut-diagnostic", "deep-ice"],
+      ["desert-geology", "mesa-rust"],
+      ["desert-geology", "sand-cream"],
+      ["rocky-crater-geology", "regolith-lilac"],
+      ["rocky-crater-geology", "warm-mineral"],
+      ["solid-moon-craters", "planets--rocky-moon-2-crust"],
+      ["solid-moon-craters", "planets--desert-moon-1-crust"],
+      ["connected-toxic-crust", "chemical-crust"],
+      ["connected-toxic-crust", "chemical-liquid"],
+      ["ocean-island-geology", "deep-cobalt"],
+      ["ocean-island-geology", "shelf-blue"],
+      ["ocean-island-geology", "plateau-green"],
+      ["ocean-island-geology", "canopy-dark"],
+      ["ocean-island-geology", "pale-beach"],
+      ["volcanic-regional-geology", "basalt-top"],
+      ["volcanic-regional-geology", "molten-core"],
+      ["crystal-geology", "crystal-violet"],
+      ["crystal-geology", "cliff-edge"],
+    ] as const)
+      for (const glsl of [false, true]) {
+        const material = new PBRMaterial(`${role}-${glsl}`, scene, glsl);
+        applyNativeGeology(material, layout, role);
+        expect(material.pluginManager?.getPlugin("NativeGeology")).toBeTruthy();
+      }
+    const { failures, modules } = await compileScene(scene);
+    expectClean(failures, "ground of planets");
+    expect(modules).toBeGreaterThanOrEqual(36);
     scene.dispose();
   }, 120_000);
 });

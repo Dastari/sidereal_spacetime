@@ -38,6 +38,15 @@ if (params.get("api") === "webgpu") {
     preserveDrawingBuffer: true,
     alpha: true,
   });
+// A material that does not compile is never ready: say so instead of waiting.
+const broken = new Promise<never>((_, reject) =>
+  engine.onEffectErrorObservable.add(({ effect, errors }) => {
+    const line = Number(/ERROR: \d+:(\d+)/.exec(errors)?.[1] ?? 0),
+      near = effect.fragmentSourceCode.split("\n").slice(line - 3, line + 2);
+    reject(Error(`${errors.slice(0, 600)}\n${near.join("\n")}`));
+  }),
+);
+broken.catch(() => undefined);
 const scene = new Scene(engine);
 scene.useRightHandedSystem = true;
 scene.clearColor = new Color4(0.012, 0.016, 0.035, 1);
@@ -123,7 +132,7 @@ const review = {
   async show(id: string, seed = 348112) {
     const descriptor = reviewedNativePlanet(id)!,
       recipe = planetRecipe(descriptor.style, seed);
-    body = await createReviewedPlanetRuntime(scene, {
+    const built = createReviewedPlanetRuntime(scene, {
       bodyId: `review:${id}:${seed}`,
       descriptor,
       recipe,
@@ -131,6 +140,7 @@ const review = {
       prepareMaterial: (mesh, nextFrame, opaqueRefraction) =>
         shadows.prepare(mesh, nextFrame, { opaqueRefraction }),
     });
+    body = await Promise.race([built, broken]);
     // The software WebGPU of a test machine does not survive the blur.
     hasGlow = descriptor.glow && params.get("api") !== "webgpu";
     const air = createNativePlanetAtmosphere(
