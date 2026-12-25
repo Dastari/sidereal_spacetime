@@ -29,6 +29,7 @@ import { shipMaterialPrice } from "@sidereal/content/ship-materials";
 import {
   basePrice,
   isReplaced,
+  itemLevelOf,
   shopGoods,
   type ShopGoods,
 } from "@sidereal/content/station-shops";
@@ -36,8 +37,22 @@ import { lackAt, STATION_TRADE } from "@sidereal/content/station-trade";
 import type { Quest } from "@sidereal/scripting/rules";
 import { economyRules, freeMoney, keptProducts } from "./economy-graph";
 import { questEconomyIssues } from "./rule-definitions";
-import { askTimes, tradedShelves, type Shelf } from "./station-economy";
-import { CRAFTED_SHARE } from "./station-shops";
+import {
+  askPrice,
+  askSum,
+  askTimes,
+  payMany,
+  payPrice,
+  tradedShelves,
+  type Shelf,
+} from "./station-economy";
+import {
+  bulkWorth,
+  CRAFTED_SHARE,
+  resaleWorth,
+  SHOP_ITEM_SOURCE,
+  shopTakesBack,
+} from "./station-shops";
 
 export type EconomyScope =
   | { readonly good: string }
@@ -155,6 +170,34 @@ export function goodPrice(id: string): number {
   return rawWorth(d) !== undefined && !shipMaterialPrice(id)
     ? hundredths(rawWorth(d)!)
     : basePrice(d);
+}
+const byWeight = ({ kind }: Shelf) => kind === "metal" || kind === "works";
+/** What the next one costs at this shelf. By the kilogram with parts of a credit, as in the sum that a
+ * player pays. */
+export const shelfAsks = (shelf: Shelf, quantity: number): number =>
+  shelf.offer.definitionId === SHIP_FUEL_ID
+    ? fuelCreditsPerL()
+    : byWeight(shelf)
+      ? hundredths(askSum(shelf, quantity, 1))
+      : askPrice(shelf, quantity);
+/** What the shop pays for one, or undefined when it does not buy it. */
+export function shelfPays(shelf: Shelf, quantity: number): number | undefined {
+  const { shop, offer } = shelf,
+    d = itemOf(offer.definitionId),
+    stock = { quantity, full: offer.full, swing: offer.swing };
+  if (!d) return undefined;
+  if (byWeight(shelf)) {
+    const worth = bulkWorth(d, shop);
+    // A hundred times as much, because the sum is rounded down to whole credits.
+    return worth && Number(payMany(worth * 100, stock, 1)) / 100;
+  }
+  const worth =
+    shopTakesBack(shop, d) &&
+    resaleWorth(d, SHOP_ITEM_SOURCE, {
+      quality: "common",
+      itemLevel: itemLevelOf(d.id) ?? 1,
+    });
+  return worth ? Number(payPrice(worth, stock)) : undefined;
 }
 /** Its largest ordinary shelf in any place, or undefined when none has one. */
 export function goodShelf(id: string): Shelf | undefined {

@@ -16,6 +16,8 @@ import {
   goodPrice,
   goodShelf,
   readEconomyEdits,
+  shelfAsks,
+  shelfPays,
   shelvesOf,
   type EconomyEdit,
 } from "./economy-edit";
@@ -127,4 +129,15 @@ it("believes nothing that a client says", () => {
   });
   expect(far[ware]!.price).toBe(20);
   expect(goodPrice(ware)).toBeGreaterThan(0);
+});
+it("says the prices that the shops use", () => {
+  const at = (planId: string, id: string) => shelvesOf(planId, id)[0]!;
+  // Keystone lacks ice and pays the most for the first kilogram; it does not sell any.
+  expect(shelfPays(at("keystone", "water-ice"), 0)).toBeCloseTo(3.6);
+  expect(
+    shelfAsks(at("tumbe", "iron-ingot"), at("tumbe", "iron-ingot").offer.full),
+  ).toBe(7);
+  const { offer } = shelf();
+  expect(shelfAsks(shelf(), 0)).toBe(askPrice(shelf(), 0));
+  expect(shelfPays(shelf(), offer.full) ?? 0).toBeLessThan(offer.price * 0.55);
 });

@@ -26,7 +26,6 @@ import {
   type EconomyFactors,
   type EconomyField,
 } from "@sidereal/content/economy-factors";
-import { SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
 import { STATION_TRADE } from "@sidereal/content/station-trade";
 import type { ShopGoods } from "@sidereal/content/station-shops";
 import type {
@@ -41,13 +40,15 @@ import {
   GOODS_CLASSES,
   goodPrice,
   goodShelf,
+  shelfAsks,
+  shelfPays,
   shelvesOf,
   type EconomyAnswer,
   type EconomyEdit,
   type EconomyGood,
   type EconomyScope,
 } from "@sidereal/sim/economy-edit";
-import { askPrice, payMany, type Shelf } from "@sidereal/sim/station-economy";
+import type { Shelf } from "@sidereal/sim/station-economy";
 import type { DeveloperEditCalls } from "./editor";
 
 type Ui = Parameters<typeof createDeveloperDefinitions>[0];
@@ -119,16 +120,11 @@ function placeOf(
     of = { id: station.id, name: station.name, came, went };
   if (!shelf) return of;
   const quantity = has(shelf),
-    { full, swing, price } = shelf.offer;
+    { full, price } = shelf.offer;
   return {
     ...of,
-    ...(price > 0 && { asks: askPrice(shelf, quantity) }),
-    ...(id !== SHIP_FUEL_ID && {
-      // A hundred times the worth, because a shop pays parts of a credit for a kilogram.
-      pays:
-        Number(payMany(goodPrice(id) * 100, { quantity, full, swing }, 1)) /
-        100,
-    }),
+    ...(price > 0 && { asks: shelfAsks(shelf, quantity) }),
+    pays: shelfPays(shelf, quantity),
     ...{ has: quantity, full },
   };
 }
@@ -230,7 +226,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
       (planId) => answer?.stations.find((s) => s.planId === planId) ?? [],
     );
   const columns = (): DefinitionColumn[] => [
-    { id: "class", title: "Class", choice: true, width: 150 },
+    { id: "class", title: "Class", choice: true, width: 196 },
     { id: "price", title: "Base price", ...NUMBER, width: 116 },
     ...columnStations().map((s) => ({
       ...{ id: `at:${s.id}`, title: s.name, ...NUMBER, width: 124 },
@@ -552,24 +548,28 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
         ? `${edits.length} not applied yet`
         : "Prices move with the shelves",
     }),
-    status: (): StatusItem[] => [
-      {
-        id: "economy-hours",
-        icon: "history",
-        label: "In and out",
-        value: `from the last ${Math.max(1, ...(answer?.stations.map((s) => s.hours) ?? []))} hours`,
-      },
-      ...(edits.length
-        ? [
-            {
-              ...{ id: "economy-edits", icon: "credits" as const },
-              label: "Not applied yet",
-              value: String(edits.length),
-              tone: "warning" as const,
-            },
-          ]
-        : []),
-    ],
+    status: (): StatusItem[] => {
+      const hours = Math.max(...(answer?.stations.map((s) => s.hours) ?? [1]));
+      return [
+        {
+          id: "economy-hours",
+          icon: "history",
+          label: "In and out",
+          value:
+            hours > 1 ? `from the last ${hours} hours` : "from the last hour",
+        },
+        ...(edits.length
+          ? [
+              {
+                ...{ id: "economy-edits", icon: "credits" as const },
+                label: "Not applied yet",
+                value: String(edits.length),
+                tone: "warning" as const,
+              },
+            ]
+          : []),
+      ];
+    },
     draw(r: Rect) {
       const shown = linesOf(tab);
       view.draw(r, {
@@ -580,7 +580,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
             ...(edits.length && { marker: "unsaved" as const }),
           }),
         })),
-        ...{ tab, title: "Economy", icon: "credits" },
+        ...{ tab, title: "Economy", icon: "credits", things: "goods" },
         openTab: (id) => {
           tab = id as Tab;
           ui.invalidate();

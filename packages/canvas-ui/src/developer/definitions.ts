@@ -74,6 +74,8 @@ export interface DefinitionFormProps {
 export interface DeveloperDefinitionsProps {
   readonly tabs: readonly NavItem[];
   readonly tab: string;
+  /** What the search says that it looks for. */
+  readonly things?: string;
   readonly openTab: (id: string) => void;
   readonly title: string;
   readonly icon: KitIcon;
@@ -120,7 +122,11 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
     list = createChangeList(ui, id + "-changes", {
       label: "What this changes",
     });
-  const tableOf = (tab: string, columns: readonly DefinitionColumn[]) => {
+  const tableOf = ({
+    tab,
+    columns,
+    things = "definitions",
+  }: DeveloperDefinitionsProps) => {
     let table = tables.get(tab);
     if (!table) {
       const shown: TableColumn<DefinitionLine>[] = [
@@ -157,7 +163,7 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
         },
       ];
       table = createDataTable<DefinitionLine>(ui, `${id}-${tab}`, {
-        label: "Definitions",
+        label: things,
         keyOf: (d) => d.id,
         columns: shown,
       });
@@ -297,7 +303,7 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
         if (p.status && !p.lines.length)
           drawStatusMessage(ui, id + "-status", table, p.status);
         else
-          tableOf(p.tab, p.columns).draw(table, {
+          tableOf(p).draw(table, {
             rows: p.lines,
             mode: "single",
             selected: new Set(p.selected === undefined ? [] : [p.selected]),
