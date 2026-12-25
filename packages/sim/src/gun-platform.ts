@@ -1,8 +1,8 @@
 /**
  * How a gun platform without a crew fights (#879). Its parts are those of a small ship, which would be
- * gone after three seconds of a starter ship's guns, and its four turrets would break the helm of
- * such a ship just as fast. Heavy plates and slow, light shots make it a fight of about half a
- * minute: for somebody who keeps still it is about even who loses first.
+ * gone after a few seconds of a starter ship's guns, and its four turrets would break such a ship
+ * just as fast. Heavy plates and slow, light shots make it a fight of about a minute: for somebody
+ * who keeps still it is about even who loses first.
  */
 export const GUN_PLATFORM = {
   /** What its plates let through to the part that is hit. */

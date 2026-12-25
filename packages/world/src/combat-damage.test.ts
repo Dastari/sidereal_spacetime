@@ -37,6 +37,7 @@ import { tickShipShields } from "./ship-shields";
 import { consumeFlightDamage } from "./construction-flight-availability";
 // Frozen Wren r2 document (catalogue @1), so later Wren layout revisions do not move these ids.
 import WREN_R2 from "./fixtures/fed-s-wren-r2.prefab.json";
+import { SHIP_FIGHT } from "@sidereal/sim/ship-fight";
 import {
   characterArmorMitigation,
   CHARACTER_MAX_HEALTH,
@@ -772,7 +773,9 @@ test("no salvo destroys a part that the ship cannot do without at once: there is
   ctx.timestamp = { microsSinceUnixEpoch: start } as any;
   expect(hit()).toBeCloseTo(60);
   expect(hit()).toBeCloseTo(60);
-  ctx.timestamp = { microsSinceUnixEpoch: start + 2_000_000n } as any;
+  // An eighth of the time that the whole part lasts: ten of its eighty points.
+  const eighth = BigInt(SHIP_FIGHT.vitalS * 125_000);
+  ctx.timestamp = { microsSinceUnixEpoch: start + eighth } as any;
   expect(hit()).toBeCloseTo(50);
   ctx.timestamp = { microsSinceUnixEpoch: start + 60_000_000n } as any;
   expect(hit()).toBeCloseTo(30);
