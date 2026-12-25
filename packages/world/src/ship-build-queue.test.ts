@@ -22,6 +22,7 @@ import {
   hullTileOrientations,
   PLAYER_PROFILE,
   type VesselCommand,
+  vesselPieces,
   wallAt,
 } from "@sidereal/sim/vessel-edit";
 import {
@@ -1185,7 +1186,12 @@ it("the drones set a door, take a wall out, part a room, and give back what is l
     { do: "wall" as const, a: [4, -1], b: [5, -1], to: "door" as const },
     { do: "wall" as const, a: [5, -4], b: [7, -4], to: "open" as const },
     // A wall right across the cabin, with a door in it.
-    ...["table", "chair-a", "chair-b"].map((id) => ({ do: "remove", id })),
+    ...vesselPieces(doc, catalog)
+      .filter(
+        ({ kind, rect: [x0, y0, x1, y1] }) =>
+          kind === "furniture" && x0 > 4 && x1 < 8 && y1 > 0 && y0 < 2,
+      )
+      .map(({ id }) => ({ do: "remove", id })),
     {
       ...{ do: "room-part", id: "cabin", newId: "mine" },
       ...{ a: [4, 1], b: [8, 1], door: [5.5, 1] },
