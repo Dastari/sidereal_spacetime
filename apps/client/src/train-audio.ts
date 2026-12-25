@@ -135,11 +135,12 @@ export function createWorkSounds(
     const old = prev.w;
     for (const q of w.quests) {
       const prior = old.quests.find((x) => x.questId === q.questId);
+      if (q.state === "done" && prior?.state !== "active") continue;
       if (!prior) {
         play("quest-accept", 0.58);
         break;
       }
-      if (q.state === "ready" && prior.state !== "ready") {
+      if (/ready|done/.test(q.state) && prior.state === "active") {
         play("quest-done", 0.64);
         break;
       }

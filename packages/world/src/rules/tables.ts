@@ -246,7 +246,7 @@ const step = t.object("QuestStepRow", {
 export const ownQuestProjection = t.row("OwnQuest", {
   ...quest,
   questId: t.string().primaryKey(),
-  /** active | ready | failed */
+  /** active | ready | failed, and done for one that ended by itself. One that is hidden has no row. */
   state: t.string(),
   /** Up to the one the player is at. */
   steps: t.array(step),
