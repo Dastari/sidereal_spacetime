@@ -2729,6 +2729,76 @@
         "visor": "visor"
       },
       "fixedGlow": true
+    },
+    "item.part_coil": {
+      "files": {
+        "lod0": {
+          "file": "field/part_coil.glb",
+          "sha256": "37794ccf08d2bc06884d826ac3be2f5cd9670e57282141e8f553955b4db62589",
+          "bytes": 313792,
+          "tris": 3038
+        },
+        "lod1": {
+          "file": "field/part_coil.lod1.glb",
+          "sha256": "90d446d9ac69047a436ad485ba788941ee15263cc33613981517f71e2fc95c64",
+          "bytes": 45380,
+          "tris": 364
+        }
+      },
+      "palette": {
+        "dark": "#1a1d26",
+        "suit_secondary": "#33456b",
+        "metal": "#a9bcd6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#e8703a",
+        "accent": "#ffb52e"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor",
+        "metal": "plastic"
+      },
+      "fixedGlow": true
+    },
+    "item.part_heat_exchanger": {
+      "files": {
+        "lod0": {
+          "file": "field/part_heat_exchanger.glb",
+          "sha256": "2d58f4838e2f8550a0462f3b95eaca62ccb274e6d02b51d138cb5f9ce4a4846f",
+          "bytes": 202672,
+          "tris": 2156
+        },
+        "lod1": {
+          "file": "field/part_heat_exchanger.lod1.glb",
+          "sha256": "f4436ea7ac4888f1ca953e6bc68baf522365ebff3dba3ab5178616d3e4a3e2a0",
+          "bytes": 39132,
+          "tris": 344
+        }
+      },
+      "palette": {
+        "dark": "#1a1d26",
+        "suit_secondary": "#33456b",
+        "metal": "#b9cbe0",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#2fd3ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#1f6fe0",
+        "accent": "#f0813a"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor",
+        "metal": "plastic"
+      },
+      "fixedGlow": true
     }
   }
 }

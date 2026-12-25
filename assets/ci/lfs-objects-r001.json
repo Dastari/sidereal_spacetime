@@ -31268,6 +31268,50 @@
           "bytes": 631984
         }
       ]
+    },
+    {
+      "path": "assets/ci/coil-goods-r001-lfs.tar.xz",
+      "bytes": 667332,
+      "sha256": "8027c2be3a9d19a8af6b14487f1f574747fc4767b3c98eba313a7c4082a9fc87",
+      "status": "Coil and heat exchanger with their belt shapes; CI hydration only",
+      "objects": [
+        {
+          "sha256": "022d7f6ff1f1c3e570f1b4cc63a6316e33cfe8af9ee66e67ab764cc72fdca7af",
+          "bytes": 6956
+        },
+        {
+          "sha256": "28ffe288db60b087db42336f94973d3578c1bd7cc0b1c7616a70857fda3ffe10",
+          "bytes": 359172
+        },
+        {
+          "sha256": "2d58f4838e2f8550a0462f3b95eaca62ccb274e6d02b51d138cb5f9ce4a4846f",
+          "bytes": 202672
+        },
+        {
+          "sha256": "35eb3180996dfc25742effa180259954c273d42252a9436c38cc636d38e92202",
+          "bytes": 12157
+        },
+        {
+          "sha256": "37794ccf08d2bc06884d826ac3be2f5cd9670e57282141e8f553955b4db62589",
+          "bytes": 313792
+        },
+        {
+          "sha256": "8fe9f57d4f3413bb4051f5833021b64ecc8829c660558fe4c3bd4d670073a568",
+          "bytes": 3429336
+        },
+        {
+          "sha256": "90d446d9ac69047a436ad485ba788941ee15263cc33613981517f71e2fc95c64",
+          "bytes": 45380
+        },
+        {
+          "sha256": "f418a61be2fbf0890fa6d5ba139d961ce9622e98330788f3c0adc15150717ef7",
+          "bytes": 887448
+        },
+        {
+          "sha256": "f4436ea7ac4888f1ca953e6bc68baf522365ebff3dba3ab5178616d3e4a3e2a0",
+          "bytes": 39132
+        }
+      ]
     }
   ]
 }
