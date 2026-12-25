@@ -175,6 +175,7 @@
     "./ship-furniture": "./src/ship-furniture.ts",
     "./ship-kit": "./src/ship-kit.ts",
     "./ship-kit-pieces.v1.json": "./src/ship-kit-pieces.v1.json",
+    "./ship-landing": "./src/ship-landing.ts",
     "./ship-themes": "./src/ship-themes.ts",
     "./ship-component-paint": "./src/ship-component-paint.ts",
     "./ship-structure-paint": "./src/ship-structure-paint.ts",

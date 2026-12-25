@@ -33602,6 +33602,78 @@
           "bytes": 35088
         }
       ]
+    },
+    {
+      "path": "assets/ci/food-medicine-r001-lfs.tar.xz",
+      "bytes": 159708,
+      "sha256": "9b04918b0de5f1b0f47d1441a315d81e87682a77908d941bd80e83436927c0f3",
+      "status": "Water, greens, medical gel and oxygen as items, and the small plant vat; CI hydration only",
+      "objects": [
+        {
+          "sha256": "01eeb00cbdf01471084288d5853fd0fdde8e4c3088f3ed902cca1fff0426d3a2",
+          "bytes": 37664
+        },
+        {
+          "sha256": "2ec1ea1f03e29e1f46ceefe7f5b46bc74e965bef545c6855a8930c6d217920a9",
+          "bytes": 173092
+        },
+        {
+          "sha256": "39fe0eae13a7cf6864d30a37cc8a4a98d8d963bb7d66523c18e0adb007c5ce76",
+          "bytes": 3695
+        },
+        {
+          "sha256": "3adfba179d4ee90bf0b2814333811701d109d89a17d428d467b9d198fd76e620",
+          "bytes": 5004
+        },
+        {
+          "sha256": "4ba067c64e4a5fedd52e19123d9f34ac24c44ce56c19a1230183674a6b14aae6",
+          "bytes": 316244
+        },
+        {
+          "sha256": "545c0ee1220bcb8a002e2aea0d078c7ebfe345e4e51fb70b74e538eabc80912a",
+          "bytes": 161772
+        },
+        {
+          "sha256": "800133d8a8132510d917af67ba68de77c10b3519a9339c433533153c2d25c23c",
+          "bytes": 35916
+        },
+        {
+          "sha256": "9d60d35ce955c26a9439fe47fd53f434695ca9c1e85b881ce58aedae96864b68",
+          "bytes": 119372
+        },
+        {
+          "sha256": "b2154c87e937bb240974bd7d87d7e455937d956366afe329642daac18cdf092f",
+          "bytes": 54280
+        },
+        {
+          "sha256": "cc902407a480b260144ef607c069cfb671b413a22f4a6465aefd2fbea55ad3d3",
+          "bytes": 44392
+        },
+        {
+          "sha256": "d896135b77fc6e161eedcc7457189e7c643c155fa5382569aac51fc8c98ccda1",
+          "bytes": 5957
+        },
+        {
+          "sha256": "eb8b25f596ccaa2e65b3524bfe9506b84fc68dfb6b8ce48ddfff28087da83a27",
+          "bytes": 7653
+        },
+        {
+          "sha256": "f832a7ed239787644d4835fd0d576e48ae308bb7c06742db86d7b78415982253",
+          "bytes": 339724
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/shelf-picture-r001-lfs.tar.xz",
+      "bytes": 10052,
+      "sha256": "ee333dbce61a28a3333ed413ed11dab2101da7187259c260f1c88a6401c0af34",
+      "status": "provisional, not owner-approved; CI-only runtime fixtures",
+      "objects": [
+        {
+          "sha256": "491dcccf6d4401a3cb45c1bfc873a8406c59c0ac2ec88d5e43e108c7ad0ca6d0",
+          "bytes": 9722
+        }
+      ]
     }
   ]
 }

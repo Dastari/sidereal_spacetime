@@ -25144,6 +25144,22 @@
     "icon": "/assets/crew/field-items-r001/icons/part_copper_ore.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_distilled_water",
+    "name": "Part distilled water",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_distilled_water.glb",
+    "triangles": 1370,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_distilled_water.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_drone_frame",
     "name": "Part drone frame",
     "group": "Equipment",
@@ -25197,6 +25213,23 @@
     "triangles": 1036,
     "materials": ["slot:accent@orion", "slot:dark@orion", "slot:metal@orion"],
     "icon": "/assets/crew/field-items-r001/icons/part_glass.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_greens",
+    "name": "Part greens",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_greens.glb",
+    "triangles": 2994,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_greens.png"
   },
   {
     "id": "crew/field-items-r001/field/part_heat_exchanger",
@@ -25263,6 +25296,22 @@
     "icon": "/assets/crew/field-items-r001/icons/part_iron_ore.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_liquid_oxygen",
+    "name": "Part liquid oxygen",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_liquid_oxygen.glb",
+    "triangles": 1910,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_liquid_oxygen.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_logic_board",
     "name": "Part logic board",
     "group": "Equipment",
@@ -25277,6 +25326,22 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/part_logic_board.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_med_gel",
+    "name": "Part med gel",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_med_gel.glb",
+    "triangles": 1802,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_med_gel.png"
   },
   {
     "id": "crew/field-items-r001/field/part_metal_frame",
@@ -34708,6 +34773,32 @@
       "Output",
       "Oxide",
       "Plasma",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
+    "id": "factory/industry/r005/biotech_vat/federation-sm",
+    "name": "Biotech vat · Small · Orion Crest",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r005/biotech_vat/federation-sm.glb",
+    "triangles": 6008,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Copper",
+      "Culture",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Indigo",
+      "Marine",
+      "Output",
+      "Porcelain",
       "Signal",
       "Standby",
       "Trim"

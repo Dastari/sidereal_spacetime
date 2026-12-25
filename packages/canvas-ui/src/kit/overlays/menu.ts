@@ -117,7 +117,13 @@ const gutter = (entries: readonly MenuEntry[]) =>
 
 function menuSize(ui: CanvasUI, entries: readonly MenuEntry[], title = "") {
   const lead = gutter(entries);
-  let w = Math.max(title ? textWidth(ui, title, 13) + 50 : 0, 150),
+  let w = Math.max(
+      // Capitals, drawn spaced apart, as `overline` does it.
+      title
+        ? textWidth(ui, title.toUpperCase(), 13) + title.length * 1.4 + 32
+        : 0,
+      150,
+    ),
     h = PAD * 2 + (title ? 28 : 0);
   for (const e of entries) {
     h += entryHeight(ui, e);

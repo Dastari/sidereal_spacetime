@@ -3184,6 +3184,142 @@
         "metal": "plastic"
       },
       "fixedGlow": true
+    },
+    "item.part_distilled_water": {
+      "files": {
+        "lod0": {
+          "file": "field/part_distilled_water.glb",
+          "sha256": "9d60d35ce955c26a9439fe47fd53f434695ca9c1e85b881ce58aedae96864b68",
+          "bytes": 119372,
+          "tris": 1370
+        },
+        "lod1": {
+          "file": "field/part_distilled_water.lod1.glb",
+          "sha256": "800133d8a8132510d917af67ba68de77c10b3519a9339c433533153c2d25c23c",
+          "bytes": 35916,
+          "tris": 384
+        }
+      },
+      "palette": {
+        "dark": "#1a1d26",
+        "suit_secondary": "#27324a",
+        "metal": "#7f93ad",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#2f9bff",
+        "accent": "#dfe9f5"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_liquid_oxygen": {
+      "files": {
+        "lod0": {
+          "file": "field/part_liquid_oxygen.glb",
+          "sha256": "2ec1ea1f03e29e1f46ceefe7f5b46bc74e965bef545c6855a8930c6d217920a9",
+          "bytes": 173092,
+          "tris": 1910
+        },
+        "lod1": {
+          "file": "field/part_liquid_oxygen.lod1.glb",
+          "sha256": "b2154c87e937bb240974bd7d87d7e455937d956366afe329642daac18cdf092f",
+          "bytes": 54280,
+          "tris": 534
+        }
+      },
+      "palette": {
+        "dark": "#1a1d26",
+        "suit_secondary": "#27324a",
+        "metal": "#7f93ad",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#e4f1ff",
+        "accent": "#ff7a2f"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_med_gel": {
+      "files": {
+        "lod0": {
+          "file": "field/part_med_gel.glb",
+          "sha256": "545c0ee1220bcb8a002e2aea0d078c7ebfe345e4e51fb70b74e538eabc80912a",
+          "bytes": 161772,
+          "tris": 1802
+        },
+        "lod1": {
+          "file": "field/part_med_gel.lod1.glb",
+          "sha256": "cc902407a480b260144ef607c069cfb671b413a22f4a6465aefd2fbea55ad3d3",
+          "bytes": 44392,
+          "tris": 504
+        }
+      },
+      "palette": {
+        "dark": "#1a1d26",
+        "suit_secondary": "#27324a",
+        "metal": "#7f93ad",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#e8304a",
+        "accent": "#f3f7ff"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_greens": {
+      "files": {
+        "lod0": {
+          "file": "field/part_greens.glb",
+          "sha256": "f832a7ed239787644d4835fd0d576e48ae308bb7c06742db86d7b78415982253",
+          "bytes": 339724,
+          "tris": 2994
+        },
+        "lod1": {
+          "file": "field/part_greens.lod1.glb",
+          "sha256": "01eeb00cbdf01471084288d5853fd0fdde8e4c3088f3ed902cca1fff0426d3a2",
+          "bytes": 37664,
+          "tris": 298
+        }
+      },
+      "palette": {
+        "dark": "#1a1d26",
+        "suit_secondary": "#27324a",
+        "metal": "#7f93ad",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#bff0ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#3fc24d",
+        "accent": "#a8e65a"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
     }
   }
 }

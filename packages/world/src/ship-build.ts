@@ -358,16 +358,17 @@ export function matchStorage(
 ) {
   const { db } = ctx;
   const pieces = (doc: ShipPrefabDocumentV1) => {
-    const furniture = vesselPieces(doc, catalog).filter(
-      (p) => p.kind === "furniture",
-    );
+    const all = vesselPieces(doc, catalog),
+      furniture = all.filter((p) => p.kind === "furniture");
     return prefabCargoSockets(doc, 0, catalog).map((socket) => {
       const middle = planOf(doc, socket.centreM);
-      const piece = furniture.find(
-        ({ what, rect: [x0, y0, x1, y1] }) =>
-          what === socket.designId &&
-          near(middle, [(x0 + x1) / 2, (y0 + y1) / 2]),
-      );
+      const piece = socket.mountId
+        ? all.find(({ id }) => id === socket.mountId)
+        : furniture.find(
+            ({ what, rect: [x0, y0, x1, y1] }) =>
+              what === socket.designId &&
+              near(middle, [(x0 + x1) / 2, (y0 + y1) / 2]),
+          );
       return {
         socket,
         name: piece?.name ?? "Storage",

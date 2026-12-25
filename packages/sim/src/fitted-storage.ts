@@ -5,6 +5,11 @@
  * things keeps the plain box. Pure.
  */
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import {
+  DRINKS_CABINET_DESIGN,
+  TOOL_CASE_DESIGN,
+} from "@sidereal/content/wayfarer-authored-gameplay";
+import { FUEL_TANK_PLACE, QUANTUM_TANK_PLACE } from "./prefab-cargo-sockets";
 import { GUN_LOCKER_DESIGN, GUN_LOCKER_RACK } from "./gun-locker";
 import {
   buildPlacesPolicy,
@@ -12,10 +17,21 @@ import {
   GOODS_SHELF_KIND,
   planSlotPolicyStock,
   SHELF_STACK,
+  TANK_PLACE_KIND,
   type DisplayFixturePreset,
   type PlaceSpec,
 } from "./inventory-slot-policy";
 
+const oneCanister = (
+  place: PlaceSpec,
+  maxMassKg: number,
+): DisplayFixturePreset => ({
+  // A canister is a holder itself.
+  ...buildPlacesPolicy(TANK_PLACE_KIND, [
+    [{ ...place, allowNestedStorage: true, allowReservoir: true }],
+  ]),
+  maxMassKg,
+});
 const shelves = (
   rows: number,
   columns: number,
@@ -41,7 +57,32 @@ export const FITTED_STORAGE: Readonly<Record<string, DisplayFixturePreset>> = {
     { width: 2, height: 2, allowedTags: ["food", "drink"] },
     40,
   ),
-  "cabin.safe": shelves(2, 3, { width: 2, height: 2 }, 25),
+  "cabin.safe": shelves(
+    2,
+    3,
+    { width: 2, height: 2, allowNestedStorage: true, allowReservoir: true },
+    25,
+  ),
+  [DRINKS_CABINET_DESIGN]: shelves(
+    3,
+    2,
+    { width: 2, height: 2, allowedTags: ["food", "drink"] },
+    20,
+  ),
+  [TOOL_CASE_DESIGN]: shelves(
+    2,
+    3,
+    { width: 2, height: 2, allowedTags: ["tool", "gun-part", "patch-kit"] },
+    15,
+  ),
+  [FUEL_TANK_PLACE]: oneCanister(
+    { width: 1, height: 2, allowedTags: ["fuel.engine"] },
+    8,
+  ),
+  [QUANTUM_TANK_PLACE]: oneCanister(
+    { width: 2, height: 3, allowedTags: ["fuel.quantum"] },
+    40,
+  ),
 };
 
 interface Held {
