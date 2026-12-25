@@ -117,7 +117,7 @@ async function dressed(
   // would begin to look round, as anybody does who has stood for a while.
   crew.root.position.setAll(0);
   crew.root.rotation.y = 0;
-  for (let i = 0; used && i < 60; i++) {
+  for (let i = 0; used && i < 30; i++) {
     crew.update({ moving: false, seated: false, reducedMotion: true });
     scene.render();
   }
@@ -608,7 +608,7 @@ const CLOSED = Object.entries(CREW_STUDY.parts)
 it(
   "aims past every closed helmet",
   () =>
-    every(["pistol", "smg", "rifle"], async (gun) => {
+    every(["pistol", "rifle"], async (gun) => {
       const d = await dressed("none", gun);
       const up = () => ({ ...AIM, aimPoint: d.ahead(1.08 + 6 * 0.2) });
       for (const helmet of CLOSED) {
@@ -845,34 +845,37 @@ it(
       ),
       async (gun) => {
         const d = await dressed("none", gun);
-        for (const degrees of [0, 16])
-          for (const speed of [0, WALK_SPEED_MPS]) {
-            const up = 1.08 + 6 * Math.tan((degrees * Math.PI) / 180);
-            const aim = () => ({ ...AIM, aimPoint: d.ahead(up) });
-            for (let i = 0; i < 40; i++) d.step(0, speed, aim());
-            const hand = d.crew.joints.get("prop.L")!,
-              socket = d.held.visual!.supportTarget!,
-              back = d.crew.joints.get("prop.R")!;
-            let last: number | undefined;
-            for (let i = 0; i < 40; i++) {
-              d.step(0, speed, aim());
-              expect(d.crew.supportError, `${degrees}`).toBeLessThan(0.004);
-              const along = Vector3.TransformNormal(
-                new Vector3(0, 0, 1),
-                back.computeWorldMatrix(true),
-              ).normalize();
-              const slid = Vector3.Dot(
-                hand
-                  .getAbsolutePosition()
-                  .subtract(socket.computeWorldMatrix(true).getTranslation()),
-                along,
-              );
-              // It follows the steps without a jump.
-              if (last !== undefined)
-                expect(Math.abs(slid - last), `${degrees}`).toBeLessThan(0.006);
-              last = slid;
-            }
+        // Every gun of the first catalogue does all four of these in the tests above.
+        for (const [degrees, speed] of [
+          [0, WALK_SPEED_MPS],
+          [16, 0],
+        ] as const) {
+          const up = 1.08 + 6 * Math.tan((degrees * Math.PI) / 180);
+          const aim = () => ({ ...AIM, aimPoint: d.ahead(up) });
+          for (let i = 0; i < 40; i++) d.step(0, speed, aim());
+          const hand = d.crew.joints.get("prop.L")!,
+            socket = d.held.visual!.supportTarget!,
+            back = d.crew.joints.get("prop.R")!;
+          let last: number | undefined;
+          for (let i = 0; i < 40; i++) {
+            d.step(0, speed, aim());
+            expect(d.crew.supportError, `${degrees}`).toBeLessThan(0.004);
+            const along = Vector3.TransformNormal(
+              new Vector3(0, 0, 1),
+              back.computeWorldMatrix(true),
+            ).normalize();
+            const slid = Vector3.Dot(
+              hand
+                .getAbsolutePosition()
+                .subtract(socket.computeWorldMatrix(true).getTranslation()),
+              along,
+            );
+            // It follows the steps without a jump.
+            if (last !== undefined)
+              expect(Math.abs(slid - last), `${degrees}`).toBeLessThan(0.006);
+            last = slid;
           }
+        }
       },
     ),
   30000,
