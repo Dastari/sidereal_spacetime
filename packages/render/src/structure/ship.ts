@@ -24,6 +24,7 @@ import {
   outsideOfStructure,
 } from "@sidereal/sim/structure/build";
 import { structureOfShip } from "@sidereal/sim/structure/from-ship";
+import { floorShade, type FloorShade } from "./floor-shade";
 import type { Hood } from "@sidereal/sim/structure/hood";
 import {
   TEXELS,
@@ -99,7 +100,9 @@ const ROLE: Record<Kind, MeshRole> = {
 /** Plants are green on every ship. */
 const LEAF: [number, number, number] = [0.05, 0.36, 0.035],
   /** So are the marks on the floor amber. */
-  MARK: [number, number, number] = [0.6, 0.27, 0.02];
+  MARK: [number, number, number] = [0.6, 0.27, 0.02],
+  /** On black where a door is kept clear, as on a station. */
+  BAND: [number, number, number] = [0.012, 0.013, 0.018];
 const LAMP = 1.6,
   /** How much stronger the thin lamps are in the glow. */
   HALO = 4;
@@ -192,6 +195,8 @@ export interface ShipStructureView {
   lamps: readonly Mesh[];
   /** Lamps in the rooms, for the light on what stands beside them. */
   cabinLamps: readonly CabinLamp[];
+  /** Soft shade along its walls, while one walks inside. */
+  shade?: FloorShade;
   setTheme(theme: ShipThemeId): void;
   dispose(): void;
 }
@@ -243,6 +248,7 @@ export function planShipStructure(
     /** The same text means the same structure. */
     key: JSON.stringify(input),
     cockpit: input.cockpit,
+    shade: () => floorShade(input),
     build: () => buildStructure(input),
   };
 }
@@ -520,13 +526,17 @@ export function createShipStructure(
               ? floor
               : layer.part === "floor.mark"
                 ? MARK
-                : layer.part === "wall.leaf"
-                  ? LEAF
-                  : !own && layer.zone === "outside" && BEAM.test(layer.part)
-                    ? slate
-                    : !own && layer.zone === "outside" && DEEP.test(layer.part)
-                      ? deep
-                      : (layer.zone === "outside" ? hull : rooms)[worn],
+                : layer.part === "floor.band"
+                  ? BAND
+                  : layer.part === "wall.leaf"
+                    ? LEAF
+                    : !own && layer.zone === "outside" && BEAM.test(layer.part)
+                      ? slate
+                      : !own &&
+                          layer.zone === "outside" &&
+                          DEEP.test(layer.part)
+                        ? deep
+                        : (layer.zone === "outside" ? hull : rooms)[worn],
           alpha = finishAlpha(finishRow(FINISH[worn])),
           end = part.spans[i + 1]?.start ?? vertices;
         for (let v = start; v < end; v++) {
@@ -555,6 +565,7 @@ export function createShipStructure(
         channel: slot,
         power: 1,
       })),
+    ...(inside && { shade: plan.shade() }),
     setTheme,
     dispose() {
       for (const { mesh } of made) mesh.dispose();

@@ -38,6 +38,7 @@ import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { lockerSound, lockerDesign } from "./fitting-audio";
 import { workReadings } from "./train-audio";
+import { skillAim } from "./skill-aim";
 import { soundOnSuccess } from "./skill-audio";
 import { createWorldSound } from "./game-audio-events";
 import {
@@ -911,7 +912,8 @@ export default function App({
       },
       newcomer: () => {
         const [row] = connection.current?.db.ownProgress.iter() ?? [];
-        return !!row && Number(row.experience) < levelStart(3);
+        // The first jobs alone lead to level 3, and there is more work than those.
+        return !!row && Number(row.experience) < levelStart(5);
       },
       idea: () => spaceIdea.current,
       setMusic(track) {
@@ -2963,6 +2965,8 @@ export default function App({
           }
         : undefined,
     stations: stationRows,
+    fields: activeSpaceRegion?.charted,
+    ship,
   });
   questWayRef.current = questWay;
   // With a berth asked for, or in the middle of a flight, they have something to do.
@@ -3731,6 +3735,7 @@ export default function App({
           },
           shops: shopThings(c),
           work: quests.marks(),
+          sentTo: quests.sentTo(),
           shuttle: !atStationBerth(c.db),
           staff: [...c.db.ownStationPower.iter()].length > 0,
           rackShortcuts: (rackId, slotId) => {
@@ -5519,8 +5524,28 @@ export default function App({
                   useAbility: (ability) => {
                     const conn = connection.current;
                     if (!conn?.isActive || !live.current.ready) return;
-                    // The skills that need a side take the one the pointer is on.
-                    const aim = view.current?.pointerHeading() ?? 0;
+                    // The skills that need a direction. The server checks what lies there.
+                    const from = observerNow(),
+                      chosen = contactKeyNow.current,
+                      helm = from?.pose === "helm" ? from : undefined,
+                      aim = skillAim({
+                        mouse:
+                          playerControls.device === "keyboard" &&
+                          !gui.current?.pointerBlocked(),
+                        aimed: playerControls.aimed,
+                        helm,
+                        target:
+                          helm && chosen
+                            ? targetAt(
+                                conn.db,
+                                chosen,
+                                helm,
+                                live.current.systemPlaces,
+                              )
+                            : undefined,
+                        heading: (pointed) =>
+                          view.current?.skillHeading(pointed),
+                      });
                     const actorId = live.current.actor?.id;
                     soundOnSuccess(
                       gameAudio,
@@ -6010,6 +6035,7 @@ export default function App({
                       : [];
                   },
                   questNotice: () => quests.notice(),
+                  berthPhase: () => berthNow()?.phase,
                   questGuide: () => {
                     const at = questWayRef.current.deck,
                       { localX, localY } = sceneState.current;

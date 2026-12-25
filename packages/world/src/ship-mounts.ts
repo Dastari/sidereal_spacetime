@@ -505,6 +505,11 @@ export function installMountFrame(
     });
   } else {
     if (args.expectedRevision !== 0n) fail("Mount slot revision conflict");
+    // An empty frame stands in for the part of the ship's plan, so it would take that part away.
+    const instance = ctx.db.constructionInstance?.id.find(args.shipId);
+    const plan = instance && prefabBindingOf(instance)?.doc;
+    if (plan?.mounts.some((mount) => mount.id === mountId))
+      fail("A part of the ship already stands here");
     const count = [...ctx.db.shipMountSlot.by_ship.filter(args.shipId)].length;
     if (count >= SHIP_MOUNT_LIMITS.maxSlotsPerShip)
       fail("Ship mount slot capacity reached");

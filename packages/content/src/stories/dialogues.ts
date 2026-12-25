@@ -45,11 +45,11 @@ interface News {
   /** Told again after this long. */
   minutes?: number;
 }
-/** Said to whoever comes because of a quest. The word itself is the step. */
+/** Said to whoever comes because of a quest. The word itself is the step, and it may be the last one. */
 const during = (quest: string, text: string): News => ({
   key: `during-${quest}`,
   text,
-  when: state(quest, "active"),
+  when: { any: [state(quest, "active"), state(quest, "ready")] },
   minutes: 3,
 });
 /** What somebody says around one quest of theirs. */
@@ -282,18 +282,21 @@ function keeper(p: {
     // With more, the work has a page of its own.
     many = quests.length > 2,
     works = quests.map(asksFor),
-    wants = many
-      ? [
-          {
-            id: "jobs",
-            kind: "quest",
-            text: "Do you have any work?",
-            when: { any: quests.map(canTake) },
-            go: "jobs",
-          } as const,
-          ...quests.map(reports),
-        ]
-      : quests.flatMap((q) => [asksFor(q), reports(q)]),
+    // What is done comes before what could be next.
+    wants: Choice[] = [
+      ...quests.map(reports),
+      ...(many
+        ? [
+            {
+              id: "jobs",
+              kind: "quest",
+              text: "Do you have any work?",
+              when: { any: quests.map(canTake) },
+              go: "jobs",
+            } as const,
+          ]
+        : works),
+    ],
     goods = sells ? [shop(p.goods || undefined)] : [],
     dry = p.dry ?? DRY;
   const ask: Choice[] = [
@@ -346,6 +349,11 @@ function keeper(p: {
       ...news.flatMap(({ key, when, minutes }) =>
         when ? [{ when: { all: [when, unheard(key, minutes)] }, go: key }] : [],
       ),
+      // Until it is handed in, neither the goods nor other work stand in front of it.
+      ...quests.map(({ quest }) => ({
+        when: state(quest, "ready"),
+        go: `${quest}-back`,
+      })),
       ...(p.greets ? [{ when: unheard("met"), go: "hello" }] : []),
       ...news.flatMap(({ key, when }) =>
         when ? [] : [{ when: unheard(key), go: key }],
@@ -420,7 +428,6 @@ function keeper(p: {
             // Short, like the words. The rest is one answer away.
             choices: [
               ...goods,
-              ...quests.map(reports),
               { id: "else", kind: "say", text: "Something else.", go: "again" },
               bye(),
             ],
@@ -876,7 +883,7 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
         ],
         accept: "I will have a look.",
         started:
-          "The scales are in {place:keystone.cargo}. Watch them for a moment before you trust them. Then give the list to the inspector.",
+          "The scales are in {place:keystone.inspect}. Watch them for a moment before you trust them. Then give the list to the inspector.",
         back: "And? Is it the scales?",
         report: "The scales are right. The form is wrong.",
         thanks:
