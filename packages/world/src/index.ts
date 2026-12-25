@@ -2821,6 +2821,15 @@ export const destroyInventoryItem = db.reducer(
   { itemId: t.string(), expectedRevision: t.u64(), operationId: t.string() },
   auth.gameAction(alive(inventoryOperations.destroyItem), true),
 );
+export const takeApartInventoryItem = db.reducer(
+  {
+    itemId: t.string(),
+    keep: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(inventoryOperations.takeApartItem), true),
+);
 export const storeAllInventoryItems = db.reducer(
   {
     containerId: t.string(),

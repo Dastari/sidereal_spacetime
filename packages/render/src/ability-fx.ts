@@ -2,7 +2,9 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -14,15 +16,20 @@ export interface AbilityCueState {
   key: string;
   characterId: string;
   ability: string;
+  /** Whom it works on; for some skills, people with commas between them. */
+  target?: string;
 }
 /** Every skill that others can see has its own ring at the feet, wider than the medkit's. */
 export const CUE_RINGS: Readonly<
-  Record<string, { color: string; diameterM: number }>
+  Record<string, { color: string; diameterM: number; line?: true }>
 > = {
   brace: { color: "#38a8ff", diameterM: 1.3 },
   "slow-dose": { color: "#2ff0a4", diameterM: 1.45 },
   "jury-rig": { color: "#ff9a2e", diameterM: 1.6 },
   "map-swap": { color: "#b58cff", diameterM: 1.75 },
+  // A bright line joins the body to everybody it works on.
+  "cover-me": { color: "#ffd23f", diameterM: 1.9, line: true },
+  "throw-medkit": { color: "#2ff0a4", diameterM: 1.45, line: true },
 };
 function glowMaterial(scene: Scene, name: string, color: string) {
   const material = new StandardMaterial(name, scene);
@@ -44,12 +51,34 @@ export function createAbilityFx(
     onMesh?: (mesh: AbstractMesh) => void;
   },
 ) {
-  const live = new Map<string, { ring: Mesh; characterId: string }>(),
+  interface Entry {
+    ring: Mesh;
+    characterId: string;
+    lines: { mesh: Mesh; to: string }[];
+  }
+  const live = new Map<string, Entry>(),
     materials = new Map<string, StandardMaterial>();
-  const place = (entry: { ring: Mesh; characterId: string }) => {
+  const along = new Vector3();
+  const place = (entry: Entry) => {
     const root = options.bodyOf(entry.characterId)?.root,
       shown = !!root && !root.isDisposed() && root.isEnabled();
     entry.ring.setEnabled(shown);
+    for (const { mesh, to } of entry.lines) {
+      const other = options.bodyOf(to)?.root,
+        joined = shown && !!other && !other.isDisposed() && other.isEnabled();
+      mesh.setEnabled(joined);
+      if (!joined) continue;
+      other.position.subtractToRef(root.position, along);
+      const length = Math.max(0.01, along.length());
+      mesh.position.copyFrom(root.position).addInPlace(along.scale(0.5));
+      mesh.position.y += 1.1;
+      mesh.scaling.y = length;
+      Quaternion.FromUnitVectorsToRef(
+        Vector3.UpReadOnly,
+        along.scaleInPlace(1 / length),
+        mesh.rotationQuaternion!,
+      );
+    }
     if (!shown) return;
     entry.ring.position.copyFrom(root.position);
     entry.ring.position.y += 0.06;
@@ -59,18 +88,22 @@ export function createAbilityFx(
         : 1 + 0.05 * Math.sin((performance.now() / 400) * Math.PI),
     );
   };
+  const remove = ({ ring, lines }: Entry) => {
+    ring.dispose();
+    for (const { mesh } of lines) mesh.dispose();
+  };
   const observer = scene.onBeforeRenderObservable.add(() => {
     for (const entry of live.values()) place(entry);
   });
   return {
     sync(cues: readonly AbilityCueState[]) {
       const current = new Set(cues.map((cue) => cue.key));
-      for (const [key, { ring }] of live)
+      for (const [key, entry] of live)
         if (!current.has(key)) {
-          ring.dispose();
+          remove(entry);
           live.delete(key);
         }
-      for (const { key, ability, characterId } of cues) {
+      for (const { key, ability, characterId, target } of cues) {
         const look = CUE_RINGS[ability];
         if (!look || live.has(key)) continue;
         let material = materials.get(ability);
@@ -89,7 +122,25 @@ export function createAbilityFx(
         ring.isPickable = false;
         setMeshRole(ring, "effect");
         options.onMesh?.(ring);
-        const entry = { ring, characterId };
+        const people = look.line && target ? target.split(",") : [];
+        const entry: Entry = {
+          ring,
+          characterId,
+          lines: people.map((to) => {
+            const mesh = CreateCylinder(
+              "ability-line",
+              { height: 1, diameter: 0.05, tessellation: 8 },
+              scene,
+            );
+            mesh.parent = shipRoot;
+            mesh.material = material;
+            mesh.isPickable = false;
+            mesh.rotationQuaternion = Quaternion.Identity();
+            setMeshRole(mesh, "effect");
+            options.onMesh?.(mesh);
+            return { mesh, to };
+          }),
+        };
         live.set(key, entry);
         place(entry);
       }
@@ -99,7 +150,7 @@ export function createAbilityFx(
     },
     dispose() {
       scene.onBeforeRenderObservable.remove(observer);
-      for (const { ring } of live.values()) ring.dispose();
+      for (const entry of live.values()) remove(entry);
       live.clear();
       for (const material of materials.values()) material.dispose();
     },

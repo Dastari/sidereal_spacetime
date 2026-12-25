@@ -50,6 +50,8 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { wakeShipPower } from "./ship-rest";
 import { releaseForDeath, vitalsOf } from "./character-death";
+import { ABILITY_RULES } from "@sidereal/content/progression";
+import { guardianOf } from "./cover";
 import { bracedUntil, effectsOf, hasTalent, stopDose } from "./ability-state";
 import { payShipDestroyed } from "./progression";
 import { wornFigures } from "./item-gear";
@@ -225,7 +227,7 @@ export function damageCharacter(
     passed > 0
       ? mitigateCharacterDamage(passed, mitigation, armorPenetration)
       : passed;
-  const effectiveDamage = bypassArmor
+  const landed = bypassArmor
     ? weakened
     : takeStrike(ctx, characterId, {
         damage: weakened,
@@ -234,6 +236,18 @@ export function damageCharacter(
         byPerson: !!cause?.actorId && cause.actorId !== characterId,
         strike: options?.strike,
       });
+  // Cover Me: a share of what is left after armour lands on the guardian, and is never passed on.
+  const guardian =
+      cause && !bypassArmor && landed > 0
+        ? guardianOf(ctx, characterId)
+        : undefined,
+    covered =
+      guardian && !weaponPassesOver(ctx, guardian)
+        ? landed * ABILITY_RULES.coverShare
+        : 0;
+  if (covered)
+    damageCharacter(ctx, guardian!, covered, cause, { bypassArmor: true });
+  const effectiveDamage = landed - covered;
   const result = hitCharacter(baseVitals, effectiveDamage, now);
   const next = {
     characterId,

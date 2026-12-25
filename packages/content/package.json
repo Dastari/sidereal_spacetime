@@ -14,6 +14,7 @@
     "./ship-part-sizes": "./src/ship-part-sizes.ts",
     "./arena-prizes": "./src/arena-prizes.ts",
     "./research": "./src/research.ts",
+    "./taking-apart": "./src/taking-apart.ts",
     "./item-rolls": "./src/item-rolls.ts",
     "./item-effects": "./src/item-effects.ts",
     "./uniques": "./src/uniques.ts",

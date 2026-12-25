@@ -75,8 +75,10 @@ import {
 import {
   INVENTORY_DEFINITIONS,
   LIQUID_DENSITY_KG_PER_LITRE,
+  inventoryDefinition,
   type InventoryDefinition,
 } from "@sidereal/content/inventory";
+import { strippedParts } from "@sidereal/content/taking-apart";
 import { itemModel, itemModelIcon } from "@sidereal/content/item-models";
 import { silencerFor, silencerItem } from "@sidereal/content/silencers";
 import {
@@ -97,7 +99,7 @@ import {
   layoutBays,
   type Bay,
 } from "./inventory-bays";
-import { askToDestroy } from "./item-binding";
+import { askToDestroy, askToTakeApart } from "./item-binding";
 import {
   compartmentError,
   compartmentAt,
@@ -226,6 +228,11 @@ export interface InventoryActions {
   fitSilencer?(gunId: string, silencerId?: string): void;
   /** For an item that is bound to the player, which cannot be dropped. */
   destroyItem?(itemId: string): void;
+  /** There once Strip It is learned. `choose`: the player may pick the material. */
+  takeApart?: {
+    choose: boolean;
+    run(itemId: string, material: string): void;
+  };
   assignHotbar(slot: number, itemId: string): void;
   activateHotbar(slot: number): void;
 }
@@ -3126,6 +3133,31 @@ export function createInventoryUI(
           rotateSelected();
         },
       });
+    const { takeApart } = actions;
+    if (
+      takeApart &&
+      carried &&
+      !item.equipmentSlot &&
+      itemHoldOf(item) !== "test" &&
+      !["legendary", "unique"].includes(itemRollOf(item)?.quality ?? "")
+    )
+      for (const part of strippedParts(d).slice(
+        0,
+        takeApart.choose ? undefined : 1,
+      )) {
+        const gives = `${part.units} ${nameText(inventoryDefinition(part.id).name)}`;
+        entries.push({
+          id: "take-apart-" + part.id,
+          icon: "wrench",
+          label: `Take apart for ${gives}…`,
+          action: () => {
+            askToTakeApart(ui, item, gives, () =>
+              takeApart.run(item.id, part.id),
+            );
+            cancelHeld();
+          },
+        });
+      }
     if (itemHoldOf(item) === "bound") {
       if (actions.destroyItem && !item.equipmentSlot && !source?.scopedCargo)
         entries.push({
