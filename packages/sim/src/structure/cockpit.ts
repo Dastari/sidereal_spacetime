@@ -11,7 +11,14 @@ import {
 } from "./input";
 import { withHood } from "./hood";
 import { type Look, Pen, frameOf, lengthOf, octagon, turnOf } from "./pen";
-import { areaOf, bendAt, curveAt, insetOutline, partsIn } from "./outline";
+import {
+  areaOf,
+  bendAt,
+  curveAt,
+  insetOutline,
+  partsIn,
+  sideNumbers,
+} from "./outline";
 
 export type CockpitKind =
   | "canopy"
@@ -182,8 +189,31 @@ function takenOn(input: StructureInput, outline: readonly Pt2[], i: number) {
       : [];
   });
 }
-/** Where the glass goes on the hull with the rooms, or on its roof. */
+/** Where the glass goes on the hull with the rooms, or on its roof. A changed hull is
+ * compared with its plan as that looks with the same glass. */
 export function withCockpit(input: StructureInput): StructureInput {
+  const made = withGlass(input),
+    base = input.baseOutline;
+  if (!base || made === input) return made;
+  const { baseOutline: _, ...plain } = input,
+    volume = input.volumes.find((v) => v.rooms)!,
+    numbers = sideNumbers(volume.outline, base),
+    glass = volume.glass.flatMap((i) =>
+      numbers[i]!.nr < base.length ? [numbers[i]!.nr] : [],
+    ),
+    plan = withGlass({
+      ...plain,
+      volumes: input.volumes.map((v) =>
+        v === volume ? { ...v, outline: base, glass } : v,
+      ),
+    }).volumes.find((v) => v.rooms)!;
+  return {
+    ...made,
+    baseOutline: plan.outline,
+    baseRoof: plan.nose?.roof ?? plan.outline,
+  };
+}
+function withGlass(input: StructureInput): StructureInput {
   const kind = input.cockpit,
     volume = input.volumes.find((v) => v.rooms);
   if (!kind || !volume) return input;

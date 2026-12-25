@@ -23,7 +23,8 @@ import { blunt } from "./outline";
 import { withCockpit } from "./cockpit";
 import { LOGIC_PANEL_HEIGHT_M } from "../ship-logic-model";
 import type { StructureInput, StructureMount } from "./build";
-import type { StructureStairs } from "./landing";
+import type { StructureStairs, StructureStrut } from "./landing";
+import { balanced, standsHere, strutPlaces } from "./landing-places";
 import { frameOf } from "./pen";
 
 const WORKS = new Set([
@@ -196,6 +197,26 @@ function podUnder(
   );
   return pod && { pod: pod.z[0] };
 }
+/** The struts of its plan. When an owner has changed the hull so that one of them would stand
+ * under its middle, in the air or in a doorway, or it would tip over, it gets places for the shape it has now. */
+function strutsOf(
+  input: StructureInput,
+  geoms: readonly ReturnType<typeof volumeGeometry>[],
+  main: string,
+): StructureStrut[] {
+  const planned = SHIP_STRUTS[input.id]!;
+  return (
+    planned.every((place) => standsHere(input, place)) &&
+    balanced(input, planned)
+      ? planned
+      : strutPlaces(input)
+  ).map(([size, x, y, turn], i) => ({
+    id: String(i),
+    size,
+    frame: { x, y, turn: (turn * Math.PI) / 180 },
+    ...podUnder(geoms, main, [x, y]),
+  }));
+}
 /** Goods go over a loader: only a hatch for people has stairs. */
 const PEOPLE_DOOR = 2,
   GOODS = /cargo|stores|ore|freight|hold/;
@@ -228,7 +249,13 @@ export function structureOfShip(
   deck = 0,
   cut?: number,
 ): StructureInput {
-  const geoms = doc.volumes.map(volumeGeometry),
+  // An edit can move a part to the end of the list, and small steps hang on its place.
+  const plan = prefabById(doc.id)?.volumes.map(({ id }) => id) ?? [],
+    place = ({ id }: { id: string }) =>
+      plan.includes(id) ? plan.indexOf(id) : plan.length,
+    geoms = [...doc.volumes]
+      .sort((a, b) => place(a) - place(b))
+      .map(volumeGeometry),
     interior = deriveInterior(doc, deck, catalog),
     rooms = doc.rooms
       .filter((r) => r.deck === deck)
@@ -353,7 +380,7 @@ export function structureOfShip(
     // A wall or door of the authored Wayfarer can stand outside of every room.
     inside = ({ rooms }: { rooms: [string | null, string | null] }) =>
       rooms.some((room) => room !== null);
-  return {
+  const input: StructureInput = {
     id: doc.id,
     deck,
     front: true,
@@ -361,12 +388,6 @@ export function structureOfShip(
     ...(small && { small }),
     ...(baseRef && { baseBox: baseRef.box, baseOutline: baseRef.outline }),
     ...(SHIP_STRUTS[doc.id] && {
-      struts: SHIP_STRUTS[doc.id]!.map(([size, x, y, turn], i) => ({
-        id: String(i),
-        size,
-        frame: { x, y, turn: (turn * Math.PI) / 180 },
-        ...podUnder(geoms, main ?? "", [x, y]),
-      })),
       stairs: stairsOfDoors(
         geoms
           .find(({ volume }) => volume.id === main)!
@@ -452,4 +473,7 @@ export function structureOfShip(
       ),
     ],
   };
+  return SHIP_STRUTS[doc.id]
+    ? { ...input, struts: strutsOf(input, geoms, main ?? "") }
+    : input;
 }
