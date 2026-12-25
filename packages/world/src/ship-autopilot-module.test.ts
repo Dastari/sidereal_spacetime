@@ -149,6 +149,74 @@ test("from behind a gate it flies round it and stops before the light, ready to 
   // Never through the rings or their walls.
   expect(nearest).toBeGreaterThan(150);
   expect(gateAdvice(gate, look, ship.motion())).toBeUndefined();
+
+  // The depot of Acubens lies at its gate: beside the gate a ship is still in its range, and not in the
+  // way of those that come out.
+  ship.run(ship.pilot.auth, (ctx) =>
+    worldModule.startShipAutopilot(ctx, {
+      ...{ goalX: gate.x, goalY: gate.y, sequence: ship.next() },
+    }),
+  );
+  until(ship, () => !order(ship)!.active, 6_000);
+  expect(order(ship)!.reason).toBe("Arrived");
+  const beside = inGate(gate, ship.motion());
+  expect(Math.hypot(beside.side, beside.along)).toBeLessThan(250);
+  expect(Math.abs(beside.side)).toBeGreaterThan(50);
+}, 120_000);
+
+test("a ship that nobody flies comes to rest by itself, a dead one drifts on", () => {
+  const ship = pilotedShip("autopilot-left", undefined, 31),
+    speed = () => Math.hypot(ship.motion().vx, ship.motion().vy);
+  ship.intent(1, 0.3);
+  ship.stepWorldTicks(4);
+  // The pilot is only out of touch for a moment: nothing takes the ship.
+  ship.stepWorldTicks(40);
+  expect(order(ship)).toBeNull();
+  ship.move({ vx: 20, vy: 5, omega: 0.4 });
+  ship.helm(false);
+  ship.stepWorldTicks(2);
+  expect(order(ship)).toMatchObject({ active: true, orderedBy: "" });
+  // Whoever sits down and touches the controls has the ship at once.
+  ship.helm(true);
+  ship.intent(1);
+  expect(order(ship)).toMatchObject({ active: false });
+  ship.helm(false);
+  const rows = new Set<string>(),
+    seen = () => {
+      const { active, stage, stageMicros } = order(ship)!;
+      rows.add([active, stage, stageMicros].join());
+      return !active;
+    };
+  ship.stepWorldTicks(1);
+  until(ship, seen, 1_200);
+  expect(order(ship)!.reason).toBe("Nobody at the helm");
+  expect(ship.motion()).toMatchObject({ vx: 0, vy: 0, omega: 0 });
+  // At rest it costs nothing: no more orders, not one new row of the ship, and the step leaves it out.
+  const { serverTick } = ship.motion();
+  ship.stepWorldTicks(100);
+  seen();
+  expect(ship.motion().serverTick).toBe(serverTick);
+  expect(ship.db.shipRest.shipId.find(ship.shipId)?.flight).toBe(true);
+  // One row when it begins, one when it ends; the first is the row that the pilot ended.
+  expect(rows.size).toBeLessThanOrEqual(3);
+
+  ship.operator((ctx) => {
+    settleShip(ctx.db, ship.shipId);
+    for (const device of [
+      ...ctx.db.shipPowerDevice.by_ship.filter(ship.shipId),
+    ]) {
+      updatePart(ctx.db, "shipPowerDevice", { ...device, energyJ: 0 });
+      ctx.db.shipDeviceSwitch.insert({
+        ...{ deviceId: device.id, shipId: ship.shipId },
+        ...{ enabled: false, revision: 1n },
+      });
+    }
+  });
+  ship.stepWorldTicks(60);
+  ship.move({ vx: 6, vy: 0, omega: 0 });
+  ship.stepWorldTicks(200);
+  expect(speed()).toBeCloseTo(6);
+  expect(order(ship)!.active).toBe(false);
 }, 120_000);
 
 test("a server that is behind with the power says so, and does not blame the helm", () => {

@@ -3,10 +3,10 @@ import { expect, test, vi } from "vitest";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
+import { gateRadiusM } from "@sidereal/sim/jump-gate";
 import { transitLookM, transitStep } from "@sidereal/sim/supercruise";
 import { DEFAULT_JUMP_GATE_SPEC } from "@sidereal/sim/transit-gate";
 import { cruiseObstacles } from "./cruise-obstacles";
-import { AUTOPILOT } from "./ship-autopilot";
 
 const owner = Identity.fromString("1".repeat(64)),
   systemId = "sys";
@@ -56,7 +56,7 @@ test("supercruise ends in front of a station or a gate that it reaches in this s
   expect(station.y).toBeLessThan(6000);
   const gate = world({ stationY: 1e6, gateY: 8000 });
   expect(gate).toMatchObject({ reason: "Traffic", speed: 0 });
-  expect(gate.y).toBeCloseTo(8000 - AUTOPILOT.gateM - 24);
+  expect(gate.y).toBeCloseTo(8000 - gateRadiusM(undefined) - 24);
 });
 
 test("it begins to slow down 200 km before a station", () => {
