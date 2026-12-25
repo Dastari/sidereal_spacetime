@@ -108,6 +108,7 @@ import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { nameText } from "@sidereal/canvas-ui/kit";
 import { equipmentAppearance } from "./inventory";
+import { deathChoices } from "@sidereal/canvas-ui/rescue-panel";
 import { RESCUE_LOOK, rescueState } from "./rescue";
 import {
   createAbilityClock,
@@ -7619,6 +7620,22 @@ export default function App({
     const leave = (event: PointerEvent) => {
       if (event.pointerType !== "touch") stop();
     };
+    /** The death screen has a key for each of its choices. */
+    const chooseWhenDead = (action: "interact" | "reload") => {
+      const { vitals, rescue } = live.current.uiState,
+        beacon = vitals?.beacon,
+        taken = deathChoices(beacon, rescue).find((c) => c.action === action);
+      if (!taken) return;
+      void perform(() => {
+        const { reducers } = connection.current!;
+        return taken.choice === "tow"
+          ? reducers.callShipTow({ call: true })
+          : reducers.comeBackAtBeacon({
+              gearId: beacon!.id,
+              yes: !beacon!.chosen,
+            });
+      });
+    };
     /** Every key, button and finger arrives here as an action. Returns true
      * when it did something. */
     const act = ({ id, down, repeat, source, stick }: ActionPress) => {
@@ -7749,14 +7766,13 @@ export default function App({
           return once(() => setCombatEnabled((v) => !v));
         case "interact":
           return once(() => {
-            const { vitals, rescue } = live.current.uiState;
-            if (vitals?.state !== "dead") return void interact();
-            // The only thing to do on the death screen.
-            if (rescue?.tow === "offer")
-              void perform(() =>
-                connection.current!.reducers.callShipTow({ call: true }),
-              );
+            if (live.current.uiState.vitals?.state !== "dead")
+              return void interact();
+            chooseWhenDead("interact");
           });
+        case "reload":
+          if (live.current.uiState.vitals?.state !== "dead") return;
+          return once(() => chooseWhenDead("reload"));
       }
     };
     const blur = () => {
@@ -7955,6 +7971,7 @@ export default function App({
         !down ||
         repeat ||
         live.current.uiState.seated ||
+        live.current.uiState.vitals?.state === "dead" ||
         entryBlocked.current ||
         loadingRef.current ||
         !live.current.combatEnabled ||
