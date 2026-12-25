@@ -209,7 +209,7 @@ export function createDockingPanel() {
       const guns = state.gate?.guns,
         gunsRow = {
           label: "Keep the guns fed",
-          description: "Shields drop. Charging takes half as long again",
+          description: "No shields. Takes 50% longer",
         },
         gunsH = guns === undefined ? 0 : choiceRowHeight(ui, gunsRow) + 8;
       const command = primary(state),

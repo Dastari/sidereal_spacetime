@@ -333,7 +333,8 @@ export function strutHousing(
       [p5[0] + by, p5[1]],
     ];
   for (const s of [-1, 1] as const) {
-    const u: Range = s < 0 ? [-half, -inner] : [inner, half];
+    // A hair wider than whole steps: the blocks beside it end on those.
+    const u: Range = s < 0 ? [-half - 0.07, -inner] : [inner, half + 0.07];
     pen.prism("gear.cheek", "plate", "primary", "along", wide(1.5), u, {
       soft: SOFT,
       skin: "plain",

@@ -1,7 +1,9 @@
 import type { ShipComponentDefinition } from "@sidereal/content/ship-components";
+import { REPAIR_RECIPES } from "@sidereal/content/industry-core";
 import type { Bill } from "@sidereal/content/manufacturing";
+import { addBill } from "@sidereal/content/ship-materials";
 import { voxelToMetresCenter } from "./ship-voxel-damage";
-import { reserveMaterials } from "./manufacturing";
+import { reserveMaterials, type Workcell } from "./manufacturing";
 import type { Structure } from "./structure-strike";
 
 type Point = [number, number, number];
@@ -79,6 +81,31 @@ export function installRepairBay(
     activeKw: definition.power.activeKw,
     drones: [],
   };
+}
+/** All goods in a bay, for when it goes: its stock, the batch on the bench, the kits its drones carry,
+ * and each drone as the parts it was made of, because a bay takes parts and no finished drones. */
+export function goodsInBay({
+  stock,
+  bench,
+  bay,
+}: {
+  stock: Readonly<Bill>;
+  bench: Pick<Workcell, "job">;
+  bay?: Pick<RepairBay, "drones">;
+}): Bill {
+  const { "repair-drone": loose = 0, ...goods } = stock,
+    drones = bay?.drones ?? [],
+    all: Bill = {};
+  addBill(all, goods);
+  addBill(all, bench.job?.escrow ?? {});
+  addBill(all, REPAIR_RECIPES["repair-drone"].inputs, loose + drones.length);
+  addBill(all, {
+    [REPAIR_PATCH_KIT_ITEM_ID]: drones.reduce(
+      (n, drone) => n + droneCarriedKits(drone),
+      0,
+    ),
+  });
+  return all;
 }
 export function loadDrone(bay: RepairBay, stock: Bill) {
   if (bay.drones.length >= bay.slots) throw Error("No free drone cradle");

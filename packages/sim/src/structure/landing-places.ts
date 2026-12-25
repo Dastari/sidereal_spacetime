@@ -16,6 +16,10 @@ const STRONG = 20;
 const AIR = { S: 0.75, M: 2, L: 2 };
 /** Narrowest curve that a strut stands under, metres of its radius. */
 const ROUND = 3;
+/** On a round bow a strut stands a little beside the hull line, metres. */
+const BESIDE = 0.3;
+/** Most of its length that a ship reaches over its struts, at each end. */
+const OVER = 0.36;
 
 export function strutSize(input: StructureInput): StrutSize {
   const xs = input.volumes.flatMap(({ outline }) => outline.map((p) => p[0]));
@@ -86,6 +90,48 @@ function places(input: StructureInput, size: StrutSize) {
   }
   return out;
 }
+/** Whether a strut of a plan still stands well: along the edge of the hull, clear of doors. */
+export function standsHere(
+  input: StructureInput,
+  [size, x, y, degrees]: ShipStrutPlace,
+): boolean {
+  const turn = (degrees * Math.PI) / 180,
+    [c, s] = [Math.cos(turn), Math.sin(turn)],
+    /** Along its housing, and how far beside it. */
+    from = ([px, py]: Pt2) =>
+      [
+        (px - x) * c + (py - y) * s,
+        Math.abs((py - y) * c - (px - x) * s),
+      ] as const;
+  return (
+    input.volumes.some(({ outline }) =>
+      outline.some((a, i) => {
+        const [u, off] = from(a),
+          [v, away] = from(outline[(i + 1) % outline.length]!);
+        return u < 0.01 && v > -0.01 && off < BESIDE && away < BESIDE;
+      }),
+    ) &&
+    !input.mounts.some(({ door, at, cells }) => {
+      const [u, off] = from(at);
+      return (
+        door &&
+        off < 0.1 &&
+        Math.abs(u) < STRUTS[size].half / TEXELS + cells[0] / 2 - 0.01
+      );
+    })
+  );
+}
+/** Whether a ship on these struts tips over neither its stern nor its bow. */
+export function balanced(
+  { volumes }: StructureInput,
+  struts: readonly ShipStrutPlace[],
+): boolean {
+  const xs = volumes.flatMap(({ outline }) => outline.map((p) => p[0])),
+    [stern, bow] = [Math.min(...xs), Math.max(...xs)],
+    at = struts.map((p) => p[1]),
+    most = (bow - stern) * OVER;
+  return Math.min(...at) - stern <= most && bow - Math.max(...at) <= most;
+}
 /** The middle of a round corner that is wide enough for a housing. */
 function roundAt(outline: readonly Pt2[], i: number, reach: number) {
   const n = outline.length,
@@ -125,6 +171,8 @@ export function strutPlaces(input: StructureInput): ShipStrutPlace[] {
     xs = input.volumes.flatMap(({ outline }) => outline.map((p) => p[0])),
     [stern, bow] = [Math.min(...xs), Math.max(...xs)],
     long = bow - stern,
+    ys = input.volumes.flatMap(({ outline }) => outline.map((p) => p[1])),
+    wide = Math.max(...ys) - Math.min(...ys),
     want = long >= 24 ? [0.12, 0.47, 0.82] : [0.17, 0.78],
     out: ShipStrutPlace[] = [],
     taken: Place[] = [],
@@ -139,15 +187,23 @@ export function strutPlaces(input: StructureInput): ShipStrutPlace[] {
           list.some((p) => Math.abs(p.x - x) < 0.12 * long),
         ),
       size = strong ? "L" : usual,
-      free = (strong ? heavy : sides).map((list) =>
-        list.filter((p) =>
-          taken.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > apart),
-        ),
-      );
+      free = (strong ? heavy : sides)
+        .map((list) =>
+          list.filter((p) =>
+            taken.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > apart),
+          ),
+        )
+        .map((list) =>
+          list
+            .map((p) => [p, Math.abs(p.x - x)] as const)
+            .sort((p, q) => p[1] - q[1]),
+        );
     let best: [Place, Place] | undefined,
       least = Infinity;
-    for (const p of free[0]!)
-      for (const q of free[1]!) {
+    for (const [p, far] of free[0]!)
+      for (const [q, off] of free[1]!) {
+        // Nothing after it can be better.
+        if (far + off - wide * 0.25 >= least) break;
         const cost =
           Math.abs(p.x - x) +
           Math.abs(q.x - x) +

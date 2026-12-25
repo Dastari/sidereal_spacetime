@@ -4,7 +4,11 @@ import { bridgeStampId, shipStart } from "@sidereal/content/ship-starts";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { shipBuildCatalogFor } from "@sidereal/sim/prefab-catalog";
 import type { ShipsAtCounter } from "@sidereal/sim/ship-build-quote";
-import { NEW_SHIP_PROFILE } from "@sidereal/sim/vessel-edit";
+import {
+  editVessel,
+  NEW_SHIP_PROFILE,
+  PLAYER_PROFILE,
+} from "@sidereal/sim/vessel-edit";
 import { compileShownShip } from "@sidereal/sim/visitor-document";
 import { createShipDesign, roomStampToolId } from "./design";
 import { queueConfirmView } from "./queue-view";
@@ -12,6 +16,7 @@ import {
   canBegin,
   chooserGroups,
   flightChecklist,
+  linesDrawn,
   previewDocument,
   shipById,
   shipToBuild,
@@ -130,4 +135,30 @@ it("shows the ship in the works as far as the drones are, and then the one at th
   expect(shipById(answer({ ships: [docked("w")] }), "w")).toMatchObject({
     revision: "3",
   });
+});
+
+it("keeps a production line where it stands in the hold when the hull grows (#1673)", () => {
+  const before = prefabById("fed.m.wayfarer-plan")!,
+    grown = editVessel(before, [{ do: "hull-add", cell: [18, -9] }], {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+  if (!grown.ok) throw Error(grown.problems[0]?.text);
+  const ship = {
+    ...docked("a"),
+    lines: [
+      {
+        ...{ id: "l", designId: "built", name: "Production line" },
+        ...{ x: 1, y: -8.5, layoutJson: "", stateJson: "", stockJson: "" },
+        savedMicros: "7",
+      },
+    ],
+  };
+  expect(linesDrawn(ship, before, before)).toMatchObject([
+    { deckId: "a:deck", x: 1, y: -8.5, savedMicros: 7n },
+  ]);
+  // As the server moved it when this order was played.
+  expect(linesDrawn(ship, before, grown.document)).toMatchObject([
+    { x: 0.5, y: -8.5 },
+  ]);
 });

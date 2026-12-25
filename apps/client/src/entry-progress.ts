@@ -84,8 +84,23 @@ export function amountText(
 
 /** The sentence under "Loading stopped": which file or step, and what to do. */
 export function failureText(message: string, file?: string) {
-  if (file && /load|fetch|http|network|download/i.test(message))
-    return `The file ${file.split("/").at(-1)} (${fileWords(file)}) did not arrive. Check your connection and try again.`;
+  if (/webgl not supported/i.test(message))
+    return "This browser cannot draw the game. Turn on hardware acceleration in its settings, or use another browser.";
+  // The words of browsers and of the engine for a file that did not come.
+  if (/\b(?:import(?:ed|ing)|fetch|http|network|unable to load)/i.test(message))
+    file ??=
+      /\/[\w-]+\/[^\s?"']+\.\w+/.exec(
+        message.replace(/https?:\/\/[^/\s]+/g, ""),
+      )?.[0] ?? "";
+  if (file === "")
+    return "A part of the game did not arrive. Check your connection and try again.";
+  // Some names are nothing but a long number.
+  const name = file
+    ?.split("/")
+    .at(-1)
+    ?.replace(/([a-f\d]{8})[a-f\d]{24,}/, "$1…");
+  if (file && /import|load|fetch|http|network|download/i.test(message))
+    return `The file ${name} (${fileWords(file)}) did not arrive. Check your connection and try again.`;
   const plain = message.replace(/\b(?:[A-Za-z]*Error:\s*)+/g, "").trim();
   return plain || "The game could not load. Try again.";
 }
@@ -106,6 +121,7 @@ function readTimes(store: Store | undefined): Times {
 export function createEntryProgress(options: {
   load: Pick<LoadProgress, "steps" | "quiet">;
   downloads: () => DownloadState;
+  offline?: () => boolean;
   store?: Store;
   now?: () => number;
 }) {
@@ -213,11 +229,15 @@ export function createEntryProgress(options: {
         fraction: shown,
         label: words,
         detail:
-          quiet >= QUIET_S
-            ? `${waits()} · ${Math.round(quiet)} s`
-            : coming
-              ? amountText(state, at - totalMoved > 1500)
-              : undefined,
+          (state.again || quiet >= 3) && options.offline?.()
+            ? "This device is offline. The game goes on by itself when it is back"
+            : state.again
+              ? "Something did not arrive. Trying again"
+              : quiet >= QUIET_S
+                ? `${waits()} · ${Math.round(quiet)} s`
+                : coming
+                  ? amountText(state, at - totalMoved > 1500)
+                  : undefined,
         stuck: quiet >= STUCK_S,
       };
     },

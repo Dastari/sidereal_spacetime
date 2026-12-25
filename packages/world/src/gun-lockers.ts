@@ -9,19 +9,19 @@ import { GUN_LOCKER_DESIGN, gunLockerLooks } from "@sidereal/sim/gun-locker";
 import { FITTED_STORAGE, placesInFitting } from "@sidereal/sim/fitted-storage";
 import { parseContainerSlotPolicy } from "@sidereal/sim/inventory-slot-policy";
 import { storagePlaceDesign } from "@sidereal/sim/prefab-cargo-sockets";
-import { issueTankPlaces } from "./ship-cargo-operator";
+import { issueMissingStorage } from "./ship-cargo-operator";
 import { visitedDeck } from "./interior-visibility";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 
-/** The lockers from before they had places, and tanks from before they had one for a canister,
- * aboard the ships of a player: done when they enter the world, so the shortcuts are there from
+/** The lockers from before they had places, and the storage that a ship was issued without, aboard
+ * the ships of a player: done when they enter the world, so the shortcuts are there from
  * the start. */
 export function fitLockersOf(ctx: Context, owner: Identity) {
   const { db } = ctx;
   for (const { shipId } of [...db.gameShipAccess.by_owner.filter(owner)]) {
-    issueTankPlaces(ctx, shipId);
+    issueMissingStorage(ctx, shipId);
     for (const { containerId } of [
       ...db.instanceInventoryBinding.by_instance.filter(shipId),
     ])

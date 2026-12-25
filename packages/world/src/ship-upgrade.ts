@@ -1,4 +1,5 @@
 import { ammoStore, ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
+import { issueMissingStorage } from "./ship-cargo-operator";
 import { ammoBoxes, fitAmmoStores } from "./ship-ammo-stores";
 import { readShipArmament } from "./ship-mount-activation";
 import { reseatInBerth } from "./ship-berth-seat";
@@ -34,6 +35,7 @@ import {
  * - rebound: storage-socket containers move to the equivalent socket (same `<room>/<design>`
  *   key) with a freshly qualified standing approach; ground drops stay where a body can still
  *   stand, otherwise they move to the spawn point;
+ * - new: the lockers and benches that only the newer plan has, empty;
  * - moved (#1605): the rounds of a magazine that the newer plan has no more go into the weapons, then
  *   into the crates on the cargo grid, then into new ammunition crates there;
  * - the owner may be anywhere. Whoever is aboard stays where they stand, or on the nearest free floor.
@@ -1750,6 +1752,7 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
     });
   }
   moveRounds(ctx, actor, next, plan.rounds!);
+  issueMissingStorage(ctx, S);
   settleBuiltJumpDrive(ctx, S, plan.sourcePrefab, plan.targetPrefab);
   reseatInBerth(
     ctx,

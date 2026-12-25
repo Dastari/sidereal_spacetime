@@ -1,7 +1,7 @@
 /**
  * The Lantern: a small home for two officers and one cell that opens on the lock
  * (wiki `Ships/Ship Layouts`, chosen by the owner on 2026-12-24).
- * In `SHIP_PLANS` until its outside is built.
+ * The Watch parks it at stations (`WATCH_SHIPS`); nobody can buy or fly it.
  */
 import type { Pt } from "../construction-grammar";
 import type { ShipPrefabDocumentV1 } from "../ship-prefab";
