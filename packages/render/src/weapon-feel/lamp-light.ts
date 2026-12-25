@@ -9,6 +9,7 @@ import {
   lampLevel,
   type WeaponLights,
 } from "@sidereal/content/weapon-lights";
+import { markPulsing, setGlowStrength } from "../glow-strength";
 import { flashReduced, weaponFeelSettings } from "./settings";
 
 /** Share of a lamp's colour left as paint. Unlit it is dark glass; the light itself carries the colour. */
@@ -45,15 +46,17 @@ export function createLampLight(scene: Scene, lights: WeaponLights) {
       // Every time, because a new outfit repaints the item.
       material.emissiveColor.scaleToRef(LAMP_GLASS, glass);
       material.albedoColor = glass;
-      material.emissiveIntensity =
+      setGlowStrength(
+        material,
         authored *
-        lampLevel(lights, channel, {
-          clip: resting ? "idle" : clip,
-          seconds: resting ? idle % idleEnd : since,
-          heat,
-          empty,
-          reducedFlashing: flashReduced(settings),
-        });
+          lampLevel(lights, channel, {
+            clip: resting ? "idle" : clip,
+            seconds: resting ? idle % idleEnd : since,
+            heat,
+            empty,
+            reducedFlashing: flashReduced(settings),
+          }),
+      );
     }
   };
   const observer = scene.onBeforeRenderObservable.add(() => {
@@ -74,6 +77,7 @@ export function createLampLight(scene: Scene, lights: WeaponLights) {
       lamps = [...found].flatMap((material) => {
         const channel =
           LAMP_CHANNEL[/^slot:([a-z_]+)@/.exec(material.name)?.[1] ?? ""];
+        if (channel) markPulsing(material);
         return channel
           ? [
               {
