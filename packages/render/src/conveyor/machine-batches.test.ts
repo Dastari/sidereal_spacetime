@@ -9,10 +9,7 @@ import { BUILD_MACHINES } from "@sidereal/sim/factory-build";
 import { batchMachines } from "./machine-batches";
 import { createMachine, type MachineView } from "./machines";
 
-const library = new URL(
-  "../../../../apps/client/public/assets/factory/",
-  import.meta.url,
-);
+const library = new URL("../../../../assets/art-library/", import.meta.url);
 const inline = (path: string) =>
   "data:model/gltf-binary;base64," +
   readFileSync(new URL(path, library)).toString("base64");
@@ -74,8 +71,8 @@ test("sixteen machines are drawn together, each where it is and in its own pose"
       m.gate("solid_in", (i % 3) / 2);
     });
     const drawn = together.update();
-    // 34 to 45 for each machine before, 600 in all.
-    expect(drawn).toBeLessThan(90);
+    // 34 to 45 for each machine before, 600 in all. Machines of another make share less.
+    expect(drawn).toBeLessThan(150);
     const was = corners(own, (mesh) => {
       const world = mesh.computeWorldMatrix(true);
       return Math.abs(world.determinant()) < 1e-9 ? [] : [world];
