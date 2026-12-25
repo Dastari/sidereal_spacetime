@@ -133,20 +133,24 @@ export function onLateFurniture(redraw: () => void) {
   late.add(redraw);
   return () => void late.delete(redraw);
 }
+const missing = new Set<string>();
+const furnitureCame = () => {
+  const urls = [...missing];
+  missing.clear();
+  void loader.load(urls).then(() => {
+    if (urls.some(loader.has)) late.forEach((redraw) => redraw());
+  });
+};
 const loader = createStationFurnishLoader(
   async (url) => {
     const response = await fetch(url);
     if (!response.ok) throw new Error(`${url}: ${response.status}`);
     return response.arrayBuffer();
   },
-  (url) =>
-    lateFiles.ask(
-      url,
-      () =>
-        void loader.load([url]).then(() => {
-          if (loader.has(url)) late.forEach((redraw) => redraw());
-        }),
-    ),
+  (url) => {
+    missing.add(url);
+    lateFiles.ask(url, furnitureCame);
+  },
 );
 
 /** Furniture is left out, and a fixture plain, when its file could not be had. */

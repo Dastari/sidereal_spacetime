@@ -25,8 +25,17 @@ it("asks once the player is in, and makes what misses the files again only once"
   expect([ship.mock.calls.length, arrives.mock.calls.length]).toEqual([1, 3]);
   await vi.advanceTimersByTimeAsync(20_100);
   expect(coat).toHaveBeenCalledOnce();
+  // A ship that misses two files waits for the second one.
+  const both = vi.fn();
+  arrives.mockResolvedValueOnce("here").mockResolvedValueOnce("lost");
+  files.ask("c", both);
+  files.ask("d", both);
+  await vi.advanceTimersByTimeAsync(5100);
+  expect(both).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(20_100);
+  expect(both).toHaveBeenCalledOnce();
   await vi.advanceTimersByTimeAsync(60 * MIN);
-  expect(arrives).toHaveBeenCalledTimes(4);
+  expect(arrives).toHaveBeenCalledTimes(7);
 });
 
 it("gives up on a file that is gone, never comes or is of no use", async () => {

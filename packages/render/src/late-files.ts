@@ -20,7 +20,9 @@ export function createLateFiles(
 ) {
   const wanted = new Map<string, Set<() => void>>(),
     /** How often a file was asked for: one that is here but cannot be used comes back. */
-    tries = new Map<string, number>();
+    tries = new Map<string, number>(),
+    /** One of its files is here. */
+    due = new Set<() => void>();
   let playing = false,
     timer: ReturnType<typeof setTimeout> | undefined;
   const triesOf = (url: string) => tries.get(url) ?? 0;
@@ -31,23 +33,25 @@ export function createLateFiles(
     );
     timer = setTimeout(() => void round(), pause);
   };
-  /** One file after the other, then everything that misses one of them once. */
+  /** One file after the other. What misses several is made again once, when no more come. */
   const round = async () => {
-    const again = new Set<() => void>();
     for (const [url, redo] of [...wanted]) {
       tries.set(url, triesOf(url) + 1);
       const now = await arrives(url);
-      if (now === "here") redo.forEach((f) => again.add(f));
+      if (now === "here") redo.forEach((f) => due.add(f));
       if (now !== "lost" || triesOf(url) >= LATE_PAUSES_MS.length)
         wanted.delete(url);
     }
+    const all = [...wanted.values()],
+      again = [...due].filter((redo) => !all.some((of) => of.has(redo)));
     for (const redo of again)
       try {
+        due.delete(redo);
         redo();
       } catch (error) {
         console.warn("A late file could not be used", error);
       }
-    if (again.size) refresh();
+    if (again.length) refresh();
     timer = undefined;
     next();
   };
