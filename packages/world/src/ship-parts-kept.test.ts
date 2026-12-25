@@ -122,7 +122,7 @@ test("every write of a kept row goes through ship-parts-kept.ts", () => {
     (f) =>
       f.endsWith(".ts") &&
       !/test|ship-parts-kept/.test(f) &&
-      /\.(shipPowerDevice)\s*\.(insert|delete|clear|\w+\s*\.(update|delete))\b/.test(
+      /\.(shipPowerDevice|shipSystemsState|constructionFlight(Binding|Compiled|Fitting))\s*\.(insert|delete|clear|\w+\s*\.(update|delete))\b/.test(
         readFileSync(new URL(f, here), "utf8"),
       ),
   );

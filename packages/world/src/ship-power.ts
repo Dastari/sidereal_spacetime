@@ -1,4 +1,10 @@
-import { deletePart, insertPart, updatePart } from "./ship-parts-kept";
+import {
+  deletePart,
+  insertPart,
+  shipPart,
+  shipPlan,
+  updatePart,
+} from "./ship-parts-kept";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { pushedParts } from "./ability-state";
 import { prepareRepairBays } from "./repair-bay";
@@ -526,7 +532,7 @@ function restoreKnownLegacyDerating(
         event.sourceEventId?.startsWith(`combat-damage:${shipId}:`) !== true
       )
         continue;
-      ctx.db.constructionFlightFitting.id.update({
+      updatePart(ctx.db, "constructionFlightFitting", {
         ...f,
         availability: actual,
         revision: f.revision + 1n,
@@ -538,7 +544,7 @@ function restoreKnownLegacyDerating(
   }
   const binding = ctx.db.constructionFlightBinding.shipId.find(shipId);
   if (corrected && binding)
-    ctx.db.constructionFlightBinding.shipId.update({
+    updatePart(ctx.db, "constructionFlightBinding", {
       ...binding,
       revision: binding.revision + 1n,
     });
@@ -797,13 +803,10 @@ export function stepShipPower(
     let instance: ReturnType<Db["constructionInstance"]["id"]["find"]>;
     if (instanceCache) {
       if (!instanceCache.has(motion.shipId))
-        instanceCache.set(
-          motion.shipId,
-          ctx.db.constructionInstance.id.find(motion.shipId),
-        );
+        instanceCache.set(motion.shipId, shipPlan(ctx.db, motion.shipId));
       instance = instanceCache.get(motion.shipId) ?? null;
     } else {
-      instance = ctx.db.constructionInstance.id.find(motion.shipId);
+      instance = shipPlan(ctx.db, motion.shipId);
     }
     const binding =
       instance &&
@@ -865,7 +868,7 @@ export function stepShipPower(
       });
     }
 
-    const row = ctx.db.shipSystemsState.shipId.find(shipId);
+    const row = shipPart(ctx.db, "shipSystemsState", shipId);
     const previous = ctx.db.shipPowerState.shipId.find(shipId);
     if (
       !row ||
@@ -1424,7 +1427,7 @@ function matchedSolve(
     ctx.db.shipSystemsDirty.shipId.find(shipId)
   )
     return undefined;
-  const compiled = ctx.db.shipSystemsState.shipId.find(shipId);
+  const compiled = shipPart(ctx.db, "shipSystemsState", shipId);
   // Last, because it decodes the whole ship document. A level needs no such look: whoever gives a ship
   // a new revision marks its systems dirty in the same transaction, which refuses it above. The view of
   // a pilot runs at every step (#616).

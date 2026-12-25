@@ -17,6 +17,7 @@
  * Visibility: the owner reads the full report; admitted crew (an accepted passenger aboard) read the
  * summary; anyone who can see the ship reads only its outward power effect.
  */
+import { deletePart, insertPart, updatePart } from "./ship-parts-kept";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import { Range, t } from "spacetimedb/server";
 import { lastStepMicros, periodStarts } from "./world-clock";
@@ -154,7 +155,7 @@ export function compileShipSystemsFor(
   const binding =
     instance && db.ship.id.find(shipId) ? prefabBindingOf(instance) : undefined;
   if (!instance || !binding) {
-    if (old) db.shipSystemsState.shipId.delete(shipId);
+    if (old) deletePart(db, "shipSystemsState", old);
     return "removed";
   }
   const compiled = compilePrefabShipSystems(
@@ -177,8 +178,8 @@ export function compileShipSystemsFor(
     (old?.compileRevision ?? 0n) + 1n,
     ctx.timestamp.microsSinceUnixEpoch,
   );
-  if (old) db.shipSystemsState.shipId.update(row);
-  else db.shipSystemsState.insert(row);
+  if (old) updatePart(db, "shipSystemsState", row);
+  else insertPart(db, "shipSystemsState", row);
   if (old && old.instanceRevision === instance.revision)
     recordSupplyChanges(ctx, shipId, binding, old.reportJson, compiled, row);
   return "changed";
@@ -303,12 +304,12 @@ function sweepStale(ctx: Pick<Context, "db" | "timestamp">) {
     markShipSystemsDirty(ctx, shipId, state ? "refit" : "backfill");
   }
   examined = 0;
-  const orphans: string[] = [];
+  const orphans = [];
   for (const state of db.shipSystemsState.iter()) {
     if (++examined > SHIP_SYSTEMS_SWEEP_LIMIT) break;
-    if (!db.ship.id.find(state.shipId)) orphans.push(state.shipId);
+    if (!db.ship.id.find(state.shipId)) orphans.push(state);
   }
-  for (const shipId of orphans) db.shipSystemsState.shipId.delete(shipId);
+  for (const state of orphans) deletePart(db, "shipSystemsState", state);
 }
 
 /** Scheduled step: the stale sweep (1 Hz) and at most N compiles, oldest first. Never throws. */
