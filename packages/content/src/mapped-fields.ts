@@ -88,12 +88,13 @@ export const KEYSTONE_DEEP_FIELD: AsteroidField = {
   name: "Keystone deep field",
   shape: "disc",
   procedural: true,
-  ...{ x: -2100, y: -7700, height: 0, width: 2400, length: 2400, depth: 1 },
-  ...{ outerRadius: 1200, edgeFalloff: 0.2 },
+  ...{ x: -2100, y: -7700, height: 0, width: 1400, length: 1400, depth: 1 },
+  ...{ outerRadius: 700, edgeFalloff: 0.2 },
   vertices: [],
-  density: 1.1,
-  // Gives rocks of 43, 88, 93 and 120 m where Keystone stands, and three to five elsewhere.
-  seed: 9808,
+  density: 3.2,
+  // Where Keystone stands: rocks of 45, 66, 84 and 107 m, and each is in sight of the next. Three to
+  // five elsewhere.
+  seed: 30969,
   ...{ minRadius: 40, maxRadius: 120, sizeDistribution: "uniform" },
   resources: [],
   materials: [

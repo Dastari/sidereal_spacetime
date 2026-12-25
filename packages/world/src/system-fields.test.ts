@@ -94,6 +94,20 @@ test("the deep field on the kept map is four massive rocks away from every way o
   // The file is what the step of the release puts on the live map.
   expect(deep).toMatchObject({ ...KEYSTONE_DEEP_FIELD, x: deep.x, y: deep.y });
   expect(rocks).toHaveLength(4);
+  // A ship sees a rock from 400 m to its middle: whoever flies to the middle of the field finds them all.
+  const found: { x: number; y: number; radius: number }[] = [
+    { x: deep.x, y: deep.y, radius: 0 },
+  ];
+  for (const _ of rocks)
+    for (const rock of rocks)
+      if (
+        !found.includes(rock) &&
+        found.some(
+          (f) => Math.hypot(f.x - rock.x, f.y - rock.y) < 390 + f.radius,
+        )
+      )
+        found.push(rock);
+  expect(found).toHaveLength(5);
   for (const rock of rocks) {
     expect(isMassive(rock.radius)).toBe(true);
     expect(rock.veins.map(({ materialId }) => materialId)).toContain(
