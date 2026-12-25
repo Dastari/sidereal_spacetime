@@ -43,8 +43,9 @@ export function ribs(
       "across",
       [c - 1.5, c + 1.5],
       [2, RIBS + 1],
-      [floor, wall - 3],
-      { skip: "<", soft: [0.4, 0.4], shade: 0.7 },
+      // Not higher than the pipes they carry, or they stand up over the edge.
+      [floor, Math.min(wall - 8, floor + 16)],
+      { skip: "<", soft: [0.4, 0.4], shade: 0.55 },
     );
   }
 }

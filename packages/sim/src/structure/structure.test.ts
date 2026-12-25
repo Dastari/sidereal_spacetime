@@ -634,6 +634,32 @@ describe("a ship in a hangar", () => {
   });
 });
 
+it("fills the places between the rooms and the hull, and nowhere else", () => {
+  for (const id of [
+    "fed.m.wayfarer-plan",
+    "fed.m.heron-plan",
+    "fed.l.albatross-plan",
+  ]) {
+    const { input, built } = ship(id, CUT),
+      rooms = new Set(input.floors.map(({ cell }) => cell.join())),
+      inside = built.layers.filter(({ part }) => part.startsWith("hollow."));
+    for (const part of ["hollow.pipe", "hollow.frame", "hollow.machine"])
+      expect(
+        inside.some((l) => l.part === part),
+        `${id} ${part}`,
+      ).toBe(true);
+    for (const layer of inside) {
+      const { low, high } = layerBounds(layer);
+      // Under the edge of the walls, so that nothing stands up out of the open ship.
+      expect(high[2]!, id).toBeLessThan(input.wall - 2);
+      const middle = [0, 1].map((k) => Math.floor((low[k]! + high[k]!) / 32));
+      expect(rooms.has(middle.join()), `${id} ${layer.part} ${middle}`).toBe(
+        false,
+      );
+    }
+  }
+});
+
 it("hangs no light in the air before the teeth when the deck is open", () => {
   const count = (part: string, cut?: number) =>
     ship("rj.l.maw-plan", cut).built.layers.filter((l) => l.part === part)
