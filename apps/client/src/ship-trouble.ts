@@ -285,8 +285,10 @@ export function droneRepair(
     title: `Drones wait · ${progress}`,
     detail: queue.statusReason,
     waiting: true,
-    // They go on by themselves when the shooting ends.
-    order: queue.status === "paused_combat" ? "stop" : "resume",
+    // They go on by themselves when the shooting ends, or back at their berth.
+    order: ["paused_combat", "paused_undocked"].includes(queue.status)
+      ? "stop"
+      : "resume",
   };
 }
 

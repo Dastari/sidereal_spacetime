@@ -28,6 +28,12 @@ def digest(folder):
     return h.hexdigest()
 
 
+def refuse_page_it_cannot_serve(page, program):
+    """A page of packed files alone (#1425) stays empty with a delivery program from before it knew them."""
+    if (page / 'packed-files.json').is_file() and 'packed-files.json' not in (program / 'glb_delivery.mjs').read_text():
+        raise RuntimeError(f'{page.name} holds packed files only and this delivery program cannot serve them: first the program, then the page')
+
+
 def verify(home, record):
     if record is None:
         return None
@@ -93,6 +99,7 @@ def command(action, root, cfg, lifecycle, validate_build, start):
         verify(home, selected)
     else:
         raise RuntimeError('Unknown delivery action')
+    refuse_page_it_cannot_serve(current.resolve(), verify(home, selected) or root / 'scripts')
     # Validated before stopping only this frontend. The database is untouched.
     lifecycle.down('public-client')
     record_path = home / 'delivery.json'

@@ -52,6 +52,11 @@ const FOV = 0.5,
 const TOO_WIDE = 3;
 /** Haze and dust fill the space about the ship. From afar they would lie over the target. */
 const BACKDROP = /^(nebula-bank|volumetric-dust)$/;
+/** "GATE F1", HOLD and the berth numbers tell a pilot the way. In the picture they only cover it. */
+const SIGNPOST = /^station-berth-numbers$/;
+/** Is this mesh never in the picture, wherever it stands? */
+export const leftOut = (name: string) =>
+  BACKDROP.test(name) || SIGNPOST.test(name);
 
 /** Does this mesh belong to what stands in the sphere? */
 export function isPartOf(
@@ -168,7 +173,7 @@ export function createTargetView(
   const parts = (sphere: Sphere): AbstractMesh[] =>
     scene.meshes.filter((mesh) => {
       if (
-        BACKDROP.test(mesh.name) ||
+        leftOut(mesh.name) ||
         !mesh.isEnabled() ||
         !mesh.isVisible ||
         !(mesh.layerMask & camera.layerMask) ||

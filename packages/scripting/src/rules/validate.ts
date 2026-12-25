@@ -333,11 +333,12 @@ export function dialogueIssues(v: unknown, knows: KnowsId): RuleIssue[] {
     }
     check.only(
       node,
-      ["text", "mood", "cue", "quest", "do", "choices", "editor"],
+      ["title", "text", "mood", "cue", "quest", "do", "choices", "editor"],
       path,
     );
     if (node.quest !== undefined && !knows("quest", node.quest as string))
       check.add(`${path}.quest`, "Unknown quest");
+    if (node.title !== undefined) check.text(node.title, `${path}.title`, 40);
     check.line(node.text, `${path}.text`);
     check.oneOf(node.mood, MOODS, `${path}.mood`, true);
     check.oneOf(node.cue, CUES, `${path}.cue`, true);

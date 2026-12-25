@@ -22,6 +22,8 @@ interface AirlockInput {
     breathable: boolean;
     updatedMicros: bigint;
   }>;
+  /** This outer hatch opens into the air of a station, by its id in the ship's plan. */
+  intoStation?: (hatchId: string) => boolean;
   native: Iterable<{
     id: string;
     deckId: string;
@@ -46,6 +48,7 @@ export function airlockReadout({
   rows,
   atmosphere,
   native,
+  intoStation,
 }: AirlockInput): AirlockStatus | undefined {
   if (!actor?.connected) return;
   const shipId = body ? body.anchorShipId : actor.shipId;
@@ -120,6 +123,13 @@ export function airlockReadout({
           .get(`${chamber.controllerId}.outer`)
           ?.map((wire) => device(wire.device, "door"))
           .find((door) => door?.open);
+        const hatch =
+          open &&
+          logic?.doors.find(({ deviceId }) => deviceId === open.deviceId);
+        if (hatch && intoStation?.(hatch.doorId)) {
+          status = { phase: "Open to the station" };
+          break;
+        }
         status = {
           phase: !open
             ? "Vacuum"
@@ -172,7 +182,8 @@ export function airlockReadout({
 
 /** Warn a visible room whenever its outer hatch opens, including when a
  * pressure field temporarily retains air. Only measured breathability drives
- * the separate suit warning. Closing cannot clear an actual vacuum. */
+ * the separate suit warning. Closing cannot clear an actual vacuum. A hatch that
+ * opens into a station (`intoStation`) loses no air. */
 export function pressureWarnings(
   shipId: string,
   readings: Iterable<{
@@ -181,14 +192,25 @@ export function pressureWarnings(
     breathable: boolean;
   }>,
   entries: readonly { id: string; room: string | null }[],
-  { doors }: { doors: ReadonlyMap<string, boolean> },
+  {
+    doors,
+    intoStation,
+  }: {
+    doors: ReadonlyMap<string, boolean>;
+    intoStation?: (hatchId: string) => boolean;
+  },
 ): string[] {
   const unsafe: string[] = [];
   for (const row of readings) {
     if (row.shipId !== shipId) continue;
     if (
       !row.breathable ||
-      entries.some((e) => e.room === row.compartmentId && doors.get(e.id))
+      entries.some(
+        (e) =>
+          e.room === row.compartmentId &&
+          doors.get(e.id) &&
+          !intoStation?.(e.id),
+      )
     )
       unsafe.push(row.compartmentId);
   }

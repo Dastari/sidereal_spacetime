@@ -1,5 +1,6 @@
 /**
  * Ore and metal of the production lines as items: npx tsx scripts/art_library/industry/item_models.ts
+ * (or with the names of a few: `... item_models.ts silicon-wafer`)
  *
  * Takes the shapes that ride on the belts (assets/art-library/industry/r002) and writes the near and
  * the far model that every item has, in the item kit's colour slots, with their rows in the item
@@ -419,35 +420,6 @@ const GOODS: Record<string, Goods> = {
     },
   },
   // Two discs, one on the other: one alone is as thin as paper.
-  "silicon-wafer": {
-    satin: true,
-    scale: 1.5,
-    near: 0.36,
-    pieces: [
-      { at: [-0.03, 0, 0], turn: 0 },
-      { at: [0.03, 0.022, 0.01], turn: 0 },
-    ],
-    far: 0.3,
-    slots: {
-      Silicon: "dark",
-      "Oxide interference": "secondary",
-      "Oxide interference.001": "primary",
-      "Oxide interference.002": "secondary",
-      "Oxide interference.003": "metal",
-      "Oxide interference.004": "accent",
-      "Oxide interference.005": "accent",
-      "Oxide interference.006": "primary",
-      "Oxide interference.007": "secondary",
-      "Dicing lines": "metal",
-    },
-    colours: {
-      dark: "#1b2140",
-      secondary: "#2f5fd0",
-      metal: "#8f6ae0",
-      primary: "#22b8c8",
-      accent: "#f05aa8",
-    },
-  },
   "logic-board": {
     satin: true,
     scale: 0.72,
@@ -1103,7 +1075,8 @@ export async function writeItem(
   catalog: { items: Record<string, any> },
   name: string,
   near: Soup,
-  far: number,
+  /** Another model, or the share of the near one that is left. */
+  far: number | Soup,
   goods: Pick<Goods, "colours" | "satin">,
 ) {
   await MeshoptSimplifier.ready;
@@ -1119,7 +1092,10 @@ export async function writeItem(
   };
   const files = {
     lod0: write(".glb", near),
-    lod1: write(".lod1.glb", simpler(near, far)),
+    lod1: write(
+      ".lod1.glb",
+      typeof far === "number" ? simpler(near, far) : far,
+    ),
   };
   const colour = (slot: Slot) => goods.colours[slot] ?? goods.colours.dark;
   catalog.items[`item.${name}`] = {
@@ -1140,6 +1116,97 @@ export async function writeItem(
   };
   console.log(name, files.lod0.tris, "and", files.lod1.tris, "triangles");
 }
+
+/** Two piles of thin discs with a grid of dies on the upper ones. A disc is so
+ * plain that its own few faces look cleaner than a thinned belt model, whose
+ * dies melted into each other (3,496 triangles before, 1,500 now). */
+function wafers(far: boolean): Soup {
+  const soup: Soup = new Map(),
+    radius = 0.1125,
+    thick = 0.0045,
+    sides = far ? 16 : 28,
+    discs = 4;
+  const piles = [
+    [-0.03, 0, 0],
+    [0.03, 0.022, 0.01],
+  ] as const;
+  const face = (slot: Slot, ...corners: number[][]) => {
+    const list = soup.get(slot) ?? [];
+    soup.set(slot, list);
+    for (let i = 2; i < corners.length; i++)
+      list.push(...corners[0]!, ...corners[i - 1]!, ...corners[i]!);
+  };
+  for (const [pile, [px, py, pz]] of piles.entries()) {
+    const ring = (r: number, y: number) =>
+      Array.from({ length: sides }, (_, k) => {
+        const a = ((k + 0.5) / sides) * Math.PI * 2;
+        // The flat side by which a machine finds the crystal's direction.
+        return [
+          px + r * Math.cos(a),
+          py + y,
+          pz + Math.min(r * Math.sin(a), 0.93 * r),
+        ];
+      });
+    const step = far ? discs * thick : thick;
+    for (let y = 0; y < discs * thick - 1e-6; y += step) {
+      const rings = [
+        ring(radius - (y && 0.005), y),
+        ring(radius, y + step * 0.6),
+        ring(radius - 0.002, y + step),
+      ];
+      for (const [low, high] of [rings.slice(0, 2), rings.slice(1)])
+        for (let k = 0; k < sides; k++) {
+          const n = (k + 1) % sides;
+          face("dark", low![k]!, high![k]!, high![n]!, low![n]!);
+        }
+    }
+    const top = discs * thick;
+    face("dark", ...ring(radius - 0.002, top).reverse());
+    const colours: Slot[] = ["secondary", "primary", "secondary", "metal"];
+    colours.push("accent", "accent", "primary", "secondary");
+    const above = piles[pile + 1];
+    for (let row = -7; row <= 7; row++) {
+      let from: number | undefined, last: Slot | undefined;
+      const lay = (first: number, end: number, slot: Slot) => {
+        const gap = far ? 0 : 0.0005,
+          x0 = px + first * 0.0135 - 0.00675 + gap,
+          x1 = px + end * 0.0135 + 0.00675 - gap,
+          z0 = pz - row * 0.0135 - 0.00675 + gap,
+          z1 = pz - row * 0.0135 + 0.00675 - gap,
+          y = py + top + 0.0005;
+        face(slot, [x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0]);
+      };
+      for (let column = -7; column <= 8; column++) {
+        const x = 9 * column,
+          y = 9 * row;
+        // Not over the rim, and not where the upper pile hides it.
+        const there =
+          (Math.abs(x) + 4.5) ** 2 + (Math.abs(y) + 4.5) ** 2 < 71 ** 2 &&
+          !(
+            above &&
+            Math.hypot(
+              Math.abs(px + x * 0.0015 - above[0]) + 0.007,
+              Math.abs(pz - y * 0.0015 - above[2]) + 0.007,
+            ) <
+              radius - 0.014
+          );
+        const film =
+          4 + 0.043 * x + 0.022 * y + Math.sin(0.025 * x + 0.018 * y);
+        const slot = there
+          ? colours[((Math.trunc(film) % 8) + 8) % 8]
+          : undefined;
+        if (from !== undefined && (!far || slot !== last)) {
+          lay(from, column - 1, last!);
+          from = undefined;
+        }
+        if (slot) from ??= column;
+        last = slot;
+      }
+    }
+  }
+  return soup;
+}
+
 export async function withCatalog(
   write: (catalog: { items: Record<string, any> }) => Promise<void>,
 ) {
@@ -1151,7 +1218,26 @@ export async function withCatalog(
 if (process.argv[1] === fileURLToPath(import.meta.url))
   await withCatalog(async (catalog) => {
     await MeshoptSimplifier.ready;
+    const only = process.argv.slice(2);
+    if (!only.length || only.includes("silicon-wafer"))
+      await writeItem(
+        catalog,
+        "part_silicon_wafer",
+        wafers(false),
+        wafers(true),
+        {
+          satin: true,
+          colours: {
+            dark: "#1b2140",
+            secondary: "#2f5fd0",
+            metal: "#8f6ae0",
+            primary: "#22b8c8",
+            accent: "#f05aa8",
+          },
+        },
+      );
     for (const [id, goods] of Object.entries(GOODS)) {
+      if (only.length && !only.includes(id)) continue;
       const whole = source(id, goods);
       await writeItem(
         catalog,

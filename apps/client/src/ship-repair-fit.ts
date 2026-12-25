@@ -199,9 +199,9 @@ export function nearestRoom(
   let best: (typeof pool)[number] | undefined;
   let bestDist = Number.POSITIVE_INFINITY;
   for (const room of pool) {
-    const [rx, ry, rw, rh] = room.rect;
-    const dx = Math.max(rx - tx, 0, tx - (rx + rw));
-    const dy = Math.max(ry - ty, 0, ty - (ry + rh));
+    const [x0, y0, x1, y1] = room.rect;
+    const dx = Math.max(x0 - tx, 0, tx - x1);
+    const dy = Math.max(y0 - ty, 0, ty - y1);
     const d = Math.hypot(dx, dy);
     if (d < bestDist) {
       bestDist = d;
@@ -407,7 +407,7 @@ const NETWORK_LABELS: Readonly<Record<string, string>> = {
   atmosphere: "Atmosphere",
 };
 
-function networkLabelOf(kind: string): string {
+export function networkLabelOf(kind: string): string {
   return (
     NETWORK_LABELS[kind] ??
     (kind ? kind[0]!.toUpperCase() + kind.slice(1) : "Service")

@@ -2939,7 +2939,7 @@ export function validateMount(
         )
           err(
             "mount.face-covered",
-            `${spec.label} face is covered by volume ${o.volume.id}`,
+            `${spec.label} stands against another part of the hull`,
           );
       // Barrels are longer than their mount is deep.
       const half = spec.cells[0] / 2 - 0.05;

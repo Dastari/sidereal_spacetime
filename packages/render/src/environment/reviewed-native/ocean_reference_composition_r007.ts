@@ -3,6 +3,7 @@ import {
   globeAnchor,
   seeded,
   unit,
+  widestGaps,
   type Vec,
 } from "./native_reference_assembly";
 import { reliefAssembly, reliefFrame } from "./native-relief";
@@ -88,6 +89,25 @@ export function composeOceanReference(
       });
     }
   }
+  // Reefs under the open sea (#240). They are painted by the water itself, so
+  // they cost no draw and lie in the same place at every distance.
+  const reefs = seeded(seed ^ 0x3b0c7);
+  for (const [i, site] of widestGaps(anchors, 9, phase + 0.41).entries())
+    shoal(
+      "tiny-islet",
+      "reef-" + i,
+      {
+        frame: reliefFrame(
+          site,
+          reefs() * Math.PI * 2,
+          0.45 + 0.4 * reefs(),
+          0.03,
+        ),
+        scale: 0.05 + 0.07 * reefs(),
+      },
+      0.9 + 0.8 * reefs(),
+      reefs,
+    );
   for (let i = 0; i < 5; i++) {
     const a = anchors[i],
       n = unit([
