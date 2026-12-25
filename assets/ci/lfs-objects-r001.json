@@ -32603,6 +32603,46 @@
           "bytes": 3945
         }
       ]
+    },
+    {
+      "path": "assets/ci/second-look-r002-lfs.tar.xz",
+      "bytes": 627176,
+      "sha256": "34b49b105f56e4954f9ff3c6a865374aa13b773f57af90fb4b0f30c37753fab6",
+      "status": "Second look: builder drone, small composite fabricator, armour lining in the hand and on the belt; CI hydration only",
+      "objects": [
+        {
+          "sha256": "1626881f8e2fcde447100db841b6aeb9190d989d347dcdd73d3ca20906471270",
+          "bytes": 62376
+        },
+        {
+          "sha256": "3d9921fe00cca0926b92fc88ca92ded09a2578211ef2a829e194b326a7173677",
+          "bytes": 67300
+        },
+        {
+          "sha256": "54ba35f632d9615d3f64fc87b909797a55e807765162c821bf6723e0e5a9c7f0",
+          "bytes": 119448
+        },
+        {
+          "sha256": "61c3c12eebe9636821263d6a7f28a58835021641ba0242577e5693eca2f2de47",
+          "bytes": 151640
+        },
+        {
+          "sha256": "7648536fbfffba0fec6342ab96795d8c7b3b64f63dd6d1701d6ff370d4ea56ec",
+          "bytes": 3418784
+        },
+        {
+          "sha256": "9bae567e360a346203b43bcd212da09a5c2bda23b41760481a6919f1fb7c2bf2",
+          "bytes": 5704
+        },
+        {
+          "sha256": "ad5e43db4bf0776e1bbc78fc252b666d8fb88242ab1e71d069308f404ee88d24",
+          "bytes": 22026
+        },
+        {
+          "sha256": "f91739116c0ecc2b996b5828b8bc5acad1b1e8a7e075607dcd026f913bbd7dbe",
+          "bytes": 250068
+        }
+      ]
     }
   ]
 }

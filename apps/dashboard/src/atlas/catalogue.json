@@ -24529,7 +24529,7 @@
     "group": "Equipment",
     "category": "Field equipment",
     "path": "/assets/crew/field-items-r001/field/builder_drone.glb",
-    "triangles": 1794,
+    "triangles": 1579,
     "materials": [
       "slot:accent@orion",
       "slot:dark@orion",
@@ -34719,7 +34719,7 @@
     "group": "Interiors",
     "category": "Factory machines",
     "path": "/assets/factory/industry/r005/composite_fabricator/federation-sm.glb",
-    "triangles": 5616,
+    "triangles": 4283,
     "materials": [
       "Active",
       "Alarm",
