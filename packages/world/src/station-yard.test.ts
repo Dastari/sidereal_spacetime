@@ -272,13 +272,13 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
     });
     const [item] = [...ctx.db.inventoryItem.iter()];
     ctx.db.inventoryItem.insert({
-      ...{ ...item, id: "own-gun", definitionId: "part.autocannon.sm" },
+      ...{ ...item, id: "own-shield", definitionId: "shield-emitter" },
       ...{ characterId: "", containerId: "", equipmentSlot: "", quantity: 1 },
     });
     ctx.db.shipMountSlot.insert({
       ...{ key: `${small}/own`, shipId: small, mountId: "own", deckId: "d" },
-      ...{ frameKind: "hull.gun.sm", socketedItemId: "own-gun" },
-      ...{ componentDefinitionId: "autocannon.sm", installedMicros: 0n },
+      ...{ frameKind: "hull.face.sm", socketedItemId: "own-shield" },
+      ...{ componentDefinitionId: "shield-emitter.sm", installedMicros: 0n },
       revision: 1n,
     });
   });
@@ -295,9 +295,9 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
   expect(waits).toMatchObject({
     ...{ "patch-kit": 5, "alloy-sheet": 4, "pressure-seal": 1 },
     ...REPAIR_RECIPES["repair-drone"].inputs,
-    ...{ [cover!.id]: 1, "copper-cathode": 7, "part.autocannon.sm": 1 },
+    ...{ [cover!.id]: 1, "copper-cathode": 7, "shield-emitter": 1 },
   });
-  expect(db().inventoryItem.id.find("own-gun")).toBeFalsy();
+  expect(db().inventoryItem.id.find("own-shield")).toBeFalsy();
   expect(before.purse - purse()).toBe(worth);
   const design = YARD_SHIPS.map((id) => yardShip(id)!).find(
     (y) =>
