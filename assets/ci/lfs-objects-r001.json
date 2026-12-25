@@ -29515,6 +29515,38 @@
           "bytes": 7227
         }
       ]
+    },
+    {
+      "path": "assets/ci/capital-guns-r001-lfs.tar.xz",
+      "bytes": 29756,
+      "sha256": "9b5c0d754426b9adb14ed526e2891b5bdf3636d5f3563f403f2d4e826a65b194",
+      "status": "Gun XL and mounts XXL: proposal, not owner-approved; CI hydration only",
+      "objects": [
+        {
+          "sha256": "43fd23ad267241bec4d3a4e960540dcb0cd10ba3cb269d70a6a68c109830fbd5",
+          "bytes": 34532
+        },
+        {
+          "sha256": "4eb757921221c27cc3513dcccf1e9674425db0384e9d71666d14352430d806f5",
+          "bytes": 15360
+        },
+        {
+          "sha256": "77ab20b26a09bc29793afeb90489cae1e8c413931bb971bc5a80b9acad653459",
+          "bytes": 144944
+        },
+        {
+          "sha256": "89d8398c2b72c0637b285703bbf9a5036f1fa4cbebfc85de9c7223fcac77484b",
+          "bytes": 29116
+        },
+        {
+          "sha256": "a260f1da6fe70a288a8013ee2f27d893ed9439ccaad13abd5293c0208257a5f6",
+          "bytes": 8912
+        },
+        {
+          "sha256": "b65c09e6ba55cffec462862896855a8413cdb7a8fdd8fdd6d1e859cfb1a04fad",
+          "bytes": 9488
+        }
+      ]
     }
   ]
 }
