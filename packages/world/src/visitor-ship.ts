@@ -37,6 +37,8 @@ interface VisitorShip {
   readonly doc: ShipPrefabDocumentV1;
   readonly catalog: string;
   readonly roomIds: readonly string[];
+  /** The room of every part that stands indoors. */
+  readonly mountRooms: ReadonlyMap<string, string>;
   furniture?: { json: string; rooms: ReturnType<typeof furnishingsByRoom> };
 }
 /** One entry for each visited ship; made again when the ship is rebuilt. */
@@ -70,6 +72,16 @@ function read(instance: Instance): VisitorShip | null {
     doc: prefab.document,
     catalog: prefab.catalog,
     roomIds: split.rooms.map(({ roomId }) => roomId),
+    mountRooms: new Map(
+      split.rooms.flatMap(({ roomId, pieces }) =>
+        pieces
+          .filter(([path]) => path.at(-1) === "mounts")
+          .map(([, , mount]) => [
+            `mount:${(mount as { id: string }).id}`,
+            roomId,
+          ]),
+      ),
+    ),
   };
 }
 /** Null for a ship without rooms to tell apart; its visitor gets what the owner gets. */
@@ -108,6 +120,19 @@ export function visitorShell(instance: Instance) {
       furnishingsJson: "{}",
     }
   );
+}
+/** Which parts of a ship a visitor may read about: those outside, and those in rooms they see now. */
+export function visitorSeesMount(ctx: ReadContext, shipId: string) {
+  const visit = visitedDeck(ctx),
+    aboard = visit?.instance.id === shipId ? visit : undefined,
+    instance = aboard?.instance ?? ctx.db.constructionInstance.id.find(shipId),
+    ship = instance && visitorShip(instance);
+  if (!ship) return () => true;
+  const seen = aboard?.visibility();
+  return (mountId: string) => {
+    const room = ship.mountRooms.get(mountId);
+    return room === undefined || !!seen?.isRoomVisible(room);
+  };
 }
 
 export const interiorRoomProjection = t.row("InteriorRoomStatus", {

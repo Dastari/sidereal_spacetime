@@ -78,7 +78,11 @@ export async function visitorRoomsSmoke(options: {
         const table = (
           spy.db as unknown as Record<string, { iter(): Iterable<unknown> }>
         )[key];
-        return [key, [...table.iter()].map(text).join("\n")] as const;
+        // Documents inside a row are text of their own, with marks before each quote.
+        return [
+          key,
+          [...table.iter()].map(text).join("\n").replaceAll(/\\+"/g, '"'),
+        ] as const;
       });
     const told = () => {
       const all = views()
@@ -184,6 +188,7 @@ export async function visitorRoomsSmoke(options: {
               attach === "interior" && x >= x0 && x < x1 && y >= y0 && y < y1,
           )
           .flatMap(({ id }) => [
+            `"id":"${id}"`,
             `mount:${id}"`,
             `mount-${id}"`,
             identities[`mount:${id}`] ?? "",
@@ -206,8 +211,13 @@ export async function visitorRoomsSmoke(options: {
       "new names of the rooms in sight",
     );
     const hidden = design.rooms.filter((room) => !ofShip().includes(room));
-    console.log("ZZ identities", Object.keys(identities).slice(0, 60).join());
-    for (const room of design.rooms) console.log("ZZ", ofShip().includes(room), room.id, found(room));
+    for (const room of design.rooms)
+      console.log(
+        "ZZ",
+        ofShip().includes(room),
+        room.id,
+        JSON.stringify(found(room)),
+      );
     assert.deepEqual(hidden.flatMap(found), [], "nothing of the hidden rooms");
     return { changedRooms: all.length, told: known, hidden: hidden.length };
   } finally {

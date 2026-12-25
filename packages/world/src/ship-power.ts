@@ -53,6 +53,7 @@ import {
 } from "./factory-power";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { visitorSeesMount } from "./visitor-ship";
 import { persistedMountSlotsOf } from "./ship-mounts";
 import {
   persistedServiceFeedthroughsOf,
@@ -1672,14 +1673,18 @@ export function ownShipPower(ctx: ReadContext) {
     ];
   });
 }
-/** What each store holds and how fast it fills, in the steps of `savePowerMeter`. */
+/** What each store holds and how fast it fills, in the steps of `savePowerMeter`. A visitor reads only
+ * of the parts in sight, for a row says what its owner has built in (#493). */
 export function ownShipPowerDevices(ctx: ReadContext) {
+  const owned = ownedShips(ctx);
   return [...readableShips(ctx)].flatMap((shipId) => {
     const shown = shownPower(ctx.db, shipId);
-    const rows = shown
-      ? fittedDevices(ctx.db, shipId)
-      : devicesOf(ctx.db, shipId);
-    return [...rows].map(({ id, mountId, definition, energyJ, running }) => {
+    const all = [
+      ...(shown ? fittedDevices(ctx.db, shipId) : devicesOf(ctx.db, shipId)),
+    ];
+    const sees = owned.has(shipId) ? undefined : visitorSeesMount(ctx, shipId),
+      rows = sees ? all.filter((row) => sees(row.mountId)) : all;
+    return rows.map(({ id, mountId, definition, energyJ, running }) => {
       const store = shown?.get(id);
       return {
         id,
