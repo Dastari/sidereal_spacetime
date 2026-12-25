@@ -1,6 +1,6 @@
 /**
- * How the visitors of a station spend their time (#879). They come out of a gate or a lift, go from
- * place to place, and leave the way they came; after a while the next ship brings them back. All of it
+ * How the visitors of a station spend their time (#879). They come from the liner gate or out of the
+ * quarters, go from place to place, and leave the way they came; after a while they are back. All of it
  * follows the clock that every player shares, so nobody has to send it (`@sidereal/sim/station-visitors`).
  *
  * The ways were searched once on the plan, around walls and furniture, and are kept as corners. A test
@@ -26,7 +26,7 @@ export interface VisitorRound {
   behindS: number;
   deck: number;
   stops: readonly VisitorStop[];
-  /** To each stop, and out again. The first and the last point are behind a closed gate or lift. */
+  /** To each stop, and out again. The first and the last point are at the gate, or behind a door. */
   ways: readonly (readonly StationPoint[])[];
   /** From one visit to the next. What the ways and the stops leave of it, they are away. */
   everyMinutes: number;
@@ -46,7 +46,6 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
     ],
     ways: [
       [
-        [221, 122],
         [219.2, 122],
         [213.75, 119.75],
         [197, 119.75],
@@ -90,7 +89,6 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
         [197.5, 119.75],
         [216.25, 119.75],
         [219.2, 122],
-        [221, 122],
       ],
     ],
   },
@@ -107,7 +105,6 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
     ],
     ways: [
       [
-        [221, 122],
         [219.2, 122],
         [213.75, 119.75],
         [194, 117.5],
@@ -142,7 +139,6 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
         [212, 119.75],
         [217, 119.75],
         [219.2, 122],
-        [221, 122],
       ],
     ],
   },
@@ -160,7 +156,6 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
     ],
     ways: [
       [
-        [221, 112],
         [219.2, 112],
         [213.25, 114.75],
         [165.75, 115.5],
@@ -198,7 +193,6 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
         [170, 115.5],
         [215.5, 115.25],
         [219.2, 112],
-        [221, 112],
       ],
     ],
   },
@@ -216,7 +210,6 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
     ],
     ways: [
       [
-        [221, 112],
         [219.2, 112],
         [213.25, 114.75],
         [146.7, 117.7],
@@ -258,7 +251,6 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
         [170, 115.5],
         [215.5, 115.5],
         [219.2, 112],
-        [221, 112],
       ],
     ],
   },
@@ -275,12 +267,9 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
     ],
     ways: [
       [
-        [118, 92],
-        [115.4, 92],
-        [109, 84],
-        [102.25, 80.5],
-        [94.75, 67.5],
-        [94.5, 66.75],
+        [97, 90.5],
+        [96.75, 69.75],
+        [94.5, 67],
         [94.5, 65.75],
         [96, 64.36],
       ],
@@ -311,9 +300,8 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
       ],
       [
         [103.2, 80.56],
-        [110.75, 85.75],
-        [115.4, 92],
-        [118, 92],
+        [97.25, 88.25],
+        [97, 90.5],
       ],
     ],
   },
@@ -330,10 +318,8 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
     ],
     ways: [
       [
-        [118, 92],
-        [115.4, 92],
-        [109, 84],
-        [102.25, 80.5],
+        [97, 90.5],
+        [96.25, 69],
         [94.5, 67],
         [94.5, 62.25],
         [95.75, 61.5],
@@ -368,9 +354,10 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
       ],
       [
         [103.2, 77.84],
-        [106.75, 77.75],
-        [115.4, 92],
-        [118, 92],
+        [102.5, 77.75],
+        [101.75, 78.75],
+        [97.25, 88.25],
+        [97, 90.5],
       ],
     ],
   },

@@ -7,7 +7,11 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { npcId, postNpc } from "@sidereal/content/npcs";
 import { stationPosts } from "@sidereal/sim/station-posts";
-import { visitorNow, visitorRound } from "@sidereal/sim/station-visitors";
+import {
+  visitorGate,
+  visitorNow,
+  visitorRound,
+} from "@sidereal/sim/station-visitors";
 import { stationSeatPresentation } from "../crew/seat-presentation";
 import type { createShopKeepers } from "../station-shops/keeper";
 import type { StationView } from "../station/station-view";
@@ -18,7 +22,9 @@ const NOTICE_M = 3.2,
   /** So far one sees somebody walk. */
   WALKER_M = 30,
   /** They need this long to wake up before they rise. */
-  AHEAD_MS = 6_000;
+  AHEAD_MS = 6_000,
+  /** The stop of somebody who waits at the gate to leave. */
+  LEAVING = 1000;
 
 export function attachStationVisitors(
   scene: Scene,
@@ -52,6 +58,9 @@ export function attachStationVisitors(
         /** In the room where they are now. The still body hangs on it. */
         anchor: undefined as TransformNode | undefined,
         still: undefined as TransformNode | undefined,
+        /** On the station, as far as this player can tell. Nobody appears or is gone before their
+         * eyes: who is due waits until the room is out of sight, and who leaves waits at the gate. */
+        here: undefined as boolean | undefined,
         /** The stop that the still body is made for, or is being made for. */
         posed: -1,
       },
@@ -107,6 +116,8 @@ export function attachStationVisitors(
     return node;
   }
 
+  const inSight = (at: { deck: number; x: number; y: number }) =>
+    rooms.visible.has(station.roomAt(at.deck, at.x, at.y)?.id ?? "");
   const stop = list.map(({ spot }) => people.add(spot));
   return {
     /** Everybody to where the clock has them. True when somebody still came or went. */
@@ -115,8 +126,26 @@ export function attachStationVisitors(
       for (const one of list) {
         const { spot, round } = one,
           free = spot.free!,
-          now = visitorNow(station, round, sharedMs);
-        if (now.doing === "away") {
+          planned = visitorNow(station, round, sharedMs),
+          gate = visitorGate(round);
+        if (planned.doing === "away") one.here = !!one.here && inSight(gate);
+        else
+          one.here ||=
+            one.here === undefined ||
+            !inSight(planned.doing === "stays" ? planned.place : planned);
+        const now =
+          planned.doing === "away"
+            ? {
+                doing: "stays" as const,
+                stop: LEAVING,
+                place: {
+                  ...gate,
+                  room: station.roomAt(gate.deck, gate.x, gate.y)?.id ?? "",
+                  seated: false,
+                },
+              }
+            : planned;
+        if (!one.here) {
           spot.deck = NaN;
           spot.room = "";
           free.walks = false;

@@ -55,6 +55,7 @@ import {
   stationWaysPassages,
   wingPlace,
 } from "@sidereal/sim/station-ways-passages";
+import { visitorsWalking } from "@sidereal/sim/station-visitors";
 import {
   stationDoorOfRow,
   stationGateOfRow,
@@ -293,6 +294,14 @@ function walkersOf(
           ? [fromPlace.x, fromPlace.y]
           : undefined,
     });
+  }
+  // Visitors walk by the clock (#879). A lock does not stop them: they would be drawn in the door.
+  for (const { id, deck, x, y } of visitorsWalking(
+    station,
+    Number(ctx.timestamp.microsSinceUnixEpoch / 1000n),
+  )) {
+    const at = wingPlace(station, { deck, x, y });
+    if (at) walkers.push({ ...at, id: `visitor:${id}`, staff: true });
   }
   return walkers;
 }

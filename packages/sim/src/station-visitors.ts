@@ -117,6 +117,20 @@ export function visitorStop(
   });
 }
 
+/** Where they were seen last, and are seen first: at the gate, looking out of it. */
+export function visitorGate(round: VisitorRound) {
+  const [from, at] = round.ways.at(-1)!.slice(-2) as [
+    StationPoint,
+    StationPoint,
+  ];
+  return {
+    deck: round.deck,
+    x: at[0],
+    y: at[1],
+    facing: Math.atan2(from[0] - at[0], at[1] - from[1]),
+  };
+}
+
 /** Who is on their feet now, for doors that open for them. */
 export const visitorsWalking = (station: CompiledStation, sharedMs: number) =>
   VISITOR_ROUNDS.flatMap((round) => {

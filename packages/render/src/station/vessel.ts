@@ -385,7 +385,7 @@ export function createStationVessel(
           onlyCamera: !!state.overview,
           // The first look has no length.
           dt: Number.isFinite(dt) ? Math.min(dt, 0.1) : 0,
-          sharedMs: Date.now(),
+          sharedMs: live ? ways.nowMs() : Date.now(),
           alarm: state.stationAlarm,
           quiet: state.stationTalk?.quiet,
           busy: state.stationTalk?.busy,

@@ -20,10 +20,8 @@ it("takes visitors around walls and furniture, from one place to the next", () =
   for (const { postId, deck, ways, stops } of VISITOR_ROUNDS) {
     expect(ways).toHaveLength(stops.length + 1);
     ways.forEach((way, n) => {
-      // Behind the gate or the lift door is no floor.
-      const open = way.slice(n ? 0 : 1, n === stops.length ? -1 : undefined);
-      for (const [i, b] of open.slice(1).entries()) {
-        const a = open[i]!,
+      for (const [i, b] of way.slice(1).entries()) {
+        const a = way[i]!,
           steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.2);
         for (let k = 0; k <= steps; k++) {
           const x = a[0] + ((b[0] - a[0]) * k) / steps,
