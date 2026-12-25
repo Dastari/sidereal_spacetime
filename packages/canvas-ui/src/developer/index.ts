@@ -13,3 +13,4 @@ export * from "./people";
 export * from "./music";
 export * from "./station-plan-view";
 export * from "./vessels";
+export * from "./walk";

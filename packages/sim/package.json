@@ -192,6 +192,8 @@
     "./station-sign-shadow": "./src/station-sign-shadow.ts",
     "./station-wall-signs": "./src/station-wall-signs.ts",
     "./station-ways-passages": "./src/station-ways-passages.ts",
+    "./station-ways-alone": "./src/station-ways-alone.ts",
+    "./draft-walk": "./src/draft-walk.ts",
     "./station-ways-double": "./src/station-ways-double.ts",
     "./station-hull": "./src/station-hull.ts",
     "./station-structure": "./src/station-structure.ts",
