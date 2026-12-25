@@ -19,6 +19,7 @@ vi.mock("./rules/quests", async (original) => ({
 }));
 
 import { SenderError } from "spacetimedb/server";
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import { prefabById } from "@sidereal/content/prefabs";
 import { hullSurfaceAt } from "@sidereal/sim/eva";
 import { SALVAGE_LIMITS } from "@sidereal/sim/salvage";
@@ -983,10 +984,11 @@ describe("salvage world authority", () => {
       const [outside] = db.inventoryItem.by_container.filter(pile.containerId);
       return { result, left: outside?.quantity ?? 0 };
     };
+    const most = inventoryDefinition("water-ice").maxStack!;
+    expect(most).toBeGreaterThan(3);
     // A hundred pieces of a rock are one stack after the other, not a hundred stacks.
     for (let i = 0; i < 100; i++)
       expect(cut(3)).toEqual({ result: { moved: 1, done: true }, left: 0 });
-    const most = Math.max(...goods().map((i) => i.quantity));
     expect(goods()).toHaveLength(Math.ceil(300 / most));
     expect(goods().reduce((n, i) => n + i.quantity, 0)).toBe(300);
     expect([...db.inventoryItemMembership.iter()]).toHaveLength(goods().length);
