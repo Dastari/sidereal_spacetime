@@ -396,9 +396,9 @@ function bodyFacts(
     stats: stats([
       [
         "Class",
-        !dead &&
-          type &&
-          upper(moon || star ? type.replace(/ (moon|star)$/, "") : type),
+        dead || !type
+          ? undefined
+          : upper(moon || star ? type.replace(/ (moon|star)$/, "") : type),
       ],
       ["Size", size],
       ["Orbits", parent?.name],
