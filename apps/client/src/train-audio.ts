@@ -8,6 +8,7 @@ import type {
   BuildStageVisual,
 } from "@sidereal/sim/ship-build-queue";
 
+import { MINING_LIMITS } from "@sidereal/sim/mining";
 import { isFieldRawMaterial } from "@sidereal/content/asteroid-fields";
 export function workReadings(db: DbConnection["db"], shipId?: string) {
   const beams = [...db.visibleMiningBeams.iter()].filter(
@@ -30,12 +31,15 @@ export function workReadings(db: DbConnection["db"], shipId?: string) {
     holes: [...db.ownShipVoxelDamage.iter()].filter(
       (r) => r.shipId === shipId && r.integrity <= 0,
     ).length,
-    beams,
+    beams: beams.map((b) => ({
+      ...b,
+      radius: db.nearbyFieldAsteroids.id.find(b.rockId)?.radius,
+    })),
     veins: [...db.nearbyFieldRockVeins.iter()],
-    chunks: new Set(
+    chunks: new Map(
       [...db.visibleSalvageContainers.iter()]
         .filter((p) => p.kind === "ore_chunk")
-        .map((p) => p.id),
+        .map((p) => [p.id, p] as const),
     ),
     full: shipId
       ? db.ownShipMiningNotice.shipId.find(shipId)?.message === "Cargo full"
@@ -118,7 +122,7 @@ export function createWorkSounds(
     if (aboard) {
       if (w.beams.length) {
         bed("rock-beam", 0.48);
-        soon.push("vein-break");
+        soon.push("vein-break", "ore-split", "cutter-bite");
       }
       if (w.chunks.size) soon.push("ore-catch", "hold-full");
       if (w.berthed || now) soon.push("hologram-open", "builder-clamp");
@@ -189,26 +193,57 @@ export function createWorkSounds(
     // the receiving hold revision even when its inventory is out of reach.
     // Never infer a pickup from a chunk leaving discovery alone.
     if (
-      [...old.chunks].some((id) => !w.chunks.has(id)) &&
+      [...old.chunks.keys()].some((id) => !w.chunks.has(id)) &&
       [...w.holds].some(([id, n]) => n > (old.holds.get(id) ?? n))
     )
       play("ore-catch", 0.57);
+    if (
+      w.beams.some(
+        (b) =>
+          !old.beams.some(
+            (x) =>
+              x.mountKey === b.mountKey &&
+              x.startMicros === b.startMicros &&
+              x.rockId === b.rockId,
+          ),
+      )
+    )
+      play("cutter-bite", 0.56);
+    // Many tools may bite on the same tick. The last fracture wins over chips.
+    let chip = false;
     for (const b of old.beams) {
-      const v = w.veins.find((x) => x.rockId === b.rockId);
+      const before = old.veins.find((x) => x.rockId === b.rockId);
+      if (!before || !before.remainingUnits) continue;
+      const after = w.veins.find((x) => x.rockId === b.rockId);
+      // A depleted rock is normally removed outright. Require a new visible
+      // piece in the release band of miningPiecePosition as well as loss of
+      // the last cut and beam. Losing discovery alone can never make a sound.
+      const radius = b.radius;
+      const broken =
+        !after &&
+        before.remainingUnits <= MINING_LIMITS.chunkUnits &&
+        !w.beams.some((x) => x.rockId === b.rockId) &&
+        radius !== undefined &&
+        [...w.chunks.values()].some((p) => {
+          if (old.chunks.has(p.id) || p.systemId !== before.systemId)
+            return false;
+          const offset = Math.hypot(p.x - b.rockX, p.y - b.rockY) - radius;
+          return offset >= 5 && offset <= 9;
+        });
       if (
-        v &&
-        old.veins.some(
-          (x) =>
-            x.rockId === b.rockId &&
-            x.remainingUnits > 0 &&
-            (v.remainingUnits === 0 ||
-              v.primaryMaterialId !== x.primaryMaterialId),
-        )
+        broken ||
+        (after &&
+          after.remainingUnits < before.remainingUnits &&
+          (!after.remainingUnits ||
+            after.primaryMaterialId !== before.primaryMaterialId))
       ) {
         play("vein-break", 0.64);
+        chip = false;
         break;
       }
+      if (after && after.remainingUnits < before.remainingUnits) chip = true;
     }
+    if (chip) play("ore-split", 0.52);
     const was = prev.build;
     if (now && !was && !old.queue) play("hologram-open", 0.48);
     if (now && was && now.step === was.step) {

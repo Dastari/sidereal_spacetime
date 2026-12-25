@@ -4392,6 +4392,7 @@ export default function App({
           }),
         );
       case "mine-start":
+        gameAudio.prepare("cutter-bite", "ore-split", "vein-break");
         return void perform(() =>
           current.reducers.startMiningRock({
             shipId: live.current.ship!.id,

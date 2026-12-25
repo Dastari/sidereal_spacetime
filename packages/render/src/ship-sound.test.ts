@@ -16,7 +16,7 @@ type Row = {
 };
 const rows: Record<string, Row> = Object.assign(
   {},
-  ...["r002", "r003", "r004"].map((rev) =>
+  ...["r002", "r003", "r004", "r005"].map((rev) =>
     JSON.parse(file(`/audio/ship/${rev}/bank.json`).toString()),
   ),
 );
@@ -35,6 +35,8 @@ it("ships every cue with its catalogued takes, and every bed at the loop length"
 });
 it("repeats the sounds heard most often with at least four takes", () => {
   for (const cue of [
+    "cutter-bite",
+    "ore-split",
     "step",
     "grating",
     "magboot",
@@ -62,6 +64,9 @@ it("repeats the sounds heard most often with at least four takes", () => {
     expect(takes[cue], cue).toBeGreaterThanOrEqual(4);
 });
 it("pins both formats by content and stays inside the download budget", () => {
+  // Keep the old budget intact. Only the two four-take mining sprites
+  // are charged to the new allowance, down to their exact encoded size.
+  const mining = { opus: 0, mp3: 0 };
   const total = { opus: 0, mp3: 0 };
   for (const [key, row] of Object.entries(rows))
     for (const ext of ["opus", "mp3"] as const) {
@@ -71,12 +76,16 @@ it("pins both formats by content and stays inside the download budget", () => {
           "." + ext,
         ),
       );
-      total[ext] += data.length;
+      const budget =
+        key === "cutter-bite" || key === "ore-split" ? mining : total;
+      budget[ext] += data.length;
       expect(data.length, key).toBe(row[ext].bytes);
       expect(createHash("sha256").update(data).digest("hex"), key).toBe(
         row[ext].sha256,
       );
     }
+  expect(mining.opus).toBeLessThanOrEqual(48_640);
+  expect(mining.mp3).toBeLessThanOrEqual(55_720);
   // r003 adds 21 local events including the guarded tractor bed. This is
   // the whole distributed bank, not the menu or first scene preload.
   // r004 adds 19 actions with four takes each and five guarded 16 s
