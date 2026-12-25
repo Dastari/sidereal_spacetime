@@ -118,6 +118,7 @@ import {
 } from "./station-freight";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { requireOpen, servedAt } from "./station-shops";
+import { noteShipWounds } from "./ship-wounds";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -794,6 +795,7 @@ function applyDamagedScrapRule(
     }
     invalidateShipVoxelBreaches(shipId);
   }
+  noteShipWounds(ctx, shipId);
 }
 
 type QueueRow = NonNullable<ReturnType<Db["shipBuildQueue"]["shipId"]["find"]>>;
@@ -1707,6 +1709,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
         noteHullRepair(ctx, shipId, firstDeleted, step.repair.kits);
         invalidateShipVoxelBreaches(shipId);
         touchShipAtmosphere(ctx, shipId);
+        noteShipWounds(ctx, shipId);
         markShipSystemsDirty(ctx, shipId, "damage");
         wakeShipPower(db, shipId);
       }

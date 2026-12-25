@@ -7,6 +7,7 @@ import type world from "./index";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { wakeShipPower } from "./ship-rest";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { noteShipWounds } from "./ship-wounds";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type DamageRow = NonNullable<
@@ -39,6 +40,7 @@ export function repairMount(
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
   } else db.shipComponentDamage.id.delete(row.id);
+  noteShipWounds(ctx, shipId);
   const binding = db.constructionFlightBinding.shipId.find(shipId);
   if (binding) {
     const mount = "mount-" + row.objectId.slice("mount:".length);

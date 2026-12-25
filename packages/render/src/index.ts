@@ -623,6 +623,8 @@ export interface WorldOptions {
       redline?: () => ReadonlySet<string>;
       /** `visible_ship_covers`: ship -> `engines,dishes`, the player's own ship as well. */
       covers?: () => ReadonlyMap<string, string>;
+      /** `visible_ship_wounds`: ship -> holes and lost outside parts, the own ship as well. */
+      wounds?: () => ReadonlyMap<string, string>;
     };
   };
   construction?: ConstructionRenderInput & { visitId?: string };
@@ -913,6 +915,7 @@ async function buildWorld(
             exteriorLogic: sharedShips.exteriorLogic,
             accessResolver: publishedAccessBytes,
             covers: sharedShips.covers,
+            wounds: sharedShips.wounds,
             onCoversChanged: () => {
               flightActiveSet.invalidate();
               fastSnapshot?.invalidate();
@@ -2880,6 +2883,13 @@ async function buildWorld(
     if (
       aboard &&
       prefabView?.setCovers?.(sharedShips?.covers?.().get(aboard) ?? "")
+    ) {
+      flightActiveSet.invalidate();
+      fastSnapshot?.invalidate();
+    }
+    if (
+      aboard &&
+      prefabView?.setWounds?.(sharedShips?.wounds?.().get(aboard) ?? "")
     ) {
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
