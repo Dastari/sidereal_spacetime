@@ -88,6 +88,16 @@ export const shipHudContext = (
   eva: unknown,
   hasShip: boolean,
 ) => !interior && !eva && hasShip;
+/** At the helm with the deck in view: whether a key asks for the guns of the ship. What lies in a
+ * quick slot, and a weapon already in the hands, come first. */
+export const asksForGuns = (
+  key: { slot?: number; group?: number; raise?: boolean },
+  hotbar: readonly { slot: number; itemId: string }[],
+  weaponUp: boolean,
+) =>
+  key.slot
+    ? !hotbar.some((h) => h.slot === key.slot! - 1 && h.itemId)
+    : !!key.group || (!!key.raise && !weaponUp);
 
 type HudStatus = {
   name: string;

@@ -566,3 +566,16 @@ test("a tooltip gives way to the menu its control opened", () => {
   expect(menuIsOpen(f.ui, "view-menu")).toBe(true);
   expect(tip).toBe(false);
 });
+
+test("a menu is as wide as its title in spaced capitals", () => {
+  const title = "Patrol point 3 of 4",
+    drawn: string[] = [];
+  const f = page((ui) => {
+    ui.button("view", "View", box, () => toggleMenu(ui, "place", "view"));
+    drawMenu(ui, "place", [{ id: "go", label: "Go", action() {} }], { title });
+  });
+  f.ui.ctx.fillText = (text: string) => void drawn.push(text);
+  f.click("view");
+  f.paint();
+  expect(drawn).toContain(title.toUpperCase());
+});

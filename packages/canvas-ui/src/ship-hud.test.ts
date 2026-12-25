@@ -5,6 +5,7 @@ import {
   drawShipNavigation,
   darkReading,
   shipActionRects,
+  asksForGuns,
   shipHudContext,
   type ShipHudState,
 } from "./ship-hud";
@@ -574,4 +575,14 @@ test("on-foot status hides ship speed when no vessel motion applies and hints U 
     health: { health: 100, maxHealth: 100 },
   });
   expect(aboardText.mock.calls.map(([l]) => l)).toContain("Ship speed");
+});
+
+test("takes gun keys at the helm for the ship, but not from a filled slot or a raised weapon", () => {
+  const bar = [{ slot: 0, itemId: "medkit" }];
+  expect(asksForGuns({ slot: 1, group: 1 }, bar, false)).toBe(false);
+  expect(asksForGuns({ slot: 2, group: 2 }, bar, false)).toBe(true);
+  expect(asksForGuns({ group: 6 }, bar, false)).toBe(true);
+  expect(asksForGuns({ raise: true }, bar, false)).toBe(true);
+  expect(asksForGuns({ raise: true }, bar, true)).toBe(false);
+  expect(asksForGuns({}, bar, false)).toBe(false);
 });
