@@ -2,6 +2,7 @@
  * The station docks as this client may see them (issue #490): lane lights and collars for the scene, and
  * the pilot's docking panel. Everything comes from accepted rows and the station plan; nothing here decides.
  */
+import { landsOnPads } from "@sidereal/content/landing-pads";
 import { gameAudio } from "./game-audio";
 import { middleOf } from "./places";
 import type { DbConnection } from "@sidereal/net";
@@ -583,6 +584,10 @@ export function dockingPanel(
         : !berths?.any
           ? "No berth here is the right size for your ship."
           : undefined,
+    collarsOnly:
+      !!profile &&
+      !landsOnPads(profile.shipClass) &&
+      plan.berths.some(({ kind }) => kind === "pad"),
     free: berths?.free ?? [],
   };
 }

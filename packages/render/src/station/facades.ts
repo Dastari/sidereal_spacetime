@@ -102,7 +102,19 @@ function segments(
   skip: ReadonlySet<string>,
 ) {
   const out: Segment[] = [],
-    berths = new Map(station.plan.berths.map((berth) => [berth.id, berth]));
+    berths = new Map(station.plan.berths.map((berth) => [berth.id, berth])),
+    // The bay two storeys high that is open to space below this wall.
+    openBelow = (wall: StationWall, id: string) =>
+      station.rooms.get(id)!.kind === "void"
+        ? station.decks
+            .get(station.rooms.get(id)!.deck - 1)
+            ?.walls.find(
+              (below) =>
+                below.kind === "curtain" &&
+                same(below.a, wall.a) &&
+                same(below.b, wall.b),
+            )
+        : undefined;
   for (const { deck, walls, openings } of station.decks.values()) {
     for (const wall of walls) {
       if (wall.kind !== "hull" && wall.kind !== "curtain") continue;
@@ -124,6 +136,17 @@ function segments(
             wall,
           });
       if (own) continue;
+      const low = openBelow(wall, id),
+        bay = low && (low.rooms[0] ?? low.rooms[1]);
+      if (bay) {
+        for (const under of out) if (under.wall === low) under.half = "low";
+        out.push({
+          ...{ deck, from, to, behind: "mouth", half: "high" },
+          ...{ room: bay, void: false },
+          wall,
+        });
+        continue;
+      }
       out.push({
         deck,
         from,

@@ -189,6 +189,8 @@ export interface EvaShipModel {
   radiusM: number;
   /** Engines behind the hull. They are no part of its outline. */
   engines?: EvaEngine[];
+  /** Corners of everything else that stands on the sides of the hull, such as guns. */
+  outside?: P2[];
 }
 export interface EvaEngine {
   /** Middle of the face on the hull; from there it reaches aft (m). */
@@ -316,7 +318,28 @@ export function prefabEvaModel(
         },
       ];
     });
-  const model = { entries, airlocks: entries, hull, radiusM, engines };
+  const outside = doc.mounts.flatMap((mount): P2[] => {
+    const spec = catalog.get(mount.component),
+      box =
+        mount.attach === "face" && mount.normal
+          ? prefabComponentDefinition(mount.component, catalog.revision)?.mount
+              .envelopeM
+          : undefined;
+    if (!spec || !box) return [];
+    const [x, y] = toShip(placeMount(mount, spec, geoms, doc).anchor),
+      [nx, ny] = toShipDir(NORMAL_VECTOR[mount.normal!]),
+      [[x0, y0], [x1, y1, z1]] = box,
+      half = Math.max(-x0, x1),
+      // Parts for a roof stand upright on the side of the hull: their height reaches out.
+      reach = Math.max(-y0, y1, z1);
+    return [-half, half].map((side): P2 => [
+      x + nx * reach - ny * side,
+      y + ny * reach + nx * side,
+    ]);
+  });
+  const model = {
+    ...{ entries, airlocks: entries, hull, radiusM, engines, outside },
+  };
   cache.set(doc, model);
   return model;
 }

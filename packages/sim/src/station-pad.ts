@@ -12,6 +12,7 @@ import {
   type StationPoint,
   type StationRect,
 } from "@sidereal/content/station-plan";
+import { landingPadSize } from "@sidereal/content/landing-pads";
 import type { EvaShipModel } from "./eva";
 import type { StationPose } from "./station-docking";
 import type { DeckColliderSegment } from "./construction-collision";
@@ -23,13 +24,11 @@ export const PAD = {
    * (`structure/landing.ts`: 38 texels) (m). */
   topM: -2.375,
   /** The pad moves for this long between the bay and the hangar floor (s). */
-  moveSeconds: 8,
+  moveSeconds: 10,
   /** The hatch over the hangar shuts after the pad is down and opens before it goes up (s). */
   hatchSeconds: 3,
   /** The struts come out in the last part of the way to the pad (s). */
   strutSeconds: 1.5,
-  /** Clear space round the hull and engines of a ship in the bay (m). */
-  clearM: 1,
   /** Stairs from a ship's door to the hangar floor: a flat step, then down (m). */
   stairTopM: 0.85,
   stairRunM: 3,
@@ -50,13 +49,6 @@ export function padTravelM(plan: StationPlan, berthId: string) {
     : (bay - hangar) * plan.deckPitchM + PAD.topM;
 }
 
-/** Half of the length and the width of the pads (m). Each metre of the opening is a whole tile. */
-const PAD_HALF_M = {
-  S: [11, 7],
-  M: [16, 9],
-  L: [22, 11],
-  XL: [31, 20],
-} as const;
 /** The pad, and the opening it sinks through, on the grid of the wing: in the middle of its bay. */
 export function padRect(
   plan: Pick<StationPlan, "rooms">,
@@ -64,7 +56,9 @@ export function padRect(
 ): StationRect | undefined {
   const rect = plan.rooms.find(({ id }) => id === berth.room)?.rect;
   if (!rect) return undefined;
-  const [long, wide] = PAD_HALF_M[berth.maxClass],
+  const size = landingPadSize(berth.maxClass);
+  if (!size) return undefined;
+  const [long, wide] = size.padM.map((m) => m / 2) as [number, number],
     east = Math.abs(berth.normal[0]) > 0.5,
     [hx, hy] = east ? [long, wide] : [wide, long],
     [x, y] = [(rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2];

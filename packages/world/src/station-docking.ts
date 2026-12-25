@@ -38,6 +38,7 @@ import {
   type StationMotion,
   type StationPose,
 } from "@sidereal/sim/station-docking";
+import { landsOnPads } from "@sidereal/content/landing-pads";
 import { PAD_SECONDS, inOwnHangar, padStairs } from "@sidereal/sim/station-pad";
 import {
   berthBoarding,
@@ -357,6 +358,8 @@ export function requestStationBerth(
     if (!ship.cargoDoors?.length) fail(BERTH_REFUSAL_TEXT["no-cargo-door"]);
   } else if (!ship.airlocks.length)
     fail("This ship has no airlock that can open to a station");
+  if (wanted?.kind === "pad" && !landsOnPads(ship.shipClass))
+    fail(BERTH_REFUSAL_TEXT["collars-only"]);
   const open = berthOffers(plan, ship, {
     taken: new Set(),
     closed: new Set(),

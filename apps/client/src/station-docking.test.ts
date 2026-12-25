@@ -163,10 +163,10 @@ it("leaves the own ship in its hangar in sight from the lock, and nowhere else",
       withoutUnseenHangar(scene(deck, hangarId), new Set(visible)).landed?.map(
         ({ shipId }) => shipId,
       );
-  expect(drawn(0, "wren", "own-hangar")).toEqual(["wren"]);
+  expect(drawn(-1, "wren", "own-hangar-P1")).toEqual(["wren"]);
   // In the lock, while its inner door still stands open, and once it is shut.
-  expect(drawn(0, "", "hangar-way", "own-hangar")).toEqual(["wren"]);
-  expect(drawn(0, "", "hangar-way")).toEqual([]);
+  expect(drawn(-1, "", "hangar-way", "own-hangar-P1")).toEqual(["wren"]);
+  expect(drawn(-1, "", "hangar-way")).toEqual([]);
   expect(drawn(2, "", "hangar-lobby")).toEqual([]);
 });
 

@@ -465,7 +465,7 @@ it("shuts the hatch over a landing pad inside its bay, and then has only the han
           {
             shipId: "own",
             berthId: "P1",
-            dropM: 7.6,
+            dropM: 12.6,
             struts: 1,
             stairs: 0,
             entryId: "",

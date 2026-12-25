@@ -3,11 +3,20 @@ import {
   KEYSTONE_PAD_PLAN as plan,
   stationPlanErrors,
   type StationPoint,
+  type StationRoom,
 } from "@sidereal/content/station-plan";
+import { G, mountSizeRank } from "@sidereal/content/construction-grammar";
+import {
+  LANDING_PAD,
+  LANDING_PAD_CLASSES,
+  landingPadSize,
+  type LandingPadClass,
+} from "@sidereal/content/landing-pads";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { canOccupyDeck, walkDeckCircle } from "./construction-collision";
 import { prefabEvaModel, rotate } from "./eva";
 import { prefabComponentCatalogFor } from "./prefab-catalog";
+import { prefabComponentDefinition } from "./prefab-deck-objects";
 import {
   berthBoarding,
   berthPassages,
@@ -21,6 +30,7 @@ import {
   inHangarRoom,
   inOwnHangar,
   padMotion,
+  padRect,
   padStairs,
   padTravelM,
 } from "./station-pad";
@@ -36,49 +46,167 @@ const catalog = prefabComponentCatalogFor("ship-components-v1@4");
 const station = stationStructure(plan.id, plan.revision)!;
 const landed = PREFAB_SHIPS.flatMap((doc) => {
   const model = prefabEvaModel(doc, catalog),
-    result = fitBerth(plan, "P1", shipDockProfile(model, doc.sizeClass));
-  return result.ok ? [{ doc, model, fit: result.fit }] : [];
+    profile = shipDockProfile(model, doc.sizeClass);
+  return ["P1", "P2"].flatMap((berthId) => {
+    const result = fitBerth(plan, berthId, profile);
+    return result.ok ? [{ doc, model, profile, berthId, fit: result.fit }] : [];
+  });
 });
+const sizeOf = (berthId: string) =>
+  plan.berths.find(({ id }) => id === berthId)!.maxClass;
+
+/** Everything that players can mount on a hull of this class. */
+const partsFor = (size: LandingPadClass) => {
+  const most = mountSizeRank(G.blueprintSizeClasses[size].maxMount);
+  return catalog.list().flatMap((spec) => {
+    const box = prefabComponentDefinition(spec.id, catalog.revision)?.mount
+      .envelopeM;
+    return !box ||
+      (spec.category === "propulsion" && mountSizeRank(spec.sizeClass) > most)
+      ? []
+      : [{ spec, box }];
+  });
+};
+/** How far the longest part for one side of the hull stands out (m). */
+const longest = (size: LandingPadClass, attach: "face" | "rear") =>
+  Math.max(
+    ...partsFor(size).flatMap(({ spec, box: [[, y0], [, y1, z1]] }) =>
+      spec.attach.includes(attach) ? [Math.max(-y0, y1, z1)] : [],
+    ),
+  );
 
 describe("landing pad", () => {
-  it("is a plan that can be built, with the bay right above the hangar", () => {
+  it("is a plan that can be built, with each bay right above its hangar", () => {
     expect(stationPlanErrors(plan)).toEqual([]);
-    expect(padTravelM(plan, "P1")).toBe(7.625);
+    expect(padTravelM(plan, "P1")).toBe(12.625);
+    const small: typeof plan = {
+      ...plan,
+      berths: plan.berths.map((b) =>
+        b.id === "P1" ? { ...b, maxClass: "L" } : b,
+      ),
+    };
+    expect(stationPlanErrors(small)).toContain(
+      "pad-bay-P1 is too small for ships of size L",
+    );
   });
 
-  it("takes ships of its size with engines and all, and no large ones", () => {
-    expect(landed.map(({ doc }) => doc.id)).toContain("fed.m.wayfarer");
-    for (const doc of PREFAB_SHIPS)
-      if (doc.sizeClass === "L" || doc.sizeClass === "XL")
-        expect(
-          landed.some((ship) => ship.doc === doc),
-          doc.id,
-        ).toBe(false);
-    const [x0, y0, x1, y1] = plan.rooms.find(
-      ({ id }) => id === "pad-bay",
-    )!.rect;
-    for (const { doc, model, fit } of landed)
-      for (const p of [
-        ...model.hull.flatMap(({ outline }) => outline.outer),
-        ...model.engines!.map(({ at, lengthM }): StationPoint => [
-          at[0],
-          at[1] - lengthM,
-        ]),
-      ]) {
+  it.each(LANDING_PAD_CLASSES)(
+    "takes every ship that can be built in class %s, with the longest parts on any side",
+    (size) => {
+      const [length, width] = G.blueprintSizeClasses[size].maxCells,
+        [l, w] = [length / 2, width / 2],
+        side = longest(size, "face"),
+        stern = Math.max(side, longest(size, "rear")),
+        { padM, bayM, hangarM } = landingPadSize(size)!,
+        room = (id: string) => plan.rooms.find((r) => r.id === id)!,
+        around = (
+          id: string,
+          [long, wide]: readonly [number, number],
+        ): StationRoom => ({
+          ...room(id),
+          rect: [-long / 2, -wide / 2, long / 2, wide / 2],
+        }),
+        pad: typeof plan = {
+          ...plan,
+          rooms: [around("pad-bay-P1", bayM), around("own-hangar-P1", hangarM)],
+          berths: plan.berths.flatMap((b) =>
+            b.id === "P1"
+              ? [{ ...b, maxClass: size, at: [-bayM[0] / 2, 0] }]
+              : [],
+          ),
+        };
+      // Guns on all sides, or on one side only.
+      for (const [bow, port, aft, starboard] of [
+        [1, 1, 1, 1],
+        [1, 0, 0, 0],
+        [0, 1, 0, 0],
+        [0, 0, 1, 1],
+      ] as const)
+        for (const door of [-1, 1]) {
+          const reach: StationPoint[] = [
+              [w + starboard * side, l + bow * side],
+              [-w - port * side, -l - aft * stern],
+            ],
+            result = fitBerth(pad, "P1", {
+              shipClass: size,
+              hull: [
+                [-w, -l],
+                [w, l],
+              ],
+              outside: reach,
+              airlocks: [{ id: "a", hatch: [door * w, 0], normal: [door, 0] }],
+            });
+          expect(result.ok).toBe(true);
+          if (!result.ok) continue;
+          for (const p of reach) {
+            const [x, y] = rotate(p, result.fit.pose.heading);
+            expect(Math.abs(x + result.fit.pose.x)).toBeLessThanOrEqual(
+              padM[0] / 2 - LANDING_PAD.clearM + 1e-6,
+            );
+            expect(Math.abs(y + result.fit.pose.y)).toBeLessThanOrEqual(
+              padM[1] / 2 - LANDING_PAD.clearM + 1e-6,
+            );
+          }
+        }
+    },
+  );
+
+  it("is high enough for the highest gun, in the bay and under the shut hatch", () => {
+    const mount = Math.max(...Object.values(G.mountTiles.heightTexels)) / 16,
+      gun = Math.max(
+        ...partsFor("L").flatMap(({ spec, box }) =>
+          spec.attach.includes("top") ? [box[1][2]] : [],
+        ),
+      ),
+      topM = G.deck.roofTexels / 16 + mount + gun,
+      { bayStoreys, roofGunM } = LANDING_PAD,
+      travel = padTravelM(plan, "P1");
+    expect(mount + gun).toBeLessThanOrEqual(roofGunM);
+    expect(topM).toBeLessThan(
+      (bayStoreys - 1) * plan.deckPitchM + plan.clearHeightM,
+    );
+    // Down, it stands clear below the pad's own upper place, where the hatch is.
+    expect(topM - travel).toBeLessThan(PAD.topM - 1);
+  });
+
+  it("takes all our ships up to its size, and sends larger ones to the collars", () => {
+    for (const doc of PREFAB_SHIPS) {
+      const profile = shipDockProfile(
+          prefabEvaModel(doc, catalog),
+          doc.sizeClass,
+        ),
+        got = ["P1", "P2"].map((id) => {
+          const result = fitBerth(plan, id, profile);
+          return result.ok || result.code;
+        });
+      expect(got, doc.id).toEqual(
+        doc.sizeClass === "XL"
+          ? ["collars-only", "collars-only"]
+          : [doc.sizeClass === "L" ? "too-big" : true, true],
+      );
+    }
+    for (const { doc, profile, berthId, fit } of landed) {
+      const berth = plan.berths.find(({ id }) => id === berthId)!,
+        [x0, y0, x1, y1] = padRect(plan, berth)!;
+      for (const p of [...profile.hull, ...profile.outside!]) {
         const [x, y] = rotate(p, fit.pose.heading);
-        expect(x + fit.pose.x, doc.id).toBeGreaterThanOrEqual(x0 + PAD.clearM);
-        expect(x + fit.pose.x, doc.id).toBeLessThanOrEqual(x1 - PAD.clearM);
-        expect(y + fit.pose.y, doc.id).toBeGreaterThanOrEqual(y0 + PAD.clearM);
-        expect(y + fit.pose.y, doc.id).toBeLessThanOrEqual(y1 - PAD.clearM);
+        expect(
+          x + fit.pose.x > x0 &&
+            x + fit.pose.x < x1 &&
+            y + fit.pose.y > y0 &&
+            y + fit.pose.y < y1,
+          `${doc.id} on a pad of size ${sizeOf(berthId)}`,
+        ).toBe(true);
       }
+    }
   });
 
   it("lets people walk from the door of every such ship down the stairs, and back aboard", () => {
-    for (const { doc, model, fit } of landed) {
+    for (const { doc, model, berthId, fit } of landed) {
       const door = model.entries.find(({ id }) => id === fit.entryId)!,
         ship: BerthedShip = {
           shipId: "s",
-          berthId: "P1",
+          berthId,
           kind: "pad",
           collarM: 0,
           shiftM: 0,
@@ -93,7 +221,7 @@ describe("landing pad", () => {
           { ...ship, open: false, openEntries: new Set() },
         ]),
         frame = (open = passages) =>
-          stationDeckFrame(station, "k", 0, {
+          stationDeckFrame(station, "k", -1, {
             doors: new Set(),
             extra: open.extra,
           })!,
@@ -101,7 +229,7 @@ describe("landing pad", () => {
         stairs = padStairs(fit.pose, door),
         at = (position: StationPoint) => ({
           shipId: "k",
-          deckId: stationDeckId("k", 0),
+          deckId: stationDeckId("k", -1),
           position,
         });
       const steps = (
@@ -127,7 +255,7 @@ describe("landing pad", () => {
       expect(stairs.heightM(stairs.top)).toBeCloseTo(-PAD.topM);
       const foot = steps(stairs.top, out, 24);
       expect(stairs.heightM(foot), doc.id).toBe(0);
-      expect(inHangarRoom(station, { deck: 0, x: foot[0], y: foot[1] })).toBe(
+      expect(inHangarRoom(station, { deck: -1, x: foot[0], y: foot[1] })).toBe(
         true,
       );
       // Back up to the hatch, where the ship takes over.

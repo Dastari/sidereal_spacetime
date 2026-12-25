@@ -40,8 +40,8 @@ const PAD_ID = "P1",
   station = stationStructure(plan.id, plan.revision)!,
   mouth = plan.berths.find(({ id }) => id === PAD_ID)!.at,
   /** By the lock of the hangar, and in the passage behind it. */
-  BY_LOCK: StationPoint = [47, 17],
-  PASSAGE: StationPoint = [47, 25];
+  BY_LOCK: StationPoint = [47, 15],
+  PASSAGE: StationPoint = [47, 23];
 
 /** Every view that a player can subscribe to, on a connection of its own. */
 async function watchEverything(

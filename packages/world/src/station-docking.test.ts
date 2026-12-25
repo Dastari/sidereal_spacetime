@@ -1829,7 +1829,7 @@ describe("the channel under a hangar (#903)", () => {
 
 describe("landing pad with a hangar for each ship", () => {
   const OPERATOR = Identity.fromString("9".repeat(64)),
-    PAD_BAY = [14, -8, 54, 16] as const;
+    PAD_BAY = [1, -23, 53, 17] as const;
   const padWorld = () => {
     const f = fixture();
     const host = f.db.stationPlanHost.stationId.find(STATION);
@@ -1843,8 +1843,8 @@ describe("landing pad with a hangar for each ship", () => {
     /** Flown in over the pad, taken, and down. */
     const land = (n: number) => {
       const who = f.install(n, {
-        x: 28,
-        y: 5,
+        x: 26,
+        y: -2,
         heading: headingOf([1, 0]),
       });
       f.ask(who, "P1");
@@ -1933,13 +1933,13 @@ describe("landing pad with a hangar for each ship", () => {
     const b = w.land(2);
     w.down(b);
     const top = w.out(a);
-    expect(top).toMatchObject({ deck: 0, hangarId: a.shipId });
+    expect(top).toMatchObject({ deck: -1, hangarId: a.shipId });
     // On the top step they stand as high as the ship's door.
-    expect(top.z).toBeCloseTo(-7.6, 1);
+    expect(top.z).toBeCloseTo(-12.6, 1);
     w.out(b);
-    const middle = [47, 17] as const;
+    const middle = [47, 15] as const;
     expect(w.go(a, middle)).toBe(true);
-    expect(w.spot(a).z).toBe(-10);
+    expect(w.spot(a).z).toBe(-15);
     expect(w.go(b, middle)).toBe(true);
     // Both stand on the same tile, and neither knows it.
     expect(w.crew(a)).toEqual([a.id]);
@@ -1948,11 +1948,11 @@ describe("landing pad with a hangar for each ship", () => {
       currentInteriorCrew(w.f.context(who.owner))[0]!.deckId;
     expect(deckOf(a)).not.toBe(deckOf(b));
     // Through the lock into the passage that everybody shares.
-    expect(w.go(a, [47, 26])).toBe(true);
+    expect(w.go(a, [47, 24])).toBe(true);
     expect(w.spot(a).hangarId).toBe("");
     // From the passage nobody looks into a hangar, also through an open door.
     expect(w.crew(a)).toEqual([a.id]);
-    expect(w.go(b, [48, 26])).toBe(true);
+    expect(w.go(b, [48, 24])).toBe(true);
     expect(w.crew(a).sort()).toEqual([a.id, b.id]);
     // Back in: each comes to their own ship again.
     expect(w.go(a, middle)).toBe(true);
@@ -1997,8 +1997,8 @@ describe("landing pad with a hangar for each ship", () => {
         owner: OPERATOR,
         stationId: STATION,
         visitId: "v",
-        deck: 0,
-        z: -7.6,
+        deck: -1,
+        z: -12.6,
         linkId: "",
         returnShipId: a.shipId,
         returnX: 0,
@@ -2023,15 +2023,15 @@ describe("landing pad with a hangar for each ship", () => {
       a = w.land(1);
     w.down(a);
     w.out(a);
-    expect(w.go(a, [47, 26])).toBe(true);
+    expect(w.go(a, [47, 24])).toBe(true);
     const claim = w.f.claim(a);
     w.f.db.ship.id.update({
       ...w.f.db.ship.id.find(a.shipId),
       owner: OPERATOR,
     });
-    expect(w.go(a, [47, 17])).toBe(false);
+    expect(w.go(a, [47, 15])).toBe(false);
     expect(w.spot(a).hangarId).toBe("");
-    expect(w.f.db.character.id.find(a.id).localY).toBeGreaterThan(20);
+    expect(w.f.db.character.id.find(a.id).localY).toBeGreaterThan(18);
     expect(claim.phase).toBe("docked");
   });
 
@@ -2046,7 +2046,7 @@ describe("landing pad with a hangar for each ship", () => {
       owner: OPERATOR,
       stationId: STATION,
       visitId: "v",
-      deck: 0,
+      deck: -1,
       z: -10,
       linkId: "",
       returnShipId: a.shipId,
@@ -2076,8 +2076,8 @@ describe("landing pad with a hangar for each ship", () => {
         (m) => m.shipId,
       ),
     ).toEqual([a.shipId]);
-    expect(w.spot({ id: "left" })).toMatchObject({ hangarId: "", deck: 0 });
-    expect(w.f.db.character.id.find("left").localY).toBeGreaterThan(20);
+    expect(w.spot({ id: "left" })).toMatchObject({ hangarId: "", deck: -1 });
+    expect(w.f.db.character.id.find("left").localY).toBeGreaterThan(18);
     w.run(PAD_SECONDS + 0.2);
     expect(w.f.claim(a).phase).toBe("departing");
     expect(isShipClamped(w.f.db, a.shipId)).toBe(false);

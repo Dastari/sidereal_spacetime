@@ -81,7 +81,7 @@ describe("the ship of a delivery", () => {
   });
   it("leaves the landing pads to players", () => {
     const all = shipBerths(KEYSTONE_PAD_PLAN).map(({ id }) => id),
-      taken = new Set(all.filter((id) => id !== "P1"));
+      taken = new Set(all.filter((id) => !/^P/.test(id)));
     expect(all).toContain("P1");
     for (const route of ROUTES)
       expect(

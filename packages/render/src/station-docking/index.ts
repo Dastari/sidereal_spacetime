@@ -396,15 +396,17 @@ export function stationLights(plan: StationPlan) {
     // The mouth of a cargo bay has the field of the station's own pieces.
     if (berth.kind !== "bay" && berth.kind !== "pad") continue;
     const f = berthFrame(plan, berth),
-      half = berthHalfM(plan, berth);
+      half = berthHalfM(plan, berth),
+      { storeys } = plan.rooms.find(({ id }) => id === berth.room)!,
+      high = (storeys - 1) * plan.deckPitchM + plan.clearHeightM;
     const steady = { kind: "steady", mouth: berth.room } as const;
     add(
       {
         shape: GlowShape.Curtain,
-        at: [f.at[0], f.at[1], plan.clearHeightM / 2],
+        at: [f.at[0], f.at[1], high / 2],
         right: [f.along[0] * half, f.along[1] * half, 0],
-        up: [0, 0, plan.clearHeightM / 2],
-        span: [half * 1.4, plan.clearHeightM * 0.7],
+        up: [0, 0, high / 2],
+        span: [half * 1.4, high * 0.7],
       },
       CURTAIN,
       0.8,

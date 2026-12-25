@@ -1,6 +1,7 @@
 import type { StationFurnish } from "./station-furnish";
 import type { StationPeople } from "./station-posts";
 import keystone from "./station-keystone.v1.json";
+import { LANDING_PAD, landingPadSize } from "./landing-pads";
 import { recordStationBaseRevision } from "./station-base-revision";
 import tumbe from "./station-tumbe.v1.json";
 import {
@@ -286,9 +287,41 @@ export const STATION_PLANS: readonly StationPlan[] = [
   TUMBE_PLAN,
 ];
 
-const padBay: StationRect = [14, -8, 54, 16];
+/** A landing bay with its hangar below, on the grid of a wing: the mouth looks west (-x). */
+function landingPad(
+  id: string,
+  size: "S" | "M" | "L",
+  /** The middle of the mouth. */
+  at: StationPoint,
+) {
+  const { padM, bayM, hangarM } = landingPadSize(size)!,
+    middle = at[0] + bayM[0] / 2,
+    rect = ([long, wide]: typeof padM): StationRect => [
+      middle - long / 2,
+      at[1] - wide / 2,
+      middle + long / 2,
+      at[1] + wide / 2,
+    ];
+  return {
+    bay: rect(bayM),
+    hangar: rect(hangarM),
+    berth: {
+      id,
+      wing: "main",
+      room: `pad-bay-${id}`,
+      kind: "pad",
+      at,
+      normal: [-1, 0],
+      maxClass: size,
+      lane: "freight",
+      hangar: `own-hangar-${id}`,
+    } satisfies StationBerth,
+  };
+}
+const padM = landingPad("P1", "M", [1, -3]),
+  padL = landingPad("P2", "L", [-17, -50]);
 /**
- * The same station with a landing pad and a hangar for each ship below it: a wing at its free
+ * The same station with two landing pads and a hangar for each ship below them: a wing at its free
  * south-west corner. Nothing uses it until an operator places the station with this revision.
  */
 export const KEYSTONE_PAD_PLAN: StationPlan = {
@@ -297,56 +330,23 @@ export const KEYSTONE_PAD_PLAN: StationPlan = {
   baseRevision: 1,
   wings: KEYSTONE_PLAN.wings.map((wing) => ({
     ...wing,
-    bounds: [0, -12, 220, 144],
-    decks: [0, ...wing.decks],
+    bounds: [padL.hangar[0], padL.hangar[1], 220, 144],
+    decks: [-1, 0, ...wing.decks],
   })),
   rooms: [
     ...KEYSTONE_PLAN.rooms,
     ...(
       [
-        ["pad-bay", 2, padBay, "bay", "Landing bay", "2-F13", "staff", 1],
-        [
-          "own-hangar",
-          0,
-          [14, -12, 54, 20],
-          "room",
-          "Your hangar",
-          "0-F1",
-          "staff",
-          2,
-        ],
-        [
-          "hangar-way",
-          0,
-          [40, 20, 82, 28],
-          "room",
-          "Hangar passage",
-          "0-F2",
-          "public",
-          1,
-        ],
-        [
-          "hangar-lifts",
-          0,
-          [70, 10, 82, 20],
-          "room",
-          "Hangar lifts",
-          "0-F3",
-          "public",
-          1,
-        ],
-        [
-          "hangar-lobby",
-          2,
-          [70, 10, 82, 20],
-          "room",
-          "Hangar lobby",
-          "2-F14",
-          "public",
-          1,
-        ],
+        ["pad-bay-P1", 2, padM.bay, "bay", "Landing bay 1", "2-F13", "staff"],
+        ["pad-bay-P2", 2, padL.bay, "bay", "Landing bay 2", "2-F15", "staff"],
+        ["own-hangar-P1", -1, padM.hangar, "room", "Your hangar", "B-F1"],
+        ["own-hangar-P2", -1, padL.hangar, "room", "Your hangar", "B-F2"],
+        ["hangar-way", -1, [40, 18, 82, 26], "room", "Hangar passage", "B-F3"],
+        ["hangar-way-2", -1, [56, -52, 64, 18], "room", "To bay 2", "B-F4"],
+        ["hangar-lifts", -1, [70, 10, 82, 18], "room", "Hangar lifts", "B-F5"],
+        ["hangar-lobby", 2, [70, 10, 82, 20], "room", "Hangar lobby", "2-F14"],
       ] as const
-    ).map(([id, deck, rect, kind, name, code, access, storeys]) => ({
+    ).map(([id, deck, rect, kind, name, code, access]) => ({
       id,
       wing: "main",
       deck,
@@ -355,32 +355,71 @@ export const KEYSTONE_PAD_PLAN: StationPlan = {
       district: "freight",
       name,
       code,
-      access,
-      storeys,
+      access: (access ??
+        (id.startsWith("own") ? "staff" : "public")) as StationAccess,
+      storeys: id.startsWith("pad")
+        ? LANDING_PAD.bayStoreys
+        : id.startsWith("own")
+          ? LANDING_PAD.hangarStoreys
+          : 1,
     })),
+    // The upper storeys of the bays and the hangars.
+    ...[padM, padL].flatMap(({ bay, hangar, berth }) =>
+      (
+        [
+          [3, bay, "Landing bay"],
+          [0, hangar, "hangar"],
+          [1, hangar, "hangar"],
+        ] as const
+      ).map(([deck, rect, name]): StationRoom => ({
+        id: `v-${berth.id}-${deck}`,
+        wing: "main",
+        deck,
+        rect: [...rect],
+        kind: "void",
+        district: "freight",
+        name: `open to the ${name}`,
+        code: `${deck}-V${berth.id.slice(1)}`,
+        access: "staff",
+        storeys: 1,
+      })),
+    ),
   ],
   doors: [
     ...KEYSTONE_PLAN.doors,
-    {
-      id: "own-hangar--way",
+    ...(
+      [
+        ["own-hangar-P1", "hangar-way", "x", [47, 18]],
+        ["own-hangar-P2", "hangar-way-2", "y", [56, -40]],
+      ] as const
+    ).map(([a, b, axis, at]): StationDoor => ({
+      id: `${a}--way`,
       wing: "main",
-      deck: 0,
-      a: "own-hangar",
-      b: "hangar-way",
-      axis: "x",
-      at: [47, 20],
+      deck: -1,
+      ...{ a, b, axis, at: [...at] },
       width: 4,
       kind: "airlock",
       chamber: 3,
+    })),
+    {
+      id: "hangar-way--way-2",
+      wing: "main",
+      deck: -1,
+      a: "hangar-way-2",
+      b: "hangar-way",
+      axis: "x",
+      at: [60, 18],
+      width: 6,
+      kind: "arch",
     },
     {
       id: "hangar-way--lifts",
       wing: "main",
-      deck: 0,
-      a: "hangar-way",
-      b: "hangar-lifts",
+      deck: -1,
+      a: "hangar-lifts",
+      b: "hangar-way",
       axis: "x",
-      at: [76, 20],
+      at: [76, 18],
       width: 6,
       kind: "arch",
     },
@@ -405,25 +444,12 @@ export const KEYSTONE_PAD_PLAN: StationPlan = {
       kind: "lift",
       rect: [x, 11, x + 4, 15],
       stops: [
-        { deck: 0, room: "hangar-lifts", side: "n" },
+        { deck: -1, room: "hangar-lifts", side: "n" },
         { deck: 2, room: "hangar-lobby", side: "n" },
       ],
     })),
   ],
-  berths: [
-    ...KEYSTONE_PLAN.berths,
-    {
-      id: "P1",
-      wing: "main",
-      room: "pad-bay",
-      kind: "pad",
-      at: [14, 4],
-      normal: [-1, 0],
-      maxClass: "M",
-      lane: "freight",
-      hangar: "own-hangar",
-    },
-  ],
+  berths: [...KEYSTONE_PLAN.berths, padM.berth, padL.berth],
 };
 recordStationBaseRevision(
   KEYSTONE_PAD_PLAN.id,
@@ -687,6 +713,26 @@ export function stationPlanErrors(plan: StationPlan): string[] {
       !inside([bay.rect[2], bay.rect[3]], hangar.rect)
     )
       errors.push(`${berth.id} is not right above ${hangar.id}`);
+    const size = landingPadSize(berth.maxClass);
+    if (!size) {
+      errors.push(`${berth.id} is for ships that dock at collars only`);
+      continue;
+    }
+    const least = (
+      room: StationRoom,
+      [long, wide]: readonly [number, number],
+      storeys: number,
+    ) => {
+      const [x0, y0, x1, y1] = room.rect,
+        east = Math.abs(berth.normal[0]) > 0.5,
+        [l, w] = east ? [x1 - x0, y1 - y0] : [y1 - y0, x1 - x0];
+      if (l < long || w < wide || room.storeys < storeys)
+        errors.push(
+          `${room.id} is too small for ships of size ${berth.maxClass}`,
+        );
+    };
+    least(bay, size.bayM, LANDING_PAD.bayStoreys);
+    least(hangar, size.hangarM, LANDING_PAD.hangarStoreys);
   }
   for (const fixture of plan.fixtures) {
     const room = rooms.get(fixture.room);

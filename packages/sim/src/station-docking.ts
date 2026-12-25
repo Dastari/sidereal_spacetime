@@ -12,10 +12,11 @@ import {
   type StationPoint,
   type StationRect,
 } from "@sidereal/content/station-plan";
+import { LANDING_PAD, landsOnPads } from "@sidereal/content/landing-pads";
 import { segmentDistance } from "./cargo-carrier-collision";
 import type { EvaEntry, EvaShipModel } from "./eva";
 import { rotate, wrapAngle } from "./eva";
-import { PAD } from "./station-pad";
+import { PAD, padRect } from "./station-pad";
 
 export const STATION_DOCKING = {
   /** A pilot may ask for a berth within this distance of the station (m). */
@@ -155,8 +156,8 @@ export interface ShipDockProfile {
   shipClass: ShipClass;
   /** Hull outline points in the ship frame. */
   hull: readonly StationPoint[];
-  /** The ends of the engines, which stand out behind the hull. Only pads count them. */
-  engines?: readonly StationPoint[];
+  /** The ends of engines, guns and all else that stands out from the hull. Only pads count them. */
+  outside?: readonly StationPoint[];
   airlocks: readonly Pick<EvaEntry, "id" | "hatch" | "normal">[];
   /** Doors large enough for crates. Only a cargo bay asks for one. */
   cargoDoors?: ShipDockProfile["airlocks"];
@@ -171,18 +172,21 @@ export const withWorkingDoors = (
   cargoDoors: ship.cargoDoors?.filter(({ id }) => works(id)),
 });
 export function shipDockProfile(
-  model: Pick<EvaShipModel, "hull" | "entries" | "engines">,
+  model: Pick<EvaShipModel, "hull" | "entries" | "engines" | "outside">,
   shipClass: ShipClass,
 ): ShipDockProfile {
   return {
     shipClass,
     hull: model.hull.flatMap((part) => part.outline.outer),
-    engines: (model.engines ?? []).flatMap(({ at, lengthM, halfWidthM }) =>
-      [-1, 1].map((side): StationPoint => [
-        at[0] + side * halfWidthM,
-        at[1] - lengthM,
-      ]),
-    ),
+    outside: [
+      ...(model.outside ?? []),
+      ...(model.engines ?? []).flatMap(({ at, lengthM, halfWidthM }) =>
+        [-1, 1].map((side): StationPoint => [
+          at[0] + side * halfWidthM,
+          at[1] - lengthM,
+        ]),
+      ),
+    ],
     airlocks: model.entries.filter((entry) => entry.airlock),
     cargoDoors: model.entries.filter((entry) => !entry.airlock),
   };
@@ -278,6 +282,7 @@ export interface BerthFit {
 export type BerthRefusal =
   | "no-such-berth"
   | "too-big"
+  | "collars-only"
   | "kept-for-large"
   | "no-airlock"
   | "no-cargo-door"
@@ -288,6 +293,7 @@ export type BerthFitResult =
 export const BERTH_REFUSAL_TEXT: Record<BerthRefusal, string> = {
   "no-such-berth": "No such berth",
   "too-big": "Too small for your ship",
+  "collars-only": "Your ship is too large for a landing pad. Dock at a collar",
   "kept-for-large": "Kept for large ships",
   "no-airlock": "Your ship has no airlock",
   "no-cargo-door":
@@ -335,6 +341,8 @@ export function fitBerth(
   if (!berth) return { ok: false, code: "no-such-berth" };
   const size = CLASS_RANK[ship.shipClass],
     max = CLASS_RANK[berth.maxClass];
+  if (berth.kind === "pad" && !landsOnPads(ship.shipClass))
+    return { ok: false, code: "collars-only" };
   if (size > max) return { ok: false, code: "too-big" };
   if (berth.kind === "cargo") return fitCargo(plan, berth, ship);
   // One small ship must never take the only place a large one can use. A pad is free again at once.
@@ -532,18 +540,18 @@ function fitBay(
   };
 }
 
-/** Nose first over the middle of the pad, engines and all, with a door whose stairs have room below. */
+/** Nose first over the middle of the pad, engines, guns and all, with a door whose stairs have room below. */
 function fitPad(
   plan: StationPlan,
   berth: StationBerth,
   f: BerthFrame,
   ship: ShipDockProfile,
 ): BerthFitResult {
-  const bay = plan.rooms.find(({ id }) => id === berth.room),
+  const pad = padRect(plan, berth),
     hangar = plan.rooms.find(({ id }) => id === berth.hangar);
-  if (!bay || !hangar) return { ok: false, code: "no-such-berth" };
+  if (!pad || !hangar) return { ok: false, code: "no-such-berth" };
   const heading = wrapAngle(Math.atan2(f.out[0], -f.out[1])),
-    points = [...ship.hull, ...(ship.engines ?? [])].map((p) =>
+    points = [...ship.hull, ...(ship.outside ?? [])].map((p) =>
       rotate(p, heading),
     ),
     // Both boxes along the berth's own directions, from its place at the mouth.
@@ -563,12 +571,10 @@ function fitPad(
     a: StationPoint = [n[1], -n[0]],
     [aLo, aHi] = box(points, f.along),
     [oLo, oHi] = box(points, f.out),
-    [left, right] = walls(bay.rect, a),
-    [back, mouth] = walls(bay.rect, n);
-  if (
-    aHi - aLo > right - left - 2 * PAD.clearM ||
-    oHi - oLo > mouth - back - 2 * PAD.clearM
-  )
+    [left, right] = walls(pad, a),
+    [back, mouth] = walls(pad, n),
+    clear = 2 * LANDING_PAD.clearM - 1e-6;
+  if (aHi - aLo > right - left - clear || oHi - oLo > mouth - back - clear)
     return { ok: false, code: "no-room" };
   const side = (left + right - aLo - aHi) / 2,
     out = (back + mouth - oLo - oHi) / 2,
