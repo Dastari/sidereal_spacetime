@@ -20,7 +20,6 @@ LONG = [
     ('23-field-long-v01', '23 · Field, far to near · v01', 'field-long', '23-uneasy-v01'),
     ('24-dark-bass-long-v01', '24 · Dark, bass, long · v01', 'dark-bass-long', '24-dark-bass-v03b'),
     ('24-dark-pulse-long-v01', '24 · Dark, pulse, long · v01', 'dark-pulse-long', '24-dark-pulse-v05'),
-    ('16-violin-long-v01', '16 · Violin and synth, long · v01', 'violin-long', '16-violin-synth-v02'),
 ]
 
 
