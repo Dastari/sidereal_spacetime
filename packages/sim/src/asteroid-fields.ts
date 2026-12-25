@@ -287,8 +287,6 @@ export interface ChartedField {
   /** In the middle of the rocks. */
   at: [x: number, y: number];
   loops: Loop[];
-  /** What its rocks hold, where that is set. */
-  ores?: readonly string[];
 }
 export function chartField(
   field: AsteroidField,
@@ -395,9 +393,6 @@ export function chartField(
     }
   })();
   return {
-    ...(field.materials?.length && {
-      ores: field.materials.map(({ materialId }) => materialId),
-    }),
     ...{ id: field.id, name: field.name },
     at: [Math.round(o.x + middle.x), Math.round(o.y + middle.y)],
     loops: loops.map((loop) =>

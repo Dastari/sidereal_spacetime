@@ -525,7 +525,7 @@ describe("the work of the people on the stations", () => {
       if (id === "ore-for-the-belts")
         // Rock is cut in a field, not at the counter.
         expect(quests().find((q) => q.questId === id).leadsTo).toBe(
-          "ore:iron-ore",
+          "field:keystone.cargo-loader",
         );
       abandonQuest(w.as(1), { questId: id });
     }

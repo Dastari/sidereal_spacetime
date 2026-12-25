@@ -141,18 +141,19 @@ export function roomOf(target: string, spot: StationSpot | undefined) {
 /** What a step points at, for the marker: the helm of the own ship, or something on a station. */
 export type QuestTarget =
   | { kind: "helm" }
-  /** An asteroid field that holds it. */
-  | { kind: "ore"; item: string }
+  /** The asteroid field near that station. */
+  | { kind: "field"; planId?: string }
   | { kind: "station"; planId: string; room?: string; person?: string };
 export function targetOf(leadsTo: string): QuestTarget | undefined {
   if (leadsTo === "helm") return { kind: "helm" };
   const [what, id = ""] = leadsTo.split(":");
   if (what === "station") return { kind: "station", planId: id };
-  if (what === "ore") return { kind: "ore", item: id };
   if (what === "place") {
     const [planId, room] = id.split(".");
     return { kind: "station", planId: planId!, room };
   }
+  if (what === "field")
+    return { kind: "field", planId: npcProfile(id)?.at.planId };
   const npc = what === "person" ? npcProfile(id) : undefined;
   return npc && { kind: "station", planId: npc.at.planId, person: id };
 }

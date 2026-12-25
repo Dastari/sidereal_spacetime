@@ -23,8 +23,8 @@ export interface LeadInput {
     exit?: { planId: string; x: number; y: number };
   };
   stations: readonly (Parameters<typeof middleOf>[0] & { name: string })[];
-  /** The asteroid fields on the chart, and the ship that looks for one. */
-  fields?: readonly Pick<ChartedField, "name" | "at" | "ores">[];
+  /** The asteroid fields on the chart, and the own ship. */
+  fields?: readonly Pick<ChartedField, "name" | "at">[];
   ship?: { x: number; y: number };
 }
 export interface QuestLead {
@@ -103,15 +103,17 @@ export function questLead(input: LeadInput): QuestLead {
       return { deck: { x: exit.x, y: exit.y, label: "Way out" } };
     return helm ? { deck: { ...helm, label: "Helm" } } : {};
   }
-  if (target.kind === "ore") {
-    const { ship, fields = [] } = input;
+  if (target.kind === "field") {
+    // The chart does not tell what a field holds. Whoever asks for ore means the rocks near them.
+    const { fields = [] } = input,
+      home = stations.find(({ planId }) => planId === target.planId),
+      from = home ? middleOf(home) : input.ship;
     const [near] = fields
-      .filter(({ ores }) => !ores || ores.includes(target.item))
       .map(({ name, at: [x, y] }) => ({ x, y, lines: [name] }))
       .sort((a, b) =>
-        ship
-          ? Math.hypot(a.x - ship.x, a.y - ship.y) -
-            Math.hypot(b.x - ship.x, b.y - ship.y)
+        from
+          ? Math.hypot(a.x - from.x, a.y - from.y) -
+            Math.hypot(b.x - from.x, b.y - from.y)
           : 0,
       );
     return near ? { space: near } : {};

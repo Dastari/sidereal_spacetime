@@ -351,14 +351,13 @@ it("points from every place to where the followed quest goes on", () => {
     questLead({ target, stations, aboard: { helm, exit } }).deck,
   ).toMatchObject({ x: 3, y: 0 });
   expect(questLead({ target, stations }).space).toMatchObject({ x: 5, y: 6 });
-  // For ore: to the ship, and out there to the nearest field that has it.
-  const ore = targetOf("ore:iron-ore"),
+  // For ore: to the ship, and out there to the field near who wants it, wherever the ship is.
+  const ore = targetOf("field:keystone.cargo-loader"),
     fields = [
       { name: "Far", at: [90, 0] as [number, number] },
-      { name: "Ice", at: [5, 0] as [number, number], ores: ["water-ice"] },
-      { name: "Near", at: [20, 0] as [number, number], ores: ["iron-ore"] },
+      { name: "Near", at: [20, 0] as [number, number] },
     ],
-    ship = { x: 0, y: 0 };
+    ship = { x: 80, y: 0 };
   expect(
     questLead({ target: ore, stations, aboard: { helm } }).deck,
   ).toBeDefined();
