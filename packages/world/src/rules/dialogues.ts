@@ -241,6 +241,8 @@ export function leaveTalks(ctx: Context, owner: TalkRow["owner"]) {
 export function ownDialogue(ctx: ReadContext) {
   const own = activeCharacterFor(ctx.db, ctx.sender),
     row = own && ctx.db.activeDialogue.characterId.find(own.id);
+  // What the talk began with: it may have been replaced since then.
+  const rule = row && pinned(ctx, "dialogue", row.ref);
   return row
     ? [
         {
@@ -252,6 +254,8 @@ export function ownDialogue(ctx: ReadContext) {
           choices: row.choices,
           shop: row.shop,
           offer: questOfferOf(ctx, row.offer),
+          music: rule?.music ?? "",
+          cue: rule?.nodes[row.node]?.cue ?? "",
         },
       ]
     : [];

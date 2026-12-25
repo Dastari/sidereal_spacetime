@@ -35,6 +35,7 @@ import {
   stepCount,
   ACTIONS,
   CHOICE_KINDS,
+  CUES,
   CONDITIONS,
   HINTS,
   MOODS,
@@ -89,6 +90,7 @@ import {
   type Facts,
   type Hint,
   type JobQuest,
+  type Cue,
   type Mood,
   type Quest,
   type QuestProgress,
@@ -2415,6 +2417,10 @@ export const MOOD_OPTIONS: readonly Option[] = MOODS.map((m) => ({
   value: m,
   label: readable(m),
 }));
+export const CUE_OPTIONS: readonly Option[] = [
+  { value: "", label: "Goes on as before" },
+  ...CUES.map((c) => ({ value: c, label: readable(c) })),
+];
 export const CHOICE_KIND_OPTIONS: readonly Option[] = CHOICE_KINDS.map((k) => ({
   value: k,
   label: readable(k),
@@ -3186,6 +3192,7 @@ export type {
   DialogueNode,
   Hint,
   JobQuest,
+  Cue,
   Mood,
   Quest,
   QuestReward,

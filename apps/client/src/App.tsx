@@ -329,7 +329,7 @@ import { questLead, shownFrom, type QuestLead } from "./quest-lead";
 import { createQuests } from "./quests";
 import { createScenePlayer } from "./scene-player";
 import { talkOfPanel } from "./npc-talk";
-import { createTalk } from "./talk";
+import { createTalk, type TalkMusicStep } from "./talk";
 import {
   droneName,
   openDroneService,
@@ -785,6 +785,11 @@ export default function App({
       failed: (reason) => setError(cargoFailure(reason)),
       still: () => sceneState.current.reducedMotion ?? false,
       changed: () => gui.current?.invalidate(),
+      // The music player that can do this comes with the soundplan.
+      music: (step) =>
+        (
+          gameAudio as { setTalkMusic?(step?: TalkMusicStep): void }
+        ).setTalkMusic?.(step),
     }),
   );
   useEffect(() => () => talk.dispose(), [talk]);
