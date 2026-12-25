@@ -447,8 +447,7 @@ export function createBuildSite(input: {
   }
   /** Why nothing may stand on this floor. */
   const floorProblem = (box: Box) =>
-    walkProblem(box) ??
-    (clear(box) ? undefined : "There is no free floor.");
+    walkProblem(box) ?? (clear(box) ? undefined : "There is no free floor.");
   const { bounds } = start;
   const cellKey = ({ x, y }: { x: number; y: number }) => x + "," + y;
   const cells = start.pieces.flatMap(pieceCells);
