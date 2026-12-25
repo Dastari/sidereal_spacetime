@@ -157,6 +157,8 @@ export function createPadPointer(
       }
       let stick = stickVector(pad.axes[2] ?? 0, pad.axes[3] ?? 0, deadZone());
       const left = stickVector(pad.axes[0] ?? 0, pad.axes[1] ?? 0, deadZone());
+      // Something else ended the line, a mouse or a door. Nothing is held then.
+      if (line === "open" && !draws()) button = line = undefined;
       const drawing = button === 0 && draws();
       if (drawing) {
         // B belongs to the line and not to the window.

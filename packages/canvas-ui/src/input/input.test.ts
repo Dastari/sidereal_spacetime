@@ -336,6 +336,18 @@ it("draws a line with the left stick while nobody walks", () => {
   for (let i = 0; i < 10; i++) read([7], right);
   read();
   expect(heard()).toEqual(["pointerdown", "pointerup"]);
+  // Something else ended the line, like a mouse: the next press begins a new one.
+  read([7]);
+  read();
+  drawing = false;
+  read();
+  expect(heard()).toEqual(["pointerdown"]);
+  read([0]);
+  read();
+  expect(heard()).toEqual(["pointerdown"]);
+  read([1]);
+  read();
+  expect(heard()).toEqual(["pointercancel"]);
   // Whoever leaves in the middle has put nothing down.
   read([7]);
   read();
