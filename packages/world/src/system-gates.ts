@@ -12,11 +12,7 @@ import type world from "./index";
 import { gateLook, GATE_LOOKS } from "@sidereal/content/jump-gates";
 import { SERVICE_DEPOTS } from "@sidereal/content/star-systems";
 import type { MapGate, SystemMapDocument } from "@sidereal/content/system-map";
-import {
-  connectGates,
-  GATES_APART_M,
-  gatePlaceProblems,
-} from "@sidereal/sim/gate-place";
+import { connectGates, gatePlaceProblems } from "@sidereal/sim/gate-place";
 import { gateParts, gateWayOut } from "@sidereal/sim/jump-gate";
 import { stationDistanceM } from "@sidereal/sim/station-structure";
 import { createDefaultTransitStructureSpec } from "@sidereal/sim/transit-gate";
@@ -44,7 +40,6 @@ export interface MapGateHooks {
   gateLinks?: ReadonlyMap<string, string>;
   /** For whoever decides about it: what happens besides the lines of the map. */
   say?: (line: string) => void;
-  warn?: (line: string) => void;
 }
 const fail = (message: string): never => {
   throw new SenderError(message);
@@ -157,15 +152,8 @@ export function planMapGates(
           1,
         );
     const depot = SERVICE_DEPOTS[doc.id];
-    if (
-      old &&
-      !stays &&
-      depot &&
-      Math.hypot(depot.x - old.x, depot.y - old.y) < GATES_APART_M
-    )
-      hooks.warn?.(
-        `${depot.name} does not go with ${gate.name}: it stays where it is`,
-      );
+    if (old && !stays && depot?.gateId === gate.id)
+      hooks.say?.(`${depot.name} goes with ${gate.name}`);
   }
 
   // ----------------------------------------------------------- connections
