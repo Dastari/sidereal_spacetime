@@ -254,6 +254,7 @@ import * as evaTether from "./eva-tether";
 import * as sharedWorld from "./shared-world";
 import * as sharedViews from "./shared-world-views";
 import * as interiorVisibility from "./interior-visibility";
+import * as visitorShip from "./visitor-ship";
 import * as walkFloor from "./walk-floor";
 import { emptyWindow, sampleSchedule } from "./simulation-stats";
 import {
@@ -4648,6 +4649,12 @@ export const ownInteriorVisibility = db.view(
   { name: "own_interior_visibility", public: true },
   t.array(interiorVisibility.interiorVisibilityProjection),
   auth.gameView(interiorVisibility.ownInteriorVisibility),
+);
+/** Additive (#493): what stands in the rooms a visitor sees now, of a ship its owner changed. */
+export const ownInteriorRooms = db.view(
+  { name: "own_interior_rooms", public: true },
+  t.array(visitorShip.interiorRoomProjection),
+  auth.gameView(visitorShip.ownInteriorRooms),
 );
 
 export const ownSystemMaps = db.view(

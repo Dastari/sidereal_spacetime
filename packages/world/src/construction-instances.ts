@@ -1,6 +1,7 @@
 import { saveCharacter, saveWalkStep, supportedBody } from "./character-place";
 import { activeCharacterFor } from "./active-character";
 import { furnishingState } from "./ship-furnishings-tables";
+import { visitorShell } from "./visitor-ship";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import {
   acceptedStationVisitorAccess,
@@ -590,29 +591,36 @@ export const instanceProjection = t.row("ConstructionInstanceStatus", {
   furnishingsJson: t.string(),
 });
 export function ownInstances(ctx: ReadContext) {
-  return readableInstances(ctx).map(
-    ({
-      id,
-      workspaceId,
-      blueprintId,
-      blueprintSha256,
-      name,
-      revision,
-      documentJson,
-      spawnDeckId,
-    }) => ({
-      id,
-      workspaceId,
-      blueprintId,
-      blueprintSha256,
-      name,
-      revision,
-      documentJson,
-      spawnDeckId,
-      furnishingRevision: furnishingState(ctx.db, id).revision,
-      furnishingsJson: furnishingState(ctx.db, id).overridesJson,
-    }),
-  );
+  return readableInstances(ctx).map((instance) => {
+    const {
+        id,
+        workspaceId,
+        blueprintId,
+        blueprintSha256,
+        name,
+        revision,
+        documentJson,
+        spawnDeckId,
+      } = instance,
+      row = {
+        id,
+        workspaceId,
+        blueprintId,
+        blueprintSha256,
+        name,
+        revision,
+        documentJson,
+        spawnDeckId,
+      },
+      shell = !instance.owner.isEqual(ctx.sender) && visitorShell(instance);
+    if (shell) return { ...row, ...shell };
+    const furnishings = furnishingState(ctx.db, id);
+    return {
+      ...row,
+      furnishingRevision: furnishings.revision,
+      furnishingsJson: furnishings.overridesJson,
+    };
+  });
 }
 export const deckProjection = t.row("ConstructionDeckStatus", {
   id: t.string().primaryKey(),
