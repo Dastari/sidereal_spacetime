@@ -18,10 +18,7 @@ import {
   noteShipGoodsMade,
   ownHullPlans,
 } from "./hull-plans";
-<<<<<<< HEAD
 import { addGridCrate } from "./grid-storage-test-fixture";
-=======
->>>>>>> origin/t3/grid-storage-boundary
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { payExperience } from "./progression";
