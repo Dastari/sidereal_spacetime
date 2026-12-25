@@ -1533,7 +1533,7 @@ export function areaGroups(
 const GATE_LOOK_OPTIONS = [
   ...Object.entries(GATE_LOOKS).map(([id, look]) => ({
     value: id,
-    label: look.plan.name,
+    label: look.label,
   })),
 ];
 const deg = (rad: number) =>
