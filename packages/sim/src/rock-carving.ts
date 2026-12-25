@@ -41,6 +41,11 @@ export const CARVING = {
   crumbCells: 5,
   /** With fewer cells than this a rock may have become one that breaks. */
   smallCells: 140,
+  /** Bare rock and the crystal of the core, of which there is little, have a pocket of other ore about every
+   * this many cells either way, so that no way stays empty. */
+  pocketCells: 6,
+  /** Ore in a cell of a pocket, measured against one of a vein at the skin. */
+  pocketWeight: 0.5,
   /** Ore of cells this near to each other floats in one lump, up to so many units. */
   gatherM: 7,
   gatherUnits: 40,
@@ -92,7 +97,8 @@ function depthOf(grid: RockGrid) {
 /**
  * Where the ore lies. Each vein follows the pattern that its mineral shows on every rock, and more of it
  * lies deeper. The core is crystal if the rock has any, or else of the last vein: a reason to
- * carve all the way in.
+ * carve all the way in. Pockets in the bare rock and in the core hold a little of the other ores: they show in a cut, not
+ * on top.
  */
 export function rockInside(
   seed: number,
@@ -138,13 +144,39 @@ export function rockInside(
           break;
         }
   }
+  const wide = CARVING.pocketCells,
+    others = ores.length > 1 ? ores.length - (crystal < 0 ? 0 : 1) : 1,
+    pocket = new Uint8Array(n * n);
+  for (let gy = 0; gy * wide < n; gy++)
+    for (let gx = 0; gx * wide < n; gx++) {
+      const at = (i: number) => rockHash(kind.seed + 31 + i, gx, gy),
+        x = (gx + 0.2 + 0.6 * at(0)) * wide,
+        y = (gy + 0.2 + 0.6 * at(1)) * wide,
+        r = 0.9 + 0.7 * at(2),
+        // Never crystal, which is only in the core and in its own vein.
+        pick = Math.floor(at(3) * others),
+        of = crystal >= 0 && pick >= crystal ? pick + 1 : pick;
+      if (of >= ores.length) continue;
+      for (let j = Math.floor(y - r); j <= y + r; j++)
+        for (let i = Math.floor(x - r); i <= x + r; i++) {
+          const k = j * n + i;
+          if (i < 0 || j < 0 || i >= n || j >= n || !solid[k]) continue;
+          if (vein[k]! >= 0 && vein[k] !== crystal) continue;
+          if (Math.hypot(i + 0.5 - x, j + 0.5 - y) > r) continue;
+          vein[k] = of;
+          pocket[k] = 1;
+        }
+    }
   // No vein is without a place, or its ore could never be cut.
   for (let i = 0; i < ores.length; i++)
     if (!vein.includes(i))
       for (let k = 0; k < solid.length; k++)
         if (solid[k] && (k * 7 + i * 13) % 17 === 0) vein[k] = i;
   for (let k = 0; k < solid.length; k++)
-    if (vein[k]! >= 0) weight[k] = 1 + 2.5 * depth[k]! ** 2;
+    if (vein[k]! >= 0)
+      weight[k] = pocket[k]
+        ? CARVING.pocketWeight * (1 + 2.5 * depth[k]!)
+        : 1 + 2.5 * depth[k]! ** 2;
   if (insides.size >= 64) insides.clear();
   insides.set(key, (inside = { grid, depth, vein, weight }));
   return inside;
