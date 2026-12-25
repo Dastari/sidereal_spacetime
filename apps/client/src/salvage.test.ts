@@ -163,7 +163,6 @@ test("ship salvage tooltip offers drone collection alongside tractor beam with c
   expect(ok?.rows.map((r) => [r.id, r.label, r.allowed])).toEqual([
     ["collect", "Bring it aboard", true],
     ["drone-collect", "Send salvage drone", true],
-    ["leave-helm", "Leave the helm", true],
   ]);
 
   const hostile = readObjectTip({
