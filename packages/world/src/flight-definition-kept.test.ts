@@ -6,7 +6,7 @@ import {
 import { stepWorld } from "./index";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
-import { flightFittings, flightPart, shipPlan } from "./ship-parts-kept";
+import { flightFittings, shipPart, shipPlan } from "./ship-parts-kept";
 import { wakeShip } from "./ship-rest";
 import { setShipEngineEnabled } from "./ship-switches";
 import { rememberingRows } from "./step-memory";
@@ -70,8 +70,8 @@ test("world steps read the plan and the flight rows of a ship again only after a
         keptFlightDefinition(
           {
             ...reader,
-            binding: (id) => flightPart(db, "constructionFlightBinding", id),
-            compiled: (id) => flightPart(db, "constructionFlightCompiled", id),
+            binding: (id) => shipPart(db, "constructionFlightBinding", id),
+            compiled: (id) => shipPart(db, "constructionFlightCompiled", id),
             fittings: (id) => flightFittings(db, id),
             currentInstanceRevision: (id) => shipPlan(db, id)?.revision,
           },

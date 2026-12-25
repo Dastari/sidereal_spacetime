@@ -1,6 +1,7 @@
 import {
   deletePart,
   insertPart,
+  shipPart,
   shipPlan,
   updatePart,
 } from "./ship-parts-kept";
@@ -867,7 +868,7 @@ export function stepShipPower(
       });
     }
 
-    const row = ctx.db.shipSystemsState.shipId.find(shipId);
+    const row = shipPart(ctx.db, "shipSystemsState", shipId);
     const previous = ctx.db.shipPowerState.shipId.find(shipId);
     if (
       !row ||
@@ -1426,7 +1427,7 @@ function matchedSolve(
     ctx.db.shipSystemsDirty.shipId.find(shipId)
   )
     return undefined;
-  const compiled = ctx.db.shipSystemsState.shipId.find(shipId);
+  const compiled = shipPart(ctx.db, "shipSystemsState", shipId);
   // Last, because it decodes the whole ship document. A level needs no such look: whoever gives a ship
   // a new revision marks its systems dirty in the same transaction, which refuses it above. The view of
   // a pilot runs at every step (#616).

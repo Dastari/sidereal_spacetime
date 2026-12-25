@@ -1,4 +1,4 @@
-import { flightPart } from "./ship-parts-kept";
+import { shipPart } from "./ship-parts-kept";
 import { fieldRocksForShot } from "./asteroid-fields";
 import { gunPowerLack, mountedDraw } from "@sidereal/sim/mount-draw";
 import { isBackdrop } from "@sidereal/content/shared-system";
@@ -1870,7 +1870,7 @@ function cachedScannersFor(
 ) {
   const bindingRow = !hasMountSlots
     ? ctx.db.constructionFlightBinding &&
-      flightPart(ctx.db, "constructionFlightBinding", shipId)
+      shipPart(ctx.db, "constructionFlightBinding", shipId)
     : undefined;
   if (bindingRow && bindingRow.lifecycle === "active") {
     const cached = SCANNER_RIG_CACHE.get(shipId);

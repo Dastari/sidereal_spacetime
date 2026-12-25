@@ -25,6 +25,7 @@ const KEYS = {
   constructionFlightFitting: "id",
   constructionFlightBinding: "shipId",
   constructionFlightCompiled: "shipId",
+  shipSystemsState: "shipId",
 } as const satisfies Partial<Record<keyof Db, string>>;
 type PartTable = keyof typeof KEYS;
 /** The plan of a ship is written by construction-instance-head.ts, which notes it. */
@@ -161,9 +162,13 @@ export function shipParts<T extends KeptTable>(
   entry.rows.set(table, rows);
   return rows;
 }
-/** Who holds the ship's flight computer, or what its hull and engines weigh and push. */
-export const flightPart = <
-  T extends "constructionFlightBinding" | "constructionFlightCompiled",
+/** Who holds the flight computer of a ship, what its hull and engines weigh and push, or what its
+ * systems were compiled to. */
+export const shipPart = <
+  T extends
+    | "constructionFlightBinding"
+    | "constructionFlightCompiled"
+    | "shipSystemsState",
 >(
   db: {
     readonly [K in T]: {

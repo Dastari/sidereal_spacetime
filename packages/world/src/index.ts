@@ -27,7 +27,7 @@ import {
   shipAutopilot,
 } from "./ship-autopilot-tables";
 import { shipRestOf, wakeShip, wakeShipAir } from "./ship-rest";
-import { flightFittings, flightPart, shipPlan } from "./ship-parts-kept";
+import { flightFittings, shipPart, shipPlan } from "./ship-parts-kept";
 import { rememberingRows } from "./step-memory";
 import { refreshSignals } from "./scanner-signals";
 import { syncShipPlacesWithMotions } from "./ship-place";
@@ -2333,7 +2333,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (!bindingCache.has(shipId))
         bindingCache.set(
           shipId,
-          flightPart(ctx.db, "constructionFlightBinding", shipId),
+          shipPart(ctx.db, "constructionFlightBinding", shipId),
         );
       return bindingCache.get(shipId);
     };
@@ -2345,7 +2345,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (!compiledCache.has(shipId))
         compiledCache.set(
           shipId,
-          flightPart(ctx.db, "constructionFlightCompiled", shipId),
+          shipPart(ctx.db, "constructionFlightCompiled", shipId),
         );
       return compiledCache.get(shipId);
     };
