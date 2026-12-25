@@ -6,8 +6,9 @@ import { stationShop, shopOffers } from "@sidereal/content/station-shops";
 import {
   DEPOT_IDS,
   DEPOT_PLAN,
-  SHIP_FUEL_ID,
+  PUMP_ID,
 } from "@sidereal/content/service-depots";
+import { SHIP_FUEL_A_VISIT, SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
 import { planShelves, tradedShelves } from "@sidereal/sim/station-economy";
 import {
   callDelivery,
@@ -69,6 +70,8 @@ const rifle = () => {
   const offer = shopOffers(shop).find((o) => o.definitionId === "rifle")!;
   return { shop, offer, ware: offer };
 };
+const supplyOnItsWay = () =>
+  ctx.db.stationDelivery.id.find(JSON.stringify(["s1", "supply"]))?.loaded;
 const left = (id: string) => ctx.db.stationShopStock.id.find(id)?.quantity;
 
 describe("shop economy on the server", () => {
@@ -148,6 +151,23 @@ describe("shop economy on the server", () => {
     expect(new Set(recordsOf(depot!).map((r: any) => r.kind))).toEqual(
       new Set(["opening", "supply"]),
     );
+  });
+  it("fills the pumps of a station by the supply ship only, also what was sold after it was loaded", () => {
+    step();
+    const pump = idOf(PUMP_ID, SHIP_FUEL_ID);
+    // Everything is sold while the ship is on its way.
+    for (let i = 0; i < 12 * 60 && !supplyOnItsWay(); i++) step();
+    ctx.db.stationShopStock.id.update({
+      ...{ ...ctx.db.stationShopStock.id.find(pump), quantity: 0 },
+      sinceMicros: now,
+    });
+    const came = () => kinds().filter((k: string) => k === "supply").length;
+    const before = came();
+    while (came() === before) {
+      expect(left(pump)).toBe(0);
+      step();
+    }
+    expect(left(pump)).toBe(SHIP_FUEL_A_VISIT);
   });
   it("takes the shelves of a running station over once, also those that moved to another shop", () => {
     const EMITTER = "part.shield-emitter.md";

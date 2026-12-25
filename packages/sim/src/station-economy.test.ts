@@ -93,9 +93,14 @@ describe("shop economy", () => {
       expect(lines).toEqual(loadDelivery(route, half, "visit", mass));
       expect(lines.length).toBeGreaterThan(5);
       expect(
-        lines.reduce((sum, l) => sum + l.count * 50, 0),
+        lines.reduce(
+          (sum, l) => sum + (l.shelf.kind === "fuel" ? 0 : l.count * 50),
+          0,
+        ),
       ).toBeLessThanOrEqual(massKg);
       for (const { shelf, count } of lines) {
+        // In tanks of its own; what finds no room goes back.
+        if (shelf.kind === "fuel") continue;
         expect(kinds).toContain(shelf.kind);
         const { quantity } = half.find((s) => s.offer === shelf.offer)!;
         expect(quantity).toBe(0);

@@ -16,12 +16,7 @@ import {
   type DeliveryRoute,
   SHOP_STOCK,
 } from "@sidereal/content/shop-economy";
-import {
-  DEPOT_IDS,
-  DEPOT_PLAN,
-  SHIP_FUEL_ID,
-  SHIP_FUEL_KG,
-} from "@sidereal/content/service-depots";
+import { DEPOT_IDS, DEPOT_PLAN } from "@sidereal/content/service-depots";
 import {
   shelfMovedFrom,
   type ShopOffer,
@@ -67,8 +62,9 @@ const ROUTES = Object.keys(DELIVERY_ROUTES) as DeliveryRoute[];
 export const tradingPlanOf = ({ db }: ReadContext, stationId: string) =>
   db.stationPlanHost?.stationId.find(stationId)?.planId ??
   (DEPOT_IDS.has(stationId) ? DEPOT_PLAN : undefined);
-const goodsMassKg = (id: string) =>
-  id === SHIP_FUEL_ID ? SHIP_FUEL_KG : (inventoryDefinition(id)?.massKg ?? 0);
+const goodsMassKg = (id: string) => inventoryDefinition(id)?.massKg ?? 0;
+const hasShops = (planId: string) =>
+  STATION_SHOPS.some((shop) => shop.planId === planId);
 
 export const shelfRow = (
   ctx: ReadContext,
@@ -352,15 +348,13 @@ function works(ctx: Context, stationId: string, planId: string) {
     });
 }
 
-/** Places with shelves: the hosted stations, the test place of a private database, and the depots in
- * open space. */
+/** Places with shelves: the hosted stations, which all have pumps, the test place of a private database,
+ * and the depots in open space. */
 function* tradingStations(ctx: Context) {
-  const trades = (planId: string) =>
-    STATION_SHOPS.some((shop) => shop.planId === planId);
   for (const { stationId, planId } of ctx.db.stationPlanHost.iter())
-    if (trades(planId)) yield { stationId, planId };
+    yield { stationId, planId };
   const planId = ctx.env?.[SHOP_TEST_PLAN_ENV_KEY];
-  if (planId && trades(planId)) yield { stationId: `test:${planId}`, planId };
+  if (planId && hasShops(planId)) yield { stationId: `test:${planId}`, planId };
   for (const stationId of DEPOT_IDS) yield { stationId, planId: DEPOT_PLAN };
 }
 /** A new copy of the program looks at once, not at the next minute: it may have new goods. */
@@ -375,8 +369,8 @@ export function stepStationEconomy(ctx: Context, previous: bigint | undefined) {
       goodsKey(planId)
     )
       setUpShelves(ctx, stationId, planId);
-    // Nobody lives or works at a depot, and it needs neither metal nor parts.
-    if (planId === DEPOT_PLAN) {
+    // Nobody lives or works where there are no shops, and nothing there needs metal or parts.
+    if (!hasShops(planId)) {
       visit(ctx, stationId, planId, "supply");
       continue;
     }
