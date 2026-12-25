@@ -115,11 +115,8 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
   },
   "ore-for-the-belts": {
     name: "Ten pieces of ore",
-    about:
-      "Off until a field that ships can reach has veins of iron (#1180). Then take `off` away: nothing else changes.",
-    off: true,
     summary:
-      "The belts to the refinery run empty, and {person:keystone.cargo-loader} is the one who has to listen to it. Bring {item:iron-ore|ten pieces of iron ore}.",
+      "The belts to the refinery run empty, and {person:keystone.cargo-loader} is the one who has to listen to it. Bring {item:iron-ore|ten pieces of iron ore} from the asteroid field south-east of the station.",
     giver: "keystone.cargo-loader",
     level: 1,
     repeatMinutes: 60,
