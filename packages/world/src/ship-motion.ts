@@ -165,7 +165,7 @@ function moved(db: object, systemId: string, from = systemId) {
 /** Where the ships of each system were when this module last looked, as one number. */
 const lastSeen = new Map<string, number>();
 /** Once a second: rows that were written past this file, by an operator's SQL or by the name of their
- * table, reach the views too. */
+ * table, reach the views too. Returns the systems in which anything moved. */
 export function noticeForeignMotions(db: Parameters<typeof allShipMotions>[0]) {
   const now = new Map<string, number>();
   for (const row of allShipMotions(db)) {
@@ -175,10 +175,13 @@ export function noticeForeignMotions(db: Parameters<typeof allShipMotions>[0]) {
       sum = sum * 1.0000001 + v;
     now.set(m.systemId, sum);
   }
+  const changed = new Set<string>();
   for (const id of new Set([...now.keys(), ...lastSeen.keys()]))
-    if (!Object.is(now.get(id), lastSeen.get(id))) noteChange(db, topicOf(id));
+    if (!Object.is(now.get(id), lastSeen.get(id))) changed.add(id);
+  for (const id of changed) noteChange(db, topicOf(id));
   lastSeen.clear();
   for (const [id, sum] of now) lastSeen.set(id, sum);
+  return changed;
 }
 /** For views: the ships of a system, read once for everybody who looks. */
 export function shipsForViews<R extends object>(

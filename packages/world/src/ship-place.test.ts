@@ -574,7 +574,8 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
     // steps each of them changes at least once.
     const power = ["ownShipPower"],
       engines = ["ownShipPropellant"],
-      scanner = ["ownScannerPlot", "ownTargetIntel"],
+      // The far marks of the scanner plot are looked at once a second.
+      scanner = ["ownTargetIntel"],
       outside = ["visibleActuatorExhaust", "visibleShipMotion"],
       // The Watch flies its round in the hall where the visitor stands.
       patrol = ["visibleDrones"];
