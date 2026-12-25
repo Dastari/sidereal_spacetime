@@ -289,7 +289,13 @@ export function scheduleBake(
   return finish;
 }
 
-export function reliefMesh(root: TransformNode, data: BakedHull) {
+/** `like`: the paint of the ship close by. A new hull is plastic all over; without it the
+ * white of its armour turns grey as soon as the simple version is drawn. */
+export function reliefMesh(
+  root: TransformNode,
+  data: BakedHull,
+  like?: PBRMaterial,
+) {
   const scene = root.getScene(),
     mesh = new Mesh(root.name + ":relief", scene);
   mesh.parent = root;
@@ -309,6 +315,10 @@ export function reliefMesh(root: TransformNode, data: BakedHull) {
   finish.roughness = 0.62;
   finish.directIntensity = 0.6;
   finish.allowShaderHotSwapping = false;
+  if (like?.pluginManager?.getPlugin("ShipSkin")) {
+    applySurfaceFinish(finish, "plastic-light", { clearCoat: false });
+    finish.directIntensity = like.directIntensity;
+  }
   const texture = RawTexture.CreateRGBATexture(
     data.pixels,
     data.width,
@@ -371,6 +381,8 @@ export function formationBank<T extends { mesh: Mesh }>(
     sources: Mesh[] = [];
   let formation: T[] | undefined;
   let relief: T | undefined;
+  /** Above this size, pixels, the merged ship is drawn; twice, for coming and going. */
+  let simple: readonly [below: number, until: number] = [152, 176];
   let lamps: Mesh | undefined;
   let painted = false;
   let cancel: (() => void) | undefined;
@@ -390,9 +402,16 @@ export function formationBank<T extends { mesh: Mesh }>(
     const result = compactExterior(parts.map((p) => p.mesh));
     if (!result) return (formation = parts);
     result.mesh.parent = root;
+    // The blocks of the simple version bury the lights of the engines and have no panel
+    // lines. A new hull has few triangles, so it can keep its own shape for longer.
+    if (skinOn(result.mesh)) simple = [96, 112];
     cancel = scheduleBake(result.surface, (data) => {
       if (!data || root.isDisposed() || scene.isDisposed) return;
-      const { mesh, texture } = reliefMesh(root, data);
+      const { mesh, texture } = reliefMesh(
+        root,
+        data,
+        result.mesh.material as PBRMaterial,
+      );
       const paint = mesh.material as PBRMaterial;
       paint.imageProcessingConfiguration = moldedImageProcessing(scene);
       paint.metallicF0Factor = (
@@ -499,7 +518,7 @@ export function formationBank<T extends { mesh: Mesh }>(
           const parts = bank.stationary;
           const next = px < (compact ? 230 : 195);
           motion.show(bank, full, !next);
-          const simplify = next && !!relief && px < (simplified ? 176 : 152);
+          const simplify = next && !!relief && px < simple[simplified ? 1 : 0];
           if (
             next === compact &&
             (next ? distant : close) &&

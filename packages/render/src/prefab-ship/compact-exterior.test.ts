@@ -88,106 +88,120 @@ it("keeps the panel lines of a hull on the merged ship and leaves its machines p
   }
 });
 
-it("shares one worker and painted proxy, switches with hysteresis and cancels abandoned bakes", async () => {
-  const jobs: HullWorker[] = [];
-  class HullWorker {
-    terminate = vi.fn();
-    onmessage?: (event: { data: unknown }) => void;
-    postMessage(surface: Parameters<typeof bakeHull>[0]) {
-      this.data = surface;
-      jobs.push(this);
+it.each([
+  { hull: "an old hull", skinned: false, sizes: [125, 160, 181], metal: 0.24 },
+  // It keeps its panel lines and engine lights for longer, and its white stays white.
+  { hull: "a new hull", skinned: true, sizes: [90, 108, 113], metal: 0 },
+])(
+  "shares one worker and painted proxy of $hull, switches with hysteresis and cancels abandoned bakes",
+  async ({ skinned, sizes: [far, between, near], metal }) => {
+    const jobs: HullWorker[] = [];
+    class HullWorker {
+      terminate = vi.fn();
+      onmessage?: (event: { data: unknown }) => void;
+      postMessage(surface: Parameters<typeof bakeHull>[0]) {
+        this.data = surface;
+        jobs.push(this);
+      }
+      data?: Parameters<typeof bakeHull>[0];
     }
-    data?: Parameters<typeof bakeHull>[0];
-  }
-  vi.stubGlobal("Worker", HullWorker);
-  const engine = new NullEngine();
-  try {
-    const scene = new Scene(engine);
-    const root = new TransformNode("bank", scene);
-    const parts = Array.from({ length: 8 }, (_, i) => {
-      const mesh = CreateBox("source" + i, {}, scene);
-      const indices = mesh.getIndices()!;
-      mesh.setIndices(
-        Array.from({ length: 8001 }, (_, j) => indices[j % indices.length]),
-      );
-      mesh.material = new PBRMaterial("paint", scene);
-      return { mesh };
-    });
-    function create() {
-      const proxy = CreateBox("proxy", {}, scene);
-      proxy.material = new PBRMaterial("far", scene);
-      return formationBank(
-        root,
-        () => parts,
-        (mesh) => ({ mesh }),
-        (group, parent) => {
-          for (const p of group)
-            p.mesh.createInstance("instance").parent = parent;
-        },
-        proxy,
-      );
+    vi.stubGlobal("Worker", HullWorker);
+    const engine = new NullEngine();
+    try {
+      const scene = new Scene(engine);
+      const root = new TransformNode("bank", scene);
+      const parts = Array.from({ length: 8 }, (_, i) => {
+        const mesh = CreateBox("source" + i, {}, scene);
+        const indices = mesh.getIndices()!;
+        mesh.setIndices(
+          Array.from({ length: 8001 }, (_, j) => indices[j % indices.length]),
+        );
+        mesh.material = new PBRMaterial("paint", scene);
+        return { mesh };
+      });
+      if (skinned) {
+        const { mesh } = parts[0]!;
+        new ShipSkin(mesh.material as PBRMaterial);
+        mesh.setVerticesData("shipSkin", new Float32Array(48), false, 2);
+      }
+      function create() {
+        const proxy = CreateBox("proxy", {}, scene);
+        proxy.material = new PBRMaterial("far", scene);
+        return formationBank(
+          root,
+          () => parts,
+          (mesh) => ({ mesh }),
+          (group, parent) => {
+            for (const p of group)
+              p.mesh.createInstance("instance").parent = parent;
+          },
+          proxy,
+        );
+      }
+      const bank = create(),
+        next = create(),
+        abandoned = create();
+      const ship = new TransformNode("hull", scene);
+      const coarse = new TransformNode("coarse", scene);
+      const proxy = CreateBox("distant", {}, scene);
+      proxy.parent = coarse;
+      const a = bank.instance(ship, "a", coarse);
+      a.prepareFull(far);
+      bank.instance(new TransformNode("b", scene), "b").prepareFull(far - 5);
+      next.instance(new TransformNode("c", scene), "c").prepareFull(120);
+      abandoned.instance(new TransformNode("d", scene), "d").prepareFull(120);
+      await Promise.resolve();
+      expect(jobs).toHaveLength(1);
+      abandoned.dispose();
+      expect(bank.prepareProxy()).toBe(false);
+      expect(bank.sources).toHaveLength(1);
+      expect(bank.hasShell()).toBe(false);
+      a.updateMotion(0.016, 80, "proxy");
+      expect(proxy.isEnabled()).toBe(true);
+      // Only one box needs covering. Skip synthetic copies used to cross the scheduling threshold.
+      const surface = jobs[0].data!;
+      surface.indices.fill(0, 36);
+      const data = bakeHull(surface);
+      jobs[0].onmessage!({ data });
+      await Promise.resolve();
+      expect(bank.prepareProxy()).toBe(true);
+      expect(jobs).toHaveLength(2);
+      expect(bank.hasShell()).toBe(true);
+      for (const px of [72, 43, 39, 47, 55]) {
+        a.updateMotion(0.016, px, "proxy");
+        expect(proxy.isEnabled()).toBe(false);
+        expect(
+          coarse.getChildMeshes().filter((m) => m.isEnabled()),
+        ).toHaveLength(1);
+      }
+      a.updateMotion(0.016, 68, "hidden");
+      expect(proxy.isEnabled()).toBe(true);
+      a.updateMotion(0.016, 125, "full");
+      expect(jobs[0].terminate).toHaveBeenCalledOnce();
+      const visible = () =>
+        ship
+          .getChildMeshes()
+          .filter((m) => m.isEnabled())
+          .map((m) => m.getTotalIndices());
+      a.prepareFull(far);
+      expect(visible()).toEqual([data!.indices.length]);
+      a.prepareFull(between);
+      expect(visible()).toEqual([data!.indices.length]);
+      a.prepareFull(near);
+      expect(visible()).toEqual([64008]);
+      a.prepareFull(between);
+      expect(visible()).toEqual([64008]);
+      const simple = bank.sources.find(({ name }) => name.endsWith(":relief"))!;
+      expect((simple.material as PBRMaterial).metallic).toBe(metal);
+      a.releaseFull();
+      next.dispose();
+      bank.dispose();
+      await Promise.resolve();
+      expect(jobs[1].terminate).toHaveBeenCalledOnce();
+      expect(jobs).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+      engine.dispose();
     }
-    const bank = create(),
-      next = create(),
-      abandoned = create();
-    const ship = new TransformNode("hull", scene);
-    const coarse = new TransformNode("coarse", scene);
-    const proxy = CreateBox("distant", {}, scene);
-    proxy.parent = coarse;
-    const a = bank.instance(ship, "a", coarse);
-    a.prepareFull(125);
-    bank.instance(new TransformNode("b", scene), "b").prepareFull(110);
-    next.instance(new TransformNode("c", scene), "c").prepareFull(120);
-    abandoned.instance(new TransformNode("d", scene), "d").prepareFull(120);
-    await Promise.resolve();
-    expect(jobs).toHaveLength(1);
-    abandoned.dispose();
-    expect(bank.prepareProxy()).toBe(false);
-    expect(bank.sources).toHaveLength(1);
-    expect(bank.hasShell()).toBe(false);
-    a.updateMotion(0.016, 80, "proxy");
-    expect(proxy.isEnabled()).toBe(true);
-    // Only one box needs covering. Skip synthetic copies used to cross the scheduling threshold.
-    const surface = jobs[0].data!;
-    surface.indices.fill(0, 36);
-    const data = bakeHull(surface);
-    jobs[0].onmessage!({ data });
-    await Promise.resolve();
-    expect(bank.prepareProxy()).toBe(true);
-    expect(jobs).toHaveLength(2);
-    expect(bank.hasShell()).toBe(true);
-    for (const px of [72, 43, 39, 47, 55]) {
-      a.updateMotion(0.016, px, "proxy");
-      expect(proxy.isEnabled()).toBe(false);
-      expect(coarse.getChildMeshes().filter((m) => m.isEnabled())).toHaveLength(
-        1,
-      );
-    }
-    a.updateMotion(0.016, 68, "hidden");
-    expect(proxy.isEnabled()).toBe(true);
-    a.updateMotion(0.016, 125, "full");
-    expect(jobs[0].terminate).toHaveBeenCalledOnce();
-    const visible = () =>
-      ship
-        .getChildMeshes()
-        .filter((m) => m.isEnabled())
-        .map((m) => m.getTotalIndices());
-    a.prepareFull(125);
-    expect(visible()).toEqual([data!.indices.length]);
-    a.prepareFull(160);
-    expect(visible()).toEqual([data!.indices.length]);
-    a.prepareFull(181);
-    expect(visible()).toEqual([64008]);
-    a.prepareFull(160);
-    expect(visible()).toEqual([64008]);
-    a.releaseFull();
-    next.dispose();
-    bank.dispose();
-    await Promise.resolve();
-    expect(jobs[1].terminate).toHaveBeenCalledOnce();
-    expect(jobs).toHaveLength(2);
-  } finally {
-    vi.unstubAllGlobals();
-    engine.dispose();
-  }
-});
+  },
+);
