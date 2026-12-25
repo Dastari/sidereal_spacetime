@@ -521,7 +521,7 @@
       "deck": 2,
       "room": "quay",
       "kind": "sign-hanging",
-      "at": [21.5, 19.5],
+      "at": [22, 18],
       "rotationDeg": 0
     },
     {
@@ -530,7 +530,7 @@
       "deck": 2,
       "room": "hall",
       "kind": "sign-hanging",
-      "at": [17, 10.5],
+      "at": [13, 7.5],
       "rotationDeg": 0
     }
   ],
