@@ -38,6 +38,11 @@ import {
 } from "@sidereal/sim/spatial-cells";
 import { requireGrant, operation, receipt } from "./construction";
 import { allShipMotions, shipMotionOf, shipMotionsIn } from "./ship-motion";
+import {
+  nearbyProceduralFieldRocks,
+  proceduralFieldsOverlapPoint,
+  pruneFieldRockStates,
+} from "./asteroid-fields";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 export const mapProjection = t.row("SystemMapProjection", {
@@ -384,6 +389,11 @@ export function putSystemMap(
         : generateMapFields(doc);
   if (population?.some(overShip))
     throw new SenderError("Asteroid field overlaps a live ship safety area");
+  if (
+    ships.some((s) => proceduralFieldsOverlapPoint(doc, s, 100)) ||
+    evas.some((e) => proceduralFieldsOverlapPoint(doc, e, 100))
+  )
+    throw new SenderError("Asteroid field overlaps a live ship safety area");
   if (!system)
     db.worldSystem.insert({
       id: doc.id,
@@ -450,6 +460,7 @@ export function putSystemMap(
   }
   bodiesChanged(db);
   if (population) writeMapFields(ctx, doc, population);
+  pruneFieldRockStates(db, doc.id, new Set(doc.fields.map((f) => f.id)));
   const revision = (old?.revision ?? 0n) + 1n,
     row = { id: doc.id, revision, documentJson: JSON.stringify(doc) };
   if (old) db.systemMapDefinition.id.update(row);
@@ -545,6 +556,7 @@ export function nearbyFieldAsteroids(ctx: ReadContext) {
     height: number;
     radius: number;
     seed: number;
+    distSq: number;
   }[] = [];
   for (const admission of activeAdmissions(ctx)) {
     const actor = ctx.db.character.id.find(admission.characterId),
@@ -576,8 +588,30 @@ export function nearbyFieldAsteroids(ctx: ReadContext) {
             height: rock.height,
             radius: rock.radius,
             seed: rock.seed,
+            distSq: (rock.x - ship.x) ** 2 + (rock.y - ship.y) ** 2,
           });
       }
+    // Procedural fields generate deterministically on demand with zero static rows.
+    for (const rock of nearbyProceduralFieldRocks(
+      ctx.db,
+      ship.systemId,
+      ship,
+      inStation,
+    )) {
+      result.push({
+        id: rock.id,
+        systemId: ship.systemId,
+        x: rock.x,
+        y: rock.y,
+        height: rock.height,
+        radius: rock.radius,
+        seed: rock.seed,
+        distSq: (rock.x - ship.x) ** 2 + (rock.y - ship.y) ** 2,
+      });
+    }
   }
-  return result.sort((a, b) => a.id.localeCompare(b.id)).slice(0, 128);
+  return result
+    .sort((a, b) => a.distSq - b.distSq || a.id.localeCompare(b.id))
+    .slice(0, 128)
+    .map(({ distSq: _distSq, ...row }) => row);
 }
