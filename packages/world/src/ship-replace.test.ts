@@ -84,6 +84,7 @@ const PRIMARY: Record<string, string> = {
   input: "characterId",
   inventoryState: "characterId",
   inventoryContainerScope: "containerId",
+  inventoryContainerSlotPolicy: "containerId",
   inventoryItemMembership: "itemId",
   instanceInventoryBinding: "placedObjectId",
   constructionInteractionBinding: "objectId",
@@ -628,7 +629,7 @@ test(
 );
 
 test(
-  "actual cross-prefab Wren to authored Wayfarer install is active with eight empty usable inventories",
+  "actual cross-prefab Wren to authored Wayfarer install is active with ten empty usable inventories",
   HEAVY,
   () => {
     const { f, args, shipId, deckId } = sourceShip();
@@ -649,7 +650,7 @@ test(
     const bindings = f.db.instanceInventoryBinding.rows.filter(
       (r: Row) => r.instanceId === shipId,
     );
-    expect(bindings).toHaveLength(8);
+    expect(bindings).toHaveLength(10);
     for (const binding of bindings) {
       expect(binding.deckId).toBe(deckId);
       expect(

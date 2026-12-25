@@ -9,20 +9,24 @@ import { GUN_LOCKER_DESIGN, gunLockerLooks } from "@sidereal/sim/gun-locker";
 import { FITTED_STORAGE, placesInFitting } from "@sidereal/sim/fitted-storage";
 import { parseContainerSlotPolicy } from "@sidereal/sim/inventory-slot-policy";
 import { storagePlaceDesign } from "@sidereal/sim/prefab-cargo-sockets";
+import { issueTankPlaces } from "./ship-cargo-operator";
 import { visitedDeck } from "./interior-visibility";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 
-/** The lockers from before they had places, aboard the ships of a player: done when they
- * enter the world, so the shortcuts are there from the start. */
+/** The lockers from before they had places, and tanks from before they had one for a canister,
+ * aboard the ships of a player: done when they enter the world, so the shortcuts are there from
+ * the start. */
 export function fitLockersOf(ctx: Context, owner: Identity) {
   const { db } = ctx;
-  for (const { shipId } of [...db.gameShipAccess.by_owner.filter(owner)])
+  for (const { shipId } of [...db.gameShipAccess.by_owner.filter(owner)]) {
+    issueTankPlaces(ctx, shipId);
     for (const { containerId } of [
       ...db.instanceInventoryBinding.by_instance.filter(shipId),
     ])
       fitLocker(ctx, containerId);
+  }
 }
 
 /** A gun or suit locker from before it had places gets them as soon as all of its contents

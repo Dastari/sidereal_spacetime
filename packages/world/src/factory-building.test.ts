@@ -831,6 +831,34 @@ test("a recycler takes scrap and unwanted things, never what a player would miss
   expect(carried(owner)["iron-ingot"]).toBe(1 + 7);
 });
 
+test("a plant vat grows greens out of water and carbon, loaded by hand", () => {
+  strip(owner);
+  give(owner, BUILD_PRICES.vat);
+  build([{ do: "vat", x: 1.5, y: 5.5, turns: 1 }]);
+  const machine = { lineId: lineRow()!.id, machineId: "p1" };
+  put(owner, lineRow()!.x + 3.4, lineRow()!.y + 5.5);
+  give(owner, { "distilled-water": 8, "carbon-powder": 2 });
+  as(owner, "orderFactoryMachine", {
+    ...{ ...machine, productId: "greens", batches: 1 },
+  });
+  for (const [productId, units] of [
+    ["distilled-water", 8],
+    ["carbon-powder", 2],
+  ] as const)
+    as(owner, "loadFactoryMachine", {
+      ...{ ...operation(owner), ...machine },
+      ...{ productId, units },
+    });
+  pass(40_000_000n);
+  as(owner, "unloadFactoryMachine", {
+    ...{ ...operation(owner), ...machine, slot: "out" },
+  });
+  const greens = [...db().inventoryItem.by_character.filter(owner.id)].find(
+    (i) => i.definitionId === "greens",
+  );
+  expect(greens?.quantity).toBe(8);
+});
+
 test("a pack takes as much as fits", () => {
   strip(owner);
   world.harness.withReducerTx(owner.session.auth, (ctx) => {
