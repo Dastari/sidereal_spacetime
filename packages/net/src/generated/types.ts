@@ -4698,8 +4698,6 @@ export const ShipPowerMeter = __t.object("ShipPowerMeter", {
   id: __t.u32(),
   energyJ: __t.array(__t.f64()),
   flowW: __t.array(__t.f32()),
-  generationW: __t.f32(),
-  demandW: __t.f32(),
 });
 export type ShipPowerMeter = __Infer<typeof ShipPowerMeter>;
 

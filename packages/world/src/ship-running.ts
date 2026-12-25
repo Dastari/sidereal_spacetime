@@ -219,6 +219,11 @@ export function tanksOf(
     return remainingL === undefined ? row : { ...row, remainingL };
   });
 }
+/** The installed power devices of a ship, without what they store now: `energyJ` may be old. */
+export const fittedDevices = (
+  db: { shipPowerDevice: List<Device> },
+  shipId: string,
+) => [...db.shipPowerDevice.by_ship.filter(shipId)];
 /** The installed power devices of a ship and what each of them stores now. */
 export function devicesOf(
   db: ReadDb & { shipPowerDevice: List<Device> },
