@@ -74,6 +74,9 @@
   "eva-propellant": {
     "triangles": 3907
   },
+  "fabricator_sm/federation-lg": {
+    "triangles": 17716
+  },
   "fabricator_sm/federation-md": {
     "triangles": 11736
   },
@@ -108,6 +111,9 @@
     "materials": 15
   },
   "factory/industry/r*/composite_fabricator/federation-md.glb": {
+    "materials": 15
+  },
+  "factory/industry/r*/fabricator_sm/federation-lg.glb": {
     "materials": 15
   },
   "factory/industry/r*/fabricator_sm/federation-md.glb": {
