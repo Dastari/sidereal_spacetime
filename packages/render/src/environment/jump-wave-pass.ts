@@ -19,7 +19,7 @@ ShaderStore.ShadersStore.siderealJumpWaveFragmentShader = `precision highp float
 varying vec2 vUV;
 uniform sampler2D textureSampler;
 uniform vec3 eye;    // the camera
-uniform vec3 ahead;  // its axes; right and up are as long as half the picture at one metre
+uniform vec3 ahead;  // its axes, of which right and up are as long as half the picture at one metre
 uniform vec3 right;
 uniform vec3 up;
 uniform vec4 place0;uniform vec4 ring0;uniform vec4 pull0;uniform vec4 ship0;
