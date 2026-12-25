@@ -974,6 +974,7 @@ export default function App({
       if (shop)
         return openStationShopService(connection, shop.shopId, {
           definitionId: shop.definitionId,
+          spot: () => stationSpot.current,
           bought: (shopId) => {
             const { count } = shopPurchase.current;
             shopPurchase.current = { shopId, count: count + 1 };
