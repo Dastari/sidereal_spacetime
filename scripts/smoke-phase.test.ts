@@ -402,7 +402,7 @@ describe("smoke-phase (#230)", () => {
     "Pilot station is not operational",
     "Current input lease required",
     "Unoccupied station and standing actor required",
-    "Move to supported pilot approach",
+    "Step closer to the helm",
     "Pilot station revision conflict",
   ])(
     "enterNativePilotSeatFresh immediately rethrows non-stale authority rejection %s without retry",

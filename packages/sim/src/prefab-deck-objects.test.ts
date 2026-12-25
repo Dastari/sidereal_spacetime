@@ -31,7 +31,12 @@ import {
   withoutPenetratedObstacles,
 } from "./construction-collision";
 import { prefabFlightModel } from "./prefab-flight";
-import { canApproachPilot, prefabPilotPose } from "./construction-pilot";
+import {
+  canApproachPilot,
+  canReachPilot,
+  HELM_REACH_M,
+  prefabPilotPose,
+} from "./construction-pilot";
 import { prefabCargoSockets } from "./prefab-cargo-sockets";
 import { reachablePanel, shipLogicModel } from "./ship-logic-model";
 import { every } from "@sidereal/content/test-every";
@@ -64,6 +69,33 @@ describe("the pilot chair", () => {
     expect(canOccupyDeck(frame, loc(seat), 0.3)).toBe(true);
     expect(canApproachPilot(frame, seat[0], seat[1], pose)).toBe(true);
     expect(canOccupyDeck(frame, loc(at([x + 0.5, y + 0.5])), 0.3)).toBe(false);
+  });
+
+  it("takes whoever stands near the helm of the starter ship, also beside it and before it", () => {
+    const doc = prefabById("fed.s.wren-plan")!;
+    const frame = prefabWalkFrame(doc, catalog);
+    const pose = prefabPilotPose(prefabFlightModel(doc, catalog).station!);
+    const [sx, sy] = pose.position;
+    const refused: string[] = [];
+    let standing = 0;
+    for (let dx = -1.75; dx < 1.8; dx += 0.25)
+      for (let dy = -1.75; dy < 1.8; dy += 0.25) {
+        const position: [number, number] = [sx + dx, sy + dy];
+        if (
+          Math.hypot(dx, dy) > HELM_REACH_M ||
+          !canOccupyDeck(
+            frame,
+            { shipId: frame.shipId, deckId: frame.deckId, position },
+            0.3,
+          )
+        )
+          continue;
+        standing++;
+        if (!canReachPilot(frame, ...position, pose))
+          refused.push(`${dx}, ${dy}`);
+      }
+    expect(standing).toBeGreaterThan(50);
+    expect(refused).toEqual([]);
   });
 });
 
