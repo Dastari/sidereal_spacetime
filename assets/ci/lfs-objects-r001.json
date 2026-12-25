@@ -26466,6 +26466,18 @@
       ]
     },
     {
+      "path": "assets/ci/cabin-workbench-r001-lfs.tar.xz",
+      "bytes": 7896,
+      "sha256": "234ba6980ecabf52c298634982077f40fb8fd8868f3e58c9ef26ba069f587ca5",
+      "status": "Picture of the workbench of ships; provisional, CI hydration only",
+      "objects": [
+        {
+          "sha256": "16a0402435954b255f6a47c0be6d04e09183c01b6115a676f7279fcd944598ef",
+          "bytes": 7630
+        }
+      ]
+    },
+    {
       "path": "assets/ci/raw-goods-r001-lfs.tar.xz",
       "bytes": 1096168,
       "sha256": "e4f1351ee5ab73ce2963c148063226494b11ce80333ac9838cb397dbb51dff26",
@@ -32677,18 +32689,6 @@
         {
           "sha256": "f7f2278907643a7dd199e6032b20e3d781f98d165f05cf38f68f88c1f2f42f0a",
           "bytes": 5332
-        }
-      ]
-    },
-    {
-      "path": "assets/ci/cabin-workbench-r001-lfs.tar.xz",
-      "bytes": 7896,
-      "sha256": "234ba6980ecabf52c298634982077f40fb8fd8868f3e58c9ef26ba069f587ca5",
-      "status": "Picture of the workbench of ships; provisional, CI hydration only",
-      "objects": [
-        {
-          "sha256": "16a0402435954b255f6a47c0be6d04e09183c01b6115a676f7279fcd944598ef",
-          "bytes": 7630
         }
       ]
     }
