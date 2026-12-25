@@ -1,3 +1,4 @@
+import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import type { Actuator, FlightEnvelope, FlightProfile } from "./ifcs";
 
 /** Short overdrive of installed engines. Proposed balance, not owner-approved.
@@ -84,6 +85,22 @@ export function shouldBrakeCruise(
     motion.vy * Math.cos(motion.heading) - motion.vx * Math.sin(motion.heading);
   return (
     forward > limit * 1.05 && forward > 0.7 * Math.hypot(motion.vx, motion.vy)
+  );
+}
+
+/** Metres that a pilot who lets go of the controls needs from this speed to a stand: the cruise brake
+ * down to ordinary speed, then the retro engines alone. With a quarter of a second to answer. */
+export function cruiseBrakeM(speed: number, reverse: number) {
+  const slow = Math.min(speed, SHIP_FLIGHT_SPEED.forward * 1.05),
+    engines = Math.max(0.5, Math.min(8, reverse)),
+    brake = Math.max(
+      engines,
+      Math.min(CRUISE_BRAKE.thrust * engines, CRUISE_BRAKE.acceleration),
+    );
+  return (
+    1.05 *
+      ((speed ** 2 - slow ** 2) / (2 * brake) + slow ** 2 / (2 * engines)) +
+    speed * 0.25
   );
 }
 

@@ -197,7 +197,12 @@ import {
   dockingPanel,
   stationDockingScene,
 } from "./station-docking";
-import { createGateCommand, gatePanel, jumpGateScene } from "./jump-gate";
+import {
+  createGateCommand,
+  gatePanel,
+  jumpGateScene,
+  nearerPanel,
+} from "./jump-gate";
 import { createEvaSuitInput } from "./eva-suit-input";
 import { evaDockingForScene, evaTethersForScene } from "./eva-tether-scene";
 import { airlockReadout, pressureWarnings } from "./airlock-readout";
@@ -331,6 +336,7 @@ import {
   stationWayTo,
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
+import { LET_GO } from "@sidereal/sim/supercruise";
 import { levelStart } from "@sidereal/sim/progression";
 import { questLead, shownFrom, type QuestLead } from "./quest-lead";
 import { createQuests } from "./quests";
@@ -368,6 +374,7 @@ import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
 import { readReducedFlash, writeReducedFlash } from "./reduced-flash";
 import { readStationChatter, writeStationChatter } from "./station-chatter";
+import { ideaInSpace, readIdeas, writeIdeas } from "./ideas";
 import {
   activeAppearance,
   activeCharacter,
@@ -611,6 +618,8 @@ export default function App({
   const [flashChoice, setFlashChoice] = useState(readReducedFlash);
   const reducedFlash = flashChoice ?? reducedMotion;
   const [chatter, setChatter] = useState(readStationChatter);
+  const [ideas, setIdeas] = useState(readIdeas);
+  const spaceIdea = useRef<string | undefined>(undefined);
   const [loadedSceneKey, setLoadedSceneKey] = useState<string>();
   const [worldReady, setWorldReady] = useState(false);
   /** The station whose rooms are built and on the picture. */
@@ -831,6 +840,7 @@ export default function App({
         const [row] = connection.current?.db.ownProgress.iter() ?? [];
         return !!row && Number(row.experience) < levelStart(3);
       },
+      idea: () => spaceIdea.current,
       setMusic(track) {
         questMusicRef.current = track;
         syncStoryMusic();
@@ -2447,12 +2457,24 @@ export default function App({
   const transit = field?.reason === "" ? field : undefined;
   const fieldRequest = useRef<"enter" | "exit" | undefined>(undefined);
   const previousField = useRef(false);
+  /** Why the field falls together, from the moment it begins. */
+  const fieldFall =
+    transit?.ending && transit.ending !== LET_GO ? transit.ending : undefined;
+  const fieldEnd = fieldFall ?? field?.reason;
   useEffect(() => {
-    if (previousField.current && !transit && seated) {
-      // A missing row is a manual drop or a gap in the view. The autopilot says
-      // itself why it stops.
-      if (field?.reason && field.reason !== "Arrived" && !field.guided)
-        setError("Supercruise ended · " + field.reason);
+    // The autopilot says itself why it stops.
+    if (
+      previousField.current &&
+      seated &&
+      fieldEnd &&
+      fieldEnd !== "Arrived" &&
+      !field?.guided
+    )
+      setError("Supercruise ended · " + fieldEnd);
+  }, [fieldEnd, seated]);
+  useEffect(() => {
+    // Let go, the row is gone at the end and the ship is in ordinary cruise. Every other end brakes it.
+    if (previousField.current && !transit && seated && field?.reason) {
       cruise.cancel();
       refresh((v) => v + 1);
     }
@@ -2774,6 +2796,34 @@ export default function App({
     stations: stationRows,
   });
   questWayRef.current = questWay;
+  // With a berth asked for, or in the middle of a flight, they have something to do.
+  spaceIdea.current =
+    ideas &&
+    c &&
+    ready &&
+    actor?.connected &&
+    ship &&
+    sharedAdmission &&
+    !evaBody &&
+    !berthWay &&
+    !autopilot.active
+      ? ideaInSpace({
+          ship,
+          stations: placesOf(
+            { stations: stationRows, gates: [] },
+            sharedAdmission.systemId,
+          ).map((place) => ({
+            ...place,
+            planId:
+              stationRows.find((row) => row.stationId === place.id)?.planId ??
+              "",
+          })),
+          fields: activeSpaceRegion?.charted ?? [],
+          laser: shipMiningLasers.length > 0,
+          jobs: [...c.db.ownJobs.iter()],
+          nowMicros: Date.now() * 1000,
+        })
+      : undefined;
   const uiState: GameUIState = {
     networkTelemetry: network.read,
     flightTelemetry:
@@ -3118,6 +3168,7 @@ export default function App({
                 ? `Flight ${compiledPhysics.status}`
                 : "Flight telemetry unavailable",
           transitSpeed: transit?.speed,
+          transitEnding: !!transit?.ending,
           afterburner:
             c && ship
               ? [...c.db.ownAfterburner.iter()].find(
@@ -3354,6 +3405,7 @@ export default function App({
     reducedMotion,
     reducedFlash,
     chatter,
+    ideas,
     destinations: bodyDestinations(navigationBodies),
   };
 
@@ -3801,6 +3853,9 @@ export default function App({
     )
       return;
     cruise.cancel();
+    // The field runs down into ordinary cruise.
+    if (!enabled)
+      cruise.toggle(live.current.cruiseRelation, 0, SHIP_FLIGHT_SPEED.forward);
     const action = enabled ? "enter" : "exit";
     const epoch = connectionEpoch.current;
     fieldRequest.current = action;
@@ -3832,7 +3887,8 @@ export default function App({
       (!live.current.transit && fieldRequest.current !== "enter")
     )
       return false;
-    requestField(false);
+    // It runs down already: nothing to stop, and no new field before it is gone.
+    if (!live.current.transit?.ending) requestField(false);
     return true;
   };
   /** Another mark: whoever is at the helm has the ship in hand again. */
@@ -3841,7 +3897,8 @@ export default function App({
     else stopField();
   };
   const toggleCruise = () => {
-    if (!autopilot.active && stopField()) return;
+    if (!autopilot.active && !live.current.transit?.ending && stopField())
+      return;
     const current = live.current;
     const conn = connection.current;
     const eligible =
@@ -5245,6 +5302,10 @@ export default function App({
                     setChatter(on);
                     writeStationChatter(on);
                   },
+                  ideas: (on) => {
+                    setIdeas(on);
+                    writeIdeas(on);
+                  },
                   camera: () => view.current?.resetCamera(),
                   diagnostics: (enabled) =>
                     view.current?.getDiagnostics(enabled),
@@ -5329,9 +5390,9 @@ export default function App({
                           autopilot.waypoint?.scope === tactical.scope
                             ? autopilot.waypoint
                             : undefined;
-                      return (
-                        dockingPanel(db, seated, request) ??
-                        gatePanel(db, seated, request, waypoint)
+                      return nearerPanel(
+                        dockingPanel(db, seated, request),
+                        gatePanel(db, seated, request, waypoint),
                       );
                     },
                   },
@@ -6405,6 +6466,7 @@ export default function App({
       vistaId: systemScape ? DEFAULT_SPACE_VISTA : vistaId,
       spaceRegion: activeSpaceRegion,
       transitSpeed: transit?.speed,
+      transitFall: !!fieldFall,
       transitArrival:
         transit?.guided && autopilot.waypoint?.scope === routeScope
           ? autopilot.waypoint
@@ -6803,16 +6865,21 @@ export default function App({
         // deliberate control ends the run from here.
         if ((suspended && !field?.guided) || intent.throttle) stopField();
         const burn = fieldRequest.current !== "exit";
+        // Let go: what the ship is to do as soon as the field is gone.
+        const after =
+          field?.ending === LET_GO
+            ? cruise.demand(intent.throttle, relation, suspended)
+            : 0;
         transmitter.offer(
           c,
           {
             // The field ignores throttle. A zero keeps the lease fresh even
             // on a tick where the server cannot accept thrust.
-            throttle: 0,
+            throttle: Math.max(0, after),
             turn: burn && !field?.guided ? intent.turn : 0,
             dx: 0,
             dy: 0,
-            sprint: false,
+            sprint: after > 0 && cruise.active,
           },
           true,
           live.current.ship

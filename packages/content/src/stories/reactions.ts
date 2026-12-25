@@ -43,7 +43,7 @@ export const REACTIONS: Readonly<Record<string, Behaviour>> = {
   "shots-heard": {
     name: "Shots on the station",
     about:
-      "Whoever hears a shot is told to stay clear, and the alarm goes on. Nobody is accused: a noise does not say who fired.",
+      "One shot is a word, a second one a plea to stop. Only whoever still goes on brings the alarm. Nobody is accused: a noise does not say who fired.",
     by: "station-watch",
     start: "calm",
     states: {
@@ -52,14 +52,13 @@ export const REACTIONS: Readonly<Record<string, Behaviour>> = {
           {
             on: "shot-heard",
             do: [
-              { do: "raise-alarm" },
               {
                 do: "say",
-                text: "Shots on the station. Stay away from the noise and keep your hands free.",
-                tone: "warning",
+                text: "Careful with that weapon. Somebody could get hurt.",
+                tone: "calm",
               },
             ],
-            go: "alert",
+            go: "heard",
           },
           {
             on: "alarm",
@@ -72,6 +71,43 @@ export const REACTIONS: Readonly<Record<string, Behaviour>> = {
             ],
             go: "alert",
           },
+        ],
+      },
+      heard: {
+        rules: [
+          { on: "alarm", go: "calm" },
+          {
+            on: "shot-heard",
+            afterMs: 2_500,
+            do: [
+              {
+                do: "say",
+                text: "Stop shooting, please. People live here.",
+                tone: "warning",
+              },
+            ],
+            go: "again",
+          },
+          { afterMs: 30_000, go: "calm" },
+        ],
+      },
+      again: {
+        rules: [
+          { on: "alarm", go: "calm" },
+          {
+            on: "shot-heard",
+            afterMs: 4_000,
+            do: [
+              { do: "raise-alarm" },
+              {
+                do: "say",
+                text: "Shots on the station. Stay away from the noise and keep your hands free.",
+                tone: "warning",
+              },
+            ],
+            go: "alert",
+          },
+          { afterMs: 30_000, go: "calm" },
         ],
       },
       alert: {

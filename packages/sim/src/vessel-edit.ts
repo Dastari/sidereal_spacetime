@@ -8,6 +8,9 @@ import {
   placedTileSize,
   signedArea,
   type FaceNormal,
+  MOUNT_SIZE_IDS,
+  type MountSizeId,
+  type MountTileKind,
   type Pt,
   type QuarterTurn,
   type RoomTypeId,
@@ -17,7 +20,9 @@ import {
 import { knownFurnitureName } from "@sidereal/content/furniture-names";
 import {
   isSideGun,
+  mountTileAccepts,
   mountTileRequired,
+  mountTileSizes,
 } from "@sidereal/content/ship-mount-tiles";
 import {
   buildStampedRoom,
@@ -61,6 +66,7 @@ import {
   type PrefabFixtureDesign,
   type PrefabIssue,
   type PrefabMount,
+  type PrefabMountTile,
   type PrefabRoom,
   type ShipPrefabDocumentV1,
   type VolumeGeometry,
@@ -94,6 +100,15 @@ export interface StoredPiece {
   order: number;
   /** People wake beside this bunk. */
   wake?: true;
+  /** The roof mount that went out with it. */
+  mount?: RoofMount & { readonly size: MountSizeId; readonly order: number };
+}
+
+/** A gun or a dish on the roof brings its own mount: one that looks one way, or one that turns and
+ * is a size larger (#940). */
+export interface RoofMount {
+  readonly kind: MountTileKind;
+  readonly facing: Turn;
 }
 
 /** `at` is the low corner of the footprint, in metres on the plan. */
@@ -105,6 +120,8 @@ export type VesselCommand =
       at: [number, number];
       turn?: Turn;
       on?: string;
+      /** With a new roof mount of its own. */
+      roof?: RoofMount;
     }
   | {
       do: "move";
@@ -136,6 +153,8 @@ export type VesselCommand =
       stamp: string;
       at: [number, number];
       turn?: Turn;
+      /** Middle of the door it opens; without it, or when nothing opens there, the best place. */
+      door?: [number, number];
     }
   /** Move an existing deck-0 room and everything inside it onto free hull tiles (#940). */
   | {
@@ -143,6 +162,7 @@ export type VesselCommand =
       id: string;
       at: [number, number];
       turn?: Turn;
+      door?: [number, number];
     }
   /** Remove an existing deck-0 room, its interior pieces, and its shared edges (#940). */
   | { do: "room-remove"; id: string }
@@ -345,6 +365,10 @@ const PLAIN: Readonly<Record<string, string>> = {
   "mount.attach": "cannot stand here",
   "mount.tile-required": "needs a roof mount",
   "mount.tile-category": "does not go on a roof mount",
+  "tile.off-hull": "does not stand on the roof",
+  "tile.uneven": "stands on two roof heights",
+  "tile.overlap": "stands in another gun or dish",
+  "tile.skylight": "stands on a skylight",
   "fixture.room": "has to stand on whole floor tiles inside one room",
   "fixture.wall": "is too close to the wall",
   "fixture.post": "has to stand round the helm and its chair",
@@ -486,6 +510,20 @@ function issuesOf(
           : []),
       ])
         said.push(say(all, i, m.id, name, catalog));
+      if (tile) {
+        const stand = placeMountTile(tile, geoms).rect;
+        const hit = others.find((x) =>
+          mountOccupiedRects(
+            placeMount(x, catalog.get(x.component), geoms, all),
+          ).some((q) => planRectsOverlap(q, stand)),
+        );
+        if (hit)
+          said.push({
+            code: "mount.overlap",
+            text: `${name} stands in ${vesselPieceName(hit.component, catalog)}`,
+            piece: m.id,
+          });
+      }
       const exhaust = engineExhaustBlocker(all, m, catalog, geoms);
       if (exhaust)
         said.push({
@@ -926,6 +964,12 @@ const turnOf = (v: unknown): Turn => {
     throw new Refused("command", "A direction in the command is not valid");
   return v as Turn;
 };
+const roofOf = (v: unknown): RoofMount => {
+  const o = fields(v, ["kind", "facing"]);
+  if (o.kind !== "fixed" && o.kind !== "turret")
+    throw new Refused("command", "A roof mount in the command is not valid");
+  return { kind: o.kind, facing: turnOf(o.facing) };
+};
 const wantedFields = (o: Record<string, unknown>): Wanted => ({
   id: idText(o.id),
   what: text(o.what),
@@ -934,16 +978,35 @@ const wantedFields = (o: Record<string, unknown>): Wanted => ({
   ...(o.on === undefined ? {} : { on: idText(o.on) }),
 });
 
+const storedMount = (v: unknown): NonNullable<StoredPiece["mount"]> => {
+  const { order, size, ...roof } = fields(v, [
+    ...["kind", "facing", "size", "order"],
+  ]);
+  if (!Number.isInteger(order) || (order as number) < 0)
+    throw new Refused("command", "An order in the command is not valid");
+  if (!MOUNT_SIZE_IDS.includes(size as MountSizeId))
+    throw new Refused("command", "A roof mount in the command is not valid");
+  return {
+    ...roofOf(roof),
+    ...{ size: size as MountSizeId, order: order as number },
+  };
+};
+
 function readCommand(value: unknown): VesselCommand {
   const kind = (value as { do?: unknown } | null)?.do;
   switch (kind) {
-    case "place":
+    case "place": {
+      const o = fields(
+        value,
+        ["do", "id", "what", "at"],
+        ["turn", "on", "roof"],
+      );
       return {
         do: "place",
-        ...wantedFields(
-          fields(value, ["do", "id", "what", "at"], ["turn", "on"]),
-        ),
+        ...wantedFields(o),
+        ...(o.roof === undefined ? {} : { roof: roofOf(o.roof) }),
       };
+    }
     case "move": {
       const o = fields(value, ["do", "id", "at"], ["turn", "on"]);
       const { what: _, ...rest } = wantedFields({ ...o, what: "-" });
@@ -969,7 +1032,7 @@ function readCommand(value: unknown): VesselCommand {
       const o = fields(
         piece,
         ["id", "what", "at", "order"],
-        ["turn", "on", "wake"],
+        ["turn", "on", "wake", "mount"],
       );
       if (!Number.isInteger(o.order) || (o.order as number) < 0)
         throw new Refused("command", "An order in the command is not valid");
@@ -981,6 +1044,7 @@ function readCommand(value: unknown): VesselCommand {
           ...wantedFields(o),
           order: o.order as number,
           ...(o.wake ? { wake: true as const } : {}),
+          ...(o.mount === undefined ? {} : { mount: storedMount(o.mount) }),
         },
       };
     }
@@ -1030,7 +1094,7 @@ function readCommand(value: unknown): VesselCommand {
       return { do: "hull-remove", cell };
     }
     case "room-stamp": {
-      const o = fields(value, ["do", "id", "stamp", "at"], ["turn"]);
+      const o = fields(value, ["do", "id", "stamp", "at"], ["turn", "door"]);
       const at = spot(o.at);
       if (!Number.isInteger(at[0]) || !Number.isInteger(at[1]))
         throw new Refused("command", "A room must stand on whole metres");
@@ -1040,10 +1104,11 @@ function readCommand(value: unknown): VesselCommand {
         stamp: text(o.stamp),
         at,
         ...(o.turn === undefined ? {} : { turn: turnOf(o.turn) }),
+        ...(o.door === undefined ? {} : { door: spot(o.door) }),
       };
     }
     case "room-move": {
-      const o = fields(value, ["do", "id", "at"], ["turn"]);
+      const o = fields(value, ["do", "id", "at"], ["turn", "door"]);
       const at = spot(o.at);
       if (!Number.isInteger(at[0]) || !Number.isInteger(at[1]))
         throw new Refused("command", "A room must stand on whole metres");
@@ -1052,6 +1117,7 @@ function readCommand(value: unknown): VesselCommand {
         id: idText(o.id),
         at,
         ...(o.turn === undefined ? {} : { turn: turnOf(o.turn) }),
+        ...(o.door === undefined ? {} : { door: spot(o.door) }),
       };
     }
     case "room-remove":
@@ -1216,6 +1282,104 @@ const stored = (found: Made): Wanted =>
         turn: found.fixture.facing,
       };
 
+/** The mount that a new gun or dish on the roof stands on: the smallest that carries it. */
+function roofTile(
+  { id, what, at }: Pick<Wanted, "id" | "what" | "at">,
+  { kind, facing }: RoofMount,
+  catalog: Catalog,
+): PrefabMountTile {
+  const spec = catalog.get(what);
+  if (!spec) throw new Refused("what.unknown", `There is no ${what}`, id);
+  if (!mountTileRequired(spec.category) || !spec.attach.includes("top"))
+    throw new Refused(
+      "mount.tile-category",
+      `${vesselPieceName(what, catalog)} ${PLAIN["mount.tile-category"]}`,
+      id,
+    );
+  const size = mountTileSizes(kind).find((s) =>
+    mountTileAccepts(kind, s, 1, spec.sizeClass),
+  );
+  if (!size)
+    throw new Refused(
+      "tile.item-size",
+      `${vesselPieceName(what, catalog)} is too large for a mount that turns`,
+      id,
+    );
+  return { id: `${id}-mount`, kind, size, at: [...at], facing };
+}
+const withTile = (
+  doc: ShipPrefabDocumentV1,
+  tile: PrefabMountTile,
+  order = doc.mountTiles?.length ?? 0,
+): ShipPrefabDocumentV1 => ({
+  ...doc,
+  mountTiles: swapped(
+    doc.mountTiles ?? [],
+    Math.min(order, doc.mountTiles?.length ?? 0),
+    0,
+    tile,
+  ),
+});
+/** What a new gun of this kind stands on and how many tiles that takes. */
+export const roofMountCells = (what: string, roof: RoofMount, c: Catalog) =>
+  G.mountSizes[roofTile({ id: "-", what, at: [0, 0] }, roof, c).size].cells;
+
+/** Whether a gun or a dish fits on the roof here, new or together with the mount it stands on. */
+export function canPlaceOnRoof(
+  doc: ShipPrefabDocumentV1,
+  piece: Pick<Wanted, "id" | "what" | "at">,
+  roof: RoofMount,
+  { catalog, profile }: { catalog: Catalog; profile?: VesselProfile },
+): VesselProblem[] {
+  try {
+    const old = doc.mounts.find((m) => m.id === piece.id)?.tile;
+    if (old !== undefined) {
+      const moved = movedTile(doc, old, piece.at);
+      return once(
+        issuesOf(
+          moved,
+          moved.mounts
+            .filter((m) => m.tile === old)
+            .map((mount) => ({ mount })),
+          catalog,
+          profile,
+        ),
+      );
+    }
+    const tile = roofTile(piece, roof, catalog);
+    const { mount } = pieceOf({ ...piece, on: tile.id }, catalog) as {
+      mount: PrefabMount;
+    };
+    const now = withTile(doc, tile);
+    return once(
+      issuesOf(
+        { ...now, mounts: [...now.mounts, mount] },
+        [{ mount }],
+        catalog,
+        profile,
+      ),
+    );
+  } catch (error) {
+    return [problemOf(error)];
+  }
+}
+/** The mount goes there with all that stands on it. */
+function movedTile(
+  doc: ShipPrefabDocumentV1,
+  id: string,
+  at: readonly [number, number],
+): ShipPrefabDocumentV1 {
+  return {
+    ...doc,
+    mountTiles: doc.mountTiles!.map((t) =>
+      t.id === id ? { ...t, at: [at[0], at[1]] } : t,
+    ),
+    mounts: doc.mounts.map((m) =>
+      m.tile === id ? { ...m, at: [at[0], at[1]] } : m,
+    ),
+  };
+}
+
 /** The first other bunk with free floor beside it. */
 function otherBunk(w: Working, id: string): string {
   const bunks = w.doc.mounts.filter(
@@ -1247,9 +1411,34 @@ function apply(w: Working, c: VesselCommand) {
   switch (c.do) {
     case "place":
     case "restore": {
-      const piece = c.do === "place" ? c : c.piece;
+      let piece: Wanted = c.do === "place" ? c : c.piece;
       newId(w.doc, piece.id);
       mayPlace(w, piece.what, piece.id);
+      const roof = c.do === "place" ? c.roof : c.piece.mount;
+      if (roof) {
+        const tile =
+          c.do === "restore" && piece.on !== undefined
+            ? {
+                ...{ id: piece.on, at: [...piece.at] as [number, number] },
+                ...{ kind: roof.kind, facing: roof.facing },
+                size: c.piece.mount!.size,
+              }
+            : roofTile(piece, roof, w.catalog);
+        if (w.doc.mountTiles?.some((t) => t.id === tile.id))
+          throw new Refused("id.taken", `${tile.id} exists already`, piece.id);
+        if (!tile.at.every((n) => onLine(n, w.profile.grid.parts)))
+          throw new Refused(
+            "grid",
+            "This place is between the lines",
+            piece.id,
+          );
+        w.doc = withTile(
+          w.doc,
+          tile,
+          c.do === "restore" ? c.piece.mount!.order : undefined,
+        );
+        piece = { ...piece, on: tile.id };
+      }
       const made = placed(w, piece);
       const kind =
         "fixture" in made ? "furniture" : MOUNT_KIND[made.mount.attach];
@@ -1302,12 +1491,17 @@ function apply(w: Working, c: VesselCommand) {
           "This piece looks where its mount looks",
           c.id,
         );
-      if (c.do === "move" && was.on !== undefined && c.on === undefined)
-        throw new Refused(
-          "mount.tile-required",
-          "This piece needs a mount",
-          c.id,
-        );
+      // The mount goes along, and so do the guns that are linked on it.
+      if (c.do === "move" && was.on !== undefined && c.on === undefined) {
+        if (!c.at.every((n) => onLine(n, w.profile.grid.parts)))
+          throw new Refused("grid", "This place is between the lines", c.id);
+        const back = w.doc.mountTiles!.find((t) => t.id === was.on)!.at;
+        w.doc = movedTile(w.doc, was.on, c.at);
+        for (const m of w.doc.mounts)
+          if (m.tile === was.on) w.changed.add(m.id);
+        undo({ do: "move", id: c.id, at: [...back] });
+        return;
+      }
       const made = placed(
         w,
         {
@@ -1361,6 +1555,15 @@ function apply(w: Working, c: VesselCommand) {
           ? { ...w.doc, mounts: swapped(w.doc.mounts, found.index, 1) }
           : { ...w.doc, fixtures: swapped(w.doc.fixtures!, found.index, 1) };
       if (wake) w.doc = { ...w.doc, wakeBeside: beside };
+      // An empty mount goes out with the last gun on it.
+      const on = "mount" in found ? found.mount.tile : undefined;
+      const tileAt =
+        on === undefined || w.doc.mounts.some((m) => m.tile === on)
+          ? -1
+          : w.doc.mountTiles!.findIndex((t) => t.id === on);
+      const tile = w.doc.mountTiles?.[tileAt];
+      if (tile)
+        w.doc = { ...w.doc, mountTiles: swapped(w.doc.mountTiles!, tileAt, 1) };
       w.changed.add(c.id);
       undo({
         do: "restore",
@@ -1368,6 +1571,14 @@ function apply(w: Working, c: VesselCommand) {
           ...stored(found),
           order: found.index,
           ...(wake ? { wake: true as const } : {}),
+          ...(tile
+            ? {
+                mount: {
+                  ...{ kind: tile.kind, facing: tile.facing },
+                  ...{ size: tile.size, order: tileAt },
+                },
+              }
+            : {}),
         },
       });
       return;
@@ -1521,6 +1732,7 @@ function apply(w: Working, c: VesselCommand) {
         turn,
         w.catalog,
         w.profile,
+        c.door,
       );
       if (!res.ok) throw new Refused(res.problem.code, res.problem.text, c.id);
       const built = buildStampedRoom(stamp, c.id, c.at, turn, w.catalog);
@@ -1553,7 +1765,15 @@ function apply(w: Working, c: VesselCommand) {
         throw new Refused("room.gone", "This room is not there", c.id);
       const origRoom = w.doc.rooms[roomIdx]!;
       const turn = c.turn ?? origRoom.stampTurn ?? "fore";
-      const res = roomMoveCheck(w.doc, c.id, c.at, turn, w.catalog, w.profile);
+      const res = roomMoveCheck(
+        w.doc,
+        c.id,
+        c.at,
+        turn,
+        w.catalog,
+        w.profile,
+        c.door,
+      );
       if (!res.ok) throw new Refused(res.problem.code, res.problem.text, c.id);
       const prevTurn = origRoom.stampTurn ?? "fore";
       const q = ((turnQuarterSteps(turn) - turnQuarterSteps(prevTurn) + 4) %
@@ -4015,6 +4235,7 @@ function checkRoomPlacement(
   catalog: Catalog,
   profile: VesselProfile,
   ignoreRoomId?: string,
+  door?: readonly [number, number],
 ): RoomStampCheck {
   const a = roomAnalysisOf(doc, catalog);
   const plan = profile.withinPlan && vesselPlan(doc);
@@ -4153,7 +4374,13 @@ function checkRoomPlacement(
       return p.centerDist - q.centerDist;
     return p.a[0] - q.a[0] || p.a[1] - q.a[1];
   });
-  const best = candidates[0]!;
+  const best =
+    (door &&
+      candidates.find(
+        ({ a: [ax, ay], b: [bx, by] }) =>
+          ax + bx === 2 * door[0] && ay + by === 2 * door[1],
+      )) ||
+    candidates[0]!;
   return {
     ok: true,
     rect,
@@ -4174,6 +4401,7 @@ export function roomStampCheck(
   turn: Turn,
   catalog: Catalog,
   profile: VesselProfile = PLAYER_PROFILE,
+  door?: readonly [number, number],
 ): RoomStampCheck {
   const [rw, rh] = roomStampSize(stamp, turn);
   const rect: Rect = [at[0], at[1], at[0] + rw, at[1] + rh];
@@ -4185,7 +4413,15 @@ export function roomStampCheck(
       return [...mountOccupiedRects(p), ...mountClearanceRects(p)];
     }),
   ];
-  return checkRoomPlacement(doc, rect, ownObstacles, catalog, profile);
+  return checkRoomPlacement(
+    doc,
+    rect,
+    ownObstacles,
+    catalog,
+    profile,
+    undefined,
+    door,
+  );
 }
 
 /** O(w × h + R) check for moving an existing deck-0 room to integer corner `at` with orientation `turn` (#940). */
@@ -4196,6 +4432,7 @@ export function roomMoveCheck(
   turn: Turn,
   catalog: Catalog,
   profile: VesselProfile = PLAYER_PROFILE,
+  door?: readonly [number, number],
 ): RoomStampCheck {
   const room = doc.rooms.find((r) => r.id === roomId && (r.deck ?? 0) === 0);
   if (!room) {
@@ -4283,7 +4520,24 @@ export function roomMoveCheck(
       );
     }
   }
-  return checkRoomPlacement(doc, rect, ownObstacles, catalog, profile, room.id);
+  return checkRoomPlacement(
+    doc,
+    rect,
+    ownObstacles,
+    catalog,
+    profile,
+    room.id,
+    door,
+  );
+}
+
+/** Middle of the door a stamped or moved room was given, so that a replay opens the same one. */
+export function roomDoorOf(
+  doc: ShipPrefabDocumentV1,
+  roomId: string,
+): [number, number] | undefined {
+  const edge = doc.edges.find(({ id }) => id.startsWith(roomId + "-d-"));
+  return edge && [(edge.a[0] + edge.b[0]) / 2, (edge.a[1] + edge.b[1]) / 2];
 }
 
 /** O(R) plain-words check whether an existing deck-0 room can be removed cleanly (#940). */

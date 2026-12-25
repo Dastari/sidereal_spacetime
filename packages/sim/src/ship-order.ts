@@ -11,6 +11,7 @@ import { addBill, shipMaterials } from "@sidereal/content/ship-materials";
 import {
   editVessel,
   PLAYER_PROFILE,
+  roomDoorOf,
   vesselPieces,
   type VesselCommand,
   type VesselPiece,
@@ -105,12 +106,28 @@ function pieceDiffCommands(
     ...(p.turn && p.kind !== "roof" ? { turn: p.turn } : {}),
     ...(p.on === undefined ? {} : { on: p.on }),
   });
+  /** Roof mounts that are there; a new gun brings the one it stands on. */
+  const mounts = new Set((before.mountTiles ?? []).map((t) => t.id));
+  const moved = new Set<string>();
+  const stand = (p: VesselPiece) => {
+    const { on, ...rest } = spot(p);
+    if (on === undefined || mounts.has(on)) return spot(p);
+    mounts.add(on);
+    const { kind, facing } = after.mountTiles!.find((t) => t.id === on)!;
+    return { ...rest, roof: { kind, facing } };
+  };
   const gone = [...old.values()].filter((p) => !kept.has(p.id));
   for (const to of now) {
     const from = old.get(to.id);
     if (from) {
-      if (!samePlace(from, to))
+      if (samePlace(from, to)) continue;
+      if (to.on === undefined || to.on !== from.on)
         commands.push({ do: "move", id: to.id, ...spot(to) });
+      // A mount takes all that stands on it along.
+      else if (!moved.has(to.on)) {
+        moved.add(to.on);
+        commands.push({ do: "move", id: to.id, at: to.at });
+      }
       continue;
     }
     // What belongs to the hull can only make room for another one.
@@ -124,7 +141,7 @@ function pieceDiffCommands(
         newId: to.id,
         what: to.what,
       });
-    else later.push({ do: "place", id: to.id, what: to.what, ...spot(to) });
+    else later.push({ do: "place", id: to.id, what: to.what, ...stand(to) });
   }
   const isBunk = (p: VesselPiece) => (catalog.get(p.what)?.berths ?? 0) > 0;
   const remove = (pieces: VesselPiece[]) =>
@@ -338,6 +355,11 @@ export function orderCommands(
     }
   }
 
+  // Parts come after the rooms, so an empty room would choose another door than the one shown.
+  const doorOf = (id: string) => {
+    const door = roomDoorOf(after, id);
+    return door ? { door } : {};
+  };
   // Remove rooms iteratively (leaf-first so connectivity holds at every step).
   const pendingRemoves = [...removedRooms];
   while (pendingRemoves.length) {
@@ -372,6 +394,7 @@ export function orderCommands(
       id: rm.id,
       at: [rm.rect[0], rm.rect[1]],
       ...(rm.stampTurn ? { turn: rm.stampTurn } : {}),
+      ...doorOf(rm.id),
     };
     const step = editVessel(cursor, [cmd], {
       catalog,
@@ -393,6 +416,7 @@ export function orderCommands(
         stamp: rm.stamp!,
         at: [rm.rect[0], rm.rect[1]],
         ...(rm.stampTurn ? { turn: rm.stampTurn } : {}),
+        ...doorOf(rm.id),
       };
       const step = editVessel(cursor, [cmd], {
         catalog,
@@ -414,6 +438,7 @@ export function orderCommands(
           stamp: rm.stamp!,
           at: [rm.rect[0], rm.rect[1]],
           ...(rm.stampTurn ? { turn: rm.stampTurn } : {}),
+          ...doorOf(rm.id),
         });
       }
     }

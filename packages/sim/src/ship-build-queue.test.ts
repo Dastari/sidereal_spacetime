@@ -134,6 +134,60 @@ describe("ship build queue timing and rules (#986)", () => {
     expect(consumed).toEqual(full.required);
   });
 
+  it("keeps a machine and walls that go in again, instead of paying them out and building new ones", () => {
+    const cmds: VesselCommand[] = [
+      ...["eng", "wash", "hold"].map(
+        (id) => ({ do: "room-remove", id }) as const,
+      ),
+      {
+        ...{ do: "room-stamp", id: "stores", stamp: "room.cargo.m" },
+        ...{ at: [1, -4], turn: "fore" },
+      },
+      ...(
+        [
+          ["reactor.sm", 1, -4],
+          ["life-support.sm", 2, -1],
+          ["battery.sm", 2, -2],
+        ] as const
+      ).map(([what, x, y]) => ({
+        ...{ do: "place" as const, id: `new-${what}`, what },
+        ...{ at: [x, y] as [number, number], turn: "fore" as const },
+      })),
+    ];
+    const edited = editVessel(WREN_PLAN, cmds, {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+    if (!edited.ok) throw Error(edited.problems[0]!.text);
+    const { required } = buildOrderMaterials(
+      shipOrder(WREN_PLAN, edited.document, catalog),
+      catalog,
+      () => 0,
+    );
+    const steps = buildQueueSteps(
+        ...[WREN_PLAN, edited.document, cmds, catalog],
+        BUILD_DRONE_SPECS[STATION_BUILD_DRONES.tier],
+        ...[STATION_BUILD_DRONES.count, required],
+      ),
+      drones: Record<string, number> = { ...required },
+      back: Record<string, number> = {};
+    for (const step of steps) {
+      for (const [id, n] of Object.entries(step.materialBill)) {
+        drones[id] = (drones[id] ?? 0) - n;
+        expect(drones[id], `${step.label}: ${id}`).toBeGreaterThanOrEqual(0);
+      }
+      for (const [id, n] of Object.entries(step.keepBill ?? {}))
+        drones[id] = (drones[id] ?? 0) + n;
+      for (const [id, n] of Object.entries(step.backBill))
+        back[id] = (back[id] ?? 0) + n;
+    }
+    expect(Object.values(drones).every((n) => n === 0)).toBe(true);
+    // The old reactor comes back whole. These two never leave the ship.
+    expect(back["part.reactor.md"]).toBe(1);
+    expect(back["part.life-support.sm"]).toBeUndefined();
+    expect(back["part.battery.sm"]).toBeUndefined();
+  });
+
   it("patches a damaged jump drive with metal a shop sells, a destroyed one needs its crystals (#1203)", () => {
     const ship = {
       ...WREN_PLAN,

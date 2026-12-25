@@ -19,8 +19,6 @@ import { rotate, wrapAngle } from "./eva";
 export const STATION_DOCKING = {
   /** A pilot may ask for a berth within this distance of the station (m). */
   requestRangeM: 1500,
-  /** Guns stay quiet within this distance of the station's outline (m). */
-  noWeaponsM: 500,
   /** A reserved berth is given up after this long, unless the ship is close to it (us). */
   reservationMicros: 300_000_000n,
   /** Close enough to its berth that the reservation keeps running (m). */
@@ -856,6 +854,3 @@ export function gunMayFire(
     })
   );
 }
-/** The space around the station where nobody may fire. `at` is in the station frame. */
-export const inNoWeaponsZone = (plan: StationPlan, at: StationPoint) =>
-  stationOutlineDistance(plan, at) <= STATION_DOCKING.noWeaponsM;
