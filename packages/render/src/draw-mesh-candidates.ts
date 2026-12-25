@@ -29,23 +29,28 @@ export function createDrawMeshCandidates(
     eligible: materialEligible,
     length: 0,
   };
-  const parentEnabled = new Map<unknown, boolean>();
+  /** Positive in the pass where it was found on, negative where off. Emptying
+   * the map would make it anew three times in every frame. */
+  const parentEnabled = new Map<unknown, number>();
+  let pass = 0;
   let lastParent: unknown = null;
   let lastParentEnabled = true;
   const isParentEnabled = (parent: AbstractMesh["parent"]): boolean => {
     if (!parent) return true;
     if (parent === lastParent) return lastParentEnabled;
-    let cached = parentEnabled.get(parent);
-    if (cached === undefined) {
-      cached = parent.isEnabled();
-      parentEnabled.set(parent, cached);
+    const found = parentEnabled.get(parent);
+    let on = found === pass;
+    if (!on && found !== -pass) {
+      on = parent.isEnabled();
+      parentEnabled.set(parent, on ? pass : -pass);
     }
     lastParent = parent;
-    lastParentEnabled = cached;
-    return cached;
+    lastParentEnabled = on;
+    return on;
   };
   const resetParentCache = () => {
-    if (parentEnabled.size > 0) parentEnabled.clear();
+    // Now and then, so that it does not keep what has left the scene.
+    if (++pass % 1000 === 0) parentEnabled.clear();
     lastParent = null;
     lastParentEnabled = true;
   };
@@ -90,24 +95,27 @@ export function createDrawMeshCandidates(
     receivers() {
       if (!enabled()) return scene.meshes;
       resetParentCache();
-      receivers.length = 0;
+      // Written over, not emptied: an emptied list gives its memory back.
+      let len = 0;
       const meshes = scene.meshes;
       for (let i = 0; i < meshes.length; i++) {
         const mesh = meshes[i];
-        if (drawable(mesh)) receivers.push(mesh);
+        if (drawable(mesh)) receivers[len++] = mesh;
       }
+      receivers.length = len;
       return receivers;
     },
     materialUses() {
       if (!enabled()) return scene.meshes;
       resetParentCache();
-      materialUses.length = 0;
+      let len = 0;
       const meshes = scene.meshes;
       for (let i = 0; i < meshes.length; i++) {
         const mesh = meshes[i];
         if (drawable(mesh) || !isStaticMaterialUse(mesh))
-          materialUses.push(mesh);
+          materialUses[len++] = mesh;
       }
+      materialUses.length = len;
       return materialUses;
     },
     materialUseScan(): MaterialUseScan | undefined {
@@ -139,6 +147,7 @@ export function createDrawMeshCandidates(
         scene.getActiveMeshCandidates = previous;
       result.data.length = result.length = 0;
       emitters.clear();
+      parentEnabled.clear();
       receivers.length =
         materialUses.length =
         materialVisible.length =

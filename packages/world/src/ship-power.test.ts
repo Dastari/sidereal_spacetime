@@ -1306,6 +1306,18 @@ test("a reactor with empty batteries starts by hand after four seconds beside it
   expect(f.device("reactor").running).toBe(true);
   expect(currentShipPower(f.ctx, "ship")!.corePowered).toBe(true);
 });
+test("a computer patched by hand steers the ship again, a broken one does not (#422)", () => {
+  const f = physicalSwitchFixture();
+  const steers = () => {
+    wakeShipPower(f.db, "ship");
+    f.tick();
+    return currentShipPower(f.ctx, "ship")!.corePowered;
+  };
+  f.damage("core", 0);
+  expect(steers()).toBe(false);
+  f.damage("core", 0.5);
+  expect(steers()).toBe(true);
+});
 test("an empty helm lets guns and sensors rest, and a hit brings their load back at once (#1220)", () => {
   const f = physicalSwitchFixture("fed.l.bastion");
   const demand = () => currentShipPower(f.ctx, "ship")!.demandW;
@@ -1460,9 +1472,9 @@ test("switches check current owner, UUID, seating, health, range and partitions"
   expect(seated(at[0]!)).toEqual([true, true]);
   const far = at.find((y) => seated(y)[0] && !seated(y)[1])!;
   f.stand(0, far);
-  f.db.constructionPilotSeat.insert({ characterId: "pilot" });
+  f.db.couchSeat.insert({ characterId: "pilot", objectId: "bench" });
   expect(() => f.toggle("reactor", false)).toThrow();
-  f.db.constructionPilotSeat.characterId.delete("pilot");
+  f.db.couchSeat.characterId.delete("pilot");
   f.stand(0, -4.6);
   f.db.characterVitals.insert({
     characterId: "pilot",
@@ -1473,6 +1485,16 @@ test("switches check current owner, UUID, seating, health, range and partitions"
   expect(ownShipSwitches(f.ctx)).toEqual([]);
   expect(() => f.toggle("reactor", false)).toThrow();
   expect(f.db.shipDeviceSwitch.rows).toEqual([]);
+});
+test("the helm switches everything aboard, however far away", () => {
+  const f = physicalSwitchFixture();
+  f.stand(0, -1);
+  expect(() => f.toggle("reactor", false)).toThrow(/within reach/);
+  f.db.constructionPilotSeat.insert({ characterId: "pilot" });
+  expect(ownShipSwitches(f.ctx).every((s) => s.atConsole)).toBe(true);
+  f.toggle("reactor", false);
+  f.tick();
+  expect(f.device("reactor").running).toBe(false);
 });
 /** The reactors and drives whose own switch is in reach. */
 const atHand = (ctx: Parameters<typeof ownShipSwitches>[0]) =>

@@ -4,7 +4,10 @@
  * and the newest published layout; no station in the world changes. To bring it there is the separate
  * station design change in `developer-live.ts`.
  */
-import type { StationPlan } from "@sidereal/content/station-plan";
+import {
+  STATION_PLANS,
+  type StationPlan,
+} from "@sidereal/content/station-plan";
 import { stationPeople } from "@sidereal/content/station-posts";
 import type { DraftDesign } from "@sidereal/sim/developer-draft";
 import {
@@ -20,15 +23,11 @@ import {
   type StationPeopleDocument,
 } from "@sidereal/sim/people-draft";
 import { formatStationRevision } from "@sidereal/sim/station-draft";
-import {
-  hostedStation,
-  pinnedStationPlan,
-} from "@sidereal/sim/station-structure";
+import { furnishOf, hostedStation } from "@sidereal/sim/station-structure";
 import {
   newestStationDesign,
   newestStationPlan,
   publishStationPlan,
-  STATION_PLANS,
 } from "./developer-draft-station";
 import type { Context, DraftBook } from "./developer-drafts";
 import { peopleInStories } from "./rules/definitions";
@@ -49,8 +48,7 @@ function stationOf(ctx: Context, planId: string) {
       },
       () => ({
         plan,
-        furnish: pinnedStationPlan(planId, plan.baseRevision ?? plan.revision)
-          ?.furnish,
+        furnish: furnishOf(plan),
       }),
     );
   if (!station) throw new Error("This station plan cannot be built");

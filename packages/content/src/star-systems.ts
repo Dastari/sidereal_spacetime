@@ -40,7 +40,7 @@ export interface StarSystem {
   depot: ServiceDepot;
   /** How the rocks of its fields look; it says nothing about what is in them. */
   rocks: "stone" | "ice";
-  /** Where its jump gate stands. Ships that arrive leave it towards +y. */
+  /** Where its jump gate stands, and which way ships fly in. They come out the other way round. */
   gate: { x: number; y: number; heading: number };
 }
 
@@ -137,9 +137,9 @@ const near = (id: string, x: number, y: number) => {
   const body = BODIES.find((b) => b.id === id)!;
   return { x: body.x + x, y: body.y + y };
 };
-/** Ice rocks lie under the plane the ships fly in, like the planets, so nothing runs into them. A laser
- * reaches them from above. Ice is in nearly all of them, and in a few the crystals that fuel is made of
- * (#1045); amounts are a proposal. */
+/** Ice rocks in the plane the ships fly in: they stop hulls and shots, and a laser reaches every one.
+ * So far apart that a ship flies between them. Ice is in nearly all of them, and in a few the crystals
+ * that fuel is made of (#1045); amounts are a proposal. */
 const iceField = (
   id: string,
   name: string,
@@ -153,16 +153,16 @@ const iceField = (
   shape: "ellipse",
   procedural: true,
   ...at,
-  height: -70,
+  height: -2,
   width,
   length,
-  depth: 36,
+  depth: 6,
   vertices: [],
-  density: 100,
+  density: 50,
   edgeFalloff: 0.1,
   seed,
-  minRadius: 3,
-  maxRadius: 13,
+  minRadius: 5,
+  maxRadius: 17,
   sizeDistribution: "uniform",
   resources: [],
   materials: [
@@ -180,7 +180,8 @@ const iceField = (
   dangerLevel: 60,
   policeLevel: 0,
 });
-const GATE = { ...near(GREGALE, 70, -190), heading: 0 };
+/** Ships come in from Bosona flying north, so they come out flying north, and go back in flying south. */
+const GATE = { ...near(GREGALE, 70, -190), heading: Math.PI };
 
 export const ACUBENS: StarSystem = {
   id: "3ad2d360-961a-5d83-8dd4-9ce340bca4be",
@@ -207,9 +208,10 @@ export const ACUBENS: StarSystem = {
       iceField(
         "gregale-ice",
         "Gregale ice rocks",
+        // North of the gate, where no way leads. None is within 500 m of it.
         near(GREGALE, 60, 900),
-        2600,
-        1800,
+        3000,
+        1200,
         248,
       ),
       iceField(

@@ -54,6 +54,7 @@ import BoardTetheredRescueReducer from "./board_tethered_rescue_reducer";
 import BuildFactoryLineReducer from "./build_factory_line_reducer";
 import BuyContrabandReducer from "./buy_contraband_reducer";
 import BuyShipFuelReducer from "./buy_ship_fuel_reducer";
+import BuyShipRepairReducer from "./buy_ship_repair_reducer";
 import BuyShopItemReducer from "./buy_shop_item_reducer";
 import BuyYardShipReducer from "./buy_yard_ship_reducer";
 import CallShipTowReducer from "./call_ship_tow_reducer";
@@ -244,6 +245,7 @@ import SetEvaTetherModeReducer from "./set_eva_tether_mode_reducer";
 import SetExplorationFocusReducer from "./set_exploration_focus_reducer";
 import SetFactionStandingReducer from "./set_faction_standing_reducer";
 import SetFactionWarReducer from "./set_faction_war_reducer";
+import SetFactoryRecipeReducer from "./set_factory_recipe_reducer";
 import SetIntentReducer from "./set_intent_reducer";
 import SetMissileLockReducer from "./set_missile_lock_reducer";
 import SetRepairBayReducer from "./set_repair_bay_reducer";
@@ -415,6 +417,7 @@ import OwnReachableCargoSlotPoliciesRow from "./own_reachable_cargo_slot_policie
 import OwnReactionsRow from "./own_reactions_table";
 import OwnRearmStationRow from "./own_rearm_station_table";
 import OwnRepairBaysRow from "./own_repair_bays_table";
+import OwnRepairOfferRow from "./own_repair_offer_table";
 import OwnResaleOffersRow from "./own_resale_offers_table";
 import OwnResearchRow from "./own_research_table";
 import OwnRosterEquipmentRow from "./own_roster_equipment_table";
@@ -457,6 +460,7 @@ import OwnStationAdmissionRow from "./own_station_admission_table";
 import OwnStationAlarmRow from "./own_station_alarm_table";
 import OwnStationBerthRow from "./own_station_berth_table";
 import OwnStationCargoRow from "./own_station_cargo_table";
+import OwnStationCautionsRow from "./own_station_cautions_table";
 import OwnStationFreightRow from "./own_station_freight_table";
 import OwnStationNoticesRow from "./own_station_notices_table";
 import OwnStationPowerRow from "./own_station_power_table";
@@ -1210,6 +1214,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnRepairBaysRow),
+  ownRepairOffer: __table({
+    name: 'own_repair_offer',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnRepairOfferRow),
   ownResaleOffers: __table({
     name: 'own_resale_offers',
     indexes: [
@@ -1504,6 +1515,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationCargoRow),
+  ownStationCautions: __table({
+    name: 'own_station_cautions',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStationCautionsRow),
   ownStationFreight: __table({
     name: 'own_station_freight',
     indexes: [
@@ -2060,6 +2078,7 @@ const reducersSchema = __reducers(
   __reducerSchema("build_factory_line", BuildFactoryLineReducer),
   __reducerSchema("buy_contraband", BuyContrabandReducer),
   __reducerSchema("buy_ship_fuel", BuyShipFuelReducer),
+  __reducerSchema("buy_ship_repair", BuyShipRepairReducer),
   __reducerSchema("buy_shop_item", BuyShopItemReducer),
   __reducerSchema("buy_yard_ship", BuyYardShipReducer),
   __reducerSchema("call_ship_tow", CallShipTowReducer),
@@ -2250,6 +2269,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_exploration_focus", SetExplorationFocusReducer),
   __reducerSchema("set_faction_standing", SetFactionStandingReducer),
   __reducerSchema("set_faction_war", SetFactionWarReducer),
+  __reducerSchema("set_factory_recipe", SetFactoryRecipeReducer),
   __reducerSchema("set_intent", SetIntentReducer),
   __reducerSchema("set_missile_lock", SetMissileLockReducer),
   __reducerSchema("set_repair_bay", SetRepairBayReducer),

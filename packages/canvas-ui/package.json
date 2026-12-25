@@ -19,6 +19,7 @@
     "./quantum-tank": "./src/quantum-tank.ts",
     "./ship-refuel": "./src/ship-refuel.ts",
     "./ship-trouble": "./src/ship-trouble.ts",
+    "./station-repair": "./src/station-repair.ts",
     "./entry": "./src/entry.ts",
     "./training": "./src/training.ts",
     "./training-retry": "./src/training-retry.ts",

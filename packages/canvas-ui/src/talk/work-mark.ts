@@ -49,28 +49,36 @@ export function drawWorkMark(
     )
   )
     return undefined;
-  const c = ui.ctx,
-    color = mark.ready ? palette.green : palette.gold;
+  drawWorkBadge(ui, r, mark.ready);
+  const c = ui.ctx;
   c.save();
-  chamfer(ui, r, 6);
-  c.fillStyle = rgba(uiTheme.colors.panel, 0.94);
-  c.fill();
-  c.strokeStyle = color;
-  c.lineWidth = 1.5;
-  c.stroke();
   c.beginPath();
   c.moveTo(x - 4, r.y + r.h);
   c.lineTo(x + 4, r.y + r.h);
   c.lineTo(x, y);
   c.closePath();
-  c.fillStyle = color;
+  c.fillStyle = mark.ready ? palette.green : palette.gold;
   c.fill();
+  c.restore();
+  return r;
+}
+/** The mark without its tail, for places that are not over a head. */
+export function drawWorkBadge(ui: CanvasUI, r: Rect, ready: boolean) {
+  const c = ui.ctx,
+    color = ready ? palette.green : palette.gold,
+    edge = Math.round(r.w / 5);
+  c.save();
+  chamfer(ui, r, Math.round(r.w / 4.3));
+  c.fillStyle = rgba(uiTheme.colors.panel, 0.94);
+  c.fill();
+  c.strokeStyle = color;
+  c.lineWidth = 1.5;
+  c.stroke();
   c.restore();
   drawIcon(
     ui,
-    { x: r.x + 5, y: r.y + 5, w: SIZE - 10, h: SIZE - 10 },
-    mark.ready ? "check" : "task-list",
+    { x: r.x + edge, y: r.y + edge, w: r.w - 2 * edge, h: r.h - 2 * edge },
+    ready ? "check" : "task-list",
     { color, weight: 1.2 },
   );
-  return r;
 }

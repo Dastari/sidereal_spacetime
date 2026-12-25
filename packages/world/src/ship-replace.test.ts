@@ -777,9 +777,7 @@ test(
         .summaryJson,
     );
     expect(told.parked).toBe(true);
-    const suits = told.stored.find(
-      ({ name }: Row) => name === "EVA suit locker",
-    );
+    const suits = told.stored.find(({ name }: Row) => name === "Suit locker");
     expect(Object.keys(suits.goods).length).toBeGreaterThan(0);
 
     const elsewhere = () =>

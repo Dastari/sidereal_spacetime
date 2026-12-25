@@ -357,6 +357,8 @@ export function hullOutward(
 export interface ShipWoundLayer {
   /** The row of the ship. Says if the picture changed since the last call; call it every frame. */
   set(wounds: string, now?: number): boolean;
+  /** Which hull is shown now. The simple one of a far ship lies elsewhere than the full one (#1458). */
+  setHull(shown: string): void;
   setView(view: "deck" | "flight"): void;
   setEnabled(enabled: boolean): void;
   dispose(): void;
@@ -377,7 +379,10 @@ export function createShipWoundLayer(
   let view = options.view ?? "flight",
     enabled = true,
     changed = false,
+    shown = "",
     wanted: string | undefined;
+  /** Where the holes lie on each hull that was shown. */
+  const spots = new Map<string, { at: Vector3; turn: Quaternion }>();
   let wounds: Wounds = { holes: [], lost: [] };
   const hull = prefabEvaModel(doc, catalog);
   const node = new TransformNode("ship-wounds", scene);
@@ -423,6 +428,16 @@ export function createShipWoundLayer(
       at: Vector3.TransformCoordinates(hit.pickedPoint, back),
       normal: Vector3.Dot(n, along) > 0 ? n.negate() : n,
     };
+  }
+  function putHole(id: string, spot: { at: Vector3; turn: Quaternion }) {
+    let mesh = placed.get(id);
+    if (!mesh) {
+      mesh = instance(sourcesOf(scene).hole, `${node.name}:${id}`);
+      placed.set(id, mesh);
+    }
+    mesh.position.copyFrom(spot.at);
+    mesh.rotationQuaternion!.copyFrom(spot.turn);
+    return mesh;
   }
   /** Looks at the surface in the middle and around it, one look at each call; true when it is there. */
   function placeHole(id: string, x: number, y: number) {
@@ -473,18 +488,14 @@ export function createShipWoundLayer(
         if (up > 0 && up < 0.35) spot.at.addInPlace(spot.normal.scale(up));
       }
       if (++look < 7) return false;
-      const mesh = instance(sourcesOf(scene).hole, `${node.name}:${id}`);
-      mesh.position = spot!.at.add(spot!.normal.scale(0.02));
-      Quaternion.FromUnitVectorsToRef(
-        Vector3.Forward(),
-        spot!.normal,
-        mesh.rotationQuaternion!,
-      );
-      mesh.rotationQuaternion!.multiplyInPlace(
+      const turn = new Quaternion();
+      Quaternion.FromUnitVectorsToRef(Vector3.Forward(), spot!.normal, turn);
+      turn.multiplyInPlace(
         Quaternion.RotationAxis(Vector3.Forward(), seed * Math.PI * 2),
       );
-      mesh.scaling.setAll(0.85 + 0.45 * seed);
-      placed.set(id, mesh);
+      const lies = { at: spot!.at.add(spot!.normal.scale(0.02)), turn };
+      spots.set(`${shown}|${id}`, lies);
+      putHole(id, lies).scaling.setAll(0.85 + 0.45 * seed);
       return true;
     };
   }
@@ -544,7 +555,7 @@ export function createShipWoundLayer(
   };
   /** One look for a surface in each frame, so that a salvo never holds up the picture. */
   let queue: (() => boolean)[] = [];
-  function plan(news: ReadonlySet<string>, now: number) {
+  function plan(news: ReadonlySet<string>, now: number, moved = false) {
     const keep = new Set([
       ...wounds.holes.map(idOf.hole),
       ...wounds.lost.map(idOf.lost),
@@ -561,8 +572,11 @@ export function createShipWoundLayer(
       if (!placed.has(id)) placeStump(id, lost, news.has(id), now);
     }
     for (const hole of wounds.holes) {
-      const id = idOf.hole(hole);
-      if (!placed.has(id)) queue.push(placeHole(id, hole[0], hole[1]));
+      const id = idOf.hole(hole),
+        known = moved && placed.has(id) && spots.get(`${shown}|${id}`);
+      if (known) putHole(id, known);
+      else if (moved || !placed.has(id))
+        queue.push(placeHole(id, hole[0], hole[1]));
     }
   }
   const show = () => node.setEnabled(enabled);
@@ -617,9 +631,18 @@ export function createShipWoundLayer(
       changed = false;
       return result;
     },
+    setHull(next) {
+      if (next === shown) return;
+      shown = next;
+      if (!placed.size && !queue.length) return;
+      // The old place is seen until the new one is found.
+      plan(new Set(), 0, true);
+      changed = true;
+    },
     setView(next) {
       if (next === view) return;
       view = next;
+      spots.clear();
       clear();
       plan(new Set(), 0);
       changed = true;

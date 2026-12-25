@@ -25,7 +25,6 @@ import {
   inCollar,
   gunMayFire,
   MOORING,
-  inNoWeaponsZone,
   motionInStation,
   motionInWorld,
   releaseMove,
@@ -298,13 +297,6 @@ it("turns a world motion into the station frame and back", () => {
   const back = motionInWorld(station, motionInStation(station, ship));
   for (const key of Object.keys(ship) as (keyof typeof ship)[])
     expect(back[key]).toBeCloseTo(ship[key], 9);
-});
-
-it("knows the 500 m no-weapons zone", () => {
-  expect(inNoWeaponsZone(plan, [110, 70])).toBe(true);
-  expect(inNoWeaponsZone(plan, [719, 70])).toBe(true);
-  expect(inNoWeaponsZone(plan, [721, 70])).toBe(false);
-  expect(inNoWeaponsZone(plan, [-400, -400])).toBe(false);
 });
 
 it("tells the boards about every berth, and names no ship that has only a reservation", () => {

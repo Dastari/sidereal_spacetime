@@ -31,12 +31,17 @@ export interface ResearchView extends Omit<ShopFront, "balance"> {
     readonly needs: readonly ResearchNeed[];
     readonly takesMs: number;
   };
-  readonly make: { readonly takesMs: number; readonly level: number };
+  readonly make: { readonly takesMs: number };
+  readonly level: number;
   readonly blueprints: readonly {
     readonly id: string;
     readonly name: string;
     readonly picture: InventoryDefinition;
     readonly known: boolean;
+    /** The desk studies it now. */
+    readonly studying?: boolean;
+    /** Level of the pieces this character makes. */
+    readonly makes: number;
     /** The piece that a study takes apart, "Ridgeline Boots, level 8". */
     readonly spare?: { readonly itemId: string; readonly text: string };
     readonly pieces: readonly {
@@ -188,6 +193,16 @@ export function createResearchDesk(
               ? palette.red
               : palette.gold,
         ) + GAP;
+    if (!job && !view.blueprints.some((b) => b.known))
+      y +=
+        line(
+          ui,
+          { x: r.x + 2, y: y + 6, w: r.w - 4, h: 0 },
+          "Take one spare piece of a set apart here, and you can make the whole set from then on." +
+            (view.blueprints.some((b) => b.spare)
+              ? ""
+              : " Crates in asteroid fields and wrecks of warships have such pieces."),
+        ) + GAP;
     for (const b of view.blueprints) {
       const at = row(ROW, b.picture),
         text = (t: string, dy: number, color: string = palette.muted) =>
@@ -199,7 +214,14 @@ export function createResearchDesk(
       });
       if (b.known) {
         text("You have this blueprint", 42, palette.green);
-        text(`Your pieces come out at level ${view.make.level}`, 64);
+        const above = b.makes > view.level;
+        text(
+          above
+            ? `Pieces come out at level ${b.makes}, too high for you yet`
+            : `Pieces come out at level ${b.makes}`,
+          64,
+          above ? palette.gold : palette.muted,
+        );
         const shown = open === b.id;
         drawButton(
           ui,
@@ -249,6 +271,11 @@ export function createResearchDesk(
           }
         continue;
       }
+      if (b.studying) {
+        text("On the desk now", 42, palette.blue);
+        text("Collect it above when it is ready", 64);
+        continue;
+      }
       const { needs, takesMs } = view.study,
         block = b.spare
           ? researchBlock(view, needs)
@@ -260,7 +287,11 @@ export function createResearchDesk(
         42,
         b.spare ? palette.gold : palette.muted,
       );
-      text(`${needText(needs)}, ${workTime(takesMs)}`, 64);
+      text(
+        `${needText(needs)}, ${workTime(takesMs)}`,
+        64,
+        b.spare && short(needs) ? palette.gold : palette.muted,
+      );
       drawButton(
         ui,
         `research-study-${b.id}`,
@@ -275,6 +306,11 @@ export function createResearchDesk(
           description: b.spare
             ? `Take ${b.spare.text} apart to learn the ${b.name} set`
             : `Study the ${b.name} set`,
+          confirmation: b.spare && {
+            title: `Take ${b.spare.text} apart?`,
+            message: `It is gone for good. In ${workTime(takesMs)} you know how to make every piece of the ${b.name} set.`,
+            accept: "Take it apart",
+          },
         },
       );
     }

@@ -59,6 +59,8 @@ type Rows = {
 interface Sample {
   row: SharedMotion;
   receivedAtMs: number;
+  /** How it stands once this sample is reached. */
+  rest?: SharedMotion & { stale: boolean };
 }
 const TABLES: readonly SharedWorldTable[] = [
   "shipMotion",
@@ -444,7 +446,11 @@ export class SharedWorldStore {
     if (!row || !buffer?.length) return undefined;
     const latest = buffer[buffer.length - 1],
       elapsed = Math.max(0, atMs - latest.receivedAtMs),
-      target = Math.min(0, (elapsed - delayMs) / 50);
+      target = Math.min(0, (elapsed - delayMs) / 50),
+      stale = elapsed > 1000,
+      // Planets and stars stand still, and every frame asks for all of them.
+      rests = table === "bodyMotion" && target === 0;
+    if (rests && latest.rest?.stale === stale) return latest.rest;
     let left = buffer[0],
       right = left;
     for (let i = 1; i < buffer.length; i++) {
@@ -458,7 +464,7 @@ export class SharedWorldStore {
         end > start
           ? Math.max(0, Math.min(1, (target - start) / (end - start)))
           : 0;
-    return {
+    const pose = {
       ...row,
       x: left.row.x + (right.row.x - left.row.x) * alpha,
       y: left.row.y + (right.row.y - left.row.y) * alpha,
@@ -466,8 +472,10 @@ export class SharedWorldStore {
       vy: left.row.vy + (right.row.vy - left.row.vy) * alpha,
       heading: shortAngle(left.row.heading, right.row.heading, alpha),
       omega: left.row.omega + (right.row.omega - left.row.omega) * alpha,
-      stale: elapsed > 1000,
+      stale,
     };
+    if (rests) latest.rest = Object.freeze(pose);
+    return pose;
   }
   dispose(): void {
     if (this.disposed) return;
