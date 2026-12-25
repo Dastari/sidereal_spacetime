@@ -586,10 +586,11 @@ function dirtySystemsAndFlight(
  * gone. Runs after the lines are written: a refusal undoes them. */
 function settleLineMaterial(
   ctx: Context,
-  actor: NonNullable<ReturnType<typeof activeCharacterFor>>,
+  { id }: { id: string },
   shipId: string,
 ) {
-  const state = ctx.db.shipServiceGraphState.shipId.find(shipId),
+  const actor = ctx.db.character.id.find(id)!,
+    state = ctx.db.shipServiceGraphState.shipId.find(shipId),
     instance = ctx.db.constructionInstance?.id.find(shipId),
     binding = instance && prefabBindingOf(instance);
   if (!state || !binding) return;

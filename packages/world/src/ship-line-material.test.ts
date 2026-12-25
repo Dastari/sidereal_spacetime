@@ -65,7 +65,7 @@ it("a line costs material by the metre, all of it comes back, and the standard l
           routes.length ? standard.feedthroughs : [],
         ),
         expectedGraphRevision:
-          db().shipServiceGraphState.shipId.find(shipId)?.revision ?? 0n,
+          ctx.db.shipServiceGraphState.shipId.find(shipId)?.revision ?? 0n,
         operationId: `lay-${++ops}`,
       }),
     );
