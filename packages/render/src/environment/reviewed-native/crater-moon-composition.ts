@@ -199,11 +199,11 @@ type MoonRecipe = {
 };
 /** What grows, erupts or erodes on a moon. The same few rocks of its own kit. */
 const CHARACTER = {
-  "solid-moon-craters": { rise: 0.8, ledges: 0.56, tall: 1.2, seams: 1 },
+  "solid-moon-craters": { rise: 0.8, ledges: 0.56, tall: 1.05, seams: 1 },
   // Steep young cones over the faults, with the caldera of the small crater.
-  "volcanic-moon-craters": { rise: 1.7, ledges: 0.4, tall: 1.5, seams: 2 },
+  "volcanic-moon-craters": { rise: 1.7, ledges: 0.4, tall: 1.2, seams: 2 },
   // Chimneys stand together where the crust leaks.
-  "toxic-moon-craters": { rise: 1, ledges: 0.3, tall: 2, seams: 2 },
+  "toxic-moon-craters": { rise: 1, ledges: 0.3, tall: 1.4, seams: 2 },
   "hybrid-moon-craters": { rise: 0.75, ledges: 0.7, tall: 0.9, seams: 0 },
 } as const;
 export type CraterMoonLayout = keyof typeof CHARACTER;

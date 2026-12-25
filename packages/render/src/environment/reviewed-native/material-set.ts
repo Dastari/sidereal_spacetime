@@ -219,9 +219,9 @@ export async function createReviewedMaterialSet(
 /** The pictures of the moons are shades of clay. These tints give each its own
  * place beside its planet; the dark insides of the craters keep theirs (#240). */
 const MOON_COLOURS: Record<string, readonly [number, number, number]> = {
-  "desert-moon-1": [1.5, 0.66, 0.6],
+  "desert-moon-1": [1.45, 0.52, 0.44],
   "desert-moon-2": [1.6, 1.12, 0.62],
-  "rocky-moon-2": [1.45, 1.12, 1.02],
+  "rocky-moon-2": [1.75, 1.16, 0.66],
   "gas-giant-moon-1": [1.3, 0.92, 1.45],
   "gas-giant-moon-2": [0.82, 1.08, 1.75],
   "gas-giant-moon-3": [1.24, 0.94, 1.5],

@@ -332,7 +332,7 @@ class NativeGeology extends MaterialPluginBase {
         ${f} geoBand = abs(fract(${stone}.y*2.32 + ${stone}.x*.22 + dot(geoLayer,${v}(.32,-.26,.38)) + 0.05*duneBend0.x + 0.03*duneBend1.y)-.5);
         ${f} geoSediment = 1.0-smoothstep(.10,.17,geoBand);
         ${f} geoCrest = duneFade0 * smoothstep(0.55,0.98,duneSlope0) + 0.6 * duneFade1 * smoothstep(0.55,0.98,duneSlope1);
-        finalDiffuse *= mix(${v}(0.65,0.195,0.61),${v}(1.5,0.86,0.44),geoTop)
+        finalDiffuse *= mix(${v}(0.65,0.195,0.61),${v}(1.56,0.82,0.38),geoTop)
           * mix(${v}(1.0),${v}(0.74,0.19,0.2),geoSediment)
           * (1.02 + geoGrain * 0.3 + 0.2 * geoCrest);
         finalDiffuse *= ${v}(1.0) - gullyCut * ${v}(0.72,0.95,0.84);
@@ -356,10 +356,10 @@ class NativeGeology extends MaterialPluginBase {
         ${f} geoWall = 1.0 - smoothstep(0.42,0.87,${stone}.w);
         ${vec} geoVein = abs(fract(${stone}.xyz * ${v}(2.2,3.5,2.8) + ${stone}.yzx) - ${v}(0.5));
         ${f} geoOre = smoothstep(0.41,0.69,dot(geoVein,${v}(-0.57,0.95,0.82)) + 0.09*geoGrain);
-        finalDiffuse *= ${v}(1.34,1.10,1.23)*(0.8 + geoGrain*0.36 + 0.4 * geoLip - 0.34 * geoPit);
-        finalDiffuse *= max(${v}(0.0), ${v}(1.0) + geoBlockTone * ${v}(0.6,0.56,0.44)
-          + geoLitLip * ${v}(0.6,0.56,0.7) - geoFoot * ${v}(0.7,0.7,0.55));
-        finalDiffuse *= mix(${v}(1.85,1.28,1.04),${v}(0.4,0.47,1.12),geoMare);
+        finalDiffuse *= ${v}(1.34,1.10,1.23)*(0.8 + geoGrain*0.36 + 0.55 * geoLip - 0.5 * geoPit);
+        finalDiffuse *= max(${v}(0.0), ${v}(1.0) + geoBlockTone * ${v}(0.84,0.8,0.62)
+          + geoLitLip * ${v}(0.84,0.76,0.9) - geoFoot * ${v}(0.95,0.95,0.75));
+        finalDiffuse *= mix(${v}(2.05,1.2,0.8),${v}(0.34,0.42,1.12),geoMare);
         finalDiffuse *= ${v}(1.0) + (pitRim0 + pitRim1) * ${v}(0.8,0.72,0.8) - (pitFloor0 + 0.8 * pitFloor1) * ${v}(0.62,0.6,0.42);
         finalEmissive += ${v}(0.024,0.019,0.036) * geoLip * smoothstep(0.0,0.37,geoGrain);
         finalEmissive += ${v}(0.93,0.072,0.003) * geoWall * geoOre * smoothstep(0.93,1.005,length(${stone}.xyz));

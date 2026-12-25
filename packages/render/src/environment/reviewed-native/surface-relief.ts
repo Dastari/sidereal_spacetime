@@ -26,22 +26,25 @@ export function surfaceRelief(kind: SurfaceRelief, wgsl: boolean) {
     ${vec} ${name} = abs(${name}Side);
     ${vec} ${name}Sign = sign(${name}Side);`;
 
-  // One crater in some cells of a lattice through the ball. The surface cuts
-  // it higher or lower, so the holes differ in width without a second hash.
-  // Flat walls of a cut cube suit the blocks around it.
+  // One crater in some cells of a lattice through the unit ball, where its
+  // middle lies close to the ground. It is cut along the radius, so relief
+  // does not change its outline. Flat walls suit the blocks around it.
   const crater = ({ perUnit, offset, share }: Craters, n: number) => `
-    ${vec} pitAt${n} = landAt * ${perUnit.toFixed(1)} + ${v}(${offset});
+    ${vec} pitAt${n} = pitDirection * ${perUnit.toFixed(1)} + ${v}(${offset});
     ${vec} pitCell${n} = floor(pitAt${n});
     ${f} pitDice${n} = fract(dot(pitCell${n},pitCell${n}.yzx*${v}(0.36,0.92,0.58) + ${v}(0.49,0.277,0.713)));
     ${vec} pitJitter${n} = fract(pitDice${n} * ${v}(7.31,13.7,23.9)) - ${v}(0.5);
-    ${f} pitWide${n} = 0.2 + 0.1 * fract(pitDice${n} * 41.3);
-    ${vec} pitTo${n} = fract(pitAt${n}) - ${v}(0.5) - pitJitter${n} * 0.28;
+    ${f} pitWide${n} = 0.2 + 0.12 * fract(pitDice${n} * 41.3);
+    ${vec} pitAway${n} = fract(pitAt${n}) - ${v}(0.5) - pitJitter${n} * 0.18;
+    ${f} pitDeep${n} = dot(pitAway${n},pitDirection);
+    ${vec} pitTo${n} = pitAway${n} - pitDirection * pitDeep${n};
     ${vec} pitFrom${n} = abs(pitTo${n});
     ${f} pitMost${n} = max(pitFrom${n}.x,max(pitFrom${n}.y,pitFrom${n}.z));
     ${f} pitSum${n} = 0.6 * (pitFrom${n}.x + pitFrom${n}.y + pitFrom${n}.z);
     ${f} pitOut${n} = max(pitMost${n},pitSum${n}) / pitWide${n};
     ${vec} pitWay${n} = sign(pitTo${n}) * mix(step(${v}(pitMost${n}),pitFrom${n}),${v}(0.6),step(pitMost${n},pitSum${n}));
     ${f} pitThere${n} = step(${(1 - share).toFixed(2)},fract(pitDice${n} * 31.7)) *
+      (1.0 - smoothstep(0.2,0.3,abs(pitDeep${n}))) *
       (1.0 - smoothstep(0.06,0.14,length(fwidth(pitAt${n}))));
     ${f} pitFloor${n} = (1.0 - smoothstep(0.42,0.74,pitOut${n})) * pitThere${n};
     ${f} pitRim${n} = smoothstep(0.7,0.84,pitOut${n}) * (1.0 - smoothstep(0.88,1.04,pitOut${n})) * pitThere${n};
@@ -88,7 +91,7 @@ export function surfaceRelief(kind: SurfaceRelief, wgsl: boolean) {
   `;
   const forms = {
     craters: {
-      code: CRATERS.map(crater).join(""),
+      code: `${vec} pitDirection = normalize(landAt);${CRATERS.map(crater).join("")}`,
       tilt: CRATERS.map((_, n) => `pitSlope${n}`).join(" + "),
     },
     dunes: {
