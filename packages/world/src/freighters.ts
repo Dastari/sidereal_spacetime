@@ -235,6 +235,8 @@ function wayOf(db: Db, place: Place, course: Course) {
   for (const row of db.transitGateStructure.by_system.filter(host.systemId))
     if (
       row.destinationSystemId !== host.systemId &&
+      // The road of the haulers, not the one that nobody talks about.
+      db.stationPlanHost.stationId.find(`${row.gateId}-1`)?.stage !== "found" &&
       (!gate || apart(row, host) < apart(gate, host))
     )
       gate = row;

@@ -6413,6 +6413,13 @@ export const StationEconomy = __t.object("StationEconomy", {
 });
 export type StationEconomy = __Infer<typeof StationEconomy>;
 
+export const StationFound = __t.object("StationFound", {
+  key: __t.string(),
+  stationId: __t.string(),
+  foundMicros: __t.u64(),
+});
+export type StationFound = __Infer<typeof StationFound>;
+
 export const StationFreight = __t.object("StationFreight", {
   id: __t.string(),
   characterId: __t.string(),

@@ -16,6 +16,7 @@ import { prefabById } from "@sidereal/content/prefabs";
 import { SHARED_SYSTEM_MAX_TOTAL_SHIPS } from "@sidereal/content/shared-system";
 import { SHIP_AMMO_DEFINITIONS } from "@sidereal/content/ship-ammunition";
 import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
+import { WILD_GATES } from "@sidereal/content/wild-gates";
 import { canNavigate, ROCK_ROOM_M } from "@sidereal/sim/autopilot";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { levelProgress } from "@sidereal/sim/progression";
@@ -83,6 +84,7 @@ type BaseRow = Infer<typeof pirateBase.rowType>;
 type Fix = { x: number; y: number };
 
 const GREGALE = ACUBENS.map.bodies.find(({ name }) => name === "Gregale")!;
+const WILD_GATE = WILD_GATES[1];
 /** All figures are a proposal. A base in the first system, where beginners live, needs a station whose
  * patrol comes to help, and spares whoever has not reached a level. */
 export const PIRATE_BASES: readonly (Fix & {
@@ -100,6 +102,14 @@ export const PIRATE_BASES: readonly (Fix & {
     /** The middle of the area it watches: free space behind the ice rocks, with their far half. */
     x: GREGALE.x + 60,
     y: GREGALE.y + 2050,
+    prefabId: "rj.s.jackal-plan",
+  },
+  {
+    id: "alisio",
+    systemId: ACUBENS.id,
+    /** In front of the wild gate at Alisio (#248), beyond the room that a gate keeps quiet. */
+    x: WILD_GATE.x + Math.sin(WILD_GATE.heading) * 1400,
+    y: WILD_GATE.y - Math.cos(WILD_GATE.heading) * 1400,
     prefabId: "rj.s.jackal-plan",
   },
   {

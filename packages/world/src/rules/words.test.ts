@@ -57,6 +57,7 @@ beforeEach(() => {
     ruleReceipt: table("id", mine),
     factionStance: table("key"),
     stationTester: table("owner"),
+    stationFound: table("key", { by_station: "stationId" }),
     stationBerthClaim: table("shipId", { by_station: "stationId" }),
     lawCase: table("characterId"),
     ruleHealth: table("definition"),
@@ -182,6 +183,14 @@ const ASKED: {
     { is: "alarm" },
     () => raiseAlarm(w.ctx, STATION, { deck: 2, x: 0, y: 0 }),
   ],
+  "unknown-place": [
+    { is: "unknown-place", place: "wild-gates" },
+    () =>
+      w.db.stationPlanHost.insert({
+        ...w.db.stationPlanHost.stationId.find(STATION),
+        ...{ stationId: "wild-gate-bise-1", stage: "found" },
+      }),
+  ],
   tester: [
     { is: "tester" },
     () => w.db.stationTester.insert({ owner: body().owner }),
@@ -216,4 +225,9 @@ test("a rule takes things, forgets, and raises the alarm where the player stands
   expect(w.db.personNote.id.find(noteKey(PERSON, "c1", "met"))).toBeUndefined();
   run({ do: "raise-alarm" });
   expect(alarmOn(w.ctx, STATION)).toMatchObject({ room: "atrium" });
+  // Whoever was told of a hidden place knows it, and is not told again.
+  ASKED["unknown-place"][1]();
+  run({ do: "tell-place", place: "wild-gates" });
+  const { unknownPlace } = factsOf(w.ctx, "c1", STATION, PERSON);
+  expect(unknownPlace!("wild-gates")).toBe(false);
 });
