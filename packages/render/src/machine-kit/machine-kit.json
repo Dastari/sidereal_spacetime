@@ -1,6 +1,6 @@
 {
   "schema": "sidereal.machine-kit/1",
-  "revision": "r002",
+  "revision": "r003",
   "pieces": {
     "reactor.lg": {
       "file": {

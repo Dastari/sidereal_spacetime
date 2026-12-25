@@ -33676,7 +33676,7 @@
       ]
     },
     {
-      "path": "assets/ci/machine-kit-r002-lfs.tar.xz",
+      "path": "assets/ci/machine-kit-r003-lfs.tar.xz",
       "bytes": 14244,
       "sha256": "4af39be3f29ffd30f56da93cbfaaaed02565baafeae545816c3b61f1ed76006f",
       "status": "provisional, not owner-approved; CI-only runtime fixtures",
