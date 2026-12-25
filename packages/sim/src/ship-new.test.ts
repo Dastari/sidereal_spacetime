@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { addBill, type shipMaterials } from "@sidereal/content/ship-materials";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import {
+  prefabStats,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
 import { shipRoomStamp } from "@sidereal/content/ship-room-stamps";
 import {
   bridgeStampId,
@@ -135,6 +138,8 @@ describe("a new ship from an empty plan (#1491)", () => {
       expect(missing(ship)).toEqual(still);
     }
     expect(shipBuildProblems(ship, catalog)).toEqual([]);
+    // One person flies it, and there is no bed (#1644).
+    expect(prefabStats(ship, catalog)).toMatchObject({ crew: 1, beds: 0 });
     // A ship that can fly does not get worse again.
     const { document } = editVessel(ship, [{ do: "remove", id: "n-r" }], {
       catalog,
