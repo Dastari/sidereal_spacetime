@@ -126,6 +126,7 @@ import {
   type CharacterCosmetics,
   type CrewStatus,
 } from "./character-sheet";
+import { wornComparison } from "./item-compare";
 import {
   drawItemTooltip,
   itemCategory,
@@ -2841,6 +2842,9 @@ export function createInventoryUI(
       icon: iconOf(state, item),
       weapon: weaponDefinitionOf(item),
       itemId: item.id,
+      compare: item.equipmentSlot
+        ? undefined
+        : wornComparison(item, state.items),
       quantity: item.quantity,
       hints: !acts
         ? undefined

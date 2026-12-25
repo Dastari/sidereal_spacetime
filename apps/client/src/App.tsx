@@ -999,6 +999,10 @@ export default function App({
             closeServicePanel,
             invalidate,
             fixture.current?.label === "Damage board" ? "board" : "setup",
+            () =>
+              String(
+                inventoryView(connection, live.current.ready)?.revision ?? 0,
+              ),
           );
         case "machine":
           return openMachineService(
@@ -2566,6 +2570,8 @@ export default function App({
             c.db.ownSkills.iter(),
             c.db.ownTalents.iter(),
             abilityClock.current.read(actor.id, c.db.ownAbilities.iter()),
+            undefined,
+            c.db.ownArenaPrizes.iter(),
           )
         : undefined,
     markerTarget,

@@ -1,10 +1,11 @@
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
+  ABILITY_RULES,
   EXPERIENCE,
   SKILL_IDS,
   type SkillId,
 } from "@sidereal/content/progression";
 import type { ProgressState } from "@sidereal/canvas-ui";
-import { ABILITY_RULES } from "@sidereal/content/progression";
 import { abilityOf } from "@sidereal/sim/abilities";
 
 interface ProgressRow {
@@ -29,6 +30,7 @@ export function progressState(
   talents: Iterable<{ node: string }>,
   abilities: ProgressState["abilities"] = undefined,
   nowMs = Date.now(),
+  prizes: Iterable<{ definitionId: string }> = [],
 ): ProgressState | undefined {
   const row = [...rows].find((r) => r.characterId === characterId);
   if (!row) return undefined;
@@ -45,6 +47,7 @@ export function progressState(
     owned: [...talents].map((t) => t.node).sort(),
     abilities,
     dayBonusLeft: Math.max(0, EXPERIENCE.dailyBonus - paidToday),
+    prizes: [...prizes].map((p) => inventoryDefinition(p.definitionId).name),
     gain: row.gainSequence
       ? {
           sequence: Number(row.gainSequence),

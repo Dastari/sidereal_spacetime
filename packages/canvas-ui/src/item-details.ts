@@ -1,3 +1,4 @@
+import { armorRatingForDefinition } from "@sidereal/content/armor-rating";
 import { gunLookText } from "@sidereal/content/gun-looks";
 import { silencerItem } from "@sidereal/content/silencers";
 import { shipCoverItem } from "@sidereal/content/ship-covers";
@@ -374,6 +375,12 @@ export function itemDetails(
                     ["Payload", d.storage.maxMassKg + " kg"],
                   ]
                 : []));
+  const stops =
+    d.equipSlot && !d.category
+      ? armorRatingForDefinition(d.id, d.equipSlot)
+      : 0;
+  if (stops)
+    values.push(["Stops of a hit", `${Number((stops * 100).toFixed(1))}%`]);
   const size = shipPartSize(d.id);
   if (size)
     values.push(
@@ -440,7 +447,20 @@ function itemRollText(
     }),
   };
 }
+/** The worn item it would replace, and what would change. */
+export interface ItemComparison {
+  readonly name: string;
+  readonly rows: readonly {
+    readonly label: string;
+    readonly before: string;
+    readonly value: string;
+    readonly tone: "neutral" | "success" | "danger";
+  }[];
+}
+/** Lines of a comparison in the card; the shop shows them all. */
+const COMPARED = 6;
 export interface ItemCardOptions {
+  readonly compare?: ItemComparison;
   /** The item itself. Without it the card shows the model only. */
   readonly itemId?: string;
   /** Its roll, where it is not one of the player's items. */
@@ -553,7 +573,9 @@ export function itemCard(
     ),
   ];
   const effectsH = effects.length ? effects.length * 21 + 13 : 0;
-  const factsH = Math.ceil(facts.length / columns) * 43 + 5;
+  const compared = options.compare?.rows.slice(0, COMPARED) ?? [];
+  const compareH = options.compare ? compared.length * 21 + 34 : 0;
+  const factsH = Math.ceil(facts.length / columns) * 43 + 5 + compareH;
   const hintsH = options.hints?.length ? 35 : 0;
   // A split card has no line under the effects.
   const leftH = headH + 13 + effectsH - (split && effectsH ? 13 : 0);
@@ -640,6 +662,33 @@ export function itemCard(
           width: w,
         });
       });
+      if (options.compare) {
+        let cy = y + factsH - compareH + 6;
+        drawText(
+          ui,
+          (compared.length ? "Instead of your " : "As good as your ") +
+            nameText(options.compare.name),
+          x,
+          cy,
+          { size: 14, color: palette.muted, width: inner },
+        );
+        cy += 23;
+        for (const row of compared) {
+          const color = row.tone === "success" ? palette.green : palette.red;
+          drawText(ui, row.label, x, cy, {
+            size: 15,
+            color,
+            width: inner * 0.55,
+          });
+          drawText(ui, `${row.before} → ${row.value}`, x + inner, cy, {
+            size: 15,
+            color,
+            align: "right",
+            width: inner * 0.45,
+          });
+          cy += 21;
+        }
+      }
       y += factsH;
       rule();
       for (const line of about) {

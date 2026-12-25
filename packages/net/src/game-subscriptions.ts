@@ -128,6 +128,7 @@ export const GAME_VIEW_KEYS = [
   "visibleWatchingCameras",
   "visibleFactoryLines",
   "arenaBoard",
+  "ownArenaPrizes",
   "ownTestItems",
   "visibleRackSlots",
   "visibleStationDoors",

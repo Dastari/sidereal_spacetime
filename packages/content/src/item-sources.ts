@@ -4,10 +4,12 @@
  * by its family; `item-sources.test.ts` fails when something has no origin. Places stay general:
  * what players should find out for themselves is "Not told".
  */
+import { arenaPrize } from "./arena-prizes";
 import { isContraband } from "./contraband";
 import type { Bill, Facility } from "./industry-core";
 import { inventoryDefinition } from "./inventory";
 import { manufacturingCatalog } from "./manufacturing";
+import { uniqueQuality } from "./item-rolls";
 import { isFound } from "./never-made";
 import { shipPart } from "./ship-part-items";
 import { STATION_SHOPS, shopOffers, stationShop } from "./station-shops";
@@ -79,8 +81,15 @@ export function itemSources(d: Thing): readonly ItemSource[] {
     else if (source) sources.push({ kind: "mined", from: source });
   }
   if (isContraband(d.id)) sources.push({ kind: "found", where: "Not told" });
+  else if (arenaPrize(d.id))
+    sources.push({ kind: "found", where: "Won from the drones in an arena" });
   else if (isFound(d.id))
-    sources.push({ kind: "found", where: "Won or given, never made" });
+    sources.push({
+      kind: "found",
+      where: uniqueQuality(d.id)
+        ? "Won or given, never made"
+        : "Crates in asteroid fields and wrecks of warships",
+    });
   const part = shipPart("part." + d.id) ? "part." + d.id : d.id,
     shops = shopsWith(part),
     reason = ONLY_FROM_SHOPS[d.id];
