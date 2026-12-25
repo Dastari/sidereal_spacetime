@@ -2,8 +2,9 @@
  * What a jump gate looks like and where ships wait at it (#248). The server runs the same sequence for
  * every gate; another look is another entry here. Proposal, not owner-approved: only testers see gates.
  *
- * The frame of a gate: its middle is (0, 0) and ships fly through along +y. They wait at -y and come out
- * of the other gate at +y, so those who arrive never meet those who wait.
+ * The frame of a gate: its middle is (0, 0) and ships fly in along +y. A gate has one front, at -y (owner,
+ * 25 December 2026): ships go in there, and come out there the other way round, so that a ship that has
+ * arrived turns round and flies straight back in. Everybody keeps right, see `GATE_LANE_M`.
  */
 import halves from "./station-gate-halves.v1.json";
 import ring from "./station-gate-ring.v1.json";
@@ -31,9 +32,10 @@ export interface GateLook {
   startM: number;
   /** The light that opens, and how far it reaches along the way. */
   light: {
-    /** `rings`: light runs from ring to ring, and the way out opens in the last one. */
+    /** `rings`: light runs from ring to ring into the last one. For a ship that comes out it runs the
+     * other way, and the first one opens. */
     kind: "curtain" | "rings";
-    /** Ships go into the light and come out of it here, metres along the way. */
+    /** Ships go into the light here, metres along the way, and come out of it as far before the middle. */
     atM: number;
     /** The gate needs this time to bring the ship from its place into the light. */
     pullS: number;
@@ -43,11 +45,11 @@ export interface GateLook {
     charging: string;
     open: string;
   };
-  /** Lamps beside the way, from the gate outwards, for x < 0; the other side is the mirror of it. */
-  lamps: { entry: readonly StationPoint[]; exit: readonly StationPoint[] };
-  /** Posts at both ends of the way, for x < 0. */
+  /** Lamps beside the way in front, from the gate outwards, for x < 0; the other side is the mirror of it. */
+  lamps: readonly StationPoint[];
+  /** Posts, for x < 0: at the end of the way in front, and at the back, where nobody goes in. */
   posts: readonly StationPoint[];
-  /** Here ships wait, and here the gate lets go of those that came out: metres from the middle. */
+  /** Here ships wait, and here the gate lets go of those that came out: metres before the middle. */
   waitM: number;
   outM: number;
   /** The gate takes ships up to this distance, with the bow this near to the way (degrees). */
@@ -63,10 +65,11 @@ const WATCH_FARES: GateFares = { XS: 0, S: 0, M: 100, L: 300, XL: 300 };
 
 const HALVES = halves as unknown as StationPlan,
   RING_LINE = ring as unknown as StationPlan;
-const lampRow = (side: 1 | -1): StationPoint[] =>
-  [0, 1, 2, 3, 4].map((i) => [-26 - i, side * (30 + i * 13)]);
-const ringLamps = (side: 1 | -1): StationPoint[] =>
-  [0, 1, 2, 3].map((i) => [-26, side * (108 + i * 14)]);
+const lampRow = [0, 1, 2, 3, 4].map((i): StationPoint => [
+    -26 - i,
+    -(30 + i * 13),
+  ]),
+  ringLamps = [0, 1, 2, 3].map((i): StationPoint => [-26, -(108 + i * 14)]);
 
 const BEACON = "roof.equip.beacon.xxl",
   PYLON = "platform.pylon.roof";
@@ -128,7 +131,7 @@ export const GATE_LOOKS: Readonly<Record<string, GateLook>> = {
       charging: "#ff9e1f",
       open: "#29a8ff",
     },
-    lamps: { entry: lampRow(-1), exit: lampRow(1) },
+    lamps: lampRow,
     posts: [
       [-34, -92],
       [-34, 92],
@@ -176,7 +179,7 @@ export const GATE_LOOKS: Readonly<Record<string, GateLook>> = {
       charging: "#ff9e1f",
       open: "#59bbff",
     },
-    lamps: { entry: ringLamps(-1), exit: ringLamps(1) },
+    lamps: ringLamps,
     posts: [
       [-34, -172],
       [-34, 172],
