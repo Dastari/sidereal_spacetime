@@ -36,6 +36,12 @@ function fakeDb(rows: {
     carried: boolean;
   }[];
   ownInventoryState?: { revision: bigint }[];
+  ownRearmStation?: {
+    shipId: string;
+    stationId: string;
+    stationName: string;
+  }[];
+  ownCharacterWallet?: { credits: bigint }[];
 }) {
   return {
     ownShipPropellant: { iter: () => rows.ownShipPropellant ?? [] },
@@ -44,6 +50,10 @@ function fakeDb(rows: {
     ownInventoryItems: { iter: () => rows.ownInventoryItems ?? [] },
     ownInventoryContainers: { iter: () => rows.ownInventoryContainers ?? [] },
     ownInventoryState: { iter: () => rows.ownInventoryState ?? [] },
+    ownRearmStation: { iter: () => (rows.ownRearmStation ?? []).values() },
+    ownCharacterWallet: {
+      iter: () => (rows.ownCharacterWallet ?? []).values(),
+    },
   } as unknown as DbConnection["db"];
 }
 
@@ -159,10 +169,17 @@ test("buildShipFuelState prefers carried fuel canisters and computes plain-words
   const guest = buildShipFuelState(
     fakeDb({
       ownShipPropellant: [{ shipId: "ship-2", remainingL: 10, capacityL: 100 }],
+      ownRearmStation: [
+        { shipId: "ship-2", stationId: "s", stationName: "Keystone" },
+      ],
+      ownCharacterWallet: [{ credits: 70n }],
     }),
     { shipId: "ship-2", owned: false },
   );
   expect(guest.refusal).toBe("Not your ship");
+  expect(guest.sale).toEqual({
+    ...{ stationId: "s", stationName: "Keystone", credits: 70 },
+  });
 });
 
 test("runRefuelShipFromCanister sends expected revision and operationId to reducer", async () => {

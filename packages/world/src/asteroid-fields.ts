@@ -15,6 +15,7 @@ import {
   type SystemMapDocument,
 } from "@sidereal/content/system-map";
 import {
+  FIELD_LIMITS,
   fieldRocksInCell,
   fieldWorldBounds,
   relocatedFieldRock,
@@ -28,15 +29,21 @@ import {
   withinSpaceDiscovery,
 } from "@sidereal/sim/spatial-cells";
 import { veinAppearanceForMaterial } from "@sidereal/sim/mining";
+import { CARVING, isMassive } from "@sidereal/sim/rock-carving";
+import { cellOnLine } from "@sidereal/sim/rock-pieces";
 import type { SpaceMover } from "./shared-world-physics";
 import { placedCellOf } from "./ship-place";
 import {
   cutRockPiece,
   findRockPiece,
   forgetRockPieces,
+  isCarved,
   isPieceId,
+  mineralsOf,
   pieceAsRock,
   rockPiecesIn,
+  solidBody,
+  solidForm,
   type PieceReadDb,
   type PieceWriteDb,
 } from "./rock-pieces";
@@ -44,6 +51,8 @@ import { rowsOfStep } from "./step-memory";
 
 /** Static obstacle mass matching `stationRigidBody` so ships deflect off rocks without moving them. */
 const ROCK_OBSTACLE_MASS_KG = 1e12;
+/** No field grows faster than this. */
+const MICROS_MIN = BigInt(FIELD_LIMITS.minRespawnSeconds) * 1_000_000n;
 /** Rocks further than this clearance from every active mover stay out of the contact solver. */
 export const FIELD_PHYSICS_RANGE_M = 220;
 /** Vertical band around z = 0 where rocks physically intersect ship flight space. */
@@ -658,14 +667,21 @@ function fieldRocksAlong(
   );
   const W = SPATIAL_CELL_WIDTH_METERS,
     cells: { cellX: number; cellY: number }[] = [];
-  for (let cellX = Math.floor(minX / W); cellX <= maxX / W; cellX++)
-    for (let cellY = Math.floor(minY / W); cellY <= maxY / W; cellY++)
-      cells.push({ cellX, cellY });
-
   const dx = to.x - from.x,
     dy = to.y - from.y,
     far = dx * dx + dy * dy,
     found: ProceduralFieldRock[] = [];
+  // A long way crosses few of the cells around it.
+  const beside = Math.sqrt(far) * (reach + W * Math.SQRT1_2);
+  for (let cellX = Math.floor(minX / W); cellX <= maxX / W; cellX++)
+    for (let cellY = Math.floor(minY / W); cellY <= maxY / W; cellY++)
+      if (
+        Math.abs(
+          ((cellX + 0.5) * W - from.x) * dy - ((cellY + 0.5) * W - from.y) * dx,
+        ) <= beside
+      )
+        cells.push({ cellX, cellY });
+
   const meets = (rock: ProceduralFieldRock) => {
     if (Math.abs(rock.height) > rock.radius + marginM) return false;
     const x = rock.x - from.x,
@@ -706,6 +722,45 @@ function fieldRocksAlong(
   return found;
 }
 
+/** The cells that are left of a rock that is carved, for those who only look. Undefined for the others,
+ * which are round. */
+function carvedForm(
+  db: FieldReadDb,
+  rock: Pick<ProceduralFieldRock, "id" | "x" | "y" | "radius" | "seed">,
+) {
+  const piece = isPieceId(rock.id)
+    ? db.asteroidRockPiece?.id.find(rock.id)
+    : undefined;
+  return isCarved(rock, piece?.rockRadius ?? rock.radius)
+    ? solidForm(
+        rock,
+        piece,
+        piece
+          ? piece.cellsLeft
+          : db.asteroidRockState?.rockId.find(rock.id)?.cellsLeft,
+      )
+    : undefined;
+}
+/** The rocks that are carved, on the way of a ship in supercruise: they end it. A field of small ones is
+ * flown through. */
+export const massiveFieldRocksAlong = (
+  db: FieldReadDb,
+  systemId: string,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  hullM: number,
+) =>
+  !isMassive(compiledFieldsFor(db, systemId)?.maxRockRadius ?? 0)
+    ? []
+    : fieldRocksAlong(
+        db,
+        systemId,
+        from,
+        to,
+        hullM,
+        FIELD_FLIGHT_PLANE_MARGIN_M,
+      ).filter(({ radius }) => isMassive(radius));
+
 /**
  * Nearest flight-plane procedural field rocks overlapping a single mover's swept
  * path this tick. Tested per mover outside the shared 64-body contact island so
@@ -742,24 +797,50 @@ export function nearbyFieldRocksForMover(
     near.sort((a, b) => apart(a) - apart(b) || (a.id < b.id ? -1 : 1));
   }
   const solidFor = new Set([mover.id]);
-  return near.slice(0, maxRocks).map((rock) => ({
-    id: rock.id,
-    x: rock.x,
-    y: rock.y,
-    vx: 0,
-    vy: 0,
-    heading: 0,
-    omega: 0,
-    massKg: ROCK_OBSTACLE_MASS_KG,
-    inertia: ROCK_OBSTACLE_MASS_KG * rock.radius * rock.radius,
-    radius: rock.radius,
-    halfLength: 0,
-    solidFor,
-  }));
+  return near.slice(0, maxRocks).flatMap((rock) => {
+    const form = carvedForm(db, rock),
+      body = form
+        ? solidBody(
+            rock.id,
+            form,
+            mover,
+            { x: mover.nextX, y: mover.nextY },
+            mover.boundRadius + CARVING.cellM,
+          )
+        : { id: rock.id, x: rock.x, y: rock.y, radius: rock.radius };
+    return body
+      ? {
+          ...body,
+          vx: 0,
+          vy: 0,
+          heading: 0,
+          omega: 0,
+          massKg: ROCK_OBSTACLE_MASS_KG,
+          inertia: ROCK_OBSTACLE_MASS_KG * rock.radius * rock.radius,
+          halfLength: 0,
+          solidFor,
+        }
+      : [];
+  });
 }
+/** Is there rock in this circle? */
+export const rockInCircle = (
+  db: FieldReadDb,
+  systemId: string,
+  at: { x: number; y: number },
+  radius: number,
+  except?: string,
+) =>
+  fieldRocksAlong(db, systemId, at, at, radius, 0).some((rock) => {
+    if (rock.id === except) return false;
+    const form = carvedForm(db, rock);
+    return form
+      ? !!solidBody(rock.id, form, at, at, radius)
+      : Math.hypot(rock.x - at.x, rock.y - at.y) < rock.radius + radius;
+  });
 
 /** The rocks that a shot in the plane of the ships can hit on its way. One below or above that plane
- * stops nothing. */
+ * stops nothing. Of a rock that is carved it is the place where the first solid cell is met. */
 export const fieldRocksForShot = (
   db: FieldReadDb,
   systemId: string,
@@ -767,14 +848,37 @@ export const fieldRocksForShot = (
   to: { x: number; y: number },
   inStation?: InStation,
 ): { id: string; x: number; y: number; radius: number }[] =>
-  fieldRocksAlong(db, systemId, from, to, 0, 0, inStation).map(
-    ({ id, x, y, radius, height }) => ({
+  fieldRocksAlong(db, systemId, from, to, 0, 0, inStation).flatMap((rock) => {
+    const { id, x, y, radius, height } = rock,
+      form = carvedForm(db, rock);
+    if (!form)
+      return {
+        ...{ id, x, y },
+        radius: Math.sqrt(Math.max(0, radius * radius - height * height)),
+      };
+    const { frame, grid, left, inFrame } = form,
+      far = Math.hypot(to.x - from.x, to.y - from.y),
+      [ux, uy] = [(to.x - from.x) / far, (to.y - from.y) / far],
+      met = cellOnLine(left, grid.n, inFrame(from), inFrame(to));
+    if (met < 0) return [];
+    // Where the line enters that cell.
+    const half = frame.radius / grid.n,
+      cx = frame.x + ((met % grid.n) * 2 + 1) * half - frame.radius - from.x,
+      cy =
+        frame.y +
+        (Math.floor(met / grid.n) * 2 + 1) * half -
+        frame.radius -
+        from.y,
+      enter = (c: number, u: number) =>
+        u ? (c - Math.sign(u) * half) / u : -Infinity,
+      along = Math.max(0, enter(cx, ux), enter(cy, uy)) + half;
+    return {
       id,
-      x,
-      y,
-      radius: Math.sqrt(Math.max(0, radius * radius - height * height)),
-    }),
-  );
+      x: from.x + ux * along,
+      y: from.y + uy * along,
+      radius: half,
+    };
+  });
 
 /**
  * Fast cell-based ship safety check for `putSystemMap`: checks only the 9 cells around
@@ -815,13 +919,31 @@ export function nearbyRockForms(
   db: FieldReadDb,
   systemId: string,
   observer: { x: number; y: number },
+  inStation: InStation,
 ) {
   const compiled = compiledFieldsFor(db, systemId);
   if (!compiled?.fields.length) return [];
+  // A massive rock always has a row, also while it is whole: its picture shows every cell and vein.
+  const massive = isMassive(compiled.maxRockRadius)
+    ? nearbyProceduralFieldRocks(db, systemId, observer, inStation).filter(
+        ({ id, radius }) => isMassive(radius) && !isPieceId(id),
+      )
+    : [];
   const cells = neighboringSpatialCells(
       placedCellOf(observer)?.() ?? spatialCell(observer),
     ),
-    out = [];
+    out = massive.map((rock) => ({
+      rockId: rock.id,
+      systemId,
+      seed: rock.seed,
+      rockRadius: rock.radius,
+      frameX: rock.x,
+      frameY: rock.y,
+      fromX: rock.x,
+      fromY: rock.y,
+      cellsLeft: db.asteroidRockState?.rockId.find(rock.id)?.cellsLeft ?? "",
+      minerals: mineralsOf(rock).join(),
+    }));
   for (const { cellX, cellY } of cells)
     for (const state of db.asteroidRockState?.by_cell?.filter([
       systemId,
@@ -830,7 +952,11 @@ export function nearbyRockForms(
     ]) ?? []) {
       if (state.depleted || !state.cellsLeft) continue;
       const rock = resolveProceduralFieldRock(db, systemId, state.rockId)?.rock;
-      if (rock && withinSpaceDiscovery(observer, rock))
+      if (
+        rock &&
+        !isMassive(rock.radius) &&
+        withinSpaceDiscovery(observer, rock)
+      )
         out.push({
           rockId: rock.id,
           systemId,
@@ -841,6 +967,7 @@ export function nearbyRockForms(
           fromX: rock.x,
           fromY: rock.y,
           cellsLeft: state.cellsLeft,
+          minerals: "",
         });
     }
   for (const row of rockPiecesIn(db, systemId, cells))
@@ -855,6 +982,9 @@ export function nearbyRockForms(
         fromX: row.fromX,
         fromY: row.fromY,
         cellsLeft: row.cellsLeft,
+        minerals: isMassive(row.rockRadius)
+          ? mineralsOf(pieceAsRock(row).rock).join()
+          : "",
       });
   return out;
 }
@@ -934,7 +1064,9 @@ export function depleteFieldRock(
 
 /**
  * Respawn depleted rocks whose ~3-day timer has elapsed, incrementing `respawnCount` so
- * each returned rock relocates deterministically inside its field with fresh veins.
+ * each returned rock relocates deterministically inside its field with fresh veins. A rock that
+ * somebody began and nobody touched for as long is renewed in the same way: its pieces are gone by
+ * then, so no ore is in the field twice. No massive rock comes back around a ship.
  * Performs strictly zero DB writes while idle or when no rock is due.
  */
 export function stepFieldRespawns(
@@ -942,14 +1074,30 @@ export function stepFieldRespawns(
   systemId: string,
   nowMicros: bigint,
   maxPerTick = 32,
+  shipIn: (place: { x: number; y: number; radius: number }) => boolean = () =>
+    false,
 ): number {
   const table = db.asteroidRockState;
   if (!table) return 0;
   const compiled = compiledFieldsFor(db, systemId);
   let respawned = 0;
   for (const row of table.by_system.filter(systemId)) {
-    if (!row.depleted || row.depletedUntilMicros === 0n) continue;
-    if (nowMicros < row.depletedUntilMicros) continue;
+    if (row.depleted) {
+      if (!row.depletedUntilMicros || nowMicros < row.depletedUntilMicros)
+        continue;
+    } else {
+      if (row.veinsJson === "[]" || nowMicros < row.updatedMicros + MICROS_MIN)
+        continue;
+      const field = compiled?.fields.find((e) => e.field.id === row.fieldId),
+        seconds = field?.field.respawnSeconds ?? DEFAULT_FIELD_RESPAWN_SECONDS;
+      if (
+        !field ||
+        nowMicros <
+          row.updatedMicros +
+            BigInt(Math.max(1, Math.round(seconds))) * 1_000_000n
+      )
+        continue;
+    }
     const nextCount = row.respawnCount + 1;
     let nextCellX = row.cellX;
     let nextCellY = row.cellY;
@@ -972,6 +1120,7 @@ export function stepFieldRespawns(
             base,
             nextCount,
           );
+          if (isMassive(moved.radius) && shipIn(moved)) continue;
           nextCellX = BigInt(moved.cellX);
           nextCellY = BigInt(moved.cellY);
         }

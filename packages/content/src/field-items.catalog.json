@@ -2244,7 +2244,8 @@
         "suit_primary": "plastic",
         "suit_secondary": "plastic_dark",
         "dark": "rubber",
-        "visor": "visor"
+        "visor": "visor",
+        "metal": "plastic"
       },
       "fixedGlow": true
     },
@@ -2700,15 +2701,15 @@
       "files": {
         "lod0": {
           "file": "field/builder_drone.glb",
-          "sha256": "9045b741e248814bb0cc098efbcdfdc7d5dd7205dd9f476c5fbda537cdb19ef5",
-          "bytes": 134856,
-          "tris": 1794
+          "sha256": "54ba35f632d9615d3f64fc87b909797a55e807765162c821bf6723e0e5a9c7f0",
+          "bytes": 119448,
+          "tris": 1579
         },
         "lod1": {
           "file": "field/builder_drone.lod1.glb",
-          "sha256": "642a0ec4746734be6c936b9998b6b924fcb85a9cf7aedddc7f877c839bbbefb9",
-          "bytes": 73304,
-          "tris": 752
+          "sha256": "3d9921fe00cca0926b92fc88ca92ded09a2578211ef2a829e194b326a7173677",
+          "bytes": 67300,
+          "tris": 662
         }
       },
       "palette": {
@@ -2717,7 +2718,7 @@
         "metal": "#9aa3b5",
         "glass": "#a8d8cc",
         "visor": "#0b131c",
-        "emit": "#ffb21e",
+        "emit": "#2fa8ff",
         "emit_b": "#ffa53a",
         "suit_primary": "#eceef4",
         "accent": "#ffb400"
@@ -2839,21 +2840,21 @@
       "files": {
         "lod0": {
           "file": "field/part_armor_liner.glb",
-          "sha256": "b370fa69becc0f78b21eb6aa4c48d8490318687b5b4973b303d41cb4691d1c6a",
-          "bytes": 151648,
+          "sha256": "61c3c12eebe9636821263d6a7f28a58835021641ba0242577e5693eca2f2de47",
+          "bytes": 151640,
           "tris": 1528
         },
         "lod1": {
           "file": "field/part_armor_liner.lod1.glb",
-          "sha256": "9082e7f2144aa9e03457762e28e98f30eb7705e8f89690a219d52e95e0f53a08",
-          "bytes": 62384,
+          "sha256": "1626881f8e2fcde447100db841b6aeb9190d989d347dcdd73d3ca20906471270",
+          "bytes": 62376,
           "tris": 610
         }
       },
       "palette": {
-        "dark": "#1d2230",
-        "suit_secondary": "#3b5b9c",
-        "metal": "#a9b9cf",
+        "dark": "#24429a",
+        "suit_secondary": "#8fb4ff",
+        "metal": "#d3deee",
         "glass": "#a8d8cc",
         "visor": "#0b131c",
         "emit": "#35c4ff",

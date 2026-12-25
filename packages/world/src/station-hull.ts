@@ -21,7 +21,7 @@ import { stationStructureFor } from "./station-plans";
 import { poseOf, stationKnownTo } from "./station-plan-host";
 
 type Db = ReducerCtx<(typeof world)["schemaType"]>["db"];
-/** Farther than any ship flies in one tick, transit included. */
+/** Farther than any ship flies in one tick. Supercruise looks farther: cruise-obstacles.ts. */
 const NEAR_M = 2_000;
 /** How far the airlock chambers stand out from the wall, and a step more. */
 const CHAMBER_M = 6;

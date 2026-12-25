@@ -2,6 +2,7 @@ import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { impactedMount, partDistanceM } from "@sidereal/sim/ship-defense";
+import { GUN_PLATFORM } from "@sidereal/sim/gun-platform";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { prefabEvaModel, type P2 } from "@sidereal/sim/eva";
 import {
@@ -66,6 +67,8 @@ export function applyShipStrike(
     isShipLockedInTransit(ctx.db, victimId)
   )
     return "Blocked";
+  if (ctx.db.defensePlatform?.shipId.find(shipId))
+    amount *= GUN_PLATFORM.shotShare;
   const destroyed = new Set(
     [...ctx.db.shipComponentDamage.by_ship.filter(victimId)]
       .filter((d) => d.hp <= 0)
@@ -110,6 +113,20 @@ export function applyShipStrike(
       ? damageComponent(ctx, victimId, objectId, penetration, false, cause)
           .damage
       : 0;
+  const core =
+    damage > 0 &&
+    ctx.db.defensePlatform?.shipId.find(victimId) &&
+    objects.find((o) => o.componentId?.startsWith("reactor."));
+  if (core && core.id !== objectId)
+    damageComponent(
+      ctx,
+      victimId,
+      core.id,
+      penetration * GUN_PLATFORM.coreShare,
+      false,
+      cause,
+      0,
+    );
   if (
     called?.objectId === objectId &&
     ctx.db.shipComponentDamage.id.find(victimId + "|" + objectId)?.hp === 0

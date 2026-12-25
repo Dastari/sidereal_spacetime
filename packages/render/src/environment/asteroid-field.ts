@@ -56,7 +56,12 @@ export function createAsteroidField(
     // Public visible vein appearance only. Never unrolled loot or damage masks.
     const { mineral, seed, shape } = rockRecipe(body);
     const resolution =
-      lod === 2 ? 8 : lod === 1 ? 14 : rockResolution(body.radius);
+      lod === 2
+        ? 8
+        : lod === 1
+          ? 14
+          : // A massive rock has a picture of its own (`../mining/massive`); this one waits for it.
+            Math.min(40, rockResolution(body.radius));
     const key = `${mineral}-${resolution * 8 + seed}`;
     let create = cache.get(key);
     if (!create) {

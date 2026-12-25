@@ -396,8 +396,8 @@ describe("the hand machines of the hall", () => {
       ),
     );
   };
-  const order = ({ session }: Person, productId = "iron-ingot") =>
-    as(session, "orderFactoryMachine", { ...MACHINE, productId, batches: 1 });
+  const order = ({ session }: Person, productId = "iron-ingot", batches = 1) =>
+    as(session, "orderFactoryMachine", { ...MACHINE, productId, batches });
   const load = (person: Person, units = 10) =>
     as(person.session, "loadFactoryMachine", {
       ...once(person),
@@ -448,7 +448,7 @@ describe("the hand machines of the hall", () => {
     const ada = visitor("Ada", false, 91.5, 49.9);
     const bo = visitor("Bo", false, 91.5, 49.9);
     give(ada, { "iron-ore": 15 });
-    order(ada);
+    order(ada, "iron-ingot", 2);
     load(ada, 15);
     pass(23n * HOUR);
     expect(() => order(bo)).toThrow("Somebody else's goods");

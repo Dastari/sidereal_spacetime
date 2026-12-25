@@ -71,7 +71,7 @@ export function alwaysOpens(mesh: Pick<AbstractMesh, "metadata">) {
 export function opensForShip(root: Node) {
   root.metadata = { ...root.metadata, seeShip: true };
 }
-function hidesShip(mesh: Node) {
+export function hidesShip(mesh: Node) {
   for (let node: Node | null = mesh; node; node = node.parent)
     if (node.metadata?.seeShip) return true;
   return false;
@@ -123,6 +123,25 @@ export function openedForPlayer(
   const ahead = (flat - AHEAD_M - 0.05) / over,
     foot = direction.y < 0 ? (0.375 - MIDDLE_M - y) / direction.y : Infinity;
   return Math.max(0, Math.min(ahead, foot));
+}
+
+/** The same through a part that `hidesShip`: as far as the middle of the ship. */
+export function openedForShip(
+  scene: Scene,
+  eye: Vector3,
+  direction: Vector3,
+): number {
+  const circle = circles.get(scene);
+  if (!circle?.shipStrength) return 0;
+  const way = circle.ship.subtract(eye),
+    speed = Vector3.Dot(way, direction) / way.length();
+  if (!(speed > 0)) return 0;
+  const to = way.length() / speed,
+    off = Vector3.Distance(way, direction.scale(to)),
+    open =
+      circle.shipStrength *
+      (1 - smooth(circle.shipM, circle.shipM + SHIP_EDGE_M, off));
+  return open < 0.5 ? 0 : to;
 }
 
 /** The code is always present: the first wall never waits for a shader. */

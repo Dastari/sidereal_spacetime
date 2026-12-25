@@ -6,6 +6,7 @@ import type { DbConnection } from "@sidereal/net";
 import type { EvaTetherSceneState } from "@sidereal/render";
 import { shipToWorld, worldToShip, type ShipPose } from "@sidereal/sim/eva";
 import { MINING_LIMITS, type MiningLaserMount } from "@sidereal/sim/mining";
+import { CARVING } from "@sidereal/sim/rock-carving";
 import { boxAt, type TipObject } from "./object-tip";
 
 export interface FieldRockRow {
@@ -43,6 +44,14 @@ function materialLabel(id: string): string {
     .join(" ");
 }
 
+/** A rock that is carved, not broken: a massive one, or a large part of one. */
+export const isCarvedRock = (
+  { id, radius }: Pick<FieldRockRow, "id" | "radius">,
+  shapes: readonly { rockId: string; minerals?: string }[],
+) =>
+  radius > CARVING.pieceRadiusM &&
+  shapes.some(({ rockId, minerals }) => rockId === id && !!minerals);
+
 /** Tooltip offers for nearby asteroid rocks with visible veins or unclaimed finds. */
 export function shipMiningTips(input: {
   ship: ShipPose & { id: string };
@@ -50,8 +59,9 @@ export function shipMiningTips(input: {
   rocks: readonly FieldRockRow[];
   veins: readonly RockVeinRow[];
   beams: readonly MiningBeamRow[];
+  shapes?: readonly { rockId: string; minerals?: string }[];
 }): TipObject[] {
-  const { ship, lasers, rocks, veins, beams } = input;
+  const { ship, lasers, rocks, veins, beams, shapes = [] } = input;
   const veinByRock = new Map(veins.map((v) => [v.rockId, v]));
   const ownBeams = beams.filter((b) => b.shipId === ship.id);
   const out: TipObject[] = [];
@@ -61,12 +71,13 @@ export function shipMiningTips(input: {
     if (!vein) continue;
     const hasOre = vein.remainingUnits > 0;
     const hasUnclaimedFind = vein.hasFind && !vein.findClaimed;
-    if (!hasOre && !hasUnclaimedFind) continue;
+    const carved = isCarvedRock(rock, shapes);
+    if (!hasOre && !hasUnclaimedFind && !carved) continue;
 
     const offers: TipObject["offers"][number][] = [];
     const activeBeam = ownBeams.find((b) => b.rockId === rock.id);
 
-    if (lasers.length && (hasOre || activeBeam)) {
+    if (lasers.length && (hasOre || activeBeam || carved)) {
       const from = lasers.map((l) => {
         const [lx, ly] = shipToWorld(ship, l.at);
         return {
@@ -78,16 +89,25 @@ export function shipMiningTips(input: {
         };
       });
       const best = from.find((p) => p.distanceM <= p.reachM) ?? from[0]!;
+      if (carved)
+        offers.push({
+          id: "carve",
+          verb: "salvage",
+          label: "Carve toward here",
+          distanceM: best.distanceM,
+          reachM: best.reachM,
+          run: { kind: "carve", rockId: rock.id },
+        });
       if (activeBeam) {
         offers.push({
           id: "mine-stop",
           verb: "salvage",
-          label: "Stop mining",
+          label: carved ? "Stop carving" : "Stop mining",
           distanceM: best.distanceM,
           reachM: best.reachM,
           run: { kind: "mine-stop", mountId: activeBeam.mountId },
         });
-      } else {
+      } else if (!carved) {
         offers.push({
           id: "mine-start",
           verb: "salvage",
@@ -123,15 +143,23 @@ export function shipMiningTips(input: {
     if (!offers.length) continue;
     const noteParts: string[] = [];
     if (hasOre) {
+      // A massive rock shows all its ores on its surface, so the tooltip names them all.
+      const kinds = (
+        (carved && shapes.find((s) => s.rockId === rock.id)?.minerals) ||
+        ""
+      )
+        .split(",")
+        .filter((kind) => kind && kind !== "none");
+      const ores = kinds.length > 1 ? kinds : [vein.primaryMaterialId];
       noteParts.push(
-        `${materialLabel(vein.primaryMaterialId)} (${vein.remainingUnits}/${vein.totalUnits})`,
+        `${ores.map(materialLabel).join(", ")} (${vein.remainingUnits}/${vein.totalUnits})`,
       );
     }
     if (hasUnclaimedFind) noteParts.push(vein.findKind.replace("-", " "));
 
     out.push({
       id: `asteroid:${rock.id}`,
-      name: "Asteroid",
+      name: carved ? "Massive asteroid" : "Asteroid",
       note: noteParts.join(" · "),
       box: boxAt(...worldToShip(ship, [rock.x, rock.y]), rock.radius, 0, 2),
       quiet: true,

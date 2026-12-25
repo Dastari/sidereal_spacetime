@@ -495,8 +495,22 @@ const pick = (
       : l === "active"
         ? v.activeKw
         : v.peakKw;
+/** What people like to have and a ship can do without (#337). */
+const COMFORT = new Set(["crew-bunk", "hydroponics"]);
+export const COMFORT_PRIORITY = 7;
+/** The three steps in which a ship goes dark when power is short, first to last (#337). */
+export const POWER_CLASSES = ["comfort", "production", "flight"] as const;
+export type PowerClass = (typeof POWER_CLASSES)[number];
+/** The class of a priority: tools and production lines share one. */
+export const powerClassOf = (priority: number): PowerClass =>
+  priority >= COMFORT_PRIORITY
+    ? "comfort"
+    : priority === 6
+      ? "production"
+      : "flight";
 /** Lower value = supplied first under brownout. */
 export function shipPowerPriority(d: ShipComponentDefinition): number {
+  if (COMFORT.has(d.kind)) return COMFORT_PRIORITY;
   if (d.family === "interior") return 0;
   if (
     d.family === "thermal" ||

@@ -313,6 +313,23 @@ describe("glass-focus accessibility, multi-input navigation & focus ring", () =>
     ui.dispose();
   });
 
+  it("reaches every button with the D-pad where the arrow keys walk", () => {
+    const { ui, paint, key, pressPadButton } = canvasFixture();
+    ui.draw = () => {
+      ui.modal = true;
+      ui.sceneKeyCodes = new Set(["ArrowRight"]);
+      ui.button("turn", "Turn", { x: 20, y: 20, w: 80, h: 30 }, () => {});
+      ui.button("build", "Build", { x: 200, y: 20, w: 80, h: 30 }, () => {});
+    };
+    paint();
+    ui.focus = "turn";
+    key("ArrowRight");
+    expect(ui.focus).toBe("turn");
+    pressPadButton(15);
+    expect(ui.focus).toBe("build");
+    ui.dispose();
+  });
+
   it("moves by direction in a modal window and hands the pad to the world without one", () => {
     const { ui, paint, key, pressPadButton } = canvasFixture();
     let modal = true;

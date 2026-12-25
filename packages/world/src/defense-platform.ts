@@ -189,7 +189,13 @@ export function stepDefensePlatforms(ctx: Context, previousStep?: bigint) {
   const platform = ctx.db.defensePlatform.id.find("sentinel");
   if (!platform) return;
   ensureBerth(ctx, platform.shipId);
-  stepPlatformDefense(ctx, platform.shipId, (id) =>
-    enemyShip(ctx, platform.factionId, id),
+  const hit = ctx.db.shipDefense.shipId.find(platform.shipId);
+  stepPlatformDefense(
+    ctx,
+    platform.shipId,
+    (id) =>
+      // Whoever shoots at it, war or not, until some time after the last hit.
+      (hit?.attacker === id && hit.untilMicros > now) ||
+      enemyShip(ctx, platform.factionId, id),
   );
 }

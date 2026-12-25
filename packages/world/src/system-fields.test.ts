@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
 import {
+  KEYSTONE_DEEP_FIELD,
   KEYSTONE_FIELD,
   KEYSTONE_ICE_FIELD,
   MAPPED_FIELDS,
@@ -18,6 +20,8 @@ import {
   fieldRocksInCell,
   fieldWorldBounds,
 } from "@sidereal/sim/asteroid-fields";
+import type { ProceduralFieldRock } from "@sidereal/content/asteroid-fields";
+import { isMassive } from "@sidereal/sim/rock-carving";
 import { miningLasers } from "@sidereal/sim/mining";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
@@ -34,6 +38,16 @@ import { shipMotionOf } from "./ship-motion";
 import { placeOnStation, returnToShip } from "./station-plan-host";
 import { changeMoney } from "./wallet";
 
+function rocksOf(field: AsteroidField) {
+  const width = FIELD_LIMITS.cellWidthM,
+    { minX, maxX, minY, maxY } = fieldWorldBounds(field),
+    rocks: ProceduralFieldRock[] = [];
+  for (let cx = Math.floor(minX / width); cx <= maxX / width; cx++)
+    for (let cy = Math.floor(minY / width); cy <= maxY / width; cy++)
+      rocks.push(...fieldRocksInCell(field, undefined, cx, cy));
+  return rocks;
+}
+
 test("ice rocks hold the crystals of quantum fuel: 0.2 kg to 100 kg of ice at home, 4 kg in Acubens", () => {
   const fields = MAPPED_FIELDS.flatMap(({ key, fields }) =>
     fields
@@ -43,27 +57,16 @@ test("ice rocks hold the crystals of quantum fuel: 0.2 kg to 100 kg of ice at ho
   expect(new Set(fields.map(({ key }) => key))).toEqual(
     new Set(["home", ACUBENS.key]),
   );
-  const width = FIELD_LIMITS.cellWidthM;
   for (const { key, f } of fields) {
     // Where the station is decides which rocks there are.
     const places = key === "home" ? [0, 9_000, 50_000, 77_000] : [0];
     let [ice, crystal] = [0, 0];
     for (const x of places) {
-      const field = { ...f, x: f.x + x },
-        bounds = fieldWorldBounds(field),
-        [x0, x1, y0, y1] = [
-          bounds.minX,
-          bounds.maxX,
-          bounds.minY,
-          bounds.maxY,
-        ].map((m) => Math.floor(m / width)) as [number, number, number, number];
       let here = 0;
-      for (let cx = x0; cx <= x1; cx++)
-        for (let cy = y0; cy <= y1; cy++)
-          for (const rock of fieldRocksInCell(field, undefined, cx, cy))
-            for (const vein of rock.veins)
-              if (vein.materialId === "phase-quartz") here += vein.totalUnits;
-              else ice += vein.totalUnits;
+      for (const { veins } of rocksOf({ ...f, x: f.x + x }))
+        for (const vein of veins)
+          if (vein.materialId === "phase-quartz") here += vein.totalUnits;
+          else if (vein.materialId === "water-ice") ice += vein.totalUnits;
       // A refinery takes 8 kg at a time.
       expect(here, f.name).toBeGreaterThan(8);
       crystal += here;
@@ -71,6 +74,62 @@ test("ice rocks hold the crystals of quantum fuel: 0.2 kg to 100 kg of ice at ho
     const share = (100 * crystal) / ice;
     expect(share, f.name).toBeGreaterThan(key === "home" ? 0.1 : 3);
     expect(share, f.name).toBeLessThan(key === "home" ? 0.4 : 5);
+  }
+});
+
+test("the deep field on the kept map is four massive rocks away from every way out of Keystone", () => {
+  const map = JSON.parse(
+      readFileSync(
+        new URL("../../content/src/systems/home.json", import.meta.url),
+        "utf8",
+      ),
+    ) as SystemMapDocument,
+    deep = map.fields.find(({ id }) => id === KEYSTONE_DEEP_FIELD.id)!,
+    rocks = rocksOf(deep),
+    gate = map.gates!.find(({ name }) => name === "Acubens Gate")!,
+    keystone = {
+      x: deep.x - KEYSTONE_DEEP_FIELD.x,
+      y: deep.y - KEYSTONE_DEEP_FIELD.y,
+    };
+  // The file is what the step of the release puts on the live map.
+  expect(deep).toMatchObject({ ...KEYSTONE_DEEP_FIELD, x: deep.x, y: deep.y });
+  expect(rocks).toHaveLength(4);
+  // A ship sees a rock from 400 m to its middle: whoever flies to the middle of the field finds them all.
+  const found: { x: number; y: number; radius: number }[] = [
+    { x: deep.x, y: deep.y, radius: 0 },
+  ];
+  for (const _ of rocks)
+    for (const rock of rocks)
+      if (
+        !found.includes(rock) &&
+        found.some(
+          (f) => Math.hypot(f.x - rock.x, f.y - rock.y) < 390 + f.radius,
+        )
+      )
+        found.push(rock);
+  expect(found).toHaveLength(5);
+  for (const rock of rocks) {
+    expect(isMassive(rock.radius)).toBe(true);
+    expect(rock.veins.map(({ materialId }) => materialId)).toContain(
+      "phase-quartz",
+    );
+    const from = Math.hypot(rock.x - keystone.x, rock.y - keystone.y);
+    expect(from - rock.radius).toBeGreaterThan(5_000);
+    expect(from + rock.radius).toBeLessThan(15_000);
+    // Half a kilometre beside the straight way to the gate and to every planet and moon.
+    for (const to of [gate, ...map.bodies]) {
+      const [dx, dy] = [to.x - keystone.x, to.y - keystone.y],
+        along = Math.max(
+          0,
+          ((rock.x - keystone.x) * dx + (rock.y - keystone.y) * dy) /
+            Math.hypot(dx, dy),
+        ),
+        off = Math.hypot(
+          rock.x - keystone.x - (dx * along) / Math.hypot(dx, dy),
+          rock.y - keystone.y - (dy * along) / Math.hypot(dx, dy),
+        );
+      expect(off - rock.radius, to.name).toBeGreaterThan(500);
+    }
   }
 });
 
@@ -159,9 +218,11 @@ test(
     ).toThrow("operator");
     expect(apply(true)).toMatchObject({
       changed: true,
-      differences: [KEYSTONE_FIELD, KEYSTONE_ICE_FIELD].map(
-        ({ name }) => `New asteroid field: ${name}`,
-      ),
+      differences: [
+        KEYSTONE_FIELD,
+        KEYSTONE_ICE_FIELD,
+        KEYSTONE_DEEP_FIELD,
+      ].map(({ name }) => `New asteroid field: ${name}`),
     });
     expect(map()).toBeFalsy();
     expect(() => apply(false, 7n)).toThrow("new dry run");
@@ -169,6 +230,26 @@ test(
     expect(apply(false)).toMatchObject({ changed: true, revision: "1" });
     expect(apply(false, 1n)).toMatchObject({ changed: false, revision: "1" });
     expect(map().revision).toBe(1n);
+
+    // The way back takes one field off and leaves the others; the step brings it again.
+    const undo = (dryRun: boolean, expectedRevision = 0n) =>
+        operator((ctx) =>
+          worldModule.operatorRemoveSystemField(ctx, {
+            ...{ operationId: `undo-${++n}-test`, system: "home" },
+            ...{ fieldId: KEYSTONE_DEEP_FIELD.id, dryRun, expectedRevision },
+          }),
+        ),
+      names = () =>
+        (JSON.parse(map().documentJson) as SystemMapDocument).fields.map(
+          ({ name }) => name,
+        );
+    undo(true);
+    expect(names()).toHaveLength(3);
+    undo(false, 1n);
+    expect(names()).toEqual([KEYSTONE_FIELD.name, KEYSTONE_ICE_FIELD.name]);
+    undo(false, 2n);
+    expect(map().revision).toBe(2n);
+    expect(apply(false, 2n)).toMatchObject({ changed: true, revision: "3" });
 
     // Everybody has it on the chart, without what is in it, and Keystone is not inside.
     const [scape] = [
@@ -178,6 +259,7 @@ test(
     expect(region.charted!.map(({ name }) => name)).toEqual([
       KEYSTONE_FIELD.name,
       KEYSTONE_ICE_FIELD.name,
+      KEYSTONE_DEEP_FIELD.name,
     ]);
     expect(scape!.regionsJson).not.toMatch(/iron-ore|"seed"/);
 

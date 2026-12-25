@@ -31,6 +31,7 @@ export const CONTROL_GROUPS = [
   "Air and water",
   "Computers and sensors",
   "Tools",
+  "Production",
   "Doors and docking",
 ] as const;
 export type ControlGroup = (typeof CONTROL_GROUPS)[number];
@@ -340,7 +341,7 @@ const WORST: Record<ControlTone, number> = {
 /** Trouble first, then by group and name. */
 export const inTrouble = (r: ControlReading) =>
   r.tone === "danger" || r.tone === "warning";
-export function sortControl(rows: readonly ControlReading[]) {
+export function sortControl<T extends ControlReading>(rows: readonly T[]) {
   return [...rows].sort(
     (a, b) =>
       Number(inTrouble(b)) - Number(inTrouble(a)) ||
