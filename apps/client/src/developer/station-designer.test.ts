@@ -95,11 +95,17 @@ test("a new room comes with a door, takes furniture, and goes away again", () =>
     ["bed.medical", expect.any(Number), expect.any(Number), 0, 90],
   ]);
   expect(d.pick()).toEqual({ kind: "piece", id, piece: 0 });
-  // Outside the room nothing is put down.
+  // Outside all rooms nothing is put down.
   d.tool("copy");
-  d.designer.place()!.place([x1 + 1, y1 + 1]);
+  d.designer.place()!.place([-9999, -9999]);
+  expect(d.refused.at(-1)).toBeTruthy();
   expect(d.designer.stop()).toBe(true);
   expect(roomRows(d.plan(), id)).toHaveLength(1);
+  // It goes into the room under the pointer, whichever one was chosen before.
+  d.choose({ kind: "room", id: "wharf" });
+  d.add("piece-bed.medical");
+  d.designer.place()!.place([x1 - 1.4, y0 + 3]);
+  expect(roomRows(d.plan(), id)).toHaveLength(2);
 
   d.choose({ kind: "room", id });
   d.tool("remove");

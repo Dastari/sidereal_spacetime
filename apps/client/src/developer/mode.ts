@@ -40,7 +40,6 @@ import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
 import { hasStationPlan } from "@sidereal/sim/station-structure";
 import {
   chooseAnchor,
-  roomsFromM,
   roomsInSight,
   type Anchor,
   type AnchorVessel,
@@ -560,8 +559,7 @@ export function openDeveloperMode(host: DeveloperHost) {
       ...{ x: at.x, y: at.y, z: "z" in at ? (at.z ?? 0) : 0 },
       halfExtent:
         f.kind === "station" && radius
-          ? // With the roofs off, close enough that the rooms are open.
-            Math.min(radius * 1.25, inside ? roomsFromM("station") * 0.95 : 1e9)
+          ? radius * 1.25
           : CLOSE_UP[f.kind] || Math.max(20, radius * 2.2),
     });
     anchoredAt = -Infinity;
