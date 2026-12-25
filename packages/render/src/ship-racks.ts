@@ -18,6 +18,7 @@ import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { compactGeometry } from "./compact-geometry";
 import {
+  bounds,
   joined,
   KINDS,
   placed,
@@ -27,7 +28,6 @@ import {
   type Finishes,
   type Kind,
   type RackModel,
-  type RackSeat,
 } from "./rack-display";
 import { addFarVersion, dotsPerMetre, plainerVersion } from "./screen-detail";
 import type { RackSlotLook } from "./station-armoury/goods";
@@ -36,11 +36,31 @@ import type { RackSlotLook } from "./station-armoury/goods";
  * metres to the right of its middle, over the floor and to the front. */
 const HOOK_X = [-0.292, -0.06, 0.155],
   HOOK_Y = 0.575,
-  HOOK_Z = -0.035;
-const SEAT: RackSeat = {
-  part: "all",
-  place: { hold: "upright", kind: "rack", box: [0.27, 1.17, 0.2] },
-};
+  HOOK_Z = 0.04;
+/** Room for one gun behind the glass, metres: to the side, up and in. */
+const ROOM = [0.46, 1.17, 0.33] as const;
+/** The guns stand side by side and turned, the grip towards the glass: so they
+ * have nearly their true size and none goes through its neighbour. */
+const TURNED = 0.61;
+function hung(model: RackModel): Matrix | undefined {
+  const { size } = bounds(model),
+    tall = Math.max(size.x, size.y),
+    wide = Math.min(size.x, size.y),
+    sin = Math.sin(TURNED),
+    cos = Math.cos(TURNED),
+    scale = Math.min(
+      1,
+      ROOM[0] / (wide * cos + size.z * sin),
+      ROOM[1] / tall,
+      ROOM[2] / (wide * sin + size.z * cos),
+    );
+  return seatInPlace(model, {
+    part: "all",
+    place: { hold: "upright", kind: "rack", box: [wide, tall, size.z] },
+  })
+    ?.multiply(Matrix.Scaling(scale, scale, scale))
+    .multiply(Matrix.RotationY(-TURNED));
+}
 /** The model looks to +z; the bow of the ship is at -z and port at -x. */
 const TURN = {
   aft: 0,
@@ -143,7 +163,7 @@ export function createShipRacks(
         hook = GUN_LOCKER_HOOKS.indexOf(slotId);
       if (!locker || hook < 0) continue;
       const model = things!.model(definitionId),
-        seat = model && seatInPlace(model, SEAT);
+        seat = model && hung(model);
       if (!seat) continue;
       const matrix = seat
         .multiply(Matrix.Translation(HOOK_X[hook]!, HOOK_Y, HOOK_Z))

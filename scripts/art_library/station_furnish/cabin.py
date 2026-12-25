@@ -969,13 +969,13 @@ def _(p):
         p.box("emit_a", (-0.40, 0.40), (-0.10, -0.06), (top - 0.014, top + 0.002), 0, skip="u")
         for x in (-0.438, 0.426):
             p.box("emit_a", (x, x + 0.012), (0.11, 0.13), (low + 0.10, top - 0.08), 0)
-    p.box("dark", (-0.436, 0.436), (-0.08, 0.15), (low - 0.004, low + 0.055), 0.006, 1, 2.4, "dblr")
-    p.box("accent", (-0.436, 0.436), (-0.092, -0.076), (low + 0.010, low + 0.045), 0.004)
-    p.box("metal", (-0.436, 0.436), (0.075, 0.105), (1.235, 1.275), 0.006, shade=0.8)
+    p.box("dark", (-0.436, 0.436), (-0.165, 0.15), (low - 0.004, low + 0.055), 0.006, 1, 2.4, "dblr")
+    p.box("accent", (-0.436, 0.436), (-0.177, -0.161), (low + 0.010, low + 0.045), 0.004)
+    p.box("metal", (-0.436, 0.436), (0.125, 0.152), (1.235, 1.275), 0.006, shade=0.8)
     # The clips of the three places. The guns are what lies in the locker: `HOOK_X` in ship-racks.ts.
     for x in GUN_HOOKS:
         with p.pin("safety"):
-            p.box("primary", (x - 0.034, x + 0.030), (0.008, 0.078), (1.243, 1.267), 0, shade=1.4)
+            p.box("primary", (x - 0.034, x + 0.030), (0.098, 0.128), (1.243, 1.267), 0, shade=1.4)
     # The door: a thick frame round armour glass, with bars before it.
     y = f - 0.034
     door = lambda x, z, slot="metal", shade=0.95: p.box(slot, x, (y, f + 0.004), z, 0.010, 1, shade, "b")

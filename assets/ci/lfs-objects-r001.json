@@ -26298,8 +26298,8 @@
     },
     {
       "path": "assets/ci/cabin-icons-r001-lfs.tar.xz",
-      "bytes": 241504,
-      "sha256": "58b65ecf37f8f93a226a8abcc9189c08c60521da5336187ce36d5be0f76beb43",
+      "bytes": 241396,
+      "sha256": "2360ead70c82e4d4ca4e7d8ac6affcc1c543c4edc6c19bd35de569ec6dbc3acc",
       "status": "Pictures of the ship furniture; provisional, CI hydration only",
       "objects": [
         {
@@ -26451,16 +26451,16 @@
           "bytes": 4066
         },
         {
+          "sha256": "ec19520b52244fa70d81dc009a526595208d900a3076d28c4da1977b120f524d",
+          "bytes": 7500
+        },
+        {
           "sha256": "f228614eb43d7e6b4f4b186dd061d651779426140cb5587a223da5bbb4fdda70",
           "bytes": 8344
         },
         {
           "sha256": "f432172af678176d33296d7b7b731f2643b0c36fd1c1569076f6fe132c3fdee1",
           "bytes": 3754
-        },
-        {
-          "sha256": "ff1520f222c6396ea497e406cb3232a74d9eedd5edd549d209590a1ab9432711",
-          "bytes": 7612
         }
       ]
     },
