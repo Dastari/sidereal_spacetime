@@ -633,6 +633,7 @@ import * as drones from "./drones";
 import * as droneTables from "./drones-tables";
 import * as stationSight from "./station-sight";
 import * as stationSightTables from "./station-sight-tables";
+import * as stationAlarm from "./station-alarm";
 import * as dialogues from "./rules/dialogues";
 import * as quests from "./rules/quests";
 import * as stationWork from "./rules/work";
@@ -1131,6 +1132,7 @@ const db = schema(
     watchPerson: droneTables.watchPerson,
     stationNotice: stationSightTables.stationNotice,
     stationCameraFault: stationSightTables.stationCameraFault,
+    stationAlarm: stationSightTables.stationAlarm,
     stationCameraWatch: stationSightTables.stationCameraWatch,
     ruleState: ruleTables.ruleState,
     personNote: ruleTables.personNote,
@@ -5174,6 +5176,12 @@ export const ownStationNotices = db.view(
   { name: "own_station_notices", public: true },
   t.array(stationSightTables.stationNoticeProjection),
   auth.gameView(stationSight.ownStationNotices),
+);
+// Where something happened on this station, for everybody on it (#879).
+export const ownStationAlarm = db.view(
+  { name: "own_station_alarm", public: true },
+  t.array(stationSightTables.stationAlarmProjection),
+  auth.gameView(stationAlarm.ownStationAlarm),
 );
 // What a guard says to the player (#879).
 export const ownReactions = db.view(

@@ -137,6 +137,12 @@ export const CONDITIONS = [
     ],
   },
   {
+    id: "alarm",
+    label: "There is an alarm on the station",
+    about: "Somebody saw an attack or heard shots a moment ago.",
+    values: [],
+  },
+  {
     id: "tester",
     label: "Is a tester",
     about: "This account is marked as a tester or holds developer rights.",
@@ -191,6 +197,14 @@ export const ACTIONS = [
     label: "Warning by the Watch",
     about:
       "The same warning that a first attack brings. Nobody shoots and nothing is taken.",
+    uses: ["reaction"],
+    values: [],
+  },
+  {
+    id: "raise-alarm",
+    label: "Raise the alarm",
+    about:
+      "For the whole station, where the player heard something. It says nothing about who it was.",
     uses: ["reaction"],
     values: [],
   },
@@ -299,6 +313,20 @@ export const SIGNALS = [
     about: "Nobody of the station has seen the player for some seconds.",
     values: [],
   },
+  {
+    id: "shot-heard",
+    label: "A shot is heard",
+    about:
+      "The player hears a shot, a blast or a camera that breaks, outside the rooms where people shoot anyway. Also whoever fired hears it.",
+    values: [],
+  },
+  {
+    id: "alarm",
+    label: "An alarm near by",
+    about:
+      "The alarm of the station is on, for something on this deck within 40 metres.",
+    values: [],
+  },
 ] as const satisfies readonly TermSpec[];
 
 export type ConditionId = (typeof CONDITIONS)[number]["id"];
@@ -336,6 +364,7 @@ export type Condition =
       readonly atLeast?: number;
       readonly withinMinutes?: number;
     }
+  | { readonly is: "alarm" }
   | { readonly is: "tester" };
 export type Tone = "calm" | "warning" | "danger";
 export type Action =
@@ -348,6 +377,7 @@ export type Action =
   | { readonly do: "remember"; readonly key: string; readonly add?: number }
   | { readonly do: "forget"; readonly key: string }
   | { readonly do: "watch-warn" }
+  | { readonly do: "raise-alarm" }
   | { readonly do: "open-shop" }
   | { readonly do: "start-quest"; readonly quest: string }
   | { readonly do: "finish-quest"; readonly quest: string }

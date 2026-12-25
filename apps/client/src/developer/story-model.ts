@@ -299,6 +299,8 @@ export function conditionSummary(c: Condition | undefined): string {
       return "Wanted here";
     case "tester":
       return "Is a tester";
+    case "alarm":
+      return "There is an alarm on the station";
     case "in-room":
       return `In ${c.rooms.join(", ")}`;
     case "has-item":
@@ -326,6 +328,8 @@ export function actionSummary(a: Action): string {
       return `Remember ${a.key}${a.add ? ` (+${a.add})` : ""}`;
     case "forget":
       return `Forget ${a.key}`;
+    case "raise-alarm":
+      return "Raise the alarm of the station";
     case "watch-warn":
       return "Warning by the Watch";
     case "open-shop":
@@ -383,6 +387,8 @@ export function defaultCondition(id: ConditionId): Condition {
       return { is: "wanted" };
     case "tester":
       return { is: "tester" };
+    case "alarm":
+      return { is: "alarm" };
     case "in-room":
       return { is: "in-room", rooms: [cat.rooms[0]?.value ?? "atrium"] };
     case "has-item":
@@ -433,6 +439,8 @@ export function defaultAction(id: ActionId): Action {
       return { do: "forget", key: "met" };
     case "watch-warn":
       return { do: "watch-warn" };
+    case "raise-alarm":
+      return { do: "raise-alarm" };
     case "open-shop":
       return { do: "open-shop" };
     case "start-quest":

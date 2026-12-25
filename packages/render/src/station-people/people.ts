@@ -35,6 +35,10 @@ const INTERRUPT_M = 2.6,
   BREATH_S = 0.35;
 /** So long a thank-you or a goodbye waits for its turn, seconds. */
 const WISH_S = 2;
+/** After an alarm they look where it came from, and one after another says a word. */
+const LOOK_S = 9,
+  /** The announcement comes first. */
+  ALARM_WORD_S = 14;
 /** A read text stays at least this long, and longer for longer ones. */
 const readS = (text: string) => 1.5 + text.length * 0.035;
 
@@ -67,6 +71,8 @@ export interface PeopleFrame {
   /** Who sold something to the player since the last frame. What others buy is
    * not known here, and nobody is thanked for it. */
   sold: ReadonlySet<string>;
+  /** Something happened here a moment ago: they look there and stop chatting (#879). */
+  alarm?: { deck: number; x: number; y: number; sinceMs: number };
   /** No words at all: a setting. */
   quiet?: boolean;
   /** A window of the interface is open. */
@@ -121,7 +127,9 @@ export function createStationPeople() {
   }
   const all = new Map<string, One>(),
     held = new Map<string, Held>();
-  let hush = 0;
+  let hush = 0,
+    alarmed: number | undefined,
+    alarmS = 0;
 
   function sleep(one: One) {
     if (!one.body) return false;
@@ -189,7 +197,7 @@ export function createStationPeople() {
   /** Small talk of two who stand or sit together: begins when the shared clock
    * says so and ends for anybody who comes to one of them. */
   function chatter(near: readonly One[], frame: PeopleFrame) {
-    const { quiet, busy, dt, sharedMs, people } = frame;
+    const { quiet, busy, dt, sharedMs, people, alarm } = frame;
     for (const one of near) {
       const mate = one.spot.mate ? all.get(one.spot.mate) : undefined;
       // Each pair once.
@@ -198,6 +206,7 @@ export function createStationPeople() {
         free =
           !quiet &&
           !busy &&
+          !alarm &&
           pair.every(
             (p) =>
               near.includes(p) &&
@@ -309,6 +318,11 @@ export function createStationPeople() {
       if (!player) return false;
       hush = Math.max(0, hush - frame.dt);
       let changed = false;
+      const { alarm } = frame,
+        starts = !!alarm && alarm.sinceMs !== alarmed;
+      if (starts) hush = Math.min(hush, 0.4);
+      alarmS = starts ? 0 : alarmS + frame.dt;
+      alarmed = alarm?.sinceMs;
       for (const one of all.values())
         // Their room was released, and they with it.
         if (one.body && !one.spot.still()) {
@@ -359,7 +373,18 @@ export function createStationPeople() {
               .map((p) => seenFrom(spot, p.id, p.at))
               .filter((p) => Math.hypot(p.ahead, p.right) < SLEEP_M)
           : [];
+        const noise =
+          alarm?.deck === spot.deck
+            ? seenFrom(spot, "", [alarm.x, alarm.y])
+            : undefined;
         mind.step(frame.dt, {
+          ...(noise && {
+            alarm: {
+              ahead: noise.ahead,
+              right: noise.right,
+              fresh: alarmS < LOOK_S,
+            },
+          }),
           people,
           busy: !!frame.busy && !held.has(spot.npc.id) && m < 4,
           held: held.get(spot.npc.id),
@@ -367,7 +392,9 @@ export function createStationPeople() {
           chat: chatOf(one),
         });
         const wished = mind.wish();
-        if (wished) one.wish = { on: wished, left: WISH_S };
+        if (starts && noise) one.wish = { on: "alarm", left: ALARM_WORD_S };
+        else if (noise && one.wish?.on !== "alarm") one.wish = undefined;
+        else if (wished && !noise) one.wish = { on: wished, left: WISH_S };
         else if (one.wish && (one.wish.left -= frame.dt) <= 0)
           one.wish = undefined;
         const wish = one.wish?.on;

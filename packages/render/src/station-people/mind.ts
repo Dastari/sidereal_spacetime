@@ -40,6 +40,8 @@ export interface Sense {
   /** They chat with their mate, who is there: eyes on them, and one of the two
    * speaks. */
   chat?: { ahead: number; right: number; speaks: boolean };
+  /** There is an alarm. `fresh`: they look where it came from. */
+  alarm?: { ahead: number; right: number; fresh: boolean };
 }
 export interface Act {
   ahead: number;
@@ -498,7 +500,11 @@ export function createMind(person: MindOptions) {
       attend = Math.max(0, attend - dt);
       speaking = Math.max(0, speaking - dt);
       const close = !!visit && visit.far < SERVE_M;
-      const { chat } = sense,
+      const chat = sense.held
+          ? sense.chat
+          : sense.alarm?.fresh
+            ? { ...sense.alarm, speaks: false }
+            : sense.chat,
         // Who chats sees nobody else until it is over.
         attending = !chat && !!them && (attend > 0 || close || !!sense.held),
         watched = chat ?? (attending ? them : undefined);
@@ -556,6 +562,10 @@ export function createMind(person: MindOptions) {
       }
       moodLeft -= dt;
       if (moodLeft <= 0) act.mood = "neutral";
+      if (sense.alarm) {
+        plans = [];
+        act.mood = sense.alarm.fresh ? "alarmed" : "worried";
+      }
       if (sense.held) {
         want = undefined;
         act.mood = sense.held.mood ?? "neutral";

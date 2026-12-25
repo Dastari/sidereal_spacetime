@@ -74,6 +74,8 @@ interface StationSceneState {
   crewmates?: readonly { id: string; localX: number; localY: number }[];
   /** Station staff: no words at all, or not while a window is open. */
   stationTalk?: { quiet?: boolean; busy?: boolean };
+  /** Where something happened on the station a moment ago. */
+  stationAlarm?: { deck: number; x: number; y: number; sinceMs: number };
   shopStock?: readonly ShopStock[];
   shopPurchase?: ShopPurchase;
   rackSlots?: readonly RackSlotLook[];
@@ -384,6 +386,7 @@ export function createStationVessel(
           // The first look has no length.
           dt: Number.isFinite(dt) ? Math.min(dt, 0.1) : 0,
           sharedMs: Date.now(),
+          alarm: state.stationAlarm,
           quiet: state.stationTalk?.quiet,
           busy: state.stationTalk?.busy,
           reducedMotion: state.reducedMotion,

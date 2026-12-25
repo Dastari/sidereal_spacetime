@@ -248,6 +248,8 @@ function keeper(p: {
   quests?: readonly QuestTalk[];
   /** Their first words are worth hearing before the goods. */
   greets?: boolean;
+  /** Said while the alarm of the station is on. */
+  alarm?: string;
   /** Said to somebody the law looks for. */
   wanted?: string;
   news?: readonly News[];
@@ -296,6 +298,10 @@ function keeper(p: {
       {
         when: { all: [{ is: "wanted" }, unheard("told-wanted", 30)] },
         go: "wanted",
+      },
+      {
+        when: { all: [{ is: "alarm" }, unheard("told-alarm", 2)] },
+        go: "alarm",
       },
       ...quests.map(({ quest }) => ({
         when: { all: [state(quest, "ready"), unheard(`${quest}-back`)] },
@@ -389,6 +395,18 @@ function keeper(p: {
         do: [{ do: "remember", key: "told-armed" }],
         choices: [...goods, bye("Sorry.")],
       },
+      alarm: {
+        mood: "alarmed",
+        text:
+          p.alarm ??
+          "Did you hear that? Stand here, not in the open. The {faction:security} is on its way.",
+        do: [{ do: "remember", key: "told-alarm" }],
+        choices: [
+          ...goods,
+          { id: "stay", kind: "say", text: "I will stay clear.", go: "again" },
+          bye(),
+        ],
+      },
       wanted: {
         mood: "worried",
         text:
@@ -478,6 +496,8 @@ function quartermaster(): Dialogue {
   };
 }
 
+const GUARD_ALARM =
+  "Not now, {player}. We have an alarm. Get behind something solid and stay there until we call it off.";
 const GUARD_WANTED =
   "You are on our list, {player}. I can read it from here. Go to {place:keystone.security} and pay before one of the drones finds you.";
 
@@ -809,6 +829,7 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     work: "Yesterday I found a live crab. In a boot. Best shift this month.",
     tip: "Do {place:keystone.atrium} first, everybody does. Then go up to {place:keystone.view}. I spend my breaks there.",
     wanted: GUARD_WANTED,
+    alarm: GUARD_ALARM,
   }),
   "baggage-keystone": keeper({
     name: "Baggage guard in arrivals",
@@ -821,6 +842,7 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     work: "Bag. Bag. Bag. Crab. Bag.",
     tip: "The way out is behind you. That is the part that most people ask for.",
     wanted: GUARD_WANTED,
+    alarm: GUARD_ALARM,
     quests: [
       {
         quest: "gun-platform",
@@ -854,6 +876,7 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     work: "Nothing has happened here for four years. I take that personally, as a compliment.",
     tip: "I see this door. It is a good door. They tell me that there is also {place:keystone.atrium}.",
     wanted: GUARD_WANTED,
+    alarm: GUARD_ALARM,
     news: [
       during(
         "hot-noodles",

@@ -40,6 +40,65 @@ const told = [
 ] as const satisfies Behaviour["states"][string]["rules"];
 
 export const REACTIONS: Readonly<Record<string, Behaviour>> = {
+  "shots-heard": {
+    name: "Shots on the station",
+    about:
+      "Whoever hears a shot is told to stay clear, and the alarm goes on. Nobody is accused: a noise does not say who fired.",
+    by: "station-watch",
+    start: "calm",
+    states: {
+      calm: {
+        rules: [
+          {
+            on: "shot-heard",
+            do: [
+              { do: "raise-alarm" },
+              {
+                do: "say",
+                text: "Shots on the station. Stay away from the noise and keep your hands free.",
+                tone: "warning",
+              },
+            ],
+            go: "alert",
+          },
+          {
+            on: "alarm",
+            do: [
+              {
+                do: "say",
+                text: "Security alarm near you. Stay clear and let the Watch work.",
+                tone: "warning",
+              },
+            ],
+            go: "alert",
+          },
+        ],
+      },
+      alert: {
+        rules: [
+          // More shots, more alarm, but not a second speech.
+          {
+            on: "shot-heard",
+            afterMs: 6_000,
+            do: [{ do: "raise-alarm" }],
+            go: "alert",
+          },
+          {
+            when: { not: { is: "alarm" } },
+            afterMs: 3_000,
+            do: [
+              {
+                do: "say",
+                text: "The alarm is over. Thank you for staying clear.",
+                tone: "calm",
+              },
+            ],
+            go: "calm",
+          },
+        ],
+      },
+    },
+  },
   "raised-weapon": {
     name: "Raised weapon in a public room",
     about:

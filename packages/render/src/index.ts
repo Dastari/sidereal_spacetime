@@ -390,6 +390,8 @@ export type SceneState = {
   shopPurchase?: import("./station-shops/attach").ShopPurchase;
   /** Station staff: no words at all, or not while a window is open. */
   stationTalk?: { quiet?: boolean; busy?: boolean };
+  /** Where something happened on the station a moment ago. */
+  stationAlarm?: { deck: number; x: number; y: number; sinceMs: number };
   /** Places in the racks where something else hangs than the station keeps. */
   rackSlots?: readonly import("./station-armoury/goods").RackSlotLook[];
   /** The way a map kiosk lit on the station floor, for this player only. */

@@ -6,6 +6,7 @@ vi.mock("./auth", () => ({ requireGame: () => {} }));
 import { damageCharacter } from "./combat-damage";
 import { droneInRay, dronesNear, hitDrone, visibleDrones } from "./drones";
 import { onStationLeave } from "./station-hooks";
+import { ownStationAlarm } from "./station-alarm";
 import {
   attackedPerson,
   shotAtCamera,
@@ -325,6 +326,11 @@ describe("cameras (#728)", () => {
     expect(visibleBrokenCameras(w.as(1))).toEqual([]);
     fire(5);
     expect(visibleBrokenCameras(w.as(1))).toEqual([{ cameraId: camera().id }]);
+    // Glass and sparks are heard, and the seen shot has raised the alarm.
+    expect(
+      w.db.stationNotice.iter().filter((n: any) => n.reason === "shot"),
+    ).toHaveLength(1);
+    expect(ownStationAlarm(w.as(1))).toMatchObject([{ deck: 2 }]);
     // Further damage has nothing left to break.
     expect(fire(5)).toBeUndefined();
     w.db.watchPerson.characterId.delete("c1");

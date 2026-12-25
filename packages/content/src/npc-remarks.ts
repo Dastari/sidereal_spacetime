@@ -18,8 +18,9 @@ export const NPC_OCCASIONS = [
   "buy",
   "leave",
   "idle",
+  "alarm",
 ] as const;
-/** `idle` is said to nobody in particular. */
+/** `idle` is said to nobody in particular, `alarm` when shots were heard or an attack was seen. */
 export type NpcOccasion = (typeof NPC_OCCASIONS)[number];
 
 export interface NpcRemark {

@@ -70,6 +70,7 @@ it("keeps the complete production actor baseline and conditional review view", (
     "ownCurrencyChanges",
     "ownJobs",
     "ownReactions",
+    "ownStationAlarm",
     "ownDialogue",
     "ownScene",
     "ownQuests",

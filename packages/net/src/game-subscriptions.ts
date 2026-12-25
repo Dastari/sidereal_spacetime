@@ -116,6 +116,7 @@ export const GAME_VIEW_KEYS = [
   "visibleDrones",
   "ownStationNotices",
   "ownReactions",
+  "ownStationAlarm",
   "ownDialogue",
   "ownScene",
   "ownQuests",

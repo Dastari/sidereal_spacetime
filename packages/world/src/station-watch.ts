@@ -30,6 +30,7 @@ import {
   type WatchStage,
 } from "@sidereal/sim/station-watch";
 import { npcPlaces } from "@sidereal/sim/npc-places";
+import { cameraEyes } from "@sidereal/sim/station-cameras";
 import { bearing } from "@sidereal/sim/station-arena";
 import {
   stationToWing,
@@ -69,7 +70,14 @@ import {
   startleGroup,
   workingCameras,
 } from "./station-sight";
-import { bangsOn, forgetBangs, heardAt, hears } from "./station-hearing";
+import { raiseAlarm } from "./station-alarm";
+import {
+  bangAt,
+  bangsOn,
+  forgetBangs,
+  heardAt,
+  hears,
+} from "./station-hearing";
 import {
   stationPeople,
   stationPlaceOf,
@@ -87,6 +95,8 @@ interface Floor extends Arena {
 }
 
 const MARK = "/watch:";
+/** The noise of a camera that breaks. */
+const CAMERA_CARRIES_M = 12;
 const nowMs = (ctx: Context) =>
   Number(ctx.timestamp.microsSinceUnixEpoch) / 1000;
 /** Who sees the patrol is looked up this often. The time of the last look is not
@@ -283,6 +293,12 @@ export function shotAtCamera(
   const seen = () => noticedHarm(ctx, characterId);
   const hit = hitCamera(ctx, characterId, cameraId, damage, seen);
   if (hit?.seen) charge(ctx, characterId, hit.stationId, "drone");
+  if (hit?.broken) {
+    const place = stationPlaceOf(ctx, characterId),
+      eye = place && cameraEyes(place.station).get(cameraId);
+    // Glass and sparks: heard in the room, and not much further.
+    if (eye) bangAt(ctx, hit.stationId, eye, CAMERA_CARRIES_M);
+  }
   return hit;
 }
 /** A shot hit station property (such as a station production machine, #700). */
@@ -301,6 +317,8 @@ function charge(
 ) {
   const row = ctx.db.watchPerson.characterId.find(characterId);
   startleGroup(ctx, securityOf(stationId), characterId);
+  const place = stationPlaceOf(ctx, characterId);
+  if (place?.stationId === stationId) raiseAlarm(ctx, stationId, place);
   savePerson(
     ctx,
     characterId,

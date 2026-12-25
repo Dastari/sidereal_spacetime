@@ -5607,6 +5607,8 @@ export default function App({
           : undefined,
       reducedMotion,
       reducedFlash,
+      stationAlarm:
+        c && stationVisit ? [...c.db.ownStationAlarm.iter()][0] : undefined,
       stationTalk: {
         // Both are read in every frame: they change between two updates.
         // While a guard warns the player nobody makes small talk.

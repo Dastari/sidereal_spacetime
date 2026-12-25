@@ -26,7 +26,9 @@ import { activeCharacterFor } from "../active-character";
 import { isDead } from "../combat-damage";
 import { readableKinds, requireDefinitionGrant } from "../content-definitions";
 import { conductOf, SIGHT_BEAT_MS, type NoticeRow } from "../station-sight";
-import { stationPlaceOf } from "../station-visit";
+import { alarmOn } from "../station-alarm";
+import { bangsOn, hears } from "../station-hearing";
+import { stationPeople, stationPlaceOf } from "../station-visit";
 import { securityOf, watchCaseOf } from "../station-watch";
 import { runAction } from "./actions";
 import {
@@ -63,9 +65,10 @@ export function stepReactions(ctx: Context, stationId: string) {
         (n) => [n.characterId, n],
       ),
     ),
-    rows = [...ctx.db.ruleState.by_station.filter(stationId)];
+    rows = [...ctx.db.ruleState.by_station.filter(stationId)],
+    noise = noiseOn(ctx, stationId, now);
   // Nobody gives a reason.
-  if (!notices.size && !rows.length) return;
+  if (!notices.size && !rows.length && !noise) return;
   const running = runningBehaviours(ctx, "station-watch");
   for (const row of rows)
     if (
@@ -79,10 +82,13 @@ export function stepReactions(ctx: Context, stationId: string) {
   const people = new Set([
     ...notices.keys(),
     ...rows.map(({ characterId }) => characterId),
+    ...(noise?.near.keys() ?? []),
   ]);
   let fires = 0;
   for (const characterId of people) {
     const signals = signalsOf(ctx, characterId, stationId, notices);
+    for (const heard of (signals && noise?.near.get(characterId)) ?? [])
+      signals!.add(heard);
     for (const one of running) {
       if (fires >= RULE_LIMITS.firesPerStep) return;
       const id = keyOf(one.id, characterId);
@@ -104,6 +110,34 @@ export function stepReactions(ctx: Context, stationId: string) {
   }
 }
 
+/** A shot is news for this long. */
+const SHOT_NEWS_MS = 1_500,
+  /** The alarm is for everybody within, metres. */
+  ALARM_NEAR_M = 40;
+/** Who hears a shot now, and who is near an alarm. Undefined while the station is quiet, which costs
+ * two looks at an index. */
+function noiseOn(ctx: Context, stationId: string, now: number) {
+  const bangs = bangsOn(ctx, stationId).filter(
+      ({ atMs }) => now - atMs < SHOT_NEWS_MS,
+    ),
+    alarm = alarmOn(ctx, stationId);
+  if (!bangs.length && !alarm) return undefined;
+  const hear = hears(ctx, stationId),
+    near = new Map<string, SignalId[]>();
+  for (const { body, deck, x, y } of stationPeople(ctx, stationId)) {
+    const at = { deck, x, y },
+      signals: SignalId[] = [];
+    if (bangs.some((bang) => hear(bang, at))) signals.push("shot-heard");
+    if (
+      alarm?.deck === deck &&
+      Math.hypot(alarm.x - x, alarm.y - y) < ALARM_NEAR_M
+    )
+      signals.push("alarm");
+    if (signals.length) near.set(body.id, signals);
+  }
+  return { near };
+}
+
 /** What somebody of the station knows about this person now. Undefined when they are not to be
  * bothered: gone, dead, offline, or the Watch already answers an attack of theirs. */
 function signalsOf(
@@ -111,7 +145,7 @@ function signalsOf(
   characterId: string,
   stationId: string,
   notices: ReadonlyMap<string, NoticeRow>,
-): ReadonlySet<SignalId> | undefined {
+): Set<SignalId> | undefined {
   const body = ctx.db.character.id.find(characterId),
     place = body?.connected ? stationPlaceOf(ctx, characterId) : undefined;
   if (!body || place?.stationId !== stationId || isDead(ctx, characterId))
@@ -276,6 +310,10 @@ export function explainRule(
       ),
     ),
     signals = signalsOf(ctx, args.characterId, stationId, notices);
+  for (const heard of (signals &&
+    noiseOn(ctx, stationId, nowMs(ctx))?.near.get(args.characterId)) ??
+    [])
+    signals!.add(heard);
   const answer = explainBehaviour(
     behaviour,
     old,
