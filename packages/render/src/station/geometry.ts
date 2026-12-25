@@ -150,6 +150,13 @@ export interface StationGeometry extends StationSink {
    * What was added after `aside()` joins the part beside it.
    */
   buildParts(name: string, scene: Scene, turn?: number, held?: boolean): Mesh[];
+  /** The same, one mesh with each call, to spread them over frames. */
+  parts(
+    name: string,
+    scene: Scene,
+    turn?: number,
+    held?: boolean,
+  ): (() => Mesh)[];
   /** From here on, small things that stand off: they get no parts of their own. */
   aside(): void;
 }
@@ -582,10 +589,13 @@ export function createStationGeometry(
     aside() {
       body = indices.length;
     },
-    buildParts(name, scene, turn = 0, held = false) {
-      return partsOf(turn).map((part, i) =>
-        meshOf(i ? `${name}#${i}` : name, scene, part, held)!,
-      );
+    parts: (name, scene, turn = 0, held = false) =>
+      partsOf(turn).map(
+        (part, i) => () =>
+          meshOf(i ? `${name}#${i}` : name, scene, part, held)!,
+      ),
+    buildParts(...args) {
+      return this.parts(...args).map((make) => make());
     },
   };
 }
