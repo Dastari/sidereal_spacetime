@@ -23,15 +23,23 @@ import { openShipSystemsService } from "../../apps/client/src/ship-systems-servi
 
 type Tables = Record<string, readonly object[]>;
 function connect(data: Tables, reply: () => Promise<void>): DbConnection {
-  const table = (name: string) => ({
-    iter: () => (data[name] ?? []).values(),
-    onInsert() {},
-    onUpdate() {},
-    onDelete() {},
-    removeOnInsert() {},
-    removeOnUpdate() {},
-    removeOnDelete() {},
-  });
+  const table = (name: string) => {
+    const rows = data[name] ?? [];
+    const own: Record<string, unknown> = {
+      iter: () => rows.values(),
+      count: () => BigInt(rows.length),
+    };
+    for (const change of ["Insert", "Update", "Delete"])
+      own["on" + change] = own["removeOn" + change] = () => {};
+    // Any other name is a key column.
+    return new Proxy(own, {
+      get: (_, key: string) =>
+        own[key] ?? {
+          find: (value: unknown) =>
+            rows.find((row) => (row as Record<string, unknown>)[key] === value),
+        },
+    });
+  };
   const named = <T>(make: (name: string) => T) =>
     new Proxy({}, { get: (_, name) => make(String(name)) });
   let applied = () => {};

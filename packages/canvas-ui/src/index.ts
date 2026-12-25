@@ -30,6 +30,7 @@ import type { ActionId } from "./input/actions";
 import {
   createTouchControls,
   touchHudRects,
+  touchRects,
   type TouchSituation,
 } from "./input/touch-controls";
 import {
@@ -2870,6 +2871,9 @@ export function createGameUI(
           ...(destinationPanel ? [destinationPanel] : []),
           ...(berthPanel ? [berthPanel] : []),
           ...(questPanel ? [questPanel] : []),
+          ...(thumbs
+            ? touchRects(thumbs.area, thumbs.now, controls.bindings.settings)
+            : []),
         ]
       : [];
     if (menu) {
