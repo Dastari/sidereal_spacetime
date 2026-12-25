@@ -14,7 +14,7 @@ import type { Rect } from "./layout";
 import { CanvasUI } from "./toolkit";
 
 /** From here on the player may want to start again. */
-const LONG_S = 60;
+const LONG_S = 20;
 
 export type ConnectionLostState = {
   /** Whole seconds since the connection dropped. */

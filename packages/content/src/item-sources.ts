@@ -119,6 +119,14 @@ export function materialWorth(d: Thing): number | undefined {
   return (parts + recipe.energyKj / 1000) / recipe.output;
 }
 
+/** Credits for one that is dug out of a rock, as the recipe list counts it. Undefined for the rest. */
+export function rawWorth(d: Thing): number | undefined {
+  const product = productOf(d);
+  return product?.source && !product.recipe && !product.setAside
+    ? product.costCredits
+    : undefined;
+}
+
 const FACILITY_VERB: Readonly<Record<Facility, string>> = {
   extractor: "extract",
   smelter: "smelt",
@@ -220,11 +228,12 @@ export function missingMaterialGuidance(
     readonly definitionId: string;
     readonly quantity: number;
   }[],
+  lead = "Waiting for",
 ): string {
   if (!missing.length) return "";
   const first = missing[0]!;
   const name = plainName(first.definitionId);
   const where = describeItemWhere(first.definitionId);
   const extra = missing.length > 1 ? ` (+${missing.length - 1} more)` : "";
-  return `Waiting for ${first.quantity} ${name}${extra} — ${where}.`;
+  return `${lead} ${first.quantity} ${name}${extra} — ${where}.`;
 }

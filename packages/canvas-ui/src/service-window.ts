@@ -20,6 +20,7 @@ import {
 import type { CanvasServiceView } from "./ship-systems";
 export {
   createDeckPlacementToolbar,
+  drawDeckDragNote,
   type DeckPlacementToolbarState,
 } from "./deck-placement";
 export interface ServiceChoice {

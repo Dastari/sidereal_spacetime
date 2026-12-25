@@ -265,6 +265,8 @@ function weaponIntent(
     }
     throw new SenderError("Reloading");
   }
+  // The reload of a weapon that was put away goes on while another one is reloaded.
+  if (old && old.checkpointMicros > now) throw new SenderError("Reloading");
   const energy = old
     ? settledWeaponEnergy(
         item.definitionId,

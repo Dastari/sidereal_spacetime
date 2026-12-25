@@ -15,6 +15,7 @@ import {
   prefabCargoGrids,
   readShipPrefab,
 } from "@sidereal/content/ship-prefab";
+import { prefabById } from "@sidereal/content/prefabs";
 import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import { CREW_WARDROBE_KITS } from "@sidereal/content/crew-wardrobe";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
@@ -64,6 +65,8 @@ import {
   FED_WREN_R8_PIN,
   FED_WREN_R9_PIN,
   PREFAB_UPGRADE_SOURCES,
+  REGISTERED_PREFAB_PINS,
+  SHIP_PLAN_R1_PINS,
   RJ_MARAUDER_PIN,
   RJ_MARAUDER_R4_PIN,
   WREN_SUIT_LOCKER_SOCKET,
@@ -123,6 +126,7 @@ const PRIMARY: Record<string, string> = {
   scannerSight: "observerId",
   bodyWorldMotion: "bodyId",
   worldAdmission: "characterId",
+  characterWallet: "characterId",
   constructionFlightBinding: "shipId",
   constructionFlightCompiled: "shipId",
   constructionFlightDirty: "shipId",
@@ -356,11 +360,85 @@ test("upgrade table lists classify wiped per-ship tables once; the rest refuse",
     FED_WREN_R7_PIN,
     FED_WREN_R8_PIN,
     FED_WREN_R9_PIN,
+    ...SHIP_PLAN_R1_PINS,
   ]);
   expect(trustedPrefabTemplate("fed.s.wren").snapshot.sha256).toBe(
     FED_WREN_PIN.blueprintSha256,
   );
 });
+
+// The plans that got a cargo grid (#1241): the grid is new, the outside is the same, and a ship that
+// was issued before keeps its plan until an operator upgrades it with what lies aboard.
+test.each(SHIP_PLAN_R1_PINS.map((pin) => [pin.prefabId, pin] as const))(
+  "a ship of the first %s upgrades in place to the plan with a cargo grid",
+  HEAVY,
+  (prefabId, pin) => {
+    clearConstructionCollisionCache();
+    const old = readShipPrefab(
+        JSON.parse(
+          readFileSync(
+            new URL(
+              `./fixtures/${prefabId.replaceAll(".", "-")}-r1.prefab.json`,
+              import.meta.url,
+            ),
+            "utf8",
+          ),
+        ),
+      ),
+      now = prefabById(prefabId)!,
+      target = REGISTERED_PREFAB_PINS.find((p) => p.prefabId === prefabId)!;
+    expect([old.revision, now.revision]).toEqual([1, 2]);
+    expect(prefabCargoGrids(old)).toEqual([]);
+    expect(prefabCargoGrids(now)).toHaveLength(1);
+    const outside = (d: typeof old) => [
+      d.volumes,
+      d.mounts.filter((m) => m.attach !== "interior"),
+      d.mountTiles,
+      d.skylights,
+    ];
+    expect(outside(now)).toEqual(outside(old));
+
+    const f = fixture();
+    f.as(OWNER);
+    const characterId = onboardNewCharacter(f.ctx, "Toby");
+    f.as(SHIP_OPERATOR);
+    const template = trustedPrefabTemplateFor(
+      old,
+      prefabComponentCatalogFor(pin.catalogRevision),
+    );
+    expect(template.snapshot.sha256).toBe(pin.blueprintSha256);
+    const { shipId } = installPrefabShip(
+      f.ctx,
+      f.db.character.id.find(characterId),
+      { prefabId, pose: { kind: "berth" } },
+      { template },
+    );
+    for (const c of f.db.inventoryContainer.rows)
+      if (c.characterId === characterId) c.shipId = shipId;
+    const suit = pin.issueStock![0]!;
+    stockShipCargo(f.ctx, {
+      operationId: "stock-suit",
+      dryRun: false,
+      characterId,
+      shipId,
+      socketKey: suit.socketKey,
+      containerName: suit.containerName,
+      definitionIdsJson: JSON.stringify(CREW_WARDROBE_KITS[suit.kit]),
+    });
+    const before = heldInventory(f, shipId);
+    upgradePrefabShip(
+      f.ctx,
+      upgradeArgs(shipId, pin, {
+        targetPrefabId: prefabId,
+        expectedTargetBlueprintSha256: target.blueprintSha256,
+      }),
+    );
+    expect(f.db.constructionInstance.id.find(shipId).blueprintSha256).toBe(
+      target.blueprintSha256,
+    );
+    expect(heldInventory(f, shipId)).toEqual(before);
+  },
+);
 
 // Construction collision caches by instance id + revision, and every fixture mints the same ids
 // for different source revisions, so each liveWren starts from an empty cache.

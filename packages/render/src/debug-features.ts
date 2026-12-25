@@ -15,6 +15,7 @@ export type DebugFeature =
   | "planets"
   | "characters"
   | "globalIllumination"
+  | "powerLights"
   | "skeleton"
   | "lightBounds"
   | "collision"
@@ -44,6 +45,7 @@ export function createDebugFeatures(
     planets: true,
     characters: true,
     globalIllumination: true,
+    powerLights: true,
     skeleton: false,
     lightBounds: false,
     collision: false,

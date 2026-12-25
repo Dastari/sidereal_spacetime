@@ -3,7 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/art_library/stackable_freight.py
 Append -- --masks for selector paint maps, -- --thumbnails for factory icons, or both flags.
 
-freight-far-r001 holds each case once more with at most FAR triangles, for the usual height of the
+freight-far-r002 holds each case once more with at most FAR triangles, for the usual height of the
 camera (#778). It is drawn by the same code without the small edges; of its faces those stay that
 show most from above.
 """
@@ -19,9 +19,10 @@ from typing import NamedTuple
 import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.interpolate import poly_3d_calc
 
 DEST = Path(__file__).resolve().parents[2] / "assets/runtime/ship-objects/freight-r001"
-DEST_FAR = DEST.with_name("freight-far-r001")
+DEST_FAR = DEST.with_name("freight-far-r002")
 FAR = 600
 
 # The role belongs to the part, independent of its RGB (e.g. medium case vs warning paint).
@@ -68,6 +69,7 @@ class Fabrication:
         self.faces = []
         self.paint = []
         self.smooth = []
+        self.shades = []
         self.turn = UP
 
     def loft(self, center, rings, colors, axis, round_sides=False):
@@ -178,6 +180,7 @@ class Fabrication:
             directions = [rotate @ ray for ray in rays]
             # Exposed diagonals are the machined bevels on the powder coating.
             bevel = 0.62 < max(abs(component) for component in n) < 0.82 and not face.use_smooth
+            self.shades.append([])
             for corner, v in zip(face.loop_indices, face.vertices, strict=True):
                 position = self.vertices[v]
                 sample = position.lerp(face.center, 0.009) + n * 0.00065
@@ -187,6 +190,7 @@ class Fabrication:
                     if distance is not None:
                         shadow += 1 - distance / reach
                 shade = max(0.36, 1 - 1.37 * (shadow / len(rays)) ** 0.77)
+                self.shades[-1].append(shade)
                 pigment = palette[code]
                 wear = 0.0
                 if bevel and code.rgb not in (INK.rgb, RUBBER.rgb):
@@ -268,27 +272,38 @@ class Far(Fabrication):
         at = {v: n for n, v in enumerate(used)}
         self.vertices = [self.vertices[v] for v in used]
         self.faces = [tuple(at[v] for v in face) for face in self.faces]
-        self.shadow = BVHTree.FromPolygons(near.vertices, near.faces)
+        self.near = near
 
     def patina(self, mesh, colors):
-        """One shade for each face: the mean over it, as the near case has it."""
-        rays = []
-        for i in range(20):
-            r, a = ((i + 0.5) / 20) ** 0.5, i * pi * (3 - 5**0.5)
-            rays.append(Vector((r * cos(a), r * sin(a), (1 - r * r) ** 0.5)))
+        """One shade for each face: the mean of what the near case shows there. Spots under another
+        part do not count, or a door behind its fittings would turn dark. Corners blend in linear
+        light, so the mean is taken there too."""
+        near = self.near
+        tree = BVHTree.FromPolygons(near.vertices, near.faces)
         dye = mesh.uv_layers.new(name="Freight finish")
-        reach = 0.123
+        steps = 12
         for face, code in zip(mesh.polygons, self.paint, strict=True):
-            rotate = Vector((0, 0, 1)).rotation_difference(face.normal)
-            corners = [self.vertices[v] for v in face.vertices]
+            a, *rest = (self.vertices[v] for v in face.vertices)
             shades = []
-            for corner in corners:
-                for part in (0.25, 0.55, 0.85):
-                    sample = corner.lerp(face.center, part) + face.normal * 0.004
-                    hits = (self.shadow.ray_cast(sample, rotate @ ray, reach)[3] for ray in rays)
-                    shadow = sum(1 - hit / reach for hit in hits if hit is not None)
-                    shades.append(max(0.36, 1 - 1.37 * (shadow / len(rays)) ** 0.77))
-            shade = sum(shades) / len(shades)
+            weights = []
+            for b, c in zip(rest, rest[1:]):
+                area = (b - a).cross(c - a).length
+                for i in range(steps):
+                    for j in range(steps - i):
+                        u, v = (i + 1 / 3) / steps, (j + 1 / 3) / steps
+                        at = a + (b - a) * u + (c - a) * v
+                        hit, _, seen, _ = tree.ray_cast(at + face.normal * 0.06, -face.normal, 0.09)
+                        if hit is None or near.paint[seen] != code:
+                            continue
+                        parts = poly_3d_calc([near.vertices[k] for k in near.faces[seen]], hit)
+                        corners = zip(parts, near.shades[seen], strict=True)
+                        shades.append(sum(p * q**2.2 for p, q in corners))
+                        weights.append(area)
+            if shades:
+                light = sum(p * q for p, q in zip(shades, weights, strict=True)) / sum(weights)
+                shade = max(light, 0) ** (1 / 2.2)
+            else:
+                shade = 0.7
             pigment = Vector(tuple(n / 255 for n in bytes.fromhex(code.rgb)))
             for corner in face.loop_indices:
                 dye.data[corner].uv = (code.channel, shade)

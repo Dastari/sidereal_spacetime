@@ -96,11 +96,6 @@ export const FACTORY_GOODS_DEFINITIONS: readonly InventoryDefinition[] =
     goods("coil", "Coil", "For jump drives", false),
     goods("heat-exchanger", "Heat exchanger", "Cools jump drives", false),
   ]);
-/** Goods without a model of their own yet: they lie in a box. */
-export const BOXED_GOODS: ReadonlySet<string> = new Set([
-  "coil",
-  "heat-exchanger",
-]);
 /** What the hull, walls and floors of every ship are built from (#1045), the most used first. Two of
  * them are parts of the patch kit as well and stand with the repair stock in `inventory.ts`. */
 export const SHIP_GOODS = [

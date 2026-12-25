@@ -17,6 +17,7 @@ sys.dont_write_bytecode = True
 
 from ship_parts import ROOT, model  # noqa: E402
 
+import bays  # noqa: E402
 import engines  # noqa: E402
 import hoods  # noqa: E402
 import roof  # noqa: E402
@@ -42,6 +43,8 @@ def build(name, solids):
         return engines.short(kind.removeprefix("drive."), solids)
     if kind == "module.radiator":
         return roof.radiator(size, solids)
+    if kind == "module.drone-bay":
+        return bays.bay(size, solids)
 
 
 def rows(part):
@@ -76,7 +79,7 @@ def main():
     for pin, doc, raw in sorted(pinned(), key=lambda v: v[0]["id"]):
         name = pin["id"]
         small = name.endswith(".sm") and name[6:-3] in engines.SHORT
-        if not small and not name.startswith(("drive.thrust-block.", "module.radiator.")):
+        if not small and not name.startswith(("drive.thrust-block.", "module.radiator.", "module.drone-bay.")):
             continue
         old = solids(doc, raw)
         part = build(name, old)
@@ -88,6 +91,8 @@ def main():
         given = {m["name"]: m for m in doc["materials"]}
         # Bare plates: `ship-component-paint.ts` gives them the same grey on every ship. With the finish of
         # the dark surfaces beside them they are drawn together with those.
+        # A leaf of a door wears what the case wears.
+        given |= {t: dict(given[t.split("~")[0]], name=t) for t in part.slots if "~" in t and t not in given and t.split("~")[0] in given}
         given["plate"] = dict(given["dark"], name="plate", extras=dict(given["dark"]["extras"], authored_source_name="plate", sourceSlotName="plate"))
         block, count = model(name, rows(part), LAMPS, {}, given)
         assert count <= pin["triangles"], (name, count, pin["triangles"])

@@ -4,7 +4,7 @@ import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { inset } from "./kit/display/layout";
 import { alpha, chamfer, drawText, textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
-import { SLOT_ACCEPT, SLOT_REJECT } from "./slot-grid";
+import { SLOT_REJECT } from "./slot-grid";
 import { type CanvasUI, palette } from "./toolkit";
 
 /** One row of filters with counts. A narrow row keeps the icon and count, and
@@ -170,7 +170,7 @@ export { drawSlotWell } from "./slot-grid";
  * place without relying on colour. */
 export function drawPlacementTarget(ui: CanvasUI, r: Rect, valid: boolean) {
   const c = ui.ctx,
-    color = valid ? SLOT_ACCEPT : SLOT_REJECT;
+    color = valid ? palette.green : SLOT_REJECT;
   c.save();
   c.fillStyle = alpha(color, valid ? 0.14 : 0.2);
   c.fillRect(r.x, r.y, r.w, r.h);

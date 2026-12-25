@@ -13,6 +13,7 @@ import {
   type PlacedCargoFootprint,
 } from "@sidereal/sim/cargo-containers";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import { planDeckOf, standsOnCargoGrid } from "@sidereal/sim/grid-storage";
 import { prefabWalkFrame } from "@sidereal/sim/prefab-construction";
 import { shipToPlanMetres } from "@sidereal/sim/prefab-deck-objects";
 import { prefabShipOf } from "./prefab-objects";
@@ -83,6 +84,14 @@ export function cargoLayout(documentJson?: string, furnishingsJson?: string) {
   const toPlan = prefab && shipToPlanMetres(prefab);
   return {
     isPrefab: Boolean(prefab),
+    origin,
+    toPlan,
+    /** This place lies on a cargo grid of the ship (#1241). */
+    onGrid: (
+      deck: { elevation: number } | undefined,
+      crate: Parameters<typeof standsOnCargoGrid>[2],
+    ) =>
+      !!prefab && standsOnCargoGrid(prefab, planDeckOf(deck?.elevation), crate),
     paintKey: freightPaintKey(prefab?.theme),
     actorCell(x: number, y: number) {
       const [u, v] = toPlan ? toPlan([x, y]) : [x, y];

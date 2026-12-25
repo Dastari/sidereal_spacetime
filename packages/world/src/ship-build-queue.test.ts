@@ -34,6 +34,7 @@ import {
 } from "@sidereal/sim/ship-build-queue";
 import { metresToVoxel } from "@sidereal/sim/ship-voxel-damage";
 import { shipOrder } from "@sidereal/sim/ship-order";
+import { addGridCrate } from "./grid-storage-test-fixture";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { shipsAtCounter } from "./ship-build";
@@ -119,6 +120,15 @@ beforeAll(() => {
     }
   }
   expect([...db().shipCargoContainer.by_ship.filter(S)]).toHaveLength(1);
+  // Two small crates take the two cells of the cargo grid, in place of the medium one it comes with.
+  operator((ctx) => {
+    const [{ id }] = ctx.db.shipCargoContainer.by_ship.filter(S) as any;
+    ctx.db.shipCargoContainer.id.delete(id);
+    ctx.db.inventoryContainerScope.containerId.delete(id);
+    ctx.db.inventoryContainer.id.delete(id);
+    addGridCrate(ctx.db, S, "grid-crate");
+    addGridCrate(ctx.db, S, "grid-hold", 1);
+  });
 
   const layout = shopLayout(
     { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
@@ -238,7 +248,7 @@ it("defaults to queue mode for players, gates instant refit to developers/tester
   expect(counter().buildMode).toBe("queue");
 }, 120_000);
 
-it("requires all materials up front, reserves across all 4 sources, and refunds unbuilt on cancel", () => {
+it("requires all materials up front, reserves across all 3 sources, and refunds unbuilt on cancel", () => {
   const [matA, qtyA] = Object.entries(BUNK_MATS)[0]!;
   const [matB, qtyB] = Object.entries(BUNK_MATS)[1]!;
   // Missing material starts cleanly in paused_missing_material with plain-words source guidance,
@@ -263,19 +273,21 @@ it("requires all materials up front, reserves across all 4 sources, and refunds 
   );
   expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
 
-  // Spread required materials across all 4 sources:
-  // 1) Station freight, 2) Ship hold socket container, 3) Crate aboard, 4) Personal pockets.
+  // Spread required materials across all 3 sources: station freight, a crate on the cargo grid and
+  // personal pockets. What lies in a locker of the ship does not count (#1241).
   const holdId = [...db().instanceInventoryBinding.by_instance.filter(S)][0]!
     .containerId;
-  const crateId = [...db().shipCargoContainer.by_ship.filter(S)][0]!.id;
+  const crateId = [...db().shipCargoContainer.by_ship.filter(S)].find(
+    (c: any) => c.id !== "grid-hold",
+  )!.id;
   const pocketId = [...db().inventoryContainer.by_character.filter(me)].find(
     (c: any) => c.kind === "grid",
   )!.id;
 
   operator((ctx) => {
     const actor = ctx.db.character.id.find(me)!;
-    // Put part of matA in station freight, part in ship hold, part in crate, part in personal pockets!
-    const freightA = Math.max(1, qtyA - 30);
+    // Put part of matA in station freight, part in a locker, part in crate, part in personal pockets!
+    const freightA = Math.max(1, qtyA - 20);
     keepFreight(ctx, actor, STATION, matA, "common", freightA, Infinity);
     ctx.db.inventoryItem.insert({
       id: "src-hold-a",
@@ -332,10 +344,10 @@ it("requires all materials up front, reserves across all 4 sources, and refunds 
     currentStep: 0,
     status: "active",
   });
-  // All 4 sources were drawn down atomically.
+  // All 3 sources were drawn down atomically; the locker keeps its goods.
   expect(freightQty(matA)).toBe(0);
   expect(freightQty(matB)).toBe(0);
-  expect(db().inventoryItem.id.find("src-hold-a")).toBeNull();
+  expect(db().inventoryItem.id.find("src-hold-a")?.quantity).toBe(10);
   expect(db().inventoryItem.id.find("src-crate-a")).toBeNull();
   expect(db().inventoryItem.id.find("src-inv-a")).toBeNull();
 
@@ -469,8 +481,7 @@ it("finishes piece by piece while offline/restarted and requires a powered drone
   ).toThrow(/drone bay/i);
 
   // Install a powered drone-bay.md with 2 loaded repair drones + stock materials in ship hold.
-  const holdId = [...db().instanceInventoryBinding.by_instance.filter(S)][0]!
-    .containerId;
+  const holdId = "grid-hold";
   operator((ctx) => {
     ctx.db.shipPowerDevice.insert({
       id: "test-bay-dev",
@@ -620,8 +631,7 @@ const installTestDroneBay = (ctx: any) => {
 
 it("preserves crafted provenance on cancel both away from station and through station freight (#1081, #986)", () => {
   // Currently away from station (berth claim was deleted in previous test).
-  const holdId = [...db().instanceInventoryBinding.by_instance.filter(S)][0]!
-    .containerId;
+  const holdId = "grid-hold";
   // Clear old hold items first so we know exact pin sources.
   operator((ctx) => {
     installTestDroneBay(ctx);
@@ -774,7 +784,9 @@ it("preserves crafted provenance on cancel both away from station and through st
   ).toBe(CRAFTED_ITEM_SOURCE);
 
   // Withdraw from station freight into ship crate via loadFreight -> must stay "crafted"!
-  const crateId = [...db().shipCargoContainer.by_ship.filter(S)][0]!.id;
+  const crateId = [...db().shipCargoContainer.by_ship.filter(S)].find(
+    (c: any) => c.id !== "grid-hold",
+  )!.id;
   operator((ctx) => {
     // Empty crate so loadFreight places cleanly into it.
     for (const item of [...ctx.db.inventoryItem.by_container.filter(crateId)]) {
@@ -803,9 +815,10 @@ it("preserves crafted provenance on cancel both away from station and through st
 
 it("refuses cancel away from a station when containers are full instead of overlapping at (0,0) (#986)", () => {
   // Undock again so returns go to ship hold / crates / inventory.
-  const holdId = [...db().instanceInventoryBinding.by_instance.filter(S)][0]!
-    .containerId;
-  const crateId = [...db().shipCargoContainer.by_ship.filter(S)][0]!.id;
+  const holdId = "grid-hold";
+  const crateId = [...db().shipCargoContainer.by_ship.filter(S)].find(
+    (c: any) => c.id !== "grid-hold",
+  )!.id;
   const pocketIds = [...db().inventoryContainer.by_character.filter(me)]
     .filter((c: any) => c.kind === "grid")
     .map((c: any) => c.id);
@@ -1576,11 +1589,8 @@ it("repairs destroyed hull sections and machines via the same drone build queue 
   const voxelId = `${S}:0:${vx},${vy},${vz}`;
   const compDamageId = `${S}|mount:${targetMount.id}`;
 
-  const holdBinding = [
-    ...db().instanceInventoryBinding.by_instance.filter(S),
-  ][0];
-  expect(holdBinding).toBeDefined();
-  const holdId = holdBinding.containerId;
+  const holdId = "grid-hold";
+  expect(db().shipCargoContainer.id.find(holdId)).toBeDefined();
   const bayDeviceId = `repair-test-bay-${++ops}`;
 
   operator((ctx) => {

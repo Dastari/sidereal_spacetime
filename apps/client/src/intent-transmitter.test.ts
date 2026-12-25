@@ -175,15 +175,25 @@ it("keeps held controls and releases flowing before earlier acknowledgements", a
   expect(send).toHaveBeenCalledTimes(3);
 });
 
-it("bounds stalled requests and asks for a replacement socket once", async () => {
+it("waits for a busy server, and asks for a replacement socket once when no answer comes", async () => {
   const c = {},
-    send = vi.fn(() => new Promise<void>(() => {})),
+    answers: (() => void)[] = [],
+    send = vi.fn(() => new Promise<void>((done) => answers.push(done))),
     f = setup(send);
-  for (let n = 0; n < 40; n++) {
-    f.at(n * 100);
-    f.tx.offer(c, idle, true);
-    await flush();
-  }
+  const offer = async (from: number, to: number) => {
+    for (let at = from; at < to; at += 100) {
+      f.at(at);
+      f.tx.offer(c, idle, true);
+      await flush();
+    }
+  };
+  await offer(0, 5000);
+  expect(send).toHaveBeenCalledTimes(32);
+  for (const done of answers.splice(0)) done();
+  await flush();
+  expect(f.stalled).not.toHaveBeenCalled();
+  send.mockClear();
+  await offer(5000, 14_000);
   expect(send).toHaveBeenCalledTimes(32);
   expect(f.stalled).toHaveBeenCalledExactlyOnceWith(c);
   expect(f.tx.offer({}, idle, true)).toBe(true);

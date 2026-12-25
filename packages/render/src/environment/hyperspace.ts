@@ -3,7 +3,7 @@ import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
-import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { setMeshRole } from "../mesh-roles";
@@ -305,10 +305,7 @@ export function createJumpSky(
     data.positions = [-R, 0, -R, R, 0, -R, R, 0, R, -R, 0, R];
     data.indices = [0, 1, 2, 0, 2, 3];
     data.applyToMesh(mesh);
-    // Clear things are drawn from far to near: after everything of a body, before the glass of a ship.
-    mesh.setBoundingInfo(
-      new BoundingInfo(new Vector3(-R, -20, -R), new Vector3(R, 0, R)),
-    );
+    mesh.alphaIndex = 1;
     mesh.parent = sky.parent;
     mesh.isPickable = false;
     mesh.alwaysSelectAsActiveMesh = true;
@@ -319,8 +316,27 @@ export function createJumpSky(
     mesh.setEnabled(false);
     return { mesh, material: made };
   }
+  /** Clear things are drawn from far to near, and from low down a gate can be farther than the middle of the
+   * sheet. So while there is one: all of the bodies first, then the sheet, then the rest. */
+  const first = new Set<AbstractMesh>();
+  function bodiesFirst(on: boolean) {
+    if (!on) {
+      for (const mesh of first) mesh.alphaIndex = Number.MAX_VALUE;
+      first.clear();
+      return;
+    }
+    for (const mesh of sky.parent?.getChildMeshes() ?? [])
+      if (
+        mesh.alphaIndex === Number.MAX_VALUE &&
+        mesh.getBoundingInfo().boundingBox.maximumWorld.y < JUMP_SHEET_Y
+      ) {
+        mesh.alphaIndex = 0;
+        first.add(mesh);
+      }
+  }
   function stop() {
     sheet?.mesh.setEnabled(false);
+    bodiesFirst(false);
     if (!material || sky.material !== material) return;
     sky.material = ordinary;
     starfield.jump();
@@ -365,6 +381,7 @@ export function createJumpSky(
         building = fades && moment.phase === "exit" && now.covered,
         under = fades && now.over > 0 && (now.over < 1 || building);
       sheet.mesh.setEnabled(under);
+      bodiesFirst(under);
       if (under) {
         sheet.mesh.position.set(frame.camera.x, JUMP_SHEET_Y, frame.camera.z);
         sheet.material.setFloat("over", now.over).setFloat("drop", drop);

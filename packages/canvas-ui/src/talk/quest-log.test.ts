@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kitFixture } from "../kit/test-fixture";
-import { createQuestLog, type QuestLogView, type QuestView } from "./quest-log";
+import {
+  createQuestLog,
+  drawQuestTracker,
+  lessonKeys,
+  questRevision,
+  type QuestLogView,
+  type QuestView,
+} from "./quest-log";
 
 const quest = (id: string, more: Partial<QuestView> = {}): QuestView => ({
   id,
@@ -84,6 +91,47 @@ it("formats giver names in capitals and keeps the row unclipped on phone widths"
   phoneWords.length = 0;
   phone.paint();
   expect(phoneWords).toContain("Confirm");
+});
+it("shows the keys of the moment under the first job, and under nothing else", () => {
+  const track = (lesson: boolean, helm: boolean) => {
+    kit.ui.draw = () =>
+      void drawQuestTracker(
+        kit.ui,
+        { x: 0, y: 0, w: 220, h: 0 },
+        [quest("a", { lesson })],
+        1,
+        lessonKeys({ helm, deck: true }),
+      );
+    again();
+    return words;
+  };
+  expect(track(true, false)).toEqual(expect.arrayContaining(["W", "Walk"]));
+  expect(track(true, true)).toEqual(
+    expect.arrayContaining(["Turn", "Look outside"]),
+  );
+  expect(track(false, false)).not.toContain("Walk");
+});
+it("is painted again for a new quest, a step, a clock and a notice, and for nothing else", () => {
+  const step = (have: number) => ({
+      steps: [{ text: "Walk", done: false, have, of: 4 }],
+    }),
+    a = questRevision([quest("a", step(1))]);
+  expect(questRevision([quest("a", step(1))])).toBe(a);
+  expect(
+    questRevision([quest("a", step(1)), quest("b", { tracked: false })]),
+  ).toBe(a);
+  const others = [
+    questRevision([]),
+    questRevision([quest("a", step(2))]),
+    questRevision([quest("a", { ...step(1), leftS: 9.5 })]),
+    questRevision([quest("a", { ...step(1), leftS: 8.5 })]),
+    questRevision([quest("a", step(1))], {
+      title: "New quest",
+      detail: "Walk",
+      until: 1,
+    }),
+  ];
+  expect(new Set([a, ...others]).size).toBe(6);
 });
 it("shows who has work here, also without a quest, and leads there", () => {
   const visit = vi.fn();
