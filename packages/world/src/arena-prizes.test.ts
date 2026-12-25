@@ -1,0 +1,186 @@
+/** Where good items come from, on the real module: the arena, a warship's wreck and a quest. */
+import { beforeAll, expect, test } from "vitest";
+import * as worldModule from "./index";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { uniqueModel } from "@sidereal/sim/item-rolls";
+import { WARSHIP_LOOT_LEVEL } from "@sidereal/sim/mining";
+import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
+import { ownArenaPrizes } from "./arena-prizes";
+import { damageComponent } from "./combat-damage";
+import { hitDrone, stepStationDrones } from "./drones";
+import { createWorldTestContext } from "./module-test-harness";
+import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
+import { giveItems } from "./rules/quests";
+import { shipPrefabBinding } from "./ship-logic";
+import { shipMotionOf } from "./ship-motion";
+import { placeOnStation } from "./station-plan-host";
+
+const STATION = "prize-keystone";
+const READY = { deck: 2, x: 110, y: 47 },
+  ARENA = { deck: 2, x: 122, y: 48 };
+let world: ReturnType<typeof createWorldTestContext>;
+let session: ReturnType<typeof world.connectDevPlayer>;
+let me: string, ship: string;
+const db = () => world.harness.db as any;
+const operator = <T>(run: (ctx: any) => T) =>
+  world.harness.withReducerTx(world.operatorAuth, run);
+const mine = <T>(run: (ctx: any) => T) =>
+  world.harness.withReducerTx(session.auth, run);
+const go = (to: typeof READY) =>
+  operator((ctx) => expect(placeOnStation(ctx, me, STATION, to)).toBe(true));
+const prizes = () => mine((ctx) => ownArenaPrizes(ctx));
+const newItems = (before: Set<string>) =>
+  [...db().inventoryItem.iter()].filter((i: any) => !before.has(i.id));
+const itemIds = () =>
+  new Set<string>([...db().inventoryItem.iter()].map((i: any) => i.id));
+
+beforeAll(() => {
+  world = createWorldTestContext();
+  world.configureStarterPrefab(FED_WREN_PLAN_PIN);
+  session = world.connectDevPlayer("prize-fighter");
+  ({ characterId: me, shipId: ship } = world.enterPlayer(session, "Fighter"));
+  operator((ctx) =>
+    ctx.db.stationPlanHost.insert({
+      stationId: STATION,
+      planId: KEYSTONE_PLAN.id,
+      name: "Keystone",
+      planRevision: KEYSTONE_PLAN.revision,
+      systemId: (shipMotionOf(ctx.db, ship) as any).systemId,
+      factionId: "",
+      x: 5_000,
+      y: 5_000,
+      heading: 0,
+      stage: "public",
+      revision: 1n,
+      updatedMicros: 0n,
+    }),
+  );
+}, 120_000);
+
+/** Fight from the first wave on until `waves` are cleared. */
+function fight(
+  order: { side: string; level: number; fire?: string },
+  waves = 5,
+) {
+  go(READY);
+  mine((ctx) =>
+    worldModule.spawnDrones(ctx, {
+      ...{ droneType: "scout", count: 2, behaviour: "strafe" },
+      ...{ armourId: "none", fire: "full", returns: "waves" },
+      ...order,
+    }),
+  );
+  go(ARENA);
+  const standing = () =>
+    [...db().stationDrone.iter()].filter((d: any) => d.intent !== "dead");
+  for (let wave = 1; wave <= waves; wave++) {
+    operator((ctx) => {
+      for (const d of standing() as any[])
+        hitDrone(ctx, {
+          ...{ droneId: d.id, characterId: me, from: ARENA, damage: 10_000 },
+          ...{ distanceM: 9, weaponId: "rifle", how: "shot" },
+        });
+    });
+    for (let n = 0; n < 60 && !standing().length; n++) {
+      world.advanceMicros(100_000n);
+      operator((ctx) => stepStationDrones(ctx, STATION));
+    }
+    expect(standing().length).toBeGreaterThan(0);
+  }
+  go(READY);
+  mine((ctx) => worldModule.clearDrones(ctx, {}));
+}
+
+test("the fifth wave of a faction's drones wins its Unique once, and the console hands it over", () => {
+  const collect = (definitionId: string) =>
+    mine((ctx) =>
+      worldModule.collectArenaPrize(ctx, {
+        definitionId,
+        expectedRevision: ctx.db.inventoryState.characterId.find(me).revision,
+        operationId: ctx.newUuidV4().toString(),
+      }),
+    );
+  // Training fire and four waves are not enough.
+  fight({ side: "riftjack", level: 10, fire: "training" });
+  fight({ side: "riftjack", level: 10 }, 4);
+  expect(prizes()).toEqual([]);
+
+  fight({ side: "riftjack", level: 10 });
+  const hasp = "unique-riftjack-hasp";
+  expect(prizes()).toEqual([
+    { definitionId: hasp, level: 10, collected: false },
+  ]);
+  expect(() => collect("unique-riftjack-mandrel")).toThrow();
+  const before = itemIds();
+  collect(hasp);
+  const [item] = newItems(before) as any[];
+  expect(item).toMatchObject({ definitionId: hasp, characterId: me });
+  expect(db().itemRoll.itemId.find(item.id)).toMatchObject({
+    quality: "epic",
+    itemLevel: 10,
+    source: "found",
+  });
+  expect(db().itemBinding.itemId.find(item.id).characterId).toBe(me);
+  expect(() => collect(hasp)).toThrow();
+  // The same fight again gives nothing more: the next gun needs level 15.
+  fight({ side: "riftjack", level: 10 });
+  expect(prizes()).toHaveLength(1);
+}, 120_000);
+
+test("a computer's warship leaves guns and armour of its level, a player's ship does not", () => {
+  const destroy = (shipId: string) =>
+    operator((ctx) => {
+      const binding = shipPrefabBinding(ctx.db, shipId)!;
+      for (const m of binding.doc.mounts)
+        if (
+          prefabComponentDefinition(m.component, binding.catalog)?.kind ===
+          "reactor"
+        )
+          damageComponent(ctx, shipId, `mount:${m.id}`, 1e6, false, {
+            causationId: "test",
+            actorId: me,
+          });
+    });
+  const inWreck = (shipId: string) => {
+    const pile = [...db().salvageContainer.iter()].find(
+      (p: any) => p.sourceId === shipId && p.kind === "ship_wreck",
+    );
+    expect(pile).toBeTruthy();
+    return [...db().inventoryItem.by_container.filter(pile.containerId)];
+  };
+  operator((ctx) =>
+    worldModule.operatorInstallSentinel(ctx, {
+      ...{ operationId: "prize-sentinel-01", x: 9_000, y: 0 },
+    }),
+  );
+  const sentinel = [...db().defensePlatform.iter()][0].shipId;
+  destroy(sentinel);
+  const loot = inWreck(sentinel);
+  expect(loot).toHaveLength(3);
+  for (const item of loot) {
+    const roll = db().itemRoll.itemId.find(item.id);
+    expect(roll).toMatchObject({ source: "found" });
+    expect(roll.itemLevel).toBeLessThanOrEqual(WARSHIP_LOOT_LEVEL);
+    expect(uniqueModel(item.definitionId)).toBeUndefined();
+  }
+  destroy(ship);
+  expect(
+    inWreck(ship).filter((i: any) => db().itemRoll.itemId.find(i.id)),
+  ).toEqual([]);
+}, 60_000);
+
+test("a quest pays gear of its own level, and a Unique only once", () => {
+  const before = itemIds();
+  const pays = (item: string) =>
+    operator((ctx) => giveItems(ctx, me, [{ item, count: 1 }], 12));
+  pays("pistol");
+  pays("legend-hr12-bailiff");
+  pays("legend-hr12-bailiff");
+  const got = newItems(before) as any[];
+  expect(got.map((i) => i.definitionId)).toEqual([
+    "pistol",
+    "legend-hr12-bailiff",
+  ]);
+  for (const { id } of got)
+    expect(db().itemRoll.itemId.find(id).itemLevel).toBe(12);
+}, 60_000);
