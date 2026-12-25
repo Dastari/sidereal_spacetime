@@ -191,7 +191,14 @@ export function createPad(
     [0.55, 0],
   ] as const) {
     solid.drum([u * pl, v, -travel - 0.4], 0.95, travel, DARK, 14);
-    solid.drum([u * pl, v, -travel * 0.55], 0.7, travel * 0.55, "#aab6c8", 14);
+    // It ends in the frame: at the top of the plate it would show through the floor.
+    solid.drum(
+      [u * pl, v, -travel * 0.55],
+      0.7,
+      travel * 0.55 - 0.3,
+      "#aab6c8",
+      14,
+    );
   }
   const frame = solid.build(`pad-frame:${berth.id}`, scene, material);
   frame.parent = plate;
