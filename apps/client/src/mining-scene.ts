@@ -4,13 +4,18 @@ import { miningBeamsForScene, type RockVeinRow } from "./mining";
 
 export function miningForScene({
   veins,
+  shapes = [],
   ...input
 }: Parameters<typeof miningBeamsForScene>[0] & {
   veins: readonly Pick<
     RockVeinRow,
     "rockId" | "remainingUnits" | "totalUnits"
   >[];
+  shapes?: readonly ({ rockId: string } & NonNullable<
+    MiningSceneState["rocks"][number]["form"]
+  >)[];
 }): MiningSceneState {
+  const forms = new Map(shapes.map((shape) => [shape.rockId, shape]));
   const rows = new Map(
     input.beams.map((beam) => [`mining-beam:${beam.mountKey}`, beam]),
   );
@@ -36,6 +41,7 @@ export function miningForScene({
       id: rockId,
       left: remainingUnits,
       total: totalUnits,
+      form: forms.get(rockId),
     })),
   };
 }

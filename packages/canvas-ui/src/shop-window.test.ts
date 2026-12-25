@@ -99,6 +99,52 @@ it("sells a chosen weight of ore", () => {
   expect(f.actions.sell).toHaveBeenCalledWith("bulk:iron-ore", 160, 320);
 });
 
+it("asks once more before it buys a ship, and says what the next one waits for", () => {
+  const ship = { stock: 0, built: 0.5, waitsFor: ["Glass panes"] };
+  const f = open("ship-hall", [1280, 1000], {
+    ownShips: [
+      { ...{ id: "x", name: "Curlew", berth: "N1" }, credits: 12_630 },
+      {
+        ...{ id: "y", name: "Wren", berth: "N2", credits: 20_000 },
+        refusal: "Still aboard: 3 things in Locker (Armory)",
+      },
+    ],
+    yard: [
+      {
+        ...{ ...ship, id: "a", name: "Curlew", about: "small" },
+        ...{ price: 1_900, stock: 1 },
+      },
+      { ...ship, id: "b", name: "Telfer", about: "small", price: 90_000 },
+    ],
+  });
+  const buyShip = vi.fn(),
+    sellShip = vi.fn();
+  Object.assign(f.actions, { buyShip, sellShip });
+  f.click("Ships");
+  const drawn: string[] = [];
+  f.ui.ctx.fillText = ((text: string) => void drawn.push(text)) as never;
+  f.paint();
+  expect(drawn.join(" | ")).toMatch(/Yours, at berth N1/);
+  expect(drawn.join(" | ")).toMatch(/Waits for: GLASS PANES/);
+  expect(f.find("shop-yard-b").label).toMatch(/None ready now/);
+  f.click("shop-yard-a");
+  expect(buyShip).not.toHaveBeenCalled();
+  f.click("shop-yard-a");
+  expect(buyShip).toHaveBeenCalledWith("a", 1_900);
+  // Selling takes a second button that has the name of the ship on it.
+  f.click("shop-own-x");
+  expect(sellShip).not.toHaveBeenCalled();
+  expect(f.find("shop-own-sell-x").label).toMatch(/sell CURLEW/);
+  f.click("shop-own-y");
+  drawn.length = 0;
+  f.paint();
+  expect(drawn.join(" ")).toMatch(/Locker .Armory/);
+  expect(() => f.find("shop-own-sell-y").label).toThrow();
+  f.click("shop-own-x");
+  f.click("shop-own-sell-x");
+  expect(sellShip).toHaveBeenCalledWith("x", 12_630);
+});
+
 it("goes on with the next quality when the last common one was bought", () => {
   const f = open("weapons");
   f.click("Rifles");
@@ -446,6 +492,9 @@ describe("shop sums", () => {
     expect(buyBlock(view({ balance: 5 }), good)).toBe("Not enough credits");
     expect(buyBlock(view({ closed: "Shut" }), good)).toBe("Shut");
     expect(buyBlock(view({}), good)).toBeUndefined();
+    expect(buyBlock(view({}), { ...good, counterOnly: true })).toBe(
+      "Only at the counter",
+    );
   });
   it("marks better and worse, and lighter as better", () => {
     const rows = compareItems(

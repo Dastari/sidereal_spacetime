@@ -16,16 +16,20 @@ type Row = {
 };
 const rows: Record<string, Row> = Object.assign(
   {},
-  ...["r002", "r003", "r004"].map((rev) =>
+  ...["r002", "r003", "r004", "r005"].map((rev) =>
     JSON.parse(file(`/audio/ship/${rev}/bank.json`).toString()),
   ),
 );
 
+it("ends the two gate rises on the light without sprite padding", () => {
+  expect(rows["gate-charge"].frames).toBe(5.5 * 48_000);
+  expect(rows["gate-charge-ring"].frames).toBe(7.1 * 48_000);
+});
 it("ships every cue with its catalogued takes, and every bed at the loop length", () => {
   for (const [cue, count] of Object.entries(takes))
     expect(rows[cue]?.count, cue).toBe(count);
   const beds = Object.keys(rows).filter((k) => !(k in takes));
-  expect(beds.length).toBe(46);
+  expect(beds.length).toBe(48);
   for (const key of beds) {
     expect(rows[key].channels, key).toBe(1);
     expect(rows[key].frames, key).toBe(
@@ -35,6 +39,8 @@ it("ships every cue with its catalogued takes, and every bed at the loop length"
 });
 it("repeats the sounds heard most often with at least four takes", () => {
   for (const cue of [
+    "cutter-bite",
+    "ore-split",
     "step",
     "grating",
     "magboot",
@@ -53,6 +59,7 @@ it("repeats the sounds heard most often with at least four takes", () => {
     "click",
     "glass-door-open",
     "glass-door-close",
+    "station-alarm-end",
     "station-door-open",
     "station-door-close",
     "lift-doors-open",
@@ -62,6 +69,9 @@ it("repeats the sounds heard most often with at least four takes", () => {
     expect(takes[cue], cue).toBeGreaterThanOrEqual(4);
 });
 it("pins both formats by content and stays inside the download budget", () => {
+  // Keep the old budget intact. Only the two four-take mining sprites
+  // are charged to the new allowance, down to their exact encoded size.
+  const mining = { opus: 0, mp3: 0 };
   const total = { opus: 0, mp3: 0 };
   for (const [key, row] of Object.entries(rows))
     for (const ext of ["opus", "mp3"] as const) {
@@ -71,16 +81,26 @@ it("pins both formats by content and stays inside the download budget", () => {
           "." + ext,
         ),
       );
-      total[ext] += data.length;
+      const budget =
+        key === "cutter-bite" || key === "ore-split" ? mining : total;
+      budget[ext] += data.length;
       expect(data.length, key).toBe(row[ext].bytes);
       expect(createHash("sha256").update(data).digest("hex"), key).toBe(
         row[ext].sha256,
       );
     }
+  expect(mining.opus).toBeLessThanOrEqual(48_640);
+  expect(mining.mp3).toBeLessThanOrEqual(55_720);
   // r003 adds 21 local events including the guarded tractor bed. This is
   // the whole distributed bank, not the menu or first scene preload.
+  // The gate update replaces the 3.53 s file with 5.5 and 7.1 s rises. Apply
+  // only the net encoded increase to the existing budget below.
+  total.opus -= 109_979 - 31_127;
+  total.mp3 -= 127_240 - 36_020;
   // r004 adds 19 actions with four takes each and five guarded 16 s
   // beds on demand. Keep the same allowance for the older recordings.
-  expect(total.opus).toBeLessThanOrEqual(8_215_000 + 1_107_815);
-  expect(total.mp3).toBeLessThanOrEqual(10_147_000 + 1_317_120);
+  // Two guarded station alarm perspectives and four short releases.
+  // Add only their encoded bytes to the on-demand bank.
+  expect(total.opus).toBeLessThanOrEqual(8_215_000 + 1_107_815 + 161_370);
+  expect(total.mp3).toBeLessThanOrEqual(10_147_000 + 1_317_120 + 305_388);
 }, 30_000);

@@ -49,6 +49,8 @@ const MOUNTS: [string, string[]][] = [
       "assets/art-library/ship-components/r004/glb",
     ],
   ],
+  // Machines of the factions and sizes that no factory in the game has yet.
+  ["/assets/factory/", ["assets/runtime/factory", "assets/art-library"]],
   // game.html (the real game renderer) needs the rest of the published runtime tree.
   ["/assets/", ["assets/runtime"]],
 ];

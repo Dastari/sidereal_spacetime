@@ -8,7 +8,7 @@
  * decided by its cameras and drones (#799). A plan can give somebody eyes and
  * ears for them (`watches`, #876). Nobody who ships with the game has them.
  */
-import type { NpcManner } from "./npcs";
+import type { NpcManner, NpcReaction } from "./npcs";
 import type { StationPlan, StationPoint } from "./station-plan";
 import { VISITOR_ROUNDS, type PostRound } from "./station-rounds";
 
@@ -23,6 +23,8 @@ export interface StationPost {
   name?: string;
   bodyType: "male" | "female";
   manner: NpcManner;
+  /** How they meet a player, when it is not left to their manner (#876). */
+  reaction?: NpcReaction;
   /** Mates and neighbours look different: a cut and a colour. */
   hair: readonly [style: `hair.${string}`, colour: string];
   /** What they wear over the plain body and the deck boots. */
@@ -59,6 +61,7 @@ export interface StationKeeper {
   name?: string;
   bodyType?: StationPost["bodyType"];
   manner?: NpcManner;
+  reaction?: NpcReaction;
   hair?: StationPost["hair"];
   clothes?: string;
 }

@@ -647,10 +647,14 @@ export function createPbrLightBudget(
   const guard = (material: Material) => {
     if (
       material.getScene() !== scene ||
-      !(material instanceof PBRBaseMaterial) ||
+      material instanceof MultiMaterial ||
       guards.has(material)
     )
       return;
+    // A plain material is only held at the limit: glTF's completion loop would
+    // raise it to the number of scene lights, and Babylon then writes out and
+    // reads a light block for each of them in every new program.
+    const pbr = material instanceof PBRBaseMaterial;
     const own = Object.getOwnPropertyDescriptor(
       material,
       "maxSimultaneousLights",
@@ -667,7 +671,7 @@ export function createPbrLightBudget(
       );
     if (!descriptor?.get || !descriptor.set || own?.configurable === false)
       return;
-    if (!r.materials.has(material)) {
+    if (pbr && !r.materials.has(material)) {
       r.materials.add(material);
       material.onDisposeObservable.addOnce(() => r.materials.delete(material));
     }
@@ -683,7 +687,7 @@ export function createPbrLightBudget(
       );
       if (get() !== bounded) {
         stockSet.call(material, bounded);
-        pendingCaps.add(material as BudgetPbrMaterial);
+        if (pbr) pendingCaps.add(material as BudgetPbrMaterial);
       }
     };
     Object.defineProperty(material, "maxSimultaneousLights", {

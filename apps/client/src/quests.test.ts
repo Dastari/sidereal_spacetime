@@ -141,6 +141,50 @@ it("lists each person with work once, marks them, and lights the way to them", (
   work = [];
   expect(quests.marks().size).toBe(0);
 });
+it("leads somebody new without a quest to the nearest person with work, and on when they walk on", () => {
+  let now = 0,
+    level = 1;
+  vi.spyOn(performance, "now").mockImplementation(() => (now += 1000));
+  work = [
+    { npcId: "keystone.arrivals-baggage", name: "Far", ready: false },
+    { npcId: "keystone.freight", name: "Near", ready: false },
+  ];
+  rows = [];
+  const quests = createQuests({
+      ...host,
+      who: () => "me",
+      newcomer: () => level < 3,
+    }),
+    next = () => quests.followed().map((q) => [q.id, q.steps[0]!.text]);
+  expect(next()).toEqual([
+    ["work:keystone.freight", "Talk to EVA MAI at Freight exchange"],
+  ]);
+  expect(quests.target()).toMatchObject({ person: "keystone.freight" });
+  expect(host.guide).toHaveBeenLastCalledWith("exchange");
+  // Said no and walked away: the next one.
+  const freight = npcPlaces(hostedStation(station)!).get("keystone.freight")!;
+  spot = { ...here, deck: freight.deck, x: freight.x, y: freight.y };
+  expect(next()[0]![0]).toBe("work:keystone.freight");
+  spot = here;
+  expect(next()[0]![0]).toBe("work:keystone.arrivals-baggage");
+  // With a quest, or no longer new: nothing but the quests.
+  rows = [row("a")];
+  expect(next().map(([id]) => id)).toEqual(["a"]);
+  rows = [];
+  level = 3;
+  expect(next()).toEqual([]);
+  expect(quests.target()).toBeUndefined();
+  work = [];
+});
+it("counts the time left of a quest that was taken before the page was loaded", () => {
+  const micros = (secondsAgo: number) =>
+    BigInt(Math.round((Date.now() / 1000 - secondsAgo) * 1e6));
+  rows = [
+    row("a", { startedMicros: micros(400), endsMicros: micros(400 - 600) }),
+  ];
+  expect(createQuests(host).read()[0]!.leftS).toBeCloseTo(200, 0);
+  rows = [];
+});
 it("says a step that is done one time, with what comes next, and never what it finds at the start", () => {
   const two = (done: boolean) => [
     { text: "Sit down", done, have: 0, of: 0 },
@@ -156,8 +200,16 @@ it("says a step that is done one time, with what comes next, and never what it f
     title: "Step done",
     detail: "Next: Fly",
   });
-  rows = [rows[0]!, rows[2]!];
+  // Hidden for now, as when a station closes: nobody is told that it is done.
+  const told = quests.notice(),
+    [first, gone, given] = rows;
+  rows = [first!, given!];
   quests.read();
+  expect(quests.notice()).toBe(told);
+  rows = [first!, gone!, given!];
+  quests.read();
+  rows = [first!, { ...gone!, state: "done" }, given!];
+  expect(quests.read().map(({ id }) => id)).toEqual(["a", "given"]);
   expect(quests.notice()).toMatchObject({
     title: "Quest done",
     detail: "Quest gone",
@@ -165,7 +217,7 @@ it("says a step that is done one time, with what comes next, and never what it f
   quests.open(() => {});
   log.abandon("given");
   const last = quests.notice();
-  rows = [rows[0]!];
+  rows = [first!];
   quests.read();
   expect(quests.notice()).toBe(last);
 });

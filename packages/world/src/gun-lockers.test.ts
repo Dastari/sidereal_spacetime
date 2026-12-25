@@ -1,0 +1,265 @@
+import { GUN_LOCKER_RACK } from "@sidereal/sim/gun-locker";
+import { beforeAll, describe, expect, test } from "vitest";
+import { saveCharacter } from "./character-place";
+import * as worldModule from "./index";
+import { itemDefinitions } from "./item-definitions";
+import {
+  createWorldTestContext,
+  type TestSession,
+  type WorldTestContext,
+} from "./module-test-harness";
+import { FED_WAYFARER_PLAN_PIN } from "./prefab-ship-pins";
+import { insertShipStock } from "./ship-cargo-operator";
+
+interface Player {
+  session: TestSession;
+  id: string;
+  shipId: string;
+}
+let world: WorldTestContext,
+  owner: Player,
+  guest: Player,
+  locker: string,
+  count = 0;
+const db = () => world.harness.db;
+const as = (p: Player, reducer: string, args: object) =>
+  world.harness.withReducerTx(p.session.auth, (ctx) =>
+    (worldModule as any)[reducer](ctx, args),
+  );
+const operate = (work: (ctx: any) => void) =>
+  world.harness.withReducerTx(world.operatorAuth, work);
+const scope = (id = locker) =>
+  db().inventoryContainerScope.containerId.find(id)!;
+const inside = () => [...db().inventoryItem.by_container.filter(locker)];
+/** What the player sees behind the glass, by place. */
+const seen = (p: Player) =>
+  (worldModule as any)
+    .visibleRackSlots(world.harness.viewContext(p.session.auth))
+    .map((row: any) => `${row.slotId} ${row.definitionId}`)
+    .sort();
+const put = (p: Player, x: number, y: number) =>
+  operate((ctx) =>
+    saveCharacter(ctx, {
+      ...ctx.db.character.id.find(p.id)!,
+      localX: x,
+      localY: y,
+    }),
+  );
+const beside = (p: Player) => put(p, scope().accessX, scope().accessY);
+const pockets = () =>
+  [...db().inventoryContainer.by_character.filter(owner.id)].find(
+    (c) => c.name === "Pockets",
+  )!.id;
+function stock(definitionId: string, x: number, y: number, quantity = 1) {
+  const items = [{ id: "", definitionId, x, y, rotated: false, quantity }];
+  operate((ctx) =>
+    insertShipStock(
+      ctx,
+      itemDefinitions(ctx),
+      ctx.db.inventoryContainer.id.find(locker)!,
+      ctx.db.inventoryContainerScope.containerId.find(locker)!,
+      items,
+    ),
+  );
+  return items[0]!.id;
+}
+const move = (itemId: string, from: string, to: string, x = 0, y = 0) =>
+  as(owner, "transferScopedCargoItem", {
+    operationId: `gun-locker-${++count}`,
+    expectedCharacterRevision: db().inventoryState.characterId.find(owner.id)!
+      .revision,
+    itemId,
+    expectedItemRevision:
+      db().inventoryItemMembership.itemId.find(itemId)!.revision,
+    sourceContainerId: from,
+    expectedSourceRevision: scope(from).revision,
+    destinationContainerId: to,
+    expectedDestinationRevision: scope(to).revision,
+    x,
+    y,
+    rotated: false,
+  });
+const take = (itemId: string) => {
+  as(owner, "equipScopedCargoItem", {
+    operationId: `gun-locker-${++count}`,
+    expectedCharacterRevision: db().inventoryState.characterId.find(owner.id)!
+      .revision,
+    itemId,
+    expectedItemRevision:
+      db().inventoryItemMembership.itemId.find(itemId)!.revision,
+    sourceContainerId: locker,
+    expectedSourceRevision: scope().revision,
+  });
+  forget(itemId);
+};
+const forget = (itemId: string) =>
+  operate((ctx) => {
+    ctx.db.inventoryItem.id.delete(itemId);
+    ctx.db.inventoryItemMembership.itemId.delete(itemId);
+  });
+const refused = (definitionId: string, x: number, y: number) => {
+  const id = own(definitionId);
+  try {
+    hang(id, x, y);
+  } catch (error) {
+    return String(error);
+  } finally {
+    forget(id);
+  }
+};
+/** Something new in the pockets of the owner. */
+function own(definitionId: string) {
+  const id = stock(definitionId, 0, 0),
+    box = pockets();
+  operate((ctx) => {
+    ctx.db.inventoryItem.id.update({
+      ...ctx.db.inventoryItem.id.find(id)!,
+      characterId: owner.id,
+      containerId: box,
+    });
+    ctx.db.inventoryItemMembership.itemId.update({
+      ...ctx.db.inventoryItemMembership.itemId.find(id)!,
+      containerId: box,
+      rootContainerId: box,
+      rootCharacterId: owner.id,
+    });
+  });
+  return id;
+}
+const hang = (itemId: string, x: number, y: number) =>
+  move(itemId, pockets(), locker, x, y);
+const sight = (p: Player) =>
+  (worldModule as any).ownInteriorVisibility(
+    world.harness.viewContext(p.session.auth),
+  )[0];
+const policy = () => db().inventoryContainerSlotPolicy.containerId.find(locker);
+
+function board() {
+  const { shipId } = owner,
+    at = db().shipWorldMotion.shipId.find(shipId)!;
+  operate((ctx) =>
+    ctx.db.shipWorldMotion.shipId.update({
+      ...ctx.db.shipWorldMotion.shipId.find(guest.shipId)!,
+      x: at.x + 30,
+      y: at.y + 30,
+    }),
+  );
+  as(owner, "grantShipPassenger", {
+    shipId,
+    granteeId: guest.id,
+    expectedInstanceRevision:
+      db().constructionInstance.id.find(shipId)!.revision,
+    expectedFlightRevision:
+      db().constructionFlightBinding.shipId.find(shipId)!.revision,
+    durationSeconds: 3600,
+    operationId: "gun-locker-invite",
+  });
+  const grant = [
+      ...db().constructionPassengerGrant.by_grantee.filter(
+        guest.session.identity,
+      ),
+    ][0]!,
+    place = db().constructionLocation.characterId.find(guest.id)!;
+  as(guest, "boardShipPassenger", {
+    grantId: grant.id,
+    expectedGrantRevision: grant.revision,
+    expectedVisitId: place.visitId,
+    expectedLocationRevision: place.revision,
+    expectedAdmissionRevision: db().worldAdmission.characterId.find(guest.id)!
+      .revision,
+    operationId: "gun-locker-board",
+  });
+}
+
+beforeAll(() => {
+  world = createWorldTestContext();
+  world.configureStarterPrefab(FED_WAYFARER_PLAN_PIN);
+  const enter = (name: string): Player => {
+    const session = world.connectDevPlayer(name),
+      { characterId, shipId } = world.enterPlayer(session, name);
+    return { session, id: characterId, shipId };
+  };
+  owner = enter("Owner of the guns");
+  guest = enter("Guest");
+  world.stepWorldTicks(2);
+  locker = [
+    ...db().instanceInventoryBinding.by_instance.filter(owner.shipId),
+  ].find((b) => b.placedObjectId.endsWith("/cabin.locker.gun"))!.containerId;
+}, 180_000);
+
+describe("the gun locker of a ship", () => {
+  test("is a rack from the start, and empty", () => {
+    expect(JSON.parse(policy()!.policyJson)).toEqual(GUN_LOCKER_RACK.policy);
+    expect(db().inventoryContainer.id.find(locker)).toMatchObject({
+      name: "Gun locker",
+      width: 6,
+      height: 6,
+    });
+    expect(seen(owner)).toEqual([]);
+  });
+
+  test("shows the guns that lie in it, and nothing of the drawer", () => {
+    stock("ammo-mag-carbine", 0, 4, 4);
+    const rifle = stock("long-rifle", 4, 0);
+    expect(seen(owner)).toEqual(["place-3 long-rifle"]);
+    beside(owner);
+    take(rifle);
+    expect(seen(owner)).toEqual([]);
+    hang(own("carbine"), 2, 0);
+    expect(seen(owner)).toEqual(["place-2 carbine"]);
+    // A hook is for guns, the drawer for magazines.
+    expect(refused("carbine", 0, 0)).toBeUndefined();
+    expect(refused("carbine", 0, 2)).toBeTruthy();
+    expect(refused("medkit", 0, 0)).toMatch(/Long guns/);
+    expect(refused("medkit", 0, 4)).toBeTruthy();
+  });
+
+  test("a guest sees them only from where the locker is in sight", () => {
+    board();
+    beside(guest);
+    // Without any right to open it.
+    expect(seen(guest)).toEqual(["place-2 carbine"]);
+    const room = JSON.parse(sight(guest).observerRoomIdsJson)[0],
+      away = [...db().instanceInventoryBinding.by_instance.filter(owner.shipId)]
+        .map((b) => scope(b.containerId))
+        .find((s) => {
+          put(guest, s.accessX, s.accessY);
+          return !JSON.parse(sight(guest).visibleRoomIdsJson).includes(room);
+        });
+    expect(away).toBeTruthy();
+    expect(seen(guest)).toEqual([]);
+    expect(seen(owner)).toEqual(["place-2 carbine"]);
+  });
+
+  test("one from before gets its places once all in it has one", () => {
+    for (const { id } of inside()) forget(id);
+    operate((ctx) => {
+      ctx.db.inventoryContainerSlotPolicy.containerId.delete(locker);
+      ctx.db.inventoryContainer.id.update({
+        ...ctx.db.inventoryContainer.id.find(locker)!,
+        width: 14,
+        height: 14,
+        maxMassKg: 500,
+      });
+    });
+    const kit = stock("medkit", 8, 8);
+    stock("long-rifle", 9, 1);
+    beside(owner);
+    expect(seen(owner)).toEqual(["place-1 long-rifle"]);
+    hang(own("carbine"), 4, 1);
+    // The medkit has no place in a rack, so nothing changes yet.
+    expect(policy()).toBeFalsy();
+    expect(seen(owner)).toEqual(["place-1 carbine", "place-2 long-rifle"]);
+    move(kit, locker, pockets());
+    expect(policy()).toBeTruthy();
+    expect(db().inventoryContainer.id.find(locker)).toMatchObject({
+      width: 6,
+      height: 6,
+      maxMassKg: 100,
+    });
+    expect(inside()).toHaveLength(2);
+    expect(seen(owner)).toHaveLength(2);
+    take(inside().find((i) => i.definitionId === "long-rifle")!.id);
+    expect(seen(owner)).toEqual([expect.stringContaining("carbine")]);
+  });
+});

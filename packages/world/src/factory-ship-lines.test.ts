@@ -12,8 +12,10 @@ import { FED_BASTION_PIN } from "./prefab-ship-pins";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { prefabShipSpawner } from "./ship-assign";
 import { LINE_ABOARD } from "./factory-floor-space";
-import { shipRestOf } from "./ship-rest";
+import { shipRestOf, wakeShipPower } from "./ship-rest";
+import { isShipClamped } from "./station-berths";
 
+vi.mock("./station-berths", { spy: true });
 // Whole ships are built and flown here, on machines that may be busy.
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -263,6 +265,59 @@ test("without power the order waits, and goes on when power is back", () => {
   pass(HOUR);
   expect(state().powered).toBe(true);
   expect([crate("ore"), crate("goods")]).toEqual([0, 480]);
+});
+
+test("a line pauses on the battery alone, and carries on at a berth or with a reactor (#1220)", () => {
+  supply(600);
+  pass(60_000_000n);
+  expect(state().powered).toBe(true);
+  const change = (write: (ctx: any) => void) =>
+    world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+      write(ctx);
+      wakeShipPower(ctx.db, shipId);
+    });
+  const reactors = [...db().shipPowerDevice.by_ship.filter(shipId)].filter(
+    ({ definition }) => definition.includes("/reactor."),
+  );
+  const switched = (enabled: boolean) =>
+    change((ctx) => {
+      for (const { id: deviceId } of reactors) {
+        ctx.db.shipDeviceSwitch.deviceId.delete(deviceId);
+        ctx.db.shipDeviceSwitch.insert({
+          deviceId,
+          shipId,
+          enabled,
+          revision: 1n,
+        });
+      }
+    });
+  switched(false);
+  pass(1_000_000n);
+  // The batteries are nearly full, and the rest of the ship lives on them.
+  const power = () => db().shipPowerState.shipId.find(shipId)!;
+  expect(state().powered).toBe(false);
+  expect(power()).toMatchObject({ corePowered: true, brownout: false });
+  const { job } = state().plants.smelter;
+  pass(60_000_000n);
+  expect(state().plants.smelter.job).toEqual(job);
+  // The berth of a station holds the ship.
+  vi.mocked(isShipClamped).mockReturnValue(true);
+  change(() => {});
+  pass(1_000_000n);
+  expect(state().powered).toBe(true);
+  pass(HOUR);
+  expect([crate("ore"), crate("goods")]).toEqual([0, 480]);
+  supply(600);
+  vi.mocked(isShipClamped).mockReset();
+  change(() => {});
+  pass(1_000_000n);
+  expect(state().powered).toBe(false);
+  pass(HOUR);
+  expect(crate("goods")).toBe(480);
+  switched(true);
+  pass(1_000_000n);
+  pass(HOUR);
+  expect([crate("ore"), crate("goods")]).toEqual([0, 960]);
 });
 
 test("the owner takes ingots and ore; a stranger sees and takes nothing", () => {

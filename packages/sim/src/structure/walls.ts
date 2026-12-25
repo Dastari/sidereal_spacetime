@@ -1,5 +1,6 @@
 /** Walls of rooms: the ones between two rooms and the lining of the hull. */
 import { hash01 } from "@sidereal/content/construction-grammar";
+import { ribs } from "./hollow";
 import {
   TEXELS,
   toPlan,
@@ -544,6 +545,13 @@ export function lining(
           [starts ? from : 0, stops ? to : 0],
           { hide: [0, 2, 3], skin: "panel" },
         );
+        if (input.front)
+          ribs(
+            new Pen(out, "outside", frame),
+            [starts ? 0 : u, stops ? length : v],
+            [starts ? from : 0, stops ? to : 0],
+            input,
+          );
         continue;
       }
       if (curve) {

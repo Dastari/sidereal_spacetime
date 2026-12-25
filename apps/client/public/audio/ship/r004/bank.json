@@ -310,5 +310,44 @@
       "sha256": "3e137954efcc024edde986dc1f32cf622bd91856c9425282e33d81d2f867fe15",
       "bytes": 22100
     }
+  },
+  "station-alarm-near": {
+    "count": 1,
+    "frames": 777600,
+    "channels": 1,
+    "opus": {
+      "sha256": "032c2ce83e7ab0f3149176581ceb90beb7c9c4b571bb22567ecc1d89cc145a1b",
+      "bytes": 50605
+    },
+    "mp3": {
+      "sha256": "fcc2e5071bfb49181d1f743dccd3cb45f8d4da0bbb3166326512a9e6eb150553",
+      "bytes": 130004
+    }
+  },
+  "station-alarm-far": {
+    "count": 1,
+    "frames": 777600,
+    "channels": 1,
+    "opus": {
+      "sha256": "a2694476725c0e63cd863b8845c90d06bc597022050182162cbec020d8e00b40",
+      "bytes": 75702
+    },
+    "mp3": {
+      "sha256": "2f8929b583e9c934a14178eee8910b0ff50ee0281cd8a47b50cc67f38020c8d2",
+      "bytes": 130004
+    }
+  },
+  "station-alarm-end": {
+    "count": 4,
+    "frames": 53760,
+    "channels": 1,
+    "opus": {
+      "sha256": "f7516dc11c8cadac28569328e847669c72699f0ac4651657223ec9f6e7c0f0f5",
+      "bytes": 35063
+    },
+    "mp3": {
+      "sha256": "114300027ac610359f1c15cf08bf158ed39775b4a5ee1c7a3c4da2767323cf1c",
+      "bytes": 45380
+    }
   }
 }

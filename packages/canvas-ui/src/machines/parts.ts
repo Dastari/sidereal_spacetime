@@ -353,7 +353,9 @@ export function drawServiceRow(ui: CanvasUI, r: Rect, s: MachineService) {
     color: tone,
   });
   const text = cut
-    ? "Not connected"
+    ? s.aboard
+      ? `No ship ${s.kind}`
+      : "Not connected"
     : s.gotKw === undefined
       ? `Needs ${s.needKw} kW`
       : `${Math.floor(Math.min(s.gotKw, s.needKw))} / ${s.needKw} kW`;

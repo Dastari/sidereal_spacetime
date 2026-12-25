@@ -10,6 +10,7 @@
  */
 import { saveCharacter } from "./character-place";
 import { saveShipMotion } from "./ship-place";
+import { insertInstance } from "./construction-instance-head";
 import { recordSpawn } from "./lifecycle";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
@@ -220,7 +221,7 @@ export function installPrefabShip(
     (request.name ?? template.prefab.name).trim().slice(0, 40) ||
     template.prefab.name;
   const documentJson = JSON.stringify(plan.document);
-  ctx.db.constructionInstance.insert({
+  insertInstance(ctx, {
     id: shipId,
     owner,
     workspaceId: GAME_OWNED_TEMPLATE_NAMESPACE,

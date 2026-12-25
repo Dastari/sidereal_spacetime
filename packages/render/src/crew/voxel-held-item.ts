@@ -709,6 +709,7 @@ export function createVoxelHeldItem(
             held.visual.root,
             held.visual.partClip("reload"),
             held.cls,
+            sourceItem(held.item)?.handReload,
           ) ?? null;
       if (info) crew.play(info.animation as VoxelCrewAction);
       held.lamp?.play("reload");

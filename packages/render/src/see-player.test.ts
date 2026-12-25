@@ -7,9 +7,15 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { RPG_BETA } from "./camera";
 import { setMeshRole, type MeshRole } from "./mesh-roles";
-import { createSeePlayer, opensForPlayer, staysSolid } from "./see-player";
+import {
+  createSeePlayer,
+  opensForPlayer,
+  opensForShip,
+  staysSolid,
+} from "./see-player";
 
 let engine: NullEngine, scene: Scene, camera: ArcRotateCamera;
 let player: ReturnType<typeof createSeePlayer>;
@@ -127,4 +133,25 @@ test("only paint of this scene gets the code", () => {
   expect(
     opensForPlayer({ metadata: { role: "effect", seePlayer: true } }),
   ).toBe(true);
+});
+
+test("a station opens for the whole ship at its berth, but never for a wall of that ship", () => {
+  const station = new TransformNode("station", scene);
+  opensForShip(station);
+  const roof = box("wall", [30, 1, 30], [0, 5, 12]),
+    own = box("wall", [0.2, 1, 0.2], [6, 0.5, 6]);
+  roof.parent = station;
+  scene.render();
+  const defines = (mesh: Mesh) => String(mesh.subMeshes[0]!.materialDefines);
+  expect(defines(roof)).toMatch(/#define SEE_SHIP/);
+  expect(defines(own)).not.toMatch(/#define SEE_SHIP/);
+  const docked = { middle: Vector3.Zero(), radiusM: 9 },
+    step = (ship?: typeof docked) =>
+      player.update(feet, camera.globalPosition, 0.1, false, ship);
+  // It takes a moment, stays without a new picture, and closes when the ship leaves.
+  const settled = (ship?: typeof docked) =>
+    [0, 1, 2, 3, 4, 5].map(() => step(ship)).lastIndexOf(true);
+  expect(step(docked)).toBe(true);
+  expect(settled(docked)).toBeLessThan(5);
+  expect(settled()).toBeGreaterThan(0);
 });

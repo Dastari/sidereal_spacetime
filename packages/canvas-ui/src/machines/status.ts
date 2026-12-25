@@ -87,14 +87,6 @@ function starved(v: MachineView): MachineStop {
   const have = need.count + need.staged;
   const short = need.batch - have;
   if (v.size === "sm" && !linkFor(v, "in", need.item.id)) {
-    // One slot: what is left in it can block the ingredient that is missing.
-    if (v.loaded && v.loaded.item.id !== need.item.id)
-      return {
-        tone,
-        title: `Needs ${name} next`,
-        advice: `Take the ${inSentence(v.loaded.item.name)} out of the input slot, then put in ${number(short)} × ${name}.`,
-        action: "unload",
-      };
     return {
       tone,
       title: have ? `Not enough ${name}` : `Out of ${name}`,
@@ -211,9 +203,25 @@ const SHORTAGE = {
     fix: "Fill the fuel tank, or add another one.",
   },
 } as const;
+/** A ship keeps its battery for the crew: its machines wait for a reactor or a berth. */
+export const SHIP_POWER_STOP: MachineStop = {
+  tone: "warning",
+  title: "Waiting for ship power",
+  advice:
+    "Machines do not run on the battery. They carry on by themselves when a reactor runs or the ship is docked.",
+};
+/** The lines lie in the floor: what stops is the pump or the radiator of the ship. */
+const SHIP_COOLING_STOP: MachineStop = {
+  tone: "danger",
+  title: "The ship is not cooling its machines",
+  advice: "Check that its coolant pump runs and its radiator is whole.",
+};
 function shortage(v: MachineView, kind: MachineService["kind"]): MachineStop {
+  if (kind === "power" && v.aboard) return SHIP_POWER_STOP;
   const words = SHORTAGE[kind];
   const s = v.services.find((x) => x.kind === kind);
+  if (kind === "cooling" && v.aboard && s?.connected === false)
+    return SHIP_COOLING_STOP;
   if (s?.connected === false)
     return { tone: "danger", title: words.off, advice: words.connect };
   const gets =

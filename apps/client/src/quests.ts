@@ -29,6 +29,7 @@ import { RULE_LIMITS } from "@sidereal/scripting/rules";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import type { StationSpot } from "./station-arena";
+import { stationWayTo } from "./station-map-service";
 import { talkParts, talkWords, type LinkHost } from "./talk-text";
 import { serverSeconds } from "./station-docking";
 
@@ -44,6 +45,8 @@ export interface QuestHost {
   guide(room: string): boolean;
   /** The character whose quests these are, once the server has sent them. */
   who?(): string | undefined;
+  /** Somebody new, who is told where work is while they have none. */
+  newcomer?(): boolean;
   /** Optional call point for the active quest's music track id (player supplied separately). */
   setMusic?(trackId: string | undefined): void;
   failed(error: unknown): void;
@@ -140,6 +143,10 @@ export interface QuestNotice {
   readonly until: number;
 }
 
+/** Near enough to have talked, and far enough to have walked on. */
+const THERE_M = 3,
+  GONE_M = 6;
+
 const HIDDEN = "sidereal.quests.unfollowed";
 /** A browser that blocks its storage follows every quest again next time. */
 const stored = <T>(use: (storage: Storage) => T) => {
@@ -166,7 +173,10 @@ export function createQuests(host: QuestHost) {
   const givenUp = new Set<string>();
   /** When this screen first heard of a failure. */
   const failedAt = new Map<string, number>();
-  const rows = () => [...(host.connection()?.db.ownQuests.iter() ?? [])];
+  const all = () => [...(host.connection()?.db.ownQuests.iter() ?? [])];
+  /** What is still in the list: not what ended by itself. */
+  const going = (row: Row) => row.state !== "done";
+  const rows = () => all().filter(going);
   function syncMusic(now: readonly Row[]) {
     const tracked = now.find((r) => !hidden.has(r.questId) && r.music);
     const active = tracked ?? now.find((r) => r.music);
@@ -207,7 +217,7 @@ export function createQuests(host: QuestHost) {
       lesson: row.questId === "first-job",
     };
   }
-  const goesOn = (row: Row) => row.state !== "failed";
+  const goesOn = (row: Row) => row.state !== "failed" && going(row);
   const say = (title: string, detail: string) =>
     (notice = { title, detail, until: performance.now() + NOTICE_MS });
   /** A step that is done, a quest that begins and one that ends by itself are said one time. What is
@@ -229,12 +239,12 @@ export function createQuests(host: QuestHost) {
       ]),
     );
     if (first) return void (notice = undefined);
-    for (const [id, was] of before)
-      if (!told.has(id) && !was.ready && !givenUp.delete(id))
-        say(
-          now.some((row) => row.questId === id) ? "Quest failed" : "Quest done",
-          was.name,
-        );
+    for (const [id, was] of before) {
+      if (told.has(id) || givenUp.delete(id)) continue;
+      // Without a row it is not over: the server does not show it for now.
+      const over = now.find((row) => row.questId === id);
+      if (over) say(going(over) ? "Quest failed" : "Quest done", was.name);
+    }
     for (const row of now.filter(goesOn)) {
       const was = before.get(row.questId),
         is = told.get(row.questId)!,
@@ -248,22 +258,92 @@ export function createQuests(host: QuestHost) {
       else if (is.done > was.done) say("Step done", next && `Next: ${next}`);
     }
   }
+  /** Whoever has work for somebody new without any, as a lead of its own. The nearest one stays it until
+   * the player has stood there and walked on. */
+  let nextWork: string | undefined,
+    lookedAt = -Infinity;
+  const walkedOn = new Set<string>();
+  function workLead(): { questId: string; leadsTo: string } | undefined {
+    const spot = host.spot(),
+      station = spot && hostedStation(spot.station);
+    // Before the server has sent the quests there is no telling that there are none.
+    if (!station || !owner || !host.newcomer?.() || rows().some(goesOn))
+      return void (nextWork = undefined);
+    const people = [...marks()].flatMap(([id, ready]) => (ready ? [] : [id])),
+      metres = (id: string) => {
+        const at = npcPlaces(station).get(id);
+        return at && at.deck === spot.deck
+          ? Math.hypot(at.x - spot.x, at.y - spot.y)
+          : Infinity;
+      };
+    if (nextWork && metres(nextWork) < THERE_M) walkedOn.add(nextWork);
+    if (
+      !nextWork ||
+      !people.includes(nextWork) ||
+      (walkedOn.has(nextWork) && metres(nextWork) > GONE_M)
+    ) {
+      const now = performance.now();
+      nextWork = undefined;
+      // Off the ways, as on a gangway, there is nobody to find: not a search in every frame.
+      if (now - lookedAt < 500) return undefined;
+      lookedAt = now;
+      nextWork = people
+        .filter((id) => !walkedOn.has(id))
+        .flatMap((id) => {
+          const room = roomOf(`person:${id}`, spot),
+            way = room && stationWayTo(spot, room);
+          return way ? [{ id, far: way.distance }] : [];
+        })
+        .sort((a, b) => a.far - b.far)[0]?.id;
+    }
+    return nextWork
+      ? { questId: `work:${nextWork}`, leadsTo: `person:${nextWork}` }
+      : undefined;
+  }
   /** The followed quest that leads somewhere, the newest news first. */
   const leader = () =>
     rows().find(
       (row) => goesOn(row) && !hidden.has(row.questId) && row.leadsTo,
-    );
+    ) ?? workLead();
+  /** What stands at the edge of the screen. */
+  function followed(): readonly QuestView[] {
+    const quests = read(),
+      id = workLead()?.leadsTo.slice("person:".length),
+      person = id && workViews().find((one) => one.id === `work:${id}`);
+    if (!person) return quests;
+    return [
+      ...quests,
+      {
+        ...person,
+        name: "Find more work",
+        level: 1,
+        parts: [],
+        steps: [
+          {
+            text: `Talk to ${nameText(person.giver)}${person.place && ` at ${person.place}`}`,
+            done: false,
+          },
+        ],
+        reward: { money: [], items: [] },
+        ready: false,
+        tracked: true,
+      },
+    ];
+  }
   /** Asked in every frame: works only when the server sent something. */
   function read(again = false) {
-    const now = rows();
+    const now = all();
     if (
       again ||
       now.length !== seen.length ||
       now.some((row, i) => row !== seen[i])
     ) {
       seen = now;
-      list = now.map(viewOf).sort((a, b) => Number(b.ready) - Number(a.ready));
-      syncMusic(now.filter((row) => row.state !== "failed"));
+      list = now
+        .filter(going)
+        .map(viewOf)
+        .sort((a, b) => Number(b.ready) - Number(a.ready));
+      syncMusic(now.filter(goesOn));
       tell(now);
       for (const { questId, failed } of now)
         if (!failed) failedAt.delete(questId);
@@ -273,7 +353,11 @@ export function createQuests(host: QuestHost) {
     light();
     const timed = seen.filter((row) => row.endsMicros || row.failed);
     if (!timed.length) return list;
-    const nowS = serverSeconds(timed.map((row) => row.startedMicros));
+    // After a reload the rows only tell when the quest began, so the clock of this computer counts too.
+    const nowS = Math.max(
+      serverSeconds(timed.map((row) => row.startedMicros)),
+      Date.now() / 1000,
+    );
     return list.map((quest) => {
       const row = timed.find(({ questId }) => questId === quest.id);
       if (!row) return quest;
@@ -362,6 +446,7 @@ export function createQuests(host: QuestHost) {
   }
   return {
     read,
+    followed,
     pins,
     marks,
     /** Where the followed quest leads now. */

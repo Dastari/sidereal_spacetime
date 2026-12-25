@@ -107,6 +107,9 @@ export interface StructureInput {
   crystals?: boolean;
   /** Plates from other ships are bolted on its sides. */
   patched?: boolean;
+  /** What lies between its rooms and the hull, see `hollow.ts`: mended with what was
+   * at hand, clean under covers, or heavy. Without it as the Federation builds. */
+  works?: "rough" | "clean" | "heavy";
   /** Original main-hull bounding box [x0, y0, x1, y1] of the base prefab, so adding or
    * removing exterior hull tiles keeps existing roof plates, red accent panels and ship name untouched. */
   baseBox?: [number, number, number, number];

@@ -10,10 +10,18 @@ import {
 } from "@sidereal/content/factory";
 import {
   FACILITIES,
+  madeIn,
   type Facility,
   type Product,
 } from "@sidereal/content/industry-core";
-import type { Link, Plant, Services, Transport } from "@sidereal/sim/factory";
+import {
+  manualRoom,
+  type Link,
+  type Plant,
+  type Services,
+  type Transport,
+} from "@sidereal/sim/factory";
+import { recipeOf } from "@sidereal/sim/factory-floor";
 import type { SlotStack } from "../slot-grid";
 import { describeStop, inSentence } from "./status";
 
@@ -56,6 +64,8 @@ export interface MachineStock {
   readonly batch: number;
   /** Small machines only: already taken out of the slot for the next batch. */
   readonly staged: number;
+  /** How many more a person can put into a small machine. */
+  readonly room?: number;
 }
 export type LinkState = "moving" | "empty" | "held" | "broken";
 export interface MachineLink {
@@ -81,6 +91,8 @@ export interface MachineService {
   readonly needKw: number;
   readonly gotKw?: number;
   readonly connected?: boolean;
+  /** Aboard a ship nothing is unplugged: the ship itself gives none. */
+  readonly aboard?: boolean;
 }
 export interface MachineOrder {
   readonly batches: number;
@@ -105,6 +117,12 @@ export interface MachineStop {
   readonly advice: string;
   readonly tone: "warning" | "danger" | "primary";
   readonly action?: "load" | "unload" | "collect";
+}
+/** Something in the bag. `scrap` is what a recycler gets out of it: it goes in as that much of the
+ * named goods, and is gone. */
+export interface CarriedStack extends SlotStack {
+  readonly name?: string;
+  readonly scrap?: { readonly id: string; readonly units: number };
 }
 export interface MachineView {
   readonly id: string;
@@ -131,6 +149,8 @@ export interface MachineView {
   };
   /** What sits in a small machine's input slot. */
   readonly loaded?: MachineStock;
+  /** A small machine has laid goods of a recipe with several parts aside. */
+  readonly aside?: boolean;
   readonly deposit?: { readonly remaining: number };
   /** A small machine has one belt each way at most, beside its hand slots. */
   readonly ports: readonly MachinePortView[];
@@ -139,10 +159,12 @@ export interface MachineView {
   readonly mixedBelts?: boolean;
   readonly services: readonly MachineService[];
   readonly on?: boolean;
+  /** Stands in a ship, whose reactors or berth feed it. */
+  readonly aboard?: boolean;
   readonly order?: MachineOrder;
   readonly history?: readonly MachineSample[];
   /** Carried stacks that fit this recipe, for hand loading. */
-  readonly carried?: readonly SlotStack[];
+  readonly carried?: readonly CarriedStack[];
   /** `carried` counts what lies in the crates of the room as well. */
   readonly crates?: boolean;
   /** Everything carried, to tell which other recipes are ready. */
@@ -174,6 +196,7 @@ export interface MachineSnapshot {
   /** One belt may carry several goods, so belt inputs do not limit a recipe. */
   readonly mixedBelts?: boolean;
   readonly on?: boolean;
+  readonly aboard?: boolean;
   readonly damaged?: boolean;
   readonly access?: boolean;
   /** What it can make where it stands. Without it, all that its kind can. */
@@ -181,7 +204,7 @@ export interface MachineSnapshot {
   readonly order?: MachineOrder;
   readonly history?: readonly MachineSample[];
   /** Every stack the player carries, or what lies in the crate that feeds it. */
-  readonly carried?: readonly SlotStack[];
+  readonly carried?: readonly CarriedStack[];
   readonly crates?: boolean;
   readonly pending?: string;
   readonly refused?: string;
@@ -193,7 +216,7 @@ export interface MachineSnapshot {
  * and the server decides whether each one succeeds. */
 export interface MachineActions {
   readonly choose?: (productId: string) => void;
-  readonly load?: (stack: SlotStack) => void;
+  readonly load?: (stack: CarriedStack) => void;
   readonly unload?: () => void;
   readonly collect?: () => void;
   readonly setOn?: (on: boolean) => void;
@@ -257,8 +280,9 @@ const STATE_OF: Readonly<Record<PlantStatus, MachineState>> = {
 export function machineView(s: MachineSnapshot): MachineView {
   const { plant, catalog } = s;
   const { facility, size } = plant;
-  const product = catalog.get(plant.target);
-  if (!product) throw Error("Unknown product " + plant.target);
+  const target = catalog.get(plant.target);
+  if (!target) throw Error("Unknown product " + plant.target);
+  const product = madeIn(target, facility);
   const profile = FACTORY_PROFILES[facility];
   const [powerKw, minimumSeconds] = FACILITIES[facility];
   const recipe = product.recipe;
@@ -270,12 +294,14 @@ export function machineView(s: MachineSnapshot): MachineView {
     batch,
     staged,
   });
-  const inputs = Object.entries(recipe?.inputs ?? {}).map(([id, n]) =>
-    stock(id, plant.input[id] ?? 0, n, plant.staged?.inputs[id] ?? 0),
-  );
+  const inputs = Object.entries(recipe?.inputs ?? {}).map(([id, n]) => ({
+    ...stock(id, plant.input[id] ?? 0, n, plant.staged?.inputs[id] ?? 0),
+    room: small ? manualRoom(plant, recipe!.inputs, id) : 0,
+  }));
   const other = Object.keys(plant.output).find(
     (id) => id !== product.id && plant.output[id] > 0,
   );
+  const aside = total(plant.staged?.inputs ?? {});
   const inSlot = small
     ? Object.keys(plant.input).find((id) => plant.input[id] > 0)
     : undefined;
@@ -297,7 +323,7 @@ export function machineView(s: MachineSnapshot): MachineView {
     needKw: number,
     gotKw?: number,
     connected?: boolean,
-  ) => (needKw ? [{ kind, needKw, gotKw, connected }] : []);
+  ) => (needKw ? [{ kind, needKw, gotKw, connected, aboard: s.aboard }] : []);
   const output = plant.output[product.id] ?? 0;
   const held = total(plant.output);
   const running = !!plant.job;
@@ -337,9 +363,9 @@ export function machineView(s: MachineSnapshot): MachineView {
     product,
     recipes:
       s.recipes ??
-      [...catalog.values()].filter(
-        (p) => (p.recipe?.facility ?? "extractor") === facility,
-      ),
+      [...catalog.values()]
+        .map((p) => madeIn(p, facility))
+        .filter((p) => (p.recipe?.facility ?? "extractor") === facility),
     itemOf,
     seconds: recipe?.seconds ?? minimumSeconds,
     remainingMs:
@@ -356,9 +382,10 @@ export function machineView(s: MachineSnapshot): MachineView {
     leftover: other ? stock(other, plant.output[other], 0) : undefined,
     buffer: {
       capacity: profile.bufferUnits,
-      input: total(plant.input),
+      input: total(plant.input) + aside,
       output: held,
     },
+    aside: aside > 0,
     loaded: inSlot
       ? stock(inSlot, plant.input[inSlot], recipe?.inputs[inSlot] ?? 0)
       : undefined,
@@ -377,9 +404,12 @@ export function machineView(s: MachineSnapshot): MachineView {
       ...service("fuel", profile.fuelKw, s.supplied?.fuelKj, s.taps?.fuel),
     ],
     on: s.on,
+    aboard: s.aboard,
     order: s.order,
     history: s.history,
-    carried: s.carried?.filter((i) => product.recipe?.inputs[i.definitionId]),
+    carried: s.carried?.filter(
+      (i) => recipe?.inputs[i.scrap?.id ?? i.definitionId],
+    ),
     crates: s.crates,
     bag: s.carried,
     pending: s.pending,
@@ -418,7 +448,7 @@ export function factoryLinks(
       link.via === "belt" || link.via === "gantry" ? "solid" : "fluid";
     const lane = (out ? link.fromLane : link.toLane) ?? link.lane ?? 0;
     const to = plants[link.to];
-    const need = catalog.get(to.target)?.recipe?.inputs[link.product] ?? 0;
+    const need = recipeOf(catalog, to)?.inputs[link.product] ?? 0;
     const room =
       need > (to.input[link.product] ?? 0) &&
       total(to.input) < FACTORY_PROFILES[to.facility].bufferUnits;

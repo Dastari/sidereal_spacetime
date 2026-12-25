@@ -44,3 +44,48 @@ test("a picture shows the front of a piece, and what stands behind its glass", (
   const [backRed, , backBlue] = middle(2);
   expect(backRed).toBeGreaterThan(backBlue + 60);
 });
+
+test("a poster shows its print, and nothing where the print is clear", () => {
+  // One flat board towards the bow; the left half of its picture is red, the right half clear.
+  const at = [-1, 1, 0, 1, 1, 0, 1, -1, 0, -1, 1, 0, 1, -1, 0, -1, -1, 0],
+    data = [255, 0, 0, 255, 0, 0, 255, 0];
+  const look = (cutOut: boolean) => {
+    const pixels = new Uint8ClampedArray(544 * 288 * 4);
+    drawComponent(
+      new Float32Array(at),
+      new Float32Array(6).fill(1),
+      new Float32Array(18),
+      pixels,
+      new Float32Array(544 * 288),
+      0,
+      undefined,
+      [
+        {
+          first: 0,
+          count: 2,
+          shine: [1, 1, 1, 0.7, 0.7, 0.7],
+          print: {
+            uv: new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]),
+            paint: { width: 2, height: 1, data },
+            glow: { width: 2, height: 1, data },
+            cutOut,
+          },
+        },
+      ],
+    );
+    const seen = { red: 0, blue: 0, white: 0 };
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (!pixels[i + 3]) continue;
+      const [red, green, blue] = pixels.subarray(i, i + 3);
+      if (green! > 128) seen.white++;
+      else if (red! > blue!) seen.red++;
+      else seen.blue++;
+    }
+    return seen;
+  };
+  const whole = look(false);
+  expect(whole.white).toBe(0);
+  expect(whole.red).toBeGreaterThan(1000);
+  expect(whole.blue).toBeGreaterThan(1000);
+  expect(look(true)).toEqual({ ...whole, blue: 0 });
+});

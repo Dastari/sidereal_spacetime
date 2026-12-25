@@ -6,6 +6,7 @@
 import { prefabPilotPose } from "@sidereal/sim/construction-pilot";
 import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
 import { expect, test } from "vitest";
+import { canRecordConstructionPilot } from "./construction-pilot-authority";
 import * as worldModule from "./index";
 import {
   createWorldTestContext,
@@ -86,6 +87,23 @@ test("all pilot() helm commands report stale power instead of lost pilot control
       }),
     ),
   ).toBe("");
+
+  // Every change of the controls asks this check: it reads the long ship document once (#616).
+  let read = 0;
+  expect(
+    call(session.auth, (ctx) => {
+      const { constructionInstance } = ctx.db,
+        find = (id: string) => (read++, constructionInstance.id.find(id)),
+        db = Object.create(ctx.db, {
+          constructionInstance: { value: { id: { find } } },
+        });
+      const counted = new Proxy(ctx, {
+        get: (target, key) => (key === "db" ? db : target[key]),
+      });
+      expect(canRecordConstructionPilot(counted, me.characterId)).toBe(true);
+    }),
+  ).toBe("");
+  expect(read).toBe(1);
 
   // Simulate a late world step: advance wall clock 120 ms without running stepWorld.
   w.advanceMicros(120_000n);

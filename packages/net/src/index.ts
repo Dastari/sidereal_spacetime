@@ -154,7 +154,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownStationWarnings: "combat",
     ownConstructionGrants: "admission",
     // Remote actuator exhaust plumes
-    visibleActuatorExhaust: "exhaust",
+    visibleShipExhaust: "exhaust",
     // Own-ship flight physics, authored flight fittings & actuator outputs
     ownAuthoredFlights: "flight",
     ownAuthoredFlightFittings: "flight",
@@ -183,6 +183,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     // Nearby asteroid field & mining
     nearbyFieldAsteroids: "asteroids",
     nearbyFieldRockVeins: "world",
+    nearbyRockShapes: "world",
     visibleMiningBeams: "eva",
     ownShipMiningNotice: "inventory",
     // Inventory, cargo, ground items & item presentation definitions
@@ -213,6 +214,8 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownResaleOffers: "inventory",
     ownCargoResaleOffers: "inventory",
     ownBulkOffers: "inventory",
+    visibleYardShips: "inventory",
+    ownYardOffers: "inventory",
     visibleStationPurse: "inventory",
     visibleStationDeliveries: "inventory",
     ownStationFreight: "inventory",

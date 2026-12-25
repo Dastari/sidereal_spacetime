@@ -682,3 +682,10 @@ it("only plays the local stroke on opening and never repeats an accepted fill or
   ]);
   sound.dispose();
 });
+
+it("does not add pitch drift or discard the gate clock correction", () => {
+  const { sound, voices } = graph();
+  sound.play("gate-charge", 1, 0, 0, 5.5 / 5.3);
+  sound.play("gate-charge-ring", 1);
+  expect(voices().map((v) => v.playbackRate.value)).toEqual([5.5 / 5.3, 1]);
+});

@@ -1,0 +1,236 @@
+/**
+ * The yard of a station that builds small ships for sale (#1036, #434). Pure: the server steps it once
+ * an hour, and the window shows the same price that the server asks.
+ */
+import type { Bill } from "@sidereal/content/industry-core";
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import {
+  prefabStats,
+  type PrefabComponentCatalog,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
+import {
+  addBill,
+  materialCredits,
+  partMaterials,
+  shipMaterials,
+} from "@sidereal/content/ship-materials";
+import { shipPartItemId } from "@sidereal/content/ship-part-items";
+import { shopOffers, STATION_SHOPS } from "@sidereal/content/station-shops";
+import { YARD, YARD_SHIPS } from "@sidereal/content/yard-ships";
+import {
+  buildDroneSpecFor,
+  repairQueueSteps,
+  STATION_BUILD_DRONES,
+} from "./ship-build-queue";
+import { takesMore, type StockedShelf } from "./station-economy";
+import { CRAFTED_SHARE } from "./station-shops";
+
+export interface YardShip {
+  readonly prefab: ShipPrefabDocumentV1;
+  readonly lengthM: number;
+  readonly beamM: number;
+  /** Everything in it as material, one unit is one kilogram. */
+  readonly bill: Readonly<Bill>;
+  readonly massKg: number;
+  /** What its parts and its hull cost one by one in the shops, from full shelves. */
+  readonly price: number;
+}
+const known = new Map<string, YardShip>();
+export function yardShip(prefabId: string): YardShip | undefined {
+  if (!YARD_SHIPS.includes(prefabId)) return undefined;
+  let ship = known.get(prefabId);
+  if (ship) return ship;
+  const prefab = prefabById(prefabId);
+  if (!prefab) throw Error(`Unknown yard ship ${prefabId}`);
+  const catalog = defaultPrefabComponentCatalog();
+  const { built, parts } = shipMaterials(prefab, catalog);
+  const { lengthM, beamM } = prefabStats(prefab, catalog);
+  const bill = addBill(addBill({}, built), parts);
+  const credits = prefab.mounts.reduce(
+    (sum, { component }) => sum + partPrice(shipPartItemId(component)),
+    materialCredits(built),
+  );
+  ship = {
+    ...{ prefab, lengthM, beamM, bill },
+    massKg: Object.values(bill).reduce((sum, n) => sum + n, 0),
+    price: Math.round(credits / 10) * 10,
+  };
+  known.set(prefabId, ship);
+  return ship;
+}
+function partPrice(definitionId: string) {
+  for (const shop of STATION_SHOPS)
+    if (!shop.faction)
+      for (const offer of shopOffers(shop))
+        if (offer.definitionId === definitionId && offer.quality === "common")
+          return offer.price;
+  throw Error(`No shop sells ${definitionId}`);
+}
+
+/** What the server remembers about one design at one station. */
+export interface YardState {
+  readonly prefabId: string;
+  /** Finished and for sale. */
+  readonly stock: number;
+  /** What is worked into the next one. */
+  readonly done: Readonly<Bill>;
+  /** What the last hour lacked. */
+  readonly waitsFor: readonly string[];
+  /** When work on it last ended or a ship was sold: the longest ago comes first. */
+  readonly sinceMicros: bigint;
+}
+export const kilograms = (bill: Readonly<Bill>) =>
+  Object.values(bill).reduce((sum, n) => sum + n, 0);
+
+/** The one the yard works on: what it has begun, or else what has been missing longest. */
+export function yardWorksOn(yard: readonly YardState[]): YardState | undefined {
+  const open = yard.filter(({ stock }) => stock < YARD.most);
+  return (
+    open.find(({ done }) => kilograms(done) > 0) ??
+    [...open].sort((a, b) =>
+      a.sinceMicros < b.sinceMicros
+        ? -1
+        : a.sinceMicros > b.sinceMicros
+          ? 1
+          : 0,
+    )[0]
+  );
+}
+
+/** One hour of work: material from the shelves that are more than half full, and nothing from
+ * anywhere else. Undefined when no ship is wanted. */
+export function yardRound(
+  yard: readonly YardState[],
+  shelves: readonly StockedShelf[],
+  nowMicros: bigint,
+):
+  | { state: YardState; taken: { shelf: StockedShelf; units: number }[] }
+  | undefined {
+  const state = yardWorksOn(yard);
+  const ship = state && yardShip(state.prefabId);
+  if (!ship) return undefined;
+  const done: Bill = { ...state.done },
+    taken: { shelf: StockedShelf; units: number }[] = [],
+    waitsFor: string[] = [];
+  let left: number = YARD.kgAnHour;
+  for (const [id, needed] of Object.entries(ship.bill)) {
+    const missing = needed - (done[id] ?? 0);
+    if (missing <= 0) continue;
+    const shelf = shelves.find(({ offer }) => offer.definitionId === id);
+    const spare = shelf
+      ? shelf.quantity - Math.ceil(shelf.offer.full * YARD.leaves)
+      : 0;
+    if (!shelf || spare <= 0) {
+      waitsFor.push(id);
+      continue;
+    }
+    const units = Math.min(missing, spare, left);
+    if (units <= 0) continue;
+    left -= units;
+    addBill(done, { [id]: units });
+    taken.push({ shelf, units });
+  }
+  const ready = Object.entries(ship.bill).every(
+    ([id, needed]) => (done[id] ?? 0) >= needed,
+  );
+  return {
+    state: ready
+      ? {
+          ...state,
+          stock: state.stock + 1,
+          done: {},
+          waitsFor: [],
+          sinceMicros: nowMicros,
+        }
+      : { ...state, done, waitsFor },
+    taken,
+  };
+}
+
+/** What the yard gets out of a ship that it buys back, and what it pays when its purse allows. */
+export interface UsedShip {
+  /** Every part and the whole hull as material, without what mending it would take. */
+  readonly bill: Readonly<Bill>;
+  /** Unharmed parts, which go on a shelf whole: the item and what it is made of. */
+  readonly whole: readonly { item: string; bill: Readonly<Bill> }[];
+  readonly credits: number;
+}
+type Damage = Parameters<typeof repairQueueSteps>[1];
+const materials = new WeakMap<
+  ShipPrefabDocumentV1,
+  { all: Bill; mounts: { id: string; item: string; bill: Bill }[] }
+>();
+/** As it stands there now, with every change its owner made (#1036). A part in a ship may have been
+ * made by its owner, so it counts as its material, like everything that players make. */
+export function usedShip(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  damage: Damage,
+): UsedShip {
+  let known = materials.get(doc);
+  if (!known) {
+    const { built, parts } = shipMaterials(doc, catalog);
+    known = {
+      all: addBill(addBill({}, built), parts),
+      mounts: doc.mounts.map(({ id, component }) => ({
+        ...{ id, item: shipPartItemId(component) },
+        bill: partMaterials(component, catalog.get(component)!.massKg),
+      })),
+    };
+    materials.set(doc, known);
+  }
+  const bill: Bill = { ...known.all };
+  if (damage.voxels.length || damage.components.length) {
+    const { required } = repairQueueSteps(
+      doc,
+      damage,
+      catalog,
+      buildDroneSpecFor(STATION_BUILD_DRONES.tier),
+      STATION_BUILD_DRONES.count,
+    );
+    for (const [id, n] of Object.entries(required))
+      addBill(bill, { [id]: -Math.min(n, bill[id] ?? 0) });
+  }
+  const harmed = new Set(damage.components.map(({ objectId }) => objectId));
+  return {
+    bill,
+    whole: known.mounts.filter(({ id }) => !harmed.has(`mount:${id}`)),
+    credits: Math.floor(CRAFTED_SHARE * materialCredits(bill)),
+  };
+}
+
+/** Where all of it goes: whole parts on a shelf that has room, everything else as material. What no
+ * shop here deals in has no shelf. */
+export function yardIntake(
+  { bill, whole }: UsedShip,
+  shelves: readonly StockedShelf[],
+): { definitionId: string; units: number; shelf?: StockedShelf }[] {
+  const shelfOf = (id: string) =>
+    shelves.find(
+      ({ shop, offer }) =>
+        !shop.faction &&
+        offer.definitionId === id &&
+        offer.quality === "common",
+    );
+  const left: Bill = { ...bill },
+    parts: Record<string, number> = {};
+  for (const part of whole) {
+    const shelf = shelfOf(part.item),
+      put = parts[part.item] ?? 0;
+    if (
+      !shelf ||
+      !takesMore(shelf.quantity + put, shelf.offer.full) ||
+      // Mending the hull may have used up some of the same metal.
+      Object.entries(part.bill).some(([id, n]) => (left[id] ?? 0) < n)
+    )
+      continue;
+    parts[part.item] = put + 1;
+    addBill(left, part.bill, -1);
+  }
+  return Object.entries({ ...parts, ...left }).map(([definitionId, units]) => ({
+    ...{ definitionId, units },
+    shelf: shelfOf(definitionId),
+  }));
+}

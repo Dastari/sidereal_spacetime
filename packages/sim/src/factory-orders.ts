@@ -3,12 +3,16 @@
  * give an order, and moves the goods that come back. */
 import { STORE } from "@sidereal/content/conveyor";
 import { FACTORY_PROFILES, transportFor } from "@sidereal/content/factory";
-import type { Bill, Product } from "@sidereal/content/industry-core";
+import {
+  madeIn,
+  type Bill,
+  type Product,
+} from "@sidereal/content/industry-core";
 import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
 import type { FloorPort } from "./conveyor-layout";
 import type { Network } from "./conveyor-network";
-import type { Floor, FloorState } from "./factory-floor";
-import { partHeld, type Plant } from "./factory";
+import { recipeOf, type Floor, type FloorState } from "./factory-floor";
+import { loadManual, manualRoom, partHeld, type Plant } from "./factory";
 
 export type Order = {
   /** 0: until somebody stops it. */
@@ -124,7 +128,7 @@ function planFor(
   isItem: (id: string) => boolean,
 ): Plan | string {
   const plant = state.plants[machineId];
-  const recipe = product?.recipe;
+  const recipe = plant && product && madeIn(product, plant.facility).recipe;
   if (!plant || !product || recipe?.facility !== plant.facility)
     return "This machine cannot make that";
   const nameOf = (id: string) => (catalog.get(id)?.name ?? id).toLowerCase();
@@ -186,8 +190,7 @@ function planFor(
       );
       if (
         others.some(
-          ({ owner }) =>
-            !catalog.get(state.plants[owner].target)?.recipe?.inputs[part],
+          ({ owner }) => !recipeOf(catalog, state.plants[owner])?.inputs[part],
         )
       )
         return "The same belt feeds another machine";
@@ -222,7 +225,7 @@ function clearBelts({ net, state, catalog }: Floor): Bill {
       !to.some(
         ({ owner, ownerKind }) =>
           ownerKind === "store" ||
-          !!catalog.get(state.plants[owner].target)?.recipe?.inputs[product],
+          !!recipeOf(catalog, state.plants[owner])?.inputs[product],
       )
     );
   };
@@ -291,7 +294,7 @@ export function startOrder(
   if (orderOpen(state.orders?.[machineId])) throw Error("Stop its order first");
   if (plant.job) throw Error("The last batch is not finished yet");
 
-  const { inputs } = catalog.get(productId)!.recipe!;
+  const { inputs } = madeIn(catalog.get(productId)!, plant.facility).recipe!;
   const goods: Bill = {};
   if (plant.target !== productId) {
     for (const [id, n] of Object.entries(plant.staged?.inputs ?? {}))
@@ -356,35 +359,35 @@ export function handRoom(
 ): { room: number; reason?: string } {
   const plant = state.plants[machineId];
   if (plant?.size !== "sm") return { room: 0, reason: "No hand slot here" };
-  const inputs = catalog.get(plant.target)?.recipe?.inputs ?? {};
+  const inputs = recipeOf(catalog, plant)?.inputs ?? {};
   if (!inputs[productId])
     return { room: 0, reason: "Its order has no use for that" };
-  if (Object.keys(plant.input).some((id) => id !== productId))
-    return { room: 0, reason: "Take the other goods out first" };
-  const multi = Object.keys(inputs).length > 1;
-  const need = multi
-    ? inputs[productId]! - partHeld(plant, productId)
-    : FACTORY_PROFILES[plant.facility].bufferUnits;
-  const room = Math.min(
-    need,
-    FACTORY_PROFILES[plant.facility].bufferUnits - total(plant.input),
-  );
-  return room > 0
-    ? { room }
-    : {
-        room: 0,
-        reason: multi
-          ? "Enough of that is already staged for this batch"
-          : "The input slot is full",
-      };
+  const room = manualRoom(plant, inputs, productId);
+  return room ? { room } : { room, reason: "The input slot is full" };
+}
+/** How much of these goods the order of a machine still asks for, beyond what it holds. */
+export function orderNeeds(
+  { state, catalog }: Floor,
+  machineId: string,
+  productId: string,
+): number {
+  const plant = state.plants[machineId]!,
+    order = state.orders?.[machineId];
+  if (!order?.batches || !orderOpen(order)) return Infinity;
+  const batches = order.batches - order.done - (plant.job ? 1 : 0);
+  const each = recipeOf(catalog, plant)?.inputs[productId] ?? 0;
+  return Math.max(0, batches * each - partHeld(plant, productId));
 }
 /** Goods put into the input slot. The caller has asked `handRoom`. */
 export const handLoad = (
-  { state }: Floor,
+  { state, catalog }: Floor,
   machineId: string,
   productId: string,
   units: number,
-) => put(state.plants[machineId].input, productId, units);
+) => {
+  const plant = state.plants[machineId]!;
+  loadManual(plant, recipeOf(catalog, plant)!.inputs, productId, units);
+};
 /** What lies in a slot of a small machine, for a person to take. The batch in
  * the machine stays in it. */
 export function handStock(

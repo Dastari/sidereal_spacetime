@@ -67,8 +67,9 @@ interface Hull {
   profile: ReturnType<typeof shipDockProfile>;
 }
 const hulls = new Map<string, Hull | undefined>();
-function hullOf(route: DeliveryRoute): Hull | undefined {
-  const id = DELIVERY_ROUTES[route].ship;
+const hullOf = (route: DeliveryRoute) =>
+  hullOfShip(DELIVERY_ROUTES[route].ship);
+function hullOfShip(id: string): Hull | undefined {
   if (!hulls.has(id)) {
     const doc = prefabById(id),
       model = doc && prefabEvaModel(doc, defaultPrefabComponentCatalog());
@@ -84,8 +85,10 @@ function hullOf(route: DeliveryRoute): Hull | undefined {
   return hulls.get(id);
 }
 /** The engines that push it ahead, as its exhaust names them. */
-export function deliveryShipEngines(route: DeliveryRoute): readonly string[] {
-  const hull = hullOf(route);
+export const deliveryShipEngines = (route: DeliveryRoute) =>
+  sceneryEngines(DELIVERY_ROUTES[route].ship);
+export function sceneryEngines(ship: string): readonly string[] {
+  const hull = hullOfShip(ship);
   if (!hull) return [];
   if (!hull.engines) {
     const { parts, catalog } = prefabFlightModel(
@@ -256,8 +259,11 @@ export function deliveryCratesAt(
 
 /** How the berth holds it `t` seconds after its arrival, in the words of a player's berth. The last
  * metres count, so that it is seen from the deck as it slides in and out. */
-export function deliveryShipPhase(t: number) {
-  const { clampSeconds, staySeconds } = DELIVERY_SHIP;
+export function deliveryShipPhase(
+  t: number,
+  staySeconds: number = DELIVERY_SHIP.staySeconds,
+) {
+  const { clampSeconds } = DELIVERY_SHIP;
   if (t < -clampSeconds || t > staySeconds + clampSeconds) return;
   return t < 0 ? "clamping" : t <= staySeconds ? "docked" : "releasing";
 }
@@ -267,13 +273,18 @@ export function deliveryShipPhase(t: number) {
  * push (0 to 1). It comes from behind, slides in to the wall, and leaves ahead. Undefined before it
  * is in sight and after it is gone.
  */
+/** Brings the top of `u ** 3 * (1 - u) ** 2` to one: no swing at the berth, and none far outside. */
+const SWING = 1 / (0.6 ** 3 * 0.4 ** 2);
 export function deliveryShipPose(
   plan: StationPlan,
   berthId: string,
   rest: StationPose,
   t: number,
+  staySeconds: number = DELIVERY_SHIP.staySeconds,
+  /** The way swings out so far to one side in its middle, round something that is there. */
+  asideM = 0,
 ): (StationPose & { thrust: number }) | undefined {
-  const { wayInSeconds, wayOutSeconds, staySeconds } = DELIVERY_SHIP;
+  const { wayInSeconds, wayOutSeconds } = DELIVERY_SHIP;
   const leaves = t > staySeconds,
     u = leaves
       ? (t - staySeconds) / wayOutSeconds
@@ -288,9 +299,11 @@ export function deliveryShipPose(
     side = leaves ? ahead : -ahead;
   // Straight away from the wall first; along it only when it is clear of its neighbours.
   const out = 200 * u ** 2 + 150 * u ** 3,
-    along = side * 700 * u ** 4;
+    along =
+      side * 700 * u ** 4 + asideM * SWING * u ** 3 * Math.max(0, 1 - u) ** 2;
   const vOut = 400 * u + 450 * u ** 2,
-    vAlong = side * 2800 * u ** 3,
+    vAlong =
+      side * 2800 * u ** 3 + asideM * SWING * u ** 2 * (1 - u) * (3 - 5 * u),
     way = leaves ? 1 : -1;
   const travel = Math.atan2(
     way * (f.along[1] * vAlong + f.out[1] * vOut),

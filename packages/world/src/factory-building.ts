@@ -10,7 +10,11 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
-import { isInventoryItem } from "@sidereal/content/inventory";
+import {
+  inventoryDefinition,
+  isInventoryItem,
+} from "@sidereal/content/inventory";
+import { SCRAP, scrapOf } from "@sidereal/content/recycling";
 import type { Bill } from "@sidereal/content/industry-core";
 import { CARGO_STANDING_OFFSET_M } from "@sidereal/sim/cargo-containers";
 import {
@@ -23,16 +27,18 @@ import {
   readBuildEdits,
   type Box,
 } from "@sidereal/sim/factory-build";
-import { createFloor } from "@sidereal/sim/factory-floor";
+import { createFloor, type Floor } from "@sidereal/sim/factory-floor";
 import { emptyLayout } from "@sidereal/sim/factory-floor-demo";
 import { saveLine } from "@sidereal/sim/factory-line";
 import {
   handLoad,
   handRoom,
+  orderNeeds,
   handStock,
   handTake,
   shipPartOf,
 } from "@sidereal/sim/factory-orders";
+import { machineBudget } from "@sidereal/sim/machine-budget";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
@@ -52,6 +58,7 @@ import {
   settleLine,
 } from "./factory-lines";
 import { transaction } from "./inventory";
+import { breakUp } from "./inventory-operations";
 import { carriedGoods, changePack, goodsText, packTakes } from "./pack-goods";
 import { berthClaimOf } from "./station-berths";
 import { keepFreight } from "./station-freight";
@@ -130,9 +137,6 @@ export function buildFactoryLine(
             ]
           : [],
       );
-    const others = lines
-      .filter((line) => line !== standing)
-      .map((line) => layoutOf(line.layoutJson).layout);
     const site = createBuildSite({
       room,
       line: standing && {
@@ -156,10 +160,10 @@ export function buildFactoryLine(
         ),
         ...lockers,
       ],
-      elsewhere: {
-        machines: others.reduce((n, { machines }) => n + machines.length, 0),
-        belts: others.reduce((n, { pieces }) => n + pieces.length, 0),
-      },
+      elsewhere: lines
+        .filter((line) => line !== standing)
+        .map((line) => layoutOf(line.layoutJson).layout),
+      budget: machineBudget(doc, catalog),
     });
     const { layout, added, removed, back, access, problem } = site.draft(edits);
     if (problem) fail(problem);
@@ -306,7 +310,15 @@ export function loadFactoryMachine(
     if (!units) fail("Choose what to put in");
     const before = settleLine(ctx, lineId);
     if (!before) return fail("This line cannot go on");
-    const wanted = Math.min(units, handRoom(before, machineId, productId).room);
+    // One press brings all that fits and that the order still asks for.
+    const roomIn = (floor: Floor) => {
+      const { room, reason } = handRoom(floor, machineId, productId);
+      const needs = room && orderNeeds(floor, machineId, productId);
+      return needs || !room
+        ? { room: Math.min(room, needs), reason }
+        : { room: 0, reason: "It has all of that for its order" };
+    };
+    const wanted = Math.min(units, roomIn(before).room);
     const cargo =
       wanted > carriedGoods(ctx, a, productId) &&
       line.instanceId === a.actor.shipId
@@ -316,7 +328,7 @@ export function loadFactoryMachine(
     const left = cargo ? payFromCrates(ctx, a, cargo, line.deckId, due) : due;
     const fetched = wanted + left[productId]!;
     const floor = settleLine(ctx, lineId, (now) => {
-      const { room, reason } = handRoom(now, machineId, productId);
+      const { room, reason } = roomIn(now);
       if (reason) fail(reason);
       const own = Math.min(
         units - fetched,
@@ -327,6 +339,43 @@ export function loadFactoryMachine(
       if (!n) fail(`You carry no ${goodsText(a, { [productId]: 2 }).slice(2)}`);
       if (own) changePack(ctx, a, { [productId]: -own }, "factory-loading");
       handLoad(now, machineId, productId, n);
+    });
+    if (!floor) fail("This line cannot go on");
+  });
+}
+/** Put a worn or unwanted thing from the bag into a recycler, which counts it as scrap (#1045): one
+ * piece of gear, or as much of a stack of goods as the slot takes. */
+export function scrapInMachine(
+  ctx: Context,
+  args: Operation & { lineId: string; machineId: string; itemId: string },
+) {
+  const { lineId, machineId, itemId } = args;
+  const request = [lineId, machineId, itemId];
+  transaction(ctx, args, "scrap-in-machine", request, (a) => {
+    commanded(ctx, args, true);
+    const floor = settleLine(ctx, lineId, (now) => {
+      const { room, reason } = handRoom(now, machineId, SCRAP);
+      if (reason) fail(reason);
+      const units = (id: string, n?: number) =>
+        scrapOf(id, n) || fail("There is too little metal in this");
+      const { definitionId: id = "", quantity = 1 } =
+        a.data.items.find((i) => i.id === itemId) ?? {};
+      if (id && (inventoryDefinition(id).maxStack ?? 1) > 1) {
+        let n = Math.min(quantity, carriedGoods(ctx, a, id));
+        units(id, n);
+        while (n > 1 && scrapOf(id, n) > room) n--;
+        changePack(ctx, a, { [id]: -n }, "scrapped");
+        handLoad(now, machineId, SCRAP, units(id, n));
+        return;
+      }
+      const words = { done: "scrapped", reason: "scrapped" };
+      const { left } = breakUp(ctx, a, itemId, words, (item) => {
+        const n = units(item.definitionId);
+        // Whole things only: what does not fit waits for the machine.
+        if (n > room) fail("Let the machine work first, its slot is too full");
+        return n;
+      });
+      handLoad(now, machineId, SCRAP, left);
     });
     if (!floor) fail("This line cannot go on");
   });

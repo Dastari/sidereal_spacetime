@@ -10,6 +10,7 @@ import {
 import {
   FACILITIES,
   INDUSTRY_REVISION,
+  madeIn,
   type Product,
   type Bill,
 } from "@sidereal/content/industry-core";
@@ -45,7 +46,8 @@ type Catalog = ReadonlyMap<string, Product>;
 export type Plant = Workcell & {
   size: MachineSize;
   target: string;
-  // Partial recipe debit for sequential manual loading. No spare buffer.
+  /** Goods of a recipe with several parts, laid aside for the coming batches of a small
+   * machine. Its one slot is free again for the next part. */
   staged?: { target: string; inputs: Bill };
   input: Bill;
   output: Bill;
@@ -73,7 +75,8 @@ function used(bin: Bill) {
   return count(Object.values(bin).reduce((total, n) => total + count(n), 0));
 }
 function cycle(catalog: Catalog, plant: Plant) {
-  const product = catalog.get(plant.target);
+  const target = catalog.get(plant.target),
+    product = target && madeIn(target, plant.facility);
   if (
     !product ||
     (product.recipe?.facility ?? "extractor") !== plant.facility ||
@@ -110,41 +113,58 @@ function checkManual(p: Plant, order: Product) {
   singleStack(p.output);
   if (id && !order.recipe?.inputs[id]) throw Error("Wrong manual input");
   if (p.staged) {
-    if (p.staged.target !== p.target || p.job || !order.recipe)
+    if (p.staged.target !== p.target || !order.recipe)
       throw Error("Finish or unload the current batch");
     if (Object.keys(order.recipe.inputs).length <= 1)
       throw Error("Unexpected manual batch");
     for (const [part, n] of Object.entries(p.staged.inputs)) {
-      if (!order.recipe.inputs[part] || count(n) > order.recipe.inputs[part])
+      if (count(n) < 1 || n > manualMost(p, order.recipe.inputs, part))
         throw Error("Invalid staged quantity");
     }
   }
 }
 
-/** Move just the missing ingredient into a partially assembled recipe.
- * Changing orders requires returning staged materials to the caller. */
+/** Take what is laid aside out again. Changing orders returns it to the caller. */
 export function unloadManualBatch(p: Plant): Bill {
   if (p.size !== "sm" || p.job) throw Error("Cannot unload");
   const stock = { ...p.staged?.inputs };
   delete p.staged;
   return stock;
 }
+/** The most of one part that a small machine holds. Of a recipe with several parts it lays
+ * aside whole batches, so that no part takes the room of another. */
+function manualMost(p: Plant, inputs: Bill, id: string) {
+  const { bufferUnits } = FACTORY_PROFILES[p.facility];
+  if (!inputs[id]) return 0;
+  return Object.keys(inputs).length > 1
+    ? inputs[id] * Math.max(1, Math.floor(bufferUnits / used(inputs)))
+    : bufferUnits;
+}
+/** How much more of one part a person can put into a small machine. */
+export const manualRoom = (p: Plant, inputs: Bill, id: string) =>
+  Math.max(0, manualMost(p, inputs, id) - partHeld(p, id));
+/** Goods from a person's hands. The caller has asked `manualRoom`. */
+export function loadManual(p: Plant, inputs: Bill, id: string, n: number) {
+  if (Object.keys(inputs).length > 1) stage(p, id, n);
+  else p.input[id] = (p.input[id] ?? 0) + n;
+}
+function stage(p: Plant, id: string, n: number) {
+  const staged = (p.staged ??= { target: p.target, inputs: {} }).inputs;
+  staged[id] = (staged[id] ?? 0) + n;
+}
+/** Empty the slot, so that another part can come in, also while a batch runs. */
 function stageManual(p: Plant, inputs: Bill) {
   const id = singleStack(p.input);
   if (id) {
-    const have = p.staged?.inputs[id] ?? 0;
-    const n = Math.min(inputs[id] - have, p.input[id]);
-    if (n > 0) {
-      const staged = (p.staged ??= { target: p.target, inputs: {} }).inputs;
-      staged[id] = have + n;
-      p.input[id] -= n;
-      if (!p.input[id]) delete p.input[id];
-    }
+    const most = manualMost(p, inputs, id) - (p.staged?.inputs[id] ?? 0);
+    const n = Math.min(p.input[id], most);
+    if (n > 0) stage(p, id, n);
+    if (n > 0 && !(p.input[id] -= n)) delete p.input[id];
   }
   return p.staged?.inputs ?? {};
 }
 
-/** Goods held for the next batch. A small machine lays the goods of a recipe
+/** Goods held for the next batches. A small machine lays the goods of a recipe
  * with several parts aside one after another. */
 export const partHeld = (p: Plant, id: string) =>
   (p.input[id] ?? 0) + (p.staged?.inputs[id] ?? 0);
@@ -175,7 +195,7 @@ function operate(
     return "blocked";
   if (used(plant.output) + yieldCount > profile.bufferUnits) return "blocked";
   const stock =
-    plant.size === "sm" && r && !plant.job && Object.keys(r.inputs).length > 1
+    plant.size === "sm" && r && Object.keys(r.inputs).length > 1
       ? stageManual(plant, r.inputs)
       : plant.input;
   if (
@@ -201,7 +221,11 @@ function operate(
   if (!plant.job) {
     if (r) {
       queueBatch(plant, stock, product);
-      delete plant.staged;
+      const rest = Object.entries(plant.staged?.inputs ?? {}).filter(
+        ([, n]) => n,
+      );
+      if (rest.length) plant.staged!.inputs = Object.fromEntries(rest);
+      else delete plant.staged;
     } else {
       // Hold the unit from the finite deposit while the cutter runs.
       queueBatch(

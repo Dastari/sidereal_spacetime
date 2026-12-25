@@ -101,6 +101,16 @@ export function machineWindowSize(
 
 const LAST_BATCH = "The last batch is not finished yet.";
 
+/** What a small machine has laid aside of a recipe with several parts. */
+const asideText = (v: MachineView) => {
+  const n = Math.min(
+    ...v.inputs.map((i) => Math.floor((i.count + i.staged) / i.batch)),
+  );
+  return n
+    ? `Goods for ${number(n)} ${n === 1 ? "batch" : "batches"}`
+    : "Goods for part of a batch";
+};
+
 /** Whether the goods for one batch are at hand, for the recipe list. */
 export function recipeReady(v: MachineView, p: Product) {
   if (connectionLimit(v, p)) return false;
@@ -187,7 +197,9 @@ export function createMachineWindow(
           reason: ordered
             ? "Stop its order first."
             : a.stop && busy
-              ? LAST_BATCH
+              ? v.remainingMs === undefined
+                ? "Take the goods out of the machine first."
+                : LAST_BATCH
               : busy
                 ? "Finish or cancel the current batch first."
                 : undefined,
@@ -320,7 +332,11 @@ export function createMachineWindow(
     used: number,
     v: MachineView,
   ) {
-    const name = stock ? nameText(stock.item.name) : "Empty";
+    const name = stock
+      ? nameText(stock.item.name)
+      : used
+        ? asideText(v)
+        : "Empty";
     const long = textWidth(ui, name, 16) > w;
     const { lines, size } = long
       ? nameLines(ui, name, w, 2, 14)
@@ -328,7 +344,7 @@ export function createMachineWindow(
     lines.forEach((line, i) =>
       drawText(ui, line, x, y + (long ? i * 16 : 4), {
         size,
-        color: stock ? palette.text : palette.muted,
+        color: used ? palette.text : palette.muted,
       }),
     );
     drawText(
@@ -413,6 +429,22 @@ export function createMachineWindow(
     return 26;
   }
 
+  /** Load goods, or first ask when that would break something up. */
+  function putIn(v: MachineView, a: MachineActions, { id }: SlotStack) {
+    const stack = v.carried?.find((s) => s.id === id);
+    if (!stack || !a.load) return;
+    const { load } = a;
+    if (!stack.scrap) return load(stack);
+    const { units, id: scrap } = stack.scrap;
+    ui.openDialog({
+      id: "scrap-item",
+      title: `Scrap ${stack.name ?? v.itemOf(stack.definitionId).name}?`,
+      message: `You get ${number(units)} ${inSentence(v.itemOf(scrap).name)}. The rest of it is gone for good.`,
+      acceptLabel: "Scrap it",
+      onAccept: () => load(stack),
+    });
+  }
+
   function handInput(
     r: Rect,
     v: MachineView,
@@ -423,9 +455,16 @@ export function createMachineWindow(
     const inner = mode !== "tall";
     let y = r.y + drawPanelTitle(ui, r, "Input");
     const size = r.w < 200 ? 60 : 72;
-    const free = v.buffer.capacity - v.buffer.input;
-    const only = v.loaded?.item.id;
+    const roomFor = (id: string) =>
+      v.inputs.find((i) => i.item.id === id)?.room ?? 0;
+    // Goods of several parts leave the slot at once and wait inside.
+    const inside = v.aside ? v.inputs.find((i) => i.staged > 0) : undefined;
     const busy = !!v.pending;
+    const scraps = new Map(
+      v.carried?.flatMap(({ definitionId, scrap }) =>
+        scrap ? [[definitionId, scrap.id]] : [],
+      ),
+    );
     // Beside the machine, the slot touches the line that leads to it.
     const slot = { x: inner ? r.x + r.w - size : r.x, y, w: size, h: size };
     const names = v.inputs.map((i) => inSentence(i.item.name)).join(" or ");
@@ -436,7 +475,9 @@ export function createMachineWindow(
         id: `${id}-input`,
         label: v.loaded
           ? `Input slot, ${v.loaded.count} ${v.loaded.item.name}`
-          : `Input slot, empty. Takes ${many(v) ? `${v.inputs.length} parts` : names}`,
+          : inside
+            ? `Input slot. ${asideText(v)}`
+            : `Input slot, empty. Takes ${many(v) ? `${v.inputs.length} parts` : names}`,
         stack: v.loaded
           ? {
               id: `${id}-input`,
@@ -445,22 +486,21 @@ export function createMachineWindow(
             }
           : undefined,
         disabled: busy || !a.load,
-        allow: v.inputs.map((i) => i.item.id),
+        allow: [...v.inputs.map((i) => i.item.id), ...scraps.keys()],
         reason: (s) =>
-          only && only !== s.definitionId
-            ? "Take the other goods out first"
-            : free <= 0
-              ? "The input slot is full"
-              : undefined,
-        receive: a.load,
+          roomFor(scraps.get(s.definitionId) ?? s.definitionId)
+            ? undefined
+            : "The input slot is full",
+        receive: (stack) => putIn(v, a, stack),
         draggable: !!v.loaded && !!a.unload,
-        activate: v.loaded ? a.unload : undefined,
+        activate: v.loaded || inside ? a.unload : undefined,
       },
       (b) => {
         if (v.loaded) {
           drawItemArt(ui, inset(b, 5), v.loaded.item, art);
           drawStackBadge(ui, b, v.loaded.count);
-        } else if (v.inputs[0])
+        } else if (inside) drawItemArt(ui, inset(b, 5), inside.item, art);
+        else if (v.inputs[0])
           // A ghost of what belongs here.
           drawItemArt(ui, inset(b, 10), v.inputs[0].item, art, true);
       },
@@ -533,6 +573,8 @@ export function createMachineWindow(
           i.count + i.staged < i.batch ? [i.item.id] : [],
         ),
       );
+      // A recycler takes most of what is in a bag.
+      const shown = columns * (scraps.size ? 5 : 2);
       const stacks =
         v.carried.length > columns * 2
           ? [...v.carried].sort(
@@ -541,10 +583,10 @@ export function createMachineWindow(
                 Number(lacking.has(p.definitionId)),
             )
           : v.carried;
-      stacks.slice(0, columns * 2).forEach((stack, i) => {
+      stacks.slice(0, shown).forEach((stack, i) => {
         const item = v.itemOf(stack.definitionId);
         const fits =
-          free > 0 && (!only || only === stack.definitionId) && !busy;
+          roomFor(stack.scrap?.id ?? stack.definitionId) > 0 && !busy;
         drawTransferSlot(
           ui,
           {
@@ -555,11 +597,13 @@ export function createMachineWindow(
           },
           {
             id: `${id}-carried-${i}`,
-            label: `Load ${stack.quantity ?? 1} ${item.name}`,
+            label: stack.scrap
+              ? `Scrap ${stack.name ?? item.name}`
+              : `Load ${stack.quantity ?? 1} ${item.name}`,
             stack,
             draggable: true,
             disabled: !fits,
-            activate: () => a.load!(stack),
+            activate: () => putIn(v, a, stack),
           },
           (b) => {
             drawItemArt(ui, inset(b, 3), item, art, !fits);
@@ -567,9 +611,7 @@ export function createMachineWindow(
           },
         );
       });
-      y +=
-        Math.ceil(Math.min(v.carried.length, columns * 2) / columns) *
-        (cell + 6);
+      y += Math.ceil(Math.min(v.carried.length, shown) / columns) * (cell + 6);
     }
     return { used: y - r.y, at: [slot.y + size / 2] };
   }

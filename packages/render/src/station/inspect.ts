@@ -20,6 +20,7 @@ import {
 } from "@sidereal/content/station-things";
 import { createComponentPreview } from "../component-preview";
 import { createSight } from "../in-sight";
+import { createDistanceTest } from "../combat-pick";
 import { createSeenOutline } from "../seen-outline";
 import {
   followingProxy,
@@ -198,6 +199,7 @@ export function createStationInspector(
 ) {
   const outline = createSeenOutline(scene),
     sight = createSight(scene),
+    reach = createDistanceTest(),
     ray = Ray.Zero(),
     identity = Matrix.Identity();
   let hovered: Outlined | undefined,
@@ -288,26 +290,23 @@ export function createStationInspector(
         return at === undefined ? [] : [{ id, at }];
       }),
       machines = sources.machines(),
+      /** Babylon's own test takes the centre in the space of the mesh. */
+      near = (mesh: Mesh) => {
+        if (!mesh.isEnabled()) return false;
+        const { centerWorld, radiusWorld } =
+            mesh.getBoundingInfo().boundingSphere,
+          to = centerWorld.subtract(origin),
+          along = Math.max(0, Vector3.Dot(to, direction));
+        return to.lengthSquared() - along * along < radiusWorld * radiusWorld;
+      },
       machineUnder = () =>
         machines.flatMap(({ id, meshes }) =>
-          meshes.some(
-            (mesh) =>
-              mesh.isEnabled() &&
-              ray.intersectsSphere(mesh.getBoundingInfo().boundingSphere),
-          )
-            ? [stationThingId("machine", id)]
-            : [],
+          meshes.some(near) ? [stationThingId("machine", id)] : [],
         );
     const groundList = sources.groundItems?.() ?? [],
       groundUnder = () =>
         groundList.flatMap(({ id, meshes }) =>
-          meshes.some(
-            (mesh) =>
-              mesh.isEnabled() &&
-              ray.intersectsSphere(mesh.getBoundingInfo().boundingSphere),
-          )
-            ? [`ground:${id}`]
-            : [],
+          meshes.some(near) ? [`ground:${id}`] : [],
         );
     if (
       hovering &&
@@ -335,12 +334,16 @@ export function createStationInspector(
         (meshes as readonly unknown[]).includes(surface.mesh),
       );
     if (groundHit) offer(`ground:${groundHit.id}`, surface.at, 0.01);
-    const machine =
-      surface.mesh &&
-      machines.find(({ meshes }) =>
-        (meshes as readonly unknown[]).includes(surface.mesh),
-      );
-    if (machine) offer(stationThingId("machine", machine.id), surface.at, 0.01);
+    // The machines of a line are drawn as one (#1402), and as light for the aim:
+    // each is found by its own surface, which nothing draws but which moves with it.
+    for (const { id, meshes } of machines)
+      for (const mesh of meshes)
+        if (mesh.isEnabled())
+          offer(
+            stationThingId("machine", id),
+            reach(mesh, origin, direction, Math.min(best, surface.at + 0.01)),
+            0.01,
+          );
     if (!hovering) {
       // Inspect-only sources (never outlined on hover, no tooltip actions):
       // shop/armoury goods and single production-line belts/crates (#742).

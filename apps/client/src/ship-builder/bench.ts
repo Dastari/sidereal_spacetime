@@ -171,6 +171,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       false;
   ui.reducedMotion = still;
   ui.padPoints = () => true;
+  ui.padEdits = true;
   const { renderer } = host,
     screen = createShipDesigner(ui),
     leaving = createAlertDialog(ui, "designer-leave-ask"),

@@ -2,6 +2,7 @@
 import raw from "./crew-study.catalog.json";
 import refit from "./crew-refit.catalog.json";
 import anims from "./crew-anims.catalog.json";
+import firstGuns from "./first-guns.catalog.json";
 import guns from "./military-guns.catalog.json";
 import guns2 from "./military-guns-r002.catalog.json";
 import legends from "./legendary-guns.catalog.json";
@@ -64,6 +65,8 @@ export type StudyItem = {
   handScale?: number;
   /** Lamps that change with what the gun does. */
   lights?: WeaponLights;
+  /** Its magazine or shell goes with the hand that loads it, however long its own clip is. */
+  handReload?: boolean;
   /** Fit at the hip: raised to clear the floor, and a blade slanted down and back from upright. */
   hip?: { liftM: number; slantDeg?: number };
 };
@@ -112,6 +115,7 @@ export const CREW_STUDY = {
   ...raw,
   items: {
     ...raw.items,
+    ...firstGuns.items,
     ...guns.items,
     ...guns2.items,
     ...legends.items,
@@ -173,7 +177,7 @@ export const CREW_FIRST_ANIMS_URL = `/assets/crew/${anims.first.revision}/${anim
 const GUN_CATALOGS: readonly {
   revision: string;
   items: Record<string, { files: Record<string, StudyFile> }>;
-}[] = [guns, guns2, legends, uniques];
+}[] = [firstGuns, guns, guns2, legends, uniques];
 const LOOK_MODELS: Readonly<
   Record<string, Readonly<Record<string, Record<string, StudyFile>>>>
 > = looks.models;
@@ -223,6 +227,20 @@ export function flightlineUrl(file: string) {
   const revision = crewAdditionRevision(file) ?? FLIGHTLINE_REVISION;
   return `/assets/crew/${revision}/${file.replace(/[@#]/g, "-")}.pack`;
 }
+/** Every crew model the game can ask for. Only these are published (#759). */
+export const crewModelUrls = () => [
+  ...new Set([
+    ...Object.values(CREW_STUDY.parts).flatMap(({ files }) =>
+      Object.values(files).map(
+        ({ file }) => flightlineUrl(file) ?? crewStudyUrl(file),
+      ),
+    ),
+    ...Object.values(CREW_STUDY.items).flatMap(({ files }) =>
+      Object.values(files).map(({ file }) => crewStudyUrl(file)),
+    ),
+    ...[...GUN_FILES.keys()].map(crewStudyUrl),
+  ]),
+];
 /** Catalogue key of a crew item's model. */
 export const studyItemKey = (crewItemId: string) =>
   `item.${crewItemId === "medkit" ? "med_kit" : crewItemId.replace(/-/g, "_")}`;

@@ -56,6 +56,8 @@ export const FACTORY_GOODS_DEFINITIONS: readonly InventoryDefinition[] =
       "Mixed with polymer resin for reinforced polymer and cells",
       false,
     ),
+    // What is shot off ships (#422), and what a recycler makes of unwanted things.
+    goods("raw-scrap", "Scrap metal", "Sorted for metal in a recycler", false),
     goods("glass", "Glass panes", "For windows and lenses", false),
     goods("polymer-resin", "Polymer resin", "For paint and plastics", false),
     goods(
@@ -95,6 +97,18 @@ export const FACTORY_GOODS_DEFINITIONS: readonly InventoryDefinition[] =
     // For the jump drive (#1203).
     goods("coil", "Coil", "For jump drives", false),
     goods("heat-exchanger", "Heat exchanger", "Cools jump drives", false),
+    // Without it no drone, armour or clothes from raw goods (#422).
+    goods("armor-liner", "Armour lining", "For drones and armour", false),
+    // The parts inside a drone, a gun, a console and a reactor: until now only numbers in their recipes.
+    goods("silicon-wafer", "Silicon wafer", "For logic boards", false),
+    goods("logic-board", "Logic board", "For drones and consoles", false),
+    goods("optics", "Optics", "For drones, scanners and lasers", false),
+    goods("nozzle", "Nozzle", "For weld heads and engines", false),
+    goods("servo", "Servo", "For tools, guns and doors", false),
+    goods("barrel", "Barrel", "For guns", false),
+    goods("cartridge", "Cartridge", "For ammunition", false),
+    goods("uraninite", "Uraninite", "Refined into reactor fuel", false),
+    goods("enriched-uranium", "Enriched uranium", "For reactors", false),
   ]);
 /** What the hull, walls and floors of every ship are built from (#1045), the most used first. Two of
  * them are parts of the patch kit as well and stand with the repair stock in `inventory.ts`. */

@@ -85,6 +85,13 @@ const sceneButtons: Readonly<Record<string, PadButton>> = {
   F: "y",
   X: "rs",
 };
+/** And these, with the left bumper held, where parts are edited. */
+const editButtons: Readonly<Record<string, PadButton>> = {
+  M: "y",
+  Delete: "x",
+  "Ctrl+Z": "left",
+  "Ctrl+Shift+Z": "right",
+};
 type ShownHint = Exclude<InputHint, { readonly action: ActionId }>;
 /** What to draw for a hint now. Nothing on a touch screen, where the button
  * itself is the way. */
@@ -103,13 +110,21 @@ export function shownHints(
     /^\d$/.test(hint)
   )
     return [];
+  const points = !!ui.sceneKeyCodes || !!ui.padPoints?.();
+  if (
+    ui.inputModality === "gamepad" &&
+    ui.padEdits &&
+    typeof hint === "string" &&
+    editButtons[hint]
+  )
+    return [{ pad: "lb" }, { pad: editButtons[hint] }];
   const button =
     ui.inputModality === "gamepad" &&
     typeof hint === "string" &&
-    (windowButtons[hint] ?? (ui.sceneKeyCodes && sceneButtons[hint]));
+    (windowButtons[hint] ?? (points && sceneButtons[hint]));
   if (
     ui.inputModality === "gamepad" &&
-    ui.sceneKeyCodes &&
+    points &&
     typeof hint !== "string" &&
     "mouse" in hint
   )

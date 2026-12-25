@@ -112,6 +112,12 @@ const CHAINS: Record<string, Chain> = {
   microdrive: ["fabricator_sm", 6, 2, "coil alloy-sheet"],
   "weld-head": ["fabricator_sm", 6, 2, "nozzle coil"],
 };
+/** What a recycler gets out of scrap (#1045, #422): seconds, units out, units in. It sorts for one
+ * metal at a time and loses the rest, so scrap never gives back what it was made of. */
+const RECYCLED: Record<string, readonly [number, number, string]> = {
+  "iron-ingot": [10, 7, "10 raw-scrap"],
+  "copper-cathode": [10, 2, "10 raw-scrap"],
+};
 function parse(inputs: string): Bill {
   const bill: Bill = {};
   for (const [, n, id] of inputs.matchAll(/(?:(\d+) )?([a-z][a-z-]*)/g))
@@ -394,6 +400,12 @@ export function manufacturingCatalog() {
     recipe(id, facility, bill, model(id), 1, title(id), 0, seconds, output);
     if (waste) products.get(id)!.recipe!.waste = waste;
   }
+  for (const [id, [seconds, output, inputs]] of Object.entries(RECYCLED))
+    products.get(id)!.recycled = {
+      id: "recycle:" + id,
+      ...{ facility: "recycler", seconds, output, inputs: parse(inputs) },
+      energyKj: FACILITIES.recycler[0] * seconds,
+    };
   // The one good that is no single kilogram: a canister of 25 kg. Two at a time, or the
   // batch would not fit into a refinery.
   recipe(

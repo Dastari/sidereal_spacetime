@@ -21,6 +21,7 @@ import { drawMoney } from "./money";
 import type { HullPlanStatus } from "@sidereal/sim/hull-plans";
 import type { ShopJob, ShopJobActions } from "./shop-jobs";
 import type { ShopTrade } from "./shop-trade";
+import type { YardOwnShip, YardShipView } from "./shop-yard";
 import { type CanvasUI, type GridNavigation, palette, rgba } from "./toolkit";
 
 /** One good on the shelf: a model in one quality. */
@@ -46,6 +47,8 @@ export interface ShopGood {
   readonly unshown?: boolean;
   /** Not for sale here: the shop that has it, "Ship Hall, deck 2". */
   readonly soldAt?: string;
+  /** The customer stands at a shelf with something else on it: this is only sold at the counter. */
+  readonly counterOnly?: boolean;
 }
 export interface ShopResale {
   readonly itemId: string;
@@ -108,6 +111,10 @@ export interface ShopView extends ShopFront {
   readonly jobs?: readonly ShopJob[];
   /** Character's owned hull plans and next-plan requirements at the Ship Hall counter (#987). */
   readonly hullPlans?: HullPlanStatus;
+  /** Small ships that the yard here builds and sells (#1036). */
+  readonly yard?: readonly YardShipView[];
+  /** The player's own ships at this station, which the yard may buy. */
+  readonly ownShips?: readonly YardOwnShip[];
   /** The customer's own level, when it is known. */
   readonly level?: number;
   readonly items: InventoryState["items"];
@@ -127,6 +134,8 @@ export interface ShopActions {
   /** For a tester: let the next ship come. */
   callShip?(): void;
   readonly jobs?: ShopJobActions;
+  buyShip?(id: string, price: number): void;
+  sellShip?(id: string, credits: number): void;
   /** Hull plan actions at the Ship Hall counter (#987). */
   readonly hullPlans?: {
     readonly claim: () => void;
@@ -190,6 +199,7 @@ export function buyBlock(view: ShopView, good: ShopGood, quantity = 1) {
   if (locked(view, good)) return `Opens at ${count(good.opensAt!)}`;
   if (good.left < quantity)
     return good.left ? "Not that many left" : "Sold out";
+  if (good.counterOnly) return "Only at the counter";
   if (view.balance === undefined) return "Wallet unavailable";
   if (view.balance < good.price * quantity)
     return view.currency && view.currency !== CREDITS

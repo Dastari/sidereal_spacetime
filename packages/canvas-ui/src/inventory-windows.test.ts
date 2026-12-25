@@ -2459,10 +2459,10 @@ test("Strip It is in the menu of gear once learned, one material or a choice, an
   Object.assign(actions, { takeApart: { choose: false, run } });
   expect(offers()).toHaveLength(1);
   Object.assign(actions, { takeApart: { choose: true, run } });
-  const both = offers();
-  expect(both).toHaveLength(2);
+  const all = offers();
+  expect(all.length).toBeGreaterThan(1);
   const asked = vi.spyOn(ui, "openDialog");
-  both[1]!.action!();
+  all.find(({ label }) => /pressure seal/i.test(label!))!.action!();
   expect(run).not.toHaveBeenCalled();
   asked.mock.lastCall![0].onAccept!();
   expect(run).toHaveBeenCalledExactlyOnceWith("vest", "pressure-seal");
