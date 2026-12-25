@@ -19,7 +19,7 @@ import {
 } from "@sidereal/render/game-sound";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
-import {createWorkSounds,type workReadings} from "./train-audio";
+import { createWorkSounds, type workReadings } from "./train-audio";
 import { gameAudio } from "./game-audio";
 import { createFactorySounds } from "./factory-sounds";
 import { createGateSounds, type GateListener } from "./gate-sounds";
@@ -183,8 +183,8 @@ function propulsion(s: SceneState, meta: Feedback) {
 
 export function createWorldSound(audio: Audio = gameAudio) {
   const { play } = audio;
-  const work=createWorkSounds(play);
-  let local: ReturnType<typeof work>={loops:[],soon:[],material:false};
+  const work = createWorkSounds(play);
+  let local: ReturnType<typeof work> = { loops: [], soon: [], material: false };
   // A muzzle flash in view is not a sound path. Only a listener coupled to
   // this hull hears its guns. Keep sending the camera for the drive mix.
   function coupled(s: SceneState) {
@@ -398,7 +398,11 @@ export function createWorldSound(audio: Audio = gameAudio) {
   const standing = (s: SceneState) => {
     const here = onStation.update(s),
       gate = gates.update(atGates(s));
-    const loops = [...local.loops,...(here.loops ?? []), ...(gate.loops ?? [])];
+    const loops = [
+      ...local.loops,
+      ...(here.loops ?? []),
+      ...(gate.loops ?? []),
+    ];
     const soon: SoundCue[] = [...local.soon];
     if (last?.helmetSealed !== undefined)
       soon.push("alarm-air", "visor-open", "visor-close");
@@ -481,7 +485,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     previous = s;
     last = meta;
     if (!s.selfCharacterId) {
-      local=work(s);
+      local = work(s);
       previous = last = mix = undefined;
       recent.clear();
       doors.clear();
@@ -497,7 +501,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       walkers.clear();
     }
     listen(s, meta.cabin);
-    local=work(s,meta.work,cabin?.roomAt(0,s.localX,s.localY));
+    local = work(s, meta.work, cabin?.roomAt(0, s.localX, s.localY));
     const eva = s.eva;
     let thrust = 0;
     if (eva) thrust = Math.min(1, Math.hypot(eva.forward, eva.strafe));
@@ -889,9 +893,14 @@ export function createWorldSound(audio: Audio = gameAudio) {
       for (const d of systems.damage ?? []) {
         if (d.hp >= (health.get(d.id) ?? d.maxHp)) continue;
         audio.combatMusic?.();
-        if(d.hp<=0&&!s.eva&&!s.stationWays&&s.mountShipId===systems.shipId){
-          play("part-lost",.76);
-          far=false;
+        if (
+          d.hp <= 0 &&
+          !s.eva &&
+          !s.stationWays &&
+          s.mountShipId === systems.shipId
+        ) {
+          play("part-lost", 0.76);
+          far = false;
           break;
         }
         const at = d.objectId && cabin?.mounts.get(d.objectId);
@@ -910,7 +919,8 @@ export function createWorldSound(audio: Audio = gameAudio) {
       audio.combatMusic?.();
       play("hurt");
     }
-    if (!local.material && (meta.mass ?? 0) > (before.mass ?? Infinity)) play("pickup");
+    if (!local.material && (meta.mass ?? 0) > (before.mass ?? Infinity))
+      play("pickup");
     if (
       s.heldItem &&
       s.heldItem !== prev.heldItem &&

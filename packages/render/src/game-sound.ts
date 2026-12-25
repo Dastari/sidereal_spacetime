@@ -63,7 +63,16 @@ const menuCues: SoundCue[] = [
   "error",
   "notify",
 ];
-const uiCues = new Set<SoundCue>([...menuCues, "quest-accept","quest-step","quest-done","hatch-refused", "buy", "sell", "snap"]);
+const uiCues = new Set<SoundCue>([
+  ...menuCues,
+  "quest-accept",
+  "quest-step",
+  "quest-done",
+  "hatch-refused",
+  "buy",
+  "sell",
+  "snap",
+]);
 const critical = new Set<SoundCue>([
   "hull-breach",
   "part-lost",
@@ -95,12 +104,12 @@ const critical = new Set<SoundCue>([
   "jump-exit",
 ]);
 const intervals: Partial<Record<SoundCue, number>> = {
-  "hull-breach": .65,
-  "hull-patch": .45,
+  "hull-breach": 0.65,
+  "hull-patch": 0.45,
   "quest-step": 1.2,
-  "hatch-refused": .45,
+  "hatch-refused": 0.45,
   "hold-full": 8,
-  "ore-catch": .25,
+  "ore-catch": 0.25,
   creak: 3,
   magboot: 0.096,
   step: 0.096,
