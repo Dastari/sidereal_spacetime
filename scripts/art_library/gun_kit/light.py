@@ -376,6 +376,9 @@ def missiles(y, n):
             px, pz = 2 * hw / nx, 2 * hh / nz
             r = min(px, pz) * .44; sd = 8
             y.cut("secondary", chamfered(-hw + .012, hw - .012, -hh + .012, hh - .012, .03), front - .03, front + .004, "y", 0)
+            if n == 3:  # the narrow boxes have room between their rows: a pale rib with a red mark
+                slab(y, "primary", (-hw * .80, hw * .80), (front, front + .022), (-.040, .040), skip="b")
+                y.quad("accent", [(x, front + .0235, z) for x, z in ((-hw * .30, .018), (hw * .30, .018), (hw * .30, -.018), (-hw * .30, -.018))])
             for i in range(nx):
                 for k in range(nz):
                     x, z = -hw + (i + .5) * px, -hh + (k + .5) * pz

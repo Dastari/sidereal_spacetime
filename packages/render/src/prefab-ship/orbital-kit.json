@@ -1,7 +1,7 @@
 {
   "surfaceSha256": "32d9869bb179010ac11c33e4e0cbd2813ce07ab87d30abd70d564394a6d6f9bb",
-  "bytes": 13082680,
-  "sha256": "bbbdd121ede02a571be13d8c2cea1e75cd94265346f1c31478595114cd8ad89d",
+  "bytes": 13082992,
+  "sha256": "e1eae473b135f47990d27e60c7937594072e5b4a114788cea6a5d0d8d99e1eab",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -1529,9 +1529,9 @@
     },
     {
       "id": "module.missile-pod.lg",
-      "sha256": "197873b679bec9cc17a70c0c19afd7ca0da8fb4c7119eb717fa480c2e076821c",
-      "triangles": 3260,
-      "bytes": 106648
+      "sha256": "83ed96fa7ad5e18f6318a0042951489057fa1f3c95b502b1e89448738297fbca",
+      "triangles": 3296,
+      "bytes": 108592
     },
     {
       "id": "module.torpedo-launcher.md",
