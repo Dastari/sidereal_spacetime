@@ -58,4 +58,15 @@ test("vein appearances, floating piece clearance, scrap bills, and loot crate po
   for (const entry of table.entries) {
     expect(uniqueModel(entry.itemId)).toBeUndefined();
   }
+  // Many crates together hold the shapes no shop sells, but no first model and no duty clothes.
+  const held = Array.from({ length: 60 }, (_, i) =>
+    fieldFindLootTable(60, "common", String(i)).entries.map((e) => e.itemId),
+  ).flat();
+  expect(held).toContain("wardrobe-armor-chest-sapper-superior");
+  expect(held).toContain("wardrobe-epic-ridgeline-chest");
+  expect(
+    held.filter((id) =>
+      /^(crew-|wardrobe-t[12]-|carbine$)|-security$/.test(id),
+    ),
+  ).toEqual([]);
 });
