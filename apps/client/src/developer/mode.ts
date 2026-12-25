@@ -934,6 +934,7 @@ export function openDeveloperMode(host: DeveloperHost) {
   const vesselRoom = createVesselsRoom(ui, {
     ask,
     ...world,
+    addPerson: (planId, room) => openRoom("people", `room:${planId}:${room}`),
     may: () => host.rights().includes("developer.design"),
     calls: () => host.calls(),
     renderer: () => {

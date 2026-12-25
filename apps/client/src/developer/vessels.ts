@@ -137,6 +137,8 @@ export interface VesselsHost {
   ) => void;
   /** Tries a change of the world out and asks; undefined without the right to change it. */
   readonly live?: (change: DeveloperChange, title: string, ok: string) => void;
+  /** Goes to the People room, for one more in this room of a plan. */
+  readonly addPerson?: (planId: string, room: string) => void;
   /** The stations of the world and the revision each one has. */
   readonly shops?: () => Promise<DeveloperShops | undefined>;
   readonly liveVessels?: () => readonly LiveVesselChoice[];
@@ -874,6 +876,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     choose: host.choose,
     deck: () => screen.stationDeck(),
     changed: () => ui.invalidate(),
+    addPerson: host.addPerson,
   });
 
   const openDraftFromLive = async (
