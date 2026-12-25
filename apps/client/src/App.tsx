@@ -2056,6 +2056,7 @@ export default function App({
           ),
           sections: c.db.visibleStationSections.iter(),
           batteries: c.db.visibleStationBatteries.iter(),
+          machines: c.db.visibleStationMachines.iter(),
           way: stationWayLit,
         })
       : undefined;
@@ -2540,6 +2541,7 @@ export default function App({
           cells: aboardHere(c.db.ownShipVoxelDamage.iter()),
           rooms: aboardHere(c.db.ownShipAtmosphere.iter()),
           routes: aboardHere(c.db.ownShipServiceRoutes.iter()),
+          grid: shipPower,
           at: actorShipLocalPos(c.db, ship.id),
         })
       : [];
@@ -2960,6 +2962,8 @@ export default function App({
           }
         : undefined,
     stations: stationRows,
+    systemId: sharedAdmission?.systemId,
+    gates: c?.db.visibleTransitGates.iter(),
     fields: activeSpaceRegion?.charted,
     ship,
   });

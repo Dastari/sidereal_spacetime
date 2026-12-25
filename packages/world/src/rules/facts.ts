@@ -13,6 +13,7 @@ import { berthHoldsShip } from "@sidereal/sim/station-docking";
 import { rightsOf } from "../developer-safety";
 import { factionDeals } from "../faction-relations";
 import { carriedItems, caseAt } from "../law-case";
+import { isUnknownPlace } from "../hidden-places";
 import { berthClaimOf } from "../station-berths";
 import { alarmOn } from "../station-alarm";
 import { conductOf } from "../station-sight";
@@ -87,6 +88,10 @@ export function factsOf(
         : undefined;
     },
     alarm: () => !!alarmOn(ctx, stationId),
+    unknownPlace: (place) => {
+      const owner = ctx.db.character.id.find(characterId)?.owner;
+      return !!owner && isUnknownPlace(ctx.db, owner, place);
+    },
     tester: () => {
       const owner = ctx.db.character.id.find(characterId)?.owner;
       if (!owner) return false;

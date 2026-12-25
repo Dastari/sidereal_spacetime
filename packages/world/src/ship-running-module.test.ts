@@ -26,6 +26,7 @@ import {
 import { saveShipMotion } from "./ship-place";
 import { currentShipPower } from "./ship-power";
 import { forgetShips } from "./ship-ammo-stores";
+import { forgetStationGuns } from "./station-gun-stores";
 import * as figures from "./ship-running";
 import { shipDockingProfile } from "./station-berths";
 import { VIEW_NAMES, answer } from "./view-scenario-test-support";
@@ -85,6 +86,7 @@ const cellOf = (x: number, y: number) => {
 
 function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
   forgetShips();
+  forgetStationGuns();
   // Its own ids: the module remembers compiled ships by id, across test worlds.
   const w = createWorldTestContext({ rngSeed: seed }),
     db = w.harness.db as any;
