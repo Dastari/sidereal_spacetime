@@ -6541,7 +6541,7 @@ export default function App({
     return () => {
       heldInput.current = { ...heldInput.current, ready: false };
     };
-  }, [actor?.connected, seated, interior, ready, network, inEva]);
+  }, [actor?.id, actor?.connected, seated, interior, ready, network, inEva]);
   useEffect(() => {
     const keys = heldKeys.current;
     const context = heldInput.current;
@@ -6604,7 +6604,7 @@ export default function App({
       ticker.sync(automated && document.hidden);
       const active =
         !!c?.isActive && !!actor?.connected && ready && (focused || automated);
-      control?.activate(active ? c : null);
+      control?.activate(active ? c : null, actor?.id);
       if (!active || !c || !control?.canSend(c)) {
         if (cruise.active) {
           cruise.cancel();
@@ -7060,7 +7060,7 @@ export default function App({
       window.removeEventListener("blur", blur);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [actor?.connected, seated, interior, ready, network, inEva]);
+  }, [actor?.id, actor?.connected, seated, interior, ready, network, inEva]);
   useEffect(() => {
     const element = canvas.current!;
     let focused = true;
