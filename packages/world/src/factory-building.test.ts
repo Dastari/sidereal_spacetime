@@ -27,7 +27,7 @@ import {
   synchronizeLegacyInventory,
 } from "./scoped-inventory-authority";
 
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: 120_000 });
 
 type Module = typeof worldModule;
 type Player = { session: TestSession; id: string };

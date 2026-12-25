@@ -3,7 +3,6 @@ import {
   JUMP_DRIVE_COOLDOWN_MICROS,
   JUMP_DRIVE_EXIT_MICROS,
   JUMP_DRIVE_OPENING_MICROS,
-  JUMP_DRIVE_TRANSIT_MICROS,
   checkQuantumFuel,
   chooseJumpArrivalPoint,
   evaluateJumpDriveStart,
@@ -13,6 +12,7 @@ import {
   type JumpDriveSequenceState,
   type JumpDriveStartInput,
 } from "./jump-drive";
+import { jumpTravelMicros } from "./jump-travel";
 
 const baseStart = (
   over: Partial<JumpDriveStartInput> = {},
@@ -137,6 +137,7 @@ describe("jump-drive pure rules", () => {
       inGate: false,
       driveDamaged: false,
       powerAvailableKw: 1_500,
+      distanceM: 1.2e9,
     });
     // Halfway through charge (10 s @ 1.5 MW = 15 MJ of 30 MJ): still charging, fuel untouched.
     let res = stepJumpDriveSequence(state, env(10_000_000n));
@@ -162,7 +163,8 @@ describe("jump-drive pure rules", () => {
     const afterDepartFuel = state.fuelAvailableL;
     // Finish transit -> exit, fuel unchanged.
     const tArrive =
-      20_000_000n + JUMP_DRIVE_OPENING_MICROS + JUMP_DRIVE_TRANSIT_MICROS;
+      20_000_000n + JUMP_DRIVE_OPENING_MICROS + jumpTravelMicros(1.2e9);
+    expect(stepJumpDriveSequence(state, env(tArrive - 1n)).state).toBe(state);
     res = stepJumpDriveSequence(state, env(tArrive));
     state = res.state;
     expect(state.phase).toBe("exit");
