@@ -60,6 +60,7 @@ import {
 } from "./factory-power";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { isShipCrew } from "./ship-crew-access";
 import { persistedMountSlotsOf } from "./ship-mounts";
 import {
   persistedServiceFeedthroughsOf,
@@ -1620,6 +1621,9 @@ export const powerSummaryProjection = t.row("ShipPowerSummary", {
   brownout: t.bool(),
   corePowered: t.bool(),
   networksJson: t.string(),
+  /** Parts that get less than they ask for, 0..1 by id: what is dark while power is short (#337).
+   * For the owner and the crew; empty for a guest and while everything has power. */
+  shortJson: t.string(),
 });
 export const powerDeviceProjection = t.row("ShipPowerDeviceStatus", {
   id: t.string().primaryKey(),
@@ -1643,6 +1647,31 @@ function pilotsShip(
       ctx.db.station.shipId.find(shipId)?.occupantId === id,
   );
 }
+const shorts = new Map<string, { supplyJson: string; shortJson: string }>();
+/** Written by the solve only when it changes, so this is read once and kept. */
+function shortOf(shipId: string, supplyJson: string) {
+  let known = shorts.get(shipId);
+  if (known?.supplyJson !== supplyJson) {
+    const short = Object.entries(
+      JSON.parse(supplyJson) as Record<string, number>,
+    ).flatMap(([id, part]) =>
+      part < 0.995 && id !== "factory-cooling"
+        ? [[id, Math.floor(part * 100) / 100] as const]
+        : [],
+    );
+    if (shorts.size >= 256) shorts.clear();
+    shorts.set(
+      shipId,
+      (known = {
+        supplyJson,
+        shortJson: short.length
+          ? JSON.stringify(Object.fromEntries(short))
+          : "",
+      }),
+    );
+  }
+  return known.shortJson;
+}
 /** `tick` is the last solve for the pilot, whose client paces steering by it. For everybody else
  * it is the last solve that changed something, so the row changes only with its figures and the
  * view does not run at every step (#512). */
@@ -1663,7 +1692,11 @@ export function ownShipPower(ctx: ReadContext) {
       brownout,
       corePowered,
       networksJson,
+      supplyJson,
     } = row;
+    const reads =
+      ctx.db.ship.id.find(id)?.owner.isEqual(ctx.sender) ||
+      actors.some((actor) => isShipCrew(ctx, actor, id));
     return [
       {
         shipId,
@@ -1675,6 +1708,7 @@ export function ownShipPower(ctx: ReadContext) {
         brownout,
         corePowered,
         networksJson,
+        shortJson: reads ? shortOf(shipId, supplyJson) : "",
       },
     ];
   });

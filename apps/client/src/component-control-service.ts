@@ -348,6 +348,7 @@ export function openComponentControlService(
     ? [db.ownStationPower]
     : [
         db.ownShipSwitches,
+        db.ownShipInventoryGrants,
         db.ownShipServiceRoutes,
         db.ownShipServiceGraphState,
         db.ownShipMountSlots,
