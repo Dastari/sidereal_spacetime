@@ -39,7 +39,8 @@ it("adds no model over its budget or off its pivot", () => {
     files.add(file);
     const bytes = readFileSync(file);
     if (bytes.toString("latin1", 0, 4) === "glTF")
-      compare(model.file, fileFaults(bytes));
+      // A new revision of a file is still the same file.
+      compare(model.file.replace(/r\d{3}/g, "r*"), fileFaults(bytes));
   }
   expect(added, HELP + added.join("\n")).toEqual([]);
 }, 60_000);

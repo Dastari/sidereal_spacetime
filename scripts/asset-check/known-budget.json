@@ -92,40 +92,40 @@
   "face.portal.cargo.8": {
     "triangles": 1878
   },
-  "factory/conveyor/r002/pieces.glb": {
+  "factory/conveyor/r*/pieces.glb": {
     "materials": 9
   },
-  "factory/industry/r004/advanced_alloy_forge/federation-md.glb": {
+  "factory/industry/r*/advanced_alloy_forge/federation-md.glb": {
     "materials": 16
   },
-  "factory/industry/r004/chemical_refinery/federation-md.glb": {
+  "factory/industry/r*/advanced_alloy_forge/federation-sm.glb": {
+    "materials": 16
+  },
+  "factory/industry/r*/chemical_refinery/federation-md.glb": {
     "materials": 15
   },
-  "factory/industry/r004/composite_fabricator/federation-md.glb": {
+  "factory/industry/r*/chemical_refinery/federation-sm.glb": {
     "materials": 15
   },
-  "factory/industry/r004/fabricator_sm/federation-md.glb": {
+  "factory/industry/r*/composite_fabricator/federation-md.glb": {
     "materials": 15
   },
-  "factory/industry/r004/recycler/federation-md.glb": {
+  "factory/industry/r*/fabricator_sm/federation-md.glb": {
+    "materials": 15
+  },
+  "factory/industry/r*/fabricator_sm/federation-sm.glb": {
+    "materials": 15
+  },
+  "factory/industry/r*/polymer_plant/federation-sm.glb": {
+    "materials": 15
+  },
+  "factory/industry/r*/recycler/federation-md.glb": {
     "materials": 14
   },
-  "factory/industry/r004/smelter/federation-md.glb": {
+  "factory/industry/r*/smelter/federation-md.glb": {
     "materials": 16
   },
-  "factory/industry/r005/advanced_alloy_forge/federation-sm.glb": {
-    "materials": 16
-  },
-  "factory/industry/r005/chemical_refinery/federation-sm.glb": {
-    "materials": 15
-  },
-  "factory/industry/r005/fabricator_sm/federation-sm.glb": {
-    "materials": 15
-  },
-  "factory/industry/r005/polymer_plant/federation-sm.glb": {
-    "materials": 15
-  },
-  "factory/industry/r005/smelter/federation-sm.glb": {
+  "factory/industry/r*/smelter/federation-sm.glb": {
     "materials": 16
   },
   "floor.arc2.grate": {
@@ -536,7 +536,7 @@
   "scan.bag": {
     "triangles": 3394
   },
-  "ship-access/r002/personnel.frame.glb": {
+  "ship-access/r*/personnel.frame.glb": {
     "materials": 9
   },
   "ship-access:cargo.2m.frame": {
@@ -554,119 +554,119 @@
   "ship-access:personnel.leaf": {
     "triangles": 2624
   },
-  "ship-study/wayfarer-authored-r001/glb/props/bridge/prop.props_bridge.cockpit_side_panel.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/bridge/prop.props_bridge.cockpit_side_panel.glb": {
     "pictures": 3
   },
-  "ship-study/wayfarer-authored-r001/glb/props/bridge/prop.props_bridge.command_station.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/bridge/prop.props_bridge.command_station.glb": {
     "materials": 29,
     "pictures": 14
   },
-  "ship-study/wayfarer-authored-r001/glb/props/bridge/prop.props_bridge.screen_box.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/bridge/prop.props_bridge.screen_box.glb": {
     "pictures": 1
   },
-  "ship-study/wayfarer-authored-r001/glb/props/bridge/prop.props_bridge.wall_console.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/bridge/prop.props_bridge.wall_console.glb": {
     "materials": 21,
     "pictures": 7
   },
-  "ship-study/wayfarer-authored-r001/glb/props/bridge/prop.props_bridge.wall_console_low.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/bridge/prop.props_bridge.wall_console_low.glb": {
     "materials": 21,
     "pictures": 7
   },
-  "ship-study/wayfarer-authored-r001/glb/props/lounge/prop.props_lounge.coffee_table.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/lounge/prop.props_lounge.coffee_table.glb": {
     "materials": 20
   },
-  "ship-study/wayfarer-authored-r001/glb/props/lounge/prop.props_lounge.crew_chibi.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/lounge/prop.props_lounge.crew_chibi.glb": {
     "materials": 10
   },
-  "ship-study/wayfarer-authored-r001/glb/props/lounge/prop.props_lounge.fridge_cabinet.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/lounge/prop.props_lounge.fridge_cabinet.glb": {
     "materials": 9
   },
-  "ship-study/wayfarer-authored-r001/glb/props/lounge/prop.props_lounge.poster_goodcrew.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/lounge/prop.props_lounge.poster_goodcrew.glb": {
     "pictures": 1
   },
-  "ship-study/wayfarer-authored-r001/glb/props/lounge/prop.props_lounge.shelf_unit.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/lounge/prop.props_lounge.shelf_unit.glb": {
     "materials": 11
   },
-  "ship-study/wayfarer-authored-r001/glb/props/lounge/prop.props_lounge.wall_screen_tall.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/lounge/prop.props_lounge.wall_screen_tall.glb": {
     "pictures": 1
   },
-  "ship-study/wayfarer-authored-r001/glb/props/quarters/prop.props_quarters.bunk_bed.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/quarters/prop.props_quarters.bunk_bed.glb": {
     "materials": 12
   },
-  "ship-study/wayfarer-authored-r001/glb/props/quarters/prop.props_quarters.desk_set.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/quarters/prop.props_quarters.desk_set.glb": {
     "materials": 22
   },
-  "ship-study/wayfarer-authored-r001/glb/props/quarters/prop.props_quarters.poster_planet.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/quarters/prop.props_quarters.poster_planet.glb": {
     "pictures": 1
   },
-  "ship-study/wayfarer-authored-r001/glb/props/quarters/prop.props_quarters.side_table_plant.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/quarters/prop.props_quarters.side_table_plant.glb": {
     "materials": 14,
     "pictures": 1
   },
-  "ship-study/wayfarer-authored-r001/glb/props/quarters/prop.props_quarters.wall_screen_small.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/quarters/prop.props_quarters.wall_screen_small.glb": {
     "pictures": 1
   },
-  "ship-study/wayfarer-authored-r001/glb/props/walls/prop.props_walls.walls_hall_lampcol.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/walls/prop.props_walls.walls_hall_lampcol.glb": {
     "materials": 9
   },
-  "ship-study/wayfarer-authored-r001/glb/props/walls/prop.props_walls.walls_hall_mid.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/walls/prop.props_walls.walls_hall_mid.glb": {
     "pictures": 1
   },
-  "ship-study/wayfarer-authored-r001/glb/props/walls/prop.props_walls.walls_hall_post.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/walls/prop.props_walls.walls_hall_post.glb": {
     "pictures": 1
   },
-  "ship-study/wayfarer-authored-r001/glb/props/walls/prop.props_walls.walls_hall_screenbay.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/walls/prop.props_walls.walls_hall_screenbay.glb": {
     "materials": 10
   },
-  "ship-study/wayfarer-authored-r001/glb/props/walls/prop.props_walls.walls_qa_terminal.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/walls/prop.props_walls.walls_qa_terminal.glb": {
     "pictures": 1
   },
-  "ship-study/wayfarer-authored-r001/glb/props/walls/prop.props_walls.walls_qb_glyph.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/walls/prop.props_walls.walls_qb_glyph.glb": {
     "pictures": 1
   },
-  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.cabinet_dark.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/workrooms/prop.props_workrooms.cabinet_dark.glb": {
     "materials": 12
   },
-  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.cargo_rack.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/workrooms/prop.props_workrooms.cargo_rack.glb": {
     "materials": 9
   },
-  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.crate_white_blue.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/workrooms/prop.props_workrooms.crate_white_blue.glb": {
     "materials": 11,
     "pictures": 1
   },
-  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.fabricator.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/workrooms/prop.props_workrooms.fabricator.glb": {
     "materials": 13,
     "pictures": 1
   },
-  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.galley_floor_unit.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/workrooms/prop.props_workrooms.galley_floor_unit.glb": {
     "pictures": 1
   },
-  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.grow_hood.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/workrooms/prop.props_workrooms.grow_hood.glb": {
     "materials": 20,
     "pictures": 1
   },
-  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.hydro_locker.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/workrooms/prop.props_workrooms.hydro_locker.glb": {
     "materials": 10
   },
-  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.machine_small.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/workrooms/prop.props_workrooms.machine_small.glb": {
     "materials": 11
   },
-  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.machine_yellow.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/workrooms/prop.props_workrooms.machine_yellow.glb": {
     "materials": 10
   },
-  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.planter_row.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/workrooms/prop.props_workrooms.planter_row.glb": {
     "materials": 15
   },
-  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.robot_box.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/workrooms/prop.props_workrooms.robot_box.glb": {
     "materials": 9
   },
-  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.utility_twin.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/workrooms/prop.props_workrooms.utility_twin.glb": {
     "materials": 9
   },
-  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.wall_shelf_screen.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/workrooms/prop.props_workrooms.wall_shelf_screen.glb": {
     "pictures": 1
   },
-  "ship-study/wayfarer-authored-r001/glb/props/workrooms/prop.props_workrooms.workbench.glb": {
+  "ship-study/wayfarer-authored-r*/glb/props/workrooms/prop.props_workrooms.workbench.glb": {
     "materials": 9
   },
   "smelter/federation-md": {
@@ -690,14 +690,14 @@
   "wall.straight.c": {
     "triangles": 4644
   },
-  "wayfarer-access/r002/native.deck.glb": {
+  "wayfarer-access/r*/native.deck.glb": {
     "materials": 216,
     "pictures": 2
   },
-  "wayfarer-access/r002/personnel.frame.glb": {
+  "wayfarer-access/r*/personnel.frame.glb": {
     "materials": 9
   },
-  "wayfarer-access/r002/personnel.reverse.frame.glb": {
+  "wayfarer-access/r*/personnel.reverse.frame.glb": {
     "materials": 9
   },
   "wayfarer-access:cargo.4m.frame": {
