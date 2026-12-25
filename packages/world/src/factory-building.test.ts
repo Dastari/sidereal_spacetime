@@ -419,6 +419,7 @@ test("a small machine opens as a storage, and what moves there moves in the mach
     from: string | undefined,
     to: string,
     at: { x: number; y: number },
+    itemId?: string,
   ) => {
     const scope = (id: string) =>
       db().inventoryContainerScope.containerId.find(id)!;
@@ -426,7 +427,12 @@ test("a small machine opens as a storage, and what moves there moves in the mach
       from ? [...db().inventoryItem.by_container.filter(from)] : pockets()
     ).find((i) => i.definitionId === definitionId)!;
     as(owner, "transferScopedCargoItem", {
-      ...{ operationId: op(), itemId: item.id, ...at, rotated: false },
+      ...{
+        operationId: op(),
+        itemId: itemId ?? item.id,
+        ...at,
+        rotated: false,
+      },
       sourceContainerId: item.containerId,
       destinationContainerId: to,
       expectedItemRevision: db().inventoryItemMembership.itemId.find(item.id)!
@@ -467,6 +473,10 @@ test("a small machine opens as a storage, and what moves there moves in the mach
     ["iron-ingot", 8],
   ]);
   const pocket = pockets().find((i) => i.definitionId === "iron-ingot")!;
+  // What lay there a moment ago went on with the belt.
+  expect(() =>
+    move("iron-ingot", box, pocket.containerId, { x: 0, y: 0 }, "gone"),
+  ).toThrow("already taken it");
   const free = [0, 1, 2, 3].flatMap((px) =>
     [0, 1, 2, 3].map((py) => ({ x: px, y: py })),
   );
