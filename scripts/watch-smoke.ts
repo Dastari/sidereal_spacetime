@@ -196,7 +196,12 @@ async function cameraSmoke(
       [...p.c.db.visibleWatchingCameras.iter()].find(
         ({ cameraId }) => cameraId === eye.id,
       );
-    await wait(() => !!following()?.seen, "the camera follows");
+    // The weapon stays up meanwhile: a busy computer takes longer than one raised weapon lasts.
+    for (const end = Date.now() + 25_000; !following()?.seen;) {
+      assert(Date.now() < end, "the camera follows");
+      await p.c.reducers.setCombatAim({ active: true, angle: angle() });
+      await sleep(150);
+    }
     assert.equal(following()!.characterId, p.actor().id);
     const [seen] = notices();
     assert.equal(seen!.group, "security");
