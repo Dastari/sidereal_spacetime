@@ -11,6 +11,8 @@ export interface DesignerCameraProps {
   readonly whole: () => void;
   /** The ship from outside, with its roof and what stands on it. */
   readonly roof?: { readonly on: boolean; readonly toggle: () => void };
+  /** The pipes and cables under the floor. */
+  readonly floor?: () => void;
 }
 /** The camera for people who do not know the keys, in the upper corner of the picture. */
 export function drawDesignerCamera(
@@ -33,6 +35,9 @@ export function drawDesignerCamera(
               p.roof.toggle,
             ],
           ] as const)
+        : []),
+      ...(p.floor
+        ? ([["floor", "route", "Under the floor", "U", p.floor]] as const)
         : []),
     ] as const,
     w = row.length * (size + 4) + 8,

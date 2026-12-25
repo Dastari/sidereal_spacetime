@@ -1,4 +1,5 @@
 /** What is special about drafts of vessels (`developer-draft.ts`): the words for a step. */
+import { UNDER_FLOOR } from "./vessel-lines";
 import { wallWords } from "./vessel-walls";
 import { G } from "@sidereal/content/construction-grammar";
 import { shipRoomStamp } from "@sidereal/content/ship-room-stamps";
@@ -54,6 +55,7 @@ export function vesselStepWords(
       if (c.do === "hull-remove") return "Removed hull tile";
       if (c.do === "look")
         return lookLabel(lookChanges(shipLookOf(before), c.look));
+      if (c.do === "under-floor") return `${UNDER_FLOOR} changed`;
       if (c.do === "room-stamp")
         return `Added ${shipRoomStamp(c.stamp)?.name ?? "room"}`;
       if (c.do === "room-move") {

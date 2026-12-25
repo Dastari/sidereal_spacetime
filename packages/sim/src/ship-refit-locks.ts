@@ -16,12 +16,15 @@ import {
   type RouteWaypoint2D,
 } from "./ship-service-routes";
 import { vesselPieces, type VesselPiece } from "./vessel-edit";
+import { sameLines } from "./vessel-lines";
 
 /** A room that has to stay where it is, with all in it when `inside`; or a machine. */
 export interface ShipLock {
   readonly room?: string;
   readonly inside?: true;
   readonly piece?: string;
+  /** Pipes and cables cannot be planned here. */
+  readonly lines?: true;
   readonly why: string;
 }
 type Route = PersistedServiceRouteInput;
@@ -29,6 +32,8 @@ type Doc = ShipPrefabDocumentV1;
 
 const INSTEAD =
   "or lay the standard lines again first, at a console of this ship";
+const LAID_ABOARD =
+  "You laid pipes or cables at a console of this ship. Change them there, or lay the standard lines again first";
 const line = (r: Route) =>
   JSON.stringify([r.networkKind, r.fromNodeId, r.toNodeId, r.waypoints]);
 
@@ -55,9 +60,15 @@ const crosses = (
   Math.min(ay, by) < y1!;
 
 /** The rooms under which own lines run, and the machines at their ends. */
-export function pipeLocks(ship: Doc, own: readonly Route[]): ShipLock[] {
+export function pipeLocks(
+  ship: Doc,
+  own: readonly Route[],
+  /** Standard lines that somebody took away. */
+  dropped: readonly string[] = [],
+): ShipLock[] {
   const at = prefabToShipMetres(ship),
-    locks: ShipLock[] = [];
+    locks: ShipLock[] =
+      own.length || dropped.length ? [{ lines: true, why: LAID_ABOARD }] : [];
   for (const room of ship.rooms) {
     const [x0, y0, x1, y1] = room.rect,
       [a, b] = [at([x0, y0]), at([x1, y1])],
@@ -128,7 +139,8 @@ export function brokenLock(
     then = vesselPieces(before, catalog),
     now = vesselPieces(after, catalog),
     rect = (ship: Doc, id: string) => ship.rooms.find((r) => r.id === id)?.rect;
-  for (const { room, inside, piece, why } of locks) {
+  for (const { room, inside, piece, lines, why } of locks) {
+    if (lines && !sameLines(before, after)) return why;
     if (piece !== undefined) {
       const [a, b] = [then, now].map((all) => all.find((p) => p.id === piece));
       if (a && (!b || place(a) !== place(b))) return why;
@@ -162,8 +174,11 @@ export function pipesAfter(
   before: Doc,
   after: Doc,
   catalog: PrefabComponentCatalog,
+  dropped: readonly string[] = [],
 ): { readonly refusal: string } | { readonly own: Route[] } {
-  const why = brokenLock(pipeLocks(before, own), before, after, catalog);
+  const why = brokenLock(
+    ...([pipeLocks(before, own, dropped), before, after, catalog] as const),
+  );
   if (why) return { refusal: why };
   const [a, b] = [before, after].map((doc) => prefabToShipMetres(doc)([0, 0])),
     round = (n: number) => Math.round(n * 1e4) / 1e4 + 0,

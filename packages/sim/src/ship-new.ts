@@ -5,7 +5,7 @@
  */
 import type { Bill } from "@sidereal/content/industry-core";
 import type { DroneSpec } from "@sidereal/content/drone-rules";
-import { shipMaterials } from "@sidereal/content/ship-materials";
+import { addBill, shipMaterials } from "@sidereal/content/ship-materials";
 import {
   deriveInterior,
   prefabPilotChair,
@@ -29,6 +29,7 @@ import {
   vesselPieces,
   type VesselCommand,
 } from "./vessel-edit";
+import { designLinesCost } from "./vessel-lines";
 
 export interface FlightNeed {
   readonly id: string;
@@ -143,7 +144,10 @@ export const newShipOrder = (
 ): ShipOrder => ({
   goesIn: vesselPieces(ship, catalog),
   ...{ comesOut: [], moves: [], stays: 0, renamed: [], left: {} },
-  needs: { ...shipMaterials(ship, catalog).built },
+  needs: addBill(
+    { ...shipMaterials(ship, catalog).built },
+    designLinesCost(ship, catalog.revision),
+  ),
 });
 
 /** A new hull gets its colours, its name and its cockpit at once. */
