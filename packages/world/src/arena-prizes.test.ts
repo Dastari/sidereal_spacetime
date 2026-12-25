@@ -172,7 +172,7 @@ test("a computer's warship leaves guns and armour of its level, a player's ship 
 test("a quest pays gear of its own level, and a Unique only once", () => {
   const before = itemIds();
   const pays = (item: string) =>
-    operator((ctx) => giveItems(ctx, me, [{ item, count: 1 }], 12));
+    mine((ctx) => giveItems(ctx, me, [{ item, count: 1 }], 12));
   pays("pistol");
   pays("legend-hr12-bailiff");
   pays("legend-hr12-bailiff");
