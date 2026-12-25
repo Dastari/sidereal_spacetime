@@ -966,13 +966,8 @@ export function prepareRepairBays(
       // Goods come from the cargo grid only while something waits for repair (#1241).
       if (!dispatchTick) steady = false;
       const wanted =
-        dispatchTick && bayWantsFromGrid(
-          ctx,
-          shipId,
-          state.stock,
-          bay,
-          paceOf(ctx.db, state),
-        );
+        dispatchTick &&
+        bayWantsFromGrid(ctx, shipId, state.stock, bay, paceOf(ctx.db, state));
       if (
         wanted &&
         (shared ??= targets(ctx, shipId, input, claimed, dispatchTick)).finish
