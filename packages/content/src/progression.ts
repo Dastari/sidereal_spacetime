@@ -360,6 +360,27 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     live: true,
   },
   {
+    id: "called-shot",
+    branch: "gunnery",
+    name: "Called Shot",
+    cost: 1,
+    text: "Mark the part of a ship you aim at. For 10 seconds your hits within 2 m of it go to that part first.",
+    why: "You decide what breaks.",
+    needs: ["cool-hands"],
+    live: true,
+  },
+  {
+    id: "called-shot+",
+    branch: "gunnery",
+    name: "Called Shot, mastered",
+    cost: 2,
+    text: "When the part breaks, you can mark the next one at once.",
+    why: "",
+    needs: ["called-shot"],
+    masters: "called-shot",
+    live: true,
+  },
+  {
     id: "fault-finder",
     branch: "engineering",
     name: "Fault Finder",
@@ -507,6 +528,13 @@ export const ABILITIES: readonly AbilityDefinition[] = Object.freeze([
     waitMs: 12_000,
   },
   {
+    id: "called-shot",
+    name: "Called Shot",
+    seat: "helm",
+    lastsMs: 10_000,
+    waitMs: 30_000,
+  },
+  {
     id: "redline+",
     name: "Dump heat",
     seat: "helm",
@@ -550,6 +578,8 @@ export const ABILITY_RULES = Object.freeze({
   redlineStops: 0.25,
   /** Share of the opposite shield side that Shift Shields moves. */
   shift: 0.5,
+  /** Called Shot: hits this near the marked part, in metres, go to it. */
+  markM: 2,
   rush: Object.freeze({ time: 0.5, extraInput: 1 }),
   thrift: Object.freeze({ time: 2, extraOutput: 1 }),
 });

@@ -14,8 +14,15 @@ import {
 import { freshVitals, REGEN_PER_SECOND } from "@sidereal/sim/combat-damage";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
 import { saveCharacter } from "./character-place";
+import { impactedMount, partDistanceM } from "@sidereal/sim/ship-defense";
+import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import { spatialCell } from "@sidereal/sim/spatial-cells";
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { logicDeviceState, shipPrefabBinding } from "./ship-logic";
+import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
+import { saveShipMotion } from "./ship-place";
+import { applyShipStrike } from "./ship-strike";
 import { answer } from "./view-scenario-test-support";
 
 /** The module remembers compiled ships by id, across test worlds. */
@@ -355,10 +362,8 @@ test("Jury Rig brings a part beside you back for a minute, once until it is repa
   expect(p.use("jury-rig")).toMatch(/rigged before/);
 });
 
-test("Shift Shields needs the helm and moves half the far side without making charge", () => {
-  const p = world("cool-hands", "shift-shields", "shift-shields+");
-  p.w.stepShipPowerTicks(40);
-  expect(p.use("shift-shields")).toBe("Occupy the helm first");
+/** Take the pilot's seat of the own ship. */
+function sitAtHelm(p: ReturnType<typeof world>) {
   const { doc, catalog } = shipPrefabBinding(p.db, p.shipId)!;
   const [x, y] = prefabPilotPose(
     prefabFlightModel(doc, catalog).station!,
@@ -377,6 +382,13 @@ test("Shift Shields needs the helm and moves half the far side without making ch
       }),
     ),
   ).toBe("");
+}
+
+test("Shift Shields needs the helm and moves half the far side without making charge", () => {
+  const p = world("cool-hands", "shift-shields", "shift-shields+");
+  p.w.stepShipPowerTicks(40);
+  expect(p.use("shift-shields")).toBe("Occupy the helm first");
+  sitAtHelm(p);
   const charges = () =>
     [...p.db.shieldSector.by_ship.filter(p.shipId)]
       .sort((a: any, b: any) => a.sector - b.sector)
@@ -562,4 +574,76 @@ test("A line helps the owner of the ship all the way in", () => {
   expect(p.db.constructionLocation.characterId.find(p.me)?.instanceId).toBe(
     p.shipId,
   );
+});
+
+test("Called Shot sends near hits to the marked part, and mastery frees the next mark when it breaks", () => {
+  const p = world("cool-hands", "called-shot"),
+    prey = p.w.enterPlayer(p.w.connectDevPlayer("Prey"), "Prey").shipId;
+  sitAtHelm(p);
+  p.operator((ctx) => {
+    const own = shipMotionOf<ShipMotionRow>(ctx.db, p.shipId)!;
+    for (const [id, ahead] of [
+      [p.shipId, 0],
+      [prey, 120],
+    ] as const) {
+      const at = {
+        ...shipMotionOf<ShipMotionRow>(ctx.db, id)!,
+        ...{ systemId: own.systemId, x: 5_000, y: 5_000 + ahead },
+        ...{ vx: 0, vy: 0, omega: 0, heading: 0 },
+      };
+      const { cellX, cellY } = spatialCell(at);
+      saveShipMotion(ctx.db, {
+        ...at,
+        ...{ cellX: BigInt(cellX), cellY: BigInt(cellY) },
+      });
+    }
+  });
+  expect(p.use("called-shot", Math.PI)).toBe("Aim at a ship you can see");
+  expect(p.use("called-shot")).toBe("");
+  const target = () => p.see("visibleAbilityCues")[0]?.target as string,
+    [ship, marked] = target().split("|");
+  expect(ship).toBe(prey);
+  // A point that is nearer to another part, but still within reach of the mark.
+  const { doc, catalog } = shipPrefabBinding(p.db, prey)!,
+    parts = prefabShipObjects(doc, catalog),
+    part = parts.find((o) => o.id === marked)!,
+    [ox, oy] = prefabOrigin(doc);
+  const spots: [number, number][] = [];
+  for (let fore = part.min[0] - 6; fore <= part.max[0] + 6; fore += 0.25)
+    for (let port = part.min[1] - 6; port <= part.max[1] + 6; port += 0.25) {
+      const at: [number, number] = [oy - port, fore - ox];
+      if (impactedMount(doc, parts, at, new Set()) !== marked) spots.push(at);
+    }
+  const far = (at: [number, number]) => partDistanceM(doc, part, at),
+    near = spots.find((at) => far(at) > 0.5 && far(at) < 1.9)!,
+    outOf = spots.find((at) => far(at) > 2.2)!;
+  const strike = (at: [number, number], amount: number, id = marked) => {
+    const damage = () => p.db.shipComponentDamage.id.find(`${prey}|${id}`)?.hp;
+    p.operator((ctx) => {
+      for (const row of [...ctx.db.shieldSector.by_ship.filter(prey)])
+        ctx.db.shieldSector.key.update({ ...row, chargeHp: 0 });
+      applyShipStrike(ctx, p.shipId, prey, at, amount, "kinetic", "test");
+    });
+    return damage();
+  };
+  expect(strike(outOf, 200)).toBeUndefined();
+  const left = strike(near, 200);
+  expect(left).toBeGreaterThan(0);
+  // Without the mastery a broken part only ends the mark.
+  for (let i = 0; i < 40 && strike(near, 4_000) !== 0; i++);
+  expect(target()).toBeUndefined();
+  expect(p.use("called-shot")).toMatch(/^Called Shot again in \d+ s$/);
+  p.learn("called-shot+");
+  p.seconds(31);
+  expect(p.use("called-shot")).toBe("");
+  const next = target().split("|")[1]!,
+    { min, max } = parts.find((o) => o.id === next)!,
+    middle: [number, number] = [
+      oy - (min[1] + max[1]) / 2,
+      (min[0] + max[0]) / 2 - ox,
+    ];
+  expect(next).not.toBe(marked);
+  for (let i = 0; i < 40 && strike(middle, 4_000, next) !== 0; i++);
+  expect(target()).toBeUndefined();
+  expect(p.use("called-shot")).toBe("");
 });

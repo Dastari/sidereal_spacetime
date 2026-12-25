@@ -32,6 +32,7 @@ export const ABILITY_ICONS: Readonly<Record<string, KitIcon>> = Object.freeze({
   "throw-line": "link",
   "shift-shields": "shield",
   "redline+": "flame",
+  "called-shot": "crosshair",
 });
 
 /** The ability on this key, if a learned one lies there. */

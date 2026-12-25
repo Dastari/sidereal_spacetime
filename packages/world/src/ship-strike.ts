@@ -1,6 +1,7 @@
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
-import { impactedMount } from "@sidereal/sim/ship-defense";
+import { ABILITY_RULES } from "@sidereal/content/progression";
+import { impactedMount, partDistanceM } from "@sidereal/sim/ship-defense";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { prefabEvaModel, type P2 } from "@sidereal/sim/eva";
 import {
@@ -11,6 +12,7 @@ import {
 import { settleHullHit } from "@sidereal/sim/hull-holes";
 import { writeHullDamage } from "./ship-voxel-damage";
 import { resolveShipStrike } from "./ship-shields";
+import { calledPart, calledPartBroke } from "./ability-state";
 import { damageComponent } from "./combat-damage";
 import { isShipLost } from "./ship-lost";
 import { damageShipFactoryMachinesAtImpact } from "./factory-lines";
@@ -69,12 +71,21 @@ export function applyShipStrike(
       .filter((d) => d.hp <= 0)
       .map((d) => d.objectId),
   );
-  const objectId = impactedMount(
-    other.doc,
-    prefabShipObjects(other.doc, other.catalog),
-    local,
-    destroyed,
-  );
+  const objects = prefabShipObjects(other.doc, other.catalog),
+    called = calledPart(
+      ctx.db,
+      shipId,
+      victimId,
+      ctx.timestamp.microsSinceUnixEpoch,
+    ),
+    marked =
+      called &&
+      !destroyed.has(called.objectId) &&
+      objects.find((o) => o.id === called.objectId);
+  const objectId =
+    marked && partDistanceM(other.doc, marked, local) <= ABILITY_RULES.markM
+      ? marked.id
+      : impactedMount(other.doc, objects, local, destroyed);
   if (!objectId || isShipLost(ctx, victimId)) return "Disabled contact";
   const result = resolveShipStrike(
     ctx,
@@ -99,6 +110,11 @@ export function applyShipStrike(
       ? damageComponent(ctx, victimId, objectId, penetration, false, cause)
           .damage
       : 0;
+  if (
+    called?.objectId === objectId &&
+    ctx.db.shipComponentDamage.id.find(victimId + "|" + objectId)?.hp === 0
+  )
+    calledPartBroke(ctx, called.characterId);
   const machineHits =
     penetration > 0
       ? damageShipFactoryMachinesAtImpact(

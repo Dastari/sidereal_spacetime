@@ -59,6 +59,7 @@ import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { wakeShipPower } from "./ship-rest";
 import { burnerOf } from "./ship-running";
+import { partInSight } from "./ship-mount-activation";
 import { shieldSectorsOf } from "./ship-shields";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { saveAfterburner } from "./shown-figures";
@@ -338,6 +339,12 @@ const USE: Readonly<
     }
     setWait(ctx, actor.id, id, waitMs);
     wakeShipPower(ctx.db, actor.shipId);
+  },
+  "called-shot"(ctx, actor, { id, lastsMs, waitMs }, _owned, aim) {
+    const part = partInSight(ctx, actor.shipId, actor.id, aim);
+    if (!part) fail("Aim at a ship you can see");
+    showCue(ctx, actor.id, id, lastsMs, `${part.shipId}|${part.objectId}`);
+    setWait(ctx, actor.id, id, waitMs);
   },
   "redline+"(ctx, actor, { id, lastsMs, waitMs }) {
     const burner = burnerOf(ctx.db, actor.shipId);
@@ -723,15 +730,18 @@ export function visibleCuesView(ctx: ReadContext, bodies: Iterable<string>) {
   );
   const offered = new Set(offers.map(({ key }) => key));
   if (me) seen.add(me.id);
-  // People the viewer does not see are not named as targets.
-  const shown = (ability: string, target: string) =>
+  // People the viewer does not see are not named as targets, and a marked part shows to nobody
+  // but the one who marked it.
+  const shown = (ability: string, target: string, by: string) =>
     ability === "cover-me" ||
     ability === "throw-medkit" ||
     ability === "throw-line"
       ? listOf(target)
           .filter((id) => seen.has(id))
           .join(",")
-      : target;
+      : ability === "called-shot" && by !== me?.id
+        ? ""
+        : target;
   return [
     ...offers.filter(({ characterId }) => !seen.has(characterId)),
     ...[...seen].flatMap((id) => [
@@ -742,7 +752,7 @@ export function visibleCuesView(ctx: ReadContext, bodies: Iterable<string>) {
       key,
       characterId,
       ability,
-      target: shown(ability, target),
+      target: shown(ability, target, characterId),
       startedMicros,
       untilMicros,
       name: offered.has(key)

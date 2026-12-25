@@ -215,6 +215,7 @@ import type { WeaponEventListener } from "./weapon-events";
 import {
   createAbilityFx,
   createFaultGlow,
+  createPartMark,
   type AbilityCueState,
   type FaultState,
 } from "./ability-fx";
@@ -1885,6 +1886,11 @@ async function buildWorld(
   };
   const medkitFx = createMedkitFx(scene, shipRoot, bodyFx);
   const abilityFx = createAbilityFx(scene, shipRoot, bodyFx);
+  const partMark = createPartMark(
+    scene,
+    (id) => remoteShips?.activationTarget(id),
+    () => !!state.reducedMotion,
+  );
   const faultGlow = createFaultGlow(
     scene,
     shipRoot,
@@ -4767,6 +4773,7 @@ async function buildWorld(
       combatFx?.syncEffects(next.itemEffects ?? []);
       medkitFx.sync(next.medkitUses ?? []);
       abilityFx.sync(next.abilityCues ?? []);
+      partMark.sync(next.abilityCues ?? []);
       faultGlow.sync(next.interior ? (next.faults ?? []) : []);
       const impact = combatFx ? undefined : next.combat?.impact;
       if (impact && lastImpactSequence === undefined)
@@ -4938,6 +4945,7 @@ async function buildWorld(
       combatFx?.dispose();
       medkitFx.dispose();
       abilityFx.dispose();
+      partMark.dispose();
       faultGlow.dispose();
       fxPlayer?.dispose();
       heldItem?.dispose();
