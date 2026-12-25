@@ -33676,26 +33676,6 @@
       ]
     },
     {
-      "path": "assets/ci/silicon-wafer-r002-lfs.tar.xz",
-      "bytes": 16848,
-      "sha256": "e17d0e51f9f9e8391fe769775887d2bf8a22f98ba0c9c096a74b6564608d5963",
-      "status": "provisional, not owner-approved; CI-only runtime fixtures",
-      "objects": [
-        {
-          "sha256": "442dedcc16212107657db8a880e4b752f2e3dea389ad0edd2e88d9f80947df41",
-          "bytes": 7029
-        },
-        {
-          "sha256": "70a55bc635ce625e1f55d59790345350da294b2f420b5363f547f0e818e664d1",
-          "bytes": 112168
-        },
-        {
-          "sha256": "d2f1d24f95522257a9ad815f64de79d219896bf0d4a6f0533b52c0e97e4f56f3",
-          "bytes": 32272
-        }
-      ]
-    },
-    {
       "path": "assets/ci/machine-kit-r003-lfs.tar.xz",
       "bytes": 14244,
       "sha256": "4af39be3f29ffd30f56da93cbfaaaed02565baafeae545816c3b61f1ed76006f",
@@ -33768,6 +33748,26 @@
         {
           "sha256": "fe61fdc9a72b2c023fcaead48a526c424b223d03e4e67c35bb4f52713048afcf",
           "bytes": 251068
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/silicon-wafer-r002-lfs.tar.xz",
+      "bytes": 16988,
+      "sha256": "24057cd9caef7b14e6f6a3dcb361feacec87b25425afee974e75199445c64181",
+      "status": "provisional, not owner-approved; CI-only runtime fixtures",
+      "objects": [
+        {
+          "sha256": "07d4be12f01bdd531e6e054601c8ea485299cc98562470694375d0b622c812b2",
+          "bytes": 7076
+        },
+        {
+          "sha256": "4d6984c5d31b0353660054ce9fb8a0c5199b20a3e5d59c3c17da35c8becceba3",
+          "bytes": 114496
+        },
+        {
+          "sha256": "e94d1d3b7304bb0d2d03c11b0445c3d8b35bc0195e3f030317db64a7cd312d0f",
+          "bytes": 33592
         }
       ]
     }
