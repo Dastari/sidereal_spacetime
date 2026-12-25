@@ -531,6 +531,9 @@ function registry(scene: Scene) {
 export function protectPbrLight(light: Light, order: number) {
   const r = registry(light.getScene());
   r.protected.set(light, order);
+  // The same order in the scene: a mesh made ready before `update` has seen it
+  // would otherwise build its shaders once more for the order of `update`.
+  light.renderPriority = 100 - order;
   light.onDisposeObservable.addOnce(() => r.protected.delete(light));
 }
 
@@ -681,9 +684,16 @@ export function createPbrLightBudget(
     // accessor's uninitialized storage until a completed material is assigned.
     const get = () => stockGet.call(material);
     const set = (requested: number) => {
+      // Every finished GLB raises all materials to the number of scene lights.
+      // At once to the limit, or each lamp that came since builds them anew.
+      const loader = requested > get() && requested === scene.lights.length;
       const bounded = Math.min(
         limit,
-        Number.isFinite(requested) ? Math.max(0, Math.floor(requested)) : 4,
+        loader
+          ? limit
+          : Number.isFinite(requested)
+            ? Math.max(0, Math.floor(requested))
+            : 4,
       );
       if (get() !== bounded) {
         stockSet.call(material, bounded);

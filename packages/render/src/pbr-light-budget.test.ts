@@ -517,6 +517,40 @@ test("restores protected order after Babylon resync, and includes late meshes", 
   expect(late.lightSources[0]).toBe(key);
 });
 
+test("a lamp more between two loaded files does not build every shader again (#493)", () => {
+  const { scene } = setup();
+  const m = new StandardMaterial("wall", scene);
+  // Babylon does this to all materials of the scene whenever a GLB is ready.
+  const fileReady = () =>
+    (m.maxSimultaneousLights = Math.max(
+      m.maxSimultaneousLights,
+      scene.lights.length,
+    ));
+  m.maxSimultaneousLights = 5;
+  expect(m.maxSimultaneousLights).toBe(5);
+  const rebuilt = vi.spyOn(
+    m as unknown as { _markAllSubMeshesAsLightsDirty(): void },
+    "_markAllSubMeshesAsLightsDirty",
+  );
+  for (let i = 0; i < 6; i++) local(scene, `room-${i}`, i);
+  fileReady();
+  for (let i = 6; i < 8; i++) {
+    local(scene, `room-${i}`, i);
+    fileReady();
+  }
+  expect(rebuilt).toHaveBeenCalledTimes(1);
+});
+
+test("a mesh made ready out of view has its lights in the order of the picture (#493)", () => {
+  const { scene, budget } = setup();
+  const fill = global(scene, 1),
+    sun = global(scene, 0);
+  const mesh = CreateBox("room", {}, scene);
+  expect(mesh.lightSources).toEqual([sun, fill]);
+  budget.update(focus);
+  expect(mesh.lightSources).toEqual([sun, fill]);
+});
+
 test("preserves lower requests but owned late outfits request bounded eight", () => {
   const { scene, mesh, material, budget } = setup();
   material.maxSimultaneousLights = 2;
