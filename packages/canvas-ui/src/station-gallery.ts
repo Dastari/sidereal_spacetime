@@ -244,6 +244,13 @@ const buildLine: KitPage = {
           icon: "smelter",
         },
         {
+          id: "heavyFabricator",
+          name: "Small heavy fabricator",
+          short: "Heavy fabricator",
+          text: "62 iron ingots, 16 copper cathodes",
+          icon: "fabricator",
+        },
+        {
           id: "take",
           name: "Take away",
           text: "Gives its materials back",
