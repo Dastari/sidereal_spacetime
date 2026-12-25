@@ -2,7 +2,7 @@
  * they bend the normal and cost no triangles. All come from the position on
  * the body, so every level of detail and every seam shows the same ones. Each
  * fades before it is smaller than a few pixels. */
-export type SurfaceRelief = "craters" | "dunes" | "flows";
+export type SurfaceRelief = "craters" | "dunes";
 
 type Craters = { perUnit: number; offset: string; share: number };
 const CRATERS: Craters[] = [
@@ -69,10 +69,6 @@ export function surfaceRelief(kind: SurfaceRelief, wgsl: boolean) {
         ${dune(5.3, 0, "0.31,0.86,-0.4", "1.13,0.87,1.31")}
         ${dune(14.7, 1, "-0.16,0.93,0.33", "2.3,2.9,2.0")}${gully}`,
       rise: "duneRise0 + duneRise1 - gullyCut * 0.022",
-    },
-    flows: {
-      code: gully + crater(CRATERS[1], 1),
-      rise: "pitRise1 - gullyCut * 0.018",
     },
   }[kind];
   // The slope of the height in the plane of the face, from its change across

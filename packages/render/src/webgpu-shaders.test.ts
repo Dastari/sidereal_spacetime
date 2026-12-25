@@ -622,9 +622,15 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
         applyNativeGeology(material, layout, role);
         expect(material.pluginManager?.getPlugin("NativeGeology")).toBeTruthy();
       }
+    const first = harness.modules.length;
     const { failures, modules } = await compileScene(scene);
     expectClean(failures, "ground of planets");
     expect(modules).toBeGreaterThanOrEqual(36);
+    // The land forms of four grounds, in the native language of the engine.
+    const relief = harness.modules
+      .slice(first)
+      .filter((code) => code.includes("let landSlope"));
+    expect(relief).toHaveLength(4);
     scene.dispose();
   }, 120_000);
 });
