@@ -1,7 +1,7 @@
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { WREN_PLAN } from "@sidereal/content/prefabs";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { expect, it } from "vitest";
-import type { PrefabShipBinding } from "./container-selection";
 import { shipTips } from "./ship-tips";
 
 it("puts the tag of a crate where the crate stands, not where the plan counts from (#1241)", () => {
@@ -16,7 +16,11 @@ it("puts the tag of a crate where the crate stands, not where the plan counts fr
   const [x, y] = prefabToShipMetres(WREN_PLAN)([6, -1.5]);
   const tips = shipTips({
     at: { x, y: y - 2 },
-    ship: { doc: WREN_PLAN, catalog: new Map() } as PrefabShipBinding,
+    ship: {
+      doc: WREN_PLAN,
+      catalog: defaultPrefabComponentCatalog(),
+      furnishings: {},
+    },
     interactions: [],
     containers: [{ id: "crate", name: "Medium crate", placedObjectId: "" }],
     cargo: [cargo],
