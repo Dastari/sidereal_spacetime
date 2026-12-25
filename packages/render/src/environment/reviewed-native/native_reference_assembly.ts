@@ -139,3 +139,27 @@ export function globeAnchor(index: number, count: number, phase: number): Vec {
     r = Math.sqrt(1 - y * y);
   return [Math.cos(a) * r, y, Math.sin(a) * r];
 }
+/** The directions farthest from all taken ones, the widest gap first. */
+export function widestGaps(
+  taken: readonly Vec[],
+  count: number,
+  phase: number,
+) {
+  const sites = Array.from({ length: 192 }, (_, i) =>
+      globeAnchor(i, 192, phase),
+    ),
+    nearest = sites.map(() => -1);
+  const mark = (t: Vec) =>
+    sites.forEach((p, i) => {
+      nearest[i] = Math.max(
+        nearest[i],
+        t[0] * p[0] + t[1] * p[1] + t[2] * p[2],
+      );
+    });
+  taken.forEach(mark);
+  return Array.from({ length: count }, () => {
+    const site = sites[nearest.indexOf(Math.min(...nearest))];
+    mark(site);
+    return site;
+  });
+}

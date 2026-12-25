@@ -61,6 +61,7 @@ import {
   StellarEjectaRadiance,
 } from "./environment/stellar-convection";
 import type { SurfaceGeometry } from "./environment/planet-terrain";
+import { applyNativeGeology } from "./environment/reviewed-native/native-geology";
 
 import { createCombatBatch } from "./ship-activation-batch";
 import { createFeelPlayer } from "./weapon-feel/player";
@@ -593,4 +594,54 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     expect(glsl).toBeGreaterThanOrEqual(12);
     scene.dispose();
   }, 120_000);
+
+  it.each([
+    ["GLSL", true],
+    ["WGSL", false],
+  ] as const)(
+    "compiles every ground of the planets and moons in %s",
+    async (_, forceGLSL) => {
+      const scene = sceneWithCamera();
+      // The engine finds a compiled shader by its defines, not by its language.
+      harness.engine.releaseEffects();
+      for (const [layout, role] of [
+        ["single-glacial-cut-diagnostic", "deep-ice"],
+        ["desert-geology", "mesa-rust"],
+        ["desert-geology", "sand-cream"],
+        ["rocky-crater-geology", "regolith-lilac"],
+        ["rocky-crater-geology", "warm-mineral"],
+        ["solid-moon-craters", "planets--rocky-moon-2-crust"],
+        ["solid-moon-craters", "planets--desert-moon-1-crust"],
+        ["connected-toxic-crust", "chemical-crust"],
+        ["connected-toxic-crust", "chemical-liquid"],
+        ["ocean-island-geology", "deep-cobalt"],
+        ["ocean-island-geology", "shelf-blue"],
+        ["ocean-island-geology", "plateau-green"],
+        ["ocean-island-geology", "canopy-dark"],
+        ["ocean-island-geology", "pale-beach"],
+        ["volcanic-regional-geology", "basalt-top"],
+        ["volcanic-regional-geology", "molten-core"],
+        ["crystal-geology", "crystal-violet"],
+        ["crystal-geology", "cliff-edge"],
+      ] as const) {
+        const material = new PBRMaterial(role, scene, forceGLSL);
+        applyNativeGeology(material, layout, role);
+        expect(material.pluginManager?.getPlugin("NativeGeology")).toBeTruthy();
+      }
+      const first = harness.modules.length,
+        { failures, glsl } = await compileScene(scene);
+      expectClean(failures, "ground of planets");
+      if (forceGLSL) expect(glsl).toBeGreaterThanOrEqual(36);
+      // WGSL is not checked here: at least the land forms must be in it.
+      else
+        expect(
+          harness.modules
+            .slice(first)
+            .filter((code) => code.includes("let landSlope")),
+        ).toHaveLength(4);
+      scene.dispose();
+      harness.engine.releaseEffects();
+    },
+    120_000,
+  );
 });
