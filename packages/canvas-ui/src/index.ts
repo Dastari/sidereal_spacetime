@@ -543,8 +543,8 @@ export type GameUIActions = FireActions &
       systemId: string,
       invalidate: () => void,
     ): Survey | undefined;
-    /** To a station or jump gate: the way there, and the autopilot when the player may fly. */
-    courseTo?(id: string): void;
+    /** To a station, a jump gate or the point of a task: the way there, and the autopilot when the player may fly. */
+    courseTo?(to: string | { x: number; y: number }): void;
     /** Keeps how the chart was left beyond this page. */
     chartView?: {
       read(): ChartView | undefined;

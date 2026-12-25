@@ -1279,12 +1279,12 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         label: "Set course",
         action: () => actions.courseTo?.(id.slice("pubstation:".length)),
       });
-    else if (id === "objective")
+    else if (id === "objective" && actions.courseTo)
       entries.push({
         id: "course",
         icon: iconPainter("autopilot"),
         label: "Set course",
-        action: () => actions.waypoint?.({ x: point.x, y: point.y }),
+        action: () => actions.courseTo?.({ x: point.x, y: point.y }),
       });
     else if (id === "goal") {
       if (nav.canPilot)

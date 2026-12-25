@@ -455,13 +455,13 @@ it("shows an asteroid field by name, and not as a speck when the whole system is
 });
 
 it("shows the point of the task by its name, and sets the way to it", () => {
-  const waypoint = vi.fn();
+  const courseTo = vi.fn();
   const point = {
       x: 15_000,
       y: 0,
       lines: ["Patrol point 1 of 4", "Slow down"],
     },
-    { show, click, clickAt } = open({ waypoint }, { objective: point });
+    { show, click, clickAt } = open({ courseTo }, { objective: point });
   // Everything known fits between margins of 72 pixels.
   click("chart-fit");
   expect(show()).toEqual(
@@ -469,7 +469,7 @@ it("shows the point of the task by its name, and sets the way to it", () => {
   );
   clickAt(1000 - 72, 320);
   click("Set course");
-  expect(waypoint).toHaveBeenCalledWith({ x: 15_000, y: 0 });
+  expect(courseTo).toHaveBeenCalledWith({ x: 15_000, y: 0 });
   // One that leads to a station has the mark of that station.
   const stations = [
     { id: "k", kind: "station" as const, name: "Keystone", x: 15_000, y: 0 },

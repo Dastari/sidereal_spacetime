@@ -5005,7 +5005,7 @@ export default function App({
                   supercruise: () => {
                     if (!stopField()) requestField(true);
                   },
-                  courseTo: (id) => {
+                  courseTo: (to) => {
                     const { uiState, ship } = live.current,
                       nav = uiState.tactical,
                       db = connection.current?.db;
@@ -5013,14 +5013,16 @@ export default function App({
                       nav &&
                       db &&
                       ship &&
-                      courseTo(
-                        {
-                          stations: db.visibleStations.iter(),
-                          gates: db.visibleTransitGates.iter(),
-                        },
-                        id,
-                        ship,
-                      );
+                      (typeof to === "string"
+                        ? courseTo(
+                            {
+                              stations: db.visibleStations.iter(),
+                              gates: db.visibleTransitGates.iter(),
+                            },
+                            to,
+                            ship,
+                          )
+                        : to);
                     if (!goal) return;
                     autopilot.set(nav.scope, goal);
                     if (nav.canPilot && (autopilot.active || !stopField()))
