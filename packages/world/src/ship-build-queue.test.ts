@@ -34,7 +34,7 @@ import {
 } from "@sidereal/sim/ship-build-queue";
 import { metresToVoxel } from "@sidereal/sim/ship-voxel-damage";
 import { shipOrder } from "@sidereal/sim/ship-order";
-import { addGridCrate, gridCorner } from "./grid-storage-test-fixture";
+import { addGridCrate } from "./grid-storage-test-fixture";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { shipsAtCounter } from "./ship-build";
@@ -120,13 +120,13 @@ beforeAll(() => {
     }
   }
   expect([...db().shipCargoContainer.by_ship.filter(S)]).toHaveLength(1);
-  // Both cells of the cargo grid are taken: by this crate and by a bigger one, the hold.
+  // Two small crates take the two cells of the cargo grid, in place of the medium one it comes with.
   operator((ctx) => {
-    const [crate] = ctx.db.shipCargoContainer.by_ship.filter(S);
-    ctx.db.shipCargoContainer.id.update({
-      ...crate!,
-      ...gridCorner(ctx.db, S),
-    });
+    const [{ id }] = ctx.db.shipCargoContainer.by_ship.filter(S) as any;
+    ctx.db.shipCargoContainer.id.delete(id);
+    ctx.db.inventoryContainerScope.containerId.delete(id);
+    ctx.db.inventoryContainer.id.delete(id);
+    addGridCrate(ctx.db, S, "grid-crate");
     addGridCrate(ctx.db, S, "grid-hold", 1);
   });
 

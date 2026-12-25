@@ -3,8 +3,9 @@
  * something is there to repair. A person loads the bay out of the bag as before.
  */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
-import { REPAIR_RECIPES } from "@sidereal/content/industry-core";
+import type { REPAIR_RECIPES } from "@sidereal/content/industry-core";
 import type { Bill } from "@sidereal/content/industry-core";
+import { repairRecipe, type RepairPace } from "@sidereal/sim/manufacturing";
 import { itemsIn, takeFromCrate } from "./factory-lines";
 import { gridStorageOf } from "./grid-storage";
 import type world from "./index";
@@ -19,6 +20,7 @@ export function bayWantsFromGrid(
   shipId: string,
   stock: Bill,
   { drones, slots }: { drones: readonly unknown[]; slots: number },
+  pace: RepairPace = "",
 ): Bill | undefined {
   const kits = !stock[KIT];
   const there: Bill = {};
@@ -26,14 +28,19 @@ export function bayWantsFromGrid(
     for (const item of itemsIn(ctx, container.id))
       there[item.definitionId] =
         (there[item.definitionId] ?? 0) + (item.quantity ?? 1);
-  /** The rest of one batch, or nothing when the grid cannot complete it. */
+  /** The rest of one batch, at the usual pace when the grid cannot complete the chosen one. */
   const batch = (made: keyof typeof REPAIR_RECIPES) => {
-    const rest = Object.entries(REPAIR_RECIPES[made].inputs)
-      .map(([id, n]) => [id, n - (stock[id] ?? 0)] as const)
-      .filter(([, n]) => n > 0);
-    return rest.length && rest.every(([id, n]) => (there[id] ?? 0) >= n)
-      ? Object.fromEntries(rest)
-      : {};
+    for (const { inputs } of [
+      repairRecipe(made, pace),
+      repairRecipe(made, ""),
+    ]) {
+      const rest = Object.entries(inputs)
+        .map(([id, n]) => [id, n - (stock[id] ?? 0)] as const)
+        .filter(([, n]) => n > 0);
+      if (rest.every(([id, n]) => (there[id] ?? 0) >= n))
+        return Object.fromEntries(rest);
+    }
+    return {};
   };
   const wanted: Bill = {
     ...(drones.length ? {} : batch("repair-drone")),

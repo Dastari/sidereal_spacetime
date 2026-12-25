@@ -113,12 +113,12 @@ function fixture() {
     ship: table("id"),
     inventoryContainerSlotPolicy: table("containerId"),
     shipCargoContainer: table("id", { by_ship: "shipId" }),
-    characterProgress: table("characterId"),
-    characterSkill: table("key", mine),
     constructionInstance: table("id"),
     instanceInventoryBinding: table("containerId", {
       by_instance: "instanceId",
     }),
+    characterProgress: table("characterId"),
+    characterSkill: table("key", mine),
   };
   db.character.insert({
     id: "me",
