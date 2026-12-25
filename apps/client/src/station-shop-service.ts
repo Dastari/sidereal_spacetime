@@ -287,7 +287,14 @@ export function createOrders(
     async send(
       done: string | (() => string),
       send: () => Promise<unknown>,
-      cue?: "buy" | "sell" | "loader-seat",
+      cue?:
+        | "buy"
+        | "sell"
+        | "loader-seat"
+        | "console"
+        | "builder-clamp"
+        | "batch-done"
+        | "pickup",
     ) {
       if (disposed || pending || !connection.isActive) return;
       pending = true;

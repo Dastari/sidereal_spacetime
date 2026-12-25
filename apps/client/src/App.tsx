@@ -18,6 +18,7 @@ import { flightReading } from "./flight-diagnostics";
 import { gameAudio } from "./game-audio";
 import { lockerSound, lockerDesign } from "./fitting-audio";
 import { workReadings } from "./train-audio";
+import { soundOnSuccess } from "./skill-audio";
 import { createWorldSound } from "./game-audio-events";
 import {
   controls,
@@ -4787,9 +4788,18 @@ export default function App({
                     if (!conn?.isActive || !live.current.ready) return;
                     // The skills that need a side take the one the pointer is on.
                     const aim = view.current?.pointerHeading() ?? 0;
-                    conn.reducers
-                      .useAbility({ ability, aim })
-                      .catch((e) => setError(cargoFailure(e)));
+                    const actorId = live.current.actor?.id;
+                    soundOnSuccess(
+                      gameAudio,
+                      ability,
+                      () => conn.reducers.useAbility({ ability, aim }),
+                      () =>
+                        connection.current === conn &&
+                        conn.isActive &&
+                        !!actorId &&
+                        live.current.actor?.id === actorId &&
+                        !!live.current.actor.connected,
+                    ).catch((e) => setError(cargoFailure(e)));
                   },
                   readyAbility: (ability, slot) =>
                     void perform(() =>
@@ -5415,11 +5425,26 @@ export default function App({
                       ? {
                           choose: learned("strip-it+"),
                           run: (itemId, keep) =>
-                            void perform(() =>
-                              connection.current!.reducers.takeApartInventoryItem(
-                                { itemId, keep, ...inventoryCommand() },
-                              ),
-                            ),
+                            void perform(() => {
+                              const conn = connection.current!,
+                                actorId = live.current.actor?.id;
+                              return soundOnSuccess(
+                                gameAudio,
+                                "strip-it",
+                                () =>
+                                  conn.reducers.takeApartInventoryItem({
+                                    itemId,
+                                    keep,
+                                    ...inventoryCommand(),
+                                  }),
+                                () =>
+                                  connection.current === conn &&
+                                  conn.isActive &&
+                                  !!actorId &&
+                                  live.current.actor?.id === actorId &&
+                                  !!live.current.actor.connected,
+                              );
+                            }),
                         }
                       : undefined,
                     destroyItem: (itemId) =>
