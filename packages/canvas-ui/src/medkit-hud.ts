@@ -63,6 +63,8 @@ export function medkitPanel(
       state: "running" as const,
     };
   if (!result || now - result.at >= RESULT_MS) return undefined;
+  // Triage Field and Slow Dose took it: nobody is healed at once.
+  if (result.outcome === "healed" && !result.healed) return undefined;
   if (result.outcome === "healed" || result.outcome === "treated")
     return {
       label:
