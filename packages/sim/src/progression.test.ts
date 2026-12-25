@@ -5,6 +5,7 @@ import {
   SKILL_IDS,
   SKILLS,
   TALENTS,
+  talentLive,
 } from "@sidereal/content/progression";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import { weaponCalibre } from "@sidereal/content/weapon-ammunition";
@@ -143,15 +144,17 @@ test("points, repeats, needs and unfinished nodes are refused", () => {
   expect(talentRefusal("cool-hands", new Set(["patch-up"]), 1)).toBe(
     "You have no points left. Level 2 brings one",
   );
-  for (const node of TALENTS.filter((n) => !n.effect))
+  const waiting = TALENTS.filter((n) => !talentLive(n));
+  expect(waiting.length).toBeGreaterThan(0);
+  for (const node of waiting)
     expect(talentRefusal(node.id, new Set(), 50)).toMatch(/not in the game/);
   // Everything on sale can be bought in some order, and costs what it says.
   const owned = new Set<string>();
-  for (const node of TALENTS.filter((n) => n.effect)) {
+  for (const node of TALENTS.filter(talentLive)) {
     expect(talentRefusal(node.id, owned, 50)).toBeUndefined();
     owned.add(node.id);
   }
-  expect(pointsSpent(owned)).toBe(4);
+  expect(pointsSpent(owned)).toBe(33);
 });
 
 test("no tree and no ranks change nothing", () => {

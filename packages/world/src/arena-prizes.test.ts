@@ -134,8 +134,8 @@ test("a computer's warship leaves guns and armour of its level, a player's ship 
       const binding = shipPrefabBinding(ctx.db, shipId)!;
       for (const m of binding.doc.mounts)
         if (
-          prefabComponentDefinition(m.component, binding.catalog.revision)?.kind ===
-          "reactor"
+          prefabComponentDefinition(m.component, binding.catalog.revision)
+            ?.kind === "reactor"
         )
           damageComponent(ctx, shipId, `mount:${m.id}`, 1e6, false, {
             causationId: "test",
