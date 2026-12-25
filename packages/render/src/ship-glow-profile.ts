@@ -37,12 +37,29 @@ export function authoredGlowTargetOptions(scene: Scene, eligible: boolean) {
   };
 }
 
+/** Large amber radiator surfaces get less halo than the compact cyan interfaces.
+ * Asked for every mesh of every glow picture, so each name is read once. */
+const dimNames = new Map<string, boolean>();
+function dimName(name: string) {
+  let dim = dimNames.get(name);
+  if (dim === undefined) {
+    if (dimNames.size > 8192) dimNames.clear();
+    dimNames.set(name, (dim = /emit_b|radiator/.test(name)));
+  }
+  return dim;
+}
+
 export function applyShipGlowProfile(
   glow: GlowLayer,
   options: { assetHalo?: boolean } = {},
 ): void {
   glow.intensity = SHIP_GLOW_PROFILE.intensity;
-  // Large amber radiator surfaces get less halo than the compact cyan interfaces.
+  // Descriptor HDR must not release the previous UNORM ceiling on unrelated fixtures.
+  const channel = (n: number) =>
+    options.assetHalo
+      ? Math.min(1, n) *
+        AUTHORED_ASSET_GLOW_PROFILE.unrelatedRadianceCompensation
+      : n;
   glow.customEmissiveColorSelector = (mesh, _sub, material, result) => {
     if (mesh.metadata?.glowPalette) return result.set(1, 1, 1, 1);
     const source = material as typeof material & {
@@ -59,13 +76,7 @@ export function applyShipGlowProfile(
     }
     const gain =
       (source.emissiveIntensity ?? 1) *
-      (/emit_b|radiator/.test(`${material.name} ${mesh.name}`) ? 0.3 : 0.85);
-    // Descriptor HDR must not release the previous UNORM ceiling on unrelated fixtures.
-    const channel = (n: number) =>
-      options.assetHalo
-        ? Math.min(1, n) *
-          AUTHORED_ASSET_GLOW_PROFILE.unrelatedRadianceCompensation
-        : n;
+      (dimName(material.name) || dimName(mesh.name) ? 0.3 : 0.85);
     result.set(
       channel(color.r * gain),
       channel(color.g * gain),

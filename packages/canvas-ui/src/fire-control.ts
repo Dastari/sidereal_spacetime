@@ -216,44 +216,47 @@ export function placeReadout(
   const near = 18,
     gap = 6;
   const { w, h } = size;
-  const free = (r: Rect) =>
-    r.x >= 8 &&
-    r.y >= 8 &&
-    r.x + w <= width - 8 &&
-    r.y + h <= height - 8 &&
-    !taken.some((t) => meets(r, t));
+  // Hundreds of places are tried in a frame: numbers, not a box for each.
+  const free = (x: number, y: number) => {
+    if (x < 8 || y < 8 || x + w > width - 8 || y + h > height - 8) return false;
+    for (const t of taken)
+      if (x < t.x + t.w && t.x < x + w && y < t.y + t.h && t.y < y + h)
+        return false;
+    return true;
+  };
   const above = pointer.y - h - gap;
   const right = { x: pointer.x + near, y: above, w, h },
     left = { ...right, x: pointer.x - near - w };
-  if (free(right)) return right;
-  if (free(left)) return left;
+  if (free(right.x, above)) return right;
+  if (free(left.x, above)) return left;
   const xs = [right.x, left.x],
     ys = [above, pointer.y - h / 2, pointer.y + near];
   for (const t of taken) {
     xs.push(t.x + t.w + gap, t.x - gap - w);
     ys.push(t.y + t.h + gap, t.y - gap - h);
   }
-  let best: Rect | undefined,
-    least = Infinity;
+  let least = Infinity,
+    bestX = 0,
+    bestY = 0;
   const search = () => {
     for (const x of xs)
       for (const y of ys) {
         const far = Math.hypot(x + w / 2 - pointer.x, y + h / 2 - pointer.y);
-        const box = { x, y, w, h };
-        if (far < least && free(box)) {
-          best = box;
+        if (far < least && free(x, y)) {
+          bestX = x;
+          bestY = y;
           least = far;
         }
       }
   };
   search();
-  if (!best) {
+  if (least === Infinity) {
     // Along the edges of the view, as the last places.
     xs.push(8, width - w - 8);
     ys.push(8, height - h - 8);
     search();
   }
-  return best;
+  return least < Infinity ? { x: bestX, y: bestY, w, h } : undefined;
 }
 
 /** Captions move out of the way of the target frames in `framed`. The readout
