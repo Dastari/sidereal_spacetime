@@ -1,5 +1,5 @@
 import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
-import { FED_SENTINEL, prefabById } from "@sidereal/content/prefabs";
+import { FED_SENTINEL, publishedPrefab } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import type {
   PrefabComponentCatalog,
@@ -12,8 +12,8 @@ const images = new WeakMap<ShipPrefabDocumentV1, HTMLCanvasElement>();
 let chartCatalog: PrefabComponentCatalog | undefined;
 export function publishedChartHull(asset: string, revision: bigint) {
   const id = prefabIdOfExterior(asset);
-  const doc = id && prefabById(id);
-  if (doc && BigInt(doc.revision) === revision)
+  const doc = id && publishedPrefab(id, revision);
+  if (doc)
     return chartHull("ship", {
       doc,
       catalog: (chartCatalog ??= defaultPrefabComponentCatalog()),
