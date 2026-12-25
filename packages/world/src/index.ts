@@ -2202,6 +2202,7 @@ function walkSteps(
   micros: bigint,
   poweredAt: Timestamp,
 ) {
+  const ground: constructionInstances.WalkGround = {};
   for (let left = micros; left > 0n; left -= WALK_STEP_MICROS) {
     const actor = ctx.db.character.id.find(characterId);
     if (!actor) return;
@@ -2220,6 +2221,8 @@ function walkSteps(
         createConstructionStairWorldHooks(ctx),
         Number(step) / 1e6,
         poweredAt,
+        undefined,
+        ground,
       )
     )
       walkLegacyDeck(ctx, actor, command, Number(step) / 1e6);

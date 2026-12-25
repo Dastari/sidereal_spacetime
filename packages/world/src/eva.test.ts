@@ -300,6 +300,7 @@ function fixture() {
     constructionTraversalReservation: table("linkId", {
       by_instance: "instanceId",
     }),
+    constructionStairLink: table("id", { by_instance: "instanceId" }),
     constructionStairWalk: table("characterId"),
     constructionStairReservation: table("stairId", {
       by_instance: "instanceId",

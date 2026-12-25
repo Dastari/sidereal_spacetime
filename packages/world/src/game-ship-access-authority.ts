@@ -87,7 +87,7 @@ export function ownedGameShipAccess(
     ctx,
     targetInstanceId,
     targetDeckId,
-    ctx.db.constructionInstance.id.find(targetInstanceId),
+    shipPlan(ctx.db, targetInstanceId),
     nowMicros,
   );
 }
