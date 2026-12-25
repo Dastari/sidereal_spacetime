@@ -192,6 +192,12 @@ export const stationOpeningAlwaysOpen = (kind: StationOpening["kind"]) =>
  * for itself it names the ship as well, so nothing there is ever on the same deck as somewhere else. */
 export const stationDeckId = (stationId: string, deck: number, hangarId = "") =>
   `${stationId}/deck-${deck}${hangarId ? `/of-${hangarId}` : ""}`;
+/** The deck of a visit, as every shared row names it. */
+export const visitDeckId = (visit: {
+  stationId: string;
+  deck: number;
+  hangarId?: string;
+}) => stationDeckId(visit.stationId, visit.deck, visit.hangarId);
 export function readStationDeckId(id: string) {
   const match = /^(.{1,120}?)\/deck-(-?[0-9]{1,2})(?:\/of-(.{1,120}))?$/.exec(
     id,

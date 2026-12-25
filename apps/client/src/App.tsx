@@ -40,7 +40,7 @@ import { berthOpensToSpace } from "@sidereal/content/station-plan";
 import {
   hasStationPlan,
   hostedStation,
-  stationDeckId,
+  visitDeckId,
 } from "@sidereal/sim/station-structure";
 import { syncVisibleStationPlans } from "./station-plan-loader";
 import { helmLayout, helmTrigger } from "./helm-mounts";
@@ -1964,7 +1964,7 @@ export default function App({
   const deckHere = !acceptedInterior
     ? undefined
     : stationVisit
-      ? stationDeckId(stationVisit.stationId, stationVisit.deck)
+      ? visitDeckId(stationVisit)
       : constructionVisit?.deckId;
   useEffect(
     () => (c && factoryHere ? watchFactory(c) : undefined),
@@ -5970,7 +5970,7 @@ export default function App({
       },
       constructionDeckId: deliverInterior
         ? stationVisit
-          ? stationDeckId(stationVisit.stationId, stationVisit.deck)
+          ? visitDeckId(stationVisit)
           : constructionVisit?.deckId
         : undefined,
       constructionSupportElevation: !deliverInterior

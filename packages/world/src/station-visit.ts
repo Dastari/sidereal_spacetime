@@ -8,6 +8,7 @@ import type world from "./index";
 import {
   stationDeckId,
   type CompiledStation,
+  visitDeckId,
 } from "@sidereal/sim/station-structure";
 import { canReachOnDeck } from "@sidereal/sim/construction-collision";
 import { stationBeamModel, stationDeckFrame } from "@sidereal/sim/station-walk";
@@ -38,12 +39,7 @@ export type StationReadContext = {
 };
 /** Everybody on a station, also in the hangars that ships have for themselves. */
 export const ALL_HANGARS = "*";
-/** The deck of a visit, as every shared row names it. */
-export const visitDeckId = (visit: {
-  stationId: string;
-  deck: number;
-  hangarId?: string;
-}) => stationDeckId(visit.stationId, visit.deck, visit.hangarId);
+export { visitDeckId };
 type Actor = { id: string; shipId: string; localX: number; localY: number };
 
 export function stationStructureOf(
