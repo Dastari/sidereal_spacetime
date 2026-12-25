@@ -24,7 +24,10 @@ function floater(rocks?: Parameters<typeof miner>[0]) {
   return {
     ...m,
     body,
-    health: () => db.characterHealth?.characterId.find(actor.id)?.health,
+    /** The row of somebody who was never hurt does not exist. */
+    hurt: () =>
+      (db.characterVitals.characterId.find(actor.id)?.lastDamageMicros ?? 0n) >
+      0n,
     put: (x: number, y: number) =>
       db.evaBody.characterId.update({ ...body(), x, y, vx: 0, vy: 0 }),
     /** Flies on with this speed. */
@@ -67,18 +70,17 @@ test("the cuts of a massive rock are open to people, and nobody is hurt who is f
   const m = floater({
       ...{ minRadius: 45, maxRadius: 45, density: 5, depth: 300, height: -8 },
     }),
-    { rock, db, systemId } = m,
+    { rock, systemId } = m,
     { n, solid } = rockGrid(rock.seed, rock.radius),
     left = solid.slice(),
     row = Math.floor(n / 2),
     y = rock.y + (((row + 0.5) * 2) / n - 1) * rock.radius;
   m.put(rock.x - 60, y);
   expect(m.fly(5, 0, 160).x).toBeLessThan(rock.x - 25);
-  const before = m.health();
   m.put(rock.x + 1, y);
-  const out = m.fly(0, 0, 1);
+  const out = m.fly(10, 0, 1);
   expect(Math.hypot(out.x - rock.x, out.y - rock.y)).toBeGreaterThan(30);
-  expect(m.health()).toBe(before);
+  expect(m.hurt()).toBe(false);
   // A way one cell wide through the middle.
   for (let x = 0; x < n; x++) left[row * n + x] = 0;
   m.harness.withReducerTx(m.auth, (ctx) =>
@@ -91,7 +93,10 @@ test("the cuts of a massive rock are open to people, and nobody is hurt who is f
   expect(wall.x).toBeGreaterThan(rock.x - 5);
   expect(Math.abs(wall.y - y)).toBeLessThan(rock.radius / n);
   expect(m.fly(5, 0, 160).x).toBeGreaterThan(rock.x + 35);
-  expect(db.evaBody.count()).toBe(1n);
+  // Who flies into one that fast is hurt, as at a hull.
+  m.put(rock.x - 60, y + 5);
+  m.fly(10, 0, 80);
+  expect(m.hurt()).toBe(true);
 });
 
 test("the wall of a cut is where its cells end", () => {
