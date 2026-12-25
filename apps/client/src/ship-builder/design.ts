@@ -80,6 +80,11 @@ import {
   roofMountCells,
   type RoofMount,
 } from "@sidereal/sim/vessel-edit";
+import {
+  brokenLock,
+  pieceLock,
+  type ShipLock,
+} from "@sidereal/sim/ship-refit-locks";
 
 export const HULL_ADD_TOOL = "__hull-add__";
 export const HULL_REMOVE_TOOL = "__hull-remove__";
@@ -157,6 +162,8 @@ export function createShipDesign(
   /** What may be changed. The server has its own copy. */
   profile: VesselProfile = PLAYER_PROFILE,
   keeper?: DesignKeeper,
+  /** Rooms with a production line, and what the player's own pipes need (#1492). */
+  locks: readonly ShipLock[] = [],
 ) {
   let ship = original,
     pieces = vesselPieces(ship, catalog),
@@ -292,6 +299,8 @@ export function createShipDesign(
       profile,
     });
     if (!edit.ok) return edit;
+    const text = brokenLock(locks, original, edit.document, catalog);
+    if (text) return { ok: false as const, problems: [{ code: "lock", text }] };
     ship = edit.document;
     swapping = undefined;
     fitting = undefined;
@@ -352,7 +361,9 @@ export function createShipDesign(
       .filter((m) => m.id === id || (tile !== undefined && m.tile === tile))
       .map((m) => ({ do: "replace", id: m.id, newId: freshId(what), what }));
   };
+  const lockOn = (piece: VesselPiece) => pieceLock(locks, original, piece);
   const canReplace = (id: string, what: string) =>
+    !pieces.some((p) => p.id === id && lockOn(p)) &&
     editVessel(ship, replacing(id, what), {
       catalog,
       profile,
@@ -678,7 +689,11 @@ export function createShipDesign(
       selected = undefined;
       selectedRoomId = id;
     },
+    /** Why a piece has to stay as it is. */
+    lockOn,
     roomRemoveBlocked(roomId: string) {
+      const lock = locks.find((l) => l.room === roomId);
+      if (lock) return lock.why;
       return roomRemoveReason(ship, roomId, catalog, profile)?.text;
     },
     liftRoom(roomId: string) {
@@ -989,12 +1004,7 @@ export function createShipDesign(
             normal: at.turn,
           }
         : undefined;
-      const value: DesignPreview = {
-        ...{ why: problem?.text, code: problem?.code },
-        ...(previewMount
-          ? { firingArc: sideGunArcClearance(ship, previewMount, catalog) }
-          : {}),
-        pieces: vesselPieces(
+      const lands = vesselPieces(
           {
             ...ship,
             mounts: boxes
@@ -1022,7 +1032,15 @@ export function createShipDesign(
           } as ShipPrefabDocumentV1,
           catalog,
         ),
-      };
+        lock = lands.map(lockOn).find(Boolean),
+        value: DesignPreview = {
+          why: lock ?? problem?.text,
+          code: lock ? "lock" : problem?.code,
+          ...(previewMount
+            ? { firingArc: sideGunArcClearance(ship, previewMount, catalog) }
+            : {}),
+          pieces: lands,
+        };
       previewCache = { key, ship, value };
       return value;
     },
@@ -1030,6 +1048,8 @@ export function createShipDesign(
     place() {
       const at = wanted();
       if (!at || !held) return [];
+      const seen = this.preview();
+      if (seen?.code === "lock") return [{ code: "lock", text: seen.why! }];
       if (held.roomFrom) {
         const said = change(`Move ${nameText(held.roomFrom.label)}`, [
           { do: "room-move", id: held.id, at: at.at, turn: at.turn },

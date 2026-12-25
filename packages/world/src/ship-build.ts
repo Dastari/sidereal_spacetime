@@ -45,6 +45,7 @@ import {
 } from "@sidereal/sim/prefab-construction";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { newBuildProblem } from "@sidereal/sim/ship-build-check";
+import type { ShipLock } from "@sidereal/sim/ship-refit-locks";
 import { nameAfterLook, namedShip } from "@sidereal/sim/ship-look";
 import {
   shipLeftovers,
@@ -87,8 +88,14 @@ import {
 } from "./cargo-containers";
 import { builtShipCatalog } from "./component-catalog";
 import { constructionCollision } from "./construction-doors";
-import { LINE_ABOARD } from "./factory-floor-space";
+import {
+  linesInDesign,
+  locksOfLines,
+  moveLines,
+  settleLines,
+} from "./factory-refit";
 import { forgetMoments } from "./developer-rows";
+import { layPipes, locksOfPipes, pipesInDesign } from "./ship-service-refit";
 import {
   installPrefabShip,
   trustedPrefabTemplateFor,
@@ -214,13 +221,6 @@ export function shipInBerth(
       [...db.shipVoxelDamage.by_ship.filter(shipId)].length)
   )
     fail(`Repair ${ship.name} first`);
-  if ([...db.factoryLine.by_instance.filter(shipId)].length)
-    fail(LINE_ABOARD[0]!.toUpperCase() + LINE_ABOARD.slice(1));
-  if (
-    [...db.shipServiceRoute.by_ship.filter(shipId)].length ||
-    [...db.shipServiceFeedthrough.by_ship.filter(shipId)].length
-  )
-    fail("Lay the standard lines again first, at a console of this ship");
   // Structure and wiring that no design of a player can have, so nothing here could keep it.
   for (const [table, column] of [
     ...UPGRADE_REFUSED_SHIP_TABLES.filter(
@@ -228,7 +228,9 @@ export function shipInBerth(
         // Tied to the ship as it was: whoever may come aboard is asked again.
         table !== "constructionPassengerGrant" &&
         table !== "shipInventoryGrant" &&
-        table !== "shipBuildQueue",
+        table !== "shipBuildQueue" &&
+        // What a line draws; `matchStorage` decides whether the line can stay.
+        table !== "factoryLoad",
     ),
     ...(["shipMountSlot", "shipFurnishingState"] as const).map(
       (table) => [table, "shipId"] as const,
@@ -373,10 +375,11 @@ export function socketsOf(
 /** Which box belongs to which piece of furniture before and after. The key of a socket counts the
  * pieces of a room, so it changes when one of them goes; the piece itself does not. */
 export function matchStorage(
-  { db }: Context,
+  ctx: Context,
   { ship, deck, design, catalog }: Berthed,
   after: ShipPrefabDocumentV1,
 ) {
+  const { db } = ctx;
   const pieces = (doc: ShipPrefabDocumentV1) => socketsOf(doc, catalog);
   const now = pieces(after),
     prefix = `${ship.id}:${deck.id}:`,
@@ -407,16 +410,25 @@ export function matchStorage(
   const bound = [...db.instanceInventoryBinding.by_instance.filter(ship.id)];
   if (bound.length !== kept.length + gone.length)
     fail("This ship cannot be changed here");
-  return { kept, gone, fresh: now.filter(({ id }) => !old.has(id)) };
+  return {
+    kept,
+    gone,
+    fresh: now.filter(({ id }) => !old.has(id)),
+    lines: linesInDesign(ctx, ship.id, design, after, catalog),
+    pipes: pipesInDesign(ctx, ship.id, design, after, catalog),
+  };
 }
 type Storage = ReturnType<typeof matchStorage>;
 
 /** Every box goes to its place in the new design, before the ship stands: its mass counts there. */
 export function moveStorage(
-  { db }: Context,
+  ctx: Context,
   { ship, deck }: Berthed,
   storage: Storage,
 ) {
+  const { db } = ctx;
+  // They ran on the power of the ship as it was, up to now.
+  settleLines(ctx, storage.lines);
   for (const row of [
     ...db.instanceInventoryBinding.by_instance.filter(ship.id),
   ])
@@ -450,8 +462,17 @@ export function moveStorage(
 export function settleStorage(
   ctx: Context,
   { ship, deck }: Pick<Berthed, "ship" | "deck">,
-  { kept, fresh }: Pick<Storage, "kept" | "fresh">,
+  {
+    kept,
+    fresh,
+    lines = [],
+    pipes,
+  }: Pick<Storage, "kept" | "fresh"> &
+    Partial<Pick<Storage, "lines" | "pipes">>,
 ) {
+  // Before the crates, which have to stand beside them.
+  const ofLines = moveLines(ctx, ship.id, lines);
+  if (pipes) layPipes(ctx, ship.id, pipes);
   const { db } = ctx,
     instance = db.constructionInstance.id.find(ship.id)!,
     { revision } = instance,
@@ -524,11 +545,14 @@ export function settleStorage(
   }
   // What somebody dropped lies where it lay.
   const boxes = new Set(
-    [...kept.map((k) => k.containerId), ...crates.map((c) => c.id)].flatMap(
-      (id) =>
-        [...db.inventoryContainerScope.by_root.filter(id)].map(
-          (s) => s.containerId,
-        ),
+    [
+      ...kept.map((k) => k.containerId),
+      ...crates.map((c) => c.id),
+      ...ofLines,
+    ].flatMap((id) =>
+      [...db.inventoryContainerScope.by_root.filter(id)].map(
+        (s) => s.containerId,
+      ),
     ),
   );
   for (const box of db.inventoryContainer.by_ship.filter(ship.id))
@@ -1121,9 +1145,14 @@ export function shipsAtCounter(
       const instance = db.constructionInstance.id.find(shipId)!,
         motion = shipMotionOf(db, shipId)!;
       let problem = "";
-      let designUpdate: ReturnType<typeof summarizeDesignUpdate> | undefined;
+      let designUpdate: ReturnType<typeof summarizeDesignUpdate> | undefined,
+        locks: ShipLock[] = [];
       try {
         const berthed = shipInBerth(ctx, actor, stationId, shipId);
+        locks = [
+          ...locksOfLines(db, shipId, berthed.design, berthed.catalog),
+          ...locksOfPipes(db, shipId, berthed.design),
+        ];
         const plan = designUpgradeFor(
           db,
           shipId,
@@ -1160,6 +1189,7 @@ export function shipsAtCounter(
         droneSource: drones.source,
         droneQuality: drones.quality,
         droneLevel: drones.itemLevel,
+        ...(locks.length ? { locks } : {}),
         problem,
       };
     });

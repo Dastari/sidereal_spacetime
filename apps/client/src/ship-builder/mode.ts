@@ -116,6 +116,8 @@ const designOf = (ship: BuilderShip) => {
     ship.startId ? document : namedShip(document, ship.name),
     shipBuildCatalogFor(prefab.catalog),
     ship.startId ? NEW_SHIP_PROFILE : PLAYER_PROFILE,
+    undefined,
+    ship.locks,
   );
 };
 

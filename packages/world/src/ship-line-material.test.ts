@@ -5,14 +5,24 @@ import {
   type PersistedServiceRouteInput,
 } from "@sidereal/sim/ship-service-routes";
 import { lineBill } from "@sidereal/sim/service-laying";
+import type { VesselCommand } from "@sidereal/sim/vessel-edit";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { prefabBindingOf } from "./combat-damage";
+import {
+  designAfter,
+  matchStorage,
+  moveStorage,
+  nextRevision,
+  rebuild,
+  settleStorage,
+  shipInBerth,
+} from "./ship-build";
 import { keepFreight } from "./station-freight";
 
 const STATION = "line-station";
 
-it("a line costs material by the metre, all of it comes back, and the standard lines pay nothing out", () => {
+function atStation() {
   const world = createWorldTestContext();
   world.configureStarterPrefab(FED_WREN_PLAN_PIN);
   const session = world.connectDevPlayer("line-layer"),
@@ -75,9 +85,17 @@ it("a line costs material by the metre, all of it comes back, and the standard l
     )?.quantity ?? 0;
 
   const second = {
-      ...standard.routes.find((r) => r.networkKind === "power")!,
-      routeId: "line-1",
-    },
+    ...standard.routes.find((r) => r.toNodeId === "mount:battery")!,
+    routeId: "line-1",
+  };
+  return {
+    ...{ world, db, me, shipId, standard, second },
+    ...{ operator, lay, wire },
+  };
+}
+
+it("a line costs material by the metre, all of it comes back, and the standard lines pay nothing out", () => {
+  const { db, me, shipId, standard, second, operator, lay, wire } = atStation(),
     more = [...standard.routes, second],
     price =
       lineBill({ ...standard, routes: more }).wire! - lineBill(standard).wire!;
@@ -108,4 +126,62 @@ it("a line costs material by the metre, all of it comes back, and the standard l
   expect(wire()).toBe(50);
   lay([]);
   expect(wire()).toBe(50);
+});
+
+it("own lines stay when the ship is changed elsewhere, and say which machine has to stay (#1492)", () => {
+  const { world, db, me, shipId, standard, second, operator, lay } =
+      atStation(),
+    routes = () => [...db().shipServiceRoute.by_ship.filter(shipId)] as any[],
+    route = (id: string) => routes().find((r) => r.routeId === id);
+  operator((ctx) => {
+    const owner = ctx.db.character.id.find(me);
+    keepFreight(ctx, owner, STATION, "wire", "common", 50);
+  });
+  // One more cable to the battery, and none at all to the sensor.
+  lay([
+    ...standard.routes.filter((r) => r.routeId !== "auto-power-sensor"),
+    second,
+  ]);
+  const laid = route("line-1");
+  operator((ctx) =>
+    ctx.db.shipServiceRoute.key.update({ ...laid, severed: true }),
+  );
+  const refit = (commands: VesselCommand[]) =>
+    operator((ctx) => {
+      const actor = ctx.db.character.id.find(me),
+        berthed = shipInBerth(ctx, actor, "", shipId, {
+          requireStation: false,
+          allowDamage: true,
+        }),
+        after = designAfter(berthed, commands),
+        storage = matchStorage(ctx, berthed, after);
+      moveStorage(ctx, berthed, storage);
+      rebuild(
+        ...([ctx, actor, berthed, after] as const),
+        nextRevision(berthed.instance, "refit"),
+      );
+      settleStorage(ctx, berthed, storage);
+    });
+  // The hull grows aft, so that the middle of the ship moves, and gets a machine.
+  refit([
+    { do: "hull-add", cell: [-1, -4] },
+    {
+      ...{ do: "place", id: "new", what: "battery.sm" },
+      ...{ at: [10, 3], turn: "fore" },
+    },
+  ]);
+  const { doc } = prefabBindingOf(db().constructionInstance.id.find(shipId))!,
+    [from] = second.waypoints,
+    now = JSON.parse(route("line-1").waypointsJson);
+  expect(doc.mounts.some((m) => m.id === "new")).toBe(true);
+  expect(now[0]).toEqual([from![0], from![1] + 0.5]);
+  expect(route("line-1").severed).toBe(true);
+  expect(route("auto-power-new")).toBeTruthy();
+  expect(route("auto-power-sensor")).toBeUndefined();
+
+  const before = routes();
+  expect(() => refit([{ do: "remove", id: "battery" }])).toThrow(
+    "One of your own pipes or cables ends at this machine",
+  );
+  expect(routes()).toEqual(before);
 });

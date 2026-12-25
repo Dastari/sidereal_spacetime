@@ -269,7 +269,7 @@ function currentGraphRevision(
   return db.shipServiceGraphState?.shipId.find(shipId)?.revision ?? 0n;
 }
 
-function bumpShipServiceGraphState(
+export function bumpShipServiceGraphState(
   ctx: Pick<Context, "db" | "timestamp">,
   shipId: string,
 ): bigint {
@@ -571,7 +571,7 @@ function recordReceipt(
   });
 }
 
-function dirtySystemsAndFlight(
+export function dirtySystemsAndFlight(
   ctx: Pick<Context, "db" | "timestamp">,
   shipId: string,
   reason: "damage" | "refit",

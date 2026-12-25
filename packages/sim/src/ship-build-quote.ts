@@ -16,6 +16,7 @@ import type { ShipContents } from "./ship-build-contents";
 import type { HullPlanStatus } from "./hull-plans";
 import type { ShipBuildMode } from "./ship-build-queue";
 import type { ShipDesignUpdate } from "./ship-design-upgrade";
+import type { ShipLock } from "./ship-refit-locks";
 import type { ShipOrder } from "./ship-order";
 import type { VesselCommand } from "./vessel-edit";
 import {
@@ -206,6 +207,8 @@ export interface ShipsAtCounter {
     droneQuality?: DroneQuality;
     /** Item level of the active build drones (1 for station basic, 1..60 for player drones). */
     droneLevel?: number;
+    /** What has to stay as it is, because lines of the player are there (#1492). */
+    locks?: ShipLock[];
     /** Why it cannot be changed now, in words for the player. */
     problem: string;
   }[];

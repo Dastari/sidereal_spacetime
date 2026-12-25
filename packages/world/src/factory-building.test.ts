@@ -10,11 +10,21 @@ import {
   type BuildEdit,
 } from "@sidereal/sim/factory-build";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
+import type { VesselCommand } from "@sidereal/sim/vessel-edit";
 import { shipToPlanMetres } from "@sidereal/sim/prefab-deck-objects";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import * as worldModule from "./index";
 import { resolveShotImpact } from "./combat-impact";
 import { LINE_ABOARD } from "./factory-floor-space";
+import {
+  designAfter,
+  matchStorage,
+  moveStorage,
+  nextRevision,
+  rebuild,
+  settleStorage,
+  shipInBerth,
+} from "./ship-build";
 import { access, transaction } from "./inventory";
 import {
   createWorldTestContext,
@@ -303,6 +313,90 @@ test("piece and price together: a smelter by hand, then belts and crates", () =>
   expect(() => world.upgradeBastionToRepairBay(owner.session, shipId)).toThrow(
     LINE_ABOARD,
   );
+});
+
+/** What the counter, the drones and the hull plans do with a ship. */
+function refit(commands: VesselCommand[]) {
+  world.harness.withReducerTx(owner.session.auth, (raw) => {
+    const ctx = raw as any,
+      actor = ctx.db.character.id.find(owner.id);
+    const berthed = shipInBerth(ctx, actor, "", shipId, {
+      requireStation: false,
+    });
+    const after = designAfter(berthed, commands);
+    const storage = matchStorage(ctx, berthed, after);
+    moveStorage(ctx, berthed, storage);
+    rebuild(
+      ctx,
+      actor,
+      berthed,
+      after,
+      nextRevision(berthed.instance, commands.length + op()),
+    );
+    settleStorage(ctx, berthed, storage);
+  });
+  world.stepWorldTicks(4);
+}
+test("a refit elsewhere keeps a line at work, its goods and the way to its crates", () => {
+  strip(owner);
+  give(owner, { "iron-ingot": 25, "copper-cathode": 4 });
+  build([SMELTER, ...ORE]);
+  const { id: lineId, x, y } = lineRow()!;
+  const machine = { lineId, machineId: "p1" };
+  const [{ containerId: crate }] = [
+    ...db().factoryStore.by_line.filter(lineId),
+  ] as { containerId: string }[];
+  put(owner, x + 3.4, y + 2.5);
+  give(owner, { "iron-ore": 14 });
+  stow("iron-ore", crate);
+  put(owner, x + 3.4, y + 5.5);
+  const order = { ...machine, productId: "iron-ingot", batches: 1 };
+  as(owner, "orderFactoryMachine", order);
+  pass(3_000_000n);
+  const before = { state: state(), layout: lineRow()!.layoutJson };
+  const access = db().inventoryContainerScope.containerId.find(crate)!;
+
+  // New hull beside the hold: the ship grows to one side, and its middle moves with it.
+  refit([{ do: "hull-add", cell: [6, -5] }]);
+  expect(lineRow()).toMatchObject({ id: lineId, x: x - 0.5, y });
+  expect(lineRow()!.layoutJson).toBe(before.layout);
+  expect(state().orders).toEqual(before.state.orders);
+  expect(state().plants.p1.target).toBe("iron-ingot");
+  expect(db().inventoryContainerScope.containerId.find(crate)).toMatchObject({
+    accessX: access.accessX - 0.5,
+    accessY: access.accessY,
+    instanceRevision: db().constructionInstance.id.find(shipId)!.revision,
+  });
+
+  expect(state().orders.p1.done).toBe(0);
+  pass(1_000_000n);
+  pass(HOUR);
+  expect(state().orders.p1.done).toBe(1);
+  put(owner, x + 2.9, y + 5.5);
+  as(owner, "unloadFactoryMachine", {
+    ...{ ...operation(owner), ...machine, slot: "out" },
+  });
+  expect(carried(owner)["iron-ingot"]).toBe(8);
+  // It can be built on, in its room as it stands now.
+  give(owner, { "iron-ingot": 1 });
+  build(GOODS);
+  expect(lineRow()!.id).toBe(lineId);
+});
+
+test("a refit of the room of a line is refused and names the room", () => {
+  strip(owner);
+  give(owner, BUILD_PRICES.smelter);
+  build([SMELTER]);
+  const { revision } = db().constructionInstance.id.find(shipId)!;
+  // A locker on free floor beside the machine.
+  const locker = {
+    ...{ do: "place", id: "new", what: "shipyard.equipment.wall-locker" },
+    ...{ at: [18, -2], turn: "fore" },
+  } as VesselCommand;
+  expect(() => refit([locker])).toThrow(
+    "A production line stands in STARBOARD CARGO. Leave this room as it is",
+  );
+  expect(db().constructionInstance.id.find(shipId)!.revision).toBe(revision);
 });
 
 test("taking away gives everything back once and loses nothing", () => {

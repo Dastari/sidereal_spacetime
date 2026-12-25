@@ -548,3 +548,40 @@ test("a changed design is drawn in the place of the ship it changes", () => {
   expect(layout.decks.map(({ id }) => id)).toContain(ship.deckId);
   expect(layout.rooms).toHaveLength(design.ship.rooms.length);
 });
+
+test("what a line or own pipes need stays as it is, and the builder says why (#1492)", () => {
+  const catalog = defaultPrefabComponentCatalog(),
+    locks = [
+      { room: "hold", inside: true as const, why: "A line stands here" },
+      { room: "eng", why: "Pipes run here" },
+      { piece: "battery", why: "A cable ends here" },
+    ],
+    design = createShipDesign(
+      ...([WREN_PLAN, catalog, undefined, undefined, locks] as const),
+    ),
+    said = () =>
+      pieceView(
+        design,
+        () => [],
+        () => {},
+      )!;
+  for (const [id, why] of [
+    ["ammo", "A line stands here"],
+    ["battery", "A cable ends here"],
+  ] as const) {
+    expect(design.takeOut(id)[0]?.text).toBe(why);
+    design.select(id);
+    expect(said()).toMatchObject({ detail: why, actions: [] });
+  }
+  design.selectRoom("eng");
+  expect(said().detail).toContain("Pipes run here");
+  // Nothing new in the room of the line either, and the ghost says so before the click.
+  design.pick("battery.sm");
+  design.point([4.5, -2.5]);
+  expect(design.preview()?.why).toBe("A line stands here");
+  expect(design.place()[0]?.text).toBe("A line stands here");
+  design.drop();
+  // The rest of the ship is free, also the furniture above the pipes.
+  expect(design.takeOut("life")).toEqual([]);
+  expect(design.takeOut("locker-a")).toEqual([]);
+});

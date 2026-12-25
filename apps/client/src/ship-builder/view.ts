@@ -1184,6 +1184,14 @@ export function pieceView(
         },
       ],
     };
+  const lock = design.lockOn(selected);
+  if (lock)
+    return {
+      name: selected.name,
+      detail: lock,
+      ...noteOf(design, selected.what),
+      actions: [],
+    };
   const inside = selected.kind === "part" || selected.kind === "furniture";
   const selectedSpec = design.catalog.get(selected.what);
   const sideGun =
