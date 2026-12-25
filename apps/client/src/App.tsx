@@ -5,6 +5,8 @@ import {
   targetIntel,
 } from "./space-selection";
 import { flushSync } from "react-dom";
+import { chartView } from "./chart-view";
+import { courseTo, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
 import { useShipBuilder } from "./ship-builder/hook";
@@ -2606,14 +2608,13 @@ export default function App({
             active: autopilot.active,
             stage: autopilot.stage,
             canPilot: !!cruiseRelation && canNavigate(envelope),
-            stations: stationRows
-              .filter((row) => row.systemId === sharedAdmission.systemId)
-              .map((row) => ({
-                id: row.stationId,
-                name: row.name,
-                x: row.x,
-                y: row.y,
-              })),
+            stations: placesOf(
+              {
+                stations: stationRows,
+                gates: c?.db.visibleTransitGates.iter() ?? [],
+              },
+              sharedAdmission.systemId,
+            ),
             onStation: stationHere
               ? (() => {
                   const ownShip = c
@@ -4445,6 +4446,30 @@ export default function App({
                   supercruise: () => {
                     if (!stopField()) requestField(true);
                   },
+                  courseTo: (id) => {
+                    const { uiState, ship, cruiseRelation } = live.current,
+                      nav = uiState.tactical,
+                      db = connection.current?.db;
+                    const goal =
+                      nav &&
+                      db &&
+                      ship &&
+                      courseTo(
+                        {
+                          stations: db.visibleStations.iter(),
+                          gates: db.visibleTransitGates.iter(),
+                        },
+                        id,
+                        ship,
+                      );
+                    if (!goal) return;
+                    cruise.cancel();
+                    stopField();
+                    autopilot.set(nav.scope, goal);
+                    if (nav.canPilot)
+                      autopilot.toggle(nav.scope, cruiseRelation);
+                    refresh((v) => v + 1);
+                  },
                   waypoint: (point) => {
                     const nav = live.current.uiState.tactical;
                     if (!nav) return;
@@ -4495,6 +4520,7 @@ export default function App({
                     });
                   },
                   chartHull: (kind) => chartHull(kind, live.current.prefabShip),
+                  chartView,
                   chart: (characterId, systemId, invalidate) => {
                     const conn = connection.current;
                     return conn?.isActive

@@ -97,6 +97,8 @@ export interface MapViewProps {
   readonly under?: (frame: MapFrame) => void;
   /** Painted over the scene. */
   readonly over?: (frame: MapFrame) => void;
+  /** Where the place is that `track` keeps in the middle. */
+  readonly follow?: MapPoint;
   /** The caller's tools and labels cover these places. */
   readonly tools?: false | { readonly bottom?: number };
 }
@@ -197,6 +199,8 @@ export function createMapView(
   let bounds: MapScene["bounds"] = [0, 0, 1, 1];
   /** Fitted until someone moves the map, so a resize keeps it whole. */
   let fitted = true;
+  /** The followed place stays in the middle until someone moves the map. */
+  let tracking = false;
   let glide:
     { at: number; from: MapCamera; to: MapCamera; ms: number } | undefined;
   const [closest, furthest] = options.limits;
@@ -228,7 +232,7 @@ export function createMapView(
     ui.invalidate();
   };
   const pan = (dx: number, dy: number) => {
-    fitted = false;
+    fitted = tracking = false;
     glide = undefined;
     camera = {
       ...camera,
@@ -242,11 +246,19 @@ export function createMapView(
     at: XY = { x: box.x + box.w / 2, y: box.y + box.h / 2 },
   ) => {
     fitted = false;
+    if (tracking) {
+      // Zooming out never loses the followed place; zooming in on another one does.
+      const centre = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+      if (ratio > 1 || Math.hypot(at.x - centre.x, at.y - centre.y) < 40)
+        at = centre;
+      else tracking = false;
+    }
     const target = (glide?.to.scale ?? camera.scale) * ratio;
     go(zoomCamera(camera, box, at, target / camera.scale, options.limits));
   };
   const fit = () => {
     fitted = true;
+    tracking = false;
     go(whole(), 340);
   };
   const key = (e: CanvasKey) => {
@@ -543,6 +555,14 @@ export function createMapView(
     get fitted() {
       return fitted;
     },
+    /** The followed place is in the middle, and nobody moved the map since. */
+    get tracking() {
+      return tracking;
+    },
+    /** Where the view is, or where it is on its way to. */
+    get target(): Readonly<MapCamera> {
+      return glide?.to ?? camera;
+    },
     /** A move is under way, so every frame must be painted. */
     get moving() {
       return !!glide;
@@ -551,12 +571,17 @@ export function createMapView(
     fit,
     /** Move to a place. Without a scale the zoom stays. */
     focus(at: MapPoint, scale = camera.scale, ms = 340) {
-      fitted = false;
+      fitted = tracking = false;
       go({ x: at[0], y: at[1], scale: clamp(scale, closest, furthest) }, ms);
+    },
+    /** Move to the place in `follow`, and stay with it. */
+    track(at: MapPoint, scale = camera.scale, ms = 340) {
+      this.focus(at, scale, ms);
+      tracking = true;
     },
     /** Show this view at once, and glide on to another if one is given. */
     start(from: MapCamera, to?: MapCamera, ms = 440) {
-      fitted = false;
+      fitted = tracking = false;
       camera = { ...from };
       glide = undefined;
       if (to && !still())
@@ -568,6 +593,11 @@ export function createMapView(
       props = p;
       box = r;
       bounds = scene.bounds;
+      if (tracking && p.follow) {
+        const [x, y] = p.follow;
+        if (glide) glide.to = { ...glide.to, x, y };
+        else camera = { ...camera, x, y };
+      }
       if (glide) {
         const t = (performance.now() - glide.at) / glide.ms;
         camera = easeCamera(glide.from, glide.to, t);

@@ -57,6 +57,7 @@ import {
   type FaceOnScreen,
   type SpeechBubble,
 } from "./speech-bubble";
+export type { ChartStation, ChartView } from "./tactical-map";
 export type { SpeechBubble } from "./speech-bubble";
 import {
   createSceneOverlay,
@@ -80,6 +81,7 @@ import {
 import {
   createTacticalMap,
   type ChartContact,
+  type ChartView,
   type Navigation,
   type Survey,
 } from "./tactical-map";
@@ -433,6 +435,16 @@ export type GameUIState = {
     y: number;
   }[];
 };
+/** What a pilot can choose as a destination: first the stations and jump gates, then the bodies. */
+function navigationPlaces(state: GameUIState) {
+  return [
+    ...(state.tactical?.stations ?? []).map((place) => ({
+      ...place,
+      place: true,
+    })),
+    ...state.destinations.map((body) => ({ ...body, place: false })),
+  ];
+}
 /** What stands in the tooltip beside an object. Places are on the canvas, in
  * CSS pixels. */
 export interface ObjectTipState {
@@ -462,6 +474,13 @@ export type GameUIActions = FireActions &
       systemId: string,
       invalidate: () => void,
     ): Survey | undefined;
+    /** To a station or jump gate: the way there, and the autopilot when the player may fly. */
+    courseTo?(id: string): void;
+    /** Keeps how the chart was left beyond this page. */
+    chartView?: {
+      read(): ChartView | undefined;
+      save(view: ChartView): void;
+    };
     sharedEntry?: SharedEntryActions;
     groundItems?: () => readonly GroundItemLabel[];
     markerBasis?: () =>
@@ -1071,7 +1090,7 @@ export function createGameUI(
     if (chosenDestination)
       add(
         "selection",
-        state.destinations.find((d) => d.id === chosenDestination),
+        navigationPlaces(state).find((d) => d.id === chosenDestination),
         false,
         { key: "space:body:" + chosenDestination },
       );
@@ -2234,7 +2253,8 @@ export function createGameUI(
     const besideBar = navX > topHud.vessel.x + topHud.vessel.w + 8;
     const navLimit = (besideBar ? underButtons : topHud.bottom) + 10;
     const navRoom = navBottom - navLimit;
-    const destinationRoom = state.destinations.length ? 163 : 0;
+    const places = navigationPlaces(state);
+    const destinationRoom = places.length ? 163 : 0;
     // The full offer when it fits above the destination, else a brief one.
     const brief =
       !!offer &&
@@ -2269,13 +2289,12 @@ export function createGameUI(
       state.hasActor &&
       state.connected &&
       navVisible &&
-      state.destinations.length &&
+      places.length &&
       (offer ? navBottom : h) - navigationTop >= 153 &&
       h > 360
     ) {
       const destination =
-        state.destinations.find((d) => d.id === selectedDestination) ??
-        state.destinations[0];
+        places.find((d) => d.id === selectedDestination) ?? places[0];
       selectedDestination = destination.id;
       const { x, y, heading } = state;
       const route =
@@ -2286,7 +2305,7 @@ export function createGameUI(
           ? destinationBearing(x, y, heading, destination.x, destination.y)
           : undefined;
       const pagination = destinationPagination(
-        state.destinations.length,
+        places.length,
         Math.max(navBottom, navigationTop + 153),
         navigationTop,
         destinationPage,
@@ -2352,26 +2371,41 @@ export function createGameUI(
             width: r.w - 28,
           });
         }
-        drawButton(
-          ui,
-          "look-destination",
-          inspectingDestination ? "Return to ship" : "Observe destination",
-          { x: r.x + 12, y: r.y + 111, w: r.w - 24, h: 29 },
-          () => {
-            inspectingDestination = !inspectingDestination;
-            const currentDestination =
-              state.destinations.find((d) => d.id === selectedDestination) ??
-              state.destinations[0];
-            currentActions.focusDestination(
-              inspectingDestination ? currentDestination?.id : undefined,
-            );
-            change();
-          },
-          { icon: inspectingDestination ? "ship" : "eye", size: "sm" },
-        );
+        const button = { x: r.x + 12, y: r.y + 111, w: r.w - 24, h: 29 };
+        if (destination.place)
+          drawButton(
+            ui,
+            "course-destination",
+            "Set course",
+            button,
+            () => actions.courseTo?.(destination.id),
+            {
+              icon: "autopilot",
+              size: "sm",
+              disabled: !!state.tactical?.onStation,
+            },
+          );
+        else
+          drawButton(
+            ui,
+            "look-destination",
+            inspectingDestination ? "Return to ship" : "Observe destination",
+            button,
+            () => {
+              inspectingDestination = !inspectingDestination;
+              const currentDestination =
+                state.destinations.find((d) => d.id === selectedDestination) ??
+                state.destinations[0];
+              currentActions.focusDestination(
+                inspectingDestination ? currentDestination?.id : undefined,
+              );
+              change();
+            },
+            { icon: inspectingDestination ? "ship" : "eye", size: "sm" },
+          );
       }
       if (navExpanded) {
-        state.destinations
+        places
           .slice(
             destinationPage * destinationRows,
             (destinationPage + 1) * destinationRows,
@@ -2389,12 +2423,23 @@ export function createGameUI(
               },
               () => {
                 chosenDestination = selectedDestination = d.id;
-                if (inspectingDestination) actions.focusDestination(d.id);
+                if (inspectingDestination) {
+                  // The view goes to a body; a station is only a mark out there.
+                  inspectingDestination = !d.place;
+                  actions.focusDestination(d.place ? undefined : d.id);
+                }
                 navExpanded = false;
                 change();
               },
               {
-                icon: "waypoint",
+                icon:
+                  d.kind === "station"
+                    ? "station"
+                    : d.kind === "gate"
+                      ? "jump-gate"
+                      : "planet",
+                // Here a ship can dock.
+                trailingIcon: d.kind === "station" ? "star" : undefined,
                 align: "start",
                 selected: destination.id === d.id,
               },

@@ -1,6 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { kitFixture } from "./kit/test-fixture";
-import { createTacticalMap, routeLabel, type Survey } from "./tactical-map";
+import {
+  createTacticalMap,
+  routeLabel,
+  type ChartView,
+  type Survey,
+} from "./tactical-map";
 import type { CanvasUI } from "./toolkit";
 import type { GameUIState, GameUIActions } from "./index";
 
@@ -271,7 +276,15 @@ it("shows public stations without scanning and marks you and your docked ship wh
       shipName: "TEAL",
       tactical: {
         ...tactical,
-        stations: [{ id: "station-keystone", name: "Keystone", x: 240, y: 0 }],
+        stations: [
+          {
+            id: "station-keystone",
+            kind: "station",
+            name: "Keystone",
+            x: 240,
+            y: 0,
+          },
+        ],
       },
     },
   );
@@ -283,7 +296,15 @@ it("shows public stations without scanning and marks you and your docked ship wh
       shipName: "Keystone",
       tactical: {
         ...tactical,
-        stations: [{ id: "station-keystone", name: "Keystone", x: 0, y: 0 }],
+        stations: [
+          {
+            id: "station-keystone",
+            kind: "station",
+            name: "Keystone",
+            x: 0,
+            y: 0,
+          },
+        ],
         onStation: {
           stationId: "station-keystone",
           stationName: "Keystone",
@@ -303,4 +324,72 @@ it("shows public stations without scanning and marks you and your docked ship wh
   expect(shown).toContain("You");
   expect(shown).toContain("TEAL");
   expect(shown).toContain("KEYSTONE");
+});
+
+it("shows a station a whole star system away with its distance, and sets a course to it", () => {
+  const courseTo = vi.fn();
+  const { show, click, clickAt } = open(
+    { courseTo },
+    {
+      tactical: {
+        ...tactical,
+        stations: [
+          { id: "k", kind: "station", name: "Keystone", x: 24.8e6, y: 0 },
+        ],
+      },
+    },
+  );
+  click("chart-fit");
+  expect(show()).toEqual(expect.arrayContaining(["KEYSTONE", "24,800 km"]));
+  // Everything known fits between margins of 72 pixels.
+  clickAt(1000 - 72, 320);
+  click("Set course");
+  expect(courseTo).toHaveBeenCalledWith("k");
+});
+
+it("opens as it was left: with the ship, at a place moved to, and at the ship again in another system", () => {
+  let saved: ChartView | undefined;
+  const chartView = { read: () => saved, save: (v: ChartView) => (saved = v) };
+  const f = open({ chartView }, {});
+  /** Leaves the map, opens it again and leaves it once more, to see the view. */
+  const again = (
+    chart: ReturnType<typeof createTacticalMap>,
+    state: Partial<GameUIState>,
+  ) => {
+    chart.show({ ...base, ...state } as GameUIState);
+    chart.draw({ ...base, ...state } as GameUIState);
+    chart.close();
+    return saved!;
+  };
+  // Only the zoom was changed: the map still goes with the ship.
+  f.chart.scroll(200, 100, 100);
+  f.show();
+  f.chart.close();
+  const zoomed = saved!.scale;
+  expect(again(f.chart, { x: 9000, y: 500 })).toMatchObject({
+    on: "ship",
+    x: 9000,
+    y: 500,
+    scale: zoomed,
+  });
+  // Moved by hand: the same place, wherever the ship is now.
+  f.chart.show(base);
+  f.show();
+  f.key("ArrowRight");
+  f.show();
+  f.chart.close();
+  const place = saved!;
+  expect(place.on).toBe("place");
+  expect(again(f.chart, { x: 70, y: 70 })).toEqual(place);
+  // After a reload a new map reads what the browser kept.
+  const other = open({ chartView }, {});
+  other.chart.close();
+  expect(saved).toEqual(place);
+  expect(
+    again(other.chart, {
+      x: 30,
+      y: 40,
+      tactical: { ...tactical, systemId: "two" },
+    }),
+  ).toMatchObject({ on: "ship", x: 30, y: 40, systemId: "two" });
 });

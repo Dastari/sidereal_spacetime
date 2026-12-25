@@ -51,6 +51,8 @@ export type ChartContact = Point & {
 export type ChartStation = {
   id: string;
   name: string;
+  /** station: a ship can dock there. */
+  kind: "station" | "gate";
   x: number;
   y: number;
 };
@@ -62,7 +64,7 @@ export type Navigation = {
   canPilot: boolean;
   active: boolean;
   stage?: string;
-  /** Public stations in this system; always visible without scanning. */
+  /** Public stations and jump gates in this system; always visible without scanning. */
   stations?: readonly ChartStation[];
   /** Set while on foot inside a station so the chart marks you and your docked ship. */
   onStation?: {
@@ -95,6 +97,13 @@ export type Survey = {
   focus(x: number, y: number): void;
   dispose(): void;
 };
+/** How the chart was left, so that it opens there again. */
+export type ChartView = MapCamera & {
+  characterId: string;
+  systemId: string;
+  /** ship: it stays with the own ship. all: everything known. place: moved by hand. */
+  on: "ship" | "all" | "place";
+};
 /** Metres per pixel at the closest and the furthest view of a system. */
 export const CHART_LIMITS = [0.08, 4e6] as const;
 /** The first view: the ship and what is about two kilometres round it. */
@@ -111,7 +120,7 @@ const write = (
 function units(v: number) {
   const a = Math.abs(v);
   return a >= 1e6
-    ? (v / 1e6).toFixed(2) + " Mm"
+    ? Math.round(v / 1000).toLocaleString("en") + " km"
     : a >= 1000
       ? +(v / 1000).toFixed(2) + " km"
       : Math.round(v) + " m";
@@ -356,6 +365,8 @@ const contactTone = (q: ChartContact) =>
 
 export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
   let scope = "",
+    left: ChartView | undefined,
+    shown = { characterId: "", systemId: "" },
     survey: Survey | undefined,
     reduced = false;
   const view = createMapView(ui, "chart", {
@@ -376,6 +387,12 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     dismiss();
     if (!scope) return;
     scope = "";
+    left = {
+      ...shown,
+      ...view.target,
+      on: view.fitted ? "all" : view.tracking ? "ship" : "place",
+    };
+    actions.chartView?.save(left);
     survey?.dispose();
     survey = undefined;
     ui.modal = false;
@@ -494,6 +511,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         publicStations.some(
           (ps) =>
             ps.id === echo.contactId ||
+            echo.contactId.startsWith(ps.id + "-") ||
             Math.hypot(ps.x - echo.x, ps.y - echo.y) < 300,
         )
       )
@@ -735,7 +753,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       align: left ? "right" : undefined,
     });
   }
-  function drawPublicStations(chart: Chart) {
+  function drawPublicStations(chart: Chart, ship: Point) {
     const c = ui.ctx;
     for (const ps of chart.publicStations) {
       const p = chart.project(ps);
@@ -747,27 +765,45 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       c.strokeStyle = palette.gold;
       c.lineWidth = 1.6;
       c.beginPath();
-      for (let i = 0; i < 8; i++) {
-        const a = (i * Math.PI) / 4 + Math.PI / 8;
-        const px = Math.cos(a) * 14,
-          py = Math.sin(a) * 14;
-        if (i === 0) c.moveTo(px, py);
-        else c.lineTo(px, py);
+      if (ps.kind === "gate") {
+        // A ring with the way through it, not to be taken for a station.
+        c.arc(0, 0, 13, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.beginPath();
+        c.ellipse(0, 0, 5, 13, 0, 0, Math.PI * 2);
+        c.strokeStyle = palette.blue;
+        c.stroke();
+      } else {
+        for (let i = 0; i < 8; i++) {
+          const a = (i * Math.PI) / 4 + Math.PI / 8;
+          const px = Math.cos(a) * 14,
+            py = Math.sin(a) * 14;
+          if (i === 0) c.moveTo(px, py);
+          else c.lineTo(px, py);
+        }
+        c.closePath();
+        c.fill();
+        c.stroke();
+        c.strokeStyle = palette.blue;
+        c.lineWidth = 1.2;
+        c.strokeRect(-5, -5, 10, 10);
       }
-      c.closePath();
-      c.fill();
-      c.stroke();
-      c.strokeStyle = palette.blue;
-      c.lineWidth = 1.2;
-      c.strokeRect(-5, -5, 10, 10);
       c.restore();
-      const left = p.x > ui.width - 170;
-      drawText(ui, ps.name, p.x + (left ? -20 : 20), p.y - 9, {
+      const left = p.x > ui.width - 170,
+        x = p.x + (left ? -20 : 20),
+        align = left ? "right" : "left";
+      drawText(ui, ps.name, x, p.y - 17, {
         name: true,
         size: 14,
         color: palette.gold,
         width: 150,
-        align: left ? "right" : "left",
+        align,
+      });
+      drawText(ui, range(ship, ps), x, p.y + 1, {
+        size: 13,
+        width: 150,
+        align,
       });
     }
   }
@@ -808,7 +844,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       });
       if (onStation.dockedShip && dockedShipPixel) {
         const real = project(onStation.dockedShip);
-        if (Math.hypot(real.x - dockedShipPixel.x, real.y - dockedShipPixel.y) > 2) {
+        if (
+          Math.hypot(real.x - dockedShipPixel.x, real.y - dockedShipPixel.y) > 2
+        ) {
           c.beginPath();
           c.moveTo(real.x, real.y);
           c.lineTo(dockedShipPixel.x, dockedShipPixel.y);
@@ -931,7 +969,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       "chart-center",
       nav.onStation ? "You" : "My ship",
       { x: 12, y: 12, w: 112, h: size },
-      () => view.focus([ship.x, ship.y], CLOSE),
+      () => view.track([ship.x, ship.y], CLOSE),
       { icon: "locate" },
     );
     if (reach > 0)
@@ -941,7 +979,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         "Scan · " + units(reach),
         { x: 130, y: 12, w: 136, h: size },
         () =>
-          view.focus(
+          view.track(
             [ship.x, ship.y],
             (2 * (reach + 32)) / Math.max(1, Math.min(w - 100, h - 132)),
           ),
@@ -1061,6 +1099,13 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         label: "Set approach waypoint",
         action: actions.sentinelWaypoint,
       });
+    else if (id?.startsWith("pubstation:") && actions.courseTo)
+      entries.push({
+        id: "course",
+        icon: iconPainter("autopilot"),
+        label: "Set course",
+        action: () => actions.courseTo?.(id.slice("pubstation:".length)),
+      });
     else if (id === "goal") {
       if (nav.canPilot)
         entries.push({
@@ -1095,7 +1140,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         id: "centre",
         icon: iconPainter("locate"),
         label: "Centre here",
-        action: () => view.focus([point.x, point.y]),
+        action: () =>
+          id === "ship" || id === "you"
+            ? view.track([point.x, point.y])
+            : view.focus([point.x, point.y]),
       },
     );
     drawMenu(ui, MENU, entries, {
@@ -1111,6 +1159,37 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     });
   }
 
+  function show(state: GameUIState) {
+    const nav = state.tactical;
+    if (!nav || state.x === undefined || state.y === undefined) return;
+    scope = nav.scope;
+    shown = { characterId: nav.characterId, systemId: nav.systemId };
+    reduced = state.reducedMotion;
+    const { x, y } = state;
+    left ??= actions.chartView?.read();
+    // Another system or character has other places: start at the own ship.
+    const last =
+      left?.characterId === shown.characterId &&
+      left.systemId === shown.systemId
+        ? left
+        : undefined;
+    if (!last) {
+      view.start({ x, y, scale: 0.12 });
+      view.track([x, y], CLOSE, 440);
+    } else if (last.on === "ship") {
+      view.start({ x, y, scale: last.scale });
+      view.track([x, y], last.scale);
+    } else {
+      view.start({ x: last.x, y: last.y, scale: last.scale });
+      if (last.on === "all") view.fit();
+    }
+    survey = actions.chart?.(nav.characterId, nav.systemId, () =>
+      ui.invalidate(),
+    );
+    ui.modal = true;
+    ui.invalidate();
+  }
+
   return {
     get open() {
       return !!scope;
@@ -1123,19 +1202,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           ? "scan" + Math.floor(performance.now() / 100)
           : "map",
     togglePilot,
-    show(state: GameUIState) {
-      const nav = state.tactical;
-      if (!nav || state.x === undefined || state.y === undefined) return;
-      scope = nav.scope;
-      reduced = state.reducedMotion;
-      const at = { x: state.x, y: state.y };
-      view.start({ ...at, scale: 0.12 }, { ...at, scale: CLOSE });
-      survey = actions.chart?.(nav.characterId, nav.systemId, () =>
-        ui.invalidate(),
-      );
-      ui.modal = true;
-      ui.invalidate();
-    },
+    show,
     scroll(delta: number, x: number, y: number) {
       if (delta && Number.isFinite(delta))
         view.zoom(1.4 ** clamp(delta / 100, -2, 2), { x, y });
@@ -1153,6 +1220,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       ) {
         close();
         return false;
+      }
+      if (nav.systemId !== shown.systemId) {
+        close();
+        show(state);
       }
       ui.modal = true;
       const ship = { x: state.x, y: state.y },
@@ -1186,6 +1257,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         r,
         { bounds: bounds(state, ship, goal) },
         {
+          follow: [ship.x, ship.y],
           // The status line and the waypoint panel lie under the tools.
           tools: { bottom: ui.width >= 780 ? 0 : 52 },
           onPlace: ([px, py], x, y) => choose({ x: px, y: py }, x, y, false),
@@ -1285,7 +1357,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
                 width,
               });
             }
-            drawPublicStations(chart);
+            drawPublicStations(chart, ship);
             if (goal) drawGoal(goal, chart, beacon);
             drawHelm(state, chart, goal);
           },
