@@ -114,7 +114,7 @@ export function withHood(
     },
   };
 }
-export function hood(out: BuiltStructure, { hood }: StructureInput) {
+export function hood(out: BuiltStructure, { hood, tub }: StructureInput) {
   if (!hood) return;
   const { outline, sill } = hood,
     n = outline.length,
@@ -245,24 +245,23 @@ export function hood(out: BuiltStructure, { hood }: StructureInput) {
       skip: "<|",
       skin: "panel",
     });
+  // The seat and the desk stand where the plan has them: the pilot sits there.
+  const seat = tub ? tub.seat[0] * TEXELS - 4 : x0 + (x1 - x0) * 0.3,
+    desk = tub ? tub.desk[0] * TEXELS - 4.5 : seat + 21,
+    across = tub ? tub.seat[1] * TEXELS : middle;
   const block = (
       part: string,
       slot: "accent" | "secondary" | "primary" | "dark",
       along: Range,
       wide: number,
       up: Range,
+      at = across,
     ) =>
-      pen.box(
-        part,
-        "service",
-        slot,
-        "up",
-        along,
-        [middle - wide, middle + wide],
-        up,
-        { skip: "<", soft: [0.8, 0.9], skin: "plain" },
-      ),
-    seat = x0 + (x1 - x0) * 0.3,
+      pen.box(part, "service", slot, "up", along, [at - wide, at + wide], up, {
+        skip: "<",
+        soft: [0.8, 0.9],
+        skin: "plain",
+      }),
     screen = (
       slot: "emit_a" | "emit_b",
       along: Range,
@@ -278,21 +277,31 @@ export function hood(out: BuiltStructure, { hood }: StructureInput) {
     low + 17,
     low + 21,
   ]);
-  const desk = seat + 21;
-  block("nose.desk", "secondary", [desk, desk + 9], 9, [low, low + 10]);
+  block("nose.desk", "secondary", [desk, desk + 9], tub ? 7 : 9, [
+    low,
+    low + 10,
+  ]);
   screen(
     "emit_a",
     [desk + 1.5, desk + 7],
-    [middle - 7.5, middle - 1],
+    [across - 6, across - 0.5],
     low + 10,
   );
   screen(
     "emit_b",
     [desk + 1.5, desk + 7],
-    [middle + 1, middle + 7.5],
+    [across + 0.5, across + 6],
     low + 10,
   );
+  if (tub?.machine) {
+    const x = tub.machine[0] * TEXELS,
+      y = tub.machine[1] * TEXELS;
+    block("nose.desk", "primary", [x - 5, x + 5], 6, [low, low + 9], y);
+    screen("emit_a", [x - 3, x + 3], [y - 0.7, y + 0.7], low + 9);
+  }
   for (const side of [-1, 1]) {
+    // No shelf where the seat stands at the wall.
+    if (tub && Math.sign(across - middle) === side) continue;
     const v: Range = side < 0 ? [y0 + 3, y0 + 7] : [y1 - 7, y1 - 3];
     pen.box(
       "nose.desk",

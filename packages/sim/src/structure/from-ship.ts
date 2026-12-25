@@ -6,6 +6,7 @@ import {
   placeMountTile,
   roomFinish,
   volumeGeometry,
+  prefabPilotChair,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
@@ -89,6 +90,28 @@ const COCKPITS: Record<string, StructureInput["cockpit"]> = {
   "ind.xs.fighter-plan": "hood",
   "cry.xs.fighter-plan": "hood",
 };
+/** What stands at the front of a fighter, from its plan. */
+function tubOf(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): StructureInput["tub"] {
+  const chair = prefabPilotChair(doc, catalog),
+    helm = doc.mounts.find(({ id }) => id === chair?.helm);
+  if (!chair || !helm) return undefined;
+  const middle = ({ at }: { at: readonly number[] }): Pt2 => [
+      at[0]! + 0.5,
+      at[1]! + 0.5,
+    ],
+    machine = doc.mounts.find(
+      ({ attach, at, id }) =>
+        attach === "interior" && id !== helm.id && at[0] === helm.at[0],
+    );
+  return {
+    seat: chair.at,
+    desk: middle(helm),
+    ...(machine && { machine: middle(machine) }),
+  };
+}
 /** Its cockpit is a hood that opens. */
 export const hasHood = ({ id }: Pick<ShipPrefabDocumentV1, "id">) =>
   COCKPITS[id] === "hood";
@@ -239,6 +262,7 @@ export function structureOfShip(
     ...(baseRef && { baseBox: baseRef.box, baseOutline: baseRef.outline }),
     ...(letters && { name: letters }),
     ...(COCKPITS[doc.id] && { cockpit: COCKPITS[doc.id] }),
+    ...(hasHood(doc) && { tub: tubOf(doc, catalog) }),
     ...(doc.theme === "aurelian" && { crystals: true }),
     ...(doc.theme === "riftjack" && { patched: true }),
     floor: FLOOR,

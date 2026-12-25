@@ -86,6 +86,8 @@ export interface StructureInput {
   house?: House;
   /** Worked out from `cockpit`: the glass that opens. */
   hood?: Hood;
+  /** Middle of the seat, of the desk and of the machine beside it, metres: one sees them under the hood. */
+  tub?: { seat: Pt2; desk: Pt2; machine?: Pt2 };
   /** Everything above this is cut off: the view while walking. */
   cut?: number;
   volumes: StructureVolume[];
