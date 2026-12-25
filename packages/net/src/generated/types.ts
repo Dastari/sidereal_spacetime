@@ -5069,6 +5069,7 @@ export const ShipPowerSummary = __t.object("ShipPowerSummary", {
   brownout: __t.bool(),
   corePowered: __t.bool(),
   networksJson: __t.string(),
+  shortJson: __t.string(),
 });
 export type ShipPowerSummary = __Infer<typeof ShipPowerSummary>;
 

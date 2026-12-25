@@ -19,6 +19,12 @@ import {
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import {
+  POWER_CLASSES,
+  powerClassOf,
+  shipPowerPriority,
+  type PowerClass,
+} from "@sidereal/sim/ship-systems";
+import {
   feedthroughLines,
   lineNodes,
   type LinePlan,
@@ -63,6 +69,11 @@ export const empty = (title: string, detail: string): ControlReadings => ({
   decks: [],
   runs: [],
 });
+const STEP_NAMES: Record<PowerClass, string> = {
+  comfort: "Comfort",
+  production: "Production and tools",
+  flight: "Flight, defence and air",
+};
 const parsed = new WeakMap<object, SystemsDesignSource>();
 /** The document is long and changes only with the ship. */
 function sourceOf(instance: { documentJson: string }) {
@@ -227,6 +238,7 @@ export function shipControl(
       here(db.ownShipComponentDamage.iter()).map((d) => [d.objectId, d]),
     ),
     grid = here(db.ownShipPower.iter())[0],
+    short = JSON.parse(grid?.shortJson || "{}") as Record<string, number>,
     fittings = here(db.ownAuthoredFlightPowerFittings.iter()),
     engines = new Map(
       shipEngines(fittings, doc).map((e) => [`mount:${e.mountId}`, e]),
@@ -256,11 +268,14 @@ export function shipControl(
         performance: hit?.performance,
         running: device?.running,
         energyJ: device?.energyJ,
-        supply: powered
-          ? Number(powered.powered)
-          : !grid || grid.brownout
-            ? undefined
-            : Number(grid.corePowered),
+        // What the solve gave it. A guest is not told, and reads only the state of the ship.
+        supply:
+          short[id] ??
+          (powered
+            ? Number(powered.powered)
+            : !grid || (grid.brownout && !grid.shortJson)
+              ? undefined
+              : Number(grid.corePowered)),
       },
     ];
   });
@@ -366,6 +381,49 @@ export function shipControl(
         channel: CHANNEL[f.networkKind]!,
       })),
     );
+  // Tools and production lines share a step. What makes or stores power has none.
+  const steps = new Map(
+    parts.flatMap((p) => {
+      const def = defs.get(p.component);
+      return def &&
+        def.power.activeKw > 0 &&
+        !def.power.generationKw &&
+        !def.power.storageKwh &&
+        p.on &&
+        !p.destroyed
+        ? [
+            [
+              p.id,
+              {
+                step: powerClassOf(shipPowerPriority(def)),
+                dark: (p.supply ?? 1) < 0.995,
+              },
+            ] as const,
+          ]
+        : [];
+    }),
+  );
+  const drawing = [
+    ...steps.values(),
+    ...production
+      .filter((e) => e.id.startsWith("machine:"))
+      .map((e) => ({
+        step: "production" as const,
+        dark: e.missing[0] === SHIP_POWER_STOP.title,
+      })),
+  ];
+  const shortage = POWER_CLASSES.flatMap((step) => {
+    const all = drawing.filter((d) => d.step === step);
+    return all.length
+      ? [
+          {
+            name: STEP_NAMES[step],
+            total: all.length,
+            dark: all.filter((d) => d.dark).length,
+          },
+        ]
+      : [];
+  });
   const cuts = runs.filter((r) => r.cut).length,
     stores = entries.filter((e) => e.charge !== undefined),
     capacity = parts.reduce(
@@ -449,6 +507,7 @@ export function shipControl(
             : []),
         ]
       : [],
+    shortage: grid && shortage,
     breakers: [],
     entries,
     decks,

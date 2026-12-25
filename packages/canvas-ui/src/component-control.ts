@@ -100,6 +100,8 @@ export interface ComponentControlState {
     detail?: string;
   }[];
   meters: readonly ControlMeter[];
+  /** What goes dark when power is short, first to last. */
+  shortage?: readonly { name: string; total: number; dark: number }[];
   breakers: readonly ControlBreaker[];
   /** Trouble first. */
   entries: readonly ControlEntry[];
@@ -335,6 +337,24 @@ export function createComponentControlWindow(
     const heading = (title: string, trailing?: string) => {
       y += drawSectionHeading(ui, { ...r, y, h: 20 }, title, { trailing }) + 8;
     };
+    if (state.shortage?.length) {
+      heading("When power is short, these go dark in turn");
+      y +=
+        drawFactList(
+          ui,
+          { ...r, y, h: 0 },
+          state.shortage.map(({ name, total, dark }, i) => ({
+            label: `${i + 1}. ${name}`,
+            value: dark
+              ? dark === total
+                ? "Dark"
+                : `${dark} of ${total} short of power`
+              : "Has power",
+            tone: dark ? ("warning" as const) : undefined,
+          })),
+          { size: 14 },
+        ) + 16;
+    }
     const trouble = state.entries.filter((e) => e.missing.length && e.on);
     if (trouble.length) {
       heading("Needs a look", String(trouble.length));

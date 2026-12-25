@@ -101,8 +101,19 @@ test("a passenger with the use of the cargo reads and switches the machines, a g
       }),
     );
 
+  // A solve that left one part short of power: crew are told, a guest is not.
+  run(w.operatorAuth, (ctx) => {
+    for (const table of [ctx.db.shipPowerState, ctx.db.shipPowerLevel]) {
+      const row = table.shipId.find(shipId);
+      const supply = { ...JSON.parse(row.supplyJson), "mount:bunk": 0.4 };
+      table.shipId.update({ ...row, supplyJson: JSON.stringify(supply) });
+    }
+  });
+  const short = () => view("ownShipPower").map((r) => r.shortJson);
+  expect(short()).toEqual([""]);
   expect(view("ownShipSwitches")).toEqual([]);
   expect(share(true, 0n)).toBe("");
+  expect(JSON.parse(short()[0])).toMatchObject({ "mount:bunk": 0.4 });
   const far = view("ownShipSwitches");
   expect(far.length).toBeGreaterThan(5);
   const known = far.find((r) => !r.reachable && !r.atConsole) ?? far[0];
