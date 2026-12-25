@@ -4,9 +4,8 @@ Description=Sidereal SpacetimeDB world database (dev.py database-serve)
 Documentation=https://wiki.sidereal.dastari.net/Operations/Boot%%20Services
 After=network.target
 ConditionPathExists=@ROOT@/scripts/dev.py
-# Crash-loop guard: five failed starts in ten minutes leave the unit failed for an operator.
-StartLimitIntervalSec=600
-StartLimitBurst=5
+# Never give up: the pause between two starts grows from 5 s to 5 min (RestartSteps below).
+StartLimitIntervalSec=0
 
 [Service]
 # dev.py supervises the SpacetimeDB child, records it in @ROOT@/.runtime/processes.json and
@@ -24,10 +23,15 @@ ExecStart=@PYTHON@ @ROOT@/scripts/dev.py database-serve
 KillMode=mixed
 TimeoutStartSec=300
 TimeoutStopSec=90
-Restart=on-failure
+# The supervisor watches the service itself (scripts/service_health.py); this watches the supervisor.
+WatchdogSec=120
+# Also after a clean exit that nobody asked systemd for. `systemctl stop` and dev.py still stop it.
+# Status 3 = runs outside systemd or the port is taken; the unit takes over when that ends.
+# Status 4 = no room on the disk; it starts when there is.
+Restart=always
 RestartSec=5
-# 3 = already running outside systemd or port taken: fail once, do not loop.
-RestartPreventExitStatus=3
+RestartSteps=6
+RestartMaxDelaySec=300
 SyslogIdentifier=sidereal-database
 UMask=0077
 LimitNOFILE=524288

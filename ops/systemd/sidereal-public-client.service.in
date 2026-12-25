@@ -7,8 +7,8 @@ Documentation=https://wiki.sidereal.dastari.net/Operations/Boot%%20Services
 Wants=sidereal-database.service
 After=network.target sidereal-database.service
 ConditionPathExists=@ROOT@/scripts/dev.py
-StartLimitIntervalSec=600
-StartLimitBurst=5
+# Never give up: the pause between two starts grows from 5 s to 5 min (RestartSteps below).
+StartLimitIntervalSec=0
 
 [Service]
 # Serves the activated immutable release (.runtime/public-client/current, resolved at start),
@@ -24,9 +24,14 @@ ExecStart=@PYTHON@ @ROOT@/scripts/dev.py public-client-serve
 KillMode=mixed
 TimeoutStartSec=120
 TimeoutStopSec=30
-Restart=on-failure
+# The supervisor watches the service itself (scripts/service_health.py); this watches the supervisor.
+WatchdogSec=120
+# Also after a clean exit that nobody asked systemd for. `systemctl stop` and dev.py still stop it.
+# Status 3 = runs outside systemd or the port is taken; the unit takes over when that ends.
+Restart=always
 RestartSec=5
-RestartPreventExitStatus=3
+RestartSteps=6
+RestartMaxDelaySec=300
 SyslogIdentifier=sidereal-public-client
 LimitNOFILE=524288
 NoNewPrivileges=true

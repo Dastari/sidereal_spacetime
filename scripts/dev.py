@@ -10,6 +10,7 @@ import ipaddress
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -19,6 +20,8 @@ import tomllib
 from urllib.parse import urlsplit
 import urllib.request
 
+import service_health
+
 ROOT = Path(__file__).resolve().parents[1]
 CFG = tomllib.loads((ROOT / 'dev.toml').read_text())
 STATE = ROOT / '.runtime'
@@ -27,6 +30,8 @@ TOOLS = ROOT / '.tools/spacetime'
 CLI = [str(TOOLS / 'spacetime'), f'--root-dir={TOOLS}']
 LIVE_SERVER_PORT = int(CFG['server']['port'])
 PROTECTED_LIVE_PORTS = frozenset({3100})
+# Services that must not end with the agent session or terminal that started them (#387).
+PUBLIC_PORTS = PROTECTED_LIVE_PORTS | {5183}
 SMOKE_COMMANDS = ('smoke', 'smoke-prepare', 'smoke-update', 'smoke-restart', 'smoke-auth-admission')
 DB_URL = f"http://{CFG['server']['host']}:{CFG['server']['port']}"
 # Long-running services with a supervised foreground mode (`<name>-serve`). Each may be
@@ -322,6 +327,19 @@ def managed_unit(name):
     return unit
 
 
+def outlive_session(name, command):
+    """The command in a control group of its own, for a detached start of the live database or public page.
+
+    A new session or process group is not enough: agent tools and terminals run in a systemd scope,
+    and systemd stops every process of a scope with it. That ended both live services on 2026-12-18
+    and twice on 2026-12-19. `systemd-run --scope` becomes the command, so its pid stays the service's.
+    """
+    port = CFG['server']['port'] if name == 'database' else CFG['public_client']['port'] if name == 'public-client' else None
+    if port not in PUBLIC_PORTS or os.geteuid() != 0 or not Path('/run/systemd/system').is_dir() or not shutil.which('systemd-run'):
+        return command
+    return ['systemd-run', '--scope', '--quiet', '--collect', f'--unit=sidereal-detached-{name}-{os.getpid()}', '--', *command]
+
+
 def launch(name, command, env=None):
     unit = managed_unit(name)
     with state_lock():
@@ -332,7 +350,7 @@ def launch(name, command, env=None):
             logfile = STATE / f'{name}.log'
             with logfile.open('ab') as output:
                 logfile.chmod(0o600)
-                process = subprocess.Popen(command, cwd=ROOT, stdout=output, stderr=output, env=env, start_new_session=True)
+                process = subprocess.Popen(outlive_session(name, command), cwd=ROOT, stdout=output, stderr=output, env=env, start_new_session=True)
             state[name] = {'pid': process.pid, 'start': proc(process.pid), 'command': command}
             save(state)
             return
@@ -422,6 +440,12 @@ def down(only=None):
             if name in state and (state[name]['pid'] == row['pid'] or not alive(state[name])):
                 del state[name]
             save(state)
+    for name in (only,) if only is not None else SERVE:
+        # A unit that waits to try again (port taken, disk full) has no row, and would start in the
+        # middle of whatever the service was stopped for.
+        unit = managed_unit(name)
+        if unit and unit_properties(unit).get('ActiveState') in ('activating', 'active', 'reloading'):
+            systemctl('stop', unit)
     with state_lock():
         save(load())
     print(f'Stopped {only or "this project’s managed services"}.')
@@ -462,7 +486,7 @@ def terminate_group(child, grace):
         child.wait()
 
 
-def supervise(name, command, env, url, bind, *, prepare=None, grace=None, ready_timeout=None):
+def supervise(name, command, env, url, bind, *, prepare=None, grace=None, ready_timeout=None, health=None):
     """Run one service in the foreground, recorded in processes.json like `launch`.
 
     The child gets its own process group, so a terminal Ctrl-C reaches only the supervisor,
@@ -470,7 +494,11 @@ def supervise(name, command, env, url, bind, *, prepare=None, grace=None, ready_
     `ready`, `backup` and `backup-database` see it exactly like a detached service; its
     `supervisor` entry tells `down` to stop it through the supervisor or its systemd unit.
     Returns 0 after a requested stop (SIGTERM/SIGINT/SIGHUP), CONFLICT_EXIT when the service
-    already runs or its port is taken, otherwise non-zero so Restart=on-failure restarts it.
+    already runs or its port is taken, DISK_FULL_EXIT when the disk has no room for the world, and
+    otherwise non-zero, so that the unit starts it again.
+
+    `health` is asked while the service runs: a service that hangs, or a world that stands still, is
+    stopped and counts as a failure. Every end leaves a line in .runtime/exits.jsonl.
     """
     grace = STOP_GRACE.get(name, DEFAULT_STOP_GRACE) if grace is None else grace
     ready_timeout = READY_TIMEOUT.get(name, DEFAULT_READY_TIMEOUT) if ready_timeout is None else ready_timeout
@@ -497,6 +525,12 @@ def supervise(name, command, env, url, bind, *, prepare=None, grace=None, ready_
 
     if conflict():
         return CONFLICT_EXIT
+    if health is not None and health.disk is not None:
+        free, needed = health.free(health.disk), health.values['disk_start_gib']
+        if free < needed:
+            print(f'{name}: not started, only {free:.1f} GiB are free and {needed} GiB are needed. Free some space; it starts by itself.', file=sys.stderr, flush=True)
+            notify(f'STATUS=waiting for disk space: {free:.1f} of {needed} GiB')
+            return service_health.DISK_FULL_EXIT
     if prepare is not None:
         prepare()
     if stopping:
@@ -515,30 +549,54 @@ def supervise(name, command, env, url, bind, *, prepare=None, grace=None, ready_
         save(state)
     print(f'{name}: supervising pid {child.pid}' + (f' for {unit}' if unit else ''), flush=True)
     status = 1
+    began = time.monotonic()
+    reason, facts, threads = 'supervisor failed', {}, []
+    beat = 0
     try:
         deadline = time.monotonic() + ready_timeout
         is_ready = False
         while not stopping:
             code = child.poll()
             if code is not None:
+                reason = f'ended by {signal.Signals(-code).name}' if code < 0 else f'exited with status {code}'
                 print(f'{name} exited unexpectedly with status {code}.', file=sys.stderr, flush=True)
-                status = code if code > 0 else 1
+                # These two say something else to systemd and to an operator.
+                status = code if code > 0 and code not in (CONFLICT_EXIT, service_health.DISK_FULL_EXIT) else 1
                 break
             if not is_ready:
                 if probe(url):
                     is_ready = True
                     notify(f'READY=1\nSTATUS={name} ready at {url}')
                     print(f'{name}: ready at {url}', flush=True)
+                    if health is not None:
+                        health.answered = health.clock()
+                        health.start()
                     continue
                 if time.monotonic() > deadline:
+                    reason = f'not ready after {ready_timeout} s'
                     print(f'{name} readiness timed out after {ready_timeout}s.', file=sys.stderr, flush=True)
                     break
+            if time.monotonic() >= beat:
+                # The unit's WatchdogSec covers this loop itself.
+                beat = time.monotonic() + 5
+                facts = service_health.process_facts(child.pid) or facts
+                full = health.disk_full() if health is not None else None
+                fault = health.fault() if health is not None and is_ready else None
+                if full or fault:
+                    reason, status = full or fault, service_health.DISK_FULL_EXIT if full else 1
+                    threads = service_health.stuck_threads(child.pid) if fault else []
+                    print(f'{name}: stopping, {reason}.', file=sys.stderr, flush=True)
+                    break
+                notify('WATCHDOG=1' + (f'\nSTATUS={name} {health.sentence()}' if health is not None and is_ready else ''))
             time.sleep(.2 if not is_ready else .5)
         if stopping:
             notify('STOPPING=1')
+            reason = f'stop requested ({signal.Signals(stopping[0]).name})'
             print(f'{name}: stopping (signal {stopping[0]}).', flush=True)
             status = 0
     finally:
+        if health is not None:
+            health.end()
         if child.poll() is None:
             terminate_group(child, grace)
         with state_lock():
@@ -546,6 +604,9 @@ def supervise(name, command, env, url, bind, *, prepare=None, grace=None, ready_
             if state.get(name, {}).get('pid') == child.pid:
                 del state[name]
                 save(state)
+        service_health.record_exit(STATE, {'service': name, 'unit': unit, 'pid': child.pid, 'reason': reason, 'status': status,
+                                           'ranSeconds': round(time.monotonic() - began), 'freeGiB': round(service_health.free_gib(ROOT), 1),
+                                           **facts, **({'threads': threads} if threads else {})})
     return status
 
 
@@ -636,13 +697,17 @@ def app_up(name):
 def serve(name):
     """Foreground `<name>-serve`: what a systemd unit runs as ExecStart, or an operator in a terminal."""
     require_development()
+    values = service_health.settings(CFG)
     if name == 'database':
-        return supervise(name, database_command(), None, DB_URL + '/v1/ping', (CFG['server']['host'], CFG['server']['port']))
+        url = DB_URL + '/v1/ping'
+        return supervise(name, database_command(), None, url, (CFG['server']['host'], CFG['server']['port']),
+                         health=service_health.Health(url, values, database_url=DB_URL, database=CFG['project']['database'], disk=ROOT / '.spacetime-data'))
     if name == 'public-client':
         from public_client import serve_command
         command, env = serve_command(CFG)
         settings = CFG['public_client']
-        return supervise(name, command, env, f"http://127.0.0.1:{settings['port']}", (settings['host'], settings['port']))
+        url = f"http://127.0.0.1:{settings['port']}"
+        return supervise(name, command, env, url, (settings['host'], settings['port']), health=service_health.Health(url, values))
     settings = CFG[name]
     command, env = app_command(name)
     return supervise(name, command, env, f"http://127.0.0.1:{settings['port']}", (settings['host'], settings['port']),

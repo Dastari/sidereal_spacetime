@@ -60,3 +60,10 @@ project_key = "/root/sidereal_spacetime"
 database = "sidereal-database.service"
 public-client = "sidereal-public-client.service"
 dashboard = "sidereal-studio.service"
+
+[recovery]
+# When a supervised service is started again, and how much disk the world needs. All of them, with
+# their defaults, are in scripts/service_health.py.
+disk_warn_gib = 20
+disk_start_gib = 6
+disk_stop_gib = 3

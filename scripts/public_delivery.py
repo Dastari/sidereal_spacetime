@@ -14,8 +14,8 @@ def read(path):
 
 
 def files(folder):
-    # Keep old two-file release hashes verifiable through the migration.
-    return FILES + (('public_game_gateway.mjs',) if (folder / 'public_game_gateway.mjs').exists() else ())
+    # Keep the hashes of older releases, which had fewer files, verifiable.
+    return FILES + tuple(name for name in ('public_game_gateway.mjs', 'public_status.mjs') if (folder / name).exists())
 
 
 def digest(folder):
