@@ -176,6 +176,15 @@ it("leads somebody new without a quest to the nearest person with work, and on w
   expect(quests.target()).toBeUndefined();
   work = [];
 });
+it("counts the time left of a quest that was taken before the page was loaded", () => {
+  const micros = (secondsAgo: number) =>
+    BigInt(Math.round((Date.now() / 1000 - secondsAgo) * 1e6));
+  rows = [
+    row("a", { startedMicros: micros(400), endsMicros: micros(400 - 600) }),
+  ];
+  expect(createQuests(host).read()[0]!.leftS).toBeCloseTo(200, 0);
+  rows = [];
+});
 it("says a step that is done one time, with what comes next, and never what it finds at the start", () => {
   const two = (done: boolean) => [
     { text: "Sit down", done, have: 0, of: 0 },

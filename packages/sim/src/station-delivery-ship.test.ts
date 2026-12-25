@@ -32,6 +32,7 @@ import { stationPosts } from "./station-posts";
 import {
   shuttleFit,
   shuttleGivesWay,
+  SHUTTLE_ASIDE_M,
   shuttlePhase,
   shuttlePose,
   shuttleVisits,
@@ -193,6 +194,32 @@ describe("the shuttles of the visitors", () => {
       const now = at(ms);
       expect(now.length).toBeLessThan(2);
       if (now[0]) expect(visits.map(({ id }) => id)).toContain(now[0]);
+    }
+  });
+  it("stay clear of the station also on the ways round a ship in space", () => {
+    // Every kind of shuttle at every gate they use.
+    const kinds = new Map(visits.map((v) => [v.berthId + v.ship, v]));
+    for (const visit of kinds.values()) {
+      const doc = prefabById(visit.ship)!,
+        { hull } = shipDockProfile(
+          prefabEvaModel(doc, defaultPrefabComponentCatalog()),
+          doc.sizeClass,
+        );
+      for (const aside of SHUTTLE_ASIDE_M)
+        for (let t = -49; t < visit.staySeconds + 45; t += t < 0 ? 0.5 : 1) {
+          const pose = shuttlePose(
+            plan,
+            visit,
+            visit.arrivesMs + t * 1000,
+            undefined,
+            { inM: aside, outM: aside },
+          )!;
+          for (const p of hull)
+            expect(
+              blocked(stationToWorld(pose, p), visit.berthId),
+              `${visit.berthId} ${aside} at ${t}`,
+            ).toBeUndefined();
+        }
     }
   });
   it("give way at once to whoever is given a gate, without a jump and clear of the station", () => {

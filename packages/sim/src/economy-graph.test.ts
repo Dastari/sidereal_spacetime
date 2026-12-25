@@ -1,10 +1,12 @@
 import { FIELD_RAW_MATERIALS } from "@sidereal/content/asteroid-fields";
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import { expect, it } from "vitest";
 import {
   economyRules,
   economyThings,
   type EconomyRules,
   freeMoney,
+  keptProducts,
   madeByPlayers,
   NO_USE_YET,
 } from "./economy-graph";
@@ -42,9 +44,20 @@ it("follows the chains of mining and quantum fuel", () => {
     "hull-paint",
   ]))
     expect(madeByPlayers(), id).toContain(id);
-  // Lining and the frame of a drone need the small composite fabricator (#422).
-  for (const id of ["armor-liner", "drone-frame"])
+  // So can a repair drone, a small engine and a small reactor (#422): every step back to the rock
+  // is a thing in the hand, and a small machine makes it.
+  const step = (id: string) => {
+    expect(inventoryDefinition(id), id).toBeDefined();
+    const { recipe } = keptProducts().get(id)!;
+    if (!recipe) return;
     expect(madeByPlayers(), id).toContain(id);
+    Object.keys(recipe.inputs).forEach(step);
+  };
+  for (const id of ["repair-drone", "part.ion-drive.sm", "part.reactor.sm"])
+    step(id);
+  // Whatever a rock can hold can be carried away.
+  for (const id of FIELD_RAW_MATERIALS)
+    expect(inventoryDefinition(id), id).toBeDefined();
 });
 
 const rules = economyRules();

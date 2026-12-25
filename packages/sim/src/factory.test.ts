@@ -281,15 +281,15 @@ test("SM has no pipes for fluids, avoids empty staged leaks, and unloads cleanly
   sm.target = "steel";
   sm.input = { "iron-ingot": 10 };
   expect(stepFactory(catalog, { sm }, [], { sm: tap() }).sm).toBe("starved");
-  expect(sm.staged).toEqual({ target: "steel", inputs: { "iron-ingot": 8 } });
-  expect(sm.input).toEqual({ "iron-ingot": 2 });
+  expect(sm.staged).toEqual({ target: "steel", inputs: { "iron-ingot": 10 } });
+  expect(sm.input).toEqual({});
   sm.input = {};
   sm.target = "iron-ingot";
   expect(() => stepFactory(catalog, { sm }, [], { sm: tap() })).toThrow(
     "Finish or unload the current batch",
   );
   sm.target = "steel";
-  expect(unloadManualBatch(sm)).toEqual({ "iron-ingot": 8 });
+  expect(unloadManualBatch(sm)).toEqual({ "iron-ingot": 10 });
   expect(sm.staged).toBeUndefined();
   sm.target = "iron-ingot";
   expect(stepFactory(catalog, { sm }, [], { sm: tap() }).sm).toBe("starved");

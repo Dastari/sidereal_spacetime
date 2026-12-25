@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { materialCredits } from "@sidereal/content/ship-materials";
 import { SHOP_PRICES } from "@sidereal/content/shop-economy";
 import { shipPartItemId } from "@sidereal/content/ship-part-items";
 import { YARD, YARD_SHIPS } from "@sidereal/content/yard-ships";
@@ -7,6 +9,8 @@ import { tradedShelves } from "./station-economy";
 import { bulkWorth, resaleWorth, SHOP_ITEM_SOURCE } from "./station-shops";
 import {
   kilograms,
+  usedShip,
+  yardIntake,
   yardRound,
   yardShip,
   yardWorksOn,
@@ -75,5 +79,56 @@ it("asks what the pieces cost, so that taking a bought ship apart always loses",
       prefab.name,
     ).toBeLessThan(price * 0.75);
     expect(parts, prefab.name).toBeLessThan(price);
+  }
+});
+
+it("buys a ship back for three quarters of its material, less for damage, and loses no kilogram of it", () => {
+  const catalog = defaultPrefabComponentCatalog();
+  const massOf = (id: string) => inventoryDefinition(id)?.massKg ?? 1;
+  for (const id of YARD_SHIPS) {
+    const { prefab, bill, massKg, price } = yardShip(id)!;
+    const whole = usedShip(prefab, catalog, { voxels: [], components: [] });
+    expect(whole.credits, id).toBe(Math.floor(0.75 * materialCredits(bill)));
+    expect(whole.credits, id).toBeLessThan(0.75 * price);
+
+    const reactor = prefab.mounts.find((m) =>
+      m.component.startsWith("reactor"),
+    )!;
+    const hurt = usedShip(prefab, catalog, {
+      voxels: [],
+      components: [
+        {
+          ...{ id: "d", objectId: `mount:${reactor.id}` },
+          ...{ componentId: reactor.component, state: "damaged" },
+          ...{ hp: 50, maxHp: 100 },
+        },
+      ],
+    });
+    expect(hurt.credits, id).toBeLessThan(whole.credits);
+
+    for (const quantity of [0, 10_000]) {
+      const shelves = tradedShelves("keystone").map((s) => ({
+        ...s,
+        quantity,
+      }));
+      const kg = (ship: typeof whole) =>
+        yardIntake(ship, shelves).reduce(
+          (sum, { definitionId, units, shelf }) => {
+            // A full shelf takes no more parts, so they come as metal.
+            if (quantity) expect(definitionId).not.toMatch(/^part\./);
+            expect(shelf, definitionId).toBeDefined();
+            return sum + units * massOf(definitionId);
+          },
+          0,
+        );
+      // Parts weigh a whole number of kilograms in the bill.
+      expect(Math.abs(kg(whole) - massKg), id).toBeLessThan(12);
+      expect(kg(hurt), id).toBeLessThan(kg(whole) - 100);
+      const reactors = (ship: typeof whole) =>
+        yardIntake(ship, shelves).some(
+          (l) => l.definitionId === shipPartItemId(reactor.component),
+        );
+      expect([reactors(whole), reactors(hurt)]).toEqual([!quantity, false]);
+    }
   }
 });

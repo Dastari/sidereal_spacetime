@@ -247,7 +247,14 @@ it("keeps the waypoint at the edge of the picture clear of the thumbs", () => {
   }
 });
 
-it("points into a room with the right stick and presses with the trigger", () => {
+interface SentEvent {
+  type: string;
+  clientX: number;
+  code?: string;
+  ctrlKey?: boolean;
+  shiftKey?: boolean;
+}
+function catchEvents() {
   class Sent {
     constructor(
       readonly type: string,
@@ -258,32 +265,101 @@ it("points into a room with the right stick and presses with the trigger", () =>
   }
   for (const name of ["PointerEvent", "KeyboardEvent", "WheelEvent"])
     vi.stubGlobal(name, Sent);
-  const sent: {
-    type: string;
-    clientX: number;
-    code?: string;
-    ctrlKey?: boolean;
-    shiftKey?: boolean;
-  }[] = [];
-  let edits = false;
-  const pointer = createPadPointer(
-    {
-      canvas: {
-        getBoundingClientRect: () => ({
-          left: 0,
-          top: 0,
-          width: 800,
-          height: 600,
-        }),
-        dispatchEvent: (e: never) => sent.push(e),
-      } as unknown as HTMLCanvasElement,
-      ctx: {} as never,
-      scale: 1,
-      invalidate() {},
+  return [] as SentEvent[];
+}
+const room = (sent: SentEvent[], hear?: (e: SentEvent) => void) => ({
+  canvas: {
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+    dispatchEvent: (e: never) => {
+      hear?.(e);
+      return sent.push(e);
     },
+  } as unknown as HTMLCanvasElement,
+  ctx: {} as never,
+  scale: 1,
+  invalidate() {},
+});
+
+it("draws a line with the left stick while nobody walks", () => {
+  const sent = catchEvents();
+  // As a room does: a press begins a line, and letting go or cancelling ends it.
+  let drawing = false,
+    x = 0;
+  const pointer = createPadPointer(
+    room(sent, (e) => {
+      if (e.type === "pointerdown") [drawing, x] = [true, e.clientX];
+      if (e.type === "pointerup" || e.type === "pointercancel") drawing = false;
+    }),
     undefined,
-    () => edits,
+    undefined,
+    () => drawing,
   );
+  let now = 0;
+  const read = (pressed: number[] = [], axes = [0, 0, 0, 0]) =>
+    pointer.read(pad(pressed, axes), (now += 16));
+  const heard = () =>
+    sent
+      .splice(0)
+      .filter((e) => e.type !== "pointermove")
+      .map((e) => (e.type === "keyup" ? "-" : "") + (e.code ?? e.type));
+  const right = [1, 0, 0, 0];
+  read();
+  read([], right);
+  expect(heard()).toEqual(["KeyD"]);
+  // One tap: the line stays in the hand, and the person stops.
+  read([7], right);
+  read([], right);
+  expect(heard()).toEqual(["pointerdown", "-KeyD"]);
+  for (let i = 0; i < 10; i++) read([], right);
+  expect(sent.at(-1)!.clientX).toBeGreaterThan(x + 40);
+  expect(heard()).toEqual([]);
+  // The next one puts it down. The stick has to be let go before anybody walks.
+  read([0], right);
+  read([], right);
+  read([], right);
+  expect(heard()).toEqual(["pointerup"]);
+  read();
+  read([], right);
+  read();
+  expect(heard()).toEqual(["KeyD", "-KeyD"]);
+  // B ends a line, and the window does not hear of it.
+  read([7]);
+  read();
+  expect(read([1]).buttons[1].pressed).toBe(false);
+  expect(read([1]).buttons[1].pressed).toBe(false);
+  expect(heard()).toEqual(["pointerdown", "pointercancel"]);
+  read();
+  expect(read([1]).buttons[1].pressed).toBe(true);
+  // Held and drawn, it goes down where the button is let go.
+  read();
+  read([7]);
+  for (let i = 0; i < 10; i++) read([7], right);
+  read();
+  expect(heard()).toEqual(["pointerdown", "pointerup"]);
+  // Something else ended the line, like a mouse: the next press begins a new one.
+  read([7]);
+  read();
+  drawing = false;
+  read();
+  expect(heard()).toEqual(["pointerdown"]);
+  read([0]);
+  read();
+  expect(heard()).toEqual(["pointerdown"]);
+  read([1]);
+  read();
+  expect(heard()).toEqual(["pointercancel"]);
+  // Whoever leaves in the middle has put nothing down.
+  read([7]);
+  read();
+  pointer.leave();
+  expect(heard()).toEqual(["pointerdown", "pointercancel"]);
+  vi.unstubAllGlobals();
+});
+
+it("points into a room with the right stick and presses with the trigger", () => {
+  const sent = catchEvents();
+  let edits = false;
+  const pointer = createPadPointer(room(sent), undefined, () => edits);
   // The trigger that opened this place must be let go first.
   pointer.read(pad([7]), 0);
   expect(sent).toEqual([]);
