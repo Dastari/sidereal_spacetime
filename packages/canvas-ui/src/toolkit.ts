@@ -995,6 +995,12 @@ export class CanvasUI {
         this.invalidate();
         return;
       }
+      // A whole screen says what Enter does before anything is chosen, like Play.
+      if (confirm && this.modal && this.shortcut("Enter")) {
+        this.inputModality = "gamepad";
+        this.invalidate();
+        return;
+      }
     }
     if (
       !own &&
