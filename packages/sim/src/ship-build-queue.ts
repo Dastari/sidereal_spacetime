@@ -60,6 +60,7 @@ import {
   type VesselCommand,
   type VesselProfile,
 } from "./vessel-edit";
+import { UNDER_FLOOR } from "./vessel-lines";
 import { wallWords } from "./vessel-walls";
 
 export type ShipBuildMode = "instant" | "queue";
@@ -545,6 +546,7 @@ export function buildQueueSteps(
             : "install";
     const label = (() => {
       if (first.do === "look") return lookLabel(stepOrd.look ?? []);
+      if (first.do === "under-floor") return UNDER_FLOOR;
       if (first.do === "hull-add")
         return stepCommands.length > 1
           ? `${stepCommands.length} hull tiles`
@@ -626,6 +628,12 @@ export function buildQueueSteps(
       return undefined;
     })();
     const roomTarget: readonly [number, number] | undefined = (() => {
+      if (first.do === "under-floor") {
+        const [x0, y0, x1, y1] = prefabBounds(
+          nextDoc.volumes.map(volumeGeometry),
+        );
+        return [(x0 + x1) / 2, (y0 + y1) / 2];
+      }
       if (first.do === "wall" || first.do === "room-part")
         return [(first.a[0] + first.b[0]) / 2, (first.a[1] + first.b[1]) / 2];
       if (first.do === "room-stamp" || first.do === "room-move") {

@@ -75,7 +75,11 @@ import {
   crateInTheWork,
   type CrateAboard,
 } from "@sidereal/sim/ship-crates-aboard";
-import { sameRooms, shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
+import {
+  changesNothing,
+  shipOrder,
+  type ShipOrder,
+} from "@sidereal/sim/ship-order";
 import {
   isVoxelBreached,
   voxelToMetresCenter,
@@ -1427,15 +1431,7 @@ export function startShipBuildQueue(
   assertShipSizeAllowed(ctx, actor.id, design.sizeClass, after.sizeClass);
   berthFitAfter(db, shipId, after, catalog);
   const order = shipOrder(design, after, catalog);
-  if (
-    !order.goesIn.length &&
-    !order.comesOut.length &&
-    !order.moves.length &&
-    !Object.keys(order.needs).length &&
-    !Object.keys(order.left).length &&
-    sameRooms(design, after)
-  )
-    fail("Nothing would change");
+  if (changesNothing(order, design, after)) fail("Nothing would change");
   // Check storage compatibility up front before taking any materials.
   matchStorage(ctx, berthed, after);
 

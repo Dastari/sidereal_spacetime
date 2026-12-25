@@ -23,6 +23,7 @@ import {
   shipLookOf,
   type LookChange,
 } from "./ship-look";
+import { designLinesCost, sameLines } from "./vessel-lines";
 import { wallDifferences } from "./vessel-walls";
 
 type Bill = Record<string, number>;
@@ -41,6 +42,8 @@ export interface ShipOrder {
   renamed: { from: string; to: string }[];
   /** What is new about its look (#1493). */
   look?: LookChange[];
+  /** Pipes and cables under the floor are laid another way. */
+  lines?: true;
   /** Material of walls, floors, furniture and paint that is needed on top, and that is left over. */
   needs: Bill;
   left: Bill;
@@ -49,6 +52,20 @@ export interface ShipOrder {
 /** Rooms, walls and doors are as they were. */
 export const sameRooms = (a: ShipPrefabDocumentV1, b: ShipPrefabDocumentV1) =>
   JSON.stringify([a.rooms, a.edges]) === JSON.stringify([b.rooms, b.edges]);
+
+/** The yard would have nothing to do. */
+export const changesNothing = (
+  order: ShipOrder,
+  before: ShipPrefabDocumentV1,
+  after: ShipPrefabDocumentV1,
+) =>
+  !order.goesIn.length &&
+  !order.comesOut.length &&
+  !order.moves.length &&
+  !order.lines &&
+  !Object.keys(order.needs).length &&
+  !Object.keys(order.left).length &&
+  sameRooms(before, after);
 
 const samePlace = (a: VesselPiece, b: VesselPiece) =>
   a.at[0] === b.at[0] &&
@@ -100,6 +117,9 @@ export function shipOrder(
     shipMaterials(before, catalog).built,
     -1,
   );
+  addBill(change, designLinesCost(after, catalog.revision));
+  addBill(change, designLinesCost(before, catalog.revision), -1);
+  if (!sameLines(before, after)) order.lines = true;
   for (const [id, n] of Object.entries(change))
     if (n > 0) order.needs[id] = n;
     else order.left[id] = -n;
@@ -256,10 +276,17 @@ export function orderCommands(
 ): VesselCommand[] {
   const look = shipLookOf(after),
     build = withWalls(before, after, catalog, profile);
-  // Last, because the cockpit has to fit the finished bow and new tiles are painted along.
-  return lookChanges(shipLookOf(before), look).length
-    ? [...build, { do: "look", look }]
-    : build;
+  // Last, because the cockpit has to fit the finished bow and new tiles are painted along, and a
+  // line ends at machines that stand.
+  return [
+    ...build,
+    ...(sameLines(before, after)
+      ? []
+      : [{ do: "under-floor" as const, lines: after.serviceLines ?? null }]),
+    ...(lookChanges(shipLookOf(before), look).length
+      ? [{ do: "look" as const, look }]
+      : []),
+  ];
 }
 
 /** The walls and doors that were changed one by one (#1494). They come after the rest, or before

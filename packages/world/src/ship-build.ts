@@ -74,7 +74,11 @@ import {
 } from "@sidereal/sim/ship-exterior";
 import { ammoStore, ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
-import { sameRooms, shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
+import {
+  changesNothing,
+  shipOrder,
+  type ShipOrder,
+} from "@sidereal/sim/ship-order";
 import {
   editVessel,
   PLAYER_PROFILE,
@@ -146,7 +150,8 @@ type Row = Record<string, unknown>;
 type Point = readonly [number, number];
 
 const COMMON = "common";
-const COMMANDS_TEXT_MOST = 20_000;
+/** The lines under the floor of the largest plan alone take 13,000 letters. */
+const COMMANDS_TEXT_MOST = 40_000;
 /** Walking support of prefab decks above the deck datum (prefab-ship-authority.ts). */
 const STANDING_M = 6 / 32;
 const BODY_M = 0.3;
@@ -298,6 +303,9 @@ export function readOrder(
     }
     return id;
   };
+  /** The end of a line: a machine, or a pipe between decks. */
+  const node = (id: string) =>
+    id.startsWith("mount:") ? `mount:${known(id.slice(6))}` : id;
   return commands.map((c): VesselCommand => {
     switch (c.do) {
       case "place":
@@ -323,6 +331,14 @@ export function readOrder(
       case "look":
       case "wall":
         return c;
+      case "under-floor":
+        return {
+          ...c,
+          lines:
+            c.lines?.map((line) => ({
+              ...{ ...line, from: node(line.from), to: node(line.to) },
+            })) ?? null,
+        };
       default:
         return { ...c, id: known(c.id) };
     }
@@ -904,15 +920,7 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
   assertShipSizeAllowed(ctx, actor.id, design.sizeClass, after.sizeClass);
   berthFitAfter(db, shipId, after, catalog);
   const order = shipOrder(design, after, catalog);
-  if (
-    !order.goesIn.length &&
-    !order.comesOut.length &&
-    !order.moves.length &&
-    !Object.keys(order.needs).length &&
-    !Object.keys(order.left).length &&
-    sameRooms(design, after)
-  )
-    fail("Nothing would change");
+  if (changesNothing(order, design, after)) fail("Nothing would change");
   const storage = matchStorage(ctx, berthed, after);
 
   const quote = quoteShipOrder(order, {

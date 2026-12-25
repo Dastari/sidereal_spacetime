@@ -88,6 +88,7 @@ import {
   wallAt,
 } from "@sidereal/sim/vessel-edit";
 import { orderCommands } from "@sidereal/sim/ship-order";
+import { UNDER_FLOOR } from "@sidereal/sim/vessel-lines";
 import {
   wallUnitAt,
   wallWords,
@@ -1361,6 +1362,11 @@ export function createShipDesign(
       }
       return said;
     },
+    /** All pipes and cables under the floor; without any, the standard ones. */
+    setLines: ({ serviceLines }: ShipPrefabDocumentV1) =>
+      change(UNDER_FLOOR, [{ do: "under-floor", lines: serviceLines ?? null }]),
+    /** Why the lines have to stay as they are. */
+    linesLock: locks.find(({ lines }) => lines)?.why,
     /** The design as its keeper has it now; what is in the hand stays there. */
     take(document: ShipPrefabDocumentV1, wrong: readonly VesselProblem[]) {
       ship = document;

@@ -71,6 +71,7 @@ import {
   type PrefabMount,
   type PrefabMountTile,
   type PrefabRoom,
+  type PrefabServiceLine,
   type ShipPrefabDocumentV1,
   type VolumeGeometry,
 } from "@sidereal/content/ship-prefab";
@@ -89,6 +90,7 @@ import {
   type ShipLook,
 } from "./ship-look";
 import { bendAt } from "./structure/outline";
+import { withDesignLines } from "./vessel-lines";
 import { outsidePlan, vesselPlan } from "./vessel-plan";
 import {
   furnitureJumps,
@@ -169,6 +171,8 @@ export type VesselCommand =
     }
   /** Colours, lettering and cockpit, all of it (#1493). */
   | { do: "look"; look: ShipLook }
+  /** The pipes and cables under the floor, all of them; null for the standard ones. */
+  | { do: "under-floor"; lines: PrefabServiceLine[] | null }
   /** Remove one exterior hull tile (square, slope, or arc) outside rooms (#940). */
   | { do: "hull-remove"; cell: [number, number] }
   /** Stamp a predefined room onto free deck-0 hull tiles (#940). */
@@ -1231,6 +1235,13 @@ function readCommand(value: unknown): VesselCommand {
       if (!look) throw new Refused("command", LOOK_NOT_VALID);
       return { do: "look", look };
     }
+    case "under-floor": {
+      const { lines } = fields(value, ["do", "lines"]);
+      if (lines !== null && !Array.isArray(lines))
+        throw new Refused("command", "A line in the command is not valid");
+      // The reader of the design looks at every one of them.
+      return { do: "under-floor", lines: lines as PrefabServiceLine[] | null };
+    }
     default:
       throw new Refused("command", "There is no such command");
   }
@@ -2140,6 +2151,16 @@ function apply(w: Working, c: VesselCommand) {
         ...{ do: "room-restore", room: old, order, edges: [], pieces: [] },
         ...{ removeEdges: [door.id], replace: true, removeRoom: c.newId },
       });
+      return;
+    }
+    case "under-floor": {
+      const { serviceLines } = w.doc;
+      try {
+        w.doc = withDesignLines(w.doc, c.lines);
+      } catch (error) {
+        throw new Refused("lines", (error as Error).message);
+      }
+      undo({ do: "under-floor", lines: serviceLines ?? null });
       return;
     }
     case "walls-restore": {
