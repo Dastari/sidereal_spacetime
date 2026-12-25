@@ -496,40 +496,45 @@ export function createShopWindow(
     }
     sellQuantity = Math.max(1, Math.min(sellQuantity, cargo?.most ?? 1));
     const credits = cargo ? cargo.total(sellQuantity) : item.credits;
-    const actionsH = h + 14 + (several ? 150 : 0);
-    about.draw({ ...r, h: Math.max(80, r.h - actionsH) }, (page) => {
+    about.draw({ ...r, h: r.h - h - 14 }, (page) => {
+      // Where it lies and how many come first: they are what decides here.
+      let y = 0;
+      if (cargo) {
+        const { lines } = clampLines(ui, cargo.place, page.w - 4, 4, 14);
+        for (const text of lines) {
+          drawText(ui, text, page.x + 2, page.y + y + 2, {
+            size: 14,
+            color: item.refusal ? palette.gold : palette.muted,
+          });
+          y += 19;
+        }
+        y += 10;
+      }
+      if (several)
+        y +=
+          sellAmount.draw(
+            { x: page.x, y: page.y + y, w: page.w, h: 0 },
+            {
+              label: "How many",
+              value: sellQuantity,
+              max: cargo.most,
+              change: (n) => {
+                sellQuantity = n;
+                ui.invalidate();
+              },
+            },
+          ) + 14;
       const ref = { id: item.itemId, definitionId: item.definition.id };
       const card = itemCard(ui, item.definition, page.w, {
         icon: drawInventoryIcon,
         itemId: item.itemId,
         weapon: weaponDefinitionOf(ref),
       });
-      const at = { x: page.x, y: page.y, w: page.w, h: card.height };
+      const at = { x: page.x, y: page.y + y, w: page.w, h: card.height };
       drawSurface(ui, at, { kind: "raised" });
       card.draw(at);
-      if (!cargo) return { h: card.height };
-      const { lines } = clampLines(ui, cargo.place, page.w - 4, 4, 14);
-      lines.forEach((text, n) =>
-        drawText(ui, text, page.x + 2, page.y + card.height + 12 + n * 19, {
-          size: 14,
-          color: item.refusal ? palette.gold : palette.muted,
-        }),
-      );
-      return { h: card.height + 12 + lines.length * 19 };
+      return { h: y + card.height };
     });
-    if (several)
-      sellAmount.draw(
-        { x: r.x, y: r.y + r.h - actionsH + 8, w: r.w, h: 0 },
-        {
-          label: "How many",
-          value: sellQuantity,
-          max: cargo.most,
-          change: (n) => {
-            sellQuantity = n;
-            ui.invalidate();
-          },
-        },
-      );
     drawButton(
       ui,
       "shop-sell",
