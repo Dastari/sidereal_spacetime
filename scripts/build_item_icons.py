@@ -31,8 +31,8 @@ TILT = {"part_drone_frame": 42, "part_flight_controller": 40, "part_alloy_sheet"
 # Clear parts are left out of a picture, except where they hold the model together: the neck of a bottle.
 CLEAR = {"bilgefire"}
 # Held upright in the fist, but longer than they are tall in the bag: laid down with the top forward.
-LAID = {"baton", "flashlight", "wrench", "utility_cutter"}
-TYPES = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
+LAID = {"baton", "flashlight", "wrench", "utility_cutter", "legend_cb1_shearline"}
+TYPES = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 # Fittings that the wearer's colours never reach (packages/render/src/crew/crew-flightline.ts).
 FITTINGS = {"graphite": "#212038", "steel": "#8887a5", "ivory": "#edeaf9", "brass": "#ffc359", "signal": "#48cafa", "reflection": "#709be9"}
@@ -45,19 +45,23 @@ def wanted():
         import {INVENTORY_DEFINITIONS} from './packages/content/src/inventory';
         import {itemModel, wornModel} from './packages/content/src/item-models';
         import {gunItem} from './packages/content/src/gun-items';
+        import {shipPart} from './packages/content/src/ship-part-items';
+        import {shipCoverItem} from './packages/content/src/ship-covers';
         import {CREW_ITEMS} from './packages/content/src/crew-items';
         import {FIELD_ITEMS, crewStudyUrl} from './packages/content/src/crew-study';
         import {wornItemPalette} from './packages/render/src/crew/worn-item-view';
-        import {handheldPalette} from './packages/render/src/equipment/handheld-style';
+        import {handheldPalette, handheldStyle} from './packages/render/src/equipment/handheld-style';
         const out = {};
         for (const d of INVENTORY_DEFINITIONS) {
           const m = itemModel(d);
-          if (!m || out[m.key] || gunItem(d.id)) continue;  // Our own guns ship their own pictures.
+          // Guns: build_gun_icons.py. Ship parts travel in the crate, but the picture is not theirs.
+          if (!m || out[m.key] || gunItem(d.id) || shipPart(d.id) || shipCoverItem(d.id)) continue;
           const item = CREW_ITEMS.find(i => i.id === d.crewItemId);
           const cells = item ? item.grid : d;
           const worn = !m.item && wornModel(d);
           const palette = worn ? wornItemPalette(d, worn) : item && handheldPalette(item);
-          out[m.key] = {url: m.near, palette: palette ?? {}, cells: [cells.width, cells.height], ...(worn && {suit: palette.suit_primary})};
+          const style = item && handheldStyle(item);
+          out[m.key] = {url: m.near, palette: palette ?? {}, ...(style?.stripes && {bands: [style.stripes, style.family]}), cells: [cells.width, cells.height], ...(worn && {suit: palette.suit_primary})};
         }
         // Goods whose model came before their item (#1045).
         for (const [key, {files}] of Object.entries(FIELD_ITEMS.items))
@@ -80,10 +84,16 @@ def triangles(path):
         rows = np.ndarray((a["count"], c), t, data, at, (stride, t.itemsize))
         return rows / np.iinfo(t).max if a.get("normalized") and t != np.float32 else rows
 
-    out = []
+    out, posed = [], {}
+    # A folding stock is folded in the file and open in the hand.
+    for clip in g.get("animations", []):
+        for channel in clip["channels"] if clip["name"] == "deploy" else []:
+            i, how = channel["target"]["node"], channel["target"]["path"]
+            if g["nodes"][i]["name"] == "part.stock":
+                posed[i] = posed.get(i, {}) | {how: read(clip["samplers"][channel["sampler"]]["output"])[-1].tolist()}
 
     def walk(i, parent):
-        node = g["nodes"][i]
+        node = g["nodes"][i] | posed.get(i, {})
         x, y, z, w = node.get("rotation", [0, 0, 0, 1])
         m = np.eye(4)
         m[:3, :3] = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]) * np.array(node.get("scale", [1, 1, 1]))
@@ -92,7 +102,7 @@ def triangles(path):
         for p in g["meshes"][node["mesh"]]["primitives"] if "mesh" in node else []:
             at = p["attributes"]
             pos, nor = read(at["POSITION"]) @ m[:3, :3].T + m[:3, 3], read(at["NORMAL"]) @ m[:3, :3].T
-            shade = read(at["COLOR_0"])[:, 0] if "COLOR_0" in at else np.ones(len(pos))
+            shade = read(at["COLOR_0"])[:, :3] if "COLOR_0" in at else np.ones((len(pos), 3))
             tri = read(p["indices"]).reshape(-1, 3).astype(int)
             material = g["materials"][p["material"]]
             spans = material.get("extras", {}).get("crewPaint")
@@ -115,13 +125,39 @@ def linear(colour):
     return np.array([(int(colour[i:i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5)])
 
 
-def picture(key, path, palette, cells, turn_by=None, tilt=None, cell_px=CELL_PX):
+def bands(stripes, family, shell):
+    """The enamel bands round the standard guns (`styleHandheld` in packages/render/src/equipment/handheld-style.ts)."""
+    band = 40 if family in ("laser", "plasma") else 80
+    strip = [(band - 10 * i, band - 10 * i + (4 if i else 9), "#202c40") for i in range(stripes)] + [(band + 12, band + 16, "#ffb759")]
+
+    def paint(at):
+        there, colour, u = np.zeros(len(at), bool), np.zeros((len(at), 3)), at[:, 0] * 128
+        for left, right, c in strip:
+            here = (u >= left) & (u < right)
+            there |= here
+            colour[here] = linear(c) * linear(shell)
+        return there, colour
+
+    def pattern(parts):
+        out = {}
+        for k, p in enumerate(parts):
+            lo, hi = p[0].min((0, 1)), p[0].max((0, 1))
+            if p[3]["name"].startswith("slot:primary@") and hi[2] - lo[2] >= 0.12:
+                u = (hi[2] - p[0][..., 2] + 0.25 * (p[0][..., 1] - hi[1])) / (hi[2] - lo[2])
+                out[k] = (np.stack([u, u, u], -1), paint)
+        return out
+    return pattern
+
+
+def picture(key, path, palette, cells, turn_by=None, tilt=None, cell_px=CELL_PX, pattern=None, gleam=0.5):
     # What is lit behind a clear part is what reads at this size. Kept ones are drawn last, over the rest.
     parts = sorted((p for p in triangles(path) if key in CLEAR or "glass" not in p[3]["name"]), key=lambda p: "glass" in p[3]["name"])
     turn = spin("x", TILT.get(key, 14) if tilt is None else tilt) @ spin("z", -108 - (TURN.get(key, 0) if turn_by is None else turn_by)) @ spin("x", -90 if key in LAID else 0)
     axes = lambda v: np.stack([v[..., 0], -v[..., 2], v[..., 1]], -1) @ turn.T  # noqa: E731
     w, h = cells[0] * cell_px * SAMPLES, cells[1] * cell_px * SAMPLES
     placed = [axes(p[0]) * 32 for p in parts]
+    # What is painted on the shell: for each part, coordinates on it and what they say about a place.
+    marks = pattern(parts) if pattern else {}
     every = np.concatenate([p.reshape(-1, 3) for p in placed])
     lo, hi = every.min(0), every.max(0)
     mid, scale = (lo + hi) / 2, 0.9 * min(w / (hi[0] - lo[0]), h / (hi[2] - lo[2]))
@@ -129,7 +165,7 @@ def picture(key, path, palette, cells, turn_by=None, tilt=None, cell_px=CELL_PX)
     pane, clear = np.zeros((h, w, 3)), np.full((h, w), 1e9)
     unit = lambda v: np.array(v) / np.linalg.norm(v)  # noqa: E731
     key_light, fill = unit([-0.45, -0.65, 0.75]), unit([0.7, -0.5, 0.1])
-    for q, (_, normal, shade, material, paint) in zip(placed, parts):
+    for number, (q, (_, normal, shade, material, paint)) in enumerate(zip(placed, parts)):
         slot, pbr = (re.split("[:.]", material["name"]) + [""])[1].split("@")[0], material["pbrMetallicRoughness"]
         base, glow = np.array(pbr.get("baseColorFactor", [1, 1, 1, 1])[:3]), np.array(material.get("emissiveFactor", [0, 0, 0]))
         named = palette.get(SLOT.get(slot, slot))
@@ -142,7 +178,8 @@ def picture(key, path, palette, cells, turn_by=None, tilt=None, cell_px=CELL_PX)
         n, metal = axes(normal), pbr.get("metallicFactor", 0)
         light = 0.34 + 0.22 * n[..., 2] + 1.05 * np.clip(n @ key_light, 0, 1) + 0.3 * np.clip(n @ fill, 0, 1)
         spec = (0.55 if metal else 0.12) * np.clip(n @ unit(key_light + [0, -1, 0]), 0, 1) ** 18
-        lit = (base * (1 + 0.5 * metal)) * (light * shade)[..., None] + spec[..., None] + glow * 1.1
+        lamp, sheen = (1 + gleam * metal) * light[..., None] * shade, spec[..., None] + glow * 1.1
+        lit, mark = base * lamp + sheen, marks.get(number)
         x, y, z = (q[..., 0] - mid[0]) * scale + w / 2, h / 2 - (q[..., 2] - mid[2]) * scale, q[..., 1]
         area = (y[:, 1] - y[:, 2]) * (x[:, 0] - x[:, 2]) + (x[:, 2] - x[:, 1]) * (y[:, 0] - y[:, 2])
         for i in np.nonzero(np.abs(area) > 1e-6)[0]:
@@ -154,7 +191,11 @@ def picture(key, path, palette, cells, turn_by=None, tilt=None, cell_px=CELL_PX)
             t = 1 - u - v
             d, box = u * z[i, 0] + v * z[i, 1] + t * z[i, 2], np.s_[y0:y1 + 1, x0:x1 + 1]
             seen = (u >= -1e-6) & (v >= -1e-6) & (t >= -1e-6) & (d < (clear if slot == "glass" else depth)[box])
-            shown = (u[..., None] * lit[i, 0] + v[..., None] * lit[i, 1] + t[..., None] * lit[i, 2])[seen]
+            mix = lambda a: u[..., None] * a[i, 0] + v[..., None] * a[i, 1] + t[..., None] * a[i, 2]  # noqa: E731, B023
+            shown = mix(lit)[seen]
+            if mark:
+                there, paints = mark[1](mix(mark[0])[seen])
+                shown = np.where(there[:, None], paints * mix(lamp)[seen] + mix(sheen)[seen], shown)
             if slot == "glass":  # Only the nearest pane counts, so the order of its triangles does not matter.
                 clear[box][seen], pane[box][seen] = d[seen], shown
                 continue
@@ -181,7 +222,8 @@ def bake(job):
     key, spec = job
     name = key.removeprefix("item.")
     model = ROOT / "assets/runtime" / spec["url"].removeprefix("/assets/")
-    image = picture(name, model, spec["palette"], spec["cells"])
+    pattern = bands(*spec["bands"], spec["palette"]["suit_primary"]) if "bands" in spec else None
+    image = picture(name, model, spec["palette"], spec["cells"], pattern=pattern)
     OUT.mkdir(parents=True, exist_ok=True)
     image.save(OUT / f"{name}.png", optimize=True)
     pin = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()  # noqa: E731
