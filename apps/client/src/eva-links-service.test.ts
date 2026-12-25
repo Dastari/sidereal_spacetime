@@ -91,6 +91,14 @@ function setup() {
     issuedByYou: false,
   };
   const data = {
+    ownTalents: [] as { node: string }[],
+    ownRepairBays: [] as { shipId: string }[],
+    visibleSkillPacts: [] as {
+      kind: string;
+      shipId: string;
+      otherShipId: string;
+    }[],
+    visibleAbilityCues: [] as { characterId: string; ability: string }[],
     ownConstructionLocation: [] as {
       characterId: string;
       instanceId: string;
@@ -150,6 +158,7 @@ function setup() {
   };
   const reducers = {
     callShipTow: vi.fn(),
+    sendRepairDrones: vi.fn(),
     requestDockedBoarding: vi.fn(),
     acceptDockedBoardingRequest: vi.fn(),
     cancelDockedBoardingRequest: vi.fn(),
@@ -270,6 +279,27 @@ it("uses published facing collars and rechecks motion, actor authority and admis
   });
   data.visibleShipDescriptions[1].appearanceRevision++;
   expect(paint().buttons).toEqual([]);
+});
+
+it("a drone foreman sends the drones to the docked ship, and calls them back", async () => {
+  const { data, dock, paint, reducers } = setup();
+  data.ownTalents.push({ node: "drone-foreman" });
+  data.ownRepairBays.push({ shipId: "a" });
+  dock.state = "docked";
+  const offer = "Send your repair drones to Bravo";
+  expect(paint().buttons).not.toContain(offer);
+  data.visibleShipDockingLinks.push(dock);
+  await paint().get(offer)();
+  expect(reducers.sendRepairDrones).toHaveBeenCalledWith({ shipId: "b" });
+  data.visibleAbilityCues.push({ characterId: "me", ability: "drone-foreman" });
+  expect(paint().text).toContain("Waiting until the other owner says yes.");
+  data.visibleAbilityCues.length = 0;
+  data.visibleSkillPacts.push({
+    ...{ kind: "drone-foreman", shipId: "a", otherShipId: "b" },
+  });
+  expect(paint().buttons).not.toContain(offer);
+  await paint().get("Call back your repair drones")();
+  expect(reducers.sendRepairDrones).toHaveBeenLastCalledWith({ shipId: "" });
 });
 
 it("only lets the recipient accept and deduplicates active dock links from both views", async () => {

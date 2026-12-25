@@ -66,8 +66,8 @@ export function hullReach(doc: ShipPrefabDocumentV1) {
 /** The cable that takes somebody aboard. */
 const SCOOP_LINE = "#5fe3ff";
 /** A flat line one metre wide and long, from its own place along +Z. */
-function strip(scene: Scene) {
-  const mesh = new Mesh("ship-line", scene);
+function strip(scene: Scene, name: string) {
+  const mesh = new Mesh(name, scene);
   mesh.setVerticesData(
     VertexBuffer.PositionKind,
     [-0.5, 0, 0, 0.5, 0, 0, 0.5, 0, 1, -0.5, 0, 1],
@@ -244,7 +244,7 @@ export function createShipSkillFx(
           here.add(cue.key);
           let cable = lines.get(cue.key);
           if (!cable) {
-            cable = effect(strip(scene), SCOOP_LINE);
+            cable = effect(strip(scene, "scoop-cable"), SCOOP_LINE);
             lines.set(cue.key, cable);
           }
           // The far end comes in to the door.
@@ -320,7 +320,7 @@ export function createShipSkillFx(
         here.add(key);
         let line = lines.get(key);
         if (!line) {
-          line = strip(scene);
+          line = strip(scene, "ship-pact");
           lines.set(key, effect(line, PACT_LINES[kind]));
         }
         line.position.set(from.x, 0.15, from.z);

@@ -51,6 +51,16 @@ test("the burst blows away from where the ship goes, and a line joins ships whil
   expect(halo.getTotalVertices()).toBeGreaterThan(20);
   fx.update([{ ...guns, target: "locked" }], [], 10);
   expect(halo.visibility).toBe(0);
+  // Scoop: from the door to the person, and halfway through half as long. +Y of the ship is -Z.
+  const cable = {
+    ...{ key: "s", shipId: "own", ability: "scoop-cable", target: "2,1,2,13" },
+    ...{ startedMicros: 4_500_000n, untilMicros: 5_500_000n },
+  };
+  fx.update([cable], [], 10);
+  const rope = scene.getMeshByName("scoop-cable")!;
+  expect(rope.scaling.z).toBeCloseTo(6, 5);
+  expect(Math.cos(rope.rotation.y)).toBeCloseTo(-1, 5);
+  expect(rope.position.asArray()).toEqual([2, 1.1, -1]);
   ships.delete("mate");
   fx.update([], [pact], 10);
   expect([burst().length, line()]).toEqual([0, null]);
