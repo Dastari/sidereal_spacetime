@@ -46,7 +46,7 @@ it("draws the beam over the mouth of a bay apart, so that it can open with the r
   expect(drawn("beam", (id) => id === "h2")).toEqual([]);
 });
 
-it("keeps the roof edge of the silo hall out of the floor of the hangar above it (#931)", () => {
+it("keeps the wall of the silo hall out of the floor of the hangar above it (#931)", () => {
   const station = compileStation(KEYSTONE_PLAN),
     hangar = station.rooms.get("h1")!,
     xs = hangar.polygon.map(([x]) => x),
@@ -58,7 +58,7 @@ it("keeps the roof edge of the silo hall out of the floor of the hangar above it
     .filter(({ elevationM }) => elevationM < floor)
     .flatMap(({ at, turn, facade }) =>
       facade.parts
-        .filter(({ id }) => id.startsWith("facade.cornice."))
+        .filter(({ id }) => !/^facade\.(base|keel)\./.test(id))
         .map(({ at: start, length }) => start + length / 2)
         .filter(
           (d) =>
