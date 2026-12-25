@@ -40,6 +40,7 @@ import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
 import { shipLeftovers } from "@sidereal/sim/ship-build-contents";
 import {
   buildDroneSpecFor,
+  breakUpLargeParts,
   buildOrderMaterials,
   buildQueueSteps,
   repairQueueSteps,
@@ -2134,6 +2135,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   addBill(back, rounds);
   // Apply #981 scrap rule to any damaged components or hull tiles removed in this step.
   applyDamagedScrapRule(ctx, shipId, design, order, step, catalog, back);
+  if (!returnStationId) breakUpLargeParts(back);
 
   if (!returnStationId && Object.keys(back).length) {
     const fit = planContainerReturn(

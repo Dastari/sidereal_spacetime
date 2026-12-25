@@ -14,6 +14,7 @@ import {
 } from "./inventory";
 import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions";
 import {
+  isMadeOnly,
   SHIP_PART_DEFINITIONS,
   shipPart,
   shipPartSize,
@@ -84,10 +85,11 @@ describe("station shops", () => {
       true,
     );
     expect(shopOffers(weapons).some((o) => o.freight)).toBe(false);
-    // Every part fits a crate that exists, on its own. Only the jump drive waits at the exchange (#1203).
+    // Every part fits a crate that exists, on its own. Only the jump drive and what players make
+    // themselves wait at the exchange (#1203, #1435).
     const crate = CARGO_CONTAINER_SPECS["cargo-crate-large"];
     for (const part of SHIP_PART_DEFINITIONS) {
-      if (part.id === "part.warp-drive.lg") continue;
+      if (part.id === "part.warp-drive.lg" || isMadeOnly(part.id)) continue;
       expect(part.width, part.id).toBeLessThanOrEqual(crate.gridWidth);
       expect(part.height, part.id).toBeLessThanOrEqual(crate.gridHeight);
       expect(part.massKg, part.id).toBeLessThanOrEqual(crate.maxMassKg);
@@ -449,9 +451,10 @@ describe("ship parts in the shops (#917)", () => {
     planShops
       .filter((s) => shopOffers(s).some((o) => o.definitionId === id))
       .map((s) => s.id);
-  it("sells every part in exactly one shop, the big ones in the Ship Hall", () => {
+  it("sells every part in exactly one shop, the big ones in the Ship Hall, and the largest in none", () => {
     for (const { id } of SHIP_PART_DEFINITIONS)
-      expect(sellers(id), id).toHaveLength(1);
+      expect(sellers(id), id).toHaveLength(isMadeOnly(id) ? 0 : 1);
+    expect(isMadeOnly("part.ion-drive.lg")).toBe(true);
     expect(sellers("part.reactor.sm")).toEqual(["power"]);
     expect(sellers("part.reactor.md")).toEqual(["ship-hall"]);
     expect(sellers("part.ion-drive.md")).toEqual(["ship-hall"]);

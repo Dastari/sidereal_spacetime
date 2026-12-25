@@ -24,7 +24,7 @@ import {
   shipPartPrice,
 } from "./goods-prices";
 import { SHIP_AMMO_DEFINITIONS, shipAmmoPrice } from "./ship-ammunition";
-import { isShipFitting, shipPart } from "./ship-part-items";
+import { isMadeOnly, isShipFitting, shipPart } from "./ship-part-items";
 import { isContraband } from "./contraband";
 import { isFound } from "./never-made";
 import { needsShowroom } from "./ship-part-sizes";
@@ -148,6 +148,7 @@ const isShopModel = (d: InventoryDefinition) =>
   !OUTDATED.has(d.wardrobeId ?? "") &&
   !uniqueQuality(d.id) &&
   !d.id.startsWith("epic-") &&
+  !isMadeOnly(d.id) &&
   SHOP_SHAPES.has(arsenalPart(d)?.quality ?? "common");
 
 /** What the machines of a small production line are built from (#699). Ore, nickel

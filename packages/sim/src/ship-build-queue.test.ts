@@ -3,6 +3,7 @@ import { WREN_PLAN } from "@sidereal/content/prefabs";
 import { module } from "@sidereal/content/prefabs/builders";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
+  breakUpLargeParts,
   BUILD_DRONE_SPECS,
   buildDroneSceneState,
   buildDroneSpecFor,
@@ -264,5 +265,15 @@ describe("ship build queue timing and rules (#986)", () => {
       before,
       5,
     );
+  });
+
+  it("gives a large part back as its material where nothing can hold it (#1435)", () => {
+    const { "part.radiator.md": kept, ...material } = breakUpLargeParts({
+      ...{ "part.radiator.md": 1, "part.radiator.lg": 1 },
+    });
+    expect(kept).toBe(1);
+    expect(material["part.radiator.lg"]).toBeUndefined();
+    const kg = Object.values(material).reduce((sum, n) => sum + n, 0);
+    expect(kg).toBeGreaterThanOrEqual(catalog.get("radiator.lg")!.massKg);
   });
 });
