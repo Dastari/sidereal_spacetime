@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./interface-work": "./src/interface-work.ts",
     "./game-sound": "./src/game-sound.ts",
     "./ship-sound": "./src/ship-sound.ts",
     "./deck-rooms": "./src/interior-scope/deck-rooms.ts",

@@ -3,6 +3,7 @@ import {
   drawMarker,
   edgeLayout,
   markerBounds,
+  rangeLabel,
   type BearingMarker,
 } from "./edge-markers";
 import {
@@ -14,7 +15,7 @@ import {
   type TargetVitals,
   type TrackedMarker,
 } from "./target-reticle";
-import { flightHudPixels } from "./flight-diagnostics-hud";
+import { flightHudPixels, onlyReadingsDiffer } from "./flight-diagnostics-hud";
 import { createFlightDiagnostics } from "./flight-diagnostics";
 import {
   createNetworkDiagnostics,
@@ -73,6 +74,7 @@ import {
   drawPayload,
   payloadHeight,
   lockTarget,
+  nearestContact,
   overlayRevision,
   type FireActions,
   type FireOverlay,
@@ -1110,49 +1112,116 @@ export function createGameUI(
   // never for each cursor sample or intermediate turret angle.
   let overlay: FireOverlay | undefined;
   let helmAim: HelmAim | undefined;
+  /** What the marks under the panels show now, read with `frameRevision`.
+   * Nothing while a window or the map has the whole screen. */
+  let tracked: ReturnType<typeof bearings> | undefined;
+  /** On the way to a berth and at it the docking panel has the word. */
+  let readout = true;
+  /** Labels, tooltips and words that move with the world over the panels. */
+  let following = "";
+  const marksRevision = () => {
+    if (!tracked) return "";
+    const { framed, edge } = tracked;
+    const hatches = showHatches()
+      ? hatchRevision(actions.hatchGuidance?.() ?? [])
+      : "";
+    const fire = overlay && overlayRevision(overlay, ui.width, ui.height);
+    if (!framed.length && !edge.length && !hatches && !fire) return "";
+    const missile = state.shipHud?.fire?.missile;
+    return [
+      reticleRevision(framed, ui.width, ui.height),
+      ...[...framed, ...edge].map(
+        (m) =>
+          m.kind +
+          m.label +
+          rangeLabel(m.distance) +
+          m.lines?.join() +
+          m.vitals?.hull +
+          "," +
+          m.vitals?.shield,
+      ),
+      edge.map((p) => Math.round(p.x) + "," + Math.round(p.y)).join("|"),
+      hatches,
+      fire &&
+        [
+          fire,
+          readout,
+          missile?.variant,
+          missile?.target,
+          missile?.ready,
+          missile?.alone,
+        ].join() + instruments.map((r) => Object.values(r).map(Math.round)),
+    ].join(";");
+  };
+  ui.marks = {
+    revision: marksRevision,
+    draw() {
+      if (!tracked) return;
+      const { framed, edge } = tracked;
+      if (overlay)
+        drawEnvelope(
+          ui,
+          overlay,
+          state.shipHud?.fire?.missile,
+          framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
+          [...instruments, ...edge.map(markerBounds)],
+          readout,
+        );
+      for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
+      for (const marker of edge) drawMarker(ui, marker, marker.x, marker.y);
+      if (showHatches())
+        drawHatchGuidance(
+          ui,
+          actions.hatchGuidance?.() ?? [],
+          state.reducedMotion,
+        );
+    },
+  };
   ui.frameRevision = () => {
     helmAim = undefined;
     overlay = undefined;
+    tracked = undefined;
+    following = "";
     const revision = flightInfo.revision(state);
     const networkRevision = networkInfo.revision(state);
     if (networkRevision) return networkRevision;
     if (revision) return revision;
     if (factions.open || skills.open) return "";
     if (tactical.open) return tactical.revision();
-    const { framed, edge } = bearings();
+    if (!kitGallery.isOpen() && !actions.readService?.()) tracked = bearings();
     const talk = talking();
     const activeScene =
       state.hasActor && state.connected && !menu
         ? currentActions.scene?.()
         : undefined;
+    const berth = dockingState();
+    readout = !berth?.berthId || berth.phase === "hold";
     const cue =
-      dockingRevision(dockingState()) +
+      dockingRevision(berth) +
       warningRevision(warned()) +
       (activeScene
         ? `scene:${activeScene.title}:${Math.round(activeScene.fadeAlpha * 100)}:${Math.round(activeScene.progress * 100)}`
         : "") +
       (talk ? `talk:${talk.key}${talk.pending}${talk.connected}` : "") +
       noticeMeterRevision(noticedState()) +
-      speechRevision(speechNow()) +
-      ";" +
-      reticleRevision(framed, ui.width, ui.height) +
-      ";" +
-      edge.map((p) => Math.round(p.x) + "," + Math.round(p.y)).join("|") +
-      tipRevision() +
       // The seconds of a station's warning.
       (state.stationNotice?.kind === "attacker"
         ? stationWayNotice(state.stationNotice).text
         : "");
-    if (showHatches())
-      return cue + hatchRevision(actions.hatchGuidance?.() ?? []);
-    if (menu || kitGallery.isOpen() || actions.readService?.()) return "";
+    following = speechRevision(speechNow()) + tipRevision();
+    if (showHatches()) return cue;
+    if (menu || kitGallery.isOpen() || actions.readService?.()) {
+      following = "";
+      return "";
+    }
     const ground =
       state.interior && showGroundLabels
         ? groundLootRevision(actions.groundItems?.() ?? [])
         : "";
     const cycle = airlockStatus()?.cycle;
-    if (cycle) return tipRevision() + ground + "|" + airlockCountdown(cycle);
-    if (ground) return cue + ground;
+    following += ground;
+    if (cycle) return "|" + airlockCountdown(cycle);
+    if (ground) return cue;
     const banks = state.shipHud?.weapons;
     if (
       banks &&
@@ -1165,9 +1234,15 @@ export function createGameUI(
       overlay = currentActions.readOverlay?.();
       if (bank.count && !bank.blocked) helmAim = currentActions.readHelmAim?.();
     }
-    return (
-      cue + (helmAim ?? "") + overlayRevision(overlay, ui.width, ui.height)
-    );
+    return cue + (helmAim ?? "") + lockable(overlay);
+  };
+  ui.followRevision = () => following;
+  /** What the lock button of the missile panel says about the overlay. */
+  const lockable = (frame: FireOverlay | undefined) => {
+    const missile = state.shipHud?.fire?.missile;
+    if (!frame || !missile || missile.target) return "";
+    const id = nearestContact(frame, ui.width, ui.height);
+    return `;${id}:${frame.contacts.find((t) => t.id === id)?.refusal}`;
   };
   const talking = () =>
     state.hasActor && !menu && !inventory?.isOpen()
@@ -1432,7 +1507,10 @@ export function createGameUI(
             ...(state.isAdmin
               ? [
                   { label: "Revision", value: state.revision },
-                  { label: "Saved edit receipts", value: String(state.receipts) },
+                  {
+                    label: "Saved edit receipts",
+                    value: String(state.receipts),
+                  },
                 ]
               : []),
           ];
@@ -1462,6 +1540,10 @@ export function createGameUI(
   };
   /** Where the last paint put the readings, so ground labels stay clear. */
   let hudReadings: Rect | undefined;
+  /** The plate of the readings, when only that is painted again. */
+  let readingsPart: Rect | undefined;
+  /** In the last paint the tooltip stood down at the bars and moved them. */
+  let tipDocked = false;
   ui.draw = () => {
     if (
       inventory &&
@@ -1501,49 +1583,32 @@ export function createGameUI(
     }
     if (networkInfo.draw() || flightInfo.draw(state)) return;
     if (tactical.draw(state)) return;
-    const { framed, edge } = bearings();
     const berth = dockingState();
-    if (overlay && !menu && !inventory?.isOpen())
-      drawEnvelope(
-        ui,
-        overlay,
-        state.shipHud?.fire?.missile,
-        framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
-        [...instruments, ...edge.map(markerBounds)],
-        // On the way to a berth and at it the docking panel has the word.
-        !berth?.berthId || berth.phase === "hold",
-      );
-    for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
-    for (const marker of edge) drawMarker(ui, marker, marker.x, marker.y);
     const w = ui.width,
       h = ui.height,
       narrow = w < 700;
-    if (showHatches())
-      drawHatchGuidance(
-        ui,
-        actions.hatchGuidance?.() ?? [],
-        state.reducedMotion,
-      );
     contextNotice.draw(state.contextNotice, { x: 12, y: 64, w: w - 24 });
     // Floating inventory/character windows own their panel bounds, not the
     // uncovered world. Keyboard/gameplay remains blocked while they are open.
     ui.modal = menu || !state.hasActor || state.status !== "ready";
     if (showGroundLabels && !menu && state.interior)
-      drawGroundLoot(
-        ui,
-        actions.groundItems?.() ?? [],
-        (id) => currentActions.inventory?.transferItem?.(id, ""),
-        state.pending,
-        {
-          equip: currentActions.inventory?.equipItem
-            ? liveInventoryActions.equipItem
-            : undefined,
-          backpackEquipped: state.inventory?.items.some(
-            (i) => i.equipmentSlot === "back",
-          ),
-          avoid: hudReadings && [hudReadings],
-          appearance,
-        },
+      ui.follow(() =>
+        drawGroundLoot(
+          ui,
+          actions.groundItems?.() ?? [],
+          (id) => currentActions.inventory?.transferItem?.(id, ""),
+          state.pending,
+          {
+            equip: currentActions.inventory?.equipItem
+              ? liveInventoryActions.equipItem
+              : undefined,
+            backpackEquipped: state.inventory?.items.some(
+              (i) => i.equipmentSlot === "back",
+            ),
+            avoid: hudReadings && [hudReadings],
+            appearance,
+          },
+        ),
       );
     else dismissGroundLootMenu(ui);
     // Windows and modes open from their keys (Controls tab lists them) or the menu.
@@ -1828,6 +1893,10 @@ export function createGameUI(
                 : undefined,
       });
       hudReadings = readings;
+      // It grew or moved after all, so its surroundings change as well.
+      if (readingsPart && !visualStateEqual(readingsPart, readings))
+        ui.invalidate();
+      readingsPart = undefined;
       if (lock) drawAirlockStatus(ui, airlock, lock);
       const { stationLift, stationStaff } = state,
         shout = warned(),
@@ -1925,29 +1994,36 @@ export function createGameUI(
                 )
               : tip.rows,
           size = actionTipSize(ui, { ...tip, rows });
-        const at = drawActionTip(ui, "object-tip", {
-          ...tip,
-          rows,
-          anchor: tip.anchor && onUi(tip.anchor),
-          avoid: [
-            ...(tip.avoid ?? []).map(onUi),
-            ...(actions.faces?.() ?? []).flatMap(({ x, y, h }) =>
-              speechRoom({ x: x / ui.scale, y: y / ui.scale, h: h / ui.scale }),
-            ),
-            status,
-            bar,
-            ...(showCombat ? [weapon] : []),
-            ...(lock ? [airlock] : []),
-            ...(details ? [details] : []),
-          ],
-          bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
-          // Something nearby that is out of the picture keeps its key, down here.
-          dock: tip.brief
-            ? { ...interaction, h: narrow ? size.h : interaction.h }
-            : undefined,
-          // With a weapon up, a click is a shot.
-          passive: !!state.combat?.enabled && state.interior && !state.seated,
-          choose: (id) => currentActions.objectAction?.(id),
+        let at: Rect | undefined;
+        ui.follow(() => {
+          at = drawActionTip(ui, "object-tip", {
+            ...tip,
+            rows,
+            anchor: tip.anchor && onUi(tip.anchor),
+            avoid: [
+              ...(tip.avoid ?? []).map(onUi),
+              ...(actions.faces?.() ?? []).flatMap(({ x, y, h }) =>
+                speechRoom({
+                  x: x / ui.scale,
+                  y: y / ui.scale,
+                  h: h / ui.scale,
+                }),
+              ),
+              status,
+              bar,
+              ...(showCombat ? [weapon] : []),
+              ...(lock ? [airlock] : []),
+              ...(details ? [details] : []),
+            ],
+            bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
+            // Something nearby that is out of the picture keeps its key, down here.
+            dock: tip.brief
+              ? { ...interaction, h: narrow ? size.h : interaction.h }
+              : undefined,
+            // With a weapon up, a click is a shot.
+            passive: !!state.combat?.enabled && state.interior && !state.seated,
+            choose: (id) => currentActions.objectAction?.(id),
+          });
         });
         tipAt = at;
         if (
@@ -1984,19 +2060,24 @@ export function createGameUI(
       );
       const placedBubbles: Rect[] = [];
       for (const bubble of speechNow()) {
-        const box = drawSpeechBubble(ui, bubble, {
-          bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
-          avoid: [
-            ...(tipAt ? [tipAt] : []),
-            ...(vaulting ? [vault] : []),
-            ...(details ? [details] : []),
-            ...faceRects,
-            ...placedBubbles,
-          ],
+        let box: Rect | undefined;
+        ui.follow(() => {
+          box = drawSpeechBubble(ui, bubble, {
+            bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
+            avoid: [
+              ...(tipAt ? [tipAt] : []),
+              ...(vaulting ? [vault] : []),
+              ...(details ? [details] : []),
+              ...faceRects,
+              ...placedBubbles,
+            ],
+          });
         });
         if (box) placedBubbles.push(box);
       }
     }
+    if (docked || tipDocked) ui.followWhole();
+    tipDocked = !!docked;
     if (medkit)
       drawMedkitHud(ui, weapon, state.inventory?.medkit, {
         cancel: actions.cancelMedkit,
@@ -2447,7 +2528,6 @@ export function createGameUI(
         });
       }
     }
-    const placed = String(instruments.map((r) => Object.values(r)));
     instruments = state.hasActor
       ? [
           topHud.vessel,
@@ -2462,12 +2542,6 @@ export function createGameUI(
           ...(questPanel ? [questPanel] : []),
         ]
       : [];
-    // The markers and the aim readout above were placed around the panels of the last frame.
-    if (
-      (edge.length || overlay) &&
-      placed !== String(instruments.map((r) => Object.values(r)))
-    )
-      ui.invalidate();
     if (menu) {
       const underneath = ui.hits.length;
       drawSystemMenu();
@@ -2631,8 +2705,7 @@ export function createGameUI(
     invalidate: () => ui.invalidate(),
     /** The game goes on while another tool has the screen. */
     setVisible(visible: boolean) {
-      if (ui.layer) ui.layer.isEnabled = visible;
-      ui.invalidate();
+      ui.setVisible(visible);
     },
     paintMetrics(): CanvasUIPaintMetrics {
       const metrics = ui.paintMetrics?.();
@@ -2644,6 +2717,9 @@ export function createGameUI(
               skippedUnchanged,
             ),
             textureUploads: metrics.textureUploads,
+            markPaints: metrics.markPaints,
+            uploadedBytes: metrics.uploadedBytes,
+            paintMs: metrics.paintMs,
           }
         : {
             repaints: 0,
@@ -2673,6 +2749,13 @@ export function createGameUI(
       const stateEqual = normalFlight
         ? visualStateEqual(flightHudPixels(prev), flightHudPixels(next))
         : visualStateEqual(prev, next);
+      const readingsOnly =
+        normalFlight &&
+        !stateEqual &&
+        !!hudReadings &&
+        !flightInfo.open &&
+        !networkInfo.open &&
+        onlyReadingsDiffer(prev, next);
       const actionsEqual =
         nextActions === undefined || visualStateEqual(prevActions, nextActions);
       const serviceChanged = activeActions.readService?.() !== lastService;
@@ -2722,6 +2805,17 @@ export function createGameUI(
       if (state.shipName !== draftSource) {
         draftSource = state.shipName;
         shipDraft = draftSource;
+      }
+      if (
+        readingsOnly &&
+        actionsEqual &&
+        !serviceChanged &&
+        !graphicsExternalChanged
+      ) {
+        // The rim of the plate is drawn up to three units outside of it.
+        const { x, y, w, h } = (readingsPart = hudReadings!);
+        ui.invalidatePart({ x: x - 4, y: y - 4, w: w + 8, h: h + 8 });
+        return;
       }
       change();
     },

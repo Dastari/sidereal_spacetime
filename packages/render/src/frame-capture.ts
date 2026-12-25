@@ -11,6 +11,7 @@ import {
   sanitizeSessionResourceSnapshot,
   type SessionResourceSnapshot,
 } from "./session-resources";
+import { interfaceWork, type InterfaceWork } from "./interface-work";
 import {
   readVisibleWork,
   watchRenderPasses,
@@ -24,6 +25,12 @@ export interface CaptureControls {
   json(): string | undefined;
   download(): void;
 }
+const heapMB = () => {
+  const { memory } = performance as Performance & {
+    memory?: { usedJSHeapSize: number };
+  };
+  return memory && memory.usedJSHeapSize / 1e6;
+};
 const round = (v: number) => Math.round(v * 100) / 100;
 type Frame = Record<string, number | undefined> & { atMs: number };
 function stats(values: number[]) {
@@ -57,6 +64,9 @@ export function summarizeFrames(frames: Frame[]) {
       cpuMs: mean("cpuMs"),
       gpuMs: mean("gpuMs"),
       draws: mean("draws"),
+      interfaceMs: mean("interfaceMs"),
+      interfaceSentKB: mean("interfaceSentKB"),
+      heapMB: mean("heapMB"),
       flightHolds: bucket.filter((f) => f.flightHeld === 1).length,
     };
   });
@@ -152,6 +162,22 @@ export function createFrameCapture(
     getGPUFrameTimeCounter?: () => { count: number; current: number };
   };
   let gpuCount = 0;
+  let drawn: InterfaceWork | undefined;
+  /** What the interface did since the last frame. The mean of the paints is
+   * the share of frames with one. */
+  const interfaceSince = () => {
+    const now = interfaceWork.get(scene)?.(),
+      last = drawn;
+    drawn = now;
+    if (!now || !last) return {};
+    const since = (k: keyof InterfaceWork) => (now[k] ?? 0) - (last[k] ?? 0);
+    return {
+      interfaceMs: since("paintMs"),
+      interfacePaints: since("repaints"),
+      interfaceMarkPaints: since("markPaints"),
+      interfaceSentKB: since("uploadedBytes") / 1000,
+    };
+  };
   let passes: ReturnType<typeof watchRenderPasses> | undefined;
   let work: VisibleWork | undefined;
   let hidden = false;
@@ -177,7 +203,7 @@ export function createFrameCapture(
     frames = [];
   };
   function complete() {
-    const drawn = passes?.stop();
+    const seen = passes?.stop();
     passes = undefined;
     try {
       const info = (
@@ -213,7 +239,7 @@ export function createFrameCapture(
           : "unavailable",
         devicePixelRatio: globalThis.devicePixelRatio ?? 1,
         ...summarizeFrames(frames),
-        passes: drawn,
+        passes: seen,
         visibleAtStart: work,
         visibleAtEnd: readVisibleWork(scene),
         start: before,
@@ -252,6 +278,7 @@ export function createFrameCapture(
       i.captureAnimationsTime = true;
       i.captureRenderTime = true;
       gpuCount = gpu.getGPUFrameTimeCounter?.().count ?? 0;
+      drawn = interfaceWork.get(scene)?.();
       begin = performance.now();
       timer = setTimeout(complete, CAPTURE_MS);
     },
@@ -300,6 +327,9 @@ export function createFrameCapture(
         draws: i.drawCallsCounter.current,
         activeMeshes: scene.getActiveMeshes().length,
         indices: scene.getActiveIndices(),
+        ...interfaceSince(),
+        // A drop of it in a slow frame is the browser clearing memory.
+        heapMB: heapMB(),
         flightAgeMs: flight?.ageMs,
         flightBufferMs: flight?.bufferMs,
         flightTargetMs: flight?.targetMs,

@@ -151,5 +151,5 @@ export function drawHatchGuidance(
     });
   }
   // Use the normal HUD cadence, without forcing projection changes every frame.
-  if (animating) ui.invalidate();
+  if (animating) ui.invalidateMarks();
 }
