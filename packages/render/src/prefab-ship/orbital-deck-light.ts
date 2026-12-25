@@ -60,6 +60,43 @@ const isRoomFitting = (piece: string) =>
   piece.startsWith("module.console.") ||
   piece === "module.crew-bunk.sm";
 
+/** Where the feet of machines are, for the shade below them. */
+function standing(
+  mesh: Mesh,
+  ranges: readonly AuthoredRange[],
+  into: Map<string, Surface>,
+) {
+  const own = ranges.filter(
+    (r) =>
+      r.indexCount &&
+      r.object.startsWith("mount:") &&
+      !isRoomFitting(r.piece) &&
+      !/^(wall|floor|roof|hull|glass)$/.test(r.role),
+  );
+  if (!own.length) return;
+  const at = mesh.getVerticesData("position"),
+    indices = mesh.getIndices();
+  if (!at || !indices) return;
+  for (const { object, indexStart, indexCount } of own) {
+    let s = into.get(object);
+    for (let j = indexStart; j < indexStart + indexCount; j++) {
+      const i = indices[j]! * 3,
+        y = at[i + 1]!;
+      if (y < floor - 0.05 || y > floor + 0.19) continue;
+      const [x, z] = [at[i]!, at[i + 2]!];
+      if (!s)
+        into.set(
+          object,
+          (s = { x0: x, x1: x, z0: z, z1: z, top: floor, wall: false }),
+        );
+      s.x0 = Math.min(s.x0, x);
+      s.x1 = Math.max(s.x1, x);
+      s.z0 = Math.min(s.z0, z);
+      s.z1 = Math.max(s.z1, z);
+    }
+  }
+}
+
 export function bindCabinLens(
   mesh: Mesh,
   material: PBRMaterial,
@@ -102,6 +139,8 @@ export function bakeOrbitalDeckLighting(
   const lamps: Lamp[] = [...(cabin?.lamps ?? [])];
   // Identify the inside of every fitted hull plate in the same coordinate
   // system as its clipped vertices. The outside shares both lamp materials.
+  /** What stands on the deck without taking part in the light of its room. */
+  const machines = new Map<string, Surface>();
   const planes = new Map<
     string,
     { x: number; z: number; nx: number; nz: number }
@@ -130,6 +169,7 @@ export function bakeOrbitalDeckLighting(
   for (const mesh of meshes) {
     const ranges = mesh.metadata.authoredStudy
       .placementRanges as AuthoredRange[];
+    standing(mesh, ranges, machines);
     const shell = planes.size > 0 && ranges.some((r) => planes.has(r.object));
     const wall = shell || ranges.every((r) => r.role === "wall");
     const deck = ranges.every(
@@ -388,5 +428,5 @@ export function bakeOrbitalDeckLighting(
       ours.add(mesh);
     }
   }
-  return Array.from(surfaces.values()).filter((s) => !s.wall);
+  return [...surfaces.values(), ...machines.values()].filter((s) => !s.wall);
 }
