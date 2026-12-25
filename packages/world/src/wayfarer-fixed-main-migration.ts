@@ -1,5 +1,6 @@
 /** One bounded server-owned correction of existing authored fixed-nozzle installations.
  * Uses the normal dirty queue; never replaces a ship or edits its pinned hardware. */
+import { flightPart } from "./ship-parts-kept";
 import { dropJets } from "./shown-figures";
 import type { Infer } from "spacetimedb/server";
 import type { constructionInstance } from "./construction-tables";
@@ -57,7 +58,7 @@ export function queueWayfarerFixedMainCorrection(
   shipId: string,
   timestamp: bigint,
 ): boolean {
-  const binding = db.constructionFlightBinding.shipId.find(shipId);
+  const binding = flightPart(db, "constructionFlightBinding", shipId);
   if (
     !binding ||
     binding.lifecycle !== "active" ||

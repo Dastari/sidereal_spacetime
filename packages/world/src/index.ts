@@ -27,6 +27,7 @@ import {
   shipAutopilot,
 } from "./ship-autopilot-tables";
 import { shipRestOf, wakeShip, wakeShipAir } from "./ship-rest";
+import { flightFittings, flightPart, shipPlan } from "./ship-parts-kept";
 import { rememberingRows } from "./step-memory";
 import { refreshSignals } from "./scanner-signals";
 import { syncShipPlacesWithMotions } from "./ship-place";
@@ -214,7 +215,7 @@ import {
   beginConstructionFlightReview,
   returnConstructionFlightReview,
 } from "./construction-flight-review";
-import { resolveShipFlightDefinition } from "./construction-flight-resolver";
+import { keptFlightDefinition } from "./construction-flight-resolver";
 import {
   compileDirtyFlights,
   markFlightDirty,
@@ -2321,7 +2322,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     // constructionFlightCompiled (~19 kB) rows across hooks (#361).
     const instanceOf = (shipId: string) => {
       if (!instanceCache.has(shipId))
-        instanceCache.set(shipId, ctx.db.constructionInstance.id.find(shipId));
+        instanceCache.set(shipId, shipPlan(ctx.db, shipId));
       return instanceCache.get(shipId);
     };
     const bindingCache = new Map<
@@ -2332,7 +2333,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (!bindingCache.has(shipId))
         bindingCache.set(
           shipId,
-          ctx.db.constructionFlightBinding.shipId.find(shipId),
+          flightPart(ctx.db, "constructionFlightBinding", shipId),
         );
       return bindingCache.get(shipId);
     };
@@ -2344,22 +2345,15 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (!compiledCache.has(shipId))
         compiledCache.set(
           shipId,
-          ctx.db.constructionFlightCompiled.shipId.find(shipId),
+          flightPart(ctx.db, "constructionFlightCompiled", shipId),
         );
       return compiledCache.get(shipId);
     };
-    const fittingsCache = new Map<
-      string,
-      ReturnType<
-        typeof ctx.db.constructionFlightFitting.by_ship.filter
-      > extends Iterable<infer R>
-        ? R[]
-        : never
-    >();
+    const fittingsCache = new Map<string, ReturnType<typeof flightFittings>>();
     const fittingsOf = (shipId: string) => {
       let list = fittingsCache.get(shipId);
       if (!list) {
-        list = [...ctx.db.constructionFlightFitting.by_ship.filter(shipId)];
+        list = flightFittings(ctx.db, shipId);
         fittingsCache.set(shipId, list);
       }
       return list;
@@ -2572,7 +2566,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           }),
         definitionForShip: (shipId) => {
           const hasDirty = ctx.db.constructionFlightDirty.count() > 0n;
-          return resolveShipFlightDefinition(
+          return keptFlightDefinition(
             {
               binding: (sid) => bindingOf(sid),
               constructionInstanceExists: (sid) => !!instanceOf(sid),

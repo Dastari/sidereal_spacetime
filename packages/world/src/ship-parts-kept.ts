@@ -1,6 +1,7 @@
 /**
  * Rows of a ship that change only when something is built, damaged or switched, kept from one world step
- * to the next (#616). A step read the 25 device rows of every flying ship to learn that none had changed.
+ * to the next (#616). A step read the plan of every flying ship (56 KB), its compiled flight (22 KB), its
+ * 25 devices and its 20 engines to learn that none had changed.
  *
  * A row in `view_mark` says which version of these rows counts: every write goes through this file and
  * moves the mark, so a step reads one small row for each ship. Marks are never used twice, also not after
@@ -21,17 +22,22 @@ type MarkDb = Partial<Pick<Db, "viewMark">>;
 
 const KEYS = {
   shipPowerDevice: "id",
+  constructionFlightFitting: "id",
+  constructionFlightBinding: "shipId",
+  constructionFlightCompiled: "shipId",
 } as const satisfies Partial<Record<keyof Db, string>>;
 type PartTable = keyof typeof KEYS;
-type PartRow<T extends PartTable> = Parameters<Db[T]["insert"]>[0];
+/** The plan of a ship is written by construction-instance-head.ts, which notes it. */
+type KeptTable = PartTable | "constructionInstance";
+type PartRow<T extends KeptTable> = Parameters<Db[T]["insert"]>[0];
 
 interface Kept {
   mark: bigint;
   /** The step that reads everything again. */
   until: number;
-  rows: Map<PartTable, readonly object[]>;
+  rows: Map<KeptTable, readonly object[]>;
   /** What an expired entry held: the same rows again stay the same objects. */
-  before?: ReadonlyMap<PartTable, readonly object[]>;
+  before?: ReadonlyMap<KeptTable, readonly object[]>;
 }
 const AGAIN = Number(REST_SAFETY_INTERVAL_TICKS);
 const kept = new Map<string, Kept>();
@@ -67,50 +73,57 @@ export function notePartRow(
   table: string,
   row: Record<string, unknown>,
 ) {
-  if (table in KEYS) noteShipParts(db, String(row.shipId));
+  if (table === "constructionInstance") noteShipParts(db, String(row.id));
+  else if (table in KEYS) noteShipParts(db, String(row.shipId));
 }
 
-type Writer<T extends PartTable> = Record<string, unknown> & {
-  insert(row: PartRow<T>): PartRow<T>;
+type Writes<T extends PartTable> = {
+  readonly [K in T]: { insert(row: PartRow<T>): unknown };
 };
-type Key = { update(row: object): unknown; delete(id: string): unknown };
+const keyOf = (db: object, table: PartTable) =>
+  (db as Record<string, Record<string, object>>)[table][KEYS[table]] as {
+    update(row: object): unknown;
+    delete(id: string): unknown;
+  };
 export function insertPart<T extends PartTable>(
-  db: Pick<Db, T>,
+  db: Writes<T>,
   table: T,
   row: PartRow<T>,
 ) {
   noteShipParts(db, row.shipId);
-  return (db[table] as unknown as Writer<T>).insert(row);
+  db[table].insert(row);
 }
 export function updatePart<T extends PartTable>(
-  db: Pick<Db, T>,
+  db: { readonly [K in T]: object },
   table: T,
   row: PartRow<T>,
 ) {
   noteShipParts(db, row.shipId);
-  ((db[table] as unknown as Writer<T>)[KEYS[table]] as Key).update(row);
+  keyOf(db, table).update(row);
 }
 export function deletePart<T extends PartTable>(
-  db: Pick<Db, T>,
+  db: { readonly [K in T]: object },
   table: T,
   row: PartRow<T>,
 ) {
   noteShipParts(db, row.shipId);
-  ((db[table] as unknown as Writer<T>)[KEYS[table]] as Key).delete(
-    (row as unknown as Record<string, string>)[KEYS[table]],
+  keyOf(db, table).delete(
+    (row as Record<string, unknown>)[KEYS[table]] as string,
   );
 }
 
+const same = (a: unknown, b: unknown) =>
+  Object.is(a, b) || !!(a as { isEqual?(b: unknown): boolean })?.isEqual?.(b);
 const sameRows = (a: readonly object[], b: readonly object[]) =>
   a.length === b.length &&
   a.every((row, i) =>
-    Object.entries(b[i]).every(
-      ([key, value]) => (row as Record<string, unknown>)[key] === value,
+    Object.entries(b[i]).every(([key, value]) =>
+      same((row as Record<string, unknown>)[key], value),
     ),
   );
 /** `read` says which rows of `table` this ship has. A world step takes them from the last one while the
  * mark stands; anybody else always reads. The rows are frozen, and the same list means unchanged rows. */
-export function shipParts<T extends PartTable>(
+export function shipParts<T extends KeptTable>(
   db: object,
   shipId: string,
   table: T,
@@ -137,15 +150,49 @@ export function shipParts<T extends PartTable>(
     step.set(shipId, entry);
   }
   if (!entry) return [...read()];
-  let rows = entry.rows.get(table) as readonly PartRow<T>[] | undefined;
-  if (!rows) {
-    rows = [...read()].map((row) => Object.freeze(row));
-    const before = entry.before?.get(table);
-    if (before && sameRows(before, rows))
-      rows = before as readonly PartRow<T>[];
-    else if (before)
-      console.warn(`[ship-parts] ${table} of ${shipId} changed without a mark`);
-    entry.rows.set(table, Object.freeze(rows));
-  }
+  const had = entry.rows.get(table);
+  if (had) return had as readonly PartRow<T>[];
+  let rows: readonly PartRow<T>[] = Object.freeze([...read()]);
+  for (const row of rows) Object.freeze(row);
+  const before = entry.before?.get(table) as typeof rows | undefined;
+  if (before && sameRows(before, rows)) rows = before;
+  else if (before)
+    console.warn(`[ship-parts] ${table} of ${shipId} changed without a mark`);
+  entry.rows.set(table, rows);
   return rows;
 }
+/** Who holds the ship's flight computer, or what its hull and engines weigh and push. */
+export const flightPart = <
+  T extends "constructionFlightBinding" | "constructionFlightCompiled",
+>(
+  db: {
+    readonly [K in T]: {
+      shipId: { find(id: string): PartRow<T> | null | undefined };
+    };
+  },
+  table: T,
+  shipId: string,
+): PartRow<T> | null =>
+  shipParts(db, shipId, table, () => {
+    const row = db[table].shipId.find(shipId);
+    return row ? [row] : [];
+  })[0] ?? null;
+/** The ship as it is built, with its whole plan: about 56 KB. */
+export const shipPlan = (
+  db: object,
+  shipId: string,
+): PartRow<"constructionInstance"> | null =>
+  shipParts(db, shipId, "constructionInstance", () => {
+    const row = (
+      db as Pick<Db, "constructionInstance">
+    ).constructionInstance.id.find(shipId);
+    return row ? [row] : [];
+  })[0] ?? null;
+/** The engines, thrusters and computers built into a ship. */
+export const flightFittings = (
+  db: Pick<Db, "constructionFlightFitting">,
+  shipId: string,
+) =>
+  shipParts(db, shipId, "constructionFlightFitting", () =>
+    db.constructionFlightFitting.by_ship.filter(shipId),
+  );

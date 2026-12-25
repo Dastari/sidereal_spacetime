@@ -1,3 +1,4 @@
+import { updatePart } from "./ship-parts-kept";
 import { Range, type InferSchema, type ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import { markShipFlightDirty } from "./construction-flight-dirty";
@@ -110,12 +111,12 @@ export function consumeFlightDamage(
         appliedLossFraction > event.lossFraction
       )
         throw Error("Invalid legacy damage correction");
-      ctx.db.constructionFlightFitting.id.update({
+      updatePart(ctx.db, "constructionFlightFitting", {
         ...fitting,
         availability: fitting.availability * (1 - appliedLossFraction),
         revision: fitting.revision + 1n,
       });
-      ctx.db.constructionFlightBinding.shipId.update({
+      updatePart(ctx.db, "constructionFlightBinding", {
         ...binding,
         revision: binding.revision + 1n,
       });

@@ -15,6 +15,7 @@
  * Structure hits (walls, hull, glass, hatches) are recorded on the impact row only: prefab ships
  * have no pressure/breach model, and per-tile hull hp is deferred.
  */
+import { flightPart, updatePart } from "./ship-parts-kept";
 import { weaponPassesOver } from "./developer-safety";
 import { stationDeckOf } from "./station-visit";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
@@ -874,7 +875,9 @@ export function stepDamage(ctx: Context) {
   }
   const tick = now / 50_000n;
   for (const [shipId, damage] of ships) {
-    const fitted = ctx.db.constructionFlightBinding?.shipId.find(shipId),
+    const fitted =
+        ctx.db.constructionFlightBinding &&
+        flightPart(ctx.db, "constructionFlightBinding", shipId),
       state = `${fitted?.instanceRevision}/${fitted?.revision}/${damage}`;
     if (
       SETTLED_DAMAGE.get(shipId) === state &&
@@ -964,13 +967,13 @@ export function setMountAvailability(
       (f.kind !== "actuator" && f.kind !== "computer")
     )
       continue;
-    db.constructionFlightFitting.id.update({
+    updatePart(db, "constructionFlightFitting", {
       ...f,
       availability,
       revision: f.revision + 1n,
     });
   }
-  db.constructionFlightBinding.shipId.update({
+  updatePart(db, "constructionFlightBinding", {
     ...binding,
     revision: binding.revision + 1n,
   });

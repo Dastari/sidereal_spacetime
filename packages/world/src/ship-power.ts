@@ -1,4 +1,9 @@
-import { deletePart, insertPart, updatePart } from "./ship-parts-kept";
+import {
+  deletePart,
+  insertPart,
+  shipPlan,
+  updatePart,
+} from "./ship-parts-kept";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { pushedParts } from "./ability-state";
 import { prepareRepairBays } from "./repair-bay";
@@ -526,7 +531,7 @@ function restoreKnownLegacyDerating(
         event.sourceEventId?.startsWith(`combat-damage:${shipId}:`) !== true
       )
         continue;
-      ctx.db.constructionFlightFitting.id.update({
+      updatePart(ctx.db, "constructionFlightFitting", {
         ...f,
         availability: actual,
         revision: f.revision + 1n,
@@ -538,7 +543,7 @@ function restoreKnownLegacyDerating(
   }
   const binding = ctx.db.constructionFlightBinding.shipId.find(shipId);
   if (corrected && binding)
-    ctx.db.constructionFlightBinding.shipId.update({
+    updatePart(ctx.db, "constructionFlightBinding", {
       ...binding,
       revision: binding.revision + 1n,
     });
@@ -797,13 +802,10 @@ export function stepShipPower(
     let instance: ReturnType<Db["constructionInstance"]["id"]["find"]>;
     if (instanceCache) {
       if (!instanceCache.has(motion.shipId))
-        instanceCache.set(
-          motion.shipId,
-          ctx.db.constructionInstance.id.find(motion.shipId),
-        );
+        instanceCache.set(motion.shipId, shipPlan(ctx.db, motion.shipId));
       instance = instanceCache.get(motion.shipId) ?? null;
     } else {
-      instance = ctx.db.constructionInstance.id.find(motion.shipId);
+      instance = shipPlan(ctx.db, motion.shipId);
     }
     const binding =
       instance &&

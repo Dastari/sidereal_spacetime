@@ -1,3 +1,4 @@
+import { insertPart, updatePart } from "./ship-parts-kept";
 import { dropJets } from "./shown-figures";
 import { wakeShipFlight } from "./ship-rest";
 import { Range, type Infer } from "spacetimedb/server";
@@ -153,8 +154,8 @@ export function compileShipFlight(
     wakeShipFlight(db, shipId);
     if (old?.status !== row.status || old.actuatorsJson !== row.actuatorsJson)
       dropJets(db, shipId);
-    if (old) db.constructionFlightCompiled.shipId.update(row);
-    else db.constructionFlightCompiled.insert(row);
+    if (old) updatePart(db, "constructionFlightCompiled", row);
+    else insertPart(db, "constructionFlightCompiled", row);
     report.changed++;
   }
   db.constructionFlightDirty.shipId.delete(shipId);
