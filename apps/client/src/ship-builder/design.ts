@@ -78,8 +78,18 @@ import {
   type VesselProfile,
   canPlaceOnRoof,
   roofMountCells,
+  roomOnTile,
   type RoofMount,
+  VESSEL_COMMANDS_MAX,
+  wallAt,
 } from "@sidereal/sim/vessel-edit";
+import { orderCommands } from "@sidereal/sim/ship-order";
+import {
+  wallUnitAt,
+  wallWords,
+  type WallKind,
+  type WallPoint,
+} from "@sidereal/sim/vessel-walls";
 import {
   brokenLock,
   pieceLock,
@@ -113,11 +123,32 @@ export const roomStampIdFromTool = (what: string): string | undefined =>
     : undefined;
 export const isRoomTool = (what: string) => what.startsWith(ROOM_STAMP_PREFIX);
 
+/** One wall or door at a time (#1494). R changes what the tool does, see `wallPlan`. */
+export const WALL_TOOLS = {
+  "__wall-door__": "door",
+  "__wall-open__": "open",
+  "__wall-wall__": "wall",
+} as const satisfies Record<string, WallKind>;
+export type WallTool = keyof typeof WALL_TOOLS;
+export const isWallTool = (what: string): what is WallTool =>
+  what in WALL_TOOLS;
+const WALL_NAMES = {
+  door: "Door",
+  open: "Take out wall",
+  wall: "Put up wall",
+} as const;
+/** So near to a door or an open side, the wall tool closes it. */
+const CLOSE_M = 0.35;
+
+type WallCommand = Extract<VesselCommand, { do: "wall" } | { do: "room-part" }>;
+
 const TURNS: readonly Turn[] = ["fore", "port", "aft", "starboard"];
 interface Step {
   readonly label: string;
   readonly forward: VesselCommand[];
   readonly back: VesselCommand[];
+  /** The ship before and after a room was parted: the order tells the two sides apart. */
+  readonly parted?: readonly [ShipPrefabDocumentV1, ShipPrefabDocumentV1];
 }
 /** Steps that somebody else keeps, such as the drafts of developer mode: the window shows a step at
  * once, and the keeper answers with `take`. */
@@ -267,6 +298,7 @@ export function createShipDesign(
   const name = (what: string) => {
     if (what === HULL_ADD_TOOL) return "Add hull tile";
     if (what === HULL_REMOVE_TOOL) return "Remove hull tile";
+    if (isWallTool(what)) return WALL_NAMES[WALL_TOOLS[what]];
     const shape = hullShapeFromTool(what);
     if (shape) return G.shapeTiles[shape].label;
     const stampId = roomStampIdFromTool(what);
@@ -325,10 +357,16 @@ export function createShipDesign(
   };
   /** Empty when it worked; otherwise what is in the way. */
   const change = (label: string, forward: VesselCommand[]) => {
-    const edit = run(forward);
+    const was = ship,
+      edit = run(forward);
     if (!edit.ok) return edit.problems;
     keeper?.commit(forward);
-    done.push({ label, forward, back: edit.undo });
+    done.push({
+      ...{ label, forward, back: edit.undo },
+      ...(forward.some((c) => c.do === "room-part")
+        ? { parted: [was, ship] as const }
+        : {}),
+    });
     undone = [];
     return [];
   };
@@ -436,10 +474,94 @@ export function createShipDesign(
       };
     return { id, what, turn: lockSeen.turn, at: at(lockSeen.turn) };
   };
+  /** What the wall tool in the hand does at the pointer. */
+  const wallPlan = (
+    tool: WallKind,
+    turn: Turn,
+    [x, y]: WallPoint,
+  ): WallCommand | undefined => {
+    const other = turn === "port" || turn === "starboard",
+      [cx, cy, lx, ly] = [
+        ...[Math.floor(x), Math.floor(y)],
+        ...[Math.round(x), Math.round(y)],
+      ] as const,
+      flat = [
+        [cx, ly],
+        [cx + 1, ly],
+      ] as [WallPoint, WallPoint],
+      upright = [
+        [lx, cy],
+        [lx, cy + 1],
+      ] as [WallPoint, WallPoint],
+      byFlat = Math.abs(y - ly),
+      byUpright = Math.abs(x - lx);
+    const nearest = (
+      byFlat <= byUpright ? [flat, upright] : [upright, flat]
+    ).flatMap((unit) => {
+      const found = wallAt(ship, catalog, ...unit);
+      return found
+        ? [{ unit, found, far: unit === flat ? byFlat : byUpright }]
+        : [];
+    })[0];
+    const wall = (
+      [a, b]: readonly [WallPoint, WallPoint],
+      to: WallKind = tool,
+    ): WallCommand => ({ do: "wall", a, b, to });
+    if (tool === "wall") {
+      if (nearest && nearest.found.kind !== "wall" && nearest.far <= CLOSE_M)
+        return wall([nearest.found.a, nearest.found.b]);
+      const room = roomOnTile(ship, catalog, cx, cy);
+      if (!room) return undefined;
+      const [x0, y0, x1, y1] = room.rect,
+        part = {
+          ...{ do: "room-part" as const, id: room.id },
+          newId: freshId(`${room.type}-part`),
+        };
+      return other
+        ? {
+            ...{ ...part, a: [x0, ly], b: [x1, ly] },
+            door: [cx + 0.5, ly],
+          }
+        : {
+            ...{ ...part, a: [lx, y0], b: [lx, y1] },
+            door: [lx, cy + 0.5],
+          };
+    }
+    if (!nearest) return undefined;
+    const { unit, found } = nearest;
+    if (tool === "open")
+      return wall(other && found.kind === "wall" ? unit : [found.a, found.b]);
+    if (!other) return wall(unit);
+    // Two metres wide, to the side where the pointer is.
+    const along = unit === flat ? 0 : 1,
+      back = (along ? y - cy : x - cx) < 0.5 ? 1 : 0,
+      by = ([px, py]: WallPoint, n: number): WallPoint =>
+        along ? [px, py + n] : [px + n, py];
+    return wall([by(unit[0], -back), by(unit[1], 1 - back)]);
+  };
   /** The held piece where the pointer is now, on the lines of the grid. */
-  const wanted = () => {
+  const wanted = ():
+    | {
+        readonly id: string;
+        readonly what: string;
+        readonly turn: Turn;
+        readonly at: [number, number];
+        readonly plan?: WallCommand;
+      }
+    | undefined => {
     if (!held || !near) return undefined;
     const { id, what, turn, from, roomFrom } = held;
+    if (isWallTool(what)) {
+      const plan = wallPlan(WALL_TOOLS[what], turn, [near[0], near[1]]);
+      if (!plan) return undefined;
+      const { a, b } = plan;
+      return {
+        ...{ id, what, turn, plan },
+        at: ("door" in plan
+          ? plan.door
+          : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]) as [number, number],
+      };
+    }
     if (isHullTool(what)) {
       const hullSpec = heldHullSpec(held);
       if (hullSpec) {
@@ -531,6 +653,26 @@ export function createShipDesign(
     get problems() {
       return problems;
     },
+    /** The order, as the server gets it. */
+    commands(): VesselCommand[] {
+      const told: VesselCommand[] = [];
+      let from = original;
+      const tell = (to: ShipPrefabDocumentV1) =>
+        told.push(...orderCommands(from, to, catalog, profile));
+      for (const { parted, forward } of done)
+        if (parted) {
+          tell(parted[0]);
+          told.push(...forward);
+          from = parted[1];
+        }
+      tell(ship);
+      const all = done.flatMap((step) => step.forward);
+      return !told.length ||
+        all.length > VESSEL_COMMANDS_MAX ||
+        editVessel(original, told, { catalog, profile }).ok
+        ? told
+        : all;
+    },
     get changed() {
       return keeper ? ship !== original : done.length > 0;
     },
@@ -582,8 +724,9 @@ export function createShipDesign(
       if (cached !== undefined) return cached;
       const stampId = roomStampIdFromTool(what);
       const hullShape = hullShapeFromTool(what);
-      const result =
-        hullShape !== undefined
+      const result = isWallTool(what)
+        ? ship.rooms.length > (what === "__wall-wall__" ? 0 : 1)
+        : hullShape !== undefined
           ? hasHullAddSpot(ship, hullShape, catalog, profile)
           : what === HULL_REMOVE_TOOL
             ? hullRemoveCandidates(ship, catalog, profile).length > 0
@@ -734,7 +877,8 @@ export function createShipDesign(
       letGo();
       selected = undefined;
       selectedRoomId = undefined;
-      if (isHullTool(what)) {
+      if (isWallTool(what)) held = { id: what, what, turn: "fore" };
+      else if (isHullTool(what)) {
         held = { id: what, what, turn: "fore", hullOrient: 0 };
         refreshExteriorGuides();
       } else if (isRoomTool(what)) {
@@ -874,6 +1018,39 @@ export function createShipDesign(
             },
           ],
         };
+        previewCache = { key, ship, value };
+        return value;
+      }
+      if (at.plan) {
+        const { plan } = at,
+          { a, b } = plan,
+          edit = editVessel(ship, [plan], { catalog, profile }),
+          lock = edit.ok && brokenLock(locks, original, edit.document, catalog),
+          why = edit.ok ? undefined : edit.problems[0],
+          value: DesignPreview = {
+            why: lock || why?.text,
+            code: lock ? "lock" : why?.code,
+            ...(plan.do === "room-part"
+              ? {
+                  door: {
+                    ...wallUnitAt(plan.a, plan.b, plan.door),
+                    ...{ neighborId: "", neighborLabel: "" },
+                  },
+                }
+              : {}),
+            pieces: [
+              {
+                ...{ id: at.id, kind: "side" as const, what: at.what },
+                ...{ name: name(at.what), at: at.at },
+                rect: [
+                  Math.min(a[0], b[0]) - 0.1,
+                  Math.min(a[1], b[1]) - 0.1,
+                  Math.max(a[0], b[0]) + 0.1,
+                  Math.max(a[1], b[1]) + 0.1,
+                ],
+              },
+            ],
+          };
         previewCache = { key, ship, value };
         return value;
       }
@@ -1050,6 +1227,12 @@ export function createShipDesign(
       if (!at || !held) return [];
       const seen = this.preview();
       if (seen?.code === "lock") return [{ code: "lock", text: seen.why! }];
+      if (at.plan) {
+        const said = change(wallWords(at.plan), [at.plan]);
+        // A second click would close the new door again.
+        if (!said.length && at.plan.do === "room-part") letGo();
+        return said;
+      }
       if (held.roomFrom) {
         const said = change(`Move ${nameText(held.roomFrom.label)}`, [
           { do: "room-move", id: held.id, at: at.at, turn: at.turn },
@@ -1251,7 +1434,7 @@ export function hasFloorFor(
 
 /** Metres from the deck to the top of a piece, for the box around it. */
 export function pieceHeight(what: string, catalog: PrefabComponentCatalog) {
-  if (isHullTool(what) || isRoomTool(what)) return 2.31;
+  if (isHullTool(what) || isRoomTool(what) || isWallTool(what)) return 2.31;
   const part = catalog.get(what);
   return (
     (part?.heightTexels ??

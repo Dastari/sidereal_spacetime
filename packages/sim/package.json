@@ -12,6 +12,7 @@
     "./structure/build": "./src/structure/build.ts",
     "./structure/hood": "./src/structure/hood.ts",
     "./vessel-edit": "./src/vessel-edit.ts",
+    "./vessel-walls": "./src/vessel-walls.ts",
     "./vessel-plan": "./src/vessel-plan.ts",
     "./ship-build-check": "./src/ship-build-check.ts",
     "./ship-build-contents": "./src/ship-build-contents.ts",

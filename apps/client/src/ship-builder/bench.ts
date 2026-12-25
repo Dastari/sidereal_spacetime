@@ -33,7 +33,13 @@ import type { VesselPiece } from "@sidereal/sim/vessel-edit";
 import type { VesselPlan } from "@sidereal/sim/vessel-plan";
 import type { FlightKey } from "../developer/flight";
 import { createBuilderCamera } from "./camera";
-import { isHullTool, isRoomTool, pieceHeight, type ShipDesign } from "./design";
+import {
+  isHullTool,
+  isRoomTool,
+  isWallTool,
+  pieceHeight,
+  type ShipDesign,
+} from "./design";
 import { lookView } from "./look-view";
 import { pieceUnder, planFrame, type ShipPose } from "./plan-frame";
 import {
@@ -133,7 +139,8 @@ export function looseShow(
   const order = shipOrder(builtDoc, design.ship, design.catalog),
     preview = design.preview(),
     loosePiece = ({ kind, what }: VesselPiece) => {
-      if (isHullTool(what) || isRoomTool(what)) return false;
+      if (isHullTool(what) || isRoomTool(what) || isWallTool(what))
+        return false;
       if (kind === "part" || kind === "furniture") return true;
       const spec = design.catalog.get(what);
       if (!spec) return false;
@@ -153,7 +160,10 @@ export function looseShow(
             .filter((p) => loosePiece(p) && !inHand.has(p.id))
             .map((piece) => ({ piece, tint: "plan" as const })),
           ...(preview?.pieces ?? [])
-            .filter((p) => !isHullTool(p.what) && !isRoomTool(p.what))
+            .filter(
+              ({ what }) =>
+                !isHullTool(what) && !isRoomTool(what) && !isWallTool(what),
+            )
             .map((piece) => ({
               piece,
               tint: preview!.why ? ("blocked" as const) : ("fits" as const),

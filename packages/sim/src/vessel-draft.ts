@@ -1,4 +1,5 @@
 /** What is special about drafts of vessels (`developer-draft.ts`): the words for a step. */
+import { wallWords } from "./vessel-walls";
 import { G } from "@sidereal/content/construction-grammar";
 import { shipRoomStamp } from "@sidereal/content/ship-room-stamps";
 import type {
@@ -64,6 +65,8 @@ export function vesselStepWords(
         return `Took out ${rm?.label ?? "room"}`;
       }
       if (c.do === "room-restore") return `Put back ${c.room.label}`;
+      if (c.do === "wall" || c.do === "room-part" || c.do === "walls-restore")
+        return wallWords(c);
       return `${VERBS[c.do]} ${old}`;
     });
   return words.length > 1

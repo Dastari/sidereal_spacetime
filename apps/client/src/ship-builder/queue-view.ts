@@ -191,12 +191,7 @@ export function queueConfirmView(
   const droneLevel = ship.droneLevel ?? STATION_BUILD_DRONES.itemLevel;
   const droneCount = ship.droneCount ?? STATION_BUILD_DRONES.count;
   const fromStation = (ship.droneSource ?? "station") === "station";
-  const commands = orderCommands(
-    design.original,
-    design.ship,
-    design.catalog,
-    design.profile,
-  );
+  const commands = design.commands();
   const work = [
     design.original,
     design.ship,

@@ -68,7 +68,7 @@ import {
   SHIP_BUILD_SHOP_ID,
   type MaterialSourceBreakdown,
 } from "@sidereal/sim/ship-build-quote";
-import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
+import { sameRooms, shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
 import {
   isVoxelBreached,
   voxelToMetresCenter,
@@ -1414,7 +1414,7 @@ export function startShipBuildQueue(
     !order.moves.length &&
     !Object.keys(order.needs).length &&
     !Object.keys(order.left).length &&
-    JSON.stringify(design.rooms) === JSON.stringify(after.rooms)
+    sameRooms(design, after)
   )
     fail("Nothing would change");
   // Check storage compatibility up front before taking any materials.

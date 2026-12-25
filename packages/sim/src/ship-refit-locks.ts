@@ -85,6 +85,15 @@ export function pipeLocks(ship: Doc, own: readonly Route[]): ShipLock[] {
   return locks;
 }
 
+const touches = (
+  p: RouteWaypoint2D,
+  q: RouteWaypoint2D,
+  r: readonly number[],
+) =>
+  Math.max(p[0], q[0]) >= r[0]! &&
+  Math.min(p[0], q[0]) <= r[2]! &&
+  Math.max(p[1], q[1]) >= r[1]! &&
+  Math.min(p[1], q[1]) <= r[3]!;
 const inRoom = (
   { rect: [ax, ay, bx, by] }: VesselPiece,
   [x0, y0, x1, y1]: readonly number[],
@@ -134,7 +143,15 @@ export function brokenLock(
         .map(place)
         .sort()
         .join(";");
-    if (inside && all(then) !== all(now)) return why;
+    const walls = ({ edges }: Doc) =>
+      JSON.stringify(
+        edges
+          .filter(({ a: p, b: q }) => touches(p, q, a))
+          .map((e) => [e.type, e.a, e.b])
+          .sort(),
+      );
+    if (inside && (all(then) !== all(now) || walls(before) !== walls(after)))
+      return why;
   }
   return undefined;
 }

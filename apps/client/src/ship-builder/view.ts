@@ -61,9 +61,11 @@ import type { VesselPlan } from "@sidereal/sim/vessel-plan";
 import {
   hullTileArea,
   PLAYER_HULL_SHAPES,
+  roomOnTile,
   vesselPieces,
   type VesselPiece,
 } from "@sidereal/sim/vessel-edit";
+import { wallDifferences } from "@sidereal/sim/vessel-walls";
 import {
   hasFloorFor,
   HULL_ADD_TOOL,
@@ -73,6 +75,9 @@ import {
   isHullAddTool,
   isHullTool,
   isRoomTool,
+  isWallTool,
+  WALL_TOOLS,
+  type WallTool,
   pieceHeight,
   roomStampToolId,
   type ShipDesign,
@@ -193,6 +198,50 @@ const noRoomFor = ({ ship }: ShipDesign, { bow, lock }: ShipRoomStamp) =>
       ? "Needs a free straight side of the hull"
       : "Add free hull tiles first";
 
+const WALL_SIZES: Readonly<Record<WallTool, string>> = {
+  "__wall-door__": "1 or 2 m",
+  "__wall-open__": "Whole or 1 m",
+  "__wall-wall__": "With a door",
+};
+/** What the wall tool in the hand does, and what R changes. */
+const WALL_HINTS: Readonly<Record<WallTool, readonly [string, string]>> = {
+  "__wall-door__": [
+    "Click a wall between two rooms (R makes the door 2 m wide)",
+    "Click a wall between two rooms (R makes the door 1 m wide)",
+  ],
+  "__wall-open__": [
+    "Click a wall between two rooms to take all of it out (R for 1 m)",
+    "Click one metre of a wall between two rooms (R for all of it)",
+  ],
+  "__wall-wall__": [
+    "Click a door or an open side to close it, or part a room where you click (R turns)",
+    "Click a door or an open side to close it, or part a room where you click (R turns)",
+  ],
+};
+
+/** The walls and doors that were changed one by one, with the rooms at them (#1494). A room brings
+ * its own door along, which needs no line. */
+function wallLines({ original, ship, catalog }: ShipDesign): ChangeItem[] {
+  return wallDifferences(original, ship).flatMap(({ a, b, to }) => {
+    const edge = ship.edges.find(
+        (e) => e.a.join() === a.join() && e.b.join() === b.join(),
+      ),
+      other = a[1] === b[1] ? [a[0], a[1] - 1] : [a[0] - 1, a[1]],
+      rooms = [other, a].map(([x, y]) => roomOnTile(ship, catalog, x!, y!));
+    if (!rooms[0] || !rooms[1] || edge?.id.includes("-d-")) return [];
+    const between = rooms.map((r) => nameText(r!.label)).join(" and ");
+    const metres = Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]);
+    return [
+      {
+        id: `wall-${a}-${b}`,
+        group: to === "open" ? "Comes out" : "Goes in",
+        label: `${to === "door" ? "DOOR" : "WALL"}, ${metres} m`,
+        after: `Between ${between}`,
+      },
+    ];
+  });
+}
+
 /** Everything one can take, with its price (or material in queue mode) and why it cannot be had. */
 export function shelfGroups(
   design: ShipDesign,
@@ -298,6 +347,28 @@ export function shelfGroups(
               : {}),
         };
       }),
+    },
+    {
+      id: "walls",
+      label: "Walls and doors",
+      icon: "room",
+      note: "Between two rooms, one at a time.",
+      parts: (Object.keys(WALL_TOOLS) as WallTool[]).map((id) => ({
+        id,
+        name: design.name(id),
+        size: WALL_SIZES[id],
+        price:
+          shop || queueMode
+            ? id === "__wall-open__"
+              ? "100% back"
+              : materialCostLabel(
+                  STRUCTURE_MATERIALS[id === "__wall-door__" ? "door" : "wall"](
+                    1,
+                  ),
+                )
+            : "",
+        ...(design.hasPlace(id) ? {} : { off: "Add rooms first" }),
+      })),
     },
     {
       id: "machines",
@@ -599,11 +670,14 @@ export function orderView(
     const prev = origRooms.get(r.id);
     return prev && prev.rect.join(",") !== r.rect.join(",");
   });
+  const walls = wallLines(design),
+    sizeOf = ({ rect: [x0, y0, x1, y1] }: { rect: readonly number[] }) =>
+      `${x1! - x0!} × ${y1! - y0!} m`;
   const material = quote.credits - parts;
   if (material > 0)
     prices.push({
       label:
-        hullAdded > 0 || addedRooms.length > 0
+        hullAdded > 0 || addedRooms.length > 0 || walls.length > 0
           ? "Hull, walls & build material"
           : order.look
             ? "Paint and other material"
@@ -663,6 +737,7 @@ export function orderView(
       label: `${nameText(r.label)} (${r.rect[2] - r.rect[0]} × ${r.rect[3] - r.rect[1]} m)`,
       after: "DECK ROOM",
     })),
+    ...walls.filter(({ group }) => group === "Goes in"),
     ...order.goesIn.map((p) => ({
       id: p.id,
       group: "Goes in",
@@ -680,6 +755,7 @@ export function orderView(
           },
         ]
       : []),
+    ...walls.filter(({ group }) => group === "Comes out"),
     ...removedRooms.map((r) => ({
       id: `room-rem-${r.id}`,
       group: "Comes out",
@@ -692,7 +768,10 @@ export function orderView(
       group: "Moves",
       label: nameText(r.label),
       before: "DECK ROOM",
-      after: "NEW POSITION",
+      after:
+        sizeOf(r) === sizeOf(origRooms.get(r.id)!)
+          ? "NEW POSITION"
+          : `NOW ${sizeOf(r)}`,
     })),
     ...order.comesOut.map((p) => ({
       id: p.id,
@@ -876,6 +955,7 @@ export function worldView(
     preview = design.preview(),
     holdingHull = !!held && isHullTool(held.what),
     holdingRoom = !!held && (!!held.roomFrom || isRoomTool(held.what)),
+    holdingWall = !!held && isWallTool(held.what),
     holdingSideGun =
       !!held &&
       !!design.catalog.get(held.what) &&
@@ -888,6 +968,7 @@ export function worldView(
       !design.catalog.get(held.what)?.attach.includes("interior"),
     holdingOutside =
       holdingHull ||
+      holdingWall ||
       holdingRoom ||
       holdingSideGun ||
       holdingEngine ||
@@ -925,7 +1006,7 @@ export function worldView(
           },
         }
       : {}),
-    modelled: holdingRoom ? false : modelled,
+    modelled: holdingRoom || holdingWall ? false : modelled,
     ...(fitting
       ? { places: fitting.places.map(box) }
       : holdingRoom && roomCells.length
@@ -998,15 +1079,17 @@ export function worldView(
                 ? "Add 1 × 1 m hull tile here"
                 : isHullAddTool(held.what)
                   ? `Add ${design.name(held.what)} hull tile here`
-                  : held.what === HULL_REMOVE_TOOL
-                    ? "Remove hull tile (100% material back)"
-                    : holdingRoom
-                      ? `${nameText(held.roomFrom ? held.roomFrom.label : design.name(held.what))} fits here${preview.door ? ` · door to ${nameText(preview.door.neighborLabel)}` : ""}`
-                      : preview.replaces
-                        ? `Click to replace ${nameText(preview.replaces)}`
-                        : holdingSideGun && preview.firingArc
-                          ? `${nameText(design.name(held.what))} fits here · arc ${preview.firingArc.freePercent}% free`
-                          : `${nameText(design.name(held.what))} fits here`,
+                  : isWallTool(held.what)
+                    ? `${design.name(held.what)} here`
+                    : held.what === HULL_REMOVE_TOOL
+                      ? "Remove hull tile (100% material back)"
+                      : holdingRoom
+                        ? `${nameText(held.roomFrom ? held.roomFrom.label : design.name(held.what))} fits here${preview.door ? ` · door to ${nameText(preview.door.neighborLabel)}` : ""}`
+                        : preview.replaces
+                          ? `Click to replace ${nameText(preview.replaces)}`
+                          : holdingSideGun && preview.firingArc
+                            ? `${nameText(design.name(held.what))} fits here · arc ${preview.firingArc.freePercent}% free`
+                            : `${nameText(design.name(held.what))} fits here`,
             ...(preview.why
               ? {
                   why: said(
@@ -1078,8 +1161,11 @@ export function pieceView(
       name: held.roomFrom
         ? nameText(held.roomFrom.label)
         : design.name(held.what),
-      detail:
-        held.what === HULL_ADD_TOOL
+      detail: isWallTool(held.what)
+        ? WALL_HINTS[held.what][
+            held.turn === "port" || held.turn === "starboard" ? 1 : 0
+          ]
+        : held.what === HULL_ADD_TOOL
           ? "Click an adjacent 1 × 1 m tile inside your hull plan"
           : hullShape !== undefined
             ? "Click along a straight hull edge inside your plan (R turns)"

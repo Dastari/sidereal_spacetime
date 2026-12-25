@@ -56,6 +56,7 @@ import {
   type VesselCommand,
   type VesselProfile,
 } from "./vessel-edit";
+import { wallWords } from "./vessel-walls";
 
 export type ShipBuildMode = "instant" | "queue";
 /** Drone tier/quality stored in `ship_build_queue.droneTier` (keeps legacy "small"/"medium"). */
@@ -549,6 +550,8 @@ export function buildQueueSteps(
         const rm = currentDoc.rooms.find((r) => r.id === first.id);
         return `Remove ${rm?.label ?? "room"}`;
       }
+      if (first.do === "wall" || first.do === "room-part")
+        return wallWords(first);
       if (stepOrd.goesIn.length)
         return stepOrd.goesIn.map((p) => p.name).join(", ");
       if (stepOrd.comesOut.length)
@@ -608,6 +611,8 @@ export function buildQueueSteps(
       return undefined;
     })();
     const roomTarget: readonly [number, number] | undefined = (() => {
+      if (first.do === "wall" || first.do === "room-part")
+        return [(first.a[0] + first.b[0]) / 2, (first.a[1] + first.b[1]) / 2];
       if (first.do === "room-stamp" || first.do === "room-move") {
         const rm = nextDoc.rooms.find((r) => r.id === first.id);
         return rm

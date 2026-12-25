@@ -73,7 +73,7 @@ import {
   prefabExteriorAssetIdForDocument,
 } from "@sidereal/sim/ship-exterior";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
-import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
+import { sameRooms, shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
 import {
   editVessel,
   PLAYER_PROFILE,
@@ -307,10 +307,14 @@ export function readOrder(
         return { ...c, id: known(c.id) };
       case "restore":
       case "room-restore":
+      case "walls-restore":
         return fail("This order cannot be read");
+      case "room-part":
+        return { ...c, id: known(c.id), newId: fresh(c.newId) };
       case "hull-add":
       case "hull-remove":
       case "look":
+      case "wall":
         return c;
       default:
         return { ...c, id: known(c.id) };
@@ -892,7 +896,7 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
     !order.moves.length &&
     !Object.keys(order.needs).length &&
     !Object.keys(order.left).length &&
-    JSON.stringify(design.rooms) === JSON.stringify(after.rooms)
+    sameRooms(design, after)
   )
     fail("Nothing would change");
   const storage = matchStorage(ctx, berthed, after);

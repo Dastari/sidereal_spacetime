@@ -493,7 +493,7 @@ export function openShipBuilder(
     walked: { ship: ShipPrefabDocumentV1; why?: string } | undefined;
   /** The server gets the difference, not the design, and has to come to the same ship with it. */
   const orderProblem = (now: ShipPrefabDocumentV1) => {
-    const built = editVessel(design.original, commandsOf(now), {
+    const built = editVessel(design.original, commandsOf(), {
       ...{ catalog: design.catalog, profile: design.profile },
     });
     return built.ok ? undefined : built.problems[0]?.text;
@@ -517,8 +517,7 @@ export function openShipBuilder(
     };
     if (walked.why) bench.ui.invalidate();
   };
-  const commandsOf = (now = design.ship) =>
-    orderCommands(design.original, now, design.catalog, design.profile);
+  const commandsOf = () => design.commands();
   /** The bill and the time of the design. Worked out once for each design and each second. */
   let confirmed:
     | {

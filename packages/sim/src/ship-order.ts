@@ -23,6 +23,7 @@ import {
   shipLookOf,
   type LookChange,
 } from "./ship-look";
+import { wallDifferences } from "./vessel-walls";
 
 type Bill = Record<string, number>;
 const PAINT = "hull-paint";
@@ -44,6 +45,10 @@ export interface ShipOrder {
   needs: Bill;
   left: Bill;
 }
+
+/** Rooms, walls and doors are as they were. */
+export const sameRooms = (a: ShipPrefabDocumentV1, b: ShipPrefabDocumentV1) =>
+  JSON.stringify([a.rooms, a.edges]) === JSON.stringify([b.rooms, b.edges]);
 
 const samePlace = (a: VesselPiece, b: VesselPiece) =>
   a.at[0] === b.at[0] &&
@@ -250,11 +255,52 @@ export function orderCommands(
   profile: VesselProfile = PLAYER_PROFILE,
 ): VesselCommand[] {
   const look = shipLookOf(after),
-    build = buildCommands(before, after, catalog, profile);
+    build = withWalls(before, after, catalog, profile);
   // Last, because the cockpit has to fit the finished bow and new tiles are painted along.
   return lookChanges(shipLookOf(before), look).length
     ? [...build, { do: "look", look }]
     : build;
+}
+
+/** The walls and doors that were changed one by one (#1494). They come after the rest, or before
+ * it when something now stands where a door was. */
+function withWalls(
+  before: ShipPrefabDocumentV1,
+  after: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  profile: VesselProfile,
+): VesselCommand[] {
+  const build = buildCommands(before, after, catalog, profile),
+    edit = (from: ShipPrefabDocumentV1, commands: VesselCommand[]) => {
+      if (!commands.length) return from;
+      const done = editVessel(from, commands, { catalog, profile });
+      return done.ok ? done.document : undefined;
+    };
+  /** Every change takes the other stretches it touches along, so it looks again after each. */
+  const walls = (from: ShipPrefabDocumentV1) => {
+    const made: VesselCommand[] = [];
+    for (let at = from; ;) {
+      const left = wallDifferences(at, after);
+      let next: ShipPrefabDocumentV1 | undefined;
+      for (const command of left)
+        if ((next = edit(at, [command]))) {
+          made.push(command);
+          at = next;
+          break;
+        }
+      if (!next) return { made, at, left };
+    }
+  };
+  const built = edit(before, build);
+  if (built) {
+    const { made, left } = walls(built);
+    return [...build, ...made, ...left];
+  }
+  const first = walls(before),
+    rest = edit(first.at, build);
+  if (!rest) return build;
+  const { made, left } = walls(rest);
+  return [...first.made, ...build, ...made, ...left];
 }
 
 function buildCommands(

@@ -89,6 +89,17 @@ import {
 } from "./ship-look";
 import { bendAt } from "./structure/outline";
 import { outsidePlan, vesselPlan } from "./vessel-plan";
+import {
+  furnitureJumps,
+  partRoom,
+  shutIn,
+  wallChange,
+  wallStretch,
+  type RoomPart,
+  type WallKind,
+  type WallPoint,
+  type WallProblem,
+} from "./vessel-walls";
 
 /**
  * The shared core of the vessel designer (developer mode, #876) and the ship builder of the
@@ -179,6 +190,12 @@ export type VesselCommand =
     }
   /** Remove an existing deck-0 room, its interior pieces, and its shared edges (#940). */
   | { do: "room-remove"; id: string }
+  /** A stretch of wall between rooms becomes a door, open, or a wall again (#1494). */
+  | { do: "wall"; a: WallPoint; b: WallPoint; to: WallKind }
+  /** A wall with a door in it parts a room in two (#1494). */
+  | ({ do: "room-part"; id: string; newId: string } & RoomPart)
+  /** Only undo makes it. */
+  | { do: "walls-restore"; remove: string[]; edges: PrefabEdge[] }
   /** Only undo makes it: restores a removed or moved room, its edges, and its interior pieces. */
   | {
       do: "room-restore";
@@ -188,6 +205,8 @@ export type VesselCommand =
       pieces: StoredPiece[];
       removeEdges?: string[];
       replace?: true;
+      /** The other part of a room that was parted. */
+      removeRoom?: string;
       /** The outer door of an airlock, and all wiring as it was with it (#1491). */
       openings?: PrefabMount[];
       logic?: PrefabLogic;
@@ -1156,7 +1175,7 @@ function readCommand(value: unknown): VesselCommand {
       const o = fields(
         value,
         ["do", "room", "order", "edges", "pieces"],
-        ["removeEdges", "replace", "openings", "logic"],
+        ["removeEdges", "replace", "removeRoom", "openings", "logic"],
       );
       if (!Number.isInteger(o.order) || (o.order as number) < 0)
         throw new Refused("command", "An order in the command is not valid");
@@ -1172,10 +1191,36 @@ function readCommand(value: unknown): VesselCommand {
           ? { removeEdges: o.removeEdges as string[] }
           : {}),
         ...(o.replace === true ? { replace: true as const } : {}),
+        ...(o.removeRoom === undefined
+          ? {}
+          : { removeRoom: idText(o.removeRoom) }),
         ...(Array.isArray(o.openings)
           ? { openings: o.openings as PrefabMount[] }
           : {}),
         ...(o.logic ? { logic: o.logic as PrefabLogic } : {}),
+      };
+    }
+    case "wall": {
+      const o = fields(value, ["do", "a", "b", "to"]);
+      if (o.to !== "wall" && o.to !== "door" && o.to !== "open")
+        throw new Refused("command", "A wall in the command is not valid");
+      return { do: "wall", a: spot(o.a), b: spot(o.b), to: o.to };
+    }
+    case "room-part": {
+      const o = fields(value, ["do", "id", "newId", "a", "b", "door"]);
+      return {
+        ...{ do: "room-part", id: idText(o.id), newId: idText(o.newId) },
+        ...{ a: spot(o.a), b: spot(o.b), door: spot(o.door) },
+      };
+    }
+    case "walls-restore": {
+      const o = fields(value, ["do", "remove", "edges"]);
+      if (!Array.isArray(o.remove) || !Array.isArray(o.edges))
+        throw new Refused("command", "A wall in the command is not valid");
+      return {
+        do: "walls-restore",
+        remove: o.remove.map(idText),
+        edges: o.edges as PrefabEdge[],
       };
     }
     case "look": {
@@ -2061,9 +2106,52 @@ function apply(w: Working, c: VesselCommand) {
       });
       return;
     }
+    case "wall": {
+      const found = wallChange(w.doc, roomAnalysisOf(w.doc, w.catalog), c);
+      if ("problem" in found) throw refusedWall(w, found.problem);
+      const gone = new Set(found.remove);
+      const next = {
+        ...w.doc,
+        edges: [...w.doc.edges.filter((e) => !gone.has(e)), ...found.add],
+      };
+      settleWalls(w, next);
+      undo({
+        do: "walls-restore",
+        remove: found.add.map(({ id }) => id),
+        edges: [...found.remove],
+      });
+      return;
+    }
+    case "room-part": {
+      newId(w.doc, c.newId);
+      const found = partRoom(
+        w.doc,
+        roomAnalysisOf(w.doc, w.catalog),
+        ...([c.id, c.newId, c] as const),
+        benchOf(w.doc, w.catalog).interior.doors,
+      );
+      if ("problem" in found) throw refusedWall(w, found.problem);
+      const { rooms, door, old, order } = found;
+      settleWalls(w, { ...w.doc, rooms, edges: [...w.doc.edges, door] });
+      undo({
+        ...{ do: "room-restore", room: old, order, edges: [], pieces: [] },
+        ...{ removeEdges: [door.id], replace: true, removeRoom: c.newId },
+      });
+      return;
+    }
+    case "walls-restore": {
+      const gone = new Set(c.remove);
+      w.doc = {
+        ...w.doc,
+        edges: [...w.doc.edges.filter((e) => !gone.has(e.id)), ...c.edges],
+      };
+      return;
+    }
     case "room-restore": {
       const rooms = c.replace
-        ? w.doc.rooms.map((r) => (r.id === c.room.id ? c.room : r))
+        ? w.doc.rooms
+            .filter((r) => r.id !== c.removeRoom)
+            .map((r) => (r.id === c.room.id ? c.room : r))
         : swapped(
             w.doc.rooms,
             Math.min(c.order, w.doc.rooms.length),
@@ -2139,6 +2227,34 @@ function apply(w: Working, c: VesselCommand) {
       return;
     }
   }
+}
+
+function refusedWall({ doc, catalog }: Working, problem: WallProblem) {
+  const { code, text, piece } = problem,
+    name = vesselPieces(doc, catalog).find(({ id }) => id === piece)?.name;
+  return new Refused(
+    code,
+    name ? text.replace(/^Something/, name) : text,
+    piece,
+  );
+}
+/** Walls stand differently now: everybody still gets everywhere, and no built-in furniture jumps. */
+function settleWalls(w: Working, next: ShipPrefabDocumentV1) {
+  const { doc, catalog } = w,
+    wrong =
+      shutIn(
+        ...([doc, roomAnalysisOf(doc, catalog)] as const),
+        ...([next, roomAnalysisOf(next, catalog)] as const),
+      ) ??
+      furnitureJumps(
+        ...([doc, next].map((d) => benchOf(d, catalog).interior) as [
+          ReturnType<typeof benchOf>["interior"],
+          ReturnType<typeof benchOf>["interior"],
+        ]),
+        (id) => doc.rooms.find((r) => r.id === id)?.label ?? "this room",
+      );
+  if (wrong) throw refusedWall(w, wrong);
+  w.doc = next;
 }
 
 const problemOf = (error: unknown): VesselProblem => {
@@ -4836,6 +4952,20 @@ export function roomMoveCheck(
     door,
   );
 }
+
+/** Walls and doors as the tools of the ship builder see them (#1494). */
+export const wallAt = (
+  doc: ShipPrefabDocumentV1,
+  catalog: Catalog,
+  a: WallPoint,
+  b: WallPoint,
+) => wallStretch(doc, roomAnalysisOf(doc, catalog), [a, b]);
+export const roomOnTile = (
+  doc: ShipPrefabDocumentV1,
+  catalog: Catalog,
+  x: number,
+  y: number,
+) => roomAnalysisOf(doc, catalog).cellRoom.get(`${x},${y}`);
 
 /** Middle of the door a stamped or moved room was given, so that a replay opens the same one. */
 export function roomDoorOf(
