@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { LOOP_GUARD, LOOP_SECONDS, takes } from "./ship-sound-catalogue";
+import {
+  LOOP_GUARD,
+  LOOP_SECONDS,
+  takes,
+  actionShipSounds,
+} from "./ship-sound-catalogue";
 import { shipUrl } from "./ship-sound";
 
 const site = new URL("../../../apps/client/public", import.meta.url);
@@ -17,7 +22,7 @@ type Row = {
 const rows: Record<string, Row> = Object.assign(
   {},
   JSON.parse(file("/audio/notices/r001/bank.json").toString()),
-  ...["r002", "r003", "r004", "r005", "r006"].map((rev) =>
+  ...["r002", "r003", "r004", "r005", "r006", "r007"].map((rev) =>
     JSON.parse(file(`/audio/ship/${rev}/bank.json`).toString()),
   ),
 );
@@ -72,8 +77,9 @@ it("repeats the sounds heard most often with at least four takes", () => {
     expect(takes[cue], cue).toBeGreaterThanOrEqual(4);
 });
 it("pins both formats by content and stays inside the download budget", () => {
-  // Keep the old budget intact. Only the two four-take mining sprites
-  // are charged to the new allowance, down to their exact encoded size.
+  // Charge the 19 on-demand sprites separately. Four takes each, including
+  // two full-length pad movements. The first-minute allowance is unchanged.
+  const actions = { opus: 0, mp3: 0 };
   const notices = { opus: 0, mp3: 0 };
   const mining = { opus: 0, mp3: 0 };
   const total = { opus: 0, mp3: 0 };
@@ -85,8 +91,9 @@ it("pins both formats by content and stays inside the download budget", () => {
           "." + ext,
         ),
       );
-      const budget =
-        key === "air-loss" || key === "departure"
+      const budget = actionShipSounds.has(key)
+        ? actions
+        : key === "air-loss" || key === "departure"
           ? notices
           : key === "cutter-bite" || key === "ore-split"
             ? mining
@@ -99,6 +106,9 @@ it("pins both formats by content and stays inside the download budget", () => {
     }
   // Two observed transitions, four short takes each. Charged separately
   // so older assets and first-minute preloading retain their own caps.
+  for (const key of actionShipSounds) expect(rows[key].count, key).toBe(4);
+  expect(actions.opus).toBeLessThanOrEqual(1_199_730);
+  expect(actions.mp3).toBeLessThanOrEqual(1_388_684);
   expect(notices.opus).toBeLessThanOrEqual(96513);
   expect(notices.mp3).toBeLessThanOrEqual(113560);
   expect(mining.opus).toBeLessThanOrEqual(48_640);

@@ -253,6 +253,10 @@ export function createGameAudio() {
     stop(cue: SoundCue) {
       graph?.sound.stop(cue);
     },
+    /** A strike that still waits for its moment does not come. */
+    callOff(cue: SoundCue) {
+      graph?.sound.callOff(cue);
+    },
     weapon,
     arm(profile: string) {
       armed = profile;
