@@ -421,6 +421,12 @@ describe("createStoriesRoom", () => {
       shared = stableStringify(DIALOGUES["guns-keystone"]!);
     const store: Record<string, Record<string, object>> = {
       quest: {
+        ...Object.fromEntries(
+          Object.entries(QUESTS).map(([id, quest]) => [
+            id,
+            { id, revision: "0", latest: 0, published: stableStringify(quest) },
+          ]),
+        ),
         favour: {
           id: "favour",
           revision: "0",
@@ -519,7 +525,7 @@ describe("createStoriesRoom", () => {
     ui.ctx.fillText = said;
     hit("developer-stories-publish");
     expect(said.mock.calls.map(([text]) => text).join(" ")).toMatch(
-      "Publish the quest “Lost crate” first",
+      "Publish the quest “LOST CRATE” first",
     );
     // It is offered now.
     room
