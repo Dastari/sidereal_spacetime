@@ -18,6 +18,8 @@ import {
   shelfNow,
   type Shelf,
   tradedShelves,
+  makingOf,
+  workshopRound,
   worksRound,
 } from "./station-economy";
 
@@ -101,6 +103,9 @@ describe("shop economy", () => {
       for (const { shelf, count } of lines) {
         // In tanks of its own; what finds no room goes back.
         if (shelf.kind === "fuel") continue;
+        // Material for the rooms of the station comes along (#1440).
+        if (route === "supply" && ["metal", "works"].includes(shelf.kind))
+          continue;
         expect(kinds).toContain(shelf.kind);
         const { quantity } = half.find((s) => s.offer === shelf.offer)!;
         expect(quantity).toBe(0);
@@ -131,6 +136,63 @@ describe("shop economy", () => {
   });
 });
 
+describe("what a station makes itself (#1440)", () => {
+  const all = tradedShelves("keystone");
+  /** Everything full, but for these. */
+  const round = (have: Record<string, number>) =>
+    Object.fromEntries(
+      workshopRound(
+        all.map((s) => ({
+          ...s,
+          quantity: have[s.offer.definitionId] ?? s.offer.full,
+        })),
+      ).map(({ shelf, change }) => [shelf.offer.definitionId, change]),
+    );
+  it("takes material for it by the recipes of players, and stops without", () => {
+    expect(round({})).toEqual({});
+    // Torpedoes take too long, better qualities and guns are no work for these rooms.
+    const made = new Set(
+      all.filter(makingOf).map(({ offer }) => offer.definitionId),
+    );
+    for (const id of ["food-bean-stew", "medkit", "repair-drone"])
+      expect(made, id).toContain(id);
+    for (const id of ["ship-ammo-torpedo-hvy", "rifle", "iron-ingot"])
+      expect(made, id).not.toContain(id);
+    // Six missiles of 18 kg in ten minutes would be too many: 103 seconds each.
+    const missiles = round({ "ship-ammo-missile-std": 0 });
+    expect(missiles).toMatchObject({
+      ...{ "ship-ammo-missile-std": 5, "alloy-sheet": -24 },
+      "pressure-seal": -12,
+    });
+    // A quarter of the metal is kept, and without rock there is no powder for a round.
+    for (const [id, units] of [
+      ["pressure-seal", 30],
+      ["carbonaceous-rock", 0],
+    ] as const)
+      expect(round({ "ship-ammo-missile-std": 0, [id]: units })).toEqual({});
+    // Bean stew for one shop of three: the ice is just enough for 12 of them.
+    const ice = round({ "food-bean-stew": 0, "water-ice": 8 });
+    expect(ice).toMatchObject({ "water-ice": -8 });
+  });
+  it("gets material by ship, and fewer finished goods", () => {
+    const empty = (share: number) =>
+      loadDelivery(
+        "supply",
+        all.map((s) => ({ ...s, quantity: Math.ceil(s.offer.full * share) })),
+        "visit",
+        () => 0.1,
+      ).filter(({ shelf }) => shelf.kind !== "fuel");
+    const some = empty(0.4);
+    expect(some.length).toBeGreaterThan(5);
+    expect(some.filter(({ shelf }) => makingOf(shelf))).toEqual([]);
+    expect(empty(0).some(({ shelf }) => makingOf(shelf))).toBe(true);
+    const brought = (lines: typeof some) =>
+      lines.find((l) => l.shelf.offer.definitionId === "water-ice")?.count;
+    // Rock and ice up to a quarter: the rest of the shelf is for what players bring.
+    expect([brought(empty(0)), brought(some)]).toEqual([50, undefined]);
+  });
+});
+
 describe("ore for the station (#924)", () => {
   const works = (have: Record<string, number>) =>
     worksRound(
@@ -141,7 +203,8 @@ describe("ore for the station (#924)", () => {
     ).map(({ shelf, change }) => [shelf.offer.definitionId, change]);
   it("becomes metal on the shelves, by the recipes, and nothing comes without ore", () => {
     expect(works({})).toEqual([]);
-    expect(works({ "iron-ore": 1_000, silica: 25 })).toEqual([
+    // A quarter shelf of silica stays for the workshop.
+    expect(works({ "iron-ore": 1_000, silica: 25 + 25 })).toEqual([
       ["iron-ore", -120],
       ["iron-ingot", 96],
       ["silica", -20],
