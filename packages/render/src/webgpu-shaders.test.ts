@@ -36,6 +36,7 @@ import { hyperspaceFragment } from "./environment/hyperspace";
 import { GATE_LOOKS } from "@sidereal/content/jump-gates";
 import { createCurtain } from "./jump-gate";
 import { createRingLight } from "./jump-gate/ring";
+import "./environment/jump-wave-pass";
 import { InstrumentMotion } from "./prefab-ship/orbital-instrument-motion";
 import { createObjectOutline } from "./object-outline";
 import { createSelectionSilhouette } from "./selection-silhouette";
