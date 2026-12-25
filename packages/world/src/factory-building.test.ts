@@ -687,7 +687,7 @@ test("every one of the six ship materials can be made from raw goods to the end 
     });
   };
 
-  // A ship may hold 4 machines at once.
+  // The plan was drawn for four machines aboard.
   // cargo-s gets Smelter, Refinery, and Parts fabricator (3 machines);
   // cargo-p starts with Press (4th machine) for Phase A, then swaps to Polymer plant for Phase B.
   stockCrate([9, -4], 75, 20, "all6-s");

@@ -7,7 +7,11 @@ import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
 import { lineDesign } from "@sidereal/sim/factory-line-designs";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import { kitFixture } from "@sidereal/canvas-ui/test-fixture";
-import { machineTips, openMachineService } from "./station-factory";
+import {
+  machineItemPicture,
+  machineTips,
+  openMachineService,
+} from "./station-factory";
 
 vi.stubGlobal(
   "Image",
@@ -87,6 +91,12 @@ it("offers every machine of the deck, measured from its edge", () => {
     id: "repair",
     label: "Repair MEDIUM SMELTER (2 kits)",
   });
+});
+
+it("has a picture for ship parts, and nothing that a machine makes breaks the window", () => {
+  for (const id of manufacturingCatalog().keys())
+    expect(() => machineItemPicture(id)).not.toThrow();
+  expect(machineItemPicture("component:quantum-tank.md")).toMatch(/webp|png/);
 });
 
 it("draws the window, and closes it when the line is out of view", () => {
