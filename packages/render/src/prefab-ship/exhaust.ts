@@ -49,8 +49,6 @@ import {
   type ActuatorDefinition,
 } from "@sidereal/sim/flight-definition";
 import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
-import { emitPlume } from "./component-standins";
-import { newBuilder } from "./box-mesher";
 
 export type ExhaustKind = "main" | "reverser" | "rcs";
 /** One jet in the ship-local game frame (x starboard, y fore, height up; metres). */
@@ -413,16 +411,18 @@ export const jetsFromLayout = (
 ): ExhaustJet[] =>
   layout.map((n) => ({ ...n, throttle: throttleBySource.get(n.id) ?? 0 }));
 
-/** Three octagonal shells share the same stationary nozzle, with an inner
- * white-hot throat and a slower, translucent falloff along the outside.
- * A short diffuse shell widens the bloom without shortening the jet.
- * Keep the unit length for glow admission, sort order and instancing. */
-function ionPlume() {
+type PlumeShell = {
+  /** Closed at the nozzle: the light of the throat. */
+  core?: boolean;
+  /** Metres along the jet, radius and strength of each ring; the unit jet is 1 long. */
+  rings: [number, number, number][];
+};
+function plumeShells(shells: readonly PlumeShell[]) {
   const positions: number[] = [],
     normals: number[] = [],
     colors: number[] = [],
     indices: number[] = [];
-  const shell = (core: boolean, rings: [number, number, number][]) => {
+  for (const { core, rings } of shells) {
     const start = positions.length / 3;
     for (const [z, r, a] of rings) {
       const row = positions.length / 3;
@@ -448,29 +448,64 @@ function ionPlume() {
       for (let j = 0; j < 8; j++)
         indices.push(cap, start + ((j + 1) % 8), start + j);
     }
-  };
-  shell(false, [
-    [0, 1.75, 0.09],
-    [0.085, 1.53, 0.13],
-    [0.34, 1.04, 0],
-  ]);
-  shell(false, [
-    [0, 1, 0.62],
-    [0.18, 0.91, 0.28],
-    [0.49, 0.64, 0.102],
-    [1, 0.06, 0],
-  ]);
-  shell(true, [
-    [0, 0.68, 0.95],
-    [0.09, 0.46, 0.78],
-    [0.24, 0.55, 0.48],
-    [0.4, 0.32, 0.26],
-    [0.76, 0.025, 0],
-  ]);
+  }
   const data = new VertexData();
   Object.assign(data, { positions, normals, colors, indices });
   return data;
 }
+
+/** Three octagonal shells share the same stationary nozzle, with an inner
+ * white-hot throat and a slower, translucent falloff along the outside.
+ * A short diffuse shell widens the bloom without shortening the jet.
+ * Keep the unit length for glow admission, sort order and instancing. */
+const ION_SHELLS: readonly PlumeShell[] = [
+  {
+    rings: [
+      [0, 1.75, 0.09],
+      [0.085, 1.53, 0.13],
+      [0.34, 1.04, 0],
+    ],
+  },
+  {
+    rings: [
+      [0, 1, 0.62],
+      [0.18, 0.91, 0.28],
+      [0.49, 0.64, 0.102],
+      [1, 0.06, 0],
+    ],
+  },
+  {
+    core: true,
+    rings: [
+      [0, 0.68, 0.95],
+      [0.09, 0.46, 0.78],
+      [0.24, 0.55, 0.48],
+      [0.4, 0.32, 0.26],
+      [0.76, 0.025, 0],
+    ],
+  },
+];
+/** Cold gas of a steering jet: it spreads and thins out instead of burning to a
+ * point, and only its throat is dense. */
+const GAS_SHELLS: readonly PlumeShell[] = [
+  {
+    rings: [
+      [0, 0.95, 0.3],
+      [0.2, 1.3, 0.2],
+      [0.55, 1.75, 0.075],
+      [1, 2, 0],
+    ],
+  },
+  {
+    core: true,
+    rings: [
+      [0, 0.6, 0.72],
+      [0.16, 0.66, 0.4],
+      [0.45, 0.6, 0.12],
+      [0.8, 0.3, 0],
+    ],
+  },
+];
 
 // One phase per hot bank, with local travel along each jet regardless of
 // world orientation. Keep the stock StandardMaterial and glow ownership.
@@ -479,12 +514,13 @@ function ionPlume() {
 class IonFlow extends MaterialPluginBase {
   phase = 0;
   density = 1;
-  constructor(material: StandardMaterial) {
+  /** `ionExhaust`: the glow layer raises this plume and no other. */
+  constructor(material: StandardMaterial, ionExhaust: boolean) {
     super(material, "IonFlow", 187, {}, true, true);
     material.metadata = {
       ...material.metadata,
       mutableMaterial: true,
-      ionExhaust: true,
+      ionExhaust,
     };
     this.doNotSerialize = true;
   }
@@ -541,25 +577,6 @@ class IonFlow extends MaterialPluginBase {
         #endif`,
     };
   }
-}
-
-function coldPlume() {
-  const g = newBuilder();
-  const colours: number[] = [];
-  // emitPlume builds along local -Y with Z up; (x, y, z) -> Babylon (x, z, -y) puts the jet on +Z.
-  emitPlume(g, colours, [0, 0, 0], 1, 1);
-  const positions: number[] = [];
-  const normals: number[] = [];
-  for (let i = 0; i < g.positions.length; i += 3) {
-    positions.push(g.positions[i], g.positions[i + 2], -g.positions[i + 1]);
-    normals.push(g.normals[i], g.normals[i + 2], -g.normals[i + 1]);
-  }
-  const data = new VertexData();
-  data.positions = positions;
-  data.normals = normals;
-  data.indices = g.indices.slice();
-  data.colors = colours;
-  return data;
 }
 
 function unitPlume(
@@ -636,10 +653,12 @@ export function createShipExhaust(
       ? Color3.Lerp(Color3.White(), options.plume, 0.45)
       : new Color3(0.85, 0.95, 1),
   );
-  const flow = new IonFlow(hot);
+  const flow = new IonFlow(hot, true),
+    // The same soft edge for the cold gas.
+    gas = new IonFlow(cold, false);
   const templates = {
-    hot: unitPlume(scene, "ship-exhaust:hot", hot, ionPlume()),
-    cold: unitPlume(scene, "ship-exhaust:cold", cold, coldPlume()),
+    hot: unitPlume(scene, "ship-exhaust:hot", hot, plumeShells(ION_SHELLS)),
+    cold: unitPlume(scene, "ship-exhaust:cold", cold, plumeShells(GAS_SHELLS)),
   };
   templates.hot.parent = root;
   templates.cold.parent = root;
@@ -824,7 +843,7 @@ export function createShipExhaust(
         flow.density = toDark(1, EMBER_DENSITY, dark);
         puff.scaleToRef(toDark(1, EMBER_LAMP, dark), cold.emissiveColor);
       }
-      flow.phase = (nowMs * 0.014) % (Math.PI * 2);
+      gas.phase = flow.phase = (nowMs * 0.014) % (Math.PI * 2);
       const stamp = ++updateStamp;
       const previousSize = entries.size;
       let matchedExisting = 0;

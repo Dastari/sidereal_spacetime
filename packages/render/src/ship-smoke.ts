@@ -1,6 +1,12 @@
 import { Shape, type CombatBatch } from "./ship-activation-batch";
 
 const CAPACITY = 1024;
+/** Metres between two puffs of a trail, of one missile and of a salvo. */
+const SPACING_M = 1.3,
+  SALVO_SPACING_M = 1.8;
+/** A puff of a trail lies along it and reaches well over its neighbours, or the
+ * trail falls apart into dabs (#841). Half its length, in spacings. */
+const REACH = 1.7;
 type Point = { x: number; y: number };
 type Emitter = Point & {
   salvo: boolean;
@@ -19,6 +25,8 @@ export function createSmoke() {
     life: 0,
     burst: 0,
     thin: false,
+    alongX: 0,
+    alongY: 0,
   }));
   let head = 0,
     count = 0,
@@ -29,6 +37,8 @@ export function createSmoke() {
     start: number,
     thin: boolean,
     burst: number,
+    alongX = 0,
+    alongY = 0,
   ) {
     const p = pool[head];
     head = (head + 1) % CAPACITY;
@@ -39,6 +49,8 @@ export function createSmoke() {
     p.y = y;
     p.burst = burst;
     p.thin = thin;
+    p.alongX = alongX;
+    p.alongY = alongY;
     p.life = (burst ? 1180 : 1640) + 180 * Math.sin(serial * 3.71);
   }
   return {
@@ -51,9 +63,10 @@ export function createSmoke() {
         f.remainder = 0;
         return;
       }
-      const spacing = f.salvo ? 1.8 : 1.3;
+      const spacing = f.salvo ? SALVO_SPACING_M : SPACING_M;
       const body =
-        ((f.salvo ? 0.98 : 1.25) * scale) /
+        // Behind the engine with most of the first puff.
+        ((f.salvo ? 0.98 : 1.25) * scale + 0.7 * REACH * spacing) /
         Math.max(0.01, Math.hypot(f.vx, f.vy));
       for (let i = spacing - f.remainder; i <= d; i += spacing)
         puff(
@@ -62,6 +75,8 @@ export function createSmoke() {
           now,
           f.salvo,
           0,
+          dx / d,
+          dy / d,
         );
       f.remainder = (f.remainder + d) % spacing;
     },
@@ -92,27 +107,30 @@ export function createSmoke() {
           t = (now - p.start) / p.life;
         if (t >= 1) continue;
         if (!remaining) remaining = i;
-        const dx = Math.cos(p.angle),
-          dz = Math.sin(p.angle);
-        const drift = p.burst
-          ? p.burst * (1 - (1 - t) ** 4)
-          : t * (0.5 + 0.32 * Math.sin(p.angle * 3 + t * 6));
+        // Smoke of a burst flies apart; that of a trail drifts off to its sides.
+        const side = Math.sin(p.angle),
+          dx = p.burst ? Math.cos(p.angle) : p.alongX,
+          dz = p.burst ? side : -p.alongY;
         const r = p.burst
           ? 0.54 + p.burst * Math.sqrt(t)
           : (0.92 + 1.32 * t) * (p.thin ? 0.87 : 1);
-        const x = p.x - frame.x + dx * drift,
-          z = frame.y - p.y + dz * drift;
+        const reach = p.burst
+          ? r
+          : Math.max(r, REACH * (p.thin ? SALVO_SPACING_M : SPACING_M));
+        const drift = p.burst ? p.burst * (1 - (1 - t) ** 4) : 0.45 * t * side;
+        const x = p.x - frame.x + (p.burst ? dx : -dz) * drift,
+          z = frame.y - p.y + (p.burst ? dz : dx) * drift;
         batch.strip(
           Shape.Smoke,
-          x - r * dx,
+          x - reach * dx,
           height,
-          z - r * dz,
+          z - reach * dz,
           dx,
           dz,
-          2 * r,
+          2 * reach,
           r,
           p.burst ? (t < 0.16 ? 0xff8732 : 0x615760) : 0xb2c3da,
-          (p.burst ? 0.29 : p.thin ? 0.105 : 0.32) * (1 - t) ** 1.6,
+          (p.burst ? 0.29 : p.thin ? 0.06 : 0.18) * (1 - t) ** 1.6,
         );
       }
       count = remaining;
