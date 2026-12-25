@@ -175,8 +175,11 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownShipComponentDamage: "shipLogic",
     ownShipCargoContainers: "shipLogic",
     ownShipZones: "shipLogic",
-    // Nearby asteroid field
+    // Nearby asteroid field & mining
     nearbyFieldAsteroids: "asteroids",
+    nearbyFieldRockVeins: "world",
+    visibleMiningBeams: "eva",
+    ownShipMiningNotice: "inventory",
     // Inventory, cargo, ground items & item presentation definitions
     ownInventoryState: "inventory",
     ownInventoryItems: "inventory",
