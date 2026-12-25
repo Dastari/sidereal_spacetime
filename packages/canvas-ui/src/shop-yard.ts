@@ -23,7 +23,118 @@ export interface YardShipView {
   /** Names of goods that the shops are short of. */
   readonly waitsFor: readonly string[];
 }
+/** A ship of the player at this station, as the yard looks at it. */
+export interface YardOwnShip {
+  readonly id: string;
+  readonly name: string;
+  readonly berth: string;
+  /** What the yard pays now. */
+  readonly credits: number;
+  /** What it is worth to the yard, when the shops have less money than that. */
+  readonly worth?: number;
+  readonly damaged?: boolean;
+  /** Empty crates that go with it. */
+  readonly crates?: number;
+  /** Why the yard does not take it now. */
+  readonly refusal?: string;
+}
 const PAD = 14;
+const credits = (n: number) => `${n.toLocaleString("en-US")} credits`;
+
+/** Their own ships here. "Sell" opens what the yard says about one, and only the second button, with
+ * the name of the ship on it, sells. Returns the height used. */
+function drawOwnShips(
+  ui: CanvasUI,
+  r: Rect,
+  ships: readonly YardOwnShip[],
+  p: {
+    readonly block?: string;
+    readonly pending: boolean;
+    /** The ship for which "Sell" was pressed. */
+    readonly selling: string;
+    readonly ask: (id: string) => void;
+    readonly sell: (id: string, credits: number) => void;
+  },
+): number {
+  const h = controlHeight(ui, "lg"),
+    buttonW = 112;
+  let y = 0;
+  for (const ship of ships) {
+    const open = p.selling === ship.id,
+      name = nameText(ship.name);
+    const said = !open
+      ? []
+      : clampLines(
+          ui,
+          ship.refusal
+            ? `${ship.refusal}.`
+            : [
+                `The yard takes ${name} apart and pays ${credits(ship.credits)}`,
+                ship.worth
+                  ? `. It is worth ${credits(ship.worth)}, but the shops here have no more now. More comes in every day.`
+                  : `: three quarters of what the metal in it is worth${ship.damaged ? ", less what mending it would take" : ""}.`,
+                ship.crates
+                  ? ` ${ship.crates === 1 ? "The empty crate" : `The ${ship.crates} empty crates`} in it go${ship.crates === 1 ? "es" : ""} with it.`
+                  : "",
+                " Rounds left in its magazines wait for you at the Freight exchange. You cannot get the ship back.",
+              ].join(""),
+          r.w - PAD * 2,
+          7,
+          15,
+          "label",
+        ).lines;
+    const cardH =
+      h + 16 + (open ? said.length * 19 + (ship.refusal ? 8 : h + 18) : 0);
+    const top = r.y + y,
+      x = r.x + PAD,
+      w = r.w - PAD * 2;
+    drawSurface(ui, { x: r.x, y: top, w: r.w, h: cardH }, { kind: "raised" });
+    drawText(ui, ship.name, x, top + 9, {
+      ...{ name: true, size: 17 },
+      width: w - buttonW - 10,
+    });
+    drawText(ui, `Yours, at berth ${ship.berth}`, x, top + 30, {
+      ...{ size: 14, color: palette.muted },
+      width: w - buttonW - 10,
+    });
+    drawButton(
+      ui,
+      `shop-own-${ship.id}`,
+      open ? "Keep it" : "Sell",
+      { x: x + w - buttonW, y: top + 8, w: buttonW, h },
+      () => p.ask(open ? "" : ship.id),
+      { variant: "secondary" },
+    );
+    if (open) {
+      said.forEach((line, i) =>
+        drawText(ui, line, x, top + h + 16 + i * 19, {
+          size: 15,
+          color: ship.refusal ? palette.gold : palette.text,
+        }),
+      );
+      if (!ship.refusal)
+        drawButton(
+          ui,
+          `shop-own-sell-${ship.id}`,
+          p.block ?? `Yes, sell ${name}`,
+          {
+            ...{ x, y: top + h + 22 + said.length * 19 },
+            ...{ w: Math.min(320, w), h },
+          },
+          () => p.sell(ship.id, ship.credits),
+          {
+            variant: "danger",
+            icon: "ship",
+            pending: p.pending,
+            disabled: !!p.block,
+            reason: p.block,
+          },
+        );
+    }
+    y += cardH + 8;
+  }
+  return y;
+}
 
 /** Returns the height used. */
 export function drawShopYard(
@@ -31,8 +142,11 @@ export function drawShopYard(
   r: Rect,
   ships: readonly YardShipView[],
   p: {
-    /** Ships of the player at this station: "Curlew at berth N1". */
-    readonly moored?: string;
+    /** Ships of the player at this station. */
+    readonly own?: readonly YardOwnShip[];
+    readonly selling: string;
+    readonly askSell: (id: string) => void;
+    readonly sell: (id: string, credits: number) => void;
     /** Why nothing can be bought here now. */
     readonly block?: string;
     readonly balance?: number;
@@ -61,14 +175,12 @@ export function drawShopYard(
     }),
   );
   let y = intro.length * 19;
-  if (p.moored) {
-    drawText(ui, `Yours here: ${p.moored}`, r.x + 2, r.y + y, {
-      size: 15,
-      width: r.w - 4,
-    });
-    y += 21;
-  }
   y += 10;
+  if (p.own?.length)
+    y += drawOwnShips(ui, { ...r, y: r.y + y }, p.own, {
+      ...{ block: p.block, pending: p.pending, selling: p.selling },
+      ...{ ask: p.askSell, sell: p.sell },
+    });
   for (const ship of [...ships].sort(
     (a, b) => Number(b.stock > 0) - Number(a.stock > 0),
   )) {

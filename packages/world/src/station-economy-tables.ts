@@ -49,6 +49,19 @@ export const visibleYardShipProjection = t.row("VisibleYardShip", {
   doneKg: t.u32(),
   waitsForJson: t.string(),
 });
+/** A ship of the player at this station, as the yard looks at it. */
+export const ownYardOfferProjection = t.row("OwnYardOffer", {
+  shipId: t.string().primaryKey(),
+  name: t.string(),
+  berthId: t.string(),
+  /** What the yard pays for it when its shops have that much. */
+  credits: t.u64(),
+  damaged: t.bool(),
+  /** Empty crates in its hold, which go with it. */
+  crates: t.u32(),
+  /** Why the yard does not take it now. */
+  refusal: t.string(),
+});
 /** The next visit of one ship. */
 export const stationDelivery = table(
   { name: "station_delivery", public: false },

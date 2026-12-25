@@ -49,6 +49,7 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     sellShipCargo = vi.fn(async (_: unknown) => {}),
     sellBulkGoods = vi.fn(async (_: unknown) => {}),
     buyYardShip = vi.fn(async (_: unknown) => {}),
+    sellShipToYard = vi.fn(async (_: unknown) => {}),
     claimTestAllowance = vi.fn(async (_: unknown) => {}),
     loadStationFreight = vi.fn(async (_: unknown) => {}),
     takeStationJob = vi.fn(async (_: unknown) => {}),
@@ -91,6 +92,7 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
       sellShipCargo,
       sellBulkGoods,
       buyYardShip,
+      sellShipToYard,
       claimTestAllowance,
       loadStationFreight,
       takeStationJob,
@@ -121,6 +123,7 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     sellShipCargo,
     sellBulkGoods,
     buyYardShip,
+    sellShipToYard,
     claimTestAllowance,
     loadStationFreight,
     takeStationJob,
@@ -406,6 +409,13 @@ it("offers the ships of the yard with their price, and loads freight into the sh
         ...{ shipId: "new", phaseMicros: 1n },
       },
     ],
+    visibleStationPurse: [{ credits: 9_004n, sinceMicros: 1n << 60n }],
+    ownYardOffers: [
+      {
+        ...{ shipId: "new", name: "Curlew", berthId: "N2", credits: 12_630n },
+        ...{ damaged: false, crates: 0, refusal: "" },
+      },
+    ],
     visibleYardShips: [
       {
         ...{ id: "y", prefabId: "fed.s.shuttle-plan", stock: 1, doneKg: 0 },
@@ -423,6 +433,15 @@ it("offers the ships of the yard with their price, and loads freight into the sh
     expectedCredits: BigInt(ship.price),
   });
   expect(windows.read().notice.text).toMatch(/CURLEW is yours, at berth N2/);
+  // The yard pays no more than the shops have, and says so.
+  const [mine] = windows.read().ownShips;
+  expect(mine).toMatchObject({ credits: 9_000, worth: 12_630 });
+  windows.actions.sellShip(mine.id, mine.credits);
+  await settled();
+  expect(w.sellShipToYard.mock.calls[0]![0]).toMatchObject({
+    shipId: "new",
+    expectedCredits: 9_000n,
+  });
   const berth = { phase: "docked", stationId: "s1" };
   world("freight", {
     ownStationBerth: [
