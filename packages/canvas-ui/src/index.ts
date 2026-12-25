@@ -97,7 +97,11 @@ import {
 } from "./scene-overlay";
 export { createSceneOverlay, SCENE_SKIP_HOLD_MS };
 export type { SceneOverlay, SceneOverlayView };
-import { createContextNotice, type ContextNotice } from "./context-notice";
+import {
+  contextNoticeArea,
+  createContextNotice,
+  type ContextNotice,
+} from "./context-notice";
 export type { ContextNotice } from "./context-notice";
 import {
   drawEnvelope,
@@ -255,7 +259,7 @@ import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawInputHint, hintWidth, hintWords } from "./kit/display/input-hint";
 import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
 import { bannerHeight, drawBanner } from "./kit/overlays/toast";
-import { below, freePlace } from "./free-place";
+import { freePlace } from "./free-place";
 import {
   combatSupplyLine,
   type ReloadReading,
@@ -2164,10 +2168,15 @@ export function createGameUI(
           seconds: GUNS_NOTE_S,
         }
       : state.contextNotice;
+    const quests = currentActions.quests?.() ?? [];
+    // Beside the navigation there is room for it only on a wide screen.
+    const small = w < 900 || h < 600,
+      questW = small ? Math.min(220, w - 24) : 260,
+      questX = (navVisible ? w - 280 - 12 : w - (narrow ? 12 : 16)) - questW,
+      questsShown = quests.some((q) => q.tracked) && (!navVisible || w >= 900);
     const contextPlate = contextNotice.draw(notice, {
-      x: 12,
+      ...contextNoticeArea(w, questsShown ? questX : w, berth ? 306 : 0),
       y: state.seated && !state.interior ? 128 : 64,
-      w: w - 24,
     });
     // Floating inventory/character windows own their panel bounds, not the
     // uncovered world. Keyboard/gameplay remains blocked while they are open.
@@ -2293,7 +2302,11 @@ export function createGameUI(
     clearTimeout(breathTimer);
     clearTimeout(darkTimer);
     clearTimeout(towTimer);
-    let messageTop = topHud.bottom + 8;
+    // Under the notice of the moment ("Arrived"): that one is drawn first, and says it only once.
+    let messageTop = Math.max(
+      topHud.bottom + 8,
+      contextPlate ? contextPlate.y + contextPlate.h + 8 : 0,
+    );
     const warning = state.suitWarning;
     if (
       warning &&
@@ -2448,9 +2461,8 @@ export function createGameUI(
     }
     // A short landscape view has the character panel at the same height.
     const gainLeft = messageTop + 60 > status.y ? status.x + status.w : 0;
-    let gainPlate: Rect | undefined;
     if (gain && showStatus) {
-      gainPlate = drawGainMessage(ui, messageTop, gain, gainLeft);
+      drawGainMessage(ui, messageTop, gain, gainLeft);
       messageTop += 68;
     }
     const stepDone = showStatus ? currentActions.questNotice?.() : undefined;
@@ -2560,6 +2572,11 @@ export function createGameUI(
           (control, shut) => currentActions.setStationLock?.(control, shut),
         );
       }
+      // What a station says stands under the notices at the top.
+      let stationTop = Math.max(
+        h * 0.24,
+        stepRect ? stepRect.y + stepRect.h + 8 : messageTop,
+      );
       if (
         stationNotice &&
         !(stationLift && state.connected) &&
@@ -2569,36 +2586,25 @@ export function createGameUI(
         )
       ) {
         const width = Math.min(300, w - 24);
-        drawStationWayNotice(
-          ui,
-          {
-            x: (w - width) / 2,
-            y: Math.max(topHud.bottom + 6, h * 0.24),
-            w: width,
-            h: 58,
-          },
-          stationNotice,
-        );
+        stationTop +=
+          drawStationWayNotice(
+            ui,
+            { x: (w - width) / 2, y: stationTop, w: width },
+            stationNotice,
+          ) + 6;
       }
-      const quests = currentActions.quests?.() ?? [];
-      // Beside the navigation there is room for it only on a wide screen.
-      const small = w < 900 || h < 600,
-        width = small ? Math.min(220, w - 24) : 260,
-        right = navVisible ? w - 280 - 12 : w - (narrow ? 12 : 16);
-      if (
-        quests.some((q) => q.tracked) &&
-        (!navVisible || w >= 900) &&
-        !(stepRect && stepRect.x + stepRect.w + 8 > right - width)
-      ) {
-        const rect = below(
-            {
-              x: right - width,
-              y: underButtons + (small ? 8 : 14),
-              w: width,
-              h: 0,
-            },
-            [contextPlate, gainPlate],
-          ),
+      if (questsShown && !(stepRect && stepRect.x + stepRect.w + 8 > questX)) {
+        const top = underButtons + (small ? 8 : 14),
+          rect = {
+            x: questX,
+            // A narrow screen has no room beside the notice.
+            y:
+              contextPlate && contextPlate.x + contextPlate.w > questX
+                ? Math.max(top, contextPlate.y + contextPlate.h + 8)
+                : top,
+            w: questW,
+            h: 0,
+          },
           used = drawQuestTracker(
             ui,
             rect,
@@ -2620,7 +2626,7 @@ export function createGameUI(
             x: (w - width) / 2,
             y: Math.max(
               topHud.bottom + 6 + (shout ? WARNING_H + 8 : 0),
-              h * 0.24 + (stationNotice ? 64 : 0),
+              stationTop,
             ),
             w: width,
             h: NOTICE_METER_H,

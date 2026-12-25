@@ -744,7 +744,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
   {
     id: FREIGHT_SHOP_ID,
     planId: "tumbe",
-    name: "Freight exchange",
+    name: "Workshop counter",
     neon: { text: "FREIGHT", icon: "cargo", color: "amber" },
     kind: "open-front",
     fitout: "workshop",
@@ -756,6 +756,10 @@ export const STATION_SHOPS: readonly StationShop[] = [
 ];
 export const stationShop = (id: string, plan = planId) =>
   STATION_SHOPS.find((shop) => shop.id === id && shop.planId === plan);
+
+/** What a station calls its counter for heavy goods, for texts that send somebody there. */
+export const freightShopName = (plan: string) =>
+  stationShop(FREIGHT_SHOP_ID, plan)?.name ?? "freight counter";
 
 /** What weighs more goes to the Freight exchange instead of into the bag. */
 export const SHOP_CARRY_MAX_KG = 20;

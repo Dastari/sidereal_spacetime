@@ -52,7 +52,7 @@ import { canRecordConstructionPilot } from "./construction-pilot-authority";
 import type world from "./index";
 import * as inputControl from "./input-control";
 import { isShipInAnyGate } from "./jump-drive";
-import { isShipOutOfFuel } from "./pilot-intent-guard";
+import { isShipOutOfFuel, pilotRefusal } from "./pilot-intent-guard";
 import type { ShipMotionRow } from "./shared-world";
 import { ownWorldAdmission } from "./shared-world-views";
 import {
@@ -367,6 +367,7 @@ function gateLeg(
   return routeLeg(ship, to, others) ?? to;
 }
 
+const NO_HELM = "The autopilot needs a powered helm";
 /** Whoever may fly the ship, at its helm, with nothing else that has the ship. */
 function mayOrder(
   ctx: Context,
@@ -381,10 +382,11 @@ function mayOrder(
   if (
     !motion ||
     admission?.shipId !== shipId ||
-    admission.systemId !== motion.systemId ||
-    !canRecordConstructionPilot(ctx, actor.id)
+    admission.systemId !== motion.systemId
   )
-    throw new SenderError("The autopilot needs a powered helm");
+    throw new SenderError(NO_HELM);
+  if (!canRecordConstructionPilot(ctx, actor.id))
+    throw new SenderError(pilotRefusal(ctx, actor.id, NO_HELM));
   const taken = takenOver(ctx, shipId, docked);
   if (taken) throw new SenderError(`No autopilot now: ${taken}`);
   return { actor, shipId, motion };

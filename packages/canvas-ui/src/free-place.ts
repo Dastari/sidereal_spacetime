@@ -26,11 +26,3 @@ export function freePlace(
     }
   return best!;
 }
-/** Under every message at the top that `at` would cover; it goes back up when they are gone. */
-export const below = (at: Rect, messages: readonly (Rect | undefined)[]) => {
-  let y = at.y;
-  for (const r of messages)
-    if (r && r.x < at.x + at.w + GAP && r.x + r.w + GAP > at.x)
-      y = Math.max(y, r.y + r.h + GAP);
-  return { ...at, y };
-};
