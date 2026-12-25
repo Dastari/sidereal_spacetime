@@ -32059,6 +32059,29 @@
           "bytes": 179968
         }
       ]
+    },
+    {
+      "path": "assets/ci/recorded-ship-r005-lfs.tar.xz",
+      "sha256": "31eeea8fc5057e417e0e2858ac27d453123b87a5876458d91ad7ed022fdf892c",
+      "bytes": 103272,
+      "objects": [
+        {
+          "sha256": "024483728b5ba0c12e5e3a499ed38c3bc8bf0360eadb8f324b8e7bad080c7a6e",
+          "bytes": 27292
+        },
+        {
+          "sha256": "4d0244411efa56f0f7ef4c52b0ee56a23dc0546f3973d6ec8db74bbfed3ddd2f",
+          "bytes": 25460
+        },
+        {
+          "sha256": "4efd6e95e8eadf4b78127746b6bbf40c52ebcc26396daf535d2b6d40bd82f9a0",
+          "bytes": 30260
+        },
+        {
+          "sha256": "84b5591b7730d101672e7d1a97ff6823cacd7bd30b964e2d177d8c6f49a35666",
+          "bytes": 21348
+        }
+      ]
     }
   ]
 }
