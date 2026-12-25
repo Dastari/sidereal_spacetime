@@ -29,6 +29,16 @@ describe("DeveloperVessels", () => {
     expect(nAt.inspector.y + nAt.inspector.h).toBeLessThanOrEqual(
       narrow.y + narrow.h + 1,
     );
+
+    // A ship in the smallest window: nothing covers the button that opens it.
+    const small = { x: 12, y: 64, w: 936, h: 436 };
+    const sAt = vesselsLayout(small);
+    expect(sAt.stage.h).toBeGreaterThanOrEqual(190);
+    expect(sAt.stage.y + sAt.stage.h).toBeLessThan(sAt.checks.y);
+    expect(sAt.checks.y + sAt.checks.h).toBeLessThan(sAt.inspector.y);
+    expect(sAt.inspector.y + sAt.inspector.h).toBeLessThanOrEqual(
+      small.y + small.h + 1,
+    );
   });
 
   test("renders interactive station floor plan, selects rooms/doors/fixtures, and switches decks", () => {
