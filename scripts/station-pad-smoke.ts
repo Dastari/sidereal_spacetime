@@ -224,8 +224,8 @@ export async function stationPadSmoke(
       "they meet in the passage",
     );
     // By name at the lock: the second comes along into the hangar of the first.
-    await a.walkTo([[45.5, 21]]);
-    await b.walkTo([[48.5, 21]]);
+    await a.walkTo([[45.5, 23]]);
+    await b.walkTo([[48.5, 23]]);
     const pass = (allowed: boolean) =>
       a.c.reducers.letIntoHangar({
         shipId: ship(a),

@@ -349,22 +349,25 @@ it.each(stations.map((s) => [s.plan.name, s] as const))(
       roomsOf = (deck: number) =>
         plan.rooms.filter((r) => r.deck === deck && r.kind !== "void"),
       floods = new Map(
-        [...station.decks.keys()].map((deck) => [
-          deck,
-          clearance(
-            stationDeckFrame(station, "s", deck, passages)!,
-            boxOf(
-              roomsOf(deck).flatMap((room) => {
-                const [x0, y0, x1, y1] = roomBox(station, room);
-                return [
-                  [x0, y0],
-                  [x1, y1],
-                ] as StationPoint[];
-              }),
+        // A deck with nothing but the upper part of high rooms has no floor to walk on.
+        [...station.decks.keys()]
+          .filter((deck) => roomsOf(deck).length)
+          .map((deck) => [
+            deck,
+            clearance(
+              stationDeckFrame(station, "s", deck, passages)!,
+              boxOf(
+                roomsOf(deck).flatMap((room) => {
+                  const [x0, y0, x1, y1] = roomBox(station, room);
+                  return [
+                    [x0, y0],
+                    [x1, y1],
+                  ] as StationPoint[];
+                }),
+              ),
+              0.1,
             ),
-            0.1,
-          ),
-        ]),
+          ]),
       ),
       reached = new Set<string>(),
       used = new Set<string>(),
