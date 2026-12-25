@@ -163,3 +163,35 @@ it("separates tool contact, chipping and the last visible fragment from discover
     expect(play).not.toHaveBeenCalled();
   }
 });
+
+it("hears a rock break into parts, a part break again and a part leave a rock that stays", () => {
+  const vein = (rockId: string, remainingUnits: number) => ({
+      ...{ rockId, remainingUnits, systemId: "home" },
+    }),
+    heard = (from: string, before: unknown[], after: unknown[]) => {
+      const play = vi.fn(),
+        work = createWorkSounds(play),
+        beams = [{ rockId: from, rockX: 10, rockY: 0, radius: 8 }];
+      work(s, rows({ beams, veins: before }));
+      play.mockClear();
+      work(s, rows({ beams, veins: after }));
+      return play.mock.calls.map((c) => c[0]);
+    };
+  expect(
+    heard("r", [vein("r", 90)], [vein("r~0.0", 50), vein("r~0.1", 35)]),
+  ).toEqual(["vein-break"]);
+  expect(heard("r~0.1", [vein("r~0.1", 35)], [vein("r~0.1.0", 20)])).toEqual([
+    "vein-break",
+  ]);
+  expect(
+    heard("r", [vein("r", 900)], [vein("r", 700), vein("r~3.0", 195)]),
+  ).toEqual(["vein-break"]);
+  // A neighbour whose name begins alike, or a part seen before, is no break.
+  expect(
+    heard(
+      "r~0.1",
+      [vein("r~0.1", 35), vein("r~0.2", 9)],
+      [vein("r~0.1", 30), vein("r~0.2", 9), vein("r~0.12", 9)],
+    ),
+  ).toEqual(["ore-split"]);
+});
