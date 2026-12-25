@@ -60,7 +60,10 @@ import { createDeveloperEditor, type DeveloperEditCalls } from "./editor";
 import { createDeveloperFeed } from "./feed";
 import { createDeveloperFlight, type FlightKey } from "./flight";
 import { createMusicRoom } from "./music";
-import type { DeveloperShops } from "@sidereal/sim/developer-change";
+import type {
+  DeveloperChange,
+  DeveloperShops,
+} from "@sidereal/sim/developer-change";
 import { createPeopleRoom } from "./people";
 import {
   distance,
@@ -888,16 +891,20 @@ export function openDeveloperMode(host: DeveloperHost) {
     },
     show: ({ id, at }) => goTo({ kind: "body", id, at }),
   });
-  const people = createPeopleRoom(ui, {
-    ask,
+  /** What the rooms of designs need to bring a published one into the world. */
+  const world = {
     live:
       editor &&
-      ((change, title, accept) =>
+      ((change: DeveloperChange, title: string, accept: string) =>
         void editor.begin(change, title, accept, true)),
     shops: async () =>
       host.rights().includes("developer.edit")
         ? ask<DeveloperShops>((c) => c.shops())
         : undefined,
+  };
+  const people = createPeopleRoom(ui, {
+    ask,
+    ...world,
     talks: (id) =>
       stories.of(id).map((story) => ({
         ...story,
@@ -912,6 +919,7 @@ export function openDeveloperMode(host: DeveloperHost) {
   });
   const vesselRoom = createVesselsRoom(ui, {
     ask,
+    ...world,
     may: () => host.rights().includes("developer.design"),
     calls: () => host.calls(),
     renderer: () => {

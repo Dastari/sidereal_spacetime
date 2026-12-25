@@ -15,10 +15,13 @@ import {
   isShipDestroyed,
   prefabBindingOf,
 } from "./combat-damage";
+import { takeRoundsOff } from "./crew-ship-rounds";
 import type { LifecycleCause } from "./lifecycle";
 import { payShipDestroyed } from "./progression";
+import { layCargo } from "./salvage";
 import { shedPart } from "./scrap";
 import { shipPrefabBinding } from "./ship-logic";
+import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -110,7 +113,19 @@ export function settleShipLoss(
     );
   // Players' ships leave their own cargo; a pirate carries guns and armour too, a gun platform nothing.
   const pirate = !!ctx.db.pirateShip?.shipId.find(shipId),
-    whole = pirate ? wholeParts(ctx, shipId, binding.doc.mounts) : [];
+    whole = pirate ? wholeParts(ctx, shipId, binding.doc.mounts) : [],
+    at = pirate && shipMotionOf(ctx.db, shipId);
+  // Its rounds fill crates of their own, so that they leave room for the rest.
+  if (at)
+    layCargo(
+      ctx,
+      {
+        ...{ shipId, systemId: at.systemId, x: at.x, y: at.y },
+        name: `${ctx.db.ship.id.find(shipId)?.name ?? "Ship"} ammunition`,
+        besideM: (shipPrefabBinding(ctx.db, shipId)?.eva.radiusM ?? 20) + 12,
+      },
+      takeRoundsOff(ctx, shipId),
+    );
   handleShipDestruction(
     ctx,
     shipId,

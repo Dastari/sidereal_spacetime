@@ -48,6 +48,7 @@ import { isDead, isShipDestroyed } from "./combat-damage";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
 import { deleteRows, forgetMoments, shipRows } from "./developer-rows";
 import { cratesOnGrid } from "./grid-storage";
+import { armCrewShip } from "./crew-ship-rounds";
 import type world from "./index";
 import type { pirateBase, pirateShip } from "./pirate-tables";
 import { helmMounts, isHelmBroken } from "./helm-damage";
@@ -596,6 +597,7 @@ function sendShip(
     },
     { boardActor: false, unowned: true },
   );
+  armCrewShip(ctx, shipId, true);
   db.pirateBase.id.update({ ...row, ...left, stock: left.stock - 1 });
   db.pirateShip.insert({
     ...{ shipId, baseId: row.id, stage: "patrol", stageMicros: now },

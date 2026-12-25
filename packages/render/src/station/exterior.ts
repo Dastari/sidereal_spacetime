@@ -82,6 +82,8 @@ const FAR_PX = 130,
 /** Of a frame, for the outside of the station the player is in, and for the far
  * version of others. */
 const BUILD_SLICE_MS = 3;
+/** What a jump left behind waits so long for its twin at the other end. */
+const TWIN_MS = 5000;
 
 export interface StationRoof {
   room: CompiledStationRoom;
@@ -686,11 +688,31 @@ export function createStationExteriors(
     dispose(): void;
   }
   const entries = new Map<string, Entry>(),
-    openRoofs = new Map<string, ReadonlySet<string>>();
+    openRoofs = new Map<string, ReadonlySet<string>>(),
+    left: { own: Entry; at: number }[] = [];
+  /** The gates at both ends of a jump have the same halves. Those left behind become those ahead: to put
+   * them together again stopped the picture for most of a second (#1637). */
+  function leave(own: Entry, jumping: boolean) {
+    if (!jumping || !own.built || own.opened.size) return own.dispose();
+    own.crew?.dispose();
+    own.crew = undefined;
+    own.root.setEnabled(false);
+    left.push({ own, at: performance.now() });
+  }
+  function twin(id: string, key: string) {
+    const i = left.findIndex(({ own }) => own.key === key);
+    if (i < 0) return;
+    const [{ own }] = left.splice(i, 1) as [(typeof left)[number]];
+    own.root.name = `station-exterior:${id}`;
+    entries.set(id, own);
+    return own;
+  }
   function entry(pose: StationPose, pieces: StationPieceSet) {
     const key = `${pose.planId}@${pose.planRevision}:${pose.factionId ?? ""}`;
     let found = entries.get(pose.id);
     if (found?.key === key) return found;
+    const same = !found && twin(pose.id, key);
+    if (same) return same;
     const structure = hostedStation({ ...pose, stationId: pose.id });
     if (!structure) {
       // Published revisions (>= 1_000_000) are fetched once on demand; keep the
@@ -841,10 +863,12 @@ export function createStationExteriors(
       const kept = new Set(stations.map(({ id }) => id));
       for (const [id, old] of entries)
         if (!kept.has(id)) {
-          old.dispose();
+          leave(old, hidden);
           entries.delete(id);
           changed = true;
         }
+      while (left[0] && performance.now() - left[0].at > TWIN_MS)
+        left.shift()!.own.dispose();
       for (const pose of pieces ? stations : []) {
         // The generators of a wild gate are drawn by the gate itself.
         if (UNDRAWN_PLANS.has(pose.planId)) continue;
@@ -981,6 +1005,7 @@ export function createStationExteriors(
     dispose() {
       disposed = true;
       for (const old of entries.values()) old.dispose();
+      for (const { own } of left) own.dispose();
       entries.clear();
     },
   };

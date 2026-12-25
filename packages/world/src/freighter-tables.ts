@@ -21,7 +21,7 @@ export const freighter = table(
     stationId: t.string(),
     /** The arrival it flies for, as in `station_delivery`. */
     arrivesMicros: t.i64(),
-    /** hauling | fleeing | leaving (a depot has its goods) | beaten */
+    /** hauling | fleeing | leaving (without its goods) | beaten */
     stage: t.string(),
     stageMicros: t.i64(),
     /** The ship it flees from. */

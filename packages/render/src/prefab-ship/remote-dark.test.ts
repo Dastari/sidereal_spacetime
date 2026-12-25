@@ -36,7 +36,7 @@ function fixture() {
 }
 
 test("only lamps and windows change, never doors, fault lamps or paint", () => {
-  const { engine, scene, source } = fixture();
+  const { engine, scene, source, ship, twin } = fixture();
   const cover = (name: string) => darkCover(source(name));
   for (const name of [
     "emit_a",
@@ -62,6 +62,22 @@ test("only lamps and windows change, never doors, fault lamps or paint", () => {
   (joint.material as PBRMaterial).emissiveTexture =
     RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, scene);
   expect(darkCover(joint)).toBe("joint");
+  const far = source("formation-relief"),
+    paint = far.material as PBRMaterial;
+  paint.albedoTexture = RawTexture.CreateRGBATexture(
+    new Uint8Array(4),
+    1,
+    1,
+    scene,
+  );
+  expect(darkCover(far)).toBeUndefined();
+  paint.emissiveTexture = (joint.material as PBRMaterial).emissiveTexture;
+  // The hull keeps its paint; only the points of light at its engines go out.
+  const { root, instances } = ship("dark", [far]);
+  createRemoteDarkness(scene).apply(root, "federation", true);
+  const shown = twin(instances[0]!)!.sourceMesh.material as PBRMaterial;
+  expect(shown.albedoTexture).toBe(paint.albedoTexture);
+  expect(shown.emissiveTexture).toBeFalsy();
   engine.dispose();
 });
 

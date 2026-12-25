@@ -11,18 +11,13 @@ import {
   componentHitDamage,
 } from "@sidereal/sim/combat-damage";
 import type { Contact } from "@sidereal/sim/ship-defense";
-import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import { DEPOT_IDS } from "@sidereal/content/service-depots";
 import type { StationOutsideItem } from "@sidereal/content/station-plan";
-import {
-  STATION_ARM_HEAD_M,
-  stationServicesOf,
-} from "@sidereal/content/station-services";
+import { STATION_ARM_HEAD_M } from "@sidereal/content/station-services";
 import { worldToShip } from "@sidereal/sim/eva";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import {
   stationArmAt,
-  stationBatteries,
   stationTargetModel,
   stationWingAt,
 } from "@sidereal/sim/station-guns";
@@ -266,21 +261,6 @@ export function markStationAttack(
     table.id.update(next);
 }
 
-/** The last attacker is gone: back to work, and the magazines are filled from the
- * stores of the station. */
-function standDown(ctx: Context, stationId: string) {
-  setStationMode(ctx, stationId, "industry");
-  const host = ctx.db.stationPlanHost.stationId.find(stationId),
-    plan = host && stationStructureFor(ctx.db, host)?.plan;
-  const services = plan && stationServicesOf(plan.id, plan.revision);
-  if (!services) return;
-  for (const { mounts } of stationBatteries(plan, services))
-    for (const { id } of mounts) {
-      const key = mountSlotKey(PREFIX + stationId, id);
-      if (ctx.db.shipReserve?.key.find(key)) ctx.db.shipReserve.key.delete(key);
-    }
-}
-
 /** Once per world step: forgets who has kept the peace long enough. */
 export function stepStationDefence(ctx: Context) {
   const table = ctx.db.stationAttacker,
@@ -295,7 +275,8 @@ export function stepStationDefence(ctx: Context) {
     if (patienceEnds(row, now)) ctx.db.stationCaution.id.delete(row.id);
   for (const stationId of calm) {
     if (![...table.by_station.filter(stationId)].length)
-      standDown(ctx, stationId);
+      // Back to work. The magazines fill by themselves: `station-gun-stores.ts`.
+      setStationMode(ctx, stationId, "industry");
   }
 }
 

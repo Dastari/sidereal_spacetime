@@ -148,8 +148,8 @@ export function describeDesignChanges(
     const delta = afterStats.cargoCells - beforeStats.cargoCells;
     notes.push(`Cargo floor ${delta > 0 ? `+${delta}` : delta} m²`);
   }
-  if (afterStats.crew !== beforeStats.crew) {
-    const delta = afterStats.crew - beforeStats.crew;
+  if (afterStats.beds !== beforeStats.beds) {
+    const delta = afterStats.beds - beforeStats.beds;
     notes.push(`Beds ${delta > 0 ? `+${delta}` : delta}`);
   }
   if (!notes.length) {
