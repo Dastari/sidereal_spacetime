@@ -22,6 +22,7 @@ import {
   changeOrder,
   handLoad,
   handRoom,
+  orderNeeds,
   handStock,
   handTake,
   orderLimit,
@@ -687,7 +688,7 @@ test("a heavy fabricator turns alloy and vessels into a quantum tank, by hand an
   startOrder(floor, id, tank, 1, isInventoryItem);
   const { inputs, seconds } = catalog.get(tank)!.recipe!;
   for (const [part, n] of Object.entries(inputs)) {
-    expect(handRoom(floor, id, part).room).toBe(n);
+    expect(orderNeeds(floor, id, part)).toBe(n);
     // In two loads, as from two crates.
     handLoad(floor, id, part, 100);
     advanceFloor(floor, 20);
