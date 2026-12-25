@@ -1685,7 +1685,11 @@ export function createCanvasEntryUI(
       drawFooter(
         l,
         roster.length
-          ? "Arrow keys change character   ·   Drag to rotate   ·   Enter to play"
+          ? ui.inputModality === "gamepad"
+            ? "D-pad changes character   ·   A to play"
+            : ui.pointerType === "touch"
+              ? "Tap a character   ·   Drag to rotate"
+              : "Arrow keys change character   ·   Drag to rotate   ·   Enter to play"
           : "",
         state.accountName,
       );

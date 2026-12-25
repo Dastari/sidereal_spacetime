@@ -2731,9 +2731,11 @@ export function createGameUI(
       const space = topHud.buttons[0].x - left - 12;
       const compact = space < 250;
       ui.text(
-        space >= 370
-          ? "Interface focus   •   Tab next   •   Enter select   •   F6 return to game"
-          : "Tab next   •   Enter select   •   F6 return",
+        ui.inputModality === "gamepad"
+          ? "D-pad move   •   A select   •   B return"
+          : space >= 370
+            ? "Interface focus   •   Tab next   •   Enter select   •   F6 return to game"
+            : "Tab next   •   Enter select   •   F6 return",
         compact ? 12 : left,
         compact ? topHud.bottom + 1 : 33,
         12,
