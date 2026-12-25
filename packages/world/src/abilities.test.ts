@@ -200,7 +200,8 @@ test("Cover Me takes half of what hits the nearest person, for three people once
   expect(p.use("cover-me")).toBe("Nobody is within 10 m");
   const far = p.friend("Far", 1.2),
     near = p.friend("Near", 0.6);
-  p.health(100);
+  // Nobody has hit the guardian yet, so there is no row for their health.
+  expect(p.vitals()).toBeFalsy();
   expect(p.use("cover-me")).toBe("");
   p.hit(20, near);
   expect(p.healthOf(near)).toBeCloseTo(30, 5);
