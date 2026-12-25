@@ -193,6 +193,43 @@ describe("createDeveloperStories", () => {
     expect(publish).toHaveBeenCalled();
   });
 
+  test("a window without room for the list opens it with a button, and a choice shuts it", () => {
+    kit = kitFixture(960, 540);
+    const { ui, paint } = kit;
+    const stories = createDeveloperStories(ui, "s"),
+      select = vi.fn();
+    ui.draw = () =>
+      stories.draw(
+        { x: 0, y: 0, w: 960, h: 540 },
+        {
+          outliner: {
+            title: "Stories",
+            nodes: [{ id: "quest:one", label: "One" }],
+            total: 1,
+            select,
+            goTo: select,
+          },
+          tools: [],
+          graph: { key: "k", nodes: [], edges: [] },
+          select: () => {},
+          traces: [],
+          form: {
+            ...{ title: "Hello", detail: "Line", icon: "chat" as const },
+            ...{ tools: [], groups: [], problems: [], changes: [] },
+          },
+        },
+      );
+    const row = () => ui.hits.find((h) => h.label?.startsWith("One"));
+    paint();
+    expect(row()).toBeUndefined();
+    ui.hits.find((h) => h.label === "List")!.action!();
+    paint();
+    row()!.action!();
+    expect(select).toHaveBeenCalledWith("quest:one");
+    paint();
+    expect(row()).toBeUndefined();
+  });
+
   test("draws clickable Used by links and clickable check rows", () => {
     kit = kitFixture(1440, 860);
     const { ui } = kit;
