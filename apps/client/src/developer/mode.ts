@@ -54,7 +54,7 @@ import type {
 } from "./answers";
 import type { Scene } from "@sidereal/scripting/rules";
 import { createDefinitionsRoom, type DefinitionCalls } from "./definitions";
-import { createStoriesRoom, type LiveRuleTrace } from "./stories";
+import { createStoriesRoom, isStoryKind, type LiveRuleTrace } from "./stories";
 import { gameItemSources } from "./sources";
 import { createDeveloperEditor, type DeveloperEditCalls } from "./editor";
 import { createDeveloperFeed } from "./feed";
@@ -827,6 +827,16 @@ export function openDeveloperMode(host: DeveloperHost) {
         middle: () => ({ x: flight.pose.x, y: flight.pose.y }),
         project: (x, y) => project(x, y, openFloor()?.z ?? 0),
         choose: pickOne,
+        openMade: (kind, id) => {
+          if (kind === "vessel") return openRoom("vessels", `draft:${id}`);
+          if (kind === "station")
+            return openRoom("vessels", `station-draft:${id}`);
+          if (kind === "people") return openRoom("people", id);
+          openRoom(
+            isStoryKind(kind) ? "stories" : "definitions",
+            `${kind}:${id}`,
+          );
+        },
         changed: (done) => {
           lookedAt = stillAt = inspectedAt = listedAt = -Infinity;
           definitions.refresh();
@@ -1030,9 +1040,10 @@ export function openDeveloperMode(host: DeveloperHost) {
               : room === "stories"
                 ? stories
                 : undefined;
-  const openRoom = (next: string) => {
+  /** `at`: what to show there, as the room itself names it. */
+  const openRoom = (next: string, at?: string) => {
     if (
-      next === room ||
+      (next === room && !at) ||
       (next === "vessels" && !vesselRoom.any()) ||
       (next === "definitions" && !definitions.any()) ||
       (next === "systems" && !maps.any()) ||
@@ -1047,7 +1058,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     editor?.stop();
     flight.held.clear();
     hover(undefined);
-    desk()?.open();
+    desk()?.open(at);
     ui.invalidate();
   };
 
@@ -1258,7 +1269,7 @@ export function openDeveloperMode(host: DeveloperHost) {
         : []),
     ],
     workspace: room,
-    openWorkspace: openRoom,
+    openWorkspace: (next) => openRoom(next),
     ...(room === "vessels"
       ? { ...vesselRoom.badge(), history: vesselRoom.steps() }
       : room === "definitions" || room === "stories"

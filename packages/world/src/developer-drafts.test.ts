@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
+import type { DeveloperDone } from "@sidereal/sim/developer-change";
 import type { DraftList } from "@sidereal/sim/developer-draft";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { designLines } from "@sidereal/sim/vessel-lines";
@@ -333,6 +334,29 @@ describe("a draft", () => {
       allPublished.map((b: { sourceRevision: bigint }) => b.sourceRevision),
     ).toEqual([1n, 2n]);
     expect(liveBefore()).toEqual(before);
+
+    // The list of changes says what was published, by whom and which steps were new in it.
+    change(secondId, {
+      do: "edit",
+      commands: [{ do: "turn", id: "chair-a", turn: "fore" }],
+    });
+    change(secondId, { do: "publish" });
+    grant(admin, "developer.edit");
+    const [third, second, first] = readDeveloperAnswer<DeveloperDone[]>(
+      worldModule.developerHistory(asked(admin), {}),
+    );
+    expect(first).toMatchObject({
+      ...{ kind: "vessel", id, published: true, by: "Admin", mine: true },
+      lines: ["Wren Rev 1 was published", steps(id)[0]],
+    });
+    expect(second!.lines).toEqual([
+      "Wren Rev 2 was published",
+      steps(secondId)[0],
+    ]);
+    expect(third!.lines).toEqual([
+      "Wren Rev 2 was published",
+      steps(secondId)[1],
+    ]);
 
     // Ordinary player without developer.design is refused.
     expect(() => change(secondId, { do: "publish" }, { who: helper })).toThrow(

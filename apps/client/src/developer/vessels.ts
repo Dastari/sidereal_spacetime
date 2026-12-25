@@ -1709,8 +1709,9 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     any: () => host.may(),
     onBench: () => !!bench || !!walk,
     benchView,
-    open() {
-      void refresh();
+    /** `at`: `draft:id` or `station-draft:id` of the one to show. */
+    open(at?: string) {
+      void refresh(at);
     },
     rest() {
       walk?.close();

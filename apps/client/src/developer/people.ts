@@ -1839,10 +1839,12 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
 
   return {
     any: () => host.may(),
-    open() {
+    /** `at`: the draft to show. */
+    open(at?: string) {
       if (!host.may()) return;
       void readShops();
-      if (open) void show(open.id);
+      if (at) void show(at);
+      else if (open) void show(open.id);
       else void start();
     },
     rest() {
