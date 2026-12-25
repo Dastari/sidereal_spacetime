@@ -1,5 +1,5 @@
 import { designLineNodes, editDesignLines } from "@sidereal/sim/vessel-lines";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { prefabById, WREN_PLAN } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { compileShownShip } from "@sidereal/sim/visitor-document";
@@ -19,6 +19,44 @@ import { previewDocument } from "./ships";
 import { pieceUnder, planFrame } from "./plan-frame";
 import { counterPrices, createReviewLock } from "./prices";
 import { orderView, pieceView, shelfGroups, statsOf, worldView } from "./view";
+
+/** Every time that the whole plan of a ship is worked through: the slow part of the builder. Unlike a clock
+ * this is the same on a busy machine (#1552). */
+const work = vi.hoisted(() => {
+  const calls: string[] = [];
+  const counted = <T extends object>(real: T, ...names: (keyof T)[]): T => {
+    const all = { ...real };
+    for (const name of names) {
+      const run = real[name] as (...args: unknown[]) => unknown;
+      all[name] = ((...args: unknown[]) => {
+        calls.push(String(name));
+        return run(...args);
+      }) as T[keyof T];
+    }
+    return all;
+  };
+  return { calls, counted };
+});
+vi.mock("@sidereal/content/ship-prefab", async (load) =>
+  work.counted(
+    await load<typeof import("@sidereal/content/ship-prefab")>(),
+    "deriveInterior",
+  ),
+);
+vi.mock("@sidereal/sim/ship-build-check", async (load) =>
+  work.counted(
+    await load<typeof import("@sidereal/sim/ship-build-check")>(),
+    "fastShipBuildProblems",
+    "shipBuildProblems",
+  ),
+);
+vi.mock("@sidereal/sim/vessel-edit", async (load) =>
+  work.counted(
+    await load<typeof import("@sidereal/sim/vessel-edit")>(),
+    "editVessel",
+    "roomStampCheck",
+  ),
+);
 
 /** A counter with full shelves. */
 const counter = (own = 0) =>
@@ -69,6 +107,8 @@ test("a fighter gets another nose and drive on a page of its own, and undo gives
         },
       })!;
   expect(view().groups.map((g) => g.value)).toEqual(["lance", "delta", "twin"]);
+  // It has a seat and no bed (#1644).
+  expect(statsOf(design)).toMatchObject({ beds: 0, crew: 1 });
   // Every picture shows the ship, and on it the part.
   for (const { options } of view().groups)
     for (const { shapes } of options) {
@@ -413,33 +453,25 @@ test("stamps, rotates, moves, and removes rooms from the Rooms shelf with dynami
   expect(design.floors.length).toBe(beforeFloors);
 });
 
-test("meets Ship Builder Rooms speed budget on Heron and Albatross (#940)", () => {
+test("a room in the hand costs one small check for each move, never a look at the whole ship (#940)", () => {
   const catalog = defaultPrefabComponentCatalog();
   const project = (x: number, y: number, z: number) => ({
     x: x * 20,
     y: y * 20 - z * 5,
   });
   for (const prefabId of ["fed.m.heron-fleet", "fed.l.albatross-fleet"]) {
-    const doc = prefabById(prefabId)!;
-    const design = createShipDesign(doc, catalog);
+    const design = createShipDesign(prefabById(prefabId)!, catalog);
     shelfGroups(design, counter());
     design.pick(roomStampToolId("room.cabin.s"));
     design.point([10, 0]);
     design.preview();
-
-    let maxMoveMs = 0;
     for (let i = 0; i < 12; i++) {
-      const t0 = performance.now();
+      work.calls.length = 0;
       design.point([6 + i * 0.7, -4 + (i % 4) * 1.3]);
       design.preview();
       worldView(design, project);
-      const dt = performance.now() - t0;
-      if (dt > maxMoveMs) maxMoveMs = dt;
+      expect(work.calls, `${prefabId}, move ${i}`).toEqual(["roomStampCheck"]);
     }
-    expect(
-      maxMoveMs,
-      `${prefabId} pointer move while holding room stamp`,
-    ).toBeLessThan(15);
   }
 });
 
