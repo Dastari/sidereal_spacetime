@@ -7,7 +7,7 @@
 import { Range, SenderError } from "spacetimedb/server";
 import { CREDITS } from "@sidereal/content/currencies";
 import { inventoryDefinition } from "@sidereal/content/inventory";
-import { npcId } from "@sidereal/content/npcs";
+import { npcId, npcProfile } from "@sidereal/content/npcs";
 import {
   ORDER_QUEST,
   STATION_ORDERS as RULES,
@@ -129,7 +129,10 @@ export function stepStationOrders(ctx: Context, previous: bigint | undefined) {
   if (looked && !periodStarts(previous, now, 60n * SECOND)) return;
   for (const { stationId, planId } of tradingStations(ctx)) {
     if (!ctx.db.stationEconomy.stationId.find(stationId)) continue;
-    const shelves = stockedShelves(ctx, stationId, planId);
+    // Without anybody at the counter, as at a depot, nobody could take an order there.
+    const shelves = stockedShelves(ctx, stationId, planId).filter(({ shop }) =>
+      npcProfile(npcId(planId, shop.id)),
+    );
     let changed = false;
     for (const order of [...stationOrder.by_station.filter(stationId)]) {
       const shelf = shelves.find(
