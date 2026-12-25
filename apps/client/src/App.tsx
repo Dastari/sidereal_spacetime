@@ -42,7 +42,7 @@ import {
   hostedStation,
   stationDeckId,
 } from "@sidereal/sim/station-structure";
-import { syncVisibleStationPlans } from "./station-plan-loader";
+import { stationKept, syncVisibleStationPlans } from "./station-plan-loader";
 import { helmLayout, helmTrigger } from "./helm-mounts";
 import { enterOnFreshPower, isStalePower } from "./pilot-power";
 import {
@@ -1298,9 +1298,15 @@ export default function App({
             row.characterId === actor.id && row.stationId === actor.shipId,
         )
       : undefined;
-  const stationHere =
+  const stationBefore = useRef<(typeof stationRows)[number] | undefined>(
+    undefined,
+  );
+  const stationHere = stationKept(
     stationVisit &&
-    stationRows.find((row) => row.stationId === stationVisit.stationId);
+      stationRows.find((row) => row.stationId === stationVisit.stationId),
+    stationBefore.current,
+  );
+  stationBefore.current = stationHere;
   const stationPlanReady =
     !stationHere ||
     hasStationPlan(stationHere.planId, stationHere.planRevision);
