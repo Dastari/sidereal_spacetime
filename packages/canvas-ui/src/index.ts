@@ -3392,6 +3392,7 @@ export function createGameUI(
         shown,
         state.pending,
         tip && tip.id === shown.placementId ? tip.rows : [],
+        thumbs ? undefined : readings?.y,
       );
     }
     if (canCall()) comms.draw();
