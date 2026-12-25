@@ -273,6 +273,8 @@ export function openShipBuilder(
     if (!calls?.startQueue || pending) return;
     pending = true;
     bench.ui.invalidate();
+    const waits = !!queueConfirmView(design, ship, host.own, prices.part)
+      .missingReason;
     try {
       await calls.startQueue({
         shipId: ship.shipId,
@@ -293,9 +295,12 @@ export function openShipBuilder(
       host.changed("place");
       bench.toasts.push({
         tone: "success",
-        title: `Drones started building ${nameText(ship.name)}`,
-        detail:
-          "Pieces appear as they finish. Cancel anytime to get everything back.",
+        title: waits
+          ? "The drones wait for material"
+          : `Drones started building ${nameText(ship.name)}`,
+        detail: waits
+          ? "They start by themselves when it is in station storage or in a crate on the ship's cargo grid."
+          : "Pieces appear as they finish. Cancel anytime to get everything back.",
       });
       answeredAt = -Infinity;
       await readAgain();

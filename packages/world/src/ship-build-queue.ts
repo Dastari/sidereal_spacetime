@@ -40,6 +40,7 @@ import { shipLeftovers } from "@sidereal/sim/ship-build-contents";
 import {
   buildDroneSpecFor,
   buildOrderMaterials,
+  pieceMaterialBill,
   buildQueueSteps,
   repairQueueSteps,
   STATION_BUILD_DRONES,
@@ -748,11 +749,18 @@ function remainingStepsNeed(
   steps: readonly BuildQueueStep[],
   fromStep: number,
 ): Bill {
-  const total: Bill = {};
+  const used: Bill = {},
+    most: Bill = {};
   for (let i = fromStep; i < steps.length; i++) {
-    addBill(total, steps[i]!.materialBill);
+    const { materialBill, keepBill = {} } = steps[i]!;
+    addBill(used, materialBill);
+    for (const id of Object.keys(materialBill))
+      most[id] = Math.max(most[id] ?? 0, used[id] ?? 0);
+    // From here on the drones have this themselves.
+    for (const [id, n] of Object.entries(keepBill))
+      used[id] = (used[id] ?? 0) - n;
   }
-  return total;
+  return Object.fromEntries(Object.entries(most).filter(([, n]) => n > 0));
 }
 
 /**
@@ -1637,6 +1645,11 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     const availNow = availableMaterials(ctx, actor.id, shipId, liveStationId);
     const claimedParts = new Map<string, number>();
     let stepsChanged = false;
+    const shipDoc = JSON.parse(
+      db.constructionInstance.id.find(shipId)?.documentJson ?? "{}",
+    ) as unknown;
+    if (!isPrefabConstruction(shipDoc)) return;
+    const wakeCatalog = prefabComponentCatalogFor(shipDoc.prefab.catalog);
     for (let i = activeQueue.currentStep; i < steps.length; i++) {
       const s = steps[i]!;
       const placedParts: Record<string, number> = {};
@@ -1667,7 +1680,19 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
       for (const [itemId, count] of Object.entries(placedParts)) {
         claimedParts.set(itemId, (claimedParts.get(itemId) ?? 0) + count);
       }
-      steps[i] = { ...s, materialBill: { ...placedParts } };
+      // Its own material is not needed any more; that of the mount under a gun still is.
+      const bill: Bill = { ...s.materialBill };
+      for (const cmd of s.commands)
+        if (cmd.do === "place" || cmd.do === "replace")
+          for (const [id, qty] of Object.entries(
+            pieceMaterialBill("part", cmd.what, wakeCatalog),
+          )) {
+            const rest = (bill[id] ?? 0) - qty;
+            if (rest > 0) bill[id] = rest;
+            else delete bill[id];
+          }
+      addBill(bill, placedParts);
+      steps[i] = { ...s, materialBill: bill };
       stepsChanged = true;
     }
     if (stepsChanged) {
@@ -1871,8 +1896,17 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   const storage = matchStorage(ctx, berthed, after);
   const back: Bill = { ...step.backBill };
   addBill(back, rounds);
+  addBill(back, step.keepBill ?? {});
   // Apply #981 scrap rule to any damaged components or hull tiles removed in this step.
   applyDamagedScrapRule(ctx, shipId, design, order, step, catalog, back);
+  // The rest stays with the drones for a later step. A damaged machine does not come back whole.
+  const kept: Bill = {};
+  for (const [id, n] of Object.entries(step.keepBill ?? {})) {
+    const take = Math.min(n, back[id] ?? 0);
+    if (take <= 0) continue;
+    addBill(kept, { [id]: take });
+    addBill(back, { [id]: take }, -1);
+  }
 
   if (!returnStationId && Object.keys(back).length) {
     const fit = planContainerReturn(
@@ -1905,6 +1939,8 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
       addBill(spent, { [id]: taken });
     }
   }
+
+  addBill(reserved, kept);
 
   // Return any removed parts, material, and magazine rounds from this step.
   giveBack(ctx, actor, shipId, returnStationId, back, craftedDefs, reserved);

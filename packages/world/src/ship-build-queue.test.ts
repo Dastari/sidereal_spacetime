@@ -1112,6 +1112,55 @@ it("drone build queue builds a stamped room with auto-door, pressurized air, and
   expect(atmos.every((a: any) => a.pressureKpa > 90 && !a.vented)).toBe(true);
 }, 120_000);
 
+it("a machine that comes out and goes in again is not paid out as well", () => {
+  const binding = shipPrefabBinding(db(), S)!,
+    unit = binding.doc.mounts.find((m) => m.component === "battery.sm")!;
+  const again = [
+    { do: "remove" as const, id: unit.id },
+    {
+      ...{ do: "place" as const, id: "same-again", what: "battery.sm" },
+      ...{ at: [unit.at[0], unit.at[1]] as [number, number] },
+      turn: "fore" as const,
+    },
+  ];
+  // Something else too, or the ship would not change at all.
+  const loose = binding.doc.fixtures!.find(
+    ({ id }) =>
+      editVessel(binding.doc, [{ do: "remove", id }], {
+        catalog: binding.catalog,
+        profile: PLAYER_PROFILE,
+      }).ok,
+  )!;
+  const cmds = [...again, { do: "remove" as const, id: loose.id }];
+  const expectedInstanceRevision = instance().revision;
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, {
+      ...{ shipId: S, expectedInstanceRevision },
+      ...{ commandsJson: JSON.stringify(cmds) },
+      operationId: `again-queue-${++ops}`,
+    }),
+  );
+  const paidOut = () =>
+    [...db().stationFreight.by_character.filter(me)]
+      .filter((f) => f.definitionId === "part.battery.sm")
+      .reduce((n, f) => n + f.quantity, 0);
+  const had = paidOut();
+  for (let guard = 0; guard < 20; guard++) {
+    const q = db().shipBuildQueue.shipId.find(S);
+    if (!q) break;
+    advanceTo(q.stepFinishesMicros + 1n);
+    const wake = db().shipBuildWake.shipId.find(S)!;
+    operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake }));
+  }
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  const batteries = shipPrefabBinding(db(), S)!.doc.mounts.filter(
+    (m) => m.component === "battery.sm",
+  );
+  expect(batteries).toHaveLength(1);
+  expect(batteries[0]!.id).not.toBe(unit.id);
+  expect(paidOut()).toBe(had);
+}, 120_000);
+
 it("waits for missing material, pauses on undock/combat without losing progress, and applies #981 scrap rule to damaged pieces", () => {
   const binding = shipPrefabBinding(db(), S)!;
   // Pick a clear hull-add cell to test waiting-for-material + combat/undock pause & resume.
