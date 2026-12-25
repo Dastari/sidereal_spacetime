@@ -3,6 +3,7 @@ import { buttonWidth, drawButton, drawIconButton } from "../kit/display/button";
 import { calloutHeight, drawCallout } from "../kit/display/card";
 import { drawPlate } from "../kit/display/hud";
 import { drawIcon } from "../kit/display/icon";
+import { hintWords } from "../kit/display/input-hint";
 import {
   drawSectionHeading,
   drawSeparator,
@@ -241,27 +242,37 @@ export function createShipDesigner(ui: CanvasUI) {
     else
       drawIconButton(ui, "designer-leave", "sign-out", "Leave", leave, p.leave);
     right -= 12;
-    for (const [id, name, step] of [
-      ["redo", "Do again", p.redo],
-      ["undo", "Undo", p.undo],
+    for (const [id, name, step, hint] of [
+      ["redo", "Do again", p.redo, "Ctrl+Shift+Z"],
+      ["undo", "Undo", p.undo, "Ctrl+Z"],
     ] as const) {
       const text = step
           ? `${name}: ${step.label}`
           : `Nothing to ${name.toLowerCase()}`,
         w =
           id === "undo" && step && r.w >= 1180
-            ? Math.min(320, buttonWidth(ui, text, { icon: id, size: "md" }))
+            ? Math.min(
+                360,
+                buttonWidth(ui, text, { icon: id, hint, size: "md" }),
+              )
             : h;
       right -= w + 6;
       const at = { x: right, y, w, h };
       if (w > h)
         drawButton(ui, "designer-" + id, text, at, () => step?.run(), {
           icon: id,
+          hint,
         });
       else
-        drawIconButton(ui, "designer-" + id, id, text, at, () => step?.run(), {
-          disabled: !step,
-        });
+        drawIconButton(
+          ui,
+          "designer-" + id,
+          id,
+          step ? `${text} (${hintWords(ui, hint)})` : text,
+          at,
+          () => step?.run(),
+          { disabled: !step },
+        );
     }
     drawText(ui, p.title, 54, y - 1, {
       size: 18,

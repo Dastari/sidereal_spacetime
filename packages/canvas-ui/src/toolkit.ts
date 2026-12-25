@@ -1108,6 +1108,9 @@ export class CanvasUI {
   allowScenePointer = false;
   /** True for a whole screen that is worked with a pointer. */
   padPoints?: () => boolean;
+  /** True where parts are moved and taken out and steps undone: with LB held a
+   * controller has buttons for that. */
+  padEdits = false;
   private readonly padPointer: ReturnType<typeof createPadPointer>;
   /** Only these editor shortcuts may reach the canvas host during this frame. */
   sceneKeyCodes?: ReadonlySet<string>;
@@ -1280,7 +1283,7 @@ export class CanvasUI {
       this.rasterFrame = requestAnimationFrame(paint);
     }
     this.ctx = this.texture.getContext() as CanvasRenderingContext2D;
-    this.padPointer = createPadPointer(this);
+    this.padPointer = createPadPointer(this, undefined, () => this.padEdits);
     canvas.addEventListener("pointerdown", this.down, true);
     canvas.addEventListener("pointermove", this.move, true);
     canvas.addEventListener("pointerup", this.up, true);
