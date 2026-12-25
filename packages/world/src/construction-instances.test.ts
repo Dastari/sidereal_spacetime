@@ -9,6 +9,7 @@ vi.mock("./auth", () => ({
   canReadGame: () => true,
 }));
 vi.mock("./combat", () => ({ clearAim: vi.fn() }));
+import { shipPrefabBinding } from "./ship-logic";
 import {
   spawnBlueprint,
   captureBlueprint,
@@ -910,6 +911,26 @@ test("multi-deck spawn, captureBlueprint (instance.capture) and refitInstance (i
     }),
   ).toThrow(/fixed at creation/);
 
+  // An active flight binding names the revision, so the parsed ship is found without its document.
+  const flights = new Map([
+    [inst.id, { shipId: inst.id, instanceRevision: 1n, lifecycle: "active" }],
+  ]);
+  Object.assign(db, {
+    constructionFlightBinding: {
+      shipId: {
+        find: (id: string) => flights.get(id),
+        update: (row: { shipId: string }) =>
+          flights.set(row.shipId, row as never),
+      },
+    },
+  });
+  const decksOf = () => shipPrefabBinding(db, inst.id)!.doc.decks.length;
+  expect(decksOf()).toBe(1);
+  const documents = vi.spyOn(db.constructionInstance.id, "find");
+  expect(decksOf()).toBe(1);
+  expect(documents).not.toHaveBeenCalled();
+  documents.mockRestore();
+
   // Refit 1-deck -> 2-deck preserves instance id & deck-0 UUID, adds deck-1 at 2.75 m
   refitInstance(ctx, {
     instanceId: inst.id,
@@ -932,6 +953,8 @@ test("multi-deck spawn, captureBlueprint (instance.capture) and refitInstance (i
   expect(afterRefit.id).toBe(inst.id);
   expect(afterRefit.revision).toBe(2n);
   expect(afterRefit.blueprintSha256).toBe(snap2.sha256);
+  expect(decksOf()).toBe(2);
+  Object.assign(db, { constructionFlightBinding: undefined });
   const decksAfter = ownDecks(ctx)
     .filter((d) => d.instanceId === inst.id)
     .sort((a, b) => a.elevation - b.elevation);
