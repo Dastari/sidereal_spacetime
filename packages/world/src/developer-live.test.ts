@@ -245,7 +245,7 @@ describe("ships", () => {
     const flight = {
       ...{ shipId: id, systemId, characterId: "", connectionId: "" },
       ...{ initialHeading: 0, goalX: undefined, goalY: undefined },
-      ...{ speed: 0, holdTicks: 0, reason: "" },
+      ...{ speed: 0, holdTicks: 0, reason: "", ending: "" },
     };
     db().shipTransit.insert(flight);
     const to = at(3100, 0, 1);

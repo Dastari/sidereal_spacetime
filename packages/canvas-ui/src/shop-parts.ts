@@ -78,6 +78,8 @@ export interface ShopFront {
   readonly currency?: Currency;
   /** What the customer has of it. Undefined while the wallet is not known. */
   readonly balance?: number;
+  /** Nothing costs money here: no purse on the front. */
+  readonly free?: boolean;
   /** Why nothing can be done here now. */
   readonly closed?: string;
   readonly connected: boolean;
@@ -260,14 +262,16 @@ export function drawShopFront(
     view.balance === undefined ? "—" : priceText(view, view.balance);
   const right = r.x + r.w - 10;
   const cy = r.y + r.h / 2;
-  const purseW = drawMoney(
-    ui,
-    view.currency ?? CREDITS,
-    view.balance ?? 0,
-    right,
-    cy - 10,
-    { size: 20, align: "right", color: palette.text, text: purse },
-  );
+  const purseW = view.free
+    ? 0
+    : drawMoney(
+        ui,
+        view.currency ?? CREDITS,
+        view.balance ?? 0,
+        right,
+        cy - 10,
+        { size: 20, align: "right", color: palette.text, text: purse },
+      );
   let end = right - purseW - 12;
   const beside = (
     key: string,

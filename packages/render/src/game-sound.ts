@@ -1,3 +1,4 @@
+import { createFieldSound, type FieldState } from "./flight-sound";
 export { listMusic, type TalkStep } from "./game-sound-bed";
 import {
   createJumpDriveSound,
@@ -40,6 +41,7 @@ export type SoundFrom = {
 };
 export type SoundState = ShipTelemetry & {
   scene: "menu" | "deck" | "helm" | "eva" | "training";
+  fieldDrive?: FieldState;
   jumpDrive?: JumpDriveSoundState;
   musicSystemId?: string;
   musicZone?: "station" | "cabin" | "field" | "dark";
@@ -80,6 +82,7 @@ const critical = new Set<SoundCue>([
   "part-lost",
   "hold-full",
   "alarm-air",
+  "air-loss",
   "alarm-magazine",
   "alarm-detected",
   "field-low",
@@ -112,6 +115,8 @@ const critical = new Set<SoundCue>([
 ]);
 const intervals: Partial<Record<SoundCue, number>> = {
   "hull-breach": 0.65,
+  "air-loss": 5,
+  departure: 12,
   "hull-patch": 0.45,
   "quest-step": 1.2,
   "hatch-refused": 0.45,
@@ -211,6 +216,7 @@ export function createSoundscape(
       void samples.prepare(cue);
     }
   }
+  const fieldDrive = createFieldSound(ctx, filter, buses.ambience, admit);
   const jumpDrive = createJumpDriveSound(ctx, filter, buses.ambience, admit);
   const ship = shipBeds(ctx, buses.ambience, play);
   const rounds = createRoundAudio(ctx, filter, samples);
@@ -390,6 +396,7 @@ export function createSoundscape(
       }
       beds.update(state);
       ship.update(state);
+      fieldDrive.update(state.fieldDrive);
       jumpDrive.update(state.jumpDrive);
       // A crossing in progress and an active siren need their next edge even
       // when earlier rooms have exhausted the speculative allowance.
@@ -418,6 +425,7 @@ export function createSoundscape(
       weapons.dispose();
       beds.dispose();
       ship.dispose();
+      fieldDrive.dispose();
       jumpDrive.dispose();
       for (const source of playing.keys()) {
         source.stop();

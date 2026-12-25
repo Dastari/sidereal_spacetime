@@ -223,6 +223,18 @@ export function createDeliveryShips(
 }
 type Exhaust = ReadonlyMap<string, ReadonlyMap<string, number>>;
 
+/** Public departure board. Use the same time correction and right of way
+ * as the visitor in the dock. A missing visit says nothing about release. */
+export function visitorAtDock(db: Db, stationId: string) {
+  const time = serverSeconds(db, performance.now()) * 1000;
+  const visitor = shuttlesNow(db, time).find(
+    (one) => one.stationId === stationId,
+  );
+  if (!visitor) return;
+  const phase = shuttlePhaseAt(visitor, time);
+  if (phase) return { stationId, visitId: visitor.visit.id, phase };
+}
+
 /** What a station's docks show of its deliveries now. */
 export function deliveriesAtDock(db: Db, stationId: string) {
   const cargo: StationCargoRow[] = [],

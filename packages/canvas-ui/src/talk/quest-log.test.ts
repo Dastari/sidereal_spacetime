@@ -111,6 +111,27 @@ it("shows the keys of the moment under the first job, and under nothing else", (
   );
   expect(track(false, false)).not.toContain("Walk");
 });
+it("says a whole step beside its count at the edge of the screen", () => {
+  const text = "Leave the last glass in the East gallery and wait";
+  kit.ui.draw = () =>
+    void drawQuestTracker(kit.ui, { x: 0, y: 0, w: 220, h: 0 }, [
+      quest("a", { steps: [{ text, done: false, have: 8, of: 15 }] }),
+    ]);
+  again();
+  expect(words.join(" ")).toContain(text);
+});
+
+it("shows an idea as one quiet line without a name, and paints it again when it changes", () => {
+  const idea = (text: string) =>
+    quest("idea", { idea: true, name: "NAME", steps: [{ text, done: false }] });
+  kit.ui.draw = () =>
+    void drawQuestTracker(kit.ui, { x: 0, y: 0, w: 260, h: 0 }, [
+      idea("You could mine"),
+    ]);
+  again();
+  expect([...new Set(words)]).toEqual(["You could mine"]);
+  expect(questRevision([idea("one")])).not.toBe(questRevision([idea("two")]));
+});
 it("is painted again for a new quest, a step, a clock and a notice, and for nothing else", () => {
   const step = (have: number) => ({
       steps: [{ text: "Walk", done: false, have, of: 4 }],

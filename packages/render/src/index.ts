@@ -33,6 +33,7 @@ import {
   type OrdnanceImpactEvent,
   type ShieldImpactEvent,
 } from "./ship-activation";
+import { createFieldJolt } from "./field-jolt";
 import { createFlightMotion, type FlightStamp } from "./flight-motion";
 import { createEvaReturn } from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
@@ -337,6 +338,7 @@ import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { bodiesFromStation } from "./station/space-openings";
 import { createStationSurround } from "./station/surround";
+import { createShipArea, type ShipFrame } from "./see-ship";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { createStationAhead, type StationDoorstep } from "./station/ahead";
 import { createStationInspector } from "./station/inspect";
@@ -377,6 +379,8 @@ import {
   shipsInTheLight,
   type JumpGateState,
 } from "./jump-gate";
+import { createJumpWaves } from "./environment/jump-wave-pass";
+import { createJumpStretches } from "./environment/jump-stretches";
 import {
   stationKit,
   stationKitOrNone,
@@ -396,6 +400,8 @@ export type SceneState = {
   interiorScope?: InteriorScopeState;
   flightStamp?: FlightStamp;
   transitSpeed?: number;
+  /** The supercruise field falls together: a hit, or power, drive or helm lost. */
+  transitFall?: boolean;
   /** Destination of the pilot's own guided run, for loading bodies already
    * disclosed to this client. It never requests anything from the server. */
   transitArrival?: { x: number; y: number };
@@ -837,7 +843,8 @@ async function buildWorld(
   );
   const backendPreference = backend;
   const scene = new Scene(engine);
-  const seePlayer = createSeePlayer(scene);
+  const seePlayer = createSeePlayer(scene),
+    shipArea = createShipArea();
   pipelinePrewarm = createWebGPUPipelinePrewarm(scene, {
     prewarm: options.webgpuPrewarm,
     asyncPipelineCreation: options.webgpuAsyncPipelines,
@@ -932,6 +939,17 @@ async function buildWorld(
     NonNullable<NonNullable<typeof options.sharedWorld>["gates"]>
   >;
   let inTheLight: ReadonlySet<string> = new Set();
+  const jumpWaves = createJumpWaves(scene);
+  const jumpStretches = createJumpStretches();
+  const showJumpWaves = () => {
+    const near = !!gatesNow?.gates.length || !!gatesNow?.driveTank;
+    jumpWaves.update(near ? (gatesNow?.waves ?? []) : [], displayed, {
+      still: state.reducedMotion,
+      // Players on weak machines turn the smoothing off, and with it all that bends the picture.
+      off: antialiasing.snapshot().effective.mode === "off",
+      near,
+    });
+  };
   /** The own ship's jump, by a gate or shown by a test page. */
   const jumpNow = () => state.jump ?? gatesNow?.jump;
   const stationBerths = {
@@ -971,6 +989,16 @@ async function buildWorld(
               fastSnapshot?.invalidate();
             },
             onLeave: () => leavingStation(),
+            stretch: (id, root, pose, x, z, nowMs) =>
+              jumpStretches.other(
+                id,
+                root,
+                state.reducedMotion ? [] : gatesNow?.waves,
+                pose,
+                x,
+                z,
+                nowMs / 1000,
+              ),
             hidden: (id) =>
               environment.jumpCovers || inTheLight.has(id) || stowed.has(id),
             onError: (error) =>
@@ -1022,8 +1050,7 @@ async function buildWorld(
   const shipEquipment: InstalledPlacement[] = [];
   let assetFailure = false;
   let walkingElevation = 0.1875;
-  let constructionFrame:
-    { centerX: number; centerY: number; halfExtent: number } | undefined;
+  let constructionFrame: ShipFrame | undefined;
   let updateConstructionView:
     ((position: Vector3, interior: boolean) => void) | undefined;
   let updateConstructionDoors:
@@ -1896,6 +1923,7 @@ async function buildWorld(
     : undefined;
   const feelSettings = weaponFeelSettings(scene);
   const viewKick = new Vector3();
+  const fieldJolt = createFieldJolt();
   const combatFx = fxPlayer
     ? createCombatFx(
         scene,
@@ -2579,6 +2607,13 @@ async function buildWorld(
     // Even an identical Babylon vector write dirties the entire ship hierarchy.
     const turning = shipRoot.rotation.y !== displayed.heading;
     if (turning) shipRoot.rotation.y = displayed.heading;
+    gatesNow = options.sharedWorld?.gates?.();
+    const stretched = jumpStretches.own(
+      shipRoot,
+      state.reducedMotion ? [] : gatesNow?.waves,
+      displayed,
+      frameStarted / 1000,
+    );
     const traversalFrame = updateConstructionTraversal?.(
       state.constructionDeckId,
       state.constructionTraversal,
@@ -2957,7 +2992,21 @@ async function buildWorld(
     feelSettings.reducedFlash = state.reducedFlash;
     const kicked =
       !options.onFrameCamera && !!combatFx?.cameraKick(dt, viewKick);
-    if (kicked) camera.target.addInPlace(viewKick);
+    const jolted =
+      !options.onFrameCamera &&
+      fieldJolt.step(dt, !!state.transitFall && !state.reducedMotion, {
+        heading: displayed.heading,
+        zoomM: camera.radius,
+      });
+    if (!kicked) viewKick.setAll(0);
+    if (jolted) viewKick.addInPlace(jolted);
+    // Aboard it goes with the player's own place in the ship.
+    stretched?.camera(viewKick, deckView ? -avatar.position.z : undefined);
+    const drawnAside =
+        !options.onFrameCamera && (kicked || !!jolted || !!stretched),
+      usualRadius = camera.radius;
+    if (drawnAside && stretched) camera.radius *= stretched.back(!deckView);
+    if (drawnAside) camera.target.addInPlace(viewKick);
     camera.minZ = Math.max(0.1, camera.radius * 0.02);
     camera.maxZ = freePose
       ? Math.max(20_000, camera.radius * 6)
@@ -3130,17 +3179,23 @@ async function buildWorld(
           !insideStation &&
           state.berthHeading !== undefined &&
           constructionFrame
-          ? {
-              middle: shipRoot.getAbsolutePosition(),
-              radiusM: constructionFrame.halfExtent,
-            }
+          ? shipArea(
+              shipRoot,
+              constructionFrame,
+              walkingElevation,
+              displayed,
+              docksNow && {
+                plan: docksNow.plan,
+                pose: docksNow.pose,
+                berthId: docksNow.viewer?.berthId,
+              },
+            )
           : undefined,
       )
     ) {
       fastSnapshot?.invalidate();
       antialiasing.resetHistory();
     }
-    gatesNow = options.sharedWorld?.gates?.();
     const plainMining = !!state.reducedMotion || !renderQuality.glow,
       wholeBodies = mining.bodies(
         insideStation ? bodiesFromStation(bodies) : bodies,
@@ -3157,8 +3212,8 @@ async function buildWorld(
       heading: displayed.heading,
       x: displayed.x,
       y: displayed.y,
-      vx: state.vx ?? 0,
-      vy: state.vy ?? 0,
+      vx: (state.vx ?? 0) + (stretched?.dust.x ?? 0),
+      vy: (state.vy ?? 0) + (stretched?.dust.y ?? 0),
       viewHalfExtent: camera.radius * Math.tan(camera.fov / 2),
       dustParallax: !focusedBodyId && !state.interior,
       deckDust: !focusedBodyId && state.interior && !insideStation,
@@ -3316,6 +3371,7 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
+    showJumpWaves();
     inTheLight = shipsInTheLight(gatesNow?.gates ?? [], gatesNow?.gone);
     if (
       jumpDrive.update(
@@ -3456,6 +3512,7 @@ async function buildWorld(
       fastSnapshot?.prepare({
         ready:
           !firstFrame &&
+          !stretched &&
           !state.inspect &&
           !focusedBodyId &&
           !furnishingPreview?.active &&
@@ -3470,6 +3527,7 @@ async function buildWorld(
     // scanning the whole ship just to prove it cannot be frozen.
     flightActiveSet.prepare(
       !turning &&
+        !stretched &&
         !snapshotCandidate &&
         !firstFrame &&
         !!state.seated &&
@@ -3484,8 +3542,9 @@ async function buildWorld(
         : 0;
     targetView.frame(frameStarted);
     scene.render();
-    if (kicked) {
+    if (drawnAside) {
       camera.target.subtractInPlace(viewKick);
+      camera.radius = usualRadius;
       camera.getViewMatrix(true);
     }
     const frameCpuMs = performance.now() - frameStarted;
@@ -4644,7 +4703,13 @@ async function buildWorld(
     },
     /** The pile under the pointer, for whoever flies a ship. */
     salvageAtPointer() {
-      if (!pointerClient || !state.salvageReachM || focusedBodyId) return;
+      // A pilot without a beam is told what is missing.
+      if (
+        !pointerClient ||
+        !(state.salvageReachM || state.seated) ||
+        focusedBodyId
+      )
+        return;
       const rect = canvas.getBoundingClientRect(),
         px = pointerClient.x - rect.left,
         py = pointerClient.y - rect.top;
@@ -4662,8 +4727,9 @@ async function buildWorld(
       for (const body of visibleBodies(performance.now())) {
         if (body.kind !== "asteroid") continue;
         if (isMassive(body.radius)) {
-          // It may fill the picture: is the pointer over its circle?
-          const at = spaceAtPointer();
+          // It may fill the picture: is the pointer over its circle? Not from the rooms: a ship in
+          // its own cut lies inside the circle, and everything aboard would mean the rock.
+          const at = state.interior ? undefined : spaceAtPointer();
           if (at && Math.hypot(at.x - body.x, at.y - body.y) <= body.radius)
             return `asteroid:${body.id}`;
           continue;
@@ -5124,6 +5190,7 @@ async function buildWorld(
       remoteShips?.dispose();
       docks.dispose();
       jumpGates.dispose();
+      jumpWaves.dispose();
       surround.dispose();
       fastSnapshot?.dispose();
       flightActiveSet.dispose();

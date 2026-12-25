@@ -79,6 +79,8 @@ export type ShipHudState = {
   autopilot?: string;
   cruiseSpeed?: number;
   transitSpeed?: number;
+  /** The supercruise field is running down. */
+  transitEnding?: boolean;
   afterburner?: { active: boolean; locked: boolean; heat: number };
 };
 export const shipHudContext = (
@@ -635,9 +637,11 @@ export function drawShipNavigation(
       : state.transitSpeed !== undefined
         ? (compact
             ? ""
-            : state.transitSpeed < 200000
-              ? "Spooling · "
-              : "Transit · ") + transitReading(state.transitSpeed)
+            : state.transitEnding
+              ? "Slowing · "
+              : state.transitSpeed < 200000
+                ? "Spooling · "
+                : "Transit · ") + transitReading(state.transitSpeed)
         : state.autopilot && !compact
           ? state.autopilot
           : cruiseActive
@@ -686,7 +690,8 @@ export function drawShipNavigation(
       note: "Supercruise · A/D trim · Q to drop",
       active: state.transitSpeed !== undefined,
       action:
-        state.cruiseAvailable || state.transitSpeed !== undefined
+        !state.transitEnding &&
+        (state.cruiseAvailable || state.transitSpeed !== undefined)
           ? actions.supercruise
           : undefined,
     },

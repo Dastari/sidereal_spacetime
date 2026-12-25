@@ -436,6 +436,15 @@ test("helm has a separate transit toggle and shows server field velocity", () =>
   expect(hit("supercruise").label).toContain("Drop");
   hit("supercruise").action?.();
   expect(supercruise).toHaveBeenCalledOnce();
+  // While it runs down there is nothing to press.
+  const slowing = paint(
+    { ...ship, transitSpeed: 60000, transitEnding: true },
+    { supercruise },
+  );
+  expect(slowing.text.mock.calls.map(([v]) => v)).toContain(
+    "Slowing · 60.0 km/s",
+  );
+  expect(slowing.hit("supercruise").disabled).toBe(true);
 });
 test("helm reports a lit burner and tripped engines", () => {
   const burner = { active: true, locked: false, heat: 0.724 };

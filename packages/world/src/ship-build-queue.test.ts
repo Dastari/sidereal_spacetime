@@ -818,6 +818,40 @@ it("preserves crafted provenance on cancel both away from station and through st
   expect(db().inventoryItemPin.itemId.find(loadedAlloy.id)?.source).toBe(
     CRAFTED_ITEM_SOURCE,
   );
+
+  // A pack that was made and left lying on a machine has its room and its roll in the crate too (#1436).
+  world.harness.withReducerTx(session.auth, (ctx) => {
+    const actor = ctx.db.character.id.find(me)!;
+    keepFreight(
+      ctx,
+      actor,
+      STATION,
+      "wardrobe-study-eva-pilot-back",
+      "common",
+      1,
+      undefined,
+      CRAFTED_ITEM_SOURCE,
+    );
+    const [{ id: freightId }] = [
+      ...ctx.db.stationFreight.by_character.filter(me),
+    ].filter((f: any) => f.definitionId === "wardrobe-study-eva-pilot-back");
+    loadFreight(
+      ctx,
+      actor,
+      STATION,
+      { freightId, shipId: S },
+      `load-pack-${++ops}`,
+    );
+  });
+  const pack = [...db().inventoryItem.iter()].find(
+    (i: any) =>
+      i.definitionId === "wardrobe-study-eva-pilot-back" && !i.characterId,
+  )!;
+  expect(db().itemRoll.itemId.find(pack.id)).toMatchObject({ makerId: me });
+  const inside = [...db().inventoryContainer.iter()].filter(
+    (c: any) => c.parentItemId === pack.id,
+  );
+  expect(inside).toMatchObject([{ kind: "grid", shipId: S }]);
 }, 120_000);
 
 it("refuses cancel away from a station when containers are full instead of overlapping at (0,0) (#986)", () => {

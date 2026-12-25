@@ -4,6 +4,7 @@
  * non-service fixtures.
  */
 import type {
+  StationPlanPick,
   VesselCheckLine,
   VesselStatCard,
 } from "@sidereal/canvas-ui/developer";
@@ -25,10 +26,7 @@ import {
   type StationDraftDetail,
 } from "@sidereal/sim/station-draft";
 
-export type StationSelection =
-  | { readonly kind: "room"; readonly id: string }
-  | { readonly kind: "door"; readonly id: string }
-  | { readonly kind: "fixture"; readonly id: string };
+export type StationSelection = StationPlanPick;
 
 const DOOR_KIND_OPTIONS: readonly { value: StationDoorKind; label: string }[] =
   [

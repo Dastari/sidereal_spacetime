@@ -171,6 +171,7 @@ export const combatProjection = t.row("CombatStatus", {
   revision: t.u64(),
   shotSequence: t.u64(),
   lastShotAngle: t.f64(),
+  kept: t.f64(),
 });
 export function combatView(ctx: ReadContext) {
   const actor = actorFor(ctx);
@@ -196,6 +197,7 @@ export function combatView(ctx: ReadContext) {
       revision: energy?.revision ?? 0n,
       shotSequence: energy?.shotSequence ?? 0n,
       lastShotAngle: energy?.lastShotAngle ?? 0,
+      kept: definition ? (energy?.kept ?? 0) : 0,
     },
   ];
 }
@@ -290,7 +292,8 @@ function weaponIntent(
   };
 }
 
-/** Half Load: reload again to stop early. The rounds that are in stay in; the supply is spent. */
+/** Half Load: reload again to stop early. The rounds that are in stay in; the supply is spent. With
+ * the mastery the others stay with the gun for a later reload. */
 function stopReload(
   ctx: Context,
   action: CombatActionRow,
@@ -313,6 +316,10 @@ function stopReload(
     energy,
     checkpointMicros: now,
     revision: row.revision + 1n,
+    ...(action.reloadPaid &&
+      hasTalent(ctx.db, action.characterId, "half-load+") && {
+        kept: row.kept + row.energy - energy,
+      }),
   });
   writeAction(ctx, action.characterId, (old) => ({
     ...old,
@@ -374,6 +381,7 @@ function emptyAction(characterId: string): CombatActionRow {
     spinShotMicros: 0n,
     reloadStartMicros: 0n,
     reloadFromEnergy: 0,
+    reloadPaid: false,
   };
 }
 function writeAction(
@@ -596,6 +604,7 @@ function executeShot(
     revision: (old?.revision ?? 0n) + 1n,
     shotSequence: (old?.shotSequence ?? 0n) + 1n,
     lastShotAngle: angle,
+    kept: old?.kept ?? 0,
   };
   if (old) ctx.db.weaponEnergy.itemId.update(row);
   else ctx.db.weaponEnergy.insert(row);
@@ -807,13 +816,14 @@ export function fireWithAim(ctx: Context, args: FireWithAimArgs) {
 /**
  * Consume one compatible refill unit (projectile magazine or battery cell) from the actor's
  * carried inventory inside the reload transaction. Never mints free ammo; never pulls from
- * uncarried crates or ground items.
+ * uncarried crates or ground items. Without one, a gun that `hasKept` rounds takes those.
  */
 function consumeCompatibleReloadItem(
   ctx: Context,
   actor: Actor,
   weaponDefinitionId: string,
   causationId: string,
+  hasKept = false,
 ): { id: string; definitionId: string } | undefined {
   const compatibleIds = compatibleAmmoItemIds(weaponDefinitionId);
   if (!compatibleIds.length) return undefined;
@@ -863,6 +873,7 @@ function consumeCompatibleReloadItem(
     });
   const refill = candidates[0];
   if (!refill) {
+    if (hasKept) return undefined;
     if (supplyKind === "magazine") {
       throw new SenderError(
         `No compatible ${calibre?.shortLabel ?? "ammunition"} magazine in carried inventory`,
@@ -947,23 +958,34 @@ export function reload(ctx: Context, args: WeaponArgs) {
   // cleanly on first reload/aim so reloads work immediately without destructive migration.
   ensureStarterAmmo(ctx, actor.id);
   const free = nothingIsLost(ctx, actor.id);
-  const consumed = free
-    ? undefined
-    : consumeCompatibleReloadItem(ctx, actor, item.definitionId, id);
+  // Rounds kept by Half Load come first when they fill the gun, or when there is nothing else. A new
+  // magazine fills it alone, and then they wait for the next reload.
+  const kept = free ? 0 : (old?.kept ?? 0),
+    need = definition.capacity - energy;
+  const consumed =
+    free || kept >= need
+      ? undefined
+      : consumeCompatibleReloadItem(
+          ctx,
+          actor,
+          item.definitionId,
+          id,
+          kept > 0,
+        );
+  const used = consumed ? 0 : Math.min(kept, need);
   const refillSpec = consumed
     ? ammoRefillSpec(consumed.definitionId)
     : undefined;
-  const nextEnergy =
-    refillSpec?.supplyKind === "battery" && refillSpec.energyAmount
+  const nextEnergy = used
+    ? energy + used
+    : refillSpec?.supplyKind === "battery" && refillSpec.energyAmount
       ? Math.min(definition.capacity, energy + refillSpec.energyAmount)
       : definition.capacity;
+  const paid = !free && !(consumed && isTestCopy(ctx, consumed.id));
   noteReload(ctx, actor.id, item.id, {
     before: energy,
     after: nextEnergy,
-    paid:
-      free || (consumed && isTestCopy(ctx, consumed.id))
-        ? 0
-        : (refillSpec?.energyAmount ?? definition.capacity),
+    paid: paid ? used || (refillSpec?.energyAmount ?? definition.capacity) : 0,
   });
   interruptMedkit(ctx, actor.id, "reloaded");
   const until = reloadUntil(
@@ -978,6 +1000,7 @@ export function reload(ctx: Context, args: WeaponArgs) {
     revision: (old?.revision ?? 0n) + 1n,
     shotSequence: old?.shotSequence ?? 0n,
     lastShotAngle: old?.lastShotAngle ?? 0,
+    kept: (old?.kept ?? 0) - used,
   };
   if (old) ctx.db.weaponEnergy.itemId.update(row);
   else ctx.db.weaponEnergy.insert(row);
@@ -991,6 +1014,7 @@ export function reload(ctx: Context, args: WeaponArgs) {
     spinStartMicros: 0n,
     reloadStartMicros: now,
     reloadFromEnergy: energy,
+    reloadPaid: paid,
   }));
   receipt(ctx, actor, id, request, now);
 }

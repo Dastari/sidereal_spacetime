@@ -17,6 +17,8 @@ import {
   type RouteObstacle,
 } from "@sidereal/sim/autopilot";
 import { DOCK_PILOT, canDockItself } from "@sidereal/sim/dock-pilot";
+import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
+import { cruiseBrakeM } from "@sidereal/sim/afterburner";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
 import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
 import { stationHullModel } from "@sidereal/sim/station-hull";
@@ -42,6 +44,7 @@ import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { wakeShip } from "./ship-rest";
 import { suspendShipShields } from "./ship-shields";
+import { endField } from "./supercruise";
 import { poseOf, stationKnownTo } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
 import { knownGates } from "./transit-gate";
@@ -194,7 +197,8 @@ function giveOrder(
   rest: Pick<AutopilotOrder, "stage" | "dock">,
 ) {
   const { db } = ctx;
-  if (db.shipTransit.shipId.find(shipId)) db.shipTransit.shipId.delete(shipId);
+  // It turns to the new goal when the field it is in has run down.
+  if (!endField(db, shipId)) db.shipTransit.shipId.delete(shipId);
   const row: AutopilotOrder = {
     ...{ shipId, active: true, systemId: motion.systemId },
     ...{ goalX: goal.x, goalY: goal.y, legX: undefined, legY: undefined },
@@ -374,8 +378,8 @@ export function autopilotStep(
       }
       // Its last supercruise run ended before the goal.
       const field = db.shipTransit.shipId.find(shipId);
+      if (field) db.shipTransit.shipId.delete(shipId);
       if (field && heldByAutopilot(field)) {
-        db.shipTransit.shipId.delete(shipId);
         if (field.reason !== "Arrived") {
           if (order.attempts >= AUTOPILOT.attempts) {
             stopping(order, `The way is blocked · ${field.reason}`);
@@ -405,7 +409,19 @@ export function autopilotStep(
       };
       const target = () =>
         order!.legX === undefined ? goal : { x: order!.legX, y: order!.legY! };
-      const steering = guidance(ship, target(), envelope);
+      const flown = guidance(ship, target(), envelope);
+      // After a field it still flies at cruise and close to its goal: the cruise brakes, not the
+      // retro engines alone, which would carry it far beyond.
+      const forward =
+          ship.vy * Math.cos(ship.heading) - ship.vx * Math.sin(ship.heading),
+        left = Math.hypot(target().x - ship.x, target().y - ship.y);
+      const steering =
+        flown.stage === "Cruising" &&
+        (left <= cruiseBrakeM(forward, envelope.reverse) ||
+          (order.stage === "Braking" &&
+            forward > SHIP_FLIGHT_SPEED.forward * 1.05))
+          ? { ...flown, stage: "Braking" as const, throttle: 0, sprint: false }
+          : flown;
       if (steering.stage === "Arrived" && order.legX === undefined) {
         stopping(order, "Arrived");
         return still;
@@ -425,7 +441,7 @@ export function autopilotStep(
             ...{ shipId, systemId: ship.systemId },
             ...{ characterId: "", connectionId: "" },
             initialHeading: ship.heading,
-            ...{ goalX: x, goalY: y, reason: "", holdTicks: 0 },
+            ...{ goalX: x, goalY: y, reason: "", holdTicks: 0, ending: "" },
             speed: Math.max(
               0,
               ship.vy * Math.cos(ship.heading) -

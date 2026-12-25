@@ -7,6 +7,10 @@ import type { Geometry } from "@babylonjs/core/Meshes/geometry";
  * active-set freeze. Changed transforms conservatively discard the cached list. */
 export function createActiveSetRevision(onGeometryChange?: () => void) {
   const values: unknown[] = [];
+  /** The numbers among them. In a plain list each new one would be an object,
+   * thousands for each frame in flight. */
+  let numbers = new Float64Array(1024);
+  const NUMBER = {};
   const geometries = new Map<
     Geometry,
     {
@@ -20,12 +24,32 @@ export function createActiveSetRevision(onGeometryChange?: () => void) {
     revision = 0,
     epoch = 0,
     geometryRevision = 0;
+  const number = (value: number) => {
+    if (cursor === numbers.length) {
+      const more = new Float64Array(2 * cursor);
+      more.set(numbers);
+      numbers = more;
+    }
+    if (values[cursor] !== NUMBER) {
+      values[cursor] = NUMBER;
+      changed = true;
+    }
+    if (!Object.is(numbers[cursor], value)) {
+      numbers[cursor] = value;
+      changed = true;
+    }
+    cursor++;
+  };
   const take = (value: unknown) => {
-    if (!Object.is(values[cursor], value)) changed = true;
-    values[cursor++] = value;
+    if (typeof value === "number") return number(value);
+    if (!Object.is(values[cursor], value)) {
+      values[cursor] = value;
+      changed = true;
+    }
+    cursor++;
   };
   const matrix = (data: ArrayLike<number>) => {
-    for (let i = 0; i < data.length; i++) take(data[i]);
+    for (let i = 0; i < data.length; i++) number(data[i]!);
   };
   return {
     capture(scene: Scene) {

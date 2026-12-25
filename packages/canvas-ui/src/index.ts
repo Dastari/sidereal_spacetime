@@ -254,11 +254,11 @@ import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
 import { drawBanner } from "./kit/overlays/toast";
 import {
   combatSupplyLine,
+  type ReloadReading,
   createCombatFeedback,
   type CombatHitFeedback,
   type BodyCompass,
   type StruckFeedback,
-  type ReloadState,
   type VitalsFeedback,
 } from "./combat-feedback";
 export { carriedRefills } from "./combat-feedback";
@@ -421,9 +421,12 @@ export type GameUIState = {
     energy: number;
     capacity: number;
     shotCost: number;
+    /** What a stopped reload left with the gun (Half Load). */
+    kept?: number;
     /** Second line: the weapon's mode, or "not yet usable" for held tools. */
     note?: string;
-    reload?: ReloadState;
+    /** The reload that runs now. */
+    reload?: ReloadReading;
     /** The latest accepted shot's authoritative result (damage number feedback). */
     lastHit?: CombatHitFeedback;
   };
@@ -501,6 +504,8 @@ export type GameUIState = {
   reducedFlash: boolean;
   /** People on stations make short remarks. */
   chatter?: boolean;
+  /** One line in space about what could be done next. */
+  ideas?: boolean;
   destinations: {
     appearance?: string;
     id: string;
@@ -533,6 +538,8 @@ export interface ObjectTipState {
   /** Under the name, when it was asked for. */
   note?: string;
   rows: readonly ActionTipRow[];
+  /** The way out of the own seat or the helm, at its fixed place while something else is shown. */
+  leave?: ActionTipRow;
   /** Nobody asked for it: only what the key does. */
   brief: boolean;
   /** It offers nothing: only its name. */
@@ -590,6 +597,8 @@ export type GameUIActions = FireActions &
     faces?: () => readonly FaceOnScreen[];
     /** Their short remarks, on or off. */
     chatter?: (on: boolean) => void;
+    /** The line in space about what could be done next, on or off. */
+    ideas?: (on: boolean) => void;
     /** The talk with a person (#879): it takes the place of the action bar. */
     talk?: TalkActions & TalkWindowOptions & { read(): TalkView | undefined };
     /** Active scripted station scene (#876): fade curtain, title and always-skippable control. */
@@ -637,6 +646,8 @@ export type GameUIActions = FireActions &
     readService?: () => CanvasServiceView | undefined;
     /** Close the open canvas service window; true when one was open. */
     closeService?: () => boolean;
+    /** Back to the list of characters. */
+    changeCharacter?: () => void;
     signOut?: () => void;
     inventory?: InventoryActions;
     objectDetails?: ObjectDetailsActions;
@@ -1076,7 +1087,6 @@ export function createGameUI(
       state.hasActor &&
       state.connected &&
       state.status === "ready" &&
-      shipHudContext(state.interior, state.eva, !!state.shipHud) &&
       hasShipSystems()
     ) {
       actions.openService?.("ship-systems");
@@ -1623,7 +1633,9 @@ export function createGameUI(
       // The seconds of a station's warning.
       (state.stationNotice?.kind === "attacker"
         ? stationWayNotice(state.stationNotice).text
-        : "");
+        : state.stationNotice?.kind === "struck"
+          ? `${state.stationNotice.step}${performance.now() < state.stationNotice.untilMs}`
+          : "");
     following =
       speechRevision(speechNow()) +
       workMarkRevision(marksNow()) +
@@ -1795,8 +1807,8 @@ export function createGameUI(
   const tipRevision = () => {
     const tip = tipNow();
     if (!tip) return "";
-    const { anchor, name, rows, brief } = tip;
-    return `;${name};${brief};${rows.map(({ id, label, key, why }) => id + label + key + why).join()};${
+    const { anchor, name, rows, brief, leave } = tip;
+    return `;${name};${brief};${leave?.id}${leave?.key};${rows.map(({ id, label, key, why }) => id + label + key + why).join()};${
       anchor &&
       [anchor.x, anchor.y, anchor.w, anchor.h].map(Math.round).join(",")
     }`;
@@ -1903,6 +1915,8 @@ export function createGameUI(
         flash: actions.flash,
         chatter: state.chatter,
         setChatter: actions.chatter,
+        ideas: state.ideas,
+        setIdeas: actions.ideas,
         vistas,
         vista: state.vistaId,
         setVista: actions.vista,
@@ -2009,6 +2023,9 @@ export function createGameUI(
         note: state.account?.note ?? "",
         transferShown: !!state.account?.transfer,
         transfer: actions.openService ? openService("account") : undefined,
+        changeCharacter: actions.changeCharacter
+          ? fromMenu(() => actions.changeCharacter?.())
+          : undefined,
         signOut: actions.signOut
           ? fromMenu(() => actions.signOut?.())
           : undefined,
@@ -2019,8 +2036,6 @@ export function createGameUI(
   let hudReadings: Rect | undefined;
   /** The plate of the readings, when only that is painted again. */
   let readingsPart: Rect | undefined;
-  /** In the last paint the tooltip stood down at the bars and moved them. */
-  let tipDocked = false;
   ui.draw = () => {
     if (
       inventory &&
@@ -2077,24 +2092,22 @@ export function createGameUI(
     // uncovered world. Keyboard/gameplay remains blocked while they are open.
     ui.modal = menu || !state.hasActor || state.status !== "ready";
     if (showGroundLabels && !menu && state.interior)
-      ui.follow(() =>
-        drawGroundLoot(
-          ui,
-          actions.groundItems?.() ?? [],
-          (id) => currentActions.inventory?.transferItem?.(id, ""),
-          state.pending,
-          {
-            equip: currentActions.inventory?.equipItem
-              ? liveInventoryActions.equipItem
-              : undefined,
-            backpackEquipped: state.inventory?.items.some(
-              (i) => i.equipmentSlot === "back",
-            ),
-            avoid: hudReadings && [hudReadings],
-            appearance,
-            items: state.inventory?.items,
-          },
-        ),
+      drawGroundLoot(
+        ui,
+        actions.groundItems?.() ?? [],
+        (id) => currentActions.inventory?.transferItem?.(id, ""),
+        state.pending,
+        {
+          equip: currentActions.inventory?.equipItem
+            ? liveInventoryActions.equipItem
+            : undefined,
+          backpackEquipped: state.inventory?.items.some(
+            (i) => i.equipmentSlot === "back",
+          ),
+          avoid: hudReadings && [hudReadings],
+          appearance,
+          items: state.inventory?.items,
+        },
       );
     else dismissGroundLootMenu(ui);
     // Windows and modes open from their keys (Controls tab lists them) or the menu.
@@ -2446,7 +2459,14 @@ export function createGameUI(
           (control, shut) => currentActions.setStationLock?.(control, shut),
         );
       }
-      if (stationNotice && !(stationLift && state.connected)) {
+      if (
+        stationNotice &&
+        !(stationLift && state.connected) &&
+        !(
+          stationNotice.kind === "struck" &&
+          performance.now() >= stationNotice.untilMs
+        )
+      ) {
         const width = Math.min(300, w - 24);
         drawStationWayNotice(
           ui,
@@ -2510,45 +2530,57 @@ export function createGameUI(
       let vault = interaction;
       if (tip) {
         const narrow = interaction.w < 100,
-          rows =
-            narrow && !tip.anchor && tip.brief
-              ? tip.rows.map((row) =>
+          short = (rows: readonly ActionTipRow[]) =>
+            narrow
+              ? rows.map((row) =>
                   row.allowed ? { ...row, label: "Exit" } : row,
                 )
-              : tip.rows,
-          size = actionTipSize(ui, { ...tip, rows });
-        let at: Rect | undefined;
-        ui.follow(() => {
-          at = drawActionTip(ui, "object-tip", {
-            ...tip,
-            rows,
-            anchor: tip.anchor && belowTopHud(onUi(tip.anchor), topHud.bottom),
-            avoid: [
-              ...(tip.avoid ?? []).map(onUi),
-              ...(actions.faces?.() ?? []).flatMap(({ x, y, h }) =>
-                speechRoom({
-                  x: x / ui.scale,
-                  y: y / ui.scale,
-                  h: h / ui.scale,
-                }),
-              ),
-              status,
-              bar,
-              ...(showCombat ? [weapon] : []),
-              ...(lock ? [airlock] : []),
-              ...(details ? [details] : []),
-            ],
-            bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
-            // Something nearby that is out of the picture keeps its key, down here.
-            dock: tip.brief
-              ? { ...interaction, h: narrow ? size.h : interaction.h }
-              : undefined,
-            // With a weapon up, a click is a shot.
-            passive: !!state.combat?.enabled && state.interior && !state.seated,
-            choose: (id) => currentActions.objectAction?.(id),
-          });
+              : rows,
+          rows = !tip.anchor && tip.brief ? short(tip.rows) : tip.rows,
+          choose = (id: string) => currentActions.objectAction?.(id),
+          dockFor = (props: Parameters<typeof actionTipSize>[1]) => ({
+            ...interaction,
+            h: narrow ? actionTipSize(ui, props).h : interaction.h,
+          }),
+          leaving = tip.leave && {
+            ...{ name: "Seat", brief: true, rows: short([tip.leave]) },
+            choose,
+          },
+          seat =
+            leaving &&
+            drawActionTip(ui, "leave-tip", {
+              ...leaving,
+              dock: dockFor(leaving),
+            });
+        const at = drawActionTip(ui, "object-tip", {
+          ...tip,
+          rows,
+          anchor: tip.anchor && belowTopHud(onUi(tip.anchor), topHud.bottom),
+          avoid: [
+            ...(tip.avoid ?? []).map(onUi),
+            ...(actions.faces?.() ?? []).flatMap(({ x, y, h }) =>
+              speechRoom({
+                x: x / ui.scale,
+                y: y / ui.scale,
+                h: h / ui.scale,
+              }),
+            ),
+            status,
+            bar,
+            ...(showCombat ? [weapon] : []),
+            ...(lock ? [airlock] : []),
+            ...(details ? [details] : []),
+            ...(seat ? [seat] : []),
+          ],
+          bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
+          // Something nearby that is out of the picture keeps its key, down here.
+          dock: tip.brief ? dockFor({ ...tip, rows }) : undefined,
+          // With a weapon up, a click is a shot.
+          passive: !!state.combat?.enabled && state.interior && !state.seated,
+          choose,
         });
         tipAt = at;
+        docked = seat;
         if (
           at &&
           at.y < vault.y + vault.h + 6 &&
@@ -2633,33 +2665,26 @@ export function createGameUI(
       );
       const placedBubbles: Rect[] = [];
       for (const bubble of speechNow()) {
-        let box: Rect | undefined;
-        ui.follow(() => {
-          box = drawSpeechBubble(ui, bubble, {
-            bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
-            avoid: [
-              ...(tipAt ? [tipAt] : []),
-              ...(vaulting ? [vault] : []),
-              ...(offered ? [offered] : []),
-              ...(noteAt ? [noteAt] : []),
-              ...(details ? [details] : []),
-              ...faceRects,
-              ...placedBubbles,
-            ],
-          });
+        const box = drawSpeechBubble(ui, bubble, {
+          bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
+          avoid: [
+            ...(tipAt ? [tipAt] : []),
+            ...(vaulting ? [vault] : []),
+            ...(offered ? [offered] : []),
+            ...(noteAt ? [noteAt] : []),
+            ...(details ? [details] : []),
+            ...faceRects,
+            ...placedBubbles,
+          ],
         });
         if (box) placedBubbles.push(box);
       }
       for (const mark of marksNow())
-        ui.follow(() =>
-          drawWorkMark(ui, mark, {
-            bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
-            avoid: [...(tipAt ? [tipAt] : []), ...placedBubbles],
-          }),
-        );
+        drawWorkMark(ui, mark, {
+          bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
+          avoid: [...(tipAt ? [tipAt] : []), ...placedBubbles],
+        });
     }
-    if (docked || tipDocked) ui.followWhole();
-    tipDocked = !!docked;
     if (medkit)
       drawMedkitHud(ui, weapon, state.inventory?.medkit, {
         cancel: actions.cancelMedkit,
@@ -2668,9 +2693,8 @@ export function createGameUI(
     else if (showCombat && state.combat) {
       const r = weapon;
       const reading = combatSupplyLine(state.combat, state.inventory);
-      const { waiting } = reading;
-      // The bar fills while the magazine goes in.
-      if (reading.reloading) ui.wake(50);
+      const waiting = reading.empty || reading.reloading;
+      if (reading.reloading) ui.wake(80);
       drawPlate(ui, r, { passive: true });
       drawText(
         ui,
@@ -3345,6 +3369,7 @@ export function createGameUI(
             ? openService("inventory-operations")
             : undefined,
           inventoryStatus(),
+          abilities(),
         );
     }
     const context =

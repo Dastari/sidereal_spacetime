@@ -153,7 +153,15 @@ export interface ObjectDetailsState {
    * actions while the window is open. */
   target?: boolean;
   /** Commands of the thing itself. The window shows the rows of its tooltip, made from these. */
-  actions: readonly { id: string; label: string; enabled: boolean }[];
+  actions: readonly {
+    id: string;
+    label: string;
+    enabled: boolean;
+    /** Done over the ship's network, from a console or the helm. */
+    remote?: boolean;
+    /** Why not, where it is not the distance. */
+    why?: string;
+  }[];
 }
 export interface ObjectDetailsActions {
   preview?(

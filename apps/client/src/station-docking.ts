@@ -2,6 +2,7 @@
  * The station docks as this client may see them (issue #490): lane lights and collars for the scene, and
  * the pilot's docking panel. Everything comes from accepted rows and the station plan; nothing here decides.
  */
+import { gameAudio } from "./game-audio";
 import { middleOf } from "./places";
 import type { DbConnection } from "@sidereal/net";
 import type { DockingPanelState } from "@sidereal/canvas-ui/docking-panel";
@@ -573,12 +574,14 @@ export function createDockingCommands(
     requestBerth: (berthId: string) =>
       void send(async (c) => {
         const near = around(c.db);
-        if (near)
+        if (near) {
+          gameAudio.prepare("console");
           await c.reducers.requestStationBerth({
             stationId: near.host.stationId,
             berthId,
             operationId: createOperationId(),
           });
+        }
       }),
     cancelBerth: () =>
       void send((c) =>

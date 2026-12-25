@@ -6,6 +6,7 @@ function rows(change: Record<string, unknown> = {}): Work {
   return {
     shipId: "a",
     quests: [],
+    pirates: [],
     items: [],
     pressure: [],
     holes: 0,
@@ -194,4 +195,142 @@ it("hears a rock break into parts, a part break again and a part leave a rock th
       [vein("r~0.1", 30), vein("r~0.2", 9), vein("r~0.12", 9)],
     ),
   ).toEqual(["ore-split"]);
+});
+
+it("warns once as the occupied compartment becomes unbreathable and resets on recovery", () => {
+  const play = vi.fn(),
+    work = createWorkSounds(play);
+  const read = (pressureKpa: number, id = "c", scene = s) =>
+    work(scene, rows({ pressure: [{ compartmentId: id, pressureKpa }] }), id);
+  read(35);
+  read(70);
+  read(59);
+  read(60);
+  read(59);
+  read(40);
+  expect(play.mock.calls).toEqual([["air-loss", 0.53]]);
+  read(65);
+  read(0);
+  expect(play).toHaveBeenCalledTimes(2);
+  read(90);
+  read(30, "other");
+  read(90);
+  read(30, "c", { ...s, dead: true });
+  read(30);
+  read(80);
+  work(s, rows(), "c");
+  read(25);
+  expect(play).toHaveBeenCalledTimes(2);
+});
+
+it("calls only the same station visitor changing from docked to release", () => {
+  const play = vi.fn(),
+    work = createWorkSounds(play);
+  const concourse = { ...s, stationWays: {} } as SceneState;
+  const read = (
+    phase: string,
+    visitId = "1",
+    stationId = "a",
+    scene = concourse,
+  ) => work(scene, rows({ visitor: { phase, visitId, stationId } }));
+  read("releasing");
+  expect(read("docked").soon).toContain("departure");
+  read("releasing", "2");
+  read("docked");
+  read("releasing", "1", "elsewhere");
+  read("docked");
+  work(concourse, rows());
+  read("releasing");
+  read("docked", "1", "a", s);
+  read("releasing");
+  expect(play).not.toHaveBeenCalled();
+  read("docked");
+  read("releasing");
+  read("releasing");
+  expect(play.mock.calls).toEqual([["departure", 0.44]]);
+});
+
+it("acknowledges a new earned level, never a first reading or an ordinary gain", () => {
+  const play = vi.fn(),
+    work = createWorkSounds(play);
+  const progress = (level: number, sequence: bigint, characterId = "me") =>
+    work(
+      s,
+      rows({ progress: { level, sequence, characterId, step: 100, into: 92 } }),
+    );
+  expect(progress(4, 3n).soon).toContain("builder-finished");
+  progress(4, 4n);
+  progress(5, 5n);
+  progress(5, 5n);
+  work(s, rows());
+  progress(7, 8n);
+  progress(8, 9n, "other");
+  expect(play.mock.calls).toEqual([["builder-finished", 0.57]]);
+});
+it("calls once at the desk deadline for the same witnessed study, independently of collection", () => {
+  const play = vi.fn(),
+    work = createWorkSounds(play);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(5000);
+  const job = (startedMicros: bigint, readyMicros: bigint) =>
+    rows({
+      research: {
+        startedMicros,
+        readyMicros,
+        characterId: "me",
+        targetId: "set",
+      },
+    });
+  try {
+    const study = job(1n, 6000000n);
+    expect(work(s, study).soon).toContain("console");
+    clock.mockReturnValue(6100);
+    work(s, study);
+    work(s, study);
+    clock.mockReturnValue(5500);
+    work(s, study);
+    clock.mockReturnValue(6100);
+    work(s, study);
+    work(s, rows());
+    work(s, study);
+    work(s, job(2n, 7000000n));
+    work(s, job(3n, 5800000n));
+    expect(play.mock.calls).toEqual([["console", 0.59]]);
+  } finally {
+    clock.mockRestore();
+  }
+});
+it("confirms only a known opponent giving up on the same ship", () => {
+  const play = vi.fn(),
+    work = createWorkSounds(play);
+  const at = (stage: string, stageMicros: bigint, shipId = "a", id = "p") =>
+    work(
+      { ...s, mountShipId: shipId },
+      rows({ shipId, pirates: [{ shipId: id, stage, stageMicros }] }),
+    );
+  at("beaten", 1n);
+  at("attack", 2n);
+  at("beaten", 3n, "a", "other");
+  at("attack", 4n);
+  at("beaten", 5n, "b");
+  at("attack", 6n);
+  at("leaving", 7n);
+  at("beaten", 8n);
+  at("beaten", 8n);
+  expect(play.mock.calls).toEqual([["confirm", 0.68]]);
+});
+it("distinguishes a failed quest from taking it again", () => {
+  const play = vi.fn(),
+    work = createWorkSounds(play);
+  const quest = (state: string) =>
+    rows({ quests: [{ questId: "again", steps: [], state }] });
+  work(s, rows());
+  work(s, quest("failed"));
+  expect(play).not.toHaveBeenCalled();
+  work(s, quest("active"));
+  work(s, quest("ready"));
+  work(s, quest("done"));
+  expect(play.mock.calls.map(([k]) => k)).toEqual([
+    "quest-accept",
+    "quest-done",
+  ]);
 });

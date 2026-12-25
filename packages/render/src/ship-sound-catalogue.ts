@@ -167,6 +167,8 @@ export const takes = {
   "drive-exit": 1,
   "jump-front": 1,
   "jump-pull": 1,
+  "air-loss": 4,
+  departure: 4,
 } as const;
 export type ShipCue = keyof typeof takes;
 /** Beds repeat this many seconds, starting after the guard. */
@@ -389,6 +391,8 @@ export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   "drive-exit": [21241, 28580],
   "jump-front": [6220, 7220],
   "jump-pull": [13741, 15620],
+  "air-loss": [55892, 65300],
+  departure: [40621, 48260],
 };
 export const workShipSounds = new Set<string>([
   "builder-clamp",

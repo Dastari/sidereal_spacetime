@@ -38,8 +38,8 @@ export interface PlaceRows {
   gates: Iterable<GateRow>;
 }
 
-/** Outside the lanes and the guns' quiet zone, and near enough to ask for a berth. */
-const STOP_M = (STATION_DOCKING.noWeaponsM + STATION_DOCKING.requestRangeM) / 2;
+/** Outside the lanes, and near enough to ask for a berth. */
+const STOP_M = (STATION_DOCKING.requestRangeM * 2) / 3;
 
 const planOf = (row: StationPlanRef) => hostedStation(row)?.plan;
 /** The middle of a station: one point for the map, the markers and the berth panel, so that they
