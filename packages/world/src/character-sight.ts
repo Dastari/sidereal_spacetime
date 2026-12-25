@@ -16,6 +16,7 @@ import type { characterSight } from "./character-sight-tables";
 import type world from "./index";
 import { sightOf } from "./interior-visibility";
 import { shipPlan } from "./ship-parts-kept";
+import { askAgain } from "./standing";
 import { checkCargoReach, syncCargoReach } from "./scoped-inventory-authority";
 
 type Sight = Infer<typeof characterSight.rowType>;
@@ -54,6 +55,7 @@ export function syncSight(db: Partial<Db>, row: Character) {
   if (known.size >= MAX_KNOWN) known.clear();
   known.set(row.id, spot(row));
   syncCargoReach(db, row);
+  askAgain(db, row);
 }
 /** World step: covers a table that was just added, and a position changed without `saveCharacter`. */
 export function checkSight(db: Partial<Db>, row: Character) {
