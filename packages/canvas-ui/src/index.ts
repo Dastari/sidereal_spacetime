@@ -414,6 +414,8 @@ export type GameUIState = {
   vaultPrompt?: boolean;
   /** Somebody beside the player offers their map (#471). */
   mapOffer?: { characterId: string; name: string };
+  /** Somebody throws the player a line from an airlock. */
+  lineOffer?: { characterId: string; name: string };
   /** On a station: the panel of the lift the player stands in. */
   stationLift?: StationLiftPanelState;
   /** On a station: why the door or gate in front stays shut. At the helm: that
@@ -565,6 +567,7 @@ export type GameUIActions = FireActions &
     useAbility?: (ability: string) => void;
     readyAbility?: (ability: string, slot: number) => void;
     acceptMap?: (characterId: string) => void;
+    acceptLine?: (characterId: string) => void;
     /** Patch a broken part or a hole by hand; the id is that of its trouble. */
     patchShip?(targetId: string): void;
     cancelShipRepair?(): void;
@@ -2302,10 +2305,13 @@ export function createGameUI(
           },
         );
       }
-      const { mapOffer } = state;
+      const { mapOffer, lineOffer } = state;
       let offered: Rect | undefined;
-      if (mapOffer && !talk && state.vitals?.state !== "dead") {
-        const label = actionText("Take the map of", mapOffer.name),
+      // A line may save a life, so it goes before a map.
+      if ((lineOffer || mapOffer) && !talk && state.vitals?.state !== "dead") {
+        const label = lineOffer
+            ? actionText("Take the line of", lineOffer.name)
+            : actionText("Take the map of", mapOffer!.name),
           wide = Math.min(w - 24, buttonWidth(ui, label));
         offered = {
           ...vault,
@@ -2315,10 +2321,13 @@ export function createGameUI(
         };
         drawButton(
           ui,
-          "map-offer",
+          lineOffer ? "line-offer" : "map-offer",
           label,
           offered,
-          () => currentActions.acceptMap?.(mapOffer.characterId),
+          () =>
+            lineOffer
+              ? currentActions.acceptLine?.(lineOffer.characterId)
+              : currentActions.acceptMap?.(mapOffer!.characterId),
           {
             align: "center",
             fontSize: 16,

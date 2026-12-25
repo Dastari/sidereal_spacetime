@@ -317,6 +317,8 @@ const skills: KitPage = {
                 "throw-medkit",
                 "slow-dose",
                 "jury-rig",
+                "map-swap",
+                "throw-line",
               ].forEach((id, slot) =>
                 drawAbilitySlot(
                   ui,
