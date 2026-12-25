@@ -88,6 +88,7 @@ import { builtShipCatalog } from "./component-catalog";
 import { constructionCollision } from "./construction-doors";
 import {
   linesInDesign,
+  linesAboard,
   locksOfLines,
   moveLines,
   settleLines,
@@ -1127,7 +1128,8 @@ export function shipsAtCounter(
         problem = error.message;
       }
       const drones = buildDronesForShip(ctx, shipId, true),
-        crates = cratesAboard(db, shipId);
+        crates = cratesAboard(db, shipId),
+        lines = linesAboard(db, shipId);
       return {
         shipId,
         name: db.ship.id.find(shipId)!.name,
@@ -1153,6 +1155,7 @@ export function shipsAtCounter(
         droneLevel: drones.itemLevel,
         ...(locks.length ? { locks } : {}),
         ...(crates.length ? { crates } : {}),
+        ...(lines.length ? { lines } : {}),
         problem,
       };
     });
