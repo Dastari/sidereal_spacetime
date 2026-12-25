@@ -203,11 +203,11 @@ function detailOffers({ actions, distance = 0 }: ObjectDetailsState) {
       return offer("crate", { clickOnly: true }, ARRANGE_REACH_M);
     if (id === "repair-stock") return offer("crate");
     // Sent over the ship's network, from anywhere aboard.
+    if (id === "component-control") return offer("screen");
     if (id.startsWith("repair-bay:"))
       return offer("switch", { distanceM: 0, clickOnly: true });
     if (id.startsWith("switch:") || id.startsWith(HAND_START))
       return offer("switch");
-    if (id === "component-control") return offer("screen");
     return [];
   });
 }

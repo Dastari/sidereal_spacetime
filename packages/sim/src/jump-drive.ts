@@ -9,9 +9,6 @@ import {
   QUANTUM_FUEL_CANISTER_L,
 } from "@sidereal/content/jump-parts";
 import { jumpTravelMicros } from "./jump-travel";
->>>>>>>>> Temporary merge branch 2
-=======
-import { jumpTravelMicros } from "./jump-travel";
 
 export const JUMP_DRIVE_ALLOWED_SIZES = ["L", "XL"] as const;
 
