@@ -245,6 +245,7 @@ import SetEvaTetherModeReducer from "./set_eva_tether_mode_reducer";
 import SetExplorationFocusReducer from "./set_exploration_focus_reducer";
 import SetFactionStandingReducer from "./set_faction_standing_reducer";
 import SetFactionWarReducer from "./set_faction_war_reducer";
+import SetFactoryRecipeReducer from "./set_factory_recipe_reducer";
 import SetIntentReducer from "./set_intent_reducer";
 import SetMissileLockReducer from "./set_missile_lock_reducer";
 import SetRepairBayReducer from "./set_repair_bay_reducer";
@@ -459,6 +460,7 @@ import OwnStationAdmissionRow from "./own_station_admission_table";
 import OwnStationAlarmRow from "./own_station_alarm_table";
 import OwnStationBerthRow from "./own_station_berth_table";
 import OwnStationCargoRow from "./own_station_cargo_table";
+import OwnStationCautionsRow from "./own_station_cautions_table";
 import OwnStationFreightRow from "./own_station_freight_table";
 import OwnStationNoticesRow from "./own_station_notices_table";
 import OwnStationPowerRow from "./own_station_power_table";
@@ -1513,6 +1515,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationCargoRow),
+  ownStationCautions: __table({
+    name: 'own_station_cautions',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStationCautionsRow),
   ownStationFreight: __table({
     name: 'own_station_freight',
     indexes: [
@@ -2260,6 +2269,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_exploration_focus", SetExplorationFocusReducer),
   __reducerSchema("set_faction_standing", SetFactionStandingReducer),
   __reducerSchema("set_faction_war", SetFactionWarReducer),
+  __reducerSchema("set_factory_recipe", SetFactoryRecipeReducer),
   __reducerSchema("set_intent", SetIntentReducer),
   __reducerSchema("set_missile_lock", SetMissileLockReducer),
   __reducerSchema("set_repair_bay", SetRepairBayReducer),

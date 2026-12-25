@@ -38,6 +38,8 @@ const row = (serial: bigint, more = {}) => ({
     },
   ],
   shop: false,
+  music: "",
+  cue: "",
   ...more,
 });
 let rows: ReturnType<typeof row>[];
@@ -58,8 +60,10 @@ const reducers = {
     openShop: vi.fn(),
     closeShop: vi.fn(),
     failed: vi.fn(),
+    asked: vi.fn(),
     still: () => true,
     changed: vi.fn(),
+    music: vi.fn(),
   } satisfies TalkHost;
 let talk: ReturnType<typeof createTalk>;
 beforeEach(() => {
@@ -78,6 +82,8 @@ it("answers once, and remembers both sides", async () => {
     choice: 1,
   });
   expect(talk.read()!.pending).toBe(true);
+  // The refusal of an earlier answer goes away with it.
+  expect(host.asked).toHaveBeenCalledOnce();
   rows = [row(2n)];
   await settled();
   expect(talk.read()).toMatchObject({
@@ -88,8 +94,11 @@ it("answers once, and remembers both sides", async () => {
     ],
   });
   // Another talk begins without them.
-  rows = [row(9n, { startedMicros: 6n })];
+  const { key } = talk.read()!;
+  rows = [row(2n, { startedMicros: 6n })];
   expect(talk.read()!.history).toEqual([]);
+  // The window keeps the words of a key: the same number in another talk is something new.
+  expect(talk.read()!.key).not.toBe(key);
 });
 it("shows the goods at once when there is nothing new, with the talk behind them", async () => {
   rows = [row(4n, { shop: true })];
@@ -139,4 +148,39 @@ it("turns links into things, places and money, and never fails on one", () => {
   expect(host.guide).toHaveBeenCalledWith("atrium");
   expect(link("{item:gone|the old gun}")).toBe("the old gun");
   expect(link("odd } text")).toBe("odd } text");
+});
+
+it("asks for the music of a page once, and lets it end with the talk", async () => {
+  const piece = { music: "28-conversation-v01" };
+  // Nothing of its own.
+  talk.read();
+  expect(host.music).not.toHaveBeenCalled();
+  rows = [row(2n, { ...piece, cue: "greet" })];
+  talk.read();
+  talk.read();
+  talk.choose(1);
+  talk.read();
+  expect(host.music).toHaveBeenCalledExactlyOnceWith({
+    ...piece,
+    cue: "greet",
+    mood: "friendly",
+    key: `${NPC}:5:2`,
+  });
+  // A page without a cue lets it go on.
+  rows = [row(3n, piece)];
+  await settled();
+  talk.read();
+  expect(host.music).toHaveBeenCalledOnce();
+  // The goods end it, and back at the talk it begins again.
+  rows = [row(4n, { ...piece, cue: "offer", shop: true })];
+  talk.read();
+  expect(host.music.mock.lastCall).toEqual([]);
+  talk.behind("orion-quartermaster")!();
+  talk.read();
+  expect(host.music.mock.lastCall).toMatchObject([{ cue: "offer" }]);
+  rows = [];
+  talk.read();
+  talk.read();
+  expect(host.music.mock.lastCall).toEqual([]);
+  expect(host.music).toHaveBeenCalledTimes(4);
 });

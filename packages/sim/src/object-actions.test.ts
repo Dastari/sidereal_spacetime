@@ -8,7 +8,6 @@ import {
   objectActions,
   type OfferedAction,
   REACH_MARGIN_M,
-  withStandUp,
 } from "./object-actions";
 
 const offer = (
@@ -105,27 +104,35 @@ describe("the list of one object", () => {
 });
 
 describe("what the body is doing", () => {
-  test("no other chair without getting up, and the way up beside it", () => {
-    const list = objectActions(withStandUp([offer("sit")], seated), seated);
-    expect(list).toMatchObject([
-      { verb: "sit", allowed: false, why: "Stand up first" },
-      { verb: "stand", allowed: true, key: "E" },
-    ]);
-  });
-  test("only whoever sits is told about standing up", () => {
+  test("another chair says why not, and nothing about the own one", () => {
+    expect(why([offer("sit")], seated)).toEqual(["Stand up first"]);
     expect(objectActions([offer("stand")], standing)).toEqual([]);
-    expect(withStandUp([offer("sit")], standing)).toHaveLength(1);
-    const own = [offer("stand")];
-    expect(withStandUp(own, seated)).toBe(own);
+    expect(why([offer("stand")], seated)).toEqual(["E"]);
   });
-  test("the helm is left, not stood up from", () => {
-    const helm: ActorCondition = { pose: "helm" };
+  test("at the helm: what the ship does, and no word about what needs hands", () => {
+    const helm: ActorCondition = { pose: "helm" },
+      far = { distanceM: 9 };
     expect(
-      objectActions(withStandUp([offer("crate")], helm), helm),
-    ).toMatchObject([
-      { allowed: false, why: "Leave the helm first" },
-      { verb: "leave-helm", key: "E" },
-    ]);
+      why(
+        [
+          offer("crate"),
+          offer("sit"),
+          offer("button", far),
+          offer("switch", { blocked: true }),
+        ],
+        helm,
+      ),
+    ).toEqual([]);
+    expect(
+      why(
+        [
+          offer("switch", { distanceM: 0, clickOnly: true }),
+          offer("salvage", far),
+          offer("salvage", { refusal: "No crate on the cargo grid" }),
+        ],
+        helm,
+      ),
+    ).toEqual(["-", "Too far away", "No crate on the cargo grid"]);
   });
   test("nothing between two decks of a ship", () => {
     expect(

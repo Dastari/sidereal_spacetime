@@ -11,7 +11,7 @@ import { createScrollArea } from "../kit/data/scroll-area";
 import { drawBadge, drawTag, tagWidth } from "../kit/display/badge";
 import { drawButton } from "../kit/display/button";
 import { drawPlate } from "../kit/display/hud";
-import { drawIcon, type KitIcon } from "../kit/display/icon";
+import { drawIcon, iconPainter, type KitIcon } from "../kit/display/icon";
 import {
   alpha,
   chamfer,
@@ -394,16 +394,19 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
     }
   };
 
-  const drawGraph = (all: Rect, p: DeveloperStoriesProps) => {
-    const barRect = { x: all.x, y: all.y, w: all.w, h: BAR };
-    drawPlate(ui, barRect, { opacity: 0.95 });
+  let listOpen = false;
+  const drawTools = (r: Rect, tools: readonly ToolbarItem[]) => {
+    drawPlate(ui, r, { opacity: 0.95 });
     drawToolbar(
       ui,
       id + "-tools",
-      { x: barRect.x + 10, y: barRect.y + 6, w: barRect.w - 20, h: 32 },
-      p.tools,
+      { x: r.x + 10, y: r.y + 6, w: r.w - 20, h: 32 },
+      tools,
       { frame: false },
     );
+  };
+  const drawGraph = (all: Rect, p: DeveloperStoriesProps) => {
+    drawTools({ x: all.x, y: all.y, w: all.w, h: BAR }, p.tools);
     let top = all.y + BAR + 8;
     if (p.tryout) {
       drawTryoutStrip({ x: all.x, y: top, w: all.w, h: 74 }, p.tryout);
@@ -955,8 +958,46 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
       const at = storiesLayout(r, !!p.form, reserve);
       ui.panels.push({ ...r, h: Math.max(0, r.h - reserve) });
       if (at.outliner) outliner.draw(at.outliner, p.outliner);
-      drawGraph(at.center, p);
-      if (at.traces) drawTraces(at.traces, p);
+      // Without room for a column of its own the list takes the place of the graph.
+      const listed = !at.outliner && (listOpen || (!p.graph && !p.timeline));
+      const tools: readonly ToolbarItem[] = at.outliner
+        ? p.tools
+        : [
+            {
+              kind: "toggle",
+              id: "list",
+              label: "List",
+              icon: iconPainter("task-list"),
+              text: true,
+              active: listed,
+              change: (on) => {
+                listOpen = on;
+                ui.invalidate();
+              },
+            },
+            ...p.tools,
+          ];
+      if (listed) {
+        const { x, y, w } = at.center,
+          top = y + BAR + 8,
+          bottom = at.traces ? at.traces.y + at.traces.h : y + at.center.h,
+          shut = (then: (id: string) => void) => (id: string) => {
+            listOpen = false;
+            then(id);
+          };
+        drawTools({ x, y, w, h: BAR }, tools);
+        outliner.draw(
+          { x, y: top, w, h: Math.max(0, bottom - top) },
+          {
+            ...p.outliner,
+            select: shut(p.outliner.select),
+            goTo: shut(p.outliner.goTo),
+          },
+        );
+      } else {
+        drawGraph(at.center, { ...p, tools });
+        if (at.traces) drawTraces(at.traces, p);
+      }
       if (at.form && p.form) drawForm(at.form, p.form);
     },
   };

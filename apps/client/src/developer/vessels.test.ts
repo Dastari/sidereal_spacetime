@@ -534,6 +534,10 @@ describe("createVesselsRoom", () => {
       expect(room.state().stationDraftDetail).toBeDefined(),
     );
 
+    // What somebody works on stays chosen when the changed plan comes back.
+    room.draw({ x: 12, y: 52, w: 1416, h: 800 });
+    ui.view.stage.stationMap!.onSelect({ kind: "room", id: "wharf" });
+
     // Edit room name via commitStationCommands
     await room.commitStationCommands([
       { do: "set-room", id: "wharf", patch: { name: "The Outer Wharf" } },
@@ -543,6 +547,10 @@ describe("createVesselsRoom", () => {
     // Draw room and verify interactive stationMap, plain-word room label, diff, and enabled Publish button
     room.draw({ x: 12, y: 52, w: 1416, h: 800 });
     expect(ui.view.stage.stationMap?.plan.id).toBe("keystone");
+    expect(ui.view.stage.stationMap?.selected).toEqual({
+      kind: "room",
+      id: "wharf",
+    });
     expect(ui.view.inspector?.groups[0]?.title).toMatch(/^Room · /);
     expect(ui.view.inspector?.groups[0]?.title).not.toContain("ID locked");
     expect(ui.view.inspector?.primary?.label).toBe("Publish Dev rev 1…");

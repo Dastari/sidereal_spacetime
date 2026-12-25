@@ -1,0 +1,202 @@
+"""The rooms of the outpost at the wild gate, station-tumbe.v1.json: used, patched and stuffed with stores.
+
+Its modules come from three makers, so furniture of a room wears the paint of its module or, where people sit and
+trade, a warm one. The working machines (reactor, pumps, air plant, console) come from the services list."""
+
+from rooms import Room
+
+RED, AMBER, BLUE, DARK, WHITE = "cargo:red", "cargo:amber", "cargo:blue", "cargo:dark", "cargo:white"
+
+
+def pipes(r, x, y, turn, kinds, paint=AMBER):
+    """Floor pipes of 1 m in a row from x, y (the outer end), along `turn` degrees: 0 or 90."""
+    for i, kind in enumerate(kinds):
+        a = i + 0.5
+        r.put("pipe." + kind, x + (a if turn == 0 else 0), y + (a if turn == 90 else 0), turn, paint)
+
+
+def quay():
+    """Where the first ship lies: the fuel post beside its door, the tanks behind glass in the south."""
+    r = Room("quay")
+    # The view over the berth on the west side.
+    r.put("seat.row.3", 2.5, 5.0, 0)
+    r.put("seat.row.3", 2.5, 6.5, 180)
+    r.green(5.0, 5.5, "plant.sword")
+    r.wall("w", 0.5, ["vend.drink"])
+    # Fuel for the ship: tanks, pump and the pipe into the wall.
+    r.put("tank.2", 24.0, 6.5)
+    r.put("tank.2", 26.0, 6.5, 0, RED)
+    r.put("pipe.pump", 28.0, 6.5, 0, AMBER)
+    pipes(r, 29.0, 6.5, 0, ["straight", "valve", "straight"])
+    r.wall("n", 32.0, ["cabinet.power", "cabinet.power"], gap=0)
+    r.put("drum.cable", 22.4, 5.6, 10, RED)
+    r.put("barrel.4", 6.4, 7.1, 0, RED)
+    r.put("bench.2", 26.5, 1.0, 180)
+    r.put("bench.2", 29.5, 0.55, 180)
+    r.wall("s", 5.0, ["locker.row.2", "locker.row.2"], gap=0)
+    r.put("trolley", 10.6, 1.0, 0, AMBER)
+    r.put("crate.m", 12.6, 1.0, 8, BLUE)
+    r.put("crate.s", 12.6, 1.0, 30, WHITE, 0.8)
+    r.put("cart.tool", 21.0, 1.0, 200, RED)
+    r.person("crew.a", 24.6, 4.6, 200)
+    r.person("crew.b", 16.0, 4.0, 0)
+    return r
+
+
+def tanks():
+    """The fuel of the outpost: two large tanks and two pumps, seen from the hall, the quay and through the roof."""
+    r = Room("tanks", "cargo:amber")
+    r.put("tank.4", 3.0, 8.5, 90, "faction")
+    r.put("tank.4", 3.0, 3.5, 90, RED)
+    r.put("tank.2", 9.5, 1.5, 0, BLUE)
+    for y in (8.0, 3.0):
+        pipes(r, 5.0, y, 0, ["valve", "straight"])
+        r.put("pipe.pump", 8.0, y, 0, AMBER)
+    r.wall("e", 5.0, ["cabinet.power", "cabinet.power"], "faction", gap=0)
+    r.put("rail.guard.2", 6.5, 5.5, 0, "safety")
+    r.put("barrel.4", 6.3, 1.0, 0, RED)
+    r.put("drum.cable", 6.4, 11.1, 20, DARK)
+    return r
+
+
+def hall():
+    """The common room: food, a table for everybody, two booths with the tanks behind the glass."""
+    r = Room("hall", "fit:warm")
+    r.wall("s", 10.5, ["kitchen.run.2", "kitchen.run.2"], gap=0)
+    for y in (4.0, 8.0):
+        r.put("booth.seat", 13.5, y + 1.5, 0)
+        r.put("booth.seat", 13.5, y - 1.5, 180)
+        t = r.put("table.cafe", 13.5, y)
+        r.on(t, "top.1", "good.bowl")
+        r.on(t, "top.2", "good.cup")
+    t = r.put("table.long", 8.0, 4.5, 0)
+    r.on(t, "top.2", "good.bowl")
+    for s in (-1, 1):
+        for x in (-1.0, 0.0, 1.0):
+            r.put("chair.cafe", 8.0 + x, 4.5 + s * 0.85, 0 if s > 0 else 180)
+    r.put("rug.6", 8.0, 4.5, 0, "fit:warm")
+    r.wall("n", 0.5, ["rack.news"])
+    r.wall("n", 11.0, ["bar.back.2", "fridge.1"], gap=0.1)
+    r.green(4.5, 1.0, "plant.sword")
+    r.green(14.0, 10.0, "plant.big")
+    r.hedge(6.5, 1.0, 180)
+    r.person("sit.a", 8.0, 5.35, 0)
+    r.person("crew.c", 3.4, 7.2, 90)
+    return r
+
+
+def store():
+    """The trader: a counter open to the common room, everything else to the ceiling."""
+    r = Room("store", "fit:workshop")
+    run = r.along(["till.end.l", "till.mid.2", "till.mid.1", "till.end.r"], 9.0, 4.5, 90)
+    r.on(run[0], "top.1", "top.trays")
+    r.on(run[1], "top.1", "top.terminal")
+    r.on(run[3], "top.1", "top.lamp")
+    for i, s in enumerate(r.wall("w", 1.0, ["shelf"] * 4, gap=0)):
+        r.fill(s, ("boxes", "food", "mixed", "drink")[i])
+    for i, s in enumerate(r.wall("s", 1.0, ["shelf"] * 4, gap=0)):
+        r.fill(s, ("boxes", "bottles", "boxes", "mixed")[i])
+    r.fill(r.put("shelf.gondola", 4.0, 6.0, 90), "boxes", "boxes")
+    r.put("crate.stack.a", 6.5, 3.0, 0, AMBER)
+    r.wall("n", 5.0, ["cage.2", "cage.2"], gap=0)
+    r.put("crate.m", 1.0, 10.6, 4, AMBER)
+    r.put("crate.s", 1.0, 10.6, 24, RED, 0.8)
+    r.put("barrel", 0.9, 9.6, 0, BLUE)
+    r.person("crew.c", 7.6, 7.0, 90)
+    return r
+
+
+def workshop():
+    """Repairs: benches, spare plates and the counter for heavy goods, on the way to the bay."""
+    r = Room("workshop", "fit:workshop")
+    run = r.along(["till.end.l", "till.mid.2", "till.end.r"], 1.0, 6.5, 0)
+    r.on(run[1], "top.1", "top.terminal")
+    r.on(run[2], "top.1", "top.trays")
+    spares = r.wall("n", 0.5, ["cage.2", "shelf", "shelf"], gap=0)
+    r.fill(spares[1], "coils", "pumps", "boxes")
+    r.fill(spares[2], "boxes", "tubes", None)
+    r.wall("w", 1.5, ["bench.work.3"])
+    r.wall("e", 0.5, ["bench.work.3", "rack.paint"], gap=0)
+    r.wall("s", 11.0, ["locker.row.2"])
+    r.put("cart.tool", 2.3, 5.0, 70, RED)
+    r.put("drum.cable", 3.9, 0.9, 20, AMBER)
+    r.put("barrel.4", 1.1, 0.9, 0, RED)
+    r.person("crew.b", 3.0, 7.6, 0)
+    return r
+
+
+def bunks():
+    """Four pods for whoever stays the night, and the only window with a view."""
+    r = Room("bunks", "fit:warm")
+    for y in (1.5, 4.0, 6.5):
+        r.west("bunk.pod.2", y, 2.4)
+    r.east("bunk.pod.2", 6.5, 2.4)
+    r.wall("e", 0.5, ["locker.row.2"])
+    r.put("rug.4", 5.0, 3.0, 0)
+    r.put("bench.2", 5.0, 1.0, 180)
+    t = r.put("table.low", 5.0, 2.5)
+    r.on(t, "top.1", "good.cup")
+    r.put("bag.case", 6.8, 1.0, 20, BLUE)
+    r.person("crew.c", 5.6, 4.8, 180)
+    return r
+
+
+def wash():
+    r = Room("wash", "fit:clean")
+    r.wall("e", 0.5, ["shower.1", "shower.1", 0.5, "toilet.stall.1", "toilet.stall.1"], gap=0)
+    r.wall("n", 1.0, ["wash.2"])
+    r.wall("s", 1.0, ["laundry.2"])
+    r.put("cart.linen", 3.6, 1.2, 90)
+    return r
+
+
+def pier():
+    """The second berth. What the ships bring stands here until somebody carries it in. Glass shows the reactor."""
+    r = Room("pier")
+    for i, rack in enumerate(r.wall("s", 14.5, ["rack.pallet.3", "rack.pallet.3"], gap=0.5)):
+        # Every place that is empty waits for the next hauler.
+        for k in ((1, 2, 5), (1, 3, 4, 8))[i]:
+            r.on(rack, f"crate.{k}", "crate.store", 0, (AMBER, WHITE, RED, DARK)[(i + k) % 4])
+    r.wall("n", 1.5, ["cage.2", "cage.2"], gap=0)
+    r.put("crate.stack.b", 7.5, 6.5, 0, RED)
+    r.put("crate.m", 9.4, 7.0, 6, WHITE)
+    r.put("lifter", 20.5, 6.6, 0, "safety")
+    r.put("trolley", 5.0, 1.2, 0, AMBER)
+    r.put("barrel.4", 8.6, 1.1, 0, BLUE)
+    r.put("bench.2", 25.45, 4.0, 270)
+    r.green(24.5, 6.5, "plant.big")
+    r.person("crew.b", 11.0, 4.0, 90)
+    return r
+
+
+def plant():
+    """One reactor and all that keeps it alive, in one room."""
+    r = Room("plant")
+    r.put("board.main", 10.25, 13.33)
+    r.wall("s", 4.0, ["cabinet.power", "cabinet.power"], gap=0)
+    pipes(r, 10.95, 7.0, 0, ["valve", "straight"])
+    for x in (8.0, 10.0):
+        pipes(r, x, 3.0, 90, ["straight", "straight"], BLUE)
+    r.wall("e", 9.0, ["tank.2", "locker.row.2"], gap=0)
+    r.wall("w", 9.5, ["bench.work.3"])
+    r.put("cart.tool", 1.3, 8.3, 120, RED)
+    r.put("rail.guard.2", 7.5, 9.5, 0, "safety")
+    r.put("rail.guard.2", 9.5, 9.5, 0, "safety")
+    r.put("drum.cable", 13.0, 1.0, 14, AMBER)
+    r.put("barrel.4", 1.2, 4.2, 0, RED)
+    r.person("crew.b", 4.6, 11.0, 180)
+    return r
+
+
+def bay():
+    """The repair bay. The floor under a ship slides away, so everything stands along the back wall."""
+    r = Room("bay")
+    r.wall("n", 9.5, ["bench.work.3", "rack.paint", "bench.work.3"], gap=0)
+    r.wall("n", 0.5, ["bench.work.3"], gap=0)
+    r.put("arm.loader", 20.5, 32.5, 180, AMBER)
+    r.put("cart.tool", 18.6, 33.0, 200, RED)
+    r.person("crew.a", 11.0, 32.2, 180)
+    return r
+
+
+SCENES = dict(quay=quay, tanks=tanks, hall=hall, store=store, workshop=workshop, bunks=bunks, wash=wash, pier=pier, plant=plant, bay=bay)

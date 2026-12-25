@@ -56,14 +56,14 @@ export function drawEvaLockerHint(ui: CanvasUI, r: Rect, open: () => void) {
   drawButton(
     ui,
     "nearby-eva-gear",
-    r.w >= 250 ? "EVA gear in reach · Gear tab" : "EVA gear in reach",
+    r.w >= 250 ? "EVA gear in reach · Equipment" : "EVA gear in reach",
     r,
     open,
     {
       hint: { action: "character" },
       a11y: {
         description:
-          "Open Character, then choose Gear to equip nearby suit parts.",
+          "Open Character, then Equipment, to equip nearby suit parts.",
       },
     },
   );

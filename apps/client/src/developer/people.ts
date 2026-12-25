@@ -37,7 +37,7 @@ import {
   type NpcReaction,
 } from "@sidereal/content/npcs";
 import {
-  KEYSTONE_PLAN,
+  STATION_PLANS,
   type StationPlan,
   type StationPoint,
 } from "@sidereal/content/station-plan";
@@ -86,8 +86,8 @@ import {
   formatStationRevision,
 } from "@sidereal/sim/station-draft";
 import {
+  furnishOf,
   hostedStation,
-  pinnedStationPlan,
   stationStructure,
   wingToStation,
   type CompiledStation,
@@ -133,13 +133,12 @@ export interface PeopleHost {
 }
 
 const KEPT = "sidereal.developer.people.v1";
-const PLANS: readonly StationPlan[] = [KEYSTONE_PLAN];
 const compiledCache = new Map<string, CompiledStation>();
 /** The newest published layout as soon as it was read, until then the one that ships. */
 function stationOf(planId: string): CompiledStation | undefined {
   let c = compiledCache.get(planId);
   if (!c) {
-    const plan = PLANS.find((p) => p.id === planId);
+    const plan = STATION_PLANS.find((p) => p.id === planId);
     if (!plan) return undefined;
     c = stationStructure(plan.id, plan.revision);
     if (c) compiledCache.set(planId, c);
@@ -153,11 +152,7 @@ function useLayout(plan: StationPlan) {
       planId: plan.id,
       planRevision: plan.revision,
     },
-    () => ({
-      plan,
-      furnish: pinnedStationPlan(plan.id, plan.baseRevision ?? plan.revision)
-        ?.furnish,
-    }),
+    () => ({ plan, furnish: furnishOf(plan) }),
   );
   if (station) compiledCache.set(plan.id, station);
 }
@@ -1788,6 +1783,17 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
       })),
     );
   };
+  /** A station in the world does not have the people yet that were published last. */
+  const behind = (planId: string) => {
+    const newest = list?.designs.find((d) => d.id === planId)?.revision ?? 0;
+    return (
+      !!host.live &&
+      newest > DEVELOPER_STATION_REVISION_BASE &&
+      !!shops?.stations.some(
+        (s) => s.planId === planId && s.planRevision < newest,
+      )
+    );
+  };
   const publish = async () => {
     const now = draft();
     if (!now || publishing) return;
@@ -2118,6 +2124,17 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
                 icon: iconPainter("upload"),
                 action: () => review.open(),
               },
+              ...(behind(now.document.planId)
+                ? [
+                    {
+                      id: "bring",
+                      label: "Bring the published ones to a station…",
+                      icon: iconPainter("station"),
+                      action: () =>
+                        bringTo(now.document.planId, publication(now).next - 1),
+                    },
+                  ]
+                : []),
               {
                 id: "rename",
                 label: "Rename the draft",

@@ -1,0 +1,539 @@
+{
+  "schema": "sidereal.station-plan.v1",
+  "id": "tumbe",
+  "revision": 1,
+  "name": "Tumbe",
+  "status": "proposed",
+  "districts": [
+    {
+      "id": "freight",
+      "letter": "F",
+      "color": "#ffb02e",
+      "name": "Fuel and repair"
+    },
+    {
+      "id": "market",
+      "letter": "M",
+      "color": "#ff5a3c",
+      "name": "Trader and bunks"
+    },
+    {
+      "id": "works",
+      "letter": "W",
+      "color": "#8fd14f",
+      "name": "Plant"
+    }
+  ],
+  "deckPitchM": 5,
+  "clearHeightM": 4,
+  "wings": [
+    {
+      "id": "core",
+      "shape": "rect",
+      "origin": [0, 0],
+      "angleDeg": 0,
+      "bounds": [0, -6, 36, 24],
+      "decks": [2]
+    },
+    {
+      "id": "pier",
+      "shape": "rect",
+      "origin": [35.244, 9.405],
+      "angleDeg": -28,
+      "bounds": [0, -6, 26, 16],
+      "decks": [2],
+      "factionId": "federation"
+    },
+    {
+      "id": "bay",
+      "shape": "rect",
+      "origin": [-9.267, -40.95],
+      "angleDeg": -20,
+      "bounds": [0, 0, 22, 34],
+      "decks": [2],
+      "factionId": "riftjack"
+    }
+  ],
+  "joints": [
+    {
+      "id": "core-pier",
+      "deck": 2,
+      "width": 5,
+      "a": {
+        "wing": "core",
+        "room": "quay",
+        "at": [36, 20]
+      },
+      "b": {
+        "wing": "pier",
+        "room": "pier",
+        "at": [0, 12]
+      }
+    },
+    {
+      "id": "core-bay",
+      "deck": 2,
+      "width": 5,
+      "a": {
+        "wing": "core",
+        "room": "workshop",
+        "at": [8, -6]
+      },
+      "b": {
+        "wing": "bay",
+        "room": "bay",
+        "at": [6, 34]
+      }
+    }
+  ],
+  "rooms": [
+    {
+      "id": "quay",
+      "wing": "core",
+      "deck": 2,
+      "rect": [0, 16, 36, 24],
+      "kind": "room",
+      "district": "freight",
+      "name": "Fuel quay",
+      "code": "2-F1",
+      "access": "public",
+      "storeys": 1,
+      "outer": [
+        {
+          "side": "n",
+          "from": 0,
+          "to": 7,
+          "skin": "glass"
+        },
+        {
+          "side": "w",
+          "skin": "glass"
+        }
+      ],
+      "glassMode": "open"
+    },
+    {
+      "id": "hall",
+      "wing": "core",
+      "deck": 2,
+      "rect": [10, 4, 25, 16],
+      "kind": "room",
+      "district": "market",
+      "name": "Common room",
+      "code": "2-M1",
+      "access": "public",
+      "storeys": 1
+    },
+    {
+      "id": "store",
+      "wing": "core",
+      "deck": 2,
+      "rect": [0, 4, 10, 16],
+      "kind": "room",
+      "district": "market",
+      "name": "Trader",
+      "code": "2-M2",
+      "access": "public",
+      "storeys": 1
+    },
+    {
+      "id": "tanks",
+      "wing": "core",
+      "deck": 2,
+      "rect": [25, 4, 36, 16],
+      "kind": "room",
+      "district": "freight",
+      "name": "Tank room",
+      "code": "2-F2",
+      "access": "public",
+      "storeys": 1,
+      "roof": "glass",
+      "glassMode": "open"
+    },
+    {
+      "id": "workshop",
+      "wing": "core",
+      "deck": 2,
+      "rect": [0, -6, 14, 4],
+      "kind": "room",
+      "district": "freight",
+      "name": "Workshop",
+      "code": "2-F3",
+      "access": "public",
+      "storeys": 1
+    },
+    {
+      "id": "bunks",
+      "wing": "core",
+      "deck": 2,
+      "rect": [14, -4, 24, 4],
+      "kind": "room",
+      "district": "market",
+      "name": "Bunk room",
+      "code": "2-M3",
+      "access": "public",
+      "storeys": 1,
+      "outer": [
+        {
+          "side": "s",
+          "from": 16,
+          "to": 22,
+          "skin": "glass"
+        }
+      ]
+    },
+    {
+      "id": "wash",
+      "wing": "core",
+      "deck": 2,
+      "rect": [24, -4, 30, 4],
+      "kind": "room",
+      "district": "market",
+      "name": "Wash room",
+      "code": "2-M4",
+      "access": "public",
+      "storeys": 1
+    },
+    {
+      "id": "pier",
+      "wing": "pier",
+      "deck": 2,
+      "rect": [0, 8, 26, 16],
+      "kind": "room",
+      "district": "freight",
+      "name": "East pier",
+      "code": "2-F4",
+      "access": "public",
+      "storeys": 1,
+      "outer": [
+        {
+          "side": "e",
+          "skin": "glass"
+        }
+      ],
+      "glassMode": "open",
+      "factionId": "federation"
+    },
+    {
+      "id": "plant",
+      "wing": "pier",
+      "deck": 2,
+      "rect": [8, -6, 26, 8],
+      "kind": "room",
+      "district": "works",
+      "name": "Plant room",
+      "code": "2-W1",
+      "access": "staff",
+      "storeys": 1,
+      "factionId": "federation"
+    },
+    {
+      "id": "bay",
+      "wing": "bay",
+      "deck": 2,
+      "rect": [0, 0, 22, 34],
+      "kind": "bay",
+      "district": "freight",
+      "name": "Repair bay",
+      "code": "2-F5",
+      "access": "public",
+      "storeys": 1,
+      "factionId": "riftjack"
+    }
+  ],
+  "doors": [
+    {
+      "id": "quay--hall",
+      "wing": "core",
+      "deck": 2,
+      "a": "quay",
+      "b": "hall",
+      "axis": "x",
+      "at": [17, 16],
+      "width": 4,
+      "kind": "sliding"
+    },
+    {
+      "id": "quay--tanks",
+      "wing": "core",
+      "deck": 2,
+      "a": "quay",
+      "b": "tanks",
+      "axis": "x",
+      "at": [34, 16],
+      "width": 2,
+      "kind": "sliding"
+    },
+    {
+      "id": "quay--tanks-glass",
+      "wing": "core",
+      "deck": 2,
+      "a": "quay",
+      "b": "tanks",
+      "axis": "x",
+      "at": [28.5, 16],
+      "width": 5,
+      "kind": "window"
+    },
+    {
+      "id": "hall--tanks-glass",
+      "wing": "core",
+      "deck": 2,
+      "a": "hall",
+      "b": "tanks",
+      "axis": "y",
+      "at": [25, 10],
+      "width": 8,
+      "kind": "window"
+    },
+    {
+      "id": "store--hall",
+      "wing": "core",
+      "deck": 2,
+      "a": "store",
+      "b": "hall",
+      "axis": "y",
+      "at": [10, 11],
+      "width": 6,
+      "kind": "counter"
+    },
+    {
+      "id": "quay--store",
+      "wing": "core",
+      "deck": 2,
+      "a": "quay",
+      "b": "store",
+      "axis": "x",
+      "at": [3, 16],
+      "width": 2,
+      "kind": "staff"
+    },
+    {
+      "id": "hall--workshop",
+      "wing": "core",
+      "deck": 2,
+      "a": "hall",
+      "b": "workshop",
+      "axis": "x",
+      "at": [12, 4],
+      "width": 3,
+      "kind": "sliding"
+    },
+    {
+      "id": "hall--bunks",
+      "wing": "core",
+      "deck": 2,
+      "a": "hall",
+      "b": "bunks",
+      "axis": "x",
+      "at": [19, 4],
+      "width": 2,
+      "kind": "sliding"
+    },
+    {
+      "id": "bunks--wash",
+      "wing": "core",
+      "deck": 2,
+      "a": "bunks",
+      "b": "wash",
+      "axis": "y",
+      "at": [24, 0],
+      "width": 2,
+      "kind": "sliding"
+    },
+    {
+      "id": "pier--plant",
+      "wing": "pier",
+      "deck": 2,
+      "a": "pier",
+      "b": "plant",
+      "axis": "x",
+      "at": [12, 8],
+      "width": 2,
+      "kind": "staff"
+    },
+    {
+      "id": "pier--plant-glass",
+      "wing": "pier",
+      "deck": 2,
+      "a": "pier",
+      "b": "plant",
+      "axis": "x",
+      "at": [23, 8],
+      "width": 3,
+      "kind": "window"
+    }
+  ],
+  "links": [],
+  "berths": [
+    {
+      "id": "T1",
+      "wing": "core",
+      "room": "quay",
+      "kind": "collar",
+      "at": [18, 24],
+      "normal": [0, 1],
+      "maxClass": "M",
+      "lane": "north"
+    },
+    {
+      "id": "T2",
+      "wing": "pier",
+      "room": "pier",
+      "kind": "collar",
+      "at": [15, 16],
+      "normal": [0, 1],
+      "maxClass": "M",
+      "lane": "east"
+    },
+    {
+      "id": "R1",
+      "wing": "bay",
+      "room": "bay",
+      "kind": "bay",
+      "at": [11, 0],
+      "normal": [0, -1],
+      "maxClass": "M",
+      "lane": "yard"
+    }
+  ],
+  "lanes": [
+    {
+      "id": "north",
+      "district": "freight",
+      "width": 22,
+      "oneWay": false,
+      "points": [
+        [-160, 96],
+        [-30, 66],
+        [18, 66]
+      ]
+    },
+    {
+      "id": "east",
+      "district": "freight",
+      "width": 22,
+      "oneWay": false,
+      "points": [
+        [230, 120],
+        [84, 60]
+      ]
+    },
+    {
+      "id": "yard",
+      "district": "freight",
+      "width": 22,
+      "oneWay": false,
+      "points": [
+        [-62, -219],
+        [-9, -73]
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "id": "to-hall",
+      "district": "market",
+      "wing": "core",
+      "deck": 2,
+      "points": [
+        [18, 22],
+        [18, 18.6],
+        [17, 18.6],
+        [17, 12]
+      ]
+    },
+    {
+      "id": "to-pier",
+      "district": "freight",
+      "wing": "core",
+      "deck": 2,
+      "points": [
+        [18, 18.6],
+        [34.5, 18.6],
+        [34.5, 20],
+        [36, 20]
+      ]
+    },
+    {
+      "id": "to-yard",
+      "district": "freight",
+      "wing": "core",
+      "deck": 2,
+      "points": [
+        [17, 12],
+        [12, 12],
+        [12, 1],
+        [8, 1],
+        [8, -6]
+      ]
+    },
+    {
+      "id": "pier-t2",
+      "district": "freight",
+      "wing": "pier",
+      "deck": 2,
+      "points": [
+        [0, 12],
+        [15, 12],
+        [15, 14]
+      ]
+    }
+  ],
+  "fixtures": [
+    {
+      "id": "neon-1",
+      "wing": "core",
+      "deck": 2,
+      "room": "hall",
+      "kind": "neon",
+      "at": [10, 11],
+      "rotationDeg": 90,
+      "text": "FUEL AND STORES",
+      "icon": "crate",
+      "color": "#ffb02e"
+    },
+    {
+      "id": "berth-board-1",
+      "wing": "core",
+      "deck": 2,
+      "room": "quay",
+      "kind": "berth-board",
+      "at": [11, 23.4],
+      "rotationDeg": 0,
+      "size": [6.76, 0.3, 4.47],
+      "text": "Berths",
+      "group": "north,east,yard"
+    },
+    {
+      "id": "map-kiosk-1",
+      "wing": "core",
+      "deck": 2,
+      "room": "quay",
+      "kind": "map-kiosk",
+      "at": [23.5, 18],
+      "rotationDeg": 0
+    }
+  ],
+  "outside": [
+    {
+      "id": "hold-north",
+      "kind": "hold",
+      "at": [-150, 122],
+      "lane": "north"
+    },
+    {
+      "id": "hold-east",
+      "kind": "hold",
+      "at": [214, 86],
+      "lane": "east"
+    },
+    {
+      "id": "hold-yard",
+      "kind": "hold",
+      "at": [-83, -194],
+      "lane": "yard"
+    }
+  ],
+  "detailedOutside": true
+}

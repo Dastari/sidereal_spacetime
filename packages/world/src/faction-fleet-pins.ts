@@ -15,7 +15,7 @@ export const FEDERATION_FLEET_PINS: readonly PinnedPrefabShip[] = [
     issueStock: [
       {
         socketKey: "lock/shipyard.equipment.wall-locker",
-        containerName: "EVA suit locker",
+        containerName: "Suit locker",
         kit: "eva-suit",
       },
     ],
@@ -33,7 +33,7 @@ export const FEDERATION_FLEET_PINS: readonly PinnedPrefabShip[] = [
     issueStock: [
       {
         socketKey: "lock/shipyard.equipment.wall-locker",
-        containerName: "EVA suit locker",
+        containerName: "Suit locker",
         kit: "eva-suit",
       },
     ],
@@ -51,7 +51,7 @@ export const FEDERATION_FLEET_PINS: readonly PinnedPrefabShip[] = [
     issueStock: [
       {
         socketKey: "lock/shipyard.equipment.wall-locker",
-        containerName: "EVA suit locker",
+        containerName: "Suit locker",
         kit: "eva-suit",
       },
     ],
@@ -69,7 +69,7 @@ export const FEDERATION_FLEET_PINS: readonly PinnedPrefabShip[] = [
     issueStock: [
       {
         socketKey: "lock/shipyard.equipment.wall-locker",
-        containerName: "EVA suit locker",
+        containerName: "Suit locker",
         kit: "eva-suit",
       },
     ],

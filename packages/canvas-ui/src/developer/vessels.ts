@@ -10,6 +10,7 @@ import {
   type PropertyGroup,
 } from "../kit/data/property-grid";
 import { createScrollArea } from "../kit/data/scroll-area";
+import { drawSegmented } from "../kit/choices/toggles";
 import { drawStatusMessage, type CollectionStatus } from "../kit/data/paint";
 import { drawBadge } from "../kit/display/badge";
 import { drawButton } from "../kit/display/button";
@@ -103,50 +104,28 @@ export interface DeveloperVesselsProps {
 
 const GAP = 12;
 
-export function vesselsLayout(r: Rect, hasMap = false) {
+export interface VesselsLayout {
+  readonly list: Rect;
+  readonly stage: Rect;
+  readonly checks: Rect;
+  readonly inspector: Rect;
+  /** Without room for all, the other three share one place, and this chooses. */
+  readonly tabs?: Rect;
+}
+export function vesselsLayout(r: Rect, hasMap = false): VesselsLayout {
   const narrow = r.w < 980;
   if (narrow) {
-    if (hasMap) {
-      const listW = Math.min(230, Math.max(180, Math.round(r.w * 0.26)));
-      const rightX = r.x + listW + GAP;
-      const rightW = Math.max(220, r.w - listW - GAP);
-      const checksH = Math.min(82, Math.max(68, Math.round(r.h * 0.12)));
-      const inspH = Math.min(220, Math.max(176, Math.round(r.h * 0.34)));
-      const stageH = Math.max(210, r.h - checksH - inspH - GAP * 2);
-      return {
-        list: { x: r.x, y: r.y, w: listW, h: r.h },
-        stage: { x: rightX, y: r.y, w: rightW, h: stageH },
-        checks: {
-          x: rightX,
-          y: r.y + stageH + GAP,
-          w: rightW,
-          h: checksH,
-        },
-        inspector: {
-          x: rightX,
-          y: r.y + stageH + GAP + checksH + GAP,
-          w: rightW,
-          h: Math.max(120, r.h - stageH - checksH - GAP * 2),
-        },
-      };
-    }
-    const listW = Math.min(280, Math.max(210, Math.round(r.w * 0.32)));
-    const rightX = r.x + listW + GAP;
-    const rightW = Math.max(220, r.w - listW - GAP);
-    // The design comes first: its button to open it must fit.
-    const checksH = Math.min(120, Math.max(82, Math.round(r.h * 0.18)));
-    const inspH = Math.max(132, Math.round(r.h * 0.3));
-    const stageH = Math.max(140, r.h - checksH - inspH - GAP * 2);
+    const upright = r.w < 620,
+      stage = upright
+        ? { x: r.x, y: r.y, w: r.w, h: Math.round(r.h * 0.56) }
+        : { x: r.x, y: r.y, w: Math.round(r.w * 0.62), h: r.h },
+      x = upright ? r.x : stage.x + stage.w + GAP,
+      y = upright ? stage.y + stage.h + GAP : r.y,
+      w = r.x + r.w - x,
+      side = { x, y: y + 40, w, h: r.y + r.h - y - 40 };
     return {
-      list: { x: r.x, y: r.y, w: listW, h: r.h },
-      stage: { x: rightX, y: r.y, w: rightW, h: stageH },
-      checks: { x: rightX, y: r.y + stageH + GAP, w: rightW, h: checksH },
-      inspector: {
-        x: rightX,
-        y: r.y + stageH + checksH + GAP * 2,
-        w: rightW,
-        h: inspH,
-      },
+      ...{ stage, tabs: { x, y, w, h: 32 } },
+      ...{ list: side, checks: side, inspector: side },
     };
   }
   const listW = Math.min(300, Math.max(240, Math.round(r.w * 0.22)));
@@ -205,13 +184,48 @@ export function createDeveloperVessels(ui: CanvasUI, id: string) {
       label: "Design checks",
     }),
     stationPlan = createDeveloperStationPlanView(ui, id + "-station-plan");
+  /** What a small screen shows beside the plan. */
+  let side = "list",
+    before = "";
 
   return {
     outliner,
+    /** Shows a room of the plan as large as it fits. */
+    showRoom: stationPlan.show,
+    /** What the plan shows, and how many metres a pointer is off by. */
+    stationDeck: () => ({
+      ...{ wing: stationPlan.wing, deck: stationPlan.deck ?? 1 },
+      near: stationPlan.near,
+    }),
     draw(r: Rect, p: DeveloperVesselsProps) {
       const at = vesselsLayout(r, !!p.stage.stationMap);
       ui.panels.push(at.list, at.stage, at.checks, at.inspector);
-      outliner.draw(at.list, p.outliner);
+      if (at.tabs) {
+        const pick = p.stage.stationMap?.selected,
+          now = pick
+            ? `${pick.kind}:${pick.id}:${pick.kind === "piece" ? pick.piece : ""}`
+            : "";
+        // Whatever somebody picks on the plan, its details are what they want to see.
+        if (now && now !== before) side = "details";
+        before = now;
+        const wrong = p.stage.checks.length;
+        ui.panels.push(at.tabs);
+        drawSegmented(ui, id + "-side", at.tabs, {
+          label: "Beside the plan",
+          value: side,
+          options: [
+            { value: "details", label: "Details" },
+            { value: "checks", label: wrong ? `Checks ${wrong}` : "Checks" },
+            { value: "list", label: "List" },
+          ],
+          change: (value) => {
+            side = value;
+            ui.invalidate();
+          },
+        });
+      }
+      const shows = (part: string) => !at.tabs || part === side;
+      if (shows("list")) outliner.draw(at.list, p.outliner);
 
       // ----------------------------------------------------------- center top
       const stageBody = drawDeveloperPanel(ui, id + "-stage", at.stage, {
@@ -219,7 +233,7 @@ export function createDeveloperVessels(ui: CanvasUI, id: string) {
         detail: p.stage.detail,
         icon: "ship",
       });
-      const compactStage = !!p.stage.stationMap && stageBody.h < 300;
+      const compactStage = !!p.stage.stationMap && stageBody.h < 420;
       if (p.stage.empty) {
         drawStatusMessage(ui, id + "-stage-empty", stageBody, p.stage.empty);
       } else {
@@ -366,188 +380,189 @@ export function createDeveloperVessels(ui: CanvasUI, id: string) {
         }
       }
 
-      // --------------------------------------------------------- center checks
-      const errors = p.stage.checks.filter((c) => c.severity === "error");
-      const warnings = p.stage.checks.filter((c) => c.severity === "warning");
-      const checkDetail = p.stage.empty
-        ? "Select a design to run checks"
-        : errors.length
-          ? `${errors.length} must fix${warnings.length ? ` · ${warnings.length} to look at` : ""}`
-          : warnings.length
-            ? `0 errors · ${warnings.length} to look at`
-            : "All checks pass";
-      const checksBody = drawDeveloperPanel(ui, id + "-checks", at.checks, {
-        title: "CHECKS",
-        detail: checkDetail,
-        icon: errors.length ? "warning" : "check",
-      });
-      if (p.stage.empty) {
-        drawStatusMessage(ui, id + "-checks-empty", checksBody, {
-          kind: "empty",
-          title: "No design selected",
-        });
-      } else if (!p.stage.checks.length) {
-        drawStatusMessage(ui, id + "-checks-clear", checksBody, {
-          kind: "empty",
-          title: "All checks pass",
-          detail:
-            checksBody.h >= 54
-              ? "Ready to publish a new design revision."
-              : undefined,
-        });
-      } else {
-        const ordered = [...errors, ...warnings];
-        const rowH = 38;
-        checksScroll.draw(
-          checksBody,
-          (view) => {
-            let cy = view.y;
-            for (const item of ordered) {
-              const color =
-                item.severity === "error" ? palette.red : palette.gold;
-              const c = ui.ctx;
-              c.fillStyle = alpha(color, 0.08);
-              c.fillRect(view.x, cy, view.w, rowH - 4);
-              drawIcon(
-                ui,
-                { x: view.x + 8, y: cy + 9, w: 16, h: 16 },
-                "warning",
-                { color },
-              );
-              const tag = item.severity === "error" ? "Must fix" : "Look at";
-              const tagW = textWidth(ui, tag, 11) + 18;
-              drawBadge(ui, view.x + 30, cy + 8, tag, {
-                tone: item.severity === "error" ? "danger" : "warning",
-              });
-              const textX = view.x + 38 + tagW;
-              const textW = Math.max(60, view.w - (textX - view.x) - 10);
-              const msg =
-                clampLines(ui, item.text, textW, 1, 13).lines[0] ?? "";
-              drawText(ui, msg, textX, cy + 10, {
-                size: 13,
-                color: palette.text,
-                width: textW,
-              });
-              cy += rowH;
-            }
-          },
-          { h: ordered.length * rowH },
-        );
-      }
-
-      // ------------------------------------------------------- right inspector
-      const insp = p.inspector;
-      const inspBody = drawDeveloperPanel(ui, id + "-inspector", at.inspector, {
-        title: insp ? insp.title : "INSPECTOR",
-        detail: insp ? insp.detail : "Select a draft or published design",
-        icon: "wrench",
-      });
-      if (!insp) {
-        drawStatusMessage(ui, id + "-insp-empty", inspBody, {
-          kind: "empty",
-          title: "Nothing selected",
-          detail: "Choose a draft or published ship design on the left.",
-        });
-        return;
-      }
-
-      const footerH =
-        insp.primary || insp.secondary ? (insp.blocker ? 60 : 40) : 0;
-      const contentH = Math.max(60, inspBody.h - footerH);
-      const showDiff = contentH >= 175;
-      const propsH = showDiff
-        ? Math.min(268, Math.max(100, Math.round(contentH * 0.5)))
-        : contentH;
-      const diffTitleH = 24;
-      const diffY = inspBody.y + propsH + 6;
-      const diffH = Math.max(40, contentH - propsH - diffTitleH - 8);
-
-      grid.draw(
-        { x: inspBody.x, y: inspBody.y, w: inspBody.w, h: propsH },
-        { groups: insp.groups },
-      );
-
-      if (showDiff) {
-        drawSectionHeading(
-          ui,
-          { x: inspBody.x, y: diffY, w: inspBody.w, h: diffTitleH },
-          "Compared with published",
-        );
-        changes.draw(
-          { x: inspBody.x, y: diffY + diffTitleH, w: inspBody.w, h: diffH },
-          {
-            changes: insp.changes,
-            status: insp.changesStatus,
-          },
-        );
-      }
-
-      if (footerH > 0) {
-        let fy = inspBody.y + inspBody.h - footerH + 6;
-        if (insp.blocker) {
-          const line =
-            clampLines(ui, insp.blocker, inspBody.w, 1, 12).lines[0] ?? "";
-          drawText(ui, line, inspBody.x, fy, {
-            size: 12,
-            color: palette.gold,
-            width: inspBody.w,
-          });
-          fy += 20;
-        }
-        const btnH = 34;
-        if (insp.secondary && insp.primary) {
-          const secW = Math.min(148, Math.round(inspBody.w * 0.44));
-          const priW = inspBody.w - secW - 8;
-          drawButton(
-            ui,
-            id + "-secondary",
-            insp.secondary.label,
-            { x: inspBody.x, y: fy, w: secW, h: btnH },
-            insp.secondary.run,
-            {
-              variant: insp.secondary.danger ? "danger" : "secondary",
-              disabled: insp.secondary.disabled,
-            },
-          );
-          drawButton(
-            ui,
-            id + "-primary",
-            insp.primary.label,
-            { x: inspBody.x + secW + 8, y: fy, w: priW, h: btnH },
-            insp.primary.run,
-            {
-              variant: "primary",
-              disabled: insp.primary.disabled,
-              pending: insp.primary.pending,
-            },
-          );
-        } else if (insp.primary) {
-          drawButton(
-            ui,
-            id + "-primary",
-            insp.primary.label,
-            { x: inspBody.x, y: fy, w: inspBody.w, h: btnH },
-            insp.primary.run,
-            {
-              variant: "primary",
-              disabled: insp.primary.disabled,
-              pending: insp.primary.pending,
-            },
-          );
-        } else if (insp.secondary) {
-          drawButton(
-            ui,
-            id + "-secondary",
-            insp.secondary.label,
-            { x: inspBody.x, y: fy, w: inspBody.w, h: btnH },
-            insp.secondary.run,
-            {
-              variant: insp.secondary.danger ? "danger" : "secondary",
-              disabled: insp.secondary.disabled,
-            },
-          );
-        }
-      }
+      if (shows("checks")) drawChecks(at.checks, p);
+      if (shows("details")) drawInspector(at.inspector, p.inspector);
     },
   };
+  function drawChecks(r: Rect, p: DeveloperVesselsProps) {
+    const errors = p.stage.checks.filter((c) => c.severity === "error");
+    const warnings = p.stage.checks.filter((c) => c.severity === "warning");
+    const checkDetail = p.stage.empty
+      ? "Select a design to run checks"
+      : errors.length
+        ? `${errors.length} must fix${warnings.length ? ` · ${warnings.length} to look at` : ""}`
+        : warnings.length
+          ? `0 errors · ${warnings.length} to look at`
+          : "All checks pass";
+    const checksBody = drawDeveloperPanel(ui, id + "-checks", r, {
+      title: "CHECKS",
+      detail: checkDetail,
+      icon: errors.length ? "warning" : "check",
+    });
+    if (p.stage.empty) {
+      drawStatusMessage(ui, id + "-checks-empty", checksBody, {
+        kind: "empty",
+        title: "No design selected",
+      });
+    } else if (!p.stage.checks.length) {
+      drawStatusMessage(ui, id + "-checks-clear", checksBody, {
+        kind: "empty",
+        title: "All checks pass",
+        detail:
+          checksBody.h >= 54
+            ? "Ready to publish a new design revision."
+            : undefined,
+      });
+    } else {
+      const ordered = [...errors, ...warnings];
+      const rowH = 38;
+      checksScroll.draw(
+        checksBody,
+        (view) => {
+          let cy = view.y;
+          for (const item of ordered) {
+            const color =
+              item.severity === "error" ? palette.red : palette.gold;
+            const c = ui.ctx;
+            c.fillStyle = alpha(color, 0.08);
+            c.fillRect(view.x, cy, view.w, rowH - 4);
+            drawIcon(
+              ui,
+              { x: view.x + 8, y: cy + 9, w: 16, h: 16 },
+              "warning",
+              { color },
+            );
+            const tag = item.severity === "error" ? "Must fix" : "Look at";
+            const tagW = textWidth(ui, tag, 11) + 18;
+            drawBadge(ui, view.x + 30, cy + 8, tag, {
+              tone: item.severity === "error" ? "danger" : "warning",
+            });
+            const textX = view.x + 38 + tagW;
+            const textW = Math.max(60, view.w - (textX - view.x) - 10);
+            const msg = clampLines(ui, item.text, textW, 1, 13).lines[0] ?? "";
+            drawText(ui, msg, textX, cy + 10, {
+              size: 13,
+              color: palette.text,
+              width: textW,
+            });
+            cy += rowH;
+          }
+        },
+        { h: ordered.length * rowH },
+      );
+    }
+  }
+  function drawInspector(r: Rect, insp: VesselInspectorProps | undefined) {
+    const inspBody = drawDeveloperPanel(ui, id + "-inspector", r, {
+      title: insp ? insp.title : "INSPECTOR",
+      detail: insp ? insp.detail : "Select a draft or published design",
+      icon: "wrench",
+    });
+    if (!insp) {
+      drawStatusMessage(ui, id + "-insp-empty", inspBody, {
+        kind: "empty",
+        title: "Nothing selected",
+        detail: "Choose a draft or published ship design on the left.",
+      });
+      return;
+    }
+
+    const footerH =
+      insp.primary || insp.secondary ? (insp.blocker ? 60 : 40) : 0;
+    const contentH = Math.max(60, inspBody.h - footerH);
+    const showDiff = contentH >= 175;
+    const propsH = showDiff
+      ? Math.min(268, Math.max(100, Math.round(contentH * 0.5)))
+      : contentH;
+    const diffTitleH = 24;
+    const diffY = inspBody.y + propsH + 6;
+    const diffH = Math.max(40, contentH - propsH - diffTitleH - 8);
+
+    grid.draw(
+      { x: inspBody.x, y: inspBody.y, w: inspBody.w, h: propsH },
+      { groups: insp.groups },
+    );
+
+    if (showDiff) {
+      drawSectionHeading(
+        ui,
+        { x: inspBody.x, y: diffY, w: inspBody.w, h: diffTitleH },
+        "Compared with published",
+      );
+      changes.draw(
+        { x: inspBody.x, y: diffY + diffTitleH, w: inspBody.w, h: diffH },
+        {
+          changes: insp.changes,
+          status: insp.changesStatus,
+        },
+      );
+    }
+
+    if (footerH > 0) {
+      let fy = inspBody.y + inspBody.h - footerH + 6;
+      if (insp.blocker) {
+        const line =
+          clampLines(ui, insp.blocker, inspBody.w, 1, 12).lines[0] ?? "";
+        drawText(ui, line, inspBody.x, fy, {
+          size: 12,
+          color: palette.gold,
+          width: inspBody.w,
+        });
+        fy += 20;
+      }
+      const btnH = 34;
+      if (insp.secondary && insp.primary) {
+        const secW = Math.min(148, Math.round(inspBody.w * 0.44));
+        const priW = inspBody.w - secW - 8;
+        drawButton(
+          ui,
+          id + "-secondary",
+          insp.secondary.label,
+          { x: inspBody.x, y: fy, w: secW, h: btnH },
+          insp.secondary.run,
+          {
+            variant: insp.secondary.danger ? "danger" : "secondary",
+            disabled: insp.secondary.disabled,
+          },
+        );
+        drawButton(
+          ui,
+          id + "-primary",
+          insp.primary.label,
+          { x: inspBody.x + secW + 8, y: fy, w: priW, h: btnH },
+          insp.primary.run,
+          {
+            variant: "primary",
+            disabled: insp.primary.disabled,
+            pending: insp.primary.pending,
+          },
+        );
+      } else if (insp.primary) {
+        drawButton(
+          ui,
+          id + "-primary",
+          insp.primary.label,
+          { x: inspBody.x, y: fy, w: inspBody.w, h: btnH },
+          insp.primary.run,
+          {
+            variant: "primary",
+            disabled: insp.primary.disabled,
+            pending: insp.primary.pending,
+          },
+        );
+      } else if (insp.secondary) {
+        drawButton(
+          ui,
+          id + "-secondary",
+          insp.secondary.label,
+          { x: inspBody.x, y: fy, w: inspBody.w, h: btnH },
+          insp.secondary.run,
+          {
+            variant: insp.secondary.danger ? "danger" : "secondary",
+            disabled: insp.secondary.disabled,
+          },
+        );
+      }
+    }
+  }
 }

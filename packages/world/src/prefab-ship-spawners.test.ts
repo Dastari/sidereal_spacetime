@@ -226,7 +226,7 @@ test(
       expect(pin.issueStock).toEqual([
         {
           socketKey: "lock/shipyard.equipment.wall-locker",
-          containerName: "EVA suit locker",
+          containerName: "Suit locker",
           kit: "eva-suit",
         },
       ]);

@@ -434,7 +434,7 @@ export function startMiningRock(
       why = "The mining laser is busy";
       if (existing.rockId !== rockId) continue;
       if (!carved) {
-        if (existing.veinIndex === chosen!.index) return;
+        if (existing.veinIndex === chosen!.index) turned = true;
         continue;
       }
       const next = aimLaser(
@@ -500,8 +500,7 @@ export function startMiningRock(
       owedKg: 0,
       ...next,
     });
-    // One command for a massive rock: every laser that can works on it.
-    if (!carved) return;
+    // One command: every laser that can works on the rock.
     turned = true;
   }
   if (!turned) fail(why);

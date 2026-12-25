@@ -1,7 +1,7 @@
 /**
  * The rings of a ring accelerator (#248): four heavy half rings round the way, open on top so that the
  * camera always sees the ship, with field coils that turn inside them and light that runs from ring to
- * ring into the last one. All four rings are one set of meshes, drawn four times.
+ * ring into the last one, or back into the first one for a ship that comes out. All four rings are one set of meshes, drawn four times.
  */
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -530,7 +530,9 @@ export function createRingLight(
     last: number | undefined;
   return {
     mesh: light.mesh,
-    set(power: number, time: number) {
+    /** `out`: a ship comes out, so the light runs towards the front and the first ring opens. */
+    set(power: number, time: number, out = false) {
+      light.mesh.rotation.y = out ? Math.PI : 0;
       const passed = last === undefined ? 0 : Math.min(0.1, time - last);
       last = time;
       if (power > 0.01 && passed > 0) {

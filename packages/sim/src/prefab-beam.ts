@@ -282,12 +282,15 @@ export function withStanding(
 
 /** Ray parameter where o + t d crosses segment ab (t > eps), or undefined. */
 function raySegment(o: P2, d: P2, a: P2, b: P2): number | undefined {
-  const e: P2 = [b[0] - a[0], b[1] - a[1]];
-  const den = d[0] * e[1] - d[1] * e[0];
+  // For every wall and object a shot could meet: no lists.
+  const ex = b[0] - a[0],
+    ey = b[1] - a[1];
+  const den = d[0] * ey - d[1] * ex;
   if (Math.abs(den) < 1e-12) return undefined;
-  const w: P2 = [a[0] - o[0], a[1] - o[1]];
-  const t = (w[0] * e[1] - w[1] * e[0]) / den;
-  const u = (w[0] * d[1] - w[1] * d[0]) / den;
+  const wx = a[0] - o[0],
+    wy = a[1] - o[1];
+  const t = (wx * ey - wy * ex) / den;
+  const u = (wx * d[1] - wy * d[0]) / den;
   return t > 1e-9 && u >= -1e-9 && u <= 1 + 1e-9 ? t : undefined;
 }
 

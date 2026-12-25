@@ -170,6 +170,7 @@ describe("station-draft rules", () => {
     // Place on a free outer edge without glass if needed, using a clean minimal plan
     const mini = {
       ...KEYSTONE_PLAN,
+      id: "mini",
       rooms: [
         {
           ...wharf,
@@ -186,9 +187,11 @@ describe("station-draft rules", () => {
           ...KEYSTONE_PLAN.berths[0]!,
           room: wharf.id,
           at: [5, 0] as [number, number],
+          normal: [0, -1] as [number, number],
         },
       ],
       cargoBays: [],
+      lanes: [],
       outside: [],
     };
     const ok = editStation(mini, [

@@ -36,6 +36,7 @@ import { hyperspaceFragment } from "./environment/hyperspace";
 import { GATE_LOOKS } from "@sidereal/content/jump-gates";
 import { createCurtain } from "./jump-gate";
 import { createRingLight } from "./jump-gate/ring";
+import "./environment/jump-wave-pass";
 import { InstrumentMotion } from "./prefab-ship/orbital-instrument-motion";
 import { createObjectOutline } from "./object-outline";
 import { createSelectionSilhouette } from "./selection-silhouette";
@@ -68,7 +69,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { createFogVolume } from "./environment/fog-volume";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
 import { createSignalBars } from "./signal-lights";
-import { createSeePlayer } from "./see-player";
+import { createSeePlayer, opensForShip } from "./see-player";
 import { setMeshRole } from "./mesh-roles";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationStructure } from "@sidereal/sim/station-structure";
@@ -189,6 +190,7 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
       const mesh = CreateBox(paint.name, {}, scene);
       mesh.material = paint;
       setMeshRole(mesh, "wall");
+      opensForShip(mesh);
     }
     const { failures, modules } = await compileScene(scene);
     expectClean(failures, "dots around the player");
@@ -197,6 +199,7 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
       const sub = scene.getMeshByName(paint.name)!.subMeshes[0]!;
       expect(paint.isReadyForSubMesh(sub.getMesh(), sub)).toBe(true);
       expect(sub.effect!.defines).toMatch(/#define SEE_PLAYER\b/);
+      expect(sub.effect!.defines).toMatch(/#define SEE_SHIP\b/);
       expect(sub.effect!.fragmentSourceCode).toContain("seePlayerDots");
     }
     scene.dispose();

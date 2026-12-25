@@ -165,6 +165,7 @@ export function stepShipTows(ctx: Context) {
             ctx.db,
             HOME_SYSTEM,
             shipPrefabBinding(ctx.db, shipId)?.eva.radiusM,
+            ctx.db.ship.id.find(shipId)?.owner,
           );
     if (!berth) {
       ctx.db.shipTow.shipId.update({ ...row, endsMicros: now + AGAIN_MICROS });

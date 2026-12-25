@@ -10,6 +10,8 @@ import { BOW_HOSTS } from "./bow-fixtures";
  * Query: ?prefab=<id>&interior=1|0&inspect=1 (3/4 flight camera)&x=&y= (crew, ship metres)
  * &visitor=1: the crew is a visitor who sees only the rooms the server would list from that place;
  *   any other value is the owner. window.__prefabMove(x, y) walks them and answers again.
+ * &berth=REFIT: made fast at that berth of Keystone, with its roof as the game opens it;
+ *   window.__berthMetres(out) moves the ship that far out along its way.
  * &wounds=<ship-wounds text>: holes in the hull and lost outside parts.
  * Sets window.__prefabReady once the world has rendered a few frames; __prefabError on failure;
  * __prefabMetrics = [{ id, meshes, drawCalls }].
@@ -22,6 +24,10 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { prefabEvaModel } from "@sidereal/sim/eva";
+import { fitBerth, shipDockProfile } from "@sidereal/sim/station-docking";
+import type { StationDockingState } from "../../packages/render/src/station-docking";
 import { visitorRooms } from "./visitor-rooms";
 import { createPerformanceProbe } from "./performance-probe";
 import { sceneSurface } from "../../packages/canvas-ui/src/scene-surface";
@@ -132,6 +138,49 @@ if (perf) {
   });
 }
 
+/** This ship at a berth of Keystone, as the server and the client would report it. */
+function moored(berthId: string) {
+  const plan = KEYSTONE_PLAN,
+    fit = fitBerth(
+      plan,
+      berthId,
+      shipDockProfile(
+        prefabEvaModel(doc, defaultPrefabComponentCatalog()),
+        doc.sizeClass,
+      ),
+    );
+  if (!fit.ok) throw Error(`${doc.id} does not fit ${berthId}`);
+  const { pose, collarM, shiftM } = fit.fit,
+    { normal, kind } = plan.berths.find(({ id }) => id === berthId)!;
+  let phase = "docked";
+  return {
+    at(out: number) {
+      phase = out ? "assigned" : "docked";
+      return {
+        x: pose.x + normal[0] * out,
+        y: pose.y + normal[1] * out,
+        heading: pose.heading,
+        berthHeading: out ? undefined : 0,
+        stations: [
+          {
+            ...{ id: "keystone", planId: plan.id, planRevision: plan.revision },
+            ...{ factionId: "federation", x: 0, y: 0, heading: 0 },
+          },
+        ],
+      } satisfies Partial<SceneState>;
+    },
+    docks: (): StationDockingState => ({
+      ...{ revision: phase, stationId: "keystone", plan },
+      factionId: "federation",
+      pose: { x: 0, y: 0, heading: 0 },
+      traffic: { taken: new Set([berthId]), closed: new Set() },
+      viewer: { berthId, phase, kind } as StationDockingState["viewer"],
+      ships: [{ berthId, phase, collarM, shiftM }],
+      inside: false,
+    }),
+  };
+}
+
 async function main() {
   const construction = prefabConstructionDocument(
     doc,
@@ -163,6 +212,7 @@ async function main() {
       };
     }),
   };
+  const berth = q.get("berth") && moored(q.get("berth")!);
   let scene: Scene | undefined;
   let probe: ReturnType<typeof createPerformanceProbe> | undefined;
   const world = await createWorld(
@@ -175,8 +225,9 @@ async function main() {
           : undefined,
       shareTemperateInvariantBanks: q.get("planetBanks") !== "off",
       instanceStaticAsteroids: q.get("asteroidInstances") !== "off",
-      sharedWorld:
-        fleetSize > 1
+      sharedWorld: berth
+        ? { bodies: () => undefined, docks: berth.docks }
+        : fleetSize > 1
           ? {
               bodies: () => undefined,
               ships: {
@@ -258,9 +309,10 @@ async function main() {
       undrawnMeshWorkEnabled:
         perf || q.has("meshWork") ? () => meshWork.enabled : undefined,
       onFrameCamera:
-        perf && validCam
+        (perf || berth) && validCam
           ? (camera) => {
               if (cam.length >= 5) camera.target.set(cam[3], 1.2, -cam[4]);
+              if (berth) camera.maxZ = 3000;
               [camera.alpha, camera.beta, camera.radius] = cam as [
                 number,
                 number,
@@ -316,6 +368,14 @@ async function main() {
         }
       : {}),
   };
+  if (berth) {
+    const show = (out = 0) => {
+      Object.assign(state, berth.at(out));
+      world.update({ ...state });
+    };
+    Object.assign(state, berth.at(0));
+    Object.assign(window, { __berthMetres: show });
+  }
   // `power=low|out`: the light of the rooms when the power fails, `power=dark` a ship that hides.
   const power = q.get("power");
   if (power)
@@ -395,7 +455,7 @@ async function main() {
   // Review-only camera override (&cam=alpha,beta,radius): the game eases its RPG camera toward the
   // crew every frame; this re-applies fixed matching angles after it, never touching game state.
   // Optional 4th/5th values: camera target in ship metres (x starboard, y fore) at deck height.
-  if (!perf && validCam)
+  if (!perf && !berth && validCam)
     scene!.onBeforeRenderObservable.add(() => {
       const c = scene!.activeCamera as unknown as {
         alpha: number;

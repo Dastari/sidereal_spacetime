@@ -63,6 +63,11 @@ export function stationNextStep(spot: StationSpot, room: string) {
       ),
       end = leg.points.at(-1);
     if (!wing || !end) return;
+    // The near door of an airlock, not the far one on the other side of it.
+    if (leg.lock) {
+      const [x, y] = wingToStation(wing, leg.lock);
+      return { x, y, deck: leg.deck, distance: way.distance };
+    }
     const [x, y] = wingToStation(wing, end);
     // In a doorway the next one counts already.
     if (

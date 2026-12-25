@@ -86,7 +86,12 @@ export interface MachineLink {
   /** `held`: the far end has no room. `empty`: nothing left to send. */
   readonly state: LinkState;
   /** The machine or store at the other end. */
-  readonly other: { readonly id: string; readonly name: string };
+  readonly other: {
+    readonly id: string;
+    readonly name: string;
+    /** People fill it. A machine at the other end has to make the goods. */
+    readonly crate?: boolean;
+  };
 }
 export interface MachinePortView {
   readonly name: string;

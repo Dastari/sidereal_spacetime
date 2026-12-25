@@ -264,7 +264,10 @@ export function buildFactoryLine(
     const homeless = storeInCrates(ctx, a, room, deckId, rest, sourceOf);
     if (Object.keys(homeless).length)
       fail(
-        `Your pack has no room for ${goodsText(a, homeless)}, and no crate here has either`,
+        `Your pack has no room for ${goodsText(a, homeless)}` +
+          (stores.some(({ storeId }) => removed.includes(storeId))
+            ? ". Leave one crate here until last, and they go into it"
+            : ", and no crate here has either"),
       );
     changePack(ctx, a, taken, "factory-building", sourceOf);
     if (

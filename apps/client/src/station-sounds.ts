@@ -82,8 +82,8 @@ const DRONE_BEDS: Record<
   brute: { kind: "drone-heavy", rate: 1, level: 1 },
 };
 const DRONE_CUES: SoundCue[] = ["drone-wake", "drone-alert", "drone-down"];
-/** The horn of an alarm: full where the lights turn red (#879), and from there on it goes over into the
- * recording of a horn far away. After two rounds everybody knows, and it steps back. */
+/** The security siren: full where the lights turn red (#879), and from there on it goes over into the
+ * same calls heard down the hall. After four pairs the level drops. */
 const SIREN = {
   level: 0.5,
   later: 0.28,
@@ -470,13 +470,10 @@ export function createStationSounds(
         return {};
       }
       const loops = [...cabins, ...flyDrones(s), ...sound(s)];
-      return {
-        loops,
-        soon:
-          s.arenaBoard || s.drones?.length
-            ? [...ways, ...DRONE_CUES, ...CAMERA_CUES]
-            : [...ways, ...CAMERA_CUES],
-      };
+      const soon = [...ways, ...CAMERA_CUES];
+      if (s.arenaBoard || s.drones?.length) soon.push(...DRONE_CUES);
+      if (siren) soon.push("station-alarm-end");
+      return { loops, soon };
     },
   };
 }
