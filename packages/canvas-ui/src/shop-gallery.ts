@@ -266,6 +266,23 @@ export function sampleFreight(ui: Pick<CanvasUI, "invalidate">, ship?: string) {
     quantity: i === 2 ? 8 : 1,
   }));
   let notice: FreightView["notice"];
+  let state: ShopOrder["state"] = "open";
+  const haul = (
+    id: string,
+    quantity: number,
+    credits: number,
+    deposit: number,
+  ): ShopOrder => ({
+    ...{ id, quantity, credits, have: 0 },
+    definition: inventoryDefinition(id),
+    state: id === "iron-ingot" ? state : "open",
+    haul: {
+      ...{ to: "Tumbe", deposit, size: "1 × 1 m" },
+      ...(id === "iron-ingot" &&
+        state === "mine" && { away: true, back: true }),
+    },
+    ...(id === "iron-ingot" && state === "mine" && { leftS: 84_600 }),
+  });
   const view = (): FreightView => ({
     name: shop.name,
     sign: shop.neon.text,
@@ -275,6 +292,7 @@ export function sampleFreight(ui: Pick<CanvasUI, "invalidate">, ship?: string) {
     connected: true,
     pending: false,
     goods,
+    hauls: [haul("iron-ingot", 200, 110, 1_240), haul("glass", 40, 40, 480)],
     ship,
     notice,
   });
@@ -286,6 +304,17 @@ export function sampleFreight(ui: Pick<CanvasUI, "invalidate">, ship?: string) {
         goods = goods.filter((g) => g !== loaded);
         notice = { text: `Loaded ${loaded?.definition.name}`, tone: "success" };
         ui.invalidate();
+      },
+      hauls: {
+        take: () => {
+          state = "mine";
+          ui.invalidate();
+        },
+        deliver: () => {},
+        drop: () => {
+          state = "open";
+          ui.invalidate();
+        },
       },
       close: () => {},
     },
@@ -587,6 +616,17 @@ export const pages: readonly KitPage[] = [
     (ui) => {
       const { view, actions } = sampleFreight(ui, "Morning Star");
       return createFreightWindow(view, actions).paint;
+    },
+  ),
+  page(
+    "freight-haul",
+    "Freight exchange, crates to haul",
+    () => ({ w: 640, h: 520 }),
+    (ui) => {
+      const { view, actions } = sampleFreight(ui, "Morning Star");
+      actions.hauls.take();
+      return createFreightWindow(() => ({ ...view(), goods: [] }), actions)
+        .paint;
     },
   ),
 ];

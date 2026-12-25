@@ -240,7 +240,10 @@ const durationsOf = (structure: StructureRow, look: GateLook) =>
   });
 /** Whoever may know its solid parts may know the gate: their stage decides (#490). */
 export function gateKnownTo(
-  db: Pick<ReadContext["db"], "stationPlanHost" | "stationTester">,
+  db: Pick<
+    ReadContext["db"],
+    "stationPlanHost" | "stationTester" | "stationFound"
+  >,
   structure: StructureRow,
   look: GateLook | undefined,
   owner: Context["sender"],
@@ -258,7 +261,10 @@ export function gateKnownTo(
 export const knownGates = (
   db: Pick<
     ReadContext["db"],
-    "transitGateStructure" | "stationPlanHost" | "stationTester"
+    | "transitGateStructure"
+    | "stationPlanHost"
+    | "stationTester"
+    | "stationFound"
   >,
   systemId: string,
   owner: Context["sender"],
@@ -272,7 +278,10 @@ export const knownGates = (
 export const gateLeadsOut = (
   db: Pick<
     ReadContext["db"],
-    "transitGateStructure" | "stationPlanHost" | "stationTester"
+    | "transitGateStructure"
+    | "stationPlanHost"
+    | "stationTester"
+    | "stationFound"
   >,
   systemId: string,
   owner: Context["sender"],
@@ -507,13 +516,19 @@ function throwShip(
   structure: StructureRow,
   motion: Parameters<typeof updateShipWorldPose>[1],
   t: number,
+  /** The gate lets go: 1 or -1, the side that a rough one throws the ship to. */
+  letGo = 0,
 ) {
   const { gate, look } = wayOutOf(ctx, structure),
     lane = gate && look && gateLaneOf(gate, look, motion);
   if (lane === undefined) return;
+  const pose = gateThrow(gate!, look!, t, lane),
+    aside = letGo * (look!.rough?.asideMs ?? 0);
   updateShipWorldPose(ctx, motion, {
-    ...gateThrow(gate!, look!, t, lane),
-    omega: 0,
+    ...pose,
+    vx: pose.vx + Math.cos(pose.heading) * aside,
+    vy: pose.vy + Math.sin(pose.heading) * aside,
+    omega: letGo * (look!.rough?.spin ?? 0),
   });
 }
 
@@ -1046,7 +1061,13 @@ function applyTransitEvents(
           motion?.systemId === event.destinationSystemId &&
           wayOutOf(ctx, structure).look
         ) {
-          throwShip(ctx, structure, motion, Infinity);
+          throwShip(
+            ctx,
+            structure,
+            motion,
+            Infinity,
+            event.sequenceId % 2n === 0n ? 1 : -1,
+          );
           clearPilotAndShipInputs(ctx, pilotCharacterId, event.shipId);
         }
         safeRecordLifecycle(

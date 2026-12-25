@@ -396,6 +396,8 @@ it("has one pressure wave where a ship leaves and one where it comes out, for th
   expect(waves("other", "transit", 11.9, "b")).toEqual([
     ["arrive", false, -0.6],
   ]);
+  // The word that the ship is out comes a little later than it: the wave does not go away until then.
+  expect(waves("wren", "transit", 12.1)).toEqual([["arrive", true, -0.5]]);
   expect(waves("other", "exit", 1, "b")).toEqual([["arrive", false, 0.5]]);
   expect(waves("other", "exit", 1)).toEqual([]);
   expect(waves("wren", "exit", 1)).toEqual([["arrive", true, 0.5]]);
@@ -430,4 +432,29 @@ it("shows the wave of another ship's own drive, and nothing of that ship on its 
   const back = seen("exit");
   expect(back.gone).toEqual([]);
   expect(back.waves).toMatchObject([{ kind: "arrive", shipId: "other" }]);
+});
+
+it("keeps the wave of the own drive while the new place of the ship is not known", () => {
+  const db = world([0, 0], "standby", true) as unknown as Record<
+    string,
+    unknown
+  >;
+  const wave = (elapsed: number) => {
+    db.visibleShipJumpDrives = table("shipId", [
+      {
+        ...{ shipId: "wren", own: true, installed: true, sequenceId: 4n },
+        phaseStartedAtMicros: BigInt(
+          Math.round((performance.now() + 6e9 + elapsed) * 1000),
+        ),
+        ...{ phase: "exit", phaseDurationMicros: 1_500_000n },
+      },
+    ]);
+    const waves = jumpGateScene(db as unknown as DbConnection["db"])?.waves;
+    return waves?.map(({ kind, own, x, y }) => ({ kind, own, x, y }));
+  };
+  const before = wave(0);
+  expect(before).toMatchObject([{ kind: "arrive", own: true }]);
+  db.visibleShipMotion = table("shipId", []);
+  db.visibleStations = table("stationId", []);
+  expect(wave(100)).toEqual(before);
 });
