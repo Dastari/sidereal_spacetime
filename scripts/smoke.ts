@@ -734,9 +734,10 @@ if (restore) {
           await leaveNativePilot(flight);
           await commandFlight("unseated-zero", 0, 0, 0);
           const unseated = [...flight.db.ownShips.iter()][0]!;
-          assert.equal(
-            unseated.omega,
-            coast.omega,
+          // A ship that nobody flies comes to rest by itself (#1592): its spin only gets less.
+          assert(
+            unseated.omega * coast.omega >= 0 &&
+              Math.abs(unseated.omega) <= Math.abs(coast.omega),
             "walking input cannot reactivate flight computer",
           );
           summary.ifcs_engine_braking_and_authority_expiry = true;

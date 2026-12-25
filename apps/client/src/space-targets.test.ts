@@ -116,6 +116,7 @@ function world(change: Record<string, unknown> = {}) {
     visibleSalvageContainers: table("id"),
     ownTargetIntel: table("key"),
     ownScannerContacts: table("shipId"),
+    ownPirateNotices: table("shipId"),
     ...change,
   };
   return { db } as unknown as DbConnection;
@@ -140,6 +141,32 @@ it("lists what is here, nearest first, with few rocks and never the own ship", (
   expect(stepTarget(all, all.at(-1), 1)).toBe(all[0]);
   expect(stepTarget(all, all[0], -1)).toBe(all.at(-1));
   expect(stepTarget([], undefined, 1)).toBeUndefined();
+});
+
+it("puts who attacks first, then other ships, and leads there from scrap", () => {
+  const order = (stage: string) =>
+    listTargets(
+      world({
+        visibleShipMotion: table("shipId", [
+          motion("mine", 0),
+          motion("other", 500),
+          motion("pirate", 900),
+        ]),
+        ownPirateNotices: table("shipId", [{ shipId: "pirate", stage }]),
+      }).db,
+      from,
+      places,
+    );
+  const fight = order("attack");
+  expect(fight.slice(0, 3)).toEqual([
+    "space:ship:pirate",
+    "space:ship:other",
+    "asteroid:r40",
+  ]);
+  expect(order("warning")).toEqual(fight);
+  expect(order("beaten")[0]).toBe("asteroid:r40");
+  expect(stepTarget(fight, "asteroid:r60", 1, true)).toBe(fight[0]);
+  expect(stepTarget(fight, fight[0], 1, true)).toBe(fight[1]);
 });
 
 it("loses what the server no longer shows", () => {

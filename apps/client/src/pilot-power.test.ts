@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SEAT_ATTEMPTS, SEAT_RETRY_MS, enterOnFreshPower } from "./pilot-power";
+import {
+  SEAT_ATTEMPTS,
+  SEAT_RETRY_MS,
+  enterOnFreshPower,
+  pressOnFreshPower,
+} from "./pilot-power";
 const stale = new Error(
   "Ship power state is stale; wait for the next server power tick",
 );
@@ -14,6 +19,13 @@ it("repeats the same entry request after a pause while the server is behind", as
   await vi.advanceTimersByTimeAsync(1);
   await expect(pending).resolves.toBe("ok");
   expect(enter).toHaveBeenCalledTimes(2);
+});
+it("waits as well while a hit has the ship worked out anew", async () => {
+  const hit = new Error("SenderError: Ship systems recalculating after damage");
+  const order = vi.fn().mockRejectedValueOnce(hit).mockResolvedValue("ok");
+  const pending = enterOnFreshPower(order, () => true);
+  await vi.runAllTimersAsync();
+  await expect(pending).resolves.toBe("ok");
 });
 it("stops without power or context, for other errors and after repeated refusals", async () => {
   for (const [error, powered, attempts] of [
@@ -42,4 +54,20 @@ it("does not ask again when the power fails or the window closes during the paus
   await vi.runAllTimersAsync();
   await refused;
   expect(enter).toHaveBeenCalledOnce();
+});
+it("asks once more for a press, only when the server was behind", async () => {
+  const press = vi.fn().mockRejectedValueOnce(stale).mockResolvedValue("ok");
+  const pending = pressOnFreshPower(press);
+  await vi.runAllTimersAsync();
+  await expect(pending).resolves.toBe("ok");
+  for (const [error, times] of [
+    [stale, 2],
+    [new Error("Denied"), 1],
+  ] as const) {
+    const refusing = vi.fn().mockRejectedValue(error);
+    const refused = expect(pressOnFreshPower(refusing)).rejects.toBe(error);
+    await vi.runAllTimersAsync();
+    await refused;
+    expect(refusing).toHaveBeenCalledTimes(times);
+  }
 });

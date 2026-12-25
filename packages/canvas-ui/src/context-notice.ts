@@ -13,6 +13,27 @@ export type ContextNotice = {
 export const contextNoticeHeight = (notice: ContextNotice) =>
   50 + notice.lines.length * 22;
 
+const WIDTH = 430,
+  LEAST = 300,
+  GAP = 8;
+/** Where that plate goes: in the middle, or as far to the left as the list of jobs needs, which
+ * begins at `listX`. Up to `panelX` another panel stands. Without room for both it stays in the
+ * middle, and the list has to go under it. */
+export function contextNoticeArea(
+  width: number,
+  listX: number,
+  panelX: number,
+) {
+  const w = Math.min(WIDTH, width - 24),
+    x = (width - w) / 2;
+  if (x + w + GAP <= listX) return { x, w };
+  const beside = Math.min(
+    WIDTH,
+    listX - GAP - Math.max(12, panelX && panelX + GAP),
+  );
+  return beside < LEAST ? { x, w } : { x: listX - GAP - beside, w: beside };
+}
+
 /** The plate at the top of the view that tells what the place around you is
  * doing. Pass what holds now on every draw, or nothing. */
 export function createContextNotice(ui: CanvasUI) {
@@ -34,7 +55,7 @@ export function createContextNotice(ui: CanvasUI) {
         if (left <= 0) return;
         ui.wake(Math.max(50, left));
       }
-      const w = Math.min(430, area.w);
+      const w = Math.min(WIDTH, area.w);
       const r = {
         x: area.x + (area.w - w) / 2,
         y: area.y,

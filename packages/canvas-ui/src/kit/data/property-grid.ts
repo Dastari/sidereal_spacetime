@@ -1,5 +1,6 @@
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
+import { createCombobox } from "../choices/select";
 import {
   clamp,
   isEnter,
@@ -102,6 +103,8 @@ export interface PropertyGridProps {
   readonly filter?: string;
 }
 
+/** More choices than this get a list with a search. */
+const MANY = 12;
 /** Named settings of the selected object, in groups that close. */
 export function createPropertyGrid(
   ui: CanvasUI,
@@ -120,6 +123,13 @@ export function createPropertyGrid(
   /** Text being typed. It is applied on Enter or when the field is left. */
   let draft: { id: string; text: string; error?: string } | undefined;
   let commit: (() => boolean) | undefined;
+  const finders = new Map<string, ReturnType<typeof createCombobox>>();
+  /** Finds one of many by typing. As a plain list they would not fit on a phone. */
+  const finder = (fieldId: string) => {
+    let box = finders.get(fieldId);
+    if (!box) finders.set(fieldId, (box = createCombobox(ui, fieldId)));
+    return box;
+  };
 
   const edit = (
     fieldId: string,
@@ -379,6 +389,17 @@ export function createPropertyGrid(
         break;
       }
       case "choice":
+        if (f.options.length > MANY) {
+          finder(fieldId).draw(box, {
+            label: f.label,
+            options: f.options,
+            value: f.mixed ? null : f.value,
+            placeholder: f.mixed ? "Mixed" : undefined,
+            disabled: f.disabled || f.pending,
+            change: f.onChange,
+          });
+          break;
+        }
         ui.select(
           fieldId,
           f.label,
@@ -456,6 +477,8 @@ export function createPropertyGrid(
   };
 
   return {
+    /** For another object: its first setting comes first again. */
+    toTop: () => area.scrollTo({ y: 0 }),
     area,
     get editing() {
       return draft?.id;

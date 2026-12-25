@@ -229,6 +229,64 @@ describe("createDeveloperStories", () => {
     expect(() => find(row)).toThrow();
   });
 
+  test("arrows go from box to box, also out of sight, and a phone gives the whole room to the list", () => {
+    kit = kitFixture(390, 760);
+    const { ui, paint } = kit;
+    const stories = createDeveloperStories(ui, "s"),
+      box = (id: string, x: number, y: number) => ({
+        ...{ id, x, y, title: id, kind: "line" as const },
+      });
+    ui.draw = () =>
+      stories.draw(
+        { x: 0, y: 0, w: 390, h: 760 },
+        {
+          outliner: {
+            title: "Stories",
+            nodes: [{ id: "quest:one", label: "One" }],
+            total: 1,
+            select: () => {},
+            goTo: () => {},
+          },
+          tools: [],
+          graph: {
+            key: "k",
+            nodes: [box("a", 0, 0), box("b", 0, -120), box("c", 900, -120)],
+            edges: [],
+          },
+          select: () => {},
+          traces: [],
+          form: {
+            ...{ title: "Hello", detail: "Line", icon: "chat" as const },
+            ...{ tools: [], groups: [], problems: [], changes: [] },
+            publish: { label: "Publish", run: () => {} },
+          },
+        },
+      );
+    stories.showNode("a");
+    paint();
+    ui.focus = "s-node-a";
+    ui.keyboard = true;
+    const arrow = (key: string) => {
+      const used = ui.hits.find((h) => h.id === ui.focus)!.key!({
+        key,
+        code: key,
+        repeat: false,
+      } as never);
+      paint();
+      return used;
+    };
+    expect(arrow("ArrowDown")).toBe(true);
+    expect(arrow("ArrowRight")).toBe(true);
+    expect(ui.focus).toBe("s-node-c");
+    expect(ui.hits.some((h) => h.id === "s-node-c")).toBe(true);
+    // At the edge the arrow leaves the graph.
+    expect(arrow("ArrowRight")).toBe(false);
+    kit.click("List");
+    expect(ui.hits.some((h) => h.id === "s-publish")).toBe(false);
+    kit.click("s-list:quest:one");
+    expect(ui.hits.some((h) => h.id === "s-publish")).toBe(true);
+  });
+
   test("draws clickable Used by links and clickable check rows", () => {
     kit = kitFixture(1440, 860);
     const { ui } = kit;

@@ -100,6 +100,8 @@ it("leads from the bare hull to a ship that the drones can begin, and shows it o
       .map((i) => i.id),
   ).toEqual([...["bridge", "computer", "airlock"]]);
   expect(canBegin(design.ship, catalog)).toBe(true);
+  // Engines and power may follow, so nothing stops the start.
+  expect(design.problems).toEqual([]);
 
   const bill = queueConfirmView(design, ship);
   expect(bill.reviewPatch.title).toMatch(/wait for material/);

@@ -13,8 +13,12 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-function open(width: number, over: Partial<ShipDesignerProps> = {}) {
-  const f = kitFixture(width, 800),
+function open(
+  width: number,
+  over: Partial<ShipDesignerProps> = {},
+  height = 800,
+) {
+  const f = kitFixture(width, height),
     screen = createShipDesigner(f.ui),
     calls = { pick: vi.fn(), review: vi.fn(), undo: vi.fn(), out: vi.fn() };
   const props: ShipDesignerProps = {
@@ -264,5 +268,38 @@ test("the list of what a ship needs leaves room for the price on every height", 
   });
   expect(ui.hits.some((h) => h.id === "designer-other-ship")).toBe(true);
   expect(ui.hits.some((h) => h.id === "designer-review")).toBe(true);
+  ui.dispose();
+});
+
+test("what a new ship needs stays under the heading of its panel, however long the bill is", () => {
+  const { ui, paint } = open(
+    1280,
+    {
+      problems: [
+        "A gun looks into the hull of the ship.",
+        "The hull has a hole.",
+      ],
+      checklist: {
+        title: "Before the ship can fly",
+        items: Array.from({ length: 9 }, (_, i) => ({
+          ...{ id: `${i}`, label: `Need ${i}`, done: i < 3 },
+        })),
+        next: "The drones can begin now. The rest may also follow at the berth. Next: put in a reactor.",
+      },
+      order: {
+        prices: Array.from({ length: 12 }, (_, i) => ({
+          ...{ label: `Material ${i}`, price: "40 of 40", detail: "Station" },
+        })),
+        ...{ total: "36 min", label: "Check and start", review: () => {} },
+      },
+    },
+    720,
+  );
+  const words = vi.fn<(text: string, x: number, y: number) => void>();
+  ui.ctx.fillText = words;
+  paint();
+  const at = (text: string) =>
+    words.mock.calls.find(([t]) => t.toLowerCase() === text)![2];
+  expect(at("before the ship can fly")).toBeGreaterThan(at("wren") + 24);
   ui.dispose();
 });

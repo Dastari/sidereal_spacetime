@@ -216,6 +216,21 @@ test("mount fitting evaluates bag compatibility and calls install/socket/unsocke
     compatible: true,
   });
 
+  // A part of the ship's plan offers no frame: that would only take the part out.
+  const reactor = {
+    id: "mount:reactor",
+    group: "Mounts" as const,
+    definition: validComp.id,
+    name: validComp.name,
+    status: "Works",
+    details: [],
+    links: [],
+    ports: [],
+  };
+  expect(
+    enrichMountDirectoryEntries([reactor], db, "ship-1", "deck-1", true),
+  ).toEqual([reactor]);
+
   const reducers = new Proxy(
     {},
     {
