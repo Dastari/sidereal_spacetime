@@ -4,6 +4,7 @@ import { DEFINITION_KIND_SPECS } from "@sidereal/sim/content-definitions";
 import { knowsId } from "@sidereal/sim/rule-definitions";
 import {
   dialogueIssues,
+  pageName,
   RULE_LIMITS,
   storySetIssues,
   type Dialogue,
@@ -27,7 +28,7 @@ test.each([
   ["a shipped keeper", general],
   ["somebody with nothing to say yet", blank],
 ])("%s offers the quest, waits for it and pays for it", (_, talk) => {
-  const next = offerQuest(talk, "lost-crate", quest)!;
+  const next = offerQuest(talk, "lost-crate", quest)!.talk;
   expect(dialogueIssues(next, knowsId)).toEqual([]);
   // The check of all stories finds nobody missing: it can be taken and handed in.
   const issues = (talk: Dialogue) =>
@@ -56,10 +57,14 @@ test.each([
 });
 
 test("two quests of one person are asked for in different words", () => {
-  const both = offerQuest(offerQuest(blank, "lost-crate", quest)!, "second", {
-    ...quest,
-    name: "Second",
-  })!;
+  const both = offerQuest(
+    offerQuest(blank, "lost-crate", quest)!.talk,
+    "second",
+    {
+      ...quest,
+      name: "Second",
+    },
+  )!.talk;
   const asked = both.nodes[blank.entries.at(-1)!.go]!.choices.flatMap((c) =>
     c.id.endsWith("-ask") ? [c.text] : [],
   );
@@ -67,6 +72,16 @@ test("two quests of one person are asked for in different words", () => {
     "Do you have something for me to do?",
     "Tell me about “Second”.",
   ]);
+});
+
+test("any name of a quest gives pages that can be saved", () => {
+  const id = "3-crates-for-somebody-who-waits-in-the-atrium",
+    name = "3 crates for somebody who waits in the atrium",
+    offer = offerQuest(blank, id, { ...quest, name })!;
+  expect(
+    dialogueIssues(offer.talk, (kind, of) => of === id || knowsId(kind, of)),
+  ).toEqual([]);
+  expect(pageName(offer.talk, offer.page)).toMatch(/^Offer: 3 crates/);
 });
 
 test("a full page gives no room for another quest", () => {

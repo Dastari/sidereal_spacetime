@@ -56,8 +56,7 @@ const note = (key: string, n = 1) =>
   w.db.personNote.id.find(`${NPC}|c${n}|${key}`)?.value;
 /** What the server has read stays read, so each test has names of its own. */
 let tests = 0;
-const publish = (rule: Dialogue, revision = 1n) => {
-  const id = `test-${tests}`;
+const publish = (rule: Dialogue, revision = 1n, id = `test-${tests}`) => {
   const ref = `dialogue:${id}@${revision}`;
   w.db.contentDefinition.insert({
     definitionRef: ref,
@@ -111,6 +110,13 @@ beforeEach(() => {
   }
 });
 
+test("somebody with words of their own says those, and not what they share with others", () => {
+  const words = small({ a: { text: "Yes?", choices: [bye] } });
+  publish({ ...words, people: [NPC, "keystone.general"] });
+  publish(words, 1n, `test-${tests}-own`);
+  expect(dialogueOf(w.ctx, NPC)!.id).toBe(`test-${tests}-own`);
+  expect(dialogueOf(w.ctx, "keystone.general")!.id).toBe(`test-${tests}`);
+});
 describe("the authored dialogues", () => {
   test("are valid, and somebody answers for every person of a station", () => {
     for (const [id, rule] of Object.entries(DIALOGUES)) {
