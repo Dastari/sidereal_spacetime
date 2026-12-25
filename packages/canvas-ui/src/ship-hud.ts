@@ -788,13 +788,23 @@ export function darkReading(
   };
 }
 
+/** " · 16 loaded, 24 aboard" behind the name of the selected weapons. */
+function roundsLeft(rearm: ShipRearm | undefined, width: number) {
+  if (!rearm || width < 350) return "";
+  if (rearm.unlimited) return " · ∞";
+  const loaded = " · " + rearm.left.toLocaleString() + " loaded";
+  return width < 450
+    ? loaded
+    : loaded + ", " + rearm.spares.toLocaleString() + " aboard";
+}
+
 export function drawShipActions(
   ui: CanvasUI,
   r: Rect,
   state: ShipHudState,
   actions: ShipActions,
 ) {
-  const { weapons, defense, fire, dark } = state;
+  const { weapons, defense, fire, dark, rearm } = state;
   const reading = darkReading(dark);
   const bank = fire?.active ?? weapons?.[weapons.selected];
   const bankName = fire
@@ -806,6 +816,13 @@ export function drawShipActions(
       : "Missiles";
   const aim =
     bank?.count && !bank.blocked && !reading?.cold ? actions.aim : undefined;
+  // Nothing to fire says more than where the guns point.
+  const out =
+    rearm && !rearm.unlimited && rearm.left <= 0
+      ? rearm.spares > 0
+        ? "Reloading"
+        : "Empty"
+      : undefined;
   let bankLabel = "Weapons";
   if (fire?.number === 0) bankLabel = bankName;
   else if (bank?.count && reading?.cold)
@@ -814,22 +831,30 @@ export function drawShipActions(
     if (!bank.count) bankLabel = "No " + bankName.toLowerCase();
     else if (aim) {
       const count = r.w >= 450 ? " ×" + bank.count : "";
-      bankLabel = r.w < 350 ? aim : bankName + count + " · " + aim;
+      const rounds = out ? "" : roundsLeft(rearm, r.w);
+      bankLabel =
+        r.w < 350
+          ? (out ?? aim)
+          : bankName + count + " · " + (out ?? aim) + rounds;
     } else {
       const supply = bank.count + (bank.count === 1 ? " mount" : " mounts");
       bankLabel = bankName + " · " + (bank.blocked || supply);
     }
   }
   const aimColor =
-    aim === "Out of arc"
-      ? palette.red
-      : aim === "In arc" || aim === "Locked"
-        ? palette.green
-        : aim === "Tracking" ||
-            aim === "Locking" ||
-            (bank?.count && (bank.blocked || reading?.cold))
-          ? palette.gold
-          : palette.blue;
+    aim && out
+      ? out === "Empty"
+        ? palette.red
+        : palette.gold
+      : aim === "Out of arc"
+        ? palette.red
+        : aim === "In arc" || aim === "Locked"
+          ? palette.green
+          : aim === "Tracking" ||
+              aim === "Locking" ||
+              (bank?.count && (bank.blocked || reading?.cold))
+            ? palette.gold
+            : palette.blue;
   drawPlate(ui, r);
   // Incoming missiles take priority over routine defense/dark readings in the warning slot.
   const incomingCount = state.incomingMissiles ?? 0;

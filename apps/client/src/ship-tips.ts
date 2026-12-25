@@ -551,7 +551,8 @@ export function weaponStorageTips({
   at,
 }: {
   containers: Iterable<{ id: string; name: string; placedObjectId: string }>;
-  ship?: PrefabShipBinding;
+  /** Its published outside: aboard nobody is, so the document of the ship is not there. */
+  ship?: PrefabShipBinding | null;
   at: { x: number; y: number };
 }): TipObject[] {
   return [...containers].flatMap((row): TipObject[] => {
