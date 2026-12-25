@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { prefabById } from "@sidereal/content/prefabs";
 import { SHIP_STRUTS } from "@sidereal/content/ship-landing";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { placeMount, volumeGeometry } from "@sidereal/content/ship-prefab";
 import { buildStructure } from "./build";
 import { structureOfShip } from "./from-ship";
 import {
@@ -106,13 +107,20 @@ describe("struts and stairs", () => {
     expect(most).toBeGreaterThan(1.03);
     expect(most).toBeLessThan(1.3);
   });
-  it("each ship stands on pairs around its middle, clear of its doors", () => {
+  it("each ship stands on three points or more, clear of doors and machines", () => {
     for (const [id, places] of Object.entries(SHIP_STRUTS)) {
       const input = ship(id),
         doors = input.mounts.filter(({ door }) => door),
         xs = input.volumes.flatMap(({ outline }) => outline.map((p) => p[0])),
-        middle = (Math.min(...xs) + Math.max(...xs)) / 2;
-      expect(places.length, id).toBeGreaterThanOrEqual(4);
+        middle = (Math.min(...xs) + Math.max(...xs)) / 2,
+        doc = prefabById(id)!,
+        hulls = doc.volumes.map(volumeGeometry),
+        // Only what hangs lower than the hull can meet a strut.
+        low = doc.mounts
+          .filter(({ attach }) => attach === "face")
+          .map((m) => placeMount(m, catalog.get(m.component)!, hulls, doc))
+          .filter(({ z }) => z[0] < 0);
+      expect(places.length, id).toBeGreaterThanOrEqual(3);
       expect(input.stairs, id).toHaveLength(1);
       // Moving leaves are not drawn with the hull; the shut doors are.
       const shut = buildStructure(input).layers.filter(({ part }) =>
@@ -136,6 +144,15 @@ describe("struts and stairs", () => {
           );
         expect(over(ix, iy), `${id} ${frame.x} is under the ship`).toBe(true);
         expect(over(ox, oy), `${id} ${frame.x} foot shows`).toBe(false);
+        for (const { rect } of low)
+          for (const along of [-1, 0, 1])
+            for (const out of [0, STRUTS[size].out]) {
+              const [x, y] = toPlan(frame, along * STRUTS[size].half, out);
+              expect(
+                x > rect[0] && x < rect[2] && y > rect[1] && y < rect[3],
+                `${id} ${frame.x} is in a machine`,
+              ).toBe(false);
+            }
         for (const { at, cells } of doors) {
           const dx = at[0] - frame.x,
             dy = at[1] - frame.y,
