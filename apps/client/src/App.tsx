@@ -5731,7 +5731,7 @@ export default function App({
       shopStock: c && stationVisit ? shopStock(c) : undefined,
       shopPurchase: shopPurchase.current,
       rackSlots:
-        c && stationVisit ? [...c.db.visibleRackSlots.iter()] : undefined,
+        c && deliverInterior ? [...c.db.visibleRackSlots.iter()] : undefined,
       stationGuide: stationWayLit,
       stationBerths:
         c && deliverInterior && stationHere

@@ -90,7 +90,7 @@ export function visibleGunLockers(ctx: ReadContext) {
       return [];
     const row = db.inventoryContainerSlotPolicy.containerId.find(containerId);
     return gunLockerLooks(
-      row && parseContainerSlotPolicy(row.policyJson, box),
+      row ? parseContainerSlotPolicy(row.policyJson, box) : undefined,
       db.inventoryItem.by_container.filter(containerId),
     ).map((look) => ({
       id: `${containerId}|${look.slotId}`,

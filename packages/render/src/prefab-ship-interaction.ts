@@ -539,7 +539,13 @@ export function objectProxyMesh(
     p[i + 1] > box.max.y + slack ||
     p[i + 2] < box.min.z - slack ||
     p[i + 2] > box.max.z + slack;
-  const sources = (viewRoot?.getChildMeshes(false) ?? []).filter(
+  const sources = [
+    ...(viewRoot?.getChildMeshes(false) ?? []),
+    // What hangs in a rack belongs to its picture and outline.
+    ...shipRoot
+      .getChildMeshes(false)
+      .filter(({ name }) => name.startsWith("ship-racks:")),
+  ].filter(
     (mesh): mesh is Mesh =>
       mesh instanceof Mesh &&
       mesh.isEnabled() &&

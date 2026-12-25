@@ -82,6 +82,7 @@ import type {
 } from "./construction-traversal";
 import { createGroundItems, type GroundItem } from "./ground-items";
 import { createScreenBounds, type SceneBox } from "./object-on-screen";
+import { createShipRacks } from "./ship-racks";
 import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
 export type { ShipCargoPlacement } from "./ship-cargo";
 import {
@@ -2196,6 +2197,30 @@ async function buildWorld(
         )
       : undefined;
   let shipCargo = mountCargo();
+  const mountRacks = () =>
+    options.construction && prefabBinding
+      ? createShipRacks(
+          scene,
+          vesselRoot,
+          {
+            shipId: options.construction.instanceId,
+            deckId: options.construction.deckId,
+            floor: walkingElevation,
+            doc: prefabBinding.doc,
+            catalog: prefabBinding.catalog,
+          },
+          {
+            loaded: lighting.addActor,
+            changed() {
+              invalidateStaticMaterials(scene);
+              fastSnapshot?.invalidate();
+              flightActiveSet.invalidate();
+              antialiasing.resetHistory();
+            },
+          },
+        )
+      : undefined;
+  let shipRacks = mountRacks();
   let firstFrame = true;
   const firstFrameGate = createFirstFrameGate(scene);
   /** The same for the rooms of a station, which the loading screen waits for. */
@@ -2593,6 +2618,7 @@ async function buildWorld(
       state.constructionDeckId,
       preparedCabin,
     );
+    shipRacks?.update(state.rackSlots, state.constructionDeckId, preparedCabin);
     const groundRoomVisible = stationVessel
       ? (row: GroundItem) => {
           const deck = state.constructionDeckId
@@ -3662,6 +3688,8 @@ async function buildWorld(
     stationGate = createStationGate();
     shipCargo?.dispose();
     shipCargo = undefined;
+    shipRacks?.dispose();
+    shipRacks = undefined;
     furnishingPreview?.dispose();
     furnishingPreview = undefined;
     acceptedFurnishings = undefined;
@@ -3843,6 +3871,7 @@ async function buildWorld(
           )
         : undefined;
       shipCargo = mountCargo();
+      shipRacks = mountRacks();
       if (prefabBinding) {
         prefabPicker = createPrefabObjectPicker(
           scene,
@@ -4884,6 +4913,7 @@ async function buildWorld(
       lastPicture.release();
       vesselLifecycle.dispose();
       shipCargo?.dispose();
+      shipRacks?.dispose();
       objects.dispose();
       combatAim.dispose();
       shipLightBars.dispose();
