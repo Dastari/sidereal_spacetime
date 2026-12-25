@@ -63,7 +63,7 @@ type Host = NonNullable<
 >;
 type Actor = NonNullable<ReturnType<Context["db"]["character"]["id"]["find"]>>;
 
-export const STATION_STAGES = ["off", "testers", "public"] as const;
+export const STATION_STAGES = ["off", "testers", "public", "found"] as const;
 const BODY_SPACING_M = 0.8;
 const fail = (message: string): never => {
   throw new SenderError(message);
@@ -146,7 +146,7 @@ export function writeStation(ctx: Context, args: Placed) {
   if (![args.x, args.y, args.heading].every(Number.isFinite))
     fail("Invalid station position");
   if (!STATION_STAGES.some((stage) => stage === args.stage))
-    fail("Stage must be off, testers or public");
+    fail("Stage must be off, testers, public or found");
   if (args.name.trim().length < 2 || args.name.length > 64)
     fail("Station name must be 2-64 characters");
   if (

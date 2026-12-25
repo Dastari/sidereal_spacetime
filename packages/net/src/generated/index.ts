@@ -190,6 +190,7 @@ import OperatorSetStarterPrefabReducer from "./operator_set_starter_prefab_reduc
 import OperatorSetStationBerthClosedReducer from "./operator_set_station_berth_closed_reducer";
 import OperatorSetStationFaultReducer from "./operator_set_station_fault_reducer";
 import OperatorSetStationTesterReducer from "./operator_set_station_tester_reducer";
+import OperatorSetWildGatesReducer from "./operator_set_wild_gates_reducer";
 import OperatorShieldRangePulseReducer from "./operator_shield_range_pulse_reducer";
 import OperatorStockShipCargoReducer from "./operator_stock_ship_cargo_reducer";
 import OperatorStockSlottedShipCargoReducer from "./operator_stock_slotted_ship_cargo_reducer";
@@ -2302,6 +2303,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_set_station_berth_closed", OperatorSetStationBerthClosedReducer),
   __reducerSchema("operator_set_station_fault", OperatorSetStationFaultReducer),
   __reducerSchema("operator_set_station_tester", OperatorSetStationTesterReducer),
+  __reducerSchema("operator_set_wild_gates", OperatorSetWildGatesReducer),
   __reducerSchema("operator_shield_range_pulse", OperatorShieldRangePulseReducer),
   __reducerSchema("operator_stock_ship_cargo", OperatorStockShipCargoReducer),
   __reducerSchema("operator_stock_slotted_ship_cargo", OperatorStockSlottedShipCargoReducer),

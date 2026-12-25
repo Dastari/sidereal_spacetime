@@ -20,6 +20,7 @@ import {
   HOME_SYSTEM,
   STAR_SYSTEMS,
 } from "@sidereal/content/star-systems";
+import { WILD_GATES } from "@sidereal/content/wild-gates";
 import { canNavigate, ROCK_ROOM_M } from "@sidereal/sim/autopilot";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
@@ -85,6 +86,7 @@ type BaseRow = Infer<typeof pirateBase.rowType>;
 type Fix = { x: number; y: number };
 
 const GREGALE = ACUBENS.map.bodies.find(({ name }) => name === "Gregale")!;
+const WILD_GATE = WILD_GATES[1];
 /** All figures are a proposal. No base may lie in the first system: beginners live there. */
 export const PIRATE_BASES = [
   {
@@ -93,6 +95,14 @@ export const PIRATE_BASES = [
     /** The middle of the area it watches: free space behind the ice rocks, with their far half. */
     x: GREGALE.x + 60,
     y: GREGALE.y + 2050,
+    prefabId: "rj.s.jackal-plan",
+  },
+  {
+    id: "alisio",
+    systemId: ACUBENS.id,
+    /** In front of the wild gate at Alisio (#248), beyond the room that a gate keeps quiet. */
+    x: WILD_GATE.x + Math.sin(WILD_GATE.heading) * 1400,
+    y: WILD_GATE.y - Math.cos(WILD_GATE.heading) * 1400,
     prefabId: "rj.s.jackal-plan",
   },
 ] as const satisfies readonly (Fix & {
