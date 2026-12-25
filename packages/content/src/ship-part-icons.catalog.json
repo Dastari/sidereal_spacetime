@@ -137,15 +137,15 @@
       "model": "9b4767dcea02ce0ff1e6f31e03d697d056d807ca85f614a9616af263deab647a"
     },
     "magazine.ballistic.md": {
-      "sha256": "09a507c133cf5e0c5ce4b322a56e6ecad7752f792fdf2044b32d61a3a84bbbbc",
+      "sha256": "b6ee5847e72f83b456107022c21989f910b793a7cef37d8e86bd597b32e4e9fc",
       "model": "0ac2e8b55e95d95250f79ea14194d66763da75c743671526163f44bc98141fd5"
     },
     "magazine.ballistic.sm": {
-      "sha256": "187b8e5c4c988ba8f5012e7843756ebe9ddd9802a56685157ef7d2da507d8748",
+      "sha256": "0eb7d85ea1d1b738574a6e95a3a4c1cae8a540d1709d08215ae1ce5b01a9d865",
       "model": "ce3b86221acece5f36802d5e9394b4e0fe829e9d2250d35e0d6d5a21fe99af92"
     },
     "magazine.missile.md": {
-      "sha256": "9f64c398659795c39e6a0586dca9594a25f5e507735d5f34aa826e7c18208cc5",
+      "sha256": "9fbcc4da7d410fad90ee746dbfcfbb85b0201fe49862d74e9169bd04b7407225",
       "model": "387caf849e49110e0620a0b88906aa762c1a67941be40b662c5acf5b1326ebeb"
     },
     "missile-pod.md": {

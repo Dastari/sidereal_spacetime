@@ -31,8 +31,8 @@ MAPS = 512 * 512 * 4 * 3
 LONG_PX = 256
 TILT = 26
 # Degrees round the upright: what does the work shows. Guns point away from the mount, engines out of the hull,
-# and a console shows its seat and its screens.
-VIEW = {"weapon": 143, "console": -82, "cabin": 143, "other": -37}
+# a console shows its seat and its screens, and a magazine its open trays.
+VIEW = {"weapon": 143, "console": -82, "cabin": 143, "magazine": 143, "other": -37}
 # A cover item shows the shape for one common part (packages/content/src/ship-covers.ts).
 COVERS = {"engines": "ion-drive.md", "radiators": "radiator.md", "thrusters": "rcs.md", "dishes": "sensor-dish.sm"}
 GUNS = re.compile(r"^(point-defense|autocannon|laser-cannon|railgun|missile-pod|flak-cannon|plasma-turret|mining-laser)\.")
@@ -88,7 +88,7 @@ def bake(job):
     with tempfile.NamedTemporaryFile(suffix=".glb", dir=out) as model:
         model.write(spec["bytes"])
         model.flush()
-        view = VIEW["cabin" if part.startswith("cabin.") else "weapon" if GUNS.match(part) else "console" if part.startswith("console.") else "other"]
+        view = VIEW["cabin" if part.startswith("cabin.") else "weapon" if GUNS.match(part) else "console" if part.startswith("console.") else "magazine" if part.startswith("magazine.") else "other"]
         # `picture` counts from the left side of a hand item.
         image = picture(part, Path(model.name), {}, spec["cells"], -108 - view, TILT, LONG_PX // max(spec["cells"]))
     file = out / f"{part}.webp"
