@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { WREN_PLAN } from "@sidereal/content/prefabs";
+import {
+  ALBATROSS_PLAN,
+  CREST_PLAN,
+  SHIP_PLANS,
+  WREN_PLAN,
+} from "@sidereal/content/prefabs";
 import { module } from "@sidereal/content/prefabs/builders";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "./prefab-construction";
-import { shipBuildProblems } from "./ship-build-check";
+import {
+  fastShipBuildProblems,
+  newBuildProblem,
+  shipBuildProblems,
+} from "./ship-build-check";
+import { editVessel, PLAYER_PROFILE } from "./vessel-edit";
 
 const catalog = defaultPrefabComponentCatalog();
 /** The Wren after a change, and what stops it from being built. */
@@ -84,5 +94,237 @@ describe("what stops a ship from being built", () => {
       },
     ]);
     expect(secondBunk(1)).toEqual([]);
+  });
+
+  it("refuses any piece blocking an airlock, docking collar, cargo door, engine exhaust, or gun arc with plain words", () => {
+    // 1. Airlock opening (hull tile directly in front of Wren starboard airlock at [9, -4])
+    const airlockEdit = editVessel(
+      WREN_PLAN,
+      [{ do: "hull-add", cell: [8, -5] }],
+      {
+        catalog,
+        profile: PLAYER_PROFILE,
+      },
+    );
+    expect(airlockEdit.ok).toBe(false);
+    if (!airlockEdit.ok) {
+      expect(airlockEdit.problems[0]!.text).toMatch(/airlock/i);
+    }
+
+    // 2. Docking collar approach (hull tile 2 m out in front of Wren airlock inside the 18x12 plan, plus docking clamp on Albatross)
+    const wrenWithArm = structuredClone(WREN_PLAN);
+    const wrenHull = wrenWithArm.volumes.find(
+      (v) => v.kind === "hull" && v.deck === 0,
+    )!;
+    // Extend an arm out to [7, -6] so [8, -6] is adjacent to the hull right inside the docking collar corridor.
+    for (const [x, y] of [
+      [5, -5],
+      [6, -5],
+      [5, -6],
+      [6, -6],
+      [7, -6],
+    ] as const) {
+      wrenHull.tiles.push({
+        shape: "square",
+        x,
+        y,
+        rot: 0,
+        reflected: false,
+      });
+    }
+    const collarEdit = editVessel(
+      wrenWithArm,
+      [{ do: "hull-add", cell: [8, -6] }],
+      { catalog, profile: PLAYER_PROFILE },
+    );
+    expect(collarEdit.ok).toBe(false);
+    if (!collarEdit.ok) {
+      expect(collarEdit.problems[0]!.text).toMatch(/docking collar/i);
+    }
+    // Also verify docking clamp obstruction on Albatross is caught cleanly (adjacent inside clamp clearance).
+    const clampBlocked = structuredClone(ALBATROSS_PLAN);
+    clampBlocked.mounts.push({
+      id: "rad-on-clamp",
+      component: "radiator.md",
+      attach: "top",
+      at: [31, 6.2],
+    });
+    expect(
+      fastShipBuildProblems(clampBlocked, catalog).some(
+        (p) =>
+          p.code === "clearance.docking-collar" &&
+          /docking clamp/i.test(p.message),
+      ),
+    ).toBe(true);
+
+    // 3. Cargo door (hull tile in front of Crest cargo-door.2m at [14, -5], including 2 m out in loading corridor)
+    const cargoDirect = editVessel(
+      CREST_PLAN,
+      [{ do: "hull-add", cell: [13, -6] }],
+      { catalog, profile: PLAYER_PROFILE },
+    );
+    expect(cargoDirect.ok).toBe(false);
+    if (!cargoDirect.ok) {
+      expect(cargoDirect.problems[0]!.text).toMatch(/cargo.*door/i);
+    }
+    const crestWithArm = structuredClone(CREST_PLAN);
+    const crestHull = crestWithArm.volumes.find(
+      (v) => v.kind === "hull" && v.deck === 0,
+    )!;
+    for (const [x, y] of [
+      [11, -6],
+      [12, -6],
+      [12, -7],
+    ] as const) {
+      crestHull.tiles.push({
+        shape: "square",
+        x,
+        y,
+        rot: 0,
+        reflected: false,
+      });
+    }
+    const cargoCorridor = editVessel(
+      crestWithArm,
+      [{ do: "hull-add", cell: [13, -7] }],
+      { catalog, profile: PLAYER_PROFILE },
+    );
+    expect(cargoCorridor.ok).toBe(false);
+    if (!cargoCorridor.ok) {
+      expect(cargoCorridor.problems[0]!.text).toMatch(/cargo door/i);
+    }
+
+    // 4. Engine exhaust (hull tile in exhaust plume behind Wren RCS thruster AND mount behind aft thruster)
+    const exhaustArm = structuredClone(WREN_PLAN);
+    const exhaustHullVol = exhaustArm.volumes.find(
+      (v) => v.kind === "hull" && v.deck === 0,
+    )!;
+    // Place [9, 4] and [9, 5] on port side, then try placing [10, 5] directly in rcs-bow-p's exhaust plume!
+    for (const [x, y] of [
+      [9, 4],
+      [9, 5],
+    ] as const) {
+      exhaustHullVol.tiles.push({
+        shape: "square",
+        x,
+        y,
+        rot: 0,
+        reflected: false,
+      });
+    }
+    const exhaustHull = editVessel(
+      exhaustArm,
+      [{ do: "hull-add", cell: [10, 5] }],
+      { catalog, profile: PLAYER_PROFILE },
+    );
+    expect(exhaustHull.ok).toBe(false);
+    if (!exhaustHull.ok) {
+      expect(exhaustHull.problems[0]!.text).toMatch(/exhaust/i);
+    }
+    const exhaustMount = structuredClone(WREN_PLAN);
+    exhaustMount.mounts.push({
+      id: "blocker-rcs",
+      component: "rcs.md",
+      attach: "face",
+      at: [-1, 0],
+      normal: "aft",
+    });
+    expect(
+      fastShipBuildProblems(exhaustMount, catalog).some(
+        (p) =>
+          p.code === "engine.exhaust-blocked" && /exhaust/i.test(p.message),
+      ),
+    ).toBe(true);
+
+    // 5. Gun arc (hull tile blocking a side gun boresight AND roof mount blocking fixed gun boresight)
+    const withSideGun = editVessel(
+      WREN_PLAN,
+      [
+        {
+          do: "place",
+          id: "sg-port",
+          what: "side-cannon.sm",
+          at: [7.5, 4],
+          turn: "port",
+        },
+      ],
+      { catalog, profile: PLAYER_PROFILE },
+    );
+    expect(withSideGun.ok).toBe(true);
+    if (withSideGun.ok) {
+      const gunHull = editVessel(
+        withSideGun.document,
+        [{ do: "hull-add", cell: [7, 5] }],
+        { catalog, profile: PLAYER_PROFILE },
+      );
+      expect(gunHull.ok).toBe(false);
+      if (!gunHull.ok) {
+        expect(gunHull.problems[0]!.text).toMatch(
+          /firing arc|sits on this hull wall/i,
+        );
+      }
+      // Build an arm at [6, 5] and [6, 6] then try placing [7, 6] directly across the side gun's firing arc!
+      const armDoc = structuredClone(withSideGun.document);
+      const armHull = armDoc.volumes.find(
+        (v) => v.kind === "hull" && v.deck === 0,
+      )!;
+      for (const [x, y] of [
+        [5, 4],
+        [6, 4],
+        [6, 5],
+        [6, 6],
+      ] as const) {
+        armHull.tiles.push({
+          shape: "square",
+          x,
+          y,
+          rot: 0,
+          reflected: false,
+        });
+      }
+      const gunFarHull = editVessel(
+        armDoc,
+        [{ do: "hull-add", cell: [7, 6] }],
+        { catalog, profile: PLAYER_PROFILE },
+      );
+      expect(gunFarHull.ok).toBe(false);
+      if (!gunFarHull.ok) {
+        expect(gunFarHull.problems[0]!.text).toMatch(/firing arc/i);
+      }
+    }
+    // Roof fixed gun arc blocked by a mount placed directly ahead of its boresight:
+    const roofBlocked = structuredClone(WREN_PLAN);
+    roofBlocked.mounts.push({
+      id: "rad-in-gun-arc",
+      component: "radiator.md",
+      attach: "top",
+      at: [10, -1],
+    });
+    expect(
+      fastShipBuildProblems(roofBlocked, catalog).some(
+        (p) => p.code === "gun.arc-blocked" && /firing arc/i.test(p.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("keeps core Federation ship plans free of clearance blocks and never blocks unchanged ship plans", () => {
+    for (const prefab of [WREN_PLAN, CREST_PLAN, ALBATROSS_PLAN]) {
+      const clearance = fastShipBuildProblems(prefab, catalog).filter((p) =>
+        [
+          "clearance.airlock",
+          "clearance.docking-collar",
+          "clearance.cargo-door",
+          "engine.exhaust-blocked",
+          "gun.arc-blocked",
+        ].includes(p.code),
+      );
+      expect(clearance, prefab.id).toEqual([]);
+    }
+    for (const prefab of SHIP_PLANS) {
+      expect(
+        newBuildProblem(prefab, prefab, catalog),
+        prefab.id,
+      ).toBeUndefined();
+    }
   });
 });

@@ -14,6 +14,8 @@ export interface JumpMoment {
   /** Seconds since the phase began, and how long it lasts. */
   readonly elapsed: number;
   readonly length: number;
+  /** Seconds the walls ran in the phases before this one: they run on without a cut. */
+  readonly before?: number;
   readonly colour?: JumpColour;
   /** Half of the ship, metres: along the bow and across. */
   readonly ship: { readonly length: number; readonly width: number };
@@ -68,7 +70,7 @@ const smooth = (v: number) => {
 
 /** `reach`: metres from the ship at which the ball has passed the camera and all it sees. */
 export function jumpLook(
-  { phase, elapsed, length, ship, mouth }: JumpMoment,
+  { phase, elapsed, length, before = 0, ship, mouth }: JumpMoment,
   reach: number,
   calm = false,
 ): JumpLook {
@@ -81,7 +83,7 @@ export function jumpLook(
     holds: "other",
     bend: 0,
     bubble: 0,
-    travelled: elapsed * (calm ? JUMP_CALM_FLOW : JUMP_FLOW),
+    travelled: (before + elapsed) * (calm ? JUMP_CALM_FLOW : JUMP_FLOW),
     veil: 0,
     covered: false,
   };

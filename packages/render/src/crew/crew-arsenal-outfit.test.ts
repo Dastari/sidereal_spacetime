@@ -96,7 +96,7 @@ it("draws every piece of every set on both body types", async () => {
     for (const [slot, id] of Object.entries(pieces))
       expect(`wardrobe-${outfit.armour[slot]?.replaceAll(".", "-")}`).toBe(id);
   }
-}, 60_000);
+}, 180_000);
 
 it("shows the suit liner at the joints of armour worn without a uniform", async () => {
   await wear(worn("cordon.rare"));

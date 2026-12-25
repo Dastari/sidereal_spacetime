@@ -191,25 +191,24 @@ export async function leaveStationCleanly(
   p: StationPlayer,
   wait: Wait,
 ) {
-  const visit = () => [...p.c.db.ownStationVisit.iter()][0];
-  if (!visit()) return;
-  try {
-    await p.c.reducers
-      .setCombatAim({ active: false, angle: 0 })
-      .catch(() => {});
-    const vitals = () => [...p.c.db.ownCharacterVitals.iter()][0];
-    if (vitals() && vitals()!.state !== "active") {
-      await wait(
-        () => !visit() || vitals()?.state === "active",
-        p.name + " alive for station cleanup",
-      );
+  const visit = () => [...p.c.db.ownStationVisit.iter()][0],
+    vitals = () => [...p.c.db.ownCharacterVitals.iter()][0];
+  // Security may shoot them on the way: then once more after they are back.
+  for (let tries = 3; visit() && tries; tries--)
+    try {
+      await p.c.reducers
+        .setCombatAim({ active: false, angle: 0 })
+        .catch(() => {});
+      if (vitals() && vitals()!.state !== "active")
+        await wait(
+          () => !visit() || vitals()?.state === "active",
+          p.name + " alive for station cleanup",
+        );
+      const current = visit();
+      if (current) await shuttleHome(operator, p, wait, current.returnShipId);
+    } catch {
+      // Cleanup must not mask the original step failure or stall if disconnected.
     }
-    const current = visit();
-    if (!current) return;
-    await shuttleHome(operator, p, wait, current.returnShipId);
-  } catch {
-    // Cleanup must not mask the original step failure or stall if disconnected.
-  }
 }
 
 export function placeKeystone(

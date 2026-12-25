@@ -13,14 +13,15 @@ export function createVesselLifecycle<T, R>(options: {
   let pending: { cancel: () => void; ready: Promise<R> } | undefined;
   let completion = Promise.resolve(true);
   return {
-    replace(nextKey: string, value?: T): Promise<boolean> {
+    replace(nextKey: string, value?: T, keepCurrent = false): Promise<boolean> {
       if (disposed) return Promise.resolve(false);
       if (key === nextKey) return completion;
       key = nextKey;
       const current = ++generation;
       pending?.cancel();
       pending = undefined;
-      options.clear();
+      const deferredClear = keepCurrent && value !== undefined;
+      if (!deferredClear) options.clear();
       if (!value) return (completion = Promise.resolve(true));
       const lease = options.prepare(value);
       pending = lease;
@@ -32,6 +33,7 @@ export function createVesselLifecycle<T, R>(options: {
           }
           pending = undefined;
           try {
+            if (deferredClear) options.clear();
             options.install(result);
             return true;
           } catch (error) {
@@ -45,6 +47,7 @@ export function createVesselLifecycle<T, R>(options: {
           lease.cancel();
           if (disposed || generation !== current) return false;
           pending = undefined;
+          if (deferredClear) options.clear();
           key = ""; // The same accepted assembly may be retried after a real failure.
           throw error;
         },

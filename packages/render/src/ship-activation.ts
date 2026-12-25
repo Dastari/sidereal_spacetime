@@ -1,3 +1,4 @@
+import type { AimedTool } from "./mining";
 import {
   createOrdnance,
   type MissileEvent,
@@ -90,6 +91,8 @@ export type MountFrame = {
   stationField?: (id: string) => StationField | undefined;
   /** The guns of a station, by the id its shots carry. */
   stationMounts?: (id: string) => StationMounts | undefined;
+  /** Mining lasers that are on: each turns to its rock and gets the place of its lens. */
+  tools?: readonly AimedTool[];
 };
 export type MountOrigin = {
   x: number;
@@ -691,6 +694,42 @@ function drawCharge(
   }
 }
 
+/** Turns a mining laser to its rock, no faster than a machine of its weight, and says where its lens is. */
+function aimTool(
+  tool: AimedTool,
+  target: ShipTarget | StationMounts,
+  origin: MountOrigin,
+  frame: MountFrame,
+  controls: Rig,
+  reduced: boolean,
+) {
+  const { root } = target,
+    yaw = root.rotation.y,
+    c = Math.cos(yaw),
+    s = Math.sin(yaw),
+    x = root.position.x + c * origin.x + s * origin.z,
+    z = root.position.z - s * origin.x + c * origin.z,
+    wanted =
+      Math.atan2(x + frame.x - tool.target.x, z - frame.y + tool.target.y) -
+      yaw -
+      origin.rest,
+    last = controls.headings.get(origin.id) ?? 0,
+    way = Math.atan2(Math.sin(wanted - last), Math.cos(wanted - last)),
+    turned = last + (reduced ? way : way * 0.14);
+  controls.headings.set(origin.id, turned);
+  if (!reduced) controls.active.add(origin.id);
+  const bearing = yaw + origin.rest + turned,
+    barrel = origin.sockets[0]!,
+    dx = -Math.sin(bearing),
+    dz = -Math.cos(bearing);
+  tool.component = origin.component;
+  tool.muzzle = (tool.muzzle ?? new Vector3()).set(
+    x + dx * -barrel.z - dz * barrel.x,
+    root.position.y + barrel.y,
+    z + dz * -barrel.z + dx * barrel.x,
+  );
+}
+
 // Every tracer is a spent round of an accepted discharge.
 export function createMountEffects(scene: Scene) {
   const seen = new Map<string, bigint>();
@@ -951,6 +990,21 @@ export function createMountEffects(scene: Scene) {
       if (charging.size > charges.length)
         for (const key of charging.keys())
           if (!charges.some((c) => c.key === key)) charging.delete(key);
+      for (const tool of frame.tools ?? empty) {
+        const target =
+            (tool.shipId === own ? frame.cabin : undefined) ??
+            resolve(tool.shipId),
+          origin = target && layout(target).get(tool.mountId);
+        if (target && origin)
+          aimTool(
+            tool,
+            target,
+            origin,
+            frame,
+            rigOf(pass, tool.shipId),
+            reduced,
+          );
+      }
       for (const [id, remote] of remotes) {
         resolve(id)?.activeMounts?.(
           remote.active,

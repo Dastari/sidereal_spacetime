@@ -25,6 +25,10 @@ export interface SalvagePileSceneState {
   debris: string;
   /** On its way to a ship: where to, and how long this takes in all. */
   pull?: { x: number; y: number; seconds: number };
+  /** Ore that a mining laser cut off, or a crate that was in a rock: `./mining/finds` draws these. */
+  find?: "ore" | "crate";
+  /** The crate has been opened. */
+  open?: boolean;
   /** True when lying on a ship or station deck (ship-local metres); false/omitted in space. */
   local?: boolean;
 }
@@ -35,6 +39,7 @@ const MODEL = "/assets/ship-objects/salvage-r002/debris.glb";
 const HEIGHT_M = 0.9;
 const DECK_SCALE = 0.55;
 const MAX_PILES = 16;
+const MAX_FINDS = 64;
 
 const themeOf = (id: string): ShipThemeId =>
   Object.hasOwn(SHIP_THEMES, id) ? (id as ShipThemeId) : "federation";
@@ -51,6 +56,10 @@ interface Shown {
   y: number;
   theme: ShipThemeId;
   debris: string;
+  find?: "ore" | "crate";
+  /** The theme as it was sent: for ore the look of its vein. */
+  look: string;
+  open: boolean;
   local: boolean;
   /** Not where the server has it yet. */
   moving: boolean;
@@ -158,7 +167,7 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
   function draw(deck?: { matrix: Matrix; floorY: number }) {
     const wanted = new Map<string, Shown[]>();
     for (const pile of shown.values()) {
-      if (pile.local && !deck) continue;
+      if (pile.find || (pile.local && !deck)) continue;
       const id = pile.local
         ? `deck:${pile.id}`
         : pile.moving
@@ -220,6 +229,10 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
   return {
     /** The piles as they are drawn now. */
     ids: () => shown.keys(),
+    *finds() {
+      for (const pile of shown.values())
+        if (pile.find) yield pile as Shown & { find: "ore" | "crate" };
+    },
     /** The middle of a pile as it is drawn now, which is a little behind the server. */
     place(id: string, out: Vector3) {
       const beam = id.startsWith(BEAM),
@@ -249,7 +262,7 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
       if (!piles.length && !shown.size && !heaps.size) return;
       at.x = origin.x;
       at.y = origin.y;
-      if (piles.length && !loading) {
+      if (!loading && piles.some(({ find }) => !find)) {
         loading = true;
         void load().catch((error) =>
           console.warn("salvage unavailable", error),
@@ -257,10 +270,20 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
       }
       const far = (p: SalvagePileSceneState) =>
           p.local ? 0 : Math.hypot(p.x - origin.x, p.y - origin.y),
-        near =
-          piles.length > MAX_PILES
-            ? [...piles].sort((a, b) => far(a) - far(b)).slice(0, MAX_PILES)
-            : piles;
+        nearest = (all: readonly SalvagePileSceneState[], most: number) =>
+          all.length > most
+            ? [...all].sort((a, b) => far(a) - far(b)).slice(0, most)
+            : all,
+        near = [
+          ...nearest(
+            piles.filter(({ find }) => !find),
+            MAX_PILES,
+          ),
+          ...nearest(
+            piles.filter(({ find }) => find),
+            MAX_FINDS,
+          ),
+        ];
       for (const id of shown.keys())
         if (!near.some((pile) => pile.id === id)) shown.delete(id);
       // The server moves a pile in the beam a few times a second.
@@ -273,6 +296,8 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         debris,
         pull,
         local = false,
+        find,
+        open = false,
       } of near) {
         let x = restX,
           y = restY;
@@ -285,6 +310,8 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
               x,
               y,
               theme: "federation",
+              look: theme,
+              open,
               debris,
               local,
               moving: false,
@@ -293,6 +320,9 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
           );
         pile.theme = themeOf(theme);
         pile.debris = debris;
+        pile.find = local ? undefined : find;
+        pile.look = theme;
+        pile.open = open;
         pile.from = local ? undefined : pull;
         pile.pulled = !local && pull ? pile.pulled + dt : 0;
         if (!local && pull) {
