@@ -794,6 +794,7 @@ export default function App({
       openShop: (panel) => openServicePanel(panel),
       closeShop: () => closeServicePanel(),
       failed: (reason) => setError(cargoFailure(reason)),
+      asked: () => setError(""),
       still: () => sceneState.current.reducedMotion ?? false,
       changed: () => gui.current?.invalidate(),
       // The music player that can do this comes with the soundplan.

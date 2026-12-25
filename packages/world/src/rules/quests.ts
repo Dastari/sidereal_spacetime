@@ -33,6 +33,7 @@ import {
   type QuestState,
   type StepQuest,
 } from "@sidereal/scripting/rules";
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import { uniqueModel } from "@sidereal/sim/item-rolls";
 import { lentSource, QUEST_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import {
@@ -649,7 +650,19 @@ export function finishQuest(
       ref: questId,
     };
   if (brings) takeItems(ctx, characterId, brings.item, brings.count);
-  if (items) giveItems(ctx, characterId, items, undefined, quest.level);
+  if (items)
+    try {
+      giveItems(ctx, characterId, items, undefined, quest.level);
+    } catch (error) {
+      if (!/^No room/.test((error as Error).message)) throw error;
+      const squares = items.reduce((sum, { item, count }) => {
+        const d = inventoryDefinition(item);
+        return sum + d.width * d.height * Math.ceil(count / (d.maxStack ?? 1));
+      }, 0);
+      fail(
+        `No room in your bag. The reward takes ${squares} ${squares === 1 ? "square" : "squares"}`,
+      );
+    }
   if (credits) giveMoney(ctx, characterId, CREDITS, credits, why);
   if (chits)
     giveMoney(

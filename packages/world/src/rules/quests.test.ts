@@ -357,7 +357,7 @@ describe("a quest from the first talk to the pay", () => {
     start(BAR);
     // Without room for all of it the report is refused, and the database takes everything back.
     const report = () => choose("All five. That was the last order.");
-    if (!room) return expect(report).toThrow(/room/i);
+    if (!room) return expect(report).toThrow("takes 38 squares");
     for (const { id, equipmentSlot } of w.db.inventoryItem.iter())
       if (!equipmentSlot) {
         w.db.inventoryItem.id.delete(id);

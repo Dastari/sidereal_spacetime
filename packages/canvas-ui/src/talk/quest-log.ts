@@ -596,7 +596,7 @@ export function drawQuestTracker(
         ui,
         step?.text ?? stateOf(q).text,
         r.w - 28 - side,
-        2,
+        3,
         14,
         "label",
       ),
