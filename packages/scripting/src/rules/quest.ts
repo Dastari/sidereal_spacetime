@@ -19,9 +19,30 @@ export type QuestStep = {
   readonly hidden?: boolean;
   readonly editor?: EditorNote;
 } & (
-  | { readonly kind: "visit"; readonly place: string }
-  | { readonly kind: "talk"; readonly person: string }
+  | {
+      readonly kind: "visit";
+      readonly place: string;
+      /** They have to stay this long, all in all. */
+      readonly seconds?: number;
+      /** Used up there, when they arrive. Without it, the step waits. */
+      readonly takes?: Goods;
+    }
+  | {
+      readonly kind: "talk";
+      readonly person: string;
+      /** Handed over with the first word. Without it, the step waits. */
+      readonly takes?: Goods;
+    }
   | { readonly kind: "buy"; readonly item: string; readonly count: number }
+  | {
+      readonly kind: "deed";
+      readonly deed: QuestDeed;
+      readonly count: number;
+      /** Only of this kind, where a deed is about a thing. */
+      readonly item?: string;
+      /** Where it can be done, for the marker. */
+      readonly place?: string;
+    }
   /**
    * Done as soon as `when` holds, whoever or whatever brought it about. Write `when` so that it also
    * holds for somebody who is further already: then a player may do things in any order.
@@ -35,13 +56,36 @@ export type QuestStep = {
   /** The last step: they are handed over with the report. */
   | { readonly kind: "bring"; readonly item: string; readonly count: number }
 );
-export const QUEST_STEPS = ["visit", "talk", "buy", "until", "bring"] as const;
+export const QUEST_STEPS = [
+  "visit",
+  "talk",
+  "buy",
+  "deed",
+  "until",
+  "bring",
+] as const;
+export interface Goods {
+  readonly item: string;
+  readonly count: number;
+}
+/** What the server counts wherever it happens. */
+export const QUEST_DEEDS = [
+  { id: "arena-drone", label: "Shoots down a drone in the arena" },
+  { id: "salvage", label: "Takes a thing out of a wreck" },
+  { id: "gun-platform", label: "Destroys a gun platform" },
+  { id: "batch", label: "A machine finishes a batch they ordered" },
+] as const;
+export type QuestDeed = (typeof QUEST_DEEDS)[number]["id"];
+/** What can end a quest badly, besides the time. `caught`: a scan finds smuggled goods on them.
+ * `fallen`: they go down. */
+export const QUEST_FAILS = ["caught", "fallen"] as const;
+export type QuestFail = (typeof QUEST_FAILS)[number];
 
 export interface QuestReward {
   readonly credits?: number;
   readonly chits?: { readonly faction: string; readonly amount: number };
   readonly experience?: number;
-  readonly items?: readonly { readonly item: string; readonly count: number }[];
+  readonly items?: readonly Goods[];
 }
 interface QuestBase {
   readonly name: string;
@@ -60,6 +104,11 @@ export interface StepQuest extends QuestBase {
   readonly when?: Condition;
   /** Again after this long. Without it, once for each character. */
   readonly repeatMinutes?: number;
+  /** Handed to the player at the start and taken back at the end. Nobody buys them. */
+  readonly gives?: readonly Goods[];
+  /** From the start to the report. Later it has failed. */
+  readonly minutes?: number;
+  readonly fails?: readonly QuestFail[];
   readonly steps: readonly QuestStep[];
   readonly reward: QuestReward;
   /** Every new character has it from the beginning; nobody needs to offer it. */
@@ -76,7 +125,8 @@ export const isJobQuest = (quest: Quest): quest is JobQuest => "job" in quest;
 
 /**
  * `locked`: not for this player yet. `free`: can be taken. `active`: steps are left. `ready`: only
- * the report is left. `waiting`: can be taken again later. `done`: never again.
+ * the report is left. `waiting`: can be taken again later. `done`: never again. `failed`: the last try
+ * went wrong, and it can be taken again now.
  */
 export const QUEST_STATES = [
   "locked",
@@ -85,6 +135,7 @@ export const QUEST_STATES = [
   "ready",
   "waiting",
   "done",
+  "failed",
 ] as const;
 export type QuestState = (typeof QUEST_STATES)[number];
 
@@ -96,6 +147,8 @@ export interface QuestProgress {
   readonly have: number;
   readonly finished: number;
   readonly finishedMs: number;
+  /** Why the last try went wrong, or "". */
+  readonly failed?: string;
 }
 /** Steps that something in the world completes. Things to bring are looked at when it is handed in. */
 export const countedSteps = (quest: StepQuest) =>
@@ -136,16 +189,34 @@ export function questState(
       return "waiting";
   }
   return facts.level() >= quest.level && holds(quest.when, facts)
-    ? "free"
+    ? progress?.failed
+      ? "failed"
+      : "free"
     : "locked";
 }
+/** They can take it now, for the first time or once more. */
+export const canTakeQuest = (state: QuestState) =>
+  state === "free" || state === "failed";
 /** Something happened that a step may wait for. */
 export type QuestEvent =
   | { readonly kind: "visit"; readonly place: string }
   | { readonly kind: "talk"; readonly person: string }
   | { readonly kind: "buy"; readonly item: string; readonly count: number }
+  | {
+      readonly kind: "deed";
+      readonly deed: QuestDeed;
+      readonly count: number;
+      readonly item?: string;
+    }
   /** Time has passed: look whether it holds now. */
   | { readonly kind: "until" };
+/** What a step counts to, or 0. */
+export const stepCount = (step: QuestStep) =>
+  "count" in step
+    ? step.count
+    : step.kind === "visit"
+      ? (step.seconds ?? 0)
+      : 0;
 /** The progress after it, or undefined when the current step waits for something else. */
 export function questStep(
   quest: StepQuest,
@@ -158,21 +229,24 @@ export function questStep(
   if (step.when && facts && !holds(step.when, facts)) return undefined;
   if (step.kind === "until")
     return facts && { step: progress.step + 1, have: 0 };
-  if (step.kind === "buy") {
-    const bought = event as Extract<QuestEvent, { kind: "buy" }>;
-    if (step.item !== bought.item) return undefined;
-    const have = progress.have + bought.count;
-    return have < step.count
-      ? { step: progress.step, have }
-      : { step: progress.step + 1, have: 0 };
-  }
-  const reached =
-    step.kind === "visit"
-      ? event.kind === "visit" && event.place === step.place
-      : step.kind === "talk" &&
-        event.kind === "talk" &&
-        event.person === step.person;
-  return reached ? { step: progress.step + 1, have: 0 } : undefined;
+  let counted = 0;
+  if (step.kind === "visit" && event.kind === "visit")
+    // It is asked once a second.
+    counted = event.place === step.place ? 1 : 0;
+  else if (step.kind === "talk" && event.kind === "talk")
+    counted = event.person === step.person ? 1 : 0;
+  else if (step.kind === "buy" && event.kind === "buy")
+    counted = event.item === step.item ? event.count : 0;
+  else if (step.kind === "deed" && event.kind === "deed")
+    counted =
+      event.deed === step.deed && (!step.item || step.item === event.item)
+        ? event.count
+        : 0;
+  if (!counted) return undefined;
+  const have = progress.have + counted;
+  return have < stepCount(step)
+    ? { step: progress.step, have }
+    : { step: progress.step + 1, have: 0 };
 }
 
 /** Why it can be taken, or not. */
@@ -185,7 +259,7 @@ export function explainQuest(
   const state = questState(quest, progress, facts, nowMs),
     level = facts.level();
   return {
-    ok: state === "free" || state === "ready",
+    ok: canTakeQuest(state) || state === "ready",
     why: `${quest.name}: ${state}`,
     parts: [
       {

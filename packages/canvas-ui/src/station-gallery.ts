@@ -6,7 +6,6 @@ import { createDockingPanel, type DockingPanelState } from "./docking-panel";
 import {
   createDroneBoard,
   createDroneSetup,
-  footHeight,
   FIRST_ORDER,
   type DroneConsoleState,
 } from "./drone-console";
@@ -20,6 +19,7 @@ import {
   type QuestView,
   drawTalkChoice,
   drawWarning,
+  drawWorkMark,
   WARNING_H,
   type TalkChoice,
 } from "./talk";
@@ -133,22 +133,7 @@ const drones: KitPage = {
         scores: SCORES,
         falls: FALLS,
       };
-      const actions = {
-        spawn: ({ count }: { count: number }) => {
-          standing += count;
-          ui.invalidate();
-        },
-        clear: () => {
-          standing = 0;
-          ui.invalidate();
-        },
-        ammo: (on: boolean) => {
-          endlessAmmo = on;
-          ui.invalidate();
-        },
-        close: () => {},
-      };
-      const settings = setup.draw(
+      const height = setup.draw(
         { ...r, w: column },
         state,
         order,
@@ -156,15 +141,21 @@ const drones: KitPage = {
           order = next;
           ui.invalidate();
         },
-        actions,
-        touch,
-      );
-      const height = settings + 8 + footHeight(touch);
-      setup.foot(
-        { ...r, y: r.y + settings + 8, w: column },
-        state,
-        order,
-        actions,
+        {
+          spawn: ({ count }) => {
+            standing += count;
+            ui.invalidate();
+          },
+          clear: () => {
+            standing = 0;
+            ui.invalidate();
+          },
+          ammo: (on) => {
+            endlessAmmo = on;
+            ui.invalidate();
+          },
+          close: () => {},
+        },
         touch,
       );
       const at = wide
@@ -438,6 +429,23 @@ const lift: KitPage = {
                   y: r.y + 110 + Math.floor(i / 2) * 100,
                 },
                 { bounds: area },
+              );
+          },
+        },
+        {
+          label: "They have work, and they wait for a report",
+          height: 60,
+          draw: (r) => {
+            for (const [i, ready] of [false, true].entries())
+              drawWorkMark(
+                ui,
+                {
+                  id: `gallery-${i}`,
+                  ready,
+                  x: r.x + 30 + i * 50,
+                  y: r.y + 44,
+                },
+                { bounds: { ...r, h: 60 } },
               );
           },
         },
