@@ -1002,6 +1002,11 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
 /** Parsed plans of ships in the world, by catalogue and text. Oldest use leaves first. */
 const SHARED_PREFABS = new Map<string, ShipPrefabDocumentV1>();
 const SHARED_PREFABS_KEPT = 64;
+/** Nobody changes a shared plan, so what is derived from it is kept as long as the plan. */
+const SHARED_DERIVED = new WeakMap<
+  ShipPrefabDocumentV1,
+  ReturnType<typeof keepDerived>
+>();
 
 /**
  * The plan stored with a placed ship, parsed once for all ships that carry the same one. What is
@@ -1013,7 +1018,11 @@ export function sharedShipPrefab(
   catalog: string,
 ): ShipPrefabDocumentV1 {
   const key = `${catalog}\n${JSON.stringify(value)}`;
-  const doc = SHARED_PREFABS.get(key) ?? readShipPrefab(value);
+  let doc = SHARED_PREFABS.get(key);
+  if (!doc) {
+    doc = readShipPrefab(value);
+    SHARED_DERIVED.set(doc, keepDerived(doc));
+  }
   SHARED_PREFABS.delete(key);
   SHARED_PREFABS.set(key, doc);
   if (SHARED_PREFABS.size > SHARED_PREFABS_KEPT)
@@ -1873,6 +1882,8 @@ export function deckVolume(
   doc: ShipPrefabDocumentV1,
   deck = 0,
 ): VolumeGeometry | null {
+  const kept = derivedOnce?.doc === doc ? undefined : SHARED_DERIVED.get(doc);
+  if (kept) return kept(() => deckVolume(doc, deck));
   return once(
     derivedOnce?.doc === doc ? derivedOnce.decks : undefined,
     deck,
@@ -1900,6 +1911,8 @@ export function deriveInterior(
   deck = 0,
   catalog?: PrefabComponentCatalog,
 ): DerivedInterior {
+  const kept = derivedOnce?.doc === doc ? undefined : SHARED_DERIVED.get(doc);
+  if (kept) return kept(() => deriveInterior(doc, deck, catalog));
   const known =
     derivedOnce?.doc === doc
       ? once(derivedOnce.interiors, catalog, () => new Map())
