@@ -165,6 +165,15 @@ export const PLAYER_ACTIONS = {
   "skill-1": skill(1, "Pad4+Pad6"),
   "skill-2": skill(2, "Pad4+Pad7"),
   "skill-3": skill(3, "Pad4+Pad11"),
+  // Someone else's skill, for the player to take: a map, a line, a jump together.
+  accept: {
+    group: "On foot",
+    when: all,
+    label: "Accept an offer",
+    keys: ["Enter"],
+    pad: { foot: "Pad4+Pad8", eva: "Pad4+Pad8", helm: "Pad4+Pad13" },
+    hint: "Enter",
+  },
   "quick-1": {
     group: "On foot",
     when: body,
@@ -397,7 +406,7 @@ export const PLAYER_ACTIONS = {
     when: all,
     label: "Loot labels",
     keys: ["KeyZ"],
-    pad: "Pad4+Pad13",
+    pad: { foot: "Pad4+Pad13", eva: "Pad4+Pad13" },
     hint: "Z",
   },
   menu: {

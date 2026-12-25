@@ -1179,6 +1179,18 @@ export function createGameUI(
       ui.invalidate();
       return true;
     }
+    if (
+      on("accept") &&
+      state.offer &&
+      state.connected &&
+      !state.pending &&
+      state.vitals?.state !== "dead" &&
+      !menu &&
+      !inventory?.isOpen()
+    ) {
+      actions.acceptOffer?.(state.offer.characterId, state.offer.ability);
+      return true;
+    }
     if (on("labels") && state.hasActor && !menu) {
       showGroundLabels = !showGroundLabels;
       ui.invalidate();
@@ -2769,7 +2781,8 @@ export function createGameUI(
       let offered: Rect | undefined;
       if (offer && !talk && state.vitals?.state !== "dead") {
         const { label, characterId, ability } = offer,
-          wide = Math.min(w - 24, buttonWidth(ui, label));
+          hint = { action: "accept" } as const,
+          wide = Math.min(w - 24, buttonWidth(ui, label, { hint }));
         offered = {
           ...vault,
           x: vault.x + vault.w - wide,
@@ -2783,6 +2796,7 @@ export function createGameUI(
           offered,
           () => currentActions.acceptOffer?.(characterId, ability),
           {
+            hint,
             align: "center",
             fontSize: 16,
             disabled: !state.connected || state.pending,
