@@ -34,12 +34,15 @@ import {
 } from "@sidereal/sim/combat-damage";
 import { canReachOnDeck } from "@sidereal/sim/construction-collision";
 import { shipToWorld, worldToShip } from "@sidereal/sim/eva";
+import type { FlightEnvelope } from "@sidereal/sim/ifcs";
 import { waitSeconds } from "@sidereal/sim/medkit-use";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { partDistanceM } from "@sidereal/sim/ship-defense";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import {
   AIR_CACHE,
+  BREAK_LOCK,
+  CONVOY,
   NUMB,
   RALLY,
   TRIAGE,
@@ -79,12 +82,27 @@ import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { createReachChecker } from "./repair-bay";
 import { pileMassKg } from "./salvage";
 import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
-import { shipMotionOf } from "./ship-motion";
+import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { linePile } from "./ship-salvage-beam";
 import { stepWakes } from "./ship-wake";
+import { saveShipMotion } from "./ship-place";
+import { shipPart } from "./ship-parts-kept";
+import {
+  PACT_REACH_M,
+  flownShip,
+  join,
+  leaveAll,
+  pactsOf,
+  shipsApartM,
+  stepPacts,
+} from "./skill-pacts";
 import { wakeShipPower } from "./ship-rest";
 import { burnerOf } from "./ship-running";
-import { partInSight, readShipArmament } from "./ship-mount-activation";
+import {
+  partInSight,
+  readShipArmament,
+  releaseLock,
+} from "./ship-mount-activation";
 import { shieldSectorsOf } from "./ship-shields";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { saveAfterburner } from "./shown-figures";
@@ -439,6 +457,58 @@ const USE: Readonly<
     showCue(ctx, actor.id, id, lastsMs, `${part.shipId}|${part.objectId}`);
     setWait(ctx, actor.id, id, waitMs);
   },
+  [CONVOY](ctx, actor, { id, lastsMs, waitMs }) {
+    if (isShipLockedInTransit(ctx.db, actor.shipId)) fail("You jump already");
+    const system = shipMotionOf(ctx.db, actor.shipId)?.systemId;
+    if (!system) fail("You are not in a system");
+    // Pressed again while it stands: everybody is on their own.
+    if (pactsOf(ctx.db, id, actor.shipId).some((pact) => !pact.used)) {
+      leaveAll(ctx, id, actor.shipId);
+      ctx.db.abilityCue.key.delete(abilityKey(actor.id, id));
+    } else showCue(ctx, actor.id, id, lastsMs, system);
+    setWait(ctx, actor.id, id, waitMs);
+  },
+  [BREAK_LOCK](ctx, actor, { id, lastsMs, waitMs }, _owned, aim) {
+    const { shipId } = actor,
+      { breakHeat, breakPushS, breakMostMps } = ABILITY_RULES,
+      burner = burnerOf(ctx.db, shipId),
+      pose = shipMotionOf<ShipMotionRow>(ctx.db, shipId);
+    if (!pose || isShipLockedInTransit(ctx.db, shipId))
+      fail("Not while you jump");
+    if (burner && burner.heat >= breakHeat)
+      fail("The engines are too hot. Let them cool below half");
+    // To the side you look at, with what the side jets of this ship can do.
+    const side = Math.sin(aim) > 0 ? -1 : 1,
+      flight = shipPart(ctx.db, "constructionFlightCompiled", shipId),
+      push = flight
+        ? Number(
+            (JSON.parse(flight.envelopeJson) as FlightEnvelope)[
+              side > 0 ? "right" : "left"
+            ],
+          ) || 0
+        : 0,
+      kick = Math.min(breakMostMps, push * breakPushS) * side;
+    if (!kick) fail("Your ship has no side jets");
+    saveShipMotion(ctx.db, {
+      ...pose,
+      vx: pose.vx + Math.cos(pose.heading) * kick,
+      vy: pose.vy + Math.sin(pose.heading) * kick,
+    });
+    for (const lock of [...ctx.db.shipMissileLock.iter()])
+      if (lock.targetShipId === shipId) releaseLock(ctx, lock);
+    for (const missile of [
+      ...ctx.db.shipMissileFlight.by_target_ship.filter(shipId),
+    ])
+      ctx.db.shipMissileFlight.id.update({ ...missile, targetShipId: "" });
+    saveAfterburner(ctx.db, {
+      shipId,
+      ...{ characterId: actor.id, connectionId: "" },
+      ...burner,
+      ...{ heat: 1, locked: true, requested: false, mode: "" },
+    });
+    showCue(ctx, actor.id, id, lastsMs, String(side));
+    setWait(ctx, actor.id, id, waitMs);
+  },
   "redline+"(ctx, actor, { id, lastsMs, waitMs }) {
     const burner = burnerOf(ctx.db, actor.shipId);
     if (!burner || burner.heat < 0.05) fail("The engines are cold");
@@ -783,6 +853,20 @@ export function acceptLine(ctx: Context, args: { characterId: string }) {
   reelToDoor(ctx, body, giver.id, line.shipId, line.door.hatch);
   ctx.db.abilityCue.key.delete(offer.key);
 }
+/** Say yes to what the pilot of another ship offers. */
+export function acceptSkillOffer(
+  ctx: Context,
+  args: { characterId: string; ability: string },
+) {
+  if (!Object.hasOwn(PACT_REACH_M, args.ability)) fail("Unknown ability");
+  const { actor, giver } = offerOf(
+    ctx,
+    args.characterId,
+    args.ability,
+    "This offer is over",
+  );
+  join(ctx, args.ability, giver, actor);
+}
 /** Take the map that somebody beside you offers, or from anywhere in the system once they mastered
  * it. It pays no experience. */
 export function acceptMap(ctx: Context, args: { characterId: string }) {
@@ -827,6 +911,7 @@ export function stepAbilities(ctx: Context) {
   stepGear(ctx);
   stepCaches(ctx);
   stepWakes(ctx);
+  stepPacts(ctx);
   stepNumb(
     ctx,
     (id, damage, cause) =>
@@ -934,6 +1019,18 @@ export const abilityCueProjection = t.row("VisibleAbilityCueRow", {
   /** Who offers this to the viewer, from however far; empty for every other sign. */
   name: t.string(),
 });
+/** The pilot of a ship near enough to come along, who does not yet. */
+function inReachOfOffer(ctx: ReadContext, giverId: string, id: string) {
+  const from = flownShip(ctx.db, giverId),
+    to = flownShip(ctx.db, id);
+  return (
+    !!from &&
+    !!to &&
+    from !== to &&
+    !pactsOf(ctx.db, CONVOY, from).some((p) => p.otherShipId === to) &&
+    shipsApartM(ctx.db, from, to) <= PACT_REACH_M[CONVOY]!.offer
+  );
+}
 /** Abilities that work now on bodies the viewer sees, the viewer included, and what somebody out of
  * sight offers to the viewer. */
 export function visibleCuesView(ctx: ReadContext, bodies: Iterable<string>) {
@@ -947,6 +1044,7 @@ export function visibleCuesView(ctx: ReadContext, bodies: Iterable<string>) {
     ({ characterId, ability }) =>
       characterId !== me!.id &&
       (ability === "throw-line" ||
+        (ability === CONVOY && inReachOfOffer(ctx, characterId, me!.id)) ||
         (ability === "map-swap" &&
           hasTalent(ctx.db, characterId, "map-swap+"))),
   );

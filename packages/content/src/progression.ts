@@ -430,6 +430,28 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     live: true,
   },
   {
+    id: "convoy",
+    branch: "piloting",
+    name: "Convoy",
+    cost: 5,
+    text: "Offer your next jump to ships within 200 m. Those who accept jump with you at the pace of the slowest ship and come out beside you.",
+    why: "Freighters and escorts can travel as a group.",
+    needs: ["run-cold+"],
+    final: true,
+    live: true,
+  },
+  {
+    id: "break-lock",
+    branch: "piloting",
+    name: "Break Lock",
+    cost: 5,
+    text: "Kick the ship sideways and shed every missile lock on it for 3 seconds. Missiles in flight fly straight on. Your engines go to full heat.",
+    why: "A last-moment dodge that costs your escape speed.",
+    needs: ["redline+"],
+    final: true,
+    live: true,
+  },
+  {
     id: "cool-hands",
     branch: "gunnery",
     name: "Cool Hands",
@@ -698,10 +720,24 @@ export const ABILITIES: readonly AbilityDefinition[] = Object.freeze([
     lastsMs: 3_000,
     waitMs: 20_000,
   },
+  {
+    id: "break-lock",
+    name: "Break Lock",
+    seat: "helm",
+    lastsMs: 3_000,
+    waitMs: 45_000,
+  },
+  {
+    id: "convoy",
+    name: "Convoy",
+    seat: "helm",
+    lastsMs: 30_000,
+    waitMs: 1_000,
+  },
 ]);
-/** Ready abilities at a time: the last three places of the action bar, and two keys at the helm. */
+/** Ready abilities at a time: the last three places of the action bar, and three keys at the helm. */
 export const ABILITY_SLOTS: Readonly<Record<AbilitySeat, number>> =
-  Object.freeze({ foot: 3, helm: 2 });
+  Object.freeze({ foot: 3, helm: 3 });
 /** The ready set cannot change this soon after a shot or a hit. */
 export const ABILITY_SWAP_AFTER_FIGHT_MS = 10_000;
 
@@ -759,6 +795,13 @@ export const ABILITY_RULES = Object.freeze({
   cacheLow: 0.25,
   cacheFills: 0.5,
   cacheGuests: 3,
+  /** Break Lock: engines hotter than this have nothing left for it, and it pushes for this long with
+   * the side jets of the ship, but never faster than that. */
+  breakHeat: 0.5,
+  breakPushS: 1.5,
+  breakMostMps: 12,
+  /** Convoy: how near the other ships have to be. */
+  convoyReachM: 200,
   /** Read the Wake: how long a trail stays. */
   wakeMs: 600_000,
   /** Performance of a rigged part, of a rigged destroyed part, and of any part whose rig ran out. */

@@ -78,6 +78,7 @@ const MOMENTARY = [
   "engineVent",
   "placedGear",
   "airCache",
+  "skillPact",
   "shipWake",
   "pushedPart",
   "shieldFocus",

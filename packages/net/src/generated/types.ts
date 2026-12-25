@@ -5799,6 +5799,18 @@ export const SimulationWindow = __t.object("SimulationWindow", {
 });
 export type SimulationWindow = __Infer<typeof SimulationWindow>;
 
+export const SkillPact = __t.object("SkillPact", {
+  key: __t.string(),
+  kind: __t.string(),
+  shipId: __t.string(),
+  characterId: __t.string(),
+  otherShipId: __t.string(),
+  otherId: __t.string(),
+  note: __t.string(),
+  used: __t.bool(),
+});
+export type SkillPact = __Infer<typeof SkillPact>;
+
 export const SlowDose = __t.object("SlowDose", {
   characterId: __t.string(),
   perSecond: __t.f64(),
@@ -7355,6 +7367,19 @@ export type VisibleShipBarrels = __Infer<typeof VisibleShipBarrels>;
 export const VisibleShipCovers = __t.object("VisibleShipCovers", {});
 export type VisibleShipCovers = __Infer<typeof VisibleShipCovers>;
 
+export const VisibleShipCueRow = __t.object("VisibleShipCueRow", {
+  key: __t.string(),
+  shipId: __t.string(),
+  ability: __t.string(),
+  target: __t.string(),
+  startedMicros: __t.u64(),
+  untilMicros: __t.u64(),
+});
+export type VisibleShipCueRow = __Infer<typeof VisibleShipCueRow>;
+
+export const VisibleShipCues = __t.object("VisibleShipCues", {});
+export type VisibleShipCues = __Infer<typeof VisibleShipCues>;
+
 export const VisibleShipDescriptions = __t.object("VisibleShipDescriptions", {});
 export type VisibleShipDescriptions = __Infer<typeof VisibleShipDescriptions>;
 
@@ -7440,6 +7465,20 @@ export type VisibleShopShelf = __Infer<typeof VisibleShopShelf>;
 
 export const VisibleShopShelves = __t.object("VisibleShopShelves", {});
 export type VisibleShopShelves = __Infer<typeof VisibleShopShelves>;
+
+export const VisibleSkillPactRow = __t.object("VisibleSkillPactRow", {
+  key: __t.string(),
+  kind: __t.string(),
+  shipId: __t.string(),
+  otherShipId: __t.string(),
+  name: __t.string(),
+  note: __t.string(),
+  lead: __t.bool(),
+});
+export type VisibleSkillPactRow = __Infer<typeof VisibleSkillPactRow>;
+
+export const VisibleSkillPacts = __t.object("VisibleSkillPacts", {});
+export type VisibleSkillPacts = __Infer<typeof VisibleSkillPacts>;
 
 export const VisibleStationBerths = __t.object("VisibleStationBerths", {});
 export type VisibleStationBerths = __Infer<typeof VisibleStationBerths>;

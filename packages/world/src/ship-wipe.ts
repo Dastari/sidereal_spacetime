@@ -64,6 +64,7 @@ export const WIPED_SHIP_TABLES = [
   "shieldFocus",
   "engineVent",
   "placedGear",
+  "skillPact",
   "shipVoxelDamage",
   "shipPieceShed",
   "scrapPending",

@@ -6,7 +6,7 @@ import {
   type SkillId,
 } from "@sidereal/content/progression";
 import type { ProgressState } from "@sidereal/canvas-ui";
-import { nameText } from "@sidereal/canvas-ui/kit";
+import { actionText, nameText } from "@sidereal/canvas-ui/kit";
 import { abilityOf } from "@sidereal/sim/abilities";
 
 interface ProgressRow {
@@ -141,6 +141,10 @@ export function skillNote(
           : `People within ${ABILITY_RULES.mapReachM} m can take your map now`;
       case "throw-line":
         return `Your line waits until ${names(personOf, "they")} take${targets.length && personOf(targets[0]!) ? "s" : ""} it`;
+      case "convoy":
+        return `Pilots within ${ABILITY_RULES.convoyReachM} m can join your next jump`;
+      case "break-lock":
+        return "Nobody can lock a missile on you for a moment";
       case "line-haul":
         return "Your line brings it in. Keep the door open";
       case "air-refill":
@@ -236,11 +240,41 @@ export function beaconToComeBack(
     )[0];
   return beacon && { id: beacon.id, name: beacon.name, chosen: beacon.chosen };
 }
-/** Whoever throws the player a line. */
-export function lineOffer(cues: Iterable<Offer>) {
-  for (const { characterId, ability, name } of cues)
-    if (ability === "throw-line" && name) return { characterId, name };
+/** What the button says for each skill the server offers to the player, the one that may save a
+ * life first. */
+const OFFERS = [
+  ["throw-line", "Take the line of"],
+  ["convoy", "Jump with"],
+] as const;
+export function skillOffer(cues: Iterable<Offer>) {
+  const open = [...cues].filter(({ name }) => name);
+  for (const [ability, does] of OFFERS) {
+    const cue = open.find((cue) => cue.ability === ability);
+    if (cue)
+      return {
+        characterId: cue.characterId,
+        ability,
+        name: cue.name,
+        label: actionText(does, cue.name),
+      };
+  }
   return undefined;
+}
+/** What the pilot reads about the ships that come along with them. */
+export function convoyNote(
+  pacts: Iterable<{ kind: string; name: string; note: string; lead: boolean }>,
+) {
+  const own = [...pacts].filter(({ kind, name }) => kind === "convoy" && name);
+  if (!own.length) return undefined;
+  const led = own.filter(({ lead }) => lead),
+    stays = own.find(({ note }) => note);
+  if (stays)
+    return stays.lead
+      ? `${nameText(stays.name)} cannot come along: ${stays.note}`
+      : `Your ship cannot come along: ${stays.note}`;
+  return led.length
+    ? `${led.length === 1 ? nameText(led[0]!.name) : `${led.length} ships`} will make your next jump with you`
+    : `You make the next jump of ${nameText(own[0]!.name)} with them`;
 }
 /** Whoever stands near enough, or has mastered it, and offers a map of this system. The server
  * checks it again. */
@@ -260,7 +294,10 @@ export function mapOffer(
   for (const { characterId, ability, target, name } of cues) {
     const from = name || near.get(characterId);
     if (ability === "map-swap" && target === systemId && from)
-      return { characterId, name: from };
+      return {
+        ...{ characterId, ability, name: from },
+        label: actionText("Take the map of", from),
+      };
   }
   return undefined;
 }
