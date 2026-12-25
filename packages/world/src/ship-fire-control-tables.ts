@@ -46,7 +46,6 @@ export const shipWeaponProjection = t.row("ShipWeaponStatus", {
   energyPerShotJ: t.f64(),
   roundsPerShot: t.u32(),
   damagePerShot: t.f64(),
-  maxFeedRounds: t.i32(),
 });
 
 const barrelFields = {

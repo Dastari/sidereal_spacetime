@@ -4318,6 +4318,8 @@ export const ShipAutopilot = __t.object("ShipAutopilot", {
   retryMicros: __t.u64(),
   lostMicros: __t.u64(),
   aloneMicros: __t.u64(),
+  dock: __t.string(),
+  stillMicros: __t.u64(),
 });
 export type ShipAutopilot = __Infer<typeof ShipAutopilot>;
 
@@ -4771,6 +4773,14 @@ export const ShipJumpDriveStatus = __t.object("ShipJumpDriveStatus", {
 });
 export type ShipJumpDriveStatus = __Infer<typeof ShipJumpDriveStatus>;
 
+export const ShipLoadedTubes = __t.object("ShipLoadedTubes", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  mask: __t.u32(),
+});
+export type ShipLoadedTubes = __Infer<typeof ShipLoadedTubes>;
+
 export const ShipLogicDeviceStatus = __t.object("ShipLogicDeviceStatus", {
   key: __t.string(),
   shipId: __t.string(),
@@ -5142,6 +5152,9 @@ export const ShipPowerMeter = __t.object("ShipPowerMeter", {
   id: __t.u32(),
   energyJ: __t.array(__t.f64()),
   flowW: __t.array(__t.f32()),
+  totalJ: __t.f64(),
+  generationW: __t.f64(),
+  demandW: __t.f64(),
 });
 export type ShipPowerMeter = __Infer<typeof ShipPowerMeter>;
 
@@ -5231,6 +5244,8 @@ export const ShipRearmStation = __t.object("ShipRearmStation", {
   shipId: __t.string(),
   stationId: __t.string(),
   stationName: __t.string(),
+  planId: __t.string(),
+  suppliesJson: __t.string(),
 });
 export type ShipRearmStation = __Infer<typeof ShipRearmStation>;
 
@@ -5240,9 +5255,12 @@ export const ShipRearmStatus = __t.object("ShipRearmStatus", {
   missilesLeft: __t.i32(),
   gunSpares: __t.i32(),
   missileSpares: __t.i32(),
+  aboardJson: __t.string(),
   credits: __t.u64(),
   gunPrice: __t.u32(),
   missilePrice: __t.u32(),
+  gunNeedJson: __t.string(),
+  missileNeedJson: __t.string(),
   unlimited: __t.bool(),
   canTest: __t.bool(),
 });
@@ -5571,6 +5589,14 @@ export const ShipTransit = __t.object("ShipTransit", {
 });
 export type ShipTransit = __Infer<typeof ShipTransit>;
 
+export const ShipTubesStatus = __t.object("ShipTubesStatus", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  mask: __t.u32(),
+});
+export type ShipTubesStatus = __Infer<typeof ShipTubesStatus>;
+
 export const ShipVicinity = __t.object("ShipVicinity", {
   shipId: __t.string(),
   systemId: __t.string(),
@@ -5658,7 +5684,6 @@ export const ShipWeaponStatus = __t.object("ShipWeaponStatus", {
   energyPerShotJ: __t.f64(),
   roundsPerShot: __t.u32(),
   damagePerShot: __t.f64(),
-  maxFeedRounds: __t.i32(),
 });
 export type ShipWeaponStatus = __Infer<typeof ShipWeaponStatus>;
 
@@ -7362,6 +7387,9 @@ export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;
 
 export const VisibleShipTows = __t.object("VisibleShipTows", {});
 export type VisibleShipTows = __Infer<typeof VisibleShipTows>;
+
+export const VisibleShipTubes = __t.object("VisibleShipTubes", {});
+export type VisibleShipTubes = __Infer<typeof VisibleShipTubes>;
 
 export const VisibleShipWounds = __t.object("VisibleShipWounds", {});
 export type VisibleShipWounds = __Infer<typeof VisibleShipWounds>;

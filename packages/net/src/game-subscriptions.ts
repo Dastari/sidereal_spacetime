@@ -63,6 +63,7 @@ export const GAME_VIEW_KEYS = [
   "ownIncomingMissiles",
   "visibleMissiles",
   "visibleOrdnanceImpacts",
+  "visibleShipTubes",
   "visibleShieldImpacts",
   "ownFactions",
   "ownScannerContacts",

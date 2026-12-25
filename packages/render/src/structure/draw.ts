@@ -11,6 +11,7 @@ import {
   type StructureLayer,
 } from "@sidereal/sim/structure/layers";
 import type { StationSink, StationSlot } from "../station/geometry";
+import { steps, type Pause } from "../steps";
 import { skinOf } from "./skin-map";
 
 /** Takes the triangles; lamps with a soft light round them only when it has `at`. */
@@ -215,6 +216,76 @@ export interface StructureHole {
   /** Cells that are gone. */
   gone: ReadonlySet<string>;
 }
+function trianglesOf(
+  layer: StructureLayer,
+  hit?: Pick<StructureHole, "boxes">,
+  far = false,
+): Triangles {
+  const c = Math.cos(layer.frame.turn),
+    s = Math.sin(layer.frame.turn),
+    out: Triangles = {
+      positions: [],
+      normals: [],
+      indices: [],
+      uvs: [],
+      shades: [],
+    },
+    skin = skinOf(layer),
+    shade = layer.shade ?? 1;
+  for (const local of far ? prism(layer) : cutFaces(prism(layer), layer)) {
+    const face = local.points.map(([a, b, z]): P3 => [
+      layer.frame.x * TEXELS + a * c - b * s,
+      layer.frame.y * TEXELS + a * s + b * c,
+      z,
+    ]);
+    const normal = normalOf(face),
+      // A face belongs to the cell behind it, also on the edge of a box.
+      moved = (p: P3, by: number) => p.map((v, k) => v + normal[k]! * by) as P3;
+    let pieces = [face];
+    if (hit) {
+      pieces = [face.map((p) => moved(p, -0.02))];
+      // A leaf or paint across the hole goes with the wall behind it.
+      for (const box of hit.boxes)
+        pieces = pieces.flatMap((p) =>
+          meets(p, box) ? outsideBox(p, box) : [p],
+        );
+      pieces = pieces.map((piece) => piece.map((p) => moved(p, 0.02)));
+    }
+    for (const piece of pieces) {
+      const first = out.positions.length / 3;
+      for (const p of piece) {
+        out.positions.push(p[0] / TEXELS, p[1] / TEXELS, p[2] / TEXELS);
+        out.normals.push(...normal);
+        const [dx, dy] = [
+            p[0] - layer.frame.x * TEXELS,
+            p[1] - layer.frame.y * TEXELS,
+          ],
+          [u, v, light] = skin(local, [dx * c + dy * s, dy * c - dx * s, p[2]]);
+        out.uvs.push(u, v);
+        out.shades.push(shade * light);
+      }
+      for (let i = 2; i < piece.length; i++)
+        out.indices.push(first, first + i - 1, first + i);
+    }
+  }
+  return out;
+}
+/** The triangles of layers that were drawn before. */
+export type DrawnLayers = ReadonlyMap<StructureLayer, Triangles>;
+/** Draws the layers of a whole structure a few at a time. */
+export async function drawAhead(
+  layers: readonly StructureLayer[],
+  pause: Pause,
+): Promise<DrawnLayers> {
+  const drawn = new Map<StructureLayer, Triangles>(),
+    step = steps(pause);
+  for (const layer of layers) {
+    if (layer.role === "void") continue;
+    drawn.set(layer, trianglesOf(layer));
+    if (step.due()) await step.rest();
+  }
+  return drawn;
+}
 /** Every layer goes to the sink that `sinkOf` names. `far` leaves out what is
  * smaller than a point on the screen from a distance: paint and soft edges. */
 export function drawLayers(
@@ -222,6 +293,7 @@ export function drawLayers(
   sinkOf: (layer: StructureLayer) => LayerSink | undefined,
   holes: readonly StructureHole[] = [],
   far = false,
+  drawn?: DrawnLayers,
 ) {
   // Holes that touch are one hole.
   const hit = holes.length
@@ -239,61 +311,9 @@ export function drawLayers(
     const layer = far ? { ...full, soft: undefined } : full;
     const sink = sinkOf(layer);
     if (!sink) continue;
-    const c = Math.cos(layer.frame.turn),
-      s = Math.sin(layer.frame.turn),
-      out: Triangles = {
-        positions: [],
-        normals: [],
-        indices: [],
-        uvs: [],
-        shades: [],
-      },
-      skin = skinOf(layer),
-      shade = layer.shade ?? 1;
-    for (const local of far ? prism(layer) : cutFaces(prism(layer), layer)) {
-      const face = local.points.map(([a, b, z]): P3 => [
-        layer.frame.x * TEXELS + a * c - b * s,
-        layer.frame.y * TEXELS + a * s + b * c,
-        z,
-      ]);
-      const normal = normalOf(face),
-        // A face belongs to the cell behind it, also on the edge of a box.
-        moved = (p: P3, by: number) =>
-          p.map((v, k) => v + normal[k]! * by) as P3;
-      let pieces = [face];
-      if (hit) {
-        pieces = [face.map((p) => moved(p, -0.02))];
-        // A leaf or paint across the hole goes with the wall behind it.
-        for (const box of hit.boxes)
-          pieces = pieces.flatMap((p) =>
-            meets(p, box) ? outsideBox(p, box) : [p],
-          );
-        pieces = pieces.map((piece) => piece.map((p) => moved(p, 0.02)));
-      }
-      for (const piece of pieces) {
-        const first = out.positions.length / 3;
-        for (const p of piece) {
-          out.positions.push(p[0] / TEXELS, p[1] / TEXELS, p[2] / TEXELS);
-          out.normals.push(...normal);
-          const [dx, dy] = [
-              p[0] - layer.frame.x * TEXELS,
-              p[1] - layer.frame.y * TEXELS,
-            ],
-            [u, v, light] = skin(local, [
-              dx * c + dy * s,
-              dy * c - dx * s,
-              p[2],
-            ]);
-          out.uvs.push(u, v);
-          out.shades.push(shade * light);
-        }
-        for (let i = 2; i < piece.length; i++)
-          out.indices.push(first, first + i - 1, first + i);
-      }
-    }
     sink.mesh({
       slot: layer.slot as StationSlot,
-      ...out,
+      ...((!hit && !far && drawn?.get(full)) || trianglesOf(layer, hit, far)),
     });
     if (layer.role === "light" && layer.glow !== false) glowOf(layer, sink);
   }

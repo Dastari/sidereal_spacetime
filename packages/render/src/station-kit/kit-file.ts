@@ -56,7 +56,6 @@ interface Part {
   paint?: string;
   positions: number[];
   normals: number[];
-  uvs: number[];
   shades: number[];
   indices: number[];
 }
@@ -252,7 +251,6 @@ function split(
           paint,
           positions: [],
           normals: [],
-          uvs: [],
           shades: [],
           indices: [],
         }),
@@ -272,8 +270,6 @@ function split(
         ];
       part.positions.push(x, y, z);
       part.normals.push(nx, ny, nz);
-      // Metres on the face, for the surface coating.
-      part.uvs.push(Math.abs(nx) > 0.7 ? y : x, Math.abs(nz) > 0.7 ? y : z);
       part.shades.push(colors[at * 4]! * shadeScale);
     }
     part.indices.push(index);

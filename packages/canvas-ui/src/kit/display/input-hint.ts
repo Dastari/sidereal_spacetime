@@ -48,6 +48,9 @@ const keyNames: Readonly<Record<string, string>> = {
   PageUp: "PgUp",
   PageDown: "PgDn",
   Backspace: "Bksp",
+  Comma: ",",
+  Period: ".",
+  Slash: "/",
 };
 /** "KeyR" and "Digit4" are key codes; players read "R" and "4". */
 const keyName = (key: string) =>

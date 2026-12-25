@@ -109,7 +109,7 @@ const safeInventoryDefinition = (id: string) => {
   }
 };
 
-const factionName = (id: string | undefined) =>
+export const factionName = (id: string | undefined) =>
   id &&
   Object.hasOwn(FACTION_EMBLEMS, id) &&
   !FACTION_EMBLEMS[id as keyof typeof FACTION_EMBLEMS].secret

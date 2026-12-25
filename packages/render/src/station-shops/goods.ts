@@ -43,6 +43,7 @@ import { groundItemMeshUrl } from "../ground-items";
 import { fleetModel } from "../prefab-ship/fleet-components";
 import { shownPart } from "../prefab-ship/part-looks";
 import { createInsetNativeBatches } from "../inset-native-batches";
+import { readsPackedLight } from "../packed-light";
 import {
   inspectModelFromMeshes,
   rayHitsTransformedBox,
@@ -236,8 +237,8 @@ export function createShopGoods(
   const models = new Map<string, Promise<Model | undefined>>();
   let grey: StandardMaterial | undefined;
   const finishes: Finishes = {
-    lit: new PBRMaterial("shop-goods", scene),
-    glow: new PBRMaterial("shop-goods-glow", scene),
+    lit: readsPackedLight(new PBRMaterial("shop-goods", scene)),
+    glow: readsPackedLight(new PBRMaterial("shop-goods-glow", scene)),
   };
   finishes.lit.metallic = 0.25;
   finishes.lit.roughness = 0.55;

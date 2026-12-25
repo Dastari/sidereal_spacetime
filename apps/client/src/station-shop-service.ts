@@ -50,6 +50,7 @@ import {
 } from "@sidereal/render/crew/appearance";
 import { yardShip } from "@sidereal/sim/station-yard";
 import {
+  HULL_PLANS_TESTER_ONLY_ABOVE_S,
   hullPlanProgress,
   type HullPlanStatus,
 } from "@sidereal/sim/hull-plans";
@@ -682,7 +683,7 @@ export function openStationShopService(
                 ? [
                     {
                       ...{ id, name: shipName(ship.prefab), price: ship.price },
-                      about: `${ship.prefab.role}, ${ship.lengthM} × ${ship.beamM} m, ${GUN_SKIN_NAMES[ship.prefab.theme as keyof typeof GUN_SKIN_NAMES] ?? ship.prefab.faction}`,
+                      about: `${ship.prefab.role}, ${ship.lengthM} × ${ship.beamM} m, ${GUN_SKIN_NAMES[ship.prefab.theme as keyof typeof GUN_SKIN_NAMES] ?? ship.prefab.faction}${ship.crate ? ", with an empty crate" : ""}`,
                       stock: row.stock,
                       built: row.doneKg / ship.massKg,
                       waitsFor: (
@@ -709,7 +710,7 @@ export function openStationShopService(
                 trialDeliveredKg: 0,
                 researchDelivered: 0,
                 skillRanks: [],
-                canUseAboveS: false,
+                canUseAboveS: !HULL_PLANS_TESTER_ONLY_ABOVE_S,
               });
             })(),
           }

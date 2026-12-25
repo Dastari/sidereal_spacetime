@@ -23,6 +23,7 @@ import {
   autopilotStep,
   ownShipAutopilot as ownAutopilotView,
   startAutopilot,
+  startDocking,
   stopAutopilot,
 } from "./ship-autopilot";
 import { endShipAutopilot } from "./ship-autopilot-order";
@@ -254,6 +255,8 @@ import {
   enterConstructionPilotAuthority,
   canConsumeConstructionPilot,
   canRecordConstructionPilot,
+  noteSteering,
+  steeredJustNow,
   recoverConstructionPilotAuthority,
   recoverPendingConstructionPilots,
 } from "./construction-pilot-authority";
@@ -385,6 +388,8 @@ import {
 } from "./ship-mount-activation-tables";
 import {
   shipAmmoSpent,
+  shipLoadedTubes,
+  loadedTubesProjection,
   shipAmmoTest,
   rearmProjection,
   rearmStationProjection,
@@ -412,6 +417,7 @@ import {
   incomingMissileProjection,
 } from "./ordnance-tables";
 import * as missiles from "./missile-flight";
+import * as rockShots from "./rock-shots";
 import {
   shieldSector,
   shieldImpact,
@@ -734,6 +740,7 @@ import * as armouryTables from "./armoury-tables";
 import * as factoryBuilding from "./factory-building";
 import * as buildingMetal from "./building-metal";
 import * as gunLockers from "./gun-lockers";
+import * as ammoStores from "./ship-ammo-stores";
 import * as stationRacks from "./station-racks";
 import * as stationRacksTables from "./station-racks-tables";
 import * as factoryLines from "./factory-lines";
@@ -1090,6 +1097,7 @@ const db = schema(
     shipDisruption,
     shipMountActivation,
     shipMountTrace,
+    shipLoadedTubes,
     shipAmmoSpent,
     shipAmmoTest,
     shipMissileLock,
@@ -1698,6 +1706,14 @@ export const startShipAutopilot = db.reducer(
     startAutopilot(ctx, args, shipDocked);
   },
 );
+/** Docking control of the station flies the ship into the berth it keeps for it. */
+export const dockShipAutopilot = db.reducer(
+  { sequence: t.u64() },
+  (ctx, args) => {
+    auth.requireGame(ctx);
+    startDocking(ctx, args, shipDocked);
+  },
+);
 export const stopShipAutopilot = db.reducer(
   { sequence: t.u64() },
   (ctx, { sequence }) => {
@@ -1839,12 +1855,20 @@ export const setIntent = db.reducer(
     const boundFlight = !!ctx.db.constructionFlightBinding.shipId.find(
       actor.shipId,
     );
+    const repeats =
+      command.throttle === args.throttle &&
+      command.turn === args.turn &&
+      command.sprint === (args.sprint && args.throttle > 0) &&
+      !args.dx &&
+      !args.dy;
     const controlled =
       !onStair &&
       !evaBody &&
       seat?.operational &&
       seat.occupantId === actor.id &&
-      (!boundFlight || canRecordConstructionPilot(ctx, actor.id));
+      (!boundFlight ||
+        (repeats && steeredJustNow(ctx, actor.id, actor.shipId)) ||
+        canRecordConstructionPilot(ctx, actor.id));
     if ((args.throttle !== 0 || args.turn !== 0) && !controlled && !jetpack) {
       const reason =
         !onStair &&
@@ -2661,7 +2685,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           stepZones(ctx, systemId, ships, trace, tick),
         canPilot: (characterId, shipId, definition, shipMotion) => {
           const actor = ctx.db.character.id.find(characterId);
-          return (
+          const able =
             !!actor &&
             !combatDamage.isDead(ctx, characterId) &&
             !(lockedTransitShips
@@ -2686,8 +2710,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
                         !!powerOf(shipId)?.corePowered,
                     }
                   : undefined,
-              ))
-          );
+              ));
+          noteSteering(ctx, characterId, actor?.shipId ?? "", able);
+          return able;
         },
       });
     };
@@ -2734,7 +2759,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     shipMountActivations.stepMissileLocks(ctx);
     shipMountActivations.stepWeaponCooling(ctx, previous?.last);
     shipMountActivations.stepRailCharges(ctx);
+    ammoStores.stepAmmoStores(ctx, previous?.last);
     missiles.stepMissileFlights(ctx);
+    rockShots.stepRockShots(ctx);
     stationHatches.stepStationHatches(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
@@ -3593,6 +3620,11 @@ export const visibleShipBarrels = db.view(
     ...shipMountActivations.visibleShipBarrels(ctx),
     ...stationDefence.visibleStationBarrels(ctx),
   ]),
+);
+export const visibleShipTubes = db.view(
+  { name: "visible_ship_tubes", public: true },
+  t.array(loadedTubesProjection),
+  auth.gameView(shipMountActivations.visibleShipTubes),
 );
 export const visibleShipRailCharges = db.view(
   { name: "visible_ship_rail_charges", public: true },
@@ -5732,6 +5764,7 @@ export const visibleRackSlots = db.view(
   auth.gameView((ctx) => [
     ...stationRacks.visibleRackSlots(ctx),
     ...gunLockers.visibleGunLockers(ctx),
+    ...ammoStores.visibleMagazines(ctx),
   ]),
 );
 

@@ -18,7 +18,40 @@ export type ArmourKind =
   | "pylon"
   | "hatch"
   | "post"
-  | "over";
+  | "over"
+  | "slab";
+/** A side this long needs something great on it, or it falls apart into small blocks. */
+export const GREAT_SIDE = 18 * TEXELS;
+const PLAIN: readonly ArmourKind[] = [
+  "vent",
+  "step",
+  "pipes",
+  "hatch",
+  "pylon",
+];
+/** Two ordinary bays beside each other become one great slab, and then one stays small. */
+function greatBays(bays: { kind: ArmourKind; w: number }[]) {
+  const plain = ({ kind }: { kind: ArmourKind }) => PLAIN.includes(kind),
+    first = bays.findIndex(plain),
+    last = bays.map(plain).lastIndexOf(true),
+    list = [...bays];
+  // The red door between two of them moves aside.
+  if (
+    first >= 0 &&
+    last > first &&
+    !bays.some((b, i) => plain(b) && bays[i + 1] && plain(bays[i + 1]!))
+  )
+    list.splice(first + 1, 0, ...list.splice(last, 1));
+  const out: typeof bays = [];
+  for (let i = 0; i < list.length; i++) {
+    const [a, b] = [list[i]!, list[i + 1]];
+    if (b && plain(a) && plain(b) && out.at(-1)?.kind !== "slab") {
+      out.push({ kind: "slab", w: a.w + b.w });
+      i++;
+    } else out.push(a);
+  }
+  return out;
+}
 
 /** Bays of three to four metres along a free length of a side: strong ones first,
  * never the same one twice in a row. */
@@ -30,7 +63,14 @@ export function armourBays(
     sign,
     slogan,
     pod,
-  }: { cargo: boolean; sign: boolean; slogan?: boolean; pod?: boolean },
+    great,
+  }: {
+    cargo: boolean;
+    sign: boolean;
+    slogan?: boolean;
+    pod?: boolean;
+    great?: boolean;
+  },
 ): { kind: ArmourKind; w: number }[] {
   if (length < 30) return [{ kind: "post", w: length }];
   const n = Math.max(1, Math.round(length / 54)),
@@ -49,9 +89,7 @@ export function armourBays(
   for (let i = 0; i < n; i++) {
     const [a, b] = [at(i), at(i + 1)],
       w = b - a,
-      kinds: ArmourKind[] = pod
-        ? ["vent", "step"]
-        : ["vent", "step", "pipes", "hatch", "pylon"],
+      kinds: ArmourKind[] = pod ? ["vent", "step"] : [...PLAIN],
       middle = i === Math.floor((n - 1) / 2);
     if (cargo && middle && w >= 40) kinds.splice(0, 9, "cargo");
     else if (sign && w >= 34 && i === (n > 2 ? n - 2 : n - 1))
@@ -69,7 +107,7 @@ export function armourBays(
     last = kind;
     out.push({ kind, w });
   }
-  return out;
+  return great ? greatBays(out) : out;
 }
 interface Bay {
   /** Bottom and top of the armour, and where walls are cut while walking. */
@@ -82,6 +120,10 @@ interface Bay {
   patched?: boolean;
   /** Feet and heads of the armour are bare steel, with warning stripes. */
   steel?: boolean;
+  /** Feet of the armour carry the white squares of the faction. */
+  checks?: boolean;
+  /** A golden line runs along its foot, as round the glass towers. */
+  gilded?: boolean;
   /** The side of an engine pod: lower than a hull, with nothing under it. */
   pod?: boolean;
 }
@@ -90,7 +132,7 @@ export function armourBay(
   pen: Pen,
   kind: ArmourKind,
   [a, b]: Range,
-  { z: [low, high], cut, seed, own, patched, steel, pod }: Bay,
+  { z: [low, high], cut, seed, own, patched, steel, checks, gilded, pod }: Bay,
 ) {
   const m = Math.round((a + b) / 2),
     shade = 1 + (hash01(seed, "tone") - 0.5) * 0.14,
@@ -168,6 +210,37 @@ export function armourBay(
         cut: 2,
       });
       if (steel) stripes(u, [low + 2.2, low + 8.8], out);
+      if (checks) squares(u, low + 2.6, out);
+      if (gilded && u[1] - u[0] > 9 && low + 5 < cut)
+        pen.box(
+          "hull.trim",
+          "plate",
+          "accent",
+          "across",
+          [u[0] + 2, u[1] - 2],
+          [-out - 0.45, 2 - out],
+          [low + 2.4, low + 4],
+          { skip: ">", skin: "plain" },
+        );
+    },
+    /** Two rows of white squares, in the middle of a block. */
+    squares = ([u0, u1]: Range, v: number, out: number) => {
+      const face = -out - own * 0.3,
+        side = 3.2,
+        n = Math.min(12, Math.floor((u1 - u0 - 5) / side)),
+        from = (u0 + u1 - n * side) / 2;
+      if (v + 2 * side > cut || n < 4) return;
+      for (let k = 0; k < n; k++)
+        pen.box(
+          "hull.check",
+          "paint",
+          "accent",
+          "across",
+          [from + k * side, from + (k + 1) * side],
+          [face - 0.14, face],
+          [v + (k % 2) * side, v + ((k % 2) + 1) * side],
+          { skip: ">|" },
+        );
     },
     /** Slanting stripes in the strong colour on a block of steel. */
     stripes = (u: Range, [v0, v1]: Range, out: number) => {
@@ -507,6 +580,84 @@ export function armourBay(
       small([u + 3, v - 3], [low + 3, 9.5 + d], 14, "low");
       break;
     }
+    case "slab": {
+      // One great slab over two bays, held by two buttresses: calm and heavy from
+      // far away, and from close by as rich as the bays that it takes the place of.
+      const [u, v] = [a + 2.5, b - 2.5],
+        left = hash01(seed, "turn") < 0.5,
+        [p, q]: Range = left ? [u + 13, m + 6] : [m - 6, v - 13],
+        [r, s]: Range = left ? [m + 12, v - 13] : [u + 13, m - 12];
+      block("hull.deep", "secondary", [u + 1, v - 1], [low + 3, high - 2], 5);
+      for (const [c, d] of [
+        [u, u + 9],
+        [v - 9, v],
+      ] as const) {
+        column([c, d], 14.6, "primary");
+        block(
+          "hull.post",
+          "secondary",
+          [c + 1.5, d - 1.5],
+          [high - 13, high - 5],
+          15.3,
+        );
+        lamp("emit_b", [c + 3.6, d - 3.6], [low + 8, low + 20], 14.6);
+      }
+      foot([u + 10, v - 10], 14);
+      pipe(low + 13.6, 1.5, [u + 9, v - 9], 6.4, "metal");
+      lamp("emit_a", [u + 14, v - 14], [low + 16, low + 17.3], 5);
+      block(
+        "hull.plate",
+        "primary",
+        [u + 10, v - 10],
+        [low + 18.5, high],
+        10.6,
+        {
+          skin: "panel",
+          cut: 3,
+        },
+      );
+      // Clamps hold the slab on its foot.
+      for (let k = 1; k < 4; k++) {
+        const c = u + 10 + ((v - u - 20) * k) / 4;
+        block(
+          "hull.post",
+          "secondary",
+          [c - 2.2, c + 2.2],
+          [low + 9.5, low + 22],
+          15,
+          { cut: 1 },
+        );
+      }
+      block("hull.plate", "primary", [p, q], [low + 23.5, high - 3.5], 13, {
+        skin: "panel",
+        cut: 3,
+      });
+      // Cooling ribs in a dark frame.
+      block("hull.pod", "secondary", [r, s], [low + 23.5, high - 5.5], 12, {
+        cut: 1.5,
+      });
+      const ribs = Math.max(3, Math.round((s - r - 5) / 5));
+      for (let k = 0; k < ribs; k++) {
+        const c = r + 2.5 + ((s - r - 5) * (k + 0.5)) / ribs;
+        block(
+          "hull.pod",
+          "metal",
+          [c - 1.2, c + 1.2],
+          [low + 25, high - 7],
+          13.2,
+        );
+      }
+      lamp(
+        "emit_b",
+        [(r + s) / 2 - 5, (r + s) / 2 + 5],
+        [high - 3.9, high - 2.6],
+        10.6,
+      );
+      small([p + 2, q - 2], [low + 25, high - 6], 13, "slab");
+      small([u + 12, m - 6], [low + 1, low + 9.4], 14, "foot");
+      small([m + 6, v - 12], [low + 1, low + 9.4], 14, "foot2");
+      break;
+    }
     case "pylon": {
       // A strong box far out on its bracket, between dark plates.
       const [u, v] = [a + 2, b - 2],
@@ -574,7 +725,7 @@ export function armourBay(
 export function armourChin(
   pen: Pen,
   [a, b]: Range,
-  { z: [low, high], own }: Omit<Bay, "cut" | "seed">,
+  { z: [low, high], own, gilded }: Omit<Bay, "cut" | "seed">,
   written?: "name" | "number",
 ) {
   const board = (
@@ -601,6 +752,17 @@ export function armourChin(
       board("secondary", [u, u + 5], [low - 1, high + 1], 14.2, {
         skin: "plain",
       });
+    if (gilded)
+      pen.box(
+        "hull.trim",
+        "plate",
+        "accent",
+        "across",
+        [a + 4, b - 4],
+        [-13 - own * 0.3 - 0.45, -11],
+        [low + 2, low + 3.3],
+        { skip: ">", skin: "plain" },
+      );
     pen.out.names.push({
       what: written,
       light: true,

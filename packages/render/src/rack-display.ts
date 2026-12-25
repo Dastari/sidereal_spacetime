@@ -7,12 +7,12 @@ import { Material } from "@babylonjs/core/Materials/material";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { inventoryDefinition } from "@sidereal/content/inventory";
-import { compactGeometry } from "./compact-geometry";
+import { createCompactMesh, pointsOf } from "./compact-geometry";
+import { canReadPackedLight } from "./packed-light";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "./pbr-light-budget";
 import { dress, type GoodsBox } from "./station-shops/bake";
 import { loadGood } from "./station-shops/goods";
@@ -128,9 +128,12 @@ export function joined(
   parent: TransformNode,
 ) {
   const [first, ...rest] = parts,
-    mesh = new Mesh(name, scene);
-  (rest.length ? first!.merge(rest, true) : first!).applyToMesh(mesh);
-  compactGeometry(mesh);
+    mesh = createCompactMesh(
+      name,
+      scene,
+      rest.length ? first!.merge(rest, true) : first!,
+      { light: canReadPackedLight(finish) ? "pack" : undefined },
+    );
   // Faces turn as in the file; this scene is right-handed.
   mesh.sideOrientation = Material.CounterClockWiseSideOrientation;
   mesh.material = finish;
@@ -168,7 +171,7 @@ export function rackThings(
               Object.fromEntries(
                 good.parts.map((part) => [
                   part.name.endsWith(":glow") ? "glow" : "lit",
-                  VertexData.ExtractFromMesh(part, true, true),
+                  pointsOf(part),
                 ]),
               ),
             );

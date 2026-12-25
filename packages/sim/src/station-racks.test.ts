@@ -92,7 +92,10 @@ test("a faction's rack has eight places, a gun rack three upright ones", () => {
     [2, 4],
     [2, 4],
   ]);
-  expect(rack.slots[0]!.spec.allowedKinds).toEqual(["long-gun", "heavy"]);
+  expect(rack.slots[0]!.spec.allowedTags).toEqual([
+    "weapon.long-gun",
+    "weapon.heavy",
+  ]);
 });
 
 test("the room is told only of places that hold something else", () => {

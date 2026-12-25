@@ -158,93 +158,35 @@ function expectedShipInstanceRevision(
   return accessTable?.shipId?.find?.(shipId)?.revision;
 }
 
-/**
- * Event-driven wait for a freshly solved `ownShipPower` tick (`corePowered === true`,
- * matching `instanceRevision` when subscribed) advancing past the current cached tick
- * (at least `minTickDelta` ticks, and at least `minTick` when supplied).
- *
- * Only for a seated pilot: nobody else sees the tick of every solve (#512).
- *
- * Subscribes to `ownShipPower.onInsert`/`onUpdate` so the caller wakes immediately
- * on the WebSocket delivery of `step_world`'s power solve instead of burning part
- * of the server's 100 ms freshness gate in a blind `setTimeout` sleep.
- */
-export async function waitForFreshShipPowerTick(
-  conn: DbConnection,
-  options: {
-    readonly phase: string;
-    readonly minTickDelta?: bigint;
-    readonly minTick?: bigint;
-    readonly timeoutMs?: number;
-  },
-): Promise<bigint> {
-  const minTickDelta = options.minTickDelta ?? 1n;
-  const timeoutMs = options.timeoutMs ?? 7000;
-  const currentPower = () => {
-    const shipId = [...conn.db.ownCharacters.iter()][0]?.shipId;
-    if (!shipId) return undefined;
-    return {
-      shipId,
-      row: conn.db.ownShipPower.shipId.find(shipId),
-    };
-  };
-  const initialTick = currentPower()?.row?.tick ?? 0n;
-  const deltaTarget = initialTick + minTickDelta;
-  const targetTick =
-    options.minTick !== undefined && options.minTick > deltaTarget
-      ? options.minTick
-      : deltaTarget;
-  const ready = () => {
-    const current = currentPower();
-    const row = current?.row;
-    if (!current || !row?.corePowered || row.tick < targetTick)
-      return undefined;
-    const expectedRev = expectedShipInstanceRevision(conn, current.shipId);
-    if (
-      expectedRev !== undefined &&
-      row.instanceRevision !== undefined &&
-      row.instanceRevision !== expectedRev
-    )
-      return undefined;
-    return row.tick;
-  };
-  const immediate = ready();
-  if (immediate !== undefined) return immediate;
-
-  const table = conn.db.ownShipPower as unknown as SubscribableTable;
-  return new Promise<bigint>((resolve, reject) => {
-    let settled = false;
-    const onChange = () => {
-      const tick = ready();
-      if (tick !== undefined) finish(() => resolve(tick));
-    };
-    const cleanup = () => {
-      clearTimeout(timer);
-      clearInterval(fallback);
-      table.removeOnInsert?.(onChange);
-      table.removeOnUpdate?.(onChange);
-    };
-    const finish = (cb: () => void) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      cb();
-    };
-    const timer = setTimeout(() => {
-      finish(() =>
-        reject(
-          new Error(
-            `[smoke phase=${options.phase}] Timeout waiting for fresh ship power tick >= ${targetTick.toString()} ${JSON.stringify(smokePilotDiagnostics(conn, { initialTick: initialTick.toString(), targetTick: targetTick.toString() }))}`,
-          ),
-        ),
-      );
-    }, timeoutMs);
-    const fallback = setInterval(onChange, 25);
-    table.onInsert?.(onChange);
-    table.onUpdate?.(onChange);
-    onChange();
-  });
+/** The own ship has power, of the version the player reads. Its row changes only with its figures. */
+function ownShipIsPowered(conn: DbConnection): boolean {
+  const shipId = [...conn.db.ownCharacters.iter()][0]?.shipId;
+  if (!shipId) return false;
+  const row = conn.db.ownShipPower.shipId.find(shipId),
+    expected = expectedShipInstanceRevision(conn, shipId);
+  return (
+    !!row?.corePowered &&
+    (expected === undefined ||
+      row.instanceRevision === undefined ||
+      row.instanceRevision === expected)
+  );
 }
+const waitForShipPower = (
+  conn: DbConnection,
+  phase: string,
+  timeoutMs: number,
+  extra?: SmokePhaseDiagnostics,
+) =>
+  waitForTableCondition(
+    [conn.db.ownShipPower as unknown as SubscribableTable],
+    () => ownShipIsPowered(conn),
+    () =>
+      new Error(
+        `[smoke phase=${phase}:wait-power] Timeout waiting for a powered ship ${JSON.stringify(smokePilotDiagnostics(conn, extra))}`,
+      ),
+    timeoutMs,
+  );
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function isStaleShipPowerError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error ?? "");
@@ -263,7 +205,7 @@ export const STALE_POWER_PAUSE_MS = 100;
  * - Uses a fresh `operationId` on every attempt.
  * - Strictly bounds retries (default `maxAttempts = 8`) ONLY when the server
  *   rejects with the exact transient `STALE_SHIP_POWER_MESSAGE`, after a short pause:
- *   somebody who is not seated does not see the tick of the last solve (#512).
+ *   nobody is sent the tick of every solve (#512, #616).
  * - Immediately rethrows any non-stale rejection (invalid seat, unauthorized,
  *   unpowered, lease loss, revision conflict, approach distance, etc.).
  */
@@ -294,18 +236,6 @@ export async function enterNativePilotSeatFresh(input: {
     );
   }
 
-  const powered = () => {
-    const shipId = currentFlight()?.shipId;
-    if (!shipId) return false;
-    const row = input.conn.db.ownShipPower.shipId.find(shipId),
-      expected = expectedShipInstanceRevision(input.conn, shipId);
-    return (
-      !!row?.corePowered &&
-      (expected === undefined ||
-        row.instanceRevision === undefined ||
-        row.instanceRevision === expected)
-    );
-  };
   await waitForTableCondition(
     [
       input.conn.db.ownAuthoredFlights as unknown as SubscribableTable,
@@ -328,14 +258,11 @@ export async function enterNativePilotSeatFresh(input: {
   );
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    await waitForTableCondition(
-      [input.conn.db.ownShipPower as unknown as SubscribableTable],
-      powered,
-      () =>
-        new Error(
-          `[smoke phase=${input.phase}:wait-power] Timeout waiting for a powered ship ${JSON.stringify(smokePilotDiagnostics(input.conn, input.extraDiagnostics))}`,
-        ),
+    await waitForShipPower(
+      input.conn,
+      input.phase,
       timeoutMs,
+      input.extraDiagnostics,
     );
 
     const flight = currentFlight();
@@ -379,19 +306,18 @@ export async function enterNativePilotSeatFresh(input: {
       console.warn(
         `[smoke phase=${input.phase}] transient stale-power rejection on enterAuthoredPilot under load (attempt ${attempt + 1}/${maxAttempts}); trying again`,
       );
-      await new Promise((resolve) => setTimeout(resolve, STALE_POWER_PAUSE_MS));
+      await pause(STALE_POWER_PAUSE_MS);
     }
   }
 }
 
 /**
- * Send a seated piloting `setIntent` paced to a fresh server `ownShipPower` tick.
+ * Send a seated piloting `setIntent` to a powered ship, `paceMs` after the call.
  *
  * Preserves all server authority checks: never retries `"Occupy the control station to pilot"`,
  * unpowered/unleased/invalid rejections, or non-stale failures. Besides stale power it only
- * repeats the exact `LATE_COMMAND_MESSAGE`. Only re-syncs to the next
- * server `ownShipPower` tick (bounded by `maxStalePowerResyncs`) if host CPU load delays
- * `step_world` past 100 ms in the narrow window between the fresh power tick and reducer commit.
+ * repeats the exact `LATE_COMMAND_MESSAGE`, each after a short pause and at most
+ * `maxStalePowerResyncs` times.
  */
 export async function sendSeatedPilotIntent(input: {
   readonly phase: string;
@@ -402,21 +328,19 @@ export async function sendSeatedPilotIntent(input: {
   readonly dx?: number;
   readonly dy?: number;
   readonly sprint?: boolean;
-  readonly minTickDelta?: bigint;
+  readonly paceMs?: number;
   readonly maxStalePowerResyncs?: number;
   readonly extraDiagnostics?: SmokePhaseDiagnostics;
 }): Promise<void> {
   const maxResyncs = input.maxStalePowerResyncs ?? 5;
-  let tickDelta = input.minTickDelta ?? 1n;
-  let lastAttemptedTick: bigint | undefined;
+  if (input.paceMs) await pause(input.paceMs);
   for (let attempt = 0; attempt <= maxResyncs; attempt++) {
-    const freshTick = await waitForFreshShipPowerTick(input.conn, {
-      phase: `${input.phase}:wait-power`,
-      minTickDelta: tickDelta,
-      minTick:
-        lastAttemptedTick !== undefined ? lastAttemptedTick + 1n : undefined,
-    });
-    lastAttemptedTick = freshTick;
+    await waitForShipPower(
+      input.conn,
+      input.phase,
+      7000,
+      input.extraDiagnostics,
+    );
     const seq = input.nextSequence(input.conn);
     try {
       await runSmokePhase(
@@ -443,9 +367,9 @@ export async function sendSeatedPilotIntent(input: {
     } catch (error) {
       if (!isStaleShipPowerError(error) || attempt >= maxResyncs) throw error;
       console.warn(
-        `[smoke phase=${input.phase}] transient stale-power rejection under load (attempt ${attempt + 1}/${maxResyncs}); waiting for next server power tick`,
+        `[smoke phase=${input.phase}] transient stale-power rejection under load (attempt ${attempt + 1}/${maxResyncs}); trying again`,
       );
-      tickDelta = 1n;
+      await pause(STALE_POWER_PAUSE_MS);
     }
   }
 }

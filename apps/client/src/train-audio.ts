@@ -53,6 +53,11 @@ export function workReadings(
       radius: db.nearbyFieldAsteroids.id.find(b.rockId)?.radius,
     })),
     veins: [...db.nearbyFieldRockVeins.iter()],
+    /** The last shots of the ship that hit something. */
+    hits: [...db.visibleShipMountTraces.iter()]
+      .filter((t) => t.shipId === shipId && t.hit)
+      .map((t) => `${t.key} ${t.sequence}`)
+      .join(),
     chunks: new Map(
       [...db.visibleSalvageContainers.iter()]
         .filter((p) => p.kind === "ore_chunk")
@@ -104,10 +109,20 @@ function build(s: SceneState, w: Work) {
     return;
   }
 }
+/** A rock that breaks long before its last ore, or a part cut off a massive one: its parts are rocks of
+ * their own, named after it. */
+const partsOf = (id: string, old: Work, now: Work) =>
+  now.veins.some(
+    ({ rockId }) =>
+      (rockId.startsWith(`${id}~`) ||
+        (id.includes("~") && rockId.startsWith(`${id}.`))) &&
+      !old.veins.some((x) => x.rockId === rockId),
+  );
 export function createWorkSounds(
   play: (cue: SoundCue, level?: number) => void,
 ) {
-  let leakUntil = 0;
+  let leakUntil = 0,
+    hitAt = -Infinity;
   let last:
     | {
         w: Work;
@@ -178,6 +193,7 @@ export function createWorkSounds(
         bed("rock-beam", 0.48);
         soon.push("vein-break", "ore-split", "cutter-bite");
       }
+      if (w.hits) soon.push("vein-break", "ore-split");
       if (w.chunks.size) soon.push("ore-catch", "hold-full");
       if (w.berthed || now) soon.push("hologram-open", "builder-clamp");
       if (now) {
@@ -315,14 +331,7 @@ export function createWorkSounds(
       // piece in the release band of miningPiecePosition as well as loss of
       // the last cut and beam. Losing discovery alone can never make a sound.
       const radius = b.radius;
-      // A rock that breaks long before its last ore, or a part cut off a massive one: its parts are
-      // rocks of their own, named after it.
-      const parted = w.veins.some(
-        ({ rockId }) =>
-          (rockId.startsWith(`${b.rockId}~`) ||
-            (b.rockId.includes("~") && rockId.startsWith(`${b.rockId}.`))) &&
-          !old.veins.some((x) => x.rockId === rockId),
-      );
+      const parted = partsOf(b.rockId, old, w);
       const broken =
         !after &&
         before.remainingUnits <= MINING_LIMITS.chunkUnits &&
@@ -348,6 +357,20 @@ export function createWorkSounds(
       }
       if (after && after.remainingUnits < before.remainingUnits) chip = true;
     }
+    // Rocks that the ship shoots at: the same sounds, under those of its guns.
+    if (w.hits && w.hits !== old.hits) hitAt = performance.now();
+    if (aboard && performance.now() - hitAt < 1500)
+      for (const before of old.veins) {
+        const { rockId } = before;
+        if (old.beams.some((b) => b.rockId === rockId)) continue;
+        const after = w.veins.find((v) => v.rockId === rockId);
+        if (!after && partsOf(rockId, old, w)) {
+          play("vein-break", 0.6);
+          chip = false;
+          break;
+        }
+        if (after && after.remainingUnits < before.remainingUnits) chip = true;
+      }
     if (chip) play("ore-split", 0.52);
     const was = prev.build;
     if (now && !was && !old.queue) play("hologram-open", 0.48);

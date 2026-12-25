@@ -24,6 +24,8 @@ const hides = (mesh: AbstractMesh) =>
   mesh.metadata?.seePlayer === true ||
   (!AIRY.has(mesh.metadata?.role) &&
     mesh.visibility > 0.5 &&
+    // The sky is a ball around the camera, but everything is drawn over it.
+    !mesh.material?.disableDepthWrite &&
     !mesh.material?.needAlphaBlendingForMesh(mesh));
 
 const DRAWN = { copies: true, drawn: true };

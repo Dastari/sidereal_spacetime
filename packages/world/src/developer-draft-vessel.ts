@@ -22,6 +22,7 @@ import {
 } from "@sidereal/sim/prefab-construction";
 import { assertPrefabSizeClass } from "@sidereal/sim/prefab-size-class";
 import { vesselStepWords } from "@sidereal/sim/vessel-draft";
+import { editDesignLines, readLineCommand } from "@sidereal/sim/vessel-lines";
 import {
   DEVELOPER_PROFILE,
   editVessel,
@@ -110,8 +111,14 @@ export const VESSEL_DRAFTS: DraftBook<ShipPrefabDocumentV1> = {
     return { document, source: "design" in from ? from.design : "" };
   },
   edit(ctx, before, given) {
+    const catalog = currentComponentCatalog(ctx),
+      line = readLineCommand(given);
+    if (line) {
+      const step = editDesignLines(before, line, catalog);
+      if ("refusal" in step) return fail(step.refusal);
+      return { ...step, commands: [line] };
+    }
     const commands = readVesselCommands(given),
-      catalog = currentComponentCatalog(ctx),
       done = editVessel(before, commands, {
         catalog,
         profile: DEVELOPER_PROFILE,

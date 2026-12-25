@@ -694,8 +694,10 @@ test("a heavy fabricator turns alloy and vessels into a quantum tank, by hand an
     orderLimit(floor, id, product, isInventoryItem);
   expect(limit(tank)).toBeUndefined();
   expect(limit("component:warp-drive.lg")).toBeUndefined();
-  // Nobody can own this one yet, so nobody makes it.
-  expect(limit("component:reactor.lg")).toMatch("cannot take that away");
+  // So are the engines, reactors and guns of large ships (#1435); a side gun is nothing one can own.
+  for (const part of ["ion-drive.lg", "ion-drive.xl", "reactor.xxl"])
+    expect(limit("component:" + part), part).toBeUndefined();
+  expect(limit("component:side-cannon.lg")).toMatch("cannot take that away");
 
   startOrder(floor, id, tank, 1, isInventoryItem);
   const { inputs, seconds } = catalog.get(tank)!.recipe!;

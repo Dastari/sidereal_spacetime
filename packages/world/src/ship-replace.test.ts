@@ -821,6 +821,32 @@ test(
 );
 
 test(
+  "an owner who is on a station keeps their way into the game, and comes back to the new entrance",
+  HEAVY,
+  () => {
+    const { f, args, shipId, characterId } = parkedFleet();
+    f.db.worldAdmission.characterId.update({
+      ...f.db.worldAdmission.characterId.find(characterId),
+      shipId,
+    });
+    f.db.stationVisit.insert({
+      ...{ characterId, stationId: "port", visitId: "visit", revision: 1n },
+      ...{ returnShipId: shipId, returnX: -999, returnY: -999 },
+    });
+    const admission = f.json(f.db.worldAdmission.characterId.find(characterId));
+    replacePrefabShip(f.ctx, dryRun(args));
+    replacePrefabShip(f.ctx, args);
+    expect(f.json(f.db.worldAdmission.characterId.find(characterId))).toBe(
+      admission,
+    );
+    const { spawnX, spawnY } = f.db.constructionInstance.id.find(shipId);
+    expect(f.db.stationVisit.characterId.find(characterId)).toMatchObject({
+      ...{ returnX: spawnX, returnY: spawnY },
+    });
+  },
+);
+
+test(
   "a parked ship is not replaced with people aboard, on its hull, or while a station holds it",
   HEAVY,
   () => {

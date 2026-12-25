@@ -9,10 +9,11 @@ import type {
   VesselStatCard,
 } from "@sidereal/canvas-ui/developer";
 import type { PropertyGroup } from "@sidereal/canvas-ui/kit";
-import type {
-  StationAccess,
-  StationDoorKind,
-  StationPlan,
+import {
+  hasDockingControl,
+  type StationAccess,
+  type StationDoorKind,
+  type StationPlan,
 } from "@sidereal/content/station-plan";
 import {
   formatStationRevision,
@@ -487,6 +488,29 @@ export function stationPropertyGroups(
     }
   }
 
+  const dockingControl = hasDockingControl(plan);
+  groups.push({
+    id: "station-services",
+    title: "Services",
+    fields: [
+      isDraft
+        ? {
+            id: "docking-control",
+            label: "Docking control",
+            kind: "toggle",
+            value: dockingControl,
+            disabled,
+            onChange: (on) =>
+              commit([{ do: "set-services", dockingControl: on }]),
+          }
+        : {
+            id: "docking-control",
+            label: "Docking control",
+            kind: "fact",
+            value: dockingControl ? "Docks ships that ask" : "None",
+          },
+    ],
+  });
   groups.push({
     id: "station-plan",
     title: "Station plan",

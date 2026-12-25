@@ -6,6 +6,7 @@ import {
   type Range,
   type StructureInput,
   type StructureMount,
+  type StructureRoom,
 } from "./input";
 import { EDGE, octagon, type Pen } from "./pen";
 
@@ -14,6 +15,13 @@ type Rect = [x: number, y: number, w: number, d: number];
 
 /** Smaller holds are loaded through their side door. */
 const LARGE = 60;
+const isHold = ({ use, rect: [a, b, c, d] }: StructureRoom) =>
+  use === "cargo" && (c - a) * (d - b) >= LARGE;
+/** The rooms that one can tell from above. */
+export const roomsOnRoof = (rooms: readonly StructureRoom[]) =>
+  rooms.some(isHold)
+    ? rooms.filter((room) => isHold(room) || room.use === "engineering")
+    : [];
 const key = (x: number, y: number) => `${x},${y}`;
 
 /** The largest rectangle of free tiles in a field. */
@@ -60,10 +68,7 @@ export function cargoRoof(
       for (let i = 0; i < w; i++)
         for (let k = 0; k < d; k++) taken.add(key(x + i, y + k));
     },
-    holds = input.rooms.filter(
-      ({ use, rect: [a, b, c, d] }) =>
-        use === "cargo" && (c - a) * (d - b) >= LARGE,
-    ),
+    holds = input.rooms.filter(isHold),
     hatches = holds.flatMap(({ rect: [a, b, c, d] }) => {
       const at = largest(free, [a + 1, b, c - 1, d], [8, 3]);
       if (!at) return [];

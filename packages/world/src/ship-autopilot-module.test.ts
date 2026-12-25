@@ -1,9 +1,13 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { gateLook } from "@sidereal/content/jump-gates";
+import { gateAdvice, gateWait, inGate } from "@sidereal/sim/jump-gate";
+import { DEFAULT_JUMP_GATE_SPEC } from "@sidereal/sim/transit-gate";
 import * as worldModule from "./index";
 import { pilotedShip } from "./pilot-test-support";
 import { AUTOPILOT } from "./ship-autopilot";
 import { settleShip } from "./ship-running";
 import { updatePart } from "./ship-parts-kept";
+import { registerTransitGate } from "./transit-gate";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -97,4 +101,51 @@ test("with everybody logged out the ship brakes to a stop", () => {
   until(ship, () => !order(ship)!.active, 1_500);
   expect(order(ship)!.reason).toBe("Nobody aboard");
   expect(ship.motion()).toMatchObject({ vx: 0, vy: 0, omega: 0 });
+}, 120_000);
+
+test("from behind a gate it flies round it and stops before the light, ready to open it", () => {
+  const ship = pilotedShip("autopilot-to-a-gate"),
+    { x, y, systemId } = ship.motion(),
+    look = gateLook("ring")!,
+    // The ship is behind the gate and a little aside.
+    gate = { x: x + 60, y: y - 900, heading: 0 };
+  ship.operator((ctx) => {
+    registerTransitGate(ctx, {
+      ...{
+        operationId: "autopilot-gate-1",
+        gateId: "a",
+        systemId,
+        name: "Near",
+      },
+      ...gate,
+      specJson: JSON.stringify({ ...DEFAULT_JUMP_GATE_SPEC, look: "ring" }),
+      ...{ destinationSystemId: systemId, destinationGateId: "b" },
+      ...{ destinationX: 90_000, destinationY: 90_000, destinationHeading: 0 },
+      ...{ powerAvailableMW: 100, powered: true, expectedRevision: 0n },
+    });
+    for (const host of [...ctx.db.stationPlanHost.iter()])
+      if (host.stationId.startsWith("a-"))
+        ctx.db.stationPlanHost.stationId.update({ ...host, stage: "public" });
+  });
+  const wait = gateWait(gate, look);
+  ship.run(ship.pilot.auth, (ctx) =>
+    worldModule.startShipAutopilot(ctx, {
+      ...{ goalX: wait.x, goalY: wait.y, sequence: ship.next() },
+    }),
+  );
+  let nearest = Infinity;
+  until(
+    ship,
+    () => {
+      const at = inGate(gate, ship.motion());
+      if (at.along > -look.waitM)
+        nearest = Math.min(nearest, Math.hypot(at.side, at.along));
+      return !order(ship)!.active;
+    },
+    6_000,
+  );
+  expect(order(ship)!.reason).toBe("Arrived");
+  // Never through the rings or their walls.
+  expect(nearest).toBeGreaterThan(150);
+  expect(gateAdvice(gate, look, ship.motion())).toBeUndefined();
 }, 120_000);

@@ -95,6 +95,7 @@ import DetachEvaTetherReducer from "./detach_eva_tether_reducer";
 import DeveloperChangeReducer from "./developer_change_reducer";
 import DeveloperDraftChangeReducer from "./developer_draft_change_reducer";
 import DiscardDefinitionDraftReducer from "./discard_definition_draft_reducer";
+import DockShipAutopilotReducer from "./dock_ship_autopilot_reducer";
 import DropInventoryItemReducer from "./drop_inventory_item_reducer";
 import DropStationJobReducer from "./drop_station_job_reducer";
 import EditShipFurnishingReducer from "./edit_ship_furnishing_reducer";
@@ -520,6 +521,7 @@ import VisibleShipRailChargesRow from "./visible_ship_rail_charges_table";
 import VisibleShipSalvageDronesRow from "./visible_ship_salvage_drones_table";
 import VisibleShipSystemEffectsRow from "./visible_ship_system_effects_table";
 import VisibleShipTowsRow from "./visible_ship_tows_table";
+import VisibleShipTubesRow from "./visible_ship_tubes_table";
 import VisibleShipWoundsRow from "./visible_ship_wounds_table";
 import VisibleShipsRunningDarkRow from "./visible_ships_running_dark_table";
 import VisibleShopShelvesRow from "./visible_shop_shelves_table";
@@ -1924,6 +1926,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipTowsRow),
+  visibleShipTubes: __table({
+    name: 'visible_ship_tubes',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipTubesRow),
   visibleShipWounds: __table({
     name: 'visible_ship_wounds',
     indexes: [
@@ -2129,6 +2138,7 @@ const reducersSchema = __reducers(
   __reducerSchema("developer_change", DeveloperChangeReducer),
   __reducerSchema("developer_draft_change", DeveloperDraftChangeReducer),
   __reducerSchema("discard_definition_draft", DiscardDefinitionDraftReducer),
+  __reducerSchema("dock_ship_autopilot", DockShipAutopilotReducer),
   __reducerSchema("drop_inventory_item", DropInventoryItemReducer),
   __reducerSchema("drop_station_job", DropStationJobReducer),
   __reducerSchema("edit_ship_furnishing", EditShipFurnishingReducer),

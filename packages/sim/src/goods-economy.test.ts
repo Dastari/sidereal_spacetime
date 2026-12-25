@@ -10,7 +10,7 @@ import {
   type Product,
 } from "@sidereal/content/manufacturing";
 import { materialWorth } from "@sidereal/content/item-sources";
-import { shipPart } from "@sidereal/content/ship-part-items";
+import { isMadeOnly, shipPart } from "@sidereal/content/ship-part-items";
 import {
   STATION_SHOPS,
   basePrice,
@@ -72,6 +72,8 @@ it("sells nothing below 1.25 times its material", () => {
     const p = productOf(d);
     // Ore and metal are the material itself, and no shop sells them.
     if (!p?.recipe || catalog.get(d.id)?.source) continue;
+    // Nor does any shop sell the large ship parts, or take one.
+    if (isMadeOnly(d.id)) continue;
     if (
       !p.id.includes(":") &&
       !offers.some((o) => o.offer.definitionId === d.id)

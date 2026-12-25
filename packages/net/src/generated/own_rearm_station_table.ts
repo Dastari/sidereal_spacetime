@@ -14,4 +14,6 @@ export default __t.row({
   shipId: __t.string().primaryKey().name("ship_id"),
   stationId: __t.string().name("station_id"),
   stationName: __t.string().name("station_name"),
+  planId: __t.string().name("plan_id"),
+  suppliesJson: __t.string().name("supplies_json"),
 });

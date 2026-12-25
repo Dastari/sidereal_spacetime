@@ -70,6 +70,7 @@ import {
   prefabExteriorAssetId,
   prefabExteriorAssetIdForDocument,
 } from "@sidereal/sim/ship-exterior";
+import { ammoStore, ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
 import {
@@ -86,7 +87,7 @@ import {
 } from "./cargo-containers";
 import { builtShipCatalog } from "./component-catalog";
 import { constructionCollision } from "./construction-doors";
-import { LINE_ABOARD } from "./factory-floor-space";
+import { linesInDesign, moveLines, settleLines } from "./factory-refit";
 import { forgetMoments } from "./developer-rows";
 import {
   installPrefabShip,
@@ -103,7 +104,12 @@ import { settleShipMotion, shipMotionOf } from "./ship-motion";
 import { updateShipWorldPose } from "./eva-docking";
 import { stationStructureFor } from "./station-plans";
 import { wakeShip } from "./ship-rest";
-import { roundsIn } from "./ship-rearm";
+import {
+  ammoBoxes,
+  markEmpty,
+  roundsIn,
+  settleAmmoStores,
+} from "./ship-ammo-stores";
 import { devicesOf, settleShip, tanksOf } from "./ship-running";
 import {
   UPGRADE_REBUILT_SHIP_TABLES,
@@ -212,8 +218,6 @@ export function shipInBerth(
       [...db.shipVoxelDamage.by_ship.filter(shipId)].length)
   )
     fail(`Repair ${ship.name} first`);
-  if ([...db.factoryLine.by_instance.filter(shipId)].length)
-    fail(LINE_ABOARD[0]!.toUpperCase() + LINE_ABOARD.slice(1));
   if (
     [...db.shipServiceRoute.by_ship.filter(shipId)].length ||
     [...db.shipServiceFeedthrough.by_ship.filter(shipId)].length
@@ -226,7 +230,9 @@ export function shipInBerth(
         // Tied to the ship as it was: whoever may come aboard is asked again.
         table !== "constructionPassengerGrant" &&
         table !== "shipInventoryGrant" &&
-        table !== "shipBuildQueue",
+        table !== "shipBuildQueue" &&
+        // What a line draws; `matchStorage` decides whether the line can stay.
+        table !== "factoryLoad",
     ),
     ...(["shipMountSlot", "shipFurnishingState"] as const).map(
       (table) => [table, "shipId"] as const,
@@ -346,10 +352,11 @@ const near = (a: Point, b: Point) =>
 /** Which box belongs to which piece of furniture before and after. The key of a socket counts the
  * pieces of a room, so it changes when one of them goes; the piece itself does not. */
 export function matchStorage(
-  { db }: Context,
+  ctx: Context,
   { ship, deck, design, catalog }: Berthed,
   after: ShipPrefabDocumentV1,
 ) {
+  const { db } = ctx;
   const pieces = (doc: ShipPrefabDocumentV1) => {
     const furniture = vesselPieces(doc, catalog).filter(
       (p) => p.kind === "furniture",
@@ -395,23 +402,35 @@ export function matchStorage(
       gone.push(bound.containerId);
     }
   }
-  const bound = [...db.instanceInventoryBinding.by_instance.filter(ship.id)];
+  // Rounds go along with their parts (`settleGuns`).
+  const bound = [
+    ...db.instanceInventoryBinding.by_instance.filter(ship.id),
+  ].filter((b) => !ammoStoreMount(b.placedObjectId));
   if (bound.length !== kept.length + gone.length)
     fail("This ship cannot be changed here");
-  return { kept, gone, fresh: now.filter(({ id }) => !old.has(id)) };
+  return {
+    kept,
+    gone,
+    fresh: now.filter(({ id }) => !old.has(id)),
+    lines: linesInDesign(ctx, ship.id, design, after, catalog),
+  };
 }
 type Storage = ReturnType<typeof matchStorage>;
 
 /** Every box goes to its place in the new design, before the ship stands: its mass counts there. */
 export function moveStorage(
-  { db }: Context,
+  ctx: Context,
   { ship, deck }: Berthed,
   storage: Storage,
 ) {
+  const { db } = ctx;
+  // They ran on the power of the ship as it was, up to now.
+  settleLines(ctx, storage.lines);
   for (const row of [
     ...db.instanceInventoryBinding.by_instance.filter(ship.id),
   ])
-    db.instanceInventoryBinding.placedObjectId.delete(row.placedObjectId);
+    if (!ammoStoreMount(row.placedObjectId))
+      db.instanceInventoryBinding.placedObjectId.delete(row.placedObjectId);
   for (const id of storage.gone) {
     for (const scope of [...db.inventoryContainerScope.by_root.filter(id)])
       db.inventoryContainerScope.containerId.delete(scope.containerId);
@@ -441,8 +460,10 @@ export function moveStorage(
 export function settleStorage(
   ctx: Context,
   { ship, deck }: Berthed,
-  { kept, fresh }: Storage,
+  { kept, fresh, lines }: Storage,
 ) {
+  // Before the crates, which have to stand beside them.
+  const ofLines = moveLines(ctx, ship.id, lines);
   const { db } = ctx,
     instance = db.constructionInstance.id.find(ship.id)!,
     { revision } = instance,
@@ -515,16 +536,21 @@ export function settleStorage(
   }
   // What somebody dropped lies where it lay.
   const boxes = new Set(
-    [...kept.map((k) => k.containerId), ...crates.map((c) => c.id)].flatMap(
-      (id) =>
-        [...db.inventoryContainerScope.by_root.filter(id)].map(
-          (s) => s.containerId,
-        ),
+    [
+      ...kept.map((k) => k.containerId),
+      ...crates.map((c) => c.id),
+      ...ofLines,
+    ].flatMap((id) =>
+      [...db.inventoryContainerScope.by_root.filter(id)].map(
+        (s) => s.containerId,
+      ),
     ),
   );
+  const rounds = new Set(ammoBoxes(db, ship.id).values());
   for (const box of db.inventoryContainer.by_ship.filter(ship.id))
     if (
       !boxes.has(box.id) &&
+      !rounds.has(box.id) &&
       !box.carried &&
       !box.parentItemId &&
       !canOccupyDeck(
@@ -734,8 +760,10 @@ export function contentsOf({ db }: Context, shipId: string): ShipContents {
   const contents: ShipContents = {},
     add = (id: string, what: ShipContents[string]) =>
       (contents[id] = { ...contents[id], ...what });
-  for (const { mountId, ...rounds } of roundsIn({ db }, shipId))
-    if (rounds.quantity) add(mountId, { rounds });
+  for (const { mountId, definitionId, quantity } of roundsIn({ db }, shipId))
+    add(mountId, {
+      rounds: { ...contents[mountId]?.rounds, [definitionId]: quantity },
+    });
   const tanks = new Map(tanksOf(db, shipId).map((t) => [t.id, t.remainingL]));
   for (const { id, mountId, energyJ } of devicesOf(db, shipId)) {
     const piece = mountId.slice("mount:".length),
@@ -756,11 +784,12 @@ export function contentsOf({ db }: Context, shipId: string): ShipContents {
 /** New guns come without a shot in them, one that only got another place or name keeps its own, and
  * nothing stays of the ones that are gone. */
 export function settleGuns(
-  { db }: Context,
+  ctx: Context,
   shipId: string,
   { goesIn, comesOut, renamed }: ShipOrder,
   catalog: PrefabComponentCatalog,
 ) {
+  const { db } = ctx;
   for (const { from, to } of renamed) {
     const slot = mountSlotKey(shipId, from),
       key = mountSlotKey(shipId, to),
@@ -784,16 +813,13 @@ export function settleGuns(
       db.shipAmmoSpent.key.delete(row.key);
   }
   for (const { id, what, kind } of goesIn) {
-    const magazine =
+    const part =
       kind === "furniture"
         ? undefined
-        : prefabComponentDefinition(what, catalog.revision)?.magazine;
-    if (magazine)
-      db.shipReserve.insert({
-        key: mountSlotKey(shipId, id),
-        spentGrams: BigInt(Math.floor(1000 * magazine.capacityKg)),
-      });
+        : prefabComponentDefinition(what, catalog.revision);
+    if (part && ammoStore(part)) markEmpty(db, mountSlotKey(shipId, id));
   }
+  settleAmmoStores(ctx, shipId, { renamed, gone: comesOut.map((p) => p.id) });
 }
 
 /** Parts and ammunition, and never what a piece is made of. */
@@ -1048,11 +1074,28 @@ export function upgradeChangedShip(
   const after = plan.merged;
   const order = shipOrder(design, after, catalog);
   const storage = matchStorage(ctx, berthed, after);
+  const { rounds } = shipLeftovers(
+    order,
+    after,
+    catalog,
+    contentsOf(ctx, shipId),
+  );
 
   moveStorage(ctx, berthed, storage);
   const built = rebuild(ctx, actor, berthed, after, revision);
   settleStorage(ctx, berthed, storage);
   settleGuns(ctx, shipId, order, catalog);
+  // Guns and magazines that the newer design leaves out had rounds in them.
+  for (const [definitionId, quantity] of Object.entries(rounds))
+    keepFreight(
+      ctx,
+      actor,
+      stationId,
+      definitionId,
+      COMMON,
+      quantity,
+      Infinity,
+    );
 
   db.shipBuild.insert({
     id: shipBuildId(shipId, revision),

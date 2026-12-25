@@ -56,6 +56,10 @@ describe("what shows at a point of the picture", () => {
     scene.render();
     expect(seen()).toBe("back");
     front.material!.alpha = 1;
+    // The sky, that everything is drawn over.
+    front.material!.disableDepthWrite = true;
+    expect(seen()).toBe("back");
+    front.material!.disableDepthWrite = false;
     front.visibility = 0.3;
     scene.render();
     expect(seen()).toBe("back");

@@ -4,6 +4,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import {
   ROCK_RULES,
+  bareStone,
   breakLines,
   cellAt,
   rockGrid,
@@ -98,6 +99,11 @@ const wholeForm = ({ x, y, radius }: RockBody): RockForm => ({
   fromX: x,
   fromY: y,
 });
+/** Stone without ore cracks by what is chipped off. */
+function stoneOf(body: RockBody, { cellsLeft, rockRadius }: RockForm) {
+  const grid = rockGrid(body.seed, rockRadius);
+  return bareStone(unpackCells(cellsLeft, grid), grid, body.radius, rockRadius);
+}
 /** Middle of the body in the frame of the rock whose grid it has. */
 const middleOf = ({ body, form }: Pick<Worked, "body" | "form">) => ({
   x: (body.x - form.frameX) / form.rockRadius,
@@ -299,7 +305,12 @@ export function createWorkedRocks(
       still: boolean,
       told: (
         kind: "cut" | "break",
-        rock: { body: RockBody; mineral: AsteroidMineral },
+        rock: {
+          body: RockBody;
+          mineral: AsteroidMineral;
+          /** Where it was hit, in metres from its middle. */
+          last?: { x: number; y: number; cells?: number };
+        },
       ) => void,
     ): readonly T[] {
       const known = new Map<string, MinedRock>();
@@ -314,12 +325,26 @@ export function createWorkedRocks(
         const form = known.get(body.id)?.form;
         if (!isCarvedForm(body, form)) continue;
         carved.add(body.id);
-        const shown = massive.show(body, form!, origin, time, still, parentOf);
+        const shown = massive.show(
+          body,
+          form!,
+          origin,
+          time,
+          still,
+          parentOf,
+          () =>
+            [...known.values()].flatMap(({ id, form }) =>
+              form && id !== body.id && parentOf(id) === body.id
+                ? [form.cellsLeft]
+                : [],
+            ),
+        );
         if (shown.drawn) drawn.add(body.id);
-        if (shown.cut && beams.has(body.id))
+        if (shown.cut)
           told("cut", {
             body,
             mineral: massive.mineral(body.id, body) ?? "none",
+            last: shown.cut,
           });
       }
       const apart = ({ x, y }: RockBody) =>
@@ -341,11 +366,18 @@ export function createWorkedRocks(
       let built = 0;
       for (const body of near) {
         const amount = known.get(body.id),
-          total = Math.max(1, amount?.total ?? 1),
-          left = amount?.left ?? total,
           form = amount?.form ?? wholeForm(body),
           { mineral } = rockRecipe(body);
         let rock = worked.get(body.id);
+        const { left, total } =
+          !amount || amount.total
+            ? {
+                left: amount?.left ?? 1,
+                total: Math.max(1, amount?.total ?? 1),
+              }
+            : rock?.form.cellsLeft === form.cellsLeft
+              ? rock
+              : stoneOf(body, form);
         if (rock?.breaking) continue;
         if (!rock) {
           const parent = parentOf(body.id),
@@ -389,7 +421,9 @@ export function createWorkedRocks(
         rock.form = form;
         if (left < rock.left) {
           rock.cutAt = time;
-          if (beam) told("cut", rock);
+          // A laser or a shot: what is left at the end falls to dust in either case.
+          rock.lit = time;
+          told("cut", rock);
         }
         rock.left = left;
         rock.total = total;

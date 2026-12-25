@@ -352,7 +352,7 @@ it("draws each moving part's plain surfaces as one mesh in one shared material",
     });
     try {
       const parts = new Map<string, { plain: number; meshes: number }>();
-      const paint = new Map<string, string>();
+      const paint = new Map<string, number[]>();
       const materials = new Set<unknown>();
       let triangles = 0;
       for (const mesh of view.root.getChildMeshes()) {
@@ -384,9 +384,7 @@ it("draws each moving part's plain surfaces as one mesh in one shared material",
               const v = indices[r.indexStart] * 4;
               paint.set(
                 `${key}:${r.material}`,
-                tint
-                  .map((c, i) => (c * (colours?.[v + i] ?? 1)).toFixed(5))
-                  .join(),
+                tint.map((c, i) => c * (colours?.[v + i] ?? 1)),
               );
             }
           });
@@ -407,7 +405,7 @@ it("draws each moving part's plain surfaces as one mesh in one shared material",
           const v = indices[r.indexStart] * 4;
           paint.set(
             `${key}:${r.material}`,
-            tint.map((c, i) => (c * (colours?.[v + i] ?? 1)).toFixed(5)).join(),
+            tint.map((c, i) => c * (colours?.[v + i] ?? 1)),
           );
         }
       }
@@ -423,7 +421,15 @@ it("draws each moving part's plain surfaces as one mesh in one shared material",
     [...before.parts.keys()].sort(),
   );
   expect(after.triangles).toBe(before.triangles);
-  expect(after.paint).toEqual(before.paint);
+  // Vertex colours are half floats.
+  expect(after.paint).toEqual(
+    new Map(
+      [...before.paint].map(([key, colour]) => [
+        key,
+        colour.map((c) => expect.closeTo(c, 3)),
+      ]),
+    ),
+  );
   expect(before.materials).toBe(0);
   expect(after.materials).toBe(1);
   for (const part of after.parts.values()) expect(part.plain).toBeLessThan(2);

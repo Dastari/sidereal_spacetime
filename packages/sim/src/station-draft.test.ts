@@ -1,11 +1,15 @@
 import { describe, expect, test } from "vitest";
-import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import {
+  hasDockingControl,
+  KEYSTONE_PLAN,
+} from "@sidereal/content/station-plan";
 import {
   DEVELOPER_STATION_REVISION_BASE,
   editStation,
   formatStationRevision,
   isDeveloperStationRevision,
   isServiceFixture,
+  readStationCommands,
   stationComparison,
   stationProtectedIds,
 } from "./station-draft";
@@ -234,5 +238,26 @@ describe("station-draft rules", () => {
     expect(undo.ok).toBe(true);
     if (undo.ok) expect(undo.document.rooms).toHaveLength(1);
     void x1;
+  });
+
+  test("docking control is switched, compared, and kept by plans from before it", () => {
+    const { dockingControl, ...older } = KEYSTONE_PLAN;
+    expect(dockingControl).toBe(true);
+    expect(hasDockingControl(older)).toBe(true);
+    expect(hasDockingControl({ ...older, id: "somewhere-else" })).toBe(false);
+    const commands = readStationCommands([
+      { do: "set-services", dockingControl: false },
+    ]);
+    const off = editStation(older, commands, { baseline: KEYSTONE_PLAN });
+    if (!off.ok) throw Error(off.problems[0]!.text);
+    expect(hasDockingControl(off.document)).toBe(false);
+    expect(stationComparison(older, off.document).lines).toEqual([
+      "Turns docking control off",
+    ]);
+    const undone = editStation(off.document, off.undo);
+    expect(undone.ok && hasDockingControl(undone.document)).toBe(true);
+    expect(() =>
+      readStationCommands([{ do: "set-services", dockingControl: "yes" }]),
+    ).toThrow();
   });
 });

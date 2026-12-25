@@ -93,6 +93,7 @@ it("leads to the next point, then to the counter, in the right system only", () 
   expect(jobObjective(job({}), "sol")).toEqual({
     x: 5,
     y: 6,
+    name: "Patrol point",
     lines: ["Patrol point 2 of 4", "Slow below 50 m/s"],
   });
   expect(jobObjective(job({}), "elsewhere")).toBeUndefined();
