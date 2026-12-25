@@ -10,6 +10,7 @@ import {
   PREFAB_SHIPS,
   SHUTTLE_PLAN,
   SHIP_PLANS,
+  SNUB_FIGHTERS,
   STARTER_CANDIDATES,
   WAYFARER_PLAN,
   WREN_PLAN,
@@ -34,6 +35,14 @@ import { prefabConstructionSpawnPreference } from "./prefab-deck-objects";
 import { inDoorway, reachablePanel, shipLogicModel } from "./ship-logic-model";
 import { shipBuildProblems } from "./ship-build-check";
 import { piecesOutOfReach, walkPlan } from "./ship-plan-walk";
+import {
+  SNUB_DRIVES,
+  SNUB_NOSES,
+  SNUB_WINGS,
+  VIREO_PLAN,
+  snubFighter,
+  type SnubFighter,
+} from "@sidereal/content/prefabs/snub-fighters";
 import { every } from "@sidereal/content/test-every";
 
 const catalog = defaultPrefabComponentCatalog();
@@ -41,7 +50,8 @@ type Leg = [string, [number, number], [number, number]];
 
 /** All plans of the new kind: those in the game and those still to look at. */
 const PLANS = [WREN_PLAN, ...SHIP_PLANS],
-  SHUTTLES = [SHUTTLE_PLAN, ...FACTION_SHUTTLES];
+  SHUTTLES = [SHUTTLE_PLAN, ...FACTION_SHUTTLES],
+  BEDLESS = [...SHUTTLES, ...SNUB_FIGHTERS];
 
 describe("every ship plan", () => {
   it("passes the ship rules and survives storage", () =>
@@ -63,10 +73,10 @@ describe("every ship plan", () => {
       },
     ));
 
-  // A shuttle has no bed: one wakes at the pilot's place.
+  // Shuttles and fighters have no bed: one wakes at the pilot's place.
   it("wakes people beside a bunk, on free floor", () =>
     every(
-      PLANS.filter((ship) => !SHUTTLES.includes(ship)).map(
+      PLANS.filter((ship) => !BEDLESS.includes(ship)).map(
         (ship) => [ship.id, ship] as const,
       ),
       (_, ship) => {
@@ -146,6 +156,14 @@ const LEGS: [ShipPrefabDocumentV1, Leg[]][] = [
       ["chair to the reactor", [6.5, 1.5], [2.5, 1.5]],
     ],
   ],
+  // The same keel under every fighter: the hood opens over the hatch.
+  ...SNUB_FIGHTERS.map((ship): [ShipPrefabDocumentV1, Leg[]] => [
+    ship,
+    [
+      ["hatch to the seat", [5.5, 0.45], [6.5, 1]],
+      ["seat to the reactor", [6.5, 1], [2.5, 0.5]],
+    ],
+  ]),
   // The others have the same three rooms, the lock always between x 3 and 5.
   ...FACTION_SHUTTLES.map((ship): [ShipPrefabDocumentV1, Leg[]] => {
     const [x, y] = prefabPilotChair(ship, catalog)!.at;
@@ -366,8 +384,8 @@ describe("the place where people wake", () => {
 });
 
 it("nobody who presses a lock button stands in a door", () => {
-  // Two locks have no other free wall. There one steps clear.
-  const left = [SHUTTLE_PLAN, JACKAL_PLAN];
+  // These locks have no other free wall. There one steps clear, or sits down.
+  const left = [SHUTTLE_PLAN, JACKAL_PLAN, ...SNUB_FIGHTERS];
   every(
     PLANS.filter((ship) => !left.includes(ship)).map(
       (ship) => [ship.id, ship] as const,
@@ -424,3 +442,37 @@ it("a shuttle has a lock button within reach in each of its three rooms", () =>
       ]);
     },
   ));
+
+it("a snub fighter flies with any nose, wings and drive", () => {
+  const kinds = <T extends object>(of: T) => Object.keys(of) as (keyof T)[],
+    all = kinds(SNUB_NOSES).flatMap((nose) =>
+      kinds(SNUB_WINGS).flatMap((wings) =>
+        kinds(SNUB_DRIVES).map(
+          (drive): Pick<SnubFighter, "nose" | "wings" | "drive"> => ({
+            nose,
+            wings,
+            drive,
+          }),
+        ),
+      ),
+    );
+  expect(all).toHaveLength(36);
+  every(
+    all.map((set) => [Object.values(set).join(" "), set] as const),
+    (_, set) =>
+      expect(
+        validateShipPrefab(
+          snubFighter({
+            id: VIREO_PLAN.id,
+            name: VIREO_PLAN.name,
+            description: VIREO_PLAN.description,
+            faction: VIREO_PLAN.faction,
+            theme: VIREO_PLAN.theme,
+            markings: VIREO_PLAN.markings,
+            ...set,
+          }),
+          catalog,
+        ),
+      ).toEqual([]),
+  );
+});

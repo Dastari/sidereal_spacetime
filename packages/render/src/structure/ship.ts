@@ -6,7 +6,7 @@
  */
 import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -21,10 +21,12 @@ import { shipStructurePaint } from "@sidereal/content/ship-structure-paint";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { buildStructure } from "@sidereal/sim/structure/build";
 import { structureOfShip } from "@sidereal/sim/structure/from-ship";
-import type {
-  StructureLamp,
-  StructureLayer,
-  StructureSlot,
+import type { Hood } from "@sidereal/sim/structure/hood";
+import {
+  TEXELS,
+  type StructureLamp,
+  type StructureLayer,
+  type StructureSlot,
 } from "@sidereal/sim/structure/layers";
 import type { DecalPlacement } from "@sidereal/sim/ship-dresser";
 import type { Playback } from "../orbital-motion";
@@ -69,6 +71,9 @@ interface Span {
   shade: number;
 }
 interface Part {
+  kind: Kind;
+  /** It opens with the hood of a fighter. */
+  moves: boolean;
   positions: number[];
   normals: number[];
   indices: number[];
@@ -162,6 +167,31 @@ export interface ShipStructureView {
   setTheme(theme: ShipThemeId): void;
   dispose(): void;
 }
+/** The hinge of a fighter's hood. `metadata.shipHood` turns it, from 0, shut, to 1. */
+function hoodNode(
+  scene: Scene,
+  parent: TransformNode,
+  { hinge: [x, z], turn, door }: Hood,
+  ox: number,
+) {
+  const node = new TransformNode("ship-hood", scene),
+    [y, aft] = [z / TEXELS, ox - x],
+    pose = (open: number) => {
+      const by = open * turn,
+        [c, s] = [Math.cos(by), Math.sin(by)];
+      node.rotation.x = by;
+      // About the hinge, not about the middle of the ship.
+      node.position.set(0, y - (y * c - aft * s), aft - (y * s + aft * c));
+    };
+  node.parent = parent;
+  node.metadata = { shipHood: { door, pose } satisfies ShipHood };
+  return node;
+}
+export interface ShipHood {
+  /** The door that it opens with. */
+  door?: string;
+  pose(open: number): void;
+}
 /** One view of a ship, in the ship's own frame (X starboard, Y up, Z aft). */
 export function createShipStructure(
   scene: Scene,
@@ -193,7 +223,7 @@ export function createShipStructure(
       ...input,
       cockpit: structureCockpit(scene) ?? input.cockpit,
     }),
-    parts = new Map<Kind, Part>();
+    parts = new Map<string, Part>();
   let current: StructureLayer | undefined;
   const kindOf = (layer: StructureLayer, slot: Slot): Kind =>
     slot === "emit_a" || slot === "emit_b"
@@ -214,11 +244,15 @@ export function createShipStructure(
       return {
         mesh({ slot, positions, normals, shades, uvs, indices }) {
           const kind = kindOf(current!, slot as Slot);
-          let part = parts.get(kind);
+          const moves = !!current!.moves,
+            key = moves ? `hood:${kind}` : kind;
+          let part = parts.get(key);
           if (!part)
             parts.set(
-              kind,
+              key,
               (part = {
+                kind,
+                moves,
                 positions: [],
                 normals: [],
                 indices: [],
@@ -300,8 +334,10 @@ export function createShipStructure(
     },
     made: { mesh: Mesh; kind: Kind; part: Part }[] = [];
   let glass: PBRMaterial | undefined;
-  for (const [kind, part] of parts) {
-    const mesh = new Mesh(`ship-structure:${doc.id}:${view}:${kind}`, scene),
+  const hinge = built.hood && hoodNode(scene, parent, built.hood, ox);
+  for (const [name, part] of parts) {
+    const { kind } = part,
+      mesh = new Mesh(`ship-structure:${doc.id}:${view}:${name}`, scene),
       data = new VertexData(),
       vertices = part.positions.length / 3;
     data.positions = Float32Array.from(part.positions);
@@ -312,7 +348,7 @@ export function createShipStructure(
         : Uint32Array.from(part.indices);
     data.applyToMesh(mesh);
     mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
-    mesh.parent = parent;
+    mesh.parent = part.moves && hinge ? hinge : parent;
     mesh.isPickable = false;
     const key = `structure:${kind}`,
       placementRanges = part.ranges.map(({ object, role, from, inner }, i) => ({
@@ -344,7 +380,7 @@ export function createShipStructure(
         register(mesh);
       }
     } else if (kind === "glass") {
-      glass = material("glass_structure", "glass");
+      glass ??= material("glass_structure", "glass");
       glass.backFaceCulling = !inside;
       mesh.material = glass;
     } else {
@@ -473,6 +509,7 @@ export function createShipStructure(
     setTheme,
     dispose() {
       for (const { mesh } of made) mesh.dispose();
+      hinge?.dispose();
       for (const m of materials) m.dispose();
     },
   };

@@ -394,20 +394,23 @@ void (async () => {
     node.position.set(oy - y, 0, ox - x);
     node.rotation.y = (turn * Math.PI) / 180;
   };
-  // `beside=fed.s.wren-plan:x,y`: another ship, the middle of its deck there.
-  const [other, at] = params.get("beside")?.split(":") ?? [];
-  if (other && at) {
+  // `beside=fed.s.wren-plan:x,y;…`: more ships, the middle of their decks there.
+  const all = [shown];
+  for (const ship of params.get("beside")?.split(";") ?? []) {
+    const [other, at] = ship.split(":") as [string, string];
     const second = new TransformNode("second ship", scene);
-    await loadPrefabShipPresentation(
-      scene,
-      second,
-      JSON.stringify({
-        prefab: { document: prefabById(other)!, catalog: catalog.revision },
-      }),
-      undefined,
-      undefined,
-      publishedShipAccessBytes,
-      view === "deck",
+    all.push(
+      (await loadPrefabShipPresentation(
+        scene,
+        second,
+        JSON.stringify({
+          prefab: { document: prefabById(other)!, catalog: catalog.revision },
+        }),
+        undefined,
+        undefined,
+        publishedShipAccessBytes,
+        view === "deck",
+      ))!,
     );
     place(second, at);
   }
@@ -434,13 +437,22 @@ void (async () => {
   // `open`: how far the doors stand open. Without it the room doors are half open,
   // so that both leaves and the way through show.
   const open = Number(params.get("open") ?? 0.43),
-    doors = new Map(
-      shown
-        .doors()
-        .filter(({ airlock }) => params.has("open") || !airlock)
-        .map(({ id }) => [id, true]),
-    );
-  shown.updateDoors({ logic: doors, dt: open * 0.7, nowMs: 0, actors: [] });
+    /** Moves the doors on by some seconds: all of them, or the inner ones. */
+    doors = (dt: number, locks = false, to = true) => {
+      for (const ship of all)
+        ship.updateDoors({
+          logic: new Map(
+            ship
+              .doors()
+              .filter(({ airlock }) => locks || !airlock)
+              .map(({ id }) => [id, to]),
+          ),
+          dt,
+          nowMs: 0,
+          actors: [],
+        });
+    };
+  doors(open * 0.7, params.has("open"));
   if (view === "deck") {
     cabin.structure(root.getChildMeshes());
     cabin.update(true);
@@ -583,7 +595,7 @@ void (async () => {
     };
   };
   Object.assign(window, {
-    __kit: { look, measure, scene, engine, shown },
+    __kit: { look, measure, scene, engine, shown, doors },
     __kitReady: true,
   });
 })().catch((e: unknown) => {

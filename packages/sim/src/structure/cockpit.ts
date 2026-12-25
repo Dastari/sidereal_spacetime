@@ -9,11 +9,19 @@ import {
   type StructureInput,
   type StructureVolume,
 } from "./input";
+import { withHood } from "./hood";
 import { type Look, Pen, frameOf, lengthOf, octagon, turnOf } from "./pen";
 import { areaOf, bendAt, curveAt, insetOutline, partsIn } from "./outline";
 
 export type CockpitKind =
-  "canopy" | "dome" | "strip" | "side" | "upright" | "bridge" | "bubble";
+  | "canopy"
+  | "dome"
+  | "strip"
+  | "side"
+  | "upright"
+  | "bridge"
+  | "bubble"
+  | "hood";
 interface Shape {
   /** (inwards, up), texels: from the sill to the edge of the roof. A standing person
    * fits below: at most 8 inwards at a height of 31. */
@@ -178,6 +186,7 @@ export function withCockpit(input: StructureInput): StructureInput {
   const kind = input.cockpit,
     volume = input.volumes.find((v) => v.rooms);
   if (!kind || !volume) return input;
+  if (kind === "hood") return withHood(input, volume);
   const nose =
     kind === "upright"
       ? uprightOf(input, volume)
@@ -547,7 +556,7 @@ interface Slope {
   solid?: StructureSlot;
 }
 /** Glass and frames of one side, along its cross-section. */
-function slope(
+export function slope(
   pen: Pen,
   {
     length,

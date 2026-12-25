@@ -33,6 +33,7 @@ import { LANTERN_PLAN } from "./lantern-plan";
 import { LONG_WATCH_PLAN } from "./long-watch-plan";
 import { SHUTTLE_PLAN } from "./shuttle-plan";
 import { FACTION_SHUTTLES } from "./faction-shuttles";
+import { SNUB_FIGHTERS } from "./snub-fighters";
 export {
   ALBATROSS_PLAN,
   PETREL_PLAN,
@@ -54,6 +55,7 @@ export {
   LONG_WATCH_PLAN,
   SHUTTLE_PLAN,
   FACTION_SHUTTLES,
+  SNUB_FIGHTERS,
 };
 export {
   CW_CUTTER,
@@ -112,6 +114,14 @@ export const SHIP_PLANS: readonly ShipPrefabDocumentV1[] = [
   LONG_WATCH_PLAN,
   SHUTTLE_PLAN,
   ...FACTION_SHUTTLES,
+  ...SNUB_FIGHTERS,
+];
+
+/** Shuttles and fighters: a drydock can make them, but no shop sells one yet. */
+export const SMALL_CRAFT: readonly ShipPrefabDocumentV1[] = [
+  SHUTTLE_PLAN,
+  ...FACTION_SHUTTLES,
+  ...SNUB_FIGHTERS,
 ];
 
 /** Templates expressible and editable with the ordinary Shipyard grammar tools. */

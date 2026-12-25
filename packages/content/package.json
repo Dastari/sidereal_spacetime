@@ -178,6 +178,7 @@
     "./bow-profiles": "./src/bow-profiles.ts",
     "./crew-armor": "./src/crew-armor.ts",
     "./prefabs/builders": "./src/prefabs/builders.ts",
+    "./prefabs/snub-fighters": "./src/prefabs/snub-fighters.ts",
     "./crew-items": "./src/crew-items.ts",
     "./eva-rating": "./src/eva-rating.ts",
     "./crew-wardrobe": "./src/crew-wardrobe.ts",

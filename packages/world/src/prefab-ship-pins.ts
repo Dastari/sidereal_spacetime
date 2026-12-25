@@ -554,6 +554,61 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
     "Quint (Vitreous Choir shuttle, size S, plan r1)",
     "lock/shipyard.equipment.wall-locker",
   ),
+  // The snub fighters (#434). They have no locker: the pilot comes aboard in a space suit.
+  {
+    prefabId: "fed.xs.fighter-plan",
+    catalogRevision: "ship-components-v1@4",
+    blueprintSha256:
+      "0812809df4fe929c548b89cf653c68699352ba27ba65b7a599edb83122522021",
+    flightDefinitionSha256:
+      "3a8ea5faec727f2bc335c7c4cec2bf575f4e301c284451f47b7c7fe53480a48d",
+    description: "Vireo (Orion Crest snub fighter, size XS, plan r1)",
+  },
+  {
+    prefabId: "rj.xs.fighter-plan",
+    catalogRevision: "ship-components-v1@4",
+    blueprintSha256:
+      "7406cf2f56656995c2a8ed8ac883b078ef7a9c2a788c5289b1f1e864a21a5d01",
+    flightDefinitionSha256:
+      "2079c7de08dba9f72a967fd2617b5a83d710755985e1a5c636b53bd668e0b3e8",
+    description: "Galloper (Riftjack snub fighter, size XS, plan r1)",
+  },
+  {
+    prefabId: "au.xs.fighter-plan",
+    catalogRevision: "ship-components-v1@4",
+    blueprintSha256:
+      "3c1ad949d565fac6c9c78e753863f29ecd76db84fbfc641c5db3784ebfbdbf2e",
+    flightDefinitionSha256:
+      "db1ffbe2d8622d11b121ffc9fd06fdd9b9085e91bb94f906712fd187c913befe",
+    description: "Elnath (Aurelian snub fighter, size XS, plan r1)",
+  },
+  {
+    prefabId: "cw.xs.fighter-plan",
+    catalogRevision: "ship-components-v1@4",
+    blueprintSha256:
+      "90d38a28c8e9311aaea18ce4977ff30d7c159ce934e0553d76e91be7c6e5fc2c",
+    flightDefinitionSha256:
+      "dd84eba175c89ca51235aa847236e54ea42d6c19ae8e719fd91a77b10f82b02a",
+    description: "Fifer (Common Watch snub fighter, size XS, plan r1)",
+  },
+  {
+    prefabId: "ind.xs.fighter-plan",
+    catalogRevision: "ship-components-v1@4",
+    blueprintSha256:
+      "86207f8cbe4c84d8a828b6c8ef2c12c0f445533924025109f809e8f2fdaab6ad",
+    flightDefinitionSha256:
+      "f2d1ba2fbae93de4b12234b0bfdc85f7cb9d7bf6906c2e8c34c245b2b077871a",
+    description: "Geevor (Frontier Guilds snub fighter, size XS, plan r1)",
+  },
+  {
+    prefabId: "cry.xs.fighter-plan",
+    catalogRevision: "ship-components-v1@4",
+    blueprintSha256:
+      "7ca7956c11470f3ac5b6001e3189698571f960fe14c39914bf597776d2d69935",
+    flightDefinitionSha256:
+      "7feec84dc2825a0385b82882e7ef0f3fdf4fb75e1725557adf8cf4c5e49ab859",
+    description: "Gemshorn (Vitreous Choir snub fighter, size XS, plan r1)",
+  },
 ];
 
 /** Explicit range refit only. Regular Bastion issue and upgrades still target r5. */

@@ -12,6 +12,8 @@ import {
   prefabDoorSpecs,
 } from "../prefab-ship/doors";
 import { createStructureDoors } from "./doors";
+import { playback } from "../orbital-motion";
+import { createShipStructure, type ShipHood } from "./ship";
 import { shipHasStructure } from "./switch";
 
 const catalog = defaultPrefabComponentCatalog(),
@@ -118,4 +120,39 @@ it("shows only outer doors from outside, and only the doors a visitor may see", 
   expect(doors.instances()).toBe(all);
   doors.setView("flight");
   expect(doors.instances()).toBeLessThan(all);
+});
+
+it("lifts the glass hood of a fighter with its side hatch, about the edge behind the seat", () => {
+  const doc = prefabById("fed.xs.fighter-plan")!,
+    engine = new NullEngine();
+  engines.push(engine);
+  const scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  const ship = new TransformNode("ship", scene),
+    outside = createShipStructure(scene, ship, doc, catalog, "flight", {
+      controls: playback(),
+    }),
+    doors = createStructureDoors(scene, ship, doc, catalog),
+    moving = outside.meshes.filter((m) => m.parent !== ship),
+    /** Highest point, and how far aft the hood reaches. */
+    reach = () => {
+      const boxes = moving.map((m) => {
+        m.computeWorldMatrix(true);
+        return m.getBoundingInfo().boundingBox;
+      });
+      return [
+        Math.max(...boxes.map((b) => b.maximumWorld.y)),
+        Math.max(...boxes.map((b) => b.maximumWorld.z)),
+      ] as const;
+    },
+    { door } = (moving[0]!.parent!.metadata as { shipHood: ShipHood }).shipHood,
+    [low, aft] = reach();
+  expect(door).toBe("canopy");
+  doors.update({ ...still, logic: new Map([[door!, true]]), dt: 60 });
+  const [high, back] = reach();
+  expect(high).toBeGreaterThan(low + 1.5);
+  // It stands up over the seat and does not cut into the tail behind it.
+  expect(back).toBeLessThan(aft + 0.5);
+  doors.update({ ...still, logic: new Map([[door!, false]]), dt: 60 });
+  expect(reach()[0]).toBeCloseTo(low);
 });

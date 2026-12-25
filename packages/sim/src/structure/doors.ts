@@ -211,7 +211,7 @@ export function hullDoor(
       "across",
       [(u0 + u1 - 1) / 2, (u0 + u1 + 1) / 2],
       [-5.3, -5],
-      [z0 + 10, z0 + 22],
+      [z0 + 10, Math.min(z0 + 22, top - 1.5)],
       { skip: ">" },
     );
   }

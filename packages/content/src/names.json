@@ -103,10 +103,40 @@
       "seed": "names-1:Shard"
     },
     {
+      "name": "Elnath",
+      "meaning": "Star in the Bull. Arabic: the butting",
+      "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
+      "seed": "names-5:Hamal ship"
+    },
+    {
       "name": "Fastnet",
       "meaning": "Sea area, named after a rock south of Ireland",
       "source": "https://en.wikipedia.org/wiki/Shipping_Forecast",
       "seed": "names-5:Sky"
+    },
+    {
+      "name": "Fifer",
+      "meaning": "Soldier who gave the signals with a fife",
+      "source": "https://en.wikipedia.org/wiki/List_of_obsolete_occupations",
+      "seed": "names-5:Common Watch ship"
+    },
+    {
+      "name": "Galloper",
+      "meaning": "A blood horse, the highwayman's way out",
+      "source": "https://www.gutenberg.org/ebooks/5402",
+      "seed": "names-5:Riftjack ship"
+    },
+    {
+      "name": "Geevor",
+      "meaning": "Old tin mine in Cornwall",
+      "source": "https://en.wikipedia.org/wiki/Geevor_Tin_Mine",
+      "seed": "names-5:Windarra ship"
+    },
+    {
+      "name": "Gemshorn",
+      "meaning": "Organ stop, first a flute made of a goat's horn",
+      "source": "https://en.wikipedia.org/wiki/List_of_pipe_organ_stops",
+      "seed": "names-5:Vitreous ship"
     },
     {
       "name": "Gousset",
@@ -295,6 +325,12 @@
       "seed": "names-1:Helion Waypoint"
     },
     {
+      "name": "Vireo",
+      "meaning": "Small songbird. US Navy minesweeper from 1918",
+      "source": "https://en.wikipedia.org/wiki/Lapwing-class_minesweeper",
+      "seed": "names-5:Orion Crest small ship"
+    },
+    {
       "name": "Vitreous Nonet",
       "meaning": "Chamber music group of nine",
       "source": "https://en.wikipedia.org/wiki/Nonet_(music)",
@@ -309,12 +345,6 @@
   ],
   "shelf": {
     "Orion Crest small ship": [
-      {
-        "name": "Vireo",
-        "meaning": "Small songbird. US Navy minesweeper from 1918",
-        "source": "https://en.wikipedia.org/wiki/Lapwing-class_minesweeper",
-        "seed": "names-5:Orion Crest small ship"
-      },
       {
         "name": "Redwing",
         "meaning": "Small thrush. US Navy minesweeper from 1918",
@@ -344,12 +374,6 @@
     ],
     "Riftjack ship": [
       {
-        "name": "Galloper",
-        "meaning": "A blood horse, the highwayman's way out",
-        "source": "https://www.gutenberg.org/ebooks/5402",
-        "seed": "names-5:Riftjack ship"
-      },
-      {
         "name": "Rum Cove",
         "meaning": "A clever rogue",
         "source": "https://www.gutenberg.org/ebooks/5402",
@@ -357,12 +381,6 @@
       }
     ],
     "Hamal ship": [
-      {
-        "name": "Elnath",
-        "meaning": "Star in the Bull. Arabic: the butting",
-        "source": "https://en.wikipedia.org/wiki/List_of_proper_names_of_stars",
-        "seed": "names-5:Hamal ship"
-      },
       {
         "name": "Gigir",
         "meaning": "Star in the Bull. Sumerian: the chariot",
@@ -372,12 +390,6 @@
     ],
     "Windarra ship": [
       {
-        "name": "Geevor",
-        "meaning": "Old tin mine in Cornwall",
-        "source": "https://en.wikipedia.org/wiki/Geevor_Tin_Mine",
-        "seed": "names-5:Windarra ship"
-      },
-      {
         "name": "Iwami",
         "meaning": "Old silver mine in Japan, a World Heritage Site",
         "source": "https://en.wikipedia.org/wiki/Iwami_Ginzan_Silver_Mine",
@@ -386,26 +398,13 @@
     ],
     "Vitreous ship": [
       {
-        "name": "Gemshorn",
-        "meaning": "Organ stop, first a flute made of a goat's horn",
-        "source": "https://en.wikipedia.org/wiki/List_of_pipe_organ_stops",
-        "seed": "names-5:Vitreous ship"
-      },
-      {
         "name": "Fugara",
         "meaning": "Organ stop with a sharp, stringy tone",
         "source": "https://en.wikipedia.org/wiki/List_of_pipe_organ_stops",
         "seed": "names-5:Vitreous ship"
       }
     ],
-    "Common Watch ship": [
-      {
-        "name": "Fifer",
-        "meaning": "Soldier who gave the signals with a fife",
-        "source": "https://en.wikipedia.org/wiki/List_of_obsolete_occupations",
-        "seed": "names-5:Common Watch ship"
-      }
-    ],
+    "Common Watch ship": [],
     "Station": [
       {
         "name": "Shamiani",

@@ -81,7 +81,16 @@ const COCKPITS: Record<string, StructureInput["cockpit"]> = {
   "cw.s.shuttle-plan": "canopy",
   "ind.s.shuttle-plan": "canopy",
   "cry.s.shuttle-plan": "canopy",
+  "fed.xs.fighter-plan": "hood",
+  "rj.xs.fighter-plan": "hood",
+  "au.xs.fighter-plan": "hood",
+  "cw.xs.fighter-plan": "hood",
+  "ind.xs.fighter-plan": "hood",
+  "cry.xs.fighter-plan": "hood",
 };
+/** Its cockpit is a hood that opens. */
+export const hasHood = ({ id }: Pick<ShipPrefabDocumentV1, "id">) =>
+  COCKPITS[id] === "hood";
 /** `cut`: the height the walls are cut at while walking, texels; without it
  * the ship is seen from outside, with its roof. */
 export function structureOfShip(

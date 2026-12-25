@@ -4235,6 +4235,23 @@ const INSTALLED = new Map([
     "cw.s.shuttle-plan",
     planPropulsion("provost-propulsion-v1", "thrust-block.sm", 0.83, 1.15, 1.1),
   ],
+  // Fighters: the same, on a hull that weighs little.
+  [
+    "fed.xs.fighter-plan",
+    planPropulsion("vireo-propulsion-v1", "thrust-block.sm", 0.59, 1, 1),
+  ],
+  [
+    "cw.xs.fighter-plan",
+    planPropulsion("fifer-propulsion-v1", "thrust-block.sm", 0.57, 1, 1),
+  ],
+  [
+    "ind.xs.fighter-plan",
+    planPropulsion("geevor-propulsion-v1", "thrust-block.sm", 0.63, 1, 1),
+  ],
+  [
+    "rj.xs.fighter-plan",
+    planPropulsion("galloper-propulsion-v1", "thrust-block.sm", 0.65, 1, 1),
+  ],
 ]);
 export function installedPropulsion(doc: ShipPrefabDocumentV1) {
   const installed = INSTALLED.get(doc.id);

@@ -2,6 +2,7 @@
  * plan can feed them as well as a ship.
  */
 import { type CockpitKind, type House, type Nose } from "./cockpit";
+import { type Hood } from "./hood";
 import { type Pt2, type StructureLamp, type StructureLayer } from "./layers";
 
 export interface RoomFinish {
@@ -45,6 +46,8 @@ export interface StructureVolume {
   rooms: boolean;
   /** Sides of the outline that are glass from the sill up, by first corner. */
   glass: number[];
+  /** The low front of a fighter: its hood is its roof. */
+  tub?: true;
   /** Its bow is a cockpit: slanted glass on some of its sides. */
   nose?: Nose;
 }
@@ -81,6 +84,8 @@ export interface StructureInput {
   cockpit?: CockpitKind;
   /** Worked out from `cockpit`: what stands on the roof. */
   house?: House;
+  /** Worked out from `cockpit`: the glass that opens. */
+  hood?: Hood;
   /** Everything above this is cut off: the view while walking. */
   cut?: number;
   volumes: StructureVolume[];
@@ -133,6 +138,8 @@ export interface BuiltStructure {
   /** Quiet plates on the roof for the sign and the number of the ship: middle,
    * height and size, metres. */
   signs: { at: Pt2; z: number; w: number; d: number }[];
+  /** The glass of a fighter that opens, see `hood.ts`: its layers have `moves`. */
+  hood?: Hood;
   /** Boards for the marks of a ship: middle, the way they look, size, metres. */
   names: StructureBoard[];
 }
