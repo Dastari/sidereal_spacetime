@@ -75,6 +75,8 @@ export interface ControlReading {
   figures: { label: string; value: string }[];
   /** 0..1, for parts that store power. */
   charge?: number;
+  /** The services that it has a connection for. */
+  channels: ControlChannel[];
   /** It draws, makes or stores power, so a switch does something. */
   switchable: boolean;
 }
@@ -154,6 +156,8 @@ export function readControl(
   catalogRevision: string,
   given: readonly ControlPart[],
   lines: readonly ControlLine[],
+  /** Every line there is was given: a machine without one gets nothing. */
+  complete = false,
 ): ControlReading[] {
   const defs = new Map(
     shipComponentCatalogFor(catalogRevision).components.map((d) => [d.id, d]),
@@ -229,8 +233,12 @@ export function readControl(
         const own = (ends.get(c)!.get(id) ?? []).filter(
           (l) => l.channel !== "fluid" || meant.get(c)?.has(id),
         );
-        // Without a drawn line the ship's common lines serve it.
-        if (!own.length) continue;
+        if (!own.length) {
+          // Where nobody laid any, common lines serve everything.
+          if (complete && ends.get(c)!.size)
+            missing.push(`No ${LINES[c]} reaches it`);
+          continue;
+        }
         const cut = own.filter((l) => l.cut).length;
         if (own.length === cut) missing.push(`Its ${LINES[c]} is cut`);
         else if (!fed.get(c)!.has(id) && (c !== "power" || !part.openBreaker))
@@ -315,6 +323,9 @@ export function readControl(
       missing,
       figures,
       charge,
+      channels: CONTROL_CHANNELS.filter((c) =>
+        def.ports.some((p) => p.channel === c),
+      ),
       switchable,
     };
   });

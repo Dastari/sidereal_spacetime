@@ -62,6 +62,15 @@ it("follows the lines to what is to blame", () => {
     read(change("tank", { destroyed: true })).get("reactor"),
   ).toMatchObject({ missing: ["No fuel arrives on its fuel pipe"] });
 });
+it("asks for a line once the lines are laid by hand", () => {
+  const without = lines.filter((l) => l.id !== "power:board:pump"),
+    pump = (complete: boolean) =>
+      readControl(CATALOG, parts, without, complete).find(
+        ({ id }) => id === "pump",
+      )!.missing;
+  expect(pump(true)).toEqual(["No power line reaches it"]);
+  expect(pump(false)).toEqual([]);
+});
 it("does not ask for lines that a ship's plan never drew", () => {
   expect(read(parts, []).get("shield")!.missing).toEqual([]);
   expect(

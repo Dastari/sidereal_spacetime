@@ -17,6 +17,12 @@ import {
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import {
+  feedthroughLines,
+  lineNodes,
+  type LinePlan,
+} from "@sidereal/sim/service-laying";
+import {
+  assertValidServiceNetworkKind,
   deriveDefaultPrefabServiceGraph,
   derivePrefabServiceEndpoints,
   parseAndValidateRouteWaypoints,
@@ -77,7 +83,93 @@ export const shipSwitch = (db: Db, shipId: string, id: string) =>
     (s) => s.shipId === shipId && `mount:${s.mountId}` === id,
   );
 
-export function shipControl(db: Db): ControlReadings {
+/** The lines of the ship. One that nobody laid lines in works on the standard ones
+ * of its plan. */
+export function livePlan(
+  db: Db,
+  shipId: string,
+  { doc, catalogRevision }: SystemsDesignSource,
+): { plan: LinePlan; laid: boolean; revision: bigint } {
+  const here = <T extends { shipId: string }>(rows: Iterable<T>) =>
+      [...rows].filter((row) => row.shipId === shipId),
+    rows = here(db.ownShipServiceRoutes.iter()),
+    revision = here(db.ownShipServiceGraphState.iter())[0]?.revision ?? 0n;
+  if (!rows.length)
+    return {
+      plan: standardPlan(db, shipId, doc, catalogRevision),
+      laid: false,
+      revision,
+    };
+  return {
+    laid: true,
+    revision,
+    plan: {
+      routes: rows.flatMap((r) => {
+        try {
+          return [
+            {
+              routeId: r.routeId,
+              deckId: r.deckId,
+              networkKind: assertValidServiceNetworkKind(r.networkKind),
+              fromNodeId: r.fromNodeId,
+              toNodeId: r.toNodeId,
+              waypoints: parseAndValidateRouteWaypoints(r.waypointsJson),
+              severed: r.severed,
+            },
+          ];
+        } catch {
+          return [];
+        }
+      }),
+      feedthroughs: here(db.ownShipServiceFeedthroughs.iter()).map((f) => ({
+        ...f,
+        networkKind: assertValidServiceNetworkKind(f.networkKind),
+      })),
+    },
+  };
+}
+export const standardPlan = (
+  db: Db,
+  shipId: string,
+  doc: SystemsDesignSource["doc"],
+  catalogRevision: string,
+): LinePlan =>
+  deriveDefaultPrefabServiceGraph(doc, catalogRevision, {
+    mountSlots: [...db.ownShipMountSlots.iter()].filter(
+      (s) => s.shipId === shipId,
+    ),
+  });
+/** What the lines of the ship under somebody's feet can join. */
+export function shipLaying(db: Db) {
+  const actor = [...db.ownCharacters.iter()].find((c) => c.connected),
+    instance = [...db.ownConstructionInstances.iter()].find(
+      (i) => i.id === actor?.shipId,
+    ),
+    source =
+      instance &&
+      [...db.ownShips.iter()].some((s) => s.id === instance.id) &&
+      sourceOf(instance);
+  if (!instance || !source) return undefined;
+  const { doc, catalogRevision } = source,
+    slots = [...db.ownShipMountSlots.iter()].filter(
+      (s) => s.shipId === instance.id,
+    ),
+    decks = new Map(
+      [...db.ownConstructionDecks.iter()]
+        .filter((d) => d.instanceId === instance.id)
+        .map((d) => [d.id, d.sourceDeckId || d.id]),
+    ),
+    { endpoints } = derivePrefabServiceEndpoints(doc, catalogRevision, slots);
+  return {
+    shipId: instance.id,
+    live: livePlan(db, instance.id, source),
+    standard: () => standardPlan(db, instance.id, doc, catalogRevision),
+    nodes: (plan: LinePlan) =>
+      lineNodes(plan, endpoints, (id) => decks.get(id) ?? id),
+  };
+}
+
+export function shipControl(db: Db, draft?: LinePlan): ControlReadings {
   const actor = [...db.ownCharacters.iter()].find((c) => c.connected),
     instance = [...db.ownConstructionInstances.iter()].find(
       (i) => i.id === actor?.shipId,
@@ -157,38 +249,26 @@ export function shipControl(db: Db): ControlReadings {
         .filter((d) => d.instanceId === shipId)
         .map((d) => [d.id, d.sourceDeckId || d.id]),
     );
-  // A ship nobody laid lines in works on the standard ones of its plan.
-  const laid = here(db.ownShipServiceRoutes.iter()),
-    runs: ControlRun[] = laid.length
-      ? laid.flatMap((r) => {
-          try {
-            return [
-              {
-                id: r.routeId,
-                channel: CHANNEL[r.networkKind]!,
-                from: r.fromNodeId,
-                to: r.toNodeId,
-                cut: r.severed,
-                deck: deckIds.get(r.deckId) ?? r.deckId,
-                points: parseAndValidateRouteWaypoints(r.waypointsJson),
-              },
-            ];
-          } catch {
-            return [];
-          }
-        })
-      : deriveDefaultPrefabServiceGraph(doc, catalogRevision, {
-          mountSlots: slots,
-        }).routes.map((r) => ({
-          id: r.routeId,
-          channel: CHANNEL[r.networkKind]!,
-          from: r.fromNodeId,
-          to: r.toNodeId,
-          cut: false,
-          deck: r.deckId,
-          points: r.waypoints,
-        }));
-  const readings = sortControl(readControl(catalogRevision, parts, runs));
+  const deckOf = (id: string) => deckIds.get(id) ?? id,
+    live = livePlan(db, shipId, source),
+    plan = draft ?? live.plan;
+  const runs = plan.routes.map((r): ControlRun => ({
+    id: r.routeId,
+    channel: CHANNEL[r.networkKind]!,
+    from: r.fromNodeId,
+    to: r.toNodeId,
+    cut: r.severed,
+    deck: deckOf(r.deckId),
+    points: r.waypoints,
+  }));
+  const readings = sortControl(
+    readControl(
+      catalogRevision,
+      parts,
+      [...runs, ...feedthroughLines(plan)],
+      true,
+    ),
+  );
   const entries = readings.map((reading): ControlEntry => {
     const place = places.get(reading.id),
       control = switches.get(reading.id);
@@ -227,7 +307,19 @@ export function shipControl(db: Db): ControlReadings {
       id,
       name: `Deck ${i + 1}`,
       areas: hull,
-    }));
+      walls: doc.edges
+        .filter((e) => e.deck === Number(/\d+$/.exec(id)?.[0] ?? 0))
+        .map((e) => [toShip(e.a), toShip(e.b)]),
+    })),
+    risers = plan.feedthroughs.flatMap((f) =>
+      [f.fromDeckId, f.toDeckId].map((deck) => ({
+        id: `feedthrough:${f.feedthroughId}@${deck}`,
+        name: "Pipe to the other deck",
+        at: [f.x, f.y] as [number, number],
+        deck: deckOf(deck),
+        channel: CHANNEL[f.networkKind]!,
+      })),
+    );
   const cuts = runs.filter((r) => r.cut).length,
     stores = entries.filter((e) => e.charge !== undefined),
     capacity = parts.reduce(
@@ -306,5 +398,6 @@ export function shipControl(db: Db): ControlReadings {
     entries,
     decks,
     runs,
+    risers,
   };
 }

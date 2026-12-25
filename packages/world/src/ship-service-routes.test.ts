@@ -589,7 +589,7 @@ test("editShipServiceRoute blocks single-route first power edit on uninitialized
     networkKind: "power",
     fromNodeId: "reactor", // bare mount ID canonicalized to mount:reactor
     toNodeId: "mount:core",
-    waypointsJson: "[[0,0],[4,0]]",
+    waypointsJson: "[[-2,-4.5],[-2,2.5],[2.5,2.5]]",
     remove: false,
     expectedRevision: 0n,
     operationId: "op-r1",
@@ -601,7 +601,7 @@ test("editShipServiceRoute blocks single-route first power edit on uninitialized
     networkKind: "power",
     fromNodeId: "reactor",
     toNodeId: "mount:core",
-    waypointsJson: "[[0,0],[4,0]]",
+    waypointsJson: "[[-2,-4.5],[-2,2.5],[2.5,2.5]]",
     remove: false,
     expectedRevision: 0n,
     operationId: "op-r1",
@@ -611,6 +611,22 @@ test("editShipServiceRoute blocks single-route first power edit on uninitialized
   expect(savedMain.fromNodeId).toBe("mount:reactor");
   expect(db.shipServiceGraphState.shipId.find("ship-a").revision).toBe(2n);
   expect(db.shipSystemsDirty.shipId.find("ship-a")).toBeTruthy();
+
+  // A line that ends short of its machine could never be cut there.
+  expect(() =>
+    editShipServiceRoute(aliceCtx, {
+      shipId: "ship-a",
+      routeId: "r-short",
+      deckId: "deck-a-0",
+      networkKind: "power",
+      fromNodeId: "mount:reactor",
+      toNodeId: "mount:core",
+      waypointsJson: "[[-2,-4.5],[-2,-3]]",
+      remove: false,
+      expectedRevision: 0n,
+      operationId: "op-r-short",
+    }),
+  ).toThrow(/does not reach the machines/);
 
   // Single-route edit rejects out-of-bounds waypoints and invalid endpoints on Wren.
   expect(() =>
@@ -724,8 +740,9 @@ test("voxel breach severs routes & blocks free damage clearing; intact bypass ro
       fromNodeId: `mount:${reactorMount.id}`,
       toNodeId: `mount:${batteryMount.id}`,
       waypoints: [
-        [-2, -2],
-        [-2, 0],
+        [-2, -4.5],
+        [1, -4.5],
+        [1, -5.5],
       ],
     },
     {
@@ -735,8 +752,10 @@ test("voxel breach severs routes & blocks free damage clearing; intact bypass ro
       fromNodeId: `mount:${reactorMount.id}`,
       toNodeId: `mount:${coreMount.id}`,
       waypoints: [
-        [0, 0],
-        [4, 0],
+        [-2, -4.5],
+        [-2, 0],
+        [2.5, 0],
+        [2.5, 2.5],
       ],
     },
   ];
@@ -864,8 +883,9 @@ test("voxel breach severs routes & blocks free damage clearing; intact bypass ro
         {
           ...initialRoutes[1],
           waypoints: [
-            [0, 2],
-            [3, 2],
+            [-2, -4.5],
+            [-2, 2.5],
+            [2.5, 2.5],
           ],
         },
       ]),
@@ -888,8 +908,10 @@ test("voxel breach severs routes & blocks free damage clearing; intact bypass ro
           fromNodeId: `mount:${reactorMount.id}`,
           toNodeId: `mount:${coreMount.id}`,
           waypoints: [
-            [1, 0],
-            [3, 0],
+            [-2, -4.5],
+            [-2, 0],
+            [2.5, 0],
+            [2.5, 2.5],
           ],
         },
       ]),
@@ -907,7 +929,7 @@ test("voxel breach severs routes & blocks free damage clearing; intact bypass ro
       networkKind: "power",
       fromNodeId: `mount:${reactorMount.id}`,
       toNodeId: `mount:${coreMount.id}`,
-      waypointsJson: "[[1,0],[3,0]]",
+      waypointsJson: "[[-2,-4.5],[-2,0],[2.5,0],[2.5,2.5]]",
       remove: false,
       expectedRevision: 0n,
       operationId: "op-single-across-breach",
