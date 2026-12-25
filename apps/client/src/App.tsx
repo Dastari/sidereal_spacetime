@@ -6496,7 +6496,7 @@ export default function App({
       ticker.sync(automated && document.hidden);
       const active =
         !!c?.isActive && !!actor?.connected && ready && (focused || automated);
-      control?.activate(active ? c : null);
+      control?.activate(active ? c : null, actor?.id);
       if (!active || !c || !control?.canSend(c)) {
         if (cruise.active) {
           cruise.cancel();
