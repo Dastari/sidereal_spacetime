@@ -11,7 +11,7 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { SharedWorldStore } from "@sidereal/net";
 import type { SceneState } from "@sidereal/render";
-import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import { shipBuildCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { newBuildProblem } from "@sidereal/sim/ship-build-check";
 import type { ShipsAtCounter } from "@sidereal/sim/ship-build-quote";
@@ -99,7 +99,7 @@ const designOf = (ship: CounterShip) => {
   };
   return createShipDesign(
     readShipPrefab(prefab.document),
-    prefabComponentCatalogFor(prefab.catalog),
+    shipBuildCatalogFor(prefab.catalog),
   );
 };
 

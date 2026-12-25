@@ -19,6 +19,7 @@ import {
   SHIP_MATERIAL_PRICE,
   SHIP_MATERIALS_REVISION,
 } from "@sidereal/content/ship-materials";
+import { isQuantumTankPart } from "@sidereal/content/jump-parts";
 import { shipPart } from "@sidereal/content/ship-part-items";
 import { prefabById } from "@sidereal/content/prefabs";
 import {
@@ -37,7 +38,7 @@ import {
   prefabCargoSockets,
   type PrefabCargoSocket,
 } from "@sidereal/sim/prefab-cargo-sockets";
-import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import { shipBuildCatalogFor } from "@sidereal/sim/prefab-catalog";
 import {
   isPrefabConstruction,
   PREFAB_DECK_ID,
@@ -83,6 +84,7 @@ import {
   connectedActor,
   resolveShipLocalCargoPlacement,
 } from "./cargo-containers";
+import { builtShipCatalog } from "./component-catalog";
 import { constructionCollision } from "./construction-doors";
 import { LINE_ABOARD } from "./factory-floor-space";
 import { forgetMoments } from "./developer-rows";
@@ -91,9 +93,11 @@ import {
   trustedPrefabTemplateFor,
 } from "./prefab-ship-authority";
 import { GATE_HOLD_TEXT, isShipLockedInTransit } from "./gate-hold";
+import { settleBuiltJumpDrive } from "./jump-drive-parts";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { issueEmptySocketStorage } from "./ship-cargo-operator";
 import { shipBuildId } from "./ship-feature-qualification";
+import { shipPrefabBinding } from "./ship-logic";
 import { settleShipMotion, shipMotionOf } from "./ship-motion";
 import { updateShipWorldPose } from "./eva-docking";
 import { stationStructureFor } from "./station-plans";
@@ -241,7 +245,9 @@ export function shipInBerth(
     instance,
     deck: decks[0]!,
     design: readShipPrefab(document.prefab.document),
-    catalog: prefabComponentCatalogFor(document.prefab.catalog),
+    catalogPin: document.prefab.catalog,
+    /** With the parts that only the ship builder knows: `rebuild` decides whether the ship needs it. */
+    catalog: shipBuildCatalogFor(document.prefab.catalog),
   };
 }
 export type Berthed = ReturnType<typeof shipInBerth>;
@@ -579,7 +585,7 @@ export function berthFitAfter(
 export function rebuild(
   ctx: Context,
   actor: Actor,
-  { ship, instance, deck, design, catalog }: Berthed,
+  { ship, instance, deck, design, catalog, catalogPin }: Berthed,
   after: ShipPrefabDocumentV1,
   revision: bigint,
 ) {
@@ -622,7 +628,10 @@ export function rebuild(
       },
     },
     {
-      template: trustedPrefabTemplateFor(after, catalog),
+      template: trustedPrefabTemplateFor(
+        after,
+        builtShipCatalog(ctx, catalogPin, after),
+      ),
       reuseIds: [S, deck.id],
       instanceRevision: revision,
       flightIdentityBySource: identities,
@@ -640,6 +649,7 @@ export function rebuild(
     db.constructionFlightBinding.shipId.find(S)?.lifecycle !== "active"
   )
     throw Error("The changed ship is not the same ship");
+  settleBuiltJumpDrive(ctx, S, design, after);
   if (row.revision <= ship.revision)
     db.ship.id.update({ ...row, revision: ship.revision + 1n });
   // Its doors are shut again, so the berth opens the one to the station once more.
@@ -732,6 +742,13 @@ export function contentsOf({ db }: Context, shipId: string): ShipContents {
     if (energyJ) add(piece, { chargeKwh: energyJ / 3_600_000 });
     if (fuelL) add(piece, { fuelL });
   }
+  const quantumL = db.shipJumpDrive?.shipId.find(shipId)?.fuelL,
+    tank =
+      quantumL &&
+      shipPrefabBinding(db, shipId)?.doc.mounts.find((m) =>
+        isQuantumTankPart(m.component),
+      );
+  if (tank) add(tank.id, { quantumL });
   return contents;
 }
 
