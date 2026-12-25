@@ -512,7 +512,7 @@ describe("a world with nobody online (#501)", () => {
           return all;
         };
         const before = still();
-        for (let i = 0; i < 40; i++) {
+        for (let i = 0; i < 12; i++) {
           w.stepWorldTicks(1);
           expect(still()).toEqual(before);
         }

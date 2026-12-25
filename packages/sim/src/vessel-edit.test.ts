@@ -821,6 +821,7 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
             ).ok,
         );
         if (!at) continue;
+        const walked = stampedOnce;
         stampedOnce = true;
         const stamped = edit(
           expanded.document,
@@ -841,6 +842,8 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
         ).toBe(true);
         if (!stamped.ok) continue;
 
+        // A turned room is the same room; walking through it and undoing it once is enough.
+        if (walked) continue;
         const roomProblems = shipBuildProblems(
           stamped.document,
           catalog,

@@ -18,7 +18,12 @@ import { saveCharge, saveFuel, tanksOf } from "./ship-running";
 import { syncPowerLevels } from "./ship-power-level";
 import { syncFuel } from "./shown-figures";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
-import { VIEW_NAMES, answer, show } from "./view-scenario-test-support";
+import {
+  VIEW_NAMES,
+  answer,
+  comparing,
+  show,
+} from "./view-scenario-test-support";
 
 const TABLES = [
   "shipPlace",
@@ -35,14 +40,6 @@ const TABLES = [
 ] as const;
 const json = (value: unknown) =>
   JSON.stringify(value, (_key, v) => (typeof v === "bigint" ? `${v}n` : v));
-/** Views measure and check the clock for themselves, as before #512. */
-const withoutPlaces = (ctx: any) => ({
-  ...ctx,
-  db: Object.create(
-    ctx.db,
-    Object.fromEntries(TABLES.map((t) => [t, { value: undefined }])),
-  ),
-});
 /** Reports every row a view gets to see, by its content. */
 function watched(ctx: any, read: (row: string) => void) {
   const seen = <T>(row: T) => {
@@ -134,13 +131,11 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
         guestPower.push({ ...power[1], figures: json(theirs) });
       }
       for (const who of NAMES) {
-        const ctx = harness.viewContext(sessions[who].auth);
+        // Without the rows views measure and check the clock for themselves, as before #512.
+        const ask = comparing(harness.viewContext(sessions[who].auth), TABLES);
         for (const name of VIEW_NAMES) {
-          const now = answer(name, ctx);
-          if (
-            now !== answer(name, withoutPlaces(ctx)) ||
-            now.startsWith("threw")
-          )
+          const { now, same } = ask(name);
+          if (!same || now.startsWith("threw"))
             different.push(`${what}: ${name} for ${who}`);
           if (!seen.has(name)) seen.set(name, new Set());
           seen.get(name)!.add(now);

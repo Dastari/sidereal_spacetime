@@ -518,10 +518,11 @@ describe("paint", () => {
           (id) => ship(id, cut).built.layers,
         ),
       ),
-      names = new Set(layers.map(({ part }) => part));
+      names = new Set(layers.map(({ part }) => part)),
+      slots = new Set(layers.map(({ slot }) => slot));
     for (const theme of Object.keys(SHIP_THEMES) as ShipThemeId[]) {
       const { hull, rooms, parts } = shipStructurePaint(theme);
-      for (const { slot } of layers)
+      for (const slot of slots)
         for (const colours of [hull, rooms]) {
           expect(colours[slot], `${theme}:${slot}`).toHaveLength(3);
           for (const v of colours[slot]) {
