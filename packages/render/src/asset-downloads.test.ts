@@ -62,6 +62,7 @@ it("shows no amount and no speed for files out of the browser's cache", () => {
   downloads.end("/assets/crew/r1/body.glb", 300, 2000);
   wait(700);
   expect(downloads.state()).toEqual({
+    again: false,
     bytes: 0,
     total: undefined,
     rate: undefined,

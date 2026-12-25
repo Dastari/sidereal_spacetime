@@ -344,7 +344,15 @@ export function createResearchDesk(
         if (shown)
           for (const p of b.pieces) {
             const { id } = p.definition,
-              piece = row(PIECE, p.definition),
+              // Beside two buttons the material needs more than one line.
+              bill = clampLines(
+                ui,
+                `${needText(p.needs)}, ${workTime(view.make.takesMs)}`,
+                r.w - 64 - 40 - button - (p.order ? button + GAP : 0),
+                3,
+                14,
+              ).lines,
+              piece = row(PIECE + (bill.length - 1) * 18, p.definition),
               block = researchBlock(view, p.needs);
             if (p.order) {
               const at = { ...piece.button, x: piece.button.x - button - GAP };
@@ -378,16 +386,12 @@ export function createResearchDesk(
               size: 16,
               width: piece.w,
             });
-            drawText(
-              ui,
-              `${needText(p.needs)}, ${workTime(view.make.takesMs)}`,
-              piece.x,
-              piece.y + 44,
-              {
+            bill.forEach((text, i) =>
+              drawText(ui, text, piece.x, piece.y + 44 + i * 18, {
                 size: 14,
                 color: short(p.needs) ? palette.gold : palette.muted,
                 width: piece.w,
-              },
+              }),
             );
             drawButton(
               ui,

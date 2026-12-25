@@ -59,6 +59,7 @@ import {
 } from "../presentation-lod";
 import {
   createShipExhaust,
+  enginePoints,
   jetsFromLayout,
   prefabNozzleLayout,
   type ExhaustJet,
@@ -355,19 +356,20 @@ export async function loadRemoteExteriorPrototype(
       };
     }
   };
-  const bank = formationBank(
-    root,
-    () => fullParts,
-    part,
-    instanceParts,
-    proxy[0],
-  );
   let nozzles: Omit<ExhaustJet, "throttle">[] = [];
   try {
     nozzles = prefabNozzleLayout(resolved.doc, resolved.catalog);
   } catch (error) {
     console.warn("remote ship exhaust layout unavailable", error);
   }
+  const bank = formationBank(
+    root,
+    () => fullParts,
+    part,
+    instanceParts,
+    proxy[0],
+    enginePoints(scene, resolved.doc, nozzles, view.mapExhaust),
+  );
   return {
     nativeAccess: resolved,
     prepareProxy: bank.prepareProxy,

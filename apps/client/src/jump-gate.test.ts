@@ -173,6 +173,20 @@ it("shows the jump only to the people aboard, with the light at its real distanc
   expect(out?.before).toBeCloseTo(during!.before! + during!.length);
 });
 
+it("tells the scene which planets stand at the other end, as the server will show them (#1637)", () => {
+  const db = world(front);
+  for (const gate of db.visibleTransitGates.iter())
+    if (gate.gateId === "a") gate.destinationSystemId = ACUBENS.id;
+  const beyond = jumpGateScene(db)?.gates.find(({ id }) => id === "a")?.beyond;
+  expect(beyond).toMatchObject({ x: 5e7, y: 0 });
+  expect(beyond?.bodies?.map(({ id }) => id)).toEqual(
+    ACUBENS.bodies.map(({ id }) => id),
+  );
+  expect(beyond?.bodies).toContainEqual(
+    expect.objectContaining({ appearance: "ice-r026", radius: 38, seed: 117 }),
+  );
+});
+
 it("lets go of the autopilot before the gate takes the ship", async () => {
   const calls: string[] = [],
     db = world(front);

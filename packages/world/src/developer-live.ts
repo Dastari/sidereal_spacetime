@@ -17,7 +17,7 @@ import {
 import type world from "./index";
 import { isJumpDriveActivePhase } from "@sidereal/sim/jump-drive";
 import { resolveItemDefinition } from "@sidereal/sim/pinned-definitions";
-import { prefabById, WATCH_SHIPS } from "@sidereal/content/prefabs";
+import { prefabById } from "@sidereal/content/prefabs";
 import {
   isBackdrop,
   SHARED_SYSTEM_MAX_TOTAL_SHIPS,
@@ -115,14 +115,14 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { berthClaimOf, isShipClamped } from "./station-berths";
 import {
   clearControls,
-  peopleMayChange,
+  revisionInUse,
   placeOnStation,
   requireFree,
   returnToShip,
   stationKnownTo,
   writeStation,
 } from "./station-plan-host";
-import { partsMayChange } from "./station-parts";
+import { dropStationGunStores } from "./station-gun-stores";
 import { applyShipJumpDriveConfig } from "./jump-drive";
 import { isShipLockedInTransit, relocateShip } from "./transit-gate";
 import { stationStructureFor } from "./station-plans";
@@ -472,12 +472,9 @@ function moveShip(
   w.basis.push(id, here.map((p) => p.id).sort());
   return { did: "moved", kind: "ship", id, from, claimOf: left };
 }
-/** Designs a ship may have: those the game can issue, and the Watch's own. */
+/** Designs a ship may have: those the game can issue, the plans of the Watch among them. */
 const shipDesigns = () =>
-  [
-    ...prefabShipSpawners().map(({ prefabId }) => prefabId),
-    ...WATCH_SHIPS.map(({ id }) => id),
-  ].flatMap((id) => prefabById(id) ?? []);
+  prefabShipSpawners().flatMap(({ prefabId }) => prefabById(prefabId) ?? []);
 /** Two designs can share a name, such as an old and a new Wren. */
 const sharesName = (id: string, name: string) =>
   shipDesigns().some((p) => p.name === name && p.id !== id);
@@ -956,14 +953,12 @@ function editStation(
       w.warnings.push("Every player notices this");
   }
   if (after.planId !== planId || after.planRevision !== planRevision) {
-    const peopleOnly = peopleMayChange(w.ctx, host, after);
-    if (peopleOnly)
+    const other = revisionInUse(w.ctx, host, after),
+      peopleOnly = !!other?.peopleOnly;
+    if (other?.why) fail(other.why);
+    if (other && (other.used || peopleOnly))
       w.lines.push(
-        "Only the people change, so everybody aboard and every docked ship can stay",
-      );
-    else if (partsMayChange(w.ctx, host, after))
-      w.lines.push(
-        "All that stays is the same, so everybody aboard and every docked ship can stay",
+        `${peopleOnly ? "Only the people change" : "Nobody is in the way"}, so everybody aboard and every docked ship can stay`,
       );
     else {
       requireEmptyStation(w, host);
@@ -988,7 +983,7 @@ function editStation(
       w.warnings.push(
         peopleOnly
           ? "Everybody sees this station, and who is there meets the new people at once"
-          : "Everybody sees this station and will use the new layout on their next visit",
+          : "Everybody sees this station, and who is there is in the new layout at once",
       );
     }
     if (beforePlan?.id === plan.id)
@@ -1026,6 +1021,7 @@ function removeStation(w: Work, id: string): Effect {
   w.lines.push(`${host.name} goes away. Undo brings it back`);
   w.basis.push(id, String(host.revision));
   takeRows(w.ctx, w.operationId, rows);
+  dropStationGunStores(w.ctx, id);
   return { did: "gone", kind: "station", id };
 }
 function bringStationBack(w: Work, id: string, operationId: string): Effect {

@@ -31,7 +31,11 @@ import {
   stockedShelves,
   tradingPlanOf,
 } from "./station-economy";
-import { shipSupplies, type SupplyRow } from "@sidereal/sim/station-economy";
+import {
+  reserveOf,
+  shipSupplies,
+  type SupplyRow,
+} from "@sidereal/sim/station-economy";
 import {
   shipAmmoPrice,
   shipAmmoTypeOf,
@@ -210,7 +214,7 @@ export function ownShipRearm(ctx: Reader) {
 
 /** The ship ammunition in the shops of a station or on the shelves of a depot. A place with neither
  * gives as much as is paid for. */
-function ammoShelves(ctx: Context, stationId: string) {
+export function ammoShelves(ctx: Context, stationId: string) {
   const plan = tradingPlanOf(ctx, stationId);
   if (!plan) return undefined;
   const shelves = stockedShelves(ctx, stationId, plan).filter(
@@ -218,14 +222,22 @@ function ammoShelves(ctx: Context, stationId: string) {
   );
   return {
     stock: new Map(shelves.map((s) => [s.offer.definitionId, s.quantity])),
+    /** What the station's own guns may take: the last ones are for the ships that come. */
+    spare: new Map(
+      shelves.map((s) => [
+        s.offer.definitionId,
+        Math.max(0, s.quantity - reserveOf(s.offer.full)),
+      ]),
+    ),
     sell: (
       sold: ReadonlyMap<string, number>,
       actorId: string,
       ref: string,
       spent: bigint,
+      kind = "ship-rearm",
     ) =>
       moveStock(ctx, stationId, {
-        ...{ kind: "ship-rearm", actorId, ref, spent },
+        ...{ kind, actorId, ref, spent },
         moves: [...sold].map(([definitionId, n]) => {
           const { shop, offer } = shelves.find(
             (s) => s.offer.definitionId === definitionId,

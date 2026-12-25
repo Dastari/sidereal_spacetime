@@ -175,6 +175,7 @@ import OperatorRemoveFactoryLineReducer from "./operator_remove_factory_line_red
 import OperatorRemoveSystemFieldReducer from "./operator_remove_system_field_reducer";
 import OperatorRemoveWatchShipReducer from "./operator_remove_watch_ship_reducer";
 import OperatorReplacePrefabShipReducer from "./operator_replace_prefab_ship_reducer";
+import OperatorReplaceWatchShipReducer from "./operator_replace_watch_ship_reducer";
 import OperatorResetTestShipReducer from "./operator_reset_test_ship_reducer";
 import OperatorRestoreSentinelReducer from "./operator_restore_sentinel_reducer";
 import OperatorResyncItemDefinitionsReducer from "./operator_resync_item_definitions_reducer";
@@ -2297,6 +2298,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_remove_system_field", OperatorRemoveSystemFieldReducer),
   __reducerSchema("operator_remove_watch_ship", OperatorRemoveWatchShipReducer),
   __reducerSchema("operator_replace_prefab_ship", OperatorReplacePrefabShipReducer),
+  __reducerSchema("operator_replace_watch_ship", OperatorReplaceWatchShipReducer),
   __reducerSchema("operator_reset_test_ship", OperatorResetTestShipReducer),
   __reducerSchema("operator_restore_sentinel", OperatorRestoreSentinelReducer),
   __reducerSchema("operator_resync_item_definitions", OperatorResyncItemDefinitionsReducer),

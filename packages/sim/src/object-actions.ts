@@ -224,6 +224,8 @@ export interface ActionTarget {
   held?: boolean;
   /** Higher wins among unpointed near targets (e.g. airlock cycle over locker). */
   priority?: number;
+  /** Beside this one the way the character looks decides, and distance hardly counts. */
+  byFacing?: boolean;
 }
 export interface TargetChoice {
   id: string;
@@ -234,6 +236,8 @@ export interface TargetChoice {
 export const POINTER_M = 4;
 /** Metres that a thing straight behind the back counts as farther away. */
 const BEHIND_M = 1.2;
+/** The same where the way they look decides. */
+const TURNED_AWAY_M = 6;
 /** Another object must be this much better before the tooltip goes there. */
 const STAY_M = 0.35;
 
@@ -262,8 +266,11 @@ export function chooseActionTarget(input: {
   if (own) return { id: own.id, by: "near" };
   const held = targets.find((t) => t.held && t.usable);
   if (held) return { id: held.id, by: "held" };
+  const behindM = targets.some((t) => t.byFacing && t.usable)
+    ? TURNED_AWAY_M
+    : BEHIND_M;
   const cost = (t: ActionTarget) =>
-    t.distanceM + (BEHIND_M * (1 - Math.cos(t.bearing - facing))) / 2;
+    t.distanceM + (behindM * (1 - Math.cos(t.bearing - facing))) / 2;
   const prio = (t: ActionTarget) => t.priority ?? 0;
   let best: ActionTarget | undefined;
   for (const t of targets) {

@@ -262,6 +262,11 @@ const hangarRows = (db: Db, stationId: string) =>
   [...db.ownHangars.iter()].filter(
     (row) => row.stationId === stationId && inOwnHangar("pad", row.phase),
   );
+/** The ship stands in its own hangar, where there is nothing of space to see. */
+export const inHangar = (db: Db, shipId: string) =>
+  [...db.ownHangars.iter()].some(
+    (row) => row.shipId === shipId && inOwnHangar("pad", row.phase),
+  );
 /** The lock under this pad opens to the player. */
 export const opensHangar = (db: Db, stationId: string) => (padId: string) =>
   hangarRows(db, stationId).some(({ berthId }) => berthId === padId);

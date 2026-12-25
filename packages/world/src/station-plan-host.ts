@@ -19,6 +19,7 @@ import {
   withoutPenetratedObstacles,
 } from "@sidereal/sim/construction-collision";
 import {
+  readStationDeckId,
   STATION_BODY_RADIUS_M,
   stationDeckElevation,
   wingToStation,
@@ -26,10 +27,15 @@ import {
 import { shuttleStop } from "@sidereal/sim/station-shuttle";
 import { freeStationSpot } from "@sidereal/sim/station-walk";
 import {
-  inWayOfNewPeople,
+  inUse,
   onlyPeopleDiffer,
-} from "@sidereal/sim/station-people-change";
+  whyNotInUse,
+  type StationUse,
+} from "@sidereal/sim/station-in-use";
+import { lineObstacles } from "@sidereal/sim/factory-line-designs";
 import { shipToWorld } from "@sidereal/sim/eva";
+import { readGroundPlacement } from "@sidereal/sim/ground-placement";
+import { worldToStation } from "@sidereal/sim/station-docking";
 import { activeCharacterFor } from "./active-character";
 import { clearAim } from "./combat";
 import { isDead } from "./combat-damage";
@@ -43,14 +49,21 @@ import {
 } from "./ship-operator";
 import { saveCharacter } from "./character-place";
 import type { StepOver } from "./crew-stance";
-import { stationFrame, stationPeople, stationPlace } from "./station-visit";
+import { layoutOf } from "./factory-floor-space";
+import {
+  ALL_HANGARS,
+  stationFrame,
+  stationPeople,
+  stationPlace,
+} from "./station-visit";
+import { shipPrefabBinding } from "./ship-logic";
+import { shipMotionsIn } from "./ship-motion";
 import {
   hangarStairM,
   settleOnStation,
   stationPassages,
 } from "./station-passages";
 import { hangarOf, padUnder } from "./station-hangars";
-import { partsMayChange } from "./station-parts";
 import {
   findPublishedStationBlueprint,
   stationStructureFor,
@@ -111,8 +124,85 @@ export function placeStation(
   });
 }
 type Placed = Omit<Host, "revision" | "updatedMicros">;
-/** Both layouts, when a station stays where it is and gets nothing but other people. */
-function otherPeopleOnly(db: Context["db"], old: Placed, next: Placed) {
+/** What lies on the floors of a station: crates and piles, those in an own hangar too. */
+function* thingsOnFloor({ db }: Context, stationId: string) {
+  for (const box of db.inventoryContainer?.by_ship.filter(stationId) ?? []) {
+    const binding = db.storageBinding.containerId.find(box.id),
+      lies = binding && readGroundPlacement(binding.placementId),
+      deck = lies?.version === 2 && readStationDeckId(lies.deckId);
+    if (deck) yield { deck: deck.deck, x: box.localX, y: box.localY };
+  }
+  for (const pile of db.salvageContainer?.by_ship.filter(stationId) ?? []) {
+    const deck = readStationDeckId(pile.deckId);
+    if (deck) yield { deck: deck.deck, x: pile.x, y: pile.y };
+  }
+}
+/** Who and what keeps a station from being empty. A ship that was let go flies by itself, and its
+ * claim ends once it is away. */
+function stationUse(ctx: Context, old: Placed): StationUse {
+  const { db } = ctx,
+    at = (body: { x: number; y: number }) => {
+      const [x, y] = worldToStation(old, [body.x, body.y]);
+      return { x, y };
+    },
+    shipName = (id: string) => db.ship.id.find(id)?.name || "A ship",
+    claims = [
+      ...(db.stationBerthClaim?.by_station.filter(old.stationId) ?? []),
+    ].filter(({ phase }) => phase !== "departing"),
+    // The clamps have these. The others fly.
+    clamped = new Set(
+      claims
+        .filter(({ phase }) => phase !== "hold" && phase !== "assigned")
+        .map(({ shipId }) => shipId),
+    );
+  return {
+    people: [...stationPeople(ctx, old.stationId, ALL_HANGARS)].map(
+      ({ body, visit, deck, x, y }) => ({
+        ...{ name: body.name, deck, x, y },
+        link: visit.linkId || undefined,
+      }),
+    ),
+    outside: [
+      ...[...(db.evaBody?.iter() ?? [])]
+        .filter(({ systemId }) => systemId === old.systemId)
+        .map((body) => ({
+          name: db.character.id.find(body.characterId)?.name ?? "Somebody",
+          ...at(body),
+        })),
+      ...[...shipMotionsIn(db, old.systemId)]
+        .filter(({ shipId }) => !clamped.has(shipId))
+        .map((motion) => ({
+          name: shipName(motion.shipId),
+          ...at(motion),
+          reachM: shipPrefabBinding(db, motion.shipId)?.eva.radiusM,
+        })),
+    ],
+    things: [...thingsOnFloor(ctx, old.stationId)],
+    ships: claims.map(({ shipId, berthId, wantedBerthId }) => ({
+      name: shipName(shipId),
+      berth: berthId || wantedBerthId,
+    })),
+    lines: [...(db.factoryLine?.by_instance.filter(old.stationId) ?? [])].map(
+      (line) => ({
+        name: line.name,
+        deck: readStationDeckId(line.deckId)?.deck ?? 0,
+        corners: lineObstacles(line.id, layoutOf(line.layoutJson).layout, [
+          line.x,
+          line.y,
+        ]).flatMap(({ vertices }) => vertices),
+      }),
+    ),
+  };
+}
+/**
+ * Whether a station that stays where it is can get another revision now. `why`: what is in the way.
+ * Undefined: it moves, or becomes another station, and then nobody may be there.
+ */
+export function revisionInUse(
+  ctx: Context,
+  old: Placed,
+  next: Placed,
+): { peopleOnly: boolean; used: boolean; why?: string } | undefined {
   if (
     old.planId !== next.planId ||
     old.planRevision === next.planRevision ||
@@ -122,25 +212,15 @@ function otherPeopleOnly(db: Context["db"], old: Placed, next: Placed) {
     old.heading !== next.heading
   )
     return undefined;
-  const before = stationStructureFor(db, old),
-    after = stationStructureFor(db, next);
-  return before && after && onlyPeopleDiffer(before, after)
-    ? { before, after }
-    : undefined;
-}
-/** True when a new revision has only other people, and may come while the station is in use. Fails
- * when somebody aboard is where a new person will be. */
-export function peopleMayChange(ctx: Context, old: Placed, next: Placed) {
-  const both = otherPeopleOnly(ctx.db, old, next);
-  if (!both) return false;
-  for (const { body, deck, x, y } of stationPeople(ctx, old.stationId)) {
-    const who = inWayOfNewPeople(both.before, both.after, { deck, x, y });
-    if (who)
-      fail(
-        `${body.name} is where ${who} will be. They have to step aside first`,
-      );
-  }
-  return true;
+  const before = stationStructureFor(ctx.db, old),
+    after = stationStructureFor(ctx.db, next);
+  if (!before || !after) return undefined;
+  const use = stationUse(ctx, old);
+  return {
+    peopleOnly: onlyPeopleDiffer(before, after),
+    used: inUse(use),
+    why: whyNotInUse(before, after, use),
+  };
 }
 /** The one check and write of a station's place, plan and stage. The caller has the right to it. */
 export function writeStation(ctx: Context, args: Placed) {
@@ -161,10 +241,11 @@ export function writeStation(ctx: Context, args: Placed) {
   )
     fail("Station ID is already used by a ship");
   const old = db.stationPlanHost.stationId.find(args.stationId);
+  const other = old && revisionInUse(ctx, old, args);
+  if (other?.why) fail(other.why);
   const moved =
     old &&
-    !peopleMayChange(ctx, old, args) &&
-    !partsMayChange(ctx, old, args) &&
+    !other &&
     (old.planId !== args.planId ||
       old.planRevision !== args.planRevision ||
       old.systemId !== args.systemId ||

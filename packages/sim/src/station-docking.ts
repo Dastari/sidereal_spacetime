@@ -61,6 +61,8 @@ export const STATION_DOCKING = {
   cargoGapM: 5,
   /** The clamps hold the ship still, then the collar needs this long to extend or retract (s). */
   collarSeconds: 2.5,
+  /** How a landing pad moves with its ship. */
+  pad: PAD,
   /** Clamped motion: average speed and time limits (m/s, s). */
   clampSpeedMs: 2,
   clampMinSeconds: 2,

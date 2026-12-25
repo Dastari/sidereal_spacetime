@@ -2220,7 +2220,7 @@ describe("landing pad with a hangar for each ship", () => {
     expect(claim).toMatchObject({ phase: "docked" });
     // Nobody is built in.
     const b = f.install(2, { x: 26, y: -2, heading: 0 });
-    expect(() => place(2)).toThrow("is where Landing bay 1 will be");
+    expect(() => place(2)).toThrow("floats where Landing bay 1 will be");
     f.db.shipWorldMotion.shipId.update({
       ...f.db.shipWorldMotion.shipId.find(b.shipId),
       ...{ x: 5000, y: 5000 },
@@ -2230,7 +2230,7 @@ describe("landing pad with a hangar for each ship", () => {
     expect(f.claim(a)).toEqual(claim);
     // A ship below keeps its hangar.
     expect(moorShip(f.context(b.owner), host(), b.shipId, b.id)).toBe("P1");
-    expect(() => place(1)).toThrow("is at berth P1");
+    expect(() => place(1)).toThrow("is docked at");
     f.db.stationBerthClaim.shipId.delete(b.shipId);
     place(1);
     expect(f.claim(a)).toEqual(claim);

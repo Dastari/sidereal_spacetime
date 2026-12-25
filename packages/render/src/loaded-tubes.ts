@@ -6,6 +6,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import { SHIP_GUN_FOOT_M } from "./gun-kit/pieces";
+import { buildWhenQuiet } from "./shader-keeping";
 import { setMeshRole } from "./mesh-roles";
 
 /** A launcher of a ship that is not full. */
@@ -112,6 +113,14 @@ export function createEmptyTubes(scene: Scene) {
     count = 0,
     shown = 0;
   const at = new Matrix();
+  buildWhenQuiet(scene, () => {
+    if (mesh) return [mesh];
+    data = Float32Array.from(Matrix.IdentityReadOnly.asArray());
+    mesh = hole(scene);
+    mesh.thinInstanceSetBuffer("matrix", data, 16, false);
+    mesh.setEnabled(false);
+    return [mesh];
+  });
   return {
     begin() {
       count = 0;

@@ -234,6 +234,7 @@ import {
   createDockingCommands,
   dockingPanel,
   hangarPanelAt,
+  inHangar,
   opensHangar,
   hatchesIntoStation,
   stationDockingScene,
@@ -348,6 +349,8 @@ import {
   spaceTips,
   weaponStorageTips,
 } from "./ship-tips";
+import { stationGunTips } from "./station-gun-tips";
+import { gunsOfStation } from "@sidereal/sim/ship-ammo-store";
 import { stationThingText } from "@sidereal/content/station-things";
 import {
   beamForScene,
@@ -671,7 +674,6 @@ export default function App({
   // Legacy stock-ship inspection catalog is retired with its assets (see below).
   const [equipmentCatalog] = useState<EquipmentCatalog>();
   const appearanceWrites = useRef(Promise.resolve());
-  const [rendererFailed, setRendererFailed] = useState(false);
   const [status, setStatus] = useState("connecting"),
     [error, showError] = useState("");
   const [errorNote] = useState(() =>
@@ -833,7 +835,11 @@ export default function App({
     [],
   );
   useEffect(() => {
-    renderModulePreloader.preload();
+    // From here on the way in waits for the server and not for the program.
+    void renderModulePreloader.load().then(
+      () => loadProgress.end("program"),
+      () => undefined,
+    );
   }, []);
   const movementControl = useRef<ReturnType<
     typeof createMovementControl<DbConnection>
@@ -2546,6 +2552,7 @@ export default function App({
           cells: aboardHere(c.db.ownShipVoxelDamage.iter()),
           rooms: aboardHere(c.db.ownShipAtmosphere.iter()),
           routes: aboardHere(c.db.ownShipServiceRoutes.iter()),
+          grid: shipPower,
           at: actorShipLocalPos(c.db, ship.id),
         })
       : [];
@@ -3273,7 +3280,12 @@ export default function App({
     },
     rescue:
       c && ready && actor?.connected && actor.shipId && !evaBody && !stationHere
-        ? rescueState(c.db, actor.shipId, !!gameShipAccess)
+        ? rescueState(
+            c.db,
+            actor.shipId,
+            !!gameShipAccess,
+            evaModelOfDocument(constructionInstance?.documentJson)?.entries,
+          )
         : undefined,
     struck: ownStruck,
     shipHud: actor?.shipId
@@ -3654,7 +3666,9 @@ export default function App({
       });
       const outside = c.db.visibleShipDescriptions.shipId.find(evaShipPose.id);
       const weaponBoxes = weaponStorageTips({
-        containers: c.db.ownReachableCargoContainers.iter(),
+        containers: [...c.db.ownReachableCargoContainers.iter()].filter(
+          (row) => !gunsOfStation(row.placedObjectId),
+        ),
         ship:
           outside &&
           publishedExteriorModels(
@@ -3662,6 +3676,11 @@ export default function App({
             outside.appearanceRevision,
           )?.ship,
         at: { x: evaView.localX, y: evaView.localY },
+      });
+      const stationGuns = stationGunTips({
+        containers: c.db.ownReachableCargoContainers.iter(),
+        stations: stationRows,
+        ship: evaShipPose,
       });
       return {
         near: [
@@ -3685,10 +3704,13 @@ export default function App({
             },
           }),
           ...weaponBoxes,
+          ...stationGuns,
           ...salvage,
         ],
         object: (id) =>
-          [...weaponBoxes, ...salvage].find((item) => item.id === id),
+          [...weaponBoxes, ...stationGuns, ...salvage].find(
+            (item) => item.id === id,
+          ),
         actor: { pose: "space", dead },
         at: { x: evaView.localX, y: evaView.localY },
       };
@@ -3816,6 +3838,8 @@ export default function App({
             logicRows,
           ),
         shipId: logicShipId,
+        foreign: !!prefabShip && !ownsCurrentShip && !gameShipAccess,
+        byFacing: playerControls.device === "gamepad",
         containers: [...c.db.ownReachableCargoContainers.iter()].filter(
           (row) =>
             !row.parentItemId &&
@@ -3907,9 +3931,10 @@ export default function App({
       : undefined;
   })();
   const dockedAtStation = !!heldBerth;
-  // Whoever takes the helm of a docked ship finds the way out of the berth at once.
+  // Whoever takes the helm of a docked ship finds the way out of the berth at once. In an own hangar
+  // there is no space to look into first.
   const heldStation =
-    seated && !interior && c && ship
+    seated && c && ship && (!interior || inHangar(c.db, ship.id))
       ? c.db.ownStationBerth.shipId.find(ship.id)?.stationId
       : undefined;
   useEffect(() => {
@@ -4717,7 +4742,9 @@ export default function App({
   /** With a weapon up the pointer aims, and from the outside view it only looks. */
   const pointerAsks = () => {
     const { uiState } = live.current;
-    return uiState.seated ? !!uiState.interior : !uiState.combat?.enabled;
+    if (uiState.seated) return !!uiState.interior;
+    // Where the mouse lies means nothing to somebody with a controller in their hands.
+    return !uiState.combat?.enabled && playerControls.device !== "gamepad";
   };
   const readTip = () => {
     // The window of a talk has the keys, and stands where the tooltip would.
@@ -6459,10 +6486,10 @@ export default function App({
       })
       .catch((e) => {
         if (lifecycle.disposed) return;
-        setError(String(e));
+        // The entry screen says it, with a button to try again.
+        setError(failureText(String(e), downloads.state().failed));
         setLoadFailure(String(e));
         console.error("Renderer initialization failed", e);
-        setRendererFailed(true);
       });
     return () => {
       const ownedGui = lifecycle.gui;
@@ -6508,46 +6535,6 @@ export default function App({
   useEffect(() => {
     if (worldReady) view.current?.prepareVessel(boarding?.ahead);
   }, [boardingKey, worldReady, loadedSceneKey]);
-  useEffect(() => {
-    if (!rendererFailed || !canvas.current) return;
-    const element = canvas.current;
-    const draw = () => {
-      element.width = element.clientWidth;
-      element.height = element.clientHeight;
-      const ctx = element.getContext("2d");
-      if (!ctx) return;
-      ctx.fillStyle = "#091a30";
-      ctx.fillRect(0, 0, element.width, element.height);
-      ctx.fillStyle = "#eff6ff";
-      ctx.font = "700 24px Rajdhani, sans-serif";
-      ctx.fillText(
-        "The graphics renderer could not start.",
-        24,
-        70,
-        element.width - 48,
-      );
-      ctx.font = '16px "Fira Sans", sans-serif';
-      ctx.fillText(
-        "Enable WebGL, then click here or press Enter to retry.",
-        24,
-        110,
-        element.width - 48,
-      );
-    };
-    const retry = () => location.reload();
-    const key = (event: KeyboardEvent) => {
-      if (event.key === "Enter") retry();
-    };
-    draw();
-    element.addEventListener("click", retry);
-    element.addEventListener("keydown", key);
-    window.addEventListener("resize", draw);
-    return () => {
-      element.removeEventListener("click", retry);
-      element.removeEventListener("keydown", key);
-      window.removeEventListener("resize", draw);
-    };
-  }, [rendererFailed]);
   // Aboard somebody else's ship another room has been seen (#493).
   useEffect(() => {
     if (acceptedInterior && installedSceneKey.current === sceneKey)
@@ -8364,7 +8351,6 @@ export default function App({
     loadedSceneKey,
     worldReady,
     shownStation,
-    rendererFailed,
     onPresentation,
     canvasElement,
   ]);

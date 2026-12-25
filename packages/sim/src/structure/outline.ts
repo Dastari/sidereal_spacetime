@@ -53,6 +53,35 @@ export function curveAt(outline: readonly Pt2[], i: number) {
     last: i === to || plate(i + 1) !== plate(i),
   };
 }
+/** The number of every side, for all that is chosen by it. The sides that a changed hull
+ * has kept from its plan (`base`) keep the plan's numbers too, so that nothing on them
+ * changes when a room is added elsewhere. A new side gets one that differs from both of
+ * its neighbours by more than a multiple of three; its seed is its place. */
+export function sideNumbers(
+  outline: readonly Pt2[],
+  base?: readonly Pt2[],
+): { nr: number; seed: string }[] {
+  const n = outline.length;
+  if (!base) return outline.map((_, i) => ({ nr: i, seed: String(i) }));
+  const near = (p: Pt2, q: Pt2) =>
+      Math.abs(p[0] - q[0]) < 1e-6 && Math.abs(p[1] - q[1]) < 1e-6,
+    out = outline.map((a, i) =>
+      base.findIndex(
+        (p, k) =>
+          near(p, a) &&
+          near(base[(k + 1) % base.length]!, outline[(i + 1) % n]!),
+      ),
+    );
+  return out.map((nr, i) => {
+    if (nr >= 0) return { nr, seed: String(nr) };
+    const beside = [out[(i + n - 1) % n]!, out[(i + 1) % n]!];
+    let own = base.length;
+    while (beside.some((k) => k >= 0 && k % 3 === own % 3)) own++;
+    out[i] = own;
+    const [a, b] = [outline[i]!, outline[(i + 1) % n]!];
+    return { nr: own, seed: `${a[0]},${a[1]}-${b[0]},${b[1]}` };
+  });
+}
 export const holds = (outline: readonly Pt2[], x: number, y: number) => {
   let odd = false;
   outline.forEach(([ax, ay], i) => {

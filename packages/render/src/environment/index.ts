@@ -7,8 +7,10 @@ import {
 } from "@sidereal/sim/space-background";
 import {
   createReviewedSystemBodies,
+  type ArrivalAhead,
   isReviewedSystemBody,
 } from "./reviewed-system-bodies";
+import { createGlassShaders } from "../transmission-lifecycle";
 import { orientStellarLight } from "./yellow-star-runtime";
 import { createNativeIceLODRuntime } from "./native-ice-lod-runtime";
 import { createNativeVolcanicLODRuntime } from "./native-volcanic-lod-runtime";
@@ -251,6 +253,7 @@ export function createSpaceEnvironment(
         nebula,
         violet,
       });
+  const glassShaders = createGlassShaders(scene);
   let jumpCovers = false;
   const tints = { tint: new Vector3(), tint2: new Vector3(), gas: 0 };
   const fog = workshop ? undefined : createFogVolume(scene, root);
@@ -735,6 +738,8 @@ export function createSpaceEnvironment(
         ? root.position
         : reviewedSystem.bodyPosition(id);
     },
+    /** The sky of a jump, a shader at a time. True when it is all there. */
+    prepareJump: () => jumpSky?.prepare() ?? true,
     /** Nothing of ordinary space is in the picture; hide what is left behind (#248). */
     get jumpCovers() {
       return jumpCovers;
@@ -789,6 +794,10 @@ export function createSpaceEnvironment(
       viewHalfExtent?: number;
       transitSpeed?: number;
       transitArrival?: { x: number; y: number };
+      /** The other end of a gate the ship is at, or of the jump that began. */
+      beyond?: ArrivalAhead;
+      /** The game is loaded: time to build what comes later. */
+      quiet?: boolean;
       heading?: number;
       dustParallax?: boolean;
       deckDust?: boolean;
@@ -858,16 +867,13 @@ export function createSpaceEnvironment(
       );
       jumpCovers = !!jumped?.covers;
       planetGlow.intensity = GLOW * (jumped?.bodies ?? 1);
-      if (jumped && !jumped.bodies && !jumped.building)
-        options = {
-          ...options,
-          // Those in the plane of the ships are not under the sheet.
-          bodies: jumpCovers
-            ? []
-            : options.bodies.filter((body) => !belowJumpSheet(body)),
-        };
-      else if (jumpCovers)
-        options = { ...options, bodies: options.bodies.filter(belowJumpSheet) };
+      // Nothing is seen of these, but they stay, and those of the new system are built behind the walls:
+      // when they come into the picture their shaders are there.
+      const unseen = (body: SpaceBodyState) =>
+        !!jumped &&
+        (belowJumpSheet(body)
+          ? !jumped.bodies && !jumped.building
+          : jumped.covers);
       visibleBodyIds.clear();
       for (let i = 0; i < options.bodies.length; i++)
         visibleBodyIds.add(options.bodies[i].id);
@@ -880,7 +886,8 @@ export function createSpaceEnvironment(
         }
       const rangePlane = updateBodyRangePlane(scene.activeCamera, farPlane);
       const star = options.bodies.find(
-        (body) => body.appearance === "yellow-main-sequence-r013",
+        (body) =>
+          body.appearance === "yellow-main-sequence-r013" && !unseen(body),
       );
       if (star && primaryLight) {
         tempStarPos.set(star.x - options.x, star.height, -(star.y - options.y));
@@ -888,11 +895,9 @@ export function createSpaceEnvironment(
       }
       if (primaryLight) primaryLight.direction.negateToRef(light).normalize();
       wallLight.update(jumped?.light);
-      const arrival = arrivalPreload(
-        options,
-        options.transitArrival,
-        options.transitSpeed,
-      );
+      const arrival: ArrivalAhead | undefined =
+        arrivalPreload(options, options.transitArrival, options.transitSpeed) ??
+        options.beyond;
       reviewedSystem.update(
         options.bodies,
         options,
@@ -902,7 +907,10 @@ export function createSpaceEnvironment(
         options.planetsEnabled !== false,
         rotationAge,
         arrival,
+        unseen,
       );
+      if (options.quiet)
+        glassShaders(options.beyond && reviewedSystem.aheadReady ? "gate" : "");
       const blend = 1 - Math.exp(-Math.min(options.dt, 0.1) * 18);
       for (const body of options.bodies) {
         if (isReviewedSystemBody(body)) continue;
@@ -958,7 +966,8 @@ export function createSpaceEnvironment(
           setBodyRenderEnabled(entry?.node, false);
           continue;
         }
-        setBodyRenderEnabled(entry?.node, true);
+        const seen = !unseen(body);
+        setBodyRenderEnabled(entry?.node, seen);
         const lod: PlanetLOD =
           body.kind === "planet" || body.kind === "asteroid"
             ? planetLOD(projected, entry?.lod)
@@ -984,6 +993,7 @@ export function createSpaceEnvironment(
         }
         entry ??= add(body, lod);
         if (!entry) continue;
+        if (!seen) setBodyRenderEnabled(entry.node, false);
         if (entry.lodRuntime) {
           const changedLOD = entry.lodRuntime.updateLOD(lod, projected);
           entry.lod = lod;
