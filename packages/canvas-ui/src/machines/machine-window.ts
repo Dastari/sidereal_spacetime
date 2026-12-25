@@ -574,7 +574,7 @@ export function createMachineWindow(
       if (!v.carried.length) {
         drawText(
           ui,
-          many(v) ? "None of these parts" : `No ${names}`,
+          v.inputs.length > 1 ? "None of these goods" : `No ${names}`,
           r.x,
           y + 4,
           {

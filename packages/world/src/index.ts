@@ -2487,13 +2487,14 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       captainOf = (id: string) => captains.find((c) => c.ordered(id));
     const autopilot: typeof orders = captains.length
       ? {
-          ordered: (id) => !!captainOf(id) || !!orders?.ordered(id),
-          holdsField: (id) => !!orders?.holdsField(id),
+          ordered: (id) => !!captainOf(id) || orders.ordered(id),
+          holdsField: (id) => orders.holdsField(id),
+          leftAlone: orders.leftAlone,
           steer: (ship, definition, inField) => {
             const captain = captainOf(ship.shipId);
             return captain
               ? captain.steer(ship, definition)
-              : orders?.steer(ship, definition, inField);
+              : orders.steer(ship, definition, inField);
           },
         }
       : orders;

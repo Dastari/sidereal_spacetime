@@ -703,7 +703,7 @@ export function createObjectDetailsUI(
       if (
         state.target &&
         !short &&
-        TARGET_TOP + TOP + contentH + tail > floor
+        TARGET_TOP + TOP + contentH + tail > floor - 4
       ) {
         content = facts(true);
         contentH = measure(width, content);

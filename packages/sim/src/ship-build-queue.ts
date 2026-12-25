@@ -884,9 +884,42 @@ export function repairQueueSteps(
 }
 
 const UNTIMED = { units: 0, trips: 0, workSeconds: 0, durationMicros: "0" };
-/** Drones carry the material of a repair in the same loads as for building (#1469): plates one by one,
- * a finished part in a few loads, and whatever goes into a machine by the 10 kg. To be done again when
- * the bills change. */
+/** How long a step takes with the material it has now. Drones carry the material of a repair in the same
+ * loads as for building (#1469): plates one by one, a finished part in a few loads, and whatever goes
+ * into a machine by the 10 kg. To be done again when the bill of a step changes. */
+export function timeStep(
+  step: BuildQueueStep,
+  catalog: PrefabComponentCatalog,
+  drone: BuildDroneSpec,
+  droneCount: number,
+  /** The drones have worked so long already. */
+  workUsed: number,
+  fleet?: readonly DroneSpec[],
+): BuildQueueStep {
+  const { materialBill: bill, repair } = step;
+  const units =
+    repair?.kind === "component" && !Object.keys(bill).some(shipPart)
+      ? Object.values(bill).reduce(
+          (sum, n) => sum + Math.ceil(n / RAW_PART_BUNDLE_KG),
+          0,
+        )
+      : stepHaulItems(
+          bill,
+          { goesIn: [], comesOut: [], moves: [] },
+          {},
+          catalog,
+        );
+  const { durationMicros, ...work } = stepDurationMicros(
+    units,
+    drone,
+    droneCount,
+    workUsed,
+    step.distanceM,
+    fleet,
+  );
+  return { ...step, units, ...work, durationMicros: durationMicros.toString() };
+}
+
 export function timeRepairSteps(
   steps: readonly BuildQueueStep[],
   catalog: PrefabComponentCatalog,
@@ -896,35 +929,9 @@ export function timeRepairSteps(
 ): BuildQueueStep[] {
   let workUsed = 0;
   return steps.map((step) => {
-    const { materialBill: bill, repair } = step;
-    const units =
-      repair?.kind === "component" && !Object.keys(bill).some(shipPart)
-        ? Object.values(bill).reduce(
-            (sum, n) => sum + Math.ceil(n / RAW_PART_BUNDLE_KG),
-            0,
-          )
-        : stepHaulItems(
-            bill,
-            { goesIn: [], comesOut: [], moves: [] },
-            {},
-            catalog,
-          );
-    const { workSeconds, durationMicros, trips } = stepDurationMicros(
-      units,
-      drone,
-      droneCount,
-      workUsed,
-      step.distanceM,
-      fleet,
-    );
-    workUsed += workSeconds;
-    return {
-      ...step,
-      units,
-      trips,
-      workSeconds,
-      durationMicros: durationMicros.toString(),
-    };
+    const timed = timeStep(step, catalog, drone, droneCount, workUsed, fleet);
+    workUsed += timed.workSeconds;
+    return timed;
   });
 }
 

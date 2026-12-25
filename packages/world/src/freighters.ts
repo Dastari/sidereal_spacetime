@@ -21,6 +21,7 @@ import {
 } from "@sidereal/content/shop-economy";
 import { SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
 import { shopOffers, STATION_SHOPS } from "@sidereal/content/station-shops";
+import { ROCK_ROOM_M } from "@sidereal/sim/autopilot";
 import {
   arrivesInS,
   FREIGHTER,
@@ -44,7 +45,7 @@ import {
 import { stationToWorld } from "@sidereal/sim/station-docking";
 import { stationHullModel } from "@sidereal/sim/station-hull";
 import type { Cargo } from "@sidereal/sim/station-economy";
-import { rockInCircle } from "./asteroid-fields";
+import { rockInCircle, rocksOnTheWay } from "./asteroid-fields";
 import { isShipDestroyed } from "./combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
@@ -56,7 +57,6 @@ import {
   type Players,
   playersIn,
   removeShip,
-  rocksOnTheWay,
   slowWreck,
 } from "./pirate-ships";
 import { installPrefabShip, prepareShipDesign } from "./prefab-ship-authority";
@@ -80,7 +80,6 @@ import { isShipClamped } from "./station-berths";
 import { delayDelivery, deliveriesOf, loseDelivery } from "./station-economy";
 import { markStationAttack } from "./station-defence";
 import { stationStructureFor } from "./station-plans";
-import { AUTOPILOT } from "./ship-autopilot";
 import { periodStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -192,7 +191,7 @@ function wayOf(db: Db, host: Host, course: Course) {
       gate = row;
   if (!gate) return;
   const far = apart(gate, course.to) || 1,
-    out = (AUTOPILOT.gateM + FREIGHTER.clearanceM) / far;
+    out = FREIGHTER.gateM / far;
   return freighterWay(
     {
       x: gate.x + (course.to.x - gate.x) * out,
@@ -232,7 +231,14 @@ export function freightersAtTheHelm(ctx: Context) {
             ship,
             goal,
             [
-              ...rocksOnTheWay(db, ship, goal, wide),
+              ...rocksOnTheWay(
+                db,
+                ship.systemId,
+                ship,
+                goal,
+                CAPTAIN.seesM,
+                wide + ROCK_ROOM_M,
+              ),
               ...(course ? [course.station] : []),
             ],
             wide,

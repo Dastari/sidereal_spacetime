@@ -7,6 +7,8 @@
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import {
   guidance,
+  pastRocks,
+  ROCK_ROOM_M,
   routeLeg,
   type RouteMotion,
   type RouteObstacle,
@@ -36,8 +38,6 @@ export const CAPTAIN = {
   fightM: 230,
   patrolM: 350,
   patrolThrottle: 0.5,
-  /** Room between its hull and a rock that it flies round. */
-  rockRoomM: 10,
   /** One volley, then a pause. A computer that never lets go of the trigger breaks the helm of a
    * small ship within a second, before a person can do anything. */
   burstS: 0.4,
@@ -179,15 +179,7 @@ export const roundRocks = (
   goal: Fix,
   rocks: readonly RouteObstacle[],
   shipRadiusM: number,
-): Fix | undefined =>
-  routeLeg(
-    from,
-    goal,
-    rocks.map(({ x, y, radius }) => ({
-      ...{ x, y },
-      radius: radius + shipRadiusM + CAPTAIN.rockRoomM,
-    })),
-  );
+): Fix | undefined => routeLeg(from, goal, pastRocks(rocks, shipRadiusM));
 /** Nose on the other ship and at this distance from it. With a rock in the way it flies round: to where
  * it sees that ship again, not only up to the rock. */
 export function facePast(
@@ -205,7 +197,7 @@ export function facePast(
     const beside = Math.hypot(target.x - rock.x, target.y - rock.y) - 1;
     return (
       wayClearOf(ship, target, rock) <
-      Math.min(rock.radius + CAPTAIN.rockRoomM, Math.max(rock.radius, beside))
+      Math.min(rock.radius + ROCK_ROOM_M, Math.max(rock.radius, beside))
     );
   });
   let way: Fix | undefined;

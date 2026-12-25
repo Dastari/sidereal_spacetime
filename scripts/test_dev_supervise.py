@@ -472,6 +472,7 @@ class InstallerTests(unittest.TestCase):
                             'Environment=SIDEREAL_SUPERVISOR_UNIT=%n', 'WantedBy=multi-user.target'):
                 self.assertIn(setting + '\n', text, (unit, setting))
         self.assertIn('TimeoutStopSec=90\n', database)
+        self.assertIn('MemorySwapMax=0\n', database, 'read back from swap, the world stands still')
         self.assertEqual(self.calls().count('daemon-reload'), 1)
         self.assertEqual([call for call in self.calls() if call.startswith('enable')], [f'enable {unit}' for unit in UNITS])
         self.assertFalse(any(call.startswith(('start', 'restart', 'stop')) for call in self.calls()), 'installing starts nothing')

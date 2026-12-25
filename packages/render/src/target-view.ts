@@ -37,11 +37,13 @@ const EVERY_MS: Readonly<Record<string, number>> = {
 };
 /** The meshes of a target change when parts of it load or break. */
 const LIST_MS = 1000;
-/** How much of the sphere has to fit in: ships and stations are longer than high, and gates have a front. */
+/** How much of the sphere has to fit in: ships and stations are longer than high, also when the
+ * bow points away from the eye; gates have a front, and a crate fills more than its sphere. */
 const ROOM: Readonly<Record<string, number>> = {
-  ship: 0.72,
+  ship: 0.88,
   station: 0.7,
   gate: 1.2,
+  salvage: 1.4,
 };
 const FOV = 0.5,
   /** From above at an angle, so roofs and flanks are both in the picture. */

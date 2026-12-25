@@ -20,6 +20,8 @@ export const FREIGHTER = {
   spareS: 20,
   /** Free space it leaves to the station, beyond both hulls. */
   clearanceM: 60,
+  /** Its way begins this far from the middle of the jump gate, clear of every kind of gate. */
+  gateM: 390,
   /** A player this near wakes it, and nobody may be so near that they see it appear. */
   callM: 1800,
   outOfSightM: 600,
