@@ -1641,7 +1641,8 @@ function pilotsShip(
  * it is the last solve that changed something, so the row changes only with its figures and the
  * view does not run at every step (#512). */
 export function ownShipPower(ctx: ReadContext) {
-  const { ids, actors } = readableShipsWithActors(ctx);
+  const { ids, actors } = readableShipsWithActors(ctx),
+    owned = ownedShips(ctx);
   return [...ids].flatMap((id) => {
     const row = currentShipPower(ctx, id);
     if (!row) return [];
@@ -1668,7 +1669,8 @@ export function ownShipPower(ctx: ReadContext) {
         demandW,
         brownout,
         corePowered,
-        networksJson,
+        // A network has the name of one of its parts, which may stand in a room a guest does not see.
+        networksJson: owned.has(id) ? networksJson : "[]",
       },
     ];
   });

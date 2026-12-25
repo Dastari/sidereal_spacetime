@@ -217,13 +217,6 @@ export async function visitorRoomsSmoke(options: {
       "new names of the rooms in sight",
     );
     const hidden = design.rooms.filter((room) => !ofShip().includes(room));
-    for (const room of design.rooms)
-      console.log(
-        "ZZ",
-        ofShip().includes(room),
-        room.id,
-        JSON.stringify(found(room)),
-      );
     assert.deepEqual(hidden.flatMap(found), [], "nothing of the hidden rooms");
     return { changedRooms: all.length, told: known, hidden: hidden.length };
   } finally {
