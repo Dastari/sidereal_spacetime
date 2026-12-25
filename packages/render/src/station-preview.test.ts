@@ -1,16 +1,14 @@
 import { expect, it } from "vitest";
 import { stationLayout } from "@sidereal/content/station-layout";
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import { itemTags } from "@sidereal/content/item-tags";
 import {
   samples,
   displayStock,
   accepts,
   type Fixture,
 } from "@sidereal/content/station-display";
-import {
-  buildHandheldDisplayPolicy,
-  classifySlotItemSize,
-} from "@sidereal/sim/inventory-slot-policy";
+import { buildHandheldDisplayPolicy } from "@sidereal/sim/inventory-slot-policy";
 import { stationInstance } from "./station-preview";
 import { factionFinishes } from "./faction-finishes";
 import { finishColour } from "./atlas-paint";
@@ -41,16 +39,13 @@ it("matches every preview sample to the server display presets", () => {
     cubby: "equipment-cubby",
   } as const;
   for (const fixture of Object.keys(preset) as Fixture[]) {
-    const { policy } = buildHandheldDisplayPolicy(
-      preset[fixture],
-      samples.map((item) => item.definition),
-    );
+    const { policy } = buildHandheldDisplayPolicy(preset[fixture]);
     expect(displayStock[fixture]).toHaveLength(policy.slots.length);
     for (const item of samples) {
-      const size = classifySlotItemSize(inventoryDefinition(item.definition));
+      const tags = itemTags(inventoryDefinition(item.definition));
       expect(accepts(fixture, item)).toBe(
         policy.slots.every(
-          (s) => s.sizeClass === "any" || s.sizeClass === size,
+          (s) => !s.allowedTags || s.allowedTags.some((tag) => tags.has(tag)),
         ),
       );
       if (displayStock[fixture].includes(item.id))

@@ -11,7 +11,7 @@ it("separates aligned contacts and keeps labels legible across scales", () => {
   expect(a.y).toBe(360);
   expect(Math.abs(a.y - b.y)).toBeGreaterThan(44);
   expect(rangeLabel(1500)).toBe("1.5 km");
-  expect(rangeLabel(2100000)).toBe("2.10 Mm");
+  expect(rangeLabel(2100000)).toBe("2,100 km");
   expect(rangeLabel(0.6)).toBe("0.6 m");
   expect(edgeLayout(960, 540, [{ ...waypoint, dx: NaN }])).toEqual([]);
   expect([NaN, -1, 0.23, 1.2].map(meterFraction)).toEqual([0, 0, 0.23, 1]);

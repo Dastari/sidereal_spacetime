@@ -57,10 +57,7 @@ function fixture(
     assignHotbar: noop,
     activateHotbar: noop,
   });
-  const { width, height, policy } = buildHandheldDisplayPolicy(kind, [
-    "scanner",
-    "plasma-cutter",
-  ]);
+  const { width, height, policy } = buildHandheldDisplayPolicy(kind);
   const rack: InventoryContainer = {
     id: "rack",
     name: "Tools",
@@ -369,7 +366,7 @@ test("two locker bays fit a compact window without hiding a column or moving the
 test("a gun rack: any point of a place takes the gun, on end, and nothing else", () => {
   const f = fixture("display-case", "rifle"),
     { width, height, policy } = buildWeaponRackPolicy(
-      [["long-gun", "long-gun", "long-gun"]],
+      [["weapon.long-gun", "weapon.long-gun", "weapon.long-gun"]],
       true,
     );
   Object.assign(f.rack, { width, height, slotPolicy: policy });
@@ -412,7 +409,7 @@ test("a suit stand has one button that swaps everything", () => {
     },
   ];
   f.draw();
-  expect(f.hit("swap-outfit-rack").label).toMatch(/on the stand/);
+  expect(f.hit("store-armour-rack").label).toBe("Store armour");
   f.state.items.push({
     ...f.item,
     id: "suit",
@@ -421,8 +418,8 @@ test("a suit stand has one button that swaps everything", () => {
     ...policy.slots.find((s) => s.slotId === "uniform")!,
   });
   f.draw();
-  expect(f.hit("swap-outfit-rack").label).toBe("Swap with what I’m wearing");
-  f.hit("swap-outfit-rack").action?.();
+  expect(f.hit("equip-armour-rack").label).toBe("Equip armour");
+  f.hit("equip-armour-rack").action?.();
   expect(f.swapOutfit).toHaveBeenCalledExactlyOnceWith("rack");
 });
 
@@ -453,7 +450,7 @@ test("a stand opens with the player's own things beside it, a plain box does not
 test("a gun on its rack is drawn muzzle up and not mirrored (#1383)", () => {
   const f = fixture("display-case", "rifle");
   const { width, height, policy } = buildWeaponRackPolicy(
-    [["long-gun", "long-gun", "long-gun"]],
+    [["weapon.long-gun", "weapon.long-gun", "weapon.long-gun"]],
     true,
   );
   Object.assign(f.rack, { width, height, slotPolicy: policy });

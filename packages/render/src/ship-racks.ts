@@ -16,7 +16,6 @@ import { GUN_LOCKER_DESIGN, GUN_LOCKER_HOOKS } from "@sidereal/sim/gun-locker";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
-import { compactGeometry } from "./compact-geometry";
 import {
   bounds,
   joined,
@@ -194,7 +193,6 @@ export function createShipRacks(
       if (kind === "lit") {
         const [first, ...rest] = far;
         addFarVersion(mesh, rest.length ? first!.merge(rest, true) : first!);
-        compactGeometry(mesh);
       }
       let indexStart = 0;
       const placementRanges = list.map(({ object }, i) => {

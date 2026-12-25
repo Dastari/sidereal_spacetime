@@ -14,6 +14,7 @@ import {
 } from "@sidereal/content/currencies";
 import { EXPERIENCE } from "@sidereal/content/progression";
 import { stationJob } from "@sidereal/content/station-jobs";
+import { ORDER_QUEST } from "@sidereal/content/station-orders";
 import {
   broughtStep,
   canTakeQuest,
@@ -56,13 +57,16 @@ import {
   legacyInventorySnapshot,
   synchronizeLegacyInventory,
 } from "../scoped-inventory-authority";
+import { openWork } from "../open-work";
 import { deliver } from "../station-shops";
 import { stationKnownTo } from "../station-plan-host";
+import { dropStationOrder, orderQuests } from "../station-orders";
 import { stationPlaceOf } from "../station-visit";
 import { changeMoney, moneyOf } from "../wallet";
 import { firstQuests, pinned, questOfJob, runningQuest } from "./definitions";
 import { runAction } from "./actions";
 import { factsOf, nowMs, type Context } from "./facts";
+import { refreshStationWork } from "./work";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Db = Pick<ReadContext, "db">;
@@ -188,9 +192,7 @@ export function startQuest(
     state = questStateOf(ctx, characterId, stationId, questId, facts);
   if (!canTakeQuest(state)) fail("You cannot take this now");
   requireNoCase(ctx.db, characterId, stationId);
-  const open =
-    openRows(ctx, characterId).length +
-    jobRows(ctx, characterId).filter((r) => jobOpen(r.state)).length;
+  const open = openWork(ctx, characterId);
   if (open >= RULE_LIMITS.quests)
     fail(`You have ${open} quests. Finish one, or give one up first`);
   const { rule } = one;
@@ -300,6 +302,7 @@ function failQuest(ctx: Context, row: QuestRow, why: "time" | QuestFail) {
   });
   const quest = stepsOf(ctx, row);
   if (quest) takeBack(ctx, row.characterId, quest, row.questId);
+  refreshStationWork(ctx, row.characterId);
 }
 /** Something happened that some quests do not survive. */
 export function questFails(ctx: Context, characterId: string, why: QuestFail) {
@@ -403,6 +406,7 @@ export function questEvent(
       }
     }
   }
+  if (moved) refreshStationWork(ctx, characterId);
   return moved;
 }
 /** The player did something that quests count, wherever it happened. */
@@ -705,8 +709,10 @@ export function finishQuest(
 /** From anywhere. What was done for it is lost, and it can be taken again. */
 export function abandonQuest(ctx: Context, { questId }: { questId: string }) {
   const own =
-      activeCharacterFor(ctx.db, ctx.sender) ?? fail("No active character"),
-    row = ctx.db.characterQuest.id.find(keyOf(questId, own.id));
+    activeCharacterFor(ctx.db, ctx.sender) ?? fail("No active character");
+  if (questId.startsWith(ORDER_QUEST))
+    return dropStationOrder(ctx, own.id, questId.slice(ORDER_QUEST.length));
+  const row = ctx.db.characterQuest.id.find(keyOf(questId, own.id));
   if (row?.open || row?.failed) {
     ctx.db.characterQuest.id.update({
       ...row,
@@ -716,7 +722,8 @@ export function abandonQuest(ctx: Context, { questId }: { questId: string }) {
       failed: "",
     });
     const quest = stepsOf(ctx, row);
-    return void (quest && takeBack(ctx, own.id, quest, questId));
+    if (quest) takeBack(ctx, own.id, quest, questId);
+    return refreshStationWork(ctx, own.id);
   }
   const quest = runningQuest(ctx, questId)?.rule;
   if (quest && isJobQuest(quest))
@@ -907,5 +914,6 @@ export function ownQuests(ctx: ReadContext) {
           ]
         : [];
     }),
+    ...orderQuests(ctx),
   ];
 }

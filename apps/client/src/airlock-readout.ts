@@ -115,11 +115,11 @@ export function airlockReadout({
         status = { phase: "Pressurised" };
         break;
       case "vacuum": {
+        // An open hatch is no vacuum: with power the field in it holds the air, one step from space.
         const open = logic?.graph.wires
           .get(`${chamber.controllerId}.outer`)
           ?.map((wire) => device(wire.device, "door"))
           .find((door) => door?.open);
-        // With power the field in the open hatch holds the air: no vacuum, but one step from it.
         status = {
           phase: !open
             ? "Vacuum"

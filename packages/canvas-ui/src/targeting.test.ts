@@ -1,13 +1,16 @@
 import { expect, it, vi } from "vitest";
 import {
   drawEnvelope,
+  drawFireLines,
   drawPayload,
+  fireLineRevision,
   lockTarget,
   placeReadout,
   overlayRevision,
   type FireOverlay,
   type FireControl,
 } from "./fire-control";
+import { LINE_STRIDE, LineStrips } from "./line-pen";
 import { drawReticle } from "./targeting";
 import { serviceTestUi } from "./kit/test-ui";
 
@@ -128,18 +131,56 @@ it("draws one cone per selected mount with a single cursor readout", () => {
   };
   const one = { ...overlay, ...cone, distance: 100 };
   const three = { ...one, others: [cone, { ...cone, inside: false }] };
-  const single = sample(undefined, one),
-    many = sample(undefined, three);
-  const cones = (s: typeof single) => s.ctx.fill.mock.calls.length;
-  expect(cones(many) - cones(single)).toBe(2);
-  expect(many.labels).toEqual(single.labels);
+  const drawn = (frame: FireOverlay) => {
+    const pen = { fill: vi.fn(), stroke: vi.fn() };
+    drawFireLines(pen, frame, undefined, 640, 480);
+    return pen.fill.mock.calls.length;
+  };
+  expect(drawn(three) - drawn(one)).toBe(2);
+  expect(sample(undefined, three).labels).toEqual(
+    sample(undefined, one).labels,
+  );
   const turned = {
     ...three,
     others: [cone, { ...cone, inside: true }],
   };
-  expect(overlayRevision(turned, 640, 480)).not.toBe(
+  const lines = (f: FireOverlay) => fireLineRevision(f, undefined, 640, 480);
+  expect(lines(turned)).not.toBe(lines(three));
+  // A turn moves the lines alone: no canvas has to be painted for it.
+  const swung = {
+    ...three,
+    origin: { x: 0.45, y: 0.5 },
+    edges: [cone.edges[0]!, { x: 0.6, y: 0.2 }],
+  };
+  expect(lines(swung)).not.toBe(lines(three));
+  expect(overlayRevision(swung, 640, 480)).toBe(
     overlayRevision(three, 640, 480),
   );
+});
+
+it("lines bend without a gap or a darker corner, and a gap starts a new one", () => {
+  const strips = new LineStrips();
+  const style = { color: "#ff8000", alpha: 0.5 };
+  strips.stroke(
+    [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+      undefined,
+      { x: 50, y: 0 },
+      { x: 60, y: 0 },
+    ],
+    style,
+  );
+  // Three pieces of two triangles; nothing joins the two lines.
+  expect(strips.count).toBe(18);
+  const corner = (i: number) => [
+    ...strips.data.subarray(i * LINE_STRIDE, (i + 1) * LINE_STRIDE),
+  ];
+  // The first piece ends on the same slanted edge on which the second starts.
+  expect(corner(5).slice(0, 4)).toEqual(corner(6).slice(0, 4));
+  expect(corner(5).slice(2, 4).map(Math.abs)).toEqual([1, 1]);
+  expect(corner(0).slice(7)).toEqual([1, Math.fround(128 / 255), 0, 0.5]);
 });
 
 it("keeps the aim readout off the target, its labels and the bearing marks", () => {

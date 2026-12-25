@@ -285,7 +285,8 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
       margin: 56,
     });
 
-  let shownKey = "";
+  let shownKey = "",
+    showNext = "";
   let lastReserve = 0;
   let held:
     | {
@@ -435,6 +436,9 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
     const byId = new Map(nodes.map((n) => [n.id, n]));
     const bounds = nodeBounds(nodes);
     const c = ui.ctx;
+    const next = byId.get(showNext);
+    if (next) view.start({ x: next.x, y: next.y, scale: 1 });
+    showNext = "";
 
     view.draw(
       r,
@@ -945,6 +949,13 @@ export function createDeveloperStories(ui: CanvasUI, id: string) {
   };
 
   return {
+    /** Scrolls the list to a story. */
+    reveal: outliner.reveal,
+    /** Opens the graph at this box, large enough to read. */
+    showNode(node: string) {
+      showNext = node;
+      ui.invalidate();
+    },
     resetView() {
       shownKey = "";
       view.fit();

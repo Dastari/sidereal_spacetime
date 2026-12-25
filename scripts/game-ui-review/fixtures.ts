@@ -215,6 +215,7 @@ const ship: NonNullable<GameUIState["shipHud"]> = {
     left: 312,
     spares: 1200,
     price: 1840,
+    quote: 1840,
     stationId: "aster",
     stationName: "Aster Station",
     credits: 25_640n,

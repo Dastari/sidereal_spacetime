@@ -466,9 +466,10 @@ describe("budgets and rules", () => {
     expect(
       codes(compileShipSystems(input(without(f, "shield-emitter.lg")))),
     ).toContain("shield-without-emitter");
-    expect(codes(compileShipSystems(input(without(f, "torpedoes"))))).toContain(
-      "no-magazine",
-    );
+    // The launcher holds torpedoes itself.
+    expect(
+      codes(compileShipSystems(input(without(f, "torpedoes")))),
+    ).not.toContain("no-magazine");
     expect(
       codes(compileShipSystems(input(without(f, "tank-main", "tank-aux")))),
     ).toContain("no-fuel-storage");

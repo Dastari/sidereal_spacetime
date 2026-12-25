@@ -79,6 +79,10 @@ export const shipPowerMeter = table(
     energyJ: t.array(t.f64()),
     /** Watts into the store, or out of it when negative. Two digits. */
     flowW: t.array(t.f32()),
+    /** The whole ship: what is stored, made and asked for. Four digits; -1 before release 46. */
+    totalJ: t.f64().default(-1),
+    generationW: t.f64().default(-1),
+    demandW: t.f64().default(-1),
   },
 );
 /** Compact per-ship shown afterburner state, keyed by `ship_running_order.runId` (#558).

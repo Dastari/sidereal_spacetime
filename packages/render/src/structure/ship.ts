@@ -19,7 +19,10 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { shipStructurePaint } from "@sidereal/content/ship-structure-paint";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
-import { buildStructure } from "@sidereal/sim/structure/build";
+import {
+  buildStructure,
+  outsideOfStructure,
+} from "@sidereal/sim/structure/build";
 import { structureOfShip } from "@sidereal/sim/structure/from-ship";
 import type { Hood } from "@sidereal/sim/structure/hood";
 import {
@@ -29,6 +32,7 @@ import {
   type StructureSlot,
 } from "@sidereal/sim/structure/layers";
 import type { DecalPlacement } from "@sidereal/sim/ship-dresser";
+import { createCompactMesh, setCompactColors } from "../compact-geometry";
 import type { Playback } from "../orbital-motion";
 import { applySurfaceFinish, type SurfaceFamily } from "../molded-plastic";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
@@ -43,7 +47,7 @@ import {
 import { roomLightingIndex } from "../prefab-ship/pressure-light";
 import { finishRow, ShipFinishes } from "../prefab-ship/ship-finishes";
 import { finishAlpha } from "../prefab-ship/ship-palette";
-import { drawLayers, type StructureHole } from "./draw";
+import { drawLayers, type DrawnLayers, type StructureHole } from "./draw";
 import { structureDecals } from "./marks";
 import { ShipSkin, shipSkinOptions } from "./skin";
 import { PLAIN_AT } from "./skin-map";
@@ -192,6 +196,31 @@ export interface ShipHood {
   door?: string;
   pose(open: number): void;
 }
+/** Its walls, floors and plates before anything is drawn. */
+export function planShipStructure(
+  scene: Scene,
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  view: "deck" | "flight",
+  { theme = doc.theme, deck = 0 }: { theme?: ShipThemeId; deck?: number },
+) {
+  const whole = structureOfShip(
+      { ...doc, theme },
+      catalog,
+      deck,
+      view === "deck" ? STRUCTURE_CUT : undefined,
+    ),
+    input = {
+      ...(view === "deck" ? whole : outsideOfStructure(whole)),
+      cockpit: structureCockpit(scene) ?? whole.cockpit,
+    };
+  return {
+    /** The same text means the same structure. */
+    key: JSON.stringify(input),
+    cockpit: input.cockpit,
+    build: () => buildStructure(input),
+  };
+}
 /** One view of a ship, in the ship's own frame (X starboard, Y up, Z aft). */
 export function createShipStructure(
   scene: Scene,
@@ -206,6 +235,10 @@ export function createShipStructure(
     deck?: number;
     /** Places where a hit took cells away. */
     holes?: readonly StructureHole[];
+    /** `planShipStructure`, when it was built before. */
+    built?: ReturnType<typeof buildStructure>;
+    /** Its layers, when they were drawn before (`drawAhead`). */
+    drawn?: DrawnLayers;
   },
 ): ShipStructureView {
   const origin = prefabOrigin(doc),
@@ -213,16 +246,8 @@ export function createShipStructure(
     inside = view === "deck",
     { controls, deck = 0, holes } = options;
   let theme = options.theme ?? doc.theme;
-  const input = structureOfShip(
-      { ...doc, theme },
-      catalog,
-      deck,
-      inside ? STRUCTURE_CUT : undefined,
-    ),
-    built = buildStructure({
-      ...input,
-      cockpit: structureCockpit(scene) ?? input.cockpit,
-    }),
+  const plan = planShipStructure(scene, doc, catalog, view, { theme, deck }),
+    built = options.built ?? plan.build(),
     parts = new Map<string, Part>();
   let current: StructureLayer | undefined;
   const kindOf = (layer: StructureLayer, slot: Slot): Kind =>
@@ -297,6 +322,8 @@ export function createShipStructure(
       };
     },
     holes,
+    false,
+    options.drawn,
   );
 
   const lamps = new Map<string, StructureLamp[]>();
@@ -337,7 +364,6 @@ export function createShipStructure(
   const hinge = built.hood && hoodNode(scene, parent, built.hood, ox);
   for (const [name, part] of parts) {
     const { kind } = part,
-      mesh = new Mesh(`ship-structure:${doc.id}:${view}:${name}`, scene),
       data = new VertexData(),
       vertices = part.positions.length / 3;
     data.positions = Float32Array.from(part.positions);
@@ -346,7 +372,11 @@ export function createShipStructure(
       vertices < 65_536
         ? Uint16Array.from(part.indices)
         : Uint32Array.from(part.indices);
-    data.applyToMesh(mesh);
+    const mesh = createCompactMesh(
+      `ship-structure:${doc.id}:${view}:${name}`,
+      scene,
+      data,
+    );
     mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
     mesh.parent = part.moves && hinge ? hinge : parent;
     mesh.isPickable = false;
@@ -428,7 +458,7 @@ export function createShipStructure(
         glass!.albedoColor.copyFromFloats(
           ...(inside ? pane.colour : hull.glass),
         );
-        if (!inside && (structureCockpit(scene) ?? input.cockpit)) {
+        if (!inside && plan.cockpit) {
           // One sees the lamps and the desks behind it; higher up more of the sky.
           const rgba = new Float32Array(part.shades.length * 4);
           part.spans.forEach(({ start, layer }, i) => {
@@ -450,7 +480,7 @@ export function createShipStructure(
               rgba.set([light, light, light, alpha], v * 4);
             }
           });
-          mesh.setVerticesData("color", rgba);
+          setCompactColors(mesh, rgba);
           mesh.hasVertexAlpha = true;
           glass!.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
         }
@@ -485,7 +515,7 @@ export function createShipStructure(
           colours.set([r * shade, g * shade, b * shade, alpha], v * 4);
         }
       });
-      mesh.setVerticesData("color", colours);
+      setCompactColors(mesh, colours);
       // The fourth channel names the finish.
       mesh.hasVertexAlpha = false;
     }

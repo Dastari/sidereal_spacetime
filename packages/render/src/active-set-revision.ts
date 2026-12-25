@@ -1,5 +1,7 @@
 import type { Scene } from "@babylonjs/core/scene";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import type { Geometry } from "@babylonjs/core/Meshes/geometry";
 
@@ -34,7 +36,8 @@ export function createActiveSetRevision(onGeometryChange?: () => void) {
       values[cursor] = NUMBER;
       changed = true;
     }
-    if (!Object.is(numbers[cursor], value)) {
+    const old = numbers[cursor]!;
+    if (old !== value && (old === old || value === value)) {
       numbers[cursor] = value;
       changed = true;
     }
@@ -48,8 +51,19 @@ export function createActiveSetRevision(onGeometryChange?: () => void) {
     }
     cursor++;
   };
+  // These read the numbers themselves: handed over one by one, each would be an
+  // object of its own.
   const matrix = (data: ArrayLike<number>) => {
     for (let i = 0; i < data.length; i++) number(data[i]!);
+  };
+  const vector = (v: Vector3) => {
+    number(v.x);
+    number(v.y);
+    number(v.z);
+  };
+  const look = (mesh: AbstractMesh) => {
+    number(mesh.visibility);
+    number(mesh.alphaIndex);
   };
   return {
     capture(scene: Scene) {
@@ -75,14 +89,13 @@ export function createActiveSetRevision(onGeometryChange?: () => void) {
         take(mesh.parent?.uniqueId);
         take(mesh.isEnabled());
         take(mesh.isVisible);
-        take(mesh.visibility);
         take(mesh.metadata?.role);
         take(mesh.metadata?.partId);
         take(mesh.metadata?.deckId);
         take(mesh.metadata?.snapshotRevision);
         take(mesh.layerMask);
         take(mesh.renderingGroupId);
-        take(mesh.alphaIndex);
+        look(mesh);
         take(mesh.alwaysSelectAsActiveMesh);
         take(mesh.cullingStrategy);
         take(mesh.receiveShadows);
@@ -95,19 +108,10 @@ export function createActiveSetRevision(onGeometryChange?: () => void) {
           matrix(mesh.computeWorldMatrix().m);
           if (mesh.getTotalVertices() > 0) {
             const bounds = mesh.getBoundingInfo();
-            const min = bounds.minimum;
-            take(min.x);
-            take(min.y);
-            take(min.z);
-            const max = bounds.maximum;
-            take(max.x);
-            take(max.y);
-            take(max.z);
-            const center = bounds.boundingSphere.centerWorld;
-            take(center.x);
-            take(center.y);
-            take(center.z);
-            take(bounds.boundingSphere.radiusWorld);
+            vector(bounds.minimum);
+            vector(bounds.maximum);
+            vector(bounds.boundingSphere.centerWorld);
+            number(bounds.boundingSphere.radiusWorld);
           }
         }
         const geometry =

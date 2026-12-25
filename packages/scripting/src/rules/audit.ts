@@ -725,7 +725,7 @@ export function storySetIssues(stories: StoryCollection): StoryAuditIssue[] {
         kind: "quest",
         id: questId,
         path: "giver",
-        message: `Not offered: no enabled conversation matches giver “${quest.giver}”`,
+        message: `Nobody offers it: no conversation that is in the game has “${quest.giver}” as its speaker`,
       });
       continue;
     }
@@ -746,7 +746,7 @@ export function storySetIssues(stories: StoryCollection): StoryAuditIssue[] {
         kind: "quest",
         id: questId,
         path: "giver",
-        message: `Not offered: no reachable start-quest in ${giverDialogues.join(", ")}`,
+        message: `Nobody offers it: no answer in ${giverDialogues.join(", ")} starts it`,
       });
     }
     const hasFinish = links.some(
@@ -765,7 +765,7 @@ export function storySetIssues(stories: StoryCollection): StoryAuditIssue[] {
         kind: "quest",
         id: questId,
         path: "giver",
-        message: `Cannot be handed in: no reachable finish-quest in ${giverDialogues.join(", ")}`,
+        message: `It cannot be handed in: no answer in ${giverDialogues.join(", ")} finishes it`,
       });
     }
   }

@@ -93,3 +93,50 @@ it("updates slider fields via pointer drag, keyboard arrows, clamping and reset"
   expect(locked.disabled).toBe(true);
   expect(locked.change).toBeUndefined();
 });
+
+it("applies a typed text before the control that is pressed next, however quick the press", () => {
+  const f = kitFixture(480, 320);
+  const grid = createPropertyGrid(f.ui, "props", { label: "Values" });
+  let story = { name: "Old", on: false };
+  f.ui.draw = () => {
+    // As in the editors: every field changes the values that it was drawn with.
+    const drawn = story;
+    grid.draw(
+      { x: 0, y: 0, w: 480, h: 320 },
+      {
+        groups: [
+          {
+            id: "main",
+            title: "Story",
+            fields: [
+              {
+                id: "name",
+                label: "Name",
+                kind: "text",
+                value: drawn.name,
+                onChange: (name) => {
+                  story = { ...drawn, name };
+                },
+              },
+              {
+                id: "on",
+                label: "On",
+                kind: "toggle",
+                value: drawn.on,
+                onChange: (on) => {
+                  story = { ...drawn, on };
+                },
+              },
+            ],
+          },
+        ],
+      },
+    );
+  };
+  f.paint();
+  f.click("props-main-name");
+  f.find("props-main-name").edit!.change("New");
+  f.paint();
+  f.click("props-main-on");
+  expect(story).toEqual({ name: "New", on: true });
+});

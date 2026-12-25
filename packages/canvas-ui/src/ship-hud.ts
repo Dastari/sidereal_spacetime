@@ -575,6 +575,8 @@ type ShipActions = FireActions & {
   navigation?: () => void;
   map?: () => void;
   autopilot?: () => void;
+  comms?: () => void;
+  commsOpen?: boolean;
   pilotActive?: boolean;
   navigationOpen?: boolean;
 };
@@ -614,7 +616,7 @@ type Slot = {
  * The weapons stay on the screen centreline independent of the status HUD. */
 export function shipActionRects(width: number, height: number) {
   return {
-    navigation: { x: 12, y: 12, w: Math.min(430, width - 91), h: 104 },
+    navigation: { x: 12, y: 12, w: Math.min(486, width - 91), h: 104 },
     weapons: helmBarRect(width, height),
   };
 }
@@ -713,6 +715,15 @@ export function drawShipNavigation(
         ? "Stop the autopilot"
         : "Autopilot to waypoint",
       action: actions.autopilot,
+    },
+    {
+      id: "ship-comms",
+      key: "/",
+      label: "Comms",
+      icon: "antenna",
+      active: actions.commsOpen,
+      note: "Call a station or a gate",
+      action: actions.comms,
     },
     {
       id: "ship-map",

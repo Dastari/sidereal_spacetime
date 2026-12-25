@@ -463,12 +463,7 @@ export function stationSigns(
           : undefined,
         distance: step.distance,
         inView: step.rooms === 1 && !linked,
-        aim: aimAt(
-          place.at,
-          step.node,
-          here,
-          linksIn(ways, fixture.room, fixture.deck),
-        ),
+        aim: aimAt(place.at, step.node, here),
         // Another deck comes after the same distance on this one.
         rank:
           (district ? 0 : step.rooms * 2) +
@@ -603,16 +598,12 @@ export function stationSigns(
 }
 export const isOverheadSign = (f: StationFixture) => f.kind === "sign-hanging";
 
-/** Point at the middle of an opening; from inside it, straight through. Where a stair or a lift
- * stands between, at the first corner of the way round it. */
+/** Point at the middle of an opening; from inside it, straight through. */
 function aimAt(
   from: StationPoint,
   node: WayNode,
-  here: StationRoom | undefined,
-  links: readonly StationRect[],
+  here?: StationRoom,
 ): StationPoint {
-  if (links.some((rect) => crosses(from, node.at, rect)))
-    return roundLinks([from, node.at], links, here?.rect)[1]!;
   if (
     !here ||
     Math.hypot(node.at[0] - from[0], node.at[1] - from[1]) > 1 ||
@@ -971,7 +962,13 @@ export function stationGuide(
                   node.axis,
                   ways.rooms.get(room)?.rect,
                 ),
-                linksIn(ways, room, node.deck),
+                ways.plan.links
+                  .filter((l) =>
+                    l.stops.some(
+                      (s) => s.room === room && s.deck === node.deck,
+                    ),
+                  )
+                  .map(({ rect }) => rect),
                 ways.rooms.get(room)?.rect,
               ),
               roundObstacles(ways.plan, room),
@@ -991,7 +988,8 @@ export function stationGuide(
         node.rooms.find((id) => id !== room)!;
     else if (onward && node.across.some(({ node: id }) => id === onward.id)) {
       room = onward.rooms[0];
-      // It begins at the far end, in the frame of that wing.
+      // The next wing has a frame of its own.
+      if (node.kind === "joint") at = onward.at;
       arrived = onward;
     }
   }
@@ -1095,11 +1093,6 @@ const crosses = (
   Math.min(ax, bx) < x1 - 0.05 &&
   Math.max(ay, by) > y0 + 0.05 &&
   Math.min(ay, by) < y1 - 0.05;
-/** The stairs and lifts that stand in a room. */
-const linksIn = ({ plan }: StationWays, room: string, deck: number) =>
-  plan.links
-    .filter((l) => l.stops.some((s) => s.room === room && s.deck === deck))
-    .map(({ rect }) => rect);
 /** The same way with square corners, but round the stairs and lifts that stand in it. */
 function roundLinks(
   way: StationPoint[],

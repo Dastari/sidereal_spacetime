@@ -454,6 +454,32 @@ it("shows an asteroid field by name, and not as a speck when the whole system is
   expect(chart.show()).not.toContain("ICE FIELD");
 });
 
+it("takes the gate before the planet it stands at, and the planet with another click", () => {
+  const select = vi.fn(() => true),
+    at = { x: 24.8e6, y: 0 };
+  const { show, click, clickAt } = open(
+    { target: { select } as unknown as GameUIActions["target"] },
+    {
+      destinations: [
+        { ...at, id: "p", name: "Planet", kind: "planet", radius: 60 },
+      ],
+      tactical: {
+        ...tactical,
+        stations: [{ ...at, id: "g", kind: "gate", name: "Gate" }],
+      },
+    } as unknown as Partial<GameUIState>,
+  );
+  click("chart-fit");
+  show();
+  clickAt(1000 - 72, 320);
+  expect(select).toHaveBeenLastCalledWith("space:gate:g");
+  show({
+    objectDetails: { target: true, placementId: "space:gate:g" },
+  } as unknown as Partial<GameUIState>);
+  clickAt(1000 - 72, 320);
+  expect(select).toHaveBeenLastCalledWith("space:body:p");
+});
+
 it("shows the point of the task by its name, and sets the way to it", () => {
   const courseTo = vi.fn();
   const point = {

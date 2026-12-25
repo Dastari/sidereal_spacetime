@@ -165,6 +165,22 @@ it("separates tool contact, chipping and the last visible fragment from discover
   }
 });
 
+it("hears what the ship shoots out of a rock, and nothing of what others do", () => {
+  const vein = (rockId: string, remainingUnits: number) => ({
+      ...{ rockId, remainingUnits, systemId: "home" },
+    }),
+    heard = (hits: string, after: unknown[]) => {
+      const play = vi.fn(),
+        work = createWorkSounds(play);
+      work(s, rows({ hits: "a/gun 1", veins: [vein("r", 90)] }));
+      work(s, rows({ hits, veins: after }));
+      return play.mock.calls.map((c) => c[0]);
+    };
+  expect(heard("a/gun 2", [vein("r", 80)])).toEqual(["ore-split"]);
+  expect(heard("a/gun 2", [vein("r~0.0", 40)])).toEqual(["vein-break"]);
+  expect(heard("a/gun 1", [vein("r", 80)])).toEqual([]);
+});
+
 it("hears a rock break into parts, a part break again and a part leave a rock that stays", () => {
   const vein = (rockId: string, remainingUnits: number) => ({
       ...{ rockId, remainingUnits, systemId: "home" },

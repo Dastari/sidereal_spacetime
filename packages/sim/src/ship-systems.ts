@@ -16,6 +16,8 @@
  * responsible for permission, revision and live-state checks. Deterministic
  * and bounded; inputs are never mutated.
  */
+import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
+import { ammoCapacity, ammoStore } from "./ship-ammo-store";
 import { gunPowerLack, withMount } from "./mount-draw";
 import {
   SHIP_CHANNEL_TO_SERVICE_RATE,
@@ -1140,7 +1142,17 @@ export function compileShipSystems(input: ShipSystemsInput): ShipSystemsReport {
     for (const [t, rate] of types) {
       const kgPerRound = ammoTypes.get(t)!.massKgPerRound;
       const shareKg = kgRate > 0 ? (stockKg * rate * kgPerRound) / kgRate : 0;
-      const stockRounds = Math.floor(shareKg / kgPerRound + 1e-9);
+      // A weapon holds rounds itself and loads from the cargo grid; magazines are more storage.
+      const ownRounds = sum(
+        weapons.filter((r) => r.d.weapon!.ammoType === t),
+        (r) => {
+          const store = ammoStore(r.d);
+          return store ? ammoCapacity(store, shipAmmoItemId(t)) : 0;
+        },
+      );
+      const stockRounds = Math.floor(
+        shareKg / kgPerRound + ownRounds * ammoFraction + 1e-9,
+      );
       ammo.push({
         type: t,
         stockRounds,
@@ -1152,7 +1164,7 @@ export function compileShipSystems(input: ShipSystemsInput): ShipSystemsReport {
           "error",
           "no-magazine",
           weapons.filter((r) => r.d.weapon!.ammoType === t).map((r) => r.p.id),
-          `No ${cls} magazine stock for ${t}`,
+          `No rounds for ${t}`,
         );
     }
     const feed = sum(

@@ -85,7 +85,8 @@ export function weaponReadings(
         coolingW?: number;
         roundsPerShot?: number;
         damagePerShot?: number;
-        maxFeedRounds?: number;
+        /** Of its kind in crates on the cargo grid. */
+        aboard?: number;
       }
     | undefined,
   variant: MissileVariant,
@@ -99,7 +100,7 @@ export function weaponReadings(
   const kj = (j: number) => Number((j / 1000).toFixed(2));
   return [
     {
-      label: "Magazine",
+      label: "Rounds",
       value: !telemetry
         ? "Awaiting telemetry"
         : telemetry.ammoLeft < 0
@@ -108,14 +109,9 @@ export function weaponReadings(
             telemetry.ammoLeft +
             " / " +
             telemetry.ammoCapacity +
-            (m.group === "missiles" ? " missiles" : " rounds") +
-            (!telemetry.unlimited &&
-            rounds > 1 &&
-            telemetry.ammoLeft > 0 &&
-            telemetry.maxFeedRounds !== undefined &&
-            telemetry.maxFeedRounds < rounds
-              ? ` · reload needed (< ${rounds} in one feed)`
-              : ""),
+            (telemetry.aboard === undefined
+              ? ""
+              : ` · ${telemetry.aboard.toLocaleString("en")} more aboard`),
     },
     {
       label: "Damage type",

@@ -332,10 +332,7 @@ test("a lost shared-loot race explains the changed view without asking for a rel
 
 function display() {
   const s = fixture();
-  const { width, height, policy } = buildHandheldDisplayPolicy("display-case", [
-    "scanner",
-    "medkit",
-  ]);
+  const { width, height, policy } = buildHandheldDisplayPolicy("display-case");
   Object.assign(s.inventory.containers[1], {
     width,
     height,

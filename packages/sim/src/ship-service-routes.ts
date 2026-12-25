@@ -1314,6 +1314,147 @@ function buildOrthogonalWaypoints(
   return validateRouteWaypoints(candidates[0]);
 }
 
+/** Straight pieces along the deck through all the points: the longer leg first. */
+export function linePath(points: readonly RouteWaypoint2D[]) {
+  const path: RouteWaypoint2D[] = [];
+  const add = (p: RouteWaypoint2D) => {
+    const last = path.at(-1);
+    if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.001) return;
+    // A corner on the way of a straight piece is none.
+    const before = path.at(-2);
+    if (
+      last &&
+      before &&
+      ((before[0] === last[0] && last[0] === p[0]) ||
+        (before[1] === last[1] && last[1] === p[1]))
+    )
+      path.pop();
+    path.push(p);
+  };
+  for (const p of points) {
+    const last = path.at(-1);
+    if (last && last[0] !== p[0] && last[1] !== p[1])
+      add(
+        Math.abs(p[0] - last[0]) >= Math.abs(p[1] - last[1])
+          ? [p[0], last[1]]
+          : [last[0], p[1]],
+      );
+    add(p);
+  }
+  return path;
+}
+
+/**
+ * The lines that a designer laid (`serviceLines`) instead of the standard ones. A line follows its
+ * machines; one whose machine is gone is left out. Whatever then has no way to a source of its kind gets
+ * its standard line, so that a machine that somebody adds later works too.
+ */
+function designedRoutes(
+  doc: ShipPrefabDocumentV1,
+  standard: readonly PersistedServiceRouteInput[],
+  feedthroughs: readonly PersistedServiceFeedthroughInput[],
+  { endpoints, deckBoundsByDeck }: DerivedPrefabServiceEndpoints,
+  mapDeckId: (id: string) => string,
+): PersistedServiceRouteInput[] {
+  const nodes = new Map<
+    string,
+    {
+      at: RouteWaypoint2D;
+      deck: string;
+      kinds: readonly ServiceRouteNetworkKind[];
+      source?: Readonly<Partial<Record<ServiceRouteNetworkKind, boolean>>>;
+    }
+  >();
+  for (const e of endpoints)
+    nodes.set(e.nodeId, {
+      at: [e.x, e.y],
+      ...{ deck: e.deckId, kinds: e.networkKinds, source: e.isProducerByKind },
+    });
+  // Lines name a deck as the design does, the stored ends of a pipe as the ship does.
+  const live = new Map<string, string>();
+  for (const f of feedthroughs)
+    for (const deck of Object.keys(deckBoundsByDeck)) {
+      const id = `feedthrough:${f.feedthroughId}@${mapDeckId(deck)}`;
+      if (![f.fromDeckId, f.toDeckId].includes(mapDeckId(deck))) continue;
+      nodes.set(id, { at: [f.x, f.y], deck, kinds: [f.networkKind] });
+      live.set(`feedthrough:${f.feedthroughId}@${deck}`, id);
+    }
+  const toShip = prefabToShipMetres(doc),
+    out: PersistedServiceRouteInput[] = [];
+  for (const line of doc.serviceLines ?? []) {
+    const from = live.get(line.from) ?? line.from,
+      to = live.get(line.to) ?? line.to,
+      a = nodes.get(from),
+      b = nodes.get(to),
+      bounds = a && deckBoundsByDeck[a.deck];
+    if (!a || !b || a.deck !== b.deck || !bounds) continue;
+    if (!a.kinds.includes(line.kind) || !b.kinds.includes(line.kind)) continue;
+    // A design is on a grid of its own; the ends stand under their machines.
+    const corners = line.corners.map(toShip);
+    for (const [corner, end] of [
+      [corners[0], a.at],
+      [corners.at(-1), b.at],
+    ] as const)
+      for (const i of [0, 1] as const)
+        if (corner && Math.abs(corner[i] - end[i]) < 0.03) corner[i] = end[i];
+    let waypoints: RouteWaypoint2D[] | undefined;
+    try {
+      waypoints = validateRouteWaypoints(linePath([a.at, ...corners, b.at]));
+    } catch {
+      // The machines moved: the corners do not fit any more.
+    }
+    if (!waypoints || !isRouteWithinDeckBounds(waypoints, bounds))
+      waypoints = buildOrthogonalWaypoints(a.at, b.at, bounds);
+    out.push({
+      ...{ routeId: line.id, deckId: mapDeckId(a.deck) },
+      ...{ networkKind: line.kind, fromNodeId: from, toNodeId: to },
+      ...{ waypoints, severed: false },
+    });
+  }
+  for (const kind of SERVICE_ROUTE_NETWORK_KINDS) {
+    const joined = new Map<string, string>(),
+      rootOf = (id: string): string => {
+        const up = joined.get(id);
+        return up === undefined ? id : rootOf(up);
+      },
+      join = (a: string, b: string) => {
+        const [p, q] = [rootOf(a), rootOf(b)];
+        if (p !== q) joined.set(p, q);
+      },
+      drawn = new Set<string>();
+    for (const f of feedthroughs)
+      if (f.networkKind === kind)
+        join(
+          `feedthrough:${f.feedthroughId}@${f.fromDeckId}`,
+          `feedthrough:${f.feedthroughId}@${f.toDeckId}`,
+        );
+    for (const r of out)
+      if (r.networkKind === kind) {
+        join(r.fromNodeId, r.toNodeId);
+        drawn.add(r.fromNodeId).add(r.toNodeId);
+      }
+    const fed = (id: string) => {
+      const mine = rootOf(id);
+      return [...nodes].some(
+        ([other, { source }]) => source?.[kind] && rootOf(other) === mine,
+      );
+    };
+    const missing = standard.filter(
+      ({ networkKind, fromNodeId, toNodeId }) =>
+        networkKind === kind &&
+        rootOf(fromNodeId) !== rootOf(toNodeId) &&
+        !(drawn.has(toNodeId) && fed(toNodeId)),
+    );
+    for (const route of missing) {
+      if (rootOf(route.fromNodeId) === rootOf(route.toNodeId)) continue;
+      join(route.fromNodeId, route.toNodeId);
+      const taken = out.some(({ routeId }) => routeId === route.routeId);
+      out.push(taken ? { ...route, routeId: `more-${route.routeId}` } : route);
+    }
+  }
+  return out;
+}
+
 function selectPrimaryRootEndpoint(
   kind: ServiceRouteNetworkKind,
   endpoints: readonly PrefabServiceEndpoint[],
@@ -1482,7 +1623,14 @@ export function deriveDefaultPrefabServiceGraph(
 
   routes.sort((a, b) => order(a.routeId, b.routeId));
   feedthroughs.sort((a, b) => order(a.feedthroughId, b.feedthroughId));
-  return { routes, feedthroughs };
+  return {
+    routes: doc.serviceLines
+      ? designedRoutes(doc, routes, feedthroughs, derived, mapDeckId).sort(
+          (a, b) => order(a.routeId, b.routeId),
+        )
+      : routes,
+    feedthroughs,
+  };
 }
 
 /**

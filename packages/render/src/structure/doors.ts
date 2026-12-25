@@ -74,7 +74,13 @@ export function createStructureDoors(
   parent: TransformNode,
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
-  options: { theme?: ShipThemeId; exteriorOnly?: boolean; view?: View } = {},
+  options: {
+    theme?: ShipThemeId;
+    exteriorOnly?: boolean;
+    view?: View;
+    /** How far they stand open at the start, by door. */
+    open?: ReadonlyMap<string, number>;
+  } = {},
 ) {
   const theme = options.theme ?? doc.theme,
     paint = shipStructurePaint(theme),
@@ -96,7 +102,7 @@ export function createStructureDoors(
       : undefined,
     doors: Door[] = specs.map((spec) => ({
       spec,
-      open: 0,
+      open: options.open?.get(spec.id) ?? 0,
       boards: {},
     })),
     materials: PBRMaterial[] = [];

@@ -5,6 +5,7 @@
  * proposal.
  */
 import { shipCoverItem } from "./ship-covers";
+import { SHIP_FUEL_ID } from "./ship-fuel";
 import { shipPart } from "./ship-part-items";
 import { QUANTUM_CANISTER_ID } from "./quantum-canister";
 import { METAL_A_DAY } from "./shop-metal";
@@ -26,28 +27,31 @@ export const BASIC_GOODS: ReadonlySet<string> = new Set([
   "ship-ammo-ac-30mm",
   "ship-ammo-flak-40mm",
 ]);
-/** `basic` never quite runs out, `ordinary` comes with the supply ship, `scarce` with the parts
+/** `fuel` for the tanks of ships comes with the supply ship only: the free first tenth of a tank keeps
+ * everybody flying without it. `basic` never quite runs out, `ordinary` comes with the supply ship, `scarce` with the parts
  * ship, `issue` are the goods of a quartermaster, which that ship brings as well, `metal` has a ship
  * of its own, and `works` is what the station only buys, for its smelter. */
 export type StockKind =
-  "basic" | "ordinary" | "scarce" | "issue" | "metal" | "works";
+  "basic" | "ordinary" | "scarce" | "issue" | "metal" | "works" | "fuel";
 export const stockKind = (
   shop: Pick<StationShop, "faction">,
   { definitionId }: Pick<ShopOffer, "definitionId">,
 ): StockKind =>
   shop.faction
     ? "issue"
-    : BASIC_GOODS.has(definitionId)
-      ? "basic"
-      : WORKS_SHELF[definitionId]
-        ? "works"
-        : shipPart(definitionId) ||
-            shipCoverItem(definitionId) ||
-            definitionId === QUANTUM_CANISTER_ID
-          ? "scarce"
-          : METAL_A_DAY[definitionId]
-            ? "metal"
-            : "ordinary";
+    : definitionId === SHIP_FUEL_ID
+      ? "fuel"
+      : BASIC_GOODS.has(definitionId)
+        ? "basic"
+        : WORKS_SHELF[definitionId]
+          ? "works"
+          : shipPart(definitionId) ||
+              shipCoverItem(definitionId) ||
+              definitionId === QUANTUM_CANISTER_ID
+            ? "scarce"
+            : METAL_A_DAY[definitionId]
+              ? "metal"
+              : "ordinary";
 
 export const SHOP_STOCK = {
   /** At the start: this share of the ordinary shelves is empty, the others hold at least this much. */
