@@ -14,8 +14,8 @@ import {
 
 const HALF = 20;
 /** Metres the bow and the stern are before their places. */
-const ends = (kind: JumpWave["kind"], at: number, way?: number) => {
-  const look = jumpStretch({ kind, at, own: true }, HALF, way);
+const ends = (kind: JumpWave["kind"], at: number, way?: number, own = true) => {
+  const look = jumpStretch({ kind, at, own }, HALF, way);
   if (!look) return { bow: 0, stern: 0 };
   const more = (look.long - 1) * HALF;
   return { bow: look.shift + more, stern: look.shift - more };
@@ -45,22 +45,36 @@ it.each([undefined, 74])(
   "lands bow first and stands at the hit, wherever it comes from (%s)",
   (way) => {
     for (let t = 0; t < JUMP_LAND_S; t += 0.02) {
-      const { bow, stern } = ends("arrive", t - JUMP_LAND_S, way);
+      const { bow, stern } = ends("arrive", t - JUMP_LAND_S, way, false);
       // Never inside out, and never before its place.
       expect(bow + 2 * HALF).toBeGreaterThan(stern);
       expect(bow).toBeLessThan(0.001);
     }
-    const half = ends("arrive", -JUMP_LAND_S / 2, way);
+    const half = ends("arrive", -JUMP_LAND_S / 2, way, false);
     expect(half.bow).toBeCloseTo(0);
     expect(half.stern).toBeLessThan(-HALF);
-    const hit = ends("arrive", 0, way);
+    const hit = ends("arrive", 0, way, false);
     expect(hit.bow).toBeCloseTo(0);
     expect(hit.stern).toBeCloseTo(0);
     // It gives in a little and settles.
-    expect(ends("arrive", 0.1, way).stern).toBeGreaterThan(1);
-    expect(Math.abs(ends("arrive", 0.39, way).stern)).toBeLessThan(0.1);
+    expect(ends("arrive", 0.1, way, false).stern).toBeGreaterThan(1);
+    expect(Math.abs(ends("arrive", 0.39, way, false).stern)).toBeLessThan(0.1);
   },
 );
+
+it("draws the ship out of hyperspace without a step for those aboard", () => {
+  let last = ends("arrive", -JUMP_LAND_S),
+    longest = 0;
+  for (let t = 0; t <= JUMP_LAND_S; t += 1 / 60) {
+    const now = ends("arrive", t - JUMP_LAND_S);
+    expect(now.bow).toBeCloseTo(0);
+    expect(Math.abs(now.stern - last.stern)).toBeLessThan(HALF / 2);
+    longest = Math.min(longest, now.stern);
+    last = now;
+  }
+  expect(longest).toBeLessThan(-2 * HALF);
+  expect(ends("arrive", 0).stern).toBeCloseTo(0);
+});
 
 it("stretches the whole ship along its bow and leaves it as it was", () => {
   const scene = new Scene(new NullEngine()),
