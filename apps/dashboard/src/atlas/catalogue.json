@@ -34134,30 +34134,30 @@
     ]
   },
   {
-    "id": "factory/conveyor/r002/stock-1",
+    "id": "factory/conveyor/r003/stock-1",
     "name": "Belt goods 1",
     "group": "Interiors",
     "category": "Conveyors",
-    "path": "/assets/factory/conveyor/r002/stock-1.glb",
-    "triangles": 32240,
+    "path": "/assets/factory/conveyor/r003/stock-1.glb",
+    "triangles": 26281,
     "materials": ["stock"]
   },
   {
-    "id": "factory/conveyor/r002/stock-2",
+    "id": "factory/conveyor/r003/stock-2",
     "name": "Belt goods 2",
     "group": "Interiors",
     "category": "Conveyors",
-    "path": "/assets/factory/conveyor/r002/stock-2.glb",
-    "triangles": 31720,
+    "path": "/assets/factory/conveyor/r003/stock-2.glb",
+    "triangles": 25465,
     "materials": ["stock"]
   },
   {
-    "id": "factory/conveyor/r002/stock-3",
+    "id": "factory/conveyor/r003/stock-3",
     "name": "Belt goods 3",
     "group": "Interiors",
     "category": "Conveyors",
-    "path": "/assets/factory/conveyor/r002/stock-3.glb",
-    "triangles": 2600,
+    "path": "/assets/factory/conveyor/r003/stock-3.glb",
+    "triangles": 2100,
     "materials": ["stock"]
   },
   {
@@ -41616,6 +41616,114 @@
       "slot6_emit_a",
       "slot7_emit_b"
     ]
+  },
+  {
+    "id": "ship-objects/freight-far-r001/cargo-crate-flat",
+    "name": "Cargo crate flat",
+    "group": "Interiors",
+    "category": "Furniture",
+    "path": "/assets/ship-objects/freight-far-r001/cargo-crate-flat.glb",
+    "triangles": 600,
+    "materials": ["Freight powder coat"]
+  },
+  {
+    "id": "ship-objects/freight-far-r001/cargo-crate-half",
+    "name": "Cargo crate half",
+    "group": "Interiors",
+    "category": "Furniture",
+    "path": "/assets/ship-objects/freight-far-r001/cargo-crate-half.glb",
+    "triangles": 600,
+    "materials": ["Freight powder coat"]
+  },
+  {
+    "id": "ship-objects/freight-far-r001/cargo-crate-large",
+    "name": "Cargo crate large",
+    "group": "Interiors",
+    "category": "Furniture",
+    "path": "/assets/ship-objects/freight-far-r001/cargo-crate-large.glb",
+    "triangles": 600,
+    "materials": ["Freight powder coat"]
+  },
+  {
+    "id": "ship-objects/freight-far-r001/cargo-crate-long",
+    "name": "Cargo crate long",
+    "group": "Interiors",
+    "category": "Furniture",
+    "path": "/assets/ship-objects/freight-far-r001/cargo-crate-long.glb",
+    "triangles": 600,
+    "materials": ["Freight powder coat"]
+  },
+  {
+    "id": "ship-objects/freight-far-r001/cargo-crate-medium",
+    "name": "Cargo crate medium",
+    "group": "Interiors",
+    "category": "Furniture",
+    "path": "/assets/ship-objects/freight-far-r001/cargo-crate-medium.glb",
+    "triangles": 600,
+    "materials": ["Freight powder coat"]
+  },
+  {
+    "id": "ship-objects/freight-far-r001/cargo-crate-quarter",
+    "name": "Cargo crate quarter",
+    "group": "Interiors",
+    "category": "Furniture",
+    "path": "/assets/ship-objects/freight-far-r001/cargo-crate-quarter.glb",
+    "triangles": 514,
+    "materials": ["Freight powder coat"]
+  },
+  {
+    "id": "ship-objects/freight-far-r001/cargo-crate-small",
+    "name": "Cargo crate small",
+    "group": "Interiors",
+    "category": "Furniture",
+    "path": "/assets/ship-objects/freight-far-r001/cargo-crate-small.glb",
+    "triangles": 600,
+    "materials": ["Freight powder coat"]
+  },
+  {
+    "id": "ship-objects/freight-far-r001/cargo-crate-tall",
+    "name": "Cargo crate tall",
+    "group": "Interiors",
+    "category": "Furniture",
+    "path": "/assets/ship-objects/freight-far-r001/cargo-crate-tall.glb",
+    "triangles": 600,
+    "materials": ["Freight powder coat"]
+  },
+  {
+    "id": "ship-objects/freight-far-r001/cargo-tank-half",
+    "name": "Cargo tank half",
+    "group": "Interiors",
+    "category": "Furniture",
+    "path": "/assets/ship-objects/freight-far-r001/cargo-tank-half.glb",
+    "triangles": 600,
+    "materials": ["Freight powder coat"]
+  },
+  {
+    "id": "ship-objects/freight-far-r001/cargo-tank-large",
+    "name": "Cargo tank large",
+    "group": "Interiors",
+    "category": "Furniture",
+    "path": "/assets/ship-objects/freight-far-r001/cargo-tank-large.glb",
+    "triangles": 600,
+    "materials": ["Freight powder coat"]
+  },
+  {
+    "id": "ship-objects/freight-far-r001/cargo-tank-medium",
+    "name": "Cargo tank medium",
+    "group": "Interiors",
+    "category": "Furniture",
+    "path": "/assets/ship-objects/freight-far-r001/cargo-tank-medium.glb",
+    "triangles": 600,
+    "materials": ["Freight powder coat"]
+  },
+  {
+    "id": "ship-objects/freight-far-r001/cargo-tank-small",
+    "name": "Cargo tank small",
+    "group": "Interiors",
+    "category": "Furniture",
+    "path": "/assets/ship-objects/freight-far-r001/cargo-tank-small.glb",
+    "triangles": 600,
+    "materials": ["Freight powder coat"]
   },
   {
     "id": "ship-objects/freight-r001/cargo-crate-flat",
