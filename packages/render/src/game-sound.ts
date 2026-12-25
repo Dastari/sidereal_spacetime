@@ -1,4 +1,4 @@
-export { listMusic } from "./game-sound-bed";
+export { listMusic, type TalkStep } from "./game-sound-bed";
 import {
   createJumpDriveSound,
   type JumpDriveSoundState,
@@ -310,6 +310,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
     mountAudio,
     playMusic: beds.playMusic,
     stopMusic: beds.stopMusic,
+    talkMusic: beds.talkMusic,
     combatMusic: beds.combat,
     enableMusic: beds.enable,
     clearRounds() {

@@ -38,6 +38,8 @@ function setup() {
     layerInput: vi.fn((_layer: number) => ctx.createGain()),
     position: 0,
     stinger: vi.fn(),
+    holding: false,
+    fadeOut: vi.fn(),
   });
   const first = transport(),
     second = transport();
@@ -350,4 +352,68 @@ it("ignores new combat during travel", async () => {
   await advance(0);
   expect(read.mock.calls).toHaveLength(calls);
   beds.dispose();
+});
+
+it("gives each line of a conversation its part, counts only the last click, and closes with the farewell", async () => {
+  const { beds, ctx, advance, first, second, factory, read } = setup();
+  const players = [first, second];
+  factory.mockReset().mockImplementation(async () => {
+    const next = {
+      ...second,
+      play: vi.fn(),
+      dispose: vi.fn(),
+      fadeOut: vi.fn(),
+    };
+    players.push(next);
+    return next;
+  });
+  players.length = 0;
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }));
+  const say = (cue: string) =>
+    beds.talkMusic({ music: "28-conversation-v01", cue });
+  beds.update({ scene: "deck", musicZone: "station" });
+  await advance();
+  await advance(2);
+  say("greet");
+  await advance(0.4);
+  const [zone, greet] = players;
+  expect(greet!.play).toHaveBeenCalledWith(
+    expect.objectContaining({ section: "greet", repeat: true, at: 2.4 }),
+  );
+  expect(zone!.fadeOut).toHaveBeenCalledWith(2.4, 2);
+  // The greeting is still in its phrase: the next part waits for the bar.
+  await advance(3);
+  say("greet");
+  greet!.nextBoundary = vi.fn(() => ctx.currentTime + 2);
+  say("news");
+  await advance(1);
+  say("offer");
+  await advance();
+  expect(greet!.nextBoundary).toHaveBeenCalledWith("bar");
+  await advance(2);
+  const [, , news, offer] = players;
+  expect(news!.play).not.toHaveBeenCalled();
+  expect(offer!.play).toHaveBeenCalledWith(
+    expect.objectContaining({ section: "offer" }),
+  );
+  await advance(2);
+  offer!.holding = true;
+  offer!.nextBoundary = vi.fn(() => ctx.currentTime + 0.4);
+  beds.talkMusic(undefined);
+  await advance(0.4);
+  expect(offer!.nextBoundary).toHaveBeenCalledWith("beat");
+  const bye = players[4]!;
+  expect(bye.play).toHaveBeenCalledWith(
+    expect.objectContaining({ section: "farewell" }),
+  );
+  bye.transitionTo = vi.fn(() => ctx.currentTime + 0.4);
+  await advance(10);
+  expect(bye.transitionTo).toHaveBeenCalledWith(
+    players[5],
+    expect.objectContaining({ overlap: 4 }),
+  );
+  expect(read).toHaveBeenLastCalledWith("25-station-long-v01");
+  expect(players).toHaveLength(6);
+  beds.dispose();
+  vi.unstubAllGlobals();
 });

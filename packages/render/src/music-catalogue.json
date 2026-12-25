@@ -19,6 +19,17 @@
     }
   },
   {
+    "id": "28-conversation-v01",
+    "title": "28 · Conversation · v01",
+    "tag": "Story and piano",
+    "bpm": 80,
+    "format": "tracker",
+    "seconds": 240.0,
+    "score": "1c6c9e2968b144669ef9bc75d2db85e031213d743860d34105203e0d3bdda06e.song.json",
+    "bytes": 4834272,
+    "gainDb": 0
+  },
+  {
     "id": "27-story-v01",
     "title": "27 · Story · v01",
     "tag": "Story and piano",

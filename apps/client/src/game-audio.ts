@@ -5,6 +5,7 @@ import {
   type SoundCue,
   type SoundFrom,
   type SoundState,
+  type TalkStep,
   type WeaponCue,
   type WeaponPlace,
 } from "@sidereal/render/game-sound";
@@ -62,6 +63,7 @@ export function createGameAudio() {
   let armed = "";
   let previewMusicTrack: string | undefined;
   let questMusicTrack: string | undefined;
+  let talkStep: TalkStep | undefined;
   let mix = defaults,
     state = menu;
   let graph: ReturnType<typeof connect> | undefined;
@@ -74,7 +76,7 @@ export function createGameAudio() {
   function syncMusicOverride() {
     if (!graph) return;
     const active = activeOverride();
-    if (active) graph.sound.playMusic(active);
+    if (active) graph.sound.playMusic(active, !previewMusicTrack);
     else graph.sound.stopMusic();
   }
   function connect(ctx: AudioContext) {
@@ -91,7 +93,8 @@ export function createGameAudio() {
     apply();
     sound.update(state);
     const active = activeOverride();
-    if (active) sound.playMusic(active);
+    if (active) sound.playMusic(active, !previewMusicTrack);
+    if (talkStep) sound.talkMusic(talkStep);
     if (armed) sound.warmWeapon(armed);
     return { ctx, sound, apply };
   }
@@ -178,6 +181,16 @@ export function createGameAudio() {
       if (!previewMusicTrack) syncMusicOverride();
     },
     questMusic: () => questMusicTrack,
+    /** The music of a conversation: call it once for every new page, and without a step when the
+     * talk ends. The same cue again lets its part go on. A piece the library does not have leaves
+     * the place its own music. */
+    setTalkMusic(step: TalkStep | undefined) {
+      talkStep =
+        step && listMusic().some((track) => track.id === step.music)
+          ? step
+          : undefined;
+      graph?.sound.talkMusic(talkStep);
+    },
     combatMusic: () => audible()?.combatMusic(),
     install() {
       try {
@@ -196,6 +209,7 @@ export function createGameAudio() {
         graph = undefined;
         previewMusicTrack = undefined;
         questMusicTrack = undefined;
+        talkStep = undefined;
         state = menu;
       };
     },
