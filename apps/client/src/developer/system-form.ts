@@ -1612,7 +1612,8 @@ export function gateGroups(
     ],
     leads = gate.destinationGateId ?? "",
     // Only what everybody can see on this map; the server also knows ships and stations.
-    [problem] = gatePlaceProblems(gate, { worlds: d.bodies, gates: here });
+    [problem] = gatePlaceProblems(gate, { worlds: d.bodies, gates: here }),
+    [near, need] = problem?.split(". ") ?? [];
   return [
     {
       id: "gate",
@@ -1662,11 +1663,16 @@ export function gateGroups(
         },
         {
           ...{ id: "front", label: "Ships go in", kind: "fact" },
-          value: `flying ${compass(gate.heading)}, and come out flying ${compass(gate.heading + Math.PI)}`,
+          value: `Flying ${compass(gate.heading)}`,
+        },
+        {
+          ...{ id: "out", label: "Ships come out", kind: "fact" },
+          value: `Flying ${compass(gate.heading + Math.PI)}`,
         },
         {
           ...{ id: "room", label: "Room round it", kind: "fact" },
-          value: problem ?? "Enough",
+          value: need ?? near ?? "Enough",
+          description: need && near,
         },
       ],
     },
@@ -1697,8 +1703,8 @@ export function gateGroups(
         {
           ...{ id: "both-ways", label: "The way back", kind: "fact" },
           value: leads
-            ? "The other gate leads here. What was connected to one of the two before leads nowhere"
-            : "Nobody can leave through this gate, or come out of it",
+            ? "The other gate leads here"
+            : "Nobody leaves or arrives",
         },
       ],
     },

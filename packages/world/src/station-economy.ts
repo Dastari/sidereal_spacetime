@@ -42,6 +42,7 @@ import {
   type Shelf,
   type ShelfRow,
   worksRound,
+  workshopRound,
 } from "@sidereal/sim/station-economy";
 import { stepYard } from "./station-yard";
 import { SHOP_TEST_PLAN_ENV_KEY } from "./station-shop-place";
@@ -336,20 +337,26 @@ function residents(ctx: Context, stationId: string, planId: string) {
     moveStock(ctx, stationId, { kind: "residents", ref, moves });
 }
 
-/** The smelter of the station works for an hour (#924), with the ore that players sold. */
+/** An hour of work: first the kitchen, the press and the workshop (#1440), then the smelter with the ore
+ * that players sold (#924). */
 function works(ctx: Context, stationId: string, planId: string) {
-  const moves = worksRound(stockedShelves(ctx, stationId, planId)).map(
-    ({ shelf: { shop, offer }, change }): StockMove => ({
-      ...{ shop, offer, change },
-      ware: offer,
-    }),
-  );
-  if (moves.length)
-    moveStock(ctx, stationId, {
-      kind: "works",
-      ref: `${stationId}@${micros(ctx) / HOUR}`,
-      moves,
-    });
+  for (const [kind, round] of [
+    ["workshops", workshopRound],
+    ["works", worksRound],
+  ] as const) {
+    const moves = round(stockedShelves(ctx, stationId, planId)).map(
+      ({ shelf: { shop, offer }, change }): StockMove => ({
+        ...{ shop, offer, change },
+        ware: offer,
+      }),
+    );
+    if (moves.length)
+      moveStock(ctx, stationId, {
+        kind,
+        ref: `${stationId}@${micros(ctx) / HOUR}`,
+        moves,
+      });
+  }
 }
 
 /** Places with shelves: the hosted stations, which all have pumps, the test place of a private database,

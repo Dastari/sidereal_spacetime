@@ -76,6 +76,25 @@ test("a waiting machine is set to another product before it has an order", () =>
   expect(floor.state.orders!.smelter.stopped).toBe(true);
 });
 
+test("what was made before a change of recipe is not counted as the new goods (#1588)", () => {
+  const floor = line();
+  stop(floor);
+  startOrder(floor, "smelter", "iron-ingot", 5, any);
+  advanceFloor(floor, HOUR);
+  expect(floor.state.orders!.smelter.done).toBe(5);
+  // The same goods again: that order is still the last one.
+  setRecipe(floor, "smelter", "iron-ingot", any);
+  expect(floor.state.orders!.smelter.done).toBe(5);
+  setRecipe(floor, "smelter", "copper-cathode", any);
+  advanceFloor(floor, HOUR);
+  expect(floor.state.orders!.smelter).toEqual({
+    batches: 5,
+    done: 0,
+    stopped: true,
+  });
+  expect(floor.state.plants.smelter.output["copper-cathode"]).toBeUndefined();
+});
+
 test("skipping repeats ends an order at the same moment as every single step", () => {
   for (const batches of [1, 2, 7, 60, 0])
     for (const ticks of [900, 6007, HOUR / 4]) {

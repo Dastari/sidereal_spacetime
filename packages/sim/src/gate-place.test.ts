@@ -21,10 +21,8 @@ test("a gate keeps its distance from worlds, stations and other gates, but not f
       },
     );
   expect(at(0)).toEqual([]);
-  expect(at(-2100)).toEqual([
-    "Other gate is too near. 100 m more room is needed",
-  ]);
-  expect(at(2200)).toEqual(["Post is too near. 100 m more room is needed"]);
+  expect(at(-2100)).toEqual(["Other gate is too near. 100 m more room needed"]);
+  expect(at(2200)).toEqual(["Post is too near. 100 m more room needed"]);
   expect(at(4400).join()).toContain("Moon is too near");
   expect(at(0, "bogus")).toEqual(["It needs a look"]);
 });

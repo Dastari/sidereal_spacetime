@@ -1,8 +1,8 @@
 /**
- * Exact-byte delivery for static public assets under `/assets/`,
- * `/reviewed-planets/`, `/reviewed-stars/`, and `/favicon.svg`: published
- * runtime assets (GLB, JSON, SNP, PNG, SVG, HDR) and Vite's content-hashed
- * bundle files. Decoded bytes and MIME never change; only transfer encoding
+ * Exact-byte delivery for static public assets under `/assets/`, `/audio/`,
+ * `/music/`, `/map-snapshots/`, `/reviewed-planets/`, `/reviewed-stars/`, and
+ * `/favicon.svg`: published runtime assets (GLB, JSON, SNP, PNG, SVG, HDR,
+ * sounds) and Vite's content-hashed bundle files. Decoded bytes and MIME never change; only transfer encoding
  * and caching do.
  *
  * - Precompressed `.br` / `.gz` sidecars (see precompress_assets.mjs) are
@@ -12,6 +12,7 @@
  *   runtime asset directories (`rNNN`) are immutable. Plain runtime names
  *   revalidate with a strong sha256 ETag, unless the address carries the first
  *   digits of that hash (`?v=`, see asset_list.mjs) and they fit the bytes sent.
+ *   A file named after its own hash (music, icon sheets) is immutable as well.
  * - A page that stays open during a release goes on asking for the files of its
  *   own release. What the current one no longer has, or has with other bytes
  *   than the address names, comes from the releases before it.
@@ -43,6 +44,8 @@ const TYPES = {
   ".woff": "font/woff",
   ".woff2": "font/woff2",
   ".ttf": "font/ttf",
+  ".opus": "audio/ogg",
+  ".mp3": "audio/mpeg",
   ".txt": "text/plain",
   ".webmanifest": "application/manifest+json",
 };
@@ -65,13 +68,17 @@ export const COMPRESSIBLE = new Set([
   ".ttf",
 ]);
 // These are complete gzip payloads fetched by the wardrobe, never HTTP
-// encoding sidecars. No other .pack path is part of the public surface.
+// encoding sidecars. Beside them only the item icon sheets end in .pack.
 const CREW_PACK =
   // eva-pack: the jetpack of clients before the packs of #738, for the change over and a way back.
   /^\/assets\/crew\/(?:flightline|eva-pack|packs|visors|medical|arsenal-[a-z]+)-r\d+\/parts\/(?:armor|arsenal|groom|hair|headwear|outfits)\/[a-z0-9_]+(?:\.[a-z0-9_]+)+-(?:all|wide|narrow)(?:-(?:full|cap|fringe))?(?:-(?:seated|lying|lying_r|lying_l))?\.glb\.pack$/;
+const ICON_PACK = /^\/assets\/crew\/inventory-icons-r\d+\/[a-f0-9]{16}\.pack$/;
 const SIDECARS = new Set([".br", ".gz"]);
 const PUBLIC_ASSET_PREFIXES = [
   "/assets/",
+  "/audio/",
+  "/map-snapshots/",
+  "/music/",
   "/reviewed-planets/",
   "/reviewed-stars/",
 ];
@@ -87,6 +94,8 @@ const REVISIONED_ASSET =
 export const isImmutableAssetPath = (pathname) =>
   HASHED_BUNDLE.test(pathname) || REVISIONED_ASSET.test(pathname);
 export const ASSET_HASH_DIGITS = 12;
+/** The hash a file is named after: music, icon sheets. */
+const ownHash = (pathname) => /\/([a-f0-9]{16,64})\.[^/]+$/.exec(pathname)?.[1];
 const MAX_HASH_CACHE = 16384;
 export const IMMUTABLE = "public, max-age=31536000, immutable";
 export const REVALIDATE = "no-cache";
@@ -220,9 +229,10 @@ export function assetDelivery(root) {
     }
     if (!isPublicAssetPath(pathname)) return next();
     const extension = extname(pathname).toLowerCase();
-    const type = CREW_PACK.test(pathname)
-      ? "application/octet-stream"
-      : TYPES[extension];
+    const type =
+      CREW_PACK.test(pathname) || ICON_PACK.test(pathname)
+        ? "application/octet-stream"
+        : TYPES[extension];
     // Unknown types and the sidecars themselves are not part of the public surface.
     if (!type || SIDECARS.has(extension)) return next();
     if (req.method !== "GET" && req.method !== "HEAD") {
@@ -268,12 +278,14 @@ export function assetDelivery(root) {
           if (await sidecar(file, info, ".gz")) source = file + ".gz";
         }
       }
+      const named = ownHash(pathname);
       const etag = encoding ? `W/"sha256-${sha}-${encoding}"` : identityTag;
       res.setHeader("Content-Type", type);
       res.setHeader(
         "Cache-Control",
         isImmutableAssetPath(pathname) ||
-          (wanted.length >= ASSET_HASH_DIGITS && sha.startsWith(wanted))
+          (wanted.length >= ASSET_HASH_DIGITS && sha.startsWith(wanted)) ||
+          (named && sha.startsWith(named))
           ? IMMUTABLE
           : REVALIDATE,
       );

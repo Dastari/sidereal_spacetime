@@ -48,7 +48,11 @@ import {
   drawCountTabs,
   drawSearchField,
 } from "./inventory-controls";
-import { GEAR_ICON_SHEETS, type GearIconSheet } from "./gear-icon-sheets";
+import {
+  FIRST_GEAR_ICONS,
+  GEAR_ICON_SHEETS,
+  type GearIconSheet,
+} from "./gear-icon-sheets";
 import iconCrops from "./inventory-icon-bounds.json";
 import {
   characterComponentImageUrl,
@@ -489,10 +493,11 @@ export function iconAngle(
       : 0;
   }
   if (d.pose === "rifle") return r.h > r.w * 1.15 ? -1.35 : -1.05;
-  // A long thing stored on end, such as a missile, has its picture on end too.
+  // A long thing stored on end, such as a missile, has its picture on end too,
+  // nose up: the pictures have it on the left.
   const { width = 1, height = 1 } = d;
   return width > height && imageW > imageH && r.h > r.w * 1.05
-    ? -Math.PI / 2
+    ? Math.PI / 2
     : 0;
 }
 // Built by scripts/build_inventory_icon_bounds.py. Different revisions and aspect
@@ -549,7 +554,9 @@ const garments = new Map<
   { source?: string; bounds: readonly number[]; sheet: GearIconSheet }
 >();
 for (const d of INVENTORY_DEFINITIONS) {
-  const sheet = GEAR_ICON_SHEETS.find((s) => Object.hasOwn(s.cells, d.id));
+  const sheet = [FIRST_GEAR_ICONS, ...GEAR_ICON_SHEETS].find((s) =>
+    Object.hasOwn(s.cells, d.id),
+  );
   if (!sheet) continue;
   const cell = sheet.cells[d.id],
     { columns, size } = sheet;

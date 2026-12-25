@@ -5,7 +5,12 @@ import {
   prefabById,
 } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import { prefabWalkFrame } from "./prefab-construction";
+import {
+  prefabPilotChair,
+  prefabWakePoint,
+} from "@sidereal/content/ship-prefab";
+import { prefabToShipMetres, prefabWalkFrame } from "./prefab-construction";
+import { walkFrom } from "./ship-build-check";
 import {
   prefabBedSeats,
   prefabBedTransitionFrame,
@@ -76,6 +81,28 @@ test("every sofa of a ship has places that can be reached and left", () => {
   // The low table of the Wayfarer leaves no way to the far end.
   expect(shut).toEqual(["fed.m.wayfarer prefab:socket:Lounge_sofa_l:3"]);
   expect(sofas).toBeGreaterThan(8);
+});
+
+test("one can walk to the free side of every seat and bed of a ship plan", () => {
+  const catalog = defaultPrefabComponentCatalog();
+  for (const doc of SHIP_PLANS) {
+    const frame = prefabWalkFrame(doc, catalog),
+      start =
+        prefabWakePoint(doc, catalog) ?? prefabPilotChair(doc, catalog)!.at,
+      reached = walkFrom(frame, prefabToShipMetres(doc)([start[0], start[1]])),
+      shut = prefabSeats(doc, catalog).filter(
+        (seat) =>
+          qualifyPrefabBed(frame, seat) &&
+          !reached.some(
+            ([x, y]) =>
+              Math.hypot(x - seat.approachX, y - seat.approachY) < 0.2,
+          ),
+      );
+    expect(
+      shut.map(({ placementId }) => placementId),
+      doc.id,
+    ).toEqual([]);
+  }
 });
 
 test("one can lie on every bed of a ship plan, and sits down from any side of a table", () => {

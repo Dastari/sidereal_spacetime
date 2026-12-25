@@ -1013,27 +1013,31 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
   });
 }
 
+const DESIGN_UPGRADE = "ship-design-upgrade:";
 /** All recorded Ship Hall command batches for a ship, in chronological order (#1065). */
 export function shipBuildHistory(db: Db, shipId: string): VesselCommand[][] {
-  return [...db.shipBuild.by_ship.filter(shipId)]
-    .sort((a, b) =>
-      a.createdMicros !== b.createdMicros
-        ? a.createdMicros < b.createdMicros
-          ? -1
-          : 1
-        : a.id < b.id
-          ? -1
-          : a.id > b.id
-            ? 1
-            : 0,
-    )
-    .flatMap((row) => {
-      try {
-        return [readVesselCommands(JSON.parse(row.commands))];
-      } catch {
-        return [];
-      }
-    });
+  const rows = [...db.shipBuild.by_ship.filter(shipId)].sort((a, b) =>
+    a.createdMicros !== b.createdMicros
+      ? a.createdMicros < b.createdMicros
+        ? -1
+        : 1
+      : a.id < b.id
+        ? -1
+        : a.id > b.id
+          ? 1
+          : 0,
+  );
+  // The row of an update holds everything that was ordered before it, so the list starts there.
+  const start = rows
+    .map(({ operationId }) => operationId.startsWith(DESIGN_UPGRADE))
+    .lastIndexOf(true);
+  return rows.slice(Math.max(0, start)).flatMap((row) => {
+    try {
+      return [readVesselCommands(JSON.parse(row.commands))];
+    } catch {
+      return [];
+    }
+  });
 }
 
 /** Plan upgrading a ship to the newest bundled revision of its prefab design, if newer (#1065). */
@@ -1048,7 +1052,10 @@ function designUpgradeFor(
   if (isBuiltFromHull(db, shipId)) return undefined;
   const latest = latestOverride ?? prefabById(design.id);
   if (!latest || latest.revision <= design.revision) return undefined;
-  const base = prefabById(design.id, BigInt(design.revision));
+  // The server only has the plan of today at hand. Compared with that one, everything it did away
+  // with would count as a wish of the owner (#1603). Then what the owner ordered is asked.
+  const known = prefabById(design.id, BigInt(design.revision)),
+    base = known?.revision === design.revision ? known : undefined;
   const history = shipBuildHistory(db, shipId);
   return planDesignUpgrade({
     current: design,
@@ -1082,7 +1089,7 @@ export function upgradeChangedShip(
     shipId,
     args.expectedInstanceRevision.toString(),
   ]);
-  const operationId = `ship-design-upgrade:${args.operationId}`;
+  const operationId = `${DESIGN_UPGRADE}${args.operationId}`;
   const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
   if (receipt.replay) return;
   const { place, shop } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID);

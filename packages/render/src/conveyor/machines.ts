@@ -53,6 +53,33 @@ export function clipFor(status: PlantStatus): Clip {
       return "idle";
   }
 }
+/** What the ready lamp says while a machine stands still. Green: nothing is wrong, it only has no
+ * order. Amber as on a belt that waits: it wants something from a person. */
+export function readyLampFor(
+  status: PlantStatus,
+  seconds: number,
+): "ready" | "wait" | "none" {
+  // Goods are missing: it burns on and off slowly.
+  if (status === "starved") return seconds % 2.4 < 1.6 ? "wait" : "none";
+  // Nothing more fits in: a quick double flash.
+  if (status === "blocked") {
+    const at = seconds % 1.2;
+    return at < 0.2 || (at > 0.4 && at < 0.6) ? "wait" : "none";
+  }
+  return "ready";
+}
+const WAIT_LAMP = [1, 0.46, 0.03] as const;
+const waitLamps = new WeakMap<PBRMaterial, PBRMaterial>();
+/** The lamp glass of the ready lamp, in amber. */
+function waitLamp(ready: PBRMaterial) {
+  let lamp = waitLamps.get(ready);
+  if (!lamp) {
+    lamp = ready.clone("Waiting");
+    lamp.emissiveColor.set(...WAIT_LAMP);
+    waitLamps.set(ready, lamp);
+  }
+  return lamp;
+}
 const GATE_RISE = 0.37;
 
 export type MachineView = Awaited<ReturnType<typeof createMachine>>;
@@ -117,6 +144,20 @@ export async function createMachine(
     gates.set(port, { node, rest: node.position.y });
     moving.add(node);
   }
+  // The ready lamp once more in amber, at the same place.
+  const lamps: { ready: TransformNode; wait: TransformNode }[] = [];
+  for (const ready of meshes) {
+    if (
+      !/^GEO-ready(_\d)?$/.test(ready.name) ||
+      !(ready.material instanceof PBRMaterial)
+    )
+      continue;
+    const wait = ready.clone("GEO-wait", ready.parent, true)!;
+    wait.material = waitLamp(ready.material);
+    wait.scaling.setAll(0);
+    moving.add(wait);
+    lamps.push({ ready, wait });
+  }
   // Join everything that never moves, one mesh per material.
   const still = new Map<PBRMaterial, Mesh[]>();
   for (const mesh of meshes) {
@@ -174,6 +215,11 @@ export async function createMachine(
         );
         pose("processing", (progress * strokes) % 1);
       } else pose(clip, (run / CLIP_SECONDS[clip]) % 1);
+      const lamp = clip === "idle" ? readyLampFor(status, seconds) : "ready";
+      for (const { ready, wait } of lamps) {
+        wait.scaling.setAll(lamp === "wait" ? 1 : 0);
+        if (lamp !== "ready") ready.scaling.setAll(0);
+      }
     },
     gate(port: string, open: number) {
       const gate = gates.get(port);
