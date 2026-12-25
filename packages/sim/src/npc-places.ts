@@ -38,7 +38,11 @@ export function npcPlaces(
     for (const { id, at } of npcsIn(plan)) {
       if (!at.shopId) {
         const post = stationPosts(plan).find((p) => p.id === at.postId),
-          place = post && !post.round && stationPostPlace(station, post);
+          place =
+            post &&
+            post.trade !== "visitor" &&
+            !post.round &&
+            stationPostPlace(station, post);
         if (!place) continue;
         const { x, y, deck, room, facing } = place;
         list.set(id, {
