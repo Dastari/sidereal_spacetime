@@ -77,6 +77,7 @@ const windowButtons: Readonly<Record<string, PadButton>> = {
   Enter: "a",
   Escape: "b",
   Esc: "b",
+  Space: "x",
 };
 /** While a player points into the room, these buttons stand for the keys. */
 const sceneButtons: Readonly<Record<string, PadButton>> = {
@@ -95,6 +96,13 @@ export function shownHints(
     return (ui.actionHints?.(hint.action) ?? [
       actionRow(hint.action).hint ?? "",
     ]) as readonly ShownHint[];
+  // Numbers choose a line on a keyboard. The D-pad and A do it here.
+  if (
+    ui.inputModality === "gamepad" &&
+    typeof hint === "string" &&
+    /^\d$/.test(hint)
+  )
+    return [];
   const button =
     ui.inputModality === "gamepad" &&
     typeof hint === "string" &&
