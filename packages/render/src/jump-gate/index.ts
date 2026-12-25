@@ -69,15 +69,19 @@ export function gatePower(s: JumpGateState): number {
       return 0;
   }
 }
-/** Ships that are in the light: nobody outside sees them. */
-export const shipsInTheLight = (gates: readonly JumpGateState[]) =>
-  new Set(
-    gates.flatMap((gate) =>
+/** Ships that are in the light: nobody outside sees them. `gone`: those that went by their own drive. */
+export const shipsInTheLight = (
+  gates: readonly JumpGateState[],
+  gone: readonly string[] = [],
+) =>
+  new Set([
+    ...gone,
+    ...gates.flatMap((gate) =>
       gate.phase === "transit" && gate.elapsed >= pullS(gate) && gate.shipId
         ? [gate.shipId]
         : [],
     ),
-  );
+  ]);
 
 const CURTAIN_VERTEX = `precision highp float;
 attribute vec3 position;
