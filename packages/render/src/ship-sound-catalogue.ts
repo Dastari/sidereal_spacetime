@@ -140,6 +140,25 @@ export const takes = {
   vault: 4,
   "visor-close": 3,
   "visor-open": 3,
+  "vein-break": 4,
+  "ore-catch": 4,
+  "hold-full": 4,
+  "builder-clamp": 4,
+  "builder-place": 4,
+  "builder-finished": 4,
+  "hologram-open": 4,
+  "hologram-solid": 4,
+  "hatch-refused": 4,
+  "quest-accept": 4,
+  "quest-step": 4,
+  "quest-done": 4,
+  "hull-breach": 4,
+  "part-lost": 4,
+  "hull-patch": 4,
+  "item-titanium": 4,
+  "item-mineral": 4,
+  "item-composite": 4,
+  "item-crystal": 4,
 } as const;
 export type ShipCue = keyof typeof takes;
 /** Beds repeat this many seconds, starting after the guard. */
@@ -151,6 +170,8 @@ export type ShipLoop =
   | "belt"
   | "biotech_vat"
   | "bridge"
+  | "builder-fly"
+  | "builder-weld"
   | "burn"
   | "capital_forge"
   | "cargo"
@@ -172,6 +193,8 @@ export type ShipLoop =
   | "fabricator_md"
   | "fabricator_sm"
   | "gate-hum"
+  | "hologram-hold"
+  | "hull-air"
   | "idle"
   | "jet-burst"
   | "jump-travel"
@@ -182,6 +205,7 @@ export type ShipLoop =
   | "quarters"
   | "reactor"
   | "recycler"
+  | "rock-beam"
   | "rollers"
   | "rush"
   | "smelter"
@@ -328,7 +352,52 @@ export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   vault: [23851, 27380],
   "visor-close": [25757, 30260],
   "visor-open": [24646, 30260],
+  "vein-break": [48666, 58100],
+  "ore-catch": [27941, 32660],
+  "hold-full": [25966, 26180],
+  "builder-clamp": [27696, 31460],
+  "builder-place": [39575, 46580],
+  "builder-finished": [43372, 49460],
+  "hologram-open": [26814, 30500],
+  "hologram-solid": [26256, 29300],
+  "hatch-refused": [27944, 30500],
+  "quest-accept": [27795, 25460],
+  "quest-step": [18875, 15860],
+  "quest-done": [37481, 38660],
+  "hull-breach": [53296, 61700],
+  "part-lost": [57169, 67460],
+  "hull-patch": [35068, 38660],
+  "item-titanium": [19446, 20900],
+  "item-mineral": [20475, 22580],
+  "item-composite": [18145, 18980],
+  "item-crystal": [20860, 22100],
 };
+export const workShipSounds = new Set<string>([
+  "builder-clamp",
+  "builder-finished",
+  "builder-fly",
+  "builder-place",
+  "builder-weld",
+  "hatch-refused",
+  "hold-full",
+  "hologram-hold",
+  "hologram-open",
+  "hologram-solid",
+  "hull-air",
+  "hull-breach",
+  "hull-patch",
+  "item-composite",
+  "item-crystal",
+  "item-mineral",
+  "item-titanium",
+  "ore-catch",
+  "part-lost",
+  "quest-accept",
+  "quest-done",
+  "quest-step",
+  "rock-beam",
+  "vein-break",
+]);
 export const revisedShipSounds = new Set<string>([
   "alarm-air",
   "alarm-detected",

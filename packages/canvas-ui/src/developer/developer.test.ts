@@ -331,3 +331,42 @@ test("the room covers the world, and a small screen shows one part at a time", (
   const wide = definitionsLayout({ ...r, w: 1200 }, true);
   expect(wide.table!.x + wide.table!.w).toBeLessThan(wide.form!.x);
 });
+
+test("developer review lists unplaced items and lets the user pick a disposition", () => {
+  const f = kitFixture(1200, 800);
+  const review = createDeveloperReview(f.ui, "rev");
+  const pick = vi.fn();
+  const accept = vi.fn();
+  const again = vi.fn();
+  review.open();
+  f.ui.draw = () =>
+    review.draw({
+      title: "Change Wren to Wren (rev 2)?",
+      acceptLabel: "Change the design",
+      plan: {
+        lines: [],
+        warnings: [],
+        blocked: "1 entry has no place in the new design",
+        unplaced: [
+          {
+            key: "item:i1",
+            kind: "item",
+            label: "Medkit ×1",
+            reason: "Locker removed",
+            options: [
+              { value: "move-to-storage", label: "Move to ship storage" },
+              { value: "remove", label: "Remove (Undo restores)" },
+            ],
+          },
+        ],
+      },
+      placements: {},
+      onPickPlacement: pick,
+      accept,
+      again,
+      closed: () => {},
+    });
+  f.paint();
+  f.click("rev-place-item:i1-move-to-storage");
+  expect(pick).toHaveBeenCalledWith("item:i1", "move-to-storage");
+});
