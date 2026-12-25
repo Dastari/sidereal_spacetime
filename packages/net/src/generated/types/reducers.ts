@@ -25,6 +25,7 @@ import BoardShipPassengerReducer from "../board_ship_passenger_reducer";
 import BoardTetheredRescueReducer from "../board_tethered_rescue_reducer";
 import BuildFactoryLineReducer from "../build_factory_line_reducer";
 import BuyContrabandReducer from "../buy_contraband_reducer";
+import BuyShipFuelReducer from "../buy_ship_fuel_reducer";
 import BuyShopItemReducer from "../buy_shop_item_reducer";
 import BuyYardShipReducer from "../buy_yard_ship_reducer";
 import CallShipTowReducer from "../call_ship_tow_reducer";
@@ -286,6 +287,7 @@ export type BoardShipPassengerParams = __Infer<typeof BoardShipPassengerReducer>
 export type BoardTetheredRescueParams = __Infer<typeof BoardTetheredRescueReducer>;
 export type BuildFactoryLineParams = __Infer<typeof BuildFactoryLineReducer>;
 export type BuyContrabandParams = __Infer<typeof BuyContrabandReducer>;
+export type BuyShipFuelParams = __Infer<typeof BuyShipFuelReducer>;
 export type BuyShopItemParams = __Infer<typeof BuyShopItemReducer>;
 export type BuyYardShipParams = __Infer<typeof BuyYardShipReducer>;
 export type CallShipTowParams = __Infer<typeof CallShipTowReducer>;
