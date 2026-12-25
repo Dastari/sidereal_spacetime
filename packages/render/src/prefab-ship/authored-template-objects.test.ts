@@ -98,7 +98,7 @@ describe("template furnishing socket fit", () => {
         ),
         dressed = dressShip(doc, { catalog });
       for (const { object, matrix } of [
-        ...authoredTemplateObjects(dressed, any, true),
+        ...authoredTemplateObjects(dressed, any),
         ...authoredTemplateComponents(dressed, any),
       ]) {
         const { front, designId, componentId } = found.get(object)!,
