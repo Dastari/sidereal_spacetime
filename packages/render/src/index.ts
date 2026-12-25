@@ -93,6 +93,7 @@ import {
   type ScreenRect,
 } from "./object-on-screen";
 import { isMassive } from "@sidereal/sim/rock-carving";
+import { createCabinLife } from "./cabin-life";
 import { createShipRacks } from "./ship-racks";
 import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
 export type { ShipCargoPlacement } from "./ship-cargo";
@@ -2295,6 +2296,21 @@ async function buildWorld(
         )
       : undefined;
   let shipRacks = mountRacks();
+  const mountCabinLife = () =>
+    options.construction && prefabBinding
+      ? createCabinLife(scene, vesselRoot, {
+          shipId: options.construction.instanceId,
+          floor: walkingElevation,
+          doc: prefabBinding.doc,
+          catalog: prefabBinding.catalog,
+        })
+      : undefined;
+  let cabinLife = mountCabinLife();
+  /** The own character and the crewmates in sight. Ship metres. */
+  const bodiesOnDeck = () => [
+    ...(state.eva ? [] : [{ x: displayed.localX, y: displayed.localY }]),
+    ...(state.crewmates ?? []).map((c) => ({ x: c.localX, y: c.localY })),
+  ];
   let firstFrame = true;
   const firstFrameGate = createFirstFrameGate(scene);
   /** The same for the rooms of a station, which the loading screen waits for. */
@@ -3045,6 +3061,20 @@ async function buildWorld(
       prefabView?.darkRooms?.() ?? 0,
       prefabView?.unlitRooms?.() ?? 0,
     );
+    if (
+      cabinLife?.update(
+        {
+          bodies: cabinShown && vesselPresented ? bodiesOnDeck() : undefined,
+          shows: (x, y) => roomShown(x, y, false),
+          power: (prefabView?.unlitRooms?.() ?? 0) < 0.5,
+          still: !!state.reducedMotion,
+        },
+        dt,
+      )
+    ) {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    }
     // Per-actuator exhaust from the achieved allocation (own ship; FLIGHT-IFCS).
     prefabView?.updateExhaust(
       state.flightActuators ?? [],
@@ -3059,10 +3089,7 @@ async function buildWorld(
       // the leaves still finish their stroke inside the airlock cycle window.
       dt: vesselPresented ? Math.min(engine.getDeltaTime() / 1000, 1) : 1,
       cycle: state.airlockCycle ?? null,
-      actors: [
-        ...(state.eva ? [] : [{ x: displayed.localX, y: displayed.localY }]),
-        ...(state.crewmates ?? []).map((c) => ({ x: c.localX, y: c.localY })),
-      ],
+      actors: bodiesOnDeck(),
       cyclingBodies: (state.evaBodies ?? [])
         .filter((b) => b.eva?.cycling)
         .map((b) => ({ x: b.localX, y: b.localY })),
@@ -3864,6 +3891,8 @@ async function buildWorld(
     shipCargo = undefined;
     shipRacks?.dispose();
     shipRacks = undefined;
+    cabinLife?.dispose();
+    cabinLife = undefined;
     furnishingPreview?.dispose();
     furnishingPreview = undefined;
     acceptedFurnishings = undefined;
@@ -4048,6 +4077,7 @@ async function buildWorld(
         : undefined;
       shipCargo = mountCargo();
       shipRacks = mountRacks();
+      cabinLife = mountCabinLife();
       if (prefabBinding) {
         prefabPicker = createPrefabObjectPicker(
           scene,
@@ -5138,6 +5168,7 @@ async function buildWorld(
       vesselLifecycle.dispose();
       shipCargo?.dispose();
       shipRacks?.dispose();
+      cabinLife?.dispose();
       objects.dispose();
       combatAim.dispose();
       shipLightBars.dispose();
