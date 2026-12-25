@@ -52,6 +52,7 @@ import {
 import { createReachChecker } from "./repair-bay";
 import { wakeShipPower } from "./ship-rest";
 import { burnerOf } from "./ship-running";
+import { partInSight } from "./ship-mount-activation";
 import { shieldSectorsOf } from "./ship-shields";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { saveAfterburner } from "./shown-figures";
@@ -309,6 +310,12 @@ const USE: Readonly<
     }
     setWait(ctx, actor.id, id, waitMs);
     wakeShipPower(ctx.db, actor.shipId);
+  },
+  "called-shot"(ctx, actor, { id, lastsMs, waitMs }, _owned, aim) {
+    const part = partInSight(ctx, actor.shipId, actor.id, aim);
+    if (!part) fail("Aim at a ship you can see");
+    showCue(ctx, actor.id, id, lastsMs, `${part.shipId}|${part.objectId}`);
+    setWait(ctx, actor.id, id, waitMs);
   },
   "redline+"(ctx, actor, { id, lastsMs, waitMs }) {
     const burner = burnerOf(ctx.db, actor.shipId);
@@ -597,21 +604,25 @@ export const abilityCueProjection = t.row("VisibleAbilityCueRow", {
 });
 /** Abilities that work now on bodies the viewer sees, the viewer included. */
 export function visibleCuesView(ctx: ReadContext, bodies: Iterable<string>) {
-  const seen = new Set(bodies);
-  // People the viewer does not see are not named as targets.
-  const shown = (ability: string, target: string) =>
+  const seen = new Set(bodies),
+    me = activeCharacterFor(ctx.db, ctx.sender)?.id;
+  // People the viewer does not see are not named as targets, and a marked part shows to nobody
+  // but the one who marked it.
+  const shown = (ability: string, target: string, by: string) =>
     ability === "cover-me" || ability === "throw-medkit"
       ? listOf(target)
           .filter((id) => seen.has(id))
           .join(",")
-      : target;
+      : ability === "called-shot" && by !== me
+        ? ""
+        : target;
   return [...seen].flatMap((id) =>
     [...ctx.db.abilityCue.by_character.filter(id)].map(
       ({ key, characterId, ability, target, startedMicros, untilMicros }) => ({
         key,
         characterId,
         ability,
-        target: shown(ability, target),
+        target: shown(ability, target, characterId),
         startedMicros,
         untilMicros,
       }),

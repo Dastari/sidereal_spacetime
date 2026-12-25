@@ -9,6 +9,12 @@ import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import {
+  prefabOrigin,
+  type PrefabComponentCatalog,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
+import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { setMeshRole } from "./mesh-roles";
 
 /** One skill at work on a body (the `visible_ability_cues` row). */
@@ -232,6 +238,76 @@ export function createFaultGlow(
       for (const { box } of live.values()) box.dispose();
       live.clear();
       for (const material of materials.values()) material.dispose();
+    },
+  };
+}
+
+/** Called Shot: the part of another ship that the player marked flashes, for the player alone. */
+export function createPartMark(
+  scene: Scene,
+  targetOf: (shipId: string) =>
+    | {
+        root: TransformNode;
+        doc: ShipPrefabDocumentV1;
+        catalog: PrefabComponentCatalog;
+      }
+    | undefined,
+  reducedMotion: () => boolean,
+) {
+  let mark: { target: string; box: Mesh } | undefined,
+    wanted: string | undefined;
+  const material = glowMaterial(scene, "part-mark", "#ff5a36");
+  material.disableDepthWrite = true;
+  // Drawn over the hull in front of it.
+  material.depthFunction = Constants.ALWAYS;
+  const clear = () => {
+    mark?.box.dispose();
+    mark = undefined;
+  };
+  const place = () => {
+    if (mark && (mark.target !== wanted || mark.box.parent?.isDisposed()))
+      clear();
+    if (!wanted) return;
+    const [shipId, objectId] = wanted.split("|") as [string, string],
+      ship = targetOf(shipId);
+    if (!ship) return clear();
+    if (!mark) {
+      const part = prefabShipObjects(ship.doc, ship.catalog).find(
+        (o) => o.id === objectId,
+      );
+      if (!part) return;
+      const [ox, oy] = prefabOrigin(ship.doc),
+        { min, max } = part,
+        box = CreateBox("part-mark", { size: 1 }, scene);
+      box.position.set(
+        oy - (min[1] + max[1]) / 2,
+        (min[2] + max[2]) / 2,
+        ox - (min[0] + max[0]) / 2,
+      );
+      box.scaling.set(max[1] - min[1], max[2] - min[2], max[0] - min[0]);
+      box.scaling.scaleInPlace(1.05);
+      box.material = material;
+      box.isPickable = false;
+      setMeshRole(box, "effect");
+      mark = { target: wanted, box };
+    }
+    mark.box.parent = ship.root;
+    material.alpha = reducedMotion()
+      ? 0.5
+      : 0.45 + 0.3 * Math.sin((performance.now() / 250) * Math.PI);
+  };
+  const observer = scene.onBeforeRenderObservable.add(place);
+  return {
+    sync(cues: readonly AbilityCueState[]) {
+      wanted = cues.find(
+        (c) => c.ability === "called-shot" && c.target,
+      )?.target;
+      if (!wanted) clear();
+    },
+    dispose() {
+      scene.onBeforeRenderObservable.remove(observer);
+      clear();
+      material.dispose();
     },
   };
 }

@@ -42,7 +42,13 @@ import {
   mountSlotKey,
   validateComponentForMountFrame,
 } from "@sidereal/sim/ship-mounts";
-import { shipToWorld, type ShipPose } from "@sidereal/sim/eva";
+import {
+  castEvaHullBeam,
+  shipToWorld,
+  worldToShip,
+  type ShipPose,
+} from "@sidereal/sim/eva";
+import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { applyShipStrike, readState, save, type State } from "./ship-strike";
 import { findHitShipSalvageDrone } from "./ship-salvage-drone";
 import {
@@ -56,6 +62,7 @@ import { spawnMissiles, visibleMissiles, type Payload } from "./missile-flight";
 import {
   canTraverseMount,
   HEAVY_AUTOCANNONS,
+  impactedMount,
   interceptOrdnance,
   weaponCycle,
   remainingWeaponHeat,
@@ -394,7 +401,7 @@ function reserve(ctx: Context, rig: WeaponRig, id: string, rounds: number) {
     };
   }
 }
-function contactsFor(ctx: Context, rig: Rig, actorId: string) {
+function contactsFor(ctx: Context, rig: Pick<Rig, "shipId">, actorId: string) {
   const actor = ctx.db.character.id.find(actorId);
   if (!actor) return;
   const observer = { db: ctx.db, sender: actor.owner };
@@ -416,6 +423,51 @@ function contactsFor(ctx: Context, rig: Rig, actorId: string) {
       : [];
   });
   return { source, contacts, scenery };
+}
+/** Called Shot (#471): the part on the outside of the first ship in sight along this heading. */
+export function partInSight(
+  ctx: Context,
+  shipId: string,
+  actorId: string,
+  heading: number,
+) {
+  const field = contactsFor(ctx, { shipId }, actorId);
+  if (!field) return undefined;
+  const { source, contacts } = field,
+    at: [number, number] = [source.x, source.y];
+  let first:
+    { shipId: string; local: [number, number]; far: number } | undefined;
+  for (const contact of contacts) {
+    if (isStationContact(contact.shipId)) continue;
+    const hit = castEvaHullBeam(
+      contact.hull,
+      contact,
+      at,
+      -(source.heading + heading),
+      first?.far ?? SPACE_DISCOVERY_RADIUS_METERS,
+    );
+    if (hit)
+      first = {
+        shipId: contact.shipId,
+        local: worldToShip(contact, hit.point),
+        far: hit.distanceM,
+      };
+  }
+  const other = first && shipPrefabBinding(ctx.db, first.shipId);
+  if (!other) return undefined;
+  const objectId = impactedMount(
+    other.doc,
+    prefabShipObjects(other.doc, other.catalog).filter(
+      (o) => o.attach !== "interior",
+    ),
+    first!.local,
+    new Set(
+      [...ctx.db.shipComponentDamage.by_ship.filter(first!.shipId)]
+        .filter((d) => d.hp <= 0)
+        .map((d) => d.objectId),
+    ),
+  );
+  return objectId ? { shipId: first!.shipId, objectId } : undefined;
 }
 type Look = NonNullable<ReturnType<typeof contactsFor>>;
 /** Where the shot starts, and what it can meet. */
