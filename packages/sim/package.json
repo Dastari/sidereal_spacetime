@@ -266,6 +266,7 @@
     "./ship-service-routes": "./src/ship-service-routes.ts",
     "./transit-gate": "./src/transit-gate.ts",
     "./jump-gate": "./src/jump-gate.ts",
+    "./gate-place": "./src/gate-place.ts",
     "./jump-travel": "./src/jump-travel.ts",
     "./jump-drive": "./src/jump-drive.ts",
     "./jump-drive-place": "./src/jump-drive-place.ts",
