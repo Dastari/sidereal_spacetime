@@ -18,9 +18,16 @@ import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "./pbr-light-budget";
 import { storeLights } from "./prefab-ship/store-lights";
 import { stationMachine } from "./station-furnish/furnish";
 import { stationFurnishPiece } from "./station-furnish/game-furnish";
+import { stationGlowCards } from "./station/glow-cards";
+import { createStationGeometry, type StationSink } from "./station/geometry";
+import { stationRoomRow } from "./station/materials";
 import { dress } from "./station-shops/bake";
 import type { StationKitPiece } from "./station-kit/kit-file";
-import type { StationPieceSet } from "./station/pieces";
+import type {
+  StationFixtureSpec,
+  StationPiece,
+  StationPieceSet,
+} from "./station/pieces";
 import type { StationView } from "./station/station-view";
 
 /** As the server sends it, once for each change of what flows. */
@@ -54,7 +61,18 @@ export const stationBatteryCharge = (
   };
 };
 
-/** The rooms draw a battery without its bars. */
+/** Slot of the amber line at the foot of a machine. */
+const FOOT = "emit_b";
+/** The foot line of what is drawn, or all but it. */
+const footOf = (sink: StationSink, foot: boolean): StationSink => ({
+  ...sink,
+  mesh: (part) => (part.slot === FOOT) === foot && sink.mesh(part),
+  glow: (surface, palette) =>
+    (surface.slot === FOOT) === foot && sink.glow?.(surface, palette),
+  at: (...to) => footOf(sink.at(...to), foot),
+});
+
+/** The rooms draw a battery without its bars and its foot line: those go out with it. */
 export function stationPiecesWithBatteryLamps(
   given: Partial<StationPieceSet>,
 ): Partial<StationPieceSet> {
@@ -64,15 +82,17 @@ export function stationPiecesWithBatteryLamps(
         ...given,
         fixture: {
           ...given.fixture,
-          [BATTERY]: (sink, spec) => battery(sink, { ...spec, ownLamps: true }),
+          [BATTERY]: (sink, spec) =>
+            battery(footOf(sink, false), { ...spec, ownLamps: true }),
         },
       }
     : given;
 }
 
-type Shape = StationKitPiece["moving"][string] & {};
-function shape(scene: Scene, name: string, part: Shape["parts"][number]) {
-  const mesh = new Mesh(name, scene),
+function lampMesh(scene: Scene, id: string, piece: StationKitPiece) {
+  const part = piece.moving[LAMP]?.parts[0];
+  if (!part) return undefined;
+  const mesh = new Mesh(`station-battery:${id}`, scene),
     data = new VertexData(),
     // Station frame to the renderer's: x, up, -y.
     turned = (list: readonly number[]) =>
@@ -85,13 +105,6 @@ function shape(scene: Scene, name: string, part: Shape["parts"][number]) {
   data.indices = [...part.indices];
   data.applyToMesh(mesh, true);
   mesh.sideOrientation = Material.CounterClockWiseSideOrientation;
-  return mesh;
-}
-
-function lampMesh(scene: Scene, id: string, piece: StationKitPiece) {
-  const part = piece.moving[LAMP]?.parts[0];
-  if (!part) return undefined;
-  const mesh = shape(scene, `station-battery:${id}`, part);
   const lamp = new PBRMaterial(LAMP, scene);
   // Graded like a ship, or the strong light would burn out to white.
   lamp.imageProcessingConfiguration = moldedImageProcessing(scene);
@@ -108,64 +121,51 @@ function lampMesh(scene: Scene, id: string, piece: StationKitPiece) {
   return mesh;
 }
 
-/** The amber line at the foot belongs to the room's mesh. Over a battery that does not work lies
- * a strip of dark glass, a little larger and nearer than the line. */
-function footCover(scene: Scene, bars: Mesh, piece: StationKitPiece) {
-  const line = Object.values(piece.lods[0]!)
-    .flat()
-    .find(({ slot }) => slot === "emit_b");
-  if (!line) return undefined;
-  const cover = shape(scene, `${bars.name}:foot`, line),
-    { center, extendSize } = cover.getBoundingInfo().boundingBox,
-    [nx, ny, nz] = cover.getVerticesData("normal")!,
-    // The line is a flat strip.
-    grow = (half: number) => 1 + (half > 1e-4 ? 0.003 / half : 0),
-    { x, y, z } = extendSize;
-  cover.parent = bars;
-  cover.scaling.set(grow(x), grow(y), grow(z));
-  cover.position
-    .set(nx!, ny!, nz!)
-    .scaleInPlace(0.003)
-    .addInPlace(center.subtract(center.multiply(cover.scaling)));
-  const glass = new PBRMaterial(`${LAMP}:foot`, scene);
-  glass.albedoColor.set(0.03, 0.02, 0.01);
-  glass.metallic = 0;
-  glass.roughness = 0.3;
-  glass.imageProcessingConfiguration = moldedImageProcessing(scene);
-  setPbrLightBudget(glass, GAME_PBR_LIGHT_LIMIT);
-  cover.material = glass;
-  dress(cover);
-  cover.isVisible = false;
-  cover.onDisposeObservable.addOnce(() => glass.dispose());
-  return cover;
-}
-
 export function attachStationBatteryLamps(
   scene: Scene,
-  view: Pick<StationView, "input" | "station" | "rooms">,
+  view: Pick<StationView, "input" | "station" | "rooms" | "materials">,
+  draw: StationPiece<StationFixtureSpec>,
   read: (id: string) => Promise<StationKitPiece | undefined> = (id) =>
     stationFurnishPiece(id),
 ) {
   const { plan } = view.station,
     files = new Map<string, StationKitPiece | undefined>();
+  /** Soft light round the foot lines, station frame. */
+  let glows: readonly Float32Array[] = [];
   const batteries = plan.fixtures
     .filter(({ kind }) => kind === BATTERY)
     .map((fixture) => {
       const wing = plan.wings.find(({ id }) => id === fixture.wing)!,
-        [x, y] = wingToStation(wing, fixture.at);
+        [x, y] = wingToStation(wing, fixture.at),
+        size = stationFixtureSize(fixture) ?? [1.8, 1.8, 1.8],
+        turn = ((wing.angleDeg + (fixture.rotationDeg ?? 0)) * Math.PI) / 180,
+        room = plan.rooms.find(({ id }) => id === fixture.room)!;
       return {
         id: fixture.id,
         room: fixture.room,
-        model: stationMachine("battery", stationFixtureSize(fixture)?.[0]),
+        model: stationMachine("battery", size[0]),
         at: [x, fixture.raisedM ?? 0, -y] as const,
-        turn: ((wing.angleDeg + (fixture.rotationDeg ?? 0)) * Math.PI) / 180,
+        turn,
+        /** Only when the room is there: its files are loaded then. */
+        foot() {
+          const line = createStationGeometry(stationRoomRow(plan, room));
+          draw(footOf(line.at(x, y, fixture.raisedM ?? 0, turn), true), {
+            id: fixture.id,
+            kind: BATTERY,
+            size: [...size],
+            ownLamps: true,
+          });
+          line.light([], 1);
+          return line;
+        },
         controls: {
           ...playback(),
           charge: new Map<string, StoreCharge>(),
           mountFaults: new Map<string, "off">(),
         },
         node: undefined as TransformNode | undefined,
-        cover: undefined as Mesh | undefined,
+        line: undefined as Mesh | undefined,
+        glow: undefined as Float32Array | undefined,
         advance: undefined as ReturnType<typeof storeLights>,
       };
     });
@@ -201,7 +201,18 @@ export function attachStationBatteryLamps(
           mesh.position.set(...battery.at);
           mesh.rotation.y = battery.turn;
           battery.advance = storeLights([mesh], controls);
-          battery.cover = footCover(scene, mesh, piece);
+          const foot = battery.foot();
+          battery.line = foot.build(`${mesh.name}:foot`, scene);
+          if (battery.line) {
+            battery.line.parent = node;
+            battery.line.material = view.materials.solid;
+            dress(battery.line);
+          }
+          battery.glow = stationGlowCards(
+            foot.glows,
+            view.materials.lampColor,
+            node.position.y,
+          );
           changed = true;
         }
         if (!view.rooms.visible.has(battery.room)) continue;
@@ -214,8 +225,8 @@ export function attachStationBatteryLamps(
         const off = !!row && !row.working;
         if (off) controls.mountFaults.set(id, "off");
         else controls.mountFaults.delete(id);
-        if (battery.cover && battery.cover.isVisible !== off) {
-          battery.cover.isVisible = off;
+        if (battery.line && battery.line.isVisible === off) {
+          battery.line.isVisible = !off;
           if (now.still) changed = true;
         }
         controls.darkRooms = now.dark.has(battery.room) ? 1 : 0;
@@ -223,7 +234,23 @@ export function attachStationBatteryLamps(
         // Pictures that are kept have to be taken again. While things move there are none.
         if (battery.advance?.(now.dt) && now.still) changed = true;
       }
+      const shine = batteries.flatMap(({ room, line, glow }) =>
+        // The lamps of a dark room are too weak for a soft edge.
+        glow &&
+        line?.isVisible &&
+        view.rooms.visible.has(room) &&
+        !now.dark.has(room)
+          ? [glow]
+          : [],
+      );
+      if (
+        shine.length !== glows.length ||
+        shine.some((cards, i) => cards !== glows[i])
+      )
+        glows = shine;
       return changed;
     },
+    /** For `addGlow` of the view: the same array while nothing changes. */
+    glows: () => glows,
   };
 }

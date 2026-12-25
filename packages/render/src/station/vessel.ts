@@ -153,9 +153,14 @@ export function createStationVessel(
   );
   const overview = createStationOverview(view.station);
   const lights = createStationPowerLights(view.station.plan, view.materials);
-  const batteries = given.fixture?.["equipment:battery"]
-    ? attachStationBatteryLamps(scene, view)
-    : undefined;
+  const drawBattery = given.fixture?.["equipment:battery"],
+    batteries = drawBattery
+      ? attachStationBatteryLamps(scene, view, drawBattery)
+      : undefined;
+  let soft = {
+    of: [] as (readonly Float32Array[])[],
+    all: [] as readonly Float32Array[],
+  };
   const shops = attachStationShops(scene, view, options.docked);
   const armoury = attachStationArmoury(scene, view);
   const alarm = createStationAlarmLight(view.station, view.materials, view);
@@ -420,7 +425,10 @@ export function createStationVessel(
         }) || changed;
       if (live) {
         const drawn = ways.draw(at, toCamera, view.rooms.visible);
-        changed = view.addGlow(ways.glows()) || drawn || changed;
+        const of = [ways.glows(), batteries?.glows() ?? []];
+        if (of.some((cards, i) => cards !== soft.of[i]))
+          soft = { of, all: of.flat() };
+        changed = view.addGlow(soft.all) || drawn || changed;
       }
       if (!signs) return changed;
       if (guide !== state.stationGuide)

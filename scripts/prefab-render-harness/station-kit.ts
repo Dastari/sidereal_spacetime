@@ -170,7 +170,11 @@ void (async () => {
       paintSets,
       glow: () => glow.on,
     }),
-    batteries = attachStationBatteryLamps(scene, view),
+    batteries = attachStationBatteryLamps(
+      scene,
+      view,
+      pieces.fixture!["equipment:battery"]!,
+    ),
     // Goods and people of the shops, unless the bare rooms are wanted.
     shops = params.has("empty") ? undefined : attachStationShops(scene, view),
     exteriors = createStationExteriors(scene, {
@@ -369,6 +373,7 @@ void (async () => {
       // The first time asks for the file. A look at one that fills waits for its light to run.
       for (let i = 0; i < 4; i++) {
         batteries.update(rows, { dt: 0.1, nowMs: 0, dark });
+        view.addGlow(batteries.glows());
         await new Promise((done) => setTimeout(done));
       }
     }

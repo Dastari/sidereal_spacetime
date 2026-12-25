@@ -1,5 +1,6 @@
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { hostedStation } from "@sidereal/sim/station-structure";
@@ -9,7 +10,12 @@ import {
   attachStationBatteryLamps,
   type StationBatteryRow,
 } from "./station-battery-lamps";
-import { readRuntimeKit } from "./station-furnish/furnish-test-kit";
+import {
+  readRuntimeKit,
+  stationFurnishTestKit,
+} from "./station-furnish/furnish-test-kit";
+import { stationFurnishFixtures } from "./station-furnish/furnish";
+import type { StationMaterials } from "./station/materials";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 
 test("the bars of a station battery follow its charge between two rows of the server", async () => {
@@ -32,7 +38,12 @@ test("the bars of a station battery follow its charge between two rows of the se
           onVisible: () => () => {},
           onCut: () => () => {},
         },
+        materials: {
+          solid: new PBRMaterial("solid", scene),
+          lampColor: () => [1, 0.5, 0],
+        } as unknown as StationMaterials,
       },
+      stationFurnishFixtures(stationFurnishTestKit())["equipment:battery"]!,
       async (id) => readRuntimeKit(machineKitUrl(id))[0],
     );
   const row: StationBatteryRow = {
@@ -60,9 +71,12 @@ test("the bars of a station battery follow its charge between two rows of the se
   expect([0, 50, 75, 90, 99, 100, 500].map((s) => lit(s))).toEqual([
     6, 3, 2, 1, 1, 0, 0,
   ]);
-  const foot = () =>
-    scene.getMeshByName("station-battery:battery-1:foot")!.isVisible;
-  expect([lit(0, { working: false }), foot()]).toEqual([0, true]);
-  expect([lit(0), foot()]).toEqual([6, false]);
+  // The line at its foot goes out with it, and the soft light round that. The other one shines.
+  const foot = () => [
+    scene.getMeshByName("station-battery:battery-1:foot")!.isVisible,
+    lamps.glows().length,
+  ];
+  expect([lit(0, { working: false }), ...foot()]).toEqual([0, false, 1]);
+  expect([lit(0), ...foot()]).toEqual([6, true, 2]);
   scene.getEngine().dispose();
 });
