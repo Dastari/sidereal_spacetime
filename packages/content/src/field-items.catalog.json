@@ -3320,6 +3320,40 @@
         "visor": "visor"
       },
       "fixedGlow": true
+    },
+    "item.part_liquid_hydrogen": {
+      "files": {
+        "lod0": {
+          "file": "field/part_liquid_hydrogen.glb",
+          "sha256": "666db4dd5e3c5698c9bdc09f5132a391a8ea99bf25e7bf68d157f9d189ea2465",
+          "bytes": 170680,
+          "tris": 1878
+        },
+        "lod1": {
+          "file": "field/part_liquid_hydrogen.lod1.glb",
+          "sha256": "750af745793722797b02ec003a5d8055bd384ebe7c6ff74b3157df9969530c66",
+          "bytes": 55180,
+          "tris": 526
+        }
+      },
+      "palette": {
+        "dark": "#1a1d26",
+        "suit_secondary": "#27324a",
+        "metal": "#7f93ad",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#ffb51f",
+        "accent": "#e8261c"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
     }
   }
 }
