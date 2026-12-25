@@ -53,18 +53,16 @@ export interface ShuttleNow {
   /** It gave way to another ship then, in its own time. */
   leftMs?: number;
 }
-/** Where it is at a moment of the shared clock, and how the gate holds it. */
-export const shuttlePoseAt = (
+/** Where it is at a moment of the shared clock, and how the gate holds it. Its engines rest while it
+ * waits. */
+export function shuttlePoseAt(
   { station, visit, clock, way, leftMs }: ShuttleNow,
   sharedMs: number,
-) =>
-  shuttlePose(
-    station.plan,
-    visit,
-    shuttleTime(clock, sharedMs).ownMs,
-    leftMs,
-    way,
-  );
+) {
+  const { ownMs, rate } = shuttleTime(clock, sharedMs),
+    pose = shuttlePose(station.plan, visit, ownMs, leftMs, way);
+  return pose && { ...pose, thrust: pose.thrust * rate };
+}
 export const shuttlePhaseAt = (
   { visit, clock, leftMs }: ShuttleNow,
   sharedMs: number,
