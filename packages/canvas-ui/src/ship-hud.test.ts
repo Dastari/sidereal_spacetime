@@ -287,6 +287,7 @@ test("the helm says how many rounds the selected weapons have left", () => {
           bank: "missiles" as const,
           left,
           spares,
+          quote: 0,
           price: 0,
           stationId: "",
           stationName: "",
