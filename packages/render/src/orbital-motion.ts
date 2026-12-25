@@ -83,6 +83,9 @@ export type Playback = {
   /** How far the ship has gone dark (0 to 1): its engines, and its rooms. */
   dark?: number;
   darkRooms?: number;
+  /** How far the rooms have lost all power, and the colour of their low light. */
+  unlit?: number;
+  low?: readonly number[];
 };
 /** The picture calls a reactor `core:reactor`, the ship `mount:reactor`. */
 export const reactorMount = <T extends string | undefined>(object: T) =>

@@ -214,6 +214,11 @@ export function shipInBerth(
     fail(`Repair ${ship.name} first`);
   if ([...db.factoryLine.by_instance.filter(shipId)].length)
     fail(LINE_ABOARD[0]!.toUpperCase() + LINE_ABOARD.slice(1));
+  if (
+    [...db.shipServiceRoute.by_ship.filter(shipId)].length ||
+    [...db.shipServiceFeedthrough.by_ship.filter(shipId)].length
+  )
+    fail("Lay the standard lines again first, at a console of this ship");
   // Structure and wiring that no design of a player can have, so nothing here could keep it.
   for (const [table, column] of [
     ...UPGRADE_REFUSED_SHIP_TABLES.filter(
@@ -223,14 +228,9 @@ export function shipInBerth(
         table !== "shipInventoryGrant" &&
         table !== "shipBuildQueue",
     ),
-    ...(
-      [
-        "shipMountSlot",
-        "shipServiceRoute",
-        "shipServiceFeedthrough",
-        "shipFurnishingState",
-      ] as const
-    ).map((table) => [table, "shipId"] as const),
+    ...(["shipMountSlot", "shipFurnishingState"] as const).map(
+      (table) => [table, "shipId"] as const,
+    ),
   ])
     if (
       rowsOf(

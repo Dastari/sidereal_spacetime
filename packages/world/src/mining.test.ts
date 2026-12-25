@@ -18,6 +18,7 @@ import {
 import { saveCharacter } from "./character-place";
 import * as worldModule from "./index";
 import { stepMiningContactCollect, stepShipMiningBeams } from "./mining";
+import { gridCorner } from "./grid-storage-test-fixture";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_BASTION_PIN, SHIP_PLAN_PINS } from "./prefab-ship-pins";
 import { stepShipSalvageBeams } from "./ship-salvage-beam";
@@ -43,8 +44,7 @@ function addCargoCrate(
     deckId,
     sizeClass: "cargo-crate-quarter",
     label: "Cargo Crate",
-    x: 0,
-    y: 0,
+    ...gridCorner(db, shipId),
     baseZM: 0,
     quarterTurns: 0,
     revision: 1n,

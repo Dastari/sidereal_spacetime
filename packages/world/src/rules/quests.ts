@@ -54,9 +54,10 @@ import {
   synchronizeLegacyInventory,
 } from "../scoped-inventory-authority";
 import { deliver } from "../station-shops";
+import { stationKnownTo } from "../station-plan-host";
 import { stationPlaceOf } from "../station-visit";
 import { changeMoney, moneyOf } from "../wallet";
-import { pinned, questOfJob, runningQuest } from "./definitions";
+import { firstQuests, pinned, questOfJob, runningQuest } from "./definitions";
 import { runAction } from "./actions";
 import { factsOf, nowMs, type Context } from "./facts";
 
@@ -169,7 +170,7 @@ export function questStateOf(
       );
 }
 
-const waitsFor = (quest: StepQuest, step: number) =>
+const waitsFor = (quest: StepQuest, step: number): string =>
   countedSteps(quest)[step]?.kind ?? "report";
 
 export function startQuest(
@@ -192,13 +193,22 @@ export function startQuest(
   const { rule } = one;
   if (isJobQuest(rule))
     return takeJobFor(ctx, actor, rule.job, stationId, newWork(ctx));
+  openQuest(ctx, characterId, questId, one.ref, rule);
+}
+function openQuest(
+  ctx: Context,
+  characterId: string,
+  questId: string,
+  ref: string,
+  rule: StepQuest,
+) {
   const id = keyOf(questId, characterId),
     old = ctx.db.characterQuest.id.find(id),
     row: QuestRow = {
       id,
       questId,
       characterId,
-      ref: one.ref,
+      ref,
       open: true,
       step: 0,
       have: 0,
@@ -304,12 +314,63 @@ export function stepQuestTimes(ctx: Context) {
   for (const row of [...(due ?? [])]) if (row.open) failQuest(ctx, row, "time");
 }
 
-/** Something happened that a step may wait for. */
+/** What a step waits for that nobody was given yet. Such a row is not open and nobody is shown it. */
+const UNOPENED = "station";
+/** For a character that was just made. */
+export function beginFirstQuests(ctx: Context, characterId: string) {
+  // Older fixtures run without the tables of the rules.
+  if (!ctx.db.characterQuest) return;
+  for (const { id: questId, ref } of firstQuests(ctx))
+    openFirstQuest(
+      ctx,
+      ctx.db.characterQuest.insert({
+        id: keyOf(questId, characterId),
+        questId,
+        characterId,
+        ref,
+        open: false,
+        step: 0,
+        have: 0,
+        waits: UNOPENED,
+        startedMs: nowMs(ctx),
+        finished: 0,
+        finishedMs: 0,
+        endsMicros: 0n,
+        failed: "",
+      }),
+    );
+}
+/** Nobody is sent to a station that is not open for them. They get the quest when it opens. */
+function openFirstQuest(ctx: Context, { characterId, questId }: QuestRow) {
+  const actor = ctx.db.character.id.find(characterId),
+    one = runningQuest(ctx, questId);
+  if (!actor || !one || isJobQuest(one.rule)) return;
+  if (knowsTheWay(ctx, actor.owner, one.rule))
+    openQuest(ctx, characterId, questId, one.ref, one.rule);
+}
+/** May this account know every station that the quest leads to? */
+function knowsTheWay(ctx: Db, owner: Context["sender"], quest: StepQuest) {
+  const known = new Set(
+    [...ctx.db.stationPlanHost.iter()]
+      .filter((host) => stationKnownTo(ctx.db, host, owner))
+      .map((host) => host.planId),
+  );
+  return quest.steps.every((_, step) => {
+    // `station:<plan>`, `place:<plan>.<room>` or `person:<plan>.<name>`
+    const plan = /^(?:station|place|person):([^.]+)/.exec(
+      leadsTo(quest, step),
+    )?.[1];
+    return !plan || known.has(plan);
+  });
+}
+
+/** Something happened that a step may wait for. True when a quest went on. */
 export function questEvent(
   ctx: Context,
   characterId: string,
   event: QuestEvent,
 ) {
+  let moved = false;
   for (const row of openRows(ctx, characterId)) {
     if (row.waits !== event.kind) continue;
     const quest = stepsOf(ctx, row),
@@ -326,11 +387,11 @@ export function questEvent(
       next = quest && questStep(quest, row, event, facts),
       takes = step && "takes" in step && !row.have ? step.takes : undefined;
     if (next && (!takes || handOver(ctx, characterId, takes, row.questId))) {
-      ctx.db.characterQuest.id.update({
-        ...row,
-        ...next,
-        waits: waitsFor(quest, next.step),
-      });
+      moved = true;
+      const waits = waitsFor(quest, next.step);
+      if (waits === "report" && quest.ends === "last-step")
+        endWithoutReport(ctx, { ...row, ...next }, quest);
+      else ctx.db.characterQuest.id.update({ ...row, ...next, waits });
       if (next.step > row.step && step?.do?.length) {
         const stationId = stationPlaceOf(ctx, characterId)?.stationId ?? "";
         for (const action of step.do) {
@@ -339,6 +400,7 @@ export function questEvent(
       }
     }
   }
+  return moved;
 }
 /** The player did something that quests count, wherever it happened. */
 export const questDeed = (
@@ -354,8 +416,53 @@ export const questDeed = (
     count,
     ...(item && { item }),
   });
-/** Once a second: the rooms that somebody was asked to go to. */
+/** Its pay is experience only, so nothing here can refuse (the validator sees to it). */
+function endWithoutReport(ctx: Context, row: QuestRow, quest: StepQuest) {
+  ctx.db.characterQuest.id.update({
+    ...row,
+    open: false,
+    waits: "",
+    finished: row.finished + 1,
+    finishedMs: nowMs(ctx),
+    endsMicros: 0n,
+  });
+  takeBack(ctx, row.characterId, quest, row.questId);
+  payQuestExperience(ctx, row, quest);
+}
+function payQuestExperience(
+  ctx: Context,
+  { characterId, questId }: QuestRow,
+  { name, reward, repeatMinutes }: StepQuest,
+) {
+  if (reward.experience)
+    payExperience(ctx, characterId, {
+      name,
+      skill: "exploration",
+      way: "quests",
+      amount: reward.experience,
+      key: `quest:${questId}`,
+      // Work that comes again counts towards the hourly limit; the rest pays one time.
+      ...(repeatMinutes ? { everyMs: 1 } : {}),
+    });
+}
+/** Once a second: what somebody was asked to bring about, and the rooms they were asked to go to. */
 export function stepQuestVisits(ctx: Context) {
+  for (const row of [
+    ...(ctx.db.characterQuest?.by_waits.filter(UNOPENED) ?? []),
+  ])
+    if (ctx.db.character.id.find(row.characterId)?.connected)
+      openFirstQuest(ctx, row);
+  const until = new Set(
+    [...(ctx.db.characterQuest?.by_waits.filter("until") ?? [])].map(
+      (row) => row.characterId,
+    ),
+  );
+  for (const characterId of until) {
+    if (!ctx.db.character.id.find(characterId)?.connected) continue;
+    // Whoever is further already passes several steps at once.
+    for (let n = 0; n < RULE_LIMITS.steps; n++)
+      if (!questEvent(ctx, characterId, { kind: "until" })) break;
+  }
   const seen = new Set<string>();
   for (const { characterId } of [
     ...(ctx.db.characterQuest?.by_waits.filter("visit") ?? []),
@@ -535,7 +642,7 @@ export function finishQuest(
   });
   takeBack(ctx, characterId, quest, questId);
   const brings = broughtStep(quest),
-    { credits, chits, experience, items } = quest.reward,
+    { credits, chits, items } = quest.reward,
     why = {
       reason: "quest",
       operationId: `quest:${questId}:${run}`,
@@ -552,16 +659,7 @@ export function finishQuest(
       chits.amount,
       why,
     );
-  if (experience)
-    payExperience(ctx, characterId, {
-      name: quest.name,
-      skill: "exploration",
-      way: "quests",
-      amount: experience,
-      key: `quest:${questId}`,
-      // Work that comes again counts towards the hourly limit; the rest pays one time.
-      ...(quest.repeatMinutes ? { everyMs: 1 } : {}),
-    });
+  payQuestExperience(ctx, row, quest);
 }
 /** From anywhere. What was done for it is lost, and it can be taken again. */
 export function abandonQuest(ctx: Context, { questId }: { questId: string }) {
@@ -672,13 +770,15 @@ const leadsTo = (quest: StepQuest, step: number) => {
     ? `place:${now.place}`
     : now?.kind === "talk"
       ? `person:${now.person}`
-      : now?.kind === "buy"
-        ? ""
-        : now?.kind === "deed"
-          ? now.place
-            ? `place:${now.place}`
-            : ""
-          : `person:${quest.giver}`;
+      : now?.kind === "until"
+        ? now.leads
+        : now?.kind === "buy"
+          ? ""
+          : now?.kind === "deed"
+            ? now.place
+              ? `place:${now.place}`
+              : ""
+            : `person:${quest.giver}`;
 };
 function stepRow(ctx: Db, row: QuestRow) {
   const quest = stepsOf(ctx, row),
@@ -725,6 +825,11 @@ export function ownQuests(ctx: ReadContext) {
     ...[...(ctx.db.characterQuest?.by_character.filter(own.id) ?? [])]
       // One that failed stays until it is taken again or put away.
       .filter((row) => row.open || row.failed)
+      .filter((row) => {
+        const quest = stepsOf(ctx, row);
+        // The station may have been closed for them since they were given it.
+        return !quest?.begins || knowsTheWay(ctx, own.owner, quest);
+      })
       .flatMap((row) => stepRow(ctx, row)),
     ...jobs.flatMap((row) => {
       const one = questOfJob(ctx, row.jobId),

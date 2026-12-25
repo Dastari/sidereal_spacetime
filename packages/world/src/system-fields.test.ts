@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
-import { KEYSTONE_FIELD } from "@sidereal/content/mapped-fields";
+import {
+  KEYSTONE_FIELD,
+  KEYSTONE_ICE_FIELD,
+  MAPPED_FIELDS,
+} from "@sidereal/content/mapped-fields";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
@@ -9,7 +13,11 @@ import type {
   AsteroidField,
   SystemMapDocument,
 } from "@sidereal/content/system-map";
-import { fieldRocksInCell } from "@sidereal/sim/asteroid-fields";
+import {
+  FIELD_LIMITS,
+  fieldRocksInCell,
+  fieldWorldBounds,
+} from "@sidereal/sim/asteroid-fields";
 import { miningLasers } from "@sidereal/sim/mining";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
@@ -25,6 +33,46 @@ import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { placeOnStation, returnToShip } from "./station-plan-host";
 import { changeMoney } from "./wallet";
+
+test("ice rocks hold the crystals of quantum fuel: 0.2 kg to 100 kg of ice at home, 4 kg in Acubens", () => {
+  const fields = MAPPED_FIELDS.flatMap(({ key, fields }) =>
+    fields
+      .filter((f) => f.materials?.some((m) => m.materialId === "phase-quartz"))
+      .map((f) => ({ key, f })),
+  );
+  expect(new Set(fields.map(({ key }) => key))).toEqual(
+    new Set(["home", ACUBENS.key]),
+  );
+  const width = FIELD_LIMITS.cellWidthM;
+  for (const { key, f } of fields) {
+    // Where the station is decides which rocks there are.
+    const places = key === "home" ? [0, 9_000, 50_000, 77_000] : [0];
+    let [ice, crystal] = [0, 0];
+    for (const x of places) {
+      const field = { ...f, x: f.x + x },
+        bounds = fieldWorldBounds(field),
+        [x0, x1, y0, y1] = [
+          bounds.minX,
+          bounds.maxX,
+          bounds.minY,
+          bounds.maxY,
+        ].map((m) => Math.floor(m / width)) as [number, number, number, number];
+      let here = 0;
+      for (let cx = x0; cx <= x1; cx++)
+        for (let cy = y0; cy <= y1; cy++)
+          for (const rock of fieldRocksInCell(field, undefined, cx, cy))
+            for (const vein of rock.veins)
+              if (vein.materialId === "phase-quartz") here += vein.totalUnits;
+              else ice += vein.totalUnits;
+      // A refinery takes 8 kg at a time.
+      expect(here, f.name).toBeGreaterThan(8);
+      crystal += here;
+    }
+    const share = (100 * crystal) / ice;
+    expect(share, f.name).toBeGreaterThan(key === "home" ? 0.1 : 3);
+    expect(share, f.name).toBeLessThan(key === "home" ? 0.4 : 5);
+  }
+});
 
 const GUNS = "guns-and-shields",
   POWER = "power";
@@ -111,7 +159,9 @@ test(
     ).toThrow("operator");
     expect(apply(true)).toMatchObject({
       changed: true,
-      differences: [`New asteroid field: ${KEYSTONE_FIELD.name}`],
+      differences: [KEYSTONE_FIELD, KEYSTONE_ICE_FIELD].map(
+        ({ name }) => `New asteroid field: ${name}`,
+      ),
     });
     expect(map()).toBeFalsy();
     expect(() => apply(false, 7n)).toThrow("new dry run");
@@ -127,6 +177,7 @@ test(
       region = JSON.parse(scape!.regionsJson) as SpaceRegion;
     expect(region.charted!.map(({ name }) => name)).toEqual([
       KEYSTONE_FIELD.name,
+      KEYSTONE_ICE_FIELD.name,
     ]);
     expect(scape!.regionsJson).not.toMatch(/iron-ore|"seed"/);
 

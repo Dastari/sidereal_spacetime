@@ -12,7 +12,7 @@ import type {
   DeveloperShops,
 } from "@sidereal/sim/developer-change";
 import {
-  planShelves,
+  tradedShelves,
   shelfNow,
   type Shelf,
 } from "@sidereal/sim/station-economy";
@@ -49,7 +49,7 @@ export function developerShops(ctx: Context): string {
         >();
         // Before the first step of the world a station has no shelves yet.
         if (db.stationEconomy.stationId.find(stationId))
-          for (const shelf of planShelves(planId)) {
+          for (const shelf of tradedShelves(planId)) {
             const { shop, offer } = shelf;
             if (shop.closed) continue;
             let one = shops.get(shop.id);
@@ -137,7 +137,7 @@ export function setStock(w: Notes, change: Change<"stock">): ShopEffect {
   const { ctx } = w,
     { host, shop } = placeOf(ctx.db, change.id, change.shopId),
     shelf =
-      planShelves(host.planId).find(
+      tradedShelves(host.planId).find(
         ({ shop: { id }, offer }) =>
           id === shop.id &&
           offer.definitionId === change.definitionId &&

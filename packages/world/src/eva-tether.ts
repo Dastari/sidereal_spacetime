@@ -22,6 +22,7 @@ import {
   stepEvaTetherConstraint,
   type EvaTetherMode,
 } from "@sidereal/sim/eva-tether";
+import { ABILITY_RULES } from "@sidereal/content/progression";
 import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
 import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import { isDead } from "./combat-damage";
@@ -45,6 +46,8 @@ const OPERATION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{3,127}$/;
 const MAX_RECEIPTS_PER_ACTOR = 128;
 const STEP_DT = 0.05;
 const DEFAULT_BODY_MASS_KG = 100;
+/** Twice what the longest thrown line needs to be reeled in. */
+const THROWN_LINE_MICROS = 30_000_000n;
 
 export const evaTetherLinkProjection = t.row("EvaTetherLinkStatus", {
   id: t.string().primaryKey(),
@@ -284,6 +287,7 @@ export function attachEvaTether(
     revision: nextRevision,
     createdMicros: existing?.createdMicros ?? now,
     updatedMicros: now,
+    thrownBy: "",
   };
   if (existing) ctx.db.evaTetherLink.id.update(row);
   else ctx.db.evaTetherLink.insert(row);
@@ -468,51 +472,17 @@ export function boardTetheredRescue(
     );
   }
 
-  const probeLocation = {
-    characterId: targetActor.id,
-    visitId: targetBody.visitId || ctx.newUuidV4().toString(),
-    instanceId: args.shipId,
-    deckId: targetBoarding.access.deck.id,
-    returnShipId: "",
-    returnX: 0,
-    returnY: 0,
-    revision: 0n,
-  };
-  const spot = freeDeckSpot(
-    ctx,
-    targetActor,
-    targetBoarding.access.instance,
-    targetBoarding.access.deck,
-    probeLocation,
-    [nearestDoor.inside[0], nearestDoor.inside[1]],
-  );
-  if (!spot) {
+  if (
+    !takeAboard(
+      ctx,
+      targetActor,
+      targetBody,
+      args.shipId,
+      targetBoarding,
+      nearestDoor.inside,
+    )
+  )
     throw new SenderError("No free standing space inside airlock for rescue");
-  }
-
-  // Board the rescued character onto the ship's deck & clear tethers (commitAboard already
-  // invokes clearAllEvaTethersFor, so guard the link delete against duplicate removal).
-  boardRescuedEvaActor(
-    ctx,
-    targetActor,
-    targetBody,
-    args.shipId,
-    targetBoarding.access.deck.id,
-    [spot.x, spot.y],
-    targetBoarding.access,
-    targetBoarding.homeAccess,
-  );
-  // Stabilize emergency baseline suit oxygen if alive.
-  if (!isDead(ctx, targetActor.id)) {
-    const suit = ctx.db.evaSuit.characterId.find(targetActor.id);
-    if (suit && suit.oxygenLitres < EVA_SUIT_RESOURCES.maxOxygenLitres * 0.25) {
-      ctx.db.evaSuit.characterId.update({
-        ...suit,
-        oxygenLitres: EVA_SUIT_RESOURCES.maxOxygenLitres * 0.25,
-        revision: suit.revision + 1n,
-      });
-    }
-  }
   if (ctx.db.evaTetherLink.id.find(link.id)) {
     ctx.db.evaTetherLink.id.delete(link.id);
   }
@@ -539,6 +509,118 @@ export function boardTetheredRescue(
     link.id,
     link.revision + 1n,
   );
+}
+
+/** Put a person from outside on a free spot behind a door. False when there is none. */
+function takeAboard(
+  ctx: Context,
+  target: NonNullable<ReturnType<Db["character"]["id"]["find"]>>,
+  body: NonNullable<ReturnType<Db["evaBody"]["characterId"]["find"]>>,
+  shipId: string,
+  {
+    access,
+    homeAccess,
+  }: ReturnType<typeof resolveBoardingAuthority> & {
+    ok: true;
+  },
+  inside: readonly [number, number],
+) {
+  const spot = freeDeckSpot(
+    ctx,
+    target,
+    access.instance,
+    access.deck,
+    {
+      characterId: target.id,
+      visitId: body.visitId || ctx.newUuidV4().toString(),
+      instanceId: shipId,
+      deckId: access.deck.id,
+      returnShipId: "",
+      returnX: 0,
+      returnY: 0,
+      revision: 0n,
+    },
+    [inside[0], inside[1]],
+  );
+  if (!spot) return false;
+  // Boarding also clears every tether that touches them.
+  boardRescuedEvaActor(
+    ctx,
+    target,
+    body,
+    shipId,
+    access.deck.id,
+    [spot.x, spot.y],
+    access,
+    homeAccess,
+  );
+  // Stabilize emergency baseline suit oxygen if alive.
+  const suit =
+    !isDead(ctx, target.id) && ctx.db.evaSuit.characterId.find(target.id);
+  if (suit && suit.oxygenLitres < EVA_SUIT_RESOURCES.maxOxygenLitres * 0.25)
+    ctx.db.evaSuit.characterId.update({
+      ...suit,
+      oxygenLitres: EVA_SUIT_RESOURCES.maxOxygenLitres * 0.25,
+      revision: suit.revision + 1n,
+    });
+  return true;
+}
+
+/** Throw a Line (#471): reel a person from outside to an open door of the ship. */
+export function reelToDoor(
+  ctx: Context,
+  body: NonNullable<ReturnType<Db["evaBody"]["characterId"]["find"]>>,
+  thrownBy: string,
+  shipId: string,
+  hatch: readonly [number, number],
+) {
+  const now = ctx.timestamp.microsSinceUnixEpoch,
+    old = ctx.db.evaTetherLink.id.find(body.characterId);
+  const row = {
+    id: body.characterId,
+    sourceCharacterId: body.characterId,
+    sourceOwner: body.owner,
+    targetKind: "ship_anchor",
+    targetId: shipId,
+    systemId: body.systemId,
+    anchorLocalX: hatch[0],
+    anchorLocalY: hatch[1],
+    ...normalizeTetherConfig({
+      maxLengthM: ABILITY_RULES.lineReachM,
+      reelSpeedMs: ABILITY_RULES.lineReelMs,
+      mode: "reel_in",
+    }),
+    revision: (old?.revision ?? 0n) + 1n,
+    createdMicros: now,
+    updatedMicros: now,
+    thrownBy,
+  };
+  if (old) ctx.db.evaTetherLink.id.update(row);
+  else ctx.db.evaTetherLink.insert(row);
+}
+/** A thrown line ends at the door: those who may enter are helped in, others are let go. */
+function endThrownLine(ctx: Context, link: TetherRow) {
+  ctx.db.evaTetherLink.id.delete(link.id);
+  const actor = ctx.db.character.id.find(link.sourceCharacterId),
+    body = ctx.db.evaBody.characterId.find(link.sourceCharacterId),
+    binding = shipPrefabBinding(ctx.db, link.targetId);
+  if (!actor || !body || !binding) return;
+  const open = openExteriorDoors(ctx.db, binding),
+    door = binding.eva.entries.find(
+      ({ id, hatch }) =>
+        open.has(id) &&
+        hatch[0] === link.anchorLocalX &&
+        hatch[1] === link.anchorLocalY,
+    );
+  if (!door) return;
+  const boarding = resolveBoardingAuthority(
+    ctx,
+    actor,
+    link.targetId,
+    body.exitShipId || actor.shipId,
+  );
+  if (boarding.ok)
+    takeAboard(ctx, actor, body, link.targetId, boarding, door.inside);
 }
 
 /** Clear any outgoing tether owned by `characterId` (used on boarding or rescuer death). */
@@ -654,6 +736,14 @@ export function stepEvaTethers(ctx: Context) {
       if (res.changed) {
         updateEvaBodyKinematics(ctx, sourceBody.characterId, res.source);
       }
+      if (
+        link.thrownBy &&
+        (res.distanceM <= EVA_TETHER_LIMITS.minLengthM + 0.1 ||
+          // Something holds them back on the way.
+          ctx.timestamp.microsSinceUnixEpoch - link.createdMicros >
+            THROWN_LINE_MICROS)
+      )
+        endThrownLine(ctx, link);
     } else {
       ctx.db.evaTetherLink.id.delete(link.id);
     }

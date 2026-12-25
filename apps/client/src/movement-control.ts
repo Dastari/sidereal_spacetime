@@ -1,9 +1,12 @@
+const SILENT_CLAIMS = 5;
 /** Serialize focus-driven lease changes, so a late claim cannot revive input in
  * a hidden tab or release a newer claim on the same connection. */
 export function createMovementControl<T extends object>(options: {
   claim: (connection: T) => Promise<unknown>;
   release: (connection: T) => Promise<unknown>;
   onError: (error: unknown) => void;
+  /** No answer to several claims in a row: the connection is as good as dead. */
+  onSilent?: (connection: T) => void;
   now?: () => number;
 }) {
   let desired: T | null = null;
@@ -14,6 +17,7 @@ export function createMovementControl<T extends object>(options: {
   const now = options.now ?? Date.now;
   let retryAt = 0;
   let failedConnection: T | null = null;
+  let unanswered = 0;
   const sequences = new WeakMap<T, bigint>();
   const releaseBestEffort = (connection: T) =>
     new Promise<void>((resolve) => {
@@ -77,8 +81,15 @@ export function createMovementControl<T extends object>(options: {
           // The timed-out request may already have committed. Queue a conditional
           // release after it; a late acknowledgement never restores local held.
           if (run === epoch) await releaseBestEffort(target);
-          throw new Error("Movement control claim timed out. Retrying.");
+          if (disposed || run !== epoch || desired !== target) return;
+          // The next frame asks again, so there is nothing to tell the player.
+          desired = null;
+          if (++unanswered < SILENT_CLAIMS) return;
+          unanswered = 0;
+          options.onSilent?.(target);
+          return;
         }
+        unanswered = 0;
         if (disposed || run !== epoch) {
           return;
         }

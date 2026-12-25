@@ -11,6 +11,7 @@ import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
 import { crateInStationBeam } from "./cargo-in-beam";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { ownGameShipAccess } from "./game-ship-access-authority";
+import { gridStorageOf } from "./grid-storage";
 import type world from "./index";
 import { itemDefinitions } from "./item-definitions";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -193,6 +194,10 @@ export function ownShipManifest(ctx: ReadContext) {
   return shipStores(ctx.db, access.shipId);
 }
 
+/** Guns are loaded without anybody carrying the rounds, so only from the cargo grid (#1241). */
+export const gridRoots = (db: Db, shipId: string) =>
+  new Set(gridStorageOf(db, shipId).map(({ container }) => container.id));
+
 /** The enclosing servicing reducer validates the grant, compatible supply ID,
  * capacity and replay receipt. Plan the complete debit before the first write. */
 export function consumeShipStores(
@@ -209,8 +214,9 @@ export function consumeShipStores(
   const plan = [];
   const affected = new Map<string, Scope>();
   let remaining = quantity;
-  for (const { item, membership, path } of storedItems(db, shipId)) {
-    if (item.definitionId !== definitionId) continue;
+  const onGrid = gridRoots(db, shipId);
+  for (const { item, membership, root, path } of storedItems(db, shipId)) {
+    if (item.definitionId !== definitionId || !onGrid.has(root.id)) continue;
     const [child] = db.inventoryContainer.by_parent_item.filter(item.id);
     if (child || db.stationConveyorParcelItem.itemId.find(item.id))
       throw new SenderError("Supply is unavailable");

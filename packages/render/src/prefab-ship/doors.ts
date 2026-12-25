@@ -498,9 +498,20 @@ function leafParts(
 // Thin-instance buffer offsets change whenever another door slides into its
 // wall pocket. Retain the transform of each part by door, independent of those
 // offsets. Only the selected door reads them for its outline and portrait.
-const leafPoses = new WeakMap<Mesh, Map<string, Matrix[]>>();
-export function rememberDoorPose(mesh: Mesh, id: string, pose: Matrix) {
-  const byDoor = leafPoses.get(mesh) ?? new Map<string, Matrix[]>();
+interface DoorPose {
+  instance: Matrix;
+  /** Of this one board, where the material leaves it open. */
+  colour?: readonly number[];
+}
+const leafPoses = new WeakMap<Mesh, Map<string, DoorPose[]>>();
+export function rememberDoorPose(
+  mesh: Mesh,
+  id: string,
+  instance: Matrix,
+  colour?: readonly number[],
+) {
+  const byDoor = leafPoses.get(mesh) ?? new Map<string, DoorPose[]>(),
+    pose = { instance, colour };
   leafPoses.set(mesh, byDoor);
   const poses = byDoor.get(id);
   if (poses) poses.push(pose);

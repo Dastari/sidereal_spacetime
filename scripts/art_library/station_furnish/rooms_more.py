@@ -1017,16 +1017,13 @@ def library():
 
 # ---- deck 1: works. The machines come from the factory lane; the middle of each hall stays free. ------
 def hopper():
+    """Ore hoppers. The belt in front of them is a real one (keystone-sorting in factory-line-designs.ts)."""
     r = Room("hopper", window=(0, 0, 24, 20))
     for x in (4.0, 9.0, 31.0, 36.0):
         r.put("hopper.4", x, 14.6)
     for x in (11.4, 26.0):
         r.put("gantry.4", x + 2, 17.6 - 6.4)
     r.put("gantry.stair", 9.4, 11.2)
-    for i in range(9):
-        r.put("scan.belt.2", 4.0 + i * 2, 5.6)
-    for i in range(6):
-        r.put("scan.belt.2", 26.0 + i * 2, 5.6)
     r.wall("s", 1.0, ["cabinet.power"] * 3 + [0.4, "bench.work.3", 0.4, "locker.row.2", 0.4, "crate.stack.b"])
     r.wall("s", 24.0, ["barrel.4", "barrel.4", 0.4, "tank.2", 0.2, "tank.2", 0.2, "tank.2"])
     r.put("cart.tool", 20.0, 2.6, 20, "cargo:red")
@@ -1034,16 +1031,9 @@ def hopper():
     return r
 
 
-def _line(r, x, y, n):
-    """A roller line of n metres/2 pieces from x, with a few loads on it."""
-    for i in range(n):
-        r.put("scan.belt.2", x + 1 + 2 * i, y)
-        if i % 2 == 0:
-            r.put(("crate.m", "crate.s")[i // 2 % 2], x + 0.8 + 2 * i, y, 4 * i, ("cargo:amber", "cargo:white", "cargo:dark")[i // 2 % 3], 0.73)
-
-
 def refinery():
-    """Tanks and pipes around the working floor."""
+    """Tanks and pipes around the working floor. Its machines and belts are real production lines (keystone-sheets, -press,
+    -glass and -crystals in factory-line-designs.ts) and stand in x 25-46, y 4-30 and x 4-17, y 6-27."""
     r = Room("refinery", window=(4, 20, 34, 46))
     for y in (6.0, 10.6, 26.0, 30.6, 35.2, 39.8):
         r.put("tank.4", 2.6, y, 90)
@@ -1065,21 +1055,15 @@ def refinery():
     r.wall("e", 4.0, ["cabinet.power"] * 6 + [0.5, "bench.work.3", 0.4, "bench.work.3", 0.5, "locker.row.2", "locker.row.2"])
     r.wall("e", 24.0, ["tank.2", 0.3, "tank.2", 0.3, "tank.2", 0.4, "barrel.4", "barrel.4"])
     r.wall("s", 2.0, ["crate.stack.a", "crate.stack.b", 0.6, "barrel.4", 0.4, "locker.row.2"])
-    r.put("hopper.4", 40.0, 28.0)
-    r.put("cart.tool", 44.6, 14.0, 250, "cargo:red")
+    r.put("hopper.4", 43.6, 34.0)
+    r.put("cart.tool", 40.4, 35.6, 250, "cargo:red")
     r.put("drum.cable", 10.0, 6.0, 30, "cargo:amber")
-    # The game's own machines: refineries on the pipe, smelters on their line, both with room to walk round.
-    for y in (31.0, 25.2):
-        r.put("machine.chemical_refinery", 12.6, y)
-    r.put("machine.smelter", 28.0, 34.0)
-    r.put("machine.advanced_alloy_forge", 28.0, 27.4)
-    _line(r, 30.2, 33.0, 4)
-    _line(r, 30.2, 26.4, 3)
+    # What the lines made waits here for the warehouse.
+    for x in (28.0, 32.0, 36.0):
+        r.put("pallet", x, 34.0)
+        for i, (dx, dy, z) in enumerate(((0, 0, 0.16), (0, 0, 1.01), (0.1, 1.2, 0))):
+            r.put("crate.store", x + dx, 34.0 + dy, 0, ("cargo:amber", "cargo:dark", "cargo:white")[(i + int(x) // 4) % 3], z)
     r.put("lifter", 19.0, 26.4, 160)
-    for i, (x, y) in enumerate(((12.6, 13.0), (12.6, 20.0), (29.0, 13.0), (29.0, 20.0))):
-        r.put("machine.smelter" if i % 2 == 0 else "machine.advanced_alloy_forge", x, y)
-    _line(r, 14.6, 12.0, 6)
-    _line(r, 14.6, 19.0, 6)
     r.person("crew.b", 15.6, 28.2, 270)
     r.person("crew.c", 24.4, 33.0, 90)
     r.person("crew.a", 19.6, 35.4, 120)
@@ -1112,6 +1096,7 @@ def ware():
 
 
 def recycle():
+    """Its belt stays drawn: no recipe of today uses the recycler, so there is nothing it could carry."""
     r = Room("recycle")
     for x in (3.0, 7.6):
         r.put("hopper.4", x, 3.2, 180)
@@ -1154,15 +1139,10 @@ def wlock():
 
 
 def belts():
-    """The conveyor hall: three long belts and the ways across."""
+    """The conveyor hall. Its two long belts are real (keystone-street-west and -east in factory-line-designs.ts)."""
     r = Room("belts", window=(28, 0, 52, 12))
-    for x0, n in ((28.0, 9), (72.0, 15)):
-        for i in range(n):
-            r.put("scan.belt.2", x0 + 2 * i, 3.0)
     for x, k in ((31.0, "a"), (35.5, "c"), (41.0, "a"), (76.0, "b"), (84.0, "c"), (92.0, "a"), (98.0, "b")):
         r.wall("n", x, ["crate.stack." + k])
-    for i, x in enumerate((29.0, 33.0, 37.0, 42.0, 74.0, 79.0, 86.0, 95.0)):
-        r.put(("crate.m", "crate.s")[i % 2], x, 3.0, 5 * i, ("cargo:amber", "cargo:white", "cargo:dark")[i % 3], 0.73)
     r.put("arm.loader", 39.0, 6.4, 180)
     r.put("arm.loader", 88.0, 6.4, 180)
     r.wall("n", 45.0, ["cabinet.power"] * 4 + [0.4, "bench.work.3"])

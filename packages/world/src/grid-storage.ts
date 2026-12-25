@@ -1,0 +1,90 @@
+/**
+ * Grid storage of a ship (#1241): the containers on its cargo grid. Everything that uses goods
+ * without a person carrying them asks here: shops, drones, beams, freight, building, rearming. Who
+ * may use them is the question of the caller (`canAccessShipCargo`, in ticks
+ * `canCharacterAccessShipCargo`).
+ */
+import type { InferSchema, ViewCtx } from "spacetimedb/server";
+import {
+  notOnGridText,
+  planDeckOf,
+  roomNameAt,
+  standsOnCargoGrid,
+} from "@sidereal/sim/grid-storage";
+import { shipToPlanMetres } from "@sidereal/sim/prefab-deck-objects";
+import { crateInStationBeam } from "./cargo-in-beam";
+import type world from "./index";
+import { shipPrefabBinding } from "./ship-logic";
+
+type Db = ViewCtx<InferSchema<typeof world>>["db"];
+
+const planOf = (db: Db, shipId: string) =>
+  db.constructionInstance ? shipPrefabBinding(db, shipId)?.doc : undefined;
+const deckOf = (db: Db, deckId: string) =>
+  planDeckOf(db.constructionDeck?.id.find(deckId)?.elevation);
+
+/** The containers on the cargo grids of this ship, those stacked on others included. */
+export function gridStorageOf(db: Db, shipId: string) {
+  const plan = planOf(db, shipId);
+  if (!plan) return [];
+  return [...db.shipCargoContainer.by_ship.filter(shipId)]
+    .flatMap((crate) => {
+      const container = db.inventoryContainer.id.find(crate.id);
+      return container?.kind === "grid" &&
+        standsOnCargoGrid(plan, deckOf(db, crate.deckId), crate) &&
+        !crateInStationBeam(db, crate.id)
+        ? [{ crate, container }]
+        : [];
+    })
+    .sort((a, b) => (a.crate.id < b.crate.id ? -1 : 1));
+}
+
+/** All other storage of this ship: lockers, racks and crates that stand beside the grid. */
+export function otherStorageOf(db: Db, shipId: string) {
+  const onGrid = new Set(gridStorageOf(db, shipId).map((g) => g.container.id));
+  const ids = new Set([
+    ...[...db.shipCargoContainer.by_ship.filter(shipId)].map((c) => c.id),
+    ...[...(db.instanceInventoryBinding?.by_instance.filter(shipId) ?? [])].map(
+      (b) => b.containerId,
+    ),
+  ]);
+  return [...ids].sort().flatMap((id) => {
+    const container = db.inventoryContainer.id.find(id);
+    return container?.kind === "grid" && !onGrid.has(id) ? [container] : [];
+  });
+}
+
+/** "In Weapon locker in Armory: put it in a container on the cargo grid". */
+export function whereNotOnGrid(
+  db: Db,
+  shipId: string,
+  container: { id: string; name: string; localX: number; localY: number },
+) {
+  const plan = planOf(db, shipId);
+  const deckId =
+    db.shipCargoContainer.id.find(container.id)?.deckId ??
+    db.instanceInventoryBinding?.containerId.find(container.id)?.deckId;
+  return notOnGridText(
+    container.name,
+    plan &&
+      roomNameAt(
+        plan,
+        deckId ? deckOf(db, deckId) : 0,
+        shipToPlanMetres(plan)([container.localX, container.localY]),
+      ),
+  );
+}
+
+/** For a refusal: goods of this kind are aboard, but not on the grid. */
+export function goodsNotOnGrid(
+  db: Db,
+  shipId: string,
+  wanted: (definitionId: string) => boolean,
+): string | undefined {
+  const container = otherStorageOf(db, shipId).find(({ id }) =>
+    [...db.inventoryItem.by_container.filter(id)].some(
+      (i) => !i.equipmentSlot && wanted(i.definitionId),
+    ),
+  );
+  return container && whereNotOnGrid(db, shipId, container);
+}
