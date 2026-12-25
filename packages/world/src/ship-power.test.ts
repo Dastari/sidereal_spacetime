@@ -1344,7 +1344,14 @@ test("ship systems turns any engine off from anywhere aboard, and only for the o
 test("switches check current owner, UUID, seating, health, range and partitions", () => {
   const f = physicalSwitchFixture();
   expect(ownShipSwitches({ ...f.ctx, sender: GUEST })).toEqual([]);
-  expect(() => f.toggle("battery", false)).toThrow();
+  // Whatever has power in it has a switch, and a radiator has none.
+  const switched = ownShipSwitches(f.ctx).map((s) => s.mountId);
+  expect(switched).toContain("battery");
+  expect(
+    prefabById("fed.s.wren")!
+      .mounts.filter((m) => m.component.startsWith("radiator."))
+      .filter((m) => switched.includes(m.id)),
+  ).toEqual([]);
   expect(() =>
     setShipDeviceEnabled(f.ctx, {
       shipId: "ship",
@@ -1391,21 +1398,18 @@ test("switches check current owner, UUID, seating, health, range and partitions"
   expect(() => f.toggle("reactor", false)).toThrow();
   expect(f.db.shipDeviceSwitch.rows).toEqual([]);
 });
+/** The reactors and drives whose own switch is in reach. */
+const atHand = (ctx: Parameters<typeof ownShipSwitches>[0]) =>
+  ownShipSwitches(ctx)
+    .filter((s) => s.reachable && /reactor|drive/.test(s.mountId))
+    .map((s) => s.mountId);
 test("Bastion exposes each reactor independently within reach of its own casing", () => {
   const f = physicalSwitchFixture("fed.l.bastion");
   f.stand(0.22, -12.85);
-  expect(
-    ownShipSwitches(f.ctx)
-      .filter((s) => s.reachable)
-      .map((s) => s.mountId),
-  ).toEqual(["reactor"]);
+  expect(atHand(f.ctx)).toEqual(["reactor"]);
   expect(() => f.toggle("reactor-2", false)).toThrow(/within reach/);
   f.stand(-0.6, -13.5);
-  expect(
-    ownShipSwitches(f.ctx)
-      .filter((s) => s.reachable)
-      .map((s) => s.mountId),
-  ).toEqual(["reactor-2"]);
+  expect(atHand(f.ctx)).toEqual(["reactor-2"]);
   f.toggle("reactor-2", false);
   f.tick();
   expect(f.device("reactor-2").running).toBe(false);
@@ -1419,21 +1423,13 @@ test("Bastion exposes each reactor independently within reach of its own casing"
 test("Bastion uses the casing edge rather than its distant centre and exposes the pod drive inside the hull", () => {
   const f = physicalSwitchFixture("fed.l.bastion");
   f.stand(2, -13.5);
-  expect(
-    ownShipSwitches(f.ctx)
-      .filter((s) => s.reachable)
-      .map((s) => s.mountId),
-  ).toEqual(["reactor"]);
+  expect(atHand(f.ctx)).toEqual(["reactor"]);
   f.toggle("reactor", false);
   f.tick();
   expect(f.device("reactor").running).toBe(false);
   expect(f.device("reactor-2").running).toBe(true);
   f.stand(8, -11.25);
-  expect(
-    ownShipSwitches(f.ctx)
-      .filter((s) => s.reachable)
-      .map((s) => s.mountId),
-  ).toEqual(["pod-s-drive"]);
+  expect(atHand(f.ctx)).toEqual(["pod-s-drive"]);
 });
 
 import { ownRepairBays, supplyRepairBay, setRepairBay } from "./repair-bay";

@@ -118,7 +118,7 @@ function setup(width = 1024, focus?: string) {
 test("trouble leads to the machine, its switch and its line on the map", () => {
   const f = setup();
   f.click("control-trouble-pump");
-  expect(f.words()).toContain("Power to reactor, cut");
+  expect(f.words()).toContain("Electrical to REACTOR, cut");
   f.click("control-switch-pump");
   expect(f.actions.flip).toHaveBeenCalledWith("pump", false);
   f.click("control-show-lines");
