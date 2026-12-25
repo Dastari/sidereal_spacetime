@@ -262,11 +262,19 @@ const hangarRows = (db: Db, stationId: string) =>
   [...db.ownHangars.iter()].filter(
     (row) => row.stationId === stationId && inOwnHangar("pad", row.phase),
   );
-/** The ship stands in its own hangar, where there is nothing of space to see. */
-export const inHangar = (db: Db, shipId: string) =>
-  [...db.ownHangars.iter()].some(
-    (row) => row.shipId === shipId && inOwnHangar("pad", row.phase),
+/** The kind of the berth that a claim names. */
+function berthKind(db: Db, claim: { stationId: string; berthId: string }) {
+  const host = db.visibleStations.stationId.find(claim.stationId);
+  return (
+    host && planOf(host)?.berths.find(({ id }) => id === claim.berthId)?.kind
   );
+}
+/** The ship stands in its own hangar, where there is nothing of space to see. Read from its berth:
+ * `own_hangars` has rows only for who walks on the station, not for the pilot aboard. */
+export function inHangar(db: Db, shipId: string) {
+  const claim = db.ownStationBerth.shipId.find(shipId);
+  return !!claim && inOwnHangar(berthKind(db, claim) ?? "", claim.phase);
+}
 /** The lock under this pad opens to the player. */
 export const opensHangar = (db: Db, stationId: string) => (padId: string) =>
   hangarRows(db, stationId).some(({ berthId }) => berthId === padId);
@@ -705,9 +713,7 @@ export function hatchesIntoStation(
 ): ((hatchId: string) => boolean) | undefined {
   const claim = db.ownStationBerth.shipId.find(shipId);
   if (claim?.phase !== "docked" && claim?.phase !== "releasing") return;
-  const host = db.visibleStations.stationId.find(claim.stationId),
-    kind =
-      host && planOf(host)?.berths.find(({ id }) => id === claim.berthId)?.kind;
+  const kind = berthKind(db, claim);
   if (kind === "cargo") return;
   return (hatchId) =>
     kind === "bay" || kind === "pad" || hatchId === claim.entryId;
