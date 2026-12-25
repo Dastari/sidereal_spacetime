@@ -1,0 +1,38 @@
+import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
+import type { Effect } from "@babylonjs/core/Materials/effect";
+
+/** Shaders nobody uses at the moment that stay built. */
+const UNUSED_KEPT = 64;
+const installed = new WeakSet<AbstractEngine>();
+
+/**
+ * Babylon throws a shader away with the last material that uses it. The gate at the other end of a jump,
+ * the planets of the next system or the next landing then build the same one again, and the picture stops
+ * for it. Here each shader has one user more, until many others were needed after it (#1637).
+ */
+export function keepShaders(engine: AbstractEngine, most = UNUSED_KEPT) {
+  if (installed.has(engine)) return;
+  installed.add(engine);
+  /** The one asked for last is at the end. */
+  const kept = new Set<Effect>();
+  const unusedOf = (effect: Effect) => effect._refCount <= 1;
+  const create = engine.createEffect.bind(engine);
+  engine.createEffect = (...args: Parameters<typeof create>) => {
+    const effect = create(...args);
+    if (!kept.delete(effect)) effect._refCount++;
+    kept.add(effect);
+    let unused = 0;
+    for (const other of kept)
+      if (other.isDisposed) kept.delete(other);
+      else if (unusedOf(other)) unused++;
+    for (const other of kept) {
+      if (unused <= most) break;
+      if (!unusedOf(other)) continue;
+      kept.delete(other);
+      other.dispose();
+      unused--;
+    }
+    return effect;
+  };
+  engine.onDisposeObservable.addOnce(() => kept.clear());
+}

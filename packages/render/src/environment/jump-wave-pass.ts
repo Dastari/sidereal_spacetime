@@ -216,8 +216,10 @@ function createJumpWavePass(scene: Scene) {
   });
   return {
     /** Compiled before it is needed: the first jump of all is seen too. */
-    prepare() {
-      if (!pass) make();
+    prepare(): boolean {
+      if (pass) return pass.isReady();
+      make();
+      return false;
     },
     show(waves: readonly JumpWaveShown[]) {
       now = waves.slice(0, MOST);
@@ -259,13 +261,14 @@ export function createJumpWaves(scene: Scene) {
   /** Where the own ship came out: the ring stays there and the ship flies on. */
   let out: { key: string; x: number; y: number } | undefined;
   return {
+    /** Built before the first jump that is seen. True when it is there. */
+    prepare: () => pass.prepare(),
     update(
       waves: readonly JumpWave[],
       /** The own ship as it is drawn now: the middle of the scene. */
       own: { x: number; y: number; heading: number },
-      { still = false, off = false, near = false } = {},
+      { still = false, off = false } = {},
     ) {
-      if (near && !off) pass.prepare();
       const shown: JumpWaveShown[] = [];
       for (const wave of off ? [] : waves) {
         const look = jumpWaveLook(wave, wave.ship, still);

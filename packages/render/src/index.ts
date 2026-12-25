@@ -118,6 +118,7 @@ import { createTargetView } from "./target-view";
 import { protectCameraTextures } from "./camera-texture-recovery";
 import { createRenderEngine } from "./render-engine";
 import { guardShaderDisposal } from "./shader-disposal";
+import { keepShaders } from "./shader-keeping";
 import {
   guardTextureBindingFailure,
   readRenderBackend,
@@ -784,6 +785,9 @@ const RELOCATED_M = 8;
 const NO_IDS: ReadonlySet<string> = new Set();
 /** The last picture of a station waits this long for somebody to be aboard their ship. */
 const LEAVING_S = 1;
+/** Within this distance of a gate a jump may come, and this long after the first picture the page is quiet. */
+const JUMP_NEAR_M = 25_000,
+  QUIET_MS = 5000;
 /** What draws the inside of a hosted station: walls, and furniture room by room. */
 const stationInside = async () => {
   const kit = await stationKitOrNone();
@@ -858,6 +862,7 @@ async function buildWorld(
   }
   const engine = createdEngine.engine;
   guardShaderDisposal(engine);
+  keepShaders(engine);
   backend = createRenderBackendPreference(
     createdEngine.active,
     requestedBackend,
@@ -968,14 +973,28 @@ async function buildWorld(
   let inTheLight: ReadonlySet<string> = new Set();
   const jumpWaves = createJumpWaves(scene);
   const jumpStretches = createJumpStretches();
+  /** Set with the first picture. */
+  let quietAt = Infinity,
+    jumpPrepared = false;
+  /** A jump may come: on the way to a gate, or the own drive charges. Its shaders are built then, one at a
+   * time, and never while the game is still loading (#1637). */
+  const jumpAhead = () =>
+    performance.now() >= quietAt &&
+    (/charging|opening/.test(gatesNow?.drive?.phase ?? "") ||
+      !!gatesNow?.gates.some(
+        ({ x, y }) =>
+          Math.hypot(x - displayed.x, y - displayed.y) < JUMP_NEAR_M,
+      ));
   const showJumpWaves = () => {
-    const near = !!gatesNow?.gates.length || !!gatesNow?.driveTank;
+    const near = !!gatesNow?.gates.length || !!gatesNow?.driveTank,
+      // Players on weak machines turn the smoothing off, and with it all that bends the picture.
+      off = antialiasing.snapshot().effective.mode === "off";
     jumpWaves.update(near ? (gatesNow?.waves ?? []) : [], displayed, {
       still: state.reducedMotion,
-      // Players on weak machines turn the smoothing off, and with it all that bends the picture.
-      off: antialiasing.snapshot().effective.mode === "off",
-      near,
+      off,
     });
+    if (!jumpPrepared && jumpAhead())
+      jumpPrepared = (off || jumpWaves.prepare()) && environment.prepareJump();
   };
   /** The own ship's jump, by a gate or shown by a test page. */
   const jumpNow = () => state.jump ?? gatesNow?.jump;
@@ -3703,6 +3722,7 @@ async function buildWorld(
       !assetFailure
     ) {
       firstFrame = false;
+      quietAt = performance.now() + QUIET_MS;
       loadProgress.end("finish");
       worldPipelinePrewarm.markFirstFrameReady();
       evaPrewarmDirty = true;

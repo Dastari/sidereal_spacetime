@@ -313,6 +313,8 @@ export function createReviewedSystemBodies(
       planetsEnabled: boolean,
       rotationAge = time,
       arrival?: { x: number; y: number },
+      /** Built and kept, but not in the picture: the walls of a jump cover it. */
+      unseen: (body: SpaceBodyState) => boolean = () => false,
     ) {
       allIds.clear();
       for (let i = 0; i < bodies.length; i++) allIds.add(bodies[i].id);
@@ -349,7 +351,8 @@ export function createReviewedSystemBodies(
             light = createDistantStar(scene, body.id);
             distantStars.set(body.id, light);
           }
-          light.update(tempPosition, camera, projected);
+          if (unseen(body)) light.mesh.setEnabled(false);
+          else light.update(tempPosition, camera, projected);
         }
         if (
           !(body.kind === "star" || planetsEnabled) ||
@@ -465,11 +468,13 @@ export function createReviewedSystemBodies(
         }
         const active = entry.active?.runtime;
         if (active) {
-          const inView = sphereInFrustum(
-            position,
-            body.radius * frustumEnvelope(body),
-            activeFrustum,
-          );
+          const inView =
+            !unseen(body) &&
+            sphereInFrustum(
+              position,
+              body.radius * frustumEnvelope(body),
+              activeFrustum,
+            );
           setBodyRenderEnabled(active.root, inView);
           if (inView) syncEntryGlow(entry, active);
           else entry.glowActive = false;
