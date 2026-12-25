@@ -56,6 +56,17 @@ const rimBlock = (
         [-out, top + high - 1],
         [-out, top - 2 + within],
       ];
+/** Which block of a side this is: 0 tall, 1 lower, 2 the low one with a lamp. Two sides
+ * that meet in a corner both end in the tall one, or the higher of them would run out
+ * in a thin point over its neighbour (#1021). */
+export function blockKind(k: number, n: number, first: number, ends: Range) {
+  const from = Boolean(ends[0]),
+    to = Boolean(ends[1]);
+  if ((from && !k) || (to && k === n - 1)) return 0;
+  const kind = (k + first) % 3;
+  // Beside the tall one of a corner stands no second tall one.
+  return kind || !((from && k === 1) || (to && k === n - 2)) ? kind : 1;
+}
 /** The rim of the roof: heavy blocks of different height with dark gaps, no band. */
 export function rimOf(
   pen: Pen,
@@ -179,7 +190,7 @@ export function rimOf(
   for (let k = 0; k < n; k++) {
     const a = Math.round((length * k) / n),
       b = Math.round((length * (k + 1)) / n),
-      kind = (k + first) % 3,
+      kind = blockKind(k, n, first, ends),
       // Between two blocks one sees the beam, a hand wide.
       u: Range = [
         k ? a + 1.3 : ends[0] ? 0 : 0.6,
@@ -254,12 +265,14 @@ export function rimOf(
         });
     const look = hash01(seed, "on", k);
     if (look < 0.55) {
+      // It stands proud of the block that it holds, a tall one as well.
+      const out = (kind ? 8.4 : 10.4) + own;
       over(
         "roof.clamp",
         "secondary",
         [m - 9, m + 9],
-        [-8.4 - own, 3],
-        [top - 4, top + 6.6 * low + own],
+        [-out, 3],
+        [top - 4, top + (kind ? 6.6 : 8.8) * low + own],
         "plain",
       );
       pen.box(
@@ -268,7 +281,7 @@ export function rimOf(
         look < 0.22 ? "emit_a" : "emit_b",
         "across",
         [m - 6, m + 6],
-        [-8.9 - own, -8.4 - own],
+        [-out - 0.5, -out],
         [top + 0.4, top + 2.2],
         { skip: ">" },
       );
@@ -420,7 +433,7 @@ export function cutRim(
     for (let k = 0; k < n; k++) {
       const a = Math.round((length * k) / n),
         b = Math.round((length * (k + 1)) / n),
-        kind = (k + first) % 3,
+        kind = blockKind(k, n, first, ends),
         u = Math.max(from ? from + 0.6 : 0, k ? a + 1.3 : ends[0] ? 0 : 0.6),
         v = Math.min(
           to < length ? to - 0.6 : length,

@@ -3,12 +3,14 @@
  * grid of a cargo room. The rules are those of the server, which checks the whole
  * plan again and takes the price. Nothing changes until it has answered.
  */
+import { constructionInstances } from "@sidereal/net/visited-ship";
 import {
   createBuildLineView,
   type BuildLineState,
   type BuildTool,
 } from "@sidereal/canvas-ui/build-line";
 import { FACILITY_NAMES, machineName } from "@sidereal/canvas-ui/machines";
+import { holdPointer } from "@sidereal/canvas-ui/canvas-overlay";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { Heading } from "@sidereal/content/conveyor";
 import type { Bill } from "@sidereal/content/industry-core";
@@ -313,9 +315,7 @@ export function openBuildLineService(
   let frame: ReturnType<typeof prefabWalkFrame> | undefined;
   let read: { document?: string; furnishings?: string } = {};
   function shipHere(shipId: string) {
-    const row = [...db.ownConstructionInstances.iter()].find(
-      ({ id }) => id === shipId,
-    );
+    const row = constructionInstances(db).find(({ id }) => id === shipId);
     const document = row?.documentJson;
     const furnishings = row?.furnishingsJson;
     if (document !== read.document || furnishings !== read.furnishings) {
@@ -689,7 +689,7 @@ export function openBuildLineService(
     stop(e);
     pressed = { id: e.pointerId, at: pointer!, level };
     canvas.focus({ preventScroll: true });
-    canvas.setPointerCapture(e.pointerId);
+    holdPointer(canvas, e.pointerId);
     change(() => {});
   };
   const move = (e: PointerEvent) => {

@@ -94,7 +94,9 @@ void main() {
   float step_ = fwidth(run);
   vec3 near = 1. - smoothstep(pixel * .45, pixel * 1.25, vDetail.xyz);
   float drawn = max(near.x, max(near.y, near.z));
-  drawn *= 1. - .75 * smoothstep(.012, .06, max(pixel.x, max(pixel.y, pixel.z)));
+  // From further away there are fewer lines to see, so the body gets denser.
+  float far = smoothstep(.006, .02, fwidth(vPlace.x) + fwidth(vPlace.y) + fwidth(vPlace.z));
+  drawn *= 1. - .6 * smoothstep(.02, .08, max(pixel.x, max(pixel.y, pixel.z)));
   float rim = pow(1. - clamp(abs(dot(n, normalize(vEye))), 0., 1.), 2.5);
   float key = max(0., dot(n, vec3(-.52, .65, .54)));
 
@@ -148,8 +150,8 @@ void main() {
     shown = .84 + .16 * cos(time * 1.4);
   }
   float light = .2 * scan + .85 * drawn + .55 * rim + .22 * wide + .16 * vDetail.w + .3 * stripe;
-  vec3 shade = body * (.55 + .5 * vDetail.w + .4 * key) + line * light;
-  float alpha = .36 + .12 * scan + .5 * drawn + .28 * rim + .1 * wide;
+  vec3 shade = body * (.55 + .5 * vDetail.w + .4 * key) + line * light * (1. - .3 * far);
+  float alpha = .36 + .34 * far + .12 * scan + .5 * drawn + .28 * rim + .1 * wide;
   // Blocks just above the cut are already half matter.
   float solid = busy * (1. - smoothstep(reach * .6, reach, above));
   float ahead = busy * exp(-above * 7.) * .35;
@@ -269,8 +271,12 @@ export function hologramData(
     const xyz = mesh.getVerticesData("position"),
       n = mesh.getVerticesData("normal"),
       paint = mesh.getVerticesData("color"),
-      indices = mesh.getIndices();
-    if (!xyz || !n || !indices) continue;
+      all = mesh.getIndices();
+    if (!xyz || !n || !all) continue;
+    // Only what is drawn: a far version can lie behind the near one in the same lists.
+    const indices = mesh.subMeshes.flatMap(({ indexStart, indexCount }) =>
+      Array.from(all.slice(indexStart, indexStart + indexCount)),
+    );
     const stride = paint ? paint.length / (xyz.length / 3) : 0,
       base = brightness(mesh.material),
       turned = Matrix.Transpose(Matrix.Invert(to));

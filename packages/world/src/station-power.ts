@@ -12,8 +12,10 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import { STATION_DEFENCE } from "@sidereal/sim/station-defence";
+import { lineRoom } from "@sidereal/sim/factory-line-designs";
 import type world from "./index";
 import { stationServicesOf } from "@sidereal/content/station-services";
+import { PART_SWITCH_REACH_M } from "@sidereal/sim/component-control";
 import type { ShipSystemsMode } from "@sidereal/sim/ship-systems";
 import {
   changeStationPower,
@@ -26,6 +28,7 @@ import {
 } from "@sidereal/sim/station-power";
 import {
   stationPowerAnswers,
+  stationSections,
   type StationPowerLevel,
   type StationSectionState,
   POWER_CONSOLE_REACH_M,
@@ -35,6 +38,7 @@ import {
   type StationShields,
 } from "@sidereal/sim/station-shields";
 import {
+  stationFixtureGapM,
   wingToStation,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
@@ -45,11 +49,12 @@ import {
   requireShipOperator,
 } from "./ship-operator";
 import { reachNow } from "./seat-reach";
-import { onStationSectionPower } from "./station-hooks";
+import { onStationCooling, onStationSectionPower } from "./station-hooks";
 import { syncStationShields } from "./station-shield-rows";
 import {
   stationPlaceOf,
   stationStructureOf,
+  type StationPlace,
   type StationReadContext,
 } from "./station-visit";
 
@@ -173,6 +178,7 @@ function read(ctx: Context, row: Row): StationPowerState {
     faults[kind as FaultKind]?.add(targetId);
   return {
     ...faults,
+    linesW: linesLoad(ctx, stationId),
     mode: mode as ShipSystemsMode,
     devices: new Map(
       [...ctx.db.stationPowerDevice.by_station.filter(stationId)].map((d) => [
@@ -186,6 +192,20 @@ function read(ctx: Context, row: Row): StationPowerState {
       ]),
     ),
   };
+}
+/** What the production lines of a station draw now, by section. */
+function linesLoad(ctx: Context, stationId: string) {
+  const watts = new Map<string, number>();
+  // Small databases of older tests lack the tables.
+  const loads = [...(ctx.db.factoryLoad?.by_ship.filter(stationId) ?? [])];
+  const station = loads.length ? stationStructureOf(ctx, stationId) : undefined;
+  const sections = station && stationSections(station.plan);
+  for (const { lineId, loadW } of loads) {
+    const line = loadW ? ctx.db.factoryLine.id.find(lineId) : undefined;
+    const section = line && sections?.ofRoom.get(lineRoom(line.designId) ?? "");
+    if (section) watts.set(section, (watts.get(section) ?? 0) + loadW);
+  }
+  return watts;
 }
 const secondsBetween = (from: bigint, to: bigint) =>
   Math.max(0, Number(to - from)) / 1e6;
@@ -203,7 +223,14 @@ function save(
   path: readonly {
     atMicros: bigint;
     sections: StationPowerSolve["sections"];
-  }[] = [{ atMicros: head.solvedMicros, sections: solve.sections }],
+    cooled: boolean;
+  }[] = [
+    {
+      atMicros: head.solvedMicros,
+      sections: solve.sections,
+      cooled: solve.cooled,
+    },
+  ],
 ) {
   const { db } = ctx,
     changes: { sectionId: string; level: StationPowerLevel; at: bigint }[] = [];
@@ -270,6 +297,11 @@ function save(
       suppliedW: s.suppliedW,
     });
   }
+  let cooled = db.stationPower.stationId.find(stationId)?.cooled ?? true;
+  const cooling: { on: boolean; at: bigint }[] = [];
+  for (const step of path)
+    if (step.cooled !== cooled)
+      cooling.push({ on: (cooled = step.cooled), at: step.atMicros });
   const row: Row = {
     ...head,
     stationId,
@@ -281,6 +313,7 @@ function save(
       solve.nextS === undefined
         ? 0n
         : head.solvedMicros + BigInt(Math.ceil(solve.nextS * 1e6)),
+    cooled: solve.cooled,
   };
   if (db.stationPower.stationId.find(stationId))
     db.stationPower.stationId.update(row);
@@ -295,6 +328,7 @@ function save(
   changes.sort((p, q) => Number(p.at - q.at));
   for (const { sectionId, level, at } of changes)
     onStationSectionPower(ctx, stationId, sectionId, level, at);
+  for (const { on, at } of cooling) onStationCooling(ctx, stationId, on, at);
   return row;
 }
 
@@ -396,7 +430,11 @@ export function stepStationPower(ctx: Context, stationId: string) {
         mode: row.mode,
         solvedMicros: moment(atS),
       },
-      steps.map(({ atS, sections }) => ({ atMicros: moment(atS), sections })),
+      steps.map(({ atS, sections, cooled }) => ({
+        atMicros: moment(atS),
+        sections,
+        cooled,
+      })),
     ),
   };
 }
@@ -416,7 +454,13 @@ export function stationShieldsNow(
   if (!current || !plan) return undefined;
   const { net, row } = current,
     // Switches and supplies change only together with this row.
-    as = [row.services, row.revision, row.mode, row.solvedMicros].join("/"),
+    as = [
+      row.services,
+      row.revision,
+      row.mode,
+      row.solvedMicros,
+      row.demandW,
+    ].join("/"),
     known = shieldsAsOf.get(stationId);
   if (known?.as === as) return known.now;
   const state = read(ctx, row),
@@ -505,9 +549,62 @@ export function setStationMode(
   });
 }
 
+/** `write` changes what the production lines draw. The time until now still counts
+ * with what they drew before. */
+export function changeStationLoad(
+  ctx: Context,
+  stationId: string,
+  write: () => void,
+) {
+  const current = stepStationPower(ctx, stationId);
+  if (!current) return write();
+  const { net, row } = current,
+    before = read(ctx, row),
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  write();
+  const { solve } = changeStationPower(
+    net,
+    before,
+    nextOf(row),
+    secondsBetween(row.solvedMicros, now),
+    { linesW: linesLoad(ctx, stationId) },
+  );
+  // No switch was touched: whoever stands at a console may go on.
+  save(ctx, net, stationId, solve, {
+    revision: row.revision,
+    mode: row.mode,
+    solvedMicros: now,
+  });
+}
+
 // ------------------------------------------------------------------- requests
 
-/** A switch on a power console: equipment, or the breaker of a section. */
+/** A power console switches everything of the station; a machine has its own switch,
+ * for whoever stands beside it in the same room. */
+function switchInReach(
+  ctx: Context,
+  characterId: string,
+  { station, deck, x, y }: StationPlace,
+  targetId: string,
+) {
+  const spot = { deck, x, y },
+    room = station.roomAt(deck, x, y)?.id,
+    screenM = reachNow(ctx, characterId, "screen", POWER_CONSOLE_REACH_M) ?? -1,
+    handM = reachNow(ctx, characterId, "switch", PART_SWITCH_REACH_M) ?? -1;
+  return station.plan.fixtures.some((f) => {
+    if (f.deck !== deck) return false;
+    if (f.kind !== "power-console")
+      return (
+        f.id === targetId &&
+        f.room === room &&
+        stationFixtureGapM(station.plan, f, spot) <= handM
+      );
+    const wing = station.plan.wings.find(({ id }) => id === f.wing)!,
+      [cx, cy] = wingToStation(wing, f.at);
+    return Math.hypot(cx - x, cy - y) <= screenM;
+  });
+}
+/** Equipment, or the breaker of a section. */
 export function setStationSwitch(
   ctx: Context,
   {
@@ -519,23 +616,14 @@ export function setStationSwitch(
   const actor = activeCharacterFor(ctx.db, ctx.sender),
     place = actor?.connected ? stationPlaceOf(ctx, actor.id) : undefined;
   if (!actor || !place) throw new SenderError("You are not on a station");
-  const { station, stationId } = place;
-  const reachM = reachNow(ctx, actor.id, "screen", POWER_CONSOLE_REACH_M) ?? -1;
-  const near = station.plan.fixtures.some(({ kind, wing, deck, at }) => {
-    if (kind !== "power-console" || deck !== place.deck) return false;
-    const [x, y] = wingToStation(
-      station.plan.wings.find(({ id }) => id === wing)!,
-      at,
-    );
-    return Math.hypot(x - place.x, y - place.y) <= reachM;
-  });
-  if (!near) fail("Go to a power console first");
+  if (!switchInReach(ctx, actor.id, place, targetId))
+    fail("Go to the machine or to a power console first");
   // Testers count as staff until stations have staff.
   if (!ctx.db.stationTester.owner.find(actor.owner)) fail("Staff only");
-  const current = stepStationPower(ctx, stationId);
+  const current = stepStationPower(ctx, place.stationId);
   if (current && current.row.revision !== expectedRevision)
     fail("Somebody else switched something. Look again");
-  changeStationFault(ctx, stationId, "off", targetId, !on);
+  changeStationFault(ctx, place.stationId, "off", targetId, !on);
 }
 /** Cut a line, destroy equipment, or mend it, for tests until damage does it. */
 export function operatorSetStationFault(
@@ -604,7 +692,7 @@ export function ownStationPower(ctx: ViewContext) {
     visit = visitOf(ctx),
     row = visit && db.stationPower.stationId.find(visit.stationId);
   if (!row || !db.stationTester.owner.find(ctx.sender)) return [];
-  const { services: _, dueMicros: __, ...totals } = row,
+  const { services: _, dueMicros: __, cooled: ___, ...totals } = row,
     { stationId } = row;
   return [
     {

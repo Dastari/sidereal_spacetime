@@ -85,8 +85,9 @@ def wanted():
 
 
 def drawn(spec):
+    """The glass of a scope is a part of the gun, so it is drawn too."""
     gleam = LEGEND_GLEAM if "legendary-guns" in spec["model"] else GLEAM
-    return picture(Path(spec["model"]).stem, RUNTIME / spec["model"], spec["palette"], spec["cells"], pattern=PATTERNS.get(spec["skin"]), gleam=gleam)
+    return picture(Path(spec["model"]).stem, RUNTIME / spec["model"], spec["palette"], spec["cells"], pattern=PATTERNS.get(spec["skin"]), gleam=gleam, clear_parts=True)
 
 
 def bake(job):

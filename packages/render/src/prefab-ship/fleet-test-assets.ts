@@ -1,4 +1,4 @@
-import { gzipSync, gunzipSync } from "node:zlib";
+import { gunzipSync } from "node:zlib";
 import { manifest as pins } from "./orbital-kit";
 import cabin from "./cabin-kit.json";
 import { fleetUrl } from "./fleet-components";
@@ -41,5 +41,5 @@ export function fleetAsset(name: string) {
       Uint8Array.from(readFileSync(join(runtime, name.slice(8)))),
     );
   if (!raw) throw Error(name);
-  return new Response(Uint8Array.from(gzipSync(raw, { level: 1 })));
+  return new Response(Uint8Array.from(raw));
 }

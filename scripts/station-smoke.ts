@@ -168,9 +168,16 @@ export async function shuttleHome(
   shipId: string,
 ) {
   const { stationId } = [...p.c.db.ownStationVisit.iter()][0]!;
-  await putAboard(operator, p, wait, stationId);
-  await p.walkTo([[p.at()[0], SHUTTLE_STOP[1]], [...SHUTTLE_STOP]]);
-  await p.c.reducers.leaveStation({});
+  // On a busy computer the last command of the walk may still carry them past the board: then again.
+  for (let tries = 1; ; tries++)
+    try {
+      await putAboard(operator, p, wait, stationId);
+      await p.walkTo([[p.at()[0], SHUTTLE_STOP[1]], [...SHUTTLE_STOP]]);
+      await p.c.reducers.leaveStation({});
+      break;
+    } catch (error) {
+      if (tries === 3 || !/berth boards/.test(String(error))) throw error;
+    }
   await wait(
     () =>
       p.actor().shipId === shipId &&

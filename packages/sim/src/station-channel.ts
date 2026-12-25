@@ -391,6 +391,8 @@ export function channelWalls(
 /** A ship over the channel of a berth. */
 export interface ShipOverChannel {
   berthId: string;
+  /** The ship that the berth holds, if whoever asked has named it. */
+  heldId?: string;
   ship: ChannelShip;
 }
 /** All that follows from where the ship is. */
@@ -583,6 +585,7 @@ function hullReachM({ hull }: ChannelShip["model"]) {
 }
 /** A ship with the deeper hull as the station sees it. */
 export interface DeepShip {
+  id?: string;
   pose: StationPose;
   model: ChannelShip["model"];
   /** What the station does with it, if it has a berth. */
@@ -595,7 +598,7 @@ export function shipsOverChannel(
   ships: Iterable<DeepShip>,
 ): ShipOverChannel[] {
   const found = new Map<string, ShipOverChannel & { held: boolean }>();
-  for (const { pose, model, berth: claim } of ships) {
+  for (const { id, pose, model, berth: claim } of ships) {
     const held = !!claim && berthHoldsShip(claim.phase);
     for (const berth of plan.berths) {
       if (held && berth.id !== claim.id) continue;
@@ -608,6 +611,7 @@ export function shipsOverChannel(
       // The one that stands there counts before another that flies past.
       found.set(berth.id, {
         berthId: berth.id,
+        ...(held && id && { heldId: id }),
         held,
         ship: {
           pose,
@@ -619,7 +623,7 @@ export function shipsOverChannel(
       });
     }
   }
-  return [...found.values()].map(({ berthId, ship }) => ({ berthId, ship }));
+  return [...found.values()].map(({ held: _, ...over }) => over);
 }
 /** Does a ship fly in or out of a bay, or only past it? */
 function comesNear(

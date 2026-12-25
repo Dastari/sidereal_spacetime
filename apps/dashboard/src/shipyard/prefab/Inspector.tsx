@@ -9,6 +9,7 @@ import {
   SHAPE_TILE_IDS,
   type EdgeTypeId,
   type FaceNormal,
+  type MountSizeId,
   type QuarterTurn,
 } from "@sidereal/content/construction-grammar";
 import {
@@ -575,7 +576,7 @@ export function Inspector({
             onChange={(v) => {
               const [kind, size] = v.split(".") as [
                 "fixed" | "turret",
-                "SM" | "MD" | "LG" | "XL",
+                MountSizeId,
               ];
               commit(
                 "Change mount tile",

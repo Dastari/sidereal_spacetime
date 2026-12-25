@@ -253,6 +253,10 @@ it("lights one power section by itself, with all that stands in it", () => {
   expect(Math.floor(uv[1]! * STATION_TABLE_ROWS)).toBe(row + kiosk);
 
   const materials = createStationMaterials(scene, plan);
+  // The picture of a thing asks with the row of its own power section.
+  const step = STATION_TABLE_ROWS / STATION_TABLE_BLOCKS;
+  expect(materials.paint(0, 1)[0]).toBeGreaterThan(0);
+  expect(materials.paint(0, 1 + 3 * step)).toEqual(materials.paint(0, 1));
   const tables = {
     paint: new Uint8Array(),
     lamps: new Uint8Array(),

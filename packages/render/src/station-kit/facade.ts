@@ -77,6 +77,8 @@ export interface FacadePart {
   /** Glass and what stands behind it: the room it belongs to. */
   room?: string;
   text?: string;
+  /** The beam over the mouth of this bay: it opens with its roof. */
+  over?: string;
 }
 export interface Facade {
   blocks: FacadeBlock[];
@@ -284,7 +286,13 @@ export function composeFacade(spec: FacadeSpec): Facade {
     at: number,
     width: number,
     made: number,
-    more: { z?: number; decks?: 1 | 2; room?: string; text?: string } = {},
+    more: {
+      z?: number;
+      decks?: 1 | 2;
+      room?: string;
+      over?: string;
+      text?: string;
+    } = {},
   ) => {
     const { z = 0, decks = tall, ...rest } = more;
     parts.push({
@@ -584,7 +592,7 @@ export function composeFacade(spec: FacadeSpec): Facade {
       name: string,
       special: readonly Panel[],
       [from, stop]: readonly [number, number],
-      more?: { decks: 1; room?: string },
+      more?: { decks?: 1; room?: string; over?: string },
     ) => {
       const width = stop - from,
         whole = Math.max(1, Math.round(width)),
@@ -633,8 +641,10 @@ export function composeFacade(spec: FacadeSpec): Facade {
       else if (!over) run("channel.sill", [], [from, to], { decks: 1 });
       run("bay", [], [from, to], { decks: 1, room });
     }
-    // Over the mouth of a bay the frame is slim: ships pass below it.
-    if (kind === "mouth" && tall === 1) run("mouth", [], roof);
+    // Over the mouth of a bay the frame is slim: hulls pass below it, and for what
+    // stands on them it opens with the roof of the bay (#931).
+    if (kind === "mouth" && tall === 1)
+      run("mouth", [], roof, { over: zone.decks[0]?.room });
     else if (kind !== "channel")
       run(
         "cornice",

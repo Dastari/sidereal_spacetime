@@ -235,7 +235,9 @@ export function freeStationSpot(
   return undefined;
 }
 
-/** Reach of a door sensor, from the opening to the middle of a body. */
+/** Reach of a door sensor, from the opening to the middle of a body. Longer than on a ship
+ * (`AUTO_DOOR_APPROACH_M`, 1.7 m): the leaves are wider and the halls larger, so they need more time
+ * to be out of the way of somebody who runs (#737). */
 export const STATION_DOOR_SENSE_M = 2.2;
 /** Doors with a person at them. Client and server derive the same set from the
  * same positions until doors have live state of their own. */

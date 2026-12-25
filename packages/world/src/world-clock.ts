@@ -1,4 +1,5 @@
 import type { TickWindow } from "./simulation-stats";
+import { rowsOfStep } from "./step-memory";
 /** The world's one row that is written on every step is `world_step`. Its `last` is the time of
  * the latest step. Everything else that used to store "I ran at this tick" reads that instead of
  * writing a row of its own (#501). Before #558 the same figures were in the wider
@@ -18,9 +19,14 @@ interface ClockDatabase {
   worldStep?: WindowTable;
   simulationWindow?: WindowTable;
 }
+const WINDOW = Symbol("step window");
+/** Read once in a step, where every part asks for the time (#616). */
 export function stepWindow(db: object): TickWindow | undefined {
-  const { worldStep, simulationWindow } = db as ClockDatabase;
-  return worldStep?.id.find(0) ?? simulationWindow?.id.find(0) ?? undefined;
+  const { worldStep, simulationWindow } = db as ClockDatabase,
+    read = () => ({
+      row: worldStep?.id.find(0) ?? simulationWindow?.id.find(0) ?? undefined,
+    });
+  return (rowsOfStep(db, WINDOW, read) ?? read()).row;
 }
 export function saveStepWindow(db: object, row: TickWindow) {
   // Small databases of older tests have only the old table.
@@ -28,6 +34,8 @@ export function saveStepWindow(db: object, row: TickWindow) {
     table = worldStep ?? simulationWindow;
   if (table?.id.find(0)) table.id.update(row);
   else table?.insert(row);
+  const kept = rowsOfStep(db, WINDOW, () => ({ row }));
+  if (kept) kept.row = row;
 }
 
 /** Time of the latest world step, or undefined before the first one. */

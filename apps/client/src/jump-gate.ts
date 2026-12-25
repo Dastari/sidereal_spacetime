@@ -15,6 +15,7 @@ import {
 import type { JumpDriveState } from "@sidereal/render/jump-drive";
 import type { JumpGateState } from "@sidereal/render/jump-gate";
 import { CREDITS } from "@sidereal/content/currencies";
+import { isJumpDrivePart } from "@sidereal/content/jump-parts";
 import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import {
@@ -26,10 +27,12 @@ import {
 import {
   JUMP_DRIVE_EXCLUSION_RADIUS_M,
   JUMP_DRIVE_MAX_RANGE_M,
+  JUMP_DRIVE_MIN_POWER_KW,
   JUMP_DRIVE_MIN_RANGE_M,
   checkQuantumFuel,
   formatJumpCooldown,
   isJumpDriveActivePhase,
+  jumpPowerText,
   quantumFuelRequiredL,
 } from "@sidereal/sim/jump-drive";
 import {
@@ -42,6 +45,7 @@ import {
 import { DEFAULT_TRANSIT_DURATIONS_MICROS } from "@sidereal/sim/transit-gate";
 import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
+import { quantumTankDestroyed } from "./quantum-tank";
 import { serverSeconds, shipHalfSize, shipSizeClass } from "./station-docking";
 import { purse } from "./wallet-service";
 
@@ -199,6 +203,8 @@ function driveJumpOf(
   };
 }
 
+const tankOf = ({ tankSize }: Drive) =>
+  tankSize === "medium" || tankSize === "large" ? tankSize : undefined;
 /** What the drive in the ship itself shows: its charge, its light and the level of its tank. */
 export function driveStateOf(
   db: Db,
@@ -207,8 +213,7 @@ export function driveStateOf(
 ): JumpDriveState | undefined {
   if (!drive.installed || !drive.own) return;
   const hit = [...(db.ownShipComponentDamage?.iter() ?? [])].find(
-      (row) =>
-        row.shipId === drive.shipId && row.componentId.startsWith("warp-drive"),
+      (row) => row.shipId === drive.shipId && isJumpDrivePart(row.componentId),
     ),
     power = db.ownShipPower?.shipId?.find(drive.shipId);
   const share = (a: number, b: number) =>
@@ -218,7 +223,7 @@ export function driveStateOf(
     part: share(secondsIn(drive, now), lengthOf(drive)),
     charge: share(drive.energyChargedMj, drive.energyRequiredMj),
     fuel: share(drive.fuelL, drive.tankCapacityL),
-    tank: drive.tankSize === "medium" ? "medium" : "large",
+    tank: tankOf(drive),
     // What the server says of the part itself; the reason of the last refusal stays after a repair.
     damaged: !!hit && hit.hp < hit.maxHp / 2,
     destroyed: !!hit && hit.hp <= 0,
@@ -353,11 +358,8 @@ export function jumpGateScene(db: Db):
   });
   const own = aboard ? drives.find((d) => d.shipId === aboard) : undefined;
   if (!jump && own) jump = driveJumpOf(db, own, now);
-  const driveTank =
-    own?.installed && (own.tankSize === "medium" || own.tankSize === "large")
-      ? own.tankSize
-      : undefined;
-  if (!gates.length && !jump && !driveTank) return;
+  const driveTank = own?.installed ? tankOf(own) : undefined;
+  if (!gates.length && !jump && !own) return;
   return { gates, jump, driveTank, drive: own && driveStateOf(db, own, now) };
 }
 
@@ -375,6 +377,20 @@ function gateNear(db: Db) {
     if (rangeM < (near?.rangeM ?? PANEL_RANGE_M)) near = { gate, look, rangeM };
   }
   return near && { ...near, ship };
+}
+
+/** What the ship itself lacks for a jump, the first thing first (#1208). The server checks the same
+ * when the pilot starts. */
+export function jumpDriveMissing(db: Db, drive: Drive): string | undefined {
+  const { shipId } = drive;
+  if (driveStateOf(db, drive, 0)?.destroyed)
+    return "The jump drive is destroyed. Repair it first.";
+  if (!tankOf(drive)) return "The jump drive has no quantum fuel tank.";
+  if (quantumTankDestroyed(db, shipId))
+    return "The quantum fuel tank is destroyed. Repair it first.";
+  if (drive.powerAvailableKw < JUMP_DRIVE_MIN_POWER_KW)
+    return jumpPowerText(drive.powerAvailableKw);
+  return undefined;
 }
 
 function jumpDrivePanel(
@@ -430,6 +446,8 @@ function jumpDrivePanel(
       onTheWay(drive.targetName || target.name, drive, now),
     );
   }
+  const missing = jumpDriveMissing(db, drive);
+  if (missing) return state("Not ready", "wait", missing);
   if (drive.phase === "cooldown" && drive.cooldownUntilMicros > nowMicros) {
     return state(
       "Cooling",

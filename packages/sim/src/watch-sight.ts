@@ -67,6 +67,8 @@ export const SIGHT = {
     turnLimit: 80 * deg,
     holdMs: 4_000,
   },
+  /** Somebody of the station whom the plan gave eyes; range and angle are their own. */
+  guard: { rangeM: 14, halfAngle: 60 * deg, nearM: 2, eyeM: 1.6, noticeS: 1 },
   keeper: { rangeM: 10, halfAngle: 80 * deg, nearM: 2, eyeM: 1.6, noticeS: 1 },
 } satisfies Record<string, SightProfile>;
 export type SightKind = keyof typeof SIGHT;
@@ -107,6 +109,8 @@ export interface Watcher {
   y: number;
   /** Aim angle: 0 north, clockwise. */
   yaw: number;
+  /** In place of what this kind of watcher has. */
+  own?: Pick<SightProfile, "rangeM" | "halfAngle">;
 }
 export interface SeenBody {
   x: number;
@@ -124,7 +128,7 @@ export const sightRange = (p: SightProfile, shows: number) =>
 
 /** 0 outside the seen area, else 0.2 at its far end up to 1. No walls yet. */
 export function inView(watcher: Watcher, body: SeenBody): number {
-  const p = profile(watcher.kind),
+  const p = { ...profile(watcher.kind), ...watcher.own },
     dx = body.x - watcher.x,
     dy = body.y - watcher.y,
     d = Math.hypot(dx, dy);

@@ -36,9 +36,14 @@ for (const x of [-3.2, 3.2])
     });
 // Approved R006 rear bridge panels and doorway jambs, combined without a
 // phantom centre blocker. Clear opening is 1.25 m before crew-radius expansion.
-for (const side of [-1, 1]) CABIN_PARTITIONS.push({
-  id: `bridge-rear-${side}`, x: side * 1.625, y: 8.8125, width: 2, depth: .375,
-});
+for (const side of [-1, 1])
+  CABIN_PARTITIONS.push({
+    id: `bridge-rear-${side}`,
+    x: side * 1.625,
+    y: 8.8125,
+    width: 2,
+    depth: 0.375,
+  });
 export const CABIN_FURNITURE: FixtureBox[] = CABIN_ROOMS.map((room) => ({
   id: room.id + "-furnishing",
   x: room.x + Math.sign(room.x) * 0.6,
@@ -49,5 +54,11 @@ export const CABIN_FURNITURE: FixtureBox[] = CABIN_ROOMS.map((room) => ({
 export const CABIN_COLLIDERS: readonly FixtureBox[] = [
   ...CABIN_PARTITIONS,
   ...CABIN_FURNITURE,
-  { id: "bridge-console", x: PILOT_LAYOUT.console.x, y: PILOT_LAYOUT.console.y, width: 2, depth: 0.75 },
+  {
+    id: "bridge-console",
+    x: PILOT_LAYOUT.console.x,
+    y: PILOT_LAYOUT.console.y,
+    width: 2,
+    depth: 0.75,
+  },
 ];

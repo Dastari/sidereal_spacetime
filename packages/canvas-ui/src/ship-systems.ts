@@ -7,7 +7,17 @@ import {
   type ShipFuelCanister,
   type ShipFuelState,
 } from "./ship-refuel";
+import {
+  drawQuantumTank,
+  quantumTankRowHeight,
+  type QuantumTankState,
+} from "./quantum-tank";
 export type { ShipFuelCanister, ShipFuelState };
+import {
+  drawPartRepair,
+  drawPatchButton,
+  type PartRepairInfo,
+} from "./ship-part-repair";
 import { drawMeter } from "./kit/charts/meters";
 import { choiceRowHeight, drawSwitch } from "./kit/choices/toggles";
 import { drawFactList } from "./kit/data/facts";
@@ -43,6 +53,8 @@ export interface HullRepairInfo {
   readonly inReach: boolean;
   readonly refusal?: string;
   readonly materialNote: string;
+  /** An open hole: seconds that a patch without material takes. */
+  readonly patchS?: number;
 }
 export interface RouteRepairInfo {
   readonly routeId: string;
@@ -79,6 +91,7 @@ export type ComponentDirectory = readonly {
   links: readonly string[];
   ports: readonly string[];
   hullRepair?: HullRepairInfo;
+  partRepair?: PartRepairInfo;
   routeRepair?: RouteRepairInfo;
   mountFit?: MountFittingInfo;
 }[];
@@ -110,6 +123,8 @@ export type ShipSystemsState = {
   }[];
   /** Ship propellant tank status and reachable fuel canisters for hand refuelling. */
   fuel?: ShipFuelState;
+  /** Only on a ship with a jump drive. */
+  quantum?: QuantumTankState;
   canInspect: boolean;
 };
 type Entry = ComponentDirectory[number];
@@ -147,11 +162,14 @@ export function createShipSystemsWindow(
     power: (id: string, connected: boolean) => void;
     cover?: (kind: string, on: boolean) => void;
     repairVoxel?: (spotId: string, amount: number) => void;
+    /** Start work by hand; without kits it is an emergency patch. */
+    workByHand?: (targetId: string, withKits: boolean) => void;
     repairRoute?: (routeId: string) => void;
     installFrame?: (mountId: string, deckId: string, frameKind: string) => void;
     socketPart?: (mountId: string, itemId: string) => void;
     unsocketPart?: (mountId: string) => void;
     refuel?: (containerId: string, litres: number) => void;
+    fillQuantum?: (canisterId: string) => void;
   },
   options?: { initialGroup?: Group; frame?: () => Rect },
 ): CanvasServiceView {
@@ -347,9 +365,27 @@ export function createShipSystemsWindow(
     return y - r.y;
   }
 
+  function quantum(ui: CanvasUI, r: Row, state: ShipSystemsState) {
+    if (!state.quantum) return 0;
+    const y = r.y + heading(ui, r, "Quantum fuel"),
+      h = quantumTankRowHeight(r.w);
+    drawQuantumTank(
+      ui,
+      { x: r.x, y, w: r.w, h },
+      state.quantum,
+      actions.fillQuantum,
+      {
+        disabled: !state.ready || !!state.pending,
+        pending: state.pending === "quantum-fill",
+      },
+    );
+    return y + h + 16 - r.y;
+  }
+
   function overview(ui: CanvasUI, r: Row, state: ShipSystemsState) {
     let y = r.y + status(ui, r, state);
     y += fuel(ui, { ...r, y }, state);
+    y += quantum(ui, { ...r, y }, state);
     if (r.w < BESIDE) {
       y += connections(ui, { ...r, y }, state);
       y += covers(ui, { ...r, y }, state);
@@ -399,6 +435,7 @@ export function createShipSystemsWindow(
       }
       return used + 12;
     };
+    const ready = state.ready && !state.pending;
     let y = r.y;
     for (const line of ui.wrap(nameText(entry.name), r.w, 20)) {
       drawText(ui, line.trimEnd(), r.x, y, { size: 20 });
@@ -414,7 +451,7 @@ export function createShipSystemsWindow(
     } else {
       y += 4;
     }
-    if (!entry.hullRepair) {
+    if (!entry.hullRepair && !entry.partRepair) {
       for (const reading of entry.status.split(" · ")) {
         drawText(ui, reading, r.x, y, {
           size: 15,
@@ -483,9 +520,27 @@ export function createShipSystemsWindow(
         );
         y += 46;
       }
+      if (repair.patchS && actions.workByHand) {
+        y += drawPatchButton(
+          ui,
+          { ...r, y },
+          { targetId: repair.spotId, seconds: repair.patchS },
+          "Airtight, but the next hit opens it again. Needs no material.",
+          { ready, inReach: repair.inReach, work: actions.workByHand },
+        );
+      }
       if (entry.details.length) y += lines(y, entry.details, "");
       return y + 8 - r.y;
     }
+    if (entry.partRepair)
+      return (
+        y +
+        drawPartRepair(ui, { ...r, y }, entry.partRepair, {
+          ready,
+          work: actions.workByHand,
+        }) -
+        r.y
+      );
     if (entry.routeRepair) {
       const repair = entry.routeRepair;
       y +=

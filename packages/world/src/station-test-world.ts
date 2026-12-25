@@ -10,6 +10,14 @@ import {
 } from "./lifecycle-test-tables";
 import { beforeStationWalk } from "./station-hooks";
 
+/** Of the index of a real table: a `Range` with its two ends. */
+const inRange = ({ from, to }: any, value: any) =>
+  (from.tag === "unbounded" ||
+    value > from.value ||
+    (from.tag === "included" && value === from.value)) &&
+  (to.tag === "unbounded" ||
+    value < to.value ||
+    (to.tag === "included" && value === to.value));
 export function table(primary: string, indexes: Record<string, string> = {}) {
   const rows = new Map<string, any>();
   const t: any = {
@@ -37,7 +45,9 @@ export function table(primary: string, indexes: Record<string, string> = {}) {
         [...rows.values()].filter((r) =>
           typeof v === "object" && v?.isEqual
             ? v.isEqual(r[column])
-            : r[column] === v,
+            : typeof v === "object" && v?.from
+              ? inRange(v, r[column])
+              : r[column] === v,
         ),
     };
   return t;
@@ -61,6 +71,7 @@ export function stationWorld() {
     droneBoard: table("arenaId"),
     arenaFighter: table("characterId", { by_owner: "owner" }),
     stationNotice: table("id", { by_group: "groupId", by_owner: "owner" }),
+    stationAlarm: table("stationId"),
     stationCameraFault: table("id", { by_station: "stationId" }),
     stationCameraWatch: table("id", { by_station: "stationId" }),
     factoryLine: table("id", { by_instance: "instanceId" }),

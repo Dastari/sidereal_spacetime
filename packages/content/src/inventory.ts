@@ -27,6 +27,7 @@ import { GUN_ITEMS, gunIconUrl } from "./gun-items";
 import { uniqueQuality } from "./item-rolls";
 import { MILITARY_GUNS } from "./military-guns";
 import { MEDKIT_KINDS } from "./medkits";
+import { QUANTUM_CANISTER_DEFINITION } from "./quantum-canister";
 import { SILENCER_DEFINITIONS } from "./silencers";
 import { SHIP_COVER_DEFINITIONS } from "./ship-covers";
 /** Handheld item families (inventory filters, detail panels, HUD). */
@@ -464,6 +465,7 @@ export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] =
     ...REPAIR_STOCK_DEFINITIONS,
     ...DRONE_ITEM_DEFINITIONS,
     ...FACTORY_GOODS_DEFINITIONS,
+    QUANTUM_CANISTER_DEFINITION,
     ...PROVISION_DEFINITIONS,
     ...CONTRABAND_DEFINITIONS,
     ...SILENCER_DEFINITIONS,

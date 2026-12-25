@@ -14,7 +14,7 @@ def soil(p, outline, z):
 def leaf(p, slot, base, yaw, length, width, lift, droop, shade=1.0, steps=4):
     """A folded leaf that bends over; both sides are drawn."""
     c, s = cos(yaw), sin(yaw)
-    steps = 2 if p.lod else steps
+    steps = 2 if p.lod else min(steps, 3)
     rows = []
     for i in range(steps + 1):
         t = i / steps
@@ -23,9 +23,11 @@ def leaf(p, slot, base, yaw, length, width, lift, droop, shade=1.0, steps=4):
         mid = Vector((base[0] + c * r, base[1] + s * r, base[2] + z))
         side = Vector((-s, c, 0)) * w
         rows.append((mid + side + Vector((0, 0, w * 0.45)), mid, mid - side + Vector((0, 0, w * 0.45))))
+    # A narrow leaf is one or two dots wide in the game: flat, without its fold.
+    flat = width < 0.07
     for i, (a, b) in enumerate(zip(rows, rows[1:])):
         k = shade * (0.72 + 0.34 * i / steps)
-        for q, tone in (([a[0], a[1], b[1], b[0]], 1.0), ([a[1], a[2], b[2], b[1]], 0.88)):
+        for q, tone in (([a[0], a[2], b[2], b[0]], 0.95),) if flat else (([a[0], a[1], b[1], b[0]], 1.0), ([a[1], a[2], b[2], b[1]], 0.88)):
             n = (q[1] - q[0]).cross(q[2] - q[0])
             if n.z < 0:
                 q = q[::-1]
@@ -109,6 +111,7 @@ def box_planter(p, w, d, h):
     lv = lambda by: inset(o, by)
     p.loft("dark", [(0, lv(0.12)), (0.09, lv(0.12))], 0, 1, 1, (), "du")
     p.loft("primary", [(0.08, lv(0.09)), (h - 0.14, lv(0.03)), (h, lv(0.03))], 0.025, 2, 1, (), "u")
+    p.caps = [c for c in p.caps if c[2].z < 0.9]  # the soil closes the top
     # Rim with thickness: the soil lies 6 cm below it.
     q, r = lv(0.03), lv(0.11)
     n = len(o)

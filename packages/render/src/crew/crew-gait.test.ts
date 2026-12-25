@@ -13,6 +13,7 @@ import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import { bootProfiles } from "./crew-boot-profile";
 import { createGaitSpace, parseGaitSet } from "./crew-gait";
 import { createVoxelCrewVisual } from "./voxel-crew";
+import { drawNothing } from "./crew-test-support";
 
 const DT = 0.016;
 const read = (url: string) =>
@@ -76,6 +77,7 @@ beforeAll(() => {
   scene.useRightHandedSystem = true;
   scene.useConstantAnimationDeltaTime = true;
   scene.activeCamera = new FreeCamera("c", new Vector3(0, 1, -4), scene);
+  drawNothing(scene);
 });
 afterAll(() => {
   scene.dispose();

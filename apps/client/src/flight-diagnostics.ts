@@ -6,7 +6,7 @@ import {
   type ShipPrefabDocumentV1,
   type PrefabComponentCatalog,
 } from "@sidereal/content/ship-prefab";
-import { cruiseSpeed } from "./autopilot";
+import { cruiseSpeed } from "@sidereal/sim/autopilot";
 import {
   prefabFlightModel,
   PREFAB_FLIGHT_PROFILE as profile,

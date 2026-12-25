@@ -1,10 +1,12 @@
-import type { KitPage } from "./kit/gallery-page";
+import { drawAbilitySlot, drawHelmAbilities } from "./ability-bar";
+import { drawSpecimens, type KitPage } from "./kit/gallery-page";
 import type { Rect } from "./layout";
 import {
   createShipSystemsWindow,
   type ComponentDirectory,
   type ShipSystemsState,
 } from "./ship-systems";
+import { troublePage } from "./ship-trouble-gallery";
 
 function makeSampleState(
   initialTab: "Hull" | "Mounts" | undefined,
@@ -16,13 +18,39 @@ function makeSampleState(
   let patchKits = 3;
   let fuelRemainingL = 42;
   const fuelCapacityL = 100;
+  let quantumL = 30,
+    quantumCanisters = 3;
   let canisterFuelL = 20;
   let frameInstalled = true;
   let socketedItemId: string | undefined;
   let socketedName: string | undefined;
   let error = "";
 
+  let reactor = 0;
   const directory = (): ComponentDirectory => [
+    ...(reactor < 1
+      ? [
+          {
+            id: "part:mount:reactor",
+            group: "Hull" as const,
+            name: "Fusion reactor",
+            status: `${reactor > 0 ? "Damaged" : "Broken"} · 1.2 m`,
+            details: [],
+            links: [],
+            ports: [],
+            partRepair: {
+              targetId: "mount:reactor",
+              condition: reactor,
+              distanceM: 1.2,
+              reachM: 4,
+              kitsNeeded: 3,
+              kitsHave: patchKits,
+              patchS: 12,
+              repairS: 9,
+            },
+          },
+        ]
+      : []),
     ...(integrityA < 1
       ? [
           {
@@ -45,6 +73,7 @@ function makeSampleState(
                   ? "No patch kit in your bag or aboard"
                   : undefined,
               materialNote: `1 PATCH KIT · YOU HAVE ${patchKits}`,
+              patchS: integrityA > 0 ? undefined : 5,
             },
           },
         ]
@@ -141,6 +170,11 @@ function makeSampleState(
       canisterFuelL,
       canisterCount: 1,
     },
+    quantum: {
+      ...{ shipId: "ship-1", fuelL: quantumL, capacityL: 140, canisterL: 10 },
+      ...{ tankDestroyed: false, canFill: true, canisters: quantumCanisters },
+      canisterId: quantumCanisters ? "quantum-1" : undefined,
+    },
     canInspect: false,
     directoryKey: "sample-ship",
     directory: directory(),
@@ -185,6 +219,12 @@ function makeSampleState(
         error = "";
         invalidate();
       },
+      workByHand: (_targetId, withKits) => {
+        if (withKits) patchKits -= 3;
+        reactor = withKits ? 1 : 0.05;
+        error = "";
+        invalidate();
+      },
       refuel: (_containerId, litres) => {
         const poured = Math.min(
           litres,
@@ -194,6 +234,11 @@ function makeSampleState(
         canisterFuelL = Math.max(0, canisterFuelL - poured);
         fuelRemainingL = Math.min(fuelCapacityL, fuelRemainingL + poured);
         error = "";
+        invalidate();
+      },
+      fillQuantum: () => {
+        quantumL += 10;
+        quantumCanisters -= 1;
         invalidate();
       },
     },
@@ -231,8 +276,68 @@ const page = (
   },
 });
 
+/** The buttons of learned skills, at the helm and on foot (#471). */
+const skills: KitPage = {
+  id: "skills",
+  title: "Skill buttons",
+  create(ui) {
+    const ready = new Map<string, number>();
+    const state = (id: string, slot: number) => ({
+        ...{ id, slot },
+        readyAt: ready.get(id) ?? 0,
+      }),
+      use = (id: string) => {
+        ready.set(id, performance.now() + 12_000);
+        ui.invalidate();
+      };
+    return ({ area }) =>
+      drawSpecimens(
+        ui,
+        area,
+        [
+          {
+            label: "At the helm. Press one to start its wait",
+            height: 60,
+            draw: (r) =>
+              drawHelmAbilities(
+                ui,
+                r.x,
+                r.y + 52,
+                [state("shift-shields", 0), state("redline+", 1)],
+                use,
+              ),
+          },
+          {
+            label: "On foot: three of these lie in the action bar",
+            height: 70,
+            draw: (r) =>
+              [
+                "brace",
+                "cover-me",
+                "throw-medkit",
+                "slow-dose",
+                "jury-rig",
+              ].forEach((id, slot) =>
+                drawAbilitySlot(
+                  ui,
+                  { x: r.x + slot * 60, y: r.y, w: 54, h: 62 },
+                  "foot",
+                  slot,
+                  state(id, slot),
+                  use,
+                ),
+              ),
+          },
+        ],
+        250,
+      );
+  },
+};
+
 export const pages: readonly KitPage[] = [
+  skills,
+  troublePage,
   page("fuel", "Ship refuelling", undefined),
-  page("hull", "Hand hull repair", "Hull"),
+  page("hull", "Repair by hand", "Hull"),
   page("mounts", "Fit ship parts", "Mounts"),
 ];
