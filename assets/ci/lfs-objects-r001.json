@@ -32489,10 +32489,10 @@
       ]
     },
     {
-      "path": "assets/ci/builder-drone-item-r002-lfs.tar.xz",
-      "bytes": 42036,
-      "sha256": "d9c4c0246f423e3c21304376726dc09a766d8b60ef23a65d47f2e22fd582a7e5",
-      "status": "The builder drone as an item with the lights of the real one; CI hydration only",
+      "path": "assets/ci/second-look-r001-lfs.tar.xz",
+      "bytes": 64524,
+      "sha256": "7d5fa2000678883f4aaa046e1926c5bcd3759e89aa68be9ba84760f2ca52f7b5",
+      "status": "Second look: the builder drone as an item, and the small composite fabricator without hidden triangles; CI hydration only",
       "objects": [
         {
           "sha256": "3d9921fe00cca0926b92fc88ca92ded09a2578211ef2a829e194b326a7173677",
@@ -32505,6 +32505,10 @@
         {
           "sha256": "ad5e43db4bf0776e1bbc78fc252b666d8fb88242ab1e71d069308f404ee88d24",
           "bytes": 22026
+        },
+        {
+          "sha256": "f91739116c0ecc2b996b5828b8bc5acad1b1e8a7e075607dcd026f913bbd7dbe",
+          "bytes": 250068
         }
       ]
     }
