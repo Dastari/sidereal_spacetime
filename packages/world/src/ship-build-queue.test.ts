@@ -2163,8 +2163,8 @@ it("puts in a finished machine that comes while the drones wait, and says the re
     bayId = "fast-bay",
     where = db().character.id.find(me)!,
     queued = () => db().shipBuildQueue.shipId.find(S),
-    lasts = (): bigint =>
-      queued().stepFinishesMicros - queued().stepStartedMicros,
+    lasts = () =>
+      BigInt(queued().stepFinishesMicros - queued().stepStartedMicros),
     lose = (ctx: any) =>
       ctx.db.shipComponentDamage.insert({
         ...{ id: damageId, shipId: S, objectId: `mount:${mount.id}` },
