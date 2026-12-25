@@ -110,6 +110,8 @@ export function createShopWindow(
     /** The ship that is about to be bought. */
     buying = "",
     selling = "",
+    /** The ship with which the others are compared. */
+    than = "",
     /** On a narrow screen: the details have been opened over the shelf. */
     opened = !!start.definitionId,
     /** Selected crafted material for hull plan trial delivery (#987). */
@@ -509,6 +511,15 @@ export function createShopWindow(
     );
   }
 
+  function go(to: typeof mode) {
+    mode = to;
+    opened = false;
+    dropping = "";
+    buying = selling = "";
+    board?.scrollTo({ y: 0 });
+    owner?.invalidate();
+  }
+
   function paint(ui: CanvasUI, r: Rect) {
     const view = read();
     const control = controlHeight(ui);
@@ -575,13 +586,7 @@ export function createShopWindow(
       variant: "pill",
       items: tabItems,
       value: mode,
-      change: (id) => {
-        mode = id as typeof mode;
-        opened = false;
-        dropping = "";
-        buying = selling = "";
-        ui.invalidate();
-      },
+      change: (id) => go(id as typeof mode),
     });
     y += control + 10;
     if (view.notice) {
@@ -663,6 +668,8 @@ export function createShopWindow(
           claim: actions.hullPlans?.claim,
           deliverTrial: actions.hullPlans?.deliverTrial,
           resizeShip: actions.hullPlans?.resizeShip,
+          build: view.service?.run,
+          skills: view.skills,
         }),
       }));
       return;
@@ -673,6 +680,14 @@ export function createShopWindow(
       board.draw(body, (page) => ({
         h: drawShopYard(ui, { ...page, h: 0 }, yard, {
           own: view.ownShips,
+          fleet: view.hullPlans?.fleet,
+          earn: view.earn,
+          than,
+          compare(id) {
+            than = id;
+            ui.invalidate();
+          },
+          plans: view.hullPlans && (() => go("plans")),
           selling,
           askSell(id) {
             selling = id;
