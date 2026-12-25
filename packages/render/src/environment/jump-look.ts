@@ -47,9 +47,10 @@ export interface JumpLook {
   light: number;
 }
 
-/** The ball passes the camera in this time at both ends of the travel. */
-export const JUMP_ENTRY_S = 0.8;
-export const JUMP_ARRIVAL_S = 0.9;
+/** The ball passes the camera in this time at both ends of the travel. Ordinary space is in the whole
+ * picture when the ship lands in it (JUMP_LAND_S), and it is gone soon after the ship was thrown out of it. */
+export const JUMP_ENTRY_S = 0.4;
+export const JUMP_ARRIVAL_S = 0.58;
 /** Share of it after which ordinary space is in the whole picture. */
 const OUTSIDE = 0.85;
 /** The mouth opens in the last seconds of the build-up, however long that is. */

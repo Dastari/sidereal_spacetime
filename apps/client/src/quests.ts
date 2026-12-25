@@ -47,6 +47,8 @@ export interface QuestHost {
   who?(): string | undefined;
   /** Somebody new, who is told where work is while they have none. */
   newcomer?(): boolean;
+  /** What such a player could do in space, in one line. */
+  idea?(): string | undefined;
   /** Optional call point for the active quest's music track id (player supplied separately). */
   setMusic?(trackId: string | undefined): void;
   failed(error: unknown): void;
@@ -310,7 +312,24 @@ export function createQuests(host: QuestHost) {
     const quests = read(),
       id = workLead()?.leadsTo.slice("person:".length),
       person = id && workViews().find((one) => one.id === `work:${id}`);
-    if (!person) return quests;
+    if (!person) {
+      // Before the server has sent the quests there is no telling that there are none.
+      const text =
+        owner && host.newcomer?.() && !host.spot() && !rows().some(goesOn)
+          ? host.idea?.()
+          : undefined;
+      return text
+        ? [
+            ...quests,
+            {
+              ...{ id: "idea", name: "", giver: "", place: "", level: 1 },
+              ...{ parts: [], steps: [{ text, done: false }], idea: true },
+              ...{ reward: { money: [], items: [] }, ready: false },
+              ...{ tracked: true, way: false },
+            },
+          ]
+        : quests;
+    }
     return [
       ...quests,
       {
