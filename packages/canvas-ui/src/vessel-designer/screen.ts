@@ -29,6 +29,7 @@ import {
   type DesignerChecklistProps,
 } from "./checklist";
 import { createDesignerLook, type DesignerLookProps } from "./look";
+import { createDesignerModules, type DesignerModulesProps } from "./modules";
 import { createDesignerShelf, type DesignerShelfProps } from "./shelf";
 
 export interface DesignerStep {
@@ -54,6 +55,8 @@ export interface ShipDesignerProps {
   /** Another ship, or a new one. Left out while there is no choice. */
   readonly ships?: () => void;
   readonly shelf: DesignerShelfProps;
+  /** Whole parts of a ship that is put together from them, on a page beside the parts (#434). */
+  readonly modules?: DesignerModulesProps;
   /** Colours, cockpit and lettering, on a page beside the parts (#1493). */
   readonly look?: DesignerLookProps;
   /** The page that is open now, whenever another one is chosen. */
@@ -130,7 +133,8 @@ export function drawDesignerPriceLine(
 /** Shelf, ship and price around the ship, which stays in the open middle. */
 export function createShipDesigner(ui: CanvasUI) {
   const shelf = createDesignerShelf(ui),
-    look = createDesignerLook(ui);
+    look = createDesignerLook(ui),
+    modules = createDesignerModules(ui);
   const grid = createPropertyGrid(ui, "designer-numbers", {
     label: "Numbers of the ship",
   });
@@ -359,16 +363,17 @@ export function createShipDesigner(ui: CanvasUI) {
         detail: p.order && !p.order.prices.length ? "as it is now" : "",
         icon: "ship" as const,
       };
-      if (!p.look && side === "look") side = "parts";
+      if ((side === "look" || side === "modules") && !p[side]) side = "parts";
       const heads = {
         parts: { title: "Parts", icon: "grid" as const },
+        modules: { title: "Modules", icon: "ship" as const },
         look: { title: "Look", icon: "eye" as const },
         ship: { title: shipPanel.title, icon: shipPanel.icon },
       };
       const pages = (r: Rect, value: DesignerSide, all: DesignerSide[]) => {
         if (all.length < 2) return r;
         const names = {
-          ...{ parts: "Parts", look: "Look" },
+          ...{ parts: "Parts", modules: "Modules", look: "Look" },
           ship: p.order ? "Ship and price" : "Ship",
         };
         drawSegmented(
@@ -387,7 +392,16 @@ export function createShipDesigner(ui: CanvasUI) {
         );
         return { ...r, y: r.y + 50, h: r.h - 50 };
       };
-      const left: DesignerSide[] = p.look ? ["parts", "look"] : ["parts"];
+      const left: DesignerSide[] = [
+        "parts",
+        ...(p.modules ? ["modules" as const] : []),
+        ...(p.look ? ["look" as const] : []),
+      ];
+      const page = (of: DesignerSide, r: Rect) => {
+        if (of === "look") look.draw(r, p.look!);
+        else if (of === "modules") modules.draw(r, p.modules!);
+        else shelf.draw(r, p.shelf);
+      };
       if (at.only) {
         const inner = pages(
           drawDeveloperPanel(ui, "designer-side", at.only, heads[side]),
@@ -395,16 +409,14 @@ export function createShipDesigner(ui: CanvasUI) {
           [...left, "ship"],
         );
         if (side === "ship") ship(inner, p);
-        else if (side === "look") look.draw(inner, p.look!);
-        else shelf.draw(inner, p.shelf);
+        else page(side, inner);
       } else {
-        const open = side === "look" ? "look" : "parts",
+        const open = side === "ship" ? "parts" : side,
           inner = pages(
             drawDeveloperPanel(ui, "designer-shelf", at.parts!, heads[open]),
             ...([open, left] as const),
           );
-        if (open === "look") look.draw(inner, p.look!);
-        else shelf.draw(inner, p.shelf);
+        page(open, inner);
         ship(drawDeveloperPanel(ui, "designer-ship", at.ship!, shipPanel), p);
       }
       bar(at.bar, p);

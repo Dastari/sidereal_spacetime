@@ -8,6 +8,7 @@ import { drawDesignerPiece } from "./piece";
 import { drawDesignerWorld, type PlanProjection } from "./overlay";
 import { drawDesignerChecklist } from "./checklist";
 import { createDesignerLook } from "./look";
+import { createDesignerModules } from "./modules";
 import { createShipChooser, type ChooserGroup } from "./chooser";
 import { createDesignerReview } from "./review";
 import { createDesignerShelf } from "./shelf";
@@ -66,6 +67,8 @@ const builder: KitPage = {
     const shelf = createDesignerShelf(ui);
     const chooser = createShipChooser(ui);
     const look = createDesignerLook(ui);
+    const modules = createDesignerModules(ui);
+    let nose = "long";
     let worn = {
       ...{ colour: "first", cockpit: "canopy", name: "FIRST SHIP" },
       ...{ number: "7", emblem: "leaf" as EmblemId },
@@ -279,6 +282,50 @@ const builder: KitPage = {
                 setEmblem: (emblem) => take({ emblem }),
               });
             },
+          },
+          {
+            label: "Whole parts of a ship",
+            height: 260,
+            draw: (r) =>
+              modules.draw(r, {
+                groups: [
+                  {
+                    ...{ id: "nose", label: "Nose", value: nose },
+                    options: [
+                      { id: "long", label: "Long point", tip: 10 },
+                      { id: "blunt", label: "Blunt", tip: 8.5 },
+                    ].map(({ id, label, tip }) => ({
+                      ...{ id, label },
+                      shapes: [
+                        {
+                          points: [
+                            ...([
+                              [0, -1],
+                              [8, -1],
+                              [8, 1],
+                              [0, 1],
+                            ] as const),
+                          ],
+                        },
+                        {
+                          strong: true,
+                          points: [
+                            ...([
+                              [8, -1],
+                              [tip, 0],
+                              [8, 1],
+                            ] as const),
+                          ],
+                        },
+                      ],
+                    })),
+                  },
+                ],
+                choose: (_, id) => {
+                  nose = id;
+                  ui.invalidate();
+                },
+              }),
           },
           { label: "Before paying", height: 132, draw: button },
           {

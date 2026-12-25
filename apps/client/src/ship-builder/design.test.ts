@@ -13,6 +13,7 @@ import {
   roomStampToolId,
 } from "./design";
 import { looseShow } from "./bench";
+import { modulesView } from "./modules-view";
 import { previewDocument } from "./ships";
 import { pieceUnder, planFrame } from "./plan-frame";
 import { counterPrices, createReviewLock } from "./prices";
@@ -51,6 +52,43 @@ test("a second bunk goes in where the lockers stood, and undo brings all back", 
   while (design.redoLabel) design.redo();
   expect(design.pieces.filter((p) => p.what === "crew-bunk.sm")).toHaveLength(
     2,
+  );
+});
+test("a fighter gets another nose and drive on a page of its own, and undo gives them back", () => {
+  const design = createShipDesign(
+      prefabById("fed.xs.fighter-plan")!,
+      defaultPrefabComponentCatalog(),
+    ),
+    chosen: string[] = [],
+    view = () =>
+      modulesView(design, {
+        locked: false,
+        choose: (slot, to) => {
+          chosen.push(...design.setModule(slot, to).map(({ text }) => text));
+        },
+      })!;
+  expect(view().groups.map((g) => g.value)).toEqual(["lance", "delta", "twin"]);
+  // Every picture shows the ship, and on it the part.
+  for (const { options } of view().groups)
+    for (const { shapes } of options) {
+      expect(shapes.some((s) => s.strong)).toBe(true);
+      expect(shapes.some((s) => !s.strong)).toBe(true);
+    }
+  view().choose("nose", "hammer");
+  view().choose("drive", "ion");
+  expect(chosen).toEqual([]);
+  expect(design.undoLabel).toBe("Drive: ion drive");
+  const { changes } = orderView(design, counter().quote);
+  expect(changes.slice(0, 2)).toMatchObject([
+    { label: "Nose", before: "Long point", after: "Blunt" },
+    { label: "Drive", before: "Two short engines", after: "Ion drive" },
+  ]);
+  expect(changes.some(({ id }) => id.startsWith("hull-tiles"))).toBe(false);
+  while (design.undoLabel) design.undo();
+  expect(design.ship).toEqual(design.original);
+  // A Wren is not put together from such parts.
+  expect(modulesView(open(), { locked: false, choose: () => {} })).toBe(
+    undefined,
   );
 });
 test("a swap offers only what fits in that place", () => {

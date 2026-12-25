@@ -56,6 +56,11 @@ import { connectionChannels } from "@sidereal/sim/ship-connections";
 import type { ShipQuote } from "@sidereal/sim/ship-build-quote";
 import { pieceMaterialBill } from "@sidereal/sim/ship-build-queue";
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
+import { NOSE_X } from "@sidereal/content/prefabs/snub-fighters";
+import {
+  fighterModuleLabel,
+  fighterSlotLabel,
+} from "@sidereal/sim/fighter-modules";
 import { shipLookOf } from "@sidereal/sim/ship-look";
 import type { VesselPlan } from "@sidereal/sim/vessel-plan";
 import {
@@ -637,11 +642,15 @@ export function orderView(
     `${t.shape}:${t.x},${t.y},${t.rot},${t.reflected ? 1 : 0}`;
   const origHullKeys = new Set(hullTilesOf(design.original).map(tileKey));
   const nowHullKeys = new Set(hullTilesOf(design.ship).map(tileKey));
+  // The tiles of a new nose are told as one thing.
+  const modules = order.modules ?? [],
+    loose = (t: ShapeTilePlacement) =>
+      t.x < NOSE_X || !modules.some(({ slot }) => slot === "nose");
   const addedHullTiles = hullTilesOf(design.ship).filter(
-    (t) => !origHullKeys.has(tileKey(t)),
+    (t) => !origHullKeys.has(tileKey(t)) && loose(t),
   );
   const removedHullTiles = hullTilesOf(design.original).filter(
-    (t) => !nowHullKeys.has(tileKey(t)),
+    (t) => !nowHullKeys.has(tileKey(t)) && loose(t),
   );
   const hullAdded = addedHullTiles.length;
   const hullRemoved = removedHullTiles.length;
@@ -677,7 +686,10 @@ export function orderView(
   if (material > 0)
     prices.push({
       label:
-        hullAdded > 0 || addedRooms.length > 0 || walls.length > 0
+        hullAdded > 0 ||
+        addedRooms.length > 0 ||
+        walls.length > 0 ||
+        modules.length > 0
           ? "Hull, walls & build material"
           : order.look
             ? "Paint and other material"
@@ -716,6 +728,12 @@ export function orderView(
           },
         ]
       : []),
+    ...modules.map(({ slot, from, to }) => ({
+      ...{ id: `module-${slot}`, group: "Modules" },
+      label: fighterSlotLabel(slot),
+      before: from ? fighterModuleLabel(slot, from) : "Changed by hand",
+      after: fighterModuleLabel(slot, to),
+    })),
     ...(order.look ?? []).map((change) => ({
       id: `look-${change}`,
       group: "Look",
