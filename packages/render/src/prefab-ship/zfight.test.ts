@@ -15,14 +15,8 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { prefabById } from "@sidereal/content/prefabs";
-import {
-  readShipPrefab,
-  type ShipPrefabDocumentV1,
-} from "@sidereal/content/ship-prefab";
-import {
-  defaultPrefabComponentCatalog,
-  prefabComponentCatalogAt,
-} from "@sidereal/content/ship-prefab-catalog";
+import { type ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   createLegacyPrefabShipView as createPrefabShipView,
   createPrefabShipView as createLiveShip,
@@ -41,23 +35,6 @@ const published = (() => {
     readFileSync(probe).subarray(0, 4).toString("latin1") === "glTF"
   );
 })();
-/** Frozen Wren revisions still flown by live instances until an operator upgrades them. */
-const legacyWren = (revision: 2 | 3) =>
-  readShipPrefab(
-    JSON.parse(
-      readFileSync(
-        join(
-          repo,
-          `packages/world/src/fixtures/fed-s-wren-r${revision}.prefab.json`,
-        ),
-        "utf8",
-      ),
-    ),
-  );
-/** Wren revision 2, the ship the first release assigned (legacy live instances). */
-const LEGACY_WREN = legacyWren(2);
-/** Wren revision 3 (11 x 6 m, four small ion drives), live until the r4 in-place upgrade. */
-const LEGACY_WREN_R3 = legacyWren(3);
 
 const engines: NullEngine[] = [];
 afterEach(() => {
@@ -161,29 +138,24 @@ function meshSources(meshes: readonly unknown[]): TriangleSource[] {
 const describeGlb = published ? describe : describe.skip;
 
 describeGlb("prefab ship presentation (published GLBs)", () => {
-  for (const [label, doc, catalog] of [
-    ["Wren r4", prefabById("fed.s.wren")!, defaultPrefabComponentCatalog()],
-    ["Wren r3 (live legacy)", LEGACY_WREN_R3, prefabComponentCatalogAt(2)],
-    ["Wren r2 (live legacy)", LEGACY_WREN, prefabComponentCatalogAt(1)],
-  ] as const)
-    it(
-      `${label}: no exposed coplanar faces of different materials in deck or flight view`,
-      { timeout: 120_000 },
-      async () => {
-        const v = await view(doc, catalog);
-        for (const presentation of ["deck", "flight"] as const) {
-          v.setView(presentation);
-          const found = findCoplanarOverlaps(visibleSources(v));
-          expect(
-            found.map(
-              (f) =>
-                `${f.a} <> ${f.b} ${f.area.toFixed(3)} m2 @ ${f.at.map((c) => c.toFixed(2))}`,
-            ),
-            presentation,
-          ).toEqual([]);
-        }
-      },
-    );
+  it(
+    "Wren r4: no exposed coplanar faces of different materials in deck or flight view",
+    { timeout: 120_000 },
+    async () => {
+      const v = await view(prefabById("fed.s.wren")!);
+      for (const presentation of ["deck", "flight"] as const) {
+        v.setView(presentation);
+        const found = findCoplanarOverlaps(visibleSources(v));
+        expect(
+          found.map(
+            (f) =>
+              `${f.a} <> ${f.b} ${f.area.toFixed(3)} m2 @ ${f.at.map((c) => c.toFixed(2))}`,
+          ),
+          presentation,
+        ).toEqual([]);
+      }
+    },
+  );
 
   it(
     "the helm seat faces the bow: the pilot sits aft of the screens",

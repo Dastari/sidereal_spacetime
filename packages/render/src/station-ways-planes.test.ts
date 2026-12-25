@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -10,6 +11,7 @@ import {
   stationLinkOpening,
   type StationRect,
 } from "@sidereal/content/station-plan";
+import { measured } from "@sidereal/content/test-measured";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import { StationWaysDouble } from "@sidereal/sim/station-ways-double";
 import { createStationKit, readStationKitFile } from "./station-kit/kit-file";
@@ -17,6 +19,7 @@ import { sidesOf } from "./station-ways-pieces";
 import {
   flatOverlaps,
   meshFaces,
+  meshInputs,
   openBacks,
   type FlatOverlap,
 } from "./station/flat-overlaps";
@@ -154,10 +157,14 @@ const places: Place[] = ALL
       inside("counter"), // over a lift whose wall is cut on the deck below
     ];
 let visits = 0;
+const CODE = [
+  "./station/flat-overlaps.ts",
+  "./station-ways-planes.test.ts",
+].map((file) => readFileSync(new URL(file, import.meta.url)));
 
 it.each(places)(
   "lays nothing in the plane of something else: $id",
-  ({ deck, at: [x, y], reachM, shaft }) => {
+  async ({ id, deck, at: [x, y], reachM, shaft }) => {
     game.add("me", deck, x, y);
     visits++;
     const floor = (deck - ways.zeroDeck) * plan.deckPitchM,
@@ -172,15 +179,9 @@ it.each(places)(
         ] as const,
       flicker: string[] = [],
       open: string[] = [];
-    for (const side of SIDES) {
+    /** What the game draws here from a side. */
+    const drawn = (side: number) => {
       camera.alpha = (side * Math.PI) / 2;
-      const towards = [
-        [
-          Math.cos(camera.alpha) * Math.sin(TILT),
-          Math.cos(TILT),
-          Math.sin(camera.alpha) * Math.sin(TILT),
-        ],
-      ] as const;
       // Rooms around are built one after another, and those left fade out.
       for (let i = 0; i < 3; i++) {
         const displayed = { localX: x, localY: y, heading: 0 },
@@ -193,15 +194,23 @@ it.each(places)(
         vessel.standing(displayed);
         vessel.update(state, displayed, camera, 0.3);
       }
-      const faces = (scene.meshes as Mesh[])
-        .filter(
-          (mesh) =>
-            mesh.isEnabled() &&
-            mesh.isVisible &&
-            mesh.getTotalVertices() &&
-            !/surround|glow|furniture|room-fade/.test(mesh.name),
-        )
-        .flatMap(meshFaces);
+      return (scene.meshes as Mesh[]).filter(
+        (mesh) =>
+          mesh.isEnabled() &&
+          mesh.isVisible &&
+          mesh.getTotalVertices() &&
+          !/surround|glow|furniture|room-fade/.test(mesh.name),
+      );
+    };
+    const check = (side: number) => {
+      const faces = drawn(side).flatMap(meshFaces),
+        towards = [
+          [
+            Math.cos(camera.alpha) * Math.sin(TILT),
+            Math.cos(TILT),
+            Math.sin(camera.alpha) * Math.sin(TILT),
+          ],
+        ] as const;
       expect(faces.length).toBeGreaterThan(3);
       for (const found of flatOverlaps(faces, {
         within: box(1),
@@ -226,9 +235,25 @@ it.each(places)(
             open.push(
               `from side ${side}: ${name}, ${(areaM2 * 1e4).toFixed(0)} cm² at ${at[0].toFixed(2)}, ${(-at[2]).toFixed(2)}, ${(at[1] - floor).toFixed(2)} up`,
             );
-    }
-    expect(flicker).toEqual([]);
-    expect(open).toEqual([]);
+    };
+    // The very same meshes in the very same places were looked at already.
+    await measured(
+      `flicker: ${id}`,
+      [
+        ...CODE,
+        ...SIDES.map((side) => {
+          const all = createHash("sha256");
+          for (const input of drawn(side).flatMap(meshInputs))
+            all.update(input);
+          return all.digest("hex");
+        }),
+      ],
+      () => {
+        SIDES.forEach(check);
+        expect(flicker).toEqual([]);
+        expect(open).toEqual([]);
+      },
+    );
   },
   60_000,
 );

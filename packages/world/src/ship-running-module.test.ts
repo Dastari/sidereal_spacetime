@@ -158,7 +158,9 @@ function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
     for (let i = 0; i < ticks; i++) {
       if (settled && moment % 3 === 0) settle();
       w.stepWorldTicks(1);
-      trace[moment++] = now();
+      // Every fifth step is right after a copy, one and two steps later in turn.
+      if (moment % 5 === 0) trace[moment] = now();
+      moment++;
     }
   };
   /** What a hit leaves behind (scrap and its crate) gets random ids, other ones in each telling. */

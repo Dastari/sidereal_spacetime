@@ -20,14 +20,22 @@ import { relocateShip } from "./transit-gate";
 import * as worldModule from "./index";
 
 describe("resting ship world step (#943)", () => {
+  // One ship for all: it takes 40 s of the game until its shields and batteries are full.
+  const w = createWorldTestContext();
+  w.configureStarterPrefab(FED_BASTION_PIN);
+  const alice = w.connectDevPlayer("rest-alice");
+  const { shipId } = w.enterPlayer(alice, "Alice");
+  /** Steps until everything of the ship rests that can. */
+  const settle = () => {
+    for (let i = 0; i < 34; i++) {
+      w.stepWorldTicks(25);
+      const rest = shipRestOf(w.harness.db, shipId);
+      const air = w.harness.db.prefabCompartmentAtmosphere.count() > 0n;
+      if (rest?.power && rest.flight && (rest.air || !air)) return;
+    }
+  };
   test("a settled ship enters ship_rest for power, flight and air, and wakes cleanly on switch, strike, vent and door without catch-up jumps", () => {
-    const w = createWorldTestContext();
-    w.configureStarterPrefab(FED_BASTION_PIN);
-    const alice = w.connectDevPlayer("rest-alice");
-    const { shipId } = w.enterPlayer(alice, "Alice");
-
-    // Settle shields (40 s cold start) and batteries to steady state.
-    w.stepWorldTicks(850);
+    settle();
 
     const restAfterSettle = shipRestOf(w.harness.db, shipId);
     expect(restAfterSettle).toBeDefined();
@@ -134,12 +142,7 @@ describe("resting ship world step (#943)", () => {
   });
 
   test("staggered 10-second safety net heals an unwoken direct power-row mutation and logs one warning", () => {
-    const w = createWorldTestContext();
-    w.configureStarterPrefab(FED_BASTION_PIN);
-    const alice = w.connectDevPlayer("rest-safety-alice");
-    const { shipId } = w.enterPlayer(alice, "SafetyAlice");
-
-    w.stepWorldTicks(850);
+    settle();
     expect(shipRestOf(w.harness.db, shipId)?.power).toBe(true);
 
     // Mutate shipPowerState directly WITHOUT calling wakeShipPower.
@@ -185,12 +188,7 @@ describe("resting ship world step (#943)", () => {
   });
 
   test("cached flight definitions are frozen and content-keyed against rolled-back writes", () => {
-    const w = createWorldTestContext();
-    w.configureStarterPrefab(FED_BASTION_PIN);
-    const alice = w.connectDevPlayer("rest-cache-alice");
-    const { shipId } = w.enterPlayer(alice, "CacheAlice");
-
-    w.stepWorldTicks(850);
+    settle();
     const rest = shipRestOf(w.harness.db, shipId)!;
     expect(rest.flight).toBe(true);
     expect(rest.flightKey).toMatch(/^[0-9a-f]{64}$/);
@@ -221,11 +219,6 @@ describe("resting ship world step (#943)", () => {
   });
 
   test("release 38 events wake resting ships: fuel refill on compact shipRun, jump drive charge, hull breach, walking aboard, and relocation", () => {
-    const w = createWorldTestContext();
-    w.configureStarterPrefab(FED_BASTION_PIN);
-    const alice = w.connectDevPlayer("rest-r38-alice");
-    const { shipId } = w.enterPlayer(alice, "R38Alice");
-
     // Create an atmosphere row so air settles to rest as well.
     const binding = shipPrefabBinding(w.harness.db, shipId)!;
     const roomId = binding.doc.rooms[0]!.id;
@@ -234,12 +227,14 @@ describe("resting ship world step (#943)", () => {
         shipId,
         compartmentId: roomId,
         vented: false,
-        expectedRevision: 0n,
+        expectedRevision:
+          ctx.db.prefabCompartmentAtmosphere.id.find(`${shipId}:${roomId}`)
+            ?.revision ?? 0n,
         operationId: "r38-air-init",
       });
     });
 
-    w.stepWorldTicks(850);
+    settle();
     expect(shipRestOf(w.harness.db, shipId)?.power).toBe(true);
     expect(shipRestOf(w.harness.db, shipId)?.flight).toBe(true);
     expect(shipRestOf(w.harness.db, shipId)?.air).toBe(true);

@@ -481,3 +481,23 @@ export function meshFaces(mesh: Mesh): FlatFaces[] {
     };
   });
 }
+
+/** Everything `meshFaces` reads of a mesh: the same bytes give the same faces. */
+export function meshInputs(mesh: Mesh): (string | Uint8Array)[] {
+  const numbers = (data: ArrayLike<number> | null | undefined) =>
+    new Uint8Array(Float32Array.from(data ?? []).buffer);
+  return [
+    `${mesh.name} ${mesh.getTotalVertices()} ${mesh.thinInstanceCount}`,
+    ...["position", "normal", "uv2", "color"].map((kind) =>
+      numbers(mesh.getVerticesData(kind)),
+    ),
+    numbers(mesh.getIndices()),
+    numbers(mesh.computeWorldMatrix(true).asArray()),
+    ...(mesh.thinInstanceCount
+      ? mesh
+          .thinInstanceGetWorldMatrices()
+          .slice(0, mesh.thinInstanceCount)
+          .map((own) => numbers(own.asArray()))
+      : []),
+  ];
+}

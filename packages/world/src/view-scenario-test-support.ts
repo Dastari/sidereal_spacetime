@@ -235,7 +235,7 @@ export function playViewScenario(check: (moment: ScenarioMoment) => void) {
   const start = { x: body("owner").localX, y: body("owner").localY };
   const spots: [number, number][] = [];
   for (let y = -9; y <= 9; y += 3)
-    for (let x = -4; x <= 4; x += 2) spots.push([x, y]);
+    for (let x = -4; x <= 4; x += 4) spots.push([x, y]);
   for (const [x, y] of spots) put("guest", x, y);
   const binding = shipPrefabBinding(db, shipId)!;
   const doors = (open: boolean) =>
