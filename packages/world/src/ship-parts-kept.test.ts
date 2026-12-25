@@ -140,11 +140,15 @@ test("a row an operator changed by hand is found within ten seconds", () => {
   const { db, running, step } = ships("by hand"),
     warned = vi.spyOn(console, "warn").mockImplementation(() => {});
   step(running);
+  const mark = () => db.viewMark.id.find("parts|by hand")?.mark ?? 0n,
+    before = mark();
   db.shipPowerDevice.id.update(device("reactor", "by hand", true));
   let steps = 1;
   while (!step(running)[0] && steps < 1000) steps++;
   expect(steps).toBeLessThanOrEqual(201);
   expect(warned.mock.calls.flat().join()).toContain("without a mark");
+  // The views hear of it as well.
+  expect(mark()).toBeGreaterThan(before);
   warned.mockRestore();
 });
 

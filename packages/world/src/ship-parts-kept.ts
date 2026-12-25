@@ -54,6 +54,8 @@ const ASKED = Symbol("kept ship parts"),
   NOTED = Symbol("noted ship parts");
 let steps = 0,
   highest = 0n;
+/** Ships whose rows a view or a command found changed by hand. The next step that asks for them says so. */
+const byHand = new Set<string>();
 /** Ships written here since the last scheduled step began. Nobody knows yet whether that lasts. */
 const unsure = new Set<string>();
 
@@ -145,9 +147,16 @@ const sameRows = (a: readonly object[], b: readonly object[]) =>
       same((row as Record<string, unknown>)[key], value),
     ),
   );
-/** What is kept of a ship under its present mark. */
-function keptOf(marks: NonNullable<MarkDb["viewMark"]>, shipId: string): Kept {
-  const mark = marks.id.find(topicOf(shipId))?.mark ?? 0n,
+/** What is kept of a ship under its present mark. Only steps keep anything of a ship without one: they
+ * read it again after a while, and a view would never hear of a change. */
+function keptOf(
+  marks: NonNullable<MarkDb["viewMark"]>,
+  shipId: string,
+  inStep: boolean,
+): Kept | null {
+  const found = marks.id.find(topicOf(shipId))?.mark;
+  if (found === undefined && !inStep) return null;
+  const mark = found ?? 0n,
     old = kept.get(shipId);
   if (old?.mark === mark && steps < old.until) return old;
   const entry: Kept = {
@@ -171,9 +180,11 @@ export function shipParts<T extends KeptTable>(
   const marks = (db as MarkDb).viewMark;
   if (!marks) return [...read()];
   const step = asked(db);
+  // Moves the mark, so that every view that showed the old rows runs again.
+  if (step && byHand.delete(shipId)) noteShipParts(db, shipId);
   let entry = step?.get(shipId);
   if (entry === undefined) {
-    entry = unsure.has(shipId) ? null : keptOf(marks, shipId);
+    entry = unsure.has(shipId) ? null : keptOf(marks, shipId, !!step);
     step?.set(shipId, entry);
   }
   if (!entry) return [...read()];
@@ -183,8 +194,11 @@ export function shipParts<T extends KeptTable>(
   for (const row of rows) Object.freeze(row);
   const before = entry.before?.get(table) as typeof rows | undefined;
   if (before && sameRows(before, rows)) rows = before;
-  else if (before)
+  else if (before) {
     console.warn(`[ship-parts] ${table} of ${shipId} changed without a mark`);
+    if (step) noteShipParts(db, shipId);
+    else byHand.add(shipId);
+  }
   entry.rows.set(table, rows);
   return rows;
 }
