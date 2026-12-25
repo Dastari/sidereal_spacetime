@@ -128,6 +128,14 @@ import {
 } from "./system-map-tables";
 import { asteroidRockState } from "./asteroid-field-tables";
 import { nearbyFieldRocksForMover, stepFieldRespawns } from "./asteroid-fields";
+import {
+  nearbyFieldRockVeinProjection,
+  ownShipMiningNoticeProjection,
+  shipMiningBeam,
+  shipMiningNotice,
+  visibleMiningBeamProjection,
+} from "./mining-tables";
+import * as mining from "./mining";
 import * as systemMap from "./system-map";
 import { migrateSolarSystem } from "./solar-system-migration";
 import { constructionCargoAssembly } from "./construction-cargo-assembly-tables";
@@ -923,6 +931,8 @@ const db = schema(
     systemMapEdit,
     fieldAsteroid,
     asteroidRockState,
+    shipMiningBeam,
+    shipMiningNotice,
     worldSystem,
     celestialMigrationReceipt,
     shipWorldMotion,
@@ -2624,6 +2634,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     dropScrap(ctx);
     stepShipSalvageBeams(ctx);
     stepShipSalvageDrones(ctx);
+    mining.stepShipMiningBeams(ctx);
+    mining.stepMiningContactCollect(ctx);
     salvage.expireSalvageContainers(ctx);
     // A position that an operator changed with SQL shows within a second.
     const placesResult = syncShipPlacesWithMotions(
@@ -4867,6 +4879,42 @@ export const visibleShipSalvageDrones = db.view(
 export const collectSalvageByDrone = db.reducer(
   { shipId: t.string(), salvageId: t.string() },
   auth.gameAction(alive(collectByDrone), true),
+);
+
+// Procedural asteroid mining (#1180, #1045).
+export const visibleMiningBeams = db.view(
+  { name: "visible_mining_beams", public: true },
+  t.array(visibleMiningBeamProjection),
+  auth.gameView(mining.visibleMiningBeams),
+);
+export const nearbyFieldRockVeins = db.view(
+  { name: "nearby_field_rock_veins", public: true },
+  t.array(nearbyFieldRockVeinProjection),
+  auth.gameView(mining.nearbyFieldRockVeins),
+);
+export const ownShipMiningNotice = db.view(
+  { name: "own_ship_mining_notice", public: true },
+  t.array(ownShipMiningNoticeProjection),
+  auth.gameView(mining.ownShipMiningNotice),
+);
+export const startMiningRock = db.reducer(
+  {
+    shipId: t.string(),
+    rockId: t.string(),
+    veinIndex: t.i32().optional(),
+  },
+  auth.gameAction(alive(mining.startMiningRock), true),
+);
+export const stopMiningRock = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string().optional(),
+  },
+  auth.gameAction(alive(mining.stopMiningRock), true),
+);
+export const revealRockFind = db.reducer(
+  { shipId: t.string(), rockId: t.string() },
+  auth.gameAction(alive(mining.revealRockFind), true),
 );
 
 // Plan stations (#490).

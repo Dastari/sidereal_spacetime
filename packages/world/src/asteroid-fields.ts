@@ -27,6 +27,7 @@ import {
   spatialCell,
   withinSpaceDiscovery,
 } from "@sidereal/sim/spatial-cells";
+import { veinAppearanceForMaterial } from "@sidereal/sim/mining";
 import type { SpaceMover } from "./shared-world-physics";
 import { placedCellOf } from "./ship-place";
 
@@ -78,6 +79,9 @@ export interface FieldReadDb {
     };
     by_field?: {
       filter(key: [string, string]): Iterable<AsteroidRockStateRow>;
+    };
+    by_cell?: {
+      filter(key: [string, bigint, bigint]): Iterable<AsteroidRockStateRow>;
     };
   };
 }
@@ -203,6 +207,138 @@ function applyRockState(
   return rock;
 }
 
+/** Resolve a deterministic procedural rock by its `rockId` (`${systemId}:${fieldId}:${cellX}:${cellY}:${slot}`). */
+export function parseProceduralRockId(rockId: string):
+  | {
+      systemId: string;
+      fieldId: string;
+      cellX: number;
+      cellY: number;
+      slot: number;
+    }
+  | undefined {
+  const parts = rockId.split(":");
+  if (parts.length < 5) return undefined;
+  const slot = Number(parts[parts.length - 1]);
+  const cellY = Number(parts[parts.length - 2]);
+  const cellX = Number(parts[parts.length - 3]);
+  if (
+    !Number.isInteger(slot) ||
+    !Number.isInteger(cellX) ||
+    !Number.isInteger(cellY)
+  )
+    return undefined;
+  const systemId = parts[0]!;
+  const fieldId = parts.slice(1, parts.length - 3).join(":");
+  if (!systemId || !fieldId) return undefined;
+  return { systemId, fieldId, cellX, cellY, slot };
+}
+
+export interface ResolvedProceduralRock {
+  readonly field: AsteroidField;
+  readonly rock: ProceduralFieldRock;
+  readonly base: ProceduralFieldRock;
+  readonly state: AsteroidRockStateRow | null | undefined;
+}
+
+/**
+ * Look up a procedural field rock by `rockId` in O(1) cell work.
+ * Returns undefined if the rock does not exist or is currently depleted.
+ */
+export function resolveProceduralFieldRock(
+  db: FieldReadDb,
+  systemId: string,
+  rockId: string,
+): ResolvedProceduralRock | undefined {
+  const parsed = parseProceduralRockId(rockId);
+  if (!parsed || parsed.systemId !== systemId) return undefined;
+  const compiled = compiledFieldsFor(db, systemId);
+  if (!compiled) return undefined;
+  const entry = compiled.fields.find((e) => e.field.id === parsed.fieldId);
+  if (!entry) return undefined;
+  const rocks = cachedFieldRocksInCell(
+    compiled,
+    entry,
+    systemId,
+    parsed.cellX,
+    parsed.cellY,
+  );
+  const base = rocks.find((r) => r.id === rockId);
+  if (!base) return undefined;
+  const state = db.asteroidRockState?.rockId.find(rockId);
+  const rock = applyRockState(entry.field, compiled.bodies, base, state);
+  if (!rock) return undefined;
+  return { field: entry.field, rock, base, state };
+}
+
+/** Authoritative remaining vein state for a procedural rock (clamped strictly to generated totals). */
+export function readRockVeins(
+  rock: ProceduralFieldRock,
+  state: AsteroidRockStateRow | null | undefined,
+): TouchedRockVein[] {
+  let saved: TouchedRockVein[] | undefined;
+  if (state && state.veinsJson && state.veinsJson !== "[]") {
+    try {
+      const parsed = JSON.parse(state.veinsJson);
+      if (Array.isArray(parsed)) saved = parsed as TouchedRockVein[];
+    } catch {
+      saved = undefined;
+    }
+  }
+  const byIndex = new Map<number, TouchedRockVein>(
+    (saved ?? []).map((v) => [v.index, v]),
+  );
+  return rock.veins.map((v) => {
+    const row = byIndex.get(v.index);
+    const remaining =
+      row && row.materialId === v.materialId
+        ? Math.max(0, Math.min(v.totalUnits, Math.floor(row.remainingUnits)))
+        : v.totalUnits;
+    const cut = Math.max(0, v.totalUnits - remaining);
+    return {
+      index: v.index,
+      materialId: v.materialId,
+      remainingUnits: remaining,
+      cutUnits: cut,
+    };
+  });
+}
+
+function relocatedRocksInCell(
+  db: FieldReadDb,
+  compiled: CompiledSystemFields,
+  systemId: string,
+  cellX: number,
+  cellY: number,
+): ProceduralFieldRock[] {
+  const byCell = db.asteroidRockState?.by_cell;
+  if (!byCell) return [];
+  const out: ProceduralFieldRock[] = [];
+  for (const state of byCell.filter([systemId, BigInt(cellX), BigInt(cellY)])) {
+    if (state.depleted || state.respawnCount <= 0) continue;
+    const parsed = parseProceduralRockId(state.rockId);
+    if (!parsed) continue;
+    const entry = compiled.fields.find((e) => e.field.id === parsed.fieldId);
+    if (!entry) continue;
+    const base = cachedFieldRocksInCell(
+      compiled,
+      entry,
+      systemId,
+      parsed.cellX,
+      parsed.cellY,
+    ).find((r) => r.id === state.rockId);
+    if (!base) continue;
+    const relocated = relocatedFieldRock(
+      entry.field,
+      compiled.bodies,
+      base,
+      state.respawnCount,
+    );
+    out.push(relocated);
+  }
+  return out;
+}
+
 /**
  * Nearby procedural field rocks visible to an observer inside the 400 m discovery radius.
  * Never leaks private vein or find contents into the public projection.
@@ -224,6 +360,7 @@ export function nearbyProceduralFieldRocks(
   const cells = neighboringSpatialCells(
     placedCellOf(observer)?.() ?? spatialCell(observer),
   );
+  const seen = new Set<string>();
   const result: ProceduralFieldRock[] = [];
   for (const entry of compiled.fields) {
     for (const cell of cells) {
@@ -236,15 +373,91 @@ export function nearbyProceduralFieldRocks(
       );
       for (const raw of rocks) {
         const state = db.asteroidRockState?.rockId.find(raw.id);
+        if (state && state.respawnCount > 0) continue;
         const rock = applyRockState(entry.field, compiled.bodies, raw, state);
         if (!rock) continue;
         if (withinSpaceDiscovery(observer, rock) && !inStation(rock)) {
+          seen.add(rock.id);
           result.push(rock);
         }
       }
     }
   }
+  for (const cell of cells) {
+    for (const rock of relocatedRocksInCell(
+      db,
+      compiled,
+      systemId,
+      cell.cellX,
+      cell.cellY,
+    )) {
+      if (seen.has(rock.id)) continue;
+      if (withinSpaceDiscovery(observer, rock) && !inStation(rock)) {
+        seen.add(rock.id);
+        result.push(rock);
+      }
+    }
+  }
   return result;
+}
+
+export interface NearbyFieldRockVeinSummary {
+  rockId: string;
+  systemId: string;
+  primaryMaterialId: string;
+  veinAppearance: string;
+  remainingUnits: number;
+  totalUnits: number;
+  hasFind: boolean;
+  findKind: string;
+  findClaimed: boolean;
+}
+
+/** Public visible vein & find indicators on nearby procedural rocks (never unrolled loot/seeds). */
+export function nearbyProceduralFieldRockVeins(
+  db: FieldReadDb,
+  systemId: string,
+  observer: { x: number; y: number },
+  inStation: (rock: {
+    x: number;
+    y: number;
+    height: number;
+    radius: number;
+  }) => boolean,
+  cap = 128,
+): NearbyFieldRockVeinSummary[] {
+  const rocks = nearbyProceduralFieldRocks(db, systemId, observer, inStation);
+  rocks.sort(
+    (a, b) =>
+      Math.hypot(a.x - observer.x, a.y - observer.y) -
+        Math.hypot(b.x - observer.x, b.y - observer.y) ||
+      (a.id < b.id ? -1 : 1),
+  );
+  const out: NearbyFieldRockVeinSummary[] = [];
+  for (const rock of rocks.slice(0, cap)) {
+    const state = db.asteroidRockState?.rockId.find(rock.id);
+    const veins = readRockVeins(rock, state);
+    const totalUnits = rock.veins.reduce((sum, v) => sum + v.totalUnits, 0);
+    const remainingUnits = veins.reduce((sum, v) => sum + v.remainingUnits, 0);
+    const primary =
+      veins.find((v) => v.remainingUnits > 0)?.materialId ??
+      rock.veins[0]?.materialId ??
+      "";
+    const veinAppearance =
+      remainingUnits > 0 ? veinAppearanceForMaterial(primary) : "none";
+    out.push({
+      rockId: rock.id,
+      systemId,
+      primaryMaterialId: primary,
+      veinAppearance,
+      remainingUnits,
+      totalUnits,
+      hasFind: !!rock.find,
+      findKind: rock.find?.kind ?? "",
+      findClaimed: !!state?.findClaimed,
+    });
+  }
+  return out;
 }
 
 /**
@@ -412,6 +625,7 @@ export function nearbyFieldRocksForMover(
   const maxCy = Math.floor(maxY / W);
 
   const candidates: { distSq: number; rock: ProceduralFieldRock }[] = [];
+  const seen = new Set<string>();
   for (const entry of compiled.fields) {
     const { field, bounds } = entry;
     if (
@@ -435,6 +649,7 @@ export function nearbyFieldRocksForMover(
         );
         for (const raw of rocks) {
           const state = db.asteroidRockState?.rockId.find(raw.id);
+          if (state && state.respawnCount > 0) continue;
           const rock = applyRockState(field, compiled.bodies, raw, state);
           if (!rock) continue;
           if (Math.abs(rock.height) > rock.radius + FIELD_FLIGHT_PLANE_MARGIN_M)
@@ -449,10 +664,40 @@ export function nearbyFieldRocksForMover(
             continue;
           }
           if (inStation?.(rock)) continue;
+          seen.add(rock.id);
           const dx = rock.x - mover.x;
           const dy = rock.y - mover.y;
           candidates.push({ distSq: dx * dx + dy * dy, rock });
         }
+      }
+    }
+  }
+  for (let cellX = minCx; cellX <= maxCx; cellX++) {
+    for (let cellY = minCy; cellY <= maxCy; cellY++) {
+      for (const rock of relocatedRocksInCell(
+        db,
+        compiled,
+        systemId,
+        cellX,
+        cellY,
+      )) {
+        if (seen.has(rock.id)) continue;
+        if (Math.abs(rock.height) > rock.radius + FIELD_FLIGHT_PLANE_MARGIN_M)
+          continue;
+        const rockPad = mover.boundRadius + rock.radius + 2;
+        if (
+          rock.x < Math.min(mover.x, mover.nextX) - rockPad ||
+          rock.x > Math.max(mover.x, mover.nextX) + rockPad ||
+          rock.y < Math.min(mover.y, mover.nextY) - rockPad ||
+          rock.y > Math.max(mover.y, mover.nextY) + rockPad
+        ) {
+          continue;
+        }
+        if (inStation?.(rock)) continue;
+        seen.add(rock.id);
+        const dx = rock.x - mover.x;
+        const dy = rock.y - mover.y;
+        candidates.push({ distSq: dx * dx + dy * dy, rock });
       }
     }
   }
@@ -588,16 +833,46 @@ export function stepFieldRespawns(
 ): number {
   const table = db.asteroidRockState;
   if (!table) return 0;
+  const compiled = compiledFieldsFor(db, systemId);
   let respawned = 0;
   for (const row of table.by_system.filter(systemId)) {
     if (!row.depleted || row.depletedUntilMicros === 0n) continue;
     if (nowMicros < row.depletedUntilMicros) continue;
+    const nextCount = row.respawnCount + 1;
+    let nextCellX = row.cellX;
+    let nextCellY = row.cellY;
+    if (compiled) {
+      const parsed = parseProceduralRockId(row.rockId);
+      const entry =
+        parsed && compiled.fields.find((e) => e.field.id === parsed.fieldId);
+      if (parsed && entry) {
+        const base = cachedFieldRocksInCell(
+          compiled,
+          entry,
+          systemId,
+          parsed.cellX,
+          parsed.cellY,
+        ).find((r) => r.id === row.rockId);
+        if (base) {
+          const moved = relocatedFieldRock(
+            entry.field,
+            compiled.bodies,
+            base,
+            nextCount,
+          );
+          nextCellX = BigInt(moved.cellX);
+          nextCellY = BigInt(moved.cellY);
+        }
+      }
+    }
     table.rockId.update({
       ...row,
+      cellX: nextCellX,
+      cellY: nextCellY,
       veinsJson: "[]",
       depleted: false,
       depletedUntilMicros: 0n,
-      respawnCount: row.respawnCount + 1,
+      respawnCount: nextCount,
       findClaimed: false,
       updatedMicros: nowMicros,
     });
