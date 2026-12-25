@@ -221,10 +221,12 @@ import SpawnConstructionBlueprintReducer from "../spawn_construction_blueprint_r
 import SpawnDronesReducer from "../spawn_drones_reducer";
 import SplitInventoryStackReducer from "../split_inventory_stack_reducer";
 import StartMiningRockReducer from "../start_mining_rock_reducer";
+import StartShipAutopilotReducer from "../start_ship_autopilot_reducer";
 import StartShipBuildQueueReducer from "../start_ship_build_queue_reducer";
 import StartShipRepairQueueReducer from "../start_ship_repair_queue_reducer";
 import StartTalkReducer from "../start_talk_reducer";
 import StopMiningRockReducer from "../stop_mining_rock_reducer";
+import StopShipAutopilotReducer from "../stop_ship_autopilot_reducer";
 import StoreAllInventoryItemsReducer from "../store_all_inventory_items_reducer";
 import SwitchConstructionReviewReducer from "../switch_construction_review_reducer";
 import TakeAllInventoryItemsReducer from "../take_all_inventory_items_reducer";
@@ -461,10 +463,12 @@ export type SpawnConstructionBlueprintParams = __Infer<typeof SpawnConstructionB
 export type SpawnDronesParams = __Infer<typeof SpawnDronesReducer>;
 export type SplitInventoryStackParams = __Infer<typeof SplitInventoryStackReducer>;
 export type StartMiningRockParams = __Infer<typeof StartMiningRockReducer>;
+export type StartShipAutopilotParams = __Infer<typeof StartShipAutopilotReducer>;
 export type StartShipBuildQueueParams = __Infer<typeof StartShipBuildQueueReducer>;
 export type StartShipRepairQueueParams = __Infer<typeof StartShipRepairQueueReducer>;
 export type StartTalkParams = __Infer<typeof StartTalkReducer>;
 export type StopMiningRockParams = __Infer<typeof StopMiningRockReducer>;
+export type StopShipAutopilotParams = __Infer<typeof StopShipAutopilotReducer>;
 export type StoreAllInventoryItemsParams = __Infer<typeof StoreAllInventoryItemsReducer>;
 export type SwitchConstructionReviewParams = __Infer<typeof SwitchConstructionReviewReducer>;
 export type TakeAllInventoryItemsParams = __Infer<typeof TakeAllInventoryItemsReducer>;

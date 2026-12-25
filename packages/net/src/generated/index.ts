@@ -249,10 +249,12 @@ import SpawnConstructionBlueprintReducer from "./spawn_construction_blueprint_re
 import SpawnDronesReducer from "./spawn_drones_reducer";
 import SplitInventoryStackReducer from "./split_inventory_stack_reducer";
 import StartMiningRockReducer from "./start_mining_rock_reducer";
+import StartShipAutopilotReducer from "./start_ship_autopilot_reducer";
 import StartShipBuildQueueReducer from "./start_ship_build_queue_reducer";
 import StartShipRepairQueueReducer from "./start_ship_repair_queue_reducer";
 import StartTalkReducer from "./start_talk_reducer";
 import StopMiningRockReducer from "./stop_mining_rock_reducer";
+import StopShipAutopilotReducer from "./stop_ship_autopilot_reducer";
 import StoreAllInventoryItemsReducer from "./store_all_inventory_items_reducer";
 import SwitchConstructionReviewReducer from "./switch_construction_review_reducer";
 import TakeAllInventoryItemsReducer from "./take_all_inventory_items_reducer";
@@ -386,6 +388,7 @@ import OwnScannerContactsRow from "./own_scanner_contacts_table";
 import OwnScannerPlotRow from "./own_scanner_plot_table";
 import OwnSceneRow from "./own_scene_table";
 import OwnShipAtmosphereRow from "./own_ship_atmosphere_table";
+import OwnShipAutopilotRow from "./own_ship_autopilot_table";
 import OwnShipBuildQueueRow from "./own_ship_build_queue_table";
 import OwnShipCargoContainersRow from "./own_ship_cargo_containers_table";
 import OwnShipComponentDamageRow from "./own_ship_component_damage_table";
@@ -1152,6 +1155,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipAtmosphereRow),
+  ownShipAutopilot: __table({
+    name: 'own_ship_autopilot',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipAutopilotRow),
   ownShipBuildQueue: __table({
     name: 'own_ship_build_queue',
     indexes: [
@@ -2092,10 +2102,12 @@ const reducersSchema = __reducers(
   __reducerSchema("spawn_drones", SpawnDronesReducer),
   __reducerSchema("split_inventory_stack", SplitInventoryStackReducer),
   __reducerSchema("start_mining_rock", StartMiningRockReducer),
+  __reducerSchema("start_ship_autopilot", StartShipAutopilotReducer),
   __reducerSchema("start_ship_build_queue", StartShipBuildQueueReducer),
   __reducerSchema("start_ship_repair_queue", StartShipRepairQueueReducer),
   __reducerSchema("start_talk", StartTalkReducer),
   __reducerSchema("stop_mining_rock", StopMiningRockReducer),
+  __reducerSchema("stop_ship_autopilot", StopShipAutopilotReducer),
   __reducerSchema("store_all_inventory_items", StoreAllInventoryItemsReducer),
   __reducerSchema("switch_construction_review", SwitchConstructionReviewReducer),
   __reducerSchema("take_all_inventory_items", TakeAllInventoryItemsReducer),

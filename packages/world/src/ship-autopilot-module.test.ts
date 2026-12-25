@@ -51,7 +51,7 @@ test("the ship flies on when the pilot stands up, and stops at its goal with nob
   const { x, y, vx, vy, omega } = ship.motion();
   expect(Math.hypot(x - goal.x, y - goal.y)).toBeLessThan(5);
   expect([vx, vy, omega]).toEqual([0, 0, 0]);
-  expect(field()).toBeUndefined();
+  expect(field()).toBeNull();
 }, 120_000);
 
 test("a hand on the controls takes over, and lost power ends it", () => {

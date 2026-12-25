@@ -3489,7 +3489,7 @@ export default function App({
     return true;
   };
   /** Another mark: whoever is at the helm has the ship in hand again. */
-  const letGo = () => {
+  const takeInHand = () => {
     if (live.current.helmIdentity && autopilot.active) orderAutopilot();
     else stopField();
   };
@@ -4473,7 +4473,7 @@ export default function App({
                     );
                     const goal = point && sentinelApproach(ship, point);
                     if (!goal) return;
-                    letGo();
+                    takeInHand();
                     autopilot.set(nav.scope, goal);
                     refresh((v) => v + 1);
                   },
@@ -4486,7 +4486,7 @@ export default function App({
                   waypoint: (point) => {
                     const nav = live.current.uiState.tactical;
                     if (!nav) return;
-                    letGo();
+                    takeInHand();
                     autopilot.set(nav.scope, point);
                     refresh((v) => v + 1);
                   },
