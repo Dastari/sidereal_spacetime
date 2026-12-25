@@ -156,8 +156,9 @@ function moored(berthId: string) {
     { normal, kind } = plan.berths.find(({ id }) => id === berthId)!;
   let phase = "docked";
   return {
-    at(out: number) {
-      phase = out ? "assigned" : "docked";
+    /** `said`: what the station tells this ship, or "closed" for a lane that takes nobody. */
+    at(out: number, said = out ? "assigned" : "docked") {
+      phase = said;
       return {
         x: pose.x + normal[0] * out,
         y: pose.y + normal[1] * out,
@@ -175,8 +176,15 @@ function moored(berthId: string) {
       ...{ revision: phase, stationId: "keystone", plan },
       factionId: "federation",
       pose: { x: 0, y: 0, heading: 0 },
-      traffic: { taken: new Set([berthId]), closed: new Set() },
-      viewer: { berthId, phase, kind } as StationDockingState["viewer"],
+      traffic: {
+        taken: new Set([berthId]),
+        closed: new Set(phase === "closed" ? [berthId] : []),
+      },
+      viewer: {
+        berthId: /hold|closed/.test(phase) ? "" : berthId,
+        phase,
+        kind,
+      } as StationDockingState["viewer"],
       ships: [{ berthId, phase, collarM, shiftM }],
       inside: false,
     }),
@@ -383,8 +391,9 @@ async function main() {
       : {}),
   };
   if (berth) {
-    const show = (out = 0) => {
-      Object.assign(state, berth.at(out));
+    const show = (out = 0, said?: string, view?: number[]) => {
+      if (view) cam?.splice(0, view.length, ...view);
+      Object.assign(state, berth.at(out, said));
       world.update({ ...state });
     };
     Object.assign(state, berth.at(0));
