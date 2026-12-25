@@ -32,6 +32,7 @@ import {
   PBR_LIGHT_LAYOUT_WAIT,
   pbrLightCapabilities,
   pbrLightLimit,
+  pbrLightOrder,
   protectPbrLight,
   registerLocalPbrLight,
   setPbrLightBudget,
@@ -541,12 +542,23 @@ test("a lamp more between two loaded files does not build every shader again (#4
   expect(rebuilt).toHaveBeenCalledTimes(1);
 });
 
+test("a new material has the limit before its first shader, unless it asks for less (#493)", async () => {
+  const { scene } = setup();
+  const plain = new PBRMaterial("wall", scene),
+    dim = new PBRMaterial("suit", scene);
+  dim.maxSimultaneousLights = 2;
+  await Promise.resolve();
+  expect(plain.maxSimultaneousLights).toBe(8);
+  expect(dim.maxSimultaneousLights).toBe(2);
+});
+
 test("a mesh made ready out of view has its lights in the order of the picture (#493)", () => {
   const { scene, budget } = setup();
   const fill = global(scene, 1),
     sun = global(scene, 0);
   const mesh = CreateBox("room", {}, scene);
   expect(mesh.lightSources).toEqual([sun, fill]);
+  expect(pbrLightOrder(scene, [fill, sun])).toEqual([sun, fill]);
   budget.update(focus);
   expect(mesh.lightSources).toEqual([sun, fill]);
 });

@@ -537,6 +537,15 @@ export function protectPbrLight(light: Light, order: number) {
   light.onDisposeObservable.addOnce(() => r.protected.delete(light));
 }
 
+/** The order in which the picture will have these lights, for shaders that are
+ * built ahead. Without a budget it stays the one of Babylon. */
+export function pbrLightOrder(scene: Scene, lights: readonly Light[]): Light[] {
+  const order = registries.get(scene)?.protected;
+  if (!order || !activeControllers.has(scene)) return [...lights];
+  const at = (light: Light) => order.get(light) ?? Infinity;
+  return [...lights].sort((a, b) => (at(a) < at(b) ? -1 : +(at(a) > at(b))));
+}
+
 export function registerLocalPbrLight(light: Light, id: string) {
   const r = registry(light.getScene());
   if (!id.trim()) throw new Error("PBR local light needs a stable owner ID");
@@ -722,6 +731,11 @@ export function createPbrLightBudget(
     };
     const materialDisposal = material.onDisposeObservable.addOnce(restore);
     guards.set(material, restore);
+    // Babylon's own 4 is nobody's choice, and the next loaded file raises it.
+    // Do it as soon as the material is complete, before its first shader.
+    queueMicrotask(() => {
+      if (guards.get(material) === restore && get() === 4) set(limit);
+    });
   };
   // glTF's completion loop raises all scene materials before returning assets.
   // Guard public assignments synchronously, before readiness can compile them.
