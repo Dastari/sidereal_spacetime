@@ -1347,22 +1347,91 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     return;
   }
 
-  // 2. Check whether all remaining materials are reserved; if waiting for material, top up from
-  //    the 4 sources and resume as soon as everything is on hand.
+  // 2. Check whether all remaining materials are reserved; if waiting for material, accept newly
+  //    acquired finished ship parts (`part.<id>`) in place of raw component bills, top up from
+  //    the 4 sources, and resume as soon as everything is on hand.
   let activeQueue = queue;
   const reserved = JSON.parse(activeQueue.reservedJson) as Bill;
   const craftedDefs = new Set<string>(
     JSON.parse(activeQueue.craftedJson || "[]") as string[],
   );
-  const neededRemaining = remainingStepsNeed(steps, activeQueue.currentStep);
-  const shortfall: Bill = {};
-  for (const [id, qty] of Object.entries(neededRemaining)) {
-    const miss = qty - (reserved[id] ?? 0);
-    if (miss > 0) shortfall[id] = miss;
-  }
-  if (Object.keys(shortfall).length) {
+  let neededRemaining = remainingStepsNeed(steps, activeQueue.currentStep);
+  const hasShortfall = () =>
+    Object.entries(neededRemaining).some(
+      ([id, qty]) => qty > (reserved[id] ?? 0),
+    );
+  if (hasShortfall()) {
     const claim = berthClaimOf(db, shipId);
     const liveStationId = claim?.phase === "docked" ? claim.stationId : "";
+    const availNow = availableMaterials(ctx, actor.id, shipId, liveStationId);
+    const claimedParts = new Map<string, number>();
+    let stepsChanged = false;
+    for (let i = activeQueue.currentStep; i < steps.length; i++) {
+      const s = steps[i]!;
+      const placedParts: Record<string, number> = {};
+      let purePartStep = s.commands.length > 0;
+      for (const cmd of s.commands) {
+        if (cmd.do === "place" || cmd.do === "replace") {
+          const itemId = shipPartItemId(cmd.what);
+          if (shipPart(itemId)) {
+            placedParts[itemId] = (placedParts[itemId] ?? 0) + 1;
+            continue;
+          }
+        }
+        purePartStep = false;
+        break;
+      }
+      if (!purePartStep || !Object.keys(placedParts).length) continue;
+      // Skip if this step already targets the finished part item(s).
+      const alreadyPartBill = Object.entries(placedParts).every(
+        ([itemId, count]) => (s.materialBill[itemId] ?? 0) >= count,
+      );
+      if (alreadyPartBill) continue;
+      const canUseFinishedParts = Object.entries(placedParts).every(
+        ([itemId, count]) =>
+          (availNow.get(itemId) ?? 0) - (claimedParts.get(itemId) ?? 0) >=
+          count,
+      );
+      if (!canUseFinishedParts) continue;
+      for (const [itemId, count] of Object.entries(placedParts)) {
+        claimedParts.set(itemId, (claimedParts.get(itemId) ?? 0) + count);
+      }
+      steps[i] = { ...s, materialBill: { ...placedParts } };
+      stepsChanged = true;
+    }
+    if (stepsChanged) {
+      neededRemaining = remainingStepsNeed(steps, activeQueue.currentStep);
+      const surplus: Bill = {};
+      for (const [id, have] of Object.entries(reserved)) {
+        const excess = have - (neededRemaining[id] ?? 0);
+        if (excess > 0) {
+          surplus[id] = excess;
+          const keep = have - excess;
+          if (keep > 0) reserved[id] = keep;
+          else delete reserved[id];
+        }
+      }
+      if (Object.keys(surplus).length) {
+        returnMaterials(
+          ctx,
+          actor,
+          shipId,
+          liveStationId,
+          surplus,
+          craftedDefs,
+        );
+      }
+      activeQueue = {
+        ...activeQueue,
+        stepsJson: JSON.stringify(steps),
+        reservedJson: JSON.stringify(reserved),
+      };
+    }
+    const shortfall: Bill = {};
+    for (const [id, qty] of Object.entries(neededRemaining)) {
+      const miss = qty - (reserved[id] ?? 0);
+      if (miss > 0) shortfall[id] = miss;
+    }
     const topUp = reserveAvailableMaterials(
       ctx,
       actor,

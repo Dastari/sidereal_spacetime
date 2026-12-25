@@ -1368,3 +1368,141 @@ it("drone build queue builds a slope and arc hull tile piece by piece with airti
   const atmos = [...db().prefabCompartmentAtmosphere.by_ship.filter(S)];
   expect(atmos.every((a: any) => a.pressureKpa > 90 && !a.vented)).toBe(true);
 }, 120_000);
+
+it("accepts newly bought finished parts (part.<id>) when resuming a queue paused for missing material (#986)", () => {
+  const binding = shipPrefabBinding(db(), S)!;
+  const beforeEngines = binding.doc.mounts.filter(
+    (m) => m.component === "thrust-block.sm",
+  ).length;
+  const beforeRads = binding.doc.mounts.filter(
+    (m) => m.component === "radiator.sm",
+  ).length;
+  let hullCell: [number, number] | undefined;
+  for (let x = -8; x <= 12 && !hullCell; x++) {
+    for (let y = -8; y <= 8 && !hullCell; y++) {
+      const probe = editVessel(
+        binding.doc,
+        [{ do: "hull-add", cell: [x, y] }],
+        { catalog: binding.catalog, profile: PLAYER_PROFILE },
+      );
+      if (probe.ok) hullCell = [x, y];
+    }
+  }
+  expect(hullCell).toBeDefined();
+  let radCmd: VesselCommand | undefined;
+  let engCmd: VesselCommand | undefined;
+  for (let x = 0; x <= 10 && !engCmd; x++) {
+    for (let y = -6; y <= 6 && !engCmd; y++) {
+      const candidate: VesselCommand = {
+        do: "place",
+        id: "resume-rad",
+        what: "radiator.sm",
+        at: [x, y],
+        turn: "fore",
+      };
+      const withRad = editVessel(
+        binding.doc,
+        [{ do: "hull-add", cell: hullCell! }, candidate],
+        { catalog: binding.catalog, profile: PLAYER_PROFILE },
+      );
+      if (!withRad.ok) continue;
+      for (let ex = -2; ex <= 4 && !engCmd; ex++) {
+        for (let ey = -6; ey <= 6 && !engCmd; ey++) {
+          const eng: VesselCommand = {
+            do: "place",
+            id: "resume-eng",
+            what: "thrust-block.sm",
+            at: [ex, ey],
+            turn: "aft",
+          };
+          const full = editVessel(
+            binding.doc,
+            [{ do: "hull-add", cell: hullCell! }, candidate, eng],
+            { catalog: binding.catalog, profile: PLAYER_PROFILE },
+          );
+          if (full.ok) {
+            radCmd = candidate;
+            engCmd = eng;
+          }
+        }
+      }
+    }
+  }
+  expect(radCmd).toBeDefined();
+  expect(engCmd).toBeDefined();
+  const cmds: VesselCommand[] = [
+    { do: "hull-add", cell: hullCell! },
+    radCmd!,
+    engCmd!,
+  ];
+  const expectedInstanceRevision = instance().revision;
+  // Queue while owning zero material and zero finished parts -> starts in paused_missing_material.
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, {
+      shipId: S,
+      expectedInstanceRevision,
+      commandsJson: JSON.stringify(cmds),
+      operationId: `resume-parts-${++ops}`,
+    }),
+  );
+  const qWait = db().shipBuildQueue.shipId.find(S)!;
+  expect(qWait.status).toBe("paused_missing_material");
+
+  // Player buys ONLY the hull materials + the two finished parts (not the raw part recipes!).
+  const hullOnly = editVessel(binding.doc, [cmds[0]!], {
+    catalog: binding.catalog,
+    profile: PLAYER_PROFILE,
+  });
+  expect(hullOnly.ok).toBe(true);
+  if (!hullOnly.ok) return;
+  const hullNeeds = shipOrder(
+    binding.doc,
+    hullOnly.document,
+    binding.catalog,
+  ).needs;
+  operator((ctx) => {
+    const actor = ctx.db.character.id.find(me)!;
+    for (const [defId, qty] of Object.entries(hullNeeds)) {
+      keepFreight(ctx, actor, STATION, defId, "common", qty, Infinity);
+    }
+    keepFreight(ctx, actor, STATION, "part.radiator.sm", "common", 1, Infinity);
+    keepFreight(
+      ctx,
+      actor,
+      STATION,
+      "part.thrust-block.sm",
+      "common",
+      1,
+      Infinity,
+    );
+  });
+
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.resumeShipBuildQueue(ctx, { shipId: S }),
+  );
+  const qActive = db().shipBuildQueue.shipId.find(S)!;
+  expect(qActive.status).toBe("active");
+
+  // Run all 3 steps to completion and confirm hull tile, radiator, and engine are built!
+  for (let guard = 0; guard < 10; guard++) {
+    const q = db().shipBuildQueue.shipId.find(S);
+    if (!q) break;
+    advanceTo(q.stepFinishesMicros + 1n);
+    const wake = db().shipBuildWake.shipId.find(S)!;
+    operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake }));
+  }
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  const afterBind = shipPrefabBinding(db(), S)!;
+  expect(
+    afterBind.doc.volumes
+      .find((v) => v.kind === "hull" && v.deck === 0)
+      ?.tiles.some((t) => t.x === hullCell![0] && t.y === hullCell![1]),
+  ).toBe(true);
+  expect(
+    afterBind.doc.mounts.filter((m) => m.component === "radiator.sm").length,
+  ).toBe(beforeRads + 1);
+  expect(
+    afterBind.doc.mounts.filter((m) => m.component === "thrust-block.sm")
+      .length,
+  ).toBe(beforeEngines + 1);
+}, 120_000);
