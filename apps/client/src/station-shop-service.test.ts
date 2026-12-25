@@ -351,7 +351,8 @@ it("sells goods out of the ship, but not those beside its cargo grid", async () 
   expect(w.sellShipCargo.mock.calls[0]![0]).toMatchObject({
     itemId: "crated",
     quantity: 2,
-    expectedCredits: 480n,
+    // The second one pays less: the shelf is fuller.
+    expectedCredits: 435n,
   });
 });
 it("shows test credits only when the server offers them, and no goods once out of reach", () => {

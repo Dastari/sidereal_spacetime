@@ -620,7 +620,8 @@ test("repairShipVoxel takes patch kits once on success, nothing on refusal, and 
     id: "ship-a",
     owner: f.alice,
     documentJson: WREN_PLAN_JSON,
-    revision: 10n,
+    // Its own revision: the ship plan is kept by id and revision.
+    revision: 11n,
   });
   f.db.shipCargoContainer.insert({
     id: "crate-1",

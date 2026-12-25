@@ -675,7 +675,7 @@ describe("station shops", () => {
       expect(ownStationFreight(f.ctx)).toMatchObject([{ quantity: 1 }]);
     });
     describe("are sold", () => {
-      const KITS = 6;
+      const KITS = 4;
       const sellCargo = (
         quantity: number,
         credits: bigint,

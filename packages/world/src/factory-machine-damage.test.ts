@@ -681,6 +681,13 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
         rotated: false,
         quantity: 1,
       });
+      harness.db.inventoryItemMembership.insert({
+        itemId: "stored-kit",
+        containerId: crate,
+        rootContainerId: crate,
+        rootCharacterId: "",
+        revision: 1n,
+      });
       worldCtx.stepShipPowerTicks(40);
       expect(readRun().broken).toContain("smelter");
       expect(harness.db.inventoryItem.id.find("stored-kit")).not.toBeNull();

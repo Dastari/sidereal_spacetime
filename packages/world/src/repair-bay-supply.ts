@@ -5,7 +5,7 @@
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { REPAIR_RECIPES } from "@sidereal/content/industry-core";
 import type { Bill } from "@sidereal/content/industry-core";
-import { takeFromCrate } from "./factory-lines";
+import { itemsIn, takeFromCrate } from "./factory-lines";
 import { gridStorageOf } from "./grid-storage";
 import type world from "./index";
 
@@ -23,7 +23,7 @@ export function bayWantsFromGrid(
   const kits = !stock[KIT];
   const there: Bill = {};
   for (const { container } of gridStorageOf(ctx.db, shipId))
-    for (const item of ctx.db.inventoryItem.by_container.filter(container.id))
+    for (const item of itemsIn(ctx, container.id))
       there[item.definitionId] =
         (there[item.definitionId] ?? 0) + (item.quantity ?? 1);
   /** The rest of one batch, or nothing when the grid cannot complete it. */
@@ -50,9 +50,7 @@ export function bayWantsFromGrid(
 export function takeFromGrid(ctx: Context, shipId: string, wanted: Bill) {
   for (const { container } of gridStorageOf(ctx.db, shipId))
     for (const id of Object.keys(wanted)) {
-      const here = [
-        ...ctx.db.inventoryItem.by_container.filter(container.id),
-      ].reduce(
+      const here = itemsIn(ctx, container.id).reduce(
         (n, i) => n + (i.definitionId === id ? (i.quantity ?? 1) : 0),
         0,
       );

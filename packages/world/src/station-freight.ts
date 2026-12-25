@@ -48,7 +48,7 @@ function fail(message: string): never {
 }
 
 /** Ships the station holds at a berth, with the collar out or in a bay. */
-export const dockedShips = (ctx: Pick<Context, "db">, stationId: string) =>
+export const dockedShips = (ctx: Pick<ReadContext, "db">, stationId: string) =>
   [...ctx.db.stationBerthClaim.by_station.filter(stationId)]
     .filter((claim) => claim.phase === "docked")
     .map((claim) => claim.shipId)

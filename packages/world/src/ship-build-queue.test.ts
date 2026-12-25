@@ -1544,11 +1544,8 @@ it("repairs destroyed hull sections and machines via the same drone build queue 
   const voxelId = `${S}:0:${vx},${vy},${vz}`;
   const compDamageId = `${S}|mount:${targetMount.id}`;
 
-  const holdBinding = [
-    ...db().instanceInventoryBinding.by_instance.filter(S),
-  ][0];
-  expect(holdBinding).toBeDefined();
-  const holdId = holdBinding.containerId;
+  const holdId = "grid-hold";
+  expect(db().shipCargoContainer.id.find(holdId)).toBeDefined();
   const bayDeviceId = `repair-test-bay-${++ops}`;
 
   operator((ctx) => {
