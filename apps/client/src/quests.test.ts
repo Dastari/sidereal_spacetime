@@ -156,8 +156,16 @@ it("says a step that is done one time, with what comes next, and never what it f
     title: "Step done",
     detail: "Next: Fly",
   });
-  rows = [rows[0]!, rows[2]!];
+  // Hidden for now, as when a station closes: nobody is told that it is done.
+  const told = quests.notice(),
+    [first, gone, given] = rows;
+  rows = [first!, given!];
   quests.read();
+  expect(quests.notice()).toBe(told);
+  rows = [first!, gone!, given!];
+  quests.read();
+  rows = [first!, { ...gone!, state: "done" }, given!];
+  expect(quests.read().map(({ id }) => id)).toEqual(["a", "given"]);
   expect(quests.notice()).toMatchObject({
     title: "Quest done",
     detail: "Quest gone",
@@ -165,7 +173,7 @@ it("says a step that is done one time, with what comes next, and never what it f
   quests.open(() => {});
   log.abandon("given");
   const last = quests.notice();
-  rows = [rows[0]!];
+  rows = [first!];
   quests.read();
   expect(quests.notice()).toBe(last);
 });

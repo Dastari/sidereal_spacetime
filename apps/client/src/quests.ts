@@ -166,7 +166,10 @@ export function createQuests(host: QuestHost) {
   const givenUp = new Set<string>();
   /** When this screen first heard of a failure. */
   const failedAt = new Map<string, number>();
-  const rows = () => [...(host.connection()?.db.ownQuests.iter() ?? [])];
+  const all = () => [...(host.connection()?.db.ownQuests.iter() ?? [])];
+  /** What is still in the list: not what ended by itself. */
+  const going = (row: Row) => row.state !== "done";
+  const rows = () => all().filter(going);
   function syncMusic(now: readonly Row[]) {
     const tracked = now.find((r) => !hidden.has(r.questId) && r.music);
     const active = tracked ?? now.find((r) => r.music);
@@ -207,7 +210,7 @@ export function createQuests(host: QuestHost) {
       lesson: row.questId === "first-job",
     };
   }
-  const goesOn = (row: Row) => row.state !== "failed";
+  const goesOn = (row: Row) => row.state !== "failed" && going(row);
   const say = (title: string, detail: string) =>
     (notice = { title, detail, until: performance.now() + NOTICE_MS });
   /** A step that is done, a quest that begins and one that ends by itself are said one time. What is
@@ -229,12 +232,12 @@ export function createQuests(host: QuestHost) {
       ]),
     );
     if (first) return void (notice = undefined);
-    for (const [id, was] of before)
-      if (!told.has(id) && !was.ready && !givenUp.delete(id))
-        say(
-          now.some((row) => row.questId === id) ? "Quest failed" : "Quest done",
-          was.name,
-        );
+    for (const [id, was] of before) {
+      if (told.has(id) || givenUp.delete(id)) continue;
+      // Without a row it is not over: the server does not show it for now.
+      const over = now.find((row) => row.questId === id);
+      if (over) say(going(over) ? "Quest failed" : "Quest done", was.name);
+    }
     for (const row of now.filter(goesOn)) {
       const was = before.get(row.questId),
         is = told.get(row.questId)!,
@@ -255,15 +258,18 @@ export function createQuests(host: QuestHost) {
     );
   /** Asked in every frame: works only when the server sent something. */
   function read(again = false) {
-    const now = rows();
+    const now = all();
     if (
       again ||
       now.length !== seen.length ||
       now.some((row, i) => row !== seen[i])
     ) {
       seen = now;
-      list = now.map(viewOf).sort((a, b) => Number(b.ready) - Number(a.ready));
-      syncMusic(now.filter((row) => row.state !== "failed"));
+      list = now
+        .filter(going)
+        .map(viewOf)
+        .sort((a, b) => Number(b.ready) - Number(a.ready));
+      syncMusic(now.filter(goesOn));
       tell(now);
       for (const { questId, failed } of now)
         if (!failed) failedAt.delete(questId);
