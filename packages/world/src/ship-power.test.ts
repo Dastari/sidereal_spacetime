@@ -1306,6 +1306,18 @@ test("a reactor with empty batteries starts by hand after four seconds beside it
   expect(f.device("reactor").running).toBe(true);
   expect(currentShipPower(f.ctx, "ship")!.corePowered).toBe(true);
 });
+test("a computer patched by hand steers the ship again, a broken one does not (#422)", () => {
+  const f = physicalSwitchFixture();
+  const steers = () => {
+    wakeShipPower(f.db, "ship");
+    f.tick();
+    return currentShipPower(f.ctx, "ship")!.corePowered;
+  };
+  f.damage("core", 0);
+  expect(steers()).toBe(false);
+  f.damage("core", 0.5);
+  expect(steers()).toBe(true);
+});
 test("an empty helm lets guns and sensors rest, and a hit brings their load back at once (#1220)", () => {
   const f = physicalSwitchFixture("fed.l.bastion");
   const demand = () => currentShipPower(f.ctx, "ship")!.demandW;
