@@ -11,6 +11,7 @@ import { fetchAhead } from "./asset-downloads";
 import { ROOM_LIGHT_URL } from "./environment/room-light";
 import { SKY_URLS } from "./environment";
 import { TEMPLATE_DOCUMENT_URLS } from "./prefab-ship/authored-template-assets";
+import { SKIN_URLS } from "./structure/skin";
 import { fleetSurface } from "./prefab-ship/fleet-components";
 import type { StationPlanRef } from "@sidereal/sim/station-structure";
 import {
@@ -53,8 +54,10 @@ export const SHIP_URLS: readonly string[] = [
   ),
   "/assets/ship-logic/r001/logic.button.wall.glb",
   ...HULL_PIECES.map((id) => `${AUTHORED_TEMPLATE_KIT_BASE}${id}.glb`),
+  // 2 MB, so last.
+  ...SKIN_URLS,
 ];
-/** As soon as the player is known to be aboard a ship. */
+/** As soon as the player is known to be aboard a ship, or to start on one. */
 export function fetchShipFiles() {
   fetchAhead(SHIP_URLS, "auto");
   // Whoever needs it asks again and hears of a failure.

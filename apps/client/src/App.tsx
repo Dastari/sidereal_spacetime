@@ -1427,13 +1427,17 @@ export default function App({
     };
   }, [aboardStation]);
   const aboardShip = !!actor?.shipId && !aboardStation;
+  // The first character starts on a ship of its own: its files come while it is made.
+  const newcomer =
+    !!c && status === "ready" && !c.db.ownCharacters.iter().next().value;
+  const needsShipFiles = aboardShip || newcomer;
   useEffect(() => {
-    if (!aboardShip) return;
+    if (!needsShipFiles) return;
     void renderModulePreloader.load().then(
       ({ fetchShipFiles }) => fetchShipFiles(),
       () => undefined,
     );
-  }, [aboardShip]);
+  }, [needsShipFiles]);
   const stationRoom = stationRoomHere(spotHere);
   // The lit way goes out where it leads to, and with the station.
   useEffect(() => {
