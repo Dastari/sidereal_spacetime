@@ -73,6 +73,10 @@ it.each(LOOKS)("%s: takes a ship down the middle and lets it go", (_, look) => {
         { side, along } = inGate(gate, ship);
       if (along > -12) expect(Math.abs(side) + 10).toBeLessThan(look.mouthM);
       expect(gateLaneOf(gate, look, ship)).toBe(lane);
+      // Also after the world has moved it straight on for one step.
+      const { x, y, vx, vy, heading } = ship,
+        moved = { x: x + vx * 0.05, y: y + vy * 0.05, heading };
+      if (t < 1.4) expect(gateLaneOf(gate, look, moved)).toBe(lane);
     }
   expect(inGate(gate, out(9)).along).toBeCloseTo(-look.outM);
   expect(inGate(gate, out(9)).side).toBeCloseTo(
