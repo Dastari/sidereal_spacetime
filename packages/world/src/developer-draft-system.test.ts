@@ -397,6 +397,32 @@ describe("going live", () => {
     expect(db().stationPlanHost.stationId.find("home-1")).toBeFalsy();
   });
 
+  test("a gate goes back to where it stood, also when a planet is nearer than a new gate may be", () => {
+    const id = open(),
+      leste = named(id, "Leste"),
+      gate = (y: number) => ({
+        ...{ do: "put", list: "gates" },
+        item: {
+          ...newMapGate("near", leste.x + leste.radius + 6000, y),
+          name: "Near gate",
+        },
+      }),
+      at = () => db().transitGateStructure.gateId.find("near").y;
+    edit(id, gate(leste.y));
+    act(goLive(id));
+    // The planet comes nearer. A gate that stands stays.
+    edit(id, put({ ...leste, x: leste.x + 5700, height: 0 }));
+    act(goLive(id));
+    edit(id, gate(leste.y + 4000));
+    const moved = act(goLive(id));
+    expect(at()).toBe(leste.y + 4000);
+    // Nobody may put it there newly, but undo may.
+    edit(id, gate(leste.y));
+    expect(plan(goLive(id)).blocked).toContain("Leste is too near");
+    act({ do: "undo", operationId: moved });
+    expect(at()).toBe(leste.y);
+  });
+
   test("warns when undoing an older map edit after a newer one", () => {
     const first = open(),
       second = open(),

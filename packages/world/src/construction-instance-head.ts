@@ -13,7 +13,7 @@
  * `saveInstance` or `insertInstance`, which bring the short row along in the same transaction. Whoever
  * moves all rows of a ship by the names of their tables (`WIPED_SHIP_TABLES`) moves both.
  */
-import { noteShipParts } from "./ship-parts-kept";
+import { noteShipParts, shipPlan } from "./ship-parts-kept";
 import type { Identity } from "spacetimedb";
 import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
 import type { constructionInstanceHead } from "./construction-tables";
@@ -65,7 +65,7 @@ export function fillInstanceHeads(db: HeadDb) {
 /** The whole row, whose plan is read only when somebody asks for it. */
 function headedInstance(db: HeadDb, head: Head): Instance {
   let row: Instance | null | undefined;
-  const exact = () => (row ??= db.constructionInstance.id.find(head.id));
+  const exact = () => (row ??= shipPlan(db, head.id));
   return Object.defineProperties({ ...head } as Instance, {
     // Enumerable on purpose: a view that copies the row gets a true copy.
     documentJson: {

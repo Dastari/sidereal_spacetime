@@ -4,6 +4,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { expect, test } from "vitest";
+import { createSkillGear } from "./skill-gear";
 import { createPlacedGear } from "./placed-gear";
 
 test("a beacon stands where the server says, its lights go out with its time, and nothing stays", () => {
@@ -16,6 +17,7 @@ test("a beacon stands where the server says, its lights go out with its time, an
     floorAt: () => 0.5,
     reducedMotion: () => true,
     nowMicros: () => now,
+    models: createSkillGear(scene),
   });
   const row = {
     ...{ id: "b", kind: "rally-point", shown: true, localX: 2, localY: 3 },

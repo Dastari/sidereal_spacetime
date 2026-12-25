@@ -1,3 +1,13 @@
+import {
+  phaseLevel,
+  REACTOR_START_S,
+  reactorGlow,
+  reactorHeat,
+  reactorTurnSpeed,
+  reactorWaveSpeed,
+  TRACE_SPEED,
+  traceLight,
+} from "./machine-lamps";
 import { actionActive, launchPeriod, articulateParts } from "./orbital-parts";
 import { registerLocalPbrLight } from "./pbr-light-budget";
 import { markPulsing, setGlowStrength } from "./glow-strength";
@@ -54,8 +64,6 @@ export interface StoreCharge {
   level: number;
   charging: boolean;
 }
-/** A reactor gets up to speed, or runs down, in this time. */
-const REACTOR_START_S = 2.4;
 export type Playback = {
   /** The light of the engines, when it is not blue. */
   plume?: Color3;
@@ -106,15 +114,6 @@ export function collarAxis({ x, y, z }: Vector3) {
   return xz <= xy ? Vector3.Up() : Vector3.Forward();
 }
 
-const heatStops = [
-  new Color3(0.001, 0.035, 1),
-  new Color3(0.002, 0.3, 1),
-  new Color3(0.015, 0.87, 1),
-  new Color3(1, 0.72, 0.21),
-  new Color3(1, 0.19, 0.008),
-  new Color3(1, 0.009, 0.002),
-];
-
 export function driveOutput(controls: Playback, mount?: string) {
   if (controls.state === "off") return 0;
   if (mount && controls.thrustByMount)
@@ -129,12 +128,9 @@ export function signalLevel(
   phase: number,
 ) {
   if (state === "off") return 0;
-  return (
-    0.5 +
-    0.5 *
-      Math.cos(
-        seconds * (state === "overload" ? 5.8 : 2.3) - (phase * Math.PI) / 2,
-      )
+  return phaseLevel(
+    seconds * (state === "overload" ? 5.8 : TRACE_SPEED),
+    phase,
   );
 }
 
@@ -247,8 +243,7 @@ export function machineryMotion(
     m.metadata?.orbitalJoint?.startsWith("slide"),
   );
   const heat = new Color3();
-  const jacket = (phase: number) =>
-    0.5 + 0.5 * Math.cos(wave - (phase * Math.PI) / 2);
+  const jacket = (phase: number) => phaseLevel(wave, phase);
   const speeds = new Map<string | undefined, number>();
   for (const { mount } of [...rotors, ...lights.values()])
     speeds.set(mount, -1);
@@ -316,10 +311,8 @@ export function machineryMotion(
     );
     clock += dt;
     // Integrate angular velocity. Scrubbing power must never rewind the cycle.
-    if (!cold) wave = (wave + dt * (2.6 + 10.6 * load * load)) % (2 * Math.PI);
-    const t = load * (heatStops.length - 1),
-      i = Math.min(Math.floor(t), heatStops.length - 2);
-    Color3.LerpToRef(heatStops[i], heatStops[i + 1], t - i, heat);
+    if (!cold) wave = (wave + dt * reactorWaveSpeed(load)) % (2 * Math.PI);
+    reactorHeat(load, heat);
 
     sinking = parts?.(delta) ?? false;
     const broken = state === "damaged";
@@ -374,7 +367,10 @@ export function machineryMotion(
       for (const { mesh, axis, mount } of rotors) {
         const speed = speeds.get(mount)!;
         if (speed)
-          mesh.rotate(axis, dt * speed * (broken ? 0.08 : 0.85 + 3.75 * load));
+          mesh.rotate(
+            axis,
+            dt * speed * (broken ? 0.08 : reactorTurnSpeed(load)),
+          );
       }
     for (const { light, mount } of spill) {
       const nextIntensity =
@@ -404,9 +400,7 @@ export function machineryMotion(
       let glow: number;
       if (reactor) {
         m.emissiveColor.copyFrom(heat);
-        glow =
-          (kind === "ion" ? 1.8 : kind === "alarm" ? 0.55 : 0.76) *
-          (0.78 + 0.6 * load + (1.12 + 0.4 * load) * amount);
+        glow = reactorGlow(kind, load, amount);
       } else if (kind === "ion") {
         if (hot) m.emissiveColor.set(1, 0.51, 0.15);
         else m.emissiveColor.set(0.28, 0.82, 1);
@@ -416,9 +410,10 @@ export function machineryMotion(
         glow = hot ? 1.6 + 3 * amount : 1.55;
       } else {
         if (hot) m.emissiveColor.set(1, 0.052 + amount * 0.18, 0.009);
-        else m.emissiveColor.set(0.001, 0.057 + 0.27 * amount, 1);
-        glow =
-          kind === "core" ? 0.8 + amount * 1.35 : 0.2 + amount * amount * 3.8;
+        glow = hot
+          ? 0.2 + amount * amount * 3.8
+          : traceLight(amount, m.emissiveColor);
+        if (kind === "core") glow = 0.8 + amount * 1.35;
       }
       if (broken) m.emissiveColor.set(1, 0.065, 0.005);
       setGlowStrength(m, glow * speed * supply * (broken ? fault : 1));

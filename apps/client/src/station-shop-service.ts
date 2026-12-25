@@ -39,6 +39,7 @@ import {
   stationShop,
 } from "@sidereal/content/station-shops";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
+import { lackAt } from "@sidereal/content/station-trade";
 import { STATION_WORKS } from "@sidereal/content/shop-works";
 import { shipName } from "@sidereal/content/display-names";
 import { YARD_SHIPS } from "@sidereal/content/yard-ships";
@@ -59,6 +60,8 @@ import { levelProgress } from "@sidereal/sim/progression";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import {
   askPrice,
+  askMany,
+  mostBought,
   mostTaken,
   payMany,
   payPrice,
@@ -535,14 +538,34 @@ export function openStationShopService(
               : atShelf,
       };
     };
+    const crateRoom = new Map(
+      [...(db.ownBulkOffers?.iter() ?? [])].map((r) => [
+        r.definitionId,
+        r.room,
+      ]),
+    );
+    const bulkBuy = (shop: StationShop, offer: ShopOffer, stock: number) => {
+      const room = crateRoom.get(offer.definitionId) ?? 0,
+        shelf = { shop, offer };
+      return {
+        room,
+        most: mostBought(
+          shelf,
+          stock,
+          room,
+          purse(connection, CREDITS)?.balance ?? 0,
+        ),
+        credits: (units: number) => askMany(shelf, stock, units),
+      };
+    };
     const taken = new Map(bulkOffers(shop!).map((o) => [o.definitionId, o]));
     /** Ore and metal by the kilogram (#924). */
     const bulk = [...(db.ownBulkOffers?.iter() ?? [])].flatMap(
       ({ definitionId, quantity: have, refusal }) => {
         const offer = taken.get(definitionId),
           definition = inventoryDefinition(definitionId),
-          worth = definition && bulkWorth(definition);
-        if (!offer || !worth) return [];
+          worth = definition && bulkWorth(definition, shop);
+        if (!offer || !worth || !(have || refusal)) return [];
         const shelf = { quantity: left(offer), full: offer.full },
           purse = trade.view.purse;
         const room = mostTaken(worth, shelf, have, 1n << 60n),
@@ -571,6 +594,8 @@ export function openStationShopService(
               refusal ||
               [
                 `${kg(have)} on the cargo grid and on you.`,
+                lackAt(shop!.planId, definitionId) &&
+                  "This station lacks it and pays more than others.",
                 most < have &&
                   most &&
                   (most < room
@@ -598,12 +623,16 @@ export function openStationShopService(
           price: askPrice({ shop: shop!, offer }, left(offer)),
           usual: offer.price,
           coming: trade.coming(offer),
+          news: trade.news(definition.id),
           left: left(offer),
           level: offer.level,
           opensAt: offer.opensAt,
           ...{ freight: offer.freight, freightAt },
           unshown: shown && !shown.has(definition.id),
           counterOnly: !serves(definition.id),
+          ...(taken.has(definition.id) && {
+            bulk: bulkBuy(shop!, offer, left(offer)),
+          }),
         })),
         // What is too big for this shop: to be seen, and where to go for it.
         ...elsewhere.map(({ offer, definition }) => ({
@@ -756,6 +785,22 @@ export function openStationShopService(
             quantity,
             expectedUnitPrice: BigInt(price),
             expectedRevision: expectedRevision(),
+            operationId: createOperationId(),
+          }),
+        "buy",
+      ),
+    buyBulk: (definitionId: string, units: number, credits: number) =>
+      void order(
+        () => (
+          host.bought?.(shopId),
+          `Bought ${kg(units)} of ${nameOf(inventoryDefinition(definitionId)).toLowerCase()}, now in the crates of your ship`
+        ),
+        () =>
+          connection.reducers.buyBulkGoods({
+            shopId,
+            definitionId,
+            quantity: units,
+            expectedCredits: BigInt(credits),
             operationId: createOperationId(),
           }),
         "buy",

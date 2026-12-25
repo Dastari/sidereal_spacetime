@@ -43,6 +43,8 @@ import {
   type DraftList,
   type DraftRow,
 } from "@sidereal/sim/developer-draft";
+import type { StationFurnishRow } from "@sidereal/content/station-furnish";
+import { roomRows } from "@sidereal/sim/station-dress";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { shipOrder } from "@sidereal/sim/ship-order";
 import {
@@ -71,6 +73,7 @@ import {
 } from "@sidereal/sim/vessel-edit";
 import type { VesselLineCommand } from "@sidereal/sim/vessel-lines";
 import { bringStation, stationsBehind } from "./bring-station";
+import type { StationSpot } from "./spot";
 import {
   openShipBench,
   type ShipBench,
@@ -134,6 +137,8 @@ export interface VesselsHost {
   ) => void;
   /** Tries a change of the world out and asks; undefined without the right to change it. */
   readonly live?: (change: DeveloperChange, title: string, ok: string) => void;
+  /** Goes to the People room, for one more in this room of a plan. */
+  readonly addPerson?: (planId: string, room: string) => void;
   /** The stations of the world and the revision each one has. */
   readonly shops?: () => Promise<DeveloperShops | undefined>;
   readonly liveVessels?: () => readonly LiveVesselChoice[];
@@ -871,6 +876,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     choose: host.choose,
     deck: () => screen.stationDeck(),
     changed: () => ui.invalidate(),
+    addPerson: host.addPerson,
   });
 
   const openDraftFromLive = async (
@@ -911,6 +917,41 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       busy = false;
       ui.invalidate();
     }
+  };
+
+  /** Opens the designer on one thing of a station in the world: the draft that is there already goes on. */
+  const workOn = async (
+    station: { readonly id: string; readonly name: string },
+    { pick, row }: Pick<StationSpot, "pick"> & { row?: StationFurnishRow },
+  ) => {
+    await refresh();
+    const mine = stationList?.drafts.find(
+      (d) => !d.dropped && d.from === `station:${station.id}`,
+    );
+    if (mine) {
+      await refresh(`station-draft:${mine.id}`);
+      say(
+        `Your work goes on in "${nameText(mine.name)}"`,
+        undefined,
+        "success",
+        {
+          detail: "It can be older than the station is now",
+          label: "Begin again from the station",
+          run: () => void openDraftFromLive("station", station.id),
+        },
+      );
+    } else await openDraftFromLive("station", station.id, station.name);
+    const plan = stationDraftDetail?.document;
+    if (!plan || !pick || !plan.rooms.some(({ id }) => id === pick.id)) return;
+    const piece = row
+      ? roomRows(plan, pick.id).findIndex((r) => String(r) === String(row))
+      : -1;
+    stationPick =
+      piece < 0
+        ? { kind: "room", id: pick.id }
+        : { kind: "piece", id: pick.id, piece };
+    screen.showRoom(pick.id);
+    ui.invalidate();
   };
 
   const askTakeOverLive = () => {
@@ -1709,8 +1750,9 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     any: () => host.may(),
     onBench: () => !!bench || !!walk,
     benchView,
-    open() {
-      void refresh();
+    /** `at`: `draft:id` or `station-draft:id` of the one to show. */
+    open(at?: string) {
+      void refresh(at);
     },
     rest() {
       walk?.close();
@@ -2382,6 +2424,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     openDraftFromDesign,
     openDraftFromLive,
     openStationDraftFromDesign,
+    workOn,
     askTakeOverLive,
     commitStationCommands,
     launch3DBench,
