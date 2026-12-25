@@ -16,6 +16,7 @@ type Row = {
 };
 const rows: Record<string, Row> = Object.assign(
   {},
+  JSON.parse(file("/audio/notices/r001/bank.json").toString()),
   ...["r002", "r003", "r004", "r005", "r006"].map((rev) =>
     JSON.parse(file(`/audio/ship/${rev}/bank.json`).toString()),
   ),
@@ -41,6 +42,8 @@ it("repeats the sounds heard most often with at least four takes", () => {
   for (const cue of [
     "cutter-bite",
     "ore-split",
+    "air-loss",
+    "departure",
     "step",
     "grating",
     "magboot",
@@ -71,6 +74,7 @@ it("repeats the sounds heard most often with at least four takes", () => {
 it("pins both formats by content and stays inside the download budget", () => {
   // Keep the old budget intact. Only the two four-take mining sprites
   // are charged to the new allowance, down to their exact encoded size.
+  const notices = { opus: 0, mp3: 0 };
   const mining = { opus: 0, mp3: 0 };
   const total = { opus: 0, mp3: 0 };
   for (const [key, row] of Object.entries(rows))
@@ -82,13 +86,21 @@ it("pins both formats by content and stays inside the download budget", () => {
         ),
       );
       const budget =
-        key === "cutter-bite" || key === "ore-split" ? mining : total;
+        key === "air-loss" || key === "departure"
+          ? notices
+          : key === "cutter-bite" || key === "ore-split"
+            ? mining
+            : total;
       budget[ext] += data.length;
       expect(data.length, key).toBe(row[ext].bytes);
       expect(createHash("sha256").update(data).digest("hex"), key).toBe(
         row[ext].sha256,
       );
     }
+  // Two observed transitions, four short takes each. Charged separately
+  // so older assets and first-minute preloading retain their own caps.
+  expect(notices.opus).toBeLessThanOrEqual(96513);
+  expect(notices.mp3).toBeLessThanOrEqual(113560);
   expect(mining.opus).toBeLessThanOrEqual(48_640);
   expect(mining.mp3).toBeLessThanOrEqual(55_720);
   // r003 adds 21 local events including the guarded tractor bed. This is

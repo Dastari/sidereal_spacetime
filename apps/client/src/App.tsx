@@ -6404,7 +6404,7 @@ export default function App({
       entered: enteredWorld,
       work:
         ready && c && actor?.connected
-          ? workReadings(c.db, actor.shipId)
+          ? workReadings(c.db, actor.shipId, stationHere?.stationId)
           : undefined,
       systemId: sharedAdmission?.systemId,
       chargingDrive: jumpDrive?.own && jumpDrive.phase === "charging",

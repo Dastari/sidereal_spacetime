@@ -10,7 +10,13 @@ import type {
 
 import { MINING_LIMITS } from "@sidereal/sim/mining";
 import { isFieldRawMaterial } from "@sidereal/content/asteroid-fields";
-export function workReadings(db: DbConnection["db"], shipId?: string) {
+import { COMPARTMENT_PRESSURE } from "@sidereal/sim/compartment-pressure";
+import { visitorAtDock } from "./delivery-ships";
+export function workReadings(
+  db: DbConnection["db"],
+  shipId?: string,
+  stationId?: string,
+) {
   const beams = [...db.visibleMiningBeams.iter()].filter(
     (b) => b.shipId === shipId,
   );
@@ -21,6 +27,7 @@ export function workReadings(db: DbConnection["db"], shipId?: string) {
   );
   return {
     shipId,
+    visitor: stationId ? visitorAtDock(db, stationId) : undefined,
     berthed: !!(shipId && db.ownStationBerth.shipId.find(shipId)),
     quests: [...db.ownQuests.iter()],
     items: [...db.ownInventoryItems.iter()],
@@ -96,6 +103,7 @@ export function createWorkSounds(
         w: Work;
         s: SceneState;
         aboard: boolean;
+        warned?: boolean;
         room?: string;
         build: ReturnType<typeof build>;
       }
@@ -110,16 +118,23 @@ export function createWorkSounds(
     leakUntil = 0;
     if (!w || !s.selfCharacterId || s.dead) {
       last = undefined;
-      return { loops, soon, material: false };
+      return { loops, soon, material: false, pressureRoom: undefined };
     }
     const aboard =
       !!w.shipId && w.shipId === s.mountShipId && !s.stationWays && !s.eva;
+    const pressureRoom =
+      aboard && room && w.pressure.some((r) => r.compartmentId === room)
+        ? room
+        : undefined;
     const now = aboard ? build(s, w) : undefined;
     last = { s, w, room, aboard, build: now };
     if (s.stationWays) soon.push("quest-accept");
+    if (s.stationWays && !s.eva && w.visitor?.phase === "docked")
+      soon.push("departure");
     if (s.stationWays || aboard) soon.push("hatch-refused");
     if (w.quests.length || s.stationWays) soon.push("quest-step", "quest-done");
     if (aboard) {
+      if (pressureRoom) soon.push("air-loss");
       if (w.beams.length) {
         bed("rock-beam", 0.48);
         soon.push("vein-break", "ore-split", "cutter-bite");
@@ -134,9 +149,20 @@ export function createWorkSounds(
       }
       if (s.shipSystems) soon.push("hull-breach", "hull-patch", "part-lost");
     }
-    const result = { loops, soon, material: false };
+    const result = { loops, soon, material: false, pressureRoom };
     if (!prev || prev.s.selfCharacterId !== s.selfCharacterId) return result;
     const old = prev.w;
+    if (
+      s.stationWays &&
+      prev.s.stationWays &&
+      !s.eva &&
+      !prev.s.eva &&
+      w.visitor?.phase === "releasing" &&
+      old.visitor?.phase === "docked" &&
+      w.visitor.stationId === old.visitor.stationId &&
+      w.visitor.visitId === old.visitor.visitId
+    )
+      play("departure", 0.44);
     for (const q of w.quests) {
       const prior = old.quests.find((x) => x.questId === q.questId);
       if (q.state === "done" && prior?.state !== "active") continue;
@@ -273,10 +299,24 @@ export function createWorkSounds(
       if (w.holes > old.holes) play("hull-breach", 0.79);
       else if (w.holes < old.holes) play("hull-patch", 0.6);
     }
-    if (room && room === prev.room && w.holes) {
+    if (room && room === prev.room) {
       const pressure = w.pressure.find((r) => r.compartmentId === room);
       const before = old.pressure.find((r) => r.compartmentId === room);
-      if (pressure && before && pressure.pressureKpa > 1) {
+      if (pressure && before) {
+        // Warn once when the air actually becomes unsafe. A cyclic airlock
+        // or a slow equalisation at the threshold must not chatter.
+        const safe = COMPARTMENT_PRESSURE.breathableThresholdKpa;
+        last.warned = !!prev.warned && pressure.pressureKpa < safe + 5;
+        if (
+          !last.warned &&
+          before.pressureKpa >= safe &&
+          pressure.pressureKpa < safe
+        ) {
+          last.warned = true;
+          play("air-loss", 0.53);
+        }
+      }
+      if (w.holes && pressure && before && pressure.pressureKpa > 1) {
         const time = performance.now();
         if (pressure.pressureKpa < before.pressureKpa) leakUntil = time + 1200;
         else if (pressure.updatedMicros === before.updatedMicros)
