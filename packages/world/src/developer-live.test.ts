@@ -241,8 +241,15 @@ describe("ships", () => {
       id = made.id!;
     expect(db().gameShipAccess.shipId.find(id)).toBeFalsy();
     expect(shipMotionOf<any>(db(), id)).toMatchObject({ x: 3000, heading: 1 });
-    const moved = does({ do: "move", kind: "ship", id, to: at(3100, 0, 1) });
+    // The record of an ended long flight stays; only a running one is in the way.
+    const flight = { shipId: id, reason: "" } as any;
+    db().shipTransit.insert(flight);
+    const to = at(3100, 0, 1);
+    expect(refused({ do: "move", kind: "ship", id, to })).toMatch("travelling");
+    db().shipTransit.shipId.update({ ...flight, reason: "Arrived" });
+    const moved = does({ do: "move", kind: "ship", id, to });
     expect(moved.lines).toEqual(["Target moves 100 m"]);
+    db().shipTransit.shipId.delete(id);
     expect(moved.warnings).toEqual([]);
     undo(moved.operationId);
     expect(shipMotionOf<any>(db(), id)).toMatchObject({ x: 3000 });

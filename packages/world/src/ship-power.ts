@@ -61,6 +61,7 @@ import {
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { isShipCrew } from "./ship-crew-access";
+import { visitorSeesMount } from "./visitor-ship";
 import { persistedMountSlotsOf } from "./ship-mounts";
 import {
   persistedServiceFeedthroughsOf,
@@ -1676,7 +1677,8 @@ function shortOf(shipId: string, supplyJson: string) {
  * it is the last solve that changed something, so the row changes only with its figures and the
  * view does not run at every step (#512). */
 export function ownShipPower(ctx: ReadContext) {
-  const { ids, actors } = readableShipsWithActors(ctx);
+  const { ids, actors } = readableShipsWithActors(ctx),
+    owned = ownedShips(ctx);
   return [...ids].flatMap((id) => {
     const row = currentShipPower(ctx, id);
     if (!row) return [];
@@ -1707,20 +1709,25 @@ export function ownShipPower(ctx: ReadContext) {
         demandW,
         brownout,
         corePowered,
-        networksJson,
+        // A network has the name of one of its parts, which may stand in a room a guest does not see.
+        networksJson: owned.has(id) ? networksJson : "[]",
         shortJson: reads ? shortOf(shipId, supplyJson) : "",
       },
     ];
   });
 }
-/** What each store holds and how fast it fills, in the steps of `savePowerMeter`. */
+/** What each store holds and how fast it fills, in the steps of `savePowerMeter`. A visitor reads only
+ * of the parts in sight, for a row says what its owner has built in (#493). */
 export function ownShipPowerDevices(ctx: ReadContext) {
+  const owned = ownedShips(ctx);
   return [...readableShips(ctx)].flatMap((shipId) => {
     const shown = shownPower(ctx.db, shipId);
-    const rows = shown
-      ? fittedDevices(ctx.db, shipId)
-      : devicesOf(ctx.db, shipId);
-    return [...rows].map(({ id, mountId, definition, energyJ, running }) => {
+    const all = [
+      ...(shown ? fittedDevices(ctx.db, shipId) : devicesOf(ctx.db, shipId)),
+    ];
+    const sees = owned.has(shipId) ? undefined : visitorSeesMount(ctx, shipId),
+      rows = sees ? all.filter((row) => sees(row.mountId)) : all;
+    return rows.map(({ id, mountId, definition, energyJ, running }) => {
       const store = shown?.get(id);
       return {
         id,
