@@ -183,6 +183,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     // Nearby asteroid field & mining
     nearbyFieldAsteroids: "asteroids",
     nearbyFieldRockVeins: "world",
+    nearbyRockShapes: "world",
     visibleMiningBeams: "eva",
     ownShipMiningNotice: "inventory",
     // Inventory, cargo, ground items & item presentation definitions

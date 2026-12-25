@@ -325,6 +325,7 @@ import CurrentInteriorCrewRow from "./current_interior_crew_table";
 import CurrentPassengerInteriorRow from "./current_passenger_interior_table";
 import NearbyFieldAsteroidsRow from "./nearby_field_asteroids_table";
 import NearbyFieldRockVeinsRow from "./nearby_field_rock_veins_table";
+import NearbyRockShapesRow from "./nearby_rock_shapes_table";
 import OwnAbilitiesRow from "./own_abilities_table";
 import OwnActiveCharacterRow from "./own_active_character_table";
 import OwnActuatorOutputsRow from "./own_actuator_outputs_table";
@@ -617,6 +618,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, NearbyFieldRockVeinsRow),
+  nearbyRockShapes: __table({
+    name: 'nearby_rock_shapes',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, NearbyRockShapesRow),
   ownAbilities: __table({
     name: 'own_abilities',
     indexes: [

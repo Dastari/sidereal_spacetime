@@ -154,6 +154,8 @@
     "./system-map": "./src/system-map.ts",
     "./asteroid-fields": "./src/asteroid-fields.ts",
     "./mining": "./src/mining.ts",
+    "./rock-shape": "./src/rock-shape.ts",
+    "./rock-pieces": "./src/rock-pieces.ts",
     "./space-background": "./src/space-background.ts",
     "./zones": "./src/zones.ts",
     "./zone-path": "./src/zone-path.ts",

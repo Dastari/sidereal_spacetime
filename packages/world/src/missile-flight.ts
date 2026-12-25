@@ -1,4 +1,5 @@
 import { isBackdrop } from "@sidereal/content/shared-system";
+import { fieldRocksForShot } from "./asteroid-fields";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type { ShipWeaponStats } from "@sidereal/content/ship-components";
 import type {
@@ -132,7 +133,14 @@ function fieldFor(ctx: Context, systemId: string) {
     if (binding && !isShipLockedInTransit(ctx.db, row.shipId))
       ships.push({ ...row, hull: binding.eva });
   }
-  const scenery = [];
+  const scenery: {
+    id: string;
+    radius: number;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+  }[] = [];
   count = 0;
   for (const row of ctx.db.bodyWorldMotion.by_system.filter(systemId)) {
     if (++count > SOLAR_SYSTEM_BODY_LIMIT) return;
@@ -392,9 +400,21 @@ export function stepMissileFlights(ctx: Context) {
         ctx.db.ship?.id.find(row.shipId)?.owner,
         row,
       ),
-      met = stations.length
-        ? { ...field, ships: [...field.ships, ...stations] }
-        : field;
+      rocks = fieldRocksForShot(ctx.db, row.systemId, row, {
+        x: row.x + vx * seconds,
+        y: row.y + vy * seconds,
+      }),
+      met =
+        stations.length || rocks.length
+          ? {
+              ...field,
+              ships: [...field.ships, ...stations],
+              scenery: [
+                ...field.scenery,
+                ...rocks.map((rock) => ({ ...rock, vx: 0, vy: 0 })),
+              ],
+            }
+          : field;
     const contact = sweep(row, met, vx, vy, seconds, dt);
     const elapsed = seconds * contact.fraction;
     const next = {

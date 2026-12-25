@@ -142,7 +142,11 @@ import {
   fieldAsteroid,
   systemMapEdit,
 } from "./system-map-tables";
-import { asteroidRockState } from "./asteroid-field-tables";
+import {
+  asteroidRockPiece,
+  asteroidRockState,
+  nearbyRockShapeProjection,
+} from "./asteroid-field-tables";
 import { quickIdentities } from "./identity-compare";
 import { tablesWithoutQueryBuilder } from "./view-query-builder";
 import { nearbyFieldRocksForMover, stepFieldRespawns } from "./asteroid-fields";
@@ -979,6 +983,7 @@ const db = schema(
     systemMapEdit,
     fieldAsteroid,
     asteroidRockState,
+    asteroidRockPiece,
     shipMiningBeam,
     shipMiningNotice,
     worldSystem,
@@ -2400,6 +2405,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     }
     const stepSystem = (id: string) => {
       stepFieldRespawns(ctx.db, id, ctx.timestamp.microsSinceUnixEpoch);
+      mining.stepRemains(ctx, id);
       return stepSharedWorld(ctx, id, {
         preRead: {
           shipExists: (shipId) => {
@@ -5109,6 +5115,11 @@ export const nearbyFieldRockVeins = db.view(
   { name: "nearby_field_rock_veins", public: true },
   t.array(nearbyFieldRockVeinProjection),
   auth.gameView(mining.nearbyFieldRockVeins),
+);
+export const nearbyRockShapes = db.view(
+  { name: "nearby_rock_shapes", public: true },
+  t.array(nearbyRockShapeProjection),
+  auth.gameView(mining.nearbyRockShapes),
 );
 export const ownShipMiningNotice = db.view(
   { name: "own_ship_mining_notice", public: true },

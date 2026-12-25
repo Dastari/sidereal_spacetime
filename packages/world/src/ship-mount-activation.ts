@@ -1,3 +1,4 @@
+import { fieldRocksForShot } from "./asteroid-fields";
 import { gunPowerLack, mountedDraw } from "@sidereal/sim/mount-draw";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
@@ -72,7 +73,7 @@ import {
   mountDamageFactor,
   type MissileVariant,
   mountTraceRange,
-  traceMount,
+  traceMount as traceToScenery,
   scanBearing,
   mountOrigin,
   turnMount,
@@ -402,6 +403,35 @@ function reserve(ctx: Context, rig: WeaponRig, id: string, rounds: number) {
     };
   }
 }
+/** What a shot meets first: a hull, a heavenly body or a rock on just this line. */
+function traceMount(
+  ctx: Context,
+  source: ShipPose & { systemId: string },
+  doc: Parameters<typeof traceToScenery>[1],
+  arc: Parameters<typeof traceToScenery>[2],
+  heading: number,
+  { contacts, scenery }: Pick<NonNullable<Field>, "contacts" | "scenery">,
+  variant?: MissileVariant,
+) {
+  const [x, y] = shipToWorld(source, mountOrigin(doc, arc)),
+    range = mountTraceRange(arc, variant),
+    angle = source.heading + heading,
+    rocks = fieldRocksForShot(
+      ctx.db,
+      source.systemId,
+      { x, y },
+      { x: x - Math.sin(angle) * range, y: y + Math.cos(angle) * range },
+    );
+  return traceToScenery(
+    source,
+    doc,
+    arc,
+    heading,
+    contacts,
+    rocks.length ? [...scenery, ...rocks] : scenery,
+    variant,
+  );
+}
 function contactsFor(ctx: Context, rig: Pick<Rig, "shipId">, actorId: string) {
   const actor = ctx.db.character.id.find(actorId);
   if (!actor) return;
@@ -621,15 +651,7 @@ export function resolve(
   const launched = weapon.class === "missile";
   const trace =
     field && (!launched || target)
-      ? traceMount(
-          field.source,
-          rig.doc,
-          arc,
-          heading,
-          field.contacts,
-          field.scenery,
-          variant,
-        )
+      ? traceMount(ctx, field.source, rig.doc, arc, heading, field, variant)
       : undefined;
   const flak = component.kind === "flak-cannon";
   const pd = component.kind === "point-defense";
@@ -649,14 +671,8 @@ export function resolve(
             const [x, y] = shipToWorld(field.source, mountOrigin(rig.doc, arc));
             return (
               Math.hypot(m.x - x, m.y - y) <
-              traceMount(
-                field.source,
-                rig.doc,
-                arc,
-                bearing,
-                field.contacts,
-                field.scenery,
-              ).distanceM
+              traceMount(ctx, field.source, rig.doc, arc, bearing, field)
+                .distanceM
             );
           },
         )
@@ -1110,14 +1126,7 @@ function track(ctx: Context, state: State, now: bigint) {
           continue;
         const bearing = scanBearing(source, rig.doc, flak, m);
         if (bearing === undefined) continue;
-        const obstacle = traceMount(
-          source,
-          rig.doc,
-          flak,
-          bearing,
-          field.contacts,
-          field.scenery,
-        );
+        const obstacle = traceMount(ctx, source, rig.doc, flak, bearing, field);
         const [x, y] = shipToWorld(source, mountOrigin(rig.doc, flak));
         if (Math.hypot(m.x - x, m.y - y) >= obstacle.distanceM) continue;
         const result = resolve(ctx, rig, state, flak, () => field, bearing, "");
@@ -1376,15 +1385,8 @@ function missileSolution(
     // On fire resolve() checks the first hit again before any debit.
     if (
       !mountId &&
-      traceMount(
-        field.source,
-        rig.doc,
-        arc,
-        bearing,
-        field.contacts,
-        field.scenery,
-        profile.id,
-      ).hit?.shipId !== target.shipId
+      traceMount(ctx, field.source, rig.doc, arc, bearing, field, profile.id)
+        .hit?.shipId !== target.shipId
     )
       continue;
     return {
