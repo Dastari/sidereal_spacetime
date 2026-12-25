@@ -7,6 +7,7 @@ import {
   armouryOf,
   canReachStationFixture,
   fixtureSide,
+  placeFixture,
   uniquesRacks,
 } from "./station-armoury";
 import { stationDeckFrame } from "./station-walk";
@@ -177,4 +178,24 @@ test("racks name the furniture that opens and share one reach-and-sight check", 
       rack.crate,
     ),
   ).toBe(false);
+
+  for (const [id, dx, dy] of [
+    ["drone-console-ready", 0, 1],
+    ["drone-console-dcontrol", -1, 0],
+    ["damage-board-arena", 0, -1],
+  ] as const) {
+    const f = station.plan.fixtures.find((item) => item.id === id)!;
+    const placed = placeFixture(station.plan, f, station.furnish);
+    const consoleFrame = stationDeckFrame(station, "s", f.deck, {
+      doors: new Set(),
+    });
+    expect(
+      canReachStationFixture(
+        consoleFrame,
+        "s",
+        { deck: f.deck, x: f.at[0] + dx, y: f.at[1] + dy },
+        placed,
+      ),
+    ).toBe(true);
+  }
 });

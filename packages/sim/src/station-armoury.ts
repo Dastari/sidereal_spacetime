@@ -70,9 +70,27 @@ export type PlacedCrate = PlacedFixture & {
 export function placeFixture(
   plan: StationPlan,
   f: StationPlan["fixtures"][number],
+  furnish?: StationFurnish,
 ): PlacedFixture {
-  const [w, d] = stationFixtureSize(f) ?? [0, 0],
+  const size = stationFixtureSize(f);
+  let half: [number, number];
+  if (size) {
+    const [w, d] = size;
     half = f.rotationDeg % 180 ? [d / 2, w / 2] : [w / 2, d / 2];
+  } else {
+    const blocker = (furnish?.blockers?.[f.room] ?? []).find(
+      ([x, y]) => Math.hypot(x - f.at[0], y - f.at[1]) < 0.05,
+    );
+    if (blocker) {
+      const [, , w, d, , turnDeg = 0] = blocker,
+        turn = (turnDeg * Math.PI) / 180,
+        c = Math.abs(Math.cos(turn)),
+        s = Math.abs(Math.sin(turn));
+      half = [(w * c + d * s) / 2, (w * s + d * c) / 2];
+    } else {
+      half = [0, 0];
+    }
+  }
   return {
     id: f.id,
     kind: f.kind,
@@ -80,7 +98,7 @@ export function placeFixture(
     deck: f.deck,
     wing: plan.wings.find(({ id }) => id === f.wing)!,
     at: [f.at[0]!, f.at[1]!],
-    half: [half[0]!, half[1]!],
+    half,
   };
 }
 

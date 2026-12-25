@@ -44,7 +44,7 @@ export function openableFixtures(station: CompiledStation) {
         .filter(
           ({ kind }) => kind === "drone-console" || kind === "damage-board",
         )
-        .map((f) => placeFixture(station.plan, f)),
+        .map((f) => placeFixture(station.plan, f, station.furnish)),
       ...armouryOf(station).values(),
     ];
     fixtures.set(station, list);
