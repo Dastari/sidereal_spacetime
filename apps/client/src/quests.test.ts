@@ -296,6 +296,23 @@ it("points from every place to where the followed quest goes on", () => {
   );
   expect(questLead({ target: room, stations, spot: here })).toEqual({});
   expect(questLead({ target: undefined, stations })).toEqual({});
+  // To the helm from the deck of a station: to the hatch of the own ship, if it is docked there.
+  // On the gangway already, in no room yet.
+  const gangway = { station, deck: 2, x: 98.4, y: 139.3 };
+  expect(
+    questLead({ target, stations, spot: gangway }).deck!.distance,
+  ).toBeGreaterThan(20);
+  // In the lift that hangs over the hall: out by its door, not through its glass.
+  const lift = { station, deck: 3, x: 149, y: 91 },
+    out = questLead({ target, stations, spot: lift }).deck!;
+  expect(out).toMatchObject({ label: "Go here", deck: 3 });
+  const helmward = { target: targetOf("helm"), stations, spot: here },
+    ownShip = { deck: 2, x: at.x + 1, y: at.y };
+  expect(questLead(helmward)).toEqual({});
+  expect(questLead({ ...helmward, ownShip }).deck).toMatchObject({
+    ...ownShip,
+    label: "Your ship",
+  });
   // From a room far away: to the next door on the way, with the length of the whole way.
   const arrived = { station, deck: 2, x: 100, y: 136 },
     door = questLead({ target, stations, spot: arrived }).deck!;

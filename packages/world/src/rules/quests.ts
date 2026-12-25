@@ -12,6 +12,7 @@ import {
   currencyInfo,
   type ChitFaction,
 } from "@sidereal/content/currencies";
+import { EXPERIENCE } from "@sidereal/content/progression";
 import { stationJob } from "@sidereal/content/station-jobs";
 import {
   broughtStep,
@@ -765,6 +766,7 @@ function questCard(questId: string, quest: Quest) {
     ? {
         credits: job!.pay.credits,
         chits: { faction: job!.faction as string, amount: job!.pay.chits },
+        experience: EXPERIENCE.patrol,
       }
     : quest.reward;
   return {
@@ -890,13 +892,13 @@ export function ownQuests(ctx: ReadContext) {
               ...card,
               state: done ? "ready" : "active",
               steps: [
-                { text: job.text, done, have: row.pointsDone, of },
+                { text: job.step, done, have: row.pointsDone, of },
                 ...(done
                   ? [{ text: REPORT, done: false, have: 0, of: 0 }]
                   : []),
               ],
-              // On the way, the marker of the patrol itself leads.
-              leadsTo: done ? `person:${card.giver}` : "",
+              // From the helm on, the marker of the patrol itself leads.
+              leadsTo: done ? `person:${card.giver}` : "helm",
               music: questMusicOf(one.rule, 0),
               startedMicros: row.takenMicros,
               endsMicros: 0n,

@@ -390,7 +390,11 @@ import {
 } from "./objects";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import type { SceneState, SpaceBodyState } from "@sidereal/render";
-import { boardingAhead, type ShipInside } from "./station-boarding";
+import {
+  boardingAhead,
+  ownShipDoor,
+  type ShipInside,
+} from "./station-boarding";
 import {
   combatActionsFromView,
   crewmatesFromViews,
@@ -2568,14 +2572,19 @@ export default function App({
       ? [...c.db.ownShipAutopilot.iter()].find((r) => r.shipId === ship.id)
       : undefined;
   autopilot.follow(routeScope ?? "", shipOrder);
+  const job =
+    c && ready ? jobObjective(c, sharedAdmission?.systemId) : undefined;
   const autopilotText =
     c && shipOrder?.active && evaShipPose && !evaBody && !stationHere
       ? autopilotLine(
           shipOrder,
           evaShipPose,
-          [...c.db.visibleTransitGates.iter(), ...stationRows].filter(
-            (row) => row.systemId === sharedAdmission?.systemId,
-          ),
+          [
+            ...[...c.db.visibleTransitGates.iter(), ...stationRows].filter(
+              (row) => row.systemId === sharedAdmission?.systemId,
+            ),
+            ...(job?.name ? [job] : []),
+          ],
           envelope,
           !!transit,
         )
@@ -2766,6 +2775,7 @@ export default function App({
   const questWay = questLead({
     target: c && ready ? quests.target() : undefined,
     spot: stationSpot.current,
+    ownShip: stationSpot.current && c ? ownShipDoor(c.db) : undefined,
     aboard:
       acceptedInterior && actor?.connected && !seated && !evaBody
         ? {
@@ -2875,7 +2885,8 @@ export default function App({
     objective:
       c && ready && (ship || evaBody) && !stationHere
         ? ((seated ? berthWay?.space : undefined) ??
-          jobObjective(c, sharedAdmission?.systemId) ??
+          // At the berth the task is on the station, not at its middle in space.
+          (berthWay?.exit ? undefined : job) ??
           (seated && !berthWay ? questWay.space : undefined))
         : undefined,
     tactical:
@@ -5047,7 +5058,7 @@ export default function App({
                   supercruise: () => {
                     if (!stopField()) requestField(true);
                   },
-                  courseTo: (id) => {
+                  courseTo: (to) => {
                     const { uiState, ship } = live.current,
                       nav = uiState.tactical,
                       db = connection.current?.db;
@@ -5055,14 +5066,16 @@ export default function App({
                       nav &&
                       db &&
                       ship &&
-                      courseTo(
-                        {
-                          stations: db.visibleStations.iter(),
-                          gates: db.visibleTransitGates.iter(),
-                        },
-                        id,
-                        ship,
-                      );
+                      (typeof to === "string"
+                        ? courseTo(
+                            {
+                              stations: db.visibleStations.iter(),
+                              gates: db.visibleTransitGates.iter(),
+                            },
+                            to,
+                            ship,
+                          )
+                        : to);
                     if (!goal) return;
                     autopilot.set(nav.scope, goal);
                     if (nav.canPilot && (autopilot.active || !stopField()))

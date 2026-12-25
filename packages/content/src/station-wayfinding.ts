@@ -463,7 +463,12 @@ export function stationSigns(
           : undefined,
         distance: step.distance,
         inView: step.rooms === 1 && !linked,
-        aim: aimAt(place.at, step.node, here),
+        aim: aimAt(
+          place.at,
+          step.node,
+          here,
+          linksIn(ways, fixture.room, fixture.deck),
+        ),
         // Another deck comes after the same distance on this one.
         rank:
           (district ? 0 : step.rooms * 2) +
@@ -598,12 +603,16 @@ export function stationSigns(
 }
 export const isOverheadSign = (f: StationFixture) => f.kind === "sign-hanging";
 
-/** Point at the middle of an opening; from inside it, straight through. */
+/** Point at the middle of an opening; from inside it, straight through. Where a stair or a lift
+ * stands between, at the first corner of the way round it. */
 function aimAt(
   from: StationPoint,
   node: WayNode,
-  here?: StationRoom,
+  here: StationRoom | undefined,
+  links: readonly StationRect[],
 ): StationPoint {
+  if (links.some((rect) => crosses(from, node.at, rect)))
+    return roundLinks([from, node.at], links, here?.rect)[1]!;
   if (
     !here ||
     Math.hypot(node.at[0] - from[0], node.at[1] - from[1]) > 1 ||
@@ -924,12 +933,21 @@ export function stationGuide(
     path = ways.walk(place, to);
   if (!path) return;
   const legs: StationGuideLeg[] = [];
-  let at = from.at,
+  // Somebody in a lift leaves it by its door.
+  const lift = ways.plan.links.find(
+    (link) =>
+      link.wing === from.wing &&
+      link.stops.some((s) => s.deck === from.deck && s.side) &&
+      crosses(from.at, from.at, link.rect),
+  );
+  let at = lift ? linkFront(lift, from.deck) : from.at,
     room = from.room,
-    axis: "x" | "y" | undefined;
+    axis: "x" | "y" | undefined,
+    arrived: WayNode | undefined;
   for (const [i, node] of path.entries()) {
     const onward = path[i + 1];
-    if (node.rooms.includes(room) || legs.length === 0) {
+    // The far end of a lift, stair or joint is where the next stretch begins, not one of its own.
+    if (node !== arrived && (node.rooms.includes(room) || legs.length === 0)) {
       const jump =
         onward &&
         node.link &&
@@ -945,11 +963,15 @@ export function stationGuide(
         points: lock
           ? lockWay(at, lock, node.at)
           : roundCircles(
-              squareWay(
-                at,
-                node.at,
-                axis,
-                node.axis,
+              roundLinks(
+                squareWay(
+                  at,
+                  node.at,
+                  axis,
+                  node.axis,
+                  ways.rooms.get(room)?.rect,
+                ),
+                linksIn(ways, room, node.deck),
                 ways.rooms.get(room)?.rect,
               ),
               roundObstacles(ways.plan, room),
@@ -960,6 +982,7 @@ export function stationGuide(
     }
     at = node.at;
     axis = node.axis;
+    arrived = undefined;
     // Into the room this node shares with the next one, or the last room.
     const target = onward ? onward.rooms : [to];
     if (node.kind === "door")
@@ -968,8 +991,8 @@ export function stationGuide(
         node.rooms.find((id) => id !== room)!;
     else if (onward && node.across.some(({ node: id }) => id === onward.id)) {
       room = onward.rooms[0];
-      // The next wing has a frame of its own.
-      if (node.kind === "joint") at = onward.at;
+      // It begins at the far end, in the frame of that wing.
+      arrived = onward;
     }
   }
   // A few steps into the room, so the line ends inside the door.
@@ -1059,6 +1082,83 @@ function squareWay(
   }
   const m = a[1] + dy / 2;
   return [a, [a[0], m], [b[0], m], b];
+}
+
+/** Free floor between the way and a stair or lift that it goes round. */
+const OFF_LINK_M = 1;
+const crosses = (
+  [ax, ay]: StationPoint,
+  [bx, by]: StationPoint,
+  [x0, y0, x1, y1]: StationRect,
+) =>
+  Math.max(ax, bx) > x0 + 0.05 &&
+  Math.min(ax, bx) < x1 - 0.05 &&
+  Math.max(ay, by) > y0 + 0.05 &&
+  Math.min(ay, by) < y1 - 0.05;
+/** The stairs and lifts that stand in a room. */
+const linksIn = ({ plan }: StationWays, room: string, deck: number) =>
+  plan.links
+    .filter((l) => l.stops.some((s) => s.room === room && s.deck === deck))
+    .map(({ rect }) => rect);
+/** The same way with square corners, but round the stairs and lifts that stand in it. */
+function roundLinks(
+  way: StationPoint[],
+  links: readonly StationRect[],
+  room?: StationRect,
+): StationPoint[] {
+  const [from, to] = [way[0]!, way.at(-1)!],
+    free = (a: StationPoint, b: StationPoint) =>
+      !links.some((rect) => crosses(a, b, rect));
+  if (!room || way.every((p, i) => !i || free(way[i - 1]!, p))) return way;
+  // Every line past a side of one of them, and of the two ends: the shortest way with few turns.
+  const lines = (i: 0 | 1) => [
+    ...new Set([
+      from[i],
+      to[i],
+      ...links
+        .flatMap((r) => [r[i]! - OFF_LINK_M, r[i + 2]! + OFF_LINK_M])
+        .filter((v) => v > room[i]! && v < room[i + 2]!),
+    ]),
+  ];
+  const TURN_M = 1.5,
+    xs = lines(0),
+    ys = lines(1);
+  interface Step {
+    at: StationPoint;
+    along?: 0 | 1;
+    cost: number;
+    before?: Step;
+  }
+  const open: Step[] = [{ at: from, cost: 0 }],
+    done = new Set<string>();
+  while (open.length) {
+    open.sort((a, b) => b.cost - a.cost);
+    const step = open.pop()!,
+      key = `${step.at}/${step.along}`;
+    if (done.has(key)) continue;
+    done.add(key);
+    if (step.at[0] === to[0] && step.at[1] === to[1]) {
+      const points: StationPoint[] = [];
+      for (let s: Step | undefined = step; s; s = s.before) points.push(s.at);
+      return points.reverse();
+    }
+    const next = (at: StationPoint, along: 0 | 1) => {
+      if (along !== step.along && free(step.at, at))
+        open.push({
+          at,
+          along,
+          cost:
+            step.cost +
+            TURN_M +
+            Math.abs(at[0] - step.at[0]) +
+            Math.abs(at[1] - step.at[1]),
+          before: step,
+        });
+    };
+    for (const x of xs) next([x, step.at[1]], 0);
+    for (const y of ys) next([step.at[0], y], 1);
+  }
+  return way;
 }
 
 /* ------------------------------------------------------------ floor lines */

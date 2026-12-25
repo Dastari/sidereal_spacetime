@@ -39,6 +39,17 @@ it("shows the ship's own order over the mark, and its own command until the answ
   helm.asked(false);
   now = 5_000;
   expect(helm.active).toBe(true);
+  // Its mark is used up where the ship was brought to it, and stays when somebody stops the flight.
+  const mark = { x: order.goalX, y: order.goalY };
+  for (const [reason, left] of [
+    ["Stopped", { scope: "s", ...mark }],
+    ["Arrived", undefined],
+  ] as const) {
+    helm.set("s", mark);
+    helm.follow("s", order);
+    helm.follow("s", { ...order, active: false, reason });
+    expect(helm.waypoint).toEqual(left);
+  }
 });
 it("tells everybody aboard where the ship flies, hits on the way and why it ended", () => {
   const line = (ship: { x: number; y: number }) =>
