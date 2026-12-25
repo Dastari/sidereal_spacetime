@@ -258,7 +258,7 @@ test("Jury Rig brings a part beside you back for a minute, once until it is repa
           componentId: component,
           catalog: catalog.revision,
           ...{ hp, maxHp: 100, state: "damaged", performance },
-          ...{ revision: 1n, updatedMicros: 0n },
+          ...{ revision: 1n, updatedMicros: 0n, vitalMicros: 0n },
         };
         if (ctx.db.shipComponentDamage.id.find(row.id))
           ctx.db.shipComponentDamage.id.update(row);
@@ -440,7 +440,7 @@ test("A pushed reactor gives more power and a pushed engine more thrust", () => 
             ...{ id, shipId: p.shipId, objectId, performance },
             ...{ hp: 1_000 * performance, maxHp: 1_000, state: "damaged" },
             ...{ componentId: "reactor.md", catalog: "ship-components-v1@4" },
-            ...{ revision: 0n, updatedMicros: 0n },
+            ...{ revision: 0n, updatedMicros: 0n, vitalMicros: 0n },
           });
         }
         for (const d of [...ctx.db.shipPowerDevice.by_ship.filter(p.shipId)])
@@ -620,6 +620,10 @@ test("Called Shot sends near hits to the marked part, and mastery frees the next
     p.operator((ctx) => {
       for (const row of [...ctx.db.shieldSector.by_ship.filter(prey)])
         ctx.db.shieldSector.key.update({ ...row, chargeHp: 0 });
+      // Long ago enough for a part that a ship cannot do without to lose more.
+      const hurt = ctx.db.shipComponentDamage.id.find(`${prey}|${id}`);
+      if (hurt)
+        ctx.db.shipComponentDamage.id.update({ ...hurt, vitalMicros: 0n });
       applyShipStrike(ctx, p.shipId, prey, at, amount, "kinetic", "test");
     });
     return damage();

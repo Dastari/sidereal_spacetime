@@ -761,6 +761,26 @@ test("own-ship components take catalogue hp minus armour and report catalogue da
   expect(componentDamageView({ db, sender: crew } as any)).toHaveLength(0);
 });
 
+test("no salvo destroys a part that the ship cannot do without at once: there is time to turn away", () => {
+  const { db, ctx } = fixture();
+  const hit = () =>
+    damageComponent(ctx, "wren", "mount:core", 1e6, true, undefined, 1, {
+      share: 1,
+      vital: true,
+    }).targetHp;
+  const start = 1_000_000_000n;
+  ctx.timestamp = { microsSinceUnixEpoch: start } as any;
+  expect(hit()).toBeCloseTo(60);
+  expect(hit()).toBeCloseTo(60);
+  ctx.timestamp = { microsSinceUnixEpoch: start + 2_000_000n } as any;
+  expect(hit()).toBeCloseTo(50);
+  ctx.timestamp = { microsSinceUnixEpoch: start + 60_000_000n } as any;
+  expect(hit()).toBeCloseTo(30);
+  expect(db.shipComponentDamage.id.find("wren|mount:core").state).not.toBe(
+    "destroyed",
+  );
+});
+
 test("component damage reaches flight fittings through the server damage producer", () => {
   const { db, ctx } = fixture();
   const shooter = db.character.id.find("pilot");

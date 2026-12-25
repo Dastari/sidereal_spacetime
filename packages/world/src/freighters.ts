@@ -649,14 +649,14 @@ function putDamage(ctx: Context, shipId: string, damage: string) {
     { parts, cells } = JSON.parse(damage) as {
       parts: Omit<
         Parameters<typeof db.shipComponentDamage.insert>[0],
-        "id" | "shipId" | "revision" | "updatedMicros"
+        "id" | "shipId" | "revision" | "updatedMicros" | "vitalMicros"
       >[];
       cells: [number, number, number, number, number][];
     },
     now = { revision: 1n, updatedMicros: nowOf(ctx) };
   for (const part of parts)
     db.shipComponentDamage.insert({
-      ...{ ...part, ...now },
+      ...{ ...part, ...now, vitalMicros: 0n },
       ...{ id: `${shipId}|${part.objectId}`, shipId },
     });
   for (const [deckIndex, vx, vy, vz, integrity] of cells)

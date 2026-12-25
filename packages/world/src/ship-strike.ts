@@ -11,6 +11,7 @@ import {
   voxelCellKey,
   voxelToMetresCenter,
 } from "@sidereal/sim/ship-voxel-damage";
+import { SHIP_FIGHT } from "@sidereal/sim/ship-fight";
 import { settleHullHit } from "@sidereal/sim/hull-holes";
 import { writeHullDamage } from "./ship-voxel-damage";
 import { resolveShipStrike } from "./ship-shields";
@@ -24,6 +25,7 @@ import { isShipLockedInTransit } from "./transit-gate";
 import { shipsActivelyDocked } from "./eva-docking";
 import { wakeShipPower } from "./ship-rest";
 import { hitInField } from "./supercruise";
+import { vitalMounts } from "./helm-damage";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 const NEVER = 0xffffffffffffffffn;
@@ -101,6 +103,7 @@ export function applyShipStrike(
     kind,
     objectId,
     outward,
+    SHIP_FIGHT.shieldShare,
   );
   const structure =
     result.physical > 0
@@ -113,8 +116,10 @@ export function applyShipStrike(
   };
   const damage =
     penetration > 0
-      ? damageComponent(ctx, victimId, objectId, penetration, false, cause)
-          .damage
+      ? damageComponent(ctx, victimId, objectId, penetration, false, cause, 1, {
+          share: SHIP_FIGHT.partShare,
+          vital: vitalMounts(other.doc).includes(objectId),
+        }).damage
       : 0;
   const core =
     damage > 0 &&
@@ -142,7 +147,7 @@ export function applyShipStrike(
           victimId,
           structure?.deckIndex ?? 0,
           structure?.centre ?? local,
-          penetration,
+          penetration * SHIP_FIGHT.partShare,
           cause,
         )
       : [];

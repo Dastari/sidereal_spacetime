@@ -252,6 +252,7 @@
     "./mount-draw": "./src/mount-draw.ts",
     "./gun-platform": "./src/gun-platform.ts",
     "./ship-defense": "./src/ship-defense.ts",
+    "./ship-fight": "./src/ship-fight.ts",
     "./manufacturing": "./src/manufacturing.ts",
     "./batch-credit": "./src/batch-credit.ts",
     "./factory": "./src/factory.ts",

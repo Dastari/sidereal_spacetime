@@ -4592,6 +4592,7 @@ export const ShipComponentDamage = __t.object("ShipComponentDamage", {
   performance: __t.f64(),
   revision: __t.u64(),
   updatedMicros: __t.u64(),
+  vitalMicros: __t.u64(),
 });
 export type ShipComponentDamage = __Infer<typeof ShipComponentDamage>;
 
