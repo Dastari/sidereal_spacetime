@@ -28,6 +28,7 @@ import {
 } from "./ship-autopilot-tables";
 import { shipRestOf, wakeShip, wakeShipAir } from "./ship-rest";
 import { rememberingRows } from "./step-memory";
+import { refreshSignals } from "./scanner-signals";
 import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
 import {
@@ -2653,7 +2654,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     const newSecond =
       (previous?.last ?? 0n) / 1_000_000n !==
       ctx.timestamp.microsSinceUnixEpoch / 1_000_000n;
-    if (newSecond) noticeForeignMotions(ctx.db);
+    const movedLately = newSecond ? noticeForeignMotions(ctx.db) : undefined;
     const legacy =
       newSecond || ctx.db.ship.count() !== ctx.db.shipWorldMotion.count();
     for (const target of legacy ? ctx.db.ship.iter() : []) {
@@ -2761,6 +2762,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     );
     if (placesResult.changed)
       shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
+    if (movedLately) refreshSignals(ctx, movedLately);
   } finally {
     restoreCaller();
   }
