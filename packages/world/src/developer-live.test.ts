@@ -366,7 +366,7 @@ describe("ships", () => {
       old = sha();
     const swapped = does({
       ...{ do: "design", kind: "ship", id },
-      design: "cw.s.patrol",
+      design: "cw.s.patrol-plan",
     });
     expect(sha()).not.toBe(old);
     expect(revision()).toBe(2n);
