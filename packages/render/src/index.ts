@@ -281,7 +281,7 @@ import { setGlowOccludingActors } from "./glow-occluders";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Camera } from "@babylonjs/core/Cameras/camera";
-import { spacePick } from "./space-pick";
+import { isMassiveRock, massiveRockAt, spacePick } from "./space-pick";
 import { createSight } from "./in-sight";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
@@ -1536,7 +1536,8 @@ async function buildWorld(
     for (const item of items)
       pick.offer("salvage:" + item.id, item.x, item.y, item.z, item.radius);
     for (const body of bodies) {
-      if (body.kind !== "asteroid") continue;
+      // Aboard, in the cut of a massive one, every click on the floor would mean the rock.
+      if (body.kind !== "asteroid" || isMassiveRock(body)) continue;
       const p = environment.bodyPosition(body.id);
       pick.offer(
         "asteroid:" + body.id,
@@ -1595,7 +1596,9 @@ async function buildWorld(
     const bodies = visibleBodies(performance.now());
     const offerBodies = (rocks: boolean, to: typeof pick) => {
       for (const body of bodies) {
-        if ((body.kind === "asteroid") !== rocks) continue;
+        // A massive one has nothing small to point at: see below.
+        if ((body.kind === "asteroid") !== rocks || isMassiveRock(body))
+          continue;
         const p = environment.bodyPosition(body.id);
         if (p)
           to.offer(
@@ -1611,6 +1614,14 @@ async function buildWorld(
     if (pick.id) return pick.id;
     // Where the click meets the plane that everybody flies in.
     const t = direction.y < 0 ? -origin.y / direction.y : 0;
+    const rock =
+      t > 0 &&
+      massiveRockAt(
+        bodies,
+        origin.x + direction.x * t + displayed.x,
+        displayed.y - (origin.z + direction.z * t),
+      );
+    if (rock) return "asteroid:" + rock.id;
     const place =
       t > 0
         ? options.sharedWorld?.placeAt?.(
@@ -1672,6 +1683,14 @@ async function buildWorld(
     if (kind === "field") return undefined;
     // Distant bodies stay on the chart without a drawn model.
     const body = bodies.find((row) => row.id === id);
+    // Massive rocks are drawn cell by cell, apart from the other bodies.
+    if (body && isMassiveRock(body))
+      return {
+        x: body.x - displayed.x,
+        y: body.height,
+        z: displayed.y - body.y,
+        radius: body.radius,
+      };
     const p = body && environment.bodyPosition(id);
     return p ? { x: p.x, y: p.y, z: p.z, radius: body.radius } : "hidden";
   }
@@ -4909,7 +4928,7 @@ async function buildWorld(
           // It may fill the picture: is the pointer over its circle? Not from the rooms: a ship in
           // its own cut lies inside the circle, and everything aboard would mean the rock.
           const at = state.interior ? undefined : spaceAtPointer();
-          if (at && Math.hypot(at.x - body.x, at.y - body.y) <= body.radius)
+          if (at && massiveRockAt([body], at.x, at.y))
             return `asteroid:${body.id}`;
           continue;
         }
