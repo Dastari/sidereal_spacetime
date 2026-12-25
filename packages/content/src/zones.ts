@@ -1,3 +1,4 @@
+import type { AreaAmbience } from "./ambience";
 import type { MapPoint } from "./system-map";
 export interface ZoneVector {
   x: number;
@@ -23,6 +24,8 @@ export interface ZoneMetadata {
   backgroundId?: string;
   feather?: number;
   priority?: number;
+  /** What space is like in it. Only what is set differs from the space around it. */
+  ambience?: AreaAmbience;
 }
 export interface MapZone extends ZoneVolume, ZoneMetadata {}
 export function newMapZone(id: string, x = 0, y = 0): MapZone {

@@ -1,3 +1,4 @@
+import type { AreaAmbience } from "./ambience";
 import type { MapZone, ZoneAnchor } from "./zones";
 import { NAMED_BODIES } from "./star-systems";
 import { SPACE_VISTAS, DEFAULT_SPACE_VISTA } from "./environment";
@@ -45,6 +46,7 @@ export interface AsteroidField extends MapPoint {
   backgroundId?: string;
   feather?: number;
   priority?: number;
+  ambience?: AreaAmbience;
   id: string;
   name: string;
   shape: AsteroidFieldShape;
@@ -124,6 +126,8 @@ export interface SystemMapDocument {
   feather?: number;
   radius: number;
   backgroundId: string;
+  /** What space is like everywhere in the system where no area says otherwise. */
+  ambience?: AreaAmbience;
   bodies: MapBody[];
   fields: AsteroidField[];
 }
