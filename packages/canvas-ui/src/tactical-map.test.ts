@@ -89,10 +89,12 @@ function open(
 ) {
   const f = kitFixture(...(size as [number, number]));
   const words: string[] = [],
+    heights = new Map<string, number>(),
     circles: number[][] = [];
   const text = f.ui.text.bind(f.ui);
   vi.spyOn(f.ui, "text").mockImplementation((...a) => {
     words.push(a[0]);
+    heights.set(a[0], a[2]);
     return text(...a);
   });
   Object.assign(f.ui.ctx, {
@@ -121,6 +123,7 @@ function open(
     chart,
     show,
     words,
+    heights,
     circles,
     menu,
   };
@@ -345,6 +348,30 @@ it("shows a station a whole star system away with its distance, and sets a cours
   clickAt(1000 - 72, 320);
   click("Set course");
   expect(courseTo).toHaveBeenCalledWith("k");
+});
+
+it("keeps the names of two places on one spot apart, and calls neither a waypoint", () => {
+  const gate = { x: 6e5, y: 5.5e5 };
+  const { show, click, heights } = open(
+    {},
+    {
+      tactical: {
+        ...tactical,
+        waypoint: gate,
+        stations: [
+          { id: "k", kind: "station", name: "Keystone", x: 0, y: 0 },
+          { id: "g", kind: "gate", name: "Far Gate", ...gate },
+          { id: "s", kind: "station", name: "Edge", x: 6e8, y: 0 },
+        ],
+      },
+    },
+  );
+  click("chart-fit");
+  const words = show();
+  expect(words).not.toContain("Waypoint");
+  expect(
+    Math.abs(heights.get("KEYSTONE")! - heights.get("FAR GATE")!),
+  ).toBeGreaterThan(30);
 });
 
 it("opens as it was left: with the ship, at a place moved to, and at the ship again in another system", () => {
