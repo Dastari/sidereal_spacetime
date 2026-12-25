@@ -9,6 +9,7 @@
 import { SenderError } from "spacetimedb/server";
 import { wakeShip } from "./ship-rest";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
+import { requireMovable } from "./own-station";
 import type world from "./index";
 import {
   berthOpensToSpace,
@@ -369,6 +370,7 @@ export function requestStationBerth(
   const request = JSON.stringify({ kind: "station_berth_request", ...args });
   if (checkReceipt(ctx, actor.id, args.operationId, request)) return;
   if (isShipLockedInTransit(ctx.db, shipId)) fail(GATE_HOLD_TEXT);
+  requireMovable(ctx.db, shipId);
   const host = ctx.db.stationPlanHost.stationId.find(args.stationId);
   const plan = host && planOf(ctx.db, host);
   if (!host || !plan || !stationKnownTo(ctx.db, host, ctx.sender))

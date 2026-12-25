@@ -155,6 +155,8 @@ export function drawShopYard(
     readonly asking: string;
     readonly ask: (id: string) => void;
     readonly buy: (id: string, price: number) => void;
+    /** Drawn above the ships. Returns its height. */
+    readonly top?: (r: Rect) => number;
   },
 ): number {
   const w = Math.max(120, r.w - PAD * 2),
@@ -176,6 +178,7 @@ export function drawShopYard(
   );
   let y = intro.length * 19;
   y += 10;
+  if (p.top) y += p.top({ ...r, y: r.y + y }) + 10;
   if (p.own?.length)
     y += drawOwnShips(ui, { ...r, y: r.y + y }, p.own, {
       ...{ block: p.block, pending: p.pending, selling: p.selling },

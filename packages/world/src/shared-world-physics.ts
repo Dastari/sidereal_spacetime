@@ -467,6 +467,8 @@ export function stepSharedWorld(
     hullForShip?(shipId: string): EvaShipModel | undefined;
     /** A jump gate has it in its light: it meets nothing. */
     untouchable?(shipId: string): boolean;
+    /** Stations that players own never move: they are no ships of the step, but `fixedBodies`. */
+    anchored?(shipId: string): boolean;
     /** Unmanned platforms only. They accept no helm or transit control. */
     stationKeeping?(shipId: string): StationBerth | undefined;
     /** Stations and nearby procedural field rocks: bodies that never move and are never written back. */
@@ -701,6 +703,7 @@ export function stepSharedWorld(
       : Boolean(ctx.db.ship.id.find(ship.shipId));
     if (ship.systemId !== systemId || !shipExists)
       return rejectIsland("invalid-system-ship");
+    if (hooks.anchored?.(ship.shipId)) continue;
     const rest = shipRestOf(ctx.db, ship.shipId);
     const flightDirty =
       hasFlightDirty && Boolean(flightDirtyTable!.shipId.find(ship.shipId));

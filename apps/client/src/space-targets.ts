@@ -88,6 +88,11 @@ export function readTargetId(key: string | undefined) {
   return found ? { kind: found[1], id: key.slice(found[0].length) } : undefined;
 }
 
+/** A station that a player owns. It is a vessel like a ship; only it stays, and everybody knows of it at
+ * any distance. */
+const ownedStation = (db: Db, id: string) =>
+  db.visibleOwnStations?.shipId.find(id);
+
 /** A field is where its rocks begin, seen from the ship. */
 const nearestEdge = (field: ChartedField, from: Point): Point => {
   let best: Point = { x: field.at[0], y: field.at[1] },
@@ -123,7 +128,10 @@ export function targetAt(
   switch (kind) {
     case "ship": {
       const row = db.visibleShipMotion.shipId.find(id);
-      return row && row.systemId === systemId && id !== shipId
+      if (id === shipId) return;
+      const own = ownedStation(db, id);
+      if (own) return own.systemId === systemId ? still(own, 18) : undefined;
+      return row && row.systemId === systemId
         ? { ...still(row, 12), vx: row.vx, vy: row.vy }
         : undefined;
     }
@@ -251,7 +259,12 @@ export function listTargets(
           : 2;
   return [
     ...near([
-      ...[...db.visibleShipMotion.iter()].map((r) => "space:ship:" + r.shipId),
+      ...new Set(
+        [
+          ...db.visibleShipMotion.iter(),
+          ...(db.visibleOwnStations?.iter() ?? []),
+        ].map((r) => "space:ship:" + r.shipId),
+      ),
       ...[...db.visibleTransitGates.iter()].map(
         (r) => "space:gate:" + r.gateId,
       ),
@@ -455,6 +468,18 @@ export function targetDetails(
           look?.publishedExteriorAssetId === "prefab:fed.s.sentinel",
         prefab = look && prefabIdOfExterior(look.publishedExteriorAssetId),
         type = prefab ? prefabById(prefab, look.appearanceRevision) : undefined;
+      const own = ownedStation(db, id);
+      if (own)
+        return card({
+          name: own.name,
+          category: "Player's station",
+          stats: stats([
+            ["Owner", own.mine ? "You" : own.ownerName],
+            ["Size", "Small, 33 × 24 m"],
+            ["Locks", "2, for one ship each"],
+          ]),
+          vitals: contactVitals(key, intel),
+        });
       return card({
         ...contactPanel(
           key,
@@ -673,7 +698,11 @@ const GATE_TONE = {
 export const FLY = "fly",
   STOP_FLIGHT = "stop-flight",
   GATE_OPEN = "gate-open",
-  GATE_STOP = "gate-stop";
+  GATE_STOP = "gate-stop",
+  DOCK_LOCK = "dock-lock",
+  STATION_GUESTS = "station-guests";
+/** So near, a station of a player takes a ship to its lock (the server has the same number). */
+const LOCK_CALL_M = 3_000;
 
 function gateRows(gate: GateState): ActionTipRow[] {
   const { command, text } = gate;
@@ -718,7 +747,24 @@ export function targetView(
       rows.push(...gateRows(gate));
     }
   }
-  if (target.kind === "ship") {
+  const own = target.kind === "ship" ? ownedStation(db, target.id) : undefined;
+  if (own) {
+    chip = own.mine
+      ? { text: "Yours", tone: "success" }
+      : own.welcome
+        ? { text: "You may enter", tone: "success" }
+        : { text: "No pass", tone: "warning" };
+    if (!own.welcome)
+      note = `It belongs to ${own.ownerName}, who has not let you in.`;
+    const m = Math.hypot(own.x - from.x, own.y - from.y);
+    if (helm && own.welcome && !input.held && m <= LOCK_CALL_M)
+      rows.push({
+        ...{ id: DOCK_LOCK, label: "Dock for me", allowed: input.canFly },
+        why: input.canFly ? undefined : "The autopilot is not ready",
+      });
+    if (own.mine)
+      rows.push({ id: STATION_GUESTS, label: "Who may enter", allowed: true });
+  } else if (target.kind === "ship") {
     const row = db.ownScannerContacts.shipId.find(target.id),
       iff = row?.sourceId === from.shipId ? row : undefined;
     if (iff)

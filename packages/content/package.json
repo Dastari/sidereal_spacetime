@@ -51,6 +51,7 @@
     "./shop-economy": "./src/shop-economy.ts",
     "./shop-metal": "./src/shop-metal.ts",
     "./yard-ships": "./src/yard-ships.ts",
+    "./own-station": "./src/own-station.ts",
     "./shop-works": "./src/shop-works.ts",
     "./station-workshops": "./src/station-workshops.ts",
     "./station-shop-pieces": "./src/station-shop-pieces.ts",

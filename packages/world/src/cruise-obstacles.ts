@@ -6,6 +6,7 @@ import { gateRadiusM } from "@sidereal/sim/jump-gate";
 import { stationHullModel } from "@sidereal/sim/station-hull";
 import { massiveFieldRocksAlong } from "./asteroid-fields";
 import type world from "./index";
+import { ownStationRadiusM, ownStationsIn } from "./own-station";
 import { poseOf, stationKnownTo } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
 import { knownGates, lookOf } from "./transit-gate";
@@ -42,6 +43,8 @@ export function cruiseObstacles(
       stationKnownTo(db, host, owner) && stationStructureFor(db, host);
     if (station) add(poseOf(host), stationHullModel(station).radiusM);
   }
+  for (const { shipId, motion } of ownStationsIn(db, systemId))
+    if (inReach(motion)) add(motion, ownStationRadiusM(db, shipId));
   for (const gate of knownGates(db, systemId, owner, inReach))
     add(gate, gateRadiusM(lookOf(gate)));
   const to = {

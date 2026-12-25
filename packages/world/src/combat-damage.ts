@@ -83,6 +83,7 @@ import { isShipCrew } from "./ship-crew-access";
 import { activeCharacterFor } from "./active-character";
 import { isQuantumTankPart } from "@sidereal/content/jump-parts";
 import { interruptJumpDriveOnHit, spillQuantumFuel } from "./gate-hold";
+import { leastHealth } from "./own-station";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { noteShipWounds } from "./ship-wounds";
@@ -580,7 +581,10 @@ export function damageComponent(
   const before = row?.hp ?? maxHp;
   const platform = !!ctx.db.defensePlatform?.shipId.find(shipId);
   const hp = Math.max(
-    0,
+    Math.min(
+      before,
+      leastHealth(ctx.db, shipId, { id: mount.component, hp: maxHp }),
+    ),
     before -
       componentHitDamage(damage, definition.integrity.armor, armorMultiplier) *
         (platform ? GUN_PLATFORM.damageShare : 1),

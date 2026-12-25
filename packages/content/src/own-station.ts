@@ -1,0 +1,23 @@
+/**
+ * The station that a player can own (owner's decision 2026-12-26): a finished one, bought from the
+ * yard, one for each character. The numbers are proposals.
+ */
+export const OWN_STATION = {
+  prefabId: "fed.l.own-station",
+  /**
+   * Its parts that shops sell and its hull cost 146,000 credits one by one, and the dearest ship 58,820.
+   * With patrols at some 2,400 credits an hour it is about 60 hours of flying, as much as the largest
+   * hull plan.
+   */
+  credits: 150_000,
+  /** The hull plan that its size needs, as for every ship. */
+  plan: "L",
+  /** Free space between it and every station, jump gate and depot (m). */
+  clearM: 1000,
+  /** As far from the station that sells it as the tugs bring it (m). */
+  farM: 20_000,
+  /** People whom the owner can let in. */
+  guests: 8,
+  /** What cannot break falls no lower than this share of its health. */
+  holdsShare: 0.4,
+} as const;

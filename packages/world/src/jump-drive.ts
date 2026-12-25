@@ -69,6 +69,7 @@ import {
   type QuantumTankSize,
 } from "@sidereal/sim/jump-drive";
 import { ABILITY_RULES } from "@sidereal/content/progression";
+import { requireMovable } from "./own-station";
 import type world from "./index";
 import { PARTING_SHOT, chosen } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
@@ -797,6 +798,7 @@ export function startShipJump(
   if (!isAuthorizedActivePilot(ctx, actor.id, args.shipId)) {
     fail("Active occupied control station required to start the jump drive");
   }
+  requireMovable(ctx.db, args.shipId);
 
   const motion = shipMotionOf(ctx.db, args.shipId);
   if (!motion) fail("Ship motion state not found");

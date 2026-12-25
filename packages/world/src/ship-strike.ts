@@ -16,6 +16,7 @@ import { writeHullDamage } from "./ship-voxel-damage";
 import { resolveShipStrike } from "./ship-shields";
 import { calledPart, calledPartBroke } from "./ability-state";
 import { damageComponent } from "./combat-damage";
+import { isOwnStation } from "./own-station";
 import { isShipLost } from "./ship-lost";
 import { damageShipFactoryMachinesAtImpact } from "./factory-lines";
 import { shipPrefabBinding } from "./ship-logic";
@@ -105,7 +106,8 @@ export function applyShipStrike(
     outward,
   );
   const structure =
-    result.physical > 0
+    // The hull of a player's station is as solid as that of the big ones.
+    result.physical > 0 && !isOwnStation(ctx.db, victimId)
       ? strikeHull(ctx, victimId, other, local, result.physical, outward)
       : undefined;
   const penetration = structure?.penetration ?? result.physical;
@@ -138,7 +140,7 @@ export function applyShipStrike(
   )
     calledPartBroke(ctx, called.characterId);
   const machineHits =
-    penetration > 0
+    penetration > 0 && !isOwnStation(ctx.db, victimId)
       ? damageShipFactoryMachinesAtImpact(
           ctx,
           victimId,

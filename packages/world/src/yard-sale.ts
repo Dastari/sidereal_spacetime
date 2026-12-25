@@ -138,7 +138,8 @@ function saleProblem(
   return undefined;
 }
 
-function used({ db }: Reader, shipId: string) {
+/** A vessel as the yard counts it: its design, and what its material and whole parts are worth. */
+export function used({ db }: Reader, shipId: string) {
   const binding = shipPrefabBinding(db, shipId);
   return (
     binding && {
@@ -229,14 +230,7 @@ export function sellShipToYard(
   const { rows } = shipRows(ctx, shipId);
   forgetMoments(ctx, shipId);
   takeRows(ctx, `ship-sell:${shipId}`, rows);
-  for (const { id } of binding.doc.mounts) {
-    const slot = mountSlotKey(shipId, id);
-    db.shipReserve.key.delete(slot);
-    db.shipWeaponCycle.key.delete(slot);
-    db.shipWeaponCharge.key.delete(`${shipId}/${id}`);
-    for (const { key } of [...db.shipAmmoSpent.by_slot.filter(slot)])
-      db.shipAmmoSpent.key.delete(key);
-  }
+  wipeMounts(ctx, shipId, binding);
 
   moveStock(ctx, stationId, {
     kind: "ship-sell",
@@ -270,10 +264,26 @@ export function sellShipToYard(
   });
 }
 
+/** What is kept about the guns of a vessel that is gone. */
+export function wipeMounts(
+  { db }: Context,
+  shipId: string,
+  { doc }: NonNullable<ReturnType<typeof used>>["binding"],
+) {
+  for (const { id } of doc.mounts) {
+    const slot = mountSlotKey(shipId, id);
+    db.shipReserve.key.delete(slot);
+    db.shipWeaponCycle.key.delete(slot);
+    db.shipWeaponCharge.key.delete(`${shipId}/${id}`);
+    for (const { key } of [...db.shipAmmoSpent.by_slot.filter(slot)])
+      db.shipAmmoSpent.key.delete(key);
+  }
+}
+
 /** What the yard does not pay for because it is not of the ship: it waits at the Freight exchange. That
  * is what lies in the guns, magazines and drone bays, covers, the material of lines that the owner laid,
  * and parts they put on a mount frame. Only fuel and charge go along. */
-function ownGoodsOn(
+export function ownGoodsOn(
   ctx: Context,
   shipId: string,
   { doc, catalog }: NonNullable<ReturnType<typeof used>>["binding"],

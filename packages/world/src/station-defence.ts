@@ -34,6 +34,7 @@ import {
   wingToStation,
 } from "@sidereal/sim/station-structure";
 import type world from "./index";
+import { isOwnStation } from "./own-station";
 import { activeCharacterFor } from "./active-character";
 import { berthClaimOf, isShipClamped } from "./station-berths";
 import { poseOf, stationKnownTo, visibleStations } from "./station-plan-host";
@@ -202,6 +203,8 @@ function stationStruck({ db }: Context, contactId: string) {
     return { stationId: contactId.slice(PREFIX.length), struck: "" };
   if (isShipClamped(db, contactId))
     return { stationId: berthClaimOf(db, contactId)!.stationId, struck: "" };
+  // A player's own station speaks with the same patience.
+  if (isOwnStation(db, contactId)) return { stationId: contactId, struck: "" };
   const supply = db.freighter?.shipId.find(contactId);
   if (supply && supply.stage !== "beaten")
     return { stationId: supply.stationId, struck: "supply ship" };
@@ -232,8 +235,11 @@ export function noteStationHit(
     db.patrolShip?.shipId.find(shipId)
   )
     return;
+  const own = isOwnStation(db, stationId);
+  if (own && db.ship.id.find(stationId)?.owner.isEqual(owner)) return;
   // Everybody knows a depot in open space. It has words, but no guns.
   if (
+    !own &&
     !DEPOT_IDS.has(stationId) &&
     (!host || host.stage === "off" || !stationKnownTo(db, host, owner))
   )

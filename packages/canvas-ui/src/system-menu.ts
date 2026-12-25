@@ -52,6 +52,7 @@ const serviceIcons: Readonly<Record<string, KitIcon>> = {
   "build-line": "split",
   atmosphere: "life-support",
   "eva-links": "dock",
+  "own-station": "home",
   "eva-suit": "suit",
   "test-ships": "fighter",
   training: "crosshair",

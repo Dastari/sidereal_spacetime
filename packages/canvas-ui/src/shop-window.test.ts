@@ -5,7 +5,7 @@ import {
 } from "@sidereal/content/inventory";
 import { hullPlanProgress } from "@sidereal/sim/hull-plans";
 import { kitFixture } from "./kit/test-fixture";
-import { sampleShop } from "./shop-gallery";
+import { SAMPLE_OWN_STATION, sampleShop } from "./shop-gallery";
 import { createKioskWindow } from "./shop-kiosk";
 import { affordable, buyBlock, type ShopView } from "./shop-parts";
 import { compareItems } from "./item-compare";
@@ -197,6 +197,56 @@ it("asks once more before it buys a ship, and says what the next one waits for",
   f.click("shop-own-x");
   f.click("shop-own-sell-x");
   expect(sellShip).toHaveBeenCalledWith("x", 12_630);
+});
+
+it("sells a station only at a free place, with a name, on the second press", () => {
+  const buy = vi.fn(),
+    sell = vi.fn();
+  for (const size of [
+    [1280, 800],
+    [390, 780],
+  ] as [number, number][]) {
+    buy.mockClear();
+    const f = open("ship-hall", size, {
+      ...{ yard: [], balance: 200_000, ownStation: SAMPLE_OWN_STATION },
+    });
+    Object.assign(f.actions, { ownStation: { buy, sell } });
+    f.click("shop-mode-ships");
+    f.paint();
+    f.click("own-station-place");
+    f.paint();
+    // A free place is chosen already.
+    f.click("own-station-buy");
+    expect(buy).not.toHaveBeenCalled();
+    f.paint();
+    f.click("own-station-buy");
+    const [order, price] = buy.mock.calls[0]!;
+    expect(price).toBe(SAMPLE_OWN_STATION.price);
+    expect(order).toMatchObject({ name: "Shamiani", theme: "federation" });
+    expect(Math.hypot(order.x, order.y)).toBeGreaterThan(1_150);
+  }
+  // The middle of the map is the yard itself.
+  const f = open("ship-hall", [1280, 800], {
+    ...{ yard: [], balance: 200_000, ownStation: SAMPLE_OWN_STATION },
+  });
+  Object.assign(f.actions, { ownStation: { buy, sell } });
+  f.click("shop-mode-ships");
+  f.click("own-station-place");
+  f.paint();
+  const { rect, action } = f.find("own-station-map-plot");
+  action?.({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 } as never);
+  f.paint();
+  expect(f.find("own-station-buy").disabled).toBe(true);
+  // Who has one sees that one, and sells it with a second button.
+  f.state.ownStation = {
+    ...SAMPLE_OWN_STATION,
+    own: { name: "Home", pays: 68_000 },
+  };
+  f.paint();
+  f.click("own-station-ask");
+  f.paint();
+  f.click("own-station-sell");
+  expect(sell).toHaveBeenCalledWith(68_000);
 });
 
 it("goes on with the next quality when the last common one was bought", () => {

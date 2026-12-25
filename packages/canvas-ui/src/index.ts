@@ -3231,6 +3231,8 @@ export function createGameUI(
                     ? "station"
                     : d.kind === "gate"
                       ? "jump-gate"
+                      : d.kind === "owned"
+                        ? "home"
                       : "planet",
                 // Here a ship can dock.
                 trailingIcon: d.kind === "station" ? "star" : undefined,

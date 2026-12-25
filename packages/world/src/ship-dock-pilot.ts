@@ -39,7 +39,7 @@ import { poseOf } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
-type Definition = Required<
+export type Definition = Required<
   Pick<
     ReturnType<typeof resolveShipFlightDefinition>,
     "mass" | "envelope" | "speed"
@@ -61,6 +61,11 @@ export function berthAhead(ctx: Context, shipId: string) {
   return { ...way, claim, x: goalX, y: goalY };
 }
 type Way = NonNullable<ReturnType<typeof wayAt>>;
+/** A way at something that stands still, which need not be a station with docking control. */
+interface Run {
+  readonly host: Parameters<typeof poseOf>[0];
+  readonly run: DockRun;
+}
 /** The way between this berth and the turning point in front of it, for this ship. */
 function wayAt(
   ctx: Context,
@@ -87,9 +92,10 @@ export function berthBehind(ctx: Context, shipId: string) {
  * room, which the way leaves free. */
 function inTheWay(
   ctx: Context,
-  { host, run }: Way,
+  { host, run }: Run,
   ship: ShipMotionRow,
   solid: readonly RouteObstacle[],
+  ignore?: (shipId: string) => boolean,
 ) {
   const found = [...solid];
   let seen = 0;
@@ -98,7 +104,8 @@ function inTheWay(
     if (
       other.shipId === ship.shipId ||
       Math.hypot(other.x - ship.x, other.y - ship.y) > AHEAD_M * 2 ||
-      berthHoldsShip(berthClaimOf(ctx.db, other.shipId)?.phase ?? "")
+      berthHoldsShip(berthClaimOf(ctx.db, other.shipId)?.phase ?? "") ||
+      ignore?.(other.shipId)
     )
       continue;
     const theirs = shipPrefabBinding(ctx.db, other.shipId)?.eva.radiusM ?? 30;
@@ -165,6 +172,30 @@ export function dockSteering(
   }
   return asked(ahead, ship, motion, definition, command, waits);
 }
+/** The same to any place with a way of its own, without the berths of a big station. */
+export function flyRun(
+  ctx: Context,
+  way: Run,
+  ship: ShipMotionRow,
+  definition: Definition,
+  solid: readonly RouteObstacle[],
+  by: {
+    readonly command: typeof dockCommand;
+    readonly ignore: (shipId: string) => boolean;
+  },
+) {
+  const { motion, at, obstacles } = sightOf(
+    ...([ctx, way, ship, definition, solid, by.ignore] as const),
+  );
+  let command = by.command(way.run, motion, definition.envelope),
+    waits = blocked(at, command.to, obstacles);
+  if (waits && command.stage !== "in" && command.stage !== "out") {
+    const leg = aroundIt(way.run, at, command.to, obstacles);
+    if (leg) command = by.command(way.run, motion, definition.envelope, leg);
+    waits = !leg;
+  }
+  return asked(way, ship, motion, definition, command, waits);
+}
 /** The same on the way out. Undefined: the station or its berth is gone. */
 export function undockSteering(
   ctx: Context,
@@ -187,19 +218,20 @@ export function undockSteering(
 /** The ship and what is near its way, in the station frame. */
 function sightOf(
   ctx: Context,
-  way: Way,
+  way: Run,
   ship: ShipMotionRow,
   definition: Definition,
   solid: readonly RouteObstacle[],
+  ignore?: (shipId: string) => boolean,
 ) {
   const { vx, vy } = toCenterOfMassMotion(ship, definition.mass),
     motion = motionInStation(poseOf(way.host), { ...ship, vx, vy }),
     at: StationPoint = [motion.x, motion.y];
-  return { motion, at, obstacles: inTheWay(ctx, way, ship, solid) };
+  return { motion, at, obstacles: inTheWay(ctx, way, ship, solid, ignore) };
 }
 /** What the physics gets: a velocity and a heading in the world. */
 function asked(
-  { host }: Way,
+  { host }: Run,
   ship: ShipMotionRow,
   motion: ReturnType<typeof motionInStation>,
   definition: Definition,

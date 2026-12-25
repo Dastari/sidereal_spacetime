@@ -1,3 +1,5 @@
+import { OWN_STATION } from "@sidereal/content/own-station";
+import type { OwnStationView } from "./shop-own-station";
 import {
   INVENTORY_DEFINITIONS,
   inventoryDefinition,
@@ -43,6 +45,33 @@ const worn = (
   rotated: false,
 });
 /** A shop with local stock and money. Nothing here reaches the game. */
+const SAMPLE_YARD_SHIP = {
+  ...{ id: "a", name: "Curlew", about: "Shuttle, 8 × 5 m, Orion Crest" },
+  ...{ price: 1_900, stock: 1, built: 0, waitsFor: [] },
+};
+export const SAMPLE_OWN_STATION: OwnStationView = {
+  design: "Shamiani",
+  price: OWN_STATION.credits,
+  about:
+    "A small station that is yours, 33 × 24 m. Tugs bring it to the place that you choose, and there it stays.",
+  offers: [
+    "Two locks for ships, and a cargo door 6 m wide",
+    "Storage, a cargo grid, a workshop and a hall for production lines",
+    "You decide who comes in and who uses what is in it",
+    "Its shields and guns answer an attack. Others cannot destroy it",
+  ],
+  yard: { x: 0, y: 0, name: "Keystone" },
+  blocks: [
+    { x: 0, y: 0, name: "Keystone", radiusM: 1_150 },
+    { x: 5_200, y: 3_400, name: "Jump gate", radiusM: 1_300 },
+    { x: -7_000, y: -2_500, name: "Tumbe", radiusM: 1_100 },
+  ],
+  colours: [
+    { id: "federation", label: "Orion Crest", color: "#cccccf" },
+    { id: "riftjack", label: "Riftjack Raiders", color: "#a5502a" },
+    { id: "industrial", label: "Windarra Industrial", color: "#d9a02e" },
+  ],
+};
 export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
   const shop = STATION_SHOPS.find(({ id }) => id === shopId)!;
   const hall = showroomOffers(shop);
@@ -528,6 +557,27 @@ export const pages: readonly KitPage[] = [
       window.showShips();
       return window.paint;
     },
+  ),
+  // A station of one's own: the card, and the map with its places.
+  ...[false, true].map((map) =>
+    page(
+      map ? "own-station-map" : "own-station",
+      map ? "Place for a station" : "A station of your own",
+      () => ({ w: 980, h: 620 }),
+      (ui) => {
+        const { view, actions } = sampleShop(ui, "ship-hall");
+        const window = createShopWindow(
+          () => ({
+            ...{ ...view(), yard: [SAMPLE_YARD_SHIP], balance: 200_000 },
+            ownStation: SAMPLE_OWN_STATION,
+          }),
+          { ...actions, ownStation: { buy: () => ui.invalidate() } },
+        );
+        window.showShips();
+        if (map) window.showOwnStation(ui);
+        return window.paint;
+      },
+    ),
   ),
   page("parts", "Ship part shop", () => ({ w: 980, h: 640 }), full("engines")),
   page(

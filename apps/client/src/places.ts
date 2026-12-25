@@ -38,6 +38,10 @@ type GateRow = Point & {
 export interface PlaceRows {
   stations: Iterable<StationRow>;
   gates: Iterable<GateRow>;
+  /** Stations that players own. */
+  owned?: Iterable<
+    Point & { shipId: string; systemId: string; name: string; mine: boolean }
+  >;
 }
 
 /** Outside the lanes, and near enough to ask for a berth. */
@@ -71,7 +75,7 @@ export function middleOf(
 }
 
 export function placesOf(
-  { stations, gates }: PlaceRows,
+  { stations, gates, owned = [] }: PlaceRows,
   systemId: string,
 ): ChartStation[] {
   return [
@@ -94,6 +98,12 @@ export function placesOf(
         kind: "gate" as const,
         x,
         y,
+      })),
+    ...[...owned]
+      .filter((row) => row.systemId === systemId)
+      .map(({ shipId: id, name, mine, x, y }) => ({
+        ...{ id, name, mine, x, y },
+        kind: "owned" as const,
       })),
   ];
 }
@@ -118,6 +128,8 @@ export const goalPlaces = (rows: PlaceRows, systemId: string) => {
 /** Half the size of a ship, and the free space that the autopilot likes to leave. More than the server
  * asks for, so that it takes the point as it is. */
 const SHIP_ROOM_M = 180;
+/** Beside a small station of a player, from where it can take the ship to its lock. */
+const OWNED_STOP_M = 250;
 /** The free point to stop at on the way to something at `to`. The server has the same rule, but it only
  * knows the goal: beside a gate it could choose the wrong side. */
 export function stopBeside(
@@ -157,6 +169,17 @@ export function courseTo(
     // The server flies round the gate and up its middle.
     const wait = gateWait(gate, look);
     return Math.hypot(ship.x - wait.x, ship.y - wait.y) < 12 ? undefined : wait;
+  }
+  const own = [...(rows.owned ?? [])].find((row) => row.shipId === id);
+  if (own) {
+    const away = Math.hypot(ship.x - own.x, ship.y - own.y),
+      share = OWNED_STOP_M / away;
+    return away <= OWNED_STOP_M + 50
+      ? undefined
+      : {
+          x: own.x + (ship.x - own.x) * share,
+          y: own.y + (ship.y - own.y) * share,
+        };
   }
   const station = stations.find((row) => row.stationId === id),
     plan = station && planOf(station);

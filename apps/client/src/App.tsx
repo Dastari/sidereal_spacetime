@@ -3,6 +3,7 @@ import { contactVitals, observeIntel, targetIntel } from "./space-selection";
 import {
   FLY,
   commsContacts,
+  DOCK_LOCK,
   GATE_OPEN,
   GATE_STOP,
   attackers,
@@ -11,6 +12,7 @@ import {
   placeSphere,
   readTargetId,
   stepTarget,
+  STATION_GUESTS,
   STOP_FLIGHT,
   targetAt,
   targetCourse,
@@ -24,6 +26,7 @@ import {
 import { createHelmTap, FIGHT_RANGE_M } from "./helm-tap";
 import { flushSync } from "react-dom";
 import { chartView } from "./chart-view";
+import { openOwnStationService, ownStationHere } from "./own-station-service";
 import { courseTo, goalPlaces, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
@@ -1134,6 +1137,12 @@ export default function App({
             closeServicePanel,
             invalidate,
             deck,
+          );
+        case "own-station":
+          return openOwnStationService(
+            connection,
+            closeServicePanel,
+            invalidate,
           );
         case "atmosphere":
           return openAtmosphereService(
@@ -2711,6 +2720,9 @@ export default function App({
         ...(actor?.shipId
           ? [{ id: "eva-links", label: "Docking & rescue" }]
           : []),
+        ...(ready && c && ownStationHere(c.db)
+          ? [{ id: "own-station", label: "Your station" }]
+          : []),
         ...(evaSuitRow ? [{ id: "eva-suit", label: "EVA suit" }] : []),
         ...(testShips !== undefined
           ? [{ id: "test-ships", label: `Shipyard test ships (${testShips})` }]
@@ -2735,7 +2747,11 @@ export default function App({
           evaShipPose,
           [
             ...goalPlaces(
-              { stations: stationRows, gates: c.db.visibleTransitGates.iter() },
+              {
+                stations: stationRows,
+                gates: c.db.visibleTransitGates.iter(),
+                owned: c.db.visibleOwnStations.iter(),
+              },
               sharedAdmission?.systemId ?? "",
             ),
             ...(job?.name ? [job] : []),
@@ -3094,6 +3110,7 @@ export default function App({
               {
                 stations: stationRows,
                 gates: c?.db.visibleTransitGates.iter() ?? [],
+                owned: c?.db.visibleOwnStations.iter(),
               },
               sharedAdmission.systemId,
             ),
@@ -4079,7 +4096,7 @@ export default function App({
   };
   /** Only from the helm: the server flies there from now on, or lets go. */
   const orderAutopilot = (
-    goal?: { x: number; y: number } | "berth" | "out",
+    goal?: { x: number; y: number } | "berth" | "out" | { stationId: string },
   ) => {
     const conn = connection.current,
       control = movementControl.current;
@@ -4087,7 +4104,9 @@ export default function App({
       !conn?.isActive ||
       !control?.canSend(conn) ||
       !live.current.helmIdentity ||
-      (typeof goal === "object" && !live.current.cruiseRelation)
+      (typeof goal === "object" &&
+        "x" in goal &&
+        !live.current.cruiseRelation)
     )
       return;
     cruise.cancel();
@@ -4100,6 +4119,8 @@ export default function App({
         ? conn.reducers.dockShipAutopilot({ sequence })
         : goal === "out"
           ? conn.reducers.undockShipAutopilot({ sequence, operationId })
+          : goal && "stationId" in goal
+            ? conn.reducers.dockAtOwnStation({ ...goal, sequence })
           : goal
             ? conn.reducers.startShipAutopilot({
                 ...{ goalX: goal.x, goalY: goal.y, sequence },
@@ -5134,6 +5155,10 @@ export default function App({
       }
       case STOP_FLIGHT:
         return orderAutopilot();
+      case DOCK_LOCK:
+        return orderAutopilot({ stationId: key.slice("space:ship:".length) });
+      case STATION_GUESTS:
+        return openServicePanel("own-station");
       case GATE_OPEN:
       case GATE_STOP:
         return gateCommand(
@@ -5670,6 +5695,7 @@ export default function App({
                             {
                               stations: db.visibleStations.iter(),
                               gates: db.visibleTransitGates.iter(),
+                              owned: db.visibleOwnStations.iter(),
                             },
                             to,
                             ship,
@@ -5696,6 +5722,9 @@ export default function App({
                     const { db } = conn;
                     return [...db.ownScannerContacts.iter()].flatMap((row) => {
                       if (row.sourceId !== ship.id || row.shipId === ship.id)
+                        return [];
+                      // It has a mark of its own.
+                      if (db.visibleOwnStations.shipId.find(row.shipId))
                         return [];
                       const pose = db.visibleShipMotion.shipId.find(row.shipId);
                       if (!pose || pose.systemId !== nav.systemId) return [];

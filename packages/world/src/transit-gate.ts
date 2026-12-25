@@ -34,6 +34,7 @@ import { systemTick } from "./world-clock";
 import { saveShipMotion } from "./ship-place";
 import { leaveWake } from "./ship-wake";
 import { wakeShip } from "./ship-rest";
+import { requireMovable } from "./own-station";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import {
@@ -238,7 +239,7 @@ const durationsOf = (structure: StructureRow, look: GateLook) =>
     y: structure.destinationY,
   });
 /** Whoever may know its solid parts may know the gate: their stage decides (#490). */
-function gateKnownTo(
+export function gateKnownTo(
   db: Pick<ReadContext["db"], "stationPlanHost" | "stationTester">,
   structure: StructureRow,
   look: GateLook | undefined,
@@ -1751,6 +1752,7 @@ export function requestShipTransit(
   if (!isAuthorizedActivePilot(ctx, actor.id, args.shipId)) {
     fail("Active occupied control station required to initiate ship transit");
   }
+  requireMovable(ctx.db, args.shipId);
 
   const admission = ctx.db.worldAdmission.characterId.find(actor.id);
   if (

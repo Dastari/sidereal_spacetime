@@ -1,0 +1,53 @@
+import { table, t } from "spacetimedb/server";
+
+/** Which vessels are stations that a player owns. Such a vessel never moves; where it stands is its
+ * motion row, whose it is its access row. One for each character. */
+export const ownStation = table(
+  { name: "own_station", public: false },
+  {
+    shipId: t.string().primaryKey(),
+    characterId: t.string().unique(),
+    /** As they were called when they bought it. Here, so that the map does not follow every step of them. */
+    ownerName: t.string(),
+    /** The station that sold it, which also takes it back. */
+    soldBy: t.string(),
+    createdMicros: t.i64(),
+  },
+);
+/** For the map and the target window of everybody who plays: a station is no secret. */
+export const visibleOwnStationProjection = t.row("VisibleOwnStation", {
+  shipId: t.string().primaryKey(),
+  name: t.string(),
+  ownerName: t.string(),
+  systemId: t.string(),
+  x: t.f64(),
+  y: t.f64(),
+  heading: t.f64(),
+  mine: t.bool(),
+  /** The owner has let the caller in. */
+  welcome: t.bool(),
+});
+/** Whom the owner has let in. Only the owner sees them. */
+export const ownStationGuestProjection = t.row("OwnStationGuest", {
+  characterId: t.string().primaryKey(),
+  name: t.string(),
+  /** May also use the storages and machines. */
+  uses: t.bool(),
+});
+/** What the counter of the yard says about a station of one's own. */
+export const ownStationOfferProjection = t.row("OwnStationOffer", {
+  stationId: t.string().primaryKey(),
+  systemId: t.string(),
+  /** Where the yard stands. */
+  x: t.f64(),
+  y: t.f64(),
+  /** JSON list of what a new station keeps away from (`StationBlock`). */
+  blocksJson: t.string(),
+  /** Why the caller cannot buy one now. */
+  refusal: t.string(),
+  /** Their own, when they have one, and what the yard pays for it now. */
+  ownId: t.string(),
+  pays: t.u64(),
+  /** Why it is not taken back now. */
+  saleRefusal: t.string(),
+});

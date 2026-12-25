@@ -28,6 +28,7 @@
     "./training-retry": "./src/training-retry.ts",
     "./service-window": "./src/service-window.ts",
     "./shop-parts": "./src/shop-parts.ts",
+    "./shop-own-station": "./src/shop-own-station.ts",
     "./shop-trade": "./src/shop-trade.ts",
     "./shop-window": "./src/shop-window.ts",
     "./shop-kiosk": "./src/shop-kiosk.ts",

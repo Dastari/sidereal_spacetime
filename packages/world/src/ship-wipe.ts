@@ -42,6 +42,7 @@ export const WIPED_SHIP_TABLES = [
   "pirateShip",
   "freighter",
   "patrolShip",
+  "ownStation",
   "shipJumpDrive",
   "spaceContacts",
   "shipVicinity",

@@ -283,6 +283,12 @@
       "seed": "names-1:Corsair Salvage"
     },
     {
+      "name": "Shamiani",
+      "meaning": "Old trading town on Pemba, Tanzania",
+      "source": "https://en.wikipedia.org/wiki/Shamiani",
+      "seed": "names-5:Station"
+    },
+    {
       "name": "Snaffler",
       "meaning": "Thieves' slang of 1811: a highwayman",
       "source": "https://www.gutenberg.org/ebooks/5402",
@@ -406,12 +412,6 @@
     ],
     "Common Watch ship": [],
     "Station": [
-      {
-        "name": "Shamiani",
-        "meaning": "Old trading town on Pemba, Tanzania",
-        "source": "https://en.wikipedia.org/wiki/Shamiani",
-        "seed": "names-5:Station"
-      },
       {
         "name": "Nelcynda",
         "meaning": "Ancient port in Kerala, India",
