@@ -26,6 +26,12 @@ export interface InsetNativeBatchOptions {
   namePrefix?: string;
   /** Skip registering a per-frame `onBeforeRenderObservable`; caller drives `update()`. */
   manualUpdate?: boolean;
+  /**
+   * Split large material/role groups into floor tiles of roughly this size
+   * (metres, parent XZ plane) so off-screen parts of large rooms stay
+   * frustum-cullable. Small groups stay a single batch.
+   */
+  tileSizeM?: number;
 }
 
 function sourceGeometryOf(mesh: AbstractMesh): Mesh | undefined {
@@ -72,6 +78,62 @@ const supported = new Set([
   "uv6",
   "color",
 ]);
+/** Per-instance matrix streams attached by Babylon after an InstancedMesh renders once. */
+const instancingKinds = new Set(["world0", "world1", "world2", "world3"]);
+const ATTR_FIELDS = [
+  ["positions", 3],
+  ["normals", 3],
+  ["tangents", 4],
+  ["uvs", 2],
+  ["uvs2", 2],
+  ["uvs3", 2],
+  ["uvs4", 2],
+  ["uvs5", 2],
+  ["uvs6", 2],
+  ["colors", 4],
+] as const;
+
+/** Minimum locally-enabled triangles in a group before floor-tile splitting kicks in. */
+const MIN_TILE_TRIANGLES = 21_000;
+/** Lower threshold for very wide/long rooms (> 2 * tileSizeM) at far LOD so corridors still cull. */
+const LONG_ROOM_MIN_TRIANGLES = 12_000;
+/** Minimum average triangles per tile so light rooms do not fracture into sparse draws. */
+const MIN_TRIS_PER_TILE = 8_000;
+const LONG_ROOM_MIN_TRIS_PER_TILE = 5_000;
+
+/** Extracts a compacted VertexData containing only the triangles in `triIndices`. */
+function sliceVertexData(
+  src: VertexData,
+  triIndices: readonly number[],
+): VertexData {
+  const remap = new Map<number, number>();
+  const indices = new Uint32Array(triIndices.length);
+  for (let i = 0; i < triIndices.length; i++) {
+    const oldIdx = triIndices[i]!;
+    let nextIdx = remap.get(oldIdx);
+    if (nextIdx === undefined) {
+      nextIdx = remap.size;
+      remap.set(oldIdx, nextIdx);
+    }
+    indices[i] = nextIdx;
+  }
+  const out = new VertexData();
+  const vCount = remap.size;
+  for (const [field, stride] of ATTR_FIELDS) {
+    const data = src[field];
+    if (!data) continue;
+    const copy = new Float32Array(vCount * stride);
+    for (const [oldIdx, newIdx] of remap) {
+      const sOff = oldIdx * stride;
+      const dOff = newIdx * stride;
+      for (let k = 0; k < stride; k++) copy[dOff + k] = data[sOff + k]!;
+    }
+    out[field] = copy;
+  }
+  out.indices = indices;
+  return out;
+}
+
 /** View-scoped exact opaque material batches. Authored channels are baked once
  * into ship-local coordinates; only index ranges change for visibility. Faded
  * placements use original separately sorted meshes/materials. Sources, UVs,
@@ -90,6 +152,13 @@ export function createInsetNativeBatches(
   for (const mesh of sources) {
     const geom = sourceGeometryOf(mesh);
     const material = mesh.material ?? geom?.material ?? null;
+    const vertexKinds = geom
+      ? geom
+          .getVerticesDataKinds()
+          .filter(
+            (k) => !(mesh instanceof InstancedMesh && instancingKinds.has(k)),
+          )
+      : [];
     if (
       !geom ||
       mesh.getScene() !== scene ||
@@ -116,7 +185,7 @@ export function createInsetNativeBatches(
       material.zOffsetUnits !== 0 ||
       material.disableDepthWrite ||
       material.stencil.enabled ||
-      geom.getVerticesDataKinds().some((k) => !supported.has(k))
+      vertexKinds.some((k) => !supported.has(k))
     )
       continue;
     let materialKey = materialKeys.get(material);
@@ -136,14 +205,14 @@ export function createInsetNativeBatches(
       mesh.receiveShadows,
       geom.useVertexColors,
       mesh.isPickable,
-      geom.getVerticesDataKinds().sort(),
+      vertexKinds.sort(),
     ]);
     const group = groups.get(key) ?? [];
     group.push({ mesh, geom });
     groups.set(key, group);
   }
   const meshes: Mesh[] = [],
-    accepted: AbstractMesh[] = [];
+    acceptedSet = new Set<AbstractMesh>();
   const batches: {
     mesh: Mesh;
     members: {
@@ -161,44 +230,44 @@ export function createInsetNativeBatches(
   try {
     parent.computeWorldMatrix(true);
     const inverse = Matrix.Invert(parent.getWorldMatrix());
-    for (const group of groups.values()) {
-      if (group.length < 2) continue;
-      const vertices = group.reduce((n, g) => n + g.geom.getTotalVertices(), 0);
+    const tileSizeM =
+      options.tileSizeM && options.tileSizeM > 0 ? options.tileSizeM : 0;
+    const emitBatch = (
+      items: { mesh: AbstractMesh; geom: Mesh; data: VertexData }[],
+      tileTag = "",
+    ) => {
+      if (!items.length) return;
+      const vertices = items.reduce(
+        (n, g) => n + (g.data.positions?.length ?? 0) / 3,
+        0,
+      );
       if (
+        !vertices ||
         vertices > 1_000_000 ||
         vertexBudget + vertices > 4_000_000 ||
         (!scene.getEngine().getCaps().uintIndices && vertices > 65535)
       )
-        continue;
-      const matrices = group.map(({ mesh }) =>
-        mesh.computeWorldMatrix(true).multiply(inverse),
-      );
-      if (
-        matrices.some(
-          (m) => !Number.isFinite(m.determinant()) || m.determinant() <= 1e-12,
-        )
-      )
-        continue;
-      const data = group.map(({ geom }, i) => {
-        const d = VertexData.ExtractFromMesh(geom, true, true);
-        transformAuthoredVertices(d, matrices[i]);
-        return d;
-      });
+        return;
       let start = 0;
-      const members = group.map(({ mesh }, i) => {
+      const members = items.map(({ mesh, data }) => {
         const member = {
           mesh,
           partId: mesh.metadata?.partId ? String(mesh.metadata.partId) : "",
           start,
-          count: data[i].indices!.length,
+          count: data.indices!.length,
         };
         start += member.count;
         return member;
       });
-      const combined = data[0];
-      combined.merge(data.slice(1), true, true);
-      const { mesh: source, geom: sourceGeom } = group[0];
-      const batch = new Mesh(`${prefix}--${source.name}`, scene);
+      const combined = items[0]!.data;
+      if (items.length > 1)
+        combined.merge(
+          items.slice(1).map((item) => item.data),
+          true,
+          true,
+        );
+      const { mesh: source, geom: sourceGeom } = items[0]!;
+      const batch = new Mesh(`${prefix}${tileTag}--${source.name}`, scene);
       meshes.push(batch);
       combined.applyToMesh(batch);
       batch.parent = parent;
@@ -212,6 +281,7 @@ export function createInsetNativeBatches(
       batch.useVertexColors = sourceGeom.useVertexColors;
       batch.hasVertexAlpha = sourceGeom.hasVertexAlpha;
       batch.isPickable = source.isPickable;
+      batch.cullingStrategy = sourceGeom.cullingStrategy;
       batch.isVisible = true;
       const seePlayer =
         source.metadata?.seePlayer ?? sourceGeom.metadata?.seePlayer;
@@ -222,19 +292,21 @@ export function createInsetNativeBatches(
         physicalQualification: "unqualified",
         trianglePlacements: [],
         nativeKeys: [
-          ...new Set(group.map(({ mesh }) => mesh.metadata?.nativeKey)),
+          ...new Set(items.map(({ mesh }) => mesh.metadata?.nativeKey)),
         ],
       };
       for (const { mesh } of members) {
-        accepted.push(mesh);
-        mesh.isVisible = false;
-        controls.set(mesh, (visibility) => {
-          const v =
-            visibility >= 0.995 ? 1 : visibility <= 0.005 ? 0 : visibility;
-          mesh.visibility = v;
-          mesh.setEnabled(v > 0);
-          mesh.isVisible = v > 0 && v < 1;
-        });
+        if (!acceptedSet.has(mesh)) {
+          acceptedSet.add(mesh);
+          mesh.isVisible = false;
+          controls.set(mesh, (visibility) => {
+            const v =
+              visibility >= 0.995 ? 1 : visibility <= 0.005 ? 0 : visibility;
+            mesh.visibility = v;
+            mesh.setEnabled(v > 0);
+            mesh.isVisible = v > 0 && v < 1;
+          });
+        }
       }
       batches.push({
         mesh: batch,
@@ -244,6 +316,146 @@ export function createInsetNativeBatches(
         last: "uninitialized",
       });
       vertexBudget += vertices;
+    };
+    for (const group of groups.values()) {
+      if (group.length < 2) continue;
+      const valid: { mesh: AbstractMesh; geom: Mesh; matrix: Matrix }[] = [];
+      for (const { mesh, geom } of group) {
+        const matrix = mesh.computeWorldMatrix(true).multiply(inverse);
+        const det = matrix.determinant();
+        if (Number.isFinite(det) && det > 1e-12)
+          valid.push({ mesh, geom, matrix });
+      }
+      if (valid.length < 2) continue;
+      const totalVertices = valid.reduce(
+        (n, g) => n + g.geom.getTotalVertices(),
+        0,
+      );
+      if (
+        totalVertices > 1_000_000 ||
+        vertexBudget + totalVertices > 4_000_000 ||
+        (!tileSizeM &&
+          !scene.getEngine().getCaps().uintIndices &&
+          totalVertices > 65535)
+      )
+        continue;
+      const extracted = valid.map(({ mesh, geom, matrix }) => {
+        const data = VertexData.ExtractFromMesh(geom, true, true);
+        transformAuthoredVertices(data, matrix);
+        return { mesh, geom, data };
+      });
+      const enabledTris = extracted.reduce(
+        (n, g) =>
+          n + (g.mesh.isEnabled(false) ? (g.data.indices?.length ?? 0) / 3 : 0),
+        0,
+      );
+      if (!tileSizeM || enabledTris < LONG_ROOM_MIN_TRIANGLES) {
+        emitBatch(extracted);
+        continue;
+      }
+      let gMinX = Infinity,
+        gMaxX = -Infinity,
+        gMinZ = Infinity,
+        gMaxZ = -Infinity;
+      for (const { data } of extracted) {
+        const pos = data.positions;
+        if (!pos) continue;
+        for (let p = 0; p < pos.length; p += 3) {
+          const x = pos[p]!;
+          const z = pos[p + 2]!;
+          if (x < gMinX) gMinX = x;
+          if (x > gMaxX) gMaxX = x;
+          if (z < gMinZ) gMinZ = z;
+          if (z > gMaxZ) gMaxZ = z;
+        }
+      }
+      const spanX = gMaxX - gMinX;
+      const spanZ = gMaxZ - gMinZ;
+      const longRoom = Math.max(spanX, spanZ) > tileSizeM * 2;
+      const minGroupTris = longRoom
+        ? LONG_ROOM_MIN_TRIANGLES
+        : MIN_TILE_TRIANGLES;
+      const minPerTile = longRoom
+        ? LONG_ROOM_MIN_TRIS_PER_TILE
+        : MIN_TRIS_PER_TILE;
+      if (enabledTris < minGroupTris) {
+        emitBatch(extracted);
+        continue;
+      }
+      const wantTiles = (span: number) =>
+        span > tileSizeM * 1.25 ? Math.max(2, Math.round(span / tileSizeM)) : 1;
+      let tilesX = wantTiles(spanX);
+      let tilesZ = wantTiles(spanZ);
+      while (
+        tilesX * tilesZ > 1 &&
+        enabledTris / (tilesX * tilesZ) < minPerTile
+      ) {
+        if (tilesX > 1 && (tilesZ === 1 || spanX / tilesX <= spanZ / tilesZ)) {
+          tilesX--;
+        } else {
+          tilesZ--;
+        }
+      }
+      if (tilesX === 1 && tilesZ === 1) {
+        emitBatch(extracted);
+        continue;
+      }
+      const tileMap = new Map<
+        string,
+        { mesh: AbstractMesh; geom: Mesh; data: VertexData }[]
+      >();
+      for (const { mesh, geom, data } of extracted) {
+        const pos = data.positions;
+        const idx = data.indices;
+        if (!pos || !idx?.length) continue;
+        const perTile = new Map<string, number[]>();
+        for (let t = 0; t < idx.length; t += 3) {
+          const a = idx[t]! * 3,
+            b = idx[t + 1]! * 3,
+            c = idx[t + 2]! * 3;
+          const cx = (pos[a]! + pos[b]! + pos[c]!) / 3;
+          const cz = (pos[a + 2]! + pos[b + 2]! + pos[c + 2]!) / 3;
+          const tx = Math.min(
+            tilesX - 1,
+            Math.max(0, Math.floor(((cx - gMinX) / (spanX || 1)) * tilesX)),
+          );
+          const tz = Math.min(
+            tilesZ - 1,
+            Math.max(0, Math.floor(((cz - gMinZ) / (spanZ || 1)) * tilesZ)),
+          );
+          const key = `:t${tx}_${tz}`;
+          let arr = perTile.get(key);
+          if (!arr) perTile.set(key, (arr = []));
+          arr.push(idx[t]!, idx[t + 1]!, idx[t + 2]!);
+        }
+        for (const [key, triIndices] of perTile) {
+          let bucket = tileMap.get(key);
+          if (!bucket) tileMap.set(key, (bucket = []));
+          bucket.push({
+            mesh,
+            geom,
+            data: perTile.size === 1 ? data : sliceVertexData(data, triIndices),
+          });
+        }
+      }
+      const slicedEntries = [...tileMap.entries()].map(([tag, bucket]) => ({
+        tag,
+        bucket,
+        vertices: bucket.reduce(
+          (n, g) => n + (g.data.positions?.length ?? 0) / 3,
+          0,
+        ),
+      }));
+      const slicedTotal = slicedEntries.reduce((n, e) => n + e.vertices, 0);
+      const uintIndices = scene.getEngine().getCaps().uintIndices;
+      if (
+        vertexBudget + slicedTotal > 4_000_000 ||
+        slicedEntries.some(
+          (e) => e.vertices > 1_000_000 || (!uintIndices && e.vertices > 65535),
+        )
+      )
+        continue;
+      for (const { tag, bucket } of slicedEntries) emitBatch(bucket, tag);
     }
     const update = () => {
       if (disposed) return;
@@ -291,15 +503,15 @@ export function createInsetNativeBatches(
       meshes,
       update,
       metrics: {
-        fallbackMeshes: accepted.length,
+        fallbackMeshes: acceptedSet.size,
         batchMeshes: meshes.length,
-        unbatchedMeshes: sources.length - accepted.length,
+        unbatchedMeshes: sources.length - acceptedSet.size,
       },
       dispose() {
         if (disposed) return;
         disposed = true;
         if (observer) scene.onBeforeRenderObservable.remove(observer);
-        for (const mesh of accepted) {
+        for (const mesh of acceptedSet) {
           controls.delete(mesh);
           if (!mesh.isDisposed()) mesh.isVisible = true;
         }
@@ -307,7 +519,7 @@ export function createInsetNativeBatches(
       },
     };
   } catch {
-    for (const mesh of accepted) {
+    for (const mesh of acceptedSet) {
       controls.delete(mesh);
       if (!mesh.isDisposed()) mesh.isVisible = true;
     }

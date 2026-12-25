@@ -22,6 +22,7 @@ import { moveWornNeckwear } from "./neckwear";
 import { isAwaitingShip } from "./ship-policy";
 import { leaveTalk } from "./rules/dialogues";
 import { leaveReactions } from "./rules/reactions";
+import { leaveScene } from "./rules/scenes";
 import { releaseTractorBeamForCharacter } from "./tractor-beam";
 import { shipMotionOf } from "./ship-motion";
 
@@ -137,6 +138,7 @@ export function detachCharacterForSwitch(
   releaseTractorBeamForCharacter(ctx, actor.id);
   leaveTalk(ctx, actor.id);
   leaveReactions(ctx, actor.id);
+  leaveScene(ctx, actor.id);
   const fresh = ctx.db.character.id.find(actor.id);
   if (fresh && (fresh.connected || fresh.sprinting)) {
     saveCharacter(ctx, {

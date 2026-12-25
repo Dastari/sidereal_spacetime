@@ -1,0 +1,2462 @@
+{
+  "origin": "OpenAI Sound. Original generated sound effects, 2026-12-25. Owner authorised Sound for this bank. No external recording, music or synthesised layer added.",
+  "changes": "Mono cuts at 48 kHz, varispeed, high and low cuts, removal of ringing, layering and level automation. Standard recorded_sound kit.finish and kit.bed. Loop equal-power overlap 1 s, 0.1 s wrap guards. Opus and fallback MP3. Times are in seconds. The final column is the gain change over the layer in dB.",
+  "layerColumns": [
+    "source",
+    "in",
+    "duration",
+    "rate",
+    "gainDbRelativeToPeak",
+    "offset",
+    "highpassHz",
+    "lowpassHz",
+    "reverse",
+    "fadeIn",
+    "fadeOut",
+    "endGainChangeDb"
+  ],
+  "sources": {
+    "field": {
+      "caption": {
+        "description": "Isolated realistic sound effects for the enclosed machinery of a massive spacecraft jump drive. Dry close perspective through the deck of a padded engine room. A black gravitational lens in a thick pressure vessel. The feeling of heavy moving liquid pulling inward and compressing. Broad, very low, warm, tactile rumbling air and rolling pressure. No tune, no score, no pitched whine, no ringing or metal, no voices. Three separate steady continuous mechanical room tones, each suitable for seamless looping, same texture at its start and end."
+      },
+      "seconds": 36,
+      "seed": 410089,
+      "sections": [
+        {
+          "label": "Idle",
+          "start": 0,
+          "end": 12,
+          "description": "Steady soft tumbling rumble of an enormous hydraulic pump at idle with circulating coolant behind thick glass, felt through rubber footings, very slight movement, no start or stop."
+        },
+        {
+          "label": "Full pressure",
+          "start": 12,
+          "end": 23,
+          "description": "A denser, darker felt roar at steady full compression. Tense turbulent rolling suction behind a sealed diaphragm. Subtle grain from dry seals, no rise, no impact."
+        },
+        {
+          "label": "Damaged",
+          "start": 23,
+          "end": 36,
+          "description": "That same heavy pump under strain. A low uneven sag, faltering wet shudder, intermittent short dull coughs of escaping air and weak sputtering circulation. No alarm, no sparks."
+        }
+      ],
+      "sha256": "88f94e2f0d875a7ace094df1f27a23ce5447a5ccce6ee18e0bc3ca6692bcf9a4"
+    },
+    "charge": {
+      "caption": {
+        "description": "A single 23 second sound effect. Very close to the bolted base of a huge spacecraft pressure chamber as it charges a gravity lens. Physical industrial sound recorded indoors, completely unmusical. Dense low pressure grows from a trickle into an immense inward pull. Coarse and heavy, no whistling, no notes, no metallic ring, no voice, no dramatic trailer effects. The drive never fires. End at full sustained pressure for editing."
+      },
+      "seconds": 23,
+      "seed": 410090,
+      "sections": [
+        {
+          "label": "Engage",
+          "start": 0,
+          "end": 2.4,
+          "description": "Low pump stirs. One muffled hydraulic engagement under the deck, followed by a suction draw."
+        },
+        {
+          "label": "Gather",
+          "start": 2.4,
+          "end": 12.8,
+          "description": "The thick, soft-edged roar of moving liquid deepens as pistons slide up in quiet stages. Progressive energy, no rising pitch."
+        },
+        {
+          "label": "Compress",
+          "start": 12.8,
+          "end": 20.2,
+          "description": "Low rolling compression gradually grows dense and forceful with tiny uneven creaks in the stressed casing. Very little treble."
+        },
+        {
+          "label": "Hold",
+          "start": 20.2,
+          "end": 23,
+          "description": "Steady, smooth weighted rumbling at full pressure, no release."
+        }
+      ],
+      "sha256": "60fd7d8170172e7bdd8d2850dd13ec4f8bba40d026b268bfcc1d230e2e017ecb"
+    },
+    "mass": {
+      "caption": {
+        "description": "Dry sound effects for a giant industrial hydraulic accumulator enclosed in thick insulation. Deep bass and a broad mid-bass texture with tremendous weight, concrete and compressed liquid. As heard through the building foundation, no bright clattering, no music, no pitch, no vocals. Three isolated sounds with soft edges."
+      },
+      "seconds": 25,
+      "seed": 410092,
+      "sections": [
+        {
+          "label": "Circulation",
+          "start": 0,
+          "end": 12,
+          "description": "A near steady subtle soft rolling thunder of liquid and slow turbulence in an immense submerged pump. No onsets, loop gently."
+        },
+        {
+          "label": "Compression",
+          "start": 12,
+          "end": 19,
+          "description": "Several independent, staggered weighty movements of large pistons pushing against soft hydraulic seals, each accompanied by a short pressurized whoomph and the dull weight of the machine settling."
+        },
+        {
+          "label": "Buckle",
+          "start": 19,
+          "end": 25,
+          "description": "Thick pressure housing collapses in on itself, the low crunch of breaking heavy concrete giving way followed by low thunder reverberating through a solid floor and settling to silence."
+        }
+      ],
+      "sha256": "56a9e1cf5545e7197bd06dcd114c24338327e11d7b9cfb1aeddfeb23faebb60f"
+    },
+    "seals": {
+      "caption": {
+        "description": "A sound effects library recording session. Five isolated actions of a massive pressure vessel on shock mounts in a quiet room. Close and dry, real weight and air, thick low midrange, rubber, pressure, stone-like brittle ceramic and deep bass. No music, tonal elements, bells, impacts ringing, electronic chirps, or speech. Separate each action with a quiet pause."
+      },
+      "seconds": 27,
+      "seed": 410091,
+      "sections": [
+        {
+          "label": "Canister",
+          "start": 0,
+          "end": 6,
+          "description": "Two takes three seconds apart of a heavy pressurized canister sliding into a padded socket, short airtight thump, double fastening of a chunky rubber latch and a little seal hiss."
+        },
+        {
+          "label": "Disengage",
+          "start": 6,
+          "end": 10,
+          "description": "Large dampened contact breaker falls out. Heavy rubber drop and deep short motor winding down into stillness."
+        },
+        {
+          "label": "Release",
+          "start": 10,
+          "end": 14,
+          "description": "A sudden inward vacuum gulp, a diaphragm snaps tightly shut, very short muted deep pressure suck and stop. No explosion."
+        },
+        {
+          "label": "Cooling",
+          "start": 14,
+          "end": 21,
+          "description": "Pressure vent opens with a dry hydraulic clack, deep air blows down a wide rubber hose and dissipates naturally into a trickle of coolant."
+        },
+        {
+          "label": "Collapse",
+          "start": 21,
+          "end": 27,
+          "description": "A thick ceramic vessel bursts inward with one enormous muffled crack, heavy debris collapsing onto rubber, soft gritty scatter and air escaping. No shrill shatter, clean short tail."
+        }
+      ],
+      "sha256": "01e418c5b9b42f50da46d8ae1c125a86f3612a2a0d6fb9ecb92ccb06ce02f67f"
+    },
+    "vent": {
+      "caption": {
+        "description": "Practical industrial sound effect recording. Close up, real pressurized air from a large heavy truck pneumatic brake tank. Close dry mono microphone outside the hose. No motor, voices, music or ringing. Air has a thick lower edge to it and a papery fizz on top. Three distinct valve movements, with quiet between them."
+      },
+      "seconds": 18,
+      "seed": 410093,
+      "sections": [
+        {
+          "label": "Main vent",
+          "start": 0,
+          "end": 7,
+          "description": "A thick valve opens and a roaring exhalation of air releases all the pressure gradually over five seconds. It dies away to a quiet sigh."
+        },
+        {
+          "label": "Release",
+          "start": 7,
+          "end": 11,
+          "description": "Another short pneumatic release from a smaller cylinder. Psshh-kt. Clearly separate, not pitched."
+        },
+        {
+          "label": "Leak",
+          "start": 11,
+          "end": 18,
+          "description": "Uneven air leaking urgently through a wet rubber hose, bubbling and spluttering in short spurts."
+        }
+      ],
+      "sha256": "cefc786c5bf146d5f9bb453d0509fd49179cfb61c75d1d062e16214572e33e2c"
+    },
+    "carrier": {
+      "caption": {
+        "description": "Dry isolated Foley recording, the mounting hardware in a large machine room. Extremely tactile, textured and weighty. Four takes close up of a 25 kilogram thick polymer cartridge docking in a rubber lined receiver. Each take a little different. Heavy shuffle on short rollers, muffled padded thunk and close cam lock double clack. No metal ping. Silence between takes, no background sound, no voices, no notes."
+      },
+      "seconds": 14,
+      "seed": 410094,
+      "sections": [
+        {
+          "label": "One",
+          "start": 0,
+          "end": 3.5,
+          "description": "Drag then thunk and short clack."
+        },
+        {
+          "label": "Two",
+          "start": 3.5,
+          "end": 7,
+          "description": "A heavier, fast insertion followed by padded double catch."
+        },
+        {
+          "label": "Three",
+          "start": 7,
+          "end": 10.5,
+          "description": "Rough sliding into a seal with a latch closing."
+        },
+        {
+          "label": "Four",
+          "start": 10.5,
+          "end": 14,
+          "description": "Firm low clunk as cartridge locks in, then small lever closes."
+        }
+      ],
+      "sha256": "18cf200a9648464411e09dbad84c464609dcf681fdc2c62da3368464e9edcf76"
+    },
+    "flow": {
+      "caption": {
+        "description": "One uninterrupted isolated industrial sound effect, water circulation inside a high-pressure thick pipe starting slowly then rushing ever harder. Like a powerful pump forcing thick fluid into a glass pressure vessel. Strong close midrange details: gritty surging flow, fine gravelly bubbles, dense swirling water. Increase in speed, density and loudness continuously for the whole recording. No impact at the end. No motors whistling, no pitch, no beeps, absolutely no music or voices. Close contact mic on the pipe, dry sound."
+      },
+      "seconds": 21,
+      "seed": 410095,
+      "sections": [
+        {
+          "label": "Opening",
+          "start": 0,
+          "end": 4,
+          "description": "A deep swallow of water, slight push of turbulent flow from a valve slowly opening."
+        },
+        {
+          "label": "Force",
+          "start": 4,
+          "end": 14,
+          "description": "Grow in an accelerating, textured rolling rush of water. Air inclusions slide through in irregular soft bursts."
+        },
+        {
+          "label": "Heavy pressure",
+          "start": 14,
+          "end": 21,
+          "description": "Tremendous surge pressing against a seal. Strong, nearly steady rush of heavy liquid under pressure."
+        }
+      ],
+      "sha256": "4126e15aa39f0eff90fcf50862ec642e54ae256d0ed5e4fd203ee1f29a49118e"
+    }
+  },
+  "files": {
+    "l-idle": {
+      "takes": 1,
+      "frames": 297600,
+      "loop": true,
+      "target": -30,
+      "layers": [
+        [
+          [
+            "field",
+            0.6,
+            8,
+            1.08,
+            -1,
+            0,
+            34,
+            680,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "flow",
+            12,
+            8,
+            0.63,
+            -11,
+            0,
+            175,
+            980,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "mass",
+            1.3,
+            9,
+            1.29,
+            -12,
+            0,
+            34,
+            270,
+            false,
+            0.009,
+            0.065,
+            0
+          ]
+        ]
+      ],
+      "master": "ae5cee9944803d43c758395a0050dcfb7cbb579e038759cfedb71904b54b66ad",
+      "opus": {
+        "bytes": 34622,
+        "sha256": "0dff81fcfb96b32a6cd0eb4a33093fe4ce5709d7b145cf21439ca9cbc0e7e165"
+      },
+      "mp3": {
+        "bytes": 50132,
+        "sha256": "c56ccb3e2a576ecbc63f32a199a8b7da530fab927a07eaa1e5fc7d4aeff075ce"
+      },
+      "preview": "1cf2f2077c0bf7949809dc90705e9bf0435ad19203861ff3a1de3fad142563b9"
+    },
+    "l-hold": {
+      "takes": 1,
+      "frames": 201600,
+      "loop": true,
+      "target": -26,
+      "layers": [
+        [
+          [
+            "field",
+            12.6,
+            6,
+            0.97,
+            0,
+            0,
+            37,
+            700,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "charge",
+            14.1,
+            8,
+            0.88,
+            -6,
+            0,
+            60,
+            700,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "flow",
+            14.6,
+            6,
+            0.93,
+            -7,
+            0,
+            148,
+            1700,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "mass",
+            13,
+            6,
+            0.81,
+            -14,
+            0,
+            155,
+            700,
+            false,
+            0.009,
+            0.065,
+            0
+          ]
+        ]
+      ],
+      "master": "a2228013f65e198d1f889f86b8e8436b70f83a6cd1d2ca47376fe8fd8367c519",
+      "opus": {
+        "bytes": 25155,
+        "sha256": "3e4ca7112cc05ebe8368fbd4f8c81cb2aab519cac3feb2393b58da1c5145a83e"
+      },
+      "mp3": {
+        "bytes": 34004,
+        "sha256": "157fe4b50fdb40eccc78af189a0adf36f38fc039bb8b0a6a72ffd886a7a359bc"
+      },
+      "preview": "42c3483f35a9f997ae5e50d53038268ca261c5419df930ff2d01766b35ab0348"
+    },
+    "l-damaged": {
+      "takes": 1,
+      "frames": 201600,
+      "loop": true,
+      "target": -26.5,
+      "layers": [
+        [
+          [
+            "field",
+            23,
+            6,
+            0.94,
+            -1,
+            0,
+            44,
+            1030,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "vent",
+            13.1,
+            4.85,
+            0.66,
+            -10,
+            0.02,
+            130,
+            2050,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "mass",
+            12,
+            6,
+            0.9,
+            -6,
+            0,
+            75,
+            810,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "flow",
+            5,
+            5,
+            0.66,
+            -10,
+            0,
+            110,
+            880,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "carrier",
+            7.07,
+            0.61,
+            0.5,
+            -8,
+            1.57,
+            56,
+            1200,
+            false,
+            0.009,
+            0.18,
+            0
+          ],
+          [
+            "carrier",
+            7.07,
+            0.61,
+            0.5,
+            -11,
+            1.88,
+            56,
+            1200,
+            false,
+            0.009,
+            0.18,
+            0
+          ],
+          [
+            "carrier",
+            7.07,
+            0.61,
+            0.5,
+            -6,
+            3.94,
+            56,
+            1200,
+            false,
+            0.009,
+            0.18,
+            0
+          ]
+        ]
+      ],
+      "master": "563863cfdd1d037791b9cd613e0031cbe7d5c0492ced6d726a137c2788c778d7",
+      "opus": {
+        "bytes": 26155,
+        "sha256": "e3859797d8ecb1032f3b45b00aa809caaaf8be244b3b68915e8752298a75bc51"
+      },
+      "mp3": {
+        "bytes": 34004,
+        "sha256": "6b4bd4e5f39a66abd1825c4275758e8144ef619ec963e0446b2cf258399b6df2"
+      },
+      "preview": "7931937e87f0cd0c6b1eebcfddd4458b117473117d7be5a45f2cd4c56155bb71"
+    },
+    "l-charge": {
+      "takes": 1,
+      "frames": 720000,
+      "loop": false,
+      "target": -21.8,
+      "layers": [
+        [
+          [
+            "charge",
+            0.44,
+            22.4,
+            1.4400000000000002,
+            0,
+            0,
+            38,
+            1200,
+            false,
+            0.07,
+            0.32,
+            4
+          ],
+          [
+            "seals",
+            0.15,
+            0.86,
+            0.87,
+            -4,
+            0.018,
+            56,
+            1600,
+            false,
+            0.009,
+            0.28,
+            0
+          ],
+          [
+            "field",
+            12,
+            10,
+            0.82,
+            -5,
+            5.3999999999999995,
+            35,
+            860,
+            false,
+            2,
+            0.065,
+            5
+          ],
+          [
+            "flow",
+            3.86,
+            17,
+            1.0866666666666667,
+            -10,
+            0.25,
+            103,
+            1470,
+            false,
+            0.52,
+            0.065,
+            9
+          ],
+          [
+            "mass",
+            11.8,
+            8.3,
+            0.67,
+            -9,
+            7.5,
+            110,
+            880,
+            false,
+            1.2,
+            0.065,
+            6
+          ],
+          [
+            "carrier",
+            0.81,
+            0.61,
+            0.52,
+            -4.0,
+            3.45,
+            48,
+            1100,
+            false,
+            0.035,
+            0.18,
+            0
+          ],
+          [
+            "vent",
+            7.03,
+            0.76,
+            0.45,
+            -17.0,
+            3.06,
+            110,
+            860,
+            true,
+            0.15,
+            0.31,
+            0
+          ],
+          [
+            "carrier",
+            3.61,
+            0.61,
+            0.52,
+            -2.8,
+            8.4,
+            48,
+            1100,
+            false,
+            0.035,
+            0.18,
+            0
+          ],
+          [
+            "vent",
+            7.03,
+            0.76,
+            0.481,
+            -17.7,
+            8.01,
+            110,
+            860,
+            true,
+            0.15,
+            0.31,
+            0
+          ],
+          [
+            "carrier",
+            7.07,
+            0.61,
+            0.52,
+            -1.6,
+            12.45,
+            48,
+            1100,
+            false,
+            0.035,
+            0.18,
+            0
+          ],
+          [
+            "vent",
+            7.03,
+            0.76,
+            0.512,
+            -18.4,
+            12.059999999999999,
+            110,
+            860,
+            true,
+            0.15,
+            0.31,
+            0
+          ]
+        ]
+      ],
+      "master": "26d257f944d3a47e1116bc71b7b48c21c5c655bf838c50eac1d32edceaba381d",
+      "opus": {
+        "bytes": 92711,
+        "sha256": "8c330a36ac2a5ff5f43b95a4ae6d3e05a1fcc3b5507c0cd48eaf41e00b14f6c0"
+      },
+      "mp3": {
+        "bytes": 120404,
+        "sha256": "02dee222c04c355a0f7bdd54b0b9608efffd411aa48b8919e34d893604d231df"
+      },
+      "preview": "f9f55adb2563a78dce6fe8c3db91e9b1375f75d4270c2c1964fd71bcdc317ccf"
+    },
+    "l-jump": {
+      "takes": 1,
+      "frames": 71040,
+      "loop": false,
+      "target": -20.7,
+      "layers": [
+        [
+          [
+            "seals",
+            0.17,
+            1.09,
+            0.96,
+            1,
+            0,
+            35,
+            790,
+            true,
+            0.22,
+            0.04,
+            0
+          ],
+          [
+            "flow",
+            4.14,
+            1.46,
+            1.18,
+            -7,
+            0,
+            96,
+            1350,
+            true,
+            0.42,
+            0.27,
+            6
+          ],
+          [
+            "field",
+            12,
+            2,
+            1.23,
+            -5,
+            0,
+            38,
+            380,
+            false,
+            0.45,
+            0.25,
+            8
+          ],
+          [
+            "carrier",
+            7.08,
+            0.51,
+            0.77,
+            -2,
+            1.03,
+            40,
+            1500,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "seals",
+            6.21,
+            0.68,
+            0.76,
+            1,
+            1.04,
+            38,
+            1160,
+            false,
+            0.009,
+            0.065,
+            0
+          ]
+        ]
+      ],
+      "master": "fc6124a057cc0f1ed36943853e8a63873a0093600e0592ad101a506889268e20",
+      "opus": {
+        "bytes": 12038,
+        "sha256": "793ec7af45332b8aa330c257696e49e6f94628033bc2b7065c1575a5d9266182"
+      },
+      "mp3": {
+        "bytes": 15380,
+        "sha256": "4dc0040f7acbaa0557223ea9ca9b12470f210800e26e1705a118dd4d5dc6a716"
+      },
+      "preview": "ae74c8f3778ca68137b1c57ce708eb1fbc08fb1a87b6cd1a13a8fd9458d1a823"
+    },
+    "l-cooldown": {
+      "takes": 1,
+      "frames": 211200,
+      "loop": false,
+      "target": -24,
+      "layers": [
+        [
+          [
+            "vent",
+            0.08,
+            4.61,
+            0.74,
+            -5,
+            0.02,
+            86,
+            2450,
+            false,
+            0.025,
+            0.43,
+            -6
+          ],
+          [
+            "seals",
+            14.06,
+            1.25,
+            0.82,
+            -2,
+            0,
+            66,
+            1450,
+            false,
+            0.009,
+            0.4,
+            0
+          ],
+          [
+            "flow",
+            11,
+            4,
+            0.82,
+            -4,
+            0.16,
+            90,
+            1180,
+            true,
+            0.25,
+            0.53,
+            -13
+          ],
+          [
+            "charge",
+            0.4,
+            4.4,
+            1.1,
+            -1,
+            0,
+            45,
+            500,
+            true,
+            0.035,
+            0.4,
+            -10
+          ]
+        ]
+      ],
+      "master": "fd34a39fe32eef071bb1dc01bbafd7a920a6179a99cf76caf4a1f9a153d47bf5",
+      "opus": {
+        "bytes": 36127,
+        "sha256": "6fc604b9582f0c621ae1dd4e12ad725a93b2c72a4d07858cd1495dba6f2e0f08"
+      },
+      "mp3": {
+        "bytes": 44660,
+        "sha256": "c0fb3c1927887769a2c936f32ed96852335dbde4c47c97bef8898226a1dcdacc"
+      },
+      "preview": "bcd134a26d9ab14d57da8ebcff2a7c9154c0e89ba3a6d2e8ce4a6e426b01ee97"
+    },
+    "l-off": {
+      "takes": 1,
+      "frames": 89280,
+      "loop": false,
+      "target": -24.2,
+      "layers": [
+        [
+          [
+            "carrier",
+            3.63,
+            0.73,
+            0.91,
+            -3,
+            0,
+            56,
+            1750,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "charge",
+            0.37,
+            2.03,
+            1.13,
+            0,
+            0.035,
+            42,
+            440,
+            true,
+            0.01,
+            0.43,
+            -6
+          ],
+          [
+            "seals",
+            0.17,
+            1.02,
+            0.73,
+            -2,
+            0.01,
+            42,
+            980,
+            false,
+            0.009,
+            0.32,
+            0
+          ],
+          [
+            "flow",
+            7.3,
+            2.6,
+            0.79,
+            -7,
+            0.03,
+            130,
+            1150,
+            true,
+            0.04,
+            0.37,
+            -16
+          ],
+          [
+            "vent",
+            7.04,
+            1,
+            0.43,
+            -14,
+            0.08,
+            110,
+            1250,
+            false,
+            0.009,
+            0.065,
+            0
+          ]
+        ]
+      ],
+      "master": "c94210d7bccc23eaf0543054c5e2b30a73b03bbad8aeb573a053280dd5da358a",
+      "opus": {
+        "bytes": 15593,
+        "sha256": "5bfb83235f4f18ea61bfe4c5494d1437436572124ded1bb57bc5aa498723c91f"
+      },
+      "mp3": {
+        "bytes": 19220,
+        "sha256": "4c4fd8df8cd4558c00ca816a205e89a8fc24cdbf65bfced7784770389dfdf57b"
+      },
+      "preview": "61ac98306af2f18514592103d3f02d559c38d20d92466ff4a6b42c3e650aca13"
+    },
+    "l-destroyed": {
+      "takes": 1,
+      "frames": 151200,
+      "loop": false,
+      "target": -18.8,
+      "layers": [
+        [
+          [
+            "seals",
+            20.98,
+            3.54,
+            0.89,
+            0,
+            0.06,
+            37,
+            5100,
+            false,
+            0.009,
+            0.37,
+            0
+          ],
+          [
+            "seals",
+            0.195,
+            1.3,
+            0.55,
+            0,
+            0.015,
+            34,
+            540,
+            false,
+            0.009,
+            0.5,
+            0
+          ],
+          [
+            "vent",
+            7.02,
+            1.2,
+            0.39,
+            -7,
+            0.14,
+            120,
+            2800,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "carrier",
+            0.33,
+            2.24,
+            0.77,
+            -9,
+            0.32,
+            88,
+            2350,
+            true,
+            0.009,
+            0.21,
+            0
+          ],
+          [
+            "field",
+            29.3,
+            3.7,
+            0.96,
+            -3,
+            0,
+            38,
+            950,
+            false,
+            0.04,
+            0.42,
+            -17
+          ]
+        ]
+      ],
+      "master": "ad3a38183a1690996d21de8054fdecdd18540b7f873fdd57310cf81bd64b8bff",
+      "opus": {
+        "bytes": 26320,
+        "sha256": "5f725738a1d7c29edda6bd04c335ca5dbb118d83123a5b0a6526d7dddd9120c3"
+      },
+      "mp3": {
+        "bytes": 32180,
+        "sha256": "c86c1b5807722b63da8f488b86abea482373c46bdea636bdfe2f52ced1df3558"
+      },
+      "preview": "19b57833187b192d7c8187b9676edf7c0189b0929bf9f37365c6b1f46e7ec6f1"
+    },
+    "l-canister": {
+      "takes": 4,
+      "frames": 72000,
+      "loop": false,
+      "target": -23,
+      "layers": [
+        [
+          [
+            "carrier",
+            1.9,
+            0.68,
+            0.96,
+            0,
+            0.26,
+            63,
+            3150,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "seals",
+            0.18,
+            0.78,
+            1.15,
+            -3,
+            0.26,
+            46,
+            1100,
+            false,
+            0.009,
+            0.24,
+            0
+          ],
+          [
+            "carrier",
+            0.33,
+            0.68,
+            0.86,
+            -9,
+            0.008,
+            110,
+            1640,
+            false,
+            0.013,
+            0.17,
+            0
+          ],
+          [
+            "carrier",
+            2.27,
+            0.36,
+            0.95,
+            -4,
+            0.72,
+            98,
+            2450,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "vent",
+            7.04,
+            0.93,
+            1.04,
+            -14,
+            0.64,
+            250,
+            3400,
+            false,
+            0.009,
+            0.3,
+            0
+          ]
+        ],
+        [
+          [
+            "carrier",
+            3.63,
+            0.68,
+            0.985,
+            0,
+            0.26,
+            63,
+            3150,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "seals",
+            0.18,
+            0.78,
+            1.19,
+            -3,
+            0.26,
+            46,
+            1100,
+            false,
+            0.009,
+            0.24,
+            0
+          ],
+          [
+            "carrier",
+            0.42000000000000004,
+            0.68,
+            0.86,
+            -9,
+            0.008,
+            110,
+            1640,
+            false,
+            0.013,
+            0.17,
+            0
+          ],
+          [
+            "carrier",
+            5.7,
+            0.36,
+            0.95,
+            -4,
+            0.76,
+            98,
+            2450,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "vent",
+            7.04,
+            0.93,
+            0.99,
+            -14,
+            0.64,
+            250,
+            3400,
+            false,
+            0.009,
+            0.3,
+            0
+          ]
+        ],
+        [
+          [
+            "carrier",
+            7.06,
+            0.68,
+            1.01,
+            0,
+            0.26,
+            63,
+            3150,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "seals",
+            0.18,
+            0.78,
+            1.23,
+            -3,
+            0.26,
+            46,
+            1100,
+            false,
+            0.009,
+            0.24,
+            0
+          ],
+          [
+            "carrier",
+            0.51,
+            0.68,
+            0.86,
+            -9,
+            0.008,
+            110,
+            1640,
+            false,
+            0.013,
+            0.17,
+            0
+          ],
+          [
+            "carrier",
+            8.99,
+            0.36,
+            0.95,
+            -4,
+            0.7999999999999999,
+            98,
+            2450,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "vent",
+            7.04,
+            0.93,
+            0.9400000000000001,
+            -14,
+            0.64,
+            250,
+            3400,
+            false,
+            0.009,
+            0.3,
+            0
+          ]
+        ],
+        [
+          [
+            "carrier",
+            10.59,
+            0.68,
+            1.035,
+            0,
+            0.26,
+            63,
+            3150,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "seals",
+            0.18,
+            0.78,
+            1.27,
+            -3,
+            0.26,
+            46,
+            1100,
+            false,
+            0.009,
+            0.24,
+            0
+          ],
+          [
+            "carrier",
+            0.6000000000000001,
+            0.68,
+            0.86,
+            -9,
+            0.008,
+            110,
+            1640,
+            false,
+            0.013,
+            0.17,
+            0
+          ],
+          [
+            "carrier",
+            13.01,
+            0.36,
+            0.95,
+            -4,
+            0.84,
+            98,
+            2450,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "vent",
+            7.04,
+            0.93,
+            0.89,
+            -14,
+            0.64,
+            250,
+            3400,
+            false,
+            0.009,
+            0.3,
+            0
+          ]
+        ]
+      ],
+      "master": "c413b4e59cc0544420d5d832c0d19ae817bb3df6ae2c5b08caaf4168e3cf73ee",
+      "opus": {
+        "bytes": 55740,
+        "sha256": "a8b32c3952a35f79823350dff507f9fe1e33d41f936c5a4d124cd7236a761c45"
+      },
+      "mp3": {
+        "bytes": 60500,
+        "sha256": "b493effcee2398163e61a8273b8b3ba18bcbd3d981ecae3038d226be1b0ca30b"
+      },
+      "preview": "2842c4e29cd58d5eb37b1a2a4c9b59b007c792939848840a73619c4070cf23c2"
+    },
+    "xl-idle": {
+      "takes": 1,
+      "frames": 297600,
+      "loop": true,
+      "target": -30,
+      "layers": [
+        [
+          [
+            "field",
+            2,
+            8,
+            0.8208000000000001,
+            -1,
+            0,
+            34,
+            680,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "flow",
+            10.2,
+            8,
+            0.4788,
+            -11,
+            0,
+            175,
+            980,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "mass",
+            1.3,
+            9,
+            0.95,
+            -5,
+            0,
+            34,
+            270,
+            false,
+            0.009,
+            0.065,
+            0
+          ]
+        ]
+      ],
+      "master": "81a46723ae0d35ac21db0f17e1ea8ef51df8cb78014c04f3b9935db77ef3e1b9",
+      "opus": {
+        "bytes": 38147,
+        "sha256": "83e621afb24aef0937420324c160ef8ec0541410736368ac8590e81b57787d1c"
+      },
+      "mp3": {
+        "bytes": 50132,
+        "sha256": "81ffb2b5e8a3d0a3a24f2aff78f8f0c4a0ed1fc4037c97f2cd315c2b1a6d30a5"
+      },
+      "preview": "c83288a111f2e0890cd51e157dbfb9394ed3f77cc43a63c4fab8dc3b5be784fb"
+    },
+    "xl-hold": {
+      "takes": 1,
+      "frames": 201600,
+      "loop": true,
+      "target": -26,
+      "layers": [
+        [
+          [
+            "field",
+            15,
+            6,
+            0.7372,
+            0,
+            0,
+            37,
+            700,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "charge",
+            14.1,
+            8,
+            0.6688000000000001,
+            -6,
+            0,
+            60,
+            700,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "flow",
+            14.6,
+            6,
+            0.7068000000000001,
+            -7,
+            0,
+            148,
+            1700,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "mass",
+            13,
+            6,
+            0.6156,
+            -14,
+            0,
+            155,
+            700,
+            false,
+            0.009,
+            0.065,
+            0
+          ]
+        ]
+      ],
+      "master": "c913b888a459786a88aca42cf7ffc863da41982f7362dea6a60cf7d4e9066575",
+      "opus": {
+        "bytes": 24884,
+        "sha256": "c4de848358e3d413666ef4f097e6512eabe19207af4234c39aa19ff9e9f38843"
+      },
+      "mp3": {
+        "bytes": 34004,
+        "sha256": "d4e491e6661a3763a489e4242c383f169f616b3a11b1f6bedda0cce69e84b29b"
+      },
+      "preview": "40b9120304120eeaa61990a4e8e90c181c04626fde0dec1a6d342531d2ac77d5"
+    },
+    "xl-damaged": {
+      "takes": 1,
+      "frames": 201600,
+      "loop": true,
+      "target": -26.5,
+      "layers": [
+        [
+          [
+            "field",
+            28,
+            6,
+            0.7143999999999999,
+            -1,
+            0,
+            44,
+            1030,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "vent",
+            13.1,
+            4.85,
+            0.5016,
+            -10,
+            0.02,
+            130,
+            2050,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "mass",
+            12,
+            6,
+            0.684,
+            -6,
+            0,
+            75,
+            810,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "flow",
+            8,
+            5,
+            0.5016,
+            -10,
+            0,
+            110,
+            880,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "carrier",
+            7.07,
+            0.61,
+            0.38,
+            -6,
+            0.45,
+            56,
+            1200,
+            false,
+            0.009,
+            0.18,
+            0
+          ],
+          [
+            "carrier",
+            7.07,
+            0.61,
+            0.38,
+            -10,
+            2.31,
+            56,
+            1200,
+            false,
+            0.009,
+            0.18,
+            0
+          ],
+          [
+            "carrier",
+            7.07,
+            0.61,
+            0.38,
+            -8,
+            3.14,
+            56,
+            1200,
+            false,
+            0.009,
+            0.18,
+            0
+          ]
+        ]
+      ],
+      "master": "65c7eead64e5567c1a24f846e745a85ae4a552cb191a488f5ca28b57518ef677",
+      "opus": {
+        "bytes": 26101,
+        "sha256": "19c44af931748c252ec5979f69c8800029534bfa63cc573d401a3c0db1a0f563"
+      },
+      "mp3": {
+        "bytes": 34004,
+        "sha256": "72352ef399f05139eaa0e29e5da4bac7666af6069b4c2c89811386038d47f337"
+      },
+      "preview": "2aadb3703eb6c2443f30947cd6e3e344b55f8c04ab674ee076dac2c913570f32"
+    },
+    "xl-charge": {
+      "takes": 1,
+      "frames": 960000,
+      "loop": false,
+      "target": -21.8,
+      "layers": [
+        [
+          [
+            "charge",
+            0.44,
+            22.4,
+            1.08,
+            0,
+            0,
+            38,
+            1200,
+            false,
+            0.07,
+            0.32,
+            4
+          ],
+          [
+            "seals",
+            0.15,
+            0.86,
+            0.6612,
+            -4,
+            0.018,
+            56,
+            1600,
+            false,
+            0.009,
+            0.28,
+            0
+          ],
+          [
+            "field",
+            12,
+            10,
+            0.6232,
+            -5,
+            7.199999999999999,
+            35,
+            860,
+            false,
+            2,
+            0.065,
+            5
+          ],
+          [
+            "flow",
+            3.86,
+            17,
+            0.8150000000000001,
+            -10,
+            0.25,
+            103,
+            1470,
+            false,
+            0.52,
+            0.065,
+            9
+          ],
+          [
+            "mass",
+            11.8,
+            8.3,
+            0.5092,
+            -9,
+            10.0,
+            110,
+            880,
+            false,
+            1.2,
+            0.065,
+            6
+          ],
+          [
+            "carrier",
+            0.81,
+            0.61,
+            0.3952,
+            -4.0,
+            4.0,
+            48,
+            1100,
+            false,
+            0.035,
+            0.18,
+            0
+          ],
+          [
+            "vent",
+            7.03,
+            0.76,
+            0.342,
+            -17.0,
+            3.61,
+            110,
+            860,
+            true,
+            0.15,
+            0.31,
+            0
+          ],
+          [
+            "carrier",
+            3.61,
+            0.61,
+            0.3952,
+            -2.8,
+            8.6,
+            48,
+            1100,
+            false,
+            0.035,
+            0.18,
+            0
+          ],
+          [
+            "vent",
+            7.03,
+            0.76,
+            0.36556,
+            -17.7,
+            8.209999999999999,
+            110,
+            860,
+            true,
+            0.15,
+            0.31,
+            0
+          ],
+          [
+            "carrier",
+            7.07,
+            0.61,
+            0.3952,
+            -1.6,
+            13.600000000000001,
+            48,
+            1100,
+            false,
+            0.035,
+            0.18,
+            0
+          ],
+          [
+            "vent",
+            7.03,
+            0.76,
+            0.38912,
+            -18.4,
+            13.21,
+            110,
+            860,
+            true,
+            0.15,
+            0.31,
+            0
+          ],
+          [
+            "carrier",
+            10.58,
+            0.61,
+            0.3952,
+            -0.40000000000000036,
+            17.3,
+            48,
+            1100,
+            false,
+            0.035,
+            0.18,
+            0
+          ],
+          [
+            "vent",
+            7.03,
+            0.76,
+            0.41268000000000005,
+            -19.1,
+            16.91,
+            110,
+            860,
+            true,
+            0.15,
+            0.31,
+            0
+          ]
+        ]
+      ],
+      "master": "7185fe427352d3bbcc9745291250824496f59a8f7615291524209dff7c090606",
+      "opus": {
+        "bytes": 124403,
+        "sha256": "16c35ecf84a1c4e7cd791195415d3f9f8ae43f39af5af6916df4e2f43646f2f7"
+      },
+      "mp3": {
+        "bytes": 160532,
+        "sha256": "2f2c623a06c41014240711cfeb0ac01ab8cecbf8c675af84b08bafd7f7f281e3"
+      },
+      "preview": "ab568c04503ace20e1c98bf4a23ae0d494c8adad4f1f224683e80496d79cc4b4"
+    },
+    "xl-jump": {
+      "takes": 1,
+      "frames": 71040,
+      "loop": false,
+      "target": -20.7,
+      "layers": [
+        [
+          [
+            "mass",
+            3,
+            1.68,
+            0.99,
+            -0.8,
+            0,
+            31,
+            170,
+            false,
+            0.3,
+            0.4,
+            4
+          ],
+          [
+            "seals",
+            0.17,
+            0.84,
+            0.74,
+            1,
+            0,
+            35,
+            520,
+            true,
+            0.22,
+            0.04,
+            0
+          ],
+          [
+            "flow",
+            4.14,
+            1.46,
+            0.8967999999999999,
+            -7,
+            0,
+            96,
+            1350,
+            true,
+            0.42,
+            0.27,
+            6
+          ],
+          [
+            "field",
+            12,
+            2,
+            0.9348,
+            -5,
+            0,
+            38,
+            380,
+            false,
+            0.45,
+            0.25,
+            8
+          ],
+          [
+            "carrier",
+            7.08,
+            0.51,
+            0.5852,
+            -2,
+            1.03,
+            40,
+            1500,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "seals",
+            6.21,
+            0.68,
+            0.5776,
+            1,
+            1.04,
+            38,
+            1160,
+            false,
+            0.009,
+            0.065,
+            0
+          ]
+        ]
+      ],
+      "master": "a39f34fe5291a972c274bd8dae1ad3dab82a1b0f0b0cae517eeda53b9c35c8ac",
+      "opus": {
+        "bytes": 11789,
+        "sha256": "bdb1990d4fed72a861dff566c31f4af8eb2ffe1d3e72eb5ab857c4512053218b"
+      },
+      "mp3": {
+        "bytes": 15380,
+        "sha256": "84a142bdac6ca9e90476bb4e5c77ab32b0a29b263f9673449e78504e30c9b35b"
+      },
+      "preview": "fad2f1a818c647d263473fa8a868dc6b5d024277982d436b7c76b23b1f90c3fb"
+    },
+    "xl-cooldown": {
+      "takes": 1,
+      "frames": 249600,
+      "loop": false,
+      "target": -24,
+      "layers": [
+        [
+          [
+            "vent",
+            0.08,
+            4.61,
+            0.5624,
+            -5,
+            0.02,
+            86,
+            2450,
+            false,
+            0.025,
+            0.43,
+            -6
+          ],
+          [
+            "seals",
+            14.06,
+            1.25,
+            0.6232,
+            -2,
+            0,
+            66,
+            1450,
+            false,
+            0.009,
+            0.4,
+            0
+          ],
+          [
+            "flow",
+            11,
+            4,
+            0.6232,
+            -4,
+            0.16,
+            90,
+            1180,
+            true,
+            0.25,
+            0.53,
+            -13
+          ],
+          [
+            "charge",
+            0.4,
+            4.4,
+            0.8360000000000001,
+            -1,
+            0,
+            45,
+            500,
+            true,
+            0.035,
+            0.4,
+            -10
+          ]
+        ]
+      ],
+      "master": "6aa8345a594ef3d7acc323e58a61e3d158c1beb0c0f43a5b31fd9847b1e34363",
+      "opus": {
+        "bytes": 50047,
+        "sha256": "d7f2d1d0ace9aac1f72da075040848a17b6171a5ffb8f7a7e96915b247eb93ad"
+      },
+      "mp3": {
+        "bytes": 52580,
+        "sha256": "9d40f4fa1b0f6930290967782d5f4822c8a600fb90887e17050b17b9b8a1d834"
+      },
+      "preview": "79fec874190f576df36b5d9ceacfafb8b42023007e44c9dc69a1088670b054ba"
+    },
+    "xl-off": {
+      "takes": 1,
+      "frames": 105600,
+      "loop": false,
+      "target": -24.2,
+      "layers": [
+        [
+          [
+            "carrier",
+            3.63,
+            0.73,
+            0.6916,
+            -3,
+            0,
+            56,
+            1750,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "charge",
+            0.37,
+            2.03,
+            0.8587999999999999,
+            0,
+            0.035,
+            42,
+            440,
+            true,
+            0.01,
+            0.43,
+            -6
+          ],
+          [
+            "seals",
+            0.17,
+            1.02,
+            0.5548,
+            -2,
+            0.01,
+            42,
+            980,
+            false,
+            0.009,
+            0.32,
+            0
+          ],
+          [
+            "flow",
+            7.3,
+            2.6,
+            0.6004,
+            -7,
+            0.03,
+            130,
+            1150,
+            true,
+            0.04,
+            0.37,
+            -16
+          ],
+          [
+            "vent",
+            7.04,
+            1,
+            0.3268,
+            -14,
+            0.08,
+            110,
+            1250,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "mass",
+            4,
+            2,
+            0.91,
+            0,
+            0,
+            34,
+            180,
+            false,
+            0.06,
+            0.58,
+            -4
+          ]
+        ]
+      ],
+      "master": "c6bba4b7193841234eae0c8514802f01dc6e6872057ecf34e7404a653dce7408",
+      "opus": {
+        "bytes": 17651,
+        "sha256": "7c8f421a4962c357ec469a73ca8a5dbdd75b3a1a67c2b5f7a8eee7b995c04184"
+      },
+      "mp3": {
+        "bytes": 22580,
+        "sha256": "99bbc4b106a3a83f403f4d8673b73bc1639a360e7cbf53d92848cc49a5dbf354"
+      },
+      "preview": "e33330fd13e203e6cbe9dc9fe03cd868cfdab830eeec841a1534d5e882e2426c"
+    },
+    "xl-destroyed": {
+      "takes": 1,
+      "frames": 172800,
+      "loop": false,
+      "target": -18.8,
+      "layers": [
+        [
+          [
+            "seals",
+            20.98,
+            3.54,
+            0.6764,
+            0,
+            0.06,
+            37,
+            5100,
+            false,
+            0.009,
+            0.37,
+            0
+          ],
+          [
+            "seals",
+            0.195,
+            1.3,
+            0.41800000000000004,
+            0,
+            0.015,
+            34,
+            540,
+            false,
+            0.009,
+            0.5,
+            0
+          ],
+          [
+            "vent",
+            7.02,
+            1.2,
+            0.2964,
+            -7,
+            0.14,
+            120,
+            2800,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "carrier",
+            0.33,
+            2.24,
+            0.5852,
+            -9,
+            0.32,
+            88,
+            2350,
+            true,
+            0.009,
+            0.21,
+            0
+          ],
+          [
+            "field",
+            29.3,
+            3.7,
+            0.7296,
+            -3,
+            0,
+            38,
+            950,
+            false,
+            0.04,
+            0.42,
+            -17
+          ]
+        ]
+      ],
+      "master": "a3572d79198c1f87397dfd5c961e9423cccbdfe8a4af499ed0e200337640192f",
+      "opus": {
+        "bytes": 30294,
+        "sha256": "0faa3fe60f64f83acbd7c1e7d25d2064cdec22e90928e8d53eed04bbf85cfb60"
+      },
+      "mp3": {
+        "bytes": 36500,
+        "sha256": "20b2dd42a8db7cffa0be1c53e3c825bc1092fb1d8c75c6b59b39e11381c83f73"
+      },
+      "preview": "3d7056759dd3c3064bf2bb794e8ff412bf175ea77d26e621ba588c0fb297ad09"
+    },
+    "xl-canister": {
+      "takes": 4,
+      "frames": 72000,
+      "loop": false,
+      "target": -23,
+      "layers": [
+        [
+          [
+            "carrier",
+            1.9,
+            0.68,
+            0.7296,
+            0,
+            0.26,
+            63,
+            3150,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "seals",
+            0.18,
+            0.78,
+            0.8739999999999999,
+            -3,
+            0.26,
+            46,
+            1100,
+            false,
+            0.009,
+            0.24,
+            0
+          ],
+          [
+            "carrier",
+            0.33,
+            0.68,
+            0.6536,
+            -9,
+            0.008,
+            110,
+            1640,
+            false,
+            0.013,
+            0.17,
+            0
+          ],
+          [
+            "carrier",
+            2.27,
+            0.36,
+            0.722,
+            -4,
+            0.72,
+            98,
+            2450,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "vent",
+            7.04,
+            0.93,
+            0.7904,
+            -14,
+            0.64,
+            250,
+            3400,
+            false,
+            0.009,
+            0.3,
+            0
+          ]
+        ],
+        [
+          [
+            "carrier",
+            3.63,
+            0.68,
+            0.7486,
+            0,
+            0.26,
+            63,
+            3150,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "seals",
+            0.18,
+            0.78,
+            0.9044,
+            -3,
+            0.26,
+            46,
+            1100,
+            false,
+            0.009,
+            0.24,
+            0
+          ],
+          [
+            "carrier",
+            0.42000000000000004,
+            0.68,
+            0.6536,
+            -9,
+            0.008,
+            110,
+            1640,
+            false,
+            0.013,
+            0.17,
+            0
+          ],
+          [
+            "carrier",
+            5.7,
+            0.36,
+            0.722,
+            -4,
+            0.76,
+            98,
+            2450,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "vent",
+            7.04,
+            0.93,
+            0.7524,
+            -14,
+            0.64,
+            250,
+            3400,
+            false,
+            0.009,
+            0.3,
+            0
+          ]
+        ],
+        [
+          [
+            "carrier",
+            7.06,
+            0.68,
+            0.7676000000000001,
+            0,
+            0.26,
+            63,
+            3150,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "seals",
+            0.18,
+            0.78,
+            0.9348,
+            -3,
+            0.26,
+            46,
+            1100,
+            false,
+            0.009,
+            0.24,
+            0
+          ],
+          [
+            "carrier",
+            0.51,
+            0.68,
+            0.6536,
+            -9,
+            0.008,
+            110,
+            1640,
+            false,
+            0.013,
+            0.17,
+            0
+          ],
+          [
+            "carrier",
+            8.99,
+            0.36,
+            0.722,
+            -4,
+            0.7999999999999999,
+            98,
+            2450,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "vent",
+            7.04,
+            0.93,
+            0.7144,
+            -14,
+            0.64,
+            250,
+            3400,
+            false,
+            0.009,
+            0.3,
+            0
+          ]
+        ],
+        [
+          [
+            "carrier",
+            10.59,
+            0.68,
+            0.7866,
+            0,
+            0.26,
+            63,
+            3150,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "seals",
+            0.18,
+            0.78,
+            0.9652000000000001,
+            -3,
+            0.26,
+            46,
+            1100,
+            false,
+            0.009,
+            0.24,
+            0
+          ],
+          [
+            "carrier",
+            0.6000000000000001,
+            0.68,
+            0.6536,
+            -9,
+            0.008,
+            110,
+            1640,
+            false,
+            0.013,
+            0.17,
+            0
+          ],
+          [
+            "carrier",
+            13.01,
+            0.36,
+            0.722,
+            -4,
+            0.84,
+            98,
+            2450,
+            false,
+            0.009,
+            0.065,
+            0
+          ],
+          [
+            "vent",
+            7.04,
+            0.93,
+            0.6764,
+            -14,
+            0.64,
+            250,
+            3400,
+            false,
+            0.009,
+            0.3,
+            0
+          ]
+        ]
+      ],
+      "master": "cb1b1aefcf138f6dd9585cd712dcaa578d3a387475b1d194c0286d3b9f5a9ff7",
+      "opus": {
+        "bytes": 56473,
+        "sha256": "304348fa5cff3768dd824d0ff38a623bdd32163f73be9133f81b29256e2c4fe9"
+      },
+      "mp3": {
+        "bytes": 60500,
+        "sha256": "f433c0ffdfee04c4b06cbad218139e68c341880574da0aec809c91b6af0b3e82"
+      },
+      "preview": "9190ff6916a560016fd897dfb5ed926ca4a065455048c519bd2baafef1c1d9af"
+    }
+  }
+}

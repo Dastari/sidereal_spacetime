@@ -8,6 +8,8 @@ import {
 } from "react";
 import type { DbConnection, SharedWorldStore } from "@sidereal/net";
 import type { SceneState } from "@sidereal/render";
+import { syncVisibleStationPlans } from "../station-plan-loader";
+import type { Scene } from "@sidereal/scripting/rules";
 import type { DeveloperCalls, DeveloperHost, DeveloperMode } from "./mode";
 
 /**
@@ -33,6 +35,7 @@ export interface DeveloperDoor {
   /** Which vessel the renderer has built. */
   readonly builtKey: RefObject<string | undefined>;
   readonly showStore: (store: SharedWorldStore | undefined) => void;
+  readonly tryScene?: (scene: Scene, onDone: () => void) => void;
   readonly refresh: () => void;
   readonly notice: (message: string) => void;
 }
@@ -129,9 +132,16 @@ export function useDeveloperMode(door: DeveloperDoor) {
           draw();
         },
         showStore: (store) => now.current.showStore(store),
+        hudVisible: (visible) => now.current.hud.current?.setVisible(visible),
+        tryScene: now.current.tryScene
+          ? (scene, onDone) => now.current.tryScene?.(scene, onDone)
+          : undefined,
         traces: () => {
           const table = connection.current?.db.adminRuleTraces;
           return table ? [...table.iter()] : [];
+        },
+        syncStationPlans: (stations, onLoaded) => {
+          void syncVisibleStationPlans(connection.current, stations, onLoaded);
         },
         closed: (why) => {
           mode.current = undefined;
@@ -177,6 +187,7 @@ export function useDeveloperMode(door: DeveloperDoor) {
       vessel: () => mode.current?.vessel(),
       isOpen: () => !!mode.current,
       onBench: () => mode.current?.onBench() ?? false,
+      tryingScene: () => mode.current?.tryingScene() ?? false,
       builtVesselId: () => mode.current?.builtVesselId(),
     }),
     [active, allowed, open],

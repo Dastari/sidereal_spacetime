@@ -106,6 +106,18 @@ export function readGameShipInstance<C extends GameShipAccessContext>(
   };
 }
 
+export interface OwnedShipAccessPreRead {
+  deck?: ReturnType<GameShipAccessDatabase["constructionDeck"]["id"]["find"]>;
+  location?: ReturnType<
+    GameShipAccessDatabase["constructionLocation"]["characterId"]["find"]
+  >;
+  admission?: ReturnType<
+    GameShipAccessDatabase["worldAdmission"]["characterId"]["find"]
+  >;
+  characterId?: string;
+  sessionVerified?: boolean;
+  shipMotion?: { shipId: string; systemId: string } | null | undefined;
+}
 /** Reuse an already-fetched construction_instance row within the same view/step call. */
 export function ownedGameShipAccessForInstance(
   ctx: GameShipAccessContext,
@@ -115,6 +127,7 @@ export function ownedGameShipAccessForInstance(
     GameShipAccessDatabase["constructionInstance"]["id"]["find"]
   >,
   nowMicros?: bigint,
+  preRead?: OwnedShipAccessPreRead,
 ) {
   return resolveOwnedAccess(
     ctx,
@@ -122,6 +135,7 @@ export function ownedGameShipAccessForInstance(
     targetDeckId,
     instance,
     nowMicros,
+    preRead,
   );
 }
 
@@ -134,12 +148,14 @@ function resolveOwnedAccess(
     GameShipAccessDatabase["constructionInstance"]["id"]["find"]
   >,
   nowMicros?: bigint,
+  preRead?: OwnedShipAccessPreRead,
 ) {
   const principalId = ctx.sender.toHexString();
   const denied = () => gameShipAccess({ principalId, liveGame: false });
   if (instance?.workspaceId !== GAME_OWNED_TEMPLATE_NAMESPACE) return denied();
   if (
-    nowMicros === undefined
+    !preRead?.sessionVerified &&
+    (nowMicros === undefined
       ? !hasGameReadAccess(
           ctx.db as unknown as Parameters<typeof hasGameReadAccess>[0],
           ctx.sender,
@@ -147,18 +163,31 @@ function resolveOwnedAccess(
       : ctx.db.retiredIdentity.source.find(ctx.sender) ||
         ![...ctx.db.authSession.by_owner.filter(ctx.sender)].some(
           (s) => s.game && s.expiresMicros > nowMicros,
-        )
+        ))
   )
     return denied();
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor) return denied();
+  const sameActor = preRead?.characterId === actor.id;
   const binding = ctx.db.gameShipAccess.shipId.find(targetInstanceId),
-    deck = ctx.db.constructionDeck.id.find(targetDeckId),
+    deck =
+      preRead && "deck" in preRead
+        ? preRead.deck
+        : ctx.db.constructionDeck.id.find(targetDeckId),
     ship = ctx.db.ship.id.find(targetInstanceId),
-    motion = shipMotionOf(ctx.db, targetInstanceId),
-    aboard = ctx.db.constructionLocation.characterId.find(actor.id),
+    motion =
+      preRead && "shipMotion" in preRead
+        ? preRead.shipMotion
+        : shipMotionOf(ctx.db, targetInstanceId),
+    aboard =
+      sameActor && "location" in preRead!
+        ? preRead!.location
+        : ctx.db.constructionLocation.characterId.find(actor.id),
     location = aboard,
-    admission = ctx.db.worldAdmission.characterId.find(actor.id);
+    admission =
+      sameActor && "admission" in preRead!
+        ? preRead!.admission
+        : ctx.db.worldAdmission.characterId.find(actor.id);
   if (
     !binding ||
     !deck ||

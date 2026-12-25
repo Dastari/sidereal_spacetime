@@ -1,8 +1,14 @@
 /** Changing the world from developer mode (#876), against the real module. */
+import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
 import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import * as worldModule from "./index";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { stationCameras } from "@sidereal/content/station-cameras";
+import { stationServicesOf } from "@sidereal/content/station-services";
+import { parseStationPlanBlueprint } from "@sidereal/sim/station-draft";
+import { stationStructureFor } from "./station-plans";
+import { stationPower } from "./station-power";
 import type {
   DeveloperChange,
   DeveloperDone,
@@ -465,5 +471,237 @@ describe("stations and people", () => {
         to: { vesselId: admin.shipId, deck: 0, x: 0, y: 0 },
       }),
     ).toMatch("their own ship");
+  });
+
+  test("applies a published station revision behind writeStation with refusals, pre-confirm diff, audit, and undo", () => {
+    grant(admin, "developer.design");
+    const { id } = makeStation();
+    const host = () => db().stationPlanHost.stationId.find(id);
+    does({ do: "stage", id: id!, stage: "public" });
+
+    // Publish a Keystone station draft (Dev rev 1 = 1_000_001)
+    const draftId = randomUUID();
+    const wharf = KEYSTONE_PLAN.rooms.find((r) => r.id === "wharf")!;
+    const cx = Math.floor((wharf.rect[0] + wharf.rect[2]) / 2);
+    const cy = Math.floor((wharf.rect[1] + wharf.rect[3]) / 2);
+    run(admin.session, (ctx) =>
+      worldModule.developerDraftChange(ctx, {
+        draftId,
+        operationId: "draft-open-" + String(++operations),
+        expectedRevision: 0n,
+        changeJson: JSON.stringify({
+          do: "open",
+          kind: "station",
+          name: "Keystone Update",
+          design: KEYSTONE_PLAN.id,
+        }),
+      }),
+    );
+    run(admin.session, (ctx) =>
+      worldModule.developerDraftChange(ctx, {
+        draftId,
+        operationId: "draft-edit-" + String(++operations),
+        expectedRevision: 1n,
+        changeJson: JSON.stringify({
+          do: "edit",
+          commands: [
+            {
+              do: "set-room",
+              id: "wharf",
+              patch: { name: "The Main Wharf", glassMode: "open" },
+            },
+            {
+              do: "add-fixture",
+              fixture: {
+                id: "sign-world-apply",
+                wing: wharf.wing,
+                deck: wharf.deck,
+                room: wharf.id,
+                kind: "sign",
+                at: [cx, cy],
+                rotationDeg: 0,
+                text: "MAIN WHARF",
+              },
+            },
+          ],
+        }),
+      }),
+    );
+    run(admin.session, (ctx) =>
+      worldModule.developerDraftChange(ctx, {
+        draftId,
+        operationId: "draft-pub-" + String(++operations),
+        expectedRevision: 2n,
+        changeJson: JSON.stringify({ do: "publish" }),
+      }),
+    );
+
+    // Published revision is listed in World station designs, while live station is still on rev 1
+    const designs = readDeveloperAnswer(
+      worldModule.developerDesigns(asked(admin), {}),
+    ) as { station: Array<{ id: string; name: string }> };
+    const pubDesign = designs.station.find((s) => s.id === "keystone@1000001");
+    expect(pubDesign?.name).toBe("Keystone (Dev rev 1)");
+    expect(host().planRevision).toBe(1);
+
+    const applyChange: DeveloperChange = {
+      do: "design",
+      kind: "station",
+      id: id!,
+      design: "keystone@1000001",
+    };
+
+    // 1. Refused for a non-developer without developer.edit
+    expect(() => plan(applyChange, player)).toThrow(
+      "Developer access required",
+    );
+
+    // 2. Refused while someone is aboard the station
+    const wing = KEYSTONE_PLAN.wings.find((w) => w.id === wharf.wing)!;
+    const turn = (wing.angleDeg * Math.PI) / 180;
+    const aboard = does({
+      do: "stand",
+      id: player.characterId,
+      to: {
+        vesselId: id!,
+        deck: wharf.deck,
+        x: wing.origin[0] + Math.cos(turn) * cx - Math.sin(turn) * cy,
+        y: wing.origin[1] + Math.sin(turn) * cx + Math.cos(turn) * cy,
+      },
+    });
+    expect(refused(applyChange)).toMatch("Player");
+    undo(aboard.operationId);
+
+    // 3. Refused while a berth is taken
+    const berth = KEYSTONE_PLAN.berths[0]!;
+    db().stationBerthClaim.insert({
+      shipId: player.shipId,
+      stationId: id!,
+      berthKey: `${id!}/${berth.id}`,
+      berthId: berth.id,
+      wantedBerthId: berth.id,
+      entryId: "",
+      kind: berth.kind,
+      characterId: player.characterId,
+      phase: "clamped",
+      collarM: 0,
+      shiftM: 0,
+      fromX: 0,
+      fromY: 0,
+      fromVx: 0,
+      fromVy: 0,
+      fromHeading: 0,
+      fromOmega: 0,
+      toX: 0,
+      toY: 0,
+      toHeading: 0,
+      moveSeconds: 0,
+      collarOut: true,
+      doorOpened: false,
+      queuedMicros: 1n,
+      phaseMicros: 1n,
+      expiresMicros: FOREVER,
+      revision: 1n,
+    });
+    expect(refused(applyChange)).toMatch("docked");
+    db().stationBerthClaim.shipId.delete(player.shipId);
+
+    // 4. Refused while a production line is installed on the station
+    db().factoryLine.insert({
+      id: "line-block-test",
+      instanceId: id!,
+      deckId: "deck-2",
+      designId: "smelter",
+      name: "Test line",
+      x: 0,
+      y: 0,
+      layoutJson: "{}",
+      createdMicros: 1n,
+    });
+    expect(refused(applyChange)).toMatch("production lines");
+    db().factoryLine.id.delete("line-block-test");
+
+    // 5. Clear station: pre-confirm plan lists exact changes + public warning
+    const preview = plan(applyChange);
+    expect(preview.blocked).toBeUndefined();
+    expect(preview.lines.join("\n")).toContain("Dev rev 1");
+    expect(preview.lines.join("\n")).toContain("The Main Wharf");
+    expect(preview.lines.join("\n")).toContain("MAIN WHARF");
+    expect(preview.warnings.length).toBeGreaterThan(0);
+
+    // 6. Apply revision: updates live stationPlanHost, writes audit record, resolves new layout
+    const applied = does(applyChange);
+    expect(host().planRevision).toBe(1_000_001);
+    const compiled = stationStructureFor(db(), host());
+    expect(compiled?.plan.rooms.find((r) => r.id === "wharf")?.name).toBe(
+      "The Main Wharf",
+    );
+    expect(
+      compiled?.plan.fixtures.some((f) => f.id === "sign-world-apply"),
+    ).toBe(true);
+    expect(compiled?.furnish).toBeDefined();
+    expect(
+      stationServicesOf("keystone", 1_000_001, compiled?.plan.baseRevision),
+    ).toBeDefined();
+    expect(
+      stationCameras("keystone", 1_000_001, compiled?.plan.baseRevision).length,
+    ).toBeGreaterThan(0);
+    // Power queries work seamlessly on the published revision.
+    expect(stationPower({ db: db() } as any, id!).room("wharf").level).toBe(
+      "mains",
+    );
+
+    // 6b. One-time publishedStationPlan delivery:
+    // Visible public station is delivered to a normal player (no developer grants).
+    const playerCanonical = worldModule.publishedStationPlan(asked(player), {
+      planId: "keystone",
+      planRevision: 1_000_001,
+    });
+    expect(playerCanonical.length).toBeGreaterThan(0);
+    const parsedForPlayer = parseStationPlanBlueprint(playerCanonical);
+    expect(parsedForPlayer.revision).toBe(1_000_001);
+    expect(parsedForPlayer.baseRevision).toBe(1);
+    expect(parsedForPlayer.rooms.find((r) => r.id === "wharf")?.name).toBe(
+      "The Main Wharf",
+    );
+    // Shipped revision 1 is never served over the published-plan procedure.
+    expect(
+      worldModule.publishedStationPlan(asked(player), {
+        planId: "keystone",
+        planRevision: 1,
+      }),
+    ).toBe("");
+    // Hidden ("off") station is NOT delivered to a normal player, but IS delivered to a developer.
+    const rowNow = host();
+    db().stationPlanHost.stationId.update({ ...rowNow, stage: "off" });
+    expect(
+      worldModule.publishedStationPlan(asked(player), {
+        planId: "keystone",
+        planRevision: 1_000_001,
+      }),
+    ).toBe("");
+    expect(
+      worldModule.publishedStationPlan(asked(admin), {
+        planId: "keystone",
+        planRevision: 1_000_001,
+      }),
+    ).toBe(playerCanonical);
+    db().stationPlanHost.stationId.update({ ...rowNow, stage: "public" });
+
+    const auditRow = db().shipOperatorOperation.operationId.find(
+      applied.operationId,
+    );
+    expect(auditRow).toBeTruthy();
+    expect(auditRow.kind).toBe("developer-live");
+
+    // 7. Undo reverts cleanly back to Shipped rev 1 via writeStation with its own audit record
+    undo(applied.operationId);
+    expect(host().planRevision).toBe(1);
+    expect(
+      stationStructureFor(db(), host())?.plan.rooms.find(
+        (r) => r.id === "wharf",
+      )?.name,
+    ).toBe("The Wharf");
+    expect(history()[0]?.undoes).toBe(applied.operationId);
   });
 });

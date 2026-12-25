@@ -446,6 +446,7 @@ export function stepSharedWorld(
       characterId: string,
       shipId?: string,
       definition?: ReturnType<typeof resolveShipFlightDefinition>,
+      shipMotion?: ShipMotionRow,
     ): boolean;
     recordConsumption(
       sampleTick: bigint,
@@ -457,6 +458,13 @@ export function stepSharedWorld(
       trace: readonly MotionSegment[],
       tick: bigint,
     ): boolean;
+    /** Optional per-step read caches shared with `stepShipPower` (#361). */
+    preRead?: {
+      shipExists?(shipId: string): boolean;
+      stationOf?(
+        shipId: string,
+      ): ReturnType<SharedPhysicsContext["db"]["station"]["shipId"]["find"]>;
+    };
     /** The world step's own clock. Without it the system row keeps the tick itself and
      * every moving body is written on every step. */
     clock?: {
@@ -640,7 +648,10 @@ export function stepSharedWorld(
     Boolean(flightDirtyTable) &&
     (!flightDirtyTable!.count || flightDirtyTable!.count() > 0n);
   for (const ship of allStoredShips) {
-    if (ship.systemId !== systemId || !ctx.db.ship.id.find(ship.shipId))
+    const shipExists = hooks.preRead?.shipExists
+      ? hooks.preRead.shipExists(ship.shipId)
+      : Boolean(ctx.db.ship.id.find(ship.shipId));
+    if (ship.systemId !== systemId || !shipExists)
       return rejectIsland("invalid-system-ship");
     const rest = shipRestOf(ctx.db, ship.shipId);
     const flightDirty =
@@ -655,7 +666,9 @@ export function stepSharedWorld(
         ? cachedFlightDefinition(ship.shipId, rest.flightKey)
         : undefined;
     const behind = drift?.behind(ship.shipId, ship.serverTick) ?? 0;
-    const station = ctx.db.station.shipId.find(ship.shipId);
+    const station = hooks.preRead?.stationOf
+      ? hooks.preRead.stationOf(ship.shipId)
+      : ctx.db.station.shipId.find(ship.shipId);
     const transit = hooks.transit?.read(ship.shipId);
     const inField = transit?.reason === "";
     const berth = hooks.stationKeeping?.(ship.shipId);
@@ -929,7 +942,7 @@ export function stepSharedWorld(
       definition.status === "ready" &&
       definition.computer.installed &&
       definition.computer.powered &&
-      hooks.canPilot(actor.id, ship.shipId, definition)
+      hooks.canPilot(actor.id, ship.shipId, definition, ship)
     );
     if (definition.status === "ready") {
       const dark = !inField && !!hooks.runningDark?.(ship.shipId);

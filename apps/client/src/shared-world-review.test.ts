@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { sharedWorldJoinDecision } from "./shared-world-review";
+import {
+  isInConstructionReview,
+  sharedWorldJoinDecision,
+} from "./shared-world-review";
 const fixture = () => ({
   active: true,
   admissionReady: true,
@@ -81,5 +84,22 @@ describe("explicit shared-system review join", () => {
       sharedWorldJoinDecision({ ...fixture(), inConstructionReview: true })
         .kind,
     ).toBe("blocked");
+  });
+  it("treats standing in the active character's own live ship as live play, not construction review", () => {
+    const chars = [{ id: "actor", shipId: "own", connected: true }];
+    expect(isInConstructionReview(chars, [])).toBe(false);
+    expect(isInConstructionReview(chars, [{ instanceId: "own" }])).toBe(false);
+    expect(
+      isInConstructionReview(chars, [{ instanceId: "review-ship" }]),
+    ).toBe(true);
+    expect(
+      isInConstructionReview(
+        [
+          { shipId: "own", connected: true },
+          { shipId: "own", connected: true },
+        ],
+        [{ instanceId: "own" }],
+      ),
+    ).toBe(true);
   });
 });

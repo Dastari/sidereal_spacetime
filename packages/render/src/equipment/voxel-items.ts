@@ -126,6 +126,7 @@ export async function createVoxelItemVisual(
   }
   const sightObserver = sight
     ? scene.onBeforeRenderObservable.add(() => {
+        if (sightAmount === sightTarget || !root.isEnabled()) return;
         const step =
           Math.min(0.1, scene.getEngine().getDeltaTime() / 1000) / 0.25;
         sightAmount +=

@@ -1,4 +1,5 @@
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Material } from "@babylonjs/core/Materials/material";
 import type { SubMesh } from "@babylonjs/core/Meshes/subMesh";
@@ -6,6 +7,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRBaseMaterial } from "@babylonjs/core/Materials/PBR/pbrBaseMaterial";
 import type { Light } from "@babylonjs/core/Lights/light";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { MaterialUseScan } from "./draw-mesh-candidates";
 
 const staticRoles = new Set([
   "hull",
@@ -114,6 +116,7 @@ export function createStaticMaterialFreeze(
   scene: Scene,
   skipUndrawn: () => boolean = () => true,
   materialUses: () => readonly AbstractMesh[] = () => scene.meshes,
+  materialUseScan?: () => MaterialUseScan | undefined,
 ) {
   type FreezeEntry = {
     material: Material;
@@ -124,6 +127,8 @@ export function createStaticMaterialFreeze(
     used: boolean;
     dirty: boolean;
     owned: boolean;
+    disableLighting: boolean;
+    maxLights: number | undefined;
     bindings: Set<SubMesh>;
     hasLights: boolean;
     hasFrameLights: boolean;
@@ -194,30 +199,39 @@ export function createStaticMaterialFreeze(
       prevAmbientG = ambientG;
       prevAmbientB = ambientB;
     }
-    const uses = materialUses();
+    const scan = materialUseScan?.();
+    const uses = scan ? scan.meshes : materialUses();
+    const useCount = scan ? scan.length : uses.length;
     const skipHidden = skipUndrawn();
-    if (parentEnabled.size > 0) parentEnabled.clear();
+    if (!scan && parentEnabled.size > 0) parentEnabled.clear();
     let lastParent: unknown = null;
     let lastParentEnabled = true;
-    for (let m = 0; m < uses.length; m++) {
+    for (let m = 0; m < useCount; m++) {
       const mesh = uses[m];
-      const eligible = isStaticMaterialUse(mesh);
-      let visible = false;
-      if (mesh.isVisible && mesh.visibility > 0 && mesh.isEnabled(false)) {
-        const parent = mesh.parent;
-        if (!parent) {
-          visible = true;
-        } else if (parent === lastParent) {
-          visible = lastParentEnabled;
-        } else {
-          let cached = parentEnabled.get(parent);
-          if (cached === undefined) {
-            cached = parent.isEnabled();
-            parentEnabled.set(parent, cached);
+      let eligible: boolean;
+      let visible: boolean;
+      if (scan) {
+        eligible = scan.eligible[m];
+        visible = scan.visible[m];
+      } else {
+        eligible = isStaticMaterialUse(mesh);
+        visible = false;
+        if (mesh.isVisible && mesh.visibility > 0 && mesh.isEnabled(false)) {
+          const parent = mesh.parent;
+          if (!parent) {
+            visible = true;
+          } else if (parent === lastParent) {
+            visible = lastParentEnabled;
+          } else {
+            let cached = parentEnabled.get(parent);
+            if (cached === undefined) {
+              cached = parent.isEnabled();
+              parentEnabled.set(parent, cached);
+            }
+            lastParent = parent;
+            lastParentEnabled = cached;
+            visible = cached;
           }
-          lastParent = parent;
-          lastParentEnabled = cached;
-          visible = cached;
         }
       }
       // Static hidden banks have no binding to prepare. Keep exceptional hidden
@@ -225,7 +239,8 @@ export function createStaticMaterialFreeze(
       if (eligible && !visible && skipHidden) continue;
       const subMeshes = mesh.subMeshes;
       if (!subMeshes || !subMeshes.length) continue;
-      const isInstance = mesh instanceof InstancedMesh;
+      const isInstance =
+        mesh.constructor !== Mesh && mesh instanceof InstancedMesh;
       for (let s = 0; s < subMeshes.length; s++) {
         const sub = subMeshes[s];
         const material = sub.getMaterial();
@@ -243,6 +258,8 @@ export function createStaticMaterialFreeze(
             used: false,
             dirty: false,
             owned: false,
+            disableLighting: false,
+            maxLights: undefined,
             bindings: new Set(),
             hasLights: false,
             hasFrameLights: false,
@@ -258,33 +275,40 @@ export function createStaticMaterialFreeze(
           entry.dirty = false;
           if (entry.bindings.size > 0) entry.bindings.clear();
           entry.hasFrameLights = false;
-          entry.eligible =
+          let elig =
             eligible &&
             entry.supported &&
             !material.animations?.length &&
-            !material.metadata?.mutableMaterial &&
-            ((entry.owned && material.isFrozen) ||
-              !hasAnimatedTexture(
-                material as StandardMaterial | PBRBaseMaterial,
-              ));
+            !material.metadata?.mutableMaterial;
+          if (elig && !(entry.owned && material.isFrozen)) {
+            elig = !hasAnimatedTexture(
+              material as StandardMaterial | PBRBaseMaterial,
+            );
+          }
+          entry.eligible = elig;
+          if (elig) {
+            const lit = material as Material & {
+              maxSimultaneousLights?: number;
+              disableLighting?: boolean;
+            };
+            entry.disableLighting = !!lit.disableLighting;
+            entry.maxLights = entry.disableLighting
+              ? 0
+              : lit.maxSimultaneousLights;
+          }
+        } else if (!eligible) {
+          entry.eligible = false;
         }
-        entry.eligible &&= eligible;
         const binding = isInstance
           ? (mesh.sourceMesh.subMeshes[sub._id] ?? sub)
           : sub;
         if (isInstance) entry.bindings.add(binding);
+        if (!entry.eligible) continue;
         if (visible) {
-          const lit = material as Material & {
-            maxSimultaneousLights?: number;
-            disableLighting?: boolean;
-          };
           const currentLights = mesh.lightSources;
           const count =
-            lightsEnabled && !lit.disableLighting
-              ? effectiveLightCount(
-                  currentLights.length,
-                  lit.maxSimultaneousLights,
-                )
+            lightsEnabled && !entry.disableLighting
+              ? effectiveLightCount(currentLights.length, entry.maxLights)
               : 0;
           if (!entry.hasFrameLights) {
             entry.hasFrameLights = true;
@@ -305,16 +329,25 @@ export function createStaticMaterialFreeze(
             }
           } else if (!samePrefix(entry.lights, currentLights, count)) {
             entry.eligible = false;
+            continue;
           }
           entry.used = true;
           // A new/off-screen copy has no ready draw wrapper yet. Babylon still
           // compiles that first use while the shared material is frozen.
-          entry.ready ||= !!binding.effect?.isReady();
-          const wrappers = binding._drawWrappers;
-          for (let w = 0; w < wrappers.length; w++) {
-            const wrapper = wrappers[w];
-            if (wrapper?.defines && typeof wrapper.defines !== "string")
-              entry.dirty ||= wrapper.defines.isDirty;
+          if (!entry.ready) entry.ready = !!binding.effect?.isReady();
+          if (!entry.dirty) {
+            const wrappers = binding._drawWrappers;
+            for (let w = 0; w < wrappers.length; w++) {
+              const wrapper = wrappers[w];
+              if (
+                wrapper?.defines &&
+                typeof wrapper.defines !== "string" &&
+                wrapper.defines.isDirty
+              ) {
+                entry.dirty = true;
+                break;
+              }
+            }
           }
         }
       }

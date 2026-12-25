@@ -70,21 +70,19 @@ describe("Ship Hall build queue UI states (#986)", () => {
       droneSource: "station",
     });
 
-    expect(confirm.reviewPatch.acceptLabel).toBe("Start building");
+    expect(confirm.reviewPatch.acceptLabel).toBe("Queue and wait");
     expect(confirm.reviewPatch.totalLabel).toBe("Build time");
     expect(confirm.totalTimeText).toMatch(/\d+\s*(s|min)/);
     expect(confirm.reviewPatch.balanceLabel).toBe("Drones");
-    expect(confirm.dronesText).toBe("4 small (station)");
-    expect(confirm.missingReason).toMatch(/Missing material:/);
-    // Shows where the partial stock comes from and how many are short, in words and red.
-    const matLine = confirm.lines.find((l) =>
-      l.label.includes("station, hold"),
-    );
+    expect(confirm.dronesText).toBe("4 basic (station)");
+    expect(confirm.missingReason).toMatch(/Waiting for \d+ .+ — .+/);
+    // Shows plain-words where to get the missing material and how many are short, in red.
+    const matLine = confirm.lines.find((l) => l.tone === "danger");
     expect(matLine).toBeDefined();
     expect(matLine!.price).toBe(
       `need ${firstQty}, have 5 (short ${firstQty - 5})`,
     );
-    expect(matLine!.tone).toBe("danger");
+    expect(matLine!.label).toMatch(/buy at|smelt|press|craft|mine/i);
 
     // In queue mode the parts list shows material, never credits, and COMES OUT names returned material.
     const groups = shelfGroups(design, undefined, { ownPart: () => 0 });
@@ -114,7 +112,7 @@ describe("Ship Hall build queue UI states (#986)", () => {
       { label: "Now", price: "Crew bunk SM" },
       { label: "Next", price: "Move Table for two" },
       { label: "Pieces", price: "2 of 4" },
-      { label: "Drones", price: "4 small (station)" },
+      { label: "Drones", price: "4 basic (station)" },
     ]);
     expect(view.order.totalLabel).toBe("Time left");
     // 20 s left on current step + 18 s remaining = 38 s
@@ -126,19 +124,25 @@ describe("Ship Hall build queue UI states (#986)", () => {
     );
     expect(view.notice.detail).not.toContain("—");
 
-    const bays = queueRepairBays([q], 12_500);
+    const bays = queueRepairBays([q], 12_500, 1_010_000_000n);
     expect(bays).toHaveLength(1);
     expect(bays[0]!.shipId).toBe("ship-wren-1");
+    expect(bays[0]!.buildStageJson).toBeTruthy();
     const flights = JSON.parse(bays[0]!.dronesJson) as {
       slot: number;
       phase: string;
       position: [number, number, number];
       workMs: number;
+      carryingPiece?: boolean;
     }[];
     expect(flights).toHaveLength(4);
-    expect(flights.every((f) => f.phase === "welding" && f.workMs > 0)).toBe(
-      true,
-    );
+    expect(
+      flights.every((f) =>
+        ["outbound", "welding", "return", "charging", "docked"].includes(
+          f.phase,
+        ),
+      ),
+    ).toBe(true);
   });
 
   it("paused: shows plain-words pause reason, Cancel with refund note, and stops active drone flights", () => {

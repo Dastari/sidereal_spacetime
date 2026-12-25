@@ -219,7 +219,7 @@ it.each(places)(
       // A cut pane, a rail or a band must end in something.
       if (shaft)
         for (const { name, areaM2, at } of openBacks(
-          faces.filter(({ name }) => !/ clear$/.test(name)),
+          faces.filter(({ name }) => !/ clear(#\d+)?$/.test(name)),
           { within: box(0.1), towards },
         ))
           if (/^station (ways|cabin)/.test(name) && nearShaft(shaft, at))

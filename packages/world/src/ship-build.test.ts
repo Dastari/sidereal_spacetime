@@ -166,6 +166,11 @@ beforeAll(() => {
     expect(placeOnStation(ctx, me, STATION, { deck: layout.deck, x, y })).toBe(
       true,
     );
+    ctx.db.stationTester.insert({
+      owner: ctx.db.character.id.find(me)!.owner,
+      addedBy: ctx.sender,
+      addedMicros: 1n,
+    });
     changeMoney(ctx, ctx.db.character.id.find(me), {
       ...{ currency: "credits", delta: 60_000n },
       ...{ reason: "test", operationId: "test-money" },

@@ -60,6 +60,20 @@ export const ActiveEffect = __t.object("ActiveEffect", {
 });
 export type ActiveEffect = __Infer<typeof ActiveEffect>;
 
+export const ActiveScene = __t.object("ActiveScene", {
+  characterId: __t.string(),
+  owner: __t.identity(),
+  playId: __t.string(),
+  stationId: __t.string(),
+  sceneId: __t.string(),
+  ref: __t.string(),
+  personId: __t.string(),
+  payloadJson: __t.string(),
+  startedMicros: __t.u64(),
+  durationMs: __t.u32(),
+});
+export type ActiveScene = __Infer<typeof ActiveScene>;
+
 export const ActuatorOutput = __t.object("ActuatorOutput", {
   id: __t.string(),
   shipId: __t.string(),
@@ -3018,6 +3032,19 @@ export type OwnScannerContacts = __Infer<typeof OwnScannerContacts>;
 
 export const OwnScannerPlot = __t.object("OwnScannerPlot", {});
 export type OwnScannerPlot = __Infer<typeof OwnScannerPlot>;
+
+export const OwnScene = __t.object("OwnScene", {});
+export type OwnScene = __Infer<typeof OwnScene>;
+
+export const OwnSceneRow = __t.object("OwnSceneRow", {
+  playId: __t.string(),
+  sceneId: __t.string(),
+  stationId: __t.string(),
+  payloadJson: __t.string(),
+  startedMicros: __t.u64(),
+  durationMs: __t.u32(),
+});
+export type OwnSceneRow = __Infer<typeof OwnSceneRow>;
 
 export const OwnShipAtmosphere = __t.object("OwnShipAtmosphere", {});
 export type OwnShipAtmosphere = __Infer<typeof OwnShipAtmosphere>;

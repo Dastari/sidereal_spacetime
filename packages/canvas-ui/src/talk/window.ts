@@ -61,12 +61,15 @@ export function talkLayout(
   p: {
     readonly choices: number;
     readonly offer: boolean;
+    /** Measured height of the speech text when there are no choices. */
+    readonly textHeight?: number;
     /** What stays in sight at the bottom left: life, air. */
     readonly status?: Rect;
   },
 ): TalkLayout {
   const beside = p.status ? p.status.x + p.status.w + 14 : EDGE,
-    wide = screen.w - beside - EDGE >= 900;
+    wide = screen.w - beside - EDGE >= 900,
+    noChoices = p.choices === 0;
   if (wide) {
     const w = Math.min(1180, screen.w - beside - EDGE),
       row = Math.max(
@@ -76,35 +79,53 @@ export function talkLayout(
           Math.floor((screen.h * 0.34 - 60) / Math.max(4, p.choices)) - GAP,
         ),
       ),
-      rows = p.choices * (row + GAP) - GAP,
-      // One height for nearly every talk, so nothing jumps from line to line.
-      h = Math.max(
-        262,
-        rows + 58,
-        // An offer shows what it pays without scrolling, where there is room.
-        p.offer ? Math.min(380, screen.h * 0.5) : 0,
-      ),
+      rows = p.choices > 0 ? p.choices * (row + GAP) - GAP : 0,
+      // When a line has no choices (e.g. a scripted scene), size tightly to the text.
+      h =
+        noChoices && !p.offer
+          ? Math.max(148, Math.min(262, Math.ceil((p.textHeight ?? 56) + 64)))
+          : // One height for nearly every talk, so nothing jumps from line to line.
+            Math.max(
+              262,
+              rows + 58,
+              // An offer shows what it pays without scrolling, where there is room.
+              p.offer ? Math.min(380, screen.h * 0.5) : 0,
+            ),
       x = Math.max(beside, Math.min((screen.w - w) / 2, screen.w - EDGE - w)),
       panel = { x, y: screen.h - EDGE + 6 - h, w, h },
-      faceW = 186,
+      faceW = noChoices && !p.offer && h < 210 ? 150 : 186,
+      plateH = noChoices && !p.offer && h < 210 ? 46 : 52,
+      faceLift = noChoices && !p.offer && h < 210 ? 24 : 34,
       left = panel.x + 14 + faceW + 20,
       inner = panel.x + panel.w - PAD - left,
-      choiceW = Math.round(Math.min(470, inner * 0.5));
+      choiceW = noChoices ? 0 : Math.round(Math.min(470, inner * 0.5)),
+      textTop = noChoices && !p.offer ? panel.y + 30 : panel.y + 42,
+      textW = noChoices ? inner - 48 : inner - choiceW - 22;
     return {
       panel,
-      face: { x: panel.x + 14, y: panel.y - 34, w: faceW, h: h - 32 },
-      plate: { x: panel.x + 8, y: panel.y + h - 62, w: faceW + 12, h: 52 },
+      face: {
+        x: panel.x + 14,
+        y: panel.y - faceLift,
+        w: faceW,
+        h: Math.max(96, h - (plateH - faceLift + 16)),
+      },
+      plate: {
+        x: panel.x + 8,
+        y: panel.y + h - plateH - 10,
+        w: faceW + 12,
+        h: plateH,
+      },
       text: {
         x: left,
-        y: panel.y + 42,
-        w: inner - choiceW - 22,
-        h: h - 42 - 14,
+        y: textTop,
+        w: Math.max(120, textW),
+        h: Math.max(48, panel.y + h - 14 - textTop),
       },
       choices: {
         x: panel.x + panel.w - PAD - choiceW,
         y: panel.y + 42,
         w: choiceW,
-        h: h - 42 - 14,
+        h: choiceW > 0 ? h - 42 - 14 : 0,
       },
       stacked: false,
       compact: false,
@@ -114,19 +135,25 @@ export function talkLayout(
   const w = screen.w - 2 * Math.min(EDGE, 8),
     low = screen.h < 520,
     // Two columns on a phone that lies flat, one on a phone that stands up.
-    side = low && w >= 600,
+    side = !noChoices && low && w >= 600,
     face = low ? 66 : 84,
     row = low ? 34 : 42,
-    rows = p.choices * (row + 6) - 6,
-    textH = p.offer ? 236 : low ? 62 : 134,
+    rows = p.choices > 0 ? p.choices * (row + 6) - 6 : 0,
+    textH = p.offer
+      ? 236
+      : noChoices && p.textHeight !== undefined
+        ? Math.max(48, Math.min(180, Math.ceil(p.textHeight + 12)))
+        : low
+          ? 62
+          : 134,
     h = Math.min(
       screen.h - 16,
       side
         ? Math.max(12 + face + 8 + textH + 12, 48 + rows + 12)
-        : 12 + face + 10 + textH + 10 + rows + 12,
+        : 12 + face + 10 + textH + (rows > 0 ? 10 + rows : 0) + 12,
     ),
     panel = { x: (screen.w - w) / 2, y: screen.h - 8 - h, w, h },
-    choiceW = side ? Math.round(w * 0.46) : w - 24,
+    choiceW = noChoices ? 0 : side ? Math.round(w * 0.46) : w - 24,
     leftW = side ? w - choiceW - 36 : w - 24;
   return {
     panel,
@@ -141,13 +168,15 @@ export function talkLayout(
       x: panel.x + 12,
       y: panel.y + 12 + face + 10,
       w: leftW,
-      h: side ? h - face - 34 : h - face - 44 - rows,
+      h: side
+        ? h - face - 34
+        : Math.max(44, h - face - (rows > 0 ? 44 + rows : 34)),
     },
     choices: {
       x: panel.x + w - 12 - choiceW,
       y: side ? panel.y + 48 : panel.y + h - 12 - rows,
       w: choiceW,
-      h: side ? h - 60 : rows,
+      h: choiceW > 0 ? (side ? h - 60 : rows) : 0,
     },
     stacked: !side,
     compact: true,
@@ -529,12 +558,24 @@ export function createTalkWindow(
         return;
       }
       follow(ui, view);
+      const status = options.status?.();
+      let textHeight: number | undefined;
+      if (view.choices.length === 0 && !view.offer && !history) {
+        const probe = talkLayout(
+          { w: ui.width, h: ui.height },
+          { choices: 0, offer: false, status },
+        );
+        textHeight = linkTextHeight(
+          layoutLinkText(ui, view.parts, probe.text.w - 12, TEXT),
+        );
+      }
       const l = talkLayout(
         { w: ui.width, h: ui.height },
         {
           choices: view.choices.length,
           offer: !!view.offer,
-          status: options.status?.(),
+          textHeight,
+          status,
         },
       );
       rect = l.panel;
@@ -562,8 +603,10 @@ export function createTalkWindow(
             color: palette.muted,
           });
         }
-        c.fillStyle = alpha(palette.line, 0.6);
-        c.fillRect(l.choices.x - 12, l.choices.y, 1, l.choices.h);
+        if (l.choices.w > 0) {
+          c.fillStyle = alpha(palette.line, 0.6);
+          c.fillRect(l.choices.x - 12, l.choices.y, 1, l.choices.h);
+        }
       }
       // A key or a controller reaches the answers first, then the links, then the head line.
       const blocked = view.pending || !view.connected,
@@ -617,23 +660,31 @@ export function createTalkWindow(
         actions.leave,
       );
       right -= small + 8;
-      drawIconButton(
-        ui,
-        "talk-history",
-        "history",
-        "What was said",
-        { x: right, y: top, w: small, h: small },
-        () => {
-          history = !history;
-          ui.invalidate();
-        },
-        { selected: history },
-      );
+      if (view.choices.length > 0 || view.history.length > 0) {
+        drawIconButton(
+          ui,
+          "talk-history",
+          "history",
+          "What was said",
+          { x: right, y: top, w: small, h: small },
+          () => {
+            history = !history;
+            ui.invalidate();
+          },
+          { selected: history },
+        );
+      }
       if (!view.connected)
-        drawText(ui, "Offline", l.choices.x, r.y + 15, {
-          size: 14,
-          color: palette.red,
-        });
+        drawText(
+          ui,
+          "Offline",
+          l.choices.w > 0 ? l.choices.x : l.text.x,
+          r.y + 15,
+          {
+            size: 14,
+            color: palette.red,
+          },
+        );
       if (laid && !history && !view.offer)
         drawLinkCard(ui, "talk", laid.layout.links, r.y);
       // The person breathes and blinks at a lower rate than they speak.

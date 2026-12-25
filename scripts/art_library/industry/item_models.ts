@@ -447,6 +447,29 @@ const GOODS: Record<string, Goods> = {
       accent: "#ffc21f",
     },
   },
+  "quantum-canister": {
+    satin: true,
+    scale: 0.6,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    far: 0.3,
+    slots: {
+      primary: "primary",
+      metal: "metal",
+      secondary: "secondary",
+      trim: "secondary",
+      dark: "dark",
+      hazard: "accent",
+      light: "emit",
+    },
+    colours: {
+      dark: "#14161f",
+      secondary: "#262c5c",
+      metal: "#a4a7b2",
+      primary: "#e9ecf5",
+      accent: "#ff9d1a",
+      emit: "#eaf5ff",
+    },
+  },
 };
 
 /** Corners of the triangles of each slot, nine numbers per triangle. */
