@@ -1203,12 +1203,12 @@
     {
       "boundsMax": [0.6000000238418579, 0.07099999487400055, 2.200000047683716],
       "boundsMin": [-0.6000000238418579, -0.3799999952316284, 0.0],
-      "bytes": 28552,
+      "bytes": 31296,
       "file": "personnel.leaf.glb",
       "frame": "piece-local",
       "id": "personnel.leaf",
-      "sha256": "f49850c8993e1257afa79ed31c1a58cedf2889a0dc7b512d34389908091599f3",
-      "triangles": 1216
+      "sha256": "d8987ac65d34912cf41cbb91d809dc88af06ecfd30f5560282fe0d9a1880c33f",
+      "triangles": 1254
     },
     {
       "boundsMax": [1.9031250476837158, 0.3319999873638153, 2.4375],
@@ -1223,12 +1223,12 @@
     {
       "boundsMax": [0.6000000238418579, 0.07099999487400055, 2.200000047683716],
       "boundsMin": [-0.6000000238418579, -0.3799999952316284, 0.0],
-      "bytes": 28568,
+      "bytes": 31312,
       "file": "personnel.reverse.leaf.glb",
       "frame": "piece-local",
       "id": "personnel.reverse.leaf",
-      "sha256": "39bd795d176bfd577634ffa816f1b3a96bd58d018c5014eedb028a516941054b",
-      "triangles": 1216
+      "sha256": "324765b9f2c83662ce2de4673921808a3e89d067cf831a7d7bfd0a342dc77af7",
+      "triangles": 1254
     },
     {
       "boundsMax": [3.8531250953674316, 0.25, 2.4375],
@@ -1243,22 +1243,22 @@
     {
       "boundsMax": [0.0, 0.03449999913573265, 2.25],
       "boundsMin": [-1.875, -0.27000001072883606, 0.0],
-      "bytes": 35076,
+      "bytes": 35860,
       "file": "cargo.4m.left.glb",
       "frame": "piece-local",
       "id": "cargo.4m.left",
-      "sha256": "7170d87628576dfc43565a5ba6308a993019228d51b91e57bcb9c983fdc2bfbd",
-      "triangles": 1520
+      "sha256": "2e61aabedf5e7a1ca28c2514a5def66dc72228a7a4e99a961169c23ccfd37816",
+      "triangles": 1558
     },
     {
       "boundsMax": [1.875, 0.03449999913573265, 2.25],
       "boundsMin": [0.0, -0.27000001072883606, 0.0],
-      "bytes": 35060,
+      "bytes": 35848,
       "file": "cargo.4m.right.glb",
       "frame": "piece-local",
       "id": "cargo.4m.right",
-      "sha256": "e5ffc6f5ff2e2ae38d569b01505461fc92e4eeafb1c2cc59f236f1e00896cb88",
-      "triangles": 1520
+      "sha256": "61440a7dc8953fbc5a44f45bb163da1c1d196c5806ddd0d0503f8341583a83b1",
+      "triangles": 1558
     },
     {
       "boundsMax": [4.503999710083008, 7.375, 2.4375],

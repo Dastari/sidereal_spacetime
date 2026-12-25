@@ -113,13 +113,16 @@ def build(design):
     p = FITTINGS[source](0)
     if dress:
         dress(p)
-    names = [surface(p, i) for i in range(len(p.faces))]
+    names, faces = [surface(p, i) for i in range(len(p.faces))], rows(p)
+    if design in ship_first_wayfarer.BOX:
+        faces = ship_first_wayfarer.few_paints(faces)
+        names = [name for name, *_ in faces]
     lamps = [(n, *LAMPS[n]) for n in sorted(set(names)) if n in LAMPS]
     paint = dict(PAINT)
     for n in set(names):
         if n.startswith("cab_"):
             paint[n] = n.split("_")[1]
-    block, count = model("prop." + design, rows(p), lamps, paint)
+    block, count = model("prop." + design, faces, lamps, paint)
     w, d, h = p.size
     facts = dict(id=design, name=label, texels=[ceil(v * 16 - 1e-6) for v in (w, d, h)])
     if design in STORAGE:

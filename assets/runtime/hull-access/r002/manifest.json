@@ -1192,12 +1192,12 @@
         -0.3919999897480011,
         0.04499998688697815
       ],
-      "bytes": 28544,
+      "bytes": 31308,
       "file": "personnel.leaf.glb",
       "frame": "piece-local",
       "id": "personnel.leaf",
-      "sha256": "cff588ddc3f1f1cf4f4e2022f1eee5ebdd5ad86934a4edc894be8ea8ecc91f7d",
-      "triangles": 1216
+      "sha256": "52f602bf32312023b3ca349b1907e652788f2a044ab7cf89539671c366c2c7a1",
+      "triangles": 1254
     },
     {
       "boundsMax": [
@@ -1232,7 +1232,7 @@
       "file": "cargo.2m.left.glb",
       "frame": "piece-local",
       "id": "cargo.2m.left",
-      "sha256": "eadb07162758fd2b8c7dc9c48b5b6d0d7aaf31e5a0aef0813f750cc4848bdb38",
+      "sha256": "c049cd6147507dc5a5c4084555d381e2ffc9de1b9c0685e701f351be2042d296",
       "triangles": 1216
     },
     {
@@ -1246,11 +1246,11 @@
         -0.20499999821186066,
         0.04499998688697815
       ],
-      "bytes": 28536,
+      "bytes": 28532,
       "file": "cargo.2m.right.glb",
       "frame": "piece-local",
       "id": "cargo.2m.right",
-      "sha256": "f5ad5e631400a6bdecc004421e726a2a89d70e61cf66fe119548ca055ec7b24f",
+      "sha256": "eef1b0952382659eb2e68af638bd4da872dcff560ea1c593ab3672101359e488",
       "triangles": 1216
     },
     {
@@ -1286,7 +1286,7 @@
       "file": "cargo.4m.left.glb",
       "frame": "piece-local",
       "id": "cargo.4m.left",
-      "sha256": "074e4e918ece65c1a7bca99848932259f7787c2e99d3fc066ac9f21360e2e575",
+      "sha256": "40694768d7afb9e2dd5a1ca970184fc29ac6387527d397ca6346caa771f06eb0",
       "triangles": 1520
     },
     {
@@ -1304,7 +1304,7 @@
       "file": "cargo.4m.right.glb",
       "frame": "piece-local",
       "id": "cargo.4m.right",
-      "sha256": "dbbd14015dd8f835f4277539413ba8d440b7cf4d6fa7c5f5fdbd2ef3e18fcf85",
+      "sha256": "bc047176149a9782082f3447214f8fbee8f021624744e86a55f7dca3283197ea",
       "triangles": 1520
     },
     {
@@ -1340,7 +1340,7 @@
       "file": "cargo.6m.left.glb",
       "frame": "piece-local",
       "id": "cargo.6m.left",
-      "sha256": "803886f5417682320793b3ad05977d010bbcf75c042a5dbbacb44d691e4b9a7a",
+      "sha256": "e1db15ff83eeb6405246a74b892d71174ccfeb8ada6dd682ac6c25c06cd238d6",
       "triangles": 1520
     },
     {
@@ -1358,7 +1358,7 @@
       "file": "cargo.6m.right.glb",
       "frame": "piece-local",
       "id": "cargo.6m.right",
-      "sha256": "aff412fe0e0f973603d03010766da3b330bd29774c213874511ff3c6d56f3a17",
+      "sha256": "f895d49fd1e28f4ad9975c3effeb175f25344d33ada9b4ca51d204605455eb8b",
       "triangles": 1520
     }
   ],

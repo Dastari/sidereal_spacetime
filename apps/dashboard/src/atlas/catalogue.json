@@ -35756,7 +35756,7 @@
     "group": "Structure",
     "category": "Hull access",
     "path": "/assets/hull-access/r002/personnel.leaf.glb",
-    "triangles": 1216,
+    "triangles": 1254,
     "materials": [
       "access.cyan",
       "access.glass",
@@ -48168,7 +48168,7 @@
     "group": "Structure",
     "category": "Wayfarer access",
     "path": "/assets/wayfarer-access/r003/cargo.4m.left.glb",
-    "triangles": 1520,
+    "triangles": 1558,
     "materials": [
       "access.amber",
       "access.glass",
@@ -48186,7 +48186,7 @@
     "group": "Structure",
     "category": "Wayfarer access",
     "path": "/assets/wayfarer-access/r003/cargo.4m.right.glb",
-    "triangles": 1520,
+    "triangles": 1558,
     "materials": [
       "access.amber",
       "access.glass",
@@ -48666,7 +48666,7 @@
     "group": "Structure",
     "category": "Wayfarer access",
     "path": "/assets/wayfarer-access/r003/personnel.leaf.glb",
-    "triangles": 1216,
+    "triangles": 1254,
     "materials": [
       "access.cyan",
       "access.glass",
@@ -48703,7 +48703,7 @@
     "group": "Structure",
     "category": "Wayfarer access",
     "path": "/assets/wayfarer-access/r003/personnel.reverse.leaf.glb",
-    "triangles": 1216,
+    "triangles": 1254,
     "materials": [
       "access.cyan",
       "access.glass",

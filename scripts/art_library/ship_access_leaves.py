@@ -40,6 +40,9 @@ PROFILE = ROOT / "packages/content/src/wayfarer-access-profile.v2.json"
 
 # Metres above the foot of the leaf.
 FOOT, STRIPE, PLATE, PANE = 0.13, (0.56, 0.69), 0.75, (0.94, 1.50)
+# The foot stands back outside, as in the old leaves: the yellow and black strip of the sill shows below the door. Top of
+# each step above the floor of the ship, and how far it stays behind the outer face.
+STEPS = {"cargo": [(0.048, 0.166), (0.10, 0.10)], "personnel": [(0.065, 0.226), (0.15, 0.146)]}
 OUT, IN = 0.052, 0.034  # how far the relief stands off the body, outside and inside
 
 
@@ -75,16 +78,19 @@ def relief(leaf, name, x0, x1, z0, z1, base, top, slot, chamfer, bevel=0.007):
     bpy.ops.object.modifier_apply(modifier=soft.name)
 
 
-def side(leaf, tag, face, depth, x, z, lead, light):
-    """One side of a leaf: `face` is the surface of the body, `depth` how far the relief stands off it, with its sign."""
+def side(leaf, tag, face, depth, x, z, lead, light, foot=None):
+    """One side of a leaf: `face` is the surface of the body, `depth` how far the relief stands off it, with its sign.
+    `foot`: where the leaf begins above steps of its own."""
     (x0, x1), (z0, z1) = x, z
 
     def plate(name, a, b, c, d, start, end, slot, chamfer=0.02):
         relief(leaf, f"{tag}-{name}", a, b, c, d, face + depth * start, face + depth * end, slot, chamfer)
 
     rail = z1 - 0.11
-    plate("foot", x0 + 0.012, x1 - 0.012, z0 + 0.012, z0 + FOOT, 0, 0.55, "trim")
-    plate("low", x0 + 0.03, x1 - 0.03, z0 + FOOT + 0.025, z0 + STRIPE[0] - 0.02, 0, 0.4, "white", 0.03)
+    if foot is None:
+        foot = z0 + FOOT
+        plate("foot", x0 + 0.012, x1 - 0.012, z0 + 0.012, foot, 0, 0.55, "trim")
+    plate("low", x0 + 0.03, x1 - 0.03, foot + 0.025, z0 + STRIPE[0] - 0.02, 0, 0.4, "white", 0.03)
     plate("stripe", x0 + 0.012, x1 - 0.012, z0 + STRIPE[0], z0 + STRIPE[1], 0, 0.5, "red", 0.006)
     plate("high", x0 + 0.03, x1 - 0.03, z0 + PLATE, rail - 0.025, 0, 0.4, "white", 0.05)
     plate("rail", x0 + 0.012, x1 - 0.012, rail, z1 - 0.012, 0, 0.55, "trim")
@@ -131,11 +137,16 @@ def draw(name, low, high):
     back, front = low[1] + IN, high[1] - OUT
     # Two pale plates on a dark core: the thickness shows when the door stands open.
     skin = min(0.045, (front - back) * 0.3)
-    relief(name, "core-out", x[0] + 0.008, x[1] - 0.008, z[0] + 0.006, z[1] - 0.006, (back + front) / 2, front - skin, "rubber", 0.01)
+    low_edge = z[0]
+    for i, (upper, behind) in enumerate(STEPS["cargo" if cargo else "personnel"]):
+        if upper - low_edge > 0.02:
+            relief(name, f"step-{i}", x[0] + 0.012, x[1] - 0.012, low_edge, upper + 0.006, back + skin, high[1] - behind, "trim", 0.006)
+        low_edge = max(low_edge, upper)
+    relief(name, "core-out", x[0] + 0.008, x[1] - 0.008, low_edge + 0.006, z[1] - 0.006, (back + front) / 2, front - skin, "rubber", 0.01)
     relief(name, "core-in", x[0] + 0.008, x[1] - 0.008, z[0] + 0.006, z[1] - 0.006, (back + front) / 2, back + skin, "rubber", 0.01)
-    relief(name, "outside", *x, *z, front - skin, front, "white", 0.03, 0.014)
+    relief(name, "outside", *x, low_edge, z[1], front - skin, front, "white", 0.03, 0.014)
     relief(name, "inside", *x, *z, back + skin, back, "white", 0.03, 0.014)
-    side(name, "out", front, OUT, x, z, lead, light)
+    side(name, "out", front, OUT, x, z, lead, light, low_edge)
     side(name, "in", back, -IN, x, z, lead, light)
 
 
