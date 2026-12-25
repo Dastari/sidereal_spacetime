@@ -50,7 +50,17 @@ function crated(massKg: number) {
   // A large part takes the whole floor of the largest crate, and its weight keeps it out.
   const squares = Math.min(16 * 12, Math.ceil(massKg / KG_PER_SQUARE));
   if (squares === 16 * 12) return { width: 16, height: 12 };
-  const height = squares <= 4 ? 2 : squares <= 24 ? 4 : squares <= 48 ? 6 : 8;
+  // No crate is wider than 16.
+  const height =
+    squares <= 4
+      ? 2
+      : squares <= 24
+        ? 4
+        : squares <= 48
+          ? 6
+          : squares <= 128
+            ? 8
+            : 12;
   return { width: Math.max(2, Math.ceil(squares / height)), height };
 }
 
