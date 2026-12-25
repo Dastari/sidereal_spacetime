@@ -3541,6 +3541,17 @@ export const OwnStationCargoStatus = __t.object("OwnStationCargoStatus", {
 });
 export type OwnStationCargoStatus = __Infer<typeof OwnStationCargoStatus>;
 
+export const OwnStationCautionRow = __t.object("OwnStationCautionRow", {
+  stationId: __t.string(),
+  shipId: __t.string(),
+  step: __t.u8(),
+  saidMicros: __t.u64(),
+});
+export type OwnStationCautionRow = __Infer<typeof OwnStationCautionRow>;
+
+export const OwnStationCautions = __t.object("OwnStationCautions", {});
+export type OwnStationCautions = __Infer<typeof OwnStationCautions>;
+
 export const OwnStationFreight = __t.object("OwnStationFreight", {});
 export type OwnStationFreight = __Infer<typeof OwnStationFreight>;
 
@@ -4406,6 +4417,7 @@ export const ShipBuildQueue = __t.object("ShipBuildQueue", {
   materialsRevision: __t.u32(),
   createdMicros: __t.i64(),
   revision: __t.u64(),
+  heldJson: __t.string(),
 });
 export type ShipBuildQueue = __Infer<typeof ShipBuildQueue>;
 
@@ -5596,6 +5608,7 @@ export const ShipTransit = __t.object("ShipTransit", {
   speed: __t.f64(),
   reason: __t.string(),
   holdTicks: __t.u32(),
+  ending: __t.string(),
 });
 export type ShipTransit = __Infer<typeof ShipTransit>;
 
@@ -6032,6 +6045,16 @@ export const StationCargoStatus = __t.object("StationCargoStatus", {
   revision: __t.u64(),
 });
 export type StationCargoStatus = __Infer<typeof StationCargoStatus>;
+
+export const StationCaution = __t.object("StationCaution", {
+  id: __t.string(),
+  stationId: __t.string(),
+  shipId: __t.string(),
+  step: __t.u8(),
+  saidMicros: __t.u64(),
+  hitMicros: __t.u64(),
+});
+export type StationCaution = __Infer<typeof StationCaution>;
 
 export const StationCommerceReceipt = __t.object("StationCommerceReceipt", {
   id: __t.string(),
@@ -6717,6 +6740,7 @@ export const SupercruiseReading = __t.object("SupercruiseReading", {
   speed: __t.f64(),
   reason: __t.string(),
   guided: __t.bool(),
+  ending: __t.string(),
 });
 export type SupercruiseReading = __Infer<typeof SupercruiseReading>;
 

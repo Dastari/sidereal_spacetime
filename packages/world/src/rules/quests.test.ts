@@ -637,18 +637,28 @@ describe("the first job of a new player", () => {
     pass();
     expect(w.db.characterProgress.characterId.find("c1").experience).toBe(80n);
   });
-  test("skips what is done already, and never goes back", () => {
+  test("skips what is done already, and tells who has flown away the way back", () => {
     // Begins docked: nobody is sent to the helm to dock again.
     claim("docked");
     pass();
     expect(now()).toEqual([4, "place:keystone.general"]);
-    // Flies away again, dies or logs out: the step stays.
-    w.db.stationBerthClaim.shipId.delete(SHIP);
-    body().connected = false;
+    // Leaves again: not to the shop, but back to the station. Nobody is at the helm yet.
+    claim("departing");
     pass();
-    body().connected = true;
+    expect(now()).toEqual([1, "helm"]);
+    w.db.constructionPilotSeat.insert({ characterId: "c1" });
+    pass();
+    expect(now()).toEqual([2, "station:keystone"]);
+    claim("docked");
     pass();
     expect(now()).toEqual([4, "place:keystone.general"]);
+    // On the station itself nothing goes back, wherever the ship is.
+    ashore("general");
+    pass();
+    w.db.stationBerthClaim.shipId.delete(SHIP);
+    ashore("atrium");
+    pass();
+    expect(now()).toEqual([5, `person:${GENERAL}`]);
   });
   test("work that was taken before counts at once", () => {
     ashore("general");

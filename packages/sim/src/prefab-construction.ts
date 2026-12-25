@@ -788,6 +788,57 @@ export function restorePrefabSourceIdentities(
   return restored;
 }
 
+/**
+ * The same document with the ids of a ship that exists: a changed design drawn in the place of that
+ * ship. Only the ship and its main deck are renamed; every other id stays the one of the design.
+ */
+export function prefabDocumentAsShip(
+  doc: PrefabConstructionDocument,
+  shipId: string,
+  deckId: string,
+): PrefabConstructionDocument {
+  const { layout } = doc,
+    main = layout.playableDeckId,
+    deck = (id: string) => (id === main ? deckId : id),
+    onDeck = <T extends { deckId: string }>(item: T): T => ({
+      ...item,
+      deckId: deck(item.deckId),
+    }),
+    kept = [
+      ...layout.decks.flatMap((d) => [d.id, ...d.holes.map((h) => h.id)]),
+      ...[layout.tiles, layout.partitions, layout.openings, layout.rooms]
+        .flat()
+        .map(({ id }) => id),
+    ],
+    prefab: PrefabConstructionBinding & { identities: object } = {
+      ...doc.prefab,
+      identities: {
+        ...Object.fromEntries(kept.map((id) => [id, id])),
+        ...{ [main]: deckId, [layout.id]: shipId },
+      },
+    };
+  return {
+    ...doc,
+    prefab,
+    layout: {
+      ...layout,
+      id: shipId,
+      source: {
+        blueprintId: layout.id,
+        // No published revision: a design on the bench.
+        blueprintRevision: "0".repeat(64),
+      },
+      playableDeckId: deckId,
+      decks: layout.decks.map((d) => ({ ...d, id: deck(d.id) })),
+      tiles: layout.tiles.map(onDeck),
+      partitions: layout.partitions.map(onDeck),
+      openings: layout.openings.map(onDeck),
+      rooms: layout.rooms.map(onDeck),
+    },
+    floors: doc.floors.map(onDeck),
+  };
+}
+
 /** Walking frame of a prefab deck with its furniture/module and persisted draft furnishing obstacles (ship-local metres). */
 export function prefabWalkFrame(
   doc: ShipPrefabDocumentV1,

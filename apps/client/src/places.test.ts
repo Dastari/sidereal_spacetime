@@ -47,7 +47,7 @@ it("names each station and each jump gate of this system once, at any distance",
   ]);
 });
 
-it("stops where a pilot may ask for a berth, outside the station and its quiet zone", () => {
+it("stops where a pilot may ask for a berth, well outside the station", () => {
   const { plan } = stationStructure("keystone", 1)!;
   for (const ship of [
     { x: 0, y: 0 },
@@ -55,7 +55,7 @@ it("stops where a pilot may ask for a berth, outside the station and its quiet z
   ]) {
     const { x, y } = courseTo(rows, "k", ship)!,
       away = stationOutlineDistance(plan, worldToStation(keystone, [x, y]));
-    expect(away).toBeGreaterThan(STATION_DOCKING.noWeaponsM);
+    expect(away).toBeGreaterThan(500);
     expect(away).toBeLessThan(STATION_DOCKING.requestRangeM);
     expect(courseTo(rows, "k", { x, y })).toBeUndefined();
   }

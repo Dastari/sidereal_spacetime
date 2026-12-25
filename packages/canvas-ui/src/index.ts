@@ -493,6 +493,8 @@ export type GameUIState = {
   reducedFlash: boolean;
   /** People on stations make short remarks. */
   chatter?: boolean;
+  /** One line in space about what could be done next. */
+  ideas?: boolean;
   destinations: {
     appearance?: string;
     id: string;
@@ -582,6 +584,8 @@ export type GameUIActions = FireActions &
     faces?: () => readonly FaceOnScreen[];
     /** Their short remarks, on or off. */
     chatter?: (on: boolean) => void;
+    /** The line in space about what could be done next, on or off. */
+    ideas?: (on: boolean) => void;
     /** The talk with a person (#879): it takes the place of the action bar. */
     talk?: TalkActions & TalkWindowOptions & { read(): TalkView | undefined };
     /** Active scripted station scene (#876): fade curtain, title and always-skippable control. */
@@ -1511,7 +1515,9 @@ export function createGameUI(
       // The seconds of a station's warning.
       (state.stationNotice?.kind === "attacker"
         ? stationWayNotice(state.stationNotice).text
-        : "");
+        : state.stationNotice?.kind === "struck"
+          ? `${state.stationNotice.step}${performance.now() < state.stationNotice.untilMs}`
+          : "");
     following =
       speechRevision(speechNow()) +
       workMarkRevision(marksNow()) +
@@ -1760,6 +1766,8 @@ export function createGameUI(
         flash: actions.flash,
         chatter: state.chatter,
         setChatter: actions.chatter,
+        ideas: state.ideas,
+        setIdeas: actions.ideas,
         vistas,
         vista: state.vistaId,
         setVista: actions.vista,
@@ -2296,7 +2304,14 @@ export function createGameUI(
           (control, shut) => currentActions.setStationLock?.(control, shut),
         );
       }
-      if (stationNotice && !(stationLift && state.connected)) {
+      if (
+        stationNotice &&
+        !(stationLift && state.connected) &&
+        !(
+          stationNotice.kind === "struck" &&
+          performance.now() >= stationNotice.untilMs
+        )
+      ) {
         const width = Math.min(300, w - 24);
         drawStationWayNotice(
           ui,
