@@ -17,6 +17,7 @@ import {
   type MapCamera,
   type MapFrame,
 } from "./kit/data/map-view";
+import { SELECTED_COLOR } from "./edge-markers";
 import { clamp } from "./kit/data/interaction";
 import { drawButton, drawIconButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
@@ -242,6 +243,21 @@ export function drawChartGrid(
     }
   }
   return step;
+}
+/** The same thing in the world: what is selected there is selected here. An echo has no place
+ * of its own yet, and the gun platform of a faction keeps its menu. */
+export function spaceTargetId(
+  id: string,
+  nav: Pick<Navigation, "stations">,
+): string | undefined {
+  const at = id.indexOf(":"),
+    kind = id.slice(0, at),
+    own = id.slice(at + 1);
+  if (kind === "body" || kind === "field") return `space:${kind}:${own}`;
+  if (kind === "contact" && !own.startsWith("echo:"))
+    return `space:ship:${own}`;
+  if (kind === "pubstation")
+    return `space:${nav.stations?.find((s) => s.id === own)?.kind ?? "station"}:${own}`;
 }
 // The public range beacon is independent of survey coverage and scanner contacts.
 export function drawStationBeacon(
@@ -1185,6 +1201,28 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     );
   }
 
+  /** The frame of the selected target, as in the world. */
+  function drawChosen({ x, y }: Point, radius: number) {
+    const c = ui.ctx,
+      d = radius + 8,
+      arm = Math.min(10, d * 0.6);
+    c.save();
+    c.strokeStyle = SELECTED_COLOR;
+    c.lineWidth = 2;
+    c.beginPath();
+    for (const [sx, sy] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ] as const) {
+      c.moveTo(x + sx * d, y + sy * (d - arm));
+      c.lineTo(x + sx * d, y + sy * d);
+      c.lineTo(x + sx * (d - arm), y + sy * d);
+    }
+    c.stroke();
+    c.restore();
+  }
   function drawPlaceMenu(
     nav: Navigation,
     ship: Point,
@@ -1358,6 +1396,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         step = 1,
         beacon: Rect | undefined;
       const labels = new Map<string, Rect>();
+      const chosenId = () =>
+        state.objectDetails?.target
+          ? state.objectDetails.placementId
+          : undefined;
       const choose = (
         point: Point,
         x: number,
@@ -1367,14 +1409,22 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         const inside = (b: Rect | undefined) =>
           !!b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
         const away = (t: Named) => Math.hypot(t.pixel.x - x, t.pixel.y - y);
+        // A gate or a station is drawn over the planet it stands at.
+        const under = (t: Named) => (/^(body|field):/.test(t.id) ? 1 : 0),
+          near = chart.targets
+            .filter((t) => away(t) <= t.radius + 5)
+            .sort((a, b) => under(a) - under(b) || away(a) - away(b)),
+          // Another click on the same spot takes what lies under it.
+          last = near.findIndex((t) => spaceTargetId(t.id, nav) === chosenId());
         const hit =
           chart.targets.find((t) => inside(labels.get(t.id))) ??
           (inside(beacon)
             ? chart.targets.find((t) => t.id === "station")
-            : chart.targets
-                .filter((t) => away(t) <= t.radius + 5)
-                .sort((a, b) => away(a) - away(b))[0]);
+            : near[anywhere ? 0 : (last + 1) % near.length]);
         if (!hit && !anywhere) return;
+        // The window of the target has the way there; the menu stays on the other button.
+        const target = !anywhere && hit && spaceTargetId(hit.id, nav);
+        if (target && actions.target?.select(target)) return dismiss();
         menu = { point, id: hit?.id };
         openMenu(ui, MENU, { x, y, w: 1, h: 1 });
       };
@@ -1487,6 +1537,11 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             }
             drawFieldNames(chart);
             drawPublicStations(chart, ship);
+            const chosen = chosenId();
+            const mark =
+              chosen &&
+              targets.find((t) => spaceTargetId(t.id, nav) === chosen);
+            if (mark) drawChosen(mark.pixel, mark.radius);
             if (goal) drawGoal(goal, chart, beacon);
             drawHelm(state, chart, goal);
           },

@@ -4317,6 +4317,8 @@ export const ShipAutopilot = __t.object("ShipAutopilot", {
   retryMicros: __t.u64(),
   lostMicros: __t.u64(),
   aloneMicros: __t.u64(),
+  dock: __t.string(),
+  stillMicros: __t.u64(),
 });
 export type ShipAutopilot = __Infer<typeof ShipAutopilot>;
 

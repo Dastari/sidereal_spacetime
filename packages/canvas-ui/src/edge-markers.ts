@@ -15,10 +15,12 @@ export type BearingMarker = {
   /** What to do there, one short line each, under the range. */
   lines?: readonly string[];
 };
+/** What the player has selected, in the world and on the map. */
+export const SELECTED_COLOR = "#64eaff";
 export const markerColors = {
   waypoint: "#ffc654",
   target: "#ff6779",
-  selection: "#64eaff",
+  selection: SELECTED_COLOR,
   objective: "#ca99ff",
   airlock: uiTheme.colors.signalGreen,
   salvage: "#ff9a4a",
@@ -28,7 +30,7 @@ export function rangeLabel(m: number) {
     ? (m < 10 ? m.toFixed(1) : Math.round(m)) + " m"
     : m < 1e6
       ? (m / 1000).toFixed(1) + " km"
-      : (m / 1e6).toFixed(2) + " Mm";
+      : Math.round(m / 1000).toLocaleString("en") + " km";
 }
 /** Half width, and the reach above and below, of a marker with its range. */
 const HALF = 40,

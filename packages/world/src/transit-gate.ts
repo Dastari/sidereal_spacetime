@@ -229,7 +229,7 @@ function parseTransitStructureSpec(specJson: string): TransitStructureSpec {
     fail("Unknown look of a gate");
   return spec;
 }
-const lookOf = (structure: StructureRow) =>
+export const lookOf = (structure: StructureRow) =>
   gateLook(parseTransitStructureSpec(structure.specJson).look);
 const durationsOf = (structure: StructureRow, look: GateLook) =>
   gateDurations(look, structure, {

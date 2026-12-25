@@ -4,6 +4,7 @@
   "revision": 1,
   "name": "Keystone",
   "status": "layout-r1",
+  "dockingControl": true,
   "districts": [
     {
       "id": "arrivals",
