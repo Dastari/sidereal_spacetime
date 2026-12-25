@@ -42,7 +42,7 @@ function fail(message: string): never {
 }
 
 /** Only the owner sells the cargo of a ship: the money goes to whoever sells. */
-const ownShipsHere = (
+export const ownShipsHere = (
   ctx: Pick<ReadContext, "db">,
   actor: ReturnType<typeof connectedActor>,
   stationId: string,

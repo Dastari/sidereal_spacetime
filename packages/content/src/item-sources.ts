@@ -119,6 +119,14 @@ export function materialWorth(d: Thing): number | undefined {
   return (parts + recipe.energyKj / 1000) / recipe.output;
 }
 
+/** Credits for one that is dug out of a rock, as the recipe list counts it. Undefined for the rest. */
+export function rawWorth(d: Thing): number | undefined {
+  const product = productOf(d);
+  return product?.source && !product.recipe && !product.setAside
+    ? product.costCredits
+    : undefined;
+}
+
 const FACILITY_VERB: Readonly<Record<Facility, string>> = {
   extractor: "extract",
   smelter: "smelt",

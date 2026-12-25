@@ -2793,6 +2793,16 @@ export type OwnAuthoredFlights = __Infer<typeof OwnAuthoredFlights>;
 export const OwnBuildingMetal = __t.object("OwnBuildingMetal", {});
 export type OwnBuildingMetal = __Infer<typeof OwnBuildingMetal>;
 
+export const OwnBulkOffer = __t.object("OwnBulkOffer", {
+  definitionId: __t.string(),
+  quantity: __t.u32(),
+  refusal: __t.string(),
+});
+export type OwnBulkOffer = __Infer<typeof OwnBulkOffer>;
+
+export const OwnBulkOffers = __t.object("OwnBulkOffers", {});
+export type OwnBulkOffers = __Infer<typeof OwnBulkOffers>;
+
 export const OwnCargoCarriers = __t.object("OwnCargoCarriers", {});
 export type OwnCargoCarriers = __Infer<typeof OwnCargoCarriers>;
 

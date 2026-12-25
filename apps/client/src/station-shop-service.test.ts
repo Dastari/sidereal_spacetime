@@ -46,6 +46,7 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
   const buyShopItem = vi.fn(async (_: unknown) => {}),
     sellShopItem = vi.fn(async (_: unknown) => {}),
     sellShipCargo = vi.fn(async (_: unknown) => {}),
+    sellBulkGoods = vi.fn(async (_: unknown) => {}),
     claimTestAllowance = vi.fn(async (_: unknown) => {}),
     loadStationFreight = vi.fn(async (_: unknown) => {}),
     takeStationJob = vi.fn(async (_: unknown) => {}),
@@ -86,6 +87,7 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
       buyShopItem,
       sellShopItem,
       sellShipCargo,
+      sellBulkGoods,
       claimTestAllowance,
       loadStationFreight,
       takeStationJob,
@@ -114,6 +116,7 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     buyShopItem,
     sellShopItem,
     sellShipCargo,
+    sellBulkGoods,
     claimTestAllowance,
     loadStationFreight,
     takeStationJob,
@@ -351,6 +354,35 @@ it("sells goods out of the ship, but not those beside its cargo grid", async () 
     itemId: "crated",
     expectedCredits: 240n,
   });
+});
+it("sells ore by the kilogram, as much as the shop has room and money for", async () => {
+  const ore = { definitionId: "iron-ore", quantity: 1_500, refusal: "" };
+  const shelf = (quantity: number) => ({
+    ...{ id: "o", shopId: "hull-and-paint", definitionId: "iron-ore" },
+    ...{ quality: "common", quantity, sinceMicros: 0n },
+  });
+  const offer = (quantity: number, credits: bigint) => {
+    const w = world("hull-and-paint", {
+      ownBulkOffers: [ore],
+      visibleShopShelves: [shelf(quantity)],
+      visibleStationPurse: [
+        { stationId: "s1", credits, sinceMicros: BigInt(NOW) * 1000n },
+      ],
+    });
+    return { w, item: windows.read().resale[0] };
+  };
+  const { w, item } = offer(1_200, 5_000n);
+  expect(item.bulk).toMatchObject({ have: 1_500, most: 800 });
+  expect(item.cargo).toMatch(/room for 800 kg.*makes iron ingot/i);
+  windows.actions.sell(item.itemId, item.bulk.credits(300), 300);
+  await settled();
+  expect(w.sellBulkGoods.mock.calls[0]![0]).toMatchObject({
+    ...{ definitionId: "iron-ore", quantity: 300 },
+    expectedCredits: BigInt(item.bulk.credits(300)),
+  });
+  expect(offer(2_000, 5_000n).item.refusal).toMatch(/enough/);
+  expect(offer(0, 0n).item.refusal).toMatch(/money/);
+  expect(offer(0, 50n).item.cargo).toMatch(/money for \d+ kg/);
 });
 it("shows test credits only when the server offers them, and no goods once out of reach", () => {
   world("weapons");

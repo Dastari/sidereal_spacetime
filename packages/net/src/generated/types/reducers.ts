@@ -193,6 +193,7 @@ import SaveConstructionDraftReducer from "../save_construction_draft_reducer";
 import SaveDefinitionDraftReducer from "../save_definition_draft_reducer";
 import SavePrefabShipDraftReducer from "../save_prefab_ship_draft_reducer";
 import SelectCharacterReducer from "../select_character_reducer";
+import SellBulkGoodsReducer from "../sell_bulk_goods_reducer";
 import SellContrabandReducer from "../sell_contraband_reducer";
 import SellShipCargoReducer from "../sell_ship_cargo_reducer";
 import SellShopItemReducer from "../sell_shop_item_reducer";
@@ -450,6 +451,7 @@ export type SaveConstructionDraftParams = __Infer<typeof SaveConstructionDraftRe
 export type SaveDefinitionDraftParams = __Infer<typeof SaveDefinitionDraftReducer>;
 export type SavePrefabShipDraftParams = __Infer<typeof SavePrefabShipDraftReducer>;
 export type SelectCharacterParams = __Infer<typeof SelectCharacterReducer>;
+export type SellBulkGoodsParams = __Infer<typeof SellBulkGoodsReducer>;
 export type SellContrabandParams = __Infer<typeof SellContrabandReducer>;
 export type SellShipCargoParams = __Infer<typeof SellShipCargoReducer>;
 export type SellShopItemParams = __Infer<typeof SellShopItemReducer>;

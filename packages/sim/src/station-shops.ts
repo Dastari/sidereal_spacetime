@@ -7,14 +7,16 @@ import {
   shopOffers,
   type ShopOffer,
   type StationShop,
+  wantedOffers,
 } from "@sidereal/content/station-shops";
+import { materialWorth, rawWorth } from "@sidereal/content/item-sources";
 import {
   DESK_REACH_M,
   DISPLAY_REACH_M,
   type ShopLayout,
 } from "@sidereal/content/station-shop-layout";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
-import { SHOP_PRICES } from "@sidereal/content/shop-economy";
+import { SHOP_PRICES, stockKind } from "@sidereal/content/shop-economy";
 import {
   LAB_KIT_DEFINITION_IDS,
   SHIP_ISSUE_KIT_IDS,
@@ -152,6 +154,20 @@ export function resaleWorth(
   );
   return worth > 0 ? BigInt(worth) : undefined;
 }
+/** What one unit of ore or metal is worth to a shop, in parts of a credit, or undefined for goods that
+ * are not sold by the kilogram. Ore: what the recipe list counts for it. Metal: like everything that a
+ * player made, whoever made it, because a stack mixes units of different origin. */
+export function bulkWorth(d: InventoryDefinition): number | undefined {
+  const raw = rawWorth(d);
+  if (raw !== undefined) return raw;
+  const material = materialWorth(d);
+  return material && (CRAFTED_SHARE * material) / SHOP_PRICES.pay.empty;
+}
+/** The shelves of a shop that take goods by the kilogram. */
+export const bulkOffers = (shop: StationShop): readonly ShopOffer[] =>
+  [...shopOffers(shop), ...wantedOffers(shop)].filter((offer) =>
+    ["metal", "works"].includes(stockKind(shop, offer)),
+  );
 /** A shop buys back what it deals in; a kiosk and a quartermaster buy nothing. */
 export const shopTakesBack = (shop: StationShop, d: InventoryDefinition) =>
   shop.kind !== "kiosk" &&

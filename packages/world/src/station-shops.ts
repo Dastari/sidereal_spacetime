@@ -23,6 +23,7 @@ import {
   shopCurrency,
   type ShopOffer,
   shopOffers,
+  wantedOffers,
   STATION_SHOPS,
   type StationShop,
   wareKey,
@@ -762,7 +763,9 @@ export function visibleStationShops(ctx: ReadContext) {
 }
 /** The shelves of a shop. A row for goods it no longer sells says nothing. */
 function shelvesOf(ctx: ReadContext, stationId: string, shop: StationShop) {
-  const sold = new Set(shopOffers(shop).map(wareKey));
+  const sold = new Set(
+    [...shopOffers(shop), ...wantedOffers(shop)].map(wareKey),
+  );
   return [
     ...ctx.db.stationShopStock.by_shop.filter(shopKeyOf(stationId, shop.id)),
   ].filter((row) => sold.has(wareKey(row)));

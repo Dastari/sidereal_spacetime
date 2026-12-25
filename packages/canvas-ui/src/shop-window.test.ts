@@ -88,6 +88,17 @@ it("offers the better one with its own price when the common one is sold out", (
   expect(f.actions.buy).toHaveBeenCalledWith("rifle", 1, 1080, "uncommon");
 });
 
+it("sells a chosen weight of ore", () => {
+  const f = open("hull-and-paint");
+  f.click("Sell");
+  expect(f.find("shop-resale-bulk:iron-ore").label).toMatch(/640 kg/);
+  f.click("shop-resale-bulk:iron-ore");
+  f.click("shop-quantity-half");
+  expect(f.find("shop-sell").label).toMatch(/Sell 320 kg for 160/);
+  f.click("shop-sell");
+  expect(f.actions.sell).toHaveBeenCalledWith("bulk:iron-ore", 160, 320);
+});
+
 describe("quartermaster", () => {
   const said = (f: ReturnType<typeof open>) => {
     const drawn: string[] = [];
