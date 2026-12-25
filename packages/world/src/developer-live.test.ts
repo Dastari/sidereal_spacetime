@@ -242,7 +242,11 @@ describe("ships", () => {
     expect(db().gameShipAccess.shipId.find(id)).toBeFalsy();
     expect(shipMotionOf<any>(db(), id)).toMatchObject({ x: 3000, heading: 1 });
     // The record of an ended long flight stays; only a running one is in the way.
-    const flight = { shipId: id, reason: "" } as any;
+    const flight = {
+      ...{ shipId: id, systemId, characterId: "", connectionId: "" },
+      ...{ initialHeading: 0, goalX: undefined, goalY: undefined },
+      ...{ speed: 0, holdTicks: 0, reason: "" },
+    };
     db().shipTransit.insert(flight);
     const to = at(3100, 0, 1);
     expect(refused({ do: "move", kind: "ship", id, to })).toMatch("travelling");
