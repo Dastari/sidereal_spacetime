@@ -356,7 +356,12 @@ function letGoOfStick(ctx: Context, characterId: string, sequence: bigint) {
     });
 }
 
-/** The orders of this world step, for the physics. Undefined when no ship has one. */
+/** Why a ship stops that nobody flies (#1592). The helm knows this text (`apps/client/src/autopilot.ts`). */
+export const NOBODY_FLIES = "Nobody at the helm";
+/** Slower than this it is as good as at rest: a bump of a parked ship is no reason for an order. */
+const DRIFTS = { speedMs: 0.02, turnRad: 0.002 };
+
+/** The orders of this world step, for the physics. */
 export function autopilotStep(
   ctx: Context,
   docked: (ctx: Context, shipId: string) => boolean,
@@ -366,7 +371,6 @@ export function autopilotStep(
   if (db.shipAutopilot.count() > 0n)
     for (const row of db.shipAutopilot.by_active.filter(true))
       orders.set(row.shipId, row);
-  if (!orders.size) return undefined;
   const now = ctx.timestamp.microsSinceUnixEpoch,
     tick = now / 50_000n;
   const save = (row: AutopilotOrder) => {
@@ -387,6 +391,33 @@ export function autopilotStep(
     holdsField: (shipId: string) => {
       const order = orders.get(shipId);
       return !!order && order.stage !== "Stopping";
+    },
+    /** Nobody flies this ship and it has no order, but it moves: with power, a flight computer and jets
+     * on every side it brakes to a stop, as an order of its own. A dead ship drifts on. */
+    leftAlone(ship: ShipMotionRow, definition: Definition) {
+      const { shipId, systemId } = ship;
+      if (
+        (Math.hypot(ship.vx, ship.vy) < DRIFTS.speedMs &&
+          Math.abs(ship.omega) < DRIFTS.turnRad) ||
+        missing(ctx, shipId, definition, false) ||
+        missing(ctx, shipId, definition, true) ||
+        takenOver(ctx, shipId, docked)
+      )
+        return;
+      const row: AutopilotOrder = {
+        ...{ shipId, active: true, systemId, goalX: ship.x, goalY: ship.y },
+        ...{ legX: undefined, legY: undefined, stage: "Stopping" },
+        ...{ reason: NOBODY_FLIES, orderedBy: "", stageMicros: now },
+        ...{ attempts: 0, retryMicros: 0n, lostMicros: 0n, aloneMicros: 0n },
+        ...{ dock: "", stillMicros: 0n, leaves: false },
+      };
+      if (db.shipAutopilot.shipId.find(shipId)) save(row);
+      else {
+        db.shipAutopilot.insert(row);
+        orders.set(shipId, row);
+      }
+      wakeShip(db, shipId);
+      return { throttle: 0, turn: 0, sprint: false };
     },
     /** The controls of this step. Undefined: it has no hand on the ship now. */
     steer(ship: ShipMotionRow, definition: Definition, inField: boolean) {
