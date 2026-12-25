@@ -531,7 +531,12 @@ export function applyPrefabReplacement(
   const protectedRows = new Map<keyof Db, string>();
   for (const [table, selected] of [...p.shipRows, ...p.inventoryRows]) {
     // Remembered answers, not facts: placing a ship drops them for every observer (ship-place.ts).
-    if (table === "spaceContacts" || table === "scannerSight") continue;
+    if (
+      table === "spaceContacts" ||
+      table === "scannerSight" ||
+      table === "shipVicinity"
+    )
+      continue;
     const excluded = new Set(selected.map(archiveJson));
     protectedRows.set(
       table,

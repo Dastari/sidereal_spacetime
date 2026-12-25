@@ -104,7 +104,7 @@ const rowsOf = (id: string) =>
       .filter(
         ([n, count]) =>
           count &&
-          !/lifecycle|dirty|shipRest|characterSight|characterCargoReach|scannerSight|spaceContacts/i.test(
+          !/lifecycle|dirty|shipRest|characterSight|characterCargoReach|scannerSight|spaceContacts|shipVicinity/i.test(
             String(n),
           ),
       ),
@@ -226,7 +226,7 @@ describe("ships", () => {
     const after = everything();
     for (const name of tables())
       // The history of objects and the numbers of a system only ever grow.
-      if (!/lifecycle|worldSystem|spaceContacts/i.test(name))
+      if (!/lifecycle|worldSystem|spaceContacts|shipVicinity/i.test(name))
         expect(after[name], name).toEqual(before[name]);
     expect(history().map(({ undone }) => undone)).toEqual([
       ...[false, false, true, true],

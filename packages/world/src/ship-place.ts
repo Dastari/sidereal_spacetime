@@ -34,7 +34,12 @@ import { wakeShipFlight } from "./ship-rest";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type PlaceTables =
-  "shipPlace" | "shipCell" | "systemPlace" | "spaceContacts" | "scannerSight";
+  | "shipPlace"
+  | "shipCell"
+  | "systemPlace"
+  | "spaceContacts"
+  | "scannerSight"
+  | "shipVicinity";
 /** Small databases of older tests have none of the place tables. */
 type PlaceDb = Pick<Db, "shipWorldMotion"> & Partial<Pick<Db, PlaceTables>>;
 type StepDb = PlaceDb &
@@ -89,6 +94,40 @@ function dropShipPlace({ shipPlace, shipCell }: PlaceDb, shipId: string) {
   if (shipPlace?.shipId.find(shipId)) shipPlace.shipId.delete(shipId);
   if (shipCell?.shipId.find(shipId)) shipCell.shipId.delete(shipId);
 }
+/** A rock at the edge of discovery (400 m) shows up at most this many metres late. */
+export const VICINITY_STEP_M = 16;
+/** Moves the remembered places of the ships people look from, only once they are far enough behind. */
+function syncVicinity(
+  { shipVicinity }: PlaceDb,
+  lookouts: ReadonlySet<string>,
+  ships: ReadonlyMap<string, ShipMotionRow>,
+) {
+  if (!shipVicinity) return;
+  const old = new Map([...shipVicinity.iter()].map(keyed));
+  for (const shipId of lookouts) {
+    const ship = ships.get(shipId),
+      before = old.get(shipId);
+    if (!ship) continue;
+    old.delete(shipId);
+    const { systemId, x, y } = ship,
+      next = { shipId, systemId, x, y };
+    if (!before) shipVicinity.insert(next);
+    else if (
+      before.systemId !== systemId ||
+      !(Math.hypot(before.x - x, before.y - y) <= VICINITY_STEP_M)
+    )
+      shipVicinity.shipId.update(next);
+  }
+  for (const shipId of old.keys()) shipVicinity.shipId.delete(shipId);
+}
+/** Where to measure from to show rocks around a ship. */
+export function vicinityOf<
+  T extends { shipId: string; systemId: string; x: number; y: number },
+>(db: object, ship: T): T | { x: number; y: number } {
+  const row =
+    remembers(db) && (db as PlaceDb).shipVicinity?.shipId.find(ship.shipId);
+  return row && row.systemId === ship.systemId ? { x: row.x, y: row.y } : ship;
+}
 /** Views measure for themselves until the next world step. */
 function forgetContacts(
   db: Partial<Pick<Db, "spaceContacts" | "scannerSight">>,
@@ -102,6 +141,8 @@ export function saveShipMotion(db: object, row: ShipMotionRow) {
   const at = db as PlaceDb;
   writeShipMotion(at, row, true);
   syncShipPlace(at, row);
+  if (at.shipVicinity?.shipId.find(row.shipId))
+    at.shipVicinity.shipId.delete(row.shipId);
   forgetContacts(at);
   wakeShipFlight(at, row.shipId);
 }
@@ -236,6 +277,8 @@ export function syncShipPlacesWithMotions(
     syncShipPlace(db, row, places.get(row.shipId), cells.get(row.shipId));
   for (const id of new Set([...places.keys(), ...cells.keys()]))
     if (!byId.has(id)) dropShipPlace(db, id);
+
+  syncVicinity(db, lookouts, byId);
 
   const observers: Observer[] = [];
   for (const id of lookouts) {

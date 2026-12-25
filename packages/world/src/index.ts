@@ -10,6 +10,7 @@ import {
   shipPlace,
   shipPowerLevel,
   spaceContacts,
+  shipVicinity,
   systemPlace,
   viewMark,
 } from "./ship-place-tables";
@@ -1081,6 +1082,7 @@ const db = schema(
     shipCell,
     systemPlace,
     spaceContacts,
+    shipVicinity,
     viewMark,
     scannerMarkKey,
     shipPowerLevel,

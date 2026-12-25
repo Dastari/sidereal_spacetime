@@ -25,6 +25,7 @@ const TABLES = [
   "shipCell",
   "systemPlace",
   "spaceContacts",
+  "shipVicinity",
   "shipPowerLevel",
   "shipBurnerShown",
   "shipBurnerMeter",
