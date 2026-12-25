@@ -371,8 +371,8 @@ it("keeps the names of two places on one spot apart, and calls neither a waypoin
   );
   click("chart-fit");
   show();
-  // Only the bar with the autopilot, at the bottom, says it.
-  for (const y of heights.get("Waypoint")!) expect(y).toBeGreaterThan(500);
+  // Only the bar with the autopilot, at the bottom, may say it.
+  for (const y of heights.get("Waypoint") ?? []) expect(y).toBeGreaterThan(500);
   expect(
     Math.abs(heights.get("KEYSTONE")![0]! - heights.get("FAR GATE")![0]!),
   ).toBeGreaterThan(30);

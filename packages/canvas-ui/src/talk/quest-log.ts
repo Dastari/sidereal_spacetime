@@ -4,7 +4,8 @@ import { drawEmptyState, drawSurface } from "../kit/display/card";
 import { drawPlate } from "../kit/display/hud";
 import { drawIcon } from "../kit/display/icon";
 import { controlHeight } from "../kit/display/layout";
-import { drawKeyCaps } from "../kit/forms/settings";
+import { drawInputHint } from "../kit/display/input-hint";
+import type { ActionId } from "../input/actions";
 import {
   alpha,
   clampLines,
@@ -538,21 +539,21 @@ export function createQuestLog(
   };
 }
 
-/** The keys somebody needs who has never played, by where they are. */
+/** What somebody has to press who has never played, by where they are. */
 export const lessonKeys = (at: {
   readonly helm: boolean;
   /** The deck is in the picture, not the ship from outside. */
   readonly deck: boolean;
-}): readonly (readonly [keys: string, does: string])[] =>
+}): readonly (readonly [actions: readonly ActionId[], does: string])[] =>
   at.helm
     ? [
-        ["KeyW+KeyS", "Forward, back"],
-        ["KeyA+KeyD", "Turn"],
-        ["Tab", at.deck ? "Look outside" : "Look inside"],
+        [["forward", "back"], "Forward, back"],
+        [["left", "right"], "Turn"],
+        [["view"], at.deck ? "Look outside" : "Look inside"],
       ]
     : [
-        ["KeyW+KeyA+KeyS+KeyD", "Walk"],
-        ["KeyE", "Use"],
+        [["forward", "left", "back", "right"], "Walk"],
+        [["interact"], "Use"],
       ];
 
 /** Changes when the picture has to: a clock that runs down. */
@@ -622,10 +623,18 @@ export function drawQuestTracker(
         align: "right",
         color: palette.gold,
       });
-    caps.forEach(([binding, does], i) => {
+    caps.forEach(([actions, does], i) => {
       const x = r.x + 14,
         at = y + text + i * KEY,
-        used = drawKeyCaps(ui, x, at, binding);
+        // The stick of a gamepad moves, whatever its buttons do.
+        hints =
+          ui.inputModality === "gamepad" && actions.length > 1
+            ? [{ pad: "ls" } as const]
+            : actions.map((action) => ({ action }));
+      let used = 0;
+      for (const hint of hints)
+        used += drawInputHint(ui, x + used, at, hint, { size: 24 }) + 5;
+      used -= 5;
       drawText(ui, does, x + used + 10, at + 4, {
         size: 14,
         color: palette.muted,
