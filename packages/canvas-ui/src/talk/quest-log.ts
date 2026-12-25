@@ -546,21 +546,25 @@ export const lessonKeys = (at: {
   readonly helm: boolean;
   /** The deck is in the picture, not the ship from outside. */
   readonly deck: boolean;
-  /** At a berth: the ship does not move, and the way goes on by foot. */
+  /** No station has been asked yet, and one can be called. */
+  readonly call?: boolean;
+  /** At the berth: there is nothing left to fly. */
   readonly docked?: boolean;
 }): readonly (readonly [actions: readonly ActionId[], does: string])[] =>
-  at.helm
-    ? at.docked
-      ? [[["interact"], "Leave the helm"]]
-      : [
+  at.helm && at.docked
+    ? [[["interact"], "Leave the helm"]]
+    : at.helm
+      ? [
+          ...(at.deck ? ([[["view"], "Look outside"]] as const) : []),
+          ...(at.call ? ([[["comms"], "Call the station"]] as const) : []),
           [["forward", "back"], "Forward, back"],
           [["left", "right"], "Turn"],
-          [["view"], at.deck ? "Look outside" : "Look inside"],
+          ...(at.deck ? [] : ([[["view"], "Look inside"]] as const)),
         ]
-    : [
-        [["forward", "left", "back", "right"], "Walk"],
-        [["interact"], "Use"],
-      ];
+      : [
+          [["forward", "left", "back", "right"], "Walk"],
+          [["interact"], "Use"],
+        ];
 
 /** Changes when the tracker or the notice has to be painted again, also while nothing else happens. */
 export const questRevision = (

@@ -29,6 +29,30 @@ it("offers the tow only where it can come", () => {
   });
 });
 
+it("says nothing about an open hold while the rest of the ship has air", () => {
+  const ship = (...airless: string[]) =>
+    rescueState(
+      {
+        ownShipAtmosphere: rows(
+          ["bridge", "shop", "hold"].map((compartmentId) => ({
+            ...{ shipId: "a", vented: false, compartmentId },
+            breathable: !airless.includes(compartmentId),
+          })),
+        ),
+        ownRescueSuit: rows(),
+        visibleShipTows: rows(),
+        ownStationBerth: rows(),
+      },
+      "a",
+      true,
+      [{ room: "hold" }],
+    );
+  expect(ship("hold")).toBeUndefined();
+  expect(ship("bridge")?.tow).toBe("offer");
+  expect(ship("hold", "shop")?.tow).toBe("offer");
+  expect(ship("bridge", "shop", "hold")?.tow).toBe("offer");
+});
+
 it("covers clothes with the suit, but never the gun, the back or an own space suit", () => {
   const item = (equipmentSlot: string, definitionId: string) => ({
     ...{ id: equipmentSlot, look: "gold" },

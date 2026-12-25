@@ -502,7 +502,7 @@ test("rejects incompatible items, oversized components, CAS conflicts, and unaut
       expectedRevision: 1n,
       operationId: "alice-pistol",
     }),
-  ).toThrow(/not a mountable ship component/);
+  ).toThrow(/Not a part of a ship/);
 
   // Oversized LG reactor rejected in SM frame.
   expect(() =>
@@ -513,7 +513,7 @@ test("rejects incompatible items, oversized components, CAS conflicts, and unaut
       expectedRevision: 1n,
       operationId: "alice-oversize",
     }),
-  ).toThrow(/exceeds frame/);
+  ).toThrow(/Too large/);
 
   // CAS mismatch rejected.
   expect(() =>
@@ -660,15 +660,35 @@ test("drive slots refuse side guns and hull.gun slots enforce whole-tile and bar
     rootCharacterId: "",
   });
 
+  // A frame never takes the place of a part in the ship's plan: the part would be gone.
+  for (const { id } of doc.mounts)
+    expect(() =>
+      installMountFrame(ctx, {
+        shipId: "ship-a",
+        mountId: id,
+        deckId: "deck-a-0",
+        frameKind: "hull.gun.lg",
+        expectedRevision: 0n,
+        operationId: "op-over-" + id,
+      }),
+    ).toThrow(/already stands here/);
+  expect(db.shipMountSlot.rows).toEqual([]);
+  /** Frames from before that rule still take parts. */
+  const frame = (mountId: string, frameKind: string) =>
+    db.shipMountSlot.insert({
+      key: "ship-a/" + mountId,
+      shipId: "ship-a",
+      mountId,
+      deckId: "deck-a-0",
+      frameKind,
+      socketedItemId: "",
+      componentDefinitionId: "",
+      installedMicros: 0n,
+      revision: 1n,
+    });
+
   // 1. Drive slot (hull.face.lg) refuses a side gun with a clear reason.
-  installMountFrame(ctx, {
-    shipId: "ship-a",
-    mountId: "drive-slot",
-    deckId: "deck-a-0",
-    frameKind: "hull.face.lg",
-    expectedRevision: 0n,
-    operationId: "op-1056-drive-frame",
-  });
+  frame("drive-slot", "hull.face.lg");
   expect(() =>
     socketShipComponent(ctx, {
       shipId: "ship-a",
@@ -680,14 +700,7 @@ test("drive slots refuse side guns and hull.gun slots enforce whole-tile and bar
   ).toThrow(/This slot is for a drive/);
 
   // 2. hull.gun.lg rejects half-tile placement (mount.face-grid).
-  installMountFrame(ctx, {
-    shipId: "ship-a",
-    mountId: "side-half",
-    deckId: "deck-a-0",
-    frameKind: "hull.gun.lg",
-    expectedRevision: 0n,
-    operationId: "op-1056-half-frame",
-  });
+  frame("side-half", "hull.gun.lg");
   expect(() =>
     socketShipComponent(ctx, {
       shipId: "ship-a",
@@ -699,14 +712,7 @@ test("drive slots refuse side guns and hull.gun slots enforce whole-tile and bar
   ).toThrow(/whole tiles/);
 
   // 3. hull.gun.lg rejects barrels pointing into the hull (mount.barrels).
-  installMountFrame(ctx, {
-    shipId: "ship-a",
-    mountId: "side-blocked",
-    deckId: "deck-a-0",
-    frameKind: "hull.gun.lg",
-    expectedRevision: 0n,
-    operationId: "op-1056-blocked-frame",
-  });
+  frame("side-blocked", "hull.gun.lg");
   expect(() =>
     socketShipComponent(ctx, {
       shipId: "ship-a",
@@ -718,14 +724,7 @@ test("drive slots refuse side guns and hull.gun slots enforce whole-tile and bar
   ).toThrow(/points into the hull/);
 
   // 4. hull.gun.lg accepts a valid whole-tile, clear side-gun placement.
-  installMountFrame(ctx, {
-    shipId: "ship-a",
-    mountId: "side-ok",
-    deckId: "deck-a-0",
-    frameKind: "hull.gun.lg",
-    expectedRevision: 0n,
-    operationId: "op-1056-ok-frame",
-  });
+  frame("side-ok", "hull.gun.lg");
   socketShipComponent(ctx, {
     shipId: "ship-a",
     mountId: "side-ok",

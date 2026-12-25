@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
-import { WATCH_SHIPS } from "@sidereal/content/prefabs";
+import { CW_CUTTER, CW_PATROL, WATCH_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
@@ -12,8 +12,9 @@ import { trustedPrefabTemplate } from "./prefab-ship-authority";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipDockingProfile } from "./station-berths";
 
+const EARLIER = [CW_PATROL, CW_CUTTER];
 const instances = new Map(
-  WATCH_SHIPS.map((ship) => [
+  [...WATCH_SHIPS, ...EARLIER].map((ship) => [
     ship.id,
     {
       id: ship.id,
@@ -35,7 +36,7 @@ const offers = (id: string) =>
     closed: new Set(),
   });
 
-test.each(["cw.s.patrol", "cw.m.cutter"])(
+test.each(["cw.s.patrol-plan", "cw.m.cutter-plan"])(
   "%s fits every collar of Keystone",
   (id) => {
     expect(
@@ -46,7 +47,8 @@ test.each(["cw.s.patrol", "cw.m.cutter"])(
   },
 );
 
-test("a ship of the Watch is known by its design", () => {
-  for (const { id } of WATCH_SHIPS) expect(isWatchShip({ db }, id)).toBe(true);
+test("a ship of the Watch is known by its design, also one of an earlier design", () => {
+  for (const { id } of [...WATCH_SHIPS, ...EARLIER])
+    expect(isWatchShip({ db }, id)).toBe(true);
   expect(isWatchShip({ db }, "other")).toBe(false);
 });

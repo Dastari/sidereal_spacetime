@@ -24,6 +24,7 @@ import {
   type StudyItem,
 } from "@sidereal/content/crew-study";
 import { createLampLight, type LampLight } from "../weapon-feel/lamp-light";
+import { staysSolid } from "../see-player";
 
 type VoxelCrew = Awaited<ReturnType<typeof createVoxelCrewVisual>>;
 export type HeldItemVisual = Awaited<ReturnType<typeof createVoxelItemVisual>>;
@@ -325,7 +326,13 @@ export function createVoxelHeldItem(
   let lodGeneration = 0;
   let lodPending = false;
   let spent = false;
-  const createVisual = options.loadVisual ?? createVoxelItemVisual;
+  const loadVisual = options.loadVisual ?? createVoxelItemVisual;
+  const createVisual: typeof createVoxelItemVisual = async (...args) => {
+    const visual = await loadVisual(...args);
+    // Part of the person: the circle that opens walls around them leaves it.
+    for (const mesh of visual.root.getChildMeshes()) staysSolid(mesh);
+    return visual;
+  };
   const distance =
     options.distance ??
     (() =>

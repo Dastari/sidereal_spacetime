@@ -5,6 +5,8 @@
  *   list the build makes. The server lets the browser keep such a file for good
  *   only while the hash fits the bytes, so a new release is never mixed with an
  *   old file.
+ * - A file that does not arrive is asked for again a few times: one short gap in
+ *   the line must not end the way into the game.
  * - Bytes that really came over the network are counted, against the packed
  *   sizes of the same list. Files from the browser's cache do not count.
  *
@@ -38,7 +40,34 @@ export interface DownloadState {
   waiting: readonly string[];
   /** The file that failed last. */
   failed?: string;
+  /** Something did not arrive and is asked for again. */
+  again?: boolean;
 }
+
+/** Waits before a file is asked for again, 15 s in all. A device that knows it is
+ * offline waits for its line and not for these. */
+export const AGAIN_MS: readonly number[] = [1000, 2000, 4000, 8000];
+/** Answers of a server that is busy or just starts. Any other refusal is final. */
+export const isPassing = (status: number) =>
+  status === 408 || status === 429 || status >= 500;
+export const offline = () => globalThis.navigator?.onLine === false;
+/** Until the time is over, and with a line; at once when nobody wants the file any more. */
+const pause = (ms: number, signal?: AbortSignal | null) =>
+  new Promise<void>((done) => {
+    const over = () => {
+        clearTimeout(timer);
+        globalThis.removeEventListener?.("online", over);
+        signal?.removeEventListener("abort", over);
+        done();
+      },
+      wait = () => {
+        timer = setTimeout(() => (offline() ? wait() : over()), ms);
+      };
+    let timer: ReturnType<typeof setTimeout>;
+    wait();
+    globalThis.addEventListener?.("online", over);
+    signal?.addEventListener("abort", over);
+  });
 
 export function createDownloads(
   list: () => AssetList | undefined,
@@ -47,7 +76,8 @@ export function createDownloads(
   others: () => readonly string[] = () => [],
 ) {
   const pending = new Map<string, Pending>(),
-    ended = new Set<string>();
+    ended = new Set<string>(),
+    again = new Map<string, number>();
   let done = 0,
     failed: string | undefined,
     segments: { from: number; to: number; bytes: number }[] = [];
@@ -90,6 +120,11 @@ export function createDownloads(
       const path = pathOf(url);
       if (pending.delete(path)) failed = path;
     },
+    /** It did not arrive and is asked for again after so long; 0: that is over. */
+    again(url: string, ms: number) {
+      if (ms) again.set(pathOf(url), now() + ms + 1000);
+      else again.delete(pathOf(url));
+    },
     /** What the browser measured for a finished file: `sent` is 0 from its cache. */
     end(url: string, sent = 0, packed = 0, from = now(), to = now()) {
       const path = pathOf(url),
@@ -129,6 +164,7 @@ export function createDownloads(
         rate: recent > 0 && span > 500 ? (recent / span) * 1000 : undefined,
         waiting,
         failed,
+        again: [...again.values()].some((until) => until > at),
       };
     },
   };
@@ -137,6 +173,8 @@ export function createDownloads(
 export type Downloads = ReturnType<typeof createDownloads>;
 
 declare global {
+  /** Called for every part of the program that is loaded later, see `scripts/later-parts.ts`. */
+  var siderealPart: (<T>(load: () => Promise<T>) => Promise<T>) | undefined;
   /** Written by the build in front of the program, see `scripts/asset_list.mjs`. */
   var siderealAssets: AssetList | undefined;
 }
@@ -150,11 +188,55 @@ export const downloads = createDownloads(
     ].map(({ href }) => href),
 );
 
+/** Does the work again while it fails for a reason that can pass. */
+async function untilItArrives<T>(
+  name: string,
+  work: () => Promise<T>,
+  passes: (error: unknown) => boolean,
+  signal?: AbortSignal | null,
+): Promise<T> {
+  try {
+    for (let i = 0; ; i++)
+      try {
+        return await work();
+      } catch (error) {
+        if (signal?.aborted || i >= AGAIN_MS.length || !passes(error))
+          throw error;
+        downloads.again(name, offline() ? Infinity : AGAIN_MS[i]!);
+        await pause(AGAIN_MS[i]!, signal);
+      }
+  } finally {
+    downloads.again(name, 0);
+  }
+}
+/** An answer that says "not now". */
+class NotNow extends Error {
+  constructor(readonly response: Response) {
+    super(`HTTP ${response.status}`);
+  }
+}
+/** The browser reports a broken line as a TypeError. */
+const lineBroke = (error: unknown) =>
+  error instanceof TypeError || error instanceof NotNow;
+/** A part of the program: the browsers have no kind of error for it, only words. */
+const partLost = (error: unknown) =>
+  error instanceof TypeError &&
+  /dynamically imported module|module script failed/i.test(error.message);
+
 /** Reads an answer in parts, so a big file shows how far it is. */
-function counted(url: string, response: Response) {
+function counted(
+  url: string,
+  response: Response,
+  ask: () => Promise<Response>,
+  signal?: AbortSignal | null,
+) {
   if (!response.ok || !response.body) return response;
-  const read = async () => {
-    const reader = response.body!.getReader(),
+  let next: Response | undefined = response;
+  const once = async () => {
+    const from = next ?? (await ask());
+    next = undefined;
+    if (!from.ok) throw new Error(`${url}: HTTP ${from.status}`);
+    const reader = from.body!.getReader(),
       parts: Uint8Array[] = [];
     let size = 0;
     for (;;) {
@@ -170,6 +252,14 @@ function counted(url: string, response: Response) {
       at += part.length;
     }
     return all;
+  };
+  const read = async () => {
+    try {
+      return await untilItArrives(url, once, lineBroke, signal);
+    } catch (error) {
+      if (!signal?.aborted) downloads.fail(url);
+      throw error;
+    }
   };
   const text = async () => new TextDecoder().decode(await read());
   return Object.assign(response, {
@@ -191,6 +281,9 @@ let installed = false;
 export function installAssetDownloads() {
   if (installed || typeof window === "undefined") return;
   installed = true;
+  let parts = 0;
+  globalThis.siderealPart = (part) =>
+    untilItArrives(`part ${parts++}`, part, partLost);
   const load = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     if (
@@ -200,14 +293,20 @@ export function installAssetDownloads() {
     )
       return load(input, init);
     const url = downloads.address(input);
+    const ask = async () => {
+      const response = await load(url, init);
+      if (isPassing(response.status)) throw new NotNow(response);
+      return response;
+    };
     downloads.begin(url);
     try {
-      const response = await load(url, init);
+      const response = await untilItArrives(url, ask, lineBroke, init?.signal);
       if (!response.ok) downloads.fail(url);
-      return counted(url, response);
+      return counted(url, response, ask, init?.signal);
     } catch (error) {
       if (init?.signal?.aborted) downloads.end(url);
       else downloads.fail(url);
+      if (error instanceof NotNow) return error.response;
       throw error;
     }
   };
@@ -216,7 +315,8 @@ export function installAssetDownloads() {
     for (const entry of entries.getEntries() as PerformanceResourceTiming[]) {
       const at = new URL(entry.name, location.href);
       if (at.origin !== location.origin || !isGameFile(at.pathname)) continue;
-      if (entry.responseStatus >= 400) continue;
+      // 0: the line broke. Older browsers do not say.
+      if (entry.responseStatus === 0 || entry.responseStatus >= 400) continue;
       downloads.end(
         at.pathname,
         entry.transferSize,

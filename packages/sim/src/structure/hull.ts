@@ -20,7 +20,15 @@ import {
   depthOf,
   octagon,
 } from "./pen";
-import { bendAt, curveAt, mitreOf, roomBehind, SMOOTH, holds } from "./outline";
+import {
+  bendAt,
+  curveAt,
+  mitreOf,
+  roomBehind,
+  sideNumbers,
+  SMOOTH,
+  holds,
+} from "./outline";
 import { hullDoor } from "./doors";
 import { belly } from "./belly";
 import { engineHouse, HOUSE_NEEDS } from "./engine-house";
@@ -478,6 +486,13 @@ export function hullSides(
       );
     });
   const named = nameSides(input, volume, covered),
+    numbers = sideNumbers(
+      outline,
+      volume.rooms ? input.baseOutline : undefined,
+    ),
+    /** How many sides the plan of this ship has. */
+    planned = (volume.rooms && input.baseOutline ? input.baseOutline : outline)
+      .length,
     /** Tall blocks of armour, from the lower hull to the rim. */
     pod = !volume.rooms && full - z0 >= POD_HEIGHT,
     heavy = !!input.belly && (volume.rooms || pod) && tall,
@@ -512,25 +527,7 @@ export function hullSides(
       length = lengthOf(a, b) * TEXELS,
       frame = frameOf(a, b),
       pen = new Pen(out, "outside", frame, undefined, depth),
-      baseEdgeIdx =
-        volume.rooms && input.baseOutline
-          ? input.baseOutline.findIndex((p, k) => {
-              const q =
-                input.baseOutline![(k + 1) % input.baseOutline!.length]!;
-              return (
-                Math.abs(p[0] - a[0]) < 1e-6 &&
-                Math.abs(p[1] - a[1]) < 1e-6 &&
-                Math.abs(q[0] - b[0]) < 1e-6 &&
-                Math.abs(q[1] - b[1]) < 1e-6
-              );
-            })
-          : -1,
-      sideSeed =
-        baseEdgeIdx >= 0
-          ? String(baseEdgeIdx)
-          : volume.rooms && input.baseOutline
-            ? `${a[0]},${a[1]}-${b[0]},${b[1]}`
-            : String(i);
+      { nr, seed: sideSeed } = numbers[i]!;
     if (covered[i]) {
       // While walking the other part is cut lower: its neighbour shows a side.
       const free = input.cut ?? full;
@@ -564,10 +561,10 @@ export function hullSides(
       // Sides that meet in an inner corner cross: none has the height of the next.
       own =
         0.1 +
-        0.1 * (i === n - 1 && n % 3 === 1 ? 3 : i % 3) +
-        0.05 * (Math.floor(i / 3) % 2) +
-        0.017 * (Math.floor(i / 6) % 3) +
-        (curve ? 0.047 + 0.013 * (i % 7) : 0) +
+        0.1 * (nr === planned - 1 && planned % 3 === 1 ? 3 : nr % 3) +
+        0.05 * (Math.floor(nr / 3) % 2) +
+        0.017 * (Math.floor(nr / 6) % 3) +
+        (curve ? 0.047 + 0.013 * (nr % 7) : 0) +
         0.037 * input.volumes.indexOf(volume),
       // Nothing hangs under an engine pod.
       knee = pod ? z0 : z0 - Math.round((input.belly ?? 0) * 0.52) - 3,
@@ -686,7 +683,7 @@ export function hullSides(
         seed: `${input.id}:${volume.id}:${sideSeed}`,
         curve,
         // Many sides of a curve reach under the ship at one place.
-        own: own + (curve ? 0.0011 * i : 0),
+        own: own + (curve ? 0.0011 * nr : 0),
         low: sideMounts(input, a, b, z0 + 8),
         within: roomBehind(
           input.volumes.map((v) => v.outline),

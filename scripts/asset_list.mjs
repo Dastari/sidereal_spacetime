@@ -5,7 +5,8 @@
  * small files of that kind are left out altogether.
  *
  * It becomes a script in front of the program, so it is there before the first
- * file is asked for.
+ * file is asked for. Only the first screen (`scripts/first-screen.ts`) stands
+ * before it.
  */
 import { createHash } from "node:crypto";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
@@ -77,7 +78,9 @@ export async function writeAssetList(folder) {
     name = `asset-list-${createHash("sha256").update(code).digest("hex").slice(0, 8)}.js`,
     html = (await readFile(page, "utf8")).replace(SCRIPT, "");
   if (!html.includes("</head>")) throw new Error(`No head in ${page}`);
-  const first = html.search(/<script\b|<link\b[^>]*modulepreload/),
+  const first = html.search(
+      /<script\b(?! data-first)|<link\b[^>]*modulepreload/,
+    ),
     at = first < 0 ? html.indexOf("</head>") : first;
   await writeFile(join(root, "assets", name), code);
   await writeFile(join(root, "assets", `${name}.br`), brotliCompressSync(code));

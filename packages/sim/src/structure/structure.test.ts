@@ -471,6 +471,47 @@ describe("coloured floors", () => {
   });
 });
 
+it("marks the doors that must be kept clear, and lays no mark under what stands there", () => {
+  for (const { id } of SHIP_PLANS) {
+    const input = structureOfShip(prefabById(id)!, catalog, 0, 32),
+      marks = buildStructure(input).layers.filter(({ part }) =>
+        /^floor\.(mark|band)$/.test(part),
+      ),
+      use = (room: string | null) =>
+        input.rooms.find((r) => r.id === room)?.use;
+    // Every lock with a door to space warns on its floor.
+    for (const { rooms } of input.doors) {
+      const lock =
+        rooms.includes(null) && rooms.find((r) => use(r) === "airlock");
+      if (lock)
+        expect(
+          marks.some((m) => m.part === "floor.band" && m.zone === lock),
+          `${id} ${lock}`,
+        ).toBe(true);
+    }
+    // Goods hide what lies below them.
+    for (const room of input.rooms) {
+      const bars = marks.filter(
+        ({ zone, part, points }) =>
+          zone === room.id &&
+          part === "floor.mark" &&
+          points.length === 4 &&
+          Math.min(
+            Math.abs(points[0]![0] - points[2]![0]),
+            Math.abs(points[0]![1] - points[2]![1]),
+          ) < 1.7,
+      );
+      for (const [x0, y0, x1, y1] of input.grids ?? [])
+        for (const { points } of bars)
+          for (const [x, y] of points)
+            expect(
+              x > x0 * 16 && x < x1 * 16 && y > y0 * 16 && y < y1 * 16,
+              `${id} ${room.id}`,
+            ).toBe(false);
+    }
+  }
+});
+
 describe("wall equipment", () => {
   it("dresses the walls of every room without blocking clearance", () => {
     for (const id of ["fed.s.wren", "fed.l.bastion"]) {
@@ -763,7 +804,7 @@ it("puts a single small engine between blocks of armour, and leaves its way out 
 // Doors of the struts and of the stairs in the lower hull of the ships in `ship-landing.ts`.
 it("keeps the layers of the approved ship plans as they are", () => {
   const expected: Record<string, string> = {
-    "fed.s.wren-plan": "8e0f6be9f34c2a92",
+    "fed.s.wren-plan": "fee0dca195f5acb5",
     "fed.m.crest": "b71105aaf7ded41d",
     "fed.l.bastion": "36354257aa80cfad",
     "rj.s.jackal": "3a8e81eca3366f7b",
@@ -779,39 +820,39 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "fed.m.heron-fleet": "891aefd7c36cbff9",
     "fed.l.kestrel-fleet": "9ef7bc34d3045ff9",
     "fed.l.albatross-fleet": "aa7ea3382400f1e1",
-    "fed.m.wayfarer-plan": "47e6aa1361e712ba",
-    "fed.s.petrel-plan": "b12e589c76286c74",
-    "fed.m.crest-plan": "19189f540cf286b7",
-    "fed.l.kestrel-plan": "6fa7800705b23851",
-    "fed.l.bastion-plan": "8ba6019babe55fbb",
-    "au.s.lumen-plan": "fece67c3ae01e19d",
-    "au.m.crescent-plan": "694807480d60909d",
-    "au.l.cathedral-plan": "828fc7e6099df09b",
-    "ind.m.mule-plan": "88512ba55d15f824",
-    "cry.m.shard-plan": "c163f9ddd30bab80",
-    "rj.m.marauder-plan": "baa0d747fa143a03",
-    "fed.m.heron-plan": "81250901a3dfa801",
-    "fed.l.albatross-plan": "72cff462d9058c73",
-    "rj.l.maw-plan": "6023a11f47d02e5c",
-    "rj.s.jackal-plan": "a171f315e63e9007",
-    "cw.s.patrol-plan": "68ab42a0965f264e",
-    "cw.m.cutter-plan": "f8a3600a49c0e7e3",
-    "fed.s.shuttle-plan": "fcf291d44076fc35",
-    "au.s.shuttle-plan": "5c3f15ccd6fba126",
-    "rj.s.shuttle-plan": "a2f8b1845c628bfe",
-    "cw.s.shuttle-plan": "a403532390fd97a8",
-    "ind.s.shuttle-plan": "7a0020d7c8feeb85",
-    "cry.s.shuttle-plan": "333737c257af3278",
+    "fed.m.wayfarer-plan": "9b489e6c3402d617",
+    "fed.s.petrel-plan": "b674d030c7f5e5dc",
+    "fed.m.crest-plan": "879815b07990b6b9",
+    "fed.l.kestrel-plan": "62a71f483a804fd2",
+    "fed.l.bastion-plan": "8557ec9033ba3d40",
+    "au.s.lumen-plan": "82119bf874c547e0",
+    "au.m.crescent-plan": "b881894819c397b9",
+    "au.l.cathedral-plan": "aabe33c19c4b9295",
+    "ind.m.mule-plan": "a3b767a1c0c9fea7",
+    "cry.m.shard-plan": "3f8008d9719fe3ef",
+    "rj.m.marauder-plan": "0d4453022c0ce418",
+    "fed.m.heron-plan": "13309b0b309a23bd",
+    "fed.l.albatross-plan": "4e2040e1b70a2a88",
+    "rj.l.maw-plan": "d9f2a21e12a7fee9",
+    "rj.s.jackal-plan": "13255c3cf1a1ab61",
+    "cw.s.patrol-plan": "640f9f685307d5e3",
+    "cw.m.cutter-plan": "d586f359895d62dc",
+    "fed.s.shuttle-plan": "25ca677b4abbed8a",
+    "au.s.shuttle-plan": "cc4ba53e63872cae",
+    "rj.s.shuttle-plan": "6afdc12fa3cc845f",
+    "cw.s.shuttle-plan": "dc1677c43a941adc",
+    "ind.s.shuttle-plan": "9939373c795f8342",
+    "cry.s.shuttle-plan": "7bf3dc1250f703b2",
     "cw.s.patrol": "d63c2be2e33132e3",
     "cw.m.cutter": "0b48bf1cf2e8979f",
     "fed.s.sentinel": "671b47018ae30b7b",
     "fed.s.wren": "0d75266155cf9f3b",
-    "fed.xs.fighter-plan": "3efb8dbe321e33ef",
-    "rj.xs.fighter-plan": "77742adb1fa176fe",
-    "au.xs.fighter-plan": "0782179cc9fed146",
-    "cw.xs.fighter-plan": "e13929d4f392ee72",
-    "ind.xs.fighter-plan": "6630605f1f61aac8",
-    "cry.xs.fighter-plan": "695313f9f2d5ba55",
+    "fed.xs.fighter-plan": "12d4940bbb9874be",
+    "rj.xs.fighter-plan": "ffe06c2c9e7695d7",
+    "au.xs.fighter-plan": "17fed8c90cad295f",
+    "cw.xs.fighter-plan": "e5d38024c7fe4128",
+    "ind.xs.fighter-plan": "ae60f60fdaa3453a",
+    "cry.xs.fighter-plan": "44e6fa56961e64be",
   };
   const seen = new Set<string>();
   const all = [
@@ -1204,6 +1245,50 @@ it("adding a hull tile keeps existing red accent panels, roof paint, and ship na
   expect(roofNames(after)).toEqual(roofNames(before));
   expect(roofEmblems(before).length).toBeGreaterThan(0);
   expect(roofEmblems(after)).toEqual(roofEmblems(before));
+});
+
+it("a hull that got wider on one side keeps every layer of all its other sides", () => {
+  for (const [id, x, y] of [
+    ["fed.m.crest-plan", 12, 5],
+    ["rj.s.jackal-plan", 7, 4],
+    ["fed.m.wayfarer-plan", 6, 6],
+  ] as const) {
+    const plan = prefabById(id)!,
+      edited = editVessel(
+        plan,
+        [0, 1].flatMap((k) =>
+          [0, 1].map((j) => ({
+            do: "hull-add" as const,
+            cell: [x + j, y + k] as [number, number],
+          })),
+        ),
+        { catalog, profile: PLAYER_PROFILE },
+      );
+    if (!edited.ok) throw new Error(id);
+    const [before, after] = [plan, edited.document].map((doc) =>
+        buildStructure(structureOfShip(doc, catalog)).layers.flatMap((l) => {
+          // Sides that look to port are the ones built on.
+          const looks = Math.cos(l.frame.turn),
+            round = (v: number) => Math.round(v * 1e4) / 1e4;
+          return looks > -0.5 &&
+            Math.hypot(l.frame.x, l.frame.y) > 0 &&
+            /^(hull|roof)\./.test(l.part)
+            ? [
+                JSON.stringify(
+                  [l.part, l.slot, l.frame, l.from, l.to, l.points],
+                  (_, v) => (typeof v === "number" ? round(v) : v),
+                ),
+              ]
+            : [];
+        }),
+      ),
+      kept = new Set(after);
+    expect(before!.length, id).toBeGreaterThan(80);
+    expect(
+      before!.filter((l) => !kept.has(l)),
+      id,
+    ).toEqual([]);
+  }
 });
 
 it("gives a gun platform a buttress on each slanted side, and no ship one", () => {

@@ -22,6 +22,7 @@ import {
   mitreOf,
   holds,
   partsIn,
+  sideNumbers,
 } from "./outline";
 import { deckOf, sunkDeck } from "./roof-deck";
 import { cargoRoof } from "./roof-cargo";
@@ -188,6 +189,10 @@ export function roof(
   seatFrames(pen, seats, top);
   if (tall && input.checks) checks(out, outline, seats, top, input.checks);
   const n = outline.length,
+    numbers = sideNumbers(
+      outline,
+      tall ? (input.baseRoof ?? input.baseOutline) : undefined,
+    ),
     /** A higher part of the ship stands right behind this side. */
     covered = outline.map((a, i) => {
       const b = outline[(i + 1) % n]!,
@@ -209,7 +214,7 @@ export function roof(
       const b = outline[(i + 1) % n]!;
       browOf(new Pen(out, "outside", frameOf(a, b)), {
         length: lengthOf(a, b) * TEXELS,
-        own: 0.1 * (i % 3),
+        own: 0.1 * (numbers[i]!.nr % 3),
         ends: mitreOf(outline, i).map((by, k) =>
           volume.nose!.steps.includes((i + (k ? 1 : n - 1)) % n) ? 0 : by,
         ) as Range,
@@ -225,25 +230,7 @@ export function roof(
       ) as Range,
       frame = frameOf(a, b),
       curve = curveAt(outline, i),
-      baseEdgeIdx =
-        tall && input.baseOutline
-          ? input.baseOutline.findIndex((p, k) => {
-              const q =
-                input.baseOutline![(k + 1) % input.baseOutline!.length]!;
-              return (
-                Math.abs(p[0] - a[0]) < 1e-6 &&
-                Math.abs(p[1] - a[1]) < 1e-6 &&
-                Math.abs(q[0] - b[0]) < 1e-6 &&
-                Math.abs(q[1] - b[1]) < 1e-6
-              );
-            })
-          : -1,
-      rimKey =
-        baseEdgeIdx >= 0
-          ? String(baseEdgeIdx)
-          : tall && input.baseOutline
-            ? `${a[0]},${a[1]}-${b[0]},${b[1]}`
-            : String(i);
+      { nr, seed: rimKey } = numbers[i]!;
     rimOf(
       new Pen(
         out,
@@ -255,7 +242,7 @@ export function roof(
       {
         small: input.small,
         length: lengthOf(a, b) * TEXELS - start - stop,
-        own: 0.1 * (i % 3) + 0.03 * input.volumes.indexOf(volume),
+        own: 0.1 * (nr % 3) + 0.03 * input.volumes.indexOf(volume),
         // Beside a covered side the rim ends square, before the other part.
         ends: mitreOf(outline, i).map((by, k) =>
           covered[(i + (k ? 1 : n - 1)) % n] ? 0 : by,
@@ -430,7 +417,7 @@ function armour(
   if (tall && input.front && input.name)
     nameOn(shape, plates, input.name, middle);
   if (tall && input.front && !shape.pen.out.signs.length)
-    sunOn(shape, plates, input);
+    sunOn(shape, plates, input, a.outline);
   if (!tall && !pod && input.front && !input.crystals && !isHorn(input, volume))
     wingOn(shape, plates, input);
   for (const plate of [...plates, ...extraPlates])
@@ -506,11 +493,19 @@ function nameOn(
 function sunOn(
   { pen, top, shapeOf }: RoofShape,
   plates: Plate[],
-  { crystals }: StructureInput,
+  { crystals, checks }: StructureInput,
+  outline: readonly Pt2[],
 ) {
+  const ys = outline.map((p) => p[1]),
+    // The band of checks along both sides stays free.
+    band = checks ? (5 + 2 * checks) / TEXELS : 0,
+    [left, right] = [Math.min(...ys) + band, Math.max(...ys) - band];
   for (const plate of plates) {
-    const [x, y, w, d] = plate.rect;
-    if (plate.slot !== "accent" || Math.min(w, d) < 2) continue;
+    const [x, y, w, d] = plate.rect,
+      from = Math.max(y, left),
+      to = Math.min(y + d, right),
+      size = Math.min(Math.min(w, d) * 0.68, (to - from) * 0.8);
+    if (plate.slot !== "accent" || Math.min(w, d) < 2 || size < 0.8) continue;
     if (shapeOf(plate.rect).length !== 1) continue;
     Object.assign(plate, { kind: "plain", high: HIGH });
     pen.out.names.push({
@@ -518,11 +513,12 @@ function sunOn(
       // Dark on gold, white on red.
       ...(crystals && { light: true }),
       flat: true,
-      at: [x + w / 2, y + d / 2],
+      accent: true,
+      at: [x + w / 2, (from + to) / 2],
       turn: -Math.PI / 2,
       z: (top + HIGH) / TEXELS,
-      w: Math.min(w, d) * 0.68,
-      h: Math.min(w, d) * 0.68,
+      w: size,
+      h: size,
     });
   }
 }

@@ -243,7 +243,9 @@ function wallLines({ original, ship, catalog }: ShipDesign): ChangeItem[] {
         id: `wall-${a}-${b}`,
         group: to === "open" ? "Comes out" : "Goes in",
         label: `${to === "door" ? "DOOR" : "WALL"}, ${metres} m`,
-        after: between,
+        ...(to === "open"
+          ? { before: between, after: "All material back" }
+          : { after: between }),
       },
     ];
   });

@@ -111,6 +111,17 @@ const FAMILIES: readonly Family[] = [
       accent: "accent",
     },
   },
+  // The case round the lift, with lids that stand out from it. Its grille and the
+  // frames of the lids lie on both, so they are bare metal.
+  {
+    of: /^module\.drone-bay/,
+    surfaces: {
+      primary: "show",
+      secondary: "metal",
+      trim: "edge",
+      accent: "accent",
+    },
+  },
   // Coloured boxes with plain teeth round the fans.
   {
     of: /^(cover$|module\.(radiator|heat-sink))/,

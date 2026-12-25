@@ -88,6 +88,13 @@ it("stays on the screen, whatever its size", () => {
       expect(panel.y + panel.h).toBeLessThanOrEqual(h);
     }
 });
+it("makes room for a long offer up to what it pays, and never takes the whole screen", () => {
+  const room = (textHeight: number) =>
+    talkLayout({ w: 1440, h: 810 }, { choices: 3, offer: true, textHeight });
+  expect(room(410).text.h).toBeGreaterThanOrEqual(410);
+  expect(room(200).panel.h).toBe(380);
+  expect(room(2000).panel.h).toBeLessThan(500);
+});
 it("uses full width and compact height without a choice divider when there are no choices", () => {
   const withChoices = talkLayout(
     { w: 1440, h: 900 },
@@ -106,25 +113,4 @@ it("uses full width and compact height without a choice divider when there are n
   kit.paint();
   expect(kit.ui.hits.some((h) => h.id === "talk-history")).toBe(false);
   expect(kit.ui.hits.some((h) => h.id === "talk-leave")).toBe(true);
-});
-it("keeps what an offer pays in sight, however long the talk about it is", () => {
-  view = {
-    ...view,
-    parts: ["It is a long story. ".repeat(60)],
-    offer: {
-      name: "Short weight",
-      level: 1,
-      summary: "Look at the scales.",
-      steps: ["Look", "Tell"],
-      reward: { money: [], experience: 60, items: [] },
-    },
-  };
-  const at: number[] = [];
-  kit.ui.ctx.fillText = (text, _x, y) => {
-    if (text === "60 XP") at.push(y);
-  };
-  kit.paint();
-  // In one place, and on the screen.
-  expect(new Set(at).size).toBe(1);
-  expect(at[0]).toBeLessThan(900);
 });

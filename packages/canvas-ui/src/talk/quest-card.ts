@@ -122,13 +122,7 @@ const layout = (ui: CanvasUI, q: QuestOfferView, w: number) => ({
   summary: clampLines(ui, q.summary, w - 8, 4, 15).lines,
   steps: q.steps.map((s) => clampLines(ui, s, w - 34, 2, 15, "label").lines),
 });
-/** `pay`: with the reward at its end. */
-export function questOfferHeight(
-  ui: CanvasUI,
-  q: QuestOfferView,
-  w: number,
-  pay = true,
-) {
+export function questOfferHeight(ui: CanvasUI, q: QuestOfferView, w: number) {
   const l = layout(ui, q, w);
   return (
     TITLE +
@@ -137,9 +131,8 @@ export function questOfferHeight(
     l.summary.length * LINE +
     8 +
     l.steps.reduce((h, s) => h + s.length * LINE + (STEP - LINE), 0) +
-    (pay
-      ? 8 + drawReward(ui, { x: 0, y: 0, w: w - 8, h: 0 }, q.reward, false)
-      : 0) +
+    8 +
+    drawReward(ui, { x: 0, y: 0, w: w - 8, h: 0 }, q.reward, false) +
     4
   );
 }
@@ -149,7 +142,6 @@ export function drawQuestOffer(
   _id: string,
   r: Rect,
   q: QuestOfferView,
-  pay = true,
 ) {
   const l = layout(ui, q, r.w);
   let y = r.y;
@@ -190,5 +182,6 @@ export function drawQuestOffer(
     );
     y += lines.length * LINE + (STEP - LINE);
   });
-  if (pay) drawReward(ui, { x: r.x + 4, y: y + 8, w: r.w - 8, h: 0 }, q.reward);
+  y += 8;
+  drawReward(ui, { x: r.x + 4, y, w: r.w - 8, h: 0 }, q.reward);
 }
