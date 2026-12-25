@@ -289,7 +289,8 @@ export function createStationMaterials(
     },
     /** How a surface looks in plain light, linear; lamps as bright as they are. */
     paint(slot: number, row: number): [number, number, number] {
-      const at = (row * COLUMNS + slot) * 4,
+      // The rows of a power section are the same paints once more.
+      const at = ((row % ROWS) * COLUMNS + slot) * 4,
         lin = (v: number) => (v / 255) ** 2.2;
       return [0, 1, 2].map((k) => lin(paint[at + k]!) + lin(glow[at + k]!)) as [
         number,

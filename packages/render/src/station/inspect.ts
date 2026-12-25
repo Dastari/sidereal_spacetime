@@ -647,9 +647,15 @@ export function createStationInspector(
     now?.dispose();
     return id && from ? make(id) : undefined;
   }
+  let awaited: (() => void) | undefined;
   const drawn = () => {
     const before = [selected, hovered];
     selected = renew(selected, selectedId);
+    if (selected && awaited) {
+      const repaint = awaited;
+      awaited = undefined;
+      repaint();
+    }
     // One outline is enough for a thing that is both.
     const meant = hoverId ?? aimedId;
     hovered = renew(hovered, meant === selectedId ? undefined : meant);
@@ -728,8 +734,13 @@ export function createStationInspector(
         turn: thing.turn,
       };
     },
-    preview: (id: string, refresh: () => void) =>
-      selected?.id === id ? selected.portrait?.()?.read(refresh) : undefined,
+    preview(id: string, refresh: () => void) {
+      const picture =
+        selected?.id === id ? selected.portrait?.()?.read(refresh) : undefined;
+      // Asked for before it was drawn once: a drone's parts come with the next picture.
+      awaited = picture || id !== selectedId ? undefined : refresh;
+      return picture;
+    },
     /** Once a frame, after the station moved. At most one pick a frame. */
     update(now: number) {
       const vessel = sources.vessel();
