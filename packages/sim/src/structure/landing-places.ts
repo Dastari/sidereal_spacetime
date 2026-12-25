@@ -4,14 +4,18 @@
 import type { ShipStrutPlace } from "@sidereal/content/ship-landing";
 import { POD_HEIGHT, type StructureInput } from "./input";
 import { STRUTS, type StrutSize } from "./landing";
-import { TEXELS, toPlan } from "./layers";
-import { curveAt, holds } from "./outline";
+import { TEXELS, toPlan, type Pt2 } from "./layers";
+import { bendAt, curveAt, holds } from "./outline";
 import { frameOf, lengthOf } from "./pen";
 
 /** From this length on, metres, a ship stands on the large ones. */
 const LARGE = 30;
+/** Under the engines of a shorter one than this large ones look too big. */
+const STRONG = 20;
 /** Room beside a housing, texels. */
-const AIR = 2;
+const AIR = { S: 0.75, M: 2, L: 2 };
+/** Narrowest curve that a strut stands under, metres of its radius. */
+const ROUND = 3;
 
 export function strutSize(input: StructureInput): StrutSize {
   const xs = input.volumes.flatMap(({ outline }) => outline.map((p) => p[0]));
@@ -28,7 +32,7 @@ interface Place {
 }
 /** Every place, a quarter of a metre apart, on the sides that look to port or starboard. */
 function places(input: StructureInput, size: StrutSize) {
-  const reach = STRUTS[size].half + AIR,
+  const reach = STRUTS[size].half + AIR[size],
     // The leaves of its own doors open towards the stairs.
     swing = STRUTS[size].half * (size === "S" ? 0.2 : 0.5),
     out: Place[] = [];
@@ -40,8 +44,10 @@ function places(input: StructureInput, size: StrutSize) {
       const b = outline[(i + 1) % outline.length]!,
         length = lengthOf(a, b) * TEXELS,
         frame = frameOf(a, b),
-        [c, s] = [Math.cos(frame.turn), Math.sin(frame.turn)];
-      if (Math.abs(c) < 0.6 || curveAt(outline, i)) return;
+        [c, s] = [Math.cos(frame.turn), Math.sin(frame.turn)],
+        round = curveAt(outline, i);
+      // On a round corner only its middle: the housing touches it there.
+      if (Math.abs(c) < 0.6 || (round && !roundAt(outline, i, reach))) return;
       // Doors for people need room for their stairs, those for goods for the loader.
       const doors = input.mounts.flatMap(({ door, at, cells }) => {
         const [dx, dy] = [at[0] - a[0], at[1] - a[1]],
@@ -55,7 +61,12 @@ function places(input: StructureInput, size: StrutSize) {
             ]
           : [];
       });
-      for (let u = Math.ceil(reach / 4) * 4; u <= length - reach; u += 4) {
+      const steps = [length / 2];
+      if (!round)
+        for (let u = Math.ceil(reach / 4) * 4; u <= length - reach; u += 4)
+          steps.push(u);
+      for (const u of steps) {
+        if (!round && (u < reach || u > length - reach)) continue;
         if (doors.some(([p, q]) => u + reach > p && u - reach < q)) continue;
         const [x, y] = toPlan(frame, u, 0),
           [px, py] = toPlan(frame, u, -4);
@@ -74,6 +85,30 @@ function places(input: StructureInput, size: StrutSize) {
     });
   }
   return out;
+}
+/** The middle of a round corner that is wide enough for a housing. */
+function roundAt(outline: readonly Pt2[], i: number, reach: number) {
+  const n = outline.length,
+    size = (k: number) =>
+      lengthOf(outline[(k + n) % n]!, outline[(k + n + 1) % n]!) * TEXELS;
+  let [from, to, before, after] = [i, i, 0, 0];
+  while (i - from < n && curveAt(outline, (from - 1 + n) % n))
+    before += size(--from);
+  while (to - i < n && curveAt(outline, (to + 1) % n)) after += size(++to);
+  const turn = (to - from + 1) * Math.abs(bendAt(outline, (i + 1) % n)),
+    long = before + size(i) + after;
+  return (
+    Math.abs(before - after) < size(i) * 1.01 &&
+    long >= 2 * reach &&
+    long / turn >= ROUND * TEXELS
+  );
+}
+/** Under the middle of the bow: a ship that is round there stands on three. */
+function nosePlace(input: StructureInput, size: StrutSize): ShipStrutPlace {
+  const { outline } = input.volumes[0]!,
+    x = Math.max(...outline.map((p) => p[0])),
+    ys = outline.filter((p) => p[0] > x - 1e-6).map((p) => p[1]);
+  return [size, x, (Math.min(...ys) + Math.max(...ys)) / 2, 90];
 }
 export function strutPlaces(input: StructureInput): ShipStrutPlace[] {
   const usual = strutSize(input),
@@ -99,6 +134,7 @@ export function strutPlaces(input: StructureInput): ShipStrutPlace[] {
       strong =
         !k &&
         usual !== "S" &&
+        long >= STRONG &&
         heavy.every((list) =>
           list.some((p) => Math.abs(p.x - x) < 0.12 * long),
         ),
@@ -123,7 +159,10 @@ export function strutPlaces(input: StructureInput): ShipStrutPlace[] {
             : 0);
         if (cost < least) [best, least] = [[p, q], cost];
       }
-    if (!best || least > long * 0.45) continue;
+    if (!best || least > long * 0.45) {
+      if (k === want.length - 1) out.push(nosePlace(input, usual));
+      continue;
+    }
     taken.push(...best);
     for (const { x, y, turn } of best)
       out.push([
