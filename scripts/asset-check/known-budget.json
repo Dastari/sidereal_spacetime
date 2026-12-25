@@ -281,8 +281,14 @@
   "legend.orrery.helmet": {
     "triangles": 5592
   },
+  "machine-kit:reactor.lg": {
+    "triangles": 11782
+  },
+  "machine-kit:reactor.xl": {
+    "triangles": 12554
+  },
   "machine-kit:reactor.xxl": {
-    "triangles": 17198
+    "triangles": 29276
   },
   "machine.advanced_alloy_forge": {
     "triangles": 3600

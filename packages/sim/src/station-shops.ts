@@ -17,6 +17,7 @@ import {
 } from "@sidereal/content/station-shop-layout";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { SHOP_PRICES, stockKind } from "@sidereal/content/shop-economy";
+import { lackAt } from "@sidereal/content/station-trade";
 import {
   LAB_KIT_DEFINITION_IDS,
   SHIP_ISSUE_KIT_IDS,
@@ -157,8 +158,14 @@ export function resaleWorth(
 }
 /** What one unit of ore or metal is worth to a shop, in parts of a credit, or undefined for goods that
  * are not sold by the kilogram. Ore: what the recipe list counts for it. Metal: like everything that a
- * player made, whoever made it, because a stack mixes units of different origin. */
-export function bulkWorth(d: InventoryDefinition): number | undefined {
+ * player made, whoever made it, because a stack mixes units of different origin. A place that lacks it
+ * pays more (#1441). */
+export function bulkWorth(
+  d: InventoryDefinition,
+  shop?: Pick<StationShop, "planId">,
+): number | undefined {
+  const lack = shop && lackAt(shop.planId, d.id);
+  if (lack) return lack.pays / SHOP_PRICES.pay.empty;
   const raw = rawWorth(d);
   if (raw !== undefined) return raw;
   const material = materialWorth(d);

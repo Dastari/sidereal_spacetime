@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationStructure } from "@sidereal/sim/station-structure";
-import { stationFloorShade, stationFoot } from "./floor-shade";
+import { stationFloorShade, stationFoot, stationLegs } from "./floor-shade";
 import { stationRoomLayout } from "./layout";
 
 it("measures what stands on the floor, and passes by mats and lamps", () => {
@@ -25,6 +25,14 @@ it("measures what stands on the floor, and passes by mats and lamps", () => {
     if (alpha)
       expect(Math.hypot(points[i * 2]!, points[i * 2 + 1]!)).toBeLessThan(2.05);
   });
+  // A walkway on two legs: light comes in below it.
+  const legs = [2, 6].flatMap((x) =>
+    [-0.1, 0.1].flatMap((d) => [x + d, 0, -7, x + d, 3, -7]),
+  );
+  expect(stationLegs(legs, 0, 0).map(({ at }) => at)).toEqual([
+    [2, 7],
+    [6, 7],
+  ]);
   expect(stationFoot(box(4, 7, 0, 0.03), 0, 0)).toBeUndefined();
   expect(stationFoot(box(4, 7, 2, 2.4), 0, 0)).toBeUndefined();
 });

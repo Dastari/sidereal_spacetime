@@ -11,6 +11,7 @@ import {
 } from "./asteroid-fields";
 import * as worldModule from "./index";
 import { held, miner } from "./mining-test-field";
+import { startQuest } from "./rules/quests";
 
 const massive = () =>
   miner({
@@ -80,6 +81,15 @@ test(
     expect(wall).toBeLessThan(-35);
     expect(shot()[0]!.x).toBeLessThan(rock.x - 30);
 
+    // Somebody waits for ice cut out of a rock (#1438): only the ice counts.
+    const [{ id: cutter }] = [...db.character.iter()] as { id: string }[],
+      errand = "ice-for-the-pumps",
+      step = () => db.characterQuest.id.find(`${errand}|${cutter}`)!;
+    harness.withReducerTx(auth, (ctx) =>
+      startQuest(ctx, cutter, "tumbe", errand, { level: () => 1 } as any),
+    );
+    expect(step()).toMatchObject({ step: 0, have: 0, waits: "deed" });
+
     const aim = { x: rock.x, y: rock.y };
     harness.withReducerTx(auth, (ctx) =>
       worldModule.carveRock(ctx, { shipId, rockId: rock.id, ...aim }),
@@ -115,6 +125,7 @@ test(
       ({ kind }) => kind === "ore_chunk",
     ).length;
     expect(lumps).toBeLessThan(m.afloat() / 10);
+    expect(step()).toMatchObject({ step: 1, waits: "report" });
     // The tunnel has cut the rock in two. Ship and shot go through where rock was.
     expect(m.pieces().length).toBeGreaterThan(0);
     expect(shot()).toHaveLength(0);

@@ -69,6 +69,27 @@ describe("rule definitions and anti-money-loop validation", () => {
       { path: "reward", message: expect.stringMatching(/shop cost/) },
     ]);
 
+    // Unless it has to be cut out of a rock first: then nobody hands in what they bought.
+    const mined = (item: string, count: number) =>
+      validateDefinition(
+        "quest",
+        "mined",
+        baseQuest({
+          repeatMinutes: 60,
+          steps: [
+            { id: "cut", kind: "deed", deed: "mine", item, count, text: "Cut" },
+            {
+              ...{ id: "bring", kind: "bring", item: "water-ice" },
+              ...{ count: 10, text: "Bring" },
+            },
+          ],
+          reward: { credits: 240 },
+        }),
+      ).ok;
+    expect(mined("water-ice", 10)).toBe(true);
+    expect(mined("water-ice", 9)).toBe(false);
+    expect(mined("iron-ore", 10)).toBe(false);
+
     // Repeatable buy quest paying more than the unrecoverable buy-sell cost.
     const buyLoop = validateDefinition(
       "quest",

@@ -283,3 +283,20 @@ it("the badge on a white plate is dark, and clear of the band of checks", () => 
   for (const seen of ink("rj.s.jackal-plan"))
     expect(seen).toEqual(SHIP_THEMES.riftjack.inkOnDark);
 });
+
+it("a Watch ship shows its number large on the left fin, upright with the bow to the right", () => {
+  const large = (id: string) =>
+    buildStructure(structureOfShip(prefabById(id)!, catalog)).names.filter(
+      ({ what, flat, w }) => what === "number" && flat && w > 2.5,
+    );
+  // The letters fill most of the board: 2.8 m and 4.4 m on the ships of before.
+  for (const [id, wide] of [
+    ["cw.s.patrol-plan", 2.6],
+    ["cw.m.cutter-plan", 4.3],
+  ] as const) {
+    const seen = large(id);
+    expect(seen, id).toHaveLength(1);
+    expect(seen[0]!.turn, id).toBe(0);
+    expect(seen[0]!.w * 0.92, id).toBeGreaterThan(wide);
+  }
+});

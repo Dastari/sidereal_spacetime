@@ -34,6 +34,7 @@ import {
 import { sightFromStation } from "./space-sight";
 import { signalsChanged } from "./scanner-signals";
 import { wakeShipFlight } from "./ship-rest";
+import { rowMemory } from "./access-marks";
 import { oncePerRun } from "./view-run";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
@@ -426,14 +427,16 @@ export function rememberedContacts(
 export function placedShips(db: PlaceDb & Partial<Pick<Db, "worldSystem">>) {
   const out: PropertyDescriptorMap = { [REMEMBERS]: { value: true } };
   const places = db.shipPlace,
-    motions = db.shipWorldMotion;
+    motions = db.shipWorldMotion,
+    memory = rowMemory(db);
   if (places && motions)
     out.shipWorldMotion = {
       enumerable: true,
       value: {
         shipId: {
           find: oncePerRun((id: string) => {
-            const place = places.shipId.find(id);
+            const read = () => places.shipId.find(id),
+              place = memory ? memory.ofShip("shipPlace", id, read) : read();
             return place ? placedMotion(db, place) : shipMotionOf(db, id);
           }),
         },
