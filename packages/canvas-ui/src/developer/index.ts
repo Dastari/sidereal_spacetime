@@ -7,6 +7,7 @@ export * from "./screen";
 export * from "./change";
 export * from "./definitions";
 export * from "./stories";
+export * from "./scene-timeline";
 export * from "./system";
 export * from "./people";
 export * from "./music";

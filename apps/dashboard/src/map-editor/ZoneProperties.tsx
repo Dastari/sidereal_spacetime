@@ -7,7 +7,12 @@ import {
   splitZoneEdge,
   setZoneHandle,
 } from "@sidereal/sim/zone-path";
-import { mapZones, subtree, moveMapSelection } from "./map-commands";
+import {
+  mapZones,
+  subtree,
+  moveMapSelection,
+  type MapZoneLike,
+} from "./map-commands";
 import { NumberField, CoordinateFields } from "@sidereal/ui/property-controls";
 import { InspectorIdentity } from "./InspectorIdentity";
 export function ZoneProperties({
@@ -18,12 +23,12 @@ export function ZoneProperties({
   setPoint,
 }: {
   doc: SystemMapDocument;
-  zone: MapZone;
+  zone: MapZoneLike;
   edit: (f: (d: SystemMapDocument) => void) => void;
   point: number | null;
   setPoint: (p: number | null) => void;
 }) {
-  const update = (f: (z: MapZone) => void) =>
+  const update = (f: (z: MapZoneLike) => void) =>
     edit((d) => {
       const z = mapZones(d).find((z) => z.id === zone.id);
       if (z) f(z);
@@ -54,6 +59,11 @@ export function ZoneProperties({
           <option value="box">Box</option>
           <option value="ellipsoid">Ellipsoid</option>
           <option value="polygon">Polygon / curved path</option>
+          {zone.shape !== "box" &&
+            zone.shape !== "ellipsoid" &&
+            zone.shape !== "polygon" && (
+              <option value={zone.shape}>{zone.shape}</option>
+            )}
         </select>
       </label>
       <label>

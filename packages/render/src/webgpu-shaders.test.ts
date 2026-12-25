@@ -40,6 +40,7 @@ import { InstrumentMotion } from "./prefab-ship/orbital-instrument-motion";
 import { createObjectOutline } from "./object-outline";
 import { createSelectionSilhouette } from "./selection-silhouette";
 import { createGraphicsSettings } from "./graphics-settings";
+import { createBuildHologram } from "./build-hologram";
 import { createHolographicDisc } from "./holographic-disc";
 import { createHullPaintBinding } from "./hull-paint";
 import { createTemporalInstanceAttributes } from "./temporal-instance-attributes";
@@ -62,6 +63,8 @@ import type { SurfaceGeometry } from "./environment/planet-terrain";
 
 import { createCombatBatch } from "./ship-activation-batch";
 import { createFeelPlayer } from "./weapon-feel/player";
+import { createMining } from "./mining";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { createFogVolume } from "./environment/fog-volume";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
 import { createSignalBars } from "./signal-lights";
@@ -158,6 +161,20 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
     const { failures, modules } = await compileScene(scene);
     expectClean(failures, "surface pattern");
     expect(modules).toBeGreaterThan(0);
+    scene.dispose();
+  }, 30_000);
+
+  it("compiles the projection of a piece that is being built", async () => {
+    const scene = sceneWithCamera(),
+      parent = new TransformNode("ship", scene),
+      box = CreateBox("section", {}, scene);
+    box.material = new PBRMaterial("hull", scene);
+    const view = createBuildHologram(parent);
+    view.dress([box]);
+    view.update({ state: "building", progress: 0.5, time: 1 });
+    const { failures, modules } = await compileScene(scene);
+    expectClean(failures, "build hologram");
+    expect(modules).toBeGreaterThanOrEqual(4);
     scene.dispose();
   }, 30_000);
 
@@ -265,6 +282,57 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     expectClean(harness.failures.slice(failed), "weapon feel shaders");
     expect(harness.glslStages.count - stages).toBe(4);
     feel.dispose();
+    scene.dispose();
+  });
+  it("compiles a mining beam, the rock that it cuts and the ore that floats out", async () => {
+    const scene = sceneWithCamera(),
+      failed = harness.failures.length,
+      mining = createMining(scene, () => {}),
+      origin = { x: 0, y: 0 },
+      rock = {
+        id: "r",
+        kind: "asteroid",
+        x: 0,
+        y: 20,
+        height: 0,
+        radius: 5,
+        seed: 1,
+        heading: 0,
+        appearance: "silica",
+      };
+    for (let i = 0; i < 20; i++) {
+      mining.bodies(
+        [rock],
+        {
+          beams: [
+            {
+              id: "b",
+              shipId: "s",
+              mountId: "m",
+              rockId: "r",
+              rock,
+              from: origin,
+            },
+          ],
+          rocks: [{ id: "r", left: 10, total: 40 }],
+        },
+        origin,
+        0.1,
+        false,
+      );
+      mining.update([], origin, 0.1, 6, false);
+    }
+    // The ore is drawn in many places at once with the material of the rocks.
+    const ore = scene.getMeshByName("voxel-asteroid")!.clone("ore", null)!;
+    (ore as Mesh).thinInstanceSetBuffer(
+      "matrix",
+      new Float32Array([...Matrix.Identity().m, ...Matrix.Identity().m]),
+      16,
+      false,
+    );
+    await compileScene(scene);
+    expectClean(harness.failures.slice(failed), "mining shaders");
+    mining.dispose();
     scene.dispose();
   });
   it("compiles missile smoke and spatial fog", async () => {

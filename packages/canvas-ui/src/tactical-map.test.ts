@@ -263,3 +263,44 @@ it("opens the place menu on a phone, by the right button and by a tap", () => {
     expect(has("chart-menu-waypoint")).toBe(true);
   }
 });
+
+it("shows public stations without scanning and marks you and your docked ship while inside a station", () => {
+  const space = open(
+    {},
+    {
+      shipName: "TEAL",
+      tactical: {
+        ...tactical,
+        stations: [{ id: "station-keystone", name: "Keystone", x: 240, y: 0 }],
+      },
+    },
+  );
+  expect(space.show()).toContain("KEYSTONE");
+
+  const inside = open(
+    {},
+    {
+      shipName: "Keystone",
+      tactical: {
+        ...tactical,
+        stations: [{ id: "station-keystone", name: "Keystone", x: 0, y: 0 }],
+        onStation: {
+          stationId: "station-keystone",
+          stationName: "Keystone",
+          playerName: "Mira Vance",
+          dockedShip: {
+            id: "ship-teal",
+            name: "TEAL",
+            x: 12,
+            y: 40,
+            heading: Math.PI / 2,
+          },
+        },
+      },
+    },
+  );
+  const shown = inside.show();
+  expect(shown).toContain("You");
+  expect(shown).toContain("TEAL");
+  expect(shown).toContain("KEYSTONE");
+});

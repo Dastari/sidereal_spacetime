@@ -25,6 +25,11 @@ import {
   type ShopSlot,
 } from "@sidereal/content/station-shop-pieces";
 import {
+  canReachOnDeck,
+  type DeckCollisionFrame,
+} from "./construction-collision";
+import {
+  stationDeckId,
   stationFixtureSize,
   stationToWing,
   wingToStation,
@@ -65,9 +70,27 @@ export type PlacedCrate = PlacedFixture & {
 export function placeFixture(
   plan: StationPlan,
   f: StationPlan["fixtures"][number],
+  furnish?: StationFurnish,
 ): PlacedFixture {
-  const [w, d] = stationFixtureSize(f) ?? [0, 0],
+  const size = stationFixtureSize(f);
+  let half: [number, number];
+  if (size) {
+    const [w, d] = size;
     half = f.rotationDeg % 180 ? [d / 2, w / 2] : [w / 2, d / 2];
+  } else {
+    const blocker = (furnish?.blockers?.[f.room] ?? []).find(
+      ([x, y]) => Math.hypot(x - f.at[0], y - f.at[1]) < 0.05,
+    );
+    if (blocker) {
+      const [, , w, d, , turnDeg = 0] = blocker,
+        turn = (turnDeg * Math.PI) / 180,
+        c = Math.abs(Math.cos(turn)),
+        s = Math.abs(Math.sin(turn));
+      half = [(w * c + d * s) / 2, (w * s + d * c) / 2];
+    } else {
+      half = [0, 0];
+    }
+  }
   return {
     id: f.id,
     kind: f.kind,
@@ -75,7 +98,7 @@ export function placeFixture(
     deck: f.deck,
     wing: plan.wings.find(({ id }) => id === f.wing)!,
     at: [f.at[0]!, f.at[1]!],
-    half: [half[0]!, half[1]!],
+    half,
   };
 }
 
@@ -89,6 +112,26 @@ export function fixtureSide(f: PlacedFixture, x: number, y: number) {
   });
   const [sx, sy] = wingToStation(f.wing, [near[0]!, near[1]!]);
   return { deck: f.deck, x: sx, y: sy };
+}
+
+/** Shared standing reach and line-of-sight rule for station fixtures and racks,
+ * used by both client prompt offers and server authorization checks. */
+export function canReachStationFixture(
+  frame: DeckCollisionFrame | undefined,
+  stationId: string,
+  place: { deck: number; x: number; y: number },
+  fixture: PlacedFixture,
+  reachM = FIXTURE_REACH_M,
+): boolean {
+  if (!frame || fixture.deck !== place.deck) return false;
+  const side = fixtureSide(fixture, place.x, place.y);
+  const deckId = stationDeckId(stationId, place.deck);
+  return canReachOnDeck(
+    frame,
+    { shipId: stationId, deckId, position: [place.x, place.y] },
+    { shipId: stationId, deckId, position: [side.x, side.y] },
+    reachM,
+  );
 }
 
 const hands = (goods: readonly ArmouryGood[]) => {

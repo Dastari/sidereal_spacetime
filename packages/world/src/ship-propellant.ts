@@ -53,6 +53,16 @@ export function applyPropulsionLoad(
   lastSolve: bigint,
   tick: bigint,
   isolated: ReadonlySet<string>,
+  preRead?: {
+    occupantId?: string;
+    afterburnerMode?: OverdriveMode;
+    motion?: { systemId: string; x: number; y: number; vx: number; vy: number };
+    componentById?: ReadonlyMap<
+      string,
+      PrefabShipSystemsCompile["input"]["catalog"]["components"][number]
+    >;
+    deferFuelSave?: boolean;
+  },
 ) {
   const impulses = delivered(
     db,
@@ -62,18 +72,26 @@ export function applyPropulsionLoad(
   );
   const tanks = new Map<string, Tank>();
   const rates = new Map<string, { used: number; budget: number }>();
-  const defs = new Map(compiled.input.catalog.components.map((d) => [d.id, d]));
+  const defs =
+    preRead?.componentById ??
+    new Map(compiled.input.catalog.components.map((d) => [d.id, d]));
+  const installedByMount = new Map(installed.map((r) => [r.mountId, r]));
   const stores = new Map(tanksOf(db, shipId).map((t) => [t.id, t]));
   let refilling: boolean | undefined;
   let needsRefill = false;
-  const mode = (db.shipAfterburner?.shipId.find(shipId)?.mode ??
+  const mode = (preRead?.afterburnerMode ??
+    db.shipAfterburner?.shipId.find(shipId)?.mode ??
     "") as OverdriveMode;
-  const { jetUse } = effectsOf(db, db.station?.shipId.find(shipId)?.occupantId);
-  let changed = !fuelIsShown(db, shipId);
+  const occupantId =
+    preRead && "occupantId" in preRead
+      ? preRead.occupantId
+      : db.station?.shipId.find(shipId)?.occupantId;
+  const { jetUse } = effectsOf(db, occupantId);
+  let changed = false;
   for (const d of devices) {
     const part = defs.get(d.definition.split("@")[0])!;
     if (part.fluids.fuelCapacityL > 0) {
-      const device = installed.find((r) => r.mountId === d.id);
+      const device = installedByMount.get(d.id);
       if (!device) continue;
       const capacityL = part.fluids.fuelCapacityL;
       // Pinned tanks that predate fuel accounting start at their former nominal load.
@@ -90,7 +108,7 @@ export function applyPropulsionLoad(
       if (!d.alive) continue;
       let remainingL = Math.min(row.remainingL, capacityL);
       if (remainingL < capacityL) {
-        if ((refilling ??= !!serviceStation(db, shipId))) {
+        if ((refilling ??= !!serviceStation(db, shipId, preRead?.motion))) {
           if (tick / 20n !== lastSolve / 20n)
             remainingL = Math.min(capacityL, remainingL + capacityL / 10);
           if (remainingL < capacityL) needsRefill = true;
@@ -150,9 +168,17 @@ export function applyPropulsionLoad(
       if (rates.has(id))
         supply.set(id, budget > 0 ? Math.min(1, available / budget) : 0);
   }
-  if (changed) {
-    saveFuel(db, shipId, [...stores.values()]);
-    syncFuel(db, shipId);
+  let pendingFuel: Tank[] | undefined;
+  const needsSync = changed || !fuelIsShown(db, shipId);
+  if (needsSync) {
+    const banks = [...stores.values()];
+    const mountById = new Map(installed.map((r) => [r.id, r.mountId]));
+    if (preRead?.deferFuelSave) {
+      pendingFuel = banks;
+    } else {
+      saveFuel(db, shipId, banks);
+    }
+    syncFuel(db, shipId, { banks, mountById });
   }
   const fn = (d: PowerDevice, connected: number) =>
     d.definition.startsWith("ion-drive.")
@@ -161,7 +187,8 @@ export function applyPropulsionLoad(
         ? Math.min(connected, supply.get(d.id) ?? 0)
         : connected;
   return Object.assign(fn, {
-    steady: !changed && !needsRefill && impulses.size === 0 && !mode,
+    steady: !needsSync && !needsRefill && impulses.size === 0 && !mode,
+    pendingFuel,
   });
 }
 

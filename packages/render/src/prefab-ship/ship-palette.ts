@@ -48,7 +48,7 @@ export function paintFamily(
   /** This surface is painted by its name and its model (ship-component-paint.ts). */
   named = false,
 ) {
-  const slot = material.name.replace(/~(yaw|scan|recoil)$/, "");
+  const slot = material.name.replace(/~[^~]+$/, "");
   const known =
     /^(primary|secondary|trim|deck|deck_dark|wall_dark|dark|accent)$/.test(
       slot,

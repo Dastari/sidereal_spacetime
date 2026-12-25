@@ -122,6 +122,10 @@ export function clearTransientBurns(shipId?: string) {
 export function durableBurnTickOf(db: ReadDb, shipId: string): bigint {
   return runRowOf(db, shipId)?.burnTick ?? 0n;
 }
+/** In-memory transient burn tick recorded for this ship (0n if none). Pure map read, zero DB I/O. */
+export function transientBurnTickOf(shipId: string): bigint {
+  return TRANSIENT_BURNS.get(shipId)?.tick ?? 0n;
+}
 
 /**
  * Guard against SpacetimeDB routing consecutive `step_world` ticks to different V8 isolates (#558):
@@ -461,7 +465,21 @@ export const saveFigures = (
   db: RunningDb,
   shipId: string,
   { energyJ, generationW, demandW }: Figures,
-) => save(db, shipId, { energyJ, generationW, demandW });
+  fuel?: readonly Pick<Tank, "id" | "remainingL">[],
+) => {
+  if (fuel) {
+    const tankIds = fuel.map((tank) => tank.id);
+    const oldTanks = orderOf(db, shipId)?.tanks ?? [];
+    if (!same(oldTanks, tankIds)) saveOrder(db, shipId, { tanks: tankIds });
+    return save(db, shipId, {
+      energyJ,
+      generationW,
+      demandW,
+      fuelL: fuel.map((tank) => tank.remainingL),
+    });
+  }
+  return save(db, shipId, { energyJ, generationW, demandW });
+};
 
 /** Every tank of the ship, as it is after a change. */
 export function saveFuel(
@@ -470,7 +488,9 @@ export function saveFuel(
   tanks: readonly Pick<Tank, "id" | "remainingL">[],
 ) {
   // A tank that leaves the list is no longer installed: `retire` deletes its row.
-  saveOrder(db, shipId, { tanks: tanks.map((tank) => tank.id) });
+  const tankIds = tanks.map((tank) => tank.id);
+  const oldTanks = orderOf(db, shipId)?.tanks ?? [];
+  if (!same(oldTanks, tankIds)) saveOrder(db, shipId, { tanks: tankIds });
   if (save(db, shipId, { fuelL: tanks.map((tank) => tank.remainingL) }))
     wakeShipPower(db, shipId);
 }
@@ -483,8 +503,10 @@ export function saveCharge(
   const ids = stores.map(({ id }) => id),
     old = orderOf(db, shipId)?.stores ?? [];
   // A device that can no longer store anything keeps its last figure in its own row.
-  if (!same(old, ids)) settleCharge(db, shipId);
-  saveOrder(db, shipId, { stores: ids });
+  if (!same(old, ids)) {
+    settleCharge(db, shipId);
+    saveOrder(db, shipId, { stores: ids });
+  }
   const next = { shipId, energyJ: stores.map((store) => store.energyJ) },
     row = db.shipCharge.shipId.find(shipId);
   if (!row) {

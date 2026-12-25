@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import { GATE_LOOKS } from "@sidereal/content/jump-gates";
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
-import { HOME_SYSTEM } from "@sidereal/content/star-systems";
+import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
 import { prefabExteriorAssetId } from "@sidereal/sim/ship-exterior";
 import { gateToWorld } from "@sidereal/sim/jump-gate";
 import { createGateCommand, gatePanel, jumpGateScene } from "./jump-gate";
@@ -163,6 +163,9 @@ it("shows the jump only to the people aboard, with the light at its real distanc
   const during = jumpGateScene(world([0, 0], "transit"))?.jump;
   expect(during).toMatchObject({ phase: "travel", length: 6 });
   expect(during?.mouth?.ahead).toBeCloseTo(62);
+  // The walls run on without a cut when the way out opens.
+  const out = jumpGateScene(world([0, 0], "exit"))?.jump;
+  expect(out?.before).toBeCloseTo(during!.before! + during!.length);
 });
 
 it("lets go of the autopilot before the gate takes the ship", async () => {
@@ -264,6 +267,21 @@ it("shows large-ship jump drive status, fuel shortage, hyperspace moment and com
     jumpGateScene(driveWorld({ phase: "transit" }))?.jump?.mouth,
   ).toBeUndefined();
 
+  // The machine shows what the server says of the part and of the power, not an old refusal.
+  const shown = (hp: number, energyJ: number) =>
+    jumpGateScene({
+      ...driveWorld({ reasonCode: "drive_damaged" }),
+      ownShipComponentDamage: table("id", [
+        { shipId: "wren", componentId: "warp-drive.xl.r001", hp, maxHp: 100 },
+      ]),
+      ownShipPower: table("shipId", [
+        { shipId: "wren", generationW: 0, energyJ },
+      ]),
+    } as unknown as DbConnection["db"])?.drive;
+  expect(shown(100, 5)).toMatchObject({ damaged: false, dark: false });
+  expect(shown(40, 0)).toMatchObject({ damaged: true, dark: true });
+  expect(shown(0, 5)).toMatchObject({ destroyed: true });
+
   const calls: string[] = [];
   const run = createGateCommand(
     (task) =>
@@ -280,4 +298,27 @@ it("shows large-ship jump drive status, fuel shortage, hyperspace moment and com
   run("open");
   await Promise.resolve();
   expect(calls).toEqual(["let go", "jump Acubens"]);
+});
+
+// Last: the clock of the page only ever moves on.
+it("says at the helm where the ship goes and when it arrives, also after a reload on the way", () => {
+  const db = world([0, 0], "transit") as unknown as Record<
+      string,
+      { iter(): Iterable<Record<string, unknown>> }
+    >,
+    tick = BigInt(Math.round((performance.now() + 9e8) / 50)),
+    began = tick * 50_000n;
+  for (const row of db.visibleTransitGates!.iter())
+    Object.assign(row, {
+      phaseStartedAtMicros: began,
+      phaseDurationMicros: 12_000_000n,
+      destinationSystemId: ACUBENS.id,
+    });
+  // The page only knows when it began; the ship says that 5.4 seconds have passed.
+  for (const row of db.visibleShipMotion!.iter()) row.serverTick = tick + 108n;
+  const seen = db as unknown as Parameters<typeof gatePanel>[0];
+  expect(gatePanel(seen, true, idle)?.gate?.text).toBe(
+    "In hyperspace to Acubens. Arrival in 7 s.",
+  );
+  expect(jumpGateScene(seen)?.jump?.elapsed).toBeCloseTo(5.4, 0);
 });

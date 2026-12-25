@@ -1,19 +1,27 @@
 /**
- * Ship drone bays collecting scrap and wreck piles in space (#1034).
- * Pure rules: bay capability from the ship prefab, trip timings, deterministic
- * position in flight, and ray-hit check for shots in space.
+ * Ship drone bays collecting scrap and wreck piles in space (#1034, #940, #986).
+ * Pure rules: bay capability from the ship prefab, unified drone-rules trip timings
+ * (level/quality set carry and speed; ship tractor beam stays clearly faster),
+ * deterministic position in flight, and ray-hit check for shots in space.
  */
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import {
+  droneSpecFor,
+  unifiedSalvageSchedule,
+  type DroneSpec,
+} from "./drone-rules";
 import type { P2 } from "./eva";
 import { prefabComponentDefinition } from "./prefab-deck-objects";
 import { mountOrigin } from "./ship-defense";
 
-/** Flight speed of a salvage drone in open space, metres per second. */
-export const SALVAGE_DRONE_SPEED_MS = 24;
+const DEFAULT_SALVAGE_DRONE = droneSpecFor("common", 1);
+
+/** Baseline flight speed of a common Lv 1 salvage drone in open space, metres per second. */
+export const SALVAGE_DRONE_SPEED_MS = DEFAULT_SALVAGE_DRONE.speedMs;
 /** Hover time over the pile while loading, seconds. */
-export const SALVAGE_DRONE_GATHER_S = 1.5;
-/** Items carried per cradle on one trip. */
-export const SALVAGE_DRONE_ITEMS_PER_SLOT = 4;
+export const SALVAGE_DRONE_GATHER_S = DEFAULT_SALVAGE_DRONE.gatherSeconds;
+/** Baseline items carried per trip by a common Lv 1 salvage drone. */
+export const SALVAGE_DRONE_ITEMS_PER_SLOT = DEFAULT_SALVAGE_DRONE.carryItems;
 /** No drone launches while a hostile ship is within this distance of the ship or pile. */
 export const SALVAGE_DRONE_ENEMY_RADIUS_M = 400;
 /** Margin beyond launch range before an in-flight drone aborts. */
@@ -29,6 +37,7 @@ export interface SalvageDroneBay {
   at: P2;
   rangeM: number;
   slots: number;
+  /** Baseline carry per trip when no higher quality/level drone is loaded in the bay. */
   loadItems: number;
 }
 
@@ -45,7 +54,7 @@ export const salvageDroneBays = (
         at: mountOrigin(doc, { at } as Parameters<typeof mountOrigin>[1]),
         rangeM: tool.rangeM,
         slots: tool.drones,
-        loadItems: tool.drones * SALVAGE_DRONE_ITEMS_PER_SLOT,
+        loadItems: SALVAGE_DRONE_ITEMS_PER_SLOT,
       },
     ];
   });
@@ -57,14 +66,23 @@ export interface SalvageDroneTimings {
   returnMicros: bigint;
 }
 
-/** Deterministic outbound + gather + return schedule from bay and distance. */
+/** Deterministic outbound + gather + return schedule using the unified drone rules (`drone-rules.ts`). */
 export function salvageDroneSchedule(
   nowMicros: bigint,
   distanceM: number,
-  speedMs = SALVAGE_DRONE_SPEED_MS,
+  droneOrSpeed: DroneSpec | number = DEFAULT_SALVAGE_DRONE,
   gatherS = SALVAGE_DRONE_GATHER_S,
 ): SalvageDroneTimings {
-  const legS = Math.max(0.25, distanceM / Math.max(1, speedMs));
+  if (typeof droneOrSpeed !== "number") {
+    const u = unifiedSalvageSchedule(nowMicros, distanceM, droneOrSpeed);
+    return {
+      startMicros: u.startMicros,
+      arriveMicros: u.arriveMicros,
+      departMicros: u.departMicros,
+      returnMicros: u.returnMicros,
+    };
+  }
+  const legS = Math.max(0.5, distanceM / Math.max(0.5, droneOrSpeed));
   const legMicros = BigInt(Math.round(legS * 1e6));
   const gatherMicros = BigInt(Math.round(Math.max(0.1, gatherS) * 1e6));
   const arriveMicros = nowMicros + legMicros;

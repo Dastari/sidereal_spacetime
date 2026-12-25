@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import * as worldModule from "./index";
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
+import { sceneIssues, type Scene } from "@sidereal/scripting/rules";
+import { runningScene } from "./rules/definitions";
 import type {
   DeveloperChange,
   DeveloperDone,
@@ -370,5 +372,26 @@ describe("authored dialogues, quests, and reactions", () => {
     const history = detail("dialogue", "general-keystone");
     expect(history.past.map((p) => p.revision)).toEqual([1, 0]);
     expect(history.past[1]).toMatchObject({ revision: 0, by: "The game" });
+  });
+
+  test("exposes the Find your feet example scene as an unpublished draft only", () => {
+    grant(admin, "scene", "definition.read");
+    const rows = list("scene");
+    const example = rows.find((r) => r.id === "find-your-feet-briefing");
+    expect(example).toBeDefined();
+    expect(example!.published).toBeUndefined();
+    expect(example!.draft).toBeDefined();
+    const parsed = JSON.parse(example!.draft!) as Scene;
+    expect(sceneIssues(parsed, () => true)).toEqual([]);
+    expect(parsed.durationMs).toBeGreaterThanOrEqual(15_000);
+    expect(parsed.durationMs).toBeLessThanOrEqual(20_000);
+    // Not live for players until explicitly published.
+    let live: unknown;
+    run(admin, (ctx) => {
+      live = runningScene(ctx, "find-your-feet-briefing");
+    });
+    expect(live).toBeUndefined();
+    // Unauthorised accounts cannot read scene drafts.
+    expect(() => list("scene", player)).toThrow(/grant/i);
   });
 });

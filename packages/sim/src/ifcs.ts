@@ -287,25 +287,34 @@ export function desiredWrench(
   };
 }
 
-/** Lexicographic allocation: attitude, translation residual, actual newtons,
- * then dimensionless quadratic balancing on the complete minimum-newton face.
- * A blended finite penalty cannot preserve exact reachable requests. */
-export function allocateThrust(
+interface PreparedAllocation {
+  centerX: number;
+  centerY: number;
+  torqueLengthMeters: number;
+  parts: Actuator[];
+  columns: Wrench[];
+  scale: number;
+  vectors: number[][];
+  costs: number[];
+}
+const PREPARED_ALLOCATION = new WeakMap<
+  readonly Actuator[],
+  PreparedAllocation
+>();
+function prepareAllocation(
   actuators: readonly Actuator[],
   mass: MassProperties,
-  requested: Wrench,
-  torqueLengthMeters = Math.sqrt(mass.inertiaKgM2 / mass.massKg),
-  effortWeight = DEFAULT_EFFORT_WEIGHT,
-) {
-  finite([
-    requested.fx,
-    requested.fy,
-    requested.torque,
-    torqueLengthMeters,
-    effortWeight,
-  ]);
-  if (torqueLengthMeters <= 0 || effortWeight < 0 || actuators.length > 256)
-    throw new Error("Invalid allocation budget");
+  torqueLengthMeters: number,
+): PreparedAllocation {
+  const cached = PREPARED_ALLOCATION.get(actuators);
+  if (
+    cached &&
+    cached.centerX === mass.centerX &&
+    cached.centerY === mass.centerY &&
+    cached.torqueLengthMeters === torqueLengthMeters
+  ) {
+    return cached;
+  }
   const sorted = unique(actuators).map((a) => ({
     a,
     w: actuatorWrench(a, mass),
@@ -337,12 +346,50 @@ export function allocateThrust(
     w.fy / scale,
     w.torque / torqueLengthMeters / scale,
   ]);
+  const costs = parts.map((a) => (a.maxThrustN * a.availability) / scale);
+  const prepared: PreparedAllocation = {
+    centerX: mass.centerX,
+    centerY: mass.centerY,
+    torqueLengthMeters,
+    parts,
+    columns,
+    scale,
+    vectors,
+    costs,
+  };
+  PREPARED_ALLOCATION.set(actuators, prepared);
+  return prepared;
+}
+/** Lexicographic allocation: attitude, translation residual, actual newtons,
+ * then dimensionless quadratic balancing on the complete minimum-newton face.
+ * A blended finite penalty cannot preserve exact reachable requests. */
+export function allocateThrust(
+  actuators: readonly Actuator[],
+  mass: MassProperties,
+  requested: Wrench,
+  torqueLengthMeters = Math.sqrt(mass.inertiaKgM2 / mass.massKg),
+  effortWeight = DEFAULT_EFFORT_WEIGHT,
+) {
+  finite([
+    requested.fx,
+    requested.fy,
+    requested.torque,
+    torqueLengthMeters,
+    effortWeight,
+  ]);
+  if (torqueLengthMeters <= 0 || effortWeight < 0 || actuators.length > 256)
+    throw new Error("Invalid allocation budget");
+  const { parts, columns, scale, vectors, costs } = prepareAllocation(
+    actuators,
+    mass,
+    torqueLengthMeters,
+  );
+  const n = parts.length;
   const target = [
     requested.fx / scale,
     requested.fy / scale,
     requested.torque / torqueLengthMeters / scale,
   ];
-  const costs = parts.map((a) => (a.maxThrustN * a.availability) / scale);
   // First try the exact request: the common path needs no residual iteration.
   let solution = minimumNewtonAllocation(vectors, target, costs),
     passes = solution.passes;

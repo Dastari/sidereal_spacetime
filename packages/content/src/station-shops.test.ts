@@ -19,6 +19,7 @@ import {
   shipPartSize,
 } from "./ship-part-items";
 import { CARGO_CONTAINER_SPECS } from "./cargo-containers";
+import { isDroneItemId } from "./drone-rules";
 import { ITEM_QUALITIES, uniqueQuality } from "./item-rolls";
 import { rollModel } from "./roll-models";
 import { PROVISIONS } from "./provisions";
@@ -133,11 +134,15 @@ describe("station shops", () => {
         expect(
           all.map((o) => o.quality),
           id,
-        ).toEqual(rollModel(id) ? ["common", "uncommon"] : ["common"]);
+        ).toEqual(
+          rollModel(id) || isDroneItemId(id)
+            ? ["common", "uncommon"]
+            : ["common"],
+        );
         if (all[1]) {
           expect(all[1].price, id).toBeGreaterThan(all[0]!.price);
           expect(all[1].full, id).toBeLessThanOrEqual(all[0]!.full);
-          expect(all[1].level).toBe(rollModel(id)!.firstLevel);
+          expect(all[1].level).toBe(rollModel(id)?.firstLevel ?? 1);
           // A freight crate has no place for a roll.
           expect(all[1].freight, id).toBeUndefined();
         }

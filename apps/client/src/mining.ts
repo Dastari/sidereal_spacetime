@@ -1,0 +1,205 @@
+/**
+ * Client-side helpers for asteroid mining tooltips and cargo-full notices (#1180, #1045).
+ * No modal windows: uses the existing canvas tooltip offers and HUD context notice line.
+ */
+import type { DbConnection } from "@sidereal/net";
+import type { EvaTetherSceneState } from "@sidereal/render";
+import { shipToWorld, worldToShip, type ShipPose } from "@sidereal/sim/eva";
+import { MINING_LIMITS, type MiningLaserMount } from "@sidereal/sim/mining";
+import { boxAt, type TipObject } from "./object-tip";
+
+export interface FieldRockRow {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+}
+
+export interface RockVeinRow {
+  readonly rockId: string;
+  readonly primaryMaterialId: string;
+  readonly veinAppearance: string;
+  readonly remainingUnits: number;
+  readonly totalUnits: number;
+  readonly hasFind: boolean;
+  readonly findKind: string;
+  readonly findClaimed: boolean;
+}
+
+export interface MiningBeamRow {
+  readonly mountKey: string;
+  readonly shipId: string;
+  readonly mountId: string;
+  readonly rockId: string;
+  readonly materialId: string;
+  readonly rockX?: number;
+  readonly rockY?: number;
+}
+
+function materialLabel(id: string): string {
+  return id
+    .split("-")
+    .map((part) => (part ? part[0]!.toUpperCase() + part.slice(1) : ""))
+    .join(" ");
+}
+
+/** Tooltip offers for nearby asteroid rocks with visible veins or unclaimed finds. */
+export function shipMiningTips(input: {
+  ship: ShipPose & { id: string };
+  lasers: readonly MiningLaserMount[];
+  rocks: readonly FieldRockRow[];
+  veins: readonly RockVeinRow[];
+  beams: readonly MiningBeamRow[];
+}): TipObject[] {
+  const { ship, lasers, rocks, veins, beams } = input;
+  const veinByRock = new Map(veins.map((v) => [v.rockId, v]));
+  const ownBeams = beams.filter((b) => b.shipId === ship.id);
+  const out: TipObject[] = [];
+
+  for (const rock of rocks) {
+    const vein = veinByRock.get(rock.id);
+    if (!vein) continue;
+    const hasOre = vein.remainingUnits > 0;
+    const hasUnclaimedFind = vein.hasFind && !vein.findClaimed;
+    if (!hasOre && !hasUnclaimedFind) continue;
+
+    const offers: TipObject["offers"][number][] = [];
+    const activeBeam = ownBeams.find((b) => b.rockId === rock.id);
+
+    if (lasers.length && (hasOre || activeBeam)) {
+      const from = lasers.map((l) => {
+        const [lx, ly] = shipToWorld(ship, l.at);
+        return {
+          distanceM: Math.max(
+            0,
+            Math.hypot(rock.x - lx, rock.y - ly) - rock.radius,
+          ),
+          reachM: l.rangeM,
+        };
+      });
+      const best = from.find((p) => p.distanceM <= p.reachM) ?? from[0]!;
+      if (activeBeam) {
+        offers.push({
+          id: "mine-stop",
+          verb: "salvage",
+          label: "Stop mining",
+          distanceM: best.distanceM,
+          reachM: best.reachM,
+          run: { kind: "mine-stop", mountId: activeBeam.mountId },
+        });
+      } else {
+        offers.push({
+          id: "mine-start",
+          verb: "salvage",
+          label: `Mine ${materialLabel(vein.primaryMaterialId)}`,
+          distanceM: best.distanceM,
+          reachM: best.reachM,
+          run: { kind: "mine-start", rockId: rock.id },
+        });
+      }
+    }
+
+    if (hasUnclaimedFind) {
+      const dist = Math.max(
+        0,
+        Math.hypot(rock.x - ship.x, rock.y - ship.y) - rock.radius,
+      );
+      const findLabel =
+        vein.findKind === "loot-crate"
+          ? "Search loot crate"
+          : vein.findKind === "wreck"
+            ? "Search wreck"
+            : "Search scrap";
+      offers.push({
+        id: "mine-find",
+        verb: "salvage",
+        label: findLabel,
+        distanceM: dist,
+        reachM: MINING_LIMITS.revealFindRangeM,
+        run: { kind: "mine-find", rockId: rock.id },
+      });
+    }
+
+    if (!offers.length) continue;
+    const noteParts: string[] = [];
+    if (hasOre) {
+      noteParts.push(
+        `${materialLabel(vein.primaryMaterialId)} (${vein.remainingUnits}/${vein.totalUnits})`,
+      );
+    }
+    if (hasUnclaimedFind) noteParts.push(vein.findKind.replace("-", " "));
+
+    out.push({
+      id: `asteroid:${rock.id}`,
+      name: "Asteroid",
+      note: noteParts.join(" · "),
+      box: boxAt(...worldToShip(ship, [rock.x, rock.y]), rock.radius, 0, 2),
+      quiet: true,
+      farOff: true,
+      offers,
+    });
+  }
+  return out;
+}
+
+/** Active mining laser beams rendered as continuous glowing beams from mount to rock surface. */
+export function miningBeamsForScene(input: {
+  ownShip?: ShipPose & { id: string };
+  ownLasers: readonly MiningLaserMount[];
+  beams: readonly MiningBeamRow[];
+  ships: readonly (ShipPose & { shipId: string })[];
+}): EvaTetherSceneState[] {
+  const { ownShip, ownLasers, beams, ships } = input;
+  const laserByMount = new Map(ownLasers.map((l) => [l.mountId, l]));
+  const shipById = new Map(ships.map((s) => [s.shipId, s]));
+  const out: EvaTetherSceneState[] = [];
+  for (const beam of beams) {
+    if (beam.rockX === undefined || beam.rockY === undefined) continue;
+    let fromX: number;
+    let fromY: number;
+    if (ownShip && beam.shipId === ownShip.id) {
+      const mount = laserByMount.get(beam.mountId);
+      const [wx, wy] = mount
+        ? shipToWorld(ownShip, mount.at)
+        : [ownShip.x, ownShip.y];
+      fromX = wx;
+      fromY = wy;
+    } else {
+      const other = shipById.get(beam.shipId);
+      if (!other) continue;
+      fromX = other.x;
+      fromY = other.y;
+    }
+    out.push({
+      sourceCharacterId: `mining-beam:${beam.mountKey}`,
+      targetKind: "salvage",
+      targetId: beam.rockId,
+      mode: "tow",
+      maxLengthM: 400,
+      width: 18,
+      fromWorld: { x: fromX, y: fromY },
+      toWorld: { x: beam.rockX, y: beam.rockY },
+    });
+  }
+  return out;
+}
+
+/** Active server mining notice for the player's ship (e.g. "Cargo full"). */
+export function activeMiningNotice(
+  db: DbConnection["db"] | null | undefined,
+  shipId: string | undefined,
+): { title: string; lines: string[] } | undefined {
+  if (!db?.ownShipMiningNotice || !shipId) return undefined;
+  const row = [...db.ownShipMiningNotice.iter()].find(
+    (n) => n.shipId === shipId,
+  );
+  if (!row || !row.message) return undefined;
+  return {
+    title: row.message,
+    lines: [
+      row.message === "Cargo full"
+        ? "Make room in your cargo hold to collect floating ore."
+        : "Install a cargo crate to collect floating ore.",
+    ],
+  };
+}

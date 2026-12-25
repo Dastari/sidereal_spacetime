@@ -49,7 +49,13 @@ export type TipCommand =
       targetId: string;
     }
   /** A drone bay of the flown ship dispatches a drone to bring it in. */
-  | { kind: "drone-collect"; pile: string };
+  | { kind: "drone-collect"; pile: string }
+  /** Cut a vein on a nearby asteroid rock with an installed mining laser. */
+  | { kind: "mine-start"; rockId: string }
+  /** Stop active mining laser(s) on the flown ship. */
+  | { kind: "mine-stop"; mountId?: string }
+  /** Reveal a hidden loot crate, wreck, or scrap find on a nearby rock. */
+  | { kind: "mine-find"; rockId: string };
 export interface TipOffer extends OfferedAction {
   run: TipCommand;
 }
@@ -83,6 +89,8 @@ export interface TipObject {
   quiet?: boolean;
   /** The pointer means it from any distance. */
   farOff?: boolean;
+  /** Higher wins among unpointed near targets (e.g. airlock cycle over locker). */
+  priority?: number;
   offers: readonly TipOffer[];
 }
 export interface TipInput {
@@ -146,6 +154,7 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
         bearing: Math.atan2(x - at.x, y - at.y),
         usable: !object.quiet && answers(object, actor),
         own: object.own,
+        priority: object.priority,
       },
     ];
   });

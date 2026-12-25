@@ -8,6 +8,7 @@ import {
   type Behaviour,
   type Dialogue,
   type Quest,
+  type Scene,
   type StoryCollection,
 } from "./index";
 
@@ -371,5 +372,80 @@ describe("storySetIssues and storyUsedBy", () => {
         role: "talk-step",
       }),
     ]);
+  });
+
+  test("tracks play-scene links and flags unknown scene references when scenes are loaded", () => {
+    const intro: Scene = {
+      name: "Dock intro",
+      station: "keystone",
+      room: "keystone.atrium",
+      durationMs: 6000,
+      cast: [
+        {
+          id: "oliver",
+          person: "keystone.general",
+          x: 0,
+          y: 0,
+          deck: 2,
+          facing: 0,
+        },
+      ],
+      cues: [
+        {
+          id: "line-1",
+          atMs: 500,
+          kind: "say",
+          actor: "oliver",
+          text: "About {quest:q1}.",
+          durationMs: 2000,
+        },
+      ],
+      onEnd: [{ do: "start-quest", quest: "q1" }],
+    };
+    const d: Dialogue = {
+      ...baseDialogue(),
+      nodes: {
+        ...baseDialogue().nodes,
+        hello: {
+          ...baseDialogue().nodes.hello!,
+          do: [
+            { do: "play-scene", scene: "dock-intro" },
+            { do: "play-scene", scene: "missing-scene" },
+          ],
+        },
+      },
+    };
+    const set: StoryCollection = {
+      dialogues: new Map([["shop", d]]),
+      quests: new Map([["q1", baseQuest()]]),
+      behaviours: new Map(),
+      scenes: new Map([["dock-intro", intro]]),
+    };
+    const issues = storySetIssues(set);
+    expect(issues).toContainEqual(
+      expect.objectContaining({
+        severity: "error",
+        code: "unknown-scene-ref",
+        kind: "dialogue",
+        id: "shop",
+      }),
+    );
+    expect(storyUsedBy(set, { kind: "scene", id: "dock-intro" })).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          direction: "incoming",
+          kind: "dialogue",
+          id: "shop",
+          role: "plays-scene",
+          nodeId: "hello",
+        }),
+        expect.objectContaining({
+          direction: "outgoing",
+          kind: "quest",
+          id: "q1",
+          role: "offers",
+        }),
+      ]),
+    );
   });
 });

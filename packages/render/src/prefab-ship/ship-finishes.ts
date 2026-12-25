@@ -15,6 +15,7 @@ const SOLID = [
   "plastic-colour",
   "metal",
   "rubber",
+  "fabric",
 ] as const satisfies readonly SurfaceFamily[];
 /** Names that other code looks up to light, spin or dim a part keep their own material. */
 const OWN = /^(emit_|scr_|SR_tex|glass|core|alarm|trace|ion|rotor|screen)/;

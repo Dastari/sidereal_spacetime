@@ -1,6 +1,14 @@
 import type { MapZone, ZoneAnchor } from "./zones";
 import { NAMED_BODIES } from "./star-systems";
 import { SPACE_VISTAS, DEFAULT_SPACE_VISTA } from "./environment";
+import type {
+  AsteroidFieldShape,
+  FieldBrushStroke,
+  FieldFindEntry,
+  FieldMaterialEntry,
+  FieldSizeDistribution,
+} from "./asteroid-fields";
+export * from "./asteroid-fields";
 export const MAP_WORKSPACE = "universe-map";
 export const MAP_BACKGROUNDS = SPACE_VISTAS.map(
   ({ id, name, nebulaAsset }) => ({
@@ -39,7 +47,7 @@ export interface AsteroidField extends MapPoint {
   priority?: number;
   id: string;
   name: string;
-  shape: "ellipsoid" | "box" | "polygon";
+  shape: AsteroidFieldShape;
   /** Full dimensions, metres. Polygon XY dimensions come from vertices. */
   width: number;
   length: number;
@@ -50,6 +58,38 @@ export interface AsteroidField extends MapPoint {
   minRadius: number;
   maxRadius: number;
   resources: { resource: string; chance: number }[];
+  /** Deterministic cell-generated field entity (#1180): zero static rock rows. */
+  procedural?: boolean;
+  /** Optional body ID that anchors a ring/arc or disc field. */
+  anchorBodyId?: string;
+  /** Inner radius (m) for ring/arc fields. */
+  innerRadius?: number;
+  /** Outer radius (m) for ring/arc and disc fields. */
+  outerRadius?: number;
+  /** Start angle (radians, 0 = +X) for ring arcs. */
+  arcStartRad?: number;
+  /** Sweep angle (radians, 2*PI = full ring) for ring arcs. */
+  arcSweepRad?: number;
+  /** Orientation angle (radians) for ellipse fields. */
+  rotationRad?: number;
+  /** Full ribbon width (m) for belt fields along `vertices`. */
+  beltWidth?: number;
+  /** Soft-edge density taper fraction (0..1; 0 = hard edge, 0.25 = outer 25% fades smoothly). */
+  edgeFalloff?: number;
+  /** Radius curve between `minRadius` and `maxRadius`. */
+  sizeDistribution?: FieldSizeDistribution;
+  /** Painted brush strokes for `blob` fields (local XY relative to field origin). */
+  strokes?: FieldBrushStroke[];
+  /** Approved raw material vein table with % chance and richness per rock size. */
+  materials?: FieldMaterialEntry[];
+  /** Loot crate, wreck, and scrap find table with % chance and rarity. */
+  finds?: FieldFindEntry[];
+  /** Danger level (0..100, higher = more dangerous). */
+  dangerLevel?: number;
+  /** Police presence (0..100, higher = stronger patrol response). */
+  policeLevel?: number;
+  /** Seconds before an emptied rock respawns at another spot in the field (default ~3 days). */
+  respawnSeconds?: number;
 }
 export interface MapGate {
   id: string;

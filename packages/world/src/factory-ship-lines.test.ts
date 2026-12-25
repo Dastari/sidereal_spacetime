@@ -12,6 +12,7 @@ import { FED_BASTION_PIN } from "./prefab-ship-pins";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { prefabShipSpawner } from "./ship-assign";
 import { LINE_ABOARD } from "./factory-floor-space";
+import { shipRestOf } from "./ship-rest";
 
 // Whole ships are built and flown here, on machines that may be busy.
 vi.setConfig({ testTimeout: 30_000 });
@@ -78,6 +79,10 @@ const crate = (store: string) => {
   return sum;
 };
 const state = () => JSON.parse(db().factoryRun.lineId.find(line)!.stateJson);
+const shipLinesDemandMet = () =>
+  JSON.parse(db().shipPowerState.shipId.find(shipId)!.supplyJson)[
+    "factory-lines"
+  ] === 1;
 const place = () =>
   operator("operatorPlaceFactoryLine", {
     instanceId: shipId,
@@ -195,6 +200,28 @@ test("it works while the ship is empty, and rests without drawing power", () => 
   expect([crate("ore"), crate("goods")]).toEqual([0, 960]);
   expect(db().factoryLoad.lineId.find(line)!.loadW).toBe(0);
   expect([...db().factoryWake.iter()]).toEqual([]);
+});
+
+test("a ship with a line rests like any other, and wakes when the line starts or stops", () => {
+  const resting = () => shipRestOf(db(), shipId)?.power ?? false;
+  const loadW = () => db().factoryLoad.lineId.find(line)!.loadW;
+  // Shields and batteries take 40 s to fill.
+  world.stepWorldTicks(900);
+  expect([loadW(), resting()]).toEqual([0, true]);
+  supply(1200);
+  world.advanceMicros(1_000_000n);
+  timers();
+  expect([loadW(), resting()]).toEqual([60_800, false]);
+  world.stepWorldTicks(2);
+  expect(shipLinesDemandMet()).toBe(true);
+  // At work it draws the same all the time, so the ship rests again.
+  world.stepWorldTicks(200);
+  expect(resting()).toBe(true);
+  pass(10n * HOUR);
+  expect(crate("goods")).toBe(960);
+  expect(loadW()).toBe(0);
+  world.stepWorldTicks(200);
+  expect(resting()).toBe(true);
 });
 
 test("without power the order waits, and goes on when power is back", () => {

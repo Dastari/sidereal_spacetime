@@ -1541,6 +1541,7 @@ export function createInventoryUI(
           i.id !== item.id &&
           compartmentAt(container.slotPolicy!, i.x, i.y) === slot,
       ),
+      definition(item),
     );
   }
   function itemButton(

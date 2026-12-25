@@ -160,6 +160,7 @@ export function createVesselCull(
       mesh.geometry!.meshes.length === 1 &&
       mesh.subMeshes.length === 1 &&
       !mesh.hasInstances &&
+      !mesh.hasThinInstances &&
       !mesh.skeleton &&
       !mesh.metadata?.orbitalJoint &&
       !mesh.metadata?.authoredAccessDoor;
@@ -211,8 +212,9 @@ export function createVesselCull(
         !mesh.geometry ||
         !mesh.getTotalVertices() ||
         mesh.metadata?.glowOccluder ||
-        // Door leaves and wall panels skip their own hidden instances.
-        mesh.hasThinInstances ||
+        // Door leaves and wall panels skip their own hidden instances; single-room
+        // thin-instanced groups (`roomCullWhole`) still hide as a whole by room.
+        (mesh.hasThinInstances && !mesh.metadata?.roomCullWhole) ||
         !mesh.isVisible ||
         !inDrawnBank(mesh)
       )

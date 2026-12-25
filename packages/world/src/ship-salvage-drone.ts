@@ -15,6 +15,12 @@ import {
 import type world from "./index";
 import { shipToWorld, type P2 } from "@sidereal/sim/eva";
 import {
+  droneSpecFor,
+  isDroneQuality,
+  type DroneQuality,
+  type DroneSpec,
+} from "@sidereal/sim/drone-rules";
+import {
   rayHitsSalvageDrone,
   SALVAGE_DRONE_ENEMY_RADIUS_M,
   SALVAGE_DRONE_HOLD_MARGIN,
@@ -44,6 +50,35 @@ const ITEMS_PER_STEP = 24;
 const fail = (message: string): never => {
   throw new SenderError(message);
 };
+
+/** Resolves the unified drone spec (quality + level) for one bay slot from `shipRepairBay`,
+ * falling back to common Lv 1 when no rolled drone metadata is stored yet. */
+function salvageDroneSpecFor(
+  ctx: Context,
+  shipId: string,
+  mountId: string,
+  slot: number,
+): DroneSpec {
+  for (const row of ctx.db.shipRepairBay?.by_ship.filter(shipId) ?? []) {
+    if (row.mountId !== mountId && row.mountId !== `mount:${mountId}`) continue;
+    try {
+      const state = JSON.parse(row.stateJson) as {
+        bay?: { drones?: readonly { quality?: string; itemLevel?: number }[] };
+      };
+      const d = state.bay?.drones?.[slot] ?? state.bay?.drones?.[0];
+      if (d) {
+        const q: DroneQuality =
+          d.quality && isDroneQuality(d.quality) && d.quality !== "station"
+            ? d.quality
+            : "common";
+        return droneSpecFor(q, d.itemLevel ?? 1);
+      }
+    } catch {
+      /* Ignore malformed bay JSON and use baseline common Lv 1. */
+    }
+  }
+  return droneSpecFor("common", 1);
+}
 
 /** Why this drone bay cannot operate right now, if it cannot. */
 function idleBay(ctx: Context, shipId: string, mountId: string) {
@@ -170,7 +205,8 @@ export function collectSalvageByDrone(
       why = "A hull is in the way";
       continue;
     }
-    const schedule = salvageDroneSchedule(now, apart);
+    const spec = salvageDroneSpecFor(ctx, shipId, bay.mountId, freeSlot);
+    const schedule = salvageDroneSchedule(now, apart, spec);
     drones.insert({
       salvageId,
       shipId,
@@ -183,7 +219,7 @@ export function collectSalvageByDrone(
       targetX: pile.x,
       targetY: pile.y,
       ...schedule,
-      loadItems: bay.loadItems,
+      loadItems: spec.carryItems,
     });
     return;
   }
@@ -294,13 +330,15 @@ export function stepShipSalvageDrones(ctx: Context) {
       continue;
     }
     // Start the next trip automatically if more salvage fits and conditions stay safe.
-    const schedule = salvageDroneSchedule(now, apart);
+    const spec = salvageDroneSpecFor(ctx, shipId, mountId, job.slot);
+    const schedule = salvageDroneSchedule(now, apart, spec);
     drones.salvageId.update({
       ...job,
       fromX: bx,
       fromY: by,
       targetX: rest.x,
       targetY: rest.y,
+      loadItems: spec.carryItems,
       ...schedule,
     });
   }

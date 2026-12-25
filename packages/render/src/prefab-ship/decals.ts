@@ -7,6 +7,8 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -75,6 +77,14 @@ export function decalInk(
   return luminance(backing) > 0.18 ? t.inkOnLight : t.inkOnDark;
 }
 
+export interface DecalSlot {
+  decal: DecalPlacement;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface DecalHandle {
   mesh: Mesh;
   decal: DecalPlacement;
@@ -84,6 +94,8 @@ export interface DecalHandle {
   layered: boolean;
   material: PBRMaterial;
   texture: DynamicTexture;
+  /** Present when multiple decals share one atlas mesh and texture. */
+  slots?: readonly DecalSlot[];
 }
 
 /** Pad-printed ink: a mask of the letters over the plate beneath it. */
@@ -105,7 +117,192 @@ export function decalMaterial(
   return material;
 }
 
-/** Build one quad per decal (parented to the prefab-frame node). */
+const ATLAS_ALIGN = 32;
+const DECAL_WIDTH = 512;
+
+function nextPow2(n: number): number {
+  let p = 64;
+  while (p < n) p *= 2;
+  return p;
+}
+
+function decalText(
+  d: DecalPlacement,
+  dressed: DressedShip,
+  theme: ShipThemeId,
+): string | null | undefined {
+  const text =
+    d.kind === "name"
+      ? dressed.markings.name
+      : d.kind === "number"
+        ? dressed.markings.number
+        : d.kind === "slogan"
+          ? (SLOGANS[theme] ?? dressed.markings.number)
+          : null;
+  if (d.kind === "emblem" && dressed.markings.emblem === "none")
+    return undefined;
+  if (text !== null && !text.trim()) return undefined;
+  return text;
+}
+
+function decalHeight(d: DecalPlacement): number {
+  const [w, h] = quadSize(d);
+  return Math.max(
+    32,
+    Math.min(1024, Math.round((DECAL_WIDTH * h) / Math.max(w, 1e-3) / 8) * 8),
+  );
+}
+
+function drawSlot(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  text: string | null,
+  emblem: DressedShip["markings"]["emblem"],
+) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.translate(x, y);
+  if (text?.includes("\n")) drawLinesMask(ctx, w, h, text.split("\n"));
+  else if (text !== null) drawTextMask(ctx, w, h, text);
+  else drawEmblemMask(ctx, w, h, emblem);
+  ctx.restore();
+}
+
+function buildAtlasedDecals(
+  scene: Scene,
+  parent: TransformNode,
+  dressed: DressedShip,
+  theme: ShipThemeId,
+  authored: boolean,
+  layered: boolean,
+): DecalHandle[] {
+  const byView = new Map<
+    DecalPlacement["view"],
+    { decal: DecalPlacement; text: string | null; th: number }[]
+  >();
+  for (const d of dressed.decals) {
+    const text = decalText(d, dressed, theme);
+    if (text === undefined) continue;
+    const th = decalHeight(d);
+    const list = byView.get(d.view) ?? [];
+    list.push({ decal: d, text, th });
+    byView.set(d.view, list);
+  }
+  const out: DecalHandle[] = [];
+  for (const [view, items] of byView) {
+    if (!items.length) continue;
+    // Align every slot to 32 px vertically and 512 px horizontally inside a
+    // power-of-two atlas so WebGL mipmap downsampling stays phase-aligned with
+    // standalone decals (no half-texel mip shift on crisp text/emblems).
+    const step = (th: number) =>
+      Math.ceil((th + 16) / ATLAS_ALIGN) * ATLAS_ALIGN;
+    const rawHeight = items.reduce((s, it) => s + step(it.th), 0);
+    const cols = rawHeight <= 2048 ? 1 : rawHeight <= 4096 ? 2 : 4;
+    const colY = new Array<number>(cols).fill(0);
+    const slots: DecalSlot[] = [];
+    for (const it of items) {
+      let best = 0;
+      for (let c = 1; c < cols; c++) if (colY[c] < colY[best]) best = c;
+      const x = best * DECAL_WIDTH;
+      const y = colY[best];
+      colY[best] = y + step(it.th);
+      slots.push({ decal: it.decal, x, y, width: DECAL_WIDTH, height: it.th });
+    }
+    const atlasW = cols * DECAL_WIDTH;
+    const atlasH = nextPow2(Math.max(...colY));
+    const texture = new DynamicTexture(
+      `prefab-decal-${dressed.id}-${view}`,
+      { width: atlasW, height: atlasH },
+      scene,
+      true,
+    );
+    texture.hasAlpha = true;
+    texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
+    const ctx = texture.getContext() as unknown as CanvasRenderingContext2D;
+    ctx.clearRect(0, 0, atlasW, atlasH);
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i];
+      drawSlot(
+        ctx,
+        s.x,
+        s.y,
+        s.width,
+        s.height,
+        items[i].text,
+        dressed.markings.emblem,
+      );
+    }
+    texture.update(true);
+    const material = decalMaterial(
+      `prefab-decal-${dressed.id}-${view}`,
+      scene,
+      texture,
+    );
+    material.albedoColor = Color3.White();
+    if (layered) {
+      material.metallicF0Factor = 0.15;
+      material.useRadianceOverAlpha = material.useSpecularOverAlpha = false;
+    }
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    slots.forEach((slot, k) => {
+      const d = slot.decal;
+      const n = d.normal;
+      for (const p of d.corners) {
+        positions.push(
+          p[0] + n[0] * LIFT,
+          p[1] + n[1] * LIFT,
+          p[2] + n[2] * LIFT,
+        );
+        normals.push(n[0], n[1], n[2]);
+      }
+      // Canvas y goes down while DynamicTexture uploads with invertY, so y = 0 maps to v = 1.
+      const u0 = slot.x / atlasW;
+      const u1 = (slot.x + slot.width) / atlasW;
+      const vTop = 1 - slot.y / atlasH;
+      const vBot = 1 - (slot.y + slot.height) / atlasH;
+      uvs.push(u0, vBot, u1, vBot, u1, vTop, u0, vTop);
+      const base = k * 4;
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    });
+    const mesh = new Mesh(`prefab-decal-${dressed.id}-${view}`, scene);
+    const vd = new VertexData();
+    vd.positions = positions;
+    vd.normals = normals;
+    vd.uvs = uvs;
+    vd.indices = indices;
+    vd.colors = new Array(slots.length * 16).fill(1);
+    vd.applyToMesh(mesh, true);
+    mesh.hasVertexAlpha = false;
+    mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
+    mesh.material = material;
+    mesh.parent = parent;
+    mesh.isPickable = false;
+    setMeshRole(mesh, "hull");
+    const handle: DecalHandle = {
+      mesh,
+      decal: slots[0].decal,
+      authored,
+      layered,
+      material,
+      texture,
+      slots,
+    };
+    applyDecalTheme(handle, theme);
+    out.push(handle);
+  }
+  return out;
+}
+
+/** Build decal quads (parented to the prefab-frame node). When `atlas` is true,
+ * decals sharing a view tag pack into one DynamicTexture, material and mesh. */
 export function buildDecals(
   scene: Scene,
   parent: TransformNode,
@@ -113,25 +310,16 @@ export function buildDecals(
   theme: ShipThemeId,
   authored: boolean,
   layered = false,
+  atlas = false,
 ): DecalHandle[] {
+  if (atlas)
+    return buildAtlasedDecals(scene, parent, dressed, theme, authored, layered);
   const out: DecalHandle[] = [];
   dressed.decals.forEach((d, i) => {
-    const text =
-      d.kind === "name"
-        ? dressed.markings.name
-        : d.kind === "number"
-          ? dressed.markings.number
-          : d.kind === "slogan"
-            ? (SLOGANS[theme] ?? dressed.markings.number)
-            : null;
-    if (d.kind === "emblem" && dressed.markings.emblem === "none") return;
-    if (text !== null && !text.trim()) return;
-    const [w, h] = quadSize(d);
-    const tw = 512;
-    const th = Math.max(
-      32,
-      Math.min(1024, Math.round((tw * h) / Math.max(w, 1e-3) / 8) * 8),
-    );
+    const text = decalText(d, dressed, theme);
+    if (text === undefined) return;
+    const tw = DECAL_WIDTH;
+    const th = decalHeight(d);
     const texture = new DynamicTexture(
       `prefab-decal-${dressed.id}-${i}`,
       { width: tw, height: th },
@@ -185,6 +373,26 @@ export function buildDecals(
 }
 
 export function applyDecalTheme(handle: DecalHandle, theme: ShipThemeId) {
+  if (handle.slots) {
+    const colors = new Float32Array(handle.slots.length * 16);
+    for (let i = 0; i < handle.slots.length; i++) {
+      const [r, g, b] = decalInk(
+        theme,
+        handle.slots[i].decal,
+        handle.authored,
+        handle.layered,
+      );
+      const base = i * 16;
+      for (let v = 0; v < 4; v++) {
+        colors[base + v * 4] = r;
+        colors[base + v * 4 + 1] = g;
+        colors[base + v * 4 + 2] = b;
+        colors[base + v * 4 + 3] = 1;
+      }
+    }
+    handle.mesh.setVerticesData(VertexBuffer.ColorKind, colors, true);
+    return;
+  }
   handle.material.albedoColor = new Color3(
     ...decalInk(theme, handle.decal, handle.authored, handle.layered),
   );
@@ -192,7 +400,18 @@ export function applyDecalTheme(handle: DecalHandle, theme: ShipThemeId) {
 
 /** Draws another name on the marks that show one. */
 export function writeDecalName(handles: readonly DecalHandle[], name: string) {
-  for (const { decal, texture } of handles) {
+  for (const { decal, texture, slots } of handles) {
+    if (slots) {
+      let dirty = false;
+      const ctx = texture.getContext() as unknown as CanvasRenderingContext2D;
+      for (const s of slots) {
+        if (s.decal.kind !== "name") continue;
+        drawSlot(ctx, s.x, s.y, s.width, s.height, name, "none");
+        dirty = true;
+      }
+      if (dirty) texture.update(true);
+      continue;
+    }
     if (decal.kind !== "name") continue;
     const { width, height } = texture.getSize();
     drawTextMask(

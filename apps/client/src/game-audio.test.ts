@@ -1004,3 +1004,31 @@ it("feeds the incoming missile alarm while aboard and suppresses it in EVA", () 
   tick(aboard, { cruise: false, incoming: false });
   expect(update.mock.lastCall![0].alarms).toEqual([]);
 });
+
+it("keeps a visible drive silent away from the listener's own deck and helm", () => {
+  const update = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), update });
+  const state = { ...deck, selfCharacterId: "me", mountShipId: "aboard" };
+  const jumpDrive = {
+    shipId: "aboard",
+    size: "L",
+    phase: "charging",
+    charge: 0.5,
+    powerKw: 2000,
+    fuelL: 100,
+    damaged: false,
+    destroyed: false,
+    dark: false,
+  } as const;
+  const feedback = { cruise: false, jumpDrive };
+  tick(state, feedback);
+  tick({ ...state, mountShipId: "another" }, feedback);
+  tick(state, { ...feedback, station: true });
+  tick({ ...state, dead: true }, feedback);
+  expect(update.mock.calls.map(([s]) => s.jumpDrive)).toEqual([
+    jumpDrive,
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});

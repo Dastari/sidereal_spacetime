@@ -19,6 +19,7 @@ import {
 // is read here, so the server module does not pull in the presentation helpers of crew-items.ts.
 import handheldCatalog from "./crew-items-r001.json";
 import { AMMO_ITEM_DEFINITIONS, AMMO_ITEM_IDS } from "./weapon-ammunition";
+import { DRONE_ITEM_ID } from "./drone-rules";
 import { FACTORY_GOODS_DEFINITIONS } from "./factory-goods";
 import { REPAIR_RECIPES } from "./industry-core";
 import { markName } from "./item-rolls";
@@ -432,6 +433,21 @@ export const REPAIR_STOCK_DEFINITIONS: readonly InventoryDefinition[] =
       });
     }),
   );
+export const DRONE_ITEM_DEFINITIONS: readonly InventoryDefinition[] =
+  Object.freeze([
+    Object.freeze({
+      id: DRONE_ITEM_ID,
+      name: "Hull repair drone",
+      width: 2,
+      height: 2,
+      massKg: 7,
+      assetId: "drone",
+      crewItemId: "drone",
+      iconUrl: handheldGridIconUrl("drone"),
+      role: "Ship utility drone",
+      maxStack: 1,
+    }),
+  ]);
 export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] =
   publishedOver([
     ...LAB_DEFINITIONS,
@@ -446,6 +462,7 @@ export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] =
     ...MEDKIT_DEFINITIONS,
     ...AMMO_ITEM_DEFINITIONS,
     ...REPAIR_STOCK_DEFINITIONS,
+    ...DRONE_ITEM_DEFINITIONS,
     ...FACTORY_GOODS_DEFINITIONS,
     ...PROVISION_DEFINITIONS,
     ...CONTRABAND_DEFINITIONS,

@@ -9,6 +9,8 @@ import type { Point } from "@sidereal/content/ship-layout";
 import { prefabOrigin, readShipPrefab } from "@sidereal/content/ship-prefab";
 import { cargoContainerCollision } from "@sidereal/sim/cargo-containers";
 import { withLines } from "@sidereal/sim/factory-line-designs";
+import { jumpDriveDeckObstacles } from "@sidereal/sim/jump-drive-place";
+import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import {
   bindNativeAirlockPlan,
   nativeAirlockCollision,
@@ -47,6 +49,8 @@ export interface DebugCollisionAcceptedState {
   cargo?: readonly ShipCargoPlacement[];
   /** Machines and belts by deck; the same map until they change. */
   lines?: ReadonlyMap<string, readonly DeckObstacle[]>;
+  /** Tank size of the fitted jump drive on this ship, when installed. */
+  jumpDrive?: "medium" | "large";
 }
 export interface DebugCollisionSourceResult {
   frames: readonly DeckCollisionFrame[];
@@ -219,13 +223,24 @@ export function createDebugCollisionSource(
     });
     const doors = nativeDoorFrames(d, deckId);
     const openings = new Set(base.openings.map((o) => o.id));
-    const origin = prefab
-      ? prefabOrigin(
-          readShipPrefab(
-            (d as { prefab?: { document?: unknown } }).prefab!.document,
-          ),
-        )
+    const prefabBinding = prefab
+      ? (() => {
+          const b = (
+            d as { prefab?: { document?: unknown; catalog?: unknown } }
+          ).prefab!;
+          const deckOrder =
+            d.layout.decks.find((deck) => deck.id === deckId)?.order ?? 0;
+          return {
+            doc: readShipPrefab(b.document),
+            catalog: prefabComponentCatalogFor(String(b.catalog)),
+            deckOrder,
+            jumpDrive: {} as Partial<
+              Record<"medium" | "large", readonly DeckObstacle[]>
+            >,
+          };
+        })()
       : undefined;
+    const origin = prefabBinding ? prefabOrigin(prefabBinding.doc) : undefined;
     return (state: DebugCollisionAcceptedState): DebugCollisionSourceResult => {
       const states = state.doors ?? [];
       const logic = [...(state.logicDoors ?? [])]
@@ -250,6 +265,17 @@ export function createDebugCollisionSource(
         return doorLeafObstacle(door!, state.fraction);
       });
       const extra = leaves;
+      const driveObstacles =
+        prefabBinding && state.jumpDrive
+          ? (prefabBinding.jumpDrive[state.jumpDrive] ??=
+              jumpDriveDeckObstacles(
+                prefabBinding.doc,
+                prefabBinding.catalog,
+                state.jumpDrive,
+                prefabBinding.deckOrder,
+              ))
+          : [];
+      const lineObstacles = state.lines?.get(deckId) ?? [];
       return {
         supported: true,
         partial: true,
@@ -270,7 +296,9 @@ export function createDebugCollisionSource(
               (state.cargo ?? []).filter((row) => row.deckId === deckId),
               origin,
             ),
-            state.lines?.get(deckId) ?? [],
+            driveObstacles.length
+              ? [...lineObstacles, ...driveObstacles]
+              : lineObstacles,
           ),
         ],
       };
@@ -293,6 +321,7 @@ export function createDebugCollisionSource(
           c.y,
           c.quarterTurns,
         ]),
+        state.jumpDrive,
       ]);
       if (lastResult && key === lastKey && lastLines === state.lines)
         return lastResult;

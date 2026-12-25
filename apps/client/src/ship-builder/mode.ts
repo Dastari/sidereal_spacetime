@@ -501,9 +501,7 @@ export function openShipBuilder(
         ...confirm.reviewPatch,
         changes: order.changes,
         lost: order.lost,
-        blocked: !host.calls()?.startQueue
-          ? "The connection is down"
-          : (wrong ?? confirm.missingReason),
+        blocked: !host.calls()?.startQueue ? "The connection is down" : wrong,
         pending,
         accept: () => {
           void startQueueBuild();
@@ -597,10 +595,12 @@ export function openShipBuilder(
     )
       void readAgain();
   }, 1_000);
-  // Keep active build drones orbiting smoothly with welding arcs alive (<160 ms interval).
+  // Keep active or waiting build drones flying/hovering smoothly with welding arcs alive (<160 ms interval).
   const droneTimer = setInterval(() => {
     if (closed || document.hidden) return;
-    if (activeQueue()?.status === "active") host.changed("scene");
+    const st = activeQueue()?.status;
+    if (st === "active" || st === "paused_missing_material")
+      host.changed("scene");
   }, 100);
 
   const place = () => ({
@@ -640,7 +640,14 @@ export function openShipBuilder(
       );
       const q = activeQueue();
       return q
-        ? { ...base, repairBays: queueRepairBays([q], performance.now()) }
+        ? {
+            ...base,
+            repairBays: queueRepairBays(
+              [q],
+              performance.now(),
+              serverNowMicros(),
+            ),
+          }
         : base;
     },
     /** For tests and reviews. */

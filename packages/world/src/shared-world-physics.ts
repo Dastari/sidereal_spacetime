@@ -41,6 +41,7 @@ import type { Motion } from "@sidereal/sim";
 import type { EvaShipModel } from "@sidereal/sim/eva";
 import {
   contactOutline,
+  resolveFixedObstacles,
   type RigidBody,
   type MotionSegment,
 } from "@sidereal/sim/collision";
@@ -135,6 +136,12 @@ export interface SpaceMover {
   kind: "ship" | "rock";
   x: number;
   y: number;
+}
+/** Swept single-tick motion of a mover tested against fixed obstacles outside the 64-body island. */
+export interface SpaceMoverSweep extends SpaceMover {
+  nextX: number;
+  nextY: number;
+  boundRadius: number;
 }
 export interface SharedPhysicsReport {
   systemId: string;
@@ -421,10 +428,16 @@ export function stepSharedWorld(
     untouchable?(shipId: string): boolean;
     /** Unmanned platforms only. They accept no helm or transit control. */
     stationKeeping?(shipId: string): StationBerth | undefined;
-    /** Stations: bodies that never move and are never written back. */
+    /** Stations and nearby procedural field rocks: bodies that never move and are never written back. */
     fixedBodies?(
       systemId: string,
       movers: readonly SpaceMover[],
+      maxBodies?: number,
+    ): readonly RigidBody[];
+    /** Fixed obstacles (e.g. procedural field rocks) checked per mover outside the 64-body island. */
+    fixedObstaclesForMover?(
+      systemId: string,
+      mover: SpaceMoverSweep,
     ): readonly RigidBody[];
     definitionForShip(
       shipId: string,
@@ -433,6 +446,7 @@ export function stepSharedWorld(
       characterId: string,
       shipId?: string,
       definition?: ReturnType<typeof resolveShipFlightDefinition>,
+      shipMotion?: ShipMotionRow,
     ): boolean;
     recordConsumption(
       sampleTick: bigint,
@@ -444,6 +458,13 @@ export function stepSharedWorld(
       trace: readonly MotionSegment[],
       tick: bigint,
     ): boolean;
+    /** Optional per-step read caches shared with `stepShipPower` (#361). */
+    preRead?: {
+      shipExists?(shipId: string): boolean;
+      stationOf?(
+        shipId: string,
+      ): ReturnType<SharedPhysicsContext["db"]["station"]["shipId"]["find"]>;
+    };
     /** The world step's own clock. Without it the system row keeps the tick itself and
      * every moving body is written on every step. */
     clock?: {
@@ -627,7 +648,10 @@ export function stepSharedWorld(
     Boolean(flightDirtyTable) &&
     (!flightDirtyTable!.count || flightDirtyTable!.count() > 0n);
   for (const ship of allStoredShips) {
-    if (ship.systemId !== systemId || !ctx.db.ship.id.find(ship.shipId))
+    const shipExists = hooks.preRead?.shipExists
+      ? hooks.preRead.shipExists(ship.shipId)
+      : Boolean(ctx.db.ship.id.find(ship.shipId));
+    if (ship.systemId !== systemId || !shipExists)
       return rejectIsland("invalid-system-ship");
     const rest = shipRestOf(ctx.db, ship.shipId);
     const flightDirty =
@@ -642,7 +666,9 @@ export function stepSharedWorld(
         ? cachedFlightDefinition(ship.shipId, rest.flightKey)
         : undefined;
     const behind = drift?.behind(ship.shipId, ship.serverTick) ?? 0;
-    const station = ctx.db.station.shipId.find(ship.shipId);
+    const station = hooks.preRead?.stationOf
+      ? hooks.preRead.stationOf(ship.shipId)
+      : ctx.db.station.shipId.find(ship.shipId);
     const transit = hooks.transit?.read(ship.shipId);
     const inField = transit?.reason === "";
     const berth = hooks.stationKeeping?.(ship.shipId);
@@ -916,7 +942,7 @@ export function stepSharedWorld(
       definition.status === "ready" &&
       definition.computer.installed &&
       definition.computer.powered &&
-      hooks.canPilot(actor.id, ship.shipId, definition)
+      hooks.canPilot(actor.id, ship.shipId, definition, ship)
     );
     if (definition.status === "ready") {
       const dark = !inField && !!hooks.runningDark?.(ship.shipId);
@@ -1027,23 +1053,29 @@ export function stepSharedWorld(
     }
   }
   bodies.push(...rockBodies);
-  // A crowded system flies on without its stations rather than standing still.
+  // A crowded system flies on without its stations/field rocks rather than standing still.
+  const maxFixed = Math.max(0, SYSTEM_SPACE_LIMITS.bodies - bodies.length);
   const fixed =
-    hooks.fixedBodies?.(systemId, [
-      ...ships.map(({ shipId, x, y }) => ({
-        id: shipId,
-        kind: "ship" as const,
-        x,
-        y,
-      })),
-      ...[...rockRows].map(([id, { x, y }]) => ({
-        id,
-        kind: "rock" as const,
-        x,
-        y,
-      })),
-    ]) ?? [];
-  if (bodies.length + fixed.length <= 64) bodies.push(...fixed);
+    hooks.fixedBodies?.(
+      systemId,
+      [
+        ...ships.map(({ shipId, x, y }) => ({
+          id: shipId,
+          kind: "ship" as const,
+          x,
+          y,
+        })),
+        ...[...rockRows].map(([id, { x, y }]) => ({
+          id,
+          kind: "rock" as const,
+          x,
+          y,
+        })),
+      ],
+      maxFixed,
+    ) ?? [];
+  if (bodies.length + fixed.length <= SYSTEM_SPACE_LIMITS.bodies)
+    bodies.push(...fixed);
   report.bodyCount = bodies.length;
   // Do not truncate/partition an over-budget shared island or move a subset of it.
   if (bodies.length > 64) return rejectIsland("body-budget", ships);
@@ -1114,10 +1146,54 @@ export function stepSharedWorld(
   }
   hooks.recordConsumption(sampleTick, result.consumption);
   const changed = new Set(result.changedBodyIds);
-  for (const { id } of fixed) changed.delete(id);
+  const fixedIds = new Set(fixed.map(({ id }) => id));
+  for (const id of fixedIds) changed.delete(id);
   report.advanced = !result.exhausted;
   const before = new Map(bodies.map((body) => [body.id, body]));
-  for (const body of result.bodies) {
+  let steppedBodies = result.bodies;
+  if (report.advanced && hooks.fixedObstaclesForMover) {
+    const resolved: RigidBody[] = [];
+    for (const body of result.bodies) {
+      if (fixedIds.has(body.id) || flights.has(body.id)) {
+        resolved.push(body);
+        continue;
+      }
+      const prev = before.get(body.id);
+      if (!prev) {
+        resolved.push(body);
+        continue;
+      }
+      const boundRadius =
+        body.radius +
+        body.halfLength +
+        Math.abs(body.longitudinalOffset ?? 0) +
+        Math.abs(body.lateralOffset ?? 0);
+      const obstacles = hooks.fixedObstaclesForMover(systemId, {
+        id: body.id,
+        kind: shipRows.has(body.id) ? "ship" : "rock",
+        x: prev.x,
+        y: prev.y,
+        nextX: body.x,
+        nextY: body.y,
+        boundRadius,
+      });
+      if (!obstacles.length) {
+        resolved.push(body);
+        continue;
+      }
+      const hit = resolveFixedObstacles(prev, body, obstacles, STEP_SECONDS);
+      if (hit.changed) {
+        resolved.push(hit.body);
+        changed.add(body.id);
+        report.impacts += hit.impacts;
+        report.status = "stepped";
+      } else {
+        resolved.push(body);
+      }
+    }
+    steppedBodies = resolved;
+  }
+  for (const body of steppedBodies) {
     // Stations are in the solver but have no motion row.
     const old = stored.get(body.id);
     if (!old || (!changed.has(body.id) && !old.behind)) continue;

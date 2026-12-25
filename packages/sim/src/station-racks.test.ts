@@ -3,7 +3,14 @@ import { inventoryDefinition } from "@sidereal/content/inventory";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { validateContainerAgainstSlotPolicy } from "./inventory-slot-policy";
 import { validateInventory } from "./inventory";
-import { armouryOf, uniquesRacks } from "./station-armoury";
+import {
+  armouryOf,
+  canReachStationFixture,
+  fixtureSide,
+  placeFixture,
+  uniquesRacks,
+} from "./station-armoury";
+import { stationDeckFrame } from "./station-walk";
 import {
   isRackContainer,
   rackChanges,
@@ -138,4 +145,57 @@ test("racks keep their numbers: what players hang up is stored under them", () =
       undefined,
     ].map((faction, i) => [String(i + 7), faction]),
   );
+});
+
+test("racks name the furniture that opens and share one reach-and-sight check", () => {
+  for (const rack of racks.values()) {
+    const kind = rack.crate.goods[0]!.place.kind;
+    if (kind === "wall-case") expect(rack.name).toBe("Gun case");
+    else if (kind === "island") expect(rack.name).toBe("Locker");
+    else if (kind === "shelf") expect(rack.name).toBe("Shelf");
+  }
+  const rack = racks.get("armoury/rack.gun-1")!;
+  const room = station.plan.rooms.find((r) => r.id === rack.crate.room)!;
+  const cx = (room.rect[0] + room.rect[2]) / 2,
+    cy = (room.rect[1] + room.rect[3]) / 2;
+  const side = fixtureSide(rack.crate, cx, cy);
+  const frame = stationDeckFrame(station, "s", rack.crate.deck, {
+    doors: new Set(),
+  });
+  expect(
+    canReachStationFixture(
+      frame,
+      "s",
+      { deck: rack.crate.deck, x: side.x, y: side.y },
+      rack.crate,
+    ),
+  ).toBe(true);
+  expect(
+    canReachStationFixture(
+      frame,
+      "s",
+      { deck: rack.crate.deck, x: side.x + 12, y: side.y },
+      rack.crate,
+    ),
+  ).toBe(false);
+
+  for (const [id, dx, dy] of [
+    ["drone-console-ready", 0, 1],
+    ["drone-console-dcontrol", -1, 0],
+    ["damage-board-arena", 0, -1],
+  ] as const) {
+    const f = station.plan.fixtures.find((item) => item.id === id)!;
+    const placed = placeFixture(station.plan, f, station.furnish);
+    const consoleFrame = stationDeckFrame(station, "s", f.deck, {
+      doors: new Set(),
+    });
+    expect(
+      canReachStationFixture(
+        consoleFrame,
+        "s",
+        { deck: f.deck, x: f.at[0] + dx, y: f.at[1] + dy },
+        placed,
+      ),
+    ).toBe(true);
+  }
 });

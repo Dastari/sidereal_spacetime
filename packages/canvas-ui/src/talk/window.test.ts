@@ -88,3 +88,22 @@ it("stays on the screen, whatever its size", () => {
       expect(panel.y + panel.h).toBeLessThanOrEqual(h);
     }
 });
+it("uses full width and compact height without a choice divider when there are no choices", () => {
+  const withChoices = talkLayout(
+    { w: 1440, h: 900 },
+    { choices: 3, offer: false },
+  );
+  const noChoices = talkLayout(
+    { w: 1440, h: 900 },
+    { choices: 0, offer: false, textHeight: 54 },
+  );
+  expect(noChoices.choices.w).toBe(0);
+  expect(noChoices.text.w).toBeGreaterThan(withChoices.text.w + 300);
+  expect(noChoices.panel.h).toBeLessThan(withChoices.panel.h - 60);
+
+  // Draws cleanly without a history button when both choices and history are empty.
+  view = { ...view, key: "scene-line", choices: [], history: [] };
+  kit.paint();
+  expect(kit.ui.hits.some((h) => h.id === "talk-history")).toBe(false);
+  expect(kit.ui.hits.some((h) => h.id === "talk-leave")).toBe(true);
+});

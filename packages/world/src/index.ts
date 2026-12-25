@@ -126,6 +126,16 @@ import {
   fieldAsteroid,
   systemMapEdit,
 } from "./system-map-tables";
+import { asteroidRockState } from "./asteroid-field-tables";
+import { nearbyFieldRocksForMover, stepFieldRespawns } from "./asteroid-fields";
+import {
+  nearbyFieldRockVeinProjection,
+  ownShipMiningNoticeProjection,
+  shipMiningBeam,
+  shipMiningNotice,
+  visibleMiningBeamProjection,
+} from "./mining-tables";
+import * as mining from "./mining";
 import * as systemMap from "./system-map";
 import { migrateSolarSystem } from "./solar-system-migration";
 import { constructionCargoAssembly } from "./construction-cargo-assembly-tables";
@@ -636,6 +646,7 @@ import * as stationSightTables from "./station-sight-tables";
 import * as dialogues from "./rules/dialogues";
 import * as quests from "./rules/quests";
 import * as reactions from "./rules/reactions";
+import * as scenes from "./rules/scenes";
 import * as ruleTables from "./rules/tables";
 import * as armoury from "./armoury";
 import * as armouryTables from "./armoury-tables";
@@ -919,6 +930,9 @@ const db = schema(
     systemMapDefinition,
     systemMapEdit,
     fieldAsteroid,
+    asteroidRockState,
+    shipMiningBeam,
+    shipMiningNotice,
     worldSystem,
     celestialMigrationReceipt,
     shipWorldMotion,
@@ -1135,6 +1149,7 @@ const db = schema(
     characterQuest: ruleTables.characterQuest,
     ruleReceipt: ruleTables.ruleReceipt,
     activeDialogue: ruleTables.activeDialogue,
+    activeScene: ruleTables.activeScene,
     ruleHealth: ruleTables.ruleHealth,
     ruleTrace: ruleTables.ruleTrace,
     armouryCopy: armouryTables.armouryCopy,
@@ -1431,6 +1446,7 @@ export const disconnect = db.clientDisconnected((ctx) => {
     auth.clearOwner(ctx, ctx.sender, "disconnect");
     reactions.leaveOwner(ctx, ctx.sender);
     dialogues.leaveTalks(ctx, ctx.sender);
+    scenes.leaveScenes(ctx, ctx.sender);
   }
 });
 export const claimInputControl = db.reducer((ctx) => {
@@ -2171,17 +2187,31 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       shipPower.legacyQueuedPowerDamageLoss(ctx, event, fitting),
     );
     runningDark.stepRunningDark(ctx, shipDocked);
-    shipPower.stepShipPower(ctx);
-    stepStationEconomy(ctx, previous?.last);
-    stepDeliveryShips(ctx, previous?.last);
-    // Each star system's contact island advances once for all admitted ships/bodies,
-    // never inside the legacy per-owner loop below. The first one keeps the statistics.
-    // Per-step read caches avoid deserializing the same large constructionInstance (~30 kB)
-    // and constructionFlightCompiled (~19 kB) rows repeatedly across hooks (#361).
     const instanceCache = new Map<
       string,
       ReturnType<typeof ctx.db.constructionInstance.id.find>
     >();
+    const shipExistsCache = new Map<string, boolean>();
+    const stationCache = new Map<
+      string,
+      ReturnType<typeof ctx.db.station.shipId.find>
+    >();
+    shipPower.stepShipPower(ctx, {
+      instances: instanceCache,
+      ships: shipExistsCache,
+      stations: stationCache,
+    });
+    const shipCountBeforeEconomy = ctx.db.ship.count();
+    stepStationEconomy(ctx, previous?.last);
+    stepDeliveryShips(ctx, previous?.last);
+    if (ctx.db.ship.count() !== shipCountBeforeEconomy) {
+      shipExistsCache.clear();
+      stationCache.clear();
+    }
+    // Each star system's contact island advances once for all admitted ships/bodies,
+    // never inside the legacy per-owner loop below. The first one keeps the statistics.
+    // Reuse the per-step constructionInstance cache populated by stepShipPower and cache
+    // constructionFlightCompiled (~19 kB) rows across hooks (#361).
     const instanceOf = (shipId: string) => {
       if (!instanceCache.has(shipId))
         instanceCache.set(shipId, ctx.db.constructionInstance.id.find(shipId));
@@ -2273,8 +2303,24 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         }
       }
     }
-    const stepSystem = (id: string) =>
-      stepSharedWorld(ctx, id, {
+    const stepSystem = (id: string) => {
+      stepFieldRespawns(ctx.db, id, ctx.timestamp.microsSinceUnixEpoch);
+      return stepSharedWorld(ctx, id, {
+        preRead: {
+          shipExists: (shipId) => {
+            if (shipExistsCache.has(shipId))
+              return shipExistsCache.get(shipId)!;
+            const exists = Boolean(ctx.db.ship.id.find(shipId));
+            shipExistsCache.set(shipId, exists);
+            return exists;
+          },
+          stationOf: (shipId) => {
+            if (stationCache.has(shipId)) return stationCache.get(shipId);
+            const row = ctx.db.station.shipId.find(shipId);
+            stationCache.set(shipId, row);
+            return row;
+          },
+        },
         clock: {
           previousTick: (previous?.last ?? 0n) / STEP_MICROS,
           steps: previous?.physicsSteps ?? 0,
@@ -2341,8 +2387,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           inLightShips
             ? inLightShips.has(shipId)
             : isShipInTheLight(ctx.db, shipId),
-        fixedBodies: (systemId, ships) =>
-          stationHull.stationBodies(ctx.db, systemId, ships),
+        fixedBodies: (systemId, movers) =>
+          stationHull.stationBodies(ctx.db, systemId, movers),
+        fixedObstaclesForMover: (systemId, mover) =>
+          nearbyFieldRocksForMover(ctx.db, systemId, mover),
         hullForShip: (shipId) =>
           shipLogic.shipPrefabBindingOfInstance(instanceOf(shipId))?.eva,
         stationKeeping: (shipId) =>
@@ -2418,7 +2466,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         },
         zones: (systemId, ships, trace, tick) =>
           stepZones(ctx, systemId, ships, trace, tick),
-        canPilot: (characterId, shipId, definition) => {
+        canPilot: (characterId, shipId, definition, shipMotion) => {
           const actor = ctx.db.character.id.find(characterId);
           return (
             !!actor &&
@@ -2437,6 +2485,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
                       instance: instanceOf(shipId),
                       flight: definition,
                       inputLeaseVerified: true,
+                      binding: bindingOf(shipId),
+                      shipMotion,
                       corePowered:
                         !instanceOf(shipId) ||
                         !combatDamage.prefabBindingOf(instanceOf(shipId)!) ||
@@ -2447,6 +2497,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           );
         },
       });
+    };
     const physics = stepSystem(HOME_SYSTEM);
     for (const id of starSystem.systemsWithShips(ctx.db).slice(1)) {
       const { bodyCount, changedMotions, impacts } = stepSystem(id);
@@ -2537,7 +2588,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (
         admitted &&
         !combatDamage.isDead(ctx, actor.id) &&
-        !transitGate.isShipLockedInTransit(ctx.db, actor.shipId)
+        !(lockedTransitShips
+          ? lockedTransitShips.has(actor.shipId)
+          : transitGate.isShipLockedInTransit(ctx.db, actor.shipId))
       ) {
         exploration.stepExploration(ctx, actor);
         // Once a second is enough to notice a stop at a station.
@@ -2581,6 +2634,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     dropScrap(ctx);
     stepShipSalvageBeams(ctx);
     stepShipSalvageDrones(ctx);
+    mining.stepShipMiningBeams(ctx);
+    mining.stepMiningContactCollect(ctx);
     salvage.expireSalvageContainers(ctx);
     // A position that an operator changed with SQL shows within a second.
     const placesResult = syncShipPlacesWithMotions(
@@ -4826,11 +4881,53 @@ export const collectSalvageByDrone = db.reducer(
   auth.gameAction(alive(collectByDrone), true),
 );
 
+// Procedural asteroid mining (#1180, #1045).
+export const visibleMiningBeams = db.view(
+  { name: "visible_mining_beams", public: true },
+  t.array(visibleMiningBeamProjection),
+  auth.gameView(mining.visibleMiningBeams),
+);
+export const nearbyFieldRockVeins = db.view(
+  { name: "nearby_field_rock_veins", public: true },
+  t.array(nearbyFieldRockVeinProjection),
+  auth.gameView(mining.nearbyFieldRockVeins),
+);
+export const ownShipMiningNotice = db.view(
+  { name: "own_ship_mining_notice", public: true },
+  t.array(ownShipMiningNoticeProjection),
+  auth.gameView(mining.ownShipMiningNotice),
+);
+export const startMiningRock = db.reducer(
+  {
+    shipId: t.string(),
+    rockId: t.string(),
+    veinIndex: t.i32().optional(),
+  },
+  auth.gameAction(alive(mining.startMiningRock), true),
+);
+export const stopMiningRock = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string().optional(),
+  },
+  auth.gameAction(alive(mining.stopMiningRock), true),
+);
+export const revealRockFind = db.reducer(
+  { shipId: t.string(), rockId: t.string() },
+  auth.gameAction(alive(mining.revealRockFind), true),
+);
+
 // Plan stations (#490).
 export const visibleStations = db.view(
   { name: "visible_stations", public: true },
   t.array(stationPlanTables.visibleStationProjection),
   auth.gameView(stationPlan.visibleStations),
+);
+export const publishedStationPlan = db.procedure(
+  { planId: t.string(), planRevision: t.u32() },
+  t.string(),
+  (ctx, args) =>
+    ctx.withTx((tx) => stationPlan.publishedStationPlanForCaller(tx, args)),
 );
 export const ownStationVisit = db.view(
   { name: "own_station_visit", public: true },
@@ -5149,6 +5246,16 @@ export const chooseDialogue = db.reducer(
   auth.gameAction(alive(dialogues.chooseDialogue), true),
 );
 export const endTalk = db.reducer({}, auth.gameAction(dialogues.endTalk, true));
+// Scripted station scenes (#876): delivered only while playing for this player, never as a list.
+export const ownScene = db.view(
+  { name: "own_scene", public: true },
+  t.array(ruleTables.ownSceneProjection),
+  auth.gameView(scenes.ownScene),
+);
+export const endScene = db.reducer(
+  { playId: t.string(), skipped: t.bool() },
+  auth.gameAction(scenes.endScene, true),
+);
 export const ownQuests = db.view(
   { name: "own_quests", public: true },
   t.array(ruleTables.ownQuestProjection),
@@ -5311,10 +5418,23 @@ export const startShipBuildQueue = db.reducer(
   },
   auth.gameAction(alive(shipBuildQueueOps.startShipBuildQueue), true),
 );
+/** Additive (#986): repair damaged/destroyed hull sections and components via the same drone build queue. */
+export const startShipRepairQueue = db.reducer(
+  {
+    shipId: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipBuildQueueOps.startShipRepairQueue), true),
+);
 /** Additive (#986): stop a build queue and return all unbuilt reserved materials. */
 export const cancelShipBuildQueue = db.reducer(
   { shipId: t.string(), operationId: t.string() },
   auth.gameAction(alive(shipBuildQueueOps.cancelShipBuildQueue), true),
+);
+/** Additive (#986): immediately check and resume a paused build queue (e.g. after bringing material). */
+export const resumeShipBuildQueue = db.reducer(
+  { shipId: t.string() },
+  auth.gameAction(alive(shipBuildQueueOps.resumeShipBuildQueue), true),
 );
 /** Additive (#986): scheduled wake that commits one finished piece per timer firing. */
 export const wakeShipBuildQueue = db.reducer(

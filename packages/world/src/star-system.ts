@@ -163,6 +163,8 @@ function removeSystem({ db }: Context, id: string) {
   }
   for (const row of [...db.fieldAsteroid.by_system.filter(id)])
     db.fieldAsteroid.id.delete(row.id);
+  for (const row of [...(db.asteroidRockState?.by_system?.filter(id) ?? [])])
+    db.asteroidRockState.rockId.delete(row.rockId);
   for (const row of [...db.systemZone.by_system.filter(id)])
     db.systemZone.id.delete(row.id);
   for (const row of [...(db.shipZoneState?.by_system?.filter(id) ?? [])])

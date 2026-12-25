@@ -60,7 +60,7 @@ export function drawEvaLockerHint(ui: CanvasUI, r: Rect, open: () => void) {
     r,
     open,
     {
-      hint: "C",
+      hint: "U",
       a11y: {
         description:
           "Open Character, then choose Gear to equip nearby suit parts.",

@@ -5,6 +5,7 @@
  */
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import { isDroneItemId } from "@sidereal/content/drone-rules";
 import {
   ITEM_LEVELS,
   ITEM_QUALITIES,
@@ -69,6 +70,16 @@ export function rollItem(
   source: RollSource,
   quality?: ItemQuality,
 ): ItemRoll | undefined {
+  if (isDroneItemId(definitionId)) {
+    const next = createSeededPrng(seed);
+    const drawn = rollQuality(next(), source);
+    const q = quality ?? drawn;
+    const itemLevel = Math.min(
+      ITEM_LEVELS.max,
+      Math.max(1, Math.floor(level) || 1),
+    );
+    return { quality: q, itemLevel, points: {} };
+  }
   const m = rollModel(definitionId);
   return m && drawItem(m, seed, level, source, quality);
 }
@@ -125,6 +136,13 @@ export function promisedRoll(
   source: RollSource,
   quality: ItemQuality,
 ): (ItemRoll & { readonly more: number }) | undefined {
+  if (isDroneItemId(definitionId)) {
+    const itemLevel = Math.min(
+      ITEM_LEVELS.max,
+      Math.max(1, Math.floor(level) || 1),
+    );
+    return { quality, itemLevel, points: {}, more: 0 };
+  }
   const m = rollModel(definitionId);
   if (!m) return;
   const itemLevel = settledItemLevel(m, level, source);

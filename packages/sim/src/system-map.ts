@@ -1,8 +1,15 @@
 import { compileZonePath } from "./zone-path";
 import { compileZones, zoneContains } from "./zones";
-import { gateLook } from "@sidereal/content/jump-gates";
-import { systemCenter } from "@sidereal/content/system-map";
 import {
+  estimateFieldStats,
+  fieldOrigin,
+  fieldWorldBounds,
+  validateProceduralField,
+} from "./asteroid-fields";
+import { gateLook } from "@sidereal/content/jump-gates";
+import {
+  isProceduralField,
+  systemCenter,
   MAP_BACKGROUNDS,
   MAP_RESOURCES,
   type AsteroidField,
@@ -80,7 +87,23 @@ export function insidePolygon(p: XY, vertices: XY[]) {
   }
   return inside;
 }
-export function fieldBounds(f: AsteroidField) {
+export function fieldBounds(
+  f: AsteroidField,
+  bodies?: readonly Pick<
+    SystemMapDocument["bodies"][number],
+    "id" | "x" | "y" | "height"
+  >[],
+) {
+  if (isProceduralField(f)) {
+    const b = fieldWorldBounds(f, bodies);
+    const o = fieldOrigin(f, bodies);
+    return {
+      minX: b.minX - o.x,
+      maxX: b.maxX - o.x,
+      minY: b.minY - o.y,
+      maxY: b.maxY - o.y,
+    };
+  }
   if (f.shape === "polygon" && f.vertices.some((v) => v.in || v.out))
     f = { ...f, vertices: compileZonePath(f.vertices) };
   return f.shape === "polygon"
@@ -108,8 +131,16 @@ export function fieldVolume(f: AsteroidField) {
             : f.vertices,
         ) * f.depth;
 }
-export const fieldCount = (f: AsteroidField) =>
-  Math.round((fieldVolume(f) / 1e9) * f.density);
+export const fieldCount = (
+  f: AsteroidField,
+  bodies?: readonly Pick<
+    SystemMapDocument["bodies"][number],
+    "id" | "x" | "y" | "height"
+  >[],
+) =>
+  isProceduralField(f)
+    ? estimateFieldStats(f, bodies).estimatedRocks
+    : Math.round((fieldVolume(f) / 1e9) * f.density);
 export function containsFieldPoint(f: AsteroidField, p: MapPoint) {
   const x = p.x - f.x,
     y = p.y - f.y,
@@ -228,15 +259,21 @@ export function validateSystemMap(doc: SystemMapDocument) {
     }
     name(f.name);
     point(f);
-    if (!["ellipsoid", "box", "polygon"].includes(f.shape))
-      throw Error("Unknown field shape");
     for (const k of ["width", "length", "depth"] as const)
       finite(f[k], 1, 1e8, k);
-    finite(f.density, 0, 1e9, "Density");
     finite(f.seed, 0, 4294967295, "Seed");
     if (!Number.isInteger(f.seed)) throw Error("Seed must be an integer");
     finite(f.minRadius, 0.1, 1000, "Minimum asteroid radius");
     finite(f.maxRadius, f.minRadius, 1000, "Maximum asteroid radius");
+    if (isProceduralField(f)) {
+      validateProceduralField(f, doc, byId);
+      if (f.resources.length > MAP_RESOURCES.length)
+        throw Error("Resource budget exceeded");
+      continue;
+    }
+    if (!["ellipsoid", "box", "polygon"].includes(f.shape))
+      throw Error("Unknown field shape");
+    finite(f.density, 0, 1e9, "Density");
     if (!Array.isArray(f.vertices) || f.vertices.length > MAP_LIMITS.vertices)
       throw Error("Vertex budget exceeded");
     if (f.shape === "polygon") {
@@ -406,14 +443,17 @@ export function readSystemMap(json: string) {
   return doc;
 }
 
-/** Clip populated fields by ancestors without changing legacy seeded identities. */
+/** Clip populated legacy fields by ancestors without changing legacy seeded identities.
+ * Procedural fields generate deterministically per cell on demand and need zero static rows. */
 export function generateMapFields(doc: SystemMapDocument): FieldAsteroid[] {
   const zones = compileZones(doc),
     byId = new Map(zones.map((z) => [z.id, z]));
-  return doc.fields.flatMap((f) => {
-    const ancestors = byId.get(f.id)!.ancestors.map((id) => byId.get(id)!);
-    return generateField(f).filter((p) =>
-      ancestors.every((z) => zoneContains(z, p)),
-    );
-  });
+  return doc.fields
+    .filter((f) => !isProceduralField(f))
+    .flatMap((f) => {
+      const ancestors = byId.get(f.id)!.ancestors.map((id) => byId.get(id)!);
+      return generateField(f).filter((p) =>
+        ancestors.every((z) => zoneContains(z, p)),
+      );
+    });
 }

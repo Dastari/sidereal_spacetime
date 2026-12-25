@@ -704,6 +704,7 @@ async function createPrefabShipViewImpl(
         theme,
         !!out.authored,
         out.authored?.layered,
+        !options.exteriorOnly,
       ).map((h) => ({
         ...h,
         tag: h.decal.view,
@@ -2022,7 +2023,7 @@ async function createPrefabShipViewImpl(
       for (const d of b.decals)
         if (d.mesh.isEnabled()) {
           meshes++;
-          triangles += 2;
+          triangles += 2 * (d.slots?.length ?? 1);
         }
       return {
         visualRevision: b.authored?.revision ?? b.variant?.manifest.revision,

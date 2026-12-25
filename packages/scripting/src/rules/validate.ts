@@ -8,6 +8,14 @@ import {
   type Dialogue,
 } from "./dialogue";
 import { QUEST_STEPS, type Quest } from "./quest";
+import {
+  SCENE_CUE_KINDS,
+  SCENE_EASES,
+  SCENE_FADE_TARGETS,
+  SCENE_POSES,
+  SCENE_WALK_SPEEDS,
+  type Scene,
+} from "./scene";
 import { parseText, type LinkKind } from "./text";
 import {
   ACTIONS,
@@ -25,7 +33,7 @@ export interface RuleIssue {
 }
 /** Does an id exist? The caller knows the catalogues; this package knows only the words. */
 export type KnowsId = (
-  kind: LinkKind | "currency" | "room" | "job",
+  kind: LinkKind | "currency" | "room" | "job" | "scene" | "station",
   id: string,
 ) => boolean;
 
@@ -439,6 +447,7 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
         "text",
         "when",
         "music",
+        "do",
         "hidden",
         "editor",
         target,
@@ -453,6 +462,8 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
     check.text(s.text, `${at}.text`, RULE_LIMITS.choiceLength);
     check.condition(s.when, `${at}.when`);
     check.music(s.music, `${at}.music`);
+    check.actions(s.do, `${at}.do`, "request");
+    check.noShop(s.do, `${at}.do`);
     if (s.hidden !== undefined && typeof s.hidden !== "boolean")
       check.add(`${at}.hidden`, "Yes or no");
     check.editor(s.editor, `${at}.editor`);
@@ -494,3 +505,349 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
 }
 /** Call it only with something that has no issues. */
 export const asQuest = (v: object) => v as Quest;
+
+const coord = (check: RuleCheck, v: unknown, path: string, limit = 500) => {
+  if (typeof v !== "number" || !Number.isFinite(v) || Math.abs(v) > limit) {
+    check.add(path, `A number from -${limit} to ${limit}`);
+    return false;
+  }
+  return true;
+};
+
+/**
+ * Shared validator for scripted station scenes (#876): called by both server reducers and the
+ * client Stories room editor. Enforces calm camera speeds, no strobe fades, approved station/room
+ * and concrete NPCs (or `"player"`), and safe server-side `onEnd` actions.
+ */
+export function sceneIssues(v: unknown, knows: KnowsId): RuleIssue[] {
+  const check = new RuleCheck(knows);
+  if (!isRow(v)) return [{ path: "", message: "Not a scene" }];
+  check.only(
+    v,
+    [
+      "name",
+      "about",
+      "off",
+      "station",
+      "room",
+      "durationMs",
+      "music",
+      "cast",
+      "cues",
+      "onEnd",
+    ],
+    "",
+  );
+  check.text(v.name, "name", 80);
+  if (v.about !== undefined) check.text(v.about, "about", 400);
+  if (v.off !== undefined && typeof v.off !== "boolean")
+    check.add("off", "Yes or no");
+  const station = typeof v.station === "string" ? v.station : "";
+  if (!station || !knows("station", station))
+    check.add("station", "Unknown station");
+  const room = typeof v.room === "string" ? v.room : "";
+  if (!room || !station || !knows("place", `${station}.${room}`))
+    check.add("room", "Unknown room on this station");
+  check.number(
+    v.durationMs,
+    "durationMs",
+    RULE_LIMITS.sceneMinDurationMs,
+    RULE_LIMITS.sceneMaxDurationMs,
+  );
+  const durationMs =
+    typeof v.durationMs === "number" && Number.isInteger(v.durationMs)
+      ? v.durationMs
+      : RULE_LIMITS.sceneMaxDurationMs;
+  check.music(v.music, "music");
+
+  const actorIds = new Set<string>();
+  const actorPos = new Map<string, { x: number; y: number }>();
+  check.list(v.cast, "cast", 1, RULE_LIMITS.sceneActors, (a, at) => {
+    if (!isRow(a)) return check.add(at, "Not a cast member");
+    check.only(a, ["id", "person", "x", "y", "deck", "facing", "pose"], at);
+    if (check.name(a.id, `${at}.id`)) {
+      if (actorIds.has(a.id))
+        check.add(`${at}.id`, "Another actor has this id");
+      else actorIds.add(a.id);
+    }
+    const person = a.person;
+    if (
+      person !== "player" &&
+      (typeof person !== "string" ||
+        person.endsWith("*") ||
+        !knows("person", person))
+    ) {
+      check.add(`${at}.person`, 'Use "player" or an approved station person');
+    }
+    const xOk = coord(check, a.x, `${at}.x`);
+    const yOk = coord(check, a.y, `${at}.y`);
+    if (typeof a.id === "string" && xOk && yOk) {
+      actorPos.set(a.id, { x: a.x as number, y: a.y as number });
+    }
+    if (a.deck !== undefined) check.number(a.deck, `${at}.deck`, 0, 8);
+    coord(check, a.facing, `${at}.facing`, 10);
+    check.oneOf(a.pose, SCENE_POSES, `${at}.pose`, true);
+  });
+
+  const cueIds = new Set<string>();
+  const fadeStarts: { atMs: number; path: string }[] = [];
+  const camCues: {
+    atMs: number;
+    durationMs: number;
+    ease: string;
+    x: number;
+    y: number;
+    path: string;
+  }[] = [];
+  const moveCuesByActor = new Map<
+    string,
+    { atMs: number; durationMs: number; x: number; y: number; path: string }[]
+  >();
+
+  check.list(v.cues, "cues", 1, RULE_LIMITS.sceneCues, (c, at) => {
+    if (!isRow(c)) return check.add(at, "Not a cue");
+    if (check.name(c.id, `${at}.id`)) {
+      if (cueIds.has(c.id)) check.add(`${at}.id`, "Another cue has this id");
+      else cueIds.add(c.id);
+    }
+    check.number(c.atMs, `${at}.atMs`, 0, durationMs);
+    const atMs =
+      typeof c.atMs === "number" && Number.isInteger(c.atMs) ? c.atMs : 0;
+    check.oneOf(c.kind, SCENE_CUE_KINDS, `${at}.kind`);
+    switch (c.kind) {
+      case "camera": {
+        check.only(
+          c,
+          [
+            "id",
+            "atMs",
+            "kind",
+            "x",
+            "y",
+            "deck",
+            "distance",
+            "pitch",
+            "yaw",
+            "durationMs",
+            "ease",
+          ],
+          at,
+        );
+        const xOk = coord(check, c.x, `${at}.x`);
+        const yOk = coord(check, c.y, `${at}.y`);
+        if (c.deck !== undefined) check.number(c.deck, `${at}.deck`, 0, 8);
+        if (c.distance !== undefined) {
+          if (
+            typeof c.distance !== "number" ||
+            !Number.isFinite(c.distance) ||
+            c.distance < 3 ||
+            c.distance > 24
+          )
+            check.add(`${at}.distance`, "A number from 3 to 24 metres");
+        }
+        if (c.pitch !== undefined) {
+          if (
+            typeof c.pitch !== "number" ||
+            !Number.isFinite(c.pitch) ||
+            c.pitch < 0.25 ||
+            c.pitch > 1.35
+          )
+            check.add(`${at}.pitch`, "A number from 0.25 to 1.35 radians");
+        }
+        if (c.yaw !== undefined) coord(check, c.yaw, `${at}.yaw`, 10);
+        check.number(
+          c.durationMs,
+          `${at}.durationMs`,
+          0,
+          Math.max(0, durationMs - atMs),
+        );
+        check.oneOf(c.ease, SCENE_EASES, `${at}.ease`, true);
+        if (xOk && yOk && typeof c.durationMs === "number") {
+          camCues.push({
+            atMs,
+            durationMs: c.durationMs,
+            ease: typeof c.ease === "string" ? c.ease : "smooth",
+            x: c.x as number,
+            y: c.y as number,
+            path: at,
+          });
+        }
+        break;
+      }
+      case "fade": {
+        check.only(c, ["id", "atMs", "kind", "to", "durationMs"], at);
+        check.oneOf(c.to, SCENE_FADE_TARGETS, `${at}.to`);
+        check.number(
+          c.durationMs,
+          `${at}.durationMs`,
+          RULE_LIMITS.sceneFadeMinMs,
+          Math.min(RULE_LIMITS.sceneFadeMaxMs, Math.max(0, durationMs - atMs)),
+        );
+        fadeStarts.push({ atMs, path: at });
+        break;
+      }
+      case "move": {
+        check.only(
+          c,
+          [
+            "id",
+            "atMs",
+            "kind",
+            "actor",
+            "x",
+            "y",
+            "deck",
+            "durationMs",
+            "speed",
+          ],
+          at,
+        );
+        if (typeof c.actor !== "string" || !actorIds.has(c.actor))
+          check.add(`${at}.actor`, "Not in this scene's cast");
+        const xOk = coord(check, c.x, `${at}.x`);
+        const yOk = coord(check, c.y, `${at}.y`);
+        if (c.deck !== undefined) check.number(c.deck, `${at}.deck`, 0, 8);
+        check.number(
+          c.durationMs,
+          `${at}.durationMs`,
+          200,
+          Math.max(200, durationMs - atMs),
+        );
+        check.oneOf(c.speed, SCENE_WALK_SPEEDS, `${at}.speed`, true);
+        if (
+          typeof c.actor === "string" &&
+          actorIds.has(c.actor) &&
+          xOk &&
+          yOk &&
+          typeof c.durationMs === "number" &&
+          c.durationMs > 0
+        ) {
+          const list = moveCuesByActor.get(c.actor) ?? [];
+          list.push({
+            atMs,
+            durationMs: c.durationMs,
+            x: c.x as number,
+            y: c.y as number,
+            path: at,
+          });
+          moveCuesByActor.set(c.actor, list);
+        }
+        break;
+      }
+      case "turn": {
+        check.only(c, ["id", "atMs", "kind", "actor", "facing", "lookAt"], at);
+        if (typeof c.actor !== "string" || !actorIds.has(c.actor))
+          check.add(`${at}.actor`, "Not in this scene's cast");
+        if (c.facing === undefined && c.lookAt === undefined)
+          check.add(at, "Choose a facing angle or another actor to look at");
+        if (c.facing !== undefined) coord(check, c.facing, `${at}.facing`, 10);
+        if (c.lookAt !== undefined) {
+          if (typeof c.lookAt !== "string" || !actorIds.has(c.lookAt))
+            check.add(`${at}.lookAt`, "Not in this scene's cast");
+          else if (c.lookAt === c.actor)
+            check.add(`${at}.lookAt`, "Cannot look at self");
+        }
+        break;
+      }
+      case "say": {
+        check.only(
+          c,
+          [
+            "id",
+            "atMs",
+            "kind",
+            "actor",
+            "text",
+            "mood",
+            "durationMs",
+            "bubble",
+          ],
+          at,
+        );
+        if (typeof c.actor !== "string" || !actorIds.has(c.actor))
+          check.add(`${at}.actor`, "Not in this scene's cast");
+        check.line(c.text, `${at}.text`);
+        check.oneOf(c.mood, MOODS, `${at}.mood`, true);
+        check.number(
+          c.durationMs,
+          `${at}.durationMs`,
+          800,
+          Math.min(15_000, Math.max(800, durationMs - atMs)),
+        );
+        if (c.bubble !== undefined && typeof c.bubble !== "boolean")
+          check.add(`${at}.bubble`, "Yes or no");
+        break;
+      }
+      case "music": {
+        check.only(c, ["id", "atMs", "kind", "track"], at);
+        if (c.track !== "") check.music(c.track, `${at}.track`);
+        break;
+      }
+    }
+  });
+
+  // No strobe: fades must be spaced apart.
+  fadeStarts.sort((a, b) => a.atMs - b.atMs);
+  for (let i = 1; i < fadeStarts.length; i++) {
+    if (
+      fadeStarts[i]!.atMs - fadeStarts[i - 1]!.atMs <
+      RULE_LIMITS.sceneFadeGapMs
+    ) {
+      check.add(
+        `${fadeStarts[i]!.path}.atMs`,
+        `Fades must be at least ${RULE_LIMITS.sceneFadeGapMs} ms apart`,
+      );
+    }
+  }
+
+  // Calm camera speeds: smooth/linear moves must not whip-pan.
+  camCues.sort((a, b) => a.atMs - b.atMs);
+  for (let i = 1; i < camCues.length; i++) {
+    const prev = camCues[i - 1]!,
+      cur = camCues[i]!;
+    if (cur.ease === "cut" || cur.durationMs <= 0) continue;
+    const dist = Math.hypot(cur.x - prev.x, cur.y - prev.y);
+    const speed = dist / (cur.durationMs / 1000);
+    if (speed > RULE_LIMITS.sceneCameraMaxSpeedMps) {
+      check.add(
+        `${cur.path}.durationMs`,
+        `Camera move is too fast (${speed.toFixed(1)} m/s; max ${RULE_LIMITS.sceneCameraMaxSpeedMps} m/s)`,
+      );
+    }
+  }
+
+  // Calm walking speeds for cast moves.
+  for (const [actorId, list] of moveCuesByActor) {
+    list.sort((a, b) => a.atMs - b.atMs);
+    let prev = actorPos.get(actorId);
+    for (const cur of list) {
+      if (prev) {
+        const dist = Math.hypot(cur.x - prev.x, cur.y - prev.y);
+        const speed = dist / (cur.durationMs / 1000);
+        if (speed > RULE_LIMITS.sceneWalkMaxSpeedMps) {
+          check.add(
+            `${cur.path}.durationMs`,
+            `Walk is too fast (${speed.toFixed(1)} m/s; max ${RULE_LIMITS.sceneWalkMaxSpeedMps} m/s)`,
+          );
+        }
+      }
+      prev = { x: cur.x, y: cur.y };
+    }
+  }
+
+  check.actions(v.onEnd, "onEnd", "request");
+  check.noShop(v.onEnd, "onEnd");
+  if (Array.isArray(v.onEnd)) {
+    v.onEnd.forEach((a, i) => {
+      if (isRow(a) && a.do === "play-scene")
+        check.add(
+          `onEnd.${i}.do`,
+          "A scene cannot chain another scene in onEnd",
+        );
+    });
+  }
+  return check.issues;
+}
+
+/** Call it only after `sceneIssues` found nothing. */
+export const asScene = (v: object) => v as Scene;

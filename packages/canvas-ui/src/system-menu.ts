@@ -136,7 +136,7 @@ export function createSystemMenu(ui: CanvasUI) {
   const list = createScrollArea(ui, "menu-list", { label: "menu tabs" });
   const editor = createEntryEditor(ui, () => ui.invalidate(), {
     tabs: ["body", "face", "hair"],
-    custom: true,
+    custom: false,
   });
   let home: Rect | undefined;
 

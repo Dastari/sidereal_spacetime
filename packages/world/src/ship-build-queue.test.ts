@@ -1,6 +1,9 @@
 import { beforeAll, expect, it } from "vitest";
 import * as worldModule from "./index";
-import { partMaterials } from "@sidereal/content/ship-materials";
+import {
+  partMaterials,
+  STRUCTURE_MATERIALS,
+} from "@sidereal/content/ship-materials";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
@@ -23,6 +26,11 @@ import {
   prefabWalkFrame,
 } from "@sidereal/sim/prefab-construction";
 import { walkFrom } from "@sidereal/sim/ship-build-check";
+import {
+  buildDroneSceneState,
+  parseBuildTarget,
+} from "@sidereal/sim/ship-build-queue";
+import { metresToVoxel } from "@sidereal/sim/ship-voxel-damage";
 import { shipOrder } from "@sidereal/sim/ship-order";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
@@ -170,10 +178,41 @@ beforeAll(() => {
 const counter = (): ShipsAtCounter =>
   JSON.parse(world.harness.withReducerTx(session.auth, shipsAtCounter));
 
-it("defaults to instant mode and switches cleanly via audited operator reducer (#986)", () => {
+it("defaults to queue mode for players, gates instant refit to developers/testers, and switches via operator reducer (#986)", () => {
+  expect(shipBuildMode(db())).toBe("queue");
+  expect(counter().buildMode).toBe("queue");
+  expect(counter().canInstantBuild).toBe(false);
+  // Regular player cannot use instant refit in default queue mode.
+  const instantDeniedArgs = {
+    shipId: S,
+    expectedInstanceRevision: instance().revision,
+    commandsJson: JSON.stringify(BUNK_ORDER),
+    expectedCredits: 100_000n,
+    operationId: `instant-denied-${++ops}`,
+  };
+  expect(() =>
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.changeShip(ctx, instantDeniedArgs),
+    ),
+  ).toThrow(/developers and testers only/i);
+  // Non-operator cannot flip the switch.
+  expect(() =>
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.operatorSetShipBuildMode(ctx, {
+        operationId: `bad-op-${++ops}`,
+        mode: "instant",
+      }),
+    ),
+  ).toThrow();
+  // Operator can flip to instant mode (and queue refuses while in instant mode).
+  operator((ctx) =>
+    worldModule.operatorSetShipBuildMode(ctx, {
+      operationId: `mode-instant-${++ops}`,
+      mode: "instant",
+    }),
+  );
   expect(shipBuildMode(db())).toBe("instant");
   expect(counter().buildMode).toBe("instant");
-  // Queue refuses while server is in instant mode.
   const startArgs = {
     shipId: S,
     expectedInstanceRevision: instance().revision,
@@ -185,16 +224,7 @@ it("defaults to instant mode and switches cleanly via audited operator reducer (
       worldModule.startShipBuildQueue(ctx, startArgs),
     ),
   ).toThrow(/not enabled/i);
-  // Non-operator cannot flip the switch.
-  expect(() =>
-    world.harness.withReducerTx(session.auth, (ctx) =>
-      worldModule.operatorSetShipBuildMode(ctx, {
-        operationId: `bad-op-${++ops}`,
-        mode: "queue",
-      }),
-    ),
-  ).toThrow();
-  // Operator flips to queue mode.
+  // Flip back to queue mode for the rest of the suite.
   operator((ctx) =>
     worldModule.operatorSetShipBuildMode(ctx, {
       operationId: `mode-queue-${++ops}`,
@@ -208,18 +238,26 @@ it("defaults to instant mode and switches cleanly via audited operator reducer (
 it("requires all materials up front, reserves across all 4 sources, and refunds unbuilt on cancel", () => {
   const [matA, qtyA] = Object.entries(BUNK_MATS)[0]!;
   const [matB, qtyB] = Object.entries(BUNK_MATS)[1]!;
-  // Missing material refuses with zero writes.
+  // Missing material starts cleanly in paused_missing_material with plain-words source guidance,
+  // and cancelling while waiting leaves zero leftover state.
   const missingArgs = {
     shipId: S,
     expectedInstanceRevision: instance().revision,
     commandsJson: JSON.stringify(BUNK_ORDER),
     operationId: `missing-${++ops}`,
   };
-  expect(() =>
-    world.harness.withReducerTx(session.auth, (ctx) =>
-      worldModule.startShipBuildQueue(ctx, missingArgs),
-    ),
-  ).toThrow(/Missing material/);
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, missingArgs),
+  );
+  const waitingRow = db().shipBuildQueue.shipId.find(S)!;
+  expect(waitingRow.status).toBe("paused_missing_material");
+  expect(waitingRow.statusReason).toMatch(/Waiting for \d+ .+ — .+/);
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.cancelShipBuildQueue(ctx, {
+      shipId: S,
+      operationId: `cancel-waiting-${++ops}`,
+    }),
+  );
   expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
 
   // Spread required materials across all 4 sources:
@@ -286,7 +324,7 @@ it("requires all materials up front, reserves across all 4 sources, and refunds 
   expect(q).toMatchObject({
     shipId: S,
     stationId: STATION,
-    droneTier: "small",
+    droneTier: "station",
     droneCount: 4,
     currentStep: 0,
     status: "active",
@@ -309,7 +347,14 @@ it("requires all materials up front, reserves across all 4 sources, and refunds 
   expect(mine[0]).toMatchObject({ shipId: S, droneCount: 4, currentStep: 0 });
   expect(theirs).toEqual([]);
 
-  // While a queue is running, instant changeShip is blocked cleanly.
+  // While a queue is running, instant changeShip is blocked cleanly even for testers.
+  operator((ctx) =>
+    ctx.db.stationTester.insert({
+      owner: ctx.db.character.id.find(me)!.owner,
+      addedBy: ctx.sender,
+      addedMicros: 1n,
+    }),
+  );
   const blockedArgs = {
     shipId: S,
     expectedInstanceRevision: instance().revision,
@@ -322,6 +367,9 @@ it("requires all materials up front, reserves across all 4 sources, and refunds 
       worldModule.changeShip(ctx, blockedArgs),
     ),
   ).toThrow(/build queue is already running/i);
+  operator((ctx) =>
+    ctx.db.stationTester.owner.delete(ctx.db.character.id.find(me)!.owner),
+  );
 
   // Advance through the first removal step only, then cancel before the bunk is built.
   const wake0 = db().shipBuildWake.shipId.find(S)!;
@@ -471,7 +519,7 @@ it("finishes piece by piece while offline/restarted and requires a powered drone
   expect(fq).toMatchObject({
     shipId: S,
     stationId: "",
-    droneTier: "small",
+    droneTier: "common",
     droneCount: 2,
     status: "active",
   });
@@ -503,7 +551,7 @@ it("finishes piece by piece while offline/restarted and requires a powered drone
     status: "paused_no_power",
     currentStep: 0,
   });
-  // Restore power -> wake completes the stool cleanly!
+  // Restore power -> first wake resumes from preserved remaining time, next wake commits the stool!
   operator((ctx) => {
     const existing = ctx.db.shipPowerLevel.shipId.find(S)!;
     ctx.db.shipPowerLevel.shipId.update({
@@ -517,6 +565,10 @@ it("finishes piece by piece while offline/restarted and requires a powered drone
   );
   const wakeResumed = db().shipBuildWake.shipId.find(S)!;
   operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake: wakeResumed }));
+  expect(db().shipBuildQueue.shipId.find(S)?.status).toBe("active");
+  advanceTo(db().shipBuildQueue.shipId.find(S)!.stepFinishesMicros + 1n);
+  const wakeFinish = db().shipBuildWake.shipId.find(S)!;
+  operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake: wakeFinish }));
   expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
   expect(
     shipPrefabBinding(db(), S)!.doc.fixtures?.some(
@@ -1040,6 +1092,186 @@ it("drone build queue builds a stamped room with auto-door, pressurized air, and
   expect(atmos.every((a: any) => a.pressureKpa > 90 && !a.vented)).toBe(true);
 }, 120_000);
 
+it("waits for missing material, pauses on undock/combat without losing progress, and applies #981 scrap rule to damaged pieces", () => {
+  const binding = shipPrefabBinding(db(), S)!;
+  // Pick a clear hull-add cell to test waiting-for-material + combat/undock pause & resume.
+  const freeCell = hullAddCandidates(binding.doc, binding.catalog)[0]!;
+  const stoolCmd: VesselCommand[] = [{ do: "hull-add", cell: freeCell }];
+  // Clear station freight so material for the stool is missing at start.
+  operator((ctx) => {
+    for (const row of [...ctx.db.stationFreight.by_character.filter(me)]) {
+      ctx.db.stationFreight.id.delete(row.id);
+    }
+    for (const c of [...ctx.db.inventoryContainer.by_character.filter(me)]) {
+      for (const item of [...ctx.db.inventoryItem.by_container.filter(c.id)]) {
+        if (!item.equipmentSlot) {
+          ctx.db.inventoryItem.id.delete(item.id);
+          ctx.db.inventoryItemMembership.itemId.delete(item.id);
+        }
+      }
+    }
+    for (const b of [
+      ...ctx.db.instanceInventoryBinding.by_instance.filter(S),
+    ]) {
+      for (const item of [
+        ...ctx.db.inventoryItem.by_container.filter(b.containerId),
+      ]) {
+        ctx.db.inventoryItem.id.delete(item.id);
+        ctx.db.inventoryItemMembership.itemId.delete(item.id);
+      }
+    }
+    for (const crate of [...ctx.db.shipCargoContainer.by_ship.filter(S)]) {
+      for (const item of [
+        ...ctx.db.inventoryItem.by_container.filter(crate.id),
+      ]) {
+        ctx.db.inventoryItem.id.delete(item.id);
+        ctx.db.inventoryItemMembership.itemId.delete(item.id);
+      }
+    }
+  });
+
+  const startRev = instance().revision;
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, {
+      shipId: S,
+      expectedInstanceRevision: startRev,
+      commandsJson: JSON.stringify(stoolCmd),
+      operationId: `wait-resume-${++ops}`,
+    }),
+  );
+  const qWait = db().shipBuildQueue.shipId.find(S)!;
+  expect(qWait.status).toBe("paused_missing_material");
+  expect(qWait.statusReason).toMatch(/Waiting for \d+ .+ — .+/);
+
+  // Deliver the missing material to station freight and call resumeShipBuildQueue.
+  operator((ctx) => {
+    const actor = ctx.db.character.id.find(me)!;
+    keepFreight(ctx, actor, STATION, "alloy-sheet", "common", 30, Infinity);
+    keepFreight(ctx, actor, STATION, "metal-frame", "common", 20, Infinity);
+    keepFreight(ctx, actor, STATION, "pressure-seal", "common", 10, Infinity);
+    keepFreight(ctx, actor, STATION, "hull-paint", "common", 10, Infinity);
+  });
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.resumeShipBuildQueue(ctx, { shipId: S }),
+  );
+  const qActive = db().shipBuildQueue.shipId.find(S)!;
+  expect(qActive.status).toBe("active");
+
+  // Combat interrupts cleanly -> paused_combat preserving remaining step time.
+  const attackNow = qActive.stepStartedMicros + 500_000n;
+  advanceTo(attackNow);
+  operator((ctx) => {
+    ctx.db.shipDefense.insert({
+      shipId: S,
+      attacker: "raider-1",
+      untilMicros: attackNow + 30_000_000n,
+      connection: "",
+      dueMicros: attackNow,
+      heading: 0,
+      lastDamage: 5,
+      pilotId: "",
+      shotsLeft: 0,
+      status: "",
+      updatedMicros: attackNow,
+    });
+  });
+  const wakeCombat = db().shipBuildWake.shipId.find(S)!;
+  operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake: wakeCombat }));
+  expect(db().shipBuildQueue.shipId.find(S)?.status).toBe("paused_combat");
+
+  // Clear combat, then simulate ship leaving berth without a powered bay -> paused_undocked.
+  operator((ctx) => {
+    ctx.db.shipDefense.shipId.delete(S);
+    const claim = ctx.db.stationBerthClaim.shipId.find(S)!;
+    ctx.db.stationBerthClaim.shipId.update({ ...claim, phase: "releasing" });
+    for (const bay of [...ctx.db.shipRepairBay.by_ship.filter(S)]) {
+      ctx.db.shipRepairBay.deviceId.update({ ...bay, enabled: false });
+    }
+  });
+  const wakeUndock = db().shipBuildWake.shipId.find(S)!;
+  operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake: wakeUndock }));
+  expect(db().shipBuildQueue.shipId.find(S)?.status).toBe("paused_undocked");
+
+  // Re-dock -> resume -> completes cleanly with nothing lost!
+  operator((ctx) => {
+    const claim = ctx.db.stationBerthClaim.shipId.find(S)!;
+    ctx.db.stationBerthClaim.shipId.update({ ...claim, phase: "docked" });
+  });
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.resumeShipBuildQueue(ctx, { shipId: S }),
+  );
+  const qResumed = db().shipBuildQueue.shipId.find(S)!;
+  expect(qResumed.status).toBe("active");
+  advanceTo(qResumed.stepFinishesMicros + 1n);
+  const wakeDone = db().shipBuildWake.shipId.find(S)!;
+  operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake: wakeDone }));
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+
+  // #981 scrap rule: removing a 50%-damaged removable component returns intact material minus shed scrap,
+  // NEVER a pristine finished part item.
+  const latestBind = shipPrefabBinding(db(), S)!;
+  const removable = latestBind.doc.mounts.find(
+    (m) =>
+      m.component === "crew-bunk.sm" &&
+      latestBind.doc.mounts.filter((x) => x.component === "crew-bunk.sm")
+        .length > 1,
+  );
+  expect(removable).toBeDefined();
+  const mountId = removable!.id;
+  const partItemId = `part.${removable!.component}`;
+  const fullMats = partMaterials(
+    removable!.component,
+    latestBind.catalog.get(removable!.component)!.massKg,
+  );
+  const beforeIron = freightQty("iron-ingot");
+  const beforePart = freightQty(partItemId);
+  operator((ctx) => {
+    ctx.db.shipComponentDamage.insert({
+      id: `${S}|mount:${mountId}`,
+      shipId: S,
+      objectId: `mount:${mountId}`,
+      componentId: removable!.component,
+      catalog: latestBind.catalog.revision,
+      hp: 50,
+      maxHp: 100,
+      state: "damaged",
+      performance: 0.5,
+      updatedMicros: 1n,
+      revision: 1n,
+    });
+    ctx.db.shipPieceShed.insert({
+      key: `${S}|mount:${mountId}`,
+      shipId: S,
+      piece: `mount:${mountId}`,
+      cells: 0,
+      billJson: JSON.stringify({ "iron-ingot": 5 }),
+      kitsSpent: 0,
+    });
+  });
+
+  const dmgRev = instance().revision;
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, {
+      shipId: S,
+      expectedInstanceRevision: dmgRev,
+      commandsJson: JSON.stringify([{ do: "remove", id: mountId }]),
+      operationId: `dmg-remove-${++ops}`,
+    }),
+  );
+  const qDmg = db().shipBuildQueue.shipId.find(S)!;
+  advanceTo(qDmg.stepFinishesMicros + 1n);
+  const wakeDmg = db().shipBuildWake.shipId.find(S)!;
+  operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake: wakeDmg }));
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  // No pristine finished part returned; intact iron returned is floor(full * 0.5) - 5 shed!
+  expect(freightQty(partItemId)).toBe(beforePart);
+  expect(freightQty("iron-ingot") - beforeIron).toBe(
+    Math.max(0, Math.floor((fullMats["iron-ingot"] ?? 0) * 0.5) - 5),
+  );
+  expect(db().shipComponentDamage.id.find(`${S}|mount:${mountId}`)).toBeNull();
+  expect(db().shipPieceShed.key.find(`${S}|mount:${mountId}`)).toBeNull();
+}, 120_000);
+
 it("drone build queue builds a slope and arc hull tile piece by piece with airtightness and walkability (#940, #986)", () => {
   const binding = shipPrefabBinding(db(), S)!;
   let slopeCmd: VesselCommand | undefined;
@@ -1143,4 +1375,381 @@ it("drone build queue builds a slope and arc hull tile piece by piece with airti
   ).toBeGreaterThan(10);
   const atmos = [...db().prefabCompartmentAtmosphere.by_ship.filter(S)];
   expect(atmos.every((a: any) => a.pressureKpa > 90 && !a.vented)).toBe(true);
+}, 120_000);
+
+it("accepts newly bought finished parts (part.<id>) when resuming a queue paused for missing material (#986)", () => {
+  const binding = shipPrefabBinding(db(), S)!;
+  const beforeEngines = binding.doc.mounts.filter(
+    (m) => m.component === "thrust-block.sm",
+  ).length;
+  const beforeRads = binding.doc.mounts.filter(
+    (m) => m.component === "radiator.sm",
+  ).length;
+  let hullCell: [number, number] | undefined;
+  for (let x = -8; x <= 12 && !hullCell; x++) {
+    for (let y = -8; y <= 8 && !hullCell; y++) {
+      const probe = editVessel(
+        binding.doc,
+        [{ do: "hull-add", cell: [x, y] }],
+        { catalog: binding.catalog, profile: PLAYER_PROFILE },
+      );
+      if (probe.ok) hullCell = [x, y];
+    }
+  }
+  expect(hullCell).toBeDefined();
+  let radCmd: VesselCommand | undefined;
+  let engCmd: VesselCommand | undefined;
+  for (let x = 0; x <= 10 && !engCmd; x++) {
+    for (let y = -6; y <= 6 && !engCmd; y++) {
+      const candidate: VesselCommand = {
+        do: "place",
+        id: "resume-rad",
+        what: "radiator.sm",
+        at: [x, y],
+        turn: "fore",
+      };
+      const withRad = editVessel(
+        binding.doc,
+        [{ do: "hull-add", cell: hullCell! }, candidate],
+        { catalog: binding.catalog, profile: PLAYER_PROFILE },
+      );
+      if (!withRad.ok) continue;
+      for (let ex = -2; ex <= 4 && !engCmd; ex++) {
+        for (let ey = -6; ey <= 6 && !engCmd; ey++) {
+          const eng: VesselCommand = {
+            do: "place",
+            id: "resume-eng",
+            what: "thrust-block.sm",
+            at: [ex, ey],
+            turn: "aft",
+          };
+          const full = editVessel(
+            binding.doc,
+            [{ do: "hull-add", cell: hullCell! }, candidate, eng],
+            { catalog: binding.catalog, profile: PLAYER_PROFILE },
+          );
+          if (full.ok) {
+            radCmd = candidate;
+            engCmd = eng;
+          }
+        }
+      }
+    }
+  }
+  expect(radCmd).toBeDefined();
+  expect(engCmd).toBeDefined();
+  const cmds: VesselCommand[] = [
+    { do: "hull-add", cell: hullCell! },
+    radCmd!,
+    engCmd!,
+  ];
+  const expectedInstanceRevision = instance().revision;
+  // Queue while owning zero material and zero finished parts -> starts in paused_missing_material.
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, {
+      shipId: S,
+      expectedInstanceRevision,
+      commandsJson: JSON.stringify(cmds),
+      operationId: `resume-parts-${++ops}`,
+    }),
+  );
+  const qWait = db().shipBuildQueue.shipId.find(S)!;
+  expect(qWait.status).toBe("paused_missing_material");
+
+  // Player buys ONLY the hull materials + the two finished parts (not the raw part recipes!).
+  const hullOnly = editVessel(binding.doc, [cmds[0]!], {
+    catalog: binding.catalog,
+    profile: PLAYER_PROFILE,
+  });
+  expect(hullOnly.ok).toBe(true);
+  if (!hullOnly.ok) return;
+  const hullNeeds = shipOrder(
+    binding.doc,
+    hullOnly.document,
+    binding.catalog,
+  ).needs;
+  operator((ctx) => {
+    const actor = ctx.db.character.id.find(me)!;
+    for (const [defId, qty] of Object.entries(hullNeeds)) {
+      keepFreight(ctx, actor, STATION, defId, "common", qty, Infinity);
+    }
+    keepFreight(ctx, actor, STATION, "part.radiator.sm", "common", 1, Infinity);
+    keepFreight(
+      ctx,
+      actor,
+      STATION,
+      "part.thrust-block.sm",
+      "common",
+      1,
+      Infinity,
+    );
+  });
+
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.resumeShipBuildQueue(ctx, { shipId: S }),
+  );
+  const qActive = db().shipBuildQueue.shipId.find(S)!;
+  expect(qActive.status).toBe("active");
+
+  // Run all 3 steps to completion and confirm hull tile, radiator, and engine are built!
+  for (let guard = 0; guard < 10; guard++) {
+    const q = db().shipBuildQueue.shipId.find(S);
+    if (!q) break;
+    advanceTo(q.stepFinishesMicros + 1n);
+    const wake = db().shipBuildWake.shipId.find(S)!;
+    operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake }));
+  }
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  const afterBind = shipPrefabBinding(db(), S)!;
+  expect(
+    afterBind.doc.volumes
+      .find((v) => v.kind === "hull" && v.deck === 0)
+      ?.tiles.some((t) => t.x === hullCell![0] && t.y === hullCell![1]),
+  ).toBe(true);
+  expect(
+    afterBind.doc.mounts.filter((m) => m.component === "radiator.sm").length,
+  ).toBe(beforeRads + 1);
+  expect(
+    afterBind.doc.mounts.filter((m) => m.component === "thrust-block.sm")
+      .length,
+  ).toBe(beforeEngines + 1);
+}, 120_000);
+
+it("repairs destroyed hull sections and machines via the same drone build queue in space, pauses under fire, and resumes cleanly (#986)", () => {
+  // Undock the ship into open space and install a powered drone bay with 2 drones + materials in ship hold.
+  const savedClaim = db().stationBerthClaim.shipId.find(S);
+  const binding = shipPrefabBinding(db(), S)!;
+  const targetMount = binding.doc.mounts.find(
+    (m) => m.component === "radiator.md",
+  )!;
+  const [sx, sy] = prefabToShipMetres(binding.doc)([6.5, 2.5]);
+  const [vx, vy, vz] = [
+    metresToVoxel(sx),
+    metresToVoxel(sy),
+    metresToVoxel(1.2),
+  ];
+  const voxelId = `${S}:0:${vx},${vy},${vz}`;
+  const compDamageId = `${S}|mount:${targetMount.id}`;
+
+  const holdBinding = [
+    ...db().instanceInventoryBinding.by_instance.filter(S),
+  ][0];
+  expect(holdBinding).toBeDefined();
+  const holdId = holdBinding.containerId;
+  const bayDeviceId = `repair-test-bay-${++ops}`;
+
+  operator((ctx) => {
+    if (savedClaim) ctx.db.stationBerthClaim.shipId.delete(S);
+    ctx.db.shipPowerDevice.insert({
+      id: bayDeviceId,
+      shipId: S,
+      mountId: "mount:test-bay",
+      definition: "ship-components-v1@1/drone-bay.md@1",
+      energyJ: 100_000,
+      running: true,
+      issuedMicros: 0n,
+    });
+    ctx.db.shipRepairBay.insert({
+      deviceId: bayDeviceId,
+      shipId: S,
+      mountId: "mount:test-bay",
+      enabled: true,
+      revision: 1n,
+      stateJson: JSON.stringify({
+        stock: {},
+        bench: { facility: "fabricator_sm" },
+        bay: {
+          origin: [0, 0, 0],
+          rangeM: 25,
+          slots: 2,
+          activeKw: 25,
+          drones: [
+            { slot: 0, phase: "docked", quality: "uncommon", itemLevel: 3 },
+            { slot: 1, phase: "docked", quality: "uncommon", itemLevel: 3 },
+          ],
+        },
+      }),
+    });
+    // Stock the exact hull + component repair materials in the ship hold so drones haul from cargo.
+    const neededDefs = new Set<string>([
+      ...Object.keys(STRUCTURE_MATERIALS.roof(1)),
+      ...Object.keys(STRUCTURE_MATERIALS.floor(1)),
+      ...Object.keys(
+        partMaterials(
+          targetMount.component,
+          binding.catalog.get(targetMount.component)?.massKg ?? 0,
+        ),
+      ),
+    ]);
+    let slotIdx = 0;
+    for (const defId of neededDefs) {
+      const itemId = `repair-mat-${defId}-${++ops}`;
+      ctx.db.inventoryItem.insert({
+        id: itemId,
+        characterId: "",
+        definitionId: defId,
+        containerId: holdId,
+        equipmentSlot: "",
+        x: slotIdx % 4,
+        y: Math.floor(slotIdx / 4),
+        rotated: false,
+        quantity: 200,
+      });
+      slotIdx++;
+    }
+    const t0 = ctx.timestamp.microsSinceUnixEpoch;
+    // Destroy 1 hull voxel section (integrity = 0) and 1 roof radiator component (hp = 0, destroyed).
+    ctx.db.shipVoxelDamage.insert({
+      id: voxelId,
+      shipId: S,
+      deckIndex: 0,
+      vx,
+      vy,
+      vz,
+      integrity: 0,
+      revision: 1n,
+      updatedMicros: t0 - 60_000_000n,
+    });
+    ctx.db.shipComponentDamage.insert({
+      id: compDamageId,
+      shipId: S,
+      objectId: `mount:${targetMount.id}`,
+      componentId: targetMount.component,
+      catalog: binding.catalog.revision,
+      hp: 0,
+      maxHp: 120,
+      state: "destroyed",
+      performance: 0,
+      revision: 1n,
+      updatedMicros: BigInt(t0 - 60_000_000n),
+    });
+  });
+
+  try {
+    // Start unified drone repair in space (reusing ship_build_queue!).
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.startShipRepairQueue(ctx, {
+        shipId: S,
+        operationId: `space-repair-${++ops}`,
+      }),
+    );
+
+    const viewRows = world.harness.withReducerTx(session.auth, (ctx) =>
+      ownShipBuildQueue(ctx),
+    );
+    expect(viewRows).toHaveLength(1);
+    const qRow = viewRows[0]!;
+    expect(qRow.status).toBe("active");
+    expect(qRow.stationId).toBe("");
+    expect(qRow.totalSteps).toBe(2);
+    expect(qRow.currentLabel).toMatch(/Repair hull/i);
+    expect(qRow.nextLabel).toMatch(/Repair /i);
+
+    // Verify the exact same view payload drives buildDroneSceneState with visible trips & real repair stage.
+    const parsed = parseBuildTarget(qRow.currentTargetJson);
+    expect(parsed?.kind).toBe("repair-hull");
+    expect(parsed?.repair).toEqual({
+      kind: "hull",
+      cell: [6, 2],
+    });
+    const sceneMid = buildDroneSceneState(
+      {
+        droneCount: qRow.droneCount,
+        droneTier: qRow.droneTier,
+        droneLevel: parsed!.droneLevel,
+        status: qRow.status,
+        currentTarget: parsed!.target,
+        supplyOrigin: parsed!.origin,
+        stepUnits: parsed!.units,
+        stepKind: parsed!.kind,
+        stepRepair: parsed!.repair,
+        stepStartedMicros: qRow.stepStartedMicros,
+        stepFinishesMicros: qRow.stepFinishesMicros,
+        workSecondsUsed: qRow.workSecondsUsed,
+      },
+      1000,
+      qRow.stepStartedMicros + 4_000_000n,
+    );
+    expect(sceneMid.flights.length).toBe(2);
+    expect(sceneMid.stage?.repair).toEqual({ kind: "hull", cell: [6, 2] });
+    expect(sceneMid.stage?.paused).toBe(false);
+
+    // Simulate ship taking weapon fire mid-repair -> pauses cleanly in `paused_combat`!
+    const qBeforeFire = db().shipBuildQueue.shipId.find(S)!;
+    const hitTime = qBeforeFire.stepStartedMicros + 5_000_000n;
+    advanceTo(hitTime);
+    operator((ctx) => {
+      const dmg = ctx.db.shipComponentDamage.id.find(compDamageId)!;
+      ctx.db.shipComponentDamage.id.update({
+        ...dmg,
+        revision: dmg.revision + 1n,
+        updatedMicros: hitTime,
+      });
+    });
+    const wakeDuringFire = db().shipBuildWake.shipId.find(S)!;
+    operator((ctx) =>
+      worldModule.wakeShipBuildQueue(ctx, { wake: wakeDuringFire }),
+    );
+    const qPaused = db().shipBuildQueue.shipId.find(S)!;
+    expect(qPaused.status).toBe("paused_combat");
+    expect(qPaused.statusReason).toMatch(/under fire/i);
+    // Nothing repaired while under fire!
+    expect(db().shipVoxelDamage.id.find(voxelId)).toBeTruthy();
+    expect(db().shipComponentDamage.id.find(compDamageId)).toBeTruthy();
+
+    // Once fire subsides (>15 s later), wake resumes automatically, then finishes BOTH hull & machine!
+    advanceTo(hitTime + 20_000_000n);
+    const wakeResume = db().shipBuildWake.shipId.find(S)!;
+    operator((ctx) =>
+      worldModule.wakeShipBuildQueue(ctx, { wake: wakeResume }),
+    );
+    expect(db().shipBuildQueue.shipId.find(S)!.status).toBe("active");
+
+    // Step 1 finishes: breached hull section is restored!
+    const qStep1 = db().shipBuildQueue.shipId.find(S)!;
+    advanceTo(qStep1.stepFinishesMicros + 1n);
+    operator((ctx) =>
+      worldModule.wakeShipBuildQueue(ctx, {
+        wake: ctx.db.shipBuildWake.shipId.find(S)!,
+      }),
+    );
+    expect(db().shipVoxelDamage.id.find(voxelId)).toBeNull();
+    // Step 2 is now active: repairing the destroyed radiator component with real component visual target!
+    const viewStep2 = world.harness.withReducerTx(session.auth, (ctx) =>
+      ownShipBuildQueue(ctx),
+    )[0]!;
+    const parsed2 = parseBuildTarget(viewStep2.currentTargetJson);
+    expect(parsed2?.kind).toBe("repair-component");
+    expect(parsed2?.repair).toEqual({
+      kind: "component",
+      mountId: targetMount.id,
+    });
+
+    // Step 2 finishes: destroyed component is restored and queue completes cleanly!
+    const qStep2 = db().shipBuildQueue.shipId.find(S)!;
+    advanceTo(qStep2.stepFinishesMicros + 1n);
+    operator((ctx) =>
+      worldModule.wakeShipBuildQueue(ctx, {
+        wake: ctx.db.shipBuildWake.shipId.find(S)!,
+      }),
+    );
+    expect(db().shipComponentDamage.id.find(compDamageId)).toBeNull();
+    expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  } finally {
+    // Restore berth claim & clean up test bay/items for any subsequent tests.
+    operator((ctx) => {
+      if (savedClaim && !ctx.db.stationBerthClaim.shipId.find(S)) {
+        ctx.db.stationBerthClaim.insert(savedClaim);
+      }
+      ctx.db.shipRepairBay.deviceId.delete(bayDeviceId);
+      ctx.db.shipPowerDevice.id.delete(bayDeviceId);
+      for (const item of [
+        ...ctx.db.inventoryItem.by_container.filter(holdId),
+      ]) {
+        if (String(item.id).startsWith("repair-mat-")) {
+          ctx.db.inventoryItem.id.delete(item.id);
+        }
+      }
+    });
+  }
 }, 120_000);

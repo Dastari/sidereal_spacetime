@@ -132,13 +132,21 @@ export function bayName(slot: ContainerSlotSpec) {
         : "Any item";
 }
 /** Why the thing in the hand cannot go here, for the player. */
-export function bayRefusal(slot: ContainerSlotSpec, taken: boolean) {
+export function bayRefusal(
+  slot: ContainerSlotSpec,
+  taken: boolean,
+  item?: { reservoir?: unknown; storage?: unknown },
+) {
   return taken
     ? "Something hangs here already"
     : (slotRule(slot) ??
         (slot.allowedEquipSlots
           ? `${bodySlot(slot.allowedEquipSlots[0]!)} only`
-          : "Does not fit"));
+          : item?.reservoir && !slot.allowReservoir
+            ? "No tanks or bottles here"
+            : item?.storage && !slot.allowNestedStorage
+              ? "No bags or crates here"
+              : "Does not fit"));
 }
 
 export function drawBay(

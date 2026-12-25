@@ -8,6 +8,7 @@ import type { StationPoint } from "@sidereal/content/station-plan";
 import {
   createStationGeometry,
   type StationGeometry,
+  type StationGeometryOptions,
   type StationSink,
 } from "./geometry";
 
@@ -84,9 +85,10 @@ export function* createStationFurniture<T>(
   lampsOf: (geometry: StationGeometry) => void,
   finish: (geometry: StationGeometry, name: string, clear: boolean) => Mesh[],
   glowOf: (geometry: StationGeometry) => Float32Array,
+  solidOptions?: StationGeometryOptions,
 ) {
   const lay = (drawn: readonly StationFurnitureItem[], far: boolean) => {
-    const solid = createStationGeometry(row),
+    const solid = createStationGeometry(row, solidOptions),
       clear = createStationGeometry(row);
     for (const item of drawn) item.draw(solid, clear, far);
     return { solid, clear };

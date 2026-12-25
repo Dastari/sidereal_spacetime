@@ -164,11 +164,10 @@ function build(crate: PlacedCrate): StationRack {
   });
   return {
     id: crate.id,
-    // One gun of its own, a set and a faction's rack are known by their names.
-    name:
-      crate.goods.length > 1 && !crate.label.endsWith("Uniques")
-        ? (NAMES[kind as keyof typeof NAMES] ?? crate.label)
-        : crate.label,
+    // Name the rack or case that opens (keeping faction Uniques and gear-set stands).
+    name: crate.label.endsWith("Uniques")
+      ? crate.label
+      : (NAMES[kind as keyof typeof NAMES] ?? crate.label),
     crate,
     width,
     height,

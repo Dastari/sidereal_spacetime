@@ -11,6 +11,7 @@ import "@babylonjs/loaders/glTF/2.0";
 import { Material } from "@babylonjs/core/Materials/material";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -260,8 +261,8 @@ export function armouryGoods(
 
 // ------------------------------------------------------------------ drawing
 
-/** All static armoury goods in the room share one mesh per material (lit + glow). */
-const ROOM_TILE_KEY = "room";
+/** Floor tile size (metres) for splitting large armoury batches so off-screen parts cull. */
+const TILE_M = 16;
 
 const KINDS = ["lit", "glow"] as const;
 type Finishes = Record<Kind, PBRMaterial>;
@@ -291,6 +292,7 @@ function joined(
   mesh.material = finish;
   mesh.parent = parent;
   dress(mesh);
+  mesh.cullingStrategy = AbstractMesh.CULLINGSTRATEGY_STANDARD;
   mesh.freezeWorldMatrix();
   mesh.doNotSyncBoundingInfo = true;
   return mesh;
@@ -304,42 +306,71 @@ export function drawArmouryGoods(
   models: GoodModels,
   finishes: Finishes,
 ) {
-  const tiles = new Map<string, Record<Kind, Piece[]>>();
-  for (const { id, matrix, good } of [
-    ...armouryGoods(station, models),
-    ...armouryFittings(station),
-  ]) {
-    const key = ROOM_TILE_KEY;
-    let tile = tiles.get(key);
-    if (!tile) tiles.set(key, (tile = { lit: [], glow: [] }));
-    for (const kind of KINDS) {
-      const data = (models.get(id) ?? FITTINGS.get(id))![kind];
-      if (data) tile[kind].push({ data: placed(data, matrix), good });
+  const all = [...armouryGoods(station, models), ...armouryFittings(station)];
+  let minX = Infinity,
+    maxX = -Infinity,
+    minY = Infinity,
+    maxY = -Infinity;
+  for (const { at } of all) {
+    if (at[0] < minX) minX = at[0];
+    if (at[0] > maxX) maxX = at[0];
+    if (at[1] < minY) minY = at[1];
+    if (at[1] > maxY) maxY = at[1];
+  }
+  const spanX = maxX - minX,
+    spanY = maxY - minY,
+    tilesX = all.length ? Math.max(1, Math.round(spanX / TILE_M)) : 1,
+    tilesY = all.length ? Math.max(1, Math.round(spanY / TILE_M)) : 1;
+  const tiles = new Map<string, Piece[]>();
+  const glowAll: Piece[] = [];
+  for (const { id, matrix, at, good } of all) {
+    const entry = models.get(id) ?? FITTINGS.get(id);
+    if (!entry) continue;
+    if (entry.lit) {
+      const tx = Math.min(
+          tilesX - 1,
+          Math.max(0, Math.floor(((at[0] - minX) / (spanX || 1)) * tilesX)),
+        ),
+        ty = Math.min(
+          tilesY - 1,
+          Math.max(0, Math.floor(((at[1] - minY) / (spanY || 1)) * tilesY)),
+        );
+      const key = `${tx},${ty}`;
+      let list = tiles.get(key);
+      if (!list) tiles.set(key, (list = []));
+      list.push({ data: placed(entry.lit, matrix), good });
     }
+    if (entry.glow) glowAll.push({ data: placed(entry.glow, matrix), good });
   }
   const meshes: Mesh[] = [],
     /** Where the faces of a good are in the mesh it shares. */
     faces = new Map<PlacedGood, { mesh: Mesh; from: number; to: number }[]>();
-  for (const [key, tile] of tiles)
-    for (const kind of KINDS) {
-      if (!tile[kind].length) continue;
-      const counts = tile[kind].map(({ data }) => data.indices!.length),
-        mesh = joined(
-          scene,
-          `armoury-goods:${key}:${kind}`,
-          tile[kind].map(({ data }) => data),
-          finishes[kind],
-          parent,
-        );
-      meshes.push(mesh);
-      let from = 0;
-      tile[kind].forEach(({ good }, i) => {
-        const to = from + counts[i]!;
-        if (good)
-          faces.set(good, [...(faces.get(good) ?? []), { mesh, from, to }]);
-        from = to;
-      });
-    }
+  const addMerged = (
+    name: string,
+    list: readonly Piece[],
+    finish: PBRMaterial,
+  ) => {
+    if (!list.length) return;
+    const counts = list.map(({ data }) => data.indices!.length),
+      mesh = joined(
+        scene,
+        name,
+        list.map(({ data }) => data),
+        finish,
+        parent,
+      );
+    meshes.push(mesh);
+    let from = 0;
+    list.forEach(({ good }, i) => {
+      const to = from + counts[i]!;
+      if (good)
+        faces.set(good, [...(faces.get(good) ?? []), { mesh, from, to }]);
+      from = to;
+    });
+  };
+  for (const [key, list] of tiles)
+    addMerged(`armoury-goods:${key}:lit`, list, finishes.lit);
+  addMerged("armoury-goods:room:glow", glowAll, finishes.glow);
   const whole = new Map<Mesh, Uint32Array>();
   let hidden: ReadonlySet<PlacedGood> = new Set();
   return {

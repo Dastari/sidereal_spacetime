@@ -15,6 +15,7 @@ import type world from "./index";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
   armouryOf,
+  canReachStationFixture,
   FIXTURE_REACH_M,
   fixtureSide,
 } from "@sidereal/sim/station-armoury";
@@ -35,10 +36,10 @@ import { createRoll, forgetRoll } from "./item-rolls";
 import { bodyPose, reachNow } from "./seat-reach";
 import { insertShipStock } from "./ship-cargo-operator";
 import {
+  stationFrame,
   stationPeople,
   stationPlace,
   stationPlaceOf,
-  stationReach,
   stationSight,
   stationStructureOf,
   type StationPlace,
@@ -71,7 +72,13 @@ export function rackInReach(
   const { characterId } = place.visit,
     side = fixtureSide(crate, place.x, place.y);
   if (bodyPose(ctx, characterId) === "standing")
-    return stationReach(ctx, place, side, FIXTURE_REACH_M);
+    return canReachStationFixture(
+      stationFrame(ctx, place),
+      place.stationId,
+      place,
+      crate,
+      FIXTURE_REACH_M,
+    );
   // From a seat an arm goes over a table, but not through the wall of the room.
   return (
     side.deck === place.deck &&

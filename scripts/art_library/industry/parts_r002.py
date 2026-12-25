@@ -578,20 +578,7 @@ piece((0, 0, 0.292), (0.46, 0.06, 0.03), iron)
 piece((0, 0, 0.274), (0.38, 0.035, 0.012), light)
 save("greens")
 
-# A quantum fuel canister: a glowing core in a caged flask, 25 kg.
-disc(0.3, 0.17, 0.42, violet, 16)
-for z in (0.05, 0.55):
-    disc(z, 0.29, 0.1, slate, 12)
-    disc(z, 0.302, 0.03, brass, 12)
-disc(0.3, 0.215, 0.05, iron, 12)
-for j in range(4):
-    a = pi / 4 + j * pi / 2
-    piece((0.118 * cos(a), 0.118 * sin(a), 0.3), (0.036, 0.036, 0.44), white, angle=(0, 0, a))
-disc(0.62, 0.15, 0.05, iron, 12, 0.7)
-for x in (-0.07, 0.07):
-    piece((x, 0, 0.66), (0.024, 0.036, 0.1), black)
-piece((0, 0, 0.71), (0.17, 0.04, 0.03), amber)
-save("quantum-canister")
+# The quantum fuel canister comes from `jump_drive/build.py`.
 
 # Worked crystal: seven cut hexagons of one size in a frame, where the raw quartz is a wild cluster.
 disc(0.018, 0.37, 0.036, black, 6)

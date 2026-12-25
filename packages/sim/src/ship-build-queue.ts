@@ -1,13 +1,21 @@
 /**
- * Pure rules and timing for the drone build queue (#986).
- * Numbers follow the released wiki spec ("Design/Features/Proposed/Players Build Their Own Ships",
- * sections "5. Material, price and time" and "Drones build it"):
- * - Small drone: 20 units/trip, 12 s/flight, 3 units/s build, works 5 min (300 s) then charges 90 s.
- * - Medium drone: 40 units/trip, 12 s/flight, 3 units/s build, works 5 min (300 s) then charges 90 s.
- * - Station dock lends 4 small drones; away from a station the ship uses its own powered drone bay.
+ * Pure rules and timing for the drone build queue (#940, #986).
+ *
+ * Uses the unified utility drone rule set (`@sidereal/sim/drone-rules`):
+ * - Every drone physically hauls `carryItems` (1-2 at basic/low level, scaling with RPG quality &
+ *   level) from cargo hold / crates / station stock to the section, welds, returns, and recharges.
+ * - Station dock lends 4 slow basic drones (`quality: "station"`) so no player is ever stuck;
+ *   away from a station (or with a faster own bay) the ship uses its own powered drone bays.
  * - Progress is derived from timestamps so the server writes only once per finished piece.
  */
 import { G, placedTileSize } from "@sidereal/content/construction-grammar";
+import {
+  DEFAULT_BUILD_HAUL_DISTANCE_M,
+  STATION_LENDER_DRONES,
+  droneSpecFor,
+  type DroneQuality,
+  type DroneSpec,
+} from "@sidereal/content/drone-rules";
 import type { Bill } from "@sidereal/content/industry-core";
 import {
   addBill,
@@ -18,10 +26,24 @@ import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
 import { shipRoomStamp } from "@sidereal/content/ship-room-stamps";
 import {
   fixtureDesignTexels,
+  placeMount,
+  prefabOrigin,
+  volumeGeometry,
   type PrefabComponentCatalog,
   type PrefabFixtureDesign,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import {
+  repairPatchKitsForComponent,
+  repairPatchKitsForIntegrity,
+} from "./repair-drones";
+import { voxelToMetresCenter } from "./ship-voxel-damage";
+import {
+  droneSpecFromTier,
+  planDroneTrips,
+  stepHaulItems,
+  uniformDroneFleet,
+} from "./drone-rules";
 import { shipOrder, type ShipOrder } from "./ship-order";
 import {
   editVessel,
@@ -31,57 +53,113 @@ import {
 } from "./vessel-edit";
 
 export type ShipBuildMode = "instant" | "queue";
-export type BuildDroneTier = "small" | "medium";
+/** Drone tier/quality stored in `ship_build_queue.droneTier` (keeps legacy "small"/"medium"). */
+export type BuildDroneTier = DroneQuality | "small" | "medium";
 
 export interface BuildDroneSpec {
   readonly tier: BuildDroneTier;
-  /** Material units (kg) carried per flight. */
+  /** Items/plates carried per trip. */
   readonly carryUnits: number;
-  /** Seconds per flight round-trip. */
+  /** Cruise speed in metres per second. */
+  readonly speedMs: number;
+  /** Nominal round-trip flight seconds at default haul distance (10 m). */
   readonly flightSeconds: number;
-  /** Material units built per second on site. */
+  /** Weld/install time per item in seconds. */
+  readonly weldSecondsPerItem: number;
+  /** Equivalent items welded per second while on site. */
   readonly buildUnitsPerSecond: number;
   /** Active work seconds before returning to charge. */
   readonly workSeconds: number;
   /** Charge duration in seconds after each work cycle. */
   readonly chargeSeconds: number;
+  /** Underlying unified drone spec. */
+  readonly unified: DroneSpec;
+}
+
+function toBuildSpec(tier: BuildDroneTier, unified: DroneSpec): BuildDroneSpec {
+  return {
+    tier,
+    carryUnits: unified.carryItems,
+    speedMs: unified.speedMs,
+    flightSeconds:
+      (2 * DEFAULT_BUILD_HAUL_DISTANCE_M) / unified.speedMs +
+      unified.pickupSeconds,
+    weldSecondsPerItem: unified.weldSecondsPerItem,
+    buildUnitsPerSecond: 1 / Math.max(0.1, unified.weldSecondsPerItem),
+    workSeconds: unified.workSeconds,
+    chargeSeconds: unified.chargeSeconds,
+    unified,
+  };
 }
 
 export const BUILD_DRONE_SPECS: Readonly<
   Record<BuildDroneTier, BuildDroneSpec>
 > = {
-  small: {
-    tier: "small",
-    carryUnits: 20,
-    flightSeconds: 12,
-    buildUnitsPerSecond: 3,
-    workSeconds: 300,
-    chargeSeconds: 90,
-  },
-  medium: {
-    tier: "medium",
-    carryUnits: 40,
-    flightSeconds: 12,
-    buildUnitsPerSecond: 3,
-    workSeconds: 300,
-    chargeSeconds: 90,
-  },
+  station: toBuildSpec("station", droneSpecFor("station", 1)),
+  common: toBuildSpec("common", droneSpecFor("common", 1)),
+  uncommon: toBuildSpec("uncommon", droneSpecFor("uncommon", 1)),
+  rare: toBuildSpec("rare", droneSpecFor("rare", 1)),
+  epic: toBuildSpec("epic", droneSpecFor("epic", 1)),
+  legendary: toBuildSpec("legendary", droneSpecFor("legendary", 1)),
+  // Legacy aliases kept for rows written before the unified drone rule set.
+  small: toBuildSpec("small", droneSpecFor("station", 1)),
+  medium: toBuildSpec("medium", droneSpecFor("uncommon", 1)),
 };
 
-/** A station dock lends four small drones. */
+/** Build spec for any RPG drone quality & item level (or legacy tier string). */
+export function buildDroneSpecFor(tier: string, itemLevel = 1): BuildDroneSpec {
+  const unified = droneSpecFromTier(tier, itemLevel);
+  return toBuildSpec(unified.quality, unified);
+}
+
+/** A station dock lends four slow basic drones so no player is ever stuck without a drone. */
 export const STATION_BUILD_DRONES = {
-  tier: "small" as const,
-  count: 4,
+  tier: STATION_LENDER_DRONES.quality,
+  quality: STATION_LENDER_DRONES.quality,
+  itemLevel: STATION_LENDER_DRONES.itemLevel,
+  count: STATION_LENDER_DRONES.count,
 };
+
+export type RepairStepTarget =
+  | {
+      readonly kind: "hull";
+      readonly deckIndex: number;
+      readonly cell: readonly [number, number];
+      readonly voxelIds: readonly string[];
+      readonly kits: number;
+    }
+  | {
+      readonly kind: "component";
+      readonly damageId: string;
+      readonly objectId: string;
+      readonly mountId: string;
+      readonly componentId: string;
+      readonly kits: number;
+    };
+
+export type RepairVisualTarget =
+  | { readonly kind: "hull"; readonly cell: readonly [number, number] }
+  | { readonly kind: "component"; readonly mountId: string };
 
 export interface BuildQueueStep {
-  readonly kind: "remove" | "move" | "install" | "replace";
+  readonly kind:
+    | "remove"
+    | "move"
+    | "install"
+    | "replace"
+    | "repair-hull"
+    | "repair-component";
   readonly label: string;
   readonly commands: readonly VesselCommand[];
+  /** Physical haul items/loads carried by drones for this step. */
   readonly units: number;
-  /** Drone work seconds (wall seconds before charging) for this step. */
+  /** Number of discrete cargo-to-section trips scheduled for this step. */
+  readonly trips?: number;
+  /** One-way haul distance in metres used to time this step. */
+  readonly distanceM?: number;
+  /** Drone work seconds (active seconds before charging) for this step. */
   readonly workSeconds: number;
-  /** Wall-clock duration in microseconds (including any recharge cycles crossed). */
+  /** Wall-clock duration in microseconds (including real trips and recharge cycles). */
   readonly durationMicros: string;
   /** Materials/parts consumed from the reserved pool when this step completes. */
   readonly materialBill: Readonly<Bill>;
@@ -93,6 +171,8 @@ export interface BuildQueueStep {
   readonly targetExterior?: boolean;
   /** Ship-local [x, y, z] metres for rendering active build drones (set when queued on server). */
   readonly targetLocal?: readonly [number, number, number];
+  /** Repair target when this step restores a damaged/destroyed hull section or component. */
+  readonly repair?: RepairStepTarget;
 }
 
 const MICROS_PER_SECOND = 1_000_000n;
@@ -107,7 +187,7 @@ export function billUnits(bill: Readonly<Bill>): number {
 /** Wall-clock seconds needed to accumulate `workSeconds` of active drone work, including recharges. */
 export function wallSecondsForWork(
   workSeconds: number,
-  drone: BuildDroneSpec,
+  drone: Pick<BuildDroneSpec, "workSeconds" | "chargeSeconds">,
 ): number {
   if (workSeconds <= 0) return 0;
   const cycles = Math.floor(workSeconds / drone.workSeconds);
@@ -119,13 +199,15 @@ export function stepWorkSeconds(
   units: number,
   drone: BuildDroneSpec,
   droneCount: number,
+  distanceM = DEFAULT_BUILD_HAUL_DISTANCE_M,
 ): number {
-  const count = Math.max(1, Math.floor(droneCount));
-  const safeUnits = Math.max(1, units);
-  const trips = Math.max(1, Math.ceil(safeUnits / drone.carryUnits));
-  const droneSeconds =
-    trips * drone.flightSeconds + safeUnits / drone.buildUnitsPerSecond;
-  return droneSeconds / count;
+  const plan = planDroneTrips(
+    units,
+    distanceM,
+    uniformDroneFleet(drone.unified, droneCount),
+    0,
+  );
+  return plan.activeWorkSeconds;
 }
 
 /** Wall-clock duration in microseconds for a step starting after `workSecondsUsed` active seconds. */
@@ -134,15 +216,18 @@ export function stepDurationMicros(
   drone: BuildDroneSpec,
   droneCount: number,
   workSecondsUsed: number,
-): { workSeconds: number; durationMicros: bigint } {
-  const workSeconds = stepWorkSeconds(units, drone, droneCount);
-  const wallDelta =
-    wallSecondsForWork(workSecondsUsed + workSeconds, drone) -
-    wallSecondsForWork(workSecondsUsed, drone);
-  const seconds = Math.max(1, Math.ceil(wallDelta));
+  distanceM = DEFAULT_BUILD_HAUL_DISTANCE_M,
+  fleet?: readonly DroneSpec[],
+): { workSeconds: number; durationMicros: bigint; trips: number } {
+  const activeFleet = fleet?.length
+    ? fleet
+    : uniformDroneFleet(drone.unified, droneCount);
+  const plan = planDroneTrips(units, distanceM, activeFleet, workSecondsUsed);
+  const seconds = Math.max(1, Math.ceil(plan.wallSeconds));
   return {
-    workSeconds,
+    workSeconds: plan.activeWorkSeconds,
     durationMicros: BigInt(seconds) * MICROS_PER_SECOND,
+    trips: plan.totalTrips,
   };
 }
 
@@ -189,7 +274,9 @@ export function queueProgressAt(
     nowMicros >= queue.stepFinishesMicros
       ? 0n
       : queue.stepFinishesMicros - nowMicros;
-  const drone = BUILD_DRONE_SPECS[queue.droneTier] ?? BUILD_DRONE_SPECS.small;
+  const drone =
+    BUILD_DRONE_SPECS[queue.droneTier as BuildDroneTier] ??
+    buildDroneSpecFor(queue.droneTier);
   const elapsedSec = Number(elapsed) / 1_000_000;
   const cyclePos =
     (wallSecondsForWork(queue.workSecondsUsed, drone) + elapsedSec) %
@@ -261,6 +348,10 @@ export function buildQueueSteps(
   drone: BuildDroneSpec,
   droneCount: number,
   reservedBill: Readonly<Bill>,
+  options?: {
+    readonly fleet?: readonly DroneSpec[];
+    readonly distanceM?: number;
+  },
 ): BuildQueueStep[] {
   // Group commands into atomic units: linked `replace` commands of the same component stay together.
   const groups: VesselCommand[][] = [];
@@ -416,34 +507,8 @@ export function buildQueueSteps(
       );
     }
 
-    // Physical units hauled/worked by drones for this step.
-    let units = billUnits(materialBill);
-    if (units === 0) {
-      for (const p of stepOrd.goesIn)
-        units += billUnits(
-          pieceMaterialBill(
-            p.kind === "furniture" ? "furniture" : "part",
-            p.what,
-            catalog,
-          ),
-        );
-      for (const p of stepOrd.comesOut)
-        units += Math.max(
-          1,
-          Math.ceil(
-            billUnits(
-              pieceMaterialBill(
-                p.kind === "furniture" ? "furniture" : "part",
-                p.what,
-                catalog,
-              ),
-            ) * 0.5,
-          ),
-        );
-      if (units === 0 && billUnits(backBill) > 0)
-        units = Math.max(1, Math.ceil(billUnits(backBill) * 0.5));
-      if (units === 0) units = 1;
-    }
+    // Physical haul loads carried by drones for this step (plates/frames 1-for-1, parts by load).
+    const units = stepHaulItems(materialBill, stepOrd, backBill, catalog);
 
     const hullTarget: readonly [number, number] | undefined = (() => {
       if (first.do === "hull-add") {
@@ -511,11 +576,14 @@ export function buildQueueSteps(
           ? targetPiece.kind === "roof" || targetPiece.kind === "side"
           : false;
 
-    const { workSeconds, durationMicros } = stepDurationMicros(
+    const distanceM = options?.distanceM ?? DEFAULT_BUILD_HAUL_DISTANCE_M;
+    const { workSeconds, durationMicros, trips } = stepDurationMicros(
       units,
       drone,
       droneCount,
       workUsed,
+      distanceM,
+      options?.fleet,
     );
     workUsed += workSeconds;
     steps.push({
@@ -523,6 +591,8 @@ export function buildQueueSteps(
       label,
       commands: stepCommands,
       units,
+      trips,
+      distanceM,
       workSeconds,
       durationMicros: durationMicros.toString(),
       materialBill,
@@ -533,6 +603,215 @@ export function buildQueueSteps(
   }
 
   return steps;
+}
+
+export interface DamagedVoxelInput {
+  readonly id: string;
+  readonly deckIndex: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly vz: number;
+  readonly integrity: number;
+}
+
+export interface DamagedComponentInput {
+  readonly id: string;
+  readonly objectId: string;
+  readonly componentId: string;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly state: string;
+}
+
+/**
+ * Builds unified drone queue steps for repairing damaged/destroyed hull sections and machines
+ * on a ship, using the exact same material bills, drone carry/trip timing, and piece-by-piece
+ * queue structure as ship building (#986).
+ */
+export function repairQueueSteps(
+  doc: ShipPrefabDocumentV1,
+  damage: {
+    readonly voxels: readonly DamagedVoxelInput[];
+    readonly components: readonly DamagedComponentInput[];
+  },
+  catalog: PrefabComponentCatalog,
+  drone: BuildDroneSpec,
+  droneCount: number,
+  options?: {
+    readonly fleet?: readonly DroneSpec[];
+    readonly distanceM?: number;
+    readonly availableOf?: (definitionId: string) => number;
+  },
+): { readonly steps: BuildQueueStep[]; readonly required: Bill } {
+  const [ox, oy] = prefabOrigin(doc);
+  const geoms = doc.volumes.map(volumeGeometry);
+  const distanceM = options?.distanceM ?? DEFAULT_BUILD_HAUL_DISTANCE_M;
+  const required: Bill = {};
+  const steps: BuildQueueStep[] = [];
+  let workUsed = 0;
+
+  // 1. Group damaged/destroyed hull voxels by 1 m hull plan cell (deckIndex, x, y).
+  const hullGroups = new Map<
+    string,
+    {
+      deckIndex: number;
+      cell: [number, number];
+      voxelIds: string[];
+      maxLoss: number;
+    }
+  >();
+  for (const v of damage.voxels) {
+    const [sx, sy] = voxelToMetresCenter(v);
+    const planX = Math.floor(ox + sy);
+    const planY = Math.floor(oy - sx);
+    const key = `${v.deckIndex}:${planX},${planY}`;
+    const loss = Math.max(0.05, Math.min(1, 1 - v.integrity));
+    let grp = hullGroups.get(key);
+    if (!grp) {
+      grp = {
+        deckIndex: v.deckIndex,
+        cell: [planX, planY],
+        voxelIds: [],
+        maxLoss: loss,
+      };
+      hullGroups.set(key, grp);
+    }
+    grp.voxelIds.push(v.id);
+    if (loss > grp.maxLoss) grp.maxLoss = loss;
+  }
+  const sortedHull = [...hullGroups.values()].sort(
+    (a, b) =>
+      a.deckIndex - b.deckIndex ||
+      a.cell[0] - b.cell[0] ||
+      a.cell[1] - b.cell[1],
+  );
+  const fullTileBill: Bill = {};
+  addBill(fullTileBill, STRUCTURE_MATERIALS.roof(1));
+  addBill(fullTileBill, STRUCTURE_MATERIALS.floor(1));
+  if (!fullTileBill["alloy-sheet"]) fullTileBill["alloy-sheet"] = 4;
+  for (const grp of sortedHull) {
+    const materialBill: Bill = {};
+    for (const [matId, fullQty] of Object.entries(fullTileBill)) {
+      const need = Math.max(1, Math.ceil(fullQty * grp.maxLoss));
+      if (need > 0) materialBill[matId] = need;
+    }
+    addBill(required, materialBill);
+    const units = Math.max(1, billUnits(materialBill));
+    const { workSeconds, durationMicros, trips } = stepDurationMicros(
+      units,
+      drone,
+      droneCount,
+      workUsed,
+      distanceM,
+      options?.fleet,
+    );
+    workUsed += workSeconds;
+    steps.push({
+      kind: "repair-hull",
+      label: `Repair hull [${grp.cell[0]}, ${grp.cell[1]}]`,
+      commands: [],
+      units,
+      trips,
+      distanceM,
+      workSeconds,
+      durationMicros: durationMicros.toString(),
+      materialBill,
+      backBill: {},
+      targetPlanAt: [grp.cell[0] + 0.5, grp.cell[1] + 0.5],
+      targetExterior: true,
+      repair: {
+        kind: "hull",
+        deckIndex: grp.deckIndex,
+        cell: grp.cell,
+        voxelIds: grp.voxelIds.sort(),
+        kits: repairPatchKitsForIntegrity(grp.maxLoss),
+      },
+    });
+  }
+
+  // 2. Damaged/destroyed components (machines, weapons, thrusters, utilities).
+  const usedParts: Record<string, number> = {};
+  const sortedComponents = [...damage.components].sort((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
+  for (const dmg of sortedComponents) {
+    if (!dmg.objectId.startsWith("mount:")) continue;
+    const mountId = dmg.objectId.slice("mount:".length);
+    const mount = doc.mounts.find((m) => m.id === mountId);
+    if (!mount) continue;
+    const spec = catalog.get(mount.component);
+    const label = spec?.label ?? mount.component;
+    const destroyed = dmg.state === "destroyed" || dmg.hp <= 0;
+    const missingRatio =
+      dmg.maxHp > 0
+        ? Math.max(0.1, Math.min(1, 1 - Math.max(0, dmg.hp) / dmg.maxHp))
+        : 1;
+    const materialBill: Bill = {};
+    const partItemId = shipPartItemId(mount.component);
+    const havePart =
+      destroyed &&
+      options?.availableOf &&
+      shipPart(partItemId) &&
+      Math.max(
+        0,
+        options.availableOf(partItemId) - (usedParts[partItemId] ?? 0),
+      ) >= 1;
+    if (havePart) {
+      usedParts[partItemId] = (usedParts[partItemId] ?? 0) + 1;
+      materialBill[partItemId] = 1;
+    } else {
+      const fullMat = partMaterials(mount.component, spec?.massKg ?? 0);
+      for (const [matId, fullQty] of Object.entries(fullMat)) {
+        const need = Math.max(
+          destroyed ? 1 : 0,
+          Math.ceil(fullQty * missingRatio),
+        );
+        if (need > 0) materialBill[matId] = need;
+      }
+      if (!Object.keys(materialBill).length) {
+        materialBill["alloy-sheet"] = 1;
+      }
+    }
+    addBill(required, materialBill);
+    const placed = placeMount(mount, spec, geoms, doc);
+    const units = Math.max(1, billUnits(materialBill));
+    const { workSeconds, durationMicros, trips } = stepDurationMicros(
+      units,
+      drone,
+      droneCount,
+      workUsed,
+      distanceM,
+      options?.fleet,
+    );
+    workUsed += workSeconds;
+    steps.push({
+      kind: "repair-component",
+      label: `Repair ${label}`,
+      commands: [],
+      units,
+      trips,
+      distanceM,
+      workSeconds,
+      durationMicros: durationMicros.toString(),
+      materialBill,
+      backBill: {},
+      targetPlanAt: [
+        (placed.rect[0] + placed.rect[2]) * 0.5,
+        (placed.rect[1] + placed.rect[3]) * 0.5,
+      ],
+      targetExterior: mount.attach !== "interior",
+      repair: {
+        kind: "component",
+        damageId: dmg.id,
+        objectId: dmg.objectId,
+        mountId,
+        componentId: mount.component,
+        kits: repairPatchKitsForComponent(dmg.hp, dmg.maxHp),
+      },
+    });
+  }
+
+  return { steps, required };
 }
 
 /** Human-readable build duration (e.g. "45 s", "4 min 12 s", "1 h 5 min"). */
@@ -548,39 +827,466 @@ export function formatBuildDuration(totalSeconds: number): string {
 
 export interface BuildDroneFlight {
   readonly slot: number;
-  readonly phase: "welding" | "flying" | "docked";
+  readonly phase:
+    "outbound" | "welding" | "return" | "charging" | "waiting" | "docked";
   readonly position: [number, number, number];
   readonly workMs: number;
+  /** True while flying from cargo/station to the target section with a plate or part slung below. */
+  readonly carryingPiece?: boolean;
+  readonly quality?: DroneQuality;
 }
 
-/** Computes active repair-drone view flights orbiting the current build piece. */
+export interface BuildStageVisual {
+  readonly target: readonly [number, number, number];
+  readonly origin: readonly [number, number, number];
+  readonly size: readonly [number, number, number];
+  /** 0..1 fraction of the current piece's items welded so far. */
+  readonly progress: number;
+  /** Visual construction stage: 0 = waiting, 1 = frame, 2 = partial plating, 3 = final weld. */
+  readonly stage: 0 | 1 | 2 | 3;
+  readonly kind: BuildQueueStep["kind"];
+  readonly paused: boolean;
+  /** Paused because of a fight, not for material. */
+  readonly underFire?: boolean;
+  /** Commands for the current step so the renderer can reveal the real piece model bottom-up. */
+  readonly commands?: readonly VesselCommand[];
+  /** Repair target when restoring a damaged/destroyed hull section or machine. */
+  readonly repair?: RepairVisualTarget;
+}
+
+export interface ParsedBuildTarget {
+  readonly target: readonly [number, number, number];
+  readonly origin: readonly [number, number, number];
+  readonly size: readonly [number, number, number];
+  readonly units: number;
+  readonly kind: BuildQueueStep["kind"];
+  readonly droneLevel: number;
+  /** Whole time of this piece. What a queue has left can be less: a pause keeps what is done. */
+  readonly durationMicros?: bigint;
+  readonly commands?: readonly VesselCommand[];
+  readonly repair?: RepairVisualTarget;
+}
+
+/** Parses `own_ship_build_queue.currentTargetJson` (supports both rich object and legacy `[x,y,z]`). */
+export function parseBuildTarget(json: string): ParsedBuildTarget | undefined {
+  if (!json) return undefined;
+  try {
+    const raw = JSON.parse(json) as unknown;
+    const isVec3 = (v: unknown): v is [number, number, number] =>
+      Array.isArray(v) &&
+      v.length === 3 &&
+      v.every((n) => typeof n === "number" && Number.isFinite(n));
+    if (isVec3(raw)) {
+      return {
+        target: raw,
+        origin: [raw[0] - 8, raw[1] - 3, raw[2] + 0.6],
+        size: [1.2, 1.2, 2.2],
+        units: 8,
+        kind: "install",
+        droneLevel: 1,
+      };
+    }
+    if (raw && typeof raw === "object") {
+      const obj = raw as Record<string, unknown>;
+      if (!isVec3(obj.target)) return undefined;
+      const origin = isVec3(obj.origin)
+        ? obj.origin
+        : ([
+            obj.target[0] - 8,
+            obj.target[1] - 3,
+            obj.target[2] + 0.6,
+          ] as const);
+      const size = isVec3(obj.size) ? obj.size : ([1.2, 1.2, 2.2] as const);
+      const units =
+        typeof obj.units === "number" && obj.units > 0 ? obj.units : 8;
+      const kind =
+        obj.kind === "remove" ||
+        obj.kind === "move" ||
+        obj.kind === "replace" ||
+        obj.kind === "install" ||
+        obj.kind === "repair-hull" ||
+        obj.kind === "repair-component"
+          ? obj.kind
+          : "install";
+      const droneLevel =
+        typeof obj.droneLevel === "number" && obj.droneLevel >= 1
+          ? Math.floor(obj.droneLevel)
+          : 1;
+      const commands = Array.isArray(obj.commands)
+        ? (obj.commands as VesselCommand[])
+        : undefined;
+      const rawRepair = obj.repair as Record<string, unknown> | undefined;
+      const repair: RepairVisualTarget | undefined =
+        rawRepair && typeof rawRepair === "object"
+          ? rawRepair.kind === "hull" &&
+            Array.isArray(rawRepair.cell) &&
+            rawRepair.cell.length === 2 &&
+            typeof rawRepair.cell[0] === "number" &&
+            typeof rawRepair.cell[1] === "number"
+            ? {
+                kind: "hull",
+                cell: [rawRepair.cell[0], rawRepair.cell[1]],
+              }
+            : rawRepair.kind === "component" &&
+                typeof rawRepair.mountId === "string" &&
+                rawRepair.mountId.length > 0
+              ? { kind: "component", mountId: rawRepair.mountId }
+              : undefined
+          : undefined;
+      return {
+        target: obj.target,
+        origin,
+        size,
+        units,
+        kind,
+        droneLevel,
+        ...(typeof obj.durationMicros === "string" &&
+        /^\d{1,18}$/.test(obj.durationMicros)
+          ? { durationMicros: BigInt(obj.durationMicros) }
+          : {}),
+        ...(commands?.length ? { commands } : {}),
+        ...(repair ? { repair } : {}),
+      };
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const clamp01 = (v: number) => (v <= 0 ? 0 : v >= 1 ? 1 : v);
+
+/**
+ * Deterministic real-trip build drone poses (`cargo/station → section → weld → cargo/station`)
+ * plus staged piece progress, driven directly by `planDroneTrips` from `drone-rules.ts`.
+ */
+export function buildDroneSceneState(
+  queue: {
+    readonly droneCount: number;
+    readonly droneTier?: string;
+    readonly droneLevel?: number;
+    readonly status: string;
+    readonly currentTarget: readonly [number, number, number] | undefined;
+    readonly supplyOrigin?: readonly [number, number, number];
+    readonly targetSize?: readonly [number, number, number];
+    readonly stepUnits?: number;
+    readonly stepKind?: BuildQueueStep["kind"];
+    readonly stepCommands?: readonly VesselCommand[];
+    readonly stepRepair?: RepairVisualTarget;
+    readonly stepStartedMicros?: bigint;
+    readonly stepFinishesMicros?: bigint;
+    readonly stepDurationMicros?: bigint;
+    readonly workSecondsUsed?: number;
+  },
+  nowMs: number,
+  nowMicros?: bigint,
+): { readonly flights: BuildDroneFlight[]; readonly stage?: BuildStageVisual } {
+  if (!queue.currentTarget) return { flights: [] };
+  const count = Math.max(1, Math.min(8, Math.floor(queue.droneCount) || 1));
+  const target = queue.currentTarget;
+  const origin: readonly [number, number, number] = queue.supplyOrigin ?? [
+    target[0] - 8,
+    target[1] - 3,
+    target[2] + 0.6,
+  ];
+  const size: readonly [number, number, number] = queue.targetSize ?? [
+    1.2, 1.2, 2.2,
+  ];
+  const spec = buildDroneSpecFor(
+    queue.droneTier ?? "station",
+    queue.droneLevel ?? 1,
+  ).unified;
+  const kind = queue.stepKind ?? "install";
+  const commands = queue.stepCommands;
+  const repair = queue.stepRepair;
+
+  const distM = Math.max(
+    2,
+    Math.hypot(target[0] - origin[0], target[1] - origin[1]),
+  );
+  const units = Math.max(1, Math.round(queue.stepUnits ?? 8));
+  const fleet = uniformDroneFleet(spec, count);
+  const plan = planDroneTrips(units, distM, fleet, queue.workSecondsUsed ?? 0);
+
+  const { stepStartedMicros: from, stepFinishesMicros: until } = queue;
+  const spanS =
+    from !== undefined && until !== undefined && until > from
+      ? Number(until - from) / 1_000_000
+      : 0;
+  // After a pause the authority counts only what was left.
+  const wholeS = Math.max(spanS, Number(queue.stepDurationMicros ?? 0n) / 1e6);
+  const doneBefore = spanS > 0 ? 1 - spanS / wholeS : 0;
+  /** Items welded across the trips up to a moment, as a fraction of the piece. */
+  const progressAt = (elapsed: number) => {
+    let welded = 0;
+    for (const trip of plan.trips)
+      welded +=
+        trip.items *
+        clamp01(
+          (elapsed - trip.arriveTargetS) /
+            Math.max(0.01, trip.finishWeldS - trip.arriveTargetS),
+        );
+    return clamp01(welded / units);
+  };
+
+  // Waiting / paused: keep drones parked in a visible hover cluster at the supply point,
+  // or recall them safely during combat pause while the piece stays visible as far as it is built.
+  if (queue.status !== "active") {
+    const showWaiting =
+      queue.status === "paused_missing_material" ||
+      queue.status === "paused_no_room";
+    const t = nowMs / 1000;
+    const flights: BuildDroneFlight[] = showWaiting
+      ? Array.from({ length: count }, (_, slot) => {
+          const angle = (slot / count) * Math.PI * 2 + 0.4;
+          const r = count === 1 ? 0.35 : 0.72;
+          return {
+            slot,
+            phase: "waiting",
+            position: [
+              origin[0] + Math.cos(angle) * r,
+              origin[1] + Math.sin(angle) * r,
+              origin[2] +
+                0.25 +
+                (slot % 2) * 0.16 +
+                Math.sin(t * 1.8 + slot * 1.3) * 0.07,
+            ],
+            workMs: 0,
+            carryingPiece: false,
+            quality: spec.quality,
+          };
+        })
+      : [];
+    return {
+      flights,
+      stage: {
+        target,
+        origin,
+        size,
+        progress: progressAt(doneBefore * plan.wallSeconds),
+        stage: 0,
+        kind,
+        paused: true,
+        underFire: queue.status === "paused_combat",
+        ...(commands?.length ? { commands } : {}),
+        ...(repair ? { repair } : {}),
+      },
+    };
+  }
+
+  // Derive step elapsed seconds from authoritative timestamps when provided, else loop smoothly.
+  let elapsedS: number;
+  if (nowMicros !== undefined && from !== undefined && spanS > 0) {
+    const ran = clamp01(Number(nowMicros - from) / 1_000_000 / spanS);
+    elapsedS = (doneBefore + (1 - doneBefore) * ran) * plan.wallSeconds;
+  } else {
+    const cycleS = Math.max(4, plan.wallSeconds);
+    elapsedS = (nowMs / 1000) % cycleS;
+  }
+
+  const progress = progressAt(elapsedS);
+  const stageNum: 1 | 2 | 3 = progress < 0.34 ? 1 : progress < 0.67 ? 2 : 3;
+
+  const flights: BuildDroneFlight[] = [];
+  const tSec = nowMs / 1000;
+  // Unit perpendicular vector in XY so each drone flies its own lateral corridor and
+  // outbound laden vs returning empty lanes stay separated.
+  const vx = target[0] - origin[0];
+  const vy = target[1] - origin[1];
+  const vLen = Math.hypot(vx, vy) || 1;
+  const perpX = -vy / vLen;
+  const perpY = vx / vLen;
+
+  for (let slot = 0; slot < count; slot++) {
+    const mine = plan.trips.filter((tr) => tr.droneIndex === slot);
+    const angle = (slot / count) * Math.PI * 2 + 0.4;
+    const standOffR = count === 1 ? 0.55 : 0.78;
+    const slotTarget: [number, number, number] = [
+      target[0] + Math.cos(angle) * standOffR,
+      target[1] + Math.sin(angle) * standOffR,
+      target[2] + 0.35 + (slot % 2) * 0.14,
+    ];
+    const slotOrigin: [number, number, number] = [
+      origin[0] + Math.cos(angle) * 0.65,
+      origin[1] + Math.sin(angle) * 0.65,
+      origin[2] + 0.25 + (slot % 2) * 0.16,
+    ];
+    // Deterministic per-drone path variation: distinct lateral lane and arc height.
+    const centeredSlot = slot - (count - 1) * 0.5;
+    const slotLaneM = centeredSlot * 0.55;
+    const slotArcBias = 1.05 + (slot % 3) * 0.32;
+    const halfPickup = spec.pickupSeconds * 0.5;
+
+    const firstTrip = mine[0];
+    if (!firstTrip) {
+      flights.push({
+        slot,
+        phase: "docked",
+        position: slotOrigin,
+        workMs: 0,
+        carryingPiece: false,
+        quality: spec.quality,
+      });
+      continue;
+    }
+
+    // Staggered launch: wait cleanly at the cargo hold until this drone's first pickup begins.
+    if (elapsedS < firstTrip.departSourceS - halfPickup) {
+      flights.push({
+        slot,
+        phase: "waiting",
+        position: [
+          slotOrigin[0],
+          slotOrigin[1],
+          slotOrigin[2] + Math.sin(tSec * 2.0 + slot * 1.3) * 0.06,
+        ],
+        workMs: 0,
+        carryingPiece: false,
+        quality: spec.quality,
+      });
+      continue;
+    }
+
+    const activeTrip =
+      mine.find(
+        (tr) =>
+          elapsedS >= tr.departSourceS - halfPickup &&
+          elapsedS <= tr.returnSourceS + tr.chargeAfterS,
+      ) ?? mine[mine.length - 1]!;
+
+    if (elapsedS < activeTrip.departSourceS) {
+      // Loading an alloy sheet/piece at cargo hold / station stock.
+      flights.push({
+        slot,
+        phase: "outbound",
+        position: [
+          slotOrigin[0],
+          slotOrigin[1],
+          slotOrigin[2] + Math.sin(tSec * 2.4 + slot) * 0.05,
+        ],
+        workMs: 0,
+        carryingPiece: true,
+        quality: spec.quality,
+      });
+    } else if (elapsedS < activeTrip.arriveTargetS) {
+      // Outbound flight: cargo/station -> section carrying the alloy sheet in its own lane.
+      const span = Math.max(
+        0.05,
+        activeTrip.arriveTargetS - activeTrip.departSourceS,
+      );
+      const u = clamp01((elapsedS - activeTrip.departSourceS) / span);
+      const arch = Math.sin(u * Math.PI);
+      const lane = (slotLaneM + 0.38) * arch;
+      const arcZ = arch * slotArcBias;
+      flights.push({
+        slot,
+        phase: "outbound",
+        position: [
+          lerp(slotOrigin[0], slotTarget[0], u) + perpX * lane,
+          lerp(slotOrigin[1], slotTarget[1], u) + perpY * lane,
+          lerp(slotOrigin[2], slotTarget[2], u) + arcZ,
+        ],
+        workMs: 0,
+        carryingPiece: true,
+        quality: spec.quality,
+      });
+    } else if (elapsedS <= activeTrip.finishWeldS) {
+      // On-site welding sweep following the rising cutting line up from deck to roof.
+      const sweep = angle + (elapsedS - activeTrip.arriveTargetS) * 1.35;
+      const r = count === 1 ? 0.42 : 0.68;
+      const baseZ = Math.max(0, target[2] - size[2] * 0.85);
+      const cutZ = baseZ + progress * size[2];
+      flights.push({
+        slot,
+        phase: "welding",
+        position: [
+          target[0] + Math.cos(sweep) * r,
+          target[1] + Math.sin(sweep) * r,
+          cutZ + 0.62 + (slot % 2) * 0.14 + Math.sin(tSec * 3.1 + slot) * 0.05,
+        ],
+        workMs: Math.max(1, Math.floor(nowMs)),
+        carryingPiece: false,
+        quality: spec.quality,
+      });
+    } else if (elapsedS <= activeTrip.returnSourceS) {
+      // Return flight empty: section -> cargo/station in the opposite lateral corridor.
+      const span = Math.max(
+        0.05,
+        activeTrip.returnSourceS - activeTrip.finishWeldS,
+      );
+      const u = clamp01((elapsedS - activeTrip.finishWeldS) / span);
+      const arch = Math.sin(u * Math.PI);
+      const lane = (slotLaneM - 0.42) * arch;
+      const arcZ = arch * (slotArcBias + 0.25);
+      flights.push({
+        slot,
+        phase: "return",
+        position: [
+          lerp(slotTarget[0], slotOrigin[0], u) + perpX * lane,
+          lerp(slotTarget[1], slotOrigin[1], u) + perpY * lane,
+          lerp(slotTarget[2], slotOrigin[2], u) + arcZ,
+        ],
+        workMs: 0,
+        carryingPiece: false,
+        quality: spec.quality,
+      });
+    } else if (
+      activeTrip.chargeAfterS > 0 &&
+      elapsedS <= activeTrip.returnSourceS + activeTrip.chargeAfterS
+    ) {
+      flights.push({
+        slot,
+        phase: "charging",
+        position: [slotOrigin[0], slotOrigin[1], slotOrigin[2] - 0.15],
+        workMs: 0,
+        carryingPiece: false,
+        quality: spec.quality,
+      });
+    } else {
+      flights.push({
+        slot,
+        phase: "docked",
+        position: slotOrigin,
+        workMs: 0,
+        carryingPiece: false,
+        quality: spec.quality,
+      });
+    }
+  }
+
+  return {
+    flights,
+    stage: {
+      target,
+      origin,
+      size,
+      progress,
+      stage: stageNum,
+      kind,
+      paused: false,
+      ...(commands?.length ? { commands } : {}),
+      ...(repair ? { repair } : {}),
+    },
+  };
+}
+
+/** Backwards-compatible wrapper returning active drone flights for a build queue. */
 export function buildDroneFlights(
   queue: {
     readonly droneCount: number;
+    readonly droneTier?: string;
+    readonly droneLevel?: number;
     readonly status: string;
     readonly currentTarget: readonly [number, number, number] | undefined;
+    readonly supplyOrigin?: readonly [number, number, number];
+    readonly stepUnits?: number;
+    readonly stepStartedMicros?: bigint;
+    readonly stepFinishesMicros?: bigint;
+    readonly workSecondsUsed?: number;
   },
   nowMs: number,
+  nowMicros?: bigint,
 ): BuildDroneFlight[] {
-  if (queue.status !== "active" || !queue.currentTarget) return [];
-  const count = Math.max(1, Math.min(8, Math.floor(queue.droneCount)));
-  const [tx, ty, tz] = queue.currentTarget;
-  const t = nowMs / 1000;
-  const flights: BuildDroneFlight[] = [];
-  for (let slot = 0; slot < count; slot++) {
-    const angle = (slot / count) * Math.PI * 2 + t * 0.65;
-    const radius = count === 1 ? 0.45 : 0.72;
-    const bob = Math.sin(t * 2.1 + slot * 1.7) * 0.08;
-    flights.push({
-      slot,
-      phase: "welding",
-      position: [
-        tx + Math.cos(angle) * radius,
-        ty + Math.sin(angle) * radius,
-        tz + bob,
-      ],
-      workMs: Math.max(1, Math.floor(nowMs)),
-    });
-  }
-  return flights;
+  return buildDroneSceneState(queue, nowMs, nowMicros).flights;
 }

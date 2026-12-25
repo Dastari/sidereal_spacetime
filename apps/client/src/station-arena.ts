@@ -10,8 +10,10 @@ import type { DbConnection } from "@sidereal/net";
 import type { StationWatchState } from "@sidereal/render/station-cameras";
 import { DRONES, type DroneType } from "@sidereal/sim/drones";
 import { levelProgress } from "@sidereal/sim/progression";
+import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
 import {
   armouryOf,
+  canReachStationFixture,
   FIXTURE_REACH_M,
   fixtureSide,
   placeFixture,
@@ -42,7 +44,7 @@ export function openableFixtures(station: CompiledStation) {
         .filter(
           ({ kind }) => kind === "drone-console" || kind === "damage-board",
         )
-        .map((f) => placeFixture(station.plan, f)),
+        .map((f) => placeFixture(station.plan, f, station.furnish)),
       ...armouryOf(station).values(),
     ];
     fixtures.set(station, list);
@@ -55,23 +57,36 @@ export function fixtureOffer(
   station: CompiledStation,
   f: PlacedFixture,
   here: { deck: number; x: number; y: number },
+  sight?: { stationId: string; frame: DeckCollisionFrame | undefined },
 ): TipOffer {
   const side = fixtureSide(f, here.x, here.y),
     // What hangs in a rack changes, so it goes by its own name, as its window does.
     rack = stationRacks(station).get(f.id),
     name =
       rack?.name ??
-      (f.kind === "damage-board" ? "Damage board" : "Drone console");
+      (f.kind === "damage-board" ? "Damage board" : "Drone console"),
+    distanceM =
+      f.deck === here.deck
+        ? Math.hypot(side.x - here.x, side.y - here.y)
+        : Infinity,
+    wrongRoom = station.roomAt(here.deck, here.x, here.y)?.id !== f.room,
+    obstructed =
+      !!sight &&
+      distanceM <= FIXTURE_REACH_M &&
+      !canReachStationFixture(
+        sight.frame,
+        sight.stationId,
+        here,
+        f,
+        FIXTURE_REACH_M,
+      );
   return {
     id: rack ? "rack" : "open",
     verb: rack ? "rack" : "screen",
     label: actionText("Open", name),
-    distanceM:
-      f.deck === here.deck
-        ? Math.hypot(side.x - here.x, side.y - here.y)
-        : Infinity,
+    distanceM,
     reachM: FIXTURE_REACH_M,
-    blocked: station.roomAt(here.deck, here.x, here.y)?.id !== f.room,
+    blocked: wrongRoom || obstructed,
     run: {
       kind: "fixture",
       action: { id: f.id, service: rack ? "armoury" : "drones", label: name },

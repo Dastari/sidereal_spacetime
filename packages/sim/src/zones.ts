@@ -1,10 +1,13 @@
 import {
   MAP_BACKGROUNDS,
+  isProceduralFieldShape,
   systemCenter,
+  type AsteroidField,
   type MapPoint,
   type SystemMapDocument,
 } from "@sidereal/content/system-map";
 import type { MapZone, ZoneVector } from "@sidereal/content/zones";
+import { fieldWorldBounds } from "./asteroid-fields";
 import { compileZonePath } from "./zone-path";
 export const ZONE_LIMITS = { zones: 48, depth: 8, edges: 8192, history: 128 };
 export interface CompiledZone extends MapZone {
@@ -67,6 +70,27 @@ export function compileZones(doc: SystemMapDocument): CompiledZone[] {
   if (doc.zones !== undefined && !Array.isArray(doc.zones))
     throw Error("Invalid zones");
   const center = systemCenter(doc);
+  const fieldZone = (f: AsteroidField): MapZone => {
+    if (!isProceduralFieldShape(f.shape)) return f as MapZone;
+    const b = fieldWorldBounds(f, doc.bodies);
+    return {
+      id: f.id,
+      name: f.name,
+      parentId: f.parentId,
+      color: f.color,
+      backgroundId: f.backgroundId,
+      feather: f.feather,
+      priority: f.priority,
+      shape: "box",
+      x: (b.minX + b.maxX) / 2,
+      y: (b.minY + b.maxY) / 2,
+      height: (b.minH + b.maxH) / 2,
+      width: Math.max(1, b.maxX - b.minX),
+      length: Math.max(1, b.maxY - b.minY),
+      depth: Math.max(1, b.maxH - b.minH),
+      vertices: [],
+    };
+  };
   const source: MapZone[] = [
     {
       id: doc.id,
@@ -83,7 +107,7 @@ export function compileZones(doc: SystemMapDocument): CompiledZone[] {
       depth: doc.radius * 2,
       vertices: [],
     },
-    ...doc.fields,
+    ...doc.fields.map(fieldZone),
     ...(doc.zones ?? []),
   ];
   if (source.length > ZONE_LIMITS.zones)

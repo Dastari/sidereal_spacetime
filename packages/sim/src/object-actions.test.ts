@@ -207,6 +207,18 @@ describe("which object is meant", () => {
       "back",
     );
   });
+  test("higher priority near action wins over a closer locker unless the pointer is on the locker", () => {
+    const locker = at("locker", 0.3, 0);
+    const airlockPanel = at("panel:cycle", 1.1, Math.PI, { priority: 1 });
+    expect(choose([locker, airlockPanel])).toEqual({
+      id: "panel:cycle",
+      by: "near",
+    });
+    expect(choose([locker, airlockPanel], { pointer: "locker" })).toEqual({
+      id: "locker",
+      by: "pointer",
+    });
+  });
   test("a row of lockers does not flicker while one walks past", () => {
     const seen: string[] = [];
     let previous: string | undefined;

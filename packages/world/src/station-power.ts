@@ -13,10 +13,7 @@ import {
 } from "spacetimedb/server";
 import { STATION_DEFENCE } from "@sidereal/sim/station-defence";
 import type world from "./index";
-import {
-  stationServicesOf,
-  type StationServices,
-} from "@sidereal/content/station-services";
+import { stationServicesOf } from "@sidereal/content/station-services";
 import type { ShipSystemsMode } from "@sidereal/sim/ship-systems";
 import {
   changeStationPower,
@@ -72,13 +69,17 @@ const fail = (message: string): never => {
   throw new SenderError(message);
 };
 
-const nets = new WeakMap<StationServices, StationPowerNet>();
+const nets = new WeakMap<CompiledStation["plan"], StationPowerNet>();
 function netOf(station: CompiledStation): StationPowerNet | undefined {
-  const services = stationServicesOf(station.plan.id, station.plan.revision);
+  const services = stationServicesOf(
+    station.plan.id,
+    station.plan.revision,
+    station.plan.baseRevision,
+  );
   if (!services) return undefined;
-  let net = nets.get(services);
+  let net = nets.get(station.plan);
   if (!net)
-    nets.set(services, (net = compileStationPower(station.plan, services)));
+    nets.set(station.plan, (net = compileStationPower(station.plan, services)));
   return net;
 }
 const versionOf = ({ services: s }: StationPowerNet) =>

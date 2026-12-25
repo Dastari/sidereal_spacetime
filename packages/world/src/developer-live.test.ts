@@ -1,8 +1,22 @@
 /** Changing the world from developer mode (#876), against the real module. */
+import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
 import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import * as worldModule from "./index";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { stationCameras } from "@sidereal/content/station-cameras";
+import { stationServicesOf } from "@sidereal/content/station-services";
+import { parseStationPlanBlueprint } from "@sidereal/sim/station-draft";
+import { stationStructureFor } from "./station-plans";
+import { stationPower } from "./station-power";
+import { SERVICE_DEPOTS } from "@sidereal/content/star-systems";
+import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { updateShipWorldPose } from "./eva-docking";
+import { issueSocketStock } from "./ship-cargo-operator";
+import { placeCargoContainer } from "./cargo-containers";
+import { prefabOrigin, readShipPrefab } from "@sidereal/content/ship-prefab";
+import { vesselPieces } from "@sidereal/sim/vessel-edit";
 import type {
   DeveloperChange,
   DeveloperDone,
@@ -465,5 +479,826 @@ describe("stations and people", () => {
         to: { vesselId: admin.shipId, deck: 0, x: 0, y: 0 },
       }),
     ).toMatch("their own ship");
+  });
+
+  test("applies a published station revision behind writeStation with refusals, pre-confirm diff, audit, and undo", () => {
+    grant(admin, "developer.design");
+    const { id } = makeStation();
+    const host = () => db().stationPlanHost.stationId.find(id);
+    does({ do: "stage", id: id!, stage: "public" });
+
+    // Publish a Keystone station draft (Dev rev 1 = 1_000_001)
+    const draftId = randomUUID();
+    const wharf = KEYSTONE_PLAN.rooms.find((r) => r.id === "wharf")!;
+    const cx = Math.floor((wharf.rect[0] + wharf.rect[2]) / 2);
+    const cy = Math.floor((wharf.rect[1] + wharf.rect[3]) / 2);
+    run(admin.session, (ctx) =>
+      worldModule.developerDraftChange(ctx, {
+        draftId,
+        operationId: "draft-open-" + String(++operations),
+        expectedRevision: 0n,
+        changeJson: JSON.stringify({
+          do: "open",
+          kind: "station",
+          name: "Keystone Update",
+          design: KEYSTONE_PLAN.id,
+        }),
+      }),
+    );
+    run(admin.session, (ctx) =>
+      worldModule.developerDraftChange(ctx, {
+        draftId,
+        operationId: "draft-edit-" + String(++operations),
+        expectedRevision: 1n,
+        changeJson: JSON.stringify({
+          do: "edit",
+          commands: [
+            {
+              do: "set-room",
+              id: "wharf",
+              patch: { name: "The Main Wharf", glassMode: "open" },
+            },
+            {
+              do: "add-fixture",
+              fixture: {
+                id: "sign-world-apply",
+                wing: wharf.wing,
+                deck: wharf.deck,
+                room: wharf.id,
+                kind: "sign",
+                at: [cx, cy],
+                rotationDeg: 0,
+                text: "MAIN WHARF",
+              },
+            },
+          ],
+        }),
+      }),
+    );
+    run(admin.session, (ctx) =>
+      worldModule.developerDraftChange(ctx, {
+        draftId,
+        operationId: "draft-pub-" + String(++operations),
+        expectedRevision: 2n,
+        changeJson: JSON.stringify({ do: "publish" }),
+      }),
+    );
+
+    // Published revision is listed in World station designs, while live station is still on rev 1
+    const designs = readDeveloperAnswer(
+      worldModule.developerDesigns(asked(admin), {}),
+    ) as { station: Array<{ id: string; name: string }> };
+    const pubDesign = designs.station.find((s) => s.id === "keystone@1000001");
+    expect(pubDesign?.name).toBe("Keystone (Dev rev 1)");
+    expect(host().planRevision).toBe(1);
+
+    const applyChange: DeveloperChange = {
+      do: "design",
+      kind: "station",
+      id: id!,
+      design: "keystone@1000001",
+    };
+
+    // 1. Refused for a non-developer without developer.edit
+    expect(() => plan(applyChange, player)).toThrow(
+      "Developer access required",
+    );
+
+    // 2. Refused while someone is aboard the station
+    const wing = KEYSTONE_PLAN.wings.find((w) => w.id === wharf.wing)!;
+    const turn = (wing.angleDeg * Math.PI) / 180;
+    const aboard = does({
+      do: "stand",
+      id: player.characterId,
+      to: {
+        vesselId: id!,
+        deck: wharf.deck,
+        x: wing.origin[0] + Math.cos(turn) * cx - Math.sin(turn) * cy,
+        y: wing.origin[1] + Math.sin(turn) * cx + Math.cos(turn) * cy,
+      },
+    });
+    expect(refused(applyChange)).toMatch("Player");
+    undo(aboard.operationId);
+
+    // 3. Refused while a berth is taken
+    const berth = KEYSTONE_PLAN.berths[0]!;
+    db().stationBerthClaim.insert({
+      shipId: player.shipId,
+      stationId: id!,
+      berthKey: `${id!}/${berth.id}`,
+      berthId: berth.id,
+      wantedBerthId: berth.id,
+      entryId: "",
+      kind: berth.kind,
+      characterId: player.characterId,
+      phase: "clamped",
+      collarM: 0,
+      shiftM: 0,
+      fromX: 0,
+      fromY: 0,
+      fromVx: 0,
+      fromVy: 0,
+      fromHeading: 0,
+      fromOmega: 0,
+      toX: 0,
+      toY: 0,
+      toHeading: 0,
+      moveSeconds: 0,
+      collarOut: true,
+      doorOpened: false,
+      queuedMicros: 1n,
+      phaseMicros: 1n,
+      expiresMicros: FOREVER,
+      revision: 1n,
+    });
+    expect(refused(applyChange)).toMatch("docked");
+    // Once let go, a ship that is still near keeps nobody from moving the station.
+    db().stationBerthClaim.shipId.update({
+      ...db().stationBerthClaim.shipId.find(player.shipId)!,
+      phase: "departing",
+    });
+
+    // 4. Refused while a production line is installed on the station
+    db().factoryLine.insert({
+      id: "line-block-test",
+      instanceId: id!,
+      deckId: "deck-2",
+      designId: "smelter",
+      name: "Test line",
+      x: 0,
+      y: 0,
+      layoutJson: "{}",
+      createdMicros: 1n,
+    });
+    expect(refused(applyChange)).toMatch("production lines");
+    db().factoryLine.id.delete("line-block-test");
+    db().stationBerthClaim.shipId.delete(player.shipId);
+
+    // 5. Clear station: pre-confirm plan lists exact changes + public warning
+    const preview = plan(applyChange);
+    expect(preview.blocked).toBeUndefined();
+    expect(preview.lines.join("\n")).toContain("Dev rev 1");
+    expect(preview.lines.join("\n")).toContain("The Main Wharf");
+    expect(preview.lines.join("\n")).toContain("MAIN WHARF");
+    expect(preview.warnings.length).toBeGreaterThan(0);
+
+    // 6. Apply revision: updates live stationPlanHost, writes audit record, resolves new layout
+    const applied = does(applyChange);
+    expect(host().planRevision).toBe(1_000_001);
+    const compiled = stationStructureFor(db(), host());
+    expect(compiled?.plan.rooms.find((r) => r.id === "wharf")?.name).toBe(
+      "The Main Wharf",
+    );
+    expect(
+      compiled?.plan.fixtures.some((f) => f.id === "sign-world-apply"),
+    ).toBe(true);
+    expect(compiled?.furnish).toBeDefined();
+    expect(
+      stationServicesOf("keystone", 1_000_001, compiled?.plan.baseRevision),
+    ).toBeDefined();
+    expect(
+      stationCameras("keystone", 1_000_001, compiled?.plan.baseRevision).length,
+    ).toBeGreaterThan(0);
+    // Power queries work seamlessly on the published revision.
+    expect(stationPower({ db: db() } as any, id!).room("wharf").level).toBe(
+      "mains",
+    );
+
+    // 6b. One-time publishedStationPlan delivery:
+    // Visible public station is delivered to a normal player (no developer grants).
+    const playerCanonical = worldModule.publishedStationPlan(asked(player), {
+      planId: "keystone",
+      planRevision: 1_000_001,
+    });
+    expect(playerCanonical.length).toBeGreaterThan(0);
+    const parsedForPlayer = parseStationPlanBlueprint(playerCanonical);
+    expect(parsedForPlayer.revision).toBe(1_000_001);
+    expect(parsedForPlayer.baseRevision).toBe(1);
+    expect(parsedForPlayer.rooms.find((r) => r.id === "wharf")?.name).toBe(
+      "The Main Wharf",
+    );
+    // Shipped revision 1 is never served over the published-plan procedure.
+    expect(
+      worldModule.publishedStationPlan(asked(player), {
+        planId: "keystone",
+        planRevision: 1,
+      }),
+    ).toBe("");
+    // Hidden ("off") station is NOT delivered to a normal player, but IS delivered to a developer.
+    const rowNow = host();
+    db().stationPlanHost.stationId.update({ ...rowNow, stage: "off" });
+    expect(
+      worldModule.publishedStationPlan(asked(player), {
+        planId: "keystone",
+        planRevision: 1_000_001,
+      }),
+    ).toBe("");
+    expect(
+      worldModule.publishedStationPlan(asked(admin), {
+        planId: "keystone",
+        planRevision: 1_000_001,
+      }),
+    ).toBe(playerCanonical);
+    db().stationPlanHost.stationId.update({ ...rowNow, stage: "public" });
+
+    const auditRow = db().shipOperatorOperation.operationId.find(
+      applied.operationId,
+    );
+    expect(auditRow).toBeTruthy();
+    expect(auditRow.kind).toBe("developer-live");
+
+    // 7. Undo reverts cleanly back to Shipped rev 1 via writeStation with its own audit record
+    undo(applied.operationId);
+    expect(host().planRevision).toBe(1);
+    expect(
+      stationStructureFor(db(), host())?.plan.rooms.find(
+        (r) => r.id === "wharf",
+      )?.name,
+    ).toBe("The Wharf");
+    expect(history()[0]?.undoes).toBe(applied.operationId);
+  });
+});
+
+describe("apply published developer:vessel design to a live ship", () => {
+  const publishVesselDraft = (
+    sourceDesign: string,
+    commands: readonly unknown[],
+    name = "Wren Update",
+  ) => {
+    const draftId = randomUUID();
+    run(admin.session, (ctx) =>
+      worldModule.developerDraftChange(ctx, {
+        draftId,
+        operationId: "v-open-" + String(++operations),
+        expectedRevision: 0n,
+        changeJson: JSON.stringify({
+          do: "open",
+          kind: "vessel",
+          name,
+          design: sourceDesign,
+        }),
+      }),
+    );
+    run(admin.session, (ctx) =>
+      worldModule.developerDraftChange(ctx, {
+        draftId,
+        operationId: "v-edit-" + String(++operations),
+        expectedRevision: 1n,
+        changeJson: JSON.stringify({
+          do: "edit",
+          commands,
+        }),
+      }),
+    );
+    run(admin.session, (ctx) =>
+      worldModule.developerDraftChange(ctx, {
+        draftId,
+        operationId: "v-pub-" + String(++operations),
+        expectedRevision: 2n,
+        changeJson: JSON.stringify({ do: "publish" }),
+      }),
+    );
+    const bps = [...db().constructionBlueprint.iter()]
+      .filter(
+        (b: { workspaceId: string }) => b.workspaceId === "developer:vessel",
+      )
+      .sort((a: { sourceRevision: bigint }, b: { sourceRevision: bigint }) =>
+        a.sourceRevision < b.sourceRevision ? 1 : -1,
+      );
+    return `bp:${bps[0]!.id}`;
+  };
+
+  test("refuses while flying, jumping, docked/passing through, or while build, repair, fuel, or cargo jobs run", () => {
+    grant(admin, "developer.design");
+    // Switch admin's ship to fed.s.wren-plan so it carries an editable prefab document
+    does({
+      do: "design",
+      kind: "ship",
+      id: admin.shipId,
+      design: "fed.s.wren-plan",
+    });
+    const bpDesign = publishVesselDraft("fed.s.wren-plan", [
+      { do: "move", id: "chair-a", at: [5.4, 0.4] },
+    ]);
+    const liveRev = Number(
+      db().constructionInstance.id.find(admin.shipId).revision,
+    );
+    const applyReq: DeveloperChange = {
+      do: "design",
+      kind: "ship",
+      id: admin.shipId,
+      design: bpDesign,
+      expectedRevision: liveRev,
+    };
+
+    // Published design is listed in developerDesigns
+    const listed = readDeveloperAnswer(
+      worldModule.developerDesigns(asked(admin), {}),
+    ) as { ship: Array<{ id: string; name: string }> };
+    expect(listed.ship.some((s) => s.id === bpDesign)).toBe(true);
+
+    // 1. Stale expectedRevision refused
+    expect(refused({ ...applyReq, expectedRevision: liveRev + 99 })).toMatch(
+      "expected revision",
+    );
+
+    // 2. Moving / turning refused
+    const origMotion = { ...shipMotionOf<any>(db(), admin.shipId) };
+    run(admin.session, (ctx) =>
+      updateShipWorldPose(
+        ctx,
+        ctx.db.shipWorldMotion.shipId.find(admin.shipId)!,
+        {
+          x: origMotion.x,
+          y: origMotion.y,
+          heading: origMotion.heading,
+          vx: 12,
+          vy: 0,
+          omega: 0,
+        },
+      ),
+    );
+    expect(refused(applyReq)).toMatch("moving");
+    run(admin.session, (ctx) =>
+      updateShipWorldPose(
+        ctx,
+        ctx.db.shipWorldMotion.shipId.find(admin.shipId)!,
+        {
+          x: origMotion.x,
+          y: origMotion.y,
+          heading: origMotion.heading,
+          vx: 0,
+          vy: 0,
+          omega: 0,
+        },
+      ),
+    );
+
+    // 3. Active jump sequence refused
+    db().shipJumpDrive.insert({
+      shipId: admin.shipId,
+      installed: true,
+      tankSize: "medium",
+      tankCapacityL: 140,
+      fuelL: 140,
+      phase: "charging",
+      phaseStartedAtMicros: 1n,
+      phaseDurationMicros: 10n,
+      lastSteppedMicros: 1n,
+      cooldownUntilMicros: 0n,
+      sequenceId: 1n,
+      activePilotCharacterId: admin.characterId,
+      originSystemId: systemId,
+      targetSystemId: systemId,
+      targetX: 0,
+      targetY: 0,
+      targetName: "",
+      arrivalX: 0,
+      arrivalY: 0,
+      arrivalHeading: 0,
+      energyChargedMJ: 0,
+      energyRequiredMJ: 100,
+      powerAvailableKw: 100,
+      fuelPlannedL: 10,
+      reasonCode: "",
+      revision: 1n,
+    });
+    expect(refused(applyReq)).toMatch("jump");
+    db().shipJumpDrive.shipId.delete(admin.shipId);
+
+    // 4. Active hatch traversal refused
+    db().constructionTraversal.insert({
+      characterId: admin.characterId,
+      id: "trav-1",
+      owner: admin.session.identity,
+      instanceId: admin.shipId,
+      linkId: "link-1",
+      visitId: "visit-1",
+      sourceDeckId: "deck-0",
+      destinationDeckId: "deck-0",
+      instanceRevision: 1n,
+      linkRevision: 1n,
+      revision: 1n,
+      locationRevision: 1n,
+      stateJson: "{}",
+      acceptedX: 0,
+      acceptedY: 0,
+      acceptedZ: 0,
+      phase: "moving",
+      interruption: "",
+      lastTick: 1n,
+    });
+    expect(refused(applyReq)).toMatch("passing through");
+    db().constructionTraversal.characterId.delete(admin.characterId);
+
+    // 5. Active airlock cycle refused
+    db().evaAirlockCycle.insert({
+      characterId: admin.characterId,
+      lockKey: `${admin.shipId}:entry-1`,
+      owner: admin.session.identity,
+      shipId: admin.shipId,
+      airlockId: "entry-1",
+      direction: "out",
+      startedMicros: 1n,
+      endsMicros: 100n,
+    });
+    expect(refused(applyReq)).toMatch("airlock");
+    db().evaAirlockCycle.characterId.delete(admin.characterId);
+
+    // 6. Active ship build queue job refused
+    db().shipBuildQueue.insert({
+      shipId: admin.shipId,
+      characterId: admin.characterId,
+      stationId: "",
+      operationId: "build-q-1",
+      droneTier: "small",
+      droneCount: 2,
+      targetDocumentJson: "{}",
+      stepsJson: "[]",
+      currentStep: 0,
+      stepStartedMicros: 1n,
+      stepFinishesMicros: 100n,
+      workSecondsUsed: 0,
+      reservedJson: "{}",
+      spentJson: "{}",
+      craftedJson: "[]",
+      status: "active",
+      statusReason: "",
+      materialsRevision: 1,
+      createdMicros: 1n,
+      revision: 1n,
+    });
+    expect(refused(applyReq)).toMatch("build job");
+    db().shipBuildQueue.shipId.delete(admin.shipId);
+
+    // 7. Active repair bay job refused
+    db().shipRepairBay.insert({
+      deviceId: "repair-bay-1",
+      shipId: admin.shipId,
+      mountId: "mount-1",
+      enabled: true,
+      revision: 1n,
+      stateJson: JSON.stringify({
+        stock: {},
+        bench: { facility: "fabricator_sm" },
+      }),
+    });
+    expect(refused(applyReq)).toMatch("repair job");
+    db().shipRepairBay.deviceId.delete("repair-bay-1");
+
+    // 8. Active depot refuelling refused
+    const depot = SERVICE_DEPOTS[systemId];
+    if (depot) {
+      run(admin.session, (ctx) =>
+        updateShipWorldPose(
+          ctx,
+          ctx.db.shipWorldMotion.shipId.find(admin.shipId)!,
+          {
+            x: depot.x,
+            y: depot.y,
+            heading: 0,
+            vx: 0,
+            vy: 0,
+            omega: 0,
+          },
+        ),
+      );
+      db().shipPropellant.insert({
+        id: "tank-refuel-test",
+        shipId: admin.shipId,
+        capacityL: 100,
+        remainingL: 20,
+      });
+      expect(refused(applyReq)).toMatch("fuel");
+      db().shipPropellant.id.delete("tank-refuel-test");
+      run(admin.session, (ctx) =>
+        updateShipWorldPose(
+          ctx,
+          ctx.db.shipWorldMotion.shipId.find(admin.shipId)!,
+          {
+            x: origMotion.x,
+            y: origMotion.y,
+            heading: origMotion.heading,
+            vx: 0,
+            vy: 0,
+            omega: 0,
+          },
+        ),
+      );
+    }
+
+    // 9. Active cargo transfer job refused
+    db().stationCargoRelease.insert({
+      containerId: "crate-job-1",
+      stationId: "keystone-1",
+      bayId: "bay-1",
+      shipId: admin.shipId,
+      owner: admin.session.identity,
+      load: false,
+      note: "",
+      queuedMicros: 1n,
+      revision: 1n,
+    });
+    expect(refused(applyReq)).toMatch("cargo transfer");
+    db().stationCargoRelease.containerId.delete("crate-job-1");
+  });
+
+  test("preserves item, crate, and fitting IDs; refuses unplaced entries until explicitly resolved; restores exact state on undo and refuses stale undo", () => {
+    grant(admin, "developer.design");
+    // Ensure admin's ship uses editable fed.s.wren-plan
+    does({
+      do: "design",
+      kind: "ship",
+      id: admin.shipId,
+      design: "fed.s.wren-plan",
+    });
+
+    // Snapshot neighbouring player ship so we prove it stays completely untouched
+    const neighbourBefore = rowsOf(player.shipId);
+    const neighbourCharBefore = {
+      ...db().character.id.find(player.characterId),
+    };
+
+    const catalog = defaultPrefabComponentCatalog();
+    const rawInst = JSON.parse(
+      db().constructionInstance.id.find(admin.shipId).documentJson,
+    ) as { prefab: { document: unknown } };
+    const binding = { doc: readShipPrefab(rawInst.prefab.document) };
+    const sockets = prefabCargoSockets(binding.doc, 0, catalog);
+    expect(sockets.length).toBeGreaterThanOrEqual(1);
+
+    // Stock an item into the first storage socket so we can verify its exact UUID is preserved
+    let stockedContainerId = "";
+    world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+      stockedContainerId = issueSocketStock(
+        ctx,
+        admin.shipId,
+        sockets[0]!.key,
+        "Hold Storage",
+        JSON.stringify(["medkit"]),
+      );
+    });
+    const stockedItems = [
+      ...db().inventoryItem.by_container.filter(stockedContainerId),
+    ];
+    expect(stockedItems).toHaveLength(1);
+    const preservedItemId = stockedItems[0]!.id as string;
+
+    // Place a floor crate on the deck so we verify crate UUID preservation
+    const deckId = [
+      ...db().constructionDeck.by_instance.filter(admin.shipId),
+    ][0]!.id as string;
+    const adminRow = db().character.id.find(admin.characterId);
+    let cratePlaced = false;
+    for (let gx = 4; gx <= 12 && !cratePlaced; gx++) {
+      for (let gy = -4; gy <= 3 && !cratePlaced; gy++) {
+        try {
+          run(admin.session, (ctx) =>
+            placeCargoContainer(ctx, {
+              operationId: "crate-" + gx + "-" + gy,
+              shipId: admin.shipId,
+              deckId,
+              sizeClass: "small",
+              x: gx,
+              y: gy,
+              quarterTurns: 0,
+              label: "Supply Crate",
+              expectedRevision: 0n,
+            }),
+          );
+          cratePlaced = true;
+        } catch {
+          // Try next grid cell
+        }
+      }
+    }
+    const cratesBefore = [
+      ...db().shipCargoContainer.by_ship.filter(admin.shipId),
+    ];
+    const preservedCrateId = cratesBefore[0]?.id as string | undefined;
+
+    // Record fitting IDs & helm ID before apply
+    const fittingsBefore = new Map(
+      [...db().constructionFlightFitting.by_ship.filter(admin.shipId)].map(
+        (f: { sourceDeviceId: string; id: string }) => [f.sourceDeviceId, f.id],
+      ),
+    );
+    const helmIdBefore = db().station.shipId.find(admin.shipId)!.id as string;
+    const shaBefore = db().constructionInstance.id.find(admin.shipId)
+      .blueprintSha256 as string;
+
+    // 1. Clean edit: move chair-a (nothing removed, nothing blocked) -> applies with zero unplaced
+    const bpClean = publishVesselDraft(
+      "fed.s.wren-plan",
+      [{ do: "move", id: "chair-a", at: [5.4, 0.4] }],
+      "Wren Clean Rev 1",
+    );
+    const rev1 = Number(
+      db().constructionInstance.id.find(admin.shipId).revision,
+    );
+    const cleanPlan = plan({
+      do: "design",
+      kind: "ship",
+      id: admin.shipId,
+      design: bpClean,
+      expectedRevision: rev1,
+    });
+    expect(cleanPlan.blocked).toBeUndefined();
+    expect(cleanPlan.unplaced).toBeUndefined();
+
+    const appliedClean = does({
+      do: "design",
+      kind: "ship",
+      id: admin.shipId,
+      design: bpClean,
+      expectedRevision: rev1,
+    });
+
+    // Every matching fitting ID, helm ID, container ID, item ID, and crate ID is preserved!
+    expect(db().station.shipId.find(admin.shipId)!.id).toBe(helmIdBefore);
+    for (const [src, fid] of fittingsBefore) {
+      const nowFit = [
+        ...db().constructionFlightFitting.by_ship.filter(admin.shipId),
+      ].find((f: { sourceDeviceId: string }) => f.sourceDeviceId === src);
+      expect(nowFit?.id).toBe(fid);
+    }
+    expect(db().inventoryContainer.id.find(stockedContainerId)).toBeTruthy();
+    expect(db().inventoryItem.id.find(preservedItemId)).toBeTruthy();
+    if (preservedCrateId) {
+      expect(db().shipCargoContainer.id.find(preservedCrateId)).toBeTruthy();
+    }
+    // Crew stayed at exact coordinates (walkable in new design)
+    expect(db().character.id.find(admin.characterId)).toMatchObject({
+      localX: adminRow.localX,
+      localY: adminRow.localY,
+    });
+    // Neighbouring ship & player completely untouched!
+    expect(rowsOf(player.shipId)).toEqual(neighbourBefore);
+    expect(db().character.id.find(player.characterId)).toEqual(
+      neighbourCharBefore,
+    );
+
+    // 2. Undo restores exact prior blueprint & IDs
+    const undoneClean = undo(appliedClean.operationId);
+    expect(
+      db().constructionInstance.id.find(admin.shipId).blueprintSha256,
+    ).toBe(shaBefore);
+    expect(db().inventoryItem.id.find(preservedItemId)).toBeTruthy();
+    expect(db().station.shipId.find(admin.shipId)!.id).toBe(helmIdBefore);
+
+    // 3. Stale undo refusal: if ship changes again after an apply, undoing the earlier apply is refused
+    const rev2 = Number(
+      db().constructionInstance.id.find(admin.shipId).revision,
+    );
+    const firstApply = does({
+      do: "design",
+      kind: "ship",
+      id: admin.shipId,
+      design: bpClean,
+      expectedRevision: rev2,
+    });
+    const bpSecond = publishVesselDraft(
+      "fed.s.wren-plan",
+      [{ do: "move", id: "chair-a", at: [5.2, 0.2] }],
+      "Wren Clean Rev 2",
+    );
+    does({
+      do: "design",
+      kind: "ship",
+      id: admin.shipId,
+      design: bpSecond,
+    });
+    expect(
+      refused({ do: "undo", operationId: firstApply.operationId }),
+    ).toMatch("changed since then");
+
+    // 4. Removed fitting + removed storage cabinet with item + crew standing where a piece stands
+    const removableMount = binding.doc.mounts.find((m) => m.id === "boost");
+    expect(removableMount).toBeDefined();
+    const removedFitEntry = [...fittingsBefore.entries()].find(([src]) =>
+      src.includes("boost"),
+    );
+    expect(removedFitEntry).toBeDefined();
+    const removedFitId = removedFitEntry![1];
+
+    // Stock a second locker (`locker-b`) so we test removing a stocked locker
+    const [ox, oy] = prefabOrigin(binding.doc);
+    const lockerBPiece = vesselPieces(binding.doc, catalog).find(
+      (p) => p.id === "locker-b",
+    )!;
+    const lockerBMid: [number, number] = [
+      (lockerBPiece.rect[0] + lockerBPiece.rect[2]) / 2,
+      (lockerBPiece.rect[1] + lockerBPiece.rect[3]) / 2,
+    ];
+    const lockerBSocket = sockets.find((s) => {
+      const px = ox + s.centreM[1];
+      const py = oy - s.centreM[0];
+      return Math.hypot(px - lockerBMid[0], py - lockerBMid[1]) < 0.05;
+    });
+    expect(lockerBSocket).toBeDefined();
+    let lockerBItemId = "";
+    if (lockerBSocket) {
+      let lockerBCid = "";
+      world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+        lockerBCid = issueSocketStock(
+          ctx,
+          admin.shipId,
+          lockerBSocket.key,
+          "Aft Locker",
+          JSON.stringify(["medkit"]),
+        );
+      });
+      lockerBItemId = [
+        ...db().inventoryItem.by_container.filter(lockerBCid),
+      ][0]!.id as string;
+    }
+
+    // Stand admin right on the spot where `table` will move ([6, 0.3]) -> ship-local [-(0.3 - oy), 6 - ox]
+    const blockedSpot: [number, number] = [-(0.3 - oy), 6 - ox];
+    run(admin.session, (ctx) => {
+      const c = ctx.db.character.id.find(admin.characterId)!;
+      ctx.db.character.id.update({
+        ...c,
+        localX: blockedSpot[0],
+        localY: blockedSpot[1],
+      });
+    });
+
+    const bpRemoved = publishVesselDraft(
+      "fed.s.wren-plan",
+      [
+        { do: "move", id: "table", at: [6, 0.3] },
+        { do: "remove", id: removableMount!.id },
+        ...(lockerBSocket ? [{ do: "remove", id: "locker-b" }] : []),
+      ],
+      "Wren Removed Mount And Locker",
+    );
+    const revNow = Number(
+      db().constructionInstance.id.find(admin.shipId).revision,
+    );
+    const blockedPlan = plan({
+      do: "design",
+      kind: "ship",
+      id: admin.shipId,
+      design: bpRemoved,
+      expectedRevision: revNow,
+    });
+    expect(blockedPlan.blocked).toBeDefined();
+    expect(blockedPlan.unplaced?.some((u) => u.kind === "crew")).toBe(true);
+    expect(blockedPlan.unplaced?.some((u) => u.kind === "fitting")).toBe(true);
+    if (lockerBItemId) {
+      expect(
+        blockedPlan.unplaced?.some(
+          (u) => u.kind === "item" && u.id === lockerBItemId,
+        ),
+      ).toBe(true);
+    }
+    expect(
+      refused({
+        do: "design",
+        kind: "ship",
+        id: admin.shipId,
+        design: bpRemoved,
+        expectedRevision: revNow,
+      }),
+    ).toBeDefined();
+
+    // Resolve every unplaced entry explicitly (move crew to spawn, move item to surviving storage, uninstall fitting)
+    const placements = Object.fromEntries(
+      (blockedPlan.unplaced ?? []).map((u) => [
+        u.key,
+        u.kind === "item" &&
+        u.options.some((o) => o.value === "move-to-storage")
+          ? "move-to-storage"
+          : u.options[0]!.value,
+      ]),
+    );
+    const appliedRemoved = does({
+      do: "design",
+      kind: "ship",
+      id: admin.shipId,
+      design: bpRemoved,
+      expectedRevision: revNow,
+      placements,
+    });
+
+    // Crew moved safely to spawn; removed fitting uninstalled; item from removed locker kept its exact UUID!
+    const movedChar = db().character.id.find(admin.characterId);
+    expect([movedChar.localX, movedChar.localY]).not.toEqual(blockedSpot);
+    expect(db().constructionFlightFitting.id.find(removedFitId)).toBeFalsy();
+    if (lockerBItemId) {
+      const relocatedItem = db().inventoryItem.id.find(lockerBItemId);
+      expect(relocatedItem).toBeTruthy();
+      expect(relocatedItem.containerId).not.toBe("");
+    }
+
+    // Undo restores the removed fitting UUID, exact crew spot, and original locker!
+    undo(appliedRemoved.operationId);
+    expect(db().constructionFlightFitting.id.find(removedFitId)).toBeTruthy();
+    expect(db().character.id.find(admin.characterId)).toMatchObject({
+      localX: blockedSpot[0],
+      localY: blockedSpot[1],
+    });
+    void undoneClean;
   });
 });

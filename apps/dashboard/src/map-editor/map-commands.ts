@@ -1,9 +1,12 @@
 import {
   moveMapBody,
   mapBodyRole,
+  type AsteroidField,
   type SystemMapDocument,
 } from "@sidereal/content/system-map";
-export const mapZones = (doc: SystemMapDocument) => [
+import type { MapZone } from "@sidereal/content/zones";
+export type MapZoneLike = MapZone | AsteroidField;
+export const mapZones = (doc: SystemMapDocument): MapZoneLike[] => [
   ...doc.fields,
   ...(doc.zones ?? []),
 ];
@@ -57,7 +60,7 @@ export function duplicateMapSelection(
         .filter((z) => selected.has(z.id))
         .map((z) => [z.id, allocate()]),
     );
-  for (const list of [doc.fields, doc.zones ?? (doc.zones = [])])
+  const cloneInto = <T extends MapZoneLike>(list: T[]) => {
     for (const source of [...list])
       if (remap.has(source.id)) {
         const copy = structuredClone(source);
@@ -67,8 +70,11 @@ export function duplicateMapSelection(
         copy.y += offset;
         if (copy.parentId)
           copy.parentId = remap.get(copy.parentId) ?? copy.parentId;
-        list.push(copy as (typeof list)[number] & (typeof doc.fields)[number]);
+        list.push(copy);
       }
+  };
+  cloneInto(doc.fields);
+  cloneInto(doc.zones ?? (doc.zones = []));
   return [...remap.values()];
 }
 export function deleteMapSelection(

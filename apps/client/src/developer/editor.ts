@@ -78,6 +78,7 @@ export interface DeveloperEditorHost {
         readonly name: string;
         readonly design: string;
         readonly stage?: string;
+        readonly revision?: number;
       })
     | undefined;
   /** The vessel whose rooms are open, and the deck that is shown. */
@@ -112,7 +113,7 @@ const words = (error: unknown) =>
 interface Looking {
   readonly title: string;
   readonly accept: string;
-  readonly change: DeveloperChange;
+  change: DeveloperChange;
   plan?: DeveloperPlan;
   pending?: boolean;
 }
@@ -396,7 +397,10 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
     run: (kind: VesselKind, design: Design) => void,
   ) => {
     try {
-      designs ??= await host.ask((c) => c.designs());
+      const fresh = await host.ask<
+        Readonly<Record<VesselKind, readonly Design[]>>
+      >((c) => c.designs());
+      if (fresh) designs = fresh;
       const known = designs;
       if (!known) return;
       host.choose(
@@ -442,18 +446,31 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
       moveTool,
       {
         id: "design",
-        label: "Change the design",
+        label:
+          kind === "station" ? "Apply station revision" : "Change the design",
         icon: iconPainter("wrench"),
         priority: 3,
         action: () =>
           void pickDesign(
-            `Another design for ${at.name}`,
+            kind === "station"
+              ? `Station revision for ${at.name}`
+              : `Another design for ${at.name}`,
             [kind],
             (_, d) =>
               void begin(
-                { do: "design", kind, id, design: d.id },
-                `Change ${at.name} to ${d.name}?`,
-                "Change the design",
+                {
+                  do: "design",
+                  kind,
+                  id,
+                  design: d.id,
+                  ...(at.revision && at.revision > 0
+                    ? { expectedRevision: at.revision }
+                    : {}),
+                },
+                kind === "station"
+                  ? `Apply ${d.name} to ${at.name}?`
+                  : `Change ${at.name} to ${d.name}?`,
+                kind === "station" ? "Apply revision" : "Change the design",
                 true,
               ),
           ),
@@ -702,6 +719,25 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
           acceptLabel: looking.accept,
           removes: looking.change.do === "remove",
           ...{ plan: looking.plan, pending: looking.pending },
+          placements:
+            looking.change.do === "design"
+              ? looking.change.placements
+              : undefined,
+          onPickPlacement:
+            looking.change.do === "design"
+              ? (key, value) => {
+                  if (!looking || looking.change.do !== "design") return;
+                  looking.change = {
+                    ...looking.change,
+                    placements: {
+                      ...looking.change.placements,
+                      [key]: value as
+                        "move-to-spawn" | "move-to-storage" | "remove",
+                    },
+                  };
+                  void again();
+                }
+              : undefined,
           accept: () => void agree(),
           again: () => void again(),
           closed: () => {

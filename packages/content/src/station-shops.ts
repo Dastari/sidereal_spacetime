@@ -12,6 +12,7 @@ import {
 import { STUDY_RP_WEARABLES } from "./crew-study-equipment";
 import { ARSENAL_PARTS } from "./crew-arsenal";
 import { type ChitFaction, chitPrice, chitsOf, CREDITS } from "./currencies";
+import { isDroneItemId } from "./drone-rules";
 import { type ItemQuality, QUALITY_PRICE, uniqueQuality } from "./item-rolls";
 import { rollModel } from "./roll-models";
 import { provision } from "./provisions";
@@ -112,9 +113,10 @@ export interface StationShop {
   service?: "freight";
 }
 export type ItemLevelSource = (definitionId: string) => number | undefined;
-/** Shops sell a weapon or armour piece at the lowest level its model is made at. Other goods have
- * no level. */
-export const itemLevelOf: ItemLevelSource = (id) => rollModel(id)?.firstLevel;
+/** Shops sell a weapon, armour piece, or utility drone at the lowest level its model is made at.
+ * Other goods have no level. */
+export const itemLevelOf: ItemLevelSource = (id) =>
+  rollModel(id)?.firstLevel ?? (isDroneItemId(id) ? 1 : undefined);
 
 /** Glasses, scarves, headsets: worn on the head for looks. */
 const HEADWEAR = new Set(STUDY_RP_WEARABLES.map((w) => w.id));
@@ -181,7 +183,8 @@ export function shopGoods(d: InventoryDefinition): ShopGoods | undefined {
   const eatable = provision(d.id);
   if (eatable) return eatable.kind;
   if (SHIP_AMMO.has(d.id)) return "ship-ammo";
-  if (REPAIR_STOCK_ITEM_IDS.includes(d.id)) return "repair";
+  if (REPAIR_STOCK_ITEM_IDS.includes(d.id) || isDroneItemId(d.id))
+    return "repair";
   if (AMMO_ITEM_IDS.includes(d.id) || d.id === "power-cell") return "ammo";
   if (silencerItem(d.id)) return "gun-part";
   if (shipCoverItem(d.id)) return "ship-cover";
@@ -217,6 +220,7 @@ const FIXED_PRICE: Readonly<Record<string, number>> = {
   medgun: 380,
   "resource-canister": 60,
   "patch-kit": 45,
+  "repair-drone": 180,
   ...Object.fromEntries(
     [...SILENCERS, ...SHIP_COVERS].map(({ id, price }) => [id, price]),
   ),
@@ -747,7 +751,10 @@ export function buildShopOffers(
       return (rule.qualities ?? SHOP_QUALITIES)
         .filter((q) => {
           const ware = wareKey({ definitionId: d.id, quality: q });
-          if (seen.has(ware) || (q !== "common" && !rollModel(d.id)))
+          if (
+            seen.has(ware) ||
+            (q !== "common" && !rollModel(d.id) && !isDroneItemId(d.id))
+          )
             return false;
           seen.add(ware);
           return true;

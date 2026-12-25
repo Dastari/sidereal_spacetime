@@ -6,6 +6,7 @@
 import { mountCanvasOverlay } from "@sidereal/canvas-ui/canvas-overlay";
 import {
   createDeveloperCanvas,
+  createDeveloperNameDialog,
   createDeveloperScreen,
   drawDeveloperMarkers,
   type DeveloperBarProps,
@@ -32,6 +33,7 @@ import type {
 import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
+import { hasStationPlan } from "@sidereal/sim/station-structure";
 import {
   chooseAnchor,
   roomsInSight,
@@ -47,6 +49,7 @@ import type {
   SearchAnswer,
   VesselAnswer,
 } from "./answers";
+import type { Scene } from "@sidereal/scripting/rules";
 import { createDefinitionsRoom, type DefinitionCalls } from "./definitions";
 import { createStoriesRoom, type LiveRuleTrace } from "./stories";
 import { gameItemSources } from "./sources";
@@ -126,8 +129,17 @@ export interface DeveloperHost {
   readonly changed: (what: "scene" | "place") => void;
   /** Switches the remote-ships/bodies store shown by the renderer (empty while on the 3D ship bench). */
   readonly showStore?: (store: SharedWorldStore | undefined) => void;
+  /** Shows or hides the game HUD overlay (e.g. while testing a draft scene locally in the world). */
+  readonly hudVisible?: (visible: boolean) => void;
+  /** Runs a local-only draft scene in the real 3D game world and calls `onDone` when finished or skipped. */
+  readonly tryScene?: (scene: Scene, onDone: () => void) => void;
   /** Optional live rule traces for the Stories room. */
   readonly traces?: () => readonly LiveRuleTrace[];
+  /** Fetches any published station plans referenced by developer look results. */
+  readonly syncStationPlans?: (
+    stations: readonly { planId: string; planRevision: number }[],
+    onLoaded: () => void,
+  ) => void;
   readonly closed: (message?: string) => void;
 }
 
@@ -194,6 +206,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     aboard = new Map<string, readonly Found[]>();
   const me = host.character();
   let closed = false,
+    tryingScene = false,
     systemId = me?.systemId ?? "",
     look: LookAnswer | undefined,
     still_: Pick<LookAnswer, "bodies" | "rocks"> = {},
@@ -360,11 +373,24 @@ export function openDeveloperMode(host: DeveloperHost) {
         stillAt = now;
         still_ = { bodies: got.bodies, rocks: got.rocks };
       }
+      const watchedId = place.kind === "station" ? place.id : undefined;
+      const prevStation = watchedId
+        ? look?.stations.find(({ id }) => id === watchedId)
+        : undefined;
       look = got;
       aboardNow = vesselId;
       feed.accept(got, asked);
       trouble = "";
-      host.changed("scene");
+      host.syncStationPlans?.(got.stations, () => {
+        if (!closed) host.changed("place");
+      });
+      const nextStation = watchedId
+        ? got.stations.find(({ id }) => id === watchedId)
+        : undefined;
+      const stationPlanChanged =
+        prevStation?.planId !== nextStation?.planId ||
+        prevStation?.planRevision !== nextStation?.planRevision;
+      host.changed(stationPlanChanged ? "place" : "scene");
     } catch (error) {
       trouble = message(error);
     } finally {
@@ -762,7 +788,7 @@ export function openDeveloperMode(host: DeveloperHost) {
             return (
               s && {
                 ...{ systemId, x: s.x, y: s.y, heading: s.heading },
-                ...{ name: s.name, stage: s.stage },
+                ...{ name: s.name, stage: s.stage, revision: s.revision },
                 design: `${s.planId}@${s.planRevision}`,
               }
             );
@@ -773,6 +799,7 @@ export function openDeveloperMode(host: DeveloperHost) {
               ...{ systemId, x: s.x, y: s.y, heading: s.heading },
               name: s.name || "the ship",
               design: prefabIdOfExterior(s.asset) ?? "",
+              revision: s.revision,
             }
           );
         },
@@ -879,8 +906,38 @@ export function openDeveloperMode(host: DeveloperHost) {
       }
     },
     choose: pickOne,
+    liveVessels: () => [
+      ...(look?.stations ?? []).map((s) => ({
+        kind: "station" as const,
+        id: s.id,
+        name: s.name || s.id,
+        detail: `${s.planId} · rev ${s.planRevision}`,
+      })),
+      ...(look?.ships ?? []).map((s) => ({
+        kind: "ship" as const,
+        id: s.id,
+        name: s.name || "Ship",
+        detail: prefabIdOfExterior(s.asset) || s.asset || "Live ship",
+      })),
+    ],
     storage: localStorage,
   });
+  const takeOverDialog = createDeveloperNameDialog(ui, "dev-world-takeover");
+  let takeOverTarget:
+    | {
+        readonly kind: "ship" | "station";
+        readonly id: string;
+        readonly name: string;
+      }
+    | undefined;
+  let takeOverName = "";
+  const beginTakeOver = (s: Selection) => {
+    if (s.kind !== "ship" && s.kind !== "station") return;
+    takeOverTarget = { kind: s.kind, id: s.id, name: s.name || s.id };
+    takeOverName = `${takeOverTarget.name} draft`.slice(0, 48);
+    takeOverDialog.open();
+    ui.invalidate();
+  };
   const music = createMusicRoom(ui, {
     may: () => host.rights().includes("developer.inspect"),
   });
@@ -888,6 +945,33 @@ export function openDeveloperMode(host: DeveloperHost) {
     ask,
     choose: pickOne,
     traces: host.traces,
+    tryScene: host.tryScene
+      ? (sc, onDone) => {
+          if (tryingScene || closed) return;
+          tryingScene = true;
+          overlay.canvas.style.display = "none";
+          overlay.canvas.inert = true;
+          if (host.covered) host.covered.inert = false;
+          renderer.setFreeCamera(undefined);
+          host.showStore?.(undefined);
+          host.hudVisible?.(true);
+          host.changed("place");
+          host.tryScene?.(sc, () => {
+            tryingScene = false;
+            if (!closed) {
+              overlay.canvas.inert = false;
+              overlay.canvas.style.display = "";
+              if (host.covered) host.covered.inert = true;
+              host.hudVisible?.(false);
+              host.showStore?.(feed.store);
+              renderer.setFreeCamera((seconds) => flight.step(seconds));
+              host.changed("place");
+              ui.invalidate();
+            }
+            onDone();
+          });
+        }
+      : undefined,
     still,
     storage: localStorage,
   });
@@ -918,6 +1002,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     )
       return;
     desk()?.rest();
+    takeOverDialog.close();
     room = next as typeof room;
     editor?.stop();
     flight.held.clear();
@@ -1057,6 +1142,17 @@ export function openDeveloperMode(host: DeveloperHost) {
                 host.changed("scene");
                 ui.invalidate();
               },
+            },
+          ]
+        : []),
+      ...(vesselRoom.any() && (s.kind === "ship" || s.kind === "station")
+        ? [
+            {
+              id: "take-over-draft",
+              label: "Take over as draft",
+              text: true,
+              icon: iconPainter("edit"),
+              action: () => beginTakeOver(s),
             },
           ]
         : []),
@@ -1293,14 +1389,39 @@ export function openDeveloperMode(host: DeveloperHost) {
       },
     });
     editor?.drawTop(areas.world);
+    takeOverDialog.draw({
+      title:
+        takeOverTarget?.kind === "station"
+          ? "Take over live station as draft"
+          : "Take over live ship as draft",
+      value: takeOverName,
+      max: 48,
+      acceptLabel: "Take over",
+      change: (v) => {
+        takeOverName = v;
+        ui.invalidate();
+      },
+      accept: () => {
+        const target = takeOverTarget;
+        const chosenName = takeOverName.trim();
+        takeOverTarget = undefined;
+        if (!target) return;
+        openRoom("vessels");
+        void vesselRoom.openDraftFromLive(target.kind, target.id, chosenName);
+      },
+      closed: () => {
+        takeOverTarget = undefined;
+        ui.invalidate();
+      },
+    });
     drawPalette();
   };
 
   // ---------------------------------------------------------------- input
   const release = () => flight.held.clear();
   const keyDown = (e: KeyboardEvent) => {
-    // While the shared 3D ship bench is open, it owns all keyboard input.
-    if (vesselRoom.onBench()) return;
+    // While the shared 3D ship bench or a local scene try-out is open, it owns all keyboard input.
+    if (vesselRoom.onBench() || tryingScene) return;
     const typing =
       e.target instanceof HTMLInputElement ||
       e.target instanceof HTMLTextAreaElement;
@@ -1545,24 +1666,35 @@ export function openDeveloperMode(host: DeveloperHost) {
       vesselRoom.onBench() ? [] : feed.rocks(),
     /** Undefined: the game's own vessel stays as it is. */
     vessel: (): { key: string; input: DeveloperVesselInput } | undefined => {
+      if (tryingScene) return undefined;
       const bench = vesselRoom.benchView();
       if (bench) return bench.vessel();
+      const watchedId = place.kind === "station" ? place.id : undefined;
+      const watchedStation = watchedId
+        ? look?.stations.find(({ id }) => id === watchedId)
+        : undefined;
       return place.kind === "own"
         ? undefined
         : {
             key:
               place.kind === "open"
                 ? "developer:open"
-                : `developer:${place.id}:${place.kind === "ship" ? place.ship.revision : ""}`,
+                : place.kind === "ship"
+                  ? `developer:${place.id}:${place.ship.revision}`
+                  : `developer:${place.id}:${watchedStation ? `${watchedStation.planId}@${watchedStation.planRevision}:${hasStationPlan(watchedStation.planId, watchedStation.planRevision) ? 1 : 0}` : ""}`,
             input: vesselInputOf(place, look?.stations ?? []),
           };
     },
     /** The vessel that is built in full, so it is not drawn a second time from outside. */
     builtVesselId: () =>
-      vesselRoom.benchView()?.builtVesselId() ??
-      (place.kind === "open" ? undefined : place.id),
+      tryingScene
+        ? undefined
+        : (vesselRoom.benchView()?.builtVesselId() ??
+          (place.kind === "open" ? undefined : place.id)),
     onBench: () => vesselRoom.onBench(),
+    tryingScene: () => tryingScene,
     scene: (game: SceneState) => {
+      if (tryingScene) return game;
       const bench = vesselRoom.benchView();
       if (bench) return bench.scene(game);
       return developerScene(game, place, look, {

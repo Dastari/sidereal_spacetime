@@ -31,6 +31,16 @@ import {
   STAR_SYSTEMS,
 } from "@sidereal/content/star-systems";
 import { isBackdrop } from "@sidereal/content/shared-system";
+import { planRectsOverlap } from "@sidereal/content/ship-prefab";
+import {
+  cargoContainerSpec,
+  cargoFootprintForRotation,
+} from "@sidereal/sim/cargo-containers";
+import {
+  jumpDriveDeckObstacles,
+  jumpDriveFootprints,
+  pointBlockedByJumpDriveObstacles,
+} from "@sidereal/sim/jump-drive-place";
 import { validateSpacePoint } from "@sidereal/sim/spatial-cells";
 import {
   JUMP_DRIVE_EXIT_SPEED_MPS,
@@ -68,6 +78,7 @@ import {
   requireShipOperator,
 } from "./ship-operator";
 import { saveShipMotion } from "./ship-place";
+import { STEP_MICROS } from "./world-clock";
 import { availableJumpDrivePowerKw } from "./ship-power";
 import { wakeShipPower } from "./ship-rest";
 import { dropJets } from "./shown-figures";
@@ -88,6 +99,23 @@ const MAX_RECEIPTS_PER_ACTOR = 256;
 const MAX_DRIVES_PER_TICK = 64;
 const MAX_ACTUATOR_OUTPUTS_PER_SHIP = 256;
 const DEFAULT_SHIP_RADIUS_M = 20;
+const CREW_RADIUS_M = 0.3;
+
+function deckZeroIdOf(
+  instance: { documentJson: string; spawnDeckId?: string } | null | undefined,
+): string | undefined {
+  if (!instance) return undefined;
+  try {
+    const parsed = JSON.parse(instance.documentJson) as {
+      layout?: { decks?: readonly { id: string; order: number }[] };
+    };
+    const deck0 = parsed.layout?.decks?.find((d) => d.order === 0)?.id;
+    if (deck0) return deck0;
+  } catch {
+    // Fall back to spawnDeckId below.
+  }
+  return instance.spawnDeckId || undefined;
+}
 
 const BODY_NAMES = new Map(NAMED_BODIES.map((b) => [b.id, b.name]));
 
@@ -296,23 +324,22 @@ function clearPilotAndShipInputs(
 
   for (const characterId of actorIds) {
     const command = ctx.db.input.characterId.find(characterId);
+    // Whoever stood up and walks about in the ship on the way keeps walking.
+    const seated = characterId === occupantId;
     if (
       command &&
       (command.throttle !== 0 ||
         command.turn !== 0 ||
-        command.dx !== 0 ||
-        command.dy !== 0 ||
-        command.sprint)
+        (seated && (command.dx !== 0 || command.dy !== 0 || command.sprint)))
     ) {
       ctx.db.input.characterId.update({
         ...command,
         throttle: 0,
         turn: 0,
-        dx: 0,
-        dy: 0,
-        sprint: false,
+        ...(seated && { dx: 0, dy: 0, sprint: false }),
       });
     }
+    if (!seated) continue;
     clearAim(ctx, characterId);
   }
 
@@ -488,6 +515,58 @@ export function applyShipJumpDriveConfig(
     input.fuelL !== undefined ? input.fuelL : (existing?.fuelL ?? capacityL);
   if (!Number.isFinite(rawFuel) || rawFuel < 0 || rawFuel > capacityL) {
     fail(`Quantum fuel must be between 0 and ${capacityL} l`);
+  }
+  const binding = shipPrefabBinding(db, input.shipId);
+  const footprints = binding
+    ? jumpDriveFootprints(binding.doc, binding.catalog, tankSize)
+    : undefined;
+  if (!footprints) {
+    fail("No free place for a jump drive on this ship");
+  }
+  if (!footprints.tank) {
+    fail("No free place for a quantum fuel tank on this ship");
+  }
+  const obstacles = jumpDriveDeckObstacles(
+    binding!.doc,
+    binding!.catalog,
+    tankSize,
+    0,
+  );
+  const deck0Id = deckZeroIdOf(db.constructionInstance.id.find(input.shipId));
+  for (const crate of db.shipCargoContainer.by_ship.filter(input.shipId)) {
+    if (deck0Id && crate.deckId !== deck0Id) continue;
+    const spec = cargoContainerSpec(crate.sizeClass);
+    const size = spec && cargoFootprintForRotation(spec, crate.quarterTurns);
+    if (!size) continue;
+    const crateRect: readonly [number, number, number, number] = [
+      crate.x,
+      crate.y,
+      crate.x + size.width,
+      crate.y + size.height,
+    ];
+    if (
+      (!footprints.hasNativeDrive &&
+        planRectsOverlap(crateRect, footprints.drive)) ||
+      (footprints.tank && planRectsOverlap(crateRect, footprints.tank))
+    ) {
+      fail("Move loose crates clear of the jump drive space first");
+    }
+  }
+  for (const member of db.character.by_ship.filter(input.shipId)) {
+    if (db.evaBody.characterId.find(member.id)) continue;
+    if (db.stationVisitorAdmission.characterId.find(member.id)) continue;
+    const loc = db.constructionLocation.characterId.find(member.id);
+    if (!loc || loc.instanceId !== input.shipId) continue;
+    if (deck0Id && loc.deckId !== deck0Id) continue;
+    if (
+      pointBlockedByJumpDriveObstacles(
+        [member.localX, member.localY],
+        CREW_RADIUS_M,
+        obstacles,
+      )
+    ) {
+      fail("Move clear of the jump drive space before fitting it");
+    }
   }
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const next: DriveRow = {
@@ -972,6 +1051,10 @@ export function stepShipJumpDrives(ctx: Context): void {
               isShipDestroyed(ctx, row.shipId) ||
               isDriveMountDamaged(ctx.db, row.shipId),
             powerAvailableKw: availableJumpDrivePowerKw(ctx, row.shipId),
+            distanceM: Math.hypot(
+              row.targetX - motion!.x,
+              row.targetY - motion!.y,
+            ),
           }
         : {
             nowMicros: now,
@@ -980,10 +1063,18 @@ export function stepShipJumpDrives(ctx: Context): void {
             inGate: false,
             driveDamaged: false,
             powerAvailableKw: JUMP_DRIVE_NOMINAL_POWER_KW,
+            distanceM: 0,
           },
     );
 
     const next = stepResult.state;
+    // On the way nothing about the ship changes. Once a second its place is confirmed, so that somebody
+    // who reloads the page learns the time of the server and sees the right moment of the jump.
+    if (row.phase === "transit" && next.phase === "transit" && motion) {
+      const tick = now / STEP_MICROS;
+      if (tick - motion.serverTick >= 20n)
+        saveShipMotion(ctx.db, { ...motion, serverTick: tick });
+    }
     const phaseChanged = next.phase !== row.phase;
     const chargedChanged =
       Math.abs(next.energyChargedMJ - row.energyChargedMJ) > 1e-6;

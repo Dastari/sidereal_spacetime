@@ -5,20 +5,24 @@
 import { DIALOGUES } from "@sidereal/content/stories/dialogues";
 import { QUESTS } from "@sidereal/content/stories/quests";
 import { REACTIONS } from "@sidereal/content/stories/reactions";
+import { SCENES } from "@sidereal/content/stories/scenes";
 import {
   asBehaviour,
   asDialogue,
   asQuest,
+  asScene,
   behaviourIssues,
   dialogueFits,
   isJobQuest,
   dialogueIssues,
   questIssues,
   RULE_LIMITS,
+  sceneIssues,
   type Behaviour,
   type Dialogue,
   type KnowsId,
   type Quest,
+  type Scene,
 } from "@sidereal/scripting/rules";
 import {
   definitionRef,
@@ -36,6 +40,7 @@ interface Kinds {
   behaviour: Behaviour;
   dialogue: Dialogue;
   quest: Quest;
+  scene: Scene;
 }
 type Kind = keyof Kinds;
 export interface Running<K extends Kind> {
@@ -57,11 +62,13 @@ const AUTHORED: { [K in Kind]: readonly Running<K>[] } = {
   behaviour: authored("behaviour", REACTIONS),
   dialogue: authored("dialogue", DIALOGUES),
   quest: authored("quest", QUESTS),
+  scene: authored("scene", SCENES),
 };
 const READ: { [K in Kind]: (value: object) => Kinds[K] } = {
   behaviour: asBehaviour,
   dialogue: asDialogue,
   quest: asQuest,
+  scene: asScene,
 };
 
 /** Published payloads never change, so each is read and checked once. */
@@ -153,6 +160,8 @@ export function pinned<K extends Kind>(ctx: Reads, kind: K, ref: string) {
 }
 export const runningQuest = (ctx: Context, id: string) =>
   running(ctx, "quest").find((one) => one.id === id);
+export const runningScene = (ctx: Context, id: string) =>
+  running(ctx, "scene").find((one) => one.id === id);
 /** The quest that a job of a counter is shown as. */
 export const questOfJob = (ctx: Reads, jobId: string) =>
   [...runningIn(ctx, "quest"), ...AUTHORED.quest].find(
@@ -160,18 +169,32 @@ export const questOfJob = (ctx: Reads, jobId: string) =>
   );
 /** What a definition names that nobody has written yet. Asked when it is published. */
 export function linkIssues(ctx: Context, kind: string, value: object) {
-  const knows: KnowsId = (of, id) =>
-    of !== "quest" ||
-    AUTHORED.quest.some((q) => q.id === id) ||
-    !!ctx.db.contentDefinitionHead.definitionKey.find(`quest:${id}`)
-      ?.currentRevision;
+  const knows: KnowsId = (of, id) => {
+    if (of === "quest") {
+      return (
+        AUTHORED.quest.some((q) => q.id === id) ||
+        !!ctx.db.contentDefinitionHead.definitionKey.find(`quest:${id}`)
+          ?.currentRevision
+      );
+    }
+    if (of === "scene") {
+      return (
+        AUTHORED.scene.some((s) => s.id === id) ||
+        !!ctx.db.contentDefinitionHead.definitionKey.find(`scene:${id}`)
+          ?.currentRevision
+      );
+    }
+    return true;
+  };
   return kind === "dialogue"
     ? dialogueIssues(value, knows)
     : kind === "quest"
       ? questIssues(value, knows)
       : kind === "behaviour"
         ? behaviourIssues(value, knows)
-        : [];
+        : kind === "scene"
+          ? sceneIssues(value, knows)
+          : [];
 }
 
 /** Counts a failure. The step of the world goes on without this definition. */

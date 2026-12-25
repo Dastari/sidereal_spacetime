@@ -51,12 +51,21 @@ export type { NoticeMeterState } from "./notice-meter";
 export type { WarningView } from "./talk";
 import {
   drawSpeechBubble,
+  faceBox,
   speechRevision,
   speechRoom,
   type FaceOnScreen,
   type SpeechBubble,
 } from "./speech-bubble";
 export type { SpeechBubble } from "./speech-bubble";
+import {
+  createSceneOverlay,
+  SCENE_SKIP_HOLD_MS,
+  type SceneOverlay,
+  type SceneOverlayView,
+} from "./scene-overlay";
+export { createSceneOverlay, SCENE_SKIP_HOLD_MS };
+export type { SceneOverlay, SceneOverlayView };
 import { createContextNotice, type ContextNotice } from "./context-notice";
 export type { ContextNotice } from "./context-notice";
 import {
@@ -312,6 +321,8 @@ export type GameUIState = {
   account?: { name: string; note: string; transfer: boolean };
   /** Vessel tab: canvas ship service windows currently available. */
   vesselServices?: readonly MenuService[];
+  /** True when the server grants this account developer/admin rights. */
+  isAdmin?: boolean;
   sharedEntry?: SharedEntryState;
   characterAppearance?: CrewAppearance;
   audio?: AudioMix;
@@ -462,6 +473,8 @@ export type GameUIActions = FireActions &
     chatter?: (on: boolean) => void;
     /** The talk with a person (#879): it takes the place of the action bar. */
     talk?: TalkActions & TalkWindowOptions & { read(): TalkView | undefined };
+    /** Active scripted station scene (#876): fade curtain, title and always-skippable control. */
+    scene?: () => SceneOverlayView | undefined;
     /** The quests, of which the followed ones show at the edge. */
     quests?: () => readonly QuestView[];
     audio?: (patch: Partial<AudioMix>) => void;
@@ -861,6 +874,10 @@ export function createGameUI(
       );
       return true;
     }
+    if (sceneOverlay.key(code)) {
+      ui.invalidate();
+      return true;
+    }
     if (talking() && talkWindow.key(code)) {
       ui.invalidate();
       return true;
@@ -940,6 +957,7 @@ export function createGameUI(
   const change = () => ui.invalidate();
   const drawFeedback = createCombatFeedback();
   ui.escape = () => {
+    if (sceneOverlay.key("Escape")) return change();
     if (networkInfo.open) return networkInfo.close();
     if (flightInfo.open) return flightInfo.close();
     if (factions.open) return factions.close();
@@ -959,6 +977,7 @@ export function createGameUI(
     if (menu) menu = false;
     else if (inventory?.isOpen()) inventory.close();
     else if (objectDetails?.isOpen()) objectDetails.close();
+    else if (navVisible) navVisible = false;
     else if (state.inventory?.medkit?.use && actions.cancelMedkit)
       return actions.cancelMedkit();
     else menu = !menu;
@@ -1102,9 +1121,16 @@ export function createGameUI(
     if (tactical.open) return tactical.revision();
     const { framed, edge } = bearings();
     const talk = talking();
+    const activeScene =
+      state.hasActor && state.connected && !menu
+        ? currentActions.scene?.()
+        : undefined;
     const cue =
       dockingRevision(dockingState()) +
       warningRevision(warned()) +
+      (activeScene
+        ? `scene:${activeScene.title}:${Math.round(activeScene.fadeAlpha * 100)}:${Math.round(activeScene.progress * 100)}`
+        : "") +
       (talk ? `talk:${talk.key}${talk.pending}${talk.connected}` : "") +
       noticeMeterRevision(noticedState()) +
       speechRevision(speechNow()) +
@@ -1151,6 +1177,11 @@ export function createGameUI(
     state.hasActor && state.connected && !menu
       ? actions.warning?.()
       : undefined;
+  const sceneOverlay = createSceneOverlay(() =>
+    state.hasActor && state.connected && !menu
+      ? currentActions.scene?.()
+      : undefined,
+  );
   const talkWindow = createTalkWindow(
     talking,
     {
@@ -1398,8 +1429,15 @@ export function createGameUI(
                   ? undefined
                   : num(state.x) + ", " + num(state.y) + " m",
             },
-            { label: "Revision", value: state.revision },
-            { label: "Saved edit receipts", value: String(state.receipts) },
+            ...(state.isAdmin
+              ? [
+                  { label: "Revision", value: state.revision },
+                  {
+                    label: "Saved edit receipts",
+                    value: String(state.receipts),
+                  },
+                ]
+              : []),
           ];
         },
       },
@@ -1489,7 +1527,11 @@ export function createGameUI(
         actions.hatchGuidance?.() ?? [],
         state.reducedMotion,
       );
-    contextNotice.draw(state.contextNotice, { x: 12, y: 64, w: w - 24 });
+    contextNotice.draw(state.contextNotice, {
+      x: 12,
+      y: state.seated && !state.interior ? 128 : 64,
+      w: w - 24,
+    });
     // Floating inventory/character windows own their panel bounds, not the
     // uncovered world. Keyboard/gameplay remains blocked while they are open.
     ui.modal = menu || !state.hasActor || state.status !== "ready";
@@ -1943,16 +1985,24 @@ export function createGameUI(
         );
       }
       // The tooltip beside the object and the bars come first: a remark gives
-      // way to them.
-      for (const bubble of speechNow())
-        drawSpeechBubble(ui, bubble, {
+      // way to them and stays clear of other people's faces.
+      const faceRects = (actions.faces?.() ?? []).map(({ x, y, h }) =>
+        faceBox({ x: x / ui.scale, y: y / ui.scale, h: h / ui.scale }),
+      );
+      const placedBubbles: Rect[] = [];
+      for (const bubble of speechNow()) {
+        const box = drawSpeechBubble(ui, bubble, {
           bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
           avoid: [
             ...(tipAt ? [tipAt] : []),
             ...(vaulting ? [vault] : []),
             ...(details ? [details] : []),
+            ...faceRects,
+            ...placedBubbles,
           ],
         });
+        if (box) placedBubbles.push(box);
+      }
     }
     if (medkit)
       drawMedkitHud(ui, weapon, state.inventory?.medkit, {
@@ -2530,6 +2580,7 @@ export function createGameUI(
         context ? undefined : state.objectDetails,
         state.pending,
       );
+    sceneOverlay.draw(ui);
     talkWindow.draw(ui);
     diagnostics.draw();
     if (context && state.objectMenuAt && actions.objectDetails)

@@ -23,6 +23,7 @@ import type { ActionVerb } from "@sidereal/sim/object-actions";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
 import {
+  inChamber,
   LOGIC_PANEL_HEIGHT_M,
   LOGIC_PANEL_REACH_M,
   type ShipLogicModel,
@@ -289,10 +290,21 @@ export function shipTips(input: ShipTipsInput): {
   const panel =
     button?.shipId === input.shipId &&
     logic?.panels.find(({ deviceId }) => deviceId === button!.deviceId);
-  if (button && panel)
-    add(`panel:${button.deviceId}`, "Wall button", panelBox(panel.surface), [
-      buttonOffer(button),
-    ]);
+  if (button && panel) {
+    const insideAirlock =
+      !!button.airlock &&
+      !!logic?.chambers.some(
+        (c) =>
+          c.controllerId === button.airlock!.controllerId &&
+          inChamber(c, [at.x, at.y]),
+      );
+    const id = `panel:${button.deviceId}`;
+    add(id, "Wall button", panelBox(panel.surface), [buttonOffer(button)]);
+    if (insideAirlock) {
+      const entry = found.get(id);
+      if (entry) found.set(id, { ...entry, priority: 1 });
+    }
+  }
 
   for (const row of input.containers) {
     const key =

@@ -20,32 +20,61 @@ export function mountDisabled(ctx: Context, shipId: string, mountId: string) {
   return !!row && row.untilMicros > ctx.timestamp.microsSinceUnixEpoch;
 }
 
-/** Read before solving the grid. A cold start asks the solver to qualify
- * active demand, and undamaged banks only need their idle draw. */
-export function shieldCharging(ctx: Context, shipId: string) {
-  const now = ctx.timestamp.microsSinceUnixEpoch;
-  let installed = false;
-  for (const s of ctx.db.shieldSector?.by_ship.filter(shipId) ?? []) {
-    installed = true;
+export type ShieldSectorRow = NonNullable<
+  ReturnType<
+    NonNullable<Context["db"]["shieldSector"]>["by_ship"]["filter"]
+  > extends Iterable<infer R>
+    ? R
+    : never
+>;
+export function shieldSectorsOf(
+  ctx: Context,
+  shipId: string,
+): ShieldSectorRow[] {
+  return [...(ctx.db.shieldSector?.by_ship.filter(shipId) ?? [])];
+}
+export function isShieldCharging(
+  sectors: readonly ShieldSectorRow[],
+  now: bigint,
+) {
+  if (!sectors.length) return true;
+  for (const s of sectors) {
     if (
       s.capacityHp === 0 ||
       (s.chargeHp < s.capacityHp && s.rechargeAtMicros <= now)
     )
       return true;
   }
-  return !installed;
+  return false;
+}
+/** Read before solving the grid. A cold start asks the solver to qualify
+ * active demand, and undamaged banks only need their idle draw. */
+export function shieldCharging(ctx: Context, shipId: string) {
+  return isShieldCharging(
+    shieldSectorsOf(ctx, shipId),
+    ctx.timestamp.microsSinceUnixEpoch,
+  );
 }
 
-function expireShieldEvents(ctx: Context, shipId: string, now: bigint) {
+function expireShieldEvents(
+  ctx: Context,
+  shipId: string,
+  now: bigint,
+  flags?: { hasDisruption?: boolean; hasShieldImpact?: boolean },
+) {
   let activeEvents = false;
-  for (const row of ctx.db.shipDisruption?.by_ship.filter(shipId) ?? []) {
-    if (row.untilMicros <= now) ctx.db.shipDisruption.key.delete(row.key);
-    else activeEvents = true;
+  if (flags?.hasDisruption !== false) {
+    for (const row of ctx.db.shipDisruption?.by_ship.filter(shipId) ?? []) {
+      if (row.untilMicros <= now) ctx.db.shipDisruption.key.delete(row.key);
+      else activeEvents = true;
+    }
   }
-  for (const row of ctx.db.shieldImpact?.by_ship.filter(shipId) ?? []) {
-    if (row.activatedMicros + 2_000_000n < now)
-      ctx.db.shieldImpact.key.delete(row.key);
-    else activeEvents = true;
+  if (flags?.hasShieldImpact !== false) {
+    for (const row of ctx.db.shieldImpact?.by_ship.filter(shipId) ?? []) {
+      if (row.activatedMicros + 2_000_000n < now)
+        ctx.db.shieldImpact.key.delete(row.key);
+      else activeEvents = true;
+    }
   }
   return activeEvents;
 }
@@ -79,12 +108,17 @@ export function tickShipShields(
   rechargePerS: number,
   rechargeDelayS: number,
   powered: boolean,
+  flags?: {
+    hasDisruption?: boolean;
+    hasShieldImpact?: boolean;
+    preReadSectors?: readonly ShieldSectorRow[];
+  },
 ) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
-  const activeEvents = expireShieldEvents(ctx, shipId, now);
+  const activeEvents = expireShieldEvents(ctx, shipId, now, flags);
   const table = ctx.db.shieldSector;
   if (!table) return !activeEvents;
-  const previous = [...table.by_ship.filter(shipId)];
+  const previous = flags?.preReadSectors ?? [...table.by_ship.filter(shipId)];
   if (!previous.length && !(capacityHp > 0)) return !activeEvents;
   const capacity = Math.max(0, capacityHp) / SHIELD_SECTORS;
   const charging = previous.filter(

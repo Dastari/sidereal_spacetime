@@ -42,6 +42,14 @@ test("a rack takes the kind each place is made for, and says why not", () => {
   expect(bayRefusal(gun!, false)).toBe("Long guns only");
   expect(bayRefusal(gun!, true)).toBe("Something hangs here already");
   expect(bayRefusal(stand.policy.slots[0]!, false)).toBe("Helmet only");
+  const openBay = { slotId: "open", x: 0, y: 0, width: 2, height: 2 };
+  expect(bayRefusal(openBay, false, { reservoir: true })).toBe(
+    "No tanks or bottles here",
+  );
+  expect(bayRefusal(openBay, false, { storage: { width: 2, height: 2 } })).toBe(
+    "No bags or crates here",
+  );
+  expect(bayRefusal(openBay, false)).toBe("Does not fit");
 });
 
 test("a rack survives being stored, and refuses a kind nobody knows", () => {

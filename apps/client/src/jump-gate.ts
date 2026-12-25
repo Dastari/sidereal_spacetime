@@ -12,6 +12,7 @@ import {
   JUMP_ENTRY_S,
   type JumpMoment,
 } from "@sidereal/render/environment/jump-look";
+import type { JumpDriveState } from "@sidereal/render/jump-drive";
 import type { JumpGateState } from "@sidereal/render/jump-gate";
 import { CREDITS } from "@sidereal/content/currencies";
 import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
@@ -20,6 +21,7 @@ import {
   ACUBENS,
   HOME_SYSTEM,
   NAMED_BODIES,
+  STAR_SYSTEMS,
 } from "@sidereal/content/star-systems";
 import {
   JUMP_DRIVE_EXCLUSION_RADIUS_M,
@@ -90,6 +92,50 @@ const PHASES: Partial<Record<string, JumpMoment["phase"]>> = {
   transit: "travel",
   exit: "exit",
 };
+/** Seconds of the server. A page that was reloaded on the way knows only when the travel began; the place of
+ * the own ship is always fresh and says how late it is. */
+const STEP_MICROS = 50_000n;
+function clockOf(
+  ship: { serverTick?: bigint } | undefined | null,
+  rows: readonly { phaseStartedAtMicros: bigint }[],
+) {
+  return serverSeconds([
+    ...rows.map(({ phaseStartedAtMicros }) => phaseStartedAtMicros),
+    ...(ship?.serverTick ? [ship.serverTick * STEP_MICROS] : []),
+  ]);
+}
+/** Where a jump leads: the star system, or the gate at the other end of a way inside one. */
+const systemName = (id: string) =>
+  id === HOME_SYSTEM
+    ? "Bosona"
+    : STAR_SYSTEMS.find((system) => system.id === id)?.name;
+const onTheWay = (
+  to: string,
+  row: {
+    phase: string;
+    phaseStartedAtMicros: bigint;
+    phaseDurationMicros: bigint;
+  },
+  now: number,
+) => {
+  const left = Math.ceil(lengthOf(row) - secondsIn(row, now));
+  return row.phase === "transit" && left > 0
+    ? `In hyperspace to ${to}. Arrival in ${left} s.`
+    : `Arriving at ${to}.`;
+};
+/** How long the ship was on the way before it comes out, so that the walls run on without a cut. */
+let travelled = { key: "", seconds: 0 };
+function runOn(
+  key: string,
+  phase: JumpMoment["phase"],
+  length: number,
+  before: number,
+) {
+  if (phase === "travel") travelled = { key, seconds: before + length };
+  if (phase === "build-up") return 0;
+  if (phase === "travel") return before;
+  return travelled.key === key ? travelled.seconds : 0;
+}
 /** Distance to the light when the ship last was in front of it: the server moves the ship after that. */
 let entered = { key: "", ahead: 0 };
 function jumpOf(
@@ -114,12 +160,15 @@ function jumpOf(
       key,
       ahead: Math.max(0, look.light.atM - inGate(gate, ship).along),
     };
-  return {
-    phase: running ? "build-up" : phase,
-    elapsed: running ? opening + since : since - (phase === "travel" ? run : 0),
-    length: before
+  const length = before
       ? opening + run
       : lengthOf(gate) - (phase === "travel" ? run : 0),
+    shown = running ? "build-up" : phase;
+  return {
+    phase: shown,
+    elapsed: running ? opening + since : since - (phase === "travel" ? run : 0),
+    length,
+    before: runOn(key, shown, length, OPENING_S + run),
     colour: look.light.sky,
     ship: size,
     mouth: { ahead: entered.ahead, radius: look.mouthM },
@@ -134,12 +183,46 @@ function driveJumpOf(
   const phase = PHASES[drive.phase],
     size = shipHalfSize(db, drive.shipId);
   if (!phase || !size) return;
+  const length = Math.max(0.001, lengthOf(drive));
   return {
     phase,
     elapsed: Math.max(0, secondsIn(drive, now)),
-    length: Math.max(0.001, lengthOf(drive)),
+    length,
+    before: runOn(
+      `${drive.shipId}|${drive.sequenceId}`,
+      phase,
+      length,
+      OPENING_S,
+    ),
     colour: "blue",
     ship: size,
+  };
+}
+
+/** What the drive in the ship itself shows: its charge, its light and the level of its tank. */
+export function driveStateOf(
+  db: Db,
+  drive: Drive,
+  now: number,
+): JumpDriveState | undefined {
+  if (!drive.installed || !drive.own) return;
+  const hit = [...(db.ownShipComponentDamage?.iter() ?? [])].find(
+      (row) =>
+        row.shipId === drive.shipId && row.componentId.startsWith("warp-drive"),
+    ),
+    power = db.ownShipPower?.shipId?.find(drive.shipId);
+  const share = (a: number, b: number) =>
+    b > 0 ? Math.min(1, Math.max(0, a / b)) : 0;
+  return {
+    phase: drive.phase,
+    part: share(secondsIn(drive, now), lengthOf(drive)),
+    charge: share(drive.energyChargedMj, drive.energyRequiredMj),
+    fuel: share(drive.fuelL, drive.tankCapacityL),
+    tank: drive.tankSize === "medium" ? "medium" : "large",
+    // What the server says of the part itself; the reason of the last refusal stays after a repair.
+    damaged: !!hit && hit.hp < hit.maxHp / 2,
+    destroyed: !!hit && hit.hp <= 0,
+    dark: !!power && power.generationW <= 0 && power.energyJ <= 0,
   };
 }
 
@@ -180,7 +263,7 @@ function jumpDriveTarget(
     systemId: HOME_SYSTEM,
     x: 0,
     y: 0,
-    name: "Bosona",
+    name: systemName(HOME_SYSTEM)!,
   };
 }
 
@@ -219,19 +302,24 @@ function clientNearExclusion(
 }
 
 /** For the scene, every frame. */
-export function jumpGateScene(
-  db: Db,
-): { gates: readonly JumpGateState[]; jump?: JumpMoment } | undefined {
+export function jumpGateScene(db: Db):
+  | {
+      gates: readonly JumpGateState[];
+      jump?: JumpMoment;
+      driveTank?: "medium" | "large";
+      drive?: JumpDriveState;
+    }
+  | undefined {
   const rows = [...(db.visibleTransitGates?.iter() ?? [])].filter(
     ({ look }) => look,
   );
   const drives = [...(db.visibleShipJumpDrives?.iter() ?? [])];
   if (!rows.length && !drives.length) return;
-  const now = serverSeconds([
-      ...rows.map(({ phaseStartedAtMicros }) => phaseStartedAtMicros),
-      ...drives.map(({ phaseStartedAtMicros }) => phaseStartedAtMicros),
-    ]),
-    aboard = activeCharacter(db)?.shipId,
+  const aboard = activeCharacter(db)?.shipId,
+    now = clockOf(
+      aboard ? db.visibleShipMotion.shipId.find(aboard) : undefined,
+      [...rows, ...drives],
+    ),
     systemId =
       aboard &&
       (
@@ -263,12 +351,14 @@ export function jumpGateScene(
       shipId: gate.activeShipId,
     };
   });
-  if (!jump && aboard) {
-    const own = drives.find((d) => d.shipId === aboard);
-    if (own) jump = driveJumpOf(db, own, now);
-  }
-  if (!gates.length && !jump) return;
-  return { gates, jump };
+  const own = aboard ? drives.find((d) => d.shipId === aboard) : undefined;
+  if (!jump && own) jump = driveJumpOf(db, own, now);
+  const driveTank =
+    own?.installed && (own.tankSize === "medium" || own.tankSize === "large")
+      ? own.tankSize
+      : undefined;
+  if (!gates.length && !jump && !driveTank) return;
+  return { gates, jump, driveTank, drive: own && driveStateOf(db, own, now) };
 }
 
 /** The gate the pilot's ship uses now, or the nearest one. */
@@ -296,7 +386,7 @@ function jumpDrivePanel(
   const { drive, ship } = own,
     target = jumpDriveTarget(ship, waypoint),
     rangeM = Math.hypot(target.x - ship.x, target.y - ship.y),
-    now = serverSeconds([drive.phaseStartedAtMicros]),
+    now = clockOf(ship, [drive]),
     nowMicros = BigInt(Math.round(now * 1e6));
   const state = (
     title: string,
@@ -337,7 +427,7 @@ function jumpDrivePanel(
     return state(
       "On the way",
       "ready",
-      `To ${drive.targetName || target.name}.`,
+      onTheWay(drive.targetName || target.name, drive, now),
     );
   }
   if (drive.phase === "cooldown" && drive.cooldownUntilMicros > nowMicros) {
@@ -438,7 +528,14 @@ export function gatePanel(
         return state(
           "On the way",
           "ready",
-          `To ${out?.name ?? "the other gate"}.`,
+          onTheWay(
+            (gate.destinationSystemId !== gate.systemId &&
+              systemName(gate.destinationSystemId)) ||
+              out?.name ||
+              "the other gate",
+            gate,
+            clockOf(ship, [gate]),
+          ),
         );
     }
   if (arriving) return state("Arriving", "ready", "Coming out of the gate.");

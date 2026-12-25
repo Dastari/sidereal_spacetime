@@ -402,6 +402,7 @@ export function createShopGoods(scene: Scene) {
         allowUnidentified: true,
         namePrefix: `shop-batch:${layout.rooms[0]}`,
         manualUpdate: true,
+        tileSizeM: 16,
       });
     }
     function scheduleRebatch() {

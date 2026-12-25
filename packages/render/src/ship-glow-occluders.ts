@@ -642,6 +642,7 @@ export function createShipGlowOccluders(
           ) ||
           mesh.material?.clipPlane)) ||
       mesh.material?.name === "rotor" ||
+      mesh.hasThinInstances ||
       !placements?.length ||
       !mergeRoles.has(mesh.metadata?.role) ||
       mesh.skeleton ||

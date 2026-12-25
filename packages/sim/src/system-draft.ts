@@ -77,6 +77,24 @@ const PLACE = ["x", "y", "height"] as const,
     fields: [
       ...VOLUME,
       ...["density", "seed", "minRadius", "maxRadius", "resources"],
+      ...[
+        "procedural",
+        "anchorBodyId",
+        "innerRadius",
+        "outerRadius",
+        "arcStartRad",
+        "arcSweepRad",
+        "rotationRad",
+        "beltWidth",
+        "edgeFalloff",
+        "sizeDistribution",
+        "strokes",
+        "materials",
+        "finds",
+        "dangerLevel",
+        "policeLevel",
+        "respawnSeconds",
+      ],
     ],
     zones: VOLUME,
     gates: [
@@ -106,6 +124,27 @@ function readItem(list: SystemList, v: unknown) {
   if (item.resources !== undefined)
     item.resources = Array.isArray(item.resources)
       ? item.resources.map((r: unknown) => pick(r, ["resource", "chance"]))
+      : refuse("Invalid change");
+  if (item.strokes !== undefined)
+    item.strokes = Array.isArray(item.strokes)
+      ? item.strokes.map((s: unknown) =>
+          pick(s, ["x", "y", "radius", "weight", "op"]),
+        )
+      : refuse("Invalid change");
+  if (item.materials !== undefined)
+    item.materials = Array.isArray(item.materials)
+      ? item.materials.map((m: unknown) => {
+          const entry = pick(m, ["materialId", "chancePct", "richness"]);
+          if (entry.richness !== undefined)
+            entry.richness = pick(entry.richness, ["small", "medium", "large"]);
+          return entry;
+        })
+      : refuse("Invalid change");
+  if (item.finds !== undefined)
+    item.finds = Array.isArray(item.finds)
+      ? item.finds.map((f: unknown) =>
+          pick(f, ["kind", "rarity", "chancePct", "minLevel", "maxLevel"]),
+        )
       : refuse("Invalid change");
   return item as unknown as SystemItem;
 }

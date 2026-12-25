@@ -11,6 +11,7 @@ import {
   type ShipMaterial,
 } from "@sidereal/content/ship-materials";
 import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
+import type { DroneQuality } from "@sidereal/content/drone-rules";
 import type { ShipContents } from "./ship-build-contents";
 import type { HullPlanStatus } from "./hull-plans";
 import type { ShipBuildMode } from "./ship-build-queue";
@@ -169,8 +170,10 @@ export interface ShipsAtCounter {
   stationId: string;
   planId: string;
   nowMicros: string;
-  /** Server switch (#986): "instant" (first version, credits) or "queue" (drones build over time). */
+  /** Server switch (#986): "queue" (default: drones build over time) or "instant" (dev/tester). */
   buildMode?: ShipBuildMode;
+  /** True when the caller is a developer/tester allowed to use instant refit. */
+  canInstantBuild?: boolean;
   /** Character's hull plan licences and next-plan progress (#987). */
   hullPlans?: HullPlanStatus;
   ships: {
@@ -188,10 +191,14 @@ export interface ShipsAtCounter {
     designUpdate?: ShipDesignUpdate;
     /** Per-definition material quantities across station storage, ship hold, crates, and inventory (#986). */
     materialSources?: Record<string, MaterialSourceBreakdown>;
-    /** Number of drones available to build this ship here (4 small at station dock, #986). */
+    /** Number of drones available to build this ship here (4 basic at station dock, #986). */
     droneCount?: number;
     /** Where the build drones come from ("station" when docked, "bay" otherwise). */
     droneSource?: "station" | "bay";
+    /** Quality of the active build drones ("station" or RPG quality). */
+    droneQuality?: DroneQuality;
+    /** Item level of the active build drones (1 for station basic, 1..60 for player drones). */
+    droneLevel?: number;
     /** Why it cannot be changed now, in words for the player. */
     problem: string;
   }[];

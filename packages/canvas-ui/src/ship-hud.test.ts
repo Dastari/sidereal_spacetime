@@ -183,7 +183,7 @@ test("seven flight actions and eight weapons controls fit their respective panel
       expect.arrayContaining([
         "BASTION",
         "X",
-        "J",
+        "Q",
         "P",
         "M",
         "N",
@@ -539,4 +539,30 @@ test("incoming missile warning renders in the existing weapons panel slot and cl
   const clearLabels = clear.text.mock.calls.map(([l]) => l);
   expect(clearLabels).not.toContain("Missile incoming");
   expect(clearLabels).toContain("Scanning");
+});
+
+test("on-foot status hides ship speed when no vessel motion applies and hints U for nearby EVA gear", () => {
+  const { ui } = kitFixture(1280, 720);
+  const text = vi.spyOn(ui, "text");
+  drawHudStatus(ui, playerStatusRect(1280, 720, false), {
+    name: "Mira Vance",
+    mode: "On foot",
+    health: { health: 100, maxHealth: 100 },
+    openLocker: vi.fn(),
+  });
+  const labels = text.mock.calls.map(([l]) => l);
+  expect(labels).not.toContain("Ship speed");
+  expect(labels).toContain("U");
+  expect(labels).not.toContain("C");
+
+  const aboard = kitFixture(1280, 720);
+  const aboardText = vi.spyOn(aboard.ui, "text");
+  drawHudStatus(aboard.ui, playerStatusRect(1280, 720, false), {
+    name: "Mira Vance",
+    mode: "On foot",
+    speed: 4.5,
+    heading: 90,
+    health: { health: 100, maxHealth: 100 },
+  });
+  expect(aboardText.mock.calls.map(([l]) => l)).toContain("Ship speed");
 });

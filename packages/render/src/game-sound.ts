@@ -1,4 +1,8 @@
 export { listMusic } from "./game-sound-bed";
+import {
+  createJumpDriveSound,
+  type JumpDriveSoundState,
+} from "./jump-drive-sound";
 import { createBeds } from "./game-sound-bed";
 import { CLEAR, muffled } from "./muffle";
 import { cueBytes, type ShipCue as SoundCue } from "./ship-sound-catalogue";
@@ -34,6 +38,7 @@ export type SoundFrom = {
 };
 export type SoundState = ShipTelemetry & {
   scene: "menu" | "deck" | "helm" | "eva" | "training";
+  jumpDrive?: JumpDriveSoundState;
   musicSystemId?: string;
   musicZone?: "station" | "cabin" | "field" | "dark";
   jump?: "build-up" | "travel";
@@ -58,8 +63,20 @@ const menuCues: SoundCue[] = [
   "error",
   "notify",
 ];
-const uiCues = new Set<SoundCue>([...menuCues, "buy", "sell", "snap"]);
+const uiCues = new Set<SoundCue>([
+  ...menuCues,
+  "quest-accept",
+  "quest-step",
+  "quest-done",
+  "hatch-refused",
+  "buy",
+  "sell",
+  "snap",
+]);
 const critical = new Set<SoundCue>([
+  "hull-breach",
+  "part-lost",
+  "hold-full",
   "alarm-air",
   "alarm-magazine",
   "alarm-detected",
@@ -87,6 +104,12 @@ const critical = new Set<SoundCue>([
   "jump-exit",
 ]);
 const intervals: Partial<Record<SoundCue, number>> = {
+  "hull-breach": 0.65,
+  "hull-patch": 0.45,
+  "quest-step": 1.2,
+  "hatch-refused": 0.45,
+  "hold-full": 8,
+  "ore-catch": 0.25,
   creak: 3,
   magboot: 0.096,
   step: 0.096,
@@ -158,23 +181,26 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
   const samples = shipSamples(ctx);
   // Reuse the old 21-clip scene allowance across *all* places visited
   // in the first minute. Count a pending file once, whichever codec wins.
-  const admitted = new Set<SoundCue>();
+  const admitted = new Set<string>();
   let opusLeft = 715_103,
     mp3Left = 867_780;
   const start = ctx.currentTime;
+  function admit(key: string, [opus, mp3]: readonly [number, number]) {
+    if (ctx.currentTime - start >= 60 || admitted.has(key)) return true;
+    if (opus > opusLeft || mp3 > mp3Left) return false;
+    opusLeft -= opus;
+    mp3Left -= mp3;
+    admitted.add(key);
+    return true;
+  }
   function prepare(...cues: SoundCue[]) {
     for (const cue of cues) {
-      if (disposed || samples.ready(cue)) continue;
-      if (ctx.currentTime - start < 60 && !admitted.has(cue)) {
-        const [opus, mp3] = cueBytes[cue];
-        if (opus > opusLeft || mp3 > mp3Left) continue;
-        opusLeft -= opus;
-        mp3Left -= mp3;
-        admitted.add(cue);
-      }
+      if (disposed || samples.ready(cue) || !admit(cue, cueBytes[cue]))
+        continue;
       void samples.prepare(cue);
     }
   }
+  const jumpDrive = createJumpDriveSound(ctx, filter, buses.ambience, admit);
   const ship = shipBeds(ctx, buses.ambience, play);
   const rounds = createRoundAudio(ctx, filter, samples);
   // Personal weapons carry their own acoustics, so they bypass the scene filter and echo.
@@ -313,6 +339,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
       }
       beds.update(state);
       ship.update(state);
+      jumpDrive.update(state.jumpDrive);
       if (state.soon) prepare(...state.soon);
     },
     prepare,
@@ -325,6 +352,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
       weapons.dispose();
       beds.dispose();
       ship.dispose();
+      jumpDrive.dispose();
       for (const source of playing.keys()) {
         source.stop();
         source.disconnect();

@@ -86,15 +86,17 @@ export function stationAirlockAction(input: {
     const at = hatchOutside(input.stations, body);
     if (!at) return;
     const { row, hatch } = at,
+      station = hostedStation(row),
       use = hatches.use(row.stationId, hatch.id),
       phase = hatches.phase(row.stationId, hatch.id);
+    if (!station) return;
     // A ship that is there has its own way in, by its door button.
     if (use === "ship") return;
     return {
       stationId: row.stationId,
       hatchId: hatch.id,
       label: actionText("Go into", row.name),
-      at: stationToWorld(row, berthFrame(hostedStation(row)!.plan, hatch).at),
+      at: stationToWorld(row, berthFrame(station.plan, hatch).at),
       refusal:
         use !== "free"
           ? USED[use]

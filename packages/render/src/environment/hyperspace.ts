@@ -40,7 +40,8 @@ float stand(float u,float lane,float side,float reach){
 }
 /** Walls of long square bars of light, in steps, as everything in our world is built. */
 vec3 bars(vec2 at,float side,float reach,vec3 smear,out float glow){
- float half_=reach*.4142,wide=half_*.25,w=(at.y+half_)/wide;
+ // Seven, so that one lies in the middle: two would meet in a seam under the ship.
+ float half_=reach*.4142,wide=half_*2./7.,w=(at.y+half_)/wide;
  float lane=floor(w),f=w-lane,u=at.x;
  float h=stand(u,lane,side,reach),low=stand(u,lane-1.,side,reach),high=stand(u,lane+1.,side,reach);
  float hl=hash31(vec3(lane,side,5.)),l=reach*(.45+1.2*hl),run=fract(u/l+hl*17.);
@@ -66,6 +67,13 @@ float runs(vec2 at,float side,float wide,float longest,float seed,float share){
  float across=abs(fract(at.y/wide)-.5);
  float tail=floor((1.-f)*9.)/9.;
  return on*tail*tail*tail*(1.-smoothstep(.18+.2*h,.24+.2*h,across));
+}
+
+/** Stars of the place the ship comes out at, as the ball of ordinary space gathers them. */
+float gathered(vec3 n){
+ vec3 g=n*44.,c=floor(g);float h=hash31(c);
+ vec3 f=g-c-.5-(vec3(hash31(c+7.),hash31(c+13.),hash31(c+29.))-.5)*.5;
+ return step(.5,h)*(.4+2.2*fract(h*37.))*exp(-dot(f,f)*110.);
 }
 
 vec3 otherSpace(vec3 o,vec3 d,vec3 smear){
@@ -125,7 +133,7 @@ void main(){
  }
  // 2. The mouth: a ball that holds the other kind of space.
  vec3 c=mouth.xyz-o;float R=mouth.w,far=length(c);
- bool within=far<R;bool hit=within;float ring=0.;
+ bool within=far<R;bool hit=within;float ring=0.,window=0.,near=0.;
  // From close by the edge is everywhere and the view into the ball is straight, as it is inside.
  float apart=R>0.?smoothstep(0.,1.2,far/R-1.):0.;
  if(R>0.&&!within){
@@ -133,8 +141,10 @@ void main(){
   if(t>0.&&rho<1.){
    hit=true;
    vec3 face=(off-d*sqrt(R*R-l*l))/R;
-   vec3 q=mix(face,cut(face,4.),.3);
+   vec3 q=mix(face,cut(face,4.),look.x>.5?0.:.3);
    d=normalize(d-(q-d*dot(q,d))*.75*apart);
+   // Ordinary space is dark: from afar the ball gathers its light, or it would look like a hole.
+   near=R/far;window=look.x*(1.-smoothstep(.3,.85,near))*(1.-.45*rho*rho);
    ring=pow(rho,9.)*(look.x>.5?.06:.3);
    vec3 r=abs(fract(face*4.)-.5);ring+=smoothstep(.46,.5,max(r.x,max(r.y,r.z)))*(look.x>.5?.05:.12)*rho;
   }else if(t>0.){
@@ -156,7 +166,8 @@ void main(){
  vec3 gas=vec3(.03,.02,.07)*noise3(p*4.);
  #endif
  vec3 sky=gas*gasStrength+skyPictures(p);
- vec3 ordinary=vec3(.005,.008,.028)+sky;
+ vec3 ordinary=vec3(.005,.008,.028)+sky*(1.+3.5*window);
+ if(window>0.)ordinary+=(vec3(.05,.09,.2)+mix(vec3(1.),stream,.25)*gathered(d)*(1.-smoothstep(.2,.45,near)))*window;
  vec3 color=other?otherSpace(o,d,sky):ordinary;
  if(flow.z>0.)color=mix(ordinary,otherSpace(o,d,sky),flow.z);
  color=color*shade+mix(stream,vec3(1.),.35)*edge+mix(stream,body*2.2,.35)*ring+vec3(.4)*ring*ring*ring;

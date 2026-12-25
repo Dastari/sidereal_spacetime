@@ -6,10 +6,12 @@ import { createFallback } from "./music-fallback";
 const title = "06-theme-finale-v02b";
 const stations = ["25-station-synth-v01", "25-station-synth-a2-v01"];
 const flight = "26-flight-synth-v01";
-const cabins = ["21-station-quiet-v02", "25-cabin-a3-v01"];
-const combat = "19-riff-combat-v01";
-const quantum = "22-quantum-v02";
+const cabins = ["21-station-quiet-v03", "25-cabin-a3-v01"];
+const combat = "19-riff-combat-v02";
+const quantum = "22-quantum-v03";
 const jumpFade = 6;
+const gateCharge = 4;
+const gateFade = 2.5;
 const restSeconds = 90;
 const dark = ["24-dark-bass-v03b", "24-dark-pulse-v05"];
 const field = ["23-uneasy-v01", "23-detuned-violin-v01", "23-close-v01"];
@@ -31,7 +33,10 @@ export function listMusic() {
     }),
   );
 }
-type State = Pick<SoundState, "scene" | "musicZone" | "musicSystemId" | "jump">;
+type State = Pick<
+  SoundState,
+  "scene" | "musicZone" | "musicSystemId" | "jump" | "jumpDrive"
+>;
 type Transport = Pick<
   Player,
   | "load"
@@ -48,7 +53,6 @@ type Active = {
   id: string;
   player: Transport;
   adaptive: boolean;
-  attached: number;
   travelFrom?: number;
   endsAt?: number;
   loop?: NonNullable<SongSource["sections"]>[number];
@@ -87,6 +91,7 @@ async function readScore(id: string, layers = false): Promise<SongSource> {
   const score: SongSource = JSON.parse(new TextDecoder().decode(data));
   if (score.name !== id || !score.recording?.[0]?.clips.length)
     throw Error("Empty music");
+  if (layers) for (const part of score.recording) part.quantize = "bar";
   return score;
 }
 async function createPlayer(
@@ -226,24 +231,16 @@ export function createBeds(
       active.layer = "loading";
       try {
         const score = await read(combat, true);
-        const layers = score.recording!;
-        // Keep both stems silent until the pair is complete. If a fetch fails,
-        // retry from the first missing layer on the next disclosed combat event.
-        if (layers.length !== 2) throw Error("Missing combat layers");
-        while (active.attached < layers.length) {
-          if (current !== active || closed) return;
-          if (!(await active.player.addLayer(layers[active.attached]!))) {
-            active.layer = undefined;
-            return;
-          }
-          active.attached++;
+        // The approved 19 revision is a single stereo performance.
+        const layer = score.recording?.[0];
+        if (!layer || current !== active || closed) return;
+        if (!(await active.player.addLayer(layer))) {
+          active.layer = undefined;
+          return;
         }
-        // These release targets exist only once the two optional layers have
-        // joined the playing section. Use the timing of the approved demo.
         if (active.loop?.transition)
           active.loop.transition.release = {
-            Percussion: { delayBeats: 0, fadeBeats: 4 },
-            Guitar: { delayBeats: 2, fadeBeats: 6 },
+            Combat: { delayBeats: 0, fadeBeats: 4 },
           };
         active.layer = "ready";
       } catch {
@@ -274,14 +271,18 @@ export function createBeds(
         ...stations,
         flight,
         ...cabins,
-        "21-station-v01",
+        "21-station-v02",
       ].includes(id);
       const loop = score.sections?.find((part) => part.repeat);
       if (adaptive) {
         // Leave the underlying performance running during a fight. Its phrasing
-        // and the combat layers share the same 20 bars, including on return.
-        Object.assign(score.recording![0]!, { ceiling: 0.35, fadeBeats: 3 });
-        if (loop) loop.transition = { leadBeats: 2, holdSeconds: 3 };
+        // and the combat recording share the same 20 bars, including on return.
+        Object.assign(score.recording![0]!, {
+          ceiling: 0.35,
+          fadeBeats: 4,
+          quantize: "bar",
+        });
+        if (loop) loop.transition = { leadBeats: 0, holdSeconds: 3 };
       }
       await next.load(score);
       if (token !== generation) return;
@@ -290,20 +291,37 @@ export function createBeds(
           ? (loop.entry * score.beatsPerBar * 60) / score.bpm
           : undefined;
       const charging = travel && state.jump === "build-up";
+      // A gate can use the last four seconds of the recorded rise and
+      // continue straight through the travel loop, without a timer or seek.
+      // A ship drive has a variable, power-limited countdown instead.
+      const gate =
+        charging &&
+        state.jumpDrive?.phase !== "charging" &&
+        state.jumpDrive?.phase !== "opening";
+      const drive = charging && !gate;
       // Player snapshots the repeat bounds at play(). Hold the build-up
       // for as many passes as needed, then restore the authored travel loop.
-      const original = charging && loop ? { ...loop } : undefined;
+      const original = drive && loop ? { ...loop } : undefined;
       if (original && loop)
         Object.assign(loop, { entry: 0, exit: original.entry });
       const once = !override && field.includes(id);
       const options = {
         repeat: !once,
         intensity: 0,
-        from: charging ? 0 : (travel ?? 0),
+        from:
+          gate && travel
+            ? Math.max(0, travel - gateCharge)
+            : charging
+              ? 0
+              : (travel ?? 0),
       };
       let start = ctx.currentTime + 0.05;
       if (current) {
-        const overlap = id === quantum || current.id === quantum ? jumpFade : 2;
+        const overlap = gate
+          ? gateFade
+          : id === quantum || current.id === quantum
+            ? jumpFade
+            : 2;
         start = current.player.transitionTo(next as Player, {
           ...options,
           overlap,
@@ -322,9 +340,8 @@ export function createBeds(
         id,
         player: next,
         adaptive,
-        attached: 0,
         loop,
-        travelFrom: charging ? travel : undefined,
+        travelFrom: drive ? travel : undefined,
         endsAt: once ? start + byId.get(id)!.seconds : undefined,
       };
       pending = undefined;
@@ -377,8 +394,11 @@ export function createBeds(
       if (state.scene === "menu") {
         auto = title;
         combatEnd = 0;
-      } else if (state.jump) auto = quantum;
-      else if (state.musicZone === "dark")
+      } else if (state.jump) {
+        // A recent hit must not pull combat back into hyperspace.
+        combatEnd = 0;
+        auto = quantum;
+      } else if (state.musicZone === "dark")
         auto = dark[(darkVisits - 1) % dark.length]!;
       else if (state.musicZone === "field")
         auto = systemFlights.has(state.musicSystemId ?? "")
@@ -417,7 +437,8 @@ export function createBeds(
         override ||
         !enabled ||
         ctx.state !== "running" ||
-        state.scene === "menu"
+        state.scene === "menu" ||
+        state.jump
       )
         return;
       combatEnd = ctx.currentTime + 8;

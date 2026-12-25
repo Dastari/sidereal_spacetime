@@ -159,20 +159,20 @@ export function resolveShipFlightDefinition(
       reason: reason || "flight-compilation-pending",
     };
   const rows: ConstructionFlightFittingRow[] = [];
-  for (const row of db.fittings(shipId)) {
+  const rowIds = new Set<string>();
+  const placedIds = new Set<string>();
+  const sourceIds = new Set<string>();
+  const byId = new Map<string, ConstructionFlightFittingRow>();
+  let invalidFittings = false;
+  for (const r of db.fittings(shipId)) {
     if (rows.length === 256) {
       reason = "flight-fitting-budget";
       break;
     }
-    rows.push(row);
-  }
-  if (
-    new Set(rows.map((r) => r.id)).size !== rows.length ||
-    new Set(rows.map((r) => r.placedObjectId)).size !== rows.length ||
-    new Set(rows.map((r) => r.sourceDeviceId)).size !== rows.length ||
-    rows.some(
-      (r) =>
-        r.shipId !== shipId ||
+    rows.push(r);
+    if (
+      !invalidFittings &&
+      (r.shipId !== shipId ||
         !r.id ||
         !r.placedObjectId ||
         !r.sourceDeviceId ||
@@ -180,10 +180,20 @@ export function resolveShipFlightDefinition(
         r.availability < 0 ||
         r.availability > 1 ||
         !Number.isInteger(r.definitionRevision) ||
-        r.definitionRevision < 1,
-    )
-  )
-    reason = "invalid-flight-fittings";
+        r.definitionRevision < 1 ||
+        rowIds.has(r.id) ||
+        placedIds.has(r.placedObjectId) ||
+        sourceIds.has(r.sourceDeviceId))
+    ) {
+      invalidFittings = true;
+    } else {
+      rowIds.add(r.id);
+      placedIds.add(r.placedObjectId);
+      sourceIds.add(r.sourceDeviceId);
+      byId.set(r.id, r);
+    }
+  }
+  if (invalidFittings) reason = "invalid-flight-fittings";
   if (db.dirty(shipId)) reason = reason || "flight-compilation-pending";
   if (compiled.status !== "ready")
     reason = reason || compiled.reason || "flight-compilation-rejected";
@@ -209,8 +219,9 @@ export function resolveShipFlightDefinition(
     const hull = parsed.hull;
     let actuators = parsed.actuators;
     let computers = parsed.computers;
-    const byId = new Map(rows.map((r) => [r.id, r]));
-    for (const device of [...actuators, ...computers]) {
+    const validateDevice = (
+      device: CompiledFlightActuator | CompiledFlightComputer,
+    ): boolean => {
       const fitting = byId.get(device.id);
       const physical =
         device.definitionRevision === 1 && prefabFittingFor(device.definitionId)
@@ -226,7 +237,7 @@ export function resolveShipFlightDefinition(
         !fitting.installed
       ) {
         reason = "stale-compiled-flight-device";
-        break;
+        return false;
       }
       // Compiled availability is the fitting's availability times its resource supply. Wayfarer
       // supply is always full; a prefab actuator may be supply-limited (no propellant or power,
@@ -241,7 +252,20 @@ export function resolveShipFlightDefinition(
           : device.availability !== fittingAvailability)
       ) {
         reason = "stale-compiled-flight-availability";
+        return false;
+      }
+      return true;
+    };
+    let ok = true;
+    for (const device of actuators) {
+      if (!validateDevice(device)) {
+        ok = false;
         break;
+      }
+    }
+    if (ok) {
+      for (const device of computers) {
+        if (!validateDevice(device)) break;
       }
     }
     if (reason) {

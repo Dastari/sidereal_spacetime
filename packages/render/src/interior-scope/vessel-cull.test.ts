@@ -395,6 +395,19 @@ describe("drawing only the rooms a visitor is shown", () => {
     glow.dispose();
   });
 
+  it("culls roomCullWhole thin-instanced equipment meshes when their room is hidden", () => {
+    const mesh = batch("thin-fan", [6]);
+    const mat = new Float32Array(16);
+    mat[0] = mat[5] = mat[10] = mat[15] = 1;
+    mesh.thinInstanceSetBuffer("matrix", mat, 16, false);
+    mesh.metadata = { ...mesh.metadata, roomCullWhole: true };
+    const { frame } = setup();
+    frame(["a"]);
+    expect(mesh.isVisible).toBe(false);
+    frame(["a", "b"]);
+    expect(mesh.isVisible).toBe(true);
+  });
+
   it("does nothing on a deck without rooms", () => {
     expect(
       createInteriorScope(scene, {

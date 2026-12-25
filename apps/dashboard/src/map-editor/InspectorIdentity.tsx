@@ -3,7 +3,7 @@ import {
   MAP_BACKGROUNDS,
   type SystemMapDocument,
 } from "@sidereal/content/system-map";
-import { mapZones } from "./map-commands";
+import { mapZones, type MapZoneLike } from "./map-commands";
 import { useCelestialSnapshots } from "./useCelestialSnapshots";
 export function InspectorIdentity({
   doc,
@@ -55,9 +55,14 @@ export function InspectorIdentity({
               stroke={zone.color ?? "#6ca6cb"}
               strokeWidth="2"
             >
-              {zone.shape === "box" ? (
+              {zone.shape === "box" ||
+              zone.shape === "belt" ||
+              zone.shape === "blob" ? (
                 <rect x="30" y="20" width="140" height="80" />
-              ) : zone.shape === "ellipsoid" ? (
+              ) : zone.shape === "ellipsoid" ||
+                zone.shape === "disc" ||
+                zone.shape === "ellipse" ||
+                zone.shape === "ring" ? (
                 <ellipse cx="100" cy="60" rx="70" ry="40" />
               ) : (
                 <ZoneShape zone={zone} />
@@ -87,8 +92,7 @@ export function InspectorIdentity({
     </header>
   );
 }
-import type { MapZone } from "@sidereal/content/zones";
-function ZoneShape({ zone }: { zone: MapZone }) {
+function ZoneShape({ zone }: { zone: MapZoneLike }) {
   if (!zone.vertices.length) return null;
   const points = zone.vertices.flatMap((v) => [
     v,
