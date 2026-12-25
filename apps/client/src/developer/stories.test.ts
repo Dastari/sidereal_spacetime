@@ -514,6 +514,13 @@ describe("createStoriesRoom", () => {
     await settle();
     expect(store.quest).toHaveProperty("lost-crate-2");
     expect(hit("developer-stories-node-node:lost-crate-2-offer")).toBeTruthy();
+    // A conversation cannot come before the quest it speaks of, and says so.
+    const said = vi.fn();
+    ui.ctx.fillText = said;
+    hit("developer-stories-publish");
+    expect(said.mock.calls.map(([text]) => text).join(" ")).toMatch(
+      "Publish the quest “Lost crate” first",
+    );
     // It is offered now.
     room
       .commands()

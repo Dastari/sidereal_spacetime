@@ -137,6 +137,8 @@ export interface StoryCatalogues {
   readonly people: readonly Option[];
   /** Concrete NPCs only (no wildcards), for quest givers, `talk` steps and scene cast. */
   readonly concretePeople: readonly Option[];
+  /** Without the visitors: nobody can talk with those who only pass through. */
+  readonly talkers: readonly Option[];
   readonly stations: readonly Option[];
   readonly places: readonly Option[];
   readonly jobs: readonly Option[];
@@ -179,7 +181,8 @@ export function roomsOfStation(stationId: string): readonly Option[] {
 export function storyCatalogues(): StoryCatalogues {
   if (cachedCatalogues) return cachedCatalogues;
   const people: Option[] = [];
-  const concretePeople: Option[] = [];
+  const concretePeople: Option[] = [],
+    talkers: Option[] = [];
   const stations: Option[] = [];
   const places: Option[] = [];
   const roomMap = new Map<string, string>();
@@ -196,6 +199,7 @@ export function storyCatalogues(): StoryCatalogues {
       };
       people.push(opt);
       concretePeople.push(opt);
+      if (npc.trade !== "visitor") talkers.push(opt);
     }
     for (const room of plan.rooms) {
       places.push({
@@ -215,6 +219,7 @@ export function storyCatalogues(): StoryCatalogues {
   cachedCatalogues = {
     people,
     concretePeople,
+    talkers,
     stations,
     places,
     jobs: STATION_JOBS.map((j) => ({

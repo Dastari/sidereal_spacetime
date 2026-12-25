@@ -100,10 +100,16 @@ export interface Dialogue {
 /** The first words of a text, for a list or a small box. */
 export function firstWords(text: string, max = 24): string {
   const plain = text
+    // A link is read by its own words, or by the last part of what it names.
+    .replace(/\{[^}]*\|([^}|]*)\}/g, "$1")
+    .replace(/\{\w+:(?:[^}]*\.)?([^}]*)\}/g, (_, id: string) =>
+      id.replaceAll("-", " "),
+    )
     .replace(/\{[^}]*\}/g, "")
     .replace(/\s+/g, " ")
     .replace(/^[\s,.:;!?]+/, "")
-    .trim();
+    .trim()
+    .replace(/^./, (letter) => letter.toUpperCase());
   if (plain.length <= max) return plain || text.trim();
   const cut = plain.slice(0, max + 1).lastIndexOf(" ");
   return `${plain.slice(0, cut > max / 2 ? cut : max).replace(/[\s,.:;]+$/, "")}…`;

@@ -28,10 +28,14 @@ import { npcProfile } from "@sidereal/content/npcs";
 import {
   SIGNALS,
   TALK_END,
+  behaviourIssues,
   bestDialoguesForPerson,
+  dialogueIssues,
   isJobQuest,
   pageName,
   QUEST_DEEDS,
+  questIssues,
+  sceneIssues,
   type QuestDeed,
   type RuleIssue,
 } from "@sidereal/scripting/rules";
@@ -174,6 +178,13 @@ const KEPT = "sidereal.developer.stories.v1",
   ];
 /** The story that was open last: an author goes to the game and back to try it. */
 const OPEN = "sidereal.developer.story-open.v1";
+
+const ISSUES = {
+  dialogue: dialogueIssues,
+  quest: questIssues,
+  behaviour: behaviourIssues,
+  scene: sceneIssues,
+} as const;
 
 const words = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).replace(
@@ -756,10 +767,28 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
         ? []
         : quest.off
           ? [`${name(quest)} is not in the game yet, so it is not offered.`]
-          : rowOf("quest", link.toId)?.published
-            ? []
-            : [`Publish ${name(quest)} too, or it is not offered.`];
+          : [];
     });
+  };
+  /** A story can only name what is published already. */
+  const firstOf = ({ kind, id, value }: Work): string | undefined => {
+    const missing = new Set<string>();
+    ISSUES[kind](value, (of, name) => {
+      if (
+        (of === "quest" || of === "scene") &&
+        `${of}:${name}` !== `${kind}:${id}` &&
+        rows.has(of) &&
+        !rowOf(of, name)?.published
+      ) {
+        const { quests, scenes } = allStories(),
+          other = (of === "quest" ? quests : scenes)?.get(name);
+        missing.add(`the ${of} “${nameText(other?.name ?? name)}”`);
+      }
+      return true;
+    });
+    return missing.size
+      ? `Publish ${[...missing].join(" and ")} first`
+      : undefined;
   };
   const publish = () => {
     const w = work,
@@ -1040,7 +1069,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                 : "New reaction",
         detail:
           k === "dialogue"
-            ? "Lines, choices, conditions and actions"
+            ? "Pages, answers, conditions and actions"
             : k === "quest"
               ? "Ordered steps, conditions, music and reward"
               : k === "scene"
@@ -2166,7 +2195,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                     label: "Person",
                     kind: "choice",
                     value: st.person,
-                    options: cat.concretePeople,
+                    options: cat.talkers,
                     disabled: !writable,
                     invalid: err(`steps.${idx}.person`),
                     onChange: (person) =>
@@ -2627,7 +2656,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
             label: "Giver",
             kind: "choice",
             value: q.giver,
-            options: cat.concretePeople,
+            options: cat.talkers,
             disabled: !writable,
             invalid: err("giver"),
             onChange: (giver) => edit?.({ ...q, giver }, "Change giver"),
@@ -3716,6 +3745,7 @@ export function createStoriesRoom(ui: Ui, host: StoriesHost) {
                 (issues.length || auditErrors.length
                   ? "Put right what is red first"
                   : undefined) ??
+                firstOf(w) ??
                 (saving || unsaved() ? "Saving the draft…" : undefined),
             }
           : undefined,
