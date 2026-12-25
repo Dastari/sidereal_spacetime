@@ -75,6 +75,7 @@ export interface Goods {
 export const QUEST_DEEDS = [
   { id: "arena-drone", label: "Shoots down a drone in the arena" },
   { id: "salvage", label: "Takes a thing out of a wreck" },
+  { id: "mine", label: "Cuts ore out of a rock" },
   { id: "gun-platform", label: "Destroys a gun platform" },
   { id: "batch", label: "A machine finishes a batch they ordered" },
 ] as const;
