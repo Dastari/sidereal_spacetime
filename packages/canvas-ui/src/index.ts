@@ -240,11 +240,11 @@ import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
 import { drawBanner } from "./kit/overlays/toast";
 import {
   combatSupplyLine,
+  type ReloadReading,
   createCombatFeedback,
   type CombatHitFeedback,
   type BodyCompass,
   type StruckFeedback,
-  type ReloadState,
   type VitalsFeedback,
 } from "./combat-feedback";
 export { carriedRefills } from "./combat-feedback";
@@ -407,9 +407,12 @@ export type GameUIState = {
     energy: number;
     capacity: number;
     shotCost: number;
+    /** What a stopped reload left with the gun (Half Load). */
+    kept?: number;
     /** Second line: the weapon's mode, or "not yet usable" for held tools. */
     note?: string;
-    reload?: ReloadState;
+    /** The reload that runs now. */
+    reload?: ReloadReading;
     /** The latest accepted shot's authoritative result (damage number feedback). */
     lastHit?: CombatHitFeedback;
   };
@@ -487,6 +490,8 @@ export type GameUIState = {
   reducedFlash: boolean;
   /** People on stations make short remarks. */
   chatter?: boolean;
+  /** One line in space about what could be done next. */
+  ideas?: boolean;
   destinations: {
     appearance?: string;
     id: string;
@@ -576,6 +581,8 @@ export type GameUIActions = FireActions &
     faces?: () => readonly FaceOnScreen[];
     /** Their short remarks, on or off. */
     chatter?: (on: boolean) => void;
+    /** The line in space about what could be done next, on or off. */
+    ideas?: (on: boolean) => void;
     /** The talk with a person (#879): it takes the place of the action bar. */
     talk?: TalkActions & TalkWindowOptions & { read(): TalkView | undefined };
     /** Active scripted station scene (#876): fade curtain, title and always-skippable control. */
@@ -1504,7 +1511,9 @@ export function createGameUI(
       // The seconds of a station's warning.
       (state.stationNotice?.kind === "attacker"
         ? stationWayNotice(state.stationNotice).text
-        : "");
+        : state.stationNotice?.kind === "struck"
+          ? `${state.stationNotice.step}${performance.now() < state.stationNotice.untilMs}`
+          : "");
     following =
       speechRevision(speechNow()) +
       workMarkRevision(marksNow()) +
@@ -1753,6 +1762,8 @@ export function createGameUI(
         flash: actions.flash,
         chatter: state.chatter,
         setChatter: actions.chatter,
+        ideas: state.ideas,
+        setIdeas: actions.ideas,
         vistas,
         vista: state.vistaId,
         setVista: actions.vista,
@@ -2289,7 +2300,14 @@ export function createGameUI(
           (control, shut) => currentActions.setStationLock?.(control, shut),
         );
       }
-      if (stationNotice && !(stationLift && state.connected)) {
+      if (
+        stationNotice &&
+        !(stationLift && state.connected) &&
+        !(
+          stationNotice.kind === "struck" &&
+          performance.now() >= stationNotice.untilMs
+        )
+      ) {
         const width = Math.min(300, w - 24);
         drawStationWayNotice(
           ui,
@@ -2516,9 +2534,8 @@ export function createGameUI(
     else if (showCombat && state.combat) {
       const r = weapon;
       const reading = combatSupplyLine(state.combat, state.inventory);
-      const { waiting } = reading;
-      // The bar fills while the magazine goes in.
-      if (reading.reloading) ui.wake(50);
+      const waiting = reading.empty || reading.reloading;
+      if (reading.reloading) ui.wake(80);
       drawPlate(ui, r, { passive: true });
       drawText(
         ui,
@@ -3174,6 +3191,7 @@ export function createGameUI(
             ? openService("inventory-operations")
             : undefined,
           inventoryStatus(),
+          abilities(),
         );
     }
     const context =

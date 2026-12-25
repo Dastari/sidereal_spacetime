@@ -315,6 +315,82 @@ test("a test magazine from the armoury fills a gun only until the player leaves"
   expect(db.armouryRounds.weaponId.find("item-shooter")).toBeUndefined();
 });
 
+describe("Half Load", () => {
+  /** A rifle with 120 units and 2 s to reload, one magazine carried, both steps learned. */
+  function half(nodes = ["half-load", "half-load+"]) {
+    const f = fixture("rifle", [5, 0]);
+    f.db.characterTalent = table("key");
+    for (const node of nodes)
+      f.db.characterTalent.insert({ key: JSON.stringify(["shooter", node]) });
+    f.db.inventoryItem.insert({
+      ...{ id: "mags", characterId: "shooter", containerId: "pockets" },
+      ...{ definitionId: "ammo-mag-carbine", equipmentSlot: "", quantity: 1 },
+      ...{ x: 0, y: 0, rotated: false },
+    });
+    let n = 0;
+    const gun = () => f.db.weaponEnergy.itemId.find("item-shooter"),
+      drain = (energy: number) =>
+        f.db.weaponEnergy.itemId.update({ ...gun(), energy });
+    const press = (micros: bigint) => {
+      f.at(micros);
+      reload(f.ctx, {
+        itemId: "item-shooter",
+        expectedRevision: gun().revision,
+        operationId: `half-${n++}`,
+      });
+    };
+    f.at(10_000_000n);
+    f.shoot();
+    drain(0);
+    return { ...f, gun, drain, press };
+  }
+
+  test("mastered, the rounds that were not loaded fill the gun later and cost no magazine", () => {
+    const { db, gun, drain, press } = half();
+    press(11_000_000n);
+    expect(db.inventoryItem.id.find("mags")).toBeUndefined();
+    press(12_000_000n);
+    expect(gun()).toMatchObject({ energy: 60, kept: 60 });
+    // Enough for what is missing: full again, with nothing left to carry.
+    press(13_000_000n);
+    expect(gun()).toMatchObject({ energy: 120, kept: 0 });
+    // Stopped again, only what is not in yet is kept, so none is ever made.
+    press(14_000_000n);
+    expect(gun()).toMatchObject({ energy: 90, kept: 30 });
+    // Too few, and no magazine: what there is goes in.
+    drain(0);
+    press(15_000_000n);
+    expect(gun()).toMatchObject({ energy: 30, kept: 0 });
+    expect(() => press(18_000_000n)).toThrow(/No compatible/);
+  });
+  test("kept rounds that do not fill the gun wait while a magazine does", () => {
+    const { db, gun, drain, press } = half();
+    press(11_000_000n);
+    press(12_000_000n);
+    drain(0);
+    db.inventoryItem.insert({
+      ...{ id: "more", characterId: "shooter", containerId: "pockets" },
+      ...{ definitionId: "ammo-mag-carbine", equipmentSlot: "", quantity: 1 },
+      ...{ x: 0, y: 0, rotated: false },
+    });
+    press(13_000_000n);
+    expect(gun()).toMatchObject({ energy: 120, kept: 60 });
+    expect(db.inventoryItem.id.find("more")).toBeUndefined();
+  });
+  test("without the mastery, and with free rounds, nothing is kept", () => {
+    const first = half(["half-load"]);
+    first.press(11_000_000n);
+    first.press(12_000_000n);
+    expect(first.gun()).toMatchObject({ energy: 60, kept: 0 });
+    const free = half();
+    free.db.armouryCopy = table("itemId", { by_character: "characterId" });
+    free.db.armouryCopy.insert({ itemId: "mags", characterId: "shooter" });
+    free.press(11_000_000n);
+    free.press(12_000_000n);
+    expect(free.gun()).toMatchObject({ energy: 60, kept: 0 });
+  });
+});
+
 test("reloading a second weapon does not finish the reload of the first", () => {
   const { db, ctx, at, shoot } = fixture("rifle", [5, 0]);
   const first = db.inventoryItem.id.find("item-shooter");

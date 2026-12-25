@@ -144,21 +144,25 @@ it("only counts compatible carried spares and hides fractional magazine energy",
   );
   expect(current.text).toBe("0 / 12 rounds · 2 spare · R reload");
   expect(current.ratio).toBe(0);
-  expect(current.waiting).toBe(true);
-  // A reload shows how far it is, not the full magazine the server already counts.
-  const reload = { until: 5000, ms: 2000 };
-  const full = {
-    definitionId: "compact-pistol",
-    ...{ energy: 100, capacity: 100, shotCost: 8, reload },
-  };
-  expect(combatSupplyLine(full, inventory, 3500)).toMatchObject({
-    text: "Reloading…",
-    ratio: 0.25,
-  });
-  expect(combatSupplyLine(full, inventory, 5000)).toMatchObject({
-    text: "12 / 12 rounds · 2 spare · R reload",
-    ratio: 1,
-  });
+  expect(current.empty).toBe(true);
+  expect(
+    combatSupplyLine({
+      ...{ definitionId: "compact-pistol", energy: 4, capacity: 100 },
+      ...{ shotCost: 8, kept: 50, spares: 0 },
+    }).text,
+  ).toBe("0 / 12 rounds · 6 kept · R reload");
+  // The server has the gun full already: the line counts the rounds that are in.
+  const half = combatSupplyLine(
+    {
+      ...{ definitionId: "compact-pistol", energy: 100, capacity: 100 },
+      ...{ shotCost: 8, spares: 0 },
+      reload: { from: 4, startedAt: 1000, until: 2000, canStop: true },
+    },
+    undefined,
+    1500,
+  );
+  expect(half.text).toBe("6 / 12 rounds · Reloading… · R stop");
+  expect(half.reloading).toBe(true);
   const cell = combatSupplyLine(
     { definitionId: "beam-rifle", energy: 138, capacity: 150, shotCost: 12 },
     inventory,

@@ -81,6 +81,8 @@ export interface SystemMenuProps {
     readonly flash: (reduced: boolean) => void;
     readonly chatter?: boolean;
     readonly setChatter?: (on: boolean) => void;
+    readonly ideas?: boolean;
+    readonly setIdeas?: (on: boolean) => void;
     readonly vistas: readonly { id: string; name: string }[];
     readonly vista: string;
     readonly setVista: (id: string) => void;
@@ -279,6 +281,18 @@ export function createSystemMenu(ui: CanvasUI) {
           description: "Short remarks from the people on stations.",
           on: d.chatter ?? true,
           change: d.setChatter,
+        },
+      );
+    if (d.setIdeas)
+      y += drawSwitch(
+        ui,
+        "ideas",
+        { x: r.x - 8, y, w: r.w + 16, h: 44 },
+        {
+          label: "Ideas in space",
+          description: "What a new player could do next, without a quest.",
+          on: d.ideas ?? true,
+          change: d.setIdeas,
         },
       );
     y += drawSettingRow(
