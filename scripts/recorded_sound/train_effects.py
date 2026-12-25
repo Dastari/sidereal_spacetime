@@ -93,4 +93,3 @@ if __name__=='__main__':
  (public/'bank.json').write_text(json.dumps(bank,indent=2)+'\n')
  doc=dict(origin='Sidereal recorded effects library. See Systems/Audio/Sound Library.',changes='Select mono passages from credited WAVs, slow or speed up, filter, reduce ringing, mix transients and room tails, match library levels. Four distinct cuts per action. Four overlapping passes per loop and 100 ms guards.',files=ledger,masters=used,recordings={k:{a:credits[k][a] for a in ('id','page','licence','author','sha256')} for k in sorted(set(s for x in used.values() for s in x['sources']))})
  (out/'Sources.json').write_text(json.dumps(doc,indent=2)+'\n')
-
