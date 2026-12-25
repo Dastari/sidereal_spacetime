@@ -30,4 +30,7 @@ export default __t.row({
   },
   leadsTo: __t.string().name("leads_to"),
   music: __t.string(),
+  startedMicros: __t.u64().name("started_micros"),
+  endsMicros: __t.u64().name("ends_micros"),
+  failed: __t.string(),
 });
