@@ -5,6 +5,7 @@ import {
   commsContacts,
   GATE_OPEN,
   GATE_STOP,
+  attackers,
   listTargets,
   placeAtPoint,
   placeSphere,
@@ -70,6 +71,7 @@ import {
   enterOnFreshPower,
   isSeatRefused,
   isStalePower,
+  pressOnFreshPower,
   SEAT_NEWS_MS,
 } from "./pilot-power";
 import {
@@ -230,6 +232,7 @@ import {
   berthLead,
   createDockingCommands,
   dockingPanel,
+  hatchesIntoStation,
   stationDockingScene,
 } from "./station-docking";
 import {
@@ -273,6 +276,7 @@ import React, {
 import {
   connect,
   createSharedWorldPresentation,
+  getDomainRevisionHandle,
   getDomainRevisions,
   getSharedWorldBinding,
   type DbConnection,
@@ -1264,7 +1268,12 @@ export default function App({
         ].includes(servicePanel) || !!shopOfPanel(servicePanel),
     };
     invalidate();
+    // Shelves, offers and orders are not part of the HUD state, whose changes redraw it.
+    const unlisten = shopOfPanel(servicePanel)
+      ? getDomainRevisionHandle(c)?.subscribe(["inventory"], invalidate)
+      : undefined;
     return () => {
+      unlisten?.();
       service.dispose();
       serviceDisplay.current = undefined;
       invalidate();
@@ -1427,13 +1436,17 @@ export default function App({
     };
   }, [aboardStation]);
   const aboardShip = !!actor?.shipId && !aboardStation;
+  // The first character starts on a ship of its own: its files come while it is made.
+  const newcomer =
+    !!c && status === "ready" && !c.db.ownCharacters.iter().next().value;
+  const needsShipFiles = aboardShip || newcomer;
   useEffect(() => {
-    if (!aboardShip) return;
+    if (!needsShipFiles) return;
     void renderModulePreloader.load().then(
       ({ fetchShipFiles }) => fetchShipFiles(),
       () => undefined,
     );
-  }, [aboardShip]);
+  }, [needsShipFiles]);
   const stationRoom = stationRoomHere(spotHere);
   // The lit way goes out where it leads to, and with the station.
   useEffect(() => {
@@ -2012,6 +2025,7 @@ export default function App({
           logic: logicModel,
           rows: logicRows,
           atmosphere: c.db.ownShipAtmosphere.iter(),
+          intoStation: hatchesIntoStation(c.db, actor.shipId),
           native: c.db.ownNativeAirlocks.iter(),
         })
       : undefined;
@@ -3121,7 +3135,7 @@ export default function App({
         ? pirateNotice(
             c.db,
             actor?.shipId,
-            outsideView && acceptedInterior
+            outsideView && acceptedInterior && interior
               ? playerControls.word("view")
               : undefined,
           )
@@ -4023,6 +4037,23 @@ export default function App({
       }),
     );
   };
+  /** An order from the helm. A server that is behind with the ship's power is asked again, each
+   * time with a new number, as long as the player still sits there. */
+  const orderFromHelm = (
+    conn: DbConnection,
+    control: { nextSequence: (conn: DbConnection) => bigint },
+    order: (sequence: bigint) => Promise<unknown>,
+  ) => {
+    const epoch = connectionEpoch.current;
+    return enterOnFreshPower(
+      () => order(control.nextSequence(conn)),
+      () =>
+        conn === connection.current &&
+        conn.isActive &&
+        connectionEpoch.current === epoch &&
+        !!live.current.helmIdentity,
+    );
+  };
   /** Only from the helm: the server flies there from now on, or lets go. */
   const orderAutopilot = (
     goal?: { x: number; y: number } | "berth" | "out",
@@ -4040,19 +4071,17 @@ export default function App({
     errorNote.again("autopilot");
     autopilot.asked(!!goal);
     const epoch = connectionEpoch.current;
-    const sequence = control.nextSequence(conn);
-    void (
+    const operationId = createOperationId();
+    void orderFromHelm(conn, control, (sequence) =>
       goal === "berth"
         ? conn.reducers.dockShipAutopilot({ sequence })
         : goal === "out"
-          ? conn.reducers.undockShipAutopilot({
-              ...{ sequence, operationId: createOperationId() },
-            })
+          ? conn.reducers.undockShipAutopilot({ sequence, operationId })
           : goal
             ? conn.reducers.startShipAutopilot({
                 ...{ goalX: goal.x, goalY: goal.y, sequence },
               })
-            : conn.reducers.stopShipAutopilot({ sequence })
+            : conn.reducers.stopShipAutopilot({ sequence }),
     ).catch((e) => {
       if (conn !== connection.current || connectionEpoch.current !== epoch)
         return;
@@ -4080,13 +4109,11 @@ export default function App({
     const epoch = connectionEpoch.current;
     fieldRequest.current = action;
     errorNote.again("field");
-    void conn.reducers
-      .setSupercruise({
-        enabled,
-        goalX: undefined,
-        goalY: undefined,
-        sequence: control.nextSequence(conn),
-      })
+    void orderFromHelm(conn, control, (sequence) =>
+      conn.reducers.setSupercruise({
+        ...{ enabled, goalX: undefined, goalY: undefined, sequence },
+      }),
+    )
       .catch((e) => {
         if (conn !== connection.current || connectionEpoch.current !== epoch)
           return;
@@ -4186,7 +4213,7 @@ export default function App({
     setPending(true);
     setError("");
     try {
-      await action();
+      await pressOnFreshPower(action);
     } catch (e) {
       setError(cargoFailure(e));
     } finally {
@@ -5005,6 +5032,10 @@ export default function App({
         listTargets(conn.db, from, live.current.systemPlaces),
         contactKeyNow.current,
         step,
+        // One that nobody here can see is not in the list.
+        [...attackers(conn.db)].some((key) =>
+          targetAt(conn.db, key, from, live.current.systemPlaces),
+        ),
       );
     if (next) selectTarget(next);
   };
@@ -6550,7 +6581,10 @@ export default function App({
                 c.db.ownShipAtmosphere.iter(),
                 evaModelOfDocument(constructionInstance.documentJson)
                   ?.entries ?? [],
-                logicDoors,
+                {
+                  ...logicDoors,
+                  intoStation: hatchesIntoStation(c.db, ship.id),
+                },
               ),
               power: shipPower && {
                 corePowered: shipPower.corePowered,

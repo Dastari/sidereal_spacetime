@@ -154,7 +154,9 @@ export function createShipDesigner(ui: CanvasUI) {
       needs = p.checklist
         ? designerChecklistHeight(ui, r.w, p.checklist) + 14
         : 0,
-      bill = p.order && linesOf(r, p.order),
+      // A long list of material gives way to what the player has to read first.
+      room = r.h - warn - noticeBox - needs - (needs && NUMBERS) - PAY - 118,
+      bill = p.order && linesOf(r, p.order, room),
       // Without money the numbers have the whole height.
       priceY = bill ? r.y + r.h - PAY - 14 - bill.h : r.y + r.h + 10;
     grid.draw(
@@ -201,11 +203,13 @@ export function createShipDesigner(ui: CanvasUI) {
     if (p.order && bill)
       pay(r, priceY, bill.lines, p.order, !!p.problems.length);
   };
-  const PAY = 48;
+  const PAY = 48,
+    /** So much of the numbers stays over the list of what is missing. */
+    NUMBERS = 116;
   type Order = NonNullable<ShipDesignerProps["order"]>;
   /** The end of a long list is on the page before paying. */
-  const linesOf = (r: Rect, { prices }: Order) => {
-    const room = Math.max(LINE, r.h * 0.34),
+  const linesOf = (r: Rect, { prices }: Order, free: number) => {
+    const room = Math.max(LINE, Math.min(free, r.h * 0.34)),
       height = (all: readonly DesignerPriceLine[]) =>
         all.reduce((h, line) => h + designerPriceLineHeight(line), 0);
     let lines = prices;

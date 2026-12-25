@@ -27,7 +27,10 @@ import {
 } from "@sidereal/scripting/rules";
 import { validateDefinition } from "@sidereal/sim/content-definitions";
 import { npcPlaces } from "@sidereal/sim/npc-places";
-import { wingToStation } from "@sidereal/sim/station-structure";
+import {
+  stationStructure,
+  wingToStation,
+} from "@sidereal/sim/station-structure";
 import { QUEST_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { issuePersonalKit } from "../personal-kit";
 import { STATION, stationWorld, table } from "../station-test-world";
@@ -443,7 +446,7 @@ describe("a quest from the first talk to the pay", () => {
   });
 });
 
-describe("the work of the people on Keystone", () => {
+describe("the work of the people on the stations", () => {
   const pass = (seconds: number) => {
     w.ctx.timestamp = {
       microsSinceUnixEpoch:
@@ -498,6 +501,10 @@ describe("the work of the people on Keystone", () => {
   test("each short job is taken in a talk, done, paid, and comes back later", () => {
     expect(short.length).toBeGreaterThanOrEqual(8);
     for (const [id, quest] of short) {
+      // Those of Tumbe are asked for and done there.
+      const planId = quest.giver.split(".")[0]!;
+      Object.assign(w.db.stationPlanHost.stationId.find(STATION), { planId });
+      w.structure = () => stationStructure(planId, 1)!;
       work(id);
       expect(() => take(id), id).toThrow();
       pass(!isJobQuest(quest) ? quest.repeatMinutes! * 60 + 1 : 0);
