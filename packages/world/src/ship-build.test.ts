@@ -23,6 +23,7 @@ import {
 } from "@sidereal/sim/ship-exterior";
 import { fitBerth, shipBerths } from "@sidereal/sim/station-docking";
 import { wingToStation } from "@sidereal/sim/station-structure";
+import { ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import {
   engineSockets,
@@ -69,10 +70,9 @@ const waiting = (id: string) =>
 const crates = () => [...db().shipCargoContainer.by_ship.filter(S)];
 const boxes = () =>
   Object.fromEntries(
-    [...db().instanceInventoryBinding.by_instance.filter(S)].map((b: any) => [
-      b.placedObjectId.split(":").at(-1),
-      b.containerId,
-    ]),
+    [...db().instanceInventoryBinding.by_instance.filter(S)]
+      .filter((b: any) => !ammoStoreMount(b.placedObjectId))
+      .map((b: any) => [b.placedObjectId.split(":").at(-1), b.containerId]),
   );
 /** Everything that an order may touch. */
 const state = () =>

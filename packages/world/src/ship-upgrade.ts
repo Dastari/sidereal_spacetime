@@ -1023,8 +1023,24 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
   }[] = [];
   for (const b of bindings) {
     boundRoots.set(b.containerId, b);
-    // Rounds go along with their gun or magazine (`settleAmmoStores`).
-    if (ammoStoreMount(b.placedObjectId)) continue;
+    // Rounds go along with their gun or magazine (`settleAmmoStores`), where that stays.
+    const mountId = ammoStoreMount(b.placedObjectId);
+    if (mountId) {
+      const partOf = (doc: ShipPrefabDocumentV1) =>
+        doc.mounts.find((m) => m.id === mountId)?.component;
+      if (
+        partOf(sourcePrefab) !== partOf(targetPrefab) &&
+        rowsWhere(
+          ctx.db,
+          "inventoryItem",
+          (r) => r.containerId === b.containerId,
+        ).length
+      )
+        refuse(
+          `${mountId} has rounds in it and is not in the target revision; take them out first`,
+        );
+      continue;
+    }
     const key = b.placedObjectId.startsWith(prefix)
       ? b.placedObjectId.slice(prefix.length)
       : "";
