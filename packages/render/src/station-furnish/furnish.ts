@@ -151,6 +151,7 @@ export const STATION_MACHINES = [
   "shield-generator.lg",
   "life-support.lg",
   "computer-core.lg",
+  "reactor.lg",
 ];
 
 /** Paint of an armoury crate by the group of its fixture. */

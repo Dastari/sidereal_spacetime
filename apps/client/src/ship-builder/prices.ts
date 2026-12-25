@@ -62,14 +62,14 @@ export function counterPrices(
           .filter(({ definitionId }) => definitionId === id)
           .map(({ arrivesMicros }) => Number(BigInt(arrivesMicros) - now()))
           .sort((a, b) => a - b)[0];
+      const [cheapest] = (open.length ? open : stocked)
+        .map(({ shelf, left }) => ({
+          ...{ price: askPrice(shelf, left), shop: shelf.shop.name },
+        }))
+        .sort((a, b) => a.price - b.price);
       return {
-        price: !stocked.length
-          ? 0
-          : Math.min(
-              ...(open.length ? open : stocked).map(({ shelf, left }) =>
-                askPrice(shelf, left),
-              ),
-            ),
+        price: cheapest?.price ?? 0,
+        shop: cheapest?.shop,
         left: open.reduce((sum, { left }) => sum + left, 0),
         own: own(id),
         ...(ship === undefined ? {} : { again: inTime(ship / 1000) }),

@@ -186,6 +186,12 @@ function evaSuit(): CrewWardrobeItem[] {
   ];
 }
 
+/** What a rescue suit looks like: the pressure suit and its helmet, without the jetpack. */
+export const RESCUE_SUIT_LOOK = {
+  uniform: "wardrobe-suit-body",
+  helmet: "wardrobe-suit-helmet",
+} as const;
+
 export const LEGACY_CREW_WARDROBE: readonly CrewWardrobeItem[] = [
   ...UNIFORMS.map(uniform),
   ...TIERS.flatMap(([tier, colourway, parts]) =>

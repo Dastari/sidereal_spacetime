@@ -59,7 +59,7 @@ test("closest silhouette wins, including intervening neutral Wrens and scenery",
       [attacker, near],
       [{ id: "rock", x: 0, y: 20, radius: 5 }],
     ),
-  ).toMatchObject({ hit: undefined, blocked: true });
+  ).toMatchObject({ hit: undefined, blockedBy: "rock" });
 });
 test("rotated ships resolve bearings and effects in the same frame", () => {
   const source = { ...pose, heading: Math.PI / 2 };

@@ -13,6 +13,7 @@ import {
   explanationLines,
   fillNames,
   offeredChoices,
+  canTakeQuest,
   openingOf,
   opensShop,
   TALK_END,
@@ -206,6 +207,38 @@ export function chooseDialogue(
     shown(ctx, { ...row, node: choice.go }, dialogue),
   );
 }
+/**
+ * Work was taken, paid or given up beside the talk: on the board of the shop, or in the quest log. An
+ * answer that asks for it again goes, and an offer that is no longer one ends in a new beginning.
+ */
+export function refreshTalk(ctx: Context) {
+  const own = activeCharacterFor(ctx.db, ctx.sender),
+    row = own && ctx.db.activeDialogue.characterId.find(own.id),
+    dialogue = row && pinned(ctx, "dialogue", row.ref),
+    node = dialogue?.nodes[row!.node];
+  if (!row || !dialogue || !node) return;
+  const facts = talkFacts(ctx, row),
+    over = offeredChoices(node, facts).some(({ choice }) =>
+      choice.do?.some(
+        (action) =>
+          (action.do === "start-quest" &&
+            !canTakeQuest(facts.quest(action.quest))) ||
+          (action.do === "finish-quest" &&
+            facts.quest(action.quest) !== "ready"),
+      ),
+    ),
+    opening = over ? openingOf(dialogue, facts) : undefined;
+  if (over && !opening) return endOf(ctx, row.characterId);
+  if (opening) act(ctx, row, dialogue.nodes[opening.go]!.do);
+  const next = shown(
+    ctx,
+    { ...row, node: opening?.go ?? row.node },
+    dialogue,
+    row.shop,
+  );
+  if (opening || next.choiceIds.join() !== row.choiceIds.join())
+    ctx.db.activeDialogue.characterId.update(next);
+}
 const endOf = (ctx: Context, characterId: string) =>
   void ctx.db.activeDialogue.characterId.delete(characterId);
 export const endTalk = (ctx: Context) => endOf(ctx, ownBody(ctx).id);
@@ -241,6 +274,8 @@ export function leaveTalks(ctx: Context, owner: TalkRow["owner"]) {
 export function ownDialogue(ctx: ReadContext) {
   const own = activeCharacterFor(ctx.db, ctx.sender),
     row = own && ctx.db.activeDialogue.characterId.find(own.id);
+  // What the talk began with: it may have been replaced since then.
+  const rule = row && pinned(ctx, "dialogue", row.ref);
   return row
     ? [
         {
@@ -252,6 +287,8 @@ export function ownDialogue(ctx: ReadContext) {
           choices: row.choices,
           shop: row.shop,
           offer: questOfferOf(ctx, row.offer),
+          music: rule?.music ?? "",
+          cue: rule?.nodes[row.node]?.cue ?? "",
         },
       ]
     : [];

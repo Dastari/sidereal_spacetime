@@ -20,6 +20,8 @@ export const weaponEnergy = table(
     revision: t.u64(),
     shotSequence: t.u64(),
     lastShotAngle: t.f64(),
+    /** What a reload that was stopped early did not load (Half Load, #471). It stays with the gun. */
+    kept: t.f64().default(0),
   },
 );
 /**
@@ -67,6 +69,8 @@ export const combatAction = table(
     /** The latest reload, for a player who may stop it early (#471). */
     reloadStartMicros: t.u64().default(0n),
     reloadFromEnergy: t.f64().default(0),
+    /** It loads rounds of the player, not free ones: only those can be kept. */
+    reloadPaid: t.bool().default(false),
   },
 );
 export const combatReceipt = table(

@@ -34,6 +34,7 @@ const foot: readonly Situation[] = ["foot"];
 const helm: readonly Situation[] = ["helm"];
 const eva: readonly Situation[] = ["eva"];
 const body: readonly Situation[] = ["foot", "eva"];
+const outside: readonly Situation[] = ["helm", "eva"];
 
 export const PLAYER_ACTIONS = {
   // Sticks move by themselves and need no button.
@@ -249,6 +250,30 @@ export const PLAYER_ACTIONS = {
     keys: ["KeyG"],
     pad: "Pad13",
     hint: "G",
+  },
+  comms: {
+    group: "Helm",
+    when: helm,
+    label: "Comms",
+    keys: ["Slash"],
+    pad: "Pad4+Pad8",
+    hint: "/",
+  },
+  "target-next": {
+    group: "Helm",
+    when: outside,
+    label: "Next target",
+    keys: ["Period"],
+    pad: { helm: "Pad4+Pad11", eva: "Pad10" },
+    hint: ".",
+  },
+  "target-previous": {
+    group: "Helm",
+    when: outside,
+    label: "Previous target",
+    keys: ["Comma"],
+    pad: "Pad4+Pad10",
+    hint: ",",
   },
 
   spin: {

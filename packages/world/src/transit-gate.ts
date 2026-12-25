@@ -87,12 +87,16 @@ import {
   gateFare,
   gateDurations,
   gateAdvice,
+  gateBeside,
+  gateLane,
+  gateLaneOf,
   gateParts,
   gateFlightMicros,
   gatePull,
   gateThrow,
-  inGateExit,
+  gateWayOut,
   inGateRun,
+  type GateObstacle,
 } from "@sidereal/sim/jump-gate";
 import { stationKnownTo, writeStation } from "./station-plan-host";
 import { updateShipWorldPose } from "./eva-docking";
@@ -225,22 +229,13 @@ function parseTransitStructureSpec(specJson: string): TransitStructureSpec {
     fail("Unknown look of a gate");
   return spec;
 }
-const lookOf = (structure: StructureRow) =>
+export const lookOf = (structure: StructureRow) =>
   gateLook(parseTransitStructureSpec(structure.specJson).look);
 const durationsOf = (structure: StructureRow, look: GateLook) =>
   gateDurations(look, structure, {
     x: structure.destinationX,
     y: structure.destinationY,
   });
-const exitLookOf = (
-  db: Pick<Context["db"], "transitGateStructure">,
-  structure: StructureRow,
-  fallback?: GateLook,
-) => {
-  const dest = db.transitGateStructure.gateId.find(structure.destinationGateId);
-  return (dest && lookOf(dest)) ?? fallback;
-};
-
 /** Whoever may know its solid parts may know the gate: their stage decides (#490). */
 function gateKnownTo(
   db: Pick<ReadContext["db"], "stationPlanHost" | "stationTester">,
@@ -282,6 +277,7 @@ export const gateLeadsOut = (
 ) =>
   [...db.transitGateStructure.by_system.filter(systemId)].some(
     (row) =>
+      !!row.destinationSystemId &&
       row.destinationSystemId !== systemId &&
       row.powered &&
       !row.faultCode &&
@@ -384,39 +380,103 @@ function runBlocked(
   return false;
 }
 
-/** The other gate is busy, or something is in the way of who comes out of it. */
-function exitBlocked(
-  ctx: Context,
-  structure: StructureRow,
-  shipId: string,
-): boolean {
-  const { db } = ctx,
-    out = db.transitGateStructure.gateId.find(structure.destinationGateId),
-    look = out && lookOf(out);
-  if (!out || !look) return false;
+/** Where ships of this gate come out: at the front of the other one. A route without a gate at its end has
+ * a place of its own. */
+function wayOutOf({ db }: Pick<Context, "db">, structure: StructureRow) {
+  const out = db.transitGateStructure.gateId.find(structure.destinationGateId);
+  return out
+    ? { gate: out, look: lookOf(out), pose: gateWayOut(out) }
+    : {
+        gate: undefined,
+        look: undefined,
+        pose: {
+          x: structure.destinationX,
+          y: structure.destinationY,
+          heading: structure.destinationHeading,
+        },
+      };
+}
+/** Somebody goes in at the other gate, or is about to come out of it. */
+function otherGateBusy({ db }: Context, structure: StructureRow): boolean {
+  const { destinationGateId: out } = structure;
   for (const state of db.transitGateState.iter())
     if (
       state.gateId !== structure.gateId &&
       isActiveSequencePhase(state.phase) &&
-      (state.gateId === out.gateId || state.destinationGateId === out.gateId)
+      (state.gateId === out || state.destinationGateId === out)
     )
-      return true;
-  for (const other of shipMotionsIn(db, out.systemId))
-    if (
-      other.shipId !== shipId &&
-      inGateExit(
-        out,
-        look,
-        other,
-        shipPrefabBinding(db, other.shipId)?.eva.radiusM ??
-          DEFAULT_FALLBACK_SHIP_RADIUS_M,
-      )
-    )
-      return true;
-  for (const body of db.evaBody?.iter() ?? [])
-    if (body.systemId === out.systemId && inGateExit(out, look, body, 1))
       return true;
   return false;
+}
+
+const hulls = new WeakMap<object, { width: number; length: number }>();
+/** Half of the width and of the length of a ship, with its engines. */
+function hullOf(db: Context["db"], shipId: string) {
+  const eva = shipPrefabBinding(db, shipId)?.eva;
+  if (!eva?.hull.length) return;
+  let half = hulls.get(eva);
+  if (!half) {
+    half = { width: 0, length: 0 };
+    for (const { outline } of eva.hull)
+      for (const [x, y] of outline.outer) {
+        half.width = Math.max(half.width, Math.abs(x));
+        half.length = Math.max(half.length, Math.abs(y));
+      }
+    for (const { at, lengthM } of eva.engines ?? [])
+      half.length = Math.max(half.length, Math.abs(at[1]) + lengthM);
+    hulls.set(eva, half);
+  }
+  return half;
+}
+const NO_HULL = {
+  width: DEFAULT_FALLBACK_SHIP_RADIUS_M,
+  length: DEFAULT_FALLBACK_SHIP_RADIUS_M,
+};
+/** Other ships and people outside, in the system of this gate. */
+function standingAt(
+  { db }: Context,
+  systemId: string,
+  shipId: string,
+): GateObstacle[] {
+  const all: GateObstacle[] = [];
+  for (const { shipId: id, x, y, heading } of shipMotionsIn(db, systemId))
+    if (id !== shipId) {
+      const hull = hullOf(db, id),
+        radiusM = Math.hypot((hull ?? NO_HULL).width, (hull ?? NO_HULL).length);
+      all.push({ x, y, heading, radiusM, hull });
+    }
+  for (const { x, y, systemId: at } of db.evaBody?.iter() ?? [])
+    if (at === systemId) all.push({ x, y, heading: 0, radiusM: 1 });
+  return all;
+}
+/** The way out for this ship. Without `lane` somebody is in the way. */
+function laneOut(ctx: Context, structure: StructureRow, shipId: string) {
+  const { gate, look } = wayOutOf(ctx, structure);
+  if (!gate || !look) return;
+  const ship = hullOf(ctx.db, shipId) ?? NO_HULL,
+    others = standingAt(ctx, gate.systemId, shipId);
+  return { gate, look, ship, others, lane: gateLane(gate, look, ship, others) };
+}
+const wayOutFree = (ctx: Context, structure: StructureRow, shipId: string) => {
+  if (otherGateBusy(ctx, structure)) return false;
+  const out = laneOut(ctx, structure, shipId);
+  return !out || out.lane !== undefined;
+};
+/** Where the ship comes out now, for the rest of the way out: its own lane, the other one, or a free place
+ * beside the way. */
+function arrivalPose(
+  ctx: Context,
+  structure: StructureRow,
+  shipId: string,
+  /** Without the way from the light: a gate that broke down lets go of the ship there. */
+  settled: boolean,
+) {
+  const out = laneOut(ctx, structure, shipId);
+  if (!out) return wayOutOf(ctx, structure).pose;
+  const { gate, look, ship, others, lane } = out;
+  return lane === undefined
+    ? gateBeside(gate, look, ship, others)
+    : gateThrow(gate, look, settled ? Infinity : 0, lane);
 }
 
 /** The gate has the ship: into the light, and out of the other one. */
@@ -432,19 +492,25 @@ function moveShipThroughGate(
   const t =
     Number(ctx.timestamp.microsSinceUnixEpoch - state.phaseStartedAtMicros) /
     1e6;
-  const outLook = exitLookOf(ctx.db, structure, look);
+  if (state.phase === "transit")
+    updateShipWorldPose(ctx, motion, {
+      ...gatePull(structure, look, motion, t),
+      omega: 0,
+    });
+  else throwShip(ctx, structure, motion, t);
+}
+/** On the way out of the light. A ship that was put beside the way stays there. */
+function throwShip(
+  ctx: Context,
+  structure: StructureRow,
+  motion: Parameters<typeof updateShipWorldPose>[1],
+  t: number,
+) {
+  const { gate, look } = wayOutOf(ctx, structure),
+    lane = gate && look && gateLaneOf(gate, look, motion);
+  if (lane === undefined) return;
   updateShipWorldPose(ctx, motion, {
-    ...(state.phase === "transit"
-      ? gatePull(structure, look, motion, t)
-      : gateThrow(
-          {
-            x: structure.destinationX,
-            y: structure.destinationY,
-            heading: structure.destinationHeading,
-          },
-          outLook ?? look,
-          t,
-        )),
+    ...gateThrow(gate!, look!, t, lane),
     omega: 0,
   });
 }
@@ -470,6 +536,40 @@ function isActiveSequencePhase(phase: string): boolean {
     phase === "exit"
   );
 }
+
+/** A ship is on its way into this gate, or out of it. */
+export const gateIsBusy = (
+  db: Pick<Context["db"], "transitGateState">,
+  gateId: string,
+) =>
+  [...db.transitGateState.iter()].some(
+    (state) =>
+      isActiveSequencePhase(state.phase) &&
+      (state.gateId === gateId || state.destinationGateId === gateId),
+  );
+/** The state of a gate that nobody has used yet. */
+export const newGateState = (
+  gate: Pick<
+    StructureRow,
+    "gateId" | "systemId" | "kind" | "powered" | "powerAvailableMW"
+  >,
+  micros: bigint,
+): StateRow => ({
+  ...fromSimState(
+    createTransitGateState(
+      {
+        gateId: gate.gateId,
+        kind: gate.kind as TransitStructureSpec["kind"],
+        originSystemId: gate.systemId,
+        powerAvailableMW: gate.powered ? gate.powerAvailableMW : 0,
+      },
+      micros,
+    ),
+    gate.systemId,
+    "",
+  ),
+  revision: 1n,
+});
 
 function isPreCommitPhase(phase: string): boolean {
   return phase === "alignment" || phase === "charging" || phase === "opening";
@@ -838,30 +938,14 @@ function commitShipArrival(
   event: Extract<TransitGateEvent, { kind: "arrival_commit" }>,
   pilotCharacterId: string,
 ): void {
-  const outLook = exitLookOf(ctx.db, structure, lookOf(structure));
-  const settled =
-    event.failsafe && outLook
-      ? gateThrow(
-          {
-            x: structure.destinationX,
-            y: structure.destinationY,
-            heading: structure.destinationHeading,
-          },
-          outLook,
-          Infinity,
-        )
-      : undefined;
-  const aboardIds = relocateShip(
-    ctx,
-    event.shipId,
-    event.destinationSystemId,
-    settled ?? {
-      x: structure.destinationX,
-      y: structure.destinationY,
-      heading: structure.destinationHeading,
-    },
-    TRANSIT_EXIT_SPEED_MPS,
-  );
+  const at = arrivalPose(ctx, structure, event.shipId, !!event.failsafe),
+    aboardIds = relocateShip(
+      ctx,
+      event.shipId,
+      event.destinationSystemId,
+      at,
+      TRANSIT_EXIT_SPEED_MPS,
+    );
   clearPilotAndShipInputs(ctx, pilotCharacterId, event.shipId);
 
   safeRecordLifecycle(
@@ -948,23 +1032,12 @@ function applyTransitEvents(
         break;
       }
       case "sequence_completed": {
-        const outLook = exitLookOf(ctx.db, structure, lookOf(structure));
-        const motion = outLook && shipMotionOf(ctx.db, event.shipId);
+        const motion = shipMotionOf(ctx.db, event.shipId);
         if (
-          outLook &&
-          motion &&
-          motion.systemId === event.destinationSystemId
+          motion?.systemId === event.destinationSystemId &&
+          wayOutOf(ctx, structure).look
         ) {
-          const finalPose = gateThrow(
-            {
-              x: structure.destinationX,
-              y: structure.destinationY,
-              heading: structure.destinationHeading,
-            },
-            outLook,
-            Infinity,
-          );
-          updateShipWorldPose(ctx, motion, { ...finalPose, omega: 0 });
+          throwShip(ctx, structure, motion, Infinity);
           clearPilotAndShipInputs(ctx, pilotCharacterId, event.shipId);
         }
         safeRecordLifecycle(
@@ -1177,8 +1250,49 @@ export function registerTransitGate(
     fail(`Unknown destination star system: ${args.destinationSystemId}`);
   }
 
+  // One front: whoever comes out of the other gate flies away from the side where ships go in there.
+  const other = ctx.db.transitGateStructure.gateId.find(args.destinationGateId),
+    out = other && gateWayOut(other);
+  if (
+    other &&
+    out &&
+    (other.systemId !== args.destinationSystemId ||
+      Math.hypot(out.x - args.destinationX, out.y - args.destinationY) > 1 ||
+      Math.abs(normalizeAngleRad(out.heading - args.destinationHeading)) > 0.01)
+  )
+    fail(
+      `Ships come out at the front of ${args.destinationGateId}: destination ${other.systemId}, ${out.x}, ${out.y}, heading ${out.heading}`,
+    );
+
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const existing = ctx.db.transitGateStructure.gateId.find(args.gateId);
+  // The gates that lead here know where their ships come out, also after this one was turned.
+  const tellOthers = () => {
+    const front = gateWayOut(args);
+    for (const row of [...ctx.db.transitGateStructure.iter()])
+      if (
+        row.destinationGateId === args.gateId &&
+        (row.destinationSystemId !== args.systemId ||
+          row.destinationX !== front.x ||
+          row.destinationY !== front.y ||
+          row.destinationHeading !== front.heading)
+      )
+        ctx.db.transitGateStructure.gateId.update({
+          ...row,
+          destinationSystemId: args.systemId,
+          destinationX: front.x,
+          destinationY: front.y,
+          destinationHeading: front.heading,
+          revision: row.revision + 1n,
+          updatedMicros: now,
+        });
+  };
+  for (const state of ctx.db.transitGateState.iter())
+    if (
+      state.destinationGateId === args.gateId &&
+      isActiveSequencePhase(state.phase)
+    )
+      fail("A ship is on its way to this gate. Wait until it is out");
   // Its solid parts stand where the gate is. New ones are for testers until somebody shows them.
   const look = gateLook(spec.look);
   const placeParts = () => {
@@ -1226,6 +1340,7 @@ export function registerTransitGate(
     };
     ctx.db.transitGateStructure.insert(structureRow);
     placeParts();
+    tellOthers();
 
     const initialSim = createTransitGateState(
       {
@@ -1299,6 +1414,7 @@ export function registerTransitGate(
     revision: nextStructureRevision,
     updatedMicros: now,
   });
+  tellOthers();
 
   let nextStateRevision = nextStructureRevision;
   if (existingState) {
@@ -1674,7 +1790,7 @@ export function requestShipTransit(
       (runBlocked(ctx, structure, look, motion)
         ? "Another ship is in front of the light. Wait until it is away"
         : undefined) ??
-      (exitBlocked(ctx, structure, args.shipId)
+      (otherGateBusy(ctx, structure)
         ? "The way out is not free. Wait a moment"
         : undefined);
     if (wrong) fail(wrong);
@@ -1987,7 +2103,7 @@ export function stepTransitGatesTick(ctx: Context): number {
         !(
           look &&
           isPreCommitPhase(stateRow.phase) &&
-          exitBlocked(ctx, structure, stateRow.activeShipId)
+          otherGateBusy(ctx, structure)
         ),
       ...(durations && { durations }),
       ...(shipPresent !== undefined ? { shipPresent } : {}),
@@ -2005,7 +2121,7 @@ export function stepTransitGatesTick(ctx: Context): number {
               now - stateRow.phaseStartedAtMicros,
               stateRow.phaseDurationMicros,
               durations!.transitMicros!,
-              () => !exitBlocked(ctx, structure, stateRow.activeShipId),
+              () => wayOutFree(ctx, structure, stateRow.activeShipId),
             ),
           }
         : stateRow,

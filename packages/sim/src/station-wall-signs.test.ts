@@ -1,3 +1,4 @@
+import { berthOpensToSpace } from "@sidereal/content/station-plan";
 import { expect, it } from "vitest";
 import {
   stationDoorSigns,
@@ -20,6 +21,26 @@ it("prints no room name behind a wall chart", () => {
       ).map(() => p.id);
     });
   expect(behind).toEqual([]);
+});
+
+it("prints no room name across the way to a ship or to the next wing", () => {
+  const across = ["keystone", "tumbe"].flatMap((id) => {
+    const { plan, furnish } = stationStructure(id, 1)!;
+    const ways = [
+      ...plan.berths.filter((b) => !berthOpensToSpace(b.kind)),
+      ...plan.joints.flatMap((j) => [j.a, j.b]),
+    ];
+    return wallPrintsOf(plan, furnish).flatMap((p) =>
+      ways
+        .filter(
+          ({ room, at }) =>
+            room === p.room &&
+            Math.hypot(at[0] - p.at[0], at[1] - p.at[1]) < p.width / 2 + 1.5,
+        )
+        .map(() => p.id),
+    );
+  });
+  expect(across).toEqual([]);
 });
 
 it("no hanging sign covers the name over a door when north is up", () => {

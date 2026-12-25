@@ -62,6 +62,11 @@ const STRONG: Partial<Record<ShipThemeId, Strong>> = {
       "hull.corner": ["trim", 1],
       "roof.clamp": ["trim", 1],
       "door.jamb": ["trim", 0.9],
+      // Struts and stairs like the engines and guns, not dull grey.
+      "gear.cheek": ["trim", 1],
+      "gear.shield": ["trim", 1],
+      "gear.toe": ["trim", 1],
+      "gear.beam": ["trim", 1],
     },
     pane: {
       colour: [0.6, 0.18, 0.03],

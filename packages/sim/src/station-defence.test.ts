@@ -5,31 +5,39 @@ import {
   attackerState,
   markAttacker,
   stationGunMayShoot,
-  stationShot,
+  patienceEnds,
+  stationHit,
+  type StationPatience,
 } from "./station-defence";
-import { STATION_DOCKING } from "./station-docking";
 
 const S = 1_000_000n;
-// North of the station, whose outline ends at y 144.
-const zone: [number, number] = [110, 144 + STATION_DOCKING.noWeaponsM - 1],
-  outside: [number, number] = [110, 144 + STATION_DOCKING.noWeaponsM + 1];
-
-it("marks who fires in the zone or hits the station, and nobody else", () => {
-  expect(stationShot(plan, { from: zone, hitsStation: false })).toBe("attack");
-  expect(stationShot(plan, { from: outside, hitsStation: true })).toBe(
-    "attack",
-  );
-  expect(stationShot(plan, { from: outside, hitsStation: false })).toBe("free");
+/** Hits at these seconds: what was said last after each, and whether the ship is an attacker. */
+function hits(...seconds: number[]) {
+  let old: StationPatience | undefined;
+  return seconds.map((s) => {
+    const { patience, attack } = stationHit(old, BigInt(Math.round(s * 1e6)));
+    old = patience;
+    return attack ? "attack" : patience.step;
+  });
+}
+it("forgives a salvo with one friendly word, however many rounds hit", () => {
+  expect(hits(0, 0, 0.5, 2, 4.9)).toEqual([1, 1, 1, 1, 1]);
 });
-
-it("can be changed to a zone where no shot goes off", () => {
-  const block = { ...STATION_DEFENCE, inZone: "block" as const };
-  expect(stationShot(plan, { from: zone, hitsStation: false }, block)).toBe(
-    "blocked",
+it("answers fire that does not stop within 20 s, and warns three times before", () => {
+  const said = hits(...Array.from({ length: 41 }, (_, i) => i / 2)),
+    attack = said.indexOf("attack") / 2;
+  expect(said.slice(0, attack * 2)).toEqual(
+    [1, 2, 3].flatMap((step) => Array(10).fill(step)),
   );
-  expect(stationShot(plan, { from: outside, hitsStation: false }, block)).toBe(
-    "free",
-  );
+  expect(attack).toBe(15);
+  expect(attack + STATION_DEFENCE.warningS).toBeLessThanOrEqual(20);
+});
+it("counts single hits that repeat, and forgets everything after five quiet minutes", () => {
+  expect(hits(0, 60, 120, 180)).toEqual([1, 2, 3, "attack"]);
+  expect(hits(0, 60, 120, 120 + STATION_DEFENCE.forgetS)).toEqual([1, 2, 3, 1]);
+  const patience = { step: 3, saidMicros: 0n, hitMicros: 0n };
+  expect(patienceEnds(patience, 299n * S)).toBe(false);
+  expect(patienceEnds(patience, 300n * S)).toBe(true);
 });
 
 it("warns once for each fight, and forgets after a while", () => {

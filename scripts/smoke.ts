@@ -534,7 +534,7 @@ if (restore) {
                     nextSequence,
                     throttle: 0.15,
                     turn: 0,
-                    minTickDelta: i === 1 ? 1n : 2n,
+                    paceMs: i === 1 ? 0 : 100,
                     extraDiagnostics: { iteration: i },
                   });
                 }
@@ -633,7 +633,7 @@ if (restore) {
                 nextSequence,
                 throttle,
                 turn,
-                minTickDelta: iteration === 0 ? 1n : 2n,
+                paceMs: iteration === 0 ? 0 : 100,
                 extraDiagnostics: { iteration },
               });
               return;
@@ -798,7 +798,6 @@ if (restore) {
             nextSequence,
             throttle: 1,
             turn: 0,
-            minTickDelta: 1n,
           });
           await wait(
             () => [...a.db.ownShips.iter()][0]!.vy > 0,

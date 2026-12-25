@@ -136,9 +136,8 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
 
         // Which parts are short is for the owner and the crew (#337).
         if (power[1].shortJson) untrue.push(`${what}: a guest reads the parts`);
-        // The networks have the names of parts, which a guest may not see (#493).
         const [mine, theirs] = [
-          { ...power[0], tick: "", shortJson: "", networksJson: "[]" },
+          { ...power[0], tick: "", shortJson: "" },
           { ...power[1], tick: "", shortJson: "" },
         ];
         if (json(mine) !== json(theirs)) untrue.push(`${what}: power figures`);
@@ -561,7 +560,8 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
   test("a passenger sees every change of supply, demand and faults with the pilot, and no counter", () => {
     expect(guestPower.length).toBeGreaterThan(30);
     expect(new Set(guestPower.map((p) => p.corePowered)).size).toBe(2);
-    expect(new Set(guestPower.map((p) => p.figures)).size).toBeGreaterThan(5);
+    // What is stored, made and asked for is shown once a second.
+    expect(new Set(guestPower.map((p) => p.figures)).size).toBeGreaterThan(3);
     for (const [i, now] of guestPower.entries())
       if (i && now.tick !== guestPower[i - 1]!.tick)
         expect(now.figures, now.tick).not.toBe(guestPower[i - 1]!.figures);
@@ -580,11 +580,9 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       Object.fromEntries(
         NAMES.map((who) => [who, [...(runs[what]?.[who] ?? [])].sort()]),
       );
-    // The pilot sees the tick of the last solve in it. Somebody at rest sees only changes.
     // The fuel line shows a tenth of a litre and a plume a sixteenth of full thrust: in these few
     // steps each of them changes at least once.
-    const power = ["ownShipPower"],
-      engines = ["ownShipPropellant"],
+    const engines = ["ownShipPropellant"],
       // The far marks of the scanner plot are looked at once a second.
       scanner = ["ownTargetIntel"],
       // The first one is for pages opened before release 45.
@@ -596,14 +594,13 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       // The Watch flies its round in the hall where the visitor stands.
       patrol = ["visibleDrones"];
     expect(listed("rest")).toEqual({
-      pilot: power,
+      pilot: [],
       guest: [],
       watcher: [],
       visitor: patrol,
     });
     expect(listed("flight")).toEqual({
       pilot: [
-        ...power,
         ...engines,
         ...scanner,
         ...outside,
@@ -612,7 +609,7 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
         "ownRearmStation",
         "ownShips",
       ].sort(),
-      guest: [...power, ...engines, ...outside].sort(),
+      guest: [...engines, ...outside].sort(),
       watcher: [...scanner, ...outside].sort(),
       visitor: [...outside, ...patrol].sort(),
     });

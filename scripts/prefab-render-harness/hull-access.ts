@@ -13,7 +13,7 @@ import {
   type AuthoredAccessDoorState,
 } from "../../packages/render/src/prefab-ship/authored-access-doors";
 import { type ShipAccessDoorVariant } from "@sidereal/content/ship-access-doors";
-import SHIP_ACCESS_DOOR_PACK from "../../assets/runtime/hull-access/r001/manifest.json";
+import SHIP_ACCESS_DOOR_PACK from "../../assets/runtime/hull-access/r002/manifest.json";
 import { moldedLightRig } from "../../packages/render/src/molded-plastic";
 import { createGlowOccluders } from "../../packages/render/src/glow-occluders";
 
@@ -85,7 +85,7 @@ async function main() {
   const doors = await loadAuthoredAccessDoors(scene, root, placements, {
     pack: SHIP_ACCESS_DOOR_PACK,
     fetchBytes: async (piece) => {
-      const url = "/assets/hull-access/r001/" + piece.file;
+      const url = "/assets/hull-access/r002/" + piece.file;
       const fixtures = (
         window as unknown as { __accessDoorBytes?: Record<string, string> }
       ).__accessDoorBytes;

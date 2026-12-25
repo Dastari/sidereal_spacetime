@@ -12,7 +12,9 @@ import {
   currencyInfo,
   type ChitFaction,
 } from "@sidereal/content/currencies";
+import { EXPERIENCE } from "@sidereal/content/progression";
 import { stationJob } from "@sidereal/content/station-jobs";
+import { ORDER_QUEST } from "@sidereal/content/station-orders";
 import {
   broughtStep,
   canTakeQuest,
@@ -23,6 +25,7 @@ import {
   questState,
   questStep,
   RULE_LIMITS,
+  stepBack,
   stepCount,
   type Facts,
   type Goods,
@@ -33,6 +36,7 @@ import {
   type QuestState,
   type StepQuest,
 } from "@sidereal/scripting/rules";
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import { uniqueModel } from "@sidereal/sim/item-rolls";
 import { lentSource, QUEST_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import {
@@ -53,13 +57,16 @@ import {
   legacyInventorySnapshot,
   synchronizeLegacyInventory,
 } from "../scoped-inventory-authority";
+import { openWork } from "../open-work";
 import { deliver } from "../station-shops";
 import { stationKnownTo } from "../station-plan-host";
+import { dropStationOrder, orderQuests } from "../station-orders";
 import { stationPlaceOf } from "../station-visit";
 import { changeMoney, moneyOf } from "../wallet";
 import { firstQuests, pinned, questOfJob, runningQuest } from "./definitions";
 import { runAction } from "./actions";
 import { factsOf, nowMs, type Context } from "./facts";
+import { refreshStationWork } from "./work";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Db = Pick<ReadContext, "db">;
@@ -185,9 +192,7 @@ export function startQuest(
     state = questStateOf(ctx, characterId, stationId, questId, facts);
   if (!canTakeQuest(state)) fail("You cannot take this now");
   requireNoCase(ctx.db, characterId, stationId);
-  const open =
-    openRows(ctx, characterId).length +
-    jobRows(ctx, characterId).filter((r) => jobOpen(r.state)).length;
+  const open = openWork(ctx, characterId);
   if (open >= RULE_LIMITS.quests)
     fail(`You have ${open} quests. Finish one, or give one up first`);
   const { rule } = one;
@@ -297,6 +302,7 @@ function failQuest(ctx: Context, row: QuestRow, why: "time" | QuestFail) {
   });
   const quest = stepsOf(ctx, row);
   if (quest) takeBack(ctx, row.characterId, quest, row.questId);
+  refreshStationWork(ctx, row.characterId);
 }
 /** Something happened that some quests do not survive. */
 export function questFails(ctx: Context, characterId: string, why: QuestFail) {
@@ -400,6 +406,7 @@ export function questEvent(
       }
     }
   }
+  if (moved) refreshStationWork(ctx, characterId);
   return moved;
 }
 /** The player did something that quests count, wherever it happened. */
@@ -445,6 +452,31 @@ function payQuestExperience(
       ...(repeatMinutes ? { everyMs: 1 } : {}),
     });
 }
+/** What a step needs is over, as when the ship has left its berth again. */
+function questsGoBack(ctx: Context, characterId: string) {
+  for (const row of openRows(ctx, characterId)) {
+    const quest = row.waits === "until" ? stepsOf(ctx, row) : undefined,
+      now = quest && countedSteps(quest)[row.step];
+    if (!quest || now?.kind !== "until" || !now.needs) continue;
+    const step = stepBack(
+      quest,
+      row,
+      factsOf(
+        ctx,
+        characterId,
+        stationPlaceOf(ctx, characterId)?.stationId ?? "",
+        quest.giver,
+      ),
+    );
+    if (step !== undefined)
+      ctx.db.characterQuest.id.update({
+        ...row,
+        step,
+        have: 0,
+        waits: waitsFor(quest, step),
+      });
+  }
+}
 /** Once a second: what somebody was asked to bring about, and the rooms they were asked to go to. */
 export function stepQuestVisits(ctx: Context) {
   for (const row of [
@@ -459,6 +491,7 @@ export function stepQuestVisits(ctx: Context) {
   );
   for (const characterId of until) {
     if (!ctx.db.character.id.find(characterId)?.connected) continue;
+    questsGoBack(ctx, characterId);
     // Whoever is further already passes several steps at once.
     for (let n = 0; n < RULE_LIMITS.steps; n++)
       if (!questEvent(ctx, characterId, { kind: "until" })) break;
@@ -649,7 +682,19 @@ export function finishQuest(
       ref: questId,
     };
   if (brings) takeItems(ctx, characterId, brings.item, brings.count);
-  if (items) giveItems(ctx, characterId, items, undefined, quest.level);
+  if (items)
+    try {
+      giveItems(ctx, characterId, items, undefined, quest.level);
+    } catch (error) {
+      if (!/^No room/.test((error as Error).message)) throw error;
+      const squares = items.reduce((sum, { item, count }) => {
+        const d = inventoryDefinition(item);
+        return sum + d.width * d.height * Math.ceil(count / (d.maxStack ?? 1));
+      }, 0);
+      fail(
+        `No room in your bag. The reward takes ${squares} ${squares === 1 ? "square" : "squares"}`,
+      );
+    }
   if (credits) giveMoney(ctx, characterId, CREDITS, credits, why);
   if (chits)
     giveMoney(
@@ -664,8 +709,10 @@ export function finishQuest(
 /** From anywhere. What was done for it is lost, and it can be taken again. */
 export function abandonQuest(ctx: Context, { questId }: { questId: string }) {
   const own =
-      activeCharacterFor(ctx.db, ctx.sender) ?? fail("No active character"),
-    row = ctx.db.characterQuest.id.find(keyOf(questId, own.id));
+    activeCharacterFor(ctx.db, ctx.sender) ?? fail("No active character");
+  if (questId.startsWith(ORDER_QUEST))
+    return dropStationOrder(ctx, own.id, questId.slice(ORDER_QUEST.length));
+  const row = ctx.db.characterQuest.id.find(keyOf(questId, own.id));
   if (row?.open || row?.failed) {
     ctx.db.characterQuest.id.update({
       ...row,
@@ -675,7 +722,8 @@ export function abandonQuest(ctx: Context, { questId }: { questId: string }) {
       failed: "",
     });
     const quest = stepsOf(ctx, row);
-    return void (quest && takeBack(ctx, own.id, quest, questId));
+    if (quest) takeBack(ctx, own.id, quest, questId);
+    return refreshStationWork(ctx, own.id);
   }
   const quest = runningQuest(ctx, questId)?.rule;
   if (quest && isJobQuest(quest))
@@ -725,6 +773,7 @@ function questCard(questId: string, quest: Quest) {
     ? {
         credits: job!.pay.credits,
         chits: { faction: job!.faction as string, amount: job!.pay.chits },
+        experience: EXPERIENCE.patrol,
       }
     : quest.reward;
   return {
@@ -850,13 +899,13 @@ export function ownQuests(ctx: ReadContext) {
               ...card,
               state: done ? "ready" : "active",
               steps: [
-                { text: job.text, done, have: row.pointsDone, of },
+                { text: job.step, done, have: row.pointsDone, of },
                 ...(done
                   ? [{ text: REPORT, done: false, have: 0, of: 0 }]
                   : []),
               ],
-              // On the way, the marker of the patrol itself leads.
-              leadsTo: done ? `person:${card.giver}` : "",
+              // From the helm on, the marker of the patrol itself leads.
+              leadsTo: done ? `person:${card.giver}` : "helm",
               music: questMusicOf(one.rule, 0),
               startedMicros: row.takenMicros,
               endsMicros: 0n,
@@ -865,5 +914,6 @@ export function ownQuests(ctx: ReadContext) {
           ]
         : [];
     }),
+    ...orderQuests(ctx),
   ];
 }

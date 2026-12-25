@@ -1,6 +1,6 @@
 {
-  "bytes": 525099,
-  "sha256": "b0c4d31d3624f680857258309ae3452bbb4c19e8ff46882cbd33a3e3939cbaf1",
+  "bytes": 542449,
+  "sha256": "96aefa221a43cd787caed0174f7c8c72102212d0050096d496c2edd587593559",
   "pieces": [
     {
       "id": "prop.cabin.shower",
@@ -345,6 +345,14 @@
       "bytes": 85640,
       "boundsMin": [-0.4035, -0.3285, 0],
       "boundsMax": [0.4035, 0.3285, 1.75]
+    },
+    {
+      "id": "prop.props_lounge.shelf_unit",
+      "sha256": "115f4d9dc72aea5d9c6c511a832830c82cf123bd8f69ea3a7932ed8bc7ff9f5e",
+      "triangles": 1457,
+      "bytes": 76576,
+      "boundsMin": [-0.6, 0, 0],
+      "boundsMax": [0.6, 0.362, 1.0]
     }
   ]
 }

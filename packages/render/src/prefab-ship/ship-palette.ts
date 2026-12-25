@@ -1,3 +1,4 @@
+import { setCompactColors } from "../compact-geometry";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -97,6 +98,6 @@ export function tintShipPaint(
       values[j + 3] = finishAlpha(span.finish);
     }
   }
-  mesh.setVerticesData("color", values);
+  setCompactColors(mesh, values);
   return true;
 }

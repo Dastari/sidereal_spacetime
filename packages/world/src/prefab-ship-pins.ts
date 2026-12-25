@@ -53,7 +53,7 @@ export const FED_WREN_PIN: PinnedPrefabShip = {
   issueStock: [
     {
       socketKey: WREN_SUIT_LOCKER_SOCKET,
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ],
@@ -76,7 +76,7 @@ export const FED_WREN_R9_PIN: PinnedPrefabShip = {
   issueStock: [
     {
       socketKey: WREN_SUIT_LOCKER_SOCKET,
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ],
@@ -101,7 +101,7 @@ export const FED_WREN_R8_PIN: PinnedPrefabShip = {
   issueStock: [
     {
       socketKey: WREN_SUIT_LOCKER_SOCKET,
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ],
@@ -300,7 +300,7 @@ export const AU_LUMEN_PIN: PinnedPrefabShip = {
   issueStock: [
     {
       socketKey: "lock/cabin.locker.suit",
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ],
@@ -323,7 +323,7 @@ export const FED_SHUTTLE_PIN: PinnedPrefabShip = {
   issueStock: [
     {
       socketKey: "lock/shipyard.equipment.wall-locker",
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ],
@@ -345,7 +345,7 @@ export const FED_WREN_PLAN_PIN: PinnedPrefabShip = {
   issueStock: [
     {
       socketKey: "lock/cabin.locker.suit",
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ],
@@ -366,7 +366,7 @@ export const FED_WAYFARER_PLAN_PIN: PinnedPrefabShip = {
   issueStock: [
     {
       socketKey: "suit/cabin.locker.suit",
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ],
@@ -386,7 +386,7 @@ export const RJ_MARAUDER_PLAN_PIN: PinnedPrefabShip = {
   issueStock: [
     {
       socketKey: "lock/shipyard.equipment.wall-locker",
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ],
@@ -409,7 +409,7 @@ const planPin = (
   issueStock: [
     {
       socketKey: suitLocker,
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ],

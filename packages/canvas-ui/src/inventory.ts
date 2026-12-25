@@ -25,6 +25,7 @@ import {
 } from "./slot-grid";
 import { paintedIcon, paintKey } from "./gear-paint";
 import { drawGlassMedia } from "./glass-media";
+import { fixedPicture } from "./ink";
 import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
 import { drawCallout, drawEmptyState } from "./kit/display/card";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
@@ -69,6 +70,7 @@ import {
 import { drawItemActions, type ItemAction } from "./item-actions";
 import {
   canisterRefuelRefusal,
+  canisterView,
   formatFuelLitres,
   shipTankNeedL,
   type ShipFuelState,
@@ -93,6 +95,12 @@ import {
   type ContainerSlotPolicy,
   type ContainerSlotSpec,
 } from "@sidereal/sim/inventory-slot-policy";
+import {
+  holdsWeapons,
+  STORAGE_SHORTCUTS,
+  storageShortcuts,
+  type StorageShortcutId,
+} from "@sidereal/sim/storage-shortcuts";
 import {
   bayRefusal,
   bayView,
@@ -135,6 +143,7 @@ import {
   drawItemTooltip,
   itemCategory,
   itemDescription,
+  levelRefusal,
   supplyEffect,
   usedAtOnce,
   ITEM_CATEGORIES,
@@ -223,6 +232,8 @@ export interface InventoryActions {
   transferItem?(itemId: string, containerId: string): void;
   /** Everything on a suit stand and everything worn change places. */
   swapOutfit?(containerId: string): void;
+  /** At a tank: from the canister into the ship, or the other way. */
+  useCanister?(containerId: string, shortcut: StorageShortcutId): void;
   takeAll?(containerId: string): void;
   storeAll?(containerId: string, destinationId: string): void;
   dropItem?(itemId: string): void;
@@ -448,7 +459,8 @@ export function inventoryPlacement(
  * square catalogue icons keep their diagonal rifle presentation.
  */
 export function iconAngle(
-  d: Pick<InventoryDefinition, "crewItemId" | "pose">,
+  d: Pick<InventoryDefinition, "crewItemId" | "pose"> &
+    Partial<Pick<InventoryDefinition, "width" | "height">>,
   r: { w: number; h: number },
   imageW: number,
   imageH: number,
@@ -462,7 +474,12 @@ export function iconAngle(
       ? -Math.PI / 2
       : 0;
   }
-  return d.pose === "rifle" ? (r.h > r.w * 1.15 ? -1.35 : -1.05) : 0;
+  if (d.pose === "rifle") return r.h > r.w * 1.15 ? -1.35 : -1.05;
+  // A long thing stored on end, such as a missile, has its picture on end too.
+  const { width = 1, height = 1 } = d;
+  return width > height && imageW > imageH && r.h > r.w * 1.05
+    ? -Math.PI / 2
+    : 0;
 }
 // Built by scripts/build_inventory_icon_bounds.py. Different revisions and aspect
 // ratios may share an asset ID, so both caches use the exact image URL.
@@ -646,7 +663,7 @@ function getScaledIcon(
     const oldest = scaledIconCache.keys().next().value;
     if (oldest !== undefined) scaledIconCache.delete(oldest);
   }
-  scaledIconCache.set(cacheKey, scratch.surface);
+  scaledIconCache.set(cacheKey, fixedPicture(scratch.surface));
   return scratch.surface;
 }
 
@@ -1037,7 +1054,8 @@ export function createInventoryUI(
     return true;
   }
   function equipTarget(item: InventoryItem) {
-    if (item.equipmentSlot || (item.quantity ?? 1) !== 1) return;
+    if (item.equipmentSlot || (item.quantity ?? 1) !== 1 || levelRefusal(item))
+      return;
     return definition(item)?.equipSlot;
   }
   let compatibleSlot: ReturnType<typeof equipTarget>;
@@ -1345,7 +1363,9 @@ export function createInventoryUI(
         rect: overlay.rect,
         valid: false,
         framed: true,
-        reason: "This item does not fit that equipment slot",
+        reason:
+          (slot === d?.equipSlot && levelRefusal(item)) ||
+          "This item does not fit that equipment slot",
       };
     }
     const grid = targets.find(
@@ -2681,7 +2701,7 @@ export function createInventoryUI(
     y += bulkRow ? h + 12 : 44;
     if (container.takeOnly) {
       const kindLabel = nameText(
-        container.salvageKind === "corpse" ? "Body" : "Wreck",
+        container.salvageKind === "corpse" ? "Body" : "Salvage",
       );
       let leftText = "";
       if (container.expiresAtMs !== undefined) {
@@ -2691,9 +2711,9 @@ export function createInventoryUI(
         );
         leftText =
           leftSec >= 60
-            ? ` · ${Math.ceil(leftSec / 60)}m left`
+            ? ` · ${Math.ceil(leftSec / 60)} min left`
             : leftSec > 0
-              ? ` · ${leftSec}s left`
+              ? ` · ${leftSec} s left`
               : " · Expiring";
       }
       drawText(ui, `${kindLabel}${leftText} · Take only`, side.x, y - 2, {
@@ -2712,32 +2732,53 @@ export function createInventoryUI(
       }
       y += 6;
     }
-    // A rack or a stand is seen as a whole: nothing to search or to sort.
-    if (view === "stand" && actions.swapOutfit) {
-      const worn = state.items.some(
-        (i) => i.equipmentSlot && i.equipmentSlot !== "hand",
-      );
+    // What one press does here, in the same words as beside the thing itself.
+    const shortcuts = storageShortcuts({
+      ...canisterView(state),
+      storage: container,
+      items: state.items.filter((i) => i.containerId === container.id),
+      gear: state.items.filter((i) => i.equipmentSlot),
+      definitionOf: itemDefinitionOf,
+    });
+    for (const [i, { id, label, itemId }] of shortcuts.entries()) {
+      const weapon = state.items.find((item) =>
+          itemId ? item.id === itemId : item.equipmentSlot === "hand",
+        ),
+        run = id.startsWith("fill-")
+          ? actions.useCanister &&
+            (() => actions.useCanister!(container.id, id))
+          : id.endsWith("-armour")
+            ? actions.swapOutfit && (() => actions.swapOutfit!(container.id))
+            : weapon &&
+              (id === "equip-weapon"
+                ? () => actions.equipItem(weapon.id)
+                : actions.transferItem &&
+                  (() => actions.transferItem!(weapon.id, container.id)));
+      if (!run) continue;
       drawButton(
         ui,
-        "swap-outfit-" + container.id,
-        !count
-          ? "Put what I’m wearing on the stand"
-          : worn
-            ? "Swap with what I’m wearing"
-            : "Put this on",
+        id + "-" + container.id,
+        label,
         { ...side, y, h },
         () => {
-          actions.swapOutfit!(container.id);
+          run();
           cancelHeld();
         },
         {
-          icon: "shirt",
-          variant: "primary",
-          disabled: pending || (!count && !worn),
+          icon: id.startsWith("fill-")
+            ? "fuel"
+            : id.endsWith("-armour")
+              ? "shirt"
+              : id === "equip-weapon"
+                ? "user-check"
+                : "download",
+          variant: i ? undefined : "primary",
+          disabled: pending,
         },
       );
       y += h + 12;
     }
+    // A rack or a stand is seen as a whole: nothing to search or to sort.
     if (
       !view &&
       (!short || beside || !personalHeader || f.tools || filtered(f))
@@ -3164,7 +3205,9 @@ export function createInventoryUI(
             ? "medkit"
             : effect.kind === "substance"
               ? "bowl"
-              : "battery-charging",
+              : effect.kind === "suit_oxygen"
+                ? "oxygen"
+                : "battery-charging",
         label:
           effect.kind === "heal_self"
             ? actions.useSupply
@@ -3172,9 +3215,11 @@ export function createInventoryUI(
               : "Use medkit…"
             : effect.kind === "substance"
               ? `Drink the ${d.name}`
-              : effect.kind === "reload_magazine"
-                ? "Reload equipment…"
-                : "Recharge equipment…",
+              : effect.kind === "suit_oxygen"
+                ? "Fill the oxygen of your suit"
+                : effect.kind === "reload_magazine"
+                  ? "Reload equipment…"
+                  : "Recharge equipment…",
         action: () => {
           if (!usedAtOnce(item.definitionId) || !actions.useSupply)
             return actions.openSupply?.(item.id);
@@ -3195,11 +3240,15 @@ export function createInventoryUI(
           : {
               id: "equip-item",
               icon: "user-check",
+              disabled: !!levelRefusal(item),
+              reason: levelRefusal(item),
               label:
                 d.equipSlot === "back" &&
                 state.items.some((i) => i.equipmentSlot === "back")
                   ? "Swap backpack"
-                  : "Equip",
+                  : holdsWeapons(source?.slotPolicy) && d.equipSlot === "hand"
+                    ? STORAGE_SHORTCUTS["equip-weapon"]
+                    : "Equip",
               action: () => {
                 actions.equipItem(item.id);
                 cancelHeld();
@@ -3320,6 +3369,8 @@ export function createInventoryUI(
     dismissError: () => void = () => {},
     openOperations?: () => void,
     status?: CrewStatus,
+    /** Learned skills on their keys. They are shown here, not used. */
+    abilities?: readonly AbilityState[],
   ) {
     const prevState = current?.state;
     current = { state, pending, status };
@@ -3572,7 +3623,14 @@ export function createInventoryUI(
     // Short screens give the open inventory the available height; the normal
     // action bar returns as soon as the windows close.
     if (stack.windows.length && ui.height >= 500 && !options?.hideHotbar)
-      hotbar(state, actionBarRect(ui.width, ui.height), true, pending);
+      hotbar(
+        state,
+        actionBarRect(ui.width, ui.height),
+        true,
+        pending,
+        undefined,
+        { list: abilities },
+      );
     // Predicted landing awaiting the server, then the release glide, then the held item.
     if (inFlight?.rect && !settle) {
       const item = state.items.find((i) => i.id === inFlight!.itemId),

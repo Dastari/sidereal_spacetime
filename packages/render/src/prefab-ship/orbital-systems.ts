@@ -165,7 +165,7 @@ export function shipSystems(
   }
   const health = new Map<string, { hp: number; revision: bigint }>();
   /** `inside`: the rooms are shown, not the hull from outside. */
-  return (
+  const step = (
     state: ShipSystems | undefined,
     now: number,
     reduced: boolean,
@@ -354,4 +354,22 @@ export function shipSystems(
     }
     return true;
   };
+  return Object.assign(step, {
+    /** All lamps as they were made, before another one takes over this view. */
+    restore() {
+      for (const [pool, alpha] of pools) pool.alpha = alpha;
+      for (const { light, intensity, colour } of lamps) {
+        light.intensity = intensity;
+        light.diffuse.copyFrom(colour);
+      }
+      for (const [material, { intensity, colour, lens }] of emitters) {
+        if (material.isFrozen) material.unfreeze();
+        material.emissiveIntensity = intensity;
+        material.emissiveColor.copyFrom(colour);
+        material.albedoColor.copyFrom(lens);
+      }
+      // The next step sets all of them again.
+      controls.dark = undefined;
+    },
+  });
 }

@@ -71,6 +71,7 @@ export const BUILD_KINDS = [
   "heavyFabricator",
   "recycler",
   "composite",
+  "vat",
 ] as const;
 export type BuildKind = (typeof BUILD_KINDS)[number];
 /** What a piece costs. The line remembers what was paid, so a price can change
@@ -90,6 +91,7 @@ export const BUILD_PRICES: Readonly<Record<BuildKind, Bill>> = {
   heavyFabricator: machineBuildPrice("fabricator_lg", "sm"),
   recycler: machineBuildPrice("recycler", "sm"),
   composite: machineBuildPrice("composite_fabricator", "sm"),
+  vat: machineBuildPrice("biotech_vat", "sm"),
 };
 type MachineKind =
   | "smelter"
@@ -100,7 +102,8 @@ type MachineKind =
   | "moduleFabricator"
   | "heavyFabricator"
   | "recycler"
-  | "composite";
+  | "composite"
+  | "vat";
 export const isMachineKind = (kind: string): kind is MachineKind =>
   Object.hasOwn(BUILD_MACHINES, kind);
 /** Single pieces of a line that join the belts around them. */
@@ -166,6 +169,8 @@ export const BUILD_MACHINES: Readonly<
     size: "sm",
     target: "armor-liner",
   },
+  /** Plants for food and medicine (#1437). */
+  vat: { facility: "biotech_vat", size: "sm", target: "greens" },
 };
 /** For all lines of one ship together. Room, power and cooling are the limit of a
  * ship (#1353); this only keeps the server and the picture quick. Measured with 4, 8,

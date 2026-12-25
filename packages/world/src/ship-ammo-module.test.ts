@@ -215,6 +215,9 @@ test("a depot fills the weapons first, then the ship's own stores, and old stack
     ctx.db.station.id.update({ ...seat, occupantId: characterId });
     const wallet = ctx.db.characterWallet.characterId.find(characterId)!;
     ctx.db.characterWallet.characterId.update({ ...wallet, credits: 100_000n });
+    for (const row of [...ctx.db.stationShopStock.iter()])
+      if (row.definitionId === MISSILE)
+        ctx.db.stationShopStock.id.update({ ...row, quantity: 40 });
   });
   const quote = () => worldModule.ownShipRearm(view())[0]!,
     buy = (operationId: string) => {
@@ -235,4 +238,26 @@ test("a depot fills the weapons first, then the ship's own stores, and old stack
   buy("fill-stores");
   expect(quote().missileSpares).toBeGreaterThan(0);
   expect(total()).toBe(tubes + quote().missileSpares);
+
+  const depot = worldModule.ownRearmStation(view())[0]!.stationId;
+  // Three missiles are left on the shelf: that is what comes aboard and what is paid.
+  const shelf = [...db.stationShopStock.iter()].find(
+    (r) => r.definitionId === MISSILE && r.shopKey.includes(depot),
+  )!;
+  expect(shelf.quantity).toBe(40 - total());
+  harness.withReducerTx(world.operatorAuth, (ctx) => {
+    ctx.db.stationShopStock.id.update({ ...shelf, quantity: 3 });
+    for (const item of [...ctx.db.inventoryItem.iter()])
+      if (item.definitionId === MISSILE) {
+        ctx.db.inventoryItem.id.delete(item.id);
+        ctx.db.inventoryItemMembership.itemId.delete(item.id);
+      }
+  });
+  const purse = quote().credits;
+  buy("last-three");
+  expect(total()).toBe(3);
+  expect(purse - quote().credits).toBe(
+    BigInt(3 * shipAmmoPrice("missile-std")),
+  );
+  expect(() => buy("none-left")).toThrow("none of these rounds left");
 });

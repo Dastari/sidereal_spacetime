@@ -730,6 +730,25 @@ describe("contextual airlock readings", () => {
         rows: [{ ...controller, state: "vacuum" }],
       }),
     ).toEqual({ phase: "Vacuum", warning: true, readingNote: "Reading late" });
+    // The hatch stands open, and the field in it keeps the air of the chamber.
+    const outerId = logic.graph.wires.get(`${controller.deviceId}.outer`)![0]!
+      .device;
+    expect(
+      airlockReadout({
+        ...input,
+        atmosphere: [{ ...hold, pressureKpa: 101.3, breathable: true }],
+        rows: [
+          { ...controller, state: "vacuum" },
+          {
+            ...{ ...controller, deviceId: outerId, kind: "door", state: "" },
+            ...{ open: true, light: "field" },
+          },
+        ],
+      }),
+    ).toEqual({
+      ...{ phase: "Field holds the air", warning: true },
+      ...{ pressureKpa: 101.3, unsafe: false },
+    });
     expect(
       airlockReadout({
         ...input,
@@ -737,6 +756,33 @@ describe("contextual airlock readings", () => {
         rows: [{ ...controller, state: "pressurised" }],
       }),
     ).toEqual({ phase: "Pressurised", readingNote: "Reading late" });
+    // Air nobody has disturbed is at rest, not without a reading.
+    expect(
+      airlockReadout({
+        ...input,
+        atmosphere: [
+          { ...hold, pressureKpa: 101.3, breathable: true, updatedMicros: 0n },
+        ],
+        rows: [{ ...controller, state: "pressurised" }],
+      }),
+    ).toMatchObject({ phase: "Pressurised", pressureKpa: 101.3 });
+    // The hatch field keeps the air in while the hatch stands open.
+    expect(
+      airlockReadout({
+        ...input,
+        atmosphere: [{ ...hold, pressureKpa: 101.3, breathable: true }],
+        rows: [
+          { ...controller, state: "vacuum" },
+          {
+            ...controller,
+            deviceId: "door-outer",
+            kind: "door",
+            state: "open",
+            open: true,
+          },
+        ],
+      }),
+    ).toMatchObject({ phase: "Outer hatch open", pressureKpa: 101.3 });
     expect(
       airlockReadout({
         ...input,

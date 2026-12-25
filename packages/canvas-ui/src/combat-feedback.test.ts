@@ -50,18 +50,18 @@ describe("combat hit feedback", () => {
     ).toBe("-10  Crewmate killed");
   });
   it("counts the death screen down to the automatic respawn aboard the own ship", () => {
-    const vitals = { downedUntilMicros: 20_000_000n, respawnAboard: "Wren" };
+    const vitals = { downedUntilMicros: 20_000_000n, respawnAt: "aboard Wren" };
     expect(deathText(vitals, 12_500_000)).toEqual({
       title: "You died",
-      countdown: "Respawning aboard Wren in 8 s",
+      countdown: "You wake up aboard Wren in 8 s",
       note: "Your inventory is safe. Nothing was dropped.",
     });
     expect(deathText(vitals, 20_000_001).countdown).toBe(
-      "Respawning aboard Wren…",
+      "You wake up aboard Wren…",
     );
     expect(
       deathText({ downedUntilMicros: 20_000_000n }, 19_000_000).countdown,
-    ).toBe("Respawning in 1 s");
+    ).toBe("You wake up in 1 s");
   });
 });
 
@@ -145,6 +145,24 @@ it("only counts compatible carried spares and hides fractional magazine energy",
   expect(current.text).toBe("0 / 12 rounds · 2 spare · R reload");
   expect(current.ratio).toBe(0);
   expect(current.empty).toBe(true);
+  expect(
+    combatSupplyLine({
+      ...{ definitionId: "compact-pistol", energy: 4, capacity: 100 },
+      ...{ shotCost: 8, kept: 50, spares: 0 },
+    }).text,
+  ).toBe("0 / 12 rounds · 6 kept · R reload");
+  // The server has the gun full already: the line counts the rounds that are in.
+  const half = combatSupplyLine(
+    {
+      ...{ definitionId: "compact-pistol", energy: 100, capacity: 100 },
+      ...{ shotCost: 8, spares: 0 },
+      reload: { from: 4, startedAt: 1000, until: 2000, canStop: true },
+    },
+    undefined,
+    1500,
+  );
+  expect(half.text).toBe("6 / 12 rounds · Reloading… · R stop");
+  expect(half.reloading).toBe(true);
   const cell = combatSupplyLine(
     { definitionId: "beam-rifle", energy: 138, capacity: 150, shotCost: 12 },
     inventory,

@@ -1,5 +1,6 @@
 import { beforeAll, expect, it } from "vitest";
 import * as worldModule from "./index";
+import { SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
 import { CREDITS } from "@sidereal/content/currencies";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -81,7 +82,7 @@ beforeAll(() => {
 it("sells the ship that is ready once, moored at a berth, and builds the next from the shelves", () => {
   // The page is there at once, before the yard has worked for an hour.
   expect(run(visibleYardShips).map(({ stock }) => stock)).toEqual([
-    ...[1, 0, 0, 0, 0, 0],
+    ...YARD_SHIPS.map((_, i) => (i ? 0 : 1)),
   ]);
   expect(() => buy("poor")).toThrow(/credits/);
   expect(myShips()).toHaveLength(1);
@@ -206,8 +207,8 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
     });
     ctx.db.inventoryItem.insert({ ...item, ...thing, equipmentSlot: "" });
   });
-  expect(offer(small).refusal).toMatch(/Still aboard: 3 things in Gear locker/);
-  expect(() => sell(small, "full")).toThrow(/Gear locker/);
+  expect(offer(small).refusal).toMatch(/Still aboard: 3 things in Suit locker/);
+  expect(() => sell(small, "full")).toThrow(/Suit locker/);
   operator((ctx) => {
     ctx.db.inventoryItem.id.delete("left-gun");
     ctx.db.inventoryContainer.id.delete("left-box");
@@ -228,11 +229,16 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
   expect(worth).toBeGreaterThan(5_000n);
   const purse = () => db().stationEconomy.stationId.find(STATION).purse;
   const stock = () =>
-    [...db().stationShopStock.iter()].reduce(
-      (sum: number, r: any) =>
-        sum + r.quantity * (inventoryDefinition(r.definitionId)?.massKg ?? 1),
-      0,
-    );
+    [...db().stationShopStock.iter()]
+      // The depots in open space have shelves as well, and fuel is no item.
+      .filter(
+        (r) => r.shopKey.includes(STATION) && r.definitionId !== SHIP_FUEL_ID,
+      )
+      .reduce(
+        (sum: number, r: any) =>
+          sum + r.quantity * (inventoryDefinition(r.definitionId)?.massKg ?? 1),
+        0,
+      );
   const before = { mine: credits(), purse: purse(), stock: stock() };
   expect(() => sell(small, "more", worth + 1n)).toThrow(/price/);
   sell(small, "sold", worth);

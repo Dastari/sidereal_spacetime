@@ -3,6 +3,7 @@ import type world from "./index";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { impactedMount, partDistanceM } from "@sidereal/sim/ship-defense";
 import { GUN_PLATFORM } from "@sidereal/sim/gun-platform";
+import { CAPTAIN } from "@sidereal/sim/ship-captain";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { prefabEvaModel, type P2 } from "@sidereal/sim/eva";
 import {
@@ -22,6 +23,7 @@ import { shedHull } from "./scrap";
 import { isShipLockedInTransit } from "./transit-gate";
 import { shipsActivelyDocked } from "./eva-docking";
 import { wakeShipPower } from "./ship-rest";
+import { hitInField } from "./supercruise";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 const NEVER = 0xffffffffffffffffn;
@@ -69,6 +71,7 @@ export function applyShipStrike(
     return "Blocked";
   if (ctx.db.defensePlatform?.shipId.find(shipId))
     amount *= GUN_PLATFORM.shotShare;
+  if (ctx.db.pirateShip?.shipId.find(shipId)) amount *= CAPTAIN.shotShare;
   const destroyed = new Set(
     [...ctx.db.shipComponentDamage.by_ship.filter(victimId)]
       .filter((d) => d.hp <= 0)
@@ -157,6 +160,7 @@ export function applyShipStrike(
     save(ctx, victim);
     // A resting ship gets its guns and shields back at once.
     wakeShipPower(ctx.db, victimId);
+    hitInField(ctx.db, victimId);
   }
   return {
     damage,

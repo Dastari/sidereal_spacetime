@@ -312,11 +312,17 @@ it("changes the ship in one step and keeps all that stays", () => {
   expect(db().character.id.find(me).shipId).toBe(STATION);
   // The second locker is now the first of its kind in the room: same box, new name.
   const suits = "lock/cabin.locker.suit",
-    locker = "cabin/shipyard.equipment.wall-locker";
+    cold = "cabin/cabin.cold-store",
+    locker = "cabin/shipyard.equipment.wall-locker",
+    tank = "fuel/fuel-tank.canister";
+  expect(stored[cold]).toBeDefined();
   expect(boxes()).toEqual({
     [suits]: stored[suits],
+    [cold]: stored[cold],
     [locker]: stored[`${locker}#1`],
+    [tank]: stored[tank],
   });
+  expect(stored[tank]).toBeDefined();
   for (const scope of db().inventoryContainerScope.by_root.filter(
     stored[suits],
   ))

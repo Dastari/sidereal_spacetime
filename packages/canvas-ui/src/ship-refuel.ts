@@ -2,10 +2,13 @@ import {
   FREE_FUEL_SHARE,
   FUEL_CREDITS_PER_L,
   fuelOffers,
+  spareFuelL,
 } from "@sidereal/content/ship-fuel";
 import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawText, nameText } from "./kit/display/text";
+import type { StorageShortcutInput } from "@sidereal/sim/storage-shortcuts";
+import type { InventoryState } from "./inventory";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -39,6 +42,8 @@ export interface FuelSale {
   readonly stationId: string;
   readonly stationName: string;
   readonly credits: number;
+  /** Fuel that is left there. Without it the place has no end of it. */
+  readonly litres?: number;
 }
 
 export function formatFuelLitres(litres: number): string {
@@ -57,6 +62,28 @@ export function shipTankNeedL(
 ): number {
   if (!state.hasTank || state.tankDestroyed) return 0;
   return Math.max(0, state.capacityL - state.remainingL);
+}
+
+/** What a press at a tank has to know: the canisters in the bags, what is in each, and what the
+ * tank takes and gives. */
+export function canisterView({
+  containers,
+  items,
+  shipFuel,
+}: Pick<InventoryState, "containers" | "items" | "shipFuel">): Pick<
+  StorageShortcutInput,
+  "carried" | "litresIn" | "tank"
+> {
+  const bags = new Set(containers.flatMap((c) => (c.carried ? [c.id] : [])));
+  return {
+    carried: items.filter((i) => i.equipmentSlot || bags.has(i.containerId)),
+    litresIn: (itemId) =>
+      containers.find((c) => c.parentItemId === itemId && c.kind === "liquid"),
+    tank: shipFuel && {
+      roomL: shipTankNeedL(shipFuel),
+      spareL: spareFuelL(shipFuel.capacityL, shipFuel.remainingL),
+    },
+  };
 }
 
 /** Plain-words refusal for a specific canister poured into the ship tank. */
@@ -221,7 +248,9 @@ export function drawFuelSale(
   const { sale } = s;
   if (sale) {
     const narrow = r.w < 550,
-      offers = fuelOffers(s.capacityL, shipTankNeedL(s), sale.credits),
+      needL = shipTankNeedL(s),
+      short = sale.litres !== undefined && sale.litres < needL,
+      offers = fuelOffers(s.capacityL, needL, sale.credits, sale.litres),
       h = narrow ? 94 : 56,
       gap = 6,
       buttonW = narrow
@@ -240,12 +269,20 @@ export function drawFuelSale(
     const poor = sale.credits < 1;
     drawText(
       ui,
-      !shipTankNeedL(s)
+      !needL
         ? "The tank is full"
-        : `You have ${creditsText(sale.credits)}`,
+        : short
+          ? sale.litres
+            ? `Only ${formatFuelLitres(sale.litres)} left here`
+            : "No fuel left here. A supply ship brings more"
+          : `You have ${creditsText(sale.credits)}`,
       r.x + 10,
       y + 29,
-      { size: 13, color: poor ? palette.gold : palette.muted, width: textW },
+      {
+        size: 13,
+        color: poor || short ? palette.gold : palette.muted,
+        width: textW,
+      },
     );
     offers.forEach(({ kind, litres, credits }, i) =>
       drawButton(
@@ -270,7 +307,9 @@ export function drawFuelSale(
               ? "Fill the tank: "
               : kind === "affordable"
                 ? "As much as you can pay: "
-                : "A quarter of the tank: "
+                : kind === "left"
+                  ? "All that is left here: "
+                  : "A quarter of the tank: "
           }${formatFuelLitres(litres)} for ${credits.toLocaleString("en-US")} credits`,
         },
       ),

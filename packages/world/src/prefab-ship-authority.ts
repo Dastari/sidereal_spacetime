@@ -34,8 +34,12 @@ import {
 } from "@sidereal/sim/prefab-construction";
 import {
   planPrefabConstructionFlight,
+  prefabDocumentOf,
   prefabFlightModelFor,
+  sharedPrefabFlightModel,
 } from "@sidereal/sim/prefab-flight";
+import { prefabEvaModel } from "@sidereal/sim/eva";
+import { shipLogicModel } from "@sidereal/sim/ship-logic-model";
 import {
   prefabPilotPose,
   qualifyPilotGeometry,
@@ -77,16 +81,19 @@ export interface PrefabShipRequest {
 /** Walking support on prefab decks: native floor top (6/32 m above the deck datum). */
 const PREFAB_STANDING_HEIGHT = 0.1875;
 
+const documentOf = (
+  prefab: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+) => JSON.stringify(prefabConstructionDocument(prefab, catalog));
 const templateOf = (
   prefab: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
+  document = documentOf(prefab, catalog),
 ) => ({
   prefab,
   catalogRevision: catalog.revision,
   blueprintRevisionId: `${TRUSTED_PREFAB_BLUEPRINT_PREFIX}${prefab.id}:r${prefab.revision}`,
-  snapshot: compileConstruction(
-    JSON.stringify(prefabConstructionDocument(prefab, catalog)),
-  ),
+  snapshot: compileConstruction(document),
 });
 export type TrustedPrefabTemplate = Readonly<ReturnType<typeof templateOf>>;
 
@@ -117,6 +124,65 @@ export function trustedPrefabTemplate(prefabId: string) {
   const prefab = prefabById(prefabId);
   if (!prefab) throw Error("Unknown prefab ship " + prefabId);
   return trustedPrefabTemplateFor(prefab, defaultPrefabComponentCatalog());
+}
+
+const planOf = (
+  template: TrustedPrefabTemplate,
+  allocate: Parameters<typeof planConstructionInstance>[2],
+) =>
+  planConstructionInstance(
+    template.snapshot,
+    {
+      blueprintRevisionId: template.blueprintRevisionId,
+      expectedBlueprintSha256: template.snapshot.sha256,
+      sourceDeckId: PREFAB_DECK_ID,
+      bodyRadiusM: 0.3,
+      bodyHeightM: 1.8,
+      perimeterHalfWidthM: 0,
+      partitionHalfWidthM: 0,
+      objectCollisionBindings: [],
+    },
+    allocate,
+  );
+
+/** What the first ship of a design needs and the next ones find at hand, in the order of a placing.
+ * Each part leaves its result in the memory of the module and writes no row. */
+function* designParts(prefab: ShipPrefabDocumentV1): Generator<void> {
+  const catalog = defaultPrefabComponentCatalog();
+  if (TEMPLATES.get(prefab)?.catalog !== catalog) {
+    const document = documentOf(prefab, catalog);
+    yield;
+    const template = Object.freeze(templateOf(prefab, catalog, document));
+    TEMPLATES.set(prefab, { catalog, template });
+    yield;
+  }
+  const template = trustedPrefabTemplateFor(prefab, catalog),
+    { canonical } = template.snapshot;
+  let id = 0;
+  // Made-up numbers: this plan is thrown away.
+  planOf(
+    template,
+    () => `00000000-0000-4000-8000-${String(++id).padStart(12, "0")}`,
+  );
+  yield;
+  sharedPrefabFlightModel(canonical);
+  yield;
+  const { document } = prefabDocumentOf(canonical);
+  shipLogicModel(document, catalog);
+  prefabEvaModel(document, catalog);
+}
+const preparing = new WeakMap<ShipPrefabDocumentV1, Generator<void>>();
+/**
+ * For a ship that the world step itself places: does one part of the work for its design and says
+ * whether all of it is done. The first ship of a design after a publish otherwise costs a quarter of
+ * a second and more in one step, and everybody in the world waits that long (#616).
+ */
+export function prepareShipDesign(prefabId: string): boolean {
+  const prefab = prefabById(prefabId);
+  if (!prefab) throw Error("Unknown prefab ship " + prefabId);
+  const parts = preparing.get(prefab) ?? designParts(prefab);
+  preparing.set(prefab, parts);
+  return !!parts.next().done;
 }
 
 /**
@@ -203,20 +269,7 @@ export function installPrefabShip(
     }
     throw Error("Prefab identity allocation failed");
   };
-  const plan = planConstructionInstance(
-    template.snapshot,
-    {
-      blueprintRevisionId: template.blueprintRevisionId,
-      expectedBlueprintSha256: template.snapshot.sha256,
-      sourceDeckId: PREFAB_DECK_ID,
-      bodyRadiusM: 0.3,
-      bodyHeightM: 1.8,
-      perimeterHalfWidthM: 0,
-      partitionHalfWidthM: 0,
-      objectCollisionBindings: [],
-    },
-    allocate,
-  );
+  const plan = planOf(template, allocate);
   const shipId = plan.instanceId;
   const name =
     (request.name ?? template.prefab.name).trim().slice(0, 40) ||
@@ -283,6 +336,7 @@ export function installPrefabShip(
             ctx.db,
             system.id,
             model.hull.radius + model.hull.halfLength,
+            owner,
           ),
           serverTick,
         }

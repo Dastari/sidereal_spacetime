@@ -7,6 +7,7 @@ import { damageComponent } from "./combat-damage";
 import { addGridCrate } from "./grid-storage-test-fixture";
 import { pilotedShip } from "./pilot-test-support";
 import { PIRATE_BASES, PIRATES, stockAt } from "./pirate-ships";
+import { isHelmBroken } from "./helm-damage";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
@@ -113,7 +114,8 @@ test("pirates are off until an operator turns them on, and never at home", () =>
 
 test("it warns a ship with cargo, fights by the rules of guns, flees damaged, and gives up", () => {
   const v = visit("pirate-fight");
-  v.until(() => !!v.pirate(), 60);
+  v.move({ heading: 0 });
+  v.until(() => !!v.pirate(), 160);
   // Nobody sees it appear, and it is one of two in the stock.
   expect(Math.hypot(v.at().x - BASE.x, v.at().y - BASE.y)).toBeGreaterThan(
     PIRATES.outOfSightM,
@@ -141,6 +143,10 @@ test("it warns a ship with cargo, fights by the rules of guns, flees damaged, an
       (r) => r.key.startsWith(`${warned.shipId}/`) && r.spentGrams > 0n,
     ),
   ).not.toEqual([]);
+  // Bow on, a small ship that does nothing at all still has its helm after twenty seconds.
+  v.stepWorldTicks(400);
+  expect(v.pirate()!.stage).toBe("attack");
+  expect(isHelmBroken(v.db, v.shipId)).toBe(false);
 
   v.breakPart("guns");
   v.until(() => v.pirate()!.stage === "leaving", 10);
@@ -177,7 +183,7 @@ test("it warns a ship with cargo, fights by the rules of guns, flees damaged, an
 
 test("a ship without cargo is left alone, and alone the pirate goes home whole", () => {
   const v = visit("pirate-peace", { cargo: false });
-  v.until(() => !!v.pirate(), 60);
+  v.until(() => !!v.pirate(), 160);
   const { shipId } = v.pirate()!;
   near(v);
   v.stepWorldTicks(100);

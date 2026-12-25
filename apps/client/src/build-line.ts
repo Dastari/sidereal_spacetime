@@ -3,6 +3,7 @@
  * grid of a cargo room. The rules are those of the server, which checks the whole
  * plan again and takes the price. Nothing changes until it has answered.
  */
+import { gameAudio } from "./game-audio";
 import { constructionInstances } from "@sidereal/net/visited-ship";
 import {
   createBuildLineView,
@@ -192,6 +193,13 @@ const TOOLS: readonly BuildTool[] = [
     icon: "layers",
   },
   {
+    id: "vat",
+    name: machineName(BUILD_MACHINES.vat.facility, BUILD_MACHINES.vat.size),
+    short: FACILITY_NAMES[BUILD_MACHINES.vat.facility],
+    text: shortPrice(BUILD_PRICES.vat),
+    icon: "flask",
+  },
+  {
     id: "recycler",
     name: machineName(
       BUILD_MACHINES.recycler.facility,
@@ -236,6 +244,7 @@ const pieceNames: Record<BuildKind, readonly [string, string]> = {
   heavyFabricator: ["a heavy fabricator", "heavy fabricators"],
   recycler: ["a recycler", "recyclers"],
   composite: ["a composite fabricator", "composite fabricators"],
+  vat: ["a plant vat", "plant vats"],
 };
 /** `3 belts, a crate and a smelter` */
 export function piecesText(kinds: readonly BuildKind[]) {
@@ -359,6 +368,9 @@ export function openBuildLineService(
   let pending = false;
   let refused = "";
   let disposed = false;
+  /** Where the last piece was put. The pointer still rests there: until it moves on,
+   * nobody asks whether a second one fits on top of the first. */
+  let put = "";
 
   // --------------------------------------------------------------- the room
   let ship: ReturnType<typeof prefabShipOf>;
@@ -513,11 +525,14 @@ export function openBuildLineService(
   const levelNow = () => (isDeckFixture(tool) ? 0 : level);
   const beltEnd = ([x, y]: StationPoint, on: number): BeltEnd =>
     on ? [x, y, on] : [x, y];
+  const resting = () =>
+    pointer ? JSON.stringify([cell(pointer), tool, turns, level]) : "";
   /** What a press at the pointer would do. */
   function hovered(now: Place, layout: FactoryLayout): BuildEdit | undefined {
     if (!pointer) return undefined;
     // Beside the room it only means something while a belt is drawn.
-    if (!pressed && !inBox(now.room, ...pointer)) return undefined;
+    if (!pressed && (!inBox(now.room, ...pointer) || put === resting()))
+      return undefined;
     const at = lineAt(now, pointer);
     const [x, y] = cell(at);
     if (tool === "take")
@@ -553,6 +568,7 @@ export function openBuildLineService(
       at && (whole ? cell(at) : at),
       pointer && inBox(now.room, ...pointer),
       pressed,
+      put,
       tool,
       turns,
       level,
@@ -637,6 +653,17 @@ export function openBuildLineService(
     const now = here();
     const [state] = [...db.ownInventoryState.iter()];
     if (typeof now === "string" || !state || pending || !edits.length) return;
+    // One acknowledgement for the whole accepted run, however many
+    // cells, turns or levels the hand crossed.
+    const joint = edits.find((e) => e.do === "splitter" || e.do === "merger");
+    const cue = joint
+      ? joint.do === "splitter"
+        ? "gate"
+        : "merge"
+      : edits.some((e) => e.do === "belt" || e.do === "ramp")
+        ? "snap"
+        : undefined;
+    if (cue) gameAudio.prepare(cue);
     pending = true;
     refused = "";
     invalidate();
@@ -649,6 +676,7 @@ export function openBuildLineService(
         operationId: createOperationId(),
       });
       edits = [];
+      if (cue && !disposed && connection.isActive) gameAudio.play(cue, 0.52);
     } catch (error) {
       refused = error instanceof Error ? error.message : String(error);
     } finally {
@@ -703,14 +731,10 @@ export function openBuildLineService(
           .map((c) => JSON.parse(c.goodsJson) as Bill),
       ),
     );
-    const wants = [
-      added.length ? piecesText(added.map(({ kind }) => kind)) : "",
-      removed.length
-        ? `${removed.length} ${removed.length === 1 ? "piece" : "pieces"} taken away`
-        : "",
-    ]
-      .filter(Boolean)
-      .join(", ");
+    const less = `akes ${removed.length} ${removed.length === 1 ? "piece" : "pieces"} away`;
+    const wants = added.length
+      ? `Fits: ${piecesText(added.map(({ kind }) => kind))}${removed.length ? ", t" + less : ""}`
+      : "T" + less;
     const stop = stops(now);
     // Power and cooling stop it everywhere; a full room only while nothing is planned.
     const stopText =
@@ -735,7 +759,7 @@ export function openBuildLineService(
               }
             : price.missing
               ? { status: `You need ${price.missing} more`, tone: "problem" }
-              : { status: "Fits: " + wants + powerText(added), tone: "ok" };
+              : { status: wants + powerText(added), tone: "ok" };
     return {
       ...base,
       ...said,
@@ -785,6 +809,10 @@ export function openBuildLineService(
     holdPointer(canvas, e.pointerId);
     change(() => {});
   };
+  /** The pointer has gone on, so its next place counts again, even that one. */
+  const moved = () => {
+    if (put !== resting()) put = "";
+  };
   const move = (e: PointerEvent) => {
     if (pressed) {
       if (pressed.id !== e.pointerId) return;
@@ -793,10 +821,12 @@ export function openBuildLineService(
       // The camera turns, or the pointer is over a panel.
       if (!pointer) return;
       pointer = undefined;
+      moved();
       invalidate();
       return;
     }
     aim(e);
+    moved();
     invalidate();
   };
   const up = (e: PointerEvent) => {
@@ -808,7 +838,10 @@ export function openBuildLineService(
       if (problem) refused = "";
       else if (edits.length >= MAX_BUILD_EDITS)
         refused = "Build this part first";
-      else if (hover) edits = [...edits, hover];
+      else if (hover) {
+        edits = [...edits, hover];
+        put = resting();
+      }
     }
     lost();
     // A finger leaves nothing behind that could be placed.

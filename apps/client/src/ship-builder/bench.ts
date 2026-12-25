@@ -84,6 +84,8 @@ export interface ShipBenchHost {
   readonly leaving?: () => { title: string; message: string } | undefined;
   /** Nothing can be done now: an answer is on its way. */
   readonly busy?: () => boolean;
+  /** What a slower look at the whole ship has found, once the hand rests. */
+  readonly slowProblem?: () => string | undefined;
   /** Design editing is locked (e.g. while a build queue is running on this ship, #986). */
   readonly locked?: () => boolean;
   /** Dialogs of the host, drawn over the panels. */
@@ -161,7 +163,7 @@ export function looseShow(
 export function openShipBench(host: ShipBenchHost, first: BenchShip) {
   gameAudio.prepare("snap");
   const overlay = mountCanvasOverlay(
-    `${host.title}. Click a part and click where it should stand. R turns it, M moves, X swaps, Delete takes out, Escape puts away or leaves. Q and E turn the ship, F shows all of it.`,
+    `${host.title}. Click a part and click where it should stand. R turns it, M moves, X swaps, Delete takes out, Escape puts away or leaves. Q and E turn the ship, F shows all of it, C its roof.`,
     host.covered,
   );
   const { canvas } = overlay,
@@ -185,6 +187,8 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     frame = planFrame(design.original, ship.pose),
     before = statsOf(design, design.original),
     hovered: VesselPiece | undefined,
+    /** Seen from outside: with the roof, and with the guns and dishes on it. */
+    roof = false,
     shelf:
       | { ship: ShipPrefabDocumentV1; at: number; groups: DesignerPartGroup[] }
       | undefined;
@@ -260,6 +264,12 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     shown = key;
     renderer.showLoosePieces(next);
   };
+  const lookFrom = (outside: boolean) => {
+    if (outside === roof) return;
+    roof = outside;
+    ui.invalidate();
+    host.builtChanged();
+  };
   const changed = () => {
     hovered = undefined;
     host.onDesignChange?.(design.ship);
@@ -315,6 +325,11 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     ui.invalidate();
   };
   const piece = () => pieceView(design, offered, changed);
+  const problems = () => {
+    const quick = design.problems.map(({ text }) => text),
+      slow = quick.length ? undefined : host.slowProblem?.();
+    return slow ? [slow] : quick;
+  };
   ui.draw = () => {
     screen.draw({
       ...{ title: host.title, shipName: ship.name, place: host.place() },
@@ -333,12 +348,14 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
           if (locked()) return;
           if (design.swapping) return tell(design.swapFor(id));
           design.pick(id);
+          // What stands on the roof cannot be seen while the roof is off.
+          if (design.held) lookFrom(!!design.held.roof);
           changed();
         },
       },
       piece: locked() ? undefined : piece(),
       numbers: numberGroups(before, statsOf(design)),
-      problems: design.problems.map(({ text }) => text),
+      problems: problems(),
       notice: host.notice?.(),
       order: host.order?.(),
       camera: {
@@ -347,6 +364,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
         turnLeft: () => camera.step(1),
         turnRight: () => camera.step(-1),
         whole: camera.whole,
+        roof: { on: roof, toggle: () => lookFrom(!roof) },
       },
       world: host.built()
         ? worldView(
@@ -366,7 +384,9 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
         ...{ acceptLabel: "Leave", cancelLabel: "Keep building" },
         accept: () => close(),
       });
-    toasts.draw();
+    // Over the open middle, above the bar of the piece in hand: never over the button that starts.
+    const { world } = designerLayout(ui.width, ui.height);
+    toasts.draw({ ...world, h: world.h - 90 });
   };
   ui.escape = () => {
     if (design.held || design.swapping || design.fitting) {
@@ -426,6 +446,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       KeyQ: () => camera.step(1),
       KeyE: () => camera.step(-1),
       ...{ KeyF: camera.whole, Home: camera.whole },
+      KeyC: () => lookFrom(!roof),
     }[e.code];
     if (look) {
       e.preventDefault();
@@ -618,6 +639,10 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       changed();
     },
     /** What the camera looks at, for the scene underneath. */
+    /** Seen from outside. */
+    get roof() {
+      return roof;
+    },
     get pose() {
       return camera.pose;
     },

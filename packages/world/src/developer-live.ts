@@ -115,6 +115,7 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { berthClaimOf, isShipClamped } from "./station-berths";
 import {
   clearControls,
+  peopleMayChange,
   placeOnStation,
   requireFree,
   returnToShip,
@@ -954,8 +955,15 @@ function editStation(
       w.warnings.push("Every player notices this");
   }
   if (after.planId !== planId || after.planRevision !== planRevision) {
-    requireEmptyStation(w, host);
-    requireRoomForStation(w, after);
+    const peopleOnly = peopleMayChange(w.ctx, host, after);
+    if (peopleOnly)
+      w.lines.push(
+        "Only the people change, so everybody aboard and every docked ship can stay",
+      );
+    else {
+      requireEmptyStation(w, host);
+      requireRoomForStation(w, after);
+    }
     const plan = stationDesign(
       w.ctx.db,
       `${after.planId}@${after.planRevision}`,
@@ -973,7 +981,9 @@ function editStation(
     }
     if (host.stage === "public") {
       w.warnings.push(
-        "Everybody sees this station and will use the new layout on their next visit",
+        peopleOnly
+          ? "Everybody sees this station, and who is there meets the new people at once"
+          : "Everybody sees this station and will use the new layout on their next visit",
       );
     }
     if (beforePlan?.id === plan.id)

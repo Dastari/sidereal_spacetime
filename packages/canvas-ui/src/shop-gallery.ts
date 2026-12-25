@@ -7,6 +7,7 @@ import { jobsAt } from "@sidereal/content/station-jobs";
 import { hullPlanProgress } from "@sidereal/sim/hull-plans";
 import {
   SHOP_BUY_LIMIT,
+  STATION_SHOPS,
   shopCurrency,
   shopOffers,
   showroomOffers,
@@ -21,6 +22,7 @@ import { nameText } from "./kit/display/text";
 import { createFreightWindow, type FreightView } from "./shop-freight";
 import { createKioskWindow } from "./shop-kiosk";
 import type { ShopJob } from "./shop-jobs";
+import type { ShopOrder } from "./shop-orders";
 import type { ShopActions, ShopView } from "./shop-parts";
 import { notOnGridText } from "@sidereal/sim/grid-storage";
 import { shopIcon } from "./shop-parts";
@@ -42,7 +44,7 @@ const worn = (
 });
 /** A shop with local stock and money. Nothing here reaches the game. */
 export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
-  const shop = stationShop(shopId)!;
+  const shop = STATION_SHOPS.find(({ id }) => id === shopId)!;
   const hall = showroomOffers(shop);
   const stock = new Map(shopOffers(shop).map((o) => [wareKey(o), o.full]));
   let balance = shop.faction ? 185 : 2_400;
@@ -93,6 +95,26 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
           },
         ]
       : [];
+  let orderState: ShopOrder["state"] = "open";
+  const orders = (): readonly ShopOrder[] => [
+    {
+      id: "ore",
+      definition: inventoryDefinition("iron-ore"),
+      quantity: 300,
+      credits: 165,
+      state: orderState,
+      have: orderState === "mine" ? 180 : 0,
+      ...(orderState === "mine" && { leftS: 18_600 }),
+    },
+    {
+      id: "glass",
+      definition: inventoryDefinition("glass"),
+      quantity: 60,
+      credits: 252,
+      state: "taken",
+      have: 0,
+    },
+  ];
   const view = (): ShopView => ({
     name: shop.name,
     sign: shop.neon.text,
@@ -117,6 +139,7 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
     })),
     resale: [...bulk(), ...resale.slice(sold), ...cargo()],
     buysOre: !!shop.wants,
+    orders: shop.wants && orders(),
     trade: {
       ship: { name: "Supply ship", when: "in 2 h 10 min", brings: 9 },
       short: shop.faction ? [] : ["Escarp service rifle", "Field pack"],
@@ -169,6 +192,17 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
       else sold++;
       balance += price;
       ui.invalidate();
+    },
+    orders: {
+      take: () => {
+        orderState = "mine";
+        ui.invalidate();
+      },
+      deliver: () => {},
+      drop: () => {
+        orderState = "open";
+        ui.invalidate();
+      },
     },
     jobs: {
       take: () => {
@@ -334,6 +368,18 @@ export const pages: readonly KitPage[] = [
       setJob("active");
       const window = createShopWindow(view, actions);
       window.showJobs();
+      return window.paint;
+    },
+  ),
+  page(
+    "orders",
+    "Shop, orders",
+    () => ({ w: 980, h: 520 }),
+    (ui) => {
+      const { view, actions } = sampleShop(ui, "hull-and-paint");
+      actions.orders!.take("ore");
+      const window = createShopWindow(view, actions);
+      window.showOrders();
       return window.paint;
     },
   ),

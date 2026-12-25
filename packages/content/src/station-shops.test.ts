@@ -14,6 +14,7 @@ import {
 } from "./inventory";
 import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions";
 import {
+  isMadeOnly,
   SHIP_PART_DEFINITIONS,
   shipPart,
   shipPartSize,
@@ -24,7 +25,7 @@ import { ITEM_QUALITIES, uniqueQuality } from "./item-rolls";
 import { rollModel } from "./roll-models";
 import { PROVISIONS } from "./provisions";
 import { jobsAt, STATION_JOBS } from "./station-jobs";
-import { KEYSTONE_PLAN } from "./station-plan";
+import { KEYSTONE_PLAN, STATION_PLANS } from "./station-plan";
 import {
   buildShopOffers,
   QUARTERMASTER_STEPS,
@@ -46,6 +47,8 @@ import {
 } from "./station-shop-layout";
 /** The rule for a station without furniture. */
 const KEYSTONE = { plan: KEYSTONE_PLAN };
+const planOf = (shop: { planId: string }) =>
+  STATION_PLANS.find(({ id }) => id === shop.planId)!;
 
 const weapons = stationShop("weapons")!;
 
@@ -54,12 +57,13 @@ describe("station shops", () => {
     const kiosks = KEYSTONE_PLAN.fixtures.filter(
       (f) => f.kind === "kiosk-shop",
     );
-    const places = STATION_SHOPS.map((s) =>
+    const shops = STATION_SHOPS.filter((s) => s.planId === KEYSTONE_PLAN.id);
+    const places = shops.map((s) =>
       "room" in s.place ? s.place.room : s.place.fixture,
     );
     expect(new Set(places).size).toBe(24);
     expect(places).toEqual(expect.arrayContaining(kiosks.map((k) => k.id)));
-    for (const shop of STATION_SHOPS)
+    for (const shop of shops)
       expect(shopLayout(KEYSTONE, shop), shop.id).toBeDefined();
   });
   it("sells real, carriable goods and gives a kiosk about six", () => {
@@ -84,10 +88,11 @@ describe("station shops", () => {
       true,
     );
     expect(shopOffers(weapons).some((o) => o.freight)).toBe(false);
-    // Every part fits a crate that exists, on its own. Only the jump drive waits at the exchange (#1203).
+    // Every part fits a crate that exists, on its own. Only the jump drive and what players make
+    // themselves wait at the exchange (#1203, #1435).
     const crate = CARGO_CONTAINER_SPECS["cargo-crate-large"];
     for (const part of SHIP_PART_DEFINITIONS) {
-      if (part.id === "part.warp-drive.lg") continue;
+      if (part.id === "part.warp-drive.lg" || isMadeOnly(part.id)) continue;
       expect(part.width, part.id).toBeLessThanOrEqual(crate.gridWidth);
       expect(part.height, part.id).toBeLessThanOrEqual(crate.gridHeight);
       expect(part.massKg, part.id).toBeLessThanOrEqual(crate.maxMassKg);
@@ -338,11 +343,11 @@ describe("shop layout", () => {
     for (const shop of STATION_SHOPS) {
       if (!("room" in shop.place)) continue;
       const id = shop.place.room;
-      const layout = shopLayout(KEYSTONE, shop)!;
-      const [x0, y0, x1, y1] = KEYSTONE_PLAN.rooms.find(
+      const layout = shopLayout({ plan: planOf(shop) }, shop)!;
+      const [x0, y0, x1, y1] = planOf(shop).rooms.find(
         (r) => r.id === id,
       )!.rect;
-      const door = KEYSTONE_PLAN.doors.find(
+      const door = planOf(shop).doors.find(
         (d) => (d.a === id || d.b === id) && d.kind === "glass",
       );
       for (const piece of layout.pieces) {
@@ -378,7 +383,7 @@ describe("shop layout", () => {
   it("shows every good there is a place for, and leaves no shelf bare", () => {
     for (const shop of STATION_SHOPS) {
       if (!("room" in shop.place)) continue;
-      const layout = shopLayout(KEYSTONE, shop)!;
+      const layout = shopLayout({ plan: planOf(shop) }, shop)!;
       const shown = new Set(layout.displays.map((d) => d.definitionId));
       const offers = shopOffers(shop);
       if (offers.length <= 60)
@@ -449,14 +454,15 @@ describe("ship parts in the shops (#917)", () => {
     planShops
       .filter((s) => shopOffers(s).some((o) => o.definitionId === id))
       .map((s) => s.id);
-  it("sells every part in exactly one shop, the big ones in the Ship Hall", () => {
+  it("sells every part in exactly one shop, the big ones in the Ship Hall, and the largest in none", () => {
     for (const { id } of SHIP_PART_DEFINITIONS)
-      expect(sellers(id), id).toHaveLength(1);
+      expect(sellers(id), id).toHaveLength(isMadeOnly(id) ? 0 : 1);
+    expect(isMadeOnly("part.ion-drive.lg")).toBe(true);
     expect(sellers("part.reactor.sm")).toEqual(["power"]);
     expect(sellers("part.reactor.md")).toEqual(["ship-hall"]);
     expect(sellers("part.ion-drive.md")).toEqual(["ship-hall"]);
-    // Sixteen big ones, and the three of its cabin and bridge section.
-    expect(shopOffers(stationShop("ship-hall")!)).toHaveLength(19);
+    // Sixteen big ones, and the four of its cabin and bridge section.
+    expect(shopOffers(stationShop("ship-hall")!)).toHaveLength(20);
     expect(sellers("part.warp-drive.lg")).toEqual(["ship-hall"]);
     expect(sellers("quantum-canister")).toEqual(["power"]);
   });

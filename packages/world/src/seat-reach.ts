@@ -72,7 +72,7 @@ export function shipSeatsOf(
   )
     return prior.seats;
   const seats = prefabSeatsOfDocument(instance.documentJson, state.overrides);
-  if (shipSeats.size >= 16) shipSeats.clear();
+  if (shipSeats.size >= 128) shipSeats.clear();
   shipSeats.set(instance.id, {
     document: instance.documentJson,
     furnishings: state.overridesJson,

@@ -12,13 +12,13 @@ import {
   type CargoGrant,
   type AcceptedCrewVisit,
 } from "./scoped-inventory";
-import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
-import type {
-  ScopedContainer,
-  ScopedItem,
-  ScopedCharacterInventory,
-  ScopedTransferRequest,
-  TransferReceipt,
+import {
+  SCOPED_INVENTORY_LIMITS,
+  type ScopedContainer,
+  type ScopedItem,
+  type ScopedCharacterInventory,
+  type ScopedTransferRequest,
+  type TransferReceipt,
 } from "@sidereal/sim/scoped-inventory";
 import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
 
@@ -528,6 +528,37 @@ describe("unregistered scoped cargo authority adapter", () => {
     f.grants[0].revoked = true;
     expect(inspectScopedCargo(f.repo, "cargo").items).toEqual([]);
     expect(f.writes).toEqual([]);
+  });
+  it("shows every cell of a full large crate, and goods still come out of it", () => {
+    const f = fixture(),
+      kit = f.items.get("alice-item")!,
+      crate = f.containers.get("cargo")!;
+    Object.assign(crate, { width: 16, height: 12, maxMassKg: 3600 });
+    for (let i = 0; i < 192; i++) {
+      const id = `cell-${i}`;
+      f.items.set(id, {
+        ...kit,
+        id,
+        containerId: "cargo",
+        x: i % 16,
+        y: Math.floor(i / 16),
+      });
+      f.itemRoots.set(id, "cargo");
+    }
+    expect(inspectScopedCargo(f.repo, "cargo").items).toHaveLength(192);
+    expect(
+      transferScopedCargo(
+        f.repo,
+        f.request("alice", {
+          itemId: "cell-191",
+          sourceContainerId: "cargo",
+          destinationContainerId: "alice-pockets",
+          x: 2,
+          y: 2,
+        }),
+      ),
+    ).toMatchObject({ ok: true });
+    expect(inspectScopedCargo(f.repo, "cargo").items).toHaveLength(191);
   });
   it("fails closed on mixed or incomplete root membership during migration", () => {
     const f = fixture();

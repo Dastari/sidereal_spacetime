@@ -30,8 +30,10 @@ import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { weaponMode, type WeaponDefinition } from "@sidereal/content/weapons";
 import {
+  type ItemInstanceRef,
   itemHoldOf,
   itemRollOf,
+  viewerLevel,
   weaponDefinitionOf,
   type ItemRollView,
 } from "@sidereal/content/item-presentation";
@@ -182,7 +184,7 @@ export function itemCategory(d: InventoryDefinition): ItemCategory {
 /** Used on oneself with one press; anything else asks for a target first. */
 export const usedAtOnce = (id: string) => {
   const kind = supplyEffect(id)?.kind;
-  return kind === "heal_self" || kind === "substance";
+  return !!kind && ["heal_self", "substance", "suit_oxygen"].includes(kind);
 };
 const time = (ms: number) =>
   ms % 60_000
@@ -268,6 +270,8 @@ export function itemDescription(d: InventoryDefinition) {
       WEAPON_CALIBRES[supply.calibreId].label +
       " equipment. One pack refills one magazine."
     );
+  if (supply?.kind === "suit_oxygen")
+    return "Fills the oxygen of the space suit you wear, in space as well as aboard. One is used up each time.";
   const banned = substance(d.id);
   if (banned)
     return `${banned.about} Banned at ${LAW.bannedAt}: the ${LAW.name} takes it away.`;
@@ -360,7 +364,9 @@ export function itemDetails(
               ? `Up to +${effect.healAmount} health`
               : effect.kind === "reload_magazine"
                 ? WEAPON_CALIBRES[effect.calibreId].shortLabel
-                : `Up to +${effect.energyAmount} energy`,
+                : effect.kind === "suit_oxygen"
+                  ? `+${effect.litres} l of oxygen for your suit`
+                  : `Up to +${effect.energyAmount} energy`,
           ],
           ...(effect.kind === "heal_self"
             ? ([
@@ -434,6 +440,20 @@ export function itemDetails(
   };
 }
 
+/** The level a rolled item needs and the player does not have, or 0. The server decides it again. */
+export function missingLevel(
+  roll: Pick<ItemRollView, "itemLevel"> | undefined,
+) {
+  const needed = roll ? requiredLevel(roll.itemLevel) : 0;
+  return needed > (viewerLevel() ?? needed) ? needed : 0;
+}
+/** Why the player cannot put this item on yet, or undefined. */
+export function levelRefusal(item: ItemInstanceRef) {
+  const needed = missingLevel(itemRollOf(item));
+  return needed
+    ? `Needs level ${needed}. You are level ${viewerLevel()}`
+    : undefined;
+}
 /** Level and stats of one real item, in the words of the card. A model that can roll but has no roll
  * is standard issue; anything else gets no line. */
 function itemRollText(
@@ -652,7 +672,7 @@ export function itemCard(
       if (own)
         drawText(ui, own.level, x + 78, type + 19, {
           size: 14,
-          color: palette.muted,
+          color: missingLevel(roll) ? palette.red : palette.muted,
           width: inner - 78,
         });
       if (binding)

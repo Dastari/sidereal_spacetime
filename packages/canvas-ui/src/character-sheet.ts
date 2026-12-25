@@ -5,6 +5,7 @@ import {
   itemDefinitionOf,
   itemRollOf,
 } from "@sidereal/content/item-presentation";
+import { ITEM_STATS, type ItemStat } from "@sidereal/content/item-rolls";
 import { gearFigures } from "@sidereal/sim/item-rolls";
 import type { EquipmentSlot } from "@sidereal/content/character-components";
 import {
@@ -471,6 +472,23 @@ export function createCharacterSheet(
           : "None",
       },
     ]);
+    // Added up over all pieces, and never above the limit of a character.
+    const bonuses = (Object.keys(ITEM_STATS) as ItemStat[]).filter(
+      (stat) => rolled[stat],
+    );
+    if (bonuses.length)
+      facts(
+        "BONUSES OF YOUR GEAR",
+        bonuses.map((stat) => {
+          const { label, unit, limit } = ITEM_STATS[stat];
+          return {
+            label: label[0]!.toUpperCase() + label.slice(1),
+            value:
+              `+${rolled[stat]}${unit}` +
+              (rolled[stat] === limit ? ", the most" : ""),
+          };
+        }),
+      );
     return Math.max(left - 11, y - 14) - r.y;
   }
   const drawPaint = createGearPaintControls("character-paint");

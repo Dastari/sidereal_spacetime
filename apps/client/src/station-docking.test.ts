@@ -60,6 +60,7 @@ function world(options: {
   own?: Record<string, unknown>[];
   aboard?: Record<string, unknown>[];
   warnings?: Record<string, unknown>[];
+  order?: Record<string, unknown>[];
 }) {
   const host = { x: 900, y: -400, heading: 0.6 },
     [x, y] = options.at ?? [134, 147.5],
@@ -115,6 +116,7 @@ function world(options: {
     visibleStationCargo: table("containerId", options.crates),
     ownStationCargo: table("containerId", options.own),
     ownStationWarnings: table("stationId", options.warnings),
+    ownShipAutopilot: table("shipId", options.order),
     ownShipCargoContainers: table("id", options.aboard),
   };
   return db as unknown as DbConnection["db"];
@@ -162,6 +164,26 @@ describe("docking panel", () => {
     // Its own berth stays its own.
     const own = world({ warnings, claim, berths: [docked] });
     expect(dockingPanel(own, true, idle)).toMatchObject({ phase: "docked" });
+  });
+  it("offers docking control at a station that has it, to a ship that can follow", () => {
+    const own = world({ claim: { ...claim, phase: "assigned" } });
+    expect(dockingPanel(own, true, idle, true)).toMatchObject({
+      control: true,
+    });
+    expect(dockingPanel(own, true, idle)).toMatchObject({ control: false });
+  });
+  it("shows the way to the berth, not to the lane, while the ship docks by itself", () => {
+    const kept = { ...claim, phase: "assigned" },
+      at = (order: Record<string, unknown>[]) =>
+        dockingPanel(world({ at: [60, 700], claim: kept, order }), true, idle)!,
+      order = { shipId: "wren", active: true, stage: "Docking" };
+    expect(at([])).toMatchObject({ approach: { text: "Fly to Gate A." } });
+    const panel = at([order]);
+    expect(panel).toMatchObject({ flies: "in", approach: { text: "" } });
+    expect(panel.approach!.distanceM).toBeGreaterThan(400);
+    expect(at([{ ...order, stage: "Waiting" }]).flies).toBe("waits");
+    // A flight to a point is another matter.
+    expect(at([{ ...order, stage: "Cruising" }]).flies).toBeUndefined();
   });
   it("is for the pilot, near a station", () => {
     expect(dockingPanel(world({}), false, idle)).toBeUndefined();

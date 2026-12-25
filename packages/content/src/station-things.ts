@@ -443,6 +443,11 @@ const PIECES = read({
     "Machine",
     "Melts metals together into plates that are stronger than each alone.",
   ],
+  "machine.biotech_vat": [
+    "Plant vat",
+    "Machine",
+    "Grows greens in water, and medical gel out of greens.",
+  ],
   "machine.chemical_refinery": [
     "Refinery",
     "Machine",

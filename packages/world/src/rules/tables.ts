@@ -174,6 +174,10 @@ export const ownDialogueProjection = t.row("OwnDialogueRow", {
   choices: t.array(talkChoice),
   shop: t.bool(),
   offer: t.option(questOffer),
+  /** Track id of the piece that goes along with this talk, or "". */
+  music: t.string(),
+  /** The part of it that holds while this page waits, or "" to go on with the last one. */
+  cue: t.string(),
 });
 /** A quest that a player has or had. Jobs of a counter are not here: `character_job` keeps them. */
 export const characterQuest = table(
@@ -295,6 +299,8 @@ export const stationWork = table(
     owner: t.identity(),
     stationId: t.string(),
     people: t.array(stationWorkEntry),
+    /** Who asks for goods (#1438), or can have those of the player now. */
+    orders: t.array(stationWorkEntry).default([]),
   },
 );
 export const ownStationWorkProjection = t.row("OwnStationWorkRow", {
@@ -302,6 +308,8 @@ export const ownStationWorkProjection = t.row("OwnStationWorkRow", {
   npcId: t.string(),
   name: t.string(),
   ready: t.bool(),
+  /** Goods for the shop, not a quest: the counter takes it, no talk. */
+  order: t.bool(),
 });
 /** One active scripted scene for one player (#876). Private; only that player sees their own row. */
 export const activeScene = table(

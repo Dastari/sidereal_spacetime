@@ -52,6 +52,33 @@ export const isCarvedRock = (
   radius > CARVING.pieceRadiusM &&
   shapes.some(({ rockId, minerals }) => rockId === id && !!minerals);
 
+/** What is left in a rock and what lies hidden in it: "Iron Ore (30/50) · wreck". */
+export function rockContents(
+  rock: Pick<FieldRockRow, "id" | "radius">,
+  vein: RockVeinRow | undefined,
+  shapes: readonly { rockId: string; minerals?: string }[],
+): string {
+  if (!vein) return "";
+  const parts: string[] = [];
+  if (vein.remainingUnits > 0) {
+    // A massive rock shows all its ores on its surface, so all of them are named.
+    const kinds = (
+      (isCarvedRock(rock, shapes) &&
+        shapes.find((s) => s.rockId === rock.id)?.minerals) ||
+      ""
+    )
+      .split(",")
+      .filter((kind) => kind && kind !== "none");
+    const ores = kinds.length > 1 ? kinds : [vein.primaryMaterialId];
+    parts.push(
+      `${ores.map(materialLabel).join(", ")} (${vein.remainingUnits}/${vein.totalUnits})`,
+    );
+  }
+  if (vein.hasFind && !vein.findClaimed)
+    parts.push(vein.findKind.replace("-", " "));
+  return parts.join(" · ");
+}
+
 /** Tooltip offers for nearby asteroid rocks with visible veins or unclaimed finds. */
 export function shipMiningTips(input: {
   ship: ShipPose & { id: string };
@@ -105,7 +132,8 @@ export function shipMiningTips(input: {
           label: carved ? "Stop carving" : "Stop mining",
           distanceM: best.distanceM,
           reachM: best.reachM,
-          run: { kind: "mine-stop", mountId: activeBeam.mountId },
+          // All of them, as one press started all.
+          run: { kind: "mine-stop" },
         });
       } else if (!carved) {
         offers.push({
@@ -141,26 +169,10 @@ export function shipMiningTips(input: {
     }
 
     if (!offers.length) continue;
-    const noteParts: string[] = [];
-    if (hasOre) {
-      // A massive rock shows all its ores on its surface, so the tooltip names them all.
-      const kinds = (
-        (carved && shapes.find((s) => s.rockId === rock.id)?.minerals) ||
-        ""
-      )
-        .split(",")
-        .filter((kind) => kind && kind !== "none");
-      const ores = kinds.length > 1 ? kinds : [vein.primaryMaterialId];
-      noteParts.push(
-        `${ores.map(materialLabel).join(", ")} (${vein.remainingUnits}/${vein.totalUnits})`,
-      );
-    }
-    if (hasUnclaimedFind) noteParts.push(vein.findKind.replace("-", " "));
-
     out.push({
       id: `asteroid:${rock.id}`,
       name: carved ? "Massive asteroid" : "Asteroid",
-      note: noteParts.join(" · "),
+      note: rockContents(rock, vein, shapes),
       box: boxAt(...worldToShip(ship, [rock.x, rock.y]), rock.radius, 0, 2),
       quiet: true,
       farOff: true,

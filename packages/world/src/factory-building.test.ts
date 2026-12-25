@@ -2,6 +2,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import type { Bill } from "@sidereal/content/industry-core";
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { prefabById } from "@sidereal/content/prefabs";
 import {
   BUILD_PRICES,
@@ -10,11 +11,21 @@ import {
   type BuildEdit,
 } from "@sidereal/sim/factory-build";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
+import type { VesselCommand } from "@sidereal/sim/vessel-edit";
 import { shipToPlanMetres } from "@sidereal/sim/prefab-deck-objects";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import * as worldModule from "./index";
 import { resolveShotImpact } from "./combat-impact";
 import { LINE_ABOARD } from "./factory-floor-space";
+import {
+  designAfter,
+  matchStorage,
+  moveStorage,
+  nextRevision,
+  rebuild,
+  settleStorage,
+  shipInBerth,
+} from "./ship-build";
 import { access, transaction } from "./inventory";
 import {
   createWorldTestContext,
@@ -305,6 +316,199 @@ test("piece and price together: a smelter by hand, then belts and crates", () =>
   );
 });
 
+/** What the counter, the drones and the hull plans do with a ship. */
+function refit(commands: VesselCommand[]) {
+  world.harness.withReducerTx(owner.session.auth, (raw) => {
+    const ctx = raw as any,
+      actor = ctx.db.character.id.find(owner.id);
+    const berthed = shipInBerth(ctx, actor, "", shipId, {
+      requireStation: false,
+    });
+    const after = designAfter(berthed, commands);
+    const storage = matchStorage(ctx, berthed, after);
+    moveStorage(ctx, berthed, storage);
+    rebuild(
+      ctx,
+      actor,
+      berthed,
+      after,
+      nextRevision(berthed.instance, commands.length + op()),
+    );
+    settleStorage(ctx, berthed, storage);
+  });
+  world.stepWorldTicks(4);
+}
+test("a refit elsewhere keeps a line at work, its goods and the way to its crates", () => {
+  strip(owner);
+  give(owner, { "iron-ingot": 25, "copper-cathode": 4 });
+  build([SMELTER, ...ORE]);
+  const { id: lineId, x, y } = lineRow()!;
+  const machine = { lineId, machineId: "p1" };
+  const [{ containerId: crate }] = [
+    ...db().factoryStore.by_line.filter(lineId),
+  ] as { containerId: string }[];
+  put(owner, x + 3.4, y + 2.5);
+  give(owner, { "iron-ore": 14 });
+  stow("iron-ore", crate);
+  put(owner, x + 3.4, y + 5.5);
+  const order = { ...machine, productId: "iron-ingot", batches: 1 };
+  as(owner, "orderFactoryMachine", order);
+  pass(3_000_000n);
+  const before = { state: state(), layout: lineRow()!.layoutJson };
+  const access = db().inventoryContainerScope.containerId.find(crate)!;
+
+  // New hull beside the hold: the ship grows to one side, and its middle moves with it.
+  refit([{ do: "hull-add", cell: [6, -5] }]);
+  expect(lineRow()).toMatchObject({ id: lineId, x: x - 0.5, y });
+  expect(lineRow()!.layoutJson).toBe(before.layout);
+  expect(state().orders).toEqual(before.state.orders);
+  expect(state().plants.p1.target).toBe("iron-ingot");
+  expect(db().inventoryContainerScope.containerId.find(crate)).toMatchObject({
+    accessX: access.accessX - 0.5,
+    accessY: access.accessY,
+    instanceRevision: db().constructionInstance.id.find(shipId)!.revision,
+  });
+
+  expect(state().orders.p1.done).toBe(0);
+  pass(1_000_000n);
+  pass(HOUR);
+  expect(state().orders.p1.done).toBe(1);
+  put(owner, x + 2.9, y + 5.5);
+  as(owner, "unloadFactoryMachine", {
+    ...{ ...operation(owner), ...machine, slot: "out" },
+  });
+  expect(carried(owner)["iron-ingot"]).toBe(8);
+  // It can be built on, in its room as it stands now.
+  give(owner, { "iron-ingot": 1 });
+  build(GOODS);
+  expect(lineRow()!.id).toBe(lineId);
+});
+
+test("a small machine opens as a storage, and what moves there moves in the machine", () => {
+  strip(owner);
+  give(owner, BUILD_PRICES.smelter);
+  build([SMELTER]);
+  const { id: lineId, x, y } = lineRow()!;
+  const machine = { lineId, machineId: "p1" };
+  const box = lineId + "/box/p1";
+  give(owner, { "iron-ore": 20, "iron-ingot": 1 });
+  put(owner, x + 3.4, y + 10.5);
+  expect(() => as(owner, "openFactoryMachine", machine)).toThrow("Go to the");
+  put(owner, x + 3.4, y + 5.5);
+  as(owner, "openFactoryMachine", machine);
+  expect(
+    (worldModule.ownReachableCargoContainers as any)(
+      world.harness.viewContext(owner.session.auth),
+    ).map((c: { id: string }) => c.id),
+  ).toContain(box);
+
+  const places = () =>
+    JSON.parse(
+      db().inventoryContainerSlotPolicy.containerId.find(box)!.policyJson,
+    ).slots as { slotId: string; x: number; y: number }[];
+  const lies = () =>
+    [...db().inventoryItem.by_container.filter(box)].map(
+      ({ definitionId, quantity }) => [definitionId, quantity],
+    );
+  const pockets = () =>
+    [...db().inventoryItem.by_character.filter(owner.id)].filter(
+      ({ containerId }) => containerId,
+    );
+  const move = (
+    definitionId: string,
+    from: string | undefined,
+    to: string,
+    at: { x: number; y: number },
+  ) => {
+    const scope = (id: string) =>
+      db().inventoryContainerScope.containerId.find(id)!;
+    const item = (
+      from ? [...db().inventoryItem.by_container.filter(from)] : pockets()
+    ).find((i) => i.definitionId === definitionId)!;
+    as(owner, "transferScopedCargoItem", {
+      ...{ operationId: op(), itemId: item.id, ...at, rotated: false },
+      sourceContainerId: item.containerId,
+      destinationContainerId: to,
+      expectedItemRevision: db().inventoryItemMembership.itemId.find(item.id)!
+        .revision,
+      expectedSourceRevision: scope(item.containerId).revision,
+      expectedDestinationRevision: scope(to).revision,
+      expectedCharacterRevision: revision(owner),
+    });
+  };
+  const [first, made] = places();
+  expect([first!.slotId, made!.slotId]).toEqual(["in-1", "out-2"]);
+  move("iron-ore", undefined, box, first!);
+  expect(state().plants.p1.input).toEqual({ "iron-ore": 10 });
+  // A free place came for the next stack.
+  expect(places()).toHaveLength(3);
+  move("iron-ore", undefined, box, places()[1]!);
+  expect(state().plants.p1.input).toEqual({ "iron-ore": 20 });
+  expect(lies()).toEqual([
+    ["iron-ore", 10],
+    ["iron-ore", 10],
+  ]);
+  // Neither among the ore nor among what it made.
+  expect(() => move("iron-ingot", undefined, box, places()[2]!)).toThrow(
+    "Ore and raw rock only",
+  );
+  expect(() => move("iron-ingot", undefined, box, places()[3]!)).toThrow(
+    "only come out",
+  );
+
+  as(owner, "orderFactoryMachine", {
+    ...{ ...machine, productId: "iron-ingot", batches: 1 },
+  });
+  pass(1_000_000n);
+  pass(HOUR);
+  as(owner, "openFactoryMachine", machine);
+  expect(lies()).toEqual([
+    ["iron-ore", 10],
+    ["iron-ingot", 8],
+  ]);
+  const pocket = pockets().find((i) => i.definitionId === "iron-ingot")!;
+  const free = [0, 1, 2, 3].flatMap((px) =>
+    [0, 1, 2, 3].map((py) => ({ x: px, y: py })),
+  );
+  // Into the first cell that is free, as the window finds one.
+  expect(
+    free.some((at) => {
+      try {
+        move("iron-ingot", box, pocket.containerId, at);
+        return true;
+      } catch {
+        return false;
+      }
+    }),
+  ).toBe(true);
+  expect(carried(owner)["iron-ingot"]).toBe(9);
+  expect(state().plants.p1.output).toEqual({});
+  expect(lies()).toEqual([["iron-ore", 10]]);
+
+  // Nobody there: the things go, the goods stay in the machine.
+  put(owner, x + 3.4, y + 10.5);
+  as(owner, "lookAtFactory", {});
+  expect(db().inventoryContainer.id.find(box)).toBeFalsy();
+  expect(lies()).toEqual([]);
+  expect(state().plants.p1.input).toEqual({ "iron-ore": 10 });
+});
+
+test("a refit of the room of a line is refused and names the room", () => {
+  strip(owner);
+  give(owner, BUILD_PRICES.smelter);
+  build([SMELTER]);
+  const { revision } = db().constructionInstance.id.find(shipId)!;
+  // A locker on free floor beside the machine.
+  const locker = {
+    ...{ do: "place", id: "new", what: "shipyard.equipment.wall-locker" },
+    ...{ at: [18, -2], turn: "fore" },
+  } as VesselCommand;
+  expect(() => refit([locker])).toThrow(
+    "A production line stands in STARBOARD CARGO. Leave this room as it is",
+  );
+  expect(db().constructionInstance.id.find(shipId)!.revision).toBe(revision);
+});
+
 test("taking away gives everything back once and loses nothing", () => {
   strip(owner);
   give(owner, { "iron-ingot": 16, "copper-cathode": 4 });
@@ -485,6 +689,32 @@ test("what the pack cannot hold when a piece goes away lies in a crate of the ro
   expect(lineRow()).toBeUndefined();
 });
 
+test("with a full pack the last crate says what helps", () => {
+  const fill = () =>
+    give(owner, {
+      "iron-ore": world.harness.withReducerTx(
+        owner.session.auth,
+        (ctx) =>
+          packTakes(ctx as any, access(ctx as any)!, { "iron-ore": 640 })[
+            "iron-ore"
+          ]!,
+      ),
+    });
+  const crate: BuildEdit = { do: "take", x: 1, y: 9 };
+  strip(owner);
+  give(owner, BUILD_PRICES.crate);
+  build([{ do: "crate", x: 2, y: 9, turns: 1 }]);
+  fill();
+  expect(() => build([crate])).toThrow("Make room in it first");
+  strip(owner);
+  give(owner, BUILD_PRICES.smelter);
+  build([SMELTER]);
+  fill();
+  expect(() => build([{ do: "take", x: 1, y: 5 }, crate])).toThrow(
+    "Leave one crate here until last",
+  );
+});
+
 test("a shot aboard ends at a machine and at a crate, and goes on when they are gone", () => {
   const shot = (at: number[], height: number) => {
     const { shipId, id, localX, localY } = db().character.id.find(owner.id)!;
@@ -601,6 +831,34 @@ test("a recycler takes scrap and unwanted things, never what a player would miss
   expect(carried(owner)["iron-ingot"]).toBe(1 + 7);
 });
 
+test("a plant vat grows greens out of water and carbon, loaded by hand", () => {
+  strip(owner);
+  give(owner, BUILD_PRICES.vat);
+  build([{ do: "vat", x: 1.5, y: 5.5, turns: 1 }]);
+  const machine = { lineId: lineRow()!.id, machineId: "p1" };
+  put(owner, lineRow()!.x + 3.4, lineRow()!.y + 5.5);
+  give(owner, { "distilled-water": 8, "carbon-powder": 2 });
+  as(owner, "orderFactoryMachine", {
+    ...{ ...machine, productId: "greens", batches: 1 },
+  });
+  for (const [productId, units] of [
+    ["distilled-water", 8],
+    ["carbon-powder", 2],
+  ] as const)
+    as(owner, "loadFactoryMachine", {
+      ...{ ...operation(owner), ...machine },
+      ...{ productId, units },
+    });
+  pass(40_000_000n);
+  as(owner, "unloadFactoryMachine", {
+    ...{ ...operation(owner), ...machine, slot: "out" },
+  });
+  const greens = [...db().inventoryItem.by_character.filter(owner.id)].find(
+    (i) => i.definitionId === "greens",
+  );
+  expect(greens?.quantity).toBe(8);
+});
+
 test("a pack takes as much as fits", () => {
   strip(owner);
   world.harness.withReducerTx(owner.session.auth, (ctx) => {
@@ -611,6 +869,30 @@ test("a pack takes as much as fits", () => {
     expect(packTakes(ctx as any, a, { "iron-ore": ore! })).toEqual({
       "iron-ore": ore,
     });
+  });
+});
+
+test("a recipe is chosen before the start, and the hand slot takes its goods at once", () => {
+  strip(owner);
+  give(owner, BUILD_PRICES.smelter);
+  build([SMELTER]);
+  const machine = { lineId: lineRow()!.id, machineId: "p1" };
+  give(owner, { "copper-ore": 10 });
+  const load = () =>
+    as(owner, "loadFactoryMachine", {
+      ...{ ...operation(owner), ...machine },
+      ...{ productId: "copper-ore", units: 10 },
+    });
+  expect(load).toThrow("Its order has no use for that");
+  as(owner, "setFactoryRecipe", { ...machine, productId: "copper-cathode" });
+  load();
+  as(owner, "orderFactoryMachine", {
+    ...{ ...machine, productId: "copper-cathode", batches: 1 },
+  });
+  pass(20_000_000n);
+  expect(state().plants.p1.output).toEqual({ "copper-cathode": 8 });
+  as(owner, "unloadFactoryMachine", {
+    ...{ ...operation(owner), ...machine, slot: "out" },
   });
 });
 
@@ -990,9 +1272,10 @@ test("every one of the six ship materials can be made from raw goods to the end 
   expectCrafted("hull-paint", 9);
 });
 
-test("a quantum tank is made from what lies in the crates here, and leaves by the Freight exchange", () => {
+test("an engine of a large ship is made from what lies in the crates here, and leaves by the Freight exchange", () => {
   strip(owner);
-  const TANK = "component:quantum-tank.md";
+  const ENGINE = "component:thrust-block.lg";
+  const { inputs, seconds } = manufacturingCatalog().get(ENGINE)!.recipe!;
   const here = deckCrate([9, -1.5]);
   const next = deckCrate([-8, 1]);
   world.harness.withReducerTx(world.operatorAuth, (ctx) => {
@@ -1000,7 +1283,7 @@ test("a quantum tank is made from what lies in the crates here, and leaves by th
     const stock = (crate: string, definitionId: string, units: number) => {
       const { maxStack = 1 } = inventoryDefinition(definitionId)!;
       for (let left = units; left > 0; left -= maxStack, n++) {
-        const itemId = `tank-${n}`;
+        const itemId = `engine-${n}`;
         ctx.db.inventoryItem.insert({
           id: itemId,
           characterId: "",
@@ -1021,25 +1304,27 @@ test("a quantum tank is made from what lies in the crates here, and leaves by th
         });
       }
     };
-    stock(here, "iron-ingot", 21);
-    stock(here, "copper-cathode", 5);
-    stock(here, "alloy-sheet", 230);
-    stock(here, "pressure-vessel", 240);
+    for (const [id, units] of Object.entries(BUILD_PRICES.heavyFabricator))
+      stock(here, id, units);
+    // Seven more plates come in the pack; one vessel is over.
+    stock(here, "alloy-sheet", inputs["alloy-sheet"]! - 7);
+    stock(here, "nozzle", inputs.nozzle!);
+    stock(here, "pressure-vessel", inputs["pressure-vessel"]! + 1);
     // The other wing is another room.
     stock(next, "alloy-sheet", 50);
   });
-  const [x, y] = snapFixture("moduleFabricator", 1, [1.5, 5.5]);
-  build([{ do: "moduleFabricator", x, y, turns: 1 }]);
+  const [x, y] = snapFixture("heavyFabricator", 1, [1.5, 4.5]);
+  build([{ do: "heavyFabricator", x, y, turns: 1 }]);
   const lineId = lineRow()!.id;
   const [machineId] = Object.keys(state().plants);
   const at = { lineId, machineId };
-  as(owner, "orderFactoryMachine", { ...at, productId: TANK, batches: 1 });
+  as(owner, "orderFactoryMachine", { ...at, productId: ENGINE, batches: 1 });
   const load = (productId: string) =>
     as(owner, "loadFactoryMachine", {
       ...at,
       productId,
       // More than the order asks for.
-      units: 1000,
+      units: 10_000,
       ...operation(owner),
     });
   const collect = () =>
@@ -1050,18 +1335,24 @@ test("a quantum tank is made from what lies in the crates here, and leaves by th
     });
 
   // What is carried goes in first, and the crates of this room give the rest.
+  const lay = holds(here);
   give(owner, { "alloy-sheet": 3 });
   load("alloy-sheet");
-  expect([holds(here), holds(next)]).toEqual([240, 50]);
+  expect([holds(here), holds(next)]).toEqual([
+    lay - inputs["alloy-sheet"]! + 7,
+    50,
+  ]);
   expect(() => load("alloy-sheet")).toThrow("You carry no");
   give(owner, { "alloy-sheet": 4 });
   load("alloy-sheet");
   pass(1_000_000n);
+  load("nozzle");
+  pass(1_000_000n);
   load("pressure-vessel");
-  expect(holds(here)).toBe(3);
+  expect(holds(here)).toBe(1);
   expect(() => load("pressure-vessel")).toThrow("all of that for its order");
-  pass(300_000_000n);
-  expect(state().plants[machineId!].output).toEqual({ [TANK]: 1 });
+  pass(BigInt(seconds + 5) * 1_000_000n);
+  expect(state().plants[machineId!].output).toEqual({ [ENGINE]: 1 });
 
   expect(collect).toThrow("Dock at a station");
   expect(() => build([{ do: "take", x: 1, y: 5 }])).toThrow(
@@ -1102,7 +1393,7 @@ test("a quantum tank is made from what lies in the crates here, and leaves by th
   const [freight] = [...db().stationFreight.by_character.filter(owner.id)];
   expect(freight).toMatchObject({
     stationId: "somewhere",
-    definitionId: "part.quantum-tank.md",
+    definitionId: "part.thrust-block.lg",
     quantity: 1,
   });
   expect(db().stationFreightOrigin.freightId.find(freight!.id)?.source).toBe(

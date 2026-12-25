@@ -7,6 +7,8 @@ export type TowFacts = {
    * player may use leads out. */
   gate: boolean;
   destroyed: boolean;
+  /** Shots have let the air out of the hull: nobody can live aboard, whatever the engines do (#1563). */
+  airless: boolean;
   /** The ship was just damaged or changed: what it can do is worked out in the next steps. */
   pending: boolean;
   /** The helm answers, and the engines can push forward and turn both ways. */
@@ -19,7 +21,7 @@ export type TowFacts = {
 
 /** Why no tow comes, or nothing. */
 export function towRefusal(facts: TowFacts): string | undefined {
-  if (!facts.gate || facts.destroyed) return undefined;
+  if (!facts.gate || facts.destroyed || facts.airless) return undefined;
   if (facts.pending) return "Wait a moment and try again";
   if (facts.flies)
     return "Your ship can fly. A tow comes only to ships that cannot";
@@ -31,4 +33,4 @@ export function towRefusal(facts: TowFacts): string | undefined {
 }
 /** The one refusal that says nothing about the ship yet. */
 export const towUndecided = (facts: TowFacts) =>
-  facts.gate && !facts.destroyed && facts.pending;
+  facts.gate && !facts.destroyed && !facts.airless && facts.pending;

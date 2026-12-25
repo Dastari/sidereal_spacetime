@@ -59,13 +59,14 @@ import {
 } from "@sidereal/sim/eva";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { GUN_PLATFORM, platformAim } from "@sidereal/sim/gun-platform";
+import { shootRock } from "./rock-shots";
 import { applyShipStrike, readState, save, type State } from "./ship-strike";
 import { findHitShipSalvageDrone } from "./ship-salvage-drone";
 import {
   applyStationStrike,
   isStationContact,
+  noteStationHit,
   stationContacts,
-  stationsShotAt,
 } from "./station-defence";
 import { mountDisabled } from "./ship-shields";
 import { spawnMissiles, visibleMissiles, type Payload } from "./missile-flight";
@@ -773,18 +774,6 @@ export function resolve(
   if (target && !intercept && !droneHit && hit?.shipId !== target)
     return "Blocked";
   if (trace?.ownHull) return "Own hull in the way";
-  // Shooting down a missile or drone harms nobody directly. A missile counts from its launch.
-  const peace =
-    field && !intercept && !droneHit
-      ? stationsShotAt(
-          ctx,
-          shipId,
-          field.source.systemId,
-          field.source,
-          launched ? "" : hit?.shipId,
-        )
-      : undefined;
-  if (peace?.blocked) return "No weapons near the station";
   const sequence = (prior?.sequence ?? 0n) + 1n;
   if (chargeMicros && !charged) {
     const readyMicros = now + chargeMicros;
@@ -892,8 +881,19 @@ export function resolve(
     if (typeof result === "string") return result;
     damage = result.damage;
     offsetM = result.offsetM;
+    noteStationHit(ctx, hit.shipId, shipId);
+  } else if (trace?.blockedBy) {
+    const [x, y] = shipToWorld(field!.source, mountOrigin(rig.doc, arc)),
+      angle = field!.source.heading + heading;
+    shootRock(ctx, {
+      ...{ shipId, systemId: field!.source.systemId, rockId: trace.blockedBy },
+      x: x - Math.sin(angle) * trace.distanceM,
+      y: y + Math.cos(angle) * trace.distanceM,
+      damage:
+        shot.damagePerShot * mountDamageFactor(arc, trace.distanceM, variant),
+      kind: weapon.damageType,
+    });
   }
-  peace?.mark();
   ammo.commit();
   if (bank) ctx.db.shipRailCharge.key.update(dissipated(bank));
   if (charge) {
@@ -940,7 +940,8 @@ export function resolve(
           droneHit?.distanceM ??
           Math.max(0, trace.distanceM - offsetM))
         : mountTraceRange(arc, variant),
-    hit: !launched && (!!intercept || !!droneHit || !!hit || !!trace?.blocked),
+    hit:
+      !launched && (!!intercept || !!droneHit || !!hit || !!trace?.blockedBy),
   };
   const traces = ctx.db.shipMountTrace;
   if (previous) traces.key.update(visible);
@@ -1107,8 +1108,9 @@ export function setShipDefense(
     const rig = loadRig(ctx, shipId);
     const mount = rig && turret(rig);
     if (!rig || !mount || !ctx.connectionId)
-      throw new SenderError("Powered turret required");
-    if (!sensors(rig).length) throw new SenderError("Powered scanner required");
+      throw new SenderError("Auto needs a turret with power");
+    if (!sensors(rig).length)
+      throw new SenderError("Auto needs a scanner with power");
     const defenseRounds = weaponCycle(
       rig.installed(mount.mount)!,
       ctx.db.shipWeaponCycle.key.find(mountSlotKey(shipId, mount.mount))?.mode,
@@ -1370,7 +1372,7 @@ export function stepPlatformDefense(
       if (bearing === undefined) continue;
       const trace = traceMount(ctx, source, rig.doc, gun, bearing, field);
       // It may miss, but never into somebody else or a rock.
-      const missed = !trace.hit && !trace.blocked;
+      const missed = !trace.hit && !trace.blockedBy;
       // resolve rechecks the first hull before spending rounds or heat.
       // It also limits traverse from the last accepted trace per turret.
       const error = resolve(

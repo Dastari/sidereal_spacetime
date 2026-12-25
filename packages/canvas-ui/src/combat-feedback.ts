@@ -10,6 +10,7 @@ import {
   weaponSupplySummary,
 } from "@sidereal/content/weapon-ammunition";
 import { HIT_DIRECTION } from "@sidereal/content/first-shot";
+import { stoppedReload } from "@sidereal/sim/abilities";
 import { anglesOf } from "@sidereal/sim/first-shot";
 import { uiTheme } from "@sidereal/ui/theme";
 import type { InventoryState } from "./inventory";
@@ -18,6 +19,7 @@ import { drawPlate } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
 import { drawText } from "./kit/display/text";
 import { drawImpact } from "./glass-controls";
+import { drawRescue, type RescueState } from "./rescue-panel";
 import { contextHudRects } from "./action-bar";
 import { CanvasUI, palette } from "./toolkit";
 
@@ -41,8 +43,8 @@ export interface VitalsFeedback {
   downedUntilMicros: bigint;
   hitSequence: bigint;
   lastHitDamage: number;
-  /** Name of the ship the character respawns aboard, when known (presentation only). */
-  respawnAboard?: string;
+  /** Where the character wakes up, when known: "aboard <ship>", "on <station>" (presentation only). */
+  respawnAt?: string;
 }
 
 export interface StruckFeedback {
@@ -77,18 +79,18 @@ export function screenAngle(
 
 /** Death screen lines for the countdown (exported for tests). */
 export function deathText(
-  vitals: Pick<VitalsFeedback, "downedUntilMicros" | "respawnAboard">,
+  vitals: Pick<VitalsFeedback, "downedUntilMicros" | "respawnAt">,
   wallMicros: number,
 ) {
   const left = Math.max(
     0,
     Math.ceil((Number(vitals.downedUntilMicros) - wallMicros) / 1e6),
   );
-  const where = vitals.respawnAboard ? ` aboard ${vitals.respawnAboard}` : "";
+  const where = vitals.respawnAt ? ` ${vitals.respawnAt}` : "";
   return {
     title: "You died",
     countdown:
-      left > 0 ? `Respawning${where} in ${left} s` : `Respawning${where}…`,
+      left > 0 ? `You wake up${where} in ${left} s` : `You wake up${where}…`,
     note: "Your inventory is safe. Nothing was dropped.",
   };
 }
@@ -137,6 +139,7 @@ export function createCombatFeedback(
       combat?: { lastHit?: CombatHitFeedback };
       vitals?: VitalsFeedback;
       struck?: StruckFeedback;
+      rescue?: RescueState;
     },
     redraw: () => void,
     /** Top of the player's own readings; the damage taken shows above it. */
@@ -144,6 +147,7 @@ export function createCombatFeedback(
     /** Top of the panels at the weapon; the damage dealt shows above it. */
     weapon = contextHudRects(w, h, true).weapon.y,
     compass?: BodyCompass,
+    callTow?: () => void,
   ) {
     const now = clock();
     const hit = state.combat?.lastHit;
@@ -220,10 +224,16 @@ export function createCombatFeedback(
       if (hurt > 0) {
         c.save();
         c.globalAlpha = 1 - hurtK;
-        drawText(ui, `-${Math.round(hurt)} health`, 28, readings - 28, {
-          size: 20,
-          color: palette.red,
-        });
+        drawText(
+          ui,
+          `-${Math.max(1, Math.round(hurt))} health`,
+          28,
+          readings - 28,
+          {
+            size: 20,
+            color: palette.red,
+          },
+        );
         c.restore();
       }
     }
@@ -300,6 +310,15 @@ export function createCombatFeedback(
         color: palette.muted,
         width: room,
       });
+      if (state.rescue)
+        drawRescue(
+          ui,
+          { x: r.x, y: r.y + r.h + 8, w: r.w },
+          state.rescue,
+          true,
+          callTow,
+          wallMicros(),
+        );
       // Keep the countdown ticking until the server respawns the character.
       animating = true;
     }
@@ -324,6 +343,14 @@ export function carriedRefills(
   }, 0);
 }
 
+/** A reload in page time, from the energy the gun had when it began. */
+export interface ReloadReading {
+  from: number;
+  startedAt: number;
+  until: number;
+  /** Half Load: the reload key stops it early. */
+  canStop?: boolean;
+}
 export function combatSupplyLine(
   weapon: {
     definitionId?: string;
@@ -331,13 +358,28 @@ export function combatSupplyLine(
     energy: number;
     capacity: number;
     shotCost: number;
+    /** Rounds that a stopped reload left with the gun (Half Load), as energy. */
+    kept?: number;
     note?: string;
+    reload?: ReloadReading;
   },
   inventory?: InventoryState,
+  now = performance.now(),
 ) {
+  const { reload } = weapon,
+    reloading = !!reload && now < reload.until;
+  // The server counts a gun as full from the start of its reload. Show the rounds that are in.
+  const energy = reloading
+    ? stoppedReload(
+        reload.from,
+        weapon.energy,
+        weapon.shotCost,
+        (now - reload.startedAt) / (reload.until - reload.startedAt),
+      )
+    : weapon.energy;
   const supply = weaponSupplySummary(
     weapon.definitionId ?? "",
-    weapon.energy,
+    energy,
     weapon.capacity,
     weapon.shotCost,
   );
@@ -348,17 +390,25 @@ export function combatSupplyLine(
   const count = magazine
     ? supply.current + " / " + supply.max + " rounds"
     : (finite ? "Battery " : "Charge ") + supply.current + " / " + supply.max;
-  const status = weapon.note?.startsWith("Reloading")
-    ? weapon.note
+  const kept =
+    Math.floor((weapon.kept ?? 0) / (magazine ? weapon.shotCost : 1) + 1e-9) ||
+    0;
+  const spares = [
+    ...(kept ? [kept + " kept"] : []),
+    ...(remaining ? [remaining + " spare"] : []),
+  ];
+  const status = reloading
+    ? "Reloading…" + (reload.canStop ? " · R stop" : "")
     : finite && remaining !== undefined
-      ? remaining
-        ? remaining + " spare · R reload"
+      ? spares.length
+        ? [...spares, "R reload"].join(" · ")
         : "No spares"
       : weapon.note;
   return {
     text: count + (status ? " · " + status : ""),
     ratio: supply.current / Math.max(1, supply.max),
-    empty: weapon.energy < weapon.shotCost,
+    empty: energy < weapon.shotCost,
+    reloading,
     suffix: finite ? supply.calibreShortLabel : "",
   };
 }

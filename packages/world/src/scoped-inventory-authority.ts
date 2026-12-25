@@ -81,9 +81,14 @@ import { recordItemMove } from "./lifecycle";
 import { itemDefinitions } from "./item-definitions";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { requireGame } from "./auth";
-import { beforeCrateChange } from "./factory-lines";
+import { isMachineBox } from "@sidereal/sim/machine-box";
+import {
+  afterCrateChange,
+  atMachineBox,
+  beforeCrateChange,
+} from "./factory-lines";
 import { besideSeat } from "./seat-reach";
-import { fitGunLocker } from "./gun-lockers";
+import { fitLocker } from "./gun-lockers";
 import { OUTSIDE_DECK } from "@sidereal/sim/ship-ammo-store";
 import { settleAmmoStore, writeStackMove } from "./ship-ammo-stores";
 import {
@@ -305,6 +310,16 @@ export function readCargoBase(
       ? cargoRev
       : scopeRevision;
   };
+  /** A machine too is reached from any free side. */
+  const besideMachine = (id: string, elevationM: number) => {
+    const actor = currentActor();
+    return actor && atMachineBox(ctx, actor, id)
+      ? {
+          ...(beside() ?? { x: actor.localX, y: actor.localY }),
+          elevationM,
+        }
+      : undefined;
+  };
   const container = (id: string): ScopedContainer | undefined => {
     const row = ctx.db.inventoryContainer.id.find(id),
       m = ctx.db.inventoryContainerScope.containerId.find(id);
@@ -323,7 +338,9 @@ export function readCargoBase(
             }),
             elevationM: onStation()!.place.elevationM,
           }
-        : undefined;
+        : !options?.skipRackReach && isMachineBox(id)
+          ? besideMachine(id, m.accessZ)
+          : undefined;
     const scope = row.parentItemId
       ? undefined
       : m.rootKind === "character"
@@ -535,7 +552,7 @@ export function readCargoBase(
         policy.stationId === station.stationId &&
         isStationContainerTransferPolicy(policy.transferPolicy)
           ? policy.transferPolicy
-          : isRackContainer(containerId)
+          : isRackContainer(containerId) || isMachineBox(containerId)
             ? "free"
             : "read_only";
       const roomId = policy?.roomId ?? "";
@@ -879,13 +896,14 @@ export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
     !!aboard(request.sourceContainerId) &&
     !aboard(request.destinationContainerId);
   // A line that fills or empties these crates counts up to now first.
-  beforeCrateChange(ctx, affectedRoots);
+  const machines = beforeCrateChange(ctx, affectedRoots);
   for (const id of affectedRoots) settleAmmoStore(ctx, id);
   const racks = rackContents(ctx, affectedRoots);
   const result = transferScopedCargo(repo, request);
   if (!result.ok) fail(result.error.code + ": " + result.error.message);
   // Throws propagate through the enclosing transaction, including its receipt.
   if (!result.replay) {
+    afterCrateChange(ctx, machines);
     assertCargoStackMass(ctx, affectedRoots);
     for (const id of affectedRoots) {
       const root = ctx.db.inventoryContainerScope.containerId.find(id);
@@ -900,7 +918,7 @@ export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
       if (pickedUp) bindPickedUp(ctx, mover, request.itemId);
       settleWornHealth(ctx, mover);
     }
-    for (const id of affectedRoots) fitGunLocker(ctx, id);
+    for (const id of affectedRoots) fitLocker(ctx, id);
   }
 }
 /** Atomic direct equip/swap from a reachable ship cargo container into an equipment slot. */
@@ -942,11 +960,12 @@ function executeScopedEquip(ctx: Context, request: ScopedEquipIntent) {
         )
       : [],
   );
-  beforeCrateChange(ctx, affectedRoots);
+  const machines = beforeCrateChange(ctx, affectedRoots);
   const racks = rackContents(ctx, affectedRoots);
   const result = equipScopedCargo(repo, request);
   if (!result.ok) fail(result.error.code + ": " + result.error.message);
   if (!result.replay) {
+    afterCrateChange(ctx, machines);
     assertCargoStackMass(ctx, affectedRoots);
     for (const id of affectedRoots) {
       const root = ctx.db.inventoryContainerScope.containerId.find(id);
@@ -957,7 +976,7 @@ function executeScopedEquip(ctx: Context, request: ScopedEquipIntent) {
     }
     if (actor) {
       settleRacks(ctx, actor.id, racks);
-      for (const id of affectedRoots) fitGunLocker(ctx, id);
+      for (const id of affectedRoots) fitLocker(ctx, id);
       for (const item of ctx.db.inventoryItem.by_character.filter(actor.id))
         if (item.equipmentSlot && !wornBefore.has(item.id)) {
           requireItemLevel(ctx, actor.id, item);
@@ -1564,12 +1583,12 @@ export function carriedInventoryRevisions(ctx: ReadContext) {
   const containers = [
     ...ctx.db.inventoryContainerScope.by_character.filter(actor.id),
   ].filter((c) => c.rootKind === "character" && c.lifecycle === "active");
-  if (containers.length > 152) return [];
+  if (containers.length > SCOPED_INVENTORY_LIMITS.containers) return [];
   const rootIds = new Set(containers.map((c) => c.rootContainerId));
   const items = [
     ...ctx.db.inventoryItemMembership.by_character.filter(actor.id),
   ].filter((i) => rootIds.has(i.rootContainerId));
-  if (items.length > 128) return [];
+  if (items.length > SCOPED_INVENTORY_LIMITS.items) return [];
   return [
     ...containers.map((c) => ({
       id: c.containerId,

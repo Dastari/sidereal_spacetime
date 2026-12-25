@@ -110,6 +110,19 @@ describe("doors", () => {
     wait(other);
     expect(w.doors.get(other)?.open).toBe(true);
   });
+  it("somebody who stays in front of an airlock does not keep others in", () => {
+    const w = world(),
+      far = ways.doorways.get("arena--vacuum~b")!,
+      near = ways.doorways.get("arena--vacuum")!,
+      out = Math.sign(far.a[0] - near.a[0]);
+    w.add("first", 2, near.a[0] - out * 4, 11);
+    w.walkTo("first", far.a[0] + out * 1.5, 11);
+    w.add("second", 2, near.a[0] - out, 11);
+    // They wait beside the lock for as long as it takes.
+    for (let i = 0; i < 20 * 15; i++) w.step();
+    expect(w.doors.get(near.id)?.open).toBe(true);
+    w.walkTo("second", (near.a[0] + far.a[0]) / 2, 11);
+  });
   it("an airlock never has both sides open", () => {
     const w = world();
     w.add("a", 2, 168, 11);

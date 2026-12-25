@@ -25,6 +25,8 @@ import {
   type BuiltStructure,
   type StructureInput,
 } from "./build";
+import { armourBays } from "./armour";
+import { stairsPieces, strutPieces } from "./landing";
 import { withCockpit } from "./cockpit";
 import { editVessel, PLAYER_PROFILE, type VesselCommand } from "../vessel-edit";
 import { structureOfShip } from "./from-ship";
@@ -524,11 +526,17 @@ describe("walls and hull blocks", () => {
 
 describe("paint", () => {
   it("every theme has a full set of colours and names only existing parts", () => {
-    const layers = [CUT, undefined].flatMap((cut) =>
-        ["fed.m.crest", "fed.s.wren"].flatMap(
-          (id) => ship(id, cut).built.layers,
+    const layers = [CUT, undefined]
+        .flatMap((cut) =>
+          ["fed.m.crest", "fed.s.wren", "fed.m.wayfarer-plan"].flatMap(
+            (id) => ship(id, cut).built.layers,
+          ),
+        )
+        .concat(
+          [...strutPieces("M"), ...stairsPieces(false)].flatMap(
+            (piece) => piece.layers,
+          ),
         ),
-      ),
       names = new Set(layers.map(({ part }) => part)),
       slots = new Set(layers.map(({ slot }) => slot));
     for (const theme of Object.keys(SHIP_THEMES) as ShipThemeId[]) {
@@ -703,6 +711,23 @@ it("hangs no light in the air before the teeth when the deck is open", () => {
   expect(count("horn.line", CUT)).toBeLessThan(count("horn.line"));
 });
 
+it("joins small bays on a long side to great slabs, and never leaves a gap", () => {
+  for (const length of [101, 173, 239, 429])
+    for (const seed of ["a", "b", "c", "d", "e"]) {
+      const of = (great: boolean) =>
+          armourBays(length, seed, { cargo: length > 160, sign: false, great }),
+        [small, large] = [of(false), of(true)],
+        sum = (bays: typeof small) => bays.reduce((s, { w }) => s + w, 0),
+        slabs = large.filter(({ kind }) => kind === "slab");
+      expect(sum(large)).toBe(sum(small));
+      expect(slabs.length, `${length} ${seed}`).toBeGreaterThan(0);
+      for (const { w } of slabs) expect(w).toBeGreaterThan(80);
+      large.forEach(({ kind }, i) => {
+        if (kind === "slab") expect(large[i + 1]?.kind).not.toBe("slab");
+      });
+    }
+});
+
 it("puts a single small engine between blocks of armour, and leaves its way out free", () => {
   for (const id of [
     "ind.s.shuttle-plan",
@@ -730,57 +755,60 @@ it("puts a single small engine between blocks of armour, and leaves its way out 
 // blocks of the roof edge at corners, which end equally high now (#1021).
 // Changed on purpose after release 44 (#509): armour on engine pods (the Kestrel, the first Marauder and Maw),
 // a house round a single small engine (three shuttles), dark steel feet with stripes on miners.
+// Again (#509): great slabs on sides of 18 m and more (Albatross, Maw, Crest), white corners and squares on
+// the larger Watch ships, a golden line at the foot of Aurelian armour.
+// Doors of the struts and of the stairs in the lower hull of the ships in `ship-landing.ts`.
 it("keeps the layers of the approved ship plans as they are", () => {
   const expected: Record<string, string> = {
-    "fed.s.wren-plan": "c9ed185e32ad7960",
-    "fed.m.crest": "b95186fafbd1de7e",
+    "fed.s.wren-plan": "8e0f6be9f34c2a92",
+    "fed.m.crest": "b71105aaf7ded41d",
     "fed.l.bastion": "36354257aa80cfad",
     "rj.s.jackal": "3a8e81eca3366f7b",
-    "rj.m.marauder": "cc5116c444f91bc6",
-    "rj.l.maw": "072de49b55a997b3",
-    "au.s.lumen": "faa22f7bc74b780b",
-    "au.m.crescent": "a93e98c4c5b5db51",
-    "au.l.cathedral": "fe3be7af5a7e518a",
-    "ind.m.mule": "2ae49476eebcae24",
+    "rj.m.marauder": "e32d1f8d256a442e",
+    "rj.l.maw": "2b6c5906486bde81",
+    "au.s.lumen": "71a9fd562f042290",
+    "au.m.crescent": "9191cd78f075598e",
+    "au.l.cathedral": "5969b427b854a23d",
+    "ind.m.mule": "cab8ab503d514efa",
     "cry.m.shard": "115983387a8a1d27",
-    "fed.m.wayfarer": "43ee9a429705c6d7",
+    "fed.m.wayfarer": "01874daf51391cfc",
     "fed.s.petrel-fleet": "bd658a5da6317863",
     "fed.m.heron-fleet": "891aefd7c36cbff9",
     "fed.l.kestrel-fleet": "9ef7bc34d3045ff9",
-    "fed.l.albatross-fleet": "1bdee8656161250a",
-    "fed.m.wayfarer-plan": "7d9c130b45e2234f",
-    "fed.s.petrel-plan": "8b210928d208474e",
-    "fed.m.crest-plan": "ad8ec80c5455fdb4",
-    "fed.l.kestrel-plan": "983347952acc4004",
-    "fed.l.bastion-plan": "af382a51d1d1403e",
-    "au.s.lumen-plan": "917905df665c21e2",
-    "au.m.crescent-plan": "189ce1bdf3a7df84",
-    "au.l.cathedral-plan": "240c6f400feadaf7",
-    "ind.m.mule-plan": "cfe579bb801c1694",
-    "cry.m.shard-plan": "6c4d1d4110595f74",
-    "rj.m.marauder-plan": "5225cf2b8a1d17b6",
-    "fed.m.heron-plan": "663abbb189b90371",
-    "fed.l.albatross-plan": "c038cf06564246c1",
-    "rj.l.maw-plan": "526d2cd8cb09323b",
-    "rj.s.jackal-plan": "73ec2f6e8e4cdebc",
-    "cw.s.patrol-plan": "142266a048913ba5",
-    "cw.m.cutter-plan": "4e0ee098a3685c49",
-    "fed.s.shuttle-plan": "3cc852d8e3ffa6bc",
-    "au.s.shuttle-plan": "40d5fcd721d1a1e3",
-    "rj.s.shuttle-plan": "d2855173e5250503",
-    "cw.s.shuttle-plan": "4b5baeb97c208205",
-    "ind.s.shuttle-plan": "139abf6a5979ca82",
-    "cry.s.shuttle-plan": "758b3736bf336270",
-    "cw.s.patrol": "97bbf85be8b5b6c5",
-    "cw.m.cutter": "2364f7e521345a84",
+    "fed.l.albatross-fleet": "aa7ea3382400f1e1",
+    "fed.m.wayfarer-plan": "47e6aa1361e712ba",
+    "fed.s.petrel-plan": "b12e589c76286c74",
+    "fed.m.crest-plan": "19189f540cf286b7",
+    "fed.l.kestrel-plan": "6fa7800705b23851",
+    "fed.l.bastion-plan": "8ba6019babe55fbb",
+    "au.s.lumen-plan": "fece67c3ae01e19d",
+    "au.m.crescent-plan": "694807480d60909d",
+    "au.l.cathedral-plan": "828fc7e6099df09b",
+    "ind.m.mule-plan": "88512ba55d15f824",
+    "cry.m.shard-plan": "c163f9ddd30bab80",
+    "rj.m.marauder-plan": "baa0d747fa143a03",
+    "fed.m.heron-plan": "81250901a3dfa801",
+    "fed.l.albatross-plan": "72cff462d9058c73",
+    "rj.l.maw-plan": "6023a11f47d02e5c",
+    "rj.s.jackal-plan": "a171f315e63e9007",
+    "cw.s.patrol-plan": "68ab42a0965f264e",
+    "cw.m.cutter-plan": "f8a3600a49c0e7e3",
+    "fed.s.shuttle-plan": "fcf291d44076fc35",
+    "au.s.shuttle-plan": "5c3f15ccd6fba126",
+    "rj.s.shuttle-plan": "a2f8b1845c628bfe",
+    "cw.s.shuttle-plan": "a403532390fd97a8",
+    "ind.s.shuttle-plan": "7a0020d7c8feeb85",
+    "cry.s.shuttle-plan": "333737c257af3278",
+    "cw.s.patrol": "d63c2be2e33132e3",
+    "cw.m.cutter": "0b48bf1cf2e8979f",
     "fed.s.sentinel": "3589e51de194ee40",
     "fed.s.wren": "0d75266155cf9f3b",
-    "fed.xs.fighter-plan": "bb562e395ef81a04",
-    "rj.xs.fighter-plan": "6c51b7b3132d817e",
-    "au.xs.fighter-plan": "d596c0fcd7d98296",
-    "cw.xs.fighter-plan": "b23afca630151a37",
-    "ind.xs.fighter-plan": "c7990b94362a922d",
-    "cry.xs.fighter-plan": "04d65c3492826a4b",
+    "fed.xs.fighter-plan": "3efb8dbe321e33ef",
+    "rj.xs.fighter-plan": "77742adb1fa176fe",
+    "au.xs.fighter-plan": "0782179cc9fed146",
+    "cw.xs.fighter-plan": "e13929d4f392ee72",
+    "ind.xs.fighter-plan": "6630605f1f61aac8",
+    "cry.xs.fighter-plan": "695313f9f2d5ba55",
   };
   const seen = new Set<string>();
   const all = [

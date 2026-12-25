@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./interface-work": "./src/interface-work.ts",
+    "./webgpu-shader-harness": "./src/webgpu-shader-harness.ts",
     "./game-sound": "./src/game-sound.ts",
     "./ship-sound": "./src/ship-sound.ts",
     "./deck-rooms": "./src/interior-scope/deck-rooms.ts",
@@ -60,6 +61,7 @@
     "./jump-drive": "./src/jump-drive/clock.ts",
     "./jump-gate": "./src/jump-gate/index.ts",
     "./environment/jump-look": "./src/environment/jump-look.ts",
+    "./environment/jump-wave": "./src/environment/jump-wave.ts",
     "./training-station": "./src/training-station/index.ts",
     "./crew-arena": "./src/crew-arena.ts",
     "./character-preview": "./src/character-preview.ts",
@@ -79,6 +81,6 @@
     "@sidereal/sim": "0.12.0",
     "@noble/hashes": "2.5.1",
     "meshoptimizer": "1.3.0",
-    "soundplan": "https://github.com/Dastari/soundplan/releases/download/v0.10.0/soundplan-0.10.0.tgz"
+    "soundplan": "https://github.com/Dastari/soundplan/releases/download/v0.12.0/soundplan-0.12.0.tgz"
   }
 }

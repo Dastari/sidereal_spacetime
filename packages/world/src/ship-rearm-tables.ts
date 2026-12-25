@@ -49,6 +49,9 @@ export const rearmProjection = t.row("ShipRearmStatus", {
   credits: t.u64(),
   gunPrice: t.u32(),
   missilePrice: t.u32(),
+  /** By item: the rounds that a station would add for that price. */
+  gunNeedJson: t.string(),
+  missileNeedJson: t.string(),
   unlimited: t.bool(),
   canTest: t.bool(),
 });
@@ -56,4 +59,7 @@ export const rearmStationProjection = t.row("ShipRearmStation", {
   shipId: t.string().primaryKey(),
   stationId: t.string(),
   stationName: t.string(),
+  /** Whose shelves, and what lies on them for a ship (`SupplyRow`). Empty: it sells without end. */
+  planId: t.string(),
+  suppliesJson: t.string(),
 });

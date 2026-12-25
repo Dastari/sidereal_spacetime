@@ -60,6 +60,7 @@ const PRIMARY: Record<string, string> = {
   input: "characterId",
   inventoryState: "characterId",
   inventoryContainerScope: "containerId",
+  inventoryContainerSlotPolicy: "containerId",
   inventoryItemMembership: "itemId",
   instanceInventoryBinding: "placedObjectId",
   constructionInteractionBinding: "objectId",
@@ -620,7 +621,9 @@ test("an owner may move furniture over a formerly reserved helm approach without
 
 test("Bastion physical lockers and crates open once from a clear adjacent approach", async () => {
   const w = await wayfarerOwner("fed.l.bastion");
-  const sockets = prefabCargoSockets(w.doc, 0, w.catalog);
+  const sockets = prefabCargoSockets(w.doc, 0, w.catalog).filter(
+    (s) => !s.mountId, // the place at a tank belongs to an engine part, not to furniture
+  );
   const frame = constructionCollision(w.f.ctx, w.instance, w.visit.deckId);
   const actor = w.f.db.character.id.find(w.characterId);
   const containers = w.f.db.inventoryContainer.rows;

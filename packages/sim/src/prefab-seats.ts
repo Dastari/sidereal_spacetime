@@ -11,7 +11,7 @@ import {
 import { cabinPiece } from "@sidereal/content/cabin-furniture";
 import {
   deriveInterior,
-  readShipPrefab,
+  sharedShipPrefab,
   type ShipPrefabDocumentV1,
   type PrefabComponentCatalog,
 } from "@sidereal/content/ship-prefab";
@@ -381,7 +381,8 @@ export function prefabSeatsOfDocument(
     JSON.parse(json) as { prefab?: { document?: unknown; catalog?: string } }
   ).prefab;
   if (!binding?.catalog) return [];
-  const doc = readShipPrefab(binding.document),
+  // The same plan object for all ships that carry it: what its rooms are is remembered by it.
+  const doc = sharedShipPrefab(binding.document, binding.catalog),
     catalog = prefabComponentCatalogFor(binding.catalog);
   return prefabSeats(doc, catalog, furnishings);
 }

@@ -16,9 +16,9 @@ export function publishedShipAccessBytes(
   const inPack = (pieces: readonly { file: string; sha256: string }[]) =>
     pieces.some((p) => p.file === piece.file && p.sha256 === piece.sha256);
   const prefix = inPack(HULL_ACCESS_PHYSICAL.pieces)
-    ? "/assets/hull-access/r001"
+    ? "/assets/hull-access/r002"
     : inPack(WAYFARER_ACCESS_PHYSICAL.pieces)
-      ? "/assets/wayfarer-access/r002"
+      ? "/assets/wayfarer-access/r003"
       : inPack(SHIP_ACCESS_DOOR_PACK.pieces)
         ? "/assets/ship-access/r002"
         : undefined;

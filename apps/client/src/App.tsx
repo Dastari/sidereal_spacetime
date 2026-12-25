@@ -1,16 +1,33 @@
 import { constructionInstances } from "@sidereal/net/visited-ship";
+import { contactVitals, observeIntel, targetIntel } from "./space-selection";
 import {
-  contactVitals,
-  observeIntel,
-  spaceDetails,
-  targetIntel,
-} from "./space-selection";
+  FLY,
+  commsContacts,
+  GATE_OPEN,
+  GATE_STOP,
+  listTargets,
+  placeAtPoint,
+  placeSphere,
+  readTargetId,
+  stepTarget,
+  STOP_FLIGHT,
+  targetAt,
+  targetCourse,
+  targetDetails,
+  targetNear,
+  targetReadings,
+  targetView,
+  type Observer,
+  type SystemPlaces,
+} from "./space-targets";
+import { createHelmTap, FIGHT_RANGE_M } from "./helm-tap";
 import { flushSync } from "react-dom";
 import { chartView } from "./chart-view";
 import { courseTo, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
 import { useShipBuilder } from "./ship-builder/hook";
+import { buyStationRepair, stationRepairOffer } from "./station-repair";
 import { queueRepairBays } from "./ship-builder/queue-view";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
@@ -36,16 +53,25 @@ import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
 import { weaponsCold } from "@sidereal/sim/running-dark";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
-import { isRackContainer, rackContainerId } from "@sidereal/sim/station-racks";
+import {
+  isRackContainer,
+  rackContainerId,
+  stationRacks,
+} from "@sidereal/sim/station-racks";
 import { berthOpensToSpace } from "@sidereal/content/station-plan";
 import {
   hasStationPlan,
   hostedStation,
   stationDeckId,
 } from "@sidereal/sim/station-structure";
-import { syncVisibleStationPlans } from "./station-plan-loader";
+import { stationKept, syncVisibleStationPlans } from "./station-plan-loader";
 import { helmLayout, helmTrigger } from "./helm-mounts";
-import { enterOnFreshPower, isStalePower } from "./pilot-power";
+import {
+  enterOnFreshPower,
+  isSeatRefused,
+  isStalePower,
+  SEAT_NEWS_MS,
+} from "./pilot-power";
 import {
   autopilotLine,
   createAutopilot,
@@ -57,6 +83,7 @@ import {
   cruiseSpeed,
   parseFlightEnvelope,
 } from "@sidereal/sim/autopilot";
+import { canDockItself } from "@sidereal/sim/dock-pilot";
 import { openExploration } from "./exploration";
 import {
   assignmentPresentation,
@@ -75,11 +102,13 @@ import {
 } from "@sidereal/content/item-presentation";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { openShipSystemsService } from "./ship-systems-service";
+import { refillHere, suppliesAt } from "./ship-supplies";
 import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { nameText } from "@sidereal/canvas-ui/kit";
 import { equipmentAppearance } from "./inventory";
+import { RESCUE_LOOK, rescueState } from "./rescue";
 import {
   createAbilityClock,
   lineOffer,
@@ -115,12 +144,15 @@ import {
   usesScopedCargo,
   usesScopedContainers,
   moveScopedCargo,
+  rackShortcutsOf,
+  runStorageShortcut,
+  shortcutsOf,
   moveCargoBatch,
 } from "./scoped-cargo";
 import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { useSharedWorldEntry } from "./use-shared-world-entry";
 import { remoteExhaustByShip, remoteRedlineShips } from "./remote-exhaust";
-import { createDeliveryShips } from "./delivery-ships";
+import { createDeliveryShips, keepStationTime } from "./delivery-ships";
 import {
   buildConstructionDoors,
   createModulePreloader,
@@ -196,7 +228,19 @@ import {
   dockingPanel,
   stationDockingScene,
 } from "./station-docking";
-import { createGateCommand, gatePanel, jumpGateScene } from "./jump-gate";
+import {
+  createGateCommand,
+  gateState,
+  jumpDriveHud,
+  jumpGateScene,
+} from "./jump-gate";
+import {
+  dockingKey,
+  type DockingPanelState,
+} from "@sidereal/canvas-ui/docking-panel";
+import type { ActionTipRow } from "@sidereal/canvas-ui/kit";
+import type { CommsContact } from "@sidereal/canvas-ui/comms-window";
+import type { TargetHint, TargetView } from "@sidereal/canvas-ui/target-window";
 import { createEvaSuitInput } from "./eva-suit-input";
 import { evaDockingForScene, evaTethersForScene } from "./eva-tether-scene";
 import { airlockReadout, pressureWarnings } from "./airlock-readout";
@@ -310,6 +354,7 @@ import { activeMiningNotice, shipMiningTips } from "./mining";
 import { miningForScene } from "./mining-scene";
 import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import {
+  carriedCrate,
   crateTractorOffers,
   engagePersonalTractor,
   ownTractorLink,
@@ -321,7 +366,7 @@ import {
   tractorLanding,
 } from "./tractor-beam-service";
 import { stationTips } from "./station-tips";
-import { hasGridStorage } from "./grid-storage";
+import { cargoCard, hasGridStorage } from "./grid-storage";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
 import { stationHatches } from "@sidereal/sim/station-airlock";
@@ -334,12 +379,13 @@ import {
   stationWayTo,
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
+import { LET_GO } from "@sidereal/sim/supercruise";
 import { levelStart } from "@sidereal/sim/progression";
 import { questLead, shownFrom, type QuestLead } from "./quest-lead";
 import { createQuests } from "./quests";
 import { createScenePlayer } from "./scene-player";
 import { talkOfPanel } from "./npc-talk";
-import { createTalk } from "./talk";
+import { createTalk, type TalkMusicStep } from "./talk";
 import {
   droneName,
   openDroneService,
@@ -371,6 +417,8 @@ import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
 import { readReducedFlash, writeReducedFlash } from "./reduced-flash";
 import { readStationChatter, writeStationChatter } from "./station-chatter";
+import { ideaInSpace, readIdeas, writeIdeas } from "./ideas";
+import { nextGoal, readMeans, withGoal } from "./goals";
 import {
   activeAppearance,
   activeCharacter,
@@ -379,7 +427,7 @@ import {
   createRosterReader,
   plainError,
 } from "./character-roster";
-import { combatNote, trackReload } from "./combat-status";
+import { combatNote, createReloadClock } from "./combat-status";
 import {
   objectDetails,
   interactionAction,
@@ -388,7 +436,11 @@ import {
 } from "./objects";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import type { SceneState, SpaceBodyState } from "@sidereal/render";
-import { boardingAhead, type ShipInside } from "./station-boarding";
+import {
+  boardingAhead,
+  ownShipDoor,
+  type ShipInside,
+} from "./station-boarding";
 import {
   combatActionsFromView,
   crewmatesFromViews,
@@ -614,6 +666,11 @@ export default function App({
   const [flashChoice, setFlashChoice] = useState(readReducedFlash);
   const reducedFlash = flashChoice ?? reducedMotion;
   const [chatter, setChatter] = useState(readStationChatter);
+  const [ideas, setIdeas] = useState(readIdeas);
+  const spaceIdea = useRef<string | undefined>(undefined);
+  const goal = useRef<string | undefined>(undefined);
+  /** On a station the server does not send the inside of the own ship: what it was there still counts. */
+  const goalShip = useRef<Parameters<typeof readMeans>[2]>(undefined);
   const [loadedSceneKey, setLoadedSceneKey] = useState<string>();
   const [worldReady, setWorldReady] = useState(false);
   /** The station whose rooms are built and on the picture. */
@@ -631,8 +688,7 @@ export default function App({
   entryBlocked.current = !enteredWorld;
   const pausedRef = useRef(false);
   // HUD-only reload label timing (see combat-status.ts).
-  const reloadingUntil = useRef(0);
-  const reloadSeen = useRef<bigint | undefined>(undefined);
+  const reloadClock = useRef(createReloadClock());
   const medkitClock = useRef(createMedkitClock());
   const abilityClock = useRef(createAbilityClock());
   const repairClock = useRef(createHandRepairClock());
@@ -800,8 +856,14 @@ export default function App({
       openShop: (panel) => openServicePanel(panel),
       closeShop: () => closeServicePanel(),
       failed: (reason) => setError(cargoFailure(reason)),
+      asked: () => setError(""),
       still: () => sceneState.current.reducedMotion ?? false,
       changed: () => gui.current?.invalidate(),
+      // The music player that can do this comes with the soundplan.
+      music: (step) =>
+        (
+          gameAudio as { setTalkMusic?(step?: TalkMusicStep): void }
+        ).setTalkMusic?.(step),
     }),
   );
   useEffect(() => () => talk.dispose(), [talk]);
@@ -829,6 +891,7 @@ export default function App({
         const [row] = connection.current?.db.ownProgress.iter() ?? [];
         return !!row && Number(row.experience) < levelStart(3);
       },
+      idea: () => spaceIdea.current,
       setMusic(track) {
         questMusicRef.current = track;
         syncStoryMusic();
@@ -1112,6 +1175,11 @@ export default function App({
             connection,
             closeServicePanel,
             () => fixture.current?.id ?? "",
+            Date.now,
+            async (containerId) => {
+              await untilOpen(containerId);
+              closeServicePanel();
+            },
           );
         case "account":
           return openAccountService(connection, {
@@ -1298,9 +1366,15 @@ export default function App({
             row.characterId === actor.id && row.stationId === actor.shipId,
         )
       : undefined;
-  const stationHere =
+  const stationBefore = useRef<(typeof stationRows)[number] | undefined>(
+    undefined,
+  );
+  const stationHere = stationKept(
     stationVisit &&
-    stationRows.find((row) => row.stationId === stationVisit.stationId);
+      stationRows.find((row) => row.stationId === stationVisit.stationId),
+    stationBefore.current,
+  );
+  stationBefore.current = stationHere;
   const stationPlanReady =
     !stationHere ||
     hasStationPlan(stationHere.planId, stationHere.planRevision);
@@ -1748,7 +1822,8 @@ export default function App({
       constructionSupportElevation: undefined,
     };
     view.current?.update(builder.scene(developer.scene(sceneState.current)));
-    setSelectedObject(undefined);
+    // What is selected in space stays selected in every view.
+    setSelectedObject((id) => (readTargetId(id) ? id : undefined));
   }, [acceptedInterior, sceneKey]);
   const station = (
     c && ship
@@ -1781,23 +1856,39 @@ export default function App({
     );
     return () => clearTimeout(timer);
   }, [outsideViewHint, outsideView, acceptedInterior]);
-  const contactKey = selectedObject?.startsWith("space:")
-    ? selectedObject
-    : undefined;
-  const inspectingSpace = !!contactKey && ready && !!sharedAdmission && !!ship;
-  const inspectedContact =
-    c && contactKey && ready && ship && sharedAdmission
-      ? spaceDetails(
-          c,
-          contactKey,
-          ship,
-          sharedAdmission.systemId,
-          navigationBodies,
-        )
+  /** Who looks into space, and from where. */
+  const observer: Observer | undefined =
+    ready && ship && sharedAdmission
+      ? {
+          ...(evaBody ?? ship),
+          shipId: ship.id,
+          systemId: evaBody?.systemId ?? sharedAdmission.systemId,
+          pose: evaBody ? "space" : seated ? "helm" : "aboard",
+        }
       : undefined;
+  const systemPlaces: SystemPlaces = {
+    bodies: navigationBodies,
+    fields: activeSpaceRegion?.charted ?? [],
+  };
+  const selectedTarget = readTargetId(selectedObject);
+  const inSpaceNow =
+    !!c && !!observer && !!selectedObject && !!selectedTarget
+      ? !!targetAt(c.db, selectedObject, observer, systemPlaces)
+      : false;
+  const contactKey = inSpaceNow ? selectedObject : undefined;
+  const inspectingSpace = !!contactKey;
+  // It was taken, it broke, or it flew out of sight. A body on a deck is no target in space.
+  const targetGone =
+    !!observer &&
+    !!selectedTarget &&
+    !inSpaceNow &&
+    !(
+      selectedTarget.kind === "salvage" &&
+      !!c?.db.visibleSalvageContainers.id.find(selectedTarget.id)
+    );
   useEffect(() => {
-    if (contactKey && !inspectedContact) setSelectedObject(undefined);
-  }, [contactKey, !!inspectedContact]);
+    if (targetGone) setSelectedObject(undefined);
+  }, [targetGone]);
   const network = useNetworkDiagnostics(
     c,
     actor?.id,
@@ -1838,6 +1929,14 @@ export default function App({
     [cosmetics, evaSuitRow?.helmetSealed],
   );
   shopLook.current = { look: cosmetics, reducedMotion };
+  // A rescue suit covers what one wears. Others see it so too (`crew-presentation`).
+  const rescueLook =
+    c &&
+    actor &&
+    !evaBody &&
+    [...c.db.ownRescueSuit.iter()].some((row) => row.shipId === actor.shipId)
+      ? RESCUE_LOOK
+      : undefined;
   function saveAppearance(patch: CrewAppearance) {
     const writeEpoch = connectionEpoch.current;
     // Serialize local clicks; authority still rejects stale revisions from other tabs.
@@ -2280,8 +2379,12 @@ export default function App({
   ]);
   useEffect(() => {
     setObjectMenuAt(undefined);
+    setSelectedObject((id) => (readTargetId(id) ? id : undefined));
+  }, [sceneKey, interior]);
+  useEffect(() => {
+    setObjectMenuAt(undefined);
     setSelectedObject(undefined);
-  }, [sceneKey, actor?.id, interior]);
+  }, [actor?.id]);
   const inspectedSeat = interactions.find(
     (row) => row.placementId === selectedObject && row.kind === "seat",
   );
@@ -2325,7 +2428,16 @@ export default function App({
           (row) => row.characterId === actor.id,
         )
       : undefined;
-  trackReload(ownCombatAction, reloadingUntil, reloadSeen);
+  const reloadNow = reloadClock.current.read(
+    ownCombatAction,
+    combat?.weaponItemId
+      ? {
+          itemId: combat.weaponItemId,
+          definitionId: combat.weaponDefinitionId,
+          energy: combat.energy,
+        }
+      : undefined,
+  );
   // Skills at work on bodies in view, own included.
   const abilityCues =
     c && ready && actor?.connected ? [...c.db.visibleAbilityCues.iter()] : [];
@@ -2424,12 +2536,24 @@ export default function App({
   const transit = field?.reason === "" ? field : undefined;
   const fieldRequest = useRef<"enter" | "exit" | undefined>(undefined);
   const previousField = useRef(false);
+  /** Why the field falls together, from the moment it begins. */
+  const fieldFall =
+    transit?.ending && transit.ending !== LET_GO ? transit.ending : undefined;
+  const fieldEnd = fieldFall ?? field?.reason;
   useEffect(() => {
-    if (previousField.current && !transit && seated) {
-      // A missing row is a manual drop or a gap in the view. The autopilot says
-      // itself why it stops.
-      if (field?.reason && field.reason !== "Arrived" && !field.guided)
-        setError("Supercruise ended · " + field.reason);
+    // The autopilot says itself why it stops.
+    if (
+      previousField.current &&
+      seated &&
+      fieldEnd &&
+      fieldEnd !== "Arrived" &&
+      !field?.guided
+    )
+      setError("Supercruise ended · " + fieldEnd);
+  }, [fieldEnd, seated]);
+  useEffect(() => {
+    // Let go, the row is gone at the end and the ship is in ordinary cruise. Every other end brakes it.
+    if (previousField.current && !transit && seated && field?.reason) {
       cruise.cancel();
       refresh((v) => v + 1);
     }
@@ -2537,14 +2661,19 @@ export default function App({
       ? [...c.db.ownShipAutopilot.iter()].find((r) => r.shipId === ship.id)
       : undefined;
   autopilot.follow(routeScope ?? "", shipOrder);
+  const job =
+    c && ready ? jobObjective(c, sharedAdmission?.systemId) : undefined;
   const autopilotText =
     c && shipOrder?.active && evaShipPose && !evaBody && !stationHere
       ? autopilotLine(
           shipOrder,
           evaShipPose,
-          [...c.db.visibleTransitGates.iter(), ...stationRows].filter(
-            (row) => row.systemId === sharedAdmission?.systemId,
-          ),
+          [
+            ...[...c.db.visibleTransitGates.iter(), ...stationRows].filter(
+              (row) => row.systemId === sharedAdmission?.systemId,
+            ),
+            ...(job?.name ? [job] : []),
+          ],
           envelope,
           !!transit,
         )
@@ -2752,6 +2881,7 @@ export default function App({
   const questWay = questLead({
     target: c && ready ? quests.target() : undefined,
     spot: stationSpot.current,
+    ownShip: stationSpot.current && c ? ownShipDoor(c.db) : undefined,
     aboard:
       acceptedInterior && actor?.connected && !seated && !evaBody
         ? {
@@ -2768,6 +2898,45 @@ export default function App({
     stations: stationRows,
   });
   questWayRef.current = questWay;
+  // With a berth asked for, or in the middle of a flight, they have something to do.
+  spaceIdea.current =
+    ideas &&
+    c &&
+    ready &&
+    actor?.connected &&
+    ship &&
+    sharedAdmission &&
+    !evaBody &&
+    !berthWay &&
+    !autopilot.active
+      ? ideaInSpace({
+          ship,
+          stations: placesOf(
+            { stations: stationRows, gates: [] },
+            sharedAdmission.systemId,
+          ).map((place) => ({
+            ...place,
+            planId:
+              stationRows.find((row) => row.stationId === place.id)?.planId ??
+              "",
+          })),
+          fields: activeSpaceRegion?.charted ?? [],
+          laser: shipMiningLasers.length > 0,
+          jobs: [...c.db.ownJobs.iter()],
+          nowMicros: Date.now() * 1000,
+        })
+      : undefined;
+  if (ownsCurrentShip && prefabShip) goalShip.current = prefabShip;
+  // On a station, at a berth, or in space with nothing else to do.
+  goal.current =
+    ideas &&
+    c &&
+    ready &&
+    actor?.connected &&
+    !evaBody &&
+    (stationHere || berthWay?.exit || (!berthWay && !autopilot.active))
+      ? nextGoal(readMeans(c, inventory.items, goalShip.current))
+      : undefined;
   const uiState: GameUIState = {
     networkTelemetry: network.read,
     flightTelemetry:
@@ -2833,7 +3002,8 @@ export default function App({
     objective:
       c && ready && (ship || evaBody) && !stationHere
         ? ((seated ? berthWay?.space : undefined) ??
-          jobObjective(c, sharedAdmission?.systemId) ??
+          // At the berth the task is on the station, not at its middle in space.
+          (berthWay?.exit ? undefined : job) ??
           (seated && !berthWay ? questWay.space : undefined))
         : undefined,
     tactical:
@@ -2897,7 +3067,15 @@ export default function App({
     autopilot: autopilotText,
     contextNotice:
       assignment.notice ??
-      (c ? pirateNotice(c.db) : undefined) ??
+      (c
+        ? pirateNotice(
+            c.db,
+            actor?.shipId,
+            outsideView && acceptedInterior
+              ? playerControls.word("view")
+              : undefined,
+          )
+        : undefined) ??
       autopilotNotice(ship?.id, shipOrder) ??
       batteryNews ??
       activeMiningNotice(c?.db, actor?.shipId) ??
@@ -2941,6 +3119,7 @@ export default function App({
                 docked:
                   c.db.ownStationBerth.shipId.find(ship.id)?.phase === "docked",
                 mounts: prefabShip?.doc.mounts ?? [],
+                offer: stationRepairOffer(c.db, ship.id),
               },
             )
           : undefined,
@@ -2980,14 +3159,13 @@ export default function App({
       note: combatNote(
         combat?.weaponDefinitionId,
         heldHandheld,
-        ownCombatAction,
-        reloadingUntil.current,
-        performance.now(),
         combat?.weaponItemId,
       ),
+      reload: reloadNow && { ...reloadNow, canStop: learned("half-load") },
       energy: combat?.energy ?? 0,
       capacity: combat?.capacity ?? 0,
       shotCost: combat?.shotCost ?? 0,
+      kept: combat?.kept,
       lastHit,
     },
     suit: evaSuitRow && {
@@ -3012,8 +3190,17 @@ export default function App({
     // The server respawns the dead aboard their own ship (owned access), else in place.
     vitals: ownVitals && {
       ...ownVitals,
-      respawnAboard: gameShipAccess ? ship?.name : undefined,
+      // On a station it is the medical room there.
+      respawnAt: stationHere
+        ? `on ${nameText(stationHere.name)}`
+        : gameShipAccess && ship
+          ? `aboard ${nameText(ship.name)}`
+          : undefined,
     },
+    rescue:
+      c && ready && actor?.connected && actor.shipId && !evaBody && !stationHere
+        ? rescueState(c.db, actor.shipId, !!gameShipAccess)
+        : undefined,
     struck: ownStruck,
     shipHud: actor?.shipId
       ? {
@@ -3066,7 +3253,11 @@ export default function App({
                   bank: weapons.selected,
                   left,
                   spares: guns ? magazine.gunSpares : magazine.missileSpares,
-                  price: guns ? magazine.gunPrice : magazine.missilePrice,
+                  ...refillHere(
+                    guns ? magazine.gunPrice : magazine.missilePrice,
+                    guns ? magazine.gunNeedJson : magazine.missileNeedJson,
+                    depot && suppliesAt(depot, Date.now()),
+                  ),
                   stationId: depot?.stationId ?? "",
                   stationName: depot?.stationName ?? "",
                   credits: magazine.credits,
@@ -3110,6 +3301,7 @@ export default function App({
                 ? `Flight ${compiledPhysics.status}`
                 : "Flight telemetry unavailable",
           transitSpeed: transit?.speed,
+          transitEnding: !!transit?.ending,
           afterburner:
             c && ship
               ? [...c.db.ownAfterburner.iter()].find(
@@ -3127,7 +3319,7 @@ export default function App({
     resting: !!couch || !!constructionSeat,
     objectMenuAt,
     objectDetails: contactKey
-      ? inspectedContact
+      ? targetDetails(c!, contactKey, observer!, systemPlaces)
       : selectedObject?.startsWith("ground:")
         ? (() => {
             const gid = selectedObject.slice("ground:".length);
@@ -3163,10 +3355,12 @@ export default function App({
           })()
         : selectedObject?.startsWith("cargo:")
           ? {
+              name: "Cargo",
+              stats: [],
+              ...(c && cargoCard(c.db, selectedObject)),
+              ...propellantSource,
               placementId: selectedObject,
-              name: propellantSource?.name ?? "Cargo",
               category: propellantSource ? "Suit service" : "Storage",
-              stats: propellantSource?.stats ?? [],
               // What it offers stands in the tooltip beside it.
               actions: [],
             }
@@ -3344,6 +3538,7 @@ export default function App({
     reducedMotion,
     reducedFlash,
     chatter,
+    ideas,
     destinations: bodyDestinations(navigationBodies),
   };
 
@@ -3466,6 +3661,17 @@ export default function App({
           work: quests.marks(),
           shuttle: !atStationBerth(c.db),
           staff: [...c.db.ownStationPower.iter()].length > 0,
+          rackShortcuts: (rackId, slotId) => {
+            const rack = stationRacks(stationNow).get(rackId);
+            return rack
+              ? rackShortcutsOf(
+                  rack,
+                  c.db.visibleRackSlots.iter(),
+                  inventory,
+                  slotId,
+                )
+              : [];
+          },
         }),
         floor = groundTips(ground, at);
       near = [
@@ -3534,6 +3740,8 @@ export default function App({
             !isRackContainer(row.id),
         ),
         cargo: [...c.db.ownShipCargoContainers.iter()],
+        carried: carriedCrate(c.db),
+        shortcuts: (id) => shortcutsOf(inventory, id),
         tractorOffers: (crateId, distanceM) =>
           crateTractorOffers({
             db: c.db,
@@ -3615,7 +3823,20 @@ export default function App({
       : undefined;
   })();
   const dockedAtStation = !!heldBerth;
+  // Whoever takes the helm of a docked ship finds the way out of the berth at once.
+  const heldStation =
+    seated && !interior && c && ship
+      ? c.db.ownStationBerth.shipId.find(ship.id)?.stationId
+      : undefined;
+  useEffect(() => {
+    if (heldStation && !contactKeyNow.current)
+      setSelectedObject((id) => id ?? "space:station:" + heldStation);
+  }, [heldStation]);
+  const contactKeyNow = useRef<string | undefined>(undefined);
+  contactKeyNow.current = contactKey;
   const live = useRef({
+    observer,
+    systemPlaces,
     canDeck: false,
     crouched,
     outsideView: false,
@@ -3657,6 +3878,8 @@ export default function App({
     shipHeading: 0,
   });
   live.current = {
+    observer,
+    systemPlaces,
     crouched,
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
     outsideView,
@@ -3757,14 +3980,14 @@ export default function App({
     );
   };
   /** Only from the helm: the server flies there from now on, or lets go. */
-  const orderAutopilot = (goal?: { x: number; y: number }) => {
+  const orderAutopilot = (goal?: { x: number; y: number } | "berth") => {
     const conn = connection.current,
       control = movementControl.current;
     if (
       !conn?.isActive ||
       !control?.canSend(conn) ||
       !live.current.helmIdentity ||
-      (goal && !live.current.cruiseRelation)
+      (goal && goal !== "berth" && !live.current.cruiseRelation)
     )
       return;
     cruise.cancel();
@@ -3772,11 +3995,13 @@ export default function App({
     const epoch = connectionEpoch.current;
     const sequence = control.nextSequence(conn);
     void (
-      goal
-        ? conn.reducers.startShipAutopilot({
-            ...{ goalX: goal.x, goalY: goal.y, sequence },
-          })
-        : conn.reducers.stopShipAutopilot({ sequence })
+      goal === "berth"
+        ? conn.reducers.dockShipAutopilot({ sequence })
+        : goal
+          ? conn.reducers.startShipAutopilot({
+              ...{ goalX: goal.x, goalY: goal.y, sequence },
+            })
+          : conn.reducers.stopShipAutopilot({ sequence })
     ).catch((e) => {
       if (conn !== connection.current || connectionEpoch.current !== epoch)
         return;
@@ -3797,6 +4022,9 @@ export default function App({
     )
       return;
     cruise.cancel();
+    // The field runs down into ordinary cruise.
+    if (!enabled)
+      cruise.toggle(live.current.cruiseRelation, 0, SHIP_FLIGHT_SPEED.forward);
     const action = enabled ? "enter" : "exit";
     const epoch = connectionEpoch.current;
     fieldRequest.current = action;
@@ -3828,7 +4056,8 @@ export default function App({
       (!live.current.transit && fieldRequest.current !== "enter")
     )
       return false;
-    requestField(false);
+    // It runs down already: nothing to stop, and no new field before it is gone.
+    if (!live.current.transit?.ending) requestField(false);
     return true;
   };
   /** Another mark: whoever is at the helm has the ship in hand again. */
@@ -3837,7 +4066,8 @@ export default function App({
     else stopField();
   };
   const toggleCruise = () => {
-    if (!autopilot.active && stopField()) return;
+    if (!autopilot.active && !live.current.transit?.ending && stopField())
+      return;
     const current = live.current;
     const conn = connection.current;
     const eligible =
@@ -4109,7 +4339,7 @@ export default function App({
         (row) =>
           row.shipId === live.current.actor?.shipId &&
           PREFAB_OBJECT_PREFIX + "mount:" + row.mountId === placementId &&
-          row.reachable &&
+          (row.reachable || row.atConsole) &&
           deviceSwitchAction(row) === action,
       );
       if (!control) return;
@@ -4244,19 +4474,34 @@ export default function App({
       }),
     );
   };
+  /** Show a storage that the server has just filled. */
+  const untilOpen = async (id: string) => {
+    for (let tries = 0; tries < 40; tries++) {
+      if (gui.current?.openContainer(id)) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw Error("Step up to it to open it.");
+  };
   /** A rack has rows only while it is in use, so the server fills it first. */
+  const fillRack = async (
+    current: DbConnection,
+    rackId: string,
+    ready: (containerId: string) => boolean | undefined,
+  ) => {
+    const spot = stationSpot.current;
+    if (!spot) throw Error("Step up to it to open it.");
+    await current.reducers.openStationRack({ rackId });
+    const id = rackContainerId(spot.station.stationId, rackId);
+    for (let tries = 0; tries < 40; tries++) {
+      if (ready(id)) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw Error("Step up to it to open it.");
+  };
   const openRack = (current: DbConnection, rackId: string) =>
-    void perform(async () => {
-      const spot = stationSpot.current;
-      if (!spot) return;
-      await current.reducers.openStationRack({ rackId });
-      const id = rackContainerId(spot.station.stationId, rackId);
-      for (let tries = 0; tries < 40; tries++) {
-        if (gui.current?.openContainer(id)) return;
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
-      throw Error("Step up to it to open it.");
-    });
+    void perform(() =>
+      fillRack(current, rackId, (id) => gui.current?.openContainer(id)),
+    );
   const useSeat = (objectId: string, action: string, revision = 0n) =>
     void perform(() =>
       connection.current!.reducers.interactObject({
@@ -4406,8 +4651,12 @@ export default function App({
         anchor: view.current?.objectOnScreen(eye).object,
       };
     if (!tip) return undefined;
-    const { object, rows, by } = tip,
+    const { object, rows, by, leave } = tip,
       { uiState, evaPhase } = live.current,
+      // One key does one thing: what is selected in space comes first.
+      taken = !!targetPress(),
+      withoutKey = (row: ActionTipRow) =>
+        row.key === "E" ? { ...row, key: undefined } : row,
       seen = view.current?.objectOnScreen(object),
       // From outside, the seat is somewhere behind the hull.
       hidden = object.own && !uiState.interior;
@@ -4416,7 +4665,8 @@ export default function App({
       name: object.name,
       note: object.note,
       accent: object.accent,
-      rows,
+      rows: taken ? rows.map(withoutKey) : rows,
+      leave: taken && leave ? withoutKey(leave) : leave,
       brief: by === "near",
       anchor: hidden ? undefined : seen?.object,
       avoid:
@@ -4441,9 +4691,11 @@ export default function App({
       gameAudio.play("hatch-refused", 0.65);
     if (!tip || !command || !current || !live.current.actor?.connected) return;
     const target = tip.object.id;
-    // A window opens or the player goes elsewhere: the thing is done with.
+    // A window opens or the player goes elsewhere: the thing is done with. A target in space
+    // stays until it is let go or gone.
     if (
-      !/^(object|button|door|lift|place|mine-start|carve|mine-stop|mine-find)$/.test(
+      !contactKeyNow.current &&
+      !/^(object|storage|button|door|lift|place|mine-start|carve|mine-stop|mine-find)$/.test(
         command.kind,
       )
     )
@@ -4472,6 +4724,18 @@ export default function App({
       case "container":
         lookAtFactory(current);
         return void gui.current?.openContainer(command.id);
+      case "storage":
+        return void perform(async () => {
+          if (command.rackId)
+            await fillRack(current, command.rackId, (id) =>
+              readCargo(current).containers.some((row) => row.id === id),
+            );
+          await runStorageShortcut(
+            current,
+            command.containerId,
+            command.shortcut,
+          );
+        });
       case "beam":
         return void perform(() =>
           command.pile ? pullIn(current, command.pile) : letGo(current),
@@ -4584,9 +4848,198 @@ export default function App({
         return void perform(() => current.reducers.leaveStation({}));
     }
   };
+  /** The observer of this moment: the rows of the server are newer than the last render. */
+  const observerNow = (): Observer | undefined => {
+    const { observer } = live.current,
+      db = connection.current?.db;
+    if (!observer || !db) return undefined;
+    const now =
+      observer.pose === "space"
+        ? [...db.ownEvaBody.iter()].find(
+            (row) => row.characterId === live.current.actor?.id,
+          )
+        : db.visibleShipMotion.shipId.find(observer.shipId);
+    if (!now) return observer;
+    // In supercruise the field carries the ship along its bow.
+    const field =
+        observer.pose === "space" ? 0 : (live.current.transit?.speed ?? 0),
+      { x, y, heading } = now;
+    return {
+      ...{ ...observer, x, y },
+      vx: now.vx - Math.sin(heading) * field,
+      vy: now.vy + Math.cos(heading) * field,
+    };
+  };
+  const berthNow = () => {
+    const conn = connection.current,
+      { envelope, cruiseRelation } = live.current;
+    return conn
+      ? dockingPanel(
+          conn.db,
+          live.current.uiState.seated,
+          dockingCommands.request,
+          !!cruiseRelation && !!envelope && canDockItself(envelope),
+        )
+      : undefined;
+  };
+  /** Every way to select something in space ends here. */
+  const selectTarget = (id: string) => {
+    const conn = connection.current,
+      { observer, systemPlaces } = live.current;
+    if (!conn || !observer || !targetAt(conn.db, id, observer, systemPlaces))
+      return false;
+    setObjectMenuAt(undefined);
+    setSelectedObject(id);
+    return true;
+  };
+  const stepToTarget = (step: 1 | -1) => {
+    const conn = connection.current,
+      from = observerNow();
+    const next =
+      conn &&
+      from &&
+      stepTarget(
+        listTargets(conn.db, from, live.current.systemPlaces),
+        contactKeyNow.current,
+        step,
+      );
+    if (next) selectTarget(next);
+  };
+  const lastTarget = useRef<{
+    key: string;
+    at: number;
+    of: unknown;
+    view?: TargetView;
+    approach?: DockingPanelState["approach"];
+  }>(undefined);
+  /** The state and the actions of what is selected. The numbers have their own way. */
+  const readTarget = (): TargetView | undefined => {
+    const conn = connection.current,
+      key = contactKeyNow.current,
+      now = performance.now(),
+      last = lastTarget.current;
+    if (!conn || !key) return undefined;
+    // Read each frame. Ten times a second is enough for a word.
+    if (last?.key === key && last.of === live.current && now - last.at < 100)
+      return last.view;
+    const from = observerNow();
+    if (!from) return undefined;
+    const { systemPlaces, uiState } = live.current,
+      nav = uiState.tactical,
+      tip = /^(asteroid|salvage):/.test(key) ? readTip() : undefined,
+      berth = key.startsWith("space:station:") ? berthNow() : undefined,
+      docking =
+        berth && key.endsWith(":" + berth.stationId) ? berth : undefined;
+    const view = targetView(conn, key, {
+      from,
+      places: systemPlaces,
+      canFly: !!nav?.canPilot,
+      flying:
+        autopilot.active && autopilot.waypoint ? autopilot.waypoint : undefined,
+      offers:
+        tip?.object.id === key
+          ? tip.rows.filter(({ id }) =>
+              tip.object.offers.some((o) => o.id === id),
+            )
+          : [],
+      docking,
+      request: dockingCommands.request,
+    });
+    const approach =
+      docking?.approach && !/docked|releasing/.test(docking.phase)
+        ? docking.approach
+        : key.startsWith("space:gate:") && from.pose === "helm"
+          ? gateState(conn.db, key.slice("space:gate:".length))?.approach
+          : undefined;
+    lastTarget.current = { key, at: now, of: live.current, view, approach };
+    return view;
+  };
+  const chooseTarget = (row: string) => {
+    const conn = connection.current,
+      key = contactKeyNow.current,
+      view = readTarget(),
+      nav = live.current.uiState.tactical;
+    if (!conn || !key || !view?.rows.some((r) => r.id === row && r.allowed))
+      return;
+    switch (row) {
+      case FLY: {
+        const from = observerNow(),
+          goal =
+            from && targetCourse(conn.db, key, from, live.current.systemPlaces);
+        if (!goal || !nav) return;
+        autopilot.set(nav.scope, goal);
+        if (nav.canPilot && (autopilot.active || !stopField()))
+          orderAutopilot(goal);
+        return refresh((v) => v + 1);
+      }
+      case STOP_FLIGHT:
+        return orderAutopilot();
+      case GATE_OPEN:
+      case GATE_STOP:
+        return gateCommand(
+          row === GATE_OPEN ? "open" : "stop",
+          key.slice("space:gate:".length),
+        );
+      default:
+        return runTip(row);
+    }
+  };
+  /** What the key does with the target: the first thing that can be done with it. */
+  const targetPress = () => {
+    const { uiState, observer } = live.current;
+    if (!contactKeyNow.current || observer?.pose === "aboard") return undefined;
+    const view = readTarget(),
+      row = view?.rows.find((r) => r.key === "E"),
+      docking = view?.docking;
+    if (row) return () => chooseTarget(row.id);
+    return docking && dockingKey(docking) && uiState.seated
+      ? () => pressDocking(docking)
+      : undefined;
+  };
+  const lastContacts = useRef<{
+    at: number;
+    contacts: readonly CommsContact[];
+  }>(undefined);
+  const lastHint = useRef<{
+    at: number;
+    selected?: string;
+    hint?: TargetHint;
+  }>(undefined);
+  const dockingActions = () => ({
+    ...dockingCommands,
+    dockByItself: (on: boolean) => orderAutopilot(on ? "berth" : undefined),
+    useGate: gateCommand,
+  });
+  const pressDocking = (state: DockingPanelState) => {
+    const what = dockingKey(state);
+    if (what === "ask") dockingCommands.requestBerth("");
+    else if (what === "self") orderAutopilot("berth");
+  };
+  const gateCommand = createGateCommand(
+    dockingCommands.send,
+    (point) => {
+      const nav = live.current.uiState.tactical;
+      if (!nav?.canPilot || (!autopilot.active && stopField())) return;
+      autopilot.set(nav.scope, point);
+      if (point || autopilot.active) orderAutopilot(point);
+      else refresh((v) => v + 1);
+    },
+    () => {
+      const nav = live.current.uiState.tactical;
+      return nav && autopilot.waypoint?.scope === nav.scope
+        ? autopilot.waypoint
+        : undefined;
+    },
+  );
   /** The row of the tooltip with this key. False when there is none. */
   const interact = (key: "E" | "X" = "E") => {
-    const row = readTip()?.rows.find((r) => r.key === key);
+    const press = key === "E" && !talk.read() ? targetPress() : undefined;
+    if (press) {
+      press();
+      return true;
+    }
+    const tip = readTip(),
+      row = [...(tip?.rows ?? []), tip?.leave].find((r) => r?.key === key);
     if (row) runTip(row.id);
     return !!row;
   };
@@ -4655,6 +5108,21 @@ export default function App({
                     const field = developerField.current() ?? readFieldBodies();
                     return field.length > 0 ? [...shared, ...field] : shared;
                   },
+                  placeAt: (x, y, slackM) => {
+                    const { observer } = live.current;
+                    return connection.current && observer
+                      ? placeAtPoint(
+                          connection.current.db,
+                          observer.systemId,
+                          { x, y },
+                          slackM,
+                        )
+                      : undefined;
+                  },
+                  placeOf: (key) =>
+                    connection.current
+                      ? placeSphere(connection.current.db, key)
+                      : undefined,
                   docks: () =>
                     connection.current && !onBench.current
                       ? stationDockingScene(
@@ -4846,13 +5314,19 @@ export default function App({
                     if (!c || !shipId) return;
                     const args = { shipId, operationId: createOperationId() };
                     void (
-                      order === "send"
-                        ? c.reducers.startShipRepairQueue(args)
-                        : order === "stop"
-                          ? c.reducers.cancelShipBuildQueue(args)
-                          : c.reducers.resumeShipBuildQueue(args)
+                      order === "pay"
+                        ? buyStationRepair(c, shipId)
+                        : order === "send"
+                          ? c.reducers.startShipRepairQueue(args)
+                          : order === "stop"
+                            ? c.reducers.cancelShipBuildQueue(args)
+                            : c.reducers.resumeShipBuildQueue(args)
                     ).catch((e) => setError(cargoFailure(e)));
                   },
+                  callTow: () =>
+                    void perform(() =>
+                      connection.current!.reducers.callShipTow({ call: true }),
+                    ),
                   cancelMedkit: () =>
                     void connection.current?.reducers
                       .cancelMedkitUse({})
@@ -4998,7 +5472,7 @@ export default function App({
                   supercruise: () => {
                     if (!stopField()) requestField(true);
                   },
-                  courseTo: (id) => {
+                  courseTo: (to) => {
                     const { uiState, ship } = live.current,
                       nav = uiState.tactical,
                       db = connection.current?.db;
@@ -5006,14 +5480,16 @@ export default function App({
                       nav &&
                       db &&
                       ship &&
-                      courseTo(
-                        {
-                          stations: db.visibleStations.iter(),
-                          gates: db.visibleTransitGates.iter(),
-                        },
-                        id,
-                        ship,
-                      );
+                      (typeof to === "string"
+                        ? courseTo(
+                            {
+                              stations: db.visibleStations.iter(),
+                              gates: db.visibleTransitGates.iter(),
+                            },
+                            to,
+                            ship,
+                          )
+                        : to);
                     if (!goal) return;
                     autopilot.set(nav.scope, goal);
                     if (nav.canPilot && (autopilot.active || !stopField()))
@@ -5101,10 +5577,15 @@ export default function App({
                     } else setServicePanel("");
                     return true;
                   },
+                  // The page that opens is the list of characters: nothing of this one is left.
+                  changeCharacter: () => location.reload(),
                   signOut: () => onSignOutRef.current(),
                   objectDetails: {
                     preview: (id, invalidate) =>
                       view.current?.objectPreview(id, invalidate),
+                    live: (id, at, seen) =>
+                      view.current?.targetView.show(id, at, seen) ?? false,
+                    sees: (id) => view.current?.targetView.sees(id) ?? false,
                     fireMode: (placement, mode) => {
                       const { ship, uiState } = live.current,
                         conn = connection.current;
@@ -5228,6 +5709,10 @@ export default function App({
                     setChatter(on);
                     writeStationChatter(on);
                   },
+                  ideas: (on) => {
+                    setIdeas(on);
+                    writeIdeas(on);
+                  },
                   camera: () => view.current?.resetCamera(),
                   diagnostics: (enabled) =>
                     view.current?.getDiagnostics(enabled),
@@ -5281,47 +5766,85 @@ export default function App({
                   hatchGuidance: () => view.current?.hatchGuidance() ?? [],
                   salvageGuidance: () => view.current?.salvageGuidance() ?? [],
                   docking: {
-                    ...dockingCommands,
-                    useGate: createGateCommand(
-                      dockingCommands.send,
-                      (point) => {
-                        const nav = live.current.uiState.tactical;
-                        if (
-                          !nav?.canPilot ||
-                          (!autopilot.active && stopField())
-                        )
-                          return;
-                        autopilot.set(nav.scope, point);
-                        if (point || autopilot.active) orderAutopilot(point);
-                        else refresh((v) => v + 1);
-                      },
-                      () => {
-                        const nav = live.current.uiState.tactical;
-                        return nav && autopilot.waypoint?.scope === nav.scope
-                          ? autopilot.waypoint
-                          : undefined;
-                      },
-                    ),
+                    ...dockingActions(),
                     read: () => {
                       if (!connection.current) return;
-                      const { db } = connection.current,
-                        { seated, tactical } = live.current.uiState,
-                        { request } = dockingCommands,
-                        waypoint =
-                          tactical &&
-                          autopilot.waypoint?.scope === tactical.scope
-                            ? autopilot.waypoint
-                            : undefined;
-                      return (
-                        dockingPanel(db, seated, request) ??
-                        gatePanel(db, seated, request, waypoint)
+                      const { seated, tactical } = live.current.uiState;
+                      return jumpDriveHud(
+                        connection.current.db,
+                        seated,
+                        dockingCommands.request,
+                        tactical && autopilot.waypoint?.scope === tactical.scope
+                          ? autopilot.waypoint
+                          : undefined,
                       );
                     },
+                  },
+                  target: {
+                    read: readTarget,
+                    readings: () => {
+                      const conn = connection.current,
+                        key = contactKeyNow.current,
+                        from = observerNow();
+                      return conn && key && from
+                        ? targetReadings(
+                            conn,
+                            key,
+                            from,
+                            live.current.systemPlaces,
+                            lastTarget.current?.key === key
+                              ? lastTarget.current.approach
+                              : undefined,
+                          )
+                        : [];
+                    },
+                    choose: chooseTarget,
+                    select: selectTarget,
+                    step: stepToTarget,
+                    contacts: () => {
+                      const conn = connection.current,
+                        now = performance.now(),
+                        last = lastContacts.current;
+                      // Asked each frame while the list is open.
+                      if (last && now - last.at < 250) return last.contacts;
+                      const from = observerNow(),
+                        contacts =
+                          conn && from
+                            ? commsContacts(conn.db, from, berthNow())
+                            : [];
+                      lastContacts.current = { at: now, contacts };
+                      return contacts;
+                    },
+                    hint: () => {
+                      const conn = connection.current,
+                        now = performance.now(),
+                        last = lastHint.current;
+                      if (!conn || !live.current.uiState.seated)
+                        return undefined;
+                      if (
+                        last &&
+                        last.selected === contactKeyNow.current &&
+                        now - last.at < 200
+                      )
+                        return last.hint;
+                      const hint = targetNear(
+                        conn.db,
+                        contactKeyNow.current,
+                        berthNow(),
+                      );
+                      lastHint.current = {
+                        at: now,
+                        selected: contactKeyNow.current,
+                        hint,
+                      };
+                      return hint;
+                    },
+                    docking: dockingActions(),
                   },
                   bodyCompass: (space) => view.current?.bodyCompass(space),
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
-                  quests: () => quests.followed(),
+                  quests: () => withGoal(quests.followed(), goal.current),
                   workMarks: () => {
                     const marks = quests.marks();
                     return marks.size
@@ -5526,6 +6049,12 @@ export default function App({
                               ...inventoryCommand(),
                             }),
                       ),
+                    useCanister: (containerId, id) =>
+                      void perform(() =>
+                        runStorageShortcut(connection.current!, containerId, {
+                          id,
+                        }),
+                      ),
                     swapOutfit: (containerId) =>
                       void perform(() =>
                         connection.current!.reducers.exchangeSuitLocker({
@@ -5652,11 +6181,9 @@ export default function App({
             offersAction,
             onObjectSelected: (id, menu) => {
               if (lifecycle.disposed) return;
-              if (id?.startsWith("space:")) {
-                setObjectMenuAt(undefined);
-                setSelectedObject(id);
-                return;
-              }
+              // Empty space lets go of nothing: the window has its own way out.
+              if (!id && contactKeyNow.current) return;
+              if (id && readTargetId(id) && selectTarget(id)) return;
               if (!menu && id && crateGesture.current?.defer(id)) return;
               const { helmMounts, bindings, uiState } = live.current;
               const selected = helmMounts.find(
@@ -5878,7 +6405,10 @@ export default function App({
         return r;
       },
       weaponAudio: worldSound.weaponEvent,
-      stationAudio: worldSound.stationMoment,
+      stationAudio: (moment) => {
+        keepStationTime(moment.now);
+        worldSound.stationMoment(moment);
+      },
       factoryAudio: worldSound.factoryMoment,
       bayAudio: worldSound.bayMoment,
       shipSystems:
@@ -6047,7 +6577,9 @@ export default function App({
               }),
             ),
       ...medkitInHand(
-        inventoryAppearance(inventory, wornLook),
+        rescueLook
+          ? equipmentAppearance(rescueLook, { ...wornLook, visorOpen: false })
+          : inventoryAppearance(inventory, wornLook),
         actor && medkitUsers.get(actor.id),
       ),
       // Keep the same world clock while walking on a moving deck. The
@@ -6372,6 +6904,7 @@ export default function App({
       vistaId: systemScape ? DEFAULT_SPACE_VISTA : vistaId,
       spaceRegion: activeSpaceRegion,
       transitSpeed: transit?.speed,
+      transitFall: !!fieldFall,
       transitArrival:
         transit?.guided && autopilot.waypoint?.scope === routeScope
           ? autopilot.waypoint
@@ -6422,7 +6955,7 @@ export default function App({
       entered: enteredWorld,
       work:
         ready && c && actor?.connected
-          ? workReadings(c.db, actor.shipId)
+          ? workReadings(c.db, actor.shipId, stationHere?.stationId)
           : undefined,
       systemId: sharedAdmission?.systemId,
       chargingDrive: jumpDrive?.own && jumpDrive.phase === "charging",
@@ -6488,8 +7021,16 @@ export default function App({
           : undefined,
       crouched: !!stances.get(actor?.id ?? "")?.crouched,
       tractor: ready && c ? ownTractorLink(c.db)?.targetId : undefined,
-      collar:
-        berth && !berthOpensToSpace(berth.kind) ? claim?.phase : undefined,
+      berth:
+        claim && claim.shipId === actor?.shipId
+          ? {
+              shipId: claim.shipId,
+              stationId: claim.stationId,
+              berthId: claim.berthId,
+              phase: claim.phase,
+              collar: !!berth && !berthOpensToSpace(berth.kind),
+            }
+          : undefined,
       weaponDefinitionId: combat?.weaponDefinitionId,
       cabin:
         !stationHere && constructionInstance && constructionVisit
@@ -6642,6 +7183,7 @@ export default function App({
       playerControls.ignoreHeldMove(),
     );
     const continuity = createHelmContinuity();
+    let acceptedAt = 0;
     const transmitter = createIntentTransmitter<DbConnection>({
       now: () => performance.now(),
       send: (c, intent) => {
@@ -6655,18 +7197,29 @@ export default function App({
               sequence: control.nextSequence(c),
             }),
           )
-          .then(() =>
+          .then(() => {
+            acceptedAt = performance.now();
             view.current?.walkAnswered(
               intent.dx !== 0 || intent.dy !== 0,
               order === walkOrder.current,
-            ),
-          );
+            );
+          });
       },
       onError: (e) => {
         cruise.cancel();
         refresh((v) => v + 1);
         // A server that is behind takes the controls again by itself.
-        if (!isStalePower(e)) setError(cargoFailure(e));
+        if (isStalePower(e)) return;
+        // Death, a hit on the helm or a lost seat overtook the last command. The ship and the character
+        // say that themselves; only a refusal that lasts is an error.
+        if (isSeatRefused(e)) {
+          const refusedAt = performance.now();
+          return void setTimeout(() => {
+            if (heldInput.current.seated && acceptedAt < refusedAt)
+              setError(cargoFailure(e));
+          }, SEAT_NEWS_MS);
+        }
+        setError(cargoFailure(e));
       },
       onStalled: (c) => {
         clearControlsRef.current();
@@ -6762,21 +7315,23 @@ export default function App({
         // deliberate control ends the run from here.
         if ((suspended && !field?.guided) || intent.throttle) stopField();
         const burn = fieldRequest.current !== "exit";
+        // Let go: what the ship is to do as soon as the field is gone.
+        const after =
+          field?.ending === LET_GO
+            ? cruise.demand(intent.throttle, relation, suspended)
+            : 0;
         transmitter.offer(
           c,
           {
             // The field ignores throttle. A zero keeps the lease fresh even
             // on a tick where the server cannot accept thrust.
-            throttle: 0,
+            throttle: Math.max(0, after),
             turn: burn && !field?.guided ? intent.turn : 0,
             dx: 0,
             dy: 0,
-            sprint: false,
+            sprint: after > 0 && cruise.active,
           },
           true,
-          live.current.ship
-            ? c.db.ownShipPower.shipId.find(live.current.ship.id)?.tick
-            : undefined,
         );
         return;
       }
@@ -6813,9 +7368,6 @@ export default function App({
           sprint: seated ? cruise.active : intent.sprint,
         },
         seated,
-        seated && live.current.ship
-          ? c.db.ownShipPower.shipId.find(live.current.ship.id)?.tick
-          : undefined,
       );
     };
     const fireHelm = () => {
@@ -6938,19 +7490,48 @@ export default function App({
         !event.isPrimary ||
         !seated ||
         interior ||
-        !live.current.weapons.active.count ||
         view.current?.shipObjectAt(event) ||
         gui.current?.pointerBlocked()
       )
         return;
+      const armed = live.current.weapons.active.count > 0,
+        target = view.current?.targetAtPointer(event);
+      if (!armed) {
+        if (target) selectTarget(target);
+        return;
+      }
       view.current?.setAimPointer(event.clientX, event.clientY);
-      press("mouse");
+      helmTap.down(target, inDanger(), performance.now());
+    };
+    const helmTap = createHelmTap(() => press("mouse"), selectTarget);
+    /** An enemy is near, or a missile has its lock: the trigger must not wait. */
+    const inDanger = () => {
+      const { lock } = live.current,
+        db = connection.current?.db,
+        from = observerNow();
+      if (lock) return true;
+      if (!db || !from) return false;
+      for (const row of db.ownScannerContacts.iter()) {
+        if (!row.hostile && !row.atWar) continue;
+        const at = db.visibleShipMotion.shipId.find(row.shipId);
+        if (
+          at?.systemId === from.systemId &&
+          Math.hypot(at.x - from.x, at.y - from.y) < FIGHT_RANGE_M
+        )
+          return true;
+      }
+      return false;
     };
     const pointerUp = (event: PointerEvent) => {
+      if (event.type === "pointercancel") helmTap.cancel();
+      else if (event.button === 0) helmTap.up();
       if (event.button === 0 || event.type === "pointercancel")
         trigger.hold("mouse", false);
     };
-    const stop = () => trigger.cancel();
+    const stop = () => {
+      helmTap.cancel();
+      trigger.cancel();
+    };
     // Lifting one finger must not stop the one that fires.
     const leave = (event: PointerEvent) => {
       if (event.pointerType !== "touch") stop();
@@ -7084,7 +7665,15 @@ export default function App({
         case "combat":
           return once(() => setCombatEnabled((v) => !v));
         case "interact":
-          return once(() => void interact());
+          return once(() => {
+            const { vitals, rescue } = live.current.uiState;
+            if (vitals?.state !== "dead") return void interact();
+            // The only thing to do on the death screen.
+            if (rescue?.tow === "offer")
+              void perform(() =>
+                connection.current!.reducers.callShipTow({ call: true }),
+              );
+          });
       }
     };
     const blur = () => {
@@ -7132,6 +7721,7 @@ export default function App({
         );
     }, 50);
     return () => {
+      helmTap.cancel();
       trigger.cancel();
       // A replacement effect sets a surviving command again before the next frame.
       view.current?.setWalkCommand();
@@ -7200,9 +7790,10 @@ export default function App({
                 spinUpMs: rules?.spinUpMs,
                 canStopReload: learned("half-load"),
                 canReload:
-                  liveState.uiState.combat?.spares !== 0 && !!rules?.reloadMs,
+                  (liveState.uiState.combat?.spares !== 0 || row.kept > 0) &&
+                  !!rules?.reloadMs,
                 // The view shows a reloading weapon as full; hold fire until it completes.
-                reloading: reloadingUntil.current > performance.now(),
+                reloading: reloadClock.current.now(),
               }
             : undefined,
         };

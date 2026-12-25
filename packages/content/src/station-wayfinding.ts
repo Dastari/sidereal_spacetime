@@ -44,6 +44,10 @@ export interface WayNode {
   at: StationPoint;
   /** Direction of a door opening, for a square approach to it. */
   axis?: "x" | "y";
+  /** An airlock stands inside one of the rooms: there one comes to this door of it first. */
+  lock?: { room: string; at: StationPoint };
+  /** Half the width of that airlock. */
+  halfM?: number;
   link?: { id: string; kind: StationLinkKind };
   /** A serving counter: the room behind it. People come as far as this for that room, and never walk
    * through. Not set where the counter is the only way in. */
@@ -78,6 +82,14 @@ export interface StationWays {
   reachable(room: string): boolean;
   /** Where a walk from here begins: in front of a counter, not in the room behind it. */
   start(from: WayPlace): WayPlace;
+}
+/** An airlock reaches into room b, as `compileStationWays` builds it. */
+function lockFront(door: StationPlan["doors"][number], room: StationRoom) {
+  if (door.kind !== "airlock" || !door.chamber) return undefined;
+  const i = door.axis === "x" ? 1 : 0,
+    at: StationPoint = [...door.at];
+  at[i] += (room.rect[i] >= door.at[i] ? 1 : -1) * door.chamber;
+  return { room: door.b, at };
 }
 /** A counter stands a little inside its room, so its customers do too. */
 const COUNTER_FRONT_M = 0.8;
@@ -154,6 +166,8 @@ export function stationWays(
         rooms: [door.a, door.b],
         at: door.at,
         axis: door.axis,
+        lock: lockFront(door, rooms.get(door.b)!),
+        halfM: door.width / 2,
         across: [],
       });
   for (const joint of plan.joints)
@@ -890,6 +904,8 @@ export interface StationGuideLeg {
   deck: number;
   room: string;
   points: StationPoint[];
+  /** Set when the way out of this room is an airlock that stands in it: its near door. */
+  lock?: StationPoint;
   /** Set when this leg ends at a stair or lift. */
   link?: { id: string; kind: StationLinkKind; toDeck: number };
 }
@@ -908,37 +924,74 @@ export function stationGuide(
     path = ways.walk(place, to);
   if (!path) return;
   const legs: StationGuideLeg[] = [];
-  let at = from.at,
+  // Somebody in a lift leaves it by its door.
+  const lift = ways.plan.links.find(
+    (link) =>
+      link.wing === from.wing &&
+      link.stops.some((s) => s.deck === from.deck && s.side) &&
+      crosses(from.at, from.at, link.rect),
+  );
+  let at = lift ? linkFront(lift, from.deck) : from.at,
     room = from.room,
-    axis: "x" | "y" | undefined;
+    axis: "x" | "y" | undefined,
+    arrived: WayNode | undefined;
   for (const [i, node] of path.entries()) {
     const onward = path[i + 1];
-    if (node.rooms.includes(room) || legs.length === 0) {
+    // The far end of a lift, stair or joint is where the next stretch begins, not one of its own.
+    if (node !== arrived && (node.rooms.includes(room) || legs.length === 0)) {
       const jump =
         onward &&
         node.link &&
         node.across.some(({ node: id }) => id === onward.id);
+      const lock =
+        node.lock?.room === room && !insideLock(at, node)
+          ? node.lock.at
+          : undefined;
       legs.push({
         wing: node.wing,
         deck: node.deck,
         room,
-        points: roundCircles(
-          squareWay(at, node.at, axis, node.axis, ways.rooms.get(room)?.rect),
-          roundObstacles(ways.plan, room),
-        ),
+        points: lock
+          ? lockWay(at, lock, node.at)
+          : roundCircles(
+              roundLinks(
+                squareWay(
+                  at,
+                  node.at,
+                  axis,
+                  node.axis,
+                  ways.rooms.get(room)?.rect,
+                ),
+                ways.plan.links
+                  .filter((l) =>
+                    l.stops.some(
+                      (s) => s.room === room && s.deck === node.deck,
+                    ),
+                  )
+                  .map(({ rect }) => rect),
+                ways.rooms.get(room)?.rect,
+              ),
+              roundObstacles(ways.plan, room),
+            ),
+        lock,
         link: jump ? { ...node.link!, toDeck: onward.deck } : undefined,
       });
     }
     at = node.at;
     axis = node.axis;
+    arrived = undefined;
     // Into the room this node shares with the next one, or the last room.
     const target = onward ? onward.rooms : [to];
     if (node.kind === "door")
       room =
         node.rooms.find((id) => id !== room && target.includes(id)) ??
         node.rooms.find((id) => id !== room)!;
-    else if (onward && node.across.some(({ node: id }) => id === onward.id))
+    else if (onward && node.across.some(({ node: id }) => id === onward.id)) {
       room = onward.rooms[0];
+      // The next wing has a frame of its own.
+      if (node.kind === "joint") at = onward.at;
+      arrived = onward;
+    }
   }
   // A few steps into the room, so the line ends inside the door.
   const last = path.at(-1),
@@ -962,6 +1015,31 @@ export function stationGuide(
 /** How far from a wall the way runs between two doors in it: clear of what stands along it. */
 const OFF_WALL_M = 2.5,
   NEAR_WALL_M = 1.5;
+/** So far in front of an airlock the way runs along it: what lies in a bay is close behind. */
+const LOCK_FRONT_M = 0.9;
+/** To the near door of an airlock that stands in the room and through it, never through its side. */
+function lockWay(
+  a: StationPoint,
+  lock: StationPoint,
+  door: StationPoint,
+): StationPoint[] {
+  const i = lock[0] === door[0] ? 1 : 0,
+    front = lock[i] + Math.sign(lock[i] - door[i]) * LOCK_FRONT_M,
+    row = (along: number): StationPoint =>
+      i ? [along, front] : [front, along];
+  return Math.abs(a[1 - i]! - lock[1 - i]!) < 0.3
+    ? [a, door]
+    : [a, row(a[1 - i]!), row(lock[1 - i]!), door];
+}
+/** Between the two doors of an airlock. */
+function insideLock(at: StationPoint, { lock, at: door, halfM = 0 }: WayNode) {
+  if (!lock) return false;
+  const i = lock.at[0] === door[0] ? 1 : 0;
+  return (
+    (at[i] - lock.at[i]) * (at[i] - door[i]) <= 0 &&
+    Math.abs(at[1 - i]! - door[1 - i]!) <= halfM
+  );
+}
 /** Leave and reach doors squarely, with one straight run between. */
 function squareWay(
   a: StationPoint,
@@ -1002,6 +1080,78 @@ function squareWay(
   }
   const m = a[1] + dy / 2;
   return [a, [a[0], m], [b[0], m], b];
+}
+
+/** Free floor between the way and a stair or lift that it goes round. */
+const OFF_LINK_M = 1;
+const crosses = (
+  [ax, ay]: StationPoint,
+  [bx, by]: StationPoint,
+  [x0, y0, x1, y1]: StationRect,
+) =>
+  Math.max(ax, bx) > x0 + 0.05 &&
+  Math.min(ax, bx) < x1 - 0.05 &&
+  Math.max(ay, by) > y0 + 0.05 &&
+  Math.min(ay, by) < y1 - 0.05;
+/** The same way with square corners, but round the stairs and lifts that stand in it. */
+function roundLinks(
+  way: StationPoint[],
+  links: readonly StationRect[],
+  room?: StationRect,
+): StationPoint[] {
+  const [from, to] = [way[0]!, way.at(-1)!],
+    free = (a: StationPoint, b: StationPoint) =>
+      !links.some((rect) => crosses(a, b, rect));
+  if (!room || way.every((p, i) => !i || free(way[i - 1]!, p))) return way;
+  // Every line past a side of one of them, and of the two ends: the shortest way with few turns.
+  const lines = (i: 0 | 1) => [
+    ...new Set([
+      from[i],
+      to[i],
+      ...links
+        .flatMap((r) => [r[i]! - OFF_LINK_M, r[i + 2]! + OFF_LINK_M])
+        .filter((v) => v > room[i]! && v < room[i + 2]!),
+    ]),
+  ];
+  const TURN_M = 1.5,
+    xs = lines(0),
+    ys = lines(1);
+  interface Step {
+    at: StationPoint;
+    along?: 0 | 1;
+    cost: number;
+    before?: Step;
+  }
+  const open: Step[] = [{ at: from, cost: 0 }],
+    done = new Set<string>();
+  while (open.length) {
+    open.sort((a, b) => b.cost - a.cost);
+    const step = open.pop()!,
+      key = `${step.at}/${step.along}`;
+    if (done.has(key)) continue;
+    done.add(key);
+    if (step.at[0] === to[0] && step.at[1] === to[1]) {
+      const points: StationPoint[] = [];
+      for (let s: Step | undefined = step; s; s = s.before) points.push(s.at);
+      return points.reverse();
+    }
+    const next = (at: StationPoint, along: 0 | 1) => {
+      if (along !== step.along && free(step.at, at))
+        open.push({
+          at,
+          along,
+          cost:
+            step.cost +
+            TURN_M +
+            Math.abs(at[0] - step.at[0]) +
+            Math.abs(at[1] - step.at[1]),
+          before: step,
+        });
+    };
+    for (const x of xs) next([x, step.at[1]], 0);
+    for (const y of ys) next([step.at[0], y], 1);
+  }
+  return way;
 }
 
 /* ------------------------------------------------------------ floor lines */

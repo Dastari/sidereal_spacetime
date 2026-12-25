@@ -2,14 +2,26 @@ import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { DbConnection } from "@sidereal/net";
 import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import { planCompartment, slotErrors } from "./cargo-slot-policy";
+import { fitDefinitionInSlot } from "@sidereal/sim/inventory-slot-policy";
 import {
   firstInventoryPlacement,
   placeInventoryItem,
 } from "@sidereal/sim/inventory";
 import { firstStackPlace, planStackMove } from "@sidereal/sim/stack-move";
+import type { StationRack } from "@sidereal/sim/station-racks";
+import {
+  storageShortcuts,
+  type StorageShortcut,
+} from "@sidereal/sim/storage-shortcuts";
 import type { InventoryState } from "@sidereal/canvas-ui";
+import { canisterView } from "@sidereal/canvas-ui/ship-refuel";
 import { inventoryView } from "./inventory";
 import { createOperationId } from "./operation-id";
+import { runFillQuantumTank } from "./quantum-tank";
+import {
+  runFillCanisterFromShip,
+  runRefuelShipFromCanister,
+} from "./ship-refuel";
 import { openPiles } from "./salvage";
 
 type Move = {
@@ -407,4 +419,100 @@ export async function moveCargoBatch(
           ? "None of these items fit there."
           : "None of these items fit in your backpack or pockets, or they are too heavy to carry.",
     );
+}
+
+/** What a locker, rack or stand offers in one press, from what this client may see. */
+export function shortcutsOf(
+  inventory: CargoRead["inventory"],
+  containerId: string,
+  slotId?: string,
+) {
+  const storage = inventory.containers.find((c) => c.id === containerId);
+  return storage
+    ? storageShortcuts({
+        ...canisterView(inventory),
+        storage,
+        items: inventory.items.filter((i) => i.containerId === containerId),
+        gear: inventory.items.filter((i) => i.equipmentSlot),
+        definitionOf: itemDefinitionOf,
+        slotId,
+      })
+    : [];
+}
+/** The same for a rack of a station, which has no rows of its own until somebody opens it:
+ * what the station keeps there, with what the room shows to be different. */
+export function rackShortcutsOf(
+  rack: StationRack,
+  changes: Iterable<{ rackId: string; slotId: string; definitionId: string }>,
+  inventory: CargoRead["inventory"],
+  slotId?: string,
+) {
+  const changed = new Map(
+    [...changes].flatMap((row) =>
+      row.rackId === rack.id ? [[row.slotId, row.definitionId] as const] : [],
+    ),
+  );
+  return storageShortcuts({
+    storage: { ...rack, slotPolicy: rack.policy },
+    items: rack.slots.flatMap(({ spec, stock }) => {
+      const definitionId = changed.get(spec.slotId) ?? stock?.definitionId,
+        d = definitionId ? itemDefinitionOf({ definitionId }) : undefined,
+        fit = d && fitDefinitionInSlot(spec, d);
+      return fit
+        ? [
+            {
+              id: spec.slotId,
+              definitionId: d.id,
+              x: spec.x,
+              y: spec.y,
+              ...fit,
+            },
+          ]
+        : [];
+    }),
+    gear: inventory.items.filter((i) => i.equipmentSlot),
+    definitionOf: itemDefinitionOf,
+    slotId,
+  });
+}
+/** The canister that a press at a tank is about: into the ship, or out of it. */
+async function useCanister(
+  c: DbConnection,
+  inventory: CargoRead["inventory"],
+  { id, itemId }: StorageShortcut,
+) {
+  const inside = inventory.containers.find((b) => b.parentItemId === itemId);
+  // A sealed one of quantum fuel is used up as a whole.
+  if (!inside) return runFillQuantumTank(c, itemId!);
+  return id === "fill-tank"
+    ? runRefuelShipFromCanister(c, inside.id, inside.amountLitres)
+    : runFillCanisterFromShip(c, inside.id);
+}
+/** Do it. Each is one step on the server, so nothing changes when it refuses. */
+export async function runStorageShortcut(
+  c: DbConnection,
+  containerId: string,
+  { id, slotId }: Pick<StorageShortcut, "id" | "slotId">,
+) {
+  const state = readCargo(c),
+    { inventory } = state,
+    now = shortcutsOf(inventory, containerId, slotId).find((s) => s.id === id);
+  if (!now) throw Error("It has changed. Look again at what is in it.");
+  if (id === "fill-tank" || id === "fill-canister")
+    return useCanister(c, inventory, now);
+  if (id === "store-weapon")
+    return moveScopedCargo(
+      c,
+      inventory.items.find((i) => i.equipmentSlot === "hand")!.id,
+      containerId,
+    );
+  if (id === "equip-weapon")
+    return c.reducers.equipScopedCargoItem({
+      ...planCargoEquip(state, now.itemId!)!,
+      operationId: createOperationId(),
+    });
+  return c.reducers.exchangeSuitLocker({
+    ...planOutfitSwap(state, containerId),
+    operationId: createOperationId(),
+  });
 }

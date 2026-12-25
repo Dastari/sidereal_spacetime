@@ -14,7 +14,11 @@ import {
 } from "@sidereal/canvas-ui/shop-parts";
 import { createShopWindow } from "@sidereal/canvas-ui/shop-window";
 import { LAW } from "@sidereal/content/contraband";
-import { CHIT_FACTIONS, moneyText } from "@sidereal/content/currencies";
+import {
+  CHIT_FACTIONS,
+  CREDITS,
+  moneyText,
+} from "@sidereal/content/currencies";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
@@ -30,6 +34,7 @@ import {
   showroomOffers,
   wareKey,
   type StationShop,
+  STATION_SHOPS,
   stationShop,
 } from "@sidereal/content/station-shops";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
@@ -45,6 +50,7 @@ import {
 } from "@sidereal/render/crew/appearance";
 import { yardShip } from "@sidereal/sim/station-yard";
 import {
+  HULL_PLANS_TESTER_ONLY_ABOVE_S,
   hullPlanProgress,
   type HullPlanStatus,
 } from "@sidereal/sim/hull-plans";
@@ -58,6 +64,7 @@ import {
   shelfNow,
   takesMore,
 } from "@sidereal/sim/station-economy";
+import { ORDER_QUEST } from "@sidereal/content/station-orders";
 import {
   bulkOffers,
   bulkWorth,
@@ -73,6 +80,7 @@ import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
 import { tradeOf } from "./shop-trade";
 import { jobsOf } from "./station-jobs";
+import { ordersOf } from "./station-orders";
 import type { StationSpot } from "./component-control-station";
 import { atWarWith, purse } from "./wallet-service";
 
@@ -92,6 +100,15 @@ export function shopsInReach(connection: DbConnection | null) {
     return shop ? [{ id: shopPanel(shop.id), label: shop.name }] : [];
   });
 }
+
+/** The shop with this id on the station the player is on; every station can have one called that. */
+const shopHere = (connection: DbConnection, shopId: string) =>
+  stationShop(
+    shopId,
+    [...connection.db.visibleStationShops.iter()].find(
+      (row) => row.shopId === shopId,
+    )?.planId,
+  );
 
 /** What is left of each offer now. Until the server's rows are here: a full shelf. */
 function shelvesOf(connection: DbConnection, shop: StationShop, now: number) {
@@ -212,7 +229,7 @@ export function shopStock(connection: DbConnection, now = Date.now()) {
     [...connection.db.visibleShopShelves.iter()].map((r) => r.shopId),
   );
   return [...shops].flatMap((shopId) => {
-    const shop = stationShop(shopId);
+    const shop = STATION_SHOPS.find(({ id }) => id === shopId);
     if (!shop) return [];
     const left = shelvesOf(connection, shop, now);
     const models = new Map<string, number>();
@@ -433,7 +450,7 @@ export function openStationShopService(
     spot?(): StationSpot | undefined;
   },
 ) {
-  const shop = stationShop(shopId);
+  const shop = shopHere(connection, shopId);
   if (!shop) return undefined;
   if (shop.service === "freight") {
     gameAudio.prepare("loader-seat");
@@ -602,6 +619,9 @@ export function openStationShopService(
         earned: purse(connection, shopCurrency(shop!))?.earned ?? 0,
       },
       jobs: jobsOf(connection, shopId, (host.now ?? Date.now)()),
+      ...(bulkOffers(shop!).length && {
+        orders: ordersOf(connection, shopId, (host.now ?? Date.now)(), atShelf),
+      }),
       // The server lists what any shop would take.
       resale: [
         ...bulk,
@@ -690,7 +710,7 @@ export function openStationShopService(
                 trialDeliveredKg: 0,
                 researchDelivered: 0,
                 skillRanks: [],
-                canUseAboveS: false,
+                canUseAboveS: !HULL_PLANS_TESTER_ONLY_ABOVE_S,
               });
             })(),
           }
@@ -780,6 +800,35 @@ export function openStationShopService(
               }),
         "sell",
       );
+    },
+    orders: {
+      take: (orderId: string) =>
+        void order("The order is yours. It stands in your quest log.", () =>
+          connection.reducers.takeStationOrder({
+            orderId,
+            operationId: createOperationId(),
+          }),
+        ),
+      deliver: (orderId: string) => {
+        const row = [...connection.db.visibleStationOrders.iter()].find(
+          (o) => o.id === orderId,
+        );
+        void order(
+          row
+            ? `Handed over. You were paid ${moneyText(CREDITS, Number(row.credits))}.`
+            : "Handed over.",
+          () =>
+            connection.reducers.deliverStationOrder({
+              orderId,
+              operationId: createOperationId(),
+            }),
+          "sell",
+        );
+      },
+      drop: (orderId: string) =>
+        void order("Order given up", () =>
+          connection.reducers.abandonQuest({ questId: ORDER_QUEST + orderId }),
+        ),
     },
     jobs: {
       take: (jobId: string) =>

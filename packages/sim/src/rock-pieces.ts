@@ -21,9 +21,10 @@ export const ROCK_RULES = {
   crackAt: 0.16,
   /** The laser eats this part of the cells together with all of the ore. */
   eaten: 0.55,
-  /** A smaller rock, or one with less ore, is cut to the end and never breaks. */
+  /** A smaller rock, or one with less ore, is cut to the end and never breaks. So little ore still gives
+   * every part some. */
   minRadiusM: 3.4,
-  minUnits: 15,
+  minUnits: 6,
   maxParts: 4,
   /** A part smaller than this share of the rock stays with its neighbour. */
   smallestShare: 0.12,
@@ -295,6 +296,26 @@ export function breakLines(
   }
 }
 
+/**
+ * Stone without ore, for guns: how much of it can still be chipped off, and how much that was at first.
+ * It breaks by the same rules as ore does, and with nothing left the rest is dust.
+ */
+export function bareStone(
+  left: Uint8Array,
+  { n, solid }: RockGrid,
+  radiusM: number,
+  /** Of the rock that it came from. */
+  rockM: number,
+) {
+  const count = (cells: Uint8Array) => cells.reduce((sum, one) => sum + one, 0),
+    whole =
+      radiusM < rockM
+        ? Math.PI * ((radiusM * n) / (2 * CIRCLE * rockM)) ** 2
+        : count(solid),
+    total = whole * ROCK_RULES.eaten;
+  return { left: Math.max(0, count(left) - whole + total), total };
+}
+
 /** Shares out whole units by weight. The shares always add up to exactly what there was. */
 export function shareUnits(units: number, weights: readonly number[]) {
   const sum = weights.reduce((a, b) => a + b, 0),
@@ -318,6 +339,8 @@ export interface PlacedPart {
   dx: number;
   dy: number;
 }
+/** Its cells are no circle, so the one around them is a little larger. */
+const CIRCLE = 1.06;
 /** A circle with the surface of the part around its middle. */
 export function partCircle(cells: readonly number[], n: number, rockM: number) {
   let x = 0,
@@ -330,7 +353,7 @@ export function partCircle(cells: readonly number[], n: number, rockM: number) {
   return {
     x: x * rockM,
     y: y * rockM,
-    radius: 1.06 * Math.sqrt(cells.length / Math.PI) * (2 / n) * rockM,
+    radius: CIRCLE * Math.sqrt(cells.length / Math.PI) * (2 / n) * rockM,
   };
 }
 /** Where the parts come to rest: apart from each other, so that a small ship gets a line on each. */

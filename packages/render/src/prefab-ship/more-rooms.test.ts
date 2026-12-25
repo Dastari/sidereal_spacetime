@@ -1,0 +1,216 @@
+import { fleetAsset } from "./fleet-test-assets";
+import { afterEach, expect, it, vi } from "vitest";
+import { readFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Scene } from "@babylonjs/core/scene";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { prefabById, SHIP_PLANS } from "@sidereal/content/prefabs";
+import { readShipPrefab } from "@sidereal/content/ship-prefab";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import {
+  buildStructure,
+  outsideOfStructure,
+} from "@sidereal/sim/structure/build";
+import { structureOfShip } from "@sidereal/sim/structure/from-ship";
+import { planConstructionInstance } from "@sidereal/sim/construction-instance";
+import { compileConstruction } from "@sidereal/sim/construction-transactions";
+import {
+  prefabConstructionDocument,
+  PREFAB_DECK_ID,
+} from "@sidereal/sim/prefab-construction";
+import {
+  mergeVisitorDocument,
+  splitVisitorDocument,
+} from "@sidereal/sim/visitor-document";
+import { loadPrefabShipPresentation } from "../prefab-ship-presentation";
+import { configureShipBatches } from "./ship-palette";
+
+const runtime = fileURLToPath(
+  new URL("../../../../assets/runtime/", import.meta.url),
+);
+const engines: NullEngine[] = [];
+afterEach(() => {
+  for (const e of engines.splice(0)) e.dispose();
+  vi.unstubAllGlobals();
+});
+function serveAssets() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: unknown) => {
+      const name = String(url);
+      if (!name.startsWith("/assets/")) return { ok: false };
+      if (name.startsWith("/assets/ship-components/fleet/"))
+        return fleetAsset(name);
+      const path = join(runtime, name.slice(8));
+      if (!existsSync(path)) return { ok: false };
+      const b = readFileSync(path);
+      return {
+        ok: true,
+        json: async () => JSON.parse(b.toString()),
+        arrayBuffer: async () =>
+          b.buffer.slice(b.byteOffset, b.byteOffset + b.length),
+      };
+    }),
+  );
+  const stub: object = new Proxy(() => stub, {
+    get: (_, key) =>
+      key === "then" ? undefined : key === Symbol.toPrimitive ? () => 0 : stub,
+    apply: () => stub,
+  });
+  vi.stubGlobal(
+    "OffscreenCanvas",
+    class {
+      constructor(
+        public width: number,
+        public height: number,
+      ) {}
+      getContext() {
+        return stub;
+      }
+    },
+  );
+}
+function makeScene() {
+  const e = new NullEngine();
+  engines.push(e);
+  const s = new Scene(e);
+  s.useRightHandedSystem = true;
+  return s;
+}
+/** The document of a ship as a reducer installs it: with ids of its own. */
+function installed(prefabId: string) {
+  const snapshot = compileConstruction(
+    JSON.stringify(
+      prefabConstructionDocument(
+        prefabById(prefabId)!,
+        defaultPrefabComponentCatalog(),
+      ),
+    ),
+  );
+  let id = 0;
+  return JSON.stringify(
+    planConstructionInstance(
+      snapshot,
+      {
+        blueprintRevisionId: "b",
+        expectedBlueprintSha256: snapshot.sha256,
+        sourceDeckId: PREFAB_DECK_ID,
+        bodyRadiusM: 0.3,
+        bodyHeightM: 1.8,
+        perimeterHalfWidthM: 0,
+        partitionHalfWidthM: 0,
+        objectCollisionBindings: [],
+      },
+      () => `00000000-0000-4000-8000-${String(++id).padStart(12, "0")}`,
+    ).document,
+  );
+}
+
+/** What a guest knows of a ship after the first `n` rooms. */
+function guest(prefabId: string) {
+  const { shellJson, rooms } = splitVisitorDocument(installed(prefabId))!;
+  return {
+    rooms: rooms.length,
+    knows: (n: number) =>
+      mergeVisitorDocument(
+        shellJson,
+        JSON.parse(JSON.stringify(rooms.slice(0, n).map((r) => r.pieces))),
+      ),
+  };
+}
+
+it("a guest who sees another room gets the same ship as if it was built anew, and its outside stays", async () => {
+  serveAssets();
+  const scene = makeScene();
+  configureShipBatches(scene);
+  const ship = guest("fed.s.wren-plan"),
+    build = async (n: number) => {
+      const root = new TransformNode("ship", scene),
+        view = (await loadPrefabShipPresentation(
+          scene,
+          root,
+          ship.knows(n),
+          undefined,
+          "{}",
+          undefined,
+          true,
+        ))!;
+      return { root, view };
+    },
+    /** Every mesh with its corners, its place and whether it is shown. */
+    shape = (root: TransformNode) =>
+      root
+        .getChildMeshes()
+        .map((m) =>
+          [
+            m.name,
+            m.material?.name,
+            m.isEnabled(),
+            m.getTotalIndices(),
+            (m as Mesh).thinInstanceCount,
+            ...["position", "color", "cabinWeights"].map((kind) =>
+              Array.from(m.getVerticesData(kind) ?? []).reduce(
+                (sum, v, i) => (sum * 31 + Math.round(v * 1024) + i) % 1e9,
+                7,
+              ),
+            ),
+          ].join(),
+        )
+        .sort();
+  const { root, view } = await build(2),
+    outside = () =>
+      root
+        .getChildTransformNodes(false, (n) => n.name.endsWith(":flight"))
+        .find((n) => n.name.startsWith("authored-template:"))!,
+    before = outside(),
+    counted = () => scene.meshes.map((m) => m.name).sort();
+  const settled = () => new Promise((done) => setTimeout(done, 50));
+  let steps = 0;
+  const next = (await view.prepareRooms!(ship.knows(5), "{}", async () => {
+    steps++;
+  }))!;
+  expect(steps).toBeGreaterThan(2);
+  next.show();
+  // The model of the wall buttons comes a moment later.
+  await settled();
+  expect(outside()).toBe(before);
+  expect(before.isDisposed()).toBe(false);
+  const after = counted();
+  // Another view that is not wanted any more leaves nothing behind.
+  (await view.prepareRooms!(ship.knows(6), "{}", async () => {}))!.drop();
+  expect(counted()).toEqual(after);
+  expect(outside()).toBe(before);
+
+  const fresh = await build(5);
+  await settled();
+  expect(shape(root)).toEqual(shape(fresh.root));
+  fresh.view.dispose();
+  view.dispose();
+  expect(before.isDisposed()).toBe(true);
+}, 120_000);
+
+it("the hull seen from outside needs no more than the rooms that show there", () => {
+  const catalog = defaultPrefabComponentCatalog();
+  let same = 0;
+  for (const { id } of SHIP_PLANS) {
+    const ship = guest(id),
+      hull = (n: number) =>
+        structureOfShip(
+          readShipPrefab(JSON.parse(ship.knows(n)).prefab.document),
+          catalog,
+        ),
+      whole = hull(ship.rooms),
+      outside = outsideOfStructure(whole);
+    expect(buildStructure(outside), id).toEqual(buildStructure(whole));
+    if (
+      JSON.stringify(outsideOfStructure(hull(ship.rooms - 1))) ===
+      JSON.stringify(outside)
+    )
+      same++;
+  }
+  // All but the fighters, whose cockpit one looks into.
+  expect(same).toBeGreaterThan(SHIP_PLANS.length / 2);
+}, 120_000);

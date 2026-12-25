@@ -1,7 +1,7 @@
 /**
- * The way home that always works (#248, #422): a ship is towed to the berths of the first star system,
- * from any other one and from anywhere in it, with everybody and everything aboard. Only for ships that cannot leave by themselves
- * (`sim/ship-tow`), asked again when it comes. A hit or a shot of the ship ends it, so it never comes
+ * The way home that always works (#248, #422): a ship is towed to a berth of the nearest station that has
+ * one free (#1563), or to the free places of the first star system, with everybody and everything aboard.
+ * Only for ships that cannot leave by themselves or have no air (`sim/ship-tow`), asked again when it comes. A hit or a shot of the ship ends it, so it never comes
  * sooner than `TOW_MICROS` after a fight, and everybody who sees the ship knows that it waits.
  */
 import {
@@ -18,7 +18,10 @@ import {
 } from "@sidereal/sim/ship-tow";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
+import { hullLostItsAir } from "./compartment-pressure";
 import { shipPrefabBinding } from "./ship-logic";
+import { berthReadyFor, moorShip } from "./station-docking";
+import { distanceToStation, stationKnownTo } from "./station-near";
 import { zeroShipPilotInputs } from "./eva-docking";
 import { isShipLockedInTransit } from "./gate-hold";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -70,6 +73,7 @@ function factsOf(ctx: Context, shipId: string, systemId: string): TowFacts {
     // At home every ship that can fly is at home already.
     gate: systemId === HOME_SYSTEM || gateLeadsOut(db, systemId, owner),
     destroyed: isShipDestroyed(ctx, shipId),
+    airless: hullLostItsAir(ctx, shipId),
     pending: !!db.constructionFlightDirty.shipId.find(shipId),
     flies:
       flight.status === "ready" &&
@@ -98,7 +102,11 @@ function factsOf(ctx: Context, shipId: string, systemId: string): TowFacts {
   };
 }
 
-function heldBack(ctx: Context, shipId: string): string | undefined {
+function heldBack(
+  ctx: Context,
+  shipId: string,
+  destinationSystemId: string,
+): string | undefined {
   const systemId = shipMotionOf(ctx.db, shipId)?.systemId;
   if (!systemId) return "The ship is nowhere a tow could find it";
   if (
@@ -115,9 +123,44 @@ function heldBack(ctx: Context, shipId: string): string | undefined {
   if (isShipActivelyDocked(ctx.db, shipId)) return "Undock first";
   return shipHeldBack(ctx, shipId, {
     systemId,
-    destinationSystemId: HOME_SYSTEM,
+    destinationSystemId,
   });
 }
+
+/** Where a tow would leave the ship now: the nearest station of its system with a free berth, then one
+ * at home, then a free place in space at home. A ship that no gate leads out of goes home at once. */
+function towedTo(ctx: Context, shipId: string, from: string, gate: boolean) {
+  const { db } = ctx,
+    { owner } = db.ship.id.find(shipId)!,
+    motion = shipMotionOf(db, shipId)!,
+    may = (systemId: string) => !heldBack(ctx, shipId, systemId);
+  for (const systemId of new Set([...(gate ? [from] : []), HOME_SYSTEM])) {
+    if (!may(systemId)) continue;
+    const hosts = [...(db.stationPlanHost?.by_system.filter(systemId) ?? [])]
+      .filter((host) => stationKnownTo(db, host, owner))
+      .map((host) => ({
+        host,
+        // Another system has its own zero: there it is only the order of the stations.
+        far: distanceToStation(db, host, systemId === from ? motion : zero),
+      }))
+      .sort((a, b) => a.far - b.far);
+    for (const { host } of hosts)
+      if (berthReadyFor(ctx, host, shipId, ""))
+        return { systemId, x: host.x, y: host.y, host };
+  }
+  const place =
+    may(HOME_SYSTEM) &&
+    freeBerth(
+      db,
+      HOME_SYSTEM,
+      shipPrefabBinding(db, shipId)?.eva.radiusM,
+      owner,
+    );
+  return place
+    ? { ...place, systemId: HOME_SYSTEM, host: undefined }
+    : undefined;
+}
+const zero = { x: 0, y: 0 };
 
 /** The owner, aboard, calls the tow or sends it away again. */
 export function callShipTow(ctx: Context, { call }: { call: boolean }) {
@@ -131,9 +174,9 @@ export function callShipTow(ctx: Context, { call }: { call: boolean }) {
   }
   if (ctx.db.shipTow.shipId.find(ship.id))
     throw new SenderError("The tow is on its way");
-  const wrong =
-    heldBack(ctx, ship.id) ??
-    towRefusal(factsOf(ctx, ship.id, shipMotionOf(ctx.db, ship.id)!.systemId));
+  const from = shipMotionOf(ctx.db, ship.id)?.systemId ?? "",
+    wrong =
+      heldBack(ctx, ship.id, from) ?? towRefusal(factsOf(ctx, ship.id, from));
   if (wrong) throw new SenderError(wrong);
   ctx.db.shipTow.insert({
     shipId: ship.id,
@@ -158,27 +201,21 @@ export function stepShipTows(ctx: Context) {
       ctx.db.shipTow.shipId.delete(shipId);
       continue;
     }
-    const berth =
-      undecided || heldBack(ctx, shipId)
-        ? undefined
-        : freeBerth(
-            ctx.db,
-            HOME_SYSTEM,
-            shipPrefabBinding(ctx.db, shipId)?.eva.radiusM,
-          );
-    if (!berth) {
+    const to = undecided ? undefined : towedTo(ctx, shipId, from, facts.gate);
+    if (!to) {
       ctx.db.shipTow.shipId.update({ ...row, endsMicros: now + AGAIN_MICROS });
       continue;
     }
     ctx.db.shipTow.shipId.delete(shipId);
     zeroShipPilotInputs(ctx, shipId, "Towed");
-    relocateShip(ctx, shipId, HOME_SYSTEM, { ...berth, heading: 0 }, 0);
+    relocateShip(ctx, shipId, to.systemId, { x: to.x, y: to.y, heading: 0 }, 0);
+    if (to.host) moorShip(ctx, to.host, shipId, "");
     recordLifecycleEvent(
       ctx,
       {
         objectId: shipId,
         objectKind: "ship",
-        frameId: HOME_SYSTEM,
+        frameId: to.systemId,
         adoptAs: "active",
       },
       "object.updated",

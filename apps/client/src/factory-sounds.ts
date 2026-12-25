@@ -151,7 +151,9 @@ export function createFactorySounds() {
           known.delete(id);
           continue;
         }
-        if (at.distance > HEARD_M) continue;
+        // An uninitialised line would invent an idle-to-working transition
+        // on the first frame of an already running machine.
+        if (at.distance > HEARD_M || line.beat < 0) continue;
         for (const {
           id: machine,
           facility,

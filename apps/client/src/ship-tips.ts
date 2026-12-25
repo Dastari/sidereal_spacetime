@@ -21,6 +21,7 @@ import {
   cargoFootprintForRotation,
 } from "@sidereal/sim/cargo-containers";
 import type { ActionVerb } from "@sidereal/sim/object-actions";
+import type { StorageShortcut } from "@sidereal/sim/storage-shortcuts";
 import {
   planRectToShip,
   prefabShipObjects,
@@ -159,6 +160,8 @@ export interface ShipTipsInput {
   shipId?: string;
   /** Crates in reach, as the server disclosed them. */
   containers: readonly { id: string; name: string; placedObjectId: string }[];
+  /** What one of them does in one press, beside opening it. */
+  shortcuts?: (containerId: string) => readonly StorageShortcut[];
   /** Everything stowed, with its place on the deck. */
   cargo: readonly {
     id: string;
@@ -179,6 +182,8 @@ export interface ShipTipsInput {
     reachable: boolean;
   }>;
   machines: readonly TipObject[];
+  /** The crate in the own beam, and where its middle hangs. */
+  carried?: { id: string; name: string; x: number; y: number };
   /** Personal tractor beam tooltip offers for a ship cargo crate. */
   tractorOffers?: (crateId: string, distanceM: number) => readonly TipOffer[];
   /** The details of any object: name and the commands that need them. */
@@ -187,7 +192,7 @@ export interface ShipTipsInput {
 
 /** The commands of the details of an object, as offers beside it. */
 function detailOffers({ actions, distance = 0 }: ObjectDetailsState) {
-  return actions.flatMap(({ id, label, enabled }): TipOffer[] => {
+  return actions.flatMap(({ id, label, enabled, remote, why }): TipOffer[] => {
     const offer = (
       verb: ActionVerb,
       rest: Partial<TipOffer> = {},
@@ -210,8 +215,13 @@ function detailOffers({ actions, distance = 0 }: ObjectDetailsState) {
     if (id === "component-control") return offer("screen");
     if (id.startsWith("repair-bay:"))
       return offer("switch", { distanceM: 0, clickOnly: true });
+    // Over the ship's network only for whoever means it: the key stays with what is close by.
+    if (remote) return offer("switch", { clickOnly: true });
     if (id.startsWith("switch:") || id.startsWith(HAND_START))
-      return offer("switch");
+      return offer(
+        "switch",
+        why ? { distanceM: 0, blocked: false, refusal: why } : {},
+      );
     return [];
   });
 }
@@ -369,10 +379,29 @@ export function shipTips(input: ShipTipsInput): {
         reachM: REACH_M,
         run: { kind: "container", id: row.id },
       },
+      ...(input.shortcuts?.(row.id) ?? []).map((shortcut): TipOffer => ({
+        id: shortcut.id,
+        verb: "crate",
+        label: shortcut.label,
+        distanceM: 0,
+        reachM: REACH_M,
+        run: { kind: "storage", containerId: row.id, shortcut },
+      })),
       ...(stowed && input.tractorOffers
         ? input.tractorOffers(stowed.id, boxGapM(box, at.x, at.y))
         : []),
     ]);
+  }
+  // The picture shows only where it would land, so nothing there can be pointed at. While it
+  // hangs in the beam it is moved or let go, not opened.
+  const { carried } = input;
+  if (carried && input.tractorOffers) {
+    const id = `cargo:${carried.id}`,
+      box = boxAt(carried.x, carried.y, 0.5);
+    found.set(id, {
+      ...{ id, name: carried.name, box, part: true, held: true },
+      offers: input.tractorOffers(carried.id, boxGapM(box, at.x, at.y)),
+    });
   }
   for (const thing of [...input.machines, ...groundTips(input.ground, at)])
     found.set(thing.id, thing);
@@ -405,6 +434,9 @@ export function shipTips(input: ShipTipsInput): {
       const known = new Set(base?.offers.map((offer) => offer.id)),
         offers = [
           ...(base?.offers ?? []),
+          // The console in front of the chair is the helm too: E on it takes or
+          // leaves the helm before it switches the console off.
+          ...((!base && id === HELM_OBJECT && found.get(atHelm)?.offers) || []),
           ...detailOffers(details).filter((offer) => !known.has(offer.id)),
         ];
       const door = PREFAB_OBJECT_PREFIX + "door:";

@@ -841,7 +841,7 @@ test("a new Wren is issued with the EVA suit in its suit locker; the owner takes
   expect(FED_WREN_PIN.issueStock).toEqual([
     {
       socketKey: WREN_SUIT_LOCKER_SOCKET,
-      containerName: "EVA suit locker",
+      containerName: "Suit locker",
       kit: "eva-suit",
     },
   ]);
@@ -869,7 +869,7 @@ test("a new Wren is issued with the EVA suit in its suit locker; the owner takes
   expect(locker).toMatchObject({
     characterId: "",
     shipId,
-    name: "EVA suit locker",
+    name: "Suit locker",
     width: STOCKED_CARGO_GRID.width,
     height: STOCKED_CARGO_GRID.height,
   });

@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { massiveChunk, massiveLook } from "./massive";
+import { packCells } from "@sidereal/sim/rock-pieces";
+import { cutCells, massiveChunk, massiveLook } from "./massive";
 
 test("a carved cell opens down to a floor, and only what is left stands above the ships", () => {
   const look = massiveLook(3, 50, "iron,ice"),
@@ -39,4 +40,19 @@ test("a carved cell opens down to a floor, and only what is left stands above th
   expect(tops(true).filter((y) => y < -2).length).toBeGreaterThan(0);
   // A part that came loose has no floor: its old rock kept it.
   expect(tops(false).length).toBeLessThan(before);
+});
+
+test("a crater glows however large it is, and the part that came loose with it does not", () => {
+  const { grid } = massiveLook(3, 50, "iron").inside,
+    before = grid.solid.slice(),
+    solid = [...before.keys()].filter((k) => before[k]),
+    crater = solid.slice(200, 240),
+    part = solid.slice(0, 30),
+    now = before.slice(),
+    own = new Uint8Array(before.length);
+  for (const k of [...crater, ...part]) now[k] = 0;
+  for (const k of part) own[k] = 1;
+  const { gone, hit } = cutCells(before, now, grid, [packCells(own)]);
+  expect(gone).toHaveLength(70);
+  expect(hit).toEqual(crater);
 });

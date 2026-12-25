@@ -14,9 +14,13 @@ import {
   createSeePlayer,
   opensForPlayer,
   opensForShip,
+  openedForShip,
   staysSolid,
+  type SeeShip,
 } from "./see-player";
 import { createSight } from "./in-sight";
+import { createShipArea } from "./see-ship";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 
 let engine: NullEngine, scene: Scene, camera: ArcRotateCamera;
 let player: ReturnType<typeof createSeePlayer>;
@@ -146,7 +150,9 @@ test("a station opens for the whole ship at its berth, but never for a wall of t
   const defines = (mesh: Mesh) => String(mesh.subMeshes[0]!.materialDefines);
   expect(defines(roof)).toMatch(/#define SEE_SHIP/);
   expect(defines(own)).not.toMatch(/#define SEE_SHIP/);
-  const docked = { middle: Vector3.Zero(), radiusM: 9 },
+  const docked: SeeShip = {
+      ...{ x: 0, z: 0, way: [1, 0], half: [6, 6], floor: 0 },
+    },
     step = (ship?: typeof docked) =>
       player.update(feet, camera.globalPosition, 0.1, false, ship);
   // It takes a moment, stays without a new picture, and closes when the ship leaves.
@@ -164,4 +170,49 @@ test("a station opens for the whole ship at its berth, but never for a wall of t
   expect(seen(5)).not.toBe(roof);
   expect(seen(14)).toBe(roof);
   expect(settled()).toBeGreaterThan(0);
+});
+
+test("a hangar opens for the ship in it, never a room beside it, and nobody looks through into space", () => {
+  const plan = KEYSTONE_PLAN,
+    [x0, y0, x1, y1] = plan.rooms.find(({ id }) => id === "refit")!.rect,
+    root = new TransformNode("ship", scene);
+  root.position.set(0, 0, 0);
+  // Nose to the back wall, as wide as ships get in there.
+  root.rotation.y = Math.PI / 2;
+  const at = { x: 196, y: 38 },
+    area = createShipArea()(
+      root,
+      { centerX: 0, centerY: 0, halfExtent: 20, halfX: 10, halfY: 20 },
+      0,
+      at,
+      { plan, pose: { x: 0, y: 0, heading: 0 }, berthId: "REFIT" },
+    );
+  for (let i = 0; i < 9; i++)
+    player.update(feet, new Vector3(9, 30, 9), 0.1, false, area);
+  const inside = (x: number, y: number, padM = 0) =>
+    x > x0 - padM && x < x1 + padM && y > y0 - padM && y < y1 + padM;
+  for (const beta of [0.5, 0.85, 1.15])
+    for (let turn = 0; turn < 8; turn++) {
+      const a = (turn * Math.PI) / 4,
+        eye = new Vector3(
+          Math.cos(a) * Math.sin(beta) * 60,
+          Math.cos(beta) * 60,
+          Math.sin(a) * Math.sin(beta) * 60,
+        );
+      // Every place of the floor in and round the hangar.
+      for (let x = x0 - 12; x < x1 + 12; x += 1.5)
+        for (let y = y0 - 12; y < y1 + 12; y += 1.5) {
+          const way = new Vector3(x - at.x, 0, at.y - y).subtract(eye),
+            long = way.length(),
+            to = openedForShip(scene, eye, way.scale(1 / long));
+          if (Math.abs(x - at.x) < 20 && Math.abs(y - at.y) < 10)
+            expect(to, `the ship at ${x}, ${y}`).toBeGreaterThan(0);
+          if (!to) continue;
+          // Where the opening ends one is in the hangar: over its floor or at the ship.
+          const end = eye.add(way.scale(to / long));
+          expect(inside(end.x + at.x, at.y - end.z), `${x}, ${y}`).toBe(true);
+          // The floor itself is never opened.
+          expect(end.y).toBeGreaterThan(0.5);
+        }
+    }
 });

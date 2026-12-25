@@ -1,8 +1,11 @@
 import {
   definitionResolver,
   automaticStorage,
+  CARRY_LIMIT,
   firstInventoryPlacement,
+  PAYLOAD_LIMIT,
   validateInventory,
+  INVENTORY_LIMITS,
   type GridContainer,
   type GridDefinition,
   type GridDefinitions,
@@ -13,6 +16,7 @@ import {
   fitDefinitionInSlot,
   isSuitLockerKind,
   planSlotPolicyStock,
+  placeRefusal,
   validateContainerAgainstSlotPolicy,
   type ContainerSlotPolicy,
 } from "./inventory-slot-policy";
@@ -25,13 +29,11 @@ import {
 import { inside } from "./layout-geometry";
 
 /** First shared-storage slice: complete bounded working set, never truncated.
- * The authority adapter supplies carried inventory + complete selected root trees.
- * A 14x14 grid does not override the current inventory solver's item-work limit.
- * A full rack of 40 missiles, a crate and a full pack fit in it. */
+ * The authority adapter supplies carried inventory + complete selected root trees. */
 export const SCOPED_INVENTORY_LIMITS = Object.freeze({
-  items: 192,
-  containers: 152,
-  definitions: 256,
+  ...INVENTORY_LIMITS,
+  // One for each item when every item names its own pinned definition.
+  definitions: INVENTORY_LIMITS.items,
   grants: 64,
   receipts: 256,
   depth: 6,
@@ -682,16 +684,24 @@ export function planScopedInventoryTransfer(
         state.character.pocketsId,
         state.character.carryLimitKg,
       );
-    } catch {
+    } catch (error) {
       throw new Reject(
         "inventory-invalid",
-        "Transfer violates placement, nesting, payload or carry limits",
+        {
+          [PAYLOAD_LIMIT]: `Too heavy: this storage holds at most ${destination.maxMassKg} kg`,
+          [CARRY_LIMIT]: "Too heavy to carry",
+        }[(error as Error).message] ??
+          "Transfer violates placement, nesting, payload or carry limits",
       );
     }
     const resolveDef = definitionResolver(definitions);
     const parentItemIds = new Set(
       state.containers.filter((c) => c.parentItemId).map((c) => c.parentItemId),
     );
+    const closed =
+      destination.slotPolicy &&
+      placeRefusal(destination.slotPolicy, request.x, request.y);
+    if (closed) throw new Reject("slot-incompatible", closed);
     for (const target of new Set([source, destination])) {
       if (!target.slotPolicy) continue;
       const check = validateContainerAgainstSlotPolicy(
