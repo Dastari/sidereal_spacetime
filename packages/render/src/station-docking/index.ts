@@ -70,7 +70,7 @@ import {
 } from "./berth-kit";
 import { createChannel } from "./channel";
 import { createStationCargo, type StationCargoRow } from "./cargo";
-import { createPad, type PadNow } from "./pad";
+import { bayLeft, createPad, type PadNow } from "./pad";
 import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
 import { createStationGuns } from "./guns";
 import { createHatch, type HatchNow } from "./hatch";
@@ -182,6 +182,12 @@ export function shipsUnderRoof(
   return stowed;
 }
 
+/** 1, or less while the bay goes out of the picture of a viewer aboard a ship on its way down. */
+function leftForAboard({ landed, pads }: StationDockingState) {
+  const own = landed?.find(({ aboard }) => aboard),
+    pad = own && pads?.find(({ berthId }) => berthId === own.berthId);
+  return pad ? bayLeft(pad.motion.hatch) : 1;
+}
 /** While everything above the hangar goes, the opening grows to this (m). */
 const ALL_OPEN_M = 70;
 const HANGARS = new WeakMap<StationPlan, Map<string, ReadonlySet<string>>>();
@@ -194,7 +200,7 @@ export function landingPadSeen(state: StationDockingState | undefined):
       liftM: number;
       /** So much more than their ship is open to them (m). */
       openM: number;
-      hangar: { room: string; liftM: number; alone: boolean };
+      hangar: { room: string; liftM: number; alone: boolean; dark: boolean };
       /** For somebody aboard under the shut hatch: the hangar is all there is. */
       inside?: StationInside;
     }
@@ -217,7 +223,7 @@ export function landingPadSeen(state: StationDockingState | undefined):
   return {
     liftM,
     openM: own ? (1 - pad.motion.hatch) * ALL_OPEN_M : 0,
-    hangar: { room, liftM, alone },
+    hangar: { room, liftM, alone, dark: leftForAboard(state) < 0.7 },
     inside: station ? { station, visible, open: NOTHING } : undefined,
   };
 }
@@ -782,7 +788,8 @@ function createStation(
       const phases = new Map(
           state.hatches?.map(({ berthId, phase }) => [berthId, phase]),
         ),
-        dt = clock === undefined ? Infinity : Math.max(0, seconds - clock);
+        dt = clock === undefined ? Infinity : Math.max(0, seconds - clock),
+        left = leftForAboard(state);
       clock = seconds;
       for (const light of lights) {
         if (light.kind === "hatch") {
@@ -815,7 +822,7 @@ function createStation(
           (light.kind === "steady" &&
             !!light.mouth &&
             !!state.floorSeen?.(light.mouth));
-        glow.set(light.quad, color, seen ? level * light.gain : 0);
+        glow.set(light.quad, color, seen ? level * light.gain * left : 0);
       }
       // The field of a hangar opens round engines that are longer than the room (#1305).
       // From space a ship at rest is not drawn (`shipsUnderRoof`), and its field is whole.
@@ -895,6 +902,9 @@ function createStation(
             seconds,
             state.floorSeen?.(berth.room) ?? false,
             reduced,
+            state.landed?.some((s) => s.aboard && s.berthId === berth.id)
+              ? left
+              : 1,
           )
         )
           changed = true;

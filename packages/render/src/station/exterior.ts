@@ -612,7 +612,7 @@ function* buildExterior(
     bays,
     /** Rooms under landing pads, and whether one is all there is to see. */
     hangars: new Map<string, StationRoomView>(),
-    alone: undefined as boolean | undefined,
+    dark: undefined as boolean | undefined,
     seen: new Set<string>() as ReadonlySet<string>,
     center,
     radius: Math.max(
@@ -633,6 +633,8 @@ export interface StationHangarSeen {
   liftM: number;
   /** The hatch is shut over the viewer: nothing else of the station is drawn. */
   alone: boolean;
+  /** It shuts: the soft light of all the other lamps is out. */
+  dark: boolean;
 }
 /** The part of `createRemoteCrew` that is used here. */
 export type StationCrew = Pick<
@@ -862,11 +864,11 @@ export function createStationExteriors(
         node.setEnabled(id === hangar?.room);
         changed = true;
       }
-    if (built.alone !== hangar?.alone) {
-      built.alone = hangar?.alone;
+    if (built.dark !== hangar?.dark) {
+      built.dark = hangar?.dark;
       built.light(
         openRoofs.get(stationId),
-        hangar?.alone ? rooms.get(hangar.room) : undefined,
+        hangar?.dark ? rooms.get(hangar.room) : undefined,
       );
       changed = true;
     }

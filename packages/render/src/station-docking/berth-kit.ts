@@ -23,6 +23,7 @@ import {
   STATION_OUTSIDE_ROW,
 } from "../station/materials";
 import type { StationKit } from "../station-kit/kit-file";
+import { fadeableMaterial } from "../station/fade";
 
 const { porchDepthM: PORCH_M, porchHalfM: PORCH_HALF_M } = STATION_DOCKING;
 /** Half the frame that stands at the mouth of a porch. */
@@ -203,6 +204,8 @@ export const doorLeaf =
 
 export interface BerthPart {
   readonly node: TransformNode;
+  /** 1 whole, 0 gone; for every copy of this part. */
+  fade(left: number): void;
   dispose(): void;
 }
 export interface BerthRow {
@@ -218,6 +221,7 @@ export function createBerthKit(
   factionId?: string,
 ) {
   const materials = createStationMaterials(scene, plan, [], factionId);
+  fadeableMaterial(materials.solid);
   interface Source {
     meshes: Mesh[];
     uses: number;
@@ -294,6 +298,9 @@ export function createBerthKit(
       });
       return {
         node,
+        fade(left) {
+          for (const mesh of from.meshes) mesh.visibility = left;
+        },
         dispose() {
           for (const copy of copies) copy.dispose();
           node.dispose();

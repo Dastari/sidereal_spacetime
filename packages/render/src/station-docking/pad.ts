@@ -26,6 +26,10 @@ export interface PadNow {
   /** Seen from the hangar below: nothing of the bay, only the plate under the ship. */
   below: boolean;
 }
+/** How much of the bay a viewer aboard still sees while the hatch shuts over them: the leaves come a
+ * part of the way, and then all of it goes, so that their own ship is never covered. */
+export const bayLeft = (hatch: number) =>
+  Math.max(0, Math.min(1, (hatch - 0.25) / 0.4));
 
 /** The leaves lie under the foot of the rim and slide out under the floor of the bay. */
 const LEAF_TOP_M = -2.05,
@@ -75,6 +79,8 @@ export function createPad(
   opensForShip(above);
   leaves[1]!.rotation.y = Math.PI;
   const parts: BerthPart[] = [];
+  /** The rim and the leaves, which the viewer looks through. */
+  const lid = () => parts.slice(0, 3);
   // The rim: walls down to the leaves, and marks round the opening.
   parts.push(
     kit.part(
@@ -218,6 +224,8 @@ export function createPad(
       seconds: number,
       seen: boolean,
       still: boolean,
+      /** `bayLeft` for who is aboard the ship on it, else 1. */
+      left = 1,
     ) {
       const { down } = now.motion;
       // A ship that has asked for the pad sees the leaves open; one that has left sees them shut.
@@ -234,7 +242,7 @@ export function createPad(
         PAD.topM - travel + LIE_M,
       );
       const on = {
-          above: seen && !now.below,
+          above: seen && !now.below && left > 0,
           plate: (seen || now.below) && (hatch > 0.001 || down > 0),
           leaves: hatch < 0.999,
         },
@@ -244,8 +252,9 @@ export function createPad(
       for (let i = 0; i < 4; i++) {
         const color = moving || down > 0 ? AMBER : GREEN;
         plateGlow.set(i, now.below && !moving ? GREEN : color, level);
-        rimGlow.set(i, color, level);
+        rimGlow.set(i, color, level * left);
       }
+      for (const part of lid()) part.fade(left);
       plateGlow.flush();
       rimGlow.flush();
       if (key === shown) return false;
