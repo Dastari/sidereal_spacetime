@@ -83,6 +83,8 @@ export interface MachineService {
   readonly needKw: number;
   readonly gotKw?: number;
   readonly connected?: boolean;
+  /** Aboard a ship nothing is unplugged: the ship itself gives none. */
+  readonly aboard?: boolean;
 }
 export interface MachineOrder {
   readonly batches: number;
@@ -309,7 +311,7 @@ export function machineView(s: MachineSnapshot): MachineView {
     needKw: number,
     gotKw?: number,
     connected?: boolean,
-  ) => (needKw ? [{ kind, needKw, gotKw, connected }] : []);
+  ) => (needKw ? [{ kind, needKw, gotKw, connected, aboard: s.aboard }] : []);
   const output = plant.output[product.id] ?? 0;
   const held = total(plant.output);
   const running = !!plant.job;

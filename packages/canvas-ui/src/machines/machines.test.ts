@@ -171,6 +171,13 @@ test("shortages give the need, the supply and the fix", () => {
   b.supply.coolingKj = 0;
   b.tick();
   expect(b.view().state).toBe("cooling");
+  // Nor a pipe to lay: its pump or its radiator has stopped.
+  expect(
+    b.view({
+      aboard: true,
+      taps: { power: true, coolant: false, fuel: true },
+    }).stop?.title,
+  ).toBe("The ship is not cooling its machines");
   b.supply.coolingKj = 42;
   b.supply.fuelKj = 0;
   b.tick();

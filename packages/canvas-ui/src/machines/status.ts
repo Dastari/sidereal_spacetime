@@ -218,10 +218,18 @@ export const SHIP_POWER_STOP: MachineStop = {
   advice:
     "Machines do not run on the battery. They carry on by themselves when a reactor runs or the ship is docked.",
 };
+/** The lines lie in the floor: what stops is the pump or the radiator of the ship. */
+const SHIP_COOLING_STOP: MachineStop = {
+  tone: "danger",
+  title: "The ship is not cooling its machines",
+  advice: "Check that its coolant pump runs and its radiator is whole.",
+};
 function shortage(v: MachineView, kind: MachineService["kind"]): MachineStop {
   if (kind === "power" && v.aboard) return SHIP_POWER_STOP;
   const words = SHORTAGE[kind];
   const s = v.services.find((x) => x.kind === kind);
+  if (kind === "cooling" && v.aboard && s?.connected === false)
+    return SHIP_COOLING_STOP;
   if (s?.connected === false)
     return { tone: "danger", title: words.off, advice: words.connect };
   const gets =
