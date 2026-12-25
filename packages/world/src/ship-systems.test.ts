@@ -17,7 +17,11 @@ vi.mock("./shared-world-views", () => ({
   visibleShipMotion: () => access.visible.map((shipId) => ({ shipId })),
   visibleShipIds: () => access.visible,
 }));
-import { PREFAB_SHIPS, SHIP_PLANS, prefabById } from "@sidereal/content/prefabs";
+import {
+  PREFAB_SHIPS,
+  SHIP_PLANS,
+  prefabById,
+} from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { compilePrefabShipSystems } from "@sidereal/sim/prefab-ship-systems";
 import {
