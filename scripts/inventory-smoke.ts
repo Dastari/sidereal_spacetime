@@ -223,7 +223,11 @@ export async function inventorySmoke(
   // container revisions and item identity.
   await a.reducers.claimInputControl({});
   // The suit locker and the cold store have places of their own and refuse the rest.
-  const storage = prefabCargoSockets(STARTER_PREFAB, 0, STARTER_CATALOG);
+  // The way to the place at the fuel tank goes round the first crate, which the route of this
+  // walk does not know; first-crate.test.ts looks after that way in every ship.
+  const storage = prefabCargoSockets(STARTER_PREFAB, 0, STARTER_CATALOG).filter(
+    (s) => !s.mountId,
+  );
   const sockets = storage.filter((s) => !FITTED_STORAGE[s.designId]);
   const coldStore = storage.find((s) => s.designId === "cabin.cold-store")!;
   assert(sockets.length >= 1 && coldStore, "starter ship has storage sockets");
