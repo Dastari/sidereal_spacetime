@@ -585,6 +585,7 @@ export default function App({
   const combatInputRef = useRef<ReturnType<typeof createCombatInput> | null>(
     null,
   );
+  const [rejoinTry, setRejoinTry] = useState(0);
   const rejoinInFlight = useRef<{
     conn: DbConnection;
     connectionId: string;
@@ -1906,13 +1907,16 @@ export default function App({
           connection.current === c &&
           connectionEpoch.current === epoch &&
           c.isActive
-        )
+        ) {
           setError(String(e));
+          // Nothing else asks again: without this the character stays outside.
+          setTimeout(() => setRejoinTry((n) => n + 1), 2_000);
+        }
       })
       .finally(() => {
         if (rejoinInFlight.current === entry) rejoinInFlight.current = null;
       });
-  }, [actor?.connected, actor?.id, ready, c]);
+  }, [actor?.connected, actor?.id, ready, c, rejoinTry]);
   // Prefab ships: inspect placed objects from the visited document (owner: full stats and live
   // power/throttle; accepted passenger: what is visibly installed only).
   const prefabShip = useMemo(
