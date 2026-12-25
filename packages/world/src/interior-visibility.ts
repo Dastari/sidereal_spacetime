@@ -18,7 +18,7 @@ import { t, type InferSchema, type ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import type { ConstructionDocument } from "@sidereal/content/construction";
 import {
-  readShipPrefab,
+  sharedShipPrefab,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
@@ -255,8 +255,9 @@ function compileEntryForDeck(
           parsed.prefab.document
         ) {
           try {
-            const prefabDoc: ShipPrefabDocumentV1 = readShipPrefab(
+            const prefabDoc: ShipPrefabDocumentV1 = sharedShipPrefab(
               parsed.prefab.document,
+              String(parsed.prefab.catalog),
             );
             if (typeof parsed.prefab.catalog === "string") {
               try {

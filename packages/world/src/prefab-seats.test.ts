@@ -50,6 +50,7 @@ import {
   releaseConstructionSeat,
   ownConstructionSeat,
 } from "./construction-interactions";
+import { shipSeatsOf } from "./seat-reach";
 
 function store(key = "id", indices: Record<string, string> = {}) {
   const rows: any[] = [];
@@ -495,4 +496,21 @@ test("current source revision and access are rechecked; obstructed disconnect ex
     }),
   ).toThrow();
   expect(f.db.couchSeat.rows).toHaveLength(0);
+});
+
+test("twenty ships in use at the same time keep their places at hand", () => {
+  const documentJson = JSON.stringify(
+      prefabConstructionDocument(
+        prefabById("fed.s.wren")!,
+        defaultPrefabComponentCatalog(),
+      ),
+    ),
+    ships = Array.from({ length: 20 }, (_, i) => ({
+      id: `s${i}`,
+      documentJson,
+    })),
+    seats = () => ships.map((ship) => shipSeatsOf({ db: {} }, ship));
+  const first = seats();
+  expect(first[0]!.length).toBeGreaterThan(0);
+  for (const [i, places] of seats().entries()) expect(places).toBe(first[i]);
 });
