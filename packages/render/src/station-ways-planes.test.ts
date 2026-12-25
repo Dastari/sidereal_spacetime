@@ -241,6 +241,7 @@ it.each(places)(
       `flicker: ${id}`,
       [
         ...CODE,
+        JSON.stringify([deck, x, y, reachM, shaft]),
         ...SIDES.map((side) => {
           const all = createHash("sha256");
           for (const input of drawn(side).flatMap(meshInputs))
