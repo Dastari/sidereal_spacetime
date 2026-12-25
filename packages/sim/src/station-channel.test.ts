@@ -19,6 +19,7 @@ import {
   channelStand,
   channelUnderDoor,
   channelState,
+  enginesInMouth,
   shipsOverChannel,
   stationChannel,
   type ChannelShip,
@@ -413,3 +414,23 @@ it.each(bays.map((berth) => [berth.id, berth] as const))(
     expect(over).toEqual([]);
   },
 );
+
+it("knows which engines stand in the field of the mouth, and where (#1305)", () => {
+  const mouth = (name: string) => {
+    const { berth, pose, model } = cases.find((c) => c.name === name)!;
+    return {
+      engines: enginesInMouth(plan, berth, { pose, model }),
+      frame: berthFrame(plan, berth),
+      pose,
+      model,
+    };
+  };
+  // Engines XL of the longest ship reach out of the refit bay; a small ship stands wholly inside.
+  const maw = mouth("rj.l.maw-plan in REFIT");
+  expect(maw.engines).toHaveLength(5);
+  for (const { u, upM, halfWidthM, halfHeightM } of maw.engines) {
+    expect(Math.abs(u) + halfWidthM).toBeLessThan(14);
+    expect(upM - halfHeightM).toBeGreaterThan(-0.6);
+  }
+  expect(mouth("rj.s.jackal-plan in REFIT").engines).toEqual([]);
+});
