@@ -288,6 +288,7 @@ import type { AbilitySeat } from "@sidereal/content/progression";
 import {
   abilityOnKey,
   drawHelmAbilities,
+  hasHelmAbilities,
   drawSkillNote,
   SKILL_NOTE_H,
 } from "./ability-bar";
@@ -2738,7 +2739,13 @@ export function createGameUI(
         );
       }
       let noteAt: Rect | undefined;
-      if (state.skillNote && !talk && !menu) {
+      // At the helm it stands above the row of skills, once that is drawn.
+      const besideSkills =
+        !!helm &&
+        !!state.shipHud &&
+        !inventory?.isOpen() &&
+        hasHelmAbilities(abilities());
+      if (state.skillNote && !talk && !menu && !besideSkills) {
         // Above the action bar, and above whatever stands there already.
         let bottom = bar.y - 6;
         const left = Math.max(12, bar.x),
