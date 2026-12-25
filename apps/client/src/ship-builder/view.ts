@@ -81,6 +81,8 @@ export interface PartOffer {
   readonly left: number;
   /** That many of them wait for this player already, and cost nothing. */
   readonly own?: number;
+  /** Where it is sold cheapest: "Power and cooling". */
+  readonly shop?: string;
   /** When a ship brings more: "in 2 h 10 min". */
   readonly again?: string;
 }

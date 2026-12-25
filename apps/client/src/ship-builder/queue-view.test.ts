@@ -102,6 +102,22 @@ describe("Ship Hall build queue UI states (#986)", () => {
     expect(removedLocker?.after).not.toBe("Its material");
   });
 
+  it("names the shop that has a missing part ready-made, until the player owns one", () => {
+    const design = designWithSecondBunk(),
+      offer = () => ({ price: 1030, left: 2, shop: "Ship Hall" });
+    const first = (sources = {}) =>
+      queueConfirmView(design, { materialSources: sources }, undefined, offer)
+        .lines[0]!;
+    expect(first()).toEqual({
+      label: expect.stringMatching(
+        /^Sold ready-made: .*bunk.* \(Ship Hall\)$/i,
+      ),
+      price: "1,030 cr",
+    });
+    const owned = { station: 1, crates: 0, inventory: 0 };
+    expect(first({ "part.crew-bunk.sm": owned }).price).toBe("need 1, have 1");
+  });
+
   it("running: shows now, next, time left, drones at work, Cancel, and active repair-drone flights", () => {
     const q = baseQueue();
     const cancel = vi.fn();

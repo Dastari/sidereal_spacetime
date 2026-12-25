@@ -460,7 +460,7 @@ export function openShipBuilder(
           }).order;
         }
         if (isQueueMode()) {
-          const confirm = queueConfirmView(design, ship, host.own);
+          const confirm = queueConfirmView(design, ship, host.own, prices.part);
           return {
             heading: "Materials",
             prices: confirm.lines,
@@ -527,7 +527,7 @@ export function openShipBuilder(
   const review = createDesignerReview(bench.ui);
   function drawReview() {
     if (isQueueMode()) {
-      const confirm = queueConfirmView(design, ship, host.own);
+      const confirm = queueConfirmView(design, ship, host.own, prices.part);
       review.draw({
         ...confirm.reviewPatch,
         changes: order.changes,
