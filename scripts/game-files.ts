@@ -45,7 +45,7 @@ export function gameFiles(parts: Parts, names: readonly string[]) {
 const SAMPLES =
   /\/canvas-ui\/src\/(?:[\w-]+\/)*(?:[\w-]+-)?gallery(?!-(?:window|page)\.ts)[\w-]*\.ts$/;
 /** Sample pages that every player would download with these files. */
-export function samplesIn(parts: Parts, files: readonly string[]) {
+function samplesIn(parts: Parts, files: readonly string[]) {
   const all = new Set([...firstFiles(parts), ...files.map((f) => f.slice(1))]);
   return parts
     .filter(({ fileName }) => all.has(fileName))
