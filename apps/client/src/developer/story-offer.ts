@@ -79,9 +79,20 @@ export function offerQuest(
       text,
       go: "end",
     }),
-    open = at.filter(
-      (go) =>
-        talk.nodes[go]!.choices.length + asks.length <= RULE_LIMITS.choices,
+    // Whoever comes back with it hears of it first, so a nearly full page needs only the question.
+    opens = talk.entries.length < RULE_LIMITS.entries,
+    room = (go: string) =>
+      RULE_LIMITS.choices - (talk.nodes[go]?.choices.length ?? 0),
+    fits = (go: string) =>
+      !!talk.nodes[go] && room(go) >= (opens ? 1 : asks.length),
+    // From a full page it is asked one question further on.
+    open = at.flatMap((go) =>
+      fits(go)
+        ? [go]
+        : (talk.nodes[go]?.choices
+            .filter((c) => c.kind === "ask" && fits(c.go))
+            .slice(0, 1)
+            .map((c) => c.go) ?? []),
     );
   if (
     !back ||
@@ -138,15 +149,13 @@ export function offerQuest(
   const first = talk.entries.findIndex(({ when }) => !isGuard(when));
   return {
     ...talk,
-    // Whoever comes back with it hears of it first.
-    entries:
-      talk.entries.length < RULE_LIMITS.entries
-        ? [
-            ...talk.entries.slice(0, first),
-            { when: state("ready"), go: page("back") },
-            ...talk.entries.slice(first),
-          ]
-        : talk.entries,
+    entries: opens
+      ? [
+          ...talk.entries.slice(0, first),
+          { when: state("ready"), go: page("back") },
+          ...talk.entries.slice(first),
+        ]
+      : talk.entries,
     nodes: {
       ...Object.fromEntries(
         Object.entries(talk.nodes).map(([key, node]) => [
@@ -157,7 +166,7 @@ export function offerQuest(
                 // The goodbye stays the last answer.
                 choices: [
                   ...node.choices.filter((c) => c.kind !== "leave"),
-                  ...asks,
+                  ...asks.slice(0, room(key)),
                   ...node.choices.filter((c) => c.kind === "leave"),
                 ],
               }

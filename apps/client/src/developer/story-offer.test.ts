@@ -38,6 +38,13 @@ test.each([
     }).filter((issue) => issue.id === "lost-crate");
   expect(issues(talk)).not.toEqual([]);
   expect(issues(next)).toEqual([]);
+  // A stranger can ask for it at once, or one question further on where the first page is full.
+  const home = next.nodes[talk.entries.at(-1)!.go]!.choices;
+  expect(
+    [...home, ...home.flatMap((c) => next.nodes[c.go]?.choices ?? [])].map(
+      (c) => c.id,
+    ),
+  ).toContain("lost-crate-ask");
   // What was there before stays, and the goodbye stays the last answer.
   for (const [id, node] of Object.entries(talk.nodes)) {
     expect(next.nodes[id]!.choices).toEqual(
