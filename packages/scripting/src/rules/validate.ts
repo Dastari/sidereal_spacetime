@@ -2,6 +2,7 @@
 import type { Behaviour, BehaviourRule } from "./behaviour";
 import {
   CHOICE_KINDS,
+  CUES,
   HINTS,
   MOODS,
   TALK_END,
@@ -269,7 +270,12 @@ export function behaviourIssues(v: unknown, knows: KnowsId): RuleIssue[] {
 export function dialogueIssues(v: unknown, knows: KnowsId): RuleIssue[] {
   const check = new RuleCheck(knows);
   if (!isRow(v)) return [{ path: "", message: "Not a dialogue" }];
-  check.only(v, ["name", "about", "off", "people", "entries", "nodes"], "");
+  check.only(
+    v,
+    ["name", "about", "off", "music", "people", "entries", "nodes"],
+    "",
+  );
+  check.music(v.music, "music");
   check.text(v.name, "name", 80);
   if (v.about !== undefined) check.text(v.about, "about", 400);
   if (v.off !== undefined && typeof v.off !== "boolean")
@@ -327,13 +333,14 @@ export function dialogueIssues(v: unknown, knows: KnowsId): RuleIssue[] {
     }
     check.only(
       node,
-      ["text", "mood", "quest", "do", "choices", "editor"],
+      ["text", "mood", "cue", "quest", "do", "choices", "editor"],
       path,
     );
     if (node.quest !== undefined && !knows("quest", node.quest as string))
       check.add(`${path}.quest`, "Unknown quest");
     check.line(node.text, `${path}.text`);
     check.oneOf(node.mood, MOODS, `${path}.mood`, true);
+    check.oneOf(node.cue, CUES, `${path}.cue`, true);
     check.actions(node.do, `${path}.do`, "request");
     check.noShop(node.do, `${path}.do`);
     check.editor(node.editor, `${path}.editor`);
@@ -484,6 +491,7 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
         "hidden",
         "editor",
         target,
+        ...(target === "leads" ? ["needs"] : []),
         ...(counts ? ["count"] : []),
         ...(deed ? ["deed", "place"] : []),
         ...(s.kind === "visit" ? ["seconds"] : []),
@@ -497,6 +505,7 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
     check.oneOf(s.kind, QUEST_STEPS, `${at}.kind`);
     check.text(s.text, `${at}.text`, RULE_LIMITS.choiceLength);
     check.condition(s.when, `${at}.when`);
+    check.condition(s.needs, `${at}.needs`);
     check.music(s.music, `${at}.music`);
     check.actions(s.do, `${at}.do`, "request");
     check.noShop(s.do, `${at}.do`);

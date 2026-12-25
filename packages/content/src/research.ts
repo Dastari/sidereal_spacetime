@@ -5,6 +5,7 @@
  */
 import type { Bill } from "./industry-core";
 import { inventoryDefinition } from "./inventory";
+import { rollModel } from "./roll-models";
 
 /** The desk in the furniture of a station, and the room it stands in. */
 export const RESEARCH_ROOM = "library";
@@ -78,6 +79,12 @@ export const canStudy = (definitionId: string) =>
 /** The level a new piece gets from who makes it. */
 export const madeLevel = (level: number) =>
   Math.max(1, Math.min(MADE_LEVEL_MOST, level));
+/** The same for one set. Its weight has a lowest level, so a piece can be above its maker. */
+export const setLevel = (b: Blueprint, level: number) =>
+  Math.max(
+    madeLevel(level),
+    ...b.pieces.map((p) => rollModel(p.definitionId)?.firstLevel ?? 1),
+  );
 /** "4 alloy sheets, 1 wiring": what a bill asks for, by name. */
 export const billNames = (bill: Bill) =>
   Object.entries(bill).map(([id, units]) => ({

@@ -1499,12 +1499,12 @@ export function carriedInventoryRevisions(ctx: ReadContext) {
   const containers = [
     ...ctx.db.inventoryContainerScope.by_character.filter(actor.id),
   ].filter((c) => c.rootKind === "character" && c.lifecycle === "active");
-  if (containers.length > 152) return [];
+  if (containers.length > SCOPED_INVENTORY_LIMITS.containers) return [];
   const rootIds = new Set(containers.map((c) => c.rootContainerId));
   const items = [
     ...ctx.db.inventoryItemMembership.by_character.filter(actor.id),
   ].filter((i) => rootIds.has(i.rootContainerId));
-  if (items.length > 128) return [];
+  if (items.length > SCOPED_INVENTORY_LIMITS.items) return [];
   return [
     ...containers.map((c) => ({
       id: c.containerId,

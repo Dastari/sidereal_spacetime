@@ -119,6 +119,7 @@ const JOBS: Readonly<Record<string, readonly [role: string, trade: NpcTrade]>> =
     "zenith-bar": ["Bartender", "bar"],
     [FREIGHT_SHOP_ID]: ["Freight clerk", "freight"],
     "orion-quartermaster": ["Quartermaster", "crest"],
+    "outpost-trader": ["Trader", "goods"],
   };
 /** Whether a name comes from the sourced lists: nobody makes one up. */
 export function isSourcedName(name: string) {

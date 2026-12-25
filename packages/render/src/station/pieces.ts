@@ -540,6 +540,8 @@ const roof: StationPiece<{
   clear?: readonly StationRect[];
   /** Where something stands on the roof: bare deck. */
   taken?: readonly StationRect[];
+  /** Small parts on the plates too (`StationPlan.detailedOutside`). */
+  busy?: boolean;
 }> = (sink, { w, d, bay }) => {
   sink.box("metal", [0, 0, -0.6], [w, d, 0], { skip: "d", shade: 0.55 });
   const inset = Math.min(1, w / 8, d / 8);

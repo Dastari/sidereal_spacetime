@@ -635,7 +635,7 @@ it("atomically equips all four EVA items from Wren's locker (including backpack 
   // Wren r8/r9 ships with an EVA suit locker stocked at its wall-locker socket.
   const shipId = f.db.character.id.find(s.characterId).shipId as string;
   const locker = f.db.inventoryContainer.rows.find(
-    (c: Row) => c.shipId === shipId && c.name === "EVA suit locker",
+    (c: Row) => c.shipId === shipId && c.name === "Suit locker",
   );
   expect(locker).toBeDefined();
   const lockerScope = f.db.inventoryContainerScope.containerId.find(locker.id);

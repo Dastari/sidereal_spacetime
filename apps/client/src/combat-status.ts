@@ -6,26 +6,54 @@ import { weaponDefinitionOf } from "@sidereal/content/item-presentation";
 export interface OwnCombatAction {
   definitionId: string;
   reloadSequence: bigint;
+  reloadUntilMicros: bigint;
+}
+export interface HeldWeapon {
+  itemId: string;
+  definitionId: string;
+  energy: number;
 }
 
 /**
- * Presentation-only reload timer: a new accepted reload (reloadSequence change) shows "Reloading"
- * for the weapon's reload time. The server refuses fire until its own reload time; this only labels
- * the HUD. The first sequence seen is a baseline.
+ * The reload that runs now, in page time. A new accepted reload (`reloadSequence` changes) takes as
+ * long as this very gun needs, with its roll; the server refuses fire until its own time is over.
+ * Half Load ends one early: its end moves and its number stays. The first number seen is a baseline.
  */
-export function trackReload(
-  action: OwnCombatAction | undefined,
-  until: { current: number },
-  seen: { current: bigint | undefined },
-  now = performance.now(),
-) {
-  if (!action) return;
-  if (seen.current !== undefined && action.reloadSequence !== seen.current)
-    until.current =
-      now +
-      (weaponDefinitionOf({ definitionId: action.definitionId })?.reloadMs ??
-        0);
-  seen.current = action.reloadSequence;
+export function createReloadClock() {
+  let seen: OwnCombatAction | undefined,
+    last: HeldWeapon | undefined,
+    running: { from: number; startedAt: number; until: number } | undefined;
+  return {
+    read(
+      action: OwnCombatAction | undefined,
+      weapon: HeldWeapon | undefined,
+      now = performance.now(),
+    ) {
+      if (action) {
+        if (seen && action.reloadSequence !== seen.reloadSequence) {
+          const held =
+            weapon?.definitionId === action.definitionId ? weapon : undefined;
+          const ms = weaponDefinitionOf({
+            id: held?.itemId,
+            definitionId: action.definitionId,
+          })?.reloadMs;
+          running = {
+            from: held && last?.itemId === held.itemId ? last.energy : 0,
+            startedAt: now,
+            until: now + (ms ?? 0),
+          };
+        } else if (seen && action.reloadUntilMicros < seen.reloadUntilMicros)
+          running = undefined;
+        seen = action;
+      }
+      last = weapon;
+      return this.now(now) && action?.definitionId === weapon?.definitionId
+        ? running
+        : undefined;
+    },
+    /** Whether the hands are busy with it. */
+    now: (now = performance.now()) => !!running && running.until > now,
+  };
 }
 
 /**
@@ -35,9 +63,6 @@ export function trackReload(
 export function combatNote(
   weaponDefinitionId: string | undefined,
   held: InventoryDefinition | undefined,
-  action: OwnCombatAction | undefined,
-  reloadingUntil: number,
-  now = performance.now(),
   /** The weapon instance, so its pinned revision (X-2) names mode and reach. */
   weaponItemId?: string,
 ): string | undefined {
@@ -46,8 +71,6 @@ export function combatNote(
       id: weaponItemId,
       definitionId: weaponDefinitionId,
     });
-    if (reloadingUntil > now && action?.definitionId === weaponDefinitionId)
-      return "Reloading…";
     if (weapon?.mode === "thrown")
       return "Throw · lands at the aim · area damage";
     if (weapon?.mode === "melee")

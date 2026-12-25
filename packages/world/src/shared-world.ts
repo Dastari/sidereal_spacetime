@@ -18,6 +18,7 @@ import {
   shipPlacesIn,
   type ShipMotionRow,
 } from "./ship-motion";
+import { distanceToStation, stationKnownTo } from "./station-near";
 export type SystemRow = Infer<typeof tables.worldSystem.rowType>;
 export type { ShipMotionRow } from "./ship-motion";
 export type BodyMotionRow = Infer<typeof tables.bodyWorldMotion.rowType>;
@@ -38,6 +39,7 @@ interface BySystem<R> {
 interface ByCell<R> {
   by_cell: { filter(key: readonly [string, bigint, bigint]): Iterable<R> };
 }
+type Station = Parameters<typeof distanceToStation>[1];
 export interface SharedWorldDatabase {
   worldSystem: Table<SystemRow, "id">;
   shipWorldMotion: Table<ShipMotionRow, "shipId"> & {
@@ -57,6 +59,8 @@ export interface SharedWorldDatabase {
   };
   /** Not there in the databases of older tests. */
   systemMapDefinition?: { id: { find(id: string): unknown } };
+  stationPlanHost?: { by_system: { filter(id: string): Iterable<Station> } };
+  stationTester?: { owner: { find(owner: Identity): unknown } };
   legacyBodyAlias: Table<LegacyAliasRow, "legacyBodyId"> & {
     by_ship: { filter(shipId: string): Iterable<LegacyAliasRow> };
   };
@@ -299,18 +303,40 @@ export function reserveBerth(
   db: SharedWorldDatabase,
   systemId: string,
   ownRadiusM?: number,
+  owner?: Identity,
 ) {
   if (shipPlacesIn(db, systemId) >= SHARED_SYSTEM_MAX_TOTAL_SHIPS)
     throw new SenderError("Shared contact island is full");
-  const berth = freeBerth(db, systemId, ownRadiusM);
+  const berth = freeBerth(db, systemId, ownRadiusM, owner);
   if (!berth) throw new SenderError("No safe shared-system berth available");
   return berth;
 }
-/** The same place for a ship that has its place in the system already, or none. */
+/** Open space between the rooms of a station and the hull of a ship that starts beside it (m). */
+const STATION_CLEAR_M = 120;
+/** 50 m apart about the zero point of the system. */
+function* aboutZero() {
+  const axis = (n: number) =>
+    n === 0 ? 0 : (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 50;
+  for (let i = 0; i < 256; i++)
+    yield { x: axis(i % 16), y: axis(Math.floor(i / 16)) };
+}
+/** 50 m apart on circles about a station, from the inside out: near enough to ask for a berth. */
+function* aboutStation({ x, y }: Station) {
+  for (let r = STATION_CLEAR_M; r <= 1000; r += 50) {
+    const steps = Math.floor((Math.PI * 2 * r) / 50);
+    for (let i = 0; i < steps; i++) {
+      const angle = (Math.PI * 2 * i) / steps;
+      yield { x: x + Math.cos(angle) * r, y: y + Math.sin(angle) * r };
+    }
+  }
+}
+/** The same place for a ship that has its place in the system already, or none. It lies beside
+ * Keystone, or another station that `owner` knows of: that is where the first job begins (#1495). */
 export function freeBerth(
   db: SharedWorldDatabase,
   systemId: string,
   ownRadiusM?: number,
+  owner?: Identity,
 ) {
   const ships = bounded(
     shipMotionsIn(db, systemId),
@@ -336,19 +362,26 @@ export function freeBerth(
     }),
   ];
   for (const obstacle of obstacles) validateSpacePoint(obstacle);
-  const axis = (n: number) =>
-    n === 0 ? 0 : (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 50;
-  for (let i = 0; i < 256; i++) {
-    const berth = { x: axis(i % 16), y: axis(Math.floor(i / 16)) };
-    if (
-      obstacles.every(
-        (o) =>
-          Math.hypot(berth.x - o.x, berth.y - o.y) >
-          Math.max(radius, ownRadiusM ?? 0) + o.radius + 4,
-      )
-    )
-      return berth;
-  }
+  const own = Math.max(radius, ownRadiusM ?? 0),
+    stations = [...(db.stationPlanHost?.by_system.filter(systemId) ?? [])]
+      .filter(({ stage }) => stage !== "off")
+      .sort((a, b) => (a.stationId < b.stationId ? -1 : 1)),
+    known = stations.filter(
+      (host) =>
+        owner &&
+        db.stationTester &&
+        stationKnownTo({ stationTester: db.stationTester }, host, owner),
+    ),
+    near = known.find(({ planId }) => planId === "keystone") ?? known[0];
+  const free = (berth: { x: number; y: number }) =>
+    obstacles.every(
+      (o) => Math.hypot(berth.x - o.x, berth.y - o.y) > own + o.radius + 4,
+    ) &&
+    stations.every(
+      (host) => distanceToStation(db, host, berth) > own + STATION_CLEAR_M,
+    );
+  for (const places of near ? [aboutStation(near), aboutZero()] : [aboutZero()])
+    for (const berth of places) if (free(berth)) return berth;
   return undefined;
 }
 /** Explicit authority migration; root reducer must additionally use auth.gameAction.
@@ -436,7 +469,7 @@ export function joinSharedSystem(
     };
   });
   const system = ensureCanonicalSystem(ctx.db),
-    berth = reserveBerth(ctx.db, system.id);
+    berth = reserveBerth(ctx.db, system.id, undefined, actor.owner);
   const next = {
     shipId: ship.id,
     systemId: system.id,

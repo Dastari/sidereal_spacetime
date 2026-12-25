@@ -8,6 +8,7 @@ import {
   type ShipFuelCanister,
   type ShipFuelState,
 } from "./ship-refuel";
+import { drawStationRepair, type StationRepair } from "./station-repair";
 import {
   drawQuantumTank,
   quantumTankRowHeight,
@@ -124,6 +125,8 @@ export type ShipSystemsState = {
   }[];
   /** Ship propellant tank status and reachable fuel canisters for hand refuelling. */
   fuel?: ShipFuelState;
+  /** At the berth of a station, as long as something on the ship is damaged. */
+  repair?: StationRepair;
   /** Only on a ship with a jump drive. */
   quantum?: QuantumTankState;
   canInspect: boolean;
@@ -172,6 +175,8 @@ export function createShipSystemsWindow(
     refuel?: (containerId: string, litres: number) => void;
     /** At a station or depot, for the credits that the button showed. */
     buyFuel?: (litres: number, credits: number) => void;
+    /** The station mends the ship for the credits that the button showed. */
+    buyRepair?: (credits: number) => void;
     fillQuantum?: (canisterId: string) => void;
   },
   options?: { initialGroup?: Group; frame?: () => Rect },
@@ -373,6 +378,27 @@ export function createShipSystemsWindow(
     return y - r.y;
   }
 
+  function repair(ui: CanvasUI, r: Row, state: ShipSystemsState) {
+    const offer = state.repair;
+    if (!offer) return 0;
+    const y = r.y + heading(ui, r, "Repair", `${offer.repairs} damaged`);
+    return (
+      y +
+      drawStationRepair(
+        ui,
+        { x: r.x, y, w: r.w },
+        offer,
+        actions.buyRepair && (() => actions.buyRepair!(offer.credits)),
+        {
+          disabled: !state.ready || !!state.pending,
+          pending: state.pending === "ship-repair",
+        },
+      ) +
+      16 -
+      r.y
+    );
+  }
+
   function quantum(ui: CanvasUI, r: Row, state: ShipSystemsState) {
     if (!state.quantum) return 0;
     const y = r.y + heading(ui, r, "Quantum fuel"),
@@ -392,6 +418,7 @@ export function createShipSystemsWindow(
 
   function overview(ui: CanvasUI, r: Row, state: ShipSystemsState) {
     let y = r.y + status(ui, r, state);
+    y += repair(ui, { ...r, y }, state);
     y += fuel(ui, { ...r, y }, state);
     y += quantum(ui, { ...r, y }, state);
     if (r.w < BESIDE) {

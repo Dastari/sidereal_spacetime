@@ -87,11 +87,7 @@ export function drawShipRearm(
           s.credits.toLocaleString() +
           " cr · " +
           nameText(s.stationName)
-      : width < 192
-        ? "Stop ≤150 m from (0, 0)"
-        : width < 285
-          ? "Shared depot · Stop ≤150 m from (0, 0)"
-          : "Stop at a station or within 150 m of shared (0, 0)",
+      : "Stop at a station",
     r.x + 10,
     r.y + 29,
     { size: 13, color: insufficient ? palette.gold : palette.muted, width },

@@ -246,7 +246,7 @@ describe("ships", () => {
     const flight = {
       ...{ shipId: id, systemId, characterId: "", connectionId: "" },
       ...{ initialHeading: 0, goalX: undefined, goalY: undefined },
-      ...{ speed: 0, holdTicks: 0, reason: "" },
+      ...{ speed: 0, holdTicks: 0, reason: "", ending: "" },
     };
     db().shipTransit.insert(flight);
     const to = at(3100, 0, 1);
@@ -1020,6 +1020,7 @@ describe("apply published developer:vessel design to a live ship", () => {
       materialsRevision: 1,
       createdMicros: 1n,
       revision: 1n,
+      heldJson: "",
     });
     expect(refused(applyReq)).toMatch("build job");
     db().shipBuildQueue.shipId.delete(admin.shipId);

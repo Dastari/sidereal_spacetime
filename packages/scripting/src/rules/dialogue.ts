@@ -27,6 +27,18 @@ export const CHOICE_KINDS = [
   "leave",
 ] as const;
 export type ChoiceKind = (typeof CHOICE_KINDS)[number];
+/** Where in a talk a page is, for a piece of music that goes along with it. */
+export const CUES = [
+  "greet",
+  "news",
+  "offer",
+  "why",
+  "started",
+  "back",
+  "thanks",
+  "farewell",
+] as const;
+export type Cue = (typeof CUES)[number];
 /** What the author may give away about an answer. */
 export const HINTS = [
   "fight",
@@ -61,6 +73,8 @@ export interface DialogueChoice {
 export interface DialogueNode {
   readonly text: string;
   readonly mood?: Mood;
+  /** The part of `music` that holds while this page waits. Without it the last one goes on. */
+  readonly cue?: Cue;
   /** A quest that is shown here, with its steps and its reward. */
   readonly quest?: string;
   /** Done each time the talk comes here. */
@@ -72,6 +86,8 @@ export interface Dialogue {
   readonly name: string;
   readonly about?: string;
   readonly off?: boolean;
+  /** Track id of a piece that moves with the talk, phrase by phrase, in place of the room's music. */
+  readonly music?: string;
   /** Ids of the people who talk like this, or `<place>.*` for everybody there without their own. */
   readonly people: readonly string[];
   /** The first one that holds opens the talk. */

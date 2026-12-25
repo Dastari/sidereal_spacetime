@@ -336,34 +336,35 @@ export function shotAtCamera(
   }
   return hit;
 }
-/** A shot hit station property (such as a station production machine, #700). */
+/** A shot hit station property (such as a station production machine, #700). The first one is only
+ * answered with the warning; the alarm is for whoever goes on. */
 export function shotAtStationProperty(ctx: Context, characterId: string) {
   if (!ctx.db.watchPerson || arenaAround(ctx, characterId)) return false;
   const place = noticedHarm(ctx, characterId);
   if (!place) return false;
-  charge(ctx, characterId, place.stationId, "drone");
+  charge(ctx, characterId, place.stationId, "property");
   return true;
 }
 function charge(
   ctx: Context,
   characterId: string,
   stationId: string,
-  against: "person" | "drone",
+  against: "person" | "drone" | "property",
 ) {
   const row = ctx.db.watchPerson.characterId.find(characterId);
   startleGroup(ctx, securityOf(stationId), characterId);
-  const place = stationPlaceOf(ctx, characterId);
-  if (place?.stationId === stationId) raiseAlarm(ctx, stationId, place);
-  savePerson(
-    ctx,
-    characterId,
-    stationId,
-    watchHarm(
+  const place = stationPlaceOf(ctx, characterId),
+    next = watchHarm(
       row?.stationId === stationId ? caseOf(row) : NO_CASE,
-      against,
+      against === "person" ? "person" : "drone",
       nowMs(ctx),
-    ),
-  );
+    );
+  if (
+    place?.stationId === stationId &&
+    (against !== "property" || next.stage === "answered")
+  )
+    raiseAlarm(ctx, stationId, place);
+  savePerson(ctx, characterId, stationId, next);
 }
 /** Whom the Watch holds an attack against here, and whoever was attacked a moment ago. */
 export function watchCaseOf(
