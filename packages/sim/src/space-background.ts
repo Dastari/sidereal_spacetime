@@ -1,5 +1,6 @@
 import type { AreaAmbience } from "@sidereal/content/ambience";
-import { compileZones, type CompiledZone } from "./zones";
+import type { ZoneBand } from "@sidereal/content/zones";
+import { compileZones, fieldBand, type CompiledZone } from "./zones";
 import {
   chartField,
   fieldWorldBounds,
@@ -31,7 +32,7 @@ export type BackgroundField = Pick<
   | "feather"
   | "priority"
   | "ambience"
->;
+> & { band?: ZoneBand };
 export interface SpaceRegion {
   center: MapPoint;
   radius: number;
@@ -63,11 +64,13 @@ export function spaceRegion(doc: SystemMapDocument): SpaceRegion {
       .filter((f) => f.backgroundId || f.ambience)
       .map((f) => {
         if (isProceduralFieldShape(f.shape)) {
-          const b = fieldWorldBounds(f, doc.bodies);
+          const b = fieldWorldBounds(f, doc.bodies),
+            x = (b.minX + b.maxX) / 2,
+            y = (b.minY + b.maxY) / 2,
+            band = fieldBand(f, x, y, doc.bodies);
           return {
-            id: f.id,
-            x: (b.minX + b.maxX) / 2,
-            y: (b.minY + b.maxY) / 2,
+            ...{ id: f.id, x, y },
+            ...(band ? { band } : {}),
             height: (b.minH + b.maxH) / 2,
             shape: "box" as const,
             width: Math.max(1, b.maxX - b.minX),
@@ -135,6 +138,15 @@ export function fieldInteriorDistance(f: BackgroundField, p: MapPoint) {
     );
   const over = f.depth / 2 - Math.abs(z),
     depth = over < 0 ? over : over * Math.max(1, wide / f.depth);
+  if (f.band) {
+    const { halfM, points, radiusM } = f.band;
+    let off = Infinity;
+    if (radiusM !== undefined) off = Math.abs(Math.hypot(x, y) - radiusM);
+    points?.slice(1).forEach((to, i) => {
+      off = Math.min(off, edgeDistance(x, y, points[i]!, to));
+    });
+    return Math.min(halfM - off, depth);
+  }
   if (f.shape === "box")
     return Math.min(
       f.width / 2 - Math.abs(x),
@@ -150,7 +162,9 @@ export function fieldInteriorDistance(f: BackgroundField, p: MapPoint) {
 }
 /** How wide the soft edge is where the map does not say it. */
 const softEdge = (f: BackgroundField) =>
-  f.feather ?? Math.min(f.width, f.length) * 0.1;
+  f.band
+    ? Math.min(f.feather ?? Infinity, f.band.halfM * 0.6)
+    : (f.feather ?? Math.min(f.width, f.length) * 0.1);
 export interface AreaShare {
   readonly area: BackgroundField;
   /** 0 outside, 1 past the soft edge. */

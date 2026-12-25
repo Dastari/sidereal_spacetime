@@ -6,8 +6,8 @@ import {
   type MapPoint,
   type SystemMapDocument,
 } from "@sidereal/content/system-map";
-import type { MapZone, ZoneVector } from "@sidereal/content/zones";
-import { chartField, fieldWorldBounds } from "./asteroid-fields";
+import type { MapZone, ZoneBand, ZoneVector } from "@sidereal/content/zones";
+import { chartField, fieldOrigin, fieldWorldBounds } from "./asteroid-fields";
 import { readAreaAmbience } from "./area-rules";
 import { compileZonePath } from "./zone-path";
 export const ZONE_LIMITS = { zones: 48, depth: 8, edges: 8192, history: 128 };
@@ -17,6 +17,33 @@ export interface CompiledZone extends MapZone {
   ancestors: string[];
   root?: boolean;
   bounds?: { minX: number; maxX: number; minY: number; maxY: number };
+  /** The asteroids of a belt or a ring: its box also holds what they go round. */
+  band?: ZoneBand;
+}
+/** Where the rocks of a belt or a whole ring lie, from the middle of the field's box. */
+export function fieldBand(
+  f: AsteroidField,
+  x: number,
+  y: number,
+  bodies: SystemMapDocument["bodies"],
+): ZoneBand | undefined {
+  const o = fieldOrigin(f, bodies);
+  if (f.shape === "belt" && f.vertices.length > 1)
+    return {
+      halfM: (f.beltWidth ?? Math.max(f.width, 100)) / 2,
+      points: f.vertices.map((v) => ({ x: o.x + v.x - x, y: o.y + v.y - y })),
+    };
+  if (
+    f.shape !== "ring" ||
+    !f.innerRadius ||
+    (f.arcSweepRad ?? Infinity) < Math.PI * 2 - 1e-6
+  )
+    return undefined;
+  const outer = f.outerRadius ?? Math.max(f.width, f.length) / 2;
+  return {
+    halfM: (outer - f.innerRadius) / 2,
+    radiusM: (outer + f.innerRadius) / 2,
+  };
 }
 const cross = (a: ZoneVector, b: ZoneVector, c: ZoneVector) =>
   (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
@@ -71,7 +98,7 @@ export function compileZones(doc: SystemMapDocument): CompiledZone[] {
   if (doc.zones !== undefined && !Array.isArray(doc.zones))
     throw Error("Invalid zones");
   const center = systemCenter(doc);
-  const fieldZone = (f: AsteroidField): MapZone => {
+  const fieldZone = (f: AsteroidField): MapZone & { band?: ZoneBand } => {
     if (!isProceduralFieldShape(f.shape)) return f as MapZone;
     const b = fieldWorldBounds(f, doc.bodies);
     const x = (b.minX + b.maxX) / 2,
@@ -101,9 +128,10 @@ export function compileZones(doc: SystemMapDocument): CompiledZone[] {
             y: py - y,
           }))
         : [],
+      band: fieldBand(f, x, y, doc.bodies),
     };
   };
-  const source: MapZone[] = [
+  const source: (MapZone & { band?: ZoneBand })[] = [
     {
       id: doc.id,
       name: doc.name,
@@ -206,6 +234,7 @@ export function compileZones(doc: SystemMapDocument): CompiledZone[] {
       length: z.length,
       depth: z.depth,
       vertices,
+      ...(z.band ? { band: z.band } : {}),
       root: i === 0,
       level: 0,
       ancestors: [],

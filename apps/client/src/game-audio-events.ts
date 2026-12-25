@@ -5,6 +5,7 @@ import type {
 } from "@sidereal/render";
 import type { WeaponEvent } from "@sidereal/render/weapon-events";
 import { hasHood } from "@sidereal/sim/structure/from-ship";
+import type { AmbienceMusic } from "@sidereal/content/ambience";
 import { findCrewItem } from "@sidereal/content/crew-items";
 import { heardWeapon, weaponFeelId } from "@sidereal/content/weapon-feel";
 import { weaponSound } from "@sidereal/content/weapon-sound";
@@ -199,6 +200,22 @@ function propulsion(s: SceneState, meta: Feedback) {
   return { drives, jets };
 }
 
+/** Which music belongs to where the player is. `area` is what the place in space asks for. */
+function musicZoneOf(
+  s: SceneState,
+  meta: Feedback,
+  area: AmbienceMusic | undefined,
+): SoundState["musicZone"] {
+  if (meta.station) return "station";
+  const aboard = s.interior && !s.eva,
+    shipDark =
+      s.shipSystems?.dark ||
+      meta.powered === false ||
+      s.shipSystems?.power?.corePowered === false;
+  if (area === "dark" || (aboard && shipDark)) return "dark";
+  if (area === "field" || (meta.field && area !== "flight")) return "field";
+  return aboard && !s.seated ? "cabin" : undefined;
+}
 export function createWorldSound(audio: Audio = gameAudio) {
   const { play } = audio;
   const work = createWorkSounds(play);
@@ -561,6 +578,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     return !baseline;
   }
   let bayOpen: boolean | undefined;
+  let areaMusic: AmbienceMusic | undefined;
   function update(s: SceneState, meta: Feedback) {
     if (
       !s.selfCharacterId ||
@@ -650,19 +668,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
             ? mix?.jump
             : undefined,
         musicSystemId: meta.systemId,
-        musicZone: meta.station
-          ? "station"
-          : s.interior &&
-              !eva &&
-              (s.shipSystems?.dark ||
-                meta.powered === false ||
-                s.shipSystems?.power?.corePowered === false)
-            ? "dark"
-            : meta.field
-              ? "field"
-              : s.interior && !s.seated && !eva
-                ? "cabin"
-                : undefined,
+        musicZone: musicZoneOf(s, meta, areaMusic),
         scene: eva ? "eva" : s.seated ? "helm" : "deck",
         thrust,
         drives: engines?.drives,
@@ -1257,6 +1263,15 @@ export function createWorldSound(audio: Audio = gameAudio) {
       const s = previous;
       if (onStation.moment(moment) && s?.stationWays && mix)
         audio.update((mix = { ...mix, ...standing(s) }));
+    },
+    /** In each frame: the music of the area where the ship is. */
+    areaMoment({ music }: { readonly music?: AmbienceMusic }) {
+      if (music === areaMusic) return;
+      areaMusic = music;
+      if (!previous || !last || !mix) return;
+      const musicZone = musicZoneOf(previous, last, music);
+      if (musicZone !== mix.musicZone)
+        audio.update((mix = { ...mix, musicZone }));
     },
     /** In each frame: what the gates in view do now. */
     gateMoment(scene: ReturnType<typeof jumpGateScene>) {

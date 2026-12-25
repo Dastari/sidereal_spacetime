@@ -160,6 +160,11 @@ export async function evaSmoke(
     [...s.db.ownShipGravity.iter()].find(
       (g: any) => g.shipId === shipId,
     ) as any;
+  // The night vision of the shut visor is a switch the server keeps.
+  for (const on of [true, false]) {
+    await s.reducers.evaSetNightVision({ on });
+    await wait(() => suit()?.nightVision === on, `night vision ${on}`, 5000);
+  }
   // 1. Walk to the inside button and press it: interlocked 3 s cycle, then the hatch opens.
   for (const [x, y] of prefabWalkRoute(
     prefab,

@@ -9,6 +9,14 @@ export interface ZoneAnchor extends ZoneVector {
   out?: ZoneVector;
   mode?: "corner" | "aligned" | "mirrored";
 }
+/** A band along a line or round a middle, counted from the place of its area. */
+export interface ZoneBand {
+  /** Half of its width, metres. */
+  halfM: number;
+  points?: ZoneVector[];
+  /** Round the middle, this far out. */
+  radiusM?: number;
+}
 export interface ZoneVolume extends MapPoint {
   shape: "ellipsoid" | "box" | "polygon";
   width: number;
