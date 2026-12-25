@@ -5,6 +5,7 @@
  * them, and it checks every request again. Everything is in the frame of the
  * ship the picture is drawn from.
  */
+import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
 import { actionText } from "@sidereal/canvas-ui/kit";
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 import { inventoryDefinition } from "@sidereal/content/inventory";
@@ -280,7 +281,7 @@ export function shipTips(input: ShipTipsInput): {
         verb: "helm",
         label: "Take the helm",
         distanceM: away(helm.x, helm.y),
-        reachM: REACH_M,
+        reachM: HELM_REACH_M,
         refusal: helm.taken ? "Taken" : undefined,
         run: { kind: "helm" },
       },

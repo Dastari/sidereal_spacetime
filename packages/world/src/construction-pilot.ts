@@ -2,7 +2,7 @@ import { SenderError } from "spacetimedb/server";
 import {
   qualifyPilotGeometry,
   PilotGeometryError,
-  canApproachPilot,
+  canReachPilot,
   pilotRecoveryPoint,
   type PilotGeometry,
   type PilotPose,
@@ -145,10 +145,10 @@ export function enterConstructionPilot(db: PilotRepository, args: PilotAction) {
     throw error;
   }
   if (
-    !canApproachPilot(q.frame, a.x, a.y, geometry.pose) ||
+    !canReachPilot(q.frame, a.x, a.y, geometry.pose) ||
     Math.abs(a.height - q.approachHeight) > 0.05
   )
-    throw new SenderError("Move to supported pilot approach");
+    throw new SenderError("Step closer to the helm");
   const nearby = db.nearbyActors(s);
   if (nearby.length > 128)
     throw new SenderError("Pilot occupancy budget exceeded");
