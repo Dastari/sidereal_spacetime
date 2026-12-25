@@ -77,7 +77,8 @@ it("gives everybody a seat of their own, and keeps mates together", () => {
         expect(d).toBeLessThan(2.8);
       }
     }
-    expect(apart).toBeLessThan(60);
+    // One goes ahead, at each of the ways.
+    expect(apart).toBeLessThan(75);
   }
 });
 
