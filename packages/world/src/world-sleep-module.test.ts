@@ -434,6 +434,20 @@ describe("a world with nobody online (#501)", () => {
           )!;
           ctx.db.character.id.update({ ...actor, shipId });
         });
+      // Without power: with it the ship would come to rest by itself.
+      w.harness.withReducerTx(w.operatorAuth, (ctx) => {
+        for (const { id } of [
+          ...ctx.db.shipPowerDevice.by_ship.filter(w.far),
+        ]) {
+          updatePart(ctx.db, "shipPowerDevice", {
+            ...ctx.db.shipPowerDevice.id.find(id)!,
+            energyJ: 0,
+          });
+          ctx.db.shipDeviceSwitch.insert({
+            ...{ deviceId: id, shipId: w.far, enabled: false, revision: 1n },
+          });
+        }
+      });
       const row = () => ({ ...shipMotionOf<ShipMotionRow>(w.db, w.far)! });
       const isExact = () => {
         for (let i = 0; i < 3; i++) {

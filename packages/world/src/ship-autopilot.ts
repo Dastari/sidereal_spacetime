@@ -12,12 +12,22 @@ import {
 } from "spacetimedb/server";
 import {
   canNavigate,
+  freeStop,
   guidance,
+  NOBODY_FLIES,
+  pastRocks,
+  ROCK_ROOM_M,
   routeLeg,
   type RouteObstacle,
+  type SolidPlace,
 } from "@sidereal/sim/autopilot";
 import { DOCK_PILOT, canDockItself } from "@sidereal/sim/dock-pilot";
-import { gateApproach, gateWait } from "@sidereal/sim/jump-gate";
+import {
+  gateApproach,
+  gateKeepOut,
+  gateRadiusM,
+  gateWait,
+} from "@sidereal/sim/jump-gate";
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import { cruiseBrakeM } from "@sidereal/sim/afterburner";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
@@ -25,6 +35,13 @@ import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
 import { stationHullModel } from "@sidereal/sim/station-hull";
 import { AUTO_TRANSIT_DISTANCE, courseError } from "@sidereal/sim/supercruise";
 import { activeCharacterFor } from "./active-character";
+import {
+  FIELD_FLIGHT_PLANE_MARGIN_M,
+  fieldRocksAlong,
+  massiveFieldRocksAlong,
+  rockInCircle,
+  rocksOnTheWay,
+} from "./asteroid-fields";
 import { isDead } from "./combat-damage";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
 import { canRecordConstructionPilot } from "./construction-pilot-authority";
@@ -74,10 +91,16 @@ export const AUTOPILOT = {
   stopMicros: 120_000_000n,
   /** Free space it leaves to stations, gates and guard platforms, beyond both hulls. */
   clearanceM: 120,
-  /** Half the width of a jump gate with its ring. */
-  gateM: 330,
   /** A leg around something counts as flown this close to its end. */
   legM: 40,
+  /** How far beyond its braking distance it looks for rocks. */
+  rockAheadM: 300,
+  /** Still in the same spot after so long, it gives up: something holds the ship. */
+  spotM: 15,
+  spotMicros: 20_000_000n,
+  /** No nearer to its goal after so long, it gives up: it only flies to and fro. */
+  nearerM: 50,
+  nearerMicros: 180_000_000n,
 } as const;
 
 /** Something else has the ship. */
@@ -146,16 +169,16 @@ function inTheWay(
   shipId: string,
   /** The station it flies into, if any. */
   exceptStation?: string,
-): (RouteObstacle & { hullM: number })[] {
+): (RouteObstacle & SolidPlace)[] {
   const owner = db.ship.id.find(shipId)?.owner;
   if (!owner) return [];
   const own = radiusOf(db, shipId),
-    found: (RouteObstacle & { hullM: number })[] = [];
+    found: (RouteObstacle & SolidPlace)[] = [];
   const add = (at: { x: number; y: number }, theirs: number) =>
     found.push({
       x: at.x,
       y: at.y,
-      hullM: own + theirs,
+      hullM: theirs,
       radius: own + theirs + AUTOPILOT.clearanceM,
     });
   for (const host of db.stationPlanHost.by_system.filter(systemId)) {
@@ -165,7 +188,7 @@ function inTheWay(
     if (station) add(poseOf(host), stationHullModel(station).radiusM);
   }
   for (const gate of knownGates(db, systemId, owner))
-    add(gate, AUTOPILOT.gateM);
+    add(gate, gateRadiusM(lookOf(gate)));
   for (const berth of db.defensePlatformBerth.iter())
     if (
       berth.shipId !== shipId &&
@@ -173,6 +196,71 @@ function inTheWay(
     )
       add(berth, radiusOf(db, berth.shipId));
   return found;
+}
+
+/** Rocks on the way to this point. On a way that supercruise takes only the massive ones count, and all
+ * of them; else every rock that the ship could reach before it can stop. */
+function rocksAhead(
+  db: Context["db"],
+  systemId: string,
+  own: number,
+  ship: { x: number; y: number },
+  to: { x: number; y: number },
+  brakeM: number,
+): RouteObstacle[] {
+  const far = Math.hypot(to.x - ship.x, to.y - ship.y),
+    // Those beside the way count too: a leg round one rock may not lead into the next.
+    wide = own + 60;
+  const rocks =
+    far >= AUTO_TRANSIT_DISTANCE
+      ? massiveFieldRocksAlong(db, systemId, ship, to, wide)
+      : rocksOnTheWay(
+          ...([db, systemId, ship, to] as const),
+          brakeM + AUTOPILOT.rockAheadM,
+          wide,
+        );
+  return pastRocks(rocks, own);
+}
+
+/** How each ship gets on with its order. Only remembered, never stored: after a restart it counts anew. */
+const progress = new Map<
+  string,
+  { goal: string; x: number; y: number; at: bigint; left: number; near: bigint }
+>();
+/** It pushes against something, or flies to and fro without coming nearer. */
+function makesNoWay(order: AutopilotOrder, ship: ShipMotionRow, now: bigint) {
+  const goal = `${order.goalX},${order.goalY}`,
+    left = Math.hypot(order.goalX - ship.x, order.goalY - ship.y),
+    old = progress.get(ship.shipId);
+  if (old?.goal !== goal || now < old.at) {
+    if (progress.size >= 512) progress.clear();
+    const { x, y } = ship;
+    progress.set(ship.shipId, { goal, x, y, at: now, left, near: now });
+    return false;
+  }
+  if (Math.hypot(ship.x - old.x, ship.y - old.y) > AUTOPILOT.spotM) {
+    old.x = ship.x;
+    old.y = ship.y;
+    old.at = now;
+  }
+  if (left < old.left - AUTOPILOT.nearerM) {
+    old.left = left;
+    old.near = now;
+  }
+  return (
+    now - old.at >= AUTOPILOT.spotMicros ||
+    now - old.near >= AUTOPILOT.nearerMicros
+  );
+}
+
+/** Where ships come out of the gates. */
+function keptFree(db: Context["db"], systemId: string, shipId: string) {
+  const owner = db.ship.id.find(shipId)?.owner;
+  return owner
+    ? knownGates(db, systemId, owner).flatMap((gate) =>
+        gateKeepOut(gate, lookOf(gate)),
+      )
+    : [];
 }
 
 /** The gate whose waiting place, before the light, is this goal. */
@@ -190,7 +278,7 @@ function gateAhead(
     db,
     systemId,
     owner,
-    (at) => away(at) < AUTOPILOT.gateM,
+    (at) => away(at) < gateRadiusM(undefined),
   )) {
     const look = lookOf(gate);
     if (look && away(gateWait(gate, look)) < 1) return { gate, look };
@@ -207,7 +295,7 @@ function gateLeg(
   if (to.x === wait.x && to.y === wait.y) return;
   // Its own halves are gone round by the legs themselves.
   const others = solid.filter(
-    ({ x, y }) => Math.hypot(x - gate.x, y - gate.y) > AUTOPILOT.gateM,
+    ({ x, y }) => Math.hypot(x - gate.x, y - gate.y) > gateRadiusM(look),
   );
   return routeLeg(ship, to, others) ?? to;
 }
@@ -276,20 +364,25 @@ export function startAutopilot(
     )
   )
     throw new SenderError("That point is outside this system");
-  // A point inside a station: stop beside its wall, on this side.
-  const goal = { x: goalX, y: goalY },
-    solid = gateAhead(ctx.db, motion.systemId, shipId, goal)
-      ? []
-      : inTheWay(ctx.db, motion.systemId, shipId);
-  for (const o of solid) {
-    if (Math.hypot(goal.x - o.x, goal.y - o.y) >= o.hullM) continue;
-    const dx = motion.x - o.x,
-      dy = motion.y - o.y,
-      away = Math.hypot(dx, dy) || 1,
-      out = o.hullM + 20;
-    goal.x = o.x + (dx / away) * out;
-    goal.y = o.y + (dy / away) * out;
-  }
+  // A point inside a station or a rock, or in the way of a gate: stop beside it.
+  const { systemId } = motion,
+    own = radiusOf(ctx.db, shipId),
+    wanted = { x: goalX, y: goalY },
+    goal = gateAhead(ctx.db, systemId, shipId, wanted)
+      ? wanted
+      : freeStop(
+          motion,
+          wanted,
+          [
+            ...inTheWay(ctx.db, systemId, shipId),
+            ...keptFree(ctx.db, systemId, shipId),
+            ...fieldRocksAlong(
+              ...([ctx.db, systemId, wanted, wanted, own + 100] as const),
+              FIELD_FLIGHT_PLANE_MARGIN_M,
+            ).map(({ x, y, radius }) => ({ x, y, hullM: radius })),
+          ],
+          own,
+        );
   giveOrder(ctx, order, goal, sequence, { stage: "Aligning", dock: "" });
 }
 /** "Dock for me": the docking control of a station takes the ship into the berth it keeps for it. The
@@ -356,7 +449,10 @@ function letGoOfStick(ctx: Context, characterId: string, sequence: bigint) {
     });
 }
 
-/** The orders of this world step, for the physics. Undefined when no ship has one. */
+/** Slower than this it is as good as at rest: a bump of a parked ship is no reason for an order. */
+const DRIFTS = { speedMs: 0.02, turnRad: 0.002 };
+
+/** The orders of this world step, for the physics. */
 export function autopilotStep(
   ctx: Context,
   docked: (ctx: Context, shipId: string) => boolean,
@@ -366,13 +462,13 @@ export function autopilotStep(
   if (db.shipAutopilot.count() > 0n)
     for (const row of db.shipAutopilot.by_active.filter(true))
       orders.set(row.shipId, row);
-  if (!orders.size) return undefined;
   const now = ctx.timestamp.microsSinceUnixEpoch,
     tick = now / 50_000n;
   const save = (row: AutopilotOrder) => {
     db.shipAutopilot.shipId.update(row);
     if (row.active) orders.set(row.shipId, row);
     else orders.delete(row.shipId);
+    if (!row.active || row.stage === "Stopping") progress.delete(row.shipId);
     return row;
   };
   const stopping = (order: AutopilotOrder, reason: string) =>
@@ -387,6 +483,35 @@ export function autopilotStep(
     holdsField: (shipId: string) => {
       const order = orders.get(shipId);
       return !!order && order.stage !== "Stopping";
+    },
+    /** Nobody flies this ship and it has no order, but it moves: with power, a flight computer and jets
+     * on every side it brakes to a stop, as an order of its own. A dead ship drifts on, and one that
+     * leaves its berth drifts clear first: at rest there it would keep the berth. */
+    leftAlone(ship: ShipMotionRow, definition: Definition) {
+      const { shipId, systemId } = ship;
+      if (
+        (Math.hypot(ship.vx, ship.vy) < DRIFTS.speedMs &&
+          Math.abs(ship.omega) < DRIFTS.turnRad) ||
+        missing(ctx, shipId, definition, false) ||
+        missing(ctx, shipId, definition, true) ||
+        berthClaimOf(db, shipId)?.phase === "departing" ||
+        takenOver(ctx, shipId, docked)
+      )
+        return;
+      const row: AutopilotOrder = {
+        ...{ shipId, active: true, systemId, goalX: ship.x, goalY: ship.y },
+        ...{ legX: undefined, legY: undefined, stage: "Stopping" },
+        ...{ reason: NOBODY_FLIES, orderedBy: "", stageMicros: now },
+        ...{ attempts: 0, retryMicros: 0n, lostMicros: 0n, aloneMicros: 0n },
+        ...{ dock: "", stillMicros: 0n, leaves: false },
+      };
+      if (db.shipAutopilot.shipId.find(shipId)) save(row);
+      else {
+        db.shipAutopilot.insert(row);
+        orders.set(shipId, row);
+      }
+      wakeShip(db, shipId);
+      return { throttle: 0, turn: 0, sprint: false };
     },
     /** The controls of this step. Undefined: it has no hand on the ship now. */
     steer(ship: ShipMotionRow, definition: Definition, inField: boolean) {
@@ -466,14 +591,43 @@ export function autopilotStep(
           order = save({ ...order, retryMicros: now + AUTOPILOT.retryMicros });
         } else order = save({ ...order, attempts: 0 });
       }
-      const goal = { x: order.goalX, y: order.goalY };
+      const goal = { x: order.goalX, y: order.goalY },
+        own = radiusOf(db, shipId);
+      if (tick % 20n === 0n && makesNoWay(order, ship, now)) {
+        const rock = rockInCircle(
+          ...([db, ship.systemId, ship, own + ROCK_ROOM_M] as const),
+          undefined,
+          FIELD_FLIGHT_PLANE_MARGIN_M,
+        );
+        stopping(order, rock ? "A rock is in the way" : "The way is blocked");
+        return still;
+      }
+      const envelope = {
+        ...definition.envelope,
+        cruiseSpeed: compiledCruiseSpeed(definition.actuators),
+      };
       const look = () => {
-        const solid = inTheWay(db, ship.systemId, shipId),
-          gate = gateAhead(db, ship.systemId, shipId, goal),
-          next = gate
-            ? gateLeg(gate, ship, solid)
-            : routeLeg(ship, goal, solid),
-          { legX, legY } = order!;
+        const { systemId } = ship,
+          brakeM = cruiseBrakeM(Math.hypot(ship.vx, ship.vy), envelope.reverse),
+          rocks = (to: { x: number; y: number }) =>
+            rocksAhead(db, systemId, own, ship, to, brakeM),
+          solid = [...inTheWay(db, systemId, shipId), ...rocks(goal)],
+          gate = gateAhead(db, systemId, shipId, goal);
+        const next = gate
+          ? gateLeg(gate, ship, solid)
+          : routeLeg(ship, goal, solid);
+        const { legX, legY } = order!;
+        // The leg itself may lead into a rock that was not in sight before.
+        const leg =
+            legX !== undefined &&
+            Math.hypot(legX - ship.x, legY! - ship.y) > AUTOPILOT.legM
+              ? { x: legX, y: legY! }
+              : next,
+          round = leg && routeLeg(ship, leg, rocks(leg));
+        if (round) {
+          order = save({ ...order!, legX: round.x, legY: round.y });
+          return;
+        }
         // A leg stays as it is until it is flown or no longer needed. The last one to a gate is flown
         // to its end, so that the bow points at the light.
         if (!next && legX === undefined) return;
@@ -486,10 +640,6 @@ export function autopilotStep(
         order = save({ ...order!, legX: next?.x, legY: next?.y });
       };
       if (tick % 4n === 0n) look();
-      const envelope = {
-        ...definition.envelope,
-        cruiseSpeed: compiledCruiseSpeed(definition.actuators),
-      };
       const target = () =>
         order!.legX === undefined ? goal : { x: order!.legX, y: order!.legY! };
       const flown = guidance(ship, target(), envelope);
