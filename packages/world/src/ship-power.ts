@@ -380,7 +380,7 @@ function pourOver(
   devices: readonly PowerDevice[],
   energyJ: number,
   fuelL: number,
-) {
+): ShipStores {
   const capacityJ = new Map(devices.map((d) => [d.id, d.capacityJ]));
   for (const row of devicesOf(ctx.db, shipId)) {
     const more = Math.min(
@@ -403,6 +403,33 @@ function pourOver(
       remainingL: tank.remainingL + more,
     });
   }
+  return { energyJ, fuelL };
+}
+/** Fuel and charge, wherever in the ship they are. */
+export interface ShipStores {
+  energyJ: number;
+  fuelL: number;
+}
+export function shipStoresOf(db: Db, shipId: string): ShipStores {
+  return {
+    energyJ: devicesOf(db, shipId).reduce((sum, d) => sum + d.energyJ, 0),
+    fuelL: tanksOf(db, shipId).reduce((sum, t) => sum + t.remainingL, 0),
+  };
+}
+/** Fills the tanks and batteries of a ship with what the drones kept. Returns what has no room. */
+export function pourInto(
+  ctx: Context,
+  shipId: string,
+  { energyJ, fuelL }: ShipStores,
+): ShipStores {
+  if (!(energyJ > 0) && !(fuelL > 0)) return { energyJ: 0, fuelL: 0 };
+  const { combatDevices } = compiledMetaOf(
+    compile(ctx, pinnedShip(ctx, shipId)),
+  );
+  settleCharge(ctx.db, shipId);
+  const left = pourOver(ctx, shipId, combatDevices, energyJ, fuelL);
+  syncFuel(ctx.db, shipId);
+  return left;
 }
 function retire(
   ctx: Context,

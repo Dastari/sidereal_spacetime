@@ -79,10 +79,8 @@ describe("Ship Hall build queue UI states (#986)", () => {
     // Shows plain-words where to get the missing material and how many are short, in red.
     const matLine = confirm.lines.find((l) => l.tone === "danger");
     expect(matLine).toBeDefined();
-    expect(matLine!.price).toBe(
-      `need ${firstQty}, have 5 (short ${firstQty - 5})`,
-    );
-    expect(matLine!.label).toMatch(/buy at|smelt|press|craft|mine/i);
+    expect(matLine!.price).toBe(`5 of ${firstQty}`);
+    expect(matLine!.detail).toMatch(/buy at|smelt|press|craft|mine/i);
 
     // In queue mode the parts list shows material, never credits, and COMES OUT names returned material.
     const groups = shelfGroups(design, undefined, { ownPart: () => 0 });
@@ -100,6 +98,21 @@ describe("Ship Hall build queue UI states (#986)", () => {
     );
     expect(removedLocker?.after).toMatch(/\d+\s+[a-z]/);
     expect(removedLocker?.after).not.toBe("Its material");
+  });
+
+  it("names the shop that has a missing part ready-made, until the player owns one", () => {
+    const design = designWithSecondBunk(),
+      offer = () => ({ price: 1030, left: 2, shop: "Ship Hall" });
+    const first = (sources = {}) =>
+      queueConfirmView(design, { materialSources: sources }, undefined, offer)
+        .lines[0]!;
+    expect(first()).toEqual({
+      label: expect.stringMatching(/bunk/i),
+      detail: "Sold ready-made: Ship Hall",
+      price: "1,030 cr",
+    });
+    const owned = { station: 1, crates: 0, inventory: 0 };
+    expect(first({ "part.crew-bunk.sm": owned }).price).toBe("1 of 1");
   });
 
   it("running: shows now, next, time left, drones at work, Cancel, and active repair-drone flights", () => {

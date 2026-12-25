@@ -23,7 +23,9 @@ import {
   RUNNING_DARK,
 } from "@sidereal/sim/running-dark";
 import {
+  LET_GO,
   TRANSIT_HOLD_TICKS,
+  transitLookM,
   type TransitObstacle,
 } from "@sidereal/sim/supercruise";
 
@@ -68,7 +70,10 @@ import {
   stationKeepingDesired,
   type StationBerth,
 } from "@sidereal/sim/station-keeping";
-import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
+import {
+  compiledCruiseSpeed,
+  STANDARD_CRUISE_SPEED,
+} from "@sidereal/sim/flight-definition";
 import { holdsCruise, type MassProperties } from "@sidereal/sim/ifcs";
 import { consumeInputControl, type InputControlContext } from "./input-control";
 import { heldByAutopilot } from "./ship-autopilot-order";
@@ -455,11 +460,12 @@ export function stepSharedWorld(
       movers: readonly SpaceMover[],
       maxBodies?: number,
     ): readonly RigidBody[];
-    /** What a ship in supercruise could meet in this step. Asked only for such ships. */
+    /** What a ship in supercruise could meet before it can stop. Asked only for such ships. */
     cruiseObstacles?(
       systemId: string,
       ship: ShipMotionRow,
       hullM: number,
+      lookM: number,
     ): readonly TransitObstacle[];
     /** Fixed obstacles (e.g. procedural field rocks) checked per mover outside the 64-body island. */
     fixedObstaclesForMover?(
@@ -1055,12 +1061,21 @@ export function stepSharedWorld(
       }
     }
     if (transit && inField) {
-      const ceiling =
+      const local =
         definition.status === "ready"
           ? compiledCruiseSpeed(definition.actuators)
           : 0;
+      const reverse =
+        definition.status === "ready" ? definition.envelope.reverse : 0;
+      // Without a drive the field still falls to a speed that a ship can have.
+      const ceiling = local || STANDARD_CRUISE_SPEED;
       const ahead = () =>
-        hooks.cruiseObstacles?.(systemId, ship, hullBoundM(definition.hull));
+        hooks.cruiseObstacles?.(
+          systemId,
+          ship,
+          hullBoundM(definition.hull),
+          transitLookM(transit.speed, ceiling, reverse),
+        );
       const byAutopilot = heldByAutopilot(transit);
       const held = byAutopilot
         ? transit.systemId === systemId &&
@@ -1070,39 +1085,34 @@ export function stepSharedWorld(
           transit.systemId === systemId &&
           ctx.db.inputControl.characterId.find(transit.characterId)
             ?.connectionId === transit.connectionId;
-      if (!held) {
-        updates.push({
-          ...transit,
-          speed: 0,
-          reason: byAutopilot ? "Autopilot off" : "Helm control lost",
-        });
-      } else if (!enabled || !ceiling || !hooks.transit?.ready(ship.shipId)) {
-        // A refit, damage or power solve can leave one tick without a reading.
-        // Coast briefly. A proven loss, or one that persists, ends the run.
-        if (
-          (transit.holdTicks ?? 0) < TRANSIT_HOLD_TICKS &&
-          hooks.transit?.holds?.(ship.shipId, transit.characterId)
-        )
-          flights.set(ship.shipId, {
-            ship,
-            row: transit,
-            ceiling,
-            turn: 0,
-            control: { mass: definition.mass, actuators: [] },
-            hold: true,
-            ahead: ahead(),
-          });
-        else updates.push({ ...transit, speed: 0, reason: "Drive offline" });
-      } else {
-        flights.set(ship.shipId, {
-          ship,
-          row: transit,
-          ceiling,
-          turn: byAutopilot || age >= 300000n ? 0 : input!.turn,
-          control: controls[controls.length - 1],
-          ahead: ahead(),
-        });
-      }
+      const drive = enabled && !!local && !!hooks.transit?.ready(ship.shipId);
+      const falls = !!transit.ending && transit.ending !== LET_GO,
+        lost = held && !drive && !falls;
+      // A refit, damage or power solve can leave one tick without a reading.
+      // Coast briefly. A proven loss, or one that persists, ends the run.
+      const hold =
+        lost &&
+        (transit.holdTicks ?? 0) < TRANSIT_HOLD_TICKS &&
+        !!hooks.transit?.holds?.(ship.shipId, transit.characterId);
+      const ending =
+        lost && !hold
+          ? "Drive offline"
+          : transit.ending ||
+            (held ? "" : byAutopilot ? LET_GO : "Helm control lost");
+      const steers =
+        held && drive && !falls && !byAutopilot && age < 300000n && !!input;
+      flights.set(ship.shipId, {
+        ship,
+        row: { ...transit, ending },
+        ceiling,
+        reverse,
+        turn: steers ? input.turn : 0,
+        control: drive
+          ? controls[controls.length - 1]
+          : { mass: definition.mass, actuators: [] },
+        hold,
+        ahead: ahead(),
+      });
     }
   }
   bodies.push(...rockBodies);

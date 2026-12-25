@@ -1,3 +1,4 @@
+import { cruiseBrakeM } from "./afterburner";
 import { MAX_SPACE_COORDINATE_METERS, type SpacePoint } from "./spatial-cells";
 
 export const TRANSIT_SPEED = 200_000;
@@ -27,6 +28,39 @@ function rampSpeed(speed: number, ceiling: number) {
     dt / (spoolSeconds(ceiling) - THRUST_SECONDS);
   return progress >= 1 - 1e-10 ? TRANSIT_SPEED : ceiling + span * progress ** 2;
 }
+/** The field runs down in this time from full speed, as it ran up; less from a lower speed. */
+export const SPOOL_DOWN_SECONDS = 3;
+/** When power, drive or helm are lost it falls together in this time. */
+export const DROP_SECONDS = 1;
+/** The pilot or the autopilot ends the flight: the field runs down. Every other end falls together. */
+export const LET_GO = "Let go";
+/** How far the field has run up from ordinary cruise, 0 to 1. Its speed is the square of it. */
+const runUp = (speed: number, ceiling: number) =>
+  Math.sqrt(Math.max(0, speed - ceiling) / (TRANSIT_SPEED - ceiling));
+function runDownSpeed(speed: number, ceiling: number, seconds: number) {
+  if (speed <= ceiling) return speed;
+  const left = runUp(speed, ceiling) - dt / seconds;
+  return left <= 1e-9
+    ? ceiling
+    : ceiling + (TRANSIT_SPEED - ceiling) * left ** 2;
+}
+/** Metres until the field is down at ordinary cruise, summed over steps of 50 ms as it is flown. */
+export function runDownM(
+  speed: number,
+  ceiling: number,
+  seconds = SPOOL_DOWN_SECONDS,
+) {
+  const p = runUp(speed, ceiling),
+    step = dt / seconds;
+  return (
+    seconds *
+    (ceiling * p +
+      (TRANSIT_SPEED - ceiling) * (p ** 3 / 3 + (p * step ** 2) / 6))
+  );
+}
+/** So far ahead a ship has to know what stands in its way. */
+export const transitLookM = (speed: number, ceiling: number, reverse: number) =>
+  TRANSIT_STEP_M + runDownM(speed, ceiling) + cruiseBrakeM(ceiling, reverse);
 export type TransitObstacle = SpacePoint & { radius: number; kind: string };
 export type TransitCourse = {
   initialHeading: number;
@@ -38,8 +72,10 @@ export function courseError(heading: number, dx: number, dy: number) {
   const d = Math.atan2(-dx, dy) - heading;
   return Math.atan2(Math.sin(d), Math.cos(d));
 }
-/** Integrate one fixed transit step. Field speed is never a rigid body velocity.
- * The swept segment ends before the first exclusion, even at 10 km per tick. */
+/** Integrate one fixed transit step. The field runs down so early that ordinary brakes stop the ship in
+ * front of the first exclusion, and never ends in a jump of speed: `leaves` is the velocity the ship
+ * has afterwards. Only what appears too close for that stops it at once: the swept segment always ends
+ * before an exclusion, even at 10 km per tick. */
 export function transitStep(
   position: SpacePoint & { heading: number },
   course: TransitCourse,
@@ -47,17 +83,27 @@ export function transitStep(
   turn: number,
   radius: number,
   obstacles: readonly TransitObstacle[],
-  /** Keep the current field speed while a drive reading is briefly missing. */
-  hold = false,
+  {
+    hold = false,
+    ending = "",
+    reverse = 0,
+  }: {
+    /** Keep the current field speed while a drive reading is briefly missing. */
+    hold?: boolean;
+    /** Why it ends: `LET_GO`, or the emergency in which it falls together. */
+    ending?: string;
+    /** What the ordinary brakes of the ship can do, m/s². */
+    reverse?: number;
+  } = {},
 ) {
   const { x, y } = position;
-  const speed = hold ? course.speed : rampSpeed(course.speed, ceiling);
-  let distance = ((speed + course.speed) * dt) / 2;
-  let reason = "";
+  // The nearest thing ahead that ends the flight.
+  let room = Infinity,
+    what = "";
   const limit = (d: number, r: string) => {
-    if (d <= distance) {
-      distance = Math.max(0, d);
-      reason = r;
+    if (d <= room) {
+      room = Math.max(0, d);
+      what = r;
     }
   };
   let heading =
@@ -69,11 +115,12 @@ export function transitStep(
         position.heading - course.initialHeading + turn * trim * dt,
       ),
     );
+  let lost = false;
   if (course.goalX !== undefined && course.goalY !== undefined) {
     const dx = course.goalX - x,
       dy = course.goalY - y;
     const angle = courseError(course.initialHeading, dx, dy);
-    if (Math.abs(angle) > trim) limit(0, "Off course");
+    if (Math.abs(angle) > trim) lost = true;
     else {
       heading = course.initialHeading + angle;
       limit(Math.hypot(dx, dy), "Arrived");
@@ -101,11 +148,54 @@ export function transitStep(
     const entry = along - Math.sqrt(Math.max(0, clearance ** 2 - across ** 2));
     limit(entry - 1, o.kind);
   }
+  const down = (seconds: number) =>
+    runDownSpeed(course.speed, ceiling, seconds);
+  let speed =
+    ending && ending !== LET_GO
+      ? down(DROP_SECONDS)
+      : ending || lost
+        ? down(SPOOL_DOWN_SECONDS)
+        : hold
+          ? course.speed
+          : rampSpeed(course.speed, ceiling);
+  const travel = (v: number) => ((v + course.speed) * dt) / 2,
+    fits = (v: number) =>
+      travel(v) +
+        runDownM(v, ceiling) +
+        cruiseBrakeM(Math.min(v, ceiling), reverse) <=
+      room + 1e-6;
+  const early = !fits(speed);
+  if (early) {
+    // The highest speed from which it still ends in time, but never harder than in an emergency.
+    let low = Math.min(speed, down(DROP_SECONDS)),
+      high = speed;
+    if (fits(low))
+      for (let i = 0; i < 40; i++) {
+        const middle = (low + high) / 2;
+        if (fits(middle)) low = middle;
+        else high = middle;
+      }
+    speed = low;
+  }
+  const crash = room <= travel(speed),
+    distance = crash ? room : travel(speed),
+    reason = crash
+      ? what
+      : speed > ceiling
+        ? ""
+        : ending && ending !== LET_GO
+          ? ending
+          : early
+            ? what
+            : lost
+              ? "Off course"
+              : ending;
   return {
     x: x + ux * distance,
     y: y + uy * distance,
     heading,
     speed: reason ? 0 : speed,
+    leaves: crash ? 0 : Math.min(speed, ceiling),
     reason,
   };
 }

@@ -4,11 +4,11 @@ import {
   type CalloutProps,
 } from "../kit/display/card";
 import { iconPainter } from "../kit/display/icon";
-import { drawSeparator, drawText, textWidth } from "../kit/display/text";
+import { drawSeparator, drawText } from "../kit/display/text";
 import { createChangeList, type ChangeItem } from "../kit/data/diff-view";
 import { createDialog } from "../kit/overlays/dialog";
 import { palette, type CanvasUI } from "../toolkit";
-import type { DesignerPriceLine } from "./screen";
+import { drawDesignerPriceLine, type DesignerPriceLine } from "./screen";
 
 export interface DesignerReviewProps {
   /** Dialog title; defaults to "Rebuild your ship?". */
@@ -98,17 +98,8 @@ export function createDesignerReview(ui: CanvasUI) {
             { changes: p.changes },
           );
           let y = split ? r.y + 6 : r.y + listH + 14;
-          for (const { label, price, tone } of p.prices) {
-            const w = textWidth(ui, price, 16) + 12;
-            const color = tone === "danger" ? palette.red : undefined;
-            drawText(ui, label, x, y, { size: 16, width: side - w, color });
-            drawText(ui, price, x + side, y, {
-              size: 16,
-              align: "right",
-              color,
-            });
-            y += 28;
-          }
+          for (const line of p.prices)
+            y += drawDesignerPriceLine(ui, { x, y, w: side }, line);
           drawSeparator(ui, { x, y: y + 2, w: side, h: 1 });
           y += 14;
           drawText(ui, p.totalLabel ?? "To pay", x, y + 2, {
@@ -137,7 +128,7 @@ export function createDesignerReview(ui: CanvasUI) {
             drawCallout(ui, "designer-" + name, { x, y, w: side, h }, message);
             y += h + 12;
           }
-          return split ? r.h : y - r.y;
+          return split ? Math.max(r.h, y - r.y) : y - r.y;
         },
       });
     },
