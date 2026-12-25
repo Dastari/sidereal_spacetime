@@ -51,6 +51,35 @@ it("shows the ship's own order over the mark, and its own command until the answ
     expect(helm.waypoint).toEqual(left);
   }
 });
+it("moves the mark to where the server really flies, so that it is gone after the arrival", () => {
+  const helm = createAutopilot(() => 0),
+    // A stage of the flight before is no answer to the new one.
+    before = { ...order, goalX: 9 },
+    moved = { ...order, goalX: 300 };
+  helm.set("s", { x: 0, y: 20_000 });
+  helm.follow("s", before);
+  helm.asked(true);
+  helm.follow("s", moved);
+  helm.follow("s", { ...moved, active: false, reason: "Arrived" });
+  expect(helm.waypoint).toBeUndefined();
+});
+it("says for a while in the flight panel why it gave up, and nothing when the pilot stopped it", () => {
+  let now = 0;
+  const helm = createAutopilot(() => now),
+    ends = (reason: string) => {
+      helm.follow("s", order);
+      helm.follow("s", { ...order, active: false, reason });
+      return helm.gaveUp;
+    };
+  expect(ends("Stopped")).toBeUndefined();
+  expect(ends("Arrived")).toBeUndefined();
+  expect(ends("A rock is in the way")).toBe("A rock is in the way");
+  now = 21_000;
+  expect(helm.gaveUp).toBeUndefined();
+  ends("A rock is in the way");
+  helm.follow("s", order);
+  expect(helm.gaveUp).toBeUndefined();
+});
 it("tells everybody aboard where the ship flies, hits on the way and why it ended", () => {
   const line = (ship: { x: number; y: number }) =>
     autopilotLine(
