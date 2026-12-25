@@ -1,0 +1,71 @@
+import { expect, test } from "vitest";
+import { DIALOGUES } from "@sidereal/content/stories/dialogues";
+import { DEFINITION_KIND_SPECS } from "@sidereal/sim/content-definitions";
+import { knowsId } from "@sidereal/sim/rule-definitions";
+import {
+  dialogueIssues,
+  RULE_LIMITS,
+  storySetIssues,
+  type Dialogue,
+  type Quest,
+} from "@sidereal/scripting/rules";
+import { offerQuest } from "./story-offer";
+
+const quest: Quest = {
+  ...(DEFINITION_KIND_SPECS.quest.template("lost-crate") as unknown as Quest),
+  name: "Lost crate",
+  off: false,
+};
+const general = DIALOGUES["general-keystone"]!,
+  blank: Dialogue = {
+    ...(DEFINITION_KIND_SPECS.dialogue.template("x") as unknown as Dialogue),
+    off: false,
+    people: general.people,
+  };
+
+test.each([
+  ["a shipped keeper", general],
+  ["somebody with nothing to say yet", blank],
+])("%s offers the quest, waits for it and pays for it", (_, talk) => {
+  const next = offerQuest(talk, "lost-crate", quest)!;
+  expect(dialogueIssues(next, knowsId)).toEqual([]);
+  // The check of all stories finds nobody missing: it can be taken and handed in.
+  const issues = (talk: Dialogue) =>
+    storySetIssues({
+      dialogues: new Map([["talk", talk]]),
+      quests: new Map([["lost-crate", quest]]),
+      behaviours: new Map(),
+    }).filter((issue) => issue.id === "lost-crate");
+  expect(issues(talk)).not.toEqual([]);
+  expect(issues(next)).toEqual([]);
+  // What was there before stays, and the goodbye stays the last answer.
+  for (const [id, node] of Object.entries(talk.nodes)) {
+    expect(next.nodes[id]!.choices).toEqual(
+      expect.arrayContaining([...node.choices]),
+    );
+    if (node.choices.at(-1)?.kind === "leave")
+      expect(next.nodes[id]!.choices.at(-1)!.kind).toBe("leave");
+  }
+});
+
+test("a full page gives no room for another quest", () => {
+  const [home, node] = Object.entries(blank.nodes)[0]!;
+  expect(
+    offerQuest(
+      {
+        ...blank,
+        nodes: {
+          [home]: {
+            ...node,
+            choices: Array.from({ length: RULE_LIMITS.choices }, (_, n) => ({
+              ...node.choices[0]!,
+              id: `answer-${n}`,
+            })),
+          },
+        },
+      },
+      "lost-crate",
+      quest,
+    ),
+  ).toBeUndefined();
+});

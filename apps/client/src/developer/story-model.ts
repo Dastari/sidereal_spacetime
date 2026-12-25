@@ -367,22 +367,34 @@ export function rewardSummary(r: QuestReward): string {
   if (r.chits)
     parts.push(`${r.chits.amount} ${factionName(r.chits.faction)} chits`);
   if (r.experience) parts.push(`${r.experience} XP`);
-  for (const item of r.items ?? []) parts.push(`${item.count}× ${item.item}`);
+  for (const item of r.items ?? [])
+    parts.push(`${item.count}× ${itemLabel(item.item)}`);
   return parts.join(", ") || "Nothing";
 }
+
+const placeLabel = (id: string) => {
+    const [station, room] = id.split(".");
+    return (
+      PINNED_STATION_PLANS.find((p) => p.plan.id === station)?.plan.rooms.find(
+        (r) => r.id === room,
+      )?.name ?? id
+    );
+  },
+  itemLabel = (id: string) =>
+    INVENTORY_DEFINITIONS.find((d) => d.id === id)?.name ?? id;
 
 export function stepTargetLabel(step: QuestStep): string {
   switch (step.kind) {
     case "visit":
-      return `Visit ${step.place}`;
+      return `Visit ${placeLabel(step.place)}`;
     case "talk":
       return `Talk to ${npcProfile(step.person)?.name ?? step.person}`;
     case "buy":
-      return `Buy ${step.count}× ${step.item}`;
+      return `Buy ${step.count}× ${itemLabel(step.item)}`;
     case "deed":
       return `${step.count}× ${QUEST_DEEDS.find((d) => d.id === step.deed)?.label ?? step.deed}`;
     case "bring":
-      return `Bring ${step.count}× ${step.item}`;
+      return `Bring ${step.count}× ${itemLabel(step.item)}`;
     case "until":
       return conditionSummary(step.when);
   }
@@ -1595,9 +1607,9 @@ export function storyDifferences(
   push("about", "About", before.about ?? "None", after.about ?? "None");
   push(
     "off",
-    "Switched off",
-    before.off ? "Yes" : "No",
-    after.off ? "Yes" : "No",
+    "In the game",
+    before.off ? "No" : "Yes",
+    after.off ? "No" : "Yes",
   );
 
   if (kind === "dialogue") {
