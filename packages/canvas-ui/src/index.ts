@@ -630,6 +630,8 @@ export type GameUIActions = FireActions &
     workMarks?: () => readonly WorkMark[];
     /** The quests, of which the followed ones show at the edge. */
     quests?: () => readonly QuestView[];
+    /** How far the ship is with its berth, for the keys of the first job. Empty without a berth. */
+    berthPhase?: () => string | undefined;
     /** "Step done", for a few seconds. */
     questNotice?: () => QuestNoticeView | undefined;
     /** What the followed quest points at on the deck, in CSS pixels of the canvas. */
@@ -1873,7 +1875,8 @@ export function createGameUI(
     !state.objectDetails?.placement &&
     !inventory?.isOpen() &&
     !kitGallery.isOpen() &&
-    !actions.readService?.()
+    !actions.readService?.() &&
+    !currentActions.scene?.()
       ? actions.objectTip?.()
       : undefined;
   /** It follows its object, so it is painted again when that moved a pixel. */
@@ -2596,6 +2599,9 @@ export function createGameUI(
       }
       if (questsShown && !(stepRect && stepRect.x + stepRect.w + 8 > questX)) {
         const top = underButtons + (small ? 8 : 14),
+          phase = quests.some((q) => q.lesson && q.tracked)
+            ? currentActions.berthPhase?.()
+            : undefined,
           rect = {
             x: questX,
             // A narrow screen has no room beside the notice.
@@ -2614,7 +2620,12 @@ export function createGameUI(
             // A finger has no keys.
             ui.pointerType === "touch"
               ? []
-              : lessonKeys({ helm: state.seated, deck: state.interior }),
+              : lessonKeys({
+                  helm: state.seated,
+                  deck: state.interior,
+                  call: canCall() && !phase,
+                  docked: phase === "docked",
+                }),
           );
         if (used > 0) questPanel = { ...rect, h: used };
       }

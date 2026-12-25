@@ -909,7 +909,8 @@ export default function App({
       },
       newcomer: () => {
         const [row] = connection.current?.db.ownProgress.iter() ?? [];
-        return !!row && Number(row.experience) < levelStart(3);
+        // The first jobs alone lead to level 3, and there is more work than those.
+        return !!row && Number(row.experience) < levelStart(5);
       },
       idea: () => spaceIdea.current,
       setMusic(track) {
@@ -2961,6 +2962,8 @@ export default function App({
           }
         : undefined,
     stations: stationRows,
+    fields: activeSpaceRegion?.charted,
+    ship,
   });
   questWayRef.current = questWay;
   // With a berth asked for, or in the middle of a flight, they have something to do.
@@ -3719,6 +3722,7 @@ export default function App({
           },
           shops: shopThings(c),
           work: quests.marks(),
+          sentTo: quests.sentTo(),
           shuttle: !atStationBerth(c.db),
           staff: [...c.db.ownStationPower.iter()].length > 0,
           rackShortcuts: (rackId, slotId) => {
@@ -5998,6 +6002,7 @@ export default function App({
                       : [];
                   },
                   questNotice: () => quests.notice(),
+                  berthPhase: () => berthNow()?.phase,
                   questGuide: () => {
                     const at = questWayRef.current.deck,
                       { localX, localY } = sceneState.current;
