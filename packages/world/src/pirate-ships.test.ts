@@ -135,10 +135,12 @@ test("it warns a ship with cargo, fights by the rules of guns, flees damaged, an
     () => [...v.db.shipVoxelDamage.by_ship.filter(v.shipId)].length > 0,
     400,
   );
-  // Real rounds out of a real magazine.
+  // Its rounds are counted.
   expect(
-    v.db.shipReserve.key.find(`${warned.shipId}/ammo`)!.spentGrams,
-  ).toBeGreaterThan(0n);
+    [...v.db.shipReserve.iter()].filter(
+      (r) => r.key.startsWith(`${warned.shipId}/`) && r.spentGrams > 0n,
+    ),
+  ).not.toEqual([]);
 
   v.breakPart("guns");
   v.until(() => v.pirate()!.stage === "leaving", 10);

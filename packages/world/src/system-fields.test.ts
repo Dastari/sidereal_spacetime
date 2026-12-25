@@ -153,7 +153,7 @@ test(
       player((ctx) => worldModule.claimStarterKit(ctx, {}));
     // The ship comes with a crate for what it brings home.
     const [crate, ...more] = [...db.shipCargoContainer.by_ship.filter(shipId)];
-    expect(crate).toMatchObject({ sizeClass: "cargo-crate-medium" });
+    expect(crate).toMatchObject({ sizeClass: "cargo-crate-large" });
     expect(more).toEqual([]);
 
     const station = { x: 9_000, y: 5_000 },

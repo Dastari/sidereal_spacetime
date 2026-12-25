@@ -255,9 +255,11 @@ it("a shuttle has a lock button within reach in each of its three rooms", () =>
     (_, ship) => {
       const model = shipLogicModel(ship, catalog)!,
         at = prefabToShipMetres(ship),
-        chair = prefabPilotChair(ship, catalog)!.at;
-      const pressed = ([[2.5, 1.5], [4, 1.5], chair] as const).map(
-        (p) => reachablePanel(model, at([p[0], p[1]]), "interior")?.deviceId,
+        chair = prefabPilotChair(ship, catalog)!.at,
+        // The door of the Provost is two tiles wide, with the button beside the far one.
+        door = [2.5, ship.id === "cw.s.shuttle-plan" ? 2.5 : 1.5];
+      const pressed = [door, [4, 1.5], chair].map(
+        (p) => reachablePanel(model, at([p[0]!, p[1]!]), "interior")?.deviceId,
       );
       expect(pressed).toEqual([
         "personnel-hall-2",

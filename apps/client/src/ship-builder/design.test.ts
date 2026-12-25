@@ -184,12 +184,12 @@ test("the pointer finds the piece one sees, also behind a low one", () => {
 test("before the order it says what is lost, and that every round comes back", () => {
   const design = open(),
     contents = {
-      ammo: { rounds: { "ship-ammo-ac-30mm": 1498 } },
+      turret: { rounds: { "ship-ammo-ac-30mm": 1498 } },
       fuel: { fuelL: 900 },
     };
   const now = () => orderView(design, counter().quote, contents);
   expect(now().lost).toBeUndefined();
-  expect(design.takeOut("ammo")).toEqual([]);
+  expect(design.takeOut("turret")).toEqual([]);
   expect(now().changes).toContainEqual(
     expect.objectContaining({
       label: "30 mm autocannon × 1,498",

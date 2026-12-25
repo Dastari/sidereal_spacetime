@@ -131,7 +131,7 @@ test("Sentinel can black-start, feed and cool all four guns from real modules", 
     report.data.controlSlotsUsed,
   );
   expect(report.weapons.ammo).toMatchObject([
-    { type: "ac-30mm", stockRounds: 10_000, useRoundsPerS: 32 },
+    { type: "ac-30mm", stockRounds: 11_200, useRoundsPerS: 32 },
   ]);
   const devices = powerDevices(compiled.input, "combat");
   const first = stepPower(

@@ -45,6 +45,7 @@ const bed = "crew-bunk.sm",
 
 export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.m.wayfarer-plan",
+  revision: 2,
   name: "Wayfarer",
   description:
     "Explorer for long journeys: a glass nose, a lounge with a view and a workshop, for a crew of five.",
@@ -149,7 +150,6 @@ export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
     module("plants-b", "hydroponics.sm", [20, 3], "aft"),
     module("bunk-a", bed, [8, 4], "starboard"),
     module("bunk-b", bed, [10, 4], "starboard"),
-    module("ammo", "magazine.ballistic.sm", [14, -5], "port"),
     module("helm", "console.navigation.sm", [27, -0.5]),
     module("sensors", "console.sensor.sm", [26.5, 1.5]),
     module("fire", "console.fire-control.sm", [26.5, -2.5]),
@@ -163,11 +163,18 @@ export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("scanner", "fixed", "SM", [22, 2], "fore", "scanner-mast.sm"),
   ],
   fixtures: [
+    // One bench round the corner.
     fixture(
       "bench",
       "pale-studless.console.standard",
-      [12.2, -4.8],
+      [12.6, -4.8],
       "starboard",
+    ),
+    fixture(
+      "bench-b",
+      "pale-studless.console.standard",
+      [14.15, -4.75],
+      "fore",
     ),
     fixture("tools", locker, [12.2, -3.9], "fore"),
     fixture("suits-a", "cabin.locker.suit", [15.2, -4.15], "fore"),

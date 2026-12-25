@@ -126,11 +126,11 @@ export const SHIP_PREFAB_LIMITS = {
   rooms: 96,
   edges: 512,
   /** Nothing in the game limits what stands on a hull but room, power and heat (owner decision of
-   * 2026-12-24). These two only bound the work of the server. */
+   * 2026-12-24). These three only bound the work of the server. */
   mounts: 256,
   mountTiles: 128,
+  fixtures: 96,
   skylights: 16,
-  fixtures: 64,
   coordinate: 128,
 } as const;
 
