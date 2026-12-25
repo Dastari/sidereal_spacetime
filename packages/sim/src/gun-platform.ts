@@ -18,6 +18,10 @@ export const GUN_PLATFORM = {
   lagsS: [0.12, 0.24, 0.36, 0.48],
   /** And across the whole ship, in parts of its radius, not into the same hole. */
   spread: [0, -0.5, 0.3, -0.2, 0.55, -0.35, 0.15],
+  /** So long after its loss somebody has put it back in order (ms), and not while a player is as near
+   * as its guns reach and this much more (m). */
+  refitMs: 30 * 60_000,
+  refitClearM: 200,
 } as const;
 
 interface Moving {

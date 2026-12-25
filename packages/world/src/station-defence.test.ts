@@ -9,10 +9,10 @@ import { castEvaHullBeam } from "@sidereal/sim/eva";
 import {
   applyStationStrike,
   isStationContact,
-  markStationAttack,
+  ownStationCautions,
   ownStationWarnings,
   stationContacts,
-  stationsShotAt,
+  noteStationHit,
   stepStationDefence,
   visibleStationShieldImpacts,
 } from "./station-defence";
@@ -55,6 +55,8 @@ beforeEach(() => {
         by_ship: "shipId",
         by_station: "stationId",
       }),
+      stationCaution: table("id", { by_ship: "shipId" }),
+      stationBerthClaim: table("shipId"),
       ship: table("id"),
       activeCharacterSession: table("owner"),
       character: table("id", { by_owner: "owner" }),
@@ -237,21 +239,29 @@ it("shows the flash of a field where the wall is, to those who know the station"
 });
 
 describe("who the station takes for an attacker", () => {
-  // Open space 260 m north of the station's middle, and 5 km away.
-  const far = { x: 6000, y: 500 };
-  const shoot = (ship: string, from = near, hit = "") => {
-    const shot = stationsShotAt(ctx, ship, "sol", from, hit);
-    shot.mark();
-    return shot.blocked;
+  /** It is hit for 16 s, from the first word to the mark. */
+  const shoot = (ship = "wren", hitId = ID) => {
+    noteStationHit(ctx, hitId, ship);
+    for (let i = 0; i < 3; i++) {
+      ctx.timestamp.microsSinceUnixEpoch += 5n * SECOND;
+      noteStationHit(ctx, hitId, ship);
+    }
   };
+  const cautions = (sender: Identity) => ownStationCautions({ ...ctx, sender });
   const marks = () => ctx.db.stationAttacker.iter();
   const warnings = (sender: Identity) => ownStationWarnings({ ...ctx, sender });
-  const T = 60n * SECOND;
+  const T = 75n * SECOND;
 
-  it("marks a shot near it and a hit from afar, not a miss from afar", () => {
-    expect(shoot("wren", far)).toBe(false);
+  it("says it three times, to that ship alone, before it takes it for an attacker", () => {
+    const say = (seconds: number) => {
+      ctx.timestamp.microsSinceUnixEpoch += BigInt(seconds) * SECOND;
+      noteStationHit(ctx, ID, "wren");
+      return cautions(tester)[0]!.step;
+    };
+    expect([say(0), say(2), say(3), say(5)]).toEqual([1, 1, 2, 3]);
     expect(marks()).toEqual([]);
-    shoot("wren", far, ID);
+    expect(cautions(stranger)).toEqual([]);
+    say(5);
     expect(marks()).toEqual([
       {
         id: "keystone/wren",
@@ -261,19 +271,36 @@ describe("who the station takes for an attacker", () => {
         untilMicros: T + 120n * SECOND,
       },
     ]);
-    marks().forEach((m: any) => ctx.db.stationAttacker.id.delete(m.id));
-    shoot("wren", near);
-    expect(marks()).toHaveLength(1);
   });
 
-  it("does not mark before the shot has gone off", () => {
-    stationsShotAt(ctx, "wren", "sol", near);
-    expect(marks()).toEqual([]);
+  it("takes a ship at its berth for the station, and no other ship", () => {
+    const hitMule = () => noteStationHit(ctx, "mule", "wren");
+    hitMule();
+    const claim = { shipId: "mule", stationId: "keystone", phase: "assigned" };
+    ctx.db.stationBerthClaim.insert(claim);
+    hitMule();
+    expect(cautions(tester)).toEqual([]);
+    ctx.db.stationBerthClaim.shipId.update({ ...claim, phase: "docked" });
+    hitMule();
+    expect(cautions(tester)).toMatchObject([
+      { stationId: "keystone", step: 1 },
+    ]);
+  });
+
+  it("forgets what it has said after five quiet minutes", () => {
+    noteStationHit(ctx, ID, "wren");
+    ctx.timestamp.microsSinceUnixEpoch += 299n * SECOND;
+    stepStationDefence(ctx);
+    expect(cautions(tester)).toHaveLength(1);
+    ctx.timestamp.microsSinceUnixEpoch += SECOND;
+    stepStationDefence(ctx);
+    expect(cautions(tester)).toEqual([]);
   });
 
   it("leaves people alone who do not know the station yet", () => {
-    shoot("mule", near, ID);
+    shoot("mule");
     expect(marks()).toEqual([]);
+    expect(cautions(stranger)).toEqual([]);
   });
 
   it("warns once per fight, and writes at most once a second", () => {
@@ -281,16 +308,12 @@ describe("who the station takes for an attacker", () => {
     writes = 0;
     for (let i = 0; i < 50; i++) {
       ctx.timestamp.microsSinceUnixEpoch += SECOND / 10n;
-      shoot("wren");
+      noteStationHit(ctx, ID, "wren");
     }
-    expect(writes).toBe(5);
+    // The mark, and when the last hit was.
+    expect(writes).toBe(10);
     expect(marks()[0].sinceMicros).toBe(T);
     expect(marks()[0].untilMicros).toBe(T + 125n * SECOND);
-  });
-
-  it("counts a missile that hits, wherever its ship is by then", () => {
-    markStationAttack(ctx, ID, "wren");
-    expect(marks()).toHaveLength(1);
   });
 
   it("shows the warning to the people of that ship only", () => {

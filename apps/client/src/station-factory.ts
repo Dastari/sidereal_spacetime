@@ -351,7 +351,24 @@ export function openMachineService(
           }),
         );
       const actions: Omit<MachineActions, "showLine"> = {
-        choose: (product) => change({ product }),
+        choose: (product) => {
+          change({ product });
+          // Now, not at Start: the hand slot takes only goods for what it makes.
+          if (waits && product !== plant.target)
+            send("Choosing", async () => {
+              try {
+                await connection.reducers.setFactoryRecipe({
+                  lineId: row.id,
+                  machineId: machine,
+                  productId: product,
+                });
+              } catch (error) {
+                // The window shows what the machine is set to.
+                change({ product: undefined });
+                throw error;
+              }
+            });
+        },
         setBatches: (batches) => change({ batches }),
         setEndless: (endless) => change({ endless }),
         start: () =>
@@ -491,7 +508,8 @@ export function openMachineService(
       art: (ui) => ({
         item: (id) => {
           // The catalogue of the machines knows ship parts that are no goods of a bag.
-          const d = isInventoryItem(id) ? inventoryDefinition(id) : undefined,
+          const known = id.replace(/^item:/, ""),
+            d = isInventoryItem(known) ? inventoryDefinition(known) : undefined,
             url = id.startsWith("component:")
               ? shipPartIcon(id.slice("component:".length))
               : d && (itemModelIcon(d) ?? d.iconUrl);

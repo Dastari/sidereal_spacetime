@@ -7,10 +7,11 @@ import {
   gateFare,
   gatePull,
   gateThrow,
+  gateBeside,
+  gateLane,
   gateToWorld,
   gateWait,
   inGate,
-  inGateExit,
 } from "./jump-gate";
 import { jumpTravelSeconds } from "./jump-travel";
 
@@ -45,7 +46,7 @@ it.each(LOOKS)(
 
 it.each(LOOKS)("%s: takes a ship down the middle and lets it go", (_, look) => {
   // As far aside as the gate allows, and not quite straight.
-  const at = gateToWorld(gate, [look.mouthM * 0.6 - 0.1, -look.waitM]);
+  const at = gateToWorld(gate, [17, -look.waitM]);
   let ship = { ...at, heading: gate.heading + 0.4, vx: 0, vy: 0 },
     along = -look.waitM;
   expect(gateAdvice(gate, look, ship)).toBeUndefined();
@@ -61,12 +62,46 @@ it.each(LOOKS)("%s: takes a ship down the middle and lets it go", (_, look) => {
   expect(inGate(gate, ship).along).toBeCloseTo(look.light.atM);
   expect(ship.heading).toBeCloseTo(gate.heading);
 
+  // Out at the same front, the other way round, in the other half of the way.
   const out = (t: number) => gateThrow(gate, look, t);
-  expect(inGate(gate, out(0)).along).toBeCloseTo(look.light.atM);
-  expect(inGate(gate, out(9)).along).toBeCloseTo(look.outM);
-  expect(inGateExit(gate, look, out(0.5), 8)).toBe(true);
-  // Those who wait are not in the way of those who come.
-  expect(inGateExit(gate, look, at, 8)).toBe(false);
+  expect(inGate(gate, out(0)).along).toBeCloseTo(-look.light.atM);
+  expect(inGate(gate, out(9)).along).toBeCloseTo(-look.outM);
+  expect(inGate(gate, out(9)).side).toBeCloseTo(
+    -inGate(gate, gateWait(gate, look)).side,
+  );
+  const { vx, vy, heading } = out(9);
+  expect(vx).toBeCloseTo(-Math.sin(heading) * 8);
+  expect(inGate(gate, { x: gate.x + vx, y: gate.y + vy }).along).toBeCloseTo(
+    -8,
+  );
+  expect(Math.cos(heading - gate.heading)).toBeCloseTo(-1);
+});
+
+it.each(LOOKS)("%s: nobody comes out into another ship", (_, look) => {
+  // The widest ships of today: 24 m, and 60 m long with their engines.
+  const large = { width: 12, length: 30 },
+    at = (side: number, along: number, turn = 0) => ({
+      ...gateToWorld(gate, [side, along]),
+      heading: gate.heading + turn,
+      radiusM: 32,
+      hull: large,
+    }),
+    waits = at(14, -look.waitM),
+    lane = (...others: ReturnType<typeof at>[]) =>
+      gateLane(gate, look, large, others);
+  expect(lane()).toBe(14);
+  expect(lane(waits)).toBe(14);
+  expect(lane(at(-14, -look.waitM))).toBe(-14);
+  expect(lane(waits, at(-14, -look.waitM))).toBeUndefined();
+  expect(lane(at(0, -look.waitM, 1))).toBeUndefined();
+  // Beside the way, and never where somebody stands already.
+  const all = [waits, at(-14, -look.waitM)];
+  for (let i = 0; i < 9; i++) {
+    const { x, y } = gateBeside(gate, look, large, all);
+    for (const one of all)
+      expect(Math.hypot(one.x - x, one.y - y)).toBeGreaterThan(64);
+    all.push({ ...at(0, 0), x, y });
+  }
 });
 
 it("travels longer to places that are farther away", () => {

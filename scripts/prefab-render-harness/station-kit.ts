@@ -33,7 +33,8 @@ import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
-import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { KEYSTONE_PLAN, TUMBE_PLAN } from "@sidereal/content/station-plan";
+import { TUMBE_FURNISH } from "@sidereal/content/station-furnish";
 import { loadCanvasFonts } from "../../packages/canvas-ui/src/typography";
 import { cabinLighting } from "../../packages/render/src/cabin-lighting";
 import { RPG_BETA } from "../../packages/render/src/camera";
@@ -58,6 +59,7 @@ const params = new URLSearchParams(location.search);
 /** `?plan=` shows a station that nobody designed by hand. */
 const plan =
   {
+    outpost: () => TUMBE_PLAN,
     small: smallPlan,
     fan: fanPlan,
     large: () => stretchedKeystone(1.5, 1.25),
@@ -65,7 +67,7 @@ const plan =
 if (plan !== KEYSTONE_PLAN)
   hostedStation(
     { stationId: "keystone", planId: plan.id, planRevision: plan.revision },
-    () => ({ plan }),
+    () => ({ plan, ...(plan === TUMBE_PLAN && { furnish: TUMBE_FURNISH }) }),
   );
 const engine = new Engine(
   document.getElementById("view") as HTMLCanvasElement,
@@ -117,6 +119,8 @@ interface Look {
   /** Half the height of the view in metres; the game starts at 12. */
   zoom?: number;
   people?: [number, number][];
+  /** Every room of the deck at once, roofs off and near walls cut. */
+  all?: boolean;
   /** Crew that is drawn, standing still: place, degrees (0 looks south) and the
    * clothes. Doors open for them as well. */
   crew?: { at: [number, number]; turn?: number; uniform?: string }[];
@@ -301,6 +305,7 @@ void (async () => {
     crew = [],
     people = crew.length ? crew.map(({ at }) => at) : [[x, y]],
     outside = false,
+    all = false,
     viewer: [vx, vy] = [1e4, 1e4],
     ships = [],
     standing = 0,
@@ -323,6 +328,14 @@ void (async () => {
         toCamera: [Math.sin(a), -Math.cos(a)] as [number, number],
         people: people.map(([px, py]) => ({ deck, x: px, y: py })),
         dt: Infinity,
+        ...(all && {
+          overview: true,
+          rooms: new Set(
+            [...view.station.rooms.values()]
+              .filter((room) => room.deck === deck)
+              .map(({ id }) => id),
+          ),
+        }),
       };
       view.update(frame);
       signs?.update(frame, 0, true);

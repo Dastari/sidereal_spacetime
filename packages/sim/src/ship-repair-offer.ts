@@ -1,0 +1,146 @@
+/**
+ * What a station asks for mending a ship at one of its berths (#1442): its own drones do the work, and
+ * whatever material the owner does not have here comes off the shelves at the price of the moment.
+ * Pure: the view shows what the server will take.
+ */
+import type { Bill } from "@sidereal/content/industry-core";
+import {
+  addBill,
+  SHIP_MATERIAL_PRICE,
+  type ShipMaterial,
+} from "@sidereal/content/ship-materials";
+import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
+import type { BuildQueueStep } from "./ship-build-queue";
+import { askPrice, type Shelf } from "./station-economy";
+
+/** Material is weighed out: priced by the ten, as for building (`ship-build-quote.ts`). */
+const WEIGHED = 10;
+
+export interface RepairShelf {
+  shelf: Shelf;
+  quantity: number;
+}
+export interface RepairOffer {
+  /** What gets mended, in the order of the work. */
+  steps: BuildQueueStep[];
+  /** Everything the steps take, and the part of it that the station sells. */
+  required: Bill;
+  bought: { shelf: Shelf; quantity: number }[];
+  credits: number;
+  /** Goods that the shops are short of for the rest. */
+  short: string[];
+  /** Some of the rest waits only for money. */
+  poor: boolean;
+}
+
+/** One unit costs this much with so many on the shelf. */
+const priceOf = ({ shelf, quantity }: RepairShelf) => {
+  const { offer } = shelf;
+  if (!(offer.definitionId in SHIP_MATERIAL_PRICE))
+    return askPrice(shelf, quantity);
+  // Goods that the shops keep only for the works of the station have no price of their own.
+  const price =
+    offer.price || SHIP_MATERIAL_PRICE[offer.definitionId as ShipMaterial];
+  return (
+    askPrice(
+      { ...shelf, offer: { ...offer, price: price * WEIGHED } },
+      quantity,
+    ) / WEIGHED
+  );
+};
+
+/** A part that is lost can also be replaced by a finished one, as the drones do with one of the owner. */
+export function replacementOf({ repair }: BuildQueueStep) {
+  if (repair?.kind !== "component") return;
+  const id = shipPartItemId(repair.componentId);
+  return shipPart(id) && id;
+}
+
+/**
+ * Fits in as much of the work as material and money allow. What is broken comes before what is only
+ * scratched; a piece is mended whole or not at all.
+ */
+export function repairOffer(
+  steps: readonly BuildQueueStep[],
+  {
+    broken,
+    own,
+    shelves,
+    credits,
+  }: {
+    broken: (step: BuildQueueStep) => boolean;
+    own: Readonly<Bill>;
+    /** Those with material, and with parts for `replacementOf`. */
+    shelves: readonly RepairShelf[];
+    credits: number;
+  },
+): RepairOffer {
+  const ownLeft: Bill = { ...own },
+    stock = shelves
+      .map((s) => ({ ...s, left: s.quantity, each: priceOf(s) }))
+      .sort((a, b) => a.each - b.each),
+    chosen = new Map<BuildQueueStep, Readonly<Bill>>(),
+    short = new Set<string>();
+  let spent = 0,
+    poor = false;
+  /** What taking all of this costs, or the goods that are not there. */
+  const look = (bill: Readonly<Bill>) => {
+    const takes: (() => void)[] = [],
+      lacks: string[] = [];
+    let price = 0;
+    for (const [id, needed] of Object.entries(bill)) {
+      const mine = Math.min(needed, ownLeft[id] ?? 0);
+      let left = needed - mine;
+      if (mine) takes.push(() => (ownLeft[id]! -= mine));
+      for (const s of stock) {
+        const take =
+          s.shelf.offer.definitionId === id ? Math.min(left, s.left) : 0;
+        if (!take) continue;
+        left -= take;
+        price += take * s.each;
+        takes.push(() => (s.left -= take));
+      }
+      if (left) lacks.push(id);
+    }
+    return { price, lacks, take: () => takes.forEach((take) => take()) };
+  };
+  for (const step of [
+    ...steps.filter(broken),
+    ...steps.filter((s) => !broken(s)),
+  ]) {
+    let bill = step.materialBill,
+      found = look(bill);
+    const part = broken(step) && replacementOf(step);
+    if (found.lacks.length && part) {
+      const whole = { [part]: 1 },
+        other = look(whole);
+      if (!other.lacks.length) [bill, found] = [whole, other];
+    }
+    if (found.lacks.length) {
+      for (const id of found.lacks) short.add(id);
+      continue;
+    }
+    // Free work is always done; the rest as far as the money goes.
+    if (found.price && Math.ceil(spent + found.price - 1e-6) > credits) {
+      poor = true;
+      continue;
+    }
+    spent += found.price;
+    found.take();
+    chosen.set(step, bill);
+  }
+  const done = steps.flatMap((s) => {
+    const materialBill = chosen.get(s);
+    return materialBill ? [{ ...s, materialBill }] : [];
+  });
+  return {
+    steps: done,
+    required: done.reduce((sum, s) => addBill(sum, s.materialBill), {} as Bill),
+    bought: stock.flatMap(({ shelf, quantity, left }) =>
+      left < quantity ? [{ shelf, quantity: quantity - left }] : [],
+    ),
+    credits: Math.max(0, Math.ceil(spent - 1e-6)),
+    short: [...short].sort(),
+    poor,
+  };
+}

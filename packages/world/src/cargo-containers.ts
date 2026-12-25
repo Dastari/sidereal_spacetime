@@ -964,13 +964,9 @@ function containerItems(
   ctx: Pick<ReadContext, "db">,
   containerId: string,
 ): ItemRow[] {
-  const out: ItemRow[] = [];
-  let scanned = 0;
-  for (const item of ctx.db.inventoryItem.iter()) {
-    if (++scanned > 16_384) fail("Inventory scan budget exceeded");
-    if (item.containerId === containerId && !item.equipmentSlot) out.push(item);
-  }
-  return out;
+  return [...ctx.db.inventoryItem.by_container.filter(containerId)].filter(
+    (item) => !item.equipmentSlot,
+  );
 }
 
 function childContainersOf(

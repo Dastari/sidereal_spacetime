@@ -750,23 +750,49 @@ function carvedForm(
 }
 /** The rocks that are carved, on the way of a ship in supercruise: they end it. A field of small ones is
  * flown through. */
-export const massiveFieldRocksAlong = (
+export function massiveFieldRocksAlong(
   db: FieldReadDb,
   systemId: string,
   from: { x: number; y: number },
   to: { x: number; y: number },
   hullM: number,
-) =>
-  !isMassive(compiledFieldsFor(db, systemId)?.maxRockRadius ?? 0)
-    ? []
-    : fieldRocksAlong(
-        db,
-        systemId,
-        from,
-        to,
-        hullM,
-        FIELD_FLIGHT_PLANE_MARGIN_M,
-      ).filter(({ radius }) => isMassive(radius));
+) {
+  const compiled = compiledFieldsFor(db, systemId),
+    found = new Map<string, ProceduralFieldRock>();
+  if (!compiled || !isMassive(compiled.maxRockRadius)) return [];
+  const dx = to.x - from.x,
+    dy = to.y - from.y,
+    pad = hullM + compiled.maxRockRadius + 2;
+  for (const { field, bounds } of compiled.fields) {
+    if (!isMassive(field.maxRadius)) continue;
+    // The way is up to 200 km long and a field a few across: ask only for the part that crosses it.
+    let start = 0,
+      end = 1;
+    for (const [at, way, min, max] of [
+      [from.x, dx, bounds.minX, bounds.maxX],
+      [from.y, dy, bounds.minY, bounds.maxY],
+    ]) {
+      const a = (min - pad - at) / way,
+        b = (max + pad - at) / way;
+      if (way) {
+        start = Math.max(start, Math.min(a, b));
+        end = Math.min(end, Math.max(a, b));
+      } else if (at < min - pad || at > max + pad) end = -1;
+    }
+    if (start > end) continue;
+    const point = (t: number) => ({ x: from.x + dx * t, y: from.y + dy * t });
+    for (const rock of fieldRocksAlong(
+      db,
+      systemId,
+      point(start),
+      point(end),
+      hullM,
+      FIELD_FLIGHT_PLANE_MARGIN_M,
+    ))
+      if (isMassive(rock.radius)) found.set(rock.id, rock);
+  }
+  return [...found.values()];
+}
 
 /**
  * Nearest flight-plane procedural field rocks overlapping a single mover's swept

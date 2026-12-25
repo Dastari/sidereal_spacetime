@@ -84,14 +84,22 @@ export function nearby(
   frame: DeckCollisionFrame,
   at: Point,
 ): DeckCollisionFrame {
-  const touches = (points: readonly (readonly [number, number])[], pad = 0) =>
-    [0, 1].every((axis) => {
-      const values = points.map((point) => point[axis]);
-      return (
-        Math.min(...values) - pad <= at[axis] + NEAR_M &&
-        Math.max(...values) + pad >= at[axis] - NEAR_M
-      );
-    });
+  // Called for every wall of the deck at every step, so it makes no lists.
+  const touches = (points: readonly (readonly [number, number])[], pad = 0) => {
+    for (let axis = 0; axis < 2; axis++) {
+      let least = Infinity,
+        most = -Infinity;
+      for (const point of points) {
+        least = Math.min(least, point[axis]!);
+        most = Math.max(most, point[axis]!);
+      }
+      if (!(
+        least - pad <= at[axis]! + NEAR_M && most + pad >= at[axis]! - NEAR_M
+      ))
+        return false;
+    }
+    return true;
+  };
   return {
     ...frame,
     segments: frame.segments.filter((s) => touches([s.a, s.b], s.halfWidthM)),

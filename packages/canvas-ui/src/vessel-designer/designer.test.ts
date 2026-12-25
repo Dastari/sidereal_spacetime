@@ -114,11 +114,15 @@ test("the buttons for the camera do not lie under another control", () => {
   for (const width of [1920, 1366, 900, 390]) {
     const names = ["nearer", "farther", "turnLeft", "turnRight", "whole"],
       camera = Object.fromEntries(names.map((name) => [name, vi.fn()])),
+      toggle = vi.fn(),
       { ui } = open(width, {
-        camera: camera as unknown as ShipDesignerProps["camera"],
+        camera: {
+          ...(camera as unknown as NonNullable<ShipDesignerProps["camera"]>),
+          roof: { on: false, toggle },
+        },
       }),
       row = ui.hits.filter((h) => h.id.startsWith("designer-camera-"));
-    expect(row).toHaveLength(5);
+    expect(row).toHaveLength(6);
     for (const { id, rect: r, action } of row) {
       for (const { id: other, rect: q } of ui.hits)
         if (other !== id && !other.startsWith("designer-world"))
@@ -131,7 +135,8 @@ test("the buttons for the camera do not lie under another control", () => {
           ).toBe(true);
       action?.();
     }
-    for (const run of Object.values(camera)) expect(run).toHaveBeenCalledOnce();
+    for (const run of [...Object.values(camera), toggle])
+      expect(run).toHaveBeenCalledOnce();
     ui.dispose();
   }
 });

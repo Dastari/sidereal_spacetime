@@ -1,4 +1,5 @@
-export { listMusic } from "./game-sound-bed";
+import { createFieldSound, type FieldState } from "./flight-sound";
+export { listMusic, type TalkStep } from "./game-sound-bed";
 import {
   createJumpDriveSound,
   type JumpDriveSoundState,
@@ -35,9 +36,12 @@ export type SoundFrom = {
   muffle?: number;
   /** Who makes it: the steps of others must not swallow your own. */
   who?: string;
+  /** Seconds left to the jump wave on its first visible frame. */
+  waveRemaining?: number;
 };
 export type SoundState = ShipTelemetry & {
   scene: "menu" | "deck" | "helm" | "eva" | "training";
+  fieldDrive?: FieldState;
   jumpDrive?: JumpDriveSoundState;
   musicSystemId?: string;
   musicZone?: "station" | "cabin" | "field" | "dark";
@@ -78,6 +82,7 @@ const critical = new Set<SoundCue>([
   "part-lost",
   "hold-full",
   "alarm-air",
+  "air-loss",
   "alarm-magazine",
   "alarm-detected",
   "field-low",
@@ -103,9 +108,15 @@ const critical = new Set<SoundCue>([
   "gate-charge-ring",
   "jump-enter",
   "jump-exit",
+  "drive-enter",
+  "drive-exit",
+  "jump-pull",
+  "jump-front",
 ]);
 const intervals: Partial<Record<SoundCue, number>> = {
   "hull-breach": 0.65,
+  "air-loss": 5,
+  departure: 12,
   "hull-patch": 0.45,
   "quest-step": 1.2,
   "hatch-refused": 0.45,
@@ -153,7 +164,11 @@ const acoustic: Record<SoundState["scene"], [number, number]> = {
 
 // All event playback uses the audio clock. Deny excessive simultaneous hits
 // instead of creating an unbounded queue that would play after a hitch.
-export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
+export function createSoundscape(
+  ctx: BaseAudioContext,
+  buses: Buses,
+  wave?: { output: GainNode; dip: AudioParam },
+) {
   let disposed = false;
   const beds = createBeds(ctx, buses.music);
   const filter = ctx.createBiquadFilter();
@@ -201,6 +216,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
       void samples.prepare(cue);
     }
   }
+  const fieldDrive = createFieldSound(ctx, filter, buses.ambience, admit);
   const jumpDrive = createJumpDriveSound(ctx, filter, buses.ambience, admit);
   const ship = shipBeds(ctx, buses.ambience, play);
   const rounds = createRoundAudio(ctx, filter, samples);
@@ -229,7 +245,14 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
     rate = 1,
     from?: SoundFrom,
   ) {
-    if (cue === "jump-enter") level *= 0.95;
+    const leading = cue === "jump-pull" || cue === "jump-front";
+    const impact =
+      cue === "jump-enter" ||
+      cue === "jump-exit" ||
+      cue === "drive-enter" ||
+      cue === "drive-exit";
+    const aboard = (leading || impact) && !from?.who;
+    if (cue === "jump-enter" || cue === "drive-enter") level *= 0.95;
     const { gain, cutoff } = muffled(from?.muffle);
     if (disposed || !(level * gain > 0.002) || !Number.isFinite(level)) return;
     const once = from?.who ? `${cue}:${from.who}` : cue;
@@ -279,7 +302,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
     head
       .connect(volume)
       .connect(position)
-      .connect(ui ? buses.ui : filter);
+      .connect(aboard && wave ? wave.output : ui ? buses.ui : filter);
     playing.set(voice, cue);
     held.set(voice, take.release);
     volumes.set(voice, volume);
@@ -292,13 +315,43 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
       volume.disconnect();
       position.disconnect();
     };
+    const remaining = leading
+      ? (from?.waveRemaining ?? take.duration)
+      : take.duration;
+    const duration = Math.min(take.duration, remaining);
+    const offset = take.duration - duration;
     const when =
-      now + (Number.isFinite(delay) ? Math.min(0.09, Math.max(0, delay)) : 0);
-    voice.start(when, take.offset, take.duration);
-    if (critical.has(cue)) beds.duck(when - now + take.duration);
+      now +
+      Math.max(0, remaining - duration) +
+      (Number.isFinite(delay) ? Math.min(0.09, Math.max(0, delay)) : 0);
+    if (offset > 0) {
+      const level = volume.gain.value;
+      volume.gain.setValueAtTime(0, when);
+      volume.gain.linearRampToValueAtTime(level, when + 0.009);
+    }
+    voice.start(when, take.offset + offset, duration);
+    if (aboard && leading && wave && wave.output.gain.value > 0.001) {
+      // Fit the empty space to the end of the lead-in. Schedule recovery even
+      // if the connection drops or the drive is disabled before the crossing.
+      const end = when + duration;
+      const dip = wave.dip;
+      dip.cancelScheduledValues(now);
+      dip.setValueAtTime(dip.value, now);
+      dip.linearRampToValueAtTime(
+        cue === "jump-pull" ? 0.012 : 0.24,
+        Math.max(when + 0.01, end - 0.1),
+      );
+      dip.setTargetAtTime(1, end + 0.065, 0.115);
+    }
+    if (!impact && !leading && critical.has(cue))
+      beds.duck(when - now + take.duration);
   }
   /** Fades a long clip out whose cause is gone. */
   function stop(cue: SoundCue) {
+    if (wave && (cue === "jump-pull" || cue === "jump-front")) {
+      wave.dip.cancelScheduledValues(ctx.currentTime);
+      wave.dip.setTargetAtTime(1, ctx.currentTime, 0.055);
+    }
     for (const [voice, other] of playing)
       if (other === cue) {
         volumes.get(voice)?.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
@@ -310,6 +363,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
     mountAudio,
     playMusic: beds.playMusic,
     stopMusic: beds.stopMusic,
+    talkMusic: beds.talkMusic,
     combatMusic: beds.combat,
     enableMusic: beds.enable,
     clearRounds() {
@@ -342,8 +396,24 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
       }
       beds.update(state);
       ship.update(state);
+      fieldDrive.update(state.fieldDrive);
       jumpDrive.update(state.jumpDrive);
-      if (state.soon) prepare(...state.soon);
+      // A crossing in progress and an active siren need their next edge even
+      // when earlier rooms have exhausted the speculative allowance.
+      for (const cue of state.soon ?? []) {
+        if (
+          (state.jump &&
+            (cue === "jump-pull" ||
+              cue === "jump-front" ||
+              cue === "drive-enter" ||
+              cue === "drive-exit" ||
+              cue === "jump-enter" ||
+              cue === "jump-exit")) ||
+          cue === "station-alarm-end"
+        )
+          void samples.prepare(cue);
+        else prepare(cue);
+      }
     },
     prepare,
     play,
@@ -355,6 +425,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
       weapons.dispose();
       beds.dispose();
       ship.dispose();
+      fieldDrive.dispose();
       jumpDrive.dispose();
       for (const source of playing.keys()) {
         source.stop();

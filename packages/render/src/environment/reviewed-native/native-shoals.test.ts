@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { composeNativeClouds } from "./native_cloud_composition_r002";
+import {
+  NATIVE_CLOUD_TRIANGLE_LIMIT,
+  composeNativeClouds,
+} from "./native_cloud_composition_r002";
 import { reliefAssembly, reliefFrame } from "./native-relief";
 import { nativeShoals } from "./native-shoals";
 import type { ReviewedComposerInput } from "./reviewed-composer-input";
@@ -101,4 +104,26 @@ it("breaks up a cloud bank without moving its puffs", () => {
   expect(puffs(near)).toHaveLength(10);
   expect(puffs(far)).toEqual(puffs(near));
   expect(far.indices.length).toBeLessThan(near.indices.length * 0.4);
+});
+
+it("gives a thick cover fewer bricks, never more than the limit", () => {
+  const corners = [-0.2, -0.2, 0, 0.2, -0.2, 0, 0, 0.2, 0, 0, 0, 0.3],
+    faces = [0, 2, 1, 0, 1, 3, 1, 2, 3, 2, 0, 3],
+    // As many triangles as a real bank has on average.
+    puffs = Array.from({ length: 426 }, (_, i) => i),
+    mesh = {
+      positions: puffs.flatMap(() => corners),
+      indices: puffs.flatMap((i) => faces.map((v) => v + i * 4)),
+      triangleMaterials: puffs.flatMap(() => [0, 0, 0, 0]),
+    };
+  const clouds = kit(
+    ["cloud-white"],
+    ["cloud-towering-bank", "cloud-swept-bank", "cloud-broken-wisp"].map(
+      (name) => ({ name, ...mesh }),
+    ),
+  );
+  const [full] = composeNativeClouds(clouds, 7, 1),
+    triangles = full.indices.length / 3;
+  expect(triangles).toBeLessThanOrEqual(NATIVE_CLOUD_TRIANGLE_LIMIT);
+  expect(triangles).toBeGreaterThan(NATIVE_CLOUD_TRIANGLE_LIMIT - 16 * 12);
 });

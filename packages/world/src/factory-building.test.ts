@@ -614,6 +614,30 @@ test("a pack takes as much as fits", () => {
   });
 });
 
+test("a recipe is chosen before the start, and the hand slot takes its goods at once", () => {
+  strip(owner);
+  give(owner, BUILD_PRICES.smelter);
+  build([SMELTER]);
+  const machine = { lineId: lineRow()!.id, machineId: "p1" };
+  give(owner, { "copper-ore": 10 });
+  const load = () =>
+    as(owner, "loadFactoryMachine", {
+      ...{ ...operation(owner), ...machine },
+      ...{ productId: "copper-ore", units: 10 },
+    });
+  expect(load).toThrow("Its order has no use for that");
+  as(owner, "setFactoryRecipe", { ...machine, productId: "copper-cathode" });
+  load();
+  as(owner, "orderFactoryMachine", {
+    ...{ ...machine, productId: "copper-cathode", batches: 1 },
+  });
+  pass(20_000_000n);
+  expect(state().plants.p1.output).toEqual({ "copper-cathode": 8 });
+  as(owner, "unloadFactoryMachine", {
+    ...{ ...operation(owner), ...machine, slot: "out" },
+  });
+});
+
 test("hand-unloaded and dismantled machine outputs are marked crafted, raw inputs are not", () => {
   strip(owner);
   give(owner, { "iron-ingot": 16, "copper-cathode": 4 });

@@ -20,6 +20,7 @@ import {
   rolledWeapon,
 } from "@sidereal/sim/item-rolls";
 import { readEffects } from "@sidereal/sim/item-effects";
+import { levelProgress } from "@sidereal/sim/progression";
 import type { DbConnection } from "./generated";
 
 export function installItemPresentation(connection: DbConnection) {
@@ -67,6 +68,11 @@ export function installItemPresentation(connection: DbConnection) {
     hold: ({ id = "" }) =>
       bound.has(id) ? "bound" : test.has(id) ? "test" : undefined,
     roll: rollOf,
+    // Read when asked: experience changes far more often than the rolls.
+    level: () => {
+      const [mine] = connection.db.ownProgress.iter();
+      return mine && levelProgress(Number(mine.experience)).level;
+    },
     item: (i) =>
       resolveItemDefinition(reader, i.definitionId, pinOf(i).itemRevision),
     weapon: (i) => {

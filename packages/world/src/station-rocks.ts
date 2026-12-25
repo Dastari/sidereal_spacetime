@@ -6,7 +6,6 @@ import {
   stationDeckElevation,
   stationDistanceM,
 } from "@sidereal/sim/station-structure";
-import { STATION_DOCKING } from "@sidereal/sim/station-docking";
 import type world from "./index";
 import { stationStructureFor } from "./station-plans";
 import { stationKnownTo } from "./station-plan-host";
@@ -16,11 +15,11 @@ type Db = Pick<
   "stationPlanHost" | "stationTester"
 >;
 /**
- * No rock of a mapped field lies this near to a station or a jump gate: as far as guns are silent. That
+ * No rock of a mapped field lies this near to a station or a jump gate (m). That
  * holds every berth, approach way, waiting ring and mooring, the ring of a gate and the way through it,
  * and it is farther than the largest mining laser reaches.
  */
-export const ROCK_CLEAR_M = STATION_DOCKING.noWeaponsM;
+export const ROCK_CLEAR_M = 500;
 interface Placed {
   systemId: string;
   x: number;

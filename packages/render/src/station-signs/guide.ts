@@ -38,7 +38,8 @@ export function createGuideLine(
   atlas: SignAtlas,
   material: StandardMaterial,
   floorZ: (deck: number) => number,
-  parent?: TransformNode,
+  /** The wing of a room: the ways are in its frame. */
+  parentOf: (room: string) => TransformNode,
 ) {
   const rooms = new Map<
     string,
@@ -107,7 +108,7 @@ export function createGuideLine(
     mesh.hasVertexAlpha = true;
     // On top of the floor paint, below everything else.
     mesh.alphaIndex = -900;
-    if (parent) mesh.parent = parent;
+    mesh.parent = parentOf(room);
     setMeshRole(mesh, "effect");
     mesh.freezeWorldMatrix();
     mesh.setEnabled(false);

@@ -43,7 +43,7 @@ import { applyShipStrike } from "./ship-strike";
 import {
   applyStationStrike,
   isStationContact,
-  markStationAttack,
+  noteStationHit,
   stationContacts,
 } from "./station-defence";
 import { isShipLockedInTransit } from "./transit-gate";
@@ -340,9 +340,7 @@ function detonate(
           outward,
         );
     if (typeof strike === "string") continue;
-    // Splash counts as well: the station does not ask what was meant.
-    if (isStationContact(ship.shipId))
-      markStationAttack(ctx, ship.shipId, row.shipId);
+    noteStationHit(ctx, ship.shipId, row.shipId);
     if (ship === contact.victim) offset = strike.offsetM;
     damage += strike.damage;
     if (strike.damage > 0) field.guidance.delete(ship.shipId);

@@ -51,6 +51,32 @@ test("whatever way a rock is carved, its cells give exactly the ore that it had"
   }
 });
 
+test("a laser meets ore again and again on its way in, also in the core with its little crystal", () => {
+  const ores = ["iron", "crystal", "ice"];
+  for (const seed of [3, 11, 29, 83, 541]) {
+    const inside = rockInside(seed, 90, ores),
+      { n, solid } = inside.grid,
+      left = solid.slice(),
+      rest = [1000, 5, 2000];
+    let empty = 0,
+      longest = 0,
+      k: number;
+    while (
+      (k = nextCell(left, n, { x: 0, y: 1.4 }, { x: 0, y: -2 }, 0.13, 9)) >= 0
+    ) {
+      const v = inside.vein[k]!,
+        units = v < 0 ? 0 : oreInCell(inside, left, k, rest[v]!);
+      if (units) rest[v]! -= units;
+      empty = units ? 0 : empty + 1;
+      longest = Math.max(longest, empty);
+      left[k] = 0;
+    }
+    // Two medium lasers take about two cells in a second.
+    expect(longest, `seed ${seed}`).toBeLessThan(100);
+    expect(inside.vein.filter((v) => v === 1).length).toBeGreaterThan(20);
+  }
+});
+
 test("a part that is cut off is never missed, and what is solid is just what is left", () => {
   const { grid } = rockInside(7, R, minerals),
     { n } = grid,

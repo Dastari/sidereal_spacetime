@@ -8,6 +8,12 @@ const displayNames = new Map(NAMED_BODIES.map((body) => [body.id, body.name]));
 const names = new Map<string, string>(
   [...SHARED_SYSTEM_SEED.bodies, ...NAMED_BODIES].map((b) => [b.id, b.key]),
 );
+type Presented = ReturnType<typeof presentBody>;
+/** The last answer for the picture, while what it was made of stays. */
+const last = new WeakMap<
+  SharedWorldStore,
+  { from: object[]; bodies: Presented[] }
+>();
 /** The seed supplies display keys only. Scenic skins and depth are display-only. Motion comes from the
  * authorized projection and accepted/interpolated motion, never seed positions. */
 export function sharedBodyPresentation(
@@ -27,49 +33,51 @@ export function sharedBodyPresentation(
       motionById.set(row.bodyId, row);
     }
   }
-  const out: {
-    id: string;
-    key: string;
-    name?: string;
-    kind: string;
-    appearance: string;
-    radius: number;
-    height: number;
-    seed: number;
-    x: number;
-    y: number;
-    vx: number;
-    vy: number;
-    heading: number;
-    omega: number;
-  }[] = [];
-  for (let i = 0; i < descriptions.length; i++) {
-    const description = descriptions[i]!;
+  const kept = interpolate ? last.get(store) : undefined,
+    from: object[] = [],
+    bodies: Presented[] = [];
+  let same = true;
+  for (const description of descriptions) {
     const motion = interpolate
       ? store.sampleBody(description.bodyId, nowMs)
       : motionById?.get(description.bodyId);
     if (!motion || motion.systemId !== admission.systemId) continue;
-    const liveName = description.name?.trim();
-    out.push({
-      id: description.bodyId,
-      key:
-        names.get(description.bodyId) ??
-        `${description.kind}-${description.bodyId.slice(0, 8)}`,
-      ...(liveName ? { name: liveName } : {}),
-      kind: description.kind,
-      ...scenicBody({ id: description.bodyId, ...description }),
-      radius: description.radius,
-
-      seed: description.seed,
-      x: motion.x,
-      y: motion.y,
-      vx: motion.vx,
-      vy: motion.vy,
-      heading: motion.heading,
-      omega: motion.omega,
-    });
+    const at = from.length;
+    if (kept?.from[at] === description && kept.from[at + 1] === motion)
+      bodies.push(kept.bodies[bodies.length]!);
+    else {
+      same = false;
+      bodies.push(presentBody(description, motion));
+    }
+    from.push(description, motion);
   }
-  return out;
+  if (kept && same && kept.from.length === from.length) return kept.bodies;
+  if (interpolate) last.set(store, { from, bodies });
+  return bodies;
+}
+type Snapshot = ReturnType<SharedWorldStore["getSnapshot"]>;
+function presentBody(
+  description: Snapshot["bodyDescription"][number],
+  motion: Snapshot["bodyMotion"][number],
+) {
+  const name = description.name?.trim();
+  return {
+    id: description.bodyId,
+    key:
+      names.get(description.bodyId) ??
+      `${description.kind}-${description.bodyId.slice(0, 8)}`,
+    ...(name ? { name } : {}),
+    kind: description.kind,
+    ...scenicBody({ id: description.bodyId, ...description }),
+    radius: description.radius,
+    seed: description.seed,
+    x: motion.x,
+    y: motion.y,
+    vx: motion.vx,
+    vy: motion.vy,
+    heading: motion.heading,
+    omega: motion.omega,
+  };
 }
 /** Live server name when set (#1066), falling back to the authored table or key. */
 export function bodyDisplayName(body: {

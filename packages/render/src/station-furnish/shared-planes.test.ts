@@ -4,8 +4,11 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { afterAll, describe, expect, it } from "vitest";
 import { measured } from "@sidereal/content/test-measured";
-import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
-import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import {
+  KEYSTONE_FURNISH,
+  TUMBE_FURNISH,
+} from "@sidereal/content/station-furnish";
+import { KEYSTONE_PLAN, TUMBE_PLAN } from "@sidereal/content/station-plan";
 import { stationFixtureSize } from "@sidereal/sim/station-structure";
 import {
   flatOverlaps,
@@ -66,8 +69,16 @@ function solid(name: string, draw: (sink: StationGeometry) => void): Solid[] {
   return [{ faces: faces!, box: around }];
 }
 /** Everything that stands in a room, as the game draws it. */
-const solidsOf = (room: string, far: boolean) => [
-  ...KEYSTONE_PLAN.fixtures
+const STATIONS = [
+  { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
+  { plan: TUMBE_PLAN, furnish: TUMBE_FURNISH },
+];
+const solidsOf = (
+  { plan, furnish }: (typeof STATIONS)[number],
+  room: string,
+  far: boolean,
+) => [
+  ...plan.fixtures
     .filter((f) => f.room === room)
     .flatMap((f) =>
       solid(f.id, (sink) =>
@@ -82,7 +93,7 @@ const solidsOf = (room: string, far: boolean) => [
         ),
       ),
     ),
-  ...(KEYSTONE_FURNISH.rooms[room] ?? []).flatMap((row) =>
+  ...(furnish.rooms[room] ?? []).flatMap((row) =>
     solid(`${row[0]} at ${row[1]}, ${row[2]}, ${row[3]}`, (sink) =>
       dress(sink, createStationGeometry(0), { row, far }),
     ),
@@ -155,8 +166,12 @@ describe("furniture and fixtures", () => {
     "never share a surface in any room (far: %s)",
     (far) =>
       once(`furniture in rooms, far: ${far}`, () =>
-        KEYSTONE_PLAN.rooms.flatMap(({ id }) =>
-          overlaps(solidsOf(id, far)).map((text) => `${id}: ${text}`),
+        STATIONS.flatMap((station) =>
+          station.plan.rooms.flatMap(({ id }) =>
+            overlaps(solidsOf(station, id, far)).map(
+              (text) => `${station.plan.id} ${id}: ${text}`,
+            ),
+          ),
         ),
       ),
     120_000,
