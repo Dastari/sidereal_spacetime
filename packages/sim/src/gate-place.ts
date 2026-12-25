@@ -3,11 +3,10 @@
  * developer mode says it while one works, and the server decides it when the map goes live.
  */
 import { gateLook } from "@sidereal/content/jump-gates";
-import { STATION_DOCKING } from "./station-docking";
 import type { GatePose } from "./jump-gate";
 
-/** Round a gate nobody shoots, and nothing else stands there. */
-export const GATE_CLEAR_M = STATION_DOCKING.noWeaponsM;
+/** Nothing else stands this near to a gate. */
+export const GATE_CLEAR_M = 500;
 /** Two gates never share that space. */
 export const GATES_APART_M = 2 * GATE_CLEAR_M;
 
