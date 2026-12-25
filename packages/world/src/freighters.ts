@@ -67,6 +67,7 @@ import {
 } from "./pirate-ships";
 import { installPrefabShip, prepareShipDesign } from "./prefab-ship-authority";
 import { layCargo } from "./salvage";
+import { armCrewShip, takeRoundsOff } from "./crew-ship-rounds";
 import { shipPrefabBinding } from "./ship-logic";
 import { settleShipLoss } from "./ship-lost";
 import {
@@ -388,6 +389,8 @@ function wake(
     },
     { boardActor: false, unowned: true },
   );
+  // It hauls and flees and does not fight, so it needs no more than what its guns hold.
+  armCrewShip(ctx, shipId, false);
   const trip = db.freighterTrip.id.find(id);
   if (trip?.arrivesMicros === arrivesMicros)
     putDamage(ctx, shipId, trip.damage);
@@ -555,18 +558,19 @@ function lost(ctx: Context, row: Freighter, ship: ShipMotionRow) {
   const shooter = db.shipDefense.shipId.find(shipId)?.attacker;
   if (shooter && db.stationCaution.id.find(`${row.stationId}/${shooter}`))
     markStationAttack(ctx, row.stationId, shooter);
-  if (!due || due.arrivesMicros !== row.arrivesMicros) return;
-  const goods = loseDelivery(ctx, deliveryId);
-  if (!goods.length) return;
-  noteTrip(ctx, deliveryId, { news: "lost", damage: "" });
+  const goods =
+    due?.arrivesMicros === row.arrivesMicros
+      ? loseDelivery(ctx, deliveryId)
+      : [];
+  if (goods.length) noteTrip(ctx, deliveryId, { news: "lost", damage: "" });
   layCargo(
     ctx,
     {
       ...{ shipId, systemId: ship.systemId, x: ship.x, y: ship.y },
-      name: `${DELIVERY_ROUTES[due.route as DeliveryRoute].name} crate`,
+      name: `${due ? DELIVERY_ROUTES[due.route as DeliveryRoute].name : "Ship"} crate`,
       besideM: (shipPrefabBinding(db, shipId)?.eva.radiusM ?? 20) + 12,
     },
-    crateGoods(goods),
+    [...crateGoods(goods), ...takeRoundsOff(ctx, shipId)],
   );
 }
 /** Fuel is in tanks and goes with the ship. */
