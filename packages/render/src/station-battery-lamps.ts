@@ -66,6 +66,8 @@ const FOOT = "emit_b";
 /** The foot line of what is drawn, or all but it. */
 const footOf = (sink: StationSink, foot: boolean): StationSink => ({
   ...sink,
+  // What stands in for a file that is missing has no line.
+  ...(foot && { box() {}, plate() {}, drum() {} }),
   mesh: (part) => (part.slot === FOOT) === foot && sink.mesh(part),
   glow: (surface, palette) =>
     (surface.slot === FOOT) === foot && sink.glow?.(surface, palette),

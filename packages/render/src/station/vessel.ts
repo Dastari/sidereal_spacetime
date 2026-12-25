@@ -157,9 +157,10 @@ export function createStationVessel(
     batteries = drawBattery
       ? attachStationBatteryLamps(scene, view, drawBattery)
       : undefined;
+  const none: readonly Float32Array[] = [];
   let soft = {
-    of: [] as (readonly Float32Array[])[],
-    all: [] as readonly Float32Array[],
+    of: [none, none],
+    all: none,
   };
   const shops = attachStationShops(scene, view, options.docked);
   const armoury = attachStationArmoury(scene, view);
@@ -425,7 +426,7 @@ export function createStationVessel(
         }) || changed;
       if (live) {
         const drawn = ways.draw(at, toCamera, view.rooms.visible);
-        const of = [ways.glows(), batteries?.glows() ?? []];
+        const of = [ways.glows(), batteries?.glows() ?? none];
         if (of.some((cards, i) => cards !== soft.of[i]))
           soft = { of, all: of.flat() };
         changed = view.addGlow(soft.all) || drawn || changed;
