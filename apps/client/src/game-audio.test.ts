@@ -1095,3 +1095,25 @@ it("hears the emergency transfer once and follows only the listener's acknowledg
   frame("out", { ...end, sequence: 2n, outcome: "cancelled" });
   expect(play.mock.calls.map((c) => c[0])).toEqual(["breaker", "breaker"]);
 });
+
+it("limits field motion to the living listener's own ship", () => {
+  const update = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), update });
+  const state = {
+    ...deck,
+    selfCharacterId: "me",
+    mountShipId: "mine",
+    transitSpeed: 50000,
+    transitFall: true,
+  };
+  tick(state, { cruise: true });
+  tick(state, { cruise: true, station: true });
+  tick({ ...state, dead: true }, { cruise: true });
+  tick({ ...state, transitSpeed: undefined }, { cruise: true });
+  expect(update.mock.calls.map(([s]) => s.fieldDrive)).toEqual([
+    { shipId: "mine", speed: 50000, emergency: true },
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});

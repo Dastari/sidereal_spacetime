@@ -689,3 +689,38 @@ it("does not add pitch drift or discard the gate clock correction", () => {
   sound.play("gate-charge-ring", 1);
   expect(voices().map((v) => v.playbackRate.value)).toEqual([5.5 / 5.3, 1]);
 });
+
+it("tracks the field through normal run-down and knocks once only on a witnessed collapse", () => {
+  const { sound, starts } = graph();
+  const tick = (speed?: number, emergency = false, shipId = "a") =>
+    sound.update({
+      scene: "helm",
+      powered: true,
+      speed: 0,
+      thrust: 0,
+      cruise: false,
+      fieldDrive:
+        speed === undefined ? undefined : { shipId, speed, emergency },
+    });
+  const field = () =>
+    starts.filter((n) =>
+      (n.buffer as { url?: string })?.url?.includes("/flight/"),
+    );
+  tick();
+  expect(field()).toHaveLength(0);
+  tick(200000);
+  const [wind, drive] = field();
+  expect(wind.loop && drive.loop).toBe(true);
+  expect(wind.playbackRate.setTargetAtTime.mock.lastCall![0]).toBeCloseTo(1.27);
+  tick(50150);
+  expect(wind.playbackRate.setTargetAtTime.mock.lastCall![0]).toBeCloseTo(0.95);
+  expect(field()).toHaveLength(2);
+  tick(30100, true);
+  tick(900, true);
+  expect(field().map((n) => n.loop)).toEqual([true, true, false]);
+  tick();
+  for (const v of field()) expect(v.stop).toHaveBeenCalled();
+  tick(2000, true, "b");
+  expect(field().filter((n) => !n.loop)).toHaveLength(1);
+  sound.dispose();
+});
