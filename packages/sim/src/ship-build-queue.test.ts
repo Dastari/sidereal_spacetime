@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { WREN_PLAN } from "@sidereal/content/prefabs";
+import { module } from "@sidereal/content/prefabs/builders";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   BUILD_DRONE_SPECS,
@@ -8,9 +9,11 @@ import {
   buildOrderMaterials,
   buildQueueSteps,
   queueProgressAt,
+  repairQueueSteps,
   STATION_BUILD_DRONES,
   stepDurationMicros,
 } from "./ship-build-queue";
+import { shipBuildCatalogFor } from "./prefab-catalog";
 import { shipOrder } from "./ship-order";
 import { editVessel, PLAYER_PROFILE, type VesselCommand } from "./vessel-edit";
 
@@ -129,6 +132,33 @@ describe("ship build queue timing and rules (#986)", () => {
         consumed[k] = (consumed[k] ?? 0) + v;
     }
     expect(consumed).toEqual(full.required);
+  });
+
+  it("patches a damaged jump drive with metal a shop sells, a destroyed one needs its crystals (#1203)", () => {
+    const ship = {
+      ...WREN_PLAN,
+      mounts: [module("jump", "warp-drive.lg", [4, 4], "fore")],
+    };
+    const required = (hp: number, state: string) =>
+      repairQueueSteps(
+        ship,
+        {
+          voxels: [],
+          components: [
+            {
+              ...{ id: "d", objectId: "mount:jump", hp, maxHp: 600, state },
+              componentId: "warp-drive.lg",
+            },
+          ],
+        },
+        shipBuildCatalogFor(catalog.revision),
+        BUILD_DRONE_SPECS.station,
+        4,
+      ).required;
+    expect(required(300, "damaged")).toEqual({ "metal-frame": 3250 });
+    expect(required(0, "destroyed")).toMatchObject({
+      "phase-quartz-lattice": 200,
+    });
   });
 
   it("animates real cargo -> section -> cargo trips with carried piece, weld arc, stages, and waiting state", () => {

@@ -11,6 +11,7 @@
 import { buildPrice } from "./build-prices";
 import { SHIP_GOODS_PRICE } from "./goods-prices";
 import type { Bill } from "./industry-core";
+import { isJumpDrivePart } from "./jump-parts";
 import { mountTileSpec } from "./ship-mount-tiles";
 import {
   deriveInterior,
@@ -104,6 +105,14 @@ export function partMaterials(componentId: string, massKg: number): Bill {
   const mix = mixOf.get(componentId.split(".")[0]);
   if (!mix) throw Error(`No material for ${componentId}`);
   return split(Math.max(1, Math.round(massKg)), mix);
+}
+
+/** What patching a damaged part takes, for all of its health. A jump drive takes metal frames, or a scratch would need crystals. */
+export function repairPartMaterials(componentId: string, massKg: number): Bill {
+  const bill = partMaterials(componentId, massKg);
+  return isJumpDrivePart(componentId)
+    ? { "metal-frame": Object.values(bill).reduce((sum, n) => sum + n, 0) }
+    : bill;
 }
 
 const WALL_M = 0.25,
