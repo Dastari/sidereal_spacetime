@@ -524,8 +524,9 @@ export function manufacturingCatalog() {
         SM: "fabricator_sm",
         MD: "fabricator_md",
         LG: "fabricator_lg",
-        XL: "drydock",
-        XXL: "drydock",
+        // Players cannot put up a drydock (#1435).
+        XL: "fabricator_lg",
+        XXL: "fabricator_lg",
       } as const
     )[c.sizeClass];
     const inputs = PARTS[c.kind];

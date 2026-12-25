@@ -2,6 +2,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import type { Bill } from "@sidereal/content/industry-core";
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { prefabById } from "@sidereal/content/prefabs";
 import {
   BUILD_PRICES,
@@ -1014,9 +1015,10 @@ test("every one of the six ship materials can be made from raw goods to the end 
   expectCrafted("hull-paint", 9);
 });
 
-test("a quantum tank is made from what lies in the crates here, and leaves by the Freight exchange", () => {
+test("an engine of a large ship is made from what lies in the crates here, and leaves by the Freight exchange", () => {
   strip(owner);
-  const TANK = "component:quantum-tank.md";
+  const ENGINE = "component:thrust-block.lg";
+  const { inputs, seconds } = manufacturingCatalog().get(ENGINE)!.recipe!;
   const here = deckCrate([9, -1.5]);
   const next = deckCrate([-8, 1]);
   world.harness.withReducerTx(world.operatorAuth, (ctx) => {
@@ -1024,7 +1026,7 @@ test("a quantum tank is made from what lies in the crates here, and leaves by th
     const stock = (crate: string, definitionId: string, units: number) => {
       const { maxStack = 1 } = inventoryDefinition(definitionId)!;
       for (let left = units; left > 0; left -= maxStack, n++) {
-        const itemId = `tank-${n}`;
+        const itemId = `engine-${n}`;
         ctx.db.inventoryItem.insert({
           id: itemId,
           characterId: "",
@@ -1045,25 +1047,27 @@ test("a quantum tank is made from what lies in the crates here, and leaves by th
         });
       }
     };
-    stock(here, "iron-ingot", 21);
-    stock(here, "copper-cathode", 5);
-    stock(here, "alloy-sheet", 230);
-    stock(here, "pressure-vessel", 240);
+    for (const [id, units] of Object.entries(BUILD_PRICES.heavyFabricator))
+      stock(here, id, units);
+    // Seven more plates come in the pack; one vessel is over.
+    stock(here, "alloy-sheet", inputs["alloy-sheet"]! - 7);
+    stock(here, "nozzle", inputs.nozzle!);
+    stock(here, "pressure-vessel", inputs["pressure-vessel"]! + 1);
     // The other wing is another room.
     stock(next, "alloy-sheet", 50);
   });
-  const [x, y] = snapFixture("moduleFabricator", 1, [1.5, 5.5]);
-  build([{ do: "moduleFabricator", x, y, turns: 1 }]);
+  const [x, y] = snapFixture("heavyFabricator", 1, [1.5, 4.5]);
+  build([{ do: "heavyFabricator", x, y, turns: 1 }]);
   const lineId = lineRow()!.id;
   const [machineId] = Object.keys(state().plants);
   const at = { lineId, machineId };
-  as(owner, "orderFactoryMachine", { ...at, productId: TANK, batches: 1 });
+  as(owner, "orderFactoryMachine", { ...at, productId: ENGINE, batches: 1 });
   const load = (productId: string) =>
     as(owner, "loadFactoryMachine", {
       ...at,
       productId,
       // More than the order asks for.
-      units: 1000,
+      units: 10_000,
       ...operation(owner),
     });
   const collect = () =>
@@ -1074,18 +1078,24 @@ test("a quantum tank is made from what lies in the crates here, and leaves by th
     });
 
   // What is carried goes in first, and the crates of this room give the rest.
+  const lay = holds(here);
   give(owner, { "alloy-sheet": 3 });
   load("alloy-sheet");
-  expect([holds(here), holds(next)]).toEqual([240, 50]);
+  expect([holds(here), holds(next)]).toEqual([
+    lay - inputs["alloy-sheet"]! + 7,
+    50,
+  ]);
   expect(() => load("alloy-sheet")).toThrow("You carry no");
   give(owner, { "alloy-sheet": 4 });
   load("alloy-sheet");
   pass(1_000_000n);
+  load("nozzle");
+  pass(1_000_000n);
   load("pressure-vessel");
-  expect(holds(here)).toBe(3);
+  expect(holds(here)).toBe(1);
   expect(() => load("pressure-vessel")).toThrow("all of that for its order");
-  pass(300_000_000n);
-  expect(state().plants[machineId!].output).toEqual({ [TANK]: 1 });
+  pass(BigInt(seconds + 5) * 1_000_000n);
+  expect(state().plants[machineId!].output).toEqual({ [ENGINE]: 1 });
 
   expect(collect).toThrow("Dock at a station");
   expect(() => build([{ do: "take", x: 1, y: 5 }])).toThrow(
@@ -1126,7 +1136,7 @@ test("a quantum tank is made from what lies in the crates here, and leaves by th
   const [freight] = [...db().stationFreight.by_character.filter(owner.id)];
   expect(freight).toMatchObject({
     stationId: "somewhere",
-    definitionId: "part.quantum-tank.md",
+    definitionId: "part.thrust-block.lg",
     quantity: 1,
   });
   expect(db().stationFreightOrigin.freightId.find(freight!.id)?.source).toBe(

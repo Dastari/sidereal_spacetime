@@ -46,6 +46,7 @@ import {
 } from "@sidereal/render/crew/appearance";
 import { yardShip } from "@sidereal/sim/station-yard";
 import {
+  HULL_PLANS_TESTER_ONLY_ABOVE_S,
   hullPlanProgress,
   type HullPlanStatus,
 } from "@sidereal/sim/hull-plans";
@@ -700,7 +701,7 @@ export function openStationShopService(
                 trialDeliveredKg: 0,
                 researchDelivered: 0,
                 skillRanks: [],
-                canUseAboveS: false,
+                canUseAboveS: !HULL_PLANS_TESTER_ONLY_ABOVE_S,
               });
             })(),
           }
