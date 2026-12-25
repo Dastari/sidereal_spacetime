@@ -214,13 +214,21 @@ function modelOf(db: Db, shipId: string) {
 }
 /** The own ship down in its hangar, for somebody aboard or on foot beside it: no row of the station
  * names it (`visible_station_berths`), only the player's own. */
-function ownBelow(near: NonNullable<ReturnType<typeof around>>) {
+function ownBelow(
+  near: NonNullable<ReturnType<typeof around>>,
+  /** Also from the lock or the passage before it: the scene draws it while that room is seen. */
+  passing = false,
+) {
   const { claim, visit, plan, shipId, actor } = near,
     berth = plan.berths.find(({ id }) => id === claim?.berthId);
   return claim &&
     berth?.kind === "pad" &&
     inOwnHangar(berth.kind, claim.phase) &&
-    (visit ? visit.hangarId === shipId : actor.shipId === shipId)
+    (visit
+      ? visit.hangarId === shipId ||
+        (passing &&
+          visit.deck === plan.rooms.find(({ id }) => id === berth.hangar)?.deck)
+      : actor.shipId === shipId)
     ? claim
     : undefined;
 }
@@ -247,7 +255,7 @@ function landings(
   const { host, plan, claim, visit, shipId, actor } = near,
     kinds = new Map(plan.berths.map(({ id, kind }) => [id, kind]));
   if (![...kinds.values()].includes("pad")) return undefined;
-  const below = ownBelow(near),
+  const below = ownBelow(near, true),
     rows = [...db.visibleStationBerths.iter()].filter(
       (row) =>
         row.stationId === host.stationId &&

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
-import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
+import {
+  KEYSTONE_PAD_PLAN,
+  KEYSTONE_PLAN as plan,
+} from "@sidereal/content/station-plan";
+import { withoutUnseenHangar } from "@sidereal/render/station-docking";
 import { prefabById } from "@sidereal/content/prefabs";
 import { prefabExteriorAssetId } from "@sidereal/sim/ship-exterior";
 import {
@@ -54,7 +58,8 @@ function world(options: {
   at?: [number, number];
   claim?: Record<string, unknown>;
   berths?: Record<string, unknown>[];
-  visit?: boolean;
+  visit?: boolean | Record<string, unknown>;
+  plan?: typeof plan;
   crates?: Record<string, unknown>[];
   deliveries?: Record<string, unknown>[];
   own?: Record<string, unknown>[];
@@ -76,14 +81,21 @@ function world(options: {
     ownStationVisit: table(
       "characterId",
       options.visit
-        ? [{ characterId: "me", stationId: "keystone", returnShipId: "wren" }]
+        ? [
+            {
+              characterId: "me",
+              stationId: "keystone",
+              returnShipId: "wren",
+              ...(options.visit === true ? {} : options.visit),
+            },
+          ]
         : [],
     ),
     visibleStations: table("stationId", [
       {
         stationId: "keystone",
         planId: plan.id,
-        planRevision: plan.revision,
+        planRevision: (options.plan ?? plan).revision,
         name: "Keystone",
         revision: 1n,
         ...host,
@@ -136,6 +148,27 @@ const claim = {
   phase: "docked",
   queue: 0,
 };
+
+it("leaves the own ship in its hangar in sight from the lock, and nowhere else", () => {
+  const scene = (deck: number, hangarId: string) =>
+      stationDockingScene(
+        world({
+          plan: KEYSTONE_PAD_PLAN,
+          visit: { deck, hangarId },
+          claim: { ...claim, berthId: "P1", phaseMicros: 0n },
+        }),
+        true,
+      )!,
+    drawn = (deck: number, hangarId: string, ...visible: string[]) =>
+      withoutUnseenHangar(scene(deck, hangarId), new Set(visible)).landed?.map(
+        ({ shipId }) => shipId,
+      );
+  expect(drawn(0, "wren", "own-hangar")).toEqual(["wren"]);
+  // In the lock, while its inner door still stands open, and once it is shut.
+  expect(drawn(0, "", "hangar-way", "own-hangar")).toEqual(["wren"]);
+  expect(drawn(0, "", "hangar-way")).toEqual([]);
+  expect(drawn(2, "", "hangar-lobby")).toEqual([]);
+});
 
 describe("docking panel", () => {
   it("offers the free berths that fit, and none that is taken or closed", () => {

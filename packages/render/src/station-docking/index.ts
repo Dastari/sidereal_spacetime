@@ -182,6 +182,28 @@ export function shipsUnderRoof(
   return stowed;
 }
 
+/** Without the ship in an own hangar that the viewer does not see from where they walk. */
+export function withoutUnseenHangar(
+  state: StationDockingState,
+  visible: ReadonlySet<string>,
+): StationDockingState {
+  const unseen = (berthId: string) => {
+    const hangar = state.plan.berths.find(({ id }) => id === berthId)?.hangar;
+    return !!hangar && !visible.has(hangar);
+  };
+  const pads = state.pads?.filter((p) => !p.below || !unseen(p.berthId));
+  return pads?.length === state.pads?.length
+    ? state
+    : {
+        ...state,
+        pads,
+        landed: state.landed?.filter(
+          (ship) =>
+            ship.aboard ||
+            pads!.some(({ berthId }) => berthId === ship.berthId),
+        ),
+      };
+}
 /** 1, or less while the bay goes out of the picture of a viewer aboard a ship on its way down. */
 function leftForAboard({ landed, pads }: StationDockingState) {
   const own = landed?.find(({ aboard }) => aboard),
@@ -761,11 +783,12 @@ function createStation(
       let changed = false;
       if (pieces) berths ??= createBerths(pieces);
       // From space the same version as the rest of the hull.
-      const detail = state.inside ? "near" : "far";
+      const detail = state.inside ? "near" : "far",
+        left = leftForAboard(state);
       for (const [node, on] of [
         [outside, sight !== "none"],
-        [solids.mesh, sight === "all"],
-        [berths?.lamps, sight === "all"],
+        [solids.mesh, sight === "all" && left > 0],
+        [berths?.lamps, sight === "all" && left > 0],
       ] as const)
         if (node && node.isEnabled(false) !== on) {
           node.setEnabled(on);
@@ -788,8 +811,7 @@ function createStation(
       const phases = new Map(
           state.hatches?.map(({ berthId, phase }) => [berthId, phase]),
         ),
-        dt = clock === undefined ? Infinity : Math.max(0, seconds - clock),
-        left = leftForAboard(state);
+        dt = clock === undefined ? Infinity : Math.max(0, seconds - clock);
       clock = seconds;
       for (const light of lights) {
         if (light.kind === "hatch") {

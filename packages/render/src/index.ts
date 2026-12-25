@@ -9,6 +9,7 @@ import {
   openHangars,
   shipsUnderRoof,
   type StationDockingState,
+  withoutUnseenHangar,
 } from "./station-docking";
 import { createLandingGear } from "./ship-landing-gear";
 import { createRepairDroneView } from "./repair-drone-view";
@@ -3111,6 +3112,8 @@ async function buildWorld(
         ? (stationVessel?.inside(state) ?? pad?.inside)
         : pad?.inside;
     let insideStation = seenFromInside();
+    if (docksNow && insideStation)
+      docksNow = withoutUnseenHangar(docksNow, insideStation.visible);
     if (
       surround.update(
         insideStation,
