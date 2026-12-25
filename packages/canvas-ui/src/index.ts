@@ -1380,6 +1380,8 @@ export function createGameUI(
   };
   /** Panels painted last. Edge markers keep clear of them. */
   let instruments: Rect[] = [];
+  /** The tooltip beside an object. It moves with the world, so not one of them. */
+  let tipBox: Rect | undefined;
   const showHatches = () =>
     !!state.eva &&
     !state.seated &&
@@ -1435,7 +1437,10 @@ export function createGameUI(
           missile?.target,
           missile?.ready,
           missile?.alone,
-        ].join() + instruments.map((r) => Object.values(r).map(Math.round)),
+        ].join() +
+          [...instruments, ...(tipBox ? [tipBox] : [])].map((r) =>
+            Object.values(r).map(Math.round),
+          ),
     ].join(";");
   };
   ui.marks = {
@@ -1449,7 +1454,11 @@ export function createGameUI(
           overlay,
           state.shipHud?.fire?.missile,
           framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
-          [...instruments, ...edge.map(markerBounds)],
+          [
+            ...instruments,
+            ...(tipBox ? [tipBox] : []),
+            ...edge.map(markerBounds),
+          ],
           readout,
         );
       for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
@@ -2346,6 +2355,7 @@ export function createGameUI(
       const tip = tipNow();
       const details = objectDetails?.bounds();
       let tipAt: Rect | undefined;
+      tipBox = undefined;
       let vault = interaction;
       if (tip) {
         const narrow = interaction.w < 100,
@@ -2386,6 +2396,7 @@ export function createGameUI(
             passive: !!state.combat?.enabled && state.interior && !state.seated,
             choose: (id) => currentActions.objectAction?.(id),
           });
+          tipBox = at;
         });
         tipAt = at;
         if (
