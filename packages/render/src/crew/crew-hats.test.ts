@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { Engine } from "@babylonjs/core/Engines/engine";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
@@ -8,6 +9,7 @@ import {
   crewStudyPartFile,
   crewStudyUrl,
 } from "@sidereal/content/crew-study";
+import { measured } from "@sidereal/content/test-measured";
 import "@babylonjs/loaders/glTF";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { loadFlightlinePart } from "./crew-flightline";
@@ -36,6 +38,13 @@ afterAll(() => {
   engine.dispose();
 });
 
+const bytes = (file: string) =>
+  readFileSync(
+    new URL(
+      `../../../../assets/runtime/${crewStudyUrl(file).slice("/assets/".length)}`,
+      import.meta.url,
+    ),
+  );
 /** The part in voxels, as it is stored: without a pose. */
 async function triangles(id: string, mode: string) {
   const { file } = crewStudyPartFile(id, true, mode, "stand")!;
@@ -135,32 +144,45 @@ it("wears every hat over hair that is cut for it", () => {
 
 it("shows every hat on every hairstyle, and none narrower than the head", async () => {
   expect(HAIR.length).toBeGreaterThan(25);
-  const hair: Record<string, Record<string, Float32Array[]>> = {};
-  for (const mode of ["cap", "fringe"]) {
-    hair[mode] = {};
-    for (const id of HAIR) hair[mode][id] = sides(await triangles(id, mode));
+  function* inputs() {
+    yield Engine.Version;
+    for (const file of ["hats.test", "flightline", "sling"])
+      yield readFileSync(new URL(`./crew-${file}.ts`, import.meta.url));
+    for (const id of [...HAIR, ...HATS.map(([id]) => id)])
+      for (const mode of ["cap", "fringe", "full"]) {
+        yield `${id} ${mode}`;
+        yield bytes(crewStudyPartFile(id, true, mode, "stand")!.file);
+      }
+    yield JSON.stringify(HATS.map(([, part]) => part.hair_mode));
   }
-  // Many hats are one shape in other colours. Each shape is held against the hair once.
-  const done = new Set<string>();
-  for (const [id, part] of HATS) {
-    const tri = await triangles(id, "full");
-    const shape = createHash("sha1").update(tri).digest("base64");
-    if (done.has(`${shape} ${part.hair_mode}`)) continue;
-    done.add(`${shape} ${part.hair_mode}`);
-    const hat = sides(tri),
-      pixels = filled(hat);
-    const shares = HAIR.map(
-      (style) =>
-        [shown(hat, pixels, hair[part.hair_mode!][style]), style] as const,
-    ).sort((a, b) => a[0] - b[0]);
-    if (process.env.MEASURE)
-      console.info(
-        "@@",
-        id,
-        width(tri).toFixed(1),
-        shares.slice(0, 3).join(" "),
-      );
-    expect(width(tri), id).toBeGreaterThan(19);
-    expect(shares[0][0], `${id} on ${shares[0][1]}`).toBeGreaterThan(0.8);
-  }
+  await measured("hats on hair", inputs(), async () => {
+    const hair: Record<string, Record<string, Float32Array[]>> = {};
+    for (const mode of ["cap", "fringe"]) {
+      hair[mode] = {};
+      for (const id of HAIR) hair[mode][id] = sides(await triangles(id, mode));
+    }
+    // Many hats are one shape in other colours. Each shape is held against the hair once.
+    const done = new Set<string>();
+    for (const [id, part] of HATS) {
+      const tri = await triangles(id, "full");
+      const shape = createHash("sha1").update(tri).digest("base64");
+      if (done.has(`${shape} ${part.hair_mode}`)) continue;
+      done.add(`${shape} ${part.hair_mode}`);
+      const hat = sides(tri),
+        pixels = filled(hat);
+      const shares = HAIR.map(
+        (style) =>
+          [shown(hat, pixels, hair[part.hair_mode!][style]), style] as const,
+      ).sort((a, b) => a[0] - b[0]);
+      if (process.env.MEASURE)
+        console.info(
+          "@@",
+          id,
+          width(tri).toFixed(1),
+          shares.slice(0, 3).join(" "),
+        );
+      expect(width(tri), id).toBeGreaterThan(19);
+      expect(shares[0][0], `${id} on ${shares[0][1]}`).toBeGreaterThan(0.8);
+    }
+  });
 }, 120_000);

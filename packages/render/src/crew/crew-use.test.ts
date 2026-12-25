@@ -10,6 +10,7 @@ import { SEATING_STANDARD, STATION_SEATS } from "@sidereal/content/seating";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createVoxelCrewVisual } from "./voxel-crew";
 import type { VoxelCrewMotion } from "./voxel-crew-clips";
+import { drawNothing } from "./crew-test-support";
 
 const DT = 0.016;
 const read = (url: string) =>
@@ -26,6 +27,7 @@ beforeAll(() => {
   scene.useRightHandedSystem = true;
   scene.useConstantAnimationDeltaTime = true;
   scene.activeCamera = new FreeCamera("c", new Vector3(0, 1, -4), scene);
+  drawNothing(scene);
 });
 afterAll(() => {
   scene.dispose();

@@ -17,6 +17,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createVaultRun } from "./vault-run";
 import { createVoxelCrewVisual } from "./voxel-crew";
+import { drawNothing } from "./crew-test-support";
 
 const DT = 1 / 60;
 const vaultOf = (
@@ -69,6 +70,7 @@ describe("a body going over an obstacle", () => {
     scene.useRightHandedSystem = true;
     scene.useConstantAnimationDeltaTime = true;
     scene.activeCamera = new FreeCamera("c", new Vector3(0, 1, -4), scene);
+    drawNothing(scene);
   });
   afterAll(() => {
     scene.dispose();

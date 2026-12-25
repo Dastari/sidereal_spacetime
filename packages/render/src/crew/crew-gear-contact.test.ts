@@ -27,6 +27,7 @@ import { createVoxelCrewVisual } from "./voxel-crew";
 import type { VoxelCrewMotion } from "./voxel-crew-clips";
 import { createVoxelHeldItem } from "./voxel-held-item";
 import { every } from "@sidereal/content/test-every";
+import { drawNothing } from "./crew-test-support";
 
 /** What a posed body does to the gear it wears, measured on the real meshes. */
 const DT = 0.016;
@@ -58,6 +59,7 @@ beforeAll(() => {
   scene.useRightHandedSystem = true;
   scene.useConstantAnimationDeltaTime = true;
   scene.activeCamera = new FreeCamera("c", new Vector3(0, 1, -4), scene);
+  drawNothing(scene);
   vi.stubGlobal("fetch", async (url: string) => new Response(bytes(url)));
 });
 /** Catalogue entries given a size of their own by the test. */

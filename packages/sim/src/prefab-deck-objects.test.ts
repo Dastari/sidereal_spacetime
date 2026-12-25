@@ -226,11 +226,11 @@ describe("prefab deck objects", () => {
             position: [p[0], p[1]] as [number, number],
           });
           expect(canOccupyDeck(frame, loc(pose.approach), 0.3)).toBe(true);
-          // Flood the standing positions (0.05 m lattice) from the pilot approach: every room that has
+          // Flood the standing positions (0.1 m lattice; a door leaves 0.15 m of play) from the pilot approach: every room that has
           // any standing space must be reachable, so no door or corridor is sealed by furniture.
           const xs = frame.floors.flat().map((p) => p[0]);
           const ys = frame.floors.flat().map((p) => p[1]);
-          const step = 0.05;
+          const step = 0.1;
           const x0 = Math.min(...xs);
           const y0 = Math.min(...ys);
           const nx = Math.ceil((Math.max(...xs) - x0) / step) + 1;

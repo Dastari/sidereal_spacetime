@@ -55,7 +55,10 @@ interface Triangle {
   face: number;
   corners: [Vec, Vec, Vec];
   normal: Vec;
-  paint: string;
+  /** One corner of it, which tells the paint of all. */
+  corner: number;
+  /** Written down when somebody asks (`paintOf`): most triangles meet nothing. */
+  paint?: string;
   light: number;
   least: Vec;
   most: Vec;
@@ -73,13 +76,25 @@ const cross = (a: Vec, b: Vec): Vec => [
 ];
 const mix = (corners: readonly Vec[], pick: (...v: number[]) => number): Vec =>
   [0, 1, 2].map((k) => pick(...corners.map((c) => c[k]!))) as unknown as Vec;
+const leastOf = ([a, b, c]: Triangle["corners"]): Vec => [
+  Math.min(a[0], b[0], c[0]),
+  Math.min(a[1], b[1], c[1]),
+  Math.min(a[2], b[2], c[2]),
+];
+const mostOf = ([a, b, c]: Triangle["corners"]): Vec => [
+  Math.max(a[0], b[0], c[0]),
+  Math.max(a[1], b[1], c[1]),
+  Math.max(a[2], b[2], c[2]),
+];
+const paintOf = (faces: readonly FlatFaces[], t: Triangle) =>
+  (t.paint ??= faces[t.face]!.paint?.(t.corner) ?? "");
 
 function trianglesOf(
   faces: readonly FlatFaces[],
   within: FlatOverlapOptions["within"],
 ) {
   const out: Triangle[] = [];
-  faces.forEach(({ positions, normals, indices, paint, light }, face) => {
+  faces.forEach(({ positions, normals, indices, light }, face) => {
     // Most triangles lie outside the box, so they are left out before anything is built.
     const outside = (a: number, b: number, c: number) => {
       if (!within) return false;
@@ -97,46 +112,38 @@ function trianglesOf(
     };
     for (let i = 0; i < indices.length; i += 3) {
       if (outside(indices[i]!, indices[i + 1]!, indices[i + 2]!)) continue;
-      const own = [indices[i]!, indices[i + 1]!, indices[i + 2]!],
-        corners = own.map((c) => [
+      const ia = indices[i]!,
+        ib = indices[i + 1]!,
+        ic = indices[i + 2]!,
+        at = (c: number): Vec => [
           positions[c * 3]!,
           positions[c * 3 + 1]!,
           positions[c * 3 + 2]!,
-        ]) as unknown as [Vec, Vec, Vec],
-        least = mix(corners, Math.min),
-        most = mix(corners, Math.max);
+        ],
+        corners: Triangle["corners"] = [at(ia), at(ib), at(ic)];
       const raw = cross(
           sub(corners[1], corners[0]),
           sub(corners[2], corners[0]),
         ),
-        long = Math.hypot(...raw);
+        long = Math.sqrt(dot(raw, raw));
       if (long < 1e-8) continue;
       // The winding differs between files and frames; the normals do not lie.
-      const facing = own.reduce(
-          (sum, c) =>
-            sum +
-            raw[0] * normals[c * 3]! +
-            raw[1] * normals[c * 3 + 1]! +
-            raw[2] * normals[c * 3 + 2]!,
-          0,
-        ),
-        normal = raw.map((v) => (Math.sign(facing) * v) / long) as [
-          number,
-          number,
-          number,
-        ];
+      const along = (c: number) =>
+          raw[0] * normals[c * 3]! +
+          raw[1] * normals[c * 3 + 1]! +
+          raw[2] * normals[c * 3 + 2]!,
+        facing = along(ia) + along(ib) + along(ic),
+        turn = Math.sign(facing) / long;
       if (!facing) continue;
       out.push({
         id: out.length,
         face,
         corners,
-        normal,
-        paint: paint?.(own[0]!) ?? "",
-        light: light
-          ? own.reduce((sum, corner) => sum + light(corner), 0) / 3
-          : 1,
-        least,
-        most,
+        normal: [raw[0] * turn, raw[1] * turn, raw[2] * turn],
+        corner: ia,
+        light: light ? (light(ia) + light(ib) + light(ic)) / 3 : 1,
+        least: leastOf(corners),
+        most: mostOf(corners),
       });
     }
   });
@@ -202,15 +209,18 @@ function viewAlong(way: Vec, triangles: readonly Triangle[]) {
   const u = cross(way, Math.abs(way[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]),
     v = cross(way, u),
     cell = (point: Vec, axis: Vec) => Math.floor(dot(point, axis) / CELL_M),
+    keyOf = (i: number, j: number) => i * 2 ** 24 + j,
     sorted = () => {
-      const shown = new Map<string, Triangle[]>();
+      const shown = new Map<number, Triangle[]>();
       for (const triangle of triangles) {
-        const [us, vs] = [u, v].map((axis) =>
-          triangle.corners.map((corner) => cell(corner, axis)),
-        ) as [number[], number[]];
-        for (let i = Math.min(...us); i <= Math.max(...us); i++)
-          for (let j = Math.min(...vs); j <= Math.max(...vs); j++) {
-            const key = `${i},${j}`,
+        const [a, b, c] = triangle.corners,
+          [ua, ub, uc] = [cell(a, u), cell(b, u), cell(c, u)],
+          [va, vb, vc] = [cell(a, v), cell(b, v), cell(c, v)],
+          lastU = Math.max(ua, ub, uc),
+          lastV = Math.max(va, vb, vc);
+        for (let i = Math.min(ua, ub, uc); i <= lastU; i++)
+          for (let j = Math.min(va, vb, vc); j <= lastV; j++) {
+            const key = keyOf(i, j),
               list = shown.get(key);
             if (list) list.push(triangle);
             else shown.set(key, [triangle]);
@@ -218,12 +228,12 @@ function viewAlong(way: Vec, triangles: readonly Triangle[]) {
       }
       return shown;
     };
-  let shown: Map<string, Triangle[]> | undefined;
+  let shown: Map<number, Triangle[]> | undefined;
   return {
     way,
     open: (from: Vec) =>
       !(shown ??= sorted())
-        .get(`${cell(from, u)},${cell(from, v)}`)
+        .get(keyOf(cell(from, u), cell(from, v)))
         ?.some((other) => meets(from, way, other)),
   };
 }
@@ -240,22 +250,28 @@ export function flatOverlaps(
   }: FlatOverlapOptions = {},
 ): FlatOverlap[] {
   const triangles = trianglesOf(faces, within),
-    cells = new Map<string, Triangle[]>(),
+    cells = new Map<number, Triangle[]>(),
     cellsOf = (
       { least, most, normal }: Triangle,
-      add: (key: string) => void,
+      add: (key: number) => void,
     ) => {
       // Flat things are found by the plane they lie in, then by their place.
-      const sizes = normal.map(Math.abs),
-        top = Math.max(...sizes),
-        axis = sizes.findIndex((v) => v > top - 1e-3),
-        [from, to] = [least, most].map((v, end) =>
-          v.map((n) => Math.floor((n + (end ? gapM : -gapM)) / CELL_M)),
-        ) as [number[], number[]];
-      for (let x = from[0]!; x <= to[0]!; x++)
-        for (let y = from[1]!; y <= to[1]!; y++)
-          for (let z = from[2]!; z <= to[2]!; z++)
-            add(`${axis}${normal[axis]! < 0},${x},${y},${z}`);
+      const [nx, ny, nz] = [
+          Math.abs(normal[0]),
+          Math.abs(normal[1]),
+          Math.abs(normal[2]),
+        ],
+        top = Math.max(nx, ny, nz) - 1e-3,
+        axis = nx > top ? 0 : ny > top ? 1 : 2,
+        side = axis * 2 + (normal[axis]! < 0 ? 1 : 0),
+        from = (k: number) => Math.floor((least[k]! - gapM) / CELL_M),
+        to = (k: number) => Math.floor((most[k]! + gapM) / CELL_M),
+        [x1, y1, z1] = [to(0), to(1), to(2)];
+      for (let x = from(0); x <= x1; x++)
+        for (let y = from(1); y <= y1; y++)
+          for (let z = from(2); z <= z1; z++)
+            // Room for 30 km each way.
+            add(((x * 2 ** 16 + y) * 2 ** 16 + z) * 6 + side);
     };
   for (const triangle of triangles)
     cellsOf(triangle, (key) => {
@@ -289,16 +305,18 @@ export function flatOverlaps(
           b = cell[j]!;
         if (dot(a.normal, b.normal) < SAME_WAY) continue;
         if (
-          a.paint === b.paint &&
-          Math.abs(a.light - b.light) <= lightShare * Math.max(a.light, b.light)
+          a.least[0] > b.most[0] + gapM ||
+          b.least[0] > a.most[0] + gapM ||
+          a.least[1] > b.most[1] + gapM ||
+          b.least[1] > a.most[1] + gapM ||
+          a.least[2] > b.most[2] + gapM ||
+          b.least[2] > a.most[2] + gapM
         )
           continue;
         if (
-          [0, 1, 2].some(
-            (k) =>
-              a.least[k]! > b.most[k]! + gapM ||
-              b.least[k]! > a.most[k]! + gapM,
-          )
+          Math.abs(a.light - b.light) <=
+            lightShare * Math.max(a.light, b.light) &&
+          paintOf(faces, a) === paintOf(faces, b)
         )
           continue;
         const shape = shared(a, b);
@@ -313,8 +331,8 @@ export function flatOverlaps(
           key = [
             first.face,
             last.face,
-            first.paint,
-            last.paint,
+            paintOf(faces, first),
+            paintOf(faces, last),
             ...a.normal.map((v) => v.toFixed(2)),
             Math.round(dot(a.normal, a.corners[0]) * 100),
           ].join();
@@ -332,7 +350,7 @@ export function flatOverlaps(
           found.set(key, {
             a: faces[first.face]!.name,
             b: faces[last.face]!.name,
-            paints: [first.paint, last.paint],
+            paints: [paintOf(faces, first), paintOf(faces, last)],
             areaM2: area,
             at,
             normal: a.normal,
@@ -373,13 +391,19 @@ export function openBacks(
   for (const way of towards) {
     const { open } = viewAlong(way, triangles);
     for (const triangle of triangles) {
-      const { corners, normal, face, paint } = triangle;
+      const { corners, normal, face } = triangle;
       if (dot(way, normal) > -0.05 || !inside(triangle)) continue;
-      const at = middleOf(corners);
+      const [a, b, c] = corners,
+        at: Vec = [
+          (a[0] + b[0] + c[0]) / 3,
+          (a[1] + b[1] + c[1]) / 3,
+          (a[2] + b[2] + c[2]) / 3,
+        ];
       // Seen through the triangle itself: start a little towards the camera.
       if (!open(mix([at, way], (v, n) => v! + n! * 1e-3))) continue;
       const { name } = faces[face]!,
         area = areaOf(corners),
+        paint = paintOf(faces, triangle),
         key = `${face},${paint}`,
         known = found.get(key);
       if (!known)
@@ -412,8 +436,8 @@ export function meshFaces(mesh: Mesh): FlatFaces[] {
           .map((own) => own.multiply(world))
       : [world];
   return places.map((place) => {
-    const moved = new Array<number>(positions.length),
-      turned = new Array<number>(normals.length),
+    const moved = new Float64Array(positions.length),
+      turned = new Float64Array(normals.length),
       out = Vector3.Zero(),
       upright = Matrix.Transpose(Matrix.Invert(place));
     for (let i = 0; i < positions.length; i += 3) {
@@ -423,22 +447,36 @@ export function meshFaces(mesh: Mesh): FlatFaces[] {
         positions[i + 2]!,
         place,
         out,
-      ).toArray(moved, i);
+      );
+      moved[i] = out.x;
+      moved[i + 1] = out.y;
+      moved[i + 2] = out.z;
       Vector3.TransformNormalFromFloatsToRef(
         normals[i]!,
         normals[i + 1]!,
         normals[i + 2]!,
         upright,
         out,
-      ).toArray(turned, i);
+      );
+      turned[i] = out.x;
+      turned[i + 1] = out.y;
+      turned[i + 2] = out.z;
     }
+    const field = new Map<number, string>();
     return {
       name: mesh.name,
       positions: moved,
       normals: turned,
       indices,
-      paint: (corner) =>
-        `${mesh.material?.name ?? ""}:${paints ? `${paints[corner * 2]!.toFixed(4)},${paints[corner * 2 + 1]!.toFixed(4)}` : ""}`,
+      paint: (corner) => {
+        let paint = field.get(corner);
+        if (paint === undefined)
+          field.set(
+            corner,
+            (paint = `${mesh.material?.name ?? ""}:${paints ? `${paints[corner * 2]!.toFixed(4)},${paints[corner * 2 + 1]!.toFixed(4)}` : ""}`),
+          );
+        return paint;
+      },
       light: colors ? (corner) => colors[corner * 4]! : undefined,
     };
   });

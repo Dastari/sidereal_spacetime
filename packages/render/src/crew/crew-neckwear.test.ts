@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
+import { Engine } from "@babylonjs/core/Engines/engine";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
@@ -9,6 +10,7 @@ import {
   crewStudyUrl,
   type StudyPart,
 } from "@sidereal/content/crew-study";
+import { measured as measuredOnce } from "@sidereal/content/test-measured";
 import "@babylonjs/loaders/glTF";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { loadFlightlinePart } from "./crew-flightline";
@@ -25,14 +27,15 @@ import { itemTriangles } from "./crew-sling";
  * body types, at the width the game draws. Packs hang behind the cloth and may
  * cover it, so they are not measured.
  *
- * Each pair is drawn in memory from 24 sides, or here from 12: each direction once, from low and
- * from high in turn. A fault is an island of the other piece that is ringed by the cloth and lies
- * outside it, seen from the neck: a collar that pokes through.
+ * Each pair is drawn in memory from 24 sides. A fault is an island of the other
+ * piece that is ringed by the cloth and lies outside it, seen from the neck: a
+ * collar that pokes through.
  *
  * After a change of models, from the root of the repository:
  *   NECKWEAR_WRITE=packages/render/src/crew/crew-neckwear.json \
  *     npx vitest run packages/render/src/crew/crew-neckwear.test.ts
- * measures every width again and writes the table.
+ * measures every width again and writes the table. Without that, a kind of clothing is measured when
+ * one of its models, the table or the code here has changed (`test-measured.ts`).
  */
 const WRITE = process.env.NECKWEAR_WRITE;
 
@@ -50,9 +53,8 @@ const HEIGHT = 90;
 const FLOOR = 27.5;
 const MIDDLE = 34.5; // the cameras turn round this height
 const NONE = -1e9;
-const VIEWS = [0.17, 0.75].flatMap((up, high) =>
-  Array.from({ length: 12 }, (_, i) => i).flatMap((i) => {
-    if (!WRITE && i % 2 !== high) return [];
+const VIEWS = [0.17, 0.75].flatMap((up) =>
+  Array.from({ length: 12 }, (_, i) => {
     const turn = (i * Math.PI) / 6;
     return {
       ct: Math.cos(turn),
@@ -397,48 +399,72 @@ async function cloth(id: string, part: StudyPart, fit: string, width: number) {
   return found;
 }
 
+/** All that the pictures depend on: the code, the widths and every model. */
+const source = (name: string) => readFileSync(new URL(name, import.meta.url));
+function* inputs(pieces: [string, StudyPart][]) {
+  yield Engine.Version;
+  for (const file of ["neckwear.test", "neckwear", "flightline", "sling"])
+    yield source(`./crew-${file}.ts`);
+  yield JSON.stringify(
+    pieces.map(([id]) =>
+      necks.map(([neck]) => [neck, neckwearWidth(neck, [id])]),
+    ),
+  );
+  for (const [id, { files }] of [...necks, ...pieces]) {
+    yield id;
+    for (const [fit, { file }] of Object.entries(files)) {
+      yield fit;
+      yield bytes(crewStudyUrl(file));
+    }
+  }
+}
+
 const table: Record<string, Record<string, number | null>> = {};
 it.each(["helmet", "uniform", "chest", "shoulders"])(
   "shows no %s poking through neckwear",
   async (slot) => {
-    const faults: string[] = [];
-    let hidden = 0;
     const pieces = parts.filter(
       ([id, part]) => part.slot === slot && !coversNeck(id),
     );
-    for (const [id, part] of pieces) {
-      const poking = new Map<string, number[]>();
-      for (const fit of Object.keys(part.files)) {
-        const tri = await triangles(part, fit);
-        for (const [neck, neckPart] of necks) {
-          const width = neckwearWidth(neck, [id]);
-          if (WRITE) {
-            const model = neckwearModel(neck);
-            const most = poking.get(model) ?? NECKWEAR_WIDTHS.map(() => 0);
-            for (const [i, width] of NECKWEAR_WIDTHS.entries())
-              if (most[i] <= POKING)
-                most[i] = Math.max(
-                  most[i],
-                  worst(tri, await cloth(neck, neckPart, fit, width)),
-                );
-            poking.set(model, most);
-          } else if (width === null) hidden++;
-          else {
-            const most = worst(tri, await cloth(neck, neckPart, fit, width));
-            if (most > POKING)
-              faults.push(`${id} (${fit}) with ${neck}: ${most.toFixed(1)}`);
+    expect(pieces.length).toBeGreaterThan(0);
+    const measure = async () => {
+      const faults: string[] = [];
+      let hidden = 0;
+      for (const [id, part] of pieces) {
+        const poking = new Map<string, number[]>();
+        for (const fit of Object.keys(part.files)) {
+          const tri = await triangles(part, fit);
+          for (const [neck, neckPart] of necks) {
+            const width = neckwearWidth(neck, [id]);
+            if (WRITE) {
+              const model = neckwearModel(neck);
+              const most = poking.get(model) ?? NECKWEAR_WIDTHS.map(() => 0);
+              for (const [i, width] of NECKWEAR_WIDTHS.entries())
+                if (most[i] <= POKING)
+                  most[i] = Math.max(
+                    most[i],
+                    worst(tri, await cloth(neck, neckPart, fit, width)),
+                  );
+              poking.set(model, most);
+            } else if (width === null) hidden++;
+            else {
+              const most = worst(tri, await cloth(neck, neckPart, fit, width));
+              if (most > POKING)
+                faults.push(`${id} (${fit}) with ${neck}: ${most.toFixed(1)}`);
+            }
           }
         }
+        for (const [model, most] of poking) {
+          const width = choose(most);
+          if (width !== 0) (table[id] ??= {})[model] = width;
+        }
       }
-      for (const [model, most] of poking) {
-        const width = choose(most);
-        if (width !== 0) (table[id] ??= {})[model] = width;
-      }
-    }
-    expect(pieces.length).toBeGreaterThan(0);
-    expect(faults).toEqual([]);
-    if (slot !== "helmet" && !WRITE)
-      expect(hidden).toBeLessThan((pieces.length * necks.length) / 2);
+      expect(faults).toEqual([]);
+      if (slot !== "helmet" && !WRITE)
+        expect(hidden).toBeLessThan((pieces.length * necks.length) / 2);
+    };
+    if (WRITE) await measure();
+    else await measuredOnce(`neckwear with ${slot}`, inputs(pieces), measure);
   },
   WRITE ? 1_800_000 : 300_000,
 );

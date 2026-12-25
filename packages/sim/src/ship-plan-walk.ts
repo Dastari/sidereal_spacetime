@@ -82,7 +82,8 @@ const STAND_M = [0.29, 0.81] as const;
 
 /**
  * Consoles, machines, lockers and kitchens nobody can use: there is no free place right in
- * front of them, on the side they are used from, that one can walk to from the bed.
+ * front of them, on the side they are used from, that one can walk to from the bed. The
+ * pilot's chair is among them.
  */
 export function piecesOutOfReach(ship: ShipPrefabDocumentV1): string[] {
   const local = toShip(ship);
@@ -96,6 +97,11 @@ export function piecesOutOfReach(ship: ShipPrefabDocumentV1): string[] {
       prefabWakePoint(ship, catalog) ?? prefabPilotChair(ship, catalog)!.at,
     ),
   );
+  const chair = prefabPilotChair(ship, catalog);
+  const seat = chair && local(chair.at);
+  const noSeat =
+    !seat ||
+    !reached.some(([x, y]) => Math.hypot(x - seat[0], y - seat[1]) < 0.2);
   const { sockets } = deriveInterior(ship, 0, catalog);
   const objects = prefabShipObjects(ship, catalog);
   const furniture = objects.filter(({ kind }) => kind === "furniture");
@@ -116,7 +122,7 @@ export function piecesOutOfReach(ship: ShipPrefabDocumentV1): string[] {
     })),
   ].filter(({ design }) => !NOT_STOOD_AT.test(design));
   const lockers = prefabCargoSockets(ship, 0, catalog);
-  return pieces
+  const missed = pieces
     .filter(({ min, max, design, facing = "fore" }) => {
       // Whoever works at a console looks the way it faces, and stands behind that.
       const turn = interiorArtQuarterTurns(design) === 2 ? -1 : 1;
@@ -156,4 +162,5 @@ export function piecesOutOfReach(ship: ShipPrefabDocumentV1): string[] {
       return !!locker && !locker.approachesM.some((p) => free(p) && front(p));
     })
     .map(({ name }) => name);
+  return noSeat ? ["pilot chair", ...missed] : missed;
 }

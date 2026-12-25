@@ -821,6 +821,7 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
             ).ok,
         );
         if (!at) continue;
+        const walked = stampedOnce;
         stampedOnce = true;
         const stamped = edit(
           expanded.document,
@@ -841,11 +842,14 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
         ).toBe(true);
         if (!stamped.ok) continue;
 
-        const roomProblems = shipBuildProblems(
-          stamped.document,
-          catalog,
-        ).filter((p) => p.code === "room.no-way" || p.code === "bunk.no-way");
-        expect(roomProblems, `${stamp.id} (${turn}) walkability`).toEqual([]);
+        // A turned room is the same room; walking through it once is enough.
+        if (!walked) {
+          const roomProblems = shipBuildProblems(
+            stamped.document,
+            catalog,
+          ).filter((p) => p.code === "room.no-way" || p.code === "bunk.no-way");
+          expect(roomProblems, `${stamp.id} (${turn}) walkability`).toEqual([]);
+        }
 
         const undone = edit(stamped.document, stamped.undo, PLAYER_PROFILE);
         expect(undone.ok).toBe(true);

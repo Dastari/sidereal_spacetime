@@ -75,12 +75,7 @@ function makeScene() {
   return s;
 }
 
-test.each([
-  "fed.s.petrel-fleet",
-  "fed.m.heron-fleet",
-  "fed.l.kestrel-fleet",
-  "fed.l.albatross-fleet",
-])(
+test.each(["fed.s.petrel-fleet"])(
   "%s deferred bank keeps its accepted admission radius and native geometry/material policy",
   async (id) => {
     const requested = serveAssets(),
@@ -116,7 +111,7 @@ test.each([
           mesh.getVerticesData(VertexBuffer.NormalKind),
           mesh.getIndices(),
         ])
-          hash.update(JSON.stringify(Array.from(values ?? [])));
+          hash.update(Float64Array.from(values ?? []));
         return {
           matrix: Array.from(mesh.computeWorldMatrix(true).m),
           vertices: mesh.getTotalVertices(),

@@ -14,6 +14,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { headAndPack, headInPack } from "./crew-flight-neck";
 import { loadFlightlinePart } from "./crew-flightline";
 import { createVoxelCrewVisual } from "./voxel-crew";
+import { drawNothing } from "./crew-test-support";
 
 const bytes = (url: string) =>
   new Uint8Array(
@@ -30,6 +31,7 @@ const scene = new Scene(engine);
 scene.useRightHandedSystem = true;
 scene.useConstantAnimationDeltaTime = true;
 scene.activeCamera = new FreeCamera("view", new Vector3(0, 1, -4), scene);
+drawNothing(scene);
 let crew: Awaited<ReturnType<typeof createVoxelCrewVisual>>;
 beforeAll(async () => {
   vi.stubGlobal("fetch", async (url: string) => new Response(bytes(url)));

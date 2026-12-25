@@ -1,17 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  ALBATROSS_PLAN,
+  BASTION_PLAN,
   FACTION_SHUTTLES,
-  HERON_PLAN,
   JACKAL_PLAN,
-  LUMEN_PLAN,
-  MARAUDER_PLAN,
-  MAW_PLAN,
   PREFAB_SHIPS,
   SHUTTLE_PLAN,
   SHIP_PLANS,
   STARTER_CANDIDATES,
-  WAYFARER_PLAN,
   WREN_PLAN,
   prefabById,
 } from "@sidereal/content/prefabs";
@@ -33,11 +28,11 @@ import {
 import { prefabConstructionSpawnPreference } from "./prefab-deck-objects";
 import { inDoorway, reachablePanel, shipLogicModel } from "./ship-logic-model";
 import { shipBuildProblems } from "./ship-build-check";
-import { piecesOutOfReach, walkPlan } from "./ship-plan-walk";
+import { prefabHandling } from "./prefab-handling";
+import { blockedDoors, piecesOutOfReach } from "./ship-plan-walk";
 import { every } from "@sidereal/content/test-every";
 
 const catalog = defaultPrefabComponentCatalog();
-type Leg = [string, [number, number], [number, number]];
 
 /** All plans of the new kind: those in the game and those still to look at. */
 const PLANS = [WREN_PLAN, ...SHIP_PLANS],
@@ -70,6 +65,7 @@ describe("every ship plan", () => {
         (ship) => [ship.id, ship] as const,
       ),
       (_, ship) => {
+        expect(ship.wakeBeside).toMatch(/^bunk/);
         expect(prefabWakePoint(ship, catalog)).not.toBeNull();
         const frame = prefabWalkFrame(ship, catalog);
         // The bunk first, the pilot's place second.
@@ -97,17 +93,6 @@ describe("every ship plan", () => {
       (_, ship) => expect(shipBuildProblems(ship, catalog)).toEqual([]),
     ));
 
-  it("is flown from a chair before the console, which one can walk to", () =>
-    every(
-      PLANS.map((ship) => [ship.id, ship] as const),
-      (_, ship) => {
-        const chair = prefabPilotChair(ship, catalog)!;
-        expect(chair).toBeTruthy();
-        const bed = prefabWakePoint(ship, catalog);
-        if (bed) expect(walkPlan(ship, bed, chair.at)).toBeGreaterThan(0);
-      },
-    ));
-
   it("has power, cooling and thrust to spare", () =>
     every(
       PLANS.map((ship) => [ship.id, ship] as const),
@@ -124,199 +109,12 @@ describe("every ship plan", () => {
     ));
 });
 
-// One leg for every door, so each is walked through.
-const LEGS: [ShipPrefabDocumentV1, Leg[]][] = [
-  [
-    SHUTTLE_PLAN,
-    [
-      ["hatch to the suits", [4, 0.8], [4.5, 1.7]],
-      ["suits to the chair", [4.5, 1.7], [6.5, 1.5]],
-      ["chair to the reactor", [6.5, 1.5], [2.5, 1.5]],
-    ],
-  ],
-  // The others have the same three rooms, the lock always between x 3 and 5.
-  ...FACTION_SHUTTLES.map((ship): [ShipPrefabDocumentV1, Leg[]] => {
-    const [x, y] = prefabPilotChair(ship, catalog)!.at;
-    return [
-      ship,
-      [
-        ["hatch to the chair", [4, ship.mounts[0]!.at[1] + 0.8], [x, y]],
-        ["chair to the reactor", [x, y], [2.5, 1.5]],
-      ],
-    ];
-  }),
-  [
-    WAYFARER_PLAN,
-    [
-      ["bunk to the way", [9.2, 3.6], [8.6, 0]],
-      ["second bunk to the plants", [11.2, 3.6], [13.3, 2.4]],
-      ["plants to the sofa", [13.3, 2.4], [17.4, 5.6]],
-      ["washroom to the way", [7, 3], [6.6, 0]],
-      ["reactor to the way", [5.5, 1.5], [6.6, 0]],
-      ["fuel to the engineer's place", [3.5, -2.5], [4.5, 4.4]],
-      ["machine room to the hold", [5.4, -2.4], [9, -2]],
-      ["hold to the way", [9, -2], [9, 0]],
-      ["hold to the workbench", [9, -2], [13, -3.6]],
-      ["workbench to the way", [13, -3.6], [13, 0]],
-      ["workbench to the suits", [13, -3.6], [16.4, -3]],
-      ["airlock to the suits", [16.5, -6.5], [16.4, -3]],
-      ["suits to the table", [16.4, -3], [17, 0.8]],
-      ["aft way to the galley", [14, 0], [20.4, -3.6]],
-      ["galley to the sickbay", [20.4, -3.6], [22.3, -1.6]],
-      ["captain to the command seat", [21.8, 2], [24.6, 3]],
-      ["commons to the helm", [20, 0], [26.2, 0]],
-    ],
-  ],
-  [
-    WREN_PLAN,
-    [
-      ["bunk to the helm", [5, 2.5], [11.2, 0]],
-      ["bunk to the kitchen", [5, 2.5], [6.7, 0.35]],
-      ["bunk to the reactor", [5, 2.5], [3.4, 2.4]],
-      ["reactor to the fuel", [3.4, 2.4], [2.6, -2.3]],
-      ["machine room to the hold", [2.6, -2.3], [5.6, -2.6]],
-      ["hold to the airlock", [5.6, -2.6], [8.4, -2.6]],
-      ["airlock to the table", [8.4, -2.6], [5.7, 1.1]],
-      ["entry to the washroom", [9, 0.6], [8.7, 2.6]],
-    ],
-  ],
-  [
-    LUMEN_PLAN,
-    [
-      ["bunk to the reactor", [7.6, 2.6], [3.5, 0]],
-      ["reactor to the coolant pump", [3.5, 0], [0.7, -2.4]],
-      ["reactor to the life support", [3.5, 0], [0.8, 2.4]],
-      ["reactor to the store", [3.5, 0], [4.6, -2.5]],
-      ["store to the airlock", [4.6, -2.5], [7.6, -2.5]],
-      ["airlock to the table", [7.6, -2.5], [7.5, 0.5]],
-      ["airlock to the garden", [7.6, -2.5], [10.4, -3.4]],
-      ["entry to the washroom", [4.6, 1], [5, 2.5]],
-      ["bunk to the port plants", [7.6, 2.6], [10.4, 2]],
-      ["garden to the helm", [10.4, 2], [12.3, 0]],
-      ["helm to the glass", [12.3, 0], [12.2, 2.4]],
-    ],
-  ],
-  [
-    MARAUDER_PLAN,
-    [
-      ["reactor to the way", [3.6, 0], [6, 0]],
-      ["reactor to the engineer's place", [3.6, 0], [1.5, 4]],
-      ["reactor to the fuel", [3.6, 0], [3.7, -3.4]],
-      ["machine room to the hold", [3.7, -3.4], [5.5, -3]],
-      ["hold to the way", [5.5, -3], [8, 0]],
-      ["hold to the magazine", [11.5, -4.5], [13, -4.5]],
-      ["magazine to the boarding lock", [13, -4.5], [15.2, -4.5]],
-      ["boarding lock to the table", [15.2, -4.5], [14.5, 0.25]],
-      ["boarding lock to the sick bed", [15.2, -4.5], [19.4, -2.7]],
-      ["way to the table", [9, 0], [14.5, 0.25]],
-      ["way to the bunks", [9, 0], [6.6, 3.4]],
-      ["bunks to the washroom", [8.6, 2], [11, 2.8]],
-      ["washroom to the galley", [11, 2.8], [13.4, 4.4]],
-      ["galley to the strongroom", [13.4, 4.4], [10, 7]],
-      ["table to the captain's desk", [14.5, 0.25], [18.6, 2.6]],
-      ["captain to the command seat", [18.6, 2.6], [21.6, 3.5]],
-      ["captain to the fore way", [18.6, 2.6], [19.5, 0]],
-      ["sick bed to the bridge", [19.4, -2.7], [22, -1.4]],
-      ["table to the helm", [14.5, 0.25], [23.2, 0.5]],
-    ],
-  ],
-  [
-    HERON_PLAN,
-    [
-      ["reactor to the way", [5.5, 0], [6.6, 0]],
-      ["reactor to the engineer's place", [5.5, 0], [4.5, 5.4]],
-      ["reactor to the fuel", [5.5, 0], [4.5, -4.4]],
-      ["ambulance bay to the triage bed", [8, -7], [7.7, -2]],
-      ["triage to the operating table", [7.7, -2], [7, 4]],
-      ["operating table to the sterile store", [7, 4], [7.6, 6.2]],
-      ["way to the isolation bed", [12, 0], [11.7, 6]],
-      ["way to the last bed of the ward", [12, 0], [15.5, 6.8]],
-      ["way to the desk", [12, 0], [17.2, -2.8]],
-      ["triage to the waiting room", [9, -2.4], [11.7, -2.4]],
-      ["airlock to the waiting room", [14.5, -7], [15, -4]],
-      ["waiting room to the pharmacy", [11.6, -4], [12, -6.4]],
-      ["waiting room to the washroom", [15, -4], [17, -6.4]],
-      ["way to the bunks", [17, 0], [20.5, 2.6]],
-      ["bunks to the staff table", [20.5, 2.6], [19.75, -3.25]],
-      ["staff table to the helm", [19.75, -3.25], [23.6, 0]],
-    ],
-  ],
-  [
-    ALBATROSS_PLAN,
-    [
-      ["reactor to the way", [5.6, 0], [8, 0]],
-      ["reactor to the engineer's place", [5.6, 0], [4.5, 5.4]],
-      ["reactor to the life support", [5.6, 0], [2, -3.5]],
-      ["machine room to the starboard hold", [6.3, -4], [8, -2]],
-      ["machine room to the port hold", [6.3, 4], [7.6, 2]],
-      ["way to the starboard hatch", [17, 0], [17, -9.4]],
-      ["way to the port hatch", [17, 0], [17, 9.4]],
-      ["starboard hold to the load desk", [26.4, -2], [28.5, -4.5]],
-      ["way to the load desk", [26, 0], [28.5, -4.5]],
-      ["load desk to the suits", [28.5, -4.5], [33.8, -3]],
-      ["suits to the airlock", [33.8, -3], [32.5, -6.5]],
-      ["suits to the fore way", [33.8, -3], [33, 0]],
-      ["fore way to the captain's bunk", [33, 0], [36.2, -4.5]],
-      ["fore way to the table", [30, 0], [29.5, 1.75]],
-      ["table to the kitchen", [29.5, 1.75], [30.5, 5.4]],
-      ["table to the washroom", [29.5, 1.75], [34, 3]],
-      ["fore way to the bunks", [33, 0], [36.4, 3.4]],
-      ["fore way to the helm", [33, 0], [40.1, 0]],
-    ],
-  ],
-  [
-    JACKAL_PLAN,
-    [
-      ["bunk to the helm", [4.4, 2.5], [10.2, 1]],
-      ["bunk to the reactor", [4.4, 2.5], [1.5, 0.5]],
-      ["reactor to the hold", [1.5, 0.5], [3.7, -3]],
-      ["hold to the kitchen", [3.7, -3], [6.4, 0.3]],
-      ["hold to the bridge", [7.5, -2.4], [8.8, -1.6]],
-      ["table to the washroom", [6.75, 0.75], [6.5, 2.5]],
-    ],
-  ],
-  [
-    MAW_PLAN,
-    [
-      ["engineer's place to the reactor", [1.5, 0.5], [5, -3]],
-      ["engineer's place to the fuel", [1.5, 0.5], [4.4, 5]],
-      ["engineer's place to the way", [1.5, 0.5], [9, 0]],
-      ["reactor to the armory", [5, -3], [8.5, -3.5]],
-      ["armory to the magazine", [8.5, -3.5], [9, -5.6]],
-      ["armory to the way", [8.5, -3.5], [10, 0]],
-      ["armory to the muster", [8.5, -3.5], [15, -2.25]],
-      ["muster to the way", [15, -2.25], [14, 0]],
-      ["muster to the boarding lock", [15, -2.25], [15, -7]],
-      ["muster to the scrap bay", [15, -2.25], [18.5, -4.6]],
-      ["way to the hangar", [12, 0], [19, 0]],
-      ["hangar to the scrap bay", [19, 0], [21, -5.4]],
-      ["hangar to the workshop", [26.8, 0], [27, -7]],
-      ["scrap bay to the workshop", [23.6, -5.5], [27, -7]],
-      ["workshop to the crane", [27, -7], [33.25, -6]],
-      ["hangar to the lookout", [27.2, 3.4], [30, 4.4]],
-      ["way to the bunks", [12, 0], [9.5, 2.4]],
-      ["bunks to the washroom", [9.5, 2.4], [10, 4.8]],
-      ["washroom to the other bunks", [10, 4.8], [9.2, 7.3]],
-      ["other bunks to the kitchen", [9.2, 7.3], [14.5, 7.75]],
-      ["washroom to the den", [10, 4.8], [12.5, 2.4]],
-      ["way to the den", [12, 0], [14.5, 1.5]],
-      ["den to the port way", [16.5, 5], [22, 5]],
-      ["port way to the sick bed", [22, 5], [19.5, 7.3]],
-      ["port way to the mates", [22, 5], [24.2, 7.2]],
-      ["port way to the captain", [22, 5], [28.8, 7.2]],
-      ["captain to the command seat", [28.8, 7.2], [32.5, 7.5]],
-      ["lookout to the helm", [30, 4.4], [34.5, 6]],
-    ],
-  ],
-];
-it("lets you walk through every door of every ship", () =>
+// Every room, bunk, console and machine is reached on foot (above and below); a door that
+// is too tight would still show nowhere if there is another way round.
+it("lets people through every inner door of every ship", () =>
   every(
-    LEGS.flatMap(([ship, legs]) =>
-      legs.map(([name, from, to]) => [ship.id, name, ship, from, to] as const),
-    ),
-    (_id, _name, ship, from, to) => {
-      expect(walkPlan(ship, from, to)).toBeGreaterThan(0);
-    },
+    PLANS.map((ship) => [ship.id, ship] as const),
+    (_, ship) => expect(blockedDoors(ship)).toEqual([]),
   ));
 
 describe("the place where people wake", () => {
@@ -371,7 +169,7 @@ it("nobody who presses a lock button stands in a door", () => {
   );
 });
 
-it("one can stand before every console, machine, locker and kitchen", () =>
+it("one can walk to the pilot's chair, and to every console, machine, locker and kitchen", () =>
   every(
     PLANS.map((ship) => [ship.id, ship] as const),
     (_, ship) => expect(piecesOutOfReach(ship)).toEqual([]),
@@ -412,3 +210,13 @@ it("a shuttle has a lock button within reach in each of its three rooms", () =>
       ]);
     },
   ));
+
+it("the Bastion speeds up, stops and turns like the ship it replaces", () => {
+  const today = prefabById("fed.l.bastion")!;
+  const now = prefabHandling(today, catalog);
+  const plan = prefabHandling(BASTION_PLAN, catalog);
+  expect(prefabStats(BASTION_PLAN, catalog).accelerationMs2).toBeGreaterThan(3);
+  expect(plan.zeroToCruiseS).toBeLessThanOrEqual(now.zeroToCruiseS);
+  expect(plan.stopS).toBeLessThanOrEqual(now.stopS);
+  expect(plan.turn90S).toBeLessThanOrEqual(now.turn90S * 1.05);
+});
