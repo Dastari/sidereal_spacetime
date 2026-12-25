@@ -31,7 +31,7 @@ export function darkCover(mesh: Mesh): Cover | undefined {
   // A merged moving part carries its lamps in a texture and its paint in vertex colours.
   if (m.name === "formation-paint" && m.emissiveTexture) return "joint";
   // The simple version of a ship has one point of light for each engine.
-  if (m.name === "formation-relief" && m.emissiveTexture) return "engines";
+  if (mesh.metadata?.unlit) return "engines";
 }
 
 export function createRemoteDarkness(scene: Scene) {
@@ -64,32 +64,12 @@ export function createRemoteDarkness(scene: Scene) {
     return { key, material: made };
   }
 
-  /** The same hull, painted as before, with its engine lights out. */
-  function unlit(of: Mesh) {
-    const key = `engines:${of.uniqueId}`;
-    let made = materials.get(key);
-    if (!made) {
-      const lit = of.material as PBRMaterial;
-      made = new PBRMaterial(`remote-dark:${key}`, scene);
-      made.albedoTexture = lit.albedoTexture;
-      made.metallic = lit.metallic;
-      made.roughness = lit.roughness;
-      made.specularIntensity = lit.specularIntensity;
-      made.directIntensity = lit.directIntensity;
-      made.metallicF0Factor = lit.metallicF0Factor;
-      made.imageProcessingConfiguration = lit.imageProcessingConfiguration;
-      made.allowShaderHotSwapping = false;
-      materials.set(key, made);
-      of.onDisposeObservable.addOnce(() => {
-        materials.get(key)?.dispose(false, false);
-        materials.delete(key);
-      });
-    }
-    return { key, material: made };
-  }
-
   function source(of: Mesh, cover: Cover, theme: ShipThemeId) {
-    const paint = cover === "engines" ? unlit(of) : material(cover, theme);
+    // The simple version of a ship brings its paint without the lights along (`reliefMesh`).
+    const paint =
+      cover === "engines"
+        ? { key: cover, material: of.metadata.unlit as PBRMaterial }
+        : material(cover, theme);
     let made = sources.get(of);
     if (!made) sources.set(of, (made = new Map()));
     let mesh = made.get(paint.key);

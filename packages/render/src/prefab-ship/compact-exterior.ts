@@ -242,12 +242,16 @@ let baking = false;
 export function scheduleBake(
   surface: HullSurface | PaintBatch[],
   receive: (data?: BakedHull) => void,
+  /** It is a new hull, in layers. */
+  layered = false,
 ) {
   if (typeof Worker === "undefined") return;
   const count = Array.isArray(surface)
     ? surface.reduce((n, p) => n + p.indices.length, 0)
     : surface.indices.length;
-  if (count < 60000) return;
+  // Small ships of the old kind are light enough as they are. The far version of a new
+  // hull has another shape and paint than the ship itself, so every one gets a better one.
+  if (count < (layered ? 6000 : 60000)) return;
   let worker: Worker | undefined;
   const finish = () => {
     if (!pending.delete(start)) return;
@@ -292,7 +296,9 @@ export function scheduleBake(
 }
 
 /** So bright that a point of two or three pixels still has its colour. */
-const ENGINE_LIGHT = 2.2;
+const ENGINE_LIGHT = 5;
+/** No point is smaller than this share of the length of its ship. */
+const LEAST_POINT = 1 / 55;
 /** One point of light at the mouth of each main engine: on the simple version of a ship
  * the engines themselves are only blocks. It is part of that mesh, so it costs no draw. */
 export interface EnginePoints {
@@ -309,9 +315,16 @@ function withPoints(hull: BakedHull, jets: EnginePoints["jets"]) {
     uvs = [...hull.uvs],
     indices = [...hull.indices],
     /** Which half of the small strip of light a corner reads: dark, or lit. */
-    lit = new Array<number>((2 * positions.length) / 3).fill(0.25);
-  for (const { radius: r, nozzleX, nozzleY, height, ...jet } of jets) {
-    const [x, z] = [jet.exhaustX, -jet.exhaustY],
+    lit = new Array<number>((2 * positions.length) / 3).fill(0.25),
+    /** Along the ship, metres. */
+    ends = positions.reduce(
+      ([lo, hi], v, i) =>
+        i % 3 === 2 ? [Math.min(lo, v), Math.max(hi, v)] : [lo, hi],
+      [Infinity, -Infinity],
+    ) as [number, number];
+  for (const { radius, nozzleX, nozzleY, height, ...jet } of jets) {
+    const r = Math.max(1.2 * radius, (ends[1] - ends[0]) * LEAST_POINT),
+      [x, z] = [jet.exhaustX, -jet.exhaustY],
       first = positions.length / 3,
       put = (along: number, side: number, up: number) => {
         positions.push(
@@ -360,20 +373,6 @@ export function reliefMesh(
   mesh.isPickable = false;
   mesh.hasVertexAlpha = false;
   mesh.metadata = { role: "remote" };
-  const finish = new PBRMaterial("formation-relief", scene);
-  finish.metallic = 0.24;
-  finish.roughness = 0.62;
-  finish.directIntensity = 0.6;
-  finish.allowShaderHotSwapping = false;
-  if (like?.pluginManager?.getPlugin("ShipSkin")) {
-    applySurfaceFinish(finish, "plastic-light", { clearCoat: false });
-    // Matt: its roofs are all exactly level, and gloss would turn them into one mirror of
-    // the sky. Without its mark a change of the finish does not make it shine again.
-    finish.roughness = 0.8;
-    finish.specularIntensity = 0.4;
-    finish.metadata = null;
-    finish.directIntensity = like.directIntensity;
-  }
   const texture = RawTexture.CreateRGBATexture(
     data.pixels,
     data.width,
@@ -384,8 +383,34 @@ export function reliefMesh(
   );
   texture.gammaSpace = true;
   texture.wrapU = texture.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE;
-  finish.albedoTexture = texture;
+  const painted = (name: string) => {
+    const finish = new PBRMaterial(name, scene);
+    finish.metallic = 0.24;
+    finish.roughness = 0.62;
+    finish.directIntensity = 0.6;
+    finish.allowShaderHotSwapping = false;
+    if (like) {
+      finish.imageProcessingConfiguration = moldedImageProcessing(scene);
+      finish.metallicF0Factor = like.metallicF0Factor;
+    }
+    if (like?.pluginManager?.getPlugin("ShipSkin")) {
+      applySurfaceFinish(finish, "plastic-light", { clearCoat: false });
+      // Matt: its roofs are all exactly level, and gloss would turn them into one mirror of
+      // the sky. Without its mark a change of the finish does not make it shine again.
+      finish.roughness = 0.8;
+      finish.specularIntensity = 0.4;
+      finish.metadata = null;
+      finish.directIntensity = like.directIntensity;
+    }
+    finish.albedoTexture = texture;
+    return finish;
+  };
+  const finish = painted("formation-relief");
   if (engines && made) {
+    // The same paint without the points, for a ship that runs dark.
+    const unlit = painted("formation-relief-unlit");
+    mesh.metadata = { role: "remote", unlit };
+    mesh.onDisposeObservable.addOnce(() => unlit.dispose(false, false));
     const light = RawTexture.CreateRGBATexture(
       new Uint8Array([0, 0, 0, 255, 255, 255, 255, 255]),
       2,
@@ -518,25 +543,25 @@ export function formationBank<T extends { mesh: Mesh }>(
     result.mesh.parent = root;
     // The blocks of the simple version bury the lights of the engines and have no panel
     // lines. A new hull has few triangles, so it can keep its own shape for longer.
-    if (skinOn(result.mesh)) simple = [96, 112];
-    cancel = scheduleBake(result.surface, (data) => {
-      if (!data || root.isDisposed() || scene.isDisposed) return;
-      const { mesh, texture } = reliefMesh(
-        root,
-        data,
-        result.mesh.material as PBRMaterial,
-        engines,
-      );
-      const paint = mesh.material as PBRMaterial;
-      paint.imageProcessingConfiguration = moldedImageProcessing(scene);
-      paint.metallicF0Factor = (
-        result.mesh.material as PBRMaterial
-      ).metallicF0Factor;
-      if (proxy) painted = paintProxy(proxy, texture, data);
-      sources.push(mesh);
-      relief = part(mesh);
-      moldedLightRig(scene).include([mesh]);
-    });
+    const layered = !!skinOn(result.mesh);
+    if (layered) simple = [96, 112];
+    cancel = scheduleBake(
+      result.surface,
+      (data) => {
+        if (!data || root.isDisposed() || scene.isDisposed) return;
+        const { mesh, texture } = reliefMesh(
+          root,
+          data,
+          result.mesh.material as PBRMaterial,
+          engines,
+        );
+        if (proxy) painted = paintProxy(proxy, texture, data);
+        sources.push(mesh);
+        relief = part(mesh);
+        moldedLightRig(scene).include([mesh]);
+      },
+      layered,
+    );
     sources.push(result.mesh);
     const remaining = parts.filter((p) => !result.replaced.has(p.mesh));
     const lights = formationLights(remaining.map((p) => p.mesh));
