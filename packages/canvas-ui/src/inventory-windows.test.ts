@@ -680,7 +680,7 @@ test("held item outlines its full landing footprint and rotation changes fit wit
     slot.w * 2 - 4,
     slot.h * 4 - 4,
   ]);
-  expect(strokes.at(-1)?.color).toBe(SLOT_ACCEPT);
+  expect(strokes.at(-1)?.color).toBe(palette.green);
   board.rotate();
   draw();
   // The turned 4x2 footprint no longer fits at column 5; the outline stays inside the grid
@@ -709,7 +709,8 @@ test("a dragged item keeps its grab point: it lands where it is drawn, not at th
   pointer.mockReturnValue({ x: box.x + grab.x + 6, y: box.y + grab.y });
   source.drag?.(6, 0);
   const target = hit("slot-crate-2-1").rect;
-  // The held item follows the pointer 1:1 with the same offset (no pickup jump).
+  // The grab point keeps its place under the pointer (no pickup jump); the grid then shows the
+  // item on its cells.
   const release = {
     x: target.x + 2 + grab.x + 3,
     y: target.y + 2 + grab.y + 4,
@@ -719,9 +720,18 @@ test("a dragged item keeps its grab point: it lands where it is drawn, not at th
   ui.ctx.strokeRect = (...rect) => {
     frames.push(rect);
   };
+  const corners: number[][] = [];
+  ui.ctx.globalAlpha = 1;
+  ui.ctx.lineTo = (...at) => {
+    if (ui.ctx.globalAlpha === 0.9) corners.push(at);
+  };
   draw();
   // The outline covers the cells under the item's body, not the cell under the pointer.
   expect(frames.at(-1)).toEqual([target.x + 2, target.y + 2, 92, 188]);
+  // The item itself lies there too, before it is let go.
+  const tile = corners.slice(0, 5);
+  expect(Math.max(...tile.map(([x]) => x!))).toBe(target.x + 2 + 92);
+  expect(Math.max(...tile.map(([, y]) => y!))).toBe(target.y + 2 + 188);
   source.drop?.(release.x, release.y);
   expect(actions.moveItem).toHaveBeenCalledWith({
     itemId: "gun",

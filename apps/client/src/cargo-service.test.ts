@@ -133,10 +133,14 @@ function setup(
     const descriptions = new Map<string, string>();
     const fields = new Map<string, (v: string) => void>();
     const messages: string[] = [];
+    const painted: string[] = [];
     display.draw(
       Object.assign(ui, {
         paragraph(text: string) {
           messages.push(text);
+        },
+        text(text: string) {
+          painted.push(text);
         },
         button(
           id: string,
@@ -162,7 +166,7 @@ function setup(
         },
       }),
     );
-    return { buttons, fields, messages, descriptions };
+    return { buttons, fields, messages, descriptions, painted };
   }
   function press(id: string) {
     const button = paint().buttons.get(id);
@@ -898,11 +902,12 @@ it("opens straight into a held drag, turns with Q/E/R and commits on release", a
   // Capture the held press at once and preview where the pointer already is.
   expect(canvas.setPointerCapture).toHaveBeenCalledWith(5);
   // Direct world gestures draw just the preview with no panel or toolbar.
-  const { buttons } = paint();
+  const { buttons, painted } = paint();
   expect(view.previewCargo).toHaveBeenLastCalledWith(
     expect.objectContaining({ id: "hold", x: 6, y: 3 }),
     true,
   );
+  expect(painted).toContain("Fits here");
   expect(buttons.has("move-hold")).toBe(false);
   expect(buttons.has("deck-confirm")).toBe(false);
   pointer("pointermove", 8, 2.5);
@@ -944,7 +949,9 @@ it("opens straight into a held drag, turns with Q/E/R and commits on release", a
 
 it("snaps back without writing when released where it started", () => {
   const { pointer, reducers, close, view, paint } = directDrag(3, 1.5);
-  paint();
+  // Its own place is no refusal: letting go there changes nothing.
+  expect(paint().painted).toContain("Stands here now");
+  expect(view.previewCargo).toHaveBeenLastCalledWith(expect.anything(), true);
   pointer("pointerup", 3, 1.5);
   expect(reducers.moveCargoContainer).not.toHaveBeenCalled();
   expect(close).toHaveBeenCalledTimes(1);
@@ -961,7 +968,9 @@ it("snaps back on an occupied footprint or a cancelled pointer", () => {
       y: 3,
     }),
   );
-  blocked.paint();
+  expect(blocked.paint().painted).toContain(
+    "Another container occupies this footprint.",
+  );
   expect(blocked.view.previewCargo).toHaveBeenLastCalledWith(
     expect.objectContaining({ x: 6, y: 3 }),
     false,

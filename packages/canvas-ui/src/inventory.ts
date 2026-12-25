@@ -729,7 +729,7 @@ export function createInventoryUI(
     activeContainer = "";
   let dragging: { id: string; source: string } | undefined;
   // Where the pointer holds the item, as a fraction of its footprint. The held item keeps this
-  // point under the pointer (no pickup jump) and follows it 1:1; it never snaps to slots.
+  // point under the pointer (no pickup jump) and follows it 1:1 until a grid shows it on its cells.
   let grab = { fx: 0, fy: 0 };
   // A short release glide (landing or return) and the item whose move awaits the server.
   let settle:
@@ -1398,6 +1398,9 @@ export function createInventoryUI(
       reason: "Choose an item grid, backpack, equipment slot or the ground",
     };
   }
+  /** The cells of a storage grid on which the held item is shown before it is let go. */
+  const snappedBox = ({ holds, equipment, rect }: Landing) =>
+    holds && !equipment ? rect : undefined;
   /** No item tooltip while an item is held, gliding or awaiting the server, nor after a drop
    * until the pointer moves; keyboard focus still shows details. */
   function tooltipsAllowed() {
@@ -1419,9 +1422,9 @@ export function createInventoryUI(
     tooltipQuiet = { x: px, y: py };
     const d = definition(item),
       origin = [...itemHits.values()].find((e) => e.item.id === item.id)?.rect,
-      from = d && heldBox(d, px, py),
       revision = current.state.revision,
-      result = landing(item, px, py);
+      result = landing(item, px, py),
+      from = d && (snappedBox(result) ?? heldBox(d, px, py));
     if (!result.valid) {
       message = result.reason ?? "";
       // An invalid release glides back to where the item came from; a click-held item
@@ -3463,8 +3466,8 @@ export function createInventoryUI(
         d = item && definition(item),
         p = ui.pointerPosition();
       if (d && item) {
-        // The item rides the pointer exactly where it was grabbed and never snaps; a separate
-        // outline shows where a release would put it (gold valid, red refused).
+        // Over a grid the item already lies on the cells where a release puts it (green fits,
+        // red does not). Everywhere else it rides the pointer where it was grabbed.
         const box = heldBox(
             d,
             p.x,
@@ -3476,20 +3479,21 @@ export function createInventoryUI(
             )?.cell,
           ),
           target = landing(item, p.x, p.y);
+        const snapped = snappedBox(target);
+        if (target.rect && !target.equipment && target.clip) {
+          const { x, y, w, h } = target.clip;
+          ui.ctx.save();
+          ui.ctx.beginPath();
+          ui.ctx.rect(x, y, w, h);
+          ui.ctx.clip();
+        }
         // A long inventory footprint can hide the entire compatible bevel.
         // Preview the item inside that slot while the pointer is over it.
         if (target.equipment && target.rect) {
           const { x, y, w, h } = target.rect;
           itemIcon(ui, d, { x: x + 6, y: y + 6, w: w - 12, h: h - 12 });
-        } else drawHeld(d, box, 0.9);
+        } else drawHeld(d, snapped ?? box, 0.9);
         if (target.rect && !target.equipment) {
-          if (target.clip) {
-            const { x, y, w, h } = target.clip;
-            ui.ctx.save();
-            ui.ctx.beginPath();
-            ui.ctx.rect(x, y, w, h);
-            ui.ctx.clip();
-          }
           if (target.disabled || target.reason === "Slot disabled")
             drawForbidden(ui, target.rect);
           else if (!target.framed)
@@ -3504,7 +3508,7 @@ export function createInventoryUI(
         if (!target.equipment && (note || !touch))
           drawHeldNote(
             note ?? "R rotate · Right-click cancel",
-            box,
+            snapped ?? box,
             !!note && !target.valid,
           );
         ui.fluid = true;

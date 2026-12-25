@@ -1,5 +1,11 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import {
+  prefabConstructionDocument,
+  prefabToShipMetres,
+} from "@sidereal/sim/prefab-construction";
 import {
   crateTractorOffers,
   engagePersonalTractor,
@@ -8,6 +14,7 @@ import {
   rotatePersonalTractor,
   snapPersonalTractorToGrid,
   tractorBeamsForScene,
+  tractorLanding,
 } from "./tractor-beam-service";
 
 function makeDb(tables: Record<string, unknown[]>) {
@@ -31,7 +38,7 @@ test("crateTractorOffers shows range and held-by-other refusals in tooltip offer
         id: "crate-near",
         shipId: "ship-1",
         deckId: "deck-1",
-        sizeClass: "1scu",
+        sizeClass: "cargo-crate-small",
         x: 2,
         y: 0,
         baseZM: 0,
@@ -42,7 +49,7 @@ test("crateTractorOffers shows range and held-by-other refusals in tooltip offer
         id: "crate-far",
         shipId: "ship-1",
         deckId: "deck-1",
-        sizeClass: "1scu",
+        sizeClass: "cargo-crate-small",
         x: 15,
         y: 0,
         baseZM: 0,
@@ -111,7 +118,7 @@ test("personal tractor actions call engage, pull, rotate, snap, and release with
         id: "crate-1",
         shipId: "ship-1",
         deckId: "deck-1",
-        sizeClass: "1scu",
+        sizeClass: "cargo-crate-small",
         x: 4,
         y: 0,
         baseZM: 0,
@@ -169,9 +176,84 @@ test("personal tractor actions call engage, pull, rotate, snap, and release with
   ]);
   expect(calls[3]![1]).toMatchObject({
     containerId: "crate-1",
-    gridX: 2,
-    gridY: 0,
+    gridX: 1.5,
+    gridY: -0.5,
     quarterTurns: 1,
     expectedRevision: 3n,
   });
+});
+
+test("a crate in the own beam shows the place that the command sends, or why there is none", async () => {
+  const wren = prefabById("fed.s.wren")!;
+  const toShip = prefabToShipMetres(wren);
+  // The middle of a one metre crate on the cells 5..6 by -2..-1 of the hold.
+  const [holdX, holdY] = toShip([5.6, -1.4]);
+  const [localX, localY] = toShip([4, -0.5]);
+  const link = {
+    active: true,
+    revision: 1n,
+    targetKind: "cargo_crate",
+    targetId: "held",
+    holdX,
+    holdY,
+    holdZ: 0,
+    holdRotation: Math.PI / 2,
+  };
+  const crate = {
+    id: "held",
+    shipId: "ship-1",
+    deckId: "deck-0",
+    sizeClass: "cargo-crate-small",
+    x: 8,
+    y: 0,
+    baseZm: 0,
+    quarterTurns: 1,
+    revision: 3n,
+  };
+  const crates = [crate];
+  const snapped = vi.fn(async () => {});
+  const c = {
+    db: makeDb({
+      ownCharacters: [
+        { id: "me", connected: true, shipId: "ship-1", localX, localY },
+      ],
+      ownConstructionInstances: [
+        {
+          id: "ship-1",
+          documentJson: JSON.stringify(
+            prefabConstructionDocument(wren, defaultPrefabComponentCatalog()),
+          ),
+        },
+      ],
+      ownConstructionDecks: [
+        { id: "deck-0", instanceId: "ship-1", elevation: 0, ceiling: 3 },
+      ],
+      ownShipCargoContainers: crates,
+      ownTractorBeamLinks: [link],
+    }),
+    reducers: { snapTractorCargoToGrid: snapped },
+    isActive: true,
+  } as unknown as DbConnection;
+
+  const landing = tractorLanding(c.db)!;
+  expect(landing.refusal).toBeUndefined();
+  // The beam turned a crate that already stood turned once.
+  expect(landing.row).toMatchObject({ x: 5, y: -2, quarterTurns: 2 });
+  await snapPersonalTractorToGrid(c);
+  expect(snapped).toHaveBeenCalledWith(
+    expect.objectContaining({ gridX: 5, gridY: -2, quarterTurns: 2 }),
+  );
+
+  // Half on another crate: no place, and the tooltip says why.
+  crates.push({ ...crate, id: "other", x: 5.5, y: -2 });
+  const { refusal } = tractorLanding(c.db)!;
+  expect(refusal).toBeTruthy();
+  expect(
+    crateTractorOffers({
+      db: c.db,
+      crateId: "held",
+      shipId: "ship-1",
+      distanceM: 2,
+    }).find((o) => o.id === "tractor-snap")?.refusal,
+  ).toBe(refusal);
 });

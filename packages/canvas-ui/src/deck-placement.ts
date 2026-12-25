@@ -1,7 +1,7 @@
 import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
-import { drawText } from "./kit/display/text";
+import { drawText, textWidth } from "./kit/display/text";
 import { flex, type Rect } from "./layout";
 import type { CanvasServiceView } from "./ship-systems";
 import { palette, type CanvasUI } from "./toolkit";
@@ -174,6 +174,45 @@ export function drawDeckPlacement(
       description: "Apply placement. " + description,
     },
   );
+}
+
+/** Beside the pointer while a crate is dragged on the deck: that it fits, or why it does not.
+ * Takes page coordinates, because the drag keeps its pointer events for itself. */
+export function drawDeckDragNote(
+  ui: CanvasUI,
+  at: { clientX: number; clientY: number },
+  { problem, status }: { problem?: string; status: string },
+) {
+  const page = ui.canvas.getBoundingClientRect();
+  const x = (at.clientX - page.left) / ui.scale,
+    y = (at.clientY - page.top) / ui.scale;
+  const text = problem ?? status,
+    hint = ui.pointerType === "touch" ? "" : "Q / E turn",
+    color = problem ? palette.red : palette.green;
+  const wide = Math.max(textWidth(ui, text, 15), textWidth(ui, hint, 12));
+  const w = Math.min(ui.width - 16, wide + 48),
+    h = hint ? 46 : 32;
+  // Above the pointer: the crate itself lies under and below it.
+  const r = {
+    x: Math.max(8, Math.min(x + 22, ui.width - w - 8)),
+    y: Math.max(8, Math.min(y - h - 22, ui.height - h - 8)),
+    w,
+    h,
+  };
+  drawPlate(ui, r, { accent: color, passive: true });
+  drawIcon(
+    ui,
+    { x: r.x + 10, y: r.y + 8, w: 16, h: 16 },
+    problem ? "close" : "check",
+    { color, weight: 1.6 },
+  );
+  drawText(ui, text, r.x + 34, r.y + 7, { size: 15, color, width: w - 44 });
+  if (hint)
+    drawText(ui, hint, r.x + 34, r.y + 26, {
+      size: 12,
+      color: palette.muted,
+      width: w - 44,
+    });
 }
 
 export function createDeckPlacementToolbar(

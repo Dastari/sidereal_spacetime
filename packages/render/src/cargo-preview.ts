@@ -46,6 +46,9 @@ void main() {
 }`,
 };
 
+const FITS = new Color3(0.1, 1, 0.38);
+const REFUSED = new Color3(1, 0.15, 0.26);
+
 const hologram = {
   vertexSource: `
 precision highp float;
@@ -173,9 +176,8 @@ export function createCargoPreview(
       ghost.setEnabled(true);
     },
     move(center: Matrix, pose: Matrix, valid: boolean) {
-      const tint = valid
-        ? new Color3(0.03, 0.92, 1)
-        : new Color3(1, 0.15, 0.26);
+      // Green fits and red does not, as in the storage grids.
+      const tint = valid ? FITS : REFUSED;
       light.setColor3("tint", tint);
       ink.setColor3("tint", tint).setFloat("blocked", valid ? 0 : 1);
       // Keep the warning visible if a blocking item occupies the entire pad.

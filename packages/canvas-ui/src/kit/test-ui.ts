@@ -20,6 +20,8 @@ export function serviceTestUi(
   const none = () => {};
   return Object.assign(Object.create(CanvasUI.prototype) as CanvasUI, {
     ctx: blank,
+    canvas: { getBoundingClientRect: () => ({ left: 0, top: 0 }) },
+    scale: 1,
     width: 980,
     height: 780,
     hits: [] as CanvasUI["hits"],
