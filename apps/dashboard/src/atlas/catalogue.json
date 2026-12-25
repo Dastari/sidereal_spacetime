@@ -25040,6 +25040,22 @@
     "icon": "/assets/crew/field-items-r001/icons/part_carbonaceous_rock.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_coil",
+    "name": "Part coil",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_coil.glb",
+    "triangles": 3038,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_coil.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_copper_cathode",
     "name": "Part copper cathode",
     "group": "Equipment",
@@ -25109,6 +25125,23 @@
     "triangles": 1036,
     "materials": ["slot:accent@orion", "slot:dark@orion", "slot:metal@orion"],
     "icon": "/assets/crew/field-items-r001/icons/part_glass.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_heat_exchanger",
+    "name": "Part heat exchanger",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_heat_exchanger.glb",
+    "triangles": 2156,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_heat_exchanger.png"
   },
   {
     "id": "crew/field-items-r001/field/part_hull_paint",
