@@ -14,8 +14,23 @@ export interface AsteroidCut {
   x: number;
   y: number;
   radius: number;
+  /** 0..1: how hot its walls still are from the beam. */
+  heat?: number;
 }
-export type AsteroidMineral = "none" | "iron" | "ice" | "copper" | "crystal";
+/** What a rock can show. Each has a pattern and a brightness of its own besides its colour, so they stay
+ * apart in grey as well: a sunken thread, broad knots, pale ice, spikes, straight bars, rings, dots. */
+export const ASTEROID_MINERALS = [
+  "iron",
+  "ice",
+  "copper",
+  "crystal",
+  "titanium",
+  "silica",
+  "carbon",
+] as const;
+export type AsteroidMineral = "none" | (typeof ASTEROID_MINERALS)[number];
+export const asteroidMineral = (appearance?: string): AsteroidMineral =>
+  ASTEROID_MINERALS.find((id) => id === appearance) ?? "none";
 export interface AsteroidRecipe {
   seed: number;
   shape?: AsteroidShape;
@@ -23,15 +38,36 @@ export interface AsteroidRecipe {
   resolution: number;
   mineral?: AsteroidMineral;
   cuts?: readonly AsteroidCut[];
+  /** 0..1: how hot the cracks are. */
+  heat?: number;
 }
 export const MAX_ASTEROID_CUTS = 32;
 type RGB = readonly [number, number, number];
-const seams: Record<Exclude<AsteroidMineral, "none">, RGB> = {
+export const seams: Readonly<Record<Exclude<AsteroidMineral, "none">, RGB>> = {
   iron: [1.55, 0.53, 0.043],
   ice: [0.11, 0.69, 1.52],
   crystal: [1.01, 0.12, 1.95],
-  copper: [0.16, 0.88, 0.64],
+  copper: [0.2, 1.02, 0.54],
+  titanium: [0.95, 1.1, 1.42],
+  silica: [1.5, 1.32, 0.98],
+  carbon: [1.42, 1.02, 0.3],
 };
+const hosts: Partial<Record<AsteroidMineral, RGB>> = {
+  ice: [0.69, 0.84, 1.04],
+  iron: [0.262, 0.226, 0.312],
+  crystal: [0.505, 0.45, 0.551],
+  titanium: [0.3, 0.235, 0.44],
+  silica: [0.72, 0.41, 0.17],
+  carbon: [0.135, 0.145, 0.2],
+};
+const MOLTEN: RGB = [4.2, 1.2, 0.16];
+/** The rock around the ore; plain stone varies a little with its seed. */
+export function hostRock(mineral: AsteroidMineral, seed: number): RGB {
+  const hue = hash(seed, 3, 8);
+  return (
+    hosts[mineral] ?? [0.44 + hue * 0.11, 0.43 + hue * 0.05, 0.57 - hue * 0.13]
+  );
+}
 function hash(seed: number, x: number, y: number) {
   let h = seed ^ Math.imul(x, 0x9e3779b1) ^ Math.imul(y, 0x85ebca77);
   h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
@@ -59,6 +95,7 @@ export function buildAsteroid({
   shape = "boulder",
   fracture = "intact",
   cuts = [],
+  heat = 0,
 }: AsteroidRecipe) {
   if (
     !Number.isInteger(n) ||
@@ -73,20 +110,13 @@ export function buildAsteroid({
   const sectors = fracture === "intact" ? undefined : new Uint8Array(n * n);
   const pit = new Float32Array(n * n);
   const ore = new Uint8Array(n * n),
-    removed = new Uint8Array(n * n);
+    removed = new Uint8Array(n * n),
+    hot = new Float32Array(n * n);
   const phase = hash(seed, 1, 2) * Math.PI * 2,
     c = Math.cos(phase),
     s = Math.sin(phase);
   const flatten = 1.02 + hash(seed, 9, 4) * 0.39;
-  const hue = hash(seed, 3, 8);
-  const rock: RGB =
-    mineral === "ice"
-      ? [0.69, 0.84, 1.04]
-      : mineral === "iron"
-        ? [0.348, 0.303, 0.398]
-        : mineral === "crystal"
-          ? [0.505, 0.45, 0.551]
-          : [0.44 + hue * 0.11, 0.43 + hue * 0.05, 0.57 - hue * 0.13];
+  const rock = hostRock(mineral, seed);
   const binary = shape === "binary" || shape === "dumbbell";
   const cratered = shape === "cratered";
   const craters = Array.from({ length: 6 }, (_, i) => {
@@ -153,8 +183,11 @@ export function buildAsteroid({
         depth = 0.785 - u * u - 0.8 * v * v + roughness * 2.2;
       }
       if (depth <= 0) continue;
-      if (cuts.some((cut) => Math.hypot(x - cut.x, y - cut.y) <= cut.radius))
-        removed[k] = 1;
+      for (const cut of cuts)
+        if (Math.hypot(x - cut.x, y - cut.y) <= cut.radius) {
+          removed[k] = 1;
+          hot[k] = Math.max(hot[k]!, cut.heat ?? 0);
+        }
       if (sectors) {
         const fault =
           u +
@@ -197,17 +230,54 @@ export function buildAsteroid({
           0.23 * Math.sin(4.7 * u + phase) +
           0.25 * noise(seed + 3, 4 * u, 4 * v);
         const branch = distance - 0.49 * Math.sin(2.95 * u - 0.3);
-        const width = mineral === "iron" ? 0.034 : 0.092;
+        const width = mineral === "iron" ? Math.max(0.05, unit * 0.45) : 0.092;
         const pocket =
-          mineral === "ice" && noise(seed + 15, 3 * u, 3 * v) > 0.263;
-        if (
+          (mineral === "ice" && noise(seed + 15, 3 * u, 3 * v) > 0.263) ||
+          (mineral === "copper" && noise(seed + 15, 4.4 * u, 4.4 * v) > 0.21);
+        let found =
           Math.abs(distance) < width + 0.08 * grit ||
           (u > 0.08 && Math.abs(branch) < 0.058) ||
-          pocket
-        ) {
+          pocket;
+        if (mineral === "titanium") {
+          // Straight bars side by side along the grid, some of them broken off.
+          const [along, across] = hash(seed, 4, 21) < 0.5 ? [i, j] : [j, i],
+            step = Math.max(3, Math.round(n / 4.7)),
+            lane = Math.floor(across / step);
+          found =
+            across % step < Math.max(1, Math.round(n / 15)) &&
+            noise(seed + 21, (along / n) * 5 + 0.5, 9 * lane + 0.5) > -0.27;
+        } else if (mineral === "silica") {
+          // Rings about one heart like those of an agate, a cell of ore and two or more of rock.
+          const heart = [
+              0.43 + 0.14 * hash(seed, 5, 21),
+              0.62 - 0.1 * hash(seed, 6, 21),
+            ],
+            step = Math.max(3, Math.round(n / 5.2)),
+            r = Math.hypot(i + 0.5 - heart[0]! * n, j + 0.5 - heart[1]! * n);
+          found =
+            Math.round(r + 0.12 * step) % step <
+              Math.max(1, Math.round(n / 16)) && r < n * 0.46;
+        } else if (mineral === "carbon") {
+          // Beads in black rock, evenly spread, never two side by side.
+          const step = Math.max(2, Math.round(n / 9)),
+            row = Math.floor(j / step),
+            col = Math.floor((i + (row % 2) * Math.ceil(step / 2)) / step),
+            size = n > 24 ? 2 : 1;
+          found =
+            j % step < size &&
+            (i + (row % 2) * Math.ceil(step / 2)) % step < size &&
+            hash(seed + 31, col, row) > 0.22;
+        }
+        if (found) {
           ore[k] = 1;
           if (mineral === "iron")
             high[k] = Math.max(1, high[k] - Math.ceil(0.037 * n));
+          else if (
+            mineral === "titanium" ||
+            mineral === "silica" ||
+            (mineral === "copper" && pocket)
+          )
+            high[k] += Math.ceil(0.03 * n);
         }
       }
     }
@@ -324,9 +394,18 @@ export function buildAsteroid({
       // Most veins surface in short runs, leaving parts of the seam buried.
       const outcrop =
         vein &&
-        (mineral === "ice" ||
+        // From afar there are too few cells for any of them to be hidden.
+        (n < 12 ||
+          mineral === "ice" ||
+          mineral === "titanium" ||
+          mineral === "silica" ||
+          mineral === "carbon" ||
           noise(seed + 8, x * 4, z * 4) >
-            (mineral === "crystal" ? 0.095 : -0.12));
+            (mineral === "crystal"
+              ? 0.095
+              : mineral === "iron"
+                ? -0.3
+                : -0.12));
       const veinTop = outcrop
         ? high[k]
         : Math.max(1, Math.floor(high[k] * 0.45));
@@ -353,6 +432,25 @@ export function buildAsteroid({
             side(lo, split, material, brightness * (0.84 + strata * 0.51));
             side(split, hi, material, brightness * (1 - strata * 0.47));
             return;
+          }
+          // Uneven: white-hot spots, a red skin, and char that has cooled already.
+          const melt = cutFace
+            ? (hot[neighbor] || heat) *
+              Math.min(
+                1,
+                Math.max(
+                  0.12,
+                  1.5 * hash(seed + 41, k, neighbor + lo * 977) - 0.18,
+                ),
+              )
+            : 0;
+          if (melt) {
+            material = [
+              material[0] + (MOLTEN[0] - material[0]) * melt,
+              material[1] + (MOLTEN[1] - material[1]) * melt,
+              material[2] + (MOLTEN[2] - material[2]) * melt,
+            ];
+            brightness += (1 - brightness) * melt;
           }
           quad(
             x + (dx * unit) / 2,

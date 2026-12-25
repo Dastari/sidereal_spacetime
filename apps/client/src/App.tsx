@@ -264,11 +264,8 @@ import {
   salvageTips,
 } from "./salvage";
 import { miningLasers } from "@sidereal/sim/mining";
-import {
-  activeMiningNotice,
-  miningBeamsForScene,
-  shipMiningTips,
-} from "./mining";
+import { activeMiningNotice, shipMiningTips } from "./mining";
+import { miningForScene } from "./mining-scene";
 import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import {
   crateTractorOffers,
@@ -5455,6 +5452,7 @@ export default function App({
       vx: staticConstruction ? 0 : (ship?.vx ?? 0),
       vy: staticConstruction ? 0 : (ship?.vy ?? 0),
       mountShipId: ship?.id,
+      shipName: ship?.name,
       pilotMounts:
         seated && !weapons.active.blocked ? weapons.active.enabled : undefined,
       missiles: ready && c ? [...c.db.visibleMissiles.iter()] : [],
@@ -5571,14 +5569,18 @@ export default function App({
               ...(evaBody ? beamForScene(c.db) : []),
               ...tractorBeamsForScene(evaShipPose, c.db, Boolean(evaBody)),
               ...shipSalvageBeams(salvagePiles),
-              ...miningBeamsForScene({
-                ownShip: evaShipPose,
-                ownLasers: shipMiningLasers,
-                beams: [...(c.db.visibleMiningBeams?.iter() ?? [])],
-                ships: [...c.db.visibleShipMotion.iter()],
-              }),
             ]
           : [],
+      mining:
+        ready && c && actor?.connected
+          ? miningForScene({
+              ownShip: evaShipPose,
+              ownLasers: shipMiningLasers,
+              beams: [...(c.db.visibleMiningBeams?.iter() ?? [])],
+              ships: [...c.db.visibleShipMotion.iter()],
+              veins: [...(c.db.nearbyFieldRockVeins?.iter() ?? [])],
+            })
+          : undefined,
       salvagePiles: [
         ...salvagePiles,
         ...(ready && c && actor?.connected && !evaBody && actor.shipId
@@ -5928,6 +5930,30 @@ export default function App({
     variant,
     warhead,
   ]);
+  const hasActiveBuildQueue =
+    ready && !!c && [...c.db.ownShipBuildQueue.iter()].length > 0;
+  useEffect(() => {
+    if (!hasActiveBuildQueue) return;
+    const id = window.setInterval(() => {
+      const liveConn = connection.current;
+      if (!liveConn?.isActive) return;
+      const queues = [...liveConn.db.ownShipBuildQueue.iter()];
+      if (!queues.length) return;
+      sceneState.current = {
+        ...sceneState.current,
+        repairBays: [
+          ...liveConn.db.ownRepairBays.iter(),
+          ...queueRepairBays(
+            queues,
+            performance.now(),
+            BigInt(Date.now()) * 1000n,
+          ),
+        ],
+      };
+      view.current?.update(builder.scene(developer.scene(sceneState.current)));
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [hasActiveBuildQueue, builder, developer]);
   // Physically held keys outlive an input-effect re-run (see retainsHeldInput).
   const inEva = !!evaView?.phase;
   const heldKeys = useRef(new Set<string>());
