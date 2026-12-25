@@ -137,8 +137,8 @@ export async function stationPadSmoke(
       BY_LOCK,
     ];
   };
+  /** From the pilot's seat. */
   const leave = async (p: StationPlayer) => {
-    await takeSeat(p);
     await p.c.reducers.leaveStationBerth({ operationId: operation() });
     await wait(() => phase(p) === "rising", p.name + " goes up");
     await wait(() => phase(p) === "departing", p.name + " is let go");
@@ -249,7 +249,7 @@ export async function stationPadSmoke(
       "the lock leads into the hangar of the first",
     );
     const back = async (p: StationPlayer, i: number) => {
-      await p.walkTo([PASSAGE, BY_LOCK, ...wayOut(p).reverse().slice(1)]);
+      await p.walkTo([BY_LOCK, ...wayOut(p).reverse().slice(1)]);
       await goAboard(p, ship(p), locks[i]!);
     };
     await b.walkTo([PASSAGE, BY_LOCK]);
@@ -269,7 +269,9 @@ export async function stationPadSmoke(
       () => !b.c.db.ownHangars.shipId.find(ship(a)) && !seenBy(b, a),
       "shut out, the guest stands before the lock and sees nothing of it",
     );
+    await b.walkTo([PASSAGE]);
     await back(b, 1);
+    await takeSeat(b);
     await leave(a);
     await wait(() => seenBy(b, a) || phase(b) === "docked", "a flies again");
     await leave(b);
