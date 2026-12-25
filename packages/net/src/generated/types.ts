@@ -2924,6 +2924,7 @@ export const OwnBulkOffer = __t.object("OwnBulkOffer", {
   definitionId: __t.string(),
   quantity: __t.u32(),
   refusal: __t.string(),
+  room: __t.u32(),
 });
 export type OwnBulkOffer = __Infer<typeof OwnBulkOffer>;
 
@@ -4468,6 +4469,7 @@ export const ShipBuildQueue = __t.object("ShipBuildQueue", {
   revision: __t.u64(),
   heldJson: __t.string(),
   newShipJson: __t.string(),
+  boughtJson: __t.string(),
 });
 export type ShipBuildQueue = __Infer<typeof ShipBuildQueue>;
 
@@ -6719,6 +6721,13 @@ export const StationTester = __t.object("StationTester", {
 });
 export type StationTester = __Infer<typeof StationTester>;
 
+export const StationTradeNews = __t.object("StationTradeNews", {
+  stationId: __t.string(),
+  seenMicros: __t.i64(),
+  stockJson: __t.string(),
+});
+export type StationTradeNews = __Infer<typeof StationTradeNews>;
+
 export const StationVisit = __t.object("StationVisit", {
   characterId: __t.string(),
   owner: __t.identity(),
@@ -7689,6 +7698,18 @@ export type VisibleTractorBeamLinkStatus = __Infer<typeof VisibleTractorBeamLink
 
 export const VisibleTractorBeamLinks = __t.object("VisibleTractorBeamLinks", {});
 export type VisibleTractorBeamLinks = __Infer<typeof VisibleTractorBeamLinks>;
+
+export const VisibleTradeNews = __t.object("VisibleTradeNews", {});
+export type VisibleTradeNews = __Infer<typeof VisibleTradeNews>;
+
+export const VisibleTradeNewsRow = __t.object("VisibleTradeNewsRow", {
+  stationId: __t.string(),
+  planId: __t.string(),
+  name: __t.string(),
+  seenMicros: __t.i64(),
+  stockJson: __t.string(),
+});
+export type VisibleTradeNewsRow = __Infer<typeof VisibleTradeNewsRow>;
 
 export const VisibleTransitGates = __t.object("VisibleTransitGates", {});
 export type VisibleTransitGates = __Infer<typeof VisibleTransitGates>;

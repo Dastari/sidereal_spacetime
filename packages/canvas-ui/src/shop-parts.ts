@@ -50,6 +50,16 @@ export interface ShopGood {
   readonly soldAt?: string;
   /** The customer stands at a shelf with something else on it: this is only sold at the counter. */
   readonly counterOnly?: boolean;
+  /** What another station pays for it (#1441), and how old that news is. */
+  readonly news?: string;
+  /** Ore and metal go by the kilogram, straight into the crates of a docked ship (#1441). */
+  readonly bulk?: {
+    /** Kilograms that these crates have room for. None: only by hand, a few at a time. */
+    readonly room: number;
+    /** What the shelf and the money allow of that. */
+    readonly most: number;
+    readonly credits: (units: number) => number;
+  };
 }
 export interface ShopResale {
   readonly itemId: string;
@@ -135,6 +145,8 @@ export interface ShopActions {
     quality: ItemQuality,
   ): void;
   sell(itemId: string, credits: number, units?: number): void;
+  /** So many kilograms into the crates, for this much at most. */
+  buyBulk?(definitionId: string, units: number, credits: number): void;
   allowance?(): void;
   /** For a tester: let the next ship come. */
   callShip?(): void;

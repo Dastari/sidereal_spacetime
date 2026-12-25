@@ -663,9 +663,11 @@ import {
 } from "./station-delivery-ship-tables";
 import {
   stationDelivery,
+  stationTradeNews,
   stationEconomy,
   stationStockChange,
   stationYard,
+  visibleTradeNewsProjection,
   visibleYardShipProjection,
   ownYardOfferProjection,
 } from "./station-economy-tables";
@@ -1316,6 +1318,7 @@ const db = schema(
     stationShopState,
     stationEconomy,
     stationDelivery,
+    stationTradeNews,
     stationDeliveryShip,
     stationYard,
     stationOrder,
@@ -5962,6 +5965,12 @@ export const visibleStationDeliveries = db.view(
   t.array(visibleStationDeliveryProjection),
   auth.gameView(stationShops.visibleStationDeliveries),
 );
+/** Additive (#1441): what the other stations had when their last supply ship left. */
+export const visibleTradeNews = db.view(
+  { name: "visible_trade_news", public: true },
+  t.array(visibleTradeNewsProjection),
+  auth.gameView(stationShops.visibleTradeNews),
+);
 export const visibleDeliveryShips = db.view(
   { name: "visible_delivery_ships", public: true },
   t.array(visibleDeliveryShipProjection),
@@ -6140,6 +6149,17 @@ export const sellBulkGoods = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(bulkSale.sellBulkGoods), true),
+);
+/** Additive (#1441): buy so many kilograms of one ore or metal into the crates of a docked ship. */
+export const buyBulkGoods = db.reducer(
+  {
+    shopId: t.string(),
+    definitionId: t.string(),
+    quantity: t.u32(),
+    expectedCredits: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(bulkSale.buyBulkGoods), true),
 );
 /** Additive (#1438): what the shops in this room ask players to bring. */
 export const visibleStationOrders = db.view(

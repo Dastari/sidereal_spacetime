@@ -819,6 +819,17 @@ export function visibleStationDeliveries(ctx: ReadContext) {
     }),
   );
 }
+export function visibleTradeNews(ctx: ReadContext) {
+  const seen = shopsInView(ctx);
+  if (!seen?.shops.length) return [];
+  return [...ctx.db.stationTradeNews.iter()].flatMap((news) => {
+    const host =
+      news.stationId === seen.place.stationId
+        ? undefined
+        : ctx.db.stationPlanHost.stationId.find(news.stationId);
+    return host ? [{ ...news, planId: host.planId, name: host.name }] : [];
+  });
+}
 export function ownResaleOffers(ctx: ReadContext) {
   if (!shopsInView(ctx)) return [];
   const a = access(ctx);

@@ -18,6 +18,8 @@ export interface ShopTrade {
   readonly short: readonly string[];
   /** Sections whose goods the shop pays most for now. */
   readonly wanted: readonly string[];
+  /** What this station lacks and pays more for than others, and which station has it (#1441). */
+  readonly lacks?: { readonly goods: readonly string[]; readonly at: string };
   /** What the shops of the station can pay together, credits. */
   readonly purse?: number;
 }
@@ -28,12 +30,17 @@ const some = (names: readonly string[], most = 3) =>
     : names.join(", ");
 
 export function tradeLines(trade: ShopTrade, mode: "buy" | "sell"): string[] {
-  const { ship, short, wanted, purse } = trade;
+  const { ship, short, wanted, purse, lacks } = trade;
   if (mode === "sell")
     return [
       ...(purse === undefined
         ? []
         : [`The shops can pay ${number(purse)} credits now, more later`]),
+      ...(lacks?.goods.length
+        ? [
+            `Pays well for ${some(lacks.goods.map((g) => g.toLowerCase()))}${lacks.at && ` from ${nameText(lacks.at)}`}`,
+          ]
+        : []),
       ...(wanted.length ? [`Pays most for: ${some(wanted)}`] : []),
     ];
   const cargo =
@@ -108,6 +115,7 @@ export function stockNotes(
       : "";
   const change = good.usual ? good.price / good.usual : 1;
   return [
+    ...(good.news ? [{ text: good.news, tone: "cheap" as const }] : []),
     ...(coming ? [{ text: coming, tone: "plain" as const }] : []),
     ...(change > 1.02
       ? [

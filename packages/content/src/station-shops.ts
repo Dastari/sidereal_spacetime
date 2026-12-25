@@ -34,6 +34,7 @@ import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 import { LAB_WEAPONS, weaponMode } from "./weapons";
 import { METAL_SHELF } from "./shop-metal";
 import { WORKS_GOODS, WORKS_SHELF } from "./shop-works";
+import { lackAt, STATION_TRADE } from "./station-trade";
 
 /**
  * Shops as data (#490, #244). A shop says where it is and which kinds of goods
@@ -157,6 +158,11 @@ const isShopModel = (d: InventoryDefinition) =>
  * and finished parts are not for sale: players make those. */
 export const SHOP_METALS: readonly string[] = ["iron-ingot", "copper-cathode"];
 
+/** What some station has plenty of (#1441). */
+const TRADED = new Set(
+  Object.values(STATION_TRADE).flatMap(({ has }) => Object.keys(has)),
+);
+
 /** What kind of goods an item is. Undefined: no shop carries it. */
 export function shopGoods(d: InventoryDefinition): ShopGoods | undefined {
   // A faction hands its uniforms out to its own people.
@@ -176,7 +182,8 @@ export function shopGoods(d: InventoryDefinition): ShopGoods | undefined {
   if (d.storage) return "bag";
   if (d.id === QUANTUM_CANISTER_ID) return "ship-fuel";
   if (d.reservoir) return "canister";
-  if (SHOP_METALS.includes(d.id) || isShipGoods(d.id)) return "metal";
+  if (SHOP_METALS.includes(d.id) || isShipGoods(d.id) || TRADED.has(d.id))
+    return "metal";
   const part = shipPart(d.id);
   if (part && isShipFitting(part.id)) return "ship-fitting";
   if (part)
@@ -239,6 +246,9 @@ const FIXED_PRICE: Readonly<Record<string, number>> = {
   // Twice their value in the recipe list (#750), so making them is worth it.
   "iron-ingot": 4,
   "copper-cathode": 4,
+  // What the outpost asks for what it has plenty of (#1441).
+  "water-ice": 2,
+  "polymer-resin": 4,
   ...SHIP_GOODS_PRICE,
 };
 const round = (value: number) =>
@@ -736,14 +746,20 @@ export const STATION_SHOPS: readonly StationShop[] = [
       { section: "Ship fuel", goods: ["ship-fuel"], full: 6 },
       { section: "Repair stock", goods: ["repair"], full: 20 },
       // What the repair bay mends ships with (#1626). One reactor takes 600 iron and 750 copper.
-      { section: "Repair metal", ids: SHOP_METALS, full: 800 },
-      { section: "Repair metal", ids: ["alloy-sheet", "glass"], full: 100 },
+      // Over the counter iron and glass are dear, as they have to come from far away (#1441). For a
+      // repair they keep the price of every other shelf here (`repairPrice`).
+      { section: "Repair metal", ids: ["iron-ingot"], full: 2_400, price: 7 },
+      { section: "Repair metal", ids: ["copper-cathode"], full: 800 },
+      { section: "Repair metal", ids: ["alloy-sheet"], full: 100 },
+      { section: "Repair metal", ids: ["glass"], full: 250, price: 14 },
+      { section: "From the ice", ids: ["water-ice"], full: 1_200, price: 2 },
+      { section: "From the ice", ids: ["polymer-resin"], full: 480, price: 4 },
       { section: "Ship rounds", goods: ["ship-ammo"] },
       { section: "Supplies", ids: [...TRAVEL, "ammo-mag-carbine"] },
       { section: "Food and drink", ids: ["food-bean-stew", "drink-coffee"] },
     ],
     // The rest of what repairs take. The ships bring some, players may sell more.
-    wants: ["nickel-ingot", "polymer-resin"],
+    wants: ["nickel-ingot"],
     markup: 1.15,
   },
   {
@@ -847,6 +863,18 @@ export function buildShopOffers(
     });
   });
 }
+/** For one off a full shelf when the drones of the station mend a ship with it. A broken ship pays the
+ * ordinary price also where the counter asks more because the goods come from far away (#1441). */
+export const repairPrice = (
+  { planId, markup }: Pick<StationShop, "planId" | "markup">,
+  { definitionId, price }: Pick<ShopOffer, "definitionId" | "price">,
+) => {
+  const d =
+    lackAt(planId, definitionId) &&
+    price &&
+    INVENTORY_DEFINITIONS.find((d) => d.id === definitionId);
+  return d ? round(basePrice(d) * markup) : price;
+};
 const built = new Map<string, readonly ShopOffer[]>();
 export function shopOffers(shop: StationShop): readonly ShopOffer[] {
   const key = `${shop.planId}/${shop.id}`;
@@ -870,7 +898,8 @@ export function wantedOffers(shop: StationShop): readonly ShopOffer[] {
         section: "Ore and metal",
         goods: "metal",
         price: 0,
-        full: WORKS_SHELF[definitionId]!,
+        full:
+          lackAt(shop.planId, definitionId)?.full ?? WORKS_SHELF[definitionId]!,
       }))),
     );
   return offers;

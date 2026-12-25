@@ -52,6 +52,7 @@ function world(
     sellShopItem = vi.fn(async (_: unknown) => {}),
     sellShipCargo = vi.fn(async (_: unknown) => {}),
     sellBulkGoods = vi.fn(async (_: unknown) => {}),
+    buyBulkGoods = vi.fn(async (_: unknown) => {}),
     buyYardShip = vi.fn(async (_: unknown) => {}),
     sellShipToYard = vi.fn(async (_: unknown) => {}),
     claimTestAllowance = vi.fn(async (_: unknown) => {}),
@@ -95,6 +96,7 @@ function world(
       sellShopItem,
       sellShipCargo,
       sellBulkGoods,
+      buyBulkGoods,
       buyYardShip,
       sellShipToYard,
       claimTestAllowance,
@@ -127,6 +129,7 @@ function world(
     sellShopItem,
     sellShipCargo,
     sellBulkGoods,
+    buyBulkGoods,
     buyYardShip,
     sellShipToYard,
     claimTestAllowance,
@@ -422,7 +425,10 @@ it("sells goods out of the ship, but not those beside its cargo grid", async () 
   });
 });
 it("sells ore by the kilogram, as much as the shop has room and money for", async () => {
-  const ore = { definitionId: "iron-ore", quantity: 1_500, refusal: "" };
+  const ore = {
+    ...{ definitionId: "iron-ore", quantity: 1_500 },
+    ...{ refusal: "", room: 0 },
+  };
   const shelf = (quantity: number) => ({
     ...{ id: "o", shopId: "hull-and-paint", definitionId: "iron-ore" },
     ...{ quality: "common", quantity, sinceMicros: 0n },
@@ -449,6 +455,36 @@ it("sells ore by the kilogram, as much as the shop has room and money for", asyn
   expect(offer(2_000, 5_000n).item.refusal).toMatch(/enough/);
   expect(offer(0, 0n).item.refusal).toMatch(/money/);
   expect(offer(0, 50n).item.cargo).toMatch(/money for \d+ kg/);
+});
+it("buys metal by the kilogram into the crates of the ship, at the price it showed (#1441)", async () => {
+  const w = world("general", {
+    ownBulkOffers: [
+      {
+        ...{ definitionId: "iron-ingot", quantity: 0 },
+        ...{ refusal: "", room: 600 },
+      },
+    ],
+    visibleShopShelves: [
+      {
+        ...{ id: "i", shopId: "general", definitionId: "iron-ingot" },
+        ...{ quality: "common", quantity: 2_400, sinceMicros: 0n },
+      },
+    ],
+  });
+  const { goods, resale } = windows.read(),
+    iron = goods.find((g: any) => g.definition.id === "iron-ingot");
+  // Nothing to sell of it, so it is not in that list.
+  expect(resale.map((r: any) => r.definition.id)).not.toContain("iron-ingot");
+  expect(iron.bulk.room).toBe(600);
+  expect(iron.bulk.most).toBeGreaterThan(20);
+  windows.actions.buyBulk("iron-ingot", 100, iron.bulk.credits(100));
+  await settled();
+  expect(w.buyBulkGoods.mock.calls[0]![0]).toMatchObject({
+    ...{ definitionId: "iron-ingot", quantity: 100 },
+    expectedCredits: BigInt(iron.bulk.credits(100)),
+  });
+  // Each one costs a little more than the one before.
+  expect(iron.bulk.credits(100)).toBeGreaterThan(100 * iron.price);
 });
 it("shows the player's own order first, with its time, and no second one can be taken (#1438)", () => {
   const order = {

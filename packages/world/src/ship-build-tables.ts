@@ -111,6 +111,9 @@ export const shipBuildQueue = table(
     /** JSON of `NewShip` (#1491) while there is no ship yet: it is made when the last step is done.
      * Empty for work on a ship that exists. */
     newShipJson: t.string().default(""),
+    /** JSON of `BoughtGoods[]` (#1441): what a station sold for this repair. When it is not used, it goes
+     * back to the shelf for the same money. */
+    boughtJson: t.string().default(""),
   },
 );
 
