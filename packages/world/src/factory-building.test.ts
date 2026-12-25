@@ -396,7 +396,7 @@ test("crates in the room pay for what the pack does not hold", () => {
   ).find(({ id }) => id === ROOM)!.doors;
   const enter = () =>
     put(owner, (door!.x0 + door!.x1) / 2, (door!.y0 + door!.y1) / 2);
-  const here = deckCrate([9, 1]);
+  const here = deckCrate([9, -1.5]);
   const next = deckCrate([-8, 1]);
   for (const [id, crate] of [
     ["iron-ingot", here],
@@ -465,7 +465,7 @@ test("what the pack cannot hold when a piece goes away lies in a crate of the ro
   expect(state().plants.p1).toBeDefined();
   expect([carried(owner)["iron-ingot"], holds(next)]).toEqual([undefined, 0]);
 
-  const here = deckCrate([9, 1]);
+  const here = deckCrate([9, -1.5]);
   build([take]);
   const { "iron-ingot": iron = 0, "copper-cathode": copper = 0 } =
     carried(owner);
@@ -514,7 +514,7 @@ test("a shot aboard ends at a machine and at a crate, and goes on when they are 
   expect(shot(smelter, 1.3).kind).toBe("none");
 
   // A crate of 1 m: over it at chest height, and into it from above.
-  const id = deckCrate([9, 1]),
+  const id = deckCrate([9, -1.5]),
     crate = db().shipCargoContainer.id.find(id)!,
     at = prefabToShipMetres(prefabById("fed.l.bastion")!)([
       crate.x + 0.5,
@@ -634,7 +634,7 @@ test("hand-unloaded and dismantled machine outputs are marked crafted, raw input
     ...operation(owner),
   });
   pass(20_000_000n);
-  const crate = deckCrate([9, 1]);
+  const crate = deckCrate([9, -1.5]);
   build([{ do: "take", x: 1, y: 5 }]);
   const allIngots = [...db().inventoryItem.iter()].filter(
     (i) => i.definitionId === "iron-ingot",
@@ -690,7 +690,7 @@ test("every one of the six ship materials can be made from raw goods to the end 
   // A ship may hold 4 machines at once.
   // cargo-s gets Smelter, Refinery, and Parts fabricator (3 machines);
   // cargo-p starts with Press (4th machine) for Phase A, then swaps to Polymer plant for Phase B.
-  stockCrate([9, 1], 75, 20, "all6-s");
+  stockCrate([9, -4.5], 75, 20, "all6-s");
   const smelterAt = snapFixture("smelter", 1, [1.5, 4.5]);
   const refineryAt = snapFixture("refinery", 1, [1.5, 10.5]);
   const fabAt = snapFixture("fabricator", 1, [1.5, 1]);
@@ -711,7 +711,7 @@ test("every one of the six ship materials can be made from raw goods to the end 
       (portRoom.doors[0]!.y0 + portRoom.doors[0]!.y1) / 2,
     );
   toPortDoor();
-  stockCrate([-9, 1], 40, 10, "all6-p");
+  stockCrate([-8, 1], 40, 10, "all6-p");
   const pressAt = snapFixture("press", 1, [1.5, 4.5]);
   as(owner, "buildFactoryLine", {
     ...operation(owner),
@@ -946,7 +946,7 @@ test("every one of the six ship materials can be made from raw goods to the end 
 test("a quantum tank is made from what lies in the crates here, and leaves by the Freight exchange", () => {
   strip(owner);
   const TANK = "component:quantum-tank.md";
-  const here = deckCrate([9, 1]);
+  const here = deckCrate([9, -1.5]);
   const next = deckCrate([-8, 1]);
   world.harness.withReducerTx(world.operatorAuth, (ctx) => {
     let n = 0;
