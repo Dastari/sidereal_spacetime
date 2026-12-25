@@ -47,7 +47,7 @@ export interface InventorySnapshot {
 const MAX_ITEMS = 192,
   MAX_CONTAINERS = 152,
   MAX_DEPTH = 6;
-/** How many of one kind lie together here: a place in a ship's magazine takes as many rounds as it
+/** How many of one kind lie together here: a place in a gun or a magazine takes as many rounds as it
  * can carry, everything else keeps to the crate. */
 export function stackLimit(
   container: Pick<GridContainer, "slotPolicy"> | undefined,
@@ -55,7 +55,7 @@ export function stackLimit(
 ) {
   const kg = container?.slotPolicy?.maxKgPerSlot;
   return kg && maxStack > 1
-    ? Math.max(maxStack, Math.ceil(kg / massKg - 1e-9))
+    ? Math.max(1, Math.ceil(kg / massKg - 1e-9))
     : maxStack;
 }
 export function itemSize(item: GridItem, definition: GridDefinition) {

@@ -1,27 +1,34 @@
 /**
- * The magazines and missile racks of a ship as ordinary containers: what lies in them is what the
- * guns fire. A shot only adds to `shipAmmoSpent`; the goods follow every few seconds, a missile at
- * once, so that a fight does not write whole stacks. The ships of other crews and the batteries of
- * stations have no containers and keep the ledger alone (`shipReserve`).
+ * The rounds of a player's ship as ordinary goods (#1241). Every weapon that needs them has places of its
+ * own and fires from those alone; they fill up by themselves from the cargo grid. The magazines that
+ * ships came with before are storage like a crate on the grid. A shot only adds to `shipAmmoSpent`:
+ * shells leave their stack every few seconds, a missile at once. The ships of other crews and the
+ * batteries of stations have no goods and keep the ledger alone (`shipReserve`).
  */
-import { CREDITS } from "@sidereal/content/currencies";
 import {
   shipAmmoItemId,
   shipAmmoPrice,
 } from "@sidereal/content/ship-ammunition";
+import type { ShipComponentDefinition } from "@sidereal/content/ship-components";
 import type { ScopedItem } from "@sidereal/sim/scoped-inventory";
 import {
-  magazineLook,
-  magazinePlace,
-  magazineRack,
+  ammoCapacity,
+  ammoLook,
+  ammoStore,
+  ammoStoreMount,
   missingRounds,
+  OUTSIDE_DECK,
+  reloadMs,
+  roundsDue,
   roundsPerPlace,
-  sharePlaces,
   takeRounds,
+  type AmmoStore,
   type RoundsIn,
-} from "@sidereal/sim/ship-magazine";
-import { magazineSockets } from "@sidereal/sim/ship-magazine-places";
+} from "@sidereal/sim/ship-ammo-store";
+import { ammoSockets } from "@sidereal/sim/ship-ammo-places";
+import { weaponCycle } from "@sidereal/sim/ship-defense";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
+import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import {
   SenderError,
   type InferSchema,
@@ -38,12 +45,10 @@ import {
   STOCKED_CARGO_DEFINITION_REVISION,
   insertShipStock,
 } from "./ship-cargo-operator";
-import {
-  readShipArmament,
-  type WeaponRig,
-} from "./ship-mount-activation";
+import { readShipArmament } from "./ship-mount-activation";
+import { mountDisabled } from "./ship-shields";
+import { consumeShipStores, looseRounds } from "./ship-manifest";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
-import { changeMoney } from "./wallet";
 import { periodStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -51,41 +56,25 @@ type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db">;
 type Db = Reader["db"];
 type Layout = NonNullable<ReturnType<typeof readShipArmament>>;
 type Ammo = Layout["definitions"]["ammoTypes"][number];
+type Parts = Pick<Layout, "shipId" | "definitions" | "installed"> & {
+  mounts: readonly { id: string }[];
+};
 const STANDING_M = 6 / 32;
-const gramsOf = (ammo: Ammo) =>
+export const gramsOf = (ammo: Ammo) =>
   Math.max(1, Math.round(1000 * ammo.massKgPerRound));
 const pendingKey = (slot: string, ammoType: string) =>
   JSON.stringify([slot, ammoType]);
 
-/** By mount: the container of every magazine aboard. */
-export function magazineBoxes(db: Db, shipId: string) {
-  const out = new Map<string, { containerId: string; component: string }>();
+/** By mount: the container of its rounds, for weapons and for magazines. None on a ship that keeps
+ * the ledger. */
+export function ammoBoxes(db: Db, shipId: string) {
+  const out = new Map<string, string>();
   for (const b of db.instanceInventoryBinding?.by_instance.filter(shipId) ??
     []) {
-    const place = magazinePlace(b.placedObjectId);
-    if (place)
-      out.set(place.mountId, {
-        containerId: b.containerId,
-        component: place.component,
-      });
+    const mountId = ammoStoreMount(b.placedObjectId);
+    if (mountId) out.set(mountId, b.containerId);
   }
   return out;
-}
-/** What the guns of this ship fire from a magazine, in the order of its mounts. One that feeds no
- * gun holds the plainest rounds it takes, so that nobody gains by it. */
-export function kindsIn(rig: WeaponRig, mountId: string): Ammo[] {
-  const mag = rig.installed(mountId)?.magazine;
-  if (!mag) return [];
-  const takes = rig.definitions.ammoTypes.filter(
-      (a) => a.ammoClass === mag.ammoClass && mag.ammoTypes.includes(a.id),
-    ),
-    fired = new Set(
-      rig.mounts.map(({ id }) => rig.installed(id)?.weapon?.ammoType),
-    ),
-    used = takes.filter((a) => fired.has(a.id));
-  if (used.length) return used;
-  const perKg = (a: Ammo) => shipAmmoPrice(a.id) / a.massKgPerRound;
-  return [...takes].sort((a, b) => perKg(a) - perKg(b)).slice(0, 1);
 }
 const itemsIn = (db: Db, containerId: string) => [
   ...db.inventoryItem.by_container.filter(containerId),
@@ -99,132 +88,129 @@ const countOf = (
     if (i.definitionId === definitionId) n += i.quantity ?? 1;
   return n;
 };
+/** The rounds that a weapon fires, and its places for them. */
+function weaponRounds(rig: Parts, mountId: string) {
+  const part = rig.installed(mountId),
+    ammo =
+      part?.weapon?.ammoType &&
+      rig.definitions.ammoTypes.find((a) => a.id === part.weapon!.ammoType),
+    store = part && ammoStore(part);
+  if (!ammo || !store || part.magazine) return undefined;
+  return { part, ammo, store, itemId: shipAmmoItemId(ammo.id) };
+}
+/** What a magazine is for: the rounds that the guns of this ship fire. One that feeds no gun holds the
+ * plainest it takes, so that nobody gains by it. */
+function kindsIn(rig: Parts, mountId: string): Ammo[] {
+  const mag = rig.installed(mountId)?.magazine;
+  if (!mag) return [];
+  const takes = rig.definitions.ammoTypes.filter(
+      (a) => a.ammoClass === mag.ammoClass && mag.ammoTypes.includes(a.id),
+    ),
+    fired = new Set(
+      rig.mounts.map(({ id }) => rig.installed(id)?.weapon?.ammoType),
+    ),
+    used = takes.filter((a) => fired.has(a.id));
+  if (used.length) return used;
+  const perKg = (a: Ammo) => shipAmmoPrice(a.id) / a.massKgPerRound;
+  return [...takes].sort((a, b) => perKg(a) - perKg(b)).slice(0, 1);
+}
+/** The items that belong into the part on a mount. */
+const itemsFor = (rig: Parts, mountId: string) => {
+  const weapon = weaponRounds(rig, mountId);
+  return weapon
+    ? [weapon.itemId]
+    : kindsIn(rig, mountId).map((k) => shipAmmoItemId(k.id));
+};
+/** Rounds that were fired and still lie in their stack. */
+const firedRounds = (db: Db, slot: string, ammo: Ammo) =>
+  Math.floor(
+    Number(db.shipAmmoSpent.key.find(pendingKey(slot, ammo.id))?.grams ?? 0n) /
+      gramsOf(ammo),
+  );
 
-/** How much of one kind a magazine still feeds, in grams of the part's own list, and how much it can. */
-export function magazineFeed(
+/** How many rounds are in a weapon, and how many it takes. Undefined for one without places. */
+export function weaponLoad(
   db: Db,
-  rig: WeaponRig,
-  boxes: ReturnType<typeof magazineBoxes>,
+  rig: Parts,
+  boxes: ReturnType<typeof ammoBoxes>,
   mountId: string,
-  ammo: Ammo,
 ) {
-  const mag = rig.installed(mountId)!.magazine!,
-    slot = mountSlotKey(rig.shipId, mountId),
-    box = boxes.get(mountId),
-    whole = Math.floor(1000 * mag.capacityKg);
-  if (!box) {
-    const spent = Number(db.shipReserve.key.find(slot)?.spentGrams ?? 0n);
-    return { capacity: whole, available: Math.max(0, whole - spent) };
-  }
-  const id = shipAmmoItemId(ammo.id),
-    grams = gramsOf(ammo),
-    pending = Number(
-      db.shipAmmoSpent.key.find(pendingKey(slot, ammo.id))?.grams ?? 0n,
-    ),
-    kinds = kindsIn(rig, mountId),
-    places = sharePlaces(
-      magazineRack(box.component)!.policy.slots.length,
-      kinds.map((k) => k.id),
-    )[kinds.findIndex((k) => k.id === ammo.id)],
-    available = Math.max(
-      0,
-      countOf(itemsIn(db, box.containerId), id) * grams - pending,
-    );
+  const weapon = weaponRounds(rig, mountId),
+    box = weapon && boxes.get(mountId);
+  if (!box) return undefined;
+  const { itemId, ammo, store } = weapon;
   return {
-    capacity: Math.max(
-      available,
-      (places ?? 0) * roundsPerPlace(box.component, id) * grams,
+    itemId,
+    left: Math.max(
+      0,
+      countOf(itemsIn(db, box), itemId) -
+        firedRounds(db, mountSlotKey(rig.shipId, mountId), ammo),
     ),
-    available,
+    capacity: ammoCapacity(store, itemId),
   };
 }
 
-/** By item: how many rounds are missing until the magazine is full. */
-export function magazineNeeds(
-  db: Db,
-  rig: WeaponRig,
-  boxes: ReturnType<typeof magazineBoxes>,
-  mountId: string,
-) {
-  const { component, containerId } = boxes.get(mountId)!,
-    needs = new Map<string, number>(),
-    kinds = kindsIn(rig, mountId),
-    add = (id: string, n: number) => needs.set(id, (needs.get(id) ?? 0) + n);
-  for (const { definitionId, quantity } of missingRounds(
-    component,
-    kinds.map((k) => shipAmmoItemId(k.id)),
-    itemsIn(db, containerId),
-  ))
-    add(definitionId, quantity);
-  for (const kind of kinds) {
-    const row = db.shipAmmoSpent.key.find(
-      pendingKey(mountSlotKey(rig.shipId, mountId), kind.id),
-    );
-    if (row)
-      add(shipAmmoItemId(kind.id), Math.floor(Number(row.grams) / gramsOf(kind)));
-  }
-  return needs;
-}
+/** Weapons with room for more, and when to look for rounds again. The module forgets them with
+ * itself, and `looked` finds them again. */
+const hungry = new Map<string, bigint>();
+const AGAIN_MICROS = 5_000_000n;
 
-/** Rounds left the magazine. Goods with a place of their own go at once, loose ones wait. */
-export function fireFromMagazine(
+/** Rounds left the weapon. */
+export function fireRounds(
   ctx: Context,
-  shipId: string,
+  rig: Parts,
   mountId: string,
-  ammo: Ammo,
-  grams: bigint,
+  containerId: string,
+  rounds: number,
 ) {
   const { db } = ctx,
-    box = magazineBoxes(db, shipId).get(mountId);
-  if (!box) return false;
-  const slot = mountSlotKey(shipId, mountId),
+    { ammo, store, itemId } = weaponRounds(rig, mountId)!,
+    slot = mountSlotKey(rig.shipId, mountId),
     key = pendingKey(slot, ammo.id),
+    grams = BigInt(rounds * gramsOf(ammo)),
     old = db.shipAmmoSpent.key.find(key);
   if (old) db.shipAmmoSpent.key.update({ ...old, grams: old.grams + grams });
   else db.shipAmmoSpent.insert({ key, slot, ammoType: ammo.id, grams });
-  if (roundsPerPlace(box.component, shipAmmoItemId(ammo.id)) === 1)
-    settleMagazine(ctx, shipId, mountId, box.containerId);
-  return true;
+  if (roundsPerPlace(store, itemId) === 1)
+    settleBox(ctx, rig, mountId, containerId);
+  if (!hungry.has(slot)) hungry.set(slot, 0n);
 }
 
 /** Take the rounds that were fired out of the goods. */
-function settleMagazine(
+function settleBox(
   ctx: Context,
-  shipId: string,
+  rig: Parts,
   mountId: string,
   containerId: string,
 ) {
-  const { db } = ctx,
-    rig = readShipArmament(ctx, shipId);
+  const { db } = ctx;
   for (const row of [
-    ...db.shipAmmoSpent.by_slot.filter(mountSlotKey(shipId, mountId)),
+    ...db.shipAmmoSpent.by_slot.filter(mountSlotKey(rig.shipId, mountId)),
   ]) {
-    const ammo = rig?.definitions.ammoTypes.find((a) => a.id === row.ammoType);
+    db.shipAmmoSpent.key.delete(row.key);
+    const ammo = rig.definitions.ammoTypes.find((a) => a.id === row.ammoType);
     if (!ammo) continue;
-    const grams = gramsOf(ammo),
-      id = shipAmmoItemId(ammo.id),
+    const id = shipAmmoItemId(ammo.id),
       items = itemsIn(db, containerId),
       rounds = Math.min(
-        Math.floor(Number(row.grams) / grams),
+        Math.floor(Number(row.grams) / gramsOf(ammo)),
         countOf(items, id),
       );
     for (const { item, left } of takeRounds(items, id, rounds) ?? []) {
       if (left) db.inventoryItem.id.update({ ...item, quantity: left });
       else removeItem(ctx, item.id);
     }
-    const rest = Number(row.grams) - rounds * grams;
-    // Less than one round, or more than there was.
-    if (rest > 0 && rest < grams)
-      db.shipAmmoSpent.key.update({ ...row, grams: BigInt(rest) });
-    else db.shipAmmoSpent.key.delete(row.key);
   }
+  showLoaded(ctx, rig, mountId, containerId);
 }
-/** Before somebody reaches into a container, or a ship is taken apart. */
-export function settleMagazineOf(ctx: Context, containerId: string) {
+/** Before and after somebody reaches into a container, and before a ship is taken apart. */
+export function settleAmmoStore(ctx: Context, containerId: string) {
   const scope = ctx.db.inventoryContainerScope.containerId.find(containerId),
-    place = scope?.instanceId && magazinePlace(scope.placedObjectId);
-  if (place)
-    settleMagazine(ctx, scope.instanceId, place.mountId, containerId);
+    mountId = scope?.instanceId && ammoStoreMount(scope.placedObjectId),
+    rig = mountId && readShipArmament(ctx, scope.instanceId);
+  if (!rig || !weaponRounds(rig, mountId)) return;
+  settleBox(ctx, rig, mountId, containerId);
+  hungry.set(mountSlotKey(rig.shipId, mountId), 0n);
 }
 function removeItem({ db }: Context, id: string) {
   db.inventoryItemMembership.itemId.delete(id);
@@ -233,12 +219,36 @@ function removeItem({ db }: Context, id: string) {
   db.inventoryItem.id.delete(id);
 }
 
+/** Which tubes of a launcher are loaded, for everybody who sees the ship. Only while one is empty. */
+function showLoaded(
+  { db }: Context,
+  rig: Parts,
+  mountId: string,
+  containerId: string,
+) {
+  const weapon = weaponRounds(rig, mountId);
+  if (!weapon || roundsPerPlace(weapon.store, weapon.itemId) > 1) return;
+  const { slots } = weapon.store.policy,
+    items = itemsIn(db, containerId),
+    key = mountSlotKey(rig.shipId, mountId),
+    old = db.shipLoadedTubes.key.find(key);
+  let mask = 0;
+  slots.forEach(({ x, y }, i) => {
+    if (items.some((item) => item.x === x && item.y === y)) mask |= 1 << i;
+  });
+  if (mask === 2 ** slots.length - 1) {
+    if (old) db.shipLoadedTubes.key.delete(key);
+  } else if (!old)
+    db.shipLoadedTubes.insert({ key, shipId: rig.shipId, mountId, mask });
+  else if (old.mask !== mask) db.shipLoadedTubes.key.update({ ...old, mask });
+}
+
 /** The rounds of a magazine that has only its ledger: full but for what was fired. */
 function ledgerRounds(
   db: Db,
   rig: Layout,
   mountId: string,
-  component: string,
+  store: AmmoStore,
 ): RoundsIn[] {
   const slot = mountSlotKey(rig.shipId, mountId),
     kinds = kindsIn(rig, mountId),
@@ -250,7 +260,7 @@ function ledgerRounds(
     );
   let owed = Number(db.shipReserve.key.find(slot)?.spentGrams ?? 0n);
   let stock = missingRounds(
-    component,
+    store,
     kinds.map((k) => shipAmmoItemId(k.id)),
     [],
   ).map((r, i) => ({ ...r, id: `${i}` }));
@@ -275,118 +285,131 @@ function ledgerRounds(
   return stock.map(({ id: _, ...r }) => r);
 }
 
-/** What is in each magazine now, whole rounds only. */
+/** The rounds in each part of the ship now. */
 export function roundsIn(ctx: Reader, shipId: string) {
   const { db } = ctx,
     rig = readShipArmament(ctx, shipId),
-    boxes = magazineBoxes(db, shipId);
-  return (rig?.doc.mounts ?? []).flatMap(({ id: mountId, component }) => {
-    if (!rig!.installed(mountId)?.magazine) return [];
-    const box = boxes.get(mountId),
-      held = box
-        ? itemsIn(db, box.containerId).filter((i) => !isTestCopy(ctx, i.id))
-        : ledgerRounds(db, rig!, mountId, component);
-    const pending = new Map(
-      box &&
-        [
-          ...db.shipAmmoSpent.by_slot.filter(mountSlotKey(shipId, mountId)),
-        ].map((r) => [shipAmmoItemId(r.ammoType), r]),
-    );
-    return [...new Set(held.map((r) => r.definitionId))].flatMap(
-      (definitionId) => {
-        const spent = pending.get(definitionId),
-          ammo =
-            spent &&
-            rig!.definitions.ammoTypes.find((a) => a.id === spent.ammoType),
-          quantity =
-            countOf(held, definitionId) -
-            (ammo ? Math.floor(Number(spent.grams) / gramsOf(ammo)) : 0);
-        return quantity > 0 ? [{ mountId, definitionId, quantity }] : [];
-      },
-    );
+    boxes = ammoBoxes(db, shipId);
+  return (rig?.mounts ?? []).flatMap(({ id: mountId }) => {
+    const part = rig!.installed(mountId),
+      store = part && ammoStore(part),
+      box = boxes.get(mountId);
+    if (!store) return [];
+    const held = box
+      ? itemsIn(db, box).filter((i) => !isTestCopy(ctx, i.id))
+      : part.magazine
+        ? ledgerRounds(db, rig!, mountId, store)
+        : [];
+    return store.items.flatMap((definitionId) => {
+      const ammo = weaponRounds(rig!, mountId)?.ammo,
+        fired =
+          box && ammo
+            ? firedRounds(db, mountSlotKey(shipId, mountId), ammo)
+            : 0,
+        quantity = countOf(held, definitionId) - fired;
+      return quantity > 0 ? [{ mountId, definitionId, quantity }] : [];
+    });
   });
 }
 
 type Scope = NonNullable<
   ReturnType<Db["inventoryContainerScope"]["containerId"]["find"]>
 >;
-/** Where the magazines of the ship stand now, and where one reaches into them. Undefined without its
- * plan. */
-function magazineSpots(ctx: Context, shipId: string) {
+/** Where the parts with rounds stand now, and from where one reaches into them. Undefined without the
+ * plan of the ship. */
+function ammoSpots(ctx: Context, shipId: string) {
   const { db } = ctx,
     instance = db.constructionInstance.id.find(shipId),
-    rig = instance && readShipArmament(ctx, shipId);
-  if (!rig) return undefined;
-  const [deck] = db.constructionDeck.by_instance.filter(shipId);
-  if (!deck) return undefined;
-  const z = deck.elevation + STANDING_M;
+    rig = instance && readShipArmament(ctx, shipId),
+    [deck] = db.constructionDeck.by_instance.filter(shipId);
+  if (!rig || !deck) return undefined;
+  const floorZ = deck.elevation + STANDING_M;
   let frame: ReturnType<typeof constructionCollision> | undefined;
-  return magazineSockets(rig.doc, rig.catalog).map((socket) => {
-    const placedObjectId = `${shipId}:${deck.id}:${socket.key}`;
+  return ammoSockets(rig.doc, rig.catalog, rig.installed).map((socket) => {
+    const deckId = socket.outside ? OUTSIDE_DECK : deck.id,
+      placedObjectId = `${shipId}:${deckId}:${socket.key}`;
+    // One that nobody can stand in front of still holds its rounds for the guns.
     const reach = () =>
       socket.approachesM.find(([x, y]) =>
         qualifyCargoAccessPoint(
           {
             kind: "instance",
             instanceId: shipId,
-            deckId: deck.id,
+            deckId,
             placedObjectId,
             instanceRevision: instance!.revision,
-            accessPointM: [x, y, z],
+            accessPointM: [x, y, floorZ],
           },
           {
             instanceRevision: instance!.revision,
-            frame: (frame ??= constructionCollision(ctx, instance!, deck.id)),
-            supportHeightAt: () => z,
+            frame: (frame ??= constructionCollision(ctx, instance!, deckId)),
+            supportHeightAt: () => floorZ,
           },
         ),
-      );
+      ) ?? socket.centreM;
     return {
-      ...{ socket, placedObjectId, deckId: deck.id, reach },
-      scopeAt: ([x, y]: readonly [number, number]) => ({
-        rootKind: "instance",
-        rootCharacterId: "",
-        instanceId: shipId,
-        deckId: deck.id,
-        placedObjectId,
-        instanceRevision: instance!.revision,
-        definitionRevision: STOCKED_CARGO_DEFINITION_REVISION,
-        accessX: x,
-        accessY: y,
-        accessZ: z,
-        lifecycle: "active",
-      }),
+      ...{ socket, placedObjectId, deckId },
+      scope: () => {
+        const [accessX, accessY] = reach();
+        return {
+          rootKind: "instance",
+          rootCharacterId: "",
+          instanceId: shipId,
+          deckId,
+          placedObjectId,
+          instanceRevision: instance!.revision,
+          definitionRevision: STOCKED_CARGO_DEFINITION_REVISION,
+          ...{ accessX, accessY, accessZ: socket.outside ? 0 : floorZ },
+          lifecycle: "active",
+        };
+      },
     };
   });
 }
 
-/** Give every magazine that has none its container, with the rounds that its ledger says. */
-export function fitMagazines(ctx: Context, shipId: string) {
+/** Give every weapon and magazine that has none its container. A magazine holds what its ledger says,
+ * and the weapons are filled from there. A ship without magazines comes with loaded weapons, and one
+ * that was built in comes empty (`settleGuns` marks it as fired). */
+export function fitAmmoStores(ctx: Context, shipId: string) {
   const { db } = ctx,
-    boxes = magazineBoxes(db, shipId),
-    rig = readShipArmament(ctx, shipId);
+    boxes = ammoBoxes(db, shipId),
+    rig = readShipArmament(ctx, shipId),
+    spots = (ammoSpots(ctx, shipId) ?? []).filter(
+      ({ socket }) => !boxes.has(socket.mountId),
+    );
   if (!rig) return;
-  for (const { socket, placedObjectId, deckId, reach, scopeAt } of magazineSpots(
-    ctx,
-    shipId,
-  ) ?? []) {
-    const { mountId, component } = socket,
-      rack = magazineRack(component)!;
-    if (boxes.has(mountId) || !rig.installed(mountId)?.magazine) continue;
-    const at = reach();
-    // Nobody can stand in front of it: it feeds the guns as before.
-    if (!at) continue;
-    const id = ctx.newUuidV4().toString(),
-      scope = scopeAt(at),
+  const magazinesFirst = [...spots].sort(
+    (a, b) => Number(a.socket.outside) - Number(b.socket.outside),
+  );
+  for (const {
+    socket,
+    placedObjectId,
+    deckId,
+    scope: scopeOf,
+  } of magazinesFirst) {
+    const { mountId, store, part } = socket,
+      slot = mountSlotKey(shipId, mountId),
+      id = ctx.newUuidV4().toString(),
+      scope = scopeOf(),
       box = {
         ...{ id, characterId: "", parentItemId: "", kind: "grid" },
-        ...{ name: socket.name, width: rack.width, height: rack.height },
-        ...{ maxMassKg: rack.maxMassKg, capacityLitres: 0, amountLitres: 0 },
+        ...{ name: part.name, width: store.width, height: store.height },
+        ...{ maxMassKg: store.maxMassKg, capacityLitres: 0, amountLitres: 0 },
         ...{ liquidType: "", shipId, carried: false },
         localX: socket.centreM[0],
         localY: socket.centreM[1],
       },
-      rounds = ledgerRounds(db, rig, mountId, component);
+      weapon = weaponRounds(rig, mountId),
+      feeds =
+        weapon &&
+        rig.mounts.some((m) =>
+          rig.installed(m.id)?.magazine?.ammoTypes.includes(weapon.ammo.id),
+        ),
+      rounds = part.magazine
+        ? ledgerRounds(db, rig, mountId, store)
+        : weapon && !feeds && !db.shipReserve.key.find(slot)
+          ? missingRounds(store, [weapon.itemId], [])
+          : [];
     db.inventoryContainer.insert(box);
     db.inventoryContainerScope.insert({
       ...scope,
@@ -404,12 +427,19 @@ export function fitMagazines(ctx: Context, shipId: string) {
     db.inventoryContainerSlotPolicy.insert({
       containerId: id,
       instanceId: shipId,
-      fixtureKind: rack.policy.fixtureKind,
-      policyJson: JSON.stringify(rack.policy),
+      fixtureKind: store.policy.fixtureKind,
+      policyJson: JSON.stringify(store.policy),
       revision: 1n,
     });
     insertShipStock(ctx, itemDefinitions(ctx), box, scope, rounds);
-    dropLedger(db, mountSlotKey(shipId, mountId));
+    const built = !!db.shipReserve.key.find(slot);
+    dropLedger(db, slot);
+    if (weapon && feeds && !built)
+      refill(ctx, rig, mountId, id, looseRounds(db, shipId), Infinity);
+    if (weapon) {
+      showLoaded(ctx, rig, mountId, id);
+      hungry.set(slot, 0n);
+    }
   }
 }
 function dropLedger(db: Context["db"], slot: string) {
@@ -418,83 +448,249 @@ function dropLedger(db: Context["db"], slot: string) {
     db.shipAmmoSpent.key.delete(key);
 }
 
-/** The ship was changed: its magazines go along with their parts, and what is new gets places. One
- * whose part is gone is taken away with its rounds; whoever took it out has given them back. */
-export function settleMagazines(
+/** The ship was changed: rounds go along with their parts, and what is new gets places. What was in a
+ * part that is `gone` goes with it; whoever took it out has given the rounds back. */
+export function settleAmmoStores(
   ctx: Context,
   shipId: string,
-  renamed: readonly { from: string; to: string }[] = [],
+  {
+    renamed = [],
+    gone = [],
+  }: {
+    renamed?: readonly { from: string; to: string }[];
+    gone?: readonly string[];
+  } = {},
 ) {
   const { db } = ctx,
-    spots = magazineSpots(ctx, shipId);
+    spots = ammoSpots(ctx, shipId);
   if (!spots) return;
   const bindings = [
     ...db.instanceInventoryBinding.by_instance.filter(shipId),
   ].flatMap((row) => {
-    const place = magazinePlace(row.placedObjectId);
-    return place ? [{ row, ...place }] : [];
+    const mountId = ammoStoreMount(row.placedObjectId);
+    return mountId ? [{ row, mountId }] : [];
   });
   for (const { row } of bindings)
     db.instanceInventoryBinding.placedObjectId.delete(row.placedObjectId);
-  for (const { row, mountId, component } of bindings) {
+  for (const { row, mountId } of bindings) {
     const { containerId } = row,
       now = renamed.find((r) => r.from === mountId)?.to ?? mountId,
-      spot = spots.find(
-        ({ socket }) =>
-          socket.mountId === now && socket.component === component,
-      );
+      places = db.inventoryContainerSlotPolicy.containerId.find(containerId),
+      spot = gone.includes(mountId)
+        ? undefined
+        : spots.find(
+            ({ socket }) =>
+              socket.mountId === now &&
+              JSON.stringify(socket.store.policy) === places?.policyJson,
+          );
+    db.shipLoadedTubes.key.delete(mountSlotKey(shipId, mountId));
     if (!spot) {
       for (const { id } of itemsIn(db, containerId)) removeItem(ctx, id);
       db.inventoryContainerSlotPolicy.containerId.delete(containerId);
       db.inventoryContainerScope.containerId.delete(containerId);
       db.inventoryContainer.id.delete(containerId);
-      dropLedger(db, mountSlotKey(shipId, mountId));
       continue;
     }
     const { socket, placedObjectId, deckId } = spot,
-      scope: Scope =
-        db.inventoryContainerScope.containerId.find(containerId)!;
+      scope: Scope = db.inventoryContainerScope.containerId.find(containerId)!;
     db.instanceInventoryBinding.insert({ ...row, placedObjectId, deckId });
     db.inventoryContainer.id.update({
       ...db.inventoryContainer.id.find(containerId)!,
+      name: socket.part.name,
       localX: socket.centreM[0],
       localY: socket.centreM[1],
     });
     db.inventoryContainerScope.containerId.update({
       ...scope,
-      // Closed in for now: the guns still feed from it, and nobody reaches it from elsewhere.
-      ...spot.scopeAt(spot.reach() ?? socket.centreM),
+      ...spot.scope(),
       revision: scope.revision + 1n,
     });
+    if (socket.outside)
+      settleBox(ctx, readShipArmament(ctx, shipId)!, now, containerId);
   }
-  fitMagazines(ctx, shipId);
+  fitAmmoStores(ctx, shipId);
 }
 
-const SETTLE_MICROS = 5_000_000n;
-/** Ships whose magazines have been looked at, by their revision. The module forgets it with itself. */
+/** The same rounds in a ship that was made anew from its rows, first in the weapons. */
+export function restoreRounds(
+  ctx: Context,
+  shipId: string,
+  rounds: ReturnType<typeof roundsIn>,
+) {
+  const { db } = ctx,
+    rig = readShipArmament(ctx, shipId);
+  if (!rig) return;
+  for (const { id } of rig.mounts) markEmpty(db, mountSlotKey(shipId, id));
+  fitAmmoStores(ctx, shipId);
+  const left = new Map<string, number>();
+  for (const { definitionId, quantity } of rounds)
+    left.set(definitionId, (left.get(definitionId) ?? 0) + quantity);
+  const boxes = [...ammoBoxes(db, shipId)].sort(
+    ([a], [b]) =>
+      Number(!!rig.installed(a)?.magazine) -
+      Number(!!rig.installed(b)?.magazine),
+  );
+  for (const [mountId, box] of boxes)
+    for (const [id, n] of Object.entries(
+      loadRounds(ctx, rig, mountId, box, (item) => left.get(item) ?? 0),
+    ))
+      left.set(id, left.get(id)! - n);
+  for (const { id } of rig.mounts) dropLedger(db, mountSlotKey(shipId, id));
+}
+/** What is built in has no round in it: `fitAmmoStores` takes it as fired. */
+export function markEmpty(db: Context["db"], key: string) {
+  const row = { key, spentGrams: 10n ** 12n };
+  if (db.shipReserve.key.find(key)) db.shipReserve.key.update(row);
+  else db.shipReserve.insert(row);
+}
+
+/** Ships that have been looked at, by their revision. The module forgets it with itself. */
 const looked = new Map<string, bigint>();
-/** Every few seconds: the goods follow what was fired, and one ship that has no containers yet gets
- * them. */
-export function stepMagazines(ctx: Context, previous: bigint | undefined) {
-  const { db } = ctx;
-  if (!periodStarts(previous, ctx.timestamp.microsSinceUnixEpoch, SETTLE_MICROS))
-    return;
-  const slots = new Set<string>();
-  for (const row of db.shipAmmoSpent.iter()) if (row.grams) slots.add(row.slot);
-  for (const slot of slots) {
-    const cut = slot.lastIndexOf("/"),
-      [shipId, mountId] = [slot.slice(0, cut), slot.slice(cut + 1)],
-      box = magazineBoxes(db, shipId).get(mountId);
-    if (box) settleMagazine(ctx, shipId, mountId, box.containerId);
-  }
+const SHELLS_MICROS = 5_000_000n;
+const PIECES_MICROS = 1_000_000n;
+/** Shells leave their stacks, weapons take more from the cargo grid, and a ship that has no places
+ * for its rounds yet gets them. */
+export function stepAmmoStores(ctx: Context, previous: bigint | undefined) {
+  const { db } = ctx,
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  if (!periodStarts(previous, now, PIECES_MICROS)) return;
+  const shells = periodStarts(previous, now, SHELLS_MICROS);
   // Only ships that somebody owns: other crews come and go with the ledger.
   for (const { shipId } of db.gameShipAccess.iter()) {
     const revision = db.constructionInstance.id.find(shipId)?.revision;
     if (revision === undefined || looked.get(shipId) === revision) continue;
     looked.set(shipId, revision);
-    fitMagazines(ctx, shipId);
-    return;
+    fitAmmoStores(ctx, shipId);
+    for (const mountId of ammoBoxes(db, shipId).keys())
+      hungry.set(mountSlotKey(shipId, mountId), 0n);
+    break;
   }
+  const loose = new Map<string, Map<string, number>>();
+  for (const [slot, next] of [...hungry]) {
+    if (now < next) continue;
+    const cut = slot.lastIndexOf("/"),
+      [shipId, mountId] = [slot.slice(0, cut), slot.slice(cut + 1)],
+      rig = readShipArmament(ctx, shipId),
+      box = ammoBoxes(db, shipId).get(mountId),
+      weapon = rig && box && weaponRounds(rig, mountId);
+    if (!rig || !box || !weapon) {
+      hungry.delete(slot);
+      continue;
+    }
+    const single = roundsPerPlace(weapon.store, weapon.itemId) === 1;
+    if (!single && !shells) continue;
+    settleBox(ctx, rig, mountId, box);
+    const missing =
+      ammoCapacity(weapon.store, weapon.itemId) -
+      countOf(itemsIn(db, box), weapon.itemId);
+    if (missing <= 0) {
+      hungry.delete(slot);
+      continue;
+    }
+    if (mountDisabled(ctx, shipId, mountId)) continue;
+    const due = roundsDue(
+      reloadMs(weaponCycle(weapon.part), single),
+      now - (single ? PIECES_MICROS : SHELLS_MICROS),
+      now,
+    );
+    if (!due) continue;
+    let stock = loose.get(shipId);
+    if (!stock) loose.set(shipId, (stock = looseRounds(db, shipId)));
+    // Nothing aboard: somebody has to bring some.
+    if (!refill(ctx, rig, mountId, box, stock, due))
+      hungry.set(slot, now + AGAIN_MICROS);
+  }
+}
+
+/** Fill a weapon from the goods aboard, up to a number of rounds. */
+function refill(
+  ctx: Context,
+  rig: Parts,
+  mountId: string,
+  containerId: string,
+  stock: Map<string, number>,
+  most: number,
+) {
+  const { itemId } = weaponRounds(rig, mountId)!,
+    has = Math.min(most, stock.get(itemId) ?? 0),
+    n =
+      has &&
+      (loadRounds(ctx, rig, mountId, containerId, () => has)[itemId] ?? 0);
+  if (n) {
+    consumeShipStores(ctx, rig.shipId, itemId, n);
+    stock.set(itemId, stock.get(itemId)! - n);
+  }
+  return n;
+}
+
+/** By item: how many rounds are missing until the part on a mount is full. */
+export function missingIn(
+  db: Db,
+  rig: Parts,
+  mountId: string,
+  containerId: string,
+) {
+  const store = ammoStore(rig.installed(mountId)!)!,
+    needs = new Map<string, number>(),
+    add = (id: string, n: number) => needs.set(id, (needs.get(id) ?? 0) + n);
+  for (const { definitionId, quantity } of missingRounds(
+    store,
+    itemsFor(rig, mountId),
+    itemsIn(db, containerId),
+  ))
+    add(definitionId, quantity);
+  const weapon = weaponRounds(rig, mountId);
+  if (weapon) {
+    const fired = firedRounds(
+      db,
+      mountSlotKey(rig.shipId, mountId),
+      weapon.ammo,
+    );
+    if (fired) add(weapon.itemId, fired);
+  }
+  return needs;
+}
+
+/** Put new rounds into a weapon or a magazine, as many as there are and fit. Returns what went in. */
+export function loadRounds(
+  ctx: Context,
+  rig: Parts,
+  mountId: string,
+  containerId: string,
+  has: (definitionId: string) => number,
+) {
+  const { db } = ctx,
+    loaded: Record<string, number> = {},
+    fresh: RoundsIn[] = [],
+    store = ammoStore(rig.installed(mountId)!)!;
+  settleBox(ctx, rig, mountId, containerId);
+  for (const gap of missingRounds(
+    store,
+    itemsFor(rig, mountId),
+    itemsIn(db, containerId),
+  )) {
+    const { definitionId } = gap,
+      quantity = Math.min(
+        gap.quantity,
+        has(definitionId) - (loaded[definitionId] ?? 0),
+      );
+    if (quantity <= 0) continue;
+    loaded[definitionId] = (loaded[definitionId] ?? 0) + quantity;
+    const old = gap.itemId && db.inventoryItem.id.find(gap.itemId);
+    if (old)
+      db.inventoryItem.id.update({ ...old, quantity: old.quantity + quantity });
+    else fresh.push({ ...gap, quantity });
+  }
+  if (fresh.length)
+    insertShipStock(
+      ctx,
+      itemDefinitions(ctx),
+      db.inventoryContainer.id.find(containerId)!,
+      db.inventoryContainerScope.containerId.find(containerId)!,
+      fresh,
+    );
+  showLoaded(ctx, rig, mountId, containerId);
+  return loaded;
 }
 
 /** Part of a stack got a place of its own, or was put to other rounds (`stack-move.ts`). */
@@ -551,9 +747,7 @@ export function writeStackMove(
     });
   }
   for (const item of inserted) {
-    const root = db.inventoryContainerScope.containerId.find(
-      item.containerId,
-    )!;
+    const root = db.inventoryContainerScope.containerId.find(item.containerId)!;
     db.inventoryItem.insert({
       ...from,
       id: item.id,
@@ -588,50 +782,8 @@ export function writeStackMove(
   }
 }
 
-/** Fill a magazine with new rounds, as many as there are. Returns what went in. */
-export function loadMagazine(
-  ctx: Context,
-  shipId: string,
-  mountId: string,
-  has: (definitionId: string) => number,
-) {
-  const { db } = ctx,
-    rig = readShipArmament(ctx, shipId),
-    box = magazineBoxes(db, shipId).get(mountId),
-    loaded: Record<string, number> = {};
-  if (!rig || !box) return loaded;
-  settleMagazine(ctx, shipId, mountId, box.containerId);
-  const container = db.inventoryContainer.id.find(box.containerId)!,
-    scope = db.inventoryContainerScope.containerId.find(box.containerId)!,
-    fresh: RoundsIn[] = [];
-  for (const gap of missingRounds(
-    box.component,
-    kindsIn(rig, mountId).map((k) => shipAmmoItemId(k.id)),
-    itemsIn(db, box.containerId),
-  )) {
-    const quantity = Math.min(
-      gap.quantity,
-      has(gap.definitionId) - (loaded[gap.definitionId] ?? 0),
-    );
-    if (quantity <= 0) continue;
-    loaded[gap.definitionId] = (loaded[gap.definitionId] ?? 0) + quantity;
-    const old = gap.itemId && db.inventoryItem.id.find(gap.itemId);
-    if (old)
-      db.inventoryItem.id.update({ ...old, quantity: old.quantity + quantity });
-    else fresh.push({ ...gap, quantity });
-  }
-  if (Object.keys(loaded).length) {
-    insertShipStock(ctx, itemDefinitions(ctx), container, scope, fresh);
-    db.inventoryContainerScope.containerId.update({
-      ...scope,
-      revision: scope.revision + 1n,
-    });
-  }
-  return loaded;
-}
-
 /** The magazines in the rooms that the caller sees aboard: one row each, with what lies in every place
- * of it (`magazineLook`). No item and no number. */
+ * of it (`ammoLook`). No item and no number. */
 export function visibleMagazines(ctx: Parameters<typeof visitedDeck>[0]) {
   const visit = visitedDeck(ctx);
   if (!visit) return [];
@@ -639,13 +791,13 @@ export function visibleMagazines(ctx: Parameters<typeof visitedDeck>[0]) {
     shipId = visit.instance.id,
     rig = readShipArmament(ctx, shipId);
   if (!rig) return [];
-  const boxes = magazineBoxes(db, shipId);
+  const boxes = ammoBoxes(db, shipId);
   let sight: ReturnType<typeof visit.visibility> | undefined;
-  return magazineSockets(rig.doc, rig.catalog).flatMap((socket) => {
-    const { mountId, component } = socket;
-    if (!rig.installed(mountId)?.magazine) return [];
+  return ammoSockets(rig.doc, rig.catalog, rig.installed).flatMap((socket) => {
+    const { mountId, store, outside } = socket;
+    if (outside) return [];
     const box = boxes.get(mountId),
-      scope = box && db.inventoryContainerScope.containerId.find(box.containerId),
+      scope = box && db.inventoryContainerScope.containerId.find(box),
       inside: readonly (readonly [number, number])[] = scope
         ? [[scope.accessX, scope.accessY]]
         : [...socket.approachesM.slice(0, 1), socket.centreM];
@@ -661,11 +813,11 @@ export function visibleMagazines(ctx: Parameters<typeof visitedDeck>[0]) {
         id: rackId,
         rackId,
         slotId: "",
-        definitionId: magazineLook(
-          component,
+        definitionId: ammoLook(
+          store,
           box
-            ? itemsIn(db, box.containerId)
-            : ledgerRounds(db, rig, mountId, component).map((r, i) => ({
+            ? itemsIn(db, box)
+            : ledgerRounds(db, rig, mountId, store).map((r, i) => ({
                 ...r,
                 id: `${i}`,
               })),

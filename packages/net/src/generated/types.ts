@@ -4736,6 +4736,14 @@ export const ShipJumpDriveStatus = __t.object("ShipJumpDriveStatus", {
 });
 export type ShipJumpDriveStatus = __Infer<typeof ShipJumpDriveStatus>;
 
+export const ShipLoadedTubes = __t.object("ShipLoadedTubes", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  mask: __t.u32(),
+});
+export type ShipLoadedTubes = __Infer<typeof ShipLoadedTubes>;
+
 export const ShipLogicDeviceStatus = __t.object("ShipLogicDeviceStatus", {
   key: __t.string(),
   shipId: __t.string(),
@@ -5534,6 +5542,14 @@ export const ShipTransit = __t.object("ShipTransit", {
   holdTicks: __t.u32(),
 });
 export type ShipTransit = __Infer<typeof ShipTransit>;
+
+export const ShipTubesStatus = __t.object("ShipTubesStatus", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  mask: __t.u32(),
+});
+export type ShipTubesStatus = __Infer<typeof ShipTubesStatus>;
 
 export const ShipVicinity = __t.object("ShipVicinity", {
   shipId: __t.string(),
@@ -7297,6 +7313,9 @@ export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;
 
 export const VisibleShipTows = __t.object("VisibleShipTows", {});
 export type VisibleShipTows = __Infer<typeof VisibleShipTows>;
+
+export const VisibleShipTubes = __t.object("VisibleShipTubes", {});
+export type VisibleShipTubes = __Infer<typeof VisibleShipTubes>;
 
 export const VisibleShipWounds = __t.object("VisibleShipWounds", {});
 export type VisibleShipWounds = __Infer<typeof VisibleShipWounds>;

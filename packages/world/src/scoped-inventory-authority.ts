@@ -84,7 +84,13 @@ import { requireGame } from "./auth";
 import { beforeCrateChange } from "./factory-lines";
 import { besideSeat } from "./seat-reach";
 import { fitGunLocker } from "./gun-lockers";
-import { writeStackMove } from "./ship-magazines";
+import { OUTSIDE_DECK } from "@sidereal/sim/ship-ammo-store";
+import { settleAmmoStore, writeStackMove } from "./ship-ammo-stores";
+import {
+  OUTSIDE_POINT,
+  outsideFrame,
+  outsideReach,
+} from "./ship-outside-reach";
 import { rackContents, rackInReach, settleRacks } from "./station-racks";
 import { stationCargo } from "./station-visit";
 
@@ -246,7 +252,23 @@ export function readCargoBase(
     (floor ??= {
       beside: ctx.db.character ? besideSeat(ctx, onStation()) : undefined,
     }).beside;
+  let beyond: { reach: ReturnType<typeof outsideReach> } | undefined;
+  /** What somebody on a spacewalk reaches. */
+  const outside = () => {
+    const a = beyond ? undefined : currentActor();
+    return (beyond ??= { reach: a && outsideReach(ctx.db, a.id) }).reach;
+  };
   const geometry = (instanceId: string, deckId: string) => {
+    if (deckId === OUTSIDE_DECK) {
+      const instance = instanceRow(instanceId);
+      return instance
+        ? {
+            instanceRevision: instance.revision,
+            frame: outsideFrame(instanceId),
+            supportHeightAt: () => 0,
+          }
+        : undefined;
+    }
     if (
       onStation()?.visit.instanceId === instanceId &&
       onStation()!.visit.deckId === deckId
@@ -314,7 +336,9 @@ export function readCargoBase(
             instanceRevision: m.instanceRevision,
             accessPointM: at
               ? ([at.x, at.y, at.elevationM] as const)
-              : ([m.accessX, m.accessY, m.accessZ] as const),
+              : m.deckId === OUTSIDE_DECK
+                ? OUTSIDE_POINT
+                : ([m.accessX, m.accessY, m.accessZ] as const),
           };
     const policyRow = options?.skipSlotPolicy
       ? undefined
@@ -328,6 +352,8 @@ export function readCargoBase(
       lifecycle:
         m.lifecycle === "active" &&
         !crateInStationBeam(ctx.db, id) &&
+        (m.deckId !== OUTSIDE_DECK ||
+          !!outside()?.containerIds.includes(m.rootContainerId)) &&
         (at || scope?.kind !== "instance" || !beside())
           ? "active"
           : "removed",
@@ -341,6 +367,19 @@ export function readCargoBase(
     actor: () => {
       const a = currentActor();
       if (!a) return;
+      const reach = outside();
+      if (reach)
+        return {
+          id: a.id,
+          principal: a.owner.toHexString(),
+          admitted: true,
+          connected: a.connected,
+          shipId: reach.visit.instanceId,
+          localX: OUTSIDE_POINT[0],
+          localY: OUTSIDE_POINT[1],
+          supportedHeightM: OUTSIDE_POINT[2],
+          supportedStanding: true,
+        };
       const visit =
         onStation()?.visit ??
         ctx.db.constructionLocation.characterId.find(a.id);
@@ -372,6 +411,7 @@ export function readCargoBase(
       (onStation()?.visit.characterId === id
         ? onStation()!.visit
         : undefined) ??
+      (outside()?.visit.characterId === id ? outside()!.visit : undefined) ??
       ctx.db.constructionLocation.characterId.find(id) ??
       undefined,
     instance: (id) => {
@@ -395,7 +435,9 @@ export function readCargoBase(
         : undefined;
     },
     ownedGameVisit: (visit) =>
-      options?.instanceOverride?.id === visit.instanceId
+      // `outsideReach` has asked for the owner.
+      visit.deckId === OUTSIDE_DECK ||
+      (options?.instanceOverride?.id === visit.instanceId
         ? ownedGameShipAccessForInstance(
             ctx,
             visit.instanceId,
@@ -408,7 +450,7 @@ export function readCargoBase(
             visit.instanceId,
             visit.deckId,
             nowMicros || undefined,
-          ).useObjects,
+          ).useObjects),
     acceptedStationVisit: (visit) => {
       const a = actorFor(ctx);
       if (!a) return undefined;
@@ -838,6 +880,7 @@ export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
     !aboard(request.destinationContainerId);
   // A line that fills or empties these crates counts up to now first.
   beforeCrateChange(ctx, affectedRoots);
+  for (const id of affectedRoots) settleAmmoStore(ctx, id);
   const racks = rackContents(ctx, affectedRoots);
   const result = transferScopedCargo(repo, request);
   if (!result.ok) fail(result.error.code + ": " + result.error.message);
@@ -851,6 +894,7 @@ export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
       if (root?.rootCharacterId)
         markCharacterFlightDirty(ctx, root.rootCharacterId);
     }
+    for (const id of affectedRoots) settleAmmoStore(ctx, id);
     if (mover) {
       settleRacks(ctx, mover, racks);
       if (pickedUp) bindPickedUp(ctx, mover, request.itemId);
@@ -1225,7 +1269,8 @@ export function syncCargoReach(db: Partial<Context["db"]>, row: CharacterRow) {
   const old = table.id.find(row.id);
   const next = computeCargoReachRow(db as ReadContext["db"], row);
   if (!next) {
-    if (old) table.id.delete(row.id);
+    // On a spacewalk `stepOutsideReach` keeps it.
+    if (old && old.deckId !== OUTSIDE_DECK) table.id.delete(row.id);
   } else if (!old) {
     table.insert(next);
   } else if (
@@ -1266,7 +1311,9 @@ function rememberedReachableRoots(
       preloadedInstance?: ConstructionInstanceRow | null;
     } {
   const actor = actorFor(ctx),
-    onStation = stationCargo(ctx, actor),
+    outside = actor && outsideReach(ctx.db, actor.id);
+  if (outside) return { hit: true, rootIds: outside.containerIds };
+  const onStation = stationCargo(ctx, actor),
     visit =
       onStation?.visit ??
       (actor && ctx.db.constructionLocation.characterId.find(actor.id));

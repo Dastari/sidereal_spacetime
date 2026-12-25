@@ -17,22 +17,22 @@ import { changeMoney } from "./wallet";
 import type world from "./index";
 import { serviceStation } from "./ship-service-station";
 import {
-  loadMagazine,
-  magazineBoxes,
-  magazineFeed,
-  magazineNeeds,
-  settleMagazineOf,
-} from "./ship-magazines";
+  ammoBoxes,
+  gramsOf,
+  loadRounds,
+  missingIn,
+  settleAmmoStore,
+  weaponLoad,
+} from "./ship-ammo-stores";
+import { gridRoomFor, putGoods } from "./ship-build-queue";
 import { moveStock, stockedShelves } from "./station-economy";
 import {
-  shipAmmoItemId,
   shipAmmoPrice,
   shipAmmoTypeOf,
 } from "@sidereal/content/ship-ammunition";
-import { weaponCycle } from "@sidereal/sim/ship-defense";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import { readShipArmament, loadRig, pilot } from "./ship-mount-activation";
-import { gridRoots, shipStores, consumeShipStores } from "./ship-manifest";
+import { looseRounds } from "./ship-manifest";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import {
   archiveJson,
@@ -68,156 +68,88 @@ export function ownRearmStation(ctx: Reader) {
   return station ? [station] : [];
 }
 
-type Load = {
-  slot: string;
-  mountId: string;
-  /** Into the places of the magazine, and not off its ledger. */
-  boxed?: boolean;
-  typeKey?: string;
-  itemId: string;
-  rounds: number;
-  grams: bigint;
-};
-function stores(db: Reader["db"], shipId: string) {
-  const counts = new Map<string, number>();
-  const onGrid = gridRoots(db, shipId);
-  for (const { definitionId, quantity, rootContainerId } of shipStores(
-    db,
-    shipId,
-  ))
-    if (onGrid.has(rootContainerId))
-      counts.set(definitionId, (counts.get(definitionId) ?? 0) + quantity);
-  return counts;
-}
+/** Rounds that a station adds for each weapon once all of them are full, in loads of the weapon. */
+const SPARE_LOADS = 2;
+type Fill = { mountId: string; box: string; itemId: string; rounds: number };
+const priceOf = (itemId: string, n: number) =>
+  n * shipAmmoPrice(shipAmmoTypeOf(itemId));
 
-// A magazine may feed several barrels. Count its capacity only once. Each
-// debit is typed so e.g. cheap point defence rounds cannot replace flak.
-function plan(
-  db: Reader["db"],
-  rig: Layout,
-  bank: Bank,
-  stock: Map<string, number> | undefined,
-  ready?: (mountId: string) => boolean,
-) {
-  const supplies = new Map<
-    string,
-    { grams: number; perShot: number; category: string }
-  >();
-  for (const arc of rig.arcs) {
-    const weapon = rig.installed(arc.mount)?.weapon;
+/** What a bank of weapons has, and what a station adds: first the weapons are filled, and when they
+ * are full the spare rounds, as many as there is room for. */
+function plan(ctx: Pick<Reader, "db">, rig: Layout, bank: Bank) {
+  const { db } = ctx,
+    { shipId } = rig,
+    boxes = ammoBoxes(db, shipId),
+    loose = looseRounds(db, shipId),
+    full = new Map<string, number>(),
+    weapons: Fill[] = [];
+  let left = 0;
+  for (const { id: mountId } of rig.mounts) {
+    const weapon = rig.installed(mountId)?.weapon,
+      load = weaponLoad(db, rig, boxes, mountId);
     if (
-      arc.category !== "weapon" ||
-      !(arc.rangeM > 0) ||
-      !weapon?.ammoType ||
+      !weapon ||
+      !load ||
       (weapon.class === "missile" ? "missiles" : "guns") !== bank
     )
       continue;
-    const round = rig.definitions.ammoTypes.find(
-      (a) => a.id === weapon.ammoType,
-    );
-    if (!round || !(weapon.roundsPerShot > 0) || supplies.has(round.id))
-      continue;
-    supplies.set(round.id, {
-      grams: Math.round(round.massKgPerRound * 1000),
-      perShot: weaponCycle(
-        rig.installed(arc.mount)!,
-        db.shipWeaponCycle.key.find(mountSlotKey(rig.shipId, arc.mount))?.mode,
-      ).roundsPerShot,
-      category: round.ammoClass,
-    });
-  }
-  let left = 0,
-    price = 0,
-    spares = 0,
-    compatible = false;
-  const loads: Load[] = [];
-  const boxes = magazineBoxes(db, rig.shipId);
-  const counted = new Set<string>();
-  const due = new Set<string>();
-  const remaining = new Map(stock);
-  for (const mount of rig.doc.mounts) {
-    const mag = rig.installed(mount.id)?.magazine;
-    if (!mag || (ready && !ready(mount.id))) continue;
-    const slot = mountSlotKey(rig.shipId, mount.id);
-    const types = [...supplies].filter(
-      ([id, r]) => mag.ammoClass === r.category && mag.ammoTypes.includes(id),
-    );
-    if (!types.length) continue;
-    compatible = true;
-    if (boxes.has(mount.id)) {
-      const [[first, { grams, perShot }]] = types,
-        ammo = rig.definitions.ammoTypes.find((a) => a.id === first)!,
-        feed = magazineFeed(db, rig, boxes, mount.id, ammo);
-      left += Math.floor(feed.available / (grams * perShot));
-      const needs = magazineNeeds(db, rig, boxes, mount.id);
-      for (const [id] of types) {
-        counted.add(id);
-        const itemId = shipAmmoItemId(id),
-          needed = needs.get(itemId) ?? 0;
-        if (!needed) continue;
-        price += needed * shipAmmoPrice(id);
-        due.add(id);
-        const has = stock ? (remaining.get(itemId) ?? 0) : needed,
-          rounds = Math.min(needed, has);
-        if (!rounds) continue;
-        remaining.set(itemId, has - rounds);
-        loads.push({
-          ...{ slot, mountId: mount.id, boxed: true },
-          ...{ itemId, rounds, grams: 0n },
-        });
-      }
-      continue;
-    }
-    const spent = db.shipReserve.key.find(slot)?.spentGrams ?? 0n;
-    const available = Math.max(
-      0,
-      Math.floor(mag.capacityKg * 1000) - Number(spent),
-    );
-    const primary = types[0][1];
-    left += Math.floor(available / (primary.grams * primary.perShot));
-    for (const [id] of types) counted.add(id);
-    if (!spent) continue;
-    const records = [...db.shipAmmoSpent.by_slot.filter(slot)];
-    const legacy = spent - records.reduce((n, r) => n + r.grams, 0n);
-    // Before typed spending was introduced the only record was mass.
-    // Allocate that balance once to the primary compatible feed.
-    const debts = records.map((r) => ({
-      ammoType: r.ammoType,
-      grams: r.grams,
-      typeKey: r.key as string | undefined,
-    }));
-    if (legacy > 0n)
-      debts.push({ ammoType: types[0][0], grams: legacy, typeKey: undefined });
-    if (legacy < 0n) continue;
-    for (const debt of debts) {
-      const type = types.find(([id]) => id === debt.ammoType)?.[1];
-      if (!type || !debt.grams) continue;
-      const itemId = shipAmmoItemId(debt.ammoType);
-      const needed = Math.ceil(Number(debt.grams) / type.grams);
-      price += needed * shipAmmoPrice(debt.ammoType);
-      due.add(debt.ammoType);
-      const availableRounds = stock ? (remaining.get(itemId) ?? 0) : needed;
-      const rounds = Math.min(needed, availableRounds);
-      if (!rounds) continue;
-      remaining.set(itemId, availableRounds - rounds);
-      loads.push({
-        slot,
-        mountId: mount.id,
-        typeKey: debt.typeKey,
-        itemId,
-        rounds,
-        grams: rounds === needed ? debt.grams : BigInt(rounds * type.grams),
+    const { itemId, capacity } = load;
+    left += load.left;
+    full.set(itemId, (full.get(itemId) ?? 0) + capacity);
+    if (load.left < capacity)
+      weapons.push({
+        ...{ mountId, box: boxes.get(mountId)!, itemId },
+        rounds: capacity - load.left,
       });
-    }
   }
-  if (stock)
-    for (const id of due.size ? due : counted)
-      spares += stock.get(shipAmmoItemId(id)) ?? 0;
+  let spares = 0;
+  for (const itemId of full.keys()) spares += loose.get(itemId) ?? 0;
+  const sum = (loads: readonly { itemId: string; rounds: number }[]) =>
+    loads.reduce((n, l) => n + priceOf(l.itemId, l.rounds), 0);
+  const found = {
+    left: full.size ? left : -1,
+    spares: full.size ? spares : -1,
+  };
+  if (weapons.length || !full.size)
+    return { ...found, price: sum(weapons), weapons, spare: [] };
+  const spare = [...full].flatMap(([itemId, n]) => {
+    const rounds = SPARE_LOADS * n - (loose.get(itemId) ?? 0);
+    return rounds > 0 ? [{ itemId, rounds }] : [];
+  });
+  const room = roomForSpares(ctx, rig, spare);
+  return { ...found, price: sum(room.fits), weapons, spare: room.fits };
+}
+type Rounds = { itemId: string; rounds: number };
+/** As many of these as go into the magazines that the ship came with and onto its cargo grid. */
+function roomForSpares(
+  ctx: Pick<Reader, "db">,
+  rig: Layout,
+  spare: readonly Rounds[],
+) {
+  const { db } = ctx,
+    { shipId } = rig;
+  const magazines = [...ammoBoxes(db, shipId)].filter(
+      ([mountId]) => rig.installed(mountId)?.magazine,
+    ),
+    inMagazines = new Map<string, number>();
+  for (const [mountId, box] of magazines)
+    for (const [id, n] of missingIn(db, rig, mountId, box))
+      inMagazines.set(id, (inMagazines.get(id) ?? 0) + n);
+  const rest = Object.fromEntries(
+      spare.map((s) => [
+        s.itemId,
+        Math.max(0, s.rounds - (inMagazines.get(s.itemId) ?? 0)),
+      ]),
+    ),
+    grid = gridRoomFor(ctx, shipId, rest);
   return {
-    left: compatible ? left : -1,
-    spares: compatible ? spares : -1,
-    price,
-    loads,
+    magazines,
+    ops: grid.ops,
+    fits: spare.flatMap(({ itemId, rounds }): Rounds[] => {
+      const n =
+        Math.min(rounds, inMagazines.get(itemId) ?? 0) + grid.fits[itemId]!;
+      return n ? [{ itemId, rounds: n }] : [];
+    }),
   };
 }
 
@@ -227,9 +159,8 @@ export function ownShipRearm(ctx: Reader) {
   const { shipId } = actor;
   const rig = readShipArmament(ctx, shipId);
   if (!rig) return [];
-  const stock = stores(ctx.db, shipId);
-  const guns = plan(ctx.db, rig, "guns", stock),
-    missiles = plan(ctx.db, rig, "missiles", stock);
+  const guns = plan(ctx, rig, "guns"),
+    missiles = plan(ctx, rig, "missiles");
   const tester = ctx.db.shipAmmoTest.shipId.find(shipId);
   const canTest = tester?.characterId === actor.id;
   const wallet = ctx.db.characterWallet.characterId.find(actor.id);
@@ -375,90 +306,66 @@ export function rearmShip(
     db.input.characterId.find(auth.actor.id)?.sprint
   )
     throw new SenderError("Leave cruise before rearming");
+  if (source !== "station") throw new SenderError("Invalid ammunition source");
   const rig = loadRig(ctx, shipId);
   if (!rig) throw new SenderError("Powered equipment required");
-  for (const { containerId } of magazineBoxes(db, shipId).values())
-    settleMagazineOf(ctx, containerId);
-  const station = source === "station" ? serviceStation(db, shipId) : undefined;
-  if (source === "station" && station?.stationId !== stationId)
+  if (serviceStation(db, shipId)?.stationId !== stationId)
     throw new SenderError("Stop within the station service radius");
-  const shelves = station && ammoShelves(ctx, stationId);
-  const q = plan(
-    db,
-    rig,
-    bank,
-    source === "cargo" ? stores(db, shipId) : shelves?.stock,
-    rig.ready,
+  for (const box of ammoBoxes(db, shipId).values()) settleAmmoStore(ctx, box);
+  const q = plan(ctx, rig, bank);
+  if (!q.price) throw new SenderError("Weapons and spare rounds are full");
+  if (expectedPrice !== q.price) throw new SenderError("Rearm quote changed");
+
+  // Only what the station has, and only that is paid.
+  const shelves = ammoShelves(ctx, stationId),
+    sold = new Map<string, number>(),
+    take = <T extends Rounds>(load: T): T[] => {
+      const already = sold.get(load.itemId) ?? 0,
+        has =
+          (shelves?.stock.get(load.itemId) ?? (shelves ? 0 : Infinity)) -
+          already,
+        rounds = Math.min(load.rounds, has);
+      if (rounds <= 0) return [];
+      sold.set(load.itemId, already + rounds);
+      return [{ ...load, rounds }];
+    },
+    weapons = q.weapons.flatMap(take),
+    spare = q.spare.flatMap(take);
+  if (!sold.size)
+    throw new SenderError("The station has none of these rounds left");
+  const cost = BigInt(
+    [...sold].reduce((sum, [id, n]) => sum + priceOf(id, n), 0),
   );
-  if (!q.price) throw new SenderError("Magazine full or unavailable");
-  if (source === "cargo") {
-    if (stationId || expectedPrice !== 0)
-      throw new SenderError("Invalid cargo request");
-    if (!q.loads.length)
-      throw new SenderError("No compatible rounds in ship storage");
-    const items = new Map<string, number>();
-    for (const load of q.loads)
-      items.set(load.itemId, (items.get(load.itemId) ?? 0) + load.rounds);
-    for (const [id, qty] of items) consumeShipStores(ctx, shipId, id, qty);
-    auth.commit();
-  } else if (source === "station") {
-    if (expectedPrice !== q.price) throw new SenderError("Rearm quote changed");
-    if (!q.loads.length)
-      throw new SenderError("The station has none of these rounds left");
-    // Only what the station has, and only that is paid.
-    const sold = new Map<string, number>();
-    for (const { itemId, rounds } of q.loads)
-      sold.set(itemId, (sold.get(itemId) ?? 0) + rounds);
-    const cost = BigInt(
-      [...sold].reduce(
-        (sum, [id, n]) => sum + n * shipAmmoPrice(shipAmmoTypeOf(id)),
-        0,
-      ),
-    );
-    const wallet = db.characterWallet.characterId.find(auth.actor.id);
-    if (!wallet?.owner.isEqual(auth.actor.owner) || wallet.credits < cost)
-      throw new SenderError("Insufficient station credits");
-    shelves?.sell(sold, auth.actor.id, args.operationId, cost);
-    const paid = changeMoney(ctx, auth.actor, {
-      currency: CREDITS,
-      delta: -cost,
-      reason: "ship-rearm",
-      operationId: args.operationId,
-      ref: shipId,
-    });
-    auth.commit(stationId, -cost, paid.revision);
-  } else throw new SenderError("Invalid ammunition source");
-  for (const mountId of new Set(
-    q.loads.flatMap((l) => (l.boxed ? [l.mountId] : [])),
-  ))
-    loadMagazine(
-      ctx,
-      shipId,
-      mountId,
-      (id) =>
-        q.loads.find((l) => l.mountId === mountId && l.itemId === id)?.rounds ??
-        0,
-    );
-  for (const load of q.loads) {
-    if (load.boxed) continue;
-    const reserve = db.shipReserve.key.find(load.slot)!;
-    db.shipReserve.key.update({
-      ...reserve,
-      spentGrams: reserve.spentGrams - load.grams,
-    });
-    if (load.typeKey) {
-      const debt = db.shipAmmoSpent.key.find(load.typeKey)!;
-      db.shipAmmoSpent.key.update({
-        ...debt,
-        grams: debt.grams - load.grams,
-      });
-    }
+  const wallet = db.characterWallet.characterId.find(auth.actor.id);
+  if (!wallet?.owner.isEqual(auth.actor.owner) || wallet.credits < cost)
+    throw new SenderError("Insufficient station credits");
+  shelves?.sell(sold, auth.actor.id, args.operationId, cost);
+  const paid = changeMoney(ctx, auth.actor, {
+    currency: CREDITS,
+    delta: -cost,
+    reason: "ship-rearm",
+    operationId: args.operationId,
+    ref: shipId,
+  });
+  auth.commit(stationId, -cost, paid.revision);
+
+  for (const { mountId, box, itemId, rounds } of weapons)
+    loadRounds(ctx, rig, mountId, box, (id) => (id === itemId ? rounds : 0));
+  if (spare.length) {
+    const left = new Map(spare.map((s) => [s.itemId, s.rounds]));
+    for (const [mountId, box] of roomForSpares(ctx, rig, spare).magazines)
+      for (const [id, n] of Object.entries(
+        loadRounds(ctx, rig, mountId, box, (item) => left.get(item) ?? 0),
+      ))
+        left.set(id, left.get(id)! - n);
+    const { ops } = gridRoomFor(ctx, shipId, Object.fromEntries(left));
+    putGoods(ctx, auth.actor, shipId, ops, new Set());
   }
   const state = db.shipDefense.shipId.find(shipId);
   if (state)
     db.shipDefense.shipId.update({
       ...state,
-      shotsLeft: plan(db, rig, bank, new Map()).left,
+      shotsLeft: plan(ctx, rig, "guns").left,
     });
 }
 
@@ -505,18 +412,20 @@ export function restoreHull(ctx: Context, shipId: string, rig: Layout) {
 
   let restoredGrams = 0n;
   let capacity = 0;
+  const boxes = ammoBoxes(db, shipId);
   for (const mount of rig.doc.mounts) {
     const item = rig.installed(mount.id);
     if (item?.shield?.role === "generator") capacity += item.shield.capacityHp;
-    if (!item?.magazine) continue;
+    const box = boxes.get(mount.id);
+    if (box)
+      for (const [id, n] of Object.entries(
+        loadRounds(ctx, rig, mount.id, box, () => Infinity),
+      )) {
+        const type = shipAmmoTypeOf(id),
+          ammo = rig.definitions.ammoTypes.find((a) => a.id === type)!;
+        restoredGrams += BigInt(n * gramsOf(ammo));
+      }
     const slot = mountSlotKey(shipId, mount.id);
-    for (const [id, n] of Object.entries(
-      loadMagazine(ctx, shipId, mount.id, () => Infinity),
-    )) {
-      const type = shipAmmoTypeOf(id),
-        ammo = rig.definitions.ammoTypes.find((a) => a.id === type)!;
-      restoredGrams += BigInt(n * Math.round(1000 * ammo.massKgPerRound));
-    }
     const reserve = db.shipReserve.key.find(slot);
     if (reserve) {
       restoredGrams += reserve.spentGrams;
@@ -525,8 +434,8 @@ export function restoreHull(ctx: Context, shipId: string, rig: Layout) {
     for (const debt of [...db.shipAmmoSpent.by_slot.filter(slot)])
       db.shipAmmoSpent.key.delete(debt.key);
   }
-  const guns = plan(db, rig, "guns", new Map()).left;
-  const missiles = plan(db, rig, "missiles", new Map()).left;
+  const guns = plan(ctx, rig, "guns").left;
+  const missiles = plan(ctx, rig, "missiles").left;
   const defense = db.shipDefense.shipId.find(shipId);
   if (defense) db.shipDefense.shipId.update({ ...defense, shotsLeft: guns });
   const now = ctx.timestamp.microsSinceUnixEpoch;

@@ -70,6 +70,7 @@ import {
   prefabExteriorAssetId,
   prefabExteriorAssetIdForDocument,
 } from "@sidereal/sim/ship-exterior";
+import { ammoStore, ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
 import {
@@ -103,7 +104,12 @@ import { settleShipMotion, shipMotionOf } from "./ship-motion";
 import { updateShipWorldPose } from "./eva-docking";
 import { stationStructureFor } from "./station-plans";
 import { wakeShip } from "./ship-rest";
-import { roundsIn, settleMagazines } from "./ship-magazines";
+import {
+  ammoBoxes,
+  markEmpty,
+  roundsIn,
+  settleAmmoStores,
+} from "./ship-ammo-stores";
 import { devicesOf, settleShip, tanksOf } from "./ship-running";
 import {
   UPGRADE_REBUILT_SHIP_TABLES,
@@ -395,10 +401,10 @@ export function matchStorage(
       gone.push(bound.containerId);
     }
   }
-  // Magazines go along with their parts (`settleGuns`).
+  // Rounds go along with their parts (`settleGuns`).
   const bound = [
     ...db.instanceInventoryBinding.by_instance.filter(ship.id),
-  ].filter((b) => !magazinePlace(b.placedObjectId));
+  ].filter((b) => !ammoStoreMount(b.placedObjectId));
   if (bound.length !== kept.length + gone.length)
     fail("This ship cannot be changed here");
   return { kept, gone, fresh: now.filter(({ id }) => !old.has(id)) };
@@ -414,7 +420,7 @@ export function moveStorage(
   for (const row of [
     ...db.instanceInventoryBinding.by_instance.filter(ship.id),
   ])
-    if (!magazinePlace(row.placedObjectId))
+    if (!ammoStoreMount(row.placedObjectId))
       db.instanceInventoryBinding.placedObjectId.delete(row.placedObjectId);
   for (const id of storage.gone) {
     for (const scope of [...db.inventoryContainerScope.by_root.filter(id)])
@@ -526,9 +532,11 @@ export function settleStorage(
         ),
     ),
   );
+  const rounds = new Set(ammoBoxes(db, ship.id).values());
   for (const box of db.inventoryContainer.by_ship.filter(ship.id))
     if (
       !boxes.has(box.id) &&
+      !rounds.has(box.id) &&
       !box.carried &&
       !box.parentItemId &&
       !canOccupyDeck(
@@ -791,17 +799,13 @@ export function settleGuns(
       db.shipAmmoSpent.key.delete(row.key);
   }
   for (const { id, what, kind } of goesIn) {
-    const magazine =
+    const part =
       kind === "furniture"
         ? undefined
-        : prefabComponentDefinition(what, catalog.revision)?.magazine;
-    if (magazine)
-      db.shipReserve.insert({
-        key: mountSlotKey(shipId, id),
-        spentGrams: BigInt(Math.floor(1000 * magazine.capacityKg)),
-      });
+        : prefabComponentDefinition(what, catalog.revision);
+    if (part && ammoStore(part)) markEmpty(db, mountSlotKey(shipId, id));
   }
-  settleMagazines(ctx, shipId, renamed);
+  settleAmmoStores(ctx, shipId, { renamed, gone: comesOut.map((p) => p.id) });
 }
 
 /** Parts and ammunition, and never what a piece is made of. */
@@ -1056,11 +1060,28 @@ export function upgradeChangedShip(
   const after = plan.merged;
   const order = shipOrder(design, after, catalog);
   const storage = matchStorage(ctx, berthed, after);
+  const { rounds } = shipLeftovers(
+    order,
+    after,
+    catalog,
+    contentsOf(ctx, shipId),
+  );
 
   moveStorage(ctx, berthed, storage);
   const built = rebuild(ctx, actor, berthed, after, revision);
   settleStorage(ctx, berthed, storage);
   settleGuns(ctx, shipId, order, catalog);
+  // Guns and magazines that the newer design leaves out had rounds in them.
+  for (const [definitionId, quantity] of Object.entries(rounds))
+    keepFreight(
+      ctx,
+      actor,
+      stationId,
+      definitionId,
+      COMMON,
+      quantity,
+      Infinity,
+    );
 
   db.shipBuild.insert({
     id: shipBuildId(shipId, revision),

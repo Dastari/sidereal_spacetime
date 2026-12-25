@@ -2,8 +2,9 @@ import type { InventoryDefinition } from "./inventory";
 
 // One inventory unit is one round. Shells come in crates, a footprint even when partly empty; a
 // missile and a torpedo are single long pieces. Unit masses match the ship component catalog, but
-// for the missile: there 45 kg count with its launch canister, and one person has to carry it. Prices are provisional credits per round, and at
-// least 1.25 times the material in the recipe (#750); rearming at a station charges the same.
+// for the missile: there 45 kg count with its launch canister, and one person has to carry it.
+// Prices are provisional credits per round, and at least 1.25 times the material in the recipe
+// (#750); rearming at a station charges the same.
 const rounds: readonly {
   type: string;
   name: string;
