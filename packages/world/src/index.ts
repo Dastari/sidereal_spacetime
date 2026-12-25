@@ -2767,8 +2767,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationDocking.stepStationBerths(ctx);
     stationCargo.stepStationCargo(ctx);
     transitGate.stepTransitGatesTick(ctx);
-    jumpDrive.stepShipJumpDrives(ctx, (shipId) =>
-      skillPacts.convoyWaitsMicros(ctx, shipId),
+    jumpDrive.stepShipJumpDrives(
+      ctx,
+      (shipId) => skillPacts.convoyWaitsMicros(ctx, shipId),
+      (shipId) => skillPacts.convoyOf(ctx.db, shipId),
     );
     shipTows.stepShipTows(ctx);
     shipLogic.stepShipLogic(ctx);

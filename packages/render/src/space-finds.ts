@@ -56,12 +56,13 @@ export const wakeStrength = (jumpedMicros: bigint, nowMicros: number) =>
     ),
   );
 
-/** Arrows one behind the other, the way the ship went, fainter with the distance. */
+/** Arrows one behind the other, the way the ship went, fainter with the distance. Each is a wave of light:
+ * brightest close behind its front and without a hard edge, or it looks painted from close by. */
 function trail(scene: Scene, widthM: number) {
   const positions: number[] = [],
     colors: number[] = [],
     indices: number[] = [];
-  const thick = widthM * 0.16,
+  const thick = widthM * 0.28,
     tone = Color3.FromHexString(TRAIL).toLinearSpace();
   for (let n = 0; n < ARROWS; n++) {
     const half = (widthM / 2) * (1 - n * 0.09),
@@ -69,17 +70,20 @@ function trail(scene: Scene, widthM: number) {
       shine = 1 - n / ARROWS;
     for (const side of [-1, 1]) {
       const first = positions.length / 3;
-      // From the point of the arrow to the end of one arm. Forward is -Z in the picture.
-      for (const [x, y] of [
-        [0, tip],
-        [0, tip - thick],
-        [side * half, tip - half - thick],
-        [side * half, tip - half],
-      ] as const) {
-        positions.push(x, 0, -y);
-        colors.push(tone.r, tone.g, tone.b, x ? 0.12 * shine : shine);
-      }
-      indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
+      // From the front to the back, at the point of the arrow and at the end of one arm. Forward is -Z in
+      // the picture.
+      for (const [back, light] of [
+        [0, 0],
+        [0.25, 1],
+        [0.55, 0.7],
+        [1, 0],
+      ] as const)
+        for (const arm of [0, 1]) {
+          positions.push(side * half * arm, 0, thick * back + half * arm - tip);
+          colors.push(tone.r, tone.g, tone.b, light * shine * (arm ? 0.2 : 1));
+        }
+      for (const at of [first, first + 2, first + 4])
+        indices.push(at, at + 1, at + 3, at, at + 3, at + 2);
     }
   }
   const mesh = new Mesh("ship-wake", scene);

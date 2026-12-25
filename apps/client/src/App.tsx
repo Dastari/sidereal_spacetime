@@ -3270,7 +3270,12 @@ export default function App({
     },
     rescue:
       c && ready && actor?.connected && actor.shipId && !evaBody && !stationHere
-        ? rescueState(c.db, actor.shipId, !!gameShipAccess)
+        ? rescueState(
+            c.db,
+            actor.shipId,
+            !!gameShipAccess,
+            evaModelOfDocument(constructionInstance?.documentJson)?.entries,
+          )
         : undefined,
     struck: ownStruck,
     shipHud: actor?.shipId
