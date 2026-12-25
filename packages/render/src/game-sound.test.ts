@@ -51,6 +51,8 @@ function graph() {
       value: 1,
       setTargetAtTime: vi.fn((...args: number[]) => targets(...args)),
       cancelScheduledValues: vi.fn(),
+      setValueAtTime: vi.fn(),
+      linearRampToValueAtTime: vi.fn(),
     };
   }
   class NodeStub {
@@ -108,12 +110,14 @@ function graph() {
     effects: node(),
     ui: node(),
   };
+  const wave = { output: node(), dip: param() };
   const sound = createSoundscape(
     ctx as unknown as BaseAudioContext,
     buses as unknown as Parameters<typeof createSoundscape>[1],
+    wave as unknown as Parameters<typeof createSoundscape>[2],
   );
   const voices = () => starts.filter((n) => n.buffer && !n.loop);
-  return { ctx, buses, starts, nodes, targets, sound, voices };
+  return { ctx, buses, starts, nodes, targets, sound, voices, wave };
 }
 const all = Object.keys(takes) as (keyof typeof takes)[];
 const camera = { target: { x: 0, y: 0, z: 0 }, alpha: Math.PI / 2, radius: 50 };
@@ -688,4 +692,24 @@ it("does not add pitch drift or discard the gate clock correction", () => {
   sound.play("gate-charge", 1, 0, 0, 5.5 / 5.3);
   sound.play("gate-charge-ring", 1);
   expect(voices().map((v) => v.playbackRate.value)).toEqual([5.5 / 5.3, 1]);
+});
+
+it("only dips the mix on board and schedules recovery even without a later impact", () => {
+  const { sound, wave, ctx, voices } = graph();
+  sound.play("jump-pull", 0.4, 0, 0, 1, { who: "across" });
+  expect(wave.dip.linearRampToValueAtTime).not.toHaveBeenCalled();
+  ctx.currentTime = 1;
+  sound.play("jump-pull", 1, 0, 0, 1, { waveOffset: 0.05 });
+  const source = voices().at(-1)!;
+  expect(source.outputs[0].outputs[0].outputs).toContain(wave.output);
+  const end = ctx.currentTime + source.buffer!.duration - 0.05;
+  expect(wave.dip.linearRampToValueAtTime).toHaveBeenCalledWith(
+    0.012,
+    end - 0.1,
+  );
+  expect(wave.dip.setTargetAtTime).toHaveBeenCalledWith(1, end + 0.065, 0.115);
+  ctx.currentTime = 1.2;
+  sound.stop("jump-pull");
+  expect(wave.dip.setTargetAtTime).toHaveBeenLastCalledWith(1, 1.2, 0.055);
+  sound.dispose();
 });

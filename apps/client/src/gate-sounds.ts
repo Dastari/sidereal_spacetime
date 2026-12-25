@@ -1,12 +1,21 @@
 /** What a jump gate sounds like (#248): its hum, the charge, and a ship that goes into the light, travels
  * and comes out. Everything is read from what the server says about the gates; nothing here decides.
  * Proposal, not owner-approved. */
-import type { SoundCue, SoundState } from "@sidereal/render/game-sound";
+import type {
+  SoundCue,
+  SoundState,
+  SoundFrom,
+} from "@sidereal/render/game-sound";
 import { JUMP_ENTRY_S } from "@sidereal/render/environment/jump-look";
 import { gateLook } from "@sidereal/content/jump-gates";
 import { DEFAULT_TRANSIT_DURATIONS_MICROS } from "@sidereal/sim/transit-gate";
 import type { jumpGateScene } from "./jump-gate";
 import { falloff } from "./station-sounds";
+
+import {
+  JUMP_PULL_S,
+  type JumpWave,
+} from "@sidereal/render/environment/jump-wave";
 
 type Scene = ReturnType<typeof jumpGateScene>;
 type Gate = NonNullable<Scene>["gates"][number];
@@ -57,10 +66,12 @@ export function createGateSounds(
     pan?: number,
     delay?: number,
     rate?: number,
+    from?: SoundFrom,
   ) => void,
   stop: (cue: SoundCue) => void,
 ) {
-  let scene: Scene;
+  let scene: Scene,
+    live = false;
   const seen = new Map<string, Gate>(),
     charging = new Map<string, keyof typeof chargeSeconds>();
   function cancel(id: string) {
@@ -80,10 +91,68 @@ export function createGateSounds(
     };
   }
 
+  function outside(
+    cue: SoundCue,
+    key: string,
+    level: number,
+    pan: number,
+    offset = 0,
+  ) {
+    if (level > 0)
+      play(cue, level * 0.75, pan, 0, 1, {
+        who: key,
+        muffle: 0.6,
+        waveOffset: offset,
+      });
+  }
+
+  function waveSound(
+    w: JumpWave,
+    previous: JumpWave | undefined,
+    listener: GateListener,
+  ) {
+    const leaving = w.kind === "leave",
+      lead = w.at < 0;
+    if (lead) {
+      if (previous || w.at > -0.12) return;
+    } else if ((previous && previous.at >= 0) || w.at > FRESH_S) return;
+    // A drive arriving from outside the system discloses no position
+    // until exit. It can have an impact without a preceding front.
+    const impact = w.drive
+      ? leaving
+        ? "drive-enter"
+        : "drive-exit"
+      : leaving
+        ? "jump-enter"
+        : "jump-exit";
+    const cue = lead ? (leaving ? "jump-pull" : "jump-front") : impact;
+    const offset = lead ? JUMP_PULL_S + w.at : 0;
+    if (w.own) {
+      play(cue, 1, 0, 0, 1, { waveOffset: offset });
+      return;
+    }
+    const point = listener.placeOf(w.x, w.y);
+    if (!point) return;
+    // At the gate's waiting line a hull is still alongside its field.
+    const gate = !w.drive && scene?.gates.find((g) => g.shipId === w.shipId);
+    const distance = Math.max(
+      0,
+      point.metres - (gate ? (gateLook(gate.look)?.waitM ?? 0) : 0),
+    );
+    if (distance < HEARD_M)
+      outside(cue, w.key, falloff(distance), point.pan, offset);
+  }
+  function stopLead() {
+    if (scene?.jump?.phase === "build-up") stop("jump-pull");
+    if (scene?.jump?.phase === "travel") stop("jump-front");
+  }
+
   return {
     clear() {
+      stopLead();
       for (const cue of new Set(charging.values())) stop(cue);
       scene = undefined;
+      live = false;
       charging.clear();
       seen.clear();
     },
@@ -93,12 +162,14 @@ export function createGateSounds(
         jump = next?.jump,
         before = scene;
       let turned = before?.jump?.phase !== jump?.phase;
-      // Aboard it is heard in full, also when the other gate is in another star system.
-      if (turned && before && jump && jump.elapsed < FRESH_S) {
-        if (jump.phase === "travel") play("jump-enter");
-        if (jump.phase === "exit") play("jump-exit");
-      }
+      if (!jump && before?.jump) stopLead();
       scene = next;
+      for (const wave of next?.waves ?? []) {
+        const old = before?.waves?.find((w) => w.key === wave.key);
+        if (!old) turned = true;
+        if (live) waveSound(wave, old, listener);
+      }
+      live = true;
       for (const gate of gates) {
         const { id } = gate,
           old = seen.get(id),
@@ -112,10 +183,6 @@ export function createGateSounds(
           cancel(id);
         } else if (left <= 0) {
           charging.delete(id);
-          const waited = old && (untilLight(old) ?? 0) > 0,
-            mine = gate.shipId === listener.shipId;
-          if (waited && !mine && left > -FRESH_S)
-            play("jump-enter", level, pan);
         } else if (left <= duration && !charging.has(id)) {
           // Power can extend the wait. A fresh shorter charge, or a late
           // first frame, still has to finish at the server's light.
@@ -132,8 +199,6 @@ export function createGateSounds(
             play(cue, level, pan, 0, duration / left);
           }
         }
-        if (!jump && gate.arriving === 1 && old && old.arriving < 1)
-          play("jump-exit", level, pan);
       }
       for (const id of seen.keys())
         if (!gates.some((gate) => gate.id === id)) {
@@ -147,7 +212,20 @@ export function createGateSounds(
       const jump = scene?.jump,
         loops: NonNullable<SoundState["loops"]>[number][] = [];
       const soon = new Set<SoundCue>();
-      let near = !!jump;
+      let near = !!jump?.mouth;
+      if (
+        (jump && !jump.mouth) ||
+        scene?.drive?.phase === "charging" ||
+        scene?.waves?.some(
+          (w) =>
+            w.drive &&
+            (w.own ||
+              (listener.placeOf(w.x, w.y)?.metres ?? Infinity) < LOAD_M),
+        )
+      ) {
+        soon.add("drive-enter");
+        soon.add("drive-exit");
+      }
       for (const gate of scene?.gates ?? []) {
         const { distance, pan } = heard(gate, listener);
         if (distance < LOAD_M) {
@@ -167,6 +245,10 @@ export function createGateSounds(
       if (near) {
         soon.add("jump-enter");
         soon.add("jump-exit");
+      }
+      if (near || soon.has("drive-enter")) {
+        soon.add("jump-pull");
+        soon.add("jump-front");
       }
       return { loops, soon: [...soon] };
     },
