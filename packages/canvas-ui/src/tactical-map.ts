@@ -746,6 +746,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     const near = (q: Point) =>
       Math.abs(p.x - q.x) < 180 && Math.abs(p.y - q.y) < 80;
     if (near(pixel) || (marker && near(marker))) return;
+    // A course set to a station or a gate: the place already has its name.
+    if (chart.publicStations.some((q) => near(chart.project(q)))) return;
     const left = p.x > ui.width - 100;
     drawText(ui, "Waypoint", p.x + (left ? -18 : 18), p.y - 9, {
       size: 14,
@@ -755,6 +757,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
   }
   function drawPublicStations(chart: Chart, ship: Point) {
     const c = ui.ctx;
+    // Far out, two places share one spot: their names stand apart, clear of the ship.
+    const named: Point[] = [];
     for (const ps of chart.publicStations) {
       const p = chart.project(ps);
       if (p.x < -30 || p.x > ui.width + 30 || p.y < -30 || p.y > ui.height + 30)
@@ -793,14 +797,24 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       const left = p.x > ui.width - 170,
         x = p.x + (left ? -20 : 20),
         align = left ? "right" : "left";
-      drawText(ui, ps.name, x, p.y - 17, {
+      const { helm } = chart;
+      const taken = (y: number) =>
+        named.some((q) => Math.abs(q.x - x) < 150 && Math.abs(q.y - y) < 36) ||
+        (Math.abs(helm.y - y) < 40 &&
+          (left ? x - helm.x : helm.x - x) > 0 &&
+          Math.abs(helm.x - x) < 150);
+      let y = p.y;
+      for (let step = 1; step < 40 && taken(y); step++)
+        y = p.y + (step % 2 ? 1 : -1) * Math.ceil(step / 2) * 6;
+      named.push({ x, y });
+      drawText(ui, ps.name, x, y - 17, {
         name: true,
         size: 14,
         color: palette.gold,
         width: 150,
         align,
       });
-      drawText(ui, range(ship, ps), x, p.y + 1, {
+      drawText(ui, range(ship, ps), x, y + 1, {
         size: 13,
         width: 150,
         align,
@@ -818,6 +832,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       station,
       onStation,
       dockedShipPixel,
+      publicStations,
     }: Chart,
     goal: Point | undefined,
   ) {
@@ -930,6 +945,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       (helm.x > ui.width - 170 ||
         [...contacts.values()].some((q) => toRight(project(q))) ||
         (!docked && station && toRight(project(station))) ||
+        publicStations.some((ps) => {
+          const q = project(ps);
+          return toRight({ x: q.x + 30, y: q.y });
+        }) ||
         (goal && toRight(project(goal))));
     drawText(ui, state.shipName, helm.x + (left ? -25 : 25), helm.y - 10, {
       name: true,
