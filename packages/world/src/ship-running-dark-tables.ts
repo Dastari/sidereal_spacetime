@@ -19,6 +19,8 @@ export const shipRunningDark = table(
     heat: t.f64(),
     /** Why it ended, "" while dark: switch | fire | burner | jump | docked | heat | power | helm | destroyed */
     ended: t.string(),
+    /** Run Cold (#471) of that pilot when it went dark: 0 none, 1 learned, 2 mastered. */
+    skill: t.u8().default(0),
   },
 );
 export const ownRunningDarkProjection = t.row("RunningDarkReading", {
@@ -27,6 +29,7 @@ export const ownRunningDarkProjection = t.row("RunningDarkReading", {
   sinceMicros: t.u64(),
   heat: t.f64(),
   ended: t.string(),
+  skill: t.u8(),
 });
 /** Only the ID, and only while the ship is dark: no heat and no times. */
 export const visibleRunningDarkProjection = t.row("VisibleRunningDark", {

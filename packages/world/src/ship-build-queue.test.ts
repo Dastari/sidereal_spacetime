@@ -44,6 +44,7 @@ import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { placeOnStation } from "./station-plan-host";
 import { keepFreight, loadFreight } from "./station-freight";
+import { insertPart } from "./ship-parts-kept";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 
 const STATION = "queue-keystone";
@@ -483,7 +484,7 @@ it("finishes piece by piece while offline/restarted and requires a powered drone
   // Install a powered drone-bay.md with 2 loaded repair drones + stock materials in ship hold.
   const holdId = "grid-hold";
   operator((ctx) => {
-    ctx.db.shipPowerDevice.insert({
+    insertPart(ctx.db, "shipPowerDevice", {
       id: "test-bay-dev",
       shipId: S,
       mountId: "mount:test-bay",
@@ -597,7 +598,7 @@ it("finishes piece by piece while offline/restarted and requires a powered drone
 
 const installTestDroneBay = (ctx: any) => {
   if (!ctx.db.shipPowerDevice.id.find("test-bay-dev")) {
-    ctx.db.shipPowerDevice.insert({
+    insertPart(ctx.db, "shipPowerDevice", {
       id: "test-bay-dev",
       shipId: S,
       mountId: "mount:test-bay",
@@ -1595,7 +1596,7 @@ it("repairs destroyed hull sections and machines via the same drone build queue 
 
   operator((ctx) => {
     if (savedClaim) ctx.db.stationBerthClaim.shipId.delete(S);
-    ctx.db.shipPowerDevice.insert({
+    insertPart(ctx.db, "shipPowerDevice", {
       id: bayDeviceId,
       shipId: S,
       mountId: "mount:test-bay",

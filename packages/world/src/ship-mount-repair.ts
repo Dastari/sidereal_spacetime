@@ -1,3 +1,4 @@
+import { updatePart } from "./ship-parts-kept";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import {
   catalogDamageStates,
@@ -51,13 +52,13 @@ export function repairMount(
         (f.kind !== "actuator" && f.kind !== "computer")
       )
         continue;
-      db.constructionFlightFitting.id.update({
+      updatePart(db, "constructionFlightFitting", {
         ...f,
         availability: performance,
         revision: f.revision + 1n,
       });
     }
-    db.constructionFlightBinding.shipId.update({
+    updatePart(db, "constructionFlightBinding", {
       ...binding,
       revision: binding.revision + 1n,
     });

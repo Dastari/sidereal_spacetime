@@ -59,7 +59,7 @@ import type { TipObject } from "./object-tip";
 import type { FixtureAction } from "./station-arena";
 
 const layouts = new Map<string, FactoryLayout>();
-function layoutOf({ layoutJson }: Pick<FactoryLineRow, "layoutJson">) {
+export function layoutOf({ layoutJson }: Pick<FactoryLineRow, "layoutJson">) {
   let layout = layouts.get(layoutJson);
   if (!layout) {
     if (layouts.size > 32) layouts.clear();
@@ -249,6 +249,30 @@ function withDraft(
   };
 }
 
+/** A line with the names of its machines and crates. */
+export const namedLine = (
+  floor: Floor,
+  { designId }: Pick<FactoryLineRow, "designId">,
+) =>
+  createFloorLine(floor, {
+    ...Object.fromEntries(
+      floor.state.layout.machines.map((m) => [
+        m.id,
+        machineName(m.facility, m.size),
+      ]),
+    ),
+    // What a player built has no names of its own.
+    ...Object.fromEntries(
+      floor.state.layout.stores.map(({ id }, i, { length }) => [
+        id,
+        length > 1 ? `Crate ${i + 1}` : "Crate",
+      ]),
+    ),
+    ...Object.fromEntries(
+      (lineDesign(designId)?.crates ?? []).map((c) => [c.store, c.name]),
+    ),
+  });
+
 export function openMachineService(
   connection: DbConnection,
   close: () => void,
@@ -303,20 +327,7 @@ export function openMachineService(
               (recipe && !orderLimit(floor, machine, id, isInventoryItem)),
           )
           .map((p) => (own ? madeIn(p, own.facility) : p));
-        line = createFloorLine(floor, {
-          ...Object.fromEntries(
-            floor.state.layout.machines.map((m) => [
-              m.id,
-              machineName(m.facility, m.size),
-            ]),
-          ),
-          ...Object.fromEntries(
-            (lineDesign(row.designId)?.crates ?? []).map((c) => [
-              c.store,
-              c.name,
-            ]),
-          ),
-        });
+        line = namedLine(floor, row);
       }
       const { powered, cooled, plants, tick, orders } = floor.state;
       const order = orders?.[machine];

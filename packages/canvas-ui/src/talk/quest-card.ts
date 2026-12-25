@@ -19,7 +19,19 @@ const TITLE = 21,
   STEP = 21,
   TILE = 46;
 
-/** What a quest pays: money, experience and items, in one row that wraps. Returns the height. */
+/** The first word that all items of a set share, when naming each of them would fill the card. */
+export function rewardSet(items: QuestReward["items"]) {
+  const [set] = items[0]?.definition.name.split(" ") ?? [];
+  return items.length > 3 &&
+    items.every(
+      ({ definition, count }) =>
+        count === 1 && definition.name.startsWith(`${set} `),
+    )
+    ? set
+    : undefined;
+}
+/** What a quest pays: money, experience and items, in one row that wraps. A set gets one name and
+ * a picture for each piece. Returns the height. */
 export function drawReward(
   ui: CanvasUI,
   r: Rect,
@@ -37,11 +49,21 @@ export function drawReward(
     x += w + 10;
     return at;
   };
+  const set = rewardSet(reward.items);
+  if (set) {
+    if (paint)
+      drawText(ui, `${nameText(set)} · ${reward.items.length} pieces`, x, y, {
+        size: 15,
+        width: r.w,
+      });
+    y += LINE + 5;
+  }
   for (const { definition, count } of reward.items) {
-    const w =
-        TILE +
-        12 +
-        Math.min(170, textWidth(ui, nameText(definition.name), 14) + 8),
+    const w = set
+        ? TILE
+        : TILE +
+          12 +
+          Math.min(170, textWidth(ui, nameText(definition.name), 14) + 8),
       at = next(w, TILE);
     if (!paint) continue;
     drawSurface(ui, { ...at, w, h: TILE }, { kind: "inset", cut: 6 });
@@ -51,6 +73,7 @@ export function drawReward(
       w: TILE - 6,
       h: TILE - 6,
     });
+    if (set) continue;
     drawText(
       ui,
       definition.name,

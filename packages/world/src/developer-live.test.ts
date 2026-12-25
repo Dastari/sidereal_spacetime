@@ -241,8 +241,19 @@ describe("ships", () => {
       id = made.id!;
     expect(db().gameShipAccess.shipId.find(id)).toBeFalsy();
     expect(shipMotionOf<any>(db(), id)).toMatchObject({ x: 3000, heading: 1 });
-    const moved = does({ do: "move", kind: "ship", id, to: at(3100, 0, 1) });
+    // The record of an ended long flight stays; only a running one is in the way.
+    const flight = {
+      ...{ shipId: id, systemId, characterId: "", connectionId: "" },
+      ...{ initialHeading: 0, goalX: undefined, goalY: undefined },
+      ...{ speed: 0, holdTicks: 0, reason: "" },
+    };
+    db().shipTransit.insert(flight);
+    const to = at(3100, 0, 1);
+    expect(refused({ do: "move", kind: "ship", id, to })).toMatch("travelling");
+    db().shipTransit.shipId.update({ ...flight, reason: "Arrived" });
+    const moved = does({ do: "move", kind: "ship", id, to });
     expect(moved.lines).toEqual(["Target moves 100 m"]);
+    db().shipTransit.shipId.delete(id);
     expect(moved.warnings).toEqual([]);
     undo(moved.operationId);
     expect(shipMotionOf<any>(db(), id)).toMatchObject({ x: 3000 });
@@ -316,7 +327,9 @@ describe("ships", () => {
           Object.entries(everything())
             .map(([n, rows]) => [n, rows.filter((r) => r.includes(id!))])
             .filter(
-              ([n, rows]) => rows!.length && !/lifecycle/i.test(n as string),
+              ([n, rows]) =>
+                // The mark counts on, so a ship that comes back never has an old number.
+                rows!.length && !/lifecycle|viewMark/i.test(n as string),
             ),
         );
     const before = own();
@@ -1046,7 +1059,7 @@ describe("apply published developer:vessel design to a live ship", () => {
         id: "tank-refuel-test",
         shipId: admin.shipId,
         capacityL: 100,
-        remainingL: 20,
+        remainingL: 5,
       });
       expect(refused(applyReq)).toMatch("fuel");
       db().shipPropellant.id.delete("tank-refuel-test");

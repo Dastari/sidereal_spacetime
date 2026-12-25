@@ -88,6 +88,11 @@ const goodsText = (bill: Bill) =>
     .join(" and ");
 /** What anything here is paid with. */
 const METALS = Object.keys(addBills(Object.values(BUILD_PRICES)));
+/** "16 iron, 4 copper": the button has no room for more. */
+const shortPrice = (bill: Bill) =>
+  goodsText(bill)
+    .replace(/ (ingot|cathode)s?/g, "")
+    .replace(" and ", ", ");
 const TOOLS: readonly BuildTool[] = [
   {
     id: "belt",
@@ -127,14 +132,14 @@ const TOOLS: readonly BuildTool[] = [
       BUILD_MACHINES.smelter.size,
     ),
     short: FACILITY_NAMES[BUILD_MACHINES.smelter.facility],
-    text: goodsText(BUILD_PRICES.smelter).replace(" and ", ", "),
+    text: shortPrice(BUILD_PRICES.smelter),
     icon: "smelter",
   },
   {
     id: "press",
     name: machineName(BUILD_MACHINES.press.facility, BUILD_MACHINES.press.size),
     short: FACILITY_NAMES[BUILD_MACHINES.press.facility],
-    text: goodsText(BUILD_PRICES.press).replace(" and ", ", "),
+    text: shortPrice(BUILD_PRICES.press),
     icon: "hammer",
   },
   {
@@ -144,7 +149,7 @@ const TOOLS: readonly BuildTool[] = [
       BUILD_MACHINES.refinery.size,
     ),
     short: FACILITY_NAMES[BUILD_MACHINES.refinery.facility],
-    text: goodsText(BUILD_PRICES.refinery).replace(" and ", ", "),
+    text: shortPrice(BUILD_PRICES.refinery),
     icon: "flask",
   },
   {
@@ -154,7 +159,7 @@ const TOOLS: readonly BuildTool[] = [
       BUILD_MACHINES.polymer.size,
     ),
     short: FACILITY_NAMES[BUILD_MACHINES.polymer.facility],
-    text: goodsText(BUILD_PRICES.polymer).replace(" and ", ", "),
+    text: shortPrice(BUILD_PRICES.polymer),
     icon: "layers",
   },
   {
@@ -164,7 +169,7 @@ const TOOLS: readonly BuildTool[] = [
       BUILD_MACHINES.fabricator.size,
     ),
     short: FACILITY_NAMES[BUILD_MACHINES.fabricator.facility],
-    text: goodsText(BUILD_PRICES.fabricator).replace(" and ", ", "),
+    text: shortPrice(BUILD_PRICES.fabricator),
     icon: "fabricator",
   },
   ...(["moduleFabricator", "heavyFabricator"] as const).map(
@@ -172,7 +177,7 @@ const TOOLS: readonly BuildTool[] = [
       id,
       name: machineName(BUILD_MACHINES[id].facility, BUILD_MACHINES[id].size),
       short: FACILITY_NAMES[BUILD_MACHINES[id].facility],
-      text: goodsText(BUILD_PRICES[id]).replace(" and ", ", "),
+      text: shortPrice(BUILD_PRICES[id]),
       icon: "fabricator",
     }),
   ),
@@ -183,7 +188,7 @@ const TOOLS: readonly BuildTool[] = [
       BUILD_MACHINES.composite.size,
     ),
     short: FACILITY_NAMES[BUILD_MACHINES.composite.facility],
-    text: goodsText(BUILD_PRICES.composite).replace(" and ", ", "),
+    text: shortPrice(BUILD_PRICES.composite),
     icon: "layers",
   },
   {
@@ -193,7 +198,7 @@ const TOOLS: readonly BuildTool[] = [
       BUILD_MACHINES.recycler.size,
     ),
     short: FACILITY_NAMES[BUILD_MACHINES.recycler.facility],
-    text: goodsText(BUILD_PRICES.recycler).replace(" and ", ", "),
+    text: shortPrice(BUILD_PRICES.recycler),
     icon: "recycle",
   },
   {
@@ -527,7 +532,7 @@ export function openBuildLineService(
       };
     if (tool === "ramp" || tool === "splitter" || tool === "merger")
       return { do: tool, x, y, level, turns };
-    const [fx, fy] = snapFixture(tool, turns, at);
+    const [fx, fy] = snapFixture(tool, turns, at, layout.bounds);
     return { do: tool, x: fx, y: fy, turns };
   }
   type Look = {
@@ -576,6 +581,7 @@ export function openBuildLineService(
         x: site.at[0],
         y: site.at[1],
         level: levelNow(),
+        closed: site.taken,
         add: only(
           good.layout,
           new Set([...good.added.map(({ id }) => id), ...good.changed]),
@@ -722,8 +728,10 @@ export function openBuildLineService(
                 status:
                   tool === "take"
                     ? "Choose a piece to take away"
-                    : "Choose a place on the grid",
-                tone: "idle",
+                    : hover
+                      ? "It fits here"
+                      : "Choose a place on the grid",
+                tone: hover && tool !== "take" ? "ok" : "idle",
               }
             : price.missing
               ? { status: `You need ${price.missing} more`, tone: "problem" }

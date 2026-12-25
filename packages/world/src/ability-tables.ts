@@ -95,3 +95,22 @@ export const engineVent = table(
   { name: "engine_vent" },
   { shipId: t.string().primaryKey(), untilMicros: t.u64() },
 );
+/** Private (#471): a medkit in the air. The spent unit comes back as `itemId` when nobody catches it. */
+export const medkitFlight = table(
+  { name: "medkit_flight" },
+  {
+    /** Who threw it. The wait of the skill is longer than any flight. */
+    characterId: t.string().primaryKey(),
+    targetId: t.string(),
+    definitionId: t.string(),
+    landsMicros: t.u64(),
+    /** Where it lands, on the deck of a ship or station. Empty in space, where it flies to the person. */
+    frameId: t.string(),
+    deckId: t.string(),
+    localX: t.f64(),
+    localY: t.f64(),
+    /** The item that would lie there and its ground placement; empty when none can be left. */
+    itemId: t.string(),
+    placementId: t.string(),
+  },
+);

@@ -10,6 +10,7 @@ import {
   MAP_WORKSPACE,
   type AsteroidField,
 } from "@sidereal/content/system-map";
+import { isMassive } from "@sidereal/sim/rock-carving";
 import { constructionHash } from "@sidereal/sim/construction-transactions";
 import { fieldRocksInCell } from "@sidereal/sim/asteroid-fields";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
@@ -590,7 +591,7 @@ test("supercruise finds every massive rock on its way, and never looks in a fiel
     far = Math.hypot(to.x - from.x, to.y - from.y),
     ids = new Set(found.map(({ id }) => id));
   expect(found.length).toBeGreaterThan(0);
-  expect(found.every(({ radius }) => radius >= 60)).toBe(true);
+  expect(found.every(({ radius }) => isMassive(radius))).toBe(true);
   // The same way in short pieces misses nothing either.
   for (let i = 0; i < 20; i++) {
     const at = (n: number) => ({

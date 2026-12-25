@@ -52,8 +52,10 @@ export function rockKind(seed: number) {
   const kind = Math.imul(seed ^ (seed >>> 16), 0x9e3779b1) >>> 29;
   return { seed: kind, shape: SHAPES[kind]! };
 }
-/** Columns along one side of a rock that is near. */
-export const rockResolution = (radiusM: number) => (radiusM < 8 ? 20 : 32);
+/** Columns along one side of a rock that is near. From 30 m on it is carved, in cells of 2.5 m
+ * (`rock-carving.ts`). */
+export const rockResolution = (radiusM: number) =>
+  radiusM < 8 ? 20 : radiusM < 30 ? 32 : 2 * Math.round(radiusM / 2.5);
 
 export interface RockGrid {
   readonly n: number;
@@ -82,7 +84,7 @@ export function rockGrid(seed: number, radiusM: number): RockGrid {
 
 const DIGITS =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-/** Six cells in a letter: 172 letters for the largest rock that breaks. */
+/** Six cells in a letter: 171 letters for a rock that breaks, 267 for one of 100 m that is carved. */
 export function packCells(left: Uint8Array): string {
   let out = "";
   for (let k = 0; k < left.length; k += 6) {
@@ -112,19 +114,35 @@ export interface Spot {
   y: number;
 }
 
-/** The first cell on the way from `from` to `to`, or the nearest one if the line meets none. */
-export function firstCell(left: Uint8Array, n: number, from: Spot, to: Spot) {
+/** The first cell on a straight line, which may go on by `past` behind its end. -1 for none. */
+export function cellOnLine(
+  left: Uint8Array,
+  n: number,
+  from: Spot,
+  to: Spot,
+  past = 0,
+) {
   const dx = to.x - from.x,
     dy = to.y - from.y,
     far = Math.hypot(dx, dy),
-    // On past the middle: a hollow rock may have its rest behind it.
-    steps = Math.ceil(((far + 1) * n) / 2) * 3;
+    // Only the part of the line that lies over the grid.
+    middle = far && -(from.x * dx + from.y * dy) / far,
+    begin = Math.max(0, middle - 1.5),
+    end = Math.min(far + past, middle + 1.5),
+    steps = Math.ceil(((end - begin) * n) / 2) * 4;
   for (let i = 0; far && i <= steps; i++) {
-    const t = ((i / steps) * (far + 1)) / far,
+    const t = (begin + ((end - begin) * i) / (steps || 1)) / far,
       a = Math.floor(((from.x + dx * t + 1) * n) / 2),
       b = Math.floor(((from.y + dy * t + 1) * n) / 2);
     if (a >= 0 && a < n && b >= 0 && b < n && left[b * n + a]) return b * n + a;
   }
+  return -1;
+}
+/** The first cell on the way from `from` to `to`, or the nearest one if the line meets none. */
+export function firstCell(left: Uint8Array, n: number, from: Spot, to: Spot) {
+  // On past the middle: a hollow rock may have its rest behind it.
+  const hit = cellOnLine(left, n, from, to, 1);
+  if (hit >= 0) return hit;
   let best = -1,
     least = Infinity;
   for (let k = 0; k < left.length; k++) {

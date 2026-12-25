@@ -8,6 +8,7 @@
  * that does not). A ship without the small rows, such as one from before them, has its figures in
  * the wide rows; the first write copies them.
  */
+import { noteShipParts, shipParts, updatePart } from "./ship-parts-kept";
 import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import type world from "./index";
@@ -259,7 +260,9 @@ export function devicesOf(
   db: ReadDb & { shipPowerDevice: List<Device> },
   shipId: string,
 ): Device[] {
-  const rows = [...db.shipPowerDevice.by_ship.filter(shipId)],
+  const rows = shipParts(db, shipId, "shipPowerDevice", () =>
+      db.shipPowerDevice.by_ship.filter(shipId),
+    ),
     now = byId(
       orderOf(db, shipId)?.stores,
       db.shipCharge?.shipId.find(shipId)?.energyJ,
@@ -616,7 +619,7 @@ export function settleCharge(
   if (!db.shipCharge?.shipId.find(shipId)) return;
   for (const now of devicesOf(db, shipId)) {
     if (db.shipPowerDevice.id.find(now.id)!.energyJ !== now.energyJ)
-      db.shipPowerDevice.id.update(now);
+      updatePart(db, "shipPowerDevice", now);
   }
   db.shipCharge.shipId.delete(shipId);
 }
@@ -625,6 +628,7 @@ export function settleShip(
   db: RunningDb & Pick<Db, "shipPowerState">,
   shipId: string,
 ) {
+  noteShipParts(db, shipId);
   settleCharge(db, shipId);
   const row = runRowOf(db, shipId);
   if (!row) return;

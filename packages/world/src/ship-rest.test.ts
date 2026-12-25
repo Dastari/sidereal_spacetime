@@ -239,7 +239,7 @@ describe("resting ship world step (#943)", () => {
     expect(shipRestOf(w.harness.db, shipId)?.flight).toBe(true);
     expect(shipRestOf(w.harness.db, shipId)?.air).toBe(true);
 
-    // 1) Compact shipRun fuel change wakes power; at a service station it stays awake until refilled.
+    // 1) Compact shipRun fuel change wakes power.
     const tanks = tanksOf(w.harness.db, shipId);
     expect(tanks.length).toBeGreaterThan(0);
     const fullL = tanks[0]!.capacityL;
@@ -251,9 +251,9 @@ describe("resting ship world step (#943)", () => {
       ),
     );
     expect(shipRestOf(w.harness.db, shipId)?.power ?? false).toBe(false);
-    // Refills 10% per second (20 ticks) at the starter service station, then settles back to rest.
+    // Only the first tenth is free at the starter service station (#1439): it settles back to rest unfilled.
     w.stepWorldTicks(25);
-    expect(tanksOf(w.harness.db, shipId)[0]!.remainingL).toBe(fullL);
+    expect(tanksOf(w.harness.db, shipId)[0]!.remainingL).toBe(fullL - 1);
     expect(shipRestOf(w.harness.db, shipId)?.power).toBe(true);
 
     // 2) Jump drive config/charging wakes power and prevents rest while charging.

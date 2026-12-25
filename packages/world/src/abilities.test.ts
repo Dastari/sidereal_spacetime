@@ -27,6 +27,7 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { settleCharge } from "./ship-running";
 import { currentShipPower } from "./ship-power";
 import { answer } from "./view-scenario-test-support";
+import { updatePart } from "./ship-parts-kept";
 
 /** The module remembers compiled ships by id, across test worlds. */
 let worlds = 0;
@@ -249,7 +250,7 @@ test("Cover Me takes half of what hits the nearest person, for three people once
   expect(p.healthOf(near)).toBeCloseTo(20, 5);
 });
 
-test("Throw Medkit heals the nearest hurt person and spends one medkit", () => {
+test("Throw Medkit heals the nearest hurt person when it lands, and lies on the deck when they ran", () => {
   const p = world("patch-up", "throw-medkit");
   const kits = () =>
     [...p.db.inventoryItem.by_character.filter(p.me)]
@@ -274,14 +275,41 @@ test("Throw Medkit heals the nearest hurt person and spends one medkit", () => {
   p.learn("throw-medkit+");
   expect(p.use("throw-medkit")).toBe("");
   expect(kits()).toBe(had - 1);
+  expect(p.healthOf(hurt)).toBe(10);
+  p.seconds(0.5);
   const healed = p.healthOf(hurt) - 10;
   expect(healed).toBeGreaterThan(20);
   expect(p.vitals().health - 50).toBeCloseTo(
     Math.min(50, healed * ABILITY_RULES.throwSelf),
-    5,
+    // Both also recover a little by themselves.
+    0,
   );
   expect(p.use("throw-medkit")).toMatch(/again in \d+ s$/);
   expect(kits()).toBe(had - 1);
+
+  // Somebody who is gone when it lands gets nothing, and the medkit is still there.
+  const one = mine[0]!;
+  p.operator((ctx) => {
+    for (const row of [...ctx.db.abilityWait.iter()])
+      ctx.db.abilityWait.key.delete(row.key);
+    ctx.db.medkitWait.characterId.delete(p.me);
+    if (!ctx.db.inventoryItem.id.find(one.id)) ctx.db.inventoryItem.insert(one);
+    const row = ctx.db.characterVitals.characterId.find(hurt);
+    ctx.db.characterVitals.characterId.update({ ...row, health: 10 });
+  });
+  expect(p.use("throw-medkit")).toBe("");
+  p.operator((ctx) => {
+    const body = ctx.db.character.id.find(hurt);
+    saveCharacter(ctx, {
+      ...body,
+      localX: body.localX + ABILITY_RULES.catchM + 0.5,
+    });
+  });
+  p.seconds(0.5);
+  expect(p.healthOf(hurt)).toBeLessThan(15);
+  expect(p.see("ownGroundItems")).toMatchObject([
+    { definitionId: one.definitionId, quantity: 1, reachable: true },
+  ]);
 });
 
 test("Strip It turns gear out of the bag into some of its material, once", () => {
@@ -547,7 +575,7 @@ test("A pushed reactor gives more power and a pushed engine more thrust", () => 
           });
         }
         for (const d of [...ctx.db.shipPowerDevice.by_ship.filter(p.shipId)])
-          ctx.db.shipPowerDevice.id.update({
+          updatePart(ctx.db, "shipPowerDevice", {
             ...d,
             energyJ: 0,
             running: d.mountId === "mount:reactor-2",

@@ -3,6 +3,7 @@ import * as worldModule from "./index";
 import { pilotedShip } from "./pilot-test-support";
 import { AUTOPILOT } from "./ship-autopilot";
 import { settleShip } from "./ship-running";
+import { updatePart } from "./ship-parts-kept";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -74,7 +75,7 @@ test("a hand on the controls takes over, and lost power ends it", () => {
     for (const device of [
       ...ctx.db.shipPowerDevice.by_ship.filter(ship.shipId),
     ]) {
-      ctx.db.shipPowerDevice.id.update({ ...device, energyJ: 0 });
+      updatePart(ctx.db, "shipPowerDevice", { ...device, energyJ: 0 });
       ctx.db.shipDeviceSwitch.insert({
         ...{ deviceId: device.id, shipId: ship.shipId },
         ...{ enabled: false, revision: 1n },

@@ -104,7 +104,9 @@ export function createMining(scene: Scene, changed: () => void) {
         (kind, { body, mineral }) => {
           if (plain) return;
           const look = oreLook(mineral),
-            hit = contacts.get(body.id);
+            hit = contacts.get(
+              state.beams.find(({ rockId }) => rockId === body.id)?.id ?? "",
+            );
           to.set(hit?.x ?? body.x, hit?.y ?? body.height, hit?.z ?? -body.y);
           away.set(to.x - body.x, 0, to.z + body.y).normalize();
           if (kind === "cut") {
@@ -156,11 +158,17 @@ export function createMining(scene: Scene, changed: () => void) {
             tool.muzzle.z - origin.y,
           );
         else from.set(beam.from.x, 2, -beam.from.y);
-        let hit = contacts.get(beam.rockId);
+        let hit = contacts.get(beam.id);
         if (!hit || time - hit.at > 0.08) {
           const local = rocks.contact(beam.rockId, { x: from.x, y: -from.z });
           let x: number, y: number;
-          if (local && body) ({ x, y } = outOf(body, local.x, local.y));
+          const edge = rocks.meets(
+            beam.rockId,
+            { x: from.x, y: -from.z },
+            beam.rock,
+          );
+          if (edge) ({ x, y } = edge);
+          else if (local && body) ({ x, y } = outOf(body, local.x, local.y));
           else {
             const dx = from.x - beam.rock.x,
               dy = -from.z - beam.rock.y,
@@ -169,11 +177,11 @@ export function createMining(scene: Scene, changed: () => void) {
             y = beam.rock.y + dy * k;
           }
           contacts.set(
-            beam.rockId,
+            beam.id,
             (hit = {
               at: time,
               x,
-              y: (body?.height ?? 0) + 0.12 * (body?.radius ?? 3),
+              y: (body?.height ?? 0) + (edge ? 1 : 0.12 * (body?.radius ?? 3)),
               z: -y,
             }),
           );
@@ -185,7 +193,7 @@ export function createMining(scene: Scene, changed: () => void) {
           from,
           to,
           laserSize(tool?.component ?? ""),
-          oreLook(rocks.rock(beam.rockId)?.mineral),
+          oreLook(rocks.oreAt(beam.rockId, beam.rock)),
           dt,
         );
       });
