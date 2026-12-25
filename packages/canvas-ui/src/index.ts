@@ -859,7 +859,7 @@ export function createGameUI(
       s.bank !== intent.bank ||
       s.unlimited ||
       s.stationId !== intent.stationId ||
-      s.price !== intent.expectedPrice ||
+      s.quote !== intent.expectedPrice ||
       s.credits < BigInt(s.price)
     )
       return;
