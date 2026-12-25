@@ -98,7 +98,7 @@ export function pirateNotice(
         lines: [
           "A pirate shoots at it.",
           db.visibleShipMotion.shipId.find(row.shipId)
-            ? `The pirate: ${place[0]}`
+            ? `The pirate is ${place[0]![0]!.toLowerCase()}${place[0]!.slice(1)}`
             : "Your scanners may show you where.",
         ],
       };

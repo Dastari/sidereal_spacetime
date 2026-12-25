@@ -47,6 +47,7 @@ export interface ShipTroubleState {
   readonly ended?: { at: number; text: string; good: boolean };
 }
 
+export const SHIP_TROUBLE_W = 330;
 const HEAD = 32,
   ROW = 44,
   WORK = 52,
@@ -100,7 +101,7 @@ export function drawShipTrouble(
       : undefined;
   const top = state.work || ended;
   if (!top && !state.items.length) return;
-  const w = Math.min(330, area.w),
+  const w = Math.min(SHIP_TROUBLE_W, area.w),
     head = state.items.length ? HEAD : 8,
     drones = state.items.length ? state.drones : undefined,
     said = drones ? droneLines(ui, drones, w) : [],

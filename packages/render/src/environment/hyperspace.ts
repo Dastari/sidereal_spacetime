@@ -7,6 +7,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { setMeshRole } from "../mesh-roles";
+import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import type { WallLight } from "./jump-light";
 import { jumpLook, type JumpColour, type JumpMoment } from "./jump-look";
 import { noise, skyPlates, skyVertex } from "./shaders";
@@ -245,7 +246,8 @@ export interface JumpSkyState {
 }
 const NO_JUMP: JumpSkyState = { covers: false, bodies: 1, building: false };
 
-/** Built with the first jump. Outside a jump the ordinary sky is drawn and this costs nothing. */
+/** Built on the way to a gate or while a drive charges, at the latest with the first jump. Outside a jump the
+ * ordinary sky is drawn and this costs nothing. */
 export function createJumpSky(
   scene: Scene,
   sky: Mesh,
@@ -345,6 +347,20 @@ export function createJumpSky(
   return {
     get material() {
       return material;
+    },
+    /** One of the two skies at a time, so that the page never waits for both. True when nothing is left. */
+    prepare(): boolean {
+      // Which sky picture there is belongs to the shader: wait for it.
+      if (!material && pictures.cube && !pictures.cube()) return false;
+      material ??= build();
+      if (!material.isReady(sky)) return false;
+      if (!sheet) {
+        sheet = buildSheet();
+        return false;
+      }
+      if (!sheet.material.isReady(sheet.mesh)) return false;
+      enqueueWebGPUPipelinePrewarm(scene, sheet.mesh, "scene");
+      return true;
     },
     update(
       moment: JumpMoment | undefined,

@@ -202,8 +202,17 @@ test("an armed pilot with Umbrella asks the nearest pilot by itself, once in a w
   expect(accept(other.id)).toBe("This offer is over");
   expect(accept(mate.id)).toBe("");
   expect(p.seenBy(mate.id, "visibleSkillPacts")).toMatchObject([
-    { kind: "umbrella", lead: false, name: "Skilled" },
+    { kind: "umbrella", lead: false, name: "Skilled", note: "" },
   ]);
+  // Firing by hand turns the guns off: the two still belong together, but nobody is told of cover.
+  p.call((ctx) =>
+    worldModule.setShipDefense(ctx, { shipId: p.shipId, enabled: false }),
+  );
+  for (const pacts of [
+    p.see("visibleSkillPacts"),
+    p.seenBy(mate.id, "visibleSkillPacts"),
+  ])
+    expect(pacts).toMatchObject([{ note: "off" }]);
   // They part: the cover ends, and the next question waits its time.
   p.place(mate.shipId, 5_000, 5_000);
   p.place(other.shipId, 9_000, 5_000);
@@ -321,4 +330,12 @@ test("a convoy jumps together at the pace of the slowest ship, and only those wh
     "opening",
     "opening",
   ]);
+  // Both come out beside each other, also the second one.
+  for (let i = 0; i < 40 && drive(p.shipId).phase !== "cooldown"; i++)
+    p.seconds(1);
+  const [a, b] = [p.shipId, mate.shipId].map((id) =>
+    p.db.shipWorldMotion.shipId.find(id),
+  );
+  expect(Math.hypot(a.x - from.x, a.y - from.y)).toBeGreaterThan(60_000);
+  expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(200);
 });

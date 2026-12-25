@@ -1,5 +1,7 @@
 import { crewPublicAssets } from "../../scripts/crew-public-assets";
+import { firstScreen } from "../../scripts/first-screen";
 import { listGameFiles } from "../../scripts/game-files";
+import { laterParts } from "../../scripts/later-parts";
 import { leanCatalogues } from "../../scripts/lean-catalogues";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
@@ -30,6 +32,8 @@ export default defineConfig({
     react(),
     crewPublicAssets(),
     leanCatalogues(),
+    firstScreen(),
+    laterParts(),
     listGameFiles([
       "/apps/client/src/game-root.ts",
       "/packages/render/src/index.ts",
