@@ -9,6 +9,8 @@ import {
   type PadWorld,
 } from "./gamepad";
 import type { ActionId } from "./input/actions";
+import { createPadPointer } from "./input/pad-pointer";
+import { holdPointer } from "./canvas-overlay";
 import {
   arrowDirection,
   nextInDirection,
@@ -1061,6 +1063,9 @@ export class CanvasUI {
   /** World-editing tools can keep exclusive keyboard focus while leaving
    * uncovered scene pixels available for picking and camera gestures. */
   allowScenePointer = false;
+  /** True for a whole screen that is worked with a pointer. */
+  padPoints?: () => boolean;
+  private readonly padPointer: ReturnType<typeof createPadPointer>;
   /** Only these editor shortcuts may reach the canvas host during this frame. */
   sceneKeyCodes?: ReadonlySet<string>;
   private active?: {
@@ -1207,6 +1212,7 @@ export class CanvasUI {
       this.rasterFrame = requestAnimationFrame(paint);
     }
     this.ctx = this.texture.getContext() as CanvasRenderingContext2D;
+    this.padPointer = createPadPointer(this);
     canvas.addEventListener("pointerdown", this.down, true);
     canvas.addEventListener("pointermove", this.move, true);
     canvas.addEventListener("pointerup", this.up, true);
@@ -1222,7 +1228,16 @@ export class CanvasUI {
     )
       this.controller = createPadInput((c) => this.padCommand(c), {
         world: () => this.padWorld,
+        enabled: () => !canvas.closest("[inert]"),
         scroll: (dy) => this.padScroll(dy),
+        pointer: () =>
+          !this.dialog &&
+          !this.picker &&
+          !this.actionMenu &&
+          !this.topOverlay() &&
+          (this.allowScenePointer || this.padPoints?.())
+            ? this.padPointer
+            : undefined,
       });
     window.addEventListener("keydown", this.key, true);
     window.addEventListener("blur", this.blur);
@@ -1285,7 +1300,8 @@ export class CanvasUI {
   }
   private down = (e: PointerEvent) => {
     this.textInput?.countPress();
-    this.inputModality = "pointer";
+    // The controller's own pointer is not a mouse in the player's hand.
+    this.inputModality = e.isTrusted === false ? "gamepad" : "pointer";
     this.pointerType =
       e.pointerType === "touch" || e.pointerType === "pen"
         ? e.pointerType
@@ -1395,7 +1411,7 @@ export class CanvasUI {
         startY: this.pointer.y,
         id: e.pointerId,
       };
-      this.canvas.setPointerCapture(e.pointerId);
+      holdPointer(this.canvas, e.pointerId);
       if (hit.change) this.setSlider(hit, this.pointer.x);
     }
     this.textInput?.sync();
@@ -2086,6 +2102,7 @@ export class CanvasUI {
     this.paintOverlays();
     if (this.picker) this.paintPicker();
     if (this.dialog) this.paintDialog();
+    this.padPointer?.draw();
     this.textInput?.sync();
     const focused = this.hits.find((h) => h.id === this.focus);
     let nextAriaLabel = this.defaultLabel;

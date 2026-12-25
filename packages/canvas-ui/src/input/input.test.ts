@@ -3,6 +3,7 @@ import { ACTION_IDS, actionRow, type Situation } from "./actions";
 import { CONTROLS_STORE, createBindings } from "./bindings";
 import { createPlayerControls, type ActionPress } from "./controls";
 import { nextInDirection } from "./focus-direction";
+import { createPadPointer } from "./pad-pointer";
 import { touchLayout } from "./touch-controls";
 
 afterEach(() => vi.restoreAllMocks());
@@ -182,4 +183,51 @@ it.each([
       }
       expect(buttons.length).toBeGreaterThan(3);
     }
+});
+
+it("points into a room with the right stick and presses with the trigger", () => {
+  class Sent {
+    constructor(
+      readonly type: string,
+      init: object,
+    ) {
+      Object.assign(this, init);
+    }
+  }
+  for (const name of ["PointerEvent", "KeyboardEvent", "WheelEvent"])
+    vi.stubGlobal(name, Sent);
+  const sent: { type: string; clientX: number; code?: string }[] = [];
+  const pointer = createPadPointer({
+    canvas: {
+      getBoundingClientRect: () => ({
+        left: 0,
+        top: 0,
+        width: 800,
+        height: 600,
+      }),
+      dispatchEvent: (e: never) => sent.push(e),
+    } as unknown as HTMLCanvasElement,
+    ctx: {} as never,
+    scale: 1,
+    invalidate() {},
+  });
+  // The trigger that opened this place must be let go first.
+  pointer.read(pad([7]), 0);
+  expect(sent).toEqual([]);
+  pointer.read(pad(), 16);
+  pointer.read(pad([], [0, 0, 1, 0]), 32);
+  expect(sent.map((e) => e.type)).toEqual(["pointermove"]);
+  expect(sent[0].clientX).toBeGreaterThan(400);
+  // The rest of the reading still belongs to the windows.
+  expect(pointer.read(pad([7, 9]), 48).buttons[9].pressed).toBe(true);
+  pointer.read(pad([2]), 64);
+  pointer.leave();
+  expect(sent.slice(1).map((e) => e.code ?? e.type)).toEqual([
+    "pointermove",
+    "pointerdown",
+    "pointerup",
+    "KeyR",
+    "KeyR",
+  ]);
+  vi.unstubAllGlobals();
 });

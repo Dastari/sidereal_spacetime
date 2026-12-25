@@ -34,6 +34,7 @@ import {
   furnishingRequest,
   type FurnishingRequest,
 } from "./furnishing-command";
+import { holdPointer } from "@sidereal/canvas-ui/canvas-overlay";
 import type { ObjectPlacementState } from "@sidereal/canvas-ui";
 export interface FurnishingPlacementView {
   previewFurnishing(
@@ -382,7 +383,7 @@ export function FurnishingPlacement({
         moved: false,
         start: [e.clientX, e.clientY],
       };
-      canvas.setPointerCapture(e.pointerId);
+      holdPointer(canvas, e.pointerId);
     };
     const move = (e: PointerEvent) => {
       const drag = grab.current;

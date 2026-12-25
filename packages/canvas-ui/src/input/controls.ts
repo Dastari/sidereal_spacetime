@@ -201,8 +201,9 @@ export function createPlayerControls(
     },
     isHeld: (id: ActionId) =>
       [...held.values()].some((ids) => ids.includes(id)),
-    keyDown(code: string, repeat: boolean) {
-      use("keyboard");
+    /** `own` is false for a key that a controller stands in for. */
+    keyDown(code: string, repeat: boolean, own = true) {
+      if (own) use("keyboard");
       if (repeat) {
         // A key held through a window that has closed counts from here on.
         const ids =
@@ -369,11 +370,12 @@ export function listenToKeyboard(
     // The browser's own chords stay with the browser.
     if ((e.ctrlKey || e.metaKey || e.altKey) && !/^(Control|Alt)/.test(e.code))
       return;
-    if (controls.keyDown(e.code, e.repeat)) e.preventDefault();
+    if (controls.keyDown(e.code, e.repeat, e.isTrusted)) e.preventDefault();
   };
   const up = (e: KeyboardEvent) => controls.keyUp(e.code);
   const mouse = (e: PointerEvent) => {
-    if (e.pointerType === "touch") return;
+    // A controller moves a pointer too, where a player builds.
+    if (e.pointerType === "touch" || !e.isTrusted) return;
     if (e.type === "pointerdown" || Math.hypot(e.movementX, e.movementY) > 3)
       controls.use("keyboard");
   };

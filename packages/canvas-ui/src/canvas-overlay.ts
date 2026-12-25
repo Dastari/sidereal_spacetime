@@ -22,3 +22,13 @@ export function mountCanvasOverlay(label: string, covered?: HTMLCanvasElement) {
     },
   };
 }
+
+/** Follow a pointer outside the canvas. A browser refuses for a pointer it does
+ * not know, such as the controller's, and then nothing is lost. */
+export function holdPointer(element: Element, pointerId: number) {
+  try {
+    element.setPointerCapture(pointerId);
+  } catch {
+    // The controller's pointer never leaves the canvas.
+  }
+}
