@@ -15,7 +15,7 @@ export const SEAT_ATTEMPTS = 8;
 /**
  * Seat entry is a discrete request. Keeps its original CAS and operation id, and repeats it only
  * while the server says that its power solve is too old. `powered` is asked before each repeat.
- * Only a seated pilot sees the solve tick, so this waits by time.
+ * Nobody is sent the time of every solve, so this waits by time.
  */
 export async function enterOnFreshPower(
   enter: () => Promise<unknown>,

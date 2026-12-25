@@ -90,20 +90,54 @@ test("all pilot() helm commands report stale power instead of lost pilot control
 
   // Every change of the controls asks this check: it reads the long ship document once (#616).
   let read = 0;
-  expect(
-    call(session.auth, (ctx) => {
-      const { constructionInstance } = ctx.db,
-        find = (id: string) => (read++, constructionInstance.id.find(id)),
-        db = Object.create(ctx.db, {
-          constructionInstance: { value: { id: { find } } },
-        });
-      const counted = new Proxy(ctx, {
-        get: (target, key) => (key === "db" ? db : target[key]),
+  const counting = (act: (ctx: any) => void) => (ctx: any) => {
+    const { constructionInstance } = ctx.db,
+      find = (id: string) => (read++, constructionInstance.id.find(id)),
+      db = Object.create(ctx.db, {
+        constructionInstance: { value: { id: { find } } },
       });
-      expect(canRecordConstructionPilot(counted, me.characterId)).toBe(true);
-    }),
+    act(
+      new Proxy(ctx, {
+        get: (target, key) => (key === "db" ? db : target[key]),
+      }),
+    );
+  };
+  expect(
+    call(
+      session.auth,
+      counting((ctx) =>
+        expect(canRecordConstructionPilot(ctx, me.characterId)).toBe(true),
+      ),
+    ),
   ).toBe("");
   expect(read).toBe(1);
+
+  // Steering that only repeats the controls takes the answer of the last world step instead, also
+  // of one that is a little late. A change, or a step long ago, still gets the whole check.
+  let sequence = 0n;
+  const steer = (throttle: number) =>
+    call(
+      session.auth,
+      counting((ctx) =>
+        worldModule.setIntent(ctx, {
+          ...{ sequence: ++sequence, throttle },
+          ...{ turn: 0, dx: 0, dy: 0, sprint: false },
+        }),
+      ),
+    );
+  expect(steer(0.5)).toBe("");
+  w.stepWorldTicks(1);
+  read = 0;
+  expect(steer(0.5)).toBe("");
+  expect(read).toBe(0);
+  w.advanceMicros(120_000n);
+  expect(steer(0.5)).toBe("");
+  expect(steer(0.6)).toBe(STALE_SHIP_POWER_ERROR);
+  w.advanceMicros(100_000n);
+  expect(steer(0.5)).toBe(STALE_SHIP_POWER_ERROR);
+  w.stepWorldTicks(2);
+  expect(steer(0)).toBe("");
+  w.stepWorldTicks(1);
 
   // Simulate a late world step: advance wall clock 120 ms without running stepWorld.
   w.advanceMicros(120_000n);

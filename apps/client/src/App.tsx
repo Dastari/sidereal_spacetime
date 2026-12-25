@@ -7243,9 +7243,6 @@ export default function App({
             sprint: after > 0 && cruise.active,
           },
           true,
-          live.current.ship
-            ? c.db.ownShipPower.shipId.find(live.current.ship.id)?.tick
-            : undefined,
         );
         return;
       }
@@ -7282,9 +7279,6 @@ export default function App({
           sprint: seated ? cruise.active : intent.sprint,
         },
         seated,
-        seated && live.current.ship
-          ? c.db.ownShipPower.shipId.find(live.current.ship.id)?.tick
-          : undefined,
       );
     };
     const fireHelm = () => {
