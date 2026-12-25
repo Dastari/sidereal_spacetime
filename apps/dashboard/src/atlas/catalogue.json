@@ -25852,6 +25852,139 @@
     "icon": "/assets/crew/field-items-r001/icons/wrench.png"
   },
   {
+    "id": "crew/first-guns-r001/items/beam_rifle",
+    "name": "Beam rifle",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/beam_rifle.glb",
+    "triangles": 2860,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_b@orion",
+      "slot:glass@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ]
+  },
+  {
+    "id": "crew/first-guns-r001/items/compact_carbine",
+    "name": "Compact carbine",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/compact_carbine.glb",
+    "triangles": 2588,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ]
+  },
+  {
+    "id": "crew/first-guns-r001/items/heavy_gun",
+    "name": "Heavy gun",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/heavy_gun.glb",
+    "triangles": 1926,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ]
+  },
+  {
+    "id": "crew/first-guns-r001/items/pistol",
+    "name": "Pistol",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/pistol.glb",
+    "triangles": 1622,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ]
+  },
+  {
+    "id": "crew/first-guns-r001/items/rail_rifle",
+    "name": "Rail rifle",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/rail_rifle.glb",
+    "triangles": 2810,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_b@orion",
+      "slot:glass@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ]
+  },
+  {
+    "id": "crew/first-guns-r001/items/rifle",
+    "name": "Rifle",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/rifle.glb",
+    "triangles": 2666,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ]
+  },
+  {
+    "id": "crew/first-guns-r001/items/shotgun",
+    "name": "Shotgun",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/shotgun.glb",
+    "triangles": 2486,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ]
+  },
+  {
+    "id": "crew/first-guns-r001/items/smg",
+    "name": "Smg",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/smg.glb",
+    "triangles": 2388,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ]
+  },
+  {
     "id": "crew/gun-looks-r001/items/abutment_ballistic.mk1",
     "name": "Abutment ballistic · Mk 1",
     "group": "Equipment",
@@ -34250,7 +34383,7 @@
     "group": "Interiors",
     "category": "Conveyors",
     "path": "/assets/factory/conveyor/r003/stock-2.glb",
-    "triangles": 25465,
+    "triangles": 26145,
     "materials": ["stock"]
   },
   {
@@ -34283,31 +34416,6 @@
       "Output",
       "Oxide",
       "Plasma",
-      "Signal",
-      "Standby",
-      "Trim"
-    ]
-  },
-  {
-    "id": "factory/industry/r004/chemical_refinery/federation-md",
-    "name": "Chemical refinery · Medium · Orion Crest",
-    "group": "Interiors",
-    "category": "Factory machines",
-    "path": "/assets/factory/industry/r004/chemical_refinery/federation-md.glb",
-    "triangles": 5564,
-    "materials": [
-      "Active",
-      "Alarm",
-      "Brushed steel",
-      "Carbon",
-      "Copper",
-      "Enamel",
-      "Gunmetal",
-      "Hazard",
-      "Indigo",
-      "Marine",
-      "Output",
-      "Porcelain",
       "Signal",
       "Standby",
       "Trim"
@@ -34389,30 +34497,6 @@
     ]
   },
   {
-    "id": "factory/industry/r004/recycler/federation-md",
-    "name": "Recycler · Medium · Orion Crest",
-    "group": "Interiors",
-    "category": "Factory machines",
-    "path": "/assets/factory/industry/r004/recycler/federation-md.glb",
-    "triangles": 6334,
-    "materials": [
-      "Active",
-      "Alarm",
-      "Brushed steel",
-      "Carbon",
-      "Copper",
-      "Enamel",
-      "Gunmetal",
-      "Hazard",
-      "Indigo",
-      "Marine",
-      "Output",
-      "Signal",
-      "Standby",
-      "Trim"
-    ]
-  },
-  {
     "id": "factory/industry/r004/smelter/federation-md",
     "name": "Smelter · Medium · Orion Crest",
     "group": "Interiors",
@@ -34459,31 +34543,6 @@
       "Output",
       "Oxide",
       "Plasma",
-      "Signal",
-      "Standby",
-      "Trim"
-    ]
-  },
-  {
-    "id": "factory/industry/r005/chemical_refinery/federation-sm",
-    "name": "Chemical refinery · Small · Orion Crest",
-    "group": "Interiors",
-    "category": "Factory machines",
-    "path": "/assets/factory/industry/r005/chemical_refinery/federation-sm.glb",
-    "triangles": 5535,
-    "materials": [
-      "Active",
-      "Alarm",
-      "Brushed steel",
-      "Carbon",
-      "Copper",
-      "Enamel",
-      "Gunmetal",
-      "Hazard",
-      "Indigo",
-      "Marine",
-      "Output",
-      "Porcelain",
       "Signal",
       "Standby",
       "Trim"
@@ -34610,6 +34669,97 @@
       "Output",
       "Oxide",
       "Plasma",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
+    "id": "factory/industry/r006/chemical_refinery/federation-md",
+    "name": "Chemical refinery · Medium · Orion Crest",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r006/chemical_refinery/federation-md.glb",
+    "triangles": 4793,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Copper",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Marine",
+      "Output",
+      "Porcelain",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
+    "id": "factory/industry/r006/chemical_refinery/federation-sm",
+    "name": "Chemical refinery · Small · Orion Crest",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r006/chemical_refinery/federation-sm.glb",
+    "triangles": 3825,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Copper",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Marine",
+      "Output",
+      "Porcelain",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
+    "id": "factory/industry/r006/recycler/federation-md",
+    "name": "Recycler · Medium · Orion Crest",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r006/recycler/federation-md.glb",
+    "triangles": 5369,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Output",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
+    "id": "factory/industry/r006/recycler/federation-sm",
+    "name": "Recycler · Small · Orion Crest",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r006/recycler/federation-sm.glb",
+    "triangles": 4849,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Marine",
+      "Output",
       "Signal",
       "Standby",
       "Trim"
@@ -36231,6 +36381,74 @@
       "plate",
       "primary",
       "secondary",
+      "trim"
+    ]
+  },
+  {
+    "id": "ship-components/look-r001/module.drone-bay.lg",
+    "name": "Drone bay lg",
+    "group": "Ship systems",
+    "category": "Engines and radiators of today",
+    "path": "/assets/ship-components/look-r001/module.drone-bay.lg.glb",
+    "triangles": 2456,
+    "materials": [
+      "accent",
+      "dark",
+      "dark~hatchL0",
+      "dark~hatchL1",
+      "dark~hatchR0",
+      "dark~hatchR1",
+      "emit_a",
+      "emit_a~hatchL0",
+      "emit_a~hatchL1",
+      "emit_a~hatchR0",
+      "emit_a~hatchR1",
+      "emit_b",
+      "hazard",
+      "hazard~hatchL0",
+      "hazard~hatchL1",
+      "hazard~hatchR0",
+      "hazard~hatchR1",
+      "metal",
+      "primary",
+      "primary~hatchL0",
+      "primary~hatchL1",
+      "primary~hatchR0",
+      "primary~hatchR1",
+      "secondary",
+      "secondary~hatchL0",
+      "secondary~hatchL1",
+      "secondary~hatchR0",
+      "secondary~hatchR1",
+      "trim"
+    ]
+  },
+  {
+    "id": "ship-components/look-r001/module.drone-bay.md",
+    "name": "Drone bay md",
+    "group": "Ship systems",
+    "category": "Engines and radiators of today",
+    "path": "/assets/ship-components/look-r001/module.drone-bay.md.glb",
+    "triangles": 2174,
+    "materials": [
+      "accent",
+      "dark",
+      "dark~hatchL0",
+      "dark~hatchR0",
+      "emit_a",
+      "emit_a~hatchL0",
+      "emit_a~hatchR0",
+      "emit_b",
+      "hazard",
+      "hazard~hatchL0",
+      "hazard~hatchR0",
+      "metal",
+      "primary",
+      "primary~hatchL0",
+      "primary~hatchR0",
+      "secondary",
+      "secondary~hatchL0",
+      "secondary~hatchR0",
       "trim"
     ]
   },
@@ -48367,6 +48585,71 @@
     "piece": {
       "set": "drone",
       "id": "brute"
+    }
+  },
+  {
+    "path": "/assets/station/drones-r001/builder-common.glb",
+    "materials": [],
+    "id": "station/drones-r001/builder-common",
+    "name": "Builder common drone",
+    "group": "Equipment",
+    "category": "Guard drones",
+    "triangles": 4000,
+    "piece": {
+      "set": "drone",
+      "id": "builder-common"
+    }
+  },
+  {
+    "path": "/assets/station/drones-r001/builder-epic.glb",
+    "materials": [],
+    "id": "station/drones-r001/builder-epic",
+    "name": "Builder epic drone",
+    "group": "Equipment",
+    "category": "Guard drones",
+    "triangles": 7402,
+    "piece": {
+      "set": "drone",
+      "id": "builder-epic"
+    }
+  },
+  {
+    "path": "/assets/station/drones-r001/builder-legendary.glb",
+    "materials": [],
+    "id": "station/drones-r001/builder-legendary",
+    "name": "Builder legendary drone",
+    "group": "Equipment",
+    "category": "Guard drones",
+    "triangles": 8922,
+    "piece": {
+      "set": "drone",
+      "id": "builder-legendary"
+    }
+  },
+  {
+    "path": "/assets/station/drones-r001/builder-rare.glb",
+    "materials": [],
+    "id": "station/drones-r001/builder-rare",
+    "name": "Builder rare drone",
+    "group": "Equipment",
+    "category": "Guard drones",
+    "triangles": 6906,
+    "piece": {
+      "set": "drone",
+      "id": "builder-rare"
+    }
+  },
+  {
+    "path": "/assets/station/drones-r001/builder-uncommon.glb",
+    "materials": [],
+    "id": "station/drones-r001/builder-uncommon",
+    "name": "Builder uncommon drone",
+    "group": "Equipment",
+    "category": "Guard drones",
+    "triangles": 4488,
+    "piece": {
+      "set": "drone",
+      "id": "builder-uncommon"
     }
   },
   {

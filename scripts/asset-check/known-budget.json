@@ -119,6 +119,9 @@
   "factory/industry/r*/recycler/federation-md.glb": {
     "materials": 14
   },
+  "factory/industry/r*/recycler/federation-sm.glb": {
+    "materials": 12
+  },
   "factory/industry/r*/smelter/federation-md.glb": {
     "materials": 16
   },
