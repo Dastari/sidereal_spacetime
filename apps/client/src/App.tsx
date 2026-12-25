@@ -119,7 +119,7 @@ import {
 import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { useSharedWorldEntry } from "./use-shared-world-entry";
 import { remoteExhaustByShip, remoteRedlineShips } from "./remote-exhaust";
-import { createDeliveryShips } from "./delivery-ships";
+import { createDeliveryShips, keepStationTime } from "./delivery-ships";
 import {
   buildConstructionDoors,
   createModulePreloader,
@@ -5851,7 +5851,10 @@ export default function App({
         return r;
       },
       weaponAudio: worldSound.weaponEvent,
-      stationAudio: worldSound.stationMoment,
+      stationAudio: (moment) => {
+        keepStationTime(moment.now);
+        worldSound.stationMoment(moment);
+      },
       factoryAudio: worldSound.factoryMoment,
       bayAudio: worldSound.bayMoment,
       shipSystems:
