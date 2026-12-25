@@ -41,6 +41,7 @@ export interface LookShip extends Moving {
   readonly omega: number;
   readonly asset: string;
   readonly assetRevision: number;
+  readonly revision?: number;
 }
 export interface LookStation {
   readonly id: string;

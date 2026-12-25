@@ -68,7 +68,7 @@ export function createGameAudio() {
   function activeOverride() {
     return (
       previewMusicTrack ??
-      (state.scene === "menu" ? undefined : questMusicTrack)
+      (state.scene === "menu" || state.jump ? undefined : questMusicTrack)
     );
   }
   function syncMusicOverride() {
@@ -229,10 +229,13 @@ export function createGameAudio() {
     cameraAlpha: () => cameraAlpha,
     mountAudio,
     update(next: SoundState = menu) {
-      const wasMenu = state.scene === "menu";
+      const storyAllowed = state.scene !== "menu" && !state.jump;
       state = next;
       graph?.sound.update(next);
-      if (wasMenu !== (next.scene === "menu") && !previewMusicTrack)
+      if (
+        storyAllowed !== (next.scene !== "menu" && !next.jump) &&
+        !previewMusicTrack
+      )
         syncMusicOverride();
     },
   };
