@@ -244,6 +244,7 @@ import {
   type CombatHitFeedback,
   type BodyCompass,
   type StruckFeedback,
+  type ReloadState,
   type VitalsFeedback,
 } from "./combat-feedback";
 export { carriedRefills } from "./combat-feedback";
@@ -406,8 +407,9 @@ export type GameUIState = {
     energy: number;
     capacity: number;
     shotCost: number;
-    /** Second line: reloading, the weapon's mode, or "not yet usable" for held tools. */
+    /** Second line: the weapon's mode, or "not yet usable" for held tools. */
     note?: string;
+    reload?: ReloadState;
     /** The latest accepted shot's authoritative result (damage number feedback). */
     lastHit?: CombatHitFeedback;
   };
@@ -2507,8 +2509,9 @@ export function createGameUI(
     else if (showCombat && state.combat) {
       const r = weapon;
       const reading = combatSupplyLine(state.combat, state.inventory);
-      const waiting =
-        reading.empty || state.combat.note?.startsWith("Reloading");
+      const { waiting } = reading;
+      // The bar fills while the magazine goes in.
+      if (reading.reloading) ui.wake(50);
       drawPlate(ui, r, { passive: true });
       drawText(
         ui,
