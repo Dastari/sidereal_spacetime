@@ -1,0 +1,195 @@
+{
+  "version": 1,
+  "id": "3ad2d360-961a-5d83-8dd4-9ce340bca4be",
+  "name": "Acubens system",
+  "center": {
+    "x": 655000000,
+    "y": -459000000,
+    "height": -160
+  },
+  "primaryStarId": "a8c0cbf5-a9a7-59a3-91a4-46c6d1228570",
+  "feather": 1000000,
+  "radius": 40000000,
+  "backgroundId": "veil-expanse",
+  "bodies": [
+    {
+      "id": "668cd1e1-3225-508d-b66c-2f0d2b63e5ca",
+      "name": "Gregale",
+      "kind": "planet",
+      "parentId": "a8c0cbf5-a9a7-59a3-91a4-46c6d1228570",
+      "appearance": "ice-r026",
+      "seed": 117,
+      "radius": 38,
+      "x": 648427398,
+      "y": -446638734,
+      "height": -87
+    },
+    {
+      "id": "724402f6-3f4a-56a8-98ae-c7f3d013831d",
+      "name": "Alisio I",
+      "kind": "planet",
+      "parentId": "fedf9824-77b8-5159-a55d-c78a2ee4e336",
+      "appearance": "crystal-moon-1-r010",
+      "seed": 117,
+      "radius": 6,
+      "x": 673558554,
+      "y": -445910361,
+      "height": -55
+    },
+    {
+      "id": "a8c0cbf5-a9a7-59a3-91a4-46c6d1228570",
+      "name": "Acubens",
+      "kind": "star",
+      "parentId": null,
+      "appearance": "yellow-main-sequence-r013",
+      "seed": 3901,
+      "radius": 72,
+      "x": 655000000,
+      "y": -459000000,
+      "height": -160
+    },
+    {
+      "id": "b3183da3-6d64-5596-a0ef-5a99ca8feebc",
+      "name": "Halny",
+      "kind": "planet",
+      "parentId": "a8c0cbf5-a9a7-59a3-91a4-46c6d1228570",
+      "appearance": "volcanic-r023",
+      "seed": 117,
+      "radius": 24,
+      "x": 649361844,
+      "y": -461052121,
+      "height": -73
+    },
+    {
+      "id": "fe87ec21-94cf-5fec-8089-874a20044c77",
+      "name": "Gregale I",
+      "kind": "planet",
+      "parentId": "668cd1e1-3225-508d-b66c-2f0d2b63e5ca",
+      "appearance": "ice-moon-1-r002",
+      "seed": 117,
+      "radius": 7,
+      "x": 648699330,
+      "y": -446511930,
+      "height": -56
+    },
+    {
+      "id": "fedf9824-77b8-5159-a55d-c78a2ee4e336",
+      "name": "Alisio",
+      "kind": "planet",
+      "parentId": "a8c0cbf5-a9a7-59a3-91a4-46c6d1228570",
+      "appearance": "crystal-r013",
+      "seed": 117,
+      "radius": 32,
+      "x": 673840497,
+      "y": -445807742,
+      "height": -81
+    }
+  ],
+  "fields": [
+    {
+      "id": "gregale-ice",
+      "name": "Gregale ice rocks",
+      "shape": "ellipse",
+      "x": 648427458,
+      "y": -446637834,
+      "height": -70,
+      "width": 2600,
+      "length": 1800,
+      "depth": 36,
+      "vertices": [],
+      "density": 100,
+      "seed": 248,
+      "minRadius": 3,
+      "maxRadius": 13,
+      "resources": [],
+      "procedural": true,
+      "edgeFalloff": 0.1,
+      "sizeDistribution": "uniform",
+      "materials": [
+        {
+          "materialId": "water-ice",
+          "chancePct": 90,
+          "richness": {
+            "small": 80,
+            "medium": 180,
+            "large": 380
+          }
+        },
+        {
+          "materialId": "phase-quartz",
+          "chancePct": 40,
+          "richness": {
+            "small": 8,
+            "medium": 18,
+            "large": 36
+          }
+        }
+      ],
+      "dangerLevel": 60,
+      "policeLevel": 0
+    },
+    {
+      "id": "alisio-ice",
+      "name": "Alisio ice rocks",
+      "shape": "ellipse",
+      "x": 673840097,
+      "y": -445806642,
+      "height": -70,
+      "width": 2200,
+      "length": 1500,
+      "depth": 36,
+      "vertices": [],
+      "density": 100,
+      "seed": 1045,
+      "minRadius": 3,
+      "maxRadius": 13,
+      "resources": [],
+      "procedural": true,
+      "edgeFalloff": 0.1,
+      "sizeDistribution": "uniform",
+      "materials": [
+        {
+          "materialId": "water-ice",
+          "chancePct": 90,
+          "richness": {
+            "small": 80,
+            "medium": 180,
+            "large": 380
+          }
+        },
+        {
+          "materialId": "phase-quartz",
+          "chancePct": 40,
+          "richness": {
+            "small": 8,
+            "medium": 18,
+            "large": 36
+          }
+        }
+      ],
+      "dangerLevel": 60,
+      "policeLevel": 0
+    }
+  ],
+  "gates": [
+    {
+      "id": "gate-bosona-from-acubens",
+      "name": "Bosona Gate",
+      "x": 648427468,
+      "y": -446638924,
+      "heading": 0,
+      "look": "ring",
+      "destinationSystemId": "ad7bf00a-caa0-50ee-b307-332afaac71a1",
+      "destinationGateId": "gate-acubens-from-bosona"
+    }
+  ],
+  "depots": [
+    {
+      "id": "service:acubens-gate",
+      "name": "Acubens depot",
+      "x": 648427468,
+      "y": -446638924,
+      "radiusM": 250
+    }
+  ]
+}
