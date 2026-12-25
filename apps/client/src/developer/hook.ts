@@ -178,6 +178,7 @@ export function useDeveloperMode(door: DeveloperDoor) {
   useEffect(() => () => mode.current?.close(), []);
   return useMemo(
     () => ({
+      allowed,
       active,
       open,
       menu: allowed ? [{ id: "developer", label: "Developer mode" }] : [],

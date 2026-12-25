@@ -180,15 +180,19 @@ describe("lamps", () => {
     }
     expect(lampLevel("closed", 0, 3)).toBe(1);
   });
-  it("has a gate on every lane and hold rings from the plan", () => {
-    expect(laneGates(plan).map((g) => g.letter)).toEqual([
-      "A",
-      "F",
-      "S",
-      "S",
-      "F",
-    ]);
-    expect(laneGates(plan)[0]!.at).toEqual([-137, 186]);
+  it("has a unique non-overlapping gate on every lane and hold rings from the plan", () => {
+    const gates = laneGates(plan);
+    expect(gates.map((g) => g.letter)).toEqual(["A", "F1", "S1", "S2", "F2"]);
+    expect(new Set(gates.map((g) => g.letter)).size).toBe(gates.length);
+    for (let i = 0; i < gates.length; i++)
+      for (let j = i + 1; j < gates.length; j++) {
+        const a = gates[i]!,
+          b = gates[j]!;
+        expect(Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1])).toBeGreaterThan(
+          25,
+        );
+      }
+    expect(gates[0]!.at).toEqual([-137, 186]);
     expect(holdRings(plan, plan.lanes[1])[0]!.id).toBe("hold-freight");
   });
 });
@@ -212,6 +216,30 @@ describe("approach helper", () => {
       step: "gate",
       text: "Fly to Gate A.",
     });
+    expect(
+      approachAdvice(
+        plan,
+        { phase: "assigned", berthId: "ORE" },
+        fitOf("ORE"),
+        at(-600, 400),
+      ),
+    ).toMatchObject({ step: "gate", text: "Fly to Gate F1." });
+    expect(
+      approachAdvice(
+        plan,
+        { phase: "assigned", berthId: "REFIT" },
+        fitOf("REFIT"),
+        at(600, 400),
+      ),
+    ).toMatchObject({ step: "gate", text: "Fly to Gate S2." });
+    expect(
+      approachAdvice(
+        plan,
+        { phase: "assigned", berthId: "C1" },
+        fitOf("ORE"),
+        at(-600, 400),
+      ),
+    ).toMatchObject({ step: "gate", text: "Fly to Gate F2." });
     expect(step(at(-100, 188, { vx: 20 }))).toBe("lane");
     expect(step(at(-100, 188, { vx: 60 }))).toBe("slow");
     expect(step(at(fit.pose.x - 15, 180, { vx: 15 }))).toBe("slow");

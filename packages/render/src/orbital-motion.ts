@@ -21,7 +21,30 @@ function withinLocalRange(
   if (mesh.getTotalVertices() === 0 || mesh.parent !== parent) return true;
   const box = mesh.getBoundingInfo().boundingBox;
   Vector3.ClampToRef(center, box.minimum, box.maximum, scratchReactorClamp);
-  return Vector3.DistanceSquared(center, scratchReactorClamp) <= range * range;
+  const rangeSq = range * range;
+  if (Vector3.DistanceSquared(center, scratchReactorClamp) > rangeSq)
+    return false;
+  // Ship-wide deck batches span rooms on both sides of the reactor, so their
+  // whole AABB can cross the reactor even when no surface sits nearby. Verify
+  // actual vertex proximity once at load time to avoid false-positive spill.
+  const region = mesh.metadata?.authoredStudy?.receiverRegion as
+    string | undefined;
+  if (region?.startsWith("deck-")) {
+    const pos = mesh.getVerticesData("position");
+    if (pos) {
+      const cx = center.x,
+        cy = center.y,
+        cz = center.z;
+      for (let i = 0; i < pos.length; i += 3) {
+        const dx = pos[i] - cx,
+          dy = pos[i + 1] - cy,
+          dz = pos[i + 2] - cz;
+        if (dx * dx + dy * dy + dz * dz <= rangeSq) return true;
+      }
+      return false;
+    }
+  }
+  return true;
 }
 
 export type MachineryState =

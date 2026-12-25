@@ -49,7 +49,7 @@ function paintSignature(
   return JSON.stringify(
     spans.map((s) => [
       s.start,
-      s.name,
+      s.name.replace(/~[^~]+$/, ""),
       s.piece ?? "",
       s.finish ?? 0,
       s.colour.map((c) => Math.round(c * 1e4)),
@@ -78,7 +78,7 @@ interface Candidate {
 function extractCandidate(
   mesh: Mesh,
   parent: TransformNode,
-  scope: "ship" | "mount",
+  scope: "ship" | "mount" | ((x: number, z: number) => string | undefined),
   jointCounts: ReadonlyMap<string, number>,
 ): Candidate | undefined {
   if (
@@ -86,7 +86,6 @@ function extractCandidate(
     !mesh.getTotalVertices() ||
     !mesh.getTotalIndices() ||
     mesh.hasVertexAlpha ||
-    mesh.isVerticesDataPresent("uv") ||
     mesh.hasThinInstances
   )
     return;
@@ -173,9 +172,15 @@ function extractCandidate(
   }
 
   const index = Number(tag.match(/\d+$/)?.[0] ?? 0);
+  const scopeKey =
+    typeof scope === "function"
+      ? (scope(centre.x, centre.z) ?? `mount:${object}`)
+      : scope === "mount"
+        ? object
+        : "";
   const bucketKey = JSON.stringify([
     kind,
-    scope === "mount" ? object : "",
+    scopeKey,
     material.uniqueId,
     !!mesh.metadata?.sheltered,
     mesh.sideOrientation,
@@ -213,7 +218,7 @@ function extractCandidate(
 export function instanceRepeatedJoints(
   meshes: Mesh[],
   parent: TransformNode,
-  scope: "ship" | "mount",
+  scope: "ship" | "mount" | ((x: number, z: number) => string | undefined),
 ): number {
   const jointCounts = new Map<string, number>();
   for (const mesh of meshes) {
@@ -297,6 +302,7 @@ export function instanceRepeatedJoints(
         ...master.metadata,
         paintSpans: proto.paintSpans.map((s) => ({ ...s })),
         ...(proto.mesh.metadata?.sheltered ? { sheltered: true } : {}),
+        ...(scope !== "ship" ? { roomCullWhole: true } : {}),
         instancedJoints: slots,
         instancedJointMatrices: matrices,
         authoredStudy: {

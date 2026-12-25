@@ -39,6 +39,7 @@ import {
   wingToStation,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
+import { stationDeckFrame } from "@sidereal/sim/station-walk";
 import {
   berthBoardGapM,
   SHUTTLE_LABEL,
@@ -444,19 +445,39 @@ export function stationTips(
   }
   const under =
     input.sitting && stationSeatAt(station, spot.deck, spot.x, spot.y)?.piece;
+  const rackSight = {
+    stationId: spot.station.stationId,
+    frame: stationDeckFrame(
+      station,
+      spot.station.stationId,
+      spot.deck,
+      { doors: new Set() },
+      spot,
+    ),
+  };
   function read(thing: Thing): TipObject {
-    const { id, name, note, accent, seats, crates } = thing;
+    const { id, note, accent, seats, crates } = thing;
+    let { name } = thing;
     if (under && id === stationThingId("piece", under))
       return { ...ownSeatObject("seated", spot, id, name), accent };
     let { box } = thing,
       part = false;
     const offers: TipOffer[] = [];
     if (crates) {
-      // An island of lockers is four racks: the nearest is meant.
+      // An island of lockers is four racks: prefer one with clear sight, then nearest.
       const offer = crates
-        .map((crate) => ({ crate, offer: fixtureOffer(station, crate, spot) }))
-        .reduce((a, b) => (b.offer.distanceM < a.offer.distanceM ? b : a));
+        .map((crate) => ({
+          crate,
+          offer: fixtureOffer(station, crate, spot, rackSight),
+        }))
+        .reduce((a, b) => {
+          const aBlocked = !!a.offer.blocked,
+            bBlocked = !!b.offer.blocked;
+          if (aBlocked !== bBlocked) return bBlocked ? a : b;
+          return b.offer.distanceM < a.offer.distanceM ? b : a;
+        });
       offers.push(offer.offer);
+      if (offer.offer.run.kind === "fixture") name = offer.offer.run.action.label;
       if (crates.length > 1) {
         const { wing, at, half } = offer.crate,
           a = wingToStation(wing, [at[0] - half[0], at[1] - half[1]]),

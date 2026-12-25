@@ -137,14 +137,24 @@ export function airlockReadout({
     }
   }
   // Zero timestamps mark an unmeasured atmosphere default. Never pair
-  // nominal sea-level pressure with a cycling or evacuated chamber.
+  // a contradicting or stale pressure reading with a chamber state.
+  let lateReading = false;
   for (const row of atmosphere) {
     if (row.shipId !== shipId || row.compartmentId !== chamber.room) continue;
     if (row.updatedMicros === 0n) continue;
+    const contradictsVacuum =
+      status.phase === "Vacuum" && row.pressureKpa > 15;
+    const contradictsPressurised =
+      status.phase === "Pressurised" && row.pressureKpa < 50;
+    if (contradictsVacuum || contradictsPressurised) {
+      lateReading = true;
+      break;
+    }
     status.pressureKpa = row.pressureKpa;
     status.unsafe = !row.breathable;
     break;
   }
+  if (lateReading) status.readingNote = "Reading late";
   return status;
 }
 

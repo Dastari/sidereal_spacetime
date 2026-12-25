@@ -598,10 +598,10 @@ export function drawShipNavigation(
     },
     {
       id: "ship-supercruise",
-      key: "J",
+      key: "Q",
       label: state.transitSpeed === undefined ? "Transit" : "Drop",
       icon: "warp",
-      note: "Supercruise · A/D trim · J to drop",
+      note: "Supercruise · A/D trim · Q to drop",
       active: state.transitSpeed !== undefined,
       action:
         state.cruiseAvailable || state.transitSpeed !== undefined
