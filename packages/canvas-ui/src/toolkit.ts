@@ -35,6 +35,7 @@ import {
   type GlassA11yMeta,
   type GlassInputModality,
 } from "./glass-focus";
+import { canvasPen, type LinePen } from "./line-pen";
 import { drawGlassMedia, type GlassMediaSource } from "./glass-media";
 import {
   panelFrameGeometry,
@@ -520,6 +521,13 @@ interface SurfaceLayer {
   texture: SurfaceTexture;
   layer: Layer;
 }
+interface SurfaceLines {
+  readonly pen: LinePen & { clear(): void };
+  isEnabled: boolean;
+  /** Sends the lines of an interface of this size, and tells the bytes. */
+  send(width: number, height: number): number;
+  dispose(): void;
+}
 /** Where an interface is painted instead of straight on its canvas; see
  * `sceneSurface`. */
 export type CanvasSurface = (
@@ -528,6 +536,8 @@ export type CanvasSurface = (
 ) => SurfaceLayer & {
   /** A second canvas under the first one, for `CanvasUI.marks`. */
   marks?: SurfaceLayer;
+  /** Lines under the marks, for `CanvasMarks.lines`. */
+  lines?: SurfaceLines;
   /** Gives the counters of the interface to the capture of a performance report. */
   measure?(read: () => CanvasUIPaintMetrics): void;
   stop(): void;
@@ -540,6 +550,9 @@ export interface CanvasMarks {
   /** Changes when the marks must be painted again; empty for no marks. */
   revision(): string;
   draw(): void;
+  /** Lines and areas under the marks that reach over the view and turn with the
+   * ship. A scene draws them itself, so a turn sends no part of a canvas. */
+  lines?: { revision(): string; draw(pen: LinePen): void };
 }
 export class CanvasUI {
   readonly texture: SurfaceTexture;
@@ -1223,6 +1236,7 @@ export class CanvasUI {
   marks?: CanvasMarks;
   private marksInk?: ReturnType<typeof measureInk>;
   private marksRevision = "";
+  private linesRevision = "";
   private marksDirty = false;
   private marksArea?: Rect;
   private marksSize = "";
@@ -1363,6 +1377,8 @@ export class CanvasUI {
     if (this.layer) this.layer.isEnabled = visible;
     const { marks } = this.surface ?? {};
     if (marks) marks.layer.isEnabled = visible && !!this.marksArea;
+    const { lines } = this.surface ?? {};
+    if (lines) lines.isEnabled = visible && !!this.linesRevision;
     this.invalidate();
   }
   /** Record an update skipped because visible state did not change. */
@@ -2149,12 +2165,39 @@ export class CanvasUI {
     if (this.disposed) return;
     const began = performance.now();
     this.paintPanels();
-    if (this.marks && this.surface?.marks)
+    if (this.marks && this.surface?.marks) {
+      if (this.marks.lines && this.surface.lines)
+        this.sendLines(this.marks.lines, this.surface.lines);
       this.paintMarks(this.marks, this.surface.marks);
+    }
     this.paintMs = (this.paintMs ?? 0) + performance.now() - began;
   }
+  private sendLines(
+    lines: NonNullable<CanvasMarks["lines"]>,
+    layer: SurfaceLines,
+  ) {
+    const now = lines.revision();
+    const revision = now && `${now}:${this.width}:${this.height}`;
+    if (revision === this.linesRevision) return;
+    this.linesRevision = revision;
+    layer.isEnabled = this.visible && !!revision;
+    if (!revision) return;
+    layer.pen.clear();
+    lines.draw(layer.pen);
+    this.uploadedBytes =
+      (this.uploadedBytes ?? 0) + layer.send(this.width, this.height);
+  }
+  /** Without a scene that draws them, the lines are a part of the marks. */
+  private marksNow(marks: CanvasMarks) {
+    const lines = this.surface?.lines ? "" : (marks.lines?.revision() ?? "");
+    return marks.revision() + lines;
+  }
+  private drawMarks(marks: CanvasMarks) {
+    if (!this.surface?.lines) marks.lines?.draw(canvasPen(this.ctx));
+    marks.draw();
+  }
   private paintMarks(marks: CanvasMarks, { texture, layer }: SurfaceLayer) {
-    const revision = marks.revision();
+    const revision = this.marksNow(marks);
     const size = `${this.backingWidth}:${this.backingHeight}:${this.scale}`;
     const now = performance.now();
     if (
@@ -2190,7 +2233,7 @@ export class CanvasUI {
       this.ctx = c;
       this.panels = [];
       try {
-        marks.draw();
+        this.drawMarks(marks);
       } finally {
         this.marksPanels = this.panels;
         this.ctx = ctx;
@@ -2221,7 +2264,7 @@ export class CanvasUI {
     let frameRevision = this.frameRevision();
     // Without a canvas of their own the marks are a part of this picture.
     const marks = this.surface?.marks ? undefined : this.marks;
-    if (marks) frameRevision += marks.revision();
+    if (marks) frameRevision += this.marksNow(marks);
     const projectionChanged = frameRevision !== this.lastFrameRevision;
     if (projectionChanged) this.dirty = true;
     const follow = this.followRevision?.() ?? "";
@@ -2298,7 +2341,7 @@ export class CanvasUI {
     this.wakeAt = 0;
     this.actionMenu = undefined;
     this.overlayQueue = [];
-    marks?.draw();
+    if (marks) this.drawMarks(marks);
     this.draw();
     this.textKeyboard?.draw();
     this.paintOverlays();
@@ -3575,6 +3618,7 @@ export class CanvasUI {
     document.removeEventListener?.("pointerlockchange", this.afterMove);
     this.layer?.dispose();
     this.surface?.marks?.layer.dispose();
+    this.surface?.lines?.dispose();
     if (!this.layer) this.texture.dispose();
   }
 }

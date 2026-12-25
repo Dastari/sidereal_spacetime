@@ -100,6 +100,8 @@ import { createContextNotice, type ContextNotice } from "./context-notice";
 export type { ContextNotice } from "./context-notice";
 import {
   drawEnvelope,
+  drawFireLines,
+  fireLineRevision,
   drawPayload,
   payloadHeight,
   lockTarget,
@@ -1442,6 +1444,27 @@ export function createGameUI(
   };
   ui.marks = {
     revision: marksRevision,
+    lines: {
+      revision: () =>
+        tracked && overlay
+          ? fireLineRevision(
+              overlay,
+              state.shipHud?.fire?.missile,
+              ui.width,
+              ui.height,
+            )
+          : "",
+      draw(pen) {
+        if (overlay)
+          drawFireLines(
+            pen,
+            overlay,
+            state.shipHud?.fire?.missile,
+            ui.width,
+            ui.height,
+          );
+      },
+    },
     draw() {
       if (!tracked) return;
       const { framed, edge, guide } = tracked;
