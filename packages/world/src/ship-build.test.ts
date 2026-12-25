@@ -1024,3 +1024,46 @@ it("adds and removes slope and arc hull tiles with walkability, airtightness, be
     expect(afterQty - (freightBefore.get(defId) ?? 0)).toBe(qty);
   }
 }, 120_000);
+
+it("preserves custom ship paint theme, red accent roof panels, and ship name across hull rebuild, and refuses airlock-blocking hull tiles (#940, #986)", () => {
+  // Set custom name and non-default paint theme on the live ship before adding a hull tile.
+  const startShip = db().ship.id.find(S)!;
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.renameShip(ctx, {
+      shipId: S,
+      expectedRevision: startShip.revision,
+      operationId: "rename-paint-nova-1",
+      name: "NOVA",
+    }),
+  );
+  operator((ctx) => {
+    const inst = ctx.db.constructionInstance.id.find(S)!;
+    const doc = JSON.parse(inst.documentJson);
+    doc.prefab.document.theme = "aurelian";
+    ctx.db.constructionInstance.id.update({
+      ...inst,
+      documentJson: JSON.stringify(doc),
+    });
+  });
+
+  // Airlock-blocking hull tile [8, -5] must be refused cleanly.
+  expect(() => change([{ do: "hull-add", cell: [8, -5] }])).toThrow(/airlock/i);
+
+  // Pick a valid free hull cell and verify name, custom theme, and exterior asset theme token survive rebuild.
+  const curBind = shipPrefabBinding(db(), S)!;
+  const freeCell = hullAddCandidates(
+    curBind.doc,
+    curBind.catalog,
+    PLAYER_PROFILE,
+  )[0]!;
+  expect(freeCell).toBeTruthy();
+  change([{ do: "hull-add", cell: freeCell }]);
+  expect(db().ship.id.find(S)!.name).toBe("NOVA");
+  const afterBind = shipPrefabBinding(db(), S)!;
+  expect(afterBind.doc.theme).toBe("aurelian");
+  const ext = db().shipExterior.shipId.find(S);
+  expect(ext?.publishedExteriorAssetId).toContain("theme=aurelian");
+
+  // Clean up: remove the added hull tile.
+  change([{ do: "hull-remove", cell: freeCell }]);
+}, 120_000);

@@ -210,4 +210,19 @@ describe("published prefab exterior ids", () => {
     ).toBe(true);
     expect(rebuilt.mounts.some((m) => m.id === "rcs-b")).toBe(false);
   });
+
+  it("preserves custom ship paint/theme across exterior asset IDs and swaps", () => {
+    const wren = prefabById("fed.s.wren-plan")!;
+    const painted = { ...wren, theme: "riftjack" as const };
+    const assetId = prefabExteriorAssetIdForDocument(wren, painted);
+    expect(assetId).toBe("prefab:fed.s.wren-plan;theme=riftjack");
+    expect(prefabIdOfExterior(assetId)).toBe("fed.s.wren-plan");
+    const swaps = exteriorSwapsOf(assetId)!;
+    expect(swaps.theme).toBe("riftjack");
+    const rebuilt = applyExteriorSwaps(wren, swaps);
+    expect(rebuilt.theme).toBe("riftjack");
+    expect(
+      prefabIdOfExterior("prefab:fed.s.wren-plan;theme=bogus"),
+    ).toBeUndefined();
+  });
 });
