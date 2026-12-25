@@ -16,6 +16,7 @@ import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
 import { flightReading } from "./flight-diagnostics";
 import { gameAudio } from "./game-audio";
+import { lockerSound, lockerDesign } from "./fitting-audio";
 import { workReadings } from "./train-audio";
 import { createWorldSound } from "./game-audio-events";
 import {
@@ -2187,6 +2188,17 @@ export default function App({
   const prefabDetails = selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
     ? prefabDetailsOf(selectedObject)
     : undefined;
+  const nearLocker = inventory.containers.some((c) =>
+    lockerDesign(c.placementId),
+  );
+  useEffect(() => {
+    if (nearLocker)
+      gameAudio.prepare("breaker", "equip", "item-composite", "item-titanium");
+  }, [nearLocker]);
+  const openedPlacement = storageSelection.containerId
+    ? inventory.containers.find((c) => c.id === storageSelection.containerId)
+        ?.placementId
+    : undefined;
   const [opening, setOpening] = useState<{ id: string; ship: string }>();
   useEffect(() => {
     if (!opening) return;
@@ -2204,6 +2216,7 @@ export default function App({
     const frame = storageSelection.containerId
       ? requestAnimationFrame(() => {
           if (gui.current?.openContainer(storageSelection.containerId!)) {
+            lockerSound(gameAudio.play, openedPlacement);
             setSelectedObject(undefined);
             setOpening(undefined);
           }
@@ -2218,6 +2231,7 @@ export default function App({
     selectedObject,
     constructionInstance?.id,
     storageSelection.containerId,
+    openedPlacement,
   ]);
   useEffect(() => {
     setFurnishingEdit(undefined);
@@ -4060,9 +4074,10 @@ export default function App({
       live.current.actor?.connected
     ) {
       const visit = [...connectionNow.db.ownConstructionLocation.iter()][0];
+      const { containers } = inventoryView(connectionNow, true);
       const selected = containerSelection(
         placementId,
-        inventoryView(connectionNow, true).containers,
+        containers,
         visit &&
           live.current.constructionInstance && {
             ...visit,
@@ -4074,6 +4089,10 @@ export default function App({
         selected.containerId &&
         gui.current?.openContainer(selected.containerId)
       ) {
+        lockerSound(
+          gameAudio.play,
+          containers.find((c) => c.id === selected.containerId)?.placementId,
+        );
         setSelectedObject(undefined);
       } else if (
         selected.storage &&
