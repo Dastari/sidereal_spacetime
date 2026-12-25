@@ -1,5 +1,6 @@
 /** Floor plates. */
 import { hash01 } from "@sidereal/content/construction-grammar";
+import { hollows } from "./hollow";
 import { type Pt2 } from "./layers";
 import {
   type BuiltStructure,
@@ -150,10 +151,12 @@ export function floors(out: BuiltStructure, input: StructureInput) {
   // nobody walks on, is closed as well.
   const known = new Set(input.floors.map(({ cell }) => cell.join())),
     [xs, ys] = [outline.map((p) => p[0]), outline.map((p) => p[1])],
-    closed = new Pen(out, "outside", { x: 0, y: 0, turn: 0 });
+    closed = new Pen(out, "outside", { x: 0, y: 0, turn: 0 }),
+    free: string[] = [];
   for (let x = Math.floor(Math.min(...xs)); x < Math.max(...xs); x++)
     for (let y = Math.floor(Math.min(...ys)); y < Math.max(...ys); y++) {
       if (known.has(`${x},${y}`)) continue;
+      free.push(`${x},${y}`);
       for (const shape of partsIn(
         octagon([x * 16, (x + 1) * 16], [y * 16, (y + 1) * 16], 0),
         edge,
@@ -168,6 +171,7 @@ export function floors(out: BuiltStructure, input: StructureInput) {
           { skip: "<|" },
         );
     }
+  if (input.front) hollows(out, input, free);
   for (const room of rooms) {
     marks(out, input, room);
     const pen = new Pen(out, room.id, { x: 0, y: 0, turn: 0 }),
