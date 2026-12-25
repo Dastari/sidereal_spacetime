@@ -2204,6 +2204,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       string,
       ReturnType<typeof ctx.db.station.shipId.find>
     >();
+    // Power and physics ask for every ship; one reading of each table answers them all.
+    for (const { id } of ctx.db.ship.iter()) shipExistsCache.set(id, true);
+    for (const row of ctx.db.station.iter()) stationCache.set(row.shipId, row);
     shipPower.stepShipPower(ctx, {
       instances: instanceCache,
       ships: shipExistsCache,
