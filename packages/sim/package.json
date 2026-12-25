@@ -11,6 +11,7 @@
     "./vessel-plan": "./src/vessel-plan.ts",
     "./ship-build-check": "./src/ship-build-check.ts",
     "./ship-build-contents": "./src/ship-build-contents.ts",
+    "./ship-connections": "./src/ship-connections.ts",
     "./ship-build-queue": "./src/ship-build-queue.ts",
     "./drone-rules": "./src/drone-rules.ts",
     "./hull-plans": "./src/hull-plans.ts",

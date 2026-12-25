@@ -191,7 +191,27 @@ function socketOf(p: MountPlacement): ShipMountSocket {
   return a === "face" ? (p.rear ? "rear" : "face") : a;
 }
 
-/** Envelope box of a placed component in plan metres (authored frame -> socket -> placement). */
+/** A point of the component's own frame in plan metres (authored frame -> socket -> placement). */
+export function mountPoint(
+  p: MountPlacement,
+  def: ShipComponentDefinition,
+  point: ShipVec3,
+): [number, number, number] {
+  const qt = p.quarterTurns;
+  const c = [1, 0, -1, 0][qt];
+  const s = [0, 1, 0, -1][qt];
+  const v = mul(shipMountRotation(def.mount.frame, socketOf(p)), point);
+  // Component frame at quarter turn 0: +Y forward -> plan +X (fore), +X -> plan -Y (starboard).
+  const px = v[1];
+  const py = -v[0];
+  return [
+    p.anchor[0] + c * px - s * py,
+    p.anchor[1] + s * px + c * py,
+    p.anchorZ * TEXEL + v[2],
+  ];
+}
+
+/** Envelope box of a placed component in plan metres. */
 export function mountBox(
   p: MountPlacement,
   def: ShipComponentDefinition | undefined,
@@ -202,24 +222,12 @@ export function mountBox(
       max: [p.rect[2], p.rect[3], p.z[1] * TEXEL],
     };
   const [lo, hi] = def.mount.envelopeM;
-  const r = shipMountRotation(def.mount.frame, socketOf(p));
-  const qt = p.quarterTurns;
-  const c = [1, 0, -1, 0][qt];
-  const s = [0, 1, 0, -1][qt];
   const min: [number, number, number] = [Infinity, Infinity, Infinity];
   const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
   for (const x of [lo[0], hi[0]])
     for (const y of [lo[1], hi[1]])
       for (const z of [lo[2], hi[2]]) {
-        const v = mul(r, [x, y, z]);
-        // Component frame at quarter turn 0: +Y forward -> plan +X (fore), +X -> plan -Y (starboard).
-        const px = v[1];
-        const py = -v[0];
-        const w: [number, number, number] = [
-          p.anchor[0] + c * px - s * py,
-          p.anchor[1] + s * px + c * py,
-          p.anchorZ * TEXEL + v[2],
-        ];
+        const w = mountPoint(p, def, [x, y, z]);
         for (let i = 0; i < 3; i++) {
           min[i] = Math.min(min[i], w[i]);
           max[i] = Math.max(max[i], w[i]);
