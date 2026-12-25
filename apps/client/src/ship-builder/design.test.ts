@@ -12,7 +12,7 @@ import {
   roomStampToolId,
 } from "./design";
 import { looseShow } from "./bench";
-import { previewDocument } from "./mode";
+import { previewDocument } from "./ships";
 import { pieceUnder, planFrame } from "./plan-frame";
 import { counterPrices, createReviewLock } from "./prices";
 import { orderView, pieceView, shelfGroups, statsOf, worldView } from "./view";

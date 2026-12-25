@@ -125,6 +125,22 @@ const LARGE = {
     ),
   ),
 };
+/** The Wren as the drones moor it when there is no engine in it yet (#1491). */
+const NO_ENGINE = {
+  ...SMALL,
+  revision: 3n,
+  documentJson: JSON.stringify(
+    prefabConstructionDocument(
+      {
+        ...wren,
+        mounts: wren.mounts.filter(
+          (m) => !defaultPrefabComponentCatalog().get(m.component)?.thrustN,
+        ),
+      },
+      defaultPrefabComponentCatalog(),
+    ),
+  ),
+};
 
 function fixture() {
   const tables: Record<string, [string, Record<string, string>?]> = {
@@ -692,6 +708,15 @@ describe("station berths", () => {
     f.db.shipWorldMotion.shipId.update({ ...motion, x: motion.x + 500 });
     f.run(0.05);
     expect(f.claim(who)).toBeUndefined();
+  });
+
+  it("keeps a new ship without an engine at its berth, and says what is missing", () => {
+    const who = dock(f, 1, "N2", NO_ENGINE);
+    expect(f.claim(who).phase).toBe("docked");
+    expect(() => f.leave(who)).toThrow(
+      "This ship cannot fly yet: Engine is missing",
+    );
+    expect(f.claim(who).phase).toBe("docked");
   });
 
   it("gives every ship its own berth, and one small ship never blocks another berth", () => {

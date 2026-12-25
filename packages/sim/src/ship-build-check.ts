@@ -847,6 +847,11 @@ export const isUnfinishedShip = (
     !powerGenerationW ||
     !ship.mounts.some(
       (m) => (catalog.get(m.component)?.maneuverThrustN ?? 0) > 0,
+    ) ||
+    !ship.mounts.some(
+      (m) =>
+        (prefabComponentDefinition(m.component, catalog.revision)?.fluids
+          .fuelCapacityL ?? 0) > 0,
     )
   );
 };

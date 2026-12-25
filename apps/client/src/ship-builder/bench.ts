@@ -80,6 +80,10 @@ export interface ShipBenchHost {
   readonly order?: () => NonNullable<ShipDesignerProps["order"]>;
   /** Optional notice in the ship panel (e.g. a newer design version, #1065). */
   readonly notice?: () => ShipDesignerProps["notice"];
+  /** What the ship still needs before it can fly (#1491). */
+  readonly checklist?: () => ShipDesignerProps["checklist"];
+  /** Opens the choice of another ship. */
+  readonly ships?: () => (() => void) | undefined;
   /** Asked before leaving; undefined when nothing would be lost. */
   readonly leaving?: () => { title: string; message: string } | undefined;
   /** Nothing can be done now: an answer is on its way. */
@@ -336,6 +340,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       undo: locked() ? undefined : step(design.undoLabel, design.undo),
       redo: locked() ? undefined : step(design.redoLabel, design.redo),
       leave,
+      ships: host.ships?.(),
       shelf: {
         groups: design.swapping
           ? swapGroups(design, host.shop?.(), host.queueShelf?.())
@@ -357,6 +362,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       numbers: numberGroups(before, statsOf(design)),
       problems: problems(),
       notice: host.notice?.(),
+      checklist: host.checklist?.(),
       order: host.order?.(),
       camera: {
         nearer: () => camera.zoom(0.75),

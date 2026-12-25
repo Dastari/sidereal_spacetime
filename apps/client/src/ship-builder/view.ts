@@ -30,9 +30,12 @@ import {
   mountTileRequired,
 } from "@sidereal/content/ship-mount-tiles";
 import { STRUCTURE_MATERIALS } from "@sidereal/content/ship-materials";
+import { bridgeStamp, bridgeStampId } from "@sidereal/content/ship-starts";
 import {
   roomStampEstimate,
+  SHIP_LOCK_STAMPS,
   SHIP_ROOM_STAMPS,
+  type ShipRoomStamp,
 } from "@sidereal/content/ship-room-stamps";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
@@ -169,6 +172,25 @@ export function returnedMaterialText(
     .join(", ");
 }
 
+/** A new ship also gets its bridge and an airlock, and those come first (#1491). */
+const roomsFor = ({
+  original,
+  profile,
+}: ShipDesign): readonly ShipRoomStamp[] => {
+  const bridge = profile.unbuilt && bridgeStamp(bridgeStampId(original.id));
+  return profile.unbuilt
+    ? [...(bridge ? [bridge] : []), ...SHIP_LOCK_STAMPS, ...SHIP_ROOM_STAMPS]
+    : SHIP_ROOM_STAMPS;
+};
+const noRoomFor = ({ ship }: ShipDesign, { bow, lock }: ShipRoomStamp) =>
+  bow
+    ? ship.rooms.some((r) => G.roomTypes[r.type].control)
+      ? "The ship has it already"
+      : "The bow has to be free and as it was"
+    : lock
+      ? "Needs a free straight side of the hull"
+      : "Add free hull tiles first";
+
 /** Everything one can take, with its price (or material in queue mode) and why it cannot be had. */
 export function shelfGroups(
   design: ShipDesign,
@@ -246,7 +268,7 @@ export function shelfGroups(
       label: "Rooms",
       icon: "room",
       note: "Stamp a room onto free hull tiles. Doors open automatically where it meets another room.",
-      parts: SHIP_ROOM_STAMPS.map((stamp) => {
+      parts: roomsFor(design).map((stamp) => {
         const toolId = roomStampToolId(stamp.id);
         const fits = design.hasPlace(toolId);
         const size = `${stamp.size[0]} × ${stamp.size[1]} m`;
@@ -258,7 +280,7 @@ export function shelfGroups(
             price: materialCostLabel(
               roomStampEstimate(stamp, design.catalog).rawTotal,
             ),
-            ...(fits ? {} : { off: "Add free hull tiles first" }),
+            ...(fits ? {} : { off: noRoomFor(design, stamp) }),
           };
         }
         const cost = shop?.room ? shop.room(stamp.id) : shop ? undefined : 0;
@@ -268,7 +290,7 @@ export function shelfGroups(
           size,
           price: shop ? (cost === undefined ? "" : price(cost)) : "",
           ...(!fits
-            ? { off: "Add free hull tiles first" }
+            ? { off: noRoomFor(design, stamp) }
             : shop?.room && cost === undefined
               ? { off: "No material for it here" }
               : {}),
@@ -606,6 +628,16 @@ export function orderView(
       roomAt(ship, p) ?? "ON THE HULL",
     left = Object.keys(order.left).length ? order.left : undefined;
   const changes: ChangeItem[] = [
+    ...(design.profile.unbuilt
+      ? [
+          {
+            id: "hull",
+            group: "Goes in",
+            label: `HULL, ${hullTilesOf(design.ship).length} TILES`,
+            after: "WITH ROOF AND OUTER WALLS",
+          },
+        ]
+      : []),
     ...(hullAdded > 0
       ? [
           {
@@ -691,13 +723,17 @@ export function orderView(
           ? movedBy(from, to)
           : place(to),
     })),
-    {
-      id: "stays",
-      group: "Stays",
-      label: "Everything else",
-      before: `${order.stays} pieces`,
-      after: "As it is",
-    },
+    ...(design.profile.unbuilt
+      ? []
+      : [
+          {
+            id: "stays",
+            group: "Stays",
+            label: "Everything else",
+            before: `${order.stays} pieces`,
+            after: "As it is",
+          },
+        ]),
   ];
   const [short] = quote.missing;
   const gone = [

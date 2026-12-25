@@ -243,6 +243,7 @@ import SplitInventoryStackReducer from "../split_inventory_stack_reducer";
 import StartHandRepairReducer from "../start_hand_repair_reducer";
 import StartMakingReducer from "../start_making_reducer";
 import StartMiningRockReducer from "../start_mining_rock_reducer";
+import StartNewShipReducer from "../start_new_ship_reducer";
 import StartReactorByHandReducer from "../start_reactor_by_hand_reducer";
 import StartShipAutopilotReducer from "../start_ship_autopilot_reducer";
 import StartShipBuildQueueReducer from "../start_ship_build_queue_reducer";
@@ -511,6 +512,7 @@ export type SplitInventoryStackParams = __Infer<typeof SplitInventoryStackReduce
 export type StartHandRepairParams = __Infer<typeof StartHandRepairReducer>;
 export type StartMakingParams = __Infer<typeof StartMakingReducer>;
 export type StartMiningRockParams = __Infer<typeof StartMiningRockReducer>;
+export type StartNewShipParams = __Infer<typeof StartNewShipReducer>;
 export type StartReactorByHandParams = __Infer<typeof StartReactorByHandReducer>;
 export type StartShipAutopilotParams = __Infer<typeof StartShipAutopilotReducer>;
 export type StartShipBuildQueueParams = __Infer<typeof StartShipBuildQueueReducer>;

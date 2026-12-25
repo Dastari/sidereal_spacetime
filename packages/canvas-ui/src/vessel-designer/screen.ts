@@ -23,6 +23,11 @@ import { designerLayout, type DesignerSide } from "./layout";
 import { drawDesignerCamera, type DesignerCameraProps } from "./camera-row";
 import { drawDesignerPiece, type DesignerPieceProps } from "./piece";
 import { drawDesignerWorld, type DesignerWorldProps } from "./overlay";
+import {
+  designerChecklistHeight,
+  drawDesignerChecklist,
+  type DesignerChecklistProps,
+} from "./checklist";
 import { createDesignerShelf, type DesignerShelfProps } from "./shelf";
 
 export interface DesignerStep {
@@ -45,6 +50,8 @@ export interface ShipDesignerProps {
   readonly undo?: DesignerStep;
   readonly redo?: DesignerStep;
   readonly leave: () => void;
+  /** Another ship, or a new one. Left out while there is no choice. */
+  readonly ships?: () => void;
   readonly shelf: DesignerShelfProps;
   /** The piece in the ship that is chosen, or the one in the hand. */
   readonly piece?: DesignerPieceProps;
@@ -62,6 +69,8 @@ export interface ShipDesignerProps {
       readonly run: () => void;
     };
   };
+  /** What the ship still needs before it can fly (#1491). */
+  readonly checklist?: DesignerChecklistProps;
   /** What has to be paid or built. Left out for somebody who builds without money. */
   readonly order?: {
     /** Section heading; defaults to "Changes". */
@@ -136,6 +145,9 @@ export function createShipDesigner(ui: CanvasUI) {
       noticeBox = p.notice
         ? calloutHeight(ui, r.w, p.notice) + (p.notice.action ? 40 : 0) + 14
         : 0,
+      needs = p.checklist
+        ? designerChecklistHeight(ui, r.w, p.checklist) + 14
+        : 0,
       bill = p.order && linesOf(r, p.order),
       // Without money the numbers have the whole height.
       priceY = bill ? r.y + r.h - PAY - 14 - bill.h : r.y + r.h + 10;
@@ -144,10 +156,16 @@ export function createShipDesigner(ui: CanvasUI) {
         x: r.x - 4,
         y: r.y,
         w: r.w + 8,
-        h: Math.max(0, priceY - r.y - warn - noticeBox - 10),
+        h: Math.max(0, priceY - r.y - warn - noticeBox - needs - 10),
       },
       { groups: p.numbers },
     );
+    if (p.checklist)
+      drawDesignerChecklist(
+        ui,
+        { x: r.x, y: priceY - warn - noticeBox - needs, w: r.w },
+        p.checklist,
+      );
     if (p.notice) {
       const boxH = calloutHeight(ui, r.w, p.notice),
         ny = priceY - warn - noticeBox;
@@ -292,6 +310,19 @@ export function createShipDesigner(ui: CanvasUI) {
           () => step?.run(),
           { disabled: !step },
         );
+    }
+    if (p.ships) {
+      const w = wide
+        ? buttonWidth(ui, "Ships", { icon: "ship", size: "md" })
+        : h;
+      right -= w + 6;
+      const at = { x: right, y, w, h };
+      if (wide)
+        drawButton(ui, "designer-other-ship", "Ships", at, p.ships, {
+          icon: "ship",
+        });
+      else
+        drawIconButton(ui, "designer-other-ship", "ship", "Ships", at, p.ships);
     }
     drawText(ui, p.title, 54, y - 1, {
       size: 18,

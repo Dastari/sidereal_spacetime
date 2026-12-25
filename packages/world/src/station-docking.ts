@@ -43,6 +43,8 @@ import {
   shipToStation,
 } from "@sidereal/sim/station-berth-floor";
 import { channelUnderDoor } from "@sidereal/sim/station-channel";
+import { isUnfinishedShip } from "@sidereal/sim/ship-build-check";
+import { flightNeeds } from "@sidereal/sim/ship-new";
 import { ATTACKER_BERTH_TEXT } from "@sidereal/sim/station-defence";
 import { stationDockDeck } from "@sidereal/sim/station-structure";
 import { evaExitThrough } from "@sidereal/sim/eva";
@@ -458,6 +460,12 @@ export function leaveStationBerth(ctx: Context, args: { operationId: string }) {
     );
   if (claim.kind === "cargo" && !shipMayLeaveCargoBay(ctx, shipId))
     fail("A crate is in the beams. Wait, or take it back");
+  if (isUnfinishedShip(binding.doc, binding.catalog)) {
+    const need = flightNeeds(binding.doc, binding.catalog).find(
+      (n) => !n.first && !n.done,
+    );
+    fail(`This ship cannot fly yet: ${need?.label ?? "Engine"} is missing`);
+  }
   const { revision } = save(ctx, claim, {
     phase: "releasing",
     collarOut: false,

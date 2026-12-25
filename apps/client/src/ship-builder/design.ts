@@ -15,6 +15,7 @@ import {
   roomStampSize,
   shipRoomStamp,
   turnQuarterSteps,
+  type ShipRoomStamp,
 } from "@sidereal/content/ship-room-stamps";
 import {
   deriveInterior,
@@ -400,6 +401,24 @@ export function createShipDesign(
     if (!said.length && mine?.do === "replace") selected = mine.newId;
     return said;
   };
+  let lockSeen: { key: string; ship: ShipPrefabDocumentV1; turn: Turn };
+  const lockAt = (stamp: ShipRoomStamp, [x, y]: readonly [number, number]) => {
+    const { id, what, turn } = held!,
+      at = (t: Turn): [number, number] => {
+        const [w, h] = roomStampSize(stamp, t);
+        return [Math.round(x - w / 2), Math.round(y - h / 2)];
+      },
+      key = `${what}|${turn}|${at(turn)}|${at(TURNS[(TURNS.indexOf(turn) + 1) % 4]!)}`;
+    if (lockSeen?.key !== key || lockSeen.ship !== ship)
+      lockSeen = {
+        ...{ key, ship },
+        turn:
+          [turn, ...TURNS].find(
+            (t) => roomStampCheck(ship, stamp, at(t), t, catalog, profile).ok,
+          ) ?? turn,
+      };
+    return { id, what, turn: lockSeen.turn, at: at(lockSeen.turn) };
+  };
   /** The held piece where the pointer is now, on the lines of the grid. */
   const wanted = () => {
     if (!held || !near) return undefined;
@@ -434,6 +453,14 @@ export function createShipDesign(
         [rw, rh] = q % 2 === 1 ? [oh, ow] : [ow, oh];
       } else {
         const stamp = shipRoomStamp(roomStampIdFromTool(what)!);
+        // A bridge has one place, whatever the pointer is over.
+        if (stamp?.bow)
+          return {
+            ...{ id, what, turn: "fore" as Turn },
+            at: [...stamp.bow.at] as [number, number],
+          };
+        // An airlock turns its outer door to the side of the hull it is held at.
+        if (stamp?.lock) return lockAt(stamp, near);
         if (stamp) [rw, rh] = roomStampSize(stamp, turn);
       }
       const at: [number, number] = [
@@ -472,6 +499,7 @@ export function createShipDesign(
   return {
     original,
     catalog,
+    profile,
     /** The squares one can walk on. */
     get floors() {
       return floorsOf();
@@ -645,7 +673,7 @@ export function createShipDesign(
       selectedRoomId = id;
     },
     roomRemoveBlocked(roomId: string) {
-      return roomRemoveReason(ship, roomId, catalog)?.text;
+      return roomRemoveReason(ship, roomId, catalog, profile)?.text;
     },
     liftRoom(roomId: string) {
       const room = ship.rooms.find(

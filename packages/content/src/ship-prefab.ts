@@ -2907,6 +2907,8 @@ export function validateMount(
 export interface ValidateShipPrefabOptions {
   /** Allow contiguous multi-deck drafts (0..7) without emitting `decks.launch`. */
   allowMultiDeck?: boolean;
+  /** A ship somebody still designs may have no bridge yet (#1491). */
+  unbuilt?: true;
 }
 
 export function validateShipPrefabDraft(
@@ -3171,7 +3173,7 @@ function checkShipPrefab(
   const control = doc.rooms.find(
     (r) => r.deck === 0 && G.roomTypes[r.type].control,
   );
-  if (!control)
+  if (!control && !options?.unbuilt)
     push(
       "error",
       "rooms.control",
