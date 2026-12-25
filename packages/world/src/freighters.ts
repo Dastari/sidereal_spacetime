@@ -565,12 +565,14 @@ function lost(ctx: Context, row: Freighter, ship: ShipMotionRow) {
       ? loseDelivery(ctx, deliveryId)
       : [];
   if (goods.length) noteTrip(ctx, deliveryId, { news: "lost", damage: "" });
+  const hull = shipPrefabBinding(db, shipId);
   layCargo(
     ctx,
     {
       ...{ shipId, systemId: ship.systemId, x: ship.x, y: ship.y },
+      theme: hull?.doc.theme ?? "",
       name: `${due ? DELIVERY_ROUTES[due.route as DeliveryRoute].name : "Ship"} crate`,
-      besideM: (shipPrefabBinding(db, shipId)?.eva.radiusM ?? 20) + 12,
+      besideM: (hull?.eva.radiusM ?? 20) + 12,
     },
     [...crateGoods(goods), ...takeRoundsOff(ctx, shipId)],
   );

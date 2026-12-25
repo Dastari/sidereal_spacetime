@@ -12,6 +12,7 @@ import { isHelmBroken } from "./helm-damage";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
+import { shipPrefabBinding } from "./ship-logic";
 
 const BASE = PIRATE_BASES[0];
 type Visit = ReturnType<typeof visit>;
@@ -204,6 +205,13 @@ test("it warns a ship with cargo, fights by the rules of guns, flees damaged, an
     ({ sourceId, kind }) =>
       kind === "ship_wreck" ? sourceId === warned.shipId : false,
   )!;
+  // Its crates wear the colours of the pirates, like the wreck.
+  const crates = [...v.db.salvageContainer.iter()].filter(
+    (s) => s.kind === "loot_crate" && s.sourceId === warned.shipId,
+  );
+  expect(new Set(crates.map(({ theme }) => theme))).toEqual(
+    new Set([shipPrefabBinding(v.db, warned.shipId)!.doc.theme]),
+  );
   const parts = [
     ...v.db.inventoryItem.by_container.filter(pile.containerId),
   ].filter((i) => shipPart(i.definitionId));

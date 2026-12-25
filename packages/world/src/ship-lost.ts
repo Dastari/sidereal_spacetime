@@ -122,6 +122,7 @@ export function settleShipLoss(
       {
         ...{ shipId, systemId: at.systemId, x: at.x, y: at.y },
         name: `${ctx.db.ship.id.find(shipId)?.name ?? "Ship"} ammunition`,
+        theme: binding.doc.theme,
         besideM: (shipPrefabBinding(ctx.db, shipId)?.eva.radiusM ?? 20) + 12,
       },
       takeRoundsOff(ctx, shipId),
