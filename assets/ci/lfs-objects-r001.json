@@ -33911,6 +33911,37 @@
       ]
     },
     {
+      "path": "assets/ci/recorded-ship-r008-lfs.tar.xz",
+      "sha256": "56945d20cbe2bddfa3b732d8af166346b9ccabe07027209f29c1dcfde020cfdb",
+      "bytes": 895788,
+      "objects": [
+        {
+          "sha256": "121adcdb1fbec8c52b1e316fce922f93274d3f96169b9a8f710acbca22596594",
+          "bytes": 140788
+        },
+        {
+          "sha256": "3742a2ca0c3814133a2b99674a1bd5b5d9d9cc03dcbf2377809a3e9574684d26",
+          "bytes": 194132
+        },
+        {
+          "sha256": "40f4d344ff6608141ba15621424ff5739377eb245b29c4c56c24ab102f79f50e",
+          "bytes": 163739
+        },
+        {
+          "sha256": "8c23045654f61c5f687fee3f245db2d0153d97f9774fd11f1d611ee6dd627a8a",
+          "bytes": 136532
+        },
+        {
+          "sha256": "aa592bc77e7287de986d342980defadbb7aa1792f02be7ca1324fb4da80d0b53",
+          "bytes": 184532
+        },
+        {
+          "sha256": "f907ed10e19594075c605b3185c47ed1b3a689fe4915d93f7f234c4765a9418f",
+          "bytes": 102092
+        }
+      ]
+    },
+    {
       "path": "assets/ci/silicon-wafer-r002-lfs.tar.xz",
       "bytes": 16988,
       "sha256": "24057cd9caef7b14e6f6a3dcb361feacec87b25425afee974e75199445c64181",
