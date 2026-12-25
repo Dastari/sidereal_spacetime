@@ -122,7 +122,10 @@ export function dockingRevision(s: DockingPanelState | undefined) {
 const BERTH_MIN_W = 68;
 /** The pilot's docking panel: ask for a berth, follow the approach, undock. */
 export function createDockingPanel() {
-  let choosing = false;
+  let choosing = false,
+    berth = "",
+    gaveUp = false,
+    ranOut = "";
   return {
     /** Draws from the top left corner of `area` and returns the bounds used. */
     draw(
@@ -134,6 +137,12 @@ export function createDockingPanel() {
     ): Rect {
       if (state.phase || state.refusal || state.tooFar || !state.free.length)
         choosing = false;
+      if (state.phase) ranOut = "";
+      else {
+        if (berth && !gaveUp) ranOut = berth;
+        gaveUp = false;
+      }
+      berth = state.phase === "assigned" ? state.berthId : "";
       const button = controlHeight(ui),
         pad = 12;
       const accent = state.gate
@@ -145,7 +154,7 @@ export function createDockingPanel() {
       /** Every part at this width. Tight: berths without headings, cargo buttons side by side. */
       const measure = (w: number, tight: boolean) => {
         const inner = w - pad * 2;
-        const text = state.approach?.text ?? note(state),
+        const text = state.approach?.text ?? note(state, ranOut),
           lines =
             text && !(tight && choosing)
               ? clampLines(
@@ -369,7 +378,10 @@ export function createDockingPanel() {
                 ? () => actions.leaveBerth()
                 : command.id === "dock-queue"
                   ? () => actions.requestBerth("")
-                  : () => actions.cancelBerth(),
+                  : () => {
+                      gaveUp = true;
+                      actions.cancelBerth();
+                    },
           {
             variant:
               command.id === "dock-cancel" || command.gate === "stop"
@@ -408,12 +420,14 @@ function cargoButtons({ aboard, waiting, flying, stored }: Cargo) {
   ];
 }
 const badge = (s: DockingPanelState) => (s.phase === "hold" ? "" : s.berthId);
-function note(s: DockingPanelState) {
+function note(s: DockingPanelState, ranOut: string) {
   if (s.gate) return s.gate.text;
   if (s.phase === "hold") return "All berths are taken. Wait at the hold ring.";
   if (s.phase) return "";
   if (s.refusal) return s.refusal;
   if (s.tooFar) return "Fly closer to ask for a berth.";
+  if (ranOut && s.free.length)
+    return `Berth ${ranOut} is no longer kept for you. Ask again.`;
   if (!s.free.length) return "All berths are taken. You can wait in line.";
   return s.free.length === 1
     ? "1 free berth fits your ship."
