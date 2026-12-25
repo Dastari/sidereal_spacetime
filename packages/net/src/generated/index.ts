@@ -54,6 +54,7 @@ import BoardTetheredRescueReducer from "./board_tethered_rescue_reducer";
 import BuildFactoryLineReducer from "./build_factory_line_reducer";
 import BuyContrabandReducer from "./buy_contraband_reducer";
 import BuyShipFuelReducer from "./buy_ship_fuel_reducer";
+import BuyShipRepairReducer from "./buy_ship_repair_reducer";
 import BuyShopItemReducer from "./buy_shop_item_reducer";
 import BuyYardShipReducer from "./buy_yard_ship_reducer";
 import CallShipTowReducer from "./call_ship_tow_reducer";
@@ -416,6 +417,7 @@ import OwnReachableCargoSlotPoliciesRow from "./own_reachable_cargo_slot_policie
 import OwnReactionsRow from "./own_reactions_table";
 import OwnRearmStationRow from "./own_rearm_station_table";
 import OwnRepairBaysRow from "./own_repair_bays_table";
+import OwnRepairOfferRow from "./own_repair_offer_table";
 import OwnResaleOffersRow from "./own_resale_offers_table";
 import OwnResearchRow from "./own_research_table";
 import OwnRosterEquipmentRow from "./own_roster_equipment_table";
@@ -1211,6 +1213,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnRepairBaysRow),
+  ownRepairOffer: __table({
+    name: 'own_repair_offer',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnRepairOfferRow),
   ownResaleOffers: __table({
     name: 'own_resale_offers',
     indexes: [
@@ -2061,6 +2070,7 @@ const reducersSchema = __reducers(
   __reducerSchema("build_factory_line", BuildFactoryLineReducer),
   __reducerSchema("buy_contraband", BuyContrabandReducer),
   __reducerSchema("buy_ship_fuel", BuyShipFuelReducer),
+  __reducerSchema("buy_ship_repair", BuyShipRepairReducer),
   __reducerSchema("buy_shop_item", BuyShopItemReducer),
   __reducerSchema("buy_yard_ship", BuyYardShipReducer),
   __reducerSchema("call_ship_tow", CallShipTowReducer),

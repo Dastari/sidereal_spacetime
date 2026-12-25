@@ -2,7 +2,7 @@
 
 rooms.py says what stands where; pieces.json says how big it is and where its sockets are. The result is
 packages/content/src/station-keystone-furnish.v1.json in metres of the wing: one row per piece, and the boxes
-a body cannot walk through. It also writes the paint tables of the furniture for the renderer. Nothing is written if a room cannot be walked: every door must reach every other
+a body cannot walk through. With FURNISH_STATION=tumbe it does the same for that station. It also writes the paint tables of the furniture for the renderer. Nothing is written if a room cannot be walked: every door must reach every other
 door, and every place to stand must be reachable, for a body of 0.7 m."""
 
 import json
@@ -20,7 +20,7 @@ import rooms  # noqa: E402
 import paints  # noqa: E402
 from rooms import PLAN, ROOMS  # noqa: E402
 
-OUT = HERE.parents[2] / "packages/content/src/station-keystone-furnish.v1.json"
+OUT = rooms.CONTENT / f"station-{rooms.STATION}-furnish.v1.json"
 PAINT_OUT = HERE.parents[2] / "packages/render/src/station-furnish/paints.json"
 FACE, BODY, STEP = 0.165, 0.35, 0.125
 CLEAR_M = 2.5  # free floor inside every door, stair and lift, and the width of the way between them
@@ -35,7 +35,7 @@ ROUND_MACHINES = "plinth.", "frame.battery"
 PLAN_SIZE = {"armoury-crate": (1.4, 0.9, 1.1), "kiosk-shop": (3, 3, 2.8), "map-kiosk": (0.8, 0.8, 2), "drone-dock": (1.6, 1.6, 1.2)}
 # Rule F2 (#743): loose pieces may stand at free angles; solid pieces >= 0.9 m snap to half-tiles / wall face.
 LOOSE_PREFIXES = frozenset(
-    ("bag", "barrel", "bin", "cart", "chair", "crate", "drum", "good", "mug", "pallet", "plant", "rug", "stool", "tray", "tree", "trolley")
+    ("bag", "barrel", "bin", "cart", "chair", "crate", "drum", "good", "lifter", "mug", "pallet", "pipe", "plant", "rug", "stool", "tray", "tree", "trolley")
 )
 SNAP_MIN_M = 0.9
 SNAP_TOL_M = 0.055  # 0..5 cm model inset inside half-tile lines
@@ -389,7 +389,11 @@ def snap_faults(room, placed, facts, rows=None):
             back, along = w - x1, (y0, y1)
         at_wall = abs(back - rooms.BACK) <= WALL_FACE_TOL_M
         edges = along if at_wall else (x0, x1, y0, y1)
-        if not all(_on_half_tile(v) for v in edges):
+        # A round tank or a sleeping pod is smaller than its tiles: then its tiles count.
+        nx, ny = info["cells"] if t % 180 == 0 else info["cells"][::-1]
+        own = (x - nx / 2, y - ny / 2)
+        own = (own[0] if t % 180 == 0 else own[1],) if at_wall else own
+        if not all(_on_half_tile(v) for v in edges) and not all(_on_half_tile(v) for v in own):
             bad.append(f"{piece} at {x:.2f},{y:.2f} is off the 0.5 m half-tile grid (rule F2)")
     return bad
 
@@ -429,7 +433,7 @@ def check(room, placed, facts, rows=None, check_snap=None):
                 if cx + ex > a and cx - ex < c and cy + ey > b and cy - ey < d:
                     bad.append(f"furniture stands where crates land at {cx:.1f},{cy:.1f}")
     for route in PLAN["routes"]:
-        if route["deck"] != r["deck"]:
+        if (route["deck"], route.get("wing", r["wing"])) != (r["deck"], r["wing"]):
             continue
         x0, y0 = r["rect"][:2]
         for (ax, ay), (bx, by) in zip(route["points"], route["points"][1:]):
@@ -446,7 +450,9 @@ def check(room, placed, facts, rows=None, check_snap=None):
         for u in facts[piece].get("use", ()):
             ux, uy = turned(*u["at"][:2], turn)
             # Customers of a counter opening stand in the next room.
-            open_ = any(o["kind"] == "counter" and room in (o["a"], o["b"]) and abs(x + ux + r["rect"][0] - o["at"][0]) < o["width"] / 2 and abs(y + uy + r["rect"][1] - o["at"][1]) < 0.5
+            k = lambda o: 0 if o["axis"] == "x" else 1  # the way the opening runs
+            here = (x + ux + r["rect"][0], y + uy + r["rect"][1])
+            open_ = any(o["kind"] == "counter" and room in (o["a"], o["b"]) and abs(here[k(o)] - o["at"][k(o)]) < o["width"] / 2 and abs(here[1 - k(o)] - o["at"][1 - k(o)]) < 0.5
                         for o in PLAN["doors"])
             if z < 0.3 and not open_:
                 uses.append((piece, u["kind"], x + ux, y + uy))
@@ -499,7 +505,10 @@ def main():
         return
     if faults:
         raise SystemExit(1)
-    worn = {row[5] for rows in out.values() for row in rows if len(row) > 5} | {k for k in paints.PAINTS if k.startswith("crate:")} | {"fit:warm"}
+    # The paint tables serve every station.
+    others = [p for p in rooms.CONTENT.glob("station-*-furnish.v1.json") if p != OUT]
+    dressed = [out, *(json.loads(p.read_text())["rooms"] for p in others)]
+    worn = {row[5] for rooms_ in dressed for rows in rooms_.values() for row in rows if len(row) > 5} | {k for k in paints.PAINTS if k.startswith("crate:")} | {"fit:warm"}
     names = [k for k in paints.PINNED if k != "lamp"] + sorted(worn - set(paints.PINNED))
     table = json.dumps(dict(schema="sidereal.station-paints/1", fixed=paints.tables(names)), indent=2)
     table = re.sub(r"\[\s+([^\[\]]+?)\s+\]", lambda m: "[" + re.sub(r",\s+", ", ", m[1]) + "]", table) + "\n"

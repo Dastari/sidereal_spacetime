@@ -4,7 +4,10 @@
  * and the newest published layout; no station in the world changes. To bring it there is the separate
  * station design change in `developer-live.ts`.
  */
-import type { StationPlan } from "@sidereal/content/station-plan";
+import {
+  STATION_PLANS,
+  type StationPlan,
+} from "@sidereal/content/station-plan";
 import { stationPeople } from "@sidereal/content/station-posts";
 import type { DraftDesign } from "@sidereal/sim/developer-draft";
 import {
@@ -28,7 +31,6 @@ import {
   newestStationDesign,
   newestStationPlan,
   publishStationPlan,
-  STATION_PLANS,
 } from "./developer-draft-station";
 import type { Context, DraftBook } from "./developer-drafts";
 import { peopleInStories } from "./rules/definitions";

@@ -11,6 +11,7 @@ import { stationPeople } from "@sidereal/content/station-posts";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
   KEYSTONE_PLAN,
+  TUMBE_PLAN,
   berthOpensToSpace,
   recordStationBaseRevision,
   stationDoorGlazed,
@@ -29,6 +30,7 @@ import {
 } from "@sidereal/content/station-plan";
 import {
   KEYSTONE_FURNISH,
+  TUMBE_FURNISH,
   type StationFurnish,
   STATION_FURNISH_NOT_OVER,
   STATION_FURNISH_RUNS,
@@ -40,7 +42,7 @@ import type {
 } from "./construction-collision";
 
 /** Clear width of a hatch: a collar, liner gate or suit lock. */
-const BERTH_HATCH_M = 3;
+export const BERTH_HATCH_M = 3;
 /** Half the thickness of every wall. Walls stand centred on tile edges. */
 export const STATION_WALL_HALF_M = 0.125;
 export const STATION_BODY_RADIUS_M = 0.3;
@@ -777,6 +779,7 @@ export interface StationPlanDocument {
 /** Plans that ship with the game. */
 export const PINNED_STATION_PLANS: readonly StationPlanDocument[] = [
   { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
+  { plan: TUMBE_PLAN, furnish: TUMBE_FURNISH },
   ...Object.values(GATE_LOOKS).map(({ plan }) => ({ plan })),
 ];
 const registeredPlans = new Map<string, StationPlanDocument>();

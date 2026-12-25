@@ -37,7 +37,7 @@ import {
   type NpcReaction,
 } from "@sidereal/content/npcs";
 import {
-  KEYSTONE_PLAN,
+  STATION_PLANS,
   type StationPlan,
   type StationPoint,
 } from "@sidereal/content/station-plan";
@@ -133,13 +133,12 @@ export interface PeopleHost {
 }
 
 const KEPT = "sidereal.developer.people.v1";
-const PLANS: readonly StationPlan[] = [KEYSTONE_PLAN];
 const compiledCache = new Map<string, CompiledStation>();
 /** The newest published layout as soon as it was read, until then the one that ships. */
 function stationOf(planId: string): CompiledStation | undefined {
   let c = compiledCache.get(planId);
   if (!c) {
-    const plan = PLANS.find((p) => p.id === planId);
+    const plan = STATION_PLANS.find((p) => p.id === planId);
     if (!plan) return undefined;
     c = stationStructure(plan.id, plan.revision);
     if (c) compiledCache.set(planId, c);

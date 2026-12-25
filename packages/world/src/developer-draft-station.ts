@@ -6,7 +6,7 @@
  */
 import { SenderError } from "spacetimedb/server";
 import {
-  KEYSTONE_PLAN,
+  STATION_PLANS,
   type StationPlan,
 } from "@sidereal/content/station-plan";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
@@ -33,9 +33,6 @@ export { DEVELOPER_STATION_WORKSPACE, STATION_BLUEPRINT_SCHEMA };
 export const STATION_BLUEPRINT_PREFIX = "bp:";
 export const LIVE_STATION_PREFIX = "station:";
 const MAX_PUBLISHED_BLUEPRINTS = 256;
-
-/** Shipped plans that can be worked on. */
-export const STATION_PLANS: readonly StationPlan[] = [KEYSTONE_PLAN];
 
 const fail = (why: string): never => {
   throw new SenderError(why);

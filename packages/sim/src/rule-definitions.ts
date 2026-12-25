@@ -125,6 +125,7 @@ export const DIALOGUE_KIND: DefinitionKindSpec = {
     text("name", "Name", 80, { required: true, minLength: 1 }),
     text("about", "What it is for", 400),
     flag("off", "Switched off"),
+    text("music", "Music that moves with it", 64),
     list(
       "people",
       "Who talks like this",

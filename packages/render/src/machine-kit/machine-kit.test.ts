@@ -2,7 +2,10 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildShipComponentCatalog } from "@sidereal/content/ship-components-source";
-import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
+import {
+  KEYSTONE_SERVICES,
+  TUMBE_SERVICES,
+} from "@sidereal/content/station-services";
 import { STATION_MACHINES } from "../station-furnish/furnish";
 import { readRuntimeKit } from "../station-furnish/furnish-test-kit";
 import { machineKitIds, machineKitPiece, machineKitUrl } from "./pieces";
@@ -28,7 +31,8 @@ describe("machines of ships and stations", () => {
 
   it("draws every machine that a station has", () => {
     expect(STATION_MACHINES.filter((id) => !machineKitPiece(id))).toEqual([]);
-    const placed = KEYSTONE_SERVICES.equipment
+    const placed = [KEYSTONE_SERVICES, TUMBE_SERVICES]
+      .flatMap(({ equipment }) => equipment)
       .filter(({ mount }) => mount === "floor")
       .map(({ component }) => component);
     expect(new Set(placed)).toEqual(new Set(STATION_MACHINES));
