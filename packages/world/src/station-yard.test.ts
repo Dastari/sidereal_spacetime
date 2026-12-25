@@ -273,6 +273,15 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
   );
   expect(left).toEqual([]);
 
+  // A free one says so first, and is worth nothing to the yard.
+  operator((ctx) =>
+    ctx.db.shipIssue.insert({
+      ...{ shipId: other, issuedJson: "{}", keptJson: "{}" },
+    }),
+  );
+  expect(offer(other)).toMatchObject({ credits: 0n });
+  expect(offer(other).refusal).toMatch(/given to you for free/);
+  operator((ctx) => ctx.db.shipIssue.shipId.delete(other));
   // It would be the last one here.
   expect(offer(other).refusal).toMatch(/Another ship of yours/);
   expect(() => sell(other, "last")).toThrow(/Another ship of yours/);

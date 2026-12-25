@@ -62,6 +62,7 @@ import { shipPrefabBinding } from "./ship-logic";
 import { isShipOperator } from "./ship-operator";
 import { freightIsCrafted, freightRow, takeFreight } from "./station-freight";
 import { requireOpen, servedAt, stationOfShopInView } from "./station-shops";
+import { fleetOf } from "./station-yard";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<
@@ -826,6 +827,7 @@ export function ownHullPlans(ctx: ReadContext): HullPlansViewRow[] {
         ...base,
         trialStock: trialStockAtStation(ctx, actor, stationId, base),
         berthedShips: berthedShipsAtStation(ctx, actor, stationId, base),
+        fleet: fleetOf(ctx.db, actor),
       }
     : base;
   return [

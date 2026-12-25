@@ -172,6 +172,12 @@ export interface HullPlanStatus {
   readonly trialStock?: HullPlanTrialStock;
   /** Authoritative list of the actor's own ships currently berthed at this station for plan resizing. */
   readonly berthedShips?: readonly BerthedShipPlanInfo[];
+  /** How many ships the character has, how many drones still build, and the most one may have. */
+  readonly fleet?: {
+    readonly owned: number;
+    readonly building: number;
+    readonly most: number;
+  };
 }
 
 const fmt = (n: number) => Math.max(0, Math.floor(n)).toLocaleString("en-US");

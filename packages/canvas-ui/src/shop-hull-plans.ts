@@ -1,15 +1,20 @@
-import type {
-  BerthedShipPlanInfo,
-  HullPlanId,
-  HullPlanStatus,
+import { HULL_PLAN_SHIPS } from "@sidereal/content/hull-plans";
+import {
+  HULL_PLAN_ORDER,
+  HULL_PLAN_REQUIREMENTS,
+  hullPlanSpec,
+  type BerthedShipPlanInfo,
+  type HullPlanId,
+  type HullPlanStatus,
 } from "@sidereal/sim/hull-plans";
 import { drawMeterBar } from "./kit/charts/meters";
 import { drawButton } from "./kit/display/button";
-import { drawSurface } from "./kit/display/card";
+import { calloutHeight, drawCallout, drawSurface } from "./kit/display/card";
 import { controlHeight } from "./kit/display/layout";
 import { clampLines, drawText, nameText } from "./kit/display/text";
 import { drawTabs } from "./kit/overlays/tabs";
 import type { Rect } from "./layout";
+import { planShipsText } from "./ship-compare";
 import { type CanvasUI, palette } from "./toolkit";
 
 const num = (n: number) => Math.max(0, Math.floor(n)).toLocaleString("en-US");
@@ -22,6 +27,10 @@ const tonnes = (kg: number) => {
 export interface ShopHullPlansOptions {
   readonly block?: string;
   readonly pending: boolean;
+  /** Opens the ship builder. */
+  readonly build?: () => void;
+  /** Their skills with a rank, the best first. */
+  readonly skills?: readonly { readonly name: string; readonly rank: number }[];
   readonly selectedTrialDef?: string;
   readonly onSelectTrialDef?: (definitionId: string) => void;
   readonly selectedResize?: Readonly<Record<string, HullPlanId>>;
@@ -204,6 +213,83 @@ function drawBerthedShipsCard(
   return y + totalH;
 }
 
+/** All plans from the smallest to the largest: whether it is theirs, how large a ship may be with it,
+ * what the ships of that size have, and what it takes to earn it. */
+function drawAllPlansCard(
+  ui: CanvasUI,
+  r: Rect,
+  y: number,
+  plans: HullPlanStatus,
+): number {
+  const pad = 14,
+    innerW = Math.max(120, r.w - pad * 2),
+    narrow = innerW < 420;
+  const wrap = (text: string, color: string = palette.muted) =>
+    clampLines(ui, text, innerW, 5, 14).lines.map((line) => ({ line, color }));
+  const intro = wrap(
+    "A hull plan sets how large a ship you may design and build. Nobody can buy one. Every character begins with XS and S.",
+  );
+  const rows = HULL_PLAN_ORDER.map((id) => {
+    const spec = hullPlanSpec(id),
+      ships = HULL_PLAN_SHIPS[id],
+      own = plans.owned.some((p) => p.id === id),
+      next = plans.next?.plan === id,
+      asks = id === "XS" || id === "S" ? undefined : HULL_PLAN_REQUIREMENTS[id];
+    return {
+      id,
+      title: `Plan ${id}, ${spec.label.toLowerCase().split(" / ")[0]}`,
+      state: own ? "Yours" : next ? "Your next plan" : "Not yet",
+      color: own ? palette.green : next ? palette.gold : palette.muted,
+      lines: [
+        ...wrap(
+          `Up to ${spec.maxLengthM} × ${spec.maxWidthM} m, parts up to ${spec.maxMount}. ${
+            ships
+              ? `Ships of this size have ${planShipsText(ships)}.`
+              : "No hull of this size is ready to begin with yet: a ship of size L can grow into it."
+          }`,
+          palette.text,
+        ),
+        ...(own || !asks || plans.gatedAboveS
+          ? []
+          : wrap(
+              `${next ? "" : `After plan ${asks.previous}: `}${num(asks.xpSincePrevious)} experience, ${asks.skillsRequired} skills at rank ${asks.skillRankRequired}, and ${tonnes(asks.trialKg)} of material you made yourself or ${num(asks.researchData)} research data.`,
+            )),
+      ],
+    };
+  });
+  const LINE = 18,
+    h =
+      42 +
+      intro.length * LINE +
+      rows.reduce((sum, row) => sum + 34 + row.lines.length * LINE, 0) +
+      12;
+  drawSurface(ui, { x: r.x, y, w: r.w, h }, { kind: "raised" });
+  drawText(ui, "All hull plans", r.x + pad, y + 12, {
+    ...{ size: 17, face: "title", width: innerW },
+  });
+  let ny = y + 40;
+  const paragraph = (lines: typeof intro) => {
+    for (const { line, color } of lines) {
+      drawText(ui, line, r.x + pad, ny, { size: 14, color, width: innerW });
+      ny += LINE;
+    }
+  };
+  paragraph(intro);
+  for (const row of rows) {
+    ny += 12;
+    const w = drawText(ui, row.state, r.x + r.w - pad, ny, {
+      ...{ size: 14, align: "right", color: row.color },
+    });
+    drawText(ui, row.title, r.x + pad, ny - 1, {
+      ...{ size: narrow ? 15 : 16, color: palette.text },
+      width: innerW - w - 10,
+    });
+    ny += 22;
+    paragraph(row.lines);
+  }
+  return y + h;
+}
+
 /** Every way to earn the experience of the next plan, and what each gave so far. */
 function drawWaysCard(
   ui: CanvasUI,
@@ -264,53 +350,7 @@ export function drawShopHullPlans(
   const innerW = Math.max(120, r.w - pad * 2);
   const narrow = innerW < 420;
 
-  // 1. Owned hull plans card
-  const ownedRowH = narrow ? 40 : 26;
-  const ownedH = 44 + plans.owned.length * ownedRowH + 10;
-  drawSurface(ui, { x: r.x, y, w: r.w, h: ownedH }, { kind: "raised" });
-  drawText(ui, "Owned hull plans", r.x + pad, y + 12, {
-    size: 16,
-    face: "title",
-    width: innerW,
-  });
-  let oy = y + 40;
-  for (const p of plans.owned) {
-    if (narrow) {
-      drawText(ui, `Plan ${p.id} — ${p.label}`, r.x + pad, oy, {
-        size: 14,
-        color: palette.text,
-        width: innerW,
-      });
-      drawText(
-        ui,
-        `${p.maxLengthM} × ${p.maxWidthM} m · ${p.maxMount} mounts`,
-        r.x + pad,
-        oy + 18,
-        { size: 12, color: palette.muted, width: innerW },
-      );
-    } else {
-      drawText(ui, `Plan ${p.id} — ${p.label}`, r.x + pad, oy, {
-        size: 14,
-        color: palette.text,
-        width: innerW * 0.56,
-      });
-      drawText(
-        ui,
-        `${p.maxLengthM} × ${p.maxWidthM} m · ${p.maxMount} mounts`,
-        r.x + r.w - pad,
-        oy,
-        {
-          size: 13,
-          align: "right",
-          color: palette.muted,
-        },
-      );
-    }
-    oy += ownedRowH;
-  }
-  y += ownedH + 12;
-
-  // 2. Next plan / tester gate card
+  // 1. Next plan / tester gate card
   if (plans.gatedAboveS) {
     const noteLines = clampLines(
       ui,
@@ -418,12 +458,25 @@ export function drawShopHullPlans(
       ? 22 + missingTotalLines * 18 + 6
       : 26;
 
+    const skillLines =
+      opts.skills && next.skillsHave < next.skillsNeed
+        ? clampLines(
+            ui,
+            opts.skills.length
+              ? `Your skills: ${opts.skills.map(({ name, rank }) => `${name} ${rank}`).join(", ")}. A skill grows with what you do.`
+              : "None of your skills has a rank yet. A skill grows with what you do.",
+            innerW,
+            3,
+            13,
+          ).lines
+        : [];
     const progressRowH = narrow ? 54 : 38;
     const cardH =
       14 +
       titleLines.length * 22 +
       10 +
       progressRowH * 3 +
+      (skillLines.length ? skillLines.length * 18 + 2 : 0) +
       10 +
       deliveryBlockH +
       missingBlockH +
@@ -463,6 +516,14 @@ export function drawShopHullPlans(
       next.skillsNeed > 0 ? next.skillsHave / next.skillsNeed : 1,
       next.skillsHave >= next.skillsNeed,
     );
+    if (skillLines.length) {
+      skillLines.forEach((line, i) =>
+        drawText(ui, line, r.x + pad, ny - 4 + i * 18, {
+          ...{ size: 13, color: palette.muted, width: innerW },
+        }),
+      );
+      ny += skillLines.length * 18 + 2;
+    }
     ny = drawProgressRow(
       ui,
       r.x + pad,
@@ -593,8 +654,26 @@ export function drawShopHullPlans(
     );
 
     y += cardH + 12;
-    y = drawWaysCard(ui, r, y, next) + 12;
   }
+
+  // 2. Every plan there is, with what it is good for and what it asks
+  y = drawAllPlansCard(ui, r, y, plans) + 12;
+  const line = {
+    title: "A production line needs plan M and a ship of your own",
+    detail:
+      "Its machines stand in a cargo hold with a door, 5 × 6 m or larger. Ships of size XS and S have no room for one.",
+    ...(opts.build && {
+      action: { label: "Open the ship builder", run: opts.build },
+    }),
+  };
+  y +=
+    drawCallout(
+      ui,
+      "shop-plans-line",
+      { ...r, y, h: calloutHeight(ui, r.w, line) },
+      line,
+    ) + 12;
+  if (plans.next) y = drawWaysCard(ui, r, y, plans.next) + 12;
 
   // 3. Ship in berth — Change plan size card
   const endY = drawBerthedShipsCard(ui, r, y, plans.berthedShips, opts);

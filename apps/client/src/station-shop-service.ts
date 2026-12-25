@@ -41,6 +41,10 @@ import {
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { STATION_WORKS } from "@sidereal/content/shop-works";
 import { shipName } from "@sidereal/content/display-names";
+import { SKILLS } from "@sidereal/content/progression";
+import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { STATION_JOBS } from "@sidereal/content/station-jobs";
 import { YARD_SHIPS } from "@sidereal/content/yard-ships";
 import { GUN_SKIN_NAMES } from "@sidereal/content/gun-looks";
 import { shipPartSize } from "@sidereal/content/ship-part-items";
@@ -55,7 +59,9 @@ import {
   hullPlanProgress,
   type HullPlanStatus,
 } from "@sidereal/sim/hull-plans";
-import { levelProgress } from "@sidereal/sim/progression";
+import { levelProgress, skillProgress } from "@sidereal/sim/progression";
+import { shipBuildCatalogFor } from "@sidereal/sim/prefab-catalog";
+import { shipFacts, type ShipFacts } from "@sidereal/sim/ship-facts";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import {
   askPrice,
@@ -495,6 +501,49 @@ export function openStationShopService(
         return { name: name ? nameText(name) : "Your ship", berthId };
       });
 
+  /** What a ship of the player can do as it is now. Worked out again only when it was changed. */
+  const known = new Map<string, { json: string; facts?: ShipFacts }>();
+  function ownFacts(shipId: string): ShipFacts | undefined {
+    const json =
+      connection.db.ownConstructionInstances?.id.find(shipId)?.documentJson;
+    if (!json) return undefined;
+    let last = known.get(shipId);
+    if (last?.json !== json) {
+      const { prefab } = JSON.parse(json) as {
+        prefab?: { document: ShipPrefabDocumentV1; catalog: string };
+      };
+      last = {
+        json,
+        facts:
+          prefab &&
+          shipFacts(prefab.document, shipBuildCatalogFor(prefab.catalog)),
+      };
+      known.set(shipId, last);
+    }
+    return last.facts;
+  }
+  /** Where a player who cannot pay for a ship yet gets credits at this station. */
+  function earnings(): string[] {
+    const here = STATION_SHOPS.filter(
+        (s) => s.planId === shop!.planId && !s.closed,
+      ),
+      asking = here.filter((s) => bulkOffers(s).length).map((s) => s.name),
+      patrol = STATION_JOBS.find((job) =>
+        here.some((s) => s.id === job.shopId),
+      );
+    return [
+      ...(asking.length
+        ? [`These shops pay for goods that they order: ${asking.join(", ")}.`]
+        : []),
+      ...(patrol
+        ? [
+            `A patrol for the ${here.find((s) => s.id === patrol.shopId)!.name} pays ${moneyText(CREDITS, patrol.pay.credits)} every ${patrol.waitMs / 60_000} minutes.`,
+          ]
+        : []),
+      "Every shop also buys what you find or make, if it sells the same.",
+    ];
+  }
+
   function read(): ShopView {
     const { db } = connection;
     const { row, ...front } = frontOf(connection, shop!, host);
@@ -669,6 +718,7 @@ export function openStationShopService(
                 return {
                   ...{ id: o.shipId, name: o.name, berth: o.berthId },
                   ...{ damaged: o.damaged, crates: o.crates },
+                  facts: ownFacts(o.shipId),
                   credits: Math.min(worth, purse),
                   worth: worth > purse ? worth : undefined,
                   refusal:
@@ -686,6 +736,10 @@ export function openStationShopService(
                     {
                       ...{ id, name: shipName(ship.prefab), price: ship.price },
                       about: `${ship.prefab.role}, ${ship.lengthM} × ${ship.beamM} m, ${GUN_SKIN_NAMES[ship.prefab.theme as keyof typeof GUN_SKIN_NAMES] ?? ship.prefab.faction}${ship.crate ? ", with an empty crate" : ""}`,
+                      facts: shipFacts(
+                        ship.prefab,
+                        defaultPrefabComponentCatalog(),
+                      ),
                       stock: row.stock,
                       built: row.doneKg / ship.massKg,
                       waitsFor: (
@@ -695,6 +749,14 @@ export function openStationShopService(
                   ]
                 : [];
             }),
+            earn: earnings(),
+            skills: [...(db.ownSkills?.iter() ?? [])]
+              .flatMap(({ skill, experience }) => {
+                const name = SKILLS.find(({ id }) => id === skill)?.name,
+                  { rank } = skillProgress(Number(experience));
+                return name && rank ? [{ name, rank }] : [];
+              })
+              .sort((a, b) => b.rank - a.rank),
             hullPlans: (() => {
               const planRow = [
                 ...(connection.db.ownHullPlans?.iter() ?? []),
