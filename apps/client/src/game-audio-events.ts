@@ -487,6 +487,18 @@ export function createWorldSound(audio: Audio = gameAudio) {
       if (s.repairBays?.length || s.salvageDrones?.length)
         soon.push("hatch", "builder-clamp");
     }
+    const floor = factory.update(s.factoryLines, (x, y, deck) =>
+      placeOf(s, x, y, { deck }),
+    );
+    if (
+      floor.machines?.some(
+        (m) =>
+          m.facility === "fabricator_sm" &&
+          Number.isFinite(m.distance) &&
+          Number.isFinite(m.muffle ?? 0),
+      )
+    )
+      soon.push("machine-start", "batch-done");
     if (s.factoryLines?.length) soon.push("gate", "merge", "jam");
     if (last?.collar) soon.push("berth-push");
     if (last?.tractor) {
@@ -496,9 +508,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     return {
       loops,
       soon,
-      ...factory.update(s.factoryLines, (x, y, deck) =>
-        placeOf(s, x, y, { deck }),
-      ),
+      ...floor,
     };
   };
   let previous: SceneState | undefined,

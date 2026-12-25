@@ -442,6 +442,18 @@ export function shipBeds(
       for (const m of close) {
         const key = m.state === "working" ? m.facility : "machine-idle";
         const last = previous.get(m.id);
+        // Live floors go straight to working. A continuous order can cross
+        // batch-done on every cycle without restarting its motor.
+        if (
+          m.facility === "fabricator_sm" &&
+          m.state === "working" &&
+          last &&
+          last !== "working" &&
+          last !== "batch-done" &&
+          last !== "start" &&
+          m.power > 0
+        )
+          play("machine-start", range(m) * 0.74, m.pan, 0, 1, m);
         if (
           last &&
           last !== m.state &&
