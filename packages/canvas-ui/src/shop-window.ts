@@ -93,6 +93,8 @@ export function createShopWindow(
     section = sectionOf(start.definitionId),
     chosen = start.definitionId ?? "",
     quality: ShopGood["quality"] = "common",
+    /** The player pressed this quality: it stays on show when it is sold out. */
+    asked = false,
     offered = "",
     /** Of ore or metal. Unset: as much as the shop takes. */
     weight: number | undefined,
@@ -110,6 +112,7 @@ export function createShopWindow(
   const pick = (good: ShopGood) => {
     if (chosen !== good.definition.id) {
       chosen = good.definition.id;
+      asked = false;
       quantity = 1;
       trying &&= wearable(good.definition);
       about.scrollTo({ y: 0 });
@@ -682,8 +685,12 @@ export function createShopWindow(
     const versions = (id?: string) =>
       view.goods.filter((g) => g.definition.id === id);
     const version = (id?: string) => {
-      const all = versions(id);
-      return all.find((g) => g.quality === quality) ?? all[0];
+      const all = versions(id),
+        same = all.find((g) => g.quality === quality) ?? all[0];
+      // The last one of a quality may just have been bought, with others still there.
+      return same?.left || asked
+        ? same
+        : (all.find((g) => g.left > 0 && !locked(view, g)) ?? same);
     };
     const good = version(chosen);
     if (!sections.includes(section)) section = sections[0]!;
@@ -769,6 +776,7 @@ export function createShopWindow(
           value: current.quality,
           change: (id) => {
             quality = id as typeof quality;
+            asked = true;
             quantity = 1;
             ui.invalidate();
           },

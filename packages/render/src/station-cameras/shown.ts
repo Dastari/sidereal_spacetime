@@ -70,7 +70,9 @@ export const noticedNow = (n: OwnNotice, nowMs: number): Noticed => {
  * and a red floor would hide the fight. Sneaking there is another matter. */
 export const isNews = (n: OwnNotice, now: Noticed, conduct: Conduct) =>
   now.level > 0 &&
-  (n.group !== "arena" || now.stage !== "alerted" || !!conduct.crouched);
+  (n.group !== "arena" ||
+    (n.seen && now.stage !== "alerted") ||
+    !!conduct.crouched);
 
 export interface SeenArea {
   watcher: Watcher;

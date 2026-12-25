@@ -370,7 +370,7 @@ describe("things made as cover", () => {
         doors: new Set(),
         extra: () => ({ obstacles }),
       })!,
-      // Belt Street: the belt lies along y 79.5, its first crate stands at x 92.
+      // Belt Street: the belt lies along y 79.5, its first crate stands at x 89.
       over = (x: number, side: 1 | -1) =>
         findVault(
           frame,
@@ -383,7 +383,7 @@ describe("things made as cover", () => {
       expect((way.toY - 79.5) * side).toBeGreaterThan(0.8);
       // A hand on the near rail: nobody steps on a running belt.
       expect(vaultSwings(way)).toBe(true);
-      expect(over(92, side)).toBeUndefined();
+      expect(over(89, side)).toBeUndefined();
     }
   });
   it("keeps bodies off the few pieces that have a reason", () => {
