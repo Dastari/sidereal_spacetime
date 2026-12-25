@@ -7,7 +7,7 @@ import { jobsAt } from "@sidereal/content/station-jobs";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { hullPlanProgress } from "@sidereal/sim/hull-plans";
-import { shipFacts } from "@sidereal/sim/ship-facts";
+import { shipFactsAndLine } from "@sidereal/sim/ship-facts";
 import {
   SHOP_BUY_LIMIT,
   STATION_SHOPS,
@@ -503,7 +503,7 @@ export const pages: readonly KitPage[] = [
         ...over,
       });
       const facts = (id: string) =>
-        shipFacts(prefabById(id)!, defaultPrefabComponentCatalog());
+        shipFactsAndLine(prefabById(id)!, defaultPrefabComponentCatalog());
       const yard = [
         ship("a", "Curlew", "Shuttle, 8 × 5 m, Orion Crest", 1_900, {
           ...{ stock: 1, facts: facts("fed.s.shuttle-plan") },

@@ -26,6 +26,7 @@ export function shipFactRows(ship: ShipFacts, than?: ShipFacts): Fact[] {
       tone: rank(ship) > rank(than) ? "success" : "danger",
     };
   };
+  const { line } = ship;
   return [
     {
       label: "Hull plan",
@@ -59,11 +60,17 @@ export function shipFactRows(ship: ShipFacts, than?: ShipFacts): Fact[] {
       (s) => s.accelerationMs2,
       (s) => `${s.accelerationMs2.toFixed(1)} m/s²`,
     ),
-    row(
-      "Production line",
-      (s) => LINE_ROOM[s.line].rank,
-      (s) => LINE_ROOM[s.line].text,
-    ),
+    ...(line
+      ? [
+          than && !than.line
+            ? { label: "Production line", value: LINE_ROOM[line].text }
+            : row(
+                "Production line",
+                (s) => LINE_ROOM[s.line!].rank,
+                (s) => LINE_ROOM[s.line!].text,
+              ),
+        ]
+      : []),
   ];
 }
 /** The same in one line of text. */

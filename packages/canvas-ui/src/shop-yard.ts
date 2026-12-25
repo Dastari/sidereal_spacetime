@@ -120,6 +120,24 @@ function layoutHead(r: Rect, facts?: ShipFacts) {
   };
 }
 
+/** The hull from above, all of them to one scale: a longer ship is a longer picture. */
+function drawPicture(
+  ui: CanvasUI,
+  r: Rect,
+  facts: ShipFacts,
+  longestM: number,
+  color?: string,
+) {
+  const k = facts.lengthM / longestM,
+    [w, h] = [r.w * k, r.h * k];
+  drawHullOutline(
+    ui,
+    { x: r.x + (r.w - w) / 2, y: r.y + (r.h - h) / 2, w, h },
+    facts.outline,
+    color,
+  );
+}
+
 /** Their own ships here. "Sell" opens what the yard says about one, and only the second button, with
  * the name of the ship on it, sells. Returns the height used. */
 function drawOwnShips(
@@ -127,6 +145,7 @@ function drawOwnShips(
   r: Rect,
   ships: readonly YardOwnShip[],
   p: ShopYardOptions,
+  longestM: number,
   than?: string,
 ): number {
   const h = controlHeight(ui, "lg");
@@ -145,6 +164,15 @@ function drawOwnShips(
         : []),
     ];
     const under = [
+      ...(ship.refusal && ship.credits
+        ? [
+            say(
+              ui,
+              `The yard would pay ${credits(ship.credits)} for it, but not now:`,
+              w,
+            ),
+          ]
+        : []),
       ship.refusal
         ? say(ui, `${ship.refusal}.`, w, palette.gold)
         : open
@@ -193,7 +221,7 @@ function drawOwnShips(
       cardH = 12 + headH + 8 + underH + buttonsH + 12;
     drawSurface(ui, { x: r.x, y: top, w: r.w, h: cardH }, { kind: "raised" });
     if (picture && ship.facts)
-      drawHullOutline(ui, { ...picture, x, y: top + 12 }, ship.facts.outline);
+      drawPicture(ui, { ...picture, x, y: top + 12 }, ship.facts, longestM);
     drawText(ui, ship.name, textX, top + 10, {
       ...{ name: true, size: 18, width: textW },
     });
@@ -254,6 +282,7 @@ export function drawShopYard(
     // Without a choice: the ship they came with, or whichever of theirs lies here.
     than =
       all.find((s) => s.id === p.than && s.facts) ?? own.find((s) => s.facts),
+    longestM = Math.max(1, ...all.map((s) => s.facts?.lengthM ?? 0)),
     balance = p.balance ?? 0,
     // The one that brings most when the new ship is theirs.
     trade = [...own].sort((a, b) => b.credits - a.credits)[0],
@@ -284,7 +313,7 @@ export function drawShopYard(
       "Your ships here",
       fleet ? `You own ${fleet.owned} of at most ${fleet.most} ships` : "",
     );
-    y += drawOwnShips(ui, { ...r, y }, own, p, than?.id);
+    y += drawOwnShips(ui, { ...r, y }, own, p, longestM, than?.id);
     y += 6;
   }
 
@@ -325,7 +354,7 @@ export function drawShopYard(
         ? [
             say(
               ui,
-              `When it is yours, the yard buys your empty ${nameText(trade.name)} for ${credits(trade.credits)}: ${credits(Math.max(0, ship.price - trade.credits))} in all.`,
+              `When it is yours, the yard buys your empty ${nameText(trade.name)} for ${credits(trade.credits)}. The change then costs you ${credits(Math.max(0, ship.price - trade.credits))}.`,
               w,
               palette.muted,
             ),
@@ -371,10 +400,11 @@ export function drawShopYard(
       cardH = 12 + headH + 8 + saidH + 8 + beside + factsH + buttonsH + 14;
     drawSurface(ui, { x: r.x, y, w: r.w, h: cardH }, { kind: "raised" });
     if (picture && ship.facts)
-      drawHullOutline(
+      drawPicture(
         ui,
         { ...picture, x, y: y + 12 },
-        ship.facts.outline,
+        ship.facts,
+        longestM,
         ship.stock ? palette.gold : palette.muted,
       );
     drawText(ui, ship.name, textX, y + 11, {

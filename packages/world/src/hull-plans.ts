@@ -42,6 +42,7 @@ import {
 import type { HullPlanWay } from "@sidereal/content/hull-plans";
 import { skillProgress } from "@sidereal/sim/progression";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
+import { shipFacts } from "@sidereal/sim/ship-facts";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { activeCharacterFor } from "./active-character";
 import { connectedActor } from "./cargo-containers";
@@ -807,6 +808,7 @@ function berthedShipsAtStation(
       currentSizeClass: current,
       instanceRevision: inst.revision.toString(),
       options,
+      facts: shipFacts(binding.doc, binding.catalog),
     });
   }
   return out;

@@ -42,7 +42,6 @@ import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { STATION_WORKS } from "@sidereal/content/shop-works";
 import { shipName } from "@sidereal/content/display-names";
 import { SKILLS } from "@sidereal/content/progression";
-import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { STATION_JOBS } from "@sidereal/content/station-jobs";
 import { YARD_SHIPS } from "@sidereal/content/yard-ships";
@@ -60,8 +59,7 @@ import {
   type HullPlanStatus,
 } from "@sidereal/sim/hull-plans";
 import { levelProgress, skillProgress } from "@sidereal/sim/progression";
-import { shipBuildCatalogFor } from "@sidereal/sim/prefab-catalog";
-import { shipFacts, type ShipFacts } from "@sidereal/sim/ship-facts";
+import { shipFactsAndLine } from "@sidereal/sim/ship-facts";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import {
   askPrice,
@@ -501,27 +499,6 @@ export function openStationShopService(
         return { name: name ? nameText(name) : "Your ship", berthId };
       });
 
-  /** What a ship of the player can do as it is now. Worked out again only when it was changed. */
-  const known = new Map<string, { json: string; facts?: ShipFacts }>();
-  function ownFacts(shipId: string): ShipFacts | undefined {
-    const json =
-      connection.db.ownConstructionInstances?.id.find(shipId)?.documentJson;
-    if (!json) return undefined;
-    let last = known.get(shipId);
-    if (last?.json !== json) {
-      const { prefab } = JSON.parse(json) as {
-        prefab?: { document: ShipPrefabDocumentV1; catalog: string };
-      };
-      last = {
-        json,
-        facts:
-          prefab &&
-          shipFacts(prefab.document, shipBuildCatalogFor(prefab.catalog)),
-      };
-      known.set(shipId, last);
-    }
-    return last.facts;
-  }
   /** Where a player who cannot pay for a ship yet gets credits at this station. */
   function earnings(): string[] {
     const here = STATION_SHOPS.filter(
@@ -544,11 +521,31 @@ export function openStationShopService(
     ];
   }
 
+  /** The hull plans as the server sees them, or those that everybody begins with. */
+  function plansOf(): HullPlanStatus {
+    const row = [...(connection.db.ownHullPlans?.iter() ?? [])][0];
+    if (row?.summaryJson)
+      try {
+        return JSON.parse(row.summaryJson) as HullPlanStatus;
+      } catch {
+        // Those of a beginner below.
+      }
+    return hullPlanProgress({
+      highestPlan: "S",
+      xpSinceUnlock: 0,
+      trialDeliveredKg: 0,
+      researchDelivered: 0,
+      skillRanks: [],
+      canUseAboveS: !HULL_PLANS_TESTER_ONLY_ABOVE_S,
+    });
+  }
+
   function read(): ShopView {
     const { db } = connection;
     const { row, ...front } = frontOf(connection, shop!, host);
     const left = shelvesOf(connection, shop!, (host.now ?? Date.now)());
     const progress = [...db.ownProgress.iter()][0];
+    const hullPlans = shopId === SHIP_BUILD_SHOP_ID ? plansOf() : undefined;
     const hosted = [...db.visibleStations.iter()].find(
         (s) => s.stationId === row?.stationId,
       ),
@@ -718,7 +715,9 @@ export function openStationShopService(
                 return {
                   ...{ id: o.shipId, name: o.name, berth: o.berthId },
                   ...{ damaged: o.damaged, crates: o.crates },
-                  facts: ownFacts(o.shipId),
+                  facts: hullPlans?.berthedShips?.find(
+                    (s) => s.shipId === o.shipId,
+                  )?.facts,
                   credits: Math.min(worth, purse),
                   worth: worth > purse ? worth : undefined,
                   refusal:
@@ -736,7 +735,7 @@ export function openStationShopService(
                     {
                       ...{ id, name: shipName(ship.prefab), price: ship.price },
                       about: `${ship.prefab.role}, ${ship.lengthM} × ${ship.beamM} m, ${GUN_SKIN_NAMES[ship.prefab.theme as keyof typeof GUN_SKIN_NAMES] ?? ship.prefab.faction}${ship.crate ? ", with an empty crate" : ""}`,
-                      facts: shipFacts(
+                      facts: shipFactsAndLine(
                         ship.prefab,
                         defaultPrefabComponentCatalog(),
                       ),
@@ -757,26 +756,7 @@ export function openStationShopService(
                 return name && rank ? [{ name, rank }] : [];
               })
               .sort((a, b) => b.rank - a.rank),
-            hullPlans: (() => {
-              const planRow = [
-                ...(connection.db.ownHullPlans?.iter() ?? []),
-              ][0];
-              if (planRow?.summaryJson) {
-                try {
-                  return JSON.parse(planRow.summaryJson) as HullPlanStatus;
-                } catch {
-                  // Fall back to starter plans below.
-                }
-              }
-              return hullPlanProgress({
-                highestPlan: "S",
-                xpSinceUnlock: 0,
-                trialDeliveredKg: 0,
-                researchDelivered: 0,
-                skillRanks: [],
-                canUseAboveS: !HULL_PLANS_TESTER_ONLY_ABOVE_S,
-              });
-            })(),
+            hullPlans,
           }
         : {}),
       buyLimit: SHOP_BUY_LIMIT,

@@ -29,7 +29,8 @@ export interface ShipFacts {
   readonly accelerationMs2: number;
   readonly cruiseMs: number;
   readonly massKg: number;
-  readonly line: LineRoom;
+  /** Not worked out for a ship of a player: trying every place takes a tenth of a second. */
+  readonly line?: LineRoom;
 }
 /** The smallest machine and the way around it need more floor than this (m²). */
 const LEAST_LINE_M2 = 25;
@@ -63,6 +64,7 @@ export function lineRoom(
 }
 
 const known = new WeakMap<ShipPrefabDocumentV1, ShipFacts>();
+/** Worked out once for each design. */
 export function shipFacts(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
@@ -87,8 +89,22 @@ export function shipFacts(
     accelerationMs2: stats.accelerationMs2,
     cruiseMs: Math.max(0, ...drives.map((m) => driveCruiseSpeed(m.component))),
     massKg: stats.massKg,
-    line: lineRoom(doc, catalog),
   };
   known.set(doc, facts);
+  return facts;
+}
+
+const lines = new WeakMap<ShipPrefabDocumentV1, ShipFacts>();
+/** With what fits of a production line, for the few designs that are for sale. */
+export function shipFactsAndLine(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): ShipFacts {
+  let facts = lines.get(doc);
+  if (!facts)
+    lines.set(
+      doc,
+      (facts = { ...shipFacts(doc, catalog), line: lineRoom(doc, catalog) }),
+    );
   return facts;
 }

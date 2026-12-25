@@ -8,6 +8,7 @@
  * change it within its own size class; only a new ship or a size-up requires the larger plan.
  */
 import { G } from "@sidereal/content/construction-grammar";
+import type { ShipFacts } from "./ship-facts";
 import {
   HULL_PLANS_REVISION,
   HULL_PLANS_TESTER_ONLY_ABOVE_S,
@@ -159,6 +160,8 @@ export interface BerthedShipPlanInfo {
   readonly currentSizeClass: HullPlanId;
   readonly instanceRevision: string;
   readonly options: readonly BerthedShipPlanOption[];
+  /** What it can do as it is now. */
+  readonly facts?: ShipFacts;
 }
 
 export interface HullPlanStatus {

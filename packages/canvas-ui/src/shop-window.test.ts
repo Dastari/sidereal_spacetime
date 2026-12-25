@@ -216,7 +216,9 @@ it("holds the ships of the yard against one's own, and says what is missing", ()
   expect(first).toMatch(/cheapest ship here costs 40,000 credits/);
   expect(first).toMatch(/A patrol pays 600/);
   expect(first).toMatch(/35,000 credits short/);
-  expect(first).toMatch(/empty WREN for 20,000 credits: 20,000 credits in all/);
+  expect(first).toMatch(
+    /empty WREN for 20,000 credits. .* costs you 20,000 credits/,
+  );
   expect(first).toMatch(/Compared with WREN/);
   expect(first).toMatch(/2 → None/);
   expect(first).toMatch(/1 of at most 3 ships/);

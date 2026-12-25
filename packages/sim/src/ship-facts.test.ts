@@ -4,7 +4,7 @@ import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { SHIP_STARTS } from "@sidereal/content/ship-starts";
 import { YARD_SHIPS } from "@sidereal/content/yard-ships";
-import { shipFacts } from "./ship-facts";
+import { shipFactsAndLine } from "./ship-facts";
 
 it("the hull plans promise what the ships of their size have", () => {
   const catalog = defaultPrefabComponentCatalog(),
@@ -13,7 +13,7 @@ it("the hull plans promise what the ships of their size have", () => {
       .filter(
         ({ faction }) => faction !== prefabById("rj.s.jackal-plan")!.faction,
       )
-      .map((doc) => shipFacts(doc, catalog));
+      .map((doc) => shipFactsAndLine(doc, catalog));
   const rank = ["nothing", "smelter", "line"] as const;
   for (const size of ["XS", "S", "M", "L", "XL"] satisfies HullPlanId[]) {
     const ships = all.filter((s) => s.size === size),
@@ -27,7 +27,7 @@ it("the hull plans promise what the ships of their size have", () => {
             ...{ beds: span("beds"), cargoM2: span("cargoM2") },
             ...{ guns: span("guns") },
             cruiseMs: Math.max(...ships.map((s) => s.cruiseMs)),
-            line: rank[Math.max(...ships.map((s) => rank.indexOf(s.line)))],
+            line: rank[Math.max(...ships.map((s) => rank.indexOf(s.line!)))],
           }
         : undefined,
     );
