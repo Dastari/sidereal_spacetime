@@ -106,7 +106,8 @@ export function courseTo(
       plan
         ? stationOutlineDistance(plan, worldToStation(station, [p.x, p.y]))
         : Math.hypot(p.x - from.x, p.y - from.y);
-  if (out(ship) <= STOP_M) return;
+  // The autopilot does not stop to the metre.
+  if (out(ship) <= STOP_M + 50) return;
   const at = (m: number) => ({
     x: from.x + ((ship.x - from.x) / away) * m,
     y: from.y + ((ship.y - from.y) / away) * m,
