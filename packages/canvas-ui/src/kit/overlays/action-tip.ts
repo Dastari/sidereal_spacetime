@@ -1,5 +1,6 @@
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
+import { actionHint } from "../../input/actions";
 import { drawInputHint, hintWidth } from "../display/input-hint";
 import { drawText, textWidth, nameText } from "../display/text";
 import {
@@ -173,7 +174,9 @@ export function actionTipSize(
     row = rowHeight(ui, 28),
     keys = Math.max(
       0,
-      ...rows.map(({ key }) => (key ? hintWidth(ui, key, KEY) + 8 : 0)),
+      ...rows.map(({ key }) =>
+        key ? hintWidth(ui, actionHint(key, "foot"), KEY) + 8 : 0,
+      ),
     ),
     more = props.brief ? props.rows.length - rows.length : 0;
   const w = Math.max(
@@ -267,7 +270,7 @@ export function drawActionTip(
       const left = rect.x + PAD,
         end = rect.x + rect.w - PAD;
       if (key)
-        drawInputHint(ui, left, y + (row - KEY) / 2, key, {
+        drawInputHint(ui, left, y + (row - KEY) / 2, actionHint(key, "foot"), {
           size: KEY,
           pressed: on.pressed,
           disabled: !allowed,

@@ -6,6 +6,9 @@ import { createTrainingRetry } from "@sidereal/canvas-ui/training-retry";
 import { startCanvasClient } from "./canvas-entry";
 installAssetDownloads();
 document.body.style.margin = "0";
+// A phone on its side keeps the page clear of the camera notch: the strips beside
+// the game show this colour, not white.
+document.documentElement.style.background = "#142936";
 installCursorTheme();
 const removeAudio = gameAudio.install();
 const root = document.getElementById("root")!;

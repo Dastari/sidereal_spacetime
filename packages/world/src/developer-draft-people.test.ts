@@ -7,7 +7,9 @@ import {
   type DraftDetail,
   type DraftList,
 } from "@sidereal/sim/developer-draft";
+import { npcIn } from "@sidereal/content/npcs";
 import type { StationPeopleDocument } from "@sidereal/sim/people-draft";
+import { parseStationPlanBlueprint } from "@sidereal/sim/station-draft";
 import * as worldModule from "./index";
 import {
   createWorldTestContext,
@@ -19,6 +21,8 @@ const FOREVER = 18446744073709551615n;
 let world: WorldTestContext, admin: TestSession, stranger: TestSession;
 let operations = 0;
 const db = () => world.harness.db as any;
+const text = (v: unknown) =>
+  JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? `${x}n` : x));
 const operation = () => "people-op-" + String(++operations).padStart(4, "0");
 const grant = (who: TestSession, capability: string) =>
   world.harness.withReducerTx(world.operatorAuth, (ctx) =>
@@ -127,5 +131,63 @@ describe("drafts of station people", () => {
     expect(
       read(id).document.posts.find((p) => p.id === "arrivals-gate")?.role,
     ).toBe("Lead gate guard");
+  });
+
+  test("publishing writes a revision with these people, which a later layout keeps", () => {
+    const id = randomUUID(),
+      revisions = () =>
+        [...db().constructionBlueprint.iter()]
+          .filter((row: any) => row.workspaceId === "developer:station")
+          .sort((a: any, b: any) =>
+            a.sourceRevision < b.sourceRevision ? -1 : 1,
+          )
+          .map((row: any) => parseStationPlanBlueprint(row.canonical)),
+      host = () => text([...db().stationPlanHost.iter()]);
+    const before = host();
+    change(id, {
+      do: "open",
+      kind: "people",
+      name: "New staff",
+      design: "keystone",
+    });
+    expect(() => change(id, { do: "publish" })).toThrow(/the same as in/);
+    change(id, {
+      do: "edit",
+      commands: [
+        { do: "keep", keeper: { shopId: "general", name: "Emma Nyman" } },
+      ],
+    });
+    expect(() => change(id, { do: "publish" }, stranger)).toThrow();
+    change(id, { do: "publish" });
+    const [plan] = revisions();
+    expect(npcIn(plan!, "keystone.general")!.name).toBe("Emma Nyman");
+    expect(npcIn(plan!, "keystone.arrivals-gate")).toBeDefined();
+    expect(host()).toBe(before);
+    // The next draft begins with them, on the layout that was published.
+    expect(list().designs[0]).toMatchObject({ revision: plan!.revision });
+    expect(
+      read(liveDraftId("people", "keystone")).document.keepers,
+    ).toHaveLength(1);
+
+    // A layout from before that knows nothing about it.
+    const layout = randomUUID();
+    change(layout, {
+      do: "open",
+      kind: "station",
+      name: "Old layout",
+      design: "keystone",
+    });
+    change(layout, {
+      do: "edit",
+      commands: [
+        { do: "set-room", id: "wharf", patch: { name: "The Main Wharf" } },
+      ],
+    });
+    change(layout, { do: "publish" });
+    const next = revisions()[1]!;
+    expect(next.rooms.find((r) => r.id === "wharf")!.name).toBe(
+      "The Main Wharf",
+    );
+    expect(npcIn(next, "keystone.general")!.name).toBe("Emma Nyman");
   });
 });

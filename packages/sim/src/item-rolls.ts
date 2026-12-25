@@ -101,7 +101,8 @@ export function uniqueItem(
     )
   );
 }
-function drawItem(
+/** One copy with these values, also of a model that nobody has published yet. */
+export function drawItem(
   m: RollModel,
   seed: string,
   level: number,
@@ -151,6 +152,33 @@ export function promisedRoll(
     itemLevel,
     points: { [m.main]: mainPoints(m, itemLevel, quality) },
     more: Math.min(QUALITY_BUDGET[quality].lines, m.pool.length),
+  };
+}
+
+/** How the points of a copy are shared out, and between what a line can come out. */
+export function rollBudget(
+  m: RollModel,
+  level: number,
+  quality: ItemQuality,
+  source: RollSource = "found",
+) {
+  const itemLevel = settledItemLevel(m, level, source),
+    base = basePoints(m, itemLevel),
+    { lines, line } = QUALITY_BUDGET[quality],
+    drawn = Math.min(lines, m.pool.length),
+    whole = base * line * lines,
+    // The largest line beside the smallest others, and the other way round.
+    share = (mine: number, others: number) =>
+      drawn ? (whole * mine) / (mine + (drawn - 1) * others) : 0,
+    high = 1 + LINE_SPREAD,
+    low = 1 - LINE_SPREAD;
+  return {
+    itemLevel,
+    base: cents(base),
+    main: mainPoints(m, itemLevel, quality),
+    lines: drawn,
+    linePoints: [cents(share(low, high)), cents(share(high, low))] as const,
+    spent: cents(mainPoints(m, itemLevel, quality) + (drawn ? whole : 0)),
   };
 }
 

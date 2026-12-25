@@ -489,7 +489,7 @@ export function drawPayload(
       selected: !!s.ready,
       hint:
         s.variant !== "standard" && target && !refusal && !micro
-          ? "L"
+          ? { action: "lock" }
           : undefined,
       align: "center",
       fontSize,
