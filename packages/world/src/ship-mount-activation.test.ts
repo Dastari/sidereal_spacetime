@@ -2367,11 +2367,10 @@ test("point defense warns clearly when no single magazine can supply a full 6-ro
     Math.floor(1000 * rig.installed(mags[0].id)!.magazine!.capacityKg),
   );
 
-  // 1. Depleted single magazine with 5 rounds left (< 6-round burst): clear reload refusal + maxFeedRounds telemetry.
+  // 1. Depleted single magazine with 5 rounds left (< 6-round burst): clear reload refusal.
   expect(readPdc()).toMatchObject({
     roundsPerShot: 6,
     ammoLeft: 5,
-    maxFeedRounds: 5,
   });
   expect(() => fire(ctx, { ...pdCmd, operationId: "pdc-5" })).toThrow(
     /Reloading: 5 of 6 rounds/,
@@ -2382,7 +2381,7 @@ test("point defense warns clearly when no single magazine can supply a full 6-ro
 
   // 2. Empty (0 rounds): says so.
   ctx.db.shipReserve.key.update({ key, spentGrams: magCap });
-  expect(readPdc()).toMatchObject({ ammoLeft: 0, maxFeedRounds: 0 });
+  expect(readPdc()).toMatchObject({ ammoLeft: 0 });
   expect(() => fire(ctx, { ...pdCmd, operationId: "pdc-0" })).toThrow(
     /^No 20 mm point defence rounds left$/,
   );
@@ -2392,9 +2391,9 @@ test("point defense warns clearly when no single magazine can supply a full 6-ro
     key,
     spentGrams: magCap - 6n * roundGrams,
   });
-  expect(readPdc()).toMatchObject({ ammoLeft: 6, maxFeedRounds: 6 });
+  expect(readPdc()).toMatchObject({ ammoLeft: 6 });
   fire(ctx, { ...pdCmd, operationId: "pdc-6" });
-  expect(readPdc()).toMatchObject({ ammoLeft: 0, maxFeedRounds: 0 });
+  expect(readPdc()).toMatchObject({ ammoLeft: 0 });
 });
 
 test("fragmented PDC reserves across two magazines warn instead of claiming magazine unavailable (#439)", () => {
@@ -2438,7 +2437,6 @@ test("fragmented PDC reserves across two magazines warn instead of claiming maga
   expect(readPdc()).toMatchObject({
     roundsPerShot: 6,
     ammoLeft: 6,
-    maxFeedRounds: 3,
   });
   expect(() => fire(ctx, { ...pdCmd, operationId: "pdc-split" })).toThrow(
     /Reloading: 3 of 6 rounds/,
@@ -2451,7 +2449,7 @@ test("fragmented PDC reserves across two magazines warn instead of claiming maga
     key: `${shipId}/${mags[0].id}`,
     spentGrams: firstCap - 6n * roundGrams,
   });
-  expect(readPdc()).toMatchObject({ ammoLeft: 9, maxFeedRounds: 6 });
+  expect(readPdc()).toMatchObject({ ammoLeft: 9 });
   fire(ctx, { ...pdCmd, operationId: "pdc-topup" });
-  expect(readPdc()).toMatchObject({ ammoLeft: 3, maxFeedRounds: 3 });
+  expect(readPdc()).toMatchObject({ ammoLeft: 3 });
 });

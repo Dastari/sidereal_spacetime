@@ -1818,13 +1818,10 @@ export function ownShipWeapons(ctx: ReadContext) {
       coolant,
     );
     let ammoLeft = ammo ? 0 : -1,
-      ammoCapacity = ammoLeft,
-      maxFeedRounds = ammoLeft;
+      ammoCapacity = ammoLeft;
     const load = ammo && weaponLoad(ctx.db, rig, boxes, mountId);
-    if (load) {
-      ({ left: ammoLeft, capacity: ammoCapacity } = load);
-      maxFeedRounds = ammoLeft;
-    } else if (ammo) {
+    if (load) ({ left: ammoLeft, capacity: ammoCapacity } = load);
+    else if (ammo) {
       const grams = Math.round(ammo.massKgPerRound * 1000);
       for (const feed of ledgerFeeds(rig, mountId, ammo)) {
         const left = Math.floor(
@@ -1833,7 +1830,6 @@ export function ownShipWeapons(ctx: ReadContext) {
         );
         ammoLeft += left;
         ammoCapacity += Math.floor(feed.grams / grams);
-        maxFeedRounds = Math.max(maxFeedRounds, left);
       }
     }
     return [
@@ -1871,7 +1867,6 @@ export function ownShipWeapons(ctx: ReadContext) {
             ? Math.min(shot.roundsPerShot, Math.max(1, load.left))
             : shot.roundsPerShot,
         damagePerShot: shot.damagePerShot,
-        maxFeedRounds,
         lastFiredMicros:
           ctx.db.shipMountActivation.key.find(mountSlotKey(shipId, mountId))
             ?.activatedMicros ?? 0n,

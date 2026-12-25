@@ -44,6 +44,8 @@ export const rearmProjection = t.row("ShipRearmStatus", {
   missilesLeft: t.i32(),
   gunSpares: t.i32(),
   missileSpares: t.i32(),
+  /** By item: the rounds aboard that are in no weapon. */
+  aboardJson: t.string(),
   credits: t.u64(),
   gunPrice: t.u32(),
   missilePrice: t.u32(),

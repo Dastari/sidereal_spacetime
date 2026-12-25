@@ -5213,6 +5213,7 @@ export const ShipRearmStatus = __t.object("ShipRearmStatus", {
   missilesLeft: __t.i32(),
   gunSpares: __t.i32(),
   missileSpares: __t.i32(),
+  aboardJson: __t.string(),
   credits: __t.u64(),
   gunPrice: __t.u32(),
   missilePrice: __t.u32(),
@@ -5638,7 +5639,6 @@ export const ShipWeaponStatus = __t.object("ShipWeaponStatus", {
   energyPerShotJ: __t.f64(),
   roundsPerShot: __t.u32(),
   damagePerShot: __t.f64(),
-  maxFeedRounds: __t.i32(),
 });
 export type ShipWeaponStatus = __Infer<typeof ShipWeaponStatus>;
 

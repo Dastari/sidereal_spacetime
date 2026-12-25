@@ -76,11 +76,15 @@ const priceOf = (itemId: string, n: number) =>
 
 /** What a bank of weapons has, and what a station adds: first the weapons are filled, and when they
  * are full the spare rounds, as many as there is room for. */
-function plan(ctx: Pick<Reader, "db">, rig: Layout, bank: Bank) {
+function plan(
+  ctx: Pick<Reader, "db">,
+  rig: Layout,
+  bank: Bank,
+  loose = looseRounds(ctx.db, rig.shipId),
+) {
   const { db } = ctx,
     { shipId } = rig,
     boxes = ammoBoxes(db, shipId),
-    loose = looseRounds(db, shipId),
     full = new Map<string, number>(),
     weapons: Fill[] = [];
   let left = 0;
@@ -159,8 +163,9 @@ export function ownShipRearm(ctx: Reader) {
   const { shipId } = actor;
   const rig = readShipArmament(ctx, shipId);
   if (!rig) return [];
-  const guns = plan(ctx, rig, "guns"),
-    missiles = plan(ctx, rig, "missiles");
+  const loose = looseRounds(ctx.db, shipId),
+    guns = plan(ctx, rig, "guns", loose),
+    missiles = plan(ctx, rig, "missiles", loose);
   const tester = ctx.db.shipAmmoTest.shipId.find(shipId);
   const canTest = tester?.characterId === actor.id;
   const wallet = ctx.db.characterWallet.characterId.find(actor.id);
@@ -171,6 +176,7 @@ export function ownShipRearm(ctx: Reader) {
       missilesLeft: missiles.left,
       gunSpares: guns.spares,
       missileSpares: missiles.spares,
+      aboardJson: JSON.stringify(Object.fromEntries(loose)),
       gunPrice: guns.price,
       missilePrice: missiles.price,
       credits: wallet?.owner.isEqual(actor.owner) ? wallet.credits : 0n,

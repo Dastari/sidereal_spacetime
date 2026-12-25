@@ -365,7 +365,7 @@ export function createSystemMenu(ui: CanvasUI) {
     });
     y += rows * (h + gap) + 10;
     if (v.rearm) {
-      const h = rearmHeight(r.w);
+      const h = rearmHeight(r.w, !!v.rearm.stationId);
       drawShipRearm(ui, { ...r, y, h }, v.rearm, v.sendRearm);
       y += h + 20;
     }

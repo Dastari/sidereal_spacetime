@@ -5,7 +5,8 @@ import type { Rect } from "./layout";
 import type { ShipWeaponGroup } from "./ship-hud";
 import { palette, type CanvasUI } from "./toolkit";
 
-/** Loaded count is in whole activations. Spares are individual rounds in storage. */
+/** `left` lies in the weapons, `spares` in crates on the cargo grid. Weapons take from there by
+ * themselves, so only a station has something to press. */
 export type ShipRearm = {
   shipId: string;
   bank: ShipWeaponGroup;
@@ -23,24 +24,15 @@ export type RearmIntent =
   | {
       shipId: string;
       bank: ShipWeaponGroup;
-      source: "station" | "cargo";
+      source: "station";
       stationId: string;
       expectedPrice: number;
     }
   | { shipId: string; source: "test"; enabled: boolean };
 
-export function cargoReload(s: ShipRearm): RearmIntent | undefined {
-  if (s.unlimited || s.price <= 0 || s.spares <= 0) return;
-  return {
-    shipId: s.shipId,
-    bank: s.bank,
-    source: "cargo",
-    stationId: "",
-    expectedPrice: 0,
-  };
-}
-
-export const rearmHeight = (width: number) => (width < 550 ? 94 : 56);
+/** On a narrow screen the station's button goes below the text. */
+export const rearmHeight = (width: number, station = true) =>
+  width < 550 && station ? 94 : 56;
 
 export function drawShipRearm(
   ui: CanvasUI,
@@ -53,25 +45,19 @@ export function drawShipRearm(
   const right = r.x + r.w - 8;
   const end = right - (toggleWidth ? toggleWidth + 6 : 0);
   const controlsEnd = narrow ? right : end;
-  const start = narrow ? r.x + 8 : controlsEnd - (s.stationId ? 270 : 106);
+  const start = narrow ? r.x + 8 : controlsEnd - (s.stationId ? 176 : 0);
   const width = (narrow ? end : start) - r.x - 16;
-  const noun = s.bank === "guns" ? "round" : "salvo";
-  const supply = s.left + " " + noun + (s.left === 1 ? "" : "s");
   const name = s.bank === "guns" ? "Guns" : "Missiles";
-  const prefix = s.unlimited ? "∞ " : "";
-  const spare =
-    s.bank === "guns"
-      ? "spare"
-      : width < 150 && s.unlimited
-        ? "spare rds"
-        : s.spares === 1
-          ? "spare missile"
-          : "spare missiles";
-  const line = prefix + supply + " · " + s.spares + " " + spare;
+  const line =
+    (s.unlimited ? "∞ " : "") +
+    s.left.toLocaleString() +
+    " loaded · " +
+    s.spares.toLocaleString() +
+    " aboard";
   const insufficient = !!s.stationId && s.credits < BigInt(s.price);
   const size = width < 174 ? 12 : width < 205 ? 13 : 15;
   drawPlate(ui, r);
-  drawText(ui, width < 274 ? line : name + " · " + line, r.x + 10, r.y + 8, {
+  drawText(ui, width < 250 ? line : name + " · " + line, r.x + 10, r.y + 8, {
     size,
     color: s.unlimited
       ? palette.gold
@@ -97,26 +83,10 @@ export function drawShipRearm(
     { size: 13, color: insufficient ? palette.gold : palette.muted, width },
   );
   const y = r.y + (narrow ? 50 : 10);
-  const reload = cargoReload(s);
-  const reloadWidth = s.stationId
-    ? Math.min(100, (controlsEnd - start) * 0.43)
-    : controlsEnd - start;
   // A different bank, quote or ship must invalidate a held pointer press.
   const key = s.shipId + ":" + s.bank;
-  drawButton(
-    ui,
-    "ship-reload:" + key,
-    reloadWidth < 94 ? "Load" : "Reload",
-    { x: start, y, w: reloadWidth, h: 36 },
-    () => reload && send?.(reload),
-    {
-      hint: { action: "reload" },
-      disabled: !reload || !send,
-      description: "Reload " + name.toLowerCase() + " from ship storage",
-    },
-  );
   if (s.stationId) {
-    const x = start + reloadWidth + 6;
+    const x = start;
     const price = s.price.toLocaleString() + " cr";
     const label =
       s.price === 0
@@ -141,7 +111,7 @@ export function drawShipRearm(
         disabled: !send || s.price <= 0 || s.unlimited || insufficient,
         description:
           s.price === 0
-            ? "Magazine full"
+            ? "Weapons and spare rounds are full"
             : "Buy refill for " +
               price +
               (insufficient ? " · Insufficient credits" : ""),

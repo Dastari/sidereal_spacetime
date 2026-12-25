@@ -10,6 +10,7 @@ import {
   type ScopedContainer,
   type ScopedTransferPlan,
   type ScopedInventoryErrorCode,
+  SCOPED_INVENTORY_LIMITS,
 } from "./scoped-inventory";
 import type { GridDefinition } from "./inventory";
 const definitions: GridDefinition[] = [
@@ -400,10 +401,13 @@ describe("instance-scoped atomic inventory plan", () => {
       ok: false,
       error: { code: "invalid-state" },
     });
-    f.state.items = Array.from({ length: 129 }, (_, i) => ({
-      ...f.state.items[0],
-      id: String(i),
-    }));
+    f.state.items = Array.from(
+      { length: SCOPED_INVENTORY_LIMITS.items + 1 },
+      (_, i) => ({
+        ...f.state.items[0],
+        id: String(i),
+      }),
+    );
     rejected(f, "budget");
   });
 });
