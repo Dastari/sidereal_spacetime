@@ -792,6 +792,7 @@ function applyDamagedScrapRule(
         db.shipVoxelDamage.id.delete(v.id);
       }
     }
+    invalidateShipVoxelBreaches(shipId);
   }
 }
 
