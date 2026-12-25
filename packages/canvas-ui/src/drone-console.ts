@@ -520,7 +520,7 @@ export function createDroneConsole(
               const foot = footHeight(touch);
               settings.draw({ ...body, h: body.h - foot - 8 }, (v) => ({
                 h: setup.draw(
-                  { ...v, w: v.w - 4 },
+                  { x: v.x, y: v.y, w: v.w - 4, h: 0 },
                   state,
                   order,
                   (next) => {

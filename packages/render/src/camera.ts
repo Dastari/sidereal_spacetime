@@ -18,6 +18,19 @@ export const SHIP_ORBIT = 0.45;
  */
 export const STATION_ORBIT = -Math.PI / 2;
 
+/** The first turn of the deck camera. A ship at a berth is seen the way its station is, so
+ * nothing turns round at the gangway. */
+export const firstDeckOrbit = (
+  onStation: boolean,
+  shipHeading: number,
+  berthHeading?: number,
+) =>
+  onStation
+    ? STATION_ORBIT
+    : berthHeading === undefined
+      ? SHIP_ORBIT
+      : STATION_ORBIT + shipHeading - berthHeading;
+
 export const angleDelta = (from: number, to: number) =>
   Math.atan2(Math.sin(to - from), Math.cos(to - from));
 

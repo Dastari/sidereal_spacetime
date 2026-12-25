@@ -52,6 +52,9 @@ export interface BerthedShip {
 export const BERTH_DOOR_HALF_M = 1.5;
 /** The walkway reaches this far into the ship's doorway, so the two floors overlap (m). */
 const OVERLAP_M = 1.2;
+/** The last part of a tube leads to the ship's narrower door, open or shut: who walks along one
+ * side slides through instead of stopping at the frame (m). */
+const FUNNEL_M = 0.9;
 /** A hatch lies at most this far inside the line of its hull (m). */
 const RECESS_M = 0.55;
 
@@ -286,10 +289,10 @@ function walkway(f: BerthFrame, ship: BerthedShip) {
         ? [
             wall("lock-l", p(s - door, end), p(s - door, end + OVERLAP_M)),
             wall("lock-r", p(s + door, end), p(s + door, end + OVERLAP_M)),
-            wall("end-l", p(s - h, end), p(s - door, end)),
-            wall("end-r", p(s + door, end), p(s + h, end)),
           ]
-        : [wall("end", p(s - h, end), p(s + h, end))]),
+        : [wall("end", p(s - door, end), p(s + door, end))]),
+      wall("end-l", p(s - h, end - FUNNEL_M), p(s - door, end)),
+      wall("end-r", p(s + door, end), p(s + h, end - FUNNEL_M)),
     ].map((segment) =>
       // Ship doorways are as wide as their clear lane, without wall thickness.
       segment.id.includes(":lock-") || segment.id.includes(":end")

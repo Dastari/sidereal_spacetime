@@ -273,7 +273,7 @@ export function shipTips(input: ShipTipsInput): {
       ...ownSeatObject("helm", at, atHelm),
       ...(helmBox && { box: helmBox }),
     });
-  else if (helm)
+  else if (helm) {
     add(atHelm, "Helm", helmBox ?? boxAt(helm.x, helm.y), [
       {
         id: "helm",
@@ -285,6 +285,9 @@ export function shipTips(input: ShipTipsInput): {
         run: { kind: "helm" },
       },
     ]);
+    // On a small bridge a locker is as near as the chair, but the chair is what one comes for.
+    if (!helm.taken) found.set(atHelm, { ...found.get(atHelm)!, priority: 1 });
+  }
 
   const { button, logic } = input;
   const panel =

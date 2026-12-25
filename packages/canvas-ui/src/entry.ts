@@ -64,7 +64,9 @@ export type EntryItem = {
 export type CharacterEntry = {
   id: string;
   name: string;
+  /** The ship, or the station, that the character is aboard. */
   shipName: string;
+  onStation?: boolean;
   /** Where the character is, in words. */
   location?: string;
   /** Saved cosmetic choices, the starting point for editing. */
@@ -1018,7 +1020,9 @@ export function createCanvasEntryUI(
       const inner = Math.min(w, width);
       let y = top + (wide ? 13 : 9);
       const facts: [KitIcon, string, string][] = [
-        ["ship", "Ship", character.shipName],
+        character.onStation
+          ? ["home", "Station", character.shipName]
+          : ["ship", "Ship", character.shipName],
       ];
       if (character.carried)
         facts.push([

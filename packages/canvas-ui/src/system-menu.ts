@@ -100,6 +100,8 @@ export interface SystemMenuProps {
     readonly rearm?: Parameters<typeof drawShipRearm>[2];
     readonly sendRearm?: Parameters<typeof drawShipRearm>[3];
     readonly name: string;
+    /** Aboard a station: there is no vessel here to name. */
+    readonly visiting?: boolean;
     readonly draft: string;
     readonly setDraft: (value: string) => void;
     readonly rename: () => void;
@@ -309,11 +311,19 @@ export function createSystemMenu(ui: CanvasUI) {
     const v = p.vessel;
     let y = r.y + heading(r, "Ship services");
     if (!v.services.length) {
-      drawText(ui, "None available on this vessel.", r.x, y, {
-        size: 14,
-        color: palette.muted,
-        width: r.w,
-      });
+      drawText(
+        ui,
+        v.visiting
+          ? "Board your ship to use its services."
+          : "None available on this vessel.",
+        r.x,
+        y,
+        {
+          size: 14,
+          color: palette.muted,
+          width: r.w,
+        },
+      );
       y += 28;
     }
     // All services stay in view, also on a short landscape phone.
@@ -353,6 +363,8 @@ export function createSystemMenu(ui: CanvasUI) {
       drawShipRearm(ui, { ...r, y, h }, v.rearm, v.sendRearm);
       y += h + 20;
     }
+    // Aboard a station there is no vessel to name.
+    if (v.visiting) return y - r.y;
     y += heading({ ...r, y }, "Vessel");
     const beside = r.w >= 380;
     const save = beside ? 130 : r.w;

@@ -404,6 +404,8 @@ export type GameUIState = {
   connected: boolean;
   actorName: string;
   shipName: string;
+  /** Aboard a station, whose name `shipName` holds then. */
+  stationAboard?: boolean;
   seated: boolean;
   resting?: boolean;
   interior: boolean;
@@ -1436,6 +1438,7 @@ export function createGameUI(
         rearm: (systemMenu.tab === "Vessel" && rearmState()) || undefined,
         sendRearm: !state.pending && actions.rearmShip ? sendRearm : undefined,
         name: state.shipName,
+        visiting: !!state.stationAboard,
         draft: shipDraft,
         setDraft(value) {
           shipDraft = value;

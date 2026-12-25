@@ -290,6 +290,7 @@ import { createScenePlayer } from "./scene-player";
 import { talkOfPanel } from "./npc-talk";
 import { createTalk } from "./talk";
 import {
+  droneName,
   openDroneService,
   type FixtureAction,
   type StationSpot,
@@ -2972,6 +2973,7 @@ export default function App({
         (constructionScene.egress
           ? "Stairway / safe exit"
           : (ship?.name ?? ""))),
+    stationAboard: !!stationHere,
     seated,
     interior,
     speed: stationHere
@@ -3245,17 +3247,14 @@ export default function App({
     };
   };
 
-  const dockedAtStation = !!(
-    c &&
-    ready &&
-    ship &&
-    !stationHere &&
-    !evaBody &&
-    (() => {
-      const claim = c.db.ownStationBerth.shipId.find(ship.id);
-      return claim && (claim.phase === "docked" || claim.phase === "clamping");
-    })()
-  );
+  const heldBerth = (() => {
+    if (!c || !ready || !ship || stationHere || evaBody) return undefined;
+    const claim = c.db.ownStationBerth.shipId.find(ship.id);
+    return claim && (claim.phase === "docked" || claim.phase === "clamping")
+      ? claim
+      : undefined;
+  })();
+  const dockedAtStation = !!heldBerth;
   const live = useRef({
     canDeck: false,
     crouched,
@@ -5319,6 +5318,9 @@ export default function App({
                 c.db.visibleShipDescriptions.shipId.find(shipId)?.displayName,
             )
           : undefined,
+      berthHeading:
+        heldBerth &&
+        c?.db.visibleStations.stationId.find(heldBerth.stationId)?.heading,
       stationWays: deliverInterior ? stationWays?.scene : undefined,
       constructionTraversal: deliverInterior
         ? (constructionScene.acceptedStair ??
