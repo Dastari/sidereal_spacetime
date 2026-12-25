@@ -7,6 +7,7 @@ import {
   takes,
   revisedShipSounds,
   workShipSounds,
+  miningShipSounds,
   LOOP_GUARD,
   LOOP_SECONDS,
   type ShipCue,
@@ -100,10 +101,15 @@ export type LocatedLoop = Located & {
     | "builder-fly"
     | "builder-weld"
     | "hologram-hold"
-    | "hull-air";
+    | "hull-air"
+    | "station-alarm-near"
+    | "station-alarm-far";
   /** 0..1 before distance. */
   level?: number;
   rate?: number;
+  /** When its first second was, in seconds of `performance.now()`: beds that share it sound
+   * together, whenever each of them begins. Without it a bed begins anywhere. */
+  sinceS?: number;
 };
 export type ShipTelemetry = {
   loops?: readonly LocatedLoop[];
@@ -153,7 +159,7 @@ export function beltMix(belts: readonly Belt[]) {
   };
 }
 export const shipUrl = (key: ShipCue | ShipLoop) =>
-  `/audio/ship/${workShipSounds.has(key) ? "r004" : revisedShipSounds.has(key) ? "r003" : "r002"}/${key}.opus`;
+  `/audio/ship/${miningShipSounds.has(key) ? "r005" : workShipSounds.has(key) ? "r004" : revisedShipSounds.has(key) ? "r003" : "r002"}/${key}.opus`;
 export function shipSamples(ctx: BaseAudioContext) {
   const bank = sampleBank(ctx),
     last = new Map<ShipCue, number>();
@@ -234,6 +240,7 @@ export function shipBeds(
     rate = 1,
     pan = 0,
     muffle?: number,
+    sinceS?: number,
   ) {
     if (!(level > 0.0005)) return;
     used.add(key);
@@ -268,7 +275,11 @@ export function shipBeds(
       }
       const side = source.connect(volume).connect(stereo);
       (dull ? side.connect(dull) : side).connect(filter);
-      source.start(0, LOOP_GUARD + Math.random() * LOOP_SECONDS);
+      const into =
+        sinceS === undefined
+          ? Math.random() * LOOP_SECONDS
+          : Math.max(0, performance.now() / 1000 - sinceS) % LOOP_SECONDS;
+      source.start(0, LOOP_GUARD + into);
       v = { source, volume, pan: stereo, dull, release: bank.hold(buffer) };
       voices.set(key, v);
     }
@@ -417,6 +428,7 @@ export function shipBeds(
           Math.min(1.5, Math.max(0.6, finite(l.rate ?? 1) || 1)),
           l.pan,
           l.muffle ?? 0,
+          l.sinceS,
         );
       const close = [...(s.machines ?? [])]
         .sort((a, b) => heard(b) - heard(a))

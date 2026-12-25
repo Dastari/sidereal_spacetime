@@ -2740,9 +2740,9 @@
         },
         "lod1": {
           "file": "field/part_coil.lod1.glb",
-          "sha256": "90d446d9ac69047a436ad485ba788941ee15263cc33613981517f71e2fc95c64",
-          "bytes": 45380,
-          "tris": 364
+          "sha256": "2d507b03833d75e6f4d2bd59cdf53db99f7f1875b5ee43f8490828428969ee86",
+          "bytes": 120580,
+          "tris": 1094
         }
       },
       "palette": {
@@ -2790,6 +2790,76 @@
         "emit_b": "#ffa53a",
         "suit_primary": "#1f6fe0",
         "accent": "#f0813a"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor",
+        "metal": "plastic"
+      },
+      "fixedGlow": true
+    },
+    "item.part_raw_scrap": {
+      "files": {
+        "lod0": {
+          "file": "field/part_raw_scrap.glb",
+          "sha256": "fbf5e32692011fd3a0947038d987f52b2e8ff07d15d2b07b9a71db01df40110a",
+          "bytes": 106156,
+          "tris": 1288
+        },
+        "lod1": {
+          "file": "field/part_raw_scrap.lod1.glb",
+          "sha256": "7f6b39c8a95757f73794a7ed7cc1304d7ab2e15a6b6ffb83f0f4b21f9a45671c",
+          "bytes": 50016,
+          "tris": 450
+        }
+      },
+      "palette": {
+        "dark": "#1b1e26",
+        "suit_secondary": "#5d86b0",
+        "metal": "#aebac8",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#c25a2c",
+        "accent": "#f0ab3c"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor",
+        "metal": "plastic"
+      },
+      "fixedGlow": true
+    },
+    "item.part_armor_liner": {
+      "files": {
+        "lod0": {
+          "file": "field/part_armor_liner.glb",
+          "sha256": "b370fa69becc0f78b21eb6aa4c48d8490318687b5b4973b303d41cb4691d1c6a",
+          "bytes": 151648,
+          "tris": 1528
+        },
+        "lod1": {
+          "file": "field/part_armor_liner.lod1.glb",
+          "sha256": "9082e7f2144aa9e03457762e28e98f30eb7705e8f89690a219d52e95e0f53a08",
+          "bytes": 62384,
+          "tris": 610
+        }
+      },
+      "palette": {
+        "dark": "#1d2230",
+        "suit_secondary": "#3b5b9c",
+        "metal": "#a9b9cf",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#f0662c",
+        "accent": "#f2b13c"
       },
       "families": {
         "suit_primary": "plastic",

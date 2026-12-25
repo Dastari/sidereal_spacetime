@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { kitFixture } from "../kit/test-fixture";
 import { createMachineWindow, machineWindowSize } from "./machine-window";
 import { STATE_SAMPLES, stateSample } from "./gallery";
@@ -82,6 +82,28 @@ test("a player loads, starts, pauses and collects with the window's controls", (
   expect(m.bench.bag["iron-ingot"]).toBe(8);
   m.click("m-cancel");
   expect(m.bench.bag["iron-ore"]).toBe(110);
+});
+
+test("a recycler asks before it breaks a thing up, and takes loose scrap at once", () => {
+  const f = kitFixture(1200, 900),
+    { view } = stateSample("scrap"),
+    window = createMachineWindow(f.ui, "m"),
+    loaded: string[] = [];
+  f.ui.draw = () =>
+    window.draw({ x: 20, y: 60, w: 800, h: 600 }, view, {
+      load: ({ id }) => loaded.push(id),
+    });
+  f.paint();
+  f.click("m-carried-0");
+  expect(loaded).toEqual(["loose"]);
+  const asked = vi.spyOn(f.ui, "openDialog").mockImplementation(() => {});
+  f.click("m-carried-1");
+  expect(loaded).toEqual(["loose"]);
+  const [dialog] = asked.mock.calls[0]!;
+  expect(dialog.title).toBe("Scrap Ballistic rifle?");
+  expect(dialog.message).toContain("You get 2 raw scrap");
+  dialog.onAccept!();
+  expect(loaded).toEqual(["loose", "gun"]);
 });
 
 test("dragging a carried stack loads it, and the output takes nothing", () => {

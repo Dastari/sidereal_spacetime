@@ -27,6 +27,7 @@ import {
 } from "@sidereal/content/construction-grammar";
 import {
   deriveInterior,
+  placeMount,
   prefabOrigin,
   volumeGeometry,
   type PrefabComponentCatalog,
@@ -186,6 +187,17 @@ export interface EvaShipModel {
   hull: EvaHullPart[];
   /** Largest distance of any hull vertex from the ship origin (m). */
   radiusM: number;
+  /** Engines behind the hull. They are no part of its outline. */
+  engines?: EvaEngine[];
+}
+export interface EvaEngine {
+  /** Middle of the face on the hull; from there it reaches aft (m). */
+  at: P2;
+  /** Height of that middle over the deck (m). */
+  upM: number;
+  lengthM: number;
+  halfWidthM: number;
+  halfHeightM: number;
 }
 
 /** Access stats for a component id; the default reads the pinned ship-component catalogue. */
@@ -280,7 +292,31 @@ export function prefabEvaModel(
       outline.outer.map((p) => Math.hypot(p[0], p[1])),
     ),
   );
-  const model = { entries, airlocks: entries, hull, radiusM };
+  const geoms = doc.volumes.map(volumeGeometry),
+    engines = doc.mounts.flatMap((mount): EvaEngine[] => {
+      const spec = catalog.get(mount.component);
+      if (
+        mount.attach !== "face" ||
+        mount.normal !== "aft" ||
+        spec?.category !== "propulsion"
+      )
+        return [];
+      const box = prefabComponentDefinition(mount.component, catalog.revision)
+        ?.mount.envelopeM;
+      if (!box) return [];
+      const { anchor, anchorZ } = placeMount(mount, spec, geoms, doc),
+        [[x0, y0, z0], [x1, , z1]] = box;
+      return [
+        {
+          at: toShip(anchor),
+          upM: anchorZ / 16,
+          lengthM: -y0,
+          halfWidthM: (x1 - x0) / 2,
+          halfHeightM: (z1 - z0) / 2,
+        },
+      ];
+    });
+  const model = { entries, airlocks: entries, hull, radiusM, engines };
   cache.set(doc, model);
   return model;
 }

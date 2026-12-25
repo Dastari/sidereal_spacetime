@@ -38,10 +38,12 @@ export function createReloadHand(
   item: TransformNode,
   clip: AnimationGroup | undefined,
   cls: string | null,
+  /** The game leads the magazine, however long the item's own clip is. */
+  led = false,
 ) {
   if (!clip || !cls) return;
   const fps = clip.targetedAnimations[0]?.animation.framePerSecond ?? 24;
-  if (((clip.to - clip.from) * 24) / fps >= F.home - 1) return;
+  if (!led && ((clip.to - clip.from) * 24) / fps >= F.home - 1) return;
   const moved = clip.targetedAnimations.find(
     ({ target, animation }) =>
       animation.targetProperty === "position" &&
@@ -78,12 +80,18 @@ export function createReloadHand(
       shell.metadata = like.metadata;
     }
     shell.isPickable = false;
-    shell.parent =
-      item.getChildTransformNodes(false).find((n) => /^item\./.test(n.name)) ??
-      item;
-    shell.position.set(0, -0.6 * VOX, -8.2 * VOX);
+    const nodes = item.getChildTransformNodes(false);
+    shell.parent = nodes.find((n) => /^item\./.test(n.name)) ?? item;
+    // Into the gate the gun has for it, from that side; else from below.
+    const gate = nodes.find((n) => n.name === "socket.load");
+    if (gate) {
+      shell.position.copyFrom(gate.position);
+      slide.set(Math.sign(gate.position.x) * 4 * VOX, 0, 0);
+    } else {
+      shell.position.set(0, -0.6 * VOX, -8.2 * VOX);
+      slide.set(0, -4 * VOX, 0);
+    }
     shell.setEnabled(false);
-    slide.set(0, -4 * VOX, 0);
     part = shell;
   }
   part.rotationQuaternion ??= Quaternion.FromEulerVector(part.rotation);

@@ -19,16 +19,19 @@ export type GateListener = {
   ) => { metres: number; pan: number } | undefined;
 };
 
-/** Length of the recorded charge. It ends when the ship goes into the light. */
-const CHARGE_S = 3.5,
-  OPENING_S =
-    Number(DEFAULT_TRANSIT_DURATIONS_MICROS.jump_gate.openingMicros) / 1e6;
+const OPENING_S =
+  Number(DEFAULT_TRANSIT_DURATIONS_MICROS.jump_gate.openingMicros) / 1e6;
+// Recorded lengths in ship r003. The ring includes the run to its last light.
+const chargeSeconds = { "gate-charge": 5.5, "gate-charge-ring": 7.1 } as const;
+const chargeOf = (gate: Gate) =>
+  gateLook(gate.look)?.light.kind === "rings"
+    ? "gate-charge-ring"
+    : "gate-charge";
 /** Something that began longer ago came into view; it did not start now. */
 const FRESH_S = 0.6;
 /** Farther from the place where ships wait nothing of a gate is heard; its sounds load a little earlier. */
 const HEARD_M = 60,
   LOAD_M = 600;
-const CUES: SoundCue[] = ["gate-charge", "jump-enter", "jump-exit"];
 
 /** Seconds until the ship is at the light. Undefined: no ship is on its way there. */
 function untilLight({ look, phase, elapsed, length }: Gate) {
@@ -48,12 +51,23 @@ function untilLight({ look, phase, elapsed, length }: Gate) {
 }
 
 export function createGateSounds(
-  play: (cue: SoundCue, level?: number, pan?: number) => void,
+  play: (
+    cue: SoundCue,
+    level?: number,
+    pan?: number,
+    delay?: number,
+    rate?: number,
+  ) => void,
   stop: (cue: SoundCue) => void,
 ) {
   let scene: Scene;
   const seen = new Map<string, Gate>(),
-    charging = new Set<string>();
+    charging = new Map<string, keyof typeof chargeSeconds>();
+  function cancel(id: string) {
+    const cue = charging.get(id);
+    charging.delete(id);
+    if (cue) stop(cue);
+  }
   /** A gate is as large as the way in front of it: a ship that waits there hears it in full. */
   function heard(gate: Gate, { placeOf }: GateListener) {
     const at = placeOf(gate.x, gate.y);
@@ -68,7 +82,7 @@ export function createGateSounds(
 
   return {
     clear() {
-      if (charging.size) stop("gate-charge");
+      for (const cue of new Set(charging.values())) stop(cue);
       scene = undefined;
       charging.clear();
       seen.clear();
@@ -89,20 +103,34 @@ export function createGateSounds(
         const { id } = gate,
           old = seen.get(id),
           left = untilLight(gate),
+          cue = chargeOf(gate),
+          duration = chargeSeconds[cue],
           { level, pan } = heard(gate, listener);
         seen.set(id, gate);
         turned ||= !!old && old.phase !== gate.phase;
         if (left === undefined) {
-          if (charging.delete(id)) stop("gate-charge");
+          cancel(id);
         } else if (left <= 0) {
           charging.delete(id);
           const waited = old && (untilLight(old) ?? 0) > 0,
             mine = gate.shipId === listener.shipId;
           if (waited && !mine && left > -FRESH_S)
             play("jump-enter", level, pan);
-        } else if (left <= CHARGE_S && !charging.has(id)) {
-          charging.add(id);
-          if (old && left > CHARGE_S - FRESH_S) play("gate-charge", level, pan);
+        } else if (left <= duration && !charging.has(id)) {
+          // Power can extend the wait. A fresh shorter charge, or a late
+          // first frame, still has to finish at the server's light.
+          const started =
+            gate.phase === "charging" &&
+            old?.phase !== "charging" &&
+            gate.elapsed < FRESH_S;
+          const crossed =
+            old &&
+            (untilLight(old) ?? 0) > duration &&
+            left > duration - FRESH_S;
+          if (old && level > 0 && (started || crossed)) {
+            charging.set(id, cue);
+            play(cue, level, pan, 0, duration / left);
+          }
         }
         if (!jump && gate.arriving === 1 && old && old.arriving < 1)
           play("jump-exit", level, pan);
@@ -110,7 +138,7 @@ export function createGateSounds(
       for (const id of seen.keys())
         if (!gates.some((gate) => gate.id === id)) {
           seen.delete(id);
-          if (charging.delete(id)) stop("gate-charge");
+          cancel(id);
         }
       return turned;
     },
@@ -118,10 +146,14 @@ export function createGateSounds(
     update(listener: GateListener): Pick<SoundState, "loops" | "soon"> {
       const jump = scene?.jump,
         loops: NonNullable<SoundState["loops"]>[number][] = [];
+      const soon = new Set<SoundCue>();
       let near = !!jump;
       for (const gate of scene?.gates ?? []) {
         const { distance, pan } = heard(gate, listener);
-        near ||= distance < LOAD_M;
+        if (distance < LOAD_M) {
+          soon.add(chargeOf(gate));
+          near = true;
+        }
         if (jump?.phase === "travel" || /fault|power_loss/.test(gate.phase))
           continue;
         if (distance < HEARD_M) loops.push({ kind: "gate-hum", distance, pan });
@@ -132,7 +164,11 @@ export function createGateSounds(
           ...{ kind: "jump-travel", distance: 0, pan: 0 },
           level: jump.phase === "travel" ? 1 : 0.001,
         });
-      return { loops, soon: near ? CUES : [] };
+      if (near) {
+        soon.add("jump-enter");
+        soon.add("jump-exit");
+      }
+      return { loops, soon: [...soon] };
     },
   };
 }

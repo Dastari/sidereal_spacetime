@@ -2,7 +2,7 @@
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { createFloor } from "@sidereal/sim/factory-floor";
 import { advanceFloor, saveLine } from "@sidereal/sim/factory-line";
-import type { LineDesign } from "@sidereal/sim/factory-line-designs";
+import { lineTanks, type LineDesign } from "@sidereal/sim/factory-line-designs";
 import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
 
 export function lineRow(
@@ -30,6 +30,8 @@ export function lineRow(
         },
       ]),
     ),
+    "standard",
+    lineTanks(design, ore),
   );
   advanceFloor(floor, Number(query.get("warm") ?? 90) * 20);
   if (query.get("factory") === "power") floor.state.powered = false;

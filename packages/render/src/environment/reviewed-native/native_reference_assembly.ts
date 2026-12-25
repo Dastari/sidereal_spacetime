@@ -71,8 +71,33 @@ export function nativeAssembly(kit: NativePlanetKit) {
         });
     });
   }
+  /** Flat four-cornered faces beside the authored parts, counter-clockwise. */
+  function solid(role: number, id: string, faces: () => Vec[][]) {
+    const b = batches[role],
+      first = b.indices.length / 3;
+    for (const face of faces()) {
+      const start = b.positions.length / 3,
+        n = unit(
+          cross(
+            face[1].map((v, k) => v - face[0][k]) as Vec,
+            face[2].map((v, k) => v - face[0][k]) as Vec,
+          ),
+        );
+      for (const v of face) {
+        b.positions.push(...v);
+        b.normals.push(...n);
+      }
+      b.indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
+    }
+    b.ranges.push({
+      firstTriangle: first,
+      triangleCount: b.indices.length / 3 - first,
+      partId: id,
+    });
+  }
   return {
     emit,
+    solid,
     finish: () =>
       batches.map((b) => ({
         ...b,

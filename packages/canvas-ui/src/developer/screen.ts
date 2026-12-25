@@ -1,4 +1,5 @@
 import { drawStatusBar, type StatusItem } from "../kit/display/status";
+import { createOnScreenKeyboard } from "../kit/forms/on-screen-keyboard";
 import type { Rect } from "../layout";
 import { CanvasUI } from "../toolkit";
 import { uiTheme } from "@sidereal/ui/theme";
@@ -15,11 +16,14 @@ import {
 export const DEVELOPER_STATUS = 28;
 
 /** The tool paints on a canvas of its own, over the game that goes on underneath. */
-export const createDeveloperCanvas = (canvas: HTMLCanvasElement) =>
-  new CanvasUI(canvas, undefined, {
+export function createDeveloperCanvas(canvas: HTMLCanvasElement) {
+  const ui = new CanvasUI(canvas, undefined, {
     label: "Developer mode",
     scopedInput: true,
   });
+  createOnScreenKeyboard(ui).attach();
+  return ui;
+}
 
 /** Where the parts sit. The middle stays free for the world. */
 export function developerLayout(

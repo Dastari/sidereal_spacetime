@@ -7,7 +7,9 @@ import {
   type CanvasUI,
   type GridNavigation,
 } from "../../toolkit";
+import type { PadCommand } from "../../gamepad";
 import { canvasFont } from "../../typography";
+import { drawInputHint, type PadButton } from "../display/input-hint";
 import { chamfer, holdable } from "./field";
 import { drawFormIcon, type FormIcon } from "./icons";
 import { drawPopup } from "./suggestions";
@@ -29,6 +31,16 @@ const key = (label: string, run: Run, w = 1, icon?: FormIcon): Key => ({
   w,
   icon,
 });
+/** Keys that have a button of their own on a controller. */
+const PAD_KEYS: Readonly<
+  Partial<Record<PadCommand, { button: PadButton; run: Run | "space" }>>
+> = {
+  alternate: { button: "x", run: "backspace" },
+  "page-down": { button: "rt", run: "space" },
+  previous: { button: "lb", run: "left" },
+  next: { button: "rb", run: "right" },
+  menu: { button: "menu", run: "done" },
+};
 const backspace = key("Backspace", "backspace", 1.5, "backspace");
 
 /** Rows for a keyboard kind. Every row adds up to the same width. */
@@ -114,6 +126,7 @@ export function createOnScreenKeyboard(
   const id = "keyboard";
   let target = "",
     kind: TextKeyboard = "text",
+    multiline = false,
     page: "letters" | "symbols" = "letters",
     shift: "off" | "once" | "lock" = "off",
     at = { row: 1, x: 0.5 },
@@ -134,6 +147,7 @@ export function createOnScreenKeyboard(
     if (!live || live.readOnly) return false;
     target = field;
     kind = live.keyboard ?? "text";
+    multiline = !!live.multiline;
     page = "letters";
     // A name or a sentence starts with a capital; an address does not.
     shift = kind === "text" && !live.value && !live.masked ? "once" : "off";
@@ -141,6 +155,14 @@ export function createOnScreenKeyboard(
     ui.setTextTarget(field);
     options.change?.(true, height);
     ui.invalidate();
+    return true;
+  };
+  const pad = (command: PadCommand) => {
+    const run = target && PAD_KEYS[command]?.run;
+    if (!run) return false;
+    if (run === "space") ui.insertText(" ", target);
+    else if (run === "done") close();
+    else ui.editText(run as TextCommand, target);
     return true;
   };
   const upper = () => shift !== "off" && page === "letters";
@@ -172,8 +194,10 @@ export function createOnScreenKeyboard(
   };
 
   const draw = (box: Rect, rows: readonly Key[][], line: number) => {
-    drawPopup(ui, box);
     const live = edit();
+    // The field may have been removed or locked by the page.
+    if (!live) return close();
+    drawPopup(ui, box);
     const numeric = rows[0].length === 3;
     const gap = ui.width < 560 ? 4 : 6;
     const inner = { x: box.x + 10, w: box.w - 20 };
@@ -324,11 +348,47 @@ export function createOnScreenKeyboard(
         r.w - 6,
       );
     }
+    const own = Object.values(PAD_KEYS).find(
+      ({ run }) => run === (k.text === " " ? "space" : k.run),
+    );
+    if (own && ui.inputModality === "gamepad" && r.w >= 44)
+      drawInputHint(
+        ui,
+        r.x + r.w - 20,
+        r.y + 3,
+        { pad: own.button },
+        { size: 15 },
+      );
     if (on && shift === "lock") {
       c.fillStyle = palette.blue;
       c.fillRect(r.x + r.w / 2 - 8, r.y + r.h - 6, 16, 2);
     }
     c.restore();
+  };
+  const show = () => {
+    if (!target) return;
+    const rows = keyboardRows(kind, page, multiline);
+    const line = Math.max(
+      36,
+      Math.min(50, (ui.height * 0.5 - 60) / rows.length),
+    );
+    height = 47 + rows.length * line + 8;
+    const w = Math.min(ui.width - 8, rows[0].length === 3 ? 380 : 760);
+    const box = {
+      x: (ui.width - w) / 2,
+      y: ui.height - height - 4,
+      w,
+      h: height,
+    };
+    ui.overlay({
+      id,
+      rect: box,
+      dismiss: close,
+      // A dialog with the field in it is an overlay too.
+      above: true,
+      initialFocus: `${id}-${at.row}-${indexAt(rows[Math.min(at.row, rows.length - 1)], at.x)}`,
+      draw: () => draw(box, rows, line),
+    });
   };
   const previous = ui.textKeyboard;
   return {
@@ -338,37 +398,13 @@ export function createOnScreenKeyboard(
     height: () => height,
     /** Open for a controller's confirm button on any field of this canvas. */
     attach() {
-      ui.textKeyboard = open;
+      ui.textKeyboard = { open, pad, draw: show };
       return () => {
         ui.textKeyboard = previous;
         close();
       };
     },
-    /** Call last in every paint. */
-    draw() {
-      if (!target) return;
-      // The field may have been removed or locked by the page.
-      if (!edit()) return close();
-      const rows = keyboardRows(kind, page, edit()?.multiline);
-      const line = Math.max(
-        36,
-        Math.min(50, (ui.height * 0.5 - 60) / rows.length),
-      );
-      height = 47 + rows.length * line + 8;
-      const w = Math.min(ui.width - 8, rows[0].length === 3 ? 380 : 760);
-      const box = {
-        x: (ui.width - w) / 2,
-        y: ui.height - height - 4,
-        w,
-        h: height,
-      };
-      ui.overlay({
-        id,
-        rect: box,
-        dismiss: close,
-        initialFocus: `${id}-${at.row}-${indexAt(rows[Math.min(at.row, rows.length - 1)], at.x)}`,
-        draw: () => draw(box, rows, line),
-      });
-    },
+    /** Call last in every paint, unless it is attached. */
+    draw: show,
   };
 }

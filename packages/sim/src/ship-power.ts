@@ -57,6 +57,16 @@ export interface PowerStep {
   supply: Record<string, number>;
   networks: PowerNetworkStep[];
 }
+const COMPONENTS = new Map<string, string>();
+/** `laser-cannon.sm@1` is `laser-cannon.sm`. A step asks some hundred times for the same few names. */
+export function componentOf(definition: string): string {
+  let id = COMPONENTS.get(definition);
+  if (id === undefined) {
+    if (COMPONENTS.size >= 4096) COMPONENTS.clear();
+    COMPONENTS.set(definition, (id = definition.split("@")[0]!));
+  }
+  return id;
+}
 const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Exact pinned definitions + damage from S4-1, and its authoritative network islands. */
@@ -150,67 +160,122 @@ export function shorePowerW(
   return watts;
 }
 
+type Island = Pick<
+  ShipSystemsReport["networks"][number],
+  "channel" | "members"
+>;
+/** The order in which the devices of a ship are solved. It hangs on names and priorities, not on
+ * watts, so a ship keeps it as long as its compile. Numbers are places in the list of devices. */
+interface PowerOrder {
+  devices: readonly Pick<PowerDevice, "id" | "priority" | "order">[];
+  at: ReadonlyMap<string, number>;
+  byId: readonly number[];
+  groups: readonly {
+    id: string;
+    members: readonly number[];
+    byNeed: readonly number[];
+  }[];
+}
+const ORDERS = new WeakMap<readonly Island[], PowerOrder>();
+
+function orderFor(
+  devices: readonly PowerDevice[],
+  islands: readonly Island[],
+): PowerOrder {
+  const known = ORDERS.get(islands);
+  if (
+    known?.devices.length === devices.length &&
+    devices.every((d, i) => {
+      const was = known.devices[i]!;
+      return (
+        d.id === was.id && d.priority === was.priority && d.order === was.order
+      );
+    })
+  )
+    return known;
+  const at = new Map(devices.map((d, i) => [d.id, i]));
+  if (at.size !== devices.length) throw Error("Duplicate power placement");
+  const lists = islands
+    .filter((n) => n.channel === "power")
+    .map((n) => [...n.members].sort(order))
+    .sort((a, b) => order(a.join("|"), b.join("|")));
+  const seen = new Set<string>();
+  for (const id of lists.flat()) {
+    if (seen.has(id)) throw Error("Power islands overlap");
+    if (!at.has(id)) throw Error("Unknown power island member");
+    seen.add(id);
+  }
+  // Components with no power ports still get destruction handling without creating a bus.
+  for (const { id } of devices) if (!seen.has(id)) lists.push([id]);
+  const made: PowerOrder = {
+    devices: devices.map(({ id, priority, order }) => ({
+      id,
+      priority,
+      order,
+    })),
+    at,
+    byId: devices
+      .map((_, i) => i)
+      .sort((a, b) => order(devices[a]!.id, devices[b]!.id)),
+    groups: lists.map((ids) => {
+      const members = ids.map((id) => at.get(id)!);
+      return {
+        id: ids.join("|"),
+        members,
+        byNeed: [...members].sort((a, b) => byNeed(devices[a]!, devices[b]!)),
+      };
+    }),
+  };
+  ORDERS.set(islands, made);
+  return made;
+}
+
 /** Missing devices are empty/stopped. No implicit issue, recharge or grandfathering.
  * Ships solve every 50 ms. A station solves only when something changes and asks
- * for one second, so that each joule moved is also the rate in watts. */
+ * for one second, so that each joule moved is also the rate in watts.
+ * A caller must not change `islands` in place: the order of the solve is kept with that list. */
 export function stepPower(
   devices: readonly PowerDevice[],
-  islands: readonly Pick<
-    ShipSystemsReport["networks"][number],
-    "channel" | "members"
-  >[],
+  islands: readonly Island[],
   previous: readonly PowerDeviceState[],
   seconds = POWER_STEP_SECONDS,
 ): PowerStep {
-  const old = new Map(previous.map((s) => [s.id, s]));
-  const states = new Map<string, PowerDeviceState>();
-  const supply: Record<string, number> = {};
-  const defs = new Map(devices.map((d) => [d.id, d]));
-  if (defs.size !== devices.length) throw Error("Duplicate power placement");
-  for (const d of [...devices].sort((a, b) => order(a.id, b.id))) {
-    for (const value of [
-      d.demandW,
-      d.idleW,
-      d.generationW,
-      d.capacityJ,
-      d.dischargeW,
-      d.chargeW,
-    ])
-      if (!Number.isFinite(value) || value < 0)
-        throw Error("Invalid power device");
-    const s = old.get(d.id);
+  const { at, byId, groups } = orderFor(devices, islands);
+  const old: (PowerDeviceState | undefined)[] = devices.map(() => undefined);
+  for (const s of previous) {
+    const i = at.get(s.id);
+    if (i !== undefined) old[i] = s;
+  }
+  // By place in `devices`.
+  const states = devices.map((d, i): PowerDeviceState => {
     if (
-      s &&
-      (!Number.isFinite(s.energyJ) || s.energyJ < 0 || s.energyJ > d.capacityJ)
+      !(d.demandW >= 0 && d.demandW < Infinity) ||
+      !(d.idleW >= 0 && d.idleW < Infinity) ||
+      !(d.generationW >= 0 && d.generationW < Infinity) ||
+      !(d.capacityJ >= 0 && d.capacityJ < Infinity) ||
+      !(d.dischargeW >= 0 && d.dischargeW < Infinity) ||
+      !(d.chargeW >= 0 && d.chargeW < Infinity)
     )
+      throw Error("Invalid power device");
+    const s = old[i];
+    if (s && !(s.energyJ >= 0 && s.energyJ <= d.capacityJ))
       throw Error("Invalid stored energy");
-    states.set(d.id, {
+    return {
       id: d.id,
       uuid: s?.uuid ?? d.id,
       energyJ: s?.energyJ ?? 0,
       running: !!s?.running && d.alive,
-    });
-    supply[d.id] = d.alive && d.demandW === 0 ? 1 : 0;
-  }
+    };
+  });
+  const supplied = devices.map((d): number =>
+    d.alive && d.demandW === 0 ? 1 : 0,
+  );
+  const dischargeLeft = devices.map(() => 0);
   const networks: PowerNetworkStep[] = [];
-  const seen = new Set<string>();
-  const groups = islands
-    .filter((n) => n.channel === "power")
-    .map((n) => [...n.members].sort(order))
-    .sort((a, b) => order(a.join("|"), b.join("|")));
-  // Components with no power ports still get destruction handling without creating a bus.
-  for (const d of devices)
-    if (!groups.some((g) => g.includes(d.id))) groups.push([d.id]);
-  for (const ids of groups) {
-    const members = ids.map((id) => {
-      if (seen.has(id)) throw Error("Power islands overlap");
-      seen.add(id);
-      const d = defs.get(id);
-      if (!d) throw Error("Unknown power island member");
-      return d;
-    });
+  for (const group of groups) {
+    const { members } = group;
     const row: PowerNetworkStep = {
-      id: ids.join("|"),
+      id: group.id,
       generationJ: 0,
       loadJ: 0,
       startupJ: 0,
@@ -222,62 +287,57 @@ export function stepPower(
       brownout: false,
     };
     let netGeneration = 0;
-    const operating = new Set<string>();
-    const stores = members
-      .filter((d) => d.capacityJ > 0)
-      .sort(
-        (a, b) =>
-          order(a.id, b.id) ||
-          order(states.get(a.id)!.uuid, states.get(b.id)!.uuid),
-      );
-    const dischargeLeft = new Map<string, number>();
-    for (const d of members) {
-      const s = states.get(d.id)!;
+    const stores = members.filter((i) => devices[i]!.capacityJ > 0);
+    // Stopped generators that could run.
+    const startable: number[] = [];
+    for (const i of members) {
+      const d = devices[i]!,
+        s = states[i]!;
       row.beforeJ += s.energyJ;
       if (!d.alive) {
         row.dissipatedJ += s.energyJ;
         s.energyJ = 0;
         s.running = false;
-        supply[d.id] = 0;
+        supplied[i] = 0;
+        continue;
       }
-      dischargeLeft.set(
-        d.id,
-        d.alive ? Math.min(s.energyJ, d.dischargeW * seconds) : 0,
-      );
-      if (s.running && d.generationW > 0 && d.generationW >= d.idleW) {
-        operating.add(d.id);
+      dischargeLeft[i] = Math.min(s.energyJ, d.dischargeW * seconds);
+      const generates = d.generationW > 0 && d.generationW >= d.idleW;
+      if (s.running && generates) {
         const own = d.idleW * seconds;
         row.generationJ += own;
         row.loadJ += own;
         netGeneration += (d.generationW - d.idleW) * seconds;
-        supply[d.id] = 1;
-      } else s.running = false;
+        supplied[i] = 1;
+      } else {
+        s.running = false;
+        if (generates) startable.push(i);
+      }
     }
     // Without a battery on the same net, a capacitor has to do for everything.
-    const kept = stores.some((d) => d.alive && !d.reserve)
-      ? new Set(stores.filter((d) => d.reserve))
-      : new Set<PowerDevice>();
-    const drains = [
-      ...stores.filter((d) => !kept.has(d)),
-      ...stores.filter((d) => kept.has(d)),
-    ];
-    const budget = (peak: boolean) =>
-      netGeneration +
-      stores.reduce(
-        (n, d) =>
-          n + (peak || !kept.has(d) ? (dischargeLeft.get(d.id) ?? 0) : 0),
-        0,
-      );
+    const keeps =
+      stores.some((i) => devices[i]!.reserve) &&
+      stores.some((i) => devices[i]!.alive && !devices[i]!.reserve);
+    const kept = (i: number) => keeps && !!devices[i]!.reserve;
+    const drains = keeps
+      ? [...stores.filter((i) => !kept(i)), ...stores.filter(kept)]
+      : stores;
+    const budget = (peak: boolean) => {
+      let stored = 0;
+      for (const i of stores) if (peak || !kept(i)) stored += dischargeLeft[i]!;
+      return netGeneration + stored;
+    };
     const take = (amount: number, peak: boolean) => {
       const generated = Math.min(netGeneration, amount);
       netGeneration -= generated;
       amount -= generated;
       row.generationJ += generated;
-      for (const d of drains) {
-        if (!peak && kept.has(d)) continue;
-        const give = Math.min(dischargeLeft.get(d.id)!, amount);
-        states.get(d.id)!.energyJ -= give;
-        dischargeLeft.set(d.id, dischargeLeft.get(d.id)! - give);
+      for (const i of drains) {
+        if (!(amount > 0)) return;
+        if (!peak && kept(i)) continue;
+        const give = Math.min(dischargeLeft[i]!, amount);
+        states[i]!.energyJ -= give;
+        dischargeLeft[i]! -= give;
         row.dischargeJ += give;
         amount -= give;
       }
@@ -285,30 +345,22 @@ export function stepPower(
     };
     // A stopped generator can only start on external energy, all-or-nothing. Its own output
     // stays unavailable this step. Newly started sources cannot bootstrap other sources yet.
-    for (const d of members
-      .filter(
-        (d) =>
-          d.alive &&
-          d.generationW > 0 &&
-          d.generationW >= d.idleW &&
-          !operating.has(d.id),
-      )
-      .sort((a, b) => order(a.id, b.id))) {
-      const required = d.idleW * seconds;
+    for (const i of startable) {
+      const required = devices[i]!.idleW * seconds;
       if (budget(true) >= required) {
         take(required, true);
         row.startupJ += required;
-        states.get(d.id)!.running = true;
-        supply[d.id] = 1;
+        states[i]!.running = true;
+        supplied[i] = 1;
       }
     }
-    for (const d of members
-      .filter((d) => d.alive && d.generationW === 0)
-      .sort(byNeed)) {
+    for (const i of group.byNeed) {
+      const d = devices[i]!;
+      if (!d.alive || d.generationW !== 0) continue;
       const required = d.demandW * seconds;
       let give = Math.min(required, budget(false));
       take(give, false);
-      if (kept.size && d.surge && give < required) {
+      if (keeps && d.surge && give < required) {
         // Its rest never comes from the capacitor.
         const more = Math.min(
           required - give,
@@ -319,30 +371,35 @@ export function stepPower(
         give = more === required - give ? required : give + more;
       }
       row.loadJ += give;
-      supply[d.id] = required > 0 ? give / required : 1;
+      supplied[i] = required > 0 ? give / required : 1;
       if (give < required) row.brownout = true;
     }
-    for (const d of members.filter((d) => d.alive && d.generationW > 0))
-      if (!states.get(d.id)!.running) row.brownout = true;
+    for (const i of members)
+      if (
+        devices[i]!.alive &&
+        devices[i]!.generationW > 0 &&
+        !states[i]!.running
+      )
+        row.brownout = true;
     // Never discharge and recharge the same store in one solve. Charging uses running
     // generation alone; another store cannot donate energy to it as a hidden transfer.
-    for (const d of [
-      ...stores.filter((d) => d.reserve),
-      ...stores.filter((d) => !d.reserve),
-    ]) {
-      const s = states.get(d.id)!;
-      if (!d.alive || s.energyJ < (old.get(d.id)?.energyJ ?? 0)) continue;
-      const give = Math.min(
-        netGeneration,
-        d.chargeW * seconds,
-        d.capacityJ - s.energyJ,
-      );
-      netGeneration -= give;
-      s.energyJ += give;
-      row.chargeJ += give;
-      row.generationJ += give;
-    }
-    row.afterJ = members.reduce((n, d) => n + states.get(d.id)!.energyJ, 0);
+    for (const reserve of [true, false])
+      for (const i of stores) {
+        const d = devices[i]!,
+          s = states[i]!;
+        if (!!d.reserve !== reserve || !d.alive) continue;
+        if (s.energyJ < (old[i]?.energyJ ?? 0)) continue;
+        const give = Math.min(
+          netGeneration,
+          d.chargeW * seconds,
+          d.capacityJ - s.energyJ,
+        );
+        netGeneration -= give;
+        s.energyJ += give;
+        row.chargeJ += give;
+        row.generationJ += give;
+      }
+    for (const i of members) row.afterJ += states[i]!.energyJ;
     const residual =
       row.beforeJ +
       row.generationJ -
@@ -364,5 +421,7 @@ export function stepPower(
       throw Error("Power conservation failed");
     networks.push(row);
   }
-  return { devices: [...states.values()], supply, networks };
+  const supply: Record<string, number> = {};
+  for (const i of byId) supply[devices[i]!.id] = supplied[i]!;
+  return { devices: byId.map((i) => states[i]!), supply, networks };
 }
