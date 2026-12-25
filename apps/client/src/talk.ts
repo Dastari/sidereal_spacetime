@@ -58,6 +58,8 @@ export function createTalk(host: TalkHost) {
     pending: bigint | undefined,
     /** The node the player came back to from the goods. */
     resumed: bigint | undefined,
+    /** The node whose next page the player asked for. */
+    answered: bigint | undefined,
     /** The page whose music was asked for. */
     played: string | undefined;
   /** The goods are in front of the talk. */
@@ -107,7 +109,9 @@ export function createTalk(host: TalkHost) {
       if (row.startedMicros !== startedMicros) {
         startedMicros = row.startedMicros;
         history = [];
-      }
+      } else if (last && resumed === last.serial && answered !== last.serial)
+        // Only the answers have changed, so the talk stays in front.
+        resumed = row.serial;
       last = row;
     }
     const emblem =
@@ -186,7 +190,7 @@ export function createTalk(host: TalkHost) {
         choice = row?.choices.find((c) => c.n === n);
       if (!row || !view || !choice || pending === row.serial) return;
       const before = history;
-      pending = row.serial;
+      pending = answered = row.serial;
       history = [
         ...before,
         { own: false, text: plainText(view.parts) },
@@ -196,7 +200,10 @@ export function createTalk(host: TalkHost) {
         r.chooseDialogue({ serial: row.serial, choice: n }),
       ).then((ok) => {
         if (pending === row.serial) pending = undefined;
-        if (!ok) history = before;
+        if (!ok) {
+          history = before;
+          answered = undefined;
+        }
         // The talk stays where it was, so nothing was said.
         else if (showGoods()) history = before;
         view = undefined;

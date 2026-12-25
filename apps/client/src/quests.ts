@@ -446,6 +446,12 @@ export function createQuests(host: QuestHost) {
         byRoom.set(room, { room, name: row.name, ready });
     }
     const offers = new Map<string, Set<string>>();
+    // Whoever has a mark over the head is on the map, also for a quest that is not followed.
+    for (const { npcId, name, ready } of workRows()) {
+      const room = ready && roomOf(`person:${npcId}`, spot);
+      if (room && !byRoom.get(room)?.ready)
+        byRoom.set(room, { room, name, ready });
+    }
     for (const { npcId, ready } of workRows()) {
       const room = !ready && roomOf(`person:${npcId}`, spot);
       if (!room || byRoom.has(room)) continue;

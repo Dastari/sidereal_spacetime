@@ -5,6 +5,7 @@
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import type world from "../index";
 import { canTakeQuest } from "@sidereal/scripting/rules";
+import { caseAt } from "../law-case";
 import { orderPeople } from "../station-orders";
 import { stationPlaceOf } from "../station-visit";
 import { runningQuests } from "./definitions";
@@ -39,8 +40,10 @@ export function refreshStationWork(ctx: Context, characterId: string) {
   }
   const { stationId } = place,
     here = `${place.station.plan.id}.`,
+    // Until they have answered the law nobody gives them work or takes it.
+    wanted = !!caseAt(ctx.db, characterId, stationId),
     people = runningQuests(ctx).flatMap(({ id, rule }) => {
-      if (!rule.giver.startsWith(here)) return [];
+      if (wanted || !rule.giver.startsWith(here)) return [];
       const state = questStateOf(
           ctx,
           characterId,
@@ -53,7 +56,7 @@ export function refreshStationWork(ctx: Context, characterId: string) {
         ? [{ npcId: rule.giver, name: rule.name, ready }]
         : [];
     }),
-    orders = orderPeople(ctx, characterId, stationId);
+    orders = wanted ? [] : orderPeople(ctx, characterId, stationId);
   if (
     old?.stationId === stationId &&
     same(old.people, people) &&
@@ -72,7 +75,8 @@ export function refreshWorkAt(ctx: Context, stationId: string) {
     if (ctx.db.character.id.find(characterId)?.connected)
       refreshStationWork(ctx, characterId);
 }
-/** Every few seconds: work comes back after its time, and a pack fills up. */
+/** Once a second: work comes back after its time, and a pack fills up. What a player does themselves
+ * shows at once. */
 export function stepStationWork(ctx: Context) {
   for (const { characterId } of [...ctx.db.stationVisit.iter()])
     if (ctx.db.character.id.find(characterId)?.connected)

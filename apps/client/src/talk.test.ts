@@ -115,6 +115,17 @@ it("shows the goods at once when there is nothing new, with the talk behind them
   expect(talk.read()).toMatchObject({ parts: ["Node 4"], history: [] });
   expect(talk.behind("orion-quartermaster")).toBeUndefined();
 });
+it("stays in front when only its answers change", () => {
+  rows = [row(4n, { shop: true })];
+  talk.read();
+  talk.behind("orion-quartermaster")!();
+  rows = [row(5n, { shop: true })];
+  expect(talk.read()).toMatchObject({ parts: ["Node 5"] });
+  // Asked for again, the goods come in front again.
+  talk.choose(2);
+  rows = [row(6n, { shop: true })];
+  expect(talk.read()).toBeUndefined();
+});
 it("opens the goods when they are asked for, and leaving them ends the talk", async () => {
   talk.start(NPC);
   await settled();

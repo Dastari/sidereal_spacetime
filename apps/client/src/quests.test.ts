@@ -142,11 +142,16 @@ it("lists each person with work once, marks them, and lights the way to them", (
       way: true,
     }),
   );
-  expect(quests.pins()).toContainEqual({
-    room: "exchange",
-    name: npcProfile("keystone.freight")!.name,
-    work: true,
-  });
+  // As the marks: whoever waits for a report comes before whoever only has work.
+  expect(quests.pins()).toEqual(
+    expect.arrayContaining([
+      { room: "exchange", name: "Short weight", ready: true },
+      expect.objectContaining({
+        name: npcProfile("keystone.general")!.name,
+        work: true,
+      }),
+    ]),
+  );
   log.visit("work:keystone.freight");
   expect(host.guide).toHaveBeenCalledWith("exchange");
   work = [];
