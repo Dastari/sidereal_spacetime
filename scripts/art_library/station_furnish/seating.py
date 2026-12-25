@@ -52,19 +52,27 @@ def _(p):
         p.socket("sign.code", -0.10, -0.018, 0.30, [0.34, 0.16])
 
 
-@fitting("bench.2", (2, 0.8, 0.5), "Backless bench: black pads, pale ends, lamp below", "seating")
+@fitting("bench.2", (2, 0.8, 0.5), "Backless bench: quilted pads in the colour of the house between pale ends, lamp below", "seating")
 def _(p):
     p.box("dark", (-0.88, 0.88), (-0.22, 0.22), (0, 0.10), 0, skip="d")
     p.box("metal", (-0.86, 0.86), (-0.27, 0.27), (0.09, 0.28), 0.012, shade=GRAPHITE * 1.2)
     for s in (-1, 1):
-        p.prism("primary", octagon(-0.36, 0.05, 0.36, 0.345, 0.08), s * 0.88 - 0.10, s * 0.88 + 0.10, "x", 0.028, 2)
-        with p.at(s * 0.98, 0, 0, s * pi / 2):
+        p.prism("primary", octagon(-0.37, 0.05, 0.37, 0.415, 0.10), s * 0.92 - 0.08, s * 0.92 + 0.08, "x", 0.032, 2)
+        with p.at(s * 1.0, 0, 0, s * pi / 2):
             slashes(p, -0.12, 0.14, 0.11, -0.0015)
     for side in (0, 1):
         with p.at(0, 0, 0, pi * side):
             bar_lamp(p, -0.62, 0.62, 0.185, -0.27, 0.055)
-    for i in range(2):
-        pad(p, (-0.965 + i * 0.975, -0.01 + i * 0.975), (-0.37, 0.37), (0.29, 0.42), 0.045)
+    # From above one sees the pads alone: three rolls in each, and piping along both edges.
+    for i in (0, 1):
+        a, b = -0.835 + i * 0.885, -0.05 + i * 0.885
+        p.box("secondary", (a, b), (-0.37, 0.37), (0.28, 0.38), 0.03, 2, 0.85)
+        for k in range(3):
+            y = -0.355 + k * 0.24
+            p.box("secondary", (a + 0.012, b - 0.012), (y, y + 0.23), (0.33, 0.42), 0.045, 2, 1.35)
+        for y in (-0.372, 0.372):
+            p.box("accent", (a + 0.01, b - 0.01), (y - 0.014, y + 0.014), (0.315, 0.345), 0.008)
+    p.prism("primary", octagon(-0.37, 0.20, 0.37, 0.415, 0.08), -0.045, 0.045, "x", 0.025, 2)
     p.light(0, -0.5, 0.2, "emit_b", 4, 0.3)
     p.use(-0.5, 0, 180, "sit")
     p.use(0.5, 0, 180, "sit")

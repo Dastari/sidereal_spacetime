@@ -157,6 +157,22 @@ for n in (2, 4, 6):
         h = n / 2
         p.box("secondary", (-h, h), (-h, h), (-0.20, -0.005), 0.02, skip="")
         p.prism("metal", octagon(-h + 0.10, -h + 0.10, h - 0.10, h - 0.10, 0.14), -0.02, 0.012, "z", 0.006, 1, G * (0.7 if n == 6 else 1.3), skip_ends="0")
+        # Ribbed steel in four fields round a middle plate with the signs for up and down.
+        r, gap = h - 0.42, min(0.42, h * 0.3)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                x0, x1 = sorted((sx * (gap + 0.05), sx * r))
+                y0, y1 = sorted((sy * 0.04, sy * r))
+                p.box("metal", (x0, x1), (y0, y1), (0.008, 0.02), 0.006, skip="d", shade=G * (0.5 if n == 6 else 0.85))
+                k = max(3, round((y1 - y0) / 0.16))
+                for i in range(k):
+                    y = y0 + (i + 0.5) * (y1 - y0) / k
+                    p.box("metal", (x0 + 0.05, x1 - 0.05), (y - 0.028, y + 0.028), (0.018, 0.034), 0.008, skip="d", shade=G * (1.4 if n == 6 else 2.4))
+        p.prism("dark", octagon(-gap, -gap * 1.7, gap, gap * 1.7, 0.1), 0.008, 0.024, "z", 0.006, 1, skip_ends="0")
+        for s in (-1, 1):
+            a, b, c = gap * 0.62, gap * 0.28, gap * 1.18
+            q = [(-a, s * b), (a, s * b), (0, s * c)]
+            p.flat("yellow" if n == 6 else "emit_b", q, 0, 0, 0.0265, "top", 0.4)
         # Light ring set into the floor.
         out, inn = octagon(-h + 0.24, -h + 0.24, h - 0.24, h - 0.24, 0.12), octagon(-h + 0.29, -h + 0.29, h - 0.29, h - 0.29, 0.10)
         for i in range(8):

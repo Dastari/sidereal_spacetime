@@ -49,11 +49,25 @@ def hazard(p, x0, x1, z0, z1, y, step=0.36):
 
 
 # ---- collar ---------------------------------------------------------------------------------------------
+def grip(p, x0, x1, y0, y1, z=0.0):
+    """A dark mat with raised bars across the way, set into a floor plate."""
+    p.box("dark", (x0, x1), (y0, y1), (z - 0.02, z + 0.004), 0, skip="d")
+    n = max(2, round((y1 - y0) / 0.15))
+    for i in range(n):
+        y = y0 + (i + 0.5) * (y1 - y0) / n
+        p.box("metal", (x0 + 0.05, x1 - 0.05), (y - 0.03, y + 0.03), (z, z + 0.016), 0.006, skip="d", shade=STEEL * 1.1)
+
+
 @piece("dock.porch.floor.1", (1, 3, 0), "Fixed porch of a collar berth: 1 m of floor, 3 m deep. Lies at -Y")
 def _(p):
     p.box("metal", (0, 1), (-3, 0), (-0.45, -0.06), 0, skip="lru", shade=GRAPHITE)
     for i in range(3):
-        p.box("metal", (0.02, 0.98), (-i - 0.98, -i - 0.02), (-0.08, 0), 0.012, 1, skip="d", shade=STEEL * 0.7)
+        p.box("metal", (0.02, 0.98), (-i - 0.98, -i - 0.02), (-0.08, 0), 0.02, 1, skip="d", shade=STEEL * 1.5)
+        if i != 1:
+            grip(p, 0.14, 0.86, -i - 0.80, -i - 0.20)
+    for x in (0.07, 0.93):
+        for y in (-1.92, -1.08):
+            p.cylinder("metal", (x, y), 0.022, (-0.002, 0.008), 6, 0.004, 0.3)
     p.box("yellow", (0, 1), (-2.98, -2.86), (-0.002, 0.004), 0, skip="dlr")
 
 
@@ -107,7 +121,13 @@ def _(p):
 @piece("dock.tube.1", (3, 1, 3), "1 m of collar walkway without its roof; the middle of the walkway is X=0, the station at Y=0. Stretch it along Y")
 def _(p):
     p.box("metal", (-HALF, HALF), (-1, 0), (-0.32, -0.02), 0, skip="fb", shade=GRAPHITE)
-    p.box("metal", (-1.22, 1.22), (-0.98, -0.02), (-0.03, 0.0), 0.008, skip="d", shade=STEEL * 0.62)
+    p.box("metal", (-1.22, 1.22), (-0.98, -0.02), (-0.03, 0.0), 0.012, skip="d", shade=STEEL * 1.5)
+    # Mats on both sides of a bare middle, and a yellow line along each wall.
+    for m in (-1, 1):
+        a, b = sorted((m * 0.16, m * 0.98))
+        grip(p, a, b, -0.90, -0.10)
+        a, b = sorted((m * 1.07, m * 1.17))
+        p.box("yellow", (a, b), (-1, 0), (-0.002, 0.005), 0, skip="dfb")
     for m in (-1, 1):
         a, b = sorted((m * 1.28, m * 1.56))
         p.box("secondary", (a, b), (-1, 0), (-0.34, 0.24), 0, skip="fb")
@@ -149,15 +169,23 @@ def _(p):
     p.prism("metal", octagon(-0.9, TOP + 0.08, 0.9, TOP + 0.13, 0.03), -0.94, -0.06, "y", 0.01, 1, STEEL * 0.8)
 
 
-@piece("dock.clamp.arm.1", (1, 1, 1), "1 m of clamp arm; the middle is X=0, it reaches to -Y")
+@piece("dock.clamp.arm.1", (1, 1, 1), "1 m of clamp arm: two rails with the ram between them; the middle is X=0, it reaches to -Y")
 def _(p):
-    p.box("metal", (-0.30, 0.30), (-1, 0), (0.42, 0.98), 0, skip="fb", shade=STEEL * 0.8)
+    p.box("metal", (-0.30, 0.30), (-1, 0), (0.42, 0.92), 0, skip="fb", shade=GRAPHITE)
     p.box("secondary", (-0.38, 0.38), (-1, 0), (0.30, 0.44), 0, skip="fb")
-    p.box("secondary", (-0.38, 0.38), (-1, 0), (0.96, 1.08), 0, skip="fb")
     for m in (-1, 1):
+        a, b = sorted((m * 0.20, m * 0.38))
+        p.box("secondary", (a, b), (-1, 0), (0.86, 1.08), 0, skip="fb")
+        a, b = sorted((m * 0.225, m * 0.355))
+        p.box("primary", (a, b), (-0.94, -0.06), (1.07, 1.10), 0.012, skip="d", shade=PALE)
         x = m * 0.305
-        q = [(x, -0.30, 0.48), (x, -0.70, 0.48), (x, -0.55, 0.92), (x, -0.45, 0.92)]
+        q = [(x, -0.30, 0.48), (x, -0.70, 0.48), (x, -0.55, 0.86), (x, -0.45, 0.86)]
         p.face("dark", q if m < 0 else q[::-1])
+    # The ram, and a yoke in warning colours over it.
+    p.tube("metal", [(0, 0, 1.0), (0, -1, 1.0)], 0.095, 8, caps=False, shade=STEEL * 1.8)
+    p.box("yellow", (-0.24, 0.24), (-0.60, -0.40), (0.90, 1.13), 0.03, 1, skip="d")
+    for x in (-0.14, 0.02):
+        p.face("dark", [(x, -0.602 + 0.03, 1.132), (x + 0.08, -0.602 + 0.03, 1.132), (x + 0.14, -0.428, 1.132), (x + 0.06, -0.428, 1.132)])
 
 
 @piece("dock.clamp.hand", (2, 1, 2), "Clamp head with rubber pads and a lamp", ("light",))
