@@ -15,12 +15,14 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { isJumpDriveActivePhase } from "@sidereal/sim/jump-drive";
 import { resolveItemDefinition } from "@sidereal/sim/pinned-definitions";
 import { prefabById, WATCH_SHIPS } from "@sidereal/content/prefabs";
 import {
   isBackdrop,
   SHARED_SYSTEM_MAX_TOTAL_SHIPS,
 } from "@sidereal/content/shared-system";
+import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import {
   readDeveloperChange,
   STATION_STAGE_NAMES,
@@ -117,6 +119,7 @@ import {
   writeStation,
 } from "./station-plan-host";
 import { applyShipJumpDriveConfig } from "./jump-drive";
+import { isShipLockedInTransit, relocateShip } from "./transit-gate";
 import { stationStructureFor } from "./station-plans";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -336,6 +339,40 @@ function requireLoose(db: Db, id: string) {
   if (db.shipTransit.shipId.find(id))
     fail(`${name} is travelling fast. Wait until it has stopped`);
 }
+/** The ship can go to another star system, and nobody who belongs to it stays behind. */
+function requireSystemChange(db: Db, id: string, systemId: string) {
+  const name = shipName(db, id),
+    drive = db.shipJumpDrive.shipId.find(id);
+  if (
+    isShipLockedInTransit(db, id) ||
+    isJumpDriveActivePhase(drive?.phase ?? "")
+  )
+    fail(
+      `${name} is on its way through a gate or a jump. Wait until it is done`,
+    );
+  if (db.defensePlatform.shipId.find(id))
+    fail(`${name} is a gun platform that keeps its own post`);
+  const captain = captainOf(db, id),
+    crew = aboard(db, id),
+    away = [
+      ...crew.filter(
+        (p) =>
+          db.evaBody.characterId.find(p.id) ||
+          db.stationVisitorAdmission.characterId.find(p.id),
+      ),
+      ...(captain && !crew.some((p) => p.id === captain.id) ? [captain] : []),
+    ];
+  if (away.length)
+    fail(
+      `${listed(away.map((p) => p.name))} would stay behind. They have to be aboard ${name}`,
+    );
+  // The first system counts the ships that are away as well, so this one has its place there.
+  const ships = shipPlacesIn(db, systemId) + (systemId === HOME_SYSTEM ? 0 : 1);
+  if (ships > SHARED_SYSTEM_MAX_TOTAL_SHIPS)
+    fail(
+      `That star system has its ${SHARED_SYSTEM_MAX_TOTAL_SHIPS} ships already. Remove one first`,
+    );
+}
 /** Nobody is busy with this ship, so its rows can be exchanged. */
 function requireQuiet(w: Work, id: string) {
   const { ctx } = w,
@@ -378,9 +415,13 @@ function moveShip(
     name = shipName(db, id),
     captain = captainOf(db, id);
   requireLoose(db, id);
-  if (to.systemId !== from.systemId)
-    fail("Ships cannot be moved to another star system yet");
-  const words = moveWords(from, to);
+  const system =
+    db.worldSystem.id.find(to.systemId) ?? fail("There is no such star system");
+  const leaves = to.systemId !== from.systemId;
+  if (leaves) requireSystemChange(db, id, to.systemId);
+  const words = leaves
+    ? `goes to the star system ${system.name}`
+    : moveWords(from, to);
   if (!words) fail(`${name} is already there`);
   w.lines.push(`${name} ${words}`);
   const claim = berthClaimOf(db, id);
@@ -408,10 +449,12 @@ function moveShip(
     });
     w.lines.push(`${name} keeps its post there from now on`);
   }
-  updateShipWorldPose(ctx, motion, {
-    ...{ x: to.x, y: to.y, heading: to.heading },
-    ...{ vx: 0, vy: 0, omega: 0 },
-  });
+  if (leaves) relocateShip(ctx, id, to.systemId, to, 0);
+  else
+    updateShipWorldPose(ctx, motion, {
+      ...{ x: to.x, y: to.y, heading: to.heading },
+      ...{ vx: 0, vy: 0, omega: 0 },
+    });
   zeroShipPilotInputs(ctx, id);
   const here = aboard(db, id).filter(
     (p) => p.connected && !p.owner.isEqual(ctx.sender),

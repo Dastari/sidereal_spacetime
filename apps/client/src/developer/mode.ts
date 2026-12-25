@@ -526,16 +526,18 @@ export function openDeveloperMode(host: DeveloperHost) {
         return { id: p.id, name: p.name, x, y, z: p.elevation };
       });
   };
+  const openSystem = (id: string, x: number, y: number) => {
+    if (id === systemId) return;
+    systemId = id;
+    look = undefined;
+    still_ = {};
+    stillAt = -Infinity;
+    anchor = { kind: "open", x, y };
+    setPlace({ kind: "open", x, y });
+  };
   const goTo = (f: { kind: DeveloperKind; id: string; at?: Found["at"] }) => {
     openRoom("world");
-    if (f.at && f.at.systemId !== systemId) {
-      systemId = f.at.systemId;
-      look = undefined;
-      still_ = {};
-      stillAt = -Infinity;
-      anchor = { kind: "open", x: f.at.x, y: f.at.y };
-      setPlace({ kind: "open", x: f.at.x, y: f.at.y });
-    }
+    if (f.at) openSystem(f.at.systemId, f.at.x, f.at.y);
     const at = whereIs(f.kind, f.id) ?? f.at;
     if (!at) return;
     const radius = "radius" in at ? (at.radius ?? 0) : 0;
@@ -782,6 +784,13 @@ export function openDeveloperMode(host: DeveloperHost) {
     ? createDeveloperEditor(ui, {
         ask,
         systemId: () => systemId,
+        systems: () => systems,
+        openSystem: (id) => {
+          const { x, y } = flight.pose;
+          openSystem(id, x, y);
+          anchoredAt = -Infinity;
+          ui.invalidate();
+        },
         vessel: (kind, id) => {
           if (kind === "station") {
             const s = look?.stations.find((v) => v.id === id);
