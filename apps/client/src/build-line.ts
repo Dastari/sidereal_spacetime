@@ -193,6 +193,13 @@ const TOOLS: readonly BuildTool[] = [
     icon: "layers",
   },
   {
+    id: "vat",
+    name: machineName(BUILD_MACHINES.vat.facility, BUILD_MACHINES.vat.size),
+    short: FACILITY_NAMES[BUILD_MACHINES.vat.facility],
+    text: shortPrice(BUILD_PRICES.vat),
+    icon: "flask",
+  },
+  {
     id: "recycler",
     name: machineName(
       BUILD_MACHINES.recycler.facility,
@@ -237,6 +244,7 @@ const pieceNames: Record<BuildKind, readonly [string, string]> = {
   heavyFabricator: ["a heavy fabricator", "heavy fabricators"],
   recycler: ["a recycler", "recyclers"],
   composite: ["a composite fabricator", "composite fabricators"],
+  vat: ["a plant vat", "plant vats"],
 };
 /** `3 belts, a crate and a smelter` */
 export function piecesText(kinds: readonly BuildKind[]) {

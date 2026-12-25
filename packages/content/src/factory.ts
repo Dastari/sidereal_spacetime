@@ -51,7 +51,7 @@ export const FACILITY_NAMES: Readonly<Record<Facility, string>> = {
   polymer_plant: "Polymer plant",
   composite_fabricator: "Composite fabricator",
   advanced_alloy_forge: "Press",
-  biotech_vat: "Biotech vat",
+  biotech_vat: "Plant vat",
   capital_forge: "Capital forge",
   drydock: "Drydock",
   // The rules number these by the size of what they build, not of the machine.

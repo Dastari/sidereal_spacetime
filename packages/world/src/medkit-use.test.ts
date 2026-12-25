@@ -29,6 +29,11 @@ import {
   lifecycleTestTables,
   itemDefinitionTestTables,
 } from "./lifecycle-test-tables";
+import {
+  STUDY_EQUIPMENT_KITS,
+  STUDY_EVA_FAMILIES,
+} from "@sidereal/content/crew-study-equipment";
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import { every } from "@sidereal/content/test-every";
 
 function table(primary: string, indexes: Record<string, string> = {}) {
@@ -658,4 +663,30 @@ test("others see only that a visible body is using a medkit, and for how long", 
     },
   ]);
   expect(visibleMedkitView(f.ctx, ["someone"])).toEqual([]);
+});
+
+test("liquid oxygen fills the suit somebody wears, and only when there is room", () => {
+  const f = fixture();
+  const items = f.db.inventoryItem;
+  items.insert({
+    ...items.id.find("mag"),
+    ...{ id: "air", definitionId: "liquid-oxygen", x: 4, quantity: 2 },
+  });
+  f.db.evaSuit.insert({
+    ...{ characterId: "me", oxygenLitres: 10, powerJ: 5, revision: 1n },
+  });
+  expect(() => f.use("air")).toThrow("Wear a complete space suit first");
+  for (const id of ["pack", "kit", "kit2", "sidearm"]) items.id.delete(id);
+  f.db.inventoryContainer.id.delete("bag");
+  for (const id of STUDY_EQUIPMENT_KITS[`study-eva-${STUDY_EVA_FAMILIES[0]}`])
+    items.insert({
+      ...{ ...items.id.find("mag"), id: "worn-" + id, definitionId: id },
+      ...{ containerId: "", equipmentSlot: inventoryDefinition(id).equipSlot },
+    });
+  f.use("air");
+  expect(f.db.evaSuit.characterId.find("me")).toMatchObject({
+    ...{ oxygenLitres: 100, powerJ: 5, revision: 2n },
+  });
+  expect(() => f.use("air")).toThrow("full");
+  expect(items.id.find("air").quantity).toBe(1);
 });

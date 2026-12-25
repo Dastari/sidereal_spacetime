@@ -528,6 +528,9 @@
   "/assets/crew/field-items-r001/icons/part_copper_ore.png?v=60ad54ff": [
     16, 4, 80, 92
   ],
+  "/assets/crew/field-items-r001/icons/part_distilled_water.png?v=3adfba17": [
+    19, 4, 77, 92
+  ],
   "/assets/crew/field-items-r001/icons/part_drone_frame.png?v=f679a75b": [
     4, 15, 92, 81
   ],
@@ -539,6 +542,9 @@
   ],
   "/assets/crew/field-items-r001/icons/part_glass.png?v=256aec1e": [
     4, 16, 92, 80
+  ],
+  "/assets/crew/field-items-r001/icons/part_greens.png?v=eb8b25f5": [
+    16, 4, 80, 92
   ],
   "/assets/crew/field-items-r001/icons/part_heat_exchanger.png?v=022d7f6f": [
     7, 5, 89, 92
@@ -552,8 +558,14 @@
   "/assets/crew/field-items-r001/icons/part_iron_ore.png?v=ab9148fc": [
     4, 8, 92, 88
   ],
+  "/assets/crew/field-items-r001/icons/part_liquid_oxygen.png?v=39fe0eae": [
+    31, 4, 65, 92
+  ],
   "/assets/crew/field-items-r001/icons/part_logic_board.png?v=651a5df7": [
     4, 12, 92, 84
+  ],
+  "/assets/crew/field-items-r001/icons/part_med_gel.png?v=d896135b": [
+    13, 4, 83, 92
   ],
   "/assets/crew/field-items-r001/icons/part_metal_frame.png?v=7525373b": [
     4, 6, 92, 90
