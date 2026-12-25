@@ -38,10 +38,17 @@ import { addGridCrate } from "./grid-storage-test-fixture";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { shipsAtCounter } from "./ship-build";
-import { ownShipBuildQueue, shipBuildMode } from "./ship-build-queue";
+import {
+  ownRepairOffer,
+  ownShipBuildQueue,
+  shipBuildMode,
+} from "./ship-build-queue";
+import { shipPartItemId } from "@sidereal/content/ship-part-items";
+import { setUpShelves } from "./station-economy";
 import { keptWithShip, noteShipIssue } from "./ship-kept-material";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
+import { devicesOf, tanksOf } from "./ship-running";
 import { placeOnStation } from "./station-plan-host";
 import { keepFreight, loadFreight } from "./station-freight";
 import { insertPart } from "./ship-parts-kept";
@@ -812,6 +819,40 @@ it("preserves crafted provenance on cancel both away from station and through st
   expect(db().inventoryItemPin.itemId.find(loadedAlloy.id)?.source).toBe(
     CRAFTED_ITEM_SOURCE,
   );
+
+  // A pack that was made and left lying on a machine has its room and its roll in the crate too (#1436).
+  world.harness.withReducerTx(session.auth, (ctx) => {
+    const actor = ctx.db.character.id.find(me)!;
+    keepFreight(
+      ctx,
+      actor,
+      STATION,
+      "wardrobe-study-eva-pilot-back",
+      "common",
+      1,
+      undefined,
+      CRAFTED_ITEM_SOURCE,
+    );
+    const [{ id: freightId }] = [
+      ...ctx.db.stationFreight.by_character.filter(me),
+    ].filter((f: any) => f.definitionId === "wardrobe-study-eva-pilot-back");
+    loadFreight(
+      ctx,
+      actor,
+      STATION,
+      { freightId, shipId: S },
+      `load-pack-${++ops}`,
+    );
+  });
+  const pack = [...db().inventoryItem.iter()].find(
+    (i: any) =>
+      i.definitionId === "wardrobe-study-eva-pilot-back" && !i.characterId,
+  )!;
+  expect(db().itemRoll.itemId.find(pack.id)).toMatchObject({ makerId: me });
+  const inside = [...db().inventoryContainer.iter()].filter(
+    (c: any) => c.parentItemId === pack.id,
+  );
+  expect(inside).toMatchObject([{ kind: "grid", shipId: S }]);
 }, 120_000);
 
 it("refuses cancel away from a station when containers are full instead of overlapping at (0,0) (#986)", () => {
@@ -1040,6 +1081,29 @@ it("builds an exterior hull tile via the drone build queue and applies it to the
   );
 }, 120_000);
 
+it("an order that takes the floor from under a crate is refused at once, not halfway", () => {
+  const { doc } = shipPrefabBinding(db(), S)!,
+    crates = [...db().shipCargoContainer.by_ship.filter(S)],
+    hold = doc.rooms.find(
+      ({ rect: r }) =>
+        crates[0]!.x >= r[0] &&
+        crates[0]!.x < r[2] &&
+        crates[0]!.y >= r[1] &&
+        crates[0]!.y < r[3],
+    )!;
+  const expectedInstanceRevision = instance().revision;
+  expect(() =>
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.startShipBuildQueue(ctx, {
+        ...{ shipId: S, expectedInstanceRevision },
+        commandsJson: JSON.stringify([{ do: "room-remove", id: hold.id }]),
+        operationId: `crate-queue-${++ops}`,
+      }),
+    ),
+  ).toThrow(/in the way/);
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+}, 120_000);
+
 it("drone build queue builds a stamped room with auto-door, pressurized air, and walkability (#940, #986)", () => {
   const binding = shipPrefabBinding(db(), S)!;
   const bayCells: [number, number][] = [
@@ -1111,6 +1175,67 @@ it("drone build queue builds a stamped room with auto-door, pressurized air, and
   ).toBe(true);
   const atmos = [...db().prefabCompartmentAtmosphere.by_ship.filter(S)];
   expect(atmos.every((a: any) => a.pressureKpa > 90 && !a.vented)).toBe(true);
+}, 120_000);
+
+it("a machine that comes out and goes in again is not paid out as well, and its fuel and charge come back", () => {
+  const binding = shipPrefabBinding(db(), S)!,
+    unit = binding.doc.mounts.find((m) => m.component === "battery.sm")!,
+    tank = binding.doc.mounts.find((m) =>
+      m.component.startsWith("fuel-tank."),
+    )!;
+  const again = [unit, tank].flatMap((m) => [
+    { do: "remove" as const, id: m.id },
+    {
+      ...{ do: "place" as const, id: `${m.id}-again`, what: m.component },
+      ...{ at: [m.at[0], m.at[1]] as [number, number] },
+      turn: "fore" as const,
+    },
+  ]);
+  const fuelL = () =>
+    tanksOf(db(), S).reduce((sum, t) => sum + t.remainingL, 0);
+  const chargeJ = () =>
+    devicesOf(db(), S).reduce((sum, d) => sum + d.energyJ, 0);
+  const full = { fuelL: fuelL(), chargeJ: chargeJ() };
+  expect(full.fuelL).toBeGreaterThan(300);
+  expect(full.chargeJ).toBeGreaterThan(0);
+  // Something else too, or the ship would not change at all.
+  const loose = binding.doc.fixtures!.find(
+    ({ id }) =>
+      editVessel(binding.doc, [{ do: "remove", id }], {
+        catalog: binding.catalog,
+        profile: PLAYER_PROFILE,
+      }).ok,
+  )!;
+  const cmds = [...again, { do: "remove" as const, id: loose.id }];
+  const expectedInstanceRevision = instance().revision;
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, {
+      ...{ shipId: S, expectedInstanceRevision },
+      ...{ commandsJson: JSON.stringify(cmds) },
+      operationId: `again-queue-${++ops}`,
+    }),
+  );
+  const paidOut = () =>
+    [...db().stationFreight.by_character.filter(me)]
+      .filter((f) => f.definitionId === "part.battery.sm")
+      .reduce((n, f) => n + f.quantity, 0);
+  const had = paidOut();
+  for (let guard = 0; guard < 20; guard++) {
+    const q = db().shipBuildQueue.shipId.find(S);
+    if (!q) break;
+    advanceTo(q.stepFinishesMicros + 1n);
+    const wake = db().shipBuildWake.shipId.find(S)!;
+    operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake }));
+  }
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  const batteries = shipPrefabBinding(db(), S)!.doc.mounts.filter(
+    (m) => m.component === "battery.sm",
+  );
+  expect(batteries).toHaveLength(1);
+  expect(batteries[0]!.id).not.toBe(unit.id);
+  expect(paidOut()).toBe(had);
+  expect(fuelL()).toBeCloseTo(full.fuelL, 3);
+  expect(chargeJ()).toBeGreaterThan(full.chargeJ * 0.9);
 }, 120_000);
 
 it("waits for missing material, pauses on undock/combat without losing progress, and applies #981 scrap rule to damaged pieces", () => {
@@ -1808,4 +1933,146 @@ it("repairs destroyed hull sections and machines via the same drone build queue 
       }
     });
   }
+}, 120_000);
+
+it("mends a ship at a berth for credits, with material off the shelves (#1442)", () => {
+  const { doc, catalog } = shipPrefabBinding(db(), S)!;
+  const mount = doc.mounts.find((m) => m.component === "radiator.md")!;
+  const damageId = `${S}|mount:${mount.id}`;
+  const credits = () =>
+    db().characterWallet.characterId.find(me)!.credits as bigint;
+  const shelves = () =>
+    ([...db().stationShopStock.iter()] as any[])
+      .filter((r) => r.id.includes(STATION))
+      .reduce<Record<string, number>>(
+        (sum, r) => ({
+          ...sum,
+          [r.definitionId]: (sum[r.definitionId] ?? 0) + r.quantity,
+        }),
+        {},
+      );
+  const offers = () =>
+    world.harness.withReducerTx(session.auth, ownRepairOffer);
+  const where = db().character.id.find(me)!;
+  operator((ctx) => {
+    setUpShelves(ctx, STATION, KEYSTONE_PLAN.id);
+    for (const row of [...ctx.db.stationShopStock.iter()] as any[])
+      ctx.db.stationShopStock.id.update({ ...row, quantity: 700 });
+    for (const row of [...ctx.db.stationFreight.by_character.filter(me)])
+      ctx.db.stationFreight.id.delete(row.id);
+    ctx.db.character.id.update({ ...where, shipId: S });
+    ctx.db.shipComponentDamage.insert({
+      id: damageId,
+      shipId: S,
+      objectId: `mount:${mount.id}`,
+      componentId: mount.component,
+      catalog: catalog.revision,
+      hp: 0,
+      maxHp: 120,
+      state: "destroyed",
+      performance: 0,
+      revision: 1n,
+      updatedMicros: 0n,
+    });
+  });
+  const setCredits = (amount: bigint) =>
+    operator((ctx) => {
+      const wallet = ctx.db.characterWallet.characterId.find(me)!;
+      ctx.db.characterWallet.characterId.update({ ...wallet, credits: amount });
+    });
+  setCredits(1n);
+  expect(offers()[0]).toMatchObject({ possible: 1, affordable: 0, credits: 0 });
+  setCredits(100_000n);
+  const [offer] = offers();
+  expect(offer).toMatchObject({ repairs: 1, possible: 1, affordable: 1 });
+  expect(offer!.credits).toBeGreaterThan(0);
+  const buy = (mostCredits: number, operationId: string) =>
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.buyShipRepair(ctx, {
+        ...{ shipId: S, stationId: STATION, mostCredits, operationId },
+      }),
+    );
+  expect(() => buy(offer!.credits - 1, `repair-${++ops}`)).toThrow(
+    /price has changed/i,
+  );
+  const before = credits(),
+    stock = shelves(),
+    goods = JSON.parse(offer!.goodsJson) as Record<string, number>,
+    id = `repair-${++ops}`;
+  buy(offer!.credits, id);
+  buy(offer!.credits, id);
+  expect(before - credits()).toBe(BigInt(offer!.credits));
+  const after = shelves();
+  expect(Object.keys(goods).length).toBeGreaterThan(0);
+  for (const [good, n] of Object.entries(goods))
+    expect(stock[good]! - after[good]!, good).toBe(n);
+  // One order at a time, and the drones do the rest.
+  expect(offers()).toEqual([]);
+  const queued = () => db().shipBuildQueue.shipId.find(S)!,
+    wake = () =>
+      operator((ctx) =>
+        worldModule.wakeShipBuildQueue(ctx, {
+          wake: ctx.db.shipBuildWake.shipId.find(S)!,
+        }),
+      );
+  const queue = queued();
+  const lasts = BigInt(queue.stepFinishesMicros - queue.stepStartedMicros);
+  expect(queue.status).toBe("active");
+  expect(lasts).toBe(BigInt(offer!.seconds) * 1_000_000n);
+  // The ship leaves half way and its owner signs out: the work stands still, and keeps its goods.
+  const claim = db().stationBerthClaim.shipId.find(S)!,
+    online = db().character.id.find(me)!;
+  operator((ctx) => {
+    ctx.db.stationBerthClaim.shipId.delete(S);
+    ctx.db.character.id.update({ ...online, connected: false });
+  });
+  advanceTo(queue.stepStartedMicros + lasts / 2n);
+  wake();
+  expect(queued()).toMatchObject({
+    status: "paused_undocked",
+    reservedJson: queue.reservedJson,
+  });
+  advanceTo(queue.stepFinishesMicros + 3_600_000_000n);
+  wake();
+  expect(db().shipComponentDamage.id.find(damageId)).not.toBeNull();
+  operator((ctx) => ctx.db.stationBerthClaim.insert(claim));
+  wake();
+  expect(queued().status).toBe("active");
+  advanceTo(queued().stepFinishesMicros + 1n);
+  wake();
+  operator((ctx) => ctx.db.character.id.update(online));
+  expect(db().shipComponentDamage.id.find(damageId)).toBeNull();
+  expect(queued()).toBeNull();
+  expect(before - credits()).toBe(BigInt(offer!.credits));
+  expect([...db().stationFreight.by_character.filter(me)]).toEqual([]);
+
+  // Empty shelves: nothing is mended out of thin air.
+  operator((ctx) => {
+    for (const row of [...ctx.db.stationShopStock.iter()] as any[])
+      if (
+        row.definitionId in goods ||
+        row.definitionId === shipPartItemId(mount.component)
+      )
+        ctx.db.stationShopStock.id.update({ ...row, quantity: 0 });
+    ctx.db.shipComponentDamage.insert({
+      id: damageId,
+      shipId: S,
+      objectId: `mount:${mount.id}`,
+      componentId: mount.component,
+      catalog: catalog.revision,
+      hp: 0,
+      maxHp: 120,
+      state: "destroyed",
+      performance: 0,
+      revision: 2n,
+      updatedMicros: 0n,
+    });
+  });
+  expect(offers()[0]).toMatchObject({ possible: 0, affordable: 0, credits: 0 });
+  expect(JSON.parse(offers()[0]!.shortJson).length).toBeGreaterThan(0);
+  expect(() => buy(100_000, `repair-${++ops}`)).toThrow(/material/i);
+  operator((ctx) => {
+    ctx.db.shipComponentDamage.id.delete(damageId);
+    ctx.db.character.id.update(where);
+  });
 }, 120_000);

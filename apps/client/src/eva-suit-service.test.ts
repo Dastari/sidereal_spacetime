@@ -169,12 +169,12 @@ it("rechecks equipped slots and reachable gear when inventory changes under the 
   expect(incomplete.text).toContain(
     "Equip pressure suit, helmet with a visor, EVA jetpack",
   );
-  expect(incomplete.text).toContain("Carried inventory · EVA suit locker");
+  expect(incomplete.text).toContain("Carried inventory · Suit locker");
   expect(incomplete.text).not.toContain("Sealed HELMET");
   expect(incomplete.buttons.has("suit-seal")).toBe(false);
   expect(incomplete.buttons.has("suit-boots")).toBe(false);
   data.ownReachableCargoContainers.length = 0;
-  expect(paint().text).not.toContain("EVA suit locker");
+  expect(paint().text).not.toContain("Suit locker");
 });
 
 it("never infers protection or wearable commands from suit defaults without the inventory view", () => {

@@ -1,5 +1,6 @@
 import { drawAppearanceIcon } from "../../appearance-icons";
 import { drawHudIcon, type HudIcon } from "../../hud-icons";
+import { fixedShape } from "../../ink";
 import type { Rect } from "../../layout";
 import { palette, type CanvasUI } from "../../toolkit";
 import { commonIcons, type IconPath } from "./icon-paths";
@@ -115,15 +116,18 @@ export function isKitIcon(name: string): name is KitIcon {
   );
 }
 
+/** On a grid of 24, with room for a curve that leaves it a little. */
+const shape = (path: string) =>
+  fixedShape(new Path2D(path), { x: -2, y: -2, w: 28, h: 28 });
 type Compiled = { stroke: Path2D; tint?: Path2D; solid?: Path2D };
 const compiled = new Map<string, Compiled>();
 function compile(name: string, [stroke, tint, solid]: IconPath) {
   let icon = compiled.get(name);
   if (!icon) {
     icon = {
-      stroke: new Path2D(stroke),
-      tint: tint ? new Path2D(tint) : undefined,
-      solid: solid ? new Path2D(solid) : undefined,
+      stroke: shape(stroke),
+      tint: tint ? shape(tint) : undefined,
+      solid: solid ? shape(solid) : undefined,
     };
     compiled.set(name, icon);
   }

@@ -1,5 +1,5 @@
 import type { Scene } from "@babylonjs/core/scene";
-import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -141,6 +141,25 @@ export function createStationSigns(
     shutShops = shopRooms(plan, true),
   }: StationSignsOptions = {},
 ) {
+  // Signs are made in the frame of their wing, and turned with it.
+  const wings = new Map(
+    plan.wings.map((wing) => {
+      const node = new TransformNode(`station-signs:${wing.id}`, scene),
+        turn = (wing.angleDeg * Math.PI) / 180;
+      if (parent) node.parent = parent;
+      node.position.set(wing.origin[0], 0, -wing.origin[1]);
+      node.rotation.y = turn;
+      const [c, s] = [Math.cos(turn), Math.sin(turn)];
+      /** A direction on the station, as the wing sees it. */
+      const within = ([x, y]: StationPoint): StationPoint => [
+        x * c + y * s,
+        y * c - x * s,
+      ];
+      return [wing.id, { node, within }];
+    }),
+  );
+  const wingOf = (room: string) => wings.get(rooms.get(room)!.wing)!,
+    nodeOf = (room: string) => wingOf(room).node;
   const { texture, atlas } = createSignAtlas(scene);
   const wear = createWearTexture(scene);
   wear.coordinatesIndex = 1;
@@ -247,12 +266,18 @@ export function createStationSigns(
   /** Walls the station view has cut low: `room/facing`. */
   const cuts = new Set<string>();
   /** Does the camera stand behind this wall of a room? */
-  const behind = (wall: StationFacing) =>
-    FACING_DIR[wall][0] * toCamera[0] + FACING_DIR[wall][1] * toCamera[1] > 0;
+  const behind = (room: string, wall: StationFacing) => {
+    const [x, y] = wingOf(room).within(toCamera);
+    return FACING_DIR[wall][0] * x + FACING_DIR[wall][1] * y > 0;
+  };
   const wallState =
     (room: string) =>
     (wall: StationFacing): WallState =>
-      !cuts.has(`${room}/${wall}`) ? "whole" : behind(wall) ? "cut" : "far";
+      !cuts.has(`${room}/${wall}`)
+        ? "whole"
+        : behind(room, wall)
+          ? "cut"
+          : "far";
   const neonSize = ({ fixture, door }: (typeof neonPlaces)[number]) =>
     sizeOfNeon(fixture, door.name);
   /** By the sign, not the door: seen from inside the shop there is no neon. */
@@ -305,7 +330,7 @@ export function createStationSigns(
           signs,
           glow,
           neonMaterials,
-          parent,
+          nodeOf(room),
         )
       : undefined;
   }
@@ -352,6 +377,7 @@ export function createStationSigns(
       out,
       `station-paint-${id}`,
       paint,
+      nodeOf(id),
       -1000,
       ranges.length > 0,
     );
@@ -414,6 +440,7 @@ export function createStationSigns(
       out,
       `station-signs-${id}`,
       panels[shownIn(id)],
+      nodeOf(id),
       0,
       ranges.length > 0,
     );
@@ -426,6 +453,7 @@ export function createStationSigns(
     out: SignQuads,
     name: string,
     material: StandardMaterial,
+    wing: TransformNode | undefined,
     alphaIndex: number,
     updatable = false,
   ) {
@@ -446,7 +474,7 @@ export function createStationSigns(
     mesh.receiveShadows = true;
     // Floor paint goes before every other see-through thing: it is the lowest.
     mesh.alphaIndex = alphaIndex;
-    if (parent) mesh.parent = parent;
+    if (wing) mesh.parent = wing;
     // Lit by the light of the deck; the roof print by the sun.
     if (name !== ROOF) mesh.layerMask |= COVERED;
     setMeshRole(mesh, "effect");
@@ -525,9 +553,9 @@ export function createStationSigns(
      * edge take the place of what hangs on it. `normal` points into the room.
      */
     setWallLow(room: string, normal: StationPoint, low: boolean) {
-      const wall = FACING_DIR.findIndex(
-        ([x, y]) => x * normal[0] + y * normal[1] < -0.9,
-      );
+      if (!rooms.has(room)) return;
+      const [nx, ny] = wingOf(room).within(normal),
+        wall = FACING_DIR.findIndex(([x, y]) => x * nx + y * ny < -0.9);
       const key = `${room}/${wall}`;
       if (wall < 0 || cuts.has(key) === low) return;
       if (low) cuts.add(key);
@@ -577,7 +605,7 @@ export function createStationSigns(
           atlas,
           lamp,
           lineZ,
-          parent,
+          nodeOf,
         );
       guideLine?.show(shown);
       swapped = true;
@@ -594,7 +622,7 @@ export function createStationSigns(
             atlas,
             lamp,
             lineZ,
-            parent,
+            nodeOf,
           )
         : undefined;
       escape?.show(shown);
@@ -610,7 +638,7 @@ export function createStationSigns(
             print,
             (print.deck + print.storeys - 3) * pitch + roofHeight,
           );
-        roof = meshOf(out, ROOF, paint, -1000);
+        roof = meshOf(out, ROOF, paint, parent, -1000);
       }
       roof?.setEnabled(on);
     },
@@ -654,10 +682,12 @@ export function createStationSigns(
      * sign turns with it; it only tells which cut walls the camera is behind.
      */
     setView(bearing: number) {
-      const before = ([0, 1, 2, 3] as const).map(behind);
+      const sides = [0, 1, 2, 3] as const,
+        look = (room: string) => sides.map((wall) => behind(room, wall)),
+        before = [...shown].map((room) => [room, look(room)] as const);
       toCamera = [-Math.sin(bearing), -Math.cos(bearing)];
-      if (([0, 1, 2, 3] as const).some((wall, i) => behind(wall) !== before[i]))
-        for (const room of shown) stale.add(room);
+      for (const [room, was] of before)
+        if (look(room).some((now, wall) => now !== was[wall])) stale.add(room);
     },
     stats: () => (
       flush(),
@@ -683,6 +713,7 @@ export function createStationSigns(
       roof?.dispose();
       guideLine?.dispose();
       escape?.dispose();
+      for (const { node } of wings.values()) node.dispose();
       lamp.dispose();
       neonMaterials.tube.dispose();
       neonMaterials.halo.dispose();

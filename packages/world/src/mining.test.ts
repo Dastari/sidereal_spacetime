@@ -275,17 +275,21 @@ describe("asteroid mining loop (#1180, #1045)", () => {
       );
 
       // 2. Start mining -> visible beam appears -> advancing clock cuts a floating ore_chunk piece!
-      harness.withReducerTx(alice.auth, (ctx) => {
-        worldModule.startMiningRock(ctx, {
-          shipId,
-          rockId: lootRock.id,
-        });
-      });
-      expect(
-        worldModule.visibleMiningBeams(harness.viewContext(alice.auth)),
-      ).toHaveLength(1);
-
-      expect(worldModule.visibleMiningBeams(inFlight())).toHaveLength(1);
+      // One press starts both lasers of the ship, and one press stops them.
+      const beams = () =>
+        worldModule.visibleMiningBeams(harness.viewContext(alice.auth));
+      const start = () =>
+        harness.withReducerTx(alice.auth, (ctx) =>
+          worldModule.startMiningRock(ctx, { shipId, rockId: lootRock.id }),
+        );
+      start();
+      expect(beams()).toHaveLength(2);
+      harness.withReducerTx(alice.auth, (ctx) =>
+        worldModule.stopMiningRock(ctx, { shipId }),
+      );
+      expect(beams()).toHaveLength(0);
+      start();
+      expect(worldModule.visibleMiningBeams(inFlight())).toHaveLength(2);
 
       // Step forward past one cut duration (10 seconds) with fresh ship power.
       worldCtx.advanceMicros(10_000_000n);
@@ -369,7 +373,8 @@ describe("asteroid mining loop (#1180, #1045)", () => {
         height: 6,
       });
       harness.withReducerTx(schedulerAuth, (ctx) => {
-        expect(stepMiningContactCollect(ctx)).toBe(1);
+        // Each laser has cut a piece, and they float side by side.
+        expect(stepMiningContactCollect(ctx)).toBe(2);
       });
       expect(harness.db.salvageContainer.id.find(firstPiece.id)).toBeNull();
       expect(
@@ -382,7 +387,7 @@ describe("asteroid mining loop (#1180, #1045)", () => {
               i.containerId === "crate-full" && i.definitionId === "iron-ore",
           )
           .reduce((sum, i) => sum + i.quantity, 0);
-      expect(oreInHold()).toBe(5);
+      expect(oreInHold()).toBe(10);
 
       // 5. Cut remaining veins until `lootRock` empties -> collect second piece via ship tractor beam!
       moveShip(lootRock.x - lootRock.radius - 45, lootRock.y);
@@ -451,7 +456,7 @@ describe("asteroid mining loop (#1180, #1045)", () => {
       harness.withReducerTx(alice.auth, (ctx) => {
         stepShipSalvageBeams(ctx);
       });
-      expect(oreInHold()).toBeGreaterThan(5);
+      expect(oreInHold()).toBeGreaterThan(10);
 
       // 6. Wreck find goes through scrap rules (`layScrap`) and only spawns once!
       moveShip(wreckRock.x - wreckRock.radius - 40, wreckRock.y);

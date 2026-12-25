@@ -14,7 +14,12 @@ import {
   resolveContainerAccess,
 } from "./cargo-containers";
 import { markShipFlightDirty } from "./construction-flight-dirty";
-import { gridStorageOf, otherStorageOf, whereNotOnGrid } from "./grid-storage";
+import {
+  gridStorageOf,
+  otherStorageOf,
+  whereNotOnGrid,
+  containerName,
+} from "./grid-storage";
 import type { inventoryContainer, inventoryItem } from "./inventory-tables";
 import { itemDefinitions } from "./item-definitions";
 import { rollOf } from "./item-gear";
@@ -81,7 +86,7 @@ export function ownCargoResaleOffers(ctx: ReadContext) {
                 {
                   itemId: item.id,
                   shipId,
-                  containerName: container.name,
+                  containerName: containerName(ctx.db, container),
                   definitionId: item.definitionId,
                   quality: rollOf(ctx.db, item)?.quality ?? "common",
                   credits: resale.worth,

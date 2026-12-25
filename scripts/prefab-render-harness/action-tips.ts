@@ -79,8 +79,7 @@ async function main() {
     await import("../../packages/canvas-ui/src/scene-surface");
   const { drawActionTip } =
     await import("../../packages/canvas-ui/src/kit/overlays/action-tip");
-  const { objectActions, withStandUp } =
-    await import("@sidereal/sim/object-actions");
+  const { objectActions } = await import("@sidereal/sim/object-actions");
   const { wornColours } =
     await import("../../packages/render/src/crew/appearance");
   const { stationSeatPresentation, prefabSeatPresentation } =
@@ -234,10 +233,7 @@ async function main() {
           ...o,
           id: `a${n}`,
         })),
-        rows = objectActions(
-          tip.brief ? offers : withStandUp(offers, actor),
-          actor,
-        ),
+        rows = objectActions(offers, actor),
         anchor = onScreen(box, floor),
         rect = drawActionTip(ui!, `tip${i}`, {
           anchor,

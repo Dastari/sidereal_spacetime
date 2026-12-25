@@ -109,6 +109,12 @@ export const componentSwitchable = ({
   power.generationKw > 0 ||
   power.storageKwh > 0;
 
+/** Its casing has a switch for a hand inside the ship: rooms have one, and drives have a panel on
+ * the inside of the hull. All other outside parts are switched at a console or from the helm. */
+export const switchedByHand = (attach: string, componentId: string) =>
+  attach === "interior" ||
+  (attach === "face" && /^(ion-drive|thrust-block)\./.test(componentId));
+
 const round = (v: number) =>
   v >= 10 ? Math.round(v) : Math.round(v * 10) / 10;
 export const kilowatts = (kw: number) =>

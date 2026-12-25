@@ -5,7 +5,6 @@ import {
   SKILL_IDS,
   SKILLS,
   TALENTS,
-  talentLive,
 } from "@sidereal/content/progression";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import { weaponCalibre } from "@sidereal/content/weapon-ammunition";
@@ -133,7 +132,7 @@ test("the tree data is consistent", () => {
   for (const s of SKILLS) expect(!!s.trainedBy).toBe(!!s.perRank);
 });
 
-test("points, repeats, needs and unfinished nodes are refused", () => {
+test("points, repeats and needs are refused, and every node can be bought", () => {
   expect(pointsAt(1)).toBe(1);
   expect(pointsAt(50)).toBe(50);
   expect(talentRefusal("patch-up", new Set(), 1)).toBeUndefined();
@@ -144,17 +143,13 @@ test("points, repeats, needs and unfinished nodes are refused", () => {
   expect(talentRefusal("cool-hands", new Set(["patch-up"]), 1)).toBe(
     "You have no points left. Level 2 brings one",
   );
-  const waiting = TALENTS.filter((n) => !talentLive(n));
-  expect(waiting.length).toBeGreaterThan(0);
-  for (const node of waiting)
-    expect(talentRefusal(node.id, new Set(), 50)).toMatch(/not in the game/);
   // Everything on sale can be bought in some order, and costs what it says.
   const owned = new Set<string>();
-  for (const node of TALENTS.filter(talentLive)) {
+  for (const node of TALENTS) {
     expect(talentRefusal(node.id, owned, 50)).toBeUndefined();
     owned.add(node.id);
   }
-  expect(pointsSpent(owned)).toBe(45);
+  expect(pointsSpent(owned)).toBe(47);
 });
 
 test("no tree and no ranks change nothing", () => {

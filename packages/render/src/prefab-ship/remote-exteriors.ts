@@ -1,5 +1,5 @@
 import { proxySurface } from "./hull-proxy";
-import { createFlightMotion } from "../flight-motion";
+import { createFlightMotion, seenFieldSpeed } from "../flight-motion";
 import { formationBank } from "./compact-exterior";
 import { loadDeferredExterior } from "./deferred-exteriors";
 import { createDoorFields } from "./door-fields";
@@ -521,6 +521,14 @@ async function createExteriorAccess(
 interface Entry extends ExteriorMotion {
   flight?: ReturnType<typeof createFlightMotion>;
   displayed?: { x: number; y: number; heading: number };
+  /** The latest place, and the field speed it was reached with. */
+  observed?: {
+    x: number;
+    y: number;
+    heading: number;
+    tick: bigint;
+    transitSpeed?: number;
+  };
   pinLifetime?: AbortController;
   accessCompletion?: Promise<void>;
   accessRoot?: TransformNode;
@@ -589,9 +597,19 @@ export interface RemoteShipExteriorsOptions {
   /** Single-view gameplay. Keep the size-only policy for multi-view and export scenes. */
   viewDependentDetail?: boolean;
   onError?: (error: unknown) => void;
-  /** Every ship is about to go: the viewer's place in the world is a new one. */
   /** Ships nobody can see now: they are in the light of a jump gate. */
   hidden?: (shipId: string) => boolean;
+  /** Draws a ship long that is about to jump or lands; `x` and `z` are its place in the scene. Then it puts
+   * the root there itself and says so. */
+  stretch?: (
+    shipId: string,
+    root: TransformNode,
+    pose: { x: number; y: number; heading: number },
+    x: number,
+    z: number,
+    nowMs: number,
+  ) => boolean;
+  /** Every ship is about to go: the viewer's place in the world is a new one. */
   onLeave?: () => void;
 }
 
@@ -1093,9 +1111,15 @@ export function createRemoteShipExteriors(
         if (smooth && sample.serverTick !== undefined && sample.systemId) {
           const flight = (entry.flight ??= createFlightMotion());
           const displayed = (entry.displayed ??= { x: 0, y: 0, heading: 0 });
+          const tick = sample.serverTick;
+          if (entry.observed?.tick !== tick)
+            entry.observed = {
+              ...{ x: sample.x, y: sample.y, heading: sample.heading, tick },
+              transitSpeed: seenFieldSpeed(entry.observed, { ...sample, tick }),
+            };
           flight.receive(
-            { scope: sample.systemId, tick: sample.serverTick },
-            sample,
+            { scope: sample.systemId, tick },
+            { ...sample, transitSpeed: entry.observed.transitSpeed },
             nowMs,
           );
           const nearby =
@@ -1125,7 +1149,10 @@ export function createRemoteShipExteriors(
           heading = origin.heading + mate.heading;
         }
         // Babylon dirties descendants even on identical assignments.
-        if (!entry.root.position.equalsToFloats(x, 0, z))
+        if (
+          !options.stretch?.(id, entry.root, sample, x, z, nowMs) &&
+          !entry.root.position.equalsToFloats(x, 0, z)
+        )
           entry.root.position.set(x, 0, z);
         if (entry.root.rotation.y !== heading) entry.root.rotation.y = heading;
         if (id === local) {
@@ -1339,6 +1366,8 @@ export function createRemoteShipExteriors(
             { exteriorOnly: true },
           );
           entry.wounds.setEnabled(tier < 2);
+          if (tier < 2)
+            entry.wounds.setHull(tier === 0 && !safeProxy ? "full" : "proxy");
           if (entry.wounds.set(wounds)) options.onCoversChanged?.();
         }
         const goesDark = !!runningDark?.has(id);

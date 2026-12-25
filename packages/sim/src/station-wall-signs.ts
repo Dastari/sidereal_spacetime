@@ -1,10 +1,11 @@
 import type { StationFurnish } from "@sidereal/content/station-furnish";
 import { isMedicalLetter } from "@sidereal/content/station-medical-mark";
-import type {
-  StationPlan,
-  StationPoint,
-  StationRect,
-  StationRoom,
+import {
+  berthOpensToSpace,
+  type StationPlan,
+  type StationPoint,
+  type StationRect,
+  type StationRoom,
 } from "@sidereal/content/station-plan";
 import {
   shortCode,
@@ -12,7 +13,7 @@ import {
 } from "@sidereal/content/station-wayfinding";
 import { signTextWidth } from "@sidereal/content/station-sign-text";
 import { FACING_DIR } from "./station-floor-signs";
-import { stationFixtureSize } from "./station-structure";
+import { BERTH_HATCH_M, stationFixtureSize } from "./station-structure";
 
 /** Large print on a wall: a room's code and name, or the station's own mark. */
 export interface WallPrint {
@@ -105,6 +106,22 @@ export function freeWall(
       cut(
         d.at[axis] - d.width / 2 - DOOR_SIDE_M,
         d.at[axis] + d.width / 2 + DOOR_SIDE_M,
+      );
+  // The ways to the ships and to the next wing are no doors of the plan.
+  for (const { at, width } of [
+    ...plan.berths
+      .filter((b) => b.room === room.id && !berthOpensToSpace(b.kind))
+      .map((b) => ({ at: b.at, width: BERTH_HATCH_M })),
+    ...plan.joints.flatMap((j) =>
+      [j.a, j.b]
+        .filter((end) => end.room === room.id)
+        .map((end) => ({ at: end.at, width: j.width })),
+    ),
+  ])
+    if (Math.abs(at[1 - axis]! - line) < 0.01)
+      cut(
+        at[axis]! - width / 2 - DOOR_SIDE_M,
+        at[axis]! + width / 2 + DOOR_SIDE_M,
       );
   const side = (["n", "e", "s", "w"] as const)[facing];
   for (const glass of room.outer ?? [])

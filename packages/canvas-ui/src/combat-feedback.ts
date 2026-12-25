@@ -10,6 +10,7 @@ import {
   weaponSupplySummary,
 } from "@sidereal/content/weapon-ammunition";
 import { HIT_DIRECTION } from "@sidereal/content/first-shot";
+import { stoppedReload } from "@sidereal/sim/abilities";
 import { anglesOf } from "@sidereal/sim/first-shot";
 import { uiTheme } from "@sidereal/ui/theme";
 import type { InventoryState } from "./inventory";
@@ -220,10 +221,16 @@ export function createCombatFeedback(
       if (hurt > 0) {
         c.save();
         c.globalAlpha = 1 - hurtK;
-        drawText(ui, `-${Math.round(hurt)} health`, 28, readings - 28, {
-          size: 20,
-          color: palette.red,
-        });
+        drawText(
+          ui,
+          `-${Math.max(1, Math.round(hurt))} health`,
+          28,
+          readings - 28,
+          {
+            size: 20,
+            color: palette.red,
+          },
+        );
         c.restore();
       }
     }
@@ -324,6 +331,14 @@ export function carriedRefills(
   }, 0);
 }
 
+/** A reload in page time, from the energy the gun had when it began. */
+export interface ReloadReading {
+  from: number;
+  startedAt: number;
+  until: number;
+  /** Half Load: the reload key stops it early. */
+  canStop?: boolean;
+}
 export function combatSupplyLine(
   weapon: {
     definitionId?: string;
@@ -331,13 +346,28 @@ export function combatSupplyLine(
     energy: number;
     capacity: number;
     shotCost: number;
+    /** Rounds that a stopped reload left with the gun (Half Load), as energy. */
+    kept?: number;
     note?: string;
+    reload?: ReloadReading;
   },
   inventory?: InventoryState,
+  now = performance.now(),
 ) {
+  const { reload } = weapon,
+    reloading = !!reload && now < reload.until;
+  // The server counts a gun as full from the start of its reload. Show the rounds that are in.
+  const energy = reloading
+    ? stoppedReload(
+        reload.from,
+        weapon.energy,
+        weapon.shotCost,
+        (now - reload.startedAt) / (reload.until - reload.startedAt),
+      )
+    : weapon.energy;
   const supply = weaponSupplySummary(
     weapon.definitionId ?? "",
-    weapon.energy,
+    energy,
     weapon.capacity,
     weapon.shotCost,
   );
@@ -348,17 +378,25 @@ export function combatSupplyLine(
   const count = magazine
     ? supply.current + " / " + supply.max + " rounds"
     : (finite ? "Battery " : "Charge ") + supply.current + " / " + supply.max;
-  const status = weapon.note?.startsWith("Reloading")
-    ? weapon.note
+  const kept =
+    Math.floor((weapon.kept ?? 0) / (magazine ? weapon.shotCost : 1) + 1e-9) ||
+    0;
+  const spares = [
+    ...(kept ? [kept + " kept"] : []),
+    ...(remaining ? [remaining + " spare"] : []),
+  ];
+  const status = reloading
+    ? "Reloading…" + (reload.canStop ? " · R stop" : "")
     : finite && remaining !== undefined
-      ? remaining
-        ? remaining + " spare · R reload"
+      ? spares.length
+        ? [...spares, "R reload"].join(" · ")
         : "No spares"
       : weapon.note;
   return {
     text: count + (status ? " · " + status : ""),
     ratio: supply.current / Math.max(1, supply.max),
-    empty: weapon.energy < weapon.shotCost,
+    empty: energy < weapon.shotCost,
+    reloading,
     suffix: finite ? supply.calibreShortLabel : "",
   };
 }

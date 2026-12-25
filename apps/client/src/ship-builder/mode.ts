@@ -12,10 +12,14 @@ import {
 import { SharedWorldStore } from "@sidereal/net";
 import type { SceneState } from "@sidereal/render";
 import { shipBuildCatalogFor } from "@sidereal/sim/prefab-catalog";
-import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import {
+  prefabConstructionDocument,
+  prefabDocumentAsShip,
+} from "@sidereal/sim/prefab-construction";
 import { newBuildProblem } from "@sidereal/sim/ship-build-check";
 import type { ShipsAtCounter } from "@sidereal/sim/ship-build-quote";
 import { orderCommands } from "@sidereal/sim/ship-order";
+import { editVessel, PLAYER_PROFILE } from "@sidereal/sim/vessel-edit";
 import { vesselPlan } from "@sidereal/sim/vessel-plan";
 import { developerScene, vesselInputOf } from "../developer/scene";
 import { openShipBench, type BenchShip, type ShipBenchHost } from "./bench";
@@ -123,8 +127,26 @@ const structureSignature = (doc: ShipPrefabDocumentV1) => {
     .map((e) => `${e.id}:${e.type}:${e.a.join(",")}-${e.b.join(",")}`)
     .sort()
     .join(";");
-  return `${hull}|${rooms}|${edges}`;
+  const mounts = (doc.mountTiles ?? [])
+    .map((t) => `${t.id}:${t.at.join(",")}:${t.kind}:${t.facing}`)
+    .sort()
+    .join(";");
+  return `${hull}|${rooms}|${edges}|${mounts}`;
 };
+
+/** The changed design as the renderer takes it: in the place of the ship itself, with its ids. */
+export const previewDocument = (
+  doc: ShipPrefabDocumentV1,
+  catalog: Parameters<typeof prefabConstructionDocument>[1],
+  { shipId, deckId }: Pick<CounterShip, "shipId" | "deckId">,
+) =>
+  JSON.stringify(
+    prefabDocumentAsShip(
+      prefabConstructionDocument(doc, catalog),
+      shipId,
+      deckId,
+    ),
+  );
 
 export function openShipBuilder(
   host: ShipBuilderHost,
@@ -152,10 +174,13 @@ export function openShipBuilder(
       previewDoc = design.original;
       previewDocJson = ship.documentJson;
     } else {
-      previewDoc = nextDoc;
-      previewDocJson = JSON.stringify(
-        prefabConstructionDocument(nextDoc, design.catalog),
-      );
+      try {
+        previewDocJson = previewDocument(nextDoc, design.catalog, ship);
+        previewDoc = nextDoc;
+      } catch {
+        // Not a whole ship at this moment: the last picture stays until it is one again.
+        return;
+      }
     }
     host.changed("place");
   };
@@ -248,6 +273,8 @@ export function openShipBuilder(
     if (!calls?.startQueue || pending) return;
     pending = true;
     bench.ui.invalidate();
+    const waits = !!queueConfirmView(design, ship, host.own, prices.part)
+      .missingReason;
     try {
       await calls.startQueue({
         shipId: ship.shipId,
@@ -268,9 +295,12 @@ export function openShipBuilder(
       host.changed("place");
       bench.toasts.push({
         tone: "success",
-        title: `Drones started building ${nameText(ship.name)}`,
-        detail:
-          "Pieces appear as they finish. Cancel anytime to get everything back.",
+        title: waits
+          ? "The drones wait for material"
+          : `Drones started building ${nameText(ship.name)}`,
+        detail: waits
+          ? "They start by themselves when it is in station storage or in a crate on the ship's cargo grid."
+          : "Pieces appear as they finish. Cancel anytime to get everything back.",
       });
       answeredAt = -Infinity;
       await readAgain();
@@ -396,6 +426,34 @@ export function openShipBuilder(
   };
 
   let wrong: string | undefined;
+  /** The walk through the whole ship takes too long for every click, so it waits until the design
+   * has rested for a second (#940). */
+  let seen = design.ship,
+    walked: { ship: ShipPrefabDocumentV1; why?: string } | undefined;
+  /** The server gets the difference, not the design, and has to come to the same ship with it. */
+  const orderProblem = (now: ShipPrefabDocumentV1) => {
+    const built = editVessel(
+      design.original,
+      orderCommands(design.original, now, design.catalog),
+      { catalog: design.catalog, profile: PLAYER_PROFILE },
+    );
+    return built.ok ? undefined : built.problems[0]?.text;
+  };
+  const walkWhenResting = () => {
+    const now = design.ship,
+      rests = seen === now;
+    seen = now;
+    if (!rests || design.held || !design.changed || walked?.ship === now)
+      return;
+    if (design.problems.length) return;
+    walked = {
+      ship: now,
+      why:
+        newBuildProblem(design.original, now, design.catalog) ??
+        orderProblem(now),
+    };
+    if (walked.why) bench.ui.invalidate();
+  };
   const reviewLock = createReviewLock();
   // Read once for each picture: the panel first, then the page before paying.
   let order = orderView(design, prices.quote, ship.contents);
@@ -439,7 +497,7 @@ export function openShipBuilder(
           }).order;
         }
         if (isQueueMode()) {
-          const confirm = queueConfirmView(design, ship, host.own);
+          const confirm = queueConfirmView(design, ship, host.own, prices.part);
           return {
             heading: "Materials",
             prices: confirm.lines,
@@ -490,6 +548,8 @@ export function openShipBuilder(
             }
           : undefined,
       busy: () => pending,
+      slowProblem: () =>
+        design.changed && walked?.ship === design.ship ? walked.why : undefined,
       locked: () => !!activeQueue(),
       over: drawReview,
       closed() {
@@ -504,7 +564,7 @@ export function openShipBuilder(
   const review = createDesignerReview(bench.ui);
   function drawReview() {
     if (isQueueMode()) {
-      const confirm = queueConfirmView(design, ship, host.own);
+      const confirm = queueConfirmView(design, ship, host.own, prices.part);
       review.draw({
         ...confirm.reviewPatch,
         changes: order.changes,
@@ -562,6 +622,7 @@ export function openShipBuilder(
   let lastQueueKey = "";
   let hadQueue = !!activeQueue();
   const timer = setInterval(() => {
+    if (!pending && !activeQueue() && !document.hidden) walkWhenResting();
     const nextPurse = host.purse();
     if (nextPurse !== lastPurse) {
       lastPurse = nextPurse;
@@ -644,7 +705,7 @@ export function openShipBuilder(
             },
           ],
         } as unknown as Parameters<typeof developerScene>[2],
-        { built: host.built(), rooms: true, at: bench.pose },
+        { built: host.built(), rooms: !bench.roof, at: bench.pose },
       );
       const q = activeQueue();
       return q
