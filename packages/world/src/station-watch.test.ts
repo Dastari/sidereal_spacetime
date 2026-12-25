@@ -219,7 +219,7 @@ describe("people against people", () => {
               ...post!,
               mate: undefined,
               // Their back to the corner.
-              place: { deck: 2, at: [86.5, 47], faceDeg: -37 },
+              place: { deck: 2, at: [86.5, 48], faceDeg: -37 },
               watches,
             },
           ],
