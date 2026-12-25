@@ -34580,6 +34580,81 @@
     ]
   },
   {
+    "id": "equipment/skill-gear-r001/air",
+    "name": "Air",
+    "group": "Equipment",
+    "category": "Equipment models",
+    "path": "/assets/equipment/skill-gear-r001/air.glb",
+    "triangles": 3002,
+    "materials": [
+      "gear:amber",
+      "gear:dark",
+      "gear:glow",
+      "gear:green",
+      "gear:linen",
+      "gear:navy",
+      "gear:orange",
+      "gear:red",
+      "gear:steel",
+      "gear:white"
+    ]
+  },
+  {
+    "id": "equipment/skill-gear-r001/beacon",
+    "name": "Beacon",
+    "group": "Equipment",
+    "category": "Equipment models",
+    "path": "/assets/equipment/skill-gear-r001/beacon.glb",
+    "triangles": 2624,
+    "materials": [
+      "gear:amber",
+      "gear:dark",
+      "gear:glow",
+      "gear:navy",
+      "gear:steel",
+      "gear:white"
+    ]
+  },
+  {
+    "id": "equipment/skill-gear-r001/bench",
+    "name": "Bench",
+    "group": "Equipment",
+    "category": "Equipment models",
+    "path": "/assets/equipment/skill-gear-r001/bench.glb",
+    "triangles": 1332,
+    "materials": [
+      "gear:amber",
+      "gear:dark",
+      "gear:glow",
+      "gear:green",
+      "gear:navy",
+      "gear:orange",
+      "gear:red",
+      "gear:steel",
+      "gear:white"
+    ]
+  },
+  {
+    "id": "equipment/skill-gear-r001/triage",
+    "name": "Triage",
+    "group": "Equipment",
+    "category": "Equipment models",
+    "path": "/assets/equipment/skill-gear-r001/triage.glb",
+    "triangles": 2106,
+    "materials": [
+      "gear:amber",
+      "gear:dark",
+      "gear:glow",
+      "gear:green",
+      "gear:linen",
+      "gear:navy",
+      "gear:orange",
+      "gear:red",
+      "gear:steel",
+      "gear:white"
+    ]
+  },
+  {
     "id": "factory/conveyor/r002/pieces",
     "name": "Belt pieces",
     "group": "Interiors",

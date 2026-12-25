@@ -48,6 +48,9 @@ export interface CargoRead {
 export function cargoFailure(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   const code = /^(?:SenderError: )?([a-z-]+): /.exec(message)?.[1];
+  // The rule itself, for whoever may look and not take.
+  const only = /grant-denied: (Only .+)$/.exec(message)?.[1];
+  if (only) return only;
   switch (code) {
     case "slot-incompatible":
     case "slot-capacity":

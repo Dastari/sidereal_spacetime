@@ -407,12 +407,18 @@ export function tryEnterConstructionStair(
   characterId: string,
 ): boolean {
   if (ctx.db.constructionStairWalk.characterId.find(characterId)) return true;
+  const v = ctx.db.constructionLocation.characterId.find(characterId);
+  if (!v) return false;
+  // Hardly any ship has stairs, and this is asked at every short step of every walk (#616).
+  const links = bounded(
+    ctx.db.constructionStairLink.by_instance.filter(v.instanceId),
+    STAIR_AUTHORITY_LIMITS.links,
+  );
+  if (!links.length) return false;
   const a = ctx.db.character.id.find(characterId),
-    v = ctx.db.constructionLocation.characterId.find(characterId),
     input = ctx.db.input.characterId.find(characterId);
   if (
     !a ||
-    !v ||
     a.shipId !== v.instanceId ||
     !a.connected ||
     !input ||
@@ -434,10 +440,7 @@ export function tryEnterConstructionStair(
     now - input.updatedMicros > STAIR_LIMITS.maxIntentAgeMicros
   )
     return false;
-  for (const link of bounded(
-    ctx.db.constructionStairLink.by_instance.filter(instance.id),
-    STAIR_AUTHORITY_LIMITS.links,
-  )) {
+  for (const link of links) {
     const s = compile(ctx, link),
       kind =
         v.deckId === s.lowerDeckId

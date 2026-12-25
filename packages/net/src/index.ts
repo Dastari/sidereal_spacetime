@@ -151,6 +151,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleStationGates: "admission",
     visibleStationSections: "admission",
     visibleStationBatteries: "admission",
+    visibleStationMachines: "admission",
     ownStationPower: "admission",
     ownStationWarnings: "combat",
     ownStationCautions: "combat",
@@ -174,6 +175,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownSupercruise: "shipLogic",
     ownShipAutopilot: "shipLogic",
     ownPirateNotices: "shipLogic",
+    ownPatrolNotices: "shipLogic",
     ownAfterburner: "shipLogic",
     ownShipPower: "shipLogic",
     ownShipRunningDark: "shipLogic",
@@ -223,6 +225,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownYardOffers: "inventory",
     visibleStationPurse: "inventory",
     visibleStationDeliveries: "inventory",
+    visibleTradeNews: "inventory",
     ownStationFreight: "inventory",
     // Contraband: the hidden place beside the player, and the law
     ownContrabandOffers: "inventory",

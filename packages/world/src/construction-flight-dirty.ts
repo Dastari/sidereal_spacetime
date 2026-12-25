@@ -1,6 +1,7 @@
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import { markFlightDirty } from "./construction-flight-compilation";
+import { shipPart } from "./ship-parts-kept";
 import { wakeShipFlight, wakeShipPower } from "./ship-rest";
 import type { FlightMassContribution } from "@sidereal/sim/flight-definition";
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -65,13 +66,20 @@ export function commitWalkingCharacter<T extends { id: string }>(
   );
 }
 const WALK_SHIFT_METERS = 0.01;
+/** Where the people aboard stood when the ship was last weighed: read once from each row (#616). */
+const crewWeighed = new WeakMap<object, readonly FlightMassContribution[]>();
 /** True when the compiled centre of mass would be wrong by more than the limit. */
 function walkShiftsShip(ctx: Context, actor: Actor) {
-  const compiled = ctx.db.constructionFlightCompiled.shipId.find(actor.shipId);
+  const compiled = shipPart(ctx.db, "constructionFlightCompiled", actor.shipId);
   if (compiled?.status !== "ready") return true;
-  const place = (
-    JSON.parse(compiled.contributionsJson) as FlightMassContribution[]
-  ).find((part) => part.source === "crew" && part.sourceId === actor.id);
+  let crew = crewWeighed.get(compiled);
+  if (!crew) {
+    crew = (
+      JSON.parse(compiled.contributionsJson) as FlightMassContribution[]
+    ).filter((part) => part.source === "crew");
+    crewWeighed.set(compiled, crew);
+  }
+  const place = crew.find((part) => part.sourceId === actor.id);
   return (
     !place ||
     place.massKg * Math.hypot(actor.localX - place.x, actor.localY - place.y) >

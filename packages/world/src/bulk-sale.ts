@@ -1,12 +1,17 @@
 /**
- * Selling ore and metal by the kilogram (#924, #1045): the shops take as much of one kind as they have
+ * Selling and buying ore and metal by the kilogram (#924, #1045, #1441): the shops take as much of one kind as they have
  * room and money for, out of the containers on the cargo grid of the docked ships of the player and
  * out of what they carry. What has a price of its own is sold one by one (`ship-cargo-sale.ts`).
  */
 import { SenderError, type Infer } from "spacetimedb/server";
 import { CREDITS } from "@sidereal/content/currencies";
 import { inventoryDefinition } from "@sidereal/content/inventory";
-import { mostTaken, payMany, shelfNow } from "@sidereal/sim/station-economy";
+import {
+  askMany,
+  mostTaken,
+  payMany,
+  shelfNow,
+} from "@sidereal/sim/station-economy";
 import {
   bulkOffers,
   bulkWorth,
@@ -38,7 +43,9 @@ import {
   type Context,
   type ReadContext,
 } from "./station-shops";
-import { changeMoney } from "./wallet";
+import { questEvent } from "./rules/quests";
+import { gridRoomFor, putGoods } from "./ship-build-queue";
+import { changeMoney, moneyOf } from "./wallet";
 
 type Item = Infer<typeof inventoryItem.rowType>;
 type Actor = ReturnType<typeof connectedActor>;
@@ -129,6 +136,11 @@ export function ownBulkOffers(ctx: ReadContext) {
     seen.shops.flatMap(bulkOffers).map((o) => o.definitionId),
   );
   if (!wanted.size) return [];
+  const sold = new Set(
+    seen.shops
+      .flatMap(bulkOffers)
+      .flatMap((o) => (o.price ? [o.definitionId] : [])),
+  );
   const units = new Map<string, number>();
   for (const { item } of heldBy(ctx, actor, stationId).held)
     if (wanted.has(item.definitionId))
@@ -144,7 +156,125 @@ export function ownBulkOffers(ctx: ReadContext) {
       : (ships
           .map((id) => goodsNotOnGrid(ctx.db, id, (d) => d === definitionId))
           .find((text) => text) ?? "");
-    return quantity || refusal ? [{ definitionId, quantity, refusal }] : [];
+    // Room for what a shop here sells of it (#1441).
+    const room = sold.has(definitionId)
+      ? ships.reduce(
+          (sum, id) => sum + roomFor(ctx, id, definitionId, MOST_KG).kg,
+          0,
+        )
+      : 0;
+    return quantity || refusal || room
+      ? [{ definitionId, quantity, refusal, room }]
+      : [];
+  });
+}
+
+/** More than the largest crate holds. */
+const MOST_KG = 10_000;
+/** Bought goods never join a stack that the player made or dug out: that counts as their own work. */
+function roomFor(
+  ctx: Pick<ReadContext, "db">,
+  shipId: string,
+  definitionId: string,
+  quantity: number,
+) {
+  const { fits, ops } = gridRoomFor(
+    ctx,
+    shipId,
+    { [definitionId]: quantity },
+    (itemId) =>
+      !isTestCopy(ctx, itemId) &&
+      ctx.db.inventoryItemPin.itemId.find(itemId)?.source === SHOP_ITEM_SOURCE,
+  );
+  return { kg: fits[definitionId] ?? 0, ops };
+}
+
+/** Buys ore or metal by the kilogram, straight into the crates on the cargo grid of the docked ships of
+ * the player (#1441). */
+export function buyBulkGoods(
+  ctx: Context,
+  args: {
+    shopId: string;
+    definitionId: string;
+    quantity: number;
+    /** What the player saw for all of them. They never pay more. */
+    expectedCredits: bigint;
+    operationId: string;
+  },
+) {
+  const { shopId, definitionId, quantity, expectedCredits } = args;
+  const actor = connectedActor(ctx);
+  const operationId = `bulk-buy:${args.operationId}`;
+  const request = JSON.stringify([
+    shopId,
+    definitionId,
+    quantity,
+    expectedCredits.toString(),
+  ]);
+  const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
+  if (receipt.replay) return;
+  const { place, shop } = servedAt(ctx, actor, shopId);
+  const { stationId } = place;
+  requireOpen(ctx, place, shop);
+  const offer = bulkOffers(shop).find(
+    (o) => o.definitionId === definitionId && o.price > 0,
+  );
+  if (!offer) fail(SHOP_REFUSAL_TEXT["not-sold"]);
+  if (!Number.isSafeInteger(quantity) || quantity < 1) fail("Buy at least 1");
+
+  requireShelves(ctx, place);
+  const shelf = shelfNow(
+    shelfRow(ctx, stationId, shop.id, offer),
+    { shop, offer },
+    ctx.timestamp.microsSinceUnixEpoch,
+  );
+  if (shelf.quantity < quantity) fail(SHOP_REFUSAL_TEXT["sold-out"]);
+  const credits = BigInt(askMany({ shop, offer }, shelf.quantity, quantity));
+  if (credits > expectedCredits) fail(SHOP_REFUSAL_TEXT["price-changed"]);
+  if (moneyOf(ctx.db, actor.id, CREDITS).balance < credits)
+    fail(SHOP_REFUSAL_TEXT["too-expensive"]);
+
+  let left = quantity;
+  const loads = ownShipsHere(ctx, actor, stationId).map((shipId) => {
+    const { kg, ops } = roomFor(ctx, shipId, definitionId, left);
+    left -= kg;
+    return { shipId, ops };
+  });
+  if (left)
+    fail(
+      "There is no room for that in the crates on the cargo grid of your ship",
+    );
+  for (const { shipId, ops } of loads)
+    putGoods(ctx, actor, shipId, ops, new Set(), SHOP_ITEM_SOURCE);
+  const paid = changeMoney(ctx, actor, {
+    currency: CREDITS,
+    delta: -credits,
+    reason: "shop-buy",
+    operationId,
+    ref: definitionId,
+  });
+  moveStock(ctx, stationId, {
+    kind: "player-buy",
+    actorId: actor.id,
+    ref: receipt.id,
+    moves: [{ shop, offer, ware: offer, change: -quantity }],
+    spent: credits,
+  });
+  writeStationReceipt(ctx, {
+    id: receipt.id,
+    actorId: actor.id,
+    stationId,
+    operationId,
+    kind: "bulk-buy",
+    request,
+    targetId: definitionId,
+    creditsDelta: -credits,
+    resultingRevision: paid.revision,
+  });
+  questEvent(ctx, actor.id, {
+    kind: "buy",
+    item: definitionId,
+    count: quantity,
   });
 }
 
@@ -176,7 +306,7 @@ export function sellBulkGoods(
   requireOpen(ctx, place, shop);
   const offer = bulkOffers(shop).find((o) => o.definitionId === definitionId);
   const d = offer && inventoryDefinition(definitionId);
-  const worth = d && bulkWorth(d);
+  const worth = d && bulkWorth(d, shop);
   if (!worth) fail("This shop does not deal in that");
   if (!Number.isSafeInteger(quantity) || quantity < 1) fail("Sell at least 1");
 
