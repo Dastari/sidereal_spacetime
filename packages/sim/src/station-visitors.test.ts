@@ -5,7 +5,7 @@ import { canOccupyDeck } from "./construction-collision";
 import { stationPostPlace, stationPosts } from "./station-posts";
 import { stationSeat, stationSeatExits } from "./station-seats";
 import { stationStructure } from "./station-structure";
-import { visitorNow, visitorStop } from "./station-visitors";
+import { visitorGate, visitorNow, visitorStop } from "./station-visitors";
 import { stationDeckFrame } from "./station-walk";
 
 const station = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
@@ -56,6 +56,12 @@ it("gives everybody a seat of their own, and keeps mates together", () => {
   );
   expect(new Set(seats).size).toBe(seats.length);
   for (const id of seats) expect(stationSeat(station, id)!.resident).toBe(true);
+  // Also where they wait to leave.
+  const gates = VISITOR_ROUNDS.map(visitorGate);
+  for (const [i, a] of gates.entries())
+    for (const b of gates.slice(i + 1))
+      if (a.deck === b.deck)
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(0.9);
   for (const post of stationPosts(station.plan.id)) {
     const round = VISITOR_ROUNDS.find(({ postId }) => postId === post.id);
     expect(!!round).toBe(post.trade === "visitor");

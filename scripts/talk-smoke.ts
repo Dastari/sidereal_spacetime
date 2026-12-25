@@ -40,7 +40,8 @@ export async function talkSmoke(
   const hello = talk()!;
   assert.equal(hello.npcId, npc.id);
   assert(!/\{(player|speaker)\}/.test(hello.text), "names are filled in");
-  const ask = hello.choices.find((c) => c.kind === "ask")!;
+  const ask = hello.choices.find((c) => c.kind === "ask");
+  assert(ask, `a question among: ${hello.choices.map((c) => c.text)}`);
   await assert.rejects(
     reducers.chooseDialogue({ serial: hello.serial, choice: 99 }),
     /no such answer/,

@@ -105,7 +105,7 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
     ],
     ways: [
       [
-        [219.2, 122],
+        [219.2, 120.9],
         [213.75, 119.75],
         [194, 117.5],
         [176, 118.04],
@@ -138,7 +138,7 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
         [199.5, 117.5],
         [212, 119.75],
         [217, 119.75],
-        [219.2, 122],
+        [219.2, 120.9],
       ],
     ],
   },
@@ -210,7 +210,7 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
     ],
     ways: [
       [
-        [219.2, 112],
+        [219.2, 113.1],
         [213.25, 114.75],
         [146.7, 117.7],
       ],
@@ -250,7 +250,7 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
         [160, 113.75],
         [170, 115.5],
         [215.5, 115.5],
-        [219.2, 112],
+        [219.2, 113.1],
       ],
     ],
   },
@@ -318,7 +318,8 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
     ],
     ways: [
       [
-        [97, 90.5],
+        [98, 90.5],
+        [97, 90],
         [96.25, 69],
         [94.5, 67],
         [94.5, 62.25],
@@ -357,7 +358,8 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
         [102.5, 77.75],
         [101.75, 78.75],
         [97.25, 88.25],
-        [97, 90.5],
+        [97, 90],
+        [98, 90.5],
       ],
     ],
   },
