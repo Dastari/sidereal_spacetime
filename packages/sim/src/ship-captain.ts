@@ -31,10 +31,10 @@ export const CAPTAIN = {
   fightM: 230,
   patrolM: 350,
   patrolThrottle: 0.5,
-  /** It fires in bursts. A computer that never pauses breaks the helm of any ship within four
-   * seconds, before a person can do anything. */
-  burstS: 1,
-  pauseS: 3,
+  /** One volley, then a pause. A computer that never lets go of the trigger breaks the helm of a
+   * small ship within a second, before a person can do anything. */
+  burstS: 0.4,
+  pauseS: 2.6,
   /** It leaves when only this share of its guns or of its main thrust is left. */
   brokenShare: 0.5,
 } as const;

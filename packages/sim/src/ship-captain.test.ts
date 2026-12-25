@@ -60,7 +60,7 @@ test("it aims at guns, then at engines, stays on a part until it is gone, and th
   ).toBeUndefined();
 });
 
-test("it fires for a second at once, and leaves three seconds to answer", () => {
-  const second = [0, 1, 2, 3, 4, 5].map((s) => holdsTrigger(s + 0.5));
-  expect(second).toEqual([true, false, false, false, true, false]);
+test("it fires a volley at once, and leaves time to answer", () => {
+  const second = [0, 1, 2, 3, 4, 5].map((s) => holdsTrigger(s + 0.2));
+  expect(second).toEqual([true, false, false, true, false, false]);
 });
