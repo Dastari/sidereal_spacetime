@@ -10,6 +10,8 @@ const cabins = ["21-station-quiet-v03", "25-cabin-a3-v01"];
 const combat = "19-riff-combat-v02";
 const quantum = "22-quantum-v03";
 const jumpFade = 6;
+const gateCharge = 4;
+const gateFade = 2.5;
 const restSeconds = 90;
 const dark = ["24-dark-bass-v03b", "24-dark-pulse-v05"];
 const field = ["23-uneasy-v01", "23-detuned-violin-v01", "23-close-v01"];
@@ -31,7 +33,10 @@ export function listMusic() {
     }),
   );
 }
-type State = Pick<SoundState, "scene" | "musicZone" | "musicSystemId" | "jump">;
+type State = Pick<
+  SoundState,
+  "scene" | "musicZone" | "musicSystemId" | "jump" | "jumpDrive"
+>;
 type Transport = Pick<
   Player,
   | "load"
@@ -86,6 +91,7 @@ async function readScore(id: string, layers = false): Promise<SongSource> {
   const score: SongSource = JSON.parse(new TextDecoder().decode(data));
   if (score.name !== id || !score.recording?.[0]?.clips.length)
     throw Error("Empty music");
+  if (layers) for (const part of score.recording) part.quantize = "bar";
   return score;
 }
 async function createPlayer(
@@ -271,8 +277,12 @@ export function createBeds(
       if (adaptive) {
         // Leave the underlying performance running during a fight. Its phrasing
         // and the combat recording share the same 20 bars, including on return.
-        Object.assign(score.recording![0]!, { ceiling: 0.35, fadeBeats: 3 });
-        if (loop) loop.transition = { leadBeats: 2, holdSeconds: 3 };
+        Object.assign(score.recording![0]!, {
+          ceiling: 0.35,
+          fadeBeats: 4,
+          quantize: "bar",
+        });
+        if (loop) loop.transition = { leadBeats: 0, holdSeconds: 3 };
       }
       await next.load(score);
       if (token !== generation) return;
@@ -281,20 +291,37 @@ export function createBeds(
           ? (loop.entry * score.beatsPerBar * 60) / score.bpm
           : undefined;
       const charging = travel && state.jump === "build-up";
+      // A gate can use the last four seconds of the recorded rise and
+      // continue straight through the travel loop, without a timer or seek.
+      // A ship drive has a variable, power-limited countdown instead.
+      const gate =
+        charging &&
+        state.jumpDrive?.phase !== "charging" &&
+        state.jumpDrive?.phase !== "opening";
+      const drive = charging && !gate;
       // Player snapshots the repeat bounds at play(). Hold the build-up
       // for as many passes as needed, then restore the authored travel loop.
-      const original = charging && loop ? { ...loop } : undefined;
+      const original = drive && loop ? { ...loop } : undefined;
       if (original && loop)
         Object.assign(loop, { entry: 0, exit: original.entry });
       const once = !override && field.includes(id);
       const options = {
         repeat: !once,
         intensity: 0,
-        from: charging ? 0 : (travel ?? 0),
+        from:
+          gate && travel
+            ? Math.max(0, travel - gateCharge)
+            : charging
+              ? 0
+              : (travel ?? 0),
       };
       let start = ctx.currentTime + 0.05;
       if (current) {
-        const overlap = id === quantum || current.id === quantum ? jumpFade : 2;
+        const overlap = gate
+          ? gateFade
+          : id === quantum || current.id === quantum
+            ? jumpFade
+            : 2;
         start = current.player.transitionTo(next as Player, {
           ...options,
           overlap,
@@ -314,7 +341,7 @@ export function createBeds(
         player: next,
         adaptive,
         loop,
-        travelFrom: charging ? travel : undefined,
+        travelFrom: drive ? travel : undefined,
         endsAt: once ? start + byId.get(id)!.seconds : undefined,
       };
       pending = undefined;
@@ -367,8 +394,11 @@ export function createBeds(
       if (state.scene === "menu") {
         auto = title;
         combatEnd = 0;
-      } else if (state.jump) auto = quantum;
-      else if (state.musicZone === "dark")
+      } else if (state.jump) {
+        // A recent hit must not pull combat back into hyperspace.
+        combatEnd = 0;
+        auto = quantum;
+      } else if (state.musicZone === "dark")
         auto = dark[(darkVisits - 1) % dark.length]!;
       else if (state.musicZone === "field")
         auto = systemFlights.has(state.musicSystemId ?? "")
@@ -407,7 +437,8 @@ export function createBeds(
         override ||
         !enabled ||
         ctx.state !== "running" ||
-        state.scene === "menu"
+        state.scene === "menu" ||
+        state.jump
       )
         return;
       combatEnd = ctx.currentTime + 8;

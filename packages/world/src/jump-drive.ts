@@ -78,6 +78,7 @@ import {
   requireShipOperator,
 } from "./ship-operator";
 import { saveShipMotion } from "./ship-place";
+import { STEP_MICROS } from "./world-clock";
 import { availableJumpDrivePowerKw } from "./ship-power";
 import { wakeShipPower } from "./ship-rest";
 import { dropJets } from "./shown-figures";
@@ -323,23 +324,22 @@ function clearPilotAndShipInputs(
 
   for (const characterId of actorIds) {
     const command = ctx.db.input.characterId.find(characterId);
+    // Whoever stood up and walks about in the ship on the way keeps walking.
+    const seated = characterId === occupantId;
     if (
       command &&
       (command.throttle !== 0 ||
         command.turn !== 0 ||
-        command.dx !== 0 ||
-        command.dy !== 0 ||
-        command.sprint)
+        (seated && (command.dx !== 0 || command.dy !== 0 || command.sprint)))
     ) {
       ctx.db.input.characterId.update({
         ...command,
         throttle: 0,
         turn: 0,
-        dx: 0,
-        dy: 0,
-        sprint: false,
+        ...(seated && { dx: 0, dy: 0, sprint: false }),
       });
     }
+    if (!seated) continue;
     clearAim(ctx, characterId);
   }
 
@@ -1051,6 +1051,10 @@ export function stepShipJumpDrives(ctx: Context): void {
               isShipDestroyed(ctx, row.shipId) ||
               isDriveMountDamaged(ctx.db, row.shipId),
             powerAvailableKw: availableJumpDrivePowerKw(ctx, row.shipId),
+            distanceM: Math.hypot(
+              row.targetX - motion!.x,
+              row.targetY - motion!.y,
+            ),
           }
         : {
             nowMicros: now,
@@ -1059,10 +1063,18 @@ export function stepShipJumpDrives(ctx: Context): void {
             inGate: false,
             driveDamaged: false,
             powerAvailableKw: JUMP_DRIVE_NOMINAL_POWER_KW,
+            distanceM: 0,
           },
     );
 
     const next = stepResult.state;
+    // On the way nothing about the ship changes. Once a second its place is confirmed, so that somebody
+    // who reloads the page learns the time of the server and sees the right moment of the jump.
+    if (row.phase === "transit" && next.phase === "transit" && motion) {
+      const tick = now / STEP_MICROS;
+      if (tick - motion.serverTick >= 20n)
+        saveShipMotion(ctx.db, { ...motion, serverTick: tick });
+    }
     const phaseChanged = next.phase !== row.phase;
     const chargedChanged =
       Math.abs(next.energyChargedMJ - row.energyChargedMJ) > 1e-6;

@@ -1,13 +1,16 @@
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
-import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { Vector3, type Matrix } from "@babylonjs/core/Maths/math.vector";
+import type { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { CargoContainerSpec } from "@sidereal/sim/cargo-containers";
+import {
+  hologramColour,
+  hologramData,
+  hologramMaterial,
+  setHologram,
+} from "./build-hologram";
 import { setMeshRole } from "./mesh-roles";
 
 const footprint = {
@@ -46,85 +49,6 @@ void main() {
 }`,
 };
 
-const hologram = {
-  vertexSource: `
-precision highp float;
-attribute vec3 position;
-attribute vec3 normal;
-attribute vec4 color;
-uniform mat4 worldView;
-uniform mat4 projection;
-varying vec3 vNormal;
-varying vec3 vEye;
-varying vec2 vDetail;
-void main() {
-  vec4 view = worldView * vec4(position, 1.);
-  gl_Position = projection * view;
-  vEye = -view.xyz;
-  vNormal = mat3(worldView) * normal;
-  vDetail = vec2(color.r, position.y);
-}`,
-  fragmentSource: `
-precision highp float;
-varying vec3 vNormal;
-varying vec3 vEye;
-varying vec2 vDetail;
-uniform vec3 tint;
-void main() {
-  vec3 n = normalize(vNormal);
-  float rim = 1. - clamp(abs(dot(n,normalize(vEye))),0.,1.);
-  float key = max(0.,dot(n,vec3(-.52,.65,.54)));
-  float scan = .5 + .5 * cos(97. * vDetail.y);
-  float pulse = pow(.5+.5*cos(12. * vDetail.y + .4),6.);
-  float light = .06 + .7*vDetail.x + .21*key + .18*scan + rim*.46 + .31*pulse;
-  float bevel = smoothstep(.55,.87,rim);
-  vec3 shade = tint * light + max(0.,light-1.)*.8 + bevel*.28;
-  gl_FragColor = vec4(shade,.54 + rim*.24 + pulse*.12 + bevel*.10);
-}`,
-};
-
-// Merge only the active GLB's authored primitives, preserving their surface
-// normals and contrast. Never change the installed instances' PBR materials.
-function ghostData(sources: Mesh[], fit: Matrix) {
-  const positions: number[] = [],
-    normals: number[] = [],
-    colors: number[] = [],
-    indices: number[] = [];
-  const point = Vector3.Zero();
-  for (const mesh of sources) {
-    const xyz = mesh.getVerticesData("position")!;
-    const n = mesh.getVerticesData("normal")!;
-    const base = positions.length / 3;
-    const mat = mesh.material;
-    const shade =
-      mat instanceof PBRMaterial
-        ? Math.sqrt(
-            Math.min(
-              1,
-              mat.albedoColor.toLuminance() + mat.emissiveColor.toLuminance(),
-            ),
-          )
-        : 0.5;
-    for (let j = 0; j < xyz.length; j += 3) {
-      Vector3.TransformCoordinatesFromFloatsToRef(
-        xyz[j],
-        xyz[j + 1],
-        xyz[j + 2],
-        fit,
-        point,
-      );
-      positions.push(point.x, point.y, point.z);
-      // fit is axis-aligned translation and non-uniform scale.
-      normals.push(n[j] / fit.m[0], n[j + 1] / fit.m[5], n[j + 2] / fit.m[10]);
-      colors.push(shade, shade, shade, 1);
-    }
-    for (const index of mesh.getIndices()!) indices.push(base + index);
-  }
-  const data = new VertexData();
-  Object.assign(data, { positions, normals, colors, indices });
-  return data;
-}
-
 /** A projection exists immediately, even while the verified prop is loading.
  * One quad and one ghost, reused as the cursor moves or the item rotates. */
 export function createCargoPreview(
@@ -153,13 +77,7 @@ export function createCargoPreview(
   pad.parent = parent;
   pad.position.y = 0.022;
   pad.isPickable = false;
-  const light = new ShaderMaterial("cargo-hologram", scene, hologram, {
-    attributes: ["position", "normal", "color"],
-    uniforms: ["worldView", "projection", "tint"],
-    needAlphaBlending: true,
-  });
-  light.needDepthPrePass = true;
-  light.backFaceCulling = false;
+  const light = hologramMaterial("cargo-hologram", scene);
   const ghost = setMeshRole(new Mesh("cargo-hologram", scene), "effect");
   ghost.material = light;
   ghost.isPickable = false;
@@ -169,15 +87,18 @@ export function createCargoPreview(
   return {
     bind(meshes: Mesh[], fit: Matrix) {
       if (ghost.getTotalVertices()) return;
-      ghostData(meshes, fit).applyToMesh(ghost);
+      // `fit` starts from the authored vertices, wherever the model itself stands.
+      hologramData(meshes.map((mesh) => ({ mesh, to: fit }))).data.applyToMesh(
+        ghost,
+      );
       ghost.setEnabled(true);
     },
     move(center: Matrix, pose: Matrix, valid: boolean) {
-      const tint = valid
-        ? new Color3(0.03, 0.92, 1)
-        : new Color3(1, 0.15, 0.26);
-      light.setColor3("tint", tint);
-      ink.setColor3("tint", tint).setFloat("blocked", valid ? 0 : 1);
+      const state = valid ? "building" : "blocked";
+      setHologram(light, state);
+      ink
+        .setColor3("tint", hologramColour(state))
+        .setFloat("blocked", valid ? 0 : 1);
       // Keep the warning visible if a blocking item occupies the entire pad.
       ink.depthFunction = valid ? 0 : Constants.ALWAYS;
       pad.setPreTransformMatrix(center);

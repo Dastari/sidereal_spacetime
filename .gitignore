@@ -6,6 +6,7 @@ node_modules/
 .env.*
 !.env.example
 **/dist/
+**/dist.source.json
 output/
 *.log
 *.tsbuildinfo
