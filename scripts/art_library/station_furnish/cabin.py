@@ -859,7 +859,7 @@ def hinge(p, x, z, y):
         p.cylinder("dark", (x, y), 0.0145, (z - 0.004, z + 0.004), 8, 0, 1.0)
 
 
-GUN_HOOKS = (-0.292, -0.060, 0.155)
+GUN_HOOKS = (-0.31, -0.11, 0.09)
 
 
 @fitting("cabin.locker.suit", (1.0, 0.5, 2.0), "Suit locker: two tall doors with a lit helmet sign and air gauges", "cabin")

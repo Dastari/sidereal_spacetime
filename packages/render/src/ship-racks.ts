@@ -34,15 +34,15 @@ import type { RackSlotLook } from "./station-armoury/goods";
 
 /** The three places in the model of the locker (`cabin.locker.gun` in cabin.py):
  * metres to the right of its middle, over the floor and to the front. */
-const HOOK_X = [-0.292, -0.06, 0.155],
+const HOOK_X = [-0.2, 0, 0.2],
   HOOK_Y = 0.575,
-  HOOK_Z = 0.04;
+  HOOK_Z = 0.03;
 /** Room for one gun behind the glass, metres: to the side, up and in. */
-const ROOM = [0.46, 1.17, 0.33] as const;
+const ROOM = [0.48, 1.17, 0.36] as const;
 /** The guns stand side by side and turned, the grip towards the glass: so they
  * have nearly their true size and none goes through its neighbour. */
-const TURNED = 0.61;
-function hung(model: RackModel): Matrix | undefined {
+const TURNED = 0.52;
+export function hung(model: RackModel): Matrix | undefined {
   const { size } = bounds(model),
     tall = Math.max(size.x, size.y),
     wide = Math.min(size.x, size.y),
@@ -59,7 +59,7 @@ function hung(model: RackModel): Matrix | undefined {
     place: { hold: "upright", kind: "rack", box: [wide, tall, size.z] },
   })
     ?.multiply(Matrix.Scaling(scale, scale, scale))
-    .multiply(Matrix.RotationY(-TURNED));
+    .multiply(Matrix.RotationY(Math.PI - TURNED));
 }
 /** The model looks to +z; the bow of the ship is at -z and port at -x. */
 const TURN = {

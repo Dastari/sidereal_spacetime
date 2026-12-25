@@ -79,9 +79,7 @@ function seat(
     d = tall * Math.sin(lean) + size.z * Math.cos(lean),
     scale = Math.min(1, box[0] / w, box[1] / h, box[2] / d);
   return Matrix.Translation(-middle.x, -middle.y, -middle.z)
-    .multiply(
-      Matrix.RotationZ(turn ? (upright ? Math.PI / 2 : -Math.PI / 2) : 0),
-    )
+    .multiply(Matrix.RotationZ(turn ? -Math.PI / 2 : 0))
     .multiply(Matrix.RotationX(-lean))
     .multiply(Matrix.Scaling(scale, scale, scale))
     .multiply(
