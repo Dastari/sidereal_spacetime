@@ -1,0 +1,23 @@
+import { expect, it } from "vitest";
+import { cabinPaint } from "./cabin-paint";
+import { componentPaint } from "./ship-component-paint";
+
+it("paints consoles, seats and beds like the furniture beside them, and leaves the machines alone (#885)", () => {
+  for (const theme of ["federation", "riftjack", "crystalline"] as const) {
+    const strong = cabinPaint({ id: theme }, "cab_secondary_170");
+    for (const piece of [
+      "module.console.sensor.sm",
+      "module.crew-bunk.sm",
+      "prop.props_bridge.pilot_chair",
+      "prop.props_quarters.bed_single",
+    ])
+      expect(componentPaint(theme, piece, "trim"), piece).toEqual(strong);
+    // Screens, lamps and the animated machines keep the colours of their models.
+    for (const [piece, surface] of [
+      ["module.console.sensor.sm", "scr_blue@low"],
+      ["reactor.lg", "trim"],
+      ["module.coolant-pump.md", "secondary"],
+    ] as const)
+      expect(componentPaint(theme, piece, surface), piece).toBeUndefined();
+  }
+});
