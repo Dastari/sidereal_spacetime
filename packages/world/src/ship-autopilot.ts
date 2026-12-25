@@ -14,6 +14,7 @@ import {
   canNavigate,
   freeStop,
   guidance,
+  NOBODY_FLIES,
   routeLeg,
   type RouteObstacle,
   type SolidPlace,
@@ -456,8 +457,6 @@ function letGoOfStick(ctx: Context, characterId: string, sequence: bigint) {
     });
 }
 
-/** Why a ship stops that nobody flies (#1592). The helm knows this text (`apps/client/src/autopilot.ts`). */
-export const NOBODY_FLIES = "Nobody at the helm";
 /** Slower than this it is as good as at rest: a bump of a parked ship is no reason for an order. */
 const DRIFTS = { speedMs: 0.02, turnRad: 0.002 };
 
