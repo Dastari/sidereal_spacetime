@@ -22,6 +22,7 @@ import { connectedActor } from "./cargo-containers";
 import { goodsNotOnGrid } from "./grid-storage";
 import { openWork } from "./open-work";
 import { paySale } from "./progression";
+import { refreshWorkAt } from "./rules/work";
 import { ownShipsHere } from "./ship-cargo-sale";
 import {
   moveStock,
@@ -108,6 +109,7 @@ function letGo(ctx: Context, order: Order, state: "open" | "late") {
       ? { ...order, state, characterId: "", takenMicros: 0n, endsMicros: 0n }
       : { ...order, state, takenMicros: nowOf(ctx), endsMicros: 0n },
   );
+  refreshWorkAt(ctx, order.stationId);
 }
 
 /** Once a second what is too late, once a minute what nobody needs any more, once an hour what to ask
@@ -128,6 +130,7 @@ export function stepStationOrders(ctx: Context, previous: bigint | undefined) {
   for (const { stationId, planId } of tradingStations(ctx)) {
     if (!ctx.db.stationEconomy.stationId.find(stationId)) continue;
     const shelves = stockedShelves(ctx, stationId, planId);
+    let changed = false;
     for (const order of [...stationOrder.by_station.filter(stationId)]) {
       const shelf = shelves.find(
         ({ shop, offer }) =>
@@ -139,17 +142,18 @@ export function stepStationOrders(ctx: Context, previous: bigint | undefined) {
           : order.state === "late" &&
             (now - order.takenMicros > BigInt(RULES.lateHours) * HOUR ||
               !ctx.db.character.id.find(order.characterId))
-      )
+      ) {
         stationOrder.id.delete(order.id);
+        changed = true;
+      }
     }
     const orders = [...stationOrder.by_station.filter(stationId)].filter(
       (o) => o.state !== "late",
     );
-    if (!periodStarts(previous, now, HOUR) && (looked || orders.length))
-      continue;
-    const round = `${stationId}@${now / HOUR}`;
+    const round = `${stationId}@${now / HOUR}`,
+      asks = periodStarts(previous, now, HOUR) || (!looked && !orders.length);
     for (const { shelf, quantity, credits } of newOrders(
-      shelves,
+      asks ? shelves : [],
       orders.map((o) => ({
         definitionId: o.definitionId,
         credits: Number(o.credits),
@@ -158,7 +162,8 @@ export function stepStationOrders(ctx: Context, previous: bigint | undefined) {
       Number(shopPurse(ctx, stationId, now)),
       round,
       inventoryDefinition,
-    ))
+    )) {
+      changed = true;
       stationOrder.insert({
         id: ctx.newUuidV4().toString(),
         stationId,
@@ -172,6 +177,8 @@ export function stepStationOrders(ctx: Context, previous: bigint | undefined) {
         takenMicros: 0n,
         endsMicros: 0n,
       });
+    }
+    if (changed) refreshWorkAt(ctx, stationId);
   }
   looked = true;
 }
@@ -228,6 +235,7 @@ export function takeStationOrder(
     takenMicros: now,
     endsMicros: now + BigInt(RULES.hours) * HOUR,
   });
+  refreshWorkAt(ctx, order.stationId);
   writeStationReceipt(ctx, {
     id: receipt.id,
     actorId: actor.id,
@@ -269,6 +277,7 @@ export function deliverStationOrder(
   // what was ordered, also when others have filled the shelf since.
   const { bought } = handOver(ctx, actor, held, quantity, receipt.id);
   ctx.db.stationOrder.id.delete(order.id);
+  refreshWorkAt(ctx, stationId);
   moveStock(ctx, stationId, {
     kind: "order-delivered",
     actorId: actor.id,

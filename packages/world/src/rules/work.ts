@@ -64,6 +64,14 @@ export function refreshStationWork(ctx: Context, characterId: string) {
   if (old) ctx.db.stationWork.characterId.update(row);
   else ctx.db.stationWork.insert(row);
 }
+/** What others may take too has changed: everybody on the station sees it at once. */
+export function refreshWorkAt(ctx: Context, stationId: string) {
+  for (const { characterId } of [
+    ...ctx.db.stationVisit.by_station.filter(stationId),
+  ])
+    if (ctx.db.character.id.find(characterId)?.connected)
+      refreshStationWork(ctx, characterId);
+}
 /** Every few seconds: work comes back after its time, and a pack fills up. */
 export function stepStationWork(ctx: Context) {
   for (const { characterId } of [...ctx.db.stationVisit.iter()])

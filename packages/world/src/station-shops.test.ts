@@ -40,6 +40,7 @@ import {
   visibleStationOrders,
 } from "./station-orders";
 import { abandonQuest, ownQuests } from "./rules/quests";
+import { ownStationWork } from "./rules/work";
 import { bulkOffers } from "@sidereal/sim/station-shops";
 import { changeMoney } from "./wallet";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
@@ -116,6 +117,10 @@ function fixture() {
     stationEconomy: table("stationId"),
     stationDelivery: table("id"),
     stationStockChange: table("id"),
+    stationWork: table("characterId", { by_owner: "owner" }),
+    ruleHealth: table("definition"),
+    characterQuest: table("id", mine),
+    characterJob: table("id", mine),
     stationOrder: table("id", {
       ...mine,
       by_station: "stationId",
@@ -933,6 +938,25 @@ describe("station shops", () => {
         );
         expect(ownQuests(f.ctx)).toEqual([]);
         expect(board().some((o) => o.id === order.id)).toBe(false);
+      });
+      it("the people show it to everybody in the same moment", () => {
+        const { id, shopId } = first(),
+          marks = () =>
+            [f.ctx, rival()].map((ctx) =>
+              ownStationWork(ctx).flatMap((w) =>
+                w.order ? [[w.npcId, w.ready]] : [],
+              ),
+            );
+        moor();
+        for (const characterId of ["me", "rival"])
+          f.db.stationVisit.insert({ characterId, stationId: "s1", deck: 2 });
+        f.db.stationOrder.id.update({
+          ...f.db.stationOrder.id.find(id),
+          ...{ stationId: "s1", state: "taken", characterId: "me" },
+        });
+        abandonQuest(f.ctx, { questId: `order:${id}` });
+        const offered = [[`keystone.${shopId}`, false]];
+        expect(marks()).toEqual([offered, offered]);
       });
       it("goods beside the cargo grid do not count, and the refusal says where they are", () => {
         const order = first();
