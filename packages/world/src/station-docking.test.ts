@@ -21,7 +21,8 @@ vi.mock("./construction-pilot", () => ({
     !!seats.characterId.find(id),
 }));
 vi.mock("./ship-operator", () => ({
-  archiveJson: (value: unknown) => JSON.stringify(value),
+  archiveJson: (value: unknown) =>
+    JSON.stringify(value, (_, v) => (typeof v === "bigint" ? `${v}` : v)),
   priorOperation: () => undefined,
   requireShipOperator: (ctx: any) => {
     if (!ctx.operator) throw Error("Ship operator required");
@@ -2222,10 +2223,12 @@ describe("landing pad with a hangar for each ship", () => {
     // Nobody is built in.
     const b = f.install(2, { x: 26, y: -2, heading: 0 });
     expect(() => place(2)).toThrow("floats where Landing bay 1 will be");
-    f.db.shipWorldMotion.shipId.update({
-      ...f.db.shipWorldMotion.shipId.find(b.shipId),
-      ...{ x: 5000, y: 5000 },
-    });
+    const away = () =>
+      f.db.shipWorldMotion.shipId.update({
+        ...f.db.shipWorldMotion.shipId.find(b.shipId),
+        ...{ x: 5000, y: 5000 },
+      });
+    away();
     place(2);
     expect(host().planRevision).toBe(2);
     expect(f.claim(a)).toEqual(claim);
@@ -2235,6 +2238,7 @@ describe("landing pad with a hangar for each ship", () => {
     f.db.stationBerthClaim.shipId.delete(b.shipId);
     place(1);
     expect(f.claim(a)).toEqual(claim);
+    away();
     // The old halls close: who stands there is brought below first, with everybody aboard.
     place(2);
     f.db.stationBerthClaim.shipId.update({
@@ -2243,7 +2247,10 @@ describe("landing pad with a hangar for each ship", () => {
     expect(() => place(3)).toThrow("is docked at Refit dock, which changes");
     const crew = { ...f.db.character.id.find(a.id) },
       bring = (operationId: string) =>
-        bringBelow(f.context(OPERATOR), { operationId, shipId: a.shipId });
+        bringBelow(Object.assign(f.context(OPERATOR), { operator: true }), {
+          operationId,
+          shipId: a.shipId,
+        });
     expect(() =>
       bringBelow(f.context(a.owner), {
         ...{ operationId: "bring-0001", shipId: a.shipId },
