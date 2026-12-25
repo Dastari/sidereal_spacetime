@@ -99,10 +99,11 @@ export function guidance(
   // Settle accurately before spooling up. Close in, tolerate a small cross-track
   // error so the pilot never chases a moving bearing directly over the mark.
   const crossTrack = 1.5 / distance;
+  const standing = speed < 2;
   const tolerance =
-    speed < 2 && distance > 50
+    standing && distance > 50
       ? Math.min(0.003, Math.max(0.0005, crossTrack))
-      : Math.max(0.018, crossTrack);
+      : Math.max(standing ? 0.018 : 0.06, crossTrack);
   // An inherited spin can cross the bearing even while the nose appears
   // aligned. Hold zero throttle until the opposite jets can arrest it.
   const braking = Math.min(
@@ -111,7 +112,7 @@ export function guidance(
   );
   if (
     Math.abs(error) > tolerance ||
-    Math.abs(ship.omega) > 0.033 ||
+    Math.abs(ship.omega) > (standing ? 0.033 : 0.12) ||
     ship.omega ** 2 / (2 * braking) > tolerance
   )
     return command("Aligning", turn);
@@ -132,11 +133,17 @@ export function guidance(
     ),
     (distance - 1) * 0.56,
   );
+  // A small error is steered out in cruise too: dropping it for each degree switches the engines and the
+  // power supply on and off.
+  const steer = Math.abs(error) > Math.max(0.006, crossTrack) ? turn : 0;
   if (
     wanted > SHIP_FLIGHT_SPEED.forward &&
-    straightCruise(ship, { sprint: true, turn: 0, throttle: 1 })
+    straightCruise(
+      { ...ship, omega: 0 },
+      { sprint: true, turn: 0, throttle: 1 },
+    )
   )
-    return command("Cruising", 0, wanted / limit, true);
+    return command("Cruising", steer, wanted / limit, true);
   return command(
     "Approach",
     Math.abs(error) > crossTrack ? turn : 0,
