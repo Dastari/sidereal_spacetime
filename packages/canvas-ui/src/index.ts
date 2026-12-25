@@ -1145,7 +1145,19 @@ export function createGameUI(
     return {
       x,
       y,
-      shown: x > 24 && x < ui.width - 24 && y > 40 && y < ui.height - 60,
+      shown:
+        x > 24 &&
+        x < ui.width - 24 &&
+        y > 40 &&
+        y < ui.height - 60 &&
+        // Not under a panel: there it goes to the edge like every other mark.
+        !instruments.some(
+          (r) =>
+            x > r.x - 16 &&
+            x < r.x + r.w + 16 &&
+            y > r.y - 44 &&
+            y < r.y + r.h + 16,
+        ),
       marker: {
         kind: "objective" as const,
         dx: x - ui.width / 2,

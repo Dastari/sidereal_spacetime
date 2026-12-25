@@ -28,7 +28,7 @@ import { RULE_LIMITS } from "@sidereal/scripting/rules";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import type { StationSpot } from "./station-arena";
-import { talkParts, talkWords } from "./talk-text";
+import { talkParts, talkWords, type LinkHost } from "./talk-text";
 
 type Rows = DbConnection["db"];
 type Row = Parameters<Parameters<Rows["ownQuests"]["onInsert"]>[0]>[1];
@@ -78,10 +78,7 @@ const againText = (minutes: number) =>
       : minutes < 2880
         ? `Again after ${Math.round(minutes / 60)} h`
         : `Again after ${Math.round(minutes / 1440)} days`;
-export const offerView = (
-  offer: Offer,
-  host: Pick<QuestHost, "spot" | "guide">,
-): QuestOfferView => ({
+export const offerView = (offer: Offer, host: LinkHost): QuestOfferView => ({
   name: offer.name,
   summary: talkWords(offer.summary, host),
   level: offer.level,
