@@ -1088,7 +1088,8 @@ export function compileShipSystems(input: ShipSystemsInput): ShipSystemsReport {
       [],
       `Life support for ${lifeSupportCrew}, crew ${minimumCrew}, berths ${berths}`,
     );
-  if (berths < minimumCrew)
+  // A ship for its pilot alone, a shuttle or a fighter, has no bed on purpose.
+  if (berths < minimumCrew && minimumCrew > 1)
     issue(
       "warning",
       "berths-short",
