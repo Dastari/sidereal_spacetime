@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  KEYSTONE_CLOSED_PLAN,
   KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN,
 } from "@sidereal/content/station-plan";
@@ -206,4 +207,20 @@ test("the landing pads come onto Keystone round ships and people, and go when no
     [{ things: [below] }, "Something still lies in"],
   ] as const)
     expect(whyNotInUse(pads, live, use(more))).toMatch(why);
+  // The old halls: nobody docks there any more, and nothing is left behind the staff doors.
+  const closed = compileStation(
+      KEYSTONE_CLOSED_PLAN,
+      furnishOf(KEYSTONE_CLOSED_PLAN),
+    ),
+    left = use({
+      ships: [
+        { name: "Tern", berth: "N1" },
+        { name: "Moth", berth: "P1" },
+      ],
+    });
+  expect(whyNotInUse(pads, closed, left)).toBeUndefined();
+  expect(whyNotInUse(closed, pads, left)).toBeUndefined();
+  expect(whyNotInUse(pads, closed, { ...left, things: [room("h2")] })).toMatch(
+    "Something still lies in Hangar 2",
+  );
 });

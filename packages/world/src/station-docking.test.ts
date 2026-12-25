@@ -73,6 +73,7 @@ import {
   cancelStationBerth,
   giveUpHangar,
   leaveStationBerth,
+  bringBelow,
   moorShip,
   ownStationBerths,
   requestStationBerth,
@@ -2234,6 +2235,27 @@ describe("landing pad with a hangar for each ship", () => {
     f.db.stationBerthClaim.shipId.delete(b.shipId);
     place(1);
     expect(f.claim(a)).toEqual(claim);
+    // The old halls close: who stands there is brought below first, with everybody aboard.
+    place(2);
+    f.db.stationBerthClaim.shipId.update({
+      ...{ ...claim, berthId: "REFIT", berthKey: `${STATION}/REFIT` },
+    });
+    expect(() => place(3)).toThrow("is docked at Refit dock, which changes");
+    const crew = { ...f.db.character.id.find(a.id) },
+      bring = (operationId: string) =>
+        bringBelow(f.context(OPERATOR), { operationId, shipId: a.shipId });
+    expect(() =>
+      bringBelow(f.context(a.owner), {
+        ...{ operationId: "bring-0001", shipId: a.shipId },
+      }),
+    ).toThrow("operator");
+    bring("bring-0002");
+    expect(f.claim(a)).toMatchObject({ phase: "docked", kind: "pad" });
+    expect(f.db.character.id.find(a.id)).toEqual(crew);
+    expect(() => bring("bring-0003")).toThrow("in its own hangar already");
+    place(3);
+    expect(f.claim(a)).toMatchObject({ phase: "docked", kind: "pad" });
+    place(2);
   });
 
   it("does not let anybody in who has no ship there", () => {

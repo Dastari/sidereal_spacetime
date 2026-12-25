@@ -175,7 +175,8 @@ const standsFree = (
   );
 };
 type Row = { readonly id: string };
-const FREE = new Set<string>(["links", "berths"]);
+/** A way for ships goes with its last berth. */
+const FREE = new Set<string>(["links", "berths", "lanes"]);
 /** What keeps a part from changing. New parts are in nobody's way. */
 function held(
   key: keyof typeof HELD,
@@ -276,8 +277,11 @@ export function whyNotInUse(
   }
   for (const { deck, x, y } of use.things) {
     const room = before.roomAt(deck, x, y);
-    if (room && !after.rooms.has(room.id))
-      return `Something still lies in ${room.name}, which goes`;
+    if (!room) continue;
+    const { access } = after.rooms.get(room.id) ?? {};
+    if (!access) return `Something still lies in ${room.name}, which goes`;
+    if (access === "staff" && room.access !== "staff")
+      return `Something still lies in ${room.name}, which nobody can walk into any more`;
   }
   for (const { name, x, y, reachM = 1 } of use.outside) {
     const will = nearestRoom(after, x, y);

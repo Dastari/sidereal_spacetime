@@ -461,6 +461,44 @@ recordStationBaseRevision(
   KEYSTONE_PLAN.revision,
 );
 
+/** What closes when the pads have taken over: Hangars 1 to 3, the ore dock and the refit dock. */
+const CLOSED = ["H1", "H2", "H3", "ORE", "REFIT"],
+  closedRooms = new Set(
+    KEYSTONE_PLAN.berths
+      .filter(({ id }) => CLOSED.includes(id))
+      .map(({ room }) => room),
+  );
+/**
+ * And with nothing but the pads, the collars, the gates and the cargo bay for ships (owner, 2026-12-26).
+ * The old halls stay as they are, shut, until somebody has a use for them. What they gave is in every own
+ * hangar: the yard, repairs, fuel and bought ships. Ore goes through the cargo bay.
+ */
+export const KEYSTONE_CLOSED_PLAN: StationPlan = {
+  ...KEYSTONE_PAD_PLAN,
+  revision: 3,
+  rooms: KEYSTONE_PAD_PLAN.rooms.map((room) =>
+    closedRooms.has(room.id)
+      ? { ...room, kind: "room", access: "staff" }
+      : room,
+  ),
+  doors: KEYSTONE_PAD_PLAN.doors.map((door) =>
+    door.deck === 2 && (closedRooms.has(door.a) || closedRooms.has(door.b))
+      ? { ...door, kind: "staff" }
+      : door,
+  ),
+  berths: KEYSTONE_PAD_PLAN.berths.filter(({ id }) => !CLOSED.includes(id)),
+  lanes: KEYSTONE_PAD_PLAN.lanes.filter(({ id }) => id !== "refit"),
+  // The lines on the floor that led there.
+  routes: KEYSTONE_PAD_PLAN.routes.filter(
+    ({ id }) => id !== "refit" && !id.startsWith("hangar-"),
+  ),
+};
+recordStationBaseRevision(
+  KEYSTONE_CLOSED_PLAN.id,
+  KEYSTONE_CLOSED_PLAN.revision,
+  KEYSTONE_PLAN.revision,
+);
+
 /** The rooms that each ship has for itself, and the pad above each. */
 export const stationHangars = (
   plan: Pick<StationPlan, "berths">,
