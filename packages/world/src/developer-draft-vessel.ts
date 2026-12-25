@@ -16,7 +16,10 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { compileConstruction } from "@sidereal/sim/construction-transactions";
-import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import {
+  isPrefabConstruction,
+  prefabConstructionDocument,
+} from "@sidereal/sim/prefab-construction";
 import { assertPrefabSizeClass } from "@sidereal/sim/prefab-size-class";
 import { vesselStepWords } from "@sidereal/sim/vessel-draft";
 import {
@@ -26,10 +29,12 @@ import {
 } from "@sidereal/sim/vessel-edit";
 import { currentComponentCatalog } from "./component-catalog";
 import { receipt } from "./construction";
+import { requireDeveloper } from "./developer";
 import type { DraftBook } from "./developer-drafts";
 
 export const DEVELOPER_VESSEL_WORKSPACE = "developer:vessel";
 export const VESSEL_BLUEPRINT_PREFIX = "bp:";
+export const LIVE_SHIP_PREFIX = "ship:";
 const MAX_PUBLISHED_BLUEPRINTS = 256;
 
 /** What a draft can begin with: every design with an inside of its own, and the plans that are not
@@ -57,6 +62,28 @@ export const VESSEL_DRAFTS: DraftBook<ShipPrefabDocumentV1> = {
   parse: parseShipPrefabJson,
   write: canonicalShipPrefabJson,
   start(ctx, from) {
+    if ("design" in from && from.design.startsWith(LIVE_SHIP_PREFIX)) {
+      requireDeveloper(ctx, "developer.inspect");
+      const shipId = from.design.slice(LIVE_SHIP_PREFIX.length);
+      const ship = shipId ? ctx.db.ship.id.find(shipId) : undefined;
+      const instance = ship
+        ? ctx.db.constructionInstance.id.find(shipId)
+        : undefined;
+      if (!ship || !instance)
+        return fail("That ship is not in the world any more");
+      let raw: unknown;
+      try {
+        raw = JSON.parse(instance.documentJson);
+      } catch {
+        return fail("This ship does not carry a readable design");
+      }
+      if (!isPrefabConstruction(raw))
+        return fail("This ship does not carry an editable prefab design");
+      const document = parseShipPrefabJson(JSON.stringify(raw.prefab.document));
+      if (document.authoredGameplay)
+        fail(`The inside of ${document.name} is fixed. Choose another design`);
+      return { document, source: from.design };
+    }
     if ("design" in from && from.design.startsWith(VESSEL_BLUEPRINT_PREFIX)) {
       const bpId = from.design.slice(VESSEL_BLUEPRINT_PREFIX.length);
       const bp = ctx.db.constructionBlueprint.id.find(bpId);
@@ -164,6 +191,8 @@ export const VESSEL_DRAFTS: DraftBook<ShipPrefabDocumentV1> = {
         designKey.slice(VESSEL_BLUEPRINT_PREFIX.length),
       );
       designKey = originBp?.draftId || document.id;
+    } else if (designKey.startsWith(LIVE_SHIP_PREFIX)) {
+      designKey = document.id;
     }
 
     const existing = allPublished.filter((b) => b.draftId === designKey);
