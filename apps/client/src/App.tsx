@@ -867,6 +867,15 @@ export default function App({
   useEffect(() => {
     session.current?.authenticate(auth);
   }, [auth?.token]);
+  const signedIn = !!auth?.token;
+  useEffect(() => {
+    if (!signedIn) return;
+    // The server still has to say where the player stands; these files are needed anywhere.
+    void renderModulePreloader.load().then(
+      ({ fetchWorldFiles }) => fetchWorldFiles(),
+      () => undefined,
+    );
+  }, [signedIn]);
   const c = connection.current;
   // The world and its HUD start with the first accepted rows and then outlive
   // every drop of the connection: the rows stay until new ones replace them.
@@ -1225,6 +1234,14 @@ export default function App({
       release?.();
     };
   }, [aboardStation]);
+  const aboardShip = !!actor?.shipId && !aboardStation;
+  useEffect(() => {
+    if (!aboardShip) return;
+    void renderModulePreloader.load().then(
+      ({ fetchShipFiles }) => fetchShipFiles(),
+      () => undefined,
+    );
+  }, [aboardShip]);
   const stationRoom = stationRoomHere(spotHere);
   // The lit way goes out where it leads to, and with the station.
   useEffect(() => {

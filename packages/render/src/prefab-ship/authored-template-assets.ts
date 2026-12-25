@@ -18,6 +18,16 @@ const LIGHT_PIN =
 const DESCRIPTOR_PIN =
   "41cf60784e063d72dc63cbb3df22538a490e18f1bb210232b719db7b6d1dda21";
 
+const DOCUMENTS = {
+  kit: AUTHORED_TEMPLATE_KIT_BASE + "manifest.json",
+  manifest: PROP_BASE + "manifest.json",
+  layout: PROP_BASE + "layout.json",
+  descriptor: PROP_BASE + "descriptor.json",
+  lighting: LIGHT_URL,
+};
+export const TEMPLATE_DOCUMENT_URLS: readonly string[] =
+  Object.values(DOCUMENTS);
+
 // GLBs are already checked by fetchAndVerifyAuthoredPiece before import.
 export async function templateBytes(url: string) {
   const response = await fetch(url);
@@ -34,24 +44,17 @@ async function json(url: string, pin: string): Promise<unknown> {
 
 async function loadAssets() {
   const [kit, props, lighting] = await Promise.all([
-    json(
-      AUTHORED_TEMPLATE_KIT_BASE + "manifest.json",
-      AUTHORED_TEMPLATE_KIT_MANIFEST_SHA256,
-    ).then(readAuthoredTemplateKit),
+    json(DOCUMENTS.kit, AUTHORED_TEMPLATE_KIT_MANIFEST_SHA256).then(
+      readAuthoredTemplateKit,
+    ),
     Promise.all([
-      json(
-        PROP_BASE + "manifest.json",
-        WAYFARER_AUTHORED_STUDY_PINS.manifestSha256,
-      ),
-      json(
-        PROP_BASE + "layout.json",
-        WAYFARER_AUTHORED_STUDY_PINS.layoutSha256,
-      ),
-      json(PROP_BASE + "descriptor.json", DESCRIPTOR_PIN),
+      json(DOCUMENTS.manifest, WAYFARER_AUTHORED_STUDY_PINS.manifestSha256),
+      json(DOCUMENTS.layout, WAYFARER_AUTHORED_STUDY_PINS.layoutSha256),
+      json(DOCUMENTS.descriptor, DESCRIPTOR_PIN),
     ]).then(([manifest, layout, descriptor]) =>
       readWayfarerAuthoredStudy(manifest, layout, descriptor),
     ),
-    json(LIGHT_URL, LIGHT_PIN).then(readAuthoredAssetLighting),
+    json(DOCUMENTS.lighting, LIGHT_PIN).then(readAuthoredAssetLighting),
   ]);
   if (kit.lighting)
     for (const [pin, asset] of readAuthoredAssetLighting(kit.lighting))

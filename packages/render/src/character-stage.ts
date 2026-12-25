@@ -1,3 +1,4 @@
+import { ROOM_LIGHT_URL } from "./environment/room-light";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
@@ -152,7 +153,7 @@ function build({
     else invalidate();
   };
   const environment = new HDRCubeTexture(
-    "/assets/materials/frontier-workshop.hdr",
+    ROOM_LIGHT_URL,
     scene,
     64,
     false,

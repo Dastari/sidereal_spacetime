@@ -36,6 +36,8 @@ export const fleetModel = (definitionId: string) => models.get(definitionId);
 /** Plain bytes: the server's own compression packs them far better than a gzip file inside. */
 export const fleetUrl = (sha256: string) =>
   `/assets/ship-components/fleet/plain/${sha256}.bin`;
+/** Three grain pictures that every machine shares; the biggest file of a ship. */
+export const fleetSurfaceUrl = fleetUrl(pins.surfaceSha256);
 // Only immutable, verified bytes are shared. Failed requests are evicted for the next load.
 const cache = new Map<string, Promise<Uint8Array>>();
 export function fleetBytes(sha256: string, size: number) {

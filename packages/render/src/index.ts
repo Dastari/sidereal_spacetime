@@ -35,7 +35,12 @@ import { createVesselLifecycle } from "./vessel-lifecycle";
 import { renderRootMeshes, renderRootReady } from "./mesh-readiness";
 import { installBabylonDownloads } from "./babylon-downloads";
 import { fetchWorldFiles } from "./entry-files";
-export { fetchStationFiles } from "./entry-files";
+import { ROOM_LIGHT_URL } from "./environment/room-light";
+export {
+  fetchShipFiles,
+  fetchStationFiles,
+  fetchWorldFiles,
+} from "./entry-files";
 import { loadProgress } from "./load-progress";
 import { publishedShipAccessBytes as publishedAccessBytes } from "./prefab-ship/wayfarer-access-assets";
 import { createFurnishingPreview } from "./furnishing-preview";
@@ -817,7 +822,7 @@ async function buildWorld(
   scene.useRightHandedSystem = true;
   scene.clearColor = new Color4(0.018, 0.043, 0.069, 1);
   scene.environmentTexture = new HDRCubeTexture(
-    "/assets/materials/frontier-workshop.hdr",
+    ROOM_LIGHT_URL,
     scene,
     128,
     false,

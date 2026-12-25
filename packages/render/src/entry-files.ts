@@ -1,8 +1,17 @@
 /** Files the first picture needs, asked for together instead of one after another. */
 import { CREW_GAITS, crewGaitUrl } from "@sidereal/content/crew-gaits";
-import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
+import {
+  CREW_FIRST_ANIMS_URL,
+  CREW_STUDY,
+  crewStudyUrl,
+} from "@sidereal/content/crew-study";
+import { SHIP_KIT_REVISION } from "@sidereal/content/ship-kit";
+import { AUTHORED_TEMPLATE_KIT_BASE } from "@sidereal/content/authored-template-kit";
 import { fetchAhead } from "./asset-downloads";
+import { ROOM_LIGHT_URL } from "./environment/room-light";
 import { SKY_URLS } from "./environment";
+import { TEMPLATE_DOCUMENT_URLS } from "./prefab-ship/authored-template-assets";
+import { fleetSurfaceUrl } from "./prefab-ship/fleet-components";
 import type { StationPlanRef } from "@sidereal/sim/station-structure";
 import {
   STATION_FURNISH_URLS,
@@ -10,16 +19,42 @@ import {
 } from "./station-furnish/game-furnish";
 import { STATION_INSIDE_URLS } from "./station-kit/game-kit";
 
-/** Body moves and sky: every place needs them. */
-export const fetchWorldFiles = () =>
-  fetchAhead(
-    [
-      crewStudyUrl(CREW_STUDY.animation.file),
-      crewGaitUrl(CREW_GAITS.file),
-      ...Object.values(SKY_URLS),
-    ],
-    "auto",
-  );
+/** Light, sky, the body and its first moves: every place needs them. All other moves
+ * follow the first picture (`loadAllStudyAnimations`). */
+export const WORLD_URLS: readonly string[] = [
+  ROOM_LIGHT_URL,
+  crewStudyUrl(CREW_STUDY.body.file),
+  CREW_FIRST_ANIMS_URL,
+  crewGaitUrl(CREW_GAITS.file),
+  ...Object.values(SKY_URLS),
+];
+/** Known before the server says where the player stands, so asked for at sign-in. */
+export const fetchWorldFiles = () => fetchAhead(WORLD_URLS, "auto");
+
+/** Straight walls, floors and roofs: nearly every ship has them, whatever its plan. */
+const HULL_PIECES = [
+  ...["a", "b", "c"].flatMap((row) => [
+    `hull.straight.${row}`,
+    `wall.straight.${row}`,
+  ]),
+  ...["square", "slope1", "slope2"].flatMap((shape) => [
+    `floor.${shape}.plate`,
+    `roof.${shape}.plate`,
+    `roof.${shape}.light`,
+  ]),
+  "post.normal",
+  "canopy.straight",
+];
+/** What every ship reads one after another. Its own machines are asked for together already. */
+export const SHIP_URLS: readonly string[] = [
+  ...TEMPLATE_DOCUMENT_URLS,
+  `/assets/ship-kit/${SHIP_KIT_REVISION}/manifest.json`,
+  `/assets/ship-kit/${SHIP_KIT_REVISION}/mount-tiles.glb`,
+  ...HULL_PIECES.map((id) => `${AUTHORED_TEMPLATE_KIT_BASE}${id}.glb`),
+  fleetSurfaceUrl,
+];
+/** As soon as the player is known to be aboard a ship. */
+export const fetchShipFiles = () => fetchAhead(SHIP_URLS, "auto");
 export interface StationPlace {
   station: StationPlanRef;
   deck: number;
