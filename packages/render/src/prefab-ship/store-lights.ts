@@ -172,7 +172,11 @@ export function storeLights(
       store.wrote = colour.clone();
       // The pale green glass would wash amber and red out.
       if (colour === store.own) lamp.albedoColor.copyFrom(store.glass);
-      else colour.scaleToRef(0.6, lamp.albedoColor);
+      else
+        colour.scaleToRef(
+          0.6 * Math.max(...store.glass.asArray()),
+          lamp.albedoColor,
+        );
       setGlowStrength(
         lamp,
         store.strength * share * (colour === store.own ? 1 : WARNING_STRENGTH),

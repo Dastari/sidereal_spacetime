@@ -12,6 +12,7 @@ import {
   stationFixtureSize,
   wingToStation,
 } from "@sidereal/sim/station-structure";
+import { moldedImageProcessing } from "./molded-plastic";
 import { playback, type StoreCharge } from "./orbital-motion";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "./pbr-light-budget";
 import { storeLights } from "./prefab-ship/store-lights";
@@ -36,7 +37,9 @@ const BATTERY = "equipment:battery";
 const LAMP = "emit_g";
 /** The lamp of the ships' batteries (`emit_g` in orbital_kit.py). */
 const GREEN = new Color3(0.75, 1, 0.45),
-  STRENGTH = 3;
+  STRENGTH = 3,
+  /** The rooms of a station are lit much brighter than a deck: pale glass would turn white. */
+  GLASS = 0.3;
 
 /** What it holds at this moment. */
 export const stationBatteryCharge = (
@@ -83,7 +86,9 @@ function lampMesh(scene: Scene, id: string, piece: StationKitPiece) {
   data.indices = [...part.indices];
   data.applyToMesh(mesh, true);
   const lamp = new PBRMaterial(LAMP, scene);
-  lamp.albedoColor.copyFrom(GREEN);
+  // Graded like a ship, or the strong light would burn out to white.
+  lamp.imageProcessingConfiguration = moldedImageProcessing(scene);
+  GREEN.scaleToRef(GLASS, lamp.albedoColor);
   lamp.emissiveColor.copyFrom(GREEN);
   lamp.emissiveIntensity = STRENGTH;
   lamp.metallic = 0;
