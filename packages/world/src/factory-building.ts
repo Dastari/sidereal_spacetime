@@ -443,7 +443,7 @@ export function unloadFactoryMachine(
           (berth?.phase === "docked" ? berth.stationId : undefined);
         if (!stationId)
           return fail(
-            "This is too heavy to carry. Dock at a station, and it goes to the Freight exchange there",
+            "This is too heavy to carry. Dock at a station, and it goes to the freight counter there",
           );
         for (const id of things) {
           const { [id]: n } = goods;

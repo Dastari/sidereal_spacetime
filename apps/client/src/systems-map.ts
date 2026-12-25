@@ -7,6 +7,7 @@ import type {
   MapLine,
   MapPoint,
 } from "@sidereal/canvas-ui/ship-systems";
+import { logicPortNames } from "./part-places";
 import { servicePlan, type PlanScope } from "./service-plan";
 import type { SystemsDesignSource } from "./systems-design-source";
 
@@ -106,6 +107,7 @@ export function systemsMap(
       skipped++;
     }
   }
+  const portName = logicPortNames(doc);
   for (const l of doc.logic?.links ?? []) {
     const from = "logic:" + l.from.device,
       to = "logic:" + l.to.device;
@@ -117,7 +119,7 @@ export function systemsMap(
         from,
         to,
         points: [a, b],
-        signal: l.from.port + " → " + l.to.port,
+        signal: portName(l.from) + " → " + portName(l.to),
       });
   }
   const planned = design.routes.map((r) => ({
