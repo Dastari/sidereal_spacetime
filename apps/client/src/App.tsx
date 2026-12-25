@@ -427,6 +427,7 @@ import {
   stationHatchCues,
 } from "./station-airlock";
 import { stationBerthsNow } from "./station-berth-board";
+import { stationSuppliesNow } from "./station-supply-board";
 import { stationWaysView } from "./station-ways";
 import { pirateNotice } from "./pirate-notice";
 import { stationAttackNotice } from "./station-attack";
@@ -6721,6 +6722,10 @@ export default function App({
               (shipId) =>
                 c.db.visibleShipDescriptions.shipId.find(shipId)?.displayName,
             )
+          : undefined,
+      stationSupplies:
+        c && deliverInterior && stationHere
+          ? stationSuppliesNow(c.db.visibleStationDeliveries.iter(), Date.now())
           : undefined,
       berthHeading:
         heldBerth &&
