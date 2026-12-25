@@ -306,8 +306,8 @@ function hanging(station: CompiledStation, mass: Mass): boolean[] {
     },
   );
 }
-/** The edge of a roof under the floor of a room, on both sides of its wall: it would
- * come up through that floor, which a hangar shows when its own roof opens. */
+/** A wall under the floor of a room that goes on on both sides of it. Nobody sees it, and
+ * its top would come up through that floor, which a hangar shows when its roof opens. */
 function buried(station: CompiledStation, mass: Mass, along: number): boolean {
   const above = station.decks.get(mass.base + mass.decks)?.rooms ?? [],
     [dx, dy] = mass.dir;
@@ -492,7 +492,7 @@ export function stationFronts(
         ...facade,
         parts: facade.parts.filter(
           ({ id, at, length }) =>
-            !/^facade\.(cornice|crest)\./.test(id) ||
+            /^facade\.(base|keel)\./.test(id) ||
             !buried(station, mass, at + length / 2),
         ),
       },
