@@ -242,7 +242,7 @@ const buildLine: KitPage = {
           id: "smelter",
           name: "Small smelter",
           short: "Smelter",
-          text: "16 iron ingots, 4 copper cathodes",
+          text: "16 iron, 4 copper",
           icon: "smelter",
         },
         // As many as a ship offers, so that a full list is what gets looked at.
@@ -261,7 +261,7 @@ const buildLine: KitPage = {
           id: short,
           name: `Small ${short.toLowerCase()}`,
           short,
-          text: "62 iron ingots, 16 copper cathodes",
+          text: "62 iron, 16 copper",
           icon: "fabricator" as const,
         })),
         {
