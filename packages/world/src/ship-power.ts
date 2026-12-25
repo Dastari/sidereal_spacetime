@@ -1221,11 +1221,10 @@ export function stepShipPower(
     for (const charge of chargeLasers) charge(supply);
     advanceBays?.(supply);
     const coreIds = meta.coreIds;
-    for (const id of coreIds)
-      if ((compiled.input.performance?.[id] ?? 1) < 1) supply[id] = 0;
+    // A damaged or patched computer still steers the ship (#422); a broken one gets nothing.
     const corePowered = coreIds.some(
       (id) =>
-        (compiled.input.performance?.[id] ?? 1) === 1 && (supply[id] ?? 0) >= 1,
+        (compiled.input.performance?.[id] ?? 1) > 0 && (supply[id] ?? 0) >= 1,
     );
     const pushed = pushedParts(ctx.db, shipId);
     let capacityHp = 0,
