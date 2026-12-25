@@ -651,11 +651,11 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
         quest: "something-knocks",
         ask: "Can I help in there?",
         offer:
-          "In here? No. Out there, yes. Something knocks in the pipes, all night, and I cannot leave the reactor to look for it. Stand still on the quay, in the bunk room and in the wash room. Then tell me where it is loudest.",
+          "In there? No. Out here, yes. Something knocks in the pipes, all night, and I cannot leave the reactor to look for it. Stand still on the quay, in the bunk room and in the wash room. Then tell me where it is loudest.",
         accept: "I will listen.",
         started:
           "Ten breaths in each room, and stand still. Everybody thinks that they can walk and listen.",
-        back: "Well? And do not say everywhere. I have everywhere in here.",
+        back: "Well? And do not say everywhere. Everywhere I have already.",
         report: "It is the wash room.",
         thanks:
           "The wash room. It is always the wash room. Here, for your ears. It will be quiet for a day, and then it starts again.",
