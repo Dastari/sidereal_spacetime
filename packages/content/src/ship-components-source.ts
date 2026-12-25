@@ -2828,8 +2828,9 @@ export function buildShipComponentCatalog(
   };
 }
 
-/** Every component that a player can build with: XXL parts belong to stations. */
+/** Every component that a player can build with. XXL parts for the open roof belong to stations;
+ * the reactor XXL stands inside a ship too (#1047). */
 export const playerShipComponents = () =>
   buildShipComponentCatalog(SHIP_BUILD_CATALOG_REVISION).components.filter(
-    (c) => c.sizeClass !== "XXL",
+    (c) => !(c.sizeClass === "XXL" && c.mount.sockets.includes("top")),
   );
