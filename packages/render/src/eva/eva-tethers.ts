@@ -18,6 +18,9 @@ export interface EvaTetherSceneState {
   /** Thicker than the cable of a suit: the beam of a ship. */
   width?: number;
   anchor?: { localX: number; localY: number };
+  /** Explicit world XY endpoints (used for continuous ship mining laser beams). */
+  fromWorld?: { x: number; y: number };
+  toWorld?: { x: number; y: number };
 }
 
 // One depth-tested tube per link. Static topology and colour profiles, including
@@ -165,7 +168,10 @@ export function createEvaTethers(
   const side = new Vector3(),
     up = new Vector3();
   return {
-    update(links?: readonly EvaTetherSceneState[]) {
+    update(
+      links?: readonly EvaTetherSceneState[],
+      worldOrigin?: { x: number; y: number },
+    ) {
       if (!links?.length && !cables.size) return;
       frame++;
       for (const link of links ?? []) {
@@ -173,22 +179,35 @@ export function createEvaTethers(
         if (
           !isEvaTetherMode(mode) ||
           !Number.isFinite(maxLengthM) ||
-          maxLengthM <= 0 ||
-          !mount(id, start)
+          maxLengthM <= 0
         )
           continue;
-        if (link.targetKind === "eva_body" || link.targetKind === "salvage") {
-          if (!mount(link.targetId, end)) continue;
-        } else if (anchor) {
-          // The authority is planar. Seat the fitting at harness height above the datum.
-          Vector3.TransformCoordinatesFromFloatsToRef(
-            anchor.localX,
-            1.3,
-            -anchor.localY,
-            shipRoot.computeWorldMatrix(),
-            end,
+        if (link.fromWorld && link.toWorld && worldOrigin) {
+          start.set(
+            link.fromWorld.x - worldOrigin.x,
+            2.4,
+            worldOrigin.y - link.fromWorld.y,
           );
-        } else continue;
+          end.set(
+            link.toWorld.x - worldOrigin.x,
+            2.4,
+            worldOrigin.y - link.toWorld.y,
+          );
+        } else {
+          if (!mount(id, start)) continue;
+          if (link.targetKind === "eva_body" || link.targetKind === "salvage") {
+            if (!mount(link.targetId, end)) continue;
+          } else if (anchor) {
+            // The authority is planar. Seat the fitting at harness height above the datum.
+            Vector3.TransformCoordinatesFromFloatsToRef(
+              anchor.localX,
+              1.3,
+              -anchor.localY,
+              shipRoot.computeWorldMatrix(),
+              end,
+            );
+          } else continue;
+        }
 
         end.subtractToRef(start, span);
         const length = span.length();
