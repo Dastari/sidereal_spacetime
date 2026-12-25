@@ -4,6 +4,12 @@ import { installCursorTheme } from "@sidereal/canvas-ui/cursors";
 import { mountCanvasOverlay } from "@sidereal/canvas-ui/canvas-overlay";
 import { createTrainingRetry } from "@sidereal/canvas-ui/training-retry";
 import { startCanvasClient } from "./canvas-entry";
+declare global {
+  /** Written into the page itself, see `packages/canvas-ui/src/first-screen.js`. */
+  interface Window {
+    siderealStarted?: () => void;
+  }
+}
 installAssetDownloads();
 document.body.style.margin = "0";
 // A phone on its side keeps the page clear of the camera notch: the strips beside
@@ -38,6 +44,8 @@ if (training === "station" || training === "wren") {
     },
   );
 } else client = startCanvasClient(root);
+// The program is here: takes the first screen away.
+window.siderealStarted?.();
 if (import.meta.hot)
   import.meta.hot.dispose(() => {
     disposed = true;
