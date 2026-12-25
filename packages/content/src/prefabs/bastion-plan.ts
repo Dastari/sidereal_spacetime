@@ -26,7 +26,7 @@ const locker = "shipyard.equipment.wall-locker";
 const table = "pale-studless.table.standard";
 const sofa = "shipyard.equipment.lounge-sofa";
 const bed = "shipyard.equipment.medical-bed";
-const bench = "pale-studless.console.standard";
+const bench = "cabin.workbench";
 const crate = "cargo.standard.medium";
 
 export const BASTION_PLAN: ShipPrefabDocumentV1 = prefab({
@@ -213,7 +213,7 @@ export const BASTION_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("crate-4", crate, [12.8, -8.6], "aft"),
     fixture("tools", locker, [12.1, 1.3], "starboard"),
     fixture("patches", locker, [10.2, 1.05], "fore"),
-    fixture("bench-1", bench, [14.75, -9.8], "starboard"),
+    fixture("bench-1", bench, [14.75, -9.8], "port"),
     fixture("rack-1", locker, [16.3, -9.15], "aft"),
     fixture("rack-2", locker, [16.3, -8.4], "aft"),
     fixture("sickbed-1", bed, [27.85, -7], "aft"),

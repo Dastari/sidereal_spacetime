@@ -169,12 +169,7 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
   fixtures: [
     ...commandPost([24, 0]),
     fixture("suits", locker, [16.3, -3.95], "aft"),
-    fixture(
-      "bench",
-      "pale-studless.console.standard",
-      [12.25, -5.8],
-      "starboard",
-    ),
+    fixture("bench", "cabin.workbench", [12.25, -5.8], "port"),
     fixture("tools", locker, [12.25, -3.7], "starboard"),
     fixture("parts", locker, [13, -3.7], "starboard"),
     fixture("sofa", sofa, [13.8, 3.4], "fore"),

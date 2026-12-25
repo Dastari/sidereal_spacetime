@@ -25,7 +25,7 @@ import {
 
 const locker = "shipyard.equipment.wall-locker";
 const bed = "shipyard.equipment.medical-bed";
-const bench = "pale-studless.console.standard";
+const bench = "cabin.workbench";
 const crate = "cargo.standard.medium";
 
 const OUTLINE: Pt[] = [
@@ -155,7 +155,7 @@ export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
     ...commandPost([24, -0.5]),
     fixture("sickbed-1", bed, [5.2, -4.8], "port"),
     fixture("cabinet-1", locker, [7.3, -3.65], "aft"),
-    fixture("bench-1", bench, [8.25, -4.8], "starboard"),
+    fixture("bench-1", bench, [8.25, -4.8], "port"),
     fixture("tools", locker, [9.85, -4.8], "port"),
     fixture("crate-1", crate, [14.8, -3.9], "aft"),
     fixture("locker-1", locker, [7.65, 1.2], "port"),

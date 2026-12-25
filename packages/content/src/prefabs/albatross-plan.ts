@@ -161,7 +161,7 @@ export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
   ],
   fixtures: [
     ...commandPost([41, -0.5]),
-    fixture("bench", "pale-studless.console.standard", [6.15, 1.2], "fore"),
+    fixture("bench", "cabin.workbench", [6.15, 1.2], "aft"),
     fixture("papers", locker, [30.3, -5.2], "aft"),
     fixture("sofa", sofa, [27.2, 3.6], "fore"),
     fixture("locker-a", locker, [35.2, 2.2], "fore"),

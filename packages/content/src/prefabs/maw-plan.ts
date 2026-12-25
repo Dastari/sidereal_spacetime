@@ -25,7 +25,7 @@ import {
 
 const locker = "shipyard.equipment.wall-locker";
 const sofa = "shipyard.equipment.lounge-sofa";
-const bench = "pale-studless.console.standard";
+const bench = "cabin.workbench";
 const bed = "shipyard.equipment.medical-bed";
 
 const plate = (
@@ -228,10 +228,10 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
   ],
   fixtures: [
     ...commandPost([35, 5.5]),
-    fixture("bench-a", bench, [25, -8.8], "starboard"),
-    fixture("bench-b", bench, [26.6, -8.8], "starboard"),
+    fixture("bench-a", bench, [25, -8.8], "port"),
+    fixture("bench-b", bench, [26.6, -8.8], "port"),
     fixture("tools", locker, [28.2, -4.7], "starboard"),
-    fixture("crane", bench, [33.8, -6.3], "fore"),
+    fixture("crane", "pale-studless.console.standard", [33.8, -6.3], "fore"),
     fixture("sofa", sofa, [16.15, 1.2], "aft"),
     fixture("cupboard", locker, [17.3, 6.5], "aft"),
     fixture("locker-a", locker, [11.3, 1.3], "aft"),
@@ -273,8 +273,8 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("lock-bench-b", "cabin.bench.2", [17.3, -7.6], "aft"),
     fixture("lock-arms", "cabin.locker.gun", [17.3, -8.65], "aft"),
     fixture("cell-bed-a", "cabin.cell.bed", [7.2, -8.8], "port"),
-    fixture("cell-bed-c", "cabin.cell.bed", [8.95, -8.8], "port"),
-    fixture("cell-bed-b", "cabin.cell.bed", [10.7, -8.8], "port"),
+    fixture("cell-bed-c", "cabin.cell.bed", [9, -8.8], "port"),
+    fixture("cell-bed-b", "cabin.cell.bed", [10.8, -8.8], "port"),
     fixture("cell-toilet", "cabin.cell.toilet", [7.2, -5.9], "fore"),
     fixture("loot-a", "cargo.standard.medium", [19.2, 2.8], "starboard"),
     fixture("loot-b", "cargo.standard.medium", [20.25, 2.8], "starboard"),

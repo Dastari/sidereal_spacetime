@@ -163,20 +163,10 @@ export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
     armed("scanner", "fixed", "SM", [22, 2], "fore", "scanner-mast.sm"),
   ],
   fixtures: [
-    // One bench round the corner.
-    fixture(
-      "bench",
-      "pale-studless.console.standard",
-      [12.6, -4.8],
-      "starboard",
-    ),
-    fixture(
-      "bench-b",
-      "pale-studless.console.standard",
-      [14.15, -4.75],
-      "fore",
-    ),
-    fixture("tools", locker, [12.2, -3.9], "fore"),
+    // Two benches side by side, the tools beside them.
+    fixture("bench", "cabin.workbench", [12.3, -4.8], "port"),
+    fixture("bench-b", "cabin.workbench", [13.35, -4.8], "port"),
+    fixture("tools", locker, [14.3, -3.9], "aft"),
     fixture("suits-a", "cabin.locker.suit", [15.2, -4.15], "fore"),
     fixture("suits-b", "cabin.locker.suit", [17.3, -4], "aft"),
     fixture("suit-bench", "cabin.bench.1", [17.3, -2.95], "aft"),

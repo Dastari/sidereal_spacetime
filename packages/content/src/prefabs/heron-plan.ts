@@ -158,7 +158,7 @@ export const HERON_PLAN: ShipPrefabDocumentV1 = prefab({
   ],
   fixtures: [
     ...commandPost([24.5, -0.5]),
-    fixture("bench", "pale-studless.console.standard", [2.2, 6.15], "port"),
+    fixture("bench", "cabin.workbench", [2.2, 6.15], "starboard"),
     fixture("tools", locker, [1.25, 6.3], "starboard"),
     fixture("triage-bed", bed, [6.2, -3.1], "fore"),
     fixture("triage-store", locker, [9.6, -1.7], "starboard"),
