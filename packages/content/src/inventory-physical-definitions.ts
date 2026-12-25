@@ -1886,6 +1886,7 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       "part.computer-core.sm": 80,
       "part.console.navigation.sm": 110,
       "part.crew-bunk.sm": 145,
+      "part.hydroponics.sm": 45,
       "part.mining-laser.sm": 280,
       "part.mining-laser.md": 700,
       "part.tractor-projector.sm": 250,

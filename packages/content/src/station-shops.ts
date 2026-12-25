@@ -592,6 +592,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
         section: "Cabin and bridge",
         ids: [
           "part.crew-bunk.sm",
+          "part.hydroponics.sm",
           "part.console.navigation.sm",
           "part.airlock.exterior.md",
         ],
