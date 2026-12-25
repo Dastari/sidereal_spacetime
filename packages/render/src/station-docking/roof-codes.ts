@@ -19,7 +19,7 @@ export const CODE_ROW_PX = 128,
 const EDGE_M = 1.5;
 /** Beside the airlock, and from the hull. */
 const SIGN_SIDE_M = 9,
-  SIGN_OUT_M = 1.8;
+  SIGN_OUT_M = 2.4;
 
 export interface StationRoofCode {
   berth: StationBerth;
@@ -60,7 +60,7 @@ export function stationRoofCodes(plan: StationPlan): StationRoofCode[] {
 
 /** The numbers beside the airlocks (`StationPlan.detailedOutside`): over the strip between the hull
  * and the ships, which every berth keeps free, and past the reach of the clamps. A pilot looks
- * straight down, so they lie flat like the codes on the roofs. */
+ * straight down, so they lie flat and at the height of the codes on the roofs, where no edge covers them. */
 export function stationBerthSigns(plan: StationPlan) {
   if (!plan.detailedOutside) return [];
   return shipBerths(plan)

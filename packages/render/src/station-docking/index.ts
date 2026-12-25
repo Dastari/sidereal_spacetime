@@ -455,7 +455,15 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
       berth.kind === "eva" ? "#ffffff" : (district(berth.lane)?.color ?? PALE),
     );
   for (const { berth, text, at, height } of stationBerthSigns(plan))
-    add({ text, at, up: 1.5, height }, district(berth.lane)?.color ?? PALE);
+    add(
+      {
+        text,
+        at,
+        up: roofHeight(plan, berthFrame(plan, berth).at) + 0.6,
+        height,
+      },
+      district(berth.lane)?.color ?? PALE,
+    );
   for (const gate of laneGates(plan)) {
     const side = gate.halfM + 9;
     // Above the gate as the sheet has it: north of a lane that runs east or west.
