@@ -53,8 +53,8 @@ jobs:
       - run: python scripts/dev.py setup
       - run: npm run world:build
       - env:
-          GROUPS: ${{ inputs.smoke }}
-        run: python scripts/dev.py smoke --group "$GROUPS" --parallel --private-server --world-module packages/world/dist/bundle.js
+          SMOKE: ${{ inputs.smoke }}
+        run: python scripts/dev.py smoke --group "$SMOKE" --parallel --private-server --world-module packages/world/dist/bundle.js
   # The tests in three parts that run side by side; three workers fit the 4 cores and 16 GB of a runner.
   tests:
     if: ${{ !github.event.pull_request.draft && !inputs.tests && !inputs.smoke }}
