@@ -202,6 +202,8 @@ export const exercisePrefabPowerSmoke = db.reducer({action:t.string()},auth.game
     if(!battery)throw new SenderError("Issued battery required");
     // Fixture seeding of a non-full value exposes accidental compiler/restart charging.
     ctx.db.shipPowerDevice.id.update({...battery,energyJ:123456});
+    // The owner reads the exact joules while nobody steps the shown figures.
+    for(const row of [...ctx.db.shipPowerMeter.iter()])ctx.db.shipPowerMeter.id.delete(row.id);
   }else if(args.action==="recompile"){
     ctx.db.shipPowerState.shipId.delete(ship.id);
     shipSystems.compileShipSystemsFor(ctx,ship.id);
