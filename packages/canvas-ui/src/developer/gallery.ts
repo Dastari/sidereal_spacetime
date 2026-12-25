@@ -298,7 +298,8 @@ const changes: KitPage = {
     const review = createDeveloperReview(ui, "sample-review"),
       name = createDeveloperNameDialog(ui, "sample-name"),
       history = createDeveloperHistory(ui, "sample-history");
-    let blocked = false,
+    let blocked: boolean | "unplaced" = false,
+      samplePlacements: Record<string, string> = {},
       called = "Wren 12",
       heading = 0.4;
     const events = [
@@ -320,6 +321,13 @@ const changes: KitPage = {
         label: "One that cannot be done",
         run: () => {
           blocked = true;
+          review.open();
+        },
+      },
+      {
+        label: "Unplaced items & fittings",
+        run: () => {
+          blocked = "unplaced";
           review.open();
         },
       },
@@ -382,12 +390,60 @@ const changes: KitPage = {
         360,
       );
       review.draw({
-        title: "Remove Wren 12?",
-        plan: blocked
-          ? { lines: [], warnings: [], blocked: "Somebody is aboard Wren 12" }
-          : PLAN,
-        acceptLabel: "Remove the ship",
-        removes: true,
+        title:
+          blocked === "unplaced"
+            ? "Rebuild Wren 12 to rev 2?"
+            : "Remove Wren 12?",
+        plan:
+          blocked === "unplaced"
+            ? {
+                lines: [],
+                warnings: [],
+                blocked:
+                  "2 entries have no place in the new design. Choose a place for each before applying",
+                unplaced: [
+                  {
+                    key: "item:sample-medkit",
+                    kind: "item",
+                    label: "Medkit ×2 (in Aft Locker)",
+                    reason: "Aft Locker is removed in the new design",
+                    options: [
+                      {
+                        value: "move-to-storage",
+                        label: "Move to ship storage",
+                      },
+                      { value: "remove", label: "Remove (Undo restores)" },
+                    ],
+                  },
+                  {
+                    key: "fitting:sample-thruster",
+                    kind: "fitting",
+                    label: "rcs-pod (mount-port-2)",
+                    reason: "mount removed in the new design",
+                    options: [
+                      {
+                        value: "remove",
+                        label: "Uninstall fitting (Undo restores)",
+                      },
+                    ],
+                  },
+                ],
+              }
+            : blocked
+              ? {
+                  lines: [],
+                  warnings: [],
+                  blocked: "Somebody is aboard Wren 12",
+                }
+              : PLAN,
+        placements: samplePlacements,
+        onPickPlacement: (k, v) => {
+          samplePlacements = { ...samplePlacements, [k]: v };
+          ui.invalidate();
+        },
+        acceptLabel:
+          blocked === "unplaced" ? "Apply design" : "Remove the ship",
+        removes: blocked !== "unplaced",
         accept: review.close,
         again: () => {
           blocked = false;

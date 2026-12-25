@@ -70,6 +70,13 @@ export interface DeveloperEditorHost {
     question: (calls: DeveloperEditCalls) => Promise<string>,
   ) => Promise<T | undefined>;
   readonly systemId: () => string;
+  /** The star systems of the world. */
+  readonly systems: () => readonly {
+    readonly id: string;
+    readonly name: string;
+  }[];
+  /** Looks at another star system. */
+  readonly openSystem: (id: string) => void;
   /** Where a vessel is now, and what it is built from. */
   readonly vessel: (
     kind: VesselKind,
@@ -79,6 +86,7 @@ export interface DeveloperEditorHost {
         readonly name: string;
         readonly design: string;
         readonly stage?: string;
+        readonly revision?: number;
       })
     | undefined;
   /** The vessel whose rooms are open, and the deck that is shown. */
@@ -113,7 +121,7 @@ const words = (error: unknown) =>
 interface Looking {
   readonly title: string;
   readonly accept: string;
-  readonly change: DeveloperChange;
+  change: DeveloperChange;
   plan?: DeveloperPlan;
   pending?: boolean;
 }
@@ -348,6 +356,31 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
       change: (to) => ({ do: "move", kind, id: thing.id, to }),
     });
   };
+  /** The ship is in the hand, and the other star system is on the screen. */
+  const moveToSystem = (thing: EditedThing) => {
+    const at = host.vessel("ship", thing.id);
+    if (!at) return;
+    host.choose(
+      `Another star system for ${at.name}`,
+      host
+        .systems()
+        .filter(({ id }) => id !== at.systemId)
+        .map(({ id, name }) => ({
+          ...{ id: `system-${id}`, label: nameText(name) },
+          group: "Star systems",
+          icon: iconPainter("station"),
+          run: () => {
+            host.openSystem(id);
+            carry({
+              kind: "ship",
+              ...{ title: `Taking ${at.name} to ${name}`, systemId: id },
+              ...{ outline: shipOutline(at.design), heading: at.heading },
+              change: (to) => ({ do: "move", kind: "ship", id: thing.id, to }),
+            });
+          },
+        })),
+    );
+  };
   const askName = (
     title: string,
     value: string,
@@ -444,6 +477,16 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
     return [
       { kind: "separator", id: "edit" },
       moveTool,
+      ...(kind === "ship" && host.systems().some((s) => s.id !== at.systemId)
+        ? [
+            {
+              ...{ id: "move-system", label: "To another star system" },
+              icon: iconPainter("galaxy"),
+              priority: 2,
+              action: () => moveToSystem(thing),
+            },
+          ]
+        : []),
       {
         id: "design",
         label:
@@ -458,7 +501,15 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
             [kind],
             (_, d) =>
               void begin(
-                { do: "design", kind, id, design: d.id },
+                {
+                  do: "design",
+                  kind,
+                  id,
+                  design: d.id,
+                  ...(at.revision && at.revision > 0
+                    ? { expectedRevision: at.revision }
+                    : {}),
+                },
                 kind === "station"
                   ? `Apply ${d.name} to ${at.name}?`
                   : `Change ${at.name} to ${d.name}?`,
@@ -711,6 +762,25 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
           acceptLabel: looking.accept,
           removes: looking.change.do === "remove",
           ...{ plan: looking.plan, pending: looking.pending },
+          placements:
+            looking.change.do === "design"
+              ? looking.change.placements
+              : undefined,
+          onPickPlacement:
+            looking.change.do === "design"
+              ? (key, value) => {
+                  if (!looking || looking.change.do !== "design") return;
+                  looking.change = {
+                    ...looking.change,
+                    placements: {
+                      ...looking.change.placements,
+                      [key]: value as
+                        "move-to-spawn" | "move-to-storage" | "remove",
+                    },
+                  };
+                  void again();
+                }
+              : undefined,
           accept: () => void agree(),
           again: () => void again(),
           closed: () => {

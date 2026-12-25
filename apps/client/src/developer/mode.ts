@@ -9,6 +9,7 @@ import {
 } from "@sidereal/canvas-ui/canvas-overlay";
 import {
   createDeveloperCanvas,
+  createDeveloperNameDialog,
   createDeveloperScreen,
   drawDeveloperMarkers,
   type DeveloperBarProps,
@@ -530,16 +531,18 @@ export function openDeveloperMode(host: DeveloperHost) {
         return { id: p.id, name: p.name, x, y, z: p.elevation };
       });
   };
+  const openSystem = (id: string, x: number, y: number) => {
+    if (id === systemId) return;
+    systemId = id;
+    look = undefined;
+    still_ = {};
+    stillAt = -Infinity;
+    anchor = { kind: "open", x, y };
+    setPlace({ kind: "open", x, y });
+  };
   const goTo = (f: { kind: DeveloperKind; id: string; at?: Found["at"] }) => {
     openRoom("world");
-    if (f.at && f.at.systemId !== systemId) {
-      systemId = f.at.systemId;
-      look = undefined;
-      still_ = {};
-      stillAt = -Infinity;
-      anchor = { kind: "open", x: f.at.x, y: f.at.y };
-      setPlace({ kind: "open", x: f.at.x, y: f.at.y });
-    }
+    if (f.at) openSystem(f.at.systemId, f.at.x, f.at.y);
     const at = whereIs(f.kind, f.id) ?? f.at;
     if (!at) return;
     const radius = "radius" in at ? (at.radius ?? 0) : 0;
@@ -786,13 +789,20 @@ export function openDeveloperMode(host: DeveloperHost) {
     ? createDeveloperEditor(ui, {
         ask,
         systemId: () => systemId,
+        systems: () => systems,
+        openSystem: (id) => {
+          const { x, y } = flight.pose;
+          openSystem(id, x, y);
+          anchoredAt = -Infinity;
+          ui.invalidate();
+        },
         vessel: (kind, id) => {
           if (kind === "station") {
             const s = look?.stations.find((v) => v.id === id);
             return (
               s && {
                 ...{ systemId, x: s.x, y: s.y, heading: s.heading },
-                ...{ name: s.name, stage: s.stage },
+                ...{ name: s.name, stage: s.stage, revision: s.revision },
                 design: `${s.planId}@${s.planRevision}`,
               }
             );
@@ -803,6 +813,7 @@ export function openDeveloperMode(host: DeveloperHost) {
               ...{ systemId, x: s.x, y: s.y, heading: s.heading },
               name: s.name || "the ship",
               design: prefabIdOfExterior(s.asset) ?? "",
+              revision: s.revision,
             }
           );
         },
@@ -925,8 +936,38 @@ export function openDeveloperMode(host: DeveloperHost) {
       }
     },
     choose: pickOne,
+    liveVessels: () => [
+      ...(look?.stations ?? []).map((s) => ({
+        kind: "station" as const,
+        id: s.id,
+        name: s.name || s.id,
+        detail: `${s.planId} · rev ${s.planRevision}`,
+      })),
+      ...(look?.ships ?? []).map((s) => ({
+        kind: "ship" as const,
+        id: s.id,
+        name: s.name || "Ship",
+        detail: prefabIdOfExterior(s.asset) || s.asset || "Live ship",
+      })),
+    ],
     storage: localStorage,
   });
+  const takeOverDialog = createDeveloperNameDialog(ui, "dev-world-takeover");
+  let takeOverTarget:
+    | {
+        readonly kind: "ship" | "station";
+        readonly id: string;
+        readonly name: string;
+      }
+    | undefined;
+  let takeOverName = "";
+  const beginTakeOver = (s: Selection) => {
+    if (s.kind !== "ship" && s.kind !== "station") return;
+    takeOverTarget = { kind: s.kind, id: s.id, name: s.name || s.id };
+    takeOverName = `${takeOverTarget.name} draft`.slice(0, 48);
+    takeOverDialog.open();
+    ui.invalidate();
+  };
   const music = createMusicRoom(ui, {
     may: () => host.rights().includes("developer.inspect"),
   });
@@ -991,6 +1032,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     )
       return;
     desk()?.rest();
+    takeOverDialog.close();
     room = next as typeof room;
     editor?.stop();
     flight.held.clear();
@@ -1130,6 +1172,17 @@ export function openDeveloperMode(host: DeveloperHost) {
                 host.changed("scene");
                 ui.invalidate();
               },
+            },
+          ]
+        : []),
+      ...(vesselRoom.any() && (s.kind === "ship" || s.kind === "station")
+        ? [
+            {
+              id: "take-over-draft",
+              label: "Take over as draft",
+              text: true,
+              icon: iconPainter("edit"),
+              action: () => beginTakeOver(s),
             },
           ]
         : []),
@@ -1366,6 +1419,31 @@ export function openDeveloperMode(host: DeveloperHost) {
       },
     });
     editor?.drawTop(areas.world);
+    takeOverDialog.draw({
+      title:
+        takeOverTarget?.kind === "station"
+          ? "Take over live station as draft"
+          : "Take over live ship as draft",
+      value: takeOverName,
+      max: 48,
+      acceptLabel: "Take over",
+      change: (v) => {
+        takeOverName = v;
+        ui.invalidate();
+      },
+      accept: () => {
+        const target = takeOverTarget;
+        const chosenName = takeOverName.trim();
+        takeOverTarget = undefined;
+        if (!target) return;
+        openRoom("vessels");
+        void vesselRoom.openDraftFromLive(target.kind, target.id, chosenName);
+      },
+      closed: () => {
+        takeOverTarget = undefined;
+        ui.invalidate();
+      },
+    });
     drawPalette();
   };
 

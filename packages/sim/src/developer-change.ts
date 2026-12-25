@@ -23,6 +23,23 @@ export const STATION_STAGE_NAMES = {
 export type StationStage = keyof typeof STATION_STAGE_NAMES;
 export type VesselKind = "ship" | "station";
 export type JumpDriveTankKind = "medium" | "large";
+export type VesselPlacementChoice =
+  "move-to-spawn" | "move-to-storage" | "remove";
+
+export interface DeveloperUnplacedOption {
+  readonly value: VesselPlacementChoice;
+  readonly label: string;
+}
+
+export interface DeveloperUnplacedItem {
+  /** Key used in `placements[key]` to resolve this entry. */
+  readonly key: string;
+  readonly kind: "crew" | "item" | "crate" | "fitting";
+  readonly id: string;
+  readonly label: string;
+  readonly reason: string;
+  readonly options: readonly DeveloperUnplacedOption[];
+}
 export type DeveloperChange =
   | {
       readonly do: "move";
@@ -51,6 +68,10 @@ export type DeveloperChange =
       readonly kind: VesselKind;
       readonly id: string;
       readonly design: string;
+      /** Optional CAS check against live `constructionInstance.revision` or `stationPlanHost.revision`. */
+      readonly expectedRevision?: number;
+      /** Explicit disposition for each unplaced crew member, item, crate, or fitting. */
+      readonly placements?: Readonly<Record<string, VesselPlacementChoice>>;
     }
   | {
       readonly do: "name";
@@ -199,6 +220,42 @@ const revisionOf = (v: unknown) => {
     ? revision
     : refuse("Invalid revision");
 };
+const PLACEMENT_CHOICES = new Set<string>([
+  "move-to-spawn",
+  "move-to-storage",
+  "remove",
+]);
+const placementsOf = (
+  v: unknown,
+): Readonly<Record<string, VesselPlacementChoice>> | undefined => {
+  if (v === undefined) return undefined;
+  const raw = fields(v);
+  const keys = Object.keys(raw);
+  if (keys.length > 128) refuse("Too many placement choices");
+  const out: Record<string, VesselPlacementChoice> = {};
+  for (const k of keys) {
+    if (
+      k === "__proto__" ||
+      k === "constructor" ||
+      k === "prototype" ||
+      !k.length ||
+      k.length > 160
+    )
+      refuse("Invalid placement key");
+    const choice = raw[k];
+    if (typeof choice !== "string" || !PLACEMENT_CHOICES.has(choice))
+      refuse("Invalid placement choice");
+    out[k] = choice as VesselPlacementChoice;
+  }
+  return out;
+};
+const expectedRevisionOf = (v: unknown): number | undefined => {
+  if (v === undefined) return undefined;
+  const revision = number(v, 1e12);
+  return Number.isInteger(revision) && revision > 0
+    ? revision
+    : refuse("Invalid expected revision");
+};
 const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
   move: (v) => ({
     do: "move",
@@ -221,12 +278,18 @@ const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
     name: name(v.name),
     to: space(v.to),
   }),
-  design: (v) => ({
-    do: "design",
-    kind: vessel(v.kind),
-    id: id(v.id),
-    design: id(v.design),
-  }),
+  design: (v) => {
+    const expectedRevision = expectedRevisionOf(v.expectedRevision);
+    const placements = placementsOf(v.placements);
+    return {
+      do: "design",
+      kind: vessel(v.kind),
+      id: id(v.id),
+      design: id(v.design),
+      ...(expectedRevision !== undefined ? { expectedRevision } : {}),
+      ...(placements !== undefined ? { placements } : {}),
+    };
+  },
   name: (v) => ({
     do: "name",
     kind: vessel(v.kind),
@@ -298,7 +361,7 @@ const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
   },
   undo: (v) => ({ do: "undo", operationId: id(v.operationId) }),
 };
-const CHANGE_MOST = 2000;
+const CHANGE_MOST = 16_000;
 /** The change, with nothing in it that was not asked for, or what is wrong with it. */
 export function readDeveloperChange(
   json: string,
@@ -329,6 +392,8 @@ export interface DeveloperPlan {
   readonly blocked?: string;
   /** What the answer rests on; the real run compares it. */
   readonly basis: string;
+  /** Every item, crew member, crate, or fitting that has no automatic place in the new design. */
+  readonly unplaced?: readonly DeveloperUnplacedItem[];
 }
 export interface DeveloperDone {
   readonly operationId: string;
