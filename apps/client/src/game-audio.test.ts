@@ -1137,3 +1137,42 @@ it("hears the emergency transfer once and follows only the listener's acknowledg
   frame("out", { ...end, sequence: 2n, outcome: "cancelled" });
   expect(play.mock.calls.map((c) => c[0])).toEqual(["breaker", "breaker"]);
 });
+
+it("hears berth allocation, station capture and release only on the listener's own visit", () => {
+  const play = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), play });
+  const ship = { ...deck, selfCharacterId: "me", mountShipId: "mine" };
+  const phase = (
+    phase: string,
+    berthId = "1",
+    collar = true,
+    shipId = "mine",
+  ) =>
+    tick(ship, {
+      cruise: false,
+      berth: { shipId, stationId: "s", berthId, phase, collar },
+    });
+  phase("docked");
+  phase("hold");
+  phase("assigned");
+  phase("assigned");
+  phase("clamping");
+  phase("docked");
+  phase("docked");
+  phase("releasing");
+  phase("departing");
+  expect(play.mock.calls.map(([key]) => key)).toEqual([
+    "console",
+    "dock-clamp",
+    "confirm",
+    "dock-release",
+    "berth-push",
+  ]);
+  play.mockClear();
+  phase("clamping", "2");
+  phase("docked", "3");
+  phase("releasing", "3", true, "other");
+  phase("releasing", "4", false);
+  phase("departing", "4", false);
+  expect(play).not.toHaveBeenCalled();
+});
