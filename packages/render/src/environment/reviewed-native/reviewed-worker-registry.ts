@@ -268,10 +268,10 @@ async function simplifyKitForFar<
 function invariantBanks(descriptor: ReviewedAssetDescriptor) {
   return descriptor.id === "temperate-r003" &&
     descriptor.layout === "temperate-native-continents" &&
-    descriptor.runtimeKitSha256 ===
+    descriptor.source.sha256 ===
       "c8c3470f41e85b53b9ce1e1f05b24446900bfad439a0522cfedce3c48eef01fc" &&
     descriptor.weather?.revision === "cloud-r002" &&
-    descriptor.weather.runtimeKitSha256 ===
+    descriptor.weather.source.sha256 ===
       "ae4a1f95517ff4425d0f7ab532c2d91e960b6512f833c23d01b816e717dbdd01" &&
     descriptor.weather.layout === "cloud-banks"
     ? ("temperate-r003-v1" as const)

@@ -56,7 +56,11 @@ const entries = [
       "f651ba13ade02fb918c97dd4d3924879dd9c204527a4e43cef90c8c578505bd2",
     seed: 3901,
   },
-  ...planets.map((p) => ({ ...p, seed: 117 })),
+  ...planets.map((p) => ({
+    ...p,
+    runtimeKitSha256: p.source.sha256,
+    seed: 117,
+  })),
 ].filter((p) => !only.length || only.includes(p.id));
 cli("goto", new URL("/map", url).href);
 run(

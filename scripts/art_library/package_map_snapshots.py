@@ -23,7 +23,7 @@ def main():
                         help='Checkout containing output/playwright/map-portraits-alpha')
     args = parser.parse_args()
     catalog = json.loads((ROOT/'packages/render/src/environment/reviewed-native-planet-catalog.json').read_text())
-    pins = {body['id']: (body['runtimeKitSha256'], 117) for body in catalog}
+    pins = {body['id']: (body['source']['sha256'], 117) for body in catalog}
     pins['yellow-main-sequence-r013'] = ('f651ba13ade02fb918c97dd4d3924879dd9c204527a4e43cef90c8c578505bd2', 3901)
     directory = args.source_root/'output/playwright/map-portraits-alpha'
     # Validate the entire capture set before replacing the catalog manifest.

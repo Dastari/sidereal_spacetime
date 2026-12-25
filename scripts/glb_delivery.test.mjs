@@ -376,7 +376,7 @@ test("actual HTTP representation, cache, precondition, range and path behavior",
           }),
         );
         const kitSnp = Buffer.concat([
-          Buffer.from("SDNPK001"),
+          Buffer.from("SDNPK002"),
           Buffer.alloc(40000, 42),
         ]);
         await writeFile(
@@ -587,5 +587,57 @@ test("managed preview configuration serves assets, SPA and restricted game gatew
     delete process.env.SIDEREAL_PUBLIC_ROOT;
     delete process.env.SIDEREAL_PUBLIC_DATABASE_URL;
     delete process.env.SIDEREAL_PUBLIC_ALLOWED_HOSTS;
+  }
+});
+
+test("a page that stays open during a release still gets the files of its own", async () => {
+  const home = await mkdtemp(join(tmpdir(), "releases-"));
+  const releases = {
+    "20261224-100000-aaaaaaaaaaaa": { "assets/plain.glb": "first" },
+    "20261225-100000-bbbbbbbbbbbb": {
+      "assets/gone-AbCd1234.js": "part of the program",
+      "assets/plain.glb": "before",
+    },
+    "20261225-120000-cccccccccccc": { "assets/plain.glb": "now" },
+    // Prepared, not live yet.
+    "20261225-140000-dddddddddddd": { "assets/early.glb": "too early" },
+  };
+  for (const [release, files] of Object.entries(releases))
+    for (const [name, text] of Object.entries(files)) {
+      const file = join(home, release, name);
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, text);
+    }
+  const deliver = assetDelivery(join(home, "20261225-120000-cccccccccccc"));
+  const server = createServer((req, res) =>
+    deliver(req, res, () => res.writeHead(404).end()),
+  );
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const at = `http://127.0.0.1:${server.address().port}`;
+  const get = async (path) => {
+    const answer = await fetch(at + path);
+    return [answer.status, await answer.text()];
+  };
+  const v = (text) =>
+    "?v=" + createHash("sha256").update(text).digest("hex").slice(0, 12);
+  try {
+    assert.deepEqual(await get("/assets/gone-AbCd1234.js"), [
+      200,
+      "part of the program",
+    ]);
+    assert.deepEqual(await get("/assets/plain.glb"), [200, "now"]);
+    assert.deepEqual(await get("/assets/plain.glb" + v("first")), [
+      200,
+      "first",
+    ]);
+    assert.deepEqual(await get("/assets/plain.glb" + v("nowhere")), [
+      200,
+      "now",
+    ]);
+    assert.equal((await get("/assets/early.glb"))[0], 404);
+    assert.equal((await get("/assets/never.glb"))[0], 404);
+  } finally {
+    server.close();
+    await rm(home, { recursive: true });
   }
 });

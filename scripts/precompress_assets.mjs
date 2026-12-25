@@ -51,7 +51,7 @@ async function* walk(folder) {
 
 async function encode(bytes, extension) {
   // Large meshes favour a faster brotli level; text and small files get the best ratio.
-  const quality = bytes.length > 2 * 1024 * 1024 ? 9 : 11;
+  const quality = bytes.length > 8 * 1024 * 1024 ? 9 : 11;
   const [br, zipped] = await Promise.all([
     brotli(bytes, {
       params: {

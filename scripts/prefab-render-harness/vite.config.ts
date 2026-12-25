@@ -32,7 +32,10 @@ const MOUNTS: [string, string[]][] = [
   // Plans that are not in the catalogue yet: `ship-structure.ts?plan=<name>`.
   ["/assets/ship-plans/", ["output/ship-plans"]],
   ["/assets/jump-drive/", ["assets/runtime/jump-drive"]],
-  ["/reviewed-planets/", ["assets/reviewed-celestials/reviewed-planets"]],
+  [
+    "/reviewed-planets/",
+    [".runtime/planet-packs", "assets/reviewed-celestials/reviewed-planets"],
+  ],
   ["/assets/ship-kit/", ["assets/runtime/ship-kit"]],
   ["/assets/materials/", ["assets/runtime/materials"]],
   ["/assets/gun-kit/", ["assets/runtime/gun-kit"]],

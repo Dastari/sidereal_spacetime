@@ -10,6 +10,8 @@ export interface ReviewedNativeAssetPayload {
  readonly sourceKitSha256: string;
  readonly runtimeKitSha256: string;
  readonly encoding: ReviewedNativeEncoding;
+ /** The reviewed file in the repository that `scripts/pack_planets.mjs` packs. */
+ readonly source: Readonly<{file: string; sha256: string}>;
 }
 export interface ReviewedNativePlanetDescriptor extends ReviewedNativeAssetPayload {
  readonly id: string;
