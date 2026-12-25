@@ -7,6 +7,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { compactGeometry } from "../compact-geometry";
 
 /** The nine paint slots of the station kit, in palette order, then the
  * two lamp colours dimmed: vertex colour does not dim a glowing surface. Last
@@ -223,6 +224,7 @@ export function createStationGeometry(
     data.indices =
       at.size < 65_536 ? new Uint16Array(index) : new Uint32Array(index);
     data.applyToMesh(mesh);
+    compactGeometry(mesh);
     mesh.isPickable = false;
     // By its box, not only by its sphere: the sphere round a long low wall
     // reaches far into views that show none of it.

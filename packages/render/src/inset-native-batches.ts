@@ -6,6 +6,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { Material } from "@babylonjs/core/Materials/material";
 import type { Scene } from "@babylonjs/core/scene";
+import { compactGeometry } from "./compact-geometry";
 import { transformAuthoredVertices } from "./structural-batches";
 import { insetNativeMaterialKey } from "./inset-native-materials";
 const controls = new WeakMap<AbstractMesh, (visibility: number) => void>();
@@ -270,6 +271,7 @@ export function createInsetNativeBatches(
       const batch = new Mesh(`${prefix}${tileTag}--${source.name}`, scene);
       meshes.push(batch);
       combined.applyToMesh(batch);
+      compactGeometry(batch);
       batch.parent = parent;
       const indices = Uint32Array.from(combined.indices!);
       batch.setIndices(indices, null, true);
