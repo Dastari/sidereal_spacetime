@@ -195,3 +195,56 @@ it("hears a rock break into parts, a part break again and a part leave a rock th
     ),
   ).toEqual(["ore-split"]);
 });
+
+it("warns once as the occupied compartment becomes unbreathable and resets on recovery", () => {
+  const play = vi.fn(),
+    work = createWorkSounds(play);
+  const read = (pressureKpa: number, id = "c", scene = s) =>
+    work(scene, rows({ pressure: [{ compartmentId: id, pressureKpa }] }), id);
+  read(35);
+  read(70);
+  read(59);
+  read(60);
+  read(59);
+  read(40);
+  expect(play.mock.calls).toEqual([["air-loss", 0.53]]);
+  read(65);
+  read(0);
+  expect(play).toHaveBeenCalledTimes(2);
+  read(90);
+  read(30, "other");
+  read(90);
+  read(30, "c", { ...s, dead: true });
+  read(30);
+  read(80);
+  work(s, rows(), "c");
+  read(25);
+  expect(play).toHaveBeenCalledTimes(2);
+});
+
+it("calls only the same station visitor changing from docked to release", () => {
+  const play = vi.fn(),
+    work = createWorkSounds(play);
+  const concourse = { ...s, stationWays: {} } as SceneState;
+  const read = (
+    phase: string,
+    visitId = "1",
+    stationId = "a",
+    scene = concourse,
+  ) => work(scene, rows({ visitor: { phase, visitId, stationId } }));
+  read("releasing");
+  expect(read("docked").soon).toContain("departure");
+  read("releasing", "2");
+  read("docked");
+  read("releasing", "1", "elsewhere");
+  read("docked");
+  work(concourse, rows());
+  read("releasing");
+  read("docked", "1", "a", s);
+  read("releasing");
+  expect(play).not.toHaveBeenCalled();
+  read("docked");
+  read("releasing");
+  read("releasing");
+  expect(play.mock.calls).toEqual([["departure", 0.44]]);
+});

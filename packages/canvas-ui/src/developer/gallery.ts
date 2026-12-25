@@ -25,11 +25,17 @@ import { createDeveloperOutliner } from "./outliner";
 import { createDeveloperPeople } from "./people";
 import { createDeveloperStories } from "./stories";
 import { createSceneTimeline } from "./scene-timeline";
+import {
+  createDeveloperStationPlanView,
+  type StationPlanPick,
+} from "./station-plan-view";
 import { createDeveloperSystem } from "./system";
 import { createDeveloperVessels } from "./vessels";
 import { drawDraftWalk } from "./walk";
 import { createTalkWindow } from "../talk";
 import { npcProfile } from "@sidereal/content/npcs";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import type { MapPoint } from "../kit/data/map-view";
 
 const SHIPS = ["Wren 12", "Heron 01", "Pack Mule 07"];
 const NODES: readonly TreeItem[] = [
@@ -1422,6 +1428,91 @@ const storiesPage: KitPage = {
     };
   },
 };
+/** A room of a station with its furniture, and a new room at the pointer. */
+const stationPage: KitPage = {
+  id: "station-plan",
+  title: "Station plan",
+  create(ui) {
+    const view = createDeveloperStationPlanView(ui, "sample-station"),
+      room = KEYSTONE_PLAN.rooms.find((r) => r.id === "wharf")!,
+      around = ([x, y]: MapPoint, w: number, d: number): MapPoint[] => [
+        [x - w / 2, y - d / 2],
+        [x + w / 2, y - d / 2],
+        [x + w / 2, y + d / 2],
+        [x - w / 2, y + d / 2],
+      ];
+    let at: MapPoint = [
+        (room.rect[0] + room.rect[2]) / 2,
+        (room.rect[1] + room.rect[3]) / 2,
+      ],
+      selected: StationPlanPick | undefined = { kind: "room", id: room.id },
+      placing = false;
+    view.show(room.id);
+    return ({ area }) => {
+      const h = Math.max(area.h, 420);
+      drawButton(
+        ui,
+        "sample-station-place",
+        placing ? "Stop placing" : "Place a room",
+        { x: area.x, y: area.y, w: 150, h: 34 },
+        () => {
+          placing = !placing;
+          ui.invalidate();
+        },
+        { icon: "add" },
+      );
+      view.draw(
+        { x: area.x, y: area.y + 44, w: area.w, h: h - 44 },
+        {
+          plan: KEYSTONE_PLAN,
+          selected,
+          editable: true,
+          onSelect(pick) {
+            selected = pick;
+            ui.invalidate();
+          },
+          furniture: {
+            room: room.id,
+            pieces: [
+              { index: 0, label: "Desk", at, corners: around(at, 2, 0.9) },
+            ],
+            selected: selected?.kind === "piece" ? selected.piece : undefined,
+            check: (_, to) => ({
+              at: to,
+              corners: around(to, 2, 0.9),
+              reason:
+                to[0] > room.rect[0] + 1 && to[0] < room.rect[2] - 1
+                  ? undefined
+                  : "The desk stands in a wall",
+            }),
+            move(_, to) {
+              at = to;
+              ui.invalidate();
+            },
+          },
+          placing: placing
+            ? {
+                label: "Press where the new room goes",
+                shape: (to) => ({
+                  points: around(to, 6, 6),
+                  text: "6 × 6 m",
+                }),
+                place() {
+                  placing = false;
+                  ui.invalidate();
+                },
+                cancel() {
+                  placing = false;
+                  ui.invalidate();
+                },
+              }
+            : undefined,
+        },
+      );
+      return h;
+    };
+  },
+};
 const vesselsPage: KitPage = {
   id: "vessels",
   title: "Vessels",
@@ -1820,5 +1911,6 @@ export const pages: readonly KitPage[] = [
   storiesPage,
   sceneTimelinePage,
   vesselsPage,
+  stationPage,
   walkPage,
 ];

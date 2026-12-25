@@ -2,6 +2,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { sampleLight, type WeaponFeel } from "@sidereal/content/weapon-feel";
+import { setGlowStrength } from "../glow-strength";
 import { hasLampLight } from "./lamp-light";
 import { flashReduced, weaponFeelSettings } from "./settings";
 
@@ -37,8 +38,7 @@ export function createItemLight(
     }));
   };
   const write = (k: number) => {
-    for (const { material, rest } of lamps)
-      material.emissiveIntensity = rest * k;
+    for (const { material, rest } of lamps) setGlowStrength(material, rest * k);
   };
   const observer = scene.onBeforeRenderObservable.add(() => {
     if (!feel) return;

@@ -44,9 +44,10 @@ export interface InventorySnapshot {
   items: readonly GridItem[];
   containers: readonly GridContainer[];
 }
-const MAX_ITEMS = 128,
-  MAX_CONTAINERS = 152,
-  MAX_DEPTH = 6;
+/** The most one change may touch: two of the largest crates (192 cells each), the pockets, and
+ * the bags in them. A smaller number would lock a crate that is only full. */
+export const INVENTORY_LIMITS = Object.freeze({ items: 1024, containers: 512 });
+const MAX_DEPTH = 6;
 export function itemSize(item: GridItem, definition: GridDefinition) {
   return item.rotated
     ? { width: definition.height, height: definition.width }
@@ -72,13 +73,18 @@ export function inventoryMass(
   definitions: GridDefinitions,
   liquidDensity: Readonly<Record<string, number>>,
 ) {
-  if (
-    snapshot.items.length > MAX_ITEMS ||
-    snapshot.containers.length > MAX_CONTAINERS
-  )
-    throw new Error("Inventory budget exceeded");
+  // Weighing has no budget: a full crate, or a ship with many, is still weighed.
   const defs = definitionResolver(definitions),
     items = new Map(snapshot.items.map((item) => [item.id, item]));
+  const inside = new Map<string, GridItem[]>(),
+    parts = new Map<string, GridContainer[]>();
+  const add = <T>(lists: Map<string, T[]>, id: string, row: T) => {
+    const list = lists.get(id);
+    if (list) list.push(row);
+    else lists.set(id, [row]);
+  };
+  for (const item of snapshot.items) add(inside, item.containerId, item);
+  for (const c of snapshot.containers) add(parts, c.parentItemId, c);
   const memo = new Map<string, number>();
   const itemMass = (id: string, path: string[] = []): number => {
     if (path.includes(id) || path.length > MAX_DEPTH)
@@ -92,9 +98,7 @@ export function inventoryMass(
     if (!Number.isInteger(qty) || qty < 1)
       throw new Error("Invalid item stack quantity");
     let mass = definition.massKg * qty;
-    for (const container of snapshot.containers.filter(
-      (c) => c.parentItemId === id,
-    ))
+    for (const container of parts.get(id) ?? [])
       mass += containerMass(container, [...path, id]);
     memo.set(id, mass);
     return mass;
@@ -105,9 +109,10 @@ export function inventoryMass(
   ): number =>
     container.kind === "liquid"
       ? container.amountLitres * (liquidDensity[container.liquidType] ?? 0)
-      : snapshot.items
-          .filter((i) => i.containerId === container.id)
-          .reduce((sum, item) => sum + itemMass(item.id, path), 0);
+      : (inside.get(container.id) ?? []).reduce(
+          (sum, item) => sum + itemMass(item.id, path),
+          0,
+        );
   for (const item of snapshot.items) itemMass(item.id);
   return {
     itemMass: (id: string) => itemMass(id),
@@ -125,10 +130,16 @@ export function validateInventory(
   pocketsId: string,
   carryLimitKg: number,
 ) {
+  if (
+    snapshot.items.length > INVENTORY_LIMITS.items ||
+    snapshot.containers.length > INVENTORY_LIMITS.containers
+  )
+    throw new Error("Inventory budget exceeded");
   const defs = definitionResolver(definitions),
     containers = new Map(snapshot.containers.map((c) => [c.id, c]));
+  const itemIds = new Set(snapshot.items.map((i) => i.id));
   if (
-    new Set(snapshot.items.map((i) => i.id)).size !== snapshot.items.length ||
+    itemIds.size !== snapshot.items.length ||
     containers.size !== snapshot.containers.length
   )
     throw new Error("Duplicate inventory identity");
@@ -136,7 +147,7 @@ export function validateInventory(
   const parentItemIds = new Set<string>();
   for (const container of snapshot.containers) {
     if (container.parentItemId) {
-      if (!snapshot.items.some((i) => i.id === container.parentItemId))
+      if (!itemIds.has(container.parentItemId))
         throw new Error("Container has no parent item");
       parentItemIds.add(container.parentItemId);
     }
@@ -163,6 +174,10 @@ export function validateInventory(
     )
       throw new Error("Invalid reservoir contents");
   }
+  const placed = new Map<
+    string,
+    { x: number; y: number; width: number; height: number }[]
+  >();
   for (const item of snapshot.items) {
     const definition = defs(item);
     if (!definition) throw new Error("Unknown item definition");
@@ -199,20 +214,19 @@ export function validateInventory(
       item.y + size.height > container.height
     )
       throw new Error("Item extends outside the container");
-    for (const other of snapshot.items) {
-      if (other.id === item.id || other.containerId !== item.containerId)
-        continue;
-      const otherDef = defs(other);
-      if (!otherDef) throw new Error("Unknown item definition");
-      const otherSize = itemSize(other, otherDef);
-      if (
-        item.x < other.x + otherSize.width &&
-        item.x + size.width > other.x &&
-        item.y < other.y + otherSize.height &&
-        item.y + size.height > other.y
+    const before = placed.get(item.containerId) ?? [];
+    if (
+      before.some(
+        (other) =>
+          item.x < other.x + other.width &&
+          item.x + size.width > other.x &&
+          item.y < other.y + other.height &&
+          item.y + size.height > other.y,
       )
-        throw new Error("Inventory items overlap");
-    }
+    )
+      throw new Error("Inventory items overlap");
+    before.push({ x: item.x, y: item.y, ...size });
+    placed.set(item.containerId, before);
   }
   const mass = inventoryMass(snapshot, definitions, liquidDensity);
   for (const container of snapshot.containers)

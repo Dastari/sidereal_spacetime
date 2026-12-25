@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
 import type { DraftList } from "@sidereal/sim/developer-draft";
+import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import type { StationDraftDetail } from "@sidereal/sim/station-draft";
 import type { VesselDraftDetail } from "@sidereal/sim/vessel-draft";
 import { stationStructureFor } from "./station-plans";
@@ -293,6 +294,48 @@ describe("a draft", () => {
 });
 
 describe("station drafts", () => {
+  test("furniture placed in a draft stands in the published station, and a file cannot bring its own collision", () => {
+    const read = (id: string) =>
+        readDeveloperAnswer<StationDraftDetail>(
+          worldModule.developerDraft(asked(admin), { id }),
+        ),
+      draft = randomUUID(),
+      room = "guns",
+      rows = [...KEYSTONE_FURNISH.rooms[room]!, ["crate.m", 92, 95, 0, 0]];
+    change(draft, {
+      ...{ do: "open", kind: "station", name: "Shop", design: "keystone" },
+    });
+    change(draft, {
+      do: "edit",
+      commands: [{ do: "set-furniture", room, rows }],
+    });
+    const { document } = read(draft),
+      again = randomUUID();
+    change(again, {
+      ...{ do: "open", kind: "station", name: "From a file" },
+      document: {
+        ...document,
+        furnish: { ...document.furnish, blockers: { [room]: [] } },
+      },
+    });
+    expect(read(again).document).toEqual(document);
+    change(again, { do: "publish" });
+    const planRevision = Math.max(
+        ...[...db().constructionBlueprint.iter()].map((b) =>
+          Number(b.sourceRevision),
+        ),
+      ),
+      station = stationStructureFor(db(), {
+        ...{ stationId: "furnished", planId: "keystone", planRevision },
+      })!,
+      count = (s: typeof station) =>
+        s.decks
+          .get(s.rooms.get(room)!.deck)!
+          .blockers.filter((b) => b.room === room && b.kind === "furnish")
+          .length;
+    expect(count(station)).toBe(KEYSTONE_FURNISH.blockers[room]!.length + 1);
+  });
+
   test("edits Keystone, protects live-referenced IDs, publishes immutable rev 2 without touching live stations, and resolves via stationStructureFor", () => {
     const stationList = (who = admin) =>
       readDeveloperAnswer<DraftList>(

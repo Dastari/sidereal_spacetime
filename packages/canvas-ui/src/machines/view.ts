@@ -5,6 +5,7 @@ import {
   FACILITY_NAMES,
   FACTORY_PROFILES,
   machineLayout,
+  goesToFreight,
   transportFor,
   type MachineSize,
 } from "@sidereal/content/factory";
@@ -18,6 +19,8 @@ import {
   inventoryDefinition,
   isInventoryItem,
 } from "@sidereal/content/inventory";
+import { shipPart } from "@sidereal/content/ship-part-items";
+import { shopGoods, type ShopGoods } from "@sidereal/content/station-shops";
 import {
   manualRoom,
   type Link,
@@ -59,6 +62,8 @@ export interface MachineItem {
   readonly id: string;
   readonly name: string;
   readonly via: Transport;
+  /** Nobody carries it: it goes to the Freight exchange. */
+  readonly freight?: boolean;
 }
 export interface MachineStock {
   readonly item: MachineItem;
@@ -270,14 +275,70 @@ export function productItem(
     id,
     name: p ? productName(p) : readable(id),
     via: p ? transportFor(p) : "belt",
+    ...(p && goesToFreight(p) && { freight: true }),
   };
 }
 /** Goods have the name they have in the bag. The catalogue writes "Iron Ingot"; screens
- * write "Iron ingot". */
+ * write "Iron ingot". A gun keeps its own. */
 export const productName = (p: Product) =>
-  capital(
-    inSentence(isInventoryItem(p.id) ? inventoryDefinition(p.id).name : p.name),
-  );
+  p.id.startsWith("item:")
+    ? p.name
+    : capital(
+        inSentence(
+          isInventoryItem(p.id) ? inventoryDefinition(p.id).name : p.name,
+        ),
+      );
+const GROUP_OF: Readonly<Partial<Record<ShopGoods, string>>> = {
+  sidearm: "Guns",
+  rifle: "Guns",
+  close: "Guns",
+  heavy: "Guns",
+  "gun-part": "Guns",
+  melee: "Melee and thrown",
+  thrown: "Melee and thrown",
+  ammo: "Ammunition",
+  armour: "Armour",
+  clothing: "Clothes",
+  eva: "Space suits",
+  bag: "Bags and packs",
+  medical: "Medicine",
+  tool: "Tools",
+  utility: "Tools",
+  canister: "Tools",
+  food: "Food and drink",
+  drink: "Food and drink",
+  repair: "Repair parts",
+  "ship-ammo": "Ship parts",
+};
+/** Hundreds of pieces of armour, so each place on the body is a kind of its own. */
+const ARMOUR_GROUPS: Readonly<Record<string, string>> = {
+  helmet: "Helmets",
+  visor: "Visors",
+  chest: "Chest armour",
+  shoulders: "Shoulder armour",
+  gloves: "Gloves",
+  belt: "Belts",
+  legs: "Leg armour",
+  boots: "Boots",
+};
+/** In the order of the list. */
+export const PRODUCT_GROUPS: readonly string[] = [
+  ...new Set([
+    "Materials",
+    ...Object.values(GROUP_OF).filter((name) => name !== "Armour"),
+    "Armour",
+    ...Object.values(ARMOUR_GROUPS),
+  ]),
+];
+/** Which part of a long recipe list something is in. */
+export function productGroup({ id }: Pick<Product, "id">): string {
+  if (shipPart(id) || shipPart("part." + id)) return "Ship parts";
+  const item = id.replace(/^item:/, "");
+  const d = isInventoryItem(item) ? inventoryDefinition(item) : undefined;
+  const goods = d && shopGoods(d);
+  if (goods === "armour") return ARMOUR_GROUPS[d?.equipSlot ?? ""] ?? "Armour";
+  return (goods && GROUP_OF[goods]) || "Materials";
+}
 const STATE_OF: Readonly<Record<PlantStatus, MachineState>> = {
   working: "working",
   completed: "working",

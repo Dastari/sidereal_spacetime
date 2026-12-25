@@ -466,6 +466,55 @@ describe("the hand machines of the hall", () => {
       ...db().stationFreight.by_character.filter(bo.characterId),
     ]).toEqual([]);
   });
+  test("a gun comes out with its roll and its maker, and an outdated model cannot be ordered", () => {
+    operator("operatorPlaceFactoryLine", {
+      instanceId: STATION,
+      designId: "keystone-benches",
+    });
+    timers();
+    const ada = visitor("Ada", false, 91.5, 49.9);
+    const [machineId] = Object.entries(
+      JSON.parse(db().factoryRun.lineId.find(BENCHES)!.stateJson).plants,
+    ).find(([, p]) => (p as any).facility === "fabricator_sm")!;
+    const press = { lineId: BENCHES, machineId };
+    const [x, y] = [111, 48.7];
+    const stand = () =>
+      world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+        placeOnStation(ctx, ada.characterId, STATION, { deck: 1, x, y }),
+      );
+    stand();
+    const make = (productId: string, goods: Record<string, number>) => {
+      give(ada, goods);
+      as(ada.session, "orderFactoryMachine", {
+        ...{ ...press, productId, batches: 1 },
+      });
+      for (const [id, units] of Object.entries(goods))
+        as(ada.session, "loadFactoryMachine", {
+          ...{ ...once(ada), ...press, productId: id, units },
+        });
+      pass(HOUR / 20n);
+    };
+    const newest = (definitionId: string) =>
+      [...db().inventoryItem.iter()].filter(
+        (i) =>
+          i.definitionId === definitionId &&
+          db().inventoryItemPin.itemId.find(i.id)?.source === "crafted",
+      );
+    make("item:pistol", { barrel: 1, "metal-frame": 1 });
+    as(ada.session, "unloadFactoryMachine", {
+      ...{ ...once(ada), ...press, slot: "out" },
+    });
+    const [gun] = newest("pistol");
+    expect(gun!.characterId).toBe(ada.characterId);
+    expect(db().itemRoll.itemId.find(gun!.id)).toMatchObject({
+      makerId: ada.characterId,
+    });
+    expect(() =>
+      as(ada.session, "orderFactoryMachine", {
+        ...{ ...press, productId: "item:compact-pistol", batches: 1 },
+      }),
+    ).toThrow();
+  });
 });
 
 describe("people at the line", () => {

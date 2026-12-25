@@ -304,6 +304,7 @@ import { activeMiningNotice, shipMiningTips } from "./mining";
 import { miningForScene } from "./mining-scene";
 import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import {
+  carriedCrate,
   crateTractorOffers,
   engagePersonalTractor,
   ownTractorLink,
@@ -3517,6 +3518,7 @@ export default function App({
             !isRackContainer(row.id),
         ),
         cargo: [...c.db.ownShipCargoContainers.iter()],
+        carried: carriedCrate(c.db),
         tractorOffers: (crateId, distanceM) =>
           crateTractorOffers({
             db: c.db,
@@ -4092,7 +4094,7 @@ export default function App({
         (row) =>
           row.shipId === live.current.actor?.shipId &&
           PREFAB_OBJECT_PREFIX + "mount:" + row.mountId === placementId &&
-          row.reachable &&
+          (row.reachable || row.atConsole) &&
           deviceSwitchAction(row) === action,
       );
       if (!control) return;
@@ -4392,7 +4394,7 @@ export default function App({
         anchor: view.current?.objectOnScreen(eye).object,
       };
     if (!tip) return undefined;
-    const { object, rows, by } = tip,
+    const { object, rows, by, leave } = tip,
       { uiState, evaPhase } = live.current,
       seen = view.current?.objectOnScreen(object),
       // From outside, the seat is somewhere behind the hull.
@@ -4403,6 +4405,7 @@ export default function App({
       note: object.note,
       accent: object.accent,
       rows,
+      leave,
       brief: by === "near",
       anchor: hidden ? undefined : seen?.object,
       avoid:
@@ -4572,7 +4575,8 @@ export default function App({
   };
   /** The row of the tooltip with this key. False when there is none. */
   const interact = (key: "E" | "X" = "E") => {
-    const row = readTip()?.rows.find((r) => r.key === key);
+    const tip = readTip(),
+      row = [...(tip?.rows ?? []), tip?.leave].find((r) => r?.key === key);
     if (row) runTip(row.id);
     return !!row;
   };
@@ -6412,7 +6416,7 @@ export default function App({
       entered: enteredWorld,
       work:
         ready && c && actor?.connected
-          ? workReadings(c.db, actor.shipId)
+          ? workReadings(c.db, actor.shipId, stationHere?.stationId)
           : undefined,
       systemId: sharedAdmission?.systemId,
       chargingDrive: jumpDrive?.own && jumpDrive.phase === "charging",

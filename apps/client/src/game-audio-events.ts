@@ -188,7 +188,12 @@ function propulsion(s: SceneState, meta: Feedback) {
 export function createWorldSound(audio: Audio = gameAudio) {
   const { play } = audio;
   const work = createWorkSounds(play);
-  let local: ReturnType<typeof work> = { loops: [], soon: [], material: false };
+  let local: ReturnType<typeof work> = {
+    loops: [],
+    soon: [],
+    material: false,
+    pressureRoom: undefined,
+  };
   // A muzzle flash in view is not a sound path. Only a listener coupled to
   // this hull hears its guns. Keep sending the camera for the drive mix.
   function coupled(s: SceneState) {
@@ -596,6 +601,9 @@ export function createWorldSound(audio: Audio = gameAudio) {
         drives: engines?.drives,
         jets: eva ? thrust : engines?.jets,
         exterior: !s.interior && !eva,
+        localPressureWarning:
+          !!local.pressureRoom &&
+          !!s.shipSystems?.pressureWarnings?.includes(local.pressureRoom),
         alarms: [
           ...(meta.incoming && !eva ? (["incoming"] as const) : []),
           ...(s.shipSystems?.pressureWarnings?.length && !eva

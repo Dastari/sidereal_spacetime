@@ -25,6 +25,7 @@ import {
 } from "./slot-grid";
 import { paintedIcon, paintKey } from "./gear-paint";
 import { drawGlassMedia } from "./glass-media";
+import { fixedPicture } from "./ink";
 import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
 import { drawCallout, drawEmptyState } from "./kit/display/card";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
@@ -593,7 +594,7 @@ function getScaledIcon(
     const oldest = scaledIconCache.keys().next().value;
     if (oldest !== undefined) scaledIconCache.delete(oldest);
   }
-  scaledIconCache.set(cacheKey, scratch.surface);
+  scaledIconCache.set(cacheKey, fixedPicture(scratch.surface));
   return scratch.surface;
 }
 
