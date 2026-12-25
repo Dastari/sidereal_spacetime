@@ -20,6 +20,50 @@ describe("reading a change", () => {
     expect(
       read({ do: "name", kind: "station", id: "a", name: "  New   name " }),
     ).toEqual({ do: "name", kind: "station", id: "a", name: "New name" });
+    expect(
+      read({
+        do: "design",
+        kind: "ship",
+        id: "s1",
+        design: "bp:rev-1",
+        expectedRevision: 3,
+        placements: {
+          "crew:c1": "move-to-spawn",
+          "item:i1": "move-to-storage",
+          "fitting:f1": "remove",
+        },
+        extra: "dropped",
+      }),
+    ).toEqual({
+      do: "design",
+      kind: "ship",
+      id: "s1",
+      design: "bp:rev-1",
+      expectedRevision: 3,
+      placements: {
+        "crew:c1": "move-to-spawn",
+        "item:i1": "move-to-storage",
+        "fitting:f1": "remove",
+      },
+    });
+    expect(
+      read({
+        do: "design",
+        kind: "ship",
+        id: "s1",
+        design: "bp:rev-1",
+        placements: { "item:i1": "yeet" },
+      }),
+    ).toHaveProperty("wrong");
+    expect(
+      read({
+        do: "design",
+        kind: "ship",
+        id: "s1",
+        design: "bp:rev-1",
+        expectedRevision: 0,
+      }),
+    ).toHaveProperty("wrong");
   });
   test.each([
     ["no change", null],
