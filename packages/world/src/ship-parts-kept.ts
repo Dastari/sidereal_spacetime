@@ -4,9 +4,12 @@
  * 25 devices and its 20 engines to learn that none had changed.
  *
  * A row in `view_mark` says which version of these rows counts: every write goes through this file and
- * moves the mark, so a step reads one small row for each ship. Marks are never used twice, also not after
- * a transaction that was undone, and a step that wrote such a row itself asks the database for the rest
- * of its run.
+ * moves the mark, so a step reads one small row for each ship.
+ *
+ * Only rows that are saved for good are kept. A step may still fail, and then its writes and its marks
+ * are gone, and a write in another process of the module gets the same mark (this one never uses a number
+ * twice). So whoever wrote rows of a ship asks the database for them until the next scheduled step, which
+ * is a new transaction.
  *
  * As with ships at rest (ship-rest.ts), each ship is read again every ten seconds. That finds rows an
  * operator changed by hand; a difference also logs a warning, for it may be a write that forgot this file.
@@ -42,10 +45,13 @@ interface Kept {
 }
 const AGAIN = Number(REST_SAFETY_INTERVAL_TICKS);
 const kept = new Map<string, Kept>();
-/** The ships this step asked for; `null` after a write. */
-const ASKED = Symbol("kept ship parts");
+/** The ships this step asked for; `null` for those it must ask the database about. */
+const ASKED = Symbol("kept ship parts"),
+  NOTED = Symbol("noted ship parts");
 let steps = 0,
   highest = 0n;
+/** Ships written here since the last scheduled step began. Nobody knows yet whether that lasts. */
+const unsure = new Set<string>();
 
 const asked = (db: object) =>
   rowsOfStep(db, ASKED, () => {
@@ -54,13 +60,19 @@ const asked = (db: object) =>
   });
 const topicOf = (shipId: string) => "parts|" + shipId;
 
+/** A scheduled step begins, and with it a new transaction: what the database shows now is saved. */
+export function trustShipParts() {
+  unsure.clear();
+}
 /** Something in the rows of this ship was written, also by the name of its table. */
 export function noteShipParts(db: object, shipId: string) {
   const table = (db as MarkDb).viewMark;
   if (!table) return;
-  const step = asked(db);
-  if (step?.get(shipId) === null) return;
-  step?.set(shipId, null);
+  const noted = rowsOfStep(db, NOTED, () => new Set<string>());
+  if (noted?.has(shipId)) return;
+  noted?.add(shipId);
+  asked(db)?.set(shipId, null);
+  unsure.add(shipId);
   const id = topicOf(shipId),
     old = table.id.find(id);
   if (old && old.mark > highest) highest = old.mark;
@@ -134,7 +146,8 @@ export function shipParts<T extends KeptTable>(
     step = marks && asked(db);
   if (!step) return [...read()];
   let entry = step.get(shipId);
-  if (entry === undefined) {
+  if (entry === undefined && unsure.has(shipId)) step.set(shipId, null);
+  else if (entry === undefined) {
     const mark = marks.id.find(topicOf(shipId))?.mark ?? 0n,
       known = kept.get(shipId);
     if (known?.mark === mark && steps < known.until) entry = known;

@@ -8,6 +8,7 @@ import {
   insertPart,
   noteShipParts,
   shipParts,
+  trustShipParts,
   updatePart,
 } from "./ship-parts-kept";
 import { rememberingRows } from "./step-memory";
@@ -50,7 +51,16 @@ function ships(name: string) {
       ),
     running = () => list().map((row: Row) => row.running);
   insertPart(db, "shipPowerDevice", device("reactor", name));
-  return { db, list, running, step: <T>(f: () => T) => rememberingRows(db, f) };
+  return {
+    ...{ db, list, running },
+    /** A step on its own, as the schedule runs it. */
+    step<T>(run: () => T) {
+      trustShipParts();
+      return rememberingRows(db, run);
+    },
+    /** One more step in the same transaction. */
+    more: <T>(run: () => T) => rememberingRows(db, run),
+  };
 }
 
 test("steps read the devices of a ship once, until something writes one of them", () => {
@@ -86,22 +96,44 @@ test("steps read the devices of a ship once, until something writes one of them"
   expect(step(() => list("neighbour"))).toBe(neighbour);
 });
 
-test("rows of a transaction that was undone are never shown", () => {
-  const { db, running, step } = ships("undone"),
+test("rows of a transaction that was undone are never shown", async () => {
+  const { db, list, step, more } = ships("undone"),
+    ids = () => list().map(({ id }) => id);
+  // The server runs the module more than once, each with a memory of its own.
+  vi.resetModules();
+  const other = await import("./ship-parts-kept");
+  expect(step(ids)).toEqual(["reactor"]);
+  const undone = (inside: string[]) =>
+    db.viewMark.undoing(() =>
+      db.shipPowerDevice.undoing(() => {
+        // One transaction may hold several steps.
+        step(() =>
+          insertPart(db, "shipPowerDevice", device("ghost", "undone")),
+        );
+        expect(more(ids)).toEqual(inside);
+      }),
+    );
+  undone(["reactor", "ghost"]);
+  // The next real write gets the mark that the undone one had.
+  other.insertPart(db, "shipPowerDevice", device("battery", "undone"));
+  expect(step(ids)).toEqual(["reactor", "battery"]);
+  undone(["reactor", "battery", "ghost"]);
+  expect(step(ids)).toEqual(["reactor", "battery"]);
+});
+
+test("a write in the same transaction as an earlier one still moves the mark", () => {
+  const { db, running, more } = ships("twice"),
     write = (on: boolean) =>
-      updatePart(db, "shipPowerDevice", device("reactor", "undone", on));
-  expect(step(running)).toEqual([false]);
-  db.viewMark.undoing(() =>
-    db.shipPowerDevice.undoing(() => {
-      // One transaction may hold several steps.
-      step(() => write(true));
-      expect(step(running)).toEqual([true]);
-    }),
-  );
-  expect(step(running)).toEqual([false]);
-  // The next real write does not get the mark the undone one had.
-  write(false);
-  expect(step(running)).toEqual([false]);
+      updatePart(db, "shipPowerDevice", device("reactor", "twice", on)),
+    mark = () => db.viewMark.id.find("parts|twice").mark;
+  // As when a login wakes the world: no scheduled step has begun since the first write.
+  write(true);
+  const before = mark();
+  more(() => {
+    expect(running()).toEqual([true]);
+    write(false);
+  });
+  expect(mark()).toBeGreaterThan(before);
 });
 
 test("a row an operator changed by hand is found within ten seconds", () => {
