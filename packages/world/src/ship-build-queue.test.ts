@@ -1,6 +1,9 @@
 import { beforeAll, expect, it } from "vitest";
 import * as worldModule from "./index";
-import { partMaterials } from "@sidereal/content/ship-materials";
+import {
+  partMaterials,
+  STRUCTURE_MATERIALS,
+} from "@sidereal/content/ship-materials";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
@@ -23,6 +26,11 @@ import {
   prefabWalkFrame,
 } from "@sidereal/sim/prefab-construction";
 import { walkFrom } from "@sidereal/sim/ship-build-check";
+import {
+  buildDroneSceneState,
+  parseBuildTarget,
+} from "@sidereal/sim/ship-build-queue";
+import { metresToVoxel } from "@sidereal/sim/ship-voxel-damage";
 import { shipOrder } from "@sidereal/sim/ship-order";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
@@ -1505,4 +1513,243 @@ it("accepts newly bought finished parts (part.<id>) when resuming a queue paused
     afterBind.doc.mounts.filter((m) => m.component === "thrust-block.sm")
       .length,
   ).toBe(beforeEngines + 1);
+}, 120_000);
+
+it("repairs destroyed hull sections and machines via the same drone build queue in space, pauses under fire, and resumes cleanly (#986)", () => {
+  // Undock the ship into open space and install a powered drone bay with 2 drones + materials in ship hold.
+  const savedClaim = db().stationBerthClaim.shipId.find(S);
+  const binding = shipPrefabBinding(db(), S)!;
+  const targetMount = binding.doc.mounts.find(
+    (m) => m.component === "radiator.md",
+  )!;
+  const [sx, sy] = prefabToShipMetres(binding.doc)([6.5, 2.5]);
+  const [vx, vy, vz] = [
+    metresToVoxel(sx),
+    metresToVoxel(sy),
+    metresToVoxel(1.2),
+  ];
+  const voxelId = `${S}:0:${vx},${vy},${vz}`;
+  const compDamageId = `${S}|mount:${targetMount.id}`;
+
+  const holdBinding = [
+    ...db().instanceInventoryBinding.by_instance.filter(S),
+  ][0];
+  expect(holdBinding).toBeDefined();
+  const holdId = holdBinding.containerId;
+  const bayDeviceId = `repair-test-bay-${++ops}`;
+
+  operator((ctx) => {
+    if (savedClaim) ctx.db.stationBerthClaim.shipId.delete(S);
+    ctx.db.shipPowerDevice.insert({
+      id: bayDeviceId,
+      shipId: S,
+      mountId: "mount:test-bay",
+      definition: "ship-components-v1@1/drone-bay.md@1",
+      energyJ: 100_000,
+      running: true,
+      issuedMicros: 0n,
+    });
+    ctx.db.shipRepairBay.insert({
+      deviceId: bayDeviceId,
+      shipId: S,
+      mountId: "mount:test-bay",
+      enabled: true,
+      revision: 1n,
+      stateJson: JSON.stringify({
+        stock: {},
+        bench: { facility: "fabricator_sm" },
+        bay: {
+          origin: [0, 0, 0],
+          rangeM: 25,
+          slots: 2,
+          activeKw: 25,
+          drones: [
+            { slot: 0, phase: "docked", quality: "uncommon", itemLevel: 3 },
+            { slot: 1, phase: "docked", quality: "uncommon", itemLevel: 3 },
+          ],
+        },
+      }),
+    });
+    // Stock the exact hull + component repair materials in the ship hold so drones haul from cargo.
+    const neededDefs = new Set<string>([
+      ...Object.keys(STRUCTURE_MATERIALS.roof(1)),
+      ...Object.keys(STRUCTURE_MATERIALS.floor(1)),
+      ...Object.keys(
+        partMaterials(
+          targetMount.component,
+          binding.catalog.get(targetMount.component)?.massKg ?? 0,
+        ),
+      ),
+    ]);
+    let slotIdx = 0;
+    for (const defId of neededDefs) {
+      const itemId = `repair-mat-${defId}-${++ops}`;
+      ctx.db.inventoryItem.insert({
+        id: itemId,
+        characterId: "",
+        definitionId: defId,
+        containerId: holdId,
+        equipmentSlot: "",
+        x: slotIdx % 4,
+        y: Math.floor(slotIdx / 4),
+        rotated: false,
+        quantity: 200,
+      });
+      slotIdx++;
+    }
+    const t0 = ctx.timestamp.microsSinceUnixEpoch;
+    // Destroy 1 hull voxel section (integrity = 0) and 1 roof radiator component (hp = 0, destroyed).
+    ctx.db.shipVoxelDamage.insert({
+      id: voxelId,
+      shipId: S,
+      deckIndex: 0,
+      vx,
+      vy,
+      vz,
+      integrity: 0,
+      revision: 1n,
+      updatedMicros: t0 - 60_000_000n,
+    });
+    ctx.db.shipComponentDamage.insert({
+      id: compDamageId,
+      shipId: S,
+      objectId: `mount:${targetMount.id}`,
+      componentId: targetMount.component,
+      catalog: binding.catalog.revision,
+      hp: 0,
+      maxHp: 120,
+      state: "destroyed",
+      performance: 0,
+      revision: 1n,
+      updatedMicros: BigInt(t0 - 60_000_000n),
+    });
+  });
+
+  try {
+    // Start unified drone repair in space (reusing ship_build_queue!).
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.startShipRepairQueue(ctx, {
+        shipId: S,
+        operationId: `space-repair-${++ops}`,
+      }),
+    );
+
+    const viewRows = world.harness.withReducerTx(session.auth, (ctx) =>
+      ownShipBuildQueue(ctx),
+    );
+    expect(viewRows).toHaveLength(1);
+    const qRow = viewRows[0]!;
+    expect(qRow.status).toBe("active");
+    expect(qRow.stationId).toBe("");
+    expect(qRow.totalSteps).toBe(2);
+    expect(qRow.currentLabel).toMatch(/Repair hull/i);
+    expect(qRow.nextLabel).toMatch(/Repair /i);
+
+    // Verify the exact same view payload drives buildDroneSceneState with visible trips & real repair stage.
+    const parsed = parseBuildTarget(qRow.currentTargetJson);
+    expect(parsed?.kind).toBe("repair-hull");
+    expect(parsed?.repair).toEqual({
+      kind: "hull",
+      cell: [6, 2],
+    });
+    const sceneMid = buildDroneSceneState(
+      {
+        droneCount: qRow.droneCount,
+        droneTier: qRow.droneTier,
+        droneLevel: parsed!.droneLevel,
+        status: qRow.status,
+        currentTarget: parsed!.target,
+        supplyOrigin: parsed!.origin,
+        stepUnits: parsed!.units,
+        stepKind: parsed!.kind,
+        stepRepair: parsed!.repair,
+        stepStartedMicros: qRow.stepStartedMicros,
+        stepFinishesMicros: qRow.stepFinishesMicros,
+        workSecondsUsed: qRow.workSecondsUsed,
+      },
+      1000,
+      qRow.stepStartedMicros + 4_000_000n,
+    );
+    expect(sceneMid.flights.length).toBe(2);
+    expect(sceneMid.stage?.repair).toEqual({ kind: "hull", cell: [6, 2] });
+    expect(sceneMid.stage?.paused).toBe(false);
+
+    // Simulate ship taking weapon fire mid-repair -> pauses cleanly in `paused_combat`!
+    const qBeforeFire = db().shipBuildQueue.shipId.find(S)!;
+    const hitTime = qBeforeFire.stepStartedMicros + 5_000_000n;
+    advanceTo(hitTime);
+    operator((ctx) => {
+      const dmg = ctx.db.shipComponentDamage.id.find(compDamageId)!;
+      ctx.db.shipComponentDamage.id.update({
+        ...dmg,
+        revision: dmg.revision + 1n,
+        updatedMicros: hitTime,
+      });
+    });
+    const wakeDuringFire = db().shipBuildWake.shipId.find(S)!;
+    operator((ctx) =>
+      worldModule.wakeShipBuildQueue(ctx, { wake: wakeDuringFire }),
+    );
+    const qPaused = db().shipBuildQueue.shipId.find(S)!;
+    expect(qPaused.status).toBe("paused_combat");
+    expect(qPaused.statusReason).toMatch(/under fire/i);
+    // Nothing repaired while under fire!
+    expect(db().shipVoxelDamage.id.find(voxelId)).toBeTruthy();
+    expect(db().shipComponentDamage.id.find(compDamageId)).toBeTruthy();
+
+    // Once fire subsides (>15 s later), wake resumes automatically, then finishes BOTH hull & machine!
+    advanceTo(hitTime + 20_000_000n);
+    const wakeResume = db().shipBuildWake.shipId.find(S)!;
+    operator((ctx) =>
+      worldModule.wakeShipBuildQueue(ctx, { wake: wakeResume }),
+    );
+    expect(db().shipBuildQueue.shipId.find(S)!.status).toBe("active");
+
+    // Step 1 finishes: breached hull section is restored!
+    const qStep1 = db().shipBuildQueue.shipId.find(S)!;
+    advanceTo(qStep1.stepFinishesMicros + 1n);
+    operator((ctx) =>
+      worldModule.wakeShipBuildQueue(ctx, {
+        wake: ctx.db.shipBuildWake.shipId.find(S)!,
+      }),
+    );
+    expect(db().shipVoxelDamage.id.find(voxelId)).toBeNull();
+    // Step 2 is now active: repairing the destroyed radiator component with real component visual target!
+    const viewStep2 = world.harness.withReducerTx(session.auth, (ctx) =>
+      ownShipBuildQueue(ctx),
+    )[0]!;
+    const parsed2 = parseBuildTarget(viewStep2.currentTargetJson);
+    expect(parsed2?.kind).toBe("repair-component");
+    expect(parsed2?.repair).toEqual({
+      kind: "component",
+      mountId: targetMount.id,
+    });
+
+    // Step 2 finishes: destroyed component is restored and queue completes cleanly!
+    const qStep2 = db().shipBuildQueue.shipId.find(S)!;
+    advanceTo(qStep2.stepFinishesMicros + 1n);
+    operator((ctx) =>
+      worldModule.wakeShipBuildQueue(ctx, {
+        wake: ctx.db.shipBuildWake.shipId.find(S)!,
+      }),
+    );
+    expect(db().shipComponentDamage.id.find(compDamageId)).toBeNull();
+    expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  } finally {
+    // Restore berth claim & clean up test bay/items for any subsequent tests.
+    operator((ctx) => {
+      if (savedClaim && !ctx.db.stationBerthClaim.shipId.find(S)) {
+        ctx.db.stationBerthClaim.insert(savedClaim);
+      }
+      ctx.db.shipRepairBay.deviceId.delete(bayDeviceId);
+      ctx.db.shipPowerDevice.id.delete(bayDeviceId);
+      for (const item of [
+        ...ctx.db.inventoryItem.by_container.filter(holdId),
+      ]) {
+        if (String(item.id).startsWith("repair-mat-")) {
+          ctx.db.inventoryItem.id.delete(item.id);
+        }
+      }
+    });
+  }
 }, 120_000);

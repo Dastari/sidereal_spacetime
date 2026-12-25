@@ -55,6 +55,16 @@ export type PropertyField = FieldBase &
         readonly onChange: (value: number) => void;
       }
     | {
+        readonly kind: "slider";
+        readonly value: number;
+        readonly min: number;
+        readonly max: number;
+        readonly step?: number;
+        readonly unit?: string;
+        readonly format?: (value: number) => string;
+        readonly onChange: (value: number) => void;
+      }
+    | {
         readonly kind: "toggle";
         readonly value: boolean;
         readonly onChange: (value: boolean) => void;
@@ -247,6 +257,103 @@ export function createPropertyGrid(
       case "number":
         edit(fieldId, f, box);
         break;
+      case "slider": {
+        const span = Math.max(1e-9, f.max - f.min);
+        const norm = clamp((f.value - f.min) / span, 0, 1);
+        const text = f.mixed
+          ? "Mixed"
+          : f.format
+            ? f.format(f.value)
+            : `${Number(f.value.toFixed(4))}${f.unit ? ` ${f.unit}` : ""}`;
+        const tw = Math.min(
+          box.w * 0.45,
+          Math.max(44, textWidth(ui, text, 13) + 6),
+        );
+        const track = {
+          x: box.x,
+          y: box.y,
+          w: Math.max(36, box.w - tw - 6),
+          h: box.h,
+        };
+        const off = Boolean(f.disabled || f.pending);
+        const innerW = Math.max(8, track.w - 16);
+        const ty = track.y + Math.round(track.h / 2) - 2;
+        c.save();
+        c.fillStyle = colors.input;
+        c.fillRect(track.x + 8, ty, innerW, 5);
+        c.fillStyle = off ? colors.textMuted : colors.primary;
+        c.fillRect(track.x + 8, ty, innerW * norm, 5);
+        const thumbX = track.x + 4 + innerW * norm;
+        c.fillStyle = off
+          ? colors.textMuted
+          : ui.focus === fieldId || ui.hover === fieldId
+            ? colors.text
+            : colors.primary;
+        c.beginPath();
+        c.roundRect(thumbX, track.y + 5, 8, Math.max(12, track.h - 10), 3);
+        c.fill();
+        c.restore();
+        boxText(
+          ui,
+          text,
+          {
+            x: track.x + track.w + 4,
+            y: box.y,
+            w: Math.max(0, box.w - track.w - 4),
+            h: box.h,
+          },
+          13,
+          off || f.mixed ? colors.textMuted : colors.text,
+          "end",
+        );
+        const applyNorm = (t: number) => {
+          const raw = f.min + clamp(t, 0, 1) * span;
+          const stepped =
+            f.step && f.step > 0
+              ? f.min + Math.round((raw - f.min) / f.step) * f.step
+              : raw;
+          const next = clamp(Number(stepped.toFixed(6)), f.min, f.max);
+          if (next !== f.value) f.onChange(next);
+        };
+        ui.hits.push({
+          id: fieldId,
+          label: off ? `${f.label}, ${text}, disabled` : f.label,
+          a11y: {
+            role: "slider",
+            label: f.label,
+            valueText: text,
+            disabled: off,
+          },
+          rect: track,
+          value: norm,
+          disabled: off,
+          change: off ? undefined : applyNorm,
+          key: off
+            ? undefined
+            : (e) => {
+                if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key))
+                  return false;
+                const step = (f.step ?? span / 20) * (e.shiftKey ? 5 : 1);
+                const next =
+                  e.key === "Home"
+                    ? f.min
+                    : e.key === "End"
+                      ? f.max
+                      : clamp(
+                          Number(
+                            (
+                              f.value + (e.key === "ArrowRight" ? step : -step)
+                            ).toFixed(6),
+                          ),
+                          f.min,
+                          f.max,
+                        );
+                if (next !== f.value) f.onChange(next);
+                return true;
+              },
+        });
+        break;
+      }
       case "toggle": {
         // The row already names it, so the switch sits at the value's end.
         const w = Math.min(box.w, 54);
