@@ -2,13 +2,13 @@
  * needs 200 km to run down the field, so what stands around it now is not enough. */
 import type { ReducerCtx } from "spacetimedb/server";
 import type { TransitObstacle } from "@sidereal/sim/supercruise";
+import { gateRadiusM } from "@sidereal/sim/jump-gate";
 import { stationHullModel } from "@sidereal/sim/station-hull";
 import { massiveFieldRocksAlong } from "./asteroid-fields";
 import type world from "./index";
-import { AUTOPILOT } from "./ship-autopilot";
 import { poseOf, stationKnownTo } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
-import { knownGates } from "./transit-gate";
+import { knownGates, lookOf } from "./transit-gate";
 
 type Db = ReducerCtx<(typeof world)["schemaType"]>["db"];
 /** No station and no gate reaches farther from its middle. */
@@ -43,7 +43,7 @@ export function cruiseObstacles(
     if (station) add(poseOf(host), stationHullModel(station).radiusM);
   }
   for (const gate of knownGates(db, systemId, owner, inReach))
-    add(gate, AUTOPILOT.gateM);
+    add(gate, gateRadiusM(lookOf(gate)));
   const to = {
     x: ship.x - Math.sin(ship.heading) * lookM,
     y: ship.y + Math.cos(ship.heading) * lookM,
