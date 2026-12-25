@@ -226,6 +226,16 @@ describe("which object is meant", () => {
       by: "pointer",
     });
   });
+  test("in the airlock with a controller the way one looks decides, hatch or locker", () => {
+    const locker = at("locker", 0.3, 0),
+      hatch = at("hatch", 1.1, Math.PI, { byFacing: true });
+    expect(choose([locker, hatch])?.id).toBe("locker");
+    expect(choose([locker, hatch], { facing: Math.PI })?.id).toBe("hatch");
+    // Turning round is enough, also right after the other one was meant.
+    expect(
+      choose([locker, hatch], { facing: Math.PI, previous: "locker" })?.id,
+    ).toBe("hatch");
+  });
   test("a row of lockers does not flicker while one walks past", () => {
     const seen: string[] = [];
     let previous: string | undefined;

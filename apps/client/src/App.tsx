@@ -3792,6 +3792,8 @@ export default function App({
             logicRows,
           ),
         shipId: logicShipId,
+        foreign: !!prefabShip && !ownsCurrentShip && !gameShipAccess,
+        byFacing: playerControls.device === "gamepad",
         containers: [...c.db.ownReachableCargoContainers.iter()].filter(
           (row) =>
             !row.parentItemId &&
@@ -4693,7 +4695,9 @@ export default function App({
   /** With a weapon up the pointer aims, and from the outside view it only looks. */
   const pointerAsks = () => {
     const { uiState } = live.current;
-    return uiState.seated ? !!uiState.interior : !uiState.combat?.enabled;
+    if (uiState.seated) return !!uiState.interior;
+    // Where the mouse lies means nothing to somebody with a controller in their hands.
+    return !uiState.combat?.enabled && playerControls.device !== "gamepad";
   };
   const readTip = () => {
     // The window of a talk has the keys, and stands where the tooltip would.
