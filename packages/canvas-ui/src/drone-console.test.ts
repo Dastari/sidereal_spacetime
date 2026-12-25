@@ -115,6 +115,16 @@ test("a full arena and a far console say why nothing can be asked for", () => {
   expect(c.painted.join(" ")).toContain("Step up");
 });
 
+test("Spawn and Clear are in sight on a low screen without scrolling", () => {
+  const c = open({ standing: 1 }, { width: 960, height: 540 });
+  for (const id of ["drone-setup-spawn", "drone-setup-clear"]) {
+    const { rect } = c.ui.hits.find((h) => h.id === id)!;
+    expect(rect.y + rect.h, id).toBeLessThanOrEqual(540);
+  }
+  // The settings scroll above them.
+  expect(c.ui.hits.some((h) => h.id.startsWith("drone-settings"))).toBe(true);
+});
+
 test("every control stays inside a phone screen", () => {
   const c = open({}, { width: 390, height: 844 });
   for (const h of c.ui.hits) {

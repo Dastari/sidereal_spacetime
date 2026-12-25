@@ -398,7 +398,7 @@ export function stationObjectDetails(
             {
               label: "Towards you",
               value: !guards
-                ? "Practice target, shoots back"
+                ? "Practice target"
                 : calm
                   ? "Friendly"
                   : "On alert",

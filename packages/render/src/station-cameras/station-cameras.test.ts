@@ -21,6 +21,7 @@ import { areaColour } from "./areas";
 import { attachStationCameras, droneEye, type WatchFrame } from "./index";
 import {
   fanLight,
+  isNews,
   noticedNow,
   seenMask,
   shownAreas,
@@ -96,7 +97,12 @@ test("an open fight in the arena paints no red floor", () => {
   expect(count({})).toBe(0);
   expect(count({ crouched: true })).toBe(1);
   expect(count({}, { ...seen, group: "security" })).toBe(1);
-  expect(count({}, { ...seen, level: 0.4, alerted: false })).toBe(1);
+  const glance = { ...seen, level: 0.4, alerted: false };
+  expect(count({}, glance)).toBe(1);
+  // "Nobody looks now" is of no use in a practice fight.
+  const lost = { ...glance, seen: false };
+  expect(isNews(lost, noticedNow(lost, 1_000), {})).toBe(false);
+  expect(isNews(lost, noticedNow(lost, 1_000), { crouched: true })).toBe(true);
 });
 
 test("attention runs on between two messages, and a slow clock hides nothing", () => {

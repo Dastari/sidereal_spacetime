@@ -20,7 +20,7 @@ import { drawSlider } from "./kit/choices/sliders";
 import { drawSegmented } from "./kit/choices/toggles";
 import { createDataTable, type TableColumn } from "./kit/data";
 import { touching } from "./kit/data/interaction";
-import { GUTTER } from "./kit/data/scroll-area";
+import { createScrollArea, GUTTER } from "./kit/data/scroll-area";
 import { drawButton, drawToggleButton } from "./kit/display/button";
 import { drawText, nameText } from "./kit/display/text";
 import { drawTabs } from "./kit/overlays/tabs";
@@ -374,6 +374,17 @@ export function createDroneSetup(ui: CanvasUI, id: string) {
         s.endlessAmmo ? "endless" : "normal",
         (value) => actions.ammo(value === "endless"),
       );
+      return y - r.y;
+    },
+    /** What stands in the arena, and the two buttons. They stay in sight while the settings scroll. */
+    foot(
+      r: Rect,
+      s: DroneConsoleState,
+      order: DroneOrder,
+      actions: DroneConsoleActions,
+      touch: boolean,
+    ) {
+      let y = r.y;
       const over = order.count > s.room;
       const line =
         s.error ??
@@ -423,10 +434,11 @@ export function createDroneSetup(ui: CanvasUI, id: string) {
           pending: s.pending,
         },
       );
-      return y + tall - r.y;
     },
   };
 }
+/** The line and the two buttons under the settings. */
+export const footHeight = (touch: boolean) => 28 + (touch ? 48 : 42);
 
 /** The window at the console: set up a fight, or read the board. */
 export function createDroneConsole(
@@ -437,7 +449,8 @@ export function createDroneConsole(
   let manager: ReturnType<typeof createWindowManager> | undefined,
     owner: CanvasUI | undefined,
     setup: ReturnType<typeof createDroneSetup>,
-    board: ReturnType<typeof createDroneBoard>;
+    board: ReturnType<typeof createDroneBoard>,
+    settings: ReturnType<typeof createScrollArea>;
   let page: string = first,
     order = FIRST_ORDER;
   const close = () => {
@@ -455,6 +468,9 @@ export function createDroneConsole(
         manager = createWindowManager(ui);
         setup = createDroneSetup(ui, "drone-setup");
         board = createDroneBoard(ui, "drone-board");
+        settings = createScrollArea(ui, "drone-settings", {
+          label: "Drone settings",
+        });
       }
       const touch = ui.pointerType === "touch" || ui.width < 540;
       const rect = {
@@ -474,7 +490,7 @@ export function createDroneConsole(
             minimumWidth: 320,
             minimizable: false,
             onClose: close,
-            draw: ({ content, touch }) => {
+            draw: ({ viewport: content, touch }) => {
               const tabs = touch ? 44 : 34;
               drawTabs(
                 ui,
@@ -501,11 +517,10 @@ export function createDroneConsole(
                 board.draw(body, state);
                 return content.h;
               }
-              return (
-                tabs +
-                12 +
-                setup.draw(
-                  body,
+              const foot = footHeight(touch);
+              settings.draw({ ...body, h: body.h - foot - 8 }, (v) => ({
+                h: setup.draw(
+                  { ...v, w: v.w - 4 },
                   state,
                   order,
                   (next) => {
@@ -514,8 +529,16 @@ export function createDroneConsole(
                   },
                   actions,
                   touch,
-                )
+                ),
+              }));
+              setup.foot(
+                { ...body, y: body.y + body.h - foot, h: foot },
+                state,
+                order,
+                actions,
+                touch,
               );
+              return content.h;
             },
           },
         ],

@@ -2261,7 +2261,9 @@ export default function App({
                 prefabShip?.catalog,
                 combatImpact.targetId,
               )
-            : IMPACT_LABELS[combatImpact.kind]) ?? "Target",
+            : combatImpact.kind === "drone"
+              ? droneName(c?.db.visibleDrones.iter(), combatImpact.targetId)
+              : IMPACT_LABELS[combatImpact.kind]) ?? "Target",
         targetState: combatImpact.targetState,
         targetHp: combatImpact.targetHp,
         targetMaxHp: combatImpact.targetMaxHp,

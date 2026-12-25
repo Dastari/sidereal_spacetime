@@ -197,6 +197,7 @@ import { drawStatusDot } from "./kit/display/badge";
 import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
+import { drawInputHint, hintWidth } from "./kit/display/input-hint";
 import { drawText, textWidth, nameText } from "./kit/display/text";
 import { drawBanner } from "./kit/overlays/toast";
 import {
@@ -314,6 +315,8 @@ export interface QuestGuide {
   distance: number;
   label: string;
 }
+/** So long the game says how a weapon comes up. */
+const NEW_PLAYER_LEVEL = 3;
 export type GameUIState = {
   tactical?: Navigation;
   markerTarget?: { x: number; y: number; key?: string; vitals?: TargetVitals };
@@ -1868,7 +1871,9 @@ export function createGameUI(
               ? "Coasting"
               : state.resting
                 ? "Seated"
-                : "On foot",
+                : state.combat?.enabled
+                  ? "Combat mode"
+                  : "On foot",
         speed: state.speed,
         heading: state.heading,
         mass: state.mass,
@@ -2103,6 +2108,41 @@ export function createGameUI(
           waiting ? palette.gold : palette.blue,
         );
     }
+    // New players learn here how the weapon in the hand comes up.
+    let weaponHint: Rect | undefined;
+    if (
+      showStatus &&
+      !showCombat &&
+      !shipContext &&
+      !talk &&
+      !docked &&
+      ui.pointerType !== "touch" &&
+      state.connected &&
+      state.interior &&
+      !state.seated &&
+      !state.resting &&
+      state.vitals?.state !== "dead" &&
+      !!state.combat?.definitionId &&
+      !!actions.combat &&
+      !!progress &&
+      progress.level <= NEW_PLAYER_LEVEL
+    ) {
+      const text = "Weapon up, to fire",
+        key = hintWidth(ui, "V", 20),
+        width = key + 8 + textWidth(ui, text, 14) + 24;
+      weaponHint = {
+        x: weapon.x + (weapon.w - width) / 2,
+        y: weapon.y + weapon.h - 34,
+        w: width,
+        h: 34,
+      };
+      drawPlate(ui, weaponHint, { passive: true });
+      drawInputHint(ui, weaponHint.x + 12, weaponHint.y + 7, "V", { size: 20 });
+      drawText(ui, text, weaponHint.x + 20 + key, weaponHint.y + 10, {
+        size: 14,
+        color: palette.muted,
+      });
+    }
     // The damage taken shows above what is at work on the player.
     const effectsTop =
       readings && state.connected && state.vitals?.state !== "dead"
@@ -2175,7 +2215,7 @@ export function createGameUI(
       lock ? clearance(airlock) : docked ? clearance(docked) : h,
       showCombat ? clearance(weapon) : h,
     );
-    let destinationPanel: Rect | undefined;
+    let destinationPanel: Rect | undefined, offerPanel: Rect | undefined;
     const offer =
       state.hasActor &&
       state.connected &&
@@ -2203,6 +2243,12 @@ export function createGameUI(
       ),
     );
     if (offer) {
+      offerPanel = {
+        x: navX,
+        y: navigationTop,
+        w: navWidth,
+        h: offerHeight - 10,
+      };
       drawSharedEntry(
         ui,
         { x: navX, y: navigationTop, w: navWidth },
@@ -2520,9 +2566,11 @@ export function createGameUI(
           ...(readings ? [readings, bar] : []),
           ...(docked ? [docked] : []),
           ...(showCombat ? [weapon] : []),
+          ...(weaponHint ? [weaponHint] : []),
           ...(lock ? [airlock] : []),
           ...(payload ? [payload] : []),
           ...(destinationPanel ? [destinationPanel] : []),
+          ...(offerPanel ? [offerPanel] : []),
           ...(berthPanel ? [berthPanel] : []),
           ...(questPanel ? [questPanel] : []),
         ]

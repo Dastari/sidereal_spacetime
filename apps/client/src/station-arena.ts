@@ -102,6 +102,21 @@ export function watchNotice(drones: Iterable<{ notice: string }>) {
   return undefined;
 }
 
+/** What the hit message calls a drone. Guards of a station wear its colours. */
+export function droneName(
+  drones: Iterable<{ id: string; droneType: string; paint: string }> = [],
+  id: string,
+) {
+  for (const drone of drones)
+    if (drone.id === id)
+      return drone.paint
+        ? "Sentry drone"
+        : Object.hasOwn(DRONES, drone.droneType)
+          ? `${DRONES[drone.droneType as DroneType].name} drone`
+          : "Drone";
+  return "Drone";
+}
+
 type WatchRows = Pick<
   DbConnection["db"],
   "ownStationNotices" | "visibleBrokenCameras" | "visibleWatchingCameras"
