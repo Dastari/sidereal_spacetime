@@ -211,7 +211,12 @@ describe("on a spacewalk the camera looks down on the body", () => {
   });
   test("a part drawn as many copies opens too", () => {
     const ring = box("equipment", [3, 0.4, 3], [0, 0, 0]);
-    ring.thinInstanceAdd([-9, 0, 9].map((x) => Matrix.Translation(x, 3, 0)));
+    const copies = [-9, 0, 9].flatMap((x) => [
+      ...Matrix.Translation(x, 3, 0).asArray(),
+    ]);
+    // A stand-in card knows no copies by itself.
+    engine.getCaps().instancedArrays = true;
+    ring.thinInstanceSetBuffer("matrix", new Float32Array(copies), 16);
     ring.thinInstanceRefreshBoundingInfo();
     expect(walk()).toBe(1);
   });
