@@ -409,7 +409,7 @@ test("a suit stand has one button that swaps everything", () => {
     },
   ];
   f.draw();
-  expect(f.hit("swap-outfit-rack").label).toMatch(/on the stand/);
+  expect(f.hit("store-armour-rack").label).toBe("Store armour");
   f.state.items.push({
     ...f.item,
     id: "suit",
@@ -418,8 +418,8 @@ test("a suit stand has one button that swaps everything", () => {
     ...policy.slots.find((s) => s.slotId === "uniform")!,
   });
   f.draw();
-  expect(f.hit("swap-outfit-rack").label).toBe("Swap with what I’m wearing");
-  f.hit("swap-outfit-rack").action?.();
+  expect(f.hit("equip-armour-rack").label).toBe("Equip armour");
+  f.hit("equip-armour-rack").action?.();
   expect(f.swapOutfit).toHaveBeenCalledExactlyOnceWith("rack");
 });
 

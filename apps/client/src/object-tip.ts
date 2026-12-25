@@ -14,6 +14,7 @@ import {
   type OfferedAction,
   type TargetChoice,
 } from "@sidereal/sim/object-actions";
+import type { StorageShortcut } from "@sidereal/sim/storage-shortcuts";
 import type { TractorTargetKind } from "@sidereal/sim/tractor-beam";
 import type { FixtureAction } from "./station-arena";
 
@@ -30,6 +31,14 @@ export type TipCommand =
   | { kind: "button"; shipId: string; deviceId: string }
   | { kind: "panel"; panel: string; focus?: string }
   | { kind: "container"; id: string }
+  /** What a locker, a rack or a stand does without its window. */
+  | {
+      kind: "storage";
+      containerId: string;
+      /** A rack of a station: the server fills it first. */
+      rackId?: string;
+      shortcut: Pick<StorageShortcut, "id" | "slotId">;
+    }
   | { kind: "fixture"; action: FixtureAction }
   | { kind: "door"; id: string }
   | { kind: "lift"; id: string; deck: number }
