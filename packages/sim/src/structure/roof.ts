@@ -64,6 +64,18 @@ export function roof(
       Math.max(...ys),
     ].map(Math.round) as [number, number, number, number],
     tall = volume.rooms,
+    // Keep the base prefab's main-hull box when hull tiles are edited so existing roof plates,
+    // red accent panels, sunk deck, and ship name boards stay untouched.
+    // Clamp to the cockpit roof's x-span when a slanted nose shortens the roof.
+    refBox: [number, number, number, number] =
+      tall && input.baseBox
+        ? [
+            input.baseBox[0],
+            input.baseBox[1],
+            volume.nose ? Math.min(x1, input.baseBox[2]) : input.baseBox[2],
+            input.baseBox[3],
+          ]
+        : [x0, y0, x1, y1],
     // As high as the hull itself: an engine block or a cargo bin, not a wing.
     pod = !tall && top - volume.z[0] >= 28,
     // What stands on this roof, not on a wing or on the hull above it.
@@ -74,7 +86,7 @@ export function roof(
       );
       return volume === under.sort((a, b) => b.z[1] - a.z[1])[0];
     }),
-    middle = (y0 + y1) / 2,
+    middle = (refBox[1] + refBox[3]) / 2,
     rim = tall ? RIM : 6,
     loops = new Map(
       [0, input.checks && tall ? 17 : rim].map((by, i) => [
@@ -147,7 +159,7 @@ export function roof(
           volume.nose
             ? new Set([...free].filter((k) => isWhole(k, loops.get(1)!)))
             : free,
-          [x0, y0, x1, y1],
+          refBox,
           input.front ?? false,
         )
       : new Set<string>();
@@ -165,7 +177,7 @@ export function roof(
       armoured.delete(k);
   armour(shape, input, volume, {
     free: armoured,
-    box: [x0, y0, x1, y1],
+    box: refBox,
     outline,
     seed: `${input.id}:${volume.id}`,
     tall,
@@ -211,7 +223,26 @@ export function roof(
         (by) => (by ? 0.4 : 0),
       ) as Range,
       frame = frameOf(a, b),
-      curve = curveAt(outline, i);
+      curve = curveAt(outline, i),
+      baseEdgeIdx =
+        tall && input.baseOutline
+          ? input.baseOutline.findIndex((p, k) => {
+              const q =
+                input.baseOutline![(k + 1) % input.baseOutline!.length]!;
+              return (
+                Math.abs(p[0] - a[0]) < 1e-6 &&
+                Math.abs(p[1] - a[1]) < 1e-6 &&
+                Math.abs(q[0] - b[0]) < 1e-6 &&
+                Math.abs(q[1] - b[1]) < 1e-6
+              );
+            })
+          : -1,
+      rimKey =
+        baseEdgeIdx >= 0
+          ? String(baseEdgeIdx)
+          : tall && input.baseOutline
+            ? `${a[0]},${a[1]}-${b[0]},${b[1]}`
+            : String(i);
     rimOf(
       new Pen(
         out,
@@ -230,7 +261,7 @@ export function roof(
         ) as Range,
         top,
         tall,
-        seed: `${input.id}:${volume.id}:rim:${i}`,
+        seed: `${input.id}:${volume.id}:rim:${rimKey}`,
         curve,
         flat: !!glazingOf(volume.nose, i)?.upright,
         ...(volume.rooms && { clampShort: true }),
@@ -327,17 +358,26 @@ function armour(
         );
     let low = middle - inner;
     // Where a part stands on one side only, its twin on the other side is laid alone.
-    const twin = (k: string) => {
+    const hasBase = !!input.baseBox,
+      inBox = (k: string) => {
+        if (!hasBase) return true;
+        const [x, y] = k.split(",").map(Number) as [number, number];
+        return x >= x0 && x < x1 && y >= y0 && y < y1;
+      },
+      twin = (k: string) => {
         const [x, y] = k.split(",").map(Number) as [number, number];
         return `${x},${y0 + y1 - 1 - y}`;
       },
-      even = new Set([...free].filter((k) => free.has(twin(k)))),
+      even = new Set([...free].filter((k) => inBox(k) && free.has(twin(k)))),
       odd = [...free].filter(
         (k) =>
+          inBox(k) &&
           !even.has(k) &&
           Math.abs(Number(k.split(",")[1]) + 0.5 - middle) > inner,
-      );
+      ),
+      extra = [...free].filter((k) => !inBox(k));
     if (odd.length) rects.set("odd", fill(odd, seed));
+    if (extra.length) rects.set("extra", fill(extra, `${seed}:extra`));
     // Where no deck reaches, the rows meet in the middle.
     if (!a.deck.size && (y1 - y0) % 2) low = Math.floor(low);
     bands.forEach((d, band) => {
@@ -351,7 +391,8 @@ function armour(
     if (a.deck.size) {
       // What the deck leaves free at both ends.
       const rest = [...free].filter(
-        (k) => Math.abs(Number(k.split(",")[1]) + 0.5 - middle) < inner,
+        (k) =>
+          inBox(k) && Math.abs(Number(k.split(",")[1]) + 0.5 - middle) < inner,
       );
       rects.set("end", fill(rest, seed));
     } else if ((y1 - y0) % 2) {
@@ -359,18 +400,23 @@ function armour(
       rects.set(
         "end",
         fill(
-          [...free].filter((k) => Number(k.split(",")[1]) === row),
+          [...free].filter((k) => inBox(k) && Number(k.split(",")[1]) === row),
           seed,
         ),
       );
     }
   } else rects.set("ring", fill(free, seed));
   const plates: Plate[] = [];
+  const extraPlates: Plate[] = [];
   for (const [band, list] of rects) {
     const both = /^\d/.test(band);
     list.forEach((rect, i) => {
       const at = (rect[0] + rect[2] / 2 - x0) / (x1 - x0),
         plate = paintOf(input, a, band, rect, at, i);
+      if (band === "extra") {
+        extraPlates.push({ rect, ...plate });
+        return;
+      }
       plates.push({ rect, ...plate });
       if (both)
         plates.push({
@@ -386,7 +432,7 @@ function armour(
     sunOn(shape, plates, input);
   if (!tall && !pod && input.front && !input.crystals && !isHorn(input, volume))
     wingOn(shape, plates, input);
-  for (const plate of plates)
+  for (const plate of [...plates, ...extraPlates])
     for (const rect of divideAt(a.outline, plate.rect))
       lay(shape, { ...plate, rect }, tall || pod, middle);
 }

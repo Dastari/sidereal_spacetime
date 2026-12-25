@@ -47,7 +47,15 @@ export const MINING_LIMITS = {
   cargoFullNoticeMicros: 4_000_000n,
 } as const;
 
-export type VeinAppearance = "none" | "iron" | "copper" | "ice" | "crystal";
+export type VeinAppearance =
+  | "none"
+  | "iron"
+  | "copper"
+  | "ice"
+  | "crystal"
+  | "titanium"
+  | "silica"
+  | "carbon";
 
 export interface MiningLaserMount {
   readonly mountId: string;
@@ -101,8 +109,13 @@ export function veinAppearanceForMaterial(
 ): VeinAppearance {
   switch (materialId) {
     case "iron-ore":
-    case "titanium-ore":
       return "iron";
+    case "titanium-ore":
+      return "titanium";
+    case "silica":
+      return "silica";
+    case "carbonaceous-rock":
+      return "carbon";
     case "copper-ore":
       return "copper";
     case "water-ice":

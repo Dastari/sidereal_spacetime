@@ -7,7 +7,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { setMeshRole } from "../mesh-roles";
 import { createStaticAsteroidInstances } from "./asteroid-instances";
 import type { RockGeometry } from "./asteroid-crystal";
-import { buildAsteroid } from "./asteroid-voxel";
+import { asteroidMineral, buildAsteroid } from "./asteroid-voxel";
 
 export function asteroidMaterial(scene: Scene) {
   const material = new StandardMaterial("asteroid-basalt", scene);
@@ -30,6 +30,26 @@ export function asteroidMesh(data: RockGeometry, material: StandardMaterial) {
   return mesh;
 }
 
+const SHAPES = [
+  "cratered",
+  "boulder",
+  "binary",
+  "ridge",
+  "boulder",
+  "dumbbell",
+  "cratered",
+  "ridge",
+] as const;
+/** Which of the few rocks a body is. The one a mining beam cuts is built from the same (`../mining`). */
+export function rockRecipe(body: { seed: number; appearance?: string }) {
+  const seed = Math.imul(body.seed ^ (body.seed >>> 16), 0x9e3779b1) >>> 29;
+  return {
+    seed,
+    mineral: asteroidMineral(body.appearance),
+    shape: SHAPES[seed]!,
+  };
+}
+
 // Lazy, per-scene, shared by the entire field. Even on long flights only
 // eight silhouettes x four resolutions x two looks exist. Bodies keep independent poses.
 export function createAsteroidField(
@@ -46,16 +66,8 @@ export function createAsteroidField(
     body: { id: string; seed: number; radius: number; appearance?: string },
     lod: 0 | 1 | 2,
   ) => {
-    // Public visible vein appearance (stone, iron, copper, ice, or crystal).
-    // Never projects unrolled loot or damage masks.
-    const mineral =
-      body.appearance === "ice" ||
-      body.appearance === "iron" ||
-      body.appearance === "copper" ||
-      body.appearance === "crystal"
-        ? body.appearance
-        : "none";
-    const seed = Math.imul(body.seed ^ (body.seed >>> 16), 0x9e3779b1) >>> 29;
+    // Public visible vein appearance only. Never unrolled loot or damage masks.
+    const { mineral, seed, shape } = rockRecipe(body);
     const resolution =
       lod === 2 ? 8 : lod === 1 ? 14 : body.radius < 8 ? 20 : 32;
     const key = `${mineral}-${resolution * 8 + seed}`;
@@ -68,18 +80,7 @@ export function createAsteroidField(
           seed,
           resolution,
           mineral,
-          shape: (
-            [
-              "cratered",
-              "boulder",
-              "binary",
-              "ridge",
-              "boulder",
-              "dumbbell",
-              "cratered",
-              "ridge",
-            ] as const
-          )[seed],
+          shape,
         }),
         (material ??= asteroidMaterial(scene)),
       );
