@@ -54,7 +54,7 @@ test("a stopped reload keeps whole rounds only", () => {
 });
 
 test("moved shield charge is never more than fits, and none is made or lost", () => {
-  const before = Array.from({ length: SHIELD_SECTORS }, (_, i) =>
+  const before = Array.from({ length: SHIELD_SECTORS }, (_, i): number =>
     i ? 80 : 90,
   );
   const after = shiftShieldCharge(before, 100, 0);

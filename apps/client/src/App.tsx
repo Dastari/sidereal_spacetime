@@ -6561,7 +6561,7 @@ export default function App({
         !isEditableTarget(event.target) &&
         !gui.current?.blocked()
       ) {
-        void input.reload(true);
+        void input.reload();
       }
     };
     window.addEventListener("keydown", key);
