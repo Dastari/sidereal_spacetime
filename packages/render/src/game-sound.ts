@@ -98,8 +98,9 @@ const critical = new Set<SoundCue>([
   "shield",
   "explosion",
   "airlock",
-  // These keep time with the light of a gate, so they never run faster or slower.
+  // No random pitch variation on a timed gate transition.
   "gate-charge",
+  "gate-charge-ring",
   "jump-enter",
   "jump-exit",
 ]);
@@ -252,7 +253,9 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
       volume = ctx.createGain(),
       position = ctx.createStereoPanner();
     voice.buffer = take.buffer;
-    if (!ui && !critical.has(cue)) {
+    if (cue === "gate-charge" || cue === "gate-charge-ring") {
+      if (Number.isFinite(rate) && rate > 0) voice.playbackRate.value = rate;
+    } else if (!ui && !critical.has(cue)) {
       voice.playbackRate.value =
         rate + (Math.random() - 0.5) * (cue === "step" ? 0.21 : 0.088);
     }

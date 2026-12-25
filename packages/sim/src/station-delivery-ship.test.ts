@@ -28,6 +28,17 @@ import {
   stationToWorld,
 } from "./station-docking";
 
+import { stationPosts } from "./station-posts";
+import {
+  shuttleFit,
+  shuttleGivesWay,
+  shuttlePhase,
+  shuttlePose,
+  shuttleVisits,
+} from "./station-shuttles";
+import { stationStructure } from "./station-structure";
+import { visitorNow } from "./station-visitors";
+
 const ROUTES = Object.keys(DELIVERY_ROUTES) as DeliveryRoute[];
 const none = new Set<string>();
 /** The room, or the ship at another berth, that this point of the station frame is in. */
@@ -145,5 +156,91 @@ describe("the ship of a delivery", () => {
     // No berth free: the goods stand there all the same.
     const without = deliveryCrates(plan, "supply", undefined, [30, 0, 5], [])!;
     expect(deliveryCratesAt(plan, without, 60)).toHaveLength(2);
+  });
+});
+
+describe("the shuttles of the visitors", () => {
+  const station = stationStructure(plan.id, plan.revision)!,
+    DAY = Date.UTC(2026, 11, 25),
+    visits = shuttleVisits(station, DAY, DAY + 6 * 3_600_000);
+  const turned = (a: number, b: number) =>
+    Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+  it("stand at the gate when somebody comes out of it or goes in", () => {
+    expect(visits.length).toBeGreaterThan(20);
+    const rounds = stationPosts(plan).flatMap(({ round }) => round ?? []);
+    for (const visit of visits) {
+      expect(kindOf(visit.berthId)).toBe("gate");
+      const gate = plan.berths.find(({ id }) => id === visit.berthId)!.at,
+        seen = new Set<number>(),
+        party = rounds.filter(({ party }) => visit.id.startsWith(party + "/"));
+      for (let t = 0; t < visit.staySeconds; t++) {
+        const now = visit.arrivesMs + t * 1000;
+        expect(shuttlePhase(visit, now)).toBe("docked");
+        party.forEach((round, i) => {
+          const at = visitorNow(station, round, now);
+          if (at.doing !== "walks") return;
+          if (Math.hypot(at.x - gate[0], at.y - gate[1]) < 3) seen.add(i);
+        });
+      }
+      expect(seen.size, visit.id).toBe(party.length);
+    }
+  });
+  it("come one at a time, and the same for every player whenever they look", () => {
+    const at = (ms: number) =>
+      shuttleVisits(station, ms, ms + 1000).map(({ id }) => id);
+    for (let ms = DAY; ms < DAY + 6 * 3_600_000; ms += 7000) {
+      const now = at(ms);
+      expect(now.length).toBeLessThan(2);
+      if (now[0]) expect(visits.map(({ id }) => id)).toContain(now[0]);
+    }
+  });
+  it("give way at once to whoever is given a gate, without a jump and clear of the station", () => {
+    for (const visit of visits.slice(0, 12)) {
+      expect(shuttleGivesWay(plan, visit, new Set(["N1"]))).toBe(false);
+      // One large ship fills both gates of the hall.
+      expect(shuttleGivesWay(plan, visit, new Set(["L1"]))).toBe(true);
+      expect(shuttleGivesWay(plan, visit, new Set(["L2"]))).toBe(true);
+      const doc = prefabById(visit.ship)!,
+        { hull } = shipDockProfile(
+          prefabEvaModel(doc, defaultPrefabComponentCatalog()),
+          doc.sizeClass,
+        );
+      expect(shuttleFit(plan, visit)?.collarM).toBe(6);
+      for (const left of [undefined, -45, -20, -6, 5, 30]) {
+        const pose = (t: number) =>
+          shuttlePose(
+            plan,
+            visit,
+            visit.arrivesMs + t * 1000,
+            left === undefined ? undefined : visit.arrivesMs + left * 1000,
+          );
+        let before = pose(-49.5)!;
+        for (let t = -49.5; t < 100; t += 0.25) {
+          const now = pose(t);
+          if (!now) {
+            // Far away, or it would vanish before somebody's eyes.
+            expect(before.x - 220).toBeGreaterThan(300);
+            break;
+          }
+          // Near the gate it is slow; a sharp turn is made far outside.
+          expect(Math.hypot(now.x - before.x, now.y - before.y)).toBeLessThan(
+            now.x < 400 ? 12 : 30,
+          );
+          expect(
+            turned(now.heading, before.heading),
+            `${left} at ${t}`,
+          ).toBeLessThan(0.15);
+          for (const p of hull)
+            expect(
+              blocked(stationToWorld(now, p), visit.berthId),
+              `${left} at ${t}`,
+            ).toBeUndefined();
+          before = now;
+        }
+        if (left !== undefined && left > 0)
+          expect(pose(left + 45.5), "gone").toBeUndefined();
+      }
+    }
   });
 });

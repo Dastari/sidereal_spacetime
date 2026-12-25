@@ -22,6 +22,7 @@ import type { DbConnection } from "@sidereal/net";
 import { levelProgress } from "@sidereal/sim/progression";
 import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
+import { gameAudio } from "./game-audio";
 import { createOrders } from "./station-shop-service";
 
 /** The research desk of a station in the client (#465). The server checks every request again. */
@@ -35,6 +36,7 @@ export function openResearchService(
 ) {
   const { db } = connection,
     orders = createOrders(connection, host);
+  gameAudio.prepare("console", "builder-clamp", "batch-done", "pickup");
   const mine = () => [...db.ownResearch.iter()][0];
   const jobName = (kind: string, targetId: string) =>
     kind === "study"
@@ -118,12 +120,16 @@ export function openResearchService(
   const tick = setInterval(() => mine()?.kind && host.invalidate(), 1000);
   const display = createResearchDesk(read, {
     study: (itemId) =>
-      void orders.send("The study has begun", () =>
-        connection.reducers.startStudy({ itemId, ...order() }),
+      void orders.send(
+        "The study has begun",
+        () => connection.reducers.startStudy({ itemId, ...order() }),
+        "console",
       ),
     make: (definitionId) =>
-      void orders.send("The work has begun", () =>
-        connection.reducers.startMaking({ definitionId, ...order() }),
+      void orders.send(
+        "The work has begun",
+        () => connection.reducers.startMaking({ definitionId, ...order() }),
+        "builder-clamp",
       ),
     collect() {
       const row = mine();
@@ -134,6 +140,7 @@ export function openResearchService(
           ? `You know how to make ${name} now`
           : `Collected ${name}`,
         () => connection.reducers.collectResearch(order()),
+        row.kind === "study" ? "batch-done" : "pickup",
       );
     },
     close: host.close,

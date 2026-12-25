@@ -1839,6 +1839,9 @@ function scannerFixture(id = "fed.l.bastion") {
   const local = { shipId, x: 0, y: 0, heading: 0, systemId: "home" };
   ctx.contacts = [local];
   ctx.db.contacts = [local];
+  ctx.db.shipWorldMotion.shipId = {
+    find: (id: string) => ctx.db.contacts.find((m: any) => m.shipId === id),
+  };
   ctx.db.defensePlatform = rows("shipId");
   ctx.db.factionStance = rows("key");
   ctx.db.systemBody = rows("id");

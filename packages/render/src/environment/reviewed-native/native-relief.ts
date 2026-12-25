@@ -13,7 +13,7 @@ export function reliefFrame(anchor: Vec, angle: number, aspect = 1, bend = 0) {
   const v = north.map((a, i) => a * c - east[i] * s) as Vec;
   return { n, u, v, aspect, bend, angle };
 }
-type Placement = {
+export type Placement = {
   frame: ReturnType<typeof reliefFrame>;
   scale: number;
   height: number;

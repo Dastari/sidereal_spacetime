@@ -97,15 +97,13 @@ export function shipStoreReader(
   };
 }
 
-/** "40 s", "5 min", "2 h 10 min": in steps that a player can read. */
+/** "40 s", "5 min", "1.5 h": in steps that a player can read. */
 export function roughTime(seconds: number) {
   if (seconds < 60) return `${Math.max(10, Math.round(seconds / 10) * 10)} s`;
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return `${minutes} min`;
-  const steps = Math.round(minutes / 10) * 10;
-  return steps % 60
-    ? `${Math.floor(steps / 60)} h ${steps % 60} min`
-    : `${steps / 60} h`;
+  // Short, or the line at the helm leaves no room for its bars.
+  return `${Math.round(minutes / 30) / 2} h`;
 }
 /** Until it is empty, or full while it charges. Undefined when neither comes nearer. */
 export function storeTime(
@@ -174,13 +172,43 @@ export function batteryWarnings() {
   };
 }
 
-export function batteryNotice({ low, level }: { low: boolean; level: number }) {
+function batteryNotice({ low, level }: { low: boolean; level: number }) {
   return {
     title: low ? "Batteries almost empty" : "Batteries low",
     lines: [
-      `${Math.round(level * 100)}% left and no reactor keeps up.`,
+      `${Math.round(level * 100)}% left, and no reactor fills them.`,
       "Start a reactor, or dock at a station.",
     ],
+  };
+}
+
+export const NO_POWER_NOTICE = {
+  title: "The ship has no power",
+  lines: [
+    "Doors still open. Gravity, air supply and engines are off.",
+    "Go to a reactor and hold the key shown there to start it by hand.",
+  ],
+};
+/** What to tell the player about the power of the ship: a new notice, null when the last one is
+ * over, nothing while it still holds. */
+export function powerNews() {
+  const warn = batteryWarnings();
+  let dead: string | undefined;
+  return (
+    shipId: string,
+    stores: ShipStores | undefined,
+    lights: ReturnType<typeof roomPower>,
+  ) => {
+    if (!lights) return undefined;
+    if (lights === "out") {
+      if (dead === shipId) return undefined;
+      dead = shipId;
+      return NO_POWER_NOTICE;
+    }
+    const over = dead !== undefined || !((stores?.battery?.flowW ?? 0) < 0);
+    dead = undefined;
+    const low = warn(shipId, stores?.battery);
+    return low ? batteryNotice(low) : over ? null : undefined;
   };
 }
 

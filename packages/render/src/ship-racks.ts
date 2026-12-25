@@ -1,0 +1,269 @@
+/**
+ * The guns behind the glass of a ship's gun lockers (#654), hung as in the
+ * armoury. What stands there comes from the server; an empty place is empty.
+ * All of them aboard are one mesh, and a second one for what glows.
+ */
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+import type {
+  PrefabComponentCatalog,
+  ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
+import { GUN_LOCKER_DESIGN, GUN_LOCKER_HOOKS } from "@sidereal/sim/gun-locker";
+import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
+import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
+import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import {
+  bounds,
+  joined,
+  KINDS,
+  placed,
+  rackFinishes,
+  rackThings,
+  seatInPlace,
+  type Finishes,
+  type Kind,
+  type RackModel,
+} from "./rack-display";
+import { addFarVersion, dotsPerMetre, plainerVersion } from "./screen-detail";
+import type { RackSlotLook } from "./station-armoury/goods";
+
+/** The three places in the model of the locker (`cabin.locker.gun` in cabin.py):
+ * metres to the right of its middle, over the floor and to the front. */
+const HOOK_X = [-0.2, 0, 0.2],
+  HOOK_Y = 0.575,
+  HOOK_Z = 0.03;
+/** Room for one gun behind the glass, metres: to the side, up and in. */
+const ROOM = [0.48, 1.17, 0.36] as const;
+/** The guns stand side by side and turned, the grip towards the glass: so they
+ * have nearly their true size and none goes through its neighbour. */
+const TURNED = 0.52;
+export function hung(model: RackModel): Matrix | undefined {
+  const { size } = bounds(model),
+    tall = Math.max(size.x, size.y),
+    wide = Math.min(size.x, size.y),
+    sin = Math.sin(TURNED),
+    cos = Math.cos(TURNED),
+    scale = Math.min(
+      1,
+      ROOM[0] / (wide * cos + size.z * sin),
+      ROOM[1] / tall,
+      ROOM[2] / (wide * sin + size.z * cos),
+    );
+  return seatInPlace(model, {
+    part: "all",
+    place: { hold: "upright", kind: "rack", box: [wide, tall, size.z] },
+  })
+    ?.multiply(Matrix.Scaling(scale, scale, scale))
+    .multiply(Matrix.RotationY(Math.PI - TURNED));
+}
+/** The model looks to +z; the bow of the ship is at -z and port at -x. */
+const TURN = {
+  aft: 0,
+  starboard: Math.PI / 2,
+  fore: Math.PI,
+  port: -Math.PI / 2,
+};
+/** Triangles of one gun at the usual height of the camera. */
+const FAR_TRIANGLES = 450;
+/** Below this many dots for a metre a gun is a few dots wide: none is drawn. */
+const SEEN_DOTS_PER_M = 18;
+
+interface Locker {
+  /** Its name in the drawn ship, so that a gun belongs to its locker. */
+  drawnAs: string;
+  matrix: Matrix;
+}
+/** The gun lockers of a ship by the key of their storage. */
+export function gunLockersOf(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+) {
+  const local = prefabToShipMetres(doc),
+    objects = prefabShipObjects(doc, catalog).filter(
+      (o) => o.designId === GUN_LOCKER_DESIGN,
+    );
+  return new Map(
+    prefabCargoSockets(doc, 0, catalog)
+      .filter((s) => s.designId === GUN_LOCKER_DESIGN)
+      .map(({ key, centreM: [x, y], facing }): [string, Locker] => {
+        const object = objects.find(({ min, max }) => {
+          const at = local([(min[0] + max[0]) / 2, (min[1] + max[1]) / 2]);
+          return Math.hypot(at[0] - x, at[1] - y) < 0.05;
+        });
+        return [
+          key,
+          {
+            drawnAs: object?.drawnAs ?? object?.id ?? key,
+            matrix: Matrix.RotationY(TURN[facing]).multiply(
+              Matrix.Translation(x, 0, -y),
+            ),
+          },
+        ];
+      }),
+  );
+}
+
+export function createShipRacks(
+  scene: Scene,
+  vessel: TransformNode,
+  deck: {
+    shipId: string;
+    deckId: string;
+    floor: number;
+    doc: ShipPrefabDocumentV1;
+    catalog: PrefabComponentCatalog;
+  },
+  hooks: { loaded?: (meshes: Mesh[]) => void; changed?: () => void } = {},
+) {
+  const prefix = `${deck.shipId}:${deck.deckId}:`,
+    lockers = gunLockersOf(deck.doc, deck.catalog),
+    root = new TransformNode(`ship-racks:${deck.shipId}`, scene);
+  root.parent = vessel;
+  root.position.y = deck.floor;
+  root.setEnabled(false);
+  let finishes: Finishes | undefined,
+    things: ReturnType<typeof rackThings> | undefined,
+    meshes: Mesh[] = [],
+    rows: readonly RackSlotLook[] = [],
+    shown = "",
+    disposed = false,
+    work: Promise<unknown> = Promise.resolve();
+  const plain = new Map<string, VertexData | undefined>();
+
+  /** With fewer triangles, once that is worked out. */
+  function plainOf(id: string, model: RackModel) {
+    if (plain.has(id) || !model.lit) return plain.get(id);
+    plain.set(id, undefined);
+    work = Promise.all([
+      work,
+      plainerVersion(model.lit, FAR_TRIANGLES).then((far) => {
+        if (!far || disposed) return;
+        plain.set(id, far);
+        draw();
+      }),
+    ]);
+    return undefined;
+  }
+  function draw() {
+    if (disposed) return;
+    for (const mesh of meshes) mesh.dispose();
+    meshes = [];
+    const parts: Record<Kind, { data: VertexData; object: string }[]> = {
+        lit: [],
+        glow: [],
+      },
+      far: VertexData[] = [];
+    for (const { rackId, slotId, definitionId } of rows) {
+      const locker = lockers.get(rackId.slice(prefix.length)),
+        hook = GUN_LOCKER_HOOKS.indexOf(slotId);
+      if (!locker || hook < 0) continue;
+      const model = things!.model(definitionId),
+        seat = model && hung(model);
+      if (!seat) continue;
+      const matrix = seat
+        .multiply(Matrix.Translation(HOOK_X[hook]!, HOOK_Y, HOOK_Z))
+        .multiply(locker.matrix);
+      for (const kind of KINDS)
+        if (model[kind])
+          parts[kind].push({
+            data: placed(model[kind], matrix),
+            object: locker.drawnAs,
+          });
+      if (model.lit)
+        far.push(placed(plainOf(definitionId, model) ?? model.lit, matrix));
+    }
+    for (const kind of KINDS) {
+      const list = parts[kind];
+      if (!list.length) continue;
+      const counts = list.map(({ data }) => data.indices!.length);
+      const mesh = joined(
+        scene,
+        `ship-racks:${kind}`,
+        list.map(({ data }) => data),
+        finishes![kind],
+        root,
+      );
+      // The ship turns and flies, unlike a station.
+      mesh.unfreezeWorldMatrix();
+      mesh.doNotSyncBoundingInfo = false;
+      if (kind === "lit") {
+        const [first, ...rest] = far;
+        addFarVersion(mesh, rest.length ? first!.merge(rest, true) : first!);
+      }
+      let indexStart = 0;
+      const placementRanges = list.map(({ object }, i) => {
+        const range = { object, indexStart, indexCount: counts[i]! };
+        indexStart += counts[i]!;
+        return range;
+      });
+      mesh.metadata = { ...mesh.metadata, authoredStudy: { placementRanges } };
+      meshes.push(mesh);
+    }
+    look();
+    if (meshes.length) hooks.loaded?.(meshes);
+    hooks.changed?.();
+  }
+  const middle = new Vector3();
+  let large = true;
+  /** From far away nothing of them is drawn. */
+  function look() {
+    if (!meshes.length || !scene.activeCamera) return;
+    middle.copyFrom(meshes[0]!.getBoundingInfo().boundingBox.centerWorld);
+    const now =
+      dotsPerMetre(
+        scene,
+        Vector3.Distance(middle, scene.activeCamera.globalPosition),
+      ) >
+      SEEN_DOTS_PER_M * (large ? 0.9 : 1);
+    if (meshes.some((mesh) => mesh.isEnabled(false) !== now)) {
+      for (const mesh of meshes) mesh.setEnabled(now);
+      if (large !== now) hooks.changed?.();
+    }
+    large = now;
+  }
+  const watch = scene.onBeforeActiveMeshesEvaluationObservable.add(() => {
+    if (root.isEnabled()) look();
+  });
+
+  return {
+    update(
+      next: readonly RackSlotLook[] | undefined,
+      deckId: string | undefined,
+      visible: boolean,
+    ) {
+      if (disposed) return;
+      root.setEnabled(visible && deckId === deck.deckId);
+      const mine = (next ?? []).filter(({ rackId }) =>
+          rackId.startsWith(prefix),
+        ),
+        key = mine
+          .map((r) => `${r.rackId}|${r.slotId}|${r.definitionId}`)
+          .sort()
+          .join();
+      if (key === shown) return;
+      shown = key;
+      rows = mine;
+      finishes ??= rackFinishes(scene, "ship-racks");
+      things ??= rackThings(scene, finishes, draw);
+      draw();
+    },
+    async ready() {
+      await things?.ready();
+      for (let last; last !== work;) await (last = work);
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      scene.onBeforeActiveMeshesEvaluationObservable.remove(watch);
+      things?.dispose();
+      for (const mesh of meshes) mesh.dispose();
+      finishes?.lit.dispose();
+      finishes?.glow.dispose();
+      root.dispose();
+    },
+  };
+}

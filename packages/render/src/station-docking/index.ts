@@ -46,6 +46,7 @@ import {
 import { stationChamber, stationHatches } from "@sidereal/sim/station-airlock";
 import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import {
+  enginesInMouth,
   stationChannel,
   type ShipOverChannel,
 } from "@sidereal/sim/station-channel";
@@ -639,7 +640,8 @@ function createStation(
   // The clock of each berth's phase starts when this client first sees it. A phase that was already
   // there when the station came into view counts as finished.
   const seen = new Map<string, { phase: string; since: number }>();
-  let revision: string | undefined;
+  let revision: string | undefined,
+    opened = "[]";
   function signal(state: StationDockingState) {
     const signals = laneSignals(plan, state.traffic, state.viewer);
     for (const light of lights) {
@@ -732,6 +734,24 @@ function createStation(
             !!state.floorSeen?.(light.mouth));
         glow.set(light.quad, color, seen ? level * light.gain : 0);
       }
+      // The field of a hangar opens round engines that are longer than the room (#1305).
+      // From space a ship at rest is not drawn (`shipsUnderRoof`), and its field is whole.
+      const hidden = shipsUnderRoof(state, new Set()),
+        holes = (state.deep ?? []).flatMap(({ berthId, heldId, ship }) => {
+          const berth = plan.berths.find(({ id }) => id === berthId);
+          if (berth?.kind !== "bay" || (heldId && hidden.has(heldId)))
+            return [];
+          const { at, along } = berthFrame(plan, berth);
+          return enginesInMouth(plan, berth, ship).map(
+            ({ u, upM, halfWidthM, halfHeightM }) => ({
+              at: [at[0] + along[0] * u, at[1] + along[1] * u, upM] as const,
+              half: [halfWidthM + 0.1, halfHeightM + 0.1] as const,
+            }),
+          );
+        }),
+        cut = JSON.stringify(holes);
+      if (cut !== opened) glow.open(holes);
+      opened = cut;
       glow.flush();
       const gunsSeen =
         sight !== "all" ? "none" : state.inside ? "struts" : "all";

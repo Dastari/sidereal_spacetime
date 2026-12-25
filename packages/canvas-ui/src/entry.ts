@@ -13,6 +13,7 @@ import { downloads } from "@sidereal/render/asset-downloads";
 import { uiTheme } from "@sidereal/ui/theme";
 import { createScrollArea } from "./kit/data/scroll-area";
 import { createKitGalleryWindow } from "./kit/gallery-window";
+import { createOnScreenKeyboard } from "./kit/forms/on-screen-keyboard";
 import {
   clampLines,
   drawAddSlot,
@@ -185,6 +186,7 @@ export function createCanvasEntryUI(
     label:
       "Sidereal entry. F6 focuses controls. Tab moves between controls. Enter activates the focused control.",
   });
+  createOnScreenKeyboard(ui).attach();
   let gallery: ReturnType<typeof createKitGalleryWindow> | undefined;
   if (new URLSearchParams(location.search).get("ui") === "gallery") {
     gallery = createKitGalleryWindow(ui, () => {

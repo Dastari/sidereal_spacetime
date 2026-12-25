@@ -69,6 +69,18 @@ function timetable(round: PostRound): Timetable {
 export const roundMinutes = (round: PostRound) =>
   timetable(round).legs.at(-1)!.untilMs / 60_000;
 
+/** The round of the first of a party that began last before this moment: when, how long they are on the
+ * station, and how long until the next one, ms. */
+export function roundTimes(round: PostRound, atMs: number) {
+  const { legs, periodMs, offsetMs } = timetable(round),
+    first = round.behindS * 1000 - offsetMs;
+  return {
+    startMs: first + Math.floor((atMs - first) / periodMs) * periodMs,
+    lengthMs: legs.at(-1)!.untilMs,
+    periodMs,
+  };
+}
+
 export function visitorNow(
   station: CompiledStation,
   round: PostRound,

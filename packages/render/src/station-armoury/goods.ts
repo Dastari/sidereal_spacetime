@@ -36,11 +36,20 @@ import {
   type CompiledStation,
   wingToStation,
 } from "@sidereal/sim/station-structure";
-import { createCompactMesh, pointsOf } from "../compact-geometry";
-import { canReadPackedLight } from "../packed-light";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
-import { dress, type GoodsBox } from "../station-shops/bake";
-import { loadGood } from "../station-shops/goods";
+import {
+  bounds,
+  FIGURE_SCALE,
+  joined,
+  KINDS,
+  placed,
+  rackFinishes,
+  rackThings,
+  seatInPlace,
+  type Finishes,
+  type Kind,
+  type RackModel,
+} from "../rack-display";
 import { createShopKeepers } from "../station-shops/keeper";
 import type { StationView } from "../station/station-view";
 import {
@@ -57,8 +66,7 @@ export const ARMOURY_GOODS_URL = "/assets/station/armoury-r001/goods.glb";
 /** The same things with fewer triangles, for the usual height of the camera. */
 export const ARMOURY_GOODS_FAR_URL =
   "/assets/station/armoury-far-r001/goods.glb";
-type Kind = "lit" | "glow";
-export type GoodModels = ReadonlyMap<string, Partial<Record<Kind, VertexData>>>;
+export type GoodModels = ReadonlyMap<string, RackModel>;
 
 export async function loadArmouryGoods(
   scene: Scene,
@@ -68,7 +76,7 @@ export async function loadArmouryGoods(
     pluginExtension: ".glb",
   });
   try {
-    const models = new Map<string, Partial<Record<Kind, VertexData>>>();
+    const models = new Map<string, RackModel>();
     for (const mesh of file.meshes) {
       if (!(mesh instanceof Mesh) || !mesh.getTotalVertices()) continue;
       const data = VertexData.ExtractFromMesh(mesh, true, true);
@@ -101,84 +109,6 @@ export interface StandingGood {
   good?: PlacedGood;
 }
 type PlacedGood = PlacedCrate["goods"][number];
-function bounds(model: Partial<Record<Kind, VertexData>>) {
-  const min = new Vector3(Infinity, Infinity, Infinity),
-    max = min.scale(-1),
-    point = new Vector3();
-  for (const data of [model.lit, model.glow])
-    for (let i = 0; i < (data?.positions?.length ?? 0); i += 3) {
-      Vector3.FromArrayToRef(data!.positions!, i, point);
-      min.minimizeInPlace(point);
-      max.maximizeInPlace(point);
-    }
-  return { size: max.subtract(min), middle: max.add(min).scale(0.5), min };
-}
-/** How far back a flat thing leans in a locker, for the visitor looks down;
- * less for a tall one, whose top would go under the roof of the locker. */
-function leaning(tall: number, room: number) {
-  for (let lean = 0.6; lean > 0.05; lean -= 0.1)
-    if (tall * (Math.cos(lean) + Math.sin(lean) * SLANT) <= room * 0.7)
-      return lean;
-  return 0;
-}
-/** Metres a look from the game camera drops for each metre it goes in. */
-const SLANT = 0.7;
-/** Smaller than life only when it would not fit: a thing in a case shows its
- * size. Long guns stand on end, muzzle up; small things come up to the glass,
- * or the roof of the locker hides them, and flat ones lean back. */
-function seat(
-  model: Partial<Record<Kind, VertexData>>,
-  box: GoodsBox,
-  upright: boolean,
-  /** Hangs on the board of a rack instead of leaning in a locker. */
-  hangs = false,
-) {
-  const { size, middle } = bounds(model),
-    turn = upright ? size.x > size.y : size.y > size.x && size.y > box[1],
-    [w, tall] = turn ? [size.y, size.x] : [size.x, size.y],
-    lean =
-      !upright && !hangs && size.z < tall * 0.6 ? leaning(tall, box[1]) : 0,
-    h = tall * Math.cos(lean) + size.z * Math.sin(lean),
-    d = tall * Math.sin(lean) + size.z * Math.cos(lean),
-    scale = Math.min(1, box[0] / w, box[1] / h, box[2] / d);
-  return Matrix.Translation(-middle.x, -middle.y, -middle.z)
-    .multiply(
-      Matrix.RotationZ(turn ? (upright ? Math.PI / 2 : -Math.PI / 2) : 0),
-    )
-    .multiply(Matrix.RotationX(-lean))
-    .multiply(Matrix.Scaling(scale, scale, scale))
-    .multiply(
-      Matrix.Translation(
-        0,
-        (h * scale) / 2,
-        upright || hangs ? 0 : (box[2] - d * scale) / 2,
-      ),
-    );
-}
-/** A figure fits under the lamp of its stand. */
-const FIGURE_SCALE = 0.94;
-/** Where a bay is shared, each has half of it. */
-const HALF = 0.49;
-/** How a model sits in the place of a good of the list; undefined for one that
- * was left without room. */
-function seatInPlace(
-  model: Partial<Record<Kind, VertexData>>,
-  { part, place }: Pick<PlacedGood, "part" | "place">,
-) {
-  if (part === "none") return undefined;
-  if (place.hold === "worn")
-    return Matrix.Scaling(FIGURE_SCALE, FIGURE_SCALE, FIGURE_SCALE);
-  const [w, h, d] = place.box,
-    shared = part !== "all";
-  return seat(
-    model,
-    shared ? [w * HALF, h, d] : [w, h, d],
-    place.hold === "upright",
-    place.kind === "rack",
-  ).multiply(
-    Matrix.Translation(shared ? ((part === "left" ? -1 : 1) * w) / 4 : 0, 0, 0),
-  );
-}
 /** Drones hang over their plinth as they do in the air. */
 const HOVER_M = 0.22,
   DRONE_MAX_M = 1.9;
@@ -271,43 +201,7 @@ export function armouryGoods(
 /** Floor tile size (metres) for splitting large armoury batches so off-screen parts cull. */
 const TILE_M = 16;
 
-const KINDS = ["lit", "glow"] as const;
-type Finishes = Record<Kind, PBRMaterial>;
 type Piece = Pick<StandingGood, "id" | "matrix" | "good">;
-
-function placed(data: VertexData, matrix: Matrix) {
-  const copy = new VertexData();
-  copy.positions = Float32Array.from(data.positions!);
-  copy.normals = Float32Array.from(data.normals!);
-  copy.colors = data.colors;
-  // Its own list: a good can be taken out of it.
-  copy.indices = Uint32Array.from(data.indices!);
-  return copy.transform(matrix);
-}
-function joined(
-  scene: Scene,
-  name: string,
-  parts: readonly VertexData[],
-  finish: PBRMaterial,
-  parent: TransformNode,
-) {
-  const [first, ...rest] = parts,
-    mesh = createCompactMesh(
-      name,
-      scene,
-      rest.length ? first!.merge(rest, true) : first!,
-      { light: canReadPackedLight(finish) ? "pack" : undefined },
-    );
-  // Faces turn as in the file; this scene is right-handed.
-  mesh.sideOrientation = Material.CounterClockWiseSideOrientation;
-  mesh.material = finish;
-  mesh.parent = parent;
-  dress(mesh);
-  mesh.cullingStrategy = AbstractMesh.CULLINGSTRATEGY_STANDARD;
-  mesh.freezeWorldMatrix();
-  mesh.doNotSyncBoundingInfo = true;
-  return mesh;
-}
 
 /** Stands everything in its place under the room's node: the far models at
  * once, the near ones of a part of the room when it is first seen from close. */
@@ -491,7 +385,7 @@ function drawRackChanges(
 ) {
   const racks = stationRacks(station),
     /** Things that are not in the file, once they are read. */
-    others = new Map<string, Partial<Record<Kind, VertexData>> | undefined>(),
+    others = rackThings(scene, finishes, () => draw()),
     stands = new Map<string, { worn: string; node?: TransformNode }>(),
     /** Figures whose own clothes have to go. */
     undressed = new Set<PlacedGood>();
@@ -502,32 +396,9 @@ function drawRackChanges(
     gone = false;
   const also = (some: Promise<unknown>) =>
     void (work = Promise.all([work, some]));
+  const modelOf = (definitionId: string) =>
+    models.get(lookOf.get(definitionId) ?? "") ?? others.model(definitionId);
 
-  function modelOf(definitionId: string) {
-    const known = models.get(lookOf.get(definitionId) ?? "");
-    if (known || others.has(definitionId))
-      return known ?? others.get(definitionId);
-    others.set(definitionId, undefined);
-    const d = inventoryDefinition(definitionId);
-    if (d)
-      also(
-        loadGood(scene, d, finishes, () => gone).then((good) => {
-          if (!good) return;
-          others.set(
-            definitionId,
-            Object.fromEntries(
-              good.parts.map((part) => [
-                part.name.endsWith(":glow") ? "glow" : "lit",
-                pointsOf(part),
-              ]),
-            ),
-          );
-          for (const part of good.parts) part.dispose();
-          if (!gone) draw();
-        }),
-      );
-    return undefined;
-  }
   const stand = standing(station);
 
   function dressStand(rack: StationRack, looks: ReadonlyMap<string, string>) {
@@ -628,15 +499,17 @@ function drawRackChanges(
       for (const [id, of] of looks) dressStand(racks.get(id)!, of);
     },
     modelFor: (definitionId: string) =>
-      models.get(lookOf.get(definitionId) ?? "") ?? others.get(definitionId),
+      models.get(lookOf.get(definitionId) ?? "") ?? others.known(definitionId),
     standNode: (rackId: string) => stands.get(rackId)?.node,
     undressed: () => undressed as ReadonlySet<PlacedGood>,
     /** Waits also for what the waiting brought up. */
     async ready() {
       for (let last; last !== work;) await (last = work);
+      await others.ready();
     },
     dispose() {
       gone = true;
+      others.dispose();
       for (const mesh of things) mesh.dispose();
       for (const { node } of stands.values()) node?.dispose();
     },
@@ -669,10 +542,10 @@ export function attachStationArmoury(
   const racks = stationRacks(view.station);
   const standHelper = standing(view.station);
   const modelBoundsCache = new WeakMap<
-    Partial<Record<Kind, VertexData>>,
+    RackModel,
     { min: Vector3; max: Vector3 }
   >();
-  const boxOfModel = (m: Partial<Record<Kind, VertexData>>) => {
+  const boxOfModel = (m: RackModel) => {
     let cached = modelBoundsCache.get(m);
     if (!cached) {
       const { min, size } = bounds(m);
@@ -686,7 +559,7 @@ export function attachStationArmoury(
     id: string;
     /** Its name in the file of models. */
     look?: string;
-    model?: Partial<Record<Kind, VertexData>>;
+    model?: RackModel;
     matrix?: Matrix;
     node?: TransformNode;
   }[] {
@@ -773,13 +646,7 @@ export function attachStationArmoury(
   }
   const finish = () => {
     if (finishes) return finishes;
-    const lit = new PBRMaterial("armoury-goods", scene),
-      glow = new PBRMaterial("armoury-goods-glow", scene);
-    lit.metallic = 0.25;
-    lit.roughness = 0.55;
-    setPbrLightBudget(lit, GAME_PBR_LIGHT_LIMIT);
-    glow.unlit = true;
-    return (finishes = { lit, glow });
+    return (finishes = rackFinishes(scene, "armoury-goods"));
   };
   const clear = () => {
     changes?.dispose();
