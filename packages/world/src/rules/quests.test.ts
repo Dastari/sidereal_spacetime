@@ -410,7 +410,7 @@ describe("the work of the people on Keystone", () => {
         if (step.takes) giveItems(w.as(1), "c1", [step.takes]);
         for (let n = 0; n < (step.seconds ?? 1); n++)
           inRoom(step.place.split(".")[1]!);
-      } else giveItems(w.as(1), "c1", [step]);
+      } else if (step.kind !== "until") giveItems(w.as(1), "c1", [step]);
     }
     expect(quests().find((q) => q.questId === id).state, id).toBe("ready");
     const before = credits();
