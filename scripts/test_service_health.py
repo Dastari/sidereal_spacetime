@@ -14,13 +14,15 @@ class World:
     """A database server with a clock of its own; the test says what it answers."""
 
     def __init__(self, **overrides):
-        self.now, self.answers, self.steps, self.free = 0, True, 0, 100
+        self.now, self.answers, self.steps, self.free, self.loaded = 0, True, 0, 100, 0
         self.health = Health('ping', {**DEFAULTS, **overrides}, database_url='', database='demo', disk='/',
                              clock=lambda: self.now, get=self.get, free=lambda _: self.free)
 
     def get(self, url, _timeout):
         if not self.answers:
             raise TimeoutError('timed out')
+        if '/schema' in url:
+            self.loaded += 1
         if url.endswith('/identity'):
             return IDENTITY.encode()
         return f'reducer_wasmtime_fuel_used{{db="{IDENTITY}",reducer="step_world"}} {self.steps}\n'.encode()
@@ -54,6 +56,13 @@ class HealthTests(unittest.TestCase):
 
     def test_a_world_that_still_loads_is_left_alone(self):
         self.assertIsNone(World().run(7200))
+
+    def test_a_world_is_loaded_before_the_first_player_comes(self):
+        world = World()
+        world.run(10)
+        self.assertEqual(world.loaded, 1)
+        world.run(3600, step=7)
+        self.assertEqual(world.loaded, 1, 'a world that steps is not asked again')
 
     def test_the_disk_guard_stops_early_and_starts_with_a_margin(self):
         world = World()

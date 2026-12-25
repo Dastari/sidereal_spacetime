@@ -140,7 +140,7 @@ def steps():
 
 def rows():
     text = sh('.tools/spacetime/spacetime', '--root-dir=.tools/spacetime', 'sql', '--server', f"http://127.0.0.1:{PORTS['database']}", '--no-config', '--yes',
-              DATABASE, 'SELECT COUNT(*) AS n FROM item_definition', cwd=BASE / 'database', check=False)
+              DATABASE, 'SELECT COUNT(*) AS n FROM system_body', cwd=BASE / 'database', check=False)
     return ''.join(part for part in text.stdout if part.isdigit())
 
 
@@ -217,8 +217,10 @@ def rehearse():
     time.sleep(WATCHDOG * 1.5)
     note('the new supervisors answer the watchdog', {kind: unit(kind, 'NRestarts', 'StatusText') for kind in PORTS},
          all(unit(kind, 'NRestarts')['NRestarts'] == '0' for kind in PORTS))
+    wait(lambda: steps() is not None, 30, 1)
     first = steps()
     note('the world runs without a player after a restart', f'{first} then {time.sleep(3) or steps()}', first is not None and steps() != first)
+    wait(lambda: fetch_status()[0] == 200, 30, 1)
     note('public status page', fetch_status(), fetch_status() == (200, '{"game":"up"}'))
 
     outage('both services killed at once, as on 2026-12-18', lambda: [kill(kind, signal.SIGKILL) for kind in PORTS])

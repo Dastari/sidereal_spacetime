@@ -43,8 +43,9 @@ DEFAULT_STOP_GRACE = 10
 # Readiness budget for a supervised start; the dashboard also prepares its public assets first.
 READY_TIMEOUT = {'database': 280, 'dashboard': 280}
 DEFAULT_READY_TIMEOUT = 110
-# Exit status for "already running elsewhere / port taken"; units list it in
-# RestartPreventExitStatus so a conflict fails once instead of restart-looping.
+# A service that has not answered for a minute and a half gets this long to end by itself.
+HANG_GRACE = 15
+# Exit status for "already running elsewhere / port taken"; systemd tries again after a growing pause.
 CONFLICT_EXIT = 3
 OPERATOR_IDENTITY_ENV_KEY = 'SIDEREAL_OPERATOR_IDENTITY'
 # Opens the station shops of one plan without a station to stand on (#490).
@@ -584,6 +585,8 @@ def supervise(name, command, env, url, bind, *, prepare=None, grace=None, ready_
                 fault = health.fault() if health is not None and is_ready else None
                 if full or fault:
                     reason, status = full or fault, service_health.DISK_FULL_EXIT if full else 1
+                    if fault and not health.stalled:
+                        grace = min(grace, HANG_GRACE)
                     threads = service_health.stuck_threads(child.pid) if fault else []
                     print(f'{name}: stopping, {reason}.', file=sys.stderr, flush=True)
                     break
@@ -591,7 +594,8 @@ def supervise(name, command, env, url, bind, *, prepare=None, grace=None, ready_
             time.sleep(.2 if not is_ready else .5)
         if stopping:
             notify('STOPPING=1')
-            reason = f'stop requested ({signal.Signals(stopping[0]).name})'
+            if reason == 'supervisor failed':
+                reason = f'stop requested ({signal.Signals(stopping[0]).name})'
             print(f'{name}: stopping (signal {stopping[0]}).', flush=True)
             status = 0
     finally:

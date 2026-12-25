@@ -96,11 +96,21 @@ class Health:
                 steps = world_steps(self.get(f'{self.database_url}/v1/metrics', 30).decode(), self.identity)
             except Exception:
                 return  # Not known is not the same as standing still.
+            if steps is None:
+                self.wake()
             if steps is not None and (steps != self.steps or self.stepped is None):
                 self.stepped = self.clock()
             elif steps is not None and self.clock() - self.stepped >= self.values['world_stall_seconds']:
                 self.stalled = True
             self.steps = steps
+
+    def wake(self):
+        """SpacetimeDB loads a database when somebody first asks for something in it. Without this a world
+        stands still after a restart until a player comes, and a world that cannot load goes unseen."""
+        try:
+            self.get(f'{self.database_url}/v1/database/{self.database}/schema?version=9', 60)
+        except Exception as error:
+            print(f'the world was asked to load: {type(error).__name__}: {error}', flush=True)
 
     def start(self):
         def run():
