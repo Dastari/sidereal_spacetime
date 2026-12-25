@@ -52,6 +52,13 @@ function makeSampleState(
               kitsHave: patchKits,
               patchS: 12,
               repairS: 9,
+              donors: [
+                {
+                  id: "mount:reactor-2",
+                  name: "Fusion reactor 2",
+                  condition: 0.8,
+                },
+              ],
             },
           },
         ]

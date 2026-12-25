@@ -43,6 +43,7 @@ import {
   AIR_CACHE,
   BREAK_LOCK,
   CONVOY,
+  EMERGENCY_RESTART,
   OVERCHARGE,
   UMBRELLA,
   NUMB,
@@ -87,6 +88,8 @@ import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { linePile } from "./ship-salvage-beam";
 import { stepWakes } from "./ship-wake";
+import { endEmergencyPower, shipPowerIsDead } from "./ship-power";
+import { recordLifecycleEvent } from "./lifecycle";
 import { saveShipMotion } from "./ship-place";
 import { shipPart } from "./ship-parts-kept";
 import {
@@ -361,6 +364,30 @@ const USE: Readonly<
       else ctx.db.pushedPart.insert(row);
     }
     showCue(ctx, actor.id, id, lastsMs, parts.map((p) => p.id).join(","));
+    setWait(ctx, actor.id, id, waitMs);
+    wakeShipPower(ctx.db, shipId);
+  },
+  [EMERGENCY_RESTART](ctx, actor, { id, lastsMs, waitMs }) {
+    const { shipId } = actor,
+      now = ctx.timestamp.microsSinceUnixEpoch,
+      deckId = ctx.db.constructionLocation.characterId.find(actor.id)?.deckId;
+    if (!deckId || !ownedGameShipAccess(ctx, shipId, deckId, now).useObjects)
+      fail("You may not touch the machines of this ship");
+    const { dead, canWake } = shipPowerIsDead(ctx, shipId);
+    if (!dead) fail("This ship still has power");
+    if (!canWake) fail("No reactor and no battery is left to wake");
+    ctx.db.emergencyPower.insert({
+      shipId,
+      untilMicros: now + micros(lastsMs),
+    });
+    recordLifecycleEvent(
+      ctx,
+      { objectId: shipId, objectKind: "ship", ownerId: shipId },
+      "object.updated",
+      { causationId: `emergency-power:${shipId}@${now}`, actorId: actor.id },
+      { event: "power.emergency", seconds: lastsMs / 1000 },
+    );
+    showCue(ctx, actor.id, id, lastsMs);
     setWait(ctx, actor.id, id, waitMs);
     wakeShipPower(ctx.db, shipId);
   },
@@ -948,6 +975,9 @@ export function stepAbilities(ctx: Context) {
   if (db.shieldFocus.count())
     for (const row of [...db.shieldFocus.iter()])
       if (row.untilMicros <= now) db.shieldFocus.shipId.delete(row.shipId);
+  if (db.emergencyPower.count())
+    for (const row of [...db.emergencyPower.iter()])
+      if (row.untilMicros <= now) endEmergencyPower(ctx, row.shipId);
   if (db.engineVent.count())
     for (const row of [...db.engineVent.iter()])
       if (row.untilMicros <= now) db.engineVent.shipId.delete(row.shipId);

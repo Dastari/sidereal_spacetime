@@ -1057,7 +1057,14 @@ export function stepShipPower(
     const jumpDrive = hasJumpDrive
       ? shipJumpDriveDevice(ctx.db, shipId)
       : undefined;
-    const shore = shorePowerFor(ctx.db, shipId, devices, installed, lines);
+    const shore = shorePowerFor(
+      ctx.db,
+      shipId,
+      devices,
+      installed,
+      lines,
+      jumpDrive,
+    );
     // What feeds machines and belts: reactors that run, or the berth. Never the battery alone.
     const feeding = shore
       ? [shore]
@@ -1810,6 +1817,53 @@ function shipJumpDriveDevice(
 }
 
 const SHORE_POWER_DEVICE_ID = "shore-power";
+const SHORE_POWER_DEVICE: Omit<PowerDevice, "generationW"> = {
+  id: SHORE_POWER_DEVICE_ID,
+  definition: SHORE_POWER_DEVICE_ID,
+  alive: true,
+  demandW: 0,
+  idleW: 0,
+  capacityJ: 0,
+  dischargeW: 0,
+  chargeW: 0,
+  priority: 0,
+};
+/** Whether nothing aboard gives power: no reactor runs and nothing is stored. A dead ship can wake
+ * only while a reactor or a battery is still in one piece. */
+export function shipPowerIsDead(ctx: Pick<Context, "db">, shipId: string) {
+  const instance = ctx.db.constructionInstance.id.find(shipId),
+    binding = instance && prefabBindingOf(instance);
+  if (!instance || !binding) return { dead: false, canWake: false };
+  const installed = devicesOf(ctx.db, shipId),
+    { devices } = prepareShipPowerDevices(
+      ctx.db,
+      shipId,
+      compile(ctx, { instance, binding }),
+      installed,
+      "combat",
+      false,
+      {},
+    );
+  return {
+    dead:
+      !ctx.db.shipPowerState.shipId.find(shipId)?.corePowered &&
+      installed.every((d) => !d.running && d.energyJ < 1),
+    canWake: devices.some(
+      (d) => d.alive && (d.generationW > 0 || (d.capacityJ > 0 && !d.reserve)),
+    ),
+  };
+}
+/** The time of an emergency is over, and whatever a battery got meanwhile is gone with it. */
+export function endEmergencyPower(ctx: Context, shipId: string) {
+  ctx.db.emergencyPower.shipId.delete(shipId);
+  const stores = devicesOf(ctx.db, shipId).filter((d) => d.energyJ > 0);
+  saveCharge(
+    ctx.db,
+    shipId,
+    stores.map(({ id }) => ({ id, energyJ: 0 })),
+  );
+  wakeShipPower(ctx.db, shipId);
+}
 /** While a berth holds the ship and none of its own reactors runs, the station feeds it (#1220). */
 function shorePowerFor(
   db: Db,
@@ -1817,7 +1871,19 @@ function shorePowerFor(
   devices: readonly PowerDevice[],
   installed: readonly { mountId: string; energyJ: number; running: boolean }[],
   lines?: PowerDevice,
+  jumpDrive?: PowerDevice,
 ): PowerDevice | undefined {
+  // Emergency Restart (#1465): the same feed for a few seconds, without a berth. It charges nothing.
+  if (db.emergencyPower?.count() && db.emergencyPower.shipId.find(shipId))
+    return {
+      ...SHORE_POWER_DEVICE,
+      generationW: [...devices, lines, jumpDrive].reduce(
+        (sum, d) =>
+          sum + (d?.alive ? (d.generationW > 0 ? d.idleW : d.demandW) : 0),
+        // One watt more, or the sum may miss the last device by a rounding.
+        1,
+      ),
+    };
   if (!isShipClamped(db, shipId)) return undefined;
   const state = new Map(installed.map((r) => [r.mountId, r]));
   if (
@@ -1827,18 +1893,10 @@ function shorePowerFor(
   )
     return undefined;
   return {
-    id: SHORE_POWER_DEVICE_ID,
-    definition: SHORE_POWER_DEVICE_ID,
-    alive: true,
-    demandW: 0,
-    idleW: 0,
+    ...SHORE_POWER_DEVICE,
     generationW:
       shorePowerW(devices, (id) => state.get(id)?.energyJ ?? 0) +
       (lines?.demandW ?? 0),
-    capacityJ: 0,
-    dischargeW: 0,
-    chargeW: 0,
-    priority: 0,
   };
 }
 /** The largest net of the ship: a cut cable keeps the rest without power, as always. */

@@ -2,6 +2,7 @@
 import { drawMeter } from "./kit/charts/meters";
 import { drawFactList } from "./kit/data/facts";
 import { drawButton, drawText } from "./kit/display";
+import { actionText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -19,11 +20,19 @@ export interface PartRepairInfo {
   /** Seconds that the work takes. */
   readonly patchS: number;
   readonly repairS: number;
+  /** Cannibalise: parts of the same kind that can be stripped for this one. */
+  readonly donors?: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly condition: number;
+  }[];
 }
 interface Hands {
   readonly ready: boolean;
   /** Start the work; without kits it is an emergency patch. */
   readonly work?: (targetId: string, withKits: boolean) => void;
+  /** Cannibalise: move the health of another part into this one. */
+  readonly strip?: (targetId: string, donorId: string) => void;
 }
 
 /** An emergency patch: time, no material. Returns the height used. */
@@ -64,7 +73,7 @@ export function drawPartRepair(
   ui: CanvasUI,
   r: Row,
   repair: PartRepairInfo,
-  { ready, work }: Hands,
+  { ready, work, strip }: Hands,
 ) {
   const { targetId, condition, distanceM, reachM } = repair,
     left = Math.round(condition * 100),
@@ -131,5 +140,39 @@ export function drawPartRepair(
       "It works again, at half its strength. Needs no material.",
       { ready, inReach, work },
     );
+  if (strip && repair.donors?.length) {
+    for (const donor of repair.donors) {
+      drawButton(
+        ui,
+        `strip-${donor.id}-for-${targetId}`,
+        actionText(
+          "Strip",
+          `${donor.name} · ${Math.round(donor.condition * 100)} %`,
+        ),
+        { x: r.x, y, w: Math.min(320, r.w), h: 36 },
+        () => strip(targetId, donor.id),
+        {
+          icon: "wrench",
+          disabled: !ready || !inReach,
+          reason: inReach ? undefined : "Go closer to the damage.",
+          fontSize: 14,
+        },
+      );
+      y += 42;
+    }
+    for (const line of ui.wrap(
+      "Its health moves into this part, and the stripped part is dead.",
+      r.w,
+      13,
+      "body",
+    )) {
+      drawText(ui, line.trimEnd(), r.x, y, {
+        size: 13,
+        face: "body",
+        color: palette.muted,
+      });
+      y += 18;
+    }
+  }
   return y + 8 - r.y;
 }

@@ -1,9 +1,16 @@
 /** The final skills of pilots and gunners, on the real module (#1465). */
 import { expect, test } from "vitest";
 import * as worldModule from "./index";
+import {
+  planRectToShip,
+  prefabShipObjects,
+} from "@sidereal/sim/prefab-deck-objects";
 import { lockBroken } from "./ability-state";
+import { wearComponent } from "./combat-damage";
+import { shipPrefabBinding } from "./ship-logic";
+import { wakeShipPower } from "./ship-rest";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
-import { burnerOf } from "./ship-running";
+import { burnerOf, devicesOf } from "./ship-running";
 import { sitAtHelm, skilledWorld as world } from "./skilled-world-test-support";
 
 test("Break Lock sheds locks and missiles, pushes to the side, and costs the engines", () => {
@@ -77,6 +84,92 @@ test("overcharged guns glow, fire faster and are locked, also after the pilot go
   expect(guns()).toEqual(["locked"]);
   p.seconds(8.5);
   expect(guns()).toEqual([]);
+});
+
+test("Emergency Restart wakes only a dead ship, feeds everything for ten seconds and leaves the batteries empty", () => {
+  const p = world("emergency-restart"),
+    devices = () => devicesOf(p.db, p.shipId),
+    reactors = devices().filter((d) => d.definition.includes("/reactor."));
+  p.seconds(0.2);
+  const unfed = () => {
+      const off = new Set(reactors.map((d) => d.mountId)),
+        row = p.db.shipPowerState.shipId.find(p.shipId),
+        supply = JSON.parse(row.supplyJson);
+      return Object.keys(supply).filter((m) => !off.has(m) && supply[m] < 1);
+    },
+    always = unfed();
+  expect(p.use("emergency-restart")).toBe("This ship still has power");
+  p.operator((ctx) => {
+    for (const d of devicesOf(ctx.db, p.shipId))
+      ctx.db.shipPowerDevice.id.update({ ...d, running: false, energyJ: 0 });
+    const kept = ctx.db.shipCharge.shipId.find(p.shipId);
+    ctx.db.shipCharge.shipId.update({
+      ...kept,
+      energyJ: kept.energyJ.map(() => 0),
+    });
+    wakeShipPower(ctx.db, p.shipId);
+    // Even fed, the reactors of this ship do not start again.
+    for (const { id: deviceId } of reactors)
+      ctx.db.shipDeviceSwitch.insert({
+        ...{ deviceId, shipId: p.shipId, enabled: false, revision: 1n },
+      });
+  });
+  p.seconds(0.2);
+  expect(p.db.shipPowerState.shipId.find(p.shipId).corePowered).toBe(false);
+  expect(p.use("emergency-restart")).toBe("");
+  p.seconds(0.2);
+  expect(p.db.shipPowerState.shipId.find(p.shipId).corePowered).toBe(true);
+  // Everything that had power before the ship died has it again.
+  expect(unfed()).toEqual(always);
+  p.seconds(9);
+  expect(p.db.shipPowerState.shipId.find(p.shipId).corePowered).toBe(true);
+  p.seconds(1.5);
+  expect(p.db.shipPowerState.shipId.find(p.shipId).corePowered).toBe(false);
+  expect(devices().every((d) => d.energyJ === 0)).toBe(true);
+  expect(p.use("emergency-restart")).toMatch(/again in/);
+});
+
+test("Cannibalise moves health between two parts of one kind and never makes any", () => {
+  const p = world("cannibalise"),
+    mounts = shipPrefabBinding(p.db, p.shipId)!.doc.mounts,
+    [target, donor] = mounts.filter(
+      (m, _, all) => all.filter((o) => o.component === m.component).length > 1,
+    ),
+    other = mounts.find((m) => m.component !== target!.component)!,
+    id = (m: { id: string }) => "mount:" + m.id,
+    health = (m: { id: string }) =>
+      p.db.shipComponentDamage.id.find(p.shipId + "|" + id(m)),
+    strip = (from: { id: string }) =>
+      p.call((ctx) =>
+        worldModule.stripShipPart(ctx, {
+          targetId: id(target!),
+          donorId: id(from),
+        }),
+      );
+  expect(donor!.component).toBe(target!.component);
+  const hurt = (m: { id: string }, share: number) =>
+    p.operator((ctx) => wearComponent(ctx, p.shipId, id(m), share));
+  expect(strip(donor!)).toBe("There is nothing to repair here");
+  hurt(target!, 0.7);
+  hurt(donor!, 0.6);
+  const before = health(target!).hp + health(donor!).hp;
+  p.stand(500, 500);
+  expect(strip(donor!)).toMatch(/Move within/);
+  const box = prefabShipObjects(
+      shipPrefabBinding(p.db, p.shipId)!.doc,
+      shipPrefabBinding(p.db, p.shipId)!.catalog,
+    ).find((o) => o.id === id(target!))!,
+    [low] = planRectToShip(shipPrefabBinding(p.db, p.shipId)!.doc, [
+      ...([box.min[0], box.min[1], box.max[0], box.max[1]] as const),
+    ]);
+  p.stand(low![0]!, low![1]!);
+  expect(strip(other)).toBe("Strip a part of the same kind");
+  expect(strip(donor!)).toBe("");
+  expect(health(target!).hp).toBeCloseTo(before, 6);
+  expect(health(donor!).hp).toBe(0);
+  // Nothing fell off that somebody could collect.
+  expect(p.db.shipPieceShed.count()).toBe(0n);
+  expect(strip(donor!)).toBe("That part has nothing left");
 });
 
 test("an armed pilot with Umbrella asks the nearest pilot by itself, once in a while", () => {

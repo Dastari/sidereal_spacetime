@@ -168,6 +168,7 @@ export function createShipSystemsWindow(
     repairVoxel?: (spotId: string, amount: number) => void;
     /** Start work by hand; without kits it is an emergency patch. */
     workByHand?: (targetId: string, withKits: boolean) => void;
+    stripPart?: (targetId: string, donorId: string) => void;
     repairRoute?: (routeId: string) => void;
     installFrame?: (mountId: string, deckId: string, frameKind: string) => void;
     socketPart?: (mountId: string, itemId: string) => void;
@@ -573,6 +574,7 @@ export function createShipSystemsWindow(
         drawPartRepair(ui, { ...r, y }, entry.partRepair, {
           ready,
           work: actions.workByHand,
+          strip: actions.stripPart,
         }) -
         r.y
       );

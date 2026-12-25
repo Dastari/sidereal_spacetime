@@ -187,6 +187,11 @@ export const gunOvercharge = table(
     untilMicros: t.u64(),
   },
 );
+/** Private (#1465): a dead ship that somebody woke. Until then every device gets what it asks for. */
+export const emergencyPower = table(
+  { name: "emergency_power" },
+  { shipId: t.string().primaryKey(), untilMicros: t.u64() },
+);
 /** Private (#1465): two ships whose pilots agreed to work together through a skill. */
 export const skillPact = table(
   {
