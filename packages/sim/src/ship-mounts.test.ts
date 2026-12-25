@@ -91,7 +91,7 @@ describe("ship-mounts pure rules", () => {
       catalog,
     );
     expect(tooLarge.ok).toBe(false);
-    expect(tooLarge.reason).toMatch(/exceeds frame/);
+    expect(tooLarge.reason).toMatch(/Too large/);
 
     // Turret 1-size-down: MD autocannon fits LG turret, fails MD turret.
     expect(

@@ -1650,6 +1650,8 @@ export const setSupercruise = db.reducer(
       throw new SenderError("The field is still running down");
     if (current && !current.reason)
       throw new SenderError("Disengage before changing course");
+    // Before the field takes the power of the shields.
+    if (isShipClamped(ctx.db, shipId)) throw new SenderError("Undock first");
     const motion = shipMotionOf(ctx.db, shipId);
     const admission = ctx.db.worldAdmission.characterId.find(actor.id);
     if (
