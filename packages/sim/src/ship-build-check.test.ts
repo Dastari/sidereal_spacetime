@@ -6,6 +6,7 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { prefabConstructionDocument } from "./prefab-construction";
 import { jumpDrivePlace } from "./jump-drive-place";
 import { shipBuildCatalogFor } from "./prefab-catalog";
+import { buildSystemsDesign } from "./ship-systems-design";
 import { jumpDriveBuildProblems, shipBuildProblems } from "./ship-build-check";
 
 const catalog = defaultPrefabComponentCatalog();
@@ -119,6 +120,12 @@ describe("a jump drive in the ship builder (#1203)", () => {
     expect(shipBuildProblems(built, parts)).toEqual(
       shipBuildProblems(large, catalog),
     );
+    // The tank feeds the drive through a pipe of its own under the floor.
+    expect(
+      buildSystemsDesign(built, parts.revision)
+        .routes.filter((l) => l.channel === "quantum")
+        .map((l) => [l.from, l.to]),
+    ).toEqual([["mount:tank/quantum-out", "mount:jump/quantum-in"]]);
     expect(problems(large, drive)).toEqual([
       "The jump drive needs a quantum fuel tank",
     ]);

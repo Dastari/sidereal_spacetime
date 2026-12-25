@@ -1,3 +1,8 @@
+import {
+  isJumpDrivePart,
+  QUANTUM_FUEL_CANISTER_L,
+} from "@sidereal/content/jump-parts";
+import { QUANTUM_CANISTER_ID } from "@sidereal/content/quantum-canister";
 import { gunLookText } from "@sidereal/content/gun-looks";
 import { silencerItem } from "@sidereal/content/silencers";
 import { shipCoverItem } from "@sidereal/content/ship-covers";
@@ -272,7 +277,11 @@ export function itemDescription(d: InventoryDefinition) {
   if (cover)
     return `${cover.about} For the look only. Aboard your own ship, fit it in the ship systems window.`;
   if (shipPart(d.id))
-    return `${d.role}. Too heavy to carry: it travels in the cargo containers of a ship.`;
+    return isJumpDrivePart(shipPart(d.id)!.id)
+      ? `${d.role}. Too heavy for a crate: it waits at the Freight exchange until you build it in.`
+      : `${d.role}. Too heavy to carry: it travels in the cargo containers of a ship.`;
+  if (d.id === QUANTUM_CANISTER_ID)
+    return "Pour it into the tank of a jump drive, in the ship systems window. It is used up.";
   const rating = evaRating(d.id);
   if (rating && d.equipSlot === "uniform")
     return "Wear in the uniform slot with a sealed helmet and EVA jetpack for vacuum protection.";
@@ -357,22 +366,26 @@ export function itemDetails(
             ["Contents", d.reservoir.liquidType],
           ]
         : (weaponStats(d.id, weapon) ??
-          (plain
-            ? [["Use", "Not yet usable"]]
-            : d.category
-              ? [
-                  ["Use", "Not yet usable"],
-                  ["Hold", d.twoHanded ? "Two hands" : "One hand"],
-                ]
-              : d.storage
-                ? [
-                    [
-                      "Grid capacity",
-                      d.storage.width + " × " + d.storage.height,
-                    ],
-                    ["Payload", d.storage.maxMassKg + " kg"],
-                  ]
-                : []));
+          (d.id === QUANTUM_CANISTER_ID
+            ? [["Holds", `${QUANTUM_FUEL_CANISTER_L} l of quantum fuel`]]
+            : shipPart(d.id)
+              ? [["Use", "Built into a ship"]]
+              : plain
+                ? [["Use", "Not yet usable"]]
+                : d.category
+                  ? [
+                      ["Use", "Not yet usable"],
+                      ["Hold", d.twoHanded ? "Two hands" : "One hand"],
+                    ]
+                  : d.storage
+                    ? [
+                        [
+                          "Grid capacity",
+                          d.storage.width + " × " + d.storage.height,
+                        ],
+                        ["Payload", d.storage.maxMassKg + " kg"],
+                      ]
+                    : []));
   const size = shipPartSize(d.id);
   if (size)
     values.push(

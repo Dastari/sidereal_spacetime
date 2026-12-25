@@ -122,3 +122,5 @@ export const RESIDENTS = {
 } as const;
 /** Ship parts in one visit, and pieces for the quartermasters. Up to half a shelf. */
 export const PARTS_PIECES = { scarce: 8, issue: 6 } as const;
+/** Canisters of quantum fuel that the parts ship brings beside them: little more than one jump a day. */
+export const QUANTUM_FUEL_A_DAY = 12;

@@ -9,6 +9,7 @@ import {
   DELIVERY_ROUTES,
   type DeliveryRoute,
   PARTS_PIECES,
+  QUANTUM_FUEL_A_DAY,
   RESIDENTS,
   SHOP_PRICES,
   SHOP_PURSE,
@@ -259,7 +260,14 @@ export function loadDelivery(
         kinds.includes(kind) && quantity < Math.max(1, offer.full * share),
     );
   if (route === "parts") {
-    load(below(0.5, "scarce"), PARTS_PIECES.scarce, 0.6, () => 1);
+    const isFuel = ({ offer }: Shelf) => offer.goods === "ship-fuel";
+    load(shelves.filter(isFuel), Infinity, 0, () => QUANTUM_FUEL_A_DAY);
+    load(
+      below(0.5, "scarce").filter((shelf) => !isFuel(shelf)),
+      PARTS_PIECES.scarce,
+      0.6,
+      () => 1,
+    );
     load(below(0.5, "issue"), PARTS_PIECES.issue, 0.6, () => 1);
     return lines;
   }
