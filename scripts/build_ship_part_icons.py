@@ -104,7 +104,7 @@ def bake(job):
         view = VIEW["cabin" if part.startswith("cabin.") else "away" if AWAY.match(part) else "pilot" if part == "console.navigation.sm" else "other"]
         # `picture` counts from the left side of a hand item.
         cells, long = (spec["cells"], LONG_PX) if spec["cells"] else ([1, 1], ROW_PX)
-        image = picture(part, Path(model.name), {}, cells, -108 - view, TILT, long // max(cells))
+        image = picture(part, Path(model.name), {}, cells, -108 - view, TILT, long // max(cells), clear_parts=part.startswith("warp-drive."))
     if not spec["cells"]:
         image = image.crop(image.getbbox())
     file = out / f"{part}.webp"

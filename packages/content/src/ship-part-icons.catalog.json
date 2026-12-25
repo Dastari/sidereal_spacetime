@@ -549,11 +549,11 @@
       "model": "baead2cfd39ba3594a65d1f631f19e1a57fa30cff6c2b3776268dc18c6383fc1"
     },
     "warp-drive.lg": {
-      "sha256": "eab21b62024ea225be233694eeca20d82ae14a0ab3d385694a8ff3de2b9acc31",
+      "sha256": "98c89887a92cae394d8a47e516d8af4f0a6ff91a74fd0b1f913c6fe23326f511",
       "model": "febe5f5e4e44ac2e1ddfff8cf63a15eabeeda499139a8b4092164c50082769bc"
     },
     "warp-drive.xl": {
-      "sha256": "41236fb0b46c74a754e9c92e8c026581e36257249b5dd66eea3100bcb2e6cea6",
+      "sha256": "eb6958c81048e7daef373aad9b574b8a7692968f549e1e197c25daa75f36b288",
       "model": "0867e8080d537d175e79fb8682825a6a61e5f68c790b0920092114cc45825a73"
     }
   }

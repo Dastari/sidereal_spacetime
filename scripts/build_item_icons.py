@@ -32,6 +32,8 @@ TILT = {"part_drone_frame": 42, "part_flight_controller": 40, "part_alloy_sheet"
 CLEAR = {"bilgefire"}
 # Held upright in the fist, but longer than they are tall in the bag: laid down with the top forward.
 LAID = {"baton", "flashlight", "wrench", "utility_cutter", "legend_cb1_shearline"}
+# The game draws the ball in a jump drive, which swallows all light (packages/render/src/jump-drive).
+BALL = {"name": "ball", "pbrMetallicRoughness": {"baseColorFactor": [0, 0, 0, 1]}}
 TYPES = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 # Fittings that the wearer's colours never reach (packages/render/src/crew/crew-flightline.ts).
@@ -85,11 +87,11 @@ def triangles(path):
         return rows / np.iinfo(t).max if a.get("normalized") and t != np.float32 else rows
 
     out, posed = [], {}
-    # A folding stock is folded in the file and open in the hand.
+    # A folding stock is folded in the file and open in the hand; the ball of a jump drive appears when it runs.
     for clip in g.get("animations", []):
-        for channel in clip["channels"] if clip["name"] == "deploy" else []:
+        for channel in clip["channels"]:
             i, how = channel["target"]["node"], channel["target"]["path"]
-            if g["nodes"][i]["name"] == "part.stock":
+            if (clip["name"], g["nodes"][i]["name"]) in (("deploy", "part.stock"), ("idle", "ball")):
                 posed[i] = posed.get(i, {}) | {how: read(clip["samplers"][channel["sampler"]]["output"])[-1].tolist()}
 
     def walk(i, parent):
@@ -104,7 +106,7 @@ def triangles(path):
             pos, nor = read(at["POSITION"]) @ m[:3, :3].T + m[:3, 3], read(at["NORMAL"]) @ m[:3, :3].T
             shade = read(at["COLOR_0"])[:, :3] if "COLOR_0" in at else np.ones((len(pos), 3))
             tri = read(p["indices"]).reshape(-1, 3).astype(int)
-            material = g["materials"][p["material"]]
+            material = BALL if node["name"] == "ball" else g["materials"][p["material"]]
             spans = material.get("extras", {}).get("crewPaint")
             paint = np.repeat([name for name, _ in spans], [n for _, n in spans])[tri] if spans else None
             out.append((pos[tri], nor[tri], shade[tri], material, paint))
@@ -166,7 +168,7 @@ def picture(key, path, palette, cells, turn_by=None, tilt=None, cell_px=CELL_PX,
     unit = lambda v: np.array(v) / np.linalg.norm(v)  # noqa: E731
     key_light, fill = unit([-0.45, -0.65, 0.75]), unit([0.7, -0.5, 0.1])
     for number, (q, (_, normal, shade, material, paint)) in enumerate(zip(placed, parts)):
-        slot, pbr = (re.split("[:.]", material["name"]) + [""])[1].split("@")[0], material["pbrMetallicRoughness"]
+        slot, pbr = (re.split("[:.]", material["name"]) + [""])[1].split("@")[0] or ("glass" if material["name"].startswith("glass") else ""), material["pbrMetallicRoughness"]
         base, glow = np.array(pbr.get("baseColorFactor", [1, 1, 1, 1])[:3]), np.array(material.get("emissiveFactor", [0, 0, 0]))
         named = palette.get(SLOT.get(slot, slot))
         if named:
