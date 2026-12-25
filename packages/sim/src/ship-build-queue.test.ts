@@ -191,4 +191,45 @@ describe("ship build queue timing and rules (#986)", () => {
     ).toBe(true);
     expect(waiting.stage).toMatchObject({ stage: 0, paused: true });
   });
+
+  it("keeps what is built through a pause and goes on from there", () => {
+    const whole = 30_000_000n;
+    const start = 1_000_000_000n;
+    const step = {
+      droneCount: 2,
+      droneTier: "station",
+      status: "active",
+      currentTarget: [6, 0, 2.5] as const,
+      supplyOrigin: [-4, 0, 2.5] as const,
+      stepUnits: 4,
+      stepDurationMicros: whole,
+    };
+    const before = buildDroneSceneState(
+      {
+        ...step,
+        stepStartedMicros: start,
+        stepFinishesMicros: start + whole,
+      },
+      0,
+      start + 18_000_000n,
+    ).stage!.progress;
+    expect(before).toBeGreaterThan(0.2);
+    // The authority keeps only the 12 s that are left, during the pause and after it.
+    const left = {
+      ...step,
+      stepStartedMicros: start,
+      stepFinishesMicros: start + 12_000_000n,
+    };
+    const paused = buildDroneSceneState(
+      { ...left, status: "paused_combat" },
+      0,
+      start,
+    );
+    expect(paused.stage).toMatchObject({ paused: true, underFire: true });
+    expect(paused.stage!.progress).toBeCloseTo(before, 5);
+    expect(buildDroneSceneState(left, 0, start).stage!.progress).toBeCloseTo(
+      before,
+      5,
+    );
+  });
 });
