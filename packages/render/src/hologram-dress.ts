@@ -1,107 +1,79 @@
-/**
- * Single drop-in hook for dressing hologram preview meshes across:
- *  - drone building & drone repairing (`repair-drone-view.ts`, upper unbuilt/unrepaired half), and
- *  - ship-builder placement previews (`prefab-ship/loose-pieces.ts`).
- *
- * A dedicated hologram look module (cutting height, progress, state, time) can replace the body of
- * `dressHologramMeshes` here without changing callers.
- */
+/** The hologram as the game uses it: pieces that drones build or repair (`repair-drone-view.ts`) and
+ * pieces that are placed in the ship builder (`prefab-ship/loose-pieces.ts`). */
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { Plane } from "@babylonjs/core/Maths/math.plane";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import type { Scene } from "@babylonjs/core/scene";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import {
+  createBuildHologram,
+  type HologramState as Look,
+} from "./build-hologram";
 
 export type HologramState =
-  "building" | "repairing" | "paused" | "plan" | "fits" | "blocked";
+  | "building"
+  | "repairing"
+  | "waiting"
+  | "paused"
+  | "finished"
+  | "plan"
+  | "fits"
+  | "blocked";
+const LOOK: Readonly<Record<HologramState, Look>> = {
+  building: "building",
+  repairing: "building",
+  waiting: "waiting",
+  paused: "paused",
+  finished: "finished",
+  plan: "planned",
+  fits: "building",
+  blocked: "blocked",
+};
 
 export interface HologramFrameInput {
-  /** Local-space cutting height along the ship's upward axis (metres). */
-  readonly cuttingHeight?: number;
-  /** World-space point on the cutting plane (when clipping the upper missing half). */
-  readonly cutPoint?: Vector3;
-  /** World-space upward normal of the cutting plane (hologram keeps the side >= cutPoint). */
-  readonly cutNormal?: Vector3;
-  /** Completion progress in [0, 1]. */
+  /** 0 to 1: how much of the piece is real, from the bottom up. */
   readonly progress: number;
   readonly state: HologramState;
-  /** Monotonic animation clock in milliseconds. */
   readonly timeMs: number;
+  readonly reducedMotion?: boolean;
 }
-
 export interface HologramDressInput extends HologramFrameInput {
-  readonly scene: Scene;
+  /** Its up is the up of the piece, and the piece moves with it. */
+  readonly parent: TransformNode;
   readonly meshes: readonly AbstractMesh[];
-  readonly name?: string;
+  /** The finished part shows as the piece itself. Without it there is only the projection. */
+  readonly reveal: boolean;
 }
-
 export interface HologramDressing {
-  update(frame: HologramFrameInput): void;
+  readonly bottom: number;
+  readonly top: number;
+  /** False when the light of a finished piece is gone. */
+  update(frame: HologramFrameInput): boolean;
   dispose(): void;
 }
 
-const STATE_COLOURS: Record<HologramState, readonly [number, number, number]> =
-  {
-    building: [0.24, 0.78, 1.0],
-    repairing: [0.24, 0.92, 0.78],
-    paused: [1.0, 0.68, 0.22],
-    plan: [0.28, 0.74, 1.0],
-    fits: [0.24, 0.95, 0.64],
-    blocked: [1.0, 0.3, 0.24],
-  };
-
-/**
- * Dresses `meshes` as a see-through projection of the real piece.
- * When `cutPoint` and `cutNormal` are supplied, clips to the missing upper portion above the cut.
- */
-export function dressHologramMeshes(
-  input: HologramDressInput,
-): HologramDressing {
-  const mat = new StandardMaterial(
-    `hologram-dress:${input.name ?? "piece"}`,
-    input.scene,
-  );
-  mat.backFaceCulling = false;
-  mat.needDepthPrePass = true;
-  mat.disableLighting = true;
-  mat.alpha = 0.34;
-  const clipPlane = new Plane(0, -1, 0, 0);
-  let disposed = false;
-
-  const apply = (frame: HologramFrameInput) => {
-    if (disposed) return;
-    const [r, g, b] = STATE_COLOURS[frame.state];
-    mat.emissiveColor.set(r, g, b);
-    mat.diffuseColor.set(r * 0.4, g * 0.4, b * 0.4);
-    const hideAll = frame.cutPoint !== undefined && frame.progress >= 0.995;
-    if (frame.cutPoint && frame.cutNormal) {
-      // Opposite of the solid lower-half clip: keep pixels where dot(p - cutPoint, cutNormal) >= 0.
-      clipPlane.normal.set(
-        -frame.cutNormal.x,
-        -frame.cutNormal.y,
-        -frame.cutNormal.z,
-      );
-      clipPlane.d = Vector3.Dot(frame.cutPoint, frame.cutNormal);
-      mat.clipPlane = clipPlane;
-    } else {
-      mat.clipPlane = null;
-    }
-    for (const mesh of input.meshes) {
-      if (mesh.isDisposed()) continue;
-      mesh.isVisible = !hideAll;
-      mesh.isPickable = false;
-      mesh.material = mat;
-    }
-  };
-
-  apply(input);
-
+export function dressHologramMeshes({
+  parent,
+  meshes,
+  reveal,
+  ...first
+}: HologramDressInput): HologramDressing {
+  const hologram = createBuildHologram(parent, { reveal });
+  hologram.dress(meshes);
+  const update = ({
+    progress,
+    state,
+    timeMs,
+    reducedMotion,
+  }: HologramFrameInput) =>
+    hologram.update({
+      state: LOOK[state],
+      progress,
+      time: timeMs / 1000,
+      reducedMotion,
+    });
+  update(first);
   return {
-    update: apply,
-    dispose() {
-      if (disposed) return;
-      disposed = true;
-      mat.dispose();
-    },
+    bottom: hologram.bottom,
+    top: hologram.top,
+    update,
+    dispose: hologram.dispose,
   };
 }
