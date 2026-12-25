@@ -252,7 +252,7 @@ import { drawStatusDot } from "./kit/display/badge";
 import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
-import { drawInputHint, hintWidth } from "./kit/display/input-hint";
+import { drawInputHint, hintWidth, hintWords } from "./kit/display/input-hint";
 import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
 import { drawBanner } from "./kit/overlays/toast";
 import {
@@ -302,12 +302,16 @@ import {
   selectShipWeapon,
   type ShipWeaponGroup,
   type HelmAim,
+  asksForGuns,
   shipHudContext,
   type ShipHudState,
 } from "./ship-hud";
 import { createDiagnosticsUI } from "./diagnostics";
 import type { RenderDiagnostics } from "@sidereal/render/diagnostics";
 import { contains, destinationBearing, type Rect } from "./layout";
+
+/** How long the note about the guns of the ship stands. */
+const GUNS_NOTE_S = 4;
 export { gameplayIntent, steeringOf } from "./layout";
 export {
   dialogLayout,
@@ -899,6 +903,8 @@ export function createGameUI(
   const skills = createSkillsWindow(ui, actions);
   const gainMessage = createGainMessage();
   const contextNotice = createContextNotice(ui);
+  /** Whoever wants to fire at the helm while they look at the deck reads where the guns are. */
+  let gunsNote: { until: number } | undefined;
   const progressState = () =>
     state.hasActor && state.connected && state.status === "ready"
       ? state.progress
@@ -1166,6 +1172,28 @@ export function createGameUI(
     }
     if (!menu && inventory.isOpen() && code === "KeyR")
       return inventory.rotate();
+    if (
+      !menu &&
+      !inventory.isOpen() &&
+      atHelm() &&
+      state.interior &&
+      state.shipHud?.fire
+    ) {
+      const asked = asksForGuns(
+        {
+          slot: numbered("slot", 5),
+          group: numbered("group", 6),
+          raise: on("combat"),
+        },
+        state.inventory.hotbar,
+        !!state.combat?.enabled,
+      );
+      if (asked) {
+        gunsNote = { until: performance.now() + GUNS_NOTE_S * 1000 };
+        ui.invalidate();
+        return true;
+      }
+    }
     if (
       !menu &&
       !inventory.isOpen() &&
@@ -2117,7 +2145,20 @@ export function createGameUI(
     const w = ui.width,
       h = ui.height,
       narrow = w < 700;
-    contextNotice.draw(state.contextNotice, {
+    const gunsNow =
+      gunsNote &&
+      gunsNote.until > performance.now() &&
+      atHelm() &&
+      state.interior;
+    if (!gunsNow) gunsNote = undefined;
+    const notice = gunsNow
+      ? {
+          title: "The ship's guns fire in the outside view",
+          lines: [`Look outside: ${hintWords(ui, { action: "view" })}`],
+          seconds: GUNS_NOTE_S,
+        }
+      : state.contextNotice;
+    contextNotice.draw(notice, {
       x: 12,
       y: state.seated && !state.interior ? 128 : 64,
       w: w - 24,
