@@ -9,6 +9,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import type { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
@@ -240,17 +241,7 @@ export class Batch {
   reset() {
     this.count = 0;
   }
-  /** World metres (x east, y north, z up), yaw and slope in radians. */
-  add(
-    x: number,
-    y: number,
-    z: number,
-    yaw = 0,
-    pitch = 0,
-    scale = 1,
-    stretch = scale,
-    tint?: readonly number[],
-  ) {
+  private grow() {
     if (this.count === this.capacity) {
       this.capacity *= 2;
       const matrices = new Float32Array(this.capacity * 16);
@@ -263,6 +254,23 @@ export class Batch {
       }
       this.bind();
     }
+  }
+  put(matrix: Matrix) {
+    this.grow();
+    matrix.copyToArray(this.matrices, this.count++ * 16);
+  }
+  /** World metres (x east, y north, z up), yaw and slope in radians. */
+  add(
+    x: number,
+    y: number,
+    z: number,
+    yaw = 0,
+    pitch = 0,
+    scale = 1,
+    stretch = scale,
+    tint?: readonly number[],
+  ) {
+    this.grow();
     const c = Math.cos(yaw),
       s = Math.sin(yaw),
       cp = Math.cos(pitch),

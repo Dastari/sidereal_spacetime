@@ -16,6 +16,7 @@ import {
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { loadPieceShapes, loadStock } from "../conveyor/assets";
 import { createFloorView } from "../conveyor/floor-view";
+import { batchMachines } from "../conveyor/machine-batches";
 import { createMachine } from "../conveyor/machines";
 import type { StationVessel } from "../station/vessel";
 import type { StationInspectModel } from "../station/inspect-model";
@@ -43,6 +44,7 @@ function createLine(
   root.setEnabled(false);
   let view: ReturnType<typeof createFloorView> | undefined;
   let machines: Awaited<ReturnType<typeof createMachine>>[] = [];
+  let together: ReturnType<typeof batchMachines> | undefined;
   let drawn: LiveLine["floor"] | undefined;
   let gone = false;
   void (async () => {
@@ -59,6 +61,8 @@ function createLine(
     machines = loaded;
     for (const { meshes } of machines)
       for (const mesh of meshes) onMesh(mesh, true);
+    together = batchMachines(scene, root, machines);
+    for (const mesh of together.meshes) onMesh(mesh, true);
     view = createFloorView(
       scene,
       shapes,
@@ -87,9 +91,9 @@ function createLine(
       if (drawn !== live.floor) view!.setFloor((drawn = live.floor));
       view!.update(live.ahead, seconds);
       // Moving goods never fit into the recorded picture of a scene at rest.
-      const [mark] = machines[0]?.meshes ?? [];
+      const [mark] = together!.meshes;
       if (mark) mark.metadata.snapshotRevision = seconds;
-      return machines.length + view!.stats().batches;
+      return together!.update() + view!.stats().batches;
     },
     /** The meshes of one machine, while the line is drawn. */
     machine: (id: string) =>
@@ -118,6 +122,7 @@ function createLine(
     dispose() {
       gone = true;
       view?.dispose();
+      together?.dispose();
       for (const machine of machines) machine.dispose();
       root.dispose();
     },
