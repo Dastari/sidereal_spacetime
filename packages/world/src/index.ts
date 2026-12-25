@@ -5525,6 +5525,11 @@ export const buildFactoryLine = db.reducer(
   },
   auth.gameAction(alive(factoryBuilding.buildFactoryLine), true),
 );
+/** A machine as a storage: what lies in it is there to take, and a small one is filled there. */
+export const openFactoryMachine = db.reducer(
+  { lineId: t.string(), machineId: t.string() },
+  auth.gameAction(alive(factoryLines.openFactoryMachine), true),
+);
 /** The hand slots of a small machine (#699). */
 export const loadFactoryMachine = db.reducer(
   {

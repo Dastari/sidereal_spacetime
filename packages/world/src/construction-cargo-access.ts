@@ -1,5 +1,6 @@
 import type { CargoInventoryReader } from "./scoped-inventory";
 import type { CargoCarrierReadContext } from "./construction-cargo-carriers";
+import { isMachineBox } from "@sidereal/sim/machine-box";
 import { cargoCarrierAccessPoint } from "@sidereal/sim/cargo-carrier-access";
 import {
   requireSecuredCargoAssembly,
@@ -157,6 +158,8 @@ export function cargoOutOfReach(
     accessX: number;
     accessY: number;
   }): boolean => {
+    // Any side of a machine will do, so its middle says little.
+    if (isMachineBox(root.containerId)) return false;
     // A crate on a carrier has its own access rules.
     if (ctx.db.constructionCargoAssembly.containerId.find(root.containerId))
       return false;

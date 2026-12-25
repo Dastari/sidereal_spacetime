@@ -36,6 +36,10 @@ export interface ContainerSlotSpec {
   readonly height: number;
   /** What may go here: an item needs one of these tags. Without it, anything the policy takes. */
   readonly allowedTags?: readonly string[];
+  /** What lies here, where it is one thing: "Iron ore". Else the tags say it. */
+  readonly name?: string;
+  /** Nobody puts anything here by hand. */
+  readonly takeOnly?: boolean;
   readonly allowNestedStorage?: boolean;
   readonly allowReservoir?: boolean;
 }
@@ -121,6 +125,8 @@ export function buildSuitLockerPolicy(
 
 export const WEAPON_RACK_KIND = "weapon-rack";
 export const GOODS_SHELF_KIND = "goods-shelf";
+/** The goods in a machine: a policy that changes with what it makes. */
+export const MACHINE_BOX_KIND = "machine";
 /** A stack on a shelf may be as large as the largest of the game. */
 export const SHELF_STACK = 999;
 /** One place in a row: its size in cells, and what may go there. */
@@ -180,24 +186,36 @@ export function buildWeaponRackPolicy(
 }
 const sentence = (text: string) => `${text[0]!.toUpperCase()}${text.slice(1)}`;
 /** What a place is for: "Long gun or heavy weapon". Nothing for a place that takes anything. */
-export function slotName({ allowedTags }: ContainerSlotSpec) {
+export function slotName({ name, allowedTags }: ContainerSlotSpec) {
   return (
-    allowedTags &&
-    sentence(
-      allowedTags
-        .map((tag) => ITEM_TAGS[tag]!.label.toLowerCase())
-        .join(" or "),
-    )
+    name ??
+    (allowedTags &&
+      sentence(
+        allowedTags
+          .map((tag) => ITEM_TAGS[tag]!.label.toLowerCase())
+          .join(" or "),
+      ))
   );
 }
 /** "Long guns only", or nothing for a place that takes anything. */
-export const slotRule = ({ allowedTags }: ContainerSlotSpec) =>
-  allowedTags && `${sentence(tagWords(allowedTags))} only`;
+export const slotRule = ({ allowedTags, takeOnly, name }: ContainerSlotSpec) =>
+  takeOnly
+    ? TAKE_ONLY
+    : allowedTags && `${name ?? sentence(tagWords(allowedTags))} only`;
+const TAKE_ONLY = "Things only come out here";
 /** What fits, in one sentence for the window, or nothing when everything does. */
 export function policyTakes(policy: ContainerSlotPolicy): string | undefined {
   // Eleven body slots are one thing to a player.
   if (isSuitLockerKind(policy.fixtureKind))
     return "Takes one full set of armour and clothes";
+  if (policy.fixtureKind === MACHINE_BOX_KIND) {
+    const names = [
+      ...new Set(policy.slots.flatMap((s) => (s.takeOnly ? [] : [s.name!]))),
+    ].map((name) => name.toLowerCase());
+    return names.length
+      ? `Takes ${names.join(", ").replace(/, ([^,]*)$/, " and $1")}`
+      : "Belts and pipes fill it. You can take things out";
+  }
   const tags = policy.slots.every((slot) => slot.allowedTags)
     ? policy.slots.flatMap((slot) => slot.allowedTags!)
     : policy.allowedTags;
@@ -330,6 +348,11 @@ export function validateContainerSlotPolicy(
     ) {
       throw new Error(`Slot ${slot.slotId} exceeds container grid bounds`);
     }
+    if (
+      (slot.name !== undefined && typeof slot.name !== "string") ||
+      (slot.takeOnly !== undefined && typeof slot.takeOnly !== "boolean")
+    )
+      throw new Error(`Invalid place ${slot.slotId}`);
     if (!validTags(slot.allowedTags)) {
       throw new Error(`Invalid allowedTags on slot ${slot.slotId}`);
     }
@@ -397,6 +420,15 @@ export function slotForPlacement(
       x + width <= s.x + s.width &&
       y + height <= s.y + s.height,
   );
+}
+
+/** Why nobody may put a thing down at this place, whatever it is. What lies there already may. */
+export function placeRefusal(
+  policy: ContainerSlotPolicy,
+  x: number,
+  y: number,
+) {
+  return slotForPlacement(policy, x, y, 1, 1)?.takeOnly ? TAKE_ONLY : undefined;
 }
 
 /** Check whether a pinned item definition is compatible with a specific slot under `policy`. */
@@ -597,6 +629,14 @@ export function planSlotPolicyStock(
     let firstReason: SlotPolicyViolation | undefined;
 
     for (const slot of policy.slots) {
+      if (slot.takeOnly) {
+        firstReason ??= {
+          ok: false,
+          code: "slot-incompatible",
+          message: TAKE_ONLY,
+        };
+        continue;
+      }
       const compat = checkDefinitionCompatibleWithSlot(
         policy,
         slot,
