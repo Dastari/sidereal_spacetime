@@ -459,7 +459,7 @@ class NativeGeology extends MaterialPluginBase {
         geoLight * (geoCore + 0.61 * geoSpur);
     `;
     return {
-      ...(!this.finish && { CUSTOM_FRAGMENT_BEFORE_LIGHTS: "" }),
+      ...(this.finish ? {} : { CUSTOM_FRAGMENT_BEFORE_LIGHTS: "" }),
       CUSTOM_FRAGMENT_DEFINITIONS: varying,
       CUSTOM_FRAGMENT_BEFORE_FOG: contrast,
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: crystal
