@@ -405,10 +405,11 @@ describe("the first job of a new player", () => {
     pass();
     expect(quests().map((q) => q.questId)).toEqual(["find-your-feet"]);
     expect(credits()).toBe(before);
-    expect(w.db.characterProgress.characterId.find("c1").experience).toBe(40n);
+    // Somebody who is rested gets it twice.
+    expect(w.db.characterProgress.characterId.find("c1").experience).toBe(80n);
     // It is over for good: nothing brings it back or pays it again.
     pass();
-    expect(w.db.characterProgress.characterId.find("c1").experience).toBe(40n);
+    expect(w.db.characterProgress.characterId.find("c1").experience).toBe(80n);
   });
   test("skips what is done already, and never goes back", () => {
     // Begins docked: nobody is sent to the helm to dock again.
