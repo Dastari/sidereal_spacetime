@@ -754,14 +754,14 @@ function towRows(c: DbConnection, state: Contacts): Row[] {
   const tow = c.db.visibleShipTows.shipId.find(actor.shipId);
   if (!tow)
     return [
-      heading("Tow home", "home"),
+      heading("Tow", "home"),
       note(
-        "For a ship that cannot fly any more. A tow brings it to the berths of the home system with everybody aboard. It is free and takes 3 minutes. Others can see that you wait, and it leaves if the ship is hit or fires.",
+        "For a ship that cannot fly any more or has lost its air. A tow brings it to a free berth of the nearest station with everybody aboard. It is free and takes 3 minutes. Others can see that you wait, and it leaves if the ship is hit or fires.",
       ),
       {
         kind: "action",
         id: "tow:call",
-        text: "Call a tow home",
+        text: "Call a tow",
         icon: "home",
         send: () => c.reducers.callShipTow({ call: true }),
       },
@@ -771,11 +771,11 @@ function towRows(c: DbConnection, state: Contacts): Row[] {
     Math.ceil(Number(tow.endsMicros - ship.serverTick * 50_000n) / 1e6),
   );
   return [
-    heading("Tow home", "home"),
+    heading("Tow", "home"),
     note(
       left
         ? `The tow is here in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}. Stay aboard.`
-        : "The tow is here. It waits until everybody is aboard, the ship is undocked and a place at home is free.",
+        : "The tow is here. It waits until everybody is aboard, the ship is undocked and a berth is free.",
       "normal",
     ),
     {

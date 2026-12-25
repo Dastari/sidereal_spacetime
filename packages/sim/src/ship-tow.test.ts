@@ -4,6 +4,7 @@ import { towRefusal, type TowFacts } from "./ship-tow";
 const fine: TowFacts = {
   gate: true,
   destroyed: false,
+  airless: false,
   pending: false,
   flies: true,
   switchedOff: false,

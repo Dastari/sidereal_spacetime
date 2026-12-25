@@ -10,6 +10,7 @@
     "./docking-panel": "./src/docking-panel.ts",
     "./comms-window": "./src/comms-window.ts",
     "./target-window": "./src/target-window.ts",
+    "./rescue-panel": "./src/rescue-panel.ts",
     "./shared-entry": "./src/shared-entry.ts",
     "./cursors": "./src/cursors.ts",
     "./systems-design": "./src/systems-design.ts",

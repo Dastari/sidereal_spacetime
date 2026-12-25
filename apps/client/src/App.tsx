@@ -108,6 +108,7 @@ import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { nameText } from "@sidereal/canvas-ui/kit";
 import { equipmentAppearance } from "./inventory";
+import { RESCUE_LOOK, rescueState } from "./rescue";
 import {
   createAbilityClock,
   lineOffer,
@@ -1928,6 +1929,14 @@ export default function App({
     [cosmetics, evaSuitRow?.helmetSealed],
   );
   shopLook.current = { look: cosmetics, reducedMotion };
+  // A rescue suit covers what one wears. Others see it so too (`crew-presentation`).
+  const rescueLook =
+    c &&
+    actor &&
+    !evaBody &&
+    [...c.db.ownRescueSuit.iter()].some((row) => row.shipId === actor.shipId)
+      ? RESCUE_LOOK
+      : undefined;
   function saveAppearance(patch: CrewAppearance) {
     const writeEpoch = connectionEpoch.current;
     // Serialize local clicks; authority still rejects stale revisions from other tabs.
@@ -3181,8 +3190,17 @@ export default function App({
     // The server respawns the dead aboard their own ship (owned access), else in place.
     vitals: ownVitals && {
       ...ownVitals,
-      respawnAboard: gameShipAccess ? ship?.name : undefined,
+      // On a station it is the medical room there.
+      respawnAt: stationHere
+        ? `on ${nameText(stationHere.name)}`
+        : gameShipAccess && ship
+          ? `aboard ${nameText(ship.name)}`
+          : undefined,
     },
+    rescue:
+      c && ready && actor?.connected && actor.shipId && !evaBody && !stationHere
+        ? rescueState(c.db, actor.shipId, !!gameShipAccess)
+        : undefined,
     struck: ownStruck,
     shipHud: actor?.shipId
       ? {
@@ -5305,6 +5323,10 @@ export default function App({
                             : c.reducers.resumeShipBuildQueue(args)
                     ).catch((e) => setError(cargoFailure(e)));
                   },
+                  callTow: () =>
+                    void perform(() =>
+                      connection.current!.reducers.callShipTow({ call: true }),
+                    ),
                   cancelMedkit: () =>
                     void connection.current?.reducers
                       .cancelMedkitUse({})
@@ -6549,7 +6571,9 @@ export default function App({
               }),
             ),
       ...medkitInHand(
-        inventoryAppearance(inventory, wornLook),
+        rescueLook
+          ? equipmentAppearance(rescueLook, { ...wornLook, visorOpen: false })
+          : inventoryAppearance(inventory, wornLook),
         actor && medkitUsers.get(actor.id),
       ),
       // Keep the same world clock while walking on a moving deck. The
@@ -7635,7 +7659,15 @@ export default function App({
         case "combat":
           return once(() => setCombatEnabled((v) => !v));
         case "interact":
-          return once(() => void interact());
+          return once(() => {
+            const { vitals, rescue } = live.current.uiState;
+            if (vitals?.state !== "dead") return void interact();
+            // The only thing to do on the death screen.
+            if (rescue?.tow === "offer")
+              void perform(() =>
+                connection.current!.reducers.callShipTow({ call: true }),
+              );
+          });
       }
     };
     const blur = () => {
