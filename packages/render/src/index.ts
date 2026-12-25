@@ -4066,11 +4066,17 @@ async function buildWorld(
         return;
       const old = prefabView,
         // Its outside stays, and the rooms are made a step for each frame.
-        rooms = await old?.prepareRooms?.(
-          next.documentJson,
-          next.furnishingsJson,
-          () => new Promise((done) => setTimeout(done)),
-        );
+        rooms = await old
+          ?.prepareRooms?.(
+            next.documentJson,
+            next.furnishingsJson,
+            () => new Promise((done) => setTimeout(done)),
+          )
+          .catch((error) => {
+            // The player has left this ship meanwhile.
+            if (prefabView === old) throw error;
+          });
+      if (prefabView !== old) return rooms?.drop();
       if (rooms) {
         if (mine !== roomsAsked || prefabView !== old || !installedDeck)
           return rooms.drop();

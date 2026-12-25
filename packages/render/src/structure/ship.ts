@@ -46,7 +46,7 @@ import {
 import { roomLightingIndex } from "../prefab-ship/pressure-light";
 import { finishRow, ShipFinishes } from "../prefab-ship/ship-finishes";
 import { finishAlpha } from "../prefab-ship/ship-palette";
-import { drawLayers, type StructureHole } from "./draw";
+import { drawLayers, type DrawnLayers, type StructureHole } from "./draw";
 import { structureDecals } from "./marks";
 import { ShipSkin, shipSkinOptions } from "./skin";
 import { PLAIN_AT } from "./skin-map";
@@ -236,6 +236,8 @@ export function createShipStructure(
     holes?: readonly StructureHole[];
     /** `planShipStructure`, when it was built before. */
     built?: ReturnType<typeof buildStructure>;
+    /** Its layers, when they were drawn before (`drawAhead`). */
+    drawn?: DrawnLayers;
   },
 ): ShipStructureView {
   const origin = prefabOrigin(doc),
@@ -319,6 +321,8 @@ export function createShipStructure(
       };
     },
     holes,
+    false,
+    options.drawn,
   );
 
   const lamps = new Map<string, StructureLamp[]>();

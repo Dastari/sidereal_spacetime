@@ -134,7 +134,7 @@ export async function buildAuthoredTemplateView(
     /** The same ship with fewer rooms known. What did not change outside is taken from it. */
     previous?: AuthoredTemplateView;
     /** Lets frames be drawn between the longer steps. */
-    pause?: () => Promise<void>;
+    pause?: import("../steps").Pause;
   },
 ) {
   const plan = compileAuthoredTemplatePlan(doc, {
@@ -514,10 +514,15 @@ export async function buildAuthoredTemplateView(
       );
       parent.parent = root;
       parent.setEnabled(false);
+      const rest = async () => {
+        await pause?.();
+        if (parent.isDisposed() || scene.isDisposed)
+          throw Error("Authored view load cancelled");
+      };
       let loaded: Awaited<ReturnType<typeof loadAuthoredStudy>> | undefined;
       let structure: ShipStructureView | undefined;
       try {
-        await pause?.();
+        await rest();
         const required = [...new Set(instances.map((r) => r.piece))].map(
           (id) => {
             const piece = source.get(id);
@@ -650,6 +655,7 @@ export async function buildAuthoredTemplateView(
             mergeStaticSolid: tag === "flight",
             mergeDeckStatic: tag === "deck" && !review && !options.exteriorOnly,
             reuseSources: true,
+            pause,
             parent,
             transformGeometry: (row, geometry, transform, materialName) => {
               const modifier = byObject.get(row.object);
@@ -962,18 +968,30 @@ export async function buildAuthoredTemplateView(
           );
         const controls = review?.playback ?? options.playback ?? playback();
         if (layers) {
-          await pause?.();
-          const built = planned!.build();
-          await pause?.();
+          await rest();
+          const built = planned!.build(),
+            drawn =
+              pause &&
+              (await (
+                await import("../structure/draw")
+              ).drawAhead(built.layers, pause));
+          await rest();
           structure = layers.createShipStructure(
             scene,
             parent,
             doc,
             options.catalog,
             tag,
-            { theme: options.theme, controls, deck: level, decals, built },
+            {
+              theme: options.theme,
+              controls,
+              deck: level,
+              decals,
+              built,
+              drawn,
+            },
           );
-          await pause?.();
+          await rest();
         }
         if (
           !options.exteriorOnly &&
