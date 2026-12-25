@@ -448,6 +448,29 @@ function outside(p: ReturnType<typeof world>, id: string, metres: number) {
   });
   return door;
 }
+/** Open one outside door, whoever may do so. */
+function openDoor(p: ReturnType<typeof world>, doorId: string) {
+  const binding = shipPrefabBinding(p.db, p.shipId)!;
+  p.operator((ctx) => {
+    const deviceId = binding.logic!.doors.find(
+        (d) => d.doorId === doorId,
+      )!.deviceId,
+      key = `${p.shipId}/${deviceId}`,
+      row = {
+        ...{ key, shipId: p.shipId, deviceId, kind: "door" },
+        instanceRevision: ctx.db.constructionInstance.id.find(p.shipId)
+          .revision,
+        stateJson: JSON.stringify({
+          ...logicDeviceState(ctx.db, binding, deviceId)!,
+          open: true,
+        }),
+        updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+      };
+    if (ctx.db.shipLogicState.key.find(key))
+      ctx.db.shipLogicState.key.update(row);
+    else ctx.db.shipLogicState.insert(row);
+  });
+}
 const offerIn = (rows: any[], ability: string) =>
   rows.find((row) => row.ability === ability && row.name);
 
@@ -474,7 +497,6 @@ test("Throw a Line reels a person outside to the open door, once they take it", 
   const p = world("deep-breath", "throw-line"),
     friend = p.friend("Drifter", 1),
     door = outside(p, friend, 25),
-    binding = shipPrefabBinding(p.db, p.shipId)!,
     take = () =>
       p.callAs(friend, (ctx) =>
         worldModule.acceptLineOffer(ctx, { characterId: p.me }),
@@ -489,25 +511,7 @@ test("Throw a Line reels a person outside to the open door, once they take it", 
     };
   p.stand(...door.inside);
   expect(p.use("throw-line")).toBe("Stand at an open airlock of a ship");
-  p.operator((ctx) => {
-    const deviceId = binding.logic!.doors.find(
-        (d) => d.doorId === door.id,
-      )!.deviceId,
-      key = `${p.shipId}/${deviceId}`,
-      row = {
-        ...{ key, shipId: p.shipId, deviceId, kind: "door" },
-        instanceRevision: ctx.db.constructionInstance.id.find(p.shipId)
-          .revision,
-        stateJson: JSON.stringify({
-          ...logicDeviceState(ctx.db, binding, deviceId)!,
-          open: true,
-        }),
-        updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-      };
-    if (ctx.db.shipLogicState.key.find(key))
-      ctx.db.shipLogicState.key.update(row);
-    else ctx.db.shipLogicState.insert(row);
-  });
+  openDoor(p, door.id);
   expect(take()).toBe("Nobody throws you a line");
   expect(p.use("throw-line")).toBe("");
   expect(
@@ -523,4 +527,38 @@ test("Throw a Line reels a person outside to the open door, once they take it", 
   // They have no right to enter this ship, so the line lets go at the door.
   expect(p.db.evaTetherLink.id.find(friend)).toBeFalsy();
   expect(apart()!).toBeLessThan(3);
+});
+
+test("A line helps the owner of the ship all the way in", () => {
+  const p = world(),
+    friend = p.friend("Thrower", 1),
+    door = outside(p, p.me, 12);
+  openDoor(p, door.id);
+  p.operator((ctx) => {
+    for (const node of ["deep-breath", "throw-line"])
+      ctx.db.characterTalent.insert({
+        key: JSON.stringify([friend, node]),
+        characterId: friend,
+        node,
+        learnedMicros: 0n,
+      });
+    saveCharacter(ctx, {
+      ...ctx.db.character.id.find(friend),
+      localX: door.inside[0],
+      localY: door.inside[1],
+    });
+  });
+  expect(
+    p.callAs(friend, (ctx) =>
+      worldModule.useAbility(ctx, { ability: "throw-line", aim: 0 }),
+    ),
+  ).toBe("");
+  expect(
+    p.call((ctx) => worldModule.acceptLineOffer(ctx, { characterId: friend })),
+  ).toBe("");
+  p.seconds(5);
+  expect(p.db.evaBody.characterId.find(p.me)).toBeFalsy();
+  expect(p.db.constructionLocation.characterId.find(p.me)?.instanceId).toBe(
+    p.shipId,
+  );
 });
