@@ -135,8 +135,8 @@ test("a computer's warship leaves guns and armour of its level, a player's ship 
       )!;
       for (const m of binding.doc.mounts)
         if (
-          prefabComponentDefinition(m.component, binding.catalog.revision)
-            ?.kind === "reactor"
+          prefabComponentDefinition(m.component, binding.catalog)?.kind ===
+          "reactor"
         )
           damageComponent(ctx, shipId, `mount:${m.id}`, 1e6, false, {
             causationId: "test",
@@ -169,9 +169,9 @@ test("a computer's warship leaves guns and armour of its level, a player's ship 
   operator((ctx) => {
     for (const pile of [...ctx.db.salvageContainer.iter()])
       ctx.db.salvageContainer.id.delete(pile.id);
-    const [part] = shipPrefabBinding(ctx.db, sentinel)!.doc.mounts.filter(
-      (m) => !m.component.startsWith("reactor."),
-    );
+    const [part] = prefabBindingOf(
+      ctx.db.constructionInstance.id.find(sentinel),
+    )!.doc.mounts.filter((m) => !m.component.startsWith("reactor."));
     expect(
       damageComponent(ctx, sentinel, `mount:${part!.id}`, 1e6, false, {
         causationId: "test",
