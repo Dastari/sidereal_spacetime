@@ -4555,6 +4555,7 @@ export const ShipCargoContainerStatus = __t.object("ShipCargoContainerStatus", {
   maxMassKg: __t.f64(),
   revision: __t.u64(),
   updatedMicros: __t.u64(),
+  sealed: __t.bool(),
 });
 export type ShipCargoContainerStatus = __Infer<typeof ShipCargoContainerStatus>;
 

@@ -1564,6 +1564,7 @@ export function ownShipCargoContainers(ctx: ReadContext) {
     maxMassKg: number;
     revision: bigint;
     updatedMicros: bigint;
+    sealed: boolean;
   }[] = [];
   let emitted = 0;
   for (const shipId of [...shipIds].sort()) {
@@ -1638,6 +1639,7 @@ export function ownShipCargoContainers(ctx: ReadContext) {
         maxMassKg: backing?.maxMassKg ?? spec.maxMassKg,
         revision: effectiveCargoRevision(ctx, c.id, c.revision),
         updatedMicros: c.updatedMicros,
+        sealed: crateSealed(ctx.db, c.id),
       });
     }
     if (emitted > 1024) break;
