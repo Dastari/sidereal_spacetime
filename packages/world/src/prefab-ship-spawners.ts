@@ -10,6 +10,7 @@
  * definition hashes with the pins; any drift throws, which rolls the whole reducer back.
  * `prefab-ship-spawners.test.ts` asserts the pins equal the current derivation.
  */
+import { furnitureName } from "@sidereal/content/furniture-names";
 import { SenderError } from "spacetimedb/server";
 import { registerPrefabShipSpawner } from "./ship-assign";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -107,7 +108,7 @@ export function registerPinnedPrefab(pin: PinnedPrefabShip) {
             ctx,
             result.shipId,
             socket.key,
-            "Storage crate",
+            furnitureName(socket.designId),
           );
       return result;
     },

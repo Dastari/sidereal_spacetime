@@ -252,7 +252,7 @@ it("refuses, and then nothing has changed at all", () => {
       ...{ id: "guest", name: "Guest", shipId: S },
     }),
   );
-  when(/Empty the WALL LOCKER first/, (ctx) =>
+  when(/Empty the GEAR LOCKER first/, (ctx) =>
     ctx.db.inventoryItemMembership.insert({
       ...{ itemId: "thing", revision: 1n, containerId: box },
       ...{ rootContainerId: box, rootCharacterId: "" },
