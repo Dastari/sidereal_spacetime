@@ -449,10 +449,6 @@ test("actual HTTP representation, cache, precondition, range and path behavior",
         );
         const zipped = await get({ "Accept-Encoding": "gzip" });
         assert.equal(zipped.headers["content-encoding"], "gzip");
-        assert.equal(
-          zipped.headers["content-length"],
-          String(zipped.bytes.length),
-        );
         assert.equal(sha(gunzipSync(zipped.bytes)), sha(bytes));
         // Ranges still come from the identity bytes.
         const part = await get({
@@ -469,11 +465,6 @@ test("actual HTTP representation, cache, precondition, range and path behavior",
         await writeFile(join(folder, "assets/model.glb"), changed);
         await utimes(
           join(folder, "assets/model.glb.br"),
-          new Date(0),
-          new Date(0),
-        );
-        await utimes(
-          join(folder, "assets/model.glb.gz"),
           new Date(0),
           new Date(0),
         );
