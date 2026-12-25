@@ -36,7 +36,10 @@ describe("kind registry", () => {
       const template = spec.template("example");
       if (kind === "item") template.id = "example";
       expect(issuesOf(validateDefinition(kind, "example", template))).toEqual(
-        [],
+        // Nothing else says what a new item is.
+        kind === "item"
+          ? ["tags: Choose at least one tag that says what this is"]
+          : [],
       );
     }
   });

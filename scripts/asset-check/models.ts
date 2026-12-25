@@ -351,7 +351,7 @@ export function modelsToCheck(
   for (const folder of [
     "ship-study/template-authored-r001",
     "ship-access/r002",
-    "wayfarer-access/r002",
+    "wayfarer-access/r003",
   ])
     for (const file of inFolder(folder))
       if (!file.endsWith("native.flight.glb"))

@@ -7,7 +7,7 @@ the piece and no items: nobody can take them. scripts/art_library/ship_furniture
 from math import cos, pi, sin, tau
 from random import Random
 
-from forms import GRAPHITE, STEEL, Vector, cut_rect, fillet, fitting, handle, inset, medmark, octagon, panel, ring, screen, slashes, strip
+from forms import GRAPHITE, STEEL, Vector, cut_rect, fillet, fitting, handle, inset, medmark, octagon, panel, ring, screen, slashes, strip, ticks
 from green import crown, limb, rosette, soil
 from habitat import bowl as pan_of_toilet
 
@@ -483,6 +483,95 @@ def _(p):
     pot_plant(p, 0.28, -0.04, 0.90, 6, 0.85, "cargo:white")
     p.light(0, 0.5, 0.7, "warm", 3, 0.2)
     p.use(0, -0.7, 0, "staff")
+
+
+@fitting("cabin.workbench", (1.0, 0.625, 1.7), "Workbench for one metre of wall: vice, lamp on an arm, tools on the wall, a motor taken apart whose core breathes", "cabin")
+def _(p):
+    w, f, b = 0.5, -0.29, 0.31
+    # Steel frame, three drawers at the left, a tool box and a coil of cable on the shelf at the right.
+    p.box("dark", (-w + 0.03, w - 0.03), (f + 0.07, b - 0.01), (0, 0.08), 0, skip="d")
+    p.box("primary", (-w, -0.02), (f + 0.02, b), (0.07, 0.83), 0.010, skip="u")
+    for z0, z1 in ((0.11, 0.38), (0.395, 0.60), (0.615, 0.805)):
+        panel(p, "secondary", -w + 0.012, z0, -0.03, z1, f + 0.02, 0.03, 0.02, 0.010, BLUE)
+        handle(p, -0.36, -0.16, z1 - 0.055, f)
+    p.box("primary", (w - 0.06, w), (f + 0.02, b), (0.0, 0.83), 0.010)
+    p.box("primary", (-0.03, w - 0.05), (b - 0.03, b), (0.07, 0.83), 0.006)
+    p.box("metal", (-0.03, w - 0.05), (f + 0.03, b - 0.02), (0.20, 0.225), 0.004, shade=0.8)
+    with p.pin("cargo:red"):
+        p.box("primary", (0.05, 0.38), (-0.20, 0.02), (0.225, 0.37), 0.012, 2)
+        p.box("primary", (0.05, 0.38), (-0.20, 0.02), (0.376, 0.42), 0.012, 2, 1.15)
+    with p.fine():
+        for x in (0.12, 0.31):
+            p.box("metal", (x - 0.018, x + 0.018), (-0.212, -0.198), (0.345, 0.40), 0.003, shade=1.3)
+        p.tube("metal", fillet([(0.14, -0.09, 0.42), (0.14, -0.09, 0.47), (0.29, -0.09, 0.47), (0.29, -0.09, 0.42)], 0.02, steps=1), 0.009, 5)
+    with p.pin("cargo:amber"):
+        for k in range(3):
+            p.lathe("primary", [(0.055, 0.225 + k * 0.03), (0.092, 0.225 + k * 0.03), (0.098, 0.24 + k * 0.03), (0.092, 0.255 + k * 0.03), (0.055, 0.255 + k * 0.03)], (0.22, 0.15), 12, sharp=0.3)
+    # Thick wooden top with a steel edge.
+    with p.pin("wood"):
+        p.box("primary", (-w, w), (f - 0.005, b), (0.83, 0.90), 0.010, 2, 1.05)
+    p.box("metal", (-w, w), (f - 0.02, f - 0.004), (0.835, 0.895), 0.004, shade=0.9)
+    # Tool wall with a white lamp under its cap.
+    p.box("primary", (-w, w), (b - 0.05, b), (0.89, 1.68), 0.010, 2)
+    p.plate("secondary", -w + 0.03, 0.94, w - 0.03, 1.58, b - 0.0515, 0.02, shade=BLUE * 1.25, steps=1)
+    p.box("accent", (-w - 0.002, w + 0.002), (b - 0.11, b + 0.002), (1.63, 1.67), 0.006)
+    with p.pin("lamp"):
+        p.box("emit_a", (-w + 0.06, w - 0.06), (b - 0.10, b - 0.065), (1.618, 1.632), 0, skip="b")
+    y = b - 0.055
+    # Four spanners from long to short, three screwdrivers, a hammer.
+    for i in range(4):
+        x, long = -0.42 + i * 0.075, 0.30 - i * 0.045
+        p.box("metal", (x - 0.012, x + 0.012), (y - 0.014, y), (1.52 - long, 1.52), 0, shade=1.5)
+        p.flat("metal", ring(0.029, 8, 0, (x, 1.52)), 0, y - 0.016, shade=1.7)
+        p.flat("metal", ring(0.022, 8, 0, (x, 1.52 - long)), 0, y - 0.016, shade=1.7)
+    for i, paint in enumerate(("cargo:red", "cargo:amber", "cargo:red")):
+        x = -0.10 + i * 0.07
+        with p.pin(paint):
+            p.box("primary", (x - 0.016, x + 0.016), (y - 0.030, y), (1.42, 1.53), 0.004)
+        p.box("metal", (x - 0.005, x + 0.005), (y - 0.018, y - 0.008), (1.26, 1.42), 0, shade=1.5)
+    with p.pin("wood"):
+        p.box("primary", (0.155, 0.18), (y - 0.026, y - 0.004), (1.22, 1.50), 0.004, shade=1.3)
+    p.box("metal", (0.115, 0.225), (y - 0.040, y), (1.49, 1.54), 0.006, shade=0.9)
+    # Bins with small parts at the right.
+    for i in range(2):
+        for j in range(2):
+            x0, z0 = 0.26 + i * 0.105, 1.24 + j * 0.15
+            with p.pin(("cargo:amber", "cargo:blue")[(i + j) % 2]):
+                p.prism("primary", [(y - 0.085, z0), (y - 0.095, z0 + 0.05), (y, z0 + 0.11), (y, z0)], x0, x0 + 0.095, "x", 0)
+    ticks(p, -0.46, 0.955, 0.92, 0.045, b - 0.053)
+    # Vice at the left front corner.
+    p.box("metal", (-0.44, -0.28), (-0.22, -0.06), (0.90, 0.945), 0.010, shade=0.7)
+    p.box("metal", (-0.43, -0.29), (-0.17, -0.11), (0.945, 1.03), 0.010, 2, 0.9)
+    p.box("metal", (-0.43, -0.29), (-0.275, -0.225), (0.955, 1.03), 0.010, 2, 0.9)
+    p.box("metal", (-0.38, -0.34), (-0.30, -0.12), (0.955, 0.99), 0.004, shade=1.2)
+    p.tube("metal", [(-0.41, -0.306, 0.972), (-0.31, -0.306, 0.972)], 0.007, 6, shade=1.4)
+    # A motor on a blue mat: housing off, windings and a core that breathes.
+    with p.pin("cargo:blue"):
+        p.cbox("primary", (-0.18, 0.24), (-0.245, 0.03), (0.90, 0.907), 0.025, 0, 1, 0.8, "d")
+    p.lathe("metal", [(0.082, 0.907), (0.088, 0.915), (0.088, 0.955), (0.074, 0.965), (0.052, 0.965)], (-0.07, -0.10), 16, shade=1.1, sharp=0.6)
+    with p.pin("cargo:amber"):
+        for k in range(8):
+            with p.at(-0.07, -0.10, 0, tau * k / 8):
+                p.box("primary", (0.044, 0.070), (-0.013, 0.013), (0.95, 0.985), 0.004, shade=1.1)
+    with p.breathe("core.1"):
+        p.lathe("emit_a", [(0.034, 0.93), (0.034, 1.0), (0.022, 1.015), (0, 1.018)], (-0.07, -0.10), 12, shade=1.0, sharp=0.4)
+    with p.pin("cargo:red"):
+        p.lathe("primary", [(0.086, 0.907), (0.090, 0.915), (0.086, 0.965), (0.05, 0.99), (0.03, 0.99)], (0.135, -0.14), 16, sharp=0.5)
+    with p.fine():
+        for k, (x, q) in enumerate(((0.05, -0.03), (0.08, 0.0), (0.11, -0.035), (0.15, -0.02))):
+            p.cylinder("metal", (x, q), 0.010, (0.907, 0.917), 6, 0, 1.6)
+        with p.at(-0.07, -0.215, 0.907, 0.35):
+            p.box("metal", (-0.07, 0.07), (-0.006, 0.006), (0, 0.007), 0, shade=1.6)
+    # Lamp on a bent arm, over the motor.
+    p.cylinder("dark", (0.40, 0.15), 0.05, (0.90, 0.92), 12, 0.004, 2)
+    p.tube("accent", fillet([(0.40, 0.15, 0.92), (0.42, 0.17, 1.12), (0.27, 0.02, 1.19)], 0.03, steps=2), 0.010, 6)
+    p.lathe("accent", [(0.018, 1.21), (0.03, 1.20), (0.062, 1.145), (0.056, 1.143), (0.02, 1.175)], (0.25, 0.0), 14, sharp=0.5)
+    with p.pin("lamp"):
+        p.lathe("emit_a", [(0.0, 1.152), (0.045, 1.152), (0.045, 1.158)], (0.25, 0.0), 12)
+    mug(p, 0.43, -0.20, 0.90, "cargo:white", 0.7)
+    back_of(p, 1.0, b, 0.16, 1.50)
+    p.light(0.1, -0.1, 1.3, "cool", 4, 0.25)
+    p.use(0, -0.7, 0, "use")
 
 
 @fitting("cabin.cold-store", (0.5, 0.625, 1.8), "Narrow cold store with a small blue screen and notes on its door", "cabin")

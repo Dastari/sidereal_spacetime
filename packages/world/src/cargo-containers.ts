@@ -34,6 +34,7 @@ import {
   type CargoTransferItemState,
   type DeckCargoGridBounds,
 } from "@sidereal/sim/cargo-containers";
+import { isMachineBox } from "@sidereal/sim/machine-box";
 import {
   canOccupyDeck,
   type DeckCollisionFrame,
@@ -57,6 +58,7 @@ import {
   placeKeptForBeam,
 } from "./cargo-in-beam";
 import { clearAim } from "./combat";
+import { beforeCrateChange } from "./factory-lines";
 import { recordItemMove } from "./lifecycle";
 import {
   markCharacterFlightDirty,
@@ -1200,6 +1202,8 @@ export function transferBetweenContainers(
   const receipt = checkCargoReceipt(ctx, actor.id, args.operationId, request);
   if (receipt.replay) return;
 
+  if (isMachineBox(args.sourceContainerId))
+    fail("Open the machine and take it out there");
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const sourceAccess = resolveContainerAccess(
     ctx,
@@ -1229,6 +1233,8 @@ export function transferBetweenContainers(
     )
   )
     fail("Place items in this container through its equipment slots");
+  // A line that fills or empties these crates counts up to now first, and goes on after.
+  beforeCrateChange(ctx, [args.sourceContainerId, args.destinationContainerId]);
 
   const sourceItem = ctx.db.inventoryItem.id.find(args.itemId);
   if (

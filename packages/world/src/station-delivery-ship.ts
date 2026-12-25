@@ -7,6 +7,7 @@
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import { SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
 import type { DeliveryRoute } from "@sidereal/content/shop-economy";
 import { parseCargo } from "@sidereal/sim/station-economy";
 import {
@@ -72,11 +73,13 @@ function send(
   );
   const loads = new Map<string, number>();
   for (const [shopId, definitionId, , count] of parseCargo(delivery.goods))
-    loads.set(
-      shopId,
-      (loads.get(shopId) ?? 0) +
-        count * (inventoryDefinition(definitionId)?.massKg ?? 0),
-    );
+    // Fuel goes through a hose and needs no crate.
+    if (definitionId !== SHIP_FUEL_ID)
+      loads.set(
+        shopId,
+        (loads.get(shopId) ?? 0) +
+          count * (inventoryDefinition(definitionId)?.massKg ?? 0),
+      );
   const crates = deliveryCrates(
     plan,
     route,

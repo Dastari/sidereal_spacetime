@@ -66,6 +66,10 @@ export function prefabStorageSocketKey(
     ship.furnishings,
   ).find((o) => PREFAB_OBJECT_PREFIX + o.id === selectedId);
   let key: string | undefined;
+  if (object?.kind === "component")
+    key = prefabCargoSockets(ship.doc, 0, ship.catalog).find(
+      (s) => s.mountId === object.sourceId,
+    )?.key;
   if (object?.kind === "furniture") {
     const [ox, oy] = prefabOrigin(ship.doc);
     const x = -((object.min[1] + object.max[1]) / 2 - oy);

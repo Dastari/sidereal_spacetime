@@ -2,6 +2,10 @@
  * The yard of a station that builds small ships for sale (#1036, #434). Pure: the server steps it once
  * an hour, and the window shows the same price that the server asks.
  */
+import {
+  CARGO_CONTAINER_SPECS,
+  type CargoContainerSizeClass,
+} from "@sidereal/content/cargo-containers";
 import type { Bill } from "@sidereal/content/industry-core";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -12,6 +16,7 @@ import {
 } from "@sidereal/content/ship-prefab";
 import {
   addBill,
+  crateMaterials,
   materialCredits,
   partMaterials,
   shipMaterials,
@@ -24,6 +29,7 @@ import {
   repairQueueSteps,
   STATION_BUILD_DRONES,
 } from "./ship-build-queue";
+import { firstCrate } from "./first-crate";
 import { takesMore, type StockedShelf } from "./station-economy";
 import { CRAFTED_SHARE } from "./station-shops";
 
@@ -31,10 +37,12 @@ export interface YardShip {
   readonly prefab: ShipPrefabDocumentV1;
   readonly lengthM: number;
   readonly beamM: number;
+  /** The empty crate on its cargo grid, part of the price. */
+  readonly crate?: CargoContainerSizeClass;
   /** Everything in it as material, one unit is one kilogram. */
   readonly bill: Readonly<Bill>;
   readonly massKg: number;
-  /** What its parts and its hull cost one by one in the shops, from full shelves. */
+  /** What its parts, its hull and its crate cost one by one in the shops, from full shelves. */
   readonly price: number;
 }
 const known = new Map<string, YardShip>();
@@ -47,13 +55,15 @@ export function yardShip(prefabId: string): YardShip | undefined {
   const catalog = defaultPrefabComponentCatalog();
   const { built, parts } = shipMaterials(prefab, catalog);
   const { lengthM, beamM } = prefabStats(prefab, catalog);
-  const bill = addBill(addBill({}, built), parts);
+  const crate = firstCrate(prefab),
+    crateBill = crate ? crateMaterials(crate) : {};
+  const bill = addBill(addBill(addBill({}, built), parts), crateBill);
   const credits = prefab.mounts.reduce(
     (sum, { component }) => sum + partPrice(shipPartItemId(component)),
-    materialCredits(built),
+    materialCredits(built) + materialCredits(crateBill),
   );
   ship = {
-    ...{ prefab, lengthM, beamM, bill },
+    ...{ prefab, lengthM, beamM, crate, bill },
     massKg: Object.values(bill).reduce((sum, n) => sum + n, 0),
     price: Math.round(credits / 10) * 10,
   };
@@ -162,12 +172,27 @@ const materials = new WeakMap<
   ShipPrefabDocumentV1,
   { all: Bill; mounts: { id: string; item: string; bill: Bill }[] }
 >();
+/** Crates cost nothing to put down, so one counts and no bigger than the one that the design came with:
+ * taking it away and putting down others never earns anything. */
+function countedCrate(
+  doc: ShipPrefabDocumentV1,
+  aboard: readonly CargoContainerSizeClass[],
+): Bill {
+  const came = firstCrate(prefabById(doc.id) ?? doc);
+  if (!came || !aboard.length) return {};
+  const kg = (size: CargoContainerSizeClass) =>
+    CARGO_CONTAINER_SPECS[size].tareMassKg;
+  const most = [...aboard].sort((a, b) => kg(b) - kg(a))[0]!;
+  return crateMaterials(kg(most) < kg(came) ? most : came);
+}
 /** As it stands there now, with every change its owner made (#1036). A part in a ship may have been
  * made by its owner, so it counts as its material, like everything that players make. */
 export function usedShip(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
   damage: Damage,
+  /** The crates on its floor, all empty. */
+  crates: readonly CargoContainerSizeClass[] = [],
 ): UsedShip {
   let known = materials.get(doc);
   if (!known) {
@@ -181,7 +206,7 @@ export function usedShip(
     };
     materials.set(doc, known);
   }
-  const bill: Bill = { ...known.all };
+  const bill = addBill({ ...known.all }, countedCrate(doc, crates));
   if (damage.voxels.length || damage.components.length) {
     const { required } = repairQueueSteps(
       doc,

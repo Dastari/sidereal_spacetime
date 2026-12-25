@@ -1,0 +1,658 @@
+{
+  "schema": "sidereal.ship-prefab.v1",
+  "revision": 1,
+  "decks": [{ "index": 0, "name": "Main deck" }],
+  "edges": [
+    {
+      "id": "d-engine",
+      "deck": 0,
+      "a": [4, -1],
+      "b": [4, 1],
+      "type": "door.sliding"
+    },
+    { "id": "w-engine", "deck": 0, "a": [4, 1], "b": [4, 3], "type": "window" },
+    {
+      "id": "d-eng-cell",
+      "deck": 0,
+      "a": [4, -3],
+      "b": [4, -2],
+      "type": "door.blast"
+    },
+    {
+      "id": "d-cell",
+      "deck": 0,
+      "a": [7, -4],
+      "b": [7, -2],
+      "type": "door.airlock"
+    },
+    {
+      "id": "personnel-inner",
+      "deck": 0,
+      "a": [8, -1],
+      "b": [10, -1],
+      "type": "door.airlock"
+    },
+    { "id": "o-hall", "deck": 0, "a": [8, -1], "b": [8, 2], "type": "open" },
+    {
+      "id": "d-wash",
+      "deck": 0,
+      "a": [8, 2],
+      "b": [9, 2],
+      "type": "door.standard"
+    },
+    {
+      "id": "d-bridge",
+      "deck": 0,
+      "a": [10, -1],
+      "b": [10, 1],
+      "type": "door.sliding"
+    },
+    {
+      "id": "w-bridge",
+      "deck": 0,
+      "a": [10, 1],
+      "b": [10, 2],
+      "type": "wall.glazed"
+    },
+    {
+      "id": "canopy-bow",
+      "deck": 0,
+      "a": [11, -4],
+      "b": [11, 4],
+      "type": "canopy"
+    }
+  ],
+  "skylights": [],
+  "id": "cw.s.patrol-plan",
+  "name": "Lantern",
+  "description": "Patrol boat of the Common Watch: a small home for two officers and one cell that opens on the lock.",
+  "faction": "Common Watch",
+  "theme": "security",
+  "sizeClass": "S",
+  "role": "Patrol",
+  "volumes": [
+    {
+      "id": "hull",
+      "kind": "hull",
+      "height": "deck",
+      "deck": 0,
+      "tiles": [
+        { "x": 11, "y": -4, "shape": "slope1", "rot": 3, "reflected": false },
+        { "x": 12, "y": -3, "shape": "slope1", "rot": 3, "reflected": false },
+        { "x": 13, "y": -2, "shape": "slope1", "rot": 3, "reflected": false },
+        { "x": 13, "y": 1, "shape": "slope1", "rot": 0, "reflected": false },
+        { "x": 12, "y": 2, "shape": "slope1", "rot": 0, "reflected": false },
+        { "x": 11, "y": 3, "shape": "slope1", "rot": 0, "reflected": false },
+        { "x": 0, "y": -4, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 0, "y": -3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 0, "y": -2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 0, "y": -1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 0, "y": 0, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 0, "y": 1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 0, "y": 2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 0, "y": 3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 1, "y": -4, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 1, "y": -3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 1, "y": -2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 1, "y": -1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 1, "y": 0, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 1, "y": 1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 1, "y": 2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 1, "y": 3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 2, "y": -4, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 2, "y": -3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 2, "y": -2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 2, "y": -1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 2, "y": 0, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 2, "y": 1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 2, "y": 2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 2, "y": 3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 3, "y": -4, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 3, "y": -3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 3, "y": -2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 3, "y": -1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 3, "y": 0, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 3, "y": 1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 3, "y": 2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 3, "y": 3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 4, "y": -4, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 4, "y": -3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 4, "y": -2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 4, "y": -1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 4, "y": 0, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 4, "y": 1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 4, "y": 2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 4, "y": 3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 5, "y": -4, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 5, "y": -3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 5, "y": -2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 5, "y": -1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 5, "y": 0, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 5, "y": 1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 5, "y": 2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 5, "y": 3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 6, "y": -4, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 6, "y": -3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 6, "y": -2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 6, "y": -1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 6, "y": 0, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 6, "y": 1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 6, "y": 2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 6, "y": 3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 7, "y": -4, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 7, "y": -3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 7, "y": -2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 7, "y": -1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 7, "y": 0, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 7, "y": 1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 7, "y": 2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 7, "y": 3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 8, "y": -4, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 8, "y": -3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 8, "y": -2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 8, "y": -1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 8, "y": 0, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 8, "y": 1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 8, "y": 2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 8, "y": 3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 9, "y": -4, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 9, "y": -3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 9, "y": -2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 9, "y": -1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 9, "y": 0, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 9, "y": 1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 9, "y": 2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 9, "y": 3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 10, "y": -4, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 10, "y": -3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 10, "y": -2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 10, "y": -1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 10, "y": 0, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 10, "y": 1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 10, "y": 2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 10, "y": 3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 11, "y": -3, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 11, "y": -2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 11, "y": -1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 11, "y": 0, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 11, "y": 1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 11, "y": 2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 12, "y": -2, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 12, "y": -1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 12, "y": 0, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 12, "y": 1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 13, "y": -1, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 13, "y": 0, "shape": "square", "rot": 0, "reflected": false }
+      ],
+      "spine": true,
+      "logo": true
+    },
+    {
+      "id": "wing-s",
+      "kind": "plate",
+      "height": "wing",
+      "deck": 0,
+      "tiles": [
+        { "x": 3, "y": -6, "shape": "slope1", "rot": 3, "reflected": false },
+        { "x": 4, "y": -5, "shape": "slope1", "rot": 3, "reflected": false },
+        { "x": 0, "y": -6, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 0, "y": -5, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 1, "y": -6, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 1, "y": -5, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 2, "y": -6, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 2, "y": -5, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 3, "y": -5, "shape": "square", "rot": 0, "reflected": false }
+      ]
+    },
+    {
+      "id": "wing-p",
+      "kind": "plate",
+      "height": "wing",
+      "deck": 0,
+      "tiles": [
+        { "x": 4, "y": 4, "shape": "slope1", "rot": 0, "reflected": false },
+        { "x": 3, "y": 5, "shape": "slope1", "rot": 0, "reflected": false },
+        { "x": 0, "y": 4, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 0, "y": 5, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 1, "y": 4, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 1, "y": 5, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 2, "y": 4, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 2, "y": 5, "shape": "square", "rot": 0, "reflected": false },
+        { "x": 3, "y": 4, "shape": "square", "rot": 0, "reflected": false }
+      ]
+    }
+  ],
+  "rooms": [
+    {
+      "id": "eng",
+      "label": "MACHINE ROOM",
+      "type": "engineering",
+      "deck": 0,
+      "rect": [0, -4, 4, 4],
+      "placedOnly": true
+    },
+    {
+      "id": "cabin",
+      "label": "CABIN",
+      "type": "quarters",
+      "deck": 0,
+      "rect": [4, -1, 8, 4],
+      "placedOnly": true
+    },
+    {
+      "id": "hall",
+      "label": "ENTRY",
+      "type": "corridor",
+      "deck": 0,
+      "rect": [8, -1, 10, 2],
+      "placedOnly": true
+    },
+    {
+      "id": "wash",
+      "label": "WASHROOM",
+      "type": "corridor",
+      "deck": 0,
+      "rect": [8, 2, 10, 4],
+      "placedOnly": true,
+      "finish": { "use": "washroom" }
+    },
+    {
+      "id": "cell",
+      "label": "CELL",
+      "type": "armory",
+      "deck": 0,
+      "rect": [4, -4, 7, -1],
+      "placedOnly": true,
+      "finish": { "lamp": "cool" }
+    },
+    {
+      "id": "lock",
+      "label": "AIRLOCK",
+      "type": "airlock",
+      "deck": 0,
+      "rect": [7, -4, 10, -1],
+      "placedOnly": true
+    },
+    {
+      "id": "bridge",
+      "label": "BRIDGE",
+      "type": "bridge",
+      "deck": 0,
+      "rect": [10, -4, 14, 4],
+      "placedOnly": true
+    }
+  ],
+  "mounts": [
+    {
+      "id": "personnel-outer",
+      "component": "airlock.exterior.md",
+      "attach": "edge",
+      "at": [9, -4],
+      "normal": "starboard"
+    },
+    {
+      "id": "main-s",
+      "component": "thrust-block.md",
+      "attach": "face",
+      "at": [0, -2],
+      "normal": "aft"
+    },
+    {
+      "id": "main-p",
+      "component": "thrust-block.md",
+      "attach": "face",
+      "at": [0, 2],
+      "normal": "aft"
+    },
+    {
+      "id": "boost",
+      "component": "thrust-block.sm",
+      "attach": "face",
+      "at": [0, 0],
+      "normal": "aft"
+    },
+    {
+      "id": "rcs-stern-s",
+      "component": "rcs.md",
+      "attach": "face",
+      "at": [0.5, -6],
+      "normal": "starboard"
+    },
+    {
+      "id": "rcs-stern-p",
+      "component": "rcs.md",
+      "attach": "face",
+      "at": [0.5, 6],
+      "normal": "port"
+    },
+    {
+      "id": "rcs-bow-s",
+      "component": "rcs.md",
+      "attach": "face",
+      "at": [10.5, -4],
+      "normal": "starboard"
+    },
+    {
+      "id": "rcs-bow-p",
+      "component": "rcs.md",
+      "attach": "face",
+      "at": [10.5, 4],
+      "normal": "port"
+    },
+    {
+      "id": "rad-a",
+      "component": "radiator.md",
+      "attach": "top",
+      "at": [0.5, 1]
+    },
+    {
+      "id": "rad-b",
+      "component": "radiator.md",
+      "attach": "top",
+      "at": [0.5, -3]
+    },
+    {
+      "id": "reactor",
+      "component": "reactor.md",
+      "attach": "interior",
+      "at": [0, 1],
+      "normal": "starboard"
+    },
+    {
+      "id": "fuel",
+      "component": "fuel-tank.md",
+      "attach": "interior",
+      "at": [0, -4],
+      "normal": "port"
+    },
+    {
+      "id": "coolant",
+      "component": "coolant-pump.md",
+      "attach": "interior",
+      "at": [2, -4],
+      "normal": "port"
+    },
+    {
+      "id": "battery",
+      "component": "battery.sm",
+      "attach": "interior",
+      "at": [0, 0],
+      "normal": "fore"
+    },
+    {
+      "id": "life",
+      "component": "life-support.sm",
+      "attach": "interior",
+      "at": [0, -1],
+      "normal": "fore"
+    },
+    {
+      "id": "bunk",
+      "component": "crew-bunk.sm",
+      "attach": "interior",
+      "at": [4, 3],
+      "normal": "starboard"
+    },
+    {
+      "id": "ammo",
+      "component": "magazine.ballistic.sm",
+      "attach": "interior",
+      "at": [3, -4],
+      "normal": "port"
+    },
+    {
+      "id": "helm",
+      "component": "console.navigation.sm",
+      "attach": "interior",
+      "at": [12, -0.5],
+      "normal": "fore"
+    },
+    {
+      "id": "core",
+      "component": "computer-core.sm",
+      "attach": "interior",
+      "at": [10, -3],
+      "normal": "fore"
+    },
+    {
+      "id": "turret",
+      "component": "autocannon.sm",
+      "attach": "top",
+      "at": [5, -1],
+      "tile": "turret"
+    },
+    {
+      "id": "guns-a",
+      "component": "autocannon.sm",
+      "attach": "top",
+      "at": [8, -1],
+      "tile": "guns"
+    },
+    {
+      "id": "guns-b",
+      "component": "autocannon.sm",
+      "attach": "top",
+      "at": [8, -1],
+      "tile": "guns"
+    },
+    {
+      "id": "sensor",
+      "component": "sensor-dish.sm",
+      "attach": "top",
+      "at": [3, 0],
+      "tile": "sensor"
+    }
+  ],
+  "fixtures": [
+    {
+      "id": "locker-a",
+      "design": "shipyard.equipment.wall-locker",
+      "at": [6.3, 3.3],
+      "facing": "starboard"
+    },
+    {
+      "id": "locker-b",
+      "design": "shipyard.equipment.wall-locker",
+      "at": [7.05, 3.3],
+      "facing": "starboard"
+    },
+    {
+      "id": "galley",
+      "design": "cabin.galley",
+      "at": [4.9, -0.8],
+      "facing": "port"
+    },
+    {
+      "id": "worktop",
+      "design": "cabin.worktop",
+      "at": [5.9, -0.8],
+      "facing": "port"
+    },
+    {
+      "id": "cold-store",
+      "design": "cabin.cold-store",
+      "at": [6.4, -0.8],
+      "facing": "port"
+    },
+    {
+      "id": "table",
+      "design": "cabin.table",
+      "at": [6, 1.3],
+      "facing": "fore"
+    },
+    {
+      "id": "chair-a",
+      "design": "cabin.chair",
+      "at": [5.4, 1.55],
+      "facing": "fore"
+    },
+    {
+      "id": "chair-b",
+      "design": "cabin.chair",
+      "at": [7.1, 1.55],
+      "facing": "aft"
+    },
+    {
+      "id": "shower",
+      "design": "cabin.shower",
+      "at": [8.2, 2.95],
+      "facing": "starboard"
+    },
+    {
+      "id": "toilet",
+      "design": "cabin.toilet",
+      "at": [9.1, 3.15],
+      "facing": "aft"
+    },
+    {
+      "id": "basin",
+      "design": "cabin.basin",
+      "at": [9.3, 2.25],
+      "facing": "aft"
+    },
+    {
+      "id": "cell-bed",
+      "design": "cabin.cell.bed",
+      "at": [4.9, -3.2],
+      "facing": "starboard"
+    },
+    {
+      "id": "cell-toilet",
+      "design": "cabin.cell.toilet",
+      "at": [6.1, -1.95],
+      "facing": "starboard"
+    },
+    {
+      "id": "suits",
+      "design": "cabin.locker.suit",
+      "at": [9.3, -3],
+      "facing": "aft"
+    },
+    {
+      "id": "arms",
+      "design": "cabin.locker.gun",
+      "at": [10.2, 1.3],
+      "facing": "fore"
+    },
+    {
+      "id": "chair",
+      "design": "shipyard.equipment.pilot-seat",
+      "at": [11, -0.5],
+      "facing": "fore"
+    }
+  ],
+  "wakeBeside": "bunk",
+  "logic": {
+    "devices": [
+      {
+        "id": "personnel-controller",
+        "kind": "airlock-controller",
+        "cycleS": 3
+      },
+      {
+        "id": "personnel-inner-actuator",
+        "kind": "door",
+        "door": "personnel-inner"
+      },
+      {
+        "id": "personnel-outer-actuator",
+        "kind": "door",
+        "door": "personnel-outer"
+      },
+      {
+        "id": "personnel-inside",
+        "kind": "button",
+        "at": [7.5, -4],
+        "normal": "port"
+      },
+      {
+        "id": "personnel-outside",
+        "kind": "button",
+        "at": [7.5, -4],
+        "normal": "starboard"
+      },
+      {
+        "id": "personnel-hall",
+        "kind": "button",
+        "at": [7.5, -1],
+        "normal": "port"
+      }
+    ],
+    "links": [
+      {
+        "id": "w.personnel-controller.inner.personnel-inner-actuator.comman",
+        "from": { "device": "personnel-controller", "port": "inner" },
+        "to": { "device": "personnel-inner-actuator", "port": "command" }
+      },
+      {
+        "id": "w.personnel-controller.outer.personnel-outer-actuator.comman",
+        "from": { "device": "personnel-controller", "port": "outer" },
+        "to": { "device": "personnel-outer-actuator", "port": "command" }
+      },
+      {
+        "id": "w.personnel-inner-actuator.state.personnel-controller.inner-",
+        "from": { "device": "personnel-inner-actuator", "port": "state" },
+        "to": { "device": "personnel-controller", "port": "inner_state" }
+      },
+      {
+        "id": "w.personnel-outer-actuator.state.personnel-controller.outer-",
+        "from": { "device": "personnel-outer-actuator", "port": "state" },
+        "to": { "device": "personnel-controller", "port": "outer_state" }
+      },
+      {
+        "id": "w.personnel-inside.pressed.personnel-controller.cycle",
+        "from": { "device": "personnel-inside", "port": "pressed" },
+        "to": { "device": "personnel-controller", "port": "cycle" }
+      },
+      {
+        "id": "w.personnel-controller.light.personnel-inside.light",
+        "from": { "device": "personnel-controller", "port": "light" },
+        "to": { "device": "personnel-inside", "port": "light" }
+      },
+      {
+        "id": "w.personnel-outside.pressed.personnel-controller.cycle",
+        "from": { "device": "personnel-outside", "port": "pressed" },
+        "to": { "device": "personnel-controller", "port": "cycle" }
+      },
+      {
+        "id": "w.personnel-controller.light.personnel-outside.light",
+        "from": { "device": "personnel-controller", "port": "light" },
+        "to": { "device": "personnel-outside", "port": "light" }
+      },
+      {
+        "id": "w.personnel-hall.pressed.personnel-controller.open-inner",
+        "from": { "device": "personnel-hall", "port": "pressed" },
+        "to": { "device": "personnel-controller", "port": "open_inner" }
+      },
+      {
+        "id": "w.personnel-controller.light.personnel-hall.light",
+        "from": { "device": "personnel-controller", "port": "light" },
+        "to": { "device": "personnel-hall", "port": "light" }
+      }
+    ]
+  },
+  "markings": { "name": "LANTERN", "number": "CW-07", "emblem": "lamp" },
+  "mountTiles": [
+    {
+      "id": "turret",
+      "kind": "turret",
+      "size": "MD",
+      "at": [5, -1],
+      "facing": "fore"
+    },
+    {
+      "id": "guns",
+      "kind": "fixed",
+      "size": "MD",
+      "at": [8, -1],
+      "facing": "fore"
+    },
+    {
+      "id": "sensor",
+      "kind": "fixed",
+      "size": "SM",
+      "at": [3, 0],
+      "facing": "fore"
+    }
+  ]
+}

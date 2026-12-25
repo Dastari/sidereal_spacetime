@@ -50,18 +50,18 @@ describe("combat hit feedback", () => {
     ).toBe("-10  Crewmate killed");
   });
   it("counts the death screen down to the automatic respawn aboard the own ship", () => {
-    const vitals = { downedUntilMicros: 20_000_000n, respawnAboard: "Wren" };
+    const vitals = { downedUntilMicros: 20_000_000n, respawnAt: "aboard Wren" };
     expect(deathText(vitals, 12_500_000)).toEqual({
       title: "You died",
-      countdown: "Respawning aboard Wren in 8 s",
+      countdown: "You wake up aboard Wren in 8 s",
       note: "Your inventory is safe. Nothing was dropped.",
     });
     expect(deathText(vitals, 20_000_001).countdown).toBe(
-      "Respawning aboard Wren…",
+      "You wake up aboard Wren…",
     );
     expect(
       deathText({ downedUntilMicros: 20_000_000n }, 19_000_000).countdown,
-    ).toBe("Respawning in 1 s");
+    ).toBe("You wake up in 1 s");
   });
 });
 

@@ -30,6 +30,15 @@ export function createAutopilot(now = () => performance.now()) {
   return {
     /** Every new state from the server. */
     follow(nextScope: string, next: ShipOrder | undefined) {
+      // There: the mark has done its work, and would only point back at this place.
+      if (
+        order?.active &&
+        next?.reason === "Arrived" &&
+        !next.active &&
+        mark &&
+        Math.hypot(mark.x - next.goalX, mark.y - next.goalY) < 1
+      )
+        mark = undefined;
       scope = nextScope;
       order = next;
       // Another row than the one we saw when asking: that is the answer.

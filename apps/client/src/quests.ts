@@ -271,7 +271,10 @@ export function createQuests(host: QuestHost) {
     // Before the server has sent the quests there is no telling that there are none.
     if (!station || !owner || !host.newcomer?.() || rows().some(goesOn))
       return void (nextWork = undefined);
-    const people = [...marks()].flatMap(([id, ready]) => (ready ? [] : [id])),
+    // Hauling ore is nothing for somebody's first day.
+    const people = workRows().flatMap(({ npcId, ready, order }) =>
+        ready || order ? [] : [npcId],
+      ),
       metres = (id: string) => {
         const at = npcPlaces(station).get(id);
         return at && at.deck === spot.deck
@@ -462,6 +465,12 @@ export function createQuests(host: QuestHost) {
         byRoom.set(room, { room, name: row.name, ready });
     }
     const offers = new Map<string, Set<string>>();
+    // Whoever has a mark over the head is on the map, also for a quest that is not followed.
+    for (const { npcId, name, ready } of workRows()) {
+      const room = ready && roomOf(`person:${npcId}`, spot);
+      if (room && !byRoom.get(room)?.ready)
+        byRoom.set(room, { room, name, ready });
+    }
     for (const { npcId, ready } of workRows()) {
       const room = !ready && roomOf(`person:${npcId}`, spot);
       if (!room || byRoom.has(room)) continue;

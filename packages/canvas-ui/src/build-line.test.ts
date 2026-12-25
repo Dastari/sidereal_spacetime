@@ -163,6 +163,14 @@ test("a long refusal can be read to its end at every size", () =>
     },
   ));
 
+test("a phone says what the chosen piece costs", () => {
+  const { ui, view } = open({ width: 390, height: 780 }, { price: "" });
+  const words: string[] = [];
+  ui.text = ((text: string) => void words.push(text)) as never;
+  view.draw(ui);
+  expect(words).toContain("Belt: 1 iron ingot each");
+});
+
 test("a small screen can be left without a keyboard", () => {
   const { buttons, close } = open(
     { width: 390, height: 780 },

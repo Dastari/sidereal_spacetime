@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  SCOPED_INVENTORY_LIMITS,
   planScopedCargoEquip,
   planScopedInventoryTransfer,
   type ScopedEquipPlan,
@@ -11,6 +10,7 @@ import {
   type ScopedContainer,
   type ScopedTransferPlan,
   type ScopedInventoryErrorCode,
+  SCOPED_INVENTORY_LIMITS,
 } from "./scoped-inventory";
 import type { GridDefinition } from "./inventory";
 const definitions: GridDefinition[] = [
@@ -1003,7 +1003,7 @@ describe("planScopedCargoEquip (atomic crate-to-slot equip and swap)", () => {
       fixtureKind: "equipment-cubby",
       maxItemsPerSlot: 1 as const,
       maxQuantityPerSlot: 1 as const,
-      allowedDefinitionIds: ["compact-gun", "tiny-tool"],
+      allowedTags: ["weapon", "tool"],
       allowNestedStorage: false,
       allowReservoir: false,
       slots: [
@@ -1013,7 +1013,7 @@ describe("planScopedCargoEquip (atomic crate-to-slot equip and swap)", () => {
           y: 0,
           width: 2,
           height: 2,
-          sizeClass: "compact" as const,
+          allowedTags: ["size.compact"],
         },
         {
           slotId: "slot-1",
@@ -1021,7 +1021,7 @@ describe("planScopedCargoEquip (atomic crate-to-slot equip and swap)", () => {
           y: 0,
           width: 2,
           height: 2,
-          sizeClass: "compact" as const,
+          allowedTags: ["size.compact"],
         },
       ],
     };

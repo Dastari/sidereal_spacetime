@@ -134,7 +134,7 @@ export function poseReachM(
   if (pose === "helm" && verb === "salvage") return reachM;
   return rules[pose].has(verb) ? Math.min(reachM, rules.armM) : undefined;
 }
-const SPACE = new Set<ActionVerb>(["button", "board", "salvage"]);
+const SPACE = new Set<ActionVerb>(["button", "board", "crate", "salvage"]);
 /** Only for whoever is in that place already. */
 const LEAVES: Partial<Record<ActionVerb, readonly BodyPose[]>> = {
   stand: ["seated", "lying"],

@@ -11,6 +11,7 @@ import {
   LINE_MATERIALS_PER_M,
 } from "@sidereal/content/ship-materials";
 import {
+  linePath,
   serviceNetworkKindChannels,
   validateRouteWaypoints,
   SHIP_SERVICE_ROUTE_LIMITS,
@@ -35,35 +36,26 @@ export const snapCorner = ([x, y]: RouteWaypoint2D): RouteWaypoint2D => [
   Math.round(y / LAY_STEP_M) * LAY_STEP_M,
 ];
 
-/** Straight pieces along the deck through all the points: the longer leg first. */
-export function linePath(points: readonly RouteWaypoint2D[]) {
-  const path: RouteWaypoint2D[] = [];
-  const add = (p: RouteWaypoint2D) => {
-    const last = path.at(-1);
-    if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.001) return;
-    // A corner on the way of a straight piece is none.
-    const before = path.at(-2);
-    if (
-      last &&
-      before &&
-      ((before[0] === last[0] && last[0] === p[0]) ||
-        (before[1] === last[1] && last[1] === p[1]))
-    )
-      path.pop();
-    path.push(p);
-  };
-  for (const p of points) {
-    const last = path.at(-1);
-    if (last && last[0] !== p[0] && last[1] !== p[1])
-      add(
-        Math.abs(p[0] - last[0]) >= Math.abs(p[1] - last[1])
-          ? [p[0], last[1]]
-          : [last[0], p[1]],
+export { linePath };
+
+/** Which rooms a line runs under: every one that it crosses, not only those with a corner in them. */
+export const roomsOfLine = <
+  R extends { rect: readonly [number, number, number, number] },
+>(
+  path: readonly (readonly [number, number])[],
+  rooms: readonly R[],
+): R[] =>
+  rooms.filter(({ rect: [x0, y0, x1, y1] }) =>
+    path.some(([x, y], i) => {
+      const [nx, ny] = path[i + 1] ?? [x, y];
+      return (
+        Math.max(x, nx) > x0 &&
+        Math.min(x, nx) < x1 &&
+        Math.max(y, ny) > y0 &&
+        Math.min(y, ny) < y1
       );
-    add(p);
-  }
-  return path;
-}
+    }),
+  );
 
 export interface LineNode {
   id: string;

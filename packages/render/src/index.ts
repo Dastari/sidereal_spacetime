@@ -30,6 +30,7 @@ import {
   type MountEvent,
   type MountChargeEvent,
   type MissileEvent,
+  type LoadedTubes,
   type OrdnanceImpactEvent,
   type ShieldImpactEvent,
 } from "./ship-activation";
@@ -97,6 +98,8 @@ import {
   type ScreenRect,
 } from "./object-on-screen";
 import { isMassive } from "@sidereal/sim/rock-carving";
+import { createMagazineStock } from "./magazine-stock";
+import { createCabinLife } from "./cabin-life";
 import { createShipRacks } from "./ship-racks";
 import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
 export type { ShipCargoPlacement } from "./ship-cargo";
@@ -493,6 +496,8 @@ export type SceneState = {
   mountAudio?: MountAudio;
   missiles?: readonly MissileEvent[];
   ordnanceImpacts?: readonly OrdnanceImpactEvent[];
+  /** Launchers that are not full. */
+  loadedTubes?: readonly LoadedTubes[];
   shieldImpacts?: readonly ShieldImpactEvent[];
   repairBays?: readonly {
     shipId: string;
@@ -1080,6 +1085,8 @@ async function buildWorld(
     | Awaited<ReturnType<typeof loadNativeStairEgress>>
     | StationVessel;
   let installedDeck: LoadedDeck | undefined;
+  /** The same, also after the owner moved furniture. */
+  let shownDeck: LoadedDeck | undefined;
   const evaReturn = createEvaReturn<{
     root: TransformNode;
     loaded: LoadedDeck;
@@ -1107,7 +1114,7 @@ async function buildWorld(
             vesselRoot,
             options.construction!,
           )));
-      installedDeck = loaded;
+      installedDeck = shownDeck = loaded;
       installed = loaded.placements;
       imported = { meshes: loaded.meshes };
       walkingElevation = loaded.walkingElevation;
@@ -2372,6 +2379,22 @@ async function buildWorld(
         )
       : undefined;
   let shipRacks = mountRacks();
+  const magazineStock = createMagazineStock();
+  const mountCabinLife = () =>
+    options.construction && prefabBinding
+      ? createCabinLife(scene, vesselRoot, {
+          shipId: options.construction.instanceId,
+          floor: walkingElevation,
+          doc: prefabBinding.doc,
+          catalog: prefabBinding.catalog,
+        })
+      : undefined;
+  let cabinLife = mountCabinLife();
+  /** The own character and the crewmates in sight. Ship metres. */
+  const bodiesOnDeck = () => [
+    ...(state.eva ? [] : [{ x: displayed.localX, y: displayed.localY }]),
+    ...(state.crewmates ?? []).map((c) => ({ x: c.localX, y: c.localY })),
+  ];
   let firstFrame = true;
   const firstFrameGate = createFirstFrameGate(scene);
   /** The same for the rooms of a station, which the loading screen waits for. */
@@ -2777,6 +2800,16 @@ async function buildWorld(
       preparedCabin,
     );
     shipRacks?.update(state.rackSlots, state.constructionDeckId, preparedCabin);
+    if (
+      magazineStock.update(
+        prefabView,
+        () => vesselRoot.getChildMeshes(),
+        state.rackSlots,
+      )
+    ) {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    }
     const groundRoomVisible = stationVessel
       ? (row: GroundItem) => {
           const deck = state.constructionDeckId
@@ -3122,6 +3155,20 @@ async function buildWorld(
       prefabView?.darkRooms?.() ?? 0,
       prefabView?.unlitRooms?.() ?? 0,
     );
+    if (
+      cabinLife?.update(
+        {
+          bodies: cabinShown && vesselPresented ? bodiesOnDeck() : undefined,
+          shows: (x, y) => roomShown(x, y, false),
+          power: (prefabView?.unlitRooms?.() ?? 0) < 0.5,
+          still: !!state.reducedMotion,
+        },
+        dt,
+      )
+    ) {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    }
     // Per-actuator exhaust from the achieved allocation (own ship; FLIGHT-IFCS).
     prefabView?.updateExhaust(
       state.flightActuators ?? [],
@@ -3136,10 +3183,7 @@ async function buildWorld(
       // the leaves still finish their stroke inside the airlock cycle window.
       dt: vesselPresented ? Math.min(engine.getDeltaTime() / 1000, 1) : 1,
       cycle: state.airlockCycle ?? null,
-      actors: [
-        ...(state.eva ? [] : [{ x: displayed.localX, y: displayed.localY }]),
-        ...(state.crewmates ?? []).map((c) => ({ x: c.localX, y: c.localY })),
-      ],
+      actors: bodiesOnDeck(),
       cyclingBodies: (state.evaBodies ?? [])
         .filter((b) => b.eva?.cycling)
         .map((b) => ({ x: b.localX, y: b.localY })),
@@ -3489,6 +3533,7 @@ async function buildWorld(
           charges: state.mountCharges,
           missiles: state.missiles ?? [],
           ordnanceImpacts: state.ordnanceImpacts ?? [],
+          tubes: state.loadedTubes,
           shieldImpacts: state.shieldImpacts ?? [],
           stationField: docks.field,
           stationMounts: docks.mounts,
@@ -3942,6 +3987,8 @@ async function buildWorld(
     shipCargo = undefined;
     shipRacks?.dispose();
     shipRacks = undefined;
+    cabinLife?.dispose();
+    cabinLife = undefined;
     furnishingPreview?.dispose();
     furnishingPreview = undefined;
     acceptedFurnishings = undefined;
@@ -3951,7 +3998,7 @@ async function buildWorld(
     prefabBeamClip = undefined;
     prefabBinding = undefined;
     combatAim.dispose();
-    installedDeck = undefined;
+    installedDeck = shownDeck = undefined;
     disposeConstruction?.();
     disposeConstruction = undefined;
     prefabView?.dispose();
@@ -4057,7 +4104,7 @@ async function buildWorld(
       }
       orbitCarried = false;
       orbitBerth = state.berthHeading;
-      installedDeck = loaded;
+      installedDeck = shownDeck = loaded;
       installed = loaded.placements;
       walkingElevation = loaded.walkingElevation;
       constructionFrame = loaded.cameraFrame;
@@ -4126,6 +4173,7 @@ async function buildWorld(
         : undefined;
       shipCargo = mountCargo();
       shipRacks = mountRacks();
+      cabinLife = mountCabinLife();
       if (prefabBinding) {
         prefabPicker = createPrefabObjectPicker(
           scene,
@@ -4206,20 +4254,54 @@ async function buildWorld(
       )
         return;
       const old = prefabView,
-        root = new TransformNode("local-vessel", scene);
-      root.parent = aheadFrame;
-      root.setEnabled(false);
-      const value = await loadVessel(input, root, true);
-      if (
-        mine !== roomsAsked ||
-        !old ||
-        prefabView !== old ||
-        root.isDisposed()
-      )
-        return discardVessel(value);
+        // Its outside stays, and the rooms are made a step for each frame.
+        rooms = await old
+          ?.prepareRooms?.(
+            next.documentJson,
+            next.furnishingsJson,
+            () => new Promise((done) => setTimeout(done)),
+          )
+          .catch((error) => {
+            // The player has left this ship meanwhile.
+            if (prefabView === old) throw error;
+          });
+      if (prefabView !== old) return rooms?.drop();
+      if (rooms) {
+        if (mine !== roomsAsked || prefabView !== old || !shownDeck)
+          return rooms.drop();
+        const value: LoadedVessel = {
+          input,
+          root: vesselRoot,
+          loaded: shownDeck,
+          prefab: old,
+          cabin: undefined,
+        };
+        vesselRoot = new TransformNode("empty-vessel", scene);
+        vesselRoot.parent = shipRoot;
+        prefabView = undefined;
+        disposeConstruction = undefined;
+        fromAhead = {
+          root: value.root,
+          // After everything that belongs to the old rooms was taken away.
+          ready: Promise.resolve().then(() => (rooms.show(), value)),
+          loaded: true,
+        };
+      } else {
+        const root = new TransformNode("local-vessel", scene);
+        root.parent = aheadFrame;
+        root.setEnabled(false);
+        const value = await loadVessel(input, root, true);
+        if (
+          mine !== roomsAsked ||
+          !old ||
+          prefabView !== old ||
+          root.isDisposed()
+        )
+          return discardVessel(value);
+        fromAhead = { root, ready: Promise.resolve(value), loaded: true };
+        root.parent = shipRoot;
+      }
       const presented = vesselPresented;
-      fromAhead = { root, ready: Promise.resolve(value), loaded: true };
-      root.parent = shipRoot;
       const placed = vesselLifecycle.replace(vesselKey(input), input);
       fromAhead = undefined;
       if (!(await placed) || !presented) return;
@@ -5193,6 +5275,7 @@ async function buildWorld(
       vesselLifecycle.dispose();
       shipCargo?.dispose();
       shipRacks?.dispose();
+      cabinLife?.dispose();
       objects.dispose();
       combatAim.dispose();
       shipLightBars.dispose();

@@ -52,6 +52,7 @@ function fixture() {
     input: "characterId",
     inventoryState: "characterId",
     inventoryContainerScope: "containerId",
+    inventoryContainerSlotPolicy: "containerId",
     inventoryItemMembership: "itemId",
     instanceInventoryBinding: "placedObjectId",
     constructionInteractionBinding: "objectId",

@@ -306,6 +306,14 @@ export interface PrefabShipView {
     kit?: LocalTemplate,
     installations?: DeckInstallations,
   ): Promise<void>;
+  /** The same ship with other rooms known. It is made out of view, and `show` puts it in place.
+   * An outside that is the same stays as it is. */
+  prepareRooms?(
+    doc: ShipPrefabDocumentV1,
+    installations: DeckInstallations,
+    furnishings: FurnishingOverrides,
+    pause: () => Promise<void>,
+  ): Promise<{ show(): void; drop(): void }>;
   setTheme(themeId: ShipThemeId): void;
   /** The ship's own name on its hull; an empty one is the design's again. */
   setName(name: string): void;
@@ -560,6 +568,7 @@ async function createPrefabShipViewImpl(
     candidateAllowed = true,
     localTemplate = options.localTemplate,
     installations?: DeckInstallations,
+    rooms?: { previous: Built; pause: () => Promise<void> },
   ): Promise<Built> {
     const dressing = dressShip(d, { catalog: options.catalog });
     const dressed = options.exteriorOnly
@@ -651,6 +660,8 @@ async function createPrefabShipViewImpl(
             standinComponents: options.standinComponents,
             nativeAccess: out.separateAccess,
             furnishings: options.furnishings,
+            previous: rooms?.previous.authored,
+            pause: rooms?.pause,
           },
         );
       }
@@ -1847,9 +1858,13 @@ async function createPrefabShipViewImpl(
       release(next);
       return;
     }
+    show(next);
+  }
+  function show(next: Built) {
+    next.authored?.takeOver();
     if (built) release(built);
     built = next;
-    applyFrame(frame, prefabOrigin(d));
+    applyFrame(frame, prefabOrigin(next.document));
     apply(next);
     next.applied = true;
   }
@@ -1876,6 +1891,21 @@ async function createPrefabShipViewImpl(
       if (built) apply(built);
     },
     update: (d, kit, installations) => rebuild(d, kit, installations),
+    async prepareRooms(d, installations, furnishings, pause) {
+      const mine = ++generation;
+      options = { ...options, furnishings };
+      const next = await build(d, true, undefined, installations, {
+        previous: built!,
+        pause,
+      });
+      return {
+        show() {
+          if (disposed || mine !== generation) release(next);
+          else show(next);
+        },
+        drop: () => release(next),
+      };
+    },
     setName(name) {
       if (built)
         writeDecalName(built.decals, name || shownMarkings(built.dressed).name);

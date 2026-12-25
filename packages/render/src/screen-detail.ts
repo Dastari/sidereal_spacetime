@@ -7,6 +7,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { pointsOf, replacePoints } from "./compact-geometry";
 
 /** Above this many dots for a metre the near version shows. The game starts at 45
  * on a screen of 1080 lines and ends at 270. */
@@ -60,11 +61,11 @@ export function watchDetail(
 /** Adds the far version to a mesh of one part. Both lie in the same buffers and
  * only the range that is drawn changes, so copies, picking and paint stay one. */
 export function addFarVersion(mesh: Mesh, far: VertexData) {
-  const near = VertexData.ExtractFromMesh(mesh, true, true),
+  const near = pointsOf(mesh),
     vertices = mesh.getTotalVertices(),
     indices = near.indices!.length,
     { minimum, maximum } = mesh.getBoundingInfo();
-  near.merge(far, true).applyToMesh(mesh);
+  replacePoints(mesh, near.merge(far, true));
   const total = mesh.getTotalVertices(),
     ranges = {
       near: [0, vertices, 0, indices],

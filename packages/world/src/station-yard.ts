@@ -21,7 +21,7 @@ import { connectedActor } from "./cargo-containers";
 import type world from "./index";
 import { prefabShipSpawner } from "./ship-assign";
 import { shipPlacesIn } from "./ship-motion";
-import { moorNewShip } from "./station-docking";
+import { moorShip } from "./station-docking";
 import { moveStock, stockedShelves } from "./station-economy";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import {
@@ -170,7 +170,7 @@ export function buyYardShip(
       ...{ x: host.x, y: host.y, heading: host.heading },
     },
   });
-  if (!moorNewShip(ctx, host, shipId, actor.id))
+  if (!moorShip(ctx, host, shipId, actor.id))
     fail("No free berth fits this ship now. Come back when one is free");
   put(ctx, stationId, {
     ...yard,
