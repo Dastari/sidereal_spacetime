@@ -63,7 +63,12 @@ import {
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
 import { voxelToMetresCenter } from "@sidereal/sim/ship-voxel-damage";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
-import { editVessel, PLAYER_PROFILE } from "@sidereal/sim/vessel-edit";
+import {
+  editVessel,
+  PLAYER_PROFILE,
+  vesselPieceName,
+} from "@sidereal/sim/vessel-edit";
+import { shipRoomStamp } from "@sidereal/content/ship-room-stamps";
 import { activeCharacterFor } from "./active-character";
 import { touchShipAtmosphere } from "./airlock-field";
 import { connectedActor } from "./cargo-containers";
@@ -73,6 +78,7 @@ import { isShipLockedInTransit } from "./gate-hold";
 import { wakeShip, wakeShipPower } from "./ship-rest";
 import { assertShipSizeAllowed } from "./hull-plans";
 import { commitPin, itemDefinitions } from "./item-definitions";
+import { payFitted } from "./progression";
 import { repairMount } from "./ship-mount-repair";
 import {
   forgetShed,
@@ -1872,6 +1878,27 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     credits: 0n,
     createdMicros: now,
   });
+
+  // Whoever has left meanwhile gets the ship, but no experience.
+  if (actor.connected && Object.keys(step.materialBill).length)
+    payFitted(
+      ctx,
+      actor.id,
+      step.commands.flatMap((c) =>
+        c.do === "place" || c.do === "replace"
+          ? [{ what: c.what, name: vesselPieceName(c.what, catalog) }]
+          : c.do === "hull-add"
+            ? [{ what: `hull:${c.shape ?? "square"}`, name: "hull tile" }]
+            : c.do === "room-stamp"
+              ? [
+                  {
+                    what: `room:${c.stamp}`,
+                    name: shipRoomStamp(c.stamp)?.name ?? "room",
+                  },
+                ]
+              : [],
+      ),
+    );
 
   const nextIndex = activeQueue.currentStep + 1;
   const nextWorkUsed = activeQueue.workSecondsUsed + step.workSeconds;

@@ -20,6 +20,11 @@ import {
 import { EXPERIENCE, type SkillId } from "@sidereal/content/progression";
 import { inventoryMass } from "@sidereal/sim/inventory";
 import {
+  PLAN_AWAY_MS,
+  WAY_OF_SKILL,
+  type HullPlanWay,
+} from "@sidereal/content/hull-plans";
+import {
   FRESH_PAY,
   MAX_SKILL_EXPERIENCE,
   deedPays,
@@ -78,6 +83,8 @@ export interface Deed {
   key?: string;
   /** The same key pays again after this long; without it, never again. */
   everyMs?: number;
+  /** How the Plans page counts it, when that is not the usual way of the skill. */
+  way?: HullPlanWay;
 }
 /** Pay one accepted deed. Returns the experience earned, 0 when it was already paid or capped. */
 export function payExperience(ctx: Context, characterId: string, deed: Deed) {
@@ -141,9 +148,11 @@ function writePay(
   row: ProgressRow,
   before: PayState,
   after: PayState,
-  deed: Pick<Deed, "name" | "skill">,
+  deed: Pick<Deed, "name" | "skill" | "way">,
   earned: number,
   bonus: number,
+  /** The part of it that counts towards a hull plan. */
+  forPlan = earned,
 ) {
   const { characterId } = row;
   writeProgress(ctx, {
@@ -178,7 +187,12 @@ function writePay(
       skill: deed.skill,
       experience,
     });
-  creditHullPlanXp(ctx, characterId, earned);
+  creditHullPlanXp(
+    ctx,
+    characterId,
+    forPlan,
+    deed.way ?? WAY_OF_SKILL[deed.skill],
+  );
 }
 
 const ACTIVITY_STEP_MICROS = 30_000_000n;
@@ -269,6 +283,7 @@ export function payBatches(
     first = false,
     earned = 0,
     bonus = 0,
+    forPlan = 0,
     batches = 0;
   const pay = (amount: number, atMs: number) => {
     const paid = payDeed(state, amount, atMs);
@@ -291,6 +306,7 @@ export function payBatches(
     }
     paid += pay(rest * EXPERIENCE.batch, atMs);
     if (paid) batches += Math.floor(count);
+    if (atMs <= Number(seenMicros / 1000n) + PLAN_AWAY_MS) forPlan += paid;
   }
   if (!earned) return;
   if (first)
@@ -312,6 +328,7 @@ export function payBatches(
     },
     earned,
     bonus,
+    forPlan,
   );
 }
 /** One batch, finished now. */
@@ -330,6 +347,58 @@ export const payBatch = (
     [{ atMicros: ctx.timestamp.microsSinceUnixEpoch, count: 1 }],
     seenMicros,
   );
+
+/** A patrol that its counter pays for. */
+export const payPatrol = (ctx: Context, characterId: string, name: string) =>
+  payExperience(ctx, characterId, {
+    name,
+    skill: "piloting",
+    amount: EXPERIENCE.patrol,
+  });
+
+/** Something sold to a shop. The caller leaves out what was bought in one. */
+export const paySale = (
+  ctx: Context,
+  characterId: string,
+  name: string,
+  credits: bigint,
+) =>
+  payExperience(ctx, characterId, {
+    name: `Sold: ${name}`,
+    skill: "industry",
+    way: "trading",
+    amount: Number(credits) / EXPERIENCE.saleCredits,
+  });
+
+/** A vein that a ship's laser has cut to the end, for whoever steers and aims. */
+export const payMined = (
+  ctx: Context,
+  characterId: string,
+  name: string,
+  kg: number,
+) =>
+  payExperience(ctx, characterId, {
+    name: `Mined: ${name}`,
+    skill: "industry",
+    way: "mining",
+    amount: kg / EXPERIENCE.minedKg,
+  });
+
+/** Parts, hull tiles and rooms that drones have just fitted, by what they are. */
+export function payFitted(
+  ctx: Context,
+  characterId: string,
+  fitted: readonly { what: string; name: string }[],
+) {
+  for (const { what, name } of fitted)
+    payExperience(ctx, characterId, {
+      name: `Fitted: ${name}`,
+      skill: "engineering",
+      amount: EXPERIENCE.fitPart,
+      key: "fitted:" + what,
+      everyMs: EXPERIENCE.fitPartRepeatMs,
+    });
+}
 
 /**
  * A ship lost its last reactor to an attacker. Everyone alive and connected aboard the attacker's
