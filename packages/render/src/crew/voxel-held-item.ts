@@ -40,37 +40,14 @@ export function fitStudyDataPad(root: TransformNode) {
   );
 }
 
-/** An item's own colours under the wearer's personal ones. */
+/** An item has its own colours whoever carries it, as in the bag, in a shop and on the floor. */
 export function studyItemPalette(
-  appearance: VoxelCrew["appearance"],
+  { skin, hair, eyes }: VoxelCrew["appearance"],
   item: CrewItemDefinition,
 ) {
-  const source = sourceItem(item);
-  const palette = handheldPalette(item, source?.palette);
   return studyCrewPalette(
-    // A one-of-a-kind item keeps its colours and its light whoever carries it.
-    source?.ownColours
-      ? {
-          ...appearance,
-          suit: undefined,
-          trim: undefined,
-          insignia: undefined,
-          accent: undefined,
-          light: undefined,
-          visor: undefined,
-        }
-      : // The wearer colours the shell and its accents. Grip, metal, lens and lamps stay the item's
-        // own: an outfit's bright accent would otherwise cover the whole grip and casing.
-        source?.fixedGlow
-        ? {
-            ...appearance,
-            trim: undefined,
-            accent: undefined,
-            light: undefined,
-            visor: undefined,
-          }
-        : appearance,
-    palette,
+    { skin, hair, eyes },
+    handheldPalette(item, sourceItem(item)?.palette),
   );
 }
 

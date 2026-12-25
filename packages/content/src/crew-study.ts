@@ -64,10 +64,6 @@ export type StudyItem = {
   handScale?: number;
   /** Lamps that change with what the gun does. */
   lights?: WeaponLights;
-  /** Bespoke colours and glow, never replaced by the wearer's own. */
-  ownColours?: boolean;
-  /** Lamps and energy keep their own colours whoever holds it. */
-  fixedGlow?: boolean;
   /** Fit at the hip: raised to clear the floor, and a blade slanted down and back from upright. */
   hip?: { liftM: number; slantDeg?: number };
 };
@@ -86,7 +82,6 @@ export const FACTION_UNIQUE_CATALOG = {
       id,
       {
         ...item,
-        ownColours: true,
         families: uniques.families,
         palette:
           uniques.palettes[item.palette as keyof typeof uniques.palettes],
@@ -250,8 +245,6 @@ export function crewStudyItem(item: {
       ...plain,
       files: files ?? plain.files,
       palette: { ...plain.palette, ...paint },
-      // Whoever carries it, a faction's gun keeps the colours of that faction.
-      ownColours: plain.ownColours || !!paint,
     };
     looked.set(name, found);
   }

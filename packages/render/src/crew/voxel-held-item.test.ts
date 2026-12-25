@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { crewItem } from "@sidereal/content/crew-items";
+import { CREW_ITEMS, crewItem } from "@sidereal/content/crew-items";
 
 // The item GLBs and armed clips are served assets; stand-ins record the calls.
 const loaded: string[] = [];
@@ -39,7 +39,11 @@ vi.mock("../equipment/voxel-items", async (original) => {
     },
   };
 });
-import { createVoxelHeldItem, holsterTransform } from "./voxel-held-item";
+import {
+  createVoxelHeldItem,
+  holsterTransform,
+  studyItemPalette,
+} from "./voxel-held-item";
 
 import { equipVoxelCrewItem } from "./voxel-crew-kit";
 
@@ -92,6 +96,21 @@ function fakeCrew(scene: Scene) {
 }
 
 describe("held item attachments", () => {
+  it("shows an item in the same colours in every hand", () => {
+    const vivid = {
+      suit: "#ff0000",
+      trim: "#00ff00",
+      insignia: "#0000ff",
+      accent: "#ffff00",
+      light: "#ff00ff",
+      visor: "#00ffff",
+    };
+    for (const item of CREW_ITEMS)
+      expect(studyItemPalette(vivid, item), item.id).toEqual(
+        studyItemPalette({}, item),
+      );
+  });
+
   it("an out-of-order preview load cannot override the selected pose", async () => {
     const engine = new NullEngine();
     engines.push(engine);
