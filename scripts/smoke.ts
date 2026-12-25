@@ -733,11 +733,16 @@ if (restore) {
           );
           await leaveNativePilot(flight);
           await commandFlight("unseated-zero", 0, 0, 0);
-          const unseated = [...flight.db.ownShips.iter()][0]!;
-          assert.equal(
-            unseated.omega,
-            coast.omega,
-            "walking input cannot reactivate flight computer",
+          // Nobody flies it now, so the server brings it to rest by itself (#1592).
+          let fastest = 0;
+          await wait(() => {
+            const { vx, vy, omega } = [...flight.db.ownShips.iter()][0]!;
+            fastest = Math.max(fastest, Math.abs(omega));
+            return Math.hypot(vx, vy) < 0.03 && Math.abs(omega) < 0.003;
+          }, "a ship that nobody flies comes to rest");
+          assert(
+            fastest <= Math.abs(coast.omega),
+            "walking input cannot steer the ship",
           );
           summary.ifcs_engine_braking_and_authority_expiry = true;
         } finally {
