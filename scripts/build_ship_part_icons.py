@@ -29,24 +29,30 @@ CABIN_CATALOG = ROOT / "packages/content/src/cabin-icons.catalog.json"
 MAPS = 512 * 512 * 4 * 3
 # The longest side of a picture in pixels; a big part covers many squares of a bag.
 LONG_PX = 256
+# A part that no shop sells is only a row in the ship builder's list.
+ROW_PX = 176
 TILT = 26
-# Degrees round the upright: what does the work shows. Guns point away from the mount, engines out of the hull,
-# and a console shows its seat and its screens.
-VIEW = {"weapon": 143, "console": -82, "cabin": 143, "other": -37}
+# Degrees round the upright: what does the work shows. Guns and dishes face the viewer, engines point out of the hull,
+# and the pilot's place shows its seat and its screens.
+VIEW = {"away": 143, "pilot": -82, "cabin": 143, "other": -37}
 # A cover item shows the shape for one common part (packages/content/src/ship-covers.ts).
 COVERS = {"engines": "ion-drive.md", "radiators": "radiator.md", "thrusters": "rcs.md", "dishes": "sensor-dish.sm"}
-GUNS = re.compile(r"^(point-defense|autocannon|laser-cannon|railgun|missile-pod|flak-cannon|plasma-turret|mining-laser)\.")
+# On the roof and looking away from the usual view. Side guns look at it.
+AWAY = re.compile(r"^(point-defense|autocannon|laser-cannon|railgun|missile-pod|flak-cannon|plasma-turret|mining-laser|sensor-dish|tractor-projector)\.")
 
 
 def models():
-    """Every ship part for sale: its bag squares and the model of the same name in the ship kit."""
+    """Every part a ship can have: its bag squares, if it is for sale, and the model of the same name in the ship kit."""
     wanted = json.loads(subprocess.check_output([ROOT / "node_modules/.bin/tsx", "-e", """
         import {INVENTORY_DEFINITIONS} from './packages/content/src/inventory';
         import {shipPart} from './packages/content/src/ship-part-items';
-        console.log(JSON.stringify(Object.fromEntries(INVENTORY_DEFINITIONS.flatMap(d => {
-          const part = shipPart(d.id);
-          return part ? [[part.id, [d.width, d.height]]] : [];
-        }))));"""], cwd=ROOT))
+        import {defaultPrefabComponentCatalog} from './packages/content/src/ship-prefab-catalog';
+        console.log(JSON.stringify(Object.fromEntries([
+          ...defaultPrefabComponentCatalog().list().map(part => [part.id, null]),
+          ...INVENTORY_DEFINITIONS.flatMap(d => {
+            const part = shipPart(d.id);
+            return part ? [[part.id, [d.width, d.height]]] : [];
+          })])));"""], cwd=ROOT))
     data = gzip.decompress(KIT.read_bytes())
     pieces, at, found = json.loads((ROOT / "packages/render/src/prefab-ship/orbital-kit.json").read_text())["pieces"], MAPS, {}
     for piece in pieces:
@@ -88,9 +94,12 @@ def bake(job):
     with tempfile.NamedTemporaryFile(suffix=".glb", dir=out) as model:
         model.write(spec["bytes"])
         model.flush()
-        view = VIEW["cabin" if part.startswith("cabin.") else "weapon" if GUNS.match(part) else "console" if part.startswith("console.") else "other"]
+        view = VIEW["cabin" if part.startswith("cabin.") else "away" if AWAY.match(part) else "pilot" if part == "console.navigation.sm" else "other"]
         # `picture` counts from the left side of a hand item.
-        image = picture(part, Path(model.name), {}, spec["cells"], -108 - view, TILT, LONG_PX // max(spec["cells"]))
+        cells, long = (spec["cells"], LONG_PX) if spec["cells"] else ([1, 1], ROW_PX)
+        image = picture(part, Path(model.name), {}, cells, -108 - view, TILT, long // max(cells))
+    if not spec["cells"]:
+        image = image.crop(image.getbbox())
     file = out / f"{part}.webp"
     image.save(file, quality=90, method=6)
     return part, {"sha256": hashlib.sha256(file.read_bytes()).hexdigest(), "model": spec["model"]}

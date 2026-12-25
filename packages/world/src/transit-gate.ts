@@ -227,6 +227,11 @@ function parseTransitStructureSpec(specJson: string): TransitStructureSpec {
 }
 const lookOf = (structure: StructureRow) =>
   gateLook(parseTransitStructureSpec(structure.specJson).look);
+const durationsOf = (structure: StructureRow, look: GateLook) =>
+  gateDurations(look, structure, {
+    x: structure.destinationX,
+    y: structure.destinationY,
+  });
 const exitLookOf = (
   db: Pick<Context["db"], "transitGateStructure">,
   structure: StructureRow,
@@ -628,23 +633,22 @@ function clearPilotAndShipInputs(
 
   for (const characterId of actorIds) {
     const command = ctx.db.input?.characterId?.find(characterId);
+    // Whoever stood up and walks about in the ship on the way keeps walking.
+    const seated = characterId === occupantId;
     if (
       command &&
       (command.throttle !== 0 ||
         command.turn !== 0 ||
-        command.dx !== 0 ||
-        command.dy !== 0 ||
-        command.sprint)
+        (seated && (command.dx !== 0 || command.dy !== 0 || command.sprint)))
     ) {
       ctx.db.input.characterId.update({
         ...command,
         throttle: 0,
         turn: 0,
-        dx: 0,
-        dy: 0,
-        sprint: false,
+        ...(seated && { dx: 0, dy: 0, sprint: false }),
       });
     }
+    if (!seated) continue;
     if (ctx.db.combatAim) {
       clearAim(ctx, characterId);
     }
@@ -1692,6 +1696,8 @@ export function requestShipTransit(
     powerAvailableMW: structure.powered ? structure.powerAvailableMW : 0,
   };
 
+  const durations = look && durationsOf(structure, look);
+
   // Explicit pure eligibility check + state-machine initiation.
   evaluateShipTransitEligibility(spec, route, shipDesc, power);
   const now = ctx.timestamp.microsSinceUnixEpoch;
@@ -1703,7 +1709,7 @@ export function requestShipTransit(
       route,
       ship: shipDesc,
       power,
-      ...(look && { durations: gateDurations(look) }),
+      ...(durations && { durations }),
     },
     now,
   );
@@ -1953,6 +1959,7 @@ export function stepTransitGatesTick(ctx: Context): number {
       }
     }
 
+    const durations = look && durationsOf(structure, look);
     const env: TransitGateStepEnv = {
       powerOnline: structure.powered,
       powerAvailableMW: structure.powered ? structure.powerAvailableMW : 0,
@@ -1968,7 +1975,7 @@ export function stepTransitGatesTick(ctx: Context): number {
           isPreCommitPhase(stateRow.phase) &&
           exitBlocked(ctx, structure, stateRow.activeShipId)
         ),
-      ...(look && { durations: gateDurations(look) }),
+      ...(durations && { durations }),
       ...(shipPresent !== undefined ? { shipPresent } : {}),
       ...(shipAligned !== undefined ? { shipAligned } : {}),
       faultCode: structure.faultCode
@@ -1983,6 +1990,7 @@ export function stepTransitGatesTick(ctx: Context): number {
             phaseDurationMicros: gateFlightMicros(
               now - stateRow.phaseStartedAtMicros,
               stateRow.phaseDurationMicros,
+              durations!.transitMicros!,
               () => !exitBlocked(ctx, structure, stateRow.activeShipId),
             ),
           }

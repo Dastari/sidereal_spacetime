@@ -139,12 +139,12 @@ def command(action,*,theme_revision=None,expected_client_theme=None,theme_artifa
   print('Updated private review credential file (0600); no values printed.')
  elif action in ('shared-review-account', 'native-public-review-account'):
   owned();ssh(['mkdir','-p',REMOTE]);ssh(['chmod','700',REMOTE])
-  source=ROOT/'ops/keycloak'/(action+'.py')
+  source=ROOT/'ops/keycloak/managed-review-account.py'
   native = action == 'native-public-review-account'
   subprocess.run(['scp','-q',str(source),f'{HOST}:{REMOTE}/{source.name}'],check=True)
   remote='/root/dastari-keycloak/'+source.name
   ssh(['pct','push',str(CT),f'{REMOTE}/{source.name}',remote,'--perms','0600'])
-  ssh(['pct','exec',str(CT),'--','python3',remote])
+  ssh(['pct','exec',str(CT),'--','python3',remote,action.removesuffix('-review-account')])
   # Credentials are captured into a root-only file, never printed or put in argv.
   remote_credentials='/root/dastari-keycloak/'+('sidereal-native-public-review.json' if native else 'sidereal-shared-review.json')
   payload=capture(['pct','exec',str(CT),'--','cat',remote_credentials])
