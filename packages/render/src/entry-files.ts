@@ -12,7 +12,6 @@ import { ROOM_LIGHT_URL } from "./environment/room-light";
 import { SKY_URLS } from "./environment";
 import { TEMPLATE_DOCUMENT_URLS } from "./prefab-ship/authored-template-assets";
 import { fleetSurfaceUrl } from "./prefab-ship/fleet-components";
-import { LOGIC_PANEL_GLB } from "./prefab-ship/logic-panels";
 import type { StationPlanRef } from "@sidereal/sim/station-structure";
 import {
   STATION_FURNISH_URLS,
@@ -52,7 +51,7 @@ export const SHIP_URLS: readonly string[] = [
   ...["manifest.json", "mount-tiles.glb", "int.door.airlock.cut.glb"].map(
     (file) => `/assets/ship-kit/${SHIP_KIT_REVISION}/${file}`,
   ),
-  LOGIC_PANEL_GLB,
+  "/assets/ship-logic/r001/logic.button.wall.glb",
   ...HULL_PIECES.map((id) => `${AUTHORED_TEMPLATE_KIT_BASE}${id}.glb`),
   fleetSurfaceUrl,
 ];
