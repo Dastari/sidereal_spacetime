@@ -105,7 +105,7 @@ export function createSceneOverlay(read: () => SceneOverlayView | undefined) {
             w - pad * 2,
             Math.max(
               touch ? 310 : 340,
-              Math.ceil(textWidth(ui, shownTitle, 13)) + btnW + 38,
+              Math.ceil(textWidth(ui, shownTitle, 13, "title")) + btnW + 48,
             ),
           )
         : Math.min(w - pad * 2, touch ? 248 : 232);

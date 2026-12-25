@@ -955,6 +955,7 @@ export function createGameUI(
   const change = () => ui.invalidate();
   const drawFeedback = createCombatFeedback();
   ui.escape = () => {
+    if (sceneOverlay.key("Escape")) return change();
     if (networkInfo.open) return networkInfo.close();
     if (flightInfo.open) return flightInfo.close();
     if (factions.open) return factions.close();
