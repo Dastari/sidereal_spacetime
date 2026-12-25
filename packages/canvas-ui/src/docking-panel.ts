@@ -439,10 +439,8 @@ function note(s: DockingPanelState, ranOut: string) {
   if (s.tooFar) return "Fly closer to ask for a berth.";
   if (ranOut && s.free.length)
     return `Berth ${ranOut} is no longer kept for you. Ask again.`;
-  if (s.collarsOnly)
-    return `Your ship is too large for a landing pad. ${
-      s.free.length ? "It docks at a collar." : "Wait in line for a collar."
-    }`;
+  if (s.collarsOnly && s.free.length)
+    return "Too large for a landing pad: your ship docks at a collar.";
   if (!s.free.length) return "All berths are taken. You can wait in line.";
   return s.free.length === 1
     ? "1 free berth fits your ship."
