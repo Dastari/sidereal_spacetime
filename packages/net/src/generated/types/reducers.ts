@@ -165,6 +165,7 @@ import OperatorSetStationBerthClosedReducer from "../operator_set_station_berth_
 import OperatorSetStationFaultReducer from "../operator_set_station_fault_reducer";
 import OperatorSetStationPatrolReducer from "../operator_set_station_patrol_reducer";
 import OperatorSetStationTesterReducer from "../operator_set_station_tester_reducer";
+import OperatorSetWildGatesReducer from "../operator_set_wild_gates_reducer";
 import OperatorShieldRangePulseReducer from "../operator_shield_range_pulse_reducer";
 import OperatorStockShipCargoReducer from "../operator_stock_ship_cargo_reducer";
 import OperatorStockSlottedShipCargoReducer from "../operator_stock_slotted_ship_cargo_reducer";
@@ -452,6 +453,7 @@ export type OperatorSetStationBerthClosedParams = __Infer<typeof OperatorSetStat
 export type OperatorSetStationFaultParams = __Infer<typeof OperatorSetStationFaultReducer>;
 export type OperatorSetStationPatrolParams = __Infer<typeof OperatorSetStationPatrolReducer>;
 export type OperatorSetStationTesterParams = __Infer<typeof OperatorSetStationTesterReducer>;
+export type OperatorSetWildGatesParams = __Infer<typeof OperatorSetWildGatesReducer>;
 export type OperatorShieldRangePulseParams = __Infer<typeof OperatorShieldRangePulseReducer>;
 export type OperatorStockShipCargoParams = __Infer<typeof OperatorStockShipCargoReducer>;
 export type OperatorStockSlottedShipCargoParams = __Infer<typeof OperatorStockSlottedShipCargoReducer>;

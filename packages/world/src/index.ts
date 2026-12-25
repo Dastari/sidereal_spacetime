@@ -55,6 +55,7 @@ import {
 } from "./ship-parts-kept";
 import { rememberingRows } from "./step-memory";
 import { refreshSignals } from "./scanner-signals";
+import { findPlaces, setWildGates } from "./hidden-places";
 import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
 import {
@@ -1258,6 +1259,7 @@ const db = schema(
     stationInstance,
     stationPlanHost: stationPlanTables.stationPlanHost,
     stationTester: stationPlanTables.stationTester,
+    stationFound: stationPlanTables.stationFound,
     stationVisit: stationPlanTables.stationVisit,
     stationOutlook: stationPlanTables.stationOutlook,
     stationBerthClaim: stationDockingTables.stationBerthClaim,
@@ -2955,6 +2957,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     );
     if (placesResult.changed)
       shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
+    if (secondChanged) findPlaces(ctx);
     if (movedLately) refreshSignals(ctx, movedLately);
   } finally {
     restoreCaller();
@@ -4908,6 +4911,11 @@ export const operatorInstallSentinel = db.reducer(
 export const operatorSetPirateBase = db.reducer(
   { operationId: t.string(), baseId: t.string(), on: t.bool(), ships: t.u32() },
   withComponentSnapshots(pirates.setPirateBase),
+);
+/** The pair of wild gates (#248): in no world until somebody places them. */
+export const operatorSetWildGates = db.reducer(
+  { operationId: t.string(), on: t.bool() },
+  withComponentSnapshots(setWildGates),
 );
 /** Supply ships that fly near players and can be attacked (#1441): off until somebody turns them on. */
 export const operatorSetFreighters = db.reducer(
