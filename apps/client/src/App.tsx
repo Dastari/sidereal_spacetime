@@ -6474,8 +6474,16 @@ export default function App({
           : undefined,
       crouched: !!stances.get(actor?.id ?? "")?.crouched,
       tractor: ready && c ? ownTractorLink(c.db)?.targetId : undefined,
-      collar:
-        berth && !berthOpensToSpace(berth.kind) ? claim?.phase : undefined,
+      berth:
+        claim && claim.shipId === actor?.shipId
+          ? {
+              shipId: claim.shipId,
+              stationId: claim.stationId,
+              berthId: claim.berthId,
+              phase: claim.phase,
+              collar: !!berth && !berthOpensToSpace(berth.kind),
+            }
+          : undefined,
       weaponDefinitionId: combat?.weaponDefinitionId,
       cabin:
         !stationHere && constructionInstance && constructionVisit
