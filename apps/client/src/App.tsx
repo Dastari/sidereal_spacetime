@@ -230,6 +230,7 @@ import {
   berthLead,
   createDockingCommands,
   dockingPanel,
+  hatchesIntoStation,
   stationDockingScene,
 } from "./station-docking";
 import {
@@ -2012,6 +2013,7 @@ export default function App({
           logic: logicModel,
           rows: logicRows,
           atmosphere: c.db.ownShipAtmosphere.iter(),
+          intoStation: hatchesIntoStation(c.db, actor.shipId),
           native: c.db.ownNativeAirlocks.iter(),
         })
       : undefined;
@@ -2186,6 +2188,22 @@ export default function App({
     !!c &&
     !!actor &&
     [...c.db.ownShips.iter()].some((row) => row.id === actor.shipId);
+  const shipFuel =
+    ready &&
+    c &&
+    actor?.connected &&
+    actor.shipId &&
+    !evaBody &&
+    !stationHere &&
+    ship &&
+    ownLocations.some(
+      (l) => l.characterId === actor.id && l.instanceId === actor.shipId,
+    )
+      ? buildShipFuelState(c.db, {
+          shipId: actor.shipId,
+          owned: ownsCurrentShip || !!gameShipAccess,
+        })
+      : undefined;
   const worksHere = !!c && ready && isCrewHere(c.db);
   const placementBinding = useMemo(
     () =>
@@ -2710,7 +2728,7 @@ export default function App({
           envelope,
           !!transit,
         )
-      : undefined;
+      : autopilot.gaveUp;
   const layout = useMemo(
     () => (ownsCurrentShip ? helmLayout(prefabShip) : undefined),
     [prefabShip, ownsCurrentShip],
@@ -3513,22 +3531,7 @@ export default function App({
       ...inventory,
       medkit,
       repairBays: ready && c ? [...c.db.ownRepairBays.iter()] : [],
-      shipFuel:
-        ready &&
-        c &&
-        actor?.connected &&
-        actor.shipId &&
-        !evaBody &&
-        !stationHere &&
-        ship &&
-        ownLocations.some(
-          (l) => l.characterId === actor.id && l.instanceId === actor.shipId,
-        )
-          ? buildShipFuelState(c.db, {
-              shipId: actor.shipId,
-              owned: ownsCurrentShip || !!gameShipAccess,
-            })
-          : undefined,
+      shipFuel,
     },
     effects: [
       ...itemEffects.filter((e) => e.targetId === actor?.id),
@@ -3782,7 +3785,7 @@ export default function App({
         ),
         cargo: [...c.db.ownShipCargoContainers.iter()],
         carried: carriedCrate(c.db),
-        shortcuts: (id) => shortcutsOf(inventory, id),
+        shortcuts: (id) => shortcutsOf({ ...inventory, shipFuel }, id),
         tractorOffers: (crateId, distanceM) =>
           crateTractorOffers({
             db: c.db,
@@ -4020,6 +4023,23 @@ export default function App({
       }),
     );
   };
+  /** An order from the helm. A server that is behind with the ship's power is asked again, each
+   * time with a new number, as long as the player still sits there. */
+  const orderFromHelm = (
+    conn: DbConnection,
+    control: { nextSequence: (conn: DbConnection) => bigint },
+    order: (sequence: bigint) => Promise<unknown>,
+  ) => {
+    const epoch = connectionEpoch.current;
+    return enterOnFreshPower(
+      () => order(control.nextSequence(conn)),
+      () =>
+        conn === connection.current &&
+        conn.isActive &&
+        connectionEpoch.current === epoch &&
+        !!live.current.helmIdentity,
+    );
+  };
   /** Only from the helm: the server flies there from now on, or lets go. */
   const orderAutopilot = (
     goal?: { x: number; y: number } | "berth" | "out",
@@ -4037,19 +4057,17 @@ export default function App({
     errorNote.again("autopilot");
     autopilot.asked(!!goal);
     const epoch = connectionEpoch.current;
-    const sequence = control.nextSequence(conn);
-    void (
+    const operationId = createOperationId();
+    void orderFromHelm(conn, control, (sequence) =>
       goal === "berth"
         ? conn.reducers.dockShipAutopilot({ sequence })
         : goal === "out"
-          ? conn.reducers.undockShipAutopilot({
-              ...{ sequence, operationId: createOperationId() },
-            })
+          ? conn.reducers.undockShipAutopilot({ sequence, operationId })
           : goal
             ? conn.reducers.startShipAutopilot({
                 ...{ goalX: goal.x, goalY: goal.y, sequence },
               })
-            : conn.reducers.stopShipAutopilot({ sequence })
+            : conn.reducers.stopShipAutopilot({ sequence }),
     ).catch((e) => {
       if (conn !== connection.current || connectionEpoch.current !== epoch)
         return;
@@ -4077,13 +4095,11 @@ export default function App({
     const epoch = connectionEpoch.current;
     fieldRequest.current = action;
     errorNote.again("field");
-    void conn.reducers
-      .setSupercruise({
-        enabled,
-        goalX: undefined,
-        goalY: undefined,
-        sequence: control.nextSequence(conn),
-      })
+    void orderFromHelm(conn, control, (sequence) =>
+      conn.reducers.setSupercruise({
+        ...{ enabled, goalX: undefined, goalY: undefined, sequence },
+      }),
+    )
       .catch((e) => {
         if (conn !== connection.current || connectionEpoch.current !== epoch)
           return;
@@ -6547,7 +6563,10 @@ export default function App({
                 c.db.ownShipAtmosphere.iter(),
                 evaModelOfDocument(constructionInstance.documentJson)
                   ?.entries ?? [],
-                logicDoors,
+                {
+                  ...logicDoors,
+                  intoStation: hatchesIntoStation(c.db, ship.id),
+                },
               ),
               power: shipPower && {
                 corePowered: shipPower.corePowered,

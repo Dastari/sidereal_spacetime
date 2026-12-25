@@ -1,11 +1,15 @@
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { surfaceRelief, type SurfaceRelief } from "./surface-relief";
 
 type Finish =
   | "glacier"
   | "sandstone"
+  | "sand"
   | "regolith"
+  | "moon"
+  | "moonsand"
   | "mineral"
   | "corrosion"
   | "brine"
@@ -20,9 +24,43 @@ type Finish =
   | "facet"
   | "fracture";
 
+/** Flat ground of these finishes carries land forms in the light. */
+const RELIEF: Partial<Record<Finish, SurfaceRelief>> = {
+  sand: "dunes",
+  moonsand: "dunes",
+  regolith: "craters",
+  moon: "craters",
+};
+
+/** The materials of a moon are named after it: `planets--rocky-moon-2-crust`. */
+const MOON = /^planets--([a-z-]+)-moon-\d-/;
+function moonFinish(world: string, role: string): Finish | undefined {
+  if (role.includes("mineral-cover")) return "reef";
+  if (role.endsWith("-mineral")) return undefined;
+  if (role.endsWith("green-cap")) return "grass";
+  if (world === "toxic")
+    return role === "wet-chemical-fault" ? "brine" : "corrosion";
+  if (world === "volcanic")
+    return role === "molten-fault"
+      ? "molten"
+      : role === "heated-shoulder"
+        ? undefined
+        : "basalt";
+  return world === "desert" ? "moonsand" : "moon";
+}
+
 function geologyFinish(layout: string, role: string): Finish | undefined {
+  if (layout.endsWith("-moon-craters")) {
+    if (role === "canopy-bright" || role === "canopy-dark") return "canopy";
+    if (role === "pale-white-upper-district") return "moon";
+    const world = MOON.exec(role);
+    return world
+      ? moonFinish(world[1], role.slice(world[0].length))
+      : undefined;
+  }
   if (
-    layout === "single-glacial-cut-diagnostic" &&
+    (layout === "single-glacial-cut-diagnostic" ||
+      layout === "ice-moon-glacial") &&
     [
       "powder-snow",
       "pale-ice-edge",
@@ -49,16 +87,12 @@ function geologyFinish(layout: string, role: string): Finish | undefined {
     )
       return "coast";
   }
+  if (layout === "desert-geology" && role.startsWith("sand-")) return "sand";
   if (
     layout === "desert-geology" &&
-    [
-      "sand-cream",
-      "sand-peach",
-      "mesa-rust",
-      "canyon-burgundy",
-      "mesa-cap",
-      "sandstone-light",
-    ].includes(role)
+    ["mesa-rust", "canyon-burgundy", "mesa-cap", "sandstone-light"].includes(
+      role,
+    )
   )
     return "sandstone";
   if (layout === "rocky-crater-geology") {
@@ -73,6 +107,7 @@ function geologyFinish(layout: string, role: string): Finish | undefined {
       ].includes(role)
     )
       return "regolith";
+    if (role === "cool-lunar-fault") return "moon";
   }
   if (
     layout === "connected-toxic-crust" &&
@@ -100,7 +135,7 @@ function geologyFinish(layout: string, role: string): Finish | undefined {
       return "basalt";
     if (role === "molten-core" || role === "hot-vent") return "molten";
   }
-  if (layout === "crystal-geology") {
+  if (layout === "crystal-geology" || layout === "crystal-moon-native-body") {
     if (["dark-lilac-crust", "fracture-shadow", "cliff-edge"].includes(role))
       return "geode";
     if (role === "geode-fracture-magenta") return "fracture";
@@ -263,9 +298,9 @@ class NativeGeology extends MaterialPluginBase {
         ${f} geoChip = fract(dot(geoBlock,geoBlock.yzx*${v}(0.36,0.92,0.58) + ${v}(0.49,0.277,0.713)));
         ${f} geoBreak = geoFade * smoothstep(0.84,0.97,geoChip + 0.19 * geoGrain);
         finalDiffuse *= mix(${v}(0.033,0.54,1.43),${v}(1.08,0.87,1.49),geoSnow)
-          * (1.0 + geoGrain * 0.32 - geoBreak * 0.84);
+          * (1.0 + geoGrain * 0.32) * (${v}(1.0) - geoBreak * mix(${v}(0.84),${v}(0.72,0.4,0.06),geoSnow));
         finalEmissive += mix(${v}(0.002,0.11,0.58),${v}(0.15,0.092,0.29),geoSnow)
-          * (0.011 + geoHeight * 0.48) * (0.91 + geoGrain * 0.19 - 0.69 * geoBreak);
+          * (0.011 + geoHeight * 0.48) * (0.91 + geoGrain * 0.19 - 0.69 * geoBreak * (1.0 - geoSnow));
         ${f} geoFrost = smoothstep(0.18,0.71,geoHeight + 0.12 * geoGrain) * geoTop * (1.0 - geoSnow);
         finalEmissive += ${v}(0.20,0.19,0.38) * geoFrost * (1.0 - 0.55 * geoBreak);
         finalEmissive += ${v}(0.017,0.68,1.62) * geoHeight * (geoRim + 1.5 * geoBreak * (1.0 - geoTop));`,
@@ -289,13 +324,44 @@ class NativeGeology extends MaterialPluginBase {
           + geoLitLip * ${v}(1.0,0.9,0.5) - geoFoot * ${v}(1.05,1.5,1.45));
         finalEmissive += ${v}(1.32,0.37,0.046)*geoRim*(0.07 + geoTop);
         finalEmissive += ${v}(0.013,0.002,0.032) * (0.23 + geoTop*0.63 + geoGrain*0.32);`,
-      regolith: `${rim}${grain}${erosion}${blocks(19)}
+      // Open sand: swells of dunes, dark bands of old rock between them and
+      // canyons that end where the ground is soft.
+      sand: `${rim}${grain}
+        ${f} geoTop = smoothstep(0.37,0.9,${stone}.w);
+        ${vec} geoLayer = abs(fract(${stone}.xyz * ${v}(2.55,2.11,3.05) + ${stone}.yzx*0.73)-${v}(0.5));
+        ${f} geoBand = abs(fract(${stone}.y*2.32 + ${stone}.x*.22 + dot(geoLayer,${v}(.32,-.26,.38)) + 0.05*duneBend0.x + 0.03*duneBend1.y)-.5);
+        ${f} geoSediment = 1.0-smoothstep(.125,.205,geoBand);
+        ${f} geoCrest = duneFade0 * smoothstep(0.55,0.98,duneSlope0) + 0.6 * duneFade1 * smoothstep(0.55,0.98,duneSlope1);
+        finalDiffuse *= mix(${v}(0.65,0.195,0.61),${v}(1.56,0.82,0.38),geoTop)
+          * mix(${v}(1.0),${v}(0.74,0.19,0.2),geoSediment)
+          * (1.02 + geoGrain * 0.3 + 0.2 * geoCrest);
+        finalDiffuse *= ${v}(1.0) - gullyCut * ${v}(0.72,0.95,0.84);
+        finalEmissive += ${v}(1.32,0.37,0.046)*geoRim*(0.07 + geoTop);
+        finalEmissive += ${v}(0.013,0.002,0.032) * (0.23 + geoTop*0.63);`,
+      // The ground of the smaller bodies keeps the colour of its own pictures.
+      moon: `${rim}${grain}${blocks(11)}
+        finalDiffuse *= (1.12 + geoGrain * 0.34) * max(${v}(0.0), ${v}(1.0) + geoBlockTone * ${v}(0.62,0.56,0.44)
+          + geoLitLip * ${v}(0.7,0.68,0.8) - geoFoot * ${v}(0.9,0.9,0.7));
+        finalDiffuse *= ${v}(1.0) + (pitRim0 + pitRim1) * ${v}(0.6,0.56,0.62) - max(pitFloor0,0.8 * pitFloor1) * ${v}(0.66,0.64,0.5);
+        finalEmissive += surfaceAlbedo * (0.9 * geoRim) + ${v}(0.012,0.016,0.05) * (geoRim + 0.25);`,
+      moonsand: `${rim}${grain}
+        ${f} geoTop = smoothstep(0.37,0.9,${stone}.w);
+        ${f} geoCrest = duneFade0 * smoothstep(0.55,0.98,duneSlope0) + 0.6 * duneFade1 * smoothstep(0.55,0.98,duneSlope1);
+        finalDiffuse *= mix(${v}(0.8,0.52,0.62),${v}(1.22,1.02,0.86),geoTop) * (1.0 + geoGrain * 0.36 + 0.24 * geoCrest);
+        finalDiffuse *= ${v}(1.0) - gullyCut * ${v}(0.7,0.86,0.8);
+        finalEmissive += surfaceAlbedo * ${v}(1.3,0.8,0.6) * geoRim + ${v}(0.02,0.006,0.02) * 0.4;`,
+      regolith: `${rim}${grain}${erosion}${blocks(13)}
+        ${vec} geoSea = abs(fract(${stone}.xyz * ${v}(0.83,0.71,0.94) + ${stone}.yzx * 0.52 + ${v}(0.2,0.6,0.4)) - ${v}(0.5));
+        ${f} geoMare = smoothstep(0.03,0.07,dot(geoSea,${v}(0.9,-0.74,0.52)) - 0.09 + 0.05 * (geoTerrace - 0.5))
+          * (1.0 - 0.8 * smoothstep(1.015,1.045,length(${stone}.xyz)));
         ${f} geoWall = 1.0 - smoothstep(0.42,0.87,${stone}.w);
         ${vec} geoVein = abs(fract(${stone}.xyz * ${v}(2.2,3.5,2.8) + ${stone}.yzx) - ${v}(0.5));
         ${f} geoOre = smoothstep(0.41,0.69,dot(geoVein,${v}(-0.57,0.95,0.82)) + 0.09*geoGrain);
-        finalDiffuse *= ${v}(1.34,1.10,1.23)*(0.78 + geoGrain*0.38 + 0.65 * geoLip - 0.61 * geoPit);
-        finalDiffuse *= max(${v}(0.0), ${v}(1.0) + geoBlockTone * ${v}(1.0,0.94,0.76)
-          + geoLitLip * ${v}(1.5,1.4,1.7) - geoFoot * ${v}(1.6,1.6,1.3));
+        finalDiffuse *= ${v}(1.34,1.10,1.23)*(0.8 + geoGrain*0.36 + 0.55 * geoLip - 0.5 * geoPit);
+        finalDiffuse *= max(${v}(0.0), ${v}(1.0) + geoBlockTone * ${v}(0.84,0.8,0.62)
+          + geoLitLip * ${v}(0.84,0.76,0.9) - geoFoot * ${v}(0.95,0.95,0.75));
+        finalDiffuse *= mix(${v}(2.15,1.16,0.66),${v}(0.3,0.42,1.15),geoMare);
+        finalDiffuse *= ${v}(1.0) + (pitRim0 + pitRim1) * ${v}(1.1,0.95,0.9) - max(pitFloor0,0.85 * pitFloor1) * ${v}(0.8,0.78,0.6);
         finalEmissive += ${v}(0.024,0.019,0.036) * geoLip * smoothstep(0.0,0.37,geoGrain);
         finalEmissive += ${v}(0.93,0.072,0.003) * geoWall * geoOre * smoothstep(0.93,1.005,length(${stone}.xyz));
         finalEmissive += ${v}(0.11,0.12,0.72)*geoRim*(0.13+${stone}.w);`,
@@ -349,17 +415,24 @@ class NativeGeology extends MaterialPluginBase {
         finalEmissive += surfaceAlbedo * ${v}(0.75,0.21,1.3) + ${v}(0.48,0.003,1.23) * (0.31*geoTip+1.15*geoRim);
         finalEmissive += ${v}(1.1,0.42,1.92) * geoTip * geoTip * (smoothstep(0.4,0.77,${stone}.w) * 0.47 + geoRim);`,
     };
+    const relief = this.finish && RELIEF[this.finish];
     if (this.finish && this.finish !== "basalt" && this.finish !== "geode")
       return {
+        ...(relief && {
+          CUSTOM_FRAGMENT_BEFORE_LIGHTS: surfaceRelief(relief, wgsl),
+        }),
         CUSTOM_FRAGMENT_DEFINITIONS: varying,
         CUSTOM_FRAGMENT_BEFORE_FOG:
-          this.finish === "sandstone"
+          this.finish === "sand"
             ? contrast +
-              `
+              `finalColor = ${wgsl ? "vec4f" : "vec4"}(finalColor.rgb * mix(${v}(1.0),${v}(1.0,0.6,0.42),1.0-geoSun),finalColor.a);`
+            : this.finish === "sandstone"
+              ? contrast +
+                `
             ${vec} geoShadow = mix(${v}(1.),${v}(0.66,0.31,0.53), (1.0-geoSun) * (geoShelves + (1.0 - geoShelves)*0.74*(1.0-geoTop)));
             ${vec} geoWarm = mix(${v}(1.0),${v}(1.13,0.82,0.55),(1.0-geoSun)*geoTop);
             finalColor = ${wgsl ? "vec4f" : "vec4"}(finalColor.rgb * geoShadow * geoWarm,finalColor.a);`
-            : contrast,
+              : contrast,
         CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: finishes[this.finish],
       };
     const crystal = this.finish === "geode";
@@ -390,6 +463,7 @@ class NativeGeology extends MaterialPluginBase {
         geoLight * (geoCore + 0.61 * geoSpur);
     `;
     return {
+      ...(this.finish ? {} : { CUSTOM_FRAGMENT_BEFORE_LIGHTS: "" }),
       CUSTOM_FRAGMENT_DEFINITIONS: varying,
       CUSTOM_FRAGMENT_BEFORE_FOG: contrast,
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: crystal

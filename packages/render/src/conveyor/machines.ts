@@ -75,6 +75,8 @@ function waitLamp(ready: PBRMaterial) {
   let lamp = waitLamps.get(ready);
   if (!lamp) {
     lamp = ready.clone("Waiting");
+    // Its own colour as well: green glass under amber light looks yellow.
+    lamp.albedoColor.set(...WAIT_LAMP);
     lamp.emissiveColor.set(...WAIT_LAMP);
     waitLamps.set(ready, lamp);
   }
