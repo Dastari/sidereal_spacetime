@@ -196,7 +196,7 @@ import {
   QUEST_NOTICE_H,
   drawWarning,
   drawWorkMark,
-  questClockRevision,
+  questRevision,
   type QuestNoticeView,
   type QuestView,
   type TalkActions,
@@ -1473,7 +1473,10 @@ export function createGameUI(
       (talk ? `talk:${talk.key}${talk.pending}${talk.connected}` : "") +
       noticeMeterRevision(noticedState()) +
       (state.hasActor && !menu
-        ? questClockRevision(currentActions.quests?.() ?? [])
+        ? questRevision(
+            currentActions.quests?.() ?? [],
+            currentActions.questNotice?.(),
+          )
         : "") +
       // The seconds of a station's warning.
       (state.stationNotice?.kind === "attacker"

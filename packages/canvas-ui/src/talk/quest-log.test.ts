@@ -4,6 +4,7 @@ import {
   createQuestLog,
   drawQuestTracker,
   lessonKeys,
+  questRevision,
   type QuestLogView,
   type QuestView,
 } from "./quest-log";
@@ -109,6 +110,28 @@ it("shows the keys of the moment under the first job, and under nothing else", (
     expect.arrayContaining(["Turn", "Look outside"]),
   );
   expect(track(false, false)).not.toContain("Walk");
+});
+it("is painted again for a new quest, a step, a clock and a notice, and for nothing else", () => {
+  const step = (have: number) => ({
+      steps: [{ text: "Walk", done: false, have, of: 4 }],
+    }),
+    a = questRevision([quest("a", step(1))]);
+  expect(questRevision([quest("a", step(1))])).toBe(a);
+  expect(
+    questRevision([quest("a", step(1)), quest("b", { tracked: false })]),
+  ).toBe(a);
+  const others = [
+    questRevision([]),
+    questRevision([quest("a", step(2))]),
+    questRevision([quest("a", { ...step(1), leftS: 9.5 })]),
+    questRevision([quest("a", { ...step(1), leftS: 8.5 })]),
+    questRevision([quest("a", step(1))], {
+      title: "New quest",
+      detail: "Walk",
+      until: 1,
+    }),
+  ];
+  expect(new Set([a, ...others]).size).toBe(6);
 });
 it("shows who has work here, also without a quest, and leads there", () => {
   const visit = vi.fn();

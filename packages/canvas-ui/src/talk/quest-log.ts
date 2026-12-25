@@ -556,12 +556,25 @@ export const lessonKeys = (at: {
         [["interact"], "Use"],
       ];
 
-/** Changes when the picture has to: a clock that runs down. */
-export const questClockRevision = (quests: readonly QuestView[]) =>
-  quests
-    .filter((q) => q.tracked && (q.leftS !== undefined || q.failed))
-    .map((q) => `${q.id}:${Math.floor(q.leftS ?? -1)}`)
-    .join("|");
+/** Changes when the tracker or the notice has to be painted again, also while nothing else happens. */
+export const questRevision = (
+  quests: readonly QuestView[],
+  notice?: QuestNoticeView,
+) =>
+  [
+    notice && `${notice.title}:${notice.detail}`,
+    ...quests
+      .filter((q) => q.tracked)
+      .map(({ id, steps, ready, failed, leftS }) =>
+        [
+          id,
+          steps.map((s) => `${s.done}${s.have}`).join(),
+          ready,
+          failed,
+          leftS !== undefined && Math.floor(leftS),
+        ].join(":"),
+      ),
+  ].join("|");
 /** The followed quests at the edge of the screen: the name and what is next, nothing more. A small
  * screen has room for `most` of them. The first job shows `keys` too. */
 export function drawQuestTracker(
