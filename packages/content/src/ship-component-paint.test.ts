@@ -35,6 +35,14 @@ it("paints the drone bay like the other parts outside (#885)", () => {
   expect(bay("primary")).toEqual(mast("primary"));
   expect(bay("primary~hatchL0")).toEqual(mast("primary"));
   expect(bay("trim")).toEqual(mast("secondary"));
+  // The grille never sinks into the case, nor the frames into the lids.
+  for (const theme of ["federation", "riftjack", "aurelian"] as const) {
+    const [lid, grille, body] = ["primary", "secondary", "trim"].map(
+      (surface) => componentPaint(theme, "module.drone-bay.md", surface),
+    );
+    expect(grille, theme).not.toEqual(lid);
+    expect(grille, theme).not.toEqual(body);
+  }
 });
 
 it("gives every faction its own blankets, and Orion Crest keeps its blue (#885)", () => {

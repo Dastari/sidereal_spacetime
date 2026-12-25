@@ -111,12 +111,13 @@ const FAMILIES: readonly Family[] = [
       accent: "accent",
     },
   },
-  // The case round the lift, with lids and rims that stand out from it.
+  // The case round the lift, with lids that stand out from it. Its grille and the
+  // frames of the lids lie on both, so they are bare metal.
   {
     of: /^module\.drone-bay/,
     surfaces: {
       primary: "show",
-      secondary: "bold",
+      secondary: "metal",
       trim: "edge",
       accent: "accent",
     },
