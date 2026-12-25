@@ -111,6 +111,29 @@ const GOODS: Record<string, Goods> = {
       accent: "#ffb364",
     },
   },
+  // Silver needles in dark violet rock. The item itself waits for a use in a recipe.
+  "titanium-ore": {
+    scale: 1,
+    near: 0.62,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    far: 0.3,
+    slots: {
+      "titanium-ore matrix root": "dark",
+      "titanium-ore root": "dark",
+      "titanium-ore matrix face": "secondary",
+      "titanium-ore matrix edge": "metal",
+      "titanium-ore face": "primary",
+      "titanium-ore edge": "accent",
+    },
+    colours: {
+      dark: "#262036",
+      secondary: "#4a3f63",
+      metal: "#7d6fa6",
+      primary: "#8f9bb8",
+      accent: "#f2f5ff",
+    },
+    satin: true,
+  },
   "copper-cathode": {
     satin: true,
     scale: 2.1,

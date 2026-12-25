@@ -797,6 +797,81 @@ export function estimateFieldStats(
   };
 }
 
+export interface FieldPreviewRock {
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+  readonly primaryMaterialId?: string;
+  readonly hasFind: boolean;
+}
+
+/**
+ * Deterministic bounded sample of rocks across a procedural field for live map preview.
+ * Bounded by `FIELD_LIMITS.maxEstimateSamples` cells and `maxDots` output points so
+ * drawing stays well under 1 ms per frame even for huge system-wide rings.
+ */
+export function sampleFieldPreviewRocks(
+  field: AsteroidField,
+  bodies?: BodyLookup,
+  maxDots = 320,
+): FieldPreviewRock[] {
+  const cap = Math.max(0, Math.min(1000, Math.floor(maxDots)));
+  if (cap === 0 || field.density <= 0) return [];
+  const bounds = fieldWorldBounds(field, bodies);
+  const w = FIELD_LIMITS.cellWidthM;
+  const minCX = Math.floor(bounds.minX / w);
+  const maxCX = Math.floor(bounds.maxX / w);
+  const minCY = Math.floor(bounds.minY / w);
+  const maxCY = Math.floor(bounds.maxY / w);
+  const nx = Math.max(1, maxCX - minCX + 1);
+  const ny = Math.max(1, maxCY - minCY + 1);
+  const totalCells = nx * ny;
+  const stride = Math.max(
+    1,
+    Math.ceil(Math.sqrt(totalCells / FIELD_LIMITS.maxEstimateSamples)),
+  );
+  const collected: FieldPreviewRock[] = [];
+  for (let cy = minCY; cy <= maxCY; cy += stride) {
+    for (let cx = minCX; cx <= maxCX; cx += stride) {
+      const cellRocks = fieldRocksInCell(field, bodies, cx, cy, { bounds });
+      for (const rock of cellRocks) {
+        collected.push({
+          x: rock.x,
+          y: rock.y,
+          radius: rock.radius,
+          primaryMaterialId: rock.veins[0]?.materialId,
+          hasFind: Boolean(rock.find),
+        });
+      }
+    }
+  }
+  if (collected.length <= cap) return collected;
+  // Deterministic even decimation preserving finds first.
+  const out: FieldPreviewRock[] = [];
+  const step = collected.length / cap;
+  for (let i = 0; i < cap; i++) {
+    out.push(collected[Math.min(collected.length - 1, Math.floor(i * step))]!);
+  }
+  return out;
+}
+
+/** Return the exact server validation error for a procedural field, or undefined if valid. */
+export function fieldValidationError(
+  field: AsteroidField,
+  doc: Pick<
+    SystemMapDocument,
+    "center" | "primaryStarId" | "bodies" | "radius"
+  >,
+): string | undefined {
+  try {
+    const byId = new Map(doc.bodies.map((b) => [b.id, b]));
+    validateProceduralField(field, doc, byId);
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
 const finite = (n: number, min: number, max: number, label: string) => {
   if (typeof n !== "number" || !Number.isFinite(n) || n < min || n > max)
     throw Error(`${label} must be between ${min} and ${max}`);

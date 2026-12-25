@@ -6,9 +6,9 @@ import { createFallback } from "./music-fallback";
 const title = "06-theme-finale-v02b";
 const stations = ["25-station-synth-v01", "25-station-synth-a2-v01"];
 const flight = "26-flight-synth-v01";
-const cabins = ["21-station-quiet-v02", "25-cabin-a3-v01"];
-const combat = "19-riff-combat-v01";
-const quantum = "22-quantum-v02";
+const cabins = ["21-station-quiet-v03", "25-cabin-a3-v01"];
+const combat = "19-riff-combat-v02";
+const quantum = "22-quantum-v03";
 const jumpFade = 6;
 const restSeconds = 90;
 const dark = ["24-dark-bass-v03b", "24-dark-pulse-v05"];
@@ -48,7 +48,6 @@ type Active = {
   id: string;
   player: Transport;
   adaptive: boolean;
-  attached: number;
   travelFrom?: number;
   endsAt?: number;
   loop?: NonNullable<SongSource["sections"]>[number];
@@ -226,24 +225,16 @@ export function createBeds(
       active.layer = "loading";
       try {
         const score = await read(combat, true);
-        const layers = score.recording!;
-        // Keep both stems silent until the pair is complete. If a fetch fails,
-        // retry from the first missing layer on the next disclosed combat event.
-        if (layers.length !== 2) throw Error("Missing combat layers");
-        while (active.attached < layers.length) {
-          if (current !== active || closed) return;
-          if (!(await active.player.addLayer(layers[active.attached]!))) {
-            active.layer = undefined;
-            return;
-          }
-          active.attached++;
+        // The approved 19 revision is a single stereo performance.
+        const layer = score.recording?.[0];
+        if (!layer || current !== active || closed) return;
+        if (!(await active.player.addLayer(layer))) {
+          active.layer = undefined;
+          return;
         }
-        // These release targets exist only once the two optional layers have
-        // joined the playing section. Use the timing of the approved demo.
         if (active.loop?.transition)
           active.loop.transition.release = {
-            Percussion: { delayBeats: 0, fadeBeats: 4 },
-            Guitar: { delayBeats: 2, fadeBeats: 6 },
+            Combat: { delayBeats: 0, fadeBeats: 4 },
           };
         active.layer = "ready";
       } catch {
@@ -274,12 +265,12 @@ export function createBeds(
         ...stations,
         flight,
         ...cabins,
-        "21-station-v01",
+        "21-station-v02",
       ].includes(id);
       const loop = score.sections?.find((part) => part.repeat);
       if (adaptive) {
         // Leave the underlying performance running during a fight. Its phrasing
-        // and the combat layers share the same 20 bars, including on return.
+        // and the combat recording share the same 20 bars, including on return.
         Object.assign(score.recording![0]!, { ceiling: 0.35, fadeBeats: 3 });
         if (loop) loop.transition = { leadBeats: 2, holdSeconds: 3 };
       }
@@ -322,7 +313,6 @@ export function createBeds(
         id,
         player: next,
         adaptive,
-        attached: 0,
         loop,
         travelFrom: charging ? travel : undefined,
         endsAt: once ? start + byId.get(id)!.seconds : undefined,
