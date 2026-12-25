@@ -3356,14 +3356,16 @@ export default function App({
     suitInput.reset();
     return () => suitInput.reset();
   }, [suitInput, c, actor?.id, actor?.connected, ready, suitVisit]);
-  const toggleVesselView = () => {
+  const toggleVesselView = (from: "key" | "click") => {
     const press = viewSwitch({
+      from,
       canDeck: live.current.canDeck,
       blocked: loadingRef.current || entryBlocked.current,
       allowed: live.current.outsideView,
     });
     if (press === "hint") setOutsideViewHint(true);
     else if (press) setInterior((v) => !v);
+    return press === "switch";
   };
   const toggleDefense = () => {
     const { ship, uiState } = live.current;
@@ -4576,7 +4578,7 @@ export default function App({
                       setSelectedObject(undefined);
                     },
                   },
-                  view: () => toggleVesselView(),
+                  view: () => toggleVesselView("click"),
                   chooseLiftDeck: (liftId, deck) => {
                     const current = connection.current;
                     if (current)
@@ -6263,9 +6265,11 @@ export default function App({
         !gui.current?.blocked()
       ) {
         e.preventDefault();
-        keys.clear();
-        send();
-        if (!e.repeat) toggleVesselView();
+        // On foot the key does nothing: whoever walks keeps walking.
+        if (!e.repeat && toggleVesselView("key")) {
+          keys.clear();
+          send();
+        }
         return;
       }
       if (e.code === "KeyJ" && !e.repeat && questLogOpen.current) {

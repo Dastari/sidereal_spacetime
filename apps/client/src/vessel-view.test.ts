@@ -53,10 +53,16 @@ test("stepping onto a station puts back the deck view; the way back to the ship 
   expect(restore("station", "keystone")).toBe(true);
   expect(restore("other", "outpost")).toBe(true);
 });
-test("the view switch works at the helm and gives a hint anywhere else aboard", () => {
-  const helm = { canDeck: true, blocked: false, allowed: true };
+test("the view switch works at the helm; elsewhere aboard only a click gets a hint", () => {
+  const helm = {
+    from: "key",
+    canDeck: true,
+    blocked: false,
+    allowed: true,
+  } as const;
   expect(viewSwitch(helm)).toBe("switch");
-  expect(viewSwitch({ ...helm, allowed: false })).toBe("hint");
+  expect(viewSwitch({ ...helm, allowed: false })).toBeUndefined();
+  expect(viewSwitch({ ...helm, from: "click", allowed: false })).toBe("hint");
   // canDeck is false for a spacewalker, who keeps the one camera they can move in.
   for (const allowed of [false, true]) {
     expect(viewSwitch({ ...helm, allowed, blocked: true })).toBeUndefined();

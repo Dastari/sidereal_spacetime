@@ -40,22 +40,26 @@ const OUTSIDE_VIEW_PLACES: readonly {
 export const allowsOutsideView = (input: OutsideViewInput) =>
   OUTSIDE_VIEW_PLACES.some(({ occupied }) => occupied(input));
 
-/** Shown to anybody else who asks for the outside view. */
+/** Answers a click on the button of the outside view, for anybody else. The key
+ * stays silent on foot, like every key that only works at the helm. */
 export const OUTSIDE_VIEW_HINT = {
   title: "Take the helm to see outside",
   lines: [],
   seconds: 4,
 };
 
-/** What a press on the view switch does, from any input. A spacewalker has one
- * camera only: no deck to switch from, so nothing happens. */
+/** What a press on the view switch does. A spacewalker has one camera only: no
+ * deck to switch from, so nothing happens. */
 export function viewSwitch(input: {
+  /** A key or gamepad button, or the button on the screen. */
+  from: "key" | "click";
   canDeck: boolean;
   blocked: boolean;
   allowed: boolean;
 }): "switch" | "hint" | undefined {
   if (!input.canDeck || input.blocked) return;
-  return input.allowed ? "switch" : "hint";
+  if (input.allowed) return "switch";
+  return input.from === "click" ? "hint" : undefined;
 }
 
 /** Whether the outside view has to close: its place was left, for any reason.
