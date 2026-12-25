@@ -19,8 +19,9 @@ import { rotate } from "./eva";
 import type { CompiledStation } from "./station-structure";
 
 export const PAD = {
-  /** Top of the pad under a ship that hangs over it: keel 1.4 m, struts 1.1 m (m). */
-  topM: -2.5,
+  /** Top of the pad under a ship that hangs over it, where the feet of its struts end
+   * (`structure/landing.ts`: 38 texels) (m). */
+  topM: -2.375,
   /** The pad moves for this long between the bay and the hangar floor (s). */
   moveSeconds: 8,
   /** The hatch over the hangar shuts after the pad is down and opens before it goes up (s). */
@@ -30,9 +31,9 @@ export const PAD = {
   /** Clear space round the hull and engines of a ship in the bay (m). */
   clearM: 1,
   /** Stairs from a ship's door to the hangar floor: a flat step, then down (m). */
-  stairTopM: 0.6,
-  stairRunM: 4.2,
-  stairHalfM: 0.9,
+  stairTopM: 0.85,
+  stairRunM: 3,
+  stairHalfM: 0.75,
 } as const;
 
 /** Down in its own hangar: not in space, and not on the pad. */

@@ -510,14 +510,20 @@ function* buildExterior(
     yield;
   }
   /** The lamps on the roof of a bay go with that roof, and those inside come. */
-  const light = (open?: ReadonlySet<string>) =>
-    glow.set([
-      ...shellCards,
-      ...roofCards.filter(([id]) => !open?.has(id)).map(([, roof]) => roof),
-      ...[...bays].flatMap(([id, bay]) =>
-        open?.has(id) ? roomCards(bay) : [],
-      ),
-    ]);
+  const light = (open?: ReadonlySet<string>, alone?: StationRoomView) =>
+    glow.set(
+      alone
+        ? roomCards(alone)
+        : [
+            ...shellCards,
+            ...roofCards
+              .filter(([id]) => !open?.has(id))
+              .map(([, roof]) => roof),
+            ...[...bays].flatMap(([id, bay]) =>
+              open?.has(id) ? roomCards(bay) : [],
+            ),
+          ],
+    );
   light();
   const print = createStationRoofPrint(
     scene,
@@ -581,6 +587,9 @@ function* buildExterior(
     panes,
     rooms: new Map<string, StationRoomView>(),
     bays,
+    /** Rooms under landing pads, and whether one is all there is to see. */
+    hangars: new Map<string, StationRoomView>(),
+    alone: undefined as boolean | undefined,
     seen: new Set<string>() as ReadonlySet<string>,
     center,
     radius: Math.max(
@@ -594,6 +603,14 @@ type BuiltExterior =
     ? T
     : never;
 
+/** What shows of the hangar under a landing pad. */
+export interface StationHangarSeen {
+  room: string;
+  /** How far the station has risen round the viewer's ship (m). */
+  liftM: number;
+  /** The hatch is shut over the viewer: nothing else of the station is drawn. */
+  alone: boolean;
+}
 /** The part of `createRemoteCrew` that is used here. */
 export type StationCrew = Pick<
   ReturnType<typeof createRemoteCrew>,
@@ -662,7 +679,9 @@ export function createStationExteriors(
     dispose(): void;
   }
   const entries = new Map<string, Entry>(),
-    openRoofs = new Map<string, ReadonlySet<string>>();
+    openRoofs = new Map<string, ReadonlySet<string>>(),
+    /** The hangar under a landing pad that a ship goes down into. */
+    hangars = new Map<string, StationHangarSeen>();
   function entry(pose: StationPose, pieces: StationPieceSet) {
     const key = `${pose.planId}@${pose.planRevision}:${pose.factionId ?? ""}`;
     let found = entries.get(pose.id);
@@ -794,7 +813,48 @@ export function createStationExteriors(
     root.computeWorldMatrix(true);
     return true;
   }
+  /** The room below a pad is no part of the outside: it stays when everything above it is hidden. */
+  function showHangar(
+    stationId: string,
+    own: Entry,
+    built: BuiltExterior,
+    hangar: StationHangarSeen | undefined,
+  ) {
+    const { hangars: rooms } = built;
+    if (hangar && !rooms.has(hangar.room)) {
+      const room = createStationRoom(
+        scene,
+        own.root,
+        own.structure!,
+        hangar.room,
+        pieces!,
+        own.materials!,
+        true,
+      );
+      if (room) rooms.set(hangar.room, room);
+    }
+    let changed = false;
+    for (const [id, { node }] of rooms)
+      if (node.isEnabled(false) !== (id === hangar?.room)) {
+        node.setEnabled(id === hangar?.room);
+        changed = true;
+      }
+    if (built.alone !== hangar?.alone) {
+      built.alone = hangar?.alone;
+      built.light(
+        openRoofs.get(stationId),
+        hangar?.alone ? rooms.get(hangar.room) : undefined,
+      );
+      changed = true;
+    }
+    return changed;
+  }
   return {
+    /** Under a landing pad: `undefined` when no ship goes down or up in view. */
+    setHangar(stationId: string, hangar: StationHangarSeen | undefined) {
+      if (hangar) hangars.set(stationId, hangar);
+      else hangars.delete(stationId);
+    },
     /** `origin` is the world point the scene is drawn around. True when what
      * is drawn changed other than by moving. */
     update(
@@ -838,7 +898,12 @@ export function createStationExteriors(
         if (inside) own.fade?.(Infinity);
         if (inside || !built) continue;
         if (!known) changed = own.shown = true;
-        root.position.set(pose.x - origin.x, 0, -(pose.y - origin.y));
+        const hangar = hangars.get(pose.id);
+        root.position.set(
+          pose.x - origin.x,
+          hangar?.liftM ?? 0,
+          -(pose.y - origin.y),
+        );
         root.rotation.y = pose.heading;
         const c = Math.cos(pose.heading),
           s = Math.sin(pose.heading),
@@ -853,11 +918,14 @@ export function createStationExteriors(
         const px = projectedRadiusPx(radius, distance, camera.fov, heightPx),
           far =
             !!built.far && px < (built.far.isEnabled(false) ? NEAR_PX : FAR_PX);
-        if (built.near.isEnabled(false) === far || !known) {
-          built.near.setEnabled(!far);
-          built.far?.setEnabled(far);
+        if (showHangar(pose.id, own, built, hangar)) changed = true;
+        const alone = !!hangar?.alone;
+        if (built.near.isEnabled(false) === (far || alone) || !known) {
+          built.near.setEnabled(!far && !alone);
+          built.far?.setEnabled(far && !alone);
           changed = true;
         }
+        if (alone) continue;
         const vx = viewer.x - pose.x,
           vy = viewer.y - pose.y;
         if (!far && lookIn(own, [vx * c + vy * s, vy * c - vx * s]))

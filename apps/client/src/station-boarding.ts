@@ -4,11 +4,10 @@ import type { DbConnection } from "@sidereal/net";
 import type { VesselAhead } from "@sidereal/render";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import { stationHatches } from "@sidereal/sim/station-airlock";
-import { berthDoorstep } from "@sidereal/sim/station-doorstep";
+import { berthDoorDeck, berthDoorstep } from "@sidereal/sim/station-doorstep";
 import { berthHoldsShip, worldToStation } from "@sidereal/sim/station-docking";
 import {
   hostedStation,
-  stationDockDeck,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
 import { activeCharacter } from "./character-roster";
@@ -42,7 +41,7 @@ const stationAhead = (
         factionId: host.factionId,
       },
     },
-    at: { deck: stationDockDeck(station.plan), x, y, heading: host.heading },
+    at: { deck: berthDoorDeck(station, berthId), x, y, heading: host.heading },
   },
 });
 /** The room behind the nearest hatch for somebody who floats in front of a station (#772). */

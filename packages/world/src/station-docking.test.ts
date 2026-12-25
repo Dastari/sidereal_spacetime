@@ -1895,7 +1895,7 @@ describe("landing pad with a hangar for each ship", () => {
     const top = w.out(a);
     expect(top).toMatchObject({ deck: 0, hangarId: a.shipId });
     // On the top step they stand as high as the ship's door.
-    expect(top.z).toBeCloseTo(-7.5, 1);
+    expect(top.z).toBeCloseTo(-7.6, 1);
     w.out(b);
     const middle = [47, 17] as const;
     expect(w.go(a, middle)).toBe(true);

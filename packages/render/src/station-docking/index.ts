@@ -57,6 +57,9 @@ import type { StationField } from "../ship-shield-wave";
 import { stationThingId } from "@sidereal/content/station-things";
 import { stationGunOrigins } from "../station-gun-origins";
 import { stationShieldFields } from "../station-shield-field";
+import { padMotion } from "@sidereal/sim/station-pad";
+import { stationStructure } from "@sidereal/sim/station-structure";
+import type { StationInside } from "../station/surround";
 import type { StationKit } from "../station-kit/kit-file";
 import { stationKitOrNone } from "../station-kit/game-kit";
 import {
@@ -67,12 +70,30 @@ import {
 } from "./berth-kit";
 import { createChannel } from "./channel";
 import { createStationCargo, type StationCargoRow } from "./cargo";
+import { createPad, type PadNow } from "./pad";
 import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
 import { createStationGuns } from "./guns";
 import { createHatch, type HatchNow } from "./hatch";
 import { CODE_FONT_PX, CODE_ROW_PX, stationRoofCodes } from "./roof-codes";
 import { solidBuilder, solidMaterial } from "./solids";
 
+export type { PadNow } from "./pad";
+/** A ship on a landing pad, on its way down or up, or below. */
+export interface LandedShip {
+  shipId: string;
+  berthId: string;
+  /** How far it hangs under the plane that ships fly in (m). */
+  dropM: number;
+  /** 0 in, 1 out. */
+  struts: number;
+  stairs: number;
+  /** The door with the stairs. */
+  entryId: string;
+  /** The viewer is aboard: the station rises round the ship. */
+  aboard: boolean;
+  /** Height of its stairs over the floor at a point of the station, while they are down (m). */
+  stairM?: (at: readonly [number, number]) => number;
+}
 export type { StationCargoRow } from "./cargo";
 export interface DockedShipState {
   berthId: string;
@@ -103,6 +124,8 @@ export interface StationDockingState {
   gunsPowered?: boolean;
   /** Is the floor of this room drawn now? The covers of a berth show only then. */
   floorSeen?: (room: string) => boolean;
+  pads?: readonly PadNow[];
+  landed?: readonly LandedShip[];
   /** For the walker on the station; the same object while nothing changes. */
   berths?: BerthPassages;
 }
@@ -118,19 +141,22 @@ const ROOF_OPENS_M = 90,
 /** The hangars whose roofs are taken off, with the beam over the mouth: guns and dishes stand higher
  * than both (#931). So the pilot sees the way in, and their own ship inside. */
 export function openHangars(
-  { plan, pose, viewer, deep = [] }: StationDockingState,
+  { plan, pose, viewer, deep = [], pads = [] }: StationDockingState,
   from: { x: number; y: number },
 ): ReadonlySet<string> {
   const [x, y] = worldToStation(pose, [from.x, from.y]),
     own = viewer?.phase === "hold" ? undefined : viewer?.berthId,
     open = new Set<string>();
   for (const { id, kind, room, at } of plan.berths) {
-    if (kind !== "bay") continue;
+    if (kind !== "bay" && kind !== "pad") continue;
     const away = Math.hypot(x - at[0], y - at[1]);
     if (
       (id === own && away < ROOF_OPENS_M) ||
       (away < ROOF_SEEN_M &&
-        deep.some(({ berthId, ship }) => berthId === id && ship.ahead > 0))
+        (deep.some(({ berthId, ship }) => berthId === id && ship.ahead > 0) ||
+          pads.some(
+            ({ berthId, motion }) => berthId === id && motion.hatch > 0,
+          )))
     )
       open.add(room);
   }
@@ -149,6 +175,46 @@ export function shipsUnderRoof(
       stowed.add(heldId);
   }
   return stowed;
+}
+
+/** While everything above the hangar goes, the opening grows to this (m). */
+const ALL_OPEN_M = 70;
+const HANGARS = new WeakMap<StationPlan, Map<string, ReadonlySet<string>>>();
+const NOTHING: ReadonlySet<string> = new Set();
+/** What a landing pad with a ship on its way, or the hangar round the viewer's own ship, changes in
+ * the picture. Undefined when nothing goes down or up here. */
+export function landingPadSeen(state: StationDockingState | undefined):
+  | {
+      /** How far the station has risen round the viewer's ship (m). */
+      liftM: number;
+      /** So much more than their ship is open to them (m). */
+      openM: number;
+      hangar: { room: string; liftM: number; alone: boolean };
+      /** For somebody aboard under the shut hatch: the hangar is all there is. */
+      inside?: StationInside;
+    }
+  | undefined {
+  if (!state) return undefined;
+  const { plan, landed = [], pads = [] } = state,
+    own = landed.find(({ aboard }) => aboard),
+    pad = pads.find(({ berthId, motion }) =>
+      own ? berthId === own.berthId : motion.down > 0,
+    ),
+    room = plan.berths.find(({ id }) => id === pad?.berthId)?.hangar;
+  if (!pad || !room || !pad.motion.down) return undefined;
+  const liftM = own?.dropM ?? 0,
+    alone = !!own && pad.motion.hatch === 0;
+  let sets = HANGARS.get(plan);
+  if (!sets) HANGARS.set(plan, (sets = new Map()));
+  let visible = sets.get(room);
+  if (!visible) sets.set(room, (visible = new Set([room])));
+  const station = alone && stationStructure(plan.id, plan.revision);
+  return {
+    liftM,
+    openM: own ? (1 - pad.motion.hatch) * ALL_OPEN_M : 0,
+    hangar: { room, liftM, alone },
+    inside: station ? { station, visible, open: NOTHING } : undefined,
+  };
 }
 
 /** Farther away the lights are smaller than a pixel (m). */
@@ -293,7 +359,7 @@ export function stationLights(plan: StationPlan) {
     });
   for (const berth of shipBerths(plan)) {
     // The mouth of a cargo bay has the field of the station's own pieces.
-    if (berth.kind !== "bay") continue;
+    if (berth.kind !== "bay" && berth.kind !== "pad") continue;
     const f = berthFrame(plan, berth),
       half = berthHalfM(plan, berth);
     const steady = { kind: "steady", mouth: berth.room } as const;
@@ -603,6 +669,12 @@ function createStation(
             ]
           : [];
       }),
+      pads = shipBerths(plan)
+        .filter(({ kind }) => kind === "pad")
+        .map((berth) => ({
+          berth,
+          view: createPad(scene, root, kit, plan, berth),
+        })),
       hatches = stationHatches(plan).map((berth) => ({
         berth,
         view: createHatch(scene, outside, kit, berthFrame(plan, berth), berth),
@@ -625,10 +697,11 @@ function createStation(
     return {
       collars,
       channels,
+      pads,
       hatches,
       lamps,
       dispose() {
-        for (const { view } of [...collars, ...channels, ...hatches])
+        for (const { view } of [...collars, ...channels, ...pads, ...hatches])
           view.dispose();
         for (const post of posts) post.dispose();
         lamps.dispose();
@@ -800,6 +873,21 @@ function createStation(
           )
         )
           changed = true;
+      for (const { berth, view } of berths?.pads ?? [])
+        if (
+          view.set(
+            state.pads?.find(({ berthId }) => berthId === berth.id) ?? {
+              berthId: berth.id,
+              motion: padMotion("", 0),
+              below: false,
+            },
+            dt,
+            seconds,
+            state.floorSeen?.(berth.room) ?? false,
+            reduced,
+          )
+        )
+          changed = true;
       for (const { berth, view } of berths?.hatches ?? []) {
         const ship = state.ships.some((held) => held.berthId === berth.id);
         if (
@@ -853,6 +941,8 @@ export function createStationDockingView(
       seconds: number,
       reducedMotion = false,
       sight: DockSight = "all",
+      /** How far the station has risen round the viewer's ship on its pad (m). */
+      liftM = 0,
     ): boolean {
       const near =
         state &&
@@ -883,7 +973,7 @@ export function createStationDockingView(
       }
       station.root.position.set(
         state.pose.x - origin.x,
-        0,
+        liftM,
         origin.y - state.pose.y,
       );
       station.root.rotation.y = state.pose.heading;

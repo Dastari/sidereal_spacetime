@@ -46,6 +46,8 @@ export interface StationWaysInput {
   gates: Iterable<StationGateRow>;
   /** Staff of this station. The server says so and checks it again. */
   staff?: boolean;
+  /** The landing pad under which a ship of theirs is. */
+  pad?: string;
   /** Sections that do not have all their power. */
   sections?: Iterable<Omit<StationSectionState, "level"> & { level: string }>;
   /** The lit way of this player. */
@@ -170,7 +172,9 @@ export function stationWaysView(
     const state = live.door(id);
     const crank = stationDoorDrive(power.door(id), now) === "crank";
     view.notice = state?.refused
-      ? { kind: state.locked ? "locked" : "staff-only" }
+      ? {
+          kind: state.locked ? "locked" : way.pad ? "no-ship" : "staff-only",
+        }
       : crank && !state?.open
         ? {
             kind: "no-power",
@@ -190,12 +194,14 @@ export function stationWaysView(
       leaving =
         place.x >= x0 && place.x <= x1 && place.y >= y0 && place.y <= y1,
       refusal =
-        leaving || input.staff
+        leaving || (way.pad ? way.pad === input.pad : input.staff)
           ? undefined
           : state?.locked
             ? "Locked"
             : way.staffOnly
-              ? "Staff only"
+              ? way.pad
+                ? "Your ship is not here"
+                : "Staff only"
               : undefined;
     const label = crank
       ? state?.open

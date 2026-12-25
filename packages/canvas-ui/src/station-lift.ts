@@ -149,6 +149,8 @@ export function drawStationStaffButton(
 /** What a door, gate or lift landing tells the person in front of it. */
 export type StationWayNotice =
   | { kind: "staff-only" }
+  /** The hangar behind this door opens to those whose ship is down there. */
+  | { kind: "no-ship" }
   | { kind: "locked" }
   | { kind: "no-power"; way: "door" | "lift" | "airlock" }
   | { kind: "gate"; reasons: readonly string[] }
@@ -183,6 +185,11 @@ export function stationWayNotice(
   switch (notice.kind) {
     case "staff-only":
       return { title: "Staff only", text: "You may not open this door" };
+    case "no-ship":
+      return {
+        title: "Your ship is not here",
+        text: "Each ship has a hangar of its own behind this door",
+      };
     case "locked":
       return { title: "Locked", text: "Station staff can unlock this door" };
     case "no-power":

@@ -6531,6 +6531,7 @@ export const StationVisit = __t.object("StationVisit", {
   returnX: __t.f64(),
   returnY: __t.f64(),
   revision: __t.u64(),
+  hangarId: __t.string(),
 });
 export type StationVisit = __Infer<typeof StationVisit>;
 
@@ -6543,6 +6544,7 @@ export const StationVisitStatus = __t.object("StationVisitStatus", {
   linkId: __t.string(),
   returnShipId: __t.string(),
   revision: __t.u64(),
+  hangarId: __t.string(),
 });
 export type StationVisitStatus = __Infer<typeof StationVisitStatus>;
 

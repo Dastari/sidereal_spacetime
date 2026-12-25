@@ -43,7 +43,7 @@ const landed = PREFAB_SHIPS.flatMap((doc) => {
 describe("landing pad", () => {
   it("is a plan that can be built, with the bay right above the hangar", () => {
     expect(stationPlanErrors(plan)).toEqual([]);
-    expect(padTravelM(plan, "P1")).toBe(7.5);
+    expect(padTravelM(plan, "P1")).toBe(7.625);
   });
 
   it("takes ships of its size with engines and all, and no large ones", () => {
@@ -124,7 +124,7 @@ describe("landing pad", () => {
         canOccupyDeck(frame(), at(stairs.top), STATION_BODY_RADIUS_M),
         doc.id,
       ).toBe(true);
-      expect(stairs.heightM(stairs.top)).toBeCloseTo(2.5);
+      expect(stairs.heightM(stairs.top)).toBeCloseTo(-PAD.topM);
       const foot = steps(stairs.top, out, 24);
       expect(stairs.heightM(foot), doc.id).toBe(0);
       expect(inHangarRoom(station, { deck: 0, x: foot[0], y: foot[1] })).toBe(

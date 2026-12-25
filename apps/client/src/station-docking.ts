@@ -7,6 +7,8 @@ import type { DbConnection } from "@sidereal/net";
 import type { DockingPanelState } from "@sidereal/canvas-ui/docking-panel";
 import type {
   StationCargoRow,
+  LandedShip,
+  PadNow,
   StationDockingState,
 } from "@sidereal/render/station-docking";
 import { hostedStation } from "@sidereal/sim/station-structure";
@@ -24,8 +26,15 @@ import {
   type BerthPassages,
 } from "@sidereal/sim/station-berth-floor";
 import {
+  inOwnHangar,
+  padMotion,
+  padStairs,
+  padTravelM,
+} from "@sidereal/sim/station-pad";
+import {
   STATION_DOCKING,
   berthHoldsShip,
+  collarExtension,
   berthOffers,
   fitBerth,
   motionInStation,
@@ -191,6 +200,110 @@ function deepShips(
 }
 const NO_SHIPS: readonly ShipOverChannel[] = [];
 
+/** A ship's shape, for its doors and its hull. */
+function modelOf(db: Db, shipId: string) {
+  const row = db.visibleShipDescriptions.shipId.find(shipId);
+  return (
+    row &&
+    publishedExteriorModels(
+      row.publishedExteriorAssetId,
+      row.appearanceRevision,
+    )?.eva
+  );
+}
+/** The own ship down in its hangar, for somebody aboard or on foot beside it: no row of the station
+ * names it (`visible_station_berths`), only the player's own. */
+function ownBelow(near: NonNullable<ReturnType<typeof around>>) {
+  const { claim, visit, plan, shipId, actor } = near,
+    berth = plan.berths.find(({ id }) => id === claim?.berthId);
+  return claim &&
+    berth?.kind === "pad" &&
+    inOwnHangar(berth.kind, claim.phase) &&
+    (visit ? visit.hangarId === shipId : actor.shipId === shipId)
+    ? claim
+    : undefined;
+}
+/** The pad under which a ship of the player is: the lock of its hangar opens to them. */
+export const ownPad = (db: Db, stationId: string) => {
+  const host = db.visibleStations.stationId.find(stationId),
+    pads = (host && planOf(host))?.berths.filter(({ kind }) => kind === "pad");
+  return (
+    (pads?.length &&
+      [...db.ownStationBerth.iter()].find(
+        (claim) =>
+          claim.stationId === stationId &&
+          inOwnHangar("pad", claim.phase) &&
+          pads.some(({ id }) => id === claim.berthId),
+      )?.berthId) ||
+    undefined
+  );
+};
+/** The landing pads of the station and the ships on them. */
+function landings(
+  db: Db,
+  near: NonNullable<ReturnType<typeof around>>,
+): { pads: PadNow[]; landed: LandedShip[] } | undefined {
+  const { host, plan, claim, visit, shipId, actor } = near,
+    kinds = new Map(plan.berths.map(({ id, kind }) => [id, kind]));
+  if (![...kinds.values()].includes("pad")) return undefined;
+  const below = ownBelow(near),
+    rows = [...db.visibleStationBerths.iter()].filter(
+      (row) =>
+        row.stationId === host.stationId &&
+        row.state !== "closed" &&
+        kinds.get(row.berthId) === "pad" &&
+        row.berthId !== below?.berthId,
+    ),
+    now = serverSeconds([
+      ...rows.map(({ phaseMicros }) => phaseMicros),
+      ...(claim ? [claim.phaseMicros] : []),
+    ]),
+    pads: PadNow[] = [],
+    landed: LandedShip[] = [];
+  for (const row of [
+    ...rows.map(({ berthId, state, shipId, phaseMicros }) => ({
+      berthId,
+      state,
+      shipId,
+      phaseMicros,
+    })),
+    ...(below ? [{ ...below, state: below.phase as string }] : []),
+  ]) {
+    const seconds = now - Number(row.phaseMicros) / 1e6,
+      own = row.shipId === shipId ? claim : undefined,
+      motion = padMotion(row.state, seconds, own?.moveSeconds),
+      aboard = !!own && !visit && actor.shipId === shipId;
+    pads.push({
+      berthId: row.berthId,
+      motion,
+      below:
+        inOwnHangar("pad", row.state) ||
+        (aboard && motion.down === 1 && motion.hatch === 0),
+    });
+    if (!row.shipId || !berthHoldsShip(row.state)) continue;
+    const stairs = own ? collarExtension(row.state, seconds) : 0,
+      door =
+        own && stairs === 1 && visit
+          ? modelOf(db, shipId)?.entries.find(({ id }) => id === own.entryId)
+          : undefined;
+    landed.push({
+      shipId: row.shipId,
+      berthId: row.berthId,
+      dropM: motion.down * padTravelM(plan, row.berthId),
+      struts: motion.struts,
+      stairs,
+      entryId: own?.entryId ?? "",
+      aboard,
+      stairM:
+        own && door
+          ? padStairs({ x: own.toX, y: own.toY, heading: own.toHeading }, door)
+              .heightM
+          : undefined,
+    });
+  }
+  return { pads, landed };
+}
+
 /** For the scene. `inside` is true while the player looks at a deck instead of space. */
 export function stationDockingScene(
   db: Db,
@@ -245,7 +358,10 @@ export function stationDockingScene(
     cargo: cargoOf(db, host.stationId, deliveries.cargo),
     deep,
     inside: within,
-    berths: visit ? berthsForWalker(db, host, plan, deep) : undefined,
+    ...landings(db, near),
+    berths: visit
+      ? berthsForWalker(db, host, plan, deep, ownBelow(near))
+      : undefined,
   };
 }
 
@@ -261,10 +377,17 @@ function berthsForWalker(
   host: Host,
   plan: StationPlan,
   deep: readonly ShipOverChannel[],
+  /** Their own ship, when they walk in its hangar. */
+  below: ReturnType<typeof ownBelow>,
 ) {
   const held: BerthedShip[] = [],
     keys: string[] = [host.stationId, String(host.revision)];
-  for (const row of db.visibleStationBerths.iter()) {
+  for (const row of [
+    ...db.visibleStationBerths.iter(),
+    ...(below
+      ? [{ ...below, key: `below/${below.shipId}`, state: below.phase }]
+      : []),
+  ]) {
     if (row.stationId !== host.stationId || !berthHoldsShip(row.state))
       continue;
     const motion = db.visibleShipMotion.shipId.find(row.shipId),
@@ -288,6 +411,8 @@ function berthsForWalker(
     );
     const kind = plan.berths.find(({ id }) => id === row.berthId)?.kind;
     if (!kind || kind === "cargo") continue;
+    // Up in the bay nobody walks beside a ship on its pad.
+    if (kind === "pad" && row.shipId !== below?.shipId) continue;
     const bay = kind === "bay";
     // The collar's door, as the server chose it for this berth.
     const fit = fitBerth(plan, row.berthId, profile);
@@ -299,7 +424,7 @@ function berthsForWalker(
     held.push({
       shipId: row.shipId,
       berthId: row.berthId,
-      kind: bay ? "bay" : "collar",
+      kind: bay ? "bay" : kind === "pad" ? "pad" : "collar",
       collarM: row.collarM,
       shiftM: row.shiftM,
       pose: motionInStation(host, motion),
@@ -344,7 +469,7 @@ function freeBerths(
   const name = (id: string) => {
     const berth = berths.get(id)!,
       room = rooms.get(berth.room);
-    if (berth.kind !== "bay") return room?.name ?? "";
+    if (berth.kind !== "bay" && berth.kind !== "pad") return room?.name ?? "";
     // Hangars have a room each: name the district they are in.
     return plan.districts.find((d) => d.id === room?.district)?.name ?? "";
   };

@@ -593,6 +593,8 @@ export interface RemoteShipExteriorsOptions {
   /** Ships nobody can see now: they are in the light of a jump gate. */
   hidden?: (shipId: string) => boolean;
   onLeave?: () => void;
+  /** How far a ship hangs over the plane that ships fly in, or under it: on a landing pad (m). */
+  heightM?: (shipId: string) => number;
 }
 
 /**
@@ -997,13 +999,18 @@ export function createRemoteShipExteriors(
     },
     /** Every ship drawn as a hull this frame, with its public design. */
     *hulls() {
-      for (const { root, prototype, full, proxy } of entries.values())
+      for (const [id, { root, prototype, full, proxy }] of entries)
         if (
           prototype?.nativeAccess &&
           root.isEnabled() &&
           (full?.isEnabled() || proxy?.isEnabled())
         )
-          yield { root, doc: prototype.nativeAccess.doc };
+          yield {
+            id,
+            root,
+            doc: prototype.nativeAccess.doc,
+            catalog: prototype.nativeAccess.catalog,
+          };
     },
     /** The name of its own on a ship's hull, empty for its design's. Undefined: not known yet. */
     ownName(id: string) {
@@ -1125,8 +1132,9 @@ export function createRemoteShipExteriors(
           heading = origin.heading + mate.heading;
         }
         // Babylon dirties descendants even on identical assignments.
-        if (!entry.root.position.equalsToFloats(x, 0, z))
-          entry.root.position.set(x, 0, z);
+        const up = options.heightM?.(id) ?? 0;
+        if (!entry.root.position.equalsToFloats(x, up, z))
+          entry.root.position.set(x, up, z);
         if (entry.root.rotation.y !== heading) entry.root.rotation.y = heading;
         if (id === local) {
           prepareWarm(entry);

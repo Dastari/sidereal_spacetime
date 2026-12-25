@@ -1,0 +1,267 @@
+/**
+ * A landing pad: the opening in the floor of its bay, the two leaves that close it, and the plate that
+ * goes down with a ship into its hangar. Where they are at a moment: `@sidereal/sim/station-pad`.
+ *
+ * Frame: the middle of the pad, X out of the mouth of the bay, Y to the left, heights from the dock deck.
+ */
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+import type { StationBerth, StationPlan } from "@sidereal/content/station-plan";
+import { berthFrame } from "@sidereal/sim/station-docking";
+import {
+  PAD,
+  padRect,
+  padTravelM,
+  type PadMotion,
+} from "@sidereal/sim/station-pad";
+import { wingToStation } from "@sidereal/sim/station-structure";
+import { opensForShip } from "../see-player";
+import type { BerthKit, BerthPart } from "./berth-kit";
+import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
+import { solidBuilder, solidMaterial } from "./solids";
+
+export interface PadNow {
+  berthId: string;
+  motion: PadMotion;
+  /** Seen from the hangar below: nothing of the bay, only the plate under the ship. */
+  below: boolean;
+}
+
+/** The leaves lie under the foot of the rim and slide out under the floor of the bay. */
+const LEAF_TOP_M = -2.05,
+  LEAF_FRONT_M = 0.6,
+  /** Overlap under the rim (m). */
+  LEAF_UNDER_M = 0.3,
+  RIM_M = 2.02,
+  /** Height of a wall piece of the kit (m). */
+  WALL_M = 1.5,
+  /** On the floor of the hangar the plate lies on it. */
+  LIE_M = 0.02,
+  STEEL = "#38445a",
+  DARK = "#1c2433",
+  AMBER = [1, 0.42, 0.04] as const,
+  GREEN = [0.1, 1, 0.42] as const;
+
+export function createPad(
+  scene: Scene,
+  parent: TransformNode,
+  kit: BerthKit,
+  plan: StationPlan,
+  berth: StationBerth,
+) {
+  const rect = padRect(plan, berth)!,
+    wing = plan.wings.find(({ id }) => id === berth.wing)!,
+    [x, y] = wingToStation(wing, [
+      (rect[0] + rect[2]) / 2,
+      (rect[1] + rect[3]) / 2,
+    ]),
+    { out } = berthFrame(plan, berth),
+    east = Math.abs(berth.normal[0]) > 0.5,
+    [w, d] = [rect[2] - rect[0], rect[3] - rect[1]],
+    /** Half its length and half its width. */
+    [long, wide] = (east ? [w / 2, d / 2] : [d / 2, w / 2]) as [number, number],
+    travel = padTravelM(plan, berth.id);
+  const child = (name: string, of: TransformNode) => {
+    const node = new TransformNode(`pad-${name}:${berth.id}`, scene);
+    node.parent = of;
+    return node;
+  };
+  const root = child("root", parent);
+  root.position.set(x, 0, -y);
+  root.rotation.y = Math.atan2(out[1], out[0]);
+  const above = child("above", root),
+    leaves = [child("leaf-l", above), child("leaf-r", above)],
+    plate = child("plate", root);
+  opensForShip(above);
+  leaves[1]!.rotation.y = Math.PI;
+  const parts: BerthPart[] = [];
+  // The rim: walls down to the leaves, and marks round the opening.
+  parts.push(
+    kit.part(
+      `pad-rim-${berth.id}`,
+      above,
+      `pad-rim:${long}:${wide}`,
+      "far",
+      (put) => {
+        for (const [px, py, turn, length] of [
+          [long, -wide, Math.PI, 2 * long],
+          [long, wide, -Math.PI / 2, 2 * wide],
+          [-long, wide, 0, 2 * long],
+          [-long, -wide, Math.PI / 2, 2 * wide],
+        ] as const) {
+          const n = Math.max(1, Math.round(length / 4)),
+            step = length / n;
+          for (let i = 0; i < n; i++) {
+            const at = [
+              px + Math.cos(turn) * step * i,
+              py + Math.sin(turn) * step * i,
+            ] as const;
+            put(
+              "dock.channel.wall.4",
+              ...at,
+              0,
+              [step / 4, 1, RIM_M / WALL_M],
+              turn,
+            );
+            put("dock.channel.rim.4", ...at, 0, [step / 4, 1, 1], turn);
+          }
+        }
+      },
+    ),
+  );
+  for (const [i, leaf] of leaves.entries())
+    parts.push(
+      kit.part(
+        `pad-leaf-${berth.id}-${i}`,
+        leaf,
+        `pad-leaf:${long}:${wide}`,
+        "far",
+        (put) => {
+          const end = wide + LEAF_UNDER_M,
+            rows = Math.max(1, Math.round((end - LEAF_FRONT_M) / 4)),
+            deep = (end - LEAF_FRONT_M) / rows;
+          for (let u = -long; u < long; u++) {
+            put("dock.channel.edge.1", u, LEAF_FRONT_M, LEAF_TOP_M);
+            for (let r = 1; r <= rows; r++)
+              put(
+                "dock.channel.cover.4",
+                u,
+                LEAF_FRONT_M + r * deep,
+                LEAF_TOP_M,
+                [1, deep / 4, 1],
+              );
+          }
+        },
+      ),
+    );
+  // The plate itself, a little smaller than the opening.
+  const [pl, pw] = [long - 0.15, wide - 0.15];
+  parts.push(
+    kit.part(
+      `pad-plate-${berth.id}`,
+      plate,
+      `pad-plate:${long}:${wide}`,
+      "far",
+      (put) => {
+        const nx = Math.round((2 * pl) / 4),
+          ny = Math.round((2 * pw) / 4),
+          [sx, sy] = [(2 * pl) / nx, (2 * pw) / ny];
+        for (let i = 0; i < nx; i++)
+          for (let j = 0; j < ny; j++)
+            put("floor.hangar.4", -pl + i * sx, -pw + j * sy, 0, [
+              sx / 4,
+              sy / 4,
+              1,
+            ]);
+        for (const [half, across, turn] of [
+          [pl, pw, 0],
+          [pw, pl, Math.PI / 2],
+        ] as const)
+          for (const side of [-1, 1]) {
+            const n = Math.round((2 * half) / 4),
+              step = (2 * half) / n;
+            for (let i = 0; i < n; i++) {
+              const u = -half + i * step,
+                v = side * (across - 0.4);
+              put(
+                "floor.mark.hazard.4",
+                turn ? v : u,
+                turn ? u : v,
+                0.012,
+                [step / 4, 1, 1],
+                turn,
+              );
+            }
+          }
+      },
+    ),
+  );
+  const material = solidMaterial(scene),
+    solid = solidBuilder();
+  // Its frame, and the ram that carries it. On the floor both are in the pit under it.
+  solid.box([0, 0, -0.5], [2 * pl, 2 * pw, 0.46], STEEL);
+  for (const [u, v] of [
+    [-0.55, 0],
+    [0.55, 0],
+  ] as const) {
+    solid.drum([u * pl, v, -travel - 0.4], 0.95, travel, DARK, 14);
+    solid.drum([u * pl, v, -travel * 0.55], 0.7, travel * 0.55, "#aab6c8", 14);
+  }
+  const frame = solid.build(`pad-frame:${berth.id}`, scene, material);
+  frame.parent = plate;
+  // Bars of light in the edge of the plate and in the rim.
+  const bars = (up: number, l: number, v: number): GlowQuad[] =>
+    [-1, 1].flatMap((side): GlowQuad[] => [
+      {
+        shape: GlowShape.Bar,
+        at: [0, side * v, up],
+        right: [0, 0.34, 0],
+        up: [l, 0, 0],
+      },
+      {
+        shape: GlowShape.Bar,
+        at: [side * l, 0, up],
+        right: [0.34, 0, 0],
+        up: [0, v, 0],
+      },
+    ]);
+  const plateGlow = createGlowMesh(scene, plate, bars(0.06, pl, pw)),
+    rimGlow = createGlowMesh(scene, above, bars(0.1, long + 0.7, wide + 0.7));
+  let shown = "",
+    hatch: number | undefined;
+  return {
+    travel,
+    /** True when draws were added or removed. */
+    set(
+      now: PadNow,
+      dt: number,
+      seconds: number,
+      seen: boolean,
+      still: boolean,
+    ) {
+      const { down } = now.motion;
+      // A ship that has asked for the pad sees the leaves open; one that has left sees them shut.
+      const most = Number.isFinite(dt) ? dt / PAD.hatchSeconds : 1;
+      hatch =
+        hatch === undefined
+          ? now.motion.hatch
+          : hatch + Math.max(-most, Math.min(most, now.motion.hatch - hatch));
+      const slide = hatch * (wide - 0.12);
+      leaves[0]!.position.z = -slide;
+      leaves[1]!.position.z = slide;
+      plate.position.y = Math.max(
+        PAD.topM - down * travel,
+        PAD.topM - travel + LIE_M,
+      );
+      const on = {
+          above: seen && !now.below,
+          plate: (seen || now.below) && (hatch > 0.001 || down > 0),
+          leaves: hatch < 0.999,
+        },
+        key = Object.values(on).join();
+      const moving = (down > 0 && down < 1) || (hatch > 0.001 && hatch < 0.999),
+        level = moving && !still ? 0.55 + 0.45 * Math.sin(seconds * 6) : 0.9;
+      for (let i = 0; i < 4; i++) {
+        const color = moving || down > 0 ? AMBER : GREEN;
+        plateGlow.set(i, now.below && !moving ? GREEN : color, level);
+        rimGlow.set(i, color, level);
+      }
+      plateGlow.flush();
+      rimGlow.flush();
+      if (key === shown) return false;
+      shown = key;
+      above.setEnabled(on.above);
+      plate.setEnabled(on.plate);
+      for (const leaf of leaves) leaf.setEnabled(on.leaves);
+      return true;
+    },
+    dispose() {
+      for (const part of parts) part.dispose();
+      plateGlow.dispose();
+      rimGlow.dispose();
+      frame.dispose();
+      material.dispose();
+      root.dispose();
+    },
+  };
+}

@@ -192,6 +192,7 @@ import {
   berthLead,
   createDockingCommands,
   dockingPanel,
+  ownPad,
   stationDockingScene,
 } from "./station-docking";
 import { createGateCommand, gatePanel, jumpGateScene } from "./jump-gate";
@@ -1922,6 +1923,7 @@ export default function App({
             (row) =>
               row.stationId === stationHere.stationId && row.role === "staff",
           ),
+          pad: ownPad(c.db, stationHere.stationId),
           sections: c.db.visibleStationSections.iter(),
           way: stationWayLit,
         })
