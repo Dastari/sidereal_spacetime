@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { freePlace } from "./free-place";
+import { below, freePlace } from "./free-place";
 
 it("finds a place clear of the docking panel, else the one that covers least (#1589)", () => {
   const size = { w: 500, h: 60 },
@@ -22,4 +22,12 @@ it("finds a place clear of the docking panel, else the one that covers least (#1
   expect(freePlace(size, columns, [100, 300], [all, berth])).toMatchObject({
     x: 390,
   });
+});
+
+it("puts the job card under a message it would cover, and only then", () => {
+  const card = { x: 728, y: 68, w: 260, h: 0 },
+    message = { x: 425, y: 64, w: 430, h: 72 };
+  expect(below(card, [message, undefined]).y).toBe(144);
+  // Without the navigation beside it the card stands clear of the message.
+  expect(below({ ...card, x: 1004 }, [message]).y).toBe(68);
 });

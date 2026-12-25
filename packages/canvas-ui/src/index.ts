@@ -255,7 +255,7 @@ import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawInputHint, hintWidth, hintWords } from "./kit/display/input-hint";
 import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
 import { bannerHeight, drawBanner } from "./kit/overlays/toast";
-import { freePlace } from "./free-place";
+import { below, freePlace } from "./free-place";
 import {
   combatSupplyLine,
   type ReloadReading,
@@ -2448,8 +2448,9 @@ export function createGameUI(
     }
     // A short landscape view has the character panel at the same height.
     const gainLeft = messageTop + 60 > status.y ? status.x + status.w : 0;
+    let gainPlate: Rect | undefined;
     if (gain && showStatus) {
-      drawGainMessage(ui, messageTop, gain, gainLeft);
+      gainPlate = drawGainMessage(ui, messageTop, gain, gainLeft);
       messageTop += 68;
     }
     const stepDone = showStatus ? currentActions.questNotice?.() : undefined;
@@ -2589,12 +2590,15 @@ export function createGameUI(
         (!navVisible || w >= 900) &&
         !(stepRect && stepRect.x + stepRect.w + 8 > right - width)
       ) {
-        const rect = {
-            x: right - width,
-            y: underButtons + (small ? 8 : 14),
-            w: width,
-            h: 0,
-          },
+        const rect = below(
+            {
+              x: right - width,
+              y: underButtons + (small ? 8 : 14),
+              w: width,
+              h: 0,
+            },
+            [contextPlate, gainPlate],
+          ),
           used = drawQuestTracker(
             ui,
             rect,
