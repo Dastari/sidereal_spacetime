@@ -289,13 +289,12 @@ describe("full shop", () => {
     f.click("shop-sell");
     expect(f.actions.sell).toHaveBeenCalledWith("owned-0", 288);
   });
-  it("sells several at once out of a crate on the cargo grid, and says where other goods must go", () => {
+  it("sells out of a crate on the cargo grid, and says where other goods must go", () => {
     const f = open("weapons");
     f.click("Sell");
     f.click("shop-resale-crated");
-    f.click("shop-sell-quantity-half");
     f.click("shop-sell");
-    expect(f.actions.sell).toHaveBeenCalledWith("crated", 288, 3);
+    expect(f.actions.sell).toHaveBeenCalledWith("crated", 96);
     f.click("shop-resale-locked");
     const drawn: string[] = [];
     f.ui.ctx.fillText = ((text: string) => void drawn.push(text)) as never;

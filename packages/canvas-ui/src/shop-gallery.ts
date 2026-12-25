@@ -55,7 +55,7 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
     credits: i ? 128 : 288,
   }));
   // What lies in a docked ship: sold out of the crate on its cargo grid, not out of a locker.
-  let crated = 6;
+  let crated = true;
   const cargo = (): ShopView["resale"] => [
     ...(crated
       ? [
@@ -63,12 +63,7 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
             itemId: "crated",
             definition: inventoryDefinition("pistol"),
             credits: 96,
-            cargo: {
-              place: "In Small crate on the cargo grid",
-              quantity: crated,
-              most: crated,
-              total: (n: number) => 96 * n,
-            },
+            cargo: "In Small crate on the cargo grid",
           },
         ]
       : []),
@@ -77,12 +72,7 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
       definition: inventoryDefinition("rifle"),
       credits: 288,
       refusal: "Not on the cargo grid",
-      cargo: {
-        place: notOnGridText("Weapon locker", "Armory"),
-        quantity: 1,
-        most: 1,
-        total: () => 288,
-      },
+      cargo: notOnGridText("Weapon locker", "Armory"),
     },
   ];
   const view = (): ShopView => ({
@@ -154,8 +144,8 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
       };
       ui.invalidate();
     },
-    sell(_id, price, quantity) {
-      if (quantity) crated -= quantity;
+    sell(id, price) {
+      if (id === "crated") crated = false;
       else sold++;
       balance += price;
       ui.invalidate();

@@ -675,39 +675,30 @@ describe("station shops", () => {
       expect(ownStationFreight(f.ctx)).toMatchObject([{ quantity: 1 }]);
     });
     describe("are sold", () => {
-      const KITS = 4;
-      const sellCargo = (
-        quantity: number,
-        credits: bigint,
-        operationId: string,
-      ) =>
+      const sellCargo = (credits: bigint, operationId: string) =>
         sellShipCargo(f.ctx, {
-          shopId: "weapons",
-          itemId: "ammo",
-          quantity,
+          shopId: "engines",
+          itemId: "engine",
           expectedCredits: credits,
           operationId,
         });
-      const AMMO = shopOffers(weapons).find(
-        (o) => (inventoryDefinition(o.definitionId).maxStack ?? 1) >= KITS,
-      )!.definitionId;
-      const left = () => f.db.inventoryItem.id.find("ammo")?.quantity ?? 0;
+      const aboard = () => f.db.inventoryItem.id.find("engine");
       beforeEach(() => {
         dock();
         f.db.inventoryItem.insert({
-          id: "ammo",
+          id: "engine",
           characterId: "",
-          definitionId: AMMO,
+          definitionId: ENGINE,
           containerId: "crate-wren",
           equipmentSlot: "",
           x: 0,
           y: 0,
           rotated: false,
-          quantity: KITS,
+          quantity: 1,
         });
         f.db.inventoryItemPin.insert({
-          itemId: "ammo",
-          definitionId: AMMO,
+          itemId: "engine",
+          definitionId: ENGINE,
           itemRevision: 1n,
           weaponRevision: 0n,
           source: "shop",
@@ -719,27 +710,22 @@ describe("station shops", () => {
             .iter()
             .find(
               (r: any) =>
-                r.shopKey.includes("weapons") && r.definitionId === AMMO,
+                r.shopKey.includes("engines") && r.definitionId === ENGINE,
             ),
           quantity: 0,
         });
       });
-      it("out of a container on the cargo grid, several at once and never twice", () => {
+      it("out of a container on the cargo grid, and never twice", () => {
         const [offer] = ownCargoResaleOffers(f.ctx);
-        expect(offer).toMatchObject({
-          itemId: "ammo",
-          quantity: KITS,
-          refusal: "",
-        });
+        expect(offer).toMatchObject({ itemId: "engine", refusal: "" });
         const before = f.credits();
-        expect(() => sellCargo(KITS + 1, 0n, "too-many")).toThrow(/that many/);
-        sellCargo(2, 1n, "two");
-        sellCargo(2, 1n, "two");
-        expect(left()).toBe(KITS - 2);
+        sellCargo(1n, "one");
+        sellCargo(1n, "one");
+        expect(aboard()).toBeFalsy();
         const paid = f.credits() - before;
         expect(paid).toBeGreaterThan(0n);
-        expect(paid).toBeLessThanOrEqual(offer!.credits * 2n);
-        expect(f.shelf("weapons", AMMO)).toBe(2);
+        expect(paid).toBeLessThanOrEqual(offer!.credits);
+        expect(f.shelf("engines", ENGINE)).toBe(1);
         expect(
           f.db.inventoryContainerScope.containerId.find("crate-wren").revision,
         ).toBe(2n);
@@ -752,9 +738,7 @@ describe("station shops", () => {
           expect(ownCargoResaleOffers(f.ctx)[0]!.refusal).toMatch(
             /^In Hold.*cargo grid$/,
           );
-          expect(() => sellCargo(1, 1n, "one")).toThrow(
-            /^In Hold.*cargo grid$/,
-          );
+          expect(() => sellCargo(1n, "one")).toThrow(/^In Hold.*cargo grid$/);
           expect(f.snapshot()).toBe(before);
         },
       );
@@ -764,8 +748,8 @@ describe("station shops", () => {
           owner: Identity.fromString("2".repeat(64)),
         });
         expect(ownCargoResaleOffers(f.ctx)).toEqual([]);
-        expect(() => sellCargo(1, 1n, "one")).toThrow(/ship of yours/);
-        expect(left()).toBe(KITS);
+        expect(() => sellCargo(1n, "one")).toThrow(/ship of yours/);
+        expect(aboard()).toBeTruthy();
       });
     });
     it("load once the crate has room, never twice and never over its limit", () => {

@@ -5513,7 +5513,6 @@ export const sellShipCargo = db.reducer(
   {
     shopId: t.string(),
     itemId: t.string(),
-    quantity: t.u32(),
     expectedCredits: t.u64(),
     operationId: t.string(),
   },

@@ -114,8 +114,6 @@ export const visibleStationDeliveryProjection = t.row(
     goods: t.string(),
   },
 );
-/** What something the player carries is worth to a shop. It pays a share of that, by what is on its
- * shelf; the browser works that out by the same rule. */
 /** Goods in the docked ships of the caller that shops buy (#1241). */
 export const ownCargoResaleOfferProjection = t.row("OwnCargoResaleOffer", {
   itemId: t.string().primaryKey(),
@@ -123,12 +121,13 @@ export const ownCargoResaleOfferProjection = t.row("OwnCargoResaleOffer", {
   containerName: t.string(),
   definitionId: t.string(),
   quality: t.string(),
-  quantity: t.u32(),
-  /** Worth of one, before the state of the shelf. */
+  /** Before the state of the shelf. */
   credits: t.u64(),
   /** Why it cannot be sold from there; empty on the cargo grid. */
   refusal: t.string(),
 });
+/** What something the player carries is worth to a shop. It pays a share of that, by what is on its
+ * shelf; the browser works that out by the same rule. */
 export const ownResaleOfferProjection = t.row("OwnResaleOffer", {
   itemId: t.string().primaryKey(),
   credits: t.u64(),

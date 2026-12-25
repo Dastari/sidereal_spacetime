@@ -15,9 +15,10 @@ import {
   shipStores,
 } from "./ship-manifest";
 
-vi.mock("spacetimedb/server", async () =>
-  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
-);
+vi.mock("spacetimedb/server", async () => ({
+  ...(await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+  t: (await import("spacetimedb")).t,
+}));
 
 const ammo = shipAmmoItemId("pd-20mm");
 const shipId = "ship1";

@@ -325,7 +325,6 @@ it("sells goods out of the ship, but not those beside its cargo grid", async () 
   const goods = {
     definitionId: "rifle",
     quality: "common",
-    quantity: 3,
     credits: 600n,
   };
   const w = world("weapons", {
@@ -338,21 +337,19 @@ it("sells goods out of the ship, but not those beside its cargo grid", async () 
   expect(first).toMatchObject({
     itemId: "crated",
     credits: 240,
-    cargo: { place: "In Crate on the cargo grid", most: 3 },
+    cargo: "In Crate on the cargo grid",
   });
   expect(first.refusal).toBeUndefined();
   expect(second).toMatchObject({
     refusal: "Not on the cargo grid",
-    cargo: { place: "In a locker" },
+    cargo: "In a locker",
   });
-  windows.actions.sell("crated", first.cargo.total(2), 2);
+  windows.actions.sell("crated", first.credits);
   await settled();
   expect(w.sellShopItem).not.toHaveBeenCalled();
   expect(w.sellShipCargo.mock.calls[0]![0]).toMatchObject({
     itemId: "crated",
-    quantity: 2,
-    // The second one pays less: the shelf is fuller.
-    expectedCredits: 435n,
+    expectedCredits: 240n,
   });
 });
 it("shows test credits only when the server offers them, and no goods once out of reach", () => {

@@ -46,7 +46,7 @@ import { levelProgress } from "@sidereal/sim/progression";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import {
   askPrice,
-  payTotal,
+  payPrice,
   shelfNow,
   takesMore,
 } from "@sidereal/sim/station-economy";
@@ -437,29 +437,10 @@ export function openStationShopService(
           offer.definitionId === definition.id && offer.quality === quality,
       )?.offer;
       const quantity = shelf && left(shelf);
-      const total = (n: number) =>
-        Number(
-          payTotal(
-            worth,
-            n,
-            shelf && { quantity: quantity!, full: shelf.full },
-          ),
-        );
-      const credits = total(1);
-      /** So many of a stack fit on the shelf and into the purse. */
-      const most = (stack: number) => {
-        let n = 1;
-        while (
-          n < stack &&
-          (!shelf || takesMore(quantity! + n, shelf.full)) &&
-          total(n + 1) <= (trade.view.purse ?? Infinity)
-        )
-          n++;
-        return n;
-      };
+      const credits = Number(
+        payPrice(worth, shelf && { quantity: quantity!, full: shelf.full }),
+      );
       return {
-        total,
-        most,
         credits,
         refusal:
           shelf && !takesMore(quantity!, shelf.full)
@@ -522,23 +503,14 @@ export function openStationShopService(
           .flatMap((r) => {
             const definition = inventoryDefinition(r.definitionId);
             if (!definition || !shopTakesBack(shop!, definition)) return [];
-            const { total, most, credits, refusal } = pays(
-              r.credits,
-              definition,
-              r.quality,
-            );
+            const { credits, refusal } = pays(r.credits, definition, r.quality);
             return [
               {
                 itemId: r.itemId,
                 definition,
                 credits,
                 refusal: r.refusal ? "Not on the cargo grid" : refusal,
-                cargo: {
-                  place: r.refusal || `In ${r.containerName} on the cargo grid`,
-                  quantity: r.quantity,
-                  most: refusal || r.refusal ? 1 : most(r.quantity),
-                  total,
-                },
+                cargo: r.refusal || `In ${r.containerName} on the cargo grid`,
               },
             ];
           }),
@@ -611,39 +583,34 @@ export function openStationShopService(
           }),
         "buy",
       ),
-    sell: (itemId: string, credits: number, quantity?: number) =>
-      void order(
-        quantity === undefined
-          ? `Sold ${nameOf(
+    sell: (itemId: string, credits: number) => {
+      const stored = [
+        ...(connection.db.ownCargoResaleOffers?.iter() ?? []),
+      ].find((r) => r.itemId === itemId);
+      const sale = {
+        shopId,
+        itemId,
+        expectedCredits: BigInt(credits),
+        operationId: createOperationId(),
+      };
+      order(
+        stored
+          ? `Sold ${nameOf(inventoryDefinition(stored.definitionId))} out of your ship`
+          : `Sold ${nameOf(
               itemDefinitionOf(
                 host.inventory().items.find((i) => i.id === itemId),
               ) as InventoryDefinition | undefined,
-            )}`
-          : `Sold ${quantity > 1 ? `${quantity} × ` : ""}${nameOf(
-              inventoryDefinition(
-                [...connection.db.ownCargoResaleOffers.iter()].find(
-                  (r) => r.itemId === itemId,
-                )?.definitionId ?? "",
-              ),
-            )} out of your ship`,
+            )}`,
         () =>
-          quantity !== undefined
-            ? connection.reducers.sellShipCargo({
-                shopId,
-                itemId,
-                quantity,
-                expectedCredits: BigInt(credits),
-                operationId: createOperationId(),
-              })
+          stored
+            ? connection.reducers.sellShipCargo(sale)
             : connection.reducers.sellShopItem({
-                shopId,
-                itemId,
-                expectedCredits: BigInt(credits),
+                ...sale,
                 expectedRevision: expectedRevision(),
-                operationId: createOperationId(),
               }),
         "sell",
-      ),
+      );
+    },
     jobs: {
       take: (jobId: string) =>
         void order("Patrol taken. The marker shows the first point.", () =>

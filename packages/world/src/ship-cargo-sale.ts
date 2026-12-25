@@ -6,7 +6,7 @@
 import { SenderError, type Infer } from "spacetimedb/server";
 import { CREDITS } from "@sidereal/content/currencies";
 import { shopOffers } from "@sidereal/content/station-shops";
-import { payTotal, shelfNow, takesMore } from "@sidereal/sim/station-economy";
+import { payPrice, shelfNow, takesMore } from "@sidereal/sim/station-economy";
 import { SHOP_REFUSAL_TEXT, shopTakesBack } from "@sidereal/sim/station-shops";
 import {
   bumpContainerRevision,
@@ -18,7 +18,6 @@ import { gridStorageOf, otherStorageOf, whereNotOnGrid } from "./grid-storage";
 import type { inventoryContainer, inventoryItem } from "./inventory-tables";
 import { itemDefinitions } from "./item-definitions";
 import { rollOf } from "./item-gear";
-import { recordLifecycleEvent } from "./lifecycle";
 import { spendItemUnit } from "./medkit-use";
 import { moveStock, shelfRow, shopPurse } from "./station-economy";
 import { dockedShips } from "./station-freight";
@@ -85,7 +84,6 @@ export function ownCargoResaleOffers(ctx: ReadContext) {
                   containerName: container.name,
                   definitionId: item.definitionId,
                   quality: rollOf(ctx.db, item)?.quality ?? "common",
-                  quantity: item.quantity ?? 1,
                   credits: resale.worth,
                   refusal,
                 },
@@ -109,22 +107,16 @@ export function sellShipCargo(
   args: {
     shopId: string;
     itemId: string;
-    quantity: number;
-    /** What the player saw for all of them. */
+    /** What the player saw. */
     expectedCredits: bigint;
     operationId: string;
   },
 ) {
   const { db } = ctx;
-  const { shopId, itemId, quantity, expectedCredits } = args;
+  const { shopId, itemId, expectedCredits } = args;
   const actor = connectedActor(ctx);
   const operationId = `cargo-sell:${args.operationId}`;
-  const request = JSON.stringify([
-    shopId,
-    itemId,
-    quantity,
-    expectedCredits.toString(),
-  ]);
+  const request = JSON.stringify([shopId, itemId, expectedCredits.toString()]);
   const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
   if (receipt.replay) return;
   const { place, shop } = servedAt(ctx, actor, shopId);
@@ -150,10 +142,6 @@ export function sellShipCargo(
         : "That is not in a ship of yours that is docked here",
     );
   }
-  const have = item.quantity ?? 1;
-  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > have)
-    fail("There are not that many");
-
   const defs = itemDefinitions(ctx);
   const d = defs.item(item);
   if (!shopTakesBack(shop, d)) fail("This shop does not deal in that");
@@ -173,9 +161,9 @@ export function sellShipCargo(
       now,
     ).quantity,
   };
-  if (shelf && !takesMore(shelf.quantity + quantity - 1, shelf.full))
+  if (shelf && !takesMore(shelf.quantity, shelf.full))
     fail(SHOP_REFUSAL_TEXT.enough);
-  const credits = payTotal(resale.worth, quantity, shelf);
+  const credits = payPrice(resale.worth, shelf);
   if (credits < expectedCredits || credits <= 0n)
     fail(SHOP_REFUSAL_TEXT["price-changed"]);
   if (shopPurse(ctx, place.stationId, now) < credits)
@@ -183,30 +171,13 @@ export function sellShipCargo(
 
   const access = resolveContainerAccess(ctx, actor, source.container.id, now);
   const cause = { causationId: receipt.id, actorId: actor.id };
-  if (quantity < have) {
-    db.inventoryItem.id.update({ ...item, quantity: have - quantity });
-    recordLifecycleEvent(
-      ctx,
-      {
-        objectId: item.id,
-        objectKind: "item",
-        definitionRef: item.definitionId,
-        frameId: item.containerId,
-      },
-      "object.updated",
-      cause,
-      { quantity: have - quantity, sold: quantity },
-    );
-  } else {
-    for (const own of [
-      ...db.inventoryContainer.by_parent_item.filter(item.id),
-    ]) {
-      db.inventoryContainerScope.containerId.delete(own.id);
-      db.inventoryContainer.id.delete(own.id);
-    }
-    db.inventoryItemMembership.itemId.delete(item.id);
-    spendItemUnit(ctx, { ...item, quantity: 1 }, cause, "sold");
+  // Shops never buy what stacks, so this is always a whole item.
+  for (const own of [...db.inventoryContainer.by_parent_item.filter(item.id)]) {
+    db.inventoryContainerScope.containerId.delete(own.id);
+    db.inventoryContainer.id.delete(own.id);
   }
+  db.inventoryItemMembership.itemId.delete(item.id);
+  spendItemUnit(ctx, item, cause, "sold");
   bumpContainerRevision(ctx, access, now, new Set());
   markShipFlightDirty(ctx, source.shipId);
 
@@ -214,9 +185,7 @@ export function sellShipCargo(
     kind: "player-sell",
     actorId: actor.id,
     ref: receipt.id,
-    moves: [
-      { shop, offer, ware: { definitionId: d.id, quality }, change: quantity },
-    ],
+    moves: [{ shop, offer, ware: { definitionId: d.id, quality }, change: 1 }],
     paid: credits,
   });
   const paid = changeMoney(ctx, actor, {

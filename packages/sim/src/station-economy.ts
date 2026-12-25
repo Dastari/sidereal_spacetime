@@ -131,19 +131,6 @@ export function payPrice(
   return BigInt(Math.floor(Number(worth) * share + 1e-9));
 }
 
-/** What a shop pays for so many at once: each one makes the next worth less. */
-export function payTotal(
-  worth: bigint,
-  quantity: number,
-  shelf?: { quantity: number; full: number },
-): bigint {
-  if (!shelf) return payPrice(worth) * BigInt(quantity);
-  let total = 0n;
-  for (let n = 0; n < quantity; n++)
-    total += payPrice(worth, { ...shelf, quantity: shelf.quantity + n });
-  return total;
-}
-
 /** A shelf on the first day, always the same for the same station and goods. */
 export function openingAmount(stationId: string, shelf: Shelf): number {
   const { full } = shelf.offer;

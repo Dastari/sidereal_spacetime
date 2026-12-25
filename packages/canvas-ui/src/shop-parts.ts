@@ -53,16 +53,8 @@ export interface ShopResale {
   readonly credits: number;
   /** Why the shop does not take it now. */
   readonly refusal?: string;
-  /** Goods in a docked ship, sold out of a container on its cargo grid (#1241). */
-  readonly cargo?: {
-    /** Where it lies, or where it has to go first. */
-    readonly place: string;
-    readonly quantity: number;
-    /** How many of them the shop takes now. */
-    readonly most: number;
-    /** What it pays for so many. */
-    readonly total: (quantity: number) => number;
-  };
+  /** For goods in a docked ship (#1241): where they lie, or where they have to go first. */
+  readonly cargo?: string;
 }
 export type ShopAccent = "cyan" | "amber" | "magenta" | "green" | "white";
 /** What every window at a counter knows. */
@@ -121,8 +113,7 @@ export interface ShopActions {
     price: number,
     quality: ItemQuality,
   ): void;
-  /** `quantity` for goods out of a ship; what is carried goes one at a time. */
-  sell(itemId: string, credits: number, quantity?: number): void;
+  sell(itemId: string, credits: number): void;
   allowance?(): void;
   /** For a tester: let the next ship come. */
   callShip?(): void;
