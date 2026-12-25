@@ -22,6 +22,7 @@ import {
   type SalvageProjector,
 } from "@sidereal/sim/salvage-projector";
 import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
+import { minedFind } from "./mining-scene";
 import { boxAt, type TipObject } from "./object-tip";
 import { createOperationId } from "./operation-id";
 
@@ -298,6 +299,7 @@ export function pilesForScene(
 ): SalvagePileSceneState[] {
   return pilesInSpace(db).map((row) => {
     const { id, x, y, theme, debris, pulledBy, pulledMount, pullSeconds } = row,
+      mined = minedFind(row),
       ship =
         pulledBy &&
         (pulledBy === own?.id
@@ -305,7 +307,7 @@ export function pilesForScene(
           : [...db.visibleShipMotion.iter()].find(
               (m) => m.shipId === pulledBy,
             ));
-    if (!ship) return { id, x, y, theme, debris };
+    if (!ship) return { id, x, y, theme, debris, ...mined };
     const at =
       pulledBy === own?.id
         ? ownProjectors.find(({ mountId }) => mountId === pulledMount)?.at
@@ -316,6 +318,7 @@ export function pilesForScene(
       y,
       theme,
       debris,
+      ...mined,
       pull: { ...xy(shipToWorld(ship, at ?? [0, 0])), seconds: pullSeconds },
     };
   });

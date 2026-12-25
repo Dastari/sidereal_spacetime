@@ -721,7 +721,10 @@ test("a dragged item keeps its grab point: it lands where it is drawn, not at th
     frames.push(rect);
   };
   const corners: number[][] = [];
+  const alphas: number[] = [];
   ui.ctx.globalAlpha = 1;
+  ui.ctx.save = () => void alphas.push(ui.ctx.globalAlpha);
+  ui.ctx.restore = () => void (ui.ctx.globalAlpha = alphas.pop() ?? 1);
   ui.ctx.lineTo = (...at) => {
     if (ui.ctx.globalAlpha === 0.9) corners.push(at);
   };

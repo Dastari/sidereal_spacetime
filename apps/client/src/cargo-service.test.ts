@@ -968,9 +968,7 @@ it("snaps back on an occupied footprint or a cancelled pointer", () => {
       y: 3,
     }),
   );
-  expect(blocked.paint().painted).toContain(
-    "Another container occupies this footprint.",
-  );
+  expect(blocked.paint().painted).toContain("Another container is there.");
   expect(blocked.view.previewCargo).toHaveBeenLastCalledWith(
     expect.objectContaining({ x: 6, y: 3 }),
     false,

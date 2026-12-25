@@ -2,6 +2,7 @@ import { drawToolbar } from "../kit/overlays/toolbar";
 import { createDialog } from "../kit/overlays/dialog";
 import { createActivityFeed, type FeedEvent } from "../kit/data/activity-feed";
 import type { CollectionStatus } from "../kit/data/paint";
+import { drawButton } from "../kit/display/button";
 import { drawIcon, iconPainter, type KitIcon } from "../kit/display/icon";
 import { drawPlate } from "../kit/display/hud";
 import {
@@ -16,6 +17,17 @@ import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
 import { uiTheme } from "@sidereal/ui/theme";
 
+export interface DeveloperReviewUnplaced {
+  readonly key: string;
+  readonly kind: "crew" | "item" | "crate" | "fitting";
+  readonly label: string;
+  readonly reason: string;
+  readonly options: readonly {
+    readonly value: string;
+    readonly label: string;
+  }[];
+}
+
 /** What a change would do, before anybody agrees to it. */
 export interface DeveloperReviewProps {
   readonly title: string;
@@ -24,7 +36,11 @@ export interface DeveloperReviewProps {
     readonly lines: readonly string[];
     readonly warnings: readonly string[];
     readonly blocked?: string;
+    readonly unplaced?: readonly DeveloperReviewUnplaced[];
   };
+  /** Chosen placements keyed by `unplaced[].key`. */
+  readonly placements?: Readonly<Record<string, string>>;
+  readonly onPickPlacement?: (key: string, value: string) => void;
   readonly acceptLabel: string;
   /** It takes the whole thing away. */
   readonly removes?: boolean;
@@ -127,6 +143,53 @@ export function createDeveloperReview(ui: CanvasUI, id: string) {
             "warning",
             palette.red,
           );
+          if (plan.unplaced?.length) {
+            y +=
+              drawSectionHeading(ui, { ...r, y, h: 24 }, "Needs a place") + 6;
+            for (const entry of plan.unplaced) {
+              const titleLine = `${entry.label} — ${entry.reason}`;
+              const said = clampLines(ui, titleLine, r.w - 30, 3, 14).lines;
+              drawIcon(ui, { x: r.x + 2, y: y + 1, w: 16, h: 16 }, "warning", {
+                color: palette.gold,
+              });
+              for (const part of said) {
+                drawText(ui, part, r.x + 28, y, { size: 14, width: r.w - 28 });
+                y += 18;
+              }
+              if (p.onPickPlacement && entry.options.length) {
+                let bx = r.x + 28;
+                const rowY = y + 2;
+                const picked = p.placements?.[entry.key];
+                for (const opt of entry.options) {
+                  const bw = Math.min(
+                    r.w - 28,
+                    Math.max(120, Math.ceil(textWidth(ui, opt.label, 13)) + 22),
+                  );
+                  if (bx + bw > r.x + r.w && bx > r.x + 28) {
+                    bx = r.x + 28;
+                    y += 32;
+                  }
+                  const active = picked === opt.value;
+                  drawButton(
+                    ui,
+                    `${id}-place-${entry.key}-${opt.value}`,
+                    opt.label,
+                    { x: bx, y: Math.max(rowY, y + 2), w: bw, h: 26 },
+                    () => p.onPickPlacement?.(entry.key, opt.value),
+                    {
+                      variant: active ? "primary" : "secondary",
+                      disabled: p.pending,
+                    },
+                  );
+                  bx += bw + 8;
+                }
+                y = Math.max(rowY, y + 2) + 32;
+              } else {
+                y += 6;
+              }
+            }
+            y += 4;
+          }
           y = list(r, y, "What happens", plan.lines, "check", palette.green);
           y = list(r, y, "Look out", plan.warnings, "warning", palette.gold);
           return y - r.y;

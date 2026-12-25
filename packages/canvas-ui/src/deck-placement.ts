@@ -1,7 +1,7 @@
 import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
-import { drawText, textWidth } from "./kit/display/text";
+import { clampLines, drawText, textWidth } from "./kit/display/text";
 import { flex, type Rect } from "./layout";
 import type { CanvasServiceView } from "./ship-systems";
 import { palette, type CanvasUI } from "./toolkit";
@@ -190,8 +190,10 @@ export function drawDeckDragNote(
     hint = ui.pointerType === "touch" ? "" : "Q / E turn",
     color = problem ? palette.red : palette.green;
   const wide = Math.max(textWidth(ui, text, 15), textWidth(ui, hint, 12));
-  const w = Math.min(ui.width - 16, wide + 48),
-    h = hint ? 46 : 32;
+  const w = Math.min(ui.width - 16, wide + 48);
+  // A long reason takes a second line on a phone.
+  const { lines } = clampLines(ui, text, w - 44, 2, 15, "label");
+  const h = 13 + lines.length * 19 + (hint ? 14 : 0);
   // Above the pointer: the crate itself lies under and below it.
   const r = {
     x: Math.max(8, Math.min(x + 22, ui.width - w - 8)),
@@ -206,9 +208,11 @@ export function drawDeckDragNote(
     problem ? "close" : "check",
     { color, weight: 1.6 },
   );
-  drawText(ui, text, r.x + 34, r.y + 7, { size: 15, color, width: w - 44 });
+  lines.forEach((line, i) =>
+    drawText(ui, line, r.x + 34, r.y + 7 + i * 19, { size: 15, color }),
+  );
   if (hint)
-    drawText(ui, hint, r.x + 34, r.y + 26, {
+    drawText(ui, hint, r.x + 34, r.y + 7 + lines.length * 19, {
       size: 12,
       color: palette.muted,
       width: w - 44,

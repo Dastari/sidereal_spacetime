@@ -1,3 +1,4 @@
+import { createWorldWatch } from "./world-watch";
 import { gameViewKeys } from "./game-subscriptions";
 export type { SharedWorldReadiness } from "./bind-shared-world";
 import { bindSharedWorld } from "./bind-shared-world";
@@ -558,6 +559,10 @@ export function connect(
   const requireProof = !!auth && !isDevelopmentToken(auth.token);
   let domainHandle: DomainRevisionHandle | undefined;
   let sharedBinding: ReturnType<typeof bindSharedWorld> | undefined;
+  const worldWatch = createWorldWatch({
+    ready: () => !!sharedBinding?.readiness.getSnapshot(),
+    onStuck: () => onStatus("offline", "The world did not answer."),
+  });
   const subscribeGame = (connection: DbConnection) => {
     const subscription = connection
       .subscriptionBuilder()
@@ -566,6 +571,7 @@ export function connect(
         installComponentSnapshots(connection);
         installItemPresentation(connection);
         onStatus("ready");
+        worldWatch.start();
         domainHandle?.markAll();
       })
       .onError((e) => onStatus("offline", subscriptionErrorMessage(e)))
@@ -594,6 +600,7 @@ export function connect(
     requireProof,
     onStatus,
     onTransportLost: (_conn, willReconnect) => {
+      worldWatch.stop();
       sharedBinding?.onDisconnect(willReconnect && !requireProof);
     },
     replaceOnReconnect: true,
@@ -620,6 +627,7 @@ export function connect(
       subscribeGame(conn);
     },
     onDispose: () => {
+      worldWatch.stop();
       resources.dispose();
     },
   });

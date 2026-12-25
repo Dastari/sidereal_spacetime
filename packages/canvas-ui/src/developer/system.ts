@@ -40,6 +40,22 @@ export interface SystemAreaMark {
   readonly name: string;
   readonly color: string;
   readonly outline: readonly Place[];
+  /** Optional cutout loops (e.g. inner hole of a ring asteroid field). */
+  readonly holes?: readonly (readonly Place[])[];
+}
+/** A deterministic rock dot drawn as live preview inside a procedural field. */
+export interface SystemPreviewDot extends Place {
+  readonly radius: number;
+  readonly color: string;
+  /** True when the rock hosts a loot crate, wreck, or scrap find. */
+  readonly find?: boolean;
+}
+/** Active brush painting state for a painted blob asteroid field. */
+export interface SystemPaintBrush {
+  readonly op: "add" | "erase" | "density";
+  readonly label: string;
+  readonly radiusM: number;
+  readonly stroke: (at: Place, phase: "start" | "move" | "end") => void;
 }
 /** Something of the live world, only for seeing what is near. */
 export interface SystemThingMark extends Place {
@@ -82,6 +98,7 @@ export interface DeveloperSystemProps {
     readonly edge: Place & { readonly radius: number };
     readonly bodies: readonly SystemBodyMark[];
     readonly areas: readonly SystemAreaMark[];
+    readonly previewDots?: readonly SystemPreviewDot[];
     readonly points?: readonly SystemPointMark[];
     readonly things: readonly SystemThingMark[];
   };
@@ -99,6 +116,8 @@ export interface DeveloperSystemProps {
     readonly label: string;
     readonly put: (at: Place) => void;
   };
+  /** Active brush mode for painting blob asteroid field strokes on the map. */
+  readonly paint?: SystemPaintBrush;
   readonly form?: {
     readonly title: string;
     readonly detail: string;
@@ -215,9 +234,14 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
           edge.x + edge.radius,
           edge.y + edge.radius,
         ],
-        areas: areas.map(({ id, name, color, outline }) => ({
-          ...{ id, name, color, press: !p.placing },
-          loops: [outline.map(({ x, y }) => [x, y] as const)],
+        areas: areas.map(({ id, name, color, outline, holes }) => ({
+          ...{ id, name, color, press: !p.placing && !p.paint },
+          loops: [
+            outline.map(({ x, y }) => [x, y] as const),
+            ...(holes ?? []).map((hole) =>
+              hole.map(({ x, y }) => [x, y] as const),
+            ),
+          ],
         })),
         lines: [
           {
@@ -266,10 +290,39 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
         },
         over: (frame) => {
           const project = ({ x, y }: { x: number; y: number }) => {
-              const [px, py] = frame.pixel([x, y]);
-              return { x: px, y: py };
-            },
-            chosen = bodies.find((b) => b.id === p.selected),
+            const [px, py] = frame.pixel([x, y]);
+            return { x: px, y: py };
+          };
+          if (map.previewDots?.length) {
+            c.save();
+            for (const dot of map.previewDots) {
+              const at = project(dot);
+              if (
+                at.x < r.x - 10 ||
+                at.x > r.x + r.w + 10 ||
+                at.y < r.y - 10 ||
+                at.y > r.y + r.h + 10
+              )
+                continue;
+              const pr = Math.max(
+                1.8,
+                Math.min(6, dot.radius / frame.camera.scale),
+              );
+              c.beginPath();
+              c.arc(at.x, at.y, pr, 0, Math.PI * 2);
+              c.fillStyle = dot.color;
+              c.fill();
+              if (dot.find) {
+                c.beginPath();
+                c.arc(at.x, at.y, pr + 2.5, 0, Math.PI * 2);
+                c.strokeStyle = palette.gold;
+                c.lineWidth = 1.3;
+                c.stroke();
+              }
+            }
+            c.restore();
+          }
+          const chosen = bodies.find((b) => b.id === p.selected),
             seen = (list: readonly SystemBodyMark[]) =>
               layoutBodies(list as never, project, r.x + r.w, r.y + r.h).map(
                 (m) => {
@@ -335,7 +388,7 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
               size: 11,
               color: lit ? palette.text : alpha(palette.text, 0.85),
             });
-            if (p.placing) continue;
+            if (p.placing || p.paint) continue;
             pushControl(ui, {
               id: key,
               label: pt.name,
@@ -365,7 +418,7 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
               c.lineWidth = on ? 2 : 1.5;
               c.stroke();
             }
-            if (p.placing) continue;
+            if (p.placing || p.paint) continue;
             pushControl(ui, {
               id: key,
               label: m.name,
@@ -391,7 +444,7 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
           }
           // From far away they lie on each other; the first one is the one to move it with.
           const taken: Place[] = [];
-          for (const h of p.placing ? [] : (p.handles ?? [])) {
+          for (const h of p.placing || p.paint ? [] : (p.handles ?? [])) {
             const at = project(h);
             if (h.low) at.y += 20;
             if (taken.some((t) => Math.hypot(t.x - at.x, t.y - at.y) < 14))
@@ -418,7 +471,61 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
               ),
             });
           }
-          if (p.placing) {
+          if (p.paint) {
+            const brush = p.paint;
+            const atWorld = (px: number, py: number) => {
+              const [wx, wy] = frame.place(px, py);
+              return { x: wx, y: wy };
+            };
+            pushControl(ui, {
+              id: `${id}-paint`,
+              label: brush.label,
+              rect: r,
+              cursor: "crosshair",
+              press: () => {
+                const pt = ui.pointerPosition();
+                brush.stroke(atWorld(pt.x, pt.y), "start");
+              },
+              drag: () => {
+                const pt = ui.pointerPosition();
+                brush.stroke(atWorld(pt.x, pt.y), "move");
+              },
+              drop: (x, y) => brush.stroke(atWorld(x, y), "end"),
+              action: (at) => {
+                const pt = at ?? ui.pointerPosition();
+                brush.stroke(atWorld(pt.x, pt.y), "end");
+              },
+            });
+            const { x, y } = ui.pointerPosition();
+            if (x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h) {
+              const pr = Math.max(
+                8,
+                Math.min(2000, brush.radiusM / frame.camera.scale),
+              );
+              c.save();
+              c.beginPath();
+              if (brush.op === "erase") c.setLineDash([6, 4]);
+              c.arc(x, y, pr, 0, Math.PI * 2);
+              c.strokeStyle =
+                brush.op === "erase"
+                  ? "#d95757"
+                  : brush.op === "density"
+                    ? "#4fd1c5"
+                    : palette.gold;
+              c.lineWidth = 1.8;
+              c.stroke();
+              c.fillStyle = alpha(
+                brush.op === "erase"
+                  ? "#d95757"
+                  : brush.op === "density"
+                    ? "#4fd1c5"
+                    : palette.gold,
+                0.1,
+              );
+              c.fill();
+              c.restore();
+            }
+          } else if (p.placing) {
             const { x, y } = ui.pointerPosition();
             if (x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h) {
               c.strokeStyle = palette.gold;
@@ -475,7 +582,7 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
       p.tools,
       { frame: false },
     );
-    const said = p.placing?.label ?? p.live?.blocked;
+    const said = p.paint?.label ?? p.placing?.label ?? p.live?.blocked;
     if (!said) return;
     const text = clampLines(ui, said, r.w - 60, 1, 14).lines[0] ?? "",
       w = textWidth(ui, text, 14) + 44,
@@ -484,7 +591,7 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
     drawIcon(
       ui,
       { x: note.x + 10, y: note.y + 7, w: 16, h: 16 },
-      p.placing ? "locate" : "info",
+      p.paint ? "edit" : p.placing ? "locate" : "info",
       { color: palette.gold },
     );
     drawText(ui, text, note.x + 32, note.y + 7, { size: 14 });
