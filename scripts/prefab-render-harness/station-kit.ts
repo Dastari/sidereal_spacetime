@@ -248,7 +248,7 @@ void (async () => {
           ? async (piece) =>
               new Uint8Array(
                 await (
-                  await fetch(`/assets/wayfarer-access/r002/${piece.file}`)
+                  await fetch(`/assets/wayfarer-access/r003/${piece.file}`)
                 ).arrayBuffer(),
               )
           : undefined,

@@ -35,6 +35,11 @@ export const CAPTAIN = {
    * small ship within a second, before a person can do anything. */
   burstS: 0.4,
   pauseS: 2.6,
+  /** Its rounds do this share of their damage. In full, a small ship that faces it loses its helm after
+   * two volleys, three seconds into the fight; so it has about half a minute even if it does nothing. */
+  shotShare: 0.15,
+  /** Its rounds pass the helm of the other ship at least this far, if it has the choice. */
+  helmClearM: 2,
   /** It leaves when only this share of its guns or of its main thrust is left. */
   brokenShare: 0.5,
 } as const;
@@ -85,23 +90,43 @@ export interface TargetPart extends Fix {
   kind: "gun" | "main";
   works: boolean;
 }
-/** Its guns first, so that it shoots less; then what it flies with. Never a reactor. Undefined: it
- * can do neither any more, so nobody shoots at it. */
+/** Metres between `spare` and the way of a round from `from` to `to`. */
+function wayClearOf(from: Fix, to: Fix, spare: Fix) {
+  const x = to.x - from.x,
+    y = to.y - from.y,
+    along = ((spare.x - from.x) * x + (spare.y - from.y) * y) / (x * x + y * y),
+    t = clamp(along || 0, 0, 1);
+  return Math.hypot(from.x + t * x - spare.x, from.y + t * y - spare.y);
+}
+/** Its guns first, so that it shoots less; then what it flies with. Never a reactor, and never through a
+ * `helm`: a ship that nobody can steer or defend is no fight and brings no cargo. If every way leads past
+ * the helm, the one that is farthest from it. Undefined: it can do neither any more, so nobody shoots at
+ * it. */
 export function partToAimAt(
   parts: readonly TargetPart[],
   from: Fix,
   current: string,
+  helms: readonly Fix[] = [],
 ): TargetPart | undefined {
+  const left = parts
+    .filter((p) => p.works)
+    .map((part) => ({
+      part,
+      far: Math.hypot(part.x - from.x, part.y - from.y),
+      clear: Math.min(...helms.map((helm) => wayClearOf(from, part, helm))),
+    }));
+  if (!left.length) return;
   for (const kind of ["gun", "main"] as const) {
-    const left = parts.filter((p) => p.works && p.kind === kind);
-    const far = (p: Fix) => Math.hypot(p.x - from.x, p.y - from.y);
-    if (left.length)
+    const safe = left.filter(
+      ({ part, clear }) => part.kind === kind && clear >= CAPTAIN.helmClearM,
+    );
+    if (safe.length)
       return (
-        left.find(({ id }) => id === current) ??
-        left.reduce((a, b) => (far(b) < far(a) ? b : a))
-      );
+        safe.find(({ part }) => part.id === current) ??
+        safe.reduce((a, b) => (b.far < a.far ? b : a))
+      ).part;
   }
-  return undefined;
+  return left.reduce((a, b) => (b.clear > a.clear ? b : a)).part;
 }
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));

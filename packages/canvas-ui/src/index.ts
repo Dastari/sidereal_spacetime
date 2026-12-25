@@ -40,6 +40,7 @@ import {
   type PlayerControls,
 } from "./input/controls";
 import type { InputHint } from "./kit/display/input-hint";
+import { drawRescue, type RescueState } from "./rescue-panel";
 export {
   listenToKeyboard,
   createPlayerControls,
@@ -444,6 +445,8 @@ export type GameUIState = {
   shipHud?: ShipHudState;
   inventory?: InventoryState;
   objectDetails?: ObjectDetailsState;
+  /** The ship under the player lacks air (#1563). */
+  rescue?: RescueState;
   /** `note`: nothing is wrong, so show the reason alone. */
   suitWarning?: {
     reason: string;
@@ -583,6 +586,8 @@ export type GameUIActions = FireActions &
     /** Salvage that the beam of the suit reaches. */
     salvageGuidance?: () => readonly HatchCue[];
     bodyCompass?: BodyCompass;
+    /** The free tow for a ship without air. */
+    callTow?: () => void;
     /** The jump drive of the own ship, read each frame. Stations and gates are targets. */
     docking?: DockingPanelActions & {
       read(): DockingPanelState | undefined;
@@ -1798,6 +1803,7 @@ export function createGameUI(
       : undefined;
   let breathTimer: ReturnType<typeof setTimeout> | undefined;
   let darkTimer: ReturnType<typeof setTimeout> | undefined;
+  let towTimer: ReturnType<typeof setTimeout> | undefined;
   let lastService: CanvasServiceView | undefined =
     currentActions.readService?.();
   let lastGraphicsAntialiasing: AntialiasingSnapshot | undefined;
@@ -2239,6 +2245,7 @@ export function createGameUI(
     const zoneSpace = firstButton.x - zoneLeft - 12;
     clearTimeout(breathTimer);
     clearTimeout(darkTimer);
+    clearTimeout(towTimer);
     let messageTop = topHud.bottom + 8;
     const warning = state.suitWarning;
     if (
@@ -2373,6 +2380,24 @@ export function createGameUI(
           interaction.w = 66;
         }
       }
+    }
+    if (
+      state.rescue &&
+      showStatus &&
+      state.connected &&
+      state.vitals?.state !== "dead"
+    ) {
+      const width = Math.min(360, w - 24);
+      messageTop +=
+        drawRescue(
+          ui,
+          { x: (w - width) / 2, y: messageTop, w: width },
+          state.rescue,
+          false,
+          actions.callTow,
+        ) + 8;
+      if (typeof state.rescue.tow === "object")
+        towTimer = setTimeout(() => ui.invalidate(), 1000);
     }
     // A short landscape view has the character panel at the same height.
     const gainLeft = messageTop + 60 > status.y ? status.x + status.w : 0;
@@ -2814,6 +2839,7 @@ export function createGameUI(
         // On a phone the tooltip of the own seat sits above the weapon.
         docked && w < 600 ? Math.min(docked.y, weapon.y) : weapon.y,
         actions.bodyCompass,
+        actions.callTow,
       );
     if (state.status !== "ready" || !state.connected) {
       const label = state.connected ? state.status : "No connection";
@@ -3670,6 +3696,7 @@ export function createGameUI(
       ui.pointerBlocked(),
     dispose: () => {
       clearTimeout(breathTimer);
+      clearTimeout(towTimer);
       clearTimeout(darkTimer);
       releaseCharacterPreview?.();
       tactical.close();

@@ -14,11 +14,11 @@ import {
   type ContainerSlotPolicy,
   type ContainerSlotSpec,
 } from "@sidereal/sim/inventory-slot-policy";
-import { boxSide } from "@sidereal/sim/machine-box";
 import {
   AMMO_MAGAZINE_KIND,
   AMMO_STORE_KIND,
 } from "@sidereal/sim/ship-ammo-store";
+import { boxSide } from "@sidereal/sim/machine-box";
 import type { InventoryItem } from "./inventory";
 import { itemRarity } from "./item-frame";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
@@ -142,7 +142,9 @@ export function bayRefusal(
   item?: { reservoir?: unknown; storage?: unknown },
 ) {
   return taken
-    ? "Something is here already"
+    ? slot.name
+      ? "This place is taken"
+      : "Something is here already"
     : (slotRule(slot) ??
         (item?.reservoir && !slot.allowReservoir
           ? "No tanks or bottles here"
@@ -218,11 +220,9 @@ export function drawBay(
       note = item
         ? view === "stand"
           ? name
-          : use
-            ? `${use} · ${item.massKg * (o.stock!.quantity ?? 1)} kg`
-            : o.most && o.most > 1
-              ? `${o.stock!.quantity ?? 1} of ${o.most}`
-              : `${name} · ${item.massKg} kg`
+          : o.most && o.most > 1
+            ? `${o.stock!.quantity ?? 1} of ${o.most}`
+            : `${use ?? name} · ${item.massKg * (use ? (o.stock!.quantity ?? 1) : 1)} kg`
         : use
           ? `Empty · ${use.toLowerCase()}`
           : "Empty";

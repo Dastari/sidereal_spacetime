@@ -37,10 +37,10 @@ test("a captain warns, fights, breaks off and gives up in this order", () => {
   expect(next({ stage: "beaten", target: prey })).toBe("beaten");
 });
 
+const part = (id: string, kind: "gun" | "main", y: number, works = true) => ({
+  ...{ id, kind, x: 0, y, works },
+});
 test("it aims at guns, then at engines, stays on a part until it is gone, and then stops", () => {
-  const part = (id: string, kind: "gun" | "main", y: number, works = true) => ({
-    ...{ id, kind, x: 0, y, works },
-  });
   const parts = [
       part("e", "main", 1),
       part("a", "gun", 9),
@@ -58,6 +58,16 @@ test("it aims at guns, then at engines, stays on a part until it is gone, and th
       "e",
     ),
   ).toBeUndefined();
+});
+
+test("it does not shoot past the helm at a part, while another part is free", () => {
+  const me = { x: 0, y: 0 },
+    parts = [part("behind the helm", "gun", 10), part("free", "main", 30)];
+  parts[1] = { ...parts[1], x: 20 };
+  const helm = [{ x: parts[0].x, y: parts[0].y - 3 }];
+  expect(partToAimAt(parts, me, "", helm)?.id).toBe("free");
+  // With no choice it takes what is left.
+  expect(partToAimAt([parts[0]], me, "", helm)?.id).toBe("behind the helm");
 });
 
 test("it fires a volley at once, and leaves time to answer", () => {

@@ -66,7 +66,12 @@ import {
 } from "@sidereal/sim/station-structure";
 import { stationKept, syncVisibleStationPlans } from "./station-plan-loader";
 import { helmLayout, helmTrigger } from "./helm-mounts";
-import { enterOnFreshPower, isStalePower } from "./pilot-power";
+import {
+  enterOnFreshPower,
+  isSeatRefused,
+  isStalePower,
+  SEAT_NEWS_MS,
+} from "./pilot-power";
 import {
   autopilotLine,
   createAutopilot,
@@ -103,6 +108,7 @@ import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { nameText } from "@sidereal/canvas-ui/kit";
 import { equipmentAppearance } from "./inventory";
+import { RESCUE_LOOK, rescueState } from "./rescue";
 import {
   createAbilityClock,
   lineOffer,
@@ -412,6 +418,7 @@ import { createOperationId } from "./operation-id";
 import { readReducedFlash, writeReducedFlash } from "./reduced-flash";
 import { readStationChatter, writeStationChatter } from "./station-chatter";
 import { ideaInSpace, readIdeas, writeIdeas } from "./ideas";
+import { nextGoal, readMeans, withGoal } from "./goals";
 import {
   activeAppearance,
   activeCharacter,
@@ -661,6 +668,9 @@ export default function App({
   const [chatter, setChatter] = useState(readStationChatter);
   const [ideas, setIdeas] = useState(readIdeas);
   const spaceIdea = useRef<string | undefined>(undefined);
+  const goal = useRef<string | undefined>(undefined);
+  /** On a station the server does not send the inside of the own ship: what it was there still counts. */
+  const goalShip = useRef<Parameters<typeof readMeans>[2]>(undefined);
   const [loadedSceneKey, setLoadedSceneKey] = useState<string>();
   const [worldReady, setWorldReady] = useState(false);
   /** The station whose rooms are built and on the picture. */
@@ -1919,6 +1929,14 @@ export default function App({
     [cosmetics, evaSuitRow?.helmetSealed],
   );
   shopLook.current = { look: cosmetics, reducedMotion };
+  // A rescue suit covers what one wears. Others see it so too (`crew-presentation`).
+  const rescueLook =
+    c &&
+    actor &&
+    !evaBody &&
+    [...c.db.ownRescueSuit.iter()].some((row) => row.shipId === actor.shipId)
+      ? RESCUE_LOOK
+      : undefined;
   function saveAppearance(patch: CrewAppearance) {
     const writeEpoch = connectionEpoch.current;
     // Serialize local clicks; authority still rejects stale revisions from other tabs.
@@ -2908,6 +2926,17 @@ export default function App({
           nowMicros: Date.now() * 1000,
         })
       : undefined;
+  if (ownsCurrentShip && prefabShip) goalShip.current = prefabShip;
+  // On a station, at a berth, or in space with nothing else to do.
+  goal.current =
+    ideas &&
+    c &&
+    ready &&
+    actor?.connected &&
+    !evaBody &&
+    (stationHere || berthWay?.exit || (!berthWay && !autopilot.active))
+      ? nextGoal(readMeans(c, inventory.items, goalShip.current))
+      : undefined;
   const uiState: GameUIState = {
     networkTelemetry: network.read,
     flightTelemetry:
@@ -3038,7 +3067,15 @@ export default function App({
     autopilot: autopilotText,
     contextNotice:
       assignment.notice ??
-      (c ? pirateNotice(c.db) : undefined) ??
+      (c
+        ? pirateNotice(
+            c.db,
+            actor?.shipId,
+            outsideView && acceptedInterior
+              ? playerControls.word("view")
+              : undefined,
+          )
+        : undefined) ??
       autopilotNotice(ship?.id, shipOrder) ??
       batteryNews ??
       activeMiningNotice(c?.db, actor?.shipId) ??
@@ -3153,8 +3190,17 @@ export default function App({
     // The server respawns the dead aboard their own ship (owned access), else in place.
     vitals: ownVitals && {
       ...ownVitals,
-      respawnAboard: gameShipAccess ? ship?.name : undefined,
+      // On a station it is the medical room there.
+      respawnAt: stationHere
+        ? `on ${nameText(stationHere.name)}`
+        : gameShipAccess && ship
+          ? `aboard ${nameText(ship.name)}`
+          : undefined,
     },
+    rescue:
+      c && ready && actor?.connected && actor.shipId && !evaBody && !stationHere
+        ? rescueState(c.db, actor.shipId, !!gameShipAccess)
+        : undefined,
     struck: ownStruck,
     shipHud: actor?.shipId
       ? {
@@ -5275,6 +5321,10 @@ export default function App({
                             : c.reducers.resumeShipBuildQueue(args)
                     ).catch((e) => setError(cargoFailure(e)));
                   },
+                  callTow: () =>
+                    void perform(() =>
+                      connection.current!.reducers.callShipTow({ call: true }),
+                    ),
                   cancelMedkit: () =>
                     void connection.current?.reducers
                       .cancelMedkitUse({})
@@ -5792,7 +5842,7 @@ export default function App({
                   bodyCompass: (space) => view.current?.bodyCompass(space),
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
-                  quests: () => quests.followed(),
+                  quests: () => withGoal(quests.followed(), goal.current),
                   workMarks: () => {
                     const marks = quests.marks();
                     return marks.size
@@ -6519,7 +6569,9 @@ export default function App({
               }),
             ),
       ...medkitInHand(
-        inventoryAppearance(inventory, wornLook),
+        rescueLook
+          ? equipmentAppearance(rescueLook, { ...wornLook, visorOpen: false })
+          : inventoryAppearance(inventory, wornLook),
         actor && medkitUsers.get(actor.id),
       ),
       // Keep the same world clock while walking on a moving deck. The
@@ -7123,6 +7175,7 @@ export default function App({
       playerControls.ignoreHeldMove(),
     );
     const continuity = createHelmContinuity();
+    let acceptedAt = 0;
     const transmitter = createIntentTransmitter<DbConnection>({
       now: () => performance.now(),
       send: (c, intent) => {
@@ -7136,18 +7189,29 @@ export default function App({
               sequence: control.nextSequence(c),
             }),
           )
-          .then(() =>
+          .then(() => {
+            acceptedAt = performance.now();
             view.current?.walkAnswered(
               intent.dx !== 0 || intent.dy !== 0,
               order === walkOrder.current,
-            ),
-          );
+            );
+          });
       },
       onError: (e) => {
         cruise.cancel();
         refresh((v) => v + 1);
         // A server that is behind takes the controls again by itself.
-        if (!isStalePower(e)) setError(cargoFailure(e));
+        if (isStalePower(e)) return;
+        // Death, a hit on the helm or a lost seat overtook the last command. The ship and the character
+        // say that themselves; only a refusal that lasts is an error.
+        if (isSeatRefused(e)) {
+          const refusedAt = performance.now();
+          return void setTimeout(() => {
+            if (heldInput.current.seated && acceptedAt < refusedAt)
+              setError(cargoFailure(e));
+          }, SEAT_NEWS_MS);
+        }
+        setError(cargoFailure(e));
       },
       onStalled: (c) => {
         clearControlsRef.current();
@@ -7593,7 +7657,15 @@ export default function App({
         case "combat":
           return once(() => setCombatEnabled((v) => !v));
         case "interact":
-          return once(() => void interact());
+          return once(() => {
+            const { vitals, rescue } = live.current.uiState;
+            if (vitals?.state !== "dead") return void interact();
+            // The only thing to do on the death screen.
+            if (rescue?.tow === "offer")
+              void perform(() =>
+                connection.current!.reducers.callShipTow({ call: true }),
+              );
+          });
       }
     };
     const blur = () => {
