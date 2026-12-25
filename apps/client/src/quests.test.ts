@@ -369,12 +369,19 @@ it("points from every place to where the followed quest goes on", () => {
   // To a station that is not in this system: through its only gate. From the deck of another: to the
   // own ship.
   const beyond = targetOf("person:tumbe.freight"),
-    gate = { name: "Wild Gate", x: 7, y: 8 };
-  expect(questLead({ target: beyond, stations, gates: [gate] }).space).toEqual({
+    gate = { name: "Wild Gate", systemId: "here", x: 7, y: 8 },
+    systemId = "here",
+    gates = [gate, { ...gate, systemId: "there", x: 1 }];
+  expect(
+    questLead({ target: beyond, stations, systemId, gates }).space,
+  ).toEqual({
     ...{ x: 7, y: 8, lines: ["Wild Gate"] },
   });
   expect(
-    questLead({ target: beyond, stations, gates: [gate, { ...gate, x: 9 }] }),
+    questLead({
+      ...{ target: beyond, stations, systemId },
+      gates: [...gates, { ...gate, x: 9 }],
+    }),
   ).toEqual({});
   expect(
     questLead({

@@ -2963,6 +2963,7 @@ export default function App({
           }
         : undefined,
     stations: stationRows,
+    systemId: sharedAdmission?.systemId,
     gates: c?.db.visibleTransitGates.iter(),
     fields: activeSpaceRegion?.charted,
     ship,

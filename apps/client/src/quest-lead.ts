@@ -23,8 +23,10 @@ export interface LeadInput {
     exit?: { planId: string; x: number; y: number };
   };
   stations: readonly (Parameters<typeof middleOf>[0] & { name: string })[];
-  /** The jump gates of this star system. A station that is not here lies behind one. */
-  gates?: Iterable<{ name: string; x: number; y: number }>;
+  /** The star system they are in, and the jump gates they know: also the far ends, in other systems. A
+   * station that is not here lies behind one. */
+  systemId?: string;
+  gates?: Iterable<{ name: string; systemId: string; x: number; y: number }>;
   /** The asteroid fields on the chart, and the own ship. */
   fields?: readonly Pick<ChartedField, "name" | "at">[];
   ship?: { x: number; y: number };
@@ -127,7 +129,9 @@ export function questLead(input: LeadInput): QuestLead {
   if (target.kind !== "station") return {};
   const row = stations.find(({ planId }) => planId === target.planId);
   if (row) return { space: { ...middleOf(row), lines: [row.name] } };
-  const [gate, ...more] = input.gates ?? [];
+  const [gate, ...more] = [...(input.gates ?? [])].filter(
+    (g) => g.systemId === input.systemId,
+  );
   return gate && !more.length
     ? { space: { x: gate.x, y: gate.y, lines: [gate.name] } }
     : {};
