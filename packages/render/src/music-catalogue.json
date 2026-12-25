@@ -12,7 +12,11 @@
     "sourceLufs": -14.5,
     "gainDb": -5.5,
     "pcmScale": 1.12304035,
-    "snrDb": 22.31
+    "snrDb": 22.31,
+    "phrases": {
+      "file": "ff52001443433af9340597db9f59fd38e32cf8606077db9da524849e35d1b254.tracker.json",
+      "bytes": 8625125
+    }
   },
   {
     "id": "27-story-v01",
@@ -414,7 +418,11 @@
     "gainDb": -1.0,
     "pcmScale": 1.49190638,
     "snrDb": 23.4,
-    "layers": "d97ad918e6c2202affeeaf48f62686c48ed4d78f1d044162a0717cfd2a3c8350.song.json"
+    "layers": "d97ad918e6c2202affeeaf48f62686c48ed4d78f1d044162a0717cfd2a3c8350.song.json",
+    "phrases": {
+      "file": "6aa1fe0e12c0092e00600eb8ef36c9cbd1ff6db86888248af4723b51a28a977e.tracker.json",
+      "bytes": 8396524
+    }
   },
   {
     "id": "05-space-combat-v01",
