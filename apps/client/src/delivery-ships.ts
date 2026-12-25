@@ -24,13 +24,9 @@ import {
   sceneryEngines,
 } from "@sidereal/sim/station-delivery-ship";
 import { motionInWorld } from "@sidereal/sim/station-docking";
-import {
-  shuttleFit,
-  shuttlePhase,
-  shuttlePose,
-} from "@sidereal/sim/station-shuttles";
+import { shuttleFit } from "@sidereal/sim/station-shuttles";
 import { hostedStation } from "@sidereal/sim/station-structure";
-import { shuttlesNow } from "./visitor-shuttles";
+import { shuttlePhaseAt, shuttlePoseAt, shuttlesNow } from "./visitor-shuttles";
 
 type Db = DbConnection["db"];
 type Row = NonNullable<ReturnType<Db["visibleDeliveryShips"]["id"]["find"]>>;
@@ -104,13 +100,13 @@ function sceneryShips(db: Db): SceneryShip[] {
           poseOf(db, row, plan, atMs),
       })),
     ...shuttlesNow(db, serverSeconds(db, performance.now()) * 1000).map(
-      ({ stationId, visit, leftMs }) => ({
-        id: SHUTTLE_ID + visit.id,
-        key: visit.id,
-        prefab: visit.ship,
-        stationId,
-        poseAt: (plan: Parameters<typeof poseOf>[2], atMs: number) =>
-          shuttlePose(plan, visit, serverSeconds(db, atMs) * 1000, leftMs),
+      (one) => ({
+        id: SHUTTLE_ID + one.visit.id,
+        key: one.visit.id,
+        prefab: one.visit.ship,
+        stationId: one.stationId,
+        poseAt: (_plan: Parameters<typeof poseOf>[2], atMs: number) =>
+          shuttlePoseAt(one, serverSeconds(db, atMs) * 1000),
       }),
     ),
   ];
@@ -233,8 +229,7 @@ export function deliveriesAtDock(db: Db, stationId: string) {
   const now = serverSeconds(db, performance.now());
   for (const one of shuttlesNow(db, now * 1000)) {
     const phase =
-        one.stationId === stationId &&
-        shuttlePhase(one.visit, now * 1000, one.leftMs),
+        one.stationId === stationId && shuttlePhaseAt(one, now * 1000),
       fit = phase && shuttleFit(at.plan, one.visit);
     if (phase && fit) {
       const { berthId, collarM, shiftM } = fit;

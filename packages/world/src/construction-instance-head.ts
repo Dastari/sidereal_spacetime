@@ -13,6 +13,7 @@
  * `saveInstance` or `insertInstance`, which bring the short row along in the same transaction. Whoever
  * moves all rows of a ship by the names of their tables (`WIPED_SHIP_TABLES`) moves both.
  */
+import { noteShipParts } from "./ship-parts-kept";
 import type { Identity } from "spacetimedb";
 import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
 import type { constructionInstanceHead } from "./construction-tables";
@@ -38,6 +39,7 @@ function syncHead(db: HeadDb, row: Instance) {
 }
 /** The one way to add a ship's plan. Some callers describe only the tables they use. */
 export function insertInstance(ctx: { db: object }, row: Instance) {
+  noteShipParts(ctx.db, row.id);
   const db = ctx.db as HeadDb,
     saved = db.constructionInstance.insert(row);
   syncHead(db, row);
@@ -45,6 +47,7 @@ export function insertInstance(ctx: { db: object }, row: Instance) {
 }
 /** The one way to change it. */
 export function saveInstance(ctx: { db: object }, row: Instance) {
+  noteShipParts(ctx.db, row.id);
   const db = ctx.db as HeadDb,
     saved = db.constructionInstance.id.update(row);
   syncHead(db, row);

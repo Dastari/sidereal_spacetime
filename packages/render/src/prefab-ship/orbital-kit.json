@@ -1,7 +1,7 @@
 {
   "surfaceSha256": "32d9869bb179010ac11c33e4e0cbd2813ce07ab87d30abd70d564394a6d6f9bb",
-  "bytes": 12718269,
-  "sha256": "b148e4f93098432c1bb56793a85bebe54234336189eb41f2a311d077c25720c8",
+  "bytes": 12736281,
+  "sha256": "e7a286502174a2a8f2e69d4f5a37e6adc5eef7203b87eda259c3de5314dc99d7",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -1625,9 +1625,9 @@
     },
     {
       "id": "module.magazine.torpedo.lg",
-      "sha256": "aac99d4ca58920607cb86119fed563e301632ae1c54682403161dea14ecfed62",
-      "triangles": 596,
-      "bytes": 44808
+      "sha256": "dd5eb54be4c72b75a0ec79818a70dda5f8fea6f5e50bb99d4df64b6bc887c78a",
+      "triangles": 3348,
+      "bytes": 100364
     },
     {
       "id": "module.shield-generator.sm",

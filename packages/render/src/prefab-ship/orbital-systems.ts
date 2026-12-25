@@ -289,11 +289,16 @@ export function shipSystems(
       controls.darkRooms !== rooms ||
       unlit !== failing.out ||
       (runningDark > 0 && wasInside !== inside) ||
-      controls.generating !== generating ||
-      controls.load !== load ||
       previousLevel !== level ||
       controls.display !== display ||
       controls.paused !== reduced;
+    // The output of the reactor changes with nearly every row in flight. Only
+    // the machines show it: the lamps stay as they are, and stay frozen.
+    if (controls.generating !== generating || controls.load !== load) {
+      controls.generating = generating;
+      controls.load = load;
+      shown = true;
+    }
     if (!changed) return shown;
     if (runningDark) separateLamps();
     previousLevel = level;
@@ -304,8 +309,6 @@ export function shipSystems(
     controls.low = low;
     controls.paused = reduced;
     controls.state = offline ? "off" : "running";
-    controls.generating = generating;
-    controls.load = load;
     controls.display = display;
     controls.supply = level;
     for (const [pool, alpha] of pools) {

@@ -50,6 +50,22 @@ describe("finding a place", () => {
     expect(steps.some((s) => /(Lift|Stairs) to deck 3/.test(s))).toBe(true);
     expect(steps.at(-1)).toBe(`Arrive at ${target.name}`);
   });
+  it("goes up to a serving counter, and never through it", () => {
+    const [x0, y0, , y1] = ways.rooms.get("exchange")!.rect,
+      inside = { wing: "main", deck: 2, room: "exchange" },
+      doors = (from: WayPlace, to: string) =>
+        ways.walk(from, to)!.map(({ id }) => id);
+    expect(
+      doors({ ...inside, at: [x0 + 5, (y0 + y1) / 2] }, "general")[0],
+    ).toBe("street--exchange");
+    // At the counter one stands in the hall in front of it.
+    const served: WayPlace = { ...inside, at: [78, y0 + 0.3] };
+    expect(ways.walk(served, "promw")).toEqual([]);
+    expect(doors(served, "general")).toHaveLength(1);
+    expect(doors({ ...here, room: "atrium" }, "exchange").at(-1)).toBe(
+      "exchange--promw",
+    );
+  });
   it("runs out in the room between two doors in one wall, not under what stands along it", () => {
     const [x0, y0] = ways.rooms.get("exchange")!.rect,
       way = stationGuide(

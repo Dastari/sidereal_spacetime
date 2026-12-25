@@ -283,6 +283,20 @@ describe("createCrewCharacter authority (#217)", () => {
       helmet: "captain",
       suit: "#223344",
     });
+
+    // While the first one walks about on a station, their ship waits for them: it is nobody else's.
+    f.db.character.id.update({ ...actor, shipId: "some-station" });
+    const crew = (name: string) =>
+      createCrewCharacter(f.ctx, {
+        name,
+        appearanceJson: "{}",
+        operationId: `create-${name}`,
+      });
+    crew("Second");
+    expect(f.db.ship.rows).toHaveLength(2);
+    // A ship without anybody still counts against another one.
+    f.db.character.id.update({ ...actor, shipId: "" });
+    expect(() => crew("Third")).toThrow("Account already owns a ship");
   });
 
   test("rejects invalid appearance, invalid name, or invalid operationId with zero state mutations", () => {

@@ -1,7 +1,9 @@
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { stationThingId } from "@sidereal/content/station-things";
@@ -11,6 +13,7 @@ import {
 } from "@sidereal/sim/station-structure";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RPG_BETA } from "../camera";
+import { batchMachines } from "../conveyor/machine-batches";
 import { createStationInspector } from "./inspect";
 import { createStationView } from "./station-view";
 import { createStationPieces } from "./pieces";
@@ -75,6 +78,7 @@ function stand(x: number, y: number, deck = 2) {
     removeEventListener: (type: string) => heard.delete(type),
   };
   const people: { id: string; x: number; y: number; z: number }[] = [];
+  const machines: { id: string; meshes: Mesh[] }[] = [];
   let blocked = false,
     aiming = false,
     /** A camera of the station right under the cursor. */
@@ -118,7 +122,7 @@ function stand(x: number, y: number, deck = 2) {
         standing: () => people,
         body: (id) => (people.some((p) => p.id === id) ? { crew } : undefined),
       }),
-      machines: () => [],
+      machines: () => machines,
       blocked: () => blocked,
       aiming: () => aiming,
       offers: (id) => offers(id),
@@ -148,6 +152,7 @@ function stand(x: number, y: number, deck = 2) {
     scene,
     canvas,
     people,
+    machines,
     staff,
     served,
     onChange,
@@ -308,6 +313,43 @@ describe("looking at things on a station", () => {
     s.people.length = 0;
     s.wait(16);
     expect(s.outlined()).toBe(0);
+  });
+  it("finds and outlines one machine of a line that is drawn as one (#1402)", () => {
+    const s = atDoor();
+    const root = new TransformNode("line", s.scene),
+      steel = new PBRMaterial("steel", s.scene);
+    for (const [id, dx] of [
+      ["a", -0.8],
+      ["b", 0.8],
+    ] as const) {
+      const box = CreateBox(id, { size: 0.6 }, s.scene);
+      box.position.set(s.x + dx, s.floorM + 1, -(s.y - 1));
+      box.parent = root;
+      box.material = steel;
+      s.machines.push({ id, meshes: [box] });
+    }
+    const together = batchMachines(
+      s.scene,
+      root,
+      s.machines.map(({ meshes }) => ({ meshes, moves: () => false })),
+    );
+    // So the scene of the lines marks all it draws.
+    for (const mesh of together.meshes)
+      mesh.metadata = { ...mesh.metadata, role: "effect" };
+    s.scene.render();
+    // Nothing else here has something to offer.
+    s.offer((id) => id.includes("machine"));
+    for (const [id, dx] of [
+      ["a", -0.8],
+      ["b", 0.8],
+    ] as const) {
+      s.point(s.screen(s.x + dx, s.y - 1, 1));
+      expect(s.inspector.state().hover).toBe(stationThingId("machine", id));
+      expect(s.outlined()).toBe(1);
+    }
+    s.point(s.screen(s.x, s.y - 1, 1));
+    s.wait(200);
+    expect(s.inspector.state().hover).toBeUndefined();
   });
   it("outlines under the cursor only what has an action, and selects all", () => {
     const s = atDoor(),

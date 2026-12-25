@@ -9,7 +9,8 @@ import { drawIcon } from "./kit/display/icon";
 import type { KitIcon } from "./kit/display";
 import type { ActionId } from "./input/actions";
 import { drawInputHint, hintWords } from "./kit/display/input-hint";
-import { drawText } from "./kit/display/text";
+import { drawSurface } from "./kit/display/card";
+import { alpha, drawText, textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
 import type { AbilityState } from "./skills-window";
 import { drawSlot } from "./slot-grid";
@@ -80,7 +81,8 @@ export function drawAbilitySlot(
       h: side,
     },
     ABILITY_ICONS[state.id] ?? "star",
-    { color: wait ? palette.muted : palette.blue },
+    // Faint while it waits, so that the seconds stand out.
+    { color: wait ? alpha(palette.muted, 0.3) : palette.blue },
   );
   drawInputHint(ui, box.x + 4, box.y + 3, key, { size: 16, disabled });
   if (wait) {
@@ -99,6 +101,21 @@ export function drawAbilitySlot(
     disabled,
     action: () => use?.(state.id),
   });
+}
+
+export const SKILL_NOTE_H = 28;
+/** One line that says what the running skill does. Returns its box. */
+export function drawSkillNote(
+  ui: CanvasUI,
+  left: number,
+  bottom: number,
+  text: string,
+): Rect {
+  const w = Math.min(ui.width - left - 12, textWidth(ui, text, 15) + 26),
+    r = { x: left, y: bottom - SKILL_NOTE_H, w, h: SKILL_NOTE_H };
+  drawSurface(ui, r, { kind: "inset" });
+  drawText(ui, text, r.x + 13, r.y + 6, { size: 15, width: r.w - 24 });
+  return r;
 }
 
 const HELM = { size: 48, gap: 6 } as const;

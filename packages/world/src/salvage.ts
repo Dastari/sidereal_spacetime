@@ -703,6 +703,8 @@ export function spawnShipWreckSalvage(
   cause?: { readonly causationId: string; readonly actorId?: string },
   /** Item level of what the loot table gives. */
   lootLevel = 1,
+  /** Goods that lie in it for certain, before the loot. */
+  goods: readonly string[] = [],
 ): SalvageRow {
   if (!systemId) fail("Ship wreck requires a valid system ID");
   try {
@@ -821,6 +823,25 @@ export function spawnShipWreckSalvage(
         placedItems++;
       }
     }
+  }
+
+  for (const itemId of goods) {
+    const def = defs?.find({ id: "", definitionId: itemId }),
+      [w, h] = [def?.width ?? 1, def?.height ?? 1],
+      slot = findGridSlot(
+        SALVAGE_GRID_WIDTH,
+        SALVAGE_GRID_HEIGHT,
+        occupied,
+        w,
+        h,
+      );
+    if (!slot) continue;
+    insertGoods(ctx, defs, containerId, { itemId, quantity: 1 }, slot);
+    occupied.push({
+      ...{ x: slot.x, y: slot.y },
+      ...(slot.rotated ? { w: h, h: w } : { w, h }),
+    });
+    placedItems++;
   }
 
   if (parsedLootTable && placedItems < SALVAGE_LIMITS.maxItemsPerSalvage) {
@@ -1261,11 +1282,44 @@ export function spawnMiningPiece(
     y: number;
     theme: string;
     ttlMicros: bigint;
+    /** It joins a lump of the same rock and ore this near, up to so many units in one. */
+    gather?: { m: number; units: number };
   },
 ): SalvageRow | undefined {
   const defs = itemDefinitions(ctx);
   const def = defs.find({ id: "", definitionId: input.materialId });
   if (!def || input.units <= 0) return undefined;
+  const { gather } = input;
+  if (gather) {
+    const { cellX, cellY } = spatialCell(input),
+      most = Math.min(gather.units, def.maxStack ?? 1);
+    for (const lump of ctx.db.salvageContainer.by_cell.filter([
+      input.systemId,
+      BigInt(cellX),
+      BigInt(cellY),
+    ])) {
+      if (
+        lump.kind !== "ore_chunk" ||
+        lump.sourceId !== input.rockId ||
+        lump.shipId ||
+        lump.expiresMicros <= ctx.timestamp.microsSinceUnixEpoch ||
+        Math.hypot(lump.x - input.x, lump.y - input.y) > gather.m
+      )
+        continue;
+      const item = itemsInContainer(ctx, lump.containerId).find(
+        ({ definitionId, quantity }) =>
+          definitionId === input.materialId && quantity + input.units <= most,
+      );
+      if (!item) continue;
+      ctx.db.inventoryItem.id.update({
+        ...item,
+        quantity: item.quantity + input.units,
+      });
+      const more = { ...lump, revision: lump.revision + 1n };
+      ctx.db.salvageContainer.id.update(more);
+      return more;
+    }
+  }
   const pile = newPile(ctx, {
     kind: "ore_chunk",
     sourceId: input.rockId,

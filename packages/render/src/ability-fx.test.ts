@@ -47,6 +47,53 @@ test("Cover Me draws a line from the guardian to everybody it covers and the vie
   engine.dispose();
 });
 
+test("a thrown medkit flies in an arc to where the person is now, and is gone when it lands", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    ship = new TransformNode("ship", scene),
+    root = (id: string, x: number) => {
+      const node = new TransformNode(id, scene);
+      node.position.x = x;
+      return { root: node };
+    },
+    bodies = new Map([
+      ["medic", root("medic", 0)],
+      ["hurt", root("hurt", 10)],
+    ]);
+  new FreeCamera("eye", new Vector3(0, 5, -5), scene);
+  let clock = 0;
+  const fx = createAbilityFx(scene, ship, {
+    bodyOf: (id) => bodies.get(id),
+    reducedMotion: () => true,
+    now: () => clock,
+    loadKit: async () => new TransformNode("kit", scene),
+  });
+  const cue = {
+    ...{ key: "k", characterId: "medic", ability: "throw-medkit" },
+    ...{ target: "hurt", startedMicros: 5n, untilMicros: 800_005n },
+  };
+  fx.sync([cue]);
+  await Promise.resolve();
+  const kit = () =>
+    scene.transformNodes.find((n) => n.name !== "kit" && /kit/.test(n.name));
+  clock = 400;
+  scene.render();
+  expect(kit()!.position.x).toBeCloseTo(5);
+  expect(kit()!.position.y).toBeGreaterThan(1.6);
+  bodies.get("hurt")!.root.position.x = 12;
+  clock = 790;
+  scene.render();
+  expect(kit()!.position.x).toBeGreaterThan(11.5);
+  clock = 801;
+  scene.render();
+  expect(kit()!.isEnabled()).toBe(false);
+  fx.sync([]);
+  expect(kit()).toBeUndefined();
+  expect(scene.meshes).toHaveLength(0);
+  fx.dispose();
+  engine.dispose();
+});
+
 test("Called Shot flashes on the marked part while that ship is drawn", () => {
   const engine = new NullEngine(),
     scene = new Scene(engine),
@@ -68,7 +115,12 @@ test("Called Shot flashes on the marked part while that ship is drawn", () => {
   mark.sync(cue("prey|" + part.id));
   scene.render();
   expect(shown()).toHaveLength(1);
-  expect(shown()[0]!.parent).toBe(root);
+  expect(shown()[0]!.parent!.parent).toBe(root);
+  const ring = scene.getMeshByName("part-mark-ring")!,
+    near = ring.scaling.x;
+  scene.activeCamera!.position.y += 400;
+  scene.render();
+  expect(ring.scaling.x).toBeGreaterThan(near * 2);
   drawn = false;
   scene.render();
   expect(shown()).toHaveLength(0);

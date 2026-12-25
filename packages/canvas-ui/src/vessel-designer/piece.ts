@@ -1,6 +1,7 @@
 import { buttonWidth, drawButton, drawIconButton } from "../kit/display/button";
 import { drawPlate } from "../kit/display/hud";
 import { drawIcon, type KitIcon } from "../kit/display/icon";
+import { drawInputHint, hintWidth } from "../kit/display/input-hint";
 import { drawText, nameText, textWidth } from "../kit/display/text";
 import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
@@ -91,11 +92,25 @@ export function drawDesignerPiece(
   p.actions.forEach((a, i) => {
     const at = { x, y: r.y + (h - 38) / 2, w: widths[i]!, h: 38 },
       id = "designer-piece-" + a.id;
-    if (icons)
+    if (icons) {
+      // Nobody can point at a picture with a controller to read what it does.
+      const hint = ui.inputModality === "gamepad" && a.hint;
+      if (hint) {
+        const size = 15;
+        drawInputHint(
+          ui,
+          x + (at.w - hintWidth(ui, hint, size)) / 2,
+          r.y + 5,
+          hint,
+          { size },
+        );
+        at.y = r.y + 23;
+        at.h = h - 28;
+      }
       drawIconButton(ui, id, a.icon, a.blocked ?? a.label, at, a.run, {
         disabled: !!a.blocked,
       });
-    else
+    } else
       drawButton(ui, id, a.label, at, a.run, {
         icon: a.icon,
         hint: a.hint,

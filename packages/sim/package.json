@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./autopilot": "./src/autopilot.ts",
+    "./ship-captain": "./src/ship-captain.ts",
     "./exhaust-levels": "./src/exhaust-levels.ts",
     "./structure/layers": "./src/structure/layers.ts",
     "./structure/from-ship": "./src/structure/from-ship.ts",
@@ -161,6 +162,7 @@
     "./mining": "./src/mining.ts",
     "./rock-shape": "./src/rock-shape.ts",
     "./rock-pieces": "./src/rock-pieces.ts",
+    "./rock-carving": "./src/rock-carving.ts",
     "./space-background": "./src/space-background.ts",
     "./zones": "./src/zones.ts",
     "./zone-path": "./src/zone-path.ts",
@@ -223,6 +225,7 @@
     "./salvage-drone": "./src/salvage-drone.ts",
     "./ship-mounts": "./src/ship-mounts.ts",
     "./mount-draw": "./src/mount-draw.ts",
+    "./gun-platform": "./src/gun-platform.ts",
     "./ship-defense": "./src/ship-defense.ts",
     "./manufacturing": "./src/manufacturing.ts",
     "./batch-credit": "./src/batch-credit.ts",
