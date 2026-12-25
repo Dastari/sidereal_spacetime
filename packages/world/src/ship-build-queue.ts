@@ -110,8 +110,8 @@ import {
   pieceShed,
 } from "./scrap";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { berthFitAfter } from "./ship-berth-seat";
 import {
-  berthFitAfter,
   contentsOf,
   designAfter,
   matchStorage,
@@ -1057,7 +1057,7 @@ function queueBlocker(
   return undefined;
 }
 
-type PlannedReturnOp =
+export type PlannedReturnOp =
   | {
       kind: "merge";
       containerId: string;
@@ -1078,7 +1078,7 @@ type PlannedReturnOp =
     };
 
 /** Dry-run planner for returning a full bill to ship hold/crates/inventory without overlap or overflow. */
-function planContainerReturn(
+export function planContainerReturn(
   ctx: Pick<ReadContext, "db">,
   defs: ReturnType<typeof itemDefinitions>,
   containers: readonly { id: string; isShip: boolean }[],
