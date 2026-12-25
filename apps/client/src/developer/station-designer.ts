@@ -58,6 +58,8 @@ export interface StationDesignerHost {
   /** The deck on the screen, and how many metres a pointer is off by. */
   readonly deck: () => { wing: string; deck: number; near?: number };
   readonly changed: () => void;
+  /** Goes to where people get their places, for one more in this room. */
+  readonly addPerson?: (planId: string, room: string) => void;
 }
 
 const ROOM_SIZES = [
@@ -468,6 +470,20 @@ export function createStationDesigner(host: StationDesignerHost) {
                 icon: iconPainter("info"),
                 run: () => addSign(room),
               },
+              ...(host.addPerson
+                ? [
+                    {
+                      id: "person",
+                      label: "Somebody who works here",
+                      group: room.name,
+                      detail:
+                        "In People, on the layout that was published last",
+                      keywords: "person guard staff visitor npc",
+                      icon: iconPainter("user"),
+                      run: () => host.addPerson!(work!.plan.id, room.id),
+                    },
+                  ]
+                : []),
               ...[...STATION_PIECES].map(
                 ([piece, { group, bounds }]): PaletteCommand => ({
                   id: `piece-${piece}`,

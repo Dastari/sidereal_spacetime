@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { STATION_TRADE } from "./station-trade";
 import { ARSENAL_PARTS } from "./crew-arsenal";
 import { evaRating } from "./crew-wardrobe";
 import { CHIT_LIMIT, chitPrice, CURRENCIES, moneyText } from "./currencies";
@@ -177,7 +178,10 @@ describe("station shops", () => {
       ...issued.map((d) => d.id),
       ...FACTION_UNIQUES.map((g) => g.id),
       ...FACTORY_GOODS_IDS.filter(
-        (id) => !SHOP_METALS.includes(id) && !isShipGoods(id),
+        (id) =>
+          !SHOP_METALS.includes(id) &&
+          !isShipGoods(id) &&
+          !(id in STATION_TRADE.tumbe!.has),
       ),
     ];
     for (const { id } of issued)

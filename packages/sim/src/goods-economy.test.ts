@@ -159,9 +159,13 @@ it("leaves no way to earn by making things from what shops sell", () => {
   expect(resaleWorth(definitions.get("patch-kit")!, "shop")).toBeUndefined();
   for (const p of catalog.values()) {
     const d = definitions.get(p.id);
-    // Stacks are not bought back today. This holds the prices ready for the day they are.
+    // Stacks are not bought back today. This holds the prices ready for the day they are: by the
+    // material in them, as metal is, because a stack mixes units of different origin.
     if (d && !p.setAside && least.has(p.id) && p.id !== "patch-kit")
-      expect(basePrice(d) * SHOP_PRICES.pay.empty, p.id).toBeLessThan(cost(p));
+      expect(
+        Math.min(basePrice(d) * SHOP_PRICES.pay.empty, 0.75 * material(p)),
+        p.id,
+      ).toBeLessThan(cost(p));
   }
   // Single items and ship parts crafted from shop goods must also never turn a profit.
   for (const d of definitions.values()) {

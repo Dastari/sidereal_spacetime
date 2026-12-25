@@ -77,6 +77,17 @@ test("what to fix first: the air where one stands, reactor, helm, then lesser pa
   ).toBe(false);
 });
 
+test("a ship without its reactor says what feeds it now", () => {
+  const reactor = broken("reactor.");
+  const words = (grid?: { generationW: number; energyJ: number }) =>
+    shipTroubles({ ...nothing, parts: [reactor], grid })[0]!.detail;
+  expect(words({ generationW: 46_500, energyJ: 9e6 })).toMatch(
+    /^Power from the station/,
+  );
+  expect(words({ generationW: 0, energyJ: 9e6 })).toMatch(/^Battery only/);
+  expect(words({ generationW: 0, energyJ: 0 })).toMatch(/^No power on the/);
+});
+
 test("one hole is a warning while life support keeps up", () => {
   const room = nearestRoom(1, 0.5, 0, doc)!;
   const [only] = shipTroubles({

@@ -50,6 +50,8 @@ export interface ShipReadings {
   cells: Iterable<VoxelCoord & { id: string; integrity: number }>;
   rooms: Iterable<{ compartmentId: string; pressureKpa: number }>;
   routes: Iterable<{ routeId: string; networkKind: string; severed: boolean }>;
+  /** What feeds the ship now: a station at the berth, or what is left in the batteries. */
+  grid?: { generationW: number; energyJ: number };
   /** Where the player is in the frame of the ship. */
   at?: { x: number; y: number };
 }
@@ -61,7 +63,7 @@ const PARTS: Readonly<
     readonly [rank: number, effect: string, icon: ShipTrouble["icon"]]
   >
 > = {
-  reactor: [1, "No power on the ship", "reactor"],
+  reactor: [1, "", "reactor"],
   helm: [2, "Nobody can steer or fire", "helm"],
   "computer-core": [4, "The flight computer is off", "computer"],
   "life-support": [5, "Air is not renewed", "life-support"],
@@ -89,7 +91,14 @@ const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** The list for the plate, worst first: the air where the player stands, the reactor, the helm,
  * other open rooms, then parts and pipes. */
 export function shipTroubles(ship: ShipReadings): ShipTrouble[] {
-  const { prefab, at } = ship;
+  const { prefab, at, grid } = ship;
+  /** Without a reactor. */
+  const power =
+    grid && grid.generationW > 0
+      ? "Power from the station"
+      : grid && grid.energyJ > 0
+        ? "Battery only"
+        : "No power on the ship";
   const found: { rank: number; distance: number; item: ShipTrouble }[] = [];
   const pressures = new Map(
     Array.from(ship.rooms, (r) => [r.compartmentId, r.pressureKpa]),
@@ -195,7 +204,11 @@ export function shipTroubles(ship: ShipReadings): ShipTrouble[] {
         icon,
         title: `${spec?.name ?? "Part"}: broken`,
         detail: [
-          vital || rank > 3 ? effect : "Another one still works",
+          vital && kind === "reactor"
+            ? power
+            : vital || rank > 3
+              ? effect
+              : "Another one still works",
           placeOf((min![0] + max![0]) / 2, (min![1] + max![1]) / 2, distance),
         ]
           .filter(Boolean)

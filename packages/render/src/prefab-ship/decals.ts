@@ -59,15 +59,17 @@ export function decalOnPlate(
  */
 export function decalInk(
   theme: ShipThemeId,
-  decal: Pick<DecalPlacement, "kind" | "corners"> & { light?: boolean },
+  decal: Pick<DecalPlacement, "kind" | "corners" | "light" | "accent">,
   authored: boolean,
   /** On a hull built from layers every mark has a board of its own behind it. */
   layered = false,
 ): [number, number, number] {
   const t = SHIP_THEMES[theme];
   if (layered)
-    return decal.light &&
-      luminance(shipStructurePaint(theme).hull.primary) > 0.18
+    return (decal.light &&
+      luminance(shipStructurePaint(theme).hull.primary) > 0.18) ||
+      // White plates, as those of the Watch. Red and gold ones keep the bright ink.
+      (decal.accent && luminance(t.slots.accent.colour) > 0.5)
       ? t.inkOnLight
       : t.inkOnDark;
   const backing =

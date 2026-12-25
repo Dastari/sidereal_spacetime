@@ -313,6 +313,20 @@ export interface MountCompatibilityResult {
   componentDefinitionId?: string;
 }
 
+/** What a mount takes, for whoever tries something else. */
+const FITS_HERE: readonly (readonly [prefix: string, words: string])[] = [
+  ["hull.face.", "This slot is for a drive"],
+  ["hull.gun.", "Only side guns fit here"],
+  ["hull.rear.", "Only parts for the stern fit here"],
+  ["hull.edge.", "Only outer doors fit here"],
+  ["hull.bottom.", "Only parts for below the hull fit here"],
+  ["roof.", "Only parts for the roof fit here"],
+  ["interior.", "Only machines for inside fit here"],
+];
+const fitsHere = (kind: MountFrameKind) =>
+  FITS_HERE.find(([prefix]) => kind.startsWith(prefix))?.[1] ??
+  "Only small machines fit here";
+
 /**
  * Validate whether a physical inventory item (`itemDefinitionId`) can be socketed into
  * a mount frame (`frameKind`) against the ship's pinned component catalog.
@@ -322,58 +336,35 @@ export function validateComponentForMountFrame(
   itemDefinitionId: string,
   catalog: ShipComponentCatalog,
 ): MountCompatibilityResult {
+  const no = (reason: string): MountCompatibilityResult => ({
+    ok: false,
+    reason,
+  });
   if (!isValidMountFrameKind(frameKind))
-    return { ok: false, reason: `Unsupported mount frame kind: ${frameKind}` };
+    return no(`Unsupported mount frame kind: ${frameKind}`);
   const frame = MOUNT_FRAME_SPECS[frameKind];
   const componentId = resolveShipComponentIdForItem(itemDefinitionId);
-  if (!componentId)
-    return {
-      ok: false,
-      reason: "Item cannot be socketed into a ship mount frame",
-    };
-  const component = catalog.components.find((c) => c.id === componentId);
-  if (!component)
-    return {
-      ok: false,
-      reason: `Item '${itemDefinitionId}' is not a mountable ship component`,
-    };
-  if (component.status === "future")
-    return {
-      ok: false,
-      reason: `Component '${component.id}' is not available for installation`,
-    };
-  if (!frame.allowedFamilies.includes(component.family))
-    return {
-      ok: false,
-      reason: frameKind.startsWith("hull.face.")
-        ? "This slot is for a drive"
-        : `Component family '${component.family}' is incompatible with frame '${frameKind}'`,
-    };
+  const component =
+    componentId && catalog.components.find((c) => c.id === componentId);
+  if (!component) return no("Not a part of a ship");
+  if (component.status === "future") return no("Nobody can fit this yet");
   // Utility frames accept interior-socketed components as well as small top/face sensors/shields.
-  const socketCompatible =
-    component.mount.sockets.includes(frame.socket) ||
-    (frameKind.startsWith("utility.") &&
-      component.mount.sockets.some(
-        (s) => s === "interior" || s === "top" || s === "face",
-      ));
-  if (!socketCompatible)
-    return {
-      ok: false,
-      reason: `Component '${component.id}' requires socket ${component.mount.sockets.join("/")} (frame provides '${frame.socket}')`,
-    };
-  if (component.mount.rearOnly && frame.socket !== "rear")
-    return {
-      ok: false,
-      reason: `Component '${component.id}' may only mount on a rear hull frame`,
-    };
+  const { sockets, rearOnly } = component.mount,
+    socketCompatible =
+      sockets.includes(frame.socket) ||
+      (frameKind.startsWith("utility.") &&
+        sockets.some((s) => s === "interior" || s === "top" || s === "face"));
+  if (
+    !frame.allowedFamilies.includes(component.family) ||
+    !socketCompatible ||
+    (rearOnly && frame.socket !== "rear")
+  )
+    return no(fitsHere(frameKind));
   if (
     shipSizeRank(component.sizeClass) >
     shipSizeRank(frame.maxComponentSizeClass)
   )
-    return {
-      ok: false,
-      reason: `Component size ${component.sizeClass} exceeds frame '${frameKind}' capacity (${frame.maxComponentSizeClass})`,
-    };
+    return no("Too large for this mount");
   return {
     ok: true,
     reason: null,

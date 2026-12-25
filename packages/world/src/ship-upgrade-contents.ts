@@ -32,6 +32,7 @@ import {
 } from "@sidereal/sim/construction-collision";
 import { standsOnCargoGrid } from "@sidereal/sim/grid-storage";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
+import { goodsInBay } from "@sidereal/sim/repair-drones";
 import { ammoCapacity, ammoStore } from "@sidereal/sim/ship-ammo-store";
 import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
@@ -84,6 +85,17 @@ const sorted = (goods: Goods): Goods =>
       .sort(([a], [b]) => (a < b ? -1 : 1)),
   );
 
+/** Kits and parts in the drone bays. */
+const stockIn = (db: Context["db"], shipId: string) =>
+  [...db.shipRepairBay.by_ship.filter(shipId)].flatMap(
+    ({ mountId, stateJson }) =>
+      Object.entries(goodsInBay(JSON.parse(stateJson))).map(
+        ([definitionId, quantity]) => ({
+          ...{ definitionId, quantity },
+          mountId: mountId.slice("mount:".length),
+        }),
+      ),
+  );
 /** Everything of worth aboard, and the credits of the owner. Rounds that were fired and still lie in
  * their stack do not count. */
 export function shipAccount(ctx: Context, shipId: string, ownerId: string) {
@@ -97,7 +109,10 @@ export function shipAccount(ctx: Context, shipId: string, ownerId: string) {
     for (const item of db.inventoryItem.by_container.filter(box.id))
       add(goods, item.definitionId, item.quantity ?? 1);
   }
-  for (const { definitionId, quantity } of roundsIn(ctx, shipId))
+  for (const { definitionId, quantity } of [
+    ...roundsIn(ctx, shipId),
+    ...stockIn(db, shipId),
+  ])
     add(goods, definitionId, quantity);
   const total = (list: readonly number[]) =>
     round(list.reduce((sum, n) => sum + n, 0));
@@ -301,7 +316,8 @@ function findPlace(
   return undefined;
 }
 
-/** Where the rounds go that lie in a gun or a magazine which the newer plan does not have: into the
+/** Where the rounds go that lie in a gun or a magazine which the newer plan does not have, and the kits
+ * and parts of a drone bay that it does not have: into the
  * weapons, then into the crates on the cargo grid, then into new crates there. A crate beside the grid
  * is the last resort: no gun is filled from it. */
 export function planRounds(
@@ -335,7 +351,12 @@ export function planRounds(
             JSON.stringify(store.policy))
       );
     };
-  const from = roundsIn(ctx, shipId).filter((r) => !stays(r.mountId)),
+  const from = [
+      ...roundsIn(ctx, shipId).filter((r) => !stays(r.mountId)),
+      ...stockIn(db, shipId).filter(
+        ({ mountId: id }) => partAt(source, id) !== partAt(target, id),
+      ),
+    ],
     left: Goods = {};
   for (const r of from) add(left, r.definitionId, r.quantity);
   for (const [mountId, box] of boxes)

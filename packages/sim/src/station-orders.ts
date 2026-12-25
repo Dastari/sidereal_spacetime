@@ -2,16 +2,21 @@
 import { hash01 } from "@sidereal/content/construction-grammar";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { SHOP_PRICES } from "@sidereal/content/shop-economy";
+import type { StationShop } from "@sidereal/content/station-shops";
 import { STATION_ORDERS as RULES } from "@sidereal/content/station-orders";
 import type { Shelf, StockedShelf } from "./station-economy";
 import { bulkWorth } from "./station-shops";
 
-/** Credits for one kilogram, in parts of one: the best that a shop ever pays, three quarters of the
- * material in it. */
-export const orderWorth = (d: InventoryDefinition) =>
-  (bulkWorth(d) ?? 0) * SHOP_PRICES.pay.empty;
-export const orderPay = (d: InventoryDefinition, quantity: number) =>
-  Math.floor(orderWorth(d) * quantity + 1e-6);
+type Place = Pick<StationShop, "planId">;
+/** Credits for one kilogram, in parts of one: the best that this shop ever pays, mostly three quarters
+ * of the material in it. */
+export const orderWorth = (d: InventoryDefinition, shop?: Place) =>
+  (bulkWorth(d, shop) ?? 0) * SHOP_PRICES.pay.empty;
+export const orderPay = (
+  d: InventoryDefinition,
+  quantity: number,
+  shop?: Place,
+) => Math.floor(orderWorth(d, shop) * quantity + 1e-6);
 
 export interface StationOrder {
   shelf: Shelf;
@@ -65,7 +70,7 @@ export function newOrders(
           Math.floor(
             Math.min(full - shelf.quantity, RULES.mostKg) / RULES.stepKg,
           ) * RULES.stepKg,
-        credits = d ? orderPay(d, quantity) : 0;
+        credits = d ? orderPay(d, quantity, shelf.shop) : 0;
       if (places < 1 || credits < 1 || credits > money) return [];
       places--;
       money -= credits;

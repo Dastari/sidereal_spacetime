@@ -54,7 +54,7 @@ describe("combat hit feedback", () => {
     const vitals = { downedUntilMicros: 20_000_000n, respawnAt: "aboard Wren" };
     expect(deathText(vitals, 12_500_000)).toEqual({
       title: "You died",
-      countdown: "You wake up aboard Wren in 8 s",
+      countdown: "You wake up in 8 s aboard Wren",
       note: "Your inventory is safe. Nothing was dropped.",
     });
     expect(deathText(vitals, 20_000_001).countdown).toBe(

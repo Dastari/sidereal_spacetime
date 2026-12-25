@@ -132,6 +132,12 @@ export const ammoStoreMount = (placedObjectId: string): string | undefined =>
 /** Weapons are on the outside, so their rounds are on no deck: only a spacewalk leads there. */
 export const OUTSIDE_DECK = "outside";
 
+/** The guns of a station keep their rounds under this name, apart from what lies on its decks. */
+export const stationGunsId = (stationId: string) => "station:" + stationId;
+/** The station whose guns go by this name, or whose guns a container belongs to by its place. */
+export const gunsOfStation = (id: string): string | undefined =>
+  /^station:([^:/]+)/.exec(id)?.[1];
+
 interface Held {
   id: string;
   definitionId: string;

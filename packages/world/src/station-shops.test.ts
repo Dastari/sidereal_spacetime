@@ -17,7 +17,7 @@ import {
   lifecycleTestTables,
 } from "./lifecycle-test-tables";
 import { gridCorner, WREN_PLAN_JSON } from "./grid-storage-test-fixture";
-import { ownBulkOffers, sellBulkGoods } from "./bulk-sale";
+import { buyBulkGoods, ownBulkOffers, sellBulkGoods } from "./bulk-sale";
 import { ownCargoResaleOffers, sellShipCargo } from "./ship-cargo-sale";
 import { ownStationFreight } from "./station-freight";
 import {
@@ -116,6 +116,7 @@ function fixture() {
     stationShopState: table("shopKey"),
     stationEconomy: table("stationId"),
     stationDelivery: table("id"),
+    stationTradeNews: table("stationId"),
     stationStockChange: table("id"),
     stationWork: table("characterId", { by_owner: "owner" }),
     ruleHealth: table("definition"),
@@ -792,6 +793,7 @@ describe("station shops", () => {
     });
     it("ore is sold by the kilogram out of the hold and the bag, for a falling price", () => {
       dock();
+      const held = () => ownBulkOffers(f.ctx).filter((o) => o.quantity);
       const put = (id: string, over: object, source = "looted") => {
         f.db.inventoryItem.insert({
           ...{ id, definitionId: "iron-ore", equipmentSlot: "" },
@@ -811,8 +813,8 @@ describe("station shops", () => {
         ...{ characterId: "me", containerId: pockets.id, quantity: 4 },
       });
       put("borrowed", { x: 30 }, "lent:some-quest");
-      expect(ownBulkOffers(f.ctx)).toEqual([
-        { definitionId: "iron-ore", quantity: 304, refusal: "" },
+      expect(held()).toEqual([
+        { definitionId: "iron-ore", quantity: 304, refusal: "", room: 0 },
       ]);
       const sell = (
         quantity: number,
@@ -837,7 +839,7 @@ describe("station shops", () => {
       sell(104, 50n);
       // What was lent for a quest stays, the rest is gone.
       expect(f.items("iron-ore").map((i: any) => i.id)).toEqual(["borrowed"]);
-      expect(ownBulkOffers(f.ctx)).toEqual([]);
+      expect(held()).toEqual([]);
       expect(
         f.db.inventoryContainerScope.containerId.find("crate-wren").revision,
       ).toBe(3n);
@@ -845,6 +847,53 @@ describe("station shops", () => {
       expect(() => f.buy("hull-and-paint", "iron-ore", 1, 5)).toThrow(
         /does not sell/,
       );
+    });
+    it("metal is bought by the kilogram straight into the crates, never onto a stack of their own", () => {
+      dock(600);
+      f.db.inventoryItem.insert({
+        ...{ id: "own", definitionId: "iron-ingot", equipmentSlot: "" },
+        ...{ x: 0, y: 0, rotated: false, quantity: 1 },
+        ...{ characterId: "", containerId: "crate-wren" },
+      });
+      f.db.inventoryItemPin.insert({
+        ...{ itemId: "own", definitionId: "iron-ingot", itemRevision: 1n },
+        ...{ weaponRevision: 0n, source: "crafted", pinnedMicros: 0n },
+      });
+      const buy = (
+        quantity: number,
+        expectedCredits: bigint,
+        operationId: string,
+        shopId = "general",
+      ) =>
+        buyBulkGoods(f.ctx, {
+          ...{ shopId, definitionId: "iron-ingot", quantity },
+          ...{ expectedCredits, operationId },
+        });
+      const { room } = ownBulkOffers(f.ctx).find(
+        (o) => o.definitionId === "iron-ingot",
+      )!;
+      expect(room).toBeGreaterThan(100);
+      const before = f.snapshot();
+      expect(() => buy(100, 1n, "a")).toThrow(/price/);
+      expect(() => buy(room + 1, 100_000n, "b")).toThrow(/room/);
+      expect(() => buy(10, 100n, "c", "weapons")).toThrow(/does not sell/);
+      expect(f.snapshot()).toBe(before);
+      const start = f.credits(),
+        stock = f.shelf("general", "iron-ingot")!;
+      buy(100, 1_000n, "d");
+      buy(100, 1_000n, "d");
+      const bought = f.items("iron-ingot").filter((i: any) => i.id !== "own");
+      expect(bought.reduce((sum: number, i: any) => sum + i.quantity, 0)).toBe(
+        100,
+      );
+      expect(f.db.inventoryItem.id.find("own").quantity).toBe(1);
+      expect(f.db.inventoryItemPin.itemId.find(bought[0].id).source).toBe(
+        "shop",
+      );
+      expect(f.shelf("general", "iron-ingot")).toBe(stock - 100);
+      // Between 4 credits and half as much again.
+      expect(start - f.credits()).toBeGreaterThanOrEqual(400n);
+      expect(start - f.credits()).toBeLessThanOrEqual(600n);
     });
     describe("what the station asks for (#1438)", () => {
       const HOUR = 60n * MINUTE,

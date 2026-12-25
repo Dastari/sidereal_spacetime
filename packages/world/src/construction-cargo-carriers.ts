@@ -208,17 +208,17 @@ export function assertCargoStackMass(
   }
 }
 
-/** Actual dynamic physics overlay; caller appends it after native doors/refit
- * attachments. No cache can ignore these independent placement revisions. */
-export function cargoCarrierCollision(
+/** The crates on carriers of a deck, as they stand now. */
+export function cargoCarriersOn(
   ctx: Pick<CargoCarrierReadContext, "db">,
-  frame: DeckCollisionFrame,
-): DeckCollisionFrame {
+  shipId: string,
+  deckId: string,
+): CargoCollisionBinding[] {
   const assemblies = bounded(
-    ctx.db.constructionCargoAssembly.by_instance.filter(frame.shipId),
+    ctx.db.constructionCargoAssembly.by_instance.filter(shipId),
     256,
-  ).filter((a) => a.deckId === frame.deckId);
-  const bindings: CargoCollisionBinding[] = assemblies.flatMap((raw) => {
+  ).filter((a) => a.deckId === deckId);
+  return assemblies.flatMap((raw) => {
     const a = cargoAssembly(raw),
       p = ctx.db.constructionCargoPlacement.containerId.find(a.containerId);
     return p
@@ -238,5 +238,14 @@ export function cargoCarrierCollision(
         ]
       : [];
   });
-  return applyCargoCarrierCollision(frame, bindings);
 }
+/** Actual dynamic physics overlay; caller appends it after native doors/refit
+ * attachments. No cache can ignore these independent placement revisions. */
+export const cargoCarrierCollision = (
+  ctx: Pick<CargoCarrierReadContext, "db">,
+  frame: DeckCollisionFrame,
+): DeckCollisionFrame =>
+  applyCargoCarrierCollision(
+    frame,
+    cargoCarriersOn(ctx, frame.shipId, frame.deckId),
+  );
