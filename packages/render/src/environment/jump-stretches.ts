@@ -89,6 +89,9 @@ export function createJumpStretches() {
           target.x += bow.x * go;
           target.z -= bow.y * go;
         },
+        /** How much farther away the camera is. Aboard only a little. */
+        back: (outside: boolean) =>
+          1 + ((look?.back ?? 1) - 1) * (outside ? 1 : 0.4),
         dust: { x: bow.x * pull, y: bow.y * pull },
       };
     },
