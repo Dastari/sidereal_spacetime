@@ -1589,7 +1589,7 @@ export function ownShipPower(ctx: ReadContext) {
     if (!row) return [];
     const { tick } = pilotsShip(ctx, id, actors)
       ? row
-      : ctx.db.shipPowerState.shipId.find(id)!;
+      : (ctx.db.shipPowerState.shipId.find(id) ?? row);
     const {
       shipId,
       instanceRevision,
