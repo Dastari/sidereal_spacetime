@@ -4,6 +4,7 @@ import { gateAdvice, gateWait, inGate } from "@sidereal/sim/jump-gate";
 import { DEFAULT_JUMP_GATE_SPEC } from "@sidereal/sim/transit-gate";
 import * as worldModule from "./index";
 import { pilotedShip } from "./pilot-test-support";
+import { STALE_SHIP_POWER_ERROR } from "./pilot-intent-guard";
 import { AUTOPILOT } from "./ship-autopilot";
 import { settleShip } from "./ship-running";
 import { updatePart } from "./ship-parts-kept";
@@ -216,4 +217,14 @@ test("a ship that nobody flies comes to rest by itself, a dead one drifts on", (
   ship.stepWorldTicks(200);
   expect(speed()).toBeCloseTo(6);
   expect(order(ship)!.active).toBe(false);
+}, 120_000);
+
+test("a server that is behind with the power says so, and does not blame the helm", () => {
+  const ship = pilotedShip("autopilot-behind");
+  ship.advanceMicros(150_000n);
+  expect(() => fly(ship)).toThrow(STALE_SHIP_POWER_ERROR);
+  // The client asks again with a new number: after the next step of the world it goes.
+  ship.stepWorldTicks(1);
+  fly(ship);
+  expect(order(ship)).toMatchObject({ active: true });
 }, 120_000);
