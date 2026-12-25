@@ -74,7 +74,7 @@ test.each([
       }
     });
     const free = standing(hall);
-    const [x0, y0] = wingToStation(wing, from);
+    const [x0, y0] = wingToStation(wing, [...from]);
     const step = 0.5;
     const reached = new Map([["0,0", [x0, y0]]]);
     for (const [x, y] of reached.values())
