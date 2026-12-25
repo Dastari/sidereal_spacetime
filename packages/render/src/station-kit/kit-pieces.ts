@@ -585,6 +585,7 @@ export function stationKitPieces(
       const layer = FRONT_LAYER[part],
         own = { lod: options.hullLod, room };
       stampFacade(kit, sink, front.facade, layer, own);
+      if (layer === "beam") return;
       stampFacadeCorner(kit, sink, front, layer, own);
     },
     roofItem(sink, { component }) {
@@ -758,7 +759,8 @@ const FRONT_LAYER = {
   frame: "solid",
   glow: "stage",
   clear: "clear",
-} as const satisfies Record<StationGlassPart, string>;
+  beam: "beam",
+} as const satisfies Record<StationGlassPart | "beam", string>;
 const GLASS_LAYER = {
   frame: "solid",
   glow: "glow",
