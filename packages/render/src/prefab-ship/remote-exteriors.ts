@@ -921,7 +921,9 @@ export function createRemoteShipExteriors(
       if (entry.key !== resolved?.key) {
         entry.pinLifetime?.abort();
         entry.pinLifetime = new AbortController();
-        release(entry);
+        // Keep the previous exterior visible while the updated prototype loads so
+        // completing a drone build step never flickers or flashes to a marker.
+        if (!resolved) release(entry);
         entry.key = resolved?.key;
       }
       if (resolved) {

@@ -1,0 +1,430 @@
+import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import type { Scene } from "@babylonjs/core/scene";
+import "@babylonjs/core/Meshes/thinInstanceMesh";
+import type { ShipKitSlot } from "@sidereal/content/ship-kit";
+import type { ShipThemeId } from "@sidereal/content/ship-prefab";
+import { setMeshRole } from "../mesh-roles";
+import { roleSlotMaterial, slotOfMaterialName } from "../prefab-ship/materials";
+import { Shape, type FeelBatch } from "../weapon-feel/batch";
+import { chance, oreLook } from "./looks";
+import { loadPieces, type Piece } from "./model";
+
+const FILES = "/assets/mining/r001/";
+const LUMPS = ["lump-a", "lump-b", "lump-c"] as const;
+/** Fewer than this many pieces of one ore and shape fit in one draw. */
+const ROOM = 64;
+const HEIGHT_M = 0.9;
+/** Seconds: from the cut to its place, and to open the lid. */
+const OUT_S = 1.9;
+const LID_S = 1.1;
+const LID_OPEN = -1.92;
+/** The hinge of the crate and its lamp, in metres (`scripts/art_library/mining/build.py`). */
+const HINGE = { y: 0.8, z: -0.75 };
+const LAMP = new Vector3(0.86, 1.13, -0.5);
+
+export interface Find {
+  id: string;
+  /** World metres. */
+  x: number;
+  y: number;
+  find: "ore" | "crate";
+  look: string;
+  theme: ShipThemeId;
+  open: boolean;
+}
+interface Shown {
+  born: number;
+  from?: { x: number; y: number };
+  lid: number;
+}
+interface Crate {
+  meshes: {
+    mesh: Mesh;
+    lid?: { at: number; positions: number[]; normals: number[] };
+  }[];
+  lid: number;
+  inside: Mesh[];
+}
+const smooth = (t: number) => t * t * (3 - 2 * t);
+
+/** Pieces of ore: one draw for each ore and shape that is in view, however many there are.
+ * A crate: one draw for each of its paints. Nothing is loaded before the first is seen. */
+export function createFinds(
+  scene: Scene,
+  material: () => StandardMaterial,
+  changed: () => void,
+) {
+  const shown = new Map<string, Shown>(),
+    stacks = new Map<string, { mesh: Mesh; at: Float32Array; count: number }>(),
+    crates = new Map<string, Crate>(),
+    turn = new Quaternion(),
+    place = new Vector3(),
+    size = new Vector3(1, 1, 1),
+    matrix = new Matrix();
+  let ore: Map<string, Piece[]> | undefined,
+    crate: Map<string, Piece[]> | undefined,
+    disposed = false;
+  const asked = new Set<string>();
+  function ask(file: string, take: (pieces: Map<string, Piece[]>) => void) {
+    if (asked.has(file)) return;
+    asked.add(file);
+    void loadPieces(scene, FILES + file).then(
+      (pieces) => !disposed && take(pieces),
+      (error) => console.warn("mining model unavailable", error),
+    );
+  }
+  const mesh = (name: string, data: Partial<VertexData>, updatable = false) => {
+    const out = setMeshRole(new Mesh(name, scene), "cargo");
+    Object.assign(new VertexData(), data).applyToMesh(out, updatable);
+    out.isPickable = false;
+    out.alwaysSelectAsActiveMesh = true;
+    return out;
+  };
+  function stack(look: string, lump: number) {
+    const { mineral, rock, vein } = oreLook(look),
+      key = `${mineral}:${lump}`;
+    let found = stacks.get(key);
+    if (found) return found;
+    const positions: number[] = [],
+      normals: number[] = [],
+      colors: number[] = [],
+      indices: number[] = [];
+    for (const name of [LUMPS[lump]!, `crust-${mineral}`])
+      for (const piece of ore!.get(name) ?? []) {
+        const first = positions.length / 3,
+          colour = piece.paint === "vein" ? vein : rock;
+        for (const v of piece.positions) positions.push(v);
+        for (const v of piece.normals) normals.push(v);
+        for (const s of piece.shades)
+          colors.push(colour[0] * s, colour[1] * s, colour[2] * s, 1);
+        for (const i of piece.indices) indices.push(first + i);
+      }
+    const at = new Float32Array(ROOM * 16);
+    found = {
+      mesh: mesh(`ore-${key}`, { positions, normals, colors, indices }),
+      at,
+      count: 0,
+    };
+    found.mesh.material = material();
+    found.mesh.thinInstanceSetBuffer("matrix", at, 16, false);
+    found.mesh.setEnabled(false);
+    stacks.set(key, found);
+    return found;
+  }
+  function build(find: Find, open: boolean): Crate {
+    const slots = new Map<ShipKitSlot, Corners & { lid: number }>(),
+      inside: Mesh[] = [],
+      meshes: Crate["meshes"] = [];
+    // The lid with its lamp comes last in every paint, so that it can turn by itself.
+    for (const name of ["crate-body", "crate-lid", "crate-lamp"])
+      for (const piece of crate!.get(name) ?? []) {
+        const slot = slotOfMaterialName(piece.paint);
+        if (!slot) continue;
+        let to = slots.get(slot);
+        if (!to)
+          slots.set(
+            slot,
+            (to = {
+              positions: [],
+              normals: [],
+              colors: [],
+              indices: [],
+              lid: 0,
+            }),
+          );
+        if (name === "crate-body") to.lid += piece.positions.length;
+        add(to, piece);
+      }
+    const paint = (slot: ShipKitSlot) =>
+      roleSlotMaterial(scene, find.theme, slot, "hull");
+    for (const [slot, { lid, ...data }] of slots) {
+      const own = mesh(`loot-crate-${slot}`, data, true);
+      own.material = paint(slot);
+      own.receiveShadows = true;
+      meshes.push({
+        mesh: own,
+        ...(lid < data.positions.length
+          ? {
+              lid: {
+                at: lid,
+                positions: data.positions,
+                normals: data.normals,
+              },
+            }
+          : {}),
+      });
+    }
+    for (const piece of crate!.get("crate-inside") ?? []) {
+      const slot = slotOfMaterialName(piece.paint);
+      if (!slot) continue;
+      const to = { positions: [], normals: [], colors: [], indices: [] };
+      add(to, piece);
+      const own = mesh(`loot-crate-inside-${slot}`, to);
+      own.material = paint(slot);
+      own.setEnabled(open);
+      inside.push(own);
+    }
+    return { meshes, inside, lid: 0 };
+  }
+  /** Turns the lid about its hinge. */
+  function swing(crate: Crate, angle: number) {
+    if (Math.abs(crate.lid - angle) < 0.001) return;
+    crate.lid = angle;
+    const c = Math.cos(angle),
+      s = Math.sin(angle);
+    for (const { mesh, lid } of crate.meshes) {
+      if (!lid) continue;
+      const positions = lid.positions.slice(),
+        normals = lid.normals.slice();
+      for (let i = lid.at; i < positions.length; i += 3) {
+        const y = positions[i + 1]! - HINGE.y,
+          z = positions[i + 2]! - HINGE.z,
+          ny = normals[i + 1]!,
+          nz = normals[i + 2]!;
+        positions[i + 1] = HINGE.y + y * c - z * s;
+        positions[i + 2] = HINGE.z + y * s + z * c;
+        normals[i + 1] = ny * c - nz * s;
+        normals[i + 2] = ny * s + nz * c;
+      }
+      mesh.updateVerticesData("position", positions);
+      mesh.updateVerticesData("normal", normals);
+    }
+    for (const mesh of crate.inside) mesh.setEnabled(angle !== 0);
+  }
+  const drop = ({ meshes, inside }: Crate) => {
+    for (const { mesh } of meshes) mesh.dispose();
+    for (const mesh of inside) mesh.dispose();
+  };
+  return {
+    /** `cutAt`: where a beam has just cut near a place, so that the piece comes out of the rock.
+     * `time` is in seconds and stands still in the plain version. */
+    update(
+      finds: readonly Find[],
+      origin: { x: number; y: number },
+      time: number,
+      still: boolean,
+      batch: () => FeelBatch,
+      cutAt: (x: number, y: number) => { x: number; y: number } | undefined,
+    ) {
+      if (!finds.length && !shown.size) return;
+      let other = false;
+      for (const each of stacks.values()) each.count = 0;
+      const now = new Set<string>();
+      for (const find of finds) {
+        now.add(find.id);
+        let state = shown.get(find.id);
+        if (!state) {
+          const from = find.find === "ore" ? cutAt(find.x, find.y) : undefined;
+          // One that was already open when it came into view does not open again.
+          shown.set(
+            find.id,
+            (state = { born: time, from, lid: find.open ? 1 : 0 }),
+          );
+        }
+        const seed = chance(find.id),
+          other2 = chance(find.id, 7),
+          way = state.from
+            ? smooth(Math.min(1, (time - state.born) / OUT_S))
+            : 1,
+          phase = seed * 6.28 + (still ? 0 : time * (0.16 + 0.12 * other2));
+        let { x, y } = find;
+        if (state.from && way < 1 && !still) {
+          x = state.from.x + (x - state.from.x) * way;
+          y = state.from.y + (y - state.from.y) * way;
+        } else state.from = undefined;
+        place.set(
+          x - origin.x,
+          HEIGHT_M + (still ? 0 : 0.16 * Math.sin(time * 0.7 + seed * 9)),
+          origin.y - y,
+        );
+        if (find.find === "ore") {
+          ask("ore-chunks.glb", (pieces) => (ore = pieces));
+          if (!ore) continue;
+          const to = stack(find.look, Math.floor(other2 * LUMPS.length));
+          if (to.count >= ROOM) continue;
+          // The crust, which shows the ore, stays on the side of the camera.
+          Quaternion.RotationYawPitchRollToRef(
+            phase,
+            0.42 * Math.sin(phase * 0.8 + seed * 5),
+            0.42 * Math.cos(phase * 0.6 + other2 * 5),
+            turn,
+          );
+          size.setAll((0.9 + 0.35 * seed) * (0.25 + 0.75 * way));
+          Matrix.ComposeToRef(size, turn, place, matrix);
+          matrix.copyToArray(to.at, to.count++ * 16);
+          const { vein } = oreLook(find.look),
+            glint = still
+              ? 0.3
+              : 0.2 + 0.8 * Math.max(0, Math.sin(time * 1.3 + seed * 40)) ** 12;
+          batch().soft(
+            Shape.Flare,
+            0.7,
+            place.x,
+            place.y + 1,
+            place.z,
+            0,
+            0,
+            0,
+            0.5,
+            vein[0] * 0.6,
+            vein[1] * 0.6,
+            vein[2] * 0.6,
+            glint,
+            1.5,
+            1.5,
+            0,
+            seed,
+          );
+          continue;
+        }
+        ask("loot-crate.glb", (pieces) => (crate = pieces));
+        if (!crate) continue;
+        const step = scene.getEngine().getDeltaTime() / 1000 / LID_S;
+        state.lid = still
+          ? Number(find.open)
+          : Math.max(0, Math.min(1, state.lid + (find.open ? step : -step)));
+        let own = crates.get(find.id);
+        if (!own) {
+          crates.set(find.id, (own = build(find, state.lid > 0)));
+          other = true;
+        }
+        const wasOpen = own.lid !== 0;
+        swing(own, state.lid ? LID_OPEN * smooth(state.lid) : 0);
+        other ||= wasOpen !== (own.lid !== 0);
+        Quaternion.RotationYawPitchRollToRef(
+          seed * 6.28 + (still ? 0 : time * 0.05),
+          0.16 + (still ? 0 : 0.05 * Math.sin(time * 0.5)),
+          0.12 * (other2 - 0.5),
+          turn,
+        );
+        for (const mesh of [...own.meshes.map((m) => m.mesh), ...own.inside]) {
+          mesh.position.copyFrom(place);
+          mesh.rotationQuaternion = (
+            mesh.rotationQuaternion ?? new Quaternion()
+          ).copyFrom(turn);
+        }
+        // Two short blinks, then dark for a while; an empty crate does not call any more.
+        const beat = (time + seed) % 1.8,
+          on = still
+            ? 0.75
+            : beat < 0.16 || (beat > 0.3 && beat < 0.46)
+              ? 1
+              : 0.16;
+        if (state.lid < 0.5) {
+          LAMP.rotateByQuaternionToRef(turn, place).addInPlace(
+            own.meshes[0]!.mesh.position,
+          );
+          const fx = batch();
+          fx.soft(
+            Shape.Flare,
+            1,
+            place.x,
+            place.y,
+            place.z,
+            0,
+            0,
+            0,
+            0,
+            1.5,
+            0.62,
+            0.1,
+            on,
+            2.1,
+            2.1,
+            0,
+            seed,
+          );
+          fx.soft(
+            Shape.Glow,
+            0.5,
+            place.x,
+            place.y,
+            place.z,
+            0,
+            0,
+            0,
+            0,
+            1.3,
+            0.48,
+            0.07,
+            on * 0.8,
+            1.5,
+            1.5,
+            0,
+            seed,
+          );
+        } else {
+          place
+            .set(0, 1, 0)
+            .rotateByQuaternionToRef(turn, place)
+            .addInPlace(own.meshes[0]!.mesh.position);
+          batch().soft(
+            Shape.Glow,
+            0,
+            place.x,
+            place.y,
+            place.z,
+            0,
+            0,
+            0,
+            0,
+            1.1,
+            0.62,
+            0.2,
+            0.22 * state.lid,
+            1.7,
+            1.7,
+            0,
+            seed,
+          );
+        }
+      }
+      for (const id of shown.keys())
+        if (!now.has(id)) {
+          shown.delete(id);
+          const own = crates.get(id);
+          if (own) {
+            drop(own);
+            crates.delete(id);
+            other = true;
+          }
+        }
+      for (const { mesh, count } of stacks.values()) {
+        if (count) mesh.thinInstanceBufferUpdated("matrix");
+        if (
+          mesh.thinInstanceCount !== count ||
+          mesh.isEnabled(false) !== count > 0
+        ) {
+          mesh.thinInstanceCount = count;
+          mesh.setEnabled(count > 0);
+          other = true;
+        }
+      }
+      if (other) changed();
+    },
+    dispose() {
+      disposed = true;
+      for (const { mesh } of stacks.values()) mesh.dispose();
+      crates.forEach(drop);
+      stacks.clear();
+      crates.clear();
+      shown.clear();
+    },
+  };
+}
+interface Corners {
+  positions: number[];
+  normals: number[];
+  colors: number[];
+  indices: number[];
+}
+function add(to: Corners, piece: Piece) {
+  const first = to.positions.length / 3;
+  for (const v of piece.positions) to.positions.push(v);
+  for (const v of piece.normals) to.normals.push(v);
+  for (const s of piece.shades) to.colors.push(s, s, s, 1);
+  for (const i of piece.indices) to.indices.push(first + i);
+}

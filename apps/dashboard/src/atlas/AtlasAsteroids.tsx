@@ -38,6 +38,9 @@ const minerals = {
   ice: "Water ice",
   copper: "Copper",
   crystal: "Amethyst crystals",
+  titanium: "Titanium",
+  silica: "Silica",
+  carbon: "Carbon-rich rock",
 };
 const colors = {
   none: "#8fa1b9",
@@ -45,6 +48,9 @@ const colors = {
   ice: "#43eaff",
   copper: "#34dbab",
   crystal: "#d576ff",
+  titanium: "#cbd6f5",
+  silica: "#ffe2a6",
+  carbon: "#d8a83c",
 };
 
 export default function AtlasAsteroids({ close }: { close: () => void }) {

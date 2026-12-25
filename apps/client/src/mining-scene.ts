@@ -1,0 +1,56 @@
+/** What the picture shows of mining (`packages/render/src/mining`), from the rows of the server. */
+import type { MiningSceneState, SalvagePileSceneState } from "@sidereal/render";
+import { miningBeamsForScene, type RockVeinRow } from "./mining";
+
+export function miningForScene({
+  veins,
+  ...input
+}: Parameters<typeof miningBeamsForScene>[0] & {
+  veins: readonly Pick<
+    RockVeinRow,
+    "rockId" | "remainingUnits" | "totalUnits"
+  >[];
+}): MiningSceneState {
+  const rows = new Map(
+    input.beams.map((beam) => [`mining-beam:${beam.mountKey}`, beam]),
+  );
+  return {
+    beams: miningBeamsForScene(input).flatMap(
+      ({ sourceCharacterId: id, fromWorld, toWorld }) => {
+        const row = rows.get(id);
+        return row && fromWorld && toWorld
+          ? [
+              {
+                id,
+                shipId: row.shipId,
+                mountId: row.mountId,
+                rockId: row.rockId,
+                rock: toWorld,
+                from: fromWorld,
+              },
+            ]
+          : [];
+      },
+    ),
+    rocks: veins.map(({ rockId, remainingUnits, totalUnits }) => ({
+      id: rockId,
+      left: remainingUnits,
+      total: totalUnits,
+    })),
+  };
+}
+
+/** Ore and crates out of a rock look different from what a lost ship leaves. The server counts a
+ * crate's `revision` up from 1 with everything that is taken out of it. */
+export const minedFind = ({
+  kind,
+  revision,
+}: {
+  kind: string;
+  revision?: number | bigint;
+}): Pick<SalvagePileSceneState, "find" | "open"> =>
+  kind === "ore_chunk"
+    ? { find: "ore" }
+    : kind === "loot_crate"
+      ? { find: "crate", open: Number(revision ?? 1) > 1 }
+      : {};
