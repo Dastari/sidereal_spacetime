@@ -318,6 +318,7 @@ import { shipSeatPose } from "@sidereal/sim/prefab-seats";
 import { stationHatches } from "@sidereal/sim/station-airlock";
 import { stationSeatAt } from "@sidereal/sim/station-seats";
 import { openComponentControlService } from "./component-control-service";
+import { isCrewHere } from "./component-control-ship";
 import {
   openStationMap,
   stationRoomHere,
@@ -2057,6 +2058,7 @@ export default function App({
     !!c &&
     !!actor &&
     [...c.db.ownShips.iter()].some((row) => row.id === actor.shipId);
+  const worksHere = !!c && ready && isCrewHere(c.db);
   const placementBinding = useMemo(
     () =>
       ownsCurrentShip && prefabShip ? preparePlacement(prefabShip) : undefined,
@@ -2124,7 +2126,17 @@ export default function App({
                 throttles: ready ? displayedOutputs : [],
                 damage: currentShipDamage ?? [],
               }
-            : {}),
+            : worksHere && c && ship
+              ? {
+                  shipId: ship.id,
+                  switches: [...c.db.ownShipSwitches.iter()],
+                  stores: shipStores,
+                  generationW: shipPower?.generationW,
+                  damage: [...c.db.ownShipComponentDamage.iter()].filter(
+                    (d) => d.shipId === ship.id,
+                  ),
+                }
+              : {}),
         },
         actor,
         prefabShip?.furnishings,
@@ -2461,7 +2473,7 @@ export default function App({
         ...(actor?.shipId
           ? [{ id: "ship-systems", label: "Ship systems" }]
           : []),
-        ...(ownsCurrentShip && !stationVisit
+        ...((ownsCurrentShip || worksHere) && !stationVisit
           ? [{ id: "component-control", label: "Machines and lines" }]
           : []),
         ...(isAdmin && actor

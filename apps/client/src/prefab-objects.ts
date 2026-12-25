@@ -613,7 +613,8 @@ export function prefabObjectDetails(
             },
           ].filter(() => !handStart || control.enabled)
         : []),
-      ...(object.componentId?.startsWith("console.")
+      ...(object.componentId?.startsWith("console.") &&
+      (owner || live.switches?.length)
         ? [
             {
               id: "component-control",
