@@ -6,6 +6,7 @@ import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { CHARACTER_CARRY_LIMIT_KG } from "@sidereal/content/inventory";
 import { SKILL_IDS, type SkillId } from "@sidereal/content/progression";
+import { waitSeconds } from "@sidereal/sim/medkit-use";
 import {
   NO_EFFECTS,
   characterEffects,
@@ -18,6 +19,9 @@ type WriteDb = Context["db"];
 
 const CALLED = "called-shot";
 export const LAST_STAND = "last-stand";
+export const NUMB = "numb";
+export const RALLY = "rally-point";
+export const TRIAGE = "triage-field";
 export const abilityKey = (characterId: string, ability: string) =>
   JSON.stringify([characterId, ability]);
 
@@ -77,17 +81,38 @@ export function bracedUntil(
   return until > now ? until : 0n;
 }
 
-/** Last Stand: when somebody whom a hit almost killed can shoot again, 0 when they can. */
-export function lastStandUntil(
+/** When this sign of a character ends, 0 when it is not there. */
+export function cueUntil(
   db: Partial<Pick<Db, "abilityCue">>,
   characterId: string,
+  ability: string,
   now: bigint,
 ) {
   if (!db.abilityCue?.count()) return 0n;
   const until =
-    db.abilityCue.key.find(abilityKey(characterId, LAST_STAND))?.untilMicros ??
-    0n;
+    db.abilityCue.key.find(abilityKey(characterId, ability))?.untilMicros ?? 0n;
   return until > now ? until : 0n;
+}
+/** Why a skill keeps somebody from using their weapon now. Nobody who looks after a healing field
+ * shoots, but they may reload. */
+export function handsBusy(
+  db: Partial<Pick<Db, "abilityCue" | "placedGear">>,
+  characterId: string,
+  now: bigint,
+  reload: boolean,
+) {
+  const again = (until: bigint) =>
+      `Shoot again in ${waitSeconds(until, now)} s`,
+    numb = cueUntil(db, characterId, NUMB, now),
+    knee = cueUntil(db, characterId, LAST_STAND, now);
+  if (numb) return `You are numb. ${again(numb)}`;
+  if (reload) return undefined;
+  if (knee) return `You are on one knee. ${again(knee)}`;
+  if (db.placedGear?.count())
+    for (const gear of db.placedGear.by_character.filter(characterId))
+      if (gear.kind === TRIAGE && gear.untilMicros > now)
+        return `You look after the healing field. ${again(gear.untilMicros)}`;
+  return undefined;
 }
 
 /** The end of the wait after dumping the heat of the main engines, or 0. */

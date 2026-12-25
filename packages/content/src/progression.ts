@@ -261,6 +261,17 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     live: true,
   },
   {
+    id: "numb",
+    branch: "medicine",
+    name: "Numb",
+    cost: 5,
+    text: "For 5 seconds damage waits. Then all of it lands over 10 seconds. You cannot use a weapon in those 5 seconds.",
+    why: "Run through fire to reach someone, then pay for it.",
+    needs: ["slow-dose+"],
+    final: true,
+    live: true,
+  },
+  {
     id: "throw-medkit",
     branch: "medicine",
     name: "Throw Medkit",
@@ -279,6 +290,17 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     why: "",
     needs: ["throw-medkit"],
     masters: "throw-medkit",
+    live: true,
+  },
+  {
+    id: "triage-field",
+    branch: "medicine",
+    name: "Triage Field",
+    cost: 5,
+    text: "Use one medkit to set up a healing spot for 15 seconds. Anyone within 4 m regains 4 health a second, enemies too. You cannot shoot while it stands.",
+    why: "Holding the spot matters more than owning it.",
+    needs: ["throw-medkit+"],
+    final: true,
     live: true,
   },
   {
@@ -602,6 +624,20 @@ export const ABILITIES: readonly AbilityDefinition[] = Object.freeze([
     waitMs: 20_000,
   },
   {
+    id: "triage-field",
+    name: "Triage Field",
+    seat: "foot",
+    lastsMs: 15_000,
+    waitMs: 195_000,
+  },
+  {
+    id: "numb",
+    name: "Numb",
+    seat: "foot",
+    lastsMs: 5_000,
+    waitMs: 125_000,
+  },
+  {
     id: "shift-shields",
     name: "Shift Shields",
     seat: "helm",
@@ -647,13 +683,21 @@ export const ABILITY_RULES = Object.freeze({
   lastStandMs: 3_000,
   lastStandWaitMs: 600_000,
   /** Things a player sets down on a deck: how far in front of them, their size, and their health. A
-   * level shot, at 1.3 m, does not pass over them. */
+   * level shot, at 1.3 m, passes over the lower ones: aim at them. */
   gearAheadM: 0.8,
   gearRadiusM: 0.25,
-  gearTopM: 1.4,
+  gearTopM: Object.freeze({ "rally-point": 1.4, "triage-field": 0.6 } as Record<
+    string,
+    number
+  >),
   gearHealth: 100,
   /** Rally Point: the share of full health somebody comes back with. */
   rallyShare: 0.5,
+  /** Triage Field: its reach, and what everybody in it regains each second. */
+  triageReachM: 4,
+  triagePerSecond: 4,
+  /** Numb: over how long the damage lands that waited. */
+  numbPaysMs: 10_000,
   /** Throw Medkit: its reach, how fast it flies, how near its place somebody has to be to catch it,
    * and what a mastered throw heals the thrower. */
   throwReachM: 12,

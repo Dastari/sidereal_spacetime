@@ -1,6 +1,8 @@
 /** The final skills of the tree on the real module (#1465). */
 import { expect, test } from "vitest";
 import * as worldModule from "./index";
+import { handsBusy } from "./ability-state";
+import { saveCharacter } from "./character-place";
 import { damageCharacter } from "./combat-damage";
 import { resolveShotImpact } from "./combat-impact";
 import { hitGear } from "./placed-gear";
@@ -135,4 +137,72 @@ test("a shot stops at a beacon and wears it down until it is gone", () => {
   expect(p.see("visiblePlacedGear")).toMatchObject([{ health: 40 }]);
   shoot(60);
   expect(p.see("visiblePlacedGear")).toEqual([]);
+});
+
+test("Numb keeps every hit with its attacker and lands all of it over ten seconds", () => {
+  const p = world("numb"),
+    raider = p.friend("Raider", 0.6, 100);
+  p.health(100);
+  expect(p.use("numb")).toBe("");
+  p.operator((ctx) => {
+    for (const actorId of [raider, raider, undefined])
+      expect(
+        damageCharacter(
+          ctx,
+          p.me,
+          12,
+          { causationId: "burst", actorId },
+          { bypassArmor: true },
+        ).damage,
+      ).toBe(12);
+  });
+  expect(p.vitals().health).toBe(100);
+  expect(p.see("visibleAbilityCues")).toMatchObject([
+    { ability: "numb", target: "36" },
+  ]);
+  expect(
+    [...p.db.numbDamage.iter()].sort((a: any, b: any) => b.left - a.left),
+  ).toMatchObject([
+    { actorId: raider, left: 24 },
+    { actorId: "", left: 12 },
+  ]);
+  p.seconds(4.8);
+  expect(p.vitals().health).toBe(100);
+  p.seconds(5.4);
+  expect(p.vitals().health).toBeGreaterThan(75);
+  expect(p.vitals().health).toBeLessThan(90);
+  p.seconds(6);
+  // Nothing is lost and nothing is added.
+  expect(p.vitals().health).toBeCloseTo(64, 5);
+  expect(p.db.numbDamage.count()).toBe(0n);
+  expect(p.see("visibleAbilityCues")).toEqual([]);
+});
+
+test("a Triage Field heals everybody in reach alike for one medkit, and keeps its owner from shooting", () => {
+  const p = world("triage-field");
+  p.call((ctx) => worldModule.claimStarterKit(ctx, {}));
+  const kits = () =>
+      [...p.db.inventoryItem.by_character.filter(p.me)]
+        .filter((i: any) => i.definitionId.startsWith("medkit"))
+        .reduce((n: number, i: any) => n + i.quantity, 0),
+    had = kits(),
+    foe = p.friend("Foe", 0.6, 5),
+    far = p.friend("Far", 1.2, 5);
+  p.operator((ctx) => {
+    const body = ctx.db.character.id.find(far);
+    saveCharacter(ctx, { ...body, localY: body.localY - 6 });
+  });
+  expect(p.use("triage-field")).toBe("");
+  expect(kits()).toBe(had - 1);
+  p.operator((ctx) => {
+    const now = ctx.timestamp.microsSinceUnixEpoch;
+    expect(handsBusy(ctx.db, p.me, now, false)).toMatch(/healing field/);
+    expect(handsBusy(ctx.db, p.me, now, true)).toBeUndefined();
+  });
+  p.seconds(10);
+  // Both also recover a little by themselves.
+  expect(p.healthOf(foe) - p.healthOf(far)).toBeCloseTo(40, 0);
+  p.seconds(5.5);
+  expect(p.see("visiblePlacedGear")).toEqual([]);
+  expect(p.healthOf(foe) - p.healthOf(far)).toBeCloseTo(60, 0);
 });

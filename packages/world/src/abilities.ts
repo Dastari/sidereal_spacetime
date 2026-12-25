@@ -39,6 +39,9 @@ import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { partDistanceM } from "@sidereal/sim/ship-defense";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import {
+  NUMB,
+  RALLY,
+  TRIAGE,
   abilityKey,
   hasTalent,
   pushedParts,
@@ -47,7 +50,12 @@ import {
 } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import { vitalsOf } from "./character-death";
-import { isDead, setMountAvailability, wearComponent } from "./combat-damage";
+import {
+  damageCharacter,
+  isDead,
+  setMountAvailability,
+  wearComponent,
+} from "./combat-damage";
 import { constructionCollision } from "./construction-doors";
 import { apartM, deckOf } from "./cover";
 import { hullBetween } from "./eva";
@@ -62,7 +70,8 @@ import {
   takeCarriedMedkit,
 } from "./medkit-use";
 import { stepThrownKits, throwKit } from "./medkit-throw";
-import { RALLY, placeGear, stepGear } from "./placed-gear";
+import { stepNumb } from "./numb";
+import { placeGear, stepGear } from "./placed-gear";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { createReachChecker } from "./repair-bay";
 import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
@@ -185,6 +194,22 @@ const USE: Readonly<
     );
     if (!target) fail("Something is in the way");
     showCue(ctx, actor.id, id, throwKit(ctx, actor, target), target.id);
+    setWait(ctx, actor.id, id, waitMs);
+  },
+  [TRIAGE](ctx, actor, { id, lastsMs, waitMs }, _owned, aim) {
+    const busy = waitSeconds(
+      ctx.db.medkitWait.characterId.find(actor.id)?.readyMicros ?? 0n,
+      ctx.timestamp.microsSinceUnixEpoch,
+    );
+    if (busy) fail(`Next medkit in ${busy} s`);
+    if (!takeCarriedMedkit(ctx, actor.id)) fail("You carry no medkit");
+    const at = inFront(ctx, actor, aim);
+    takeCarriedMedkit(ctx, actor.id, true);
+    placeGear(ctx, actor, id, at, lastsMs);
+    setWait(ctx, actor.id, id, waitMs);
+  },
+  [NUMB](ctx, actor, { id, lastsMs, waitMs }) {
+    showCue(ctx, actor.id, id, lastsMs, "0");
     setWait(ctx, actor.id, id, waitMs);
   },
   "slow-dose"(ctx, actor, _ability, owned) {
@@ -731,6 +756,14 @@ export function stepAbilities(ctx: Context) {
     }
   if (db.pushedPart.count()) stepPushed(ctx, now);
   stepGear(ctx);
+  stepNumb(
+    ctx,
+    (id, damage, cause) =>
+      void damageCharacter(ctx, id, damage, cause, {
+        bypassArmor: true,
+        waited: true,
+      }),
+  );
   if (db.abilityCue.count())
     for (const cue of [...db.abilityCue.iter()])
       if (cue.untilMicros <= now) db.abilityCue.key.delete(cue.key);

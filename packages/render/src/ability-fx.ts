@@ -38,6 +38,8 @@ export const CUE_RINGS: Readonly<
       thrown?: true;
       /** How far it breathes, as a share of its size. */
       pulse?: number;
+      /** Its target is an amount, and it is wider the more that is. */
+      grows?: true;
     }
   >
 > = {
@@ -50,6 +52,9 @@ export const CUE_RINGS: Readonly<
   // A bright line joins the body to everybody it works on.
   "cover-me": { color: "#ffd23f", diameterM: 1.9, line: true },
   "throw-medkit": { color: "#2ff0a4", diameterM: 1.45, thrown: true },
+  // The body goes grey, and the ring grows with the damage that waits.
+  numb: { color: "#c3cede", diameterM: 1.3, grows: true },
+  "numb-lands": { color: "#c3cede", diameterM: 1.3, grows: true },
   "last-stand": { color: "#ff2f3d", diameterM: 1.5, pulse: 0.22 },
   // Shown at the feet of whoever caught it.
   "caught-medkit": { color: "#2ff0a4", diameterM: 1.3 },
@@ -95,6 +100,7 @@ export function createAbilityFx(
     ring: Mesh;
     characterId: string;
     pulse: number;
+    size: number;
     lines: { mesh: Mesh; to: string }[];
     flight?: Flight;
   }
@@ -183,8 +189,9 @@ export function createAbilityFx(
     entry.ring.position.y += 0.06;
     entry.ring.scaling.setAll(
       options.reducedMotion()
-        ? 1
-        : 1 + entry.pulse * Math.sin((performance.now() / 400) * Math.PI),
+        ? entry.size
+        : entry.size +
+            entry.pulse * Math.sin((performance.now() / 400) * Math.PI),
     );
   };
   const remove = ({ ring, lines, flight }: Entry) => {
@@ -206,8 +213,11 @@ export function createAbilityFx(
         }
       for (const cue of cues) {
         const { key, ability, characterId, target } = cue;
-        const look = CUE_RINGS[ability];
-        if (!look || live.has(key)) continue;
+        const look = CUE_RINGS[ability],
+          known = live.get(key);
+        // A hundred damage makes it twice as wide.
+        if (known && look?.grows) known.size = 1 + Number(target || 0) / 100;
+        if (!look || known) continue;
         let material = materials.get(ability);
         if (!material)
           materials.set(
@@ -243,6 +253,7 @@ export function createAbilityFx(
           ring,
           characterId,
           pulse: look.pulse ?? 0.05,
+          size: 1,
           lines: people.map((to) => ({ mesh: beam("ability-line"), to })),
         };
         if (look.thrown && target) {

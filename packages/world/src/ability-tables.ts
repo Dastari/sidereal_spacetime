@@ -114,6 +114,23 @@ export const medkitFlight = table(
     placementId: t.string(),
   },
 );
+/** Private (#1465): damage that waits (Numb), one row for each attacker. `untilMicros` is the end of
+ * the waiting; after it the rest lands step by step. */
+export const numbDamage = table(
+  { name: "numb_damage", indexes: [byCharacter] },
+  {
+    /** The one who was hit and who hit them. */
+    key: t.string().primaryKey(),
+    characterId: t.string(),
+    /** Empty for damage that nobody did. */
+    actorId: t.string(),
+    causationId: t.string(),
+    left: t.f64(),
+    untilMicros: t.u64(),
+    /** Landed up to here. */
+    paidMicros: t.u64(),
+  },
+);
 /** Private (#1465): something a player set down with a skill. */
 export const placedGear = table(
   {

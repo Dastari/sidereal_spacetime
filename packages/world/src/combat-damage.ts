@@ -59,6 +59,7 @@ import { ABILITY_RULES } from "@sidereal/content/progression";
 import { guardianOf } from "./cover";
 import { bracedUntil, effectsOf, hasTalent, stopDose } from "./ability-state";
 import { standsAgain } from "./last-stand";
+import { forgetNumb, keepsForLater } from "./numb";
 import { noteFoes } from "./placed-gear";
 import { settleShipLoss } from "./ship-lost";
 import { wornFigures } from "./item-gear";
@@ -155,6 +156,8 @@ export interface DamageCharacterOptions {
   bypassArmor?: boolean;
   /** Fraction `[0, 1]` of equipped character armour mitigation pierced by this calibre. */
   armorPenetration?: number;
+  /** It waited already (Numb) and lands now. */
+  waited?: boolean;
   /** A hit by somebody: from where, and whether they could be noticed. */
   strike?: Strike;
 }
@@ -259,6 +262,25 @@ export function damageCharacter(
     damageCharacter(ctx, guardian!, covered, cause, { bypassArmor: true });
   const effectiveDamage = landed - covered;
   if (cause?.actorId) noteFoes(ctx, characterId, cause.actorId);
+  if (
+    !options?.waited &&
+    conditionOf(baseVitals.state) !== "dead" &&
+    keepsForLater(ctx, characterId, effectiveDamage, cause)
+  ) {
+    const waits = {
+      hitSequence: 0n,
+      lastHitDamage: 0,
+      ...row,
+      characterId,
+      ...settledVitals(baseVitals, now),
+      lastDamageMicros: now,
+      checkpointMicros: now,
+    };
+    if (row) ctx.db.characterVitals.characterId.update(waits);
+    else ctx.db.characterVitals.insert(waits);
+    stopDose(ctx.db, characterId);
+    return { ...NO_DAMAGE, damage: effectiveDamage };
+  }
   const struck = hitCharacter(baseVitals, effectiveDamage, now),
     result = standsAgain(ctx, characterId, struck, {
       now,
@@ -274,7 +296,8 @@ export function damageCharacter(
   };
   if (row) ctx.db.characterVitals.characterId.update(next);
   else ctx.db.characterVitals.insert(next);
-  if (result.applied > 0) stopDose(ctx.db, characterId);
+  // Damage that waited is no new hit.
+  if (result.applied > 0 && !options?.waited) stopDose(ctx.db, characterId);
   // One lifecycle event per applied hit: the killing hit is the death.
   if (result.applied > 0)
     recordLifecycleEvent(
@@ -295,6 +318,7 @@ export function damageCharacter(
       },
     );
   if (result.killed) {
+    forgetNumb(ctx, characterId);
     releaseForDeath(ctx, characterId);
     const shipId = ctx.db.character.id.find(characterId)?.shipId;
     // The last one who could have saved a ship without power.
