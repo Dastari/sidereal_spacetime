@@ -32487,6 +32487,122 @@
           "bytes": 151648
         }
       ]
+    },
+    {
+      "path": "assets/ci/drone-parts-goods-r001-lfs.tar.xz",
+      "bytes": 250876,
+      "sha256": "38e7e2ac0588b98353de6c4c37ae2aa9ae4d784dbb5097a222348c08265ed0de",
+      "status": "Parts of the repair drone and other fabricator parts as items; CI hydration only",
+      "objects": [
+        {
+          "sha256": "06bc8d30fd1a5b9896da37400788212b1916a5ed77bc7e53eb7ae938cd4a9502",
+          "bytes": 344740
+        },
+        {
+          "sha256": "15e72d2a64346703f77a8a70819570fc67888b7710212c9e3c336598fcee0ca2",
+          "bytes": 4914
+        },
+        {
+          "sha256": "1989ace3dd8164cccd50dd5be59e06c85d3f0eb5327a679a348eb25456437d06",
+          "bytes": 149076
+        },
+        {
+          "sha256": "1cca18430c61b354f066c2b8f7bc33e18e4b8e296c1d1ed537ddf0f3c8224a24",
+          "bytes": 138896
+        },
+        {
+          "sha256": "1f71c44f7dd0f4df4b320ef5cef1a5d713143416c6c5a7af584fec2af9ab0e31",
+          "bytes": 7983
+        },
+        {
+          "sha256": "3658d30a143c408908a772debab989047f0fd08e789a627a18dba4a961b2b443",
+          "bytes": 166380
+        },
+        {
+          "sha256": "377a621c101a5d73a16f26cf2c0c0f75d75bf001948a08fc03364dc111a4beb7",
+          "bytes": 60796
+        },
+        {
+          "sha256": "3aa9bf5d9d3cc5041f732ad053073801b0930cdd1ec1a440242fbdd1e1cb5508",
+          "bytes": 140860
+        },
+        {
+          "sha256": "3c37e5c0941bef8f5fa7a4a9336f08bebdf238e9d20b0df1beb4555b89d5266d",
+          "bytes": 7562
+        },
+        {
+          "sha256": "3d7ad7c1d2fd34d2d2b715667bbed0c78890d1b82fea1d033a00cd6a5542a678",
+          "bytes": 42712
+        },
+        {
+          "sha256": "42d80e7dc88914a3136611cb98182d40b4efffce6c0436458fcd6445b0c0d546",
+          "bytes": 68052
+        },
+        {
+          "sha256": "462e96e07f80981c7d746f87f86bb05b8df75d03905484867f118f65041e77be",
+          "bytes": 50280
+        },
+        {
+          "sha256": "4d4b6c2d88bbbc7a1ba6b7d42fc21c23aaf888e701eb9370da30106a9617a56d",
+          "bytes": 85832
+        },
+        {
+          "sha256": "589f5bd639013eb8aeb07cd7795ea86ddd1b0dd315ee22034a518a779581c32a",
+          "bytes": 69948
+        },
+        {
+          "sha256": "5b7f3b1591a14a7b26ef8d51149ae106061cb43ea350e77a2e5c3dbef09ec573",
+          "bytes": 4357
+        },
+        {
+          "sha256": "651a5df793e1fb01b402394a788c30ec89ccc6ec537d4b584aff7c3e1f85a351",
+          "bytes": 6823
+        },
+        {
+          "sha256": "6e674eed5f06b4140aa6f8004b5d60e0ba710f11aab59134e496f7aade9fd4f4",
+          "bytes": 63544
+        },
+        {
+          "sha256": "6f36683ba05752f86afc50483e3886c8575110ee775315ec0fea1528c5f2d87e",
+          "bytes": 56780
+        },
+        {
+          "sha256": "723946a047a24ca7a7161e5ebb5bbc985c860bd365066319a2e14b3f750503eb",
+          "bytes": 150212
+        },
+        {
+          "sha256": "795184dafce334c126453bbe7cf8ba68a0e0ae23cca14c7d24b00a762aa3397a",
+          "bytes": 6125
+        },
+        {
+          "sha256": "7de47cee6a245cdb87498b5079ba19c3aad80f81fa053020ea53ceed9a166c20",
+          "bytes": 174584
+        },
+        {
+          "sha256": "88674a7d7cc9710ff91285b22720d0071297f2f98914148a6d2473f68d6493fc",
+          "bytes": 9542
+        },
+        {
+          "sha256": "8b4715c2ed5f935ba3064d3bce3441e1fd8e4eb8d645735fa6b1bd714a97fd23",
+          "bytes": 167460
+        },
+        {
+          "sha256": "9ee04a1f64844574724007890e6f2714640bbf6aa5021f73f5fa5237b7a4cac5",
+          "bytes": 10100
+        },
+        {
+          "sha256": "c557e1ee6cdc157671cc1112aa1dec4d3889ef78cfc1b1552112d18ccef2ad41",
+          "bytes": 56640
+        },
+        {
+          "sha256": "e058a5d88c69121160fc555314d6748eac9ab359d87cf91d4189afb910c32616",
+          "bytes": 96572
+        },
+        {
+          "sha256": "fd9a4a7a2abe17d97a294fba15716f805bf0981ffc616ae7465e5be78f1e4124",
+          "bytes": 3945
+        }
+      ]
     }
   ]
 }
