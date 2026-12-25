@@ -47,6 +47,7 @@ import type { pirateBase, pirateShip } from "./pirate-tables";
 import { isHelmBroken } from "./helm-damage";
 import { installPrefabShip } from "./prefab-ship-authority";
 import { settleShipLoss } from "./ship-lost";
+import { forgetShipParts } from "./ship-parts-kept";
 import { shipPrefabBinding, type ShipPrefabBinding } from "./ship-logic";
 import {
   shipMotionOf,
@@ -592,6 +593,7 @@ function takeAway(ctx: Context, row: Captain) {
   }
   forgetMoments(ctx, shipId);
   deleteRows(ctx, rows);
+  forgetShipParts(db, shipId);
   // Rounds and charge are counted by gun and name no ship.
   for (const mount of mounts) {
     const slot = mountSlotKey(shipId, mount.id);
