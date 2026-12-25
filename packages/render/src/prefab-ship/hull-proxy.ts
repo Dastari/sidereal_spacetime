@@ -18,6 +18,8 @@ type Slot = ShipKitSlot;
 interface Coat {
   /** Along the middle of the roof, on the sides, and on parts that stand outside. */
   band: Slot;
+  /** Half its width at most (1/16 m). */
+  wide: number;
   side: Slot;
   /** Base and top of a part, by the category of the catalogue. */
   part: (attach: string, category: string) => readonly [base: Slot, top: Slot];
@@ -35,12 +37,13 @@ const TOPS: Readonly<Record<string, Slot>> = {
   defense: "emit_a",
 };
 /** Near ships lift strong colours in their shader; the stand-in has them in its paint. */
-const LIFT = 0.6;
+const LIFT = 0.9;
 function coatOf(doc: ShipPrefabDocumentV1): Coat {
   const { slots } = SHIP_THEMES[doc.theme];
   if (!shipWearsStructure(doc.id))
     return {
       band: "trim",
+      wide: 16,
       side: "trim",
       part: (attach) =>
         attach === "face" ? ["trim", "accent"] : ["dark", "metal"],
@@ -50,6 +53,7 @@ function coatOf(doc: ShipPrefabDocumentV1): Coat {
     side = SIDES[doc.theme] ?? "trim";
   return {
     band: "secondary",
+    wide: 30,
     side,
     part: (attach, category) =>
       attach === "face"
@@ -92,7 +96,7 @@ export function proxySurface(
       continue;
     }
     const centre = (bounds[1] + bounds[3]) * 8;
-    const half = Math.min(16, Math.round((bounds[3] - bounds[1]) * 2));
+    const half = Math.min(coat.wide, Math.round((bounds[3] - bounds[1]) * 2));
     for (const [x, y, a, X, Y, b, paint] of panels) {
       let start = y;
       for (const end of [
