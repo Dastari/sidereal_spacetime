@@ -16,6 +16,7 @@ import { shipLogicModel } from "../packages/sim/src/ship-logic-model";
 import { prefabEvaModel } from "../packages/sim/src/eva";
 import {
   fitBerth,
+  motionInStation,
   shipDockProfile,
   withWorkingDoors,
 } from "../packages/sim/src/station-docking";
@@ -142,7 +143,17 @@ export async function stationCargoSmoke(
       berthId: bay.berth,
       operationId: operation(),
     });
-    await wait(() => claim()?.phase === "docked", "held at the cargo bay");
+    await wait(
+      () => claim()?.phase === "docked",
+      "held at the cargo bay",
+    ).catch((error) => {
+      const host = c.db.visibleStations.stationId.find(stationId)!,
+        ship = c.db.visibleShipMotion.shipId.find(shipId)!,
+        { phase, berthId, toX, toY, toHeading } = claim() ?? {};
+      throw Error(
+        `${error}: ${JSON.stringify({ phase, berthId, to: [toX, toY, toHeading], ship: motionInStation(host, ship), seat: [...c.db.ownAuthoredFlights.iter()][0]?.seatState })}`,
+      );
+    });
     await leaveNativePilot(c);
 
     // Two crates near the door, by the reducer that players use.
