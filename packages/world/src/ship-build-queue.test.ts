@@ -2154,3 +2154,110 @@ it("mends a ship at a berth for credits, with material off the shelves (#1442)",
     ctx.db.character.id.update(where);
   });
 }, 120_000);
+
+it("puts in a finished machine that comes while the drones wait, and says the real time before (#1469)", () => {
+  const { doc, catalog } = shipPrefabBinding(db(), S)!,
+    mount = doc.mounts.find((m) => m.component === "radiator.md")!,
+    part = shipPartItemId(mount.component),
+    damageId = `${S}|mount:${mount.id}`,
+    bayId = "fast-bay",
+    where = db().character.id.find(me)!,
+    queued = () => db().shipBuildQueue.shipId.find(S),
+    lasts = (): bigint =>
+      queued().stepFinishesMicros - queued().stepStartedMicros,
+    lose = (ctx: any) =>
+      ctx.db.shipComponentDamage.insert({
+        ...{ id: damageId, shipId: S, objectId: `mount:${mount.id}` },
+        ...{ componentId: mount.component, catalog: catalog.revision },
+        ...{ hp: 0, maxHp: 120, state: "destroyed", performance: 0 },
+        ...{ revision: 1n, updatedMicros: 0n },
+      }),
+    finish = () => {
+      advanceTo(queued().stepFinishesMicros + 1n);
+      operator((ctx) =>
+        worldModule.wakeShipBuildQueue(ctx, {
+          wake: ctx.db.shipBuildWake.shipId.find(S)!,
+        }),
+      );
+      expect(queued()).toBeNull();
+      expect(db().shipComponentDamage.id.find(damageId)).toBeNull();
+    };
+  operator((ctx) => {
+    for (const row of [...ctx.db.stationFreight.by_character.filter(me)])
+      ctx.db.stationFreight.id.delete(row.id);
+    lose(ctx);
+  });
+  // No material: the drones wait, for the metal of a new one.
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipRepairQueue(ctx, {
+      ...{ shipId: S, operationId: `spare-${++ops}` },
+    }),
+  );
+  expect(queued().status).toBe("paused_missing_material");
+  const fromMetal = lasts();
+  operator((ctx) =>
+    keepFreight(
+      ctx,
+      ctx.db.character.id.find(me)!,
+      ...([STATION, part, "common", 1, Infinity] as const),
+    ),
+  );
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.resumeShipBuildQueue(ctx, { shipId: S }),
+  );
+  expect(queued().status).toBe("active");
+  const [step] = JSON.parse(queued().stepsJson);
+  expect(step.materialBill).toEqual({ [part]: 1 });
+  expect(lasts()).toBe(BigInt(step.durationMicros));
+  expect(lasts()).toBeLessThan(fromMetal / 2n);
+  finish();
+  expect(freightQty(part)).toBe(0);
+
+  // A ship with faster drones than those of the station: the offer counts with them.
+  operator((ctx) => {
+    lose(ctx);
+    ctx.db.character.id.update({ ...where, shipId: S });
+    setUpShelves(ctx, STATION, KEYSTONE_PLAN.id);
+    for (const row of [...ctx.db.stationShopStock.iter()] as any[])
+      ctx.db.stationShopStock.id.update({ ...row, quantity: 700 });
+    const wallet = ctx.db.characterWallet.characterId.find(me)!;
+    ctx.db.characterWallet.characterId.update({ ...wallet, credits: 100_000n });
+  });
+  const offer = () =>
+      world.harness.withReducerTx(session.auth, ownRepairOffer)[0]!,
+    byStation = offer().seconds;
+  operator((ctx) => {
+    insertPart(ctx.db, "shipPowerDevice", {
+      ...{ id: bayId, shipId: S, mountId: "mount:fast-bay" },
+      definition: "ship-components-v1@1/drone-bay.md@1",
+      ...{ energyJ: 100_000, running: true, issuedMicros: 0n },
+    });
+    const drone = { phase: "docked", quality: "rare", itemLevel: 30 };
+    ctx.db.shipRepairBay.insert({
+      ...{ deviceId: bayId, shipId: S, mountId: "mount:fast-bay" },
+      ...{ enabled: true, revision: 1n },
+      stateJson: JSON.stringify({
+        ...{ stock: {}, bench: { facility: "fabricator_sm" } },
+        bay: {
+          ...{ origin: [0, 0, 0], rangeM: 25, slots: 4, activeKw: 25 },
+          drones: [0, 1, 2, 3].map((slot) => ({ slot, ...drone })),
+        },
+      }),
+    });
+  });
+  const { seconds, credits } = offer();
+  expect(seconds).toBeLessThan(byStation);
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.buyShipRepair(ctx, {
+      ...{ shipId: S, stationId: STATION, mostCredits: credits },
+      operationId: `fast-${++ops}`,
+    }),
+  );
+  expect(lasts()).toBe(BigInt(seconds) * 1_000_000n);
+  finish();
+  operator((ctx) => {
+    ctx.db.shipRepairBay.deviceId.delete(bayId);
+    ctx.db.shipPowerDevice.id.delete(bayId);
+    ctx.db.character.id.update(where);
+  });
+}, 120_000);

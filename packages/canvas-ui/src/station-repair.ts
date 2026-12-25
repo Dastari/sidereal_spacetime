@@ -78,7 +78,7 @@ export function drawStationRepair(
   drawText(
     ui,
     s.affordable
-      ? `The station's drones need about ${timeText(s.seconds)}`
+      ? `The drones need about ${timeText(s.seconds)}`
       : s.possible
         ? "You do not have enough credits"
         : "The shops do not have the material now",
