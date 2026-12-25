@@ -61,7 +61,8 @@ it("follows the chains of mining and quantum fuel", () => {
   };
   for (const id of ["repair-drone", "part.ion-drive.sm", "part.reactor.sm"])
     step(id);
-  // And a gun, its rounds, boots, a suit chest and a pack (#1436), but not what is won, smuggled or needs a blueprint.
+  // And a gun, its rounds, boots, a suit chest and a pack (#1436), but not what is won, smuggled, needs a
+  // blueprint, or is kept back by a faction's quartermaster.
   for (const id of [
     ...["pistol", "ammo-mag-sidearm", "ship-ammo-missile-std"],
     ...["wardrobe-basic-deck-boots", "field-pack"],
@@ -69,7 +70,11 @@ it("follows the chains of mining and quantum fuel", () => {
     step(id);
   const made = new Set(madeByPlayers());
   const others = INVENTORY_DEFINITIONS.filter(
-    (d) => uniqueQuality(d.id) || isContraband(d.id) || blueprintOf(d.id),
+    (d) =>
+      uniqueQuality(d.id) ||
+      isContraband(d.id) ||
+      blueprintOf(d.id) ||
+      /-(picket|cordon|sapper)-(rare|superior)$|-(unique|security)-/.test(d.id),
   );
   expect(others.length).toBeGreaterThan(20);
   expect(others.filter((d) => made.has(d.id)).map((d) => d.id)).toEqual([]);

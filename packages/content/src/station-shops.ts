@@ -875,8 +875,8 @@ export const shelfMovedFrom = (
 ): string | undefined => MOVED_SHELVES[shopId]?.[definitionId];
 let handmade: ReadonlySet<string> | undefined;
 /** Guns, tools, ammunition and clothes that anybody may make by hand (#1436): every ordinary model,
- * also the shapes no shop sells new. Not what is won or given, what a faction hands out, what only
- * its quartermaster has, and the first models, which newer ones replaced. */
+ * also the shapes no shop sells new. Not what is won or given, what a faction hands out, a shape of
+ * the armour its quartermaster keeps back, and the first models, which newer ones replaced. */
 export function isHandmade(definitionId: string) {
   if (!handmade) {
     const ordinary = STATION_SHOPS.filter((shop) => !shop.faction),
@@ -885,14 +885,20 @@ export function isHandmade(definitionId: string) {
           .flatMap(shopOffers)
           .map((o) => o.definitionId),
       );
-    for (const { definitionId } of ordinary.flatMap(shopOffers))
-      issued.delete(definitionId);
+    const sold = new Set(
+        ordinary.flatMap(shopOffers).map((o) => o.definitionId),
+      ),
+      family = (d: InventoryDefinition) => arsenalPart(d)?.family,
+      kept = new Set(
+        INVENTORY_DEFINITIONS.filter((d) => issued.has(d.id)).map(family),
+      );
+    kept.delete(undefined);
     handmade = new Set(
       INVENTORY_DEFINITIONS.filter(
         (d) =>
           !isFound(d.id) &&
           !isContraband(d.id) &&
-          !issued.has(d.id) &&
+          (sold.has(d.id) || !(issued.has(d.id) || kept.has(family(d)))) &&
           !OUTDATED.has(d.wardrobeId ?? "") &&
           !(d.legacy && d.crewItemId && d.crewItemId !== d.id) &&
           shopGoods(d),

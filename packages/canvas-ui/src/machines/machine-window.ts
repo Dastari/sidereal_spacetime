@@ -7,6 +7,7 @@ import { drawSearchField, drawStackBadge } from "../inventory-controls";
 import type { Rect } from "../layout";
 import { drawTransferSlot, heldStack, type SlotStack } from "../slot-grid";
 import { palette, type CanvasUI } from "../toolkit";
+import { createSelect } from "../kit/choices/select";
 import { drawSparkline } from "../kit/charts/spark";
 import { createScrollArea } from "../kit/data/scroll-area";
 import { createVirtualList } from "../kit/data/virtual-list";
@@ -56,6 +57,8 @@ import {
   linkFor,
   machineProgress,
   madeLastMinute,
+  PRODUCT_GROUPS,
+  productGroup,
   productName,
   type LinkState,
   type MachineActions,
@@ -99,6 +102,8 @@ export function machineWindowSize(
   };
 }
 
+/** More recipes than this are also sorted into kinds. */
+const GROUPED_FROM = 40;
 const LAST_BATCH = "The last batch is not finished yet.";
 
 /** What a small machine has laid aside of a recipe with several parts. */
@@ -149,6 +154,7 @@ export function createMachineWindow(
   });
   const partList = createScrollArea(ui, `${id}-parts`, { label: "Parts" });
   const recipeInfo = createScrollArea(ui, `${id}-recipe`, { label: "Recipe" });
+  const groups = createSelect(ui, `${id}-group`);
   const recipes = createVirtualList<Product>(ui, `${id}-recipes`, {
     label: "Recipes",
   });
@@ -159,6 +165,14 @@ export function createMachineWindow(
     readyOnly = false,
     looking = "";
   let listed: { key: string; items: readonly Product[] } | undefined;
+  let group = "",
+    sorted:
+      | {
+          of: string;
+          kind: ReadonlyMap<string, string>;
+          counts: ReadonlyMap<string, number>;
+        }
+      | undefined;
   const pick = (open: boolean) => {
     picking = open;
     query = "";
@@ -1452,8 +1466,39 @@ export function createMachineWindow(
       },
       { icon: "check", description: "Only recipes with everything at hand" },
     );
+    const all = `${v.facility}|${v.recipes.length}`;
+    if (sorted?.of !== all) {
+      const kind = new Map(v.recipes.map((p) => [p.id, productGroup(p)]));
+      const counts = new Map<string, number>();
+      for (const name of kind.values())
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+      sorted = { of: all, kind, counts };
+      if (!counts.has(group)) group = "";
+    }
+    // A short list is read at a glance.
+    const grouped =
+      v.recipes.length > GROUPED_FROM && sorted.counts.size > 1 ? sorted : null;
+    if (grouped)
+      groups.draw(
+        { x: r.x, y: r.y + h + 8, w: left, h },
+        {
+          label: "Kind",
+          value: group,
+          options: [
+            { value: "", label: "Everything", count: v.recipes.length },
+            ...PRODUCT_GROUPS.flatMap((name) => {
+              const count = grouped.counts.get(name);
+              return count ? [{ value: name, label: name, count }] : [];
+            }),
+          ],
+          change: (value) => {
+            group = value;
+            ui.invalidate();
+          },
+        },
+      );
     // Search covers ingredients, so "iron" also finds steel.
-    const key = [query, readyOnly, v.facility, v.recipes.length].join("|");
+    const key = [query, group, readyOnly, all].join("|");
     if (readyOnly || listed?.key !== key) {
       const words = query.toLowerCase().split(/\s+/).filter(Boolean);
       const items = v.recipes.filter((p) => {
@@ -1464,6 +1509,7 @@ export function createMachineWindow(
           .join(" ")
           .toLowerCase();
         return (
+          (!grouped || !group || grouped.kind.get(p.id) === group) &&
           words.every((word) => text.includes(word)) &&
           (!readyOnly || recipeReady(v, p))
         );
@@ -1484,7 +1530,8 @@ export function createMachineWindow(
       if (p.id !== v.product.id) a.choose?.(p.id);
       pick(false);
     };
-    const list = { x: r.x, y: r.y + h + 8, w: left, h: r.h - h - 8 };
+    const top = (h + 8) * (grouped ? 2 : 1);
+    const list = { x: r.x, y: r.y + top, w: left, h: r.h - top };
     recipes.draw(list, {
       items,
       keyOf: (p) => p.id,
