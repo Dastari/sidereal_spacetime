@@ -195,7 +195,11 @@ function mount(origin: string, path = "/") {
 
 async function setup() {
   const client = mount("http://localhost");
-  await vi.waitFor(() => expect(harness.receive).toBeTypeOf("function"));
+  // The first one loads every module of the client.
+  await vi.waitFor(
+    () => expect(harness.receive).toBeTypeOf("function"),
+    10_000,
+  );
   return client;
 }
 
