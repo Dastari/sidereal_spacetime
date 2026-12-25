@@ -450,7 +450,7 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "cw.m.cutter-plan",
-    "e721d1a6868ca75d586f437253c4a78d8bd9d2189bdac6f713e6a51cc38d363c",
+    "4493181c998dfd1e3587aec4c35488ce407d211fec8fa48d544a199518ab21c8",
     "5bff802fd34e55883a3a04e9e7b6e56a499bffdbd7904d343a1f020982b3da3b",
     "Long Watch (Common Watch cutter, size M, plan r3)",
     "lock/cabin.locker.suit",
@@ -471,7 +471,7 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "ind.m.mule-plan",
-    "325eb56df151dd9bd8b1605e751d8d02daea22901d7821da678b571a62f5bb0b",
+    "e2f676f09d21c8b8f48e1c672f5f2cbf6cc15c8d9fbe4ffee7719d9c6179a9ae",
     "e84555694cbd7eb067f6de1032cfda48d3289452f4a11eb5a20ad07df4ea5f65",
     "Rinsey (Frontier Guilds mining hauler, size M, plan r2)",
     "suit/cabin.locker.suit",

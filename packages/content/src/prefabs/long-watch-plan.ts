@@ -191,7 +191,7 @@ export const LONG_WATCH_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("cold-store", "cabin.cold-store", [12.7, 4.15], "starboard"),
     fixture("mess", "cabin.mess.3", [14.2, 1.75], "fore"),
     fixture("cell-bed-a", "cabin.cell.bed", [8.2, -4.8], "port"),
-    fixture("cell-toilet-a", "cabin.cell.toilet", [9.05, -2.7], "aft"),
+    fixture("cell-toilet-a", "cabin.cell.toilet", [8.2, -2.75], "fore"),
     fixture("cell-bed-b", "cabin.cell.bed", [10.2, -4.8], "port"),
     fixture("cell-toilet-b", "cabin.cell.toilet", [10.2, -2.75], "fore"),
     fixture("custody", "cabin.desk.custody", [13, -3.85], "port"),
