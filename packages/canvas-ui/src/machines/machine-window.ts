@@ -422,7 +422,7 @@ export function createMachineWindow(
     const { units, id: scrap } = stack.scrap;
     ui.openDialog({
       id: "scrap-item",
-      title: `Scrap ${nameText(stack.name ?? v.itemOf(stack.definitionId).name)}?`,
+      title: `Scrap ${stack.name ?? v.itemOf(stack.definitionId).name}?`,
       message: `You get ${number(units)} ${inSentence(v.itemOf(scrap).name)}. The rest of it is gone for good.`,
       acceptLabel: "Scrap it",
       onAccept: () => load(stack),

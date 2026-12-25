@@ -25397,6 +25397,22 @@
     "icon": "/assets/crew/field-items-r001/icons/part_quantum_canister.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_raw_scrap",
+    "name": "Part raw scrap",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_raw_scrap.glb",
+    "triangles": 1288,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_raw_scrap.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_reinforced_polymer",
     "name": "Part reinforced polymer",
     "group": "Equipment",
@@ -34584,6 +34600,30 @@
       "Marine",
       "Output",
       "Porcelain",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
+    "id": "factory/industry/r005/recycler/federation-sm",
+    "name": "Recycler · Small · Orion Crest",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r005/recycler/federation-sm.glb",
+    "triangles": 7752,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Copper",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Indigo",
+      "Marine",
+      "Output",
       "Signal",
       "Standby",
       "Trim"
