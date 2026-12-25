@@ -67,6 +67,8 @@ export interface InventoryDefinition {
    * placements and carried mass stay valid), so it may be smaller than the r001 art's footprint.
    */
   legacy?: boolean;
+  /** What it is, for items made in developer mode. `itemTags` finds it for all others. */
+  tags?: readonly string[];
 }
 
 interface HandheldCatalogItem {

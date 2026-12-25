@@ -46,10 +46,7 @@ import {
   type ContainerSlotPolicy,
   type HandheldDisplayFixtureKind,
 } from "@sidereal/sim/inventory-slot-policy";
-import {
-  HANDHELD_DEFINITIONS,
-  type InventoryDefinition,
-} from "@sidereal/content/inventory";
+import { type InventoryDefinition } from "@sidereal/content/inventory";
 import { SHIP_AMMO_DEFINITIONS } from "@sidereal/content/ship-ammunition";
 import { uniqueQuality } from "@sidereal/content/item-rolls";
 import {
@@ -107,10 +104,7 @@ function resolveDisplayPreset(fixtureKind: string) {
   ) {
     fail("Unknown display fixture kind: " + fixtureKind);
   }
-  return buildHandheldDisplayPolicy(
-    fixtureKind as HandheldDisplayFixtureKind,
-    HANDHELD_DEFINITIONS.map((d) => d.id),
-  );
+  return buildHandheldDisplayPolicy(fixtureKind as HandheldDisplayFixtureKind);
 }
 
 function parseDefinitionIds(

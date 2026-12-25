@@ -19,6 +19,8 @@ export type FieldSpec =
       pattern?: RegExp;
       patternHint?: string;
       options?: readonly string[];
+      /** What a person reads for an option. Without it the option itself, tidied up. */
+      optionNames?: Readonly<Record<string, string>>;
     })
   | (Common & {
       type: "number";

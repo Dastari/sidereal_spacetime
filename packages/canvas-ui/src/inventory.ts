@@ -31,6 +31,7 @@ import { drawCallout, drawEmptyState } from "./kit/display/card";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { controlHeight, row } from "./kit/display/layout";
 import {
+  clampLines,
   alpha,
   drawText,
   nameLines,
@@ -88,9 +89,10 @@ import {
   itemRollOf,
   weaponDefinitionOf,
 } from "@sidereal/content/item-presentation";
-import type {
-  ContainerSlotPolicy,
-  ContainerSlotSpec,
+import {
+  policyTakes,
+  type ContainerSlotPolicy,
+  type ContainerSlotSpec,
 } from "@sidereal/sim/inventory-slot-policy";
 import {
   bayRefusal,
@@ -2156,7 +2158,7 @@ export function createInventoryUI(
               held: status === "Held",
               fits: held && stock !== held ? !reason : undefined,
             })
-          : drawCompartment(ui, box, i, slot.sizeClass, status, {
+          : drawCompartment(ui, box, i, status, {
               slot,
               stock,
               dim: !!stock && !matches.has(stock.id),
@@ -2619,6 +2621,15 @@ export function createInventoryUI(
         width: side.w,
       });
       y += 22;
+    }
+    const takes = container.slotPolicy && policyTakes(container.slotPolicy);
+    if (takes) {
+      const { lines } = clampLines(ui, takes, side.w, 3, 14);
+      for (const line of lines) {
+        drawText(ui, line, side.x, y - 2, { size: 14, color: palette.muted });
+        y += 18;
+      }
+      y += 6;
     }
     // A rack or a stand is seen as a whole: nothing to search or to sort.
     if (view === "stand" && actions.swapOutfit) {
