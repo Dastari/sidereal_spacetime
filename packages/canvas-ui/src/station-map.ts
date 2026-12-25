@@ -17,7 +17,7 @@ import {
   type StationWays,
   type WayPlace,
 } from "@sidereal/content/station-wayfinding";
-import { drawWorkMark } from "./talk/work-mark";
+import { drawWorkBadge } from "./talk/work-mark";
 import { drawSegmented } from "./kit/choices/toggles";
 import { clamp, prefersReducedMotion } from "./kit/data/interaction";
 import { drawRowContent } from "./kit/data/list-row";
@@ -361,16 +361,25 @@ export function createStationMap(
             if (pin.room === target?.id) continue;
             const room = ways!.rooms.get(pin.room);
             if (!room || room.deck !== shown) continue;
-            const [x, y] = pixel(middle(room.rect));
             if (pin.work) {
-              // As over the head of whoever has it.
-              drawWorkMark(
+              // In the corner, so the name of the room stays free.
+              const [x0, y0, x1, y1] = room.rect,
+                a = pixel([x0, y0]),
+                b = pixel([x1, y1]),
+                size = 18;
+              drawWorkBadge(
                 owner!,
-                { id: pin.room, ready: false, x, y },
-                { bounds: r },
+                {
+                  x: Math.max(a[0], b[0]) - size - 1,
+                  y: Math.min(a[1], b[1]) + 1,
+                  w: size,
+                  h: size,
+                },
+                false,
               );
               continue;
             }
+            const [x, y] = pixel(middle(room.rect));
             drawIcon(
               owner!,
               {
