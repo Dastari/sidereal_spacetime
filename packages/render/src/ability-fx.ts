@@ -208,9 +208,10 @@ export function createAbilityFx(
       const turn =
         root.rotationQuaternion?.toEulerAngles().y ?? root.rotation.y;
       entry.bench.rotation.y = turn;
+      // A body looks along its own -Z.
       entry.bench.position
         .set(Math.sin(turn), 0, Math.cos(turn))
-        .scaleInPlace(BENCH_M)
+        .scaleInPlace(-BENCH_M)
         .addInPlace(root.position);
     }
     entry.ring.scaling.setAll(
