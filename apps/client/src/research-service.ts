@@ -62,6 +62,7 @@ export function openResearchService(
     return {
       ...{ name: "Research desk", sign: "BLUEPRINTS", icon: "flask" },
       accent: "cyan",
+      free: true,
       connected: connection.isActive && !!activeCharacter(db)?.connected,
       ...orders.state(),
       ...(level < RESEARCH_LEVEL && {
@@ -96,6 +97,7 @@ export function openResearchService(
           name: b.name,
           picture: inventoryDefinition(b.pieces[1]!.definitionId),
           known: !!row?.blueprints.includes(b.id),
+          studying: row?.kind === "study" && row.targetId === b.id,
           makes: setLevel(b, level),
           ...(spare && {
             spare: {

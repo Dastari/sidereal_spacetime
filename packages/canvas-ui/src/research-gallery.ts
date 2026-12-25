@@ -27,7 +27,7 @@ export function sampleResearch(ui: Pick<CanvasUI, "invalidate">) {
     if (job && done < 1) ui.invalidate();
     return {
       ...{ name: "Research desk", sign: "BLUEPRINTS", icon: "flask" },
-      ...{ accent: "cyan", connected: true, pending: false },
+      ...{ accent: "cyan", connected: true, pending: false, free: true },
       job:
         job && doing
           ? {
@@ -46,6 +46,7 @@ export function sampleResearch(ui: Pick<CanvasUI, "invalidate">) {
         name: b.name,
         picture: inventoryDefinition(b.pieces[1]!.definitionId),
         known: known.has(b.id),
+        studying: job?.study === b.id,
         makes: setLevel(b, 14),
         ...(n === 1 && {
           spare: {
