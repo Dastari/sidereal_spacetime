@@ -156,6 +156,26 @@ describe("goods and talk", () => {
     expect(at(NPC).shop).toBe(false);
     expect(at(NPC).shop).toBe(true);
   });
+  test("who comes back at once hears something else each time, and after a while the usual words", () => {
+    const CHECKPOINT = "keystone.crew-checkpoint",
+      { again } = DIALOGUES["checkpoint-keystone"]!.nodes,
+      visit = () => at(CHECKPOINT).text as string;
+    visit();
+    const said = [visit(), visit(), visit(), visit()];
+    expect(said[0]).toBe(again!.text.replace("{player}", "Tester 1"));
+    expect(new Set(said).size).toBe(4);
+    expect(visit()).toBe(said[3]);
+    // After a while: from the beginning.
+    w.ctx.timestamp = {
+      microsSinceUnixEpoch:
+        w.ctx.timestamp.microsSinceUnixEpoch + 4n * 60_000_000n,
+    };
+    expect(visit()).toBe(said[0]);
+    // The goods still come first at a counter.
+    at(NPC);
+    at(NPC);
+    expect(at(NPC).shop).toBe(true);
+  });
   test("asking for the goods keeps the talk where it was", () => {
     const { text, serial } = at(NPC);
     choose("shop");

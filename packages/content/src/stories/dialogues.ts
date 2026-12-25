@@ -234,12 +234,24 @@ const questNodes = (
   ),
 });
 
+/** Said to somebody who comes back at once, and again, and again: a little drier each time. */
+const DRY: readonly string[] = [
+  "{player}. That was quick.",
+  "It is all still where it was, {player}.",
+  "I am starting to think that you like me.",
+];
+/** After this long it is no longer in a row. */
+const IN_A_ROW_MINUTES = 3;
+const dryNode = (i: number) => `again-${i + 2}`;
+
 /** Somebody of the station: who they are, what they know about it, their goods and their work. */
 function keeper(p: {
   name: string;
   people: string[];
   hello: string;
   again: string;
+  /** Their own words for DRY. */
+  dry?: readonly string[];
   work: string;
   tip: string;
   /** How one asks for the goods. `false`: they sell nothing. */
@@ -273,7 +285,8 @@ function keeper(p: {
           ...quests.map(reports),
         ]
       : quests.flatMap((q) => [asksFor(q), reports(q)]),
-    goods = sells ? [shop(p.goods || undefined)] : [];
+    goods = sells ? [shop(p.goods || undefined)] : [],
+    dry = p.dry ?? DRY;
   const ask: Choice[] = [
     {
       id: "work",
@@ -353,6 +366,18 @@ function keeper(p: {
             },
           ]
         : []),
+      ...dry
+        .map((_, i) => ({
+          when: {
+            is: "remembers",
+            key: "in-a-row",
+            atLeast: i + 1,
+            withinMinutes: IN_A_ROW_MINUTES,
+          } as const,
+          go: dryNode(i),
+          ...(sells && { quiet: true }),
+        }))
+        .reverse(),
       { when: heard("met"), go: "again", ...(sells && { quiet: true }) },
       { go: "hello", ...(sells && { quiet: true }) },
     ],
@@ -365,9 +390,30 @@ function keeper(p: {
       },
       again: {
         text: p.again,
-        do: [{ do: "remember", key: "met" }],
+        do: [
+          { do: "remember", key: "met" },
+          // Counted from here.
+          { do: "forget", key: "in-a-row" },
+          { do: "remember", key: "in-a-row" },
+        ],
         choices: [...goods, ...wants, ...ask, bye()],
       },
+      ...Object.fromEntries(
+        dry.map((text, i): [string, DialogueNode] => [
+          dryNode(i),
+          {
+            text,
+            do: [{ do: "remember", key: "in-a-row" }],
+            // Short, like the words. The rest is one answer away.
+            choices: [
+              ...goods,
+              ...quests.map(reports),
+              { id: "else", kind: "say", text: "Something else.", go: "again" },
+              bye(),
+            ],
+          },
+        ]),
+      ),
       ...(many && {
         jobs: {
           text: "Take your pick.",
@@ -442,6 +488,11 @@ function quartermaster(): Dialogue {
     hello:
       "We have not talked before. {speaker}, I keep the stores of {faction:federation} here. Fly for us, {player}, and I open the good locker.",
     again: "{player}! Good to see you. Work, or shopping?",
+    dry: [
+      "Back already, {player}? The shelves have not moved.",
+      "If this is an inspection, somebody forgot to tell me.",
+      "One more round and I put you on the duty list, {player}.",
+    ],
     work: "We always need somebody who flies round the station and looks awake. It pays in credits, and in Chits.",
     tip: "When I want peace, I go to {place:keystone.library}. When I want noise, {place:keystone.zenith}.",
     goods: "Show me the board and the stores.",
@@ -532,6 +583,11 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     hello:
       "We have not talked before, {player}. If you are looking for the way, so is everybody. If you are looking for a rope, we will be friends.",
     again: "{player}. What do you need?",
+    dry: [
+      "{player}. The way is still on the wall.",
+      "You have found me again. So you can find things.",
+      "I am going to charge you for looking, {player}.",
+    ],
     work: "Bad. People buy a map in their head and nothing in a bag.",
     tip: "The {place:keystone.atrium}. Go there. Everybody else does, and they leave me alone while they are at it.",
     greets: true,
@@ -630,6 +686,8 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     hello:
       "Freight exchange. Everything on this station came past this desk, {player}, and somebody signed for it.",
     again: "{player}. Empty hold or full hold? I like both.",
+    // Three quests fill what one dialogue may hold (16 kB), and the goods come first here anyway.
+    dry: [],
     work: "A crate is honest. It weighs what it weighs. It is the people on the form that change.",
     tip: "Walk down {place:keystone.street} when a hauler unloads. Stay behind the yellow line. The crates do not look where they go.",
     goods: "Show me the freight.",
@@ -842,6 +900,11 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
       "Good morning! Or evening. Bags on the belt, {player}, and a smile, if you have one with you.",
     again:
       "{player}! Back through my gate. Anything in your pockets that I should know about?",
+    dry: [
+      "{player}! Already? I am flattered.",
+      "And again! Either you are lost, or I am very good company.",
+      "I am out of jokes, {player}. The crab was the good one.",
+    ],
     work: "Yesterday I found a live crab. In a boot. Best shift this month.",
     tip: "Do {place:keystone.atrium} first, everybody does. Then go up to {place:keystone.view}. I spend my breaks there.",
     wanted: GUARD_WANTED,
@@ -855,6 +918,11 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
       "Baggage. If it beeps, it is yours, and we talk. If it does not beep, we do not have to talk, {player}.",
     again:
       "{player}. Anything to declare? No? Good. I had my form ready, but good.",
+    dry: [
+      "Still nothing to declare? Still good.",
+      "I have a form for people who come back too often. It is a long form.",
+      "{player}. Again. I have written it down. I write everything down.",
+    ],
     work: "Bag. Bag. Bag. Crab. Bag.",
     tip: "The way out is behind you. That is the part that most people ask for.",
     wanted: GUARD_WANTED,
@@ -889,6 +957,11 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     hello:
       "Crew checkpoint. You are not crew. That is fine, {player}, as long as we both know it.",
     again: "{player}. Still not crew.",
+    dry: [
+      "Nothing has changed, {player}.",
+      "I checked the list again. No.",
+      "The answer is the wall, {player}. Talk to the wall. I do.",
+    ],
     work: "Nothing has happened here for four years. I take that personally, as a compliment.",
     tip: "I see this door. It is a good door. They tell me that there is also {place:keystone.atrium}.",
     wanted: GUARD_WANTED,
@@ -907,6 +980,11 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     hello:
       "Inspection. If it has a seal, do not touch the seal. If it has no seal, do not touch it at all.",
     again: "Yes, {player}? I have four minutes and nine crates.",
+    dry: [
+      "Three minutes now, {player}. Still nine crates.",
+      "Two minutes. You are the reason.",
+      "I have stamped you as seen, {player}. That is all I can do for you.",
+    ],
     work: "On time. Two crates late, one crate early. The early one worries me more.",
     tip: "{place:keystone.street}, from the side. You see in ten minutes what this station eats in a day.",
     news: [
@@ -962,6 +1040,11 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     goods: false,
     hello: "Mind the forks. No, the other forks.",
     again: "{player}. You are standing on tomorrow's freight.",
+    dry: [
+      "Now you are standing on today's.",
+      "Mind the forks. I said that already.",
+      "I could load you, {player}. You would be in the next system by night.",
+    ],
     work: "Heavy.",
     tip: "The bench over there. Sit on it. Then you are not in the way.",
     news: [
@@ -1016,6 +1099,11 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     hello:
       "Welcome to the wharf, {player}. If you have a berth, I look after it. If you need one, I find you one.",
     again: "Hello, {player}. Your ship is fine. I looked.",
+    dry: [
+      "Still fine, {player}. I looked again.",
+      "It has not moved. I would have heard it.",
+      "Go and sit in it for a while, {player}. I think one of you is lonely.",
+    ],
     work: "Full, thank you. I know every ship by the sound of its pumps. Some of them should see somebody about it.",
     tip: "Come here when a hauler leaves. It is very slow, and then suddenly there is a lot of sky.",
     news: [
@@ -1051,6 +1139,11 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     goods: false,
     hello: "Wharf. You walk on the yellow, I drive on the grey. Remember that.",
     again: "{player}. Yellow line.",
+    dry: [
+      "Yellow. Line.",
+      "Still yellow.",
+      "I will paint it round you, {player}.",
+    ],
     work: "Ship in, ship out. Ask me again when one of them says thank you.",
     tip: "Not standing there.",
     news: [
