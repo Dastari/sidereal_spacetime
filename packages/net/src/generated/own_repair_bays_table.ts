@@ -24,4 +24,5 @@ export default __t.row({
   patchCapacity: __t.u32().name("patch_capacity"),
   stockJson: __t.string().name("stock_json"),
   canTransfer: __t.bool().name("can_transfer"),
+  pace: __t.string(),
 });
