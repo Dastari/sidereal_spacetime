@@ -6,7 +6,12 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import {
+  prefabMountArcs,
+  type PrefabComponentCatalog,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
+import { mountOrigins } from "./ship-activation";
 import { setMeshRole } from "./mesh-roles";
 
 export interface ShipCueState {
@@ -27,11 +32,19 @@ export interface ShipPactState {
 interface Drawn {
   root: TransformNode;
   doc: ShipPrefabDocumentV1;
+  catalog: PrefabComponentCatalog;
 }
 
 /** The line of each kind of pact. */
 export const PACT_LINES: Readonly<Record<string, string>> = {
   convoy: "#ffc21f",
+  umbrella: "#2f9bff",
+};
+/** Overcharge: how hot the barrels look before, during and after it. */
+export const GUN_HEAT: Readonly<Record<string, string>> = {
+  glow: "#ff9a1f",
+  fast: "#ffd23f",
+  locked: "#e0241a",
 };
 const BURST = ["#fff3c4", "#ff9a1f", "#ff4a1f"] as const;
 /** How long the burst itself lasts. The lock stays broken for longer. */
@@ -48,6 +61,49 @@ export function hullReach(doc: ShipPrefabDocumentV1) {
         end = Math.max(end, Math.abs(y + 0.5) + 0.5);
       }
   return { side, end };
+}
+
+const HALO_SIDES = 20;
+/** A soft round light over every weapon of a ship, in the space of the ship. */
+function gunHalos(scene: Scene, { doc, catalog }: Drawn) {
+  const positions: number[] = [],
+    colors: number[] = [],
+    indices: number[] = [],
+    guns = new Set(
+      prefabMountArcs(doc, catalog)
+        .filter((arc) => arc.category === "weapon" && arc.rangeM > 0)
+        .map((arc) => arc.mount),
+    );
+  for (const [id, { x, y, z, tip }] of mountOrigins(doc, catalog).origins) {
+    if (!guns.has(id)) continue;
+    const first = positions.length / 3,
+      reach = Math.max(1.1, tip * 1.15);
+    positions.push(x, y + 0.35, z);
+    colors.push(1, 1, 1, 0.95);
+    for (let n = 0; n < HALO_SIDES; n++) {
+      const angle = (n / HALO_SIDES) * Math.PI * 2;
+      for (const [share, alpha] of [
+        [0.45, 0.6],
+        [1, 0],
+      ] as const) {
+        positions.push(
+          x + Math.cos(angle) * reach * share,
+          y + 0.35,
+          z + Math.sin(angle) * reach * share,
+        );
+        colors.push(1, 1, 1, alpha);
+      }
+      const a = first + 1 + n * 2,
+        b = first + 1 + ((n + 1) % HALO_SIDES) * 2;
+      indices.push(first, a, b, a, a + 1, b + 1, a, b + 1, b);
+    }
+  }
+  const mesh = new Mesh("gun-heat", scene);
+  mesh.setVerticesData(VertexBuffer.PositionKind, positions);
+  mesh.setVerticesData(VertexBuffer.ColorKind, colors);
+  mesh.setIndices(indices);
+  mesh.hasVertexAlpha = true;
+  return mesh;
 }
 
 /** Flames in a row, along the side of a hull: they point to +X, one metre long. */
@@ -92,8 +148,9 @@ export function createShipSkillFx(
 ) {
   const bursts = new Map<string, { meshes: Mesh[]; began: number }>(),
     lines = new Map<string, Mesh>(),
+    halos = new Map<string, Mesh>(),
     materials = new Map<string, StandardMaterial>();
-  const effect = (mesh: Mesh, color?: string) => {
+  const paint = (color?: string) => {
     let material = materials.get(color ?? "");
     if (!material) {
       material = new StandardMaterial("ship-skill", scene);
@@ -105,7 +162,10 @@ export function createShipSkillFx(
         : Color3.White();
       materials.set(color ?? "", material);
     }
-    mesh.material = material;
+    return material;
+  };
+  const effect = (mesh: Mesh, color?: string) => {
+    mesh.material = paint(color);
     mesh.isPickable = false;
     return setMeshRole(mesh, "effect") as Mesh;
   };
@@ -119,10 +179,38 @@ export function createShipSkillFx(
       pacts: readonly ShipPactState[],
       pixelsPerM: number,
     ) {
-      if (!cues.length && !pacts.length && !bursts.size && !lines.size) return;
+      if (
+        ![cues.length, pacts.length, bursts.size, lines.size, halos.size].some(
+          Boolean,
+        )
+      )
+        return;
       const now = performance.now(),
         here = new Set<string>();
       for (const cue of cues) {
+        if (cue.ability === "overcharge") {
+          const ship = options.shipOf(cue.shipId);
+          if (!ship) continue;
+          here.add(cue.key);
+          let halo = halos.get(cue.key);
+          if (halo?.isDisposed()) halo = undefined;
+          if (!halo) halos.set(cue.key, (halo = effect(gunHalos(scene, ship))));
+          const lasted =
+              (options.nowMicros() - Number(cue.startedMicros)) /
+              Number(cue.untilMicros - cue.startedMicros),
+            share = Math.max(0, Math.min(1, lasted));
+          halo.parent = ship.root;
+          halo.material = paint(GUN_HEAT[cue.target] ?? GUN_HEAT.glow);
+          halo.visibility =
+            cue.target === "glow"
+              ? 0.3 + 0.7 * share
+              : cue.target === "fast"
+                ? options.reducedMotion()
+                  ? 0.9
+                  : 0.8 + 0.2 * Math.sin(now / 40)
+                : 0.75 * (1 - share);
+          continue;
+        }
         if (cue.ability !== "break-lock") continue;
         const id = `${cue.key}@${cue.startedMicros}`,
           ship = options.shipOf(cue.shipId);
@@ -189,12 +277,15 @@ export function createShipSkillFx(
       }
       for (const [id, { meshes }] of bursts)
         if (!here.has(id)) drop(bursts, id, meshes);
+      for (const [id, mesh] of halos)
+        if (!here.has(id)) drop(halos, id, [mesh]);
       for (const [id, mesh] of lines)
         if (!here.has(id)) drop(lines, id, [mesh]);
     },
     dispose() {
       for (const [id, { meshes }] of bursts) drop(bursts, id, meshes);
       for (const [id, mesh] of lines) drop(lines, id, [mesh]);
+      for (const [id, mesh] of halos) drop(halos, id, [mesh]);
       for (const material of materials.values()) material.dispose();
     },
   };

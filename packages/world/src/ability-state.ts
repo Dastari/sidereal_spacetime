@@ -21,6 +21,8 @@ const CALLED = "called-shot";
 export const AIR_CACHE = "air-cache";
 export const BREAK_LOCK = "break-lock";
 export const CONVOY = "convoy";
+export const OVERCHARGE = "overcharge";
+export const UMBRELLA = "umbrella";
 export const LAST_STAND = "last-stand";
 export const NUMB = "numb";
 export const RALLY = "rally-point";
@@ -160,6 +162,14 @@ export function lockBroken(
   return !!pilot && !!cueUntil(db, pilot, BREAK_LOCK, now);
 }
 
+/** Overcharge: what the guns of a ship do now. */
+export const overcharged = (
+  db: Partial<Pick<Db, "gunOvercharge">>,
+  shipId: string,
+) =>
+  db.gunOvercharge?.count()
+    ? db.gunOvercharge.shipId.find(shipId)?.phase
+    : undefined;
 /** Called Shot: the part of another ship that the pilot of this one marked. */
 export function calledPart(
   db: Partial<Pick<Db, "abilityCue" | "station">>,

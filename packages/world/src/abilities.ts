@@ -43,6 +43,8 @@ import {
   AIR_CACHE,
   BREAK_LOCK,
   CONVOY,
+  OVERCHARGE,
+  UMBRELLA,
   NUMB,
   RALLY,
   TRIAGE,
@@ -94,6 +96,7 @@ import {
   leaveAll,
   pactsOf,
   shipsApartM,
+  stepOvercharge,
   stepPacts,
 } from "./skill-pacts";
 import { wakeShipPower } from "./ship-rest";
@@ -466,6 +469,19 @@ const USE: Readonly<
       leaveAll(ctx, id, actor.shipId);
       ctx.db.abilityCue.key.delete(abilityKey(actor.id, id));
     } else showCue(ctx, actor.id, id, lastsMs, system);
+    setWait(ctx, actor.id, id, waitMs);
+  },
+  [OVERCHARGE](ctx, actor, { id, lastsMs, waitMs }) {
+    const { shipId } = actor,
+      now = ctx.timestamp.microsSinceUnixEpoch;
+    if (!readShipArmament(ctx, shipId)?.arcs.some((a) => a.rangeM > 0))
+      fail("Your ship has no guns");
+    if (ctx.db.gunOvercharge.shipId.find(shipId)) fail("Your guns are locked");
+    ctx.db.gunOvercharge.insert({
+      ...{ shipId, phase: "glow", startedMicros: now },
+      untilMicros: now + micros(ABILITY_RULES.overGlowMs),
+    });
+    showCue(ctx, actor.id, id, lastsMs);
     setWait(ctx, actor.id, id, waitMs);
   },
   [BREAK_LOCK](ctx, actor, { id, lastsMs, waitMs }, _owned, aim) {
@@ -859,12 +875,17 @@ export function acceptSkillOffer(
   args: { characterId: string; ability: string },
 ) {
   if (!Object.hasOwn(PACT_REACH_M, args.ability)) fail("Unknown ability");
-  const { actor, giver } = offerOf(
-    ctx,
-    args.characterId,
-    args.ability,
-    "This offer is over",
-  );
+  const over = "This offer is over",
+    { actor, giver, offer } = offerOf(
+      ctx,
+      args.characterId,
+      args.ability,
+      over,
+    );
+  if (args.ability === UMBRELLA) {
+    if (offer.target !== actor.id) fail(over);
+    ctx.db.abilityCue.key.delete(offer.key);
+  }
   join(ctx, args.ability, giver, actor);
 }
 /** Take the map that somebody beside you offers, or from anywhere in the system once they mastered
@@ -912,6 +933,7 @@ export function stepAbilities(ctx: Context) {
   stepCaches(ctx);
   stepWakes(ctx);
   stepPacts(ctx);
+  stepOvercharge(ctx);
   stepNumb(
     ctx,
     (id, damage, cause) =>
@@ -1044,6 +1066,7 @@ export function visibleCuesView(ctx: ReadContext, bodies: Iterable<string>) {
     ({ characterId, ability }) =>
       characterId !== me!.id &&
       (ability === "throw-line" ||
+        ability === UMBRELLA ||
         (ability === CONVOY && inReachOfOffer(ctx, characterId, me!.id)) ||
         (ability === "map-swap" &&
           hasTalent(ctx.db, characterId, "map-swap+"))),

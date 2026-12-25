@@ -11,8 +11,17 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { ABILITY_RULES } from "@sidereal/content/progression";
+import { abilityOf } from "@sidereal/sim/abilities";
 import { isJumpDriveActivePhase } from "@sidereal/sim/jump-drive";
-import { CONVOY, abilityKey, hasTalent } from "./ability-state";
+import {
+  CONVOY,
+  OVERCHARGE,
+  UMBRELLA,
+  abilityKey,
+  hasTalent,
+  setWait,
+  showCue,
+} from "./ability-state";
 import { activeCharacterFor } from "./active-character";
 import { isDead } from "./combat-damage";
 import { startShipJump, type RequestShipJumpDriveArgs } from "./jump-drive";
@@ -33,6 +42,10 @@ export const PACT_REACH_M: Readonly<
   [CONVOY]: {
     offer: ABILITY_RULES.convoyReachM,
     holds: ABILITY_RULES.convoyReachM * 2,
+  },
+  [UMBRELLA]: {
+    offer: ABILITY_RULES.umbrellaReachM,
+    holds: ABILITY_RULES.umbrellaReachM * 2,
   },
 };
 
@@ -76,6 +89,8 @@ export function join(
     shipsApartM(ctx.db, shipId, otherShipId) > PACT_REACH_M[kind]!.offer
   )
     throw new SenderError("They are too far away");
+  // One umbrella covers one ship.
+  if (kind === UMBRELLA) leaveAll(ctx, kind, shipId);
   // Nobody follows two leaders.
   for (const old of [...ctx.db.skillPact.by_other.filter(otherShipId)])
     if (old.kind === kind) ctx.db.skillPact.key.delete(old.key);
@@ -160,8 +175,73 @@ export function convoyWaitsMicros(ctx: Context, shipId: string) {
   return longest;
 }
 
+/** Umbrella is always on: a pilot with their defence armed asks the nearest pilot by itself, and
+ * not again for a while. */
+function offerUmbrellas(ctx: Context) {
+  const { db } = ctx,
+    now = ctx.timestamp.microsSinceUnixEpoch,
+    { umbrellaReachM, umbrellaAsksMs, umbrellaRestsMs } = ABILITY_RULES;
+  for (const { shipId, pilotId, attacker } of [...db.shipDefense.iter()]) {
+    if (
+      !pilotId ||
+      !hasTalent(db, pilotId, UMBRELLA) ||
+      flownShip(db, pilotId) !== shipId ||
+      pactsOf(db, UMBRELLA, shipId).length ||
+      (db.abilityWait.key.find(abilityKey(pilotId, UMBRELLA))?.readyMicros ??
+        0n) > now
+    )
+      continue;
+    let nearest: number = umbrellaReachM,
+      friend = "";
+    for (const seat of db.station.iter()) {
+      if (!seat.occupantId || seat.shipId === shipId) continue;
+      const far =
+        seat.shipId === attacker
+          ? Infinity
+          : shipsApartM(db, shipId, seat.shipId);
+      if (far <= nearest) {
+        nearest = far;
+        friend = seat.occupantId;
+      }
+    }
+    if (!friend) continue;
+    showCue(ctx, pilotId, UMBRELLA, umbrellaAsksMs, friend);
+    setWait(ctx, pilotId, UMBRELLA, umbrellaAsksMs + umbrellaRestsMs);
+  }
+}
+/** The guns glow, then fire faster, then are locked, also when the pilot gets up. */
+export function stepOvercharge(ctx: Context) {
+  const { gunOvercharge } = ctx.db,
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  if (!gunOvercharge.count()) return;
+  for (const row of [...gunOvercharge.iter()]) {
+    if (row.untilMicros > now) continue;
+    if (row.phase === "locked") {
+      gunOvercharge.shipId.delete(row.shipId);
+      continue;
+    }
+    const { overGlowMs, overLockMs } = ABILITY_RULES,
+      phase = row.phase === "glow" ? "fast" : "locked",
+      lasts =
+        phase === "fast"
+          ? abilityOf(OVERCHARGE)!.lastsMs - overGlowMs
+          : overLockMs;
+    gunOvercharge.shipId.update({
+      ...row,
+      phase,
+      startedMicros: now,
+      untilMicros: row.untilMicros + BigInt(lasts) * 1000n,
+    });
+    const pilot = ctx.db.station.shipId.find(row.shipId)?.occupantId;
+    if (phase === "locked" && pilot)
+      showCue(ctx, pilot, "guns-locked", overLockMs);
+  }
+}
+
 /** World tick: ships that drifted apart, lost their pilot or have jumped are on their own again. */
 export function stepPacts(ctx: Context) {
+  if ((ctx.timestamp.microsSinceUnixEpoch / 50_000n) % 20n === 0n)
+    offerUmbrellas(ctx);
   if (!ctx.db.skillPact?.count()) return;
   for (const pact of [...ctx.db.skillPact.iter()]) {
     const { shipId, otherShipId, kind } = pact,
@@ -224,25 +304,38 @@ export const shipCueProjection = t.row("VisibleShipCueRow", {
   key: t.string().primaryKey(),
   shipId: t.string(),
   ability: t.string(),
-  /** Break Lock: the ship-local side the kick goes to, 1 or -1. */
+  /** Break Lock: the ship-local side the kick goes to, 1 or -1. Overcharge: what the guns do now. */
   target: t.string(),
   startedMicros: t.u64(),
   untilMicros: t.u64(),
 });
 export function visibleShipCuesView(ctx: ReadContext) {
-  if (!ctx.db.abilityCue?.count()) return [];
+  const anyGuns = !!ctx.db.gunOvercharge?.count();
+  if (!anyGuns && !ctx.db.abilityCue?.count()) return [];
   const me = activeCharacterFor(ctx.db, ctx.sender);
   if (!me) return [];
-  const ships = new Set([...visibleShipIds(ctx), me.shipId]);
-  return [...ships].flatMap((shipId) => {
-    const pilot = ctx.db.station.shipId.find(shipId)?.occupantId;
-    return pilot
-      ? ON_SHIPS.flatMap((ability) => {
-          const cue = ctx.db.abilityCue.key.find(abilityKey(pilot, ability));
-          if (!cue) return [];
-          const { key, target, startedMicros, untilMicros } = cue;
-          return [{ key, shipId, ability, target, startedMicros, untilMicros }];
-        })
-      : [];
+  return [...new Set([...visibleShipIds(ctx), me.shipId])].flatMap((shipId) => {
+    const pilot = ctx.db.station.shipId.find(shipId)?.occupantId,
+      guns = anyGuns && ctx.db.gunOvercharge.shipId.find(shipId),
+      cues = pilot
+        ? ON_SHIPS.flatMap(
+            (id) => ctx.db.abilityCue.key.find(abilityKey(pilot, id)) ?? [],
+          )
+        : [];
+    return [
+      ...cues,
+      ...(guns
+        ? [
+            {
+              ...guns,
+              key: abilityKey(shipId, OVERCHARGE),
+              ability: OVERCHARGE,
+              target: guns.phase,
+            },
+          ]
+        : []),
+    ].map(({ key, ability, target, startedMicros, untilMicros }) => ({
+      ...{ key, shipId, ability, target, startedMicros, untilMicros },
+    }));
   });
 }
