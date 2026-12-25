@@ -29,6 +29,8 @@ export interface TalkHost extends LinkHost {
   closeShop(): void;
   /** The server refused. */
   failed(error: unknown): void;
+  /** Something new is asked: what the last refusal said is no longer true. */
+  asked(): void;
   still(): boolean;
   changed(): void;
   /**
@@ -151,6 +153,7 @@ export function createTalk(host: TalkHost) {
   ) => {
     const connection = host.connection();
     if (!connection?.isActive) return Promise.resolve(false);
+    host.asked();
     return order(connection.reducers).then(
       () => true,
       (error: unknown) => {

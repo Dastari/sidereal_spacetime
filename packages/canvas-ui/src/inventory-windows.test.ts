@@ -282,6 +282,27 @@ function fixture() {
   return { ui, board, state, actions, draw, hit };
 }
 
+test("the bar under the open bag shows a learned skill on its key, not a lock", () => {
+  const { board, state, ui, hit } = fixture();
+  board.open("inventory");
+  board.draw(
+    state,
+    { x: 0, y: 0, w: 1280, h: 800 },
+    "Review",
+    () => {},
+    false,
+    "",
+    undefined,
+    undefined,
+    undefined,
+    [{ id: "brace", slot: 0, readyAt: 0 }],
+  );
+  // Only shown: skills are not used while the bag is open.
+  expect(hit("ability-foot-0")).toMatchObject({ disabled: true });
+  expect(ui.hits.some((h) => h.id === "tool-5")).toBe(false);
+  expect(hit("tool-6").disabled).toBe(true);
+});
+
 test("click picks up without a mutation; context menu equips through authority", () => {
   const { board, draw, hit, ui, actions, state } = fixture();
   board.open("inventory");
@@ -1590,18 +1611,18 @@ test("empty slots filter gear and a locker change invalidates the equip request"
   hit("equip-slot-helmet").action?.();
   paint();
   expect(ui.hits.some((h) => h.id === "gear-equip-gun")).toBe(false);
-  const confirm = hit("gear-equip-helmet").confirmation;
-  expect(confirm?.message).toContain("Storage crate");
-  expect(actions.equipItem).not.toHaveBeenCalled();
+  // Clothes change places without a question; the row names the place.
+  expect(hit("gear-equip-helmet").confirmation).toBeUndefined();
+  const before = hit("gear-equip-helmet").action;
   paint(false);
   expect(hit("gear-equip-helmet").disabled).toBe(true);
   paint(true, true);
   expect(hit("gear-equip-helmet").disabled).toBe(true);
   state.revision = "2";
   paint();
-  confirm?.run();
+  before?.();
   expect(actions.equipItem).not.toHaveBeenCalled();
-  hit("gear-equip-helmet").confirmation?.run();
+  hit("gear-equip-helmet").action?.();
   expect(actions.equipItem).toHaveBeenCalledWith("helmet");
   hit("gear-clear").action?.();
   paint();
@@ -1936,7 +1957,7 @@ test.each([
     const sheet = hit("character-surface").rect;
     expect(close.rect.y + close.rect.h).toBeLessThan(sheet.y + sheet.h);
     expect(hit("gear-equip-body").rect).toEqual(first);
-    expect(hit("gear-equip-boots").confirmation).toBeDefined();
+    expect(hit("gear-equip-boots").action).toBeDefined();
     for (const h of ui.hits.filter(
       (h) => h.id.startsWith("character-page-") || h.id.startsWith("gear-"),
     ))
@@ -2526,6 +2547,73 @@ test("a silencer goes on a gun by dropping it there, and comes off through the m
     actions.fitSilencer.mockClear();
     drag("short");
     expect(actions.fitSilencer).not.toHaveBeenCalled();
+  } finally {
+    setItemPresentationSource(null);
+  }
+});
+
+test("an item above the player's level says so and cannot be put on", () => {
+  const { state, board, draw, actions, hit, ui } = fixture();
+  state.items[1] = {
+    ...state.items[1],
+    id: "boots",
+    definitionId: "wardrobe-epic-ridgeline-boots",
+  };
+  let level = 5;
+  setItemPresentationSource({
+    item: ({ definitionId }) =>
+      INVENTORY_DEFINITIONS.find((d) => d.id === definitionId),
+    weapon: ({ definitionId }) => LAB_WEAPONS[definitionId],
+    roll: ({ id }) =>
+      id === "boots"
+        ? {
+            ...{ quality: "uncommon" as const, itemLevel: 6 },
+            ...{ points: { health: 40, medicine: 10 }, makerName: "" },
+          }
+        : undefined,
+    level: () => level,
+  });
+  try {
+    board.open("inventory");
+    const equip = () => {
+      draw();
+      const { rect, context } = hit("item-inventory-boots");
+      context!({ x: rect.x + 4, y: rect.y + 4, button: 2, shiftKey: false });
+      draw();
+      return hit("equip-item");
+    };
+    expect(equip()).toMatchObject({
+      disabled: true,
+      a11y: { description: "Needs level 6. You are level 5" },
+    });
+    level = 6;
+    equip().action!();
+    expect(actions.equipItem).toHaveBeenCalledExactlyOnceWith("boots");
+
+    // Worn, its bonuses stand in the sheet as the sum of all pieces.
+    state.items[1] = {
+      ...state.items[1],
+      containerId: "",
+      equipmentSlot: "boots",
+    };
+    board.open("character");
+    draw();
+    hit("character-page-1").action?.();
+    const text = vi.spyOn(ui, "text");
+    board.draw(
+      state,
+      { x: 0, y: 0, w: 1280, h: 800 },
+      "Andrea",
+      () => {},
+      false,
+      "",
+      undefined,
+      undefined,
+      { connected: true, location: "On deck" },
+    );
+    const words = text.mock.calls.map(([value]) => value);
+    expect(words).toContain("More from medkits");
+    expect(words).toContain("+5%");
   } finally {
     setItemPresentationSource(null);
   }

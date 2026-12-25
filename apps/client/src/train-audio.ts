@@ -8,6 +8,7 @@ import type {
   BuildStageVisual,
 } from "@sidereal/sim/ship-build-queue";
 
+import { levelProgress } from "@sidereal/sim/progression";
 import { MINING_LIMITS } from "@sidereal/sim/mining";
 import { isFieldRawMaterial } from "@sidereal/content/asteroid-fields";
 import { COMPARTMENT_PRESSURE } from "@sidereal/sim/compartment-pressure";
@@ -17,6 +18,8 @@ export function workReadings(
   shipId?: string,
   stationId?: string,
 ) {
+  const progress = [...db.ownProgress.iter()][0];
+  const research = [...db.ownResearch.iter()][0];
   const beams = [...db.visibleMiningBeams.iter()].filter(
     (b) => b.shipId === shipId,
   );
@@ -27,6 +30,13 @@ export function workReadings(
   );
   return {
     shipId,
+    progress: progress && {
+      characterId: progress.characterId,
+      sequence: progress.gainSequence,
+      ...levelProgress(Number(progress.experience)),
+    },
+    research: research?.kind === "study" ? research : undefined,
+    pirates: [...db.ownPirateNotices.iter()],
     visitor: stationId ? visitorAtDock(db, stationId) : undefined,
     berthed: !!(shipId && db.ownStationBerth.shipId.find(shipId)),
     quests: [...db.ownQuests.iter()],
@@ -104,6 +114,7 @@ export function createWorkSounds(
         s: SceneState;
         aboard: boolean;
         warned?: boolean;
+        waitingForStudy: boolean;
         room?: string;
         build: ReturnType<typeof build>;
       }
@@ -127,7 +138,35 @@ export function createWorkSounds(
         ? room
         : undefined;
     const now = aboard ? build(s, w) : undefined;
-    last = { s, w, room, aboard, build: now };
+    const progress =
+      w.progress?.characterId === s.selfCharacterId ? w.progress : undefined;
+    if (progress && progress.step && progress.into >= progress.step * 0.75)
+      soon.push("builder-finished");
+    // The desk displays this deadline. It grants nothing until collection.
+    const study =
+      w.research?.characterId === s.selfCharacterId ? w.research : undefined;
+    const sameStudy =
+      study &&
+      prev?.w.research?.characterId === study.characterId &&
+      prev.w.research.startedMicros === study.startedMicros &&
+      prev.w.research.readyMicros === study.readyMicros &&
+      prev.w.research.targetId === study.targetId;
+    const waitingForStudy =
+      !!study &&
+      (!sameStudy || prev.waitingForStudy) &&
+      Number(study.readyMicros / 1000n) > Date.now();
+    if (waitingForStudy) soon.push("console");
+    if (
+      aboard &&
+      w.pirates.some(
+        (p) =>
+          p.stage === "warning" ||
+          p.stage === "attack" ||
+          p.stage === "leaving",
+      )
+    )
+      soon.push("confirm");
+    last = { s, w, room, aboard, build: now, waitingForStudy };
     if (s.stationWays) soon.push("quest-accept");
     if (s.stationWays && !s.eva && w.visitor?.phase === "docked")
       soon.push("departure");
@@ -153,6 +192,32 @@ export function createWorkSounds(
     if (!prev || prev.s.selfCharacterId !== s.selfCharacterId) return result;
     const old = prev.w;
     if (
+      progress &&
+      old.progress?.characterId === progress.characterId &&
+      progress.sequence > old.progress.sequence &&
+      progress.level > old.progress.level
+    )
+      play("builder-finished", 0.57);
+    if (sameStudy && prev.waitingForStudy && !waitingForStudy)
+      play("console", 0.59);
+    if (
+      aboard &&
+      prev.aboard &&
+      old.shipId === w.shipId &&
+      w.pirates.some((p) => {
+        if (p.stage !== "beaten") return false;
+        return old.pirates.some(
+          (prior) =>
+            prior.shipId === p.shipId &&
+            prior.stageMicros < p.stageMicros &&
+            (prior.stage === "attack" ||
+              prior.stage === "warning" ||
+              prior.stage === "leaving"),
+        );
+      })
+    )
+      play("confirm", 0.68);
+    if (
       s.stationWays &&
       prev.s.stationWays &&
       !s.eva &&
@@ -165,8 +230,12 @@ export function createWorkSounds(
       play("departure", 0.44);
     for (const q of w.quests) {
       const prior = old.quests.find((x) => x.questId === q.questId);
-      if (q.state === "done" && prior?.state !== "active") continue;
-      if (!prior) {
+      if (
+        q.state === "failed" ||
+        (q.state === "done" && prior?.state !== "active")
+      )
+        continue;
+      if (!prior || (q.state === "active" && prior.state === "failed")) {
         play("quest-accept", 0.58);
         break;
       }

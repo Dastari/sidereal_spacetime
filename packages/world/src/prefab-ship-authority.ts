@@ -283,6 +283,7 @@ export function installPrefabShip(
             ctx.db,
             system.id,
             model.hull.radius + model.hull.halfLength,
+            owner,
           ),
           serverTick,
         }

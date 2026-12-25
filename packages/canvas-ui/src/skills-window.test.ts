@@ -95,12 +95,25 @@ test("a learned skill offers its mastery, and its key can be chosen", () => {
     ],
   });
   Object.assign(actions, { readyAbility });
-  // Not every mastery works yet, and one that does not says so.
-  expect(read()).toContain("Not in the game yet");
+  read();
   kit.click("learn-slow-dose+");
   expect(actions.learnTalent).toHaveBeenCalledExactlyOnceWith("slow-dose+");
   kit.click("ability-key-brace-2");
   expect(readyAbility).toHaveBeenCalledExactlyOnceWith("brace", 2);
+  // The key it lies on is lit, not greyed out like one that cannot be chosen.
+  const chosen = kit.find("ability-key-brace-0");
+  expect(chosen.disabled).toBeFalsy();
+  chosen.action?.();
+  expect(readyAbility).toHaveBeenCalledOnce();
+});
+
+test("says which skill comes first while there are points for it", () => {
+  const { scrollThrough, view } = mount(fresh);
+  expect(scrollThrough().words).toContain("Learn Brace first.");
+  view.state = { ...fresh, owned: ["brace"] };
+  const { words } = scrollThrough();
+  expect(words).not.toContain("Learn Brace first.");
+  expect(words).toContain("Level 2 brings the next one");
 });
 
 test("without points nothing more can be learned, and taking back asks first", () => {

@@ -1,6 +1,8 @@
 import type { StationRepair } from "@sidereal/canvas-ui/station-repair";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import type { DbConnection } from "@sidereal/net";
+import { activeCharacter } from "./character-roster";
+import { gameAudio } from "./game-audio";
 import { createOperationId } from "./operation-id";
 
 const nameOf = (id: string) => inventoryDefinition(id).name.toLowerCase();
@@ -32,9 +34,21 @@ export async function buyStationRepair(
 ): Promise<void> {
   const offer = stationRepairOffer(connection.db, shipId);
   if (!offer) throw Error("The station has nothing to repair here");
+  const buyer = activeCharacter(connection.db);
+  gameAudio.prepare("buy");
   await connection.reducers.buyShipRepair({
     ...{ shipId, stationId: offer.stationId },
     mostCredits: credits ?? offer.credits,
     operationId: createOperationId(),
   });
+  // The accepted order starts a queue. The repair crew already sounds its
+  // own work and completion, so acknowledge only the purchase here.
+  const current = connection.isActive && activeCharacter(connection.db);
+  if (
+    current &&
+    current.connected &&
+    current.id === buyer?.id &&
+    current.shipId === shipId
+  )
+    gameAudio.play("buy", 0.6);
 }
