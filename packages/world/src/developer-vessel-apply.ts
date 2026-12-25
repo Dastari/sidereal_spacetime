@@ -16,6 +16,7 @@ import {
   type InferSchema,
   type ReducerCtx,
 } from "spacetimedb/server";
+import { settleBuiltJumpDrive } from "./jump-drive-parts";
 import type world from "./index";
 import type { ConstructionDocument } from "@sidereal/content/construction";
 import {
@@ -32,6 +33,7 @@ import {
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { goodsInBay } from "@sidereal/sim/repair-drones";
 import {
   CARGO_STANDING_OFFSET_M,
   cargoContainerSpec,
@@ -944,6 +946,32 @@ export function applyPublishedShipDesign(
     }
   }
 
+  const partAt = (doc: ShipPrefabDocumentV1, mountId: string) =>
+      doc.mounts.find((m) => `mount:${m.id}` === mountId)?.component,
+    bays = [...db.shipRepairBay.by_ship.filter(shipId)],
+    keptBays = bays.filter(
+      ({ mountId }) => partAt(before, mountId) === partAt(after, mountId),
+    );
+  for (const bay of bays) {
+    const goods = Object.entries(goodsInBay(JSON.parse(bay.stateJson)));
+    if (goods.length && !keptBays.includes(bay))
+      args.warnings.push(
+        `Removes what is in a drone bay (Undo restores it): ${goods.map(([id, n]) => `${labelForItem(id)} ×${n}`).join(", ")}`,
+      );
+  }
+  if ([...db.shipServiceRoute.by_ship.filter(shipId)].length)
+    args.warnings.push(
+      "Pipes and cables lie as the new design has them afterwards. What was laid aboard goes (Undo restores it)",
+    );
+  for (const { socketedItemId } of db.shipMountSlot.by_ship.filter(shipId)) {
+    const part =
+      socketedItemId && db.inventoryItem.id.find(socketedItemId)?.definitionId;
+    if (part)
+      args.warnings.push(
+        `Removes ${labelForItem(part)} from its mount frame (Undo restores it)`,
+      );
+  }
+
   const placementKey = unplaced
     .map((u) => `${u.key}=${placements?.[u.key] ?? ""}`)
     .sort();
@@ -993,6 +1021,9 @@ export function applyPublishedShipDesign(
   const survivingPropellant = tanksOf(db, shipId).filter((p) =>
     survivingDeviceIds.has(p.id),
   );
+
+  const covers = [...db.shipCover.by_ship.filter(shipId)],
+    jumpDriveRow = db.shipJumpDrive.shipId.find(shipId);
 
   const snap = shipRows(ctx, shipId, captain?.id);
   const rowsByTable = snap.rows;
@@ -1068,6 +1099,10 @@ export function applyPublishedShipDesign(
     })),
   );
 
+  for (const row of keptBays) db.shipRepairBay.insert(row);
+  for (const row of covers) db.shipCover.insert(row);
+  if (jumpDriveRow) db.shipJumpDrive.insert(jumpDriveRow);
+
   // Rebuild ship via existing trusted installPrefabShip authority path.
   installPrefabShip(
     ctx,
@@ -1093,6 +1128,8 @@ export function applyPublishedShipDesign(
       unowned: !captain,
     },
   );
+
+  settleBuiltJumpDrive(ctx, shipId, before, after);
 
   const rebuiltShip = db.ship.id.find(shipId)!;
   if (rebuiltShip.revision <= oldShipRevision) {

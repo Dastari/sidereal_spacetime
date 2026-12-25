@@ -19,6 +19,7 @@ import {
   SHIP_MATERIAL_PRICE,
   SHIP_MATERIALS_REVISION,
 } from "@sidereal/content/ship-materials";
+import { REPAIR_RECIPES } from "@sidereal/content/industry-core";
 import { isQuantumTankPart } from "@sidereal/content/jump-parts";
 import { shipPart } from "@sidereal/content/ship-part-items";
 import { prefabById } from "@sidereal/content/prefabs";
@@ -32,6 +33,7 @@ import {
   cargoContainerSpec,
   cargoFootprintForRotation,
 } from "@sidereal/sim/cargo-containers";
+import { goodsInBay } from "@sidereal/sim/repair-drones";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import { constructionHash } from "@sidereal/sim/construction-transactions";
 import {
@@ -51,6 +53,7 @@ import {
   shipLeftovers,
   type ShipContents,
 } from "@sidereal/sim/ship-build-contents";
+import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import {
   quoteShipOrder,
   SHIP_BUILD_SHOP_ID,
@@ -732,6 +735,12 @@ export function contentsOf({ db }: Context, shipId: string): ShipContents {
     if (energyJ) add(piece, { chargeKwh: energyJ / 3_600_000 });
     if (fuelL) add(piece, { fuelL });
   }
+  for (const { mountId, stateJson } of db.shipRepairBay?.by_ship.filter(
+    shipId,
+  ) ?? [])
+    add(mountId.slice("mount:".length), {
+      goods: goodsInBay(JSON.parse(stateJson)),
+    });
   const quantumL = db.shipJumpDrive?.shipId.find(shipId)?.fuelL,
     tank =
       quantumL &&
@@ -744,6 +753,30 @@ export function contentsOf({ db }: Context, shipId: string): ShipContents {
 
 /** New guns come without a shot in them, one that only got another place or name keeps its own, and
  * nothing stays of the ones that are gone. */
+/** What was made in the drone bays of a ship. No shop buys it at the full price (#1081). */
+export const madeAboard = (goods: Readonly<Record<string, number>>) =>
+  Object.keys(goods).filter((id) => id in REPAIR_RECIPES);
+/** What came out of a ship waits at the Freight exchange, however much it is. */
+export function keepFromShip(
+  ctx: Context,
+  actor: Actor,
+  stationId: string,
+  goods: Readonly<Record<string, number>>,
+  crafted: readonly string[] = madeAboard(goods),
+) {
+  for (const [definitionId, quantity] of Object.entries(goods))
+    if (quantity > 0)
+      keepFreight(
+        ctx,
+        actor,
+        stationId,
+        definitionId,
+        COMMON,
+        quantity,
+        Infinity,
+        crafted.includes(definitionId) ? CRAFTED_ITEM_SOURCE : undefined,
+      );
+}
 export function settleGuns(
   ctx: Context,
   shipId: string,
@@ -890,16 +923,7 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
   settleStorage(ctx, berthed, storage);
   settleGuns(ctx, shipId, order, catalog);
   back = ownersPart(ctx, shipId, back);
-  for (const [definitionId, quantity] of Object.entries(back))
-    keepFreight(
-      ctx,
-      actor,
-      stationId,
-      definitionId,
-      COMMON,
-      quantity,
-      Infinity,
-    );
+  keepFromShip(ctx, actor, stationId, back);
 
   db.shipBuild.insert({
     id: shipBuildId(shipId, revision),
@@ -1047,17 +1071,8 @@ export function upgradeChangedShip(
   const built = rebuild(ctx, actor, berthed, after, revision);
   settleStorage(ctx, berthed, storage);
   settleGuns(ctx, shipId, order, catalog);
-  // Guns and magazines that the newer design leaves out had rounds in them.
-  for (const [definitionId, quantity] of Object.entries(rounds))
-    keepFreight(
-      ctx,
-      actor,
-      stationId,
-      definitionId,
-      COMMON,
-      quantity,
-      Infinity,
-    );
+  // Guns, magazines and drone bays that the newer design leaves out had something in them.
+  keepFromShip(ctx, actor, stationId, rounds);
 
   db.shipBuild.insert({
     id: shipBuildId(shipId, revision),
