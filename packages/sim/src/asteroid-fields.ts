@@ -733,11 +733,9 @@ export function fieldRocksInCell(
     const prob = Math.min(1, acceptScale * weight);
     if (!(prob > 0) || rng() >= prob) continue;
 
-    const radius = sampleRockRadius(
-      field.minRadius,
-      field.maxRadius,
-      distribution,
-      rng,
+    const radius = Math.min(
+      CARVING.maxRadiusM,
+      sampleRockRadius(field.minRadius, field.maxRadius, distribution, rng),
     );
     if (isMassive(radius)) {
       // Lies in the plane of the ships, which carve it, and so far inside its cell that no rock of the
@@ -745,7 +743,7 @@ export function fieldRocksInCell(
       const room = Math.min(W / 2, radius + CARVING.minRadiusM);
       x = Math.max(cellMinX + room, Math.min(cellMaxX - room, x));
       y = Math.max(cellMinY + room, Math.min(cellMaxY - room, y));
-      height = origin.height;
+      height = 0;
     }
     // Keep rocks separated so they never overlap inside the cell.
     let overlaps = false;

@@ -34,6 +34,7 @@ import {
   veinAppearanceForMaterial,
   type MiningLaserMount,
 } from "@sidereal/sim/mining";
+import { contactOutline } from "@sidereal/sim/collision";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import type world from "./index";
@@ -282,14 +283,19 @@ function aimLaser(
     );
   }
   let to = aim ?? { x: frame.x, y: frame.y };
-  const wide =
-    (shipPrefabBinding(ctx.db, pose.shipId)?.eva?.radiusM ??
-      MINING_LIMITS.defaultShipRadiusM) + CARVING.roomM;
+  // From the middle of the ship and as wide as it is across its nose: it flies in after its laser.
+  const hull = shipPrefabBinding(ctx.db, pose.shipId)?.eva,
+    outline = hull && contactOutline(hull),
+    wide =
+      CARVING.roomM +
+      (outline
+        ? Math.abs(outline.x) + outline.halfX
+        : (hull?.radiusM ?? MINING_LIMITS.defaultShipRadiusM));
   // At the end of its way it goes on where the ship points.
-  if (Math.hypot(to.x - x, to.y - y) < wide)
+  if (Math.hypot(to.x - pose.x, to.y - pose.y) < 2 * wide)
     to = {
-      x: x - Math.sin(pose.heading) * laser.rangeM,
-      y: y + Math.cos(pose.heading) * laser.rangeM,
+      x: pose.x - Math.sin(pose.heading) * laser.rangeM,
+      y: pose.y + Math.cos(pose.heading) * laser.rangeM,
     };
   const taken = new Set<number>();
   for (const other of ctx.db.shipMiningBeam.by_rock.filter(rock.id))
@@ -297,7 +303,7 @@ function aimLaser(
   const cell = nextCell(
     left,
     grid.n,
-    inFrame({ x, y }),
+    inFrame(pose),
     inFrame(to),
     Math.min(CARVING.widestWayM, wide) / frame.radius,
     laser.rangeM / frame.radius,

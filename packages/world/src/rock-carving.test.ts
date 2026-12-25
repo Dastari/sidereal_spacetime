@@ -14,7 +14,7 @@ import { held, miner } from "./mining-test-field";
 
 const massive = () =>
   miner({
-    ...{ minRadius: 45, maxRadius: 45, density: 5, depth: 300 },
+    ...{ minRadius: 45, maxRadius: 45, density: 5, depth: 300, height: -8 },
     materials: (["iron-ore", "water-ice"] as const).map((materialId) => ({
       materialId,
       chancePct: 100,

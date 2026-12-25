@@ -4480,6 +4480,23 @@ async function buildWorld(
       }
       return;
     },
+    /** The point under the pointer in the plane that the ships fly in, in world metres. */
+    spaceAtPointer(): { x: number; y: number } | undefined {
+      if (!pointerClient || focusedBodyId) return;
+      const rect = canvas.getBoundingClientRect(),
+        { origin, direction } = scene.createPickingRay(
+          pointerClient.x - rect.left,
+          pointerClient.y - rect.top,
+          Matrix.Identity(),
+          camera,
+        ),
+        far = -origin.y / direction.y;
+      if (!(far > 0) || !Number.isFinite(far)) return;
+      return {
+        x: displayed.x + origin.x + direction.x * far,
+        y: displayed.y - origin.z - direction.z * far,
+      };
+    },
     /** What the beam reaches, on the screen or beyond its edge. */
     salvageGuidance() {
       const reachM = state.salvageReachM;

@@ -37,6 +37,7 @@ import CancelShipJumpDriveReducer from "../cancel_ship_jump_drive_reducer";
 import CancelShipTransitReducer from "../cancel_ship_transit_reducer";
 import CancelStationBerthReducer from "../cancel_station_berth_reducer";
 import CaptureConstructionBlueprintReducer from "../capture_construction_blueprint_reducer";
+import CarveRockReducer from "../carve_rock_reducer";
 import ChangeFactoryOrderReducer from "../change_factory_order_reducer";
 import ChangeShipReducer from "../change_ship_reducer";
 import ChooseDialogueReducer from "../choose_dialogue_reducer";
@@ -293,6 +294,7 @@ export type CancelShipJumpDriveParams = __Infer<typeof CancelShipJumpDriveReduce
 export type CancelShipTransitParams = __Infer<typeof CancelShipTransitReducer>;
 export type CancelStationBerthParams = __Infer<typeof CancelStationBerthReducer>;
 export type CaptureConstructionBlueprintParams = __Infer<typeof CaptureConstructionBlueprintReducer>;
+export type CarveRockParams = __Infer<typeof CarveRockReducer>;
 export type ChangeFactoryOrderParams = __Infer<typeof ChangeFactoryOrderReducer>;
 export type ChangeShipParams = __Infer<typeof ChangeShipReducer>;
 export type ChooseDialogueParams = __Infer<typeof ChooseDialogueReducer>;

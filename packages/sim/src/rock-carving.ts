@@ -11,6 +11,7 @@ import {
   ASTEROID_MINERALS,
   beside,
   rockColumns,
+  rockHash,
   rockNoise,
   type AsteroidMineral,
 } from "./rock-shape";
@@ -19,6 +20,8 @@ import type { P2 } from "./eva";
 export const CARVING = {
   /** From this radius on a rock is carved. */
   minRadiusM: 30,
+  /** A rock is seen as soon as its middle is within 400 m, and it lies in one cell of space. */
+  maxRadiusM: 150,
   /** Width of a cell. */
   cellM: 2.5,
   /** A piece that came loose and is no larger than this breaks like any other rock. */
@@ -176,8 +179,9 @@ export function cellSeconds(rateKgPerS: number, depth: number, kg: number) {
 
 /**
  * The next cell that a laser takes on its way from `from` through `aim` (frame of the rock, whose radius
- * is 1): the nearest one along the line within half a way's width. So a laser that is held on one point
- * drives a tunnel that the ship fits through. -1 when nothing is left within `reach`.
+ * is 1): the nearest one along the line within half a way's width, and here and there one more beside it,
+ * so that no wall is as straight as a ruler. A laser that is held on one point drives a tunnel that the
+ * ship fits through. -1 when nothing is left within `reach`.
  */
 export function nextCell(
   left: Uint8Array,
@@ -200,7 +204,12 @@ export function nextCell(
       y = ((Math.floor(k / n) + 0.5) * 2) / n - 1 - from.y,
       along = (x * dx + y * dy) / far,
       across = Math.abs(y * dx - x * dy) / far;
-    if (along < 0 || along > reach || across > halfWay) continue;
+    if (
+      along < 0 ||
+      along > reach ||
+      across > halfWay + (3.2 / n) * rockHash(17, k, n)
+    )
+      continue;
     // The middle goes first, so that the head of the tunnel is round.
     const cost = along + 0.4 * across;
     if (cost < least) [best, least] = [k, cost];

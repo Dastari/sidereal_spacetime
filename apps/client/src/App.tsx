@@ -3430,6 +3430,7 @@ export default function App({
             rocks: [...c.db.nearbyFieldAsteroids.iter()],
             veins: [...(c.db.nearbyFieldRockVeins?.iter() ?? [])],
             beams: [...(c.db.visibleMiningBeams?.iter() ?? [])],
+            shapes: [...(c.db.nearbyRockShapes?.iter() ?? [])],
           }),
         ];
     }
@@ -4276,7 +4277,7 @@ export default function App({
     const target = tip.object.id;
     // A window opens or the player goes elsewhere: the thing is done with.
     if (
-      !/^(object|button|door|lift|place|mine-start|mine-stop|mine-find)$/.test(
+      !/^(object|button|door|lift|place|mine-start|carve|mine-stop|mine-find)$/.test(
         command.kind,
       )
     )
@@ -4358,6 +4359,24 @@ export default function App({
             rockId: command.rockId,
           }),
         );
+      case "carve": {
+        const rock = [...current.db.nearbyFieldAsteroids.iter()].find(
+            ({ id }) => id === command.rockId,
+          ),
+          at = view.current?.spaceAtPointer();
+        if (!rock) return;
+        // The key also answers for a rock that was clicked before: then to its middle.
+        const { x, y } =
+          at && Math.hypot(at.x - rock.x, at.y - rock.y) < rock.radius * 1.1
+            ? at
+            : rock;
+        return void perform(() =>
+          current.reducers.carveRock({
+            ...{ shipId: live.current.ship!.id, rockId: rock.id },
+            ...{ x, y },
+          }),
+        );
+      }
       case "mine-stop":
         return void perform(() =>
           current.reducers.stopMiningRock({
