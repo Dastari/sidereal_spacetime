@@ -4342,6 +4342,7 @@ async function buildWorld(
             next.documentJson,
             next.furnishingsJson,
             () => new Promise((done) => setTimeout(done)),
+            deckLight.cover,
           )
           .catch((error) => {
             // The player has left this ship meanwhile.
