@@ -20,8 +20,16 @@ const COLOURS = ["deep", "body", "core", "corona"] as const;
 
 /** The middle of the star is at zero and its radius is one, for every part. */
 const own = /* glsl */ `
-uniform vec3 eye;uniform float time;uniform float wild;
-uniform vec3 deep;uniform vec3 body;uniform vec3 core;uniform vec3 corona;
+uniform vec3 eye;
+uniform float time;
+uniform float wild;
+/** Its own place in the noise, and its character: cells, fire, rays. */
+uniform vec3 face;
+uniform vec3 kind;
+uniform vec3 deep;
+uniform vec3 body;
+uniform vec3 core;
+uniform vec3 corona;
 `;
 const surfaceShared = /* glsl */ `
 uniform vec4 spots[${SPOTS}];
@@ -40,13 +48,15 @@ float cool(vec3 p){
 const surfaceVertex = /* glsl */ `
 precision highp float;
 attribute vec3 position;attribute vec3 normal;attribute vec2 uv;
-uniform mat4 world;uniform mat4 viewProjection;uniform float plates;
+uniform mat4 world;
+uniform mat4 viewProjection;
+uniform float plates;
 varying vec3 vP;varying vec3 vRel;varying vec4 vPlate;
 ${own}${noise}${surfaceShared}
 void main(){
  // One value for the whole plate: it swells up, bright, and sinks back.
  float h=uv.y,swell=.5+.5*sin(time*(.35+h*.75)+h*41.);
- float wave=noise3(normal*6.+vec3(time*.07,h,-time*.05));
+ float wave=noise3(normal*6.*kind.x+face+vec3(time*.07,h,-time*.05));
  float heat=clamp(wave*.85+swell*.42-.18,0.,1.);
  float dark=cool(normalize(normal+(h-.5)*.02));
  float lift=plates*(.004+.03*heat*(1.-dark)-.012*dark)*step(uv.x,.9)-.006*plates*step(.9,uv.x);
@@ -63,13 +73,14 @@ ${own}${noise}${surfaceShared}
 void main(){
  vec3 p=normalize(vP);
  // Slow rivers that carry everything along.
- vec3 w=vec3(noise3(p*2.3+time*.021),noise3(p*2.3+7.3-time*.017),noise3(p*2.3+13.9+time*.013))-.5;
- vec3 q=p+w*.34;
+ vec3 f=p*2.3+face;
+ vec3 w=vec3(noise3(f+time*.021),noise3(f+7.3-time*.017),noise3(f+13.9+time*.013))-.5;
+ vec3 q=(p+w*.34)*kind.x+face;
  float px=length(fwidth(p));
  float broad=noise3(q*6.+vec3(time*.05,0.,-time*.04));
  // Cells of cells: bright middles with thin dark borders.
  float cell=noise3(q*21.+vec3(0.,time*.13,time*.09));
- float grain=mix(.5,noise3(q*62.-vec3(time*.2,0.,time*.23)),1.-smoothstep(.006,.016,px));
+ float grain=mix(.5,noise3(q*62.-vec3(time*.2,0.,time*.23)),1.-smoothstep(.006,.016,px*kind.x));
  float heat=broad*.62+cell*.38;
  heat=mix(heat,vPlate.y*.6+broad*.4,plates*.72)+(grain-.5)*.24;
  // Thin veins of the hottest matter.
@@ -78,23 +89,24 @@ void main(){
  float vein2=1.-abs(noise3(q*11.3+4.1+time*.04)*2.-1.);
  vein+=pow(clamp(vein2,0.,1.),12.)*.5*smoothstep(.4,.7,broad);
  // The border of a spot is frayed by the cells.
- float dark=mix(cool(normalize(p+(cell-.5)*.05+w*.03)),vPlate.z,plates*.5);
+ float dark=mix(cool(normalize(p+(cell-.5)*.075+(grain-.5)*.03+w*.05)),vPlate.z,plates*.2);
  float hot=clamp((heat-.5)*2.1+.5,0.,1.);
  vec3 c=mix(deep,body,smoothstep(.02,.52,hot));
- c=mix(c,core,smoothstep(.62,1.05,hot)*.75);
+ c=mix(c,core,smoothstep(.72,1.1,hot)*.7);
  c+=core*vein*(1.-dark)*.55;
  // The seams between the plates glow where it is hot and are dark where it is not.
  float seam=smoothstep(.8,1.,vPlate.x)*plates;
  c=mix(c,mix(deep,core*1.05,smoothstep(.38,.72,hot+vein*.4)),seam*.62*(1.-dark));
  // A bright, restless ring round each spot.
  float ring=smoothstep(.02,.3,dark)*(1.-smoothstep(.3,.62,dark));
- c=mix(c,deep*.55,smoothstep(.3,.62,dark));
- c=mix(c,deep*.09,smoothstep(.72,1.,dark));
+ // A ragged half shade of threads, and a dark middle that still glows a little.
+ c=mix(c,deep*(.62+.75*grain),smoothstep(.12,.55,dark));
+ c=mix(c,deep*(.22+.2*cell),smoothstep(.55,1.,dark));
  c+=core*ring*.3*(.4+cell);
  float mu=clamp(dot(normalize(eye-vRel),normalize(vRel)),0.,1.);
  // Darker and redder towards the edge, which makes a ball of it, then a thin burning line.
- c*=mix(mix(corona,vec3(1.),.12)*.62,vec3(1.),smoothstep(0.,.75,mu));
- c+=mix(corona,core,.35)*pow(1.-mu,5.)*.85;
+ c*=mix(mix(corona,vec3(1.),.2)*.8,vec3(1.),smoothstep(0.,.62,mu));
+ c+=mix(corona,core,.45)*pow(1.-mu,3.5)*1.05;
  gl_FragColor=vec4(c,1.);
 }`;
 
@@ -102,10 +114,10 @@ const coronaFragment = /* glsl */ `
 precision highp float;varying vec3 vRel;
 ${own}${noise}${nearest}
 /** Matter that streams away from the edge without ever stretching: two turns of it, one fading in. */
-float stream(vec3 dir,float b,float k,float v){
- float t=time*v,a=fract(t),c=fract(t+.5);
- float one=noise3(dir*k*(1.+(b-1.)*.7)*(1.3-a*.42)+floor(t)*3.7);
- float two=noise3(dir*k*(1.+(b-1.)*.7)*(1.3-c*.42)+floor(t+.5)*3.7+9.);
+float stream(vec3 dir,float b,float k,float v,float along){
+ float t=time*v,a=fract(t),c=fract(t+.5),wide=k*(1.+(b-1.)*along);
+ float one=noise3(dir*wide*(1.3-a*.42)+face+floor(t)*3.7);
+ float two=noise3(dir*wide*(1.3-c*.42)+face+floor(t+.5)*3.7+9.);
  return mix(one,two,abs(a*2.-1.));
 }
 void main(){
@@ -113,27 +125,28 @@ void main(){
  float b=n.w,h=b-1.;
  if(b>${CORONA_REACH.toFixed(1)}||h<-.05)discard;
  vec3 dir=n.xyz;h=max(h,0.);
- float slow=noise3(dir*3.1+time*.025),fine=noise3(dir*8.5-time*.04);
- // Tongues of fire: some places burn high, most of them low.
- float high=.035+(.05+.26*pow(slow,3.)*2.2)*(.35+.65*wild);
- float lick=stream(dir,b,17.,.42),lash=stream(dir,b,41.,.7);
- float body_=lick*.65+lash*.35;
- float tongue=smoothstep(.0,.24,body_-.16-.52*h/high)*(1.-smoothstep(high*.5,high*1.9,h));
- // Long soft rays.
+ float slow=noise3(dir*3.1+face+time*.025),fine=noise3(dir*8.5+face-time*.04);
+ // A sea of fire: yellow at the edge, the colour of the star in the middle, deep and dark at its tips.
+ float high=(.14+(.1+.42*slow)*(.45+.55*wild))*kind.y,e=h/high;
+ float broad=stream(dir,b,7.,.22,.5),lick=stream(dir,b,17.,.42,.45),lash=stream(dir,b,56.,.8,.3);
+ float fire=broad*.4+lick*.34+lash*.26;
+ float flame=smoothstep(-.12,.3,fire+.18-.52*e)*(1.-smoothstep(.9,1.75,e));
+ float glow=(.45+1.05*smoothstep(.25,.75,fire))*(1.-.36*min(e,1.4));
+ float hot=clamp(1.-e*1.25+(lick-.5)*.9,0.,1.);
+ vec3 c=mix(corona*corona*vec3(.95,.8,.8),corona,smoothstep(0.,.45,hot));
+ c=mix(c,core,smoothstep(.62,1.05,hot)*.85)*flame*glow*1.1;
+ // Long soft rays and a halo behind it, and the burning line of the edge.
  float ray=slow*.55+fine*.45;
- float rays=exp(-h*(4.6-3.*ray))*ray*ray*1.05;
- float halo=exp(-h*8.)*.34;
- float line=exp(-h*46.);
- float end=1.-smoothstep(1.55,${CORONA_REACH.toFixed(1)},b);
- vec3 c=corona*(rays*.62+halo+tongue*1.15)*end;
- c+=core*(line*.8+tongue*tongue*exp(-h/high*1.6)*.75)*end;
- gl_FragColor=vec4(c,1.);
+ c+=corona*(exp(-h*(4.6-3.*ray))*ray*ray*.55*kind.z+exp(-h*3.6)*.34)*(1.-flame*.6);
+ c+=core*exp(-h*30.)*.7;
+ gl_FragColor=vec4(c*(1.-smoothstep(1.7,${CORONA_REACH.toFixed(1)},b)),1.);
 }`;
 
 const arcVertex = /* glsl */ `
 precision highp float;
 attribute vec3 position;attribute vec3 normal;attribute vec2 uv;attribute vec2 uv2;
-uniform mat4 world;uniform mat4 viewProjection;
+uniform mat4 world;
+uniform mat4 viewProjection;
 varying vec4 vArc;varying float vLife;
 ${own}${noise}
 void main(){
@@ -284,7 +297,10 @@ export function createSun(
 ): StarPart {
   const root = new TransformNode(`${name}:turns`, scene),
     spots = starSpots(options.seed).flat(),
-    spotData = new Float32Array(SPOTS * 4);
+    spotData = new Float32Array(SPOTS * 4),
+    own_ = look.own,
+    roll = dice(options.seed + 5),
+    face = new Vector3(roll() * 60, roll() * 60, roll() * 60);
   root.rotation.z = 0.22;
   const uniforms = [
     "world",
@@ -292,6 +308,8 @@ export function createSun(
     "eye",
     "time",
     "wild",
+    "face",
+    "kind",
     ...COLOURS,
   ];
   const material = (
@@ -312,6 +330,8 @@ export function createSun(
     );
     for (const c of COLOURS) made.setVector3(c, Vector3.FromArray(look[c]));
     made.setFloat("wild", look.wild);
+    made.setVector3("face", face);
+    made.setVector3("kind", new Vector3(own_.cells, own_.fire, own_.rays));
     if (more.adds) {
       made.alphaMode = Constants.ALPHA_ADD;
       made.disableDepthWrite = true;
@@ -370,7 +390,12 @@ export function createSun(
       spots.forEach(({ at, size }, i) => {
         const life = 0.8 + 0.2 * Math.sin(time * 0.05 + i * 1.9);
         spotData.set(
-          [at.x, at.y, at.z, size * life * Math.min(1, look.wild * 1.6)],
+          [
+            at.x,
+            at.y,
+            at.z,
+            size * life * own_.spots * Math.min(1, look.wild * 1.6),
+          ],
           i * 4,
         );
       });

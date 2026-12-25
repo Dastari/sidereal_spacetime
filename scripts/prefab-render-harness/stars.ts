@@ -16,6 +16,8 @@ import {
   createSpaceEnvironment,
   type SpaceBodyState,
 } from "../../packages/render/src/environment";
+import { createStarRuntime } from "../../packages/render/src/environment/stellar-runtime";
+import { STAR_KINDS, starLook } from "../../packages/content/src/stars";
 import { createConstructionLighting } from "../../packages/render/src/construction-instance";
 
 const params = new URLSearchParams(location.search),
@@ -90,11 +92,70 @@ export interface Look {
   others?: SpaceBodyState[];
   star?: object;
 }
+/** Of the picture on the map: from the middle to its edge, in radii. A sun as large as the old ones
+ * (`portraitRadiusFraction`), the others so that their sign fits. */
+const FRAME = { sun: 2.3, "black-hole": 3.9, neutron: 7, pulsar: 15 };
+async function portrait(appearance: string) {
+  const { sort } = starLook(appearance)!,
+    size = 384,
+    alone = new Scene(engine),
+    eye = new ArcRotateCamera("portrait", 1.2, 1.1, 60, Vector3.Zero(), alone);
+  alone.useRightHandedSystem = true;
+  alone.clearColor = new Color4(0, 0, 0, 1);
+  eye.mode = ArcRotateCamera.ORTHOGRAPHIC_CAMERA;
+  const f = FRAME[sort];
+  [eye.orthoLeft, eye.orthoRight, eye.orthoBottom, eye.orthoTop] = [
+    -f,
+    f,
+    -f,
+    f,
+  ];
+  engine.setSize(size, size);
+  const star = await createStarRuntime(alone, {
+    ...{ bodyId: "portrait", appearance, radius: 1, seed: 3901 },
+    signal: new AbortController().signal,
+  });
+  star.root.setEnabled(true);
+  await alone.whenReadyAsync();
+  for (let i = 0; i < 4; i++) {
+    star.update(7.4, eye.globalPosition, size / f / 2);
+    engine.beginFrame();
+    alone.render();
+    engine.endFrame();
+  }
+  const to = document.createElement("canvas"),
+    half = size / 2,
+    c = to.getContext("2d")!;
+  to.width = to.height = half;
+  c.drawImage(canvas, 0, 0, half, half);
+  const picture = c.getImageData(0, 0, half, half),
+    { data } = picture;
+  // Light on black is light on anything; only the ball itself hides what is behind it.
+  for (let i = 0; i < data.length; i += 4) {
+    const x = ((i / 4) % half) + 0.5 - half / 2,
+      y = Math.floor(i / 4 / half) + 0.5 - half / 2,
+      from = (Math.hypot(x, y) * f * 2) / half,
+      ball = Math.min(1, Math.max(0, (1.02 - from) * (half / f / 2) + 0.5)),
+      edge = Math.min(1, Math.max(0, (half / 2 - 1 - Math.hypot(x, y)) / 12)),
+      light = Math.max(data[i]!, data[i + 1]!, data[i + 2]!) / 255,
+      alpha = Math.max(ball, light * edge);
+    for (let k = 0; k < 3; k++)
+      data[i + k] = Math.min(255, data[i + k]! / Math.max(ball, light, 0.004));
+    data[i + 3] = alpha * 255;
+  }
+  c.putImageData(picture, 0, 0);
+  star.dispose();
+  alone.dispose();
+  engine.resize();
+  return to.toDataURL("image/webp", 0.86);
+}
 let age = 0;
 const frame = () => new Promise(requestAnimationFrame);
 const still = { vx: 0, vy: 0, heading: 0, omega: 0 };
 const stars = {
   ready: false,
+  portrait,
+  kinds: STAR_KINDS.map(({ id }) => id),
   broken,
   async look(l: Look) {
     const [x, y] = l.at ?? [0, 0],

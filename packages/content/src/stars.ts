@@ -1,5 +1,5 @@
 /**
- * The kinds of stars a system can have, and what a star of its own is like (#1702). Kind and size belong
+ * The kinds of stars a system can have, and what a star of its own is like (#1716). Kind and size belong
  * to every body (`appearance`, `radius`); temperature, age and colour are the star's own and may be left
  * out, then it is like most of its kind. Only looks: nothing here pulls, burns or hides anything.
  */
@@ -24,6 +24,17 @@ export interface StarKind {
   wild: number;
   /** For a new one on the map. */
   radiusM: number;
+  /** What tells it from the others beside its colour; 1 is a yellow star. */
+  own: StarCharacter;
+}
+export interface StarCharacter {
+  /** How small the cells of its surface are. */
+  cells: number;
+  spots: number;
+  /** How high the sea of fire round it stands. */
+  fire: number;
+  /** The long soft rays. */
+  rays: number;
 }
 const kind = (
   id: string,
@@ -36,8 +47,10 @@ const kind = (
     number,
     number,
   ],
+  [cells, spots, fire, rays] = [1, 1, 1, 1],
 ): StarKind => ({
   ...{ id, label, sort, temperatureK, ageGyr, lifeGyr, wild, radiusM },
+  own: { cells, spots, fire, rays },
 });
 export const STAR_KINDS: readonly StarKind[] = [
   kind(
@@ -45,12 +58,37 @@ export const STAR_KINDS: readonly StarKind[] = [
     "Blue giant",
     "sun",
     [22000, 0.01, 0.05, 0.7, 110],
+    [1.8, 0.4, 0.8, 2.2],
   ),
-  kind("star-white-r001", "White star", "sun", [8600, 0.4, 2, 0.5, 80]),
+  kind(
+    "star-white-r001",
+    "White star",
+    "sun",
+    [8600, 0.4, 2, 0.5, 80],
+    [1.3, 0.45, 0.6, 1.4],
+  ),
   kind("star-yellow-r001", "Yellow star", "sun", [5700, 4.6, 10, 1, 72]),
-  kind("star-orange-r001", "Orange star", "sun", [4500, 7, 25, 0.9, 64]),
-  kind("star-red-dwarf-r001", "Red dwarf", "sun", [3000, 5, 100, 1, 36]),
-  kind("star-red-giant-r001", "Red giant", "sun", [3500, 11, 12, 4, 130]),
+  kind(
+    "star-orange-r001",
+    "Orange star",
+    "sun",
+    [4500, 7, 25, 0.9, 64],
+    [0.85, 1.2, 0.9, 0.8],
+  ),
+  kind(
+    "star-red-dwarf-r001",
+    "Red dwarf",
+    "sun",
+    [3000, 5, 100, 1, 36],
+    [0.75, 2, 1.25, 0.5],
+  ),
+  kind(
+    "star-red-giant-r001",
+    "Red giant",
+    "sun",
+    [3500, 11, 12, 4, 130],
+    [0.45, 1.5, 1.3, 0.7],
+  ),
   kind("black-hole-r001", "Black hole", "black-hole", [4300, 8, 100, 0.5, 40]),
   kind("neutron-star-r001", "Neutron star", "neutron", [30000, 1, 14, 0.5, 9]),
   kind("pulsar-r001", "Pulsar", "pulsar", [30000, 0.02, 14, 1, 9]),
@@ -79,6 +117,7 @@ export interface StarLook {
   light: Rgb;
   /** Spots and fire, 0 to 1. */
   wild: number;
+  own: StarCharacter;
 }
 type Step = [number, ...Rgb[]];
 /** Kelvin; deep, body, core, corona, light. Strong colours on purpose: a real star is nearly white. */
@@ -92,31 +131,31 @@ const COLOURS: readonly Step[] = [
     ] as const),
   ],
   [
-    ...([3500, [0.3, 0.015, 0.008], [0.95, 0.2, 0.03]] as const),
+    ...([3500, [0.28, 0.012, 0.008], [0.9, 0.14, 0.025]] as const),
     ...([
       [1, 0.66, 0.2],
-      [1, 0.22, 0.05],
+      [1, 0.18, 0.04],
       [1, 0.66, 0.44],
     ] as const),
   ],
   [
-    ...([4500, [0.4, 0.05, 0.004], [1, 0.42, 0.03]] as const),
+    ...([4500, [0.36, 0.035, 0.004], [0.98, 0.27, 0.02]] as const),
     ...([
       [1, 0.82, 0.36],
-      [1, 0.38, 0.06],
+      [1, 0.3, 0.04],
       [1, 0.77, 0.51],
     ] as const),
   ],
   [
-    ...([5700, [0.52, 0.12, 0.0], [1, 0.62, 0.04]] as const),
+    ...([5700, [0.46, 0.08, 0.0], [1, 0.42, 0.025]] as const),
     ...([
       [1, 0.93, 0.55],
-      [1, 0.52, 0.09],
+      [1, 0.4, 0.05],
       [1, 0.87, 0.61],
     ] as const),
   ],
   [
-    ...([8600, [0.2, 0.33, 0.72], [0.72, 0.82, 1]] as const),
+    ...([8600, [0.1, 0.2, 0.6], [0.44, 0.62, 1]] as const),
     ...([
       [1, 1, 1],
       [0.5, 0.67, 1],
@@ -175,7 +214,7 @@ export function starLook(
   const age = traits.ageGyr ?? own.ageGyr;
   return {
     sort: own.sort,
-    ...{ deep, body, core, corona, light },
+    ...{ deep, body, core, corona, light, own: own.own },
     wild: Math.min(1, own.wild * Math.max(0.15, 1 - age / own.lifeGyr)),
   };
 }

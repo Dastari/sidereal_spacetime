@@ -20,7 +20,10 @@ export interface StarSky {
 /** A plane that looks at the camera; `vRel` is its place seen from the star, in radii. */
 export const quadVertex = /* glsl */ `
 precision highp float;
-attribute vec3 position;uniform mat4 world;uniform mat4 viewProjection;uniform float radius;
+attribute vec3 position;
+uniform mat4 world;
+uniform mat4 viewProjection;
+uniform float radius;
 varying vec3 vRel;
 void main(){vRel=mat3(world)*position/radius;gl_Position=viewProjection*(world*vec4(position,1.));}`;
 /** What the ray through a pixel passes nearest to: exact from every camera, also from close by. */

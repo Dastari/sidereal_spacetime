@@ -54,6 +54,15 @@ try {
     if (i > 600) throw Error("The page did not start");
     await sleep(250);
   }
+  // `--portraits`: the small pictures of the map, instead of scenes.
+  if (process.argv.includes("--portraits"))
+    for (const id of await run("window.stars.kinds")) {
+      const data = await run(`stars.portrait(${JSON.stringify(id)})`);
+      writeFileSync(
+        join(out, `${id}-alpha-v1.webp`),
+        Buffer.from(data.split(",")[1], "base64"),
+      );
+    }
   const costs = {};
   for (const [name, look] of Object.entries(looks)) {
     if (only && !only.some((o) => name.startsWith(o))) continue;

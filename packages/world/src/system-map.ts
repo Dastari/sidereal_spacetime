@@ -1,5 +1,6 @@
 import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
 import { depotOf } from "@sidereal/content/star-systems";
+import type { StarTraits } from "@sidereal/content/stars";
 import { keepClear, rockInStation } from "./station-rocks";
 import { stationDistanceM } from "@sidereal/sim/station-structure";
 import { stationStructureFor } from "./station-plans";
@@ -96,6 +97,8 @@ function liveBodies(ctx: Rows, systemId: string): MapBody[] {
         x: m.x,
         y: m.y,
         height: b.height,
+        // Only when it has some: a map without them stays the same text.
+        ...(b.starJson ? { star: JSON.parse(b.starJson) as StarTraits } : {}),
       };
     })
     .sort((a, b) => a.id.localeCompare(b.id));
@@ -466,6 +469,7 @@ export function putSystemMap(
         radius: b.radius,
         appearance: b.appearance ?? row.appearance,
         seed: b.seed ?? row.seed,
+        starJson: b.star ? JSON.stringify(b.star) : "",
       });
       db.bodyWorldMotion.bodyId.update({ ...motion, ...at });
       continue;
@@ -481,6 +485,7 @@ export function putSystemMap(
       ...{ appearance: b.appearance, seed: b.seed ?? 1 },
       ...{ radius: b.radius, height: b.height },
       massKg: kept?.body.massKg ?? 0,
+      starJson: b.star ? JSON.stringify(b.star) : "",
     });
     db.bodyWorldMotion.insert({
       ...{ bodyId: b.id, systemId: doc.id, ...at },

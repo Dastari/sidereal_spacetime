@@ -18,14 +18,21 @@ export const BEAM_LENGTH = 34;
 export const PULSAR_TURN_S = 9;
 
 const own = /* glsl */ `
-uniform vec3 eye;uniform float time;uniform vec3 body;uniform vec3 core;uniform vec3 corona;
+uniform vec3 eye;
+uniform float time;
+uniform vec3 body;
+uniform vec3 core;
+uniform vec3 corona;
 `;
 const ballVertex = /* glsl */ `
-precision highp float;attribute vec3 position;uniform mat4 world;uniform mat4 viewProjection;
+precision highp float;attribute vec3 position;
+uniform mat4 world;
+uniform mat4 viewProjection;
 varying vec3 vP;varying vec3 vRel;
 void main(){vP=position;vRel=mat3(world)*position/length(world[0].xyz);gl_Position=viewProjection*world*vec4(position,1.);}`;
 const ballFragment = /* glsl */ `
-precision highp float;varying vec3 vP;varying vec3 vRel;uniform vec3 pole;
+precision highp float;varying vec3 vP;varying vec3 vRel;
+uniform vec3 pole;
 ${own}${noise}
 void main(){
  vec3 p=normalize(vP);
@@ -45,7 +52,7 @@ void main(){
  if(b>${NEUTRON_REACH.toFixed(1)}||b<.9)discard;
  float h=b-1.;
  float soft=noise3(n.xyz*3.+time*.05);
- float light=exp(-h*2.1)*.95+exp(-h*.62)*(.2+.16*soft)+exp(-h*.24)*.055;
+ float light=exp(-h*2.6)*.8+exp(-h*.62)*(.2+.16*soft)+exp(-h*.24)*.055;
  light*=1.-smoothstep(${(NEUTRON_REACH * 0.6).toFixed(1)},${NEUTRON_REACH.toFixed(1)},b);
  gl_FragColor=vec4(mix(corona,core,exp(-h*1.5)*.8)*light,1.);
 }`;
@@ -53,7 +60,10 @@ void main(){
 const bandVertex = /* glsl */ `
 precision highp float;
 attribute vec3 position;attribute vec3 normal;attribute vec2 uv;attribute vec2 uv2;
-uniform mat4 world;uniform mat4 viewProjection;uniform vec3 eye;uniform float thin;
+uniform mat4 world;
+uniform mat4 viewProjection;
+uniform vec3 eye;
+uniform float thin;
 varying vec4 vBand;varying float vFar;
 void main(){
  float size=length(world[0].xyz);
@@ -76,20 +86,26 @@ void main(){
   float ends=exp(-min(s,1.-s)*9.);
   float run=fract(s*2.-time*.16+vBand.w*7.31);
   float spark=exp(-pow((run-.5)*9.,2.));
-  light=.2+ends*.75+spark*.8;c=mix(corona,core,clamp(ends*.6+spark*.5,0.,1.));
+  // No two lines are as strong, they breathe slowly, and far out they are lost.
+  float breath=.55+.45*sin(time*.35+vBand.w*40.);
+  float out_=1.-.8*smoothstep(.12,.5,min(s,1.-s));
+  light=(.06+.5*fract(vBand.w*5.7)*breath)*out_+ends*.4+spark*.45*out_;c=mix(corona,core,clamp(ends*.6+spark*.5,0.,1.));
  }else{
   // Matter that falls in on a spiral, thinner and hotter the nearer it comes: s is 1 far out.
   float knot=noise3(vec3(s*15.+time*.75,vBand.w*17.,vBand.y*.9));
   float fine=noise3(vec3(s*47.+time*1.7,vBand.w*5.,vBand.y*2.));
-  light=smoothstep(.22,.8,knot*.65+fine*.35)*(1.-smoothstep(.72,1.,s))*(.35+1.1*exp(-s*3.5));
-  c=mix(corona,core,exp(-s*5.));
+  light=smoothstep(.4,.78,knot*.7+fine*.3)*(1.-smoothstep(.45,1.,s))*(.5+1.2*exp(-s*4.));
+  // Far out it still glows red like iron, at the star it is as hot as the star.
+  c=mix(vec3(1.,.3,.05),core,smoothstep(.42,.04,s));
  }
  gl_FragColor=vec4(c*light*x*vFar,1.);
 }`;
 const beamVertex = /* glsl */ `
 precision highp float;
 attribute vec3 position;attribute vec2 uv;
-uniform mat4 world;uniform mat4 viewProjection;uniform vec3 eye;
+uniform mat4 world;
+uniform mat4 viewProjection;
+uniform vec3 eye;
 varying vec2 vBeam;varying float vFacing;
 void main(){
  float size=length(world[0].xyz);
@@ -97,7 +113,7 @@ void main(){
  float s=uv.x;
  vec3 rel=along*s*${BEAM_LENGTH.toFixed(1)},side=cross(along,normalize(eye-rel));
  vFacing=length(side);
- rel+=side/max(vFacing,.05)*uv.y*(.34+s*3.1);
+ rel+=side/max(vFacing,.05)*uv.y*(.8+s*7.);
  vBeam=uv;
  gl_Position=viewProjection*vec4(world[3].xyz+rel*size,1.);
 }`;
@@ -106,12 +122,12 @@ precision highp float;varying vec2 vBeam;varying float vFacing;
 ${own}${noise}
 void main(){
  float s=vBeam.x,x=abs(vBeam.y);
- float soft=pow(max(0.,1.-x),1.6),middle=exp(-x*x*22.);
+ float soft=pow(max(0.,1.-x),2.2),middle=exp(-x*x*26.);
  float fade=exp(-s*2.6)*(1.-smoothstep(.55,1.,s))*smoothstep(0.,.035,s);
  float drift=.7+.6*noise3(vec3(s*17.-time*1.4,x*1.5,4.));
  // Looking into the beam it is only a soft light, never a flash.
  float side=smoothstep(.02,.5,vFacing);
- gl_FragColor=vec4((corona*soft*.75+core*middle*.6)*fade*drift*side,1.);
+ gl_FragColor=vec4((corona*soft*1.05+core*middle*.75)*fade*drift*side,1.);
 }`;
 
 function bands(scene: Scene, name: string, tilt: Vector3) {

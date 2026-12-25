@@ -108,6 +108,7 @@ function insertSystem(ctx: Context, system: StarSystem) {
       massKg: body.massKg,
       charted: true,
       name: body.name,
+      starJson: "",
     });
     db.bodyWorldMotion.insert({
       ...{ bodyId: body.id, systemId: system.id, x: body.x, y: body.y },

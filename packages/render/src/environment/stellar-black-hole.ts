@@ -20,17 +20,26 @@ const REACH = LENS_REACH.toFixed(1);
 /** Lengths in the shader are in horizons: the dark disc that is seen is 2.6 of them. */
 const SEEN = "2.6";
 
-const fragment = (cube: boolean) => /* glsl */ `
-${skyPlates.replace("varying vec3 vLocal;", "")}
+/** The pictures of the sky, read without slopes: a browser refuses those after `discard`. */
+const lensSky = skyPlates
+  .replace("varying vec3 vLocal;", "")
+  .replace(/texture2D\((\w+),([\w.]+)\)/g, "texture2DLodEXT($1,$2,0.)");
+const fragment = (sky: boolean, cube: boolean) => /* glsl */ `
+${lensSky}
 ${cube ? "uniform samplerCube skyCube;" : ""}
 varying vec3 vRel;
-uniform vec3 eye;uniform float time;uniform vec3 axis;
-uniform vec3 deep;uniform vec3 body;uniform vec3 core;
+uniform vec3 eye;
+uniform float time;
+uniform vec3 axis;
+uniform vec3 deep;
+uniform vec3 body;
+uniform vec3 core;
 ${noise}${nearest}
 /** The sky in a direction, with stars of its own: those of the real sky lie behind this picture. */
 vec3 behind(vec3 d){
+ ${sky ? "" : "return vec3(0.);"}
  vec3 c=vec3(.005,.008,.028)+skyPictures(d);
- ${cube ? "c+=textureCube(skyCube,d).rgb*gasStrength;" : ""}
+ ${cube ? "c+=textureCubeLodEXT(skyCube,d,0.).rgb*gasStrength;" : ""}
  vec3 g=d*46.,i=floor(g);
  float h=hash31(i+3.1);
  if(h>.72){
@@ -60,11 +69,13 @@ vec4 ring(vec3 p,float r,vec3 v){
  // What comes towards the eye is brighter, what goes away is darker.
  vec3 way=normalize(cross(axis,p));
  float beam=1./(1.-.52*sqrt(3./max(r,3.))*dot(way,-v));
- beam=beam*beam*beam*.62;
- float light=heat*beam*(.28+1.5*gap);
+ beam=beam*beam*beam*.52;
+ float light=heat*beam*(.1+1.7*gap);
+ // The bright side keeps its streaks.
+ light/=1.+light*.42;
  vec3 c=mix(deep,body,smoothstep(.05,.55,light));
- c=mix(c,core,smoothstep(.6,1.9,light));
- return vec4(c*(.35+light)*1.25,in_*out_*clamp(.24+gap*.95,0.,1.));
+ c=mix(c,core,smoothstep(.62,1.55,light)*.85);
+ return vec4(c*min(.3+light,1.25),in_*out_*clamp(.24+gap*.95,0.,1.));
 }
 void main(){
  vec4 n=nearest(eye,vRel);
@@ -98,7 +109,7 @@ void main(){
  vec3 out_=normalize(mix(d,normalize(v),1.-smoothstep(${REACH}*.45,${REACH}*.97,n.w)));
  vec3 c=light+(gone?vec3(0.):behind(out_)*through);
  // The thin ring of light that went round it once.
- c+=core*exp(-pow((n.w-1.03)*30.,2.))*.35*through;
+ c+=mix(body,core,.5)*exp(-pow((n.w-1.02)*22.,2.))*.6*through;
  gl_FragColor=vec4(c,1.);
 }`;
 
@@ -117,7 +128,10 @@ export function createBlackHole(
   const material = new ShaderMaterial(
     `${name}:lens-material`,
     scene,
-    { vertexSource: quadVertex, fragmentSource: fragment(!!cube) },
+    {
+      vertexSource: quadVertex,
+      fragmentSource: fragment(!!options.sky, !!cube),
+    },
     {
       attributes: ["position"],
       uniforms: [

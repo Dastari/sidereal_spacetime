@@ -180,13 +180,13 @@ type Asset = {
   seed?: number;
 };
 export const CELESTIAL_ASSETS: readonly Asset[] = [
-  {
-    ...{ id: FIRST_STAR, label: "Yellow star, the first one" },
-    ...({ kind: "star", style: "star", seed: 3901 } as const),
-  },
   ...STAR_KINDS.map(
     ({ id, label }) => ({ id, label, kind: "star", style: "star" }) as const,
   ),
+  {
+    ...{ id: FIRST_STAR, label: "The first yellow star" },
+    ...({ kind: "star", style: "star", seed: 3901 } as const),
+  },
   ...PLANETS,
 ];
 export function celestialAsset(id: string) {

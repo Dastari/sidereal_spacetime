@@ -31,7 +31,9 @@ export function createDistantStar(scene: Scene, bodyId: string) {
       vertexSource: surfaceVertex,
       // A burning point in a small halo of its own colour, with four short rays.
       fragmentSource: `precision highp float; varying vec2 vUV;
-uniform vec3 core;uniform vec3 corona;uniform float shown;
+uniform vec3 core;
+uniform vec3 corona;
+uniform float shown;
 void main(){
  vec2 p=(vUV-.5)*2.;float r=length(p);
  vec2 a=abs(p);

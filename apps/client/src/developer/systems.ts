@@ -27,6 +27,7 @@ import {
   type FieldBrushStroke,
 } from "@sidereal/content/asteroid-fields";
 import { CELESTIAL_ASSETS } from "@sidereal/content/celestial-assets";
+import { starKind } from "@sidereal/content/stars";
 import {
   mapBodyOutline,
   moveMapBody,
@@ -277,7 +278,7 @@ export function addThing(
     )!,
     radius = middle(
       alike.map((b) => b.radius),
-      { star: 72, planet: 30, moon: 7 }[kind],
+      { star: starKind(look.id)?.radiusM ?? 72, planet: 30, moon: 7 }[kind],
     );
   d.bodies.push({
     ...{ id, name: `New ${kind}`, kind, radius, x: at.x, y: at.y },

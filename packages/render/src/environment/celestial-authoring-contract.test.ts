@@ -17,8 +17,8 @@ test("every authority-selectable Genesis asset matches the native runtime catalo
     });
   const stars = CELESTIAL_ASSETS.filter((a) => a.kind === "star");
   expect(stars.map((a) => a.id)).toEqual([
-    FIRST_STAR,
     ...STAR_KINDS.map((k) => k.id),
+    FIRST_STAR,
   ]);
   for (const asset of stars) expect(starKind(asset.id)).toBeDefined();
 });

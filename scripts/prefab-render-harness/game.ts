@@ -21,6 +21,7 @@ import { createWorld, type SceneState } from "@sidereal/render";
 import type { Scene } from "@babylonjs/core/scene";
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { starKind } from "@sidereal/content/stars";
 import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
@@ -381,6 +382,24 @@ async function main() {
           ],
         }
       : {}),
+    // `&star=black-hole-r001`: a star under the ship, at the place and depth of those in the world.
+    ...(starKind(q.get("star") ?? "")
+      ? {
+          bodies: [
+            {
+              ...{
+                id: "review-star",
+                kind: "star",
+                appearance: q.get("star")!,
+              },
+              ...{ x: Number(q.get("starX") ?? -40), vx: 0, vy: 0, heading: 0 },
+              ...{ y: Number(q.get("starY") ?? 45), omega: 0, seed: 3901 },
+              radius: Number(q.get("starRadius") ?? 72),
+              height: -180 - 2 * Number(q.get("starRadius") ?? 72),
+            },
+          ],
+        }
+      : {}),
   };
   if (berth) {
     const show = (out = 0) => {
@@ -534,7 +553,7 @@ async function main() {
       throw new Error(`Planet fixture failed: ${planets.errors[0].error}`);
     if (
       !pendingShips &&
-      (!q.has("planet") ||
+      (!(q.has("planet") || q.has("star")) ||
         (planets && planets.pendingBodies === 0 && planets.activeBodies > 0))
     )
       break;

@@ -55,7 +55,12 @@ export async function createStarRuntime(
     sky?: StarSky;
   },
 ) {
-  const { bodyId, radius, seed, signal } = options,
+  const { bodyId, radius, signal } = options,
+    // Two stars with the same number still have a face of their own.
+    seed = [...bodyId].reduce(
+      (n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) | 0,
+      options.seed,
+    ),
     look = starLook(options.appearance, options.traits);
   if (!look) throw Error(`No star looks like ${options.appearance}`);
   const root = new TransformNode(`star:${bodyId}`, scene),
