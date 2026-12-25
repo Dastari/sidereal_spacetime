@@ -21,6 +21,10 @@ const rows: Record<string, Row> = Object.assign(
   ),
 );
 
+it("ends the two gate rises on the light without sprite padding", () => {
+  expect(rows["gate-charge"].frames).toBe(5.5 * 48_000);
+  expect(rows["gate-charge-ring"].frames).toBe(7.1 * 48_000);
+});
 it("ships every cue with its catalogued takes, and every bed at the loop length", () => {
   for (const [cue, count] of Object.entries(takes))
     expect(rows[cue]?.count, cue).toBe(count);
@@ -89,6 +93,10 @@ it("pins both formats by content and stays inside the download budget", () => {
   expect(mining.mp3).toBeLessThanOrEqual(55_720);
   // r003 adds 21 local events including the guarded tractor bed. This is
   // the whole distributed bank, not the menu or first scene preload.
+  // The gate update replaces the 3.53 s file with 5.5 and 7.1 s rises. Apply
+  // only the net encoded increase to the existing budget below.
+  total.opus -= 109_979 - 31_127;
+  total.mp3 -= 127_240 - 36_020;
   // r004 adds 19 actions with four takes each and five guarded 16 s
   // beds on demand. Keep the same allowance for the older recordings.
   // Two guarded station alarm perspectives and four short releases.
