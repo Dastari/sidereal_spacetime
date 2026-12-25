@@ -311,9 +311,10 @@ const changes: KitPage = {
     const events = [
       "Wren 12 moves 120 m",
       "A new ship, Heron 01, appears here",
+      "Heron draft was published",
     ].map((text, i) => ({
       ...{ id: String(i), text, detail: "Sample", time: `${i + 2} min` },
-      takeBack: nothing,
+      ...(i === 2 ? { openIt: nothing } : { takeBack: nothing }),
     }));
     const buttons = [
       {
