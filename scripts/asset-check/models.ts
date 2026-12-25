@@ -300,8 +300,9 @@ export function modelsToCheck(
   }
   for (const [path, prefix, kind] of [
     ["factory/conveyor/r002/pieces.glb", "belt", "machine"],
-    ["factory/conveyor/r002/stock-1.glb", "stock", "goods"],
-    ["factory/conveyor/r002/stock-2.glb", "stock", "goods"],
+    ["factory/conveyor/r003/stock-1.glb", "stock", "goods"],
+    ["factory/conveyor/r003/stock-2.glb", "stock", "goods"],
+    ["factory/conveyor/r003/stock-3.glb", "stock", "goods"],
   ] as const) {
     const bytes = read(path);
     if (!bytes) continue;
