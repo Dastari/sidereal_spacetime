@@ -182,6 +182,29 @@ it("leads somebody new without a quest to the nearest person with work, and on w
   expect(quests.target()).toBeUndefined();
   work = [];
 });
+it("has one idea for somebody new in space, and none with a quest or on a station", () => {
+  let level = 1,
+    spot: ReturnType<typeof host.spot> = undefined;
+  rows = [];
+  const quests = createQuests({
+      ...host,
+      spot: () => spot,
+      who: () => "me",
+      newcomer: () => level < 3,
+      idea: () => "You could cut ore.",
+    }),
+    next = () => quests.followed().map((q) => [q.id, q.steps[0]!.text]);
+  expect(next()).toEqual([["idea", "You could cut ore."]]);
+  expect(quests.target()).toBeUndefined();
+  spot = host.spot();
+  expect(next()).toEqual([]);
+  spot = undefined;
+  rows = [row("a")];
+  expect(next().map(([id]) => id)).toEqual(["a"]);
+  rows = [];
+  level = 3;
+  expect(next()).toEqual([]);
+});
 it("counts the time left of a quest that was taken before the page was loaded", () => {
   const micros = (secondsAgo: number) =>
     BigInt(Math.round((Date.now() / 1000 - secondsAgo) * 1e6));

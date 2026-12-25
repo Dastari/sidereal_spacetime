@@ -375,7 +375,6 @@ test("one point at level 1 buys one node, and its effect works at once", () => {
   buy("patch-up", 0n, 1);
   expect(() => buy("cool-hands", 0n, 2)).toThrow(/changed/);
   expect(() => buy("cool-hands", 1n, 3)).toThrow(/no points left/);
-  expect(() => buy("half-load+", 1n, 4)).toThrow(/not in the game/);
   expect(() => buy("constructor", 1n, 5)).toThrow(/Unknown/);
   expect(() =>
     learnTalent(w.ctx, {

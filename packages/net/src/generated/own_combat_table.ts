@@ -24,4 +24,5 @@ export default __t.row({
   revision: __t.u64(),
   shotSequence: __t.u64().name("shot_sequence"),
   lastShotAngle: __t.f64().name("last_shot_angle"),
+  kept: __t.f64(),
 });

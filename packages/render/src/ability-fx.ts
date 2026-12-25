@@ -474,7 +474,7 @@ export function createPartMark(
         );
       const ring = CreateTorus(
         "part-mark-ring",
-        { diameter: 1, thickness: 0.09, tessellation: 40 },
+        { diameter: 1, thickness: 0.055, tessellation: 40 },
         scene,
       );
       ring.parent = box;

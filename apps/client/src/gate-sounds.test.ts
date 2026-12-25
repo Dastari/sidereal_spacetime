@@ -1,5 +1,9 @@
 import { expect, it, vi } from "vitest";
+import { gateLook } from "@sidereal/content/jump-gates";
+import { jumpThrownAt } from "@sidereal/render/environment/jump-wave";
 import { createGateSounds } from "./gate-sounds";
+const aboardAt = (look: string) =>
+  jumpThrownAt(gateLook(look)!.light.pullS, true);
 const wave = {
   key: "launch",
   shipId: "ship",
@@ -49,14 +53,20 @@ it.each([
       "jump-pull",
       "jump-front",
     ]);
-    sounds.moment(scene(look, "charging", 4, 0.15), listener);
+    // The fixed recording may start partway through charging. Its last
+    // sample must coincide with the picture's crossing for those aboard.
+    const entry = aboardAt(look);
+    const start = 4 + 1.5 + entry - duration;
+    sounds.moment(scene(look, "charging", 4, start - 0.05), listener);
+    expect(play).not.toHaveBeenCalled();
+    sounds.moment(scene(look, "charging", 4, start + 0.15), listener);
     sounds.moment(scene(look, "opening", 1.5), listener);
     expect(play).toHaveBeenCalledTimes(1);
     expect(play.mock.calls[0][0]).toBe(key);
     expect(duration / play.mock.calls[0][4]).toBeCloseTo(duration - 0.15);
     sounds.moment(
       {
-        ...scene(look, "transit", 3, look === "ring" ? 1.61 : 0.01),
+        ...scene(look, "transit", 3, entry + 0.01),
         waves: [wave],
       },
       listener,
@@ -69,9 +79,10 @@ it("waits through an extended charge and releases the correct gate on interrupti
     stop = vi.fn(),
     sounds = createGateSounds(play, stop);
   sounds.moment(scene("ring", "charging", 9, 2), listener);
-  sounds.moment(scene("ring", "charging", 9, 4.9), listener);
+  const start = 9 + 1.5 + aboardAt("ring") - 7.1;
+  sounds.moment(scene("ring", "charging", 9, start - 0.1), listener);
   expect(play).not.toHaveBeenCalled();
-  sounds.moment(scene("ring", "charging", 9, 5.04), listener);
+  sounds.moment(scene("ring", "charging", 9, start + 0.04), listener);
   sounds.moment(scene("ring", "power_loss", 1), listener);
   expect(stop).toHaveBeenCalledExactlyOnceWith("gate-charge-ring");
 });

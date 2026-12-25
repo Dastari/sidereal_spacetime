@@ -599,6 +599,41 @@ it("shares the first minute download allowance across scenes and resumes nearby 
   }
 });
 
+it("tracks the field through normal run-down and knocks once only on a witnessed collapse", () => {
+  const { sound, starts } = graph();
+  const tick = (speed?: number, emergency = false, shipId = "a") =>
+    sound.update({
+      scene: "helm",
+      powered: true,
+      speed: 0,
+      thrust: 0,
+      cruise: false,
+      fieldDrive:
+        speed === undefined ? undefined : { shipId, speed, emergency },
+    });
+  const field = () =>
+    starts.filter((n) =>
+      (n.buffer as { url?: string })?.url?.includes("/flight/"),
+    );
+  tick();
+  expect(field()).toHaveLength(0);
+  tick(200000);
+  const [wind, drive] = field();
+  expect(wind.loop && drive.loop).toBe(true);
+  expect(wind.playbackRate.setTargetAtTime.mock.lastCall![0]).toBeCloseTo(1.27);
+  tick(50150);
+  expect(wind.playbackRate.setTargetAtTime.mock.lastCall![0]).toBeCloseTo(0.95);
+  expect(field()).toHaveLength(2);
+  tick(30100, true);
+  tick(900, true);
+  expect(field().map((n) => n.loop)).toEqual([true, true, false]);
+  tick();
+  for (const v of field()) expect(v.stop).toHaveBeenCalled();
+  tick(2000, true, "b");
+  expect(field().filter((n) => !n.loop)).toHaveLength(1);
+  sound.dispose();
+});
+
 function driveGraph() {
   const { sound, ctx, starts } = graph();
   const base = {
@@ -734,5 +769,45 @@ it("does not double the compartment call with general oxygen or replay it on lea
   sound.update({ ...state, alarms: [] });
   sound.update(state);
   expect(calls()).toHaveLength(1);
+  sound.dispose();
+});
+
+it("starts a small fabricator on an observed run, never on join or on each batch", () => {
+  const { sound, starts, ctx } = graph();
+  const tick = (state: "idle" | "working" | "batch-done") => {
+    ctx.currentTime += 1;
+    sound.update({
+      scene: "deck",
+      powered: true,
+      speed: 0,
+      thrust: 0,
+      cruise: false,
+      machines: [
+        {
+          id: "a",
+          facility: "fabricator_sm",
+          size: "sm",
+          distance: 2,
+          pan: 0,
+          power: 1,
+          state,
+        },
+      ],
+    });
+  };
+  const count = (name: string) =>
+    starts.filter((n) =>
+      (n.buffer as { url?: string })?.url?.endsWith("/" + name + ".opus"),
+    ).length;
+  tick("working");
+  expect(count("machine-start")).toBe(0);
+  expect(count("fabricator_sm")).toBe(1);
+  tick("idle");
+  tick("working");
+  tick("working");
+  tick("batch-done");
+  tick("working");
+  expect(count("machine-start")).toBe(1);
+  expect(count("batch-done")).toBe(1);
   sound.dispose();
 });
