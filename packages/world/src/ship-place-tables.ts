@@ -40,6 +40,18 @@ export const spaceContacts = table(
     bodiesJson: t.string(),
   },
 );
+/** From where the rocks around a ship with players on it are shown: a place the ship had, at most
+ * `VICINITY_STEP_M` behind the true one. Rocks stand still, so nothing about them needs every step (#616).
+ * No row: read the true position. */
+export const shipVicinity = table(
+  { name: "ship_vicinity" },
+  {
+    shipId: t.string().primaryKey(),
+    systemId: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+  },
+);
 /** What the last power solve gave a ship, without its time and its changing figures.
  * No row: read `ship_power_state`. */
 export const shipPowerLevel = table(

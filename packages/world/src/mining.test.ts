@@ -153,6 +153,7 @@ describe("asteroid mining loop (#1180, #1045)", () => {
           cellX: BigInt(cell.cellX),
           cellY: BigInt(cell.cellY),
         });
+        harness.db.shipVicinity.shipId.delete(shipId);
       };
 
       // Idle check: zero beams & zero ore chunks -> 0 work, 0 rows.
@@ -238,6 +239,31 @@ describe("asteroid mining loop (#1180, #1045)", () => {
       expect(shownVein.hasFind).toBe(true);
       expect(shownVein.findClaimed).toBe(false);
 
+      // Rocks stand still: while the ship flies on, their views do not read where it is (#616).
+      const { systemId, x, y } = pose();
+      harness.db.shipVicinity.insert({ shipId, systemId, x, y });
+      const inFlight = () => {
+        const ctx = harness.viewContext(alice.auth);
+        return {
+          ...ctx,
+          db: Object.create(ctx.db, {
+            shipWorldMotion: {
+              value: {
+                shipId: {
+                  find() {
+                    throw Error("reads the exact position");
+                  },
+                },
+              },
+            },
+          }) as typeof ctx.db,
+        };
+      };
+      expect(worldModule.nearbyFieldRockVeins(inFlight())).toEqual(veinsView);
+      expect(worldModule.nearbyFieldAsteroids(inFlight())).toEqual(
+        worldModule.nearbyFieldAsteroids(harness.viewContext(alice.auth)),
+      );
+
       // 2. Start mining -> visible beam appears -> advancing clock cuts a floating ore_chunk piece!
       harness.withReducerTx(alice.auth, (ctx) => {
         worldModule.startMiningRock(ctx, {
@@ -248,6 +274,8 @@ describe("asteroid mining loop (#1180, #1045)", () => {
       expect(
         worldModule.visibleMiningBeams(harness.viewContext(alice.auth)),
       ).toHaveLength(1);
+
+      expect(worldModule.visibleMiningBeams(inFlight())).toHaveLength(1);
 
       // Step forward past one cut duration (10 seconds) with fresh ship power.
       worldCtx.advanceMicros(10_000_000n);
