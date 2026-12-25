@@ -136,7 +136,7 @@ const review = {
     const air = createNativePlanetAtmosphere(
       scene,
       id,
-      descriptor.style,
+      descriptor,
       planetEffects(recipe).atmosphere,
       sun.direction.negate().normalize(),
     );
