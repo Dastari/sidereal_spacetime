@@ -17,6 +17,7 @@ import {
   type ContainerSlotPolicy,
 } from "./inventory-slot-policy";
 import { planBackpackEquip } from "./backpack-swap";
+import { afterStackMove, planStackMove } from "./stack-move";
 import {
   deckLineOfSight,
   type DeckCollisionFrame,
@@ -25,9 +26,10 @@ import { inside } from "./layout-geometry";
 
 /** First shared-storage slice: complete bounded working set, never truncated.
  * The authority adapter supplies carried inventory + complete selected root trees.
- * A 14x14 grid does not override the current inventory solver's item-work limit. */
+ * A 14x14 grid does not override the current inventory solver's item-work limit.
+ * A full rack of 40 missiles, a crate and a full pack fit in it. */
 export const SCOPED_INVENTORY_LIMITS = Object.freeze({
-  items: 128,
+  items: 192,
   containers: 152,
   definitions: 256,
   grants: 64,
@@ -80,6 +82,8 @@ export interface ScopedInventoryState {
   character: ScopedCharacterInventory;
   /** Actor-scoped durable receipts, or an exact indexed receipt lookup. */
   receipts: readonly TransferReceipt[];
+  /** From the server, for the part of a stack that goes into a magazine or out of it. */
+  newItemId?: string;
 }
 /** These are server-resolved facts, NEVER fields copied from the move request.
  * This slice uses an explicit inventory grant; owning a ship or room label is
@@ -165,6 +169,11 @@ export interface ScopedTransferPlan {
   receipt: TransferReceipt;
   /** Write these changes + the receipt in ONE authoritative transaction. */
   itemUpdates: readonly ScopedItem[];
+  /** Part of a stack got its own place, and a stack that was put to another one is gone. */
+  itemInserts?: readonly ScopedItem[];
+  itemRemovals?: readonly string[];
+  /** The stack that the moved rounds were put to. */
+  mergedInto?: string;
   containerUpdates: readonly ScopedContainer[];
   characterUpdate?: ScopedCharacterInventory;
   /** Descendant identity list for adapter scope-index maintenance, not new IDs. */
@@ -625,9 +634,43 @@ export function planScopedInventoryTransfer(
       rotated: request.rotated,
       revision: item.revision + 1n,
     };
-    const nextSnapshotItems = state.items.map((i) =>
-      i.id === item.id ? nextItem : i,
+    const quantity = item.quantity ?? 1,
+      to = {
+        containerId: destination.id,
+        x: request.x,
+        y: request.y,
+        rotated: request.rotated,
+      },
+      planned = planStackMove(state, item, to, {
+        definitions,
+        liquidDensity,
+        pocketsId: state.character.pocketsId,
+        carryLimitKg: state.character.carryLimitKg,
+      }),
+      part =
+        planned && (planned.ontoId || planned.quantity < quantity)
+          ? planned
+          : undefined;
+    demand(
+      part?.quantity !== 0,
+      "inventory-invalid",
+      "No room for more of them there, or they are too heavy to carry",
     );
+    demand(
+      !part || part.ontoId || state.newItemId,
+      "invalid-state",
+      "No identity for the part of a stack",
+    );
+    const nextSnapshotItems: readonly ScopedItem[] = part
+      ? afterStackMove(state.items, item, to, part, state.newItemId ?? "").map(
+          (i) =>
+            i.id === state.newItemId
+              ? { ...i, revision: 1n }
+              : i === items.get(i.id)
+                ? i
+                : { ...i, revision: i.revision + 1n },
+        )
+      : state.items.map((i) => (i.id === item.id ? nextItem : i));
     try {
       validateInventory(
         {
@@ -689,6 +732,28 @@ export function planScopedInventoryTransfer(
       destinationContainerId: destination.id,
       resultingItemRevision: nextItem.revision,
     };
+    if (part) {
+      const left = nextSnapshotItems.some((i) => i.id === item.id),
+        inserted = nextSnapshotItems.filter((i) => i.id === state.newItemId);
+      return {
+        ok: true,
+        replay: false,
+        receipt,
+        itemUpdates: nextSnapshotItems.filter(
+          (i) => items.has(i.id) && i !== items.get(i.id),
+        ),
+        itemInserts: inserted,
+        itemRemovals: left ? [] : [item.id],
+        ...(part.ontoId ? { mergedInto: part.ontoId } : {}),
+        containerUpdates,
+        characterUpdate,
+        movedItemIds: inserted.map((i) => i.id),
+        movedContainerIds: [],
+        clearHotbarItemIds: left ? [] : [item.id],
+        clearCombatAim: false,
+        destinationRoot,
+      };
+    }
     return {
       ok: true,
       replay: false,

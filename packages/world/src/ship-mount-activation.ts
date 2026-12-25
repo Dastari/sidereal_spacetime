@@ -1,4 +1,10 @@
 import { shipPart } from "./ship-parts-kept";
+import {
+  fireFromMagazine,
+  magazineBoxes,
+  magazineFeed,
+} from "./ship-magazines";
+import { shipAmmoName } from "@sidereal/content/ship-ammunition";
 import { fieldRocksForShot } from "./asteroid-fields";
 import { gunPowerLack, mountedDraw } from "@sidereal/sim/mount-draw";
 import { isBackdrop } from "@sidereal/content/shared-system";
@@ -268,6 +274,7 @@ function deriveArmament(
   return {
     shipId,
     doc,
+    catalog,
     mounts: doc.mounts,
     definitions,
     arcs: [...arcs, ...sides],
@@ -322,16 +329,17 @@ function burstUnavailableReason(
   id: string,
   rounds: number,
 ) {
-  if (rounds <= 1) return "Magazine unavailable";
   const weapon = rig.installed(id)?.weapon;
   const ammo =
     weapon?.ammoType &&
     rig.definitions.ammoTypes.find((a) => a.id === weapon.ammoType);
   if (!ammo) return "Magazine unavailable";
+  const boxes = magazineBoxes(ctx.db, rig.shipId);
   const roundGrams = BigInt(
     Math.max(1, Math.round(1000 * ammo.massKgPerRound)),
   );
-  let pooledRounds = 0n;
+  let pooledRounds = 0n,
+    fed = false;
   for (const m of rig.mounts) {
     const mag = rig.installed(m.id)?.magazine;
     if (
@@ -341,15 +349,17 @@ function burstUnavailableReason(
       mountDisabled(ctx, rig.shipId, m.id)
     )
       continue;
-    const spent =
-      ctx.db.shipReserve.key.find(mountSlotKey(rig.shipId, m.id))?.spentGrams ??
-      0n;
-    const available = BigInt(Math.floor(1000 * mag.capacityKg)) - spent;
-    if (available >= roundGrams) pooledRounds += available / roundGrams;
+    fed = true;
+    const { available } = magazineFeed(ctx.db, rig, boxes, m.id, ammo);
+    pooledRounds += BigInt(available) / roundGrams;
   }
-  return pooledRounds > 0n
-    ? `Magazine reload needed: requires ${rounds} rounds in one feed`
-    : "Magazine unavailable";
+  if (pooledRounds > 0n)
+    return `Magazine reload needed: requires ${rounds} rounds in one feed`;
+  if (!fed) return "Magazine unavailable";
+  // It works, and there is nothing in it.
+  return weapon.class === "missile"
+    ? `${ammo.ammoClass === "torpedo" ? "Torpedo" : "Missile"} rack empty`
+    : `No ${shipAmmoName(ammo.id)} rounds left`;
 }
 
 function reserve(ctx: Context, rig: WeaponRig, id: string, rounds: number) {
@@ -367,6 +377,7 @@ function reserve(ctx: Context, rig: WeaponRig, id: string, rounds: number) {
   if (!ammo) return;
   const grams = BigInt(Math.ceil(1000 * ammo.massKgPerRound * rounds));
   if (grams <= 0n) return;
+  const boxes = magazineBoxes(ctx.db, rig.shipId);
   for (const m of rig.mounts) {
     const mag = rig.installed(m.id)?.magazine;
     if (
@@ -387,6 +398,17 @@ function reserve(ctx: Context, rig: WeaponRig, id: string, rounds: number) {
       grams <= BigInt(Math.floor(1000 * mag.capacityKg))
     )
       return { shotsLeft: -1, commit: () => {} };
+    if (boxes.has(m.id)) {
+      const left =
+        BigInt(magazineFeed(ctx.db, rig, boxes, m.id, ammo).available) - grams;
+      if (left < 0n) continue;
+      return {
+        shotsLeft: Number(left / grams),
+        commit: () => {
+          fireFromMagazine(ctx, rig.shipId, m.id, ammo, grams);
+        },
+      };
+    }
     const prev = ctx.db.shipReserve.key.find(key);
     const spentGrams = (prev?.spentGrams ?? 0n) + grams;
     const available = BigInt(Math.floor(1000 * mag.capacityKg)) - spentGrams;
@@ -1632,16 +1654,11 @@ export function ownShipWeapons(ctx: ReadContext) {
       : {};
   const test = ctx.db.shipAmmoTest.shipId.find(shipId);
   const infinite = !!test?.enabled && test.characterId === access.characterId;
-  const mags = rig.doc.mounts.flatMap((m) => {
-    const mag = rig.installed(m.id)?.magazine;
-    if (!mag) return [];
-    const spent =
-      ctx.db.shipReserve.key.find(mountSlotKey(shipId, m.id))?.spentGrams ?? 0n;
-    const capacity = Math.floor(mag.capacityKg * 1000);
-    return [
-      { ...mag, capacity, available: Math.max(0, capacity - Number(spent)) },
-    ];
-  });
+  const boxes = magazineBoxes(ctx.db, shipId),
+    mags = rig.doc.mounts.flatMap(({ id }) => {
+      const mag = rig.installed(id)?.magazine;
+      return mag ? [{ ...mag, id }] : [];
+    });
   const coolant = coolantRatio(ctx.db, shipId);
   const { gunHeat } = effectsOf(
     ctx.db,
@@ -1673,9 +1690,10 @@ export function ownShipWeapons(ctx: ReadContext) {
           mag.ammoClass === ammo.ammoClass &&
           mag.ammoTypes.includes(ammo.id)
         ) {
-          const feedLeft = Math.floor(mag.available / grams);
+          const feed = magazineFeed(ctx.db, rig, boxes, mag.id, ammo);
+          const feedLeft = Math.floor(feed.available / grams);
           ammoLeft += feedLeft;
-          ammoCapacity += Math.floor(mag.capacity / grams);
+          ammoCapacity += Math.floor(feed.capacity / grams);
           if (feedLeft > maxFeedRounds) maxFeedRounds = feedLeft;
         }
     }

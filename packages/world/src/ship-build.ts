@@ -103,7 +103,7 @@ import { settleShipMotion, shipMotionOf } from "./ship-motion";
 import { updateShipWorldPose } from "./eva-docking";
 import { stationStructureFor } from "./station-plans";
 import { wakeShip } from "./ship-rest";
-import { roundsIn } from "./ship-rearm";
+import { roundsIn, settleMagazines } from "./ship-magazines";
 import { devicesOf, settleShip, tanksOf } from "./ship-running";
 import {
   UPGRADE_REBUILT_SHIP_TABLES,
@@ -395,7 +395,10 @@ export function matchStorage(
       gone.push(bound.containerId);
     }
   }
-  const bound = [...db.instanceInventoryBinding.by_instance.filter(ship.id)];
+  // Magazines go along with their parts (`settleGuns`).
+  const bound = [
+    ...db.instanceInventoryBinding.by_instance.filter(ship.id),
+  ].filter((b) => !magazinePlace(b.placedObjectId));
   if (bound.length !== kept.length + gone.length)
     fail("This ship cannot be changed here");
   return { kept, gone, fresh: now.filter(({ id }) => !old.has(id)) };
@@ -411,7 +414,8 @@ export function moveStorage(
   for (const row of [
     ...db.instanceInventoryBinding.by_instance.filter(ship.id),
   ])
-    db.instanceInventoryBinding.placedObjectId.delete(row.placedObjectId);
+    if (!magazinePlace(row.placedObjectId))
+      db.instanceInventoryBinding.placedObjectId.delete(row.placedObjectId);
   for (const id of storage.gone) {
     for (const scope of [...db.inventoryContainerScope.by_root.filter(id)])
       db.inventoryContainerScope.containerId.delete(scope.containerId);
@@ -734,8 +738,10 @@ export function contentsOf({ db }: Context, shipId: string): ShipContents {
   const contents: ShipContents = {},
     add = (id: string, what: ShipContents[string]) =>
       (contents[id] = { ...contents[id], ...what });
-  for (const { mountId, ...rounds } of roundsIn({ db }, shipId))
-    if (rounds.quantity) add(mountId, { rounds });
+  for (const { mountId, definitionId, quantity } of roundsIn({ db }, shipId))
+    add(mountId, {
+      rounds: { ...contents[mountId]?.rounds, [definitionId]: quantity },
+    });
   const tanks = new Map(tanksOf(db, shipId).map((t) => [t.id, t.remainingL]));
   for (const { id, mountId, energyJ } of devicesOf(db, shipId)) {
     const piece = mountId.slice("mount:".length),
@@ -756,11 +762,12 @@ export function contentsOf({ db }: Context, shipId: string): ShipContents {
 /** New guns come without a shot in them, one that only got another place or name keeps its own, and
  * nothing stays of the ones that are gone. */
 export function settleGuns(
-  { db }: Context,
+  ctx: Context,
   shipId: string,
   { goesIn, comesOut, renamed }: ShipOrder,
   catalog: PrefabComponentCatalog,
 ) {
+  const { db } = ctx;
   for (const { from, to } of renamed) {
     const slot = mountSlotKey(shipId, from),
       key = mountSlotKey(shipId, to),
@@ -794,6 +801,7 @@ export function settleGuns(
         spentGrams: BigInt(Math.floor(1000 * magazine.capacityKg)),
       });
   }
+  settleMagazines(ctx, shipId, renamed);
 }
 
 /** Parts and ammunition, and never what a piece is made of. */

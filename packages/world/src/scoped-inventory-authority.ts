@@ -84,6 +84,7 @@ import { requireGame } from "./auth";
 import { beforeCrateChange } from "./factory-lines";
 import { besideSeat } from "./seat-reach";
 import { fitGunLocker } from "./gun-lockers";
+import { writeStackMove } from "./ship-magazines";
 import { rackContents, rackInReach, settleRacks } from "./station-racks";
 import { stationCargo } from "./station-visit";
 
@@ -702,6 +703,7 @@ function buildCargoRepo(
         x: item.x,
         y: item.y,
         rotated: item.rotated,
+        quantity: item.quantity ?? old.quantity,
       };
       ctx.db.inventoryItem.id.update(moved);
       // Membership is written after placement. Record the planned destination
@@ -725,6 +727,18 @@ function buildCargoRepo(
         containerId: item.containerId,
       });
     },
+    newItemId: () => ctx.newUuidV4().toString(),
+    writeStack: ({ fromId, inserted, mergedInto, removed }) =>
+      writeStackMove(ctx, {
+        fromId,
+        inserted,
+        mergedInto,
+        removed,
+        cause: {
+          causationId: `${mover ?? "cargo"}:${operationId}`,
+          actorId: mover,
+        },
+      }),
     writeContainer: (c) => {
       const old = ctx.db.inventoryContainerScope.containerId.find(c.id);
       if (!old) fail("Inventory container changed");

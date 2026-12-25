@@ -590,6 +590,7 @@ export function resizeShipPlan(ctx: Context, args: ResizeShipPlanArgs) {
   moveStorage(ctx, berthed, storage);
   const built = rebuild(ctx, actor, berthed, after, revision);
   settleStorage(ctx, berthed, storage);
+  settleMagazines(ctx, shipId);
 
   db.shipBuild.insert({
     id: shipBuildId(shipId, revision),
