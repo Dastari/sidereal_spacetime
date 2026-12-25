@@ -2957,6 +2957,7 @@ export default function App({
       energy: combat?.energy ?? 0,
       capacity: combat?.capacity ?? 0,
       shotCost: combat?.shotCost ?? 0,
+      kept: combat?.kept,
       lastHit,
     },
     suit: evaSuitRow && {
@@ -7161,7 +7162,8 @@ export default function App({
                 spinUpMs: rules?.spinUpMs,
                 canStopReload: learned("half-load"),
                 canReload:
-                  liveState.uiState.combat?.spares !== 0 && !!rules?.reloadMs,
+                  (liveState.uiState.combat?.spares !== 0 || row.kept > 0) &&
+                  !!rules?.reloadMs,
                 // The view shows a reloading weapon as full; hold fire until it completes.
                 reloading: reloadingUntil.current > performance.now(),
               }

@@ -331,6 +331,8 @@ export function combatSupplyLine(
     energy: number;
     capacity: number;
     shotCost: number;
+    /** Rounds that a stopped reload left with the gun (Half Load), as energy. */
+    kept?: number;
     note?: string;
   },
   inventory?: InventoryState,
@@ -348,11 +350,18 @@ export function combatSupplyLine(
   const count = magazine
     ? supply.current + " / " + supply.max + " rounds"
     : (finite ? "Battery " : "Charge ") + supply.current + " / " + supply.max;
+  const kept =
+    Math.floor((weapon.kept ?? 0) / (magazine ? weapon.shotCost : 1) + 1e-9) ||
+    0;
+  const spares = [
+    ...(kept ? [kept + " kept"] : []),
+    ...(remaining ? [remaining + " spare"] : []),
+  ];
   const status = weapon.note?.startsWith("Reloading")
     ? weapon.note
     : finite && remaining !== undefined
-      ? remaining
-        ? remaining + " spare · R reload"
+      ? spares.length
+        ? [...spares, "R reload"].join(" · ")
         : "No spares"
       : weapon.note;
   return {

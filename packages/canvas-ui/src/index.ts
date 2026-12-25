@@ -406,6 +406,8 @@ export type GameUIState = {
     energy: number;
     capacity: number;
     shotCost: number;
+    /** What a stopped reload left with the gun (Half Load). */
+    kept?: number;
     /** Second line: reloading, the weapon's mode, or "not yet usable" for held tools. */
     note?: string;
     /** The latest accepted shot's authoritative result (damage number feedback). */

@@ -145,6 +145,12 @@ it("only counts compatible carried spares and hides fractional magazine energy",
   expect(current.text).toBe("0 / 12 rounds · 2 spare · R reload");
   expect(current.ratio).toBe(0);
   expect(current.empty).toBe(true);
+  expect(
+    combatSupplyLine({
+      ...{ definitionId: "compact-pistol", energy: 4, capacity: 100 },
+      ...{ shotCost: 8, kept: 50, spares: 0 },
+    }).text,
+  ).toBe("0 / 12 rounds · 6 kept · R reload");
   const cell = combatSupplyLine(
     { definitionId: "beam-rifle", energy: 138, capacity: 150, shotCost: 12 },
     inventory,
