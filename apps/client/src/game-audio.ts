@@ -42,18 +42,24 @@ const menu: SoundState = {
 /** Four volume groups into the master volume and a safety limiter. */
 export function createMixer(ctx: BaseAudioContext) {
   const master = ctx.createGain(),
-    limiter = ctx.createDynamicsCompressor();
+    limiter = ctx.createDynamicsCompressor(),
+    field = ctx.createGain(),
+    pressure = ctx.createGain();
+  // Only the pressure wave bypasses this dip. The effects slider and master still apply.
+  field.connect(master);
+  pressure.connect(master);
   limiter.threshold.value = -6;
   limiter.ratio.value = 10;
   limiter.knee.value = 5;
   master.connect(limiter).connect(ctx.destination);
   const bus = () => {
     const gain = ctx.createGain();
-    gain.connect(master);
+    gain.connect(field);
     return gain;
   };
   return {
     master,
+    wave: { output: pressure, dip: field.gain },
     buses: { music: bus(), ambience: bus(), effects: bus(), ui: bus() },
   };
 }
@@ -78,12 +84,13 @@ export function createGameAudio() {
     else graph.sound.stopMusic();
   }
   function connect(ctx: AudioContext) {
-    const { master, buses } = createMixer(ctx);
-    const sound = createSoundscape(ctx, buses);
+    const { master, buses, wave } = createMixer(ctx);
+    const sound = createSoundscape(ctx, buses, wave);
     function apply() {
       sound.enableMusic(!mix.muted && mix.master > 0 && mix.music > 0);
       const t = ctx.currentTime;
       master.gain.setTargetAtTime(mix.muted ? 0 : mix.master, t, 0.018);
+      wave.output.gain.setTargetAtTime(mix.effects, t, 0.018);
       for (const id of channels)
         buses[id].gain.setTargetAtTime(mix[id], t, 0.018);
     }
