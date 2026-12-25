@@ -400,6 +400,12 @@ it("sells ore by the kilogram, as much as the shop has room and money for", asyn
 });
 it("offers the ships of the yard with their price, and loads freight into the ship one came with", async () => {
   const w = world("ship-hall", {
+    ownStationBerth: [
+      {
+        ...{ phase: "docked", stationId: "s1", berthId: "N2" },
+        ...{ shipId: "new", phaseMicros: 1n },
+      },
+    ],
     visibleYardShips: [
       {
         ...{ id: "y", prefabId: "fed.s.shuttle-plan", stock: 1, doneKg: 0 },
@@ -416,6 +422,7 @@ it("offers the ships of the yard with their price, and loads freight into the sh
     prefabId: ship.id,
     expectedCredits: BigInt(ship.price),
   });
+  expect(windows.read().notice.text).toMatch(/CURLEW is yours, at berth N2/);
   const berth = { phase: "docked", stationId: "s1" };
   world("freight", {
     ownStationBerth: [

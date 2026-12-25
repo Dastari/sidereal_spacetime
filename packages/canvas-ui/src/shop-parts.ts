@@ -111,6 +111,8 @@ export interface ShopView extends ShopFront {
   readonly hullPlans?: HullPlanStatus;
   /** Small ships that the yard here builds and sells (#1036). */
   readonly yard?: readonly YardShipView[];
+  /** Where the player's own ships lie at this station. */
+  readonly moored?: string;
   /** The customer's own level, when it is known. */
   readonly level?: number;
   readonly items: InventoryState["items"];

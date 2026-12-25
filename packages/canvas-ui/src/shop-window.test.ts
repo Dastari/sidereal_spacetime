@@ -102,6 +102,7 @@ it("sells a chosen weight of ore", () => {
 it("asks once more before it buys a ship, and says what the next one waits for", () => {
   const ship = { stock: 0, built: 0.5, waitsFor: ["Glass panes"] };
   const f = open("ship-hall", [1280, 720], {
+    moored: "CURLEW at berth N1",
     yard: [
       {
         ...{ ...ship, id: "a", name: "Curlew", about: "small" },
@@ -116,6 +117,7 @@ it("asks once more before it buys a ship, and says what the next one waits for",
   const drawn: string[] = [];
   f.ui.ctx.fillText = ((text: string) => void drawn.push(text)) as never;
   f.paint();
+  expect(drawn.join(" | ")).toMatch(/Yours here: CURLEW at berth N1/);
   expect(drawn.join(" | ")).toMatch(/Waits for: GLASS PANES/);
   expect(f.find("shop-yard-b").label).toMatch(/None ready now/);
   f.click("shop-yard-a");

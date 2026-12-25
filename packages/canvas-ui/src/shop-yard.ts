@@ -31,6 +31,8 @@ export function drawShopYard(
   r: Rect,
   ships: readonly YardShipView[],
   p: {
+    /** Ships of the player at this station: "Curlew at berth N1". */
+    readonly moored?: string;
     /** Why nothing can be bought here now. */
     readonly block?: string;
     readonly balance?: number;
@@ -58,8 +60,18 @@ export function drawShopYard(
       color: palette.muted,
     }),
   );
-  let y = intro.length * 19 + 10;
-  for (const ship of ships) {
+  let y = intro.length * 19;
+  if (p.moored) {
+    drawText(ui, `Yours here: ${p.moored}`, r.x + 2, r.y + y, {
+      size: 15,
+      width: r.w - 4,
+    });
+    y += 21;
+  }
+  y += 10;
+  for (const ship of [...ships].sort(
+    (a, b) => Number(b.stock > 0) - Number(a.stock > 0),
+  )) {
     const status = ship.stock
       ? "Ready at the yard."
       : ship.waitsFor.length

@@ -436,6 +436,18 @@ export function openStationShopService(
   const orders = createOrders(connection, host);
   const order = orders.send;
 
+  /** The player's ships at this station, the newest last. */
+  const moored = (stationId?: string) =>
+    [...connection.db.ownStationBerth.iter()]
+      .filter((b) => b.phase === "docked" && b.stationId === stationId)
+      .sort((a, b) => Number(a.phaseMicros - b.phaseMicros))
+      .map(({ shipId, berthId }) => {
+        const name = [...connection.db.ownShips.iter()].find(
+          ({ id }) => id === shipId,
+        )?.name;
+        return { name: name ? nameText(name) : "Your ship", berthId };
+      });
+
   function read(): ShopView {
     const { db } = connection;
     const { row, ...front } = frontOf(connection, shop!, host);
@@ -595,6 +607,9 @@ export function openStationShopService(
       trade: trade.view,
       ...(shopId === SHIP_BUILD_SHOP_ID
         ? {
+            moored: moored(row?.stationId)
+              .map(({ name, berthId }) => `${name} at berth ${berthId}`)
+              .join(", "),
             yard: YARD_SHIPS.flatMap((id) => {
               const row = [...(db.visibleYardShips?.iter() ?? [])].find(
                   (r) => r.prefabId === id,
@@ -747,7 +762,12 @@ export function openStationShopService(
           buyShip: (id: string, price: number) => {
             const ship = yardShip(id);
             void order(
-              `The ${ship ? nameText(shipName(ship.prefab)) : "ship"} is yours. It is moored at a berth of this station.`,
+              () => {
+                const at = moored(
+                  frontOf(connection, shop!, host).row?.stationId,
+                ).at(-1);
+                return `The ${ship ? nameText(shipName(ship.prefab)) : "ship"} is yours${at ? `, at berth ${at.berthId}` : ""}.`;
+              },
               () =>
                 connection.reducers.buyYardShip({
                   prefabId: id,

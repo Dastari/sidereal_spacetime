@@ -59,19 +59,25 @@ const put = (ctx: Context, stationId: string, state: YardState) =>
     sinceMicros: state.sinceMicros,
   });
 
-/** The designs of this yard. On the first day the first one stands ready, like the goods on the
- * shelves, and the others are still to be built. */
+/** On the first day the first design stands ready, like the goods on the shelves, and the others are
+ * still to be built. */
+const rowOf = (
+  db: ReadContext["db"],
+  stationId: string,
+  prefabId: string,
+): YardRow =>
+  db.stationYard.id.find(idOf(stationId, prefabId)) ?? {
+    ...{ id: idOf(stationId, prefabId), stationId, prefabId },
+    ...{ stock: prefabId === YARD_SHIPS[0] ? 1 : 0 },
+    ...{ doneJson: "{}", waitsForJson: "[]", sinceMicros: 0n },
+  };
+
+/** The designs of this yard. */
 function yardOf(ctx: Context, stationId: string): YardState[] {
-  return YARD_SHIPS.map((prefabId, n) => {
-    const id = idOf(stationId, prefabId);
-    return stateOf(
-      ctx.db.stationYard.id.find(id) ??
-        ctx.db.stationYard.insert({
-          ...{ id, stationId, prefabId, stock: n ? 0 : 1 },
-          ...{ doneJson: "{}", waitsForJson: "[]" },
-          sinceMicros: ctx.timestamp.microsSinceUnixEpoch,
-        }),
-    );
+  return YARD_SHIPS.map((prefabId) => {
+    const row = rowOf(ctx.db, stationId, prefabId);
+    if (!ctx.db.stationYard.id.find(row.id)) ctx.db.stationYard.insert(row);
+    return stateOf(row);
   });
 }
 
@@ -106,13 +112,13 @@ export function visibleYardShips(ctx: ReadContext) {
   const stationId = stationOfShopInView(ctx, SHIP_BUILD_SHOP_ID);
   return stationId === undefined
     ? []
-    : [...ctx.db.stationYard.by_station.filter(stationId)]
-        .filter(({ prefabId }) => YARD_SHIPS.includes(prefabId))
-        .map((row) => ({
+    : YARD_SHIPS.map((prefabId) => rowOf(ctx.db, stationId, prefabId)).map(
+        (row) => ({
           ...{ id: row.id, prefabId: row.prefabId, stock: row.stock },
           doneKg: kilograms(stateOf(row).done),
           waitsForJson: row.waitsForJson,
-        }));
+        }),
+      );
 }
 
 export function buyYardShip(

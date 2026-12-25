@@ -631,6 +631,7 @@ export function createShopWindow(
       const { yard } = view;
       board.draw(body, (page) => ({
         h: drawShopYard(ui, { ...page, h: 0 }, yard, {
+          moored: view.moored,
           block: !view.connected ? "Offline" : view.closed,
           balance: view.balance,
           pending: view.pending,

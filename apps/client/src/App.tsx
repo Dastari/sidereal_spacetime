@@ -1909,8 +1909,7 @@ export default function App({
   const onStationWays =
     ready && actor?.connected && acceptedInterior && !seated;
   // Out of a station in a suit, or in from space.
-  const hatches =
-    c && actor ? hatchesNow(c.db, stationVisit?.returnShipId) : undefined;
+  const hatches = c && actor ? hatchesNow(c.db) : undefined;
   const stationAirlock =
     ready && actor?.connected && (evaBody || onStationWays)
       ? stationAirlockAction({
@@ -3347,7 +3346,7 @@ export default function App({
           ways: stationWays,
           airlock: stationAirlock,
           hatchFree: (id) => {
-            const own = hatches?.own === `${spot.station.stationId}/${id}`;
+            const own = hatches?.own.has(`${spot.station.stationId}/${id}`);
             return (
               !own &&
               hatches?.use(spot.station.stationId, id) === "free" &&
