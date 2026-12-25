@@ -8,10 +8,7 @@ import {
   validateInventory,
   type InventoryLocation,
 } from "@sidereal/sim/inventory";
-import {
-  LIQUID_DENSITY_KG_PER_LITRE,
-  CHARACTER_CARRY_LIMIT_KG,
-} from "@sidereal/content/inventory";
+import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import { canReachOnDeck } from "@sidereal/sim/construction-collision";
 import { readGroundPlacement } from "@sidereal/sim/ground-placement";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
@@ -78,7 +75,7 @@ function transfer(
       a.defs.grid,
       LIQUID_DENSITY_KG_PER_LITRE,
       a.pockets!.id,
-      CHARACTER_CARRY_LIMIT_KG,
+      a.carryLimitKg,
       itemId,
       containerId,
     );
@@ -649,7 +646,7 @@ export function pickupGroundItem(
             a.defs.grid,
             LIQUID_DENSITY_KG_PER_LITRE,
             a.pockets!.id,
-            CHARACTER_CARRY_LIMIT_KG,
+            a.carryLimitKg,
             item.id,
             targetId,
           );
@@ -670,7 +667,7 @@ export function pickupGroundItem(
         a.defs.grid,
         LIQUID_DENSITY_KG_PER_LITRE,
         a.pockets!.id,
-        CHARACTER_CARRY_LIMIT_KG,
+        a.carryLimitKg,
       );
 
       const updatedRoot = {
@@ -805,7 +802,7 @@ export function splitStack(
         a.defs.grid,
         LIQUID_DENSITY_KG_PER_LITRE,
         a.pockets!.id,
-        CHARACTER_CARRY_LIMIT_KG,
+        a.carryLimitKg,
       );
       ctx.db.inventoryItem.id.update(updatedSource);
       ctx.db.inventoryItem.insert(child);
@@ -918,7 +915,7 @@ export function mergeStacks(
         a.defs.grid,
         LIQUID_DENSITY_KG_PER_LITRE,
         a.pockets!.id,
-        CHARACTER_CARRY_LIMIT_KG,
+        a.carryLimitKg,
       );
       const cause = {
         causationId: a.causationId ?? `merge:${a.actor.id}`,

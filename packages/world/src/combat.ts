@@ -1,5 +1,6 @@
 import { isTestCopy, noteReload } from "./armoury";
 import { stationDeckOf } from "./station-visit";
+import { stoppedReload } from "@sidereal/sim/abilities";
 import { outOfNotice } from "@sidereal/sim/first-shot";
 import { CAMERA_HEALTH } from "@sidereal/sim/station-cameras";
 import {
@@ -68,6 +69,7 @@ import {
 } from "./combat-damage";
 import { evaWeaponRecoilImpulseNs } from "@sidereal/sim/eva-suit";
 import { activeCharacterFor } from "./active-character";
+import { hasTalent } from "./ability-state";
 import { isVaulting } from "./crew-stance";
 import { applyEvaRecoil, resolveEvaShot } from "./eva";
 import { ensureStarterAmmo } from "./personal-kit";
@@ -255,8 +257,14 @@ function weaponIntent(
   if ((old?.revision ?? 0n) !== args.expectedRevision)
     throw new SenderError("Weapon revision conflict");
   const action = ctx.db.combatAction.characterId.find(actor.id);
-  if (action?.reloadItemId === item.id && action.reloadUntilMicros > now)
+  if (action?.reloadItemId === item.id && action.reloadUntilMicros > now) {
+    if (kind === "reload" && hasTalent(ctx.db, actor.id, "half-load")) {
+      stopReload(ctx, action, definition, now);
+      receipt(ctx, actor, id, request, now);
+      return undefined;
+    }
     throw new SenderError("Reloading");
+  }
   const energy = old
     ? settledWeaponEnergy(
         item.definitionId,
@@ -278,6 +286,37 @@ function weaponIntent(
     id,
     request,
   };
+}
+
+/** Half Load: reload again to stop early. The rounds that are in stay in; the supply is spent. */
+function stopReload(
+  ctx: Context,
+  action: CombatActionRow,
+  definition: WeaponDefinition,
+  now: bigint,
+) {
+  const row = ctx.db.weaponEnergy.itemId.find(action.reloadItemId);
+  if (!row || !action.reloadStartMicros) throw new SenderError("Reloading");
+  const { reloadStartMicros: start, reloadUntilMicros: until } = action;
+  const energy = stoppedReload(
+    action.reloadFromEnergy,
+    row.energy,
+    definition.shotCost,
+    Number(now - start) / Number(until - start),
+  );
+  if (energy <= action.reloadFromEnergy)
+    throw new SenderError("No round is in yet");
+  ctx.db.weaponEnergy.itemId.update({
+    ...row,
+    energy,
+    checkpointMicros: now,
+    revision: row.revision + 1n,
+  });
+  writeAction(ctx, action.characterId, (old) => ({
+    ...old,
+    reloadUntilMicros: now,
+    reloadStartMicros: 0n,
+  }));
 }
 
 function receipt(
@@ -331,6 +370,8 @@ function emptyAction(characterId: string): CombatActionRow {
     spinItemId: "",
     spinStartMicros: 0n,
     spinShotMicros: 0n,
+    reloadStartMicros: 0n,
+    reloadFromEnergy: 0,
   };
 }
 function writeAction(
@@ -946,6 +987,8 @@ export function reload(ctx: Context, args: WeaponArgs) {
     reloadItemId: item.id,
     reloadUntilMicros: until,
     spinStartMicros: 0n,
+    reloadStartMicros: now,
+    reloadFromEnergy: energy,
   }));
   receipt(ctx, actor, id, request, now);
 }
@@ -1290,6 +1333,8 @@ export function visibleCombatActions(
       reloadItemId: _reloadItemId,
       spinItemId: _spinItemId,
       spinShotMicros: _spinShotMicros,
+      reloadStartMicros: _reloadStartMicros,
+      reloadFromEnergy: _reloadFromEnergy,
       ...visibleRow
     } = row;
     out.push({

@@ -198,7 +198,7 @@ import { drawStatusDot } from "./kit/display/badge";
 import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
-import { drawText, textWidth, nameText } from "./kit/display/text";
+import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
 import { drawBanner } from "./kit/overlays/toast";
 import {
   combatSupplyLine,
@@ -222,6 +222,8 @@ import {
   type ActionTipRow,
 } from "./kit/overlays/action-tip";
 import { actionBarRect, playerStatusRect, contextHudRects } from "./action-bar";
+import type { AbilitySeat } from "@sidereal/content/progression";
+import { ABILITY_KEYS, abilityOnKey, drawHelmAbilities } from "./ability-bar";
 import { drawEffectStatus, type EffectStatus } from "./effect-status";
 import { drawMedkitHud, medkitName, medkitPanel } from "./medkit-hud";
 import {
@@ -369,6 +371,8 @@ export type GameUIState = {
   objectMenuAt?: { x: number; y: number };
   /** Something chest-high stands before the player, with free floor behind it. */
   vaultPrompt?: boolean;
+  /** Somebody beside the player offers their map (#471). */
+  mapOffer?: { characterId: string; name: string };
   /** On a station: the panel of the lift the player stands in. */
   stationLift?: StationLiftPanelState;
   /** On a station: why the door or gate in front stays shut. At the helm: that
@@ -510,6 +514,10 @@ export type GameUIActions = FireActions &
     combat?: () => void;
     readHelmAim?: () => HelmAim | undefined;
     rearmShip?: (intent: RearmIntent) => void;
+    /** Press a learned skill (#471). The server decides what it does. */
+    useAbility?: (ability: string) => void;
+    readyAbility?: (ability: string, slot: number) => void;
+    acceptMap?: (characterId: string) => void;
     /** Stop the medkit in use. The medkit is kept. */
     cancelMedkit?: () => void;
     selectShipWeapon?: (group: ShipWeaponGroup) => void;
@@ -701,6 +709,14 @@ export function createGameUI(
     state.hasActor && state.connected && state.status === "ready"
       ? state.progress
       : undefined;
+  const abilities = () => progressState()?.abilities;
+  /** False when nothing lies on the key, so that it stays free for others. */
+  const pressAbility = (seat: AbilitySeat, slot: number) => {
+    const ability = abilityOnKey(abilities(), seat, slot);
+    if (!ability || !actions.useAbility) return false;
+    actions.useAbility(ability.id);
+    return true;
+  };
   const factionState = () =>
     state.hasActor &&
     state.connected &&
@@ -860,6 +876,14 @@ export function createGameUI(
       }
     }
     if (
+      (code === "KeyC" || code === "KeyB") &&
+      !menu &&
+      !inventory?.isOpen() &&
+      state.status === "ready" &&
+      atHelm()
+    )
+      return pressAbility("helm", ABILITY_KEYS.helm.indexOf(code.slice(3)));
+    if (
       (/^(Digit|Numpad)[1-6]$/.test(code) || code === "KeyL") &&
       !menu &&
       !inventory?.isOpen() &&
@@ -934,6 +958,14 @@ export function createGameUI(
         liveInventoryActions.activateHotbar(Number(code.slice(-1)) - 1);
       return true;
     }
+    if (
+      !menu &&
+      !inventory.isOpen() &&
+      !atHelm() &&
+      !shipHudContext(state.interior, state.eva, !!state.shipHud) &&
+      /^Digit[678]$/.test(code)
+    )
+      return pressAbility("foot", ABILITY_KEYS.foot.indexOf(code.slice(-1)));
     if (
       !menu &&
       (inventory.isOpen() ||
@@ -2075,6 +2107,31 @@ export function createGameUI(
           },
         );
       }
+      const { mapOffer } = state;
+      let offered: Rect | undefined;
+      if (mapOffer && !talk && state.vitals?.state !== "dead") {
+        const label = actionText("Take the map of", mapOffer.name),
+          wide = Math.min(w - 24, buttonWidth(ui, label));
+        offered = {
+          ...vault,
+          x: vault.x + vault.w - wide,
+          y: vault.y - (vaulting || tip ? vault.h + 6 : 0),
+          w: wide,
+        };
+        drawButton(
+          ui,
+          "map-offer",
+          label,
+          offered,
+          () => currentActions.acceptMap?.(mapOffer.characterId),
+          {
+            align: "center",
+            fontSize: 16,
+            disabled: !state.connected || state.pending,
+            reason: "Waiting for the connection.",
+          },
+        );
+      }
       // The tooltip beside the object and the bars come first: a remark gives
       // way to them and stays clear of other people's faces.
       const faceRects = (actions.faces?.() ?? []).map(({ x, y, h }) =>
@@ -2089,6 +2146,7 @@ export function createGameUI(
             avoid: [
               ...(tipAt ? [tipAt] : []),
               ...(vaulting ? [vault] : []),
+              ...(offered ? [offered] : []),
               ...(details ? [details] : []),
               ...faceRects,
               ...placedBubbles,
@@ -2641,6 +2699,17 @@ export function createGameUI(
           defense: atHelm() ? actions.defense : undefined,
           dark: atHelm() ? actions.dark : undefined,
         });
+        const over = (payload ?? helm.weapons).y - 6;
+        drawHelmAbilities(
+          ui,
+          status.y + status.h > over - 48 &&
+            status.x + status.w + 8 > helm.weapons.x
+            ? status.x + status.w + 8
+            : helm.weapons.x,
+          over,
+          abilities(),
+          atHelm() ? actions.useAbility : undefined,
+        );
         // The heat runs on without a new row from the server.
         const { next } = darkReading(state.shipHud.dark) ?? {};
         if (next) darkTimer = setTimeout(() => ui.invalidate(), next);
@@ -2656,6 +2725,7 @@ export function createGameUI(
           false,
           state.pending,
           inventoryStatus(),
+          { list: abilities(), use: actions.useAbility },
         );
     }
     if (

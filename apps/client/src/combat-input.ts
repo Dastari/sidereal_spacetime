@@ -19,6 +19,8 @@ export type CombatInputState = {
     canReload?: boolean;
     /** An accepted reload is still running: the server refuses fire until it completes. */
     reloading?: boolean;
+    /** Half Load: reloading again stops early and keeps the rounds that are in. */
+    canStopReload?: boolean;
     /** Capacity, so a full weapon is not asked to reload. */
     capacity?: number;
   };
@@ -70,15 +72,15 @@ export function createCombatInput(options: {
     return inStance(s) && !s.pointerBlocked;
   };
   /** One reload request per weapon revision and second; the server refuses anything else. */
-  async function reload() {
+  async function reload(byHand = false) {
     const weapon = options.state().weapon;
+    if (!options.reload || !weapon?.canReload || !active()) return false;
+    const stop = byHand && weapon.reloading && weapon.canStopReload;
     if (
-      !options.reload ||
-      !weapon?.canReload ||
-      weapon.reloading ||
-      !active() ||
-      (weapon.capacity !== undefined && weapon.energy >= weapon.capacity) ||
-      now() - lastReload < 1000
+      !stop &&
+      (weapon.reloading ||
+        (weapon.capacity !== undefined && weapon.energy >= weapon.capacity) ||
+        now() - lastReload < 1000)
     )
       return false;
     lastReload = now();
@@ -168,7 +170,7 @@ export function createCombatInput(options: {
     },
     /** Manual reload intent (R). */
     reload() {
-      return reload().catch((error) => {
+      return reload(true).catch((error) => {
         if (!disposed) options.error(error);
         return false;
       });

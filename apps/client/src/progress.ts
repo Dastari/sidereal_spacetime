@@ -4,6 +4,8 @@ import {
   type SkillId,
 } from "@sidereal/content/progression";
 import type { ProgressState } from "@sidereal/canvas-ui";
+import { ABILITY_RULES } from "@sidereal/content/progression";
+import { abilityOf } from "@sidereal/sim/abilities";
 
 interface ProgressRow {
   characterId: string;
@@ -25,6 +27,7 @@ export function progressState(
   rows: Iterable<ProgressRow>,
   skills: Iterable<SkillRow>,
   talents: Iterable<{ node: string }>,
+  abilities: ProgressState["abilities"] = undefined,
   nowMs = Date.now(),
 ): ProgressState | undefined {
   const row = [...rows].find((r) => r.characterId === characterId);
@@ -40,6 +43,7 @@ export function progressState(
     experience: Number(row.experience),
     skills: earned,
     owned: [...talents].map((t) => t.node).sort(),
+    abilities,
     dayBonusLeft: Math.max(0, EXPERIENCE.dailyBonus - paidToday),
     gain: row.gainSequence
       ? {
@@ -50,4 +54,69 @@ export function progressState(
         }
       : undefined,
   };
+}
+
+interface AbilityRow {
+  ability: string;
+  slot: number;
+  readyMicros: bigint;
+  armed: boolean;
+}
+/**
+ * Turns the accepted moment a skill is ready into one on this device's clock. A wait that begins
+ * while the player looks is timed from its arrival, so a device clock that is wrong still shows the
+ * true wait. Only a wait that was already there trusts the device clock.
+ */
+export function createAbilityClock(
+  now = () => performance.now(),
+  wallMicros = () => BigInt(Date.now()) * 1000n,
+) {
+  let character: string | undefined;
+  const seen = new Map<string, { micros: bigint; readyAt: number }>();
+  return {
+    read(characterId: string, rows: Iterable<AbilityRow>) {
+      const first = character !== characterId;
+      if (first) seen.clear();
+      character = characterId;
+      return [...rows].map(({ ability, slot, readyMicros, armed }) => {
+        let known = seen.get(ability);
+        if (known?.micros !== readyMicros) {
+          const most = abilityOf(ability)?.waitMs ?? 0,
+            left = Number(readyMicros - wallMicros()) / 1000;
+          known = {
+            micros: readyMicros,
+            readyAt:
+              now() +
+              (!readyMicros
+                ? 0
+                : known
+                  ? most
+                  : Math.max(0, Math.min(most, left))),
+          };
+          seen.set(ability, known);
+        }
+        return { id: ability, slot, armed, readyAt: known.readyAt };
+      });
+    },
+  };
+}
+
+/** Whoever stands near enough and offers a map of this system. The server checks it again. */
+export function mapOffer(
+  cues: Iterable<{ characterId: string; ability: string; target: string }>,
+  me: { id: string; x: number; y: number },
+  systemId: string | undefined,
+  people: Iterable<{ id: string; name: string; x: number; y: number }>,
+) {
+  const near = new Map<string, string>();
+  for (const { id, name, x, y } of people)
+    if (
+      id !== me.id &&
+      Math.hypot(x - me.x, y - me.y) <= ABILITY_RULES.mapReachM
+    )
+      near.set(id, name);
+  for (const { characterId, ability, target } of cues)
+    if (ability === "map-swap" && target === systemId && near.has(characterId))
+      return { characterId, name: near.get(characterId)! };
+  return undefined;
 }

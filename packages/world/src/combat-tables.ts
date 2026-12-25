@@ -64,6 +64,9 @@ export const combatAction = table(
     spinItemId: t.string().default(""),
     spinStartMicros: t.u64().default(0n),
     spinShotMicros: t.u64().default(0n),
+    /** The latest reload, for a player who may stop it early (#471). */
+    reloadStartMicros: t.u64().default(0n),
+    reloadFromEnergy: t.f64().default(0),
   },
 );
 export const combatReceipt = table(

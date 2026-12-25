@@ -13,6 +13,8 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
+import { ABILITY_RULES } from "@sidereal/content/progression";
+import { abilityOf } from "@sidereal/sim/abilities";
 import {
   freshVitals,
   healCharacter,
@@ -30,7 +32,7 @@ import { vitalsOf } from "./character-death";
 import { isDead } from "./combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { recordLifecycleEvent } from "./lifecycle";
-import { effectsOf } from "./progression";
+import { effectsOf, showCue } from "./ability-state";
 import { wornFigures } from "./item-gear";
 import { forgetRoll } from "./item-rolls";
 import {
@@ -121,6 +123,7 @@ export function startMedkit(
   ctx: Context,
   actor: { id: string },
   item: { id: string; definitionId: string },
+  slow = false,
 ) {
   const effect = medkitEffect(item.definitionId);
   if (!effect) fail("Item cannot be used");
@@ -157,12 +160,34 @@ export function startMedkit(
     seat: state.seat,
     hand: state.hand,
     kit: state.kit,
+    slow,
   });
+}
+/**
+ * The carried medkit that heals most, the first of equals by id. With `spend` it is used up at once
+ * and the wait begins, as if the use had just finished.
+ */
+export function takeCarriedMedkit(
+  ctx: Context,
+  characterId: string,
+  spend = false,
+): ItemRow | undefined {
+  const strength = (item: ItemRow) =>
+    medkitEffect(item.definitionId)?.healAmount ?? 0;
+  const item = [...ctx.db.inventoryItem.by_character.filter(characterId)]
+    .filter((i) => strength(i) > 0 && isCarried(ctx, i))
+    .sort((a, b) => strength(b) - strength(a) || (a.id < b.id ? -1 : 1))[0];
+  if (item && spend) {
+    const now = ctx.timestamp.microsSinceUnixEpoch;
+    spendMedkit(ctx, characterId, item, `slow-dose:${characterId}@${now}`);
+    end(ctx, { characterId, definitionId: item.definitionId }, "healed");
+  }
+  return item;
 }
 
 function end(
   ctx: Context,
-  use: UseRow,
+  use: Pick<UseRow, "characterId" | "definitionId">,
   outcome: "healed" | MedkitInterruption,
   healed = 0,
 ) {
@@ -183,6 +208,33 @@ function end(
   };
   if (old) ctx.db.medkitWait.characterId.update(row);
   else ctx.db.medkitWait.insert(row);
+}
+
+/** What a slow medkit heals in a second: more in all, over its whole time. */
+function dosePerSecond(ctx: Context, characterId: string, amount: number) {
+  const share =
+    1 +
+    effectsOf(ctx.db, characterId).medkitHealth +
+    wornFigures(ctx.db, characterId).medicine / 100;
+  return (
+    (amount * ABILITY_RULES.slowDose * share) /
+    (abilityOf("slow-dose")!.lastsMs / 1000)
+  );
+}
+/** The medkit is used up: from now on it heals slowly. */
+export function startDose(ctx: Context, characterId: string, amount: number) {
+  const now = ctx.timestamp.microsSinceUnixEpoch,
+    { id, lastsMs } = abilityOf("slow-dose")!;
+  const row = {
+    characterId,
+    perSecond: dosePerSecond(ctx, characterId, amount),
+    untilMicros: now + millisToMicros(lastsMs),
+    paidMicros: now,
+  };
+  if (ctx.db.slowDose.characterId.find(characterId))
+    ctx.db.slowDose.characterId.update(row);
+  else ctx.db.slowDose.insert(row);
+  showCue(ctx, characterId, id, lastsMs);
 }
 
 /** Stop a running use now. The medkit is kept and no wait starts; nothing happens without one. */
@@ -253,30 +305,46 @@ function finish(ctx: Context, use: UseRow) {
   const vitals = settledVitals(row ? vitalsOf(row) : freshVitals(now), now);
   // Regeneration can fill the last points during the 2 s: keep the medkit.
   if (!row || vitals.health >= vitals.maxHealth) return end(ctx, use, "full");
-  const healed = healCharacter(
-    vitals,
-    effect.healAmount *
-      (1 +
-        effectsOf(ctx.db, use.characterId).medkitHealth +
-        wornFigures(ctx.db, use.characterId).medicine / 100),
-    now,
+  let applied = 0;
+  if (use.slow) startDose(ctx, use.characterId, effect.healAmount);
+  else {
+    const healed = healCharacter(
+      vitals,
+      effect.healAmount *
+        (1 +
+          effectsOf(ctx.db, use.characterId).medkitHealth +
+          wornFigures(ctx.db, use.characterId).medicine / 100),
+      now,
+    );
+    ctx.db.characterVitals.characterId.update({ ...row, ...healed.vitals });
+    ({ applied } = healed);
+  }
+  spendMedkit(
+    ctx,
+    use.characterId,
+    item,
+    `medkit:${use.characterId}@${use.startedMicros}`,
   );
-  ctx.db.characterVitals.characterId.update({ ...row, ...healed.vitals });
-  const before = legacyInventorySnapshot(ctx, use.characterId);
-  spendItemUnit(ctx, item, {
-    causationId: `medkit:${use.characterId}@${use.startedMicros}`,
-    actorId: use.characterId,
-  });
-  const state = ctx.db.inventoryState.characterId.find(use.characterId);
+  end(ctx, use, "healed", applied);
+}
+/** One medkit leaves the bags, and everything that counts them knows. */
+function spendMedkit(
+  ctx: Context,
+  characterId: string,
+  item: ItemRow,
+  causationId: string,
+) {
+  const before = legacyInventorySnapshot(ctx, characterId);
+  spendItemUnit(ctx, item, { causationId, actorId: characterId });
+  const state = ctx.db.inventoryState.characterId.find(characterId);
   if (state)
     ctx.db.inventoryState.characterId.update({
       ...state,
       revision: state.revision + 1n,
     });
-  synchronizeLegacyInventory(ctx, use.characterId, before);
-  const shipId = ctx.db.character.id.find(use.characterId)?.shipId;
+  synchronizeLegacyInventory(ctx, characterId, before);
+  const shipId = ctx.db.character.id.find(characterId)?.shipId;
   if (shipId) markShipFlightDirty(ctx, shipId);
-  end(ctx, use, "healed", healed.applied);
 }
 
 /** World tick: stop or finish every running use. Rows last 2 s, so the table stays tiny. */

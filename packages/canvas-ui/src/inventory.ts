@@ -8,6 +8,7 @@ import {
   type RepairStock,
   type RepairTransfer,
 } from "./repair-stock";
+import type { RepairPace } from "@sidereal/sim/manufacturing";
 import {
   drawSlot,
   drawForbidden,
@@ -135,6 +136,7 @@ import {
   type ItemCategory,
 } from "./item-details";
 import { actionBarRect, drawActionBar } from "./action-bar";
+import type { AbilityState } from "./skills-window";
 import { drawMedkitSlot, type MedkitHudState } from "./medkit-hud";
 export interface InventoryItem {
   id: string;
@@ -187,6 +189,8 @@ export interface InventoryState {
 }
 export interface InventoryActions {
   transferRepairStock?(input: RepairTransfer): void;
+  /** Rush Job (#471): how fast the bay works its next batches. */
+  setRepairBayPace?(bay: RepairStock, pace: RepairPace): void;
   /** Optional bridge for external stack sources such as a production output. */
   receiveStack?(
     stack: SlotStack,
@@ -2738,6 +2742,10 @@ export function createInventoryUI(
     assign = false,
     pending = false,
     status?: CrewStatus,
+    abilities?: {
+      list?: readonly AbilityState[];
+      use?: (id: string) => void;
+    },
   ) {
     current = { state, pending, status: assign ? current?.status : status };
     const entry = (id: string | undefined) => {
@@ -2761,6 +2769,8 @@ export function createInventoryUI(
       quickBindings[i] ??= quickItem(i, state)?.id;
     }
     drawActionBar(ui, r, {
+      abilities: abilities?.list,
+      useAbility: abilities?.use,
       entries: Array.from({ length: 8 }, (_, n) =>
         entry(state.hotbar.find((h) => h.slot === n)?.itemId),
       ),
@@ -3343,6 +3353,12 @@ export function createInventoryUI(
                   const d = itemDefinitionOf({ definitionId });
                   if (d) itemIcon(ui, d, box);
                 },
+                current?.status?.progress && !pending
+                  ? {
+                      owned: current.status.progress.owned,
+                      set: actions.setRepairBayPace,
+                    }
+                  : undefined,
               )
             : window.id === "character"
               ? characterSheet.draw(
