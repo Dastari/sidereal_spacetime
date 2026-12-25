@@ -35,7 +35,9 @@ export function hasGridStorage(db: DbConnection["db"], shipId: string) {
   );
   return [...db.ownShipCargoContainers.iter()].some(
     (crate) =>
-      crate.shipId === shipId && plan.onGrid(decks.get(crate.deckId), crate),
+      crate.shipId === shipId &&
+      !crate.sealed &&
+      plan.onGrid(decks.get(crate.deckId), crate),
   );
 }
 
@@ -60,11 +62,16 @@ export function cargoCard(db: DbConnection["db"], placementId: string) {
         heightM: spec.heightM,
       },
     }),
-    ...(freight &&
-      !onGrid && {
-        about:
-          "Drones, beams and shops only reach storage that stands on a cargo grid.",
-      }),
+    ...(row.sealed
+      ? {
+          about:
+            "It is sealed. Give the haul up in your quest list to open it: the deposit is then gone.",
+        }
+      : freight &&
+        !onGrid && {
+          about:
+            "Drones, beams and shops only reach storage that stands on a cargo grid.",
+        }),
     stats: [
       ...(room ? [{ label: "Room", value: room }] : []),
       ...(spec?.slotCount

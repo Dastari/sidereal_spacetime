@@ -60,6 +60,7 @@ import {
   insertShipStock,
   type PlannedStockItem,
 } from "./ship-cargo-operator";
+import { placeKeptForBeam } from "./cargo-in-beam";
 import { shipPrefabBinding } from "./ship-logic";
 import {
   archiveJson,
@@ -94,6 +95,8 @@ interface Stack {
   readonly candidates: readonly P2[];
   /** Every piece must stay inside this plan rectangle. */
   readonly within: readonly [number, number, number, number];
+  /** It may stand on a crate that is already aboard. */
+  readonly onCrates?: boolean;
 }
 
 const STARBOARD: readonly (readonly Piece[])[] = [
@@ -270,7 +273,8 @@ function tryStack(
     for (const row of rows) ctx.db.shipCargoContainer.id.delete(row.id);
     return reason;
   };
-  const before = usableNow(ctx, instance, deckId);
+  // Asked only once a piece can stand there: it is slow, and most corners are refused before.
+  let before: Set<string> | undefined;
   const bounds = deckCargoGridBounds(ctx, instance.id, deckId);
   for (const piece of stack.pieces) {
     const [dx, dy] = piece.at ?? [0, 0];
@@ -290,12 +294,12 @@ function tryStack(
     const [minX, minY, maxX, maxY] = stack.within;
     if (x < minX || y < minY || x + width > maxX || y + height > maxY)
       return undo("Outside the assigned stowage area");
-    // Never stack onto a crate that was already aboard: it must stay free to move.
+    // Stores never stand on a crate that was already aboard: it must stay free to move.
     if (
       rows.length
         ? !check.supportingIds.length ||
           check.supportingIds.some((id) => !rows.some((r) => r.id === id))
-        : check.baseZM !== 0
+        : check.baseZM !== 0 && !stack.onCrates
     )
       return undo("Space is occupied by other cargo");
     try {
@@ -315,6 +319,7 @@ function tryStack(
       if (!(error instanceof SenderError)) throw error;
       return undo(error.message);
     }
+    before ??= usableNow(ctx, instance, deckId);
     const id = ctx.newUuidV4().toString();
     if (
       ctx.db.shipCargoContainer.id.find(id) ||
@@ -338,7 +343,7 @@ function tryStack(
     rows.push(row);
   }
   const after = usableNow(ctx, instance, deckId);
-  for (const id of before)
+  for (const id of before ?? [])
     if (!after.has(id)) return undo(`Would block access to ${id}`);
   for (const row of rows)
     if (!after.has(`cargo:${row.id}`))
@@ -458,14 +463,30 @@ export function commitPiece(
  * without being in the way: without a crate a ship cannot take ore or scrap aboard. The crew can
  * move it or take it away like any other. Returns its id.
  */
-export function issueCargoCrate(ctx: Context, shipId: string): string {
+export const issueCargoCrate = (ctx: Context, shipId: string): string =>
+  crateOnGrid(ctx, shipId, FIRST_CRATES) ?? fail("No free place for a crate");
+
+/** The first of these that finds a free place on the cargo grid, where it is in nobody's way, or on
+ * top of a crate with `onCrates`. Returns its id. */
+export function crateOnGrid(
+  ctx: Context,
+  shipId: string,
+  pieces: readonly Piece[],
+  onCrates = false,
+): string | undefined {
   const instance = ctx.db.constructionInstance.id.find(shipId),
     binding = instance && shipPrefabBinding(ctx.db, shipId),
     deck = [...ctx.db.constructionDeck.by_instance.filter(shipId)].find(
       (d) => d.sourceDeckId === PREFAB_DECK_ID,
     );
   if (!instance || !binding || !deck) fail("Prefab ship required");
-  for (const piece of FIRST_CRATES)
+  if (
+    [...ctx.db.shipCargoContainer.by_ship.filter(shipId)].length >=
+      MAX_CONTAINERS_PER_SHIP ||
+    ctx.db.shipCargoContainer.count() >= BigInt(MAX_TOTAL_CONTAINERS)
+  )
+    return undefined;
+  for (const piece of pieces)
     for (const { rect } of prefabCargoGrids(binding.doc, 0))
       for (const quarterTurns of [0, 1]) {
         const { width, height } = cargoFootprintForRotation(
@@ -473,12 +494,16 @@ export function issueCargoCrate(ctx: Context, shipId: string): string {
           quarterTurns,
         )!;
         const stack: Stack = {
-          ...{ key: "first-crate", pieces: [piece], quarterTurns },
+          ...{ key: "first-crate", pieces: [piece], quarterTurns, onCrates },
           candidates: [],
           within: [rect[0]!, rect[1]!, rect[2]!, rect[3]!],
         };
         for (const y of steps(rect[1]!, rect[3]! - height))
           for (const x of steps(rect[0]!, rect[2]! - width)) {
+            if (
+              placeKeptForBeam(ctx.db, shipId, deck.id, { x, y, width, height })
+            )
+              continue;
             const rows = tryStack(ctx, instance, deck.id, stack, [x, y]);
             if (typeof rows === "string") continue;
             commitPiece(ctx, instance, rows[0]!, itemDefinitions(ctx));
@@ -486,7 +511,7 @@ export function issueCargoCrate(ctx: Context, shipId: string): string {
             return rows[0]!.id;
           }
       }
-  return fail("No free place for a crate");
+  return undefined;
 }
 
 /** A fresh operator operation may expand dry grids in place. Never shrink

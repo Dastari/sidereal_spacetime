@@ -1,11 +1,19 @@
 import type { InventoryDefinition } from "@sidereal/content/inventory";
+import { STATION_HAULS } from "@sidereal/content/station-hauls";
 import { drawInventoryIcon } from "./inventory";
 import { createScrollArea } from "./kit/data/scroll-area";
 import { drawButton } from "./kit/display/button";
 import { drawEmptyState, drawSurface } from "./kit/display/card";
 import { controlHeight } from "./kit/display/layout";
 import { drawText } from "./kit/display/text";
+import { drawTabs } from "./kit/overlays/tabs";
 import type { Rect } from "./layout";
+import {
+  drawShopOrders,
+  orderReady,
+  type ShopOrder,
+  type ShopOrderActions,
+} from "./shop-orders";
 import { drawShopFront, iconPainter, type ShopFront } from "./shop-parts";
 import { type CanvasUI, palette } from "./toolkit";
 import { createWindowManager } from "./window-manager";
@@ -17,11 +25,14 @@ export interface FreightView extends ShopFront {
     readonly definition: InventoryDefinition;
     readonly quantity: number;
   }[];
+  /** Sealed crates for other stations, and those of the player on the way (#1438). */
+  readonly hauls: readonly ShopOrder[];
   /** Name of the player's ship at a berth of this station. */
   readonly ship?: string;
 }
 export interface FreightActions {
   load(id: string): void;
+  readonly hauls: ShopOrderActions;
   close(): void;
 }
 
@@ -30,8 +41,8 @@ const ROW = 72;
 const mass = (kg: number) =>
   `${kg.toLocaleString("en-AU", { maximumFractionDigits: 1 })} kg`;
 
-/** The Freight exchange: what waits here for the player, and a button to have
- * it loaded into their docked ship. */
+/** The Freight exchange: crates to haul to another station, and what waits here for the player, with a
+ * button to have it loaded into their docked ship. */
 export function createFreightWindow(
   read: () => FreightView,
   actions: FreightActions,
@@ -39,6 +50,11 @@ export function createFreightWindow(
   let owner: CanvasUI | undefined;
   let manager: ReturnType<typeof createWindowManager>;
   let list: ReturnType<typeof createScrollArea>;
+  const start = read();
+  let mode: "haul" | "waiting" =
+      start.goods.length && !start.hauls.some(orderReady) ? "waiting" : "haul",
+    /** The crate that is about to be given up. */
+    dropping = "";
 
   function paint(ui: CanvasUI, r: Rect) {
     list ??= createScrollArea(ui, "freight-goods");
@@ -62,8 +78,61 @@ export function createFreightWindow(
             : palette.muted,
       width: r.w - 4,
     });
-    const top = FRONT + 38;
+    const tabH = controlHeight(ui, "md");
+    drawTabs(
+      ui,
+      "freight-mode",
+      { x: r.x, y: r.y + FRONT + 36, w: Math.min(r.w, 330), h: tabH },
+      {
+        variant: "pill",
+        items: [
+          {
+            id: "haul",
+            label: "Haul",
+            icon: iconPainter("ship"),
+            count: view.hauls.length || undefined,
+          },
+          {
+            id: "waiting",
+            label: "Waiting",
+            icon: iconPainter("crate"),
+            count: view.goods.length || undefined,
+          },
+        ],
+        value: mode,
+        change(id) {
+          mode = id as typeof mode;
+          dropping = "";
+          ui.invalidate();
+        },
+      },
+    );
+    const top = FRONT + 46 + tabH;
     const area = { x: r.x, y: r.y + top, w: r.w, h: r.h - top };
+    if (mode === "haul") {
+      list.draw(area, (page) => ({
+        h: drawShopOrders(ui, { ...page, h: 0 }, view.hauls, {
+          block: !view.connected ? "Offline" : view.closed,
+          pending: view.pending,
+          hours: STATION_HAULS.hours,
+          hauls: true,
+          asking: dropping,
+          ask(id) {
+            dropping = id;
+            ui.invalidate();
+          },
+          actions: {
+            take: actions.hauls.take,
+            deliver: actions.hauls.deliver,
+            drop(id) {
+              dropping = "";
+              actions.hauls.drop(id);
+            },
+          },
+        }),
+      }));
+      return;
+    }
     if (!view.goods.length) {
       drawEmptyState(ui, "freight-empty", area, {
         icon: "crate",
@@ -148,8 +217,8 @@ export function createFreightWindow(
         manager = createWindowManager(ui);
       }
       const view = read();
-      const w = Math.min(560, ui.width - 16),
-        h = Math.min(480, ui.height - 76);
+      const w = Math.min(660, ui.width - 16),
+        h = Math.min(560, ui.height - 76);
       const rect = { x: (ui.width - w) / 2, y: 64, w, h };
       if (!manager.isOpen("freight")) manager.open("freight", rect);
       manager.draw(
