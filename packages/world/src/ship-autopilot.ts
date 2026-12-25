@@ -485,7 +485,8 @@ export function autopilotStep(
       return !!order && order.stage !== "Stopping";
     },
     /** Nobody flies this ship and it has no order, but it moves: with power, a flight computer and jets
-     * on every side it brakes to a stop, as an order of its own. A dead ship drifts on. */
+     * on every side it brakes to a stop, as an order of its own. A dead ship drifts on, and one that
+     * leaves its berth drifts clear first: at rest there it would keep the berth. */
     leftAlone(ship: ShipMotionRow, definition: Definition) {
       const { shipId, systemId } = ship;
       if (
@@ -493,6 +494,7 @@ export function autopilotStep(
           Math.abs(ship.omega) < DRIFTS.turnRad) ||
         missing(ctx, shipId, definition, false) ||
         missing(ctx, shipId, definition, true) ||
+        berthClaimOf(db, shipId)?.phase === "departing" ||
         takenOver(ctx, shipId, docked)
       )
         return;
