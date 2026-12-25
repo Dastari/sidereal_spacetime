@@ -1357,7 +1357,9 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       const draft = station
         ? stationDraftToWalk(
             station.document,
-            stationPick?.kind === "room" ? stationPick.id : undefined,
+            stationPick?.kind === "room" || stationPick?.kind === "piece"
+              ? stationPick.id
+              : undefined,
           )
         : shipDraftToWalk(ship!.document, catalog);
       walk = (host.openWalk ?? openDraftWalk)(

@@ -1230,19 +1230,21 @@ export function stationComparison(
       changes.push({
         id: `door-add:${d.id}`,
         group: "Doors",
-        label: `Added door ${d.id}`,
+        label: `Added door ${stationDoorName(after, d)}`,
         after: `${d.kind} (${d.width} m)`,
       });
-      lines.push(`Adds ${d.kind} door ${d.id} between ${d.a} and ${d.b}`);
+      lines.push(`Adds ${d.kind} door between ${stationDoorName(after, d)}`);
     } else if (stableStringify(prev) !== stableStringify(d)) {
       changes.push({
         id: `door-mod:${d.id}`,
         group: "Doors",
-        label: `Door ${d.id}`,
+        label: `Door ${stationDoorName(after, d)}`,
         before: `${prev.kind} (${prev.width} m)`,
         after: `${d.kind} (${d.width} m)`,
       });
-      lines.push(`Updates door ${d.id} (${prev.kind} → ${d.kind})`);
+      lines.push(
+        `Updates door ${stationDoorName(after, d)} (${prev.kind} → ${d.kind})`,
+      );
     }
   }
   for (const d of before.doors) {
@@ -1250,10 +1252,10 @@ export function stationComparison(
       changes.push({
         id: `door-rem:${d.id}`,
         group: "Doors",
-        label: `Removed door ${d.id}`,
+        label: `Removed door ${stationDoorName(before, d)}`,
         before: `${d.kind} (${d.width} m)`,
       });
-      lines.push(`Removes door ${d.id}`);
+      lines.push(`Removes door ${stationDoorName(before, d)}`);
     }
   }
 

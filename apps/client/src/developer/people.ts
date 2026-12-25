@@ -1784,6 +1784,17 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
       })),
     );
   };
+  /** A station in the world does not have the people yet that were published last. */
+  const behind = (planId: string) => {
+    const newest = list?.designs.find((d) => d.id === planId)?.revision ?? 0;
+    return (
+      !!host.live &&
+      newest > DEVELOPER_STATION_REVISION_BASE &&
+      !!shops?.stations.some(
+        (s) => s.planId === planId && s.planRevision < newest,
+      )
+    );
+  };
   const publish = async () => {
     const now = draft();
     if (!now || publishing) return;
@@ -2114,6 +2125,17 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
                 icon: iconPainter("upload"),
                 action: () => review.open(),
               },
+              ...(behind(now.document.planId)
+                ? [
+                    {
+                      id: "bring",
+                      label: "Bring the published ones to a station…",
+                      icon: iconPainter("station"),
+                      action: () =>
+                        bringTo(now.document.planId, publication(now).next - 1),
+                    },
+                  ]
+                : []),
               {
                 id: "rename",
                 label: "Rename the draft",
