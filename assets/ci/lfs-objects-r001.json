@@ -11871,33 +11871,34 @@
       ]
     },
     {
-      "path": "assets/ci/crew-displays-r001-lfs.tar.xz",
-      "sha256": "c212c51053a65b09f6de05daa06499dc25db60ce4073470a7bb36fc380d11e69",
-      "bytes": 63332,
+      "path": "assets/ci/crew-displays-r002-lfs.tar.xz",
+      "bytes": 63836,
+      "sha256": "8dfa082ea30e15bfe6f8c60e315c4b28a87b2383532cd4af19705218fb2f6b15",
+      "status": "Lockers, racks and crate of the training range in Orion Crest colours; CI hydration only",
       "objects": [
         {
-          "sha256": "12d30f62dec246ed2c42065db2114672fab8281eaf16bd16d233ed25e55f5dac",
-          "bytes": 153584
-        },
-        {
-          "sha256": "24c35ea4469058523be3d8006ee726e376e9562eae328ee48b33e7e10854e60b",
+          "sha256": "245be9af3f93d18daaf715dcb88473cc4984c5818ef40086a38a41e341e880c6",
           "bytes": 101628
         },
         {
-          "sha256": "89fe1a26b5637dd9a2f6b82816ac8237aaa659d32a8bafe83cdb1e6a46d65544",
-          "bytes": 21712
-        },
-        {
-          "sha256": "99afaffd6da4bfcda604d5663ae135ad3a26756d73a641b88618a8f697f9760f",
+          "sha256": "4a2a242d834012c0feda183d0b5ee40047812af3dc4636b6c064e4fc8507e64a",
           "bytes": 105368
         },
         {
-          "sha256": "c7de73497bf6c9cd4ab7fc212b4a18381a3577cd8a97057238fcf92f5ee71967",
+          "sha256": "4a570b0d27c60cba9f48f23ac1c57e083c4a3f647330848ee48073356e6b8afc",
           "bytes": 149284
+        },
+        {
+          "sha256": "76d62a7cc60c9703a79a3c50ded8278659bc2ca5296df78cd99577bab9bf6e67",
+          "bytes": 153584
         },
         {
           "sha256": "c90b3f45f84e4b8f4061539844513ca31041fe77378babb0297631fb7e4b3c8f",
           "bytes": 129224
+        },
+        {
+          "sha256": "e0c011bc670e28f733c044c7c131dd5071ef7d8cebb4b630fa21ff39438af849",
+          "bytes": 21712
         }
       ]
     },
