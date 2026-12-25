@@ -121,8 +121,10 @@ function searchWay(
   { fits, clear }: Floor,
   from: StationPoint,
   to: StationPoint,
+  /** Then any place at ease so close to the end will do, and only that is the answer. */
+  within = 0,
 ): StationPoint[] | undefined {
-  if (clear(from, to, EASY_M)) return [from, to];
+  if (!within && clear(from, to, EASY_M)) return [from, to];
   const point = (key: number): StationPoint => {
     const [i, j] = cellOf(key);
     return [i * GRID_M, j * GRID_M];
@@ -138,22 +140,28 @@ function searchWay(
     }
     return room;
   };
-  const near = (at: StationPoint) => {
+  const apart = (key: number, at: StationPoint) => {
+    const [x, y] = point(key);
+    return Math.hypot(at[0] - x, at[1] - y);
+  };
+  const near = (at: StationPoint, aroundM = 0) => {
     const list: number[] = [],
       ci = Math.round(at[0] / GRID_M),
-      cj = Math.round(at[1] / GRID_M);
-    for (let i = -3; i <= 3; i++)
-      for (let j = -3; j <= 3; j++) {
+      cj = Math.round(at[1] / GRID_M),
+      n = aroundM ? Math.ceil(aroundM / GRID_M) : 3;
+    for (let i = -n; i <= n; i++)
+      for (let j = -n; j <= n; j++) {
         const key = keyOf(ci + i, cj + j);
-        if (roomAt(key) && clear(at, point(key), SEARCH_M)) list.push(key);
+        if (
+          aroundM
+            ? apart(key, at) <= aroundM && roomAt(key) > 1
+            : roomAt(key) && clear(at, point(key), SEARCH_M)
+        )
+          list.push(key);
       }
     return list;
   };
-  const goals = new Set(near(to)),
-    apart = (key: number, at: StationPoint) => {
-      const [x, y] = point(key);
-      return Math.hypot(at[0] - x, at[1] - y);
-    };
+  const goals = new Set(near(to, within));
   if (!goals.size) return undefined;
   const came = new Map<number, number>(),
     cost = new Map<number, number>(),
@@ -193,6 +201,7 @@ function searchWay(
     }
   }
   if (end === undefined) return undefined;
+  if (within) return [point(end)];
   const cells = [end];
   for (let at = came.get(end); at !== undefined; at = came.get(at))
     cells.unshift(at);
@@ -238,6 +247,22 @@ export function searchRoundWays(
   const first = ways[0]?.[0],
     back = at && first && searchWay(floor, at, first);
   return back ? { ways: [...ways, back] } : { unreached: stops.length - 1 };
+}
+/** Where somebody at a post begins to walk. Some stand where nobody can walk, close to a gate or behind
+ * a belt: then it is the next free place beside them that has a way to `towards`. */
+export function walkableNear(
+  station: CompiledStation,
+  deck: number,
+  at: StationPoint,
+  towards: StationPoint,
+): StationPoint | undefined {
+  const floor = floorOf(station, deck);
+  if (floor.fits(at[0], at[1], SEARCH_M)) return at;
+  for (const within of [0.75, 1.25, 2]) {
+    const found = searchWay(floor, towards, at, within);
+    if (found) return found[0];
+  }
+  return undefined;
 }
 /** Why this round cannot be walked on this layout, or undefined. */
 export function roundBlocked(

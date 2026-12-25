@@ -73,7 +73,11 @@ import {
   type StationPeopleDocument,
 } from "@sidereal/sim/people-draft";
 import { stationPostPlace } from "@sidereal/sim/station-posts";
-import { searchRoundWays, stopStand } from "@sidereal/sim/station-round-ways";
+import {
+  searchRoundWays,
+  stopStand,
+  walkableNear,
+} from "@sidereal/sim/station-round-ways";
 import { allStationSeats, stationSeat } from "@sidereal/sim/station-seats";
 import {
   DEVELOPER_STATION_REVISION_BASE,
@@ -760,19 +764,26 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
       post = d?.posts.find(({ id }) => id === readPostNode(selected)),
       what = pointing;
     if (!d || !post || !what) return;
-    const own = post.round?.stops ?? [firstStop(post)];
+    let own = post.round?.stops ?? [firstStop(post)];
     if (what === "door") {
       if (post.round && setRound(post, own, [at.x, at.y])) pointing = undefined;
     } else {
       const old = post.round && what === "move-stop" ? own[stopAt] : undefined,
         here = stopHere(d, post, at),
-        stop = old
-          ? {
-              ...here,
-              minutes: old.minutes,
-              ...("at" in here && "at" in old ? { faceDeg: old.faceDeg } : {}),
-            }
-          : here;
+        st = stationOf(d.planId),
+        begin = own[0]!,
+        to = st && stopStand(st, here);
+      if (st && to && !post.round && "at" in begin) {
+        const free = walkableNear(st, deck, begin.at, to);
+        if (free) own = [{ ...begin, at: free }];
+      }
+      const stop = old
+        ? {
+            ...here,
+            minutes: old.minutes,
+            ...("at" in here && "at" in old ? { faceDeg: old.faceDeg } : {}),
+          }
+        : here;
       if (
         setRound(
           post,
