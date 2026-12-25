@@ -111,6 +111,11 @@ describe("the ship of a delivery", () => {
         expect(at(-wayInSeconds - 1)).toBeUndefined();
         expect(at(staySeconds + wayOutSeconds + 1)).toBeUndefined();
         let before = at(-wayInSeconds)!;
+        // From rest, where the supply ship that flew here stands still.
+        const first = at(-wayInSeconds + 0.5)!;
+        expect(Math.hypot(first.x - before.x, first.y - before.y)).toBeLessThan(
+          2,
+        );
         for (let t = -wayInSeconds; t < staySeconds + wayOutSeconds; t += 0.5) {
           const pose = at(t)!;
           expect(Math.hypot(pose.x - before.x, pose.y - before.y)).toBeLessThan(

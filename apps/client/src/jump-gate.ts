@@ -379,7 +379,8 @@ function wavesOf(
   if (row.phase === "opening") add("leave", left - thrownAt, out);
   if (row.phase === "transit") {
     add("leave", t - thrownAt, out);
-    if (left < 0) add("arrive", left - JUMP_LAND_S, into);
+    // It holds at the light until the server says that the ship is out: never a frame without it.
+    add("arrive", Math.min(0, left) - JUMP_LAND_S, into);
   }
   if (row.phase === "exit") add("arrive", t - JUMP_LAND_S, into);
   return waves;
@@ -407,6 +408,10 @@ const beyondOf = (
     y: place.y,
     bodies: from === to ? undefined : SYSTEM_LOOKS.get(to),
   };
+
+/** Where the own ship was last: for a moment after it came out its new place is not known yet, and the
+ * picture keeps the old one until then. */
+let stood: { shipId: string; ship: Placed } | undefined;
 
 /** For the scene, every frame. */
 export function jumpGateScene(db: Db):
@@ -483,7 +488,10 @@ export function jumpGateScene(db: Db):
   for (const drive of drives) {
     const { shipId } = drive,
       own = shipId === aboard,
-      ship = db.visibleShipMotion.shipId.find(shipId);
+      seen = db.visibleShipMotion.shipId.find(shipId);
+    if (own && seen) stood = { shipId, ship: seen };
+    const ship =
+      seen ?? (own && stood?.shipId === shipId ? stood.ship : undefined);
     if (!ship) continue;
     // Its row does not say where a ship of others comes out, only that it did.
     const into = own || drive.phase === "exit" ? ship : undefined;

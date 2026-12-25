@@ -3,6 +3,7 @@
  * a flat far version (`far-view.ts`). Hidden for the station the player is inside.
  */
 import type { Camera } from "@babylonjs/core/Cameras/camera";
+import type { Material } from "@babylonjs/core/Materials/material";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
@@ -82,6 +83,8 @@ const FAR_PX = 130,
 /** Of a frame, for the outside of the station the player is in, and for the far
  * version of others. */
 const BUILD_SLICE_MS = 3;
+/** A station so far away is built like that too, when the player comes into its star system. */
+const FAR_AWAY_M = 10_000;
 /** What a jump left behind waits so long for its twin at the other end. */
 const TWIN_MS = 5000;
 
@@ -236,15 +239,10 @@ function* buildExterior(
   const roofs = new Map<string, Mesh>();
   /** Leaves out what the camera cannot see from where it leans. */
   const tilt = createStationTilt();
-  const finish = (
-    geometry: ReturnType<typeof createStationGeometry>,
-    name: string,
-    owner: TransformNode,
-    material = materials.solid,
-    parts = false,
-  ) => {
-    // Lamps light the plates round them; the sun and the stars do the rest.
-    if (material === materials.solid && geometry.lamps.length)
+  type Built = ReturnType<typeof createStationGeometry>;
+  /** Lamps light the plates round them; the sun and the stars do the rest. */
+  const lit = (geometry: Built) => {
+    if (geometry.lamps.length)
       geometry.light(
         geometry.lamps.map(({ at, watts, slot, row }) => ({
           at,
@@ -253,16 +251,23 @@ function* buildExterior(
         })),
         1,
       );
-    const id = `station-exterior:${name}`,
-      whole = parts ? undefined : geometry.build(id, scene),
-      meshes = parts ? geometry.buildParts(id, scene) : whole ? [whole] : [];
-    for (const mesh of meshes) {
-      mesh.parent = owner;
-      mesh.material = material;
-      setMeshRole(mesh, "remote");
-      if (material === materials.solid) tilt.add(mesh);
-    }
-    return whole;
+  };
+  const put = (mesh: Mesh, owner: TransformNode, material: Material) => {
+    mesh.parent = owner;
+    mesh.material = material;
+    setMeshRole(mesh, "remote");
+    if (material === materials.solid) tilt.add(mesh);
+  };
+  const finish = (
+    geometry: Built,
+    name: string,
+    owner: TransformNode,
+    material = materials.solid,
+  ) => {
+    if (material === materials.solid) lit(geometry);
+    const mesh = geometry.build(`station-exterior:${name}`, scene);
+    if (mesh) put(mesh, owner, material);
+    return mesh;
   };
   const turn = (wing: string) => {
     const { origin, angleDeg } = plan.wings.find(({ id }) => id === wing)!;
@@ -504,14 +509,15 @@ function* buildExterior(
     panes.set(room, { glow: finish(parts.glow, `glow:${room}`, near), clear });
     yield;
   }
-  for (const [row, part] of shells)
-    finish(
-      part,
-      row === STATION_OUTSIDE_ROW ? "shell" : `shell:${row}`,
-      near,
-      materials.solid,
-      true,
-    );
+  for (const [row, part] of shells) {
+    lit(part);
+    yield;
+    const name = row === STATION_OUTSIDE_ROW ? "shell" : `shell:${row}`;
+    for (const make of part.parts(`station-exterior:${name}`, scene)) {
+      put(make(), near, materials.solid);
+      yield;
+    }
+  }
   const glow = createStationGlow(scene, parent, glowOn);
   const cards = (geometry: StationGeometry) =>
       stationGlowCards(geometry.glows, materials.lampColor),
@@ -943,10 +949,13 @@ export function createStationExteriors(
         const own = entry(pose, pieces!);
         if (!own) continue;
         const known = !!own.built && !!own.shown;
-        // Nobody sees it from inside, so there it may take its time.
-        build(own, inside ? BUILD_SLICE_MS : Infinity);
+        // Nobody sees it from inside or from afar, so there it may take its time.
+        const slow =
+          inside ||
+          Math.hypot(pose.x - viewer.x, pose.y - viewer.y) > FAR_AWAY_M;
+        build(own, slow ? BUILD_SLICE_MS : Infinity);
         const { root, built } = own,
-          away = inside || hidden;
+          away = inside || hidden || !built;
         if (root.isEnabled(false) === away) {
           root.setEnabled(!away);
           changed = true;
