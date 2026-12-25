@@ -759,6 +759,8 @@ export const ABILITY_RULES = Object.freeze({
   cacheLow: 0.25,
   cacheFills: 0.5,
   cacheGuests: 3,
+  /** The space around a station stays clear of them. */
+  cacheKeepsM: 500,
   /** Read the Wake: how long a trail stays. */
   wakeMs: 600_000,
   /** Performance of a rigged part, of a rigged destroyed part, and of any part whose rig ran out. */
