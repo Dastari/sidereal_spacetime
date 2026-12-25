@@ -80,6 +80,7 @@ const critical = new Set<SoundCue>([
   "part-lost",
   "hold-full",
   "alarm-air",
+  "air-loss",
   "alarm-magazine",
   "alarm-detected",
   "field-low",
@@ -112,6 +113,8 @@ const critical = new Set<SoundCue>([
 ]);
 const intervals: Partial<Record<SoundCue, number>> = {
   "hull-breach": 0.65,
+  "air-loss": 5,
+  departure: 12,
   "hull-patch": 0.45,
   "quest-step": 1.2,
   "hatch-refused": 0.45,
