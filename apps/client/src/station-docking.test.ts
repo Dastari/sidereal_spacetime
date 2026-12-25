@@ -152,6 +152,19 @@ describe("docking panel", () => {
     const own = world({ warnings, claim, berths: [docked] });
     expect(dockingPanel(own, true, idle)).toMatchObject({ phase: "docked" });
   });
+  it("shows the way to the berth, not to the lane, while the ship docks by itself", () => {
+    const kept = { ...claim, phase: "assigned" },
+      at = (order: Record<string, unknown>[]) =>
+        dockingPanel(world({ at: [60, 700], claim: kept, order }), true, idle)!,
+      order = { shipId: "wren", active: true, stage: "Docking" };
+    expect(at([])).toMatchObject({ approach: { text: "Fly to Gate A." } });
+    const panel = at([order]);
+    expect(panel).toMatchObject({ flies: "in", approach: { text: "" } });
+    expect(panel.approach!.distanceM).toBeGreaterThan(400);
+    expect(at([{ ...order, stage: "Waiting" }]).flies).toBe("waits");
+    // A flight to a point is another matter.
+    expect(at([{ ...order, stage: "Cruising" }]).flies).toBeUndefined();
+  });
   it("is for the pilot, near a station", () => {
     expect(dockingPanel(world({}), false, idle)).toBeUndefined();
     expect(dockingPanel(world({ at: [9000, 0] }), true, idle)).toBeUndefined();

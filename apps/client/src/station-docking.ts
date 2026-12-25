@@ -463,20 +463,35 @@ export function dockingPanel(
     queue: claim?.queue ?? 0,
   };
   if (claim) {
-    const result = profile && fitBerth(plan, claim.berthId, profile);
+    const result = profile && fitBerth(plan, claim.berthId, profile),
+      ship = motionInStation(host, motion),
+      flies = claim.phase === "assigned" ? fliesIn(db, shipId) : undefined;
     const bay =
       claim.phase === "docked" ? cargoBayAt(plan, claim.berthId) : undefined;
     return {
       ...base,
       cargo: bay && cargoAtBay(db, shipId, host.stationId, bay.id),
       phase: claim.phase,
-      flies: fliesIn(db, shipId),
-      approach: approachAdvice(
-        plan,
-        claim,
-        result?.ok ? result.fit : undefined,
-        motionInStation(host, motion),
-      ),
+      flies,
+      approach: flies
+        ? // It does not follow the lanes, so the pilot reads the way to the berth itself.
+          {
+            text: "",
+            distanceM: result?.ok
+              ? Math.hypot(
+                  ship.x - result.fit.pose.x,
+                  ship.y - result.fit.pose.y,
+                )
+              : 0,
+            speedMs: Math.hypot(ship.vx, ship.vy),
+            offsetM: 0,
+          }
+        : approachAdvice(
+            plan,
+            claim,
+            result?.ok ? result.fit : undefined,
+            ship,
+          ),
     };
   }
   const berths =
@@ -524,7 +539,7 @@ export function berthLead(db: Db):
     ),
     route = berthRoute(plan, claim.berthId),
     gate =
-      step === "gate"
+      step === "gate" && !fliesIn(db, shipId)
         ? laneGates(plan).find(({ laneId }) => laneId === route?.lane.id)
         : undefined,
     at =
