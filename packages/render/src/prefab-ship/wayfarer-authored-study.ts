@@ -32,6 +32,7 @@ import {
 import { reactorMount } from "../orbital-motion";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
 import { prepareShipGlass } from "./ship-glass";
+import { createCompactMesh } from "../compact-geometry";
 import { setMeshRole } from "../mesh-roles";
 
 /** Geometry diagnostics use the authored role, including fixed furniture. */
@@ -1021,9 +1022,7 @@ export async function loadAuthoredStudy(
         await step.rest();
         ensureActive();
       }
-      const mesh = new Mesh(`authored-study:${key}`, scene),
-        data = new VertexData();
-      mesh.parent = options.parent ?? null;
+      const data = new VertexData();
       data.positions = Float32Array.from(group.geometry.positions);
       data.normals = Float32Array.from(group.geometry.normals);
       data.indices = Uint32Array.from(group.geometry.indices);
@@ -1032,7 +1031,8 @@ export async function loadAuthoredStudy(
         data.uvs2 = Float32Array.from(group.geometry.uvs2);
       if (group.geometry.tangents)
         data.tangents = Float32Array.from(group.geometry.tangents);
-      data.applyToMesh(mesh);
+      const mesh = createCompactMesh(`authored-study:${key}`, scene, data);
+      mesh.parent = options.parent ?? null;
       primeCombatPick(mesh);
       mesh.material = group.material;
       mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;

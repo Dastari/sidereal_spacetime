@@ -22,6 +22,7 @@ import {
   type StationSink,
   type StationSlot,
 } from "./geometry";
+import { lightOf } from "../compact-geometry";
 import { ROOF_DROP_M } from "./layout";
 import { STATION_OUTSIDE_ROW } from "./materials";
 
@@ -130,7 +131,7 @@ function measure({ station, meshes, paint }: FarViewSource) {
   function* read({ mesh, at }: FarViewSource["meshes"][number]) {
     const positions = mesh.getVerticesData("position"),
       paints = mesh.getVerticesData("uv2"),
-      tints = mesh.getVerticesData("color"),
+      tints = lightOf(mesh),
       indices = mesh.getIndices();
     if (!positions || !paints || !tints || !indices) return;
     // The renderer's (x, up, -y).

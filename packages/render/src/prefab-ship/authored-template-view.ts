@@ -6,6 +6,7 @@ import {
   usesShipStructure,
 } from "../structure/switch";
 import { partLooks } from "./part-looks";
+import { setCompactColors } from "../compact-geometry";
 import { shipBatchesEnabled, tintShipPaint } from "./ship-palette";
 import { structuralDetail, type StructuralFaceMode } from "./structural-detail";
 import { routePaint } from "./orbital-route-paint";
@@ -817,7 +818,7 @@ export async function buildAuthoredTemplateView(
                 jacket.metallic = 0.12;
                 jacket.roughness = 0.37;
               }
-              mesh.setVerticesData("color", colours);
+              setCompactColors(mesh, colours);
               mesh.material = jacket;
             }
           }
