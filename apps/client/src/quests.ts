@@ -347,7 +347,11 @@ export function createQuests(host: QuestHost) {
     light();
     const timed = seen.filter((row) => row.endsMicros || row.failed);
     if (!timed.length) return list;
-    const nowS = serverSeconds(timed.map((row) => row.startedMicros));
+    // After a reload the rows only tell when the quest began, so the clock of this computer counts too.
+    const nowS = Math.max(
+      serverSeconds(timed.map((row) => row.startedMicros)),
+      Date.now() / 1000,
+    );
     return list.map((quest) => {
       const row = timed.find(({ questId }) => questId === quest.id);
       if (!row) return quest;
