@@ -355,6 +355,7 @@ it("keeps the names of two places on one spot apart, and calls neither a waypoin
   const { show, click, heights } = open(
     {},
     {
+      x: -3e8,
       tactical: {
         ...tactical,
         waypoint: gate,
@@ -368,7 +369,8 @@ it("keeps the names of two places on one spot apart, and calls neither a waypoin
   );
   click("chart-fit");
   const words = show();
-  expect(words).not.toContain("Waypoint");
+  // Only the bar with the autopilot says it.
+  expect(words.filter((word) => word === "Waypoint")).toHaveLength(1);
   expect(
     Math.abs(heights.get("KEYSTONE")! - heights.get("FAR GATE")!),
   ).toBeGreaterThan(30);
