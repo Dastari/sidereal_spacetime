@@ -420,3 +420,35 @@ it("hides off-screen bodies outside the camera frustum while keeping them retain
     f.dispose();
   }
 });
+
+it("builds the bodies of the next system behind the walls of a jump and shows them after it", async () => {
+  const f = fixture();
+  try {
+    vi.mocked(createYellowStarRuntime).mockImplementation(
+      async (_scene, options) => f.ready(options.bodyId),
+    );
+    const step = (covered: boolean) =>
+      f.manager.update(
+        [f.body("next")],
+        { x: 0, y: 0 },
+        Vector3.Zero(),
+        undefined,
+        1,
+        true,
+        1,
+        undefined,
+        () => covered,
+      );
+    step(true);
+    await Promise.resolve();
+    step(true);
+    const shown = () =>
+      f.manager.shadowCandidates().map(({ node }) => node.isEnabled());
+    expect(shown()).toEqual([false]);
+    step(false);
+    expect(shown()).toEqual([true]);
+    expect(createYellowStarRuntime).toHaveBeenCalledTimes(1);
+  } finally {
+    f.dispose();
+  }
+});
