@@ -223,7 +223,7 @@ export function landingPadSeen(state: StationDockingState | undefined):
       /** So much more than their ship is open to them (m). */
       openM: number;
       hangar: { room: string; liftM: number; alone: boolean; dark: boolean };
-      /** For somebody aboard under the shut hatch: the hangar is all there is. */
+      /** For somebody aboard under the closing hatch, once the bay is gone: the hangar is all there is. */
       inside?: StationInside;
     }
   | undefined {
@@ -236,12 +236,14 @@ export function landingPadSeen(state: StationDockingState | undefined):
     room = plan.berths.find(({ id }) => id === pad?.berthId)?.hangar;
   if (!pad || !room || !pad.motion.down) return undefined;
   const liftM = own?.dropM ?? 0,
-    alone = !!own && pad.motion.hatch === 0;
+    alone = !!own && pad.motion.hatch === 0,
+    // The black round the hangar comes while the last of the station still stands behind it.
+    gone = !!own && leftForAboard(state) === 0;
   let sets = HANGARS.get(plan);
   if (!sets) HANGARS.set(plan, (sets = new Map()));
   let visible = sets.get(room);
   if (!visible) sets.set(room, (visible = new Set([room])));
-  const station = alone && stationStructure(plan.id, plan.revision);
+  const station = gone && stationStructure(plan.id, plan.revision);
   return {
     liftM,
     openM: own ? (1 - pad.motion.hatch) * ALL_OPEN_M : 0,

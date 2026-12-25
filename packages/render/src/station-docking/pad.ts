@@ -31,11 +31,12 @@ export interface PadNow {
 export const bayLeft = (hatch: number) =>
   Math.max(0, Math.min(1, (hatch - 0.25) / 0.4));
 
-/** The leaves lie under the foot of the rim and slide out under the floor of the bay. */
+/** The leaves come out from under the floor of the bay, below the foot of the rim. */
 const LEAF_TOP_M = -2.05,
   LEAF_FRONT_M = 0.6,
-  /** Overlap under the rim (m). */
-  LEAF_UNDER_M = 0.3,
+  /** Room for the open leaves beside the opening (m). They push together in there: at their full
+   * width they would stick out of the station. */
+  LEAF_ROOM_M = 2,
   RIM_M = 2.02,
   /** Height of a wall piece of the kit (m). */
   WALL_M = 1.5,
@@ -123,7 +124,7 @@ export function createPad(
         `pad-leaf:${long}:${wide}`,
         "far",
         (put) => {
-          const end = wide + LEAF_UNDER_M,
+          const end = wide + LEAF_ROOM_M,
             rows = Math.max(1, Math.round((end - LEAF_FRONT_M) / 4)),
             deep = (end - LEAF_FRONT_M) / rows;
           for (let u = -long; u < long; u++) {
@@ -241,16 +242,21 @@ export function createPad(
         hatch === undefined
           ? now.motion.hatch
           : hatch + Math.max(-most, Math.min(most, now.motion.hatch - hatch));
-      const slide = hatch * (wide - 0.12);
-      leaves[0]!.position.z = -slide;
-      leaves[1]!.position.z = slide;
+      // The outer edge stays where it is, the inner one opens.
+      const end = wide + LEAF_ROOM_M,
+        part = 1 - (hatch * (wide - 0.12)) / (end - LEAF_FRONT_M);
+      for (const [i, side] of [-1, 1].entries()) {
+        leaves[i]!.scaling.z = part;
+        leaves[i]!.position.z = side * end * (1 - part);
+      }
       plate.position.y = Math.max(
         PAD.topM - down * travel,
         PAD.topM - travel + LIE_M,
       );
       const on = {
           above: seen && !now.below && left > 0,
-          plate: (seen || now.below) && (hatch > 0.001 || down > 0),
+          plate:
+            (seen || now.below || left === 0) && (hatch > 0.001 || down > 0),
           leaves: hatch < 0.999,
         },
         key = Object.values(on).join();
