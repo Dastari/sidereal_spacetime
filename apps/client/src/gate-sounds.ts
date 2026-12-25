@@ -13,10 +13,6 @@ import { DEFAULT_TRANSIT_DURATIONS_MICROS } from "@sidereal/sim/transit-gate";
 import type { jumpGateScene } from "./jump-gate";
 import { falloff } from "./station-sounds";
 
-// The strike is handed to Web Audio this long before the shared instant, and moved there while it waits:
-// a slow frame at the crossing neither delays nor swallows it. Without a visible approach it is immediate.
-const SCHEDULE_S = 0.65;
-
 type Scene = ReturnType<typeof jumpGateScene>;
 type Gate = NonNullable<Scene>["gates"][number];
 export type GateListener = {
@@ -101,9 +97,10 @@ export function createGateSounds(
     previous: JumpWave | undefined,
     listener: GateListener,
   ) {
+    // The strike is handed to Web Audio with the first frame of the wave, and moved there while it waits:
+    // a slow frame neither delays nor swallows it. Without a visible approach it is immediate.
     const lead = !led.has(w.key) && !previous && w.at < -0.12,
-      strike =
-        w.at >= -SCHEDULE_S && w.at <= 0.1 && !(previous && previous.at >= 0);
+      strike = w.at <= 0.1 && !(previous && previous.at >= 0);
     if (!lead && !strike) return;
     let level = 1,
       pan = 0,

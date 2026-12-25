@@ -131,7 +131,6 @@ it("fits a late lead-in and hands the drive strike over before the crossing, onc
   };
   frame("build-up");
   frame("build-up", -1.45);
-  expect(play).toHaveBeenCalledTimes(1);
   expect(play.mock.calls[0][5].waveRemaining).toBeCloseTo(1.45);
   const strikes = () =>
     play.mock.calls.flatMap(([cue, , , delay, , from]) =>
@@ -148,6 +147,7 @@ it("fits a late lead-in and hands the drive strike over before the crossing, onc
   frame("exit", -0.4);
   frame("exit", 0.4);
   expect(strikes()).toEqual([
+    ["drive-enter", "launch", 1.45],
     ["drive-enter", "launch", 0.4],
     ["drive-enter", "launch", 0.03],
     ["drive-enter", "launch", 0],

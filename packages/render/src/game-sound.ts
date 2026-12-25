@@ -165,7 +165,7 @@ const acoustic: Record<SoundState["scene"], [number, number]> = {
 };
 
 /** A strike may wait this long for its moment. */
-const MOST_AHEAD_S = 0.7;
+const MOST_AHEAD_S = 1.6;
 
 // All event playback uses the audio clock. Deny excessive simultaneous hits
 // instead of creating an unbounded queue that would play after a hitch.
@@ -248,7 +248,7 @@ export function createSoundscape(
   /** Seconds from the audio clock to the ear: the picture has no such delay. */
   const heardLater = () => {
     const { outputLatency, baseLatency } = ctx as Partial<AudioContext>;
-    return Math.min(MOST_AHEAD_S / 2, outputLatency || baseLatency || 0);
+    return Math.min(0.4, outputLatency || baseLatency || 0);
   };
 
   /** `rate` fits a clip to a longer or shorter movement of the same kind. */
