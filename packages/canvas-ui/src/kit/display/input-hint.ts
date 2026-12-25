@@ -78,6 +78,12 @@ const windowButtons: Readonly<Record<string, PadButton>> = {
   Escape: "b",
   Esc: "b",
 };
+/** While a player points into the room, these buttons stand for the keys. */
+const sceneButtons: Readonly<Record<string, PadButton>> = {
+  R: "x",
+  F: "y",
+  X: "rs",
+};
 type ShownHint = Exclude<InputHint, { readonly action: ActionId }>;
 /** What to draw for a hint now. Nothing on a touch screen, where the button
  * itself is the way. */
@@ -92,7 +98,14 @@ export function shownHints(
   const button =
     ui.inputModality === "gamepad" &&
     typeof hint === "string" &&
-    windowButtons[hint];
+    (windowButtons[hint] ?? (ui.sceneKeyCodes && sceneButtons[hint]));
+  if (
+    ui.inputModality === "gamepad" &&
+    ui.sceneKeyCodes &&
+    typeof hint !== "string" &&
+    "mouse" in hint
+  )
+    return [{ pad: hint.mouse === "right" ? "lt" : "rt" }];
   return [button ? { pad: button } : (hint as ShownHint)];
 }
 const JOIN = 3;

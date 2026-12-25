@@ -996,6 +996,7 @@ export function createGameUI(
       !talking() &&
       !currentActions.scene?.(),
   );
+  ui.padPoints = () => !!currentActions.scene?.();
   /** Under the buttons at the top, from the last paint. */
   let touchTop = 60;
   const touch = createTouchControls(ui, controls, () => {

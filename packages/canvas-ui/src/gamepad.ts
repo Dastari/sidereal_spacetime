@@ -37,7 +37,10 @@ const BUTTONS = [
   [6, "page-up"],
   [7, "page-down"],
 ] as const;
-export function controllerCommand(pad: Pick<Gamepad, "buttons" | "axes">) {
+export function controllerCommand(pad: {
+  readonly axes: readonly number[];
+  readonly buttons: readonly { readonly pressed: boolean }[];
+}) {
   for (const [index, command] of BUTTONS)
     if (pad.buttons[index]?.pressed) return command;
   const [x = 0, y = 0] = pad.axes;
@@ -79,6 +82,15 @@ export interface PadWorld {
   leave(pad?: Gamepad): void;
 }
 
+/** Takes what it needs and returns the rest of the reading. */
+export interface PadScene {
+  read(pad: Pick<Gamepad, "axes" | "buttons">): {
+    readonly axes: readonly number[];
+    readonly buttons: readonly { readonly pressed: boolean }[];
+  };
+  leave(): void;
+}
+
 /** One tick per visible frame while connected. Read controllers exposed before
  * this canvas mounted too, e.g. after switching from the entry canvas. */
 export function createPadInput(
@@ -87,12 +99,17 @@ export function createPadInput(
     readonly world?: () => PadWorld | undefined;
     /** The right stick, in pixels. */
     readonly scroll?: (dy: number) => void;
+    /** False while another canvas lies on top. */
+    readonly enabled?: () => boolean;
+    /** Points into the room while a player builds or places there. */
+    readonly pointer?: () => PadScene | undefined;
   } = {},
 ) {
   let listening = true;
   let held: PadCommand | undefined,
     repeatAt = 0,
-    scrolledAt = 0;
+    scrolledAt = 0,
+    scene: PadScene | undefined;
   function available() {
     try {
       const pads =
@@ -117,12 +134,19 @@ export function createPadInput(
       if (!pad) {
         listening = false;
         held = undefined;
+        scene?.leave();
+        scene = undefined;
         options.world?.()?.leave();
         return;
       }
       const away =
-        document.hidden || (document.hasFocus && !document.hasFocus());
-      const command = controllerCommand(pad);
+        document.hidden ||
+        (document.hasFocus && !document.hasFocus()) ||
+        options.enabled?.() === false;
+      const pointer = away ? undefined : options.pointer?.();
+      if (scene !== pointer) scene?.leave();
+      scene = pointer;
+      const command = controllerCommand(scene?.read(pad) ?? pad);
       const world = options.world?.();
       if (world && !away && world.owns()) {
         // Whatever is held now belongs to the world, also after a window opens.
@@ -134,7 +158,7 @@ export function createPadInput(
       world?.leave(pad);
       const tilt = pad.axes[3] ?? 0;
       const time = performance.now();
-      if (!away && Math.abs(tilt) > 0.25)
+      if (!away && !scene && Math.abs(tilt) > 0.25)
         options.scroll?.(tilt * Math.min(50, time - scrolledAt) * 1.1);
       scrolledAt = time;
       const initial = command !== held;

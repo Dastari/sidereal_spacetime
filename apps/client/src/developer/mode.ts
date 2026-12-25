@@ -3,7 +3,10 @@
  * It draws the running world with the game's own renderer from a camera that follows nobody, and
  * reads what the character does not see through calls the server answers only to such an account.
  */
-import { mountCanvasOverlay } from "@sidereal/canvas-ui/canvas-overlay";
+import {
+  holdPointer,
+  mountCanvasOverlay,
+} from "@sidereal/canvas-ui/canvas-overlay";
 import {
   createDeveloperCanvas,
   createDeveloperScreen,
@@ -194,6 +197,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
     false;
   ui.reducedMotion = still;
+  ui.padPoints = () => true;
   const renderer = host.renderer()!,
     feed = createDeveloperFeed(),
     benchStore = new SharedWorldStore(),
@@ -1444,7 +1448,7 @@ export function openDeveloperMode(host: DeveloperHost) {
   canvas.addEventListener("pointerdown", (e) => {
     canvas.focus();
     if (room !== "world") return;
-    canvas.setPointerCapture(e.pointerId);
+    holdPointer(canvas, e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     pinch = 0;
     press = {

@@ -80,9 +80,11 @@ export function drawDeckPlacement(
   const cell = `X ${state.x}  Y ${state.y}${level}  /  ${state.width} × ${state.height} m  /  ${angle}°`;
   const hint = !ui.sceneKeyCodes
     ? "Ready to apply"
-    : r.w > 340
-      ? "Ready  ·  Drag or WASD to move  ·  R rotates"
-      : "Drag to move  ·  R to rotate";
+    : ui.inputModality === "gamepad"
+      ? "Ready  ·  Left stick moves  ·  X rotates"
+      : r.w > 340
+        ? "Ready  ·  Drag or WASD to move  ·  R rotates"
+        : "Drag to move  ·  R to rotate";
   const status = state.pending
     ? "Waiting for the ship…"
     : state.problem || hint;
@@ -134,7 +136,9 @@ export function drawDeckPlacement(
   drawButton(
     ui,
     "deck-rotate",
-    ui.sceneKeyCodes && rotate.w >= 100 ? "R   Rotate" : "Rotate",
+    ui.sceneKeyCodes && rotate.w >= 100 && ui.inputModality !== "gamepad"
+      ? "R   Rotate"
+      : "Rotate",
     rotate,
     () => {
       const latest = read();

@@ -7,6 +7,7 @@ import { pages as display } from "./display/gallery";
 import { pages as forms } from "./forms/gallery";
 import type { KitPageFrame, KitSection } from "./gallery-page";
 import { pages as overlays } from "./overlays/gallery";
+import { pages as controls } from "../input/gallery";
 import { pages as contraband } from "../contraband-gallery";
 import { pages as shops } from "../shop-gallery";
 import { pages as machines } from "../machines/gallery";
@@ -23,6 +24,7 @@ export const kitSections: readonly KitSection[] = [
   { id: "charts", title: "Charts and meters", pages: charts },
   { id: "data", title: "Data and collections", pages: data },
   { id: "overlays", title: "Windows and navigation", pages: overlays },
+  { id: "controls", title: "Controls", pages: controls },
   { id: "shops", title: "Shops", pages: shops },
   { id: "contraband", title: "Contraband and the law", pages: contraband },
   { id: "machines", title: "Machines", pages: machines },

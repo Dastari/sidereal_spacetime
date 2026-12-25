@@ -5,7 +5,10 @@ import { gameAudio } from "../game-audio";
  * of money, stock, berths or the server: whoever opens it says what the panels show, what happens to
  * a step and when it closes.
  */
-import { mountCanvasOverlay } from "@sidereal/canvas-ui/canvas-overlay";
+import {
+  holdPointer,
+  mountCanvasOverlay,
+} from "@sidereal/canvas-ui/canvas-overlay";
 import { createAlertDialog, createToasts } from "@sidereal/canvas-ui/kit";
 import {
   createShipDesigner,
@@ -167,6 +170,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
       false;
   ui.reducedMotion = still;
+  ui.padPoints = () => true;
   const { renderer } = host,
     screen = createShipDesigner(ui),
     leaving = createAlertDialog(ui, "designer-leave-ask"),
@@ -475,7 +479,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     | undefined;
   canvas.addEventListener("pointerdown", (e) => {
     canvas.focus();
-    canvas.setPointerCapture(e.pointerId);
+    holdPointer(canvas, e.pointerId);
     press = {
       // With the space bar the hand only moves the view.
       ...{ id: e.pointerId, button: e.button, moved: grabbing },

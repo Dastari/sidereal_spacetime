@@ -9,6 +9,7 @@ import {
   type BuildTool,
 } from "@sidereal/canvas-ui/build-line";
 import { FACILITY_NAMES, machineName } from "@sidereal/canvas-ui/machines";
+import { holdPointer } from "@sidereal/canvas-ui/canvas-overlay";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { Heading } from "@sidereal/content/conveyor";
 import type { Bill } from "@sidereal/content/industry-core";
@@ -689,7 +690,7 @@ export function openBuildLineService(
     stop(e);
     pressed = { id: e.pointerId, at: pointer!, level };
     canvas.focus({ preventScroll: true });
-    canvas.setPointerCapture(e.pointerId);
+    holdPointer(canvas, e.pointerId);
     change(() => {});
   };
   const move = (e: PointerEvent) => {
