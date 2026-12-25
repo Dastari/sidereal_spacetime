@@ -56,7 +56,17 @@ export function flightNeeds(
         .map((r) => r.id),
     ),
     short = -stats.powerBalanceW,
-    hot = stats.heatBalanceW;
+    hot = stats.heatBalanceW,
+    // Litres of coolant a second that the pumps of the ship move beyond what its machines ask for.
+    flow = ship.mounts.reduce((sum, m) => {
+      const fluids = prefabComponentDefinition(
+        m.component,
+        catalog.revision,
+      )?.fluids;
+      return (
+        sum + (fluids?.coolantSupplyLps ?? 0) - (fluids?.coolantDemandLps ?? 0)
+      );
+    }, 0);
   return [
     {
       ...{ id: "bridge", label: "Bridge", first: true as const },
@@ -111,11 +121,13 @@ export function flightNeeds(
     {
       ...{ id: "cooling", label: "Cooling" },
       // Nothing gets warm before there are machines.
-      done: hot <= 0 && stats.powerGenerationW > 0,
+      done: hot <= 0 && stats.powerGenerationW > 0 && flow >= 0,
       hint:
         hot > 0
           ? `Put radiators outside for ${kw(hot)} kW of heat`
-          : "Put radiators outside, once the reactor is in",
+          : stats.powerGenerationW > 0
+            ? "Put in a coolant pump. It brings the heat of the machines to the radiators"
+            : "Put radiators outside, once the reactor is in",
     },
     {
       ...{ id: "air", label: "Life support" },

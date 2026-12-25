@@ -1,4 +1,3 @@
-import { shipName } from "@sidereal/content/display-names";
 import { withSceneCoordinateContext } from "@sidereal/render";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
@@ -12,6 +11,7 @@ import type { SystemsDesignSource } from "./systems-design-source";
 /** Paint controls immediately; the same engine/scene survives the delayed3D module load. */
 export function openSystemsDesign(
   source: SystemsDesignSource,
+  name: string,
   close: () => void,
   covered?: HTMLCanvasElement,
   reportError?: (message: string) => void,
@@ -60,7 +60,7 @@ export function openSystemsDesign(
       host.canvas,
       allocatedScene,
       model,
-      shipName(source.doc),
+      name,
       {
         close,
         plan,

@@ -99,6 +99,14 @@ export function openShipSystemsService(
   let source: ReturnType<typeof systemsDesignSource>;
   let documentJson: string | undefined;
   let signature = "";
+  /** The name that its owner gave this ship, else that of its design. */
+  const nameHere = () => {
+    const { actor } = context();
+    const own = [...connection.db.ownShips.iter()].find(
+      (ship) => ship.id === actor?.shipId,
+    )?.name;
+    return own || (source ? shipName(source.doc) : "Current ship");
+  };
   function refreshDirectory() {
     if (disposed) return;
     const { actor, instance } = context();
@@ -274,7 +282,7 @@ export function openShipSystemsService(
     );
     state = {
       ready,
-      name: source ? shipName(source.doc) : "Current ship",
+      name: nameHere(),
       status: budget
         ? budgetStatus(budget)
         : "No compatible power installation",
@@ -580,6 +588,7 @@ export function openShipSystemsService(
 
           inspection = openSystemsDesign(
             source,
+            nameHere(),
             closeInspection,
             callbacks.canvas() ?? undefined,
             (message) => {
